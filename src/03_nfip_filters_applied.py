@@ -1,0 +1,427 @@
+"""
+03_NFIP_FILTERS_APPLIED.PY — Apply quality filters to pre-filtered NFIP dataset
+================================================================================
+INPUT:  nfip_sfh_primary.parquet (pre-filtered, ~9.3M records,
+        from 00_nfip_data_load.py)
+OUTPUT: nfip_sfh_analysis.parquet (analysis-ready dataset)
+
+Applies all filters motivated by findings in 01_nfip_explore.py and
+02_nfip_quality_check.py. Filters based on variables not loaded into
+nfip_sfh_primary.parquet (identified in 01_nfip_explore.py) are applied
+directly on the raw parquet via DuckDB join on id. Filters based on loaded
+variables (identified in 02_nfip_quality_check.py) are applied on
+nfip_sfh_primary.parquet.
+
+Each filter block documents the source script and finding that motivated it.
+
+Filter history:
+  Filter  1: policyEffectiveDate — entries before 2022 — source: 02_quality_check.py
+  Filter  2: policyTerminationDate — policies longer than 366 days — source: 02_quality_check.py
+  Filter  3: censusTract — missing values — source: 02_quality_check.py
+  Filter  4: nfipRatedCommunityNumber — missing values — source: 02_quality_check.py
+  Filter  5: policyCost — zero or negative values — source: 02_quality_check.py
+  Filter  6: totalBuildingInsuranceCoverage — above NFIP maximum of $250,000 — source: 02_quality_check.py
+  Filter  7: buildingDeductibleCode — code H — source: 02_quality_check.py
+  Filter  8: ratedFloodZone — null entries without floodZoneCurrent fallback — source: 02_quality_check.py
+  Filter  9: subsidizedRateType — emergency program entries (code E) — source: 02_quality_check.py
+  Filter 10: rateMethod — deprecated code I — source: 02_quality_check.py
+  Filter 11: disasterAssistanceCoverageRequiredCode — undefined code 3 (28 entries) — source: 02_quality_check.py
+  Filter 12: agricultureStructureIndicator = false — source: 01_explore.py
+  Filter 13: condominiumCoverageTypeCode = 'N' — source: 01_explore.py
+  Filter 14: construction = false — source: 01_explore.py
+  Filter 15: houseOfWorshipIndicator = false — source: 01_explore.py
+  Filter 16: nonProfitIndicator = false — source: 01_explore.py
+  Filter 17: numberOfFloorsInInsuredBuilding NOT IN (5) — source: 01_explore.py
+  Filter 18: policyTermIndicator = 1 — source: 01_explore.py
+  Filter 19: primaryResidenceIndicator = true — source: 01_explore.py
+  Filter 20: regularEmergencyProgramIndicator = 'R' — source: 01_explore.py
+  Filter 21: smallBusinessIndicatorBuilding = false — source: 01_explore.py
+  Filter 22: buildingDescriptionCode IN (1, 20, 0) — source: 01_explore.py
+  Filter 23: rentalPropertyIndicator = false — source: 01_explore.py
+  Filter 24: tenantIndicator = false — source: 01_explore.py
+  Filter 25: stateOwnedIndicator = false — source: 01_explore.py
+"""
+
+# =============================================================
+# IMPORTS
+# =============================================================
+import sys
+import os
+from typing import List, Tuple
+
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from config import NFIP_PATH, PROCESSED_DATA_DIR, YEARS
+
+import duckdb
+import pandas as pd
+
+# =============================================================
+# CONSTANTS
+# =============================================================
+# Analysis window lower bound for date-validity filter
+ANALYSIS_YEAR_MIN = min(YEARS)
+# Earliest possible effective date for a policy in force during the analysis window.
+# A policy terminating on the last day of ANALYSIS_YEAR_MIN could have started
+# up to MAX_POLICY_DURATION_DAYS earlier — i.e. in the prior calendar year.
+POLICY_EFFECTIVE_DATE_MIN_YEAR: int = ANALYSIS_YEAR_MIN - 1  # = 2022
+# Maximum plausible annual policy duration in days (366 = leap year tolerance)
+MAX_POLICY_DURATION_DAYS: int = 366
+# NFIP maximum building coverage for SFH (float to match parquet column type)
+NFIP_MAX_BUILDING_COVERAGE: float = 250_000
+# Mobile-home floor code under pre-RR2.0 occupancyType = 1 coding
+MOBILE_HOME_FLOOR_CODE: int = 5
+# CRS class valid range
+CRS_CLASS_MIN: int = 1
+CRS_CLASS_MAX: int = 10
+
+# Type alias for the attrition log entries: (filter_id, description, n_removed, n_remaining)
+AttritionLog = List[Tuple[str, str, int, int]]
+
+
+# =============================================================
+# HELPERS
+# =============================================================
+
+def apply_filter(
+    df: pd.DataFrame,
+    mask: pd.Series,
+    filter_id: str,
+    description: str,
+    attrition_log: AttritionLog,
+) -> pd.DataFrame:
+    """
+    Apply *mask* to *df*, log attrition, and print a summary line.
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        Current working dataset.
+    mask : pd.Series
+        Boolean mask — True = row is retained.
+    filter_id : str
+        Unique filter identifier (e.g. "1", "12-25").
+    description : str
+        Short human-readable description of the filter criterion.
+    attrition_log : AttritionLog
+        Mutable list; each call appends a (filter_id, description,
+        n_removed, n_remaining) tuple.
+
+    Returns
+    -------
+    pd.DataFrame
+        Filtered dataset.
+    """
+    n_before = len(df)
+    df = df[mask]
+    n_removed = n_before - len(df)
+    attrition_log.append((filter_id, description, n_removed, len(df)))
+    print(f"Filter {filter_id:<3} | {description:<48} "
+          f"removed {n_removed:>8,} | remaining {len(df):,}")
+    return df
+
+
+def apply_quality_filters(
+    df: pd.DataFrame,
+    attrition_log: AttritionLog,
+) -> pd.DataFrame:
+    """
+    Apply all filters derived from 02_nfip_quality_check.py (loaded variables).
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        Pre-filtered dataset (from nfip_sfh_primary.parquet).
+    attrition_log : AttritionLog
+        Mutable attrition log; rows are appended in place.
+
+    Returns
+    -------
+    pd.DataFrame
+        Dataset after all quality filters.
+    """
+    # Filter 1: policyEffectiveDate — entries before 2022
+    # Finding: 14 entries with policyEffectiveDate before 2022.
+    df = apply_filter(
+    df,
+    df['policyEffectiveDate'].dt.year >= POLICY_EFFECTIVE_DATE_MIN_YEAR,
+    "1", f"policyEffectiveDate < {POLICY_EFFECTIVE_DATE_MIN_YEAR}",
+    attrition_log,
+    )
+
+
+    # Filter 2: policyTerminationDate — policies longer than MAX_POLICY_DURATION_DAYS
+    # Finding: 113 policies with duration > 366 days.
+    valid_dates = df['policyTerminationDate'].notnull()
+    duration = (df['policyTerminationDate'] - df['policyEffectiveDate']).dt.days
+    df = apply_filter(
+        df,
+        ~(valid_dates & (duration > MAX_POLICY_DURATION_DAYS)),
+        "2", f"policy duration > {MAX_POLICY_DURATION_DAYS} days",
+        attrition_log,
+    )
+
+    # Filter 3: censusTract — missing values
+    # Finding: 32,633 records with no census tract.
+    df = apply_filter(
+        df,
+        df['censusTract'].notnull(),
+        "3", "censusTract missing",
+        attrition_log,
+    )
+
+    # Filter 4: nfipRatedCommunityNumber — missing values
+    # Finding: 35 missing entries (required for CRS matching).
+    df = apply_filter(
+        df,
+        df['nfipRatedCommunityNumber'].notnull(),
+        "4", "nfipRatedCommunityNumber missing",
+        attrition_log,
+    )
+
+    # Filter 5: policyCost — zero or negative values
+    # Finding: 2 negative and 1 zero policyCost entry.
+    df = apply_filter(
+        df,
+        df['policyCost'] > 0,
+        "5", "policyCost <= 0",
+        attrition_log,
+    )
+
+    # Filter 6: totalBuildingInsuranceCoverage — above NFIP maximum
+    # Finding: 94 entries exceed the NFIP SFH maximum of $250,000.
+    df = apply_filter(
+        df,
+        df['totalBuildingInsuranceCoverage'] <= NFIP_MAX_BUILDING_COVERAGE,
+        "6", f"totalBuildingInsuranceCoverage > ${NFIP_MAX_BUILDING_COVERAGE:,.0f}",
+        attrition_log,
+    )
+
+    # Filter 7: buildingDeductibleCode — code H
+    # Finding: code H (113 entries) applies exclusively to Group Flood Insurance
+    # Policies, which are excluded by design.
+    df = apply_filter(
+        df,
+        (df['buildingDeductibleCode'] != 'H') | df['buildingDeductibleCode'].isnull(),
+        "7", "buildingDeductibleCode = 'H'",
+        attrition_log,
+    )
+
+    # Filter 8: ratedFloodZone — null without floodZoneCurrent fallback
+    # Finding: 318 of 321 null ratedFloodZone entries have no fallback.
+    df = apply_filter(
+        df,
+        ~(df['ratedFloodZone'].isnull() & df['floodZoneCurrent'].isnull()),
+        "8", "ratedFloodZone null (no fallback)",
+        attrition_log,
+    )
+
+    # Filter 9: subsidizedRateType — emergency program entries
+    # Finding: 49 entries with subsidizedRateType = 'E'.
+    df = apply_filter(
+        df,
+        (df['subsidizedRateType'] != 'E') | df['subsidizedRateType'].isnull(),
+        "9", "subsidizedRateType = 'E'",
+        attrition_log,
+    )
+
+    # Filter 10: rateMethod — deprecated code I
+    # Finding: undocumented rateMethod code I present.
+    df = apply_filter(
+        df,
+        (df['rateMethod'] != 'I') | df['rateMethod'].isnull(),
+        "10", "rateMethod = 'I'",
+        attrition_log,
+    )
+
+    # Filter 11: disasterAssistanceCoverageRequiredCode — undefined code 3
+    # Finding: 28 entries with code 3 (not defined in FEMA documentation).
+    df = apply_filter(
+        df,
+        (df['disasterAssistanceCoverageRequiredCode'] != 3) |
+        df['disasterAssistanceCoverageRequiredCode'].isnull(),
+        "11", "disasterAssistanceCoverageRequiredCode = 3",
+        attrition_log,
+    )
+
+    return df
+
+
+def apply_explore_filters(
+    df: pd.DataFrame,
+    con: duckdb.DuckDBPyConnection,
+    nfip_path: str,
+    attrition_log: AttritionLog,
+) -> pd.DataFrame:
+    """
+    Apply filters derived from 01_nfip_explore.py (non-loaded variables) via
+    a DuckDB join on the raw parquet, then compute per-filter attrition counts.
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        Dataset after quality filters.
+    con : duckdb.DuckDBPyConnection
+        Active in-memory DuckDB connection.
+    nfip_path : str
+        Absolute path to the raw NFIP parquet file.
+    attrition_log : AttritionLog
+        Mutable attrition log; rows are appended in place.
+
+    Returns
+    -------
+    pd.DataFrame
+        Dataset after all explore filters.
+    """
+    print("\nApplying explore filters via join on raw parquet...")
+
+    # Register current IDs as a DuckDB view to avoid large-array unnest
+    ids_df = df[['id']].copy()
+    con.register('ids_to_keep_view', ids_df)
+
+    filtered_df = con.execute(f"""
+        SELECT k.id
+        FROM ids_to_keep_view k
+        JOIN read_parquet('{nfip_path}') r ON k.id = r.id
+        WHERE r.agricultureStructureIndicator = false
+        AND r.condominiumCoverageTypeCode = 'N'
+        AND r.construction = false
+        AND r.houseOfWorshipIndicator = false
+        AND r.nonProfitIndicator = false
+        AND (r.numberOfFloorsInInsuredBuilding != {MOBILE_HOME_FLOOR_CODE}
+             OR r.numberOfFloorsInInsuredBuilding IS NULL)
+        AND r.policyTermIndicator = 1
+        AND r.primaryResidenceIndicator = true
+        AND r.regularEmergencyProgramIndicator = 'R'
+        AND r.smallBusinessIndicatorBuilding = false
+        AND (r.buildingDescriptionCode IN (1, 20, 0)
+             OR r.buildingDescriptionCode IS NULL)
+        AND r.rentalPropertyIndicator = false
+        AND r.tenantIndicator = false
+        AND r.stateOwnedIndicator = false
+    """).df()
+
+    print(f"  IDs surviving explore filters: {len(filtered_df):,}")
+    if len(filtered_df) == 0:
+        raise ValueError(
+            "Explore filter returned 0 rows — check NFIP_PATH and column names."
+        )
+
+    df = apply_filter(
+        df,
+        df['id'].isin(set(filtered_df['id'])),
+        "12-25", "explore.py filters (14 variables)",
+        attrition_log,
+    )
+
+    # --- Per-filter attrition breakdown (reporting only; does not modify df) ---
+    print("\nComputing per-filter breakdown for explore filters...")
+    flags_df = con.execute(f"""
+        SELECT
+            k.id,
+            r.agricultureStructureIndicator                                     AS f_agriculture,
+            (r.condominiumCoverageTypeCode != 'N')                              AS f_condo,
+            r.construction                                                       AS f_construction,
+            r.houseOfWorshipIndicator                                            AS f_worship,
+            r.nonProfitIndicator                                                 AS f_nonprofit,
+            (r.numberOfFloorsInInsuredBuilding = {MOBILE_HOME_FLOOR_CODE})      AS f_floors,
+            (r.policyTermIndicator != 1)                                         AS f_term,
+            (r.primaryResidenceIndicator = false)                               AS f_primary,
+            (r.regularEmergencyProgramIndicator != 'R')                         AS f_emergency,
+            r.smallBusinessIndicatorBuilding                                     AS f_smallbiz,
+            (r.buildingDescriptionCode NOT IN (1, 20, 0)
+                AND r.buildingDescriptionCode IS NOT NULL)                       AS f_bldgdesc,
+            r.rentalPropertyIndicator                                            AS f_rental,
+            r.tenantIndicator                                                    AS f_tenant,
+            r.stateOwnedIndicator                                                AS f_stateowned
+        FROM ids_to_keep_view k
+        JOIN read_parquet('{nfip_path}') r ON k.id = r.id
+    """).df()
+
+    explore_filters: List[Tuple[str, str, str]] = [
+        ("12", "agricultureStructureIndicator = true",      "f_agriculture"),
+        ("13", "condominiumCoverageTypeCode != 'N'",         "f_condo"),
+        ("14", "construction = true",                        "f_construction"),
+        ("15", "houseOfWorshipIndicator = true",             "f_worship"),
+        ("16", "nonProfitIndicator = true",                  "f_nonprofit"),
+        ("17", f"numberOfFloorsInInsuredBuilding = {MOBILE_HOME_FLOOR_CODE}", "f_floors"),
+        ("18", "policyTermIndicator != 1",                   "f_term"),
+        ("19", "primaryResidenceIndicator = false",          "f_primary"),
+        ("20", "regularEmergencyProgramIndicator != 'R'",    "f_emergency"),
+        ("21", "smallBusinessIndicatorBuilding = true",      "f_smallbiz"),
+        ("22", "buildingDescriptionCode not in (1, 20, 0)",  "f_bldgdesc"),
+        ("23", "rentalPropertyIndicator = true",             "f_rental"),
+        ("24", "tenantIndicator = true",                     "f_tenant"),
+        ("25", "stateOwnedIndicator = true",                 "f_stateowned"),
+    ]
+
+    flags_working = flags_df.copy()
+    for filter_id, description, flag_col in explore_filters:
+        n_before = len(flags_working)
+        flags_working = flags_working[~flags_working[flag_col].fillna(False)]
+        n_removed = n_before - len(flags_working)
+        attrition_log.append((filter_id, description, n_removed, len(flags_working)))
+        print(f"  Filter {filter_id:<3} | {description:<48} "
+              f"removed {n_removed:>8,} | remaining {len(flags_working):,}")
+
+    return df
+
+
+def print_attrition_report(
+    attrition_log: AttritionLog,
+    n_start: int,
+    n_final: int,
+) -> None:
+    """Print the full attrition report table to stdout."""
+    w = 100
+    print(f"\n{'=' * w}")
+    print(f"{'ATTRITION REPORT':^{w}}")
+    print(f"{'=' * w}")
+    print(f"  Starting sample: {n_start:,} records")
+    print(f"{'=' * w}")
+    print(f"  {'Filter':<8} {'Description':<50} {'Removed':>10} "
+          f"{'% of Start':>11} {'Remaining':>12} {'% of Start':>11}")
+    print(f"  {'-' * 96}")
+    for fid, desc, removed, remaining in attrition_log:
+        pct_removed   = 100 * removed / n_start
+        pct_remaining = 100 * remaining / n_start
+        print(f"  {fid:<8} {desc:<50} {removed:>10,} "
+              f"{pct_removed:>10.4f}% {remaining:>12,} {pct_remaining:>10.2f}%")
+    print(f"  {'-' * 96}")
+    total_removed = n_start - n_final
+    print(f"  {'Total':<8} {'':<50} {total_removed:>10,} "
+          f"{100 * total_removed / n_start:>10.2f}% "
+          f"{n_final:>12,} {100 * n_final / n_start:>10.2f}%")
+    print(f"{'=' * w}")
+
+
+def main() -> None:
+    """Entry point: load, filter, report, and save the analysis-ready dataset."""
+    base_dir      = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    filtered_path = os.path.join(base_dir, PROCESSED_DATA_DIR, "nfip_sfh_primary.parquet")
+    output_path   = os.path.join(base_dir, PROCESSED_DATA_DIR, "nfip_sfh_analysis.parquet")
+
+    con = duckdb.connect()
+    con.execute("SET memory_limit='3GB'")
+    con.execute("SET threads=2")
+
+    print("Setup complete.")
+
+    print("\nLoading pre-filtered dataset...")
+    df = con.execute(f"SELECT * FROM read_parquet('{filtered_path}')").df()
+    n_start = len(df)
+    print(f"Records loaded: {n_start:,}")
+
+    attrition_log: AttritionLog = []
+
+    df = apply_quality_filters(df, attrition_log)
+    df = apply_explore_filters(df, con, NFIP_PATH, attrition_log)
+
+    print_attrition_report(attrition_log, n_start, len(df))
+
+    print(f"\nSaving analysis dataset to {output_path}...")
+    df.to_parquet(output_path, index=False)
+    print(f"Saved {len(df):,} records to nfip_sfh_analysis.parquet.")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,17 @@
+# Personal config with local paths and API key — never commit
+config.py
+
+# Data — too large for GitHub
+data/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+
+# VS Code
+.vscode/settings.json
+
+# Output files
+output/

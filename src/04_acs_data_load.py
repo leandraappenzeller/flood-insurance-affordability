@@ -1,0 +1,361 @@
+"""
+04_ACS_DATA_LOAD.PY — Load ACS data for all US states
+======================================================
+INPUT:  Census API (api.census.gov)
+OUTPUT: data/raw/acs_{TABLE}_{YEAR}.parquet
+        One file per table per analysis year, all 50 states + DC.
+
+Tables loaded:
+  B19013 — Median Household Income
+  B19001 — Household Income Distribution (16 bins)
+  B25003 — Tenure (owner vs. renter)
+  B17001 — Poverty Status
+  B25091 — Mortgage Status and Monthly Housing Costs
+
+ACS vintage mapping:
+  Analysis year 2023 → ACS 5-Year 2019–2023
+  Analysis year 2024 → ACS 5-Year 2020–2024
+
+Geographic unit: Census tract (joins to NFIP via 11-digit FIPS code)
+
+Run this script once. Re-run only if you need to refresh ACS data.
+"""
+
+# =============================================================
+# IMPORTS
+# =============================================================
+import sys
+import os
+
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from config import CENSUS_API_KEY, YEARS, RAW_DATA_DIR
+
+import pandas as pd
+from census import Census # type: ignore[import-untyped]
+# provides FIPS codes and state metadata for all 50 states + DC 
+import us # type: ignore[import-untyped]
+from typing import Any
+
+# =============================================================
+# CONSTANTS
+# =============================================================
+# Census API sentinel values for suppressed or inapplicable estimates.
+# Source: U.S. Census Bureau, "Notes on ACS Estimate and Annotation Values."
+# https://www.census.gov/data/developers/data-sets/acs-1year/
+#         notes-on-acs-estimate-and-annotation-values.html
+SENTINEL_MAP = {
+    -666666666: "suppressed_insufficient_obs",
+    -999999999: "suppressed_small_geography",
+    -888888888: "not_applicable",
+    -222222222: "moe_insufficient_obs",
+    -333333333: "moe_open_ended_interval",
+    -555555555: "moe_not_applicable_controlled",
+}
+
+# Maps each analysis year to the corresponding ACS 5-year estimate vintage.
+# ACS 5-year estimates are named by their final year (e.g. "2023" = 2019–2023).
+ACS_VINTAGE: dict[int, int] = {
+    2023: 2023,   # ACS 2019–2023
+    2024: 2024,   # ACS 2020–2024
+}
+
+# Table definitions: variables to pull and their human-readable labels.
+# 'E' suffix = estimate; 'M' suffix = margin of error (retained for QC).
+# For B19001: bins are labelled by their upper bound in dollars.
+TABLE_DEFINITIONS: dict[str, dict[str, Any]] = {
+
+    "B19013": {
+        "description": "Median Household Income",
+        # EA/MA = annotation columns for estimate and MOE, respectively.
+        # Pulled for B19013 only — needed to detect median- / median+
+        # (open-ended boundary values where the E column carries a real numeric
+        # value but is left-censored at $2,499 or right-censored at $250,001).
+        "variables": ("NAME", "B19013_001E", "B19013_001M",
+                      "B19013_001EA", "B19013_001MA"),
+        "labels":    ("name", "median_hh_income", "median_hh_income_moe",
+                      "median_hh_income_ea", "median_hh_income_ma"),
+    },
+
+    "B19001": {
+        "description": "Household Income Distribution (16 bins)",
+        "variables": (
+            "NAME",
+            "B19001_001E",                           # Total households
+            "B19001_001M",                           # MOE of total — tract-level QC only
+            "B19001_002E", "B19001_003E",            # < $10k, $10k–$15k
+            "B19001_004E", "B19001_005E",            # $15k–$20k, $20k–$25k
+            "B19001_006E", "B19001_007E",            # $25k–$30k, $30k–$35k
+            "B19001_008E", "B19001_009E",            # $35k–$40k, $40k–$45k
+            "B19001_010E", "B19001_011E",            # $45k–$50k, $50k–$60k
+            "B19001_012E", "B19001_013E",            # $60k–$75k, $75k–$100k
+            "B19001_014E", "B19001_015E",            # $100k–$125k, $125k–$150k
+            "B19001_016E", "B19001_017E",            # $150k–$200k, $200k+
+        ),
+        "labels": (
+            "name",
+            "hh_total",
+            "hh_total_moe",
+            "hh_lt10k",    "hh_10k_15k",
+            "hh_15k_20k",  "hh_20k_25k",
+            "hh_25k_30k",  "hh_30k_35k",
+            "hh_35k_40k",  "hh_40k_45k",
+            "hh_45k_50k",  "hh_50k_60k",
+            "hh_60k_75k",  "hh_75k_100k",
+            "hh_100k_125k","hh_125k_150k",
+            "hh_150k_200k","hh_200k_plus",
+        ),
+    },
+
+    "B25003": {
+        "description": "Tenure (owner vs. renter)",
+        "variables": ("NAME", "B25003_001E", "B25003_002E", "B25003_003E"),
+        "labels":    ("name", "tenure_total", "owner_occupied", "renter_occupied"),
+    },
+
+    "B17001": {
+        "description": "Poverty Status",
+        "variables": ("NAME", "B17001_001E", "B17001_002E"),
+        "labels":    ("name", "poverty_total", "below_poverty"),
+    },
+
+    "B25091": {
+        "description": "Mortgage Status and Monthly Housing Costs",
+        # _001E = total owner-occupied units
+        # _002E = with mortgage, _008E = without mortgage (free and clear)
+        "variables": ("NAME", "B25091_001E", "B25091_002E", "B25091_008E"),
+        "labels":    ("name", "owner_units_total", "with_mortgage", "without_mortgage"),
+    },
+}
+
+# All 50 states + DC, using the `us` library for FIPS codes.
+# us.states.STATES includes DC but excludes territories (Puerto Rico etc.)
+ALL_STATES = us.states.STATES + [us.states.DC]
+
+# Columns that must remain as strings (not converted to float)
+NON_NUMERIC_COLS = {"name", "fips11", "state_fips", "county_fips", "tract_fips", "state_abbr"}
+
+
+# =============================================================
+# HELPERS
+# =============================================================
+
+def handle_sentinels(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Replace Census sentinel integers with NaN and create parallel _flag columns.
+
+    For B19013 only: flag open-ended boundary values via the EA annotation
+    column. These carry a valid numeric estimate ($2,499 or $250,001) but are
+    censored — retained in median_hh_income, not replaced with NaN.
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        ACS DataFrame after numeric conversion.
+
+    Returns
+    -------
+    pd.DataFrame
+        DataFrame with sentinels replaced and _flag columns added.
+    """
+    numeric_cols = [
+        col for col in df.columns
+        if col not in NON_NUMERIC_COLS
+        and col not in {"analysis_year", "acs_vintage"}
+        and not col.endswith("_ea") and not col.endswith("_ma")
+    ]
+
+    for col in numeric_cols:
+        flag_col = col + "_flag"
+        df[flag_col] = None
+        for sentinel_val, flag_label in SENTINEL_MAP.items():
+            mask = df[col] == sentinel_val
+            df.loc[mask, flag_col] = flag_label
+        df[col] = df[col].replace(list(SENTINEL_MAP.keys()), float("nan"))
+
+    # B19013 open-ended boundary flag (EA annotation)
+    # Source: ACS Subject Definitions, "Derived Measures — Median."
+    if "median_hh_income_ea" in df.columns:
+        ea_mask = df["median_hh_income_ea"].isin(["2,500-", "250,000+"])
+        df.loc[ea_mask, "median_hh_income_flag"] = df.loc[ea_mask, "median_hh_income_ea"]
+
+    return df
+
+
+def print_suppression_summary(df: pd.DataFrame) -> None:
+    """Print a count of flagged values per _flag column."""
+    flag_cols = [col for col in df.columns if col.endswith("_flag")]
+    for fcol in flag_cols:
+        counts = df[fcol].value_counts(dropna=True)
+        if not counts.empty:
+            print(f"  {fcol}:")
+            for reason, n in counts.items():
+                print(f"    {reason}: {n:,} ({n / len(df):.1%})")
+
+
+def compare_tract_coverage(out_dir: str) -> None:
+    """
+    Compare tract coverage between the two analysis-year vintages.
+
+    Both ACS vintages use 2020 Census tract boundaries. Any difference in
+    tract counts between vintages indicates a boundary update or a newly
+    tabulated tract.
+    """
+    if len(YEARS) != 2:
+        return
+
+    ref_table = "B19013"   # tract coverage is identical across tables
+    y1, y2 = sorted(YEARS)
+
+    path_y1 = os.path.join(out_dir, f"acs_{ref_table}_{y1}.parquet")
+    path_y2 = os.path.join(out_dir, f"acs_{ref_table}_{y2}.parquet")
+
+    if not (os.path.exists(path_y1) and os.path.exists(path_y2)):
+        print("\nWARNING: Cannot compare tract coverage — one or both parquet files not found.")
+        return
+
+    fips_y1 = set(pd.read_parquet(path_y1, columns=["fips11"])["fips11"].astype(str))
+    fips_y2 = set(pd.read_parquet(path_y2, columns=["fips11"])["fips11"].astype(str))
+
+    only_y1 = sorted(fips_y1 - fips_y2)
+    only_y2 = sorted(fips_y2 - fips_y1)
+    in_both = fips_y1 & fips_y2
+
+    print(f"\n{'=' * 60}")
+    print(f"TRACT COMPARISON: {y1} vs. {y2} (using {ref_table})")
+    print(f"{'=' * 60}")
+    print(f"  Tracts in {y1} only:     {len(only_y1):>6,}")
+    print(f"  Tracts in {y2} only:     {len(only_y2):>6,}")
+    print(f"  Tracts in both:          {len(in_both):>6,}")
+
+    if only_y1:
+        print(f"\n  FIPS codes only in {y1}:")
+        for fips in only_y1:
+            print(f"    {fips}  (state FIPS: {fips[:2]})")
+
+    if only_y2:
+        print(f"\n  FIPS codes only in {y2}:")
+        for fips in only_y2:
+            print(f"    {fips}  (state FIPS: {fips[:2]})")
+
+    if not only_y1 and not only_y2:
+        print(f"\n  Tract coverage is identical across both vintages.")
+    # Known difference: FIPS 36111954401 appears only in 2024.
+
+
+# =============================================================
+# MAIN LOOP
+# =============================================================
+
+def run_downloads(c: Census, out_dir: str) -> None:
+    """
+    Execute the outer (year × table × state) download loop.
+
+    Parameters
+    ----------
+    c : Census
+        Authenticated Census API client.
+    out_dir : str
+        Absolute path to the directory where parquet files are saved.
+    """
+    print(f"States to process: {len(ALL_STATES)}")
+
+    for analysis_year in YEARS:
+        acs_vintage = ACS_VINTAGE[analysis_year]
+        dataset: Any = c.acs5  # 5-year estimates
+
+        for table_id, table_def in TABLE_DEFINITIONS.items():
+            print(f"\nLoading {table_id} ({table_def['description']}) "
+                  f"— ACS {acs_vintage} — analysis year {analysis_year}")
+
+            state_frames: list[pd.DataFrame] = []
+
+            for state in ALL_STATES:
+                try:
+                    # Pull all tracts for this state.
+                    # 'for': 'tract:*' requests all tracts.
+                    # 'in': f'state:{state.fips}' restricts to this state.
+                    # National tract pulls are not supported by the Census API.
+                    raw: list[dict[str, Any]] = dataset.get(
+                        table_def["variables"],
+                        {"for": "tract:*", "in": f"state:{state.fips}"},
+                        year=acs_vintage,
+                    )
+
+                    if not raw:
+                        print(f"  WARNING: No data returned for {state.abbr}")
+                        continue
+
+                    df_state: pd.DataFrame = pd.DataFrame(raw)
+
+                    # Rename variable codes → labels; geography codes → _fips suffixes
+                    rename_map = dict(zip(table_def["variables"], table_def["labels"]))
+                    rename_map["state"]  = "state_fips"
+                    rename_map["county"] = "county_fips"
+                    rename_map["tract"]  = "tract_fips"
+                    df_state = df_state.rename(columns=rename_map)
+
+                    # Construct 11-digit FIPS code: state(2) + county(3) + tract(6)
+                    df_state["fips11"] = (
+                        df_state["state_fips"].astype(str).str.zfill(2) +
+                        df_state["county_fips"].astype(str).str.zfill(3) +
+                        df_state["tract_fips"].astype(str).str.zfill(6)
+                    )
+                    df_state["state_abbr"]    = state.abbr
+                    df_state["analysis_year"] = analysis_year
+                    df_state["acs_vintage"]   = acs_vintage
+
+                    state_frames.append(df_state)
+                    print(f"  {state.abbr}: {len(df_state):,} tracts")
+
+                except Exception as e:
+                    # Log and continue — one failed state must not abort the run
+                    print(f"  ERROR {state.abbr}: {e}")
+                    continue
+
+            if not state_frames:
+                print(f"  ERROR: No data collected for {table_id} "
+                      f"{analysis_year} — skipping save.")
+                continue
+
+            df_all = pd.concat(state_frames, ignore_index=True)
+
+            # Convert numeric columns from object (API returns strings) to float.
+            # Note: pd.to_numeric(..., errors="coerce") does NOT convert Census sentinel
+            # values to NaN — they are valid integers. Sentinel replacement is handled
+            # explicitly below. errors="coerce" catches non-parsable strings.
+            for col in df_all.columns:
+                if col in NON_NUMERIC_COLS or col in {"analysis_year", "acs_vintage"}:
+                    continue
+                if col.endswith("_ea") or col.endswith("_ma"):
+                    continue  # annotation columns are categorical strings
+                df_all[col] = pd.to_numeric(df_all[col], errors="coerce")
+
+            df_all = handle_sentinels(df_all)
+            print_suppression_summary(df_all)
+
+            output_filename = f"acs_{table_id}_{analysis_year}.parquet"
+            output_path = os.path.join(out_dir, output_filename)
+            df_all.to_parquet(output_path, index=False)
+
+            print(f"\n  Saved: {output_filename}")
+            print(f"  Total tracts:   {len(df_all):>10,}")
+            print(f"  States covered: {df_all['state_abbr'].nunique():>10,}")
+            print(f"  File size:      {os.path.getsize(output_path) / 1e6:>9.1f} MB")
+
+
+def main() -> None:
+    """Entry point: initialise API client, run downloads, then compare tract coverage."""
+    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    out_dir  = os.path.join(base_dir, RAW_DATA_DIR)
+    os.makedirs(out_dir, exist_ok=True)
+
+    c = Census(CENSUS_API_KEY)
+
+    print("Script started.")
+    run_downloads(c, out_dir)
+    compare_tract_coverage(out_dir)
+    print("\nScript finished.")
+
+
+if __name__ == "__main__":
+    main()
