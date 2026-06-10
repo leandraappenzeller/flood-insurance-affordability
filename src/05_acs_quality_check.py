@@ -24,6 +24,7 @@ ACS 5-year estimates are released without table-level quality filtering
 U.S. Census Bureau, 2024b, Ch. 13.8). Cell-level annotation codes are
 applied to both products. This script therefore applies its own CV check.
 """
+# %%
 # =============================================================
 # SETUP
 # =============================================================
@@ -34,7 +35,6 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import YEARS, RAW_DATA_DIR
 
 import pandas as pd
-import numpy as np
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW_DIR  = os.path.join(BASE_DIR, RAW_DATA_DIR)
@@ -118,7 +118,10 @@ for year in YEARS:
 
     # RESULT: All columns are present with correct expected datatypes. The variables
     # median_hh_income_ea, median_hh_income_ma, median_hh_income_flag, median_hh_income_moe_flag
-    # all have 1971 tracts in 2023 and 2046 in 2024. This needs further investigation: 
+    # all have 1971 tracts in 2023 and 2046 in 2024. This is because every tract that receives an E-side
+    # flag necessarily receives a MOE-side flag. Census either suppresses the MOE alongside the estimate
+    # or assigns sentinel code -333333333 when the median falls in an open-ended interval that prevents MOE
+    # interpolation. 
 
     # ----------------------------------------------------------
     # CHECK 2: Suppression and missing values
@@ -255,7 +258,37 @@ for year in YEARS:
     # has a lot of median+ tracts (and even growing from 2023 to 2024 vintage). 
     # As a double-check the median- entries are abgeglichen with the data environment
     # providing charts based on the data by the U.S. Census Bureau. 
+    # The checks didnt succeed, thats why we check which are the exact FIPS of the tracts that
+    # are median-:
+    
 
+    # ----------------------------------------------------------
+    # CHECK 3b: Open-ended boundary values median- (specific census Tracts)
+    # ----------------------------------------------------------
+
+    for year in YEARS:
+        df = pd.read_parquet(os.path.join(RAW_DIR, f"acs_B19013_{year}.parquet"))
+        minus = df[df["median_hh_income_ea"] == "2,500-"][
+            ["fips11", "state_abbr", "median_hh_income", "median_hh_income_ea",
+            "median_hh_income_moe", "median_hh_income_flag"]
+        ].sort_values("state_abbr")
+        print(f"\n--- median- Tracts | Analysis Year {year} ---")
+        print(minus.to_string(index=False))
+    
+    # Census-Tracts with median- for 2023:
+    # 04013723306 Maricopa County, AZ -> Tract 7233.06 E: 2500- (2023)
+    # 17019000401 Champaign County, IL -> Tract 0004.01 
+    # 34017006900 Hudson County, NJ -> Tract 69
+    # 36119981000 Westchester County, NY -> Tract 9810
+    # 47093000902 Knox County, TN -> Tract 90.2
+    
+    # Census-Tracts with median- for 2024:
+    # 17019000401 Champaign County, IL -> Tract 0004.01
+    # 24005490605 Baltimore County, MD -> Tract 906.05 (Uni?)
+    # 36119981000 Westchester County, NY -> Tract 9810
+    # 47093000902 Knox County, TN -> Tract 90.2 (Uni?)
+    # 48309003300 McLennan County, TX -> Tract 33: Airport https://www.geocod.io/geoids/texas/mc-lennan-county-48309/003300
+    
     # ----------------------------------------------------------
     # CHECK 4: Negative values
     # ----------------------------------------------------------
@@ -302,8 +335,8 @@ for year in YEARS:
 
     # RESULT: The minimum and maximum values are the codes for the open boundaries, 
     # as expected. The P50 median is 74313 USD for 2023 and 77449 USD for 2024. 
-    # These are differing values from the one-value median published by the U.S. Census Bureau. 
-    # WHY
+    # These are differing values from the one-value median published by the U.S. Census Bureau
+    # because P50 in this check is not gewichtet nach Haushalt and on tract level. 
 
     # ----------------------------------------------------------
     # CHECK 6: CV > 30% (statistical reliability)
