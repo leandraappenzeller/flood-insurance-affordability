@@ -1,59 +1,55 @@
-# =============================================================
-# 05_ACS_QUALITY_CHECK.PY — Quality checks on ACS data
-# =============================================================
-# INPUT:  data/raw/acs_{TABLE}_{YEAR}.parquet (output of 04_acs_load.py)
-# OUTPUT: no file output — results printed to console
-#
-# Purpose: This script conducts variable-level quality checks on the
-# ACS data downloaded in 04_acs_load.py. Unlike the NFIP dataset,
-# the ACS data are pre-processed by the U.S. Census Bureau prior to
-# publication and do not require filtering for invalid codes or
-# structural inconsistencies of the same kind. The checks here focus
-# on three aspects that remain relevant for external data users:
-#   (a) suppression — tracts where the Census Bureau withheld estimates
-#       due to insufficient sample size;
-#   (b) structural plausibility — values that are mathematically
-#       impossible given the variable's definition; and
-#   (c) statistical reliability — tracts where the sampling uncertainty
-#       is too large for the estimate to be used with confidence.
-#
-# Checks are conducted separately per table and per analysis year.
-#
-# Note on suppression vs. NaN:
-#   The ACS API returns six distinct sentinel codes for suppressed or
-#   inapplicable estimates (see Table 1 in the thesis documentation).
-#   All sentinels are recoded to NaN in 04_acs_data_load.py; the
-#   suppression reason is preserved in a parallel _flag column per
-#   numeric variable (e.g. median_hh_income_flag). For B19013, the
-#   EA annotation column is additionally pulled to detect open-ended
-#   boundary values (median- at $2,499 / median+ at $250,001), which
-#   carry valid numeric estimates but are censored.
-#
-# Note on data quality filtering:
-#   The Census Bureau applies a table-level CV filter (median CV ≤ 61%)
-#   to ACS 1-year products but not to 5-year estimates (U.S. Census
-#   Bureau, 2024b, Ch. 13.8). Cell-level annotation codes (Table 1)
-#   are applied to both 1-year and 5-year estimates. Since 5-year
-#   tract-level data are released without table-level quality filtering,
-#   this script applies its own reliability checks (CHECK 4).
-# =============================================================
+"""
+05_ACS_QUALITY_CHECK.PY — Quality checks on ACS data
+=====================================================
+INPUT:  data/raw/acs_{TABLE}_{YEAR}.parquet (output of 04_acs_data_load.py)
+OUTPUT: no file output — results printed to console
 
-# %%
-# --- SETUP ---
+Checks per variable:
+  (a) Suppression and missing values  — tracts excluded from FIAR by design
+  (b) Structural integrity            — flag consistency, negative values
+  (c) Boundary values                 — censored median- / median+ estimates
+  (d) Empirical distribution          — range documentation, no filtering
+  (e) Statistical reliability         — CV > 30% per Census F1-7 standard
+  (f) Annotation redundancy           — EA/MA vs. _flag column consistency
+
+The checks (a) - (f) are first performed on the vintage representing 2023 and
+then 2024 respectively. 
+
+Unlike the NFIP dataset, ACS data are pre-processed by the Census Bureau
+and do not require filtering for invalid codes or structural inconsistencies
+of the same kind. Checks focus on aspects relevant for external data users.
+
+ACS 5-year estimates are released without table-level quality filtering
+(unlike 1-year products, which apply a median CV ≤ 61% threshold;
+U.S. Census Bureau, 2024b, Ch. 13.8). Cell-level annotation codes are
+applied to both products. This script therefore applies its own CV check.
+"""
+# =============================================================
+# SETUP
+# =============================================================
 import sys
 import os
-# Add project root to path so config.py is importable regardless of
-# the working directory from which the script is executed
+
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import YEARS, RAW_DATA_DIR
 
 import pandas as pd
 import numpy as np
 
-# Construct absolute path to data/raw/ from the project root
-# os.path.dirname called twice to move two levels up from src/
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW_DIR  = os.path.join(BASE_DIR, RAW_DATA_DIR)
+
+# CV threshold per Census Statistical Quality Standards Requirement F1-7 (p. 143).
+# CV = MOE / (1.645 × estimate) × 100. Threshold: CV > 30% = serious data quality issue.
+CV_THRESHOLD = 30.0
+Z_90CI       = 1.645   # z-value for 90% confidence interval (all ACS MOEs)
+
+# EA boundary strings — empirically verified against acs_B19013_2023/2024.parquet.
+# "2,500-"   → median- (left-censored at $2,499);   5 tracts per vintage
+# "250,000+" → median+ (right-censored at $250,001); ~483–553 tracts per vintage
+# "-"        → suppressed estimate (E = NaN); NOT a boundary value
+EA_BOUNDARY_MINUS = "2,500-"
+EA_BOUNDARY_PLUS  = "250,000+"
 
 print("Script started.")
 
@@ -61,34 +57,26 @@ print("Script started.")
 # =============================================================
 # B19013 — MEDIAN HOUSEHOLD INCOME
 # =============================================================
-# B19013 provides the median household income in the past 12 months,
-# inflation-adjusted to the final year of the ACS vintage (2023 USD
-# for the 2019–2023 vintage; 2024 USD for the 2020–2024 vintage).
-# It serves as the primary denominator in the FIAR calculation
-# (FIAR = mean SFH premium / median household income, per tract)
-# and is therefore the most analytically critical ACS variable.
+# Primary FIAR denominator: FIAR = mean SFH premium / median_hh_income, per tract.
+# Inflation-adjusted to vintage end year (2023 USD / 2024 USD respectively).
+# Median interpolated within 101 × $2,500 intervals (ACS Subject Definitions,
+# Appendix A). Open-ended boundary intervals produce censored values (see CHECK 3).
 #
-# The median is computed via linear interpolation within 101 × $2,500
-# intervals ("standard distribution"; ACS Subject Definitions,
-# Appendix A). Boundary values: $2,499 (median-, lowest open interval)
-# and $250,001 (median+, highest open interval "$250,000 or more").
-#
-# Variables in this file:
-#   median_hh_income       (B19013_001E)  — point estimate in USD
+# Columns in parquet file:
+#   median_hh_income       (B19013_001E)  — point estimate, USD
 #   median_hh_income_moe   (B19013_001M)  — margin of error at 90% CI
-#   median_hh_income_ea    (B19013_001EA) — estimate annotation
-#   median_hh_income_ma    (B19013_001MA) — MOE annotation
-#   median_hh_income_flag  — suppression reason (from sentinel codes
-#                            or EA annotation; see 04_acs_data_load.py)
-#   fips11                 — 11-digit FIPS code (join key to NFIP data)
-#   state_abbr             — two-letter state abbreviation
-#   analysis_year          — analysis year this vintage is matched to
-#                            (2023 → ACS 2019–2023; 2024 → ACS 2020–2024)
+#   median_hh_income_ea    (B19013_001EA) — estimate annotation string
+#   median_hh_income_ma    (B19013_001MA) — MOE annotation string (retained, not used)
+#   median_hh_income_flag  — suppression/censoring reason; set by 04_acs_data_load.py
+#                            from sentinel codes (E suppressed → NaN) or EA annotation
+#                            (boundary values → valid numeric but censored)
+#   median_hh_income_moe_flag — MOE suppression reason; set from sentinel codes
+#   fips11                 — 11-digit FIPS (join key to NFIP)
+#   state_abbr, analysis_year
 # =============================================================
 
 for year in YEARS:
 
-    # Load the parquet file for this analysis year
     filepath = os.path.join(RAW_DIR, f"acs_B19013_{year}.parquet")
     df = pd.read_parquet(filepath)
 
@@ -98,213 +86,264 @@ for year in YEARS:
     print(f"Total tracts loaded:       {len(df):>10,}")
 
     # ----------------------------------------------------------
-    # CHECK 1: Suppression and missing values
+    # CHECK 1: DataFrame structure
     # ----------------------------------------------------------
-    # The Census Bureau suppresses estimates for tracts with
-    # insufficient sample size or where disclosure rules apply.
-    # In 04_acs_data_load.py, six sentinel codes are recoded to
-    # NaN and the reason is preserved in median_hh_income_flag:
+    # Verifies that all expected columns are present and have the
+    # correct dtypes. Annotation columns must remain strings;
+    # numeric columns must be float64 after sentinel replacement.
+    # Any unexpected dtype indicates a processing error in 04.
+    # ----------------------------------------------------------
+    print(f"\n--- CHECK 1: DataFrame structure ---")
+    expected = {
+        "median_hh_income":         "float64",
+        "median_hh_income_moe":     "float64",
+        "median_hh_income_ea":      "str",
+        "median_hh_income_ma":      "str",
+        "median_hh_income_flag":    "str",
+        "median_hh_income_moe_flag":"str",
+        "fips11":                   "str",
+        "state_abbr":               "str",
+    }
+    for col, expected_dtype in expected.items():
+        if col not in df.columns:
+            print(f"  MISSING: {col}")
+            continue
+        actual_dtype = str(df[col].dtype)
+        # pandas stores string columns as 'object'; both are acceptable
+        dtype_ok = (expected_dtype == "str" and actual_dtype in {"object", "string"}) \
+                   or actual_dtype == expected_dtype
+        status = "OK" if dtype_ok else f"UNEXPECTED dtype: {actual_dtype}"
+        non_null = df[col].notna().sum()
+        print(f"  {col:<40} {actual_dtype:<10} non-null: {non_null:>8,}   {status}")
+
+    # RESULT: All columns are present with correct expected datatypes. The variables
+    # median_hh_income_ea, median_hh_income_ma, median_hh_income_flag, median_hh_income_moe_flag
+    # all have 1971 tracts in 2023 and 2046 in 2024. This needs further investigation: 
+
+    # ----------------------------------------------------------
+    # CHECK 2: Suppression and missing values
+    # ----------------------------------------------------------
+    # Sentinel codes in 04_acs_data_load.py are replaced with NaN;
+    # the reason is preserved in median_hh_income_flag. A NaN in
+    # median_hh_income means the tract has no usable income estimate
+    # and will be excluded from FIAR calculations at the join in
+    # 06_fiar.py. This is a structural feature of small-population
+    # geographies, not a data error.
     #
+    # Sentinel → flag mapping (from SENTINEL_MAP in 04):
     #   -666666666 → suppressed_insufficient_obs
     #   -999999999 → suppressed_small_geography
     #   -888888888 → not_applicable
-    #   -222222222 → moe_insufficient_obs       (MOE only)
-    #   -333333333 → moe_open_ended_interval    (MOE only)
-    #   -555555555 → moe_not_applicable_controlled (MOE only)
-    #
-    # Source: U.S. Census Bureau, "Notes on ACS Estimate and
-    # Annotation Values."
-    #
-    # A NaN in median_hh_income means the tract has no usable
-    # income estimate and must be excluded from FIAR calculations.
-    # These tracts are not errors — they are a structural feature
-    # of small-population geographies in the ACS.
+    #   -222222222 → moe_insufficient_obs       (MOE column only)
+    #   -333333333 → moe_open_ended_interval    (MOE column only)
+    #   -555555555 → moe_not_applicable_controlled (MOE column only)
     # ----------------------------------------------------------
-    nan_count = df["median_hh_income"].isna().sum()
-    nan_pct   = nan_count / len(df) * 100
-
-    print(f"\n--- CHECK 1: Suppression and missing values ---")
-    print(f"  NaN values:              {nan_count:>10,}  ({nan_pct:.2f}%)")
-
-    # Breakdown by suppression reason (from _flag column)
-    if "median_hh_income_flag" in df.columns:
-        flag_counts = df["median_hh_income_flag"].value_counts(dropna=True)
-        if not flag_counts.empty:
-            print(f"  Breakdown by flag reason:")
-            for reason, n in flag_counts.items():
-                print(f"    {reason}: {n:,} ({n / len(df) * 100:.2f}%)")
-        else:
-            print(f"  No flag reasons recorded.")
-    else:
-        print(f"  WARNING: median_hh_income_flag column not found.")
-
-    # Also check MOE suppression separately
+    nan_e   = df["median_hh_income"].isna().sum()
     nan_moe = df["median_hh_income_moe"].isna().sum()
-    print(f"  NaN in MOE:              {nan_moe:>10,}  ({nan_moe / len(df) * 100:.2f}%)")
 
-    if "median_hh_income_moe_flag" in df.columns:
-        moe_flag_counts = df["median_hh_income_moe_flag"].value_counts(dropna=True)
-        if not moe_flag_counts.empty:
-            print(f"  MOE flag breakdown:")
-            for reason, n in moe_flag_counts.items():
-                print(f"    {reason}: {n:,} ({n / len(df) * 100:.2f}%)")
+    print(f"\n--- CHECK 2: Suppression and missing values ---")
+    print(f"  NaN in E (excluded from FIAR): {nan_e:>8,}  ({nan_e / len(df) * 100:.2f}%)")
+    print(f"  NaN in MOE:                    {nan_moe:>8,}  ({nan_moe / len(df) * 100:.2f}%)")
+
+    print(f"\n  E-value flag breakdown:")
+    flag_counts = df["median_hh_income_flag"].value_counts(dropna=True)
+    if not flag_counts.empty:
+        for reason, n in flag_counts.items():
+            print(f"    {reason:<45} {n:>6,}  ({n / len(df) * 100:.2f}%)")
+    else:
+        print(f"    No flags set.")
+
+    print(f"\n  MOE flag breakdown:")
+    moe_flag_counts = df["median_hh_income_moe_flag"].value_counts(dropna=True)
+    if not moe_flag_counts.empty:
+        for reason, n in moe_flag_counts.items():
+            print(f"    {reason:<45} {n:>6,}  ({n / len(df) * 100:.2f}%)")
+    else:
+        print(f"    No flags set.")
+    # RESULT: The annotations 250000+ and 2500- for the estimates are summarised 
+    # in one variable (moe_open_ended_interval) in the MOE annotations, this is consistent
+    # for both vintages. 
 
     # ----------------------------------------------------------
-    # CHECK 2: Negative values
+    # CHECK 2b: Flag consistency (assertion-style)
     # ----------------------------------------------------------
-    # Median household income cannot be negative by definition.
-    # After sentinel replacement in 04_acs_data_load.py (all six
-    # Census sentinel codes → NaN), no negative values should
-    # remain. Any negative value here would indicate an unhandled
-    # sentinel or a data-processing error.
+    # Every NaN in the E column must have a corresponding flag.
+    # No valid E value should carry a sentinel-derived flag
+    # (boundary flags "2,500-" / "250,000+" are the only permitted
+    # exception — valid numeric E with a flag).
+    # Failure here indicates a processing error in handle_sentinels().
+    # ----------------------------------------------------------
+    nan_e_mask      = df["median_hh_income"].isna()
+    has_flag        = df["median_hh_income_flag"].notna()
+    valid_with_flag = (~nan_e_mask & has_flag).sum()
+    nan_without_flag = (nan_e_mask & ~has_flag).sum()
+
+    print(f"\n--- CHECK 2b: Flag consistency ---")
+    print(f"  NaN in E without flag (should be 0):      {nan_without_flag:>6,}")
+    print(f"  Valid E with flag (only boundary allowed): {valid_with_flag:>6,}")
+
+    if nan_without_flag > 0:
+        print(f"  ERROR: {nan_without_flag:,} suppressed tracts have no flag — "
+              f"check handle_sentinels() in 04_acs_data_load.py")
+
+    # Confirm valid-with-flag tracts are exclusively boundary values
+    boundary_flags = {EA_BOUNDARY_MINUS, EA_BOUNDARY_PLUS}
+    non_boundary = df[~nan_e_mask & has_flag & ~df["median_hh_income_flag"].isin(boundary_flags)]
+    if not non_boundary.empty:
+        print(f"  ERROR: {len(non_boundary):,} valid E values carry non-boundary flags:")
+        print(non_boundary[["fips11","state_abbr","median_hh_income",
+                             "median_hh_income_flag"]].to_string(index=False))
+
+    # E and MOE NaN asymmetry
+    e_nan_moe_valid = (nan_e_mask & df["median_hh_income_moe"].notna()).sum()
+    e_valid_moe_nan = (~nan_e_mask & df["median_hh_income_moe"].isna()).sum()
+    print(f"\n  E NaN but MOE valid (should be 0):        {e_nan_moe_valid:>6,}")
+    print(f"  E valid but MOE NaN (boundary tracts):    {e_valid_moe_nan:>6,}")
+    print(f"  NOTE: E-valid/MOE-NaN tracts are the boundary-value tracts from CHECK 3.")
+    print(f"        They are excluded from the CV calculation in CHECK 5.")
+
+    # RESULT: When there is no valid estimate, there should also be no corresponding 
+    # margin of error, which is consistent with the results from this check. 
+    # Valid estimates and non-valid margin of error is expected (488 entries for 2023 / 558 for 2024) 
+    # for the tracts with open-ended intervals (corresponding to code -333333333 in the raw data). 
+
+    # ----------------------------------------------------------
+    # CHECK 3: Open-ended boundary values (median- / median+)
+    # ----------------------------------------------------------
+    # When the interpolated median falls in the lowest (<$2,500) or
+    # highest (≥$250,000) interval, the Census Bureau cannot compute
+    # a precise median and reports a boundary value instead:
+    #   median-  EA = "2,500-"   E = $2,499    (left-censored)
+    #   median+  EA = "250,000+" E = $250,001  (right-censored)
+    #
+    # These are NOT suppressed (E is numeric and non-NaN) but are
+    # analytically problematic: $2,499 inflates FIAR for low-income
+    # tracts; $250,001 deflates FIAR for high-income tracts.
+    # Both are flagged in median_hh_income_flag via EA annotation.
+    
+    # ABER TEILWEILSE GLEICHT SICH DAS GLAUBE ICH AUS WEIL ICH MIT EINEM
+    # WERT INNERHALB DER RANGE ALSO ZB 1750 VERGLEICHE?
+
+    # ----------------------------------------------------------
+    if "median_hh_income_ea" not in df.columns:
+        print(f"\n--- CHECK 3: Skipped — EA column absent. Re-run 04_acs_data_load.py. ---")
+    else:
+        n_minus = (df["median_hh_income_ea"] == EA_BOUNDARY_MINUS).sum()
+        n_plus  = (df["median_hh_income_ea"] == EA_BOUNDARY_PLUS).sum()
+
+        print(f"\n--- CHECK 3: Open-ended boundary values ---")
+        print(f"  median- (EA = '{EA_BOUNDARY_MINUS}', E = $2,499):    {n_minus:>6,}  "
+              f"({n_minus / len(df) * 100:.3f}%)")
+        print(f"  median+ (EA = '{EA_BOUNDARY_PLUS}', E = $250,001): {n_plus:>6,}  "
+              f"({n_plus / len(df) * 100:.3f}%)")
+
+        if n_minus > 0:
+            states = df[df["median_hh_income_ea"] == EA_BOUNDARY_MINUS]["state_abbr"] \
+                       .value_counts().head(5)
+            print(f"  Top states (median-):")
+            for st, n in states.items():
+                print(f"    {st}: {n:,}")
+
+        if n_plus > 0:
+            states = df[df["median_hh_income_ea"] == EA_BOUNDARY_PLUS]["state_abbr"] \
+                       .value_counts().head(5)
+            print(f"  Top states (median+):")
+            for st, n in states.items():
+                print(f"    {st}: {n:,}")
+
+    # RESULT: There is no state with particularly concentrated median- tracts. CA although
+    # has a lot of median+ tracts (and even growing from 2023 to 2024 vintage). 
+    # As a double-check the median- entries are abgeglichen with the data environment
+    # providing charts based on the data by the U.S. Census Bureau. 
+
+    # ----------------------------------------------------------
+    # CHECK 4: Negative values
+    # ----------------------------------------------------------
+    # Median household income is non-negative by definition.
+    # After sentinel replacement, no negative values should remain.
+    # A negative value here indicates an unhandled sentinel or a
+    # processing error in 04_acs_data_load.py.
     # ----------------------------------------------------------
     neg_count = (df["median_hh_income"] < 0).sum()
 
-    print(f"\n--- CHECK 2: Negative values ---")
-    print(f"  Negative values:         {neg_count:>10,}")
-
+    print(f"\n--- CHECK 4: Negative values ---")
+    print(f"  Negative values (should be 0): {neg_count:>6,}")
     if neg_count > 0:
-        # If any negative values are found, print them for
-        # manual inspection — they must not enter FIAR calculations
-        neg_rows = df[df["median_hh_income"] < 0][
-            ["fips11", "state_abbr", "median_hh_income"]
-        ]
-        print(f"  Affected tracts:")
-        print(neg_rows.to_string(index=False))
+        print(f"  ERROR — affected tracts:")
+        print(df[df["median_hh_income"] < 0][
+            ["fips11", "state_abbr", "median_hh_income", "median_hh_income_flag"]
+        ].to_string(index=False))
 
-
-    # ----------------------------------------------------------
-    # CHECK 2b: Open-ended boundary values (median- / median+)
-    # ----------------------------------------------------------
-    # When the median falls in the lowest ($2,499) or highest
-    # ($250,001) interval of the standard distribution, the API
-    # returns a valid numeric estimate but flags it via the EA
-    # annotation column. These values are censored: $2,499 is a
-    # ceiling for very low-income tracts, $250,001 is a floor
-    # for very high-income tracts. Both distort FIAR if used
-    # as-is (the former inflates FIAR, the latter deflates it).
-    # ----------------------------------------------------------
-    if "median_hh_income_ea" in df.columns:
-        median_minus = (df["median_hh_income_ea"] == "2,500-").sum()
-        median_plus  = (df["median_hh_income_ea"] == "250,000+").sum()
-
-        print(f"\n--- CHECK 2b: Open-ended boundary values ---")
-        print(f"  median- ($2,499):        {median_minus:>10,}")
-        print(f"  median+ ($250,001):      {median_plus:>10,}")
-
-        # Show state distribution if any boundary values exist
-        if median_minus > 0:
-            minus_states = df[df["median_hh_income_ea"] == "median-"]["state_abbr"].value_counts().head(5)
-            print(f"  Top states with median-:")
-            for st, n in minus_states.items():
-                print(f"    {st}: {n:,}")
-
-        if median_plus > 0:
-            plus_states = df[df["median_hh_income_ea"] == "median+"]["state_abbr"].value_counts().head(5)
-            print(f"  Top states with median+:")
-            for st, n in plus_states.items():
-                print(f"    {st}: {n:,}")
-    else:
-        print(f"\n--- CHECK 2b: Skipped (EA column not in file) ---")
-        print(f"  Re-run 04_acs_data_load.py to pull EA annotation column.")
+    # RESULT: There are no negative values in both vintages, which is expected, 
+    # as the U.S. Census Bureau samples the income with bins, and no bin is negative. 
 
     # ----------------------------------------------------------
-    # CHECK 3: Empirical distribution
+    # CHECK 5: Empirical distribution
     # ----------------------------------------------------------
-    # No external plausibility bounds are available for tract-level
-    # median household income; the range is documented empirically.
-    # P1 and P99 capture the tails of the distribution and allow
-    # visual identification of extreme values without imposing
-    # arbitrary cutoffs. No filter is applied based on these values.
+    # No external plausibility bounds exist for tract-level median
+    # household income. The range is documented empirically.
+    # P1 and P99 characterise the tails without imposing arbitrary
+    # cutoffs. No filtering is applied based on these values.
     # ----------------------------------------------------------
     valid = df["median_hh_income"].dropna()
 
-    print(f"\n--- CHECK 3: Empirical distribution ---")
-    print(f"  Valid observations:      {len(valid):>10,}")
-    print(f"  Minimum:                 {valid.min():>10,.0f} USD")
-    print(f"  1st percentile (P1):     {valid.quantile(0.01):>10,.0f} USD")
-    print(f"  Median (P50):            {valid.quantile(0.50):>10,.0f} USD")
-    print(f"  99th percentile (P99):   {valid.quantile(0.99):>10,.0f} USD")
-    print(f"  Maximum:                 {valid.max():>10,.0f} USD")
+    print(f"\n--- CHECK 5: Empirical distribution ---")
+    print(f"  Valid observations:        {len(valid):>10,}")
+    print(f"  Minimum:                   {valid.min():>10,.0f} USD")
+    print(f"  P1:                        {valid.quantile(0.01):>10,.0f} USD")
+    print(f"  P50 (median):              {valid.quantile(0.50):>10,.0f} USD")
+    print(f"  P99:                       {valid.quantile(0.99):>10,.0f} USD")
+    print(f"  Maximum:                   {valid.max():>10,.0f} USD")
 
-    # Flag if min or max match known boundary values
     if valid.min() == 2499:
-        print(f"  NOTE: Minimum equals $2,499 (median- boundary value).")
+        print(f"  NOTE: Minimum = $2,499 — equals median- boundary value.")
     if valid.max() == 250001:
-        print(f"  NOTE: Maximum equals $250,001 (median+ boundary value).")
+        print(f"  NOTE: Maximum = $250,001 — equals median+ boundary value.")
+
+    # RESULT: The minimum and maximum values are the codes for the open boundaries, 
+    # as expected. The P50 median is 74313 USD for 2023 and 77449 USD for 2024. 
+    # These are differing values from the one-value median published by the U.S. Census Bureau. 
+    # WHY
 
     # ----------------------------------------------------------
-    # CHECK 4: CV > 30% (unreliable tracts)
+    # CHECK 6: CV > 30% (statistical reliability)
     # ----------------------------------------------------------
-    # The coefficient of variation (CV) measures the relative
-    # sampling uncertainty of an ACS estimate. It is defined as:
+    # CV = SE / estimate = (MOE / 1.645) / estimate × 100
+    # Threshold: CV > 30% = serious data quality issue per Census
+    # Statistical Quality Standards Requirement.
+    # Tracts above threshold are excluded from FIAR calculations.
     #
-    #   CV = SE / estimate
-    #      = MOE / (1.645 × estimate)
+    # Excluded from CV calculation:
+    #   — tracts with NaN in E (already captured in CHECK 2)
+    #   — tracts with NaN in MOE (captured in moe_flag; includes
+    #     all 488/558 boundary-value tracts where MOE = -333333333)
+    #   — tracts where E = 0 (CV undefined: division by zero)
     #
-    # where SE is the standard error and 1.645 is the z-value for
-    # the 90% confidence interval used by all ACS margins of error.
-    #
-    # The Census Bureau classifies CV > 30% as a "serious data
-    # quality issue" (U.S. Census Bureau, Statistical Quality
-    # Standards, Requirement F1-7, p. 143, 2026). This threshold
-    # is equivalent to MOE > 49.4% of the estimate.
-    #
-    # This thesis applies a slightly more conservative threshold
-    # of MOE ≤ 50% of the estimate (CV ≤ 30.4%), which aligns
-    # with the Census Bureau's F1-7 requirement for practical
-    # purposes.
-    #
-    # The CV is undefined for tracts where the estimate is zero
-    # (division by zero) or where either the estimate or MOE is
-    # missing. These tracts are excluded from the CV calculation
-    # but are already captured by CHECK 1 (NaN) above.
-    #
-    # Tracts where the MOE itself was suppressed (flagged in
-    # median_hh_income_moe_flag) are also excluded — they have
-    # no usable uncertainty measure.
     # ----------------------------------------------------------
     cv_mask = (
         df["median_hh_income"].notna() &
         df["median_hh_income_moe"].notna() &
-        (df["median_hh_income"] > 0)         # exclude zero estimates (CV undefined)
+        (df["median_hh_income"] > 0) &
+        df["median_hh_income_moe_flag"].isna()   # exclude flagged MOEs
     )
-    # Additionally exclude tracts where MOE carries a suppression flag
-    if "median_hh_income_moe_flag" in df.columns:
-        cv_mask = cv_mask & df["median_hh_income_moe_flag"].isna()
-
     df_cv = df[cv_mask].copy()
+    df_cv["cv"] = (df_cv["median_hh_income_moe"].abs() / Z_90CI) \
+                  / df_cv["median_hh_income"] * 100
 
-    # Compute CV: convert MOE to SE by dividing by 1.645 (90% CI z-value),
-    # then express SE as a fraction of the estimate.
-    # .abs() on MOE as defensive measure — after sentinel handling in 04,
-    # all negative sentinels should be NaN, but this guards against edge cases.
-    df_cv["cv"] = (df_cv["median_hh_income_moe"].abs() / 1.645) / df_cv["median_hh_income"] * 100
+    n_above = (df_cv["cv"] > CV_THRESHOLD).sum()
+    n_above_61 = (df_cv["cv"] > 61).sum()
 
-    cv_above_30     = (df_cv["cv"] > 30).sum()
-    cv_above_30_pct = cv_above_30 / len(df_cv) * 100
-    cv_median       = df_cv["cv"].median()
-    cv_p90          = df_cv["cv"].quantile(0.90)
-    cv_p95          = df_cv["cv"].quantile(0.95)
+    print(f"\n--- CHECK 6: CV > {CV_THRESHOLD}% (unreliable tracts) ---")
+    print(f"  Tracts with computable CV: {len(df_cv):>10,}")
+    print(f"  Median CV:                 {df_cv['cv'].median():>10.1f}%")
+    print(f"  P90 CV:                    {df_cv['cv'].quantile(0.90):>10.1f}%")
+    print(f"  P95 CV:                    {df_cv['cv'].quantile(0.95):>10.1f}%")
+    print(f"  CV > {CV_THRESHOLD}%:               {n_above:>10,}  "
+          f"({n_above / len(df_cv) * 100:.2f}%)")
+    print(f"  CV > 61% (Census 1-yr threshold, for reference): "
+          f"{n_above_61:>6,}  ({n_above_61 / len(df_cv) * 100:.2f}%)")
 
-    print(f"\n--- CHECK 4: CV > 30% (unreliable tracts) ---")
-    print(f"  Tracts with valid CV:    {len(df_cv):>10,}")
-    print(f"  Median CV:               {cv_median:>10.1f}%")
-    print(f"  90th percentile CV:      {cv_p90:>10.1f}%")
-    print(f"  95th percentile CV:      {cv_p95:>10.1f}%")
-    print(f"  Tracts with CV > 30%:    {cv_above_30:>10,}  ({cv_above_30_pct:.2f}%)")
-
-    # For context: also report the Census Bureau's own threshold
-    cv_above_61     = (df_cv["cv"] > 61).sum()
-    cv_above_61_pct = cv_above_61 / len(df_cv) * 100
-    print(f"  Tracts with CV > 61%:    {cv_above_61:>10,}  ({cv_above_61_pct:.2f}%)")
-    print(f"  (Census 1-year threshold; not applied to 5-year data)")
-
-    # Break down by state to identify which geographies drive
-    # high CV rates — small states and rural areas typically
-    # have more suppressed and unreliable tract-level estimates
-    # due to smaller sample sizes relative to urban areas
-    df_cv["cv_flag"] = df_cv["cv"] > 30
+    df_cv["cv_flag"] = df_cv["cv"] > CV_THRESHOLD
     state_cv = (
         df_cv.groupby("state_abbr")["cv_flag"]
         .agg(["sum", "count"])
@@ -315,6 +354,68 @@ for year in YEARS:
     state_cv.columns = ["High-CV tracts", "Total tracts", "% High-CV"]
     print(f"\n  Top 10 states by share of high-CV tracts:")
     print(state_cv.to_string())
+    
+    # RESULT:Empirical finding (both vintages): CV > 61% = 0 tracts. All
+    # unreliable tracts fall in the 30–61% range, well below the Census 1-year threshold. 
+    # High-CV tracts (in top 5 states by share of high-CV tracts) are concentrated in:
+    # LA (2023/2024), MS (2023/2024), NM (2023/2024), GA (2023), AL (2023), NY (2024), DC (2024)
+    # The share of tracts with CV > 30 % stays somewhat similar in the vintages for 2023 and 2024.
+    # 2023: 4.97% and 2024: 4.95%. 
+    
+    # ----------------------------------------------------------
+    # CHECK 7: EA/MA annotation redundancy
+    # ----------------------------------------------------------
+    # Verifies the empirically established relationship between
+    # annotation columns and _flag columns (Diagnostics 1–4, June 2025):
+    #
+    #   median_hh_income_ea → information fully captured in median_hh_income_flag
+    #     "2,500-"   → flag = "2,500-"   (boundary, valid E)
+    #     "250,000+" → flag = "250,000+" (boundary, valid E)
+    #     "-"        → flag = suppressed_insufficient_obs (E = NaN)
+    #
+    #   median_hh_income_ma → information fully captured in median_hh_income_moe_flag
+    #     "**"       → moe_flag = moe_insufficient_obs
+    #     "***"      → moe_flag = moe_open_ended_interval
+    #     (perfect synchrony verified: 0 orphan cases in both vintages)
+    #
+    # This check re-runs the orphan test as a regression guard.
+    # If any assertion fails, the annotation columns must NOT be dropped.
+    # ----------------------------------------------------------
+    print(f"\n--- CHECK 7: EA/MA annotation redundancy ---")
 
+    if "median_hh_income_ea" in df.columns:
+        # EA: every non-null EA value should be covered by _flag, and vice versa.
+        # Both counts should be identical: EA = "-" (suppressed tracts) is a valid
+        # non-null string in pandas, so EA non-null and flag non-null are expected
+        # to be perfectly synchronous. Verified empirically (Diagnostic 4, June 2025):
+        # EA non-null = flag non-null = 1,971 (2023) and 2,046 (2024), 0 orphans.
+        ea_notnull   = df["median_hh_income_ea"].notna()
+        flag_notnull = df["median_hh_income_flag"].notna()
+        ea_orphan    = (ea_notnull & ~flag_notnull).sum()
+        flag_orphan  = (flag_notnull & ~ea_notnull).sum()
+        sync_ea      = (ea_notnull == flag_notnull).all()
+        print(f"  EA non-null, flag null (EA orphans):   {ea_orphan:>6,}  (should be 0)")
+        print(f"  flag non-null, EA null (flag orphans): {flag_orphan:>6,}  (should be 0)")
+        print(f"  EA ↔ flag perfectly synchronous:       {sync_ea}")
+    else:
+        print(f"  EA column absent — skipping EA redundancy check.")
+
+    if "median_hh_income_ma" in df.columns:
+        ma_notnull   = df["median_hh_income_ma"].notna()
+        moef_notnull = df["median_hh_income_moe_flag"].notna()
+        ma_orphan    = (ma_notnull & ~moef_notnull).sum()
+        sync         = (ma_notnull == moef_notnull).all()
+        print(f"  MA non-null, moe_flag null (MA orphans): {ma_orphan:>5,}  (should be 0)")
+        print(f"  MA ↔ moe_flag perfectly synchronous:     {sync}")
+        if not sync or ma_orphan > 0:
+            print(f"  WARNING: MA and moe_flag are out of sync — "
+                  f"do not treat MA as redundant.")
+    else:
+        print(f"  MA column absent — skipping MA redundancy check.")
+    
+    #RESULT: EA / MA annotations and the flag columns are synchronous in both vintages. 
+    # MA annotation is redundant with moe_flag and is retained in the parquet file for completeness only. 
+    
 print("\nScript finished.")
+
 # %%

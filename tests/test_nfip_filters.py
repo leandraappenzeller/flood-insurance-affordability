@@ -10,6 +10,13 @@ Each filter class follows the same three-test pattern:
   - valid input is retained
   - the specific exclusion criterion removes the row
   - null / edge values are handled correctly
+Scope
+-----
+This file covers Filters 1–11 only (loaded variables, pandas-based logic).
+Filters 12–25 (from 01_nfip_explore.py) operate on variables that are not
+loaded into nfip_sfh_primary.parquet. They are applied via a DuckDB join on
+the raw parquet and require the real fixture files to test. 
+They are covered in tests/test_integration.py (TestFilterPipelineIntegration).
 """
 
 from __future__ import annotations

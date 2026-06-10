@@ -2,7 +2,7 @@
 tests/test_integration.py — End-to-end integration test
 =========================================================
 Verifies that the central figure of the thesis is reproducible
-end-to-end on the test sample dataset.
+end-to-end on the test sample dataset. (Hier muss auch filter 12-25 getestet werden)
 
 Skipped automatically if fixture files are not present.
 Run:

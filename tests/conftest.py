@@ -20,6 +20,8 @@ FIXTURE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures
 # SYNTHETIC POLICY FACTORY
 # =============================================================
 
+#Testing of the filters on synthetic policies
+
 def make_policy(**kwargs: Any) -> dict[str, Any]:
     """
     Return a dict representing one valid owner-occupied SFH policy
@@ -49,13 +51,13 @@ def make_policy(**kwargs: Any) -> dict[str, Any]:
         "reportedZipCode":                          "33101",
         "analysis_year":                            2023,
     }
-    base.update(kwargs)
+    base.update(kwargs) #To make changes on the synthetic policy easier
     return base
 
 
 def make_df(*policies: dict[str, Any]) -> pd.DataFrame:
     """Construct a DataFrame from one or more policy dicts."""
-    return pd.DataFrame(list(policies))
+    return pd.DataFrame(list(policies)) #Each dict turns into a row in a Dataframe
 
 
 # =============================================================
@@ -67,7 +69,7 @@ def clean_policy() -> dict[str, Any]:
     """A single valid SFH policy that passes all quality filters."""
     return make_policy()
 
-
+# Some tests need a dataframe:
 @pytest.fixture  # type: ignore[misc]
 def clean_df() -> pd.DataFrame:
     """A one-row DataFrame containing one valid SFH policy."""
