@@ -246,6 +246,92 @@ def compare_tract_coverage(out_dir: str) -> None:
 # MAIN LOOP
 # =============================================================
 
+def fetch_state_table(
+    dataset: Any,
+    state: Any,
+    table_def: dict[str, Any],
+    analysis_year: int,
+    acs_vintage: int,
+) -> pd.DataFrame | None:
+    """
+    Pull one ACS table for one state, for all of its tracts.
+
+    Returns None (and logs a warning/error) if no data could be retrieved —
+    callers must skip such states without aborting the overall run.
+    """
+    try:
+        # Pull all tracts for this state.
+        # 'for': 'tract:*' requests all tracts.
+        # 'in': f'state:{state.fips}' restricts to this state.
+        # National tract pulls are not supported by the Census API.
+        raw: list[dict[str, Any]] = dataset.get(
+            table_def["variables"],
+            {"for": "tract:*", "in": f"state:{state.fips}"},
+            year=acs_vintage,
+        )
+
+        if not raw:
+            print(f"  WARNING: No data returned for {state.abbr}")
+            return None
+
+        df_state = pd.DataFrame(raw)
+
+        # Rename variable codes → labels; geography codes → _fips suffixes
+        rename_map = dict(zip(table_def["variables"], table_def["labels"]))
+        rename_map["state"]  = "state_fips"
+        rename_map["county"] = "county_fips"
+        rename_map["tract"]  = "tract_fips"
+        df_state = df_state.rename(columns=rename_map)
+
+        # Construct 11-digit FIPS code: state(2) + county(3) + tract(6)
+        df_state["fips11"] = (
+            df_state["state_fips"].astype(str).str.zfill(2) +
+            df_state["county_fips"].astype(str).str.zfill(3) +
+            df_state["tract_fips"].astype(str).str.zfill(6)
+        )
+        df_state["state_abbr"]    = state.abbr
+        df_state["analysis_year"] = analysis_year
+        df_state["acs_vintage"]   = acs_vintage
+
+        print(f"  {state.abbr}: {len(df_state):,} tracts")
+        return df_state
+
+    except Exception as e:
+        # Log and continue — one failed state must not abort the run
+        print(f"  ERROR {state.abbr}: {e}")
+        return None
+
+
+def convert_numeric_columns(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Convert ACS estimate/MOE columns from object (API returns strings) to float.
+
+    Note: pd.to_numeric(..., errors="coerce") does NOT convert Census sentinel
+    values to NaN — they are valid integers. Sentinel replacement is handled
+    separately by handle_sentinels(). errors="coerce" here only catches
+    non-parsable strings.
+    """
+    for col in df.columns:
+        if col in NON_NUMERIC_COLS or col in {"analysis_year", "acs_vintage"}:
+            continue
+        if col.endswith("_ea") or col.endswith("_ma"):
+            continue  # annotation columns are categorical strings
+        df[col] = pd.to_numeric(df[col], errors="coerce")
+    return df
+
+
+def save_table(df: pd.DataFrame, table_id: str, analysis_year: int, out_dir: str) -> None:
+    """Write the combined table to parquet and print a save summary."""
+    output_filename = f"acs_{table_id}_{analysis_year}.parquet"
+    output_path = os.path.join(out_dir, output_filename)
+    df.to_parquet(output_path, index=False)
+
+    print(f"\n  Saved: {output_filename}")
+    print(f"  Total tracts:   {len(df):>10,}")
+    print(f"  States covered: {df['state_abbr'].nunique():>10,}")
+    print(f"  File size:      {os.path.getsize(output_path) / 1e6:>9.1f} MB")
+
+
 def run_downloads(c: Census, out_dir: str) -> None:
     """
     Execute the outer (year × table × state) download loop.
@@ -267,50 +353,12 @@ def run_downloads(c: Census, out_dir: str) -> None:
             print(f"\nLoading {table_id} ({table_def['description']}) "
                   f"— ACS {acs_vintage} — analysis year {analysis_year}")
 
-            state_frames: list[pd.DataFrame] = []
-
-            for state in ALL_STATES:
-                try:
-                    # Pull all tracts for this state.
-                    # 'for': 'tract:*' requests all tracts.
-                    # 'in': f'state:{state.fips}' restricts to this state.
-                    # National tract pulls are not supported by the Census API.
-                    raw: list[dict[str, Any]] = dataset.get(
-                        table_def["variables"],
-                        {"for": "tract:*", "in": f"state:{state.fips}"},
-                        year=acs_vintage,
-                    )
-
-                    if not raw:
-                        print(f"  WARNING: No data returned for {state.abbr}")
-                        continue
-
-                    df_state: pd.DataFrame = pd.DataFrame(raw)
-
-                    # Rename variable codes → labels; geography codes → _fips suffixes
-                    rename_map = dict(zip(table_def["variables"], table_def["labels"]))
-                    rename_map["state"]  = "state_fips"
-                    rename_map["county"] = "county_fips"
-                    rename_map["tract"]  = "tract_fips"
-                    df_state = df_state.rename(columns=rename_map)
-
-                    # Construct 11-digit FIPS code: state(2) + county(3) + tract(6)
-                    df_state["fips11"] = (
-                        df_state["state_fips"].astype(str).str.zfill(2) +
-                        df_state["county_fips"].astype(str).str.zfill(3) +
-                        df_state["tract_fips"].astype(str).str.zfill(6)
-                    )
-                    df_state["state_abbr"]    = state.abbr
-                    df_state["analysis_year"] = analysis_year
-                    df_state["acs_vintage"]   = acs_vintage
-
-                    state_frames.append(df_state)
-                    print(f"  {state.abbr}: {len(df_state):,} tracts")
-
-                except Exception as e:
-                    # Log and continue — one failed state must not abort the run
-                    print(f"  ERROR {state.abbr}: {e}")
-                    continue
+            state_frames = [
+                df_state for state in ALL_STATES
+                if (df_state := fetch_state_table(
+                    dataset, state, table_def, analysis_year, acs_vintage
+                )) is not None
+            ]
 
             if not state_frames:
                 print(f"  ERROR: No data collected for {table_id} "
@@ -318,29 +366,11 @@ def run_downloads(c: Census, out_dir: str) -> None:
                 continue
 
             df_all = pd.concat(state_frames, ignore_index=True)
-
-            # Convert numeric columns from object (API returns strings) to float.
-            # Note: pd.to_numeric(..., errors="coerce") does NOT convert Census sentinel
-            # values to NaN — they are valid integers. Sentinel replacement is handled
-            # explicitly below. errors="coerce" catches non-parsable strings.
-            for col in df_all.columns:
-                if col in NON_NUMERIC_COLS or col in {"analysis_year", "acs_vintage"}:
-                    continue
-                if col.endswith("_ea") or col.endswith("_ma"):
-                    continue  # annotation columns are categorical strings
-                df_all[col] = pd.to_numeric(df_all[col], errors="coerce")
-
+            df_all = convert_numeric_columns(df_all)
             df_all = handle_sentinels(df_all)
             print_suppression_summary(df_all)
 
-            output_filename = f"acs_{table_id}_{analysis_year}.parquet"
-            output_path = os.path.join(out_dir, output_filename)
-            df_all.to_parquet(output_path, index=False)
-
-            print(f"\n  Saved: {output_filename}")
-            print(f"  Total tracts:   {len(df_all):>10,}")
-            print(f"  States covered: {df_all['state_abbr'].nunique():>10,}")
-            print(f"  File size:      {os.path.getsize(output_path) / 1e6:>9.1f} MB")
+            save_table(df_all, table_id, analysis_year, out_dir)
 
 
 def main() -> None:
