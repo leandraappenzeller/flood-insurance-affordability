@@ -121,8 +121,8 @@ TABLE_DEFINITIONS: dict[str, dict[str, Any]] = {
     "B25091": {
         "description": "Mortgage Status and Monthly Housing Costs",
         # _001E = total owner-occupied units
-        # _002E = with mortgage, _008E = without mortgage (free and clear)
-        "variables": ("NAME", "B25091_001E", "B25091_002E", "B25091_008E"),
+        # _002E = with mortgage, _013E = without mortgage (free and clear)
+        "variables": ("NAME", "B25091_001E", "B25091_002E", "B25091_013E"),
         "labels":    ("name", "owner_units_total", "with_mortgage", "without_mortgage"),
     },
 }
