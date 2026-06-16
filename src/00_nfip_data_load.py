@@ -1,11 +1,11 @@
 """
-02_NFIP_DATA_LOAD.PY — Filter and store NFIP data
+00_NFIP_DATA_LOAD.PY — Filter and store NFIP data
 ==================================================
 INPUT:  FimaNfipPoliciesV2.parquet (raw NFIP dataset, 71,194,889 records)
 OUTPUT: nfip_sfh_primary.parquet (pre-filtered dataset, ~9.3M records)
 
 Applies two structural pre-filters before the iterative quality checks
-in 00_nfip_explore.py and 01_nfip_quality_check.py:
+in 01_nfip_explore.py and 02_nfip_quality_check.py:
   (1) occupancyType IN (1, 11): single-family residences only
   (2) Policies in force during 2023 and/or 2024
 
@@ -20,7 +20,7 @@ import sys
 import os
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config import NFIP_PATH, PROCESSED_DATA_DIR, YEARS
+from config import NFIP_PATH, PROCESSED_DATA_DIR, YEARS, OCCUPANCY_TYPE
 
 import duckdb
 
@@ -32,6 +32,8 @@ MOBILE_HOME_FLOOR_CODE = 5
 # Analysis window boundaries (derived from config for single source of truth)
 ANALYSIS_YEAR_MIN = min(YEARS)
 ANALYSIS_YEAR_MAX = max(YEARS)
+# SQL-ready occupancyType list, e.g. "1, 11" (derived from config)
+OCCUPANCY_TYPE_SQL = ", ".join(str(code) for code in OCCUPANCY_TYPE)
 
 
 def load_and_filter(nfip_path: str, output_path: str) -> int:
@@ -75,6 +77,7 @@ def load_and_filter(nfip_path: str, output_path: str) -> int:
         -- Premium & Coverage
         policyCost,
         totalBuildingInsuranceCoverage,
+        totalContentsInsuranceCoverage,
         buildingReplacementCost,
         buildingDeductibleCode,
 
@@ -104,7 +107,7 @@ def load_and_filter(nfip_path: str, output_path: str) -> int:
     -- PRE-FILTER 1: Single-family residences only.
     -- occupancyType = 1:  pre-RR2.0 SFH code (also covers mobile homes under old coding)
     -- occupancyType = 11: post-RR2.0 explicit SFH code
-    WHERE occupancyType IN (1, 11)
+    WHERE occupancyType IN ({OCCUPANCY_TYPE_SQL})
 
     -- Mobile home exclusion under legacy occupancyType = 1:
     -- FEMA used numberOfFloorsInInsuredBuilding = {MOBILE_HOME_FLOOR_CODE} as a proxy

@@ -29,12 +29,24 @@ filters, mirroring the sequential sample restriction in 00_nfip_data_load.py:
   (14) + tenantIndicator = false
   (15) + stateOwnedIndicator = false
 
-Please make sure to run 02_nfip_data_load.py before this script.
+The cumulative filters (2)-(15) below are the single source of truth for
+this ordering: each check's WHERE clause is built from BASE_FILTER plus
+all filters established so far, so the SQL always mirrors the table above.
+
+Note: positions (2)-(15) refer to this script's own cumulative chain only.
+In 03_nfip_filters_applied.py, these same filters are renumbered Filter
+13-26 (applied after Filter 1-12 from 02_nfip_quality_check.py), since
+the analysis-ready dataset combines both scripts' findings into a single
+sequence. The "FILTER n" labels in CUMULATIVE_FILTERS and the "Generates:"
+comments below already use the 03_nfip_filters_applied.py numbering (13-26).
+
+Please make sure to run 00_nfip_data_load.py before this script.
 """
 
 # =============================================================
 # IMPORTS
 # =============================================================
+import re
 import sys
 import os
 
@@ -46,18 +58,34 @@ import duckdb
 # =============================================================
 # CONSTANTS
 # =============================================================
-# Analysis window: NFIP inception year (lower bound for plausibility checks)
-NFIP_FOUNDING_YEAR = 1968
 # Mobile-home floor code under pre-RR2.0 occupancyType = 1 coding
 MOBILE_HOME_FLOOR_CODE = 5
 # Year bounds for analysis window (derived from config.YEARS for robustness,
 # but retained here as explicit constants for SQL generation clarity)
 ANALYSIS_YEAR_MIN = min(YEARS)
 ANALYSIS_YEAR_MAX = max(YEARS)
-# NFIP maximum building coverage for SFH
-NFIP_MAX_BUILDING_COVERAGE = 250_000
-# Maximum plausible annual policy duration in days (366 = leap year tolerance)
-MAX_POLICY_DURATION_DAYS = 366
+
+# Cumulative filters (2)-(15), applied in order on top of BASE_FILTER.
+# Each entry is (SQL condition, label for the resulting filter in
+# 03_nfip_filters_applied.py). filters_through(n) returns the AND-joined
+# conditions for entries [0, n), i.e. everything established before
+# the check at table position (n + 2).
+CUMULATIVE_FILTERS: list[tuple[str, str]] = [
+    ("agricultureStructureIndicator = false", "FILTER 13"),
+    ("condominiumCoverageTypeCode = 'N'", "FILTER 14"),
+    ("construction = false", "FILTER 15"),
+    ("houseOfWorshipIndicator = false", "FILTER 16"),
+    ("nonProfitIndicator = false", "FILTER 17"),
+    (f"numberOfFloorsInInsuredBuilding NOT IN ({MOBILE_HOME_FLOOR_CODE})", "FILTER 18"),
+    ("policyTermIndicator = 1", "FILTER 19"),
+    ("primaryResidenceIndicator = true", "FILTER 20"),
+    ("regularEmergencyProgramIndicator = 'R'", "FILTER 21"),
+    ("smallBusinessIndicatorBuilding = false", "FILTER 22"),
+    ("buildingDescriptionCode IN (1, 20, 0)", "FILTER 23"),
+    ("rentalPropertyIndicator = false", "FILTER 24"),
+    ("tenantIndicator = false", "FILTER 25"),
+    ("stateOwnedIndicator = false", "FILTER 26"),
+]
 
 
 def build_base_filter() -> str:
@@ -78,6 +106,38 @@ def build_base_filter() -> str:
 """
 
 
+def filters_through(n: int) -> str:
+    """
+    Return the AND-joined SQL conditions for CUMULATIVE_FILTERS[0:n], i.e.
+    every filter established before the check at table position (n + 2).
+    """
+    return "".join(f"\n    AND {condition}" for condition, _ in CUMULATIVE_FILTERS[:n])
+
+
+def header_from_column(column: str) -> str:
+    """Convert a camelCase column name into a 'SPACED UPPER CASE' section header."""
+    return re.sub(r"(?<!^)(?=[A-Z])", " ", column).upper()
+
+
+def print_distribution(con: duckdb.DuckDBPyConnection, nfip_path: str,
+                        column: str, where_clause: str) -> None:
+    """Print the value distribution of *column* under *where_clause*."""
+    print(f"\n--- {header_from_column(column)} ---")
+    print(con.execute(f"""
+        SELECT {column}, COUNT(*) AS count,
+            ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS pct
+        FROM read_parquet('{nfip_path}')
+        {where_clause}
+        GROUP BY {column} ORDER BY count DESC
+    """).df().to_string(index=False))
+
+
+def print_skip(column: str, reason: str) -> None:
+    """Print a section header noting that no check was performed for *column*."""
+    print(f"\n--- {header_from_column(column)} ---")
+    print(f"No check performed: {reason}.")
+
+
 def run_checks(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
     """
     Execute all exploratory variable checks sequentially.
@@ -95,478 +155,251 @@ def run_checks(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
     # CHECK: agricultureStructureIndicator
     # Filter level: (1) BASE_FILTER
     # ------------------------------------------------------------------
-    print("\n--- AGRICULTURE STRUCTURE INDICATOR ---")
-    print(con.execute(f"""
-        SELECT agricultureStructureIndicator, COUNT(*) AS count,
-            ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS pct
-        FROM read_parquet('{nfip_path}')
-        {base_filter}
-        GROUP BY agricultureStructureIndicator ORDER BY count DESC
-    """).df().to_string(index=False))
+    print_distribution(con, nfip_path, "agricultureStructureIndicator",
+                        base_filter + filters_through(0))
     # Agricultural structures are excluded by the occupancyType filter.
     # This check should confirm no agricultural structures remain in the sample.
     # The 261 remaining entries with agricultureStructureIndicator = true are
-    # excluded in 03_nfip_filters_applied.py. Generates: FILTER 2
+    # excluded in 03_nfip_filters_applied.py. Generates: FILTER 13
 
     # ------------------------------------------------------------------
     # CHECK: baseFloodElevation
     # ------------------------------------------------------------------
-    print("\n--- BASE FLOOD ELEVATION ---")
-    print("No check performed: variable is too property-specific for this analysis.")
+    print_skip("baseFloodElevation", "variable is too property-specific for this analysis")
 
     # ------------------------------------------------------------------
     # CHECK: basementEnclosureCrawlspaceType
     # ------------------------------------------------------------------
-    print("\n--- BASEMENT ENCLOSURE CRAWLSPACE TYPE ---")
-    print("No check performed: variable is too property-specific for this analysis.")
+    print_skip("basementEnclosureCrawlspaceType", "variable is too property-specific for this analysis")
 
     # ------------------------------------------------------------------
     # CHECK: condominiumCoverageTypeCode
     # Filter level: (1)-(2)
     # ------------------------------------------------------------------
-    print("\n--- CONDOMINIUM COVERAGE TYPE CODE ---")
-    print(con.execute(f"""
-        SELECT condominiumCoverageTypeCode, COUNT(*) AS count,
-            ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS pct
-        FROM read_parquet('{nfip_path}')
-        {base_filter}
-        AND agricultureStructureIndicator = false
-        GROUP BY condominiumCoverageTypeCode ORDER BY count DESC
-    """).df().to_string(index=False))
+    print_distribution(con, nfip_path, "condominiumCoverageTypeCode",
+                        base_filter + filters_through(1))
     # 0.08% condominium unit policies (codes other than 'N') remain; excluded
-    # in 03_nfip_filters_applied.py. Generates: FILTER 3
+    # in 03_nfip_filters_applied.py. Generates: FILTER 14
 
     # ------------------------------------------------------------------
     # CHECK: construction
     # Filter level: (1)-(3)
     # ------------------------------------------------------------------
-    print("\n--- CONSTRUCTION INDICATOR ---")
-    print(con.execute(f"""
-        SELECT construction, COUNT(*) AS count,
-            ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS pct
-        FROM read_parquet('{nfip_path}')
-        {base_filter}
-        AND agricultureStructureIndicator = false
-        AND condominiumCoverageTypeCode = 'N'
-        GROUP BY construction ORDER BY count DESC
-    """).df().to_string(index=False))
+    print_distribution(con, nfip_path, "construction",
+                        base_filter + filters_through(2))
     # 29,012 entries with construction = true excluded in 03_nfip_filters_applied.py.
-    # Generates: FILTER 4
+    # Generates: FILTER 15
 
     # ------------------------------------------------------------------
     # CHECK: elevationCertificateIndicator
     # ------------------------------------------------------------------
-    print("\n--- ELEVATION CERTIFICATE INDICATOR ---")
-    print("No check performed: not relevant for the affordability analysis.")
+    print_skip("elevationCertificateIndicator", "not relevant for the affordability analysis")
 
     # ------------------------------------------------------------------
     # CHECK: elevationDifference
     # ------------------------------------------------------------------
-    print("\n--- ELEVATION DIFFERENCE ---")
-    print("No check performed: not relevant for the affordability analysis.")
+    print_skip("elevationDifference", "not relevant for the affordability analysis")
 
     # ------------------------------------------------------------------
     # CHECK: federalPolicyFee
     # ------------------------------------------------------------------
-    print("\n--- FEDERAL POLICY FEE ---")
-    print("No check performed: already captured in the policyCost variable.")
+    print_skip("federalPolicyFee", "already captured in the policyCost variable")
 
     # ------------------------------------------------------------------
     # CHECK: hfiaaSurcharge
     # ------------------------------------------------------------------
-    print("\n--- HFIAA SURCHARGE ---")
-    print("No check performed: already captured in the policyCost variable.")
+    print_skip("hfiaaSurcharge", "already captured in the policyCost variable")
 
     # ------------------------------------------------------------------
     # CHECK: houseOfWorshipIndicator
     # Filter level: (1)-(4)
     # ------------------------------------------------------------------
-    print("\n--- HOUSE OF WORSHIP INDICATOR ---")
-    print(con.execute(f"""
-        SELECT houseOfWorshipIndicator, COUNT(*) AS count,
-            ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS pct
-        FROM read_parquet('{nfip_path}')
-        {base_filter}
-        AND agricultureStructureIndicator = false
-        AND condominiumCoverageTypeCode = 'N'
-        AND construction = false
-        GROUP BY houseOfWorshipIndicator ORDER BY count DESC
-    """).df().to_string(index=False))
+    print_distribution(con, nfip_path, "houseOfWorshipIndicator",
+                        base_filter + filters_through(3))
     # 36 entries with houseOfWorshipIndicator = true excluded in 03_nfip_filters_applied.py.
-    # Generates: FILTER 5
+    # Generates: FILTER 16
 
     # ------------------------------------------------------------------
     # CHECK: locationOfContents
     # ------------------------------------------------------------------
-    print("\n--- LOCATION OF CONTENTS ---")
-    print("No check performed: analysis focuses on building insurance coverage.")
+    print_skip("locationOfContents", "location of contents is a technical rating input; dollar coverage is captured in totalContentsInsuranceCoverage")
 
     # ------------------------------------------------------------------
     # CHECK: lowestAdjacentGrade
     # ------------------------------------------------------------------
-    print("\n--- LOWEST ADJACENT GRADE ---")
-    print("No check performed: effect already incorporated into the premium calculation.")
+    print_skip("lowestAdjacentGrade", "effect already incorporated into the premium calculation")
 
     # ------------------------------------------------------------------
     # CHECK: lowestFloorElevation
     # ------------------------------------------------------------------
-    print("\n--- LOWEST FLOOR ELEVATION ---")
-    print("No check performed: influence already embedded in the premium calculation.")
+    print_skip("lowestFloorElevation", "influence already embedded in the premium calculation")
 
     # ------------------------------------------------------------------
     # CHECK: nonProfitIndicator
     # Filter level: (1)-(5)
     # ------------------------------------------------------------------
-    print("\n--- NON-PROFIT INDICATOR ---")
-    print(con.execute(f"""
-        SELECT nonProfitIndicator, COUNT(*) AS count,
-            ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS pct
-        FROM read_parquet('{nfip_path}')
-        {base_filter}
-        AND agricultureStructureIndicator = false
-        AND condominiumCoverageTypeCode = 'N'
-        AND construction = false
-        AND houseOfWorshipIndicator = false
-        GROUP BY nonProfitIndicator ORDER BY count DESC
-    """).df().to_string(index=False))
+    print_distribution(con, nfip_path, "nonProfitIndicator",
+                        base_filter + filters_through(4))
     # 10,282 non-profit entries excluded in 03_nfip_filters_applied.py.
-    # Generates: FILTER 6
+    # Generates: FILTER 17
 
     # ------------------------------------------------------------------
     # CHECK: numberOfFloorsInInsuredBuilding
     # Filter level: (1)-(6)
     # ------------------------------------------------------------------
-    print("\n--- NUMBER OF FLOORS IN INSURED BUILDING ---")
-    print(con.execute(f"""
-        SELECT numberOfFloorsInInsuredBuilding, COUNT(*) AS count,
-            ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS pct
-        FROM read_parquet('{nfip_path}')
-        {base_filter}
-        AND agricultureStructureIndicator = false
-        AND condominiumCoverageTypeCode = 'N'
-        AND construction = false
-        AND houseOfWorshipIndicator = false
-        AND nonProfitIndicator = false
-        GROUP BY numberOfFloorsInInsuredBuilding ORDER BY count DESC
-    """).df().to_string(index=False))
+    print_distribution(con, nfip_path, "numberOfFloorsInInsuredBuilding",
+                        base_filter + filters_through(5))
 
     print(con.execute(f"""
         SELECT occupancyType, COUNT(*) AS count
         FROM read_parquet('{nfip_path}')
-        {base_filter}
-        AND agricultureStructureIndicator = false
-        AND condominiumCoverageTypeCode = 'N'
-        AND construction = false
-        AND houseOfWorshipIndicator = false
-        AND nonProfitIndicator = false
+        {base_filter + filters_through(5)}
         AND numberOfFloorsInInsuredBuilding = {MOBILE_HOME_FLOOR_CODE}
         GROUP BY occupancyType ORDER BY count DESC
     """).df().to_string(index=False))
     # BASE_FILTER excludes occupancyType = 1 AND floors = 5 (mobile homes).
     # 5 remaining entries with occupancyType = 11 and floors = 5 excluded
-    # in 03_nfip_filters_applied.py. Generates: FILTER 7
+    # in 03_nfip_filters_applied.py. Generates: FILTER 18
 
     # ------------------------------------------------------------------
     # CHECK: obstructionType
     # ------------------------------------------------------------------
-    print("\n--- OBSTRUCTION TYPE ---")
-    print("No check performed: technical building characteristic not relevant for this analysis.")
+    print_skip("obstructionType", "technical building characteristic not relevant for this analysis")
 
     # ------------------------------------------------------------------
     # CHECK: originalConstructionDate
     # ------------------------------------------------------------------
-    print("\n--- ORIGINAL CONSTRUCTION DATE ---")
-    print("No check performed: already captured by postFirmConstructionIndicator.")
+    print_skip("originalConstructionDate", "already captured by postFirmConstructionIndicator")
 
     # ------------------------------------------------------------------
     # CHECK: originalNBDate
     # ------------------------------------------------------------------
-    print("\n--- ORIGINAL NB DATE ---")
-    print("No check performed: temporal dimension already captured by policyEffectiveDate / policyTerminationDate.")
+    print_skip("originalNBDate", "temporal dimension already captured by policyEffectiveDate / policyTerminationDate")
 
     # ------------------------------------------------------------------
     # CHECK: policyCount
     # Filter level: (1)-(7)
     # ------------------------------------------------------------------
-    print("\n--- POLICY COUNT ---")
-    print(con.execute(f"""
-        SELECT policyCount, COUNT(*) AS count,
-            ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS pct
-        FROM read_parquet('{nfip_path}')
-        {base_filter}
-        AND agricultureStructureIndicator = false
-        AND condominiumCoverageTypeCode = 'N'
-        AND construction = false
-        AND houseOfWorshipIndicator = false
-        AND nonProfitIndicator = false
-        AND numberOfFloorsInInsuredBuilding NOT IN ({MOBILE_HOME_FLOOR_CODE})
-        GROUP BY policyCount ORDER BY count DESC
-    """).df().to_string(index=False))
+    print_distribution(con, nfip_path, "policyCount",
+                        base_filter + filters_through(6))
     # After SFH pre-filtering, policyCount = 1 for all entries. No additional filter needed.
 
     # ------------------------------------------------------------------
     # CHECK: policyTermIndicator
     # Filter level: (1)-(7)
     # ------------------------------------------------------------------
-    print("\n--- POLICY TERM INDICATOR ---")
-    print(con.execute(f"""
-        SELECT policyTermIndicator, COUNT(*) AS count,
-            ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS pct
-        FROM read_parquet('{nfip_path}')
-        {base_filter}
-        AND agricultureStructureIndicator = false
-        AND condominiumCoverageTypeCode = 'N'
-        AND construction = false
-        AND houseOfWorshipIndicator = false
-        AND nonProfitIndicator = false
-        AND numberOfFloorsInInsuredBuilding NOT IN ({MOBILE_HOME_FLOOR_CODE})
-        GROUP BY policyTermIndicator ORDER BY count DESC
-    """).df().to_string(index=False))
-    # 190 entries with non-standard policy term excluded. Generates: FILTER 8
+    print_distribution(con, nfip_path, "policyTermIndicator",
+                        base_filter + filters_through(6))
+    # 190 entries with non-standard policy term excluded. Generates: FILTER 19
 
     # ------------------------------------------------------------------
     # CHECK: primaryResidenceIndicator
     # Filter level: (1)-(8)
     # ------------------------------------------------------------------
-    print("\n--- PRIMARY RESIDENCE INDICATOR ---")
-    print(con.execute(f"""
-        SELECT primaryResidenceIndicator, COUNT(*) AS count,
-            ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS pct
-        FROM read_parquet('{nfip_path}')
-        {base_filter}
-        AND agricultureStructureIndicator = false
-        AND condominiumCoverageTypeCode = 'N'
-        AND construction = false
-        AND houseOfWorshipIndicator = false
-        AND nonProfitIndicator = false
-        AND numberOfFloorsInInsuredBuilding NOT IN ({MOBILE_HOME_FLOOR_CODE})
-        AND policyTermIndicator = 1
-        GROUP BY primaryResidenceIndicator ORDER BY count DESC
-    """).df().to_string(index=False))
-    # 15.94% non-primary residences excluded. Generates: FILTER 9
+    print_distribution(con, nfip_path, "primaryResidenceIndicator",
+                        base_filter + filters_through(7))
+    # 15.94% non-primary residences excluded. Generates: FILTER 20
 
     # ------------------------------------------------------------------
     # CHECK: regularEmergencyProgramIndicator
     # Filter level: (1)-(9)
     # ------------------------------------------------------------------
-    print("\n--- REGULAR EMERGENCY PROGRAM INDICATOR ---")
-    print(con.execute(f"""
-        SELECT regularEmergencyProgramIndicator, COUNT(*) AS count,
-            ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS pct
-        FROM read_parquet('{nfip_path}')
-        {base_filter}
-        AND agricultureStructureIndicator = false
-        AND condominiumCoverageTypeCode = 'N'
-        AND construction = false
-        AND houseOfWorshipIndicator = false
-        AND nonProfitIndicator = false
-        AND numberOfFloorsInInsuredBuilding NOT IN ({MOBILE_HOME_FLOOR_CODE})
-        AND policyTermIndicator = 1
-        AND primaryResidenceIndicator = true
-        GROUP BY regularEmergencyProgramIndicator ORDER BY count DESC
-    """).df().to_string(index=False))
-    # Generates: FILTER 10
+    print_distribution(con, nfip_path, "regularEmergencyProgramIndicator",
+                        base_filter + filters_through(8))
+    # Generates: FILTER 21
 
     # ------------------------------------------------------------------
     # CHECK: smallBusinessIndicatorBuilding
     # Filter level: (1)-(10)
     # ------------------------------------------------------------------
-    print("\n--- SMALL BUSINESS INDICATOR BUILDING ---")
-    print(con.execute(f"""
-        SELECT smallBusinessIndicatorBuilding, COUNT(*) AS count,
-            ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS pct
-        FROM read_parquet('{nfip_path}')
-        {base_filter}
-        AND agricultureStructureIndicator = false
-        AND condominiumCoverageTypeCode = 'N'
-        AND construction = false
-        AND houseOfWorshipIndicator = false
-        AND nonProfitIndicator = false
-        AND numberOfFloorsInInsuredBuilding NOT IN ({MOBILE_HOME_FLOOR_CODE})
-        AND policyTermIndicator = 1
-        AND primaryResidenceIndicator = true
-        AND regularEmergencyProgramIndicator = 'R'
-        GROUP BY smallBusinessIndicatorBuilding ORDER BY count DESC
-    """).df().to_string(index=False))
-    # Generates: FILTER 11
+    print_distribution(con, nfip_path, "smallBusinessIndicatorBuilding",
+                        base_filter + filters_through(9))
+    # Generates: FILTER 22
 
     # ------------------------------------------------------------------
     # CHECK: buildingDescriptionCode
     # Filter level: (1)-(11)
     # ------------------------------------------------------------------
-    print("\n--- BUILDING DESCRIPTION CODE ---")
-    print(con.execute(f"""
-        SELECT buildingDescriptionCode, COUNT(*) AS count,
-            ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS pct
-        FROM read_parquet('{nfip_path}')
-        {base_filter}
-        AND agricultureStructureIndicator = false
-        AND condominiumCoverageTypeCode = 'N'
-        AND construction = false
-        AND houseOfWorshipIndicator = false
-        AND nonProfitIndicator = false
-        AND numberOfFloorsInInsuredBuilding NOT IN ({MOBILE_HOME_FLOOR_CODE})
-        AND policyTermIndicator = 1
-        AND primaryResidenceIndicator = true
-        AND regularEmergencyProgramIndicator = 'R'
-        AND smallBusinessIndicatorBuilding = false
-        GROUP BY buildingDescriptionCode ORDER BY count DESC
-    """).df().to_string(index=False))
+    print_distribution(con, nfip_path, "buildingDescriptionCode",
+                        base_filter + filters_through(10))
     # Only codes 1 (Main House), 20 (Townhouse/Rowhouse), and 0 retained.
-    # Generates: FILTER 12
+    # Generates: FILTER 23
 
     # ------------------------------------------------------------------
     # CHECK: insuranceToValueCode
     # ------------------------------------------------------------------
-    print("\n--- INSURANCE TO VALUE CODE ---")
-    print("No check performed: coverage ratio is computed directly from "
-          "buildingReplacementCost and totalBuildingInsuranceCoverage.")
+    print_skip("insuranceToValueCode",
+               "coverage ratio is computed directly from buildingReplacementCost "
+               "and totalBuildingInsuranceCoverage")
 
     # ------------------------------------------------------------------
     # CHECK: postFIRMVZoneIndicator
     # ------------------------------------------------------------------
-    print("\n--- POST-FIRM V-ZONE INDICATOR ---")
-    print("No check performed: relates to coastal velocity flood zones; "
-          "not directly relevant for the affordability analysis.")
+    print_skip("postFIRMVZoneIndicator",
+               "relates to coastal velocity flood zones; not directly relevant "
+               "for the affordability analysis")
 
     # ------------------------------------------------------------------
     # CHECK: waitingPeriodType
     # ------------------------------------------------------------------
-    print("\n--- WAITING PERIOD TYPE ---")
-    print("No check performed: primarily administrative; "
-          "does not directly influence affordability outcomes.")
+    print_skip("waitingPeriodType",
+               "primarily administrative; does not directly influence affordability outcomes")
 
     # ------------------------------------------------------------------
     # CHECK: endorsementEffectiveDate
     # ------------------------------------------------------------------
-    print("\n--- ENDORSEMENT EFFECTIVE DATE ---")
-    print("No check performed: endorsement changes are not documented separately; "
-          "the analysis considers current observed policy characteristics.")
+    print_skip("endorsementEffectiveDate",
+               "endorsement changes are not documented separately; the analysis "
+               "considers current observed policy characteristics")
 
     # ------------------------------------------------------------------
     # CHECK: propertyPurchaseDate
     # ------------------------------------------------------------------
-    print("\n--- PROPERTY PURCHASE DATE ---")
-    print("No check performed: not directly relevant for the affordability analysis.")
+    print_skip("propertyPurchaseDate", "not directly relevant for the affordability analysis")
 
     # ------------------------------------------------------------------
     # CHECK: rentalPropertyIndicator
     # Filter level: (1)-(12)
     # ------------------------------------------------------------------
-    print("\n--- RENTAL PROPERTY INDICATOR ---")
-    print(con.execute(f"""
-        SELECT rentalPropertyIndicator, COUNT(*) AS count,
-            ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS pct
-        FROM read_parquet('{nfip_path}')
-        {base_filter}
-        AND agricultureStructureIndicator = false
-        AND condominiumCoverageTypeCode = 'N'
-        AND construction = false
-        AND houseOfWorshipIndicator = false
-        AND nonProfitIndicator = false
-        AND numberOfFloorsInInsuredBuilding NOT IN ({MOBILE_HOME_FLOOR_CODE})
-        AND policyTermIndicator = 1
-        AND primaryResidenceIndicator = true
-        AND regularEmergencyProgramIndicator = 'R'
-        AND smallBusinessIndicatorBuilding = false
-        AND buildingDescriptionCode IN (1, 20, 0)
-        GROUP BY rentalPropertyIndicator ORDER BY count DESC
-    """).df().to_string(index=False))
-    # 18,141 rental property entries excluded. Generates: FILTER 13
+    print_distribution(con, nfip_path, "rentalPropertyIndicator",
+                        base_filter + filters_through(11))
+    # 18,141 rental property entries excluded. Generates: FILTER 24
 
     # ------------------------------------------------------------------
     # CHECK: tenantIndicator
     # Filter level: (1)-(13)
     # ------------------------------------------------------------------
-    print("\n--- TENANT INDICATOR ---")
-    print(con.execute(f"""
-        SELECT tenantIndicator, COUNT(*) AS count,
-            ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS pct
-        FROM read_parquet('{nfip_path}')
-        {base_filter}
-        AND agricultureStructureIndicator = false
-        AND condominiumCoverageTypeCode = 'N'
-        AND construction = false
-        AND houseOfWorshipIndicator = false
-        AND nonProfitIndicator = false
-        AND numberOfFloorsInInsuredBuilding NOT IN ({MOBILE_HOME_FLOOR_CODE})
-        AND policyTermIndicator = 1
-        AND primaryResidenceIndicator = true
-        AND regularEmergencyProgramIndicator = 'R'
-        AND smallBusinessIndicatorBuilding = false
-        AND buildingDescriptionCode IN (1, 20, 0)
-        AND rentalPropertyIndicator = false
-        GROUP BY tenantIndicator ORDER BY count DESC
-    """).df().to_string(index=False))
-    # 3,130 tenant entries excluded. Generates: FILTER 14
+    print_distribution(con, nfip_path, "tenantIndicator",
+                        base_filter + filters_through(12))
+    # 3,130 tenant entries excluded. Generates: FILTER 25
 
     # ------------------------------------------------------------------
     # CHECK: stateOwnedIndicator
     # Filter level: (1)-(14)
     # ------------------------------------------------------------------
-    print("\n--- STATE OWNED INDICATOR ---")
-    print(con.execute(f"""
-        SELECT stateOwnedIndicator, COUNT(*) AS count,
-            ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS pct
-        FROM read_parquet('{nfip_path}')
-        {base_filter}
-        AND agricultureStructureIndicator = false
-        AND condominiumCoverageTypeCode = 'N'
-        AND construction = false
-        AND houseOfWorshipIndicator = false
-        AND nonProfitIndicator = false
-        AND numberOfFloorsInInsuredBuilding NOT IN ({MOBILE_HOME_FLOOR_CODE})
-        AND policyTermIndicator = 1
-        AND primaryResidenceIndicator = true
-        AND regularEmergencyProgramIndicator = 'R'
-        AND smallBusinessIndicatorBuilding = false
-        AND buildingDescriptionCode IN (1, 20, 0)
-        AND rentalPropertyIndicator = false
-        AND tenantIndicator = false
-        GROUP BY stateOwnedIndicator ORDER BY count DESC
-    """).df().to_string(index=False))
-    # 655 state-owned building entries excluded. Generates: FILTER 15
+    print_distribution(con, nfip_path, "stateOwnedIndicator",
+                        base_filter + filters_through(13))
+    # 655 state-owned building entries excluded. Generates: FILTER 26
 
     # ------------------------------------------------------------------
     # CHECK: nfipCommunityNumberCurrent
     # ------------------------------------------------------------------
-    print("\n--- NFIP COMMUNITY NUMBER CURRENT ---")
-    print("No check performed: analysis uses nfipRatedCommunityNumber, "
-          "which reflects the community identifier used for the actual premium calculation.")
+    print_skip("nfipCommunityNumberCurrent",
+               "analysis uses nfipRatedCommunityNumber, which reflects the community "
+               "identifier used for the actual premium calculation")
 
     # ------------------------------------------------------------------
     # CHECK: nfipCommunityName
     # ------------------------------------------------------------------
-    print("\n--- NFIP COMMUNITY NAME ---")
-    print("No check performed: community identification already captured "
-          "through nfipRatedCommunityNumber.")
+    print_skip("nfipCommunityName",
+               "community identification already captured through nfipRatedCommunityNumber")
 
     # ------------------------------------------------------------------
     # CHECK: programTypeIndicator  (verification step)
     # Filter level: (1)-(15)
     # ------------------------------------------------------------------
-    print("\n--- PROGRAM TYPE INDICATOR ---")
-    print(con.execute(f"""
-        SELECT programTypeIndicator, COUNT(*) AS count,
-            ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS pct
-        FROM read_parquet('{nfip_path}')
-        {base_filter}
-        AND agricultureStructureIndicator = false
-        AND condominiumCoverageTypeCode = 'N'
-        AND construction = false
-        AND houseOfWorshipIndicator = false
-        AND nonProfitIndicator = false
-        AND numberOfFloorsInInsuredBuilding NOT IN ({MOBILE_HOME_FLOOR_CODE})
-        AND policyTermIndicator = 1
-        AND primaryResidenceIndicator = true
-        AND regularEmergencyProgramIndicator = 'R'
-        AND smallBusinessIndicatorBuilding = false
-        AND buildingDescriptionCode IN (1, 20, 0)
-        AND rentalPropertyIndicator = false
-        AND tenantIndicator = false
-        AND stateOwnedIndicator = false
-        GROUP BY programTypeIndicator ORDER BY count DESC
-    """).df().to_string(index=False))
+    print_distribution(con, nfip_path, "programTypeIndicator",
+                        base_filter + filters_through(14))
     # Verification: confirms no Emergency Program observations remain after
     # regularEmergencyProgramIndicator = 'R' filter.
 

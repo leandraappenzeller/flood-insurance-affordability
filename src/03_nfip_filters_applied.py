@@ -21,25 +21,26 @@ Filter history:
   Filter  4: nfipRatedCommunityNumber — missing values — source: 02_quality_check.py
   Filter  5: policyCost — zero or negative values — source: 02_quality_check.py
   Filter  6: totalBuildingInsuranceCoverage — above NFIP maximum of $250,000 — source: 02_quality_check.py
-  Filter  7: buildingDeductibleCode — code H — source: 02_quality_check.py
-  Filter  8: ratedFloodZone — null entries without floodZoneCurrent fallback — source: 02_quality_check.py
-  Filter  9: subsidizedRateType — emergency program entries (code E) — source: 02_quality_check.py
-  Filter 10: rateMethod — deprecated code I — source: 02_quality_check.py
-  Filter 11: disasterAssistanceCoverageRequiredCode — undefined code 3 (28 entries) — source: 02_quality_check.py
-  Filter 12: agricultureStructureIndicator = false — source: 01_explore.py
-  Filter 13: condominiumCoverageTypeCode = 'N' — source: 01_explore.py
-  Filter 14: construction = false — source: 01_explore.py
-  Filter 15: houseOfWorshipIndicator = false — source: 01_explore.py
-  Filter 16: nonProfitIndicator = false — source: 01_explore.py
-  Filter 17: numberOfFloorsInInsuredBuilding NOT IN (5) — source: 01_explore.py
-  Filter 18: policyTermIndicator = 1 — source: 01_explore.py
-  Filter 19: primaryResidenceIndicator = true — source: 01_explore.py
-  Filter 20: regularEmergencyProgramIndicator = 'R' — source: 01_explore.py
-  Filter 21: smallBusinessIndicatorBuilding = false — source: 01_explore.py
-  Filter 22: buildingDescriptionCode IN (1, 20, 0) — source: 01_explore.py
-  Filter 23: rentalPropertyIndicator = false — source: 01_explore.py
-  Filter 24: tenantIndicator = false — source: 01_explore.py
-  Filter 25: stateOwnedIndicator = false — source: 01_explore.py
+  Filter  7: totalContentsInsuranceCoverage — above NFIP maximum of $100,000 — source: 02_quality_check.py
+  Filter  8: buildingDeductibleCode — code H — source: 02_quality_check.py
+  Filter  9: ratedFloodZone — null entries without floodZoneCurrent fallback — source: 02_quality_check.py
+  Filter 10: subsidizedRateType — emergency program entries (code E) — source: 02_quality_check.py
+  Filter 11: rateMethod — deprecated code I — source: 02_quality_check.py
+  Filter 12: disasterAssistanceCoverageRequiredCode — undefined code 3 (28 entries) — source: 02_quality_check.py
+  Filter 13: agricultureStructureIndicator = false — source: 01_explore.py
+  Filter 14: condominiumCoverageTypeCode = 'N' — source: 01_explore.py
+  Filter 15: construction = false — source: 01_explore.py
+  Filter 16: houseOfWorshipIndicator = false — source: 01_explore.py
+  Filter 17: nonProfitIndicator = false — source: 01_explore.py
+  Filter 18: numberOfFloorsInInsuredBuilding NOT IN (5) — source: 01_explore.py
+  Filter 19: policyTermIndicator = 1 — source: 01_explore.py
+  Filter 20: primaryResidenceIndicator = true — source: 01_explore.py
+  Filter 21: regularEmergencyProgramIndicator = 'R' — source: 01_explore.py
+  Filter 22: smallBusinessIndicatorBuilding = false — source: 01_explore.py
+  Filter 23: buildingDescriptionCode IN (1, 20, 0) — source: 01_explore.py
+  Filter 24: rentalPropertyIndicator = false — source: 01_explore.py
+  Filter 25: tenantIndicator = false — source: 01_explore.py
+  Filter 26: stateOwnedIndicator = false — source: 01_explore.py
 """
 
 # =============================================================
@@ -68,6 +69,8 @@ POLICY_EFFECTIVE_DATE_MIN_YEAR: int = ANALYSIS_YEAR_MIN - 1  # = 2022
 MAX_POLICY_DURATION_DAYS: int = 366
 # NFIP maximum building coverage for SFH (float to match parquet column type)
 NFIP_MAX_BUILDING_COVERAGE: float = 250_000
+# NFIP maximum contents coverage for residential policies
+NFIP_MAX_CONTENTS_COVERAGE: float = 100_000
 # Mobile-home floor code under pre-RR2.0 occupancyType = 1 coding
 MOBILE_HOME_FLOOR_CODE: int = 5
 # CRS class valid range
@@ -196,50 +199,59 @@ def apply_quality_filters(
         attrition_log,
     )
 
-    # Filter 7: buildingDeductibleCode — code H
+    # Filter 7: totalContentsInsuranceCoverage — above NFIP maximum
+    # Finding: entries exceeding the NFIP residential contents maximum of $100,000.
+    df = apply_filter(
+        df,
+        df['totalContentsInsuranceCoverage'] <= NFIP_MAX_CONTENTS_COVERAGE,
+        "7", f"totalContentsInsuranceCoverage > ${NFIP_MAX_CONTENTS_COVERAGE:,.0f}",
+        attrition_log,
+    )
+
+    # Filter 8: buildingDeductibleCode — code H
     # Finding: code H (113 entries) applies exclusively to Group Flood Insurance
     # Policies, which are excluded by design.
     df = apply_filter(
         df,
         (df['buildingDeductibleCode'] != 'H') | df['buildingDeductibleCode'].isnull(),
-        "7", "buildingDeductibleCode = 'H'",
+        "8", "buildingDeductibleCode = 'H'",
         attrition_log,
     )
 
-    # Filter 8: ratedFloodZone — null without floodZoneCurrent fallback
+    # Filter 9: ratedFloodZone — null without floodZoneCurrent fallback
     # Finding: 318 of 321 null ratedFloodZone entries have no fallback.
     df = apply_filter(
         df,
         ~(df['ratedFloodZone'].isnull() & df['floodZoneCurrent'].isnull()),
-        "8", "ratedFloodZone null (no fallback)",
+        "9", "ratedFloodZone null (no fallback)",
         attrition_log,
     )
 
-    # Filter 9: subsidizedRateType — emergency program entries
+    # Filter 10: subsidizedRateType — emergency program entries
     # Finding: 49 entries with subsidizedRateType = 'E'.
     df = apply_filter(
         df,
         (df['subsidizedRateType'] != 'E') | df['subsidizedRateType'].isnull(),
-        "9", "subsidizedRateType = 'E'",
+        "10", "subsidizedRateType = 'E'",
         attrition_log,
     )
 
-    # Filter 10: rateMethod — deprecated code I
+    # Filter 11: rateMethod — deprecated code I
     # Finding: undocumented rateMethod code I present.
     df = apply_filter(
         df,
         (df['rateMethod'] != 'I') | df['rateMethod'].isnull(),
-        "10", "rateMethod = 'I'",
+        "11", "rateMethod = 'I'",
         attrition_log,
     )
 
-    # Filter 11: disasterAssistanceCoverageRequiredCode — undefined code 3
+    # Filter 12: disasterAssistanceCoverageRequiredCode — undefined code 3
     # Finding: 28 entries with code 3 (not defined in FEMA documentation).
     df = apply_filter(
         df,
         (df['disasterAssistanceCoverageRequiredCode'] != 3) |
         df['disasterAssistanceCoverageRequiredCode'].isnull(),
-        "11", "disasterAssistanceCoverageRequiredCode = 3",
+        "12", "disasterAssistanceCoverageRequiredCode = 3",
         attrition_log,
     )
 
@@ -309,7 +321,7 @@ def apply_explore_filters(
     df = apply_filter(
         df,
         df['id'].isin(set(filtered_df['id'])),
-        "12-25", "explore.py filters (14 variables)",
+        "13-26", "explore.py filters (14 variables)",
         attrition_log,
     )
 
@@ -338,20 +350,20 @@ def apply_explore_filters(
     """).df()
 
     explore_filters: List[Tuple[str, str, str]] = [
-        ("12", "agricultureStructureIndicator = true",      "f_agriculture"),
-        ("13", "condominiumCoverageTypeCode != 'N'",         "f_condo"),
-        ("14", "construction = true",                        "f_construction"),
-        ("15", "houseOfWorshipIndicator = true",             "f_worship"),
-        ("16", "nonProfitIndicator = true",                  "f_nonprofit"),
-        ("17", f"numberOfFloorsInInsuredBuilding = {MOBILE_HOME_FLOOR_CODE}", "f_floors"),
-        ("18", "policyTermIndicator != 1",                   "f_term"),
-        ("19", "primaryResidenceIndicator = false",          "f_primary"),
-        ("20", "regularEmergencyProgramIndicator != 'R'",    "f_emergency"),
-        ("21", "smallBusinessIndicatorBuilding = true",      "f_smallbiz"),
-        ("22", "buildingDescriptionCode not in (1, 20, 0)",  "f_bldgdesc"),
-        ("23", "rentalPropertyIndicator = true",             "f_rental"),
-        ("24", "tenantIndicator = true",                     "f_tenant"),
-        ("25", "stateOwnedIndicator = true",                 "f_stateowned"),
+        ("13", "agricultureStructureIndicator = true",      "f_agriculture"),
+        ("14", "condominiumCoverageTypeCode != 'N'",         "f_condo"),
+        ("15", "construction = true",                        "f_construction"),
+        ("16", "houseOfWorshipIndicator = true",             "f_worship"),
+        ("17", "nonProfitIndicator = true",                  "f_nonprofit"),
+        ("18", f"numberOfFloorsInInsuredBuilding = {MOBILE_HOME_FLOOR_CODE}", "f_floors"),
+        ("19", "policyTermIndicator != 1",                   "f_term"),
+        ("20", "primaryResidenceIndicator = false",          "f_primary"),
+        ("21", "regularEmergencyProgramIndicator != 'R'",    "f_emergency"),
+        ("22", "smallBusinessIndicatorBuilding = true",      "f_smallbiz"),
+        ("23", "buildingDescriptionCode not in (1, 20, 0)",  "f_bldgdesc"),
+        ("24", "rentalPropertyIndicator = true",             "f_rental"),
+        ("25", "tenantIndicator = true",                     "f_tenant"),
+        ("26", "stateOwnedIndicator = true",                 "f_stateowned"),
     ]
 
     flags_working = flags_df.copy()

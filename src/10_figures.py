@@ -1,7 +1,8 @@
 """
 10_FIGURES.PY — Descriptive figures for the analysis dataset
 ==============================================================
-INPUT:  data/raw/acs_B19013_{YEAR}.parquet  (ACS median household income)
+INPUT:  data/processed/nfip_sfh_analysis.parquet  (03_nfip_filters_applied.py)
+        data/raw/acs_B19013_{YEAR}.parquet  (ACS median household income)
         data/raw/acs_B19001_{YEAR}.parquet  (ACS household income distribution)
         data/raw/acs_B25003_{YEAR}.parquet  (ACS tenure: owner vs. renter)
         data/raw/acs_B25091_{YEAR}.parquet  (ACS mortgage status of owner-occupied units)
@@ -22,6 +23,11 @@ Figures:
   poverty_share_by_state_B17001 — B17001 share of population below the
   poverty level (below_poverty / poverty_total), per state (50 states +
   DC), 2023 vs. 2024.
+  nfip_policies_per_tract_distribution — histogram of in-force NFIP
+  policies per census tract before the minimum-policies filter, with
+  vertical lines at candidate MIN_POLICIES_PER_TRACT thresholds (3, 5, 10);
+  one panel per analysis year. Used to evaluate the sensitivity of the
+  sample to the threshold choice.
 """
 
 # %%
@@ -32,10 +38,12 @@ import sys
 import os
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config import YEARS, RAW_DATA_DIR, OUTPUT_FIGURES_DIR
+from config import YEARS, RAW_DATA_DIR, PROCESSED_DATA_DIR, OUTPUT_FIGURES_DIR, MIN_POLICIES_PER_TRACT
 
+import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+import duckdb
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW_DIR  = os.path.join(BASE_DIR, RAW_DATA_DIR)
@@ -240,6 +248,140 @@ fig.savefig(output_path, dpi=150)
 plt.close(fig)
 
 print(f"Saved: {output_path}")
+
+# %%
+# =============================================================
+# FIGURE: tract-level correlation — owner-occupied rate vs. free-and-clear rate
+# =============================================================
+
+fig, axes = plt.subplots(1, len(YEARS), figsize=(6 * len(YEARS), 6), sharey=True)
+if len(YEARS) == 1:
+    axes = [axes]
+
+for ax, year in zip(axes, YEARS):
+    b25003 = pd.read_parquet(
+        os.path.join(RAW_DIR, f"acs_B25003_{year}.parquet"),
+        columns=["fips11", "tenure_total", "owner_occupied"],
+    )
+    b25091 = pd.read_parquet(
+        os.path.join(RAW_DIR, f"acs_B25091_{year}.parquet"),
+        columns=["fips11", "owner_units_total", "without_mortgage"],
+    )
+
+    df = b25003.merge(b25091, on="fips11")
+    df = df.dropna(subset=["tenure_total", "owner_occupied", "owner_units_total", "without_mortgage"])
+    df = df[(df["tenure_total"] > 0) & (df["owner_units_total"] > 0)]
+
+    df["owner_rate"] = df["owner_occupied"] / df["tenure_total"]
+    df["fnc_rate"]   = df["without_mortgage"] / df["owner_units_total"]
+    df = df[df["owner_rate"].between(0, 1) & df["fnc_rate"].between(0, 1)]
+
+    corr = df[["owner_rate", "fnc_rate"]].corr().iloc[0, 1]
+
+    ax.scatter(df["owner_rate"], df["fnc_rate"], alpha=0.08, s=3, rasterized=True, color="steelblue")
+
+    m, b = np.polyfit(df["owner_rate"], df["fnc_rate"], 1)
+    x_range = np.array([0.0, 1.0])
+    ax.plot(x_range, m * x_range + b, color="red", linewidth=1.5, label=f"OLS  r = {corr:.2f}")
+
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.set_xlabel("Owner-occupied rate")
+    ax.set_title(f"ACS {year}")
+    ax.legend(loc="upper left")
+
+axes[0].set_ylabel("Free-and-clear rate")
+fig.suptitle(
+    "Tract-level correlation: owner-occupied rate vs. free-and-clear rate\n"
+    "(B25003 × B25091, one dot = one Census tract)",
+    y=1.02,
+)
+fig.tight_layout()
+output_path = os.path.join(FIG_DIR, "tract_corr_owner_occupied_vs_free_and_clear.png")
+fig.savefig(output_path, dpi=150, bbox_inches="tight")
+plt.close(fig)
+
+print(f"Saved: {output_path}")
+
+
+# %%
+# =============================================================
+# FIGURE: NFIP policies per tract — threshold sensitivity
+# =============================================================
+
+_NFIP_ANALYSIS_FILE = "nfip_sfh_analysis.parquet"
+_PROC_DIR           = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+_THRESHOLDS         = [3, 5, 10]
+_THRESH_COLORS      = ["#d62728", "#2ca02c", "#9467bd"]  # red, green, purple
+_INDIVIDUAL_MAX     = 20  # individual bars 1–20; then 21–50 and 51+ are grouped
+
+_counts_by_year: dict[int, np.ndarray] = {}
+for year in YEARS:
+    _path_sql = os.path.join(_PROC_DIR, _NFIP_ANALYSIS_FILE).replace("\\", "/")
+    _con = duckdb.connect()
+    _df  = _con.execute(f"""
+        SELECT COUNT(*) AS n_policies
+        FROM read_parquet('{_path_sql}')
+        WHERE policyEffectiveDate  <= '{year}-12-31'
+          AND policyTerminationDate >= '{year}-01-01'
+        GROUP BY censusTract
+    """).df()
+    _con.close()
+    _counts_by_year[year] = _df["n_policies"].to_numpy(dtype=int)
+
+fig, axes = plt.subplots(1, len(YEARS), figsize=(8 * len(YEARS), 5), sharey=True)
+if len(YEARS) == 1:
+    axes = [axes]
+
+_BAR_COLORS = ["steelblue", "darkorange"]
+
+for ax, year, bcolor in zip(axes, YEARS, _BAR_COLORS):
+    n = _counts_by_year[year]
+
+    bar_counts  = [int((n == v).sum()) for v in range(1, _INDIVIDUAL_MAX + 1)]
+    bar_counts += [int(((n > _INDIVIDUAL_MAX) & (n <= 50)).sum())]
+    bar_counts += [int((n > 50).sum())]
+    bar_labels  = [str(v) for v in range(1, _INDIVIDUAL_MAX + 1)] + ["21–50", "51+"]
+    x_pos       = list(range(len(bar_counts)))
+
+    ax.bar(x_pos, bar_counts, color=bcolor, alpha=0.75, width=0.8)
+    y_top = max(bar_counts)
+
+    for thresh, lc in zip(_THRESHOLDS, _THRESH_COLORS):
+        # Line sits at the LEFT edge of the bar for `thresh` policies:
+        # bar for k policies is at position k-1, so the cut is at k-1-0.5 = k-1.5
+        x_cut        = thresh - 1.5
+        pct_tracts   = 100.0 * float((n >= thresh).sum())  / float(len(n))
+        pct_policies = 100.0 * float(n[n >= thresh].sum()) / float(n.sum())
+        is_current   = (thresh == MIN_POLICIES_PER_TRACT)
+        ax.axvline(x=x_cut, color=lc,
+                   linestyle="-" if is_current else "--",
+                   linewidth=2.0 if is_current else 1.4)
+        label = (f"≥{thresh}{'*' if is_current else ''}\n"
+                 f"{pct_tracts:.0f}% tracts\n"
+                 f"{pct_policies:.0f}% policies")
+        ax.text(x_cut + 0.15, y_top * 0.99, label,
+                color=lc, fontsize=7.5, va="top", linespacing=1.35)
+
+    ax.set_xticks([0, 4, 9, 14, 19, 20, 21])
+    ax.set_xticklabels(["1", "5", "10", "15", "20", "21–50", "51+"],
+                       rotation=30, ha="right")
+    ax.set_xlabel("In-force NFIP policies per tract")
+    ax.set_title(f"{year} — {len(n):,} tracts, {int(n.sum()):,} policies")
+
+axes[0].set_ylabel("Number of tracts")
+fig.suptitle(
+    "Distribution of in-force NFIP policies per census tract (pre-filter)\n"
+    "* = current MIN_POLICIES_PER_TRACT  |  dashed = alternative thresholds",
+    y=1.02,
+)
+fig.tight_layout()
+output_path = os.path.join(FIG_DIR, "nfip_policies_per_tract_distribution.png")
+fig.savefig(output_path, dpi=150, bbox_inches="tight")
+plt.close(fig)
+
+print(f"Saved: {output_path}")
+
 
 print("\nScript finished.")
 
