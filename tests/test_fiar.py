@@ -1,5 +1,5 @@
 """
-tests/test_fiar.py — Unit tests for the FIAR calculation (06_fiar.py)
+tests/test_fiar.py — Unit tests for the FIAR calculation (07_fiar.py)
 ======================================================================
 FIAR = Flood Insurance Affordability Ratio
      = mean SFH premium (policyCost) / median household income
@@ -40,12 +40,18 @@ def compute_fiar(df_nfip: pd.DataFrame, df_acs: pd.DataFrame,
     """
     Minimal FIAR implementation for testing purposes.
 
+    Mirrors 07_fiar.py: filters NFIP to policies in force during *year*
+    using the standard FEMA in-force condition, then aggregates to tract level
+    and joins ACS B19013 median household income.
+
     Parameters
     ----------
     df_nfip : pd.DataFrame
-        NFIP policies with columns: censusTract, policyCost, analysis_year.
+        NFIP policies with columns: censusTract, policyCost,
+        policyEffectiveDate, policyTerminationDate.
     df_acs : pd.DataFrame
-        ACS B19013 estimates with columns: fips11, median_hh_income, analysis_year.
+        ACS B19013 estimates with columns: fips11, median_hh_income.
+        Pass the year-specific slice — no internal year filter is applied.
     year : int
         Analysis year (2023 or 2024).
 
@@ -55,10 +61,14 @@ def compute_fiar(df_nfip: pd.DataFrame, df_acs: pd.DataFrame,
         Tract-level DataFrame with columns:
         fips11, mean_premium, median_hh_income, fiar, n_policies.
     """
-    nfip_yr = df_nfip[df_nfip["analysis_year"] == year].copy()
-    acs_yr  = df_acs[df_acs["analysis_year"] == year][
-        ["fips11", "median_hh_income"]
+    yr_start = pd.Timestamp(f"{year}-01-01")
+    yr_end   = pd.Timestamp(f"{year}-12-31")
+    nfip_yr = df_nfip[
+        (pd.to_datetime(df_nfip["policyEffectiveDate"])   <= yr_end) &
+        (pd.to_datetime(df_nfip["policyTerminationDate"]) >= yr_start)
     ].copy()
+
+    acs_yr = df_acs[["fips11", "median_hh_income"]].copy()
 
     tract_agg = (
         nfip_yr
@@ -182,8 +192,8 @@ class TestFiarEdgeCases:
         }])
         result = compute_fiar(nfip, acs, 2023)
         val = result.loc[0, "fiar"]
-        assert not (np.isfinite(float(val)) and float(val) > 0), \ #type: ignore[arg-type]
-        "Zero income must not produce a finite positive FIAR"
+        assert not (np.isfinite(float(val)) and float(val) > 0), \
+            "Zero income must not produce a finite positive FIAR"  # type: ignore[arg-type]
 
     def test_single_policy_tract(self) -> None:
         """mean_premium must equal policyCost for a single-policy tract."""
@@ -215,10 +225,12 @@ class TestFiarAggregation:
     """Verify groupby behaviour and year filtering."""
 
     def test_year_filter_isolates_correct_year(self) -> None:
-        """2024 policies must not enter the 2023 mean."""
+        """2024-only policy must not enter the 2023 mean."""
         nfip = _nfip(
-            make_policy(id="a", censusTract="12086010200", policyCost=1_000.0, analysis_year=2023),
-            make_policy(id="b", censusTract="12086010200", policyCost=9_000.0, analysis_year=2024),
+            make_policy(id="a", censusTract="12086010200", policyCost=1_000.0),
+            make_policy(id="b", censusTract="12086010200", policyCost=9_000.0,
+                        policyEffectiveDate=pd.Timestamp("2024-01-01"),
+                        policyTerminationDate=pd.Timestamp("2024-12-31")),
         )
         acs    = _acs("12086010200", 50_000.0)
         result = compute_fiar(nfip, acs, 2023)
@@ -286,7 +298,10 @@ class TestFiarOnSample:
     def test_n_policies_sums_to_sample_size(self, nfip_sample: pd.DataFrame,  # type: ignore[misc]
                                             acs_sample: dict[str, dict[int, pd.DataFrame]]) -> None:
         result = compute_fiar(nfip_sample, acs_sample["B19013"][2023], 2023)
-        n_2023 = len(nfip_sample[nfip_sample["analysis_year"] == 2023])
+        n_2023 = len(nfip_sample[
+            (pd.to_datetime(nfip_sample["policyEffectiveDate"])   <= pd.Timestamp("2023-12-31")) &
+            (pd.to_datetime(nfip_sample["policyTerminationDate"]) >= pd.Timestamp("2023-01-01"))
+        ])
         assert result["n_policies"].sum() == n_2023
 
 

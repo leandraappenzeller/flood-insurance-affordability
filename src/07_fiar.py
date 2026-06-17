@@ -12,8 +12,9 @@ OUTPUT: data/processed/fiar_tract_{YEAR}.parquet      (one file per analysis yea
 Computes the Flood Insurance Affordability Ratio (FIAR) at the census-tract level
 for each analysis year (2023, 2024) and derives two Level-1 core indicators:
 
-  FIAR_median (D1) = mean_premium / median_hh_income      (B19013)
-  FIAR_k      (D2) = mean_premium / midpoint_k            (B19001, 16 income brackets)
+  FIAR_median (D1)  = mean_premium    / median_hh_income  (B19013); Choi et al. (2024) analog
+  FIAR_cbo    (D1b) = median_premium  / median_hh_income  (B19013); CBO (2017) analog
+  FIAR_k      (D2)  = mean_premium    / midpoint_k        (B19001, 16 income brackets)
 
 policyCost is the total household out-of-pocket cost (calculated premium + reserve
 fund assessment + federal policy fee + HFIAA surcharge), and the calculated-premium
@@ -28,7 +29,9 @@ Steps
      policyEffectiveDate <= 'Y-12-31' AND policyTerminationDate >= 'Y-01-01'.
   B  Aggregate to tract level: n_policies, mean_premium, median_premium,
      share_with_contents, state identifiers.
-  C  Minimum-policies filter (MIN_POLICIES_PER_TRACT from config; default 10).
+  C  Cross-year minimum-policies filter (MIN_POLICIES_PER_TRACT from config; default 10).
+     A tract is retained in ALL years if it has >= threshold policies in AT LEAST ONE
+     analysis year.  Tracts below the threshold in every year are excluded.
      Uses apply_filter + attrition-log + print_attrition_report.
   D  Inner-join with ACS on fips11; compute FIAR_median and 16 FIAR_k values.
      Tracts with no ACS match (territory or 2010 census tract vintage) are dropped.
@@ -70,10 +73,23 @@ import duckdb
 # CONSTANTS
 # =============================================================
 # Literature benchmarks for comparison only — not inputs to the computation.
-# CBO (2023): "The National Flood Insurance Program — Options for Congress."
-# Choi et al. (2022): "Flood Insurance Affordability and the Community Rating System."
-CBO_BENCHMARK:  float = 0.008   # 0.8 %
-CHOI_BENCHMARK: float = 0.010   # 1.0 %
+#
+# CBO (2017): "The National Flood Insurance Program: Financial Soundness and
+#   Affordability", p. 21.  Construction: tract median premium of primary SFH
+#   policies divided by tract median income; tracts equally weighted (no
+#   policy-weighting mentioned).  Analog column: FIAR_cbo = median_premium /
+#   median_hh_income; comparable aggregate = equally-weighted tract median.
+#
+# Choi et al. (2024): Choi, J., Diffenbaugh, N. S., & Burke, M., "The effect of
+#   flood exposure on insurance adoption among US households."  Construction: mean
+#   premium / household median income (their terminology is imprecise; we assume
+#   tract mean premium over tract median income).  They report a "calculated
+#   national median cost burden of 1%" and use 1 % as a binary high/low cutoff.
+#   Exact aggregation method (equal-weighted vs. policy-weighted) is not
+#   documented in the paper and also not in Zenodo.  Analog column: FIAR_median = mean_premium /
+#   median_hh_income; comparable aggregate = equally-weighted tract median.
+CBO_BENCHMARK:  float = 0.008   # 0.8 % — CBO (2017), p. 21
+CHOI_BENCHMARK: float = 0.010   # 1.0 % — Choi et al. (2024); aggregation unclear
 
 # B19001 income-bracket column names (from 04_acs_data_load.py labels)
 # mapped to their documented midpoints (USD).
@@ -316,43 +332,6 @@ def aggregate_year(
 
 
 # =============================================================
-# STEP C — minimum-policies filter
-# =============================================================
-
-def apply_min_policies_filter(
-    df: pd.DataFrame,
-    year: int,
-    attrition_log: AttritionLog,
-) -> pd.DataFrame:
-    """
-    Step C: remove tracts with fewer than MIN_POLICIES_PER_TRACT in-force
-    policies.  Tracts with fewer than ten SFH policies are excluded per the
-    thesis proposal. MIN_POLICIES_PER_TRACT is a config constant so the
-    threshold can be varied (0 / 5 / 10 / 20) for sensitivity runs.
-
-    Parameters
-    ----------
-    df : pd.DataFrame
-        Tract-level aggregate from Step B.
-    year : int
-        Analysis year (for the attrition-log description).
-    attrition_log : AttritionLog
-        Mutable attrition log; one entry is appended.
-
-    Returns
-    -------
-    pd.DataFrame
-        Filtered dataset.
-    """
-    return apply_filter(
-        df,
-        df["n_policies"] >= MIN_POLICIES_PER_TRACT,
-        "C", f"n_policies < {MIN_POLICIES_PER_TRACT} (year {year})",
-        attrition_log,
-    )
-
-
-# =============================================================
 # STEP D — ACS join and FIAR computation
 # =============================================================
 
@@ -436,8 +415,12 @@ def compute_fiar(
     # Inner join is now safe (all remaining fips11 have an ACS match)
     df = df_tract.merge(df_acs, on="fips11", how="inner")
 
-    # D1: FIAR_median = mean_premium / median_hh_income (B19013)
+    # D1: FIAR_median = mean_premium / median_hh_income (B19013) — Choi et al. (2024) analog
     df["FIAR_median"] = df["mean_premium"] / df["median_hh_income"]
+
+    # D1b: FIAR_cbo = median_premium / median_hh_income — CBO (2017) analog.
+    # CBO uses tract median premium (not mean) and equally weights tracts nationally.
+    df["FIAR_cbo"] = df["median_premium"] / df["median_hh_income"]
 
     # D2: FIAR_k = mean_premium / midpoint_k  (B19001, 16 income brackets)
     for col, midpoint in B19001_MIDPOINTS.items():
@@ -496,8 +479,9 @@ def compute_national_percentiles(
     year: int,
 ) -> dict[str, object]:
     """
-    Step E: compute the policy-weighted national distribution of FIAR_median
-    and return a row dict for fiar_national_percentiles.csv.
+    Step E: compute the national distribution of FIAR_median (policy-weighted)
+    and literature-comparable aggregates, and return a row dict for
+    fiar_national_percentiles.csv.
 
     Parameters
     ----------
@@ -509,27 +493,42 @@ def compute_national_percentiles(
     Returns
     -------
     dict
-        One record: year, P{q} for each q in FIAR_PERCENTILES,
-        n_policies_total, n_tracts.
+        One record: year, P{q} for FIAR_median (policy-weighted),
+        CBO/Choi equally-weighted medians, n_policies_total, n_tracts.
     """
     fiar    = df_fiar["FIAR_median"].to_numpy(dtype=float)
     weights = df_fiar["n_policies"].to_numpy(dtype=float)
 
     pct_values = policy_weighted_quantiles(fiar, weights, FIAR_PERCENTILES)
 
+    # Equally-weighted tract medians for literature comparison
+    # CBO (2017): median_premium / median_hh_income, equal-weighted across tracts
+    cbo_ew_p50  = float(np.nanmedian(df_fiar["FIAR_cbo"].to_numpy(dtype=float)))
+    # Choi et al. (2024): mean_premium / median_hh_income, equal-weighted
+    # (their exact aggregation is undocumented; equally-weighted median is our best analog)
+    choi_ew_p50 = float(np.nanmedian(df_fiar["FIAR_median"].to_numpy(dtype=float)))
+
     row: dict[str, object] = {"year": year}
     for q, val in zip(FIAR_PERCENTILES, pct_values):
         row[f"P{q}"] = round(val, 6)
-    row["n_policies_total"] = int(df_fiar["n_policies"].to_numpy(dtype=int).sum())
-    row["n_tracts"]         = len(df_fiar)
+    row["FIAR_cbo_ew_median"]  = round(cbo_ew_p50,  6)
+    row["FIAR_choi_ew_median"] = round(choi_ew_p50, 6)
+    row["n_policies_total"]    = int(df_fiar["n_policies"].to_numpy(dtype=int).sum())
+    row["n_tracts"]            = len(df_fiar)
 
-    # Headline: policy-weighted median (P50)
     p50 = pct_values[FIAR_PERCENTILES.index(50)] if 50 in FIAR_PERCENTILES else float("nan")
-    print(f"\n  Policy-weighted national FIAR median ({year}): {p50:.4f} ({100*p50:.2f}%)")
-    print(f"  Literature benchmarks: CBO {100*CBO_BENCHMARK:.1f}%  |  "
-          f"Choi et al. {100*CHOI_BENCHMARK:.1f}%")
+
+    print(f"\n  Literature-comparable aggregates ({year}):")
+    print(f"    CBO-analog  (median_prem / median_inc, equal-weighted median): "
+          f"{cbo_ew_p50:.4f} ({100*cbo_ew_p50:.2f}%)  "
+          f"[CBO 2017 benchmark: {100*CBO_BENCHMARK:.1f}%]")
+    print(f"    Choi-analog (mean_prem   / median_inc, equal-weighted median): "
+          f"{choi_ew_p50:.4f} ({100*choi_ew_p50:.2f}%)  "
+          f"[Choi 2024 benchmark: {100*CHOI_BENCHMARK:.1f}%; aggregation unclear in paper]")
+    print(f"\n  Policy-weighted national distribution of FIAR_median ({year}):")
     for q, val in zip(FIAR_PERCENTILES, pct_values):
         print(f"    P{q:<2}: {val:.4f} ({100*val:.2f}%)")
+    print(f"    (policy-weighted P50: {p50:.4f} = {100*p50:.2f}%)")
 
     return row
 
@@ -663,7 +662,7 @@ def _reorder_output(df: pd.DataFrame) -> pd.DataFrame:
     static_cols = [
         "fips11", "state_fips", "propertyState", "analysis_year",
         "n_policies", "mean_premium", "median_premium", "share_with_contents",
-        "median_hh_income", "FIAR_median",
+        "median_hh_income", "FIAR_median", "FIAR_cbo",
     ]
     fiar_k_cols  = [f"FIAR_{c}" for c in B19001_COLS]
     bracket_cols = B19001_COLS + ["hh_total"]
@@ -694,6 +693,35 @@ def main() -> None:
     con.execute("SET memory_limit='3GB'")
     con.execute("SET threads=2")
 
+    # ------------------------------------------------------------------
+    # Steps A + B (all years): aggregate before filtering so the
+    # cross-year Step-C filter can see counts for every year at once.
+    # ------------------------------------------------------------------
+    print("\nSteps A+B — in-force filter and tract aggregation (all years)...")
+    df_tracts_by_year: dict[int, pd.DataFrame] = {}
+    for year in YEARS:
+        df_raw = aggregate_year(con, nfip_path, year)
+        # Normalise fips11 here (idempotent) so the cross-year union key is consistent.
+        df_raw["fips11"] = (
+            df_raw["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
+        )
+        df_tracts_by_year[year] = df_raw
+
+    # ------------------------------------------------------------------
+    # Step C (cross-year): retain a tract in ALL years iff it has
+    # >= MIN_POLICIES_PER_TRACT in AT LEAST ONE analysis year.
+    # ------------------------------------------------------------------
+    print(f"\nStep C — cross-year minimum-policies filter "
+          f"(threshold {MIN_POLICIES_PER_TRACT})...")
+    valid_fips: set[str] = set()
+    for year in YEARS:
+        df = df_tracts_by_year[year]
+        passing = set(df.loc[df["n_policies"] >= MIN_POLICIES_PER_TRACT, "fips11"])
+        print(f"  Year {year}: {len(passing):,} tracts with "
+              f">= {MIN_POLICIES_PER_TRACT} policies")
+        valid_fips |= passing
+    print(f"  Cross-year union: {len(valid_fips):,} unique tracts retained")
+
     percentile_rows: list[dict[str, object]] = []
     df_fiar_by_year: dict[int, pd.DataFrame] = {}
 
@@ -702,19 +730,17 @@ def main() -> None:
         print(f"Analysis Year {year}")
         print(f"{'=' * 70}")
 
-        # ------------------------------------------------------------------
-        # Steps A + B: in-force filter and tract aggregation (DuckDB)
-        # ------------------------------------------------------------------
-        print("\nSteps A+B — in-force filter and tract aggregation...")
-        df_tract = aggregate_year(con, nfip_path, year)
+        df_tract = df_tracts_by_year[year].copy()
         n_start  = len(df_tract)
-
-        # ------------------------------------------------------------------
-        # Step C: minimum-policies filter
-        # ------------------------------------------------------------------
-        print("\nStep C — minimum-policies filter...")
         attrition_log: AttritionLog = []
-        df_tract = apply_min_policies_filter(df_tract, year, attrition_log)
+
+        # Apply cross-year filter
+        df_tract = apply_filter(
+            df_tract,
+            df_tract["fips11"].isin(valid_fips),
+            "C", f"n_policies < {MIN_POLICIES_PER_TRACT} in all years",
+            attrition_log,
+        )
 
         # ------------------------------------------------------------------
         # Step D: ACS inner join and FIAR computation
@@ -725,6 +751,19 @@ def main() -> None:
 
         # Print attrition report covering Steps C and D together
         print_attrition_report(attrition_log, n_start, len(df_fiar))
+
+        # Tracts per state after ACS matching
+        state_counts = (
+            df_fiar.groupby("propertyState")["fips11"]
+            .count()
+            .rename("n_tracts")
+            .reset_index()
+            .sort_values("n_tracts")
+        )
+        print(f"\n  Tracts retained per state after ACS matching ({year}):")
+        for _, row in state_counts.iterrows():
+            print(f"    {row['propertyState']:<4} {row['n_tracts']:>5,}")
+        print(f"    {'Total':<4} {state_counts['n_tracts'].sum():>5,}")
 
         # ------------------------------------------------------------------
         # Step E: national policy-weighted distribution

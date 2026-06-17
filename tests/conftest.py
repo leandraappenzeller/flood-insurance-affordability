@@ -36,6 +36,7 @@ def make_policy(**kwargs: Any) -> dict[str, Any]:
         "nfipRatedCommunityNumber":                 "120176",
         "policyCost":                               1_500.0,
         "totalBuildingInsuranceCoverage":           200_000.0,
+        "totalContentsInsuranceCoverage":           50_000.0,
         "buildingReplacementCost":                  250_000.0,
         "buildingDeductibleCode":                   "1",
         "ratedFloodZone":                           "AE",

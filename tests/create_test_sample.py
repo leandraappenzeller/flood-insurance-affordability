@@ -63,7 +63,7 @@ def sample_nfip(base_dir: str) -> tuple[pd.DataFrame, set[str]]:
     sampled_tracts: set[str] = set(sampled_fl) | set(sampled_az) | set(sampled_other)
     df_sample = df[df["censusTract"].isin(sampled_tracts)].copy()
 
-    print(f"  Sampled {len(sampled_tracts)} tracts → {len(df_sample):,} records")
+    print(f"  Sampled {len(sampled_tracts)} tracts -> {len(df_sample):,} records")
     print(f"    FL: {len(sampled_fl)}, AZ: {len(sampled_az)}, Other: {len(sampled_other)}")
     return df_sample, sampled_tracts
 

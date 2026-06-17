@@ -2,7 +2,7 @@
 tests/test_integration.py — End-to-end integration test
 =========================================================
 Verifies that the central figure of the thesis is reproducible
-end-to-end on the test sample dataset. (Hier muss auch filter 12-25 getestet werden)
+end-to-end on the test sample dataset.
 
 Skipped automatically if fixture files are not present.
 Run:
@@ -28,11 +28,14 @@ pytestmark = pytest.mark.integration  # type: ignore[attr-defined]
 
 def compute_fiar(df_nfip: pd.DataFrame, df_acs: pd.DataFrame,
                  year: int) -> pd.DataFrame:
-    """Tract-level FIAR computation (mirrors 06_fiar.py)."""
-    nfip_yr = df_nfip[df_nfip["analysis_year"] == year].copy()
-    acs_yr  = df_acs[df_acs["analysis_year"] == year][
-        ["fips11", "median_hh_income"]
+    """Tract-level FIAR computation (mirrors 07_fiar.py in-force logic)."""
+    yr_start = pd.Timestamp(f"{year}-01-01")
+    yr_end   = pd.Timestamp(f"{year}-12-31")
+    nfip_yr = df_nfip[
+        (pd.to_datetime(df_nfip["policyEffectiveDate"])   <= yr_end) &
+        (pd.to_datetime(df_nfip["policyTerminationDate"]) >= yr_start)
     ].copy()
+    acs_yr = df_acs[["fips11", "median_hh_income"]].copy()
     tract_agg = (
         nfip_yr
         .groupby("censusTract")
