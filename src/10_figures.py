@@ -7,6 +7,7 @@ INPUT:  data/processed/nfip_sfh_analysis.parquet  (03_nfip_filters_applied.py)
         data/raw/acs_B25003_{YEAR}.parquet  (ACS tenure: owner vs. renter)
         data/raw/acs_B25091_{YEAR}.parquet  (ACS mortgage status of owner-occupied units)
         data/raw/acs_B17001_{YEAR}.parquet  (ACS poverty status)
+        data/processed/fiar_unmatched_tracts.csv  (07_fiar.py, Step D drops)
 OUTPUT: output/figures/*.png
 
 Figures:
@@ -28,6 +29,10 @@ Figures:
   vertical lines at candidate MIN_POLICIES_PER_TRACT thresholds (3, 5, 10);
   one panel per analysis year. Used to evaluate the sensitivity of the
   sample to the threshold choice.
+  acs_mismatch_by_state_{YEAR} — two figures (2023, 2024), one each. Number
+  of Step D ACS-unmatched tracts per state, stacked by cause (territory /
+  CT county reorg / ACS income suppressed / 2010-vs-2020 tract-vintage
+  mismatch / other).
 """
 
 # %%
@@ -381,6 +386,83 @@ fig.savefig(output_path, dpi=150, bbox_inches="tight")
 plt.close(fig)
 
 print(f"Saved: {output_path}")
+
+
+# %%
+# =============================================================
+# FIGURE: ACS mismatch (Step D drops) by state — one figure per year
+# =============================================================
+# Data: data/processed/fiar_unmatched_tracts.csv, written by 07_fiar.py's
+# diagnose_unmatched_tracts(). Each unmatched tract is classified into one
+# of four confirmed causes (see 07_fiar.py for the full explanation):
+#   territory   — US territory, no ACS tract-level income data.
+#   ct_reorg    — Connecticut's 8 legacy counties, replaced by 9 planning
+#                 regions in the ACS tract universe.
+#   suppressed  — the tract DOES exist in the raw ACS extract, but
+#                 06_acs_filters_applied.py dropped it for suppressed/missing
+#                 median_hh_income — not a geography mismatch at all.
+#   vintage     — 2010-vs-2020 Census tract-boundary mismatch: the tract was
+#                 never published under this ACS vintage (the dominant cause
+#                 nationally).
+# "other" (unexplained) is included for completeness but was empty in the
+# 2026-06-19 production run.
+
+_UNMATCHED_FILENAME = "fiar_unmatched_tracts.csv"
+_unmatched_path     = os.path.join(_PROC_DIR, _UNMATCHED_FILENAME)
+
+df_unmatched = pd.read_csv(_unmatched_path)
+
+_CATEGORY_ORDER  = ["territory", "ct_reorg", "suppressed", "vintage", "other"]
+_CATEGORY_LABELS = {
+    "territory":  "Territory (AS/GU/MP/PR/VI)",
+    "ct_reorg":   "CT county reorg (8 -> 9 regions)",
+    "suppressed": "ACS income suppressed (exists in raw ACS)",
+    "vintage":    "Tract-vintage mismatch (2010 vs 2020)",
+    "other":      "Other/unexplained",
+}
+_CATEGORY_COLORS = {
+    "territory":  "#7f7f7f",
+    "ct_reorg":   "#ff7f0e",
+    "suppressed": "#2ca02c",
+    "vintage":    "#1f77b4",
+    "other":      "#d62728",
+}
+
+for year in YEARS:
+    df_year = df_unmatched[df_unmatched["year"] == year]
+    pivot = (
+        df_year.groupby(["propertyState", "category"])["fips11"]
+        .count()
+        .unstack(fill_value=0)
+        .reindex(columns=_CATEGORY_ORDER, fill_value=0)
+    )
+    pivot["total"] = pivot.sum(axis=1)
+    pivot = pivot.sort_values("total")
+
+    fig, ax = plt.subplots(figsize=(8, 14))
+    y = list(range(len(pivot)))
+    left = np.zeros(len(pivot))
+    for cat in _CATEGORY_ORDER:
+        values = pivot[cat].to_numpy(dtype=float)
+        if values.sum() == 0:
+            continue
+        ax.barh(y, values, left=left, height=0.8,
+                label=_CATEGORY_LABELS[cat], color=_CATEGORY_COLORS[cat])
+        left += values
+
+    ax.set_yticks(y)
+    ax.set_yticklabels(pivot.index.tolist())
+    ax.set_xlabel("Number of tracts with no ACS match (Step D, 07_fiar.py)")
+    ax.set_ylabel("State")
+    ax.set_title(f"ACS mismatch by state, {year} — {int(pivot['total'].sum()):,} tracts total")
+    ax.legend(title="Cause", loc="lower right")
+
+    fig.tight_layout()
+    output_path = os.path.join(FIG_DIR, f"acs_mismatch_by_state_{year}.png")
+    fig.savefig(output_path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+    print(f"Saved: {output_path}")
 
 
 print("\nScript finished.")
