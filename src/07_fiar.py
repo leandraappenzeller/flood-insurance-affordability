@@ -10,6 +10,18 @@ OUTPUT: data/processed/fiar_tract_{YEAR}.parquet      (one file per analysis yea
         data/processed/fiar_robustness_oneyear.csv
         data/processed/fiar_unmatched_tracts.csv      (Step D drops, all years, classified —
                      e.g. for the by-state mismatch figures in 10_figures.py)
+        data/processed/fiar_panel_dispersion.csv      (Step G — H1 balanced-panel,
+                     RR2.0-stratified P90/P50 and P95/P50 dispersion check)
+        data/processed/fiar_panel_dispersion_bootstrap.csv  (Step G — cluster-
+                     bootstrap CI/p-value for the same dispersion deltas)
+        data/processed/fiar_h2_state_rank_summary.csv (Step H — per-state,
+                     per-year median national FIAR_median rank + FEMA NRI flood EAL)
+        data/processed/fiar_h2_fl_az_rank_test.csv    (Step H — H2 part 1:
+                     FL vs AZ rank-gap bootstrap test, by year)
+        data/processed/fiar_h2_state_rank_eal_corr.csv (Step H — H2 part 2:
+                     51-state rank/EAL Spearman correlation + permutation p-value, by year)
+        data/processed/fiar_h1_benchmark_test.csv     (Step I — H1, the RQ's
+                     primary test: fully-implemented-year distribution vs. CBO/Choi benchmarks)
 
 Computes the Flood Insurance Affordability Ratio (FIAR) at the census-tract level
 for each analysis year (2023, 2024) and derives two Level-1 core indicators:
@@ -64,6 +76,61 @@ Steps
        both acs5 and acs1; computes FIAR from the same per-year policy
        population as Steps A–D. Produces a comparison table with
        CBO/Choi benchmarks.
+
+  G    compute_panel_dispersion()
+       H1 dispersion check: restricts to the BALANCED PANEL (tracts present
+       in BOTH analysis years — stricter than Step C's cross-year rescue,
+       which only requires a tract to clear the threshold in SOME year) and
+       stratifies those tracts into terciles of share_RR2 (share of in-force
+       policies rated under NFIP Risk Rating 2.0), binned on the EARLIER
+       year so a tract keeps the same bin label in both years — the earlier
+       year is used because RR2.0 adoption is already near-universal by the
+       later year (little cross-tract variation left), while the earlier
+       year's share_RR2 still varies and proxies each tract's remaining
+       exposure to further mechanical re-rating. Reports the policy-weighted
+       P90/P50 and P95/P50 ratios of FIAR_median by year, pooled and within
+       each stratum, so a year-over-year rise in dispersion can be checked
+       for survival net of sample-composition change and RR2.0's mechanical
+       upper-tail re-rating.
+
+  H    load_fema_nri_state_eal() + compute_state_rank_summary() +
+       test_fl_az_rank_gap() + test_state_rank_eal_correlation()
+       H2 check, tested independently per year (never pooled): (1) ranks
+       every tract within that year's national policy-weighted FIAR_median
+       distribution (policy_weighted_rank()) and takes each state's
+       equal-tract-weighted median rank; (2) tests whether FL's median rank
+       exceeds AZ's via an unpaired two-sample bootstrap on the underlying
+       tract ranks; (3) tests whether a state's median rank correlates
+       positively with its FEMA NRI flood EAL (CFLD+IFLD+TSUN, read
+       straight from the raw NRI Census Tract CSV — same definition as
+       13_fema_nri_flood_risk.py, but no run-order dependency on it) across
+       the 50 states + DC, via Spearman's rho with a permutation p-value.
+       For the research question (see below), only the LATER year's row
+       (the "fully implemented" cross-section) is the headline answer to
+       "where do FL/AZ locate" — both years are still computed and reported.
+
+  I    test_benchmark_comparison()
+       H1, the RESEARCH QUESTION's primary test (distinct from Step G's
+       secondary RR2.0-transition check): does the LATER year's (e.g. 2024)
+       distribution of burden sit above pre-reform literature benchmarks
+       (CBO 2017, Choi et al. 2024)? Tests each benchmark's own equally-
+       weighted-tract-median construction via a one-sample, one-sided
+       bootstrap against the fixed published benchmark constant (no second
+       sample exists to bootstrap against, since the benchmarks are single
+       published numbers). Also reports policy-weighted P90/P50 and
+       P95/P50 with their own CI, descriptively, since CBO/Choi report no
+       equivalent upper-tail figure to test against.
+
+  Research question this file answers (Steps E/I/H, the LATER analysis year):
+  "What is the post-RR2.0 distribution of household flood-insurance burden
+  across U.S. census tracts under fully implemented risk-based pricing, how
+  does it compare to pre-reform benchmarks, and where do Florida and Arizona
+  locate within this distribution?" — answered by Step E (distribution),
+  Step I (benchmark comparison), and Step H (FL/AZ location), consolidated
+  in the "RESEARCH QUESTION SUMMARY" block at the end of main(). Step G's
+  2023-vs-2024 dispersion check answers a DIFFERENT, secondary question
+  (did burden inequality change during the RR2.0 rollout) and is not part
+  of this RQ's test.
 
 All steps use apply_filter() + an attrition_log + print_attrition_report() for a
 consistent, auditable record of what each filter removed and why.
@@ -158,6 +225,12 @@ ACS_ANALYSIS_FILENAME_TMPL = "acs_analysis_{year}.parquet"
 FIAR_TRACT_FILENAME_TMPL = "fiar_tract_{year}.parquet"
 FIAR_PERCENTILES_FILENAME = "fiar_national_percentiles.csv"
 FIAR_ROBUSTNESS_FILENAME = "fiar_robustness_oneyear.csv"
+FIAR_PANEL_DISPERSION_FILENAME = "fiar_panel_dispersion.csv"
+FIAR_PANEL_DISPERSION_BOOTSTRAP_FILENAME = "fiar_panel_dispersion_bootstrap.csv"
+FIAR_H2_STATE_RANK_FILENAME = "fiar_h2_state_rank_summary.csv"
+FIAR_H2_FLAZ_TEST_FILENAME = "fiar_h2_fl_az_rank_test.csv"
+FIAR_H2_CORR_FILENAME = "fiar_h2_state_rank_eal_corr.csv"
+FIAR_H1_BENCHMARK_FILENAME = "fiar_h1_benchmark_test.csv"
 
 # Raw (pre-06-filter) ACS B19013 filename (relative to RAW_DATA_DIR). Used
 # only by diagnose_unmatched_tracts() to tell apart "tract genuinely doesn't
@@ -245,6 +318,12 @@ _ACS_MEDIAN_INCOME: dict[str, dict[int, dict[str, float]]] = {
 # geographically biased remainder of CT's true policy book, not a reliable
 # state-level FIAR estimate.
 ROBUSTNESS_STATES: list[str] = ["FL", "AZ"]
+
+# The 51 standard analysis states (50 states + DC) used by Step H's H2 test —
+# derived from _ACS_MEDIAN_INCOME's own key set (minus "National") rather than
+# a second hardcoded list, so the two can never drift apart. Same state
+# universe as 14_nfip_flood_risk_distribution.py::US_STATES_AND_DC.
+US_STATES_AND_DC: List[str] = sorted(k for k in _ACS_MEDIAN_INCOME if k != "National")
 
 # --- Step D unmatched-tract classification (see diagnose_unmatched_tracts) ---
 # Territory state FIPS codes: ACS 5-year publishes no tract-level income
@@ -371,7 +450,7 @@ def aggregate_year(
     pd.DataFrame
         One row per census tract with columns: fips11, propertyState,
         state_fips, n_policies, mean_premium, median_premium,
-        share_with_contents, analysis_year.
+        share_with_contents, share_RR2, analysis_year.
     """
     query = f"""
     SELECT
@@ -394,6 +473,12 @@ def aggregate_year(
         MEDIAN(policyCost)                                   AS median_premium,
         SUM(CASE WHEN totalContentsInsuranceCoverage > 0
                  THEN 1.0 ELSE 0.0 END) / COUNT(*)          AS share_with_contents,
+        -- Share of in-force policies rated under NFIP Risk Rating 2.0
+        -- (rateMethod = 'RatingEngine'; see 02_nfip_quality_check.py). Used by
+        -- Step G to stratify the H1 dispersion check and rule out RR2.0's
+        -- known mechanical re-rating of upper-tail premiums as the sole driver.
+        SUM(CASE WHEN rateMethod = 'RatingEngine'
+                 THEN 1.0 ELSE 0.0 END) / COUNT(*)          AS share_RR2,
         {year}                                               AS analysis_year
     FROM read_parquet('{nfip_path}')
     WHERE policyEffectiveDate  <= '{year}-12-31'
@@ -700,6 +785,46 @@ def policy_weighted_quantiles(
     return [float(np.interp(q / 100.0, cum_mid, fiar)) for q in quantiles]
 
 
+def policy_weighted_rank(fiar: np.ndarray, weights: np.ndarray) -> np.ndarray:
+    """
+    For each tract, its own percentile rank (0-100) within the policy-
+    weighted national distribution formed by ALL valid (fiar, weights) pairs
+    — the inverse of policy_weighted_quantiles(): that function answers
+    "what FIAR value sits at quantile q"; this answers "what quantile does
+    THIS tract's own FIAR value sit at". Uses the same midpoint-of-weight-
+    interval convention, so a tract exactly at the policy-weighted P90 gets
+    rank ~90 from either function. Used by Step H (H2) to rank every tract
+    within the national distribution before summarising by state.
+
+    Parameters
+    ----------
+    fiar : np.ndarray
+        Per-tract FIAR_median values (or any other ratio to rank).
+    weights : np.ndarray
+        Per-tract policy counts (n_policies).
+
+    Returns
+    -------
+    np.ndarray
+        Same shape as *fiar*. NaN where fiar/weights are invalid (NaN FIAR
+        or non-positive weight) — that tract is excluded from the national
+        distribution it would otherwise be ranked within.
+    """
+    rank  = np.full(fiar.shape, np.nan, dtype=float)
+    valid = np.isfinite(fiar) & np.isfinite(weights) & (weights > 0)
+    v_fiar, v_w = fiar[valid], weights[valid]
+
+    sorter   = np.argsort(v_fiar)
+    w_sorted = v_w[sorter]
+    cum      = np.cumsum(w_sorted)
+    cum_mid  = (cum - 0.5 * w_sorted) / cum[-1]
+
+    valid_ranks = np.empty_like(cum_mid)
+    valid_ranks[sorter] = cum_mid * 100.0
+    rank[valid] = valid_ranks
+    return rank
+
+
 def compute_national_percentiles(
     df_fiar: pd.DataFrame,
     year: int,
@@ -880,6 +1005,679 @@ def run_robustness_oneyear(
 
 
 # =============================================================
+# STEP G — balanced-panel dispersion check (H1)
+# =============================================================
+
+def _build_panel_and_bins(
+    df_fiar_by_year: dict[int, pd.DataFrame],
+    years: Tuple[int, int],
+    n_bins: int,
+) -> Tuple[pd.DataFrame, pd.DataFrame, "pd.Series[str]"]:
+    """
+    Shared setup for compute_panel_dispersion() and bootstrap_dispersion_test():
+    restrict both years to the balanced panel (tracts present in BOTH years)
+    and assign each panel tract a share_RR2 quantile-bin label, cut on the
+    EARLIER year (see compute_panel_dispersion docstring for why the earlier
+    year, not the later one, carries the usable cross-tract variation).
+
+    Returns
+    -------
+    tuple[pd.DataFrame, pd.DataFrame, pd.Series]
+        (p0, p1, bin_of_tract) — p0/p1 are the years[0]/years[1] FIAR frames
+        restricted to the panel and row-aligned by fips11 (same index order
+        in both); bin_of_tract is indexed like p0/p1 with each tract's bin
+        label (string), or all "pooled" if qcut found too few distinct
+        share_RR2 values to form n_bins groups.
+    """
+    y0, y1 = years
+    df0, df1 = df_fiar_by_year[y0], df_fiar_by_year[y1]
+    panel_fips = set(df0["fips11"]) & set(df1["fips11"])
+
+    p0 = df0[df0["fips11"].isin(panel_fips)].set_index("fips11")
+    p1 = df1[df1["fips11"].isin(panel_fips)].set_index("fips11")
+    p1 = p1.loc[p0.index]
+
+    try:
+        bin_of_tract = pd.qcut(p0["share_RR2"], q=n_bins, duplicates="drop").astype(str)
+    except ValueError:
+        bin_of_tract = pd.Series("pooled", index=p0.index)
+
+    return p0, p1, bin_of_tract
+
+
+def bootstrap_dispersion_test(
+    df_fiar_by_year: dict[int, pd.DataFrame],
+    years: Tuple[int, int],
+    n_bins: int = 3,
+    n_boot: int = 2_000,
+    seed: int = 0,
+) -> pd.DataFrame:
+    """
+    Step G significance test: is the year-over-year change in P90/P50 and
+    P95/P50 reported by compute_panel_dispersion() distinguishable from
+    sampling noise, or could it plausibly be zero?
+
+    Resamples TRACTS (not individual policies) with replacement from the
+    balanced panel — a cluster/block bootstrap with the tract as the
+    resampling unit, matching the granularity the whole FIAR pipeline
+    already operates at (Step D's output is one row per tract). The SAME
+    resampled tract indices are reused for both years within a replicate
+    (a paired bootstrap), so each replicate's year-over-year delta keeps
+    each tract's own within-tract year-to-year correlation intact; resampling
+    each year independently would inflate the variance of the delta and bias
+    the test toward finding "no significant change" even when one exists.
+
+    Run once on the whole balanced panel ("pooled") and again within each
+    RR2.0-share stratum used by compute_panel_dispersion(), so the
+    significance test is subject to the same RR2.0 control as the point
+    estimates — a pooled-only test could find "significant" purely because
+    RR2.0's mechanical re-rating dominates the variance.
+
+    Parameters
+    ----------
+    df_fiar_by_year : dict[int, pd.DataFrame]
+        Mapping year -> tract-level FIAR DataFrame (Step D output).
+    years : tuple[int, int]
+        (earlier_year, later_year), e.g. (2023, 2024).
+    n_bins : int
+        Number of share_RR2 quantile strata (must match the call to
+        compute_panel_dispersion() for the two outputs to line up).
+    n_boot : int
+        Number of bootstrap replicates per bin. Default 2,000.
+    seed : int
+        Seed for np.random.default_rng, so the bootstrap distribution (and
+        therefore the CI/p-value) is reproducible run to run.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per bin: the point-estimate delta, bootstrap standard error,
+        95% percentile confidence interval, and a two-sided bootstrap
+        p-value (2x the smaller tail-share of replicates on the opposite
+        side of zero, capped at 1.0) for both Delta(P90/P50) and
+        Delta(P95/P50). Persisted to fiar_panel_dispersion_bootstrap.csv.
+    """
+    y0, y1 = years
+    p0, p1, bin_of_tract = _build_panel_and_bins(df_fiar_by_year, years, n_bins)
+    rng = np.random.default_rng(seed)
+
+    fiar0, fiar1 = p0["FIAR_median"].to_numpy(dtype=float), p1["FIAR_median"].to_numpy(dtype=float)
+    wts0,  wts1  = p0["n_policies"].to_numpy(dtype=float),  p1["n_policies"].to_numpy(dtype=float)
+    bin_arr = bin_of_tract.to_numpy()
+    n = len(p0)
+
+    print(f"\n--- STEP G (bootstrap): cluster bootstrap on {n:,} balanced-panel "
+          f"tracts, {n_boot:,} replicates ({y0} vs {y1}) ---")
+
+    def _ratios(idx: np.ndarray) -> Tuple[float, float]:
+        p50_0, p90_0, p95_0 = policy_weighted_quantiles(fiar0[idx], wts0[idx], [50, 90, 95])
+        p50_1, p90_1, p95_1 = policy_weighted_quantiles(fiar1[idx], wts1[idx], [50, 90, 95])
+        return (p90_1 / p50_1) - (p90_0 / p50_0), (p95_1 / p50_1) - (p95_0 / p50_0)
+
+    rows = []
+    for bin_name in ["pooled"] + sorted(bin_of_tract.unique()):
+        idx_bin = np.arange(n) if bin_name == "pooled" else np.flatnonzero(bin_arr == bin_name)
+        n_bin = len(idx_bin)
+        if n_bin == 0:
+            continue
+
+        boot_d90 = np.empty(n_boot)
+        boot_d95 = np.empty(n_boot)
+        for b in range(n_boot):
+            draw = rng.choice(idx_bin, size=n_bin, replace=True)
+            boot_d90[b], boot_d95[b] = _ratios(draw)
+
+        d90_point, d95_point = _ratios(idx_bin)
+
+        def _summarize(point: float, boot: np.ndarray) -> Tuple[float, float, float, float]:
+            lo, hi = np.percentile(boot, [2.5, 97.5])
+            p_val = min(2 * min((boot <= 0).mean(), (boot >= 0).mean()), 1.0)
+            return float(np.std(boot)), float(lo), float(hi), float(p_val)
+
+        se90, lo90, hi90, p90v = _summarize(d90_point, boot_d90)
+        se95, lo95, hi95, p95v = _summarize(d95_point, boot_d95)
+
+        rows.append({
+            "bin":             bin_name,
+            "n_tracts":        n_bin,
+            "delta_P90_P50":   round(d90_point, 4),
+            "se_P90_P50":      round(se90, 4),
+            "ci_lo_P90_P50":   round(lo90, 4),
+            "ci_hi_P90_P50":   round(hi90, 4),
+            "p_value_P90_P50": round(p90v, 4),
+            "delta_P95_P50":   round(d95_point, 4),
+            "se_P95_P50":      round(se95, 4),
+            "ci_lo_P95_P50":   round(lo95, 4),
+            "ci_hi_P95_P50":   round(hi95, 4),
+            "p_value_P95_P50": round(p95v, 4),
+        })
+        print(f"  [{bin_name:<14}] n={n_bin:>6,}  "
+              f"dP90/P50={d90_point:+.4f} [{lo90:+.4f},{hi90:+.4f}] p={p90v:.3f}   "
+              f"dP95/P50={d95_point:+.4f} [{lo95:+.4f},{hi95:+.4f}] p={p95v:.3f}")
+
+    return pd.DataFrame(rows)
+
+
+def compute_panel_dispersion(
+    df_fiar_by_year: dict[int, pd.DataFrame],
+    years: Tuple[int, int],
+    n_bins: int = 3,
+) -> pd.DataFrame:
+    """
+    Step G: H1 — did the national, policy-weighted FIAR_median distribution
+    grow more dispersed (P90/P50, P95/P50 both higher) from years[0] to
+    years[1], net of (a) sample-composition change and (b) NFIP Risk
+    Rating 2.0's known mechanical re-rating of upper-tail premiums?
+
+    (a) is handled by restricting to the BALANCED PANEL: tracts present in
+    BOTH years (the intersection of fips11 across df_fiar_by_year[years[0]]
+    and df_fiar_by_year[years[1]]). This is stricter than Step C's
+    cross-year rescue, which keeps a tract for year Y as long as it clears
+    the threshold in SOME other year — the right rule for maximising each
+    year's own usable coverage, but the wrong rule here, where the same set
+    of tracts must underlie both years' percentiles.
+
+    (b) is handled by stratifying the balanced panel into n_bins quantile
+    groups of share_RR2 (each tract's share of in-force policies rated
+    under RR2.0; see aggregate_year()). Bins are cut on the EARLIER year's
+    share_RR2 and applied to both years, so a given tract carries the same
+    bin label in years[0] and years[1]. The earlier year is used
+    deliberately, not the later one: empirically (2023 vs. 2024) RR2.0
+    adoption is already near-universal by the later year (mean share_RR2
+    ~100%, almost no cross-tract variation left to stratify on), whereas
+    the earlier year still has real spread (2023: P10=84%, median=92%,
+    max=100%) — that spread is exactly each tract's remaining exposure to
+    FURTHER mechanical RR2.0 re-rating as its pre-RR2.0 policies renew.
+    Comparing P90/P50 and P95/P50 within a bin holds that exposure roughly
+    fixed; if the ratios still rise from years[0] to years[1] even in the
+    stratum that had already transitioned the most by years[0] (least
+    remaining mechanical re-rating headroom), the dispersion growth is not
+    solely RR2.0's mechanical effect.
+
+    Parameters
+    ----------
+    df_fiar_by_year : dict[int, pd.DataFrame]
+        Mapping year -> tract-level FIAR DataFrame (Step D output); must
+        include fips11, FIAR_median, n_policies, share_RR2.
+    years : tuple[int, int]
+        (earlier_year, later_year) to compare, e.g. (2023, 2024).
+    n_bins : int
+        Number of share_RR2 quantile strata. Default 3 (terciles).
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per (bin, year): n_tracts, n_policies, mean_share_RR2, P50,
+        P90, P95, P90_P50, P95_P50. bin == "pooled" covers the whole
+        balanced panel (no RR2.0 stratification); the rest are quantile
+        strata of share_RR2. Persisted to fiar_panel_dispersion.csv.
+    """
+    y0, y1 = years
+    p0, p1, bin_of_tract = _build_panel_and_bins(df_fiar_by_year, years, n_bins)
+    print(f"\n--- STEP G: BALANCED-PANEL DISPERSION CHECK (H1, {y0} vs {y1}) ---")
+    print(f"  {y0} tracts: {len(df_fiar_by_year[y0]):,} | {y1} tracts: {len(df_fiar_by_year[y1]):,} | "
+          f"balanced panel (both years): {len(p0):,}")
+
+    rows = []
+    for bin_name in ["pooled"] + sorted(bin_of_tract.unique()):
+        mask = pd.Series(True, index=p0.index) if bin_name == "pooled" else (bin_of_tract == bin_name)
+        n_tracts = int(mask.sum())
+        if n_tracts == 0:
+            continue
+        for year, df_year in ((y0, p0), (y1, p1)):
+            sub = df_year.loc[mask]
+            p50, p90, p95 = policy_weighted_quantiles(
+                sub["FIAR_median"].to_numpy(dtype=float),
+                sub["n_policies"].to_numpy(dtype=float),
+                [50, 90, 95],
+            )
+            rows.append({
+                "bin":            bin_name,
+                "year":           year,
+                "n_tracts":       n_tracts,
+                "n_policies":     int(sub["n_policies"].sum()),
+                "mean_share_RR2": round(float(sub["share_RR2"].mean()), 4),
+                "P50":            round(p50, 6),
+                "P90":            round(p90, 6),
+                "P95":            round(p95, 6),
+                "P90_P50":        round(p90 / p50, 4) if p50 else float("nan"),
+                "P95_P50":        round(p95 / p50, 4) if p50 else float("nan"),
+            })
+
+    df_out = pd.DataFrame(rows)
+
+    print(f"\n  {'Bin':<20} {'Year':<6} {'n_tracts':>9} {'mean_shareRR2':>14} "
+          f"{'P90/P50':>9} {'P95/P50':>9}")
+    for _, r in df_out.iterrows():
+        print(f"  {r['bin']:<20} {r['year']:<6} {r['n_tracts']:>9,} "
+              f"{r['mean_share_RR2']:>14.2%} {r['P90_P50']:>9.3f} {r['P95_P50']:>9.3f}")
+
+    print(f"\n  Year-over-year change in dispersion ratios, by stratum ({y0} -> {y1}):")
+    for bin_name in df_out["bin"].unique():
+        sub = df_out[df_out["bin"] == bin_name].set_index("year")
+        if y0 in sub.index and y1 in sub.index:
+            d90 = sub.loc[y1, "P90_P50"] - sub.loc[y0, "P90_P50"]
+            d95 = sub.loc[y1, "P95_P50"] - sub.loc[y0, "P95_P50"]
+            print(f"    [{bin_name:<18}] Delta P90/P50: {d90:+.3f}  Delta P95/P50: {d95:+.3f}")
+
+    return df_out
+
+
+# =============================================================
+# STEP H — FL vs AZ rank gap and 51-state NRI-EAL correlation (H2)
+# =============================================================
+
+# Same three hazards as 13_fema_nri_flood_risk.py's FLOOD_HAZARDS, kept in
+# sync deliberately so "FEMA NRI flood EAL" means the same dollar figure
+# everywhere in this project. HRCN (hurricane) is excluded there for a
+# documented reason (mixes wind + storm-surge damage, not a clean flood
+# figure) — see that file's module docstring.
+NRI_FLOOD_HAZARD_PREFIXES: List[str] = ["CFLD", "IFLD", "TSUN"]
+NRI_CSV_FILENAME = "NRI_Table_CensusTracts.csv"
+
+
+def load_fema_nri_state_eal(raw_dir: str) -> pd.DataFrame:
+    """
+    Step H support: state-level FEMA NRI flood EAL (Expected Annual Loss),
+    summed over CFLD + IFLD + TSUN — same three hazards and definition as
+    13_fema_nri_flood_risk.py. Read directly from the raw NRI Census Tract
+    CSV (not from that script's output workbook) so this script has no
+    run-order dependency on a higher-numbered one.
+
+    Parameters
+    ----------
+    raw_dir : str
+        Absolute path to RAW_DATA_DIR; must contain NRI_Table_CensusTracts.csv
+        — see 13_fema_nri_flood_risk.py's module docstring for the download
+        URL (hazards.fema.gov is not reachable from this environment, so the
+        download cannot be automated here).
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per state (51 states + DC): state_abbr, FLOOD_EALT ($/yr,
+        summed over all tracts in the state), n_tracts_nri,
+        FLOOD_EALT_per_tract ($/yr per tract — a size-normalised companion
+        figure, since the state TOTAL is partly just a function of how many
+        tracts/how much area a state has, not flood risk per se).
+    """
+    nri_path = os.path.join(raw_dir, NRI_CSV_FILENAME)
+    if not os.path.exists(nri_path):
+        raise FileNotFoundError(
+            f"{nri_path} not found — see 13_fema_nri_flood_risk.py's module "
+            f"docstring for the download URL."
+        )
+    nri_path_sql = nri_path.replace("\\", "/")
+    eal_sum_sql  = " + ".join(f"COALESCE({p}_EALT, 0)" for p in NRI_FLOOD_HAZARD_PREFIXES)
+
+    con = duckdb.connect()
+    df = con.execute(f"""
+        SELECT
+            STATEABBRV         AS state_abbr,
+            SUM({eal_sum_sql}) AS FLOOD_EALT,
+            COUNT(*)           AS n_tracts_nri
+        FROM read_csv('{nri_path_sql}')
+        WHERE CAST(STATEFIPS AS INTEGER) <= 56
+        GROUP BY STATEABBRV
+    """).df()
+    con.close()
+
+    df["FLOOD_EALT_per_tract"] = df["FLOOD_EALT"] / df["n_tracts_nri"]
+    return df
+
+
+def compute_state_rank_summary(
+    df_fiar_by_year: dict[int, pd.DataFrame],
+    years: List[int],
+    df_nri: pd.DataFrame,
+) -> pd.DataFrame:
+    """
+    Step H: H2 point estimates. For each analysis year (independently — H2
+    is explicitly not pooled across years), ranks every tract within that
+    year's national policy-weighted FIAR_median distribution
+    (policy_weighted_rank()), then takes the EQUAL-TRACT-WEIGHTED median of
+    those ranks within each state. "FL's tracts rank systematically higher"
+    is a statement about the distribution of per-tract ranks within FL, so
+    tracts (not policies) are the unit here — matching the CBO-style
+    equal-tract-weighted aggregates already used elsewhere in this file
+    (e.g. FIAR_cbo_ew_median in compute_national_percentiles()).
+
+    Restricted to US_STATES_AND_DC (50 states + DC) — the same analysis-
+    state universe as the rest of this project — then merged with the FEMA
+    NRI flood EAL for those same states.
+
+    Parameters
+    ----------
+    df_fiar_by_year : dict[int, pd.DataFrame]
+        Mapping year -> tract-level FIAR DataFrame (Step D output); must
+        include propertyState, FIAR_median, n_policies.
+    years : list[int]
+        Analysis years to summarise independently.
+    df_nri : pd.DataFrame
+        Output of load_fema_nri_state_eal().
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per (year, state): n_tracts, median_rank, FLOOD_EALT,
+        FLOOD_EALT_per_tract. Persisted to fiar_h2_state_rank_summary.csv.
+    """
+    rows = []
+    for year in years:
+        df = df_fiar_by_year[year]
+        df = df[df["propertyState"].isin(US_STATES_AND_DC)].copy()
+        df["fiar_rank"] = policy_weighted_rank(
+            df["FIAR_median"].to_numpy(dtype=float),
+            df["n_policies"].to_numpy(dtype=float),
+        )
+        state_summary = (
+            df.groupby("propertyState")["fiar_rank"]
+            .agg(median_rank="median", n_tracts="count")
+            .reset_index()
+            .rename(columns={"propertyState": "state_abbr"})
+        )
+        state_summary["year"] = year
+        rows.append(state_summary)
+
+    df_out = pd.concat(rows, ignore_index=True)
+    df_out = df_out.merge(df_nri, on="state_abbr", how="left")
+
+    missing = df_out.loc[df_out["FLOOD_EALT"].isna(), "state_abbr"].unique()
+    if len(missing):
+        print(f"  WARNING: no FEMA NRI flood EAL match for: {', '.join(missing)} — "
+              f"excluded from the H2 state correlation.")
+
+    return df_out
+
+
+def test_fl_az_rank_gap(
+    df_fiar_by_year: dict[int, pd.DataFrame],
+    years: List[int],
+    n_boot: int = 2_000,
+    seed: int = 0,
+) -> pd.DataFrame:
+    """
+    Step H significance test (H2, part 1): is FL's median national rank
+    higher than AZ's, separately in each year, beyond what tract-level
+    sampling noise could produce?
+
+    FL and AZ tracts are not the same units across years (unlike Step G's
+    balanced panel), so this is an unpaired, two-sample case bootstrap: FL's
+    tracts and AZ's tracts are resampled with replacement INDEPENDENTLY of
+    each other, the median rank is recomputed for each state in each
+    replicate, and the FL-minus-AZ gap is recorded. Run once per year — H2
+    is tested independently per year, not pooled.
+
+    Parameters
+    ----------
+    df_fiar_by_year : dict[int, pd.DataFrame]
+        Mapping year -> tract-level FIAR DataFrame (Step D output); must
+        include propertyState, FIAR_median, n_policies.
+    years : list[int]
+        Analysis years, tested independently.
+    n_boot : int
+        Bootstrap replicates per year. Default 2,000.
+    seed : int
+        np.random.default_rng seed, for a reproducible bootstrap distribution.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per year: FL/AZ n_tracts and median_rank, the point-estimate
+        gap, bootstrap SE, 95% percentile CI, and a two-sided bootstrap
+        p-value. Persisted to fiar_h2_fl_az_rank_test.csv.
+    """
+    rng = np.random.default_rng(seed)
+    rows = []
+    for year in years:
+        df    = df_fiar_by_year[year]
+        ranks = policy_weighted_rank(
+            df["FIAR_median"].to_numpy(dtype=float),
+            df["n_policies"].to_numpy(dtype=float),
+        )
+        fl_ranks = ranks[(df["propertyState"] == "FL").to_numpy() & np.isfinite(ranks)]
+        az_ranks = ranks[(df["propertyState"] == "AZ").to_numpy() & np.isfinite(ranks)]
+
+        gap_point = float(np.median(fl_ranks) - np.median(az_ranks))
+        boot_gap  = np.empty(n_boot)
+        for b in range(n_boot):
+            fl_draw = rng.choice(fl_ranks, size=len(fl_ranks), replace=True)
+            az_draw = rng.choice(az_ranks, size=len(az_ranks), replace=True)
+            boot_gap[b] = np.median(fl_draw) - np.median(az_draw)
+
+        lo, hi = np.percentile(boot_gap, [2.5, 97.5])
+        p_val  = min(2 * min((boot_gap <= 0).mean(), (boot_gap >= 0).mean()), 1.0)
+
+        rows.append({
+            "year":            year,
+            "n_tracts_FL":     len(fl_ranks),
+            "n_tracts_AZ":     len(az_ranks),
+            "median_rank_FL":  round(float(np.median(fl_ranks)), 2),
+            "median_rank_AZ":  round(float(np.median(az_ranks)), 2),
+            "gap_FL_minus_AZ": round(gap_point, 2),
+            "se_gap":          round(float(np.std(boot_gap)), 2),
+            "ci_lo":           round(float(lo), 2),
+            "ci_hi":           round(float(hi), 2),
+            "p_value":         round(float(p_val), 4),
+        })
+        print(f"  [{year}] FL median rank={np.median(fl_ranks):.1f} (n={len(fl_ranks):,})  "
+              f"AZ median rank={np.median(az_ranks):.1f} (n={len(az_ranks):,})  "
+              f"gap={gap_point:+.2f} [{lo:+.2f},{hi:+.2f}] p={p_val:.4f}")
+
+    return pd.DataFrame(rows)
+
+
+def test_state_rank_eal_correlation(
+    df_state_rank_summary: pd.DataFrame,
+    years: List[int],
+    eal_col: str = "FLOOD_EALT",
+    n_perm: int = 5_000,
+    seed: int = 0,
+) -> pd.DataFrame:
+    """
+    Step H significance test (H2, part 2): across the 50 states + DC, does a
+    state's median national FIAR_median rank correlate positively with its
+    FEMA NRI flood EAL — separately in each year, not pooled?
+
+    Spearman's rho (Pearson correlation of the two variables' own across-
+    state ranks) is used rather than Pearson's r on the raw values, since
+    FLOOD_EALT is a dollar total and heavily right-skewed (a handful of
+    large/high-risk states dominate); H2 only claims a monotonic association
+    ("correlates positively"), which rho tests directly without that skew
+    distorting the result the way Pearson's r would.
+
+    Significance is from a permutation test (shuffle which state each
+    median_rank belongs to relative to its EAL, recompute rho, repeat n_perm
+    times) rather than the textbook t-based formula for rho's significance —
+    avoids adding a scipy dependency and makes no distributional assumption
+    beyond exchangeability under the null of "no association", consistent
+    with the bootstrap approach used for H1 (Step G) and H2 part 1 above.
+
+    Parameters
+    ----------
+    df_state_rank_summary : pd.DataFrame
+        Output of compute_state_rank_summary(); must include year,
+        median_rank, and *eal_col*.
+    years : list[int]
+        Analysis years, tested independently.
+    eal_col : str
+        Which EAL column to correlate against: "FLOOD_EALT" (state total —
+        the literal reading of H2) or "FLOOD_EALT_per_tract" (size-
+        normalised companion, since the state total is partly just a
+        function of tract count/area, not flood risk per se).
+    n_perm : int
+        Permutation replicates per year. Default 5,000.
+    seed : int
+        np.random.default_rng seed, for reproducibility.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per year: n_states, Spearman's rho, and a two-sided
+        permutation p-value. Persisted to fiar_h2_state_rank_eal_corr.csv
+        (covers both eal_col choices — see main()).
+    """
+    rng = np.random.default_rng(seed)
+    rows = []
+    for year in years:
+        df = df_state_rank_summary[
+            (df_state_rank_summary["year"] == year) & df_state_rank_summary[eal_col].notna()
+        ]
+        rank_a = df["median_rank"].rank().to_numpy()
+        rank_b = df[eal_col].rank().to_numpy()
+        n = len(df)
+
+        rho_point = float(np.corrcoef(rank_a, rank_b)[0, 1])
+
+        # Permutation null: shuffle the EAL-rank pairing: under H0 ("no
+        # association"), this null distribution is centred at rho = 0, so
+        # the two-sided p-value is the share of |perm rho| at least as
+        # extreme as the observed |rho| — NOT the same "reflect around the
+        # point estimate" formula used for the bootstraps above, which are
+        # centred at the point estimate rather than at a fixed null.
+        perm_rho = np.empty(n_perm)
+        for p in range(n_perm):
+            perm_rho[p] = np.corrcoef(rank_a, rng.permutation(rank_b))[0, 1]
+        p_val = float((np.abs(perm_rho) >= abs(rho_point)).mean())
+
+        rows.append({
+            "year":         year,
+            "eal_col":      eal_col,
+            "n_states":     n,
+            "spearman_rho": round(rho_point, 4),
+            "p_value":      round(p_val, 4),
+        })
+        print(f"  [{year}] n_states={n}  Spearman rho({eal_col})={rho_point:+.4f}  p={p_val:.4f}")
+
+    return pd.DataFrame(rows)
+
+
+# =============================================================
+# STEP I — fully-implemented distribution vs. pre-reform benchmarks (H1)
+# =============================================================
+
+def test_benchmark_comparison(
+    df_fiar_by_year: dict[int, pd.DataFrame],
+    year: int,
+    n_boot: int = 2_000,
+    seed: int = 0,
+) -> pd.DataFrame:
+    """
+    Step I: H1 (primary RQ test) — under fully implemented risk-based
+    pricing (*year*, e.g. 2024 — by 2024 mean share_RR2 is ~100% nationally,
+    so 2024 is the clean "fully implemented" cross-section, unlike 2023's
+    ~92%), does the national burden distribution sit above the pre-reform
+    literature benchmarks (CBO 2017, Choi et al. 2024)?
+
+    Tests the SAME aggregation method each literature benchmark itself
+    uses, not the policy-weighted national P50: CBO (2017) and Choi et al.
+    (2024) are both equally-weighted tract medians (see the CBO_BENCHMARK /
+    CHOI_BENCHMARK module-level comments for the construction details), so
+    FIAR_median's / FIAR_Choi's equally-weighted medians are the apples-to-
+    apples comparison — comparing the policy-weighted P50 instead would
+    compare two different aggregation methods, not "our distribution vs.
+    their benchmark".
+
+    One-sample, one-sided bootstrap: resample tracts with replacement from
+    *year*'s full retained sample, recompute the equally-weighted median
+    each replicate, and test H0: true median == benchmark constant against
+    H1: true median > benchmark constant. One-sample because the literature
+    benchmarks are fixed published numbers with no reported uncertainty of
+    their own — there is no second sample to bootstrap against.
+
+    Also reports the policy-weighted P90/P50 and P95/P50 ratios for *year*
+    with their own bootstrap CI, as a purely descriptive complement: CBO and
+    Choi each report a single number, with no equivalent upper-tail figure
+    to test against, so the "long upper tail not visible in either
+    benchmark" half of H1 is illustrated here rather than significance-
+    tested against anything.
+
+    Parameters
+    ----------
+    df_fiar_by_year : dict[int, pd.DataFrame]
+        Mapping year -> tract-level FIAR DataFrame (Step D output).
+    year : int
+        The "fully implemented" analysis year to test (2024).
+    n_boot : int
+        Bootstrap replicates. Default 2,000.
+    seed : int
+        np.random.default_rng seed, for reproducibility.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per metric ("CBO_ew_median", "Choi_ew_median", "P90_P50_pw",
+        "P95_P50_pw"): point estimate, benchmark constant (NaN for the two
+        descriptive P90/P50 P95/P50 rows), bootstrap SE, 95% CI, and a
+        one-sided bootstrap p-value (NaN for the descriptive rows) testing
+        whether the point estimate exceeds the benchmark. Persisted to
+        fiar_h1_benchmark_test.csv.
+    """
+    df = df_fiar_by_year[year]
+    fiar_vals = df["FIAR_median"].to_numpy(dtype=float)  # CBO-analog values; also the Step E policy-weighted series
+    choi_vals = df["FIAR_Choi"].to_numpy(dtype=float)
+    weights   = df["n_policies"].to_numpy(dtype=float)
+    n = len(df)
+    rng = np.random.default_rng(seed)
+
+    print(f"\n--- STEP I: {year} DISTRIBUTION vs. PRE-REFORM BENCHMARKS (H1) ---")
+
+    boot_cbo, boot_choi   = np.empty(n_boot), np.empty(n_boot)
+    boot_p90_50, boot_p95_50 = np.empty(n_boot), np.empty(n_boot)
+    for b in range(n_boot):
+        draw = rng.integers(0, n, size=n)
+        boot_cbo[b]  = np.nanmedian(fiar_vals[draw])
+        boot_choi[b] = np.nanmedian(choi_vals[draw])
+        p50, p90, p95 = policy_weighted_quantiles(fiar_vals[draw], weights[draw], [50, 90, 95])
+        boot_p90_50[b] = p90 / p50
+        boot_p95_50[b] = p95 / p50
+
+    point_cbo, point_choi = float(np.nanmedian(fiar_vals)), float(np.nanmedian(choi_vals))
+    p50, p90, p95 = policy_weighted_quantiles(fiar_vals, weights, [50, 90, 95])
+    point_p90_50, point_p95_50 = p90 / p50, p95 / p50
+
+    def _one_sided_p(boot: np.ndarray, benchmark: float) -> float:
+        # H1 claims true value > benchmark; p = share of bootstrap replicates
+        # at or below the benchmark (the side that would contradict H1).
+        return float((boot <= benchmark).mean())
+
+    rows = [
+        {"metric": "CBO_ew_median",  "year": year, "point_estimate": round(point_cbo, 6),
+         "benchmark": CBO_BENCHMARK,
+         "se": round(float(np.std(boot_cbo)), 6),
+         "ci_lo": round(float(np.percentile(boot_cbo, 2.5)), 6),
+         "ci_hi": round(float(np.percentile(boot_cbo, 97.5)), 6),
+         "p_value_one_sided": round(_one_sided_p(boot_cbo, CBO_BENCHMARK), 4)},
+        {"metric": "Choi_ew_median", "year": year, "point_estimate": round(point_choi, 6),
+         "benchmark": CHOI_BENCHMARK,
+         "se": round(float(np.std(boot_choi)), 6),
+         "ci_lo": round(float(np.percentile(boot_choi, 2.5)), 6),
+         "ci_hi": round(float(np.percentile(boot_choi, 97.5)), 6),
+         "p_value_one_sided": round(_one_sided_p(boot_choi, CHOI_BENCHMARK), 4)},
+        {"metric": "P90_P50_pw", "year": year, "point_estimate": round(point_p90_50, 4),
+         "benchmark": float("nan"),
+         "se": round(float(np.std(boot_p90_50)), 4),
+         "ci_lo": round(float(np.percentile(boot_p90_50, 2.5)), 4),
+         "ci_hi": round(float(np.percentile(boot_p90_50, 97.5)), 4),
+         "p_value_one_sided": float("nan")},
+        {"metric": "P95_P50_pw", "year": year, "point_estimate": round(point_p95_50, 4),
+         "benchmark": float("nan"),
+         "se": round(float(np.std(boot_p95_50)), 4),
+         "ci_lo": round(float(np.percentile(boot_p95_50, 2.5)), 4),
+         "ci_hi": round(float(np.percentile(boot_p95_50, 97.5)), 4),
+         "p_value_one_sided": float("nan")},
+    ]
+    df_out = pd.DataFrame(rows)
+    for _, r in df_out.iterrows():
+        bench_str = f"benchmark={r['benchmark']:.4f}  " if np.isfinite(r["benchmark"]) else ""
+        p_str = f"p={r['p_value_one_sided']:.4f}" if np.isfinite(r["p_value_one_sided"]) else "p=n/a (descriptive)"
+        print(f"  {r['metric']:<16} point={r['point_estimate']:.4f}  "
+              f"CI=[{r['ci_lo']:.4f},{r['ci_hi']:.4f}]  {bench_str}{p_str}")
+
+    return df_out
+
+
+# =============================================================
 # OUTPUT COLUMN ORDER
 # =============================================================
 
@@ -888,7 +1686,7 @@ def _reorder_output(df: pd.DataFrame) -> pd.DataFrame:
     static_cols = [
         "fips11", "state_fips", "propertyState", "analysis_year",
         "n_policies", "mean_premium", "median_premium", "share_with_contents",
-        "median_hh_income", "FIAR_median", "FIAR_Choi",
+        "share_RR2", "median_hh_income", "FIAR_median", "FIAR_Choi",
     ]
     fiar_k_cols  = [f"FIAR_{c}" for c in B19001_COLS]
     bracket_cols = B19001_COLS + ["hh_total"]
@@ -1080,6 +1878,102 @@ def main() -> None:
     rob_path = os.path.join(proc_dir, FIAR_ROBUSTNESS_FILENAME)
     df_rob.to_csv(rob_path, index=False)
     print(f"\nSaved robustness table to {FIAR_ROBUSTNESS_FILENAME}")
+
+    # ------------------------------------------------------------------
+    # Step G: balanced-panel dispersion check (secondary finding — did
+    # within-state burden inequality change during the RR2.0 rollout?
+    # NOT the RQ's H1 test; see Step I below for that).
+    # ------------------------------------------------------------------
+    if len(YEARS) > 1:
+        print(f"\n{'=' * 70}")
+        print("Step G — balanced-panel dispersion check (secondary: RR2.0-transition inequality)")
+        print(f"{'=' * 70}")
+        df_dispersion = compute_panel_dispersion(df_fiar_by_year, (YEARS[0], YEARS[-1]))
+        dispersion_path = os.path.join(proc_dir, FIAR_PANEL_DISPERSION_FILENAME)
+        df_dispersion.to_csv(dispersion_path, index=False)
+        print(f"\nSaved panel dispersion table to {FIAR_PANEL_DISPERSION_FILENAME}")
+
+        df_boot = bootstrap_dispersion_test(df_fiar_by_year, (YEARS[0], YEARS[-1]))
+        boot_path = os.path.join(proc_dir, FIAR_PANEL_DISPERSION_BOOTSTRAP_FILENAME)
+        df_boot.to_csv(boot_path, index=False)
+        print(f"\nSaved bootstrap significance test to {FIAR_PANEL_DISPERSION_BOOTSTRAP_FILENAME}")
+
+    # ------------------------------------------------------------------
+    # Step H: FL vs AZ rank gap and 51-state NRI-EAL correlation (H2)
+    # ------------------------------------------------------------------
+    print(f"\n{'=' * 70}")
+    print("Step H — FL vs AZ rank gap and 51-state NRI-EAL correlation (H2)")
+    print(f"{'=' * 70}")
+
+    df_nri = load_fema_nri_state_eal(raw_dir)
+    df_state_rank = compute_state_rank_summary(df_fiar_by_year, YEARS, df_nri)
+    state_rank_path = os.path.join(proc_dir, FIAR_H2_STATE_RANK_FILENAME)
+    df_state_rank.to_csv(state_rank_path, index=False)
+    print(f"\nSaved state rank summary to {FIAR_H2_STATE_RANK_FILENAME}")
+
+    print("\nH2 part 1 — FL vs AZ median national rank gap (bootstrap test):")
+    df_flaz = test_fl_az_rank_gap(df_fiar_by_year, YEARS)
+    flaz_path = os.path.join(proc_dir, FIAR_H2_FLAZ_TEST_FILENAME)
+    df_flaz.to_csv(flaz_path, index=False)
+    print(f"\nSaved FL-AZ rank test to {FIAR_H2_FLAZ_TEST_FILENAME}")
+
+    print("\nH2 part 2 — state median rank vs. FEMA NRI flood EAL (permutation test):")
+    df_corr = pd.concat([
+        test_state_rank_eal_correlation(df_state_rank, YEARS, eal_col="FLOOD_EALT"),
+        test_state_rank_eal_correlation(df_state_rank, YEARS, eal_col="FLOOD_EALT_per_tract"),
+    ], ignore_index=True)
+    corr_path = os.path.join(proc_dir, FIAR_H2_CORR_FILENAME)
+    df_corr.to_csv(corr_path, index=False)
+    print(f"\nSaved state rank-EAL correlation test to {FIAR_H2_CORR_FILENAME}")
+
+    # ------------------------------------------------------------------
+    # Step I: fully-implemented distribution vs. pre-reform benchmarks (H1,
+    # the RQ's primary test — see module docstring)
+    # ------------------------------------------------------------------
+    rq_year = YEARS[-1]  # "fully implemented" cross-section, see Step I docstring
+    print(f"\n{'=' * 70}")
+    print(f"Step I — {rq_year} distribution vs. pre-reform benchmarks (H1)")
+    print(f"{'=' * 70}")
+    df_h1_benchmark = test_benchmark_comparison(df_fiar_by_year, rq_year)
+    h1_benchmark_path = os.path.join(proc_dir, FIAR_H1_BENCHMARK_FILENAME)
+    df_h1_benchmark.to_csv(h1_benchmark_path, index=False)
+    print(f"\nSaved H1 benchmark test to {FIAR_H1_BENCHMARK_FILENAME}")
+
+    # ------------------------------------------------------------------
+    # RQ summary: consolidate the three RQ clauses (distribution, benchmark
+    # comparison, FL/AZ location) for the "fully implemented" year into one
+    # block, pulling from results already computed above — no new analysis.
+    # ------------------------------------------------------------------
+    print(f"\n{'=' * 70}")
+    print(f"RESEARCH QUESTION SUMMARY — {rq_year} (fully implemented RR2.0)")
+    print(f"{'=' * 70}")
+
+    pct_row = next(r for r in percentile_rows if r["year"] == rq_year)
+    print(f"\n1. National policy-weighted FIAR_median distribution ({rq_year}):")
+    for q in FIAR_PERCENTILES:
+        print(f"     P{q:<2}: {pct_row[f'P{q}']:.4f} ({100*pct_row[f'P{q}']:.2f}%)")
+
+    print(f"\n2. Versus pre-reform literature benchmarks:")
+    for _, r in df_h1_benchmark.iterrows():
+        if np.isfinite(r["benchmark"]):
+            verdict = "ABOVE" if r["point_estimate"] > r["benchmark"] else "at/below"
+            sig = "significant" if r["p_value_one_sided"] < 0.05 else "not significant"
+            print(f"     {r['metric']:<16} {r['point_estimate']:.4f} vs. benchmark "
+                  f"{r['benchmark']:.4f}  -> {verdict} ({sig}, p={r['p_value_one_sided']:.4f})")
+        else:
+            print(f"     {r['metric']:<16} {r['point_estimate']:.4f}  "
+                  f"CI=[{r['ci_lo']:.4f},{r['ci_hi']:.4f}]  (no published benchmark to compare)")
+
+    fl_az_row = df_state_rank[
+        (df_state_rank["year"] == rq_year) & df_state_rank["state_abbr"].isin(["FL", "AZ"])
+    ]
+    print(f"\n3. Florida and Arizona within this distribution ({rq_year}):")
+    for _, r in fl_az_row.iterrows():
+        print(f"     {r['state_abbr']}: median national rank = {r['median_rank']:.1f} "
+              f"(n_tracts={int(r['n_tracts']):,})")
+    flaz_row = df_flaz[df_flaz["year"] == rq_year].iloc[0]
+    print(f"     Gap (FL - AZ) = {flaz_row['gap_FL_minus_AZ']:+.2f}  "
+          f"[{flaz_row['ci_lo']:+.2f}, {flaz_row['ci_hi']:+.2f}]  p={flaz_row['p_value']:.4f}")
 
     print("\nScript finished.")
 
