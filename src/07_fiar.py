@@ -22,6 +22,11 @@ OUTPUT: data/processed/fiar_tract_{YEAR}.parquet      (one file per analysis yea
                      51-state rank/EAL Spearman correlation + permutation p-value, by year)
         data/processed/fiar_h1_benchmark_test.csv     (Step I — H1, the RQ's
                      primary test: fully-implemented-year distribution vs. CBO/Choi benchmarks)
+        data/processed/fiar_robustness_building_only.csv (Step J — building-only premium
+                     robustness: restrict to totalContentsInsuranceCoverage == 0 and
+                     recompute FIAR_median / Choi metrics; compares CBO/Choi-analog
+                     equally-weighted medians and policy-weighted P50/P90/P95 with the
+                     full-sample equivalents from Step I)
 
 Computes the Flood Insurance Affordability Ratio (FIAR) at the census-tract level
 for each analysis year (2023, 2024) and derives two Level-1 core indicators:
@@ -121,16 +126,34 @@ Steps
        P95/P50 with their own CI, descriptively, since CBO/Choi report no
        equivalent upper-tail figure to test against.
 
+  Hypotheses tested (also embedded in the individual step docstrings below):
+
+  H1. Fully implemented risk-based pricing is associated with a policy-weighted
+  FIAR_median distribution that departs systematically from pre-reform literature
+  benchmarks (CBO 2017, Choi et al. 2024), especially through distributional
+  dispersion and upper-tail burden concentrations that remain obscured in aggregate
+  benchmark measures. Tested in Step I (median departure from each benchmark via
+  one-sided bootstrap, 95% CI comparison) and Step G (P90/P50 / P95/P50 upper-tail
+  dispersion on the balanced panel, with cluster-bootstrap CI/p-value by RR2.0
+  stratum).
+
+  H2. Arizona and Florida differ systematically in their policy-weighted
+  FIAR_median distributions, reflecting how distinct flood-risk profiles translate
+  into different affordability-burden patterns across NFIP-insured tracts. Tested in
+  Step H: (1) FL vs AZ median-rank gap (two-sample bootstrap, per year); (2)
+  51-state median rank vs. FEMA NRI flood EAL Spearman correlation (permutation
+  test, per year). The LATER analysis year is the headline; the EARLIER year is
+  computed for completeness.
+
   Research question this file answers (Steps E/I/H, the LATER analysis year):
   "What is the post-RR2.0 distribution of household flood-insurance burden
   across U.S. census tracts under fully implemented risk-based pricing, how
   does it compare to pre-reform benchmarks, and where do Florida and Arizona
   locate within this distribution?" — answered by Step E (distribution),
-  Step I (benchmark comparison), and Step H (FL/AZ location), consolidated
+  Step I (H1 benchmark comparison), and Step H (H2 FL/AZ location), consolidated
   in the "RESEARCH QUESTION SUMMARY" block at the end of main(). Step G's
-  2023-vs-2024 dispersion check answers a DIFFERENT, secondary question
-  (did burden inequality change during the RR2.0 rollout) and is not part
-  of this RQ's test.
+  2023-vs-2024 dispersion check is a secondary H1 component (upper-tail
+  concentration / distributional dispersion during RR2.0 rollout).
 
 All steps use apply_filter() + an attrition_log + print_attrition_report() for a
 consistent, auditable record of what each filter removed and why.
@@ -231,6 +254,7 @@ FIAR_H2_STATE_RANK_FILENAME = "fiar_h2_state_rank_summary.csv"
 FIAR_H2_FLAZ_TEST_FILENAME = "fiar_h2_fl_az_rank_test.csv"
 FIAR_H2_CORR_FILENAME = "fiar_h2_state_rank_eal_corr.csv"
 FIAR_H1_BENCHMARK_FILENAME = "fiar_h1_benchmark_test.csv"
+FIAR_BUILDING_ONLY_FILENAME = "fiar_robustness_building_only.csv"
 
 # Raw (pre-06-filter) ACS B19013 filename (relative to RAW_DATA_DIR). Used
 # only by diagnose_unmatched_tracts() to tell apart "tract genuinely doesn't
@@ -427,6 +451,7 @@ def aggregate_year(
     con: duckdb.DuckDBPyConnection,
     nfip_path: str,
     year: int,
+    building_only: bool = False,
 ) -> pd.DataFrame:
     """
     Steps A and B: filter to policies in force during *year* and aggregate
@@ -444,6 +469,10 @@ def aggregate_year(
         Absolute path to nfip_sfh_analysis.parquet.
     year : int
         Analysis year.
+    building_only : bool
+        If True, restrict to policies where totalContentsInsuranceCoverage == 0
+        (building-only policies; contents coverage not purchased). Used by
+        Step J's robustness check — see compute_building_only_robustness().
 
     Returns
     -------
@@ -452,6 +481,7 @@ def aggregate_year(
         state_fips, n_policies, mean_premium, median_premium,
         share_with_contents, share_RR2, analysis_year.
     """
+    contents_filter = "AND totalContentsInsuranceCoverage = 0" if building_only else ""
     query = f"""
     SELECT
         censusTract                                          AS fips11,
@@ -483,11 +513,13 @@ def aggregate_year(
     FROM read_parquet('{nfip_path}')
     WHERE policyEffectiveDate  <= '{year}-12-31'
       AND policyTerminationDate >= '{year}-01-01'
+      {contents_filter}
     GROUP BY censusTract
     ORDER BY censusTract
     """
     df = con.execute(query).df()
-    print(f"  Year {year}: {len(df):,} tracts, "
+    label = " (building-only)" if building_only else ""
+    print(f"  Year {year}{label}: {len(df):,} tracts, "
           f"{int(df['n_policies'].to_numpy(dtype=int).sum()):,} in-force policies")
     return df
 
@@ -634,6 +666,72 @@ def diagnose_unmatched_tracts(
         print(f"      WARNING: {n_other:,} unmatched tracts have no confirmed "
               f"cause — investigate before trusting Step D's drop as fully explained.")
     return df_classified
+
+
+def verify_vintage_orphan_hypothesis(df_unmatched_all: pd.DataFrame) -> None:
+    """
+    Diagnostic: verify the re-geocoding (vintage-mismatch) hypothesis by pivoting
+    the combined unmatched-tract table across both analysis years.
+
+    Two conditions together confirm that "vintage" orphans arise from FEMA
+    re-geocoding policies from 2010 to 2020 Census tract boundaries (rather
+    than random churn):
+      1. The same tract-IDs appear as vintage-category orphans in BOTH years
+         (>= 99% overlap expected if the cause is a fixed boundary mismatch).
+      2. Per-tract policy counts in the stable overlap collapse from the earlier
+         to the later year — consistent with policies migrating to new 2020-
+         boundary GEOIDs as FEMA re-geocodes them on renewal/re-write.
+
+    Prints a structured diagnostic to stdout; no return value (the underlying
+    df_unmatched_all CSV is already saved by main() for follow-up analysis).
+    """
+    print("\n--- VINTAGE-ORPHAN TRACT HYPOTHESIS VERIFICATION ---")
+    vintage = df_unmatched_all[df_unmatched_all["category"] == "vintage"].copy()
+
+    years_present = sorted(vintage["year"].unique())
+    if len(years_present) < 2:
+        print(f"  Only {len(years_present)} year(s) of vintage orphans — cannot pivot.")
+        return
+
+    y0, y1 = years_present[0], years_present[-1]
+    tracts_y0 = set(vintage.loc[vintage["year"] == y0, "fips11"])
+    tracts_y1 = set(vintage.loc[vintage["year"] == y1, "fips11"])
+
+    overlap  = tracts_y0 & tracts_y1
+    only_y0  = tracts_y0 - tracts_y1
+    only_y1  = tracts_y1 - tracts_y0
+    pct_overlap = 100 * len(overlap) / max(len(tracts_y0), 1)
+
+    print(f"  Vintage-orphan tracts {y0}:          {len(tracts_y0):>6,}")
+    print(f"  Vintage-orphan tracts {y1}:          {len(tracts_y1):>6,}")
+    print(f"  In BOTH years (stable overlap):       {len(overlap):>6,}  ({pct_overlap:.1f}% of {y0})")
+    print(f"  Only in {y0}:                        {len(only_y0):>6,}")
+    print(f"  Only in {y1}:                        {len(only_y1):>6,}")
+
+    # Policy collapse in the stable overlap set
+    v0 = vintage[(vintage["year"] == y0) & vintage["fips11"].isin(overlap)]
+    v1 = vintage[(vintage["year"] == y1) & vintage["fips11"].isin(overlap)]
+    pol0, pol1 = int(v0["n_policies"].sum()), int(v1["n_policies"].sum())
+    med0, med1 = float(v0["n_policies"].median()), float(v1["n_policies"].median())
+    pct_change = 100 * (pol1 - pol0) / pol0 if pol0 else float("nan")
+
+    print(f"\n  Per-tract policy counts — stable overlap ({len(overlap):,} tracts):")
+    print(f"    {y0}: total = {pol0:>9,}  median per-tract = {med0:.0f}")
+    print(f"    {y1}: total = {pol1:>9,}  median per-tract = {med1:.0f}")
+    print(f"    Change: {pol1 - pol0:>+9,}  ({pct_change:+.1f}%)")
+
+    cond1 = pct_overlap >= 99.0
+    cond2 = pol1 < pol0 * 0.6
+    if cond1 and cond2:
+        print(f"\n  CONCLUSION: Re-geocoding hypothesis CONFIRMED.")
+        print(f"    {pct_overlap:.1f}% of vintage orphans are stable across both years (condition 1 ✓).")
+        print(f"    Policy counts collapsed by {abs(pct_change):.0f}% in the stable set (condition 2 ✓).")
+        print(f"    Consistent with FEMA re-geocoding 2010-GEOID policies to 2020 boundaries.")
+        print(f"    Remedy: crosswalk via the 2020<->2010 Census Tract Relationship File before drop.")
+    else:
+        print(f"\n  CONCLUSION: Pattern does not clearly confirm re-geocoding hypothesis.")
+        print(f"    Overlap={pct_overlap:.1f}% (cond1={'✓' if cond1 else '✗'}),  "
+              f"policy change={pct_change:+.1f}% (cond2={'✓' if cond2 else '✗'})")
 
 
 def compute_fiar(
@@ -1000,6 +1098,149 @@ def run_robustness_oneyear(
                 "CBO_benchmark":                  CBO_BENCHMARK,
                 "Choi_benchmark":                 CHOI_BENCHMARK,
             })
+
+    return pd.DataFrame(rows)
+
+
+# =============================================================
+# STEP J — building-only premium robustness
+# =============================================================
+
+def compute_building_only_robustness(
+    con: duckdb.DuckDBPyConnection,
+    nfip_path: str,
+    proc_dir: str,
+    raw_dir: str,
+    years: List[int],
+    df_fiar_by_year: dict[int, pd.DataFrame],
+    min_policies: int,
+) -> pd.DataFrame:
+    """
+    Step J: building-only premium robustness check.
+
+    policyCost in the main analysis includes any contents premium where contents
+    coverage was purchased (totalContentsInsuranceCoverage > 0). The redacted
+    NFIP data carry no building/contents premium split, so the building-only
+    subsample (totalContentsInsuranceCoverage == 0) is the only available check
+    on how much the contents component inflates the measured burden. This step
+    re-runs Steps A–D on that subsample (no cross-year rescue; same ACS join and
+    minimum-policies threshold), then reports the CBO/Choi-analog equally-weighted
+    medians and policy-weighted P50/P90/P95 alongside the full-sample equivalents.
+
+    No hypothesis test is conducted: the building-only subsample is by construction
+    a non-representative slice of NFIP policies (households without contents coverage
+    tend to carry lower coverage amounts and may differ systematically in risk and
+    income), so any departure from the full-sample values reflects both the contents
+    premium effect AND selection. The comparison is therefore purely descriptive.
+
+    Parameters
+    ----------
+    con : duckdb.DuckDBPyConnection
+        Active DuckDB connection (same as used in Steps A+B).
+    nfip_path : str
+        Absolute path to nfip_sfh_analysis.parquet.
+    proc_dir : str
+        Absolute path to the processed-data directory.
+    raw_dir : str
+        Absolute path to the raw-data directory.
+    years : list[int]
+        Analysis years.
+    df_fiar_by_year : dict[int, pd.DataFrame]
+        Full-sample tract-level FIAR DataFrames (Step D output) — used to
+        compute the comparison full-sample statistics without re-running Step D.
+    min_policies : int
+        Minimum in-force policies per tract (MIN_POLICIES_PER_TRACT). Applied
+        to the building-only subsample per year without cross-year rescue.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per year: n_tracts and n_policies for building-only and full
+        sample; CBO-analog, Choi-analog, and PW-P50/P90/P50/P95/P50 for both.
+        Persisted to fiar_robustness_building_only.csv.
+    """
+    print("\n--- STEP J: BUILDING-ONLY PREMIUM ROBUSTNESS ---")
+    print("  Subsample: totalContentsInsuranceCoverage == 0.")
+    print("  No cross-year rescue; same min-policies threshold and ACS join as Steps A–D.")
+    print("  Comparison is DESCRIPTIVE only — see docstring for the selection caveat.")
+
+    rows = []
+    for year in years:
+        # Step A/B: building-only aggregate
+        df_bo = aggregate_year(con, nfip_path, year, building_only=True)
+        df_bo["fips11"] = df_bo["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
+
+        # Step C (no cross-year rescue for this robustness check)
+        n_before_c = len(df_bo)
+        df_bo = df_bo[df_bo["n_policies"] >= min_policies].copy()
+        print(f"  [{year}] min-policies filter: {n_before_c:,} → {len(df_bo):,} tracts")
+
+        # Step D: ACS join
+        acs_path     = os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=year))
+        df_acs = pd.read_parquet(acs_path, columns=["fips11", "median_hh_income"])
+        df_acs["fips11"] = df_acs["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
+        df_bo["fips11"]  = df_bo["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
+        df_bo["state_fips"] = df_bo["fips11"].str[:2]
+
+        acs_fips = set(df_acs["fips11"])
+        n_before_d = len(df_bo)
+        df_bo = df_bo[df_bo["fips11"].isin(acs_fips)].merge(df_acs, on="fips11", how="inner")
+        print(f"  [{year}] ACS join: {n_before_d:,} → {len(df_bo):,} tracts")
+
+        df_bo["FIAR_median"] = df_bo["median_premium"] / df_bo["median_hh_income"]
+        df_bo["FIAR_Choi"]   = df_bo["mean_premium"]   / df_bo["median_hh_income"]
+
+        fiar_bo = df_bo["FIAR_median"].to_numpy(dtype=float)
+        choi_bo = df_bo["FIAR_Choi"].to_numpy(dtype=float)
+        wts_bo  = df_bo["n_policies"].to_numpy(dtype=float)
+
+        cbo_ew_bo   = float(np.nanmedian(fiar_bo))
+        choi_ew_bo  = float(np.nanmedian(choi_bo))
+        p50_bo, p90_bo, p95_bo = policy_weighted_quantiles(fiar_bo, wts_bo, [50, 90, 95])
+
+        # Full-sample comparison values (already computed in Step D/E)
+        df_full      = df_fiar_by_year[year]
+        fiar_full    = df_full["FIAR_median"].to_numpy(dtype=float)
+        choi_full    = df_full["FIAR_Choi"].to_numpy(dtype=float)
+        wts_full     = df_full["n_policies"].to_numpy(dtype=float)
+        cbo_ew_full  = float(np.nanmedian(fiar_full))
+        choi_ew_full = float(np.nanmedian(choi_full))
+        p50_full, p90_full, p95_full = policy_weighted_quantiles(fiar_full, wts_full, [50, 90, 95])
+
+        print(f"\n  [{year}] Building-only vs full sample:")
+        print(f"    n_tracts:         BO = {len(df_bo):>6,}     full = {len(df_full):>6,}")
+        print(f"    n_policies:       BO = {int(wts_bo.sum()):>9,}  full = {int(wts_full.sum()):>9,}")
+        print(f"    CBO-analog (ew median):  BO={cbo_ew_bo:.4f}  full={cbo_ew_full:.4f}  "
+              f"benchmark={CBO_BENCHMARK:.4f}")
+        print(f"    Choi-analog (ew median): BO={choi_ew_bo:.4f}  full={choi_ew_full:.4f}  "
+              f"benchmark={CHOI_BENCHMARK:.4f}")
+        print(f"    PW-P50:      BO={p50_bo:.4f}  full={p50_full:.4f}")
+        p90p50_bo   = p90_bo / p50_bo   if p50_bo   else float("nan")
+        p95p50_bo   = p95_bo / p50_bo   if p50_bo   else float("nan")
+        p90p50_full = p90_full / p50_full if p50_full else float("nan")
+        p95p50_full = p95_full / p50_full if p50_full else float("nan")
+        print(f"    PW-P90/P50:  BO={p90p50_bo:.3f}  full={p90p50_full:.3f}")
+        print(f"    PW-P95/P50:  BO={p95p50_bo:.3f}  full={p95p50_full:.3f}")
+
+        rows.append({
+            "year":                      year,
+            "n_tracts_building_only":    len(df_bo),
+            "n_policies_building_only":  int(wts_bo.sum()),
+            "n_tracts_full":             len(df_full),
+            "n_policies_full":           int(wts_full.sum()),
+            "CBO_ew_median_bo":          round(cbo_ew_bo,   6),
+            "CBO_ew_median_full":        round(cbo_ew_full, 6),
+            "Choi_ew_median_bo":         round(choi_ew_bo,  6),
+            "Choi_ew_median_full":       round(choi_ew_full, 6),
+            "pwm_P50_bo":                round(p50_bo,   6),
+            "pwm_P50_full":              round(p50_full, 6),
+            "pwm_P90_P50_bo":            round(p90p50_bo,   4),
+            "pwm_P90_P50_full":          round(p90p50_full, 4),
+            "pwm_P95_P50_bo":            round(p95p50_bo,   4),
+            "pwm_P95_P50_full":          round(p95p50_full, 4),
+            "CBO_benchmark":             CBO_BENCHMARK,
+            "Choi_benchmark":            CHOI_BENCHMARK,
+        })
 
     return pd.DataFrame(rows)
 
@@ -1563,34 +1804,33 @@ def test_benchmark_comparison(
     seed: int = 0,
 ) -> pd.DataFrame:
     """
-    Step I: H1 (primary RQ test) — under fully implemented risk-based
-    pricing (*year*, e.g. 2024 — by 2024 mean share_RR2 is ~100% nationally,
-    so 2024 is the clean "fully implemented" cross-section, unlike 2023's
-    ~92%), does the national burden distribution sit above the pre-reform
-    literature benchmarks (CBO 2017, Choi et al. 2024)?
+    Step I: H1 primary test — under fully implemented risk-based pricing
+    (*year*, e.g. 2024; mean share_RR2 ~100% nationally by 2024, the clean
+    "fully implemented" cross-section unlike 2023's ~92%), does the national
+    burden distribution depart from pre-reform literature benchmarks (CBO 2017,
+    Choi et al. 2024), and does it show upper-tail burden concentrations that
+    the aggregate benchmark measures conceal?
 
-    Tests the SAME aggregation method each literature benchmark itself
-    uses, not the policy-weighted national P50: CBO (2017) and Choi et al.
-    (2024) are both equally-weighted tract medians (see the CBO_BENCHMARK /
-    CHOI_BENCHMARK module-level comments for the construction details), so
-    FIAR_median's / FIAR_Choi's equally-weighted medians are the apples-to-
-    apples comparison — comparing the policy-weighted P50 instead would
-    compare two different aggregation methods, not "our distribution vs.
-    their benchmark".
+    H1: "Fully implemented risk-based pricing is associated with a policy-weighted
+    FIAR_median distribution that departs systematically from pre-reform literature
+    benchmarks, especially through distributional dispersion and upper-tail burden
+    concentrations that remain obscured in aggregate benchmark measures."
 
-    One-sample, one-sided bootstrap: resample tracts with replacement from
-    *year*'s full retained sample, recompute the equally-weighted median
-    each replicate, and test H0: true median == benchmark constant against
-    H1: true median > benchmark constant. One-sample because the literature
-    benchmarks are fixed published numbers with no reported uncertainty of
-    their own — there is no second sample to bootstrap against.
-
-    Also reports the policy-weighted P90/P50 and P95/P50 ratios for *year*
-    with their own bootstrap CI, as a purely descriptive complement: CBO and
-    Choi each report a single number, with no equivalent upper-tail figure
-    to test against, so the "long upper tail not visible in either
-    benchmark" half of H1 is illustrated here rather than significance-
-    tested against anything.
+    Two-component test:
+      (a) Median departure from each benchmark: tests the SAME aggregation each
+          benchmark itself uses (CBO and Choi are both equally-weighted tract
+          medians — see module constants). One-sample, one-sided bootstrap:
+          resample tracts with replacement, recompute the equally-weighted median,
+          test H0: true median == benchmark vs. H1: true median > benchmark.
+          One-sample because the published benchmarks are fixed scalars with no
+          reported uncertainty. The 95% bootstrap CI is the primary inferential
+          quantity: if the CI's lower bound exceeds the benchmark, the departure
+          is significant at p < 0.025 one-sided (exactly what "benchmark below
+          95% CI" means). The one-sided p-value is a complementary summary.
+      (b) Upper-tail concentrations: policy-weighted P90/P50 and P95/P50 with
+          their own bootstrap 95% CI. No benchmark to test against; reported
+          descriptively to document the long upper tail H1 claims is "obscured
+          in aggregate benchmark measures."
 
     Parameters
     ----------
@@ -1608,27 +1848,30 @@ def test_benchmark_comparison(
     pd.DataFrame
         One row per metric ("CBO_ew_median", "Choi_ew_median", "P90_P50_pw",
         "P95_P50_pw"): point estimate, benchmark constant (NaN for the two
-        descriptive P90/P50 P95/P50 rows), bootstrap SE, 95% CI, and a
-        one-sided bootstrap p-value (NaN for the descriptive rows) testing
-        whether the point estimate exceeds the benchmark. Persisted to
-        fiar_h1_benchmark_test.csv.
+        upper-tail rows), bootstrap SE, 95% CI lower/upper bound,
+        benchmark_in_ci (True/False/NaN), and a one-sided bootstrap p-value
+        (NaN for the upper-tail rows) testing whether the estimate exceeds the
+        benchmark. Persisted to fiar_h1_benchmark_test.csv.
     """
     df = df_fiar_by_year[year]
-    fiar_vals = df["FIAR_median"].to_numpy(dtype=float)  # CBO-analog values; also the Step E policy-weighted series
+    fiar_vals = df["FIAR_median"].to_numpy(dtype=float)
     choi_vals = df["FIAR_Choi"].to_numpy(dtype=float)
     weights   = df["n_policies"].to_numpy(dtype=float)
     n = len(df)
     rng = np.random.default_rng(seed)
 
     print(f"\n--- STEP I: {year} DISTRIBUTION vs. PRE-REFORM BENCHMARKS (H1) ---")
+    print(f"  H1: FIAR distribution departs from benchmarks via median level AND upper-tail concentration.")
+    print(f"  Primary inference: 95% bootstrap CI vs benchmark (CI below benchmark => not confirmed;")
+    print(f"  benchmark below CI lower bound => departure significant at p<0.025 one-sided).")
 
-    boot_cbo, boot_choi   = np.empty(n_boot), np.empty(n_boot)
+    boot_cbo, boot_choi      = np.empty(n_boot), np.empty(n_boot)
     boot_p90_50, boot_p95_50 = np.empty(n_boot), np.empty(n_boot)
     for b in range(n_boot):
         draw = rng.integers(0, n, size=n)
-        boot_cbo[b]  = np.nanmedian(fiar_vals[draw])
-        boot_choi[b] = np.nanmedian(choi_vals[draw])
-        p50, p90, p95 = policy_weighted_quantiles(fiar_vals[draw], weights[draw], [50, 90, 95])
+        boot_cbo[b]    = np.nanmedian(fiar_vals[draw])
+        boot_choi[b]   = np.nanmedian(choi_vals[draw])
+        p50, p90, p95  = policy_weighted_quantiles(fiar_vals[draw], weights[draw], [50, 90, 95])
         boot_p90_50[b] = p90 / p50
         boot_p95_50[b] = p95 / p50
 
@@ -1637,44 +1880,57 @@ def test_benchmark_comparison(
     point_p90_50, point_p95_50 = p90 / p50, p95 / p50
 
     def _one_sided_p(boot: np.ndarray, benchmark: float) -> float:
-        # H1 claims true value > benchmark; p = share of bootstrap replicates
-        # at or below the benchmark (the side that would contradict H1).
         return float((boot <= benchmark).mean())
 
-    rows = [
-        {"metric": "CBO_ew_median",  "year": year, "point_estimate": round(point_cbo, 6),
-         "benchmark": CBO_BENCHMARK,
-         "se": round(float(np.std(boot_cbo)), 6),
-         "ci_lo": round(float(np.percentile(boot_cbo, 2.5)), 6),
-         "ci_hi": round(float(np.percentile(boot_cbo, 97.5)), 6),
-         "p_value_one_sided": round(_one_sided_p(boot_cbo, CBO_BENCHMARK), 4)},
-        {"metric": "Choi_ew_median", "year": year, "point_estimate": round(point_choi, 6),
-         "benchmark": CHOI_BENCHMARK,
-         "se": round(float(np.std(boot_choi)), 6),
-         "ci_lo": round(float(np.percentile(boot_choi, 2.5)), 6),
-         "ci_hi": round(float(np.percentile(boot_choi, 97.5)), 6),
-         "p_value_one_sided": round(_one_sided_p(boot_choi, CHOI_BENCHMARK), 4)},
-        {"metric": "P90_P50_pw", "year": year, "point_estimate": round(point_p90_50, 4),
-         "benchmark": float("nan"),
-         "se": round(float(np.std(boot_p90_50)), 4),
-         "ci_lo": round(float(np.percentile(boot_p90_50, 2.5)), 4),
-         "ci_hi": round(float(np.percentile(boot_p90_50, 97.5)), 4),
-         "p_value_one_sided": float("nan")},
-        {"metric": "P95_P50_pw", "year": year, "point_estimate": round(point_p95_50, 4),
-         "benchmark": float("nan"),
-         "se": round(float(np.std(boot_p95_50)), 4),
-         "ci_lo": round(float(np.percentile(boot_p95_50, 2.5)), 4),
-         "ci_hi": round(float(np.percentile(boot_p95_50, 97.5)), 4),
-         "p_value_one_sided": float("nan")},
-    ]
-    df_out = pd.DataFrame(rows)
-    for _, r in df_out.iterrows():
-        bench_str = f"benchmark={r['benchmark']:.4f}  " if np.isfinite(r["benchmark"]) else ""
-        p_str = f"p={r['p_value_one_sided']:.4f}" if np.isfinite(r["p_value_one_sided"]) else "p=n/a (descriptive)"
-        print(f"  {r['metric']:<16} point={r['point_estimate']:.4f}  "
-              f"CI=[{r['ci_lo']:.4f},{r['ci_hi']:.4f}]  {bench_str}{p_str}")
+    def _ci_verdict(ci_lo: float, ci_hi: float, benchmark: float) -> str:
+        if benchmark < ci_lo:
+            return "benchmark BELOW 95% CI → H1 confirmed (p<0.025)"
+        elif benchmark > ci_hi:
+            return "benchmark ABOVE 95% CI → distribution below benchmark"
+        else:
+            return "benchmark WITHIN 95% CI → departure not significant"
 
-    return df_out
+    def _benchmark_in_ci(ci_lo: float, ci_hi: float, benchmark: float) -> bool:
+        return ci_lo <= benchmark <= ci_hi
+
+    rows = []
+    for metric, point, boot, benchmark in [
+        ("CBO_ew_median",  point_cbo,     boot_cbo,     CBO_BENCHMARK),
+        ("Choi_ew_median", point_choi,    boot_choi,    CHOI_BENCHMARK),
+        ("P90_P50_pw",     point_p90_50,  boot_p90_50,  float("nan")),
+        ("P95_P50_pw",     point_p95_50,  boot_p95_50,  float("nan")),
+    ]:
+        ci_lo = float(np.percentile(boot, 2.5))
+        ci_hi = float(np.percentile(boot, 97.5))
+        has_benchmark = np.isfinite(benchmark)
+        p_one = round(_one_sided_p(boot, benchmark), 4) if has_benchmark else float("nan")
+        in_ci = _benchmark_in_ci(ci_lo, ci_hi, benchmark) if has_benchmark else float("nan")
+        rows.append({
+            "metric":              metric,
+            "year":                year,
+            "point_estimate":      round(point, 6) if has_benchmark else round(point, 4),
+            "benchmark":           benchmark,
+            "se":                  round(float(np.std(boot)), 6 if has_benchmark else 4),
+            "ci_lo":               round(ci_lo, 6 if has_benchmark else 4),
+            "ci_hi":               round(ci_hi, 6 if has_benchmark else 4),
+            "benchmark_in_ci":     in_ci,
+            "p_value_one_sided":   p_one,
+        })
+
+        if has_benchmark:
+            verdict = _ci_verdict(ci_lo, ci_hi, benchmark)
+            print(f"\n  {metric}:")
+            print(f"    point estimate = {point:.4f}  ({100*point:.2f}%)")
+            print(f"    95% CI         = [{ci_lo:.4f}, {ci_hi:.4f}]")
+            print(f"    benchmark      = {benchmark:.4f}  ({100*benchmark:.1f}%)")
+            print(f"    → {verdict}  (p_one_sided={p_one:.4f})")
+        else:
+            label = "upper-tail concentration (no published benchmark)"
+            print(f"\n  {metric} [{label}]:")
+            print(f"    point estimate = {point:.4f}")
+            print(f"    95% CI         = [{ci_lo:.4f}, {ci_hi:.4f}]")
+
+    return pd.DataFrame(rows)
 
 
 # =============================================================
@@ -1832,6 +2088,9 @@ def main() -> None:
     df_unmatched_all[unmatched_cols].to_csv(unmatched_path, index=False)
     print(f"\nSaved {len(df_unmatched_all):,} unmatched-tract rows to {FIAR_UNMATCHED_FILENAME}")
 
+    # Verify whether vintage-mismatch orphans confirm the re-geocoding hypothesis
+    verify_vintage_orphan_hypothesis(df_unmatched_all)
+
     # ------------------------------------------------------------------
     # Save national percentiles CSV
     # ------------------------------------------------------------------
@@ -1940,6 +2199,19 @@ def main() -> None:
     print(f"\nSaved H1 benchmark test to {FIAR_H1_BENCHMARK_FILENAME}")
 
     # ------------------------------------------------------------------
+    # Step J: building-only premium robustness check
+    # ------------------------------------------------------------------
+    print(f"\n{'=' * 70}")
+    print("Step J — building-only premium robustness (totalContentsInsuranceCoverage == 0)")
+    print(f"{'=' * 70}")
+    df_bo_rob = compute_building_only_robustness(
+        con, nfip_path, proc_dir, raw_dir, YEARS, df_fiar_by_year, MIN_POLICIES_PER_TRACT
+    )
+    bo_rob_path = os.path.join(proc_dir, FIAR_BUILDING_ONLY_FILENAME)
+    df_bo_rob.to_csv(bo_rob_path, index=False)
+    print(f"\nSaved building-only robustness table to {FIAR_BUILDING_ONLY_FILENAME}")
+
+    # ------------------------------------------------------------------
     # RQ summary: consolidate the three RQ clauses (distribution, benchmark
     # comparison, FL/AZ location) for the "fully implemented" year into one
     # block, pulling from results already computed above — no new analysis.
@@ -1953,16 +2225,22 @@ def main() -> None:
     for q in FIAR_PERCENTILES:
         print(f"     P{q:<2}: {pct_row[f'P{q}']:.4f} ({100*pct_row[f'P{q}']:.2f}%)")
 
-    print(f"\n2. Versus pre-reform literature benchmarks:")
+    print(f"\n2. H1 — departure from pre-reform benchmarks (median level + upper-tail):")
     for _, r in df_h1_benchmark.iterrows():
         if np.isfinite(r["benchmark"]):
-            verdict = "ABOVE" if r["point_estimate"] > r["benchmark"] else "at/below"
+            in_ci    = r.get("benchmark_in_ci", float("nan"))
+            ci_label = ("benchmark within 95% CI" if in_ci is True
+                        else "benchmark outside 95% CI" if in_ci is False
+                        else "")
             sig = "significant" if r["p_value_one_sided"] < 0.05 else "not significant"
-            print(f"     {r['metric']:<16} {r['point_estimate']:.4f} vs. benchmark "
-                  f"{r['benchmark']:.4f}  -> {verdict} ({sig}, p={r['p_value_one_sided']:.4f})")
+            print(f"     {r['metric']:<16} {r['point_estimate']:.4f}  "
+                  f"95%CI=[{r['ci_lo']:.4f},{r['ci_hi']:.4f}]  "
+                  f"benchmark={r['benchmark']:.4f}  [{ci_label}]  "
+                  f"({sig}, p={r['p_value_one_sided']:.4f})")
         else:
             print(f"     {r['metric']:<16} {r['point_estimate']:.4f}  "
-                  f"CI=[{r['ci_lo']:.4f},{r['ci_hi']:.4f}]  (no published benchmark to compare)")
+                  f"95%CI=[{r['ci_lo']:.4f},{r['ci_hi']:.4f}]  "
+                  f"(upper-tail concentration — no published benchmark)")
 
     fl_az_row = df_state_rank[
         (df_state_rank["year"] == rq_year) & df_state_rank["state_abbr"].isin(["FL", "AZ"])

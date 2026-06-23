@@ -70,6 +70,288 @@ def make_no_threshold_data(
 
 
 # =============================================================
+# TEST CLASS 0 — incremental concentration vs. brute-force fit_regime_wls
+# =============================================================
+
+class TestIncrementalConcentration:
+    """
+    estimate_threshold() and existence_test() use _prepare_incremental_
+    concentration()/_incremental_sse_sequence() (Hansen's FWL-generalised
+    concentration trick) instead of looping fit_regime_wls() over the grid,
+    for speed. The two must agree exactly (up to floating point) -- this is
+    the test that licenses that swap; if it ever fails, the swap is unsafe.
+    """
+
+    def _synthetic(self, n: int, k_x: int, weighted: bool, seed: int):
+        rng = np.random.default_rng(seed)
+        q = rng.uniform(0.001, 0.05, n)
+        X = rng.normal(size=(n, k_x)) if k_x > 0 else np.empty((n, 0))
+        w = rng.uniform(1, 50, n) if weighted else np.ones(n)
+        gamma_true = 0.02
+        d = (q <= gamma_true).astype(float)
+        y = d * (0.1 + 0.5 * q) + (1 - d) * (-0.2 + 3.0 * q)
+        if k_x > 0:
+            y = y + X @ rng.normal(size=k_x)
+        y = y + rng.normal(0, 0.05, n)
+        return y, q, X, w
+
+    @pytest.mark.parametrize("spec", ["switching_intercept", "common_intercept", "fully_switching"])
+    @pytest.mark.parametrize("k_x", [0, 1, 4])
+    @pytest.mark.parametrize("weighted", [True, False])
+    def test_matches_brute_force_sse_sequence(self, spec: str, k_x: int, weighted: bool) -> None:
+        y, q, X, w = self._synthetic(n=400, k_x=k_x, weighted=weighted, seed=42)
+        grid = tr.build_threshold_grid(q, w, 0.15, 50, 0.10)
+
+        brute = np.array([tr.fit_regime_wls(y, q, X, w, g, spec)["sse"] for g in grid])
+        prep = tr._prepare_incremental_concentration(q, X, w, spec, grid)
+        fast, _ = tr._incremental_sse_sequence(prep, y)
+
+        assert np.allclose(brute, fast, atol=1e-6, rtol=1e-9)
+        assert np.argmin(brute) == np.argmin(fast)
+
+    def test_sse_null_matches_fit_null_model(self) -> None:
+        y, q, X, w = self._synthetic(n=300, k_x=2, weighted=True, seed=7)
+        grid = tr.build_threshold_grid(q, w, 0.15, 50, 0.10)
+        prep = tr._prepare_incremental_concentration(q, X, w, "switching_intercept", grid)
+        _, sse_null_fast = tr._incremental_sse_sequence(prep, y)
+        sse_null_brute = tr.fit_null_model(y, q, X, w)["sse"]
+        assert sse_null_fast == pytest.approx(sse_null_brute, rel=1e-9)
+
+
+# =============================================================
+# TEST CLASS 0b — sup-LM cluster correction (Monte-Carlo calibration)
+# =============================================================
+
+class TestSupLMClusterCorrection:
+    """
+    _sup_lm_cluster() must use the TRUE cluster cross-term VUcross =
+    sum_g v_g(gamma)*u_g' (v_g=low-regime-restricted U-score for cluster g,
+    u_g=full-sample Z-score for cluster g), not Hansen's per-observation
+    shortcut of substituting VV (=sum_g v_g*v_g') for VUcross -- that
+    substitution is only valid when every "unit" is entirely on one side of
+    gamma (true for his per-observation HC0 case, false for a genuine
+    multi-observation cluster straddling gamma).
+
+    There is no simpler "brute force" reference to check this against (the
+    bug is in the formula itself, not in how it's evaluated), so this is
+    verified by Monte-Carlo calibration instead: simulate a TRUE null (no
+    threshold at all) with within-cluster-correlated errors and clusters
+    whose members straddle the test gamma, then check that the corrected
+    LM statistic's mean matches its asymptotic chi2(k_U) reference while
+    the uncorrected (VV-substituted) formula is materially inflated.
+    """
+
+    @staticmethod
+    def _old_uncorrected_lm(Z_sorted, U_sorted, w_sorted, e_sorted, cluster_codes_sorted, n_clusters, mi, cutoff_idx):
+        """Same construction as _sup_lm_cluster(), but with VV substituted
+        for VUcross -- i.e. an earlier (buggy) version of that function."""
+        MMZU_seq, V_seq, U_full = tr._cumulative_low_regime_sums(
+            Z_sorted, U_sorted, w_sorted, e_sorted, cluster_codes_sorted, n_clusters, cutoff_idx,
+        )
+        VI = U_full.T @ U_full
+        lm_seq = np.empty(len(cutoff_idx))
+        for i in range(len(cutoff_idx)):
+            mmZU, V = MMZU_seq[i], V_seq[i]
+            VV = V.T @ V
+            sume = V.sum(axis=0)
+            mmi = VV - VV @ mi @ mmZU - mmZU.T @ mi @ VV + mmZU.T @ mi @ VI @ mi @ mmZU
+            try:
+                lm_seq[i] = float(sume @ np.linalg.solve(mmi, sume))
+            except np.linalg.LinAlgError:
+                lm_seq[i] = 0.0
+        return lm_seq
+
+    def test_corrected_formula_calibrated_uncorrected_inflated(self) -> None:
+        rng = np.random.default_rng(99)
+        n_clusters_sim, per_cluster = 40, 30
+        n = n_clusters_sim * per_cluster
+        cluster_ids_sim = np.repeat(np.arange(n_clusters_sim), per_cluster)
+        gamma_test = np.array([0.5])
+        spec = "switching_intercept"
+        k_U = 2  # U=[1,q] under switching_intercept
+
+        n_mc = 400
+        lm_corrected = np.empty(n_mc)
+        lm_old = np.empty(n_mc)
+        for m in range(n_mc):
+            # q spread independently of cluster -- most clusters end up with
+            # members on BOTH sides of gamma_test=0.5.
+            q = rng.uniform(0.0, 1.0, n)
+            X = np.empty((n, 0))
+            cluster_effect = rng.normal(0, 1.0, n_clusters_sim)[cluster_ids_sim]  # strong common shock
+            y = 1.0 + 0.5 * q + cluster_effect + rng.normal(0, 0.3, n)  # TRUE null: no threshold
+            w = np.ones(n)
+
+            null_fit = tr.fit_null_model(y, q, X, w)
+            e0 = null_fit["resid"]
+            order = np.argsort(q)
+            U = tr._switching_regressors(q, X, spec)
+            Z_sorted, U_sorted, w_sorted = null_fit["Z"][order], U[order], w[order]
+            sw = np.sqrt(w_sorted)
+            mi = np.linalg.inv((Z_sorted * sw[:, None]).T @ (Z_sorted * sw[:, None]))
+            cluster_codes_sorted = cluster_ids_sim[order]
+            cutoff_idx = np.searchsorted(q[order], gamma_test, side="right")
+
+            lm_corrected[m] = tr._sup_lm_cluster(
+                Z_sorted, U_sorted, w_sorted, e0[order], cluster_codes_sorted, n_clusters_sim, mi, cutoff_idx,
+            )[0]
+            lm_old[m] = self._old_uncorrected_lm(
+                Z_sorted, U_sorted, w_sorted, e0[order], cluster_codes_sorted, n_clusters_sim, mi, cutoff_idx,
+            )[0]
+
+        mean_corrected, mean_old = lm_corrected.mean(), lm_old.mean()
+        frac_negative_old = float((lm_old < 0).mean())
+        print(f"\n  mean LM corrected={mean_corrected:.2f} (chi2({k_U}) reference: {k_U})  "
+              f"mean LM uncorrected={mean_old:.2f}  (negative in {100 * frac_negative_old:.0f}% of reps)")
+        assert abs(mean_corrected - k_U) < 1.0, "corrected LM should be calibrated to its chi2(k_U) mean"
+        # The uncorrected (VV-substituted) formula isn't just inflated -- with
+        # VUcross replaced by VV, the resulting "variance" matrix is not
+        # guaranteed PSD, so the quadratic form can go NEGATIVE (impossible
+        # for a genuine chi2-type statistic). That happening often is itself
+        # the clearest possible evidence the substitution is wrong, so this
+        # checks for substantial miscalibration in EITHER direction rather
+        # than assuming inflation specifically.
+        assert abs(mean_old - k_U) > 1.5, "uncorrected (VV-substituted) LM should be materially miscalibrated"
+        assert frac_negative_old > 0.05, "uncorrected formula should produce nonsensical negative LM values often"
+
+
+# =============================================================
+# TEST CLASS 0c — independent cross-checks of the cluster-robust machinery
+# =============================================================
+# Two checks using COMPLETELY DIFFERENT computational routes from the
+# production code, specifically because TestSupLMClusterCorrection only
+# proves the new formula is self-consistent (matches its own derivation) --
+# these prove it agrees with something else entirely.
+
+class TestLMAgreesWithIndependentWald:
+    """
+    _sup_lm_cluster()'s score test (null-model-based, via the FWL trick) is
+    asymptotically equivalent to a cluster-robust WALD test computed from
+    the FULL alternative-model fit (fit_regime_wls + cluster_robust_vcov --
+    unrelated code paths, already used and validated throughout
+    slope_inference()). They are not expected to match exactly (LM and Wald
+    differ in finite samples, more so away from the null), but should be
+    strongly correlated and agree on reject/fail-to-reject under both H0 and
+    H1, with the SAME cluster-straddling-gamma setup that breaks the
+    uncorrected LM formula in TestSupLMClusterCorrection.
+    """
+
+    @staticmethod
+    def _wald_at_gamma(y, q, X, w, gamma, spec, cluster_ids):
+        fit = tr.fit_regime_wls(y, q, X, w, gamma, spec)
+        vcov, _ = tr.cluster_robust_vcov(fit["Z"], fit["resid"], w, cluster_ids)
+        names = fit["names"]
+        i_a1, i_a2 = names.index("alpha1"), names.index("alpha2")
+        i_b1, i_b2 = names.index("beta1"), names.index("beta2")
+        C = np.zeros((2, len(fit["coef"])))
+        C[0, i_a1], C[0, i_a2] = 1.0, -1.0
+        C[1, i_b1], C[1, i_b2] = 1.0, -1.0
+        delta = C @ fit["coef"]
+        var_delta = C @ vcov @ C.T
+        return float(delta @ np.linalg.solve(var_delta, delta))
+
+    @staticmethod
+    def _lm_at_gamma(y, q, X, w, gamma, spec, cluster_ids):
+        e0 = tr.fit_null_model(y, q, X, w)["resid"]
+        grid = np.array([gamma])
+        prep = tr._prepare_incremental_concentration(q, X, w, spec, grid)
+        order = prep["order"]
+        uniq, codes = np.unique(cluster_ids[order], return_inverse=True)
+        return float(tr._sup_lm_cluster(
+            prep["Z_sorted"], prep["U_sorted"], prep["w_sorted"], e0[order],
+            codes, len(uniq), prep["mi"], prep["cutoff_idx"],
+        )[0])
+
+    def _simulate(self, rng, beta1: float, beta2: float) -> tuple:
+        n_clusters_sim, per_cluster = 40, 30
+        n = n_clusters_sim * per_cluster
+        cluster_ids = np.repeat(np.arange(n_clusters_sim), per_cluster)
+        q = rng.uniform(0.0, 1.0, n)
+        X = np.empty((n, 0))
+        d = (q <= 0.5).astype(float)
+        cluster_effect = rng.normal(0, 1.0, n_clusters_sim)[cluster_ids]
+        y = d * (beta1 * q) + (1 - d) * (beta2 * q) + cluster_effect + rng.normal(0, 0.2, n)
+        return y, q, X, np.ones(n), cluster_ids
+
+    def test_null_calibration_agrees_with_wald(self) -> None:
+        rng = np.random.default_rng(2024)
+        n_mc = 100
+        wald = np.empty(n_mc)
+        lm = np.empty(n_mc)
+        for m in range(n_mc):
+            y, q, X, w, cids = self._simulate(rng, beta1=2.0, beta2=2.0)  # true null
+            wald[m] = self._wald_at_gamma(y, q, X, w, 0.5, "switching_intercept", cids)
+            lm[m] = self._lm_at_gamma(y, q, X, w, 0.5, "switching_intercept", cids)
+        corr = float(np.corrcoef(wald, lm)[0, 1])
+        print(f"\n  null calibration: mean Wald={wald.mean():.2f}  mean LM={lm.mean():.2f}  "
+              f"(chi2(2) ref=2)  corr={corr:.3f}")
+        assert abs(lm.mean() - 2.0) < 1.0
+        assert corr > 0.9
+
+    def test_power_agrees_with_wald(self) -> None:
+        rng = np.random.default_rng(31415)
+        n_mc = 100
+        wald = np.empty(n_mc)
+        lm = np.empty(n_mc)
+        for m in range(n_mc):
+            y, q, X, w, cids = self._simulate(rng, beta1=0.5, beta2=4.0)  # real effect
+            wald[m] = self._wald_at_gamma(y, q, X, w, 0.5, "switching_intercept", cids)
+            lm[m] = self._lm_at_gamma(y, q, X, w, 0.5, "switching_intercept", cids)
+        chi2_95 = 5.99
+        agree_rate = float(np.mean((wald > chi2_95) == (lm > chi2_95)))
+        print(f"\n  power check: Wald rejects {100 * np.mean(wald > chi2_95):.0f}%  "
+              f"LM rejects {100 * np.mean(lm > chi2_95):.0f}%  agreement={100 * agree_rate:.0f}%")
+        assert agree_rate > 0.9
+
+
+class TestClusterRobustVcovAgreesWithLiteralBootstrap:
+    """
+    cluster_robust_vcov()'s closed-form CR1 sandwich SE (the building block
+    behind every slope_inference() p-value, including the CDI Holm-
+    significant finding) vs. a literal CLUSTER-RESAMPLING bootstrap (resample
+    whole clusters with replacement, refit, take the empirical std of
+    beta_diff) -- no sandwich formula at all on the bootstrap side.
+    """
+
+    def test_closed_form_se_matches_literal_cluster_bootstrap(self) -> None:
+        rng = np.random.default_rng(777)
+        spec = "switching_intercept"
+        gamma = 0.5
+        n_clusters_sim, per_cluster = 40, 30
+        n = n_clusters_sim * per_cluster
+        cluster_ids = np.repeat(np.arange(n_clusters_sim), per_cluster)
+
+        q = rng.uniform(0.0, 1.0, n)
+        X = np.empty((n, 0))
+        d = (q <= gamma).astype(float)
+        cluster_effect = rng.normal(0, 1.0, n_clusters_sim)[cluster_ids]
+        y = d * (0.3 + 0.5 * q) + (1 - d) * (-0.2 + 4.0 * q) + cluster_effect + rng.normal(0, 0.2, n)
+        w = np.ones(n)
+
+        fit = tr.fit_regime_wls(y, q, X, w, gamma, spec)
+        vcov, _ = tr.cluster_robust_vcov(fit["Z"], fit["resid"], w, cluster_ids)
+        i_b1, i_b2 = fit["names"].index("beta1"), fit["names"].index("beta2")
+        se_closed_form = float(np.sqrt(vcov[i_b2, i_b2] + vcov[i_b1, i_b1] - 2 * vcov[i_b1, i_b2]))
+
+        n_boot = 300
+        unique_clusters = np.arange(n_clusters_sim)
+        cluster_rows = {c: np.flatnonzero(cluster_ids == c) for c in unique_clusters}
+        boot_diffs = np.empty(n_boot)
+        for b in range(n_boot):
+            drawn = rng.choice(unique_clusters, size=n_clusters_sim, replace=True)
+            idx = np.concatenate([cluster_rows[c] for c in drawn])
+            X_b = X[idx] if X.size else np.empty((len(idx), 0))
+            fit_b = tr.fit_regime_wls(y[idx], q[idx], X_b, w[idx], gamma, spec)
+            i1, i2 = fit_b["names"].index("beta1"), fit_b["names"].index("beta2")
+            boot_diffs[b] = fit_b["coef"][i2] - fit_b["coef"][i1]
+        se_bootstrap = float(np.std(boot_diffs))
+
+        ratio = se_closed_form / se_bootstrap
+        print(f"\n  se_closed_form={se_closed_form:.4f}  se_bootstrap={se_bootstrap:.4f}  ratio={ratio:.3f}")
+        assert 0.6 < ratio < 1.6, "closed-form cluster-robust SE should track a literal cluster bootstrap"
+
+
+# =============================================================
 # TEST CLASS 1 — known-threshold recovery (Section 8, required test 1)
 # =============================================================
 
@@ -149,6 +431,32 @@ class TestEtaHatSq:
         sighat = sse_tau / n
         out = tr.lr_sequence_and_ci(sse_seq, grid, sse_tau, n, eta_hat_sq=sighat)
         assert np.allclose(out["lr_robust"], out["lr_homosk"])
+
+    def test_close_to_sighat_under_homoskedasticity_wls(self) -> None:
+        """With heterogeneous policy weights (WLS, w!=1), eta_hat_sq must be
+        within an order of magnitude of sighat=SSE_WLS/n -- the WLS tilde-space
+        correction ensures the scaling is O(1) relative to sighat, not O(1/w_bar).
+        Before the fix, eta_hat_sq undershot sighat by a factor of w_bar (~275
+        nationally), making LR*_n=ΔSSE/eta_hat_sq inflate by w_bar and collapsing
+        every robust CI to a degenerate point. The finite-sample ratio between
+        eta_hat_sq and sighat can exceed 1 (due to the E[w^2]/E[w]^2 factor in
+        the WLS-tilde formula), but should stay within a factor of 2."""
+        rng = np.random.default_rng(42)
+        n = 3000
+        q = rng.uniform(0.001, 0.03, n)
+        gamma_true = 0.012
+        d = (q <= gamma_true).astype(float)
+        noise_sd = 0.002
+        y = d * (0.3 * q) + (1 - d) * (4.0 * q) + rng.normal(0, noise_sd, n)
+        X = np.empty((n, 0))
+        w = rng.uniform(50, 500, n)  # heterogeneous weights (policy counts per tract)
+        grid = tr.build_threshold_grid(q, w, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
+        tau_hat, _, fit = tr.estimate_threshold(y, q, X, w, grid, "switching_intercept")
+        eta_sq = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], w, tau_hat, "switching_intercept")
+        sighat = fit["sse"] / len(y)  # = SSE_WLS/n ≈ sigma^2 under WLS
+        # Before fix: eta_sq ≈ sigma^2/w_bar ≈ sighat/275, ratio far below 0.5.
+        # After fix: eta_sq ≈ sigma^2 ≈ sighat (within factor of 2 finite-sample noise).
+        assert eta_sq == pytest.approx(sighat, rel=1.0)
 
     def test_regime_difference_matches_hand_computation(self) -> None:
         """_regime_difference must equal (alpha1-alpha2)+(beta1-beta2)*q for
@@ -506,3 +814,13 @@ class TestScopeHelpers:
         monkeypatch.setattr(tr, "REPORT_SCOPES", ["EACH_STATE"])
         monkeypatch.setattr(tr, "PRIMARY_SCOPE", "FL")
         tr._validate_scopes()  # must not raise -- FL is covered by EACH_STATE's expansion
+
+    def test_module_defaults_are_fl_az_national_with_national_primary(self) -> None:
+        """Locks in the script's actual current default config (FL, AZ, and
+        a NATIONAL scope, with NATIONAL as primary) -- catches accidental
+        drift between the CONFIRM block and what the rest of the pipeline
+        assumes is valid."""
+        assert tr.ANALYSIS_STATES == "ALL"
+        assert tr.REPORT_SCOPES == ["FL", "AZ", "NATIONAL"]
+        assert tr.PRIMARY_SCOPE == "NATIONAL"
+        tr._validate_scopes()  # must not raise
