@@ -265,7 +265,7 @@ CONTROL_COLS: List[str] = ["homeownership_rate", "poverty_rate", "sfha_share", "
 # output row tagged by a "fiar_definition" column.
 #   "CBO"  -> FIAR_median = median_premium / median_hh_income (CBO 2017
 #             analog; this project's main indicator, the default below).
-#   "Choi" -> FIAR_Choi   = mean_premium   / median_hh_income (Choi et al.
+#   "Choi" -> FIAR_mean   = mean_premium   / median_hh_income (Choi et al.
 #             2024 analog).
 # FIAR_DEFINITION_COLS pairs each definition's threshold-variable column
 # with its MATCHING premium column -- compute_hbs()'s Y*=premium/tau_hat
@@ -274,7 +274,7 @@ CONTROL_COLS: List[str] = ["homeownership_rate", "poverty_rate", "sfha_share", "
 FIAR_DEFINITIONS: List[str] = ["CBO"]
 FIAR_DEFINITION_COLS: dict[str, Tuple[str, str]] = {
     "CBO":  ("FIAR_median", "median_premium"),
-    "Choi": ("FIAR_Choi",   "mean_premium"),
+    "Choi": ("FIAR_mean",   "mean_premium"),
 }
 
 # Filenames (relative to PROCESSED_DATA_DIR unless noted)
@@ -1629,7 +1629,7 @@ def compute_hbs(df: pd.DataFrame, tau_hat: float, premium_col: str = "median_pre
     Y* = premium / tau_hat, where *premium_col* MUST match the premium
     definition tau_hat was estimated on -- "median_premium" for the CBO
     definition (FIAR_median = median_premium/income) or "mean_premium" for
-    the Choi definition (FIAR_Choi = mean_premium/income), per
+    the Choi definition (FIAR_mean = mean_premium/income), per
     FIAR_DEFINITION_COLS. Mixing premium definitions here (e.g. always using
     median_premium regardless of which FIAR_DEFINITIONS entry tau_hat came
     from) would silently bias Y* and therefore HBS.
@@ -1784,7 +1784,7 @@ def run_threshold_analysis_for_definition(
 ) -> dict:
     """
     Steps D-F + the "SQ2/H3 SUMMARY" block, for ONE FIAR_DEFINITIONS entry
-    ("CBO": FIAR_median = median_premium/income; "Choi": FIAR_Choi =
+    ("CBO": FIAR_median = median_premium/income; "Choi": FIAR_mean =
     mean_premium/income). Called once per entry in FIAR_DEFINITIONS from
     main(), as a sensitivity check -- see FIAR_DEFINITION_COLS.
 
