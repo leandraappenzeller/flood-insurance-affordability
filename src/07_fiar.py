@@ -35,6 +35,12 @@ OUTPUT
       Cluster-bootstrap 95% CI and p-value for the year-over-year dispersion
       deltas, by stratum (Step G).
 
+  data/processed/fiar_concentration_full_sample.csv
+      Full cross-section P90/P50 and P95/P50: per-year bootstrap CIs (level)
+      and unpaired two-sample bootstrap for the cross-year change (delta),
+      complementing the balanced-panel dispersion test with no composition
+      restriction (Step G supplement).
+
   data/processed/fiar_h2_state_rank_summary.csv
       Per-state, per-year: median national FIAR_median rank and FEMA NRI
       flood EAL (Step H).
@@ -242,6 +248,39 @@ CBO_BENCHMARK:  float = 0.008   # [*] only change with a new source -- CBO (2017
 CHOI_BENCHMARK: float = 0.010   # [*] only change with a new source -- Choi et al. (2024); aggregation unclear
 RANDOM_SEED:    int   = 42      # [~] freely adjustable -- affects bootstrap draws, not point estimates
 
+# BLS CPI-U annual averages (Series CUUR0000SA0, All Urban Consumers, All Items,
+# 1982–84=100). Used for cross-year real-terms premium comparison.
+# Source: U.S. Bureau of Labor Statistics, "Consumer Price Index for All Urban
+#   Consumers: All Items in U.S. City Average" (CUUR0000SA0), Annual average,
+#   https://www.bls.gov/cpi/data.htm  (accessed 2026-06-25).
+# [*] verify and extend when analysis years change.
+CPI_U: dict[int, float] = {
+    2023: 304.702,
+    2024: 314.175,
+}
+
+# Deterministic mapping from 2-digit Census state FIPS code to 2-letter
+# postal abbreviation. Replaces MODE(propertyState) from the DuckDB query,
+# which was fragile for the 71 tracts with mixed source-data state labels.
+# Territories (AS/GU/MP/PR/VI) included for completeness; they are dropped
+# at Filter D before any state-level analysis.
+# Source: U.S. Census Bureau, "State FIPS Codes",
+#   https://www.census.gov/library/reference/code-lists/ansi.html
+FIPS_TO_STATE_ABBR: dict[str, str] = {
+    "01": "AL", "02": "AK", "04": "AZ", "05": "AR", "06": "CA",
+    "08": "CO", "09": "CT", "10": "DE", "11": "DC", "12": "FL",
+    "13": "GA", "15": "HI", "16": "ID", "17": "IL", "18": "IN",
+    "19": "IA", "20": "KS", "21": "KY", "22": "LA", "23": "ME",
+    "24": "MD", "25": "MA", "26": "MI", "27": "MN", "28": "MS",
+    "29": "MO", "30": "MT", "31": "NE", "32": "NV", "33": "NH",
+    "34": "NJ", "35": "NM", "36": "NY", "37": "NC", "38": "ND",
+    "39": "OH", "40": "OK", "41": "OR", "42": "PA", "44": "RI",
+    "45": "SC", "46": "SD", "47": "TN", "48": "TX", "49": "UT",
+    "50": "VT", "51": "VA", "53": "WA", "54": "WV", "55": "WI",
+    "56": "WY",
+    "60": "AS", "66": "GU", "69": "MP", "72": "PR", "78": "VI",
+}
+
 # B19001 income-bracket column names (from 04_acs_data_load.py labels)
 # mapped to their documented midpoints (USD).
 # Open-ended brackets: < $10,000 → 5,000; $200,000+ → 250,000.
@@ -282,7 +321,18 @@ FIAR_H2_FLAZ_TEST_FILENAME = "fiar_h2_fl_az_rank_test.csv"
 FIAR_H2_CORR_FILENAME = "fiar_h2_state_rank_eal_corr.csv"
 FIAR_H1_BENCHMARK_FILENAME = "fiar_h1_benchmark_test.csv"
 FIAR_BUILDING_ONLY_FILENAME = "fiar_robustness_building_only.csv"
+FIAR_CONCENTRATION_FULL_FILENAME = "fiar_concentration_full_sample.csv"
 FIAR_COASTAL_INLAND_FILENAME = "fiar_coastal_inland_comparison.csv"
+FIAR_ROBUSTNESS_MINPOL_FILENAME = "fiar_robustness_min_policies.csv"
+
+# Census 2020↔2010 tract relationship file (relative to RAW_DATA_DIR).
+# Download from https://www2.census.gov/geo/docs/maps-data/data/rel2020/tract/
+# tab20_tract20_tract10_natl.txt and place it at raw_dir/<filename>.
+# If absent the crosswalk rescue is silently skipped.
+CROSSWALK_FILENAME = "tab20_tract20_tract10_natl.txt"
+
+# Minimum-policies threshold for Robustness 3 (CBO 2017 analog).
+ROBUSTNESS3_MIN_POLICIES: int = 25
 
 # Raw (pre-06-filter) ACS B19013 filename (relative to RAW_DATA_DIR). Used
 # only by diagnose_unmatched_tracts() to tell apart "tract genuinely doesn't
@@ -465,7 +515,8 @@ def print_attrition_report(
     for fid, desc, removed, remaining in attrition_log:
         pct_removed   = 100 * removed   / n_start if n_start else 0.0
         pct_remaining = 100 * remaining / n_start if n_start else 0.0
-        print(f"  {fid:<8} {desc:<50} {removed:>10,} "
+        removed_str = f"{removed:+,}" if removed < 0 else f"{removed:,}"
+        print(f"  {fid:<8} {desc:<50} {removed_str:>10} "
               f"{pct_removed:>10.2f}% {remaining:>12,} {pct_remaining:>10.2f}%")
     print(f"  {'-' * 96}")
     total_removed = n_start - n_final
@@ -509,23 +560,19 @@ def aggregate_year(
     Returns
     -------
     pd.DataFrame
-        One row per census tract with columns: fips11, propertyState,
-        state_fips, n_policies, mean_premium, median_premium,
-        share_with_contents, share_RR2, analysis_year.
+        One row per census tract with columns: fips11, state_fips,
+        n_policies, mean_premium, median_premium, share_with_contents,
+        share_RR2, analysis_year. (propertyState is added later in
+        compute_fiar() via FIPS_TO_STATE_ABBR.)
     """
     contents_filter = "AND totalContentsInsuranceCoverage = 0" if building_only else ""
     query = f"""
     SELECT
         censusTract                                          AS fips11,
-        -- MODE, not ARBITRARY: 71 tracts nationally carry more than one
-        -- distinct propertyState value across their policy rows (source-data
-        -- entry errors — verified 2026-06-24). In 69/71 tracts MODE correctly
-        -- picks the FIPS-confirmed majority state. The 2 remaining tracts
-        -- (20015020101, 17031828506) have no clear majority but are harmless:
-        -- state_fips is re-derived from the fips11 FIPS prefix in compute_fiar()
-        -- (Step D), so downstream analysis never relies on this MODE value.
-        -- ARBITRARY is non-deterministic and was observed to flip between runs.
-        MODE(propertyState)                                  AS propertyState,
+        -- propertyState is NOT derived here; it is mapped deterministically
+        -- from the normalised fips11 FIPS prefix via FIPS_TO_STATE_ABBR in
+        -- compute_fiar() (Step D). This avoids MODE() fragility on the 71
+        -- tracts that carry mixed source-data state labels.
         LEFT(censusTract, 2)                                 AS state_fips,
         -- NOTE: if censusTract is stored as a numeric type (int64/float64) in
         -- the NFIP parquet file, LEFT() casts to VARCHAR without zero-padding,
@@ -720,7 +767,12 @@ def verify_vintage_orphan_hypothesis(df_unmatched_all: pd.DataFrame) -> None:
     df_unmatched_all CSV is already saved by main() for follow-up analysis).
     """
     print("\n--- VINTAGE-ORPHAN TRACT HYPOTHESIS VERIFICATION ---")
-    vintage = df_unmatched_all[df_unmatched_all["category"] == "vintage"].copy()
+    # Include both "vintage" (still unrescued) and "vintage_rescued" (recovered via
+    # crosswalk rescue in Step D) so the hypothesis test sees the full set of retired
+    # 2010-boundary tracts, not just the residual that rescue couldn't recover.
+    vintage = df_unmatched_all[
+        df_unmatched_all["category"].isin(["vintage", "vintage_rescued"])
+    ].copy()
 
     years_present = sorted(vintage["year"].unique())
     if len(years_present) < 2:
@@ -767,12 +819,178 @@ def verify_vintage_orphan_hypothesis(df_unmatched_all: pd.DataFrame) -> None:
             print(f"    WARNING: {len(only_y1):,} new orphan tracts appeared in {y1} (condition 3 ✗).")
             print(f"    New orphans are unexpected under pure re-geocoding — investigate only_y1.")
         print(f"    Consistent with FEMA re-geocoding 2010-GEOID policies to 2020 boundaries.")
-        print(f"    Remedy: crosswalk via the 2020<->2010 Census Tract Relationship File before drop.")
+        n_rescued_shown = int((df_unmatched_all["category"] == "vintage_rescued").sum())
+        if n_rescued_shown:
+            print(f"    Crosswalk rescue (Step D) already applied: {n_rescued_shown:,} vintage tracts "
+                  f"recovered via the 2020<->2010 Census Tract Relationship File.")
+        else:
+            print(f"    Remedy: crosswalk via the 2020<->2010 Census Tract Relationship File before drop.")
     else:
         print(f"\n  CONCLUSION: Pattern does not clearly confirm re-geocoding hypothesis.")
         print(f"    Stable overlap: {len(overlap):,}/{len(tracts_y0):,} (cond1={'✓' if cond1 else '✗'}),  "
               f"policy change={pct_change:+.1f}% (cond2={'✓' if cond2 else '✗'}),  "
               f"new orphans in {y1}={len(only_y1):,} (cond3={'✓' if cond3 else '✗'})")
+
+
+def _interpolate_median_from_b19001(counts: dict[str, float]) -> float:
+    """
+    Interpolate median household income from B19001 income-bracket counts
+    using the standard grouped-data median formula:
+
+        median = L + ((n/2 − F) / f) × w
+
+    where L = lower bracket boundary, n = total households, F = cumulative
+    count below the median bracket, f = count in the median bracket,
+    w = bracket width.
+
+    Used in rescue_vintage_tracts() to derive the median of the *combined*
+    income distribution of a retired 2010 tract's 2020 successors. This
+    avoids the bias inherent in a weighted average of successor-tract medians:
+    weighted_avg(medians) ≠ median(combined distribution) because the median
+    is not a linear operator. Summing the B19001 bracket counts across
+    successors gives the exact grouped distribution of the combined geography,
+    and interpolating from that sum gives the correct combined median.
+
+    The open upper bracket ($200k+) uses $300,000 as the implied upper bound
+    (consistent with B19001_MIDPOINTS[$200k+] = $250,000 being the midpoint).
+    Returns NaN if total count ≤ 0 or the median bracket has zero count.
+    """
+    brackets: list[tuple[str, float, float]] = [
+        ("hh_lt10k",        0,        10_000),
+        ("hh_10k_15k",     10_000,    15_000),
+        ("hh_15k_20k",     15_000,    20_000),
+        ("hh_20k_25k",     20_000,    25_000),
+        ("hh_25k_30k",     25_000,    30_000),
+        ("hh_30k_35k",     30_000,    35_000),
+        ("hh_35k_40k",     35_000,    40_000),
+        ("hh_40k_45k",     40_000,    45_000),
+        ("hh_45k_50k",     45_000,    50_000),
+        ("hh_50k_60k",     50_000,    60_000),
+        ("hh_60k_75k",     60_000,    75_000),
+        ("hh_75k_100k",    75_000,   100_000),
+        ("hh_100k_125k",  100_000,   125_000),
+        ("hh_125k_150k",  125_000,   150_000),
+        ("hh_150k_200k",  150_000,   200_000),
+        ("hh_200k_plus",  200_000,   300_000),   # open bracket: $300k as implied upper bound
+    ]
+    total = sum(counts.get(col, 0.0) for col, _, _ in brackets)
+    if total <= 0:
+        return float("nan")
+    target    = total / 2.0
+    cumulative = 0.0
+    for col, lower, upper in brackets:
+        f = counts.get(col, 0.0)
+        if cumulative + f >= target:
+            if f <= 0:
+                return float("nan")
+            return lower + ((target - cumulative) / f) * (upper - lower)
+        cumulative += f
+    return float("nan")
+
+
+def rescue_vintage_tracts(
+    df_vintage: pd.DataFrame,
+    df_acs: pd.DataFrame,
+    crosswalk_path: str,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """
+    Impute ACS income for vintage-mismatch tracts via the Census 2020↔2010
+    tract relationship file (tab20_tract20_tract10_natl.txt).
+
+    For each retired 2010 FIPS, locates its 2020 successor(s) in the crosswalk,
+    fetches their ACS data from df_acs (already loaded in compute_fiar), and
+    computes an area-weighted average of median_hh_income. B19001 household
+    counts and hh_total are summed across successors (they are counts, not
+    rates). Tracts whose every successor lacks ACS income remain unrescued.
+
+    The known outlier 36103146105 (Suffolk County, NY — boundary unchanged
+    2010→2020 but absent from ACS for an unrelated reason) is handled
+    automatically: it appears in both crosswalk columns, its "successor" is
+    itself, and it still fails the ACS join — so it falls into df_unrescued
+    without any special-case logic needed here.
+
+    Parameters
+    ----------
+    df_vintage : pd.DataFrame
+        Rows classified "vintage" by diagnose_unmatched_tracts(), with
+        "category" and "year" columns already dropped.
+    df_acs : pd.DataFrame
+        ACS analysis DataFrame already loaded in compute_fiar (fips11,
+        median_hh_income, B19001_COLS, hh_total).
+    crosswalk_path : str
+        Absolute path to tab20_tract20_tract10_natl.txt.
+
+    Returns
+    -------
+    tuple[pd.DataFrame, pd.DataFrame]
+        (df_rescued, df_unrescued) — df_rescued has the same columns as a
+        normally matched tract row (NFIP columns + imputed ACS columns);
+        df_unrescued contains tracts whose successors all lack ACS data.
+    """
+    if df_vintage.empty:
+        return df_vintage.iloc[0:0].copy(), df_vintage.copy()
+
+    rel = pd.read_csv(
+        crosswalk_path, sep="|", dtype=str,
+        usecols=["GEOID_TRACT_10", "GEOID_TRACT_20", "AREALAND_PART"],
+    )
+    rel["GEOID_TRACT_10"] = rel["GEOID_TRACT_10"].str.zfill(11)
+    rel["GEOID_TRACT_20"] = rel["GEOID_TRACT_20"].str.zfill(11)
+    rel["AREALAND_PART"]  = rel["AREALAND_PART"].astype(float)
+
+    vintage_fips = set(df_vintage["fips11"])
+    sub = rel[rel["GEOID_TRACT_10"].isin(vintage_fips)].copy()
+
+    acs_rescue_cols = [c for c in ["fips11", "median_hh_income"] + B19001_COLS + ["hh_total"]
+                       if c in df_acs.columns]
+    sub = sub.merge(
+        df_acs[acs_rescue_cols].rename(columns={"fips11": "GEOID_TRACT_20"}),
+        on="GEOID_TRACT_20",
+        how="left",
+    )
+
+    sub_with_acs = sub[sub["median_hh_income"].notna()].copy()
+
+    imputed_rows: list[dict] = []
+    for old_fips, grp in sub_with_acs.groupby("GEOID_TRACT_10"):
+        row: dict = {"fips11": old_fips}
+
+        # Sum B19001 bracket counts across all matched successors.
+        # Summing gives the combined income distribution of the merged geography —
+        # which equals the original 2010 tract's distribution (same land area).
+        b19001_counts = {col: float(grp[col].sum()) for col in B19001_COLS if col in grp.columns}
+        for col, val in b19001_counts.items():
+            row[col] = val
+        if "hh_total" in grp.columns:
+            row["hh_total"] = float(grp["hh_total"].sum())
+
+        # Interpolate the median from the combined B19001 distribution.
+        # This is exact within the grouped-data assumption and avoids the bias
+        # of a weighted average of medians (median is not a linear operator).
+        # Falls back to area-weighted average of successor medians only if
+        # B19001 counts are missing or degenerate.
+        median_interp = _interpolate_median_from_b19001(b19001_counts)
+        if np.isfinite(median_interp) and median_interp > 0:
+            row["median_hh_income"] = median_interp
+        else:
+            total_area = grp["AREALAND_PART"].sum()
+            w = grp["AREALAND_PART"].values / total_area if total_area > 0 else np.ones(len(grp)) / len(grp)
+            row["median_hh_income"] = float(np.dot(w, grp["median_hh_income"].values))
+
+        imputed_rows.append(row)
+
+    if not imputed_rows:
+        return df_vintage.iloc[0:0].copy(), df_vintage.copy()
+
+    df_imputed    = pd.DataFrame(imputed_rows)
+    rescuable     = set(df_imputed["fips11"])
+    df_rescued    = (
+        df_vintage[df_vintage["fips11"].isin(rescuable)]
+        .copy()
+        .merge(df_imputed, on="fips11", how="inner")
+    )
+    df_unrescued  = df_vintage[~df_vintage["fips11"].isin(rescuable)].copy()
+    return df_rescued, df_unrescued
 
 
 def compute_fiar(
@@ -781,6 +999,7 @@ def compute_fiar(
     raw_acs_income_path: str,
     year: int,
     attrition_log: AttritionLog,
+    crosswalk_path: str = "",
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
     Step D: inner-join the tract aggregate with the ACS analysis file, then
@@ -840,7 +1059,10 @@ def compute_fiar(
     # Re-derive state_fips from the normalised fips11 (the DuckDB query computed
     # state_fips as LEFT(censusTract, 2) on a numeric column, which gives wrong
     # results for states 01–09; re-deriving here corrects the output parquet).
-    df_tract["state_fips"] = df_tract["fips11"].str[:2]
+    df_tract["state_fips"]    = df_tract["fips11"].str[:2]
+    # Derive propertyState deterministically from state_fips via the lookup
+    # table (replaces the fragile MODE(propertyState) that was in the SQL).
+    df_tract["propertyState"] = df_tract["state_fips"].map(FIPS_TO_STATE_ABBR)
 
     # Capture the unmatched rows BEFORE filtering (apply_filter discards them),
     # apply the drop, then explain it: the action ("removed N") prints first,
@@ -861,12 +1083,55 @@ def compute_fiar(
     raw_acs_fips = set(raw_income["fips11"].astype(str).str.split(".").str[0].str.zfill(11))
     df_unmatched = diagnose_unmatched_tracts(df_unmatched, raw_acs_fips, year)
 
+    # Vintage crosswalk rescue: impute ACS income for retired 2010 tract codes
+    # using the Census 2020↔2010 tract relationship file. Silently skipped if
+    # the crosswalk file has not been downloaded (crosswalk_path empty or absent).
+    df_rescued_vintage = pd.DataFrame()
+    if crosswalk_path and os.path.exists(crosswalk_path):
+        df_vintage_rows = (
+            df_unmatched[df_unmatched["category"] == "vintage"]
+            .drop(columns=["category", "year"])
+        )
+        df_rescued_vintage, df_unrescued_vintage = rescue_vintage_tracts(
+            df_vintage_rows, df_acs, crosswalk_path
+        )
+        n_rescued   = len(df_rescued_vintage)
+        n_unrescued = len(df_unrescued_vintage)
+        n_vintage   = len(df_vintage_rows)
+        pol_rescued = int(df_rescued_vintage["n_policies"].sum()) if n_rescued else 0
+        print(f"    Vintage crosswalk rescue: {n_rescued:,} / {n_vintage:,} tracts recovered "
+              f"({pol_rescued:,} policies); "
+              f"{n_unrescued:,} tracts unrescuable (successors all absent from ACS).")
+        # Mark rescued tracts in df_unmatched with category "vintage_rescued" rather
+        # than dropping them entirely — verify_vintage_orphan_hypothesis needs the full
+        # vintage set (rescued + unrescued) to test the re-geocoding hypothesis, and
+        # 10_figures.py benefits from knowing which vintage tracts were resolved.
+        if n_rescued:
+            rescued_fips = set(df_rescued_vintage["fips11"])
+            df_unmatched = df_unmatched.copy()
+            df_unmatched.loc[df_unmatched["fips11"].isin(rescued_fips), "category"] = "vintage_rescued"
+        # Log the rescue as a negative-removal entry so the attrition report's
+        # per-filter rows and its Total line stay arithmetically consistent.
+        if n_rescued:
+            n_after_rescue = len(df_tract) + n_rescued
+            attrition_log.append((
+                "D_rescue",
+                f"vintage crosswalk rescue ({n_rescued:,} tracts recovered)",
+                -n_rescued,
+                n_after_rescue,
+            ))
+
     # Guard: duplicate fips11 in df_acs would silently multiply rows on merge.
     dup = df_acs["fips11"].duplicated().sum()
     if dup:
         raise ValueError(f"df_acs has {dup} duplicate fips11 values for year {year}")
     # Inner join is now safe (all remaining fips11 have an ACS match)
     df = df_tract.merge(df_acs, on="fips11", how="inner")
+
+    # Append rescued vintage tracts — they already carry imputed ACS columns
+    # from rescue_vintage_tracts(), so they slot in alongside matched rows.
+    if not df_rescued_vintage.empty:
+        df = pd.concat([df, df_rescued_vintage], ignore_index=True)
 
     # D1: FIAR_median = median_premium / median_hh_income — CBO (2017) analog.
     # CBO uses tract median premium (not mean) and equally weights tracts nationally.
@@ -1285,6 +1550,137 @@ def compute_building_only_robustness(
 
 
 # =============================================================
+# ROBUSTNESS 3 — stricter minimum-policies threshold (CBO analog)
+# =============================================================
+
+def compute_min_policies_robustness(
+    df_tracts_by_year: dict[int, pd.DataFrame],
+    proc_dir: str,
+    years: list[int],
+    df_fiar_by_year: dict[int, pd.DataFrame],
+    min_policies_rob: int,
+    main_min_policies: int,
+) -> pd.DataFrame:
+    """
+    Robustness 3: re-run Steps C–D with a stricter minimum-policies threshold.
+
+    CBO (2017) required at least 25 policies per tract; the main analysis uses
+    10 (MIN_POLICIES_PER_TRACT from config). This check tests whether the FIAR
+    distribution is sensitive to that design choice.
+
+    Applied per year independently with no cross-year rescue and no crosswalk
+    rescue, so the threshold effect is isolated: adding those features on top
+    would conflate threshold sensitivity with rescue sensitivity.
+
+    Parameters
+    ----------
+    df_tracts_by_year : dict[int, pd.DataFrame]
+        Steps A+B output (all years), already FIPS-normalised by main().
+    proc_dir : str
+        Absolute path to the processed-data directory.
+    years : list[int]
+        Analysis years.
+    df_fiar_by_year : dict[int, pd.DataFrame]
+        Full-sample tract-level FIAR DataFrames (main Step D output) — used
+        to compute comparison statistics without re-running the main pipeline.
+    min_policies_rob : int
+        Stricter threshold to apply (e.g. 25 for the CBO analog).
+    main_min_policies : int
+        The threshold used in the main analysis (for the comparison label).
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per year: n_tracts/n_policies for Rob3 and main sample;
+        CBO/Choi-analog equally-weighted medians and PW-P50/P90/P95 for both.
+        Persisted to fiar_robustness_min_policies.csv.
+    """
+    print(f"\n--- ROBUSTNESS 3: STRICTER MIN-POLICIES THRESHOLD "
+          f"({min_policies_rob} per tract, CBO analog) ---")
+    print(f"  Per-year threshold applied independently; no cross-year rescue.")
+    print(f"  ACS join as in Step D; no crosswalk rescue (isolates threshold sensitivity).")
+
+    rows = []
+    for year in years:
+        df_y = df_tracts_by_year[year].copy()
+        df_y["fips11"] = df_y["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
+
+        n_before = len(df_y)
+        df_y = df_y[df_y["n_policies"] >= min_policies_rob].copy()
+        print(f"  [{year}] min-policies filter ({min_policies_rob}): {n_before:,} → {len(df_y):,} tracts")
+
+        # ACS join (inline, no verbose diagnose output)
+        acs_path = os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=year))
+        df_acs_r = pd.read_parquet(acs_path, columns=["fips11", "median_hh_income"])
+        df_acs_r["fips11"] = df_acs_r["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
+        n_before_d = len(df_y)
+        df_y = (
+            df_y[df_y["fips11"].isin(set(df_acs_r["fips11"]))]
+            .merge(df_acs_r, on="fips11", how="inner")
+        )
+        print(f"  [{year}] ACS join: {n_before_d:,} → {len(df_y):,} tracts")
+
+        df_y["FIAR_median"] = df_y["median_premium"] / df_y["median_hh_income"]
+        df_y["FIAR_mean"]   = df_y["mean_premium"]   / df_y["median_hh_income"]
+
+        fiar_r = df_y["FIAR_median"].to_numpy(dtype=float)
+        mean_r = df_y["FIAR_mean"].to_numpy(dtype=float)
+        wts_r  = df_y["n_policies"].to_numpy(dtype=float)
+
+        cbo_ew_r  = float(np.nanmedian(fiar_r))
+        choi_ew_r = float(np.nanmedian(mean_r))
+        p50_r, p90_r, p95_r = policy_weighted_quantiles(fiar_r, wts_r, [50, 90, 95])
+
+        df_full      = df_fiar_by_year[year]
+        fiar_full    = df_full["FIAR_median"].to_numpy(dtype=float)
+        mean_full    = df_full["FIAR_mean"].to_numpy(dtype=float)
+        wts_full     = df_full["n_policies"].to_numpy(dtype=float)
+        cbo_ew_full  = float(np.nanmedian(fiar_full))
+        choi_ew_full = float(np.nanmedian(mean_full))
+        p50_full, p90_full, p95_full = policy_weighted_quantiles(fiar_full, wts_full, [50, 90, 95])
+
+        p90p50_r    = p90_r    / p50_r    if p50_r    else float("nan")
+        p95p50_r    = p95_r    / p50_r    if p50_r    else float("nan")
+        p90p50_full = p90_full / p50_full if p50_full else float("nan")
+        p95p50_full = p95_full / p50_full if p50_full else float("nan")
+
+        print(f"\n  [{year}] Min-{min_policies_rob} vs full sample (min-{main_min_policies}):")
+        print(f"    n_tracts:         Rob3 = {len(df_y):>6,}     full = {len(df_full):>6,}")
+        print(f"    n_policies:       Rob3 = {int(wts_r.sum()):>9,}  full = {int(wts_full.sum()):>9,}")
+        print(f"    CBO-analog (ew median):  Rob3={cbo_ew_r:.4f}  full={cbo_ew_full:.4f}  "
+              f"benchmark={CBO_BENCHMARK:.4f}")
+        print(f"    Choi-analog (ew median): Rob3={choi_ew_r:.4f}  full={choi_ew_full:.4f}  "
+              f"benchmark={CHOI_BENCHMARK:.4f}")
+        print(f"    PW-P50:      Rob3={p50_r:.4f}  full={p50_full:.4f}")
+        print(f"    PW-P90/P50:  Rob3={p90p50_r:.3f}  full={p90p50_full:.3f}")
+        print(f"    PW-P95/P50:  Rob3={p95p50_r:.3f}  full={p95p50_full:.3f}")
+
+        rows.append({
+            "year":                  year,
+            "min_policies_rob":      min_policies_rob,
+            "min_policies_main":     main_min_policies,
+            "n_tracts_rob":          len(df_y),
+            "n_policies_rob":        int(wts_r.sum()),
+            "n_tracts_full":         len(df_full),
+            "n_policies_full":       int(wts_full.sum()),
+            "CBO_ew_median_rob":     round(cbo_ew_r,    6),
+            "CBO_ew_median_full":    round(cbo_ew_full, 6),
+            "Choi_ew_median_rob":    round(choi_ew_r,   6),
+            "Choi_ew_median_full":   round(choi_ew_full,6),
+            "pwm_P50_rob":           round(p50_r,   6),
+            "pwm_P50_full":          round(p50_full,6),
+            "pwm_P90_P50_rob":       round(p90p50_r,   4),
+            "pwm_P90_P50_full":      round(p90p50_full,4),
+            "pwm_P95_P50_rob":       round(p95p50_r,   4),
+            "pwm_P95_P50_full":      round(p95p50_full,4),
+            "CBO_benchmark":         CBO_BENCHMARK,
+            "Choi_benchmark":        CHOI_BENCHMARK,
+        })
+
+    return pd.DataFrame(rows)
+
+
+# =============================================================
 # STEP G — balanced-panel dispersion check (H1)
 # =============================================================
 
@@ -1451,6 +1847,163 @@ def bootstrap_dispersion_test(
         print(f"  [{bin_name:<14}] n={n_bin:>6,}  "
               f"dP90/P50={d90_point:+.4f} [{lo90:+.4f},{hi90:+.4f}] p={p90v:.3f}   "
               f"dP95/P50={d95_point:+.4f} [{lo95:+.4f},{hi95:+.4f}] p={p95v:.3f}")
+
+    return pd.DataFrame(rows)
+
+
+def bootstrap_concentration_full_sample(
+    df_fiar_by_year: dict[int, pd.DataFrame],
+    years: list[int],
+    n_boot: int = 5_000,
+    seed: int = RANDOM_SEED,
+) -> pd.DataFrame:
+    """
+    Bootstrap CIs and cross-year significance test for policy-weighted
+    P90/P50 and P95/P50 concentration ratios in the FULL national cross-section
+    (all tracts passing Steps A–D in each year, NOT restricted to the balanced
+    panel used by bootstrap_dispersion_test).
+
+    Complements the balanced-panel test (Step G) with a FULL-SAMPLE view:
+    the balanced panel controls for composition by pairing the same tracts
+    across years; this function makes no such restriction, so it also captures
+    the effect of tracts entering or leaving the sample (crosswalk rescues,
+    threshold passers). The two tests answer different questions:
+      - Balanced panel: "among permanently insured tracts, did within-tract
+        burden dispersion increase?" (paired, controls composition)
+      - Full sample:    "did the national distribution's upper-tail concentration
+        increase?" (unpaired, includes all compositional shifts)
+
+    Outputs two types of rows:
+      kind="level"  — per year, bootstrap CI for the ratio itself. Extends
+                      Step I's P90_P50_pw and P95_P50_pw entries (which are
+                      currently only computed for the single "rq_year") to ALL
+                      analysis years, so the reader can see whether concentration
+                      was already high in 2023 or only emerged in 2024.
+      kind="delta"  — per consecutive year pair (y0→y1), unpaired two-sample
+                      bootstrap for the change in the ratio. Resamples each
+                      year's full cross-section independently; one-sided
+                      p-value tests H0: Δ ≤ 0 (no increase) vs H1: Δ > 0
+                      (concentration increased). Two-sided p-value also given.
+
+    Parameters
+    ----------
+    df_fiar_by_year : dict[int, pd.DataFrame]
+        Mapping year → tract-level FIAR DataFrame (Step D output); must include
+        FIAR_median and n_policies.
+    years : list[int]
+        Analysis years. Level rows produced for each year; delta rows for
+        each consecutive pair.
+    n_boot : int
+        Bootstrap replicates. Default 5,000.
+    seed : int
+        np.random.default_rng seed.
+
+    Returns
+    -------
+    pd.DataFrame
+        Rows for level (per year) and delta (per year pair):
+        kind, year / year_pair, n_tracts, P90_P50, P95_P50, se, ci_lo, ci_hi,
+        p_value_one_sided (NaN for level rows), p_value_two_sided (NaN for level).
+        Persisted to fiar_concentration_full_sample.csv.
+    """
+    rng  = np.random.default_rng(seed)
+    rows = []
+
+    # ── per-year level bootstrap ──────────────────────────────────────────
+    print(f"\n--- CONCENTRATION RATIOS (full cross-section, {n_boot:,} bootstraps) ---")
+    year_data: dict[int, tuple[np.ndarray, np.ndarray]] = {}
+    for year in years:
+        df   = df_fiar_by_year[year]
+        fiar = df["FIAR_median"].to_numpy(dtype=float)
+        wts  = df["n_policies"].to_numpy(dtype=float)
+        n    = len(df)
+        year_data[year] = (fiar, wts)
+
+        p50, p90, p95 = policy_weighted_quantiles(fiar, wts, [50, 90, 95])
+        pt90, pt95 = p90 / p50, p95 / p50
+
+        boot90 = np.empty(n_boot)
+        boot95 = np.empty(n_boot)
+        for b in range(n_boot):
+            idx = rng.integers(0, n, size=n)
+            b50, b90, b95 = policy_weighted_quantiles(fiar[idx], wts[idx], [50, 90, 95])
+            boot90[b] = b90 / b50
+            boot95[b] = b95 / b50
+
+        lo90, hi90 = np.percentile(boot90, [2.5, 97.5])
+        lo95, hi95 = np.percentile(boot95, [2.5, 97.5])
+
+        rows.append({
+            "kind":               "level",
+            "year":               year,
+            "year_pair":          float("nan"),
+            "n_tracts":           n,
+            "P90_P50":            round(pt90, 4),
+            "se_P90_P50":         round(float(np.std(boot90)), 4),
+            "ci_lo_P90_P50":      round(float(lo90), 4),
+            "ci_hi_P90_P50":      round(float(hi90), 4),
+            "P95_P50":            round(pt95, 4),
+            "se_P95_P50":         round(float(np.std(boot95)), 4),
+            "ci_lo_P95_P50":      round(float(lo95), 4),
+            "ci_hi_P95_P50":      round(float(hi95), 4),
+            "p_value_one_sided":  float("nan"),
+            "p_value_two_sided":  float("nan"),
+        })
+        print(f"  [{year}] n={n:,}  "
+              f"P90/P50={pt90:.4f} [{lo90:.4f},{hi90:.4f}]  "
+              f"P95/P50={pt95:.4f} [{lo95:.4f},{hi95:.4f}]")
+
+    # ── cross-year delta bootstrap (unpaired) ─────────────────────────────
+    for y0, y1 in zip(years[:-1], years[1:]):
+        fiar0, wts0 = year_data[y0]
+        fiar1, wts1 = year_data[y1]
+        n0, n1 = len(fiar0), len(fiar1)
+
+        p50_0, p90_0, p95_0 = policy_weighted_quantiles(fiar0, wts0, [50, 90, 95])
+        p50_1, p90_1, p95_1 = policy_weighted_quantiles(fiar1, wts1, [50, 90, 95])
+        pt_d90 = (p90_1 / p50_1) - (p90_0 / p50_0)
+        pt_d95 = (p95_1 / p50_1) - (p95_0 / p50_0)
+
+        rng2 = np.random.default_rng(seed + 99)
+        boot_d90 = np.empty(n_boot)
+        boot_d95 = np.empty(n_boot)
+        for b in range(n_boot):
+            idx0 = rng2.integers(0, n0, size=n0)
+            idx1 = rng2.integers(0, n1, size=n1)
+            b50_0, b90_0, b95_0 = policy_weighted_quantiles(fiar0[idx0], wts0[idx0], [50, 90, 95])
+            b50_1, b90_1, b95_1 = policy_weighted_quantiles(fiar1[idx1], wts1[idx1], [50, 90, 95])
+            boot_d90[b] = (b90_1 / b50_1) - (b90_0 / b50_0)
+            boot_d95[b] = (b95_1 / b50_1) - (b95_0 / b50_0)
+
+        lo_d90, hi_d90 = np.percentile(boot_d90, [2.5, 97.5])
+        lo_d95, hi_d95 = np.percentile(boot_d95, [2.5, 97.5])
+        # one-sided H0: Δ ≤ 0 (no increase in concentration)
+        p1_d90 = float((boot_d90 <= 0).mean())
+        p1_d95 = float((boot_d95 <= 0).mean())
+        p2_d90 = float(min(2 * min((boot_d90 <= 0).mean(), (boot_d90 >= 0).mean()), 1.0))
+        p2_d95 = float(min(2 * min((boot_d95 <= 0).mean(), (boot_d95 >= 0).mean()), 1.0))
+
+        rows.append({
+            "kind":               "delta",
+            "year":               float("nan"),
+            "year_pair":          f"{y0}-{y1}",
+            "n_tracts":           f"{n0}/{n1}",
+            "P90_P50":            round(float(pt_d90), 4),
+            "se_P90_P50":         round(float(np.std(boot_d90)), 4),
+            "ci_lo_P90_P50":      round(float(lo_d90), 4),
+            "ci_hi_P90_P50":      round(float(hi_d90), 4),
+            "P95_P50":            round(float(pt_d95), 4),
+            "se_P95_P50":         round(float(np.std(boot_d95)), 4),
+            "ci_lo_P95_P50":      round(float(lo_d95), 4),
+            "ci_hi_P95_P50":      round(float(hi_d95), 4),
+            "p_value_one_sided":  round(min(p1_d90, p1_d95), 4),
+            "p_value_two_sided":  round(min(p2_d90, p2_d95), 4),
+        })
+        print(f"  [{y0}→{y1}] UNPAIRED full-sample delta:  "
+              f"dP90/P50={pt_d90:+.4f} [{lo_d90:+.4f},{hi_d90:+.4f}] "
+              f"p_one={p1_d90:.4f} p_two={p2_d90:.4f}  |  "
+              f"dP95/P50={pt_d95:+.4f} [{lo_d95:+.4f},{hi_d95:+.4f}] "
+              f"p_one={p1_d95:.4f} p_two={p2_d95:.4f}")
 
     return pd.DataFrame(rows)
 
@@ -1722,9 +2275,12 @@ def test_fl_az_rank_gap(
     Returns
     -------
     pd.DataFrame
-        One row per year: FL/AZ n_tracts and median_rank, the point-estimate
-        gap, bootstrap SE, 95% percentile CI, and a two-sided bootstrap
-        p-value. Persisted to fiar_h2_fl_az_rank_test.csv.
+        One row per year: FL/AZ n_tracts and two versions of the gap test —
+        (a) equal-tract-weighted median of per-tract national ranks (CBO-
+        comparable; columns: median_rank_FL/AZ, gap_FL_minus_AZ, ci_lo/hi,
+        p_value) and (b) policy-weighted median of the same ranks (consistent
+        with how the national rank distribution itself is constructed; columns
+        prefixed pw_). Persisted to fiar_h2_fl_az_rank_test.csv.
     """
     rng = np.random.default_rng(seed)
     rows = []
@@ -1737,9 +2293,16 @@ def test_fl_az_rank_gap(
             df["FIAR_median"].to_numpy(dtype=float),
             df["n_policies"].to_numpy(dtype=float),
         )
-        fl_ranks = ranks[(df["propertyState"] == "FL").to_numpy() & np.isfinite(ranks)]
-        az_ranks = ranks[(df["propertyState"] == "AZ").to_numpy() & np.isfinite(ranks)]
+        # Equal-tract-weighted (CBO-comparable): "where does the median TRACT
+        # in FL/AZ sit nationally?" — consistent with compute_state_rank_summary.
+        fl_mask  = (df["propertyState"] == "FL").to_numpy() & np.isfinite(ranks)
+        az_mask  = (df["propertyState"] == "AZ").to_numpy() & np.isfinite(ranks)
+        fl_ranks = ranks[fl_mask]
+        az_ranks = ranks[az_mask]
+        fl_wts   = df["n_policies"].to_numpy(dtype=float)[fl_mask]
+        az_wts   = df["n_policies"].to_numpy(dtype=float)[az_mask]
 
+        # Equal-tract-weighted gap and bootstrap
         gap_point = float(np.median(fl_ranks) - np.median(az_ranks))
         boot_gap  = np.empty(n_boot)
         for b in range(n_boot):
@@ -1750,21 +2313,51 @@ def test_fl_az_rank_gap(
         lo, hi = np.percentile(boot_gap, [2.5, 97.5])
         p_val  = min(2 * min((boot_gap <= 0).mean(), (boot_gap >= 0).mean()), 1.0)
 
+        # Policy-weighted gap: "where does the median POLICY in FL/AZ sit
+        # nationally?" — consistent with how policy_weighted_rank() builds the
+        # national distribution; gives less weight to low-policy rescued tracts.
+        pw_fl_med = policy_weighted_quantiles(fl_ranks, fl_wts, [50])[0]
+        pw_az_med = policy_weighted_quantiles(az_ranks, az_wts, [50])[0]
+        pw_gap_point = float(pw_fl_med - pw_az_med)
+        pw_boot_gap  = np.empty(n_boot)
+        rng2 = np.random.default_rng(seed + 1)  # separate seed so pw bootstrap is reproducible
+        for b in range(n_boot):
+            fl_idx = rng2.integers(0, len(fl_ranks), size=len(fl_ranks))
+            az_idx = rng2.integers(0, len(az_ranks), size=len(az_ranks))
+            pw_boot_gap[b] = (
+                policy_weighted_quantiles(fl_ranks[fl_idx], fl_wts[fl_idx], [50])[0]
+                - policy_weighted_quantiles(az_ranks[az_idx], az_wts[az_idx], [50])[0]
+            )
+        pw_lo, pw_hi = np.percentile(pw_boot_gap, [2.5, 97.5])
+        pw_p_val     = min(2 * min((pw_boot_gap <= 0).mean(), (pw_boot_gap >= 0).mean()), 1.0)
+
         rows.append({
-            "year":            year,
-            "n_tracts_FL":     len(fl_ranks),
-            "n_tracts_AZ":     len(az_ranks),
-            "median_rank_FL":  round(float(np.median(fl_ranks)), 2),
-            "median_rank_AZ":  round(float(np.median(az_ranks)), 2),
-            "gap_FL_minus_AZ": round(gap_point, 2),
-            "se_gap":          round(float(np.std(boot_gap)), 2),
-            "ci_lo":           round(float(lo), 2),
-            "ci_hi":           round(float(hi), 2),
-            "p_value":         round(float(p_val), 4),
+            "year":               year,
+            "n_tracts_FL":        len(fl_ranks),
+            "n_tracts_AZ":        len(az_ranks),
+            # equal-tract-weighted (CBO-comparable)
+            "median_rank_FL":     round(float(np.median(fl_ranks)), 2),
+            "median_rank_AZ":     round(float(np.median(az_ranks)), 2),
+            "gap_FL_minus_AZ":    round(gap_point, 2),
+            "se_gap":             round(float(np.std(boot_gap)), 2),
+            "ci_lo":              round(float(lo), 2),
+            "ci_hi":              round(float(hi), 2),
+            "p_value":            round(float(p_val), 4),
+            # policy-weighted (consistent with national rank construction)
+            "pw_median_rank_FL":  round(float(pw_fl_med), 2),
+            "pw_median_rank_AZ":  round(float(pw_az_med), 2),
+            "pw_gap_FL_minus_AZ": round(pw_gap_point, 2),
+            "pw_se_gap":          round(float(np.std(pw_boot_gap)), 2),
+            "pw_ci_lo":           round(float(pw_lo), 2),
+            "pw_ci_hi":           round(float(pw_hi), 2),
+            "pw_p_value":         round(float(pw_p_val), 4),
         })
-        print(f"  [{year}] FL median rank={np.median(fl_ranks):.1f} (n={len(fl_ranks):,})  "
-              f"AZ median rank={np.median(az_ranks):.1f} (n={len(az_ranks):,})  "
+        print(f"  [{year}] equal-tract-weighted:  "
+              f"FL rank={np.median(fl_ranks):.1f}  AZ rank={np.median(az_ranks):.1f}  "
               f"gap={gap_point:+.2f} [{lo:+.2f},{hi:+.2f}] p={p_val:.4f}")
+        print(f"  [{year}] policy-weighted:        "
+              f"FL rank={pw_fl_med:.1f}  AZ rank={pw_az_med:.1f}  "
+              f"gap={pw_gap_point:+.2f} [{pw_lo:+.2f},{pw_hi:+.2f}] p={pw_p_val:.4f}")
 
     return pd.DataFrame(rows)
 
@@ -1965,6 +2558,9 @@ def test_benchmark_comparison(
         ci_hi = float(np.percentile(boot, 97.5))
         has_benchmark = np.isfinite(benchmark)
         p_one = round(_one_sided_p(boot, benchmark), 4) if has_benchmark else float("nan")
+        # Two-sided p: probability that the statistic differs from the benchmark
+        # by at least as much as observed, in either direction.
+        p_two = round(min(2 * p_one, 1.0), 4) if has_benchmark else float("nan")
         in_ci = _benchmark_in_ci(ci_lo, ci_hi, benchmark) if has_benchmark else float("nan")
         rows.append({
             "metric":              metric,
@@ -1976,6 +2572,7 @@ def test_benchmark_comparison(
             "ci_hi":               round(ci_hi, 6 if has_benchmark else 4),
             "benchmark_in_ci":     in_ci,
             "p_value_one_sided":   p_one,
+            "p_value_two_sided":   p_two,
         })
 
         if has_benchmark:
@@ -1984,7 +2581,7 @@ def test_benchmark_comparison(
             print(f"    point estimate = {point:.4f}  ({100*point:.2f}%)")
             print(f"    95% CI         = [{ci_lo:.4f}, {ci_hi:.4f}]")
             print(f"    benchmark      = {benchmark:.4f}  ({100*benchmark:.1f}%)")
-            print(f"    → {verdict}  (p_one_sided={p_one:.4f})")
+            print(f"    → {verdict}  (p_one_sided={p_one:.4f}  p_two_sided={p_two:.4f})")
         else:
             label = "upper-tail concentration (no published benchmark)"
             print(f"\n  {metric} [{label}]:")
@@ -2236,9 +2833,12 @@ def main() -> None:
         # Step D: ACS inner join and FIAR computation
         # ------------------------------------------------------------------
         print("\nStep D — ACS join and FIAR computation...")
-        acs_path     = os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=year))
-        raw_acs_path = os.path.join(raw_dir, ACS_RAW_INCOME_FILENAME_TMPL.format(year=year))
-        df_fiar, df_unmatched = compute_fiar(df_tract, acs_path, raw_acs_path, year, attrition_log)
+        acs_path       = os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=year))
+        raw_acs_path   = os.path.join(raw_dir, ACS_RAW_INCOME_FILENAME_TMPL.format(year=year))
+        crosswalk_path = os.path.join(raw_dir, CROSSWALK_FILENAME)
+        df_fiar, df_unmatched = compute_fiar(
+            df_tract, acs_path, raw_acs_path, year, attrition_log, crosswalk_path
+        )
         unmatched_rows.append(df_unmatched)
 
         # Print attrition report covering Steps C and D together
@@ -2358,6 +2958,12 @@ def main() -> None:
         df_boot.to_csv(boot_path, index=False)
         print(f"\nSaved bootstrap significance test to {FIAR_PANEL_DISPERSION_BOOTSTRAP_FILENAME}")
 
+    # Full cross-section concentration bootstrap (per year + cross-year unpaired)
+    df_conc = bootstrap_concentration_full_sample(df_fiar_by_year, YEARS)
+    conc_path = os.path.join(proc_dir, FIAR_CONCENTRATION_FULL_FILENAME)
+    df_conc.to_csv(conc_path, index=False)
+    print(f"\nSaved full-sample concentration ratios to {FIAR_CONCENTRATION_FULL_FILENAME}")
+
     # ------------------------------------------------------------------
     # Step H: FL vs AZ rank gap and 51-state NRI-EAL correlation (H2)
     # ------------------------------------------------------------------
@@ -2438,6 +3044,21 @@ def main() -> None:
     print(f"\nSaved building-only robustness table to {FIAR_BUILDING_ONLY_FILENAME}")
 
     # ------------------------------------------------------------------
+    # Robustness 3: stricter minimum-policies threshold (CBO analog)
+    # ------------------------------------------------------------------
+    print(f"\n{'=' * 70}")
+    print(f"Robustness 3 — min-policies threshold = {ROBUSTNESS3_MIN_POLICIES} (CBO analog)")
+    print(f"{'=' * 70}")
+    df_rob3 = compute_min_policies_robustness(
+        df_tracts_by_year, proc_dir, YEARS, df_fiar_by_year,
+        min_policies_rob=ROBUSTNESS3_MIN_POLICIES,
+        main_min_policies=MIN_POLICIES_PER_TRACT,
+    )
+    rob3_path = os.path.join(proc_dir, FIAR_ROBUSTNESS_MINPOL_FILENAME)
+    df_rob3.to_csv(rob3_path, index=False)
+    print(f"\nSaved min-policies robustness table to {FIAR_ROBUSTNESS_MINPOL_FILENAME}")
+
+    # ------------------------------------------------------------------
     # RQ summary: consolidate the three RQ clauses (distribution, benchmark
     # comparison, FL/AZ location) for the "fully implemented" year into one
     # block, pulling from results already computed above — no new analysis.
@@ -2459,10 +3080,13 @@ def main() -> None:
                         else "benchmark outside 95% CI" if in_ci is False
                         else "")
             sig = "significant" if r["p_value_one_sided"] < 0.05 else "not significant"
+            p1 = r["p_value_one_sided"]
+            p2 = r.get("p_value_two_sided", float("nan"))
+            p2_str = f"  p_two={p2:.4f}" if np.isfinite(p2) else ""
             print(f"     {r['metric']:<16} {r['point_estimate']:.4f}  "
                   f"95%CI=[{r['ci_lo']:.4f},{r['ci_hi']:.4f}]  "
                   f"benchmark={r['benchmark']:.4f}  [{ci_label}]  "
-                  f"({sig}, p={r['p_value_one_sided']:.4f})")
+                  f"({sig}, p_one={p1:.4f}{p2_str})")
         else:
             print(f"     {r['metric']:<16} {r['point_estimate']:.4f}  "
                   f"95%CI=[{r['ci_lo']:.4f},{r['ci_hi']:.4f}]  "
@@ -2476,8 +3100,61 @@ def main() -> None:
         print(f"     {r['state_abbr']}: median national rank = {r['median_rank']:.1f} "
               f"(n_tracts={int(r['n_tracts']):,})")
     flaz_row = df_flaz[df_flaz["year"] == rq_year].iloc[0]
-    print(f"     Gap (FL - AZ) = {flaz_row['gap_FL_minus_AZ']:+.2f}  "
+    print(f"     Gap (FL - AZ) equal-tract-wt = {flaz_row['gap_FL_minus_AZ']:+.2f}  "
           f"[{flaz_row['ci_lo']:+.2f}, {flaz_row['ci_hi']:+.2f}]  p={flaz_row['p_value']:.4f}")
+    print(f"     Gap (FL - AZ) policy-wt      = {flaz_row['pw_gap_FL_minus_AZ']:+.2f}  "
+          f"[{flaz_row['pw_ci_lo']:+.2f}, {flaz_row['pw_ci_hi']:+.2f}]  p={flaz_row['pw_p_value']:.4f}")
+
+    # ------------------------------------------------------------------
+    # Cross-year real-terms premium comparison
+    # Converts each year's policy-weighted median premium to a common price
+    # level (most recent analysis year's dollars) using BLS CPI-U annual
+    # averages (Series CUUR0000SA0, All Urban Consumers, All Items,
+    # 1982–84=100).  Source: https://www.bls.gov/cpi/data.htm (accessed
+    # 2026-06-25).  ACS 5-year income estimates are already expressed in
+    # the final survey year's dollars (CPI-U-RS adjusted within each
+    # vintage), so no income adjustment is needed — the FIAR ratio is
+    # inflation-neutral by construction within each year.
+    # ------------------------------------------------------------------
+    if len(YEARS) >= 2 and all(y in CPI_U for y in YEARS):
+        ref_year = max(YEARS)           # express everything in ref_year dollars
+        cpi_ref  = CPI_U[ref_year]
+
+        print(f"\n{'=' * 70}")
+        print(f"Cross-year real-terms premium comparison (in {ref_year} dollars)")
+        print(f"{'=' * 70}")
+        print(f"  CPI-U reference: BLS Series CUUR0000SA0, All Urban Consumers, "
+              f"All Items (1982–84=100)")
+        print(f"  CPI-U values used: " +
+              ", ".join(f"{y}={CPI_U[y]:.3f}" for y in sorted(YEARS)))
+
+        pw_premiums: dict[int, float] = {}
+        for year in YEARS:
+            df_y = df_fiar_by_year[year].copy()
+            if "median_premium" not in df_y.columns or "n_policies" not in df_y.columns:
+                print(f"  {year}: median_premium or n_policies column missing — skipped")
+                continue
+            df_y = df_y.dropna(subset=["median_premium", "n_policies"])
+            total_pol = df_y["n_policies"].sum()
+            if total_pol == 0:
+                continue
+            pw_med = float((df_y["median_premium"] * df_y["n_policies"]).sum() / total_pol)
+            pw_premiums[year] = pw_med
+
+        for year in sorted(pw_premiums):
+            nominal      = pw_premiums[year]
+            real_in_ref  = nominal * (cpi_ref / CPI_U[year])
+            tag = " ← reference" if year == ref_year else ""
+            print(f"  {year}:  nominal = ${nominal:,.2f}  |  "
+                  f"real ({ref_year}$) = ${real_in_ref:,.2f}{tag}")
+
+        if len(pw_premiums) == 2:
+            y0, y1 = sorted(pw_premiums)
+            real0 = pw_premiums[y0] * (cpi_ref / CPI_U[y0])
+            real1 = pw_premiums[y1] * (cpi_ref / CPI_U[y1])
+            change_pct = 100 * (real1 - real0) / real0 if real0 else float("nan")
+            direction  = "increase" if real1 > real0 else "decrease"
+            print(f"\n  Real-terms change {y0}→{y1}: {change_pct:+.1f}% ({direction})")
 
     print("\nScript finished.")
 
