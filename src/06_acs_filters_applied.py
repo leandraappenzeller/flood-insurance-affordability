@@ -67,7 +67,7 @@ AttritionLog = List[Tuple[str, str, int, int]]
 
 def apply_filter(
     df: pd.DataFrame,
-    mask: pd.Series,
+    mask: "pd.Series[bool]",
     filter_id: str,
     description: str,
     attrition_log: AttritionLog,
@@ -144,10 +144,16 @@ def load_and_merge(year: int, raw_dir: str) -> pd.DataFrame:
 
 def print_attrition_report(
     attrition_log: AttritionLog,
-    n_start: int,
-    n_final: int,
+    n_start: "int | None" = None,
+    n_final: "int | None" = None,
 ) -> None:
-    """Print the full attrition report table to stdout."""
+    """Print the full attrition report table to stdout. When omitted, *n_start*/*n_final*
+    default to the log's own first pre-filter count and last remaining count, so the
+    table is internally consistent by construction."""
+    if n_start is None:
+        n_start = (attrition_log[0][2] + attrition_log[0][3]) if attrition_log else 0
+    if n_final is None:
+        n_final = attrition_log[-1][3] if attrition_log else n_start
     w = 100
     print(f"\n{'=' * w}")
     print(f"{'ATTRITION REPORT':^{w}}")

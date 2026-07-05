@@ -1,5 +1,5 @@
 """
-08_TRACT_VINTAGE_CROSSWALK_CHECK.PY — Verify the "vintage mismatch" category
+DIAG_VINTAGE_CROSSWALK_CHECK.PY — Verify the "vintage mismatch" category
 against the Census Bureau's own 2020-to-2010 tract relationship file
 ==============================================================================
 INPUT:  data/processed/fiar_unmatched_tracts.csv          (07_fiar.py, Step D)

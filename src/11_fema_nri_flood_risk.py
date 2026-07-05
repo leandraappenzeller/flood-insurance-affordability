@@ -1,5 +1,5 @@
 """
-13_FEMA_NRI_FLOOD_RISK.PY — FEMA flood risk by state (National Risk Index)
+11_FEMA_NRI_FLOOD_RISK.PY — FEMA flood risk by state (National Risk Index)
 ==============================================================================
 INPUT:  data/raw/NRI_Table_CensusTracts.csv  (FEMA National Risk Index,
         Census Tract table — downloaded manually, see NRI_SOURCE_URL below;
@@ -15,7 +15,7 @@ expected to lose about $X/year to coastal and inland flooding").
 
 Covers the 51 standard analysis states: the 50 US states + Washington DC.
 US territories (Puerto Rico, Guam, the Virgin Islands, etc.) are excluded —
-same state list as 14_nfip_flood_risk_distribution.py::US_STATES_AND_DC.
+same state list as 12_nfip_flood_risk_distribution.py::US_STATES_AND_DC.
 
 The three hazards counted as "flooding" here:
   CFLD = Coastal Flooding — flooding from the ocean / storm surge
@@ -84,7 +84,7 @@ FLOOD_HAZARDS: dict[str, str] = {
 # --- STATES OF INTEREST ---
 # List one, two, or any number of USPS state abbreviations below — their
 # flood risk profile is printed to the console (see get_state_flood_risk
-# further down). Same pattern as 14_nfip_flood_risk_distribution.py.
+# further down). Same pattern as 12_nfip_flood_risk_distribution.py.
 STATES_OF_INTEREST: list[str] = ["FL", "AZ"]
 
 print("Script started.")

@@ -80,6 +80,7 @@ def load_and_filter(nfip_path: str, output_path: str) -> int:
         totalContentsInsuranceCoverage,
         buildingReplacementCost,
         buildingDeductibleCode,
+        contentsDeductibleCode,
 
         -- Temporal
         cancellationDateOfFloodPolicy,

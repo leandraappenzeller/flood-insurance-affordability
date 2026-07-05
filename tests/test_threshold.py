@@ -1,8 +1,8 @@
 """
-tests/test_threshold.py — Unit tests for src/12_threshold_reg.py
+tests/test_threshold.py — Unit tests for src/10_threshold_reg.py
 ==================================================================
 Imports the real module by file path (importlib) rather than re-implementing
-its functions locally: 12_threshold_reg.py's digit-prefixed filename isn't a
+its functions locally: 10_threshold_reg.py's digit-prefixed filename isn't a
 valid Python module name, and the codebase's usual convention for that
 constraint (see test_fiar.py's _policy_weighted_quantiles, _inner_join_with_log)
 is to keep a local copy of the function under test. The Hansen (2000)/(1996)
@@ -25,7 +25,7 @@ import pytest
 from conftest import make_policy, make_df
 
 _MODULE_PATH = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "12_threshold_reg.py"
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "10_threshold_reg.py"
 )
 _spec = importlib.util.spec_from_file_location("threshold_reg", _MODULE_PATH)
 assert _spec is not None and _spec.loader is not None
@@ -702,7 +702,11 @@ class TestAggregateOutcomeYear:
         assert len(out) == 1
         row = out.iloc[0]
         assert row["n_policies"] == 2
-        assert row["mean_coverage"] == pytest.approx(150_000.0)
+        # Headline mean_coverage is TOTAL (building + contents); make_policy
+        # defaults contents to 50_000, so ((200k+50k)+(100k+50k))/2 = 200_000.
+        assert row["mean_coverage"] == pytest.approx(200_000.0)
+        # Building-only sensitivity: (200k + 100k)/2 = 150_000.
+        assert row["mean_coverage_building"] == pytest.approx(150_000.0)
         assert row["mean_deductible"] == pytest.approx((2_000.0 + 1_000.0) / 2)
         assert row["sfha_share"] == pytest.approx(0.5)     # one A-prefixed, one X
         assert row["prefirm_share"] == pytest.approx(0.5)  # one pre-FIRM, one post-FIRM

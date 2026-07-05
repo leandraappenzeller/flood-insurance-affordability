@@ -1,5 +1,5 @@
 """
-12_THRESHOLD_REG.PY — Endogenous burden-threshold estimation (Hansen 2000)
+10_THRESHOLD_REG.PY — Endogenous burden-threshold estimation (Hansen 2000)
 ==========================================================================
 INPUT:  data/processed/fiar_tract_{YEAR}.parquet      (07_fiar.py, Step D)
         data/processed/nfip_sfh_analysis.parquet      (03_nfip_filters_applied.py)
@@ -12,6 +12,9 @@ OUTPUT: data/processed/threshold_estimates.csv  (one row per outcome/scope/
         data/processed/threshold_hbs.csv
         data/processed/threshold_external_comparison.csv
         data/processed/threshold_income_tercile_interaction.csv
+        data/processed/threshold_regime_panel.parquet  (per-tract FIAR/CER/
+        fitted for the primary-scope CER fit -- feeds 14_figures.py's
+        "level shift, not slope acceleration" regime plot)
         output/figures/threshold_lr_{outcome}.png / .pdf
 
 Geographic scope is configurable at the top of the script (see the CONFIRM
@@ -112,10 +115,14 @@ Steps
      BASELINE_YEAR and OUTCOME_YEARS[1]. CER is built as
      (n_0 - n_1)/n_0 with n_1 LEFT-JOINED from the later year so a tract with
      ZERO later-year policies (full market exit) gets CER=1.0, not dropped.
-     CDI/DII are conditional on survival (n_1 > 0); the selection this
-     implies is reported explicitly. A re-geocoding safeguard sample for CER
-     flags tracts whose large swing is offset by an opposite swing elsewhere
-     in the same county (see flag_regeocoding_risk()).
+     CDI (headline = total building+contents coverage decline, matching 08's
+     COVERAGE_SCOPE="total"; CDI_building and CDI_ratio are sensitivities) and
+     DII are conditional on survival (n_1 > 0); the selection this implies is
+     reported explicitly. Outcomes are aggregated on 07's raw-censusTract keys
+     (NOT 08's 2010->2020 area allocation, which would desync the outcome
+     denominators from the FIAR weight -- see assemble_outcomes()). A re-
+     geocoding safeguard sample for CER flags tracts whose large swing is offset
+     by an opposite swing elsewhere in the same county (flag_regeocoding_risk()).
 
   C  build_controls()
      Homeownership rate and poverty rate from acs_analysis_{BASELINE_YEAR}
@@ -288,6 +295,7 @@ THRESHOLD_LR_SEQ_FILENAME_TMPL = "threshold_lr_sequence_{outcome}.csv"
 THRESHOLD_HBS_FILENAME = "threshold_hbs.csv"
 THRESHOLD_EXTERNAL_COMPARISON_FILENAME = "threshold_external_comparison.csv"
 THRESHOLD_INCOME_TERCILE_FILENAME = "threshold_income_tercile_interaction.csv"
+THRESHOLD_REGIME_PANEL_FILENAME = "threshold_regime_panel.parquet"
 
 AttritionLog = List[Tuple[str, str, int, int]]
 Scope = Union[str, List[str]]
@@ -432,12 +440,17 @@ def apply_filter(
 
 def print_attrition_report(
     attrition_log: AttritionLog,
-    n_start: int,
-    n_final: int,
+    n_start: "int | None" = None,
+    n_final: "int | None" = None,
     unit: str = "tracts",
 ) -> None:
-    """Print the full attrition report table to stdout. Copy of 07_fiar.py's
-    print_attrition_report()."""
+    """Print the full attrition report table to stdout. Copy of 07_fiar.py's; when
+    omitted, n_start/n_final default to the log's own first pre-filter count and last
+    remaining count, so the table is internally consistent by construction."""
+    if n_start is None:
+        n_start = (attrition_log[0][2] + attrition_log[0][3]) if attrition_log else 0
+    if n_final is None:
+        n_final = attrition_log[-1][3] if attrition_log else n_start
     w = 100
     print(f"\n{'=' * w}")
     print(f"{'ATTRITION REPORT':^{w}}")
@@ -1275,9 +1288,9 @@ def run_hansen_analysis(
     if fixed_gamma is not None:
         tau_hat = fixed_gamma
         fit = fit_regime_wls(y, q, X, w_eff, tau_hat, spec)
-        for k in ["tau_hat", "ci_lo_robust", "ci_hi_robust", "ci_lo_homosk", "ci_hi_homosk",
-                  "eta_hat_sq", "supF", "p_homosk", "supLM", "p_robust_cluster", "p_robust_iid"]:
-            row[k] = float("nan")
+        for field in ["tau_hat", "ci_lo_robust", "ci_hi_robust", "ci_lo_homosk", "ci_hi_homosk",
+                      "eta_hat_sq", "supF", "p_homosk", "supLM", "p_robust_cluster", "p_robust_iid"]:
+            row[field] = float("nan")
         row["tau_hat"] = tau_hat
         grid_out, lr_out = None, None
     else:
@@ -1396,13 +1409,19 @@ def aggregate_outcome_year(
     *year*, using the SAME in-force filter as 07_fiar.py's aggregate_year()
     (policyEffectiveDate <= 'Y-12-31' AND policyTerminationDate >= 'Y-01-01').
 
-    Building coverage uses totalBuildingInsuranceCoverage (the real column
-    name -- NOT "buildingCoverage"). The coverage/replacement-cost ratio
-    excludes policies with NULL/non-positive buildingReplacementCost
-    (19.5% NULL in this file -- verified 2026-06-22) from that ratio only;
-    it does not affect the primary CDI built on raw coverage. Deductible
-    codes map through DEDUCTIBLE_USD; NULL codes (0.14% -- verified
-    2026-06-22) are excluded from the deductible average only.
+    Coverage is measured two ways. The HEADLINE mean_coverage is per-policy
+    TOTAL coverage = totalBuildingInsuranceCoverage + contents (NULL contents
+    -> 0), matching 08_CER_CDI_DII_Indicators.py's COVERAGE_SCOPE="total"
+    headline so CDI is the SAME estimand in both scripts; contents is already
+    capped at $100k upstream (03_ Filter 7), so no cap is re-applied here.
+    mean_coverage_building (totalBuildingInsuranceCoverage only -- the real
+    column name, NOT "buildingCoverage") is carried alongside as the CDI
+    building-only sensitivity variant (== 08's COVERAGE_SCOPE="building").
+    The coverage/replacement-cost ratio excludes policies with NULL/non-
+    positive buildingReplacementCost (19.5% NULL in this file -- verified
+    2026-06-22) from that ratio only. Deductible codes map through
+    DEDUCTIBLE_USD; NULL codes (0.14% -- verified 2026-06-22) are excluded
+    from the deductible average only.
 
     Parameters
     ----------
@@ -1418,9 +1437,9 @@ def aggregate_outcome_year(
     Returns
     -------
     pd.DataFrame
-        One row per tract with fips11, n_policies, mean_coverage,
-        mean_coverage_ratio, mean_deductible, and (if include_controls)
-        sfha_share, prefirm_share.
+        One row per tract with fips11, n_policies, mean_coverage (total),
+        mean_coverage_building, mean_coverage_ratio, mean_deductible, and (if
+        include_controls) sfha_share, prefirm_share.
     """
     deductible_case_sql = "CASE " + " ".join(
         f"WHEN buildingDeductibleCode = '{code}' THEN {amt}" for code, amt in DEDUCTIBLE_USD.items()
@@ -1437,7 +1456,9 @@ def aggregate_outcome_year(
     SELECT
         censusTract AS fips11,
         COUNT(*) AS n_policies,
-        AVG(totalBuildingInsuranceCoverage) AS mean_coverage,
+        AVG(totalBuildingInsuranceCoverage
+            + COALESCE(totalContentsInsuranceCoverage, 0)) AS mean_coverage,
+        AVG(totalBuildingInsuranceCoverage)               AS mean_coverage_building,
         AVG(CASE WHEN buildingReplacementCost > 0
                  THEN totalBuildingInsuranceCoverage * 1.0 / buildingReplacementCost
                  ELSE NULL END) AS mean_coverage_ratio,
@@ -1488,8 +1509,10 @@ def assemble_outcomes(
     df_base: pd.DataFrame, con: duckdb.DuckDBPyConnection, nfip_path: str,
 ) -> Tuple[pd.DataFrame, AttritionLog]:
     """
-    Step B: build CER (extensive margin, full-exit tracts retained), CDI and
-    its coverage/replacement-cost-ratio robustness variant, and DII
+    Step B: build CER (extensive margin, full-exit tracts retained), CDI
+    (headline = total building+contents coverage decline, matching 08's
+    COVERAGE_SCOPE="total") with its building-only (CDI_building) and
+    coverage/replacement-cost-ratio (CDI_ratio) robustness variants, and DII
     (intensive margins, conditional on survival in both years -- selection
     explicitly logged) on top of *df_base*.
 
@@ -1509,8 +1532,31 @@ def assemble_outcomes(
         boolean "regeocode_flag" column (Section 3.5).
     """
     y0, y1 = OUTCOME_YEARS
-    assert y0 == BASELINE_YEAR, "OUTCOME_YEARS[0] must equal BASELINE_YEAR for this script's CER construction"
+    if y0 != BASELINE_YEAR:
+        raise ValueError("OUTCOME_YEARS[0] must equal BASELINE_YEAR for this script's CER construction")
 
+    # --- Tract vintage / geography anchor (deliberately 07-consistent, NOT 09) ---
+    # 10's analysis universe IS 07_fiar.py's fiar_tract panel: tracts keyed by
+    # the RAW NFIP censusTract code -- 2020-native codes PLUS the retired-2010
+    # codes 07 kept and income-rescued via the 2020<->2010 crosswalk
+    # (rescue_vintage_tracts()). The threshold variable q (FIAR_median) and the
+    # regression weight w (n_policies) both live on those raw-code keys, so the
+    # outcome aggregates below are built on the SAME raw censusTract basis for
+    # BOTH years -- a tract's later-year count then lines up with its own
+    # baseline count and its FIAR weight.
+    #
+    # This intentionally does NOT replicate 08_CER_CDI_DII_Indicators.py's
+    # 2010->2020 AREALAND area-allocation. 09 harmonises onto a pure 2020 tract
+    # universe (retired codes dissolve into fractional successors), which is
+    # right for 08's standalone panel but here would DESYNC the CER/CDI/DII
+    # denominators from the FIAR weight w (defined on 07's raw-code keys): a
+    # tract's outcome denominator and its regression weight would stop being the
+    # same number. FEMA's codes are stable across 2023/2024 (07's
+    # verify_vintage_orphan_hypothesis() confirms the same retired IDs recur in
+    # both years), so a raw-code year-over-year difference is already vintage-
+    # consistent; genuine within-county re-geocoding is the residual risk, caught
+    # by regeocode_flag below -- 10's targeted substitute for 08's blanket
+    # allocation.
     agg_base = aggregate_outcome_year(con, nfip_path, y0, include_controls=True)
     agg_later = aggregate_outcome_year(con, nfip_path, y1, include_controls=False)
 
@@ -1533,7 +1579,11 @@ def assemble_outcomes(
     df["CER"] = (df["n_policies"] - df["n_policies_y1"]) / df["n_policies"]
     df["regeocode_flag"] = flag_regeocoding_risk(df)
 
+    # CDI headline = TOTAL (building+contents) coverage decline (09-consistent);
+    # CDI_building (building-only) and CDI_ratio (coverage/replacement-cost) are
+    # sensitivity variants. All three: positive = coverage fell.
     df["CDI"] = (df["mean_coverage"] - df["mean_coverage_y1"]) / df["mean_coverage"]
+    df["CDI_building"] = (df["mean_coverage_building"] - df["mean_coverage_building_y1"]) / df["mean_coverage_building"]
     df["CDI_ratio"] = (df["mean_coverage_ratio"] - df["mean_coverage_ratio_y1"]) / df["mean_coverage_ratio"]
     df["DII"] = (df["mean_deductible_y1"] - df["mean_deductible"]) / df["mean_deductible"]
     df["intensive_margin_sample"] = df["n_policies_y1"] > 0
@@ -1888,6 +1938,38 @@ def run_threshold_analysis_for_definition(
 
     y, q, X, w, c = _arrays(df_primary, "CER")
 
+    # ------------------------------------------------------------------
+    # Export the per-tract CER regime panel for 14_figures.py's level-shift
+    # plot. One fit_regime_wls() at tau_hat_cer under SPEC_DEFAULT gives each
+    # tract its fitted CER; the figure overlays the two fitted regime lines on
+    # the policy-weighted binned CER cloud to SHOW that the discontinuity at
+    # tau_hat is a LEVEL jump (intercept) with a flatter slope above -- i.e.
+    # H3's predicted slope-steepening does not hold on the extensive margin.
+    # w_eff matches run_hansen_analysis()'s weighting, so fitted here is
+    # coefficient-consistent with the CER/full/switching_intercept row in
+    # threshold_estimates.csv the figure reads. Written once (primary FIAR
+    # definition only), so a multi-definition run cannot overwrite the headline
+    # panel with a non-headline definition.
+    if fiar_definition == FIAR_DEFINITIONS[0]:
+        w_eff_panel = w if WEIGHTING == "policy" else np.ones_like(w)
+        fit_panel = fit_regime_wls(y, q, X, w_eff_panel, tau_hat_cer, SPEC_DEFAULT)
+        regime_panel = pd.DataFrame({
+            "fips11": df_primary["fips11"].to_numpy(),
+            "propertyState": df_primary["propertyState"].to_numpy(),
+            "fiar": q,
+            "cer": y,
+            "weight": w,
+            "fitted": fit_panel["fitted"],
+            "regeocode_flag": df_primary["regeocode_flag"].to_numpy(),
+            "tau_hat": tau_hat_cer,
+            "scope": primary_label,
+            "spec": SPEC_DEFAULT,
+            "fiar_definition": fiar_definition,
+        })
+        regime_panel.to_parquet(os.path.join(proc_dir, THRESHOLD_REGIME_PANEL_FILENAME), index=False)
+        print(f"\n  Saved per-tract CER regime panel ({len(regime_panel):,} tracts) to "
+              f"{THRESHOLD_REGIME_PANEL_FILENAME} (feeds 14_figures.py's level-shift plot).")
+
     # "common_intercept" is the brief's named alternative; "fully_switching"
     # is Hansen's OWN published specification (growth.R: every coefficient,
     # including all controls, switches between regimes) -- both reported
@@ -1901,22 +1983,25 @@ def run_threshold_analysis_for_definition(
     for alt_spec in ("common_intercept", "fully_switching"):
         if alt_spec == SPEC_DEFAULT:
             continue
-        _print_result(f"spec={alt_spec}", _add(_run_primary(y, q, X, w, c, "CER", "full", WEIGHTING, spec=alt_spec),
-                                                key=f"CER_{primary_label}_{alt_spec}"))
+        row_alt = _add(
+            _run_primary(y, q, X, w, c, "CER", "full", WEIGHTING, spec=alt_spec),
+            key=f"CER_{primary_label}_{alt_spec}",
+        )
+        _print_result(f"spec={alt_spec}", row_alt)
 
     df_cer_safe = df_primary[~df_primary["regeocode_flag"]]
     y2, q2, X2, w2, c2 = _arrays(df_cer_safe, "CER")
-    _print_result("re-geocoding-safeguarded (Sec. 3.5)",
-                   _add(_run_primary(y2, q2, X2, w2, c2, "CER", "regeocode_safeguard", WEIGHTING, spec=SPEC_DEFAULT)))
+    row_safe = _add(_run_primary(y2, q2, X2, w2, c2, "CER", "regeocode_safeguard", WEIGHTING, spec=SPEC_DEFAULT))
+    _print_result("re-geocoding-safeguarded (Sec. 3.5)", row_safe)
 
-    _print_result("weighting='none' (OLS)",
-                   _add(_run_primary(y, q, X, w, c, "CER", "full", "none", spec=SPEC_DEFAULT)))
+    row_ols = _add(_run_primary(y, q, X, w, c, "CER", "full", "none", spec=SPEC_DEFAULT))
+    _print_result("weighting='none' (OLS)", row_ols)
 
     median_prefirm = df_primary["prefirm_share"].median()
     sub = df_primary[df_primary["prefirm_share"] <= median_prefirm]
     y3, q3, X3, w3, c3 = _arrays(sub, "CER")
-    _print_result("excl. above-median pre-FIRM",
-                   _add(_run_primary(y3, q3, X3, w3, c3, "CER", "excl_high_prefirm", WEIGHTING, spec=SPEC_DEFAULT)))
+    row_excl = _add(_run_primary(y3, q3, X3, w3, c3, "CER", "excl_high_prefirm", WEIGHTING, spec=SPEC_DEFAULT))
+    _print_result("excl. above-median pre-FIRM", row_excl)
 
     # ------------------------------------------------------------------
     # Step D (cont'd): CDI/DII -- imposed CER tau_hat (confirmatory) and
@@ -1928,22 +2013,25 @@ def run_threshold_analysis_for_definition(
     df_intensive = df_intensive[_scope_mask(df_intensive, PRIMARY_SCOPE)]
 
     cdi_imposed = cdi_own = dii_imposed = dii_own = None
-    for outcome_col, label in [("CDI", "CDI"), ("DII", "DII"), ("CDI_ratio", "CDI_ratio")]:
-        sub = drop_incomplete(df_intensive.copy(), [outcome_col, q_col] + CONTROL_COLS, "E", log_e)
-        y, q, X, w, c = _arrays(sub, outcome_col)
-        print(f"\n  {label}, imposed tau_hat_CER={tau_hat_cer:.4f}:")
-        row_imposed = _add(_run_primary(y, q, X, w, c, label, "imposed_tau_CER", WEIGHTING,
+    # Headline CDI (total coverage) and DII estimate their OWN tau in addition
+    # to the imposed-CER run; CDI_ratio and CDI_building are imposed-only
+    # sensitivities (they never feed the H3/Holm block, only the robustness table).
+    for col in ["CDI", "DII", "CDI_ratio", "CDI_building"]:
+        sub = drop_incomplete(df_intensive.copy(), [col, q_col] + CONTROL_COLS, "E", log_e)
+        y, q, X, w, c = _arrays(sub, col)
+        print(f"\n  {col}, imposed tau_hat_CER={tau_hat_cer:.4f}:")
+        row_imposed = _add(_run_primary(y, q, X, w, c, col, "imposed_tau_CER", WEIGHTING,
                                          spec=SPEC_DEFAULT, fixed_gamma=tau_hat_cer))
         print(f"    beta_diff={row_imposed['beta_diff']:+.4f}  p_one_sided={row_imposed['p_one_sided']:.4f}")
         row_own = None
-        if label != "CDI_ratio":
-            print(f"  {label}, own tau_hat (consistency check):")
-            row_own = _add(_run_primary(y, q, X, w, c, label, "own_tau", WEIGHTING, spec=SPEC_DEFAULT),
-                            key=f"{label}_{primary_label}")
+        if col not in ("CDI_ratio", "CDI_building"):
+            print(f"  {col}, own tau_hat (consistency check):")
+            row_own = _add(_run_primary(y, q, X, w, c, col, "own_tau", WEIGHTING, spec=SPEC_DEFAULT),
+                            key=f"{col}_{primary_label}")
             print(f"    tau_hat={row_own['tau_hat']:.4f}  CI(robust)=[{row_own['ci_lo_robust']:.4f},{row_own['ci_hi_robust']:.4f}]")
-        if label == "CDI":
+        if col == "CDI":
             cdi_imposed, cdi_own = row_imposed, row_own
-        elif label == "DII":
+        elif col == "DII":
             dii_imposed, dii_own = row_imposed, row_own
 
     # ------------------------------------------------------------------
@@ -1953,10 +2041,12 @@ def run_threshold_analysis_for_definition(
     pvals = {"CER": row_cer_full["p_one_sided"], "CDI": cdi_imposed["p_one_sided"], "DII": dii_imposed["p_one_sided"]}
     holm = holm_correction(pvals) if MULTIPLE_TESTING == "holm" else pvals
     for r in estimates_rows:
-        is_h3_test = (r["outcome"] == "CER" and r["sample"] == "full"
-                      and r["spec"] == SPEC_DEFAULT and r["weighting"] == WEIGHTING
-                      and r.get("scope") == primary_label) or \
-                     (r["outcome"] in ("CDI", "DII") and r["sample"] == "imposed_tau_CER")
+        is_h3_test = (
+            (r["outcome"] == "CER" and r["sample"] == "full"
+             and r["spec"] == SPEC_DEFAULT and r["weighting"] == WEIGHTING
+             and r.get("scope") == primary_label)
+            or (r["outcome"] in ("CDI", "DII") and r["sample"] == "imposed_tau_CER")
+        )
         r["holm_p_one_sided"] = holm.get(r["outcome"], float("nan")) if is_h3_test else float("nan")
 
     print(f"\nCollected {len(estimates_rows):,} estimate rows for fiar_definition={fiar_definition} "

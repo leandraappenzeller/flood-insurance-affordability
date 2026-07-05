@@ -1,16 +1,16 @@
 """
 diag_multistate_tracts.py
 --------------------------
-Untersucht alle Census Tracts in nfip_sfh_analysis.parquet, die mehr als einen
-distinct propertyState-Wert über ihre Policies haben.
+Examines all census tracts in nfip_sfh_analysis.parquet that carry more than
+one distinct propertyState value across their policies.
 
-Für jeden solchen Tract wird geprüft:
-  - Welche Staaten kommen vor, mit wie vielen Policies?
-  - Was liefert MODE(propertyState)?
-  - Was sagt das FIPS-Präfix (= der echte Staat laut Census-Kodierung)?
-  - Stimmt MODE mit dem FIPS-Präfix überein? (Falls nicht: echter Fehler)
+For each such tract it checks:
+  - Which states appear, and with how many policies?
+  - What does MODE(propertyState) return?
+  - What does the FIPS prefix say (= the true state per Census coding)?
+  - Does MODE agree with the FIPS prefix? (If not: a genuine error.)
 
-STATE_FIPS_TO_ABBR: vollständige Tabelle aller US-Staats-FIPS-Codes.
+STATE_FIPS_TO_ABBR: complete table of all US state FIPS codes.
 """
 
 import os
@@ -19,15 +19,15 @@ import sys
 import duckdb
 import pandas as pd
 
-# --- Pfad zur analysierten NFIP-Parquet-Datei ---
+# --- Path to the analysed NFIP parquet file ---
 BASE_DIR   = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NFIP_PATH  = os.path.join(BASE_DIR, "data", "processed", "nfip_sfh_analysis.parquet")
 
 if not os.path.exists(NFIP_PATH):
-    print(f"FEHLER: Datei nicht gefunden:\n  {NFIP_PATH}")
+    print(f"ERROR: File not found:\n  {NFIP_PATH}")
     sys.exit(1)
 
-# FIPS -> Staatskürzel (alle 50 Staaten + DC + Territorien)
+# FIPS -> state abbreviation (all 50 states + DC + territories)
 STATE_FIPS_TO_ABBR = {
     "01": "AL", "02": "AK", "04": "AZ", "05": "AR", "06": "CA",
     "08": "CO", "09": "CT", "10": "DE", "11": "DC", "12": "FL",
@@ -40,13 +40,13 @@ STATE_FIPS_TO_ABBR = {
     "45": "SC", "46": "SD", "47": "TN", "48": "TX", "49": "UT",
     "50": "VT", "51": "VA", "53": "WA", "54": "WV", "55": "WI",
     "56": "WY",
-    # Territorien
+    # Territories
     "60": "AS", "66": "GU", "69": "MP", "72": "PR", "78": "VI",
 }
 
 con = duckdb.connect()
 
-# --- Schritt 1: Tracts mit mehr als einem distinct propertyState ---
+# --- Step 1: tracts with more than one distinct propertyState ---
 df_multi = con.execute(f"""
     SELECT
         censusTract,
@@ -59,24 +59,24 @@ df_multi = con.execute(f"""
     ORDER BY n_distinct_states DESC, total_policies DESC
 """).df()
 
-# Zero-Padding sicherstellen (censusTract kann numerisch gespeichert sein)
+# Ensure zero-padding (censusTract may be stored numerically)
 df_multi["fips11"] = df_multi["censusTract"].astype(str).str.zfill(11)
 df_multi["fips_state"] = df_multi["fips11"].str[:2]
 df_multi["fips_state_abbr"] = df_multi["fips_state"].map(STATE_FIPS_TO_ABBR).fillna("?")
 
-# Stimmt MODE mit FIPS-Präfix überein?
+# Does MODE agree with the FIPS prefix?
 df_multi["mode_matches_fips"] = df_multi["mode_state"] == df_multi["fips_state_abbr"]
 
 print("=" * 80)
-print(f"  Tracts mit mehr als einem distinct propertyState: {len(df_multi):,}")
+print(f"  Tracts with more than one distinct propertyState: {len(df_multi):,}")
 print("=" * 80)
 
 n_mismatch = (~df_multi["mode_matches_fips"]).sum()
-print(f"  davon: MODE stimmt mit FIPS-Präfix überein:    {df_multi['mode_matches_fips'].sum():,}")
-print(f"  davon: MODE WEICHT vom FIPS-Präfix ab (Fehler?): {n_mismatch:,}")
+print(f"  of which: MODE agrees with FIPS prefix:        {df_multi['mode_matches_fips'].sum():,}")
+print(f"  of which: MODE DIFFERS from FIPS prefix (error?): {n_mismatch:,}")
 print()
 
-# --- Schritt 2: Policy-Verteilung pro Staat für jeden betroffenen Tract ---
+# --- Step 2: policy distribution per state for each affected tract ---
 tracts_list = df_multi["censusTract"].tolist()
 placeholders = ", ".join(f"'{t}'" for t in tracts_list)
 
@@ -95,14 +95,14 @@ df_detail["fips11"]          = df_detail["censusTract"].astype(str).str.zfill(11
 df_detail["fips_state"]      = df_detail["fips11"].str[:2]
 df_detail["fips_state_abbr"] = df_detail["fips_state"].map(STATE_FIPS_TO_ABBR).fillna("?")
 
-# Zusammenführen — nur die Tract-Metadaten aus df_multi, ohne fips_state_abbr
-# (die haben wir bereits in df_detail neu abgeleitet; doppelte Spalte vermeiden)
+# Merge — only the tract metadata from df_multi, without fips_state_abbr
+# (already re-derived in df_detail above; avoid a duplicate column)
 df_joined = df_detail.merge(
     df_multi[["censusTract", "mode_state", "mode_matches_fips"]],
     on="censusTract",
 )
 
-# --- Schritt 3: Ausgabe aller betroffenen Tracts ---
+# --- Step 3: print all affected tracts ---
 print(f"{'fips11':<13} {'FIPS':>5} {'MODE':<6} {'Match':<17} {'State':<6} {'Policies':>10}  {'% of tract':>11}")
 print("-" * 78)
 
@@ -117,20 +117,20 @@ for tract, grp in df_joined.groupby("fips11", sort=False):
               f"{row['propertyState']:<6} {row['n_policies']:>10,}  {pct:>10.1f}%")
     print()
 
-# --- Schritt 4: Zusammenfassung der Mismatches (falls vorhanden) ---
+# --- Step 4: summary of mismatches (if any) ---
 mismatches = df_multi[~df_multi["mode_matches_fips"]]
 if not mismatches.empty:
     print("=" * 80)
-    print("  WARNUNG: MODE weicht vom FIPS-Präfix ab bei folgenden Tracts:")
+    print("  WARNING: MODE differs from the FIPS prefix for the following tracts:")
     print("=" * 80)
     for _, row in mismatches.iterrows():
         print(f"  fips11={row['fips11']}  FIPS→{row['fips_state_abbr']}  "
               f"MODE={row['mode_state']}  Policies={row['total_policies']:,}")
 else:
     print("=" * 80)
-    print("  Keine echten Fehler: Bei allen Tracts stimmt MODE(propertyState)")
-    print("  mit dem FIPS-Präfix überein. Der Fehler liegt jeweils nur im")
-    print("  propertyState-Feld einzelner Policies, nicht im Tract selbst.")
+    print("  No genuine errors: for every tract, MODE(propertyState) agrees")
+    print("  with the FIPS prefix. The error is only in the propertyState")
+    print("  field of individual policies, not in the tract itself.")
     print("=" * 80)
 
 con.close()

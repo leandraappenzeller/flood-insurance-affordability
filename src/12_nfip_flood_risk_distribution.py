@@ -1,5 +1,5 @@
 """
-14_FLOOD_RISK_DISTRIBUTION.PY — Distribution of rated flood risk, by state
+12_NFIP_FLOOD_RISK_DISTRIBUTION.PY — Distribution of rated flood risk, by state
 ============================================================================
 INPUT:  data/processed/nfip_sfh_analysis.parquet  (03_nfip_filters_applied.py)
 OUTPUT: output/figures/flood_risk_distribution.png

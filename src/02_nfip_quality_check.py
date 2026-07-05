@@ -305,6 +305,7 @@ def check_total_contents_coverage(df: pd.DataFrame) -> None:
     """
     Verify contents coverage does not exceed NFIP maximum.
     Finding motivates Filter 7.
+    Added: 2026-06-29 (together with contentsDeductibleCode).
     """
     print("\n--- TOTAL CONTENTS INSURANCE COVERAGE CHECK ---")
     missing = df['totalContentsInsuranceCoverage'].isnull().sum()
@@ -393,6 +394,36 @@ def check_building_deductible_code(df: pd.DataFrame) -> None:
     print(ded_table.to_string())
     # Code H ($200) is exclusive to Group Flood Insurance Policies (excluded).
     # Generates: Filter 8.
+
+
+def check_contents_deductible_code(df: pd.DataFrame) -> None:
+    """
+    Map contents deductible codes to dollar amounts and flag code H (Group Flood only).
+    Added: 2026-06-29 (together with totalContentsInsuranceCoverage).
+    """
+    print("\n--- CONTENTS DEDUCTIBLE CODE CHECK ---")
+    missing = df['contentsDeductibleCode'].isnull().sum()
+    print(f"Null values: {missing:,} ({100 * missing / len(df):.2f}%)")
+
+    deductible_map = {
+        '0': 500,   '1': 1000,  '2': 2000,  '3': 3000,  '4': 4000,
+        '5': 5000,  '9': 750,   'A': 10000, 'B': 15000, 'C': 20000,
+        'D': 25000, 'E': 50000, 'F': 1250,  'G': 1500,  'H': 200,
+    }
+    df_work = df.copy()
+    df_work['contentsDeductibleAmt'] = (
+        df_work['contentsDeductibleCode'].astype(str).map(deductible_map)
+    )
+    ded_table = (
+        df_work.groupby('contentsDeductibleCode', dropna=False)
+        .agg(dollar_amount=('contentsDeductibleAmt', 'first'),
+             count=('contentsDeductibleCode', 'count'))
+        .sort_index()
+    )
+    ded_table['share_pct'] = (100 * ded_table['count'] / len(df_work)).round(2)
+    print("\nDeductible code distribution:")
+    print(ded_table.to_string())
+    # Code H ($200) is exclusive to Group Flood Insurance Policies (excluded).
 
 
 def check_cancellation_date(df: pd.DataFrame) -> None:
@@ -851,6 +882,7 @@ def main() -> None:
     check_total_contents_coverage(df)
     check_building_replacement_cost(df)
     check_building_deductible_code(df)
+    check_contents_deductible_code(df)
 
     # --- TEMPORAL ---
     check_cancellation_date(df)

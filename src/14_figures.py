@@ -1,5 +1,5 @@
 """
-10_FIGURES.PY — Descriptive figures for the analysis dataset
+14_FIGURES.PY — Descriptive figures for the analysis dataset
 ==============================================================
 INPUT:  data/processed/nfip_sfh_analysis.parquet  (03_nfip_filters_applied.py)
         data/raw/acs_B19013_{YEAR}.parquet  (ACS median household income)
@@ -1667,6 +1667,575 @@ for _s in ["pooled", "RR2-T1", "RR2-T2", "RR2-T3"]:
     _r = _boot_dr.loc[_s]
     print(f"  {_s:<8}  P90/P50: {_r['delta_P90_P50']:+.4f} [{_r['ci_lo_P90_P50']:+.4f},{_r['ci_hi_P90_P50']:+.4f}] p={_r['p_value_P90_P50']:.3f} | "
           f"P95/P50: {_r['delta_P95_P50']:+.4f} [{_r['ci_lo_P95_P50']:+.4f},{_r['ci_hi_P95_P50']:+.4f}] p={_r['p_value_P95_P50']:.3f}")
+
+
+# %%
+# =============================================================
+# FIGURE: CER burden-threshold regime fit — "a level shift, not a
+# steeper slope" (companion to 10_threshold_reg.py, Hansen 2000)
+# =============================================================
+# Visualises the estimated Hansen (2000) threshold in the FIAR -> CER (net
+# market-exit) relationship. Policy-weighted binned CER is plotted against
+# FIAR, and the two fitted regime lines (switching_intercept spec, evaluated at
+# the sample-mean control contribution) are overlaid. The point of the figure:
+# the discontinuity at tau_hat is a LEVEL jump (intercept) with a FLATTER slope
+# above it — i.e. exit jumps then saturates, rather than the FIAR->exit slope
+# steepening as H3 predicted. Inputs are written by 10_threshold_reg.py; the
+# block skips cleanly if that script has not been run yet.
+
+def _plot_cer_threshold_regime(panel: pd.DataFrame, est: pd.DataFrame, fig_dir: str) -> "str | None":
+    scope = str(panel["scope"].iloc[0])
+    spec  = str(panel["spec"].iloc[0])
+    fdef  = str(panel["fiar_definition"].iloc[0])
+    tau   = float(panel["tau_hat"].iloc[0])
+
+    sel = ((est["outcome"] == "CER") & (est["sample"] == "full")
+           & (est["spec"] == spec) & (est["scope"] == scope)
+           & (est["weighting"] == "policy") & (est["fiar_definition"] == fdef))
+    hit = est[sel]
+    if hit.empty:
+        print("  Skipped cer_threshold_regime figure: no matching CER/full row in "
+              "threshold_estimates.csv (scope/spec/definition mismatch).")
+        return None
+    row = hit.iloc[0]
+    a1, a2 = float(row["alpha1"]), float(row["alpha2"])
+    b1, b2 = float(row["beta1"]),  float(row["beta2"])
+    disc   = float(row["discontinuity"])
+    p1     = float(row["p_one_sided"])
+    ci_lo, ci_hi = float(row["ci_lo_robust"]), float(row["ci_hi_robust"])
+
+    fiar   = panel["fiar"].to_numpy(dtype=float)
+    cer    = panel["cer"].to_numpy(dtype=float)
+    wt     = panel["weight"].to_numpy(dtype=float)
+    fitted = panel["fitted"].to_numpy(dtype=float)
+    below  = fiar <= tau
+
+    # Common control baseline: X'g per tract = fitted - (alpha_r + beta_r*fiar).
+    # Its policy-weighted mean anchors both regime lines at the same control
+    # level, so their vertical gap at tau_hat equals the model discontinuity.
+    xg = np.where(below, fitted - (a1 + b1 * fiar), fitted - (a2 + b2 * fiar))
+    offset = float(np.average(xg, weights=wt))
+    line1 = lambda qq: a1 + offset + b1 * qq
+    line2 = lambda qq: a2 + offset + b2 * qq
+
+    # Policy-weighted binned CER (equal-count FIAR bins), display-trimmed 1/99%.
+    qlo, qhi = np.quantile(fiar, [0.01, 0.99])
+    disp = (fiar >= qlo) & (fiar <= qhi)
+    edges = np.unique(np.quantile(fiar[disp], np.linspace(0.0, 1.0, 31)))
+    idx = np.clip(np.digitize(fiar, edges) - 1, 0, len(edges) - 2)
+    bx, by, bw = [], [], []
+    for b in range(len(edges) - 1):
+        m = disp & (idx == b)
+        if m.sum() < 5:
+            continue
+        bx.append(np.average(fiar[m], weights=wt[m]))
+        by.append(np.average(cer[m], weights=wt[m]))
+        bw.append(float(wt[m].sum()))
+    bx, by, bw = np.array(bx), np.array(by), np.array(bw)
+
+    fig, ax = plt.subplots(figsize=(9.5, 5.8))
+    ax.axhline(0.0, color="0.8", lw=0.8, zorder=0)
+    ax.axvspan(ci_lo, ci_hi, color="0.5", alpha=0.12, zorder=1,
+               label=f"τ̂ 95% CI [{ci_lo * 100:.2f}%, {ci_hi * 100:.2f}%]")
+    ax.axvline(tau, color="black", ls="--", lw=1.3, zorder=2)
+
+    sizes = 25 + 200 * (bw / bw.max())
+    ax.scatter(bx, by, s=sizes, color="#5B8FB9", alpha=0.75, edgecolor="white",
+               linewidth=0.5, zorder=3, label="policy-weighted binned CER (marker ∝ policies)")
+
+    g1 = np.linspace(min(qlo, bx.min()), tau, 100)
+    g2 = np.linspace(tau, max(qhi, bx.max()), 100)
+    ax.plot(g1, line1(g1), color="#2E7D32", lw=2.6, zorder=4,
+            label=f"below τ̂:  slope β₁ = {b1:+.2f}  (CER rises with burden)")
+    ax.plot(g2, line2(g2), color="#C62828", lw=2.6, zorder=4,
+            label=f"above τ̂:  slope β₂ = {b2:+.2f}  (flat — saturation)")
+
+    y1t, y2t = float(line1(tau)), float(line2(tau))
+    ax.annotate("", xy=(tau, y2t), xytext=(tau, y1t),
+                arrowprops=dict(arrowstyle="<->", color="black", lw=1.6), zorder=5)
+    ax.annotate(f"level jump\nΔ = {disc:+.2f}", xy=(tau, (y1t + y2t) / 2),
+                xytext=(14, 0), textcoords="offset points", va="center",
+                fontsize=9, fontweight="bold", zorder=6)
+
+    ax.text(0.985, 0.04,
+            f"H3 test (β₂ > β₁): one-sided p = {p1:.2f}  →  not supported\n"
+            f"the break is the intercept jump, not a steeper slope",
+            transform=ax.transAxes, ha="right", va="bottom", fontsize=8.5,
+            bbox=dict(boxstyle="round", fc="white", ec="0.7", alpha=0.92), zorder=6)
+
+    lo = min(by.min(), y1t, y2t, float(line1(g1.min())))
+    hi = max(by.max(), y1t, y2t, float(line2(g2.max())))
+    pad = 0.08 * (hi - lo if hi > lo else 1.0)
+    ax.set_ylim(lo - pad, hi + pad)
+    ax.xaxis.set_major_formatter(mticker.PercentFormatter(xmax=1.0, decimals=1))
+    ax.set_xlabel("FIAR  —  median premium / median household income")
+    ax.set_ylabel("CER  —  net policy erosion 2023→2024   (1.0 = full market exit)")
+    ax.grid(True, alpha=0.25, zorder=0)
+    ax.legend(loc="upper left", fontsize=8.3, framealpha=0.92)
+    fig.suptitle("Burden threshold in flood-insurance market exit: a level shift, not a steeper slope",
+                 fontsize=11.5, fontweight="bold", y=0.98)
+    ax.set_title(f"Hansen (2000) two-regime fit · spec={spec} · scope={scope} · {fdef} FIAR · "
+                 f"τ̂ = {tau * 100:.2f}% of income",
+                 fontsize=8.8, color="0.35")
+    fig.tight_layout()
+
+    out = os.path.join(fig_dir, "cer_threshold_regime_level_shift.png")
+    fig.savefig(out, dpi=150, bbox_inches="tight")
+    fig.savefig(out.replace(".png", ".pdf"), bbox_inches="tight")
+    plt.close(fig)
+    print(f"Saved: {out}")
+    print(f"  tau_hat={tau:.4f}  beta1={b1:+.3f}  beta2={b2:+.3f}  "
+          f"discontinuity={disc:+.3f}  H3 p_one_sided={p1:.3f}")
+    return out
+
+
+_PROC_DIR   = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+_panel_path = os.path.join(_PROC_DIR, "threshold_regime_panel.parquet")
+_est_path   = os.path.join(_PROC_DIR, "threshold_estimates.csv")
+if os.path.exists(_panel_path) and os.path.exists(_est_path):
+    _plot_cer_threshold_regime(pd.read_parquet(_panel_path), pd.read_csv(_est_path), FIG_DIR)
+else:
+    print(f"  Skipped cer_threshold_regime figure: run 10_threshold_reg.py first "
+          f"(need {os.path.basename(_panel_path)} + {os.path.basename(_est_path)}).")
+
+
+# %%
+# =============================================================
+# FIGURE: FL vs AZ within the national FIAR distribution (H2)
+# =============================================================
+# Two-panel "where do FL and AZ sit nationally" figure for H2.
+#   LEFT  — policy-weighted ECDFs of FIAR_median for FL and AZ in the latest
+#           analysis year, with the national policy-weighted P50/P90 as
+#           vertical reference lines. Reads how each state's whole burden
+#           distribution lines up against the national one.
+#   RIGHT — each state's median national rank (equal-tract-weighted, the
+#           CBO-comparable H2 headline) with its bootstrap 95% CI. An inset
+#           plots the FL-minus-AZ gap against zero so the 2024 gap CI touching
+#           zero (gap no longer distinguishable from zero) is visible directly;
+#           faint 2023 markers show the year-over-year compression.
+#
+# Rank methodology mirrors 07_fiar.py Step H exactly (policy_weighted_rank +
+# equal-tract-weighted median). The gap point estimate and CI are read from
+# fiar_h2_fl_az_rank_test.csv so the numbers match the thesis test verbatim;
+# only the per-state level CIs (not stored in any CSV) are bootstrapped here.
+
+_FLAZ_LATEST   = max(YEARS)
+_FLAZ_STATES   = ["FL", "AZ"]
+_FLAZ_COLORS   = {"FL": "#1f77b4", "AZ": "#d95f02"}  # coastal blue / desert orange
+_FLAZ_NBOOT    = 5_000
+_FLAZ_SEED     = 42
+_PROC_DIR_FLAZ = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+
+
+def _policy_weighted_rank(fiar: np.ndarray, weights: np.ndarray) -> np.ndarray:
+    """Per-tract percentile rank (0-100) in the policy-weighted national
+    distribution. Identical construction to 07_fiar.py::policy_weighted_rank."""
+    rank  = np.full(fiar.shape, np.nan, dtype=float)
+    valid = np.isfinite(fiar) & np.isfinite(weights) & (weights > 0)
+    v_fiar, v_w = fiar[valid], weights[valid]
+    sorter   = np.argsort(v_fiar)
+    w_sorted = v_w[sorter]
+    cum      = np.cumsum(w_sorted)
+    cum_mid  = (cum - 0.5 * w_sorted) / cum[-1]
+    valid_ranks = np.empty_like(cum_mid)
+    valid_ranks[sorter] = cum_mid * 100.0
+    rank[valid] = valid_ranks
+    return rank
+
+
+def _pw_ecdf(values: np.ndarray, weights: np.ndarray):
+    """Policy-weighted ECDF: sorted values and cumulative policy share."""
+    order = np.argsort(values)
+    xs    = values[order]
+    cw    = np.cumsum(weights[order]) / weights.sum()
+    # Prepend a (xs[0], 0) anchor so the step starts on the axis.
+    return np.concatenate([[xs[0]], xs]), np.concatenate([[0.0], cw])
+
+
+# --- Load per-year FL/AZ tract ranks + national percentiles + gap CIs --------
+_flaz_ranks: dict[int, dict[str, np.ndarray]] = {}
+_flaz_ecdf:  dict[str, tuple] = {}
+for _yr in YEARS:
+    _dff = pd.read_parquet(
+        os.path.join(_PROC_DIR_FLAZ, f"fiar_tract_{_yr}.parquet"),
+        columns=["propertyState", "FIAR_median", "n_policies"],
+    )
+    _ranks = _policy_weighted_rank(
+        _dff["FIAR_median"].to_numpy(dtype=float),
+        _dff["n_policies"].to_numpy(dtype=float),
+    )
+    _flaz_ranks[_yr] = {}
+    for _st in _FLAZ_STATES:
+        _m = (_dff["propertyState"] == _st).to_numpy() & np.isfinite(_ranks)
+        _flaz_ranks[_yr][_st] = _ranks[_m]
+        if _yr == _FLAZ_LATEST:
+            _sub = _dff[(_dff["propertyState"] == _st)
+                        & _dff["FIAR_median"].notna()
+                        & (_dff["n_policies"] > 0)]
+            _flaz_ecdf[_st] = _pw_ecdf(
+                _sub["FIAR_median"].to_numpy(dtype=float),
+                _sub["n_policies"].to_numpy(dtype=float),
+            )
+
+_np_df   = pd.read_csv(os.path.join(_PROC_DIR_FLAZ, "fiar_national_percentiles.csv"))
+_np_row  = _np_df[_np_df["year"] == _FLAZ_LATEST].iloc[0]
+_nat_p50 = float(_np_row["P50"])
+_nat_p90 = float(_np_row["P90"])
+
+_gap_df = pd.read_csv(os.path.join(_PROC_DIR_FLAZ, "fiar_h2_fl_az_rank_test.csv"))
+
+# Bootstrap per-state median-rank 95% CIs (levels; not stored in any CSV).
+# Same resampling design as test_fl_az_rank_gap so the levels are consistent
+# with the gap CI read from the CSV.
+_flaz_ci: dict[int, dict[str, tuple]] = {}
+for _yr in YEARS:
+    _rng = np.random.default_rng(_FLAZ_SEED)
+    _boot = {_st: np.empty(_FLAZ_NBOOT) for _st in _FLAZ_STATES}
+    for _b in range(_FLAZ_NBOOT):
+        for _st in _FLAZ_STATES:
+            _r = _flaz_ranks[_yr][_st]
+            _boot[_st][_b] = np.median(_rng.choice(_r, size=len(_r), replace=True))
+    _flaz_ci[_yr] = {
+        _st: (float(np.median(_flaz_ranks[_yr][_st])),
+              *np.percentile(_boot[_st], [2.5, 97.5]))
+        for _st in _FLAZ_STATES
+    }
+
+# --- Draw ---------------------------------------------------------------------
+fig, (axL, axR) = plt.subplots(1, 2, figsize=(14, 6))
+
+# LEFT: policy-weighted ECDFs -------------------------------------------------
+for _st in _FLAZ_STATES:
+    _x, _y = _flaz_ecdf[_st]
+    axL.step(_x * 100, _y, where="post", color=_FLAZ_COLORS[_st], lw=2.2,
+             label=f"{_st}  (n = {len(_flaz_ranks[_FLAZ_LATEST][_st]):,} tracts)")
+
+for _pval, _plab in [(_nat_p50, "National P50"), (_nat_p90, "National P90")]:
+    axL.axvline(_pval * 100, color="0.35", ls="--", lw=1.3, zorder=1)
+    axL.text(_pval * 100 - 0.07, 0.55, f"{_plab} = {_pval*100:.2f}%", rotation=90,
+             ha="right", va="center", fontsize=8.5, color="0.35",
+             bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.75))
+
+axL.set_xlim(0, 4.5)
+axL.set_ylim(0, 1.0)
+axL.set_xticks([0, 1, 2, 3, 4])
+axL.set_xlabel("FIAR_median  (annual premium / median household income)")
+axL.set_ylabel("Policy-weighted cumulative share of policies")
+axL.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
+axL.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0%}"))
+axL.grid(True, alpha=0.25)
+axL.legend(loc="lower right", fontsize=9, title=f"Policy-weighted ECDF, {_FLAZ_LATEST}")
+axL.set_title(f"Where FL and AZ sit in the national burden distribution ({_FLAZ_LATEST})",
+              fontsize=10)
+
+# RIGHT: median national rank with 95% CI -------------------------------------
+_ypos = {"FL": 1.0, "AZ": 0.0}
+_dy   = 0.16  # vertical offset for the faint earlier-year markers
+_earlier, _latest = min(YEARS), max(YEARS)
+
+for _st in _FLAZ_STATES:
+    # latest year (solid)
+    _pt, _lo, _hi = _flaz_ci[_latest][_st]
+    axR.errorbar(_pt, _ypos[_st], xerr=[[_pt - _lo], [_hi - _pt]], fmt="o",
+                 color=_FLAZ_COLORS[_st], ecolor=_FLAZ_COLORS[_st], elinewidth=2.2,
+                 capsize=5, markersize=9, zorder=4,
+                 label=f"{_st} {_latest}" if _st == "FL" else None)
+    axR.text(_pt, _ypos[_st] + 0.07, f"{_pt:.1f}", ha="center", va="bottom",
+             fontsize=9, fontweight="bold", color=_FLAZ_COLORS[_st])
+    # earlier year (faint, offset up)
+    _pt0, _lo0, _hi0 = _flaz_ci[_earlier][_st]
+    axR.errorbar(_pt0, _ypos[_st] + _dy, xerr=[[_pt0 - _lo0], [_hi0 - _pt0]],
+                 fmt="o", mfc="white", color=_FLAZ_COLORS[_st],
+                 ecolor=_FLAZ_COLORS[_st], elinewidth=1.2, capsize=3,
+                 markersize=6, alpha=0.5, zorder=3)
+
+axR.set_yticks([_ypos[s] for s in _FLAZ_STATES])
+axR.set_yticklabels(_FLAZ_STATES, fontsize=11)
+axR.set_xlim(43, 59)
+axR.set_ylim(-0.5, 1.55)
+axR.set_xlabel("Median national rank of a state's tracts\n"
+               "(equal-tract-weighted; policy-weighted FIAR distribution, 0–100)")
+axR.grid(True, axis="x", alpha=0.25)
+axR.set_title(f"Median national rank, FL vs AZ  ·  solid = {_latest}, faint = {_earlier}",
+              fontsize=10)
+
+# proxy legend entries for solid vs faint markers
+from matplotlib.lines import Line2D
+_rank_handles = [
+    Line2D([0], [0], marker="o", color="0.35", lw=0, markersize=9, label=f"{_latest} (95% CI)"),
+    Line2D([0], [0], marker="o", color="0.35", mfc="white", lw=0, markersize=6,
+           alpha=0.6, label=f"{_earlier} (95% CI)"),
+]
+axR.legend(handles=_rank_handles, loc="upper right", fontsize=8.5, framealpha=0.9)
+
+# Inset: FL - AZ gap vs zero (gap point + CI read from the thesis test CSV).
+# Placed in the empty band between the FL (top) and AZ (bottom) rows so it
+# never overlaps their markers.
+ax_gap = axR.inset_axes([0.27, 0.40, 0.48, 0.26], facecolor="white")
+ax_gap.patch.set_alpha(0.92)
+_gy = {_latest: 1.0, _earlier: 0.0}
+_gap_txt = []
+for _yr in YEARS:
+    _g   = _gap_df[_gap_df["year"] == _yr].iloc[0]
+    _sol = (_yr == _latest)
+    _gcol = "0.15" if _sol else "0.55"
+    ax_gap.errorbar(
+        _g["gap_FL_minus_AZ"], _gy[_yr],
+        xerr=[[_g["gap_FL_minus_AZ"] - _g["ci_lo"]], [_g["ci_hi"] - _g["gap_FL_minus_AZ"]]],
+        fmt="o", color=_gcol, ecolor=_gcol,
+        elinewidth=2.0 if _sol else 1.2, capsize=4, markersize=7 if _sol else 5,
+        alpha=1.0 if _sol else 0.6, zorder=4,
+    )
+    _gap_txt.append((f"{_yr}:  {_g['gap_FL_minus_AZ']:+.1f}  "
+                     f"[{_g['ci_lo']:+.1f}, {_g['ci_hi']:+.1f}]   p={_g['p_value']:.3f}", _gcol))
+ax_gap.axvline(0, color="#c0392b", lw=1.4, zorder=2)
+ax_gap.set_yticks([_gy[_earlier], _gy[_latest]])
+ax_gap.set_yticklabels([str(_earlier), str(_latest)], fontsize=7.5)
+ax_gap.set_ylim(-0.7, 2.6)
+ax_gap.set_xlim(-4, 15)
+ax_gap.tick_params(labelsize=7)
+ax_gap.set_title("FL − AZ rank gap vs 0", fontsize=7.8, loc="left", fontweight="bold")
+ax_gap.grid(True, axis="x", alpha=0.3)
+ax_gap.spines[["top", "right"]].set_visible(False)
+# stacked value labels anchored top-left inside the inset (no overflow)
+for _i, (_t, _c) in enumerate(_gap_txt):
+    ax_gap.text(0.02, 0.95 - _i * 0.13, _t, transform=ax_gap.transAxes,
+                ha="left", va="top", fontsize=7.0, color=_c)
+
+fig.suptitle(
+    f"Florida vs Arizona within the national flood-insurance burden distribution ({_FLAZ_LATEST})\n"
+    f"H2 — coastal (FL) vs inland (AZ); the {_FLAZ_LATEST} rank gap's 95% CI now touches zero",
+    fontsize=12, fontweight="bold", y=1.02,
+)
+fig.tight_layout()
+_flaz_out = os.path.join(FIG_DIR, "fl_az_national_distribution.png")
+fig.savefig(_flaz_out, dpi=150, bbox_inches="tight")
+fig.savefig(_flaz_out.replace(".png", ".pdf"), bbox_inches="tight")
+plt.close(fig)
+print(f"Saved: {_flaz_out}")
+
+
+# %%
+# =============================================================
+# FIGURE: risk vs burden across states — normalisation dependence (H2 pt 2)
+# =============================================================
+# H2 part 2 asks whether a state's median national FIAR rank rises with its
+# FEMA NRI flood EAL. The answer flips with the EAL normalisation, and this
+# figure makes that dependence visible:
+#   MAIN  — median rank vs PER-TRACT flood EAL (log x). Positive, significant
+#           monotonic association (Spearman rho > 0): once exposure is put on a
+#           per-tract basis, higher-risk states do rank higher on burden.
+#   SMALL — median rank vs TOTAL flood EAL (log x). Slope ~ 0 (rho ~ 0): the
+#           unnormalised dollar total is dominated by a few large states and
+#           carries no rank signal.
+# Spearman rho / p are read from fiar_h2_state_rank_eal_corr.csv so the
+# annotations match 07_fiar.py's permutation test verbatim; the drawn line is
+# an OLS-on-log(EAL) visual trend only. FL and AZ are highlighted for continuity
+# with the FL-vs-AZ figure.
+
+_RB_YEAR     = max(YEARS)
+_RB_COLORS   = {"FL": "#1f77b4", "AZ": "#d95f02"}
+_PROC_DIR_RB = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+
+_rb = pd.read_csv(os.path.join(_PROC_DIR_RB, "fiar_h2_state_rank_summary.csv"))
+_rb = _rb[_rb["year"] == _RB_YEAR].dropna(
+    subset=["FLOOD_EALT", "FLOOD_EALT_per_tract", "median_rank"]
+).copy()
+
+_rb_corr = pd.read_csv(os.path.join(_PROC_DIR_RB, "fiar_h2_state_rank_eal_corr.csv"))
+
+
+def _rb_rho_p(col: str) -> tuple[float, float]:
+    _r = _rb_corr[(_rb_corr["year"] == _RB_YEAR) & (_rb_corr["eal_col"] == col)].iloc[0]
+    return float(_r["spearman_rho"]), float(_r["p_value"])
+
+
+def _usd_fmt(v: float, _pos=None) -> str:
+    if v >= 1e9:
+        return f"${v/1e9:.0f}B"
+    if v >= 1e6:
+        return f"${v/1e6:.0f}M"
+    if v >= 1e3:
+        return f"${v/1e3:.0f}k"
+    return f"${v:.0f}"
+
+
+def _rb_panel(ax, xcol, xlabel, rho, p, show_ylabel, ticks):
+    x = _rb[xcol].to_numpy(dtype=float)
+    y = _rb["median_rank"].to_numpy(dtype=float)
+    ax.scatter(x, y, s=34, color="0.62", alpha=0.65, edgecolor="white",
+               linewidth=0.4, zorder=3)
+
+    # OLS trend on log10(EAL) — a visual monotone trend consistent with the
+    # rank-based Spearman test annotated below (not itself the test statistic).
+    lx = np.log10(x)
+    m, b = np.polyfit(lx, y, 1)
+    xs = np.linspace(x.min(), x.max(), 200)
+    ax.plot(xs, m * np.log10(xs) + b, color="#c0392b", lw=2.0, zorder=4)
+
+    for _st in ["FL", "AZ"]:
+        _row = _rb[_rb["state_abbr"] == _st]
+        if _row.empty:
+            continue
+        _xv = float(_row[xcol].iloc[0])
+        _yv = float(_row["median_rank"].iloc[0])
+        ax.scatter([_xv], [_yv], s=95, color=_RB_COLORS[_st], edgecolor="black",
+                   linewidth=0.8, zorder=5)
+        ax.annotate(_st, (_xv, _yv), textcoords="offset points", xytext=(8, 6),
+                    fontsize=11, fontweight="bold", color=_RB_COLORS[_st], zorder=6)
+
+    ax.set_xscale("log")
+    ax.set_xlabel(xlabel)
+    if show_ylabel:
+        ax.set_ylabel("State median national FIAR rank  (0–100)")
+    ax.xaxis.set_major_locator(mticker.FixedLocator(ticks))
+    ax.xaxis.set_major_formatter(mticker.FuncFormatter(_usd_fmt))
+    ax.xaxis.set_minor_formatter(mticker.NullFormatter())
+    ax.grid(True, which="both", alpha=0.22)
+    _sig = "significant" if p < 0.05 else "not significant"
+    ax.text(0.04, 0.97, f"Spearman ρ = {rho:+.2f}\np = {p:.3f}\n({_sig}; n = {len(_rb)})",
+            transform=ax.transAxes, va="top", ha="left", fontsize=9.5,
+            bbox=dict(boxstyle="round", fc="white", ec="0.7", alpha=0.92))
+
+
+_rho_pt,  _p_pt  = _rb_rho_p("FLOOD_EALT_per_tract")
+_rho_tot, _p_tot = _rb_rho_p("FLOOD_EALT")
+
+fig = plt.figure(figsize=(14, 6.5))
+_gs = fig.add_gridspec(1, 2, width_ratios=[1.7, 1.0], wspace=0.05)
+axM = fig.add_subplot(_gs[0, 0])
+axS = fig.add_subplot(_gs[0, 1], sharey=axM)
+
+_rb_panel(axM, "FLOOD_EALT_per_tract",
+          "Per-tract NRI flood EAL  —  USD per tract (log scale)", _rho_pt, _p_pt, True,
+          ticks=[4e5, 6e5, 1e6, 2e6])
+_rb_panel(axS, "FLOOD_EALT",
+          "Total NRI flood EAL  —  USD (log scale)", _rho_tot, _p_tot, False,
+          ticks=[1e8, 1e9, 1e10])
+plt.setp(axS.get_yticklabels(), visible=False)
+
+axM.set_ylim(0, 100)
+axM.set_title("Normalised by exposure (per tract):  burden rank rises with flood risk",
+              fontsize=10)
+axS.set_title("Unnormalised dollar total:  slope ≈ 0",
+              fontsize=10)
+
+fig.suptitle(
+    f"Risk vs burden across states: H2's flood-risk correlation depends on how EAL is normalised ({_RB_YEAR})\n"
+    "50 states + DC · same rank as the FL-vs-AZ figure · red line = OLS-on-log trend",
+    fontsize=12, fontweight="bold", y=1.02,
+)
+_rb_out = os.path.join(FIG_DIR, "risk_vs_burden_normalisation.png")
+fig.savefig(_rb_out, dpi=150, bbox_inches="tight")
+fig.savefig(_rb_out.replace(".png", ".pdf"), bbox_inches="tight")
+plt.close(fig)
+print(f"Saved: {_rb_out}")
+
+
+# %%
+# =============================================================
+# FIGURE: dynamic indicators across income groups (low/medium/high)
+# =============================================================
+# Small-multiples of the six coverage-erosion indicators (CER, CDI, DII_building,
+# DII_contents, DII_combined, CTU) across the low/medium/high income-tercile groups
+# from 08_CER_CDI_DII_Indicators.py Step I3 (dyn_income_group_{scope}.csv). Each panel
+# shows the group's POLICY-WEIGHTED ratio-of-sums aggregate with its county-cluster
+# bootstrap 95% CI; a low-vs-high Mann-Whitney significance flag (Holm-corrected across
+# the six indicators) is annotated. All indicators are signed "positive = adverse /
+# erosion", so a downward low->high slope = erosion concentrated in low-income tracts.
+# Skips cleanly if 08 has not been run with the income split.
+
+_IG_SCOPE     = "national"          # headline scope tag (matches 08's SCOPE=NATIONAL)
+_PROC_DIR_IG  = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+_ig_path      = os.path.join(_PROC_DIR_IG, f"dyn_income_group_{_IG_SCOPE}.csv")
+
+_IG_ORDER   = ["CER", "CDI", "DII_building", "DII_contents", "DII_combined", "CTU"]
+_IG_TITLES  = {
+    "CER":          "CER — policy erosion",
+    "CDI":          "CDI — coverage decline",
+    "DII_building": "DII$_{bldg}$ — building deductible ↑",
+    "DII_contents": "DII$_{cont}$ — contents deductible ↑",
+    "DII_combined": "DII$_{comb}$ — total deductible ↑",
+    "CTU":          "CTU — contents take-up fall",
+}
+_IG_GROUPS  = ["low", "medium", "high"]
+_IG_GLABELS = {"low": "Low", "medium": "Mid", "high": "High"}
+# Sequential: low income = deepest red (most adverse if the gradient is negative-sloped).
+_IG_GCOLORS = {"low": "#b2182b", "medium": "#ef8a62", "high": "#2166ac"}
+
+if not os.path.exists(_ig_path):
+    print(f"  Skipped income-group figure: run 08_CER_CDI_DII_Indicators.py first "
+          f"(need {os.path.basename(_ig_path)}).")
+else:
+    _ig_df = pd.read_csv(_ig_path)
+    _ig_grp = _ig_df[_ig_df["group"].isin(_IG_GROUPS)].copy()
+    _ig_mwu = _ig_df[_ig_df["group"] == "low_vs_high_MWU"].set_index("indicator")
+
+    # Income band edges (same for every indicator) for the subtitle.
+    _ig_lo_cut = float(_ig_grp.loc[_ig_grp["group"] == "medium", "income_lo"].iloc[0])
+    _ig_hi_cut = float(_ig_grp.loc[_ig_grp["group"] == "high",   "income_lo"].iloc[0])
+
+    fig_ig, axes_ig = plt.subplots(2, 3, figsize=(13.5, 7.6))
+    axes_ig = axes_ig.flatten()
+
+    for _axi, _ind in zip(axes_ig, _IG_ORDER):
+        _sub = _ig_grp[_ig_grp["indicator"] == _ind].set_index("group")
+        _xs  = list(range(len(_IG_GROUPS)))
+        for _xi, _g in zip(_xs, _IG_GROUPS):
+            if _g not in _sub.index:
+                continue
+            _pt = float(_sub.loc[_g, "pooled_aggregate"])
+            _lo = float(_sub.loc[_g, "agg_ci_lo"])
+            _hi = float(_sub.loc[_g, "agg_ci_hi"])
+            _axi.errorbar(
+                _xi, _pt, yerr=[[_pt - _lo], [_hi - _pt]],
+                fmt="o", ms=8, color=_IG_GCOLORS[_g], ecolor=_IG_GCOLORS[_g],
+                elinewidth=2.0, capsize=4, zorder=4,
+            )
+            _axi.text(_xi, _hi, f"{_pt:+.3f}", ha="center", va="bottom",
+                      fontsize=7.5, color=_IG_GCOLORS[_g])
+
+        _axi.axhline(0.0, color="0.6", lw=0.9, ls="--", zorder=1)
+        _axi.set_xticks(_xs)
+        _axi.set_xticklabels([_IG_GLABELS[_g] for _g in _IG_GROUPS], fontsize=9)
+        _axi.set_xlim(-0.45, len(_IG_GROUPS) - 0.55)
+        _axi.set_title(_IG_TITLES[_ind], fontsize=9.5, pad=4)
+        _axi.grid(axis="y", lw=0.4, alpha=0.30, color="gray")
+        _axi.spines[["top", "right"]].set_visible(False)
+        _axi.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:+.3f}"))
+
+        # low-vs-high Mann-Whitney (Holm-adjusted) significance flag, top-left of panel.
+        if _ind in _ig_mwu.index:
+            _pv = float(_ig_mwu.loc[_ind, "mwu_p_holm"])
+            _star = ("***" if _pv < 0.001 else "**" if _pv < 0.01
+                     else "*" if _pv < 0.05 else "n.s.")
+            _plab = "p<0.001" if _pv < 0.001 else f"p={_pv:.3f}"
+            _axi.text(0.97, 0.05, f"low vs high: {_star}\n{_plab}",
+                      transform=_axi.transAxes, ha="right", va="bottom", fontsize=7.5,
+                      color="#222222",
+                      bbox=dict(boxstyle="round,pad=0.28", fc="white",
+                                ec="0.75", alpha=0.9))
+
+    fig_ig.suptitle(
+        "Dynamic coverage-erosion indicators across tract income groups "
+        f"(policy-weighted terciles: low ≤ ${_ig_lo_cut:,.0f} < mid ≤ ${_ig_hi_cut:,.0f} < high)\n"
+        "Points = policy-weighted ratio-of-sums aggregate · whiskers = county-cluster "
+        "bootstrap 95% CI · all indicators signed so positive = erosion",
+        fontsize=10.5, y=1.02,
+    )
+    fig_ig.tight_layout()
+    _ig_out = os.path.join(FIG_DIR, "dyn_indicators_by_income_group.png")
+    fig_ig.savefig(_ig_out, dpi=150, bbox_inches="tight")
+    fig_ig.savefig(_ig_out.replace(".png", ".pdf"), bbox_inches="tight")
+    plt.close(fig_ig)
+    print(f"Saved: {_ig_out}")
+    for _ind in _IG_ORDER:
+        _sub = _ig_grp[_ig_grp["indicator"] == _ind].set_index("group")
+        _vals = "  ".join(
+            f"{_g}={float(_sub.loc[_g, 'pooled_aggregate']):+.4f}"
+            for _g in _IG_GROUPS if _g in _sub.index)
+        _pv = float(_ig_mwu.loc[_ind, "mwu_p_holm"]) if _ind in _ig_mwu.index else float("nan")
+        print(f"  {_ind:<13} {_vals}   low-vs-high Holm p={_pv:.3f}")
 
 
 print("\nScript finished.")

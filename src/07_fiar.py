@@ -24,7 +24,7 @@ OUTPUT
 
   data/processed/fiar_unmatched_tracts.csv
       Every tract dropped at Step D, labelled by cause (territory, CT reorg,
-      suppressed income, tract-vintage mismatch). Used by 10_figures.py for
+      suppressed income, tract-vintage mismatch). Used by 14_figures.py for
       the by-state mismatch figures.
 
   data/processed/fiar_panel_dispersion.csv
@@ -129,7 +129,7 @@ STEPS
        (1) whether FL's median rank exceeds AZ's (two-sample bootstrap on tract
        ranks) and (2) whether state median rank correlates positively with FEMA
        NRI flood EAL (CFLD+IFLD+TSUN, read directly from the raw NRI Census Tract
-       CSV — same definition as 13_fema_nri_flood_risk.py, no run-order dependency)
+       CSV — same definition as 11_fema_nri_flood_risk.py, no run-order dependency)
        across 50 states + DC, via Spearman's rho with a permutation p-value. The
        LATER year is the headline; the EARLIER year is computed for completeness.
 
@@ -210,6 +210,8 @@ LIMITATION
 import math
 import sys
 import os
+from collections.abc import Sequence
+from typing import cast
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import (
@@ -428,7 +430,7 @@ ROBUSTNESS_STATES: list[str] = ["FL", "AZ"]
 # The 51 standard analysis states (50 states + DC) used by Step H's H2 test —
 # derived from _ACS_MEDIAN_INCOME's own key set (minus "National") rather than
 # a second hardcoded list, so the two can never drift apart. Same state
-# universe as 14_nfip_flood_risk_distribution.py::US_STATES_AND_DC.
+# universe as 12_nfip_flood_risk_distribution.py::US_STATES_AND_DC.
 US_STATES_AND_DC: list[str] = sorted(k for k in _ACS_MEDIAN_INCOME if k != "National")  # [-] derived -- do not edit
 
 # --- Step D unmatched-tract classification (see diagnose_unmatched_tracts) ---
@@ -498,11 +500,17 @@ def apply_filter(
 
 def print_attrition_report(
     attrition_log: AttritionLog,
-    n_start: int,
-    n_final: int,
+    n_start: "int | None" = None,
+    n_final: "int | None" = None,
     unit: str = "tracts",
 ) -> None:
-    """Print the full attrition report table to stdout."""
+    """Print the full attrition report table to stdout. When omitted, *n_start*/*n_final*
+    default to the log's own first pre-filter count and last remaining count, so the
+    table is internally consistent by construction."""
+    if n_start is None:
+        n_start = (attrition_log[0][2] + attrition_log[0][3]) if attrition_log else 0
+    if n_final is None:
+        n_final = attrition_log[-1][3] if attrition_log else n_start
     w = 100
     print(f"\n{'=' * w}")
     print(f"{'ATTRITION REPORT':^{w}}")
@@ -700,7 +708,7 @@ def diagnose_unmatched_tracts(
         A copy of df_unmatched with two columns added: "category" (one of
         "territory", "ct_reorg", "suppressed", "vintage", "other") and
         "year". Persisted by main() to fiar_unmatched_tracts.csv — e.g. for
-        the by-state mismatch figures in 10_figures.py — so this
+        the by-state mismatch figures in 14_figures.py — so this
         classification doesn't live only in console output.
     """
     if df_unmatched.empty:
@@ -780,8 +788,8 @@ def verify_vintage_orphan_hypothesis(df_unmatched_all: pd.DataFrame) -> None:
         return
 
     y0, y1 = years_present[0], years_present[-1]
-    tracts_y0 = set(vintage.loc[vintage["year"] == y0, "fips11"])
-    tracts_y1 = set(vintage.loc[vintage["year"] == y1, "fips11"])
+    tracts_y0 = set(vintage[vintage["year"] == y0]["fips11"])
+    tracts_y1 = set(vintage[vintage["year"] == y1]["fips11"])
 
     overlap  = tracts_y0 & tracts_y1
     only_y0  = tracts_y0 - tracts_y1
@@ -951,9 +959,9 @@ def rescue_vintage_tracts(
 
     sub_with_acs = sub[sub["median_hh_income"].notna()].copy()
 
-    imputed_rows: list[dict] = []
+    imputed_rows: list[dict[str, object]] = []
     for old_fips, grp in sub_with_acs.groupby("GEOID_TRACT_10"):
-        row: dict = {"fips11": old_fips}
+        row: dict[str, object] = {"fips11": old_fips}
 
         # Sum B19001 bracket counts across all matched successors.
         # Summing gives the combined income distribution of the merged geography —
@@ -974,8 +982,9 @@ def rescue_vintage_tracts(
             row["median_hh_income"] = median_interp
         else:
             total_area = grp["AREALAND_PART"].sum()
-            w = grp["AREALAND_PART"].values / total_area if total_area > 0 else np.ones(len(grp)) / len(grp)
-            row["median_hh_income"] = float(np.dot(w, grp["median_hh_income"].values))
+            w = (grp["AREALAND_PART"].to_numpy(dtype=float) / total_area
+                 if total_area > 0 else np.ones(len(grp)) / len(grp))
+            row["median_hh_income"] = float(np.dot(w, grp["median_hh_income"].to_numpy(dtype=float)))
 
         imputed_rows.append(row)
 
@@ -1105,7 +1114,7 @@ def compute_fiar(
         # Mark rescued tracts in df_unmatched with category "vintage_rescued" rather
         # than dropping them entirely — verify_vintage_orphan_hypothesis needs the full
         # vintage set (rescued + unrescued) to test the re-geocoding hypothesis, and
-        # 10_figures.py benefits from knowing which vintage tracts were resolved.
+        # 14_figures.py benefits from knowing which vintage tracts were resolved.
         if n_rescued:
             rescued_fips = set(df_rescued_vintage["fips11"])
             df_unmatched = df_unmatched.copy()
@@ -1155,7 +1164,7 @@ def compute_fiar(
 def policy_weighted_quantiles(
     fiar: np.ndarray,
     weights: np.ndarray,
-    quantiles: list[float],
+    quantiles: Sequence[float],
 ) -> list[float]:
     """
     Compute policy-weighted quantiles of *fiar*, using *weights* (n_policies)
@@ -2117,7 +2126,7 @@ def compute_panel_dispersion(
 # STEP H — FL vs AZ rank gap and 51-state NRI-EAL correlation (H2)
 # =============================================================
 
-# Same three hazards as 13_fema_nri_flood_risk.py's FLOOD_HAZARDS, kept in
+# Same three hazards as 11_fema_nri_flood_risk.py's FLOOD_HAZARDS, kept in
 # sync deliberately so "FEMA NRI flood EAL" means the same dollar figure
 # everywhere in this project. HRCN (hurricane) is excluded there for a
 # documented reason (storm-surge damage only).
@@ -2129,7 +2138,7 @@ def load_fema_nri_state_eal(raw_dir: str) -> pd.DataFrame:
     """
     Step H support: state-level FEMA NRI flood EAL (Expected Annual Loss),
     summed over CFLD + IFLD + TSUN — same three hazards and definition as
-    13_fema_nri_flood_risk.py. Read directly from the raw NRI Census Tract
+    11_fema_nri_flood_risk.py. Read directly from the raw NRI Census Tract
     CSV (not from that script's output workbook) so this script has no
     run-order dependency on a higher-numbered one.
 
@@ -2137,7 +2146,7 @@ def load_fema_nri_state_eal(raw_dir: str) -> pd.DataFrame:
     ----------
     raw_dir : str
         Absolute path to RAW_DATA_DIR; must contain NRI_Table_CensusTracts.csv
-        — see 13_fema_nri_flood_risk.py's module docstring for the download
+        — see 11_fema_nri_flood_risk.py's module docstring for the download
         URL (hazards.fema.gov is not reachable from this environment, so the
         download cannot be automated here).
 
@@ -2153,7 +2162,7 @@ def load_fema_nri_state_eal(raw_dir: str) -> pd.DataFrame:
     nri_path = os.path.join(raw_dir, NRI_CSV_FILENAME)
     if not os.path.exists(nri_path):
         raise FileNotFoundError(
-            f"{nri_path} not found — see 13_fema_nri_flood_risk.py's module "
+            f"{nri_path} not found — see 11_fema_nri_flood_risk.py's module "
             f"docstring for the download URL."
         )
     nri_path_sql = nri_path.replace("\\", "/")
@@ -2892,7 +2901,7 @@ def main() -> None:
     # ------------------------------------------------------------------
     # Save unmatched-tract classification (Step D) — persisted so the
     # by-state mismatch breakdown doesn't live only in console output
-    # (e.g. used by 10_figures.py).
+    # (e.g. used by 14_figures.py).
     # ------------------------------------------------------------------
     df_unmatched_all = pd.concat(unmatched_rows, ignore_index=True)
     unmatched_cols   = ["year", "fips11", "state_fips", "propertyState", "n_policies", "category"]
@@ -3070,7 +3079,8 @@ def main() -> None:
     pct_row = next(r for r in percentile_rows if r["year"] == rq_year)
     print(f"\n1. National policy-weighted FIAR_median distribution ({rq_year}):")
     for q in FIAR_PERCENTILES:
-        print(f"     P{q:<2}: {pct_row[f'P{q}']:.4f} ({100*pct_row[f'P{q}']:.2f}%)")
+        p_val = cast(float, pct_row[f'P{q}'])
+        print(f"     P{q:<2}: {p_val:.4f} ({100 * p_val:.2f}%)")
 
     print(f"\n2. H1 — departure from pre-reform benchmarks (median level + upper-tail):")
     for _, r in df_h1_benchmark.iterrows():
