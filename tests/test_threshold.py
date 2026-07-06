@@ -517,6 +517,84 @@ class TestFullySwitchingSpec:
 
 
 # =============================================================
+# TEST CLASS 2d — cluster-robust tau CI (county-block bootstrap, C2)
+# =============================================================
+
+class TestClusterBootstrapTauCI:
+    """
+    cluster_bootstrap_tau_ci() resamples whole clusters with replacement and
+    reads the [2.5,97.5] percentile interval of the bootstrap tau_hat
+    distribution. Its whole reason to exist is that the LR ("het-robust") CI
+    assumes independence and is anti-conservative under within-cluster
+    correlation. So the defining property is: under STRONG within-cluster
+    correlation (few clusters, shared shock) the cluster CI must be WIDER than
+    under i.i.d. singleton clusters at the same n -- and if it is not wider,
+    the block bootstrap is not doing its job (brief C2 verify)."""
+
+    @staticmethod
+    def _dgp(rng, cluster_ids, cluster_sd: float, noise_sd: float = 0.25):
+        """Real threshold at gamma=0.5; a shared per-cluster shock of size
+        cluster_sd injects within-cluster correlation (0 => i.i.d.)."""
+        n = len(cluster_ids)
+        q = rng.uniform(0.0, 1.0, n)
+        d = (q <= 0.5).astype(float)
+        uniq = np.unique(cluster_ids)
+        shock_by_cluster = {c: rng.normal(0, cluster_sd) for c in uniq}
+        shock = np.array([shock_by_cluster[c] for c in cluster_ids])
+        y = d * (0.5 * q) + (1 - d) * (3.0 * q) + shock + rng.normal(0, noise_sd, n)
+        X = np.empty((n, 0))
+        w = np.ones(n)
+        return y, q, X, w
+
+    @staticmethod
+    def _width(lo: float, hi: float) -> float:
+        return hi - lo
+
+    def test_cluster_ci_wider_under_within_cluster_correlation(self) -> None:
+        rng = np.random.default_rng(2026)
+        spec = "switching_intercept"
+        n = 900
+
+        # i.i.d. singleton clusters: each observation is its own cluster, no shock.
+        singleton_ids = np.arange(n)
+        y_i, q_i, X_i, w_i = self._dgp(rng, singleton_ids, cluster_sd=0.0)
+        lo_i, hi_i = tr.cluster_bootstrap_tau_ci(
+            y_i, q_i, X_i, w_i, singleton_ids, spec,
+            tr.TRIM_FRACTION, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS, n_boot=200, seed=1,
+        )
+        width_iid = self._width(lo_i, hi_i)
+
+        # Few clusters, strong shared shock -> heavy within-cluster correlation.
+        block_ids = np.repeat(np.arange(30), n // 30)
+        y_b, q_b, X_b, w_b = self._dgp(rng, block_ids, cluster_sd=1.5)
+        lo_b, hi_b = tr.cluster_bootstrap_tau_ci(
+            y_b, q_b, X_b, w_b, block_ids, spec,
+            tr.TRIM_FRACTION, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS, n_boot=200, seed=1,
+        )
+        width_corr = self._width(lo_b, hi_b)
+
+        print(f"\n  cluster tau CI width: iid-singleton={width_iid:.4f}  "
+              f"strong-within-cluster={width_corr:.4f}")
+        assert np.isfinite(width_iid) and np.isfinite(width_corr)
+        assert width_corr > width_iid, (
+            "county-block bootstrap CI must widen under within-cluster correlation"
+        )
+
+    def test_cluster_ci_brackets_true_threshold_under_iid(self) -> None:
+        """Sanity: with a clean, strongly-identified threshold and i.i.d.
+        errors, the cluster CI should contain the true gamma=0.5."""
+        rng = np.random.default_rng(7)
+        n = 900
+        singleton_ids = np.arange(n)
+        y, q, X, w = self._dgp(rng, singleton_ids, cluster_sd=0.0, noise_sd=0.15)
+        lo, hi = tr.cluster_bootstrap_tau_ci(
+            y, q, X, w, singleton_ids, "switching_intercept",
+            tr.TRIM_FRACTION, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS, n_boot=200, seed=3,
+        )
+        assert lo <= 0.5 <= hi
+
+
+# =============================================================
 # TEST CLASS 3 — slope inference / discontinuity arithmetic
 # =============================================================
 

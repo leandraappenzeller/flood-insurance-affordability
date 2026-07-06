@@ -212,6 +212,7 @@ MIN_REGIME_FRAC: float = 0.10                 # every candidate split must leave
 GRID_MAX_POINTS: int = 300                    # quantile grid cap if more unique FIAR values than this
 WEIGHTING: str = "policy"                     # CONFIRM: "policy" (WLS, w=n_policies_BASELINE_YEAR) primary
 N_BOOT_EXISTENCE: int = 1000                  # Hansen (1996) bootstrap replicates
+N_BOOT_TAU_CI: int = 1000                     # county-block bootstrap replicates for the cluster-robust tau CI
 RANDOM_SEED: int = 42                         # reuse the pipeline-wide seed
 MULTIPLE_TESTING: str = "holm"                # CONFIRM: Holm across the 3 one-sided H3 tests, fixed ex ante
 EXTERNAL_PCTLS: List[int] = [75, 90, 95]      # national policy-weighted FIAR percentiles, external comparison only
@@ -1235,6 +1236,9 @@ def lr_sequence_and_ci(
     ci_lo_homosk, ci_hi_homosk, ci_lo_robust, ci_hi_robust.
     """
     lr_homosk = n * (sse_seq - sse_tau) / sse_tau
+    # NOTE: "robust" here = HETEROSKEDASTICITY-robust only (eta_hat_sq scaling).
+    # It is NOT cluster-robust. The cluster-valid interval is ci_lo/hi_cluster
+    # (cluster_bootstrap_tau_ci); c=7.35 assumes independence.
     lr_robust = (sse_seq - sse_tau) / eta_hat_sq
 
     def _ci(lr: np.ndarray) -> Tuple[float, float]:
@@ -1250,6 +1254,51 @@ def lr_sequence_and_ci(
         "ci_lo_homosk": ci_lo_h, "ci_hi_homosk": ci_hi_h,
         "ci_lo_robust": ci_lo_r, "ci_hi_robust": ci_hi_r,
     }
+
+
+def cluster_bootstrap_tau_ci(
+    y: np.ndarray, q: np.ndarray, X: np.ndarray, w: np.ndarray, cluster_ids: np.ndarray,
+    spec: str, trim_fraction: float, min_regime_frac: float, grid_max_points: int,
+    n_boot: int, seed: int,
+) -> Tuple[float, float]:
+    """
+    Cluster-robust 95% CI for tau_hat by a COUNTY-BLOCK (nonparametric cluster)
+    bootstrap: resample whole counties (county5) with replacement, rebuild the
+    sample from the resampled blocks, re-estimate tau_hat via the same grid +
+    concentration used for the point estimate, and take the [2.5, 97.5]
+    percentile interval of the bootstrap tau_hat distribution.
+
+    This is the cluster-valid complement to lr_sequence_and_ci()'s LR interval,
+    whose c=7.35 (Hansen 2000 Table I) is derived under independence and is
+    anti-conservative under the county-level spatial correlation this data has
+    (see module docstring's clustering note). Reported alongside, NOT replacing,
+    the LR interval.
+    """
+    rng = np.random.default_rng(seed)
+    clusters = np.unique(cluster_ids)
+    idx_by_cluster = {c: np.flatnonzero(cluster_ids == c) for c in clusters}
+    taus = np.empty(n_boot)
+    n_ok = 0
+    for b in range(n_boot):
+        drawn = rng.choice(clusters, size=len(clusters), replace=True)
+        rows = np.concatenate([idx_by_cluster[c] for c in drawn])
+        yb, qb, Xb, wb = y[rows], q[rows], X[rows], w[rows]
+        try:
+            grid_b = build_threshold_grid(qb, wb, trim_fraction, grid_max_points, min_regime_frac)
+            if len(grid_b) == 0:
+                continue
+            tau_b, _, _ = estimate_threshold(yb, qb, Xb, wb, grid_b, spec)
+            taus[n_ok] = tau_b
+            n_ok += 1
+        except np.linalg.LinAlgError:
+            continue
+    if n_ok < 0.5 * n_boot:
+        print(f"  WARNING: cluster_bootstrap_tau_ci() only completed {n_ok}/{n_boot} "
+              f"replicates -- CI may be unreliable.")
+    taus = taus[:n_ok]
+    if len(taus) == 0:
+        return float("nan"), float("nan")
+    return float(np.percentile(taus, 2.5)), float(np.percentile(taus, 97.5))
 
 
 def run_hansen_analysis(
@@ -1289,6 +1338,7 @@ def run_hansen_analysis(
         tau_hat = fixed_gamma
         fit = fit_regime_wls(y, q, X, w_eff, tau_hat, spec)
         for field in ["tau_hat", "ci_lo_robust", "ci_hi_robust", "ci_lo_homosk", "ci_hi_homosk",
+                      "ci_lo_cluster", "ci_hi_cluster",
                       "eta_hat_sq", "supF", "p_homosk", "supLM", "p_robust_cluster", "p_robust_iid"]:
             row[field] = float("nan")
         row["tau_hat"] = tau_hat
@@ -1312,8 +1362,15 @@ def run_hansen_analysis(
             row["supLM"] = exist["supLM"]
             row["p_robust_cluster"] = exist["p_robust_cluster"]
             row["p_robust_iid"] = exist["p_robust_iid"]
+            # Cluster-valid tau CI -- only on first-class (existence-tested) rows,
+            # never on imposed-tau rows (there is no own tau to bootstrap there).
+            row["ci_lo_cluster"], row["ci_hi_cluster"] = cluster_bootstrap_tau_ci(
+                y, q, X, w_eff, cluster_ids, spec,
+                trim_fraction, min_regime_frac, grid_max_points, N_BOOT_TAU_CI, seed,
+            )
         else:
             row["supF"] = row["p_homosk"] = row["supLM"] = row["p_robust_cluster"] = row["p_robust_iid"] = float("nan")
+            row["ci_lo_cluster"] = row["ci_hi_cluster"] = float("nan")
         grid_out = grid
 
     row["n_low"] = int(fit["d"].sum())
@@ -2150,14 +2207,20 @@ def run_threshold_analysis_for_definition(
 
     # 1. Threshold estimate table + existence tests
     print(f"\n1. Threshold estimate by scope (CER, spec={SPEC_DEFAULT}; REPORT_SCOPES={REPORT_SCOPES}):")
-    ci_header = f"  {'scope':<10} {'tau_hat':>9} {'CI(robust)':>19} {'CI(homosk)':>19}"
+    ci_header = (f"  {'scope':<10} {'tau_hat':>9} {'CI(cluster)':>19} "
+                 f"{'CI(het-robust)':>19} {'CI(homosk)':>19}")
     print(ci_header)
     print("  " + "-" * (len(ci_header) - 2))
     for label, row in scope_rows.items():
         marker = " <- PRIMARY_SCOPE" if label == primary_label else ""
+        ci_c = f"[{row['ci_lo_cluster']:.4f},{row['ci_hi_cluster']:.4f}]"
         ci_r = f"[{row['ci_lo_robust']:.4f},{row['ci_hi_robust']:.4f}]"
         ci_h = f"[{row['ci_lo_homosk']:.4f},{row['ci_hi_homosk']:.4f}]"
-        print(f"  {label:<10} {row['tau_hat']:>9.4f} {ci_r:>19} {ci_h:>19}{marker}")
+        print(f"  {label:<10} {row['tau_hat']:>9.4f} {ci_c:>19} {ci_r:>19} {ci_h:>19}{marker}")
+    print(f"   CI(cluster) is the HONEST width: a county-block bootstrap that respects the")
+    print(f"   spatial correlation in this data. CI(het-robust) is Hansen's LR interval scaled")
+    print(f"   by eta_hat^2 -- heteroskedasticity-robust but NOT cluster-robust (c=7.35 assumes")
+    print(f"   independence), so it is typically narrower/anti-conservative here; CI(homosk) more so.")
     print(f"\n   PRIMARY_SCOPE ({primary_label}) existence test (Hansen 1996):")
     print(f"     supF (homoskedastic)  = {row_cer_full['supF']:>7.2f}   p={row_cer_full['p_homosk']:.4f}")
     print(f"     supLM (cluster-robust)= {row_cer_full['supLM']:>7.2f}   p(cluster)={row_cer_full['p_robust_cluster']:.4f}  "
