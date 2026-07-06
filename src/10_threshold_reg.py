@@ -1405,6 +1405,12 @@ def run_hansen_analysis(
 
     row["n_low"] = int(fit["d"].sum())
     row["n_high"] = n - row["n_low"]
+    # w_low_share: policy-WEIGHTED low-regime share -- the mass that trimming and
+    # the grid (MIN_REGIME_FRAC) actually operate on. n_low/n_high are UNWEIGHTED
+    # tract counts; a reader could otherwise misread n_low as the weighted mass.
+    _w_sum = float(w_eff.sum())
+    row["w_low_share"] = (float(w_eff[fit["d"].astype(bool)].sum() / _w_sum)
+                          if _w_sum > 0 else float("nan"))
 
     vcov, _ = cluster_robust_vcov(fit["Z"], fit["resid"], w_eff, cluster_ids)
     slopes = slope_inference(fit, vcov, tau_hat, spec)
@@ -1615,10 +1621,13 @@ def flag_regeocoding_risk(
     pd.Series[bool]
         True where the tract is flagged as a re-geocoding risk.
     """
-    abs_change = df["n_policies_y1"] - df["n_policies"]
-    county_net = abs_change.groupby(df["county5"]).transform("sum")
+    # net_change is the SIGNED year-over-year policy-count change (later - base),
+    # not an absolute value -- the county-net comparison below relies on the sign
+    # cancelling across offsetting tract swings, so the name must not read "abs".
+    net_change = df["n_policies_y1"] - df["n_policies"]
+    county_net = net_change.groupby(df["county5"]).transform("sum")
     near_one = df["CER"].abs() >= cer_threshold
-    offset = (county_net.abs() < offset_ratio * abs_change.abs()) & (abs_change.abs() > 0)
+    offset = (county_net.abs() < offset_ratio * net_change.abs()) & (net_change.abs() > 0)
     return (near_one & offset).fillna(False)
 
 
@@ -1912,11 +1921,25 @@ def external_threshold_comparison(tau_hat: float, proc_dir: str, fiar_definition
         return None
     df = pd.read_csv(os.path.join(proc_dir, FIAR_NATIONAL_PCT_FILENAME))
     row = df[df["year"] == BASELINE_YEAR].iloc[0]
+    # Guard: config.py's FIAR_PERCENTILES (hence which P-columns 07_fiar.py's
+    # Step E actually writes) is not guaranteed to include every EXTERNAL_PCTLS
+    # entry. Compare only the percentiles actually present, and warn about any
+    # that are missing, rather than raising a bare KeyError on row[f"P{p}"].
+    present = [p for p in EXTERNAL_PCTLS if f"P{p}" in df.columns]
+    missing = [p for p in EXTERNAL_PCTLS if f"P{p}" not in df.columns]
+    if missing:
+        print(f"    WARNING: {FIAR_NATIONAL_PCT_FILENAME} has no column(s) "
+              f"{[f'P{p}' for p in missing]} -- skipping those percentiles in the "
+              f"external comparison (available: {sorted(c for c in df.columns if c.startswith('P'))}).")
+    if not present:
+        print("    Skipped external comparison entirely: none of "
+              f"{[f'P{p}' for p in EXTERNAL_PCTLS]} present in {FIAR_NATIONAL_PCT_FILENAME}.")
+        return None
     out = pd.DataFrame({
-        "percentile": [f"P{p}" for p in EXTERNAL_PCTLS],
-        "national_value": [row[f"P{p}"] for p in EXTERNAL_PCTLS],
+        "percentile": [f"P{p}" for p in present],
+        "national_value": [row[f"P{p}"] for p in present],
         "tau_hat": tau_hat,
-        "tau_hat_minus_national": [tau_hat - row[f"P{p}"] for p in EXTERNAL_PCTLS],
+        "tau_hat_minus_national": [tau_hat - row[f"P{p}"] for p in present],
     })
     return out
 
@@ -2298,6 +2321,10 @@ def run_threshold_analysis_for_definition(
     print(f"   -> A statistically significant FIAR threshold exists at tau_hat={tau_hat_cer:.4f} "
           f"({tau_hat_cer * 100:.2f}% of household income). Both the homoskedastic supF and the "
           f"cluster-robust supLM reject the null of no threshold (linear model throughout).")
+    print(f"     NOTE: CER has a point mass at 1.0 (full market exit), so its errors are far from")
+    print(f"     Gaussian-homoskedastic; the homoskedastic supF / LR_homosk are a formality here and")
+    print(f"     the cluster-robust supLM (and the cluster CI above) are the primary existence/width")
+    print(f"     objects -- do not over-weight the homoskedastic p-value.")
 
     # 2. H3 slope-shift tests with Holm correction
     print(f"\n2. H3 slope-shift test (beta_diff = beta2 - beta1 > 0, i.e. FIAR slope is steeper above tau_hat),")
