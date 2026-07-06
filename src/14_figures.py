@@ -1689,20 +1689,29 @@ def _plot_cer_threshold_regime(panel: pd.DataFrame, est: pd.DataFrame, fig_dir: 
     fdef  = str(panel["fiar_definition"].iloc[0])
     tau   = float(panel["tau_hat"].iloc[0])
 
+    if "alpha1" not in panel.columns or "ci_lo_cluster" not in panel.columns:
+        print("  Skipped cer_threshold_regime figure: regime_panel is a pre-C5 "
+              "version without alpha/beta/ci_cluster columns -- re-run 10_threshold_reg.py.")
+        return None
+    # Regime coefficients + honest cluster CI now come from the SELF-CONTAINED
+    # panel (10_threshold_reg.py C5): they are the switching_intercept fit AT
+    # tau_hat_cer, so the two lines and the tau line align exactly. Re-matching
+    # threshold_estimates.csv by spec would pick switching_intercept's OWN argmin
+    # tau, which after the fully_switching H3 headline differs from tau_hat_cer.
+    a1, a2 = float(panel["alpha1"].iloc[0]), float(panel["alpha2"].iloc[0])
+    b1, b2 = float(panel["beta1"].iloc[0]),  float(panel["beta2"].iloc[0])
+    disc   = (a2 - a1) + (b2 - b1) * tau          # switching_intercept level jump at tau
+    # HONEST width: the county-block cluster CI, not the narrower het-robust LR CI.
+    ci_lo, ci_hi = float(panel["ci_lo_cluster"].iloc[0]), float(panel["ci_hi_cluster"].iloc[0])
+
+    # Optional annotation: this decomposition's own (switching_intercept) H3
+    # slope-test p. The HEADLINE H3 verdict is reported under the pre-registered
+    # fully_switching spec in threshold_estimates.csv, NOT read off this figure.
     sel = ((est["outcome"] == "CER") & (est["sample"] == "full")
            & (est["spec"] == spec) & (est["scope"] == scope)
            & (est["weighting"] == "policy") & (est["fiar_definition"] == fdef))
     hit = est[sel]
-    if hit.empty:
-        print("  Skipped cer_threshold_regime figure: no matching CER/full row in "
-              "threshold_estimates.csv (scope/spec/definition mismatch).")
-        return None
-    row = hit.iloc[0]
-    a1, a2 = float(row["alpha1"]), float(row["alpha2"])
-    b1, b2 = float(row["beta1"]),  float(row["beta2"])
-    disc   = float(row["discontinuity"])
-    p1     = float(row["p_one_sided"])
-    ci_lo, ci_hi = float(row["ci_lo_robust"]), float(row["ci_hi_robust"])
+    p1 = float(hit.iloc[0]["p_one_sided"]) if not hit.empty else float("nan")
 
     fiar   = panel["fiar"].to_numpy(dtype=float)
     cer    = panel["cer"].to_numpy(dtype=float)
@@ -1736,7 +1745,7 @@ def _plot_cer_threshold_regime(panel: pd.DataFrame, est: pd.DataFrame, fig_dir: 
     fig, ax = plt.subplots(figsize=(9.5, 5.8))
     ax.axhline(0.0, color="0.8", lw=0.8, zorder=0)
     ax.axvspan(ci_lo, ci_hi, color="0.5", alpha=0.12, zorder=1,
-               label=f"τ̂ 95% CI [{ci_lo * 100:.2f}%, {ci_hi * 100:.2f}%]")
+               label=f"τ̂ 95% CI (cluster) [{ci_lo * 100:.2f}%, {ci_hi * 100:.2f}%]")
     ax.axvline(tau, color="black", ls="--", lw=1.3, zorder=2)
 
     sizes = 25 + 200 * (bw / bw.max())
@@ -1757,9 +1766,14 @@ def _plot_cer_threshold_regime(panel: pd.DataFrame, est: pd.DataFrame, fig_dir: 
                 xytext=(14, 0), textcoords="offset points", va="center",
                 fontsize=9, fontweight="bold", zorder=6)
 
+    if np.isfinite(p1):
+        _verdict = "not supported" if p1 >= 0.05 else "slope steeper above"
+        _h3line = f"{spec} slope test (β₂ > β₁): one-sided p = {p1:.2f}  →  {_verdict}\n"
+    else:
+        _h3line = ""
     ax.text(0.985, 0.04,
-            f"H3 test (β₂ > β₁): one-sided p = {p1:.2f}  →  not supported\n"
-            f"the break is the intercept jump, not a steeper slope",
+            f"{_h3line}the break is the intercept jump, not a steeper slope\n"
+            f"(headline H3 verdict: pre-registered fully_switching spec, see estimates table)",
             transform=ax.transAxes, ha="right", va="bottom", fontsize=8.5,
             bbox=dict(boxstyle="round", fc="white", ec="0.7", alpha=0.92), zorder=6)
 
@@ -1797,6 +1811,121 @@ if os.path.exists(_panel_path) and os.path.exists(_est_path):
 else:
     print(f"  Skipped cer_threshold_regime figure: run 10_threshold_reg.py first "
           f"(need {os.path.basename(_panel_path)} + {os.path.basename(_est_path)}).")
+
+
+# %%
+# =============================================================
+# FIGURE: CER β₂−β₁ spec sensitivity (dot-and-whisker)
+# =============================================================
+# The H3 slope contrast (β₂−β₁) for CER can change sign across the three
+# threshold specifications. The headline verdict is fixed ex ante on the
+# pre-registered fully_switching spec (10_threshold_reg.py C3); this figure
+# discloses the full cross-spec band (± cluster-robust 95%) openly, so "the
+# result depends on the spec" is shown rather than buried in a print statement.
+
+def _plot_cer_spec_sensitivity(est: pd.DataFrame, scope: str, fdef: str, fig_dir: str) -> "str | None":
+    order = ["fully_switching", "switching_intercept", "common_intercept"]
+    sel = ((est["outcome"] == "CER") & (est["sample"] == "full")
+           & (est["scope"] == scope) & (est["weighting"] == "policy")
+           & (est["fiar_definition"] == fdef))
+    sub = est[sel]
+    data = []
+    for sp in order:
+        r = sub[sub["spec"] == sp]
+        if r.empty:
+            continue
+        r0 = r.iloc[0]
+        # The pre-registered primary CER row is the only one carrying a Holm p.
+        primary = bool(pd.notna(r0.get("holm_p_one_sided", np.nan)))
+        data.append((sp, float(r0["beta_diff"]), float(r0["beta_diff_se"]), primary))
+    if not data:
+        print("  Skipped cer_spec_sensitivity figure: no CER/full rows for scope/definition.")
+        return None
+
+    fig, ax = plt.subplots(figsize=(8.6, 3.4))
+    ys = np.arange(len(data))[::-1]
+    labelled = False
+    for y, (sp, bd, se, primary) in zip(ys, data):
+        lbl = "pre-registered primary (H3 verdict)" if (primary and not labelled) else None
+        if primary:
+            labelled = True
+        ax.errorbar(bd, y, xerr=1.96 * se, fmt="o",
+                    color=("#C62828" if primary else "#5B8FB9"),
+                    ms=(10 if primary else 7), capsize=4, lw=1.9, zorder=3, label=lbl)
+    ax.axvline(0.0, color="black", lw=1.0, ls="--", zorder=1)
+    ax.set_yticks(ys)
+    ax.set_yticklabels([sp + ("  ★" if primary else "") for (sp, _, _, primary) in data], fontsize=9)
+    ax.set_xlabel("CER  β₂ − β₁   (slope contrast; > 0 ⇒ steeper above τ̂)   ± cluster-robust 95%")
+    ax.set_ylim(-0.6, len(data) - 0.4)
+    ax.grid(True, axis="x", alpha=0.25, zorder=0)
+    ax.set_title(f"CER slope contrast across threshold specs · scope={scope} · {fdef} FIAR\n"
+                 f"(headline read off the ★ pre-registered spec only, not the sign that suits H3)",
+                 fontsize=9.2)
+    if labelled:
+        ax.legend(loc="best", fontsize=8, framealpha=0.92)
+    fig.tight_layout()
+    out = os.path.join(fig_dir, "cer_spec_sensitivity.png")
+    fig.savefig(out, dpi=150, bbox_inches="tight")
+    fig.savefig(out.replace(".png", ".pdf"), bbox_inches="tight")
+    plt.close(fig)
+    print(f"Saved: {out}")
+    return out
+
+
+if os.path.exists(_panel_path) and os.path.exists(_est_path):
+    _p_meta = pd.read_parquet(_panel_path)
+    _plot_cer_spec_sensitivity(pd.read_csv(_est_path), str(_p_meta["scope"].iloc[0]),
+                               str(_p_meta["fiar_definition"].iloc[0]), FIG_DIR)
+else:
+    print("  Skipped cer_spec_sensitivity figure: run 10_threshold_reg.py first.")
+
+
+# %%
+# =============================================================
+# FIGURE: HBS(τ̂) affordability burden by income tercile (equity)
+# =============================================================
+# The affordability-burden-falls-on-low-income story: Household Burden Share at
+# the estimated threshold, split by within-tract income tercile. Reads
+# threshold_hbs.csv (10_threshold_reg.py, Step E). This is the equity figure for
+# the results chapter; a high Low-income bar relative to High-income is the
+# distributional finding.
+
+_hbs_path = os.path.join(_PROC_DIR, "threshold_hbs.csv")
+
+
+def _plot_hbs_equity(hbs: pd.DataFrame, fig_dir: str) -> "str | None":
+    fdef = str(hbs["fiar_definition"].iloc[0]) if "fiar_definition" in hbs.columns else ""
+    sub = hbs[hbs["fiar_definition"] == fdef] if "fiar_definition" in hbs.columns else hbs
+    cats = [("Low\nincome", "HBS_low", "#C62828"), ("Mid\nincome", "HBS_mid", "#EF9A4D"),
+            ("High\nincome", "HBS_high", "#2E7D32"), ("Overall", "HBS", "#5B8FB9")]
+    labels = [c[0] for c in cats]
+    means = [float(sub[c[1]].mean()) for c in cats]
+    colors = [c[2] for c in cats]
+
+    fig, ax = plt.subplots(figsize=(7.4, 4.6))
+    bars = ax.bar(labels, means, color=colors, edgecolor="white", linewidth=0.8, zorder=3)
+    for b, m in zip(bars, means):
+        ax.text(b.get_x() + b.get_width() / 2, m, f"{m:.2f}", ha="center", va="bottom",
+                fontsize=9.5, fontweight="bold")
+    ax.set_ylabel("Household Burden Share at τ̂\n(fraction of tract households with premium ≥ τ̂ · income)")
+    ax.set_ylim(0, max(means) * 1.18 if means and max(means) > 0 else 1.0)
+    ax.grid(True, axis="y", alpha=0.25, zorder=0)
+    ax.set_title(f"Affordability burden at the estimated threshold, by income tercile\n"
+                 f"({fdef} FIAR · mean over {len(sub):,} tracts)", fontsize=10)
+    fig.tight_layout()
+    out = os.path.join(fig_dir, "hbs_equity_by_tercile.png")
+    fig.savefig(out, dpi=150, bbox_inches="tight")
+    fig.savefig(out.replace(".png", ".pdf"), bbox_inches="tight")
+    plt.close(fig)
+    print(f"Saved: {out}  (Low={means[0]:.3f} Mid={means[1]:.3f} High={means[2]:.3f} Overall={means[3]:.3f})")
+    return out
+
+
+if os.path.exists(_hbs_path):
+    _plot_hbs_equity(pd.read_csv(_hbs_path), FIG_DIR)
+else:
+    print(f"  Skipped hbs_equity figure: run 10_threshold_reg.py first (need "
+          f"{os.path.basename(_hbs_path)}).")
 
 
 # %%

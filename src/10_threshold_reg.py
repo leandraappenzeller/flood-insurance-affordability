@@ -1926,16 +1926,24 @@ def external_threshold_comparison(tau_hat: float, proc_dir: str, fiar_definition
 # =============================================================
 
 def make_lr_figure(grid: np.ndarray, lr_robust: np.ndarray, lr_homosk: np.ndarray,
-                    tau_hat: float, ci_lo: float, ci_hi: float, outcome: str, fig_dir: str) -> None:
+                    tau_hat: float, ci_lo: float, ci_hi: float, outcome: str, fig_dir: str,
+                    ci_lo_cluster: float = float("nan"), ci_hi_cluster: float = float("nan")) -> None:
     """Hansen (2000)-style LR_n(gamma)/LR*_n(gamma) plot with the c=7.35 line,
-    tau_hat marked, and the robust 95% CI shaded (analogous to his Figures 2-3)."""
+    tau_hat marked, and BOTH the cluster-robust 95% CI (the honest width) and
+    the heteroskedasticity-robust LR CI shaded (analogous to his Figures 2-3).
+    The cluster band renders behind the HC band so both remain legible; showing
+    only the narrower HC band would visually overstate precision (C2/C5)."""
     fig, ax = plt.subplots(figsize=(8, 5))
+    # Cluster band first (behind) -- it is the wider, honest interval.
+    if np.isfinite(ci_lo_cluster) and np.isfinite(ci_hi_cluster):
+        ax.axvspan(ci_lo_cluster, ci_hi_cluster, color="C3", alpha=0.12,
+                   label="95% CI (cluster)")
     ax.plot(grid, lr_robust, color="C0", label="LR*_n(gamma) (heteroskedasticity-robust)")
     ax.plot(grid, lr_homosk, color="C1", linestyle="--", label="LR_n(gamma) (homoskedastic)")
     ax.axhline(LR_CRITICAL_VALUE, color="red", linestyle=":", label=f"c = {LR_CRITICAL_VALUE} (95%)")
     ax.axvline(tau_hat, color="black", alpha=0.7, label=f"tau_hat = {tau_hat:.4f}")
     if np.isfinite(ci_lo) and np.isfinite(ci_hi):
-        ax.axvspan(ci_lo, ci_hi, color="grey", alpha=0.15, label="95% CI (robust)")
+        ax.axvspan(ci_lo, ci_hi, color="grey", alpha=0.25, label="95% CI (het-robust)")
     ax.set_xlabel("Candidate threshold gamma (FIAR_median)")
     ax.set_ylabel("Likelihood-ratio sequence")
     ax.set_title(f"Hansen (2000) threshold LR sequence -- {outcome}")
@@ -2072,19 +2080,27 @@ def run_threshold_analysis_for_definition(
 
     # ------------------------------------------------------------------
     # Export the per-tract CER regime panel for 14_figures.py's level-shift
-    # plot. One fit_regime_wls() at tau_hat_cer under SPEC_DEFAULT gives each
-    # tract its fitted CER; the figure overlays the two fitted regime lines on
-    # the policy-weighted binned CER cloud to SHOW that the discontinuity at
-    # tau_hat is a LEVEL jump (intercept) with a flatter slope above -- i.e.
-    # H3's predicted slope-steepening does not hold on the extensive margin.
-    # w_eff matches run_hansen_analysis()'s weighting, so fitted here is
-    # coefficient-consistent with the CER/full/switching_intercept row in
-    # threshold_estimates.csv the figure reads. Written once (primary FIAR
-    # definition only), so a multi-definition run cannot overwrite the headline
-    # panel with a non-headline definition.
+    # plot. One fit_regime_wls() at tau_hat_cer under SPEC_DEFAULT
+    # (switching_intercept) gives each tract its fitted CER; the figure overlays
+    # the two fitted regime lines on the policy-weighted binned CER cloud to SHOW
+    # that the discontinuity at tau_hat is a LEVEL jump (intercept) with a
+    # flatter slope above -- i.e. H3's predicted slope-steepening does not hold
+    # on the extensive margin. switching_intercept is used HERE (not the
+    # fully_switching H3 headline) BY DESIGN: it is the spec that cleanly
+    # decomposes the level jump from the slope, which is exactly what this
+    # figure is about. The panel is SELF-CONTAINED (C5): it carries the regime
+    # coefficients (alpha/beta) from this fit at tau_hat_cer AND the honest
+    # cluster CI on the headline tau (from the fully_switching primary fit,
+    # row_cer_full), so 14_figures.py can draw the lines + shade the cluster
+    # band without re-matching threshold_estimates.csv by spec (which would pick
+    # switching_intercept's OWN argmin tau, not tau_hat_cer). Written once
+    # (primary FIAR definition only), so a multi-definition run cannot overwrite
+    # the headline panel with a non-headline definition.
     if fiar_definition == FIAR_DEFINITIONS[0]:
         w_eff_panel = w if WEIGHTING == "policy" else np.ones_like(w)
         fit_panel = fit_regime_wls(y, q, X, w_eff_panel, tau_hat_cer, SPEC_DEFAULT)
+        pn, pc = fit_panel["names"], fit_panel["coef"]
+        _pc = lambda nm: float(pc[pn.index(nm)])
         regime_panel = pd.DataFrame({
             "fips11": df_primary["fips11"].to_numpy(),
             "propertyState": df_primary["propertyState"].to_numpy(),
@@ -2094,6 +2110,14 @@ def run_threshold_analysis_for_definition(
             "fitted": fit_panel["fitted"],
             "regeocode_flag": df_primary["regeocode_flag"].to_numpy(),
             "tau_hat": tau_hat_cer,
+            # switching_intercept regime coefficients at tau_hat_cer -- the two
+            # representative regime lines the level-shift figure draws.
+            "alpha1": _pc("alpha1"), "alpha2": _pc("alpha2"),
+            "beta1": _pc("beta1"), "beta2": _pc("beta2"),
+            # Honest (county-block) cluster CI on the headline tau -- the band
+            # 14 shades on the tau axis (NOT the narrower het-robust CI).
+            "ci_lo_cluster": row_cer_full["ci_lo_cluster"],
+            "ci_hi_cluster": row_cer_full["ci_hi_cluster"],
             "scope": primary_label,
             "spec": SPEC_DEFAULT,
             "fiar_definition": fiar_definition,
@@ -2201,7 +2225,9 @@ def run_threshold_analysis_for_definition(
             continue
         df_lr = lr_sequences[key]
         make_lr_figure(df_lr["gamma"].to_numpy(), df_lr["LR_robust"].to_numpy(), df_lr["LR_homosk"].to_numpy(),
-                        t_row["tau_hat"], t_row["ci_lo_robust"], t_row["ci_hi_robust"], key, fig_dir)
+                        t_row["tau_hat"], t_row["ci_lo_robust"], t_row["ci_hi_robust"], key, fig_dir,
+                        ci_lo_cluster=t_row.get("ci_lo_cluster", float("nan")),
+                        ci_hi_cluster=t_row.get("ci_hi_cluster", float("nan")))
     print("Saved Hansen-style LR figures (PNG+PDF) to output/figures/.")
 
     # ------------------------------------------------------------------
