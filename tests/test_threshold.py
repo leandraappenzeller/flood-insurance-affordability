@@ -707,9 +707,51 @@ class TestAggregateOutcomeYear:
         assert row["mean_coverage"] == pytest.approx(200_000.0)
         # Building-only sensitivity: (200k + 100k)/2 = 150_000.
         assert row["mean_coverage_building"] == pytest.approx(150_000.0)
-        assert row["mean_deductible"] == pytest.approx((2_000.0 + 1_000.0) / 2)
+        # Building-only deductible (== the pre-C1 headline): code "2"=2,000, "1"=1,000.
+        assert row["mean_deductible_building"] == pytest.approx((2_000.0 + 1_000.0) / 2)
+        # Headline COMBINED deductible = building$ + contents$ (both have contents
+        # coverage 50k>0 and contentsDeductibleCode "1"=1,000): (3,000 + 2,000)/2.
+        assert row["mean_deductible_combined"] == pytest.approx((3_000.0 + 2_000.0) / 2)
         assert row["sfha_share"] == pytest.approx(0.5)     # one A-prefixed, one X
         assert row["prefirm_share"] == pytest.approx(0.5)  # one pre-FIRM, one post-FIRM
+
+    def test_combined_deductible_matches_08_dk_rule(self, tmp_path: Any) -> None:
+        """mean_deductible_combined must replicate 08's Dk exactly:
+        building$ + (contents$ only when contents coverage > 0), with a
+        NULL/unmapped contents code contributing $0 (not a fabricated amount,
+        not an excluded row), while the row still counts via its building code.
+        Building-only mean is unaffected by contents in every case."""
+        policies = [
+            # (a) contents coverage present, contents code "2"=2,000 -> combined 3,000.
+            make_policy(
+                censusTract="12086010200", buildingDeductibleCode="1",
+                contentsDeductibleCode="2", totalContentsInsuranceCoverage=50_000.0,
+            ),
+            # (b) NO contents coverage -> contents term is 0 -> combined == building 1,000.
+            make_policy(
+                censusTract="12086010200", buildingDeductibleCode="1",
+                contentsDeductibleCode="2", totalContentsInsuranceCoverage=0.0,
+            ),
+            # (c) contents coverage present but NULL contents code -> $0 contents
+            #     (COALESCE), row retained via building code -> combined == 1,000.
+            make_policy(
+                censusTract="12086010200", buildingDeductibleCode="1",
+                contentsDeductibleCode=None, totalContentsInsuranceCoverage=50_000.0,
+            ),
+        ]
+        df = make_df(*policies)
+        path = tmp_path / "nfip_combined_ded.parquet"
+        df.to_parquet(path)
+
+        con = duckdb.connect()
+        out = tr.aggregate_outcome_year(con, str(path), 2023, include_controls=False)
+        con.close()
+
+        row = out.iloc[0]
+        # building-only ignores contents entirely: (1,000 + 1,000 + 1,000)/3.
+        assert row["mean_deductible_building"] == pytest.approx(1_000.0)
+        # combined: (3,000 + 1,000 + 1,000)/3 = 5,000/3.
+        assert row["mean_deductible_combined"] == pytest.approx(5_000.0 / 3)
 
     def test_out_of_force_policy_excluded(self, tmp_path: Any) -> None:
         """A policy that terminated before the analysis year's window starts

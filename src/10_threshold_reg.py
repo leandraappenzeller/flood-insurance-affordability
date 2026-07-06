@@ -1419,9 +1419,14 @@ def aggregate_outcome_year(
     building-only sensitivity variant (== 08's COVERAGE_SCOPE="building").
     The coverage/replacement-cost ratio excludes policies with NULL/non-
     positive buildingReplacementCost (19.5% NULL in this file -- verified
-    2026-06-22) from that ratio only. Deductible codes map through
-    DEDUCTIBLE_USD; NULL codes (0.14% -- verified 2026-06-22) are excluded
-    from the deductible average only.
+    2026-06-22) from that ratio only. The HEADLINE deductible is per-policy
+    TOTAL (combined) deductible = building$ + (contents$ if contents coverage
+    > 0), matching 08's DII_combined/Dk (see the CASE-builder comment below);
+    mean_deductible_building (building code only) is carried alongside as the
+    building-only sensitivity (== 08's DII_building). Deductible codes map
+    through DEDUCTIBLE_USD; a NULL/unmapped BUILDING code drops the policy from
+    both deductible means (AVG-ignores-NULL), a NULL/unmapped CONTENTS code
+    contributes $0 to the combined deductible -- both matching 08.
 
     Parameters
     ----------
@@ -1438,12 +1443,36 @@ def aggregate_outcome_year(
     -------
     pd.DataFrame
         One row per tract with fips11, n_policies, mean_coverage (total),
-        mean_coverage_building, mean_coverage_ratio, mean_deductible, and (if
-        include_controls) sfha_share, prefirm_share.
+        mean_coverage_building, mean_coverage_ratio, mean_deductible_building
+        (building-only), mean_deductible_combined (headline building+contents),
+        and (if include_controls) sfha_share, prefirm_share.
     """
-    deductible_case_sql = "CASE " + " ".join(
-        f"WHEN buildingDeductibleCode = '{code}' THEN {amt}" for code, amt in DEDUCTIBLE_USD.items()
-    ) + " ELSE NULL END"
+    # Deductible-code -> USD CASE expressions, one per code column, built from
+    # the SAME DEDUCTIBLE_USD map (08_CER_CDI_DII_Indicators.py "V9: identical
+    # code universe", 08 lines 157-160). The COMBINED per-policy deductible
+    # replicates 08's Dk exactly (verified against 08 lines 548-563/858-868 and
+    # the real nfip_sfh_analysis.parquet schema, 2026-07-06):
+    #   Dk_i = building$_i + (contents$_i COALESCE'd to 0, ONLY when
+    #          totalContentsInsuranceCoverage > 0)
+    # Dk_i is NULL exactly when the BUILDING code is NULL/unmapped, so AVG(Dk)
+    # equals 08's ded_k_sum / n_ded_b (mean over policies with a known building
+    # code) -- DuckDB's AVG drops the building-NULL rows, matching 08's
+    # "denominator-consistent count". A NULL/unmapped CONTENTS code contributes
+    # $0 to Dk (COALESCE), never a fabricated dollar amount (283 such rows in
+    # the real data). Contents 'H' does not occur; building 'H' removed upstream
+    # (03 Filter 8). mean_deductible_building is the building-only sensitivity
+    # (== 08's DII_building, and == the pre-C1 headline mean_deductible).
+    def _deductible_case(code_col: str) -> str:
+        return "CASE " + " ".join(
+            f"WHEN {code_col} = '{code}' THEN {amt}" for code, amt in DEDUCTIBLE_USD.items()
+        ) + " ELSE NULL END"
+
+    building_ded_case = _deductible_case("buildingDeductibleCode")
+    contents_ded_case = _deductible_case("contentsDeductibleCode")
+    combined_ded_case = (
+        f"{building_ded_case} + CASE WHEN totalContentsInsuranceCoverage > 0 "
+        f"THEN COALESCE({contents_ded_case}, 0) ELSE 0 END"
+    )
 
     extra_cols_sql = ""
     if include_controls:
@@ -1462,7 +1491,8 @@ def aggregate_outcome_year(
         AVG(CASE WHEN buildingReplacementCost > 0
                  THEN totalBuildingInsuranceCoverage * 1.0 / buildingReplacementCost
                  ELSE NULL END) AS mean_coverage_ratio,
-        AVG({deductible_case_sql}) AS mean_deductible{extra_cols_sql}
+        AVG({building_ded_case}) AS mean_deductible_building,
+        AVG({combined_ded_case}) AS mean_deductible_combined{extra_cols_sql}
     FROM read_parquet('{nfip_path}')
     WHERE policyEffectiveDate  <= '{year}-12-31'
       AND policyTerminationDate >= '{year}-01-01'
@@ -1585,7 +1615,11 @@ def assemble_outcomes(
     df["CDI"] = (df["mean_coverage"] - df["mean_coverage_y1"]) / df["mean_coverage"]
     df["CDI_building"] = (df["mean_coverage_building"] - df["mean_coverage_building_y1"]) / df["mean_coverage_building"]
     df["CDI_ratio"] = (df["mean_coverage_ratio"] - df["mean_coverage_ratio_y1"]) / df["mean_coverage_ratio"]
-    df["DII"] = (df["mean_deductible_y1"] - df["mean_deductible"]) / df["mean_deductible"]
+    # DII headline = COMBINED (building+contents$) deductible increase, matching 08's
+    # DII_combined/Dk and this script's total-coverage CDI. Positive = deductible rose (adverse).
+    df["DII"] = (df["mean_deductible_combined_y1"] - df["mean_deductible_combined"]) / df["mean_deductible_combined"]
+    # DII_building = building-only sensitivity (== the pre-C1 headline DII; 08's DII_building).
+    df["DII_building"] = (df["mean_deductible_building_y1"] - df["mean_deductible_building"]) / df["mean_deductible_building"]
     df["intensive_margin_sample"] = df["n_policies_y1"] > 0
 
     # Logging-only call: CER needs the FULL (unfiltered) df returned below --
@@ -2013,10 +2047,11 @@ def run_threshold_analysis_for_definition(
     df_intensive = df_intensive[_scope_mask(df_intensive, PRIMARY_SCOPE)]
 
     cdi_imposed = cdi_own = dii_imposed = dii_own = None
-    # Headline CDI (total coverage) and DII estimate their OWN tau in addition
-    # to the imposed-CER run; CDI_ratio and CDI_building are imposed-only
-    # sensitivities (they never feed the H3/Holm block, only the robustness table).
-    for col in ["CDI", "DII", "CDI_ratio", "CDI_building"]:
+    # Headline CDI (total coverage) and DII (combined deductible) estimate their
+    # OWN tau in addition to the imposed-CER run; CDI_ratio, CDI_building and
+    # DII_building are imposed-only sensitivities (they never feed the H3/Holm
+    # block, only the robustness table).
+    for col in ["CDI", "DII", "CDI_ratio", "CDI_building", "DII_building"]:
         sub = drop_incomplete(df_intensive.copy(), [col, q_col] + CONTROL_COLS, "E", log_e)
         y, q, X, w, c = _arrays(sub, col)
         print(f"\n  {col}, imposed tau_hat_CER={tau_hat_cer:.4f}:")
@@ -2024,7 +2059,7 @@ def run_threshold_analysis_for_definition(
                                          spec=SPEC_DEFAULT, fixed_gamma=tau_hat_cer))
         print(f"    beta_diff={row_imposed['beta_diff']:+.4f}  p_one_sided={row_imposed['p_one_sided']:.4f}")
         row_own = None
-        if col not in ("CDI_ratio", "CDI_building"):
+        if col not in ("CDI_ratio", "CDI_building", "DII_building"):
             print(f"  {col}, own tau_hat (consistency check):")
             row_own = _add(_run_primary(y, q, X, w, c, col, "own_tau", WEIGHTING, spec=SPEC_DEFAULT),
                             key=f"{col}_{primary_label}")
