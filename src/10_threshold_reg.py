@@ -217,6 +217,16 @@ RANDOM_SEED: int = 42                         # reuse the pipeline-wide seed
 MULTIPLE_TESTING: str = "holm"                # CONFIRM: Holm across the 3 one-sided H3 tests, fixed ex ante
 EXTERNAL_PCTLS: List[int] = [75, 90, 95]      # national policy-weighted FIAR percentiles, external comparison only
 SPEC_DEFAULT: str = "switching_intercept"     # CONFIRM: "common_intercept" | "switching_intercept" (both exposed)
+# Pre-registered PRIMARY spec for the H3 verdict, fixed ex ante (confirmed with
+# Leandra + Bresch, 2026-07-06): Hansen's OWN published specification
+# (fully_switching, growth.R -- every coefficient switches between regimes), so
+# the directional H3 test minimises researcher degrees of freedom and pre-empts
+# the "you picked the spec that gave the right sign" critique. The rows that
+# feed pvals/Holm (per-scope primary CER, imposed CDI/DII) use this spec; the
+# other two specs (switching_intercept, common_intercept) are run and reported
+# as spec sensitivities, NOT as the headline. SPEC_DEFAULT still governs the
+# sample/weighting robustness runs and the regime-panel export.
+H3_PRIMARY_SPEC: str = "fully_switching"      # CONFIRM: pre-registered primary spec for the H3 verdict
 LR_CRITICAL_VALUE: float = 7.35               # Hansen (2000) Table I, 95% LR region
 REGEOCODE_CER_THRESHOLD: float = 0.80         # |CER| at/above this is "near 1" (S3.5 safeguard)
 REGEOCODE_OFFSET_RATIO: float = 0.50          # county net change below this fraction of the tract's own swing -> flagged
@@ -1992,8 +2002,8 @@ def run_threshold_analysis_for_definition(
     df_cer = drop_incomplete(df.copy(), ["CER", q_col] + CONTROL_COLS, "D", log_d)
 
     resolved_scopes = _expand_report_scopes(df_cer)
-    print(f"\n  CER, per-scope tau estimates -- running {len(resolved_scopes)} scope(s) "
-          f"(REPORT_SCOPES={REPORT_SCOPES}):")
+    print(f"\n  CER, per-scope tau estimates (spec={H3_PRIMARY_SPEC}, pre-registered primary) "
+          f"-- running {len(resolved_scopes)} scope(s) (REPORT_SCOPES={REPORT_SCOPES}):")
     scope_rows: dict = {}
     for i, scope in enumerate(resolved_scopes, start=1):
         label = _scope_label(scope)
@@ -2002,7 +2012,18 @@ def run_threshold_analysis_for_definition(
             print(f"    [{i}/{len(resolved_scopes)}] {label}: n={len(sub)} too small -- skipped.")
             continue
         y, q, X, w, c = _arrays(sub, "CER")
-        row = run_hansen_analysis(y, q, X, w, c, "CER", "full", WEIGHTING, spec=SPEC_DEFAULT)
+        # H3 verdict spec is fixed ex ante (H3_PRIMARY_SPEC). fully_switching
+        # needs more DoF (all 4 controls switch); a thin scope (e.g. AZ, n~544)
+        # can leave an empty grid or a singular regime WLS. Per the C3 guardrail,
+        # that is a REPORTABLE finding (the scope cannot support the primary
+        # spec), surfaced here -- NOT silently swapped for another spec.
+        try:
+            row = run_hansen_analysis(y, q, X, w, c, "CER", "full", WEIGHTING, spec=H3_PRIMARY_SPEC)
+        except (np.linalg.LinAlgError, ValueError) as exc:
+            print(f"    [{i}/{len(resolved_scopes)}] {label}: cannot support spec="
+                  f"{H3_PRIMARY_SPEC} (n={len(sub):,}) -- {type(exc).__name__}: {exc}. "
+                  f"Scope skipped (reportable: too thin for the full spec).")
+            continue
         row["scope"] = label
         _add(row, key=f"CER_{label}")
         scope_rows[label] = row
@@ -2061,18 +2082,18 @@ def run_threshold_analysis_for_definition(
         print(f"\n  Saved per-tract CER regime panel ({len(regime_panel):,} tracts) to "
               f"{THRESHOLD_REGIME_PANEL_FILENAME} (feeds 14_figures.py's level-shift plot).")
 
-    # "common_intercept" is the brief's named alternative; "fully_switching"
-    # is Hansen's OWN published specification (growth.R: every coefficient,
-    # including all controls, switches between regimes) -- both reported
-    # for comparison against the switching_intercept default, on the
-    # PRIMARY_SCOPE sample only.
+    # The H3 verdict is carried by H3_PRIMARY_SPEC (fully_switching, run in the
+    # per-scope loop above). The OTHER two specs (switching_intercept -- the
+    # DoF-economical partial-switching model, still SPEC_DEFAULT; and
+    # common_intercept -- forces the level jump into the slope) are run here as
+    # SPEC SENSITIVITIES on the PRIMARY_SCOPE sample only, never as the headline.
     def _print_result(note: str, row: dict) -> None:
         print(f"    {note}: tau_hat={row['tau_hat']:.4f}  beta_diff={row['beta_diff']:+.4f}  "
               f"p_one_sided={row['p_one_sided']:.4f}  p_robust_cluster={row['p_robust_cluster']:.4f}")
 
-    print(f"\n  CER robustness checks, scope={primary_label}:")
-    for alt_spec in ("common_intercept", "fully_switching"):
-        if alt_spec == SPEC_DEFAULT:
+    print(f"\n  CER spec sensitivities (NOT the H3 headline), scope={primary_label}:")
+    for alt_spec in ("switching_intercept", "common_intercept", "fully_switching"):
+        if alt_spec == H3_PRIMARY_SPEC:
             continue
         row_alt = _add(
             _run_primary(y, q, X, w, c, "CER", "full", WEIGHTING, spec=alt_spec),
@@ -2111,14 +2132,16 @@ def run_threshold_analysis_for_definition(
     for col in ["CDI", "DII", "CDI_ratio", "CDI_building", "DII_building"]:
         sub = drop_incomplete(df_intensive.copy(), [col, q_col] + CONTROL_COLS, "E", log_e)
         y, q, X, w, c = _arrays(sub, col)
-        print(f"\n  {col}, imposed tau_hat_CER={tau_hat_cer:.4f}:")
+        print(f"\n  {col}, imposed tau_hat_CER={tau_hat_cer:.4f} (spec={H3_PRIMARY_SPEC}):")
+        # Imposed CDI/DII feed the H3/Holm block -> pre-registered H3_PRIMARY_SPEC.
+        # The own-tau consistency check uses the same spec so it is comparable.
         row_imposed = _add(_run_primary(y, q, X, w, c, col, "imposed_tau_CER", WEIGHTING,
-                                         spec=SPEC_DEFAULT, fixed_gamma=tau_hat_cer))
+                                         spec=H3_PRIMARY_SPEC, fixed_gamma=tau_hat_cer))
         print(f"    beta_diff={row_imposed['beta_diff']:+.4f}  p_one_sided={row_imposed['p_one_sided']:.4f}")
         row_own = None
         if col not in ("CDI_ratio", "CDI_building", "DII_building"):
             print(f"  {col}, own tau_hat (consistency check):")
-            row_own = _add(_run_primary(y, q, X, w, c, col, "own_tau", WEIGHTING, spec=SPEC_DEFAULT),
+            row_own = _add(_run_primary(y, q, X, w, c, col, "own_tau", WEIGHTING, spec=H3_PRIMARY_SPEC),
                             key=f"{col}_{primary_label}")
             print(f"    tau_hat={row_own['tau_hat']:.4f}  CI(robust)=[{row_own['ci_lo_robust']:.4f},{row_own['ci_hi_robust']:.4f}]")
         if col == "CDI":
@@ -2135,7 +2158,7 @@ def run_threshold_analysis_for_definition(
     for r in estimates_rows:
         is_h3_test = (
             (r["outcome"] == "CER" and r["sample"] == "full"
-             and r["spec"] == SPEC_DEFAULT and r["weighting"] == WEIGHTING
+             and r["spec"] == H3_PRIMARY_SPEC and r["weighting"] == WEIGHTING
              and r.get("scope") == primary_label)
             or (r["outcome"] in ("CDI", "DII") and r["sample"] == "imposed_tau_CER")
         )
@@ -2206,7 +2229,8 @@ def run_threshold_analysis_for_definition(
     print(f"\n{'=' * 70}\nSQ2 / H3 SUMMARY -- fiar_definition={fiar_definition} (q={q_col})\n{'=' * 70}")
 
     # 1. Threshold estimate table + existence tests
-    print(f"\n1. Threshold estimate by scope (CER, spec={SPEC_DEFAULT}; REPORT_SCOPES={REPORT_SCOPES}):")
+    print(f"\n1. Threshold estimate by scope (CER, spec={H3_PRIMARY_SPEC}, pre-registered primary; "
+          f"REPORT_SCOPES={REPORT_SCOPES}):")
     ci_header = (f"  {'scope':<10} {'tau_hat':>9} {'CI(cluster)':>19} "
                  f"{'CI(het-robust)':>19} {'CI(homosk)':>19}")
     print(ci_header)
@@ -2238,30 +2262,36 @@ def run_threshold_analysis_for_definition(
         print(f"     {h3_label:<5} beta_diff={h3_row['beta_diff']:+.4f}  raw p={h3_row['p_one_sided']:.4f}  "
               f"Holm p={holm_p:.4f}  -> {verdict}")
 
-    # CER spec-sensitivity note (switching_intercept vs common_intercept)
-    row_cer_common = next(
-        (r for r in estimates_rows
-         if r["outcome"] == "CER" and r["sample"] == "full"
-         and r["spec"] == "common_intercept" and r.get("scope") == primary_label),
-        None,
-    )
-    print(f"\n   CER SPEC SENSITIVITY (scope={primary_label}):")
-    print(f"     spec=switching_intercept  beta_diff={row_cer_full['beta_diff']:+.4f}  "
-          f"p_one_sided={row_cer_full['p_one_sided']:.4f}  Holm p={row_cer_full.get('holm_p_one_sided', float('nan')):.4f}")
-    if row_cer_common is not None:
-        print(f"     spec=common_intercept     beta_diff={row_cer_common['beta_diff']:+.4f}  "
-              f"p_one_sided={row_cer_common['p_one_sided']:.4f}")
-    print(f"     The sign flip of CER's beta_diff across specifications is a genuine methodological")
-    print(f"     finding, NOT a bug. Under switching_intercept each regime gets its own intercept,")
-    print(f"     which absorbs the level difference between regimes; the slope difference then")
-    print(f"     reflects only within-regime curvature. Under common_intercept the single intercept")
-    print(f"     cannot absorb the level shift, so the slope difference must carry it -- yielding the")
-    print(f"     positive beta_diff consistent with H3. In the NFIP mandatory-purchase context,")
-    print(f"     the negative switching_intercept beta_diff likely captures captive below-threshold")
-    print(f"     policyholders (low exit rate regardless of FIAR) whose intercept is estimated")
-    print(f"     separately, flattening the apparent slope. Because H3 predicts a LEVEL jump at")
-    print(f"     tau_hat as well as a slope change, common_intercept is the more natural test for")
-    print(f"     CER; the switching_intercept result should be interpreted with this caveat.")
+    # CER spec sensitivity: the H3 verdict is carried ONLY by H3_PRIMARY_SPEC
+    # (fixed ex ante). The other two specs are disclosed here as a robustness
+    # band -- the cross-spec sign difference is REPORTED, not used to select the
+    # headline (that would be a specification search).
+    def _cer_spec_row(spec_name: str) -> Optional[dict]:
+        return next(
+            (r for r in estimates_rows
+             if r["outcome"] == "CER" and r["sample"] == "full"
+             and r["spec"] == spec_name and r.get("scope") == primary_label),
+            None,
+        )
+    print(f"\n   CER SPEC SENSITIVITY (scope={primary_label}; H3 verdict spec = {H3_PRIMARY_SPEC}):")
+    for spec_name in ("fully_switching", "switching_intercept", "common_intercept"):
+        s_row = row_cer_full if spec_name == H3_PRIMARY_SPEC else _cer_spec_row(spec_name)
+        if s_row is None:
+            continue
+        tag = "  <- PRE-REGISTERED PRIMARY (H3 verdict)" if spec_name == H3_PRIMARY_SPEC else "  (sensitivity)"
+        holm_str = (f"  Holm p={s_row.get('holm_p_one_sided', float('nan')):.4f}"
+                    if spec_name == H3_PRIMARY_SPEC else "")
+        print(f"     spec={spec_name:<20} beta_diff={s_row['beta_diff']:+.4f}  "
+              f"p_one_sided={s_row['p_one_sided']:.4f}{holm_str}{tag}")
+    print(f"     CER's beta_diff can change sign across specifications (each regime's own")
+    print(f"     intercept absorbs the between-regime level jump under switching_intercept, so its")
+    print(f"     slope difference reflects only within-regime curvature; common_intercept forces the")
+    print(f"     level jump into the slope). This is DISCLOSED as a robustness result -- the headline")
+    print(f"     H3 verdict is read off the pre-registered {H3_PRIMARY_SPEC} row alone, NOT from")
+    print(f"     whichever spec yields the H3-consistent sign. One candidate reading of the flip --")
+    print(f"     NOT tested here -- is that captive below-threshold policyholders (low exit rate")
+    print(f"     regardless of FIAR, NFIP mandatory-purchase) flatten the apparent below-threshold")
+    print(f"     slope; that mechanism is a hypothesis for future work, not an established finding.")
 
     # H3 overall verdict
     h3_significant = [lbl for lbl, h3_row in [("CER", row_cer_full), ("CDI", cdi_imposed), ("DII", dii_imposed)]
