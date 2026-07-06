@@ -1202,12 +1202,21 @@ def estimate_eta_hat_sq(
     r1 = w * (diff ** 2)
     r2 = (w ** 2) * (diff ** 2) * (resid ** 2)
 
-    qc = np.column_stack([np.ones_like(q), q, q ** 2])
+    # Center/scale q before the quadratic. q is a FIAR ratio (~0.01-0.2), so a
+    # raw [1, q, q^2] design has q^4 Gram entries ~1e-6 and is badly conditioned.
+    # Centering/scaling is a pure reparameterisation: the fitted value at
+    # gamma_hat (and hence eta_sq) is unchanged in exact arithmetic; only the
+    # conditioning of the two OLS solves improves.
+    q_mean, q_sd = float(np.mean(q)), float(np.std(q))
+    q_sd = q_sd if q_sd > 0 else 1.0
+    qs = (q - q_mean) / q_sd
+    qc = np.column_stack([np.ones_like(qs), qs, qs ** 2])
     gram = qc.T @ qc  # OLS: weights already embedded in r1, r2
     coef_r1 = np.linalg.solve(gram, qc.T @ r1)
     coef_r2 = np.linalg.solve(gram, qc.T @ r2)
 
-    qh = np.array([1.0, gamma_hat, gamma_hat ** 2])
+    gh = (gamma_hat - q_mean) / q_sd
+    qh = np.array([1.0, gh, gh ** 2])
     g1 = float(qh @ coef_r1)
     g2 = float(qh @ coef_r2)
     if g1 > 0:
@@ -1220,6 +1229,17 @@ def estimate_eta_hat_sq(
         print("  WARNING: estimate_eta_hat_sq() hit a degenerate quadratic fit "
               "(g1<=0) -- falling back to sighat = SSE_WLS/n.")
         eta_sq = float(np.sum(w * resid ** 2) / len(resid))
+
+    # Sanity ratio: eta_hat^2 should be ~sighat under near-homoskedasticity
+    # (both estimate the same error variance). A value <<1 is the fingerprint of
+    # the old w_bar scaling bug (eta undershooting sighat by ~E[w]), which
+    # inflated LR*_n and collapsed the robust CI -- flag it loudly.
+    sighat = float(np.sum(w * resid ** 2) / len(resid))
+    ratio = eta_sq / sighat if sighat > 0 else float("nan")
+    if np.isfinite(ratio) and (ratio < 0.1 or ratio > 10.0):
+        print(f"  DIAGNOSTIC: eta_hat_sq/sighat = {ratio:.3f} (expect ~1 under near-homoskedasticity) "
+              f"-- large departures are informative, but a value <<1 can also signal the old w_bar "
+              f"scaling bug; verify against test_threshold.py before trusting the robust CI.")
     return max(eta_sq, 1e-6)
 
 

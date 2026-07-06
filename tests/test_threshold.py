@@ -458,6 +458,37 @@ class TestEtaHatSq:
         # After fix: eta_sq ≈ sigma^2 ≈ sighat (within factor of 2 finite-sample noise).
         assert eta_sq == pytest.approx(sighat, rel=1.0)
 
+    def test_centered_scaled_quadratic_matches_raw_q(self) -> None:
+        """C4: centering/scaling q inside estimate_eta_hat_sq() is a pure
+        reparameterisation -- eta_hat^2 must equal the raw-q computation to
+        floating-point tolerance (the conditioning improves, the value does
+        not move). Recompute eta the raw-q way here and compare."""
+        rng = np.random.default_rng(123)
+        n = 2500
+        q = rng.uniform(0.001, 0.03, n)
+        gamma_true = 0.012
+        d = (q <= gamma_true).astype(float)
+        y = d * (0.3 * q) + (1 - d) * (4.0 * q) + rng.normal(0, 0.002, n)
+        X = np.empty((n, 0))
+        w = rng.uniform(50, 500, n)
+        grid = tr.build_threshold_grid(q, w, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
+        tau_hat, _, fit = tr.estimate_threshold(y, q, X, w, grid, "switching_intercept")
+
+        eta_fn = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], w, tau_hat, "switching_intercept")
+
+        # Raw-q (pre-C4) computation, inlined:
+        diff = tr._regime_difference(q, X, fit["coef"], "switching_intercept")
+        r1 = w * (diff ** 2)
+        r2 = (w ** 2) * (diff ** 2) * (fit["resid"] ** 2)
+        qc = np.column_stack([np.ones_like(q), q, q ** 2])
+        gram = qc.T @ qc
+        cr1 = np.linalg.solve(gram, qc.T @ r1)
+        cr2 = np.linalg.solve(gram, qc.T @ r2)
+        qh = np.array([1.0, tau_hat, tau_hat ** 2])
+        eta_raw = float(qh @ cr2) / float(qh @ cr1)
+
+        assert eta_fn == pytest.approx(eta_raw, rel=1e-6)
+
     def test_regime_difference_matches_hand_computation(self) -> None:
         """_regime_difference must equal (alpha1-alpha2)+(beta1-beta2)*q for
         switching_intercept, with the common-control part cancelling out."""
