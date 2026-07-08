@@ -62,27 +62,52 @@ against his R source, not from memory:
   - Specification: Hansen's own code (growth.R) always lets ALL
     coefficients -- intercept, the threshold-variable slope, and every
     control -- switch between regimes (two fully independent regressions
-    per regime). This script's default (spec="switching_intercept") only
-    lets the intercept and FIAR slope switch; the four controls
-    (homeownership, poverty, SFHA share, pre-FIRM share) share one common
-    coefficient across both regimes, to economise on degrees of freedom
-    (important for thin samples, e.g. AZ alone). spec="fully_switching"
-    replicates Hansen's own specification exactly and is available, but is
-    not the default (an explicit choice, not an oversight).
+    per regime). Note this is NOT a deviation for the headline H3 verdict:
+    the pre-registered primary spec (H3_PRIMARY_SPEC="fully_switching")
+    reproduces Hansen's own model exactly (spec="fully_switching" builds
+    the stacked regime-interacted design whose block-diagonal normal
+    equations are algebraically identical to his two per-regime fits). The
+    deviation is confined to the ROBUSTNESS/regime-panel runs, which use
+    SPEC_DEFAULT="switching_intercept": there only the intercept and FIAR
+    slope switch; the four controls (homeownership, poverty, SFHA share,
+    pre-FIRM share) share one common coefficient across both regimes, to
+    economise on degrees of freedom (important for thin samples, e.g. AZ
+    alone). spec="common_intercept" is a third, more restrictive sensitivity.
   - Clustering: Hansen's code has no cluster-robust option at all -- his
     cross-country growth application has no analogous spatial-correlation
     structure. His heteroskedasticity-robust sandwich statistic (thr_het.R,
     a sup-LM score test with a per-observation/HC0 "meat") is generalised
     here to a CLUSTER-robust sandwich (existence_test()'s supLM, and
-    cluster_robust_vcov() for slope inference), since this data has
-    county-level spatial correlation his does not. This is an extension
-    beyond his framework, not a correction of it.
+    cluster_robust_vcov() for slope inference -- the latter with a CR1
+    small-sample factor his HC0 omits), since this data has county-level
+    spatial correlation his does not. Relatedly, a whole extra confidence
+    object with no Hansen analogue is added: a county-block bootstrap CI for
+    tau_hat itself (cluster_bootstrap_tau_ci()), reported alongside -- not
+    replacing -- his LR-inversion interval, since c=7.35 assumes
+    independence and is anti-conservative under this clustering. All of this
+    is an extension beyond his framework, not a correction of it.
+  - Slope confidence philosophy: Hansen's distributed thr_est.R widens the
+    per-regime beta confidence REGIONS for threshold uncertainty via a
+    two-step union over the gamma-confidence set (his lr2 loop). This script
+    does NOT port that construction; slope_inference() instead uses
+    as-if-gamma-known cluster-normal inference (Lemma A.12) for the one-sided
+    H3 slope test, and leaves the honest accounting of threshold uncertainty
+    to the LR interval (lr_sequence_and_ci) and the county-block tau CI. A
+    deliberate scope choice -- the H3 question is a directional slope test,
+    not a set of per-coefficient CIs -- not an omission of his method.
   - Weighting: Hansen's code is entirely unweighted OLS. This script uses
-    policy-weighted WLS (weight = n_policies) as the primary mode,
-    including the eta_hat^2 quadratic regressions (estimate_eta_hat_sq()),
-    which his original leaves unweighted; unweighted OLS is offered only as
-    a robustness check (WEIGHTING="none").
-  - Performance: Hansen's code updates the SSE/sandwich accumulators
+    policy-weighted WLS (weight = n_policies) as the primary mode; unweighted
+    OLS is offered only as a robustness check (WEIGHTING="none"). The
+    weighting also propagates into the eta_hat^2 computation
+    (estimate_eta_hat_sq()), which his original leaves entirely unweighted --
+    though NOT by weighting the quadratic regression itself: that regression
+    stays UNWEIGHTED OLS, with the weights pre-embedded in its inputs
+    (r1 = w*diff^2, r2 = w^2*diff^2*resid^2), the sqrt(w)-scaled "tilde"
+    transform under which the WLS model is OLS-equivalent (see that
+    function's docstring). Also weight-driven: the trimming and grid below
+    operate on the POLICY-WEIGHTED q distribution and weighted regime mass,
+    where Hansen trims on an unweighted observation count (thr_test.R's cqq).
+  - Performance / grid: Hansen's code updates the SSE/sandwich accumulators
     incrementally in a single sorted pass (O(n) total) rather than refitting
     from scratch at every grid point, for both his homoskedastic (thr_test.R)
     and heteroskedastic (thr_het.R) statistics. This script ports the same
@@ -92,6 +117,14 @@ against his R source, not from memory:
     switching specs, not just his own fully_switching case; supLM uses its
     own cluster-robust generalisation (_cumulative_low_regime_sums()), since
     a cluster-level accumulator has no equivalent in his per-observation code.
+    One APPROXIMATION this introduces that Hansen does not make: he searches
+    every unique q value in the trimmed range; build_threshold_grid() caps
+    the candidate grid at GRID_MAX_POINTS (300) evenly-spaced weighted
+    quantiles when more unique values than that fall in range. This bites on
+    the large samples (e.g. NATIONAL, n~36,500 tracts have far more than 300
+    distinct FIAR values), so tau_hat there is the argmin over a 300-point
+    quantile grid, not over the full support -- a fine-grained approximation,
+    but an intentional departure from his exhaustive search.
   - eta_hat^2 method: Hansen offers two estimators for the heteroskedastic
     local-variance correction -- "nonpar=1" (quadratic regression) and his
     actual default, "nonpar=2" (Epanechnikov kernel with an automatic,
@@ -162,7 +195,7 @@ this limitation since they are built from the same transactional structure.
 import sys
 import os
 import math
-from typing import List, Tuple, Optional, Union
+from typing import List, Tuple, Optional, Union, Any
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import PROCESSED_DATA_DIR, OUTPUT_FIGURES_DIR
@@ -307,6 +340,7 @@ THRESHOLD_HBS_FILENAME = "threshold_hbs.csv"
 THRESHOLD_EXTERNAL_COMPARISON_FILENAME = "threshold_external_comparison.csv"
 THRESHOLD_INCOME_TERCILE_FILENAME = "threshold_income_tercile_interaction.csv"
 THRESHOLD_REGIME_PANEL_FILENAME = "threshold_regime_panel.parquet"
+THRESHOLD_REGIME_PANEL_FS_FILENAME = "threshold_regime_panel_fully_switching.parquet"
 
 AttritionLog = List[Tuple[str, str, int, int]]
 Scope = Union[str, List[str]]
@@ -403,7 +437,7 @@ def _validate_scopes() -> None:
             )
 
 
-def _print_scope_table(scope_rows: dict, primary_label: str) -> None:
+def _print_scope_table(scope_rows: dict[str, Any], primary_label: str) -> None:
     """
     Aligned, fixed-width table of CER's per-scope Hansen results, sorted by
     p_robust_cluster ascending (most interesting first). REPORT_SCOPES can
@@ -513,7 +547,7 @@ def normal_cdf(z: float) -> float:
     return 0.5 * (1.0 + math.erf(z / math.sqrt(2.0)))
 
 
-def holm_correction(pvalues: dict) -> dict:
+def holm_correction(pvalues: dict[str, float]) -> dict[str, float]:
     """
     Holm step-down correction across a fixed, small set of one-sided p-values.
 
@@ -572,34 +606,35 @@ def _design_matrix(q: np.ndarray, X: np.ndarray, gamma: float, spec: str) -> Tup
     d2 = (q > gamma).astype(float)
     x_names = (CONTROL_COLS if X.size and X.shape[1] == len(CONTROL_COLS)
                else [f"x{i}" for i in range(X.shape[1])])
+    Zmat: np.ndarray  # 'Zmat' not 'Z': pyright's uppercase-single-letter = constant heuristic flags reassigned 'Z'
     if spec == "switching_intercept":
         Z_switch = np.column_stack([d1, d2, d1 * q, d2 * q])
         names = ["alpha1", "alpha2", "beta1", "beta2"]
         if X.size:
-            Z = np.column_stack([Z_switch, X])
+            Zmat = np.column_stack([Z_switch, X])
             names = names + list(x_names)
         else:
-            Z = Z_switch
+            Zmat = Z_switch
     elif spec == "common_intercept":
         Z_switch = np.column_stack([np.ones_like(q), d1 * q, d2 * q])
         names = ["alpha", "beta1", "beta2"]
         if X.size:
-            Z = np.column_stack([Z_switch, X])
+            Zmat = np.column_stack([Z_switch, X])
             names = names + list(x_names)
         else:
-            Z = Z_switch
+            Zmat = Z_switch
     elif spec == "fully_switching":
         Z_switch = np.column_stack([d1, d2, d1 * q, d2 * q])
         names = ["alpha1", "alpha2", "beta1", "beta2"]
         if X.size:
             Z_x = np.column_stack([d1[:, None] * X, d2[:, None] * X])
-            Z = np.column_stack([Z_switch, Z_x])
+            Zmat = np.column_stack([Z_switch, Z_x])
             names = names + [f"{c}_1" for c in x_names] + [f"{c}_2" for c in x_names]
         else:
-            Z = Z_switch
+            Zmat = Z_switch
     else:
         raise ValueError(f"Unknown spec: {spec}")
-    return Z, names
+    return Zmat, names
 
 
 def _regime_difference(q: np.ndarray, X: np.ndarray, coef: np.ndarray, spec: str) -> np.ndarray:
@@ -621,7 +656,7 @@ def _regime_difference(q: np.ndarray, X: np.ndarray, coef: np.ndarray, spec: str
 def fit_regime_wls(
     y: np.ndarray, q: np.ndarray, X: np.ndarray, w: np.ndarray,
     gamma: float, spec: str,
-) -> dict:
+) -> dict[str, Any]:
     """
     Fit the two-regime model at threshold *gamma* by weighted least squares
     (closed-form normal equations -- not lstsq/SVD -- for speed: this is
@@ -652,12 +687,9 @@ def fit_regime_wls(
             "resid": resid, "sse": sse, "d": d}
 
 
-def fit_null_model(y: np.ndarray, q: np.ndarray, X: np.ndarray, w: np.ndarray) -> dict:
+def fit_null_model(y: np.ndarray, q: np.ndarray, X: np.ndarray, w: np.ndarray) -> dict[str, Any]:
     """Fit the no-threshold null model y = alpha + beta*q + X'g + e by WLS."""
-    if X.size:
-        Z = np.column_stack([np.ones_like(q), q, X])
-    else:
-        Z = np.column_stack([np.ones_like(q), q])
+    Z = np.column_stack([np.ones_like(q), q, X]) if X.size else np.column_stack([np.ones_like(q), q])
     sw = np.sqrt(w)
     Zw = Z * sw[:, None]
     yw = y * sw
@@ -720,7 +752,7 @@ def _switching_regressors(q: np.ndarray, X: np.ndarray, spec: str) -> np.ndarray
 
 def _prepare_incremental_concentration(
     q: np.ndarray, X: np.ndarray, w: np.ndarray, spec: str, grid: np.ndarray,
-) -> dict:
+) -> dict[str, Any]:
     """
     Precompute everything _incremental_sse_sequence() needs that does NOT
     depend on y -- sort order, the switching regressors U, the (weighted)
@@ -743,7 +775,7 @@ def _prepare_incremental_concentration(
     }
 
 
-def _incremental_sse_sequence(prep: dict, y: np.ndarray) -> Tuple[np.ndarray, float]:
+def _incremental_sse_sequence(prep: dict[str, Any], y: np.ndarray) -> Tuple[np.ndarray, float]:
     """
     SSE(gamma) for every gamma in the grid *prep* was built for, via Hansen's
     concentration trick (thr_est.R/thr_test.R), generalised through the
@@ -819,7 +851,7 @@ def _incremental_sse_sequence(prep: dict, y: np.ndarray) -> Tuple[np.ndarray, fl
 def estimate_threshold(
     y: np.ndarray, q: np.ndarray, X: np.ndarray, w: np.ndarray,
     grid: np.ndarray, spec: str,
-) -> Tuple[float, np.ndarray, dict]:
+) -> Tuple[float, np.ndarray, dict[str, Any]]:
     """
     Step D: tau_hat = argmin SSE(gamma) over *grid* (Hansen 2000, Section 2 --
     concentration), via the fast incremental formula
@@ -864,7 +896,7 @@ def cluster_robust_vcov(Z: np.ndarray, resid: np.ndarray, w: np.ndarray, cluster
     return vcov, G
 
 
-def slope_inference(fit: dict, vcov: np.ndarray, tau_hat: float, spec: str) -> dict:
+def slope_inference(fit: dict[str, Any], vcov: np.ndarray, tau_hat: float, spec: str) -> dict[str, Any]:
     """
     Step D, Section 4.5: one-sided H3 test (beta2 > beta1), two-sided
     regime-difference test, and the implied level discontinuity at tau_hat
@@ -1024,7 +1056,7 @@ def existence_test(
     y: np.ndarray, q: np.ndarray, X: np.ndarray, w: np.ndarray,
     grid: np.ndarray, spec: str, cluster_ids: np.ndarray,
     n_boot: int, seed: int,
-) -> dict:
+) -> dict[str, Any]:
     """
     Step D, Section 4.3: threshold-EXISTENCE test (Hansen 1996; USED by, not
     contributed by, Hansen 2000 -- see module docstring). H0: no threshold
@@ -1177,11 +1209,15 @@ def estimate_eta_hat_sq(
     (average policies per tract, ~128 nationally), making LR*_n inflate by
     that same factor and collapsing every robust CI to a degenerate point.
 
-    One deliberate departure from Hansen's exact code beyond the WLS handling:
-    only his "nonpar=1" quadratic-regression method is implemented, not his
-    default "nonpar=2" automatic-bandwidth Epanechnikov-kernel alternative
-    (a documented simplification, not a correctness issue -- both are valid,
-    consistent estimators of the same g1/g2 quantities).
+    On the choice between Hansen's two nonparametric methods: his "nonpar=1"
+    quadratic-regression method is the PRIMARY estimator here. His "nonpar=2"
+    automatic-bandwidth Epanechnikov-kernel method is implemented as the
+    FALLBACK for the degenerate case where the global quadratic fits g1<=0 at
+    gamma_hat (see below) -- a kernel-weighted mean of the non-negative r1_i
+    cannot go negative, so it repairs the degeneracy while remaining a valid,
+    consistent estimator of the same g1/g2 quantities. Only when even the local
+    kernel window carries no regime-difference signal does the code retreat to
+    the homoskedastic sighat.
 
     Returns
     -------
@@ -1222,13 +1258,38 @@ def estimate_eta_hat_sq(
     if g1 > 0:
         eta_sq = g2 / g1
     else:
-        # Degenerate quadratic fit (g1<=0 despite r1>=0 everywhere by
-        # construction) -- fall back to sighat=SSE_WLS/n, which is on the
-        # same scale as the corrected formula above (unlike the old fallback
-        # sum(w*resid^2)/sum(w), which was missing the w_bar factor).
-        print("  WARNING: estimate_eta_hat_sq() hit a degenerate quadratic fit "
-              "(g1<=0) -- falling back to sighat = SSE_WLS/n.")
-        eta_sq = float(np.sum(w * resid ** 2) / len(resid))
+        # Degenerate global quadratic (g1<=0 despite r1>=0 everywhere by
+        # construction): a parabola through non-negative points can still dip
+        # below zero at gamma_hat when gamma_hat sits near the edge of q's
+        # support (the quadratic extrapolates) or when far-away large r1 values
+        # bow it downward. Rather than collapse to the HOMOSKEDASTIC sighat and
+        # silently drop Hansen's correction, fall back to his nonpar=2
+        # alternative: a Nadaraya-Watson local-constant estimate of g1, g2 at
+        # gamma_hat (Epanechnikov kernel). Because it is a kernel-weighted mean
+        # of the non-negative r1_i, g1_k is guaranteed >= 0 -- the property the
+        # global quadratic lacks -- and eta_hat^2 stays heteroskedasticity-
+        # robust. In the ratio g2/g1 the shared kernel denominator cancels, so
+        # the bandwidth's normalisation is irrelevant and the result is on the
+        # same tilde-space scale as the quadratic branch (same r1, r2 arrays).
+        sd = float(np.std(q))
+        h = 1.06 * sd * len(q) ** (-0.2) if sd > 0 else 1.0  # Silverman rule
+        u = (q - gamma_hat) / h
+        k = np.where(np.abs(u) <= 1.0, 0.75 * (1.0 - u ** 2), 0.0)  # Epanechnikov
+        g1_k = float(np.sum(k * r1))
+        g2_k = float(np.sum(k * r2))
+        if g1_k > 0:
+            eta_sq = g2_k / g1_k
+            print("  NOTE: estimate_eta_hat_sq() global quadratic gave g1<=0 at "
+                  "gamma_hat; used the Nadaraya-Watson kernel estimate (Hansen "
+                  "nonpar=2) instead, which stays heteroskedasticity-robust.")
+        else:
+            # Even the local window is empty of regime-difference signal -- only
+            # now retreat to the homoskedastic sighat=SSE_WLS/n (same scale as
+            # the corrected formula above; unlike the old fallback
+            # sum(w*resid^2)/sum(w), which was missing the w_bar factor).
+            print("  WARNING: estimate_eta_hat_sq() degenerate quadratic AND empty "
+                  "kernel window (g1<=0 both ways) -- falling back to sighat = SSE_WLS/n.")
+            eta_sq = float(np.sum(w * resid ** 2) / len(resid))
 
     # Sanity ratio: eta_hat^2 should be ~sighat under near-homoskedasticity
     # (both estimate the same error variance). A value <<1 is the fingerprint of
@@ -1245,7 +1306,7 @@ def estimate_eta_hat_sq(
 
 def lr_sequence_and_ci(
     sse_seq: np.ndarray, grid: np.ndarray, sse_tau: float, n: int, eta_hat_sq: float,
-) -> dict:
+) -> dict[str, Any]:
     """
     Step D, Section 4.4: homoskedastic LR_n(gamma) and the heteroskedasticity-
     robust LR*_n(gamma), with the 95% CI read off as
@@ -1309,7 +1370,7 @@ def cluster_bootstrap_tau_ci(
     idx_by_cluster = {c: np.flatnonzero(cluster_ids == c) for c in clusters}
     taus = np.empty(n_boot)
     n_ok = 0
-    for b in range(n_boot):
+    for _ in range(n_boot):
         drawn = rng.choice(clusters, size=len(clusters), replace=True)
         rows = np.concatenate([idx_by_cluster[c] for c in drawn])
         yb, qb, Xb, wb = y[rows], q[rows], X[rows], w[rows]
@@ -1338,7 +1399,7 @@ def run_hansen_analysis(
     grid_max_points: int = GRID_MAX_POINTS, n_boot_existence: int = N_BOOT_EXISTENCE,
     seed: int = RANDOM_SEED, fixed_gamma: Optional[float] = None,
     run_existence_test: bool = True,
-) -> dict:
+) -> dict[str, Any]:
     """
     Orchestrator: run the full Hansen (2000)/(1996) pipeline for one
     (outcome, sample) cell of threshold_estimates.csv.
@@ -1358,7 +1419,7 @@ def run_hansen_analysis(
     """
     n = len(y)
     w_eff = w if weighting == "policy" else np.ones_like(w)
-    row: dict = {
+    row: dict[str, Any] = {
         "outcome": outcome, "sample": sample, "weighting": weighting, "spec": spec,
         "tau_source": "CER" if fixed_gamma is not None else "own",
         "n_total": n, "n_clusters": len(np.unique(cluster_ids)),
@@ -1417,6 +1478,7 @@ def run_hansen_analysis(
     row.update(slopes)
 
     if grid_out is not None:
+        assert lr_out is not None  # lr_out is set together with grid_out in the own-tau branch
         row["_grid"] = grid_out
         row["_lr_robust"] = lr_out["lr_robust"]
         row["_lr_homosk"] = lr_out["lr_homosk"]
@@ -1803,6 +1865,29 @@ B19001_BOUNDS: dict[str, Tuple[float, float]] = {
 }
 
 
+def _income_tercile_masks(
+    inc: np.ndarray, w: np.ndarray,
+) -> Tuple[dict[str, np.ndarray], float, float]:
+    """
+    Policy-weighted NATIONAL terciles of tract median household income (B19013), cut
+    EXACTLY as 08_CER_CDI_DII_Indicators.py's assign_income_groups() does (weight =
+    baseline in-force policies). SINGLE source for both the HBS-by-tercile decomposition
+    (Step E) and the within-tercile threshold re-estimation (Extension 8), so the two can
+    never drift on how a tract lands in low/medium/high.
+
+    Returns ({"low","medium","high"} -> boolean tract mask, lo_cut, hi_cut). Tracts with
+    a missing (NaN) income fall in NO group (the caller reports the drop count).
+    """
+    has_inc = np.isfinite(inc)
+    lo_cut, hi_cut = policy_weighted_quantiles(inc[has_inc], w[has_inc], [100.0 / 3.0, 200.0 / 3.0])
+    masks = {
+        "low":    has_inc & (inc <= lo_cut),
+        "medium": has_inc & (inc > lo_cut) & (inc <= hi_cut),
+        "high":   has_inc & (inc > hi_cut),
+    }
+    return masks, float(lo_cut), float(hi_cut)
+
+
 def compute_hbs(df: pd.DataFrame, tau_hat: float, premium_col: str = "median_premium") -> pd.DataFrame:
     """
     Step E: translate tau_hat to the household level (proposal Section 3.3).
@@ -1853,6 +1938,41 @@ def compute_hbs(df: pd.DataFrame, tau_hat: float, premium_col: str = "median_pre
     return out
 
 
+def hbs_by_income_tercile(
+    hbs: np.ndarray, inc: np.ndarray, w: np.ndarray,
+) -> Tuple[pd.DataFrame, np.ndarray, float, float]:
+    """
+    HBS on the SAME groups as 08_CER_CDI_DII_Indicators.py: policy-weighted national
+    terciles of tract median household income. This is a DIFFERENT cut from compute_hbs()'s
+    HBS_low/mid/high -- those partition the BURDENED HOUSEHOLDS by their own B19001 income
+    band and so SUM to HBS. Here whole TRACTS are grouped by neighbourhood median income
+    and the mean HBS WITHIN each tercile is reported: a CONDITIONAL mean, NOT an additive
+    decomposition. The three group means do not sum to HBS; their POLICY-WEIGHTED average
+    recovers the (policy-weighted) overall HBS. Per group we report n_tracts, the unweighted
+    tract-mean HBS (same convention as the printed "Overall"), and the policy-weighted mean
+    HBS (the 08-consistent statistic).
+
+    Returns (summary DataFrame low/medium/high; per-tract tercile-label array aligned to the
+    inputs, "" for income-unmatched tracts; lo_cut, hi_cut).
+    """
+    masks, lo_cut, hi_cut = _income_tercile_masks(inc, w)
+    bands = {"low": (float("-inf"), lo_cut), "medium": (lo_cut, hi_cut), "high": (hi_cut, float("inf"))}
+    labels = np.full(len(hbs), "", dtype=object)
+    rows = []
+    for g in ("low", "medium", "high"):
+        m = masks[g]
+        labels[m] = g
+        valid = m & np.isfinite(hbs)
+        wv = w[valid]
+        mean_uw = float(np.mean(hbs[valid])) if valid.any() else float("nan")
+        mean_pw = float(np.sum(hbs[valid] * wv) / np.sum(wv)) if wv.sum() > 0 else float("nan")
+        rows.append({
+            "income_tercile": g, "income_lo": bands[g][0], "income_hi": bands[g][1],
+            "n_tracts": int(m.sum()), "hbs_mean": mean_uw, "hbs_mean_pw": mean_pw,
+        })
+    return pd.DataFrame(rows), labels, lo_cut, hi_cut
+
+
 # =============================================================
 # STEP F — robustness / extensions (Section 6 of the brief)
 # =============================================================
@@ -1860,7 +1980,7 @@ def compute_hbs(df: pd.DataFrame, tau_hat: float, premium_col: str = "median_pre
 def income_tercile_interaction(
     y: np.ndarray, q: np.ndarray, X: np.ndarray, w: np.ndarray, cluster_ids: np.ndarray,
     income: np.ndarray, gamma_hat: float, spec: str = SPEC_DEFAULT,
-) -> Tuple[pd.DataFrame, dict]:
+) -> Tuple[pd.DataFrame, dict[str, Any]]:
     """
     Section 6, extension 4: at the FIXED gamma_hat (no per-tercile
     re-estimation -- too few tracts per regime within a tercile), augment the
@@ -1983,7 +2103,7 @@ def make_lr_figure(grid: np.ndarray, lr_robust: np.ndarray, lr_homosk: np.ndarra
 
 def run_threshold_analysis_for_definition(
     fiar_definition: str, df: pd.DataFrame, proc_dir: str, fig_dir: str,
-) -> dict:
+) -> dict[str, Any]:
     """
     Steps D-F + the "SQ2/H3 SUMMARY" block, for ONE FIAR_DEFINITIONS entry
     ("CBO": FIAR_median = median_premium/income; "Choi": FIAR_mean =
@@ -2012,8 +2132,8 @@ def run_threshold_analysis_for_definition(
     def _tag(label: str) -> str:
         return f"{label}_{fiar_definition}" if multi else label
 
-    estimates_rows: List[dict] = []
-    lr_sequences: dict = {}
+    estimates_rows: List[dict[str, Any]] = []
+    lr_sequences: dict[str, Any] = {}
 
     def _arrays(sub: pd.DataFrame, outcome_col: str):
         y = sub[outcome_col].to_numpy(dtype=float)
@@ -2023,7 +2143,7 @@ def run_threshold_analysis_for_definition(
         c = sub["cluster"].to_numpy()
         return y, q, X, w, c
 
-    def _add(row: dict, key: Optional[str] = None) -> dict:
+    def _add(row: dict[str, Any], key: Optional[str] = None) -> dict[str, Any]:
         row["fiar_definition"] = fiar_definition
         grid = row.pop("_grid", None)
         if grid is not None:
@@ -2055,7 +2175,7 @@ def run_threshold_analysis_for_definition(
     resolved_scopes = _expand_report_scopes(df_cer)
     print(f"\n  CER, per-scope tau estimates (spec={H3_PRIMARY_SPEC}, pre-registered primary) "
           f"-- running {len(resolved_scopes)} scope(s) (REPORT_SCOPES={REPORT_SCOPES}):")
-    scope_rows: dict = {}
+    scope_rows: dict[str, Any] = {}
     for i, scope in enumerate(resolved_scopes, start=1):
         label = _scope_label(scope)
         sub = df_cer[_scope_mask(df_cer, scope)]
@@ -2094,12 +2214,12 @@ def run_threshold_analysis_for_definition(
     print(f"\n  PRIMARY_SCOPE={primary_label!r} (tau_hat={tau_hat_cer:.4f}) drives CDI/DII imposition, "
           f"Holm correction, HBS, income-tercile interaction, and the external comparison below.")
 
-    def _run_primary(*args, **kwargs) -> dict:
+    def _run_primary(*args: Any, **kwargs: Any) -> dict[str, Any]:
         row = run_hansen_analysis(*args, **kwargs)
         row["scope"] = primary_label
         return row
 
-    y, q, X, w, c = _arrays(df_primary, "CER")
+    y, q, X, w, c = _arrays(df_primary, "CER")  # pyright: ignore[reportConstantRedefinition]  # X is a reused matrix, not a constant
 
     # ------------------------------------------------------------------
     # Export the per-tract CER regime panel for 14_figures.py's level-shift
@@ -2123,7 +2243,8 @@ def run_threshold_analysis_for_definition(
         w_eff_panel = w if WEIGHTING == "policy" else np.ones_like(w)
         fit_panel = fit_regime_wls(y, q, X, w_eff_panel, tau_hat_cer, SPEC_DEFAULT)
         pn, pc = fit_panel["names"], fit_panel["coef"]
-        _pc = lambda nm: float(pc[pn.index(nm)])
+        def _pc(nm: str) -> float:
+            return float(pc[pn.index(nm)])
         regime_panel = pd.DataFrame({
             "fips11": df_primary["fips11"].to_numpy(),
             "propertyState": df_primary["propertyState"].to_numpy(),
@@ -2149,12 +2270,46 @@ def run_threshold_analysis_for_definition(
         print(f"\n  Saved per-tract CER regime panel ({len(regime_panel):,} tracts) to "
               f"{THRESHOLD_REGIME_PANEL_FILENAME} (feeds 14_figures.py's level-shift plot).")
 
+        # Companion panel under the H3 PRIMARY spec (fully_switching). The
+        # level-DROP figure (14_figures.py Fig 9) cannot be drawn on RAW CER vs
+        # FIAR: the four controls confound that gradient (raw CER rises with
+        # FIAR; the fully_switching level drop is a PARTIAL, controls-removed
+        # effect). So we emit each tract's control-adjusted CER =
+        # (regime line at X=0) + residual = partial_fs + resid, on which the
+        # fully_switching regime lines (alpha_r + beta_r*q) sit correctly and the
+        # downward discontinuity at tau_hat is visible. switching_intercept (the
+        # panel above) is kept for the level-vs-slope decomposition; this one
+        # carries the H3 verdict spec.
+        fit_fs = fit_regime_wls(y, q, X, w_eff_panel, tau_hat_cer, H3_PRIMARY_SPEC)
+        fn_fs, fc_fs = fit_fs["names"], fit_fs["coef"]
+        def _fc(nm: str) -> float:
+            return float(fc_fs[fn_fs.index(nm)])
+        fa1, fa2, fb1, fb2 = _fc("alpha1"), _fc("alpha2"), _fc("beta1"), _fc("beta2")
+        partial_fs = np.where(q <= tau_hat_cer, fa1 + fb1 * q, fa2 + fb2 * q)
+        regime_panel_fs = pd.DataFrame({
+            "fips11": df_primary["fips11"].to_numpy(),
+            "fiar": q, "cer": y, "weight": w,
+            "fitted_fs": fit_fs["fitted"],
+            "partial_fs": partial_fs,
+            "adj_cer_fs": partial_fs + fit_fs["resid"],
+            "tau": tau_hat_cer,
+            "alpha1": fa1, "alpha2": fa2, "beta1": fb1, "beta2": fb2,
+            "disc": (fa2 + fb2 * tau_hat_cer) - (fa1 + fb1 * tau_hat_cer),
+            "ci_lo_cluster": row_cer_full["ci_lo_cluster"],
+            "ci_hi_cluster": row_cer_full["ci_hi_cluster"],
+            "scope": primary_label, "spec": H3_PRIMARY_SPEC,
+            "fiar_definition": fiar_definition,
+        })
+        regime_panel_fs.to_parquet(os.path.join(proc_dir, THRESHOLD_REGIME_PANEL_FS_FILENAME), index=False)
+        print(f"  Saved fully_switching CER regime panel to {THRESHOLD_REGIME_PANEL_FS_FILENAME} "
+              f"(feeds 14_figures.py's control-adjusted level-shift plot).")
+
     # The H3 verdict is carried by H3_PRIMARY_SPEC (fully_switching, run in the
     # per-scope loop above). The OTHER two specs (switching_intercept -- the
     # DoF-economical partial-switching model, still SPEC_DEFAULT; and
     # common_intercept -- forces the level jump into the slope) are run here as
     # SPEC SENSITIVITIES on the PRIMARY_SCOPE sample only, never as the headline.
-    def _print_result(note: str, row: dict) -> None:
+    def _print_result(note: str, row: dict[str, Any]) -> None:
         print(f"    {note}: tau_hat={row['tau_hat']:.4f}  beta_diff={row['beta_diff']:+.4f}  "
               f"p_one_sided={row['p_one_sided']:.4f}  p_robust_cluster={row['p_robust_cluster']:.4f}")
 
@@ -2191,35 +2346,60 @@ def run_threshold_analysis_for_definition(
     df_intensive = df[df["intensive_margin_sample"]].copy()
     df_intensive = df_intensive[_scope_mask(df_intensive, PRIMARY_SCOPE)]
 
-    cdi_imposed = cdi_own = dii_imposed = dii_own = None
-    # Headline CDI (total coverage) and DII (combined deductible) estimate their
-    # OWN tau in addition to the imposed-CER run; CDI_ratio, CDI_building and
-    # DII_building are imposed-only sensitivities (they never feed the H3/Holm
-    # block, only the robustness table).
+    cdi_imposed = dii_imposed = None
+    # Every margin gets BOTH runs:
+    #   (1) imposed tau_hat_CER -- the confirmatory H3 slope test, FORCED to the
+    #       CER threshold (fixed_gamma). Only CDI/DII feed the H3/Holm block; the
+    #       three sub-variants (CDI_ratio, CDI_building, DII_building) are imposed
+    #       sensitivities that stay out of the pre-registered correction.
+    #   (2) own tau_hat -- a CONSISTENCY CHECK. It re-estimates each margin's
+    #       threshold FREELY (no fixed_gamma) and reports its LR CI. This exists to
+    #       test the maintained assumption behind run (1): imposing CER's tau on
+    #       another margin is only fair if that margin actually breaks near the same
+    #       place. WHY THE CHECK MATTERS: CDI's own-tau CI is ~[0.0142,0.0145],
+    #       which EXCLUDES CER's tau_hat=0.0100 -- so CDI tips at a statistically
+    #       distinct level (~1.43%, not 1.0%). That is (a) evidence against a single
+    #       universal tipping point shared across margins, and (b) exactly why CDI's
+    #       imposed slope test is weak (p~0.31): the imposed run tests CDI's regime
+    #       change at a location that is not CDI's own break. Extended to the three
+    #       sub-variants (C7) so the reader can see whether the whole coverage/
+    #       deductible family shares CER's break, not just the two headline margins.
+    #       The sub-variant own-tau runs skip the existence bootstrap
+    #       (run_existence_test=False): the consistency check is a LOCATION
+    #       comparison (does the margin's own break bracket tau_hat_CER?), which
+    #       needs only tau_hat + the LR CI -- not a fresh existence p-value or the
+    #       county-block tau CI -- so the three extra fits stay cheap. CDI/DII keep
+    #       the full run (headline pair, already existence-tested elsewhere).
+    own_rows: dict[str, Any] = {}
     for col in ["CDI", "DII", "CDI_ratio", "CDI_building", "DII_building"]:
+        is_headline = col in ("CDI", "DII")
         sub = drop_incomplete(df_intensive.copy(), [col, q_col] + CONTROL_COLS, "E", log_e)
-        y, q, X, w, c = _arrays(sub, col)
+        y, q, X, w, c = _arrays(sub, col)  # pyright: ignore[reportConstantRedefinition]  # X is a reused matrix, not a constant
         print(f"\n  {col}, imposed tau_hat_CER={tau_hat_cer:.4f} (spec={H3_PRIMARY_SPEC}):")
         # Imposed CDI/DII feed the H3/Holm block -> pre-registered H3_PRIMARY_SPEC.
         # The own-tau consistency check uses the same spec so it is comparable.
         row_imposed = _add(_run_primary(y, q, X, w, c, col, "imposed_tau_CER", WEIGHTING,
                                          spec=H3_PRIMARY_SPEC, fixed_gamma=tau_hat_cer))
         print(f"    beta_diff={row_imposed['beta_diff']:+.4f}  p_one_sided={row_imposed['p_one_sided']:.4f}")
-        row_own = None
-        if col not in ("CDI_ratio", "CDI_building", "DII_building"):
-            print(f"  {col}, own tau_hat (consistency check):")
-            row_own = _add(_run_primary(y, q, X, w, c, col, "own_tau", WEIGHTING, spec=H3_PRIMARY_SPEC),
-                            key=f"{col}_{primary_label}")
-            print(f"    tau_hat={row_own['tau_hat']:.4f}  CI(robust)=[{row_own['ci_lo_robust']:.4f},{row_own['ci_hi_robust']:.4f}]")
+        print(f"  {col}, own tau_hat (consistency check):")
+        row_own = _add(_run_primary(y, q, X, w, c, col, "own_tau", WEIGHTING,
+                                     spec=H3_PRIMARY_SPEC, run_existence_test=is_headline),
+                        key=f"{col}_{primary_label}")
+        brackets = row_own["ci_lo_robust"] <= tau_hat_cer <= row_own["ci_hi_robust"]
+        flag = "" if brackets else f"  <- CI EXCLUDES tau_hat_CER={tau_hat_cer:.4f} (own break differs from CER)"
+        print(f"    tau_hat={row_own['tau_hat']:.4f}  "
+              f"CI(robust)=[{row_own['ci_lo_robust']:.4f},{row_own['ci_hi_robust']:.4f}]{flag}")
+        own_rows[col] = row_own
         if col == "CDI":
-            cdi_imposed, cdi_own = row_imposed, row_own
+            cdi_imposed = row_imposed
         elif col == "DII":
-            dii_imposed, dii_own = row_imposed, row_own
+            dii_imposed = row_imposed
 
     # ------------------------------------------------------------------
     # Holm correction across the 3 one-sided H3 tests (fixed ex ante:
     # CER primary, CDI/DII confirmatory at the imposed CER threshold)
     # ------------------------------------------------------------------
+    assert cdi_imposed is not None and dii_imposed is not None  # CDI and DII are always set in the loop above
     pvals = {"CER": row_cer_full["p_one_sided"], "CDI": cdi_imposed["p_one_sided"], "DII": dii_imposed["p_one_sided"]}
     holm = holm_correction(pvals) if MULTIPLE_TESTING == "holm" else pvals
     for r in estimates_rows:
@@ -2238,12 +2418,14 @@ def run_threshold_analysis_for_definition(
         df_lr.to_csv(os.path.join(proc_dir, THRESHOLD_LR_SEQ_FILENAME_TMPL.format(outcome=key)), index=False)
     print(f"Saved {len(lr_sequences)} LR-sequence CSVs.")
 
-    figure_keys = [
-        ("CER", row_cer_full, _tag(f"CER_{primary_label}")),
-        ("CDI", cdi_own, _tag(f"CDI_{primary_label}")),
-        ("DII", dii_own, _tag(f"DII_{primary_label}")),
+    # One LR figure per own-tau margin (the imposed rows carry no SSE(gamma)
+    # profile). The sub-variants still produce a grid/LR sequence even with the
+    # existence bootstrap off, so they get figures too.
+    figure_keys = [("CER", row_cer_full, _tag(f"CER_{primary_label}"))] + [
+        (col, own_rows.get(col), _tag(f"{col}_{primary_label}"))
+        for col in ["CDI", "DII", "CDI_ratio", "CDI_building", "DII_building"]
     ]
-    for outcome_name, t_row, key in figure_keys:
+    for _outcome_name, t_row, key in figure_keys:
         if t_row is None or key not in lr_sequences:
             continue
         df_lr = lr_sequences[key]
@@ -2265,10 +2447,36 @@ def run_threshold_analysis_for_definition(
           f"Mid={df_hbs['HBS_mid'].mean():.4f}, High={df_hbs['HBS_high'].mean():.4f})  "
           f"[interpolation sensitivity: {df_hbs['HBS_interp'].mean():.4f}]")
 
+    # HBS on the SAME income groups as 08_CER_CDI_DII_Indicators.py -- policy-weighted
+    # national terciles of tract median_hh_income (NOT the B19001 household bands above).
+    # A conditional mean per tract tercile; the group means do NOT sum to overall HBS.
+    inc_arr = df_primary["median_hh_income"].to_numpy(dtype=float)
+    w_arr = df_primary["weight"].to_numpy(dtype=float)
+    df_hbs_tercile, hbs_tercile_labels, lo_cut_hbs, hi_cut_hbs = hbs_by_income_tercile(
+        df_hbs["HBS"].to_numpy(dtype=float), inc_arr, w_arr)
+    df_hbs["income_tercile"] = hbs_tercile_labels
+    df_hbs_tercile["fiar_definition"] = fiar_definition
+    n_unmatched_hbs = int((hbs_tercile_labels == "").sum())
+    print(f"  HBS by TRACT income tercile (08-file groups: policy-weighted terciles of median_hh_income,")
+    print(f"    low <= ${lo_cut_hbs:,.0f} < medium <= ${hi_cut_hbs:,.0f} < high; "
+          f"income-unmatched tracts dropped: {n_unmatched_hbs:,}):")
+    for _, r in df_hbs_tercile.iterrows():
+        print(f"    {r['income_tercile']:<7} n_tracts={int(r['n_tracts']):>6,}  "
+              f"mean HBS={r['hbs_mean']:.4f}  (policy-weighted {r['hbs_mean_pw']:.4f})")
+    print(f"    NOTE: unlike HBS_low/mid/high (household bands, sum to HBS), these are "
+          f"conditional tract means -- the policy-weighted average across groups recovers overall HBS.")
+
     # ------------------------------------------------------------------
     # Step F: robustness / extensions (Section 6 of the brief)
     # ------------------------------------------------------------------
     print(f"\n{'=' * 70}\nStep F -- robustness / extensions\n{'=' * 70}")
+
+    # Extensions are labelled 1-6 after the brief's Section 6 (stable cross-
+    # references, decoupled from run order) and printed here in ascending label
+    # order. Ext 2 and 4 are COMPUTED in this step (they need tau_hat and are
+    # produced nowhere else); Ext 1, 3, 6 are byproducts of Step D already in
+    # threshold_estimates.csv (pointer only); Ext 5 is deferred (no 2022 ACS).
+    print("\n  Extension 1 -- pre-FIRM exclusion: see sample='excl_high_prefirm' row in threshold_estimates.csv.")
 
     print("\n  Extension 2 -- external percentile comparison (descriptive only):")
     df_ext = external_threshold_comparison(tau_hat_cer, proc_dir, fiar_definition)
@@ -2276,8 +2484,11 @@ def run_threshold_analysis_for_definition(
         df_ext["fiar_definition"] = fiar_definition
         print(df_ext.to_string(index=False))
 
+    print("\n  Extension 3 -- per-scope tau (FL/AZ/combined/national): see the 'scope' column in "
+          "threshold_estimates.csv -- governed by REPORT_SCOPES, configurable at the top of this script.")
+
     print(f"\n  Extension 4 -- income-tercile interaction (CER, scope={primary_label}, fixed tau_hat_CER):")
-    y, q, X, w, c = _arrays(df_primary, "CER")
+    y, q, X, w, c = _arrays(df_primary, "CER")  # pyright: ignore[reportConstantRedefinition]  # X is a reused matrix, not a constant
     df_tercile, _ = income_tercile_interaction(
         y, q, X, w, c, df_primary["median_hh_income"].to_numpy(dtype=float), tau_hat_cer,
     )
@@ -2287,10 +2498,105 @@ def run_threshold_analysis_for_definition(
     print("\n  Extension 5 -- 2022 placebo: DEFERRED. data/raw has no acs_*_2022.parquet "
           "(only 2023/2024 vintages) -- no 2022 income denominator is available. Not run; "
           "re-run this script after the 2022 ACS vintage is added to data/raw if the placebo is needed.")
-    print("  Extension 6 -- weighting robustness: see weighting='none' rows in threshold_estimates.csv.")
-    print("  Extension 1 -- pre-FIRM exclusion: see sample='excl_high_prefirm' row in threshold_estimates.csv.")
-    print("  Extension 3 -- per-scope tau (FL/AZ/combined/national): see the 'scope' column in "
-          "threshold_estimates.csv -- governed by REPORT_SCOPES, configurable at the top of this script.")
+
+    print("\n  Extension 6 -- weighting robustness: see weighting='none' rows in threshold_estimates.csv.")
+
+    # ------------------------------------------------------------------
+    # Extensions 7-8 are ADDED beyond the brief's Section 6 (labels 1-6). Both
+    # are exploratory subgroup re-estimations of the CER threshold and do NOT
+    # feed the pre-registered H3/Holm verdict; their rows land in
+    # threshold_estimates.csv (sample='full' for the states, 'income_<g>' for
+    # the terciles) for the record.
+    # ------------------------------------------------------------------
+    def _run_subgroup(sub: pd.DataFrame, sample_name: str, label: str, key: str) -> "Optional[dict[str, Any]]":
+        """Full Hansen run (existence + tau + CIs + slope) on an arbitrary CER
+        subsample. Mirrors the Step D per-scope loop's guardrail: a subsample too
+        thin for the pre-registered fully_switching spec is a REPORTABLE skip, not
+        a silent spec swap."""
+        yy, qq, XX, ww, cc = _arrays(sub, "CER")
+        try:
+            row = run_hansen_analysis(yy, qq, XX, ww, cc, "CER", sample_name, WEIGHTING, spec=H3_PRIMARY_SPEC)
+        except (np.linalg.LinAlgError, ValueError) as exc:
+            print(f"    {label}: cannot support spec={H3_PRIMARY_SPEC} (n={len(sub):,}) "
+                  f"-- {type(exc).__name__}: {exc}. Skipped (reportable: too thin for the full spec).")
+            return None
+        row["scope"] = label
+        _add(row, key=key)
+        return row
+
+    # Extension 7: coastal vs inland states, 3 vs 3. High flood-exposure coastal
+    # markets (TX, FL, LA) against lower-exposure inland states (AZ, TN, KY) --
+    # does the ~1% CER tipping point look different where flood risk is driven by
+    # storm surge vs. inland/riverine exposure? Any state already estimated as a
+    # REPORT_SCOPES row (FL and AZ by default) is reused, not re-bootstrapped; the
+    # rest are estimated fresh. All exploratory (not in the H3/Holm verdict).
+    print(f"\n  Extension 7 -- coastal (TX/FL/LA) vs inland (AZ/TN/KY) states, 3 vs 3 "
+          f"(full Hansen re-run, NOT in the H3/Holm block):")
+
+    def _states_block(states: List[str], group_label: str) -> dict[str, Any]:
+        rows: dict[str, Any] = {}
+        for state in states:
+            if state in scope_rows:  # already estimated in the Step D per-scope loop -> reuse
+                rows[state] = scope_rows[state]
+                print(f"    [{group_label}] {state}: reused from the Step D per-scope table "
+                      f"(n={scope_rows[state]['n_total']:,}).")
+                continue
+            sub_state = df_cer[_scope_mask(df_cer, state)]
+            if len(sub_state) < 50:
+                print(f"    [{group_label}] {state}: n={len(sub_state)} too small -- skipped.")
+                continue
+            row_state = _run_subgroup(sub_state, "full", state, key=f"CER_{state}")
+            if row_state is not None:
+                rows[state] = row_state
+                print(f"    [{group_label}] {state}: done (n={row_state['n_total']:,}).")
+        return rows
+
+    coastal_rows = _states_block(["TX", "FL", "LA"], "coastal")
+    inland_rows = _states_block(["AZ", "TN", "KY"], "inland")
+    for group_label, group_rows in [("COASTAL (high exposure)", coastal_rows),
+                                    ("INLAND (lower exposure)", inland_rows)]:
+        if not group_rows:
+            continue
+        print(f"\n    {group_label}:")
+        _print_scope_table(group_rows, primary_label)
+        for state, row_state in group_rows.items():
+            print(f"    {state}: tau_hat={row_state['tau_hat']:.4f}  "
+                  f"CI(cluster)=[{row_state['ci_lo_cluster']:.4f},{row_state['ci_hi_cluster']:.4f}]  "
+                  f"supLM={row_state['supLM']:.2f} p(cluster)={row_state['p_robust_cluster']:.4f}")
+
+    # Extension 8: CER threshold WITHIN national income terciles. Groups are cut
+    # exactly as 08_CER_CDI_DII_Indicators.py's assign_income_groups() does --
+    # policy-weighted national terciles of ACS median_hh_income (B19013), weight =
+    # baseline in-force policies (== "weight" here), cut once on the national CER
+    # sample. Unlike Extension 4 (fixed tau + interaction terms), a SEPARATE
+    # tau_hat is estimated within each group, to ask whether the tipping point
+    # itself moves with tract income.
+    print(f"\n  Extension 8 -- CER threshold within national income terciles (low/medium/high), "
+          f"08-file definition (policy-weighted terciles of median_hh_income):")
+    inc = df_primary["median_hh_income"].to_numpy(dtype=float)
+    w_inc = df_primary["weight"].to_numpy(dtype=float)
+    income_masks, lo_cut, hi_cut = _income_tercile_masks(inc, w_inc)
+    print(f"    Income terciles (policy-weighted, national CER sample): "
+          f"low <= ${lo_cut:,.0f} < medium <= ${hi_cut:,.0f} < high  "
+          f"(cf. 08-file national terciles ~= $75k / $106k; income-unmatched tracts dropped: {int((~np.isfinite(inc)).sum()):,})")
+    income_rows: dict[str, Any] = {}
+    for g, m in income_masks.items():
+        sub_g = df_primary[m]
+        if len(sub_g) < 50:
+            print(f"    {g}: n={len(sub_g)} too small -- skipped.")
+            continue
+        row_g = _run_subgroup(sub_g, f"income_{g}", g, key=f"CER_income_{g}")
+        if row_g is not None:
+            income_rows[g] = row_g
+    if income_rows:
+        _print_scope_table(income_rows, "")  # no scope is "primary" here -> no arrow
+        for g, row_g in income_rows.items():
+            print(f"    {g:<7} tau_hat={row_g['tau_hat']:.4f}  "
+                  f"CI(cluster)=[{row_g['ci_lo_cluster']:.4f},{row_g['ci_hi_cluster']:.4f}]  "
+                  f"supLM={row_g['supLM']:.2f} p(cluster)={row_g['p_robust_cluster']:.4f}  "
+                  f"beta_diff={row_g['beta_diff']:+.4f} p_slope={row_g['p_one_sided']:.4f}")
+        print(f"    Reading: overlapping cluster CIs across groups => the ~{tau_hat_cer * 100:.1f}% tipping point is "
+              f"income-invariant; non-overlapping tau_hats => the threshold itself shifts with tract income.")
 
     # ------------------------------------------------------------------
     # SQ2 / H3 SUMMARY (this FIAR definition)
@@ -2339,7 +2645,7 @@ def run_threshold_analysis_for_definition(
     # (fixed ex ante). The other two specs are disclosed here as a robustness
     # band -- the cross-spec sign difference is REPORTED, not used to select the
     # headline (that would be a specification search).
-    def _cer_spec_row(spec_name: str) -> Optional[dict]:
+    def _cer_spec_row(spec_name: str) -> Optional[dict[str, Any]]:
         return next(
             (r for r in estimates_rows
              if r["outcome"] == "CER" and r["sample"] == "full"
@@ -2380,24 +2686,46 @@ def run_threshold_analysis_for_definition(
     else:
         print(f"     No outcome achieves Holm p < 0.05 under the pre-specified correction.")
 
-    # 3. Threshold consistency across outcomes
+    # 3. Threshold consistency across outcomes. The CER-imposed slope tests
+    # (H3/Holm) assume the other margins break where CER does; this is the check
+    # on that assumption. A margin whose own-tau LR CI BRACKETS tau_hat_CER
+    # shares CER's break point; one whose CI EXCLUDES it (CDI's ~[0.0142,0.0145]
+    # vs 0.0100) tips at a statistically distinct level, so the imposed slope
+    # test understates its regime change -- it is testing the wrong location.
     print(f"\n3. Threshold consistency across outcomes (own tau_hat, consistency check):")
-    for label, row in [("CER", row_cer_full), ("CDI", cdi_own), ("DII", dii_own)]:
+    for label, row in [("CER", row_cer_full), ("CDI", own_rows.get("CDI")),
+                       ("DII", own_rows.get("DII")), ("CDI_ratio", own_rows.get("CDI_ratio")),
+                       ("CDI_building", own_rows.get("CDI_building")),
+                       ("DII_building", own_rows.get("DII_building"))]:
         if row is None:
             continue
-        print(f"     {label:<5} own tau_hat={row['tau_hat']:.4f}  "
-              f"CI(robust)=[{row['ci_lo_robust']:.4f},{row['ci_hi_robust']:.4f}]")
-    print(f"     If all three own tau_hats cluster near {tau_hat_cer:.4f}, the threshold is outcome-")
-    print(f"     consistent and not an artefact of the CER-imposed specification.")
+        brackets = row["ci_lo_robust"] <= tau_hat_cer <= row["ci_hi_robust"]
+        verdict = "consistent with CER" if brackets else "EXCLUDES CER tau"
+        print(f"     {label:<13} own tau_hat={row['tau_hat']:.4f}  "
+              f"CI(robust)=[{row['ci_lo_robust']:.4f},{row['ci_hi_robust']:.4f}]  ({verdict})")
+    print(f"     Margins whose CI brackets tau_hat_CER={tau_hat_cer:.4f} share CER's break point;")
+    print(f"     those that EXCLUDE it tip at a distinct level (a related but separate tipping point).")
 
     # 4. HBS interpretation
     print(f"\n4. HBS(tau_hat_CER) -- household burden share at the estimated threshold:")
     print(f"     Overall: {df_hbs['HBS'].mean():.4f}   Low: {df_hbs['HBS_low'].mean():.4f}   "
           f"Mid: {df_hbs['HBS_mid'].mean():.4f}   High: {df_hbs['HBS_high'].mean():.4f}")
-    print(f"     HBS = fraction of tracts where median premium >= tau_hat * median_hh_income.")
-    print(f"     HBS_low/mid/high = same measure applied to the lowest/middle/highest income tercile")
-    print(f"     within each tract. A high HBS_low relative to HBS_high means the affordability")
+    print(f"     HBS = mean across tracts of the tract's household share (ACS B19001) with income")
+    print(f"     below Y*=premium/tau_hat -- i.e. households whose premium exceeds tau_hat of income.")
+    print(f"     HBS_low/mid/high DECOMPOSE HBS by income band (cut on B19001 bracket boundaries),")
+    print(f"     so they SUM to HBS. A large HBS_low relative to HBS_high means the affordability")
     print(f"     burden falls disproportionately on lower-income households -- the equity dimension.")
+    print(f"\n   HBS by TRACT income tercile (SAME groups as 08_CER_CDI_DII_Indicators.py: policy-")
+    print(f"   weighted national terciles of median_hh_income; low <= ${lo_cut_hbs:,.0f} < medium "
+          f"<= ${hi_cut_hbs:,.0f} < high):")
+    for _, r in df_hbs_tercile.iterrows():
+        print(f"     {r['income_tercile']:<7} n_tracts={int(r['n_tracts']):>6,}  "
+              f"mean HBS={r['hbs_mean']:.4f}  (policy-weighted {r['hbs_mean_pw']:.4f})")
+    print(f"     Unlike HBS_low/mid/high (household bands that SUM to HBS), these are CONDITIONAL")
+    print(f"     tract means -- the burden RATE within each neighbourhood-income class. They do NOT")
+    print(f"     sum to HBS; their policy-weighted average recovers it. Same equity gradient, different")
+    print(f"     quantity: a share-of-all-households vs a within-group rate (per-tract income_tercile in "
+          f"{THRESHOLD_HBS_FILENAME}).")
 
     return {
         "estimates_rows": estimates_rows, "lr_sequences": lr_sequences,
@@ -2443,7 +2771,7 @@ def main() -> None:
     df["weight"]  = df["n_policies"].astype(float)
     df["cluster"] = df["county5"]
 
-    all_estimates_rows: List[dict] = []
+    all_estimates_rows: List[dict[str, Any]] = []
     all_hbs: List[pd.DataFrame] = []
     all_tercile: List[pd.DataFrame] = []
     all_ext: List[pd.DataFrame] = []

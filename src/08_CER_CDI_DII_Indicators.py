@@ -32,6 +32,12 @@ OUTPUT  ({geo} = GEO_LEVEL, {scope} = "national" or the SCOPE tag, e.g. "fl", "f
                                          per indicator x group pooled aggregate + county-
                                          cluster CI, county median, and low-vs-high MWU
                                          (only when the ACS income file is present)
+  dyn_income_levels_{scope}.csv          Step I3b absolute LEVELS per income tercile (+ ALL):
+                                         policy count, cumulated total coverage $ and
+                                         cumulated building/contents/combined deductible $,
+                                         and contents take-up share in each year with the
+                                         Y0->Y1 change (raw magnitudes behind the Step I3
+                                         indicators; same ACS-file condition)
   dyn_panel_tract.parquet                outer panel: counts/sums both years, margin
                                          class, vintage flag, in_cer/in_cdidii sample
                                          flags, income_group — feeds 14_figures.py and
@@ -400,7 +406,8 @@ def _print_df(df: pd.DataFrame, cols: "list[str] | None" = None,
     step header. Wraps pandas' to_string but keeps all columns on screen.
     """
     show = df[cols] if cols is not None else df
-    fmt = (lambda x: f"{x:.{floats}f}")
+    def fmt(x: float) -> str:
+        return f"{x:.{floats}f}"
     with pd.option_context("display.max_columns", None, "display.width", 1000):
         text = show.to_string(index=False, na_rep="", float_format=fmt)
     for ln in text.splitlines():
@@ -1566,6 +1573,104 @@ def income_group_tests(panel: pd.DataFrame, mask_cer: "pd.Series", mask_cdidii: 
 
 
 # =============================================================
+# STEP I3b — absolute income-group LEVELS (raw magnitudes, both years)
+# =============================================================
+# Companion to income_group_tests (Step I3), which reports the relative-change
+# INDICATORS. Here we report the raw LEVELS behind them: for each income tercile,
+# how many policies, the CUMULATED (summed, group-wide) coverage and deductible
+# dollars, and the contents take-up share in each year -- plus the absolute Y0->Y1
+# change. Answers "what does each tercile actually hold in total, and by how much did
+# it move?", which the ratio indicators (a normalised percentage) deliberately hide.
+#
+# Each entry: (key, printed title, numerator sum-column, denominator sum-column,
+# format kind). The four dollar metrics are CUMULATED GROUP TOTALS (denominator None ->
+# a plain sum over the group, NOT a per-policy mean); the count and share are as before:
+#   n_policies      pure count of in-force policies (no denominator)
+#   total_coverage  SUM(cov_sum)    total insured $ in the group (building+contents = P3)
+#   building_ded    SUM(ded_b_sum)  total building-deductible $   (non-null building codes)
+#   contents_ded    SUM(ded_c_sum)  total contents-deductible $   (contents holders only)
+#   combined_ded    SUM(ded_k_sum)  total deductible $ = building + contents where held
+#   share_contents  n_contents / n_policies   contents take-up share (still a ratio)
+INCOME_LEVEL_METRICS: list[tuple[str, str, str, "str | None", str]] = [
+    ("n_policies",     "policies (count)",              "n_policies", None,         "count"),
+    ("total_coverage", "total coverage ($, cumulated)", "cov_sum",    None,         "dollar"),
+    ("building_ded",   "building deductible ($, cum.)", "ded_b_sum",  None,         "dollar"),
+    ("contents_ded",   "contents deductible ($, cum.)", "ded_c_sum",  None,         "dollar"),
+    ("combined_ded",   "combined deductible ($, cum.)", "ded_k_sum",  None,         "dollar"),
+    ("share_contents", "contents take-up (share)",      "n_contents", "n_policies", "share"),
+]
+
+
+def income_group_levels(panel: pd.DataFrame, group: "pd.Series", mask: "pd.Series",
+                        groups: list[str] = INCOME_GROUPS) -> pd.DataFrame:
+    """
+    Absolute LEVELS per income tercile in both years (companion to income_group_tests,
+    which reports the relative-change indicators). For each group in *groups* -- and an
+    "ALL" row pooling them -- sum the panel components over the masked tracts in that
+    group and read off the magnitudes in INCOME_LEVEL_METRICS per year (Y0, Y1), plus the
+    absolute change (Y1 - Y0). The dollar metrics are CUMULATED group totals (denominator
+    None -> a plain sum); the contents-share metric divides (n_contents / n_policies).
+
+    One sample (*mask*) feeds every metric, so the two years are computed over the same
+    tract universe. main() passes the CER/baseline sample -- the broadest universe, which
+    RETAINS exit tracts -- so the year-over-year totals reflect true erosion. Exit tracts
+    have n_policies_y1 == 0 and contribute 0 to every Y1 sum, so they simply leave the Y1
+    total rather than distorting it.
+
+    Returns a tidy frame: one row per group (plus "ALL") with n_tracts and, for each
+    metric, {metric}_y0, {metric}_y1, {metric}_change columns.
+    """
+    sub = panel[mask]
+    grp_of = group[mask]
+    rows = []
+    for grp in list(groups) + ["ALL"]:
+        gsub = sub if grp == "ALL" else sub[grp_of == grp]
+        row: dict[str, Any] = {"group": grp, "n_tracts": int(len(gsub))}
+        for key, _title, num, den, _kind in INCOME_LEVEL_METRICS:
+            for y in ("y0", "y1"):
+                num_sum = float(gsub[f"{num}_{y}"].sum())
+                row[f"{key}_{y}"] = (num_sum if den is None
+                                     else float(_safe_ratio(num_sum, gsub[f"{den}_{y}"].sum())))
+            row[f"{key}_change"] = row[f"{key}_y1"] - row[f"{key}_y0"]
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def _fmt_level(v: float, kind: str, signed: bool = False) -> str:
+    """Format one income-level cell by metric kind; *signed* prefixes +/- (for changes)."""
+    if not np.isfinite(v):
+        return "--"
+    sign = ("+" if v >= 0 else "-") if signed else ""
+    a = abs(v) if signed else v
+    if kind == "count":
+        return f"{sign}{a:,.0f}"
+    if kind == "dollar":
+        return f"{sign}${a:,.0f}"
+    if kind == "share":
+        return f"{sign}{a:.2%}"
+    return f"{sign}{a:.4f}"
+
+
+def _print_income_levels(levels: pd.DataFrame, indent: str = "    ") -> None:
+    """
+    Print the absolute income-group levels as one small table per metric: a row per
+    group (low/medium/high + ALL) with the Y0 level, the Y1 level and the Y0->Y1 change.
+    """
+    gw = 16
+    for key, title, _num, _den, kind in INCOME_LEVEL_METRICS:
+        head = f"{'group':<10}{str(Y0):>{gw}}{str(Y1):>{gw}}{'change':>{gw}}"
+        print(indent + title)
+        print(indent + "  " + head)
+        print(indent + "  " + "-" * len(head))
+        for _, r in levels.iterrows():
+            cells = (f"{_fmt_level(r[f'{key}_y0'], kind):>{gw}}"
+                     f"{_fmt_level(r[f'{key}_y1'], kind):>{gw}}"
+                     f"{_fmt_level(r[f'{key}_change'], kind, signed=True):>{gw}}")
+            print(indent + "  " + f"{r['group']:<10}" + cells)
+        print()
+
+
+# =============================================================
 # STEP G — robustness grid
 # =============================================================
 
@@ -1957,7 +2062,7 @@ def main() -> None:
 
     # ---- Step I3: income-group split (low/medium/high tracts; needs the ACS analysis file) ----
     acs_path = os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=Y0))
-    income_groups = income_tests = None
+    income_groups = income_tests = income_levels = None
     if not os.path.exists(acs_path):
         _skip("I3", "income groups", f"ACS analysis file not found: {acs_path}")
     else:
@@ -1974,6 +2079,13 @@ def main() -> None:
         else:
             print(f"    comparison SKIPPED -- an income group is empty under SCOPE={SCOPE!r}.")
             income_tests = None
+
+        # ---- Step I3b: absolute LEVELS per tercile (raw magnitudes behind the indicators) ----
+        _step("I3b", f"Absolute levels per income tercile, {Y0} & {Y1}  (CER/baseline sample)",
+              "raw magnitudes + Y0->Y1 change, not the normalised indicators above")
+        income_levels = income_group_levels(panel, income_groups, mask_cer)
+        print()
+        _print_income_levels(income_levels)
 
     # ---- Step G: robustness grid (three vintages: crosswalk headline, stable, all) ----
     _step("G", "Robustness grid  (full parameter sweep -> dyn_robustness_grid_*.csv)",
@@ -2027,6 +2139,7 @@ def main() -> None:
     flaz_out  = os.path.join(proc_dir, "dyn_fl_az.csv")
     ci_out    = os.path.join(proc_dir, f"dyn_coastal_inland_{scope}.csv")
     inc_out   = os.path.join(proc_dir, f"dyn_income_group_{scope}.csv")
+    inclvl_out = os.path.join(proc_dir, f"dyn_income_levels_{scope}.csv")
     panel_out = os.path.join(proc_dir, "dyn_panel_tract.parquet")
 
     # dyn_indicators: per-geo indicators merged with the aggregate bootstrap CIs.
@@ -2052,6 +2165,8 @@ def main() -> None:
         ci_tests.to_csv(ci_out, index=False)
     if income_tests is not None:
         income_tests.to_csv(inc_out, index=False)
+    if income_levels is not None:
+        income_levels.to_csv(inclvl_out, index=False)
 
     # dyn_panel_tract: the outer panel with margin + vintage flag for downstream use.
     panel_save = panel.copy()
@@ -2071,6 +2186,8 @@ def main() -> None:
         written.append(ci_out)
     if income_tests is not None:
         written.append(inc_out)
+    if income_levels is not None:
+        written.append(inclvl_out)
     written.append(panel_out)
     for pth in written:
         print(f"    wrote {os.path.basename(pth)}")
