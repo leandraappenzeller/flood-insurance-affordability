@@ -11,8 +11,8 @@ INPUT
   data/raw/tab20_tract20_tract10_natl.txt    Census 2020<->2010 tract relationship
                                              file (area weights); required for the
                                              VINTAGE_MODE="crosswalk" headline. Same
-                                             file 07_fiar.py / diag_vintage_crosswalk_check.py
-                                             use.
+                                             file 07_ACSNFIPMatch.py (crosswalk rescue)
+                                             and 09b_SQ1_robustness.py (ROB4) use.
 
 OUTPUT  ({geo} = GEO_LEVEL, {scope} = "national" or the SCOPE tag, e.g. "fl", "fl+az")
 ------
@@ -614,8 +614,9 @@ def _load_coastal_state_fips(nri_csv_path: str) -> "frozenset[str]":
     """
     Coastal states, cached by path: a state is COASTAL if >=1 census tract has
     CFLD_EALT > 0 (coastal-flood expected annual loss) in the FEMA NRI -- the SAME
-    data-derived classification as 13_coastal_inland_comparison.py (copied, not imported;
-    numbered scripts are self-contained). Returns 2-digit state FIPS, territories excluded.
+    data-derived classification as 11_SQ3_comparison.py's _coastal_states_from_nri
+    (copied, not imported; numbered scripts are self-contained). Returns 2-digit
+    state FIPS, territories excluded.
     """
     df = pd.read_csv(nri_csv_path, usecols=["STATEFIPS", "CFLD_EALT"], low_memory=False)
     df["STATEFIPS"] = df["STATEFIPS"].astype(str).str.zfill(2)
@@ -1399,7 +1400,7 @@ def coastal_inland_tests(panel: pd.DataFrame, mask_cer: "pd.Series", mask_cdidii
     Coastal vs inland STATE GROUPS -- the group-level companion to fl_az_tests.
 
     Grouping: COASTAL = states with any positive coastal-flood EAL (CFLD) in the FEMA NRI
-    (the data-derived set from 13_coastal_inland_comparison.py); INLAND = the rest.
+    (the data-derived set, same rule as 11_SQ3_comparison.py); INLAND = the rest.
 
     UNIT OF ANALYSIS = STATE (deliberately, NOT county). Each state's ratio-of-sums
     aggregate is ONE observation, and the two groups are compared by Mann-Whitney. Using
