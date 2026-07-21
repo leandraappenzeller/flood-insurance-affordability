@@ -1,9 +1,8 @@
 """
-08_CER_CDI_DII_INDICATORS.PY — Dynamic coverage-erosion indicators
-==================================================================
+10_SQ2_INDICATORS.PY — Dynamic coverage-erosion indicators
+==========================================================
 Level-2 dynamic indicators (extensive + intensive margin), a companion to the
-static FIAR (07_fiar.py). Descriptive only — the FIAR x CER affordability-
-response link is a separate, later script.
+static FIAR (09_SQ1_national.py).
 
 INPUT
 -----
@@ -14,7 +13,7 @@ INPUT
                                              file 07_ACSNFIPMatch.py (crosswalk rescue)
                                              and 09b_SQ1_robustness.py (ROB4) use.
 
-OUTPUT  ({geo} = GEO_LEVEL, {scope} = "national" or the SCOPE tag, e.g. "fl", "fl+az")
+OUTPUT  (national-only; {geo} = GEO_LEVEL, {scope} = "national")
 ------
   dyn_indicators_{geo}_{scope}.csv       CER, CDI, DII_building, DII_contents,
                                          DII_combined, CTU + county-bootstrap CI
@@ -23,11 +22,6 @@ OUTPUT  ({geo} = GEO_LEVEL, {scope} = "national" or the SCOPE tag, e.g. "fl", "f
   dyn_deductible_dist_{geo}_{scope}.csv  Step F deductible levels, both years
   dyn_robustness_grid_{scope}.csv        Step G full parameter grid
   dyn_spatial_{geo}_{scope}.csv          Moran's I, effective cluster count
-  dyn_fl_az.csv                          Step I FL vs AZ (both tests; only when the
-                                         sample holds both states)
-  dyn_coastal_inland_{scope}.csv         Step I2 coastal vs inland STATE groups (only
-                                         when the FEMA NRI is present and both groups
-                                         have >= 2 states)
   dyn_income_group_{scope}.csv           Step I3 low/medium/high income-tercile groups:
                                          per indicator x group pooled aggregate + county-
                                          cluster CI, county median, and low-vs-high MWU
@@ -40,8 +34,9 @@ OUTPUT  ({geo} = GEO_LEVEL, {scope} = "national" or the SCOPE tag, e.g. "fl", "f
                                          indicators; same ACS-file condition)
   dyn_panel_tract.parquet                outer panel: counts/sums both years, margin
                                          class, vintage flag, in_cer/in_cdidii sample
-                                         flags, income_group — feeds 14_figures.py and
-                                         the later FIAR x CER work
+                                         flags, income_group — feeds 13_figures.py, the
+                                         FL/AZ + coastal contrasts in 11_SQ3_comparison.py
+                                         (PART 3), and the later FIAR x CER work
 
 INDICATORS  (per unit; baseline Y0 = min(YEARS), comparison Y1 = max(YEARS))
 ----------
@@ -58,6 +53,11 @@ INDICATORS  (per unit; baseline Y0 = min(YEARS), comparison Y1 = max(YEARS))
   Dc  = contents deductible, conditional on contents coverage > 0.
   Dk  = total deductible per policy = building$ + (contents$ if contents else 0),
         averaged over policies with a known building code (n_ded_b, consistent with Db/Dc).
+        ASYMMETRY (deliberate): a contents holder whose CONTENTS code is NULL enters Dk
+        via its (present) building code with the contents part taken as $0, whereas Dc
+        excludes it. This affects only the ~283 null-contents-code holders (V9) — a
+        negligible, conservative downward nudge to DII_combined — and keeps Dk defined
+        for every building-coded policy.
   DII_combined is take-up-confounded: a falling contents take-up (CTU) mechanically
   lowers Dk even if both components rise. Read it next to DII_building, DII_contents
   and CTU — the three singles decompose the combined movement.
@@ -67,7 +67,7 @@ VERIFY-FLAGS (resolved against the codebase/data on 2026-07-03; see brief §9)
   V2  CT county roll-up: Connecticut's 8 legacy counties were replaced by 9 planning
       regions in the 2020 boundary universe, so a 2010->2020 split does NOT nest
       within a stable county there. The FL/AZ analysis states are unaffected; for the
-      national run, CT county/state roll-ups carry the same caveat as 07_fiar.py.
+      national run, CT county/state roll-ups carry the same caveat as 07_ACSNFIPMatch.py.
   V3  config.YEARS == [2023, 2024]; config.MIN_POLICIES_PER_TRACT == 10. Confirmed.
   V5  contents cap: 03_nfip_filters_applied.py Filter 7 already caps
       totalContentsInsuranceCoverage <= $100,000. CONTENTS_CAP is therefore left None
@@ -84,7 +84,7 @@ VERIFY-FLAGS (resolved against the codebase/data on 2026-07-03; see brief §9)
       deductible code — these are excluded from the deductible-mean denominators
       (matching AVG-ignores-NULL semantics), never mapped to a fabricated dollar value.
 
-LIMITATION (inherited from 07_fiar.py — not fixable with this data)
+LIMITATION (inherited from 07_ACSNFIPMatch.py — not fixable with this data)
 ----------
   The redacted NFIP data carry no stable property identifier. Within-year renewals
   double-count; a mid-year cancellation still counts as in force. YoY differences net
@@ -95,6 +95,8 @@ LIMITATION (inherited from 07_fiar.py — not fixable with this data)
 # =============================================================
 # IMPORTS
 # =============================================================
+from __future__ import annotations   # all annotations deferred -> bare (unquoted) forms
+
 import math
 import sys
 import os
@@ -120,16 +122,11 @@ import duckdb
 # and embedded in output filenames)
 # =============================================================
 
-# ----- Geographic scope & reporting level -----
+# ----- Reporting level -----
 GEO_LEVEL = "tract"      # {"tract","county","state","national"} (tract = headline, P1)
-# States this run covers, by 2-letter USPS abbreviation (NOT numeric FIPS) or the
-# literal "NATIONAL" (all 50 states + DC). A single entry or a list of several
-# (combined into one sample) — abbreviations mirror 09_fiar_response.py /
-# 10_threshold_reg.py:
-#   "NATIONAL"      all states (default)
-#   "FL"            Florida only
-#   ["FL", "AZ"]    Florida and Arizona, combined into one sample
-SCOPE: "str | list[str]" = "NATIONAL"
+# This script is NATIONAL-ONLY (all 50 states + DC). The FL/AZ and coastal/inland
+# CONTRASTS that used to live here (Steps I/I2) are cross-geography comparisons and now
+# live in 11_SQ3_comparison.py (PART 3), which reads dyn_panel_tract.parquet.
 
 # ----- Estimands -----
 WEIGHTING      = "policy"   # primary; "equal" also reported (P4)
@@ -189,7 +186,6 @@ NFIP_MAX_CONTENTS_COVERAGE: float = 100_000.0
 
 NFIP_ANALYSIS_FILENAME = "nfip_sfh_analysis.parquet"
 CROSSWALK_FILENAME     = "tab20_tract20_tract10_natl.txt"
-NRI_FILENAME           = "NRI_Table_CensusTracts.csv"   # FEMA NRI -> coastal/inland split (Step I2)
 # ACS analysis file (06_acs_filters_applied.py) -> tract median_hh_income for the
 # income-group split (Step I3). Keyed on the 11-digit fips11 (2020 tract geography for
 # the 2020+ ACS 5-year vintages, so it joins directly onto the panel's fips11_2020).
@@ -199,29 +195,12 @@ ACS_ANALYSIS_FILENAME_TMPL = "acs_analysis_{year}.parquet"
 # terciles of tract median household income (B19013). Policy-weighted so each group holds
 # ~1/3 of BASELINE in-force policies -- comparable slices of the insured market, not of the
 # raw tract count. Income is the FIAR denominator, so this is the descriptive cut that
-# probes the endogeneity caveat in 09_fiar_response.py (income drives retention both
+# probes the endogeneity caveat in 09_SQ1_national.py (income drives retention both
 # through the affordability ratio and directly).
 INCOME_GROUPS: list[str] = ["low", "medium", "high"]
 
-# US territory state FIPS — no ACS/analysis geography; dropped like 07_fiar.py.
+# US territory state FIPS — no ACS/analysis geography; dropped like 07_ACSNFIPMatch.py.
 TERRITORY_STATE_FIPS: set[str] = {"60", "66", "69", "72", "78"}
-
-# 2-digit Census state FIPS -> 2-letter postal abbreviation (mirrors 07_fiar.py).
-FIPS_TO_STATE_ABBR: dict[str, str] = {
-    "01": "AL", "02": "AK", "04": "AZ", "05": "AR", "06": "CA", "08": "CO",
-    "09": "CT", "10": "DE", "11": "DC", "12": "FL", "13": "GA", "15": "HI",
-    "16": "ID", "17": "IL", "18": "IN", "19": "IA", "20": "KS", "21": "KY",
-    "22": "LA", "23": "ME", "24": "MD", "25": "MA", "26": "MI", "27": "MN",
-    "28": "MS", "29": "MO", "30": "MT", "31": "NE", "32": "NV", "33": "NH",
-    "34": "NJ", "35": "NM", "36": "NY", "37": "NC", "38": "ND", "39": "OH",
-    "40": "OK", "41": "OR", "42": "PA", "44": "RI", "45": "SC", "46": "SD",
-    "47": "TN", "48": "TX", "49": "UT", "50": "VT", "51": "VA", "53": "WA",
-    "54": "WV", "55": "WI", "56": "WY",
-    "60": "AS", "66": "GU", "69": "MP", "72": "PR", "78": "VI",
-}
-
-# Inverse lookup (2-letter USPS abbreviation -> 2-digit state FIPS) for resolving SCOPE.
-STATE_ABBR_TO_FIPS: dict[str, str] = {abbr: fips for fips, abbr in FIPS_TO_STATE_ABBR.items()}
 
 # Type alias for the attrition log: (filter_id, description, n_removed, n_remaining)
 AttritionLog = list[tuple[str, str, int, int]]
@@ -249,6 +228,19 @@ INDICATOR_META: dict[str, tuple[str, str]] = {
 # Canonical indicator order, derived from INDICATOR_META so the two never drift.
 _INDICATORS: list[str] = list(INDICATOR_META)
 
+# "Eroding" tolerance for the share_eroding tally. A tract whose indicator is a genuine
+# zero (e.g. contents deductible unchanged Y0->Y1) can land at +-1e-16 rather than exactly
+# 0: DuckDB's multi-threaded SUM is non-associative, and the fractional crosswalk
+# allocation carries that float noise into the per-tract ratio. Counting such a tract as
+# "eroding" is both wrong (no change occurred) and non-reproducible (the sign flips
+# run-to-run). We therefore require the indicator to exceed EROSION_EPS to count. The
+# tolerance is safe by a wide margin: empirically every indicator's nonzero |value| is
+# either <= 1e-15 (this float noise) or >= 1e-6 (a real change) -- the band (1e-15, 1e-6)
+# is essentially empty -- so 1e-9 snaps only the noise and never a meaningful movement.
+# Only share_eroding (a sign tally) is sensitive to this; the means/percentiles/CIs move
+# by <1e-15 and were already reproducible at CSV precision.
+EROSION_EPS: float = 1e-9
+
 
 # =============================================================
 # HELPERS  (pattern mirrors 03_/07_)
@@ -256,7 +248,7 @@ _INDICATORS: list[str] = list(INDICATOR_META)
 
 def apply_filter(
     df: pd.DataFrame,
-    mask: "pd.Series[bool]",
+    mask: pd.Series[bool],
     filter_id: str,
     description: str,
     attrition_log: AttritionLog,
@@ -273,8 +265,8 @@ def apply_filter(
 
 def print_attrition_report(
     attrition_log: AttritionLog,
-    n_start: "int | None" = None,
-    n_final: "int | None" = None,
+    n_start: int | None = None,
+    n_final: int | None = None,
     unit: str = "units",
 ) -> None:
     """
@@ -296,14 +288,14 @@ def print_attrition_report(
     print(f"{'=' * w}")
     print(f"  {'Filter':<12} {'Description':<50} {'Removed':>10} "
           f"{'% Start':>9} {'Remaining':>11} {'% Start':>9}")
-    print(f"  {'-' * 100}")
+    print(f"  {'-' * (w - 2)}")
     for fid, desc, removed, remaining in attrition_log:
         pct_removed   = 100 * removed   / n_start if n_start else 0.0
         pct_remaining = 100 * remaining / n_start if n_start else 0.0
         removed_str = f"{removed:+,}" if removed < 0 else f"{removed:,}"
         print(f"  {fid:<12} {desc:<50} {removed_str:>10} "
               f"{pct_removed:>8.2f}% {remaining:>11,} {pct_remaining:>8.2f}%")
-    print(f"  {'-' * 100}")
+    print(f"  {'-' * (w - 2)}")
     total_removed = n_start - n_final
     print(f"  {'Total':<12} {'':<50} {total_removed:>10,} "
           f"{100 * total_removed / n_start if n_start else 0:>8.2f}% "
@@ -327,9 +319,18 @@ def _quiet():
     per-year build log (Year.../Filter.../Crosswalk.../Outer panel...) on the REPEAT
     panel builds — the building-only panel (Step E2) and the stable/all robustness
     panels (Step G) — which re-run the exact Step A-C pipeline the header already showed.
+
+    On an exception the captured output is REPLAYED to the real stdout before the error
+    propagates, so a failure inside a hidden repeat build keeps its diagnostic context
+    instead of being discarded with the routine log.
     """
-    with contextlib.redirect_stdout(io.StringIO()):
-        yield
+    buf = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(buf):
+            yield
+    except BaseException:
+        print(buf.getvalue(), end="")   # stdout is restored here; surface the hidden log
+        raise
 
 
 def _banner(title: str, subtitle: str = "") -> None:
@@ -364,8 +365,8 @@ def _skip(label: str, title: str, reason: str) -> None:
     print("-" * CONSOLE_W)
 
 
-def _indicator_table(values: "dict[str, float]",
-                     ci: "dict[str, tuple[float, float]] | None" = None,
+def _indicator_table(values: dict[str, float],
+                     ci: dict[str, tuple[float, float]] | None = None,
                      show_meaning: bool = True, indent: str = "    ") -> None:
     """
     Print the six indicators as one aligned, self-describing table.
@@ -398,7 +399,7 @@ def _indicator_table(values: "dict[str, float]",
         print(indent + "sig: '*' = 95% CI excludes 0 (indicator distinguishable from no change)")
 
 
-def _print_df(df: pd.DataFrame, cols: "list[str] | None" = None,
+def _print_df(df: pd.DataFrame, cols: list[str] | None = None,
               indent: str = "    ", floats: int = 4) -> None:
     """
     Tidy console dump of a results DataFrame: optional column subset, floats rounded
@@ -414,7 +415,22 @@ def _print_df(df: pd.DataFrame, cols: "list[str] | None" = None,
         print(indent + ln)
 
 
-def _print_comparison(df: pd.DataFrame, key_col: str, groups: "list[str]",
+def _round_p_y0(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Return a display copy of *df* with P_y0 rounded to whole policies (nullable Int64, so
+    _print_df shows no decimals and NaN stays blank). The stored value is fractional
+    because 2010->2020 crosswalk harmonisation splits a tract's policies across target
+    tracts by weight; the rounding is cosmetic, applied only to the printed table -- the
+    returned CSV frames keep full precision.
+    """
+    if "P_y0" not in df.columns:
+        return df
+    out = df.copy()
+    out["P_y0"] = out["P_y0"].round().astype("Int64")
+    return out
+
+
+def _print_comparison(df: pd.DataFrame, key_col: str, groups: list[str],
                       agg_col: str, test_row: str, p_col: str,
                       test_title: str, indent: str = "    ") -> None:
     """
@@ -424,7 +440,8 @@ def _print_comparison(df: pd.DataFrame, key_col: str, groups: "list[str]",
     p-value and a '*' when p < 0.05. The full per-group detail (CIs, medians, counts)
     still goes to the CSV; here we show only the comparison the step is actually making.
 
-      df       results frame from fl_az_tests / coastal_inland_tests / income_group_tests
+      df       results frame from income_group_tests (also reused by 11_SQ3_comparison.py's
+               dynamic FL/AZ + coastal comparisons, which borrow this printer)
       key_col  column naming the group ("state" or "group")
       groups   descriptive group labels to show as columns (e.g. ["low","medium","high"])
       agg_col  pooled-aggregate column ("state_aggregate" or "pooled_aggregate")
@@ -468,14 +485,21 @@ def _deductible_case_sql(code_col: str) -> str:
 
 
 def _coverage_expr(cov_scope: str, contents_cap: float | None) -> str:
-    """SQL expression for per-policy coverage under the requested scope (P3)."""
-    if cov_scope == "building":
-        return "totalBuildingInsuranceCoverage"
-    if cov_scope != "total":
-        raise ValueError(f"COVERAGE_SCOPE must be 'total' or 'building', got {cov_scope!r}")
+    """SQL expression for per-policy coverage under the requested scope (P3).
+
+    'contents' is an internal-only scope (Step 6's building-vs-contents split); it is
+    NOT a valid headline COVERAGE_SCOPE (see the config validator's {'total','building'}).
+    It is capped identically to the contents leg of 'total' so the two decompose exactly.
+    """
     contents = "COALESCE(totalContentsInsuranceCoverage, 0)"
     if contents_cap is not None:
         contents = f"LEAST({contents}, {contents_cap})"
+    if cov_scope == "building":
+        return "totalBuildingInsuranceCoverage"
+    if cov_scope == "contents":
+        return contents
+    if cov_scope != "total":
+        raise ValueError(f"cov_scope must be 'total', 'building' or 'contents', got {cov_scope!r}")
     return f"totalBuildingInsuranceCoverage + {contents}"
 
 
@@ -489,7 +513,7 @@ def _trimmed_mean(a: np.ndarray, prop: float = 0.10) -> float:
 
 
 def _weighted_quantiles(values: np.ndarray, weights: np.ndarray,
-                        qs: "list[float]") -> np.ndarray:
+                        qs: list[float]) -> np.ndarray:
     """
     Weighted quantiles of *values* (weight *weights*) at probability levels *qs*, by
     cumulative-weight interpolation. Used to cut tracts into policy-weighted income
@@ -525,6 +549,20 @@ def _summ_stat(a: np.ndarray, stat: str) -> float:
     raise ValueError(f"ROBUST_STAT must be mean/median/trim10, got {stat!r}")
 
 
+def _ensure_nfip_view(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
+    """
+    Register the analysis parquet ONCE per connection as the view `nfip`, so every
+    query reads `FROM nfip` instead of interpolating the path into each statement.
+    This removes the only fragile string interpolation (a path containing a single
+    quote would otherwise break every query) and lets DuckDB reuse the parquet scan
+    across the ~14 per-run queries. Idempotent (CREATE VIEW IF NOT EXISTS); the path
+    is constant within a run. DDL cannot take a bound parameter in DuckDB, so the
+    path is escaped to a safe SQL literal here.
+    """
+    esc = nfip_path.replace("'", "''")
+    con.execute(f"CREATE VIEW IF NOT EXISTS nfip AS SELECT * FROM read_parquet('{esc}')")
+
+
 # =============================================================
 # STEP A — per-year tract aggregates
 # =============================================================
@@ -543,7 +581,7 @@ def aggregate_year(
 
     A policy is in force in year Y iff
         policyEffectiveDate <= 'Y-12-31' AND policyTerminationDate >= 'Y-01-01'
-    (same condition as 00_nfip_data_load.py / 07_fiar.py).
+    (same condition as 00_nfip_data_load.py / 07_ACSNFIPMatch.py).
 
     Deductible means use non-null-code counts as their denominators (n_ded_b,
     n_ded_c) so a NULL deductible code is ignored, never mapped to a value (V9).
@@ -551,6 +589,7 @@ def aggregate_year(
     Returns one row per raw census tract with SUM_COLS + share_contents + year;
     fips11 normalisation and the state derivation happen in the caller.
     """
+    _ensure_nfip_view(con, nfip_path)
     cov_expr = _coverage_expr(cov_scope, contents_cap)
     ded_b = _deductible_case_sql("buildingDeductibleCode")
     ded_c = _deductible_case_sql("contentsDeductibleCode")
@@ -569,10 +608,15 @@ def aggregate_year(
         SUM(CASE WHEN {has_c} THEN {ded_c} END)                         AS ded_c_sum,
         SUM({ded_b} + CASE WHEN {has_c} THEN COALESCE({ded_c}, 0) ELSE 0 END) AS ded_k_sum,
         {year}                                                           AS year
-    FROM read_parquet('{nfip_path}')
+    FROM nfip
     WHERE policyEffectiveDate  <= '{year}-12-31'
       AND policyTerminationDate >= '{year}-01-01'
     GROUP BY censusTract
+    -- Deterministic row order: DuckDB's parallel GROUP BY is order-nondeterministic, and
+    -- that order feeds the fractional crosswalk allocation, whose float summation is
+    -- non-associative -- so without this the merge-tract panel sums (hence the bootstrap
+    -- CIs) wobble at ~1e-16 run-to-run. Ordering here makes the whole pipeline reproducible.
+    ORDER BY censusTract
     """
     df = con.execute(query).df()
 
@@ -591,7 +635,7 @@ def aggregate_year(
 # =============================================================
 
 @functools.lru_cache(maxsize=None)
-def _load_crosswalk(crosswalk_path: str) -> "tuple[pd.DataFrame, frozenset[str], frozenset[str]]":
+def _load_crosswalk(crosswalk_path: str) -> tuple[pd.DataFrame, frozenset[str], frozenset[str]]:
     """
     Parse the Census 2020<->2010 tract relationship file ONCE, cached by path. The
     ~18 MB file is otherwise re-read on every crosswalk_harmonize() call (headline /
@@ -607,21 +651,6 @@ def _load_crosswalk(crosswalk_path: str) -> "tuple[pd.DataFrame, frozenset[str],
     rel["GEOID_TRACT_20"] = rel["GEOID_TRACT_20"].str.zfill(11)
     rel["AREALAND_PART"]  = rel["AREALAND_PART"].astype(float)
     return rel, frozenset(rel["GEOID_TRACT_20"]), frozenset(rel["GEOID_TRACT_10"])
-
-
-@functools.lru_cache(maxsize=None)
-def _load_coastal_state_fips(nri_csv_path: str) -> "frozenset[str]":
-    """
-    Coastal states, cached by path: a state is COASTAL if >=1 census tract has
-    CFLD_EALT > 0 (coastal-flood expected annual loss) in the FEMA NRI -- the SAME
-    data-derived classification as 11_SQ3_comparison.py's _coastal_states_from_nri
-    (copied, not imported; numbered scripts are self-contained). Returns 2-digit
-    state FIPS, territories excluded.
-    """
-    df = pd.read_csv(nri_csv_path, usecols=["STATEFIPS", "CFLD_EALT"], low_memory=False)
-    df["STATEFIPS"] = df["STATEFIPS"].astype(str).str.zfill(2)
-    df = df[~df["STATEFIPS"].isin(TERRITORY_STATE_FIPS)]
-    return frozenset(df.loc[df["CFLD_EALT"] > 0, "STATEFIPS"].unique())
 
 
 def crosswalk_harmonize(
@@ -741,7 +770,13 @@ def _print_xwalk_block(year: int, mode: str, counts: dict[str, int]) -> None:
 
 
 def _collapse_to_2020_key(df_harm: pd.DataFrame) -> pd.DataFrame:
-    """Sum allocated fractional rows to one row per harmonised 2020 tract."""
+    """
+    Sum allocated fractional rows to one row per harmonised 2020 tract.
+
+    The per-tract xwalk_type from crosswalk_harmonize is intentionally NOT carried
+    through: it exists only to derive the aggregate direct/split/merge class counts
+    (reported in the build summary); nothing downstream consumes it per tract.
+    """
     agg = {c: "sum" for c in SUM_COLS}
     g = df_harm.groupby("fips11_2020", as_index=False).agg(agg)
     g["state_fips"] = g["fips11_2020"].str[:2]
@@ -793,7 +828,7 @@ def build_panel(y0: pd.DataFrame, y1: pd.DataFrame) -> pd.DataFrame:
 # STEP D — split-sample masks (P2)
 # =============================================================
 
-def sample_mask(panel: pd.DataFrame, rule: str, min_policies: int) -> "pd.Series":
+def sample_mask(panel: pd.DataFrame, rule: str, min_policies: int) -> pd.Series:
     """
     Build a boolean sample mask from one panel under a given rule (brief §2/§D):
       "baseline" — n_y0 >= min (exits retained; the extensive margin is complete)
@@ -851,9 +886,14 @@ def _signed_rel_change(base: Any, later: Any, sign: float = 1.0) -> Any:
     return _safe_ratio(sign * (later_arr - base_arr), base_arr)
 
 
-def _indicators_from_component_sums(cer_p0: Any, cer_p1: Any, sums: Any) -> dict[str, Any]:
+def _indicators_from_component_sums(cer_p0: Any, cer_p1: Any, sums: Any,
+                                    dii_sign: float = DII_SIGN) -> dict[str, Any]:
     """
     The six indicators from summed components -- the one place their formulas live.
+
+    *dii_sign* defaults to the module-level (LOCKED) DII_SIGN so every pipeline caller
+    is unchanged; it is a parameter only so the formulas can be unit-tested independently
+    of the module global.
 
     CER is computed from the CER-sample policy counts (cer_p0, cer_p1); every
     intensive-margin indicator from *sums*, a mapping (dict OR DataFrame) of the
@@ -878,9 +918,9 @@ def _indicators_from_component_sums(cer_p0: Any, cer_p1: Any, sums: Any) -> dict
     return {
         "CER":          _signed_rel_change(cer_p0, cer_p1, sign=-1.0),        # fewer policies = erosion
         "CDI":          _signed_rel_change(cov_mean0, cov_mean1, sign=-1.0),  # thinner coverage = positive
-        "DII_building": DII_SIGN * _signed_rel_change(ded_bldg0, ded_bldg1, sign=1.0),
-        "DII_contents": DII_SIGN * _signed_rel_change(ded_cont0, ded_cont1, sign=1.0),
-        "DII_combined": DII_SIGN * _signed_rel_change(ded_comb0, ded_comb1, sign=1.0),
+        "DII_building": dii_sign * _signed_rel_change(ded_bldg0, ded_bldg1, sign=1.0),
+        "DII_contents": dii_sign * _signed_rel_change(ded_cont0, ded_cont1, sign=1.0),
+        "DII_combined": dii_sign * _signed_rel_change(ded_comb0, ded_comb1, sign=1.0),
         "CTU":          takeup0 - takeup1,                                    # take-up fall positive
     }
 
@@ -905,7 +945,7 @@ def _ratio_of_sums_indicators(g: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def _geo_key(panel: pd.DataFrame, geo_level: str) -> "pd.Series":
+def _geo_key(panel: pd.DataFrame, geo_level: str) -> pd.Series:
     """Map the panel to the reporting key for GEO_LEVEL."""
     if geo_level == "tract":
         return panel["fips11_2020"]
@@ -918,7 +958,7 @@ def _geo_key(panel: pd.DataFrame, geo_level: str) -> "pd.Series":
     raise ValueError(f"GEO_LEVEL must be tract/county/state/national, got {geo_level!r}")
 
 
-def rollup_geo(panel: pd.DataFrame, mask: "pd.Series", geo_level: str) -> pd.DataFrame:
+def rollup_geo(panel: pd.DataFrame, mask: pd.Series, geo_level: str) -> pd.DataFrame:
     """Sum SUM_COLS to the geo key over the masked panel, then compute indicators."""
     sub = panel[mask].copy()
     sub["geo_key"] = _geo_key(sub, geo_level)
@@ -931,7 +971,7 @@ def rollup_geo(panel: pd.DataFrame, mask: "pd.Series", geo_level: str) -> pd.Dat
     return _ratio_of_sums_indicators(g)
 
 
-def tract_level_indicators(panel: pd.DataFrame, mask: "pd.Series") -> pd.DataFrame:
+def tract_level_indicators(panel: pd.DataFrame, mask: pd.Series) -> pd.DataFrame:
     """Per-tract indicators (geo_key = tract) for equal-weight summaries / distributions."""
     sub = panel[mask].copy()
     sub["geo_key"] = sub["fips11_2020"]
@@ -939,8 +979,8 @@ def tract_level_indicators(panel: pd.DataFrame, mask: "pd.Series") -> pd.DataFra
     return _ratio_of_sums_indicators(sub)
 
 
-def aggregate_indicators(panel: pd.DataFrame, mask_cer: "pd.Series",
-                         mask_cdidii: "pd.Series") -> dict[str, float]:
+def aggregate_indicators(panel: pd.DataFrame, mask_cer: pd.Series,
+                         mask_cdidii: pd.Series) -> dict[str, float]:
     """
     National (whole-sample) ratio-of-sums point estimates: CER from the CER
     sample, CDI/DII/CTU from the balanced CDI/DII sample. Used for the headline
@@ -962,7 +1002,7 @@ def aggregate_indicators(panel: pd.DataFrame, mask_cer: "pd.Series",
 # STEP E (cont.) — margin decomposition (baseline/CER sample; includes exits)
 # =============================================================
 
-def margin_decomposition(panel: pd.DataFrame, mask_cer: "pd.Series") -> dict[str, float]:
+def margin_decomposition(panel: pd.DataFrame, mask_cer: pd.Series) -> dict[str, float]:
     """
     Decompose the total coverage CHANGE on the CER/baseline sample (the only sample
     whose extensive margin is complete, because it retains exits). "Change" is signed:
@@ -1021,7 +1061,7 @@ def indicator_distribution(tract_ind_cer: pd.DataFrame,
             "sd": float(np.std(a, ddof=1)) if len(a) > 1 else float("nan"),
             "P10": pct[0], "P25": pct[1], "P50": pct[2], "P75": pct[3], "P90": pct[4],
             "min": float(a.min()), "max": float(a.max()),
-            "share_eroding": float(np.mean(a > 0)),
+            "share_eroding": float(np.mean(a > EROSION_EPS)),   # > EPS, not > 0 (see EROSION_EPS)
             # "mean"/"median" above ARE the equal-weighted values; only the trimmed
             # mean adds information (P5's third central-tendency variant).
             "trim10": _summ_stat(a, "trim10"),
@@ -1029,8 +1069,7 @@ def indicator_distribution(tract_ind_cer: pd.DataFrame,
     return pd.DataFrame(rows)
 
 
-def deductible_distribution(con: duckdb.DuckDBPyConnection, nfip_path: str,
-                            state_filter: "list[str] | None") -> pd.DataFrame:
+def deductible_distribution(con: duckdb.DuckDBPyConnection, nfip_path: str) -> pd.DataFrame:
     """
     Step F: deductible level distributions for the three DII variants, both years.
     For building (all policies), contents (contents holders only) and combined
@@ -1049,10 +1088,8 @@ def deductible_distribution(con: duckdb.DuckDBPyConnection, nfip_path: str,
                            deductible, and the pool size (pool_n); n is not a count
                            here (left NaN), and metric names the threshold.
     """
-    state_clause = ""
-    if state_filter is not None:
-        fips_in = ", ".join(f"'{f}'" for f in state_filter)
-        state_clause = f"AND LEFT(LPAD(CAST(censusTract AS VARCHAR), 11, '0'), 2) IN ({fips_in})"
+    _ensure_nfip_view(con, nfip_path)
+    state_clause = ""   # national-only; no state restriction
     ded_b = _deductible_case_sql("buildingDeductibleCode")
     ded_c = _deductible_case_sql("contentsDeductibleCode")
 
@@ -1070,7 +1107,7 @@ def deductible_distribution(con: duckdb.DuckDBPyConnection, nfip_path: str,
         ]:
             dist = con.execute(f"""
                 SELECT {expr} AS ded_amt, COUNT(*) AS n
-                FROM read_parquet('{nfip_path}')
+                FROM nfip
                 WHERE {base_where} {extra}
                 GROUP BY 1 ORDER BY 1
             """).df()
@@ -1083,7 +1120,9 @@ def deductible_distribution(con: duckdb.DuckDBPyConnection, nfip_path: str,
                     "variant": variant, "year": year, "deductible": float(r["ded_amt"]),
                     "n": float(r["n"]), "share": float(r["n"]) / total,
                 })
-            modal = float(dist.sort_values("n", ascending=False)["ded_amt"].iloc[0])
+            # Deterministic modal deductible: break count ties toward the LOWER dollar
+            # level, so the reported mode never depends on incidental row order.
+            modal = float(dist.sort_values(["n", "ded_amt"], ascending=[False, True])["ded_amt"].iloc[0])
             for thr in HIGH_DEDUCTIBLE_THRESHOLDS:
                 hi = float(dist.loc[dist["ded_amt"] >= thr, "n"].sum()) / total
                 rows.append({
@@ -1100,7 +1139,7 @@ def deductible_distribution(con: duckdb.DuckDBPyConnection, nfip_path: str,
 # STEP H — county-cluster bootstrap (inference respecting spatial dependence)
 # =============================================================
 
-def _rows_by_group(keys: np.ndarray) -> "tuple[np.ndarray, dict[Any, np.ndarray]]":
+def _rows_by_group(keys: np.ndarray) -> tuple[np.ndarray, dict[Any, np.ndarray]]:
     """
     (uniq_keys, {key -> ascending row indices}) for cluster resampling, built in
     O(n log n) via one argsort + searchsorted -- far cheaper than a per-key np.where
@@ -1116,7 +1155,7 @@ def _rows_by_group(keys: np.ndarray) -> "tuple[np.ndarray, dict[Any, np.ndarray]
     return uniq, {uniq[i]: order[lo[i]:hi[i]] for i in range(len(uniq))}
 
 
-def county_bootstrap(panel: pd.DataFrame, mask_cer: "pd.Series", mask_cdidii: "pd.Series",
+def county_bootstrap(panel: pd.DataFrame, mask_cer: pd.Series, mask_cdidii: pd.Series,
                      n_boot: int, seed: int) -> pd.DataFrame:
     """
     County-clustered nonparametric bootstrap of the aggregate ratio-of-sums
@@ -1183,7 +1222,7 @@ def county_bootstrap(panel: pd.DataFrame, mask_cer: "pd.Series", mask_cdidii: "p
 # =============================================================
 
 def morans_i_county_block(tract_ind: pd.DataFrame, panel: pd.DataFrame,
-                          mask: "pd.Series", n_perm: int, seed: int) -> dict[str, float]:
+                          mask: pd.Series, n_perm: int, seed: int) -> dict[str, float]:
     """
     County-block "Moran's I" of tract-level CER with a permutation p-value -- a
     DISCLOSURE that justifies the county cluster bootstrap. It is NOT a test on erosion,
@@ -1250,14 +1289,63 @@ def morans_i_county_block(tract_ind: pd.DataFrame, panel: pd.DataFrame,
 # STEP I — FL vs AZ (both tests, P6)
 # =============================================================
 
+def _rollup_cache(panel: pd.DataFrame):
+    """
+    Memoized rollup_geo over *panel*: returns get(tag, mask, level) -> frame, computing
+    each groupby once and reusing it for every indicator that shares the (sample & group)
+    mask. rollup_geo computes ALL six indicators and carries no randomness, so caching is
+    a pure compute saving with byte-identical results. *tag* is a stable string that must
+    uniquely identify *mask*; the memo is per-call (no cross-call staleness). Used by the
+    Step I / I2 / I3 group tests, which otherwise recompute the same rollup once per
+    indicator. Bootstrap CIs are NOT routed through this (they consume the RNG in order).
+    """
+    cache: dict = {}
+
+    def get(tag: str, mask: pd.Series, level: str) -> pd.DataFrame:
+        key = (tag, level)
+        if key not in cache:
+            cache[key] = rollup_geo(panel, mask, level)
+        return cache[key]
+
+    return get
+
+def _average_ranks(a: np.ndarray) -> np.ndarray:
+    """
+    Fractional ranks 1..n where TIED values share their MEAN rank (the scipy
+    rankdata method="average" convention). Ordinal ranks (argsort().argsort())
+    give tied values distinct consecutive ranks, which biases the Mann-Whitney U
+    whenever ties are present -- and CER == 1.0 for every full-exit unit, so ties
+    are guaranteed in the group comparisons that call _mwu_normal_approx. Inputs
+    are assumed finite (the caller strips NaN).
+    """
+    order = a.argsort(kind="stable")
+    sorted_a = a[order]
+    _, inv, counts = np.unique(sorted_a, return_inverse=True, return_counts=True)
+    # 1-based sorted positions occupied by each tie group -> their mean rank.
+    bounds = np.concatenate([[0], np.cumsum(counts)])
+    group_mean_rank = (bounds[:-1] + bounds[1:] + 1) / 2.0
+    ranks = np.empty(len(a), dtype=float)
+    ranks[order] = group_mean_rank[inv]
+    return ranks
+
+
 def _mwu_normal_approx(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
-    """Two-sided Mann-Whitney U with tie-corrected normal-approx p (mirrors 07_fiar.py)."""
+    """
+    Two-sided Mann-Whitney U with a tie-corrected normal-approximation p-value.
+    Uses average (mid-)ranks via _average_ranks so BOTH the U statistic and its
+    variance are tie-consistent (no continuity correction -> matches scipy
+    method="asymptotic", use_continuity=False).
+
+    NOTE: 11_SQ3_comparison.py carries a sibling copy of this helper and gets the
+    same average-rank treatment (kept in sync by hand; 13_figures.py only consumes
+    the p-values from the CSVs and computes no MWU of its own).
+    """
     x = x[np.isfinite(x)]; y = y[np.isfinite(y)]
     nx, ny = len(x), len(y)
     if nx == 0 or ny == 0:
         return float("nan"), float("nan")
     combined = np.concatenate([x, y])
-    ranks = combined.argsort().argsort() + 1.0
+    ranks = _average_ranks(combined)
     u1 = ranks[:nx].sum() - nx * (nx + 1) / 2.0
     _, tc = np.unique(combined, return_counts=True)
     N = nx + ny
@@ -1267,121 +1355,51 @@ def _mwu_normal_approx(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
     return float(u1), float(p)
 
 
-def fl_az_tests(panel: pd.DataFrame, mask_cer: "pd.Series", mask_cdidii: "pd.Series",
-                n_boot: int, seed: int) -> pd.DataFrame:
+def _cluster_bootstrap_ci(sub: pd.DataFrame, cluster_col: str, indicator: str,
+                          n_boot: int, rng: np.random.Generator) -> tuple[float, float]:
     """
-    Step I: FL (12) vs AZ (04), both tests (P6).
+    95% percentile CI for ONE ratio-of-sums *indicator*, resampling the clusters in
+    *cluster_col* with replacement over the already-masked subset *sub*. Shared core of
+    the within-state (cluster=county) and state-group (cluster=state) bootstraps -- one
+    resample per replicate, recompute the indicator from the summed components. Unknown
+    indicator name -> NaN (as before). Returns (nan, nan) if the subset or every
+    replicate is empty.
 
-    (1) County-as-unit test — each county's own CER/CDI/DII is one observation;
-        FL (67 counties) vs AZ (15) distributions via Mann-Whitney. Legitimate
-        because the unit is the county, not the state. Caveats (stated in output):
-        counties within a state are spatially correlated (effective n < nominal),
-        and AZ's nominal 15 (fewer after MIN_POLICIES) is thin -> suggestive only.
-    (2) Descriptive — each state's aggregate indicator with a within-state
-        county-bootstrap CI, plus the county-level distributions.
+    (county_bootstrap is deliberately NOT routed through this: it feeds ALL six
+    indicators from a single resample using a split CER / CDI-DII sample.)
     """
-    rng = np.random.default_rng(seed)
-    rows = []
-    for name, indicator_sample in [("CER", mask_cer)] + [(n, mask_cdidii) for n in _INDICATORS if n != "CER"]:
-        for state_fips, state in [("12", "FL"), ("04", "AZ")]:
-            m = indicator_sample & (panel["state_fips"] == state_fips)
-            county_ind = rollup_geo(panel, m, "county")
-            vals = county_ind[name].to_numpy(dtype=float)
-            vals = vals[np.isfinite(vals)]
-            # aggregate (state ratio-of-sums) + within-state county bootstrap CI
-            agg = rollup_geo(panel, m, "state")
-            point = float(agg[name].iloc[0]) if len(agg) else float("nan")
-            ci_lo, ci_hi = _state_county_bootstrap(panel, m, name, n_boot, rng)
-            rows.append({
-                "indicator": name, "state": state,
-                "n_counties_eff": int(len(vals)),
-                "county_median": float(np.median(vals)) if len(vals) else np.nan,
-                "county_mean": float(np.mean(vals)) if len(vals) else np.nan,
-                "state_aggregate": point,
-                "agg_ci_lo": ci_lo, "agg_ci_hi": ci_hi,
-            })
-        # Mann-Whitney on the two county distributions.
-        fl_vals = rollup_geo(panel, indicator_sample & (panel["state_fips"] == "12"), "county")[name].to_numpy(dtype=float)
-        az_vals = rollup_geo(panel, indicator_sample & (panel["state_fips"] == "04"), "county")[name].to_numpy(dtype=float)
-        u, p = _mwu_normal_approx(fl_vals, az_vals)
-        rows.append({
-            "indicator": name, "state": "FL_vs_AZ_MWU",
-            "n_counties_eff": int(np.isfinite(fl_vals).sum() + np.isfinite(az_vals).sum()),
-            "mwu_U": u, "mwu_p": p,
-        })
-    return pd.DataFrame(rows)
-
-
-def _state_county_bootstrap(panel: pd.DataFrame, mask: "pd.Series", indicator: str,
-                            n_boot: int, rng: np.random.Generator) -> tuple[float, float]:
-    """Within-state county-cluster bootstrap CI for one state aggregate indicator."""
-    sub = panel[mask]
     if len(sub) == 0:
         return float("nan"), float("nan")
-    uniq, c2r = _rows_by_group(sub["county_fips"].to_numpy())
+    uniq, key_to_rows = _rows_by_group(sub[cluster_col].to_numpy())
     sum_cols = [f"{c}_{y}" for c in SUM_COLS for y in ("y0", "y1")]
     M = sub[sum_cols].to_numpy(dtype=float)
     idx = {name: i for i, name in enumerate(sum_cols)}
 
-    def one(rows: np.ndarray) -> float:
-        # One resample, one sample for every indicator -> shared formulas, then pick
-        # the requested one (unknown name -> NaN, as before).
+    boot = np.empty(n_boot)
+    n_clusters = len(uniq)
+    for b in range(n_boot):
+        draw = uniq[rng.integers(n_clusters, size=n_clusters)]
+        rows = np.concatenate([key_to_rows[k] for k in draw])
         sums = {name: float(M[rows, idx[name]].sum()) for name in sum_cols}
-        indicators = _indicators_from_component_sums(sums["n_policies_y0"], sums["n_policies_y1"], sums)
-        return indicators.get(indicator, np.nan)
-
-    boot = np.empty(n_boot)
-    nC = len(uniq)
-    for b in range(n_boot):
-        draw = uniq[rng.integers(nC, size=nC)]
-        rows = np.concatenate([c2r[c] for c in draw])
-        boot[b] = one(rows)
+        boot[b] = _indicators_from_component_sums(
+            sums["n_policies_y0"], sums["n_policies_y1"], sums).get(indicator, np.nan)
     boot = boot[np.isfinite(boot)]
     if len(boot) == 0:
         return float("nan"), float("nan")
     return float(np.percentile(boot, 2.5)), float(np.percentile(boot, 97.5))
 
 
-# =============================================================
-# STEP I2 — coastal vs inland STATE GROUPS (state-as-unit)
-# =============================================================
-
-def _group_state_bootstrap(panel: pd.DataFrame, samp: "pd.Series", group_fips: "frozenset[str]",
-                           indicator: str, n_boot: int, rng: np.random.Generator) -> tuple[float, float]:
-    """
-    State-cluster bootstrap CI for a state GROUP's ratio-of-sums aggregate: resample the
-    group's STATES with replacement (the group's unit of independence) and recompute the
-    pooled indicator each replicate. All rows in *samp* already belong to the indicator's
-    sample, so the pooled statistic is a plain ratio-of-sums over the resampled states.
-    """
-    sub = panel[samp & panel["state_fips"].isin(group_fips)]
-    if len(sub) == 0:
-        return float("nan"), float("nan")
-    uniq, s2r = _rows_by_group(sub["state_fips"].to_numpy())
-    sum_cols = [f"{c}_{y}" for c in SUM_COLS for y in ("y0", "y1")]
-    M = sub[sum_cols].to_numpy(dtype=float)
-    idx = {n: i for i, n in enumerate(sum_cols)}
-
-    def one(rows: np.ndarray) -> float:
-        s = {n: float(M[rows, idx[n]].sum()) for n in sum_cols}
-        return _indicators_from_component_sums(s["n_policies_y0"], s["n_policies_y1"], s).get(indicator, np.nan)
-
-    boot = np.empty(n_boot)
-    nS = len(uniq)
-    for b in range(n_boot):
-        draw = uniq[rng.integers(nS, size=nS)]
-        boot[b] = one(np.concatenate([s2r[s] for s in draw]))
-    boot = boot[np.isfinite(boot)]
-    if len(boot) == 0:
-        return float("nan"), float("nan")
-    return float(np.percentile(boot, 2.5)), float(np.percentile(boot, 97.5))
+def _state_county_bootstrap(panel: pd.DataFrame, mask: pd.Series, indicator: str,
+                            n_boot: int, rng: np.random.Generator) -> tuple[float, float]:
+    """Within-state county-cluster bootstrap CI for one state aggregate indicator."""
+    return _cluster_bootstrap_ci(panel[mask], "county_fips", indicator, n_boot, rng)
 
 
-def _holm_pvalues(pvals: "dict[str, float]") -> "dict[str, float]":
+def _holm_pvalues(pvals: dict[str, float]) -> dict[str, float]:
     """
     Holm-Bonferroni step-down adjusted p-values across a small fixed family of tests
     (monotone non-decreasing in sorted order, capped at 1.0). Non-finite p-values are
-    excluded from the family and returned as NaN. Mirrors 10_threshold_reg.py's holm.
+    excluded from the family and returned as NaN. Mirrors 10_SQ2_threshold.py's holm.
     """
     finite = {k: v for k, v in pvals.items() if np.isfinite(v)}
     items = sorted(finite.items(), key=lambda kv: kv[1])
@@ -1392,63 +1410,6 @@ def _holm_pvalues(pvals: "dict[str, float]") -> "dict[str, float]":
         running = max(running, min((m - i) * p, 1.0))
         adj[k] = running
     return adj
-
-
-def coastal_inland_tests(panel: pd.DataFrame, mask_cer: "pd.Series", mask_cdidii: "pd.Series",
-                         coastal_fips: "frozenset[str]", n_boot: int, seed: int) -> pd.DataFrame:
-    """
-    Coastal vs inland STATE GROUPS -- the group-level companion to fl_az_tests.
-
-    Grouping: COASTAL = states with any positive coastal-flood EAL (CFLD) in the FEMA NRI
-    (the data-derived set, same rule as 11_SQ3_comparison.py); INLAND = the rest.
-
-    UNIT OF ANALYSIS = STATE (deliberately, NOT county). Each state's ratio-of-sums
-    aggregate is ONE observation, and the two groups are compared by Mann-Whitney. Using
-    the state as the unit REMOVES the within-state spatial correlation that makes a
-    county-as-unit test anti-conservative (the Step I caveat); the trade is a smaller n
-    (states, not counties). Each group's POOLED ratio-of-sums is also reported, with a
-    state-cluster bootstrap CI.
-
-    Remaining, non-removable caveats: states within a group still share regional
-    climate/regulatory exposure (not fully independent), and the pooled aggregate is
-    dominated by the largest coastal states (FL, TX) -- read it beside the state median.
-
-    Output rows per indicator: one "coastal", one "inland" (n_states, state_median,
-    state_mean, pooled_aggregate, agg_ci_lo/hi), and one "coastal_vs_inland_MWU"
-    (mwu_U, mwu_p, and mwu_p_holm -- Holm-corrected across the 6 indicators).
-    """
-    rng = np.random.default_rng(seed)
-    panel_states = set(panel["state_fips"].unique()) - TERRITORY_STATE_FIPS
-    coastal = frozenset(coastal_fips & panel_states)
-    inland = frozenset(panel_states - coastal_fips)
-    rows = []
-    for name, samp in [("CER", mask_cer)] + [(n, mask_cdidii) for n in _INDICATORS if n != "CER"]:
-        by_state = rollup_geo(panel, samp, "state")
-        by_state = by_state[np.isfinite(by_state[name].to_numpy(dtype=float))]
-        for group, gfips in [("coastal", coastal), ("inland", inland)]:
-            vals = by_state.loc[by_state["geo_key"].isin(gfips), name].to_numpy(dtype=float)
-            pooled = rollup_geo(panel, samp & panel["state_fips"].isin(gfips), "national")
-            point = float(pooled[name].iloc[0]) if len(pooled) else float("nan")
-            lo, hi = _group_state_bootstrap(panel, samp, gfips, name, n_boot, rng)
-            rows.append({
-                "indicator": name, "group": group, "n_states": int(len(vals)),
-                "state_median": float(np.median(vals)) if len(vals) else np.nan,
-                "state_mean": float(np.mean(vals)) if len(vals) else np.nan,
-                "pooled_aggregate": point, "agg_ci_lo": lo, "agg_ci_hi": hi,
-            })
-        cvals = by_state.loc[by_state["geo_key"].isin(coastal), name].to_numpy(dtype=float)
-        ivals = by_state.loc[by_state["geo_key"].isin(inland), name].to_numpy(dtype=float)
-        u, p = _mwu_normal_approx(cvals, ivals)
-        rows.append({"indicator": name, "group": "coastal_vs_inland_MWU",
-                     "n_states": int(len(cvals) + len(ivals)), "mwu_U": u, "mwu_p": p})
-    # Holm step-down correction across the 6 MWU tests (one per indicator), so the
-    # coastal/inland comparison is defensible against multiple testing.
-    p_holm = _holm_pvalues({r["indicator"]: r["mwu_p"]
-                            for r in rows if r["group"] == "coastal_vs_inland_MWU"})
-    for r in rows:
-        if r["group"] == "coastal_vs_inland_MWU":
-            r["mwu_p_holm"] = p_holm[r["indicator"]]
-    return pd.DataFrame(rows)
 
 
 # =============================================================
@@ -1470,7 +1431,7 @@ def _load_tract_income(acs_path: str) -> pd.DataFrame:
 
 
 def assign_income_groups(panel: pd.DataFrame, income_df: pd.DataFrame,
-                         ref_mask: "pd.Series") -> "tuple[pd.Series, dict[str, Any]]":
+                         ref_mask: pd.Series) -> tuple[pd.Series, dict[str, Any]]:
     """
     Attach tract median household income to the panel and cut every tract into
     low/medium/high by POLICY-WEIGHTED national terciles of median_hh_income.
@@ -1512,13 +1473,14 @@ def assign_income_groups(panel: pd.DataFrame, income_df: pd.DataFrame,
     return group_s, info
 
 
-def income_group_tests(panel: pd.DataFrame, mask_cer: "pd.Series", mask_cdidii: "pd.Series",
-                       group: "pd.Series", info: "dict[str, Any]",
+def income_group_tests(panel: pd.DataFrame, mask_cer: pd.Series, mask_cdidii: pd.Series,
+                       group: pd.Series, info: dict[str, Any],
                        n_boot: int, seed: int) -> pd.DataFrame:
     """
     Compare every indicator across the low/medium/high income groups (Step I3).
 
-    UNIT OF ANALYSIS = COUNTY (mirroring fl_az_tests): within each income group, each
+    UNIT OF ANALYSIS = COUNTY (mirroring the FL/AZ county-as-unit test, now in
+    11_SQ3_comparison.py): within each income group, each
     county's ratio-of-sums indicator is one observation, which removes the within-county
     spatial correlation that a tract-as-unit test would ignore. Reported per indicator:
       - one row per group: n_tracts, income band, county_median, county_mean, the group's
@@ -1535,19 +1497,21 @@ def income_group_tests(panel: pd.DataFrame, mask_cer: "pd.Series", mask_cdidii: 
     "low-income group" = low-median-income tracts, not individual low-income households.
     """
     rng = np.random.default_rng(seed)
+    roll = _rollup_cache(panel)   # per (sample, income group) county / national rollups, shared across indicators
     bands = {
         "low":    (float("-inf"), info["income_cut_low_medium"]),
         "medium": (info["income_cut_low_medium"], info["income_cut_medium_high"]),
         "high":   (info["income_cut_medium_high"], float("inf")),
     }
     rows = []
-    for name, samp in [("CER", mask_cer)] + [(n, mask_cdidii) for n in _INDICATORS if n != "CER"]:
+    for name, stag, samp in ([("CER", "cer", mask_cer)] +
+                             [(n, "cdidii", mask_cdidii) for n in _INDICATORS if n != "CER"]):
         for grp in INCOME_GROUPS:
             gmask = samp & (group == grp)
-            by_county = rollup_geo(panel, gmask, "county")
+            by_county = roll(f"{stag}:{grp}", gmask, "county")
             vals = by_county[name].to_numpy(dtype=float)
             vals = vals[np.isfinite(vals)]
-            pooled = rollup_geo(panel, gmask, "national")
+            pooled = roll(f"{stag}:nat:{grp}", gmask, "national")
             point = float(pooled[name].iloc[0]) if len(pooled) else float("nan")
             lo, hi = _state_county_bootstrap(panel, gmask, name, n_boot, rng)
             rows.append({
@@ -1558,8 +1522,8 @@ def income_group_tests(panel: pd.DataFrame, mask_cer: "pd.Series", mask_cdidii: 
                 "county_mean": float(np.mean(vals)) if len(vals) else np.nan,
                 "pooled_aggregate": point, "agg_ci_lo": lo, "agg_ci_hi": hi,
             })
-        low_vals = rollup_geo(panel, samp & (group == "low"), "county")[name].to_numpy(dtype=float)
-        high_vals = rollup_geo(panel, samp & (group == "high"), "county")[name].to_numpy(dtype=float)
+        low_vals = roll(f"{stag}:low", samp & (group == "low"), "county")[name].to_numpy(dtype=float)
+        high_vals = roll(f"{stag}:high", samp & (group == "high"), "county")[name].to_numpy(dtype=float)
         u, p = _mwu_normal_approx(low_vals, high_vals)
         rows.append({"indicator": name, "group": "low_vs_high_MWU",
                      "n_counties": int(np.isfinite(low_vals).sum() + np.isfinite(high_vals).sum()),
@@ -1571,6 +1535,230 @@ def income_group_tests(panel: pd.DataFrame, mask_cer: "pd.Series", mask_cdidii: 
         if r["group"] == "low_vs_high_MWU":
             r["mwu_p_holm"] = p_holm[r["indicator"]]
     return pd.DataFrame(rows)
+
+
+# =============================================================
+# STEP I3a2 — low-income CDI deep-dive (who is deepening vs thinning?)
+# =============================================================
+# Zooms into the CDI *within* the low-income tercile (the group under the most
+# affordability pressure). Everything is per-tract on the balanced CDI/DII sample,
+# intersected with income_group == 'low'. Sign convention is the module standard:
+# CDI > 0 = coverage-per-policy THINNED (adverse); CDI < 0 = coverage GREW. FIAR and the
+# below-poverty share are loaded from the baseline-year (Y0) FIAR / ACS files and keyed on
+# the same 11-digit fips11 the panel harmonises to (as _load_tract_income does).
+
+def _spearman_rho(x: np.ndarray, y: np.ndarray) -> tuple[float, int]:
+    """Spearman rank correlation as Pearson-of-average-ranks (reuses _average_ranks; no
+    scipy). Returns (rho, n) over the pairwise-finite subset; NaN if n < 3 or a side is
+    constant."""
+    x = np.asarray(x, dtype=float); y = np.asarray(y, dtype=float)
+    m = np.isfinite(x) & np.isfinite(y)
+    x, y = x[m], y[m]
+    n = len(x)
+    if n < 3:
+        return float("nan"), n
+    rx, ry = _average_ranks(x), _average_ranks(y)
+    if np.std(rx) == 0 or np.std(ry) == 0:
+        return float("nan"), n
+    return float(np.corrcoef(rx, ry)[0, 1]), n
+
+
+def _load_state_abbr(proc_dir: str) -> dict[str, str]:
+    """state_fips (zero-padded 2-digit) -> USPS abbreviation, from the Y0 ACS file."""
+    p = os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=Y0))
+    df = pd.read_parquet(p, columns=["state_fips", "state_abbr"]).dropna().drop_duplicates()
+    df["state_fips"] = df["state_fips"].astype(str).str.zfill(2)
+    return dict(zip(df["state_fips"], df["state_abbr"]))
+
+
+def _load_tract_fiar(proc_dir: str) -> pd.DataFrame:
+    """Tract FIAR (affordability burden) from the Y0 FIAR file, keyed fips11 -> fips11_2020."""
+    p = os.path.join(proc_dir, f"fiar_tract_{Y0}.parquet")
+    df = pd.read_parquet(p, columns=["fips11", "FIAR_median"])
+    df["fips11_2020"] = df["fips11"].astype(str).str.zfill(11)
+    return df[["fips11_2020", "FIAR_median"]].drop_duplicates("fips11_2020")
+
+
+def _load_tract_poverty(proc_dir: str) -> pd.DataFrame:
+    """Tract below-poverty SHARE (below_poverty / poverty_total) from the Y0 ACS file."""
+    p = os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=Y0))
+    df = pd.read_parquet(p, columns=["fips11", "below_poverty", "poverty_total"])
+    df["fips11_2020"] = df["fips11"].astype(str).str.zfill(11)
+    denom = df["poverty_total"].where(df["poverty_total"] > 0)
+    df["poverty_share"] = df["below_poverty"] / denom
+    return df[["fips11_2020", "poverty_share"]].drop_duplicates("fips11_2020")
+
+
+def low_income_cdi_focus(panel: pd.DataFrame, mask_cdidii: pd.Series,
+                         income_groups: pd.Series, proc_dir: str,
+                         panel_bldg: pd.DataFrame | None = None,
+                         panel_cont: pd.DataFrame | None = None,
+                         top_n: int = 10) -> dict[str, pd.DataFrame] | None:
+    """
+    Step 8.2 deep-dive on the CDI inside the LOW-income tercile. Per-tract on the balanced
+    CDI/DII sample intersected with income_group == 'low'. Prints (and RETURNS, for the CSV
+    writer): the count/share of low-income tracts whose coverage GREW (CDI < 0); the states,
+    then the tracts, with the most-negative (fastest-growing) CDI; the cross-tract CDI
+    distribution; and Spearman correlations of tract CDI with FIAR and the below-poverty
+    share. Returns None if the low-income CDI/DII sample is empty.
+
+    When the building-only and contents-only panels are supplied (panel_bldg / panel_cont,
+    the same scope-split panels Step 6 builds), it also runs Step 6's building-vs-contents
+    CDI split RESTRICTED to the low-income tercile: the pooled building-only and contents-
+    only CDI, plus a plain 3x3 cross-tab counting how many low-income tracts saw building
+    vs contents coverage-per-policy GROW / stay FLAT / THIN (with row & column margins) --
+    a neutral joint distribution, no direction assumed.
+
+    The returned dict has up to four frames -> CSVs in _write_outputs:
+      "states"    full per-state pooled CDI ranking (all states, not just the printed top_n)
+      "tracts"    every low-income tract's CDI + P_y0 + FIAR + poverty (not just top_n)
+      "summary"   one row: the growth/thinning tally, distribution stats, both rhos, and the
+                  building-vs-contents pooled CDI + the 3x3 grew/flat/thinned counts
+      "bldg_cont" every low-income tract's building-only vs contents-only CDI (present only
+                  when panel_bldg / panel_cont are supplied)
+    """
+    low_mask = mask_cdidii & (income_groups == "low")
+    t = tract_level_indicators(panel, low_mask)[["geo_key", "CDI", "P_y0"]].copy()
+    t = t[np.isfinite(t["CDI"].to_numpy(dtype=float))]
+    n = len(t)
+    if n == 0:
+        print("    (no low-income tracts in the CDI/DII sample -- nothing to report)")
+        return None
+    abbr = _load_state_abbr(proc_dir)
+
+    # 1) how many low-income tracts have GROWING coverage (negative CDI)?
+    cdi = t["CDI"].to_numpy(dtype=float)
+    grew = int((cdi < -EROSION_EPS).sum())
+    flat = int((np.abs(cdi) <= EROSION_EPS).sum())
+    thin = n - grew - flat
+    print(f"    low-income tracts on the CDI/DII sample: {n:,}")
+    print(f"      coverage GREW    (CDI < 0)   : {grew:>6,}  ({grew / n:5.1%})")
+    print(f"      ~no change       (|CDI|<=eps): {flat:>6,}  ({flat / n:5.1%})")
+    print(f"      coverage THINNED (CDI > 0)   : {thin:>6,}  ({thin / n:5.1%})")
+
+    # 2) states with the most-negative CDI (pooled ratio-of-sums per state)
+    st = rollup_geo(panel, low_mask, "state")[["geo_key", "CDI", "P_y0", "n_tracts"]].copy()
+    st = st[np.isfinite(st["CDI"].to_numpy(dtype=float))].rename(columns={"geo_key": "state_fips"})
+    st["state"] = st["state_fips"].map(abbr).fillna(st["state_fips"])
+    st = st.sort_values("CDI").reset_index(drop=True)
+    states_out = st[["state", "state_fips", "CDI", "P_y0", "n_tracts"]]
+    print(f"\n    states with the most-NEGATIVE (fastest coverage GROWTH) low-income CDI, pooled:")
+    # P_y0 is rounded to whole policies FOR DISPLAY ONLY (the CSV keeps full precision); the
+    # raw value is fractional because 2010->2020 crosswalk harmonisation splits a tract's
+    # policies across target tracts by area/population weight.
+    _print_df(_round_p_y0(states_out.head(top_n)), ["state", "CDI", "P_y0", "n_tracts"])
+    print("      (P_y0 = baseline in-force policies, rounded to whole policies for display)")
+
+    # 3) tracts with the most-negative CDI (attach state, FIAR, poverty). Tiny tracts swing
+    #    hardest, so P_y0 (baseline policy count) is shown beside every extreme.
+    fiar = _load_tract_fiar(proc_dir)
+    pov = _load_tract_poverty(proc_dir)
+    tt = (t.rename(columns={"geo_key": "fips11_2020"})
+            .merge(fiar, on="fips11_2020", how="left")
+            .merge(pov, on="fips11_2020", how="left"))
+    tt["state"] = tt["fips11_2020"].str[:2].map(abbr).fillna(tt["fips11_2020"].str[:2])
+    tt = tt.sort_values("CDI").reset_index(drop=True)
+    tracts_out = tt[["fips11_2020", "state", "CDI", "P_y0", "FIAR_median", "poverty_share"]]
+    print(f"\n    tracts with the most-NEGATIVE low-income CDI (smallest tracts move most -> see P_y0):")
+    _print_df(_round_p_y0(tracts_out.head(top_n)),
+              ["fips11_2020", "state", "CDI", "P_y0", "FIAR_median", "poverty_share"])
+    print("      (P_y0 = baseline in-force policies, rounded to whole policies for display)")
+
+    # 4) distribution of the CDI changes across low-income tracts
+    qs = np.percentile(cdi, [10, 25, 50, 75, 90])
+    print(f"\n    low-income CDI distribution (per tract, + = thinned / - = grew):")
+    print(f"      mean={cdi.mean():+.4f}  sd={cdi.std(ddof=1):.4f}   "
+          f"P10={qs[0]:+.4f}  P25={qs[1]:+.4f}  median={qs[2]:+.4f}  P75={qs[3]:+.4f}  P90={qs[4]:+.4f}")
+    print(f"      min={cdi.min():+.4f}  max={cdi.max():+.4f}")
+
+    # 5) rank correlations with FIAR (affordability burden) and below-poverty share
+    rho_f, n_f = _spearman_rho(tt["CDI"].to_numpy(dtype=float), tt["FIAR_median"].to_numpy(dtype=float))
+    rho_p, n_p = _spearman_rho(tt["CDI"].to_numpy(dtype=float), tt["poverty_share"].to_numpy(dtype=float))
+    print(f"\n    rank correlations (Spearman, per low-income tract; + = more burden goes with more THINNING):")
+    print(f"      CDI vs FIAR_median    rho = {rho_f:+.3f}  (n={n_f:,})")
+    print(f"      CDI vs poverty share  rho = {rho_p:+.3f}  (n={n_p:,})")
+
+    # 6) building-only vs contents-only coverage change INSIDE the low-income tercile
+    #    (Step 6, adapted). Two neutral, direction-agnostic pieces:
+    #      - the pooled (policy-weighted) CDI on each scope, exactly as Step 6 reports it
+    #        nationally, here restricted to the low-income group;
+    #      - a plain 3x3 cross-tab: for how many low-income tracts did building vs contents
+    #        coverage-per-policy GROW / stay FLAT / THIN, with row & column margins.
+    #    Sign convention as everywhere: CDI < 0 = grew;  |CDI| <= eps = flat;  CDI > 0 = thinned.
+    _DIRS = ["grew", "flat", "thinned"]
+    def _dir3(a: np.ndarray) -> np.ndarray:
+        return np.where(a < -EROSION_EPS, "grew", np.where(a > EROSION_EPS, "thinned", "flat"))
+    bldg_cont_out = pd.DataFrame(columns=["fips11_2020", "P_y0", "CDI_building", "CDI_contents"])
+    bc_stats: dict[str, Any] = {
+        "bc_n_tracts": 0,
+        "bc_cdi_building_pooled": float("nan"), "bc_cdi_contents_pooled": float("nan"),
+        **{f"bc_bldg_{d}": 0 for d in _DIRS},
+        **{f"bc_cont_{d}": 0 for d in _DIRS},
+        **{f"bc_bldg_{b}_cont_{c}": 0 for b in _DIRS for c in _DIRS},
+    }
+    if panel_bldg is not None and panel_cont is not None:
+        # low-income tract set (by 2020 fips), then that group's CDI/DII sample on each scope.
+        # n_policies is identical across scopes, so these masks pick the same tracts as the
+        # total-coverage low_mask -- we simply re-read building-only vs contents-only coverage.
+        low_fips = set(panel.loc[low_mask, "fips11_2020"])
+        mb = sample_mask(panel_bldg, PANEL_CDIDII, MIN_POLICIES) & panel_bldg["fips11_2020"].isin(low_fips)
+        mc = sample_mask(panel_cont, PANEL_CDIDII, MIN_POLICIES) & panel_cont["fips11_2020"].isin(low_fips)
+        agg_b = float(rollup_geo(panel_bldg, mb, "national")["CDI"].iloc[0]) if mb.any() else float("nan")
+        agg_c = float(rollup_geo(panel_cont, mc, "national")["CDI"].iloc[0]) if mc.any() else float("nan")
+        # per-tract building-only and contents-only CDI, merged so each tract carries both
+        tb = (tract_level_indicators(panel_bldg, mb)[["geo_key", "CDI", "P_y0"]]
+              .rename(columns={"CDI": "CDI_building"}))
+        tc = (tract_level_indicators(panel_cont, mc)[["geo_key", "CDI"]]
+              .rename(columns={"CDI": "CDI_contents"}))
+        bc = tb.merge(tc, on="geo_key", how="inner")
+        cb = bc["CDI_building"].to_numpy(dtype=float)
+        cc = bc["CDI_contents"].to_numpy(dtype=float)
+        keep = np.isfinite(cb) & np.isfinite(cc)
+        bc = bc[keep].rename(columns={"geo_key": "fips11_2020"}).reset_index(drop=True)
+        cb, cc = cb[keep], cc[keep]
+        nbc = len(bc)
+        bldg_cont_out = bc[["fips11_2020", "P_y0", "CDI_building", "CDI_contents"]]
+        print(f"\n    building-only vs contents-only coverage change, low-income tracts (Step 6, adapted):")
+        print(f"      pooled CDI on BUILDING only = {agg_b:>+9.4f}   (contents excluded)")
+        print(f"      pooled CDI on CONTENTS only = {agg_c:>+9.4f}   (building excluded)")
+        print(f"      sign: CDI < 0 = coverage per policy GREW;  CDI > 0 = THINNED")
+        if nbc:
+            bdir, cdir = _dir3(cb), _dir3(cc)
+            cell = {(b, c): int(((bdir == b) & (cdir == c)).sum()) for b in _DIRS for c in _DIRS}
+            bmarg = {b: int((bdir == b).sum()) for b in _DIRS}
+            cmarg = {c: int((cdir == c).sum()) for c in _DIRS}
+            # 3x3 count table: building on rows, contents on columns, with margins
+            w = 11
+            print(f"\n      how many of the {nbc:,} low-income tracts grew / stayed flat / thinned:")
+            print(f"        {'':<20}" + "contents ->")
+            print(f"        {'building v':<20}" + "".join(f"{c:>{w}}" for c in _DIRS) + f"{'row tot':>{w}}")
+            for b in _DIRS:
+                cells = "".join(f"{cell[(b, c)]:>{w},}" for c in _DIRS)
+                print(f"        {b:<20}" + cells + f"{bmarg[b]:>{w},}")
+            print(f"        {'col tot':<20}" + "".join(f"{cmarg[c]:>{w},}" for c in _DIRS) + f"{nbc:>{w},}")
+            bc_stats.update({
+                "bc_n_tracts": nbc, "bc_cdi_building_pooled": agg_b, "bc_cdi_contents_pooled": agg_c,
+                **{f"bc_bldg_{b}": bmarg[b] for b in _DIRS},
+                **{f"bc_cont_{c}": cmarg[c] for c in _DIRS},
+                **{f"bc_bldg_{b}_cont_{c}": cell[(b, c)] for b in _DIRS for c in _DIRS},
+            })
+        else:
+            print("      (no low-income tract has a finite building AND contents CDI -- cross-tab skipped)")
+
+    summary_out = pd.DataFrame([{
+        "n_tracts": n, "n_grew": grew, "share_grew": grew / n,
+        "n_flat": flat, "share_flat": flat / n,
+        "n_thinned": thin, "share_thinned": thin / n,
+        "cdi_mean": float(cdi.mean()), "cdi_sd": float(cdi.std(ddof=1)),
+        "cdi_p10": float(qs[0]), "cdi_p25": float(qs[1]), "cdi_median": float(qs[2]),
+        "cdi_p75": float(qs[3]), "cdi_p90": float(qs[4]),
+        "cdi_min": float(cdi.min()), "cdi_max": float(cdi.max()),
+        "spearman_cdi_fiar": rho_f, "n_cdi_fiar": n_f,
+        "spearman_cdi_poverty": rho_p, "n_cdi_poverty": n_p,
+        **bc_stats,
+    }])
+    return {"states": states_out, "tracts": tracts_out, "summary": summary_out,
+            "bldg_cont": bldg_cont_out}
 
 
 # =============================================================
@@ -1592,7 +1780,7 @@ def income_group_tests(panel: pd.DataFrame, mask_cer: "pd.Series", mask_cdidii: 
 #   contents_ded    SUM(ded_c_sum)  total contents-deductible $   (contents holders only)
 #   combined_ded    SUM(ded_k_sum)  total deductible $ = building + contents where held
 #   share_contents  n_contents / n_policies   contents take-up share (still a ratio)
-INCOME_LEVEL_METRICS: list[tuple[str, str, str, "str | None", str]] = [
+INCOME_LEVEL_METRICS: list[tuple[str, str, str, str | None, str]] = [
     ("n_policies",     "policies (count)",              "n_policies", None,         "count"),
     ("total_coverage", "total coverage ($, cumulated)", "cov_sum",    None,         "dollar"),
     ("building_ded",   "building deductible ($, cum.)", "ded_b_sum",  None,         "dollar"),
@@ -1602,7 +1790,7 @@ INCOME_LEVEL_METRICS: list[tuple[str, str, str, "str | None", str]] = [
 ]
 
 
-def income_group_levels(panel: pd.DataFrame, group: "pd.Series", mask: "pd.Series",
+def income_group_levels(panel: pd.DataFrame, group: pd.Series, mask: pd.Series,
                         groups: list[str] = INCOME_GROUPS) -> pd.DataFrame:
     """
     Absolute LEVELS per income tercile in both years (companion to income_group_tests,
@@ -1675,7 +1863,7 @@ def _print_income_levels(levels: pd.DataFrame, indent: str = "    ") -> None:
 # STEP G — robustness grid
 # =============================================================
 
-def _dii_contents_stable_subset(panel: pd.DataFrame, mask: "pd.Series") -> float:
+def _dii_contents_stable_subset(panel: pd.DataFrame, mask: pd.Series) -> float:
     """
     DII_contents restricted to the contents-holder-STABLE subset: units with
     contents coverage present in BOTH years (n_contents_y0 > 0 AND n_contents_y1 > 0),
@@ -1691,8 +1879,8 @@ def _dii_contents_stable_subset(panel: pd.DataFrame, mask: "pd.Series") -> float
 def robustness_grid(panel_by_scope: dict[tuple[str, str], pd.DataFrame],
                     seed: int) -> pd.DataFrame:
     """
-    Step G: explicit parameter grid -> one tidy CSV. GEO_LEVEL and SCOPE are
-    held at their headline values; every other axis from brief §4 is varied.
+    Step G: explicit parameter grid -> one tidy CSV. GEO_LEVEL is held at its
+    headline value (national scope); every other axis from brief §4 is varied.
 
     Two row families keep the estimands honest rather than duplicating them:
       * weighting="policy" -> the ratio-of-sums aggregate (a single sum-based number;
@@ -1760,25 +1948,6 @@ def robustness_grid(panel_by_scope: dict[tuple[str, str], pd.DataFrame],
 # MAIN
 # =============================================================
 
-def _scope_states() -> list[str]:
-    """SCOPE normalised to a list of 2-letter abbreviations; [] means NATIONAL."""
-    if SCOPE == "NATIONAL":
-        return []
-    return [SCOPE] if isinstance(SCOPE, str) else list(SCOPE)
-
-
-def _scope_fips() -> "list[str] | None":
-    """State FIPS codes SCOPE restricts to, or None for the national (all-states) run."""
-    states = _scope_states()
-    return None if not states else [STATE_ABBR_TO_FIPS[s] for s in states]
-
-
-def _scope_tag() -> str:
-    """Filename/scope tag: 'national', or '+'-joined lowercase abbreviations (e.g. 'fl+az')."""
-    states = _scope_states()
-    return "national" if not states else "+".join(s.lower() for s in sorted(states))
-
-
 def _validate_config() -> None:
     """
     Fail fast on an invalid configuration BEFORE any expensive work (brief §2): every
@@ -1800,24 +1969,12 @@ def _validate_config() -> None:
         raise ValueError(f"DII_SIGN must be +1 or -1, got {DII_SIGN!r}.")
     if MIN_POLICIES < 1:
         raise ValueError(f"MIN_POLICIES must be >= 1, got {MIN_POLICIES!r}.")
-    # SCOPE: "NATIONAL" or 2-letter abbreviation(s), single or a list.
-    states = _scope_states()
-    unknown = [s for s in states if s not in STATE_ABBR_TO_FIPS]
-    if unknown:
-        raise ValueError(
-            f"SCOPE contains unknown entry(ies) {unknown}; use 'NATIONAL' or 2-letter USPS "
-            f"codes (e.g. 'FL', 'AZ'), single or a list.")
-    territories = sorted(s for s in states if STATE_ABBR_TO_FIPS[s] in TERRITORY_STATE_FIPS)
-    if territories:
-        raise ValueError(
-            f"SCOPE names territory code(s) {territories} with no analysis geography; "
-            f"choose a state or 'NATIONAL'.")
 
 
 def _run_header() -> None:
-    _banner("08_CER_CDI_DII_INDICATORS  -  Dynamic coverage-erosion indicators",
+    _banner("10_SQ2_INDICATORS  -  Dynamic coverage-erosion indicators",
             f"Y0={Y0} (baseline)  ->  Y1={Y1} (comparison)   |   "
-            f"scope={SCOPE} ({_scope_tag()})   geo={GEO_LEVEL}")
+            f"scope=national   geo={GEO_LEVEL}")
     print("  Run configuration")
     print(f"    weighting      : {WEIGHTING} (primary; equal also reported)")
     print(f"    robust stat    : {ROBUST_STAT} (primary; median/trim10 reported)")
@@ -1836,32 +1993,29 @@ def _run_header() -> None:
 
 def _harmonized_year(con: duckdb.DuckDBPyConnection, nfip_path: str, year: int,
                      cov_scope: str, xwalk_path: str, vintage_mode: str,
-                     state_filter: "list[str] | None", attrition_log: AttritionLog) -> pd.DataFrame:
-    """Step A + state filter + Step B crosswalk + collapse to one row per 2020 tract.
-    state_filter is a list of 2-digit state FIPS to keep, or None for all states."""
+                     attrition_log: AttritionLog) -> pd.DataFrame:
+    """Step A + territory drop + Step B crosswalk + collapse to one row per 2020 tract
+    (national: all 50 states + DC, territories excluded)."""
     df = aggregate_year(con, nfip_path, year, cov_scope, CONTENTS_CAP)
-    # Territory drop (no analysis geography) — mirrors 07_fiar.py.
+    # Territory drop (no analysis geography) — mirrors 07_ACSNFIPMatch.py.
     df = apply_filter(df, ~df["state_fips"].isin(TERRITORY_STATE_FIPS),
                       f"terr-{year}", "US territory tracts", attrition_log)
-    if state_filter is not None:
-        df = apply_filter(df, df["state_fips"].isin(state_filter),
-                          f"state-{year}", f"state_fips in {state_filter}", attrition_log)
     harm, _ = crosswalk_harmonize(df, xwalk_path, XWALK_WEIGHT, vintage_mode)
     return _collapse_to_2020_key(harm)
 
 
 def _build_panel_for(con: duckdb.DuckDBPyConnection, nfip_path: str, cov_scope: str,
-                     xwalk_path: str, vintage_mode: str, state_filter: "list[str] | None",
-                     attrition_log: "AttritionLog | None" = None) -> pd.DataFrame:
+                     xwalk_path: str, vintage_mode: str,
+                     attrition_log: AttritionLog | None = None) -> pd.DataFrame:
     log: AttritionLog = attrition_log if attrition_log is not None else []
-    y0 = _harmonized_year(con, nfip_path, Y0, cov_scope, xwalk_path, vintage_mode, state_filter, log)
-    y1 = _harmonized_year(con, nfip_path, Y1, cov_scope, xwalk_path, vintage_mode, state_filter, log)
+    y0 = _harmonized_year(con, nfip_path, Y0, cov_scope, xwalk_path, vintage_mode, log)
+    y1 = _harmonized_year(con, nfip_path, Y1, cov_scope, xwalk_path, vintage_mode, log)
     return build_panel(y0, y1)
 
 
 def _build_headline_panel(con: duckdb.DuckDBPyConnection, nfip_path: str, cov_scope: str,
-                          xwalk_path: str, vintage_mode: str, state_filter: "list[str] | None",
-                          ) -> "tuple[pd.DataFrame, list[dict[str, int]]]":
+                          xwalk_path: str, vintage_mode: str,
+                          ) -> tuple[pd.DataFrame, list[dict[str, int]]]:
     """
     Same Step A-C build as _build_panel_for, but it CAPTURES the per-year numbers and
     returns them instead of printing the raw internal log — so Step A-C can render one
@@ -1877,8 +2031,6 @@ def _build_headline_panel(con: duckdb.DuckDBPyConnection, nfip_path: str, cov_sc
         keep = ~df["state_fips"].isin(TERRITORY_STATE_FIPS)
         terr_removed = int((~keep).sum())
         df = df[keep]
-        if state_filter is not None:
-            df = df[df["state_fips"].isin(state_filter)]
         with _quiet():
             harm, counts = crosswalk_harmonize(df, xwalk_path, XWALK_WEIGHT, vintage_mode)
         harmonized.append(_collapse_to_2020_key(harm))
@@ -1894,7 +2046,7 @@ def _build_headline_panel(con: duckdb.DuckDBPyConnection, nfip_path: str, cov_sc
     return panel, summary
 
 
-def _print_build_summary(summary: "list[dict[str, int]]", indent: str = "    ") -> None:
+def _print_build_summary(summary: list[dict[str, int]], indent: str = "    ") -> None:
     """Render the two-year build as an aligned label : Y0 : Y1 table."""
     s0, s1 = summary
     lw = 32
@@ -1912,15 +2064,18 @@ def _print_build_summary(summary: "list[dict[str, int]]", indent: str = "    ") 
     row("crosswalk: -> merged keys",    "merge")
 
 
-def main() -> None:
-    _validate_config()   # fail fast on a bad config before any expensive work
+def _resolve_paths() -> dict[str, str]:
+    """
+    Resolve input/output directories and validate the required inputs BEFORE any
+    expensive work: a missing analysis parquet or (for the crosswalk headline) a
+    missing relationship file fails here with an actionable message.
+    """
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(base_dir, PROCESSED_DATA_DIR)
     raw_dir  = os.path.join(base_dir, RAW_DATA_DIR)
     os.makedirs(proc_dir, exist_ok=True)
     nfip_path = os.path.join(proc_dir, NFIP_ANALYSIS_FILENAME)
     xwalk_path = os.path.join(raw_dir, CROSSWALK_FILENAME)
-
     if not os.path.exists(nfip_path):
         raise FileNotFoundError(f"{nfip_path} not found — run 03_nfip_filters_applied.py first.")
     if VINTAGE_MODE == "crosswalk" and not os.path.exists(xwalk_path):
@@ -1928,21 +2083,32 @@ def main() -> None:
             f"{xwalk_path} not found — required for VINTAGE_MODE='crosswalk'. Download "
             f"tab20_tract20_tract10_natl.txt (Census 2020<->2010 relationship file) or "
             f"set VINTAGE_MODE='stable'.")
+    return {"proc_dir": proc_dir, "raw_dir": raw_dir,
+            "nfip_path": nfip_path, "xwalk_path": xwalk_path}
 
-    _run_header()
-    con = duckdb.connect()
-    con.execute("SET memory_limit='3GB'")
-    con.execute("SET threads=2")
 
-    geo, scope = GEO_LEVEL, _scope_tag()
-    scope_fips = _scope_fips()          # list of state FIPS to keep, or None (national)
+def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict[str, Any]:
+    """
+    Run Steps 1–11 and return every frame/value the output writer needs. Order (brief
+    letters in parentheses): 1 build (A-C) -> 2 samples (D) -> 3 assign income terciles
+    (I3) -> 4 absolute income levels (I3b) -> 5 headline indicators + margin decomp (E)
+    -> 6 building-vs-contents CDI (E2) -> 7 cross-tract distributions (F) -> 8 income
+    split (I3) -> 9 county-cluster bootstrap + spatial (H) -> 10 robustness grid (G)
+    -> 11 MIN_POLICIES sensitivity (G2). Console reporting stays inline beside each step;
+    file I/O is deferred to _write_outputs, so this is the computational core (redirect
+    stdout to run it quietly).
+    """
+    nfip_path  = paths["nfip_path"]
+    xwalk_path = paths["xwalk_path"]
+    proc_dir   = paths["proc_dir"]
+    geo, scope = GEO_LEVEL, "national"   # national-only
 
-    # ---- Steps A–C for the headline (COVERAGE_SCOPE, VINTAGE_MODE) ----
-    _step("A-C", "Build the two-year tract panel",
+    # ---- Step 1: build the two-year tract panel (brief A-C; COVERAGE_SCOPE, VINTAGE_MODE) ----
+    _step("1", "Build the two-year tract panel",
           f"aggregate policies to tracts each year -> crosswalk to 2020 geography -> outer-join the years",
           f"scope='{scope}', vintage='{VINTAGE_MODE}', coverage='{COVERAGE_SCOPE}'")
     panel, build_summary = _build_headline_panel(con, nfip_path, COVERAGE_SCOPE, xwalk_path,
-                                                 VINTAGE_MODE, scope_fips)
+                                                 VINTAGE_MODE)
     print()
     _print_build_summary(build_summary)
     print()
@@ -1952,8 +2118,8 @@ def main() -> None:
           f"entry={int((panel['margin'] == 'entry').sum()):,}   "
           f"(exit = lost all policies by {Y1}, entry = new in {Y1})")
 
-    # ---- Step D: split-sample masks (P2) ----
-    _step("D", "Define the two analysis samples (which tracts count)")
+    # ---- Step 2: split-sample masks (brief D, P2) ----
+    _step("2", "Define the two analysis samples (which tracts count)")
     mask_cer    = sample_mask(panel, PANEL_CER,    MIN_POLICIES)
     mask_cdidii = sample_mask(panel, PANEL_CDIDII, MIN_POLICIES)
     n_panel   = len(panel)
@@ -1967,8 +2133,30 @@ def main() -> None:
     print( "    why two: CER measures extensive erosion (exits retained); "
            "CDI/DII need stable both-year means.")
 
-    # ---- Step E: roll-up + indicators + margin decomposition ----
-    _step("E", "Headline indicators + margin decomposition")
+    # ---- Step 3: assign income terciles (feeds Steps 4 & 8; needs the ACS file) (brief I3) ----
+    acs_path = os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=Y0))
+    income_groups = income_info = None
+    if not os.path.exists(acs_path):
+        _skip("3", "assign income terciles", f"ACS analysis file not found: {acs_path}")
+    else:
+        _step("3", "Assign income terciles (policy-weighted national low / medium / high)",
+              "tracts cut by policy-weighted terciles of tract median household income")
+        income_df = _load_tract_income(acs_path)
+        income_groups, income_info = assign_income_groups(panel, income_df, mask_cer)
+
+    # ---- Step 4: absolute LEVELS per income tercile (raw magnitudes) (brief I3b) ----
+    income_levels = None
+    if income_groups is not None:
+        _step("4", f"Absolute levels per income tercile, {Y0} & {Y1}  (CER/baseline sample)",
+              "raw magnitudes + Y0->Y1 change (the normalised income-split indicators are Step 8)")
+        income_levels = income_group_levels(panel, income_groups, mask_cer)
+        print()
+        _print_income_levels(income_levels)
+    else:
+        _skip("4", "absolute income levels", "no income terciles (ACS file absent)")
+
+    # ---- Step 5: roll-up + headline indicators + margin decomposition (brief E) ----
+    _step("5", "Headline indicators + margin decomposition")
     cer_geo = rollup_geo(panel, mask_cer, geo)[["geo_key", "CER", "P_y0", "P_y1", "n_tracts"]]
     cdi_geo = rollup_geo(panel, mask_cdidii, geo).drop(columns=["CER"])
     ind_geo = cdi_geo.merge(cer_geo[["geo_key", "CER"]], on="geo_key", how="outer")
@@ -1976,7 +2164,7 @@ def main() -> None:
     agg = aggregate_indicators(panel, mask_cer, mask_cdidii)
     n_states_in = int(panel["state_fips"].nunique())
     print(f"    Headline = one number per indicator, whole scope='{scope}' ({n_states_in} states pooled). "
-          f"Steps I/I2/I3 break it down.")
+          f"The income split (Step 8) and 11_SQ3_comparison.py (FL/AZ, coastal) break it down.")
     print()
     _indicator_table(agg)
 
@@ -1990,31 +2178,67 @@ def main() -> None:
     if decomp["intensive_share"] < 0:
         print("      note: intensive < 0 -> coverage-per-policy actually GREW, partly offsetting the lost policies")
 
-    # ---- Step E2: contents take-up + building-only CDI for the interpretive link ----
-    _step("E2", "Is the coverage decline (CDI) about building cover, or contents take-up?")
-    with _quiet():   # rebuild the panel on building-only coverage (same log as A-C, hidden)
-        panel_bldg = _build_panel_for(con, nfip_path, "building", xwalk_path, VINTAGE_MODE,
-                                      scope_fips)
+    # ---- Step 6: contents take-up + building-only CDI for the interpretive link (brief E2) ----
+    _step("6", "Is the coverage decline (CDI) about building cover, or contents take-up?")
+    with _quiet():   # rebuild the panel on building-only, then contents-only coverage (same log as Step 1, hidden)
+        panel_bldg = _build_panel_for(con, nfip_path, "building", xwalk_path, VINTAGE_MODE)
+        panel_cont = _build_panel_for(con, nfip_path, "contents", xwalk_path, VINTAGE_MODE)
     m_cdi_b = sample_mask(panel_bldg, PANEL_CDIDII, MIN_POLICIES)
+    m_cdi_c = sample_mask(panel_cont, PANEL_CDIDII, MIN_POLICIES)
     cdi_building = aggregate_indicators(panel_bldg, sample_mask(panel_bldg, PANEL_CER, MIN_POLICIES), m_cdi_b)["CDI"]
+    cdi_contents = aggregate_indicators(panel_cont, sample_mask(panel_cont, PANEL_CER, MIN_POLICIES), m_cdi_c)["CDI"]
+    # Baseline-coverage weights: S_total = S_building + S_contents, and n_policies is the
+    # SAME across scopes (count-based sample), so CDI_total == w_b*CDI_bldg + w_c*CDI_cont
+    # EXACTLY with w = baseline coverage shares -- an exact identity, printed as a check.
+    s_b0 = float(panel_bldg.loc[m_cdi_b, "cov_sum_y0"].sum())
+    s_c0 = float(panel_cont.loc[m_cdi_c, "cov_sum_y0"].sum())
+    w_b, w_c = (s_b0 / (s_b0 + s_c0), s_c0 / (s_b0 + s_c0)) if (s_b0 + s_c0) else (float("nan"), float("nan"))
+    recon = w_b * cdi_building + w_c * cdi_contents
+    _cdi_dir = lambda v: "thinned" if v > 0 else "grew"   # + = adverse (coverage fell); - = coverage grew
     print(f"      CTU  contents take-up fall  = {agg['CTU']:>+9.4f}   fewer policies buy contents cover, {Y0}->{Y1}")
-    print(f"      CDI  on TOTAL coverage      = {agg['CDI']:>+9.4f}   coverage $ per policy thinned")
-    print(f"      CDI  on BUILDING only       = {cdi_building:>+9.4f}   contents cover excluded")
+    print(f"      CDI  on TOTAL coverage      = {agg['CDI']:>+9.4f}   coverage $ per policy {_cdi_dir(agg['CDI'])}")
+    print(f"      CDI  on BUILDING only       = {cdi_building:>+9.4f}   building coverage $ per policy {_cdi_dir(cdi_building)} (contents excluded)")
+    print(f"      CDI  on CONTENTS only       = {cdi_contents:>+9.4f}   contents coverage $ per policy {_cdi_dir(cdi_contents)} (building excluded)")
     print(f"      difference (total - bldg)   = {agg['CDI'] - cdi_building:>+9.4f}   "
-          f"<- share of the CDI move driven by contents take-up, not building cover")
+          f"<- contents contribution: how much including contents shifts the CDI vs building-only (index pts, + = more adverse)")
+    print(f"      identity check              = {recon:>+9.4f}   w_b*bldg + w_c*contents (w_b={w_b:.3f}, w_c={w_c:.3f}); "
+          f"should equal CDI on TOTAL ({agg['CDI']:+.4f})")
 
-    # ---- Step F: distributions + deductible levels ----
-    _step("F", "Cross-tract distribution of each indicator",
+    # ---- Step 7: cross-tract distributions + deductible levels (brief F) ----
+    _step("7", "Cross-tract distribution of each indicator",
           "spread across tracts;  share_eroding = fraction of tracts with a positive (adverse) value")
     t_cer = tract_level_indicators(panel, mask_cer)
     t_cdi = tract_level_indicators(panel, mask_cdidii)
     dist = indicator_distribution(t_cer, t_cdi)
     print()
     _print_df(dist, ["indicator", "N", "mean", "median", "sd", "share_eroding"])
-    ded_dist = deductible_distribution(con, nfip_path, scope_fips)
+    ded_dist = deductible_distribution(con, nfip_path)
 
-    # ---- Step H: county-cluster bootstrap + Moran's I ----
-    _step("H", "County-clustered bootstrap 95% CIs + spatial-dependence check",
+    # ---- Step 8: headline split low/medium/high income (county-as-unit test) (brief I3) ----
+    income_tests = None
+    lowinc_cdi = None
+    if income_groups is None:
+        _skip("8", "income split", "no income terciles (ACS file absent)")
+    elif not all(income_info[f"n_tracts_{g}"] > 0 for g in INCOME_GROUPS):
+        _skip("8", "income split", "an income group is empty")
+    else:
+        _step("8", "Headline split: low / medium / high income tracts  (county-as-unit test)",
+              "the normalised income-split indicators (raw levels are Step 4)")
+        income_tests = income_group_tests(panel, mask_cer, mask_cdidii,
+                                          income_groups, income_info, N_BOOT_GRID, RANDOM_SEED)
+        print()
+        _print_comparison(income_tests, "group", ["low", "medium", "high"], "pooled_aggregate",
+                          "low_vs_high_MWU", "mwu_p_holm", "low vs high")
+
+        # ---- Step 8.2: low-income CDI deep-dive (growth vs thinning, geography, FIAR/poverty) ----
+        _step("8.2", "Low-income CDI deep-dive  (who is deepening vs thinning, and where?)",
+              "per-tract CDI on the balanced CDI/DII sample, low-income tercile only",
+              "sign: CDI > 0 = coverage-per-policy thinned (adverse);  CDI < 0 = coverage grew")
+        lowinc_cdi = low_income_cdi_focus(panel, mask_cdidii, income_groups, proc_dir,
+                                          panel_bldg=panel_bldg, panel_cont=panel_cont)
+
+    # ---- Step 9: county-cluster bootstrap + Moran's I (brief H) ----
+    _step("9", "County-clustered bootstrap 95% CIs + spatial-dependence check",
           f"resamples counties with replacement (B={N_BOOT:,}) to get CIs that respect "
           f"spatial clustering")
     boot = county_bootstrap(panel, mask_cer, mask_cdidii, N_BOOT, RANDOM_SEED)
@@ -2030,66 +2254,8 @@ def main() -> None:
           f"p_perm={moran['p_perm']:.4f}  (n={moran['n']:,}, counties={moran['n_counties']:,})")
     print( "      -> between-county heterogeneity in CER; justifies the county-clustered bootstrap")
 
-    # ---- Step I: FL vs AZ (both tests; requires both states in the sample) ----
-    scope_states = _scope_states()
-    run_flaz = (not scope_states) or {"FL", "AZ"}.issubset(scope_states)
-    flaz = None
-    if run_flaz:
-        _step("I", "Headline split: FL vs AZ  (each state's pooled indicator, county-as-unit test)")
-        flaz = fl_az_tests(panel, mask_cer, mask_cdidii, N_BOOT_GRID, RANDOM_SEED)
-        print()
-        _print_comparison(flaz, "state", ["FL", "AZ"], "state_aggregate",
-                          "FL_vs_AZ_MWU", "mwu_p", "FL vs AZ")
-    else:
-        _skip("I", "FL vs AZ", f"SCOPE={SCOPE!r} lacks both FL and AZ")
-
-    # ---- Step I2: coastal vs inland STATE GROUPS (state-as-unit; needs the FEMA NRI + both groups) ----
-    nri_path = os.path.join(raw_dir, NRI_FILENAME)
-    ci_tests = None
-    if not os.path.exists(nri_path):
-        _skip("I2", "coastal vs inland state groups", f"FEMA NRI not found: {nri_path}")
-    else:
-        coastal_fips = _load_coastal_state_fips(nri_path)
-        panel_states = set(panel["state_fips"].unique()) - TERRITORY_STATE_FIPS
-        if len(coastal_fips & panel_states) >= 2 and len(panel_states - coastal_fips) >= 2:
-            _step("I2", "Headline split: coastal vs inland states  (each group's pooled indicator, state-as-unit test)")
-            ci_tests = coastal_inland_tests(panel, mask_cer, mask_cdidii, coastal_fips, N_BOOT_GRID, RANDOM_SEED)
-            print()
-            _print_comparison(ci_tests, "group", ["coastal", "inland"], "pooled_aggregate",
-                              "coastal_vs_inland_MWU", "mwu_p_holm", "coast/inland")
-        else:
-            _skip("I2", "coastal vs inland state groups",
-                  f"SCOPE={SCOPE!r} lacks >=2 states per group")
-
-    # ---- Step I3: income-group split (low/medium/high tracts; needs the ACS analysis file) ----
-    acs_path = os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=Y0))
-    income_groups = income_tests = income_levels = None
-    if not os.path.exists(acs_path):
-        _skip("I3", "income groups", f"ACS analysis file not found: {acs_path}")
-    else:
-        _step("I3", "Headline split: low / medium / high income tracts  (county-as-unit test)",
-              "tracts cut into terciles by policy-weighted tract median household income")
-        income_df = _load_tract_income(acs_path)
-        income_groups, income_info = assign_income_groups(panel, income_df, mask_cer)
-        if all(income_info[f"n_tracts_{g}"] > 0 for g in INCOME_GROUPS):
-            income_tests = income_group_tests(panel, mask_cer, mask_cdidii,
-                                              income_groups, income_info, N_BOOT_GRID, RANDOM_SEED)
-            print()
-            _print_comparison(income_tests, "group", ["low", "medium", "high"], "pooled_aggregate",
-                              "low_vs_high_MWU", "mwu_p_holm", "low vs high")
-        else:
-            print(f"    comparison SKIPPED -- an income group is empty under SCOPE={SCOPE!r}.")
-            income_tests = None
-
-        # ---- Step I3b: absolute LEVELS per tercile (raw magnitudes behind the indicators) ----
-        _step("I3b", f"Absolute levels per income tercile, {Y0} & {Y1}  (CER/baseline sample)",
-              "raw magnitudes + Y0->Y1 change, not the normalised indicators above")
-        income_levels = income_group_levels(panel, income_groups, mask_cer)
-        print()
-        _print_income_levels(income_levels)
-
-    # ---- Step G: robustness grid (three vintages: crosswalk headline, stable, all) ----
-    _step("G", "Robustness grid  (full parameter sweep -> dyn_robustness_grid_*.csv)",
+    # ---- Step 10: robustness grid (three vintages: crosswalk headline, stable, all) (brief G) ----
+    _step("10", "Robustness grid  (full parameter sweep -> dyn_robustness_grid_*.csv)",
           "varies min-policies floor, panel rule, central stat, geo level, vintage & coverage scope")
     panel_by_scope: dict[tuple[str, str], pd.DataFrame] = {
         (VINTAGE_MODE, "total"): panel,
@@ -2098,14 +2264,14 @@ def main() -> None:
     # Add the stable (direct-only) and unharmonised ("all") vintages as robustness row
     # sets. "all" keeps raw GEOIDs with NO 2010->2020 crosswalk, so a re-coded tract shows
     # up as a false exit + false entry -- the UPPER BOUND on how much harmonisation moves
-    # the indicators. Both rebuild the panel with the same (hidden) A-C log as above.
+    # the indicators. Both rebuild the panel with the same (hidden) Step 1 log as above.
     with _quiet():
         if VINTAGE_MODE != "stable":
             panel_by_scope[("stable", "total")] = _build_panel_for(
-                con, nfip_path, "total", xwalk_path, "stable", scope_fips)
+                con, nfip_path, "total", xwalk_path, "stable")
         if VINTAGE_MODE != "all":
             panel_by_scope[("all", "total")] = _build_panel_for(
-                con, nfip_path, "total", xwalk_path, "all", scope_fips)
+                con, nfip_path, "total", xwalk_path, "all")
     grid = robustness_grid(panel_by_scope, RANDOM_SEED)
     print(f"    grid rows: {len(grid):,}")
 
@@ -2115,7 +2281,7 @@ def main() -> None:
     # MIN_POLICIES filter shapes the aggregate. Both rows are policy-weighted ratio-of-sums
     # on the headline vintage/scope; the full min-policies axis {0,5,10,20} x panel (with
     # bootstrap CIs) lives in dyn_robustness_grid_*.csv.
-    _step("G2", "Sensitivity to the MIN_POLICIES floor  (does the tract floor shape the headline?)",
+    _step("11", "Sensitivity to the MIN_POLICIES floor  (does the tract floor shape the headline?)",
           f"headline keeps tracts with >= {MIN_POLICIES} policies; 'no filter' keeps every tract")
     nof = grid[(grid["vintage"] == VINTAGE_MODE) & (grid["coverage_scope"] == "total") &
                (grid["weighting"] == "policy") & (grid["central_stat"] == "ratio_of_sums") &
@@ -2130,17 +2296,46 @@ def main() -> None:
         print(f"      {'no filter (>=0)':<20} " +
               " ".join(f"{r[k]:>+13.4f}" for k in _INDICATORS))
 
-    # ---- Outputs ----
+    # ---- assemble results for the output writer ----
+    return {
+        "geo": geo, "scope": scope,
+        "panel": panel, "mask_cer": mask_cer, "mask_cdidii": mask_cdidii,
+        "ind_geo": ind_geo, "agg": agg, "decomp": decomp, "cdi_building": cdi_building,
+        "dist": dist, "ded_dist": ded_dist, "grid": grid,
+        "boot": boot, "eff": eff, "moran": moran,
+        "income_tests": income_tests, "income_levels": income_levels,
+        "income_groups": income_groups, "lowinc_cdi": lowinc_cdi,
+    }
+
+
+def _write_outputs(res: dict[str, Any], paths: dict[str, str]) -> None:
+    """
+    Write every CSV/parquet from the pipeline results — pure I/O plus the final
+    'wrote ...' log. All computation happened in _run_pipeline.
+    """
     _step("OUT", "Write output files")
+    proc_dir = paths["proc_dir"]
+    geo, scope = res["geo"], res["scope"]
+    agg, boot, ind_geo = res["agg"], res["boot"], res["ind_geo"]
+    decomp, cdi_building = res["decomp"], res["cdi_building"]
+    dist, ded_dist, grid = res["dist"], res["ded_dist"], res["grid"]
+    moran, eff = res["moran"], res["eff"]
+    income_tests, income_levels = res["income_tests"], res["income_levels"]
+    panel, mask_cer, mask_cdidii = res["panel"], res["mask_cer"], res["mask_cdidii"]
+    income_groups = res["income_groups"]
+    lowinc_cdi = res["lowinc_cdi"]
+
     ind_out   = os.path.join(proc_dir, f"dyn_indicators_{geo}_{scope}.csv")
     dist_out  = os.path.join(proc_dir, f"dyn_distribution_{geo}_{scope}.csv")
     ded_out   = os.path.join(proc_dir, f"dyn_deductible_dist_{geo}_{scope}.csv")
     grid_out  = os.path.join(proc_dir, f"dyn_robustness_grid_{scope}.csv")
     spat_out  = os.path.join(proc_dir, f"dyn_spatial_{geo}_{scope}.csv")
-    flaz_out  = os.path.join(proc_dir, "dyn_fl_az.csv")
-    ci_out    = os.path.join(proc_dir, f"dyn_coastal_inland_{scope}.csv")
     inc_out   = os.path.join(proc_dir, f"dyn_income_group_{scope}.csv")
     inclvl_out = os.path.join(proc_dir, f"dyn_income_levels_{scope}.csv")
+    lic_states_out  = os.path.join(proc_dir, f"dyn_lowinc_cdi_states_{scope}.csv")
+    lic_tracts_out  = os.path.join(proc_dir, f"dyn_lowinc_cdi_tracts_{scope}.csv")
+    lic_summary_out = os.path.join(proc_dir, f"dyn_lowinc_cdi_summary_{scope}.csv")
+    lic_bldgcont_out = os.path.join(proc_dir, f"dyn_lowinc_cdi_bldgcont_{scope}.csv")
     panel_out = os.path.join(proc_dir, "dyn_panel_tract.parquet")
 
     # dyn_indicators: per-geo indicators merged with the aggregate bootstrap CIs.
@@ -2160,41 +2355,52 @@ def main() -> None:
     grid.to_csv(grid_out, index=False)
     pd.DataFrame([{**moran, "n_boot": N_BOOT, "eff_clusters": eff,
                    "weight": "county-block-proxy (no tract geometry)"}]).to_csv(spat_out, index=False)
-    if flaz is not None:
-        flaz.to_csv(flaz_out, index=False)
-    if ci_tests is not None:
-        ci_tests.to_csv(ci_out, index=False)
     if income_tests is not None:
         income_tests.to_csv(inc_out, index=False)
     if income_levels is not None:
         income_levels.to_csv(inclvl_out, index=False)
+    if lowinc_cdi is not None:   # Step 8.2 low-income CDI deep-dive (frames)
+        lowinc_cdi["states"].to_csv(lic_states_out, index=False)
+        lowinc_cdi["tracts"].to_csv(lic_tracts_out, index=False)
+        lowinc_cdi["summary"].to_csv(lic_summary_out, index=False)
+        lowinc_cdi["bldg_cont"].to_csv(lic_bldgcont_out, index=False)
 
     # dyn_panel_tract: the outer panel with margin + vintage flag for downstream use.
     panel_save = panel.copy()
     panel_save["vintage_mode"] = VINTAGE_MODE
     panel_save["in_cer_sample"] = mask_cer.to_numpy()
     panel_save["in_cdidii_sample"] = mask_cdidii.to_numpy()
-    # income_group (low/medium/high tract terciles) travels with the panel so 14_figures.py
+    # income_group (low/medium/high tract terciles) travels with the panel so 13_figures.py
     # and downstream can stratify without recomputing the cut points; "unknown" if Step I3
     # was skipped or a tract had no ACS income match.
     panel_save["income_group"] = income_groups.to_numpy() if income_groups is not None else "unknown"
     panel_save.to_parquet(panel_out, index=False)
 
     written = [ind_out, dist_out, ded_out, grid_out, spat_out]
-    if flaz is not None:
-        written.append(flaz_out)
-    if ci_tests is not None:
-        written.append(ci_out)
     if income_tests is not None:
         written.append(inc_out)
     if income_levels is not None:
         written.append(inclvl_out)
+    if lowinc_cdi is not None:
+        written += [lic_states_out, lic_tracts_out, lic_summary_out, lic_bldgcont_out]
     written.append(panel_out)
     for pth in written:
         print(f"    wrote {os.path.basename(pth)}")
     print()
     _banner("Script finished.",
             f"{len(written)} file(s) written to {PROCESSED_DATA_DIR.rstrip('/')}/")
+
+
+def main() -> None:
+    """Validate config, resolve paths, run the pipeline, write outputs."""
+    _validate_config()   # fail fast on a bad config before any expensive work
+    paths = _resolve_paths()
+    _run_header()
+    con = duckdb.connect()
+    con.execute("SET memory_limit='3GB'")
+    con.execute("SET threads=2")
+    results = _run_pipeline(con, paths)
+    _write_outputs(results, paths)
 
 
 if __name__ == "__main__":

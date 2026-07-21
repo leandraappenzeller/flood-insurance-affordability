@@ -1,8 +1,8 @@
 """
-tests/test_threshold.py — Unit tests for src/10_threshold_reg.py
-==================================================================
+tests/test_threshold.py — Unit tests for src/10_SQ2_threshold.py
+================================================================
 Imports the real module by file path (importlib) rather than re-implementing
-its functions locally: 10_threshold_reg.py's digit-prefixed filename isn't a
+its functions locally: 10_SQ2_threshold.py's digit-prefixed filename isn't a
 valid Python module name, and the codebase's usual convention for that
 constraint (see test_fiar.py's _policy_weighted_quantiles, _inner_join_with_log)
 is to keep a local copy of the function under test. The Hansen (2000)/(1996)
@@ -25,7 +25,7 @@ import pytest
 from conftest import make_policy, make_df
 
 _MODULE_PATH = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "10_threshold_reg.py"
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "10_SQ2_threshold.py"
 )
 _spec = importlib.util.spec_from_file_location("threshold_reg", _MODULE_PATH)
 assert _spec is not None and _spec.loader is not None
@@ -970,12 +970,131 @@ class TestScopeHelpers:
         monkeypatch.setattr(tr, "PRIMARY_SCOPE", "FL")
         tr._validate_scopes()  # must not raise -- FL is covered by EACH_STATE's expansion
 
-    def test_module_defaults_are_fl_az_national_with_national_primary(self) -> None:
-        """Locks in the script's actual current default config (FL, AZ, and
-        a NATIONAL scope, with NATIONAL as primary) -- catches accidental
-        drift between the CONFIRM block and what the rest of the pipeline
-        assumes is valid."""
+    def test_module_defaults_are_national_only_with_national_primary(self) -> None:
+        """Locks in the script's actual current default config: SQ2 is national
+        by construction (REPORT_SCOPES == ["NATIONAL"], PRIMARY_SCOPE ==
+        "NATIONAL"); the FL/AZ subquestion re-runs the same machinery from
+        11_SQ3_comparison.py rather than adding FL/AZ here (see the module
+        docstring). Catches accidental drift between the CONFIRM block and what
+        the rest of the pipeline assumes is valid."""
         assert tr.ANALYSIS_STATES == "ALL"
-        assert tr.REPORT_SCOPES == ["FL", "AZ", "NATIONAL"]
+        assert tr.REPORT_SCOPES == ["NATIONAL"]
         assert tr.PRIMARY_SCOPE == "NATIONAL"
         tr._validate_scopes()  # must not raise
+
+
+# =============================================================
+# TEST CLASS — income-tercile cut is a SINGLE source
+# =============================================================
+
+class TestIncomeTercileSingleSource:
+    """income_tercile_interaction() must cut terciles through the SAME
+    _income_tercile_masks() single source as HBS / Extension 8 / the H2 test --
+    not its own np.digitize, which disagreed at exact boundary ties and mis-
+    placed NaN income into the top band."""
+
+    def _fixture(self):
+        rng = np.random.default_rng(3)
+        n = 400
+        q = rng.uniform(0.001, 0.03, n)
+        y = 0.2 + 0.5 * q + rng.normal(0, 0.01, n)
+        X = np.empty((n, 0))
+        w = rng.uniform(1.0, 40.0, n)
+        cluster_ids = np.array([f"c{i % 40:03d}" for i in range(n)])
+        income = rng.uniform(20_000, 200_000, n)
+        return y, q, X, w, cluster_ids, income
+
+    def test_interaction_terms_present_and_finite(self) -> None:
+        y, q, X, w, c, inc = self._fixture()
+        tbl, meta = tr.income_tercile_interaction(y, q, X, w, c, inc, gamma_hat=0.012)
+        terms = set(tbl["term"])
+        assert {"above_x_mid_tercile", "above_x_high_tercile"} <= terms
+        assert meta["n"] == len(y) and meta["n_clusters"] == 40
+        assert np.isfinite(tbl["coef"].to_numpy()).all()
+
+    def test_masks_use_inclusive_lower_boundary_unlike_digitize(self) -> None:
+        # The single-source rule is inclusive-lower: inc <= lo_cut -> low,
+        # lo_cut < inc <= hi_cut -> medium, inc > hi_cut -> high. Assert the
+        # masks satisfy exactly that contract (recomputing masks on modified
+        # data is unsafe -- the quantile cut points shift with the data -- so we
+        # verify the returned masks against their own returned cut points).
+        y, q, X, w, c, inc = self._fixture()
+        masks, lo_cut, hi_cut = tr._income_tercile_masks(inc, w)
+        has_inc = np.isfinite(inc)
+        assert np.array_equal(masks["low"], has_inc & (inc <= lo_cut))
+        assert np.array_equal(masks["medium"], has_inc & (inc > lo_cut) & (inc <= hi_cut))
+        assert np.array_equal(masks["high"], has_inc & (inc > hi_cut))
+        # A value sitting EXACTLY on lo_cut is "low" under this rule but bin 1
+        # ("medium") under np.digitize -- the boundary divergence the fix removes.
+        assert bool(lo_cut <= lo_cut)                              # masks: low
+        assert int(np.digitize([lo_cut], [lo_cut, hi_cut])[0]) == 1  # digitize: medium
+
+    def test_nan_income_excluded_from_all_bands(self) -> None:
+        y, q, X, w, c, inc = self._fixture()
+        inc[5] = np.nan
+        masks, _lo, _hi = tr._income_tercile_masks(inc, w)
+        assert not (masks["low"][5] or masks["medium"][5] or masks["high"][5])
+        # And the interaction still runs (NaN row simply carries 0 in both dummies).
+        tbl, _meta = tr.income_tercile_interaction(y, q, X, w, c, inc, gamma_hat=0.012)
+        assert len(tbl) >= 2
+
+
+# =============================================================
+# TEST CLASS — thin-sample guard raises the DEDICATED exception
+# =============================================================
+
+class TestThresholdSampleTooThin:
+    """run_hansen_analysis() must raise the dedicated ThresholdSampleTooThin
+    (a ValueError subclass) when the trimmed grid is empty, so the per-scope
+    loops can catch ONLY that and let a genuine coding-error ValueError
+    propagate instead of masquerading as 'scope too thin'."""
+
+    def test_empty_grid_raises_dedicated_subclass(self) -> None:
+        # A degenerate q (all but a couple of points identical) leaves no
+        # candidate split satisfying MIN_REGIME_FRAC -> empty grid.
+        n = 200
+        q = np.full(n, 0.01)
+        q[:2] = [0.001, 0.05]
+        y = np.arange(n, dtype=float)
+        X = np.empty((n, 0))
+        w = np.ones(n)
+        cluster_ids = np.array([f"c{i % 10}" for i in range(n)])
+        with pytest.raises(tr.ThresholdSampleTooThin):
+            tr.run_hansen_analysis(y, q, X, w, cluster_ids, "CER", "full", "policy",
+                                   spec="switching_intercept")
+
+    def test_is_a_valueerror_subclass(self) -> None:
+        assert issubclass(tr.ThresholdSampleTooThin, ValueError)
+
+
+# =============================================================
+# TEST CLASS — cluster_robust_vcov vectorisation matches the scan formula
+# =============================================================
+
+class TestClusterRobustVcovVectorised:
+    """The np.add.at accumulation of cluster score sums must equal the explicit
+    per-cluster boolean-scan meat it replaced (M-4), for any weighting."""
+
+    def test_meat_matches_explicit_cluster_loop(self) -> None:
+        rng = np.random.default_rng(11)
+        n, k = 300, 4
+        Z = rng.normal(0, 1, (n, k))
+        resid = rng.normal(0, 1, n)
+        w = rng.uniform(0.5, 20.0, n)
+        cluster_ids = np.array([f"c{i % 37:02d}" for i in range(n)])
+
+        vcov, G = tr.cluster_robust_vcov(Z, resid, w, cluster_ids)
+
+        # Reference: literal per-cluster scan (the pre-M-4 formula).
+        sw = np.sqrt(w)
+        bread = np.linalg.inv((Z * sw[:, None]).T @ (Z * sw[:, None]))
+        score = Z * (w * resid)[:, None]
+        meat = np.zeros((k, k))
+        clusters = np.unique(cluster_ids)
+        for cid in clusters:
+            s = score[cluster_ids == cid].sum(axis=0)
+            meat += np.outer(s, s)
+        dof = (len(clusters) / (len(clusters) - 1)) * ((n - 1) / (n - k))
+        ref = dof * bread @ meat @ bread
+        assert G == len(clusters)
+        assert np.allclose(vcov, ref, rtol=1e-10, atol=1e-12)

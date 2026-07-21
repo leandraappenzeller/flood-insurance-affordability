@@ -1,13 +1,13 @@
 """
-tests/test_dynamic_indicators.py — Unit tests for 08_CER_CDI_DII_Indicators.py
-==============================================================================
+tests/test_dynamic_indicators.py — Unit tests for 10_SQ2_indicators.py
+======================================================================
 Dynamic coverage-erosion indicators: CER (extensive), CDI (intensive coverage),
 DII_building / DII_contents / DII_combined (intensive deductible), CTU (contents
 take-up). All expected values are hand-computed from the inputs and documented
 inline — the scientific testing standard (expected result derivable independently
 of the code under test). Mirrors the structure of tests/test_fiar.py.
 
-The module under test has a numeric filename ("09_...py"), which is not a legal
+The module under test has a numeric filename ("10_...py"), which is not a legal
 Python module name, so it is loaded by path via importlib.
 """
 
@@ -27,7 +27,7 @@ import pytest
 # =============================================================
 
 _SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                    "src", "08_CER_CDI_DII_Indicators.py")
+                    "src", "10_SQ2_indicators.py")
 _spec = importlib.util.spec_from_file_location("dyn_indicators", _SRC)
 assert _spec is not None and _spec.loader is not None
 dyn = importlib.util.module_from_spec(_spec)

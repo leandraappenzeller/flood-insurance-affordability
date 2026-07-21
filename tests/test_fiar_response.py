@@ -1,6 +1,6 @@
 """
-tests/test_fiar_response.py — Unit tests for 09_fiar_response.py
-===============================================================
+tests/test_fiar_response.py — Unit tests for 09_SQ1_national.py
+==============================================================
 The FIAR x coverage-response (SQ1) dose-response link, all margins. Covers:
   - the outcome FORMULAS (CER/CDI/DII/CTU) built end-to-end through
     build_link_panel() on tiny hand-authored NFIP + fiar_tract parquets, so the
@@ -36,7 +36,7 @@ import pytest
 # =============================================================
 
 _SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                    "src", "09_fiar_response.py")
+                    "src", "09_SQ1_national.py")
 _spec = importlib.util.spec_from_file_location("fiar_response", _SRC)
 assert _spec is not None and _spec.loader is not None
 fr = importlib.util.module_from_spec(_spec)

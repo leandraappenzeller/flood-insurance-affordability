@@ -114,6 +114,20 @@ def _load_sibling(filename: str, alias: str):
 _SQ1 = _load_sibling("09_SQ1_national.py", "_sq1_national")
 policy_weighted_quantiles = _SQ1.policy_weighted_quantiles
 
+# 10_SQ2_indicators.py computes the national dynamic coverage-erosion indicators and writes
+# the harmonised tract panel (dyn_panel_tract.parquet). The FL-vs-AZ and coastal-vs-inland
+# CONTRASTS of those indicators are comparisons, so they live here in SQ3 (SQ2 is national-
+# only). We reuse SQ2's own rollup / bootstrap primitives so the numbers match the national
+# machinery exactly (same pattern as policy_weighted_quantiles above).
+_IND = _load_sibling("10_SQ2_indicators.py", "_sq2_indicators")
+_ind_rollup_cache        = _IND._rollup_cache
+_ind_state_county_boot   = _IND._state_county_bootstrap
+_ind_cluster_boot_ci     = _IND._cluster_bootstrap_ci
+_ind_holm_pvalues        = _IND._holm_pvalues
+_ind_mwu_normal_approx   = _IND._mwu_normal_approx   # NaN-filtering variant the dynamic tests need
+_ind_print_comparison    = _IND._print_comparison
+_IND_INDICATORS          = _IND._INDICATORS
+
 # =============================================================
 # CONSTANTS
 # =============================================================
@@ -662,14 +676,31 @@ def _coastal_states_from_nri(nri_csv_path: str) -> set[str]:
     return set(df.loc[df["CFLD_EALT"] > 0, "STATEABBRV"].unique())
 
 
+def _average_ranks(a: np.ndarray) -> np.ndarray:
+    """
+    Fractional ranks 1..n where TIED values share their MEAN rank (scipy rankdata
+    method="average"). Ordinal ranks (argsort().argsort()) give tied values distinct
+    consecutive ranks, which biases the Mann-Whitney U whenever ties are present.
+    """
+    order = a.argsort(kind="stable")
+    sorted_a = a[order]
+    _, inv, counts = np.unique(sorted_a, return_inverse=True, return_counts=True)
+    bounds = np.concatenate([[0], np.cumsum(counts)])
+    group_mean_rank = (bounds[:-1] + bounds[1:] + 1) / 2.0
+    ranks = np.empty(len(a), dtype=float)
+    ranks[order] = group_mean_rank[inv]
+    return ranks
+
+
 def _mwu_normal_approx(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
     """
     Two-sided Mann-Whitney U statistic with normal-approximation p-value
-    (tie-corrected). Returns (U, p_value). Valid for large samples.
+    (tie-corrected). Returns (U, p_value). Valid for large samples. Uses average
+    (mid-)ranks so both U and its variance are tie-consistent.
     """
     nx, ny   = len(x), len(y)
     combined = np.concatenate([x, y])
-    ranks    = combined.argsort().argsort() + 1.0
+    ranks    = _average_ranks(combined)
     u1       = ranks[:nx].sum() - nx * (nx + 1) / 2.0
     _, tc    = np.unique(combined, return_counts=True)
     N        = nx + ny
@@ -811,6 +842,165 @@ def load_fiar_by_year(proc_dir: str, years: list[int]) -> dict[int, pd.DataFrame
 # MAIN
 # =============================================================
 
+# =============================================================
+# PART 3 — dynamic coverage-erosion indicator comparisons (moved from 10_SQ2_indicators.py
+# Steps I / I2; SQ2 is national-only). Reads dyn_panel_tract.parquet and reuses SQ2's
+# rollup / bootstrap primitives (bound above) so the contrasts match the national machinery.
+# =============================================================
+
+DYN_PANEL_FILENAME          = "dyn_panel_tract.parquet"
+DYN_FLAZ_FILENAME           = "dyn_fl_az.csv"
+DYN_COASTAL_INLAND_FILENAME = "dyn_coastal_inland_national.csv"
+
+
+def _coastal_state_fips_from_nri(nri_csv_path: str) -> frozenset[str]:
+    """
+    Coastal states as 2-digit FIPS: a state is coastal if >=1 census tract has
+    CFLD_EALT > 0 in the FEMA NRI; territories excluded. FIPS-keyed companion to
+    _coastal_states_from_nri (which returns abbreviations) -- the dynamic-indicator
+    panel is keyed on state_fips, so the group membership test needs FIPS.
+    """
+    df = pd.read_csv(nri_csv_path, usecols=["STATEFIPS", "CFLD_EALT"], low_memory=False)
+    df["STATEFIPS"] = df["STATEFIPS"].astype(str).str.zfill(2)
+    df = df[~df["STATEFIPS"].isin(TERRITORY_STATE_FIPS)]
+    return frozenset(df.loc[df["CFLD_EALT"] > 0, "STATEFIPS"].unique())
+
+
+def dyn_fl_az_tests(panel: pd.DataFrame, mask_cer: pd.Series, mask_cdidii: pd.Series,
+                    n_boot: int, seed: int) -> pd.DataFrame:
+    """
+    FL (12) vs AZ (04) on the dynamic indicators, both tests (P6).
+
+    (1) County-as-unit test — each county's own CER/CDI/DII is one observation;
+        FL (67 counties) vs AZ (15) distributions via Mann-Whitney. Legitimate
+        because the unit is the county, not the state. Caveats: counties within a
+        state are spatially correlated (effective n < nominal), and AZ's nominal 15
+        (fewer after MIN_POLICIES) is thin -> suggestive only.
+    (2) Descriptive — each state's aggregate indicator with a within-state
+        county-bootstrap CI, plus the county-level distributions.
+    """
+    rng = np.random.default_rng(seed)
+    roll = _ind_rollup_cache(panel)   # one groupby per (sample, state, level), shared across indicators
+    states = [("12", "FL"), ("04", "AZ")]
+    rows = []
+    for name, stag, indicator_sample in ([("CER", "cer", mask_cer)] +
+                                         [(n, "cdidii", mask_cdidii) for n in _IND_INDICATORS if n != "CER"]):
+        for state_fips, state in states:
+            m = indicator_sample & (panel["state_fips"] == state_fips)
+            county_ind = roll(f"{stag}:{state_fips}", m, "county")
+            vals = county_ind[name].to_numpy(dtype=float)
+            vals = vals[np.isfinite(vals)]
+            agg = roll(f"{stag}:{state_fips}", m, "state")
+            point = float(agg[name].iloc[0]) if len(agg) else float("nan")
+            ci_lo, ci_hi = _ind_state_county_boot(panel, m, name, n_boot, rng)
+            rows.append({
+                "indicator": name, "state": state,
+                "n_counties_eff": int(len(vals)),
+                "county_median": float(np.median(vals)) if len(vals) else np.nan,
+                "county_mean": float(np.mean(vals)) if len(vals) else np.nan,
+                "state_aggregate": point,
+                "agg_ci_lo": ci_lo, "agg_ci_hi": ci_hi,
+            })
+        fl_vals = roll(f"{stag}:12", indicator_sample & (panel["state_fips"] == "12"), "county")[name].to_numpy(dtype=float)
+        az_vals = roll(f"{stag}:04", indicator_sample & (panel["state_fips"] == "04"), "county")[name].to_numpy(dtype=float)
+        u, p = _ind_mwu_normal_approx(fl_vals, az_vals)
+        rows.append({
+            "indicator": name, "state": "FL_vs_AZ_MWU",
+            "n_counties_eff": int(np.isfinite(fl_vals).sum() + np.isfinite(az_vals).sum()),
+            "mwu_U": u, "mwu_p": p,
+        })
+    return pd.DataFrame(rows)
+
+
+def dyn_coastal_inland_tests(panel: pd.DataFrame, mask_cer: pd.Series, mask_cdidii: pd.Series,
+                             coastal_fips: frozenset[str], n_boot: int, seed: int) -> pd.DataFrame:
+    """
+    Coastal vs inland STATE GROUPS on the dynamic indicators -- the group-level companion
+    to dyn_fl_az_tests.
+
+    Grouping: COASTAL = states with any positive coastal-flood EAL (CFLD) in the FEMA NRI;
+    INLAND = the rest. UNIT OF ANALYSIS = STATE (deliberately, NOT county): each state's
+    ratio-of-sums aggregate is ONE observation, compared by Mann-Whitney -- removing the
+    within-state spatial correlation that makes a county-as-unit test anti-conservative.
+    Each group's POOLED ratio-of-sums is also reported, with a state-cluster bootstrap CI.
+
+    Caveats: states within a group still share regional exposure, and the pooled aggregate
+    is dominated by the largest coastal states (FL, TX) -- read it beside the state median.
+    """
+    rng = np.random.default_rng(seed)
+    roll = _ind_rollup_cache(panel)   # state / pooled rollups shared across indicators
+    panel_states = set(panel["state_fips"].unique()) - TERRITORY_STATE_FIPS
+    coastal = frozenset(coastal_fips & panel_states)
+    inland = frozenset(panel_states - coastal_fips)
+    rows = []
+    for name, stag, samp in ([("CER", "cer", mask_cer)] +
+                             [(n, "cdidii", mask_cdidii) for n in _IND_INDICATORS if n != "CER"]):
+        by_state_full = roll(f"{stag}:state", samp, "state")
+        by_state = by_state_full[np.isfinite(by_state_full[name].to_numpy(dtype=float))]
+        for group, gfips in [("coastal", coastal), ("inland", inland)]:
+            vals = by_state.loc[by_state["geo_key"].isin(gfips), name].to_numpy(dtype=float)
+            pooled = roll(f"{stag}:pooled:{group}", samp & panel["state_fips"].isin(gfips), "national")
+            point = float(pooled[name].iloc[0]) if len(pooled) else float("nan")
+            lo, hi = _ind_cluster_boot_ci(panel[samp & panel["state_fips"].isin(gfips)],
+                                          "state_fips", name, n_boot, rng)
+            rows.append({
+                "indicator": name, "group": group, "n_states": int(len(vals)),
+                "state_median": float(np.median(vals)) if len(vals) else np.nan,
+                "state_mean": float(np.mean(vals)) if len(vals) else np.nan,
+                "pooled_aggregate": point, "agg_ci_lo": lo, "agg_ci_hi": hi,
+            })
+        cvals = by_state.loc[by_state["geo_key"].isin(coastal), name].to_numpy(dtype=float)
+        ivals = by_state.loc[by_state["geo_key"].isin(inland), name].to_numpy(dtype=float)
+        u, p = _ind_mwu_normal_approx(cvals, ivals)
+        rows.append({"indicator": name, "group": "coastal_vs_inland_MWU",
+                     "n_states": int(len(cvals) + len(ivals)), "mwu_U": u, "mwu_p": p})
+    p_holm = _ind_holm_pvalues({r["indicator"]: r["mwu_p"]
+                                for r in rows if r["group"] == "coastal_vs_inland_MWU"})
+    for r in rows:
+        if r["group"] == "coastal_vs_inland_MWU":
+            r["mwu_p_holm"] = p_holm[r["indicator"]]
+    return pd.DataFrame(rows)
+
+
+def run_dyn_indicator_comparisons(proc_dir: str, raw_dir: str) -> None:
+    """
+    PART 3: contrast the national dynamic coverage-erosion indicators (CER/CDI/DII/CTU,
+    from 10_SQ2_indicators.py) across FL vs AZ and coastal vs inland states. Reads the
+    harmonised panel from dyn_panel_tract.parquet (so 10_SQ2_indicators.py must have run)
+    and uses the same bootstrap replicate count / seed as the national machinery.
+    """
+    panel_path = os.path.join(proc_dir, DYN_PANEL_FILENAME)
+    if not os.path.exists(panel_path):
+        print(f"\n[PART 3 skipped] {DYN_PANEL_FILENAME} not found -- run 10_SQ2_indicators.py first.")
+        return
+    panel = pd.read_parquet(panel_path)
+    mask_cer, mask_cdidii = panel["in_cer_sample"], panel["in_cdidii_sample"]
+    n_boot, seed = _IND.N_BOOT_GRID, _IND.RANDOM_SEED
+
+    print(f"\n{'=' * 70}")
+    print("PART 3A — dynamic indicators (CER/CDI/DII/CTU): FL vs AZ (county-as-unit test)")
+    print(f"{'=' * 70}")
+    flaz = dyn_fl_az_tests(panel, mask_cer, mask_cdidii, n_boot, seed)
+    _ind_print_comparison(flaz, "state", ["FL", "AZ"], "state_aggregate",
+                          "FL_vs_AZ_MWU", "mwu_p", "FL vs AZ")
+    flaz.to_csv(os.path.join(proc_dir, DYN_FLAZ_FILENAME), index=False)
+    print(f"\nSaved dynamic FL/AZ comparison to {DYN_FLAZ_FILENAME}")
+
+    print(f"\n{'=' * 70}")
+    print("PART 3B — dynamic indicators (CER/CDI/DII/CTU): coastal vs inland (state-as-unit)")
+    print(f"{'=' * 70}")
+    nri_path = os.path.join(raw_dir, NRI_CSV_FILENAME)
+    if not os.path.exists(nri_path):
+        print(f"[PART 3B skipped] FEMA NRI not found: {nri_path}")
+        return
+    coastal_fips = _coastal_state_fips_from_nri(nri_path)
+    ci = dyn_coastal_inland_tests(panel, mask_cer, mask_cdidii, coastal_fips, n_boot, seed)
+    _ind_print_comparison(ci, "group", ["coastal", "inland"], "pooled_aggregate",
+                          "coastal_vs_inland_MWU", "mwu_p_holm", "coast/inland")
+    ci.to_csv(os.path.join(proc_dir, DYN_COASTAL_INLAND_FILENAME), index=False)
+    print(f"\nSaved dynamic coastal/inland comparison to {DYN_COASTAL_INLAND_FILENAME}")
+
+
 def main() -> None:
     """
     SQ3 cross-geography comparison. Loads the shared FIAR tract files, then runs
@@ -879,6 +1069,12 @@ def main() -> None:
     coastal_path = os.path.join(proc_dir, FIAR_COASTAL_INLAND_FILENAME)
     df_coastal_inland.to_csv(coastal_path, index=False)
     print(f"\nSaved coastal/inland comparison to {FIAR_COASTAL_INLAND_FILENAME}")
+
+    # ------------------------------------------------------------------
+    # PART 3: dynamic coverage-erosion indicators (CER/CDI/DII/CTU), FL/AZ + coastal/inland
+    # (moved here from 10_SQ2_indicators.py Steps I/I2; reads dyn_panel_tract.parquet)
+    # ------------------------------------------------------------------
+    run_dyn_indicator_comparisons(proc_dir, raw_dir)
 
     print("\nDone.")
 

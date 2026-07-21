@@ -108,6 +108,7 @@ Figures:
 #   SECTION 3 — FIAR affordability correlations
 #   SECTION 4 — FIAR distribution & headline (H1)
 #   SECTION 5 — CER & Hansen threshold regression
+#   FIGURES SQ2 INDICATORS — headline/waterfall/ridgeline/CER map/tercile bars & levels/spec curve/concordance
 #   SECTION 6 — Dynamic CER/CDI/DII indicators
 #   SECTION 7 — Income-tercile levels & equity
 #   SECTION 8 — Choropleth maps
@@ -2510,113 +2511,8 @@ print(f"Saved: {_p11}")
 
 # %%
 #############################################################
-# SECTION 6 — DYNAMIC CER/CDI/DII INDICATORS
+# FIGURES SQ2 INDICATORS
 #############################################################
-
-# %%
-# =============================================================
-# FIGURE: dynamic indicators across income groups (low/medium/high)
-# =============================================================
-# Small-multiples of the six coverage-erosion indicators (CER, CDI, DII_building,
-# DII_contents, DII_combined, CTU) across the low/medium/high income-tercile groups
-# from 08_CER_CDI_DII_Indicators.py Step I3 (dyn_income_group_{scope}.csv). Each panel
-# shows the group's POLICY-WEIGHTED ratio-of-sums aggregate with its county-cluster
-# bootstrap 95% CI; a low-vs-high Mann-Whitney significance flag (Holm-corrected across
-# the six indicators) is annotated. All indicators are signed "positive = adverse /
-# erosion", so a downward low->high slope = erosion concentrated in low-income tracts.
-# Skips cleanly if 08 has not been run with the income split.
-
-_IG_SCOPE     = "national"          # headline scope tag (matches 08's SCOPE=NATIONAL)
-_PROC_DIR_IG  = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
-_ig_path      = os.path.join(_PROC_DIR_IG, f"dyn_income_group_{_IG_SCOPE}.csv")
-
-_IG_ORDER   = ["CER", "CDI", "DII_building", "DII_contents", "DII_combined", "CTU"]
-_IG_TITLES  = {
-    "CER":          "CER — policy erosion",
-    "CDI":          "CDI — coverage decline",
-    "DII_building": "DII$_{bldg}$ — building deductible ↑",
-    "DII_contents": "DII$_{cont}$ — contents deductible ↑",
-    "DII_combined": "DII$_{comb}$ — total deductible ↑",
-    "CTU":          "CTU — contents take-up fall",
-}
-_IG_GROUPS  = ["low", "medium", "high"]
-_IG_GLABELS = {"low": "Low", "medium": "Mid", "high": "High"}
-# Sequential: low income = deepest red (most adverse if the gradient is negative-sloped).
-_IG_GCOLORS = {"low": "#b2182b", "medium": "#ef8a62", "high": "#2166ac"}
-
-if not os.path.exists(_ig_path):
-    print(f"  Skipped income-group figure: run 08_CER_CDI_DII_Indicators.py first "
-          f"(need {os.path.basename(_ig_path)}).")
-else:
-    _ig_df = pd.read_csv(_ig_path)
-    _ig_grp = _ig_df[_ig_df["group"].isin(_IG_GROUPS)].copy()
-    _ig_mwu = _ig_df[_ig_df["group"] == "low_vs_high_MWU"].set_index("indicator")
-
-    # Income band edges (same for every indicator) for the subtitle.
-    _ig_lo_cut = float(_ig_grp.loc[_ig_grp["group"] == "medium", "income_lo"].iloc[0])
-    _ig_hi_cut = float(_ig_grp.loc[_ig_grp["group"] == "high",   "income_lo"].iloc[0])
-
-    fig_ig, axes_ig = plt.subplots(2, 3, figsize=(13.5, 7.6))
-    axes_ig = axes_ig.flatten()
-
-    for _axi, _ind in zip(axes_ig, _IG_ORDER):
-        _sub = _ig_grp[_ig_grp["indicator"] == _ind].set_index("group")
-        _xs  = list(range(len(_IG_GROUPS)))
-        for _xi, _g in zip(_xs, _IG_GROUPS):
-            if _g not in _sub.index:
-                continue
-            _pt = float(_sub.loc[_g, "pooled_aggregate"])
-            _lo = float(_sub.loc[_g, "agg_ci_lo"])
-            _hi = float(_sub.loc[_g, "agg_ci_hi"])
-            _axi.errorbar(
-                _xi, _pt, yerr=[[_pt - _lo], [_hi - _pt]],
-                fmt="o", ms=8, color=_IG_GCOLORS[_g], ecolor=_IG_GCOLORS[_g],
-                elinewidth=2.0, capsize=4, zorder=4,
-            )
-            _axi.text(_xi, _hi, f"{_pt:+.3f}", ha="center", va="bottom",
-                      fontsize=7.5, color=_IG_GCOLORS[_g])
-
-        _axi.axhline(0.0, color="0.6", lw=0.9, ls="--", zorder=1)
-        _axi.set_xticks(_xs)
-        _axi.set_xticklabels([_IG_GLABELS[_g] for _g in _IG_GROUPS], fontsize=9)
-        _axi.set_xlim(-0.45, len(_IG_GROUPS) - 0.55)
-        _axi.set_title(_IG_TITLES[_ind], fontsize=9.5, pad=4)
-        _axi.grid(axis="y", lw=0.4, alpha=0.30, color="gray")
-        _axi.spines[["top", "right"]].set_visible(False)
-        _axi.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:+.3f}"))
-
-        # low-vs-high Mann-Whitney (Holm-adjusted) significance flag, top-left of panel.
-        if _ind in _ig_mwu.index:
-            _pv = float(_ig_mwu.loc[_ind, "mwu_p_holm"])
-            _star = ("***" if _pv < 0.001 else "**" if _pv < 0.01
-                     else "*" if _pv < 0.05 else "n.s.")
-            _plab = "p<0.001" if _pv < 0.001 else f"p={_pv:.3f}"
-            _axi.text(0.97, 0.05, f"low vs high: {_star}\n{_plab}",
-                      transform=_axi.transAxes, ha="right", va="bottom", fontsize=7.5,
-                      color="#222222",
-                      bbox=dict(boxstyle="round,pad=0.28", fc="white",
-                                ec="0.75", alpha=0.9))
-
-    fig_ig.suptitle(
-        "Dynamic coverage-erosion indicators across tract income groups "
-        f"(policy-weighted terciles: low ≤ ${_ig_lo_cut:,.0f} < mid ≤ ${_ig_hi_cut:,.0f} < high)\n"
-        "Points = policy-weighted ratio-of-sums aggregate · whiskers = county-cluster "
-        "bootstrap 95% CI · all indicators signed so positive = erosion",
-        fontsize=10.5, y=1.02,
-    )
-    fig_ig.tight_layout()
-    _ig_out = os.path.join(FIG_DIR, "dyn_indicators_by_income_group.png")
-    fig_ig.savefig(_ig_out, dpi=150, bbox_inches="tight")
-    plt.close(fig_ig)
-    print(f"Saved: {_ig_out}")
-    for _ind in _IG_ORDER:
-        _sub = _ig_grp[_ig_grp["indicator"] == _ind].set_index("group")
-        _vals = "  ".join(
-            f"{_g}={float(_sub.loc[_g, 'pooled_aggregate']):+.4f}"
-            for _g in _IG_GROUPS if _g in _sub.index)
-        _pv = float(_ig_mwu.loc[_ind, "mwu_p_holm"]) if _ind in _ig_mwu.index else float("nan")
-        print(f"  {_ind:<13} {_vals}   low-vs-high Holm p={_pv:.3f}")
-
 
 # %%
 # =============================================================
@@ -2723,7 +2619,7 @@ _leg_fp = [
 ax_fp.legend(handles=_leg_fp, loc="upper left", fontsize=8, frameon=False)
 
 fig_fp.tight_layout()
-_fp_path = os.path.join(FIG_DIR, "fig1_headline_indicators_forest.png")
+_fp_path = os.path.join(FIG_DIR, "sq2I_fig1_headline_indicators_forest.png")
 fig_fp.savefig(_fp_path, dpi=150, bbox_inches="tight")
 plt.close(fig_fp)
 print(f"Saved: {_fp_path}")
@@ -2826,7 +2722,7 @@ ax_wf2.set_title(
 )
 
 fig_wf2.tight_layout()
-_wf2_path = os.path.join(FIG_DIR, "fig2_extensive_intensive_waterfall.png")
+_wf2_path = os.path.join(FIG_DIR, "sq2I_fig2_extensive_intensive_waterfall.png")
 fig_wf2.savefig(_wf2_path, dpi=150, bbox_inches="tight")
 plt.close(fig_wf2)
 print(f"Saved: {_wf2_path}")
@@ -2922,10 +2818,136 @@ _leg3 = [mpatches.Patch(color=_C_ERODE, alpha=0.60, label="eroding  (value > 0)"
 ax3.legend(handles=_leg3, loc="upper left", fontsize=8, frameon=False)
 
 fig3.tight_layout()
-_p3 = os.path.join(FIG_DIR, "fig3_indicator_ridgeline.png")
+_p3 = os.path.join(FIG_DIR, "sq2I_fig3_indicator_ridgeline.png")
 fig3.savefig(_p3, dpi=150, bbox_inches="tight")
 plt.close(fig3)
 print(f"Saved: {_p3}")
+
+
+# %%
+# =============================================================
+# FIGURE 4: geographic distribution of county-level CER — choropleth
+# =============================================================
+# The pipeline carries NO tract geometry (that is why Moran's I in
+# 08_CER_CDI_DII_Indicators.py falls back to a county-block proxy), so this map
+# is drawn at the COUNTY level: CER is re-aggregated to counties as a
+# ratio-of-sums from the tract file's P_y0/P_y1 (identical estimand to CER_agg),
+# and county polygons come from a cached public GeoJSON (Census cartographic
+# boundaries via plotly/datasets; state borders from PublicaMundi). Both are
+# fetched once into data/raw and reused offline thereafter. Diverging RdBu scale
+# centred at 0 (red = erosion), clipped to +/-15% so a handful of extreme
+# policy-GAIN counties do not wash out the map. The whole block is wrapped so an
+# offline run without the cache simply skips this one figure.
+try:
+    import json as _json, ssl as _ssl, urllib.request as _urlreq
+    from matplotlib.collections import PatchCollection as _PatchCollection
+    from matplotlib.colors import TwoSlopeNorm as _TwoSlopeNorm
+
+    _CTY_GJ = os.path.join(RAW_DIR, "geojson-counties-fips.json")
+    _ST_GJ  = os.path.join(RAW_DIR, "us-states.geojson")
+    _NONCONTIG = ("02", "15", "60", "66", "69", "72", "78")  # AK, HI, US territories
+
+    def _fetch_gj(url, path):
+        if not os.path.exists(path):
+            with _urlreq.urlopen(url, timeout=30, context=_ssl.create_default_context()) as _r:
+                open(path, "wb").write(_r.read())
+    _fetch_gj("https://raw.githubusercontent.com/plotly/datasets/master/geojson-counties-fips.json", _CTY_GJ)
+    _fetch_gj("https://raw.githubusercontent.com/PublicaMundi/MappingAPI/master/data/geojson/us-states.json", _ST_GJ)
+
+    # ---- Albers equal-area conic projection (contiguous USA) ----
+    def _albers(lon, lat):
+        lon = np.asarray(lon, float); lat = np.asarray(lat, float)
+        _p1, _p2, _p0, _l0 = np.radians([29.5, 45.5, 23.0, -96.0])
+        _phi = np.radians(lat); _lam = np.radians(lon)
+        _n = (np.sin(_p1) + np.sin(_p2)) / 2.0
+        _C = np.cos(_p1) ** 2 + 2 * _n * np.sin(_p1)
+        _rho0 = np.sqrt(_C - 2 * _n * np.sin(_p0)) / _n
+        _rho = np.sqrt(np.clip(_C - 2 * _n * np.sin(_phi), 0, None)) / _n
+        _theta = _n * (_lam - _l0)
+        return _rho * np.sin(_theta), _rho0 - _rho * np.cos(_theta)
+
+    def _exterior_rings(geom):
+        _t = geom["type"]; _cs = geom["coordinates"]
+        if _t == "Polygon":
+            return [_cs[0]]
+        if _t == "MultiPolygon":
+            return [poly[0] for poly in _cs]
+        return []
+
+    # ---- county CER = ratio-of-sums of the tract policy counts ----
+    _dm = pd.read_csv(os.path.join(_IND_PROC, "dyn_indicators_tract_national.csv"),
+                      usecols=["geo_key", "P_y0", "P_y1"], dtype={"geo_key": str})
+    _dm["geo_key"] = _dm["geo_key"].str.zfill(11)
+    _dm["cty"] = _dm["geo_key"].str[:5]
+    _gc = _dm.groupby("cty").agg(P0=("P_y0", "sum"), P1=("P_y1", "sum"))
+    _gc = _gc[_gc["P0"] > 0]
+    _cer_map = ((_gc["P0"] - _gc["P1"]) / _gc["P0"]).to_dict()
+    _nat_cer = float((_gc["P0"].sum() - _gc["P1"].sum()) / _gc["P0"].sum())
+
+    _LIM4 = 0.15
+    _norm4 = _TwoSlopeNorm(vmin=-_LIM4, vcenter=0.0, vmax=_LIM4)
+    _cmap4 = plt.cm.RdBu_r.copy(); _cmap4.set_bad("#e9e9e9")
+
+    _cgj = _json.load(open(_CTY_GJ, encoding="utf-8"))
+    _patches4, _vals4, _n_shaded4 = [], [], 0
+    for _ft in _cgj["features"]:
+        _fips = str(_ft["id"]).zfill(5)
+        if _fips[:2] in _NONCONTIG:
+            continue
+        _v4 = _cer_map.get(_fips, np.nan)
+        if np.isfinite(_v4):
+            _n_shaded4 += 1
+        for _ring in _exterior_rings(_ft["geometry"]):
+            _xx, _yy = _albers([c[0] for c in _ring], [c[1] for c in _ring])
+            _patches4.append(mpatches.Polygon(np.column_stack([_xx, _yy]), closed=True))
+            _vals4.append(_v4)
+
+    fig4, ax4 = plt.subplots(figsize=(11, 7))
+    _pc4 = _PatchCollection(_patches4, cmap=_cmap4, norm=_norm4,
+                            edgecolor="white", linewidth=0.08)
+    _pc4.set_array(np.array(_vals4, dtype=float))
+    ax4.add_collection(_pc4)
+
+    # state borders on top
+    _sgj = _json.load(open(_ST_GJ, encoding="utf-8"))
+    _skip_states = {"Alaska", "Hawaii", "Puerto Rico"}
+    for _ft in _sgj["features"]:
+        if _ft["properties"].get("name") in _skip_states:
+            continue
+        for _ring in _exterior_rings(_ft["geometry"]):
+            _xx, _yy = _albers([c[0] for c in _ring], [c[1] for c in _ring])
+            ax4.plot(_xx, _yy, color="#4a5560", lw=0.5, zorder=5)
+
+    ax4.autoscale_view(); ax4.set_aspect("equal"); ax4.axis("off")
+
+    _cb4 = fig4.colorbar(_pc4, ax=ax4, orientation="vertical", fraction=0.028,
+                         pad=0.01, extend="both", shrink=0.72)
+    _cb4.set_label("County CER — net share of policies lost, Y0→Y1\n(+ = erosion)", fontsize=9)
+    _cb4.set_ticks([-_LIM4, -_LIM4 / 2, 0, _LIM4 / 2, _LIM4])
+    _cb4.ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v*100:+.0f}%"))
+
+    ax4.set_title(
+        "Geographic distribution of county-level Coverage Erosion Rate (CER)\n"
+        f"{_n_shaded4:,} contiguous-US counties  ·  diverging scale centred at 0, "
+        f"clipped to ±{_LIM4*100:.0f}%  ·  national CER = {_nat_cer*100:+.1f}%",
+        fontsize=11, pad=10)
+    ax4.text(0.5, -0.02,
+             "Grey = no NFIP single-family sample in county.  "
+             "Red counties shed policies; blue counties grew.",
+             transform=ax4.transAxes, ha="center", va="top", fontsize=8, color="#555555")
+    fig4.text(0.5, 0.02,
+              "Source: CER = net share of NFIP policies lost Y0→Y1, from FEMA FIMA NFIP Redacted Policies v2 "
+              "(single-family analysis sample), aggregated to counties as a ratio of sums.  "
+              "County boundaries: U.S. Census Bureau via plotly/datasets;  state boundaries: PublicaMundi MappingAPI.",
+              ha="center", va="bottom", fontsize=6.8, color="#8a8f96")
+
+    fig4.tight_layout()
+    _p4 = os.path.join(FIG_DIR, "sq2I_fig4_cer_choropleth_county.png")
+    fig4.savefig(_p4, dpi=170, bbox_inches="tight")
+    plt.close(fig4)
+    print(f"Saved: {_p4}")
+except Exception as _e4:  # offline / no cache -> skip this one figure, keep the rest
+    print(f"Skipped Figure 4 (county CER choropleth): {type(_e4).__name__}: {_e4}")
 
 
 # %%
@@ -3018,10 +3040,104 @@ ax5.set_title(
     fontsize=10.5, pad=10)
 
 fig5.tight_layout()
-_p5 = os.path.join(FIG_DIR, "fig5_indicators_by_income_tercile.png")
+_p5 = os.path.join(FIG_DIR, "sq2I_fig5_indicators_by_income_tercile.png")
 fig5.savefig(_p5, dpi=150, bbox_inches="tight")
 plt.close(fig5)
 print(f"Saved: {_p5}")
+
+
+# %%
+# =============================================================
+# FIGURE: cumulated coverage/deductible levels by income tercile, 2023 vs 2024
+# =============================================================
+# Six CUMULATED (group-wide summed) magnitudes from 08_CER_CDI_DII_Indicators.py's
+# Step I3b (dyn_income_levels_{scope}.csv): policies in force, total coverage $, and
+# total building / contents / combined deductible $, plus the contents take-up share.
+# 2x3 small-multiples; each panel is one metric with grouped bars for the low/medium/
+# high income terciles in Y0 vs Y1, the Y0->Y1 % change annotated above each tercile.
+# Axes are independent (the metrics span a count, $ billions and a share) and start at
+# zero, so the bars show the true cumulated level; the year-over-year move is modest, so
+# the % label carries the change. Terciles = policy-weighted national median-household-
+# income cuts; the pooled "ALL" totals live in the CSV, not the plot (they would dwarf a
+# single tercile). Depends on 08_ having been run with SCOPE = "NATIONAL".
+
+_INC_LEVELS_SCOPE = "national"   # matches _scope_tag() for SCOPE="NATIONAL" in 08_
+_proc_dir_lvl = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+_inc_lvl_path = os.path.join(_proc_dir_lvl, f"dyn_income_levels_{_INC_LEVELS_SCOPE}.csv")
+
+if not os.path.exists(_inc_lvl_path):
+    print(f"Skipped income-level figure: {_inc_lvl_path} not found "
+          f"(run 08_CER_CDI_DII_Indicators.py first).")
+else:
+    _lvl = pd.read_csv(_inc_lvl_path).set_index("group")
+
+    _Y0, _Y1 = min(YEARS), max(YEARS)
+    _LVL_YEAR_COLORS = {"y0": "steelblue", "y1": "darkorange"}
+    _LVL_GROUPS = ["low", "medium", "high"]
+
+    # (csv key, panel title, divisor, y-axis unit label, per-bar value format)
+    _LVL_PANELS = [
+        ("n_policies",     "Policies in force",           1e6,  "millions",   "{:.2f}M"),
+        ("total_coverage", "Total coverage",              1e9,  "USD billions", "${:.0f}B"),
+        ("building_ded",   "Building deductible (total)", 1e9,  "USD billions", "${:.2f}B"),
+        ("contents_ded",   "Contents deductible (total)", 1e9,  "USD billions", "${:.2f}B"),
+        ("combined_ded",   "Combined deductible (total)", 1e9,  "USD billions", "${:.2f}B"),
+        ("share_contents", "Contents take-up share",      0.01, "%",          "{:.1f}%"),
+    ]
+
+    fig, axes = plt.subplots(2, 3, figsize=(15, 8.5))
+    _x  = np.arange(len(_LVL_GROUPS))
+    _bw = 0.38
+
+    for ax, (key, title, scale, unit, vfmt) in zip(axes.flat, _LVL_PANELS):
+        y0 = np.array([_lvl.loc[g, f"{key}_y0"] for g in _LVL_GROUPS], dtype=float) / scale
+        y1 = np.array([_lvl.loc[g, f"{key}_y1"] for g in _LVL_GROUPS], dtype=float) / scale
+
+        ax.bar(_x - _bw / 2, y0, _bw, label=str(_Y0), color=_LVL_YEAR_COLORS["y0"], alpha=0.90)
+        ax.bar(_x + _bw / 2, y1, _bw, label=str(_Y1), color=_LVL_YEAR_COLORS["y1"], alpha=0.90)
+
+        for xi, g in enumerate(_LVL_GROUPS):
+            v0 = float(_lvl.loc[g, f"{key}_y0"])
+            v1 = float(_lvl.loc[g, f"{key}_y1"])
+            pct = (v1 - v0) / v0 * 100 if v0 else float("nan")
+            top = max(y0[xi], y1[xi])
+            # Y1 value labelled on its bar (rotated, so it never collides with the Y0
+            # bar), and the Y0->Y1 % change centred above the tercile pair.
+            ax.text(xi + _bw / 2, y1[xi], " " + vfmt.format(y1[xi]), rotation=90,
+                    ha="center", va="bottom", fontsize=7, color="#4d4d4d")
+            if np.isfinite(pct):
+                ax.text(xi, top, f"{pct:+.1f}%", ha="center", va="bottom",
+                        fontsize=9, fontweight="bold", color="#333333",
+                        transform=ax.transData)
+
+        ax.set_title(title, fontsize=11)
+        ax.set_xticks(_x)
+        ax.set_xticklabels([g.capitalize() for g in _LVL_GROUPS])
+        ax.set_ylabel(unit)
+        ax.margins(y=0.20)
+        ax.grid(axis="y", alpha=0.25)
+
+    handles, labels = axes.flat[0].get_legend_handles_labels()
+    fig.legend(handles, labels, title="Analysis year", loc="upper right",
+               bbox_to_anchor=(0.995, 0.995), frameon=True)
+    fig.suptitle(
+        "Cumulated coverage & deductible levels by income tercile, "
+        f"{_Y0} vs {_Y1}\n"
+        "(group-wide sums over the CER/baseline tract sample; % = Y0->Y1 change)",
+        y=1.0,
+    )
+    fig.text(0.5, -0.01,
+             "Source: dyn_income_levels_national.csv (08_CER_CDI_DII_Indicators.py, Step I3b).  "
+             "Income terciles = policy-weighted national cuts of tract median household income (ACS B19013).  "
+             "Dollar/count metrics are cumulated group totals; contents take-up is n_contents / n_policies.",
+             ha="center", va="top", fontsize=7.2, color="#8a8f96")
+    fig.tight_layout(rect=[0, 0.02, 1, 0.97])
+
+    output_path = os.path.join(FIG_DIR, "sq2I_dyn_income_levels_by_tercile.png")
+    fig.savefig(output_path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+    print(f"Saved: {output_path}")
 
 
 # %%
@@ -3150,10 +3266,406 @@ axL6.tick_params(labelsize=9)
 axL6.spines[["top", "right", "left"]].set_visible(False)
 axL6.margins(x=0.01)
 
-_p6 = os.path.join(FIG_DIR, "fig6_spec_curve_CER.png")
+_p6 = os.path.join(FIG_DIR, "sq2I_fig6_spec_curve_CER.png")
 fig6.savefig(_p6, dpi=160, bbox_inches="tight")
 plt.close(fig6)
 print(f"Saved: {_p6}")
+
+
+# %%
+# =============================================================
+# FIGURE 7: where LOW-INCOME coverage grew fastest — top-10 states by
+#           most-negative pooled low-income CDI (highlighted US map)
+# =============================================================
+# CDI (Coverage Decline Index) is signed so that POSITIVE = coverage decline;
+# a NEGATIVE CDI therefore means mean $-coverage-per-policy GREW. This map
+# highlights the ten states with the most negative pooled low-income CDI — i.e.
+# where low-income coverage grew fastest — on a contiguous-US base. Non-highlighted
+# states are drawn light grey; the ten are shaded on a sequential green scale
+# (darker green = faster growth = more negative CDI) and labelled with the state
+# code and its CDI. Geometry (state polygons + Albers conic) matches Figure 4.
+# Values are the pooled low-income (bottom county income-tercile) CDI ranking
+# produced by 08_CER_CDI_DII_Indicators.py; hard-coded here as the reported
+# top-10 table so the figure is reproducible without re-running the ranking.
+try:
+    import json as _json7, ssl as _ssl7, urllib.request as _urlreq7
+    from matplotlib.collections import PatchCollection as _PatchCollection7
+    from matplotlib.colors import Normalize as _Normalize7
+
+    _ST_GJ7 = os.path.join(RAW_DIR, "us-states.geojson")
+    if not os.path.exists(_ST_GJ7):
+        with _urlreq7.urlopen(
+            "https://raw.githubusercontent.com/PublicaMundi/MappingAPI/master/data/geojson/us-states.json",
+            timeout=30, context=_ssl7.create_default_context()) as _r7:
+            open(_ST_GJ7, "wb").write(_r7.read())
+
+    def _albers7(lon, lat):
+        lon = np.asarray(lon, float); lat = np.asarray(lat, float)
+        _p1, _p2, _p0, _l0 = np.radians([29.5, 45.5, 23.0, -96.0])
+        _phi = np.radians(lat); _lam = np.radians(lon)
+        _n = (np.sin(_p1) + np.sin(_p2)) / 2.0
+        _C = np.cos(_p1) ** 2 + 2 * _n * np.sin(_p1)
+        _rho0 = np.sqrt(_C - 2 * _n * np.sin(_p0)) / _n
+        _rho = np.sqrt(np.clip(_C - 2 * _n * np.sin(_phi), 0, None)) / _n
+        _theta = _n * (_lam - _l0)
+        return _rho * np.sin(_theta), _rho0 - _rho * np.cos(_theta)
+
+    def _rings7(geom):
+        _t = geom["type"]; _cs = geom["coordinates"]
+        if _t == "Polygon":
+            return [_cs[0]]
+        if _t == "MultiPolygon":
+            return [poly[0] for poly in _cs]
+        return []
+
+    # (state code, full name, pooled low-income CDI, P_y0, n_tracts) — top 10,
+    # most negative CDI = fastest low-income coverage GROWTH, pooled.
+    _TOP10_CDI = [
+        ("NM", "New Mexico",   -0.0646,  9152.9454, 143),
+        ("ND", "North Dakota", -0.0397,  2717.7474,  44),
+        ("OH", "Ohio",         -0.0373, 14143.0614, 387),
+        ("WI", "Wisconsin",    -0.0368,  3932.9187, 115),
+        ("MI", "Michigan",     -0.0318, 11695.2410, 222),
+        ("NE", "Nebraska",     -0.0315,  3675.9930,  72),
+        ("IN", "Indiana",      -0.0265, 11471.6196, 319),
+        ("VT", "Vermont",      -0.0252,  1120.5158,  49),
+        ("KS", "Kansas",       -0.0249,  4283.5299, 132),
+        ("MO", "Missouri",     -0.0246,  9138.3952, 228),
+    ]
+    _cdi_by_name = {name: cdi for _, name, cdi, _, _ in _TOP10_CDI}
+    _ab_by_name  = {name: ab  for ab, name, _, _, _ in _TOP10_CDI}
+
+    _skip7 = {"Alaska", "Hawaii", "Puerto Rico"}
+    _vals7 = [cdi for _, _, cdi, _, _ in _TOP10_CDI]
+    _vmin7, _vmax7 = min(_vals7), max(_vals7)          # most negative .. least negative
+    _norm7 = _Normalize7(vmin=_vmin7, vmax=_vmax7)
+    # darker green = MORE negative CDI = faster growth (Greens_r maps 0->dark, 1->light)
+    _cmap7 = plt.cm.Greens_r
+
+    _sgj7 = _json7.load(open(_ST_GJ7, encoding="utf-8"))
+    fig7, ax7 = plt.subplots(figsize=(12, 7.4))
+
+    _hi_patches7, _hi_vals7, _centroids7 = [], [], []
+    for _ft in _sgj7["features"]:
+        _nm = _ft["properties"].get("name")
+        if _nm in _skip7:
+            continue
+        _is_hi = _nm in _cdi_by_name
+        _biggest, _biggest_area = None, -1.0
+        for _ring in _rings7(_ft["geometry"]):
+            _xx, _yy = _albers7([c[0] for c in _ring], [c[1] for c in _ring])
+            _poly_xy = np.column_stack([_xx, _yy])
+            if _is_hi:
+                _hi_patches7.append(mpatches.Polygon(_poly_xy, closed=True))
+                _hi_vals7.append(_cdi_by_name[_nm])
+                # shoelace area to pick the largest ring for label placement
+                _a = 0.5 * abs(np.dot(_xx, np.roll(_yy, 1)) - np.dot(_yy, np.roll(_xx, 1)))
+                if _a > _biggest_area:
+                    _biggest_area, _biggest = _a, (_xx.mean(), _yy.mean())
+            else:
+                ax7.add_patch(mpatches.Polygon(
+                    _poly_xy, closed=True, facecolor="#ececec",
+                    edgecolor="white", linewidth=0.4, zorder=1))
+        if _is_hi and _biggest is not None:
+            _centroids7.append((_nm, _biggest[0], _biggest[1]))
+
+    _pc7 = _PatchCollection7(_hi_patches7, cmap=_cmap7, norm=_norm7,
+                             edgecolor="white", linewidth=0.5, zorder=3)
+    _pc7.set_array(np.array(_hi_vals7, dtype=float))
+    ax7.add_collection(_pc7)
+
+    # per-state labels: code above, CDI below, at the largest-ring centroid
+    for _nm, _cx, _cy in _centroids7:
+        _cdi = _cdi_by_name[_nm]
+        _txtcol = "white" if _norm7(_cdi) < 0.45 else "#14532d"   # readable on dark/light green
+        ax7.annotate(
+            f"{_ab_by_name[_nm]}\n{_cdi:+.3f}",
+            xy=(_cx, _cy), ha="center", va="center", zorder=6,
+            fontsize=8.5, fontweight="bold", color=_txtcol, linespacing=1.05)
+
+    ax7.autoscale_view(); ax7.set_aspect("equal"); ax7.axis("off")
+
+    _cb7 = fig7.colorbar(_pc7, ax=ax7, orientation="vertical", fraction=0.026,
+                         pad=0.01, shrink=0.66)
+    _cb7.set_label("Pooled low-income CDI  (− = coverage grew)", fontsize=9)
+    _cb7.ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:+.3f}"))
+    _cb7.ax.invert_yaxis()   # darkest (most negative) at the top
+
+    ax7.set_title(
+        "Where low-income NFIP coverage grew fastest\n"
+        "ten states with the most negative pooled low-income CDI  ·  "
+        f"darker green = faster growth  ·  range {_vmin7:+.3f} (NM) to {_vmax7:+.3f} (MO)",
+        fontsize=11.5, pad=10)
+    ax7.text(0.5, -0.02,
+             "Grey = not in the top-10.  CDI < 0 means mean $-coverage-per-policy rose Y0→Y1 for "
+             "low-income (bottom county income-tercile) tracts.",
+             transform=ax7.transAxes, ha="center", va="top", fontsize=8, color="#555555")
+    fig7.text(0.5, 0.02,
+              "Source: pooled low-income Coverage Decline Index (CDI) by state, "
+              "src/08_CER_CDI_DII_Indicators.py (FEMA FIMA NFIP Redacted Policies v2, single-family analysis sample).  "
+              "State boundaries: PublicaMundi MappingAPI.",
+              ha="center", va="bottom", fontsize=6.8, color="#8a8f96")
+
+    fig7.tight_layout()
+    _p7 = os.path.join(FIG_DIR, "sq2I_fig7_lowincome_cdi_top10_states_map.png")
+    fig7.savefig(_p7, dpi=170, bbox_inches="tight")
+    plt.close(fig7)
+    print(f"Saved: {_p7}")
+except Exception as _e7:  # offline / no cache -> skip this one figure, keep the rest
+    print(f"Skipped Figure 7 (low-income CDI top-10 states map): {type(_e7).__name__}: {_e7}")
+
+
+# %%
+# =============================================================
+# FIGURE 8: building vs. contents coverage direction — 3x3 concordance
+#           matrix (annotated heatmap with marginal bars)
+# =============================================================
+# The faithful, un-aggregated cross-tabulation behind the low-income CDI story
+# (low_income_cdi_focus() in 10_SQ2_indicators.py -> dyn_lowinc_cdi_summary_national.csv).
+# For each of the 14,690 low-income tracts we classify BOTH margins of coverage-
+# per-policy change Y0->Y1 as grew / flat / thinned (sign convention everywhere:
+# CDI < 0 = grew, |CDI| <= eps = flat, CDI > 0 = thinned) and count the joint cells.
+# Building on rows, contents on columns, BOTH axes ordered grew->flat->thinned, so the
+# main diagonal reads "both margins move the same way (concordant)". Colour = share of
+# all tracts (linear, faithful -- nothing rescaled); every cell is labelled with its raw
+# count AND %, so the small flat cells never disappear. Marginal bars carry the row/column
+# totals. The asymmetry the diagonal hides -- building grew while contents thinned (top-
+# right) vs the reverse (bottom-left) -- is exactly the kind of thinking error a bare
+# summary invites, so we make all nine cells and both margins simultaneously visible.
+try:
+    _cm = pd.read_csv(
+        os.path.join(_IND_PROC, "dyn_lowinc_cdi_summary_national.csv"), nrows=1
+    ).iloc[0]
+    _DIRS_CM = ["grew", "flat", "thinned"]
+    _n_cm = int(_cm["bc_n_tracts"])
+    if _n_cm <= 0:
+        raise ValueError("bc_n_tracts is zero -- no concordance table to plot")
+
+    # M[i, j] = # tracts with building=_DIRS[i] AND contents=_DIRS[j]
+    _M = np.array(
+        [[int(_cm[f"bc_bldg_{_b}_cont_{_c}"]) for _c in _DIRS_CM] for _b in _DIRS_CM],
+        dtype=float,
+    )
+    _row_marg = np.array([int(_cm[f"bc_bldg_{_b}"]) for _b in _DIRS_CM], dtype=float)  # building
+    _col_marg = np.array([int(_cm[f"bc_cont_{_c}"]) for _c in _DIRS_CM], dtype=float)  # contents
+    _share = _M / _n_cm
+    _vmax_cm = float(_share.max())
+
+    _concord = float(np.trace(_M))                 # diagonal: both margins move together
+    _concord_sh = _concord / _n_cm
+    _bg_ct = int(_M[0, 2])                         # building grew, contents thinned
+    _bt_cg = int(_M[2, 0])                         # building thinned, contents grew
+
+    _C_DIAG = "#333333"    # diagonal (concordant) cell outline
+    _C_BAR  = "#8a97a3"    # marginal bars
+    _cmap_cm = plt.get_cmap("GnBu")
+    _norm_cm = mcolors.Normalize(vmin=0.0, vmax=_vmax_cm)
+
+    fig_cm = plt.figure(figsize=(8.4, 7.6))
+    _gs_cm = fig_cm.add_gridspec(
+        2, 2, width_ratios=[6.0, 1.25], height_ratios=[1.25, 6.0],
+        wspace=0.05, hspace=0.05,
+    )
+    ax_heat  = fig_cm.add_subplot(_gs_cm[1, 0])
+    ax_top   = fig_cm.add_subplot(_gs_cm[0, 0], sharex=ax_heat)   # contents column margins
+    ax_right = fig_cm.add_subplot(_gs_cm[1, 1], sharey=ax_heat)   # building row margins
+    ax_corn  = fig_cm.add_subplot(_gs_cm[0, 1])
+    ax_corn.axis("off")
+
+    # ---- central heatmap (origin upper: row 0 = grew at the top) ----
+    im_cm = ax_heat.imshow(_share, cmap=_cmap_cm, norm=_norm_cm, aspect="auto")
+    ax_heat.set_xticks(range(3)); ax_heat.set_xticklabels(_DIRS_CM, fontsize=10)
+    ax_heat.set_yticks(range(3)); ax_heat.set_yticklabels(_DIRS_CM, fontsize=10)
+    ax_heat.set_xlabel("Contents coverage-per-policy, Y0→Y1", fontsize=9.5)
+    ax_heat.set_ylabel("Building coverage-per-policy, Y0→Y1", fontsize=9.5)
+    ax_heat.tick_params(length=0)
+    for _sp in ax_heat.spines.values():
+        _sp.set_visible(False)
+
+    # count + % in every cell; text colour flips on dark cells so labels stay legible
+    for _i in range(3):
+        for _j in range(3):
+            _cnt = int(_M[_i, _j]); _sh = _share[_i, _j]
+            _txt_col = "white" if _sh > 0.55 * _vmax_cm else "#1a1f24"
+            ax_heat.text(_j, _i, f"{_cnt:,}\n{_sh:.1%}", ha="center", va="center",
+                         fontsize=11, color=_txt_col,
+                         fontweight="bold" if _i == _j else "normal", zorder=4)
+    # outline the diagonal: "these tracts' margins move together"
+    for _d in range(3):
+        ax_heat.add_patch(mpatches.Rectangle(
+            (_d - 0.5, _d - 0.5), 1, 1, fill=False,
+            edgecolor=_C_DIAG, lw=2.2, zorder=5))
+
+    # ---- top marginal bars: contents totals (aligned to heatmap columns) ----
+    ax_top.bar(range(3), _col_marg, width=0.72, color=_C_BAR, zorder=3)
+    ax_top.set_ylim(0, _col_marg.max() * 1.28)
+    for _j in range(3):
+        ax_top.text(_j, _col_marg[_j], f"{int(_col_marg[_j]):,}\n{_col_marg[_j]/_n_cm:.0%}",
+                    ha="center", va="bottom", fontsize=8, color="#4a545d")
+    ax_top.tick_params(labelbottom=False, length=0)
+    ax_top.set_yticks([])
+    for _sp in ax_top.spines.values():
+        _sp.set_visible(False)
+
+    # ---- right marginal bars: building totals (aligned to heatmap rows) ----
+    ax_right.barh(range(3), _row_marg, height=0.72, color=_C_BAR, zorder=3)
+    ax_right.set_xlim(0, _row_marg.max() * 1.34)
+    for _i in range(3):
+        ax_right.text(_row_marg[_i], _i, f"  {int(_row_marg[_i]):,} ({_row_marg[_i]/_n_cm:.0%})",
+                      ha="left", va="center", fontsize=8, color="#4a545d")
+    ax_right.tick_params(labelleft=False, length=0)
+    ax_right.set_xticks([])
+    for _sp in ax_right.spines.values():
+        _sp.set_visible(False)
+
+    # ---- corner: compact colourbar + the diagonal legend ----
+    _cax = ax_corn.inset_axes([0.10, 0.30, 0.80, 0.16])
+    _cbar = fig_cm.colorbar(im_cm, cax=_cax, orientation="horizontal")
+    _cbar.set_label("share of all tracts", fontsize=7.5)
+    _cbar.ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0%}"))
+    _cbar.ax.tick_params(labelsize=7, length=2)
+    ax_corn.plot([], [])  # keep the axis alive for the inset
+    ax_corn.text(0.5, 0.86, "■ diagonal = margins move together", ha="center", va="top",
+                 fontsize=7.5, color=_C_DIAG, transform=ax_corn.transAxes, fontweight="bold")
+
+    fig_cm.suptitle(
+        "Building vs. contents coverage-per-policy: joint direction across "
+        f"{_n_cm:,} low-income tracts",
+        fontsize=12, y=0.985,
+    )
+    fig_cm.text(
+        0.5, 0.928,
+        f"Diagonal (concordant) = {int(_concord):,} tracts ({_concord_sh:.0%}) move the same way  ·  "
+        f"off-diagonal = the two margins diverge",
+        ha="center", va="top", fontsize=9, color="#4a545d",
+    )
+    # spell out the asymmetry the marginals alone would hide
+    fig_cm.text(
+        0.5, 0.045,
+        f"Asymmetry: building GREW while contents THINNED in {_bg_ct:,} tracts, but the reverse "
+        f"(building thinned, contents grew) in only {_bt_cg:,}.\n"
+        "Source: dyn_lowinc_cdi_summary_national.csv (10_SQ2_indicators.py, low-income tercile, "
+        "CDI sign: <0 grew, |·|≤eps flat, >0 thinned).",
+        ha="center", va="top", fontsize=7.2, color="#8a8f96",
+    )
+
+    fig_cm.subplots_adjust(left=0.11, right=0.97, top=0.90, bottom=0.11)
+    _p8 = os.path.join(FIG_DIR, "sq2I_fig8_bldg_contents_concordance_matrix.png")
+    fig_cm.savefig(_p8, dpi=170, bbox_inches="tight")
+    plt.close(fig_cm)
+    print(f"Saved: {_p8}")
+except Exception as _e8:
+    print(f"Skipped Figure 8 (building-vs-contents concordance matrix): {type(_e8).__name__}: {_e8}")
+
+
+# %%
+#############################################################
+# SECTION 6 — DYNAMIC CER/CDI/DII INDICATORS
+#############################################################
+
+# %%
+# =============================================================
+# FIGURE: dynamic indicators across income groups (low/medium/high)
+# =============================================================
+# Small-multiples of the six coverage-erosion indicators (CER, CDI, DII_building,
+# DII_contents, DII_combined, CTU) across the low/medium/high income-tercile groups
+# from 08_CER_CDI_DII_Indicators.py Step I3 (dyn_income_group_{scope}.csv). Each panel
+# shows the group's POLICY-WEIGHTED ratio-of-sums aggregate with its county-cluster
+# bootstrap 95% CI; a low-vs-high Mann-Whitney significance flag (Holm-corrected across
+# the six indicators) is annotated. All indicators are signed "positive = adverse /
+# erosion", so a downward low->high slope = erosion concentrated in low-income tracts.
+# Skips cleanly if 08 has not been run with the income split.
+
+_IG_SCOPE     = "national"          # headline scope tag (matches 08's SCOPE=NATIONAL)
+_PROC_DIR_IG  = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+_ig_path      = os.path.join(_PROC_DIR_IG, f"dyn_income_group_{_IG_SCOPE}.csv")
+
+_IG_ORDER   = ["CER", "CDI", "DII_building", "DII_contents", "DII_combined", "CTU"]
+_IG_TITLES  = {
+    "CER":          "CER — policy erosion",
+    "CDI":          "CDI — coverage decline",
+    "DII_building": "DII$_{bldg}$ — building deductible ↑",
+    "DII_contents": "DII$_{cont}$ — contents deductible ↑",
+    "DII_combined": "DII$_{comb}$ — total deductible ↑",
+    "CTU":          "CTU — contents take-up fall",
+}
+_IG_GROUPS  = ["low", "medium", "high"]
+_IG_GLABELS = {"low": "Low", "medium": "Mid", "high": "High"}
+# Sequential: low income = deepest red (most adverse if the gradient is negative-sloped).
+_IG_GCOLORS = {"low": "#b2182b", "medium": "#ef8a62", "high": "#2166ac"}
+
+if not os.path.exists(_ig_path):
+    print(f"  Skipped income-group figure: run 08_CER_CDI_DII_Indicators.py first "
+          f"(need {os.path.basename(_ig_path)}).")
+else:
+    _ig_df = pd.read_csv(_ig_path)
+    _ig_grp = _ig_df[_ig_df["group"].isin(_IG_GROUPS)].copy()
+    _ig_mwu = _ig_df[_ig_df["group"] == "low_vs_high_MWU"].set_index("indicator")
+
+    # Income band edges (same for every indicator) for the subtitle.
+    _ig_lo_cut = float(_ig_grp.loc[_ig_grp["group"] == "medium", "income_lo"].iloc[0])
+    _ig_hi_cut = float(_ig_grp.loc[_ig_grp["group"] == "high",   "income_lo"].iloc[0])
+
+    fig_ig, axes_ig = plt.subplots(2, 3, figsize=(13.5, 7.6))
+    axes_ig = axes_ig.flatten()
+
+    for _axi, _ind in zip(axes_ig, _IG_ORDER):
+        _sub = _ig_grp[_ig_grp["indicator"] == _ind].set_index("group")
+        _xs  = list(range(len(_IG_GROUPS)))
+        for _xi, _g in zip(_xs, _IG_GROUPS):
+            if _g not in _sub.index:
+                continue
+            _pt = float(_sub.loc[_g, "pooled_aggregate"])
+            _lo = float(_sub.loc[_g, "agg_ci_lo"])
+            _hi = float(_sub.loc[_g, "agg_ci_hi"])
+            _axi.errorbar(
+                _xi, _pt, yerr=[[_pt - _lo], [_hi - _pt]],
+                fmt="o", ms=8, color=_IG_GCOLORS[_g], ecolor=_IG_GCOLORS[_g],
+                elinewidth=2.0, capsize=4, zorder=4,
+            )
+            _axi.text(_xi, _hi, f"{_pt:+.3f}", ha="center", va="bottom",
+                      fontsize=7.5, color=_IG_GCOLORS[_g])
+
+        _axi.axhline(0.0, color="0.6", lw=0.9, ls="--", zorder=1)
+        _axi.set_xticks(_xs)
+        _axi.set_xticklabels([_IG_GLABELS[_g] for _g in _IG_GROUPS], fontsize=9)
+        _axi.set_xlim(-0.45, len(_IG_GROUPS) - 0.55)
+        _axi.set_title(_IG_TITLES[_ind], fontsize=9.5, pad=4)
+        _axi.grid(axis="y", lw=0.4, alpha=0.30, color="gray")
+        _axi.spines[["top", "right"]].set_visible(False)
+        _axi.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:+.3f}"))
+
+        # low-vs-high Mann-Whitney (Holm-adjusted) significance flag, top-left of panel.
+        if _ind in _ig_mwu.index:
+            _pv = float(_ig_mwu.loc[_ind, "mwu_p_holm"])
+            _star = ("***" if _pv < 0.001 else "**" if _pv < 0.01
+                     else "*" if _pv < 0.05 else "n.s.")
+            _plab = "p<0.001" if _pv < 0.001 else f"p={_pv:.3f}"
+            _axi.text(0.97, 0.05, f"low vs high: {_star}\n{_plab}",
+                      transform=_axi.transAxes, ha="right", va="bottom", fontsize=7.5,
+                      color="#222222",
+                      bbox=dict(boxstyle="round,pad=0.28", fc="white",
+                                ec="0.75", alpha=0.9))
+
+    fig_ig.suptitle(
+        "Dynamic coverage-erosion indicators across tract income groups "
+        f"(policy-weighted terciles: low ≤ ${_ig_lo_cut:,.0f} < mid ≤ ${_ig_hi_cut:,.0f} < high)\n"
+        "Points = policy-weighted ratio-of-sums aggregate · whiskers = county-cluster "
+        "bootstrap 95% CI · all indicators signed so positive = erosion",
+        fontsize=10.5, y=1.02,
+    )
+    fig_ig.tight_layout()
+    _ig_out = os.path.join(FIG_DIR, "dyn_indicators_by_income_group.png")
+    fig_ig.savefig(_ig_out, dpi=150, bbox_inches="tight")
+    plt.close(fig_ig)
+    print(f"Saved: {_ig_out}")
+    for _ind in _IG_ORDER:
+        _sub = _ig_grp[_ig_grp["indicator"] == _ind].set_index("group")
+        _vals = "  ".join(
+            f"{_g}={float(_sub.loc[_g, 'pooled_aggregate']):+.4f}"
+            for _g in _IG_GROUPS if _g in _sub.index)
+        _pv = float(_ig_mwu.loc[_ind, "mwu_p_holm"]) if _ind in _ig_mwu.index else float("nan")
+        print(f"  {_ind:<13} {_vals}   low-vs-high Holm p={_pv:.3f}")
 
 
 # %%
@@ -3226,100 +3738,6 @@ _p12 = os.path.join(FIG_DIR, "fig12_hbs_equity_decomposition.png")
 fig12.savefig(_p12, dpi=150, bbox_inches="tight")
 plt.close(fig12)
 print(f"Saved: {_p12}")
-
-
-# %%
-# =============================================================
-# FIGURE: cumulated coverage/deductible levels by income tercile, 2023 vs 2024
-# =============================================================
-# Six CUMULATED (group-wide summed) magnitudes from 08_CER_CDI_DII_Indicators.py's
-# Step I3b (dyn_income_levels_{scope}.csv): policies in force, total coverage $, and
-# total building / contents / combined deductible $, plus the contents take-up share.
-# 2x3 small-multiples; each panel is one metric with grouped bars for the low/medium/
-# high income terciles in Y0 vs Y1, the Y0->Y1 % change annotated above each tercile.
-# Axes are independent (the metrics span a count, $ billions and a share) and start at
-# zero, so the bars show the true cumulated level; the year-over-year move is modest, so
-# the % label carries the change. Terciles = policy-weighted national median-household-
-# income cuts; the pooled "ALL" totals live in the CSV, not the plot (they would dwarf a
-# single tercile). Depends on 08_ having been run with SCOPE = "NATIONAL".
-
-_INC_LEVELS_SCOPE = "national"   # matches _scope_tag() for SCOPE="NATIONAL" in 08_
-_proc_dir_lvl = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
-_inc_lvl_path = os.path.join(_proc_dir_lvl, f"dyn_income_levels_{_INC_LEVELS_SCOPE}.csv")
-
-if not os.path.exists(_inc_lvl_path):
-    print(f"Skipped income-level figure: {_inc_lvl_path} not found "
-          f"(run 08_CER_CDI_DII_Indicators.py first).")
-else:
-    _lvl = pd.read_csv(_inc_lvl_path).set_index("group")
-
-    _Y0, _Y1 = min(YEARS), max(YEARS)
-    _LVL_YEAR_COLORS = {"y0": "steelblue", "y1": "darkorange"}
-    _LVL_GROUPS = ["low", "medium", "high"]
-
-    # (csv key, panel title, divisor, y-axis unit label, per-bar value format)
-    _LVL_PANELS = [
-        ("n_policies",     "Policies in force",           1e6,  "millions",   "{:.2f}M"),
-        ("total_coverage", "Total coverage",              1e9,  "USD billions", "${:.0f}B"),
-        ("building_ded",   "Building deductible (total)", 1e9,  "USD billions", "${:.2f}B"),
-        ("contents_ded",   "Contents deductible (total)", 1e9,  "USD billions", "${:.2f}B"),
-        ("combined_ded",   "Combined deductible (total)", 1e9,  "USD billions", "${:.2f}B"),
-        ("share_contents", "Contents take-up share",      0.01, "%",          "{:.1f}%"),
-    ]
-
-    fig, axes = plt.subplots(2, 3, figsize=(15, 8.5))
-    _x  = np.arange(len(_LVL_GROUPS))
-    _bw = 0.38
-
-    for ax, (key, title, scale, unit, vfmt) in zip(axes.flat, _LVL_PANELS):
-        y0 = np.array([_lvl.loc[g, f"{key}_y0"] for g in _LVL_GROUPS], dtype=float) / scale
-        y1 = np.array([_lvl.loc[g, f"{key}_y1"] for g in _LVL_GROUPS], dtype=float) / scale
-
-        ax.bar(_x - _bw / 2, y0, _bw, label=str(_Y0), color=_LVL_YEAR_COLORS["y0"], alpha=0.90)
-        ax.bar(_x + _bw / 2, y1, _bw, label=str(_Y1), color=_LVL_YEAR_COLORS["y1"], alpha=0.90)
-
-        for xi, g in enumerate(_LVL_GROUPS):
-            v0 = float(_lvl.loc[g, f"{key}_y0"])
-            v1 = float(_lvl.loc[g, f"{key}_y1"])
-            pct = (v1 - v0) / v0 * 100 if v0 else float("nan")
-            top = max(y0[xi], y1[xi])
-            # Y1 value labelled on its bar (rotated, so it never collides with the Y0
-            # bar), and the Y0->Y1 % change centred above the tercile pair.
-            ax.text(xi + _bw / 2, y1[xi], " " + vfmt.format(y1[xi]), rotation=90,
-                    ha="center", va="bottom", fontsize=7, color="#4d4d4d")
-            if np.isfinite(pct):
-                ax.text(xi, top, f"{pct:+.1f}%", ha="center", va="bottom",
-                        fontsize=9, fontweight="bold", color="#333333",
-                        transform=ax.transData)
-
-        ax.set_title(title, fontsize=11)
-        ax.set_xticks(_x)
-        ax.set_xticklabels([g.capitalize() for g in _LVL_GROUPS])
-        ax.set_ylabel(unit)
-        ax.margins(y=0.20)
-        ax.grid(axis="y", alpha=0.25)
-
-    handles, labels = axes.flat[0].get_legend_handles_labels()
-    fig.legend(handles, labels, title="Analysis year", loc="upper right",
-               bbox_to_anchor=(0.995, 0.995), frameon=True)
-    fig.suptitle(
-        "Cumulated coverage & deductible levels by income tercile, "
-        f"{_Y0} vs {_Y1}\n"
-        "(group-wide sums over the CER/baseline tract sample; % = Y0->Y1 change)",
-        y=1.0,
-    )
-    fig.text(0.5, -0.01,
-             "Source: dyn_income_levels_national.csv (08_CER_CDI_DII_Indicators.py, Step I3b).  "
-             "Income terciles = policy-weighted national cuts of tract median household income (ACS B19013).  "
-             "Dollar/count metrics are cumulated group totals; contents take-up is n_contents / n_policies.",
-             ha="center", va="top", fontsize=7.2, color="#8a8f96")
-    fig.tight_layout(rect=[0, 0.02, 1, 0.97])
-
-    output_path = os.path.join(FIG_DIR, "dyn_income_levels_by_tercile.png")
-    fig.savefig(output_path, dpi=150, bbox_inches="tight")
-    plt.close(fig)
-
-    print(f"Saved: {output_path}")
 
 
 # %%
@@ -3860,132 +4278,6 @@ print(f"Saved: {output_path}")
 #############################################################
 # SECTION 8 — CHOROPLETH MAPS
 #############################################################
-
-# %%
-# =============================================================
-# FIGURE 4: geographic distribution of county-level CER — choropleth
-# =============================================================
-# The pipeline carries NO tract geometry (that is why Moran's I in
-# 08_CER_CDI_DII_Indicators.py falls back to a county-block proxy), so this map
-# is drawn at the COUNTY level: CER is re-aggregated to counties as a
-# ratio-of-sums from the tract file's P_y0/P_y1 (identical estimand to CER_agg),
-# and county polygons come from a cached public GeoJSON (Census cartographic
-# boundaries via plotly/datasets; state borders from PublicaMundi). Both are
-# fetched once into data/raw and reused offline thereafter. Diverging RdBu scale
-# centred at 0 (red = erosion), clipped to +/-15% so a handful of extreme
-# policy-GAIN counties do not wash out the map. The whole block is wrapped so an
-# offline run without the cache simply skips this one figure.
-try:
-    import json as _json, ssl as _ssl, urllib.request as _urlreq
-    from matplotlib.collections import PatchCollection as _PatchCollection
-    from matplotlib.colors import TwoSlopeNorm as _TwoSlopeNorm
-
-    _CTY_GJ = os.path.join(RAW_DIR, "geojson-counties-fips.json")
-    _ST_GJ  = os.path.join(RAW_DIR, "us-states.geojson")
-    _NONCONTIG = ("02", "15", "60", "66", "69", "72", "78")  # AK, HI, US territories
-
-    def _fetch_gj(url, path):
-        if not os.path.exists(path):
-            with _urlreq.urlopen(url, timeout=30, context=_ssl.create_default_context()) as _r:
-                open(path, "wb").write(_r.read())
-    _fetch_gj("https://raw.githubusercontent.com/plotly/datasets/master/geojson-counties-fips.json", _CTY_GJ)
-    _fetch_gj("https://raw.githubusercontent.com/PublicaMundi/MappingAPI/master/data/geojson/us-states.json", _ST_GJ)
-
-    # ---- Albers equal-area conic projection (contiguous USA) ----
-    def _albers(lon, lat):
-        lon = np.asarray(lon, float); lat = np.asarray(lat, float)
-        _p1, _p2, _p0, _l0 = np.radians([29.5, 45.5, 23.0, -96.0])
-        _phi = np.radians(lat); _lam = np.radians(lon)
-        _n = (np.sin(_p1) + np.sin(_p2)) / 2.0
-        _C = np.cos(_p1) ** 2 + 2 * _n * np.sin(_p1)
-        _rho0 = np.sqrt(_C - 2 * _n * np.sin(_p0)) / _n
-        _rho = np.sqrt(np.clip(_C - 2 * _n * np.sin(_phi), 0, None)) / _n
-        _theta = _n * (_lam - _l0)
-        return _rho * np.sin(_theta), _rho0 - _rho * np.cos(_theta)
-
-    def _exterior_rings(geom):
-        _t = geom["type"]; _cs = geom["coordinates"]
-        if _t == "Polygon":
-            return [_cs[0]]
-        if _t == "MultiPolygon":
-            return [poly[0] for poly in _cs]
-        return []
-
-    # ---- county CER = ratio-of-sums of the tract policy counts ----
-    _dm = pd.read_csv(os.path.join(_IND_PROC, "dyn_indicators_tract_national.csv"),
-                      usecols=["geo_key", "P_y0", "P_y1"], dtype={"geo_key": str})
-    _dm["geo_key"] = _dm["geo_key"].str.zfill(11)
-    _dm["cty"] = _dm["geo_key"].str[:5]
-    _gc = _dm.groupby("cty").agg(P0=("P_y0", "sum"), P1=("P_y1", "sum"))
-    _gc = _gc[_gc["P0"] > 0]
-    _cer_map = ((_gc["P0"] - _gc["P1"]) / _gc["P0"]).to_dict()
-    _nat_cer = float((_gc["P0"].sum() - _gc["P1"].sum()) / _gc["P0"].sum())
-
-    _LIM4 = 0.15
-    _norm4 = _TwoSlopeNorm(vmin=-_LIM4, vcenter=0.0, vmax=_LIM4)
-    _cmap4 = plt.cm.RdBu_r.copy(); _cmap4.set_bad("#e9e9e9")
-
-    _cgj = _json.load(open(_CTY_GJ, encoding="utf-8"))
-    _patches4, _vals4, _n_shaded4 = [], [], 0
-    for _ft in _cgj["features"]:
-        _fips = str(_ft["id"]).zfill(5)
-        if _fips[:2] in _NONCONTIG:
-            continue
-        _v4 = _cer_map.get(_fips, np.nan)
-        if np.isfinite(_v4):
-            _n_shaded4 += 1
-        for _ring in _exterior_rings(_ft["geometry"]):
-            _xx, _yy = _albers([c[0] for c in _ring], [c[1] for c in _ring])
-            _patches4.append(mpatches.Polygon(np.column_stack([_xx, _yy]), closed=True))
-            _vals4.append(_v4)
-
-    fig4, ax4 = plt.subplots(figsize=(11, 7))
-    _pc4 = _PatchCollection(_patches4, cmap=_cmap4, norm=_norm4,
-                            edgecolor="white", linewidth=0.08)
-    _pc4.set_array(np.array(_vals4, dtype=float))
-    ax4.add_collection(_pc4)
-
-    # state borders on top
-    _sgj = _json.load(open(_ST_GJ, encoding="utf-8"))
-    _skip_states = {"Alaska", "Hawaii", "Puerto Rico"}
-    for _ft in _sgj["features"]:
-        if _ft["properties"].get("name") in _skip_states:
-            continue
-        for _ring in _exterior_rings(_ft["geometry"]):
-            _xx, _yy = _albers([c[0] for c in _ring], [c[1] for c in _ring])
-            ax4.plot(_xx, _yy, color="#4a5560", lw=0.5, zorder=5)
-
-    ax4.autoscale_view(); ax4.set_aspect("equal"); ax4.axis("off")
-
-    _cb4 = fig4.colorbar(_pc4, ax=ax4, orientation="vertical", fraction=0.028,
-                         pad=0.01, extend="both", shrink=0.72)
-    _cb4.set_label("County CER — net share of policies lost, Y0→Y1\n(+ = erosion)", fontsize=9)
-    _cb4.set_ticks([-_LIM4, -_LIM4 / 2, 0, _LIM4 / 2, _LIM4])
-    _cb4.ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v*100:+.0f}%"))
-
-    ax4.set_title(
-        "Geographic distribution of county-level Coverage Erosion Rate (CER)\n"
-        f"{_n_shaded4:,} contiguous-US counties  ·  diverging scale centred at 0, "
-        f"clipped to ±{_LIM4*100:.0f}%  ·  national CER = {_nat_cer*100:+.1f}%",
-        fontsize=11, pad=10)
-    ax4.text(0.5, -0.02,
-             "Grey = no NFIP single-family sample in county.  "
-             "Red counties shed policies; blue counties grew.",
-             transform=ax4.transAxes, ha="center", va="top", fontsize=8, color="#555555")
-    fig4.text(0.5, 0.02,
-              "Source: CER = net share of NFIP policies lost Y0→Y1, from FEMA FIMA NFIP Redacted Policies v2 "
-              "(single-family analysis sample), aggregated to counties as a ratio of sums.  "
-              "County boundaries: U.S. Census Bureau via plotly/datasets;  state boundaries: PublicaMundi MappingAPI.",
-              ha="center", va="bottom", fontsize=6.8, color="#8a8f96")
-
-    fig4.tight_layout()
-    _p4 = os.path.join(FIG_DIR, "fig4_cer_choropleth_county.png")
-    fig4.savefig(_p4, dpi=170, bbox_inches="tight")
-    plt.close(fig4)
-    print(f"Saved: {_p4}")
-except Exception as _e4:  # offline / no cache -> skip this one figure, keep the rest
-    print(f"Skipped Figure 4 (county CER choropleth): {type(_e4).__name__}: {_e4}")
-
 
 # %%
 # =============================================================
