@@ -64,7 +64,7 @@ NOTE ON FL/AZ
 SQ1 is national. The only place a state appears here is ROB1's state-level arm,
 which uses FL and AZ purely as ILLUSTRATIVE states to show the income-vintage
 (1-yr vs 5-yr) sensitivity — it is a robustness of the income denominator, not an
-FL/AZ analysis (that is SQ3, 11_SQ3_comparison.py). Set ROBUSTNESS_STATES = [] to
+FL/AZ analysis (that is SQ3, 11_SQ3_statecomparison.py). Set ROBUSTNESS_STATES = [] to
 drop the state arm entirely and keep ROB1 national-only.
 
 CROSS-FILE REUSE

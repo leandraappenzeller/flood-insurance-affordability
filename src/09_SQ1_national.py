@@ -240,7 +240,7 @@ OUTCOME_META: dict[str, dict[str, str]] = {
 CER_OUTCOME: str = "CER"   # the one outcome that keeps full-exit tracts + the re-geocoding safeguard
 
 # Dose-response reporting scope. SQ1 is NATIONAL ONLY (see module docstring) — the
-# FL/AZ dose-response comparison is SQ3 (11_SQ3_comparison.py), so it is NOT run
+# FL/AZ dose-response comparison is SQ3 (11_SQ3_statecomparison.py), so it is NOT run
 # here; set RESPONSE_SCOPES=["NATIONAL","FL","AZ"] only to inspect it ad hoc.
 RESPONSE_SCOPES: list[str] = ["NATIONAL"]
 
@@ -1111,7 +1111,7 @@ def spearman_rho(x: np.ndarray, y: np.ndarray) -> float:
     """
     Spearman rank correlation = Pearson correlation of the ranks. Implemented via
     pandas rank() (average ties) to avoid a scipy dependency, consistent with the
-    rest of this repo (see 11_SQ3_comparison.py::test_state_rank_eal_correlation).
+    rest of this repo (see 11_SQ3_statecomparison.py::test_state_rank_eal_correlation).
     """
     valid = np.isfinite(x) & np.isfinite(y)
     if valid.sum() < 3:
@@ -1480,53 +1480,65 @@ def _samples_for_outcome(df_scope: pd.DataFrame, outcome: str) -> "list[tuple[st
     return [("survivors", df_scope)]
 
 
-def run_dose_response(proc_dir: str) -> None:
+def run_dose_response(proc_dir: str, verbose: bool = True) -> None:
     """
     Part 2 driver: build the FIAR x response link panel, then for each outcome x
     FIAR definition x scope compute the dose-response gradient (Step 6) and the
     rank/slope/semi-elasticity association (Step 7), write the two CSVs, and print
     the SQ1 dose-response summary. The per-outcome dose-response FIGURES are drawn
     separately by 15_figures.py from fiar_response_gradient.csv.
-    National only (RESPONSE_SCOPES); the FL/AZ cut is SQ3 (11_SQ3_comparison.py).
-    """
-    print(f"\n{'=' * 70}")
-    print("PART 2 — FIAR x coverage-response link (SQ1 dose-response premise)")
-    print(f"{'=' * 70}")
-    print(f"  Outcomes: {', '.join(OUTCOMES)}  |  FIAR definitions: {', '.join(FIAR_DEFINITIONS)}  "
-          f"|  scopes: {', '.join(RESPONSE_SCOPES)}")
+    National only (RESPONSE_SCOPES); the FL/AZ cut is SQ3 (11_SQ3_statecomparison.py).
 
-    print("\n--- Step 5: build the FIAR x responses link panel ---")
+    *verbose* controls console output ONLY: the computation, the two CSV writes and
+    the return value are identical either way. When False (used by SQ3, which reuses
+    this estimator on the FL/AZ subsamples and renders its own compact summary from
+    the written CSVs) every progress/summary line is suppressed so the reused
+    machinery does not inject a second standalone SQ1 report into the SQ3 output.
+    """
+    def say(*args: object, **kwargs: object) -> None:
+        """print() gated on *verbose*; keeps the estimator itself untouched."""
+        if verbose:
+            print(*args, **kwargs)
+
+    say(f"\n{'=' * 70}")
+    say("PART 2 — FIAR x coverage-response link (SQ1 dose-response premise)")
+    say(f"{'=' * 70}")
+    say(f"  Outcomes: {', '.join(OUTCOMES)}  |  FIAR definitions: {', '.join(FIAR_DEFINITIONS)}  "
+        f"|  scopes: {', '.join(RESPONSE_SCOPES)}")
+
+    say("\n--- Step 5: build the FIAR x responses link panel ---")
     panel, attrition_log = build_link_panel(proc_dir)
-    print_attrition_report(attrition_log, len(panel), len(panel))
+    if verbose:
+        print_attrition_report(attrition_log, len(panel), len(panel))
 
     all_gradient_rows: list[pd.DataFrame] = []
     all_assoc_rows: list[dict] = []
 
     for fiar_definition in FIAR_DEFINITIONS:
         fiar_col = FIAR_DEFINITION_COL[fiar_definition]
-        print(f"\n{'#' * 70}\n# FIAR definition: {fiar_definition}  ({fiar_col})\n{'#' * 70}")
+        say(f"\n{'#' * 70}\n# FIAR definition: {fiar_definition}  ({fiar_col})\n{'#' * 70}")
 
         for outcome in OUTCOMES:
             meta = OUTCOME_META.get(outcome, {"label": outcome, "sample": "?"})
-            print(f"\n{'=' * 70}\n== OUTCOME: {outcome} - {meta['label']}  "
-                  f"[sample: {meta['sample']}]\n{'=' * 70}")
+            say(f"\n{'=' * 70}\n== OUTCOME: {outcome} - {meta['label']}  "
+                f"[sample: {meta['sample']}]\n{'=' * 70}")
 
             for scope in RESPONSE_SCOPES:
                 df_scope = panel if scope == "NATIONAL" else panel[panel["propertyState"] == scope]
                 df_scope = df_scope[np.isfinite(df_scope[fiar_col]) & np.isfinite(df_scope[outcome])].copy()
                 if len(df_scope) < N_BINS:
-                    print(f"\n  [{outcome} | {scope}] only {len(df_scope):,} tracts -- skipped "
-                          f"(need >= N_BINS={N_BINS}).")
+                    say(f"\n  [{outcome} | {scope}] only {len(df_scope):,} tracts -- skipped "
+                        f"(need >= N_BINS={N_BINS}).")
                     continue
-                print(f"\n--- Step 6/7: outcome={outcome}  scope={scope}  ({len(df_scope):,} tracts, "
-                      f"{df_scope['county5'].nunique():,} counties) ---")
+                say(f"\n--- Step 6/7: outcome={outcome}  scope={scope}  ({len(df_scope):,} tracts, "
+                    f"{df_scope['county5'].nunique():,} counties) ---")
 
                 grad = compute_gradient(df_scope, fiar_col, outcome, scope, fiar_definition)
                 all_gradient_rows.append(grad)
                 first, last = grad.iloc[0], grad.iloc[-1]
-                print(f"  Gradient: bin 1 {outcome} (pw mean) = {first['y_pw_mean']:+.4f}  ->  "
-                      f"bin {int(last['bin'])} {outcome} = {last['y_pw_mean']:+.4f}  "
-                      f"(delta = {last['y_pw_mean'] - first['y_pw_mean']:+.4f})")
+                say(f"  Gradient: bin 1 {outcome} (pw mean) = {first['y_pw_mean']:+.4f}  ->  "
+                    f"bin {int(last['bin'])} {outcome} = {last['y_pw_mean']:+.4f}  "
+                    f"(delta = {last['y_pw_mean'] - first['y_pw_mean']:+.4f})")
 
                 for sample, dfs in _samples_for_outcome(df_scope, outcome):
                     if len(dfs) < 3:
@@ -1535,24 +1547,24 @@ def run_dose_response(proc_dir: str) -> None:
                     all_assoc_rows.append(assoc)
                     sig = "**" if (np.isfinite(assoc["rho_perm_p"]) and assoc["rho_perm_p"] < 0.05) else \
                           ("*" if (np.isfinite(assoc["rho_perm_p"]) and assoc["rho_perm_p"] < 0.10) else "")
-                    print(f"    [{sample:<22}] rho={assoc['spearman_rho']:+.3f} "
-                          f"[{assoc['rho_ci_lo']:+.3f},{assoc['rho_ci_hi']:+.3f}] p={assoc['rho_perm_p']:.3f}{sig}  "
-                          f"slope/pp={assoc['slope_per_pp_fiar']:+.4f} "
-                          f"[{assoc['slope_ci_lo']:+.4f},{assoc['slope_ci_hi']:+.4f}]  "
-                          f"semi-elast/doubling={assoc['semi_elasticity_per_doubling']:+.4f} "
-                          f"[{assoc['semi_elast_ci_lo']:+.4f},{assoc['semi_elast_ci_hi']:+.4f}]")
+                    say(f"    [{sample:<22}] rho={assoc['spearman_rho']:+.3f} "
+                        f"[{assoc['rho_ci_lo']:+.3f},{assoc['rho_ci_hi']:+.3f}] p={assoc['rho_perm_p']:.3f}{sig}  "
+                        f"slope/pp={assoc['slope_per_pp_fiar']:+.4f} "
+                        f"[{assoc['slope_ci_lo']:+.4f},{assoc['slope_ci_hi']:+.4f}]  "
+                        f"semi-elast/doubling={assoc['semi_elasticity_per_doubling']:+.4f} "
+                        f"[{assoc['semi_elast_ci_lo']:+.4f},{assoc['semi_elast_ci_hi']:+.4f}]")
 
     df_gradient = pd.concat(all_gradient_rows, ignore_index=True) if all_gradient_rows else pd.DataFrame()
     df_assoc = pd.DataFrame(all_assoc_rows)
     df_gradient.to_csv(os.path.join(proc_dir, GRADIENT_FILENAME), index=False)
     df_assoc.to_csv(os.path.join(proc_dir, ASSOCIATION_FILENAME), index=False)
-    print(f"\n  Wrote {GRADIENT_FILENAME} ({len(df_gradient)} rows) and "
-          f"{ASSOCIATION_FILENAME} ({len(df_assoc)} rows).")
+    say(f"\n  Wrote {GRADIENT_FILENAME} ({len(df_gradient)} rows) and "
+        f"{ASSOCIATION_FILENAME} ({len(df_assoc)} rows).")
 
     # ---- SQ1 dose-response summary ----
-    print(f"\n{'=' * 78}")
-    print("SQ1 DOSE-RESPONSE SUMMARY -- does each coverage response rise with FIAR?")
-    print(f"{'=' * 78}")
+    say(f"\n{'=' * 78}")
+    say("SQ1 DOSE-RESPONSE SUMMARY -- does each coverage response rise with FIAR?")
+    say(f"{'=' * 78}")
     for fiar_definition in FIAR_DEFINITIONS:
         for outcome in OUTCOMES:
             head_sample = "full" if outcome == CER_OUTCOME else "survivors"
@@ -1567,14 +1579,14 @@ def run_dose_response(proc_dir: str) -> None:
                 verdict = ("supported" if (np.isfinite(r["rho_perm_p"]) and r["rho_perm_p"] < 0.05
                                            and r["spearman_rho"] > 0 and r["slope_ci_lo"] > 0)
                            else "not clearly supported")
-                print(f"  [{fiar_definition} | {outcome:<3} | {scope:<8}] "
-                      f"rho={r['spearman_rho']:+.3f} (p={r['rho_perm_p']:.3f}), "
-                      f"slope/pp={r['slope_per_pp_fiar']:+.4f} (CI excludes 0: "
-                      f"{'yes' if r['slope_ci_lo'] > 0 or r['slope_ci_hi'] < 0 else 'no'}) "
-                      f"-> monotone positive gradient {verdict}.")
-    print(f"\n  Associational only (FIAR embeds income, which affects coverage decisions directly). "
-          f"Confounder-adjusted slopes and the burden-THRESHOLD (kink) test: 10_SQ2_threshold.py.")
-    print(f"{'=' * 78}")
+                say(f"  [{fiar_definition} | {outcome:<3} | {scope:<8}] "
+                    f"rho={r['spearman_rho']:+.3f} (p={r['rho_perm_p']:.3f}), "
+                    f"slope/pp={r['slope_per_pp_fiar']:+.4f} (CI excludes 0: "
+                    f"{'yes' if r['slope_ci_lo'] > 0 or r['slope_ci_hi'] < 0 else 'no'}) "
+                    f"-> monotone positive gradient {verdict}.")
+    say(f"\n  Associational only (FIAR embeds income, which affects coverage decisions directly). "
+        f"Confounder-adjusted slopes and the burden-THRESHOLD (kink) test: 10_SQ2_threshold.py.")
+    say(f"{'=' * 78}")
 
 
 # =============================================================

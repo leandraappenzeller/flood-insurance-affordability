@@ -35,8 +35,9 @@ OUTPUT  (national-only; {geo} = GEO_LEVEL, {scope} = "national")
   dyn_panel_tract.parquet                outer panel: counts/sums both years, margin
                                          class, vintage flag, in_cer/in_cdidii sample
                                          flags, income_group — feeds 13_figures.py, the
-                                         FL/AZ + coastal contrasts in 11_SQ3_comparison.py
-                                         (PART 3), and the later FIAR x CER work
+                                         FL/AZ contrast in 11_SQ3_statecomparison.py (PART 1C)
+                                         and coastal contrast in 11_SQ3_coastal_inland.py
+                                         (PART 2C), and the later FIAR x CER work
 
 INDICATORS  (per unit; baseline Y0 = min(YEARS), comparison Y1 = max(YEARS))
 ----------
@@ -126,7 +127,8 @@ import duckdb
 GEO_LEVEL = "tract"      # {"tract","county","state","national"} (tract = headline, P1)
 # This script is NATIONAL-ONLY (all 50 states + DC). The FL/AZ and coastal/inland
 # CONTRASTS that used to live here (Steps I/I2) are cross-geography comparisons and now
-# live in 11_SQ3_comparison.py (PART 3), which reads dyn_panel_tract.parquet.
+# live in 11_SQ3_statecomparison.py (FL/AZ, PART 1C) and 11_SQ3_coastal_inland.py
+# (coastal/inland, PART 2C), both of which read dyn_panel_tract.parquet.
 
 # ----- Estimands -----
 WEIGHTING      = "policy"   # primary; "equal" also reported (P4)
@@ -440,7 +442,7 @@ def _print_comparison(df: pd.DataFrame, key_col: str, groups: list[str],
     p-value and a '*' when p < 0.05. The full per-group detail (CIs, medians, counts)
     still goes to the CSV; here we show only the comparison the step is actually making.
 
-      df       results frame from income_group_tests (also reused by 11_SQ3_comparison.py's
+      df       results frame from income_group_tests (also reused by 11_SQ3_statecomparison.py's
                dynamic FL/AZ + coastal comparisons, which borrow this printer)
       key_col  column naming the group ("state" or "group")
       groups   descriptive group labels to show as columns (e.g. ["low","medium","high"])
@@ -1336,7 +1338,7 @@ def _mwu_normal_approx(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
     variance are tie-consistent (no continuity correction -> matches scipy
     method="asymptotic", use_continuity=False).
 
-    NOTE: 11_SQ3_comparison.py carries a sibling copy of this helper and gets the
+    NOTE: 11_SQ3_statecomparison.py carries a sibling copy of this helper and gets the
     same average-rank treatment (kept in sync by hand; 13_figures.py only consumes
     the p-values from the CSVs and computes no MWU of its own).
     """
@@ -1480,7 +1482,7 @@ def income_group_tests(panel: pd.DataFrame, mask_cer: pd.Series, mask_cdidii: pd
     Compare every indicator across the low/medium/high income groups (Step I3).
 
     UNIT OF ANALYSIS = COUNTY (mirroring the FL/AZ county-as-unit test, now in
-    11_SQ3_comparison.py): within each income group, each
+    11_SQ3_statecomparison.py): within each income group, each
     county's ratio-of-sums indicator is one observation, which removes the within-county
     spatial correlation that a tract-as-unit test would ignore. Reported per indicator:
       - one row per group: n_tracts, income band, county_median, county_mean, the group's
@@ -2164,7 +2166,8 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
     agg = aggregate_indicators(panel, mask_cer, mask_cdidii)
     n_states_in = int(panel["state_fips"].nunique())
     print(f"    Headline = one number per indicator, whole scope='{scope}' ({n_states_in} states pooled). "
-          f"The income split (Step 8) and 11_SQ3_comparison.py (FL/AZ, coastal) break it down.")
+          f"The income split (Step 8), 11_SQ3_statecomparison.py (FL/AZ) and "
+          f"11_SQ3_coastal_inland.py (coastal) break it down.")
     print()
     _indicator_table(agg)
 

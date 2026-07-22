@@ -35,7 +35,8 @@ across metrics (metric-SD per poverty-SD).
 Controls (tract level, 2024)
 ----------------------------
 State fixed effects        C(state_fips) dummies (reference dropped)
-Flood risk (FEMA NRI)      log1p(CFLD_EALT + IFLD_EALT), coastal + inland flood EAL
+Flood risk (FEMA NRI)      log1p(CFLD_EALT + IFLD_EALT) = NRI Flood Risk Indicator
+                           (coastal + inland flood EAL; see 08_NRI.py)
 Homeownership              owner_occupied / tenure_total
 Mortgage share             with_mortgage / owner_units_total
 Tract size / exposure      log1p(POPULATION)  (physical exposure, NOT one of the

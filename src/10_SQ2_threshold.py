@@ -2,7 +2,7 @@
 10_SQ2_threshold.PY — SQ2: national burden-threshold estimation (Hansen 2000)
 ============================================================================
 NATIONAL scope only (REPORT_SCOPES=["NATIONAL"]). The FL/AZ threshold estimates
-run the SAME machinery at FL/AZ scope and live in 11_SQ3_comparison.py; the
+run the SAME machinery at FL/AZ scope and live in 11_SQ3_statecomparison.py; the
 spec/weighting sensitivity re-runs live in 10b_SQ2_robustness.py.
 
 INPUT:  data/processed/fiar_tract_{YEAR}.parquet      (09_SQ1_national.py — FIAR calc)
@@ -28,7 +28,7 @@ Geographic scope is set to NATIONAL for this file (REPORT_SCOPES=["NATIONAL"],
 PRIMARY_SCOPE="NATIONAL"): every threshold_estimates row is the national sample.
 The scope machinery (ANALYSIS_STATES / REPORT_SCOPES / PRIMARY_SCOPE, resolved by
 _scope_label/_scope_mask/_expand_report_scopes) is retained UNCHANGED so the FL/AZ
-subquestion (11_SQ3_comparison.py) can import this module and re-run the identical
+subquestion (11_SQ3_statecomparison.py) can import this module and re-run the identical
 Hansen machinery at REPORT_SCOPES=["FL","AZ"] — the SQ3 comparison is the same
 estimator on FL and AZ subsamples, not a different method. Do not add "FL"/"AZ"
 to REPORT_SCOPES here; SQ2 is national by construction.
@@ -221,6 +221,7 @@ this limitation since they are built from the same transactional structure.
 import sys
 import os
 import math
+import functools
 from typing import List, Tuple, Optional, Union, Any
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -255,7 +256,7 @@ ANALYSIS_STATES: Union[str, List[str]] = "ALL"   # which states' tracts get load
 # Every state named here must also be covered by ANALYSIS_STATES (checked
 # at runtime by _validate_scopes()); "EACH_STATE" is exempted, since its
 # membership is only known once the panel is actually loaded.
-REPORT_SCOPES: List[Union[str, List[str]]] = ["NATIONAL"]   # SQ2 = national only; FL/AZ -> 11_SQ3_comparison.py
+REPORT_SCOPES: List[Union[str, List[str]]] = ["NATIONAL"]   # SQ2 = national only; FL/AZ -> 11_SQ3_statecomparison.py
 
 # Which REPORT_SCOPES entry drives the rest of the pipeline: its tau_hat is
 # imposed on CDI/DII (Section 4.6), and it determines the Holm correction,
@@ -280,6 +281,16 @@ RANDOM_SEED: int = 42                         # reuse the pipeline-wide seed
 # per-scope / per-group loops.
 MIN_SCOPE_TRACTS: int = 50                    # a REPORT_SCOPES entry / CER subgroup below this is skipped
 MIN_H2_GROUP_TRACTS: int = 30                 # an H2 income-group sample below this is skipped
+# Income terciles are cut on ONE national distribution, INDEPENDENT of the active
+# geographic scope, so "low/medium/high income" denotes the SAME national dollar
+# bands in the national run AND in the FL/AZ re-run (11_SQ3_statecomparison.py flips
+# ANALYSIS_STATES/REPORT_SCOPES/PRIMARY_SCOPE to FL/AZ; without this its terciles
+# would be re-cut on the FL/AZ income distribution -- not comparable to the national
+# rows). The cut is policy-weighted national terciles of tract median_hh_income
+# (B19013, weight = baseline n_policies) over the FULL baseline fiar_tract panel --
+# 08_CER_CDI_DII_Indicators.py's assign_income_groups() definition (~= $75k / $106k).
+# Set False to instead cut on the active scope/sample (the pre-2026-07-22 behaviour).
+INCOME_TERCILES_NATIONAL: bool = True         # CONFIRM: one scope-free national tercile cut for every consumer
 MULTIPLE_TESTING: str = "holm"                # CONFIRM: Holm across the 3 one-sided H3 tests, fixed ex ante
 EXTERNAL_PCTLS: List[int] = [75, 90, 95]      # national policy-weighted FIAR percentiles, external comparison only
 SPEC_DEFAULT: str = "switching_intercept"     # CONFIRM: "common_intercept" | "switching_intercept" (both exposed)
@@ -1953,25 +1964,64 @@ B19001_BOUNDS: dict[str, Tuple[float, float]] = {
 }
 
 
+# Set once by main() so the scope-free tercile helper can locate fiar_tract without
+# threading proc_dir through every _income_tercile_masks() caller. None until main()
+# runs (the local-cut fallback in _income_tercile_masks() then applies).
+_PROC_DIR: Optional[str] = None
+
+
+@functools.lru_cache(maxsize=None)
+def _national_income_tercile_cuts(proc_dir: str) -> Tuple[float, float]:
+    """
+    (lo_cut, hi_cut): policy-weighted NATIONAL terciles of tract median household income
+    (B19013), weight = baseline in-force policies (n_policies), over the FULL baseline
+    fiar_tract panel -- EVERY state, read straight from the parquet so the cut is
+    INDEPENDENT of ANALYSIS_STATES / REPORT_SCOPES / PRIMARY_SCOPE. This is the single
+    national source every income-tercile band draws on when INCOME_TERCILES_NATIONAL is
+    set, so the FL/AZ re-run (11_SQ3_statecomparison.py, which loads only FL/AZ tracts)
+    classifies its tracts by the SAME national dollar bands as the national run rather
+    than re-cutting on the FL/AZ income distribution. Matches
+    08_CER_CDI_DII_Indicators.py's assign_income_groups() (~= $75k / $106k). Cached by
+    path (the national distribution is fixed within a run).
+    """
+    path = os.path.join(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=BASELINE_YEAR))
+    nat = pd.read_parquet(path, columns=["median_hh_income", "n_policies"])
+    inc = nat["median_hh_income"].to_numpy(dtype=float)
+    w = nat["n_policies"].to_numpy(dtype=float)
+    lo_cut, hi_cut = policy_weighted_quantiles(inc, w, [100.0 / 3.0, 200.0 / 3.0])
+    return float(lo_cut), float(hi_cut)
+
+
 def _income_tercile_masks(
     inc: np.ndarray, w: np.ndarray,
 ) -> Tuple[dict[str, np.ndarray], float, float]:
     """
-    Policy-weighted NATIONAL terciles of tract median household income (B19013), cut
-    EXACTLY as 08_CER_CDI_DII_Indicators.py's assign_income_groups() does (weight =
-    baseline in-force policies). SINGLE source for EVERY tercile cut in this script --
-    the HBS-by-tercile decomposition (Step E), the within-tercile threshold
-    re-estimation (Extension 8), the above-threshold x tercile interaction (Extension 4
-    / Extension 9's own-outcome analogue, via income_tercile_interaction()), and the H2
-    year-change test -- so a tract can never land in a different low/medium/high band
-    depending on which consumer asked. Membership uses inc <= lo_cut (low), lo_cut < inc
-    <= hi_cut (medium), inc > hi_cut (high); NaN income falls in NO group.
+    Policy-weighted terciles of tract median household income (B19013), cut EXACTLY as
+    08_CER_CDI_DII_Indicators.py's assign_income_groups() does (weight = baseline
+    in-force policies). SINGLE source for EVERY tercile cut in this script -- the
+    HBS-by-tercile decomposition (Step E), the within-tercile threshold re-estimation
+    (Extension 8), the above-threshold x tercile interaction (Extension 4 / Extension
+    9's own-outcome analogue, via income_tercile_interaction()), and the H2 year-change
+    test -- so a tract can never land in a different low/medium/high band depending on
+    which consumer asked.
+
+    The cut POINTS come from the FULL national baseline panel (_national_income_tercile_
+    cuts), NOT from the *inc*/*w* passed in, whenever INCOME_TERCILES_NATIONAL is set and
+    main() has recorded proc_dir. That makes the bands scope-free: the FL/AZ re-run
+    (11_SQ3_statecomparison.py) reuses the SAME national dollar cuts instead of re-cutting
+    on its FL/AZ subsample. With the flag off (or before main() sets _PROC_DIR), the cut
+    falls back to the terciles of the *inc*/*w* actually passed (the active scope/sample).
+    Either way membership uses inc <= lo_cut (low), lo_cut < inc <= hi_cut (medium), inc >
+    hi_cut (high); NaN income falls in NO group.
 
     Returns ({"low","medium","high"} -> boolean tract mask, lo_cut, hi_cut). Tracts with
     a missing (NaN) income fall in NO group (the caller reports the drop count).
     """
     has_inc = np.isfinite(inc)
-    lo_cut, hi_cut = policy_weighted_quantiles(inc[has_inc], w[has_inc], [100.0 / 3.0, 200.0 / 3.0])
+    if INCOME_TERCILES_NATIONAL and _PROC_DIR is not None:
+        lo_cut, hi_cut = _national_income_tercile_cuts(_PROC_DIR)
+    else:
+        lo_cut, hi_cut = policy_weighted_quantiles(inc[has_inc], w[has_inc], [100.0 / 3.0, 200.0 / 3.0])
     masks = {
         "low":    has_inc & (inc <= lo_cut),
         "medium": has_inc & (inc > lo_cut) & (inc <= hi_cut),
@@ -2640,6 +2690,12 @@ def run_threshold_analysis_for_definition(
         if len(sub) < MIN_SCOPE_TRACTS:
             print(f"    [{i}/{len(resolved_scopes)}] {label}: n={len(sub)} too small -- skipped.")
             continue
+        # Attrition for THIS scope from the "D" filter (drop_incomplete on
+        # [CER, q_col, CONTROL_COLS]): rows in the scope before the missing-controls
+        # drop (df) minus rows that survived it (df_cer). Recorded as an extra
+        # column so SQ3's sample table can report it without re-deriving the panel;
+        # additive only -- it changes no estimate, sample or existing column.
+        n_excluded_controls = int(_scope_mask(df, scope).sum()) - len(sub)
         y, q, X, w, c = _arrays(sub, "CER")
         # H3 verdict spec is fixed ex ante (H3_PRIMARY_SPEC). fully_switching
         # needs more DoF (all 4 controls switch); a thin scope (e.g. AZ, n~544)
@@ -2654,6 +2710,7 @@ def run_threshold_analysis_for_definition(
                   f"Scope skipped (reportable: too thin for the full spec).")
             continue
         row["scope"] = label
+        row["n_excluded_controls"] = n_excluded_controls
         _add(row, key=f"CER_{label}")
         scope_rows[label] = row
         print(f"    [{i}/{len(resolved_scopes)}] {label}: done (n={len(sub):,})")
@@ -3178,12 +3235,16 @@ def main() -> None:
     "Choi" -- see the CONFIRM block). See the module docstring for the full
     step list.
     """
+    global _PROC_DIR
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(base_dir, PROCESSED_DATA_DIR)
     fig_dir  = os.path.join(base_dir, OUTPUT_FIGURES_DIR)
     os.makedirs(proc_dir, exist_ok=True)
     os.makedirs(fig_dir, exist_ok=True)
     nfip_path = os.path.join(proc_dir, NFIP_ANALYSIS_FILENAME)
+    # Record proc_dir so _income_tercile_masks() can reach the national fiar_tract panel
+    # for the scope-free tercile cut (INCOME_TERCILES_NATIONAL) without a threaded arg.
+    _PROC_DIR = proc_dir
 
     print("Script started.")
     _validate_scopes()

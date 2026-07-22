@@ -44,10 +44,11 @@ Figures:
   tract_corr_income_vs_fiar_choi — same as above but for FIAR_mean
   (mean premium / median household income; Choi et al. 2024 analog).
   tract_corr_poverty_vs_flood_risk_by_hazard — scatter of poverty share
-  (ACS B17001, x-axis, as %) vs. FEMA NRI EAL Score (y-axis, 0–100) for
-  three flood hazard types: Coastal Flooding (CFLD), Inland Flooding (IFLD),
-  Tsunami (TSUN). Different colors and markers per hazard; OLS trend line
-  with Pearson r per hazard; only tracts where the hazard is applicable.
+  (ACS B17001, x-axis, as %) vs. FEMA NRI EAL Score (y-axis, 0–100) for the
+  two margins of the NRI Flood Risk Indicator: NRI Coastal Flood Risk (CFLD)
+  and NRI Inland Flood Risk (IFLD). Tsunami is excluded (not part of the
+  indicator). Different colors and markers per margin; OLS trend line with
+  Pearson r per margin; only tracts where the hazard is applicable.
   tract_corr_income_vs_fiar_median_by_contents — same x/y axes as
   tract_corr_income_vs_fiar_median but colour-coded by contents coverage:
   building-only tracts (share_with_contents == 0) vs. tracts with ≥1
@@ -90,9 +91,26 @@ Figures:
   (x) vs. NRI flood-risk indicator (y = log1p of coastal+inland flood EAL), with
   OLS fit, poverty-decile binned mean, and Spearman rho. (Ported from
   16_illustration.py.)
-  nri_flood_eal_county_map — CONUS county choropleth of FEMA NRI flood EAL
-  (coastal + inland, county = sum of tract EALs) on a logarithmic colour scale;
-  read directly from the NRI table. (Ported from 16_illustration.py.)
+  sq3_fl_az_il_national_distribution — two-panel SQ3 comparison of where FL, AZ and IL
+  sit in the national flood-insurance burden distribution: policy-weighted ECDFs
+  (left) and median national FIAR rank with bootstrap 95% CI + FL−AZ gap inset
+  (right).
+  sq3_risk_vs_burden_normalisation — two-panel SQ3 scatter of each state's median
+  national FIAR rank against its FEMA NRI flood EAL, per-tract (left) vs total
+  (right), showing the correlation's dependence on EAL normalisation.
+  sq3_nri_flood_eal_county_map — CONUS county choropleth of FEMA NRI flood EAL
+  (coastal + inland, county = sum of tract EALs) on a logarithmic (blue) colour
+  scale; read directly from the NRI table. (Ported from 16_illustration.py.)
+  sq3_nri_flood_risk_indicator_state_map — CONUS STATE choropleth of the NRI Flood
+  Risk Indicator = coastal + inland expected annual loss (CFLD_EALT +
+  IFLD_EALT, state = sum of tract EALs), logarithmic blue scale.
+  sq3_nri_flood_risk_indicator_by_hazard_state_map — two side-by-side STATE
+  choropleths (coastal / inland), each its own logarithmic blue scale,
+  decomposing the NRI Flood Risk Indicator by margin.
+  sq3_nri_flood_risk_indicator_{state}_county_map — per-STATE (Florida, Arizona,
+  Illinois) county choropleth of the NRI Flood Risk Indicator = coastal + inland
+  expected annual loss (county = sum of tract EALs), logarithmic blue scale;
+  each windowed to its own state's county polygons.
   fiar_response_{outcome}_{def} — FIAR x coverage-response dose-response gradient
   (moved from 09_SQ1_national.py Part 2): policy-weighted mean response (CER/CDI/DII)
   per FIAR decile bin vs. the bin's median FIAR, with county-cluster bootstrap CI
@@ -109,6 +127,7 @@ Figures:
 #   SECTION 4 — FIAR distribution & headline (H1)
 #   SECTION 5 — CER & Hansen threshold regression
 #   FIGURES SQ2 INDICATORS — headline/waterfall/ridgeline/CER map/tercile bars & levels/spec curve/concordance
+#   FIGURES SQ3 COMPARISON — FL vs AZ national distribution / risk-vs-burden / flood-risk county + state maps
 #   SECTION 6 — Dynamic CER/CDI/DII indicators
 #   SECTION 7 — Income-tercile levels & equity
 #   SECTION 8 — Choropleth maps
@@ -147,6 +166,23 @@ os.makedirs(FIG_DIR, exist_ok=True)
 _PROC_DIR = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
 _IND_PROC = _PROC_DIR
 _NFIP_ANALYSIS_FILE = "nfip_sfh_analysis.parquet"
+
+# --- shared choropleth helpers (hoisted: used by the SQ3 flood-risk map AND the
+#     SECTION 8 poverty/flood choropleths). The county geojson is loaded inside
+#     each consuming cell so a missing file only skips that map, not the run. ---
+_NRI_PATH_ILL = os.path.join(RAW_DIR, "NRI_Table_CensusTracts.csv").replace("\\", "/")
+_CONUS_LON, _CONUS_LAT = (-125.0, -66.5), (24.0, 49.5)
+
+
+def _geojson_rings(geom: dict) -> "list[np.ndarray]":
+    """Exterior rings of a GeoJSON Polygon/MultiPolygon as (N, 2) lon/lat arrays
+    (interior holes are ignored — immaterial at national choropleth scale)."""
+    t, coords = geom["type"], geom["coordinates"]
+    if t == "Polygon":
+        return [np.asarray(coords[0], dtype=float)]
+    if t == "MultiPolygon":
+        return [np.asarray(poly[0], dtype=float) for poly in coords]
+    return []
 
 # B19001 income bins, in order, with display labels
 B19001_BINS = {
@@ -1194,13 +1230,15 @@ print(f"Saved: {output_path}")
 
 # %%
 # =============================================================
-# FIGURE: tract-level correlation — poverty share vs. flood risk (CFLD/IFLD/TSUN)
+# FIGURE: tract-level correlation — poverty share vs. flood risk (CFLD/IFLD)
 # =============================================================
 # Y-axis: FEMA NRI EAL Score (0–100, normalized across all tracts nationally)
-#   for each flood-type hazard: Coastal Flooding (CFLD), Inland Flooding (IFLD),
-#   Tsunami (TSUN).
+#   for each margin of the NRI Flood Risk Indicator: NRI Coastal Flood Risk (CFLD)
+#   and NRI Inland Flood Risk (IFLD). Tsunami is excluded — it is not part of the
+#   NRI Flood Risk Indicator (its modelled losses cover only ten Pacific states, so
+#   national zeros elsewhere are a coverage gap, not absence of hazard).
 # X-axis: poverty share = below_poverty / poverty_total (ACS B17001, 2024).
-# One dot = one census tract; one series per hazard type.
+# One dot = one census tract; one series per flood margin.
 # Only tracts where the hazard is applicable (non-null EALS) are shown.
 
 _NRI_PATH  = os.path.join(RAW_DIR, "NRI_Table_CensusTracts.csv")
@@ -1216,17 +1254,17 @@ _b17001["poverty_share"] = _b17001["below_poverty"] / _b17001["poverty_total"] *
 
 _nri = pd.read_csv(
     _NRI_PATH,
-    usecols=["TRACTFIPS", "STATEABBRV", "CFLD_EALS", "IFLD_EALS", "TSUN_EALS"],
+    usecols=["TRACTFIPS", "STATEABBRV", "CFLD_EALS", "IFLD_EALS"],
 )
 # Zero-pad TRACTFIPS (integer) to 11 digits to match ACS fips11 format
 _nri["fips11"] = _nri["TRACTFIPS"].astype(str).str.zfill(11)
 
-_merged = _b17001.merge(_nri[["fips11", "CFLD_EALS", "IFLD_EALS", "TSUN_EALS"]], on="fips11", how="inner")
+_merged = _b17001.merge(_nri[["fips11", "CFLD_EALS", "IFLD_EALS"]], on="fips11", how="inner")
 
+# The two margins of the NRI Flood Risk Indicator (tsunami excluded — see header).
 _HAZARDS = {
-    "CFLD": ("Coastal Flooding (CFLD)", "steelblue",  "o", 0.06),
-    "IFLD": ("Inland Flooding (IFLD)",  "#2ca02c",    "^", 0.025),
-    "TSUN": ("Tsunami (TSUN)",          "#d62728",    "s", 0.35),
+    "CFLD": ("NRI Coastal Flood Risk (CFLD)", "steelblue",  "o", 0.06),
+    "IFLD": ("NRI Inland Flood Risk (IFLD)",  "#2ca02c",    "^", 0.025),
 }
 
 fig, ax = plt.subplots(figsize=(9, 6))
@@ -2020,122 +2058,6 @@ if os.path.exists(_hbs_path):
 else:
     print(f"  Skipped hbs_equity figure: run 10_threshold_reg.py first (need "
           f"{os.path.basename(_hbs_path)}).")
-
-
-# %%
-# =============================================================
-# FIGURE: risk vs burden across states — normalisation dependence (H2 pt 2)
-# =============================================================
-# H2 part 2 asks whether a state's median national FIAR rank rises with its
-# FEMA NRI flood EAL. The answer flips with the EAL normalisation, and this
-# figure makes that dependence visible:
-#   MAIN  — median rank vs PER-TRACT flood EAL (log x). Positive, significant
-#           monotonic association (Spearman rho > 0): once exposure is put on a
-#           per-tract basis, higher-risk states do rank higher on burden.
-#   SMALL — median rank vs TOTAL flood EAL (log x). Slope ~ 0 (rho ~ 0): the
-#           unnormalised dollar total is dominated by a few large states and
-#           carries no rank signal.
-# Spearman rho / p are read from fiar_h2_state_rank_eal_corr.csv so the
-# annotations match 07_fiar.py's permutation test verbatim; the drawn line is
-# an OLS-on-log(EAL) visual trend only. FL and AZ are highlighted for continuity
-# with the FL-vs-AZ figure.
-
-_RB_YEAR     = max(YEARS)
-_RB_COLORS   = {"FL": "#1f77b4", "AZ": "#d95f02"}
-_PROC_DIR_RB = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
-
-_rb = pd.read_csv(os.path.join(_PROC_DIR_RB, "fiar_h2_state_rank_summary.csv"))
-_rb = _rb[_rb["year"] == _RB_YEAR].dropna(
-    subset=["FLOOD_EALT", "FLOOD_EALT_per_tract", "median_rank"]
-).copy()
-
-_rb_corr = pd.read_csv(os.path.join(_PROC_DIR_RB, "fiar_h2_state_rank_eal_corr.csv"))
-
-
-def _rb_rho_p(col: str) -> tuple[float, float]:
-    _r = _rb_corr[(_rb_corr["year"] == _RB_YEAR) & (_rb_corr["eal_col"] == col)].iloc[0]
-    return float(_r["spearman_rho"]), float(_r["p_value"])
-
-
-def _usd_fmt(v: float, _pos=None) -> str:
-    if v >= 1e9:
-        return f"${v/1e9:.0f}B"
-    if v >= 1e6:
-        return f"${v/1e6:.0f}M"
-    if v >= 1e3:
-        return f"${v/1e3:.0f}k"
-    return f"${v:.0f}"
-
-
-def _rb_panel(ax, xcol, xlabel, rho, p, show_ylabel, ticks):
-    x = _rb[xcol].to_numpy(dtype=float)
-    y = _rb["median_rank"].to_numpy(dtype=float)
-    ax.scatter(x, y, s=34, color="0.62", alpha=0.65, edgecolor="white",
-               linewidth=0.4, zorder=3)
-
-    # OLS trend on log10(EAL) — a visual monotone trend consistent with the
-    # rank-based Spearman test annotated below (not itself the test statistic).
-    lx = np.log10(x)
-    m, b = np.polyfit(lx, y, 1)
-    xs = np.linspace(x.min(), x.max(), 200)
-    ax.plot(xs, m * np.log10(xs) + b, color="#c0392b", lw=2.0, zorder=4)
-
-    for _st in ["FL", "AZ"]:
-        _row = _rb[_rb["state_abbr"] == _st]
-        if _row.empty:
-            continue
-        _xv = float(_row[xcol].iloc[0])
-        _yv = float(_row["median_rank"].iloc[0])
-        ax.scatter([_xv], [_yv], s=95, color=_RB_COLORS[_st], edgecolor="black",
-                   linewidth=0.8, zorder=5)
-        ax.annotate(_st, (_xv, _yv), textcoords="offset points", xytext=(8, 6),
-                    fontsize=11, fontweight="bold", color=_RB_COLORS[_st], zorder=6)
-
-    ax.set_xscale("log")
-    ax.set_xlabel(xlabel)
-    if show_ylabel:
-        ax.set_ylabel("State median national FIAR rank  (0–100)")
-    ax.xaxis.set_major_locator(mticker.FixedLocator(ticks))
-    ax.xaxis.set_major_formatter(mticker.FuncFormatter(_usd_fmt))
-    ax.xaxis.set_minor_formatter(mticker.NullFormatter())
-    ax.grid(True, which="both", alpha=0.22)
-    _sig = "significant" if p < 0.05 else "not significant"
-    ax.text(0.04, 0.97, f"Spearman ρ = {rho:+.2f}\np = {p:.3f}\n({_sig}; n = {len(_rb)})",
-            transform=ax.transAxes, va="top", ha="left", fontsize=9.5,
-            bbox=dict(boxstyle="round", fc="white", ec="0.7", alpha=0.92))
-
-
-_rho_pt,  _p_pt  = _rb_rho_p("FLOOD_EALT_per_tract")
-_rho_tot, _p_tot = _rb_rho_p("FLOOD_EALT")
-
-fig = plt.figure(figsize=(14, 6.5))
-_gs = fig.add_gridspec(1, 2, width_ratios=[1.7, 1.0], wspace=0.05)
-axM = fig.add_subplot(_gs[0, 0])
-axS = fig.add_subplot(_gs[0, 1], sharey=axM)
-
-_rb_panel(axM, "FLOOD_EALT_per_tract",
-          "Per-tract NRI flood EAL  —  USD per tract (log scale)", _rho_pt, _p_pt, True,
-          ticks=[4e5, 6e5, 1e6, 2e6])
-_rb_panel(axS, "FLOOD_EALT",
-          "Total NRI flood EAL  —  USD (log scale)", _rho_tot, _p_tot, False,
-          ticks=[1e8, 1e9, 1e10])
-plt.setp(axS.get_yticklabels(), visible=False)
-
-axM.set_ylim(0, 100)
-axM.set_title("Normalised by exposure (per tract):  burden rank rises with flood risk",
-              fontsize=10)
-axS.set_title("Unnormalised dollar total:  slope ≈ 0",
-              fontsize=10)
-
-fig.suptitle(
-    f"Risk vs burden across states: H2's flood-risk correlation depends on how EAL is normalised ({_RB_YEAR})\n"
-    "50 states + DC · same rank as the FL-vs-AZ figure · red line = OLS-on-log trend",
-    fontsize=12, fontweight="bold", y=1.02,
-)
-_rb_out = os.path.join(FIG_DIR, "risk_vs_burden_normalisation.png")
-fig.savefig(_rb_out, dpi=150, bbox_inches="tight")
-plt.close(fig)
-print(f"Saved: {_rb_out}")
 
 
 # %%
@@ -3560,6 +3482,743 @@ except Exception as _e8:
 
 # %%
 #############################################################
+# FIGURES SQ3 COMPARISON — FL vs AZ / risk-vs-burden / flood-risk geography
+#############################################################
+
+# %%
+# =============================================================
+# FIGURE: FL vs AZ and IL within the national FIAR distribution (H2)
+# =============================================================
+# Two-panel "where does the case state sit nationally vs each comparison state"
+# figure for H2 (case = FL; comparisons = AZ, IL — SQ3 state-comparison set).
+#   LEFT  — policy-weighted ECDFs of FIAR_median for every compared state in the
+#           latest analysis year, with the national policy-weighted P50/P90 as
+#           vertical reference lines. Reads how each state's whole burden
+#           distribution lines up against the national one.
+#   RIGHT — each state's median national rank (equal-tract-weighted, the
+#           CBO-comparable H2 headline) with its bootstrap 95% CI. An inset plots
+#           the FL-minus-<comparison> gap against zero (one row per comparison
+#           state) so a gap CI touching zero (gap no longer distinguishable from
+#           zero) is visible directly; faint earlier-year markers show the
+#           year-over-year compression.
+#
+# Rank methodology mirrors 07_fiar.py Step H exactly (policy_weighted_rank +
+# equal-tract-weighted median). The gap point estimate and CI are read from
+# fiar_h2_fl_az_il_rank_test.csv so the numbers match the thesis test verbatim (the
+# PRIMARY comparison state keeps unsuffixed columns; additional comparison states
+# carry a "_<STATE>" suffix); only the per-state level CIs (not stored in any CSV)
+# are bootstrapped here.
+
+_FLAZ_LATEST   = max(YEARS)
+_FLAZ_CASE     = "FL"                       # case (high-burden) state
+_FLAZ_CMP      = ["AZ", "IL"]               # comparison states; [0] is primary (unsuffixed cols)
+_FLAZ_STATES   = [_FLAZ_CASE, *_FLAZ_CMP]   # case first, then comparisons (top-to-bottom order)
+_FLAZ_COLORS   = {"FL": "#1f77b4", "AZ": "#d95f02", "IL": "#2ca02c"}  # FL blue / AZ orange / IL green
+_FLAZ_NBOOT    = 5_000
+_FLAZ_SEED     = 42
+_PROC_DIR_FLAZ = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+
+
+def _flaz_gap_cols(cmp_state: str) -> dict:
+    """Gap-CSV column names for FL vs *cmp_state* (primary comparison state is
+    unsuffixed; additional comparison states carry a '_<STATE>' suffix), matching
+    11_SQ3_statecomparison.test_fl_az_rank_gap's schema."""
+    sfx = "" if cmp_state == _FLAZ_CMP[0] else f"_{cmp_state}"
+    return {"gap": f"gap_{_FLAZ_CASE}_minus_{cmp_state}",
+            "ci_lo": f"ci_lo{sfx}", "ci_hi": f"ci_hi{sfx}", "p": f"p_value{sfx}"}
+
+
+def _policy_weighted_rank(fiar: np.ndarray, weights: np.ndarray) -> np.ndarray:
+    """Per-tract percentile rank (0-100) in the policy-weighted national
+    distribution. Identical construction to 07_fiar.py::policy_weighted_rank."""
+    rank  = np.full(fiar.shape, np.nan, dtype=float)
+    valid = np.isfinite(fiar) & np.isfinite(weights) & (weights > 0)
+    v_fiar, v_w = fiar[valid], weights[valid]
+    sorter   = np.argsort(v_fiar)
+    w_sorted = v_w[sorter]
+    cum      = np.cumsum(w_sorted)
+    cum_mid  = (cum - 0.5 * w_sorted) / cum[-1]
+    valid_ranks = np.empty_like(cum_mid)
+    valid_ranks[sorter] = cum_mid * 100.0
+    rank[valid] = valid_ranks
+    return rank
+
+
+def _pw_ecdf(values: np.ndarray, weights: np.ndarray):
+    """Policy-weighted ECDF: sorted values and cumulative policy share."""
+    order = np.argsort(values)
+    xs    = values[order]
+    cw    = np.cumsum(weights[order]) / weights.sum()
+    # Prepend a (xs[0], 0) anchor so the step starts on the axis.
+    return np.concatenate([[xs[0]], xs]), np.concatenate([[0.0], cw])
+
+
+# --- Load per-year FL/AZ tract ranks + national percentiles + gap CIs --------
+_flaz_ranks: dict[int, dict[str, np.ndarray]] = {}
+_flaz_ecdf:  dict[str, tuple] = {}
+for _yr in YEARS:
+    _dff = pd.read_parquet(
+        os.path.join(_PROC_DIR_FLAZ, f"fiar_tract_{_yr}.parquet"),
+        columns=["propertyState", "FIAR_median", "n_policies"],
+    )
+    _ranks = _policy_weighted_rank(
+        _dff["FIAR_median"].to_numpy(dtype=float),
+        _dff["n_policies"].to_numpy(dtype=float),
+    )
+    _flaz_ranks[_yr] = {}
+    for _st in _FLAZ_STATES:
+        _m = (_dff["propertyState"] == _st).to_numpy() & np.isfinite(_ranks)
+        _flaz_ranks[_yr][_st] = _ranks[_m]
+        if _yr == _FLAZ_LATEST:
+            _sub = _dff[(_dff["propertyState"] == _st)
+                        & _dff["FIAR_median"].notna()
+                        & (_dff["n_policies"] > 0)]
+            _flaz_ecdf[_st] = _pw_ecdf(
+                _sub["FIAR_median"].to_numpy(dtype=float),
+                _sub["n_policies"].to_numpy(dtype=float),
+            )
+
+_np_df   = pd.read_csv(os.path.join(_PROC_DIR_FLAZ, "fiar_national_percentiles.csv"))
+_np_row  = _np_df[_np_df["year"] == _FLAZ_LATEST].iloc[0]
+_nat_p50 = float(_np_row["P50"])
+_nat_p90 = float(_np_row["P90"])
+
+_gap_df = pd.read_csv(os.path.join(_PROC_DIR_FLAZ, "fiar_h2_fl_az_il_rank_test.csv"))
+
+# Bootstrap per-state median-rank 95% CIs (levels; not stored in any CSV).
+# Same resampling design as test_fl_az_rank_gap so the levels are consistent
+# with the gap CI read from the CSV.
+_flaz_ci: dict[int, dict[str, tuple]] = {}
+for _yr in YEARS:
+    _rng = np.random.default_rng(_FLAZ_SEED)
+    _boot = {_st: np.empty(_FLAZ_NBOOT) for _st in _FLAZ_STATES}
+    for _b in range(_FLAZ_NBOOT):
+        for _st in _FLAZ_STATES:
+            _r = _flaz_ranks[_yr][_st]
+            _boot[_st][_b] = np.median(_rng.choice(_r, size=len(_r), replace=True))
+    _flaz_ci[_yr] = {
+        _st: (float(np.median(_flaz_ranks[_yr][_st])),
+              *np.percentile(_boot[_st], [2.5, 97.5]))
+        for _st in _FLAZ_STATES
+    }
+
+# --- Draw ---------------------------------------------------------------------
+fig, (axL, axR) = plt.subplots(1, 2, figsize=(14, 6))
+
+# LEFT: policy-weighted ECDFs -------------------------------------------------
+for _st in _FLAZ_STATES:
+    _x, _y = _flaz_ecdf[_st]
+    axL.step(_x * 100, _y, where="post", color=_FLAZ_COLORS[_st], lw=2.2,
+             label=f"{_st}  (n = {len(_flaz_ranks[_FLAZ_LATEST][_st]):,} tracts)")
+
+for _pval, _plab in [(_nat_p50, "National P50"), (_nat_p90, "National P90")]:
+    axL.axvline(_pval * 100, color="0.35", ls="--", lw=1.3, zorder=1)
+    axL.text(_pval * 100 - 0.07, 0.55, f"{_plab} = {_pval*100:.2f}%", rotation=90,
+             ha="right", va="center", fontsize=8.5, color="0.35",
+             bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.75))
+
+axL.set_xlim(0, 4.5)
+axL.set_ylim(0, 1.0)
+axL.set_xticks([0, 1, 2, 3, 4])
+axL.set_xlabel("FIAR_median  (annual premium / median household income)")
+axL.set_ylabel("Policy-weighted cumulative share of policies")
+axL.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
+axL.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0%}"))
+axL.grid(True, alpha=0.25)
+axL.legend(loc="lower right", fontsize=9, title=f"Policy-weighted ECDF, {_FLAZ_LATEST}")
+axL.set_title(f"Where the compared states sit in the national burden distribution ({_FLAZ_LATEST})",
+              fontsize=10)
+
+# RIGHT: median national rank with 95% CI -------------------------------------
+# One row per state, case state on top, comparison states below (in config order);
+# a reserved empty band at the bottom holds the gap inset.
+_n_st   = len(_FLAZ_STATES)
+_ypos   = {_st: (_n_st - _i) for _i, _st in enumerate(_FLAZ_STATES)}  # FL top, then comparisons
+_dy     = 0.16  # vertical offset for the faint earlier-year markers
+_earlier, _latest = min(YEARS), max(YEARS)
+
+for _st in _FLAZ_STATES:
+    # latest year (solid)
+    _pt, _lo, _hi = _flaz_ci[_latest][_st]
+    axR.errorbar(_pt, _ypos[_st], xerr=[[_pt - _lo], [_hi - _pt]], fmt="o",
+                 color=_FLAZ_COLORS[_st], ecolor=_FLAZ_COLORS[_st], elinewidth=2.2,
+                 capsize=5, markersize=9, zorder=4)
+    axR.text(_pt, _ypos[_st] + 0.10, f"{_pt:.1f}", ha="center", va="bottom",
+             fontsize=9, fontweight="bold", color=_FLAZ_COLORS[_st])
+    # earlier year (faint, offset up)
+    _pt0, _lo0, _hi0 = _flaz_ci[_earlier][_st]
+    axR.errorbar(_pt0, _ypos[_st] + _dy, xerr=[[_pt0 - _lo0], [_hi0 - _pt0]],
+                 fmt="o", mfc="white", color=_FLAZ_COLORS[_st],
+                 ecolor=_FLAZ_COLORS[_st], elinewidth=1.2, capsize=3,
+                 markersize=6, alpha=0.5, zorder=3)
+
+# x-limits from the actual rank CIs (with padding) so any comparison state fits
+_all_rank = [v for _yr in YEARS for _st in _FLAZ_STATES
+             for v in (_flaz_ci[_yr][_st][1], _flaz_ci[_yr][_st][2])]
+_rpad = max(1.5, 0.10 * (max(_all_rank) - min(_all_rank)))
+axR.set_yticks([_ypos[s] for s in _FLAZ_STATES])
+axR.set_yticklabels(_FLAZ_STATES, fontsize=11)
+axR.set_xlim(min(_all_rank) - _rpad, max(_all_rank) + _rpad)
+axR.set_ylim(-0.6, _n_st + 0.65)
+axR.set_xlabel("Median national rank of a state's tracts\n"
+               "(equal-tract-weighted; policy-weighted FIAR distribution, 0–100)")
+axR.grid(True, axis="x", alpha=0.25)
+axR.set_title(f"Median national rank, {_FLAZ_CASE} vs {' and '.join(_FLAZ_CMP)}"
+              f"  ·  solid = {_latest}, faint = {_earlier}", fontsize=10)
+
+# proxy legend entries for solid vs faint markers
+from matplotlib.lines import Line2D
+_rank_handles = [
+    Line2D([0], [0], marker="o", color="0.35", lw=0, markersize=9, label=f"{_latest} (95% CI)"),
+    Line2D([0], [0], marker="o", color="0.35", mfc="white", lw=0, markersize=6,
+           alpha=0.6, label=f"{_earlier} (95% CI)"),
+]
+axR.legend(handles=_rank_handles, loc="upper right", fontsize=8.5, framealpha=0.9)
+
+# Inset: FL - <comparison> gap vs zero (gap point + CI read from the thesis test
+# CSV), one row per comparison state. Placed in the reserved empty band below the
+# lowest state row so it never overlaps a marker. Solid = latest year, faint =
+# earlier; a red line at 0 marks "gap indistinguishable from zero".
+ax_gap = axR.inset_axes([0.30, 0.05, 0.55, 0.22], facecolor="white")
+ax_gap.patch.set_alpha(0.94)
+_n_cmp = len(_FLAZ_CMP)
+_giy   = {_c: (_n_cmp - 1 - _i) for _i, _c in enumerate(_FLAZ_CMP)}   # first comparison on top
+_gap_txt, _gap_vals = [], []
+for _c in _FLAZ_CMP:
+    _cols = _flaz_gap_cols(_c)
+    for _yr in YEARS:
+        _g   = _gap_df[_gap_df["year"] == _yr].iloc[0]
+        _sol = (_yr == _latest)
+        _val, _clo, _chi = _g[_cols["gap"]], _g[_cols["ci_lo"]], _g[_cols["ci_hi"]]
+        _gap_vals += [_val, _clo, _chi]
+        ax_gap.errorbar(
+            _val, _giy[_c] + (0.0 if _sol else 0.24),
+            xerr=[[_val - _clo], [_chi - _val]], fmt="o",
+            color=_FLAZ_COLORS[_c], ecolor=_FLAZ_COLORS[_c],
+            mfc=_FLAZ_COLORS[_c] if _sol else "white",
+            elinewidth=2.0 if _sol else 1.1, capsize=4 if _sol else 3,
+            markersize=7 if _sol else 5, alpha=1.0 if _sol else 0.55, zorder=4,
+        )
+    _gL = _gap_df[_gap_df["year"] == _latest].iloc[0]
+    _gap_txt.append((f"{_FLAZ_CASE}−{_c} {_latest}: {_gL[_cols['gap']]:+.1f} "
+                     f"[{_gL[_cols['ci_lo']]:+.1f}, {_gL[_cols['ci_hi']]:+.1f}]  p={_gL[_cols['p']]:.3f}",
+                     _FLAZ_COLORS[_c]))
+ax_gap.axvline(0, color="#c0392b", lw=1.4, zorder=2)
+ax_gap.set_yticks([_giy[_c] for _c in _FLAZ_CMP])
+ax_gap.set_yticklabels([f"{_FLAZ_CASE}−{_c}" for _c in _FLAZ_CMP], fontsize=7.5)
+ax_gap.set_ylim(-0.6, _n_cmp - 1 + 0.75)
+_gpad = max(1.0, 0.08 * (max(_gap_vals) - min(_gap_vals)))
+ax_gap.set_xlim(min(0, min(_gap_vals)) - _gpad, max(_gap_vals) + _gpad)
+ax_gap.tick_params(labelsize=7)
+ax_gap.set_title(f"{_FLAZ_CASE} − comparison rank gap vs 0  (solid = {_latest})",
+                 fontsize=7.6, loc="left", fontweight="bold")
+ax_gap.grid(True, axis="x", alpha=0.3)
+ax_gap.spines[["top", "right"]].set_visible(False)
+# stacked value labels anchored top-left inside the inset (no overflow)
+for _i, (_t, _c) in enumerate(_gap_txt):
+    ax_gap.text(0.02, 0.97 - _i * 0.15, _t, transform=ax_gap.transAxes,
+                ha="left", va="top", fontsize=6.6, color=_c)
+
+_cmp_full = {"AZ": "Arizona", "IL": "Illinois"}
+_cmp_names = " and ".join(_cmp_full.get(_c, _c) for _c in _FLAZ_CMP)
+fig.suptitle(
+    f"Florida vs {_cmp_names} within the national flood-insurance burden distribution ({_FLAZ_LATEST})\n"
+    f"H2 — coastal case state FL vs AZ (inland) and IL (Great-Lakes coastal); gap vs zero shown per comparison state",
+    fontsize=12, fontweight="bold", y=1.02,
+)
+fig.tight_layout()
+_flaz_out = os.path.join(FIG_DIR, "sq3_fl_az_il_national_distribution.png")
+fig.savefig(_flaz_out, dpi=150, bbox_inches="tight")
+fig.savefig(_flaz_out.replace(".png", ".pdf"), bbox_inches="tight")
+plt.close(fig)
+print(f"Saved: {_flaz_out}")
+
+
+# %%
+# =============================================================
+# FIGURE: risk vs burden across states — normalisation dependence (H2 pt 2)
+# =============================================================
+# H2 part 2 asks whether a state's median national FIAR rank rises with its
+# FEMA NRI flood EAL. The answer flips with the EAL normalisation, and this
+# figure makes that dependence visible:
+#   MAIN  — median rank vs PER-TRACT flood EAL (log x). Positive, significant
+#           monotonic association (Spearman rho > 0): once exposure is put on a
+#           per-tract basis, higher-risk states do rank higher on burden.
+#   SMALL — median rank vs TOTAL flood EAL (log x). Slope ~ 0 (rho ~ 0): the
+#           unnormalised dollar total is dominated by a few large states and
+#           carries no rank signal.
+# Spearman rho / p are read from fiar_h2_state_rank_eal_corr.csv so the
+# annotations match 07_fiar.py's permutation test verbatim; the drawn line is
+# an OLS-on-log(EAL) visual trend only. FL and AZ are highlighted for continuity
+# with the FL-vs-AZ figure.
+
+_RB_YEAR     = max(YEARS)
+_RB_COLORS   = {"FL": "#1f77b4", "AZ": "#d95f02"}
+_PROC_DIR_RB = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+
+_rb = pd.read_csv(os.path.join(_PROC_DIR_RB, "fiar_h2_state_rank_summary.csv"))
+_rb = _rb[_rb["year"] == _RB_YEAR].dropna(
+    subset=["FLOOD_EALT", "FLOOD_EALT_per_tract", "median_rank"]
+).copy()
+
+_rb_corr = pd.read_csv(os.path.join(_PROC_DIR_RB, "fiar_h2_state_rank_eal_corr.csv"))
+
+
+def _rb_rho_p(col: str) -> tuple[float, float]:
+    _r = _rb_corr[(_rb_corr["year"] == _RB_YEAR) & (_rb_corr["eal_col"] == col)].iloc[0]
+    return float(_r["spearman_rho"]), float(_r["p_value"])
+
+
+def _usd_fmt(v: float, _pos=None) -> str:
+    if v >= 1e9:
+        return f"${v/1e9:.0f}B"
+    if v >= 1e6:
+        return f"${v/1e6:.0f}M"
+    if v >= 1e3:
+        return f"${v/1e3:.0f}k"
+    return f"${v:.0f}"
+
+
+def _rb_panel(ax, xcol, xlabel, rho, p, show_ylabel, ticks):
+    x = _rb[xcol].to_numpy(dtype=float)
+    y = _rb["median_rank"].to_numpy(dtype=float)
+    ax.scatter(x, y, s=34, color="0.62", alpha=0.65, edgecolor="white",
+               linewidth=0.4, zorder=3)
+
+    # OLS trend on log10(EAL) — a visual monotone trend consistent with the
+    # rank-based Spearman test annotated below (not itself the test statistic).
+    lx = np.log10(x)
+    m, b = np.polyfit(lx, y, 1)
+    xs = np.linspace(x.min(), x.max(), 200)
+    ax.plot(xs, m * np.log10(xs) + b, color="#c0392b", lw=2.0, zorder=4)
+
+    for _st in ["FL", "AZ"]:
+        _row = _rb[_rb["state_abbr"] == _st]
+        if _row.empty:
+            continue
+        _xv = float(_row[xcol].iloc[0])
+        _yv = float(_row["median_rank"].iloc[0])
+        ax.scatter([_xv], [_yv], s=95, color=_RB_COLORS[_st], edgecolor="black",
+                   linewidth=0.8, zorder=5)
+        ax.annotate(_st, (_xv, _yv), textcoords="offset points", xytext=(8, 6),
+                    fontsize=11, fontweight="bold", color=_RB_COLORS[_st], zorder=6)
+
+    ax.set_xscale("log")
+    ax.set_xlabel(xlabel)
+    if show_ylabel:
+        ax.set_ylabel("State median national FIAR rank  (0–100)")
+    ax.xaxis.set_major_locator(mticker.FixedLocator(ticks))
+    ax.xaxis.set_major_formatter(mticker.FuncFormatter(_usd_fmt))
+    ax.xaxis.set_minor_formatter(mticker.NullFormatter())
+    ax.grid(True, which="both", alpha=0.22)
+    _sig = "significant" if p < 0.05 else "not significant"
+    ax.text(0.04, 0.97, f"Spearman ρ = {rho:+.2f}\np = {p:.3f}\n({_sig}; n = {len(_rb)})",
+            transform=ax.transAxes, va="top", ha="left", fontsize=9.5,
+            bbox=dict(boxstyle="round", fc="white", ec="0.7", alpha=0.92))
+
+
+_rho_pt,  _p_pt  = _rb_rho_p("FLOOD_EALT_per_tract")
+_rho_tot, _p_tot = _rb_rho_p("FLOOD_EALT")
+
+fig = plt.figure(figsize=(14, 6.5))
+_gs = fig.add_gridspec(1, 2, width_ratios=[1.7, 1.0], wspace=0.05)
+axM = fig.add_subplot(_gs[0, 0])
+axS = fig.add_subplot(_gs[0, 1], sharey=axM)
+
+_rb_panel(axM, "FLOOD_EALT_per_tract",
+          "Per-tract NRI flood EAL  —  USD per tract (log scale)", _rho_pt, _p_pt, True,
+          ticks=[4e5, 6e5, 1e6, 2e6])
+_rb_panel(axS, "FLOOD_EALT",
+          "Total NRI flood EAL  —  USD (log scale)", _rho_tot, _p_tot, False,
+          ticks=[1e8, 1e9, 1e10])
+plt.setp(axS.get_yticklabels(), visible=False)
+
+axM.set_ylim(0, 100)
+axM.set_title("Normalised by exposure (per tract):  burden rank rises with flood risk",
+              fontsize=10)
+axS.set_title("Unnormalised dollar total:  slope ≈ 0",
+              fontsize=10)
+
+fig.suptitle(
+    f"Risk vs burden across states: H2's flood-risk correlation depends on how EAL is normalised ({_RB_YEAR})\n"
+    "50 states + DC · same rank as the FL-vs-AZ figure · red line = OLS-on-log trend",
+    fontsize=12, fontweight="bold", y=1.02,
+)
+_rb_out = os.path.join(FIG_DIR, "sq3_risk_vs_burden_normalisation.png")
+fig.savefig(_rb_out, dpi=150, bbox_inches="tight")
+plt.close(fig)
+print(f"Saved: {_rb_out}")
+
+
+# %%
+# =============================================================
+# FIGURE: US county choropleth of the NRI flood EAL
+# =============================================================
+# Ported from 16_illustration.py (Block 7). The spatial distribution of flood risk
+# itself: FEMA NRI expected annual loss from coastal + inland flooding (CFLD_EALT +
+# IFLD_EALT, $), aggregated from census tracts to counties (county flood EAL = sum
+# of the county's tract EALs) and drawn as a choropleth. Unlike the SECTION 8
+# poverty choropleths this reads the NRI table DIRECTLY (not the ACS poverty
+# universe), so
+# coverage is the full national set of NRI tracts. County polygons + state outlines
+# + the CONUS window match the SECTION 8 poverty-share choropleth. Flood EAL spans
+# orders of magnitude and is heavily right-skewed (a handful of coastal metros
+# dominate), so the colour scale is LOGARITHMIC; counties with no modelled flood
+# loss (EAL 0 or absent from NRI) are drawn in neutral grey.
+
+# County polygons: loaded here because SQ3 runs before the SECTION 8 choropleths
+# that also load _counties (SECTION 8 reloads it identically).
+with open(os.path.join(RAW_DIR, "geojson-counties-fips.json")) as _fh:
+    _counties = json.load(_fh)
+
+# county flood EAL = sum of tract (coastal + inland) EAL over the county
+_con = duckdb.connect()
+_cty_fld = _con.execute(f"""
+    SELECT substr(lpad(CAST(TRACTFIPS AS VARCHAR), 11, '0'), 1, 5) AS county_fips,
+           SUM(COALESCE(CFLD_EALT, 0) + COALESCE(IFLD_EALT, 0))    AS flood_eal
+    FROM read_csv_auto('{_NRI_PATH_ILL}', SAMPLE_SIZE=-1)
+    GROUP BY 1
+""").df()
+_con.close()
+_cty_fld_map = dict(zip(_cty_fld["county_fips"], _cty_fld["flood_eal"]))
+
+_polys, _vals = [], []
+for _feat in _counties["features"]:
+    _v = _cty_fld_map.get(str(_feat["id"]), np.nan)
+    if _v is not None and _v <= 0:          # zero EAL -> mask as "no modelled loss"
+        _v = np.nan
+    for _ring in _geojson_rings(_feat["geometry"]):
+        _polys.append(_ring)
+        _vals.append(_v)
+
+_pos = np.array([v for v in _cty_fld_map.values() if v > 0], dtype=float)
+_vmin = float(np.percentile(_pos, 2))       # clip the extreme low tail for legibility
+_vmax = float(np.percentile(_pos, 98))      # ...and the extreme high tail (coastal metros)
+_cmap = plt.get_cmap("Blues").copy()
+_cmap.set_bad("#eaeaea")                     # counties with no modelled flood loss / no data
+_norm = mcolors.LogNorm(vmin=_vmin, vmax=_vmax)
+
+fig, ax = plt.subplots(figsize=(14, 8))
+_pc = PolyCollection(_polys, array=np.ma.masked_invalid(_vals), cmap=_cmap, norm=_norm,
+                     edgecolors="white", linewidths=0.04)
+ax.add_collection(_pc)
+
+# state outlines for orientation (same source as the poverty-share map)
+try:
+    with open(os.path.join(RAW_DIR, "us-states.geojson")) as _fh:
+        _states_geo = json.load(_fh)
+    for _feat in _states_geo["features"]:
+        for _ring in _geojson_rings(_feat["geometry"]):
+            ax.plot(_ring[:, 0], _ring[:, 1], color="#4d4d4d", lw=0.4, zorder=3)
+except (FileNotFoundError, KeyError, ValueError):
+    pass
+
+ax.set_xlim(*_CONUS_LON); ax.set_ylim(*_CONUS_LAT)
+ax.set_aspect(1.0 / np.cos(np.deg2rad(np.mean(_CONUS_LAT))))   # ~conic aspect for CONUS
+ax.axis("off")
+ax.set_title("Flood risk by county — NRI expected annual loss (coastal + inland) — CONUS",
+             fontsize=15, pad=12)
+_cb = fig.colorbar(_pc, ax=ax, fraction=0.026, pad=0.01, extend="both")
+_cb.set_label("Expected annual flood loss ($, log scale)", fontsize=10)
+# human-readable dollar ticks on the log colorbar
+_cb.ax.yaxis.set_major_formatter(mticker.FuncFormatter(
+    lambda v, _: (f"${v/1e9:.0f}B" if v >= 1e9 else f"${v/1e6:.0f}M"
+                  if v >= 1e6 else f"${v/1e3:.0f}k" if v >= 1e3 else f"${v:.0f}")))
+fig.text(0.5, 0.04,
+         "One polygon = one county; county flood EAL = sum over the county's census tracts of "
+         "coastal + inland flood expected annual loss (FEMA NRI CFLD_EALT + IFLD_EALT, $).  "
+         f"Logarithmic colour, clipped to the 2nd-98th county percentile (${_vmin:,.0f}-${_vmax:,.0f}).  "
+         "Grey = no modelled flood loss.  Alaska, Hawaii and territories fall outside the CONUS window.  "
+         "Source: 13_figures.py.",
+         ha="center", va="top", fontsize=8, color="#8a8f96")
+_fld_path = os.path.join(FIG_DIR, "sq3_nri_flood_eal_county_map.png")
+fig.savefig(_fld_path, dpi=170, bbox_inches="tight")
+plt.close(fig)
+print(f"Saved: {_fld_path}")
+print(f"  counties with modelled flood loss: {len(_pos):,}; "
+      f"EAL range ${_pos.min():,.0f}-${_pos.max():,.0f}, "
+      f"colour clip ${_vmin:,.0f}-${_vmax:,.0f}.")
+
+
+# %%
+# =============================================================
+# FIGURE: US STATE choropleth of the NRI Flood Risk Indicator
+# =============================================================
+# Companion to the county map above, but STATE-level and using the SQ3 flood
+# indicator: the "NRI Flood Risk Indicator" = coastal + inland expected annual loss
+# (FEMA NRI CFLD_EALT + IFLD_EALT, $), summed from census tracts to states. Tsunami
+# is excluded — it is not part of the NRI Flood Risk Indicator (its modelled losses
+# cover only ten Pacific states, so national zeros elsewhere are a coverage gap).
+# State level is easier to read than the county map for a national overview, and the
+# palette is blue (Blues) to match the recoloured county map. The scale is LOGARITHMIC
+# (state flood EAL spans orders of magnitude); states with no modelled flood loss are grey.
+#
+# The two per-margin maps below reuse the same state geometry and the same
+# blue palette, one panel each for coastal / inland.
+_HAZARDS_SQ3 = [
+    ("cfld", "CFLD_EALT", "NRI Coastal Flood Risk"),
+    ("ifld", "IFLD_EALT", "NRI Inland Flood Risk"),
+]
+
+# state flood EAL by margin = sum of tract EAL over the state (STATEFIPS matches
+# the us-states.geojson feature id, both 2-digit zero-padded).
+_con = duckdb.connect()
+_st_fld = _con.execute(f"""
+    SELECT lpad(CAST(STATEFIPS AS VARCHAR), 2, '0')  AS state_fips,
+           SUM(COALESCE(CFLD_EALT, 0))               AS cfld,
+           SUM(COALESCE(IFLD_EALT, 0))               AS ifld
+    FROM read_csv_auto('{_NRI_PATH_ILL}', SAMPLE_SIZE=-1)
+    GROUP BY 1
+""").df()
+_con.close()
+_st_fld["combined"] = _st_fld["cfld"] + _st_fld["ifld"]
+_st_eal_maps = {
+    "combined": dict(zip(_st_fld["state_fips"], _st_fld["combined"])),
+    "cfld":     dict(zip(_st_fld["state_fips"], _st_fld["cfld"])),
+    "ifld":     dict(zip(_st_fld["state_fips"], _st_fld["ifld"])),
+}
+
+# state polygons (loaded once; reused by the 3-panel figure below)
+with open(os.path.join(RAW_DIR, "us-states.geojson")) as _fh:
+    _states_geo_sq3 = json.load(_fh)
+
+_DOLLAR_FMT = mticker.FuncFormatter(
+    lambda v, _: (f"${v/1e9:.0f}B" if v >= 1e9 else f"${v/1e6:.0f}M"
+                  if v >= 1e6 else f"${v/1e3:.0f}k" if v >= 1e3 else f"${v:.0f}"))
+
+
+def _state_flood_choropleth(ax, val_by_fips, cmap, norm):
+    """Draw a CONUS state choropleth: one polygon per state ring, coloured by
+    val_by_fips (state FIPS -> $ EAL); non-positive/missing states masked grey.
+    Returns the PolyCollection for a colorbar."""
+    _spolys, _svals = [], []
+    for _feat in _states_geo_sq3["features"]:
+        _v = val_by_fips.get(str(_feat["id"]), np.nan)
+        if _v is not None and _v <= 0:      # no modelled loss for this hazard -> grey
+            _v = np.nan
+        for _ring in _geojson_rings(_feat["geometry"]):
+            _spolys.append(_ring)
+            _svals.append(_v)
+    _pc = PolyCollection(_spolys, array=np.ma.masked_invalid(_svals), cmap=cmap,
+                         norm=norm, edgecolors="white", linewidths=0.3)
+    ax.add_collection(_pc)
+    ax.set_xlim(*_CONUS_LON); ax.set_ylim(*_CONUS_LAT)
+    ax.set_aspect(1.0 / np.cos(np.deg2rad(np.mean(_CONUS_LAT))))
+    ax.axis("off")
+    return _pc
+
+
+def _log_clip(val_map, lo=2, hi=98):
+    """(vmin, vmax) clipped to the lo-hi percentile of a value map's positives."""
+    _p = np.array([v for v in val_map.values() if v is not None and v > 0], dtype=float)
+    return float(np.percentile(_p, lo)), float(np.percentile(_p, hi)), _p
+
+
+# ---- combined "NRI Flood Risk Indicator" state map -------------------------
+_cmap_st = plt.get_cmap("Blues").copy()
+_cmap_st.set_bad("#eaeaea")
+_cvmin, _cvmax, _cpos = _log_clip(_st_eal_maps["combined"])
+_cnorm = mcolors.LogNorm(vmin=_cvmin, vmax=_cvmax)
+
+fig, ax = plt.subplots(figsize=(14, 8))
+_pc = _state_flood_choropleth(ax, _st_eal_maps["combined"], _cmap_st, _cnorm)
+
+# county-source state outlines aren't needed (state polygons already outlined),
+# but a slightly darker edge keeps small NE states legible — handled via linewidths.
+ax.set_title("NRI Flood Risk Indicator by state — expected annual loss "
+             "(coastal + inland) — CONUS", fontsize=15, pad=12)
+_cb = fig.colorbar(_pc, ax=ax, fraction=0.026, pad=0.01, extend="both")
+_cb.set_label("NRI Flood Risk Indicator — expected annual loss ($, log scale)", fontsize=10)
+_cb.ax.yaxis.set_major_formatter(_DOLLAR_FMT)
+fig.text(0.5, 0.04,
+         "One polygon = one state; state flood EAL = sum over the state's census tracts of the "
+         "NRI Flood Risk Indicator = coastal + inland expected annual loss "
+         "(FEMA NRI CFLD_EALT + IFLD_EALT, $).  "
+         f"Logarithmic colour, clipped to the 2nd-98th state percentile (${_cvmin:,.0f}-${_cvmax:,.0f}).  "
+         "Grey = no modelled flood loss.  Alaska, Hawaii and territories fall outside the CONUS window.  "
+         "Source: 13_figures.py.",
+         ha="center", va="top", fontsize=8, color="#8a8f96")
+_stfld_path = os.path.join(FIG_DIR, "sq3_nri_flood_risk_indicator_state_map.png")
+fig.savefig(_stfld_path, dpi=170, bbox_inches="tight")
+plt.close(fig)
+print(f"Saved: {_stfld_path}")
+print(f"  states with modelled flood loss: {len(_cpos):,}; "
+      f"indicator range ${_cpos.min():,.0f}-${_cpos.max():,.0f}, "
+      f"colour clip ${_cvmin:,.0f}-${_cvmax:,.0f}.")
+
+
+# %%
+# =============================================================
+# FIGURE: two state maps side by side — coastal / inland EAL
+# =============================================================
+# Decomposition of the NRI Flood Risk Indicator into its two margins, each as its
+# OWN state-level blue choropleth so the geography of each is legible on its own
+# terms. Because the two margins differ by orders of magnitude (inland is broad;
+# coastal concentrates on the Gulf/Atlantic seaboard), each panel gets its OWN
+# logarithmic colour scale and colorbar — so panels show WHERE each margin falls,
+# not cross-margin magnitude. (Tsunami is not part of the indicator; see above.)
+fig, axes = plt.subplots(1, 2, figsize=(15, 7.5))
+for _ax, (_key, _col, _label) in zip(axes, _HAZARDS_SQ3):
+    _cmap_h = plt.get_cmap("Blues").copy()
+    _cmap_h.set_bad("#eaeaea")
+    _vmn, _vmx, _hpos = _log_clip(_st_eal_maps[_key])
+    _pc_h = _state_flood_choropleth(_ax, _st_eal_maps[_key], _cmap_h,
+                                    mcolors.LogNorm(vmin=_vmn, vmax=_vmx))
+    _ax.set_title(f"{_label}\n({_col})", fontsize=13, pad=8)
+    _cb_h = fig.colorbar(_pc_h, ax=_ax, fraction=0.04, pad=0.01,
+                         orientation="horizontal", extend="both")
+    _cb_h.ax.xaxis.set_major_formatter(_DOLLAR_FMT)
+    _cb_h.ax.tick_params(labelsize=7.5)
+    print(f"  {_label}: {len(_hpos):,} states with loss, "
+          f"clip ${_vmn:,.0f}-${_vmx:,.0f}.")
+
+fig.suptitle("NRI Flood Risk Indicator by margin, state level — "
+             "coastal · inland expected annual loss — CONUS",
+             fontsize=15, y=0.99)
+fig.text(0.5, 0.02,
+         "One polygon = one state; per-panel state EAL = sum over the state's census tracts of that margin's "
+         "expected annual loss (FEMA NRI CFLD_EALT / IFLD_EALT, $).  "
+         "Each panel has its OWN logarithmic scale (margins differ by orders of magnitude), clipped to the "
+         "2nd-98th state percentile.  Grey = no modelled loss for that margin.  Source: 13_figures.py.",
+         ha="center", va="top", fontsize=8, color="#8a8f96")
+fig.tight_layout(rect=(0, 0.05, 1, 0.96))
+_st3_path = os.path.join(FIG_DIR, "sq3_nri_flood_risk_indicator_by_hazard_state_map.png")
+fig.savefig(_st3_path, dpi=170, bbox_inches="tight")
+plt.close(fig)
+print(f"Saved: {_st3_path}")
+
+
+# %%
+# =============================================================
+# FIGURE: per-state county choropleths of the NRI Flood Risk Indicator
+# =============================================================
+# Zooms the NRI Flood Risk Indicator down to COUNTY level for each SQ3 comparison
+# state — Florida (most flood-exposed), Arizona, and Illinois. Same indicator as
+# the CONUS state map above (coastal + inland expected annual loss,
+# CFLD_EALT + IFLD_EALT, $), but summed from tracts to counties and restricted to
+# one state's counties at a time. Blue palette + logarithmic scale match the other
+# SQ3 flood maps; counties with no modelled flood loss are grey. The colour scale is
+# clipped to the 2nd-98th percentile of that state's own counties, so the shading
+# is comparable within — not across — states.
+#
+# The map window is deliberately zoomed OUT beyond the state's own polygons (padded
+# by _SQ3_ZOOM_PAD of the state extent on each side) so the state is visible in its
+# national context: surrounding land (all other US counties, light grey), water
+# (the axes background wherever no land polygon covers it), and state outlines for
+# orientation. Only the target state's counties carry the coloured NRI indicator;
+# everything else is neutral context.
+#
+# We only have US geometry (counties + state outlines) — no Mexico/Canada polygons —
+# so "no land polygon" cannot by itself tell water apart from foreign land. Hence the
+# per-state background colour (4th field): coastal / lake-adjacent states use the sea
+# tint so surrounding ocean/lake reads as water; Arizona is interior with no coast, so
+# the only uncovered area in its window is Mexican LAND to the south — it uses the land
+# tint to avoid a false "sea" below the US border.
+_SQ3_ZOOM_PAD = 0.55     # window padding as a fraction of the state's extent, each side
+_SQ3_SEA_COLOR  = "#c6d9ec"   # background where the uncovered area is genuinely water
+_SQ3_LAND_COLOR = "#e9e9e9"   # US counties = land; also background for interior states
+_SQ3_COUNTY_STATES = [
+    ("12", "Florida",  "florida",  _SQ3_SEA_COLOR),   # ocean on three sides
+    ("04", "Arizona",  "arizona",  _SQ3_LAND_COLOR),  # no coast; Mexico (land) to the south
+    ("17", "Illinois", "illinois", _SQ3_SEA_COLOR),   # Lake Michigan to the north-east
+]
+
+# Context geometry, built once: every US county ring (land) + state outlines.
+_sq3_land_polys = []
+for _feat in _counties["features"]:
+    for _ring in _geojson_rings(_feat["geometry"]):
+        _sq3_land_polys.append(_ring)
+try:
+    with open(os.path.join(RAW_DIR, "us-states.geojson")) as _fh:
+        _sq3_states_geo = json.load(_fh)
+except (FileNotFoundError, KeyError, ValueError):
+    _sq3_states_geo = None
+
+for _st_fips, _st_name, _st_slug, _st_bg in _SQ3_COUNTY_STATES:
+    _con = duckdb.connect()
+    _st_cty = _con.execute(f"""
+        SELECT substr(lpad(CAST(TRACTFIPS AS VARCHAR), 11, '0'), 1, 5) AS county_fips,
+               SUM(COALESCE(CFLD_EALT, 0) + COALESCE(IFLD_EALT, 0))    AS flood_ind
+        FROM read_csv_auto('{_NRI_PATH_ILL}', SAMPLE_SIZE=-1)
+        WHERE lpad(CAST(STATEFIPS AS VARCHAR), 2, '0') = '{_st_fips}'
+        GROUP BY 1
+    """).df()
+    _con.close()
+    _st_ind_map = dict(zip(_st_cty["county_fips"], _st_cty["flood_ind"]))
+
+    # This state's county polygons only (county FIPS begins with the state FIPS).
+    _st_polys, _st_vals = [], []
+    for _feat in _counties["features"]:
+        if not str(_feat["id"]).startswith(_st_fips):
+            continue
+        _v = _st_ind_map.get(str(_feat["id"]), np.nan)
+        if _v is not None and _v <= 0:          # no modelled loss -> grey
+            _v = np.nan
+        for _ring in _geojson_rings(_feat["geometry"]):
+            _st_polys.append(_ring)
+            _st_vals.append(_v)
+
+    _st_pos = np.array([v for v in _st_ind_map.values() if v is not None and v > 0], dtype=float)
+    _st_vmin = float(np.percentile(_st_pos, 2))
+    _st_vmax = float(np.percentile(_st_pos, 98))
+    _st_cmap = plt.get_cmap("Blues").copy()
+    _st_cmap.set_bad("#eaeaea")
+    _st_norm = mcolors.LogNorm(vmin=_st_vmin, vmax=_st_vmax)
+
+    fig, ax = plt.subplots(figsize=(9, 10))
+    ax.set_facecolor(_st_bg)                               # sea tint (coastal) or land tint (interior)
+
+    # context layer 1: all US counties as flat land, so the state reads in place
+    ax.add_collection(PolyCollection(_sq3_land_polys, facecolors=_SQ3_LAND_COLOR,
+                                     edgecolors="white", linewidths=0.04, zorder=1))
+    # context layer 2: state outlines for orientation
+    if _sq3_states_geo is not None:
+        for _feat in _sq3_states_geo["features"]:
+            for _ring in _geojson_rings(_feat["geometry"]):
+                ax.plot(_ring[:, 0], _ring[:, 1], color="#8a8f96", lw=0.5, zorder=2)
+
+    # foreground: this state's counties, coloured by the NRI indicator
+    _pc = PolyCollection(_st_polys, array=np.ma.masked_invalid(_st_vals), cmap=_st_cmap,
+                         norm=_st_norm, edgecolors="white", linewidths=0.25, zorder=3)
+    ax.add_collection(_pc)
+
+    # window zoomed OUT from this state's polygons so its national context is visible
+    _st_xy = np.vstack(_st_polys)
+    _st_lon = (_st_xy[:, 0].min(), _st_xy[:, 0].max())
+    _st_lat = (_st_xy[:, 1].min(), _st_xy[:, 1].max())
+    _st_mx = _SQ3_ZOOM_PAD * (_st_lon[1] - _st_lon[0])
+    _st_my = _SQ3_ZOOM_PAD * (_st_lat[1] - _st_lat[0])
+    ax.set_xlim(_st_lon[0] - _st_mx, _st_lon[1] + _st_mx)
+    ax.set_ylim(_st_lat[0] - _st_my, _st_lat[1] + _st_my)
+    ax.set_aspect(1.0 / np.cos(np.deg2rad(np.mean(_st_lat))))
+    ax.axis("off")
+    ax.set_title("NRI Flood Risk Indicator by county — expected annual loss "
+                 f"(coastal + inland) — {_st_name}", fontsize=14, pad=12)
+    _cb = fig.colorbar(_pc, ax=ax, fraction=0.038, pad=0.01, extend="both")
+    _cb.set_label("NRI Flood Risk Indicator — expected annual loss ($, log scale)", fontsize=10)
+    _cb.ax.yaxis.set_major_formatter(_DOLLAR_FMT)
+    # context wording depends on whether the uncovered background is water or foreign land
+    _ctx = ("surrounding light-grey land / blue water and state outlines are context"
+            if _st_bg == _SQ3_SEA_COLOR else
+            "surrounding light-grey land (incl. Mexico, south of the US border) and state outlines are context")
+    fig.text(0.5, 0.045,
+             f"One polygon = one {_st_name} county; county indicator = sum over the county's census tracts of the "
+             "NRI Flood Risk Indicator = coastal + inland expected annual loss "
+             "(FEMA NRI CFLD_EALT + IFLD_EALT, $).  "
+             f"Logarithmic colour, clipped to the 2nd-98th county percentile (${_st_vmin:,.0f}-${_st_vmax:,.0f}).  "
+             f"Grey = no modelled flood loss.  Only this state is coloured; {_ctx}.  Source: 13_figures.py.",
+             ha="center", va="top", fontsize=8, color="#8a8f96")
+    _stfld_path = os.path.join(FIG_DIR, f"sq3_nri_flood_risk_indicator_{_st_slug}_county_map.png")
+    fig.savefig(_stfld_path, dpi=170, bbox_inches="tight")
+    plt.close(fig)
+    print(f"Saved: {_stfld_path}")
+    print(f"  {_st_name} counties with modelled flood loss: {len(_st_pos):,}; "
+          f"indicator range ${_st_pos.min():,.0f}-${_st_pos.max():,.0f}, "
+          f"colour clip ${_st_vmin:,.0f}-${_st_vmax:,.0f}.")
+
+
+# %%
+#############################################################
 # SECTION 6 — DYNAMIC CER/CDI/DII INDICATORS
 #############################################################
 
@@ -4507,20 +5166,10 @@ _PROC_DIR_ILL  = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
 _NFIP_PATH_ILL = os.path.join(_PROC_DIR_ILL, "nfip_sfh_analysis.parquet").replace("\\", "/")
 _ILL_YEAR      = max(YEARS)
 _ACS_PATH_ILL  = os.path.join(_PROC_DIR_ILL, f"acs_analysis_{_ILL_YEAR}.parquet").replace("\\", "/")
-_NRI_PATH_ILL  = os.path.join(RAW_DIR, "NRI_Table_CensusTracts.csv").replace("\\", "/")
+# _NRI_PATH_ILL, _geojson_rings, _CONUS_LON/_CONUS_LAT are hoisted to SETUP (shared
+# with the SQ3 flood-risk map).
 # US territory state FIPS — outside the ACS/NFIP analysis universe (as in 14_equity.py).
 _TERRITORY_FIPS = ("60", "66", "69", "72", "78")
-
-
-def _geojson_rings(geom: dict) -> "list[np.ndarray]":
-    """Exterior rings of a GeoJSON Polygon/MultiPolygon as (N, 2) lon/lat arrays
-    (interior holes are ignored — immaterial at national choropleth scale)."""
-    t, coords = geom["type"], geom["coordinates"]
-    if t == "Polygon":
-        return [np.asarray(coords[0], dtype=float)]
-    if t == "MultiPolygon":
-        return [np.asarray(poly[0], dtype=float) for poly in coords]
-    return []
 
 
 def load_poverty_universe() -> pd.DataFrame:
@@ -4563,8 +5212,6 @@ _pov = load_poverty_universe()
 
 with open(os.path.join(RAW_DIR, "geojson-counties-fips.json")) as _fh:
     _counties = json.load(_fh)
-
-_CONUS_LON, _CONUS_LAT = (-125.0, -66.5), (24.0, 49.5)
 
 
 # %%
@@ -4686,90 +5333,6 @@ fig.savefig(_corr_path, dpi=150, bbox_inches="tight")
 plt.close(fig)
 print(f"Saved: {_corr_path}")
 print(f"  poverty vs. flood EAL: Pearson r(log) = {_r_pearson:+.3f}, Spearman rho = {_rho:+.3f}")
-
-
-# %%
-# =============================================================
-# FIGURE: US county choropleth of the NRI flood EAL
-# =============================================================
-# Ported from 16_illustration.py (Block 7). The spatial distribution of flood risk
-# itself: FEMA NRI expected annual loss from coastal + inland flooding (CFLD_EALT +
-# IFLD_EALT, $), aggregated from census tracts to counties (county flood EAL = sum
-# of the county's tract EALs) and drawn as a choropleth. Unlike the two figures
-# above this reads the NRI table DIRECTLY (not the ACS poverty universe), so
-# coverage is the full national set of NRI tracts. County polygons + state outlines
-# + the CONUS window are exactly as in the poverty-share map. Flood EAL spans many
-# orders of magnitude and is heavily right-skewed (a handful of coastal metros
-# dominate), so the colour scale is LOGARITHMIC; counties with no modelled flood
-# loss (EAL 0 or absent from NRI) are drawn in neutral grey.
-
-# county flood EAL = sum of tract (coastal + inland) EAL over the county
-_con = duckdb.connect()
-_cty_fld = _con.execute(f"""
-    SELECT substr(lpad(CAST(TRACTFIPS AS VARCHAR), 11, '0'), 1, 5) AS county_fips,
-           SUM(COALESCE(CFLD_EALT, 0) + COALESCE(IFLD_EALT, 0))    AS flood_eal
-    FROM read_csv_auto('{_NRI_PATH_ILL}', SAMPLE_SIZE=-1)
-    GROUP BY 1
-""").df()
-_con.close()
-_cty_fld_map = dict(zip(_cty_fld["county_fips"], _cty_fld["flood_eal"]))
-
-_polys, _vals = [], []
-for _feat in _counties["features"]:
-    _v = _cty_fld_map.get(str(_feat["id"]), np.nan)
-    if _v is not None and _v <= 0:          # zero EAL -> mask as "no modelled loss"
-        _v = np.nan
-    for _ring in _geojson_rings(_feat["geometry"]):
-        _polys.append(_ring)
-        _vals.append(_v)
-
-_pos = np.array([v for v in _cty_fld_map.values() if v > 0], dtype=float)
-_vmin = float(np.percentile(_pos, 2))       # clip the extreme low tail for legibility
-_vmax = float(np.percentile(_pos, 98))      # ...and the extreme high tail (coastal metros)
-_cmap = plt.get_cmap("YlOrRd").copy()
-_cmap.set_bad("#eaeaea")                     # counties with no modelled flood loss / no data
-_norm = mcolors.LogNorm(vmin=_vmin, vmax=_vmax)
-
-fig, ax = plt.subplots(figsize=(14, 8))
-_pc = PolyCollection(_polys, array=np.ma.masked_invalid(_vals), cmap=_cmap, norm=_norm,
-                     edgecolors="white", linewidths=0.04)
-ax.add_collection(_pc)
-
-# state outlines for orientation (same source as the poverty-share map)
-try:
-    with open(os.path.join(RAW_DIR, "us-states.geojson")) as _fh:
-        _states_geo = json.load(_fh)
-    for _feat in _states_geo["features"]:
-        for _ring in _geojson_rings(_feat["geometry"]):
-            ax.plot(_ring[:, 0], _ring[:, 1], color="#4d4d4d", lw=0.4, zorder=3)
-except (FileNotFoundError, KeyError, ValueError):
-    pass
-
-ax.set_xlim(*_CONUS_LON); ax.set_ylim(*_CONUS_LAT)
-ax.set_aspect(1.0 / np.cos(np.deg2rad(np.mean(_CONUS_LAT))))   # ~conic aspect for CONUS
-ax.axis("off")
-ax.set_title("Flood risk by county — NRI expected annual loss (coastal + inland) — CONUS",
-             fontsize=15, pad=12)
-_cb = fig.colorbar(_pc, ax=ax, fraction=0.026, pad=0.01, extend="both")
-_cb.set_label("Expected annual flood loss ($, log scale)", fontsize=10)
-# human-readable dollar ticks on the log colorbar
-_cb.ax.yaxis.set_major_formatter(mticker.FuncFormatter(
-    lambda v, _: (f"${v/1e9:.0f}B" if v >= 1e9 else f"${v/1e6:.0f}M"
-                  if v >= 1e6 else f"${v/1e3:.0f}k" if v >= 1e3 else f"${v:.0f}")))
-fig.text(0.5, 0.04,
-         "One polygon = one county; county flood EAL = sum over the county's census tracts of "
-         "coastal + inland flood expected annual loss (FEMA NRI CFLD_EALT + IFLD_EALT, $).  "
-         f"Logarithmic colour, clipped to the 2nd-98th county percentile (${_vmin:,.0f}-${_vmax:,.0f}).  "
-         "Grey = no modelled flood loss.  Alaska, Hawaii and territories fall outside the CONUS window.  "
-         "Source: 15_figures.py.",
-         ha="center", va="top", fontsize=8, color="#8a8f96")
-_fld_path = os.path.join(FIG_DIR, "nri_flood_eal_county_map.png")
-fig.savefig(_fld_path, dpi=170, bbox_inches="tight")
-plt.close(fig)
-print(f"Saved: {_fld_path}")
-print(f"  counties with modelled flood loss: {len(_pos):,}; "
-      f"EAL range ${_pos.min():,.0f}-${_pos.max():,.0f}, "
-      f"colour clip ${_vmin:,.0f}-${_vmax:,.0f}.")
 
 
 # %%

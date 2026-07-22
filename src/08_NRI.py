@@ -1,29 +1,56 @@
 """
-08_NRI.PY — FEMA National Risk Index flood index (SINGLE canonical source)
+08_NRI.PY — NRI Flood Risk Indicator (SINGLE canonical source)
 ==========================================================================
 The ONE place the flood index is built. FEMA's National Risk Index (NRI)
 estimates, for every US census tract, the Expected Annual Loss (EAL, $/yr) from
-each of 18 natural hazards. This script defines the project's canonical flood
-index as the sum of the three purely flood-related hazards and writes it once as
-a reusable artifact; every other script that needs a tract's flood risk reads
-that artifact instead of re-deriving it from the raw CSV with its own hazard list
-(which had drifted — see CANONICAL DEFINITION).
+each of 18 natural hazards. This script defines the project's canonical
+"NRI Flood Risk Indicator" as the sum of the two clean, nationally-comparable
+flood hazards (coastal + inland) and writes it once as a reusable artifact;
+every other script that needs a tract's flood risk reads that artifact instead
+of re-deriving it from the raw CSV with its own hazard list.
 
 CANONICAL DEFINITION
 --------------------
-    FLOOD_EALT = CFLD_EALT + IFLD_EALT + TSUN_EALT
-        CFLD = Coastal Flooding — ocean / storm surge
-        IFLD = Inland Flooding  — rivers, streams, heavy rain
+    NRI Flood Risk Indicator  (column FLOOD_EALT)
+        = CFLD_EALT + IFLD_EALT
+        CFLD = "NRI Coastal Flood Risk" — ocean / storm surge
+        IFLD = "NRI Inland Flood Risk"  — rivers, streams, heavy rain
                (older NRI releases called this RFLD "Riverine Flooding")
-        TSUN = Tsunami
-The three components are kept as columns, so a consumer that wants a subset
-(e.g. coastal+inland only) can reconstruct it — but FLOOD_EALT (all three) is
-the canonical index used across the project.
+The two components are kept as columns, so a consumer that wants a single margin
+can read it directly — but FLOOD_EALT (coastal + inland) is the canonical
+indicator used across the project.
 
-Hurricane (HRCN) is deliberately excluded: FEMA reports HRCN as a single EAL that
-mixes wind with storm-surge (flood) damage and does not split them, so it is not
-a clean flood figure — the flood-relevant part of hurricane risk is already in
-CFLD (storm surge = coastal flooding) and IFLD (hurricane rainfall = inland).
+WHY HURRICANE (HRCN) IS EXCLUDED
+--------------------------------
+Hurricane is excluded because the National Risk Index models it as a WIND hazard,
+with coastal and inland flooding accounted for separately (CFLD = storm surge,
+IFLD = hurricane rainfall). FEMA notes that the underlying loss records may
+nonetheless combine wind and water damage, so HRCN is not a clean flood figure.
+
+WHY TSUNAMI (TSUN) IS EXCLUDED FROM THE PRIMARY DEFINITION
+----------------------------------------------------------
+Tsunami is excluded from the primary indicator because modelled loss estimates
+exist only for ten Pacific states and territories, while the Great Lakes, East
+Coast and Gulf Coast regions could not be estimated. Zero values for those
+regions therefore reflect a COVERAGE GAP rather than absence of hazard, which
+would bias a national rank comparison. Tsunami is retained ONLY as a robustness
+variant (see below), never in the headline indicator.
+
+METHODOLOGICAL NOTE (coastal vs inland are not measured the same way)
+---------------------------------------------------------------------
+CFLD is largely a function of mapped zones with definitional return periods,
+whereas IFLD is largely a function of modelled loss rates and observed event
+frequencies. A comparison of the coastal/inland SHARES between states therefore
+also measures a methodological difference, not only a difference in risk — keep
+this in mind when reading component shares.
+
+TSUNAMI-ROBUSTNESS VARIANT
+--------------------------
+    NRI Flood Risk Indicator Tsunami Robustness  (column FLOOD_EALT_tsun_robust)
+        = CFLD_EALT + IFLD_EALT + TSUN_EALT
+This is the ONLY place tsunami enters the flood measure. It exists so the SQ3
+robustness report (11b_SQ3_robustness.py) can confirm that adding tsunami does
+not move the headline national ranking — it is never the primary indicator.
 
 EAL is additive, so a NULL hazard EAL means "no such exposure" and is COALESCEd
 to 0 before summing (FEMA marks it "not applicable"). The RISKS 0-100 index is
@@ -42,27 +69,21 @@ INPUT
 OUTPUT
 ------
   data/processed/nri_flood_index_tract.parquet  one row per tract — the core
-      reusable artifact: fips11, state_fips, STATEABBRV, STATE, the three
-      component EALs, FLOOD_EALT (canonical), and flood_pctl_national (0-100)
+      reusable artifact: fips11, state_fips, STATEABBRV, STATE, the CFLD/IFLD/TSUN
+      component EALs, FLOOD_EALT (canonical = coastal + inland),
+      FLOOD_EALT_tsun_robust (+ tsunami), and their national percentiles (0-100)
   data/processed/nri_flood_index_state.parquet  one row per state (51+DC):
-      component sums, FLOOD_EALT, n_tracts, FLOOD_EALT_per_tract, US share/rank,
-      dominant flood hazard — convenience rollup for state-level consumers
+      component sums, FLOOD_EALT (canonical), FLOOD_EALT_tsun_robust, n_tracts,
+      FLOOD_EALT_per_tract, US share/rank, dominant flood hazard — convenience
+      rollup for state-level consumers
 
-CONSUMERS TO REPOINT AT THESE ARTIFACTS (later steps)
------------------------------------------------------
-  * 11_SQ3_comparison.py's load_fema_nri_state_eal (the FL/AZ subquestion): could
-    read nri_flood_index_state.parquet (state_abbr = STATEABBRV, FLOOD_EALT,
-    n_tracts, FLOOD_EALT_per_tract) instead of re-scanning the raw CSV.
-  * 12_SQ4_equity.py (incl. its poverty-share illustration): currently uses CFLD+IFLD
-    only — repointing to FLOOD_EALT adds the (small) tsunami component, per the
-    canonical definition above.
-
-DROPPED in the SQ1-SQ4 restructure (were descriptive NRI/flood reports):
-  * 11_fema_nri_flood_risk.py — RISKR-rating / AFREQ / xlsx state report; its
-    reusable state rollup is superseded by nri_flood_index_state.parquet.
-  * 12_nfip_flood_risk_distribution.py — NFIP ratedFloodZone (SFHA) distribution.
-  * 13_coastal_inland_comparison.py — its coastal-vs-inland FIAR test now lives
-    in 11_SQ3_comparison.py PART 2.
+CONSUMERS (later steps)
+-----------------------
+  * 11_SQ3_statecomparison.py — its load_fema_nri_state_eal re-derives FLOOD_EALT
+    from the raw CSV over the SAME canonical margins (CFLD+IFLD).
+  * 11b_SQ3_robustness.py — reuses that loader with the tsunami-robust margins
+    (CFLD+IFLD+TSUN) for the "NRI Flood Risk Indicator Tsunami Robustness" check.
+  * 12_SQ4_equity.py — uses CFLD+IFLD (the canonical indicator margins).
 """
 
 # =============================================================
@@ -90,12 +111,16 @@ NRI_SOURCE_URL   = (
     "NRI_Table_CensusTracts/NRI_Table_CensusTracts.zip"
 )
 
-# The three flood-related hazard prefixes summed into the canonical index.
-# IFLD is the current FEMA name for what older NRI versions called RFLD.
-FLOOD_HAZARD_PREFIXES: list[str] = ["CFLD", "IFLD", "TSUN"]
+# Every flood-related hazard prefix kept as a component column. IFLD is the current
+# FEMA name for what older NRI versions called RFLD.
+FLOOD_COMPONENT_PREFIXES: list[str] = ["CFLD", "IFLD", "TSUN"]
+# The NRI Flood Risk Indicator (canonical / primary) = coastal + inland only.
+FLOOD_INDICATOR_PREFIXES: list[str] = ["CFLD", "IFLD"]
+# The tsunami-robustness variant = coastal + inland + tsunami (robustness only).
+FLOOD_ROBUST_PREFIXES: list[str] = ["CFLD", "IFLD", "TSUN"]
 FLOOD_HAZARD_LABELS: dict[str, str] = {
-    "CFLD": "Coastal Flooding (CFLD)",
-    "IFLD": "Inland Flooding (IFLD)",
+    "CFLD": "NRI Coastal Flood Risk (CFLD)",
+    "IFLD": "NRI Inland Flood Risk (IFLD)",
     "TSUN": "Tsunami (TSUN)",
 }
 
@@ -116,10 +141,11 @@ def print_nan_diagnostics(con: duckdb.DuckDBPyConnection, nri_path_sql: str) -> 
     """Report how many tracts carry a NULL ('not applicable') EAL per flood
     hazard BEFORE it is COALESCEd to $0. A NULL EAL is a real observation (the
     hazard does not apply to that tract), not missing data — this makes the
-    treatment explicit and auditable rather than silent."""
+    treatment explicit and auditable rather than silent. Tsunami's very high NULL
+    share is exactly the coverage gap that keeps it out of the primary indicator."""
     null_select = ",\n        ".join(
         f"SUM(CASE WHEN {p}_EALT IS NULL THEN 1 ELSE 0 END) AS {p}_EALT_null"
-        for p in FLOOD_HAZARD_PREFIXES
+        for p in FLOOD_COMPONENT_PREFIXES
     )
     row = con.execute(f"""
         SELECT COUNT(*) AS n_tracts_total,
@@ -131,11 +157,12 @@ def print_nan_diagnostics(con: duckdb.DuckDBPyConnection, nri_path_sql: str) -> 
     n_total = int(row["n_tracts_total"])
     print(f"\nTracts read (50 states + DC): {n_total:,}")
     print("NaN ('not applicable') counts in *_EALT, before treating as $0:")
-    for p in FLOOD_HAZARD_PREFIXES:
+    for p in FLOOD_COMPONENT_PREFIXES:
         n_null = int(row[f"{p}_EALT_null"])
         pct = 100 * n_null / n_total if n_total else 0.0
+        note = "  [tsunami coverage gap — robustness only]" if p == "TSUN" else ""
         print(f"  {p}_EALT: {n_null:,} NaN ({pct:.1f}% of tracts) — "
-              f"treated as $0 EAL for that hazard in that tract.")
+              f"treated as $0 EAL for that hazard in that tract.{note}")
 
 
 # =============================================================
@@ -143,17 +170,19 @@ def print_nan_diagnostics(con: duckdb.DuckDBPyConnection, nri_path_sql: str) -> 
 # =============================================================
 
 def build_tract_index(con: duckdb.DuckDBPyConnection, nri_path_sql: str) -> pd.DataFrame:
-    """Build the canonical per-tract flood index (50 states + DC).
+    """Build the canonical per-tract NRI Flood Risk Indicator (50 states + DC).
 
     Returns one row per tract: fips11 (11-char), state_fips (2-char),
-    STATEABBRV, STATE, the three component EALs (NaN -> 0), FLOOD_EALT (their
-    sum = canonical index), and flood_pctl_national (percentile rank of
-    FLOOD_EALT across the whole 51-state universe, 0-100).
+    STATEABBRV, STATE, the CFLD/IFLD/TSUN component EALs (NaN -> 0),
+    FLOOD_EALT (coastal + inland = canonical indicator),
+    FLOOD_EALT_tsun_robust (+ tsunami = robustness variant), and the national
+    percentile rank (0-100) of each across the whole 51-state universe.
     """
     comp_select = ",\n        ".join(
-        f"COALESCE({p}_EALT, 0) AS {p}_EALT" for p in FLOOD_HAZARD_PREFIXES
+        f"COALESCE({p}_EALT, 0) AS {p}_EALT" for p in FLOOD_COMPONENT_PREFIXES
     )
-    flood_sum_sql = " + ".join(f"COALESCE({p}_EALT, 0)" for p in FLOOD_HAZARD_PREFIXES)
+    indicator_sql = " + ".join(f"COALESCE({p}_EALT, 0)" for p in FLOOD_INDICATOR_PREFIXES)
+    robust_sql    = " + ".join(f"COALESCE({p}_EALT, 0)" for p in FLOOD_ROBUST_PREFIXES)
     df = con.execute(f"""
         SELECT
             lpad(CAST(TRACTFIPS AS VARCHAR), 11, '0') AS fips11,
@@ -161,16 +190,19 @@ def build_tract_index(con: duckdb.DuckDBPyConnection, nri_path_sql: str) -> pd.D
             STATEABBRV,
             STATE,
             {comp_select},
-            {flood_sum_sql} AS FLOOD_EALT
+            {indicator_sql} AS FLOOD_EALT,
+            {robust_sql} AS FLOOD_EALT_tsun_robust
         FROM read_csv('{nri_path_sql}')
         WHERE CAST(STATEFIPS AS INTEGER) <= {STATEFIPS_MAX}
         ORDER BY fips11
     """).df()
 
-    # National percentile of the canonical index. Flood EAL has an exact-zero
-    # point mass (tracts with no modelled flood exposure); rank(pct) assigns
-    # those tied ranks the average percentile, which is the intended behaviour.
+    # National percentile of the canonical indicator (and its robustness variant).
+    # Flood EAL has an exact-zero point mass (tracts with no modelled flood
+    # exposure); rank(pct) assigns those tied ranks the average percentile, which
+    # is the intended behaviour.
     df["flood_pctl_national"] = df["FLOOD_EALT"].rank(pct=True) * 100.0
+    df["flood_pctl_national_tsun_robust"] = df["FLOOD_EALT_tsun_robust"].rank(pct=True) * 100.0
     return df
 
 
@@ -179,26 +211,31 @@ def build_tract_index(con: duckdb.DuckDBPyConnection, nri_path_sql: str) -> pd.D
 # =============================================================
 
 def build_state_rollup(df_tract: pd.DataFrame) -> pd.DataFrame:
-    """Roll the per-tract index up to state level (51 states + DC).
+    """Roll the per-tract indicator up to state level (51 states + DC).
 
-    One row per state: the three component EAL sums, FLOOD_EALT (sum), n_tracts,
+    One row per state: the CFLD/IFLD/TSUN component EAL sums, FLOOD_EALT (canonical
+    = coastal + inland), FLOOD_EALT_tsun_robust (+ tsunami), n_tracts,
     FLOOD_EALT_per_tract (size-normalised — the state TOTAL is partly just a
     function of how many tracts a state has), each state's share and rank in the
-    US flood-EAL distribution, and the dominant flood hazard. Directly serves the
-    state-level consumers (the FL/AZ subquestion's NRI loader in 11_SQ3_comparison.py).
+    US flood-EAL distribution, and the dominant flood hazard (among the indicator
+    margins). Directly serves the state-level consumers (11_SQ3_statecomparison.py).
     """
-    comp_cols = [f"{p}_EALT" for p in FLOOD_HAZARD_PREFIXES]
+    comp_cols = [f"{p}_EALT" for p in FLOOD_COMPONENT_PREFIXES]
     agg = {c: "sum" for c in comp_cols}
     grp = (
         df_tract.groupby(["STATEABBRV", "STATE", "state_fips"], as_index=False)
-        .agg({**agg, "FLOOD_EALT": "sum", "fips11": "count"})
+        .agg({**agg, "FLOOD_EALT": "sum", "FLOOD_EALT_tsun_robust": "sum",
+              "fips11": "count"})
         .rename(columns={"fips11": "n_tracts"})
     )
     grp["FLOOD_EALT_per_tract"] = grp["FLOOD_EALT"] / grp["n_tracts"]
     grp["flood_us_share"] = grp["FLOOD_EALT"] / grp["FLOOD_EALT"].sum()
     grp["flood_us_rank"]  = grp["FLOOD_EALT"].rank(ascending=False, method="min").astype(int)
-    # Dominant flood hazard = the component with the largest state-level EAL.
-    grp["dominant_hazard"] = grp[comp_cols].idxmax(axis=1).str.replace("_EALT", "", regex=False)
+    # Dominant flood hazard = the INDICATOR component (coastal/inland) with the
+    # largest state-level EAL. Tsunami is excluded here — it is robustness-only and
+    # its coverage gap would make a "dominant tsunami" state meaningless.
+    indicator_cols = [f"{p}_EALT" for p in FLOOD_INDICATOR_PREFIXES]
+    grp["dominant_hazard"] = grp[indicator_cols].idxmax(axis=1).str.replace("_EALT", "", regex=False)
     grp["dominant_hazard_label"] = grp["dominant_hazard"].map(FLOOD_HAZARD_LABELS)
     return grp.sort_values("FLOOD_EALT", ascending=False).reset_index(drop=True)
 
@@ -215,16 +252,17 @@ def verify(con: duckdb.DuckDBPyConnection, nri_path_sql: str,
     rollup exactly."""
     assert len(df_state) == 51, f"Expected 51 states+DC, got {len(df_state)}."
 
+    # Independent recompute of the coastal + inland indicator across ALL tracts
+    # (incl. territories); the 51-state rollup should differ only by the territories.
     us_incl_terr = con.execute(f"""
-        SELECT SUM(COALESCE(CFLD_EALT,0)) + SUM(COALESCE(IFLD_EALT,0)) +
-               SUM(COALESCE(TSUN_EALT,0)) AS flood_eal_all
+        SELECT SUM(COALESCE(CFLD_EALT,0)) + SUM(COALESCE(IFLD_EALT,0)) AS flood_eal_all
         FROM read_csv('{nri_path_sql}')
     """).df().iloc[0]["flood_eal_all"]
     us_51 = df_state["FLOOD_EALT"].sum()
     gap_pct = 100 * (us_incl_terr - us_51) / us_incl_terr if us_incl_terr else 0.0
-    print(f"\nUS flood EAL, 51 states+DC:        ${us_51:>18,.0f}")
-    print(f"US flood EAL, incl. territories:   ${us_incl_terr:>18,.0f}")
-    print(f"Gap (territories AS/GU/MP/PR/VI):  {gap_pct:.2f}%")
+    print(f"\nUS flood EAL (coastal+inland), 51 states+DC:  ${us_51:>18,.0f}")
+    print(f"US flood EAL (coastal+inland), incl. terr.:   ${us_incl_terr:>18,.0f}")
+    print(f"Gap (territories AS/GU/MP/PR/VI):             {gap_pct:.2f}%")
 
     fl_check = con.execute(f"""
         SELECT SUM(COALESCE(CFLD_EALT, 0)) AS cfld_sum
@@ -236,10 +274,14 @@ def verify(con: duckdb.DuckDBPyConnection, nri_path_sql: str,
     print(f"Spot-check FL coastal flooding EAL: rollup=${fl_table:,.0f}  "
           f"independent recompute=${fl_check:,.0f}  MATCH")
 
-    # Sanity: FLOOD_EALT must equal the sum of its three components per tract.
-    comp_cols = [f"{p}_EALT" for p in FLOOD_HAZARD_PREFIXES]
-    resid = (df_tract["FLOOD_EALT"] - df_tract[comp_cols].sum(axis=1)).abs().max()
-    assert resid < 1e-6, f"FLOOD_EALT != CFLD+IFLD+TSUN (max resid {resid})."
+    # Sanity: FLOOD_EALT must equal coastal + inland, and the robustness variant
+    # must equal FLOOD_EALT + tsunami, per tract.
+    ind_cols   = [f"{p}_EALT" for p in FLOOD_INDICATOR_PREFIXES]
+    resid = (df_tract["FLOOD_EALT"] - df_tract[ind_cols].sum(axis=1)).abs().max()
+    assert resid < 1e-6, f"FLOOD_EALT != CFLD+IFLD (max resid {resid})."
+    resid_r = (df_tract["FLOOD_EALT_tsun_robust"]
+               - (df_tract["FLOOD_EALT"] + df_tract["TSUN_EALT"])).abs().max()
+    assert resid_r < 1e-6, f"FLOOD_EALT_tsun_robust != FLOOD_EALT+TSUN (max resid {resid_r})."
 
 
 # =============================================================
@@ -268,14 +310,37 @@ def main() -> None:
     con.close()
 
     # --- summary ---
-    print(f"\nCanonical flood index = {' + '.join(f'{p}_EALT' for p in FLOOD_HAZARD_PREFIXES)}")
+    print(f"\nNRI Flood Risk Indicator (canonical) = "
+          f"{' + '.join(f'{p}_EALT' for p in FLOOD_INDICATOR_PREFIXES)}")
+    print(f"Tsunami-robustness variant           = "
+          f"{' + '.join(f'{p}_EALT' for p in FLOOD_ROBUST_PREFIXES)}")
     print(f"Per-tract rows: {len(df_tract):,}  |  states: {len(df_state)}  |  "
           f"US flood EAL: ${df_state['FLOOD_EALT'].sum():,.0f}/yr")
-    print("\nTop 5 states by FLOOD_EALT:")
+    print("\nTop 5 states by FLOOD_EALT (NRI Flood Risk Indicator):")
     for _, r in df_state.head(5).iterrows():
         print(f"  {r['STATEABBRV']:<4} ${r['FLOOD_EALT']:>15,.0f}  "
               f"({100*r['flood_us_share']:.1f}% of US flood EAL)  "
               f"dominant: {r['dominant_hazard_label']}")
+
+    # Top 5 states by each indicator component, side by side — shows how the
+    # coastal / inland rankings differ from the combined indicator.
+    print("\nTop 5 states by indicator component (EALT, $/yr):")
+    comp_cols = [f"{p}_EALT" for p in FLOOD_INDICATOR_PREFIXES]
+    comp_top = {
+        c: df_state.nlargest(5, c)[["STATEABBRV", c]].reset_index(drop=True)
+        for c in comp_cols
+    }
+    header = "  rank  " + "".join(
+        f"{FLOOD_HAZARD_LABELS[p]:<32}" for p in FLOOD_INDICATOR_PREFIXES
+    )
+    print(header)
+    print("  " + "-" * (len(header) - 2))
+    for i in range(5):
+        cells = "".join(
+            f"{comp_top[c].at[i, 'STATEABBRV'] + ' ${:,.0f}'.format(comp_top[c].at[i, c]):<32}"
+            for c in comp_cols
+        )
+        print(f"  {i + 1:>4}  {cells}")
 
     # --- write artifacts ---
     tract_path = os.path.join(PROC_DIR, NRI_TRACT_INDEX_FILENAME)
