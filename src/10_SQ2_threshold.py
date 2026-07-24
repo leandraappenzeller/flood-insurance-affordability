@@ -1,68 +1,61 @@
 """
-10_SQ2_threshold.PY — SQ2: national burden-threshold estimation (Hansen 2000)
-============================================================================
-NATIONAL scope only (REPORT_SCOPES=["NATIONAL"]). The FL/AZ threshold estimates
-run the SAME machinery at FL/AZ scope and live in 11_SQ3_statecomparison.py; the
-spec/weighting sensitivity re-runs live in 10b_SQ2_robustness.py.
+10_SQ2_threshold.PY — SQ2 / H3: national FIAR burden-threshold estimation
+==========================================================================
+NATIONAL scope, CBO FIAR only. For EACH coverage outcome (CER / CDI / DII)
+independently, this estimates whether an empirically identifiable FIAR threshold
+exists, where it sits, and whether the FIAR->outcome slope changes across it --
+the three questions of hypothesis H3. The FL/AZ re-runs live in
+11_SQ3_statecomparison.py; every spec / weighting / functional-form / imposed-tau
+robustness re-run lives in 10b_SQ2_robustness.py.
 
 INPUT:  data/processed/fiar_tract_{YEAR}.parquet      (09_SQ1_national.py — FIAR calc)
         data/processed/nfip_sfh_analysis.parquet      (03_nfip_filters_applied.py)
         data/processed/acs_analysis_{BASELINE_YEAR}.parquet (06_acs_filters_applied.py)
-        data/processed/fiar_national_percentiles.csv  (09_SQ1_national.py, Step E)
-OUTPUT: data/processed/threshold_estimates.csv  (one row per outcome/sample/spec
-        cell; "scope" == "NATIONAL" for every row in this file)
-        data/processed/threshold_lr_sequence_{outcome}.csv
-        data/processed/threshold_hbs.csv
-        data/processed/threshold_external_comparison.csv
-        data/processed/threshold_income_tercile_interaction.csv
-        data/processed/threshold_regime_panel.parquet  (per-tract FIAR/CER/
-        fitted for the primary-scope CER fit -- feeds 13_figures.py's
-        "level shift, not slope acceleration" regime plot)
-        data/processed/threshold_regime_panel_{CDI,DII}.parquet  (+ their
-        _fully_switching variants) -- the Extension-9 own-threshold analogues
-        of the CER regime panel, one per intensive-margin outcome, exported for
-        the figures (each at that outcome's OWN estimated tau_hat)
-        output/figures/threshold_lr_{outcome}.png / .pdf
+OUTPUT: data/processed/threshold_h4_summary.csv       (one thesis-ready row per
+            outcome: existence p raw + Holm, tau_hat + 95% cluster CI, below/above
+            slopes, two-sided Delta-beta test + CI, shape, H3 verdict, weak-id;
+            plus human-readable %/pp companion columns)
+        data/processed/threshold_h4_panel_{CER,CDI,DII}.parquet  (per-tract FIAR /
+            outcome / fitted + regime coefficients -- feeds 13_figures.py's
+            three-panel H3 figure)
+        data/processed/threshold_h4_manifest.json      (reproducibility manifest)
+    Smoke mode (--mode smoke) writes the same names under data/processed/smoke/
+    and flags them NOT valid for inference; final mode (--mode final) writes the
+    canonical outputs. Run: `python src/10_SQ2_threshold.py --mode final`.
 
-Geographic scope is set to NATIONAL for this file (REPORT_SCOPES=["NATIONAL"],
-PRIMARY_SCOPE="NATIONAL"): every threshold_estimates row is the national sample.
-The scope machinery (ANALYSIS_STATES / REPORT_SCOPES / PRIMARY_SCOPE, resolved by
-_scope_label/_scope_mask/_expand_report_scopes) is retained UNCHANGED so the FL/AZ
-subquestion (11_SQ3_statecomparison.py) can import this module and re-run the identical
-Hansen machinery at REPORT_SCOPES=["FL","AZ"] — the SQ3 comparison is the same
-estimator on FL and AZ subsamples, not a different method. Do not add "FL"/"AZ"
-to REPORT_SCOPES here; SQ2 is national by construction.
-
-SQ2 -- Threshold and margins: Do coverage outcomes change over the two analysis
-years, and is there an empirically identifiable burden threshold tau* above which
-coverage outcomes deteriorate DISCONTINUOUSLY -- and on which margins (market
-exit, coverage reduction, deductible increase) does the discontinuity operate?
-
-H2 (year-over-year change -- Part 1): The coverage outcomes change between 2023
-and 2024. Each margin (CER market exit, CDI coverage reduction, DII deductible
-increase, CTU contents-take-up decline) is a 2023->2024 change measure; H2 tests
-whether that change is significantly non-zero (policy-weighted, county-cluster
-inference), overall and across the low/medium/high income terciles.
-
-H3 (threshold slope shift -- Parts 2-3): Above the empirically estimated burden
+HYPOTHESIS H3 (evaluated, NOT assumed): Above the empirically estimated burden
 threshold tau*, the slope of the FIAR -> coverage-outcome relationship shifts
-upward -- most clearly in market exit (CER), confirmatorily in coverage reduction
+UPWARD -- most clearly in market exit (CER), confirmatorily in coverage reduction
 (CDI) and deductible increase (DII) -- consistent with a binding affordability
-constraint.
+constraint. The formal analysis does not presume H3; it lets the data support,
+contradict, or fail to identify it.
 
-Two ways CDI/DII enter the H3 test, kept side by side:
-  - PRE-REGISTERED (headline, SQ2/H3 summary section 2): CER's tau_hat is
-    IMPOSED on CDI/DII and the confirmatory one-sided slope test is run at that
-    fixed threshold, Holm-corrected across CER/CDI/DII. This is the minimal-
-    researcher-DoF verdict (fixed ex ante with Leandra + Bresch).
-  - EXTENSION 9 (exploratory, summary section 5): CDI and DII are also treated
-    as FIRST-CLASS outcomes -- each gets its OWN endogenous threshold estimated
-    across REPORT_SCOPES (existence test, LR + county-block CIs, regime-panel
-    export, HBS(tau), income-tercile interaction), and the H3 slope test is run
-    at each margin's OWN break, Holm-corrected in parallel (holm_p_one_sided_own,
-    a separate column -- it never touches the pre-registered holm_p_one_sided).
-    Additive, never a replacement: an imposed-null non-rejection and an own-
-    threshold rejection answer different questions (see section 5's note).
+For each outcome, in order:
+  Step 1  EXISTENCE -- does a threshold exist at all? County-cluster bootstrap
+          existence test (Davies problem: tau unidentified under H0), plus-one
+          p-value, Holm across CER/CDI/DII.
+  Step 2  LOCATION  -- tau_hat = argmin SSE(gamma) on a trimmed grid, with a 95%
+          county-block bootstrap confidence interval.
+  Step 3  SLOPE     -- ONE TWO-SIDED test of Delta-beta = beta_above - beta_below
+          (H0: Delta-beta = 0), so an upward OR downward shift can be supported.
+          The county bootstrap RE-SEARCHES tau in every draw, so threshold-
+          estimation uncertainty propagates into the slope inference (the
+          conditional "as-if tau known" test is kept only as a documented
+          technical value). Holm across the outcomes that pass Step 1. The sign is
+          read only AFTER the two-sided test (classify_slope_shape); the verdict is
+          one of six fixed categories (assign_h4_verdict).
+
+Primary model = PARTIAL-SWITCHING (spec="switching_intercept", H4_PRIMARY_SPEC):
+the intercept and the FIAR slope switch at tau while the four controls
+(homeownership, poverty, SFHA share, pre-FIRM share) keep ONE common coefficient
+across regimes -- so existence and the slope test concern the FIAR slope
+specifically, not a control-coefficient jump. Each outcome gets its OWN estimated
+threshold (CER's tau is NOT imposed on CDI/DII). Weighting is policy-weighted WLS.
+The one-sided slope test, the CER-imposed-tau design and Hansen's fully-switching
+spec were the pre-registered 2026-07-06 headline; they are RETAINED AS ROBUSTNESS
+in 10b_SQ2_robustness.py (superseded for the primary on 2026-07-24 with Leandra +
+Bresch). A documented one-sided conditional p stays in the summary for the
+pre-registration trail. The H2 year-change test also lives in 10b.
 
 Method (Hansen, B.E. (2000), "Sample Splitting and Threshold Estimation",
 Econometrica 68(3), 575-603) -- two distinct procedures, not to be conflated:
@@ -88,17 +81,17 @@ against his R source, not from memory:
   - Specification: Hansen's own code (growth.R) always lets ALL
     coefficients -- intercept, the threshold-variable slope, and every
     control -- switch between regimes (two fully independent regressions
-    per regime). Note this is NOT a deviation for the headline H3 verdict:
-    the pre-registered primary spec (H3_PRIMARY_SPEC="fully_switching")
-    reproduces Hansen's own model exactly (spec="fully_switching" builds
-    the stacked regime-interacted design whose block-diagonal normal
-    equations are algebraically identical to his two per-regime fits). The
-    deviation is confined to the ROBUSTNESS/regime-panel runs, which use
-    SPEC_DEFAULT="switching_intercept": there only the intercept and FIAR
-    slope switch; the four controls (homeownership, poverty, SFHA share,
-    pre-FIRM share) share one common coefficient across both regimes, to
-    economise on degrees of freedom (important for thin samples, e.g. AZ
-    alone). spec="common_intercept" is a third, more restrictive sensitivity.
+    per regime). The H3 PRIMARY spec is instead the PARTIAL-switching
+    "switching_intercept" (H4_PRIMARY_SPEC == SPEC_DEFAULT): only the
+    intercept and the FIAR slope switch; the four controls (homeownership,
+    poverty, SFHA share, pre-FIRM share) share one common coefficient across
+    both regimes. This is deliberate for a slope-change hypothesis -- it keeps
+    the existence and slope tests about the FIAR slope specifically, not a
+    control-coefficient jump, and economises on degrees of freedom. Hansen's
+    exact fully-switching model (spec="fully_switching", whose stacked regime-
+    interacted design has block-diagonal normal equations algebraically
+    identical to his two per-regime fits) and the more restrictive
+    "common_intercept" are run as ROBUSTNESS specs in 10b_SQ2_robustness.py.
   - Clustering: Hansen's code has no cluster-robust option at all -- his
     cross-country growth application has no analogous spatial-correlation
     structure. His heteroskedasticity-robust sandwich statistic (thr_het.R,
@@ -115,12 +108,13 @@ against his R source, not from memory:
   - Slope confidence philosophy: Hansen's distributed thr_est.R widens the
     per-regime beta confidence REGIONS for threshold uncertainty via a
     two-step union over the gamma-confidence set (his lr2 loop). This script
-    does NOT port that construction; slope_inference() instead uses
-    as-if-gamma-known cluster-normal inference (Lemma A.12) for the one-sided
-    H3 slope test, and leaves the honest accounting of threshold uncertainty
-    to the LR interval (lr_sequence_and_ci) and the county-block tau CI. A
-    deliberate scope choice -- the H3 question is a directional slope test,
-    not a set of per-coefficient CIs -- not an omission of his method.
+    does NOT port that construction. The PRIMARY H3 slope test instead
+    RE-SEARCHES tau in every county bootstrap draw (bootstrap_threshold_and_slope),
+    so threshold-estimation uncertainty propagates into the two-sided Delta-beta
+    inference directly. slope_inference()'s as-if-gamma-known cluster-normal test
+    (Lemma A.12) is retained only as a documented conditional value. A deliberate
+    scope choice -- the H3 question is a two-sided slope-change test, not a set of
+    per-coefficient CIs -- not an omission of his method.
   - Weighting: Hansen's code is entirely unweighted OLS. This script uses
     policy-weighted WLS (weight = n_policies) as the primary mode; unweighted
     OLS is offered only as a robustness check (WEIGHTING="none"). The
@@ -207,7 +201,7 @@ Steps
      "state-stratified" item) is now a first-class Step D output, governed
      by REPORT_SCOPES -- see the CONFIRM block.
 
-  G  Figures + outputs + "SQ2 / H3 SUMMARY" block.
+  G  Figures + outputs + "H3 SUMMARY" block.
 
 Limitation carried over from 07_fiar.py: the redacted NFIP data carry no
 stable property identifier (mid-year renewals/cancellations create the same
@@ -230,7 +224,6 @@ from config import PROCESSED_DATA_DIR, OUTPUT_FIGURES_DIR
 import numpy as np
 import pandas as pd
 import duckdb
-import matplotlib.pyplot as plt
 
 # =============================================================
 # CONSTANTS — CONFIRM block (author-flagged decisions; change here, not in logic)
@@ -291,20 +284,20 @@ MIN_H2_GROUP_TRACTS: int = 30                 # an H2 income-group sample below 
 # 08_CER_CDI_DII_Indicators.py's assign_income_groups() definition (~= $75k / $106k).
 # Set False to instead cut on the active scope/sample (the pre-2026-07-22 behaviour).
 INCOME_TERCILES_NATIONAL: bool = True         # CONFIRM: one scope-free national tercile cut for every consumer
-MULTIPLE_TESTING: str = "holm"                # CONFIRM: Holm across the 3 one-sided H3 tests, fixed ex ante
+MULTIPLE_TESTING: str = "holm"                # CONFIRM: Holm across the 3 two-sided H3 slope tests
 EXTERNAL_PCTLS: List[int] = [75, 90, 95]      # national policy-weighted FIAR percentiles, external comparison only
 SPEC_DEFAULT: str = "switching_intercept"     # CONFIRM: "common_intercept" | "switching_intercept" (both exposed)
-# Pre-registered PRIMARY spec for the H3 verdict, fixed ex ante (confirmed with
-# Leandra + Bresch, 2026-07-06): Hansen's OWN published specification
-# (fully_switching, growth.R -- every coefficient switches between regimes), so
-# the directional H3 test minimises researcher degrees of freedom and pre-empts
-# the "you picked the spec that gave the right sign" critique. The rows that
-# feed pvals/Holm (per-scope primary CER, imposed CDI/DII) use this spec; the
-# other two specs (switching_intercept, common_intercept) are run and reported
-# as spec sensitivities, NOT as the headline. SPEC_DEFAULT still governs the
-# sample/weighting robustness runs and the regime-panel export.
-H3_PRIMARY_SPEC: str = "fully_switching"      # CONFIRM: pre-registered primary spec for the H3 verdict
-LR_CRITICAL_VALUE: float = 7.35               # Hansen (2000) Table I, 95% LR region
+# H3 primary spec (see H4_PRIMARY_SPEC in the H3 orchestration section) is the
+# PARTIAL-switching "switching_intercept" -- SPEC_DEFAULT above. Hansen's OWN
+# fully-switching specification (every coefficient switches; growth.R) was the
+# pre-registered 2026-07-06 headline and is now a ROBUSTNESS spec run in
+# 10b_SQ2_robustness.py (literal "fully_switching"); it is no longer a named
+# constant here since nothing in the primary pipeline references it.
+LR_CONF_LEVEL: float = 0.95                   # Hansen (2000) confidence level for the LR region
+# 95% LR critical value, DERIVED (not a rounded literal) from the confidence
+# level exactly as Hansen thr_est.R L211: c1 <- -2*log(1-sqrt(conf1)). At
+# conf=0.95 this is 7.3522767, i.e. his Table I value 7.35 (was hard-coded 7.35).
+LR_CRITICAL_VALUE: float = -2.0 * math.log(1.0 - math.sqrt(LR_CONF_LEVEL))
 REGEOCODE_CER_THRESHOLD: float = 0.80         # |CER| at/above this is "near 1" (S3.5 safeguard)
 REGEOCODE_OFFSET_RATIO: float = 0.50          # county net change below this fraction of the tract's own swing -> flagged
 
@@ -356,7 +349,7 @@ CONTROL_COLS: List[str] = ["homeownership_rate", "poverty_rate", "sfha_share", "
 
 # CONFIRM: which FIAR definition(s) to run the WHOLE threshold analysis on,
 # as a sensitivity check. One entry = run once; both = run the full Steps
-# D-F + SQ2/H3 summary once per definition, one after another, with every
+# D-F + H3 summary once per definition, one after another, with every
 # output row tagged by a "fiar_definition" column.
 #   "CBO"  -> FIAR_median = median_premium / median_hh_income (CBO 2017
 #             analog; this project's main indicator, the default below).
@@ -380,7 +373,6 @@ FIAR_NATIONAL_PCT_FILENAME = "fiar_national_percentiles.csv"
 
 THRESHOLD_H2_FILENAME = "threshold_h2_outcome_change.csv"
 THRESHOLD_ESTIMATES_FILENAME = "threshold_estimates.csv"
-THRESHOLD_LR_SEQ_FILENAME_TMPL = "threshold_lr_sequence_{outcome}.csv"
 THRESHOLD_HBS_FILENAME = "threshold_hbs.csv"
 THRESHOLD_EXTERNAL_COMPARISON_FILENAME = "threshold_external_comparison.csv"
 THRESHOLD_INCOME_TERCILE_FILENAME = "threshold_income_tercile_interaction.csv"
@@ -495,7 +487,7 @@ def _print_scope_table(scope_rows: dict[str, Any], primary_label: str) -> None:
     hold anywhere from 3 entries (the default FL/AZ/NATIONAL) to 50+ (the
     "EACH_STATE" sentinel) -- a ragged one-line-per-scope print with
     variable-width numbers is unreadable at that size, so this is the single
-    place both the per-scope loop and the SQ2/H3 summary render that data.
+    place both the per-scope loop and the H3 summary render that data.
     """
     header = (f"  {'scope':<10} {'n':>8} {'clust':>6} {'tau_hat':>8} "
               f"{'beta_diff':>10} {'p_slope':>8} {'p_cluster':>10}  sig")
@@ -602,6 +594,10 @@ def holm_correction(pvalues: dict[str, float]) -> dict[str, float]:
     """
     Holm step-down correction across a fixed, small set of one-sided p-values.
 
+    Rationale: no Hansen analogue. His single-application code never controls a
+    family-wise error rate; this script tests CER/CDI/DII jointly, so existence
+    and slope tests are Holm-corrected across the three outcomes.
+
     Parameters
     ----------
     pvalues : dict[str, float]
@@ -613,6 +609,7 @@ def holm_correction(pvalues: dict[str, float]) -> dict[str, float]:
         Mapping test name -> Holm-adjusted p-value (monotone non-decreasing
         in the sorted order, capped at 1.0).
     """
+    # PROVENANCE: no Hansen analogue — own addition; see "Rationale" above.
     items = sorted(pvalues.items(), key=lambda kv: kv[1])
     m = len(items)
     adjusted = {}
@@ -675,7 +672,14 @@ def _design_matrix(q: np.ndarray, X: np.ndarray, gamma: float, spec: str) -> Tup
     regime). Not the default here (see spec="switching_intercept" above),
     but available for a direct robustness comparison against Hansen's exact
     published model.
+
+    Deviation from Hansen: his distributed code only ever builds the
+    fully_switching design (two independent per-regime regressions, growth.R
+    L72); the primary "switching_intercept" and the "common_intercept" specs
+    add PARTIAL structural change (only the intercept and FIAR slope switch,
+    controls share one coefficient), which his code has no analogue for.
     """
+    # PROVENANCE: Hansen thr_est.R L146-157, growth.R L72 (fully_switching) — generalised; see "Deviation" above.
     # Two complementary indicators computed directly (not d2=1-d1) -- q is
     # always finite here (validated upstream by drop_incomplete()), so
     # <=/> exactly partition every row; this also sidesteps a numpy-stub
@@ -726,7 +730,14 @@ def _regime_difference(q: np.ndarray, X: np.ndarray, coef: np.ndarray, spec: str
     regime 2 (gamma=-inf). Any column shared across regimes (e.g. the
     common controls under spec="switching_intercept") cancels out
     automatically, since it gets the same coefficient either way.
+
+    Deviation from Hansen: he forms x'(beta1-beta2) directly from his two
+    per-regime coefficient vectors (thr_est.R L185, r1<-(x%*%(beta1-beta2))^2);
+    here the same difference is evaluated generically for ANY spec (including
+    the partial-switching specs he has no analogue for) by evaluating one fitted
+    coef vector under gamma=+inf and gamma=-inf.
     """
+    # PROVENANCE: Hansen thr_est.R L185 — generalised; see "Deviation" above.
     Z1, _ = _design_matrix(q, X, float("inf"), spec)
     Z2, _ = _design_matrix(q, X, float("-inf"), spec)
     return Z1 @ coef - Z2 @ coef
@@ -750,7 +761,13 @@ def fit_regime_wls(
     -------
     dict with keys: coef (np.ndarray), names (list[str]), Z (design matrix),
     fitted, resid, sse (weighted SSE = sum w_i*resid_i^2), d (regime-1 mask).
+
+    Deviation from Hansen: he fits two separate UNWEIGHTED OLS regressions, one
+    per regime (thr_est.R L146-176); this fits ONE stacked regime design by
+    weighted least squares (policy WLS primary), which also covers the
+    partial-switching specs his per-regime code cannot express.
     """
+    # PROVENANCE: Hansen thr_est.R L146-176 — generalised; see "Deviation" above.
     Z, names = _design_matrix(q, X, gamma, spec)
     sw = np.sqrt(w)
     Zw = Z * sw[:, None]
@@ -767,7 +784,11 @@ def fit_regime_wls(
 
 
 def fit_null_model(y: np.ndarray, q: np.ndarray, X: np.ndarray, w: np.ndarray) -> dict[str, Any]:
-    """Fit the no-threshold null model y = alpha + beta*q + X'g + e by WLS."""
+    """Fit the no-threshold null model y = alpha + beta*q + X'g + e by WLS.
+
+    Deviation from Hansen: his global no-threshold fit (thr_est.R L102-106) is
+    unweighted OLS; this is the same fit by policy-weighted WLS."""
+    # PROVENANCE: Hansen thr_est.R L102-106 — generalised; see "Deviation" above.
     Z = _null_design(q, X)
     sw = np.sqrt(w)
     Zw = Z * sw[:, None]
@@ -791,11 +812,29 @@ def build_threshold_grid(
     fall back to an evenly-spaced policy-weighted quantile grid of that size.
     Candidates violating MIN_REGIME_FRAC in either regime are dropped.
 
+    Deviation from Hansen: three departures from his distributed code, none a
+    correction of it.
+      (1) His test code (thr_test.R L88, thr_het.R L110) trims on the UNWEIGHTED
+          cumulative observation count; here the [trim, 1-trim] cut is taken on
+          the POLICY-WEIGHTED q distribution, matching the WLS weighting.
+      (2) His ESTIMATION code (thr_est.R L113, L135) does not trim the grid at
+          all -- it searches every unique q, guarded only by a degrees-of-freedom
+          condition. Here the trimmed grid is used for estimation as well as
+          testing. This is CONSISTENT WITH HIS THEORY, not a fix of his code:
+          Hansen (2000) Assumption 1.8 requires gamma restricted to a proper
+          compact subset of the support for the limit theory to hold, which the
+          trimmed grid enforces directly.
+      (3) An APPROXIMATION he does not make: when more than *max_points* unique q
+          fall in range, the grid is capped at GRID_MAX_POINTS evenly-spaced
+          policy-weighted quantiles rather than searching every unique value
+          (bites on NATIONAL, n~36,500 with far more than 300 distinct FIAR).
+
     Returns
     -------
     np.ndarray
         Sorted, unique candidate gamma values.
     """
+    # PROVENANCE: Hansen thr_test.R L88, thr_het.R L110 — generalised; see "Deviation" above.
     lo, hi = policy_weighted_quantiles(q, w, [100 * trim_fraction, 100 * (1 - trim_fraction)])
     in_range = (q >= lo) & (q <= hi)
     candidates = np.unique(q[in_range])
@@ -819,7 +858,12 @@ def _switching_regressors(q: np.ndarray, X: np.ndarray, spec: str) -> np.ndarray
     "common_intercept", U=[1,q,X] (=the full null design) for
     "fully_switching". Used by _prepare_incremental_concentration(); must
     stay consistent with _design_matrix()'s per-spec column choices.
+
+    Rationale: no Hansen analogue. His concentration always switches the full
+    design (U=Z implicitly); isolating the switching subset U is what lets the
+    FWL-generalised concentration/score below cover the partial-switching specs.
     """
+    # PROVENANCE: no Hansen analogue — own addition; see "Rationale" above.
     if spec == "switching_intercept":
         return np.column_stack([np.ones_like(q), q])
     if spec == "common_intercept":
@@ -839,7 +883,14 @@ def _prepare_incremental_concentration(
     across bootstrap replicates (only y does), so it is computed once and
     reused for every replicate in existence_test(), rather than redone
     O(n_boot) times.
+
+    Deviation from Hansen: he accumulates the concentration sums incrementally
+    in a single q-sorted pass (thr_est.R L122-139, thr_test.R L104-118); this
+    precomputes the y-INDEPENDENT pieces of that pass (sort order, switching
+    subset U, null-design Gram inverse, grid cutoffs) once so every bootstrap
+    replicate reuses them -- a caching split his single-run code has no need for.
     """
+    # PROVENANCE: Hansen thr_est.R L122-139, thr_test.R L104-118 — generalised; see "Deviation" above.
     Z_common = _null_design(q, X)
     U = _switching_regressors(q, X, spec)
     order = np.argsort(q)
@@ -861,6 +912,11 @@ def _incremental_sse_sequence(prep: dict[str, Any], y: np.ndarray) -> Tuple[np.n
     Frisch-Waugh-Lovell theorem to any spec -- not just his own
     fully_switching case, where U equals the full null design and this
     reduces exactly to his one-term formula.
+
+    Deviation from Hansen: his one-term concentration formula assumes the whole
+    design switches; the FWL derivation below (concentrating out the common
+    columns first) reproduces his SSE(gamma) exactly when U=Z and extends it to
+    the partial-switching specs, under WLS.
 
     The model y = Z_common'theta + d*U'delta + e (d=1{q<=gamma}, U is the
     switching-coefficient subset of Z_common=[1,q,X] -- see
@@ -895,6 +951,7 @@ def _incremental_sse_sequence(prep: dict[str, Any], y: np.ndarray) -> Tuple[np.n
         SSE for this y (needed by existence_test()'s bootstrap loop, which
         would otherwise have to refit the null model separately).
     """
+    # PROVENANCE: Hansen thr_est.R L122-139, thr_test.R L104-118 — generalised; see "Deviation" above.
     Z_sorted, U_sorted, w_sorted = prep["Z_sorted"], prep["U_sorted"], prep["w_sorted"]
     sw_sorted, Zw_sorted, mi = prep["sw_sorted"], prep["Zw_sorted"], prep["mi"]
     cutoff_idx, order = prep["cutoff_idx"], prep["order"]
@@ -938,6 +995,7 @@ def estimate_threshold(
     tau_hat for the actual coefficients/residuals (the grid sweep itself
     never needs them). Returns (tau_hat, sse_sequence, fit_at_tau_hat).
     """
+    # PROVENANCE: Hansen thr_est.R L141-143 — implemented as published (argmin SSE over the grid).
     prep = _prepare_incremental_concentration(q, X, w, spec, grid)
     sse_seq, _ = _incremental_sse_sequence(prep, y)
     i_star = int(np.argmin(sse_seq))
@@ -957,7 +1015,13 @@ def cluster_robust_vcov(Z: np.ndarray, resid: np.ndarray, w: np.ndarray, cluster
     -------
     tuple[np.ndarray, int]
         (vcov, n_clusters)
+
+    Rationale: no Hansen analogue. His code has no cluster-robust covariance at
+    all (his cross-country application has no within-cluster correlation); this
+    CR1 sandwich handles the county-level spatial correlation in this data and
+    carries the small-sample factor his HC0 sandwich omits.
     """
+    # PROVENANCE: no Hansen analogue — own addition; see "Rationale" above.
     sw = np.sqrt(w)
     Zw = Z * sw[:, None]
     bread = np.linalg.inv(Zw.T @ Zw)
@@ -980,14 +1044,21 @@ def cluster_robust_vcov(Z: np.ndarray, resid: np.ndarray, w: np.ndarray, cluster
 
 def slope_inference(fit: dict[str, Any], vcov: np.ndarray, tau_hat: float, spec: str) -> dict[str, Any]:
     """
-    Step D, Section 4.5: one-sided H3 test (beta2 > beta1), two-sided
+    Step D, Section 4.5: one-sided test (beta2 > beta1) plus the primary two-sided
     regime-difference test, and the implied level discontinuity at tau_hat
     with its delta-method SE, using cluster-robust covariance. Treating
     tau_hat as known is justified by Hansen's Lemma A.12 (slopes are
     asymptotically normal "as if gamma were known") -- this slightly
     under-represents threshold uncertainty; the LR confidence interval
     (lr_sequence_and_ci) is the honest accounting of where tau* actually sits.
+
+    Rationale: no Hansen analogue. His thr_est.R reports per-regime coefficient
+    confidence REGIONS (L223-266), not a slope-DIFFERENCE test or a level-jump
+    contrast; both delta-method contrasts here (Delta-beta and the discontinuity
+    at tau_hat) are this script's own, on the cluster-robust covariance, with the
+    as-if-gamma-known step licensed by his Lemma A.12.
     """
+    # PROVENANCE: no Hansen analogue — own addition; see "Rationale" above.
     names = fit["names"]
     coef = fit["coef"]
     i_b1, i_b2 = names.index("beta1"), names.index("beta2")
@@ -1041,7 +1112,14 @@ def _cumulative_low_regime_sums(
           MMZU_seq[i] = sum_{q<=gamma_i} w*Z*U'                              (k_Z,k_U)
           V_seq[i]    = sum_{q<=gamma_i} w*U*e, BY CLUSTER                   (n_clusters,k_U)
           U_full      = sum_{ALL obs} w*Z*e, BY CLUSTER (gamma-independent)  (n_clusters,k_Z)
+
+    Deviation from Hansen: his thr_het.R accumulates mm()/vv() incrementally in
+    one q-sorted pass (L128-146 quick=1, L176-191 quick=2) over per-observation
+    units; this generalises that pass to (1) a switching subset U of the null
+    design and (2) genuine multi-observation clusters, keeping per-cluster score
+    sums rather than per-observation ones.
     """
+    # PROVENANCE: Hansen thr_het.R L128-146, L176-191 — generalised; see "Deviation" above.
     k_Z, k_U = Z_sorted.shape[1], U_sorted.shape[1]
     we = w_sorted * e_sorted
     wU = U_sorted * w_sorted[:, None]
@@ -1076,6 +1154,11 @@ def _sup_lm_cluster(
     Cluster-robust generalisation of Hansen (1996)/thr_het.R's
     heteroskedasticity-robust sup-LM (score) statistic, generalised along
     TWO axes his own per-observation code does not need to handle:
+
+    Deviation from Hansen: his thr_het.R sandwich (the VV/MM/VI meat, L138) is
+    per-observation and HC0; this generalises it along the two axes detailed
+    below -- a switching subset U, and true clusters (which introduces the
+    cross term his per-observation formula collapses away).
 
     (1) Spec: the score uses U (the switching-coefficient subset of the
     null design Z=[1,q,X] -- see _switching_regressors()), not always the
@@ -1116,6 +1199,7 @@ def _sup_lm_cluster(
 
     LM(gamma) = score(gamma)' Var(score(gamma))^-1 score(gamma).
     """
+    # PROVENANCE: Hansen thr_het.R L138 — generalised; see "Deviation" above.
     MMZU_seq, V_seq, U_full = _cumulative_low_regime_sums(
         Z_sorted, U_sorted, w_sorted, e_sorted, cluster_codes_sorted, n_clusters, cutoff_idx,
     )
@@ -1175,7 +1259,15 @@ def existence_test(
     -------
     dict with keys: supF, p_homosk, supLM, tau_hat_existence,
     p_robust_cluster, p_robust_iid.
+
+    Deviation from Hansen: the supF statistic and its scale-invariant iid-N(0,1)
+    bootstrap are as published (thr_test.R L122-128); the supLM meat is
+    generalised to clusters (_sup_lm_cluster()) and its PRIMARY bootstrap swapped
+    from his per-observation Gaussian wild draw (thr_het.R L197-201, kept as
+    p_robust_iid) to a county-block Rademacher multiplier; all three p-values use
+    the plus-one Monte-Carlo estimator, not his mean(boot>=obs) (thr_het.R L227).
     """
+    # PROVENANCE: Hansen thr_test.R L122-128 (supF, as published), thr_het.R L138-201 (supLM) — generalised; see "Deviation" above.
     n = len(y)
     e0 = fit_null_model(y, q, X, w)["resid"]
 
@@ -1214,7 +1306,12 @@ def existence_test(
         sig2_b = seq.min() / n
         if float((-(seq - sse0_b) / sig2_b).max()) >= supF:  # = (sse0_b-seq)/sig2_b
             count_ge_f += 1
-    p_homosk = count_ge_f / n_boot
+    # Plus-one Monte-Carlo p-value: (1 + #{stat* >= stat}) / (1 + n_boot). A raw
+    # count/n_boot can return exactly 0, which is not a valid probability and
+    # overstates significance -- the +1 counts the observed statistic itself as
+    # one draw of its own null distribution (Davison & Hinkley 1997, Phipson &
+    # Smyth 2010). Applied identically to all three existence p-values below.
+    p_homosk = (1 + count_ge_f) / (1 + n_boot)
 
     # p_robust_cluster (PRIMARY) and p_robust_iid: wild bootstrap of the
     # null-model residuals (thr_het.R: y*=rnorm(n)*e, REFIT on q,X, and use
@@ -1241,8 +1338,8 @@ def existence_test(
         lm_b_iid = _sup_lm_cluster(Z_sorted, U_sorted, w_sorted, e_star_iid[order], cluster_codes_sorted, n_clusters, mi, cutoff_idx)
         if float(lm_b_iid.max()) >= supLM:
             count_ge_iid += 1
-    p_robust_cluster = count_ge_cluster / n_boot
-    p_robust_iid = count_ge_iid / n_boot
+    p_robust_cluster = (1 + count_ge_cluster) / (1 + n_boot)
+    p_robust_iid = (1 + count_ge_iid) / (1 + n_boot)
 
     return {
         "supF": supF, "p_homosk": p_homosk,
@@ -1278,7 +1375,7 @@ def estimate_eta_hat_sq(
     it). Under homoskedasticity, eta_hat^2 should be close to sighat itself
     (both estimate the same constant error variance), not close to 1.
 
-    WLS adaptation (the key deviation from Hansen's exact unweighted code):
+    Deviation from Hansen (the WLS adaptation of his exact unweighted code):
     Hansen's formula uses r1_i=(x_i'delta)^2 and r2_i=r1_i*e_i^2 in an
     UNWEIGHTED OLS quadratic regression. For WLS, the model y=Z'theta+e with
     Var(e_i)=sigma^2/w_i is OLS-equivalent under the sqrt(w)-scaled transform:
@@ -1308,6 +1405,7 @@ def estimate_eta_hat_sq(
     float
         eta_hat^2 (>= a small positive floor to avoid division blow-ups).
     """
+    # PROVENANCE: Hansen thr_est.R L185-207 (nonpar=1 quadratic primary, nonpar=2 kernel fallback) — generalised; see "Deviation" above.
     diff = _regime_difference(q, X, coef, spec)
     # WLS correction: apply Hansen's thr_het.R h==1 formula in the sqrt(w)-scaled
     # "tilde" space where the WLS model is OLS-equivalent (y* = sqrt(w)*y,
@@ -1410,6 +1508,7 @@ def lr_sequence_and_ci(
     dict with keys: lr_homosk (np.ndarray), lr_robust (np.ndarray),
     ci_lo_homosk, ci_hi_homosk, ci_lo_robust, ci_hi_robust.
     """
+    # PROVENANCE: Hansen thr_est.R L183, L209, L211-221 — implemented as published (LR_n, LR*_n, c, CI inversion).
     lr_homosk = n * (sse_seq - sse_tau) / sse_tau
     # NOTE: "robust" here = HETEROSKEDASTICITY-robust only (eta_hat_sq scaling).
     # It is NOT cluster-robust. The cluster-valid interval is ci_lo/hi_cluster
@@ -1448,7 +1547,12 @@ def cluster_bootstrap_tau_ci(
     anti-conservative under the county-level spatial correlation this data has
     (see module docstring's clustering note). Reported alongside, NOT replacing,
     the LR interval.
+
+    Rationale: no Hansen analogue. His CI comes from LR-statistic inversion under
+    independence; a county-block bootstrap CI for tau_hat has no counterpart in
+    his code and exists to give a cluster-valid interval where c=7.35 is not.
     """
+    # PROVENANCE: no Hansen analogue — own addition; see "Rationale" above.
     rng = np.random.default_rng(seed)
     clusters = np.unique(cluster_ids)
     idx_by_cluster = {c: np.flatnonzero(cluster_ids == c) for c in clusters}
@@ -1497,9 +1601,8 @@ def run_hansen_analysis(
     Returns
     -------
     dict
-        One row's worth of fields, plus (if gamma was freshly estimated)
-        "grid" and "lr" (output of lr_sequence_and_ci) for the LR-sequence
-        CSV/figure.
+        One row's worth of fields (tau_hat, CIs, existence-test and slope
+        statistics).
     """
     n = len(y)
     w_eff = w if weighting == "policy" else np.ones_like(w)
@@ -1517,7 +1620,6 @@ def run_hansen_analysis(
                       "eta_hat_sq", "supF", "p_homosk", "supLM", "p_robust_cluster", "p_robust_iid"]:
             row[field] = float("nan")
         row["tau_hat"] = tau_hat
-        grid_out, lr_out = None, None
     else:
         grid = build_threshold_grid(q, w_eff, trim_fraction, grid_max_points, min_regime_frac)
         if len(grid) == 0:
@@ -1547,7 +1649,6 @@ def run_hansen_analysis(
         else:
             row["supF"] = row["p_homosk"] = row["supLM"] = row["p_robust_cluster"] = row["p_robust_iid"] = float("nan")
             row["ci_lo_cluster"] = row["ci_hi_cluster"] = float("nan")
-        grid_out = grid
 
     row["n_low"] = int(fit["d"].sum())
     row["n_high"] = n - row["n_low"]
@@ -1562,11 +1663,6 @@ def run_hansen_analysis(
     slopes = slope_inference(fit, vcov, tau_hat, spec)
     row.update(slopes)
 
-    if grid_out is not None:
-        assert lr_out is not None  # lr_out is set together with grid_out in the own-tau branch
-        row["_grid"] = grid_out
-        row["_lr_robust"] = lr_out["lr_robust"]
-        row["_lr_homosk"] = lr_out["lr_homosk"]
     return row
 
 
@@ -1980,8 +2076,10 @@ def _national_income_tercile_cuts(proc_dir: str) -> Tuple[float, float]:
     national source every income-tercile band draws on when INCOME_TERCILES_NATIONAL is
     set, so the FL/AZ re-run (11_SQ3_statecomparison.py, which loads only FL/AZ tracts)
     classifies its tracts by the SAME national dollar bands as the national run rather
-    than re-cutting on the FL/AZ income distribution. Matches
-    08_CER_CDI_DII_Indicators.py's assign_income_groups() (~= $75k / $106k). Cached by
+    than re-cutting on the FL/AZ income distribution. THE canonical project-wide cut:
+    10_SQ2_indicators.py's assign_income_groups() imports and reuses it (Step I3) —
+    so "low/medium/high income" means the same dollar bands in every analysis
+    script. Cached by
     path (the national distribution is fixed within a run).
     """
     path = os.path.join(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=BASELINE_YEAR))
@@ -1999,9 +2097,9 @@ def _income_tercile_masks(
     Policy-weighted terciles of tract median household income (B19013), cut EXACTLY as
     08_CER_CDI_DII_Indicators.py's assign_income_groups() does (weight = baseline
     in-force policies). SINGLE source for EVERY tercile cut in this script -- the
-    HBS-by-tercile decomposition (Step E), the within-tercile threshold re-estimation
-    (Extension 8), the above-threshold x tercile interaction (Extension 4 / Extension
-    9's own-outcome analogue, via income_tercile_interaction()), and the H2 year-change
+    HBS-by-tercile decomposition (Step E), the above-threshold x tercile interaction
+    (Extension 4 / Extension 9's own-outcome analogue, via income_tercile_interaction()),
+    and the H2 year-change
     test -- so a tract can never land in a different low/medium/high band depending on
     which consumer asked.
 
@@ -2055,6 +2153,7 @@ def compute_hbs(df: pd.DataFrame, tau_hat: float, premium_col: str = "median_pre
         HBS_low/mid/high (cut on B19001 bracket boundaries, so no class is
         split), and HBS_interp (sensitivity variant).
     """
+    # PROVENANCE: no Hansen analogue — own addition (household-burden-share translation of tau_hat).
     Y_star = df[premium_col] / tau_hat
 
     below_step = pd.DataFrame(index=df.index)
@@ -2097,6 +2196,7 @@ def hbs_by_income_tercile(
     Returns (summary DataFrame low/medium/high; per-tract tercile-label array aligned to the
     inputs, "" for income-unmatched tracts; lo_cut, hi_cut).
     """
+    # PROVENANCE: no Hansen analogue — own addition (HBS by income tercile).
     masks, lo_cut, hi_cut = _income_tercile_masks(inc, w)
     bands = {"low": (float("-inf"), lo_cut), "medium": (lo_cut, hi_cut), "high": (hi_cut, float("inf"))}
     labels = np.full(len(hbs), "", dtype=object)
@@ -2129,7 +2229,7 @@ def income_tercile_interaction(
     regime design with above-threshold x income-tercile interaction terms,
     to see whether the slope shift further varies by tract income tercile.
     Income terciles are cut through _income_tercile_masks() -- the SAME single
-    source as HBS (Step E), Extension 8, and the H2 test -- so a tract lands in
+    source as HBS (Step E) and the H2 test -- so a tract lands in
     the same low/medium/high band everywhere. (An earlier version cut its own
     terciles here via np.digitize, which disagreed with the masks at exact
     boundary ties and mis-placed NaN income into the top band.)
@@ -2139,6 +2239,7 @@ def income_tercile_interaction(
     tuple[pd.DataFrame, dict]
         (coefficient table for the two interaction terms, {"n", "n_clusters"}).
     """
+    # PROVENANCE: no Hansen analogue — own addition (above-threshold x income-tercile interaction extension).
     masks, _lo_cut, _hi_cut = _income_tercile_masks(income, w)
     above = (q > gamma_hat).astype(float)
     is_mid = masks["medium"].astype(float)
@@ -2208,115 +2309,6 @@ def external_threshold_comparison(tau_hat: float, proc_dir: str, fiar_definition
     return out
 
 
-# =============================================================
-# STEP G — figures
-# =============================================================
-
-def make_lr_figure(grid: np.ndarray, lr_robust: np.ndarray, lr_homosk: np.ndarray,
-                    tau_hat: float, ci_lo: float, ci_hi: float, outcome: str, fig_dir: str,
-                    ci_lo_cluster: float = float("nan"), ci_hi_cluster: float = float("nan")) -> None:
-    """Hansen (2000)-style LR_n(gamma)/LR*_n(gamma) plot with the c=7.35 line,
-    tau_hat marked, and BOTH the cluster-robust 95% CI (the honest width) and
-    the heteroskedasticity-robust LR CI shaded (analogous to his Figures 2-3).
-    The cluster band renders behind the HC band so both remain legible; showing
-    only the narrower HC band would visually overstate precision (C2/C5)."""
-    fig, ax = plt.subplots(figsize=(8, 5))
-    # Cluster band first (behind) -- it is the wider, honest interval.
-    if np.isfinite(ci_lo_cluster) and np.isfinite(ci_hi_cluster):
-        ax.axvspan(ci_lo_cluster, ci_hi_cluster, color="C3", alpha=0.12,
-                   label="95% CI (cluster)")
-    ax.plot(grid, lr_robust, color="C0", label="LR*_n(gamma) (heteroskedasticity-robust)")
-    ax.plot(grid, lr_homosk, color="C1", linestyle="--", label="LR_n(gamma) (homoskedastic)")
-    ax.axhline(LR_CRITICAL_VALUE, color="red", linestyle=":", label=f"c = {LR_CRITICAL_VALUE} (95%)")
-    ax.axvline(tau_hat, color="black", alpha=0.7, label=f"tau_hat = {tau_hat:.4f}")
-    if np.isfinite(ci_lo) and np.isfinite(ci_hi):
-        ax.axvspan(ci_lo, ci_hi, color="grey", alpha=0.25, label="95% CI (het-robust)")
-    ax.set_xlabel("Candidate threshold gamma (FIAR_median)")
-    ax.set_ylabel("Likelihood-ratio sequence")
-    ax.set_title(f"Hansen (2000) threshold LR sequence -- {outcome}")
-    ax.legend(fontsize=8, loc="upper center")
-    fig.tight_layout()
-    for ext in ("png", "pdf"):
-        fig.savefig(os.path.join(fig_dir, f"threshold_lr_{outcome}.{ext}"))
-    plt.close(fig)
-
-
-def _export_regime_panels(
-    df_scope: pd.DataFrame, y: np.ndarray, q: np.ndarray, X: np.ndarray, w: np.ndarray,
-    tau: float, value_col: str, row_primary: dict[str, Any], primary_label: str,
-    fiar_definition: str, weighting: str, proc_dir: str,
-    si_filename: str, fs_filename: str,
-    outcome_col: Optional[str] = None, include_regeocode: bool = False,
-) -> int:
-    """
-    Write the two per-tract regime-panel parquets the figures consume, for one
-    outcome fit at threshold *tau*. ONE definition shared by the CER panel
-    (Step D) and the Extension-9 CDI/DII own-threshold analogues (repo
-    convention: parametrise, don't duplicate) -- an earlier version copied this
-    ~65-line body twice, which risked the CER and CDI/DII figures silently
-    diverging on a schema change.
-
-      - switching_intercept panel (*si_filename*): each tract's fitted value +
-        the two SI regime coefficients, for the level-vs-slope decomposition plot.
-      - fully_switching panel (*fs_filename*): control-adjusted outcome
-        (partial_fs + resid) + the FS regime coefficients + the level jump at tau,
-        so the H3-verdict-spec regime lines sit correctly on the cloud.
-
-    *value_col* names the per-tract outcome column ("cer" for CER, "outcome" for
-    the CDI/DII analogues); the fully_switching adjusted column is
-    f"adj_{value_col}_fs". CER passes include_regeocode=True (adds a
-    regeocode_flag column) and outcome_col=None; the CDI/DII analogues pass
-    outcome_col=<name> (adds an outcome_name column). Downstream access is by
-    column NAME (13_figures.py), so each panel's exact column set is preserved.
-    Returns the tract count written (for the caller's log line).
-    """
-    w_eff = w if weighting == "policy" else np.ones_like(w)
-    ci_lo = row_primary.get("ci_lo_cluster", float("nan"))
-    ci_hi = row_primary.get("ci_hi_cluster", float("nan"))
-
-    # --- switching_intercept panel: the level-vs-slope decomposition ---
-    fit_si = fit_regime_wls(y, q, X, w_eff, tau, SPEC_DEFAULT)
-    g_si = _coef_getter(fit_si["names"], fit_si["coef"])
-    si_cols: dict[str, Any] = {
-        "fips11": df_scope["fips11"].to_numpy(),
-        "propertyState": df_scope["propertyState"].to_numpy(),
-        "fiar": q, value_col: y, "weight": w, "fitted": fit_si["fitted"],
-    }
-    if include_regeocode:
-        si_cols["regeocode_flag"] = df_scope["regeocode_flag"].to_numpy()
-    si_cols.update({
-        "tau_hat": tau,
-        "alpha1": g_si("alpha1"), "alpha2": g_si("alpha2"),
-        "beta1": g_si("beta1"), "beta2": g_si("beta2"),
-        "ci_lo_cluster": ci_lo, "ci_hi_cluster": ci_hi,
-    })
-    if outcome_col is not None:
-        si_cols["outcome_name"] = outcome_col
-    si_cols.update({"scope": primary_label, "spec": SPEC_DEFAULT, "fiar_definition": fiar_definition})
-    pd.DataFrame(si_cols).to_parquet(os.path.join(proc_dir, si_filename), index=False)
-
-    # --- fully_switching panel: H3-verdict-spec regime lines on the cloud.
-    # partial_fs is the controls-removed regime line; adj_*_fs = partial_fs +
-    # residual puts each tract on that line's scale so the level drop is visible.
-    fit_fs = fit_regime_wls(y, q, X, w_eff, tau, H3_PRIMARY_SPEC)
-    g_fs = _coef_getter(fit_fs["names"], fit_fs["coef"])
-    fa1, fa2, fb1, fb2 = g_fs("alpha1"), g_fs("alpha2"), g_fs("beta1"), g_fs("beta2")
-    partial_fs = np.where(q <= tau, fa1 + fb1 * q, fa2 + fb2 * q)
-    fs_cols: dict[str, Any] = {
-        "fips11": df_scope["fips11"].to_numpy(),
-        "fiar": q, value_col: y, "weight": w,
-        "fitted_fs": fit_fs["fitted"], "partial_fs": partial_fs,
-        f"adj_{value_col}_fs": partial_fs + fit_fs["resid"], "tau": tau,
-        "alpha1": fa1, "alpha2": fa2, "beta1": fb1, "beta2": fb2,
-        "disc": (fa2 + fb2 * tau) - (fa1 + fb1 * tau),
-        "ci_lo_cluster": ci_lo, "ci_hi_cluster": ci_hi,
-    }
-    if outcome_col is not None:
-        fs_cols["outcome_name"] = outcome_col
-    fs_cols.update({"scope": primary_label, "spec": H3_PRIMARY_SPEC, "fiar_definition": fiar_definition})
-    pd.DataFrame(fs_cols).to_parquet(os.path.join(proc_dir, fs_filename), index=False)
-    return len(df_scope)
-
 
 # =============================================================
 # MAIN
@@ -2353,6 +2345,7 @@ def test_h2_year_change(
     year). The county cluster matches the cluster-robust inference used elsewhere
     in this script.
     """
+    # PROVENANCE: no Hansen analogue — own addition (H2 year-change mean test; superseded by 10b_SQ2_robustness.py).
     rng = np.random.default_rng(seed)
     n = len(df)
     inc   = df["median_hh_income"].to_numpy(dtype=float)
@@ -2435,883 +2428,769 @@ def test_h2_year_change(
     return pd.DataFrame(rows)
 
 
-def _print_sq2_summary(
-    fiar_definition: str, q_col: str, scope_rows: dict[str, Any], primary_label: str,
-    row_cer_full: dict[str, Any], tau_hat_cer: float,
-    cdi_imposed: dict[str, Any], dii_imposed: dict[str, Any],
-    estimates_rows: List[dict[str, Any]], own_rows: dict[str, Any],
-    df_hbs: pd.DataFrame, df_hbs_tercile: pd.DataFrame,
-    lo_cut_hbs: float, hi_cut_hbs: float, own_h3_rows: dict[str, Any],
-) -> None:
-    """
-    Print the six-section "SQ2 / H3 SUMMARY" block for one FIAR definition.
-    Pure reporting: reads already-computed results and writes nothing (no files,
-    no mutation of the inputs). Extracted from
-    run_threshold_analysis_for_definition() so the orchestrator's control flow
-    and this long human-readable summary can be read and edited independently.
-    """
-    print(f"\n{'=' * 70}\nSQ2 / H3 SUMMARY -- fiar_definition={fiar_definition} (q={q_col})\n{'=' * 70}")
+# =============================================================
+# H3 ANALYTICAL CORE
+# -------------------------------------------------------------
+# The three questions the primary analysis answers, for each of CER/CDI/DII:
+#   (1) does a threshold exist?  -> existence_test() + Holm  (Step 1)
+#   (2) where is it?             -> estimate_threshold() + cluster bootstrap CI (Step 2)
+#   (3) how does the slope change? -> two-sided Delta-beta test that RE-SEARCHES tau
+#       inside every county bootstrap draw (bootstrap_threshold_and_slope, Step 3)
+# plus the shape classifier, the weak-identification diagnostics, and the H3
+# verdict logic. Every function here is a pure calculation -- it never prints and
+# never writes files (reporting/IO live in the orchestration + writer layer).
+# =============================================================
 
-    # 1. Threshold estimate table + existence tests
-    print(f"\n1. Threshold estimate by scope (CER, spec={H3_PRIMARY_SPEC}, pre-registered primary; "
-          f"REPORT_SCOPES={REPORT_SCOPES}):")
-    ci_header = (f"  {'scope':<10} {'tau_hat':>9} {'CI(cluster)':>19} "
-                 f"{'CI(het-robust)':>19} {'CI(homosk)':>19}")
-    print(ci_header)
-    print("  " + "-" * (len(ci_header) - 2))
-    for label, row in scope_rows.items():
-        marker = " <- PRIMARY_SCOPE" if label == primary_label else ""
-        ci_c = f"[{row['ci_lo_cluster']:.4f},{row['ci_hi_cluster']:.4f}]"
-        ci_r = f"[{row['ci_lo_robust']:.4f},{row['ci_hi_robust']:.4f}]"
-        ci_h = f"[{row['ci_lo_homosk']:.4f},{row['ci_hi_homosk']:.4f}]"
-        print(f"  {label:<10} {row['tau_hat']:>9.4f} {ci_c:>19} {ci_r:>19} {ci_h:>19}{marker}")
-    print(f"   CI(cluster) is the HONEST width: a county-block bootstrap that respects the")
-    print(f"   spatial correlation in this data. CI(het-robust) is Hansen's LR interval scaled")
-    print(f"   by eta_hat^2 -- heteroskedasticity-robust but NOT cluster-robust (c=7.35 assumes")
-    print(f"   independence), so it is typically narrower/anti-conservative here; CI(homosk) more so.")
-    print(f"\n   PRIMARY_SCOPE ({primary_label}) existence test (Hansen 1996):")
-    print(f"     supF (homoskedastic)  = {row_cer_full['supF']:>7.2f}   p={row_cer_full['p_homosk']:.4f}")
-    print(f"     supLM (cluster-robust)= {row_cer_full['supLM']:>7.2f}   p(cluster)={row_cer_full['p_robust_cluster']:.4f}  "
-          f"p(iid)={row_cer_full['p_robust_iid']:.4f}")
-    print(f"   -> A statistically significant FIAR threshold exists at tau_hat={tau_hat_cer:.4f} "
-          f"({tau_hat_cer * 100:.2f}% of household income). Both the homoskedastic supF and the "
-          f"cluster-robust supLM reject the null of no threshold (linear model throughout).")
-    print(f"     NOTE: CER has a point mass at 1.0 (full market exit), so its errors are far from")
-    print(f"     Gaussian-homoskedastic; the homoskedastic supF / LR_homosk are a formality here and")
-    print(f"     the cluster-robust supLM (and the cluster CI above) are the primary existence/width")
-    print(f"     objects -- do not over-weight the homoskedastic p-value.")
+H4_ALPHA: float = 0.05                 # significance level for the primary H3 verdict
+WEAK_ID_MIN_REGIME_COUNTIES: int = 10  # a regime with fewer distinct counties -> too_few_counties flag
+WEAK_ID_MIN_REGIME_TRACTS: int = 30    # a regime with fewer tracts -> insufficient_common_support
+WEAK_ID_FLAT_SSE_FRAC: float = 1e-4    # relative SSE drop below this -> objective_profile_flat
+WEAK_ID_WIDE_CI_FRAC: float = 0.50     # cluster CI wider than this share of the grid span -> wide
+BOOT_MIN_VALID_FRAC: float = 0.90      # < this fraction of bootstrap draws valid -> excessive_bootstrap_failures
 
-    # 2. H3 slope-shift tests with Holm correction
-    print(f"\n2. H3 slope-shift test (beta_diff = beta2 - beta1 > 0, i.e. FIAR slope is steeper above tau_hat),")
-    print(f"   Holm step-down correction applied across CER (primary) / CDI / DII (confirmatory), scope={primary_label}:")
-    for h3_label, h3_row in [("CER", row_cer_full), ("CDI", cdi_imposed), ("DII", dii_imposed)]:
-        holm_p = h3_row.get("holm_p_one_sided", float("nan"))
-        verdict = "REJECT H0 -- consistent with H3" if holm_p < 0.05 else "fail to reject H0"
-        print(f"     {h3_label:<5} beta_diff={h3_row['beta_diff']:+.4f}  raw p={h3_row['p_one_sided']:.4f}  "
-              f"Holm p={holm_p:.4f}  -> {verdict}")
-
-    # CER spec sensitivity: the H3 verdict is carried ONLY by H3_PRIMARY_SPEC
-    # (fixed ex ante). The other two specs are disclosed here as a robustness
-    # band -- the cross-spec sign difference is REPORTED, not used to select the
-    # headline (that would be a specification search).
-    def _cer_spec_row(spec_name: str) -> Optional[dict[str, Any]]:
-        return next(
-            (r for r in estimates_rows
-             if r["outcome"] == "CER" and r["sample"] == "full"
-             and r["spec"] == spec_name and r.get("scope") == primary_label),
-            None,
-        )
-    print(f"\n   CER SPEC SENSITIVITY (scope={primary_label}; H3 verdict spec = {H3_PRIMARY_SPEC}):")
-    for spec_name in ("fully_switching", "switching_intercept", "common_intercept"):
-        s_row = row_cer_full if spec_name == H3_PRIMARY_SPEC else _cer_spec_row(spec_name)
-        if s_row is None:
-            continue
-        tag = "  <- PRE-REGISTERED PRIMARY (H3 verdict)" if spec_name == H3_PRIMARY_SPEC else "  (sensitivity)"
-        holm_str = (f"  Holm p={s_row.get('holm_p_one_sided', float('nan')):.4f}"
-                    if spec_name == H3_PRIMARY_SPEC else "")
-        print(f"     spec={spec_name:<20} beta_diff={s_row['beta_diff']:+.4f}  "
-              f"p_one_sided={s_row['p_one_sided']:.4f}{holm_str}{tag}")
-    print(f"     CER's beta_diff can change sign across specifications (each regime's own")
-    print(f"     intercept absorbs the between-regime level jump under switching_intercept, so its")
-    print(f"     slope difference reflects only within-regime curvature; common_intercept forces the")
-    print(f"     level jump into the slope). This is DISCLOSED as a robustness result -- the headline")
-    print(f"     H3 verdict is read off the pre-registered {H3_PRIMARY_SPEC} row alone, NOT from")
-    print(f"     whichever spec yields the H3-consistent sign. One candidate reading of the flip --")
-    print(f"     NOT tested here -- is that captive below-threshold policyholders (low exit rate")
-    print(f"     regardless of FIAR, NFIP mandatory-purchase) flatten the apparent below-threshold")
-    print(f"     slope; that mechanism is a hypothesis for future work, not an established finding.")
-
-    # H3 overall verdict
-    h3_significant = [lbl for lbl, h3_row in [("CER", row_cer_full), ("CDI", cdi_imposed), ("DII", dii_imposed)]
-                      if h3_row.get("holm_p_one_sided", 1.0) < 0.05]
-    print(f"\n   H3 OVERALL VERDICT: {'SUPPORTED' if h3_significant else 'NOT SUPPORTED AT alpha=0.05'}")
-    if h3_significant:
-        print(f"     Holm-significant outcomes: {', '.join(h3_significant)}")
-        print(f"     H3 is supported on the INTENSIVE margin: above tau_hat={tau_hat_cer:.4f},")
-        print(f"     the FIAR slope for coverage-decrease (CDI) is significantly steeper, meaning")
-        print(f"     affordability pressure translates into coverage reduction above the threshold.")
-        print(f"     CER (exits) and DII (deductible increases) are not Holm-significant, suggesting")
-        print(f"     the extensive margin operates differently (see spec sensitivity note above).")
-    else:
-        print(f"     No outcome achieves Holm p < 0.05 under the pre-specified correction.")
-
-    # 3. Threshold consistency across outcomes. The CER-imposed slope tests
-    # (H3/Holm) assume the other margins break where CER does; this is the check
-    # on that assumption. A margin whose own-tau LR CI BRACKETS tau_hat_CER
-    # shares CER's break point; one whose CI EXCLUDES it (CDI's ~[0.0142,0.0145]
-    # vs 0.0100) tips at a statistically distinct level, so the imposed slope
-    # test understates its regime change -- it is testing the wrong location.
-    print(f"\n3. Threshold consistency across outcomes (own tau_hat, consistency check):")
-    for label, row in [("CER", row_cer_full), ("CDI", own_rows.get("CDI")),
-                       ("DII", own_rows.get("DII")), ("CDI_ratio", own_rows.get("CDI_ratio")),
-                       ("CDI_building", own_rows.get("CDI_building")),
-                       ("DII_building", own_rows.get("DII_building"))]:
-        if row is None:
-            continue
-        brackets = row["ci_lo_robust"] <= tau_hat_cer <= row["ci_hi_robust"]
-        verdict = "consistent with CER" if brackets else "EXCLUDES CER tau"
-        print(f"     {label:<13} own tau_hat={row['tau_hat']:.4f}  "
-              f"CI(robust)=[{row['ci_lo_robust']:.4f},{row['ci_hi_robust']:.4f}]  ({verdict})")
-    print(f"     Margins whose CI brackets tau_hat_CER={tau_hat_cer:.4f} share CER's break point;")
-    print(f"     those that EXCLUDE it tip at a distinct level (a related but separate tipping point).")
-
-    # 4. HBS interpretation
-    print(f"\n4. HBS(tau_hat_CER) -- household burden share at the estimated threshold:")
-    print(f"     Overall: {df_hbs['HBS'].mean():.4f}   Low: {df_hbs['HBS_low'].mean():.4f}   "
-          f"Mid: {df_hbs['HBS_mid'].mean():.4f}   High: {df_hbs['HBS_high'].mean():.4f}")
-    print(f"     HBS = mean across tracts of the tract's household share (ACS B19001) with income")
-    print(f"     below Y*=premium/tau_hat -- i.e. households whose premium exceeds tau_hat of income.")
-    print(f"     HBS_low/mid/high DECOMPOSE HBS by income band (cut on B19001 bracket boundaries),")
-    print(f"     so they SUM to HBS. A large HBS_low relative to HBS_high means the affordability")
-    print(f"     burden falls disproportionately on lower-income households -- the equity dimension.")
-    print(f"\n   HBS by TRACT income tercile (SAME groups as 08_CER_CDI_DII_Indicators.py: policy-")
-    print(f"   weighted national terciles of median_hh_income; low <= ${lo_cut_hbs:,.0f} < medium "
-          f"<= ${hi_cut_hbs:,.0f} < high):")
-    for _, r in df_hbs_tercile.iterrows():
-        print(f"     {r['income_tercile']:<7} n_tracts={int(r['n_tracts']):>6,}  "
-              f"mean HBS={r['hbs_mean']:.4f}  (policy-weighted {r['hbs_mean_pw']:.4f})")
-    print(f"     Unlike HBS_low/mid/high (household bands that SUM to HBS), these are CONDITIONAL")
-    print(f"     tract means -- the burden RATE within each neighbourhood-income class. They do NOT")
-    print(f"     sum to HBS; their policy-weighted average recovers it. Same equity gradient, different")
-    print(f"     quantity: a share-of-all-households vs a within-group rate (per-tract income_tercile in "
-          f"{THRESHOLD_HBS_FILENAME}).")
-
-    # 5. Own-threshold H3 verdict (Extension 9): each intensive margin at its OWN
-    #    break, Holm-corrected across CER/CDI/DII, parallel to the imposed test in
-    #    section 2. EXPLORATORY -- the headline verdict is still section 2's.
-    print(f"\n5. Own-threshold H3 slope test (Extension 9, EXPLORATORY -- NOT the pre-registered")
-    print(f"   verdict; section 2 imposes tau_hat_CER on CDI/DII). Each outcome is evaluated at")
-    print(f"   its OWN estimated threshold; Holm step-down across CER/CDI/DII (own tau):")
-    hdr = (f"  {'outcome':<8} {'own tau':>8} {'CI(cluster)':>19} {'supLM':>7} {'p(clust)':>9} "
-           f"{'beta_diff':>10} {'raw p':>8} {'Holm(own)':>10}  verdict")
-    print(hdr)
-    print("  " + "-" * (len(hdr) - 2))
-    for lbl in ("CER", "CDI", "DII"):
-        r = own_h3_rows.get(lbl)
-        if r is None:
-            print(f"  {lbl:<8} -- own-threshold run unavailable (scope too thin for spec={H3_PRIMARY_SPEC}).")
-            continue
-        holm_p = r.get("holm_p_one_sided_own", float("nan"))
-        verdict = "REJECT H0 -- consistent with H3" if holm_p < 0.05 else "fail to reject H0"
-        ci_c = f"[{r.get('ci_lo_cluster', float('nan')):.4f},{r.get('ci_hi_cluster', float('nan')):.4f}]"
-        print(f"  {lbl:<8} {r['tau_hat']:>8.4f} {ci_c:>19} {r.get('supLM', float('nan')):>7.2f} "
-              f"{r.get('p_robust_cluster', float('nan')):>9.4f} {r['beta_diff']:>+10.4f} "
-              f"{r['p_one_sided']:>8.4f} {holm_p:>10.4f}  {verdict}")
-    own_sig = [lbl for lbl in ("CER", "CDI", "DII")
-               if own_h3_rows.get(lbl) and own_h3_rows[lbl].get("holm_p_one_sided_own", 1.0) < 0.05]
-    print(f"   OWN-THRESHOLD H3 VERDICT: {'SUPPORTED' if own_sig else 'NOT SUPPORTED AT alpha=0.05'}"
-          f"{' (' + ', '.join(own_sig) + ')' if own_sig else ''}.")
-    print(f"   Reading: a margin Holm-significant at its OWN break but not under the imposed")
-    print(f"   tau_hat_CER (section 2) means the imposed test was probing the wrong location")
-    print(f"   (cf. section 3: CDI's own break can sit above CER's). Estimating CDI/DII thresholds")
-    print(f"   first-class is exactly what separates 'no slope shift at CER's tau' from 'no slope")
-    print(f"   shift anywhere' -- an imposed-null non-rejection and an own-threshold rejection")
-    print(f"   answer different questions and are not in conflict.")
+# --- readable-unit conversions (full precision kept in the data; these are for
+#     display and for the human-readable columns of threshold_h4_summary.csv) ---
+# FIAR is a decimal ratio (0.0100 = 1.00% of household income). CER/CDI/DII are
+# decimal ratios too (0.01 = 1 percentage point). A slope beta = d(outcome ratio)
+# / d(FIAR ratio); a 0.1-percentage-point rise in FIAR is a 0.001 rise in the FIAR
+# ratio, so the outcome moves by beta*0.001 in ratio units = beta*0.1 in outcome
+# percentage points. Hence slope_per_tenth_pp = 0.1 * beta. All three verified in
+# tests/test_threshold_h4.py::TestUnitConversion.
+FIAR_RATIO_TO_PCT: float = 100.0       # ratio -> % of income
+OUTCOME_RATIO_TO_PP: float = 100.0     # ratio -> percentage points
+FIAR_TENTH_PP_IN_RATIO: float = 0.001  # 0.1 percentage point of FIAR, in ratio units
 
 
-def run_threshold_analysis_for_definition(
-    fiar_definition: str, df: pd.DataFrame, proc_dir: str, fig_dir: str,
+def fiar_ratio_to_pct(x: float) -> float:
+    """FIAR decimal ratio -> percent of household income (0.0100 -> 1.00)."""
+    return x * FIAR_RATIO_TO_PCT
+
+
+def outcome_ratio_to_pp(x: float) -> float:
+    """Outcome decimal ratio -> percentage points (0.01 -> 1.00)."""
+    return x * OUTCOME_RATIO_TO_PP
+
+
+def slope_per_tenth_pp(beta: float) -> float:
+    """Regression slope (d outcome-ratio / d FIAR-ratio) expressed as the outcome
+    change in PERCENTAGE POINTS associated with a 0.1-percentage-point rise in
+    FIAR. = beta * FIAR_TENTH_PP_IN_RATIO * OUTCOME_RATIO_TO_PP = beta * 0.1."""
+    return beta * FIAR_TENTH_PP_IN_RATIO * OUTCOME_RATIO_TO_PP
+
+
+def _plus_one_two_sided_p(diffs: np.ndarray, null_value: float = 0.0) -> float:
+    """Two-sided plus-one bootstrap p-value for H0: parameter = null_value, from a
+    bootstrap distribution *diffs* of the parameter. p = 2*min(F_le, F_ge) capped
+    at 1, with each tail using the plus-one estimator (1+count)/(1+n). Never
+    returns exactly 0 and never exceeds 1 (Davison & Hinkley 1997).
+
+    Deviation from Hansen: his Monte-Carlo p-value is mean(boot>=obs)
+    (thr_test.R L196, thr_het.R L227), which can return exactly 0; this uses the
+    two-sided plus-one estimator instead so a zero-in-tail draw cannot read as
+    p=0."""
+    # PROVENANCE: Hansen thr_test.R L196, thr_het.R L227 — generalised; see "Deviation" above.
+    d = diffs[np.isfinite(diffs)]
+    n = len(d)
+    if n == 0:
+        return float("nan")
+    n_le = int(np.sum(d <= null_value))
+    n_ge = int(np.sum(d >= null_value))
+    p = 2.0 * min((1 + n_le) / (1 + n), (1 + n_ge) / (1 + n))
+    return float(min(p, 1.0))
+
+
+def bootstrap_threshold_and_slope(
+    y: np.ndarray, q: np.ndarray, X: np.ndarray, w: np.ndarray, cluster_ids: np.ndarray,
+    spec: str, trim_fraction: float, min_regime_frac: float, grid_max_points: int,
+    n_boot: int, seed: int,
 ) -> dict[str, Any]:
     """
-    Steps D-F + the "SQ2/H3 SUMMARY" block, for ONE FIAR_DEFINITIONS entry
-    ("CBO": FIAR_median = median_premium/income; "Choi": FIAR_mean =
-    mean_premium/income). Called once per entry in FIAR_DEFINITIONS from
-    main(), as a sensitivity check -- see FIAR_DEFINITION_COLS.
+    Step 2 (location CI) and Step 3 (two-sided slope-change test) in ONE
+    county-block bootstrap. Each draw resamples whole counties (county5) with
+    replacement, rebuilds the sample, and repeats the COMPLETE threshold search
+    (grid + concentration) AND the regime WLS -- so both the tau_hat CI and the
+    Delta-beta = beta_above - beta_below inference propagate threshold-estimation
+    uncertainty (unlike slope_inference()'s as-if-tau-known cluster-normal test,
+    which is retained separately as the "conditional on the estimated threshold"
+    technical value).
 
-    LR-sequence CSVs and figures are written directly here (one set per
-    definition); filenames are suffixed with "_{fiar_definition}" only when
-    more than one definition is configured, so the default single-CBO run
-    produces exactly the same filenames as before this option existed.
-    threshold_estimates.csv / threshold_hbs.csv / threshold_income_tercile_
-    interaction.csv / threshold_external_comparison.csv are NOT written
-    here -- main() collects this function's return value across all
-    configured definitions, tags every row with a "fiar_definition" column,
-    and writes those four CSVs once, combined, after the loop.
+    The primary slope-change test is the TWO-SIDED plus-one p-value of the
+    bootstrap Delta-beta distribution against 0 -- it supports an upward OR a
+    downward shift, never only "steepening" (H3 requirement).
 
-    Returns
-    -------
-    dict with keys: estimates_rows (list[dict]), lr_sequences
-    (dict[str, pd.DataFrame]), df_hbs, df_tercile, df_ext (pd.DataFrame or
-    None -- see external_threshold_comparison()).
+    Returns a dict with tau_ci_(lo|hi), beta_diff_(ci_lo|ci_hi), beta_diff_p_two_sided,
+    beta_below_boot_mean, beta_above_boot_mean, n_valid, n_requested, and the raw
+    taus/diffs arrays (for diagnostics/figures).
+
+    Rationale: no Hansen analogue. His thr_est.R propagates threshold uncertainty
+    into per-regime coefficient REGIONS via a two-step union over the gamma-set
+    (L227-266); this instead re-searches tau inside every county-block draw and
+    takes the percentile CI / plus-one p of the resulting Delta-beta distribution
+    -- a two-sided slope-change test, not a set of per-coefficient regions.
     """
-    q_col, premium_col = FIAR_DEFINITION_COLS[fiar_definition]
-    multi = len(FIAR_DEFINITIONS) > 1
-
-    def _tag(label: str) -> str:
-        return f"{label}_{fiar_definition}" if multi else label
-
-    estimates_rows: List[dict[str, Any]] = []
-    lr_sequences: dict[str, Any] = {}
-
-    def _arrays(sub: pd.DataFrame, outcome_col: str):
-        y = sub[outcome_col].to_numpy(dtype=float)
-        q = sub[q_col].to_numpy(dtype=float)
-        X = sub[CONTROL_COLS].to_numpy(dtype=float)
-        w = sub["weight"].to_numpy(dtype=float)
-        c = sub["cluster"].to_numpy()
-        return y, q, X, w, c
-
-    def _add(row: dict[str, Any], key: Optional[str] = None) -> dict[str, Any]:
-        row["fiar_definition"] = fiar_definition
-        grid = row.pop("_grid", None)
-        if grid is not None:
-            lr_sequences[_tag(key or f"{row['outcome']}_{row['sample']}")] = pd.DataFrame({
-                "gamma": grid, "LR_robust": row.pop("_lr_robust"), "LR_homosk": row.pop("_lr_homosk"),
-            })
-        estimates_rows.append(row)
-        return row
-
-    # ------------------------------------------------------------------
-    # Step D: CER -- primary outcome. One full Hansen run per REPORT_SCOPES
-    # entry (each a first-class row, not "robustness only"); PRIMARY_SCOPE's
-    # row drives everything downstream (CDI/DII imposition, Holm, HBS, ...).
-    #
-    # CER is the primary outcome by a FIXED design choice, not a CONFIRM-
-    # style config knob: CDI/DII's "imposed_tau_CER" sample/column naming,
-    # the Holm pvals dict keys below, and this function's whole CER-then-
-    # CDI/DII control flow are all written specifically around CER being
-    # the one outcome a fresh tau_hat is estimated for. Making the primary
-    # outcome swappable would need restructuring those parts too, not just
-    # a renamed constant -- not done here since nothing in this project
-    # currently needs CDI or DII to BE the primary outcome.
-    # ------------------------------------------------------------------
-    print(f"\n{'=' * 70}\nStep D -- CER (primary outcome), FIAR definition={fiar_definition} "
-          f"(q={q_col}, premium={premium_col})\n{'=' * 70}")
-    log_d: AttritionLog = []
-    df_cer = drop_incomplete(df.copy(), ["CER", q_col] + CONTROL_COLS, "D", log_d)
-
-    resolved_scopes = _expand_report_scopes(df_cer)
-    print(f"\n  CER, per-scope tau estimates (spec={H3_PRIMARY_SPEC}, pre-registered primary) "
-          f"-- running {len(resolved_scopes)} scope(s) (REPORT_SCOPES={REPORT_SCOPES}):")
-    scope_rows: dict[str, Any] = {}
-    for i, scope in enumerate(resolved_scopes, start=1):
-        label = _scope_label(scope)
-        sub = df_cer[_scope_mask(df_cer, scope)]
-        if len(sub) < MIN_SCOPE_TRACTS:
-            print(f"    [{i}/{len(resolved_scopes)}] {label}: n={len(sub)} too small -- skipped.")
-            continue
-        # Attrition for THIS scope from the "D" filter (drop_incomplete on
-        # [CER, q_col, CONTROL_COLS]): rows in the scope before the missing-controls
-        # drop (df) minus rows that survived it (df_cer). Recorded as an extra
-        # column so SQ3's sample table can report it without re-deriving the panel;
-        # additive only -- it changes no estimate, sample or existing column.
-        n_excluded_controls = int(_scope_mask(df, scope).sum()) - len(sub)
-        y, q, X, w, c = _arrays(sub, "CER")
-        # H3 verdict spec is fixed ex ante (H3_PRIMARY_SPEC). fully_switching
-        # needs more DoF (all 4 controls switch); a thin scope (e.g. AZ, n~544)
-        # can leave an empty grid or a singular regime WLS. Per the C3 guardrail,
-        # that is a REPORTABLE finding (the scope cannot support the primary
-        # spec), surfaced here -- NOT silently swapped for another spec.
+    # PROVENANCE: no Hansen analogue — own addition; see "Rationale" above.
+    rng = np.random.default_rng(seed)
+    clusters = np.unique(cluster_ids)
+    idx_by_cluster = {c: np.flatnonzero(cluster_ids == c) for c in clusters}
+    taus = np.empty(n_boot)
+    diffs = np.empty(n_boot)
+    b1s = np.empty(n_boot)
+    b2s = np.empty(n_boot)
+    n_ok = 0
+    for _ in range(n_boot):
+        drawn = rng.choice(clusters, size=len(clusters), replace=True)
+        rows = np.concatenate([idx_by_cluster[c] for c in drawn])
+        yb, qb, Xb, wb = y[rows], q[rows], X[rows], w[rows]
         try:
-            row = run_hansen_analysis(y, q, X, w, c, "CER", "full", WEIGHTING, spec=H3_PRIMARY_SPEC)
-        except (np.linalg.LinAlgError, ThresholdSampleTooThin) as exc:
-            print(f"    [{i}/{len(resolved_scopes)}] {label}: cannot support spec="
-                  f"{H3_PRIMARY_SPEC} (n={len(sub):,}) -- {type(exc).__name__}: {exc}. "
-                  f"Scope skipped (reportable: too thin for the full spec).")
-            continue
-        row["scope"] = label
-        row["n_excluded_controls"] = n_excluded_controls
-        _add(row, key=f"CER_{label}")
-        scope_rows[label] = row
-        print(f"    [{i}/{len(resolved_scopes)}] {label}: done (n={len(sub):,})")
-    primary_label = _scope_label(PRIMARY_SCOPE)
-    print(f"\n  CER per-scope results, sorted by existence-test significance:")
-    _print_scope_table(scope_rows, primary_label)
-
-    if primary_label not in scope_rows:
-        raise ValueError(
-            f"PRIMARY_SCOPE={PRIMARY_SCOPE!r} (label={primary_label!r}) was skipped above "
-            f"(sample too small) -- the rest of the pipeline has no tau_hat to use."
-        )
-    row_cer_full = scope_rows[primary_label]
-    tau_hat_cer = row_cer_full["tau_hat"]
-    df_primary = df_cer[_scope_mask(df_cer, PRIMARY_SCOPE)]
-    print(f"\n  PRIMARY_SCOPE={primary_label!r} (tau_hat={tau_hat_cer:.4f}) drives CDI/DII imposition, "
-          f"Holm correction, HBS, income-tercile interaction, and the external comparison below.")
-
-    def _run_primary(*args: Any, **kwargs: Any) -> dict[str, Any]:
-        row = run_hansen_analysis(*args, **kwargs)
-        row["scope"] = primary_label
-        return row
-
-    y, q, X, w, c = _arrays(df_primary, "CER")  # pyright: ignore[reportConstantRedefinition]  # X is a reused matrix, not a constant
-
-    # ------------------------------------------------------------------
-    # Per-tract CER regime panels for 13_figures.py's level-shift plot. The
-    # switching_intercept panel (SPEC_DEFAULT) cleanly decomposes the LEVEL jump
-    # from the slope -- the figure overlays its two fitted regime lines on the
-    # policy-weighted binned CER cloud to show the discontinuity at tau_hat is a
-    # level jump with a flatter slope above (H3's predicted slope-steepening does
-    # NOT hold on the extensive margin). The fully_switching companion carries
-    # the H3-verdict spec on a control-adjusted CER (raw CER vs FIAR is confounded
-    # by the four controls). Both panels are SELF-CONTAINED: they carry the regime
-    # coefficients at tau_hat_cer AND the honest county-block cluster CI on the
-    # headline tau (from the fully_switching primary fit, row_cer_full), so
-    # 13_figures.py draws the lines + shades the cluster band WITHOUT re-matching
-    # threshold_estimates.csv by spec (which would pick switching_intercept's own
-    # argmin tau, not tau_hat_cer). Written once (primary FIAR definition only),
-    # so a multi-definition run cannot overwrite the headline panel. See
-    # _export_regime_panels().
-    if fiar_definition == FIAR_DEFINITIONS[0]:
-        n_panel = _export_regime_panels(
-            df_primary, y, q, X, w, tau_hat_cer, "cer", row_cer_full, primary_label,
-            fiar_definition, WEIGHTING, proc_dir,
-            THRESHOLD_REGIME_PANEL_FILENAME, THRESHOLD_REGIME_PANEL_FS_FILENAME,
-            include_regeocode=True,
-        )
-        print(f"\n  Saved per-tract CER regime panels ({n_panel:,} tracts): "
-              f"{THRESHOLD_REGIME_PANEL_FILENAME} (switching_intercept, level-shift plot) + "
-              f"{THRESHOLD_REGIME_PANEL_FS_FILENAME} (fully_switching, control-adjusted).")
-
-    # The H3 verdict is carried by H3_PRIMARY_SPEC (fully_switching, run in the
-    # per-scope loop above). The OTHER two specs (switching_intercept -- the
-    # DoF-economical partial-switching model, still SPEC_DEFAULT; and
-    # common_intercept -- forces the level jump into the slope) are run here as
-    # SPEC SENSITIVITIES on the PRIMARY_SCOPE sample only, never as the headline.
-    def _print_result(note: str, row: dict[str, Any]) -> None:
-        print(f"    {note}: tau_hat={row['tau_hat']:.4f}  beta_diff={row['beta_diff']:+.4f}  "
-              f"p_one_sided={row['p_one_sided']:.4f}  p_robust_cluster={row['p_robust_cluster']:.4f}")
-
-    print(f"\n  CER spec sensitivities (NOT the H3 headline), scope={primary_label}:")
-    for alt_spec in ("switching_intercept", "common_intercept", "fully_switching"):
-        if alt_spec == H3_PRIMARY_SPEC:
-            continue
-        row_alt = _add(
-            _run_primary(y, q, X, w, c, "CER", "full", WEIGHTING, spec=alt_spec),
-            key=f"CER_{primary_label}_{alt_spec}",
-        )
-        _print_result(f"spec={alt_spec}", row_alt)
-
-    df_cer_safe = df_primary[~df_primary["regeocode_flag"]]
-    y2, q2, X2, w2, c2 = _arrays(df_cer_safe, "CER")
-    row_safe = _add(_run_primary(y2, q2, X2, w2, c2, "CER", "regeocode_safeguard", WEIGHTING, spec=SPEC_DEFAULT))
-    _print_result("re-geocoding-safeguarded (Sec. 3.5)", row_safe)
-
-    row_ols = _add(_run_primary(y, q, X, w, c, "CER", "full", "none", spec=SPEC_DEFAULT))
-    _print_result("weighting='none' (OLS)", row_ols)
-
-    median_prefirm = df_primary["prefirm_share"].median()
-    sub = df_primary[df_primary["prefirm_share"] <= median_prefirm]
-    y3, q3, X3, w3, c3 = _arrays(sub, "CER")
-    row_excl = _add(_run_primary(y3, q3, X3, w3, c3, "CER", "excl_high_prefirm", WEIGHTING, spec=SPEC_DEFAULT))
-    _print_result("excl. above-median pre-FIRM", row_excl)
-
-    # ------------------------------------------------------------------
-    # Step D (cont'd): CDI/DII -- imposed CER tau_hat (confirmatory) and
-    # each outcome's own tau_hat (consistency check)
-    # ------------------------------------------------------------------
-    print(f"\n{'=' * 70}\nStep D (cont'd) -- CDI/DII, imposed vs. own tau (scope={primary_label})\n{'=' * 70}")
-    log_e: AttritionLog = []
-    # df_intensive_all keeps EVERY scope's intensive-margin tracts (needed by the
-    # Extension-9 per-scope own-threshold loop below); df_intensive is the primary
-    # scope only, as before, for the imposed/own-tau headline pair.
-    df_intensive_all = df[df["intensive_margin_sample"]].copy()
-    df_intensive = df_intensive_all[_scope_mask(df_intensive_all, PRIMARY_SCOPE)]
-
-    cdi_imposed = dii_imposed = None
-    # Every margin gets BOTH runs:
-    #   (1) imposed tau_hat_CER -- the confirmatory H3 slope test, FORCED to the
-    #       CER threshold (fixed_gamma). Only CDI/DII feed the H3/Holm block; the
-    #       three sub-variants (CDI_ratio, CDI_building, DII_building) are imposed
-    #       sensitivities that stay out of the pre-registered correction.
-    #   (2) own tau_hat -- a CONSISTENCY CHECK. It re-estimates each margin's
-    #       threshold FREELY (no fixed_gamma) and reports its LR CI. This exists to
-    #       test the maintained assumption behind run (1): imposing CER's tau on
-    #       another margin is only fair if that margin actually breaks near the same
-    #       place. WHY THE CHECK MATTERS: CDI's own-tau CI is ~[0.0142,0.0145],
-    #       which EXCLUDES CER's tau_hat=0.0100 -- so CDI tips at a statistically
-    #       distinct level (~1.43%, not 1.0%). That is (a) evidence against a single
-    #       universal tipping point shared across margins, and (b) exactly why CDI's
-    #       imposed slope test is weak (p~0.31): the imposed run tests CDI's regime
-    #       change at a location that is not CDI's own break. Extended to the three
-    #       sub-variants (C7) so the reader can see whether the whole coverage/
-    #       deductible family shares CER's break, not just the two headline margins.
-    #       The sub-variant own-tau runs skip the existence bootstrap
-    #       (run_existence_test=False): the consistency check is a LOCATION
-    #       comparison (does the margin's own break bracket tau_hat_CER?), which
-    #       needs only tau_hat + the LR CI -- not a fresh existence p-value or the
-    #       county-block tau CI -- so the three extra fits stay cheap. CDI/DII keep
-    #       the full run (headline pair, already existence-tested elsewhere).
-    own_rows: dict[str, Any] = {}
-    for col in ["CDI", "DII", "CDI_ratio", "CDI_building", "DII_building"]:
-        is_headline = col in ("CDI", "DII")
-        sub = drop_incomplete(df_intensive.copy(), [col, q_col] + CONTROL_COLS, "E", log_e)
-        y, q, X, w, c = _arrays(sub, col)  # pyright: ignore[reportConstantRedefinition]  # X is a reused matrix, not a constant
-        print(f"\n  {col}, imposed tau_hat_CER={tau_hat_cer:.4f} (spec={H3_PRIMARY_SPEC}):")
-        # Imposed CDI/DII feed the H3/Holm block -> pre-registered H3_PRIMARY_SPEC.
-        # The own-tau consistency check uses the same spec so it is comparable.
-        row_imposed = _add(_run_primary(y, q, X, w, c, col, "imposed_tau_CER", WEIGHTING,
-                                         spec=H3_PRIMARY_SPEC, fixed_gamma=tau_hat_cer))
-        print(f"    beta_diff={row_imposed['beta_diff']:+.4f}  p_one_sided={row_imposed['p_one_sided']:.4f}")
-        print(f"  {col}, own tau_hat (consistency check):")
-        row_own = _add(_run_primary(y, q, X, w, c, col, "own_tau", WEIGHTING,
-                                     spec=H3_PRIMARY_SPEC, run_existence_test=is_headline),
-                        key=f"{col}_{primary_label}")
-        brackets = row_own["ci_lo_robust"] <= tau_hat_cer <= row_own["ci_hi_robust"]
-        flag = "" if brackets else f"  <- CI EXCLUDES tau_hat_CER={tau_hat_cer:.4f} (own break differs from CER)"
-        print(f"    tau_hat={row_own['tau_hat']:.4f}  "
-              f"CI(robust)=[{row_own['ci_lo_robust']:.4f},{row_own['ci_hi_robust']:.4f}]{flag}")
-        own_rows[col] = row_own
-        if col == "CDI":
-            cdi_imposed = row_imposed
-        elif col == "DII":
-            dii_imposed = row_imposed
-
-    # ------------------------------------------------------------------
-    # Holm correction across the 3 one-sided H3 tests (fixed ex ante:
-    # CER primary, CDI/DII confirmatory at the imposed CER threshold)
-    # ------------------------------------------------------------------
-    assert cdi_imposed is not None and dii_imposed is not None  # CDI and DII are always set in the loop above
-    pvals = {"CER": row_cer_full["p_one_sided"], "CDI": cdi_imposed["p_one_sided"], "DII": dii_imposed["p_one_sided"]}
-    holm = holm_correction(pvals) if MULTIPLE_TESTING == "holm" else pvals
-    for r in estimates_rows:
-        is_h3_test = (
-            (r["outcome"] == "CER" and r["sample"] == "full"
-             and r["spec"] == H3_PRIMARY_SPEC and r["weighting"] == WEIGHTING
-             and r.get("scope") == primary_label)
-            or (r["outcome"] in ("CDI", "DII") and r["sample"] == "imposed_tau_CER")
-        )
-        r["holm_p_one_sided"] = holm.get(r["outcome"], float("nan")) if is_h3_test else float("nan")
-
-    print(f"\nCollected {len(estimates_rows):,} estimate rows for fiar_definition={fiar_definition} "
-          f"(written to {THRESHOLD_ESTIMATES_FILENAME} by main(), combined across all FIAR_DEFINITIONS).")
-
-    for key, df_lr in lr_sequences.items():
-        df_lr.to_csv(os.path.join(proc_dir, THRESHOLD_LR_SEQ_FILENAME_TMPL.format(outcome=key)), index=False)
-    print(f"Saved {len(lr_sequences)} LR-sequence CSVs.")
-
-    # One LR figure per own-tau margin (the imposed rows carry no SSE(gamma)
-    # profile). The sub-variants still produce a grid/LR sequence even with the
-    # existence bootstrap off, so they get figures too.
-    figure_keys = [("CER", row_cer_full, _tag(f"CER_{primary_label}"))] + [
-        (col, own_rows.get(col), _tag(f"{col}_{primary_label}"))
-        for col in ["CDI", "DII", "CDI_ratio", "CDI_building", "DII_building"]
-    ]
-    for _outcome_name, t_row, key in figure_keys:
-        if t_row is None or key not in lr_sequences:
-            continue
-        df_lr = lr_sequences[key]
-        make_lr_figure(df_lr["gamma"].to_numpy(), df_lr["LR_robust"].to_numpy(), df_lr["LR_homosk"].to_numpy(),
-                        t_row["tau_hat"], t_row["ci_lo_robust"], t_row["ci_hi_robust"], key, fig_dir,
-                        ci_lo_cluster=t_row.get("ci_lo_cluster", float("nan")),
-                        ci_hi_cluster=t_row.get("ci_hi_cluster", float("nan")))
-    print("Saved Hansen-style LR figures (PNG+PDF) to output/figures/.")
-
-    # ------------------------------------------------------------------
-    # Step E: HBS(tau_hat_CER), scope=primary_label
-    # ------------------------------------------------------------------
-    print(f"\n{'=' * 70}\nStep E -- HBS(tau_hat_CER), scope={primary_label}, "
-          f"premium={premium_col}\n{'=' * 70}")
-    df_hbs = compute_hbs(df_primary, tau_hat_cer, premium_col=premium_col)
-    df_hbs["fiar_definition"] = fiar_definition
-    print(f"  Collected {len(df_hbs):,} HBS rows for fiar_definition={fiar_definition}.")
-    print(f"  Mean HBS={df_hbs['HBS'].mean():.4f}  (Low={df_hbs['HBS_low'].mean():.4f}, "
-          f"Mid={df_hbs['HBS_mid'].mean():.4f}, High={df_hbs['HBS_high'].mean():.4f})  "
-          f"[interpolation sensitivity: {df_hbs['HBS_interp'].mean():.4f}]")
-
-    # HBS on the SAME income groups as 08_CER_CDI_DII_Indicators.py -- policy-weighted
-    # national terciles of tract median_hh_income (NOT the B19001 household bands above).
-    # A conditional mean per tract tercile; the group means do NOT sum to overall HBS.
-    inc_arr = df_primary["median_hh_income"].to_numpy(dtype=float)
-    w_arr = df_primary["weight"].to_numpy(dtype=float)
-    df_hbs_tercile, hbs_tercile_labels, lo_cut_hbs, hi_cut_hbs = hbs_by_income_tercile(
-        df_hbs["HBS"].to_numpy(dtype=float), inc_arr, w_arr)
-    df_hbs["income_tercile"] = hbs_tercile_labels
-    df_hbs_tercile["fiar_definition"] = fiar_definition
-    n_unmatched_hbs = int((hbs_tercile_labels == "").sum())
-    print(f"  HBS by TRACT income tercile (08-file groups: policy-weighted terciles of median_hh_income,")
-    print(f"    low <= ${lo_cut_hbs:,.0f} < medium <= ${hi_cut_hbs:,.0f} < high; "
-          f"income-unmatched tracts dropped: {n_unmatched_hbs:,}):")
-    for _, r in df_hbs_tercile.iterrows():
-        print(f"    {r['income_tercile']:<7} n_tracts={int(r['n_tracts']):>6,}  "
-              f"mean HBS={r['hbs_mean']:.4f}  (policy-weighted {r['hbs_mean_pw']:.4f})")
-    print(f"    NOTE: unlike HBS_low/mid/high (household bands, sum to HBS), these are "
-          f"conditional tract means -- the policy-weighted average across groups recovers overall HBS.")
-
-    # ------------------------------------------------------------------
-    # Step F: robustness / extensions (Section 6 of the brief)
-    # ------------------------------------------------------------------
-    print(f"\n{'=' * 70}\nStep F -- robustness / extensions\n{'=' * 70}")
-
-    # Extensions are labelled 1-6 after the brief's Section 6 (stable cross-
-    # references, decoupled from run order) and printed here in ascending label
-    # order. Ext 2 and 4 are COMPUTED in this step (they need tau_hat and are
-    # produced nowhere else); Ext 1, 3, 6 are byproducts of Step D already in
-    # threshold_estimates.csv (pointer only); Ext 5 is deferred (no 2022 ACS).
-    print("\n  Extension 1 -- pre-FIRM exclusion: see sample='excl_high_prefirm' row in threshold_estimates.csv.")
-
-    print("\n  Extension 2 -- external percentile comparison (descriptive only):")
-    df_ext = external_threshold_comparison(tau_hat_cer, proc_dir, fiar_definition)
-    if df_ext is not None:
-        df_ext["fiar_definition"] = fiar_definition
-        print(df_ext.to_string(index=False))
-
-    print("\n  Extension 3 -- per-scope tau (FL/AZ/combined/national): see the 'scope' column in "
-          "threshold_estimates.csv -- governed by REPORT_SCOPES, configurable at the top of this script.")
-
-    print(f"\n  Extension 4 -- income-tercile interaction (CER, scope={primary_label}, fixed tau_hat_CER):")
-    y, q, X, w, c = _arrays(df_primary, "CER")  # pyright: ignore[reportConstantRedefinition]  # X is a reused matrix, not a constant
-    df_tercile, _ = income_tercile_interaction(
-        y, q, X, w, c, df_primary["median_hh_income"].to_numpy(dtype=float), tau_hat_cer,
-    )
-    df_tercile["fiar_definition"] = fiar_definition
-    print(df_tercile.to_string(index=False))
-
-    print("\n  Extension 5 -- 2022 placebo: DEFERRED. data/raw has no acs_*_2022.parquet "
-          "(only 2023/2024 vintages) -- no 2022 income denominator is available. Not run; "
-          "re-run this script after the 2022 ACS vintage is added to data/raw if the placebo is needed.")
-
-    print("\n  Extension 6 -- weighting robustness: see weighting='none' rows in threshold_estimates.csv.")
-
-    # ------------------------------------------------------------------
-    # Extensions 7-8 are ADDED beyond the brief's Section 6 (labels 1-6). Both
-    # are exploratory subgroup re-estimations of the CER threshold and do NOT
-    # feed the pre-registered H3/Holm verdict; their rows land in
-    # threshold_estimates.csv (sample='full' for the states, 'income_<g>' for
-    # the terciles) for the record.
-    # ------------------------------------------------------------------
-    def _run_subgroup(sub: pd.DataFrame, sample_name: str, label: str, key: str) -> "Optional[dict[str, Any]]":
-        """Full Hansen run (existence + tau + CIs + slope) on an arbitrary CER
-        subsample. Mirrors the Step D per-scope loop's guardrail: a subsample too
-        thin for the pre-registered fully_switching spec is a REPORTABLE skip, not
-        a silent spec swap."""
-        yy, qq, XX, ww, cc = _arrays(sub, "CER")
-        try:
-            row = run_hansen_analysis(yy, qq, XX, ww, cc, "CER", sample_name, WEIGHTING, spec=H3_PRIMARY_SPEC)
-        except (np.linalg.LinAlgError, ThresholdSampleTooThin) as exc:
-            print(f"    {label}: cannot support spec={H3_PRIMARY_SPEC} (n={len(sub):,}) "
-                  f"-- {type(exc).__name__}: {exc}. Skipped (reportable: too thin for the full spec).")
-            return None
-        row["scope"] = label
-        _add(row, key=key)
-        return row
-
-    # Extension 7: coastal vs inland states, 3 vs 3. High flood-exposure coastal
-    # markets (TX, FL, LA) against lower-exposure inland states (AZ, TN, KY) --
-    # does the ~1% CER tipping point look different where flood risk is driven by
-    # storm surge vs. inland/riverine exposure? Any state already estimated as a
-    # REPORT_SCOPES row (FL and AZ by default) is reused, not re-bootstrapped; the
-    # rest are estimated fresh. All exploratory (not in the H3/Holm verdict).
-    print(f"\n  Extension 7 -- coastal (TX/FL/LA) vs inland (AZ/TN/KY) states, 3 vs 3 "
-          f"(full Hansen re-run, NOT in the H3/Holm block):")
-
-    def _states_block(states: List[str], group_label: str) -> dict[str, Any]:
-        rows: dict[str, Any] = {}
-        for state in states:
-            if state in scope_rows:  # already estimated in the Step D per-scope loop -> reuse
-                rows[state] = scope_rows[state]
-                print(f"    [{group_label}] {state}: reused from the Step D per-scope table "
-                      f"(n={scope_rows[state]['n_total']:,}).")
+            grid_b = build_threshold_grid(qb, wb, trim_fraction, grid_max_points, min_regime_frac)
+            if len(grid_b) == 0:
                 continue
-            sub_state = df_cer[_scope_mask(df_cer, state)]
-            if len(sub_state) < MIN_SCOPE_TRACTS:
-                print(f"    [{group_label}] {state}: n={len(sub_state)} too small -- skipped.")
-                continue
-            row_state = _run_subgroup(sub_state, "full", state, key=f"CER_{state}")
-            if row_state is not None:
-                rows[state] = row_state
-                print(f"    [{group_label}] {state}: done (n={row_state['n_total']:,}).")
-        return rows
-
-    coastal_rows = _states_block(["TX", "FL", "LA"], "coastal")
-    inland_rows = _states_block(["AZ", "TN", "KY"], "inland")
-    for group_label, group_rows in [("COASTAL (high exposure)", coastal_rows),
-                                    ("INLAND (lower exposure)", inland_rows)]:
-        if not group_rows:
+            tau_b, _, fit_b = estimate_threshold(yb, qb, Xb, wb, grid_b, spec)
+        except np.linalg.LinAlgError:
             continue
-        print(f"\n    {group_label}:")
-        _print_scope_table(group_rows, primary_label)
-        for state, row_state in group_rows.items():
-            print(f"    {state}: tau_hat={row_state['tau_hat']:.4f}  "
-                  f"CI(cluster)=[{row_state['ci_lo_cluster']:.4f},{row_state['ci_hi_cluster']:.4f}]  "
-                  f"supLM={row_state['supLM']:.2f} p(cluster)={row_state['p_robust_cluster']:.4f}")
-
-    # Extension 8: CER threshold WITHIN national income terciles. Groups are cut
-    # exactly as 08_CER_CDI_DII_Indicators.py's assign_income_groups() does --
-    # policy-weighted national terciles of ACS median_hh_income (B19013), weight =
-    # baseline in-force policies (== "weight" here), cut once on the national CER
-    # sample. Unlike Extension 4 (fixed tau + interaction terms), a SEPARATE
-    # tau_hat is estimated within each group, to ask whether the tipping point
-    # itself moves with tract income.
-    print(f"\n  Extension 8 -- CER threshold within national income terciles (low/medium/high), "
-          f"08-file definition (policy-weighted terciles of median_hh_income):")
-    inc = df_primary["median_hh_income"].to_numpy(dtype=float)
-    w_inc = df_primary["weight"].to_numpy(dtype=float)
-    income_masks, lo_cut, hi_cut = _income_tercile_masks(inc, w_inc)
-    print(f"    Income terciles (policy-weighted, national CER sample): "
-          f"low <= ${lo_cut:,.0f} < medium <= ${hi_cut:,.0f} < high  "
-          f"(cf. 08-file national terciles ~= $75k / $106k; income-unmatched tracts dropped: {int((~np.isfinite(inc)).sum()):,})")
-    income_rows: dict[str, Any] = {}
-    for g, m in income_masks.items():
-        sub_g = df_primary[m]
-        if len(sub_g) < MIN_SCOPE_TRACTS:
-            print(f"    {g}: n={len(sub_g)} too small -- skipped.")
-            continue
-        row_g = _run_subgroup(sub_g, f"income_{g}", g, key=f"CER_income_{g}")
-        if row_g is not None:
-            income_rows[g] = row_g
-    if income_rows:
-        _print_scope_table(income_rows, "")  # no scope is "primary" here -> no arrow
-        for g, row_g in income_rows.items():
-            print(f"    {g:<7} tau_hat={row_g['tau_hat']:.4f}  "
-                  f"CI(cluster)=[{row_g['ci_lo_cluster']:.4f},{row_g['ci_hi_cluster']:.4f}]  "
-                  f"supLM={row_g['supLM']:.2f} p(cluster)={row_g['p_robust_cluster']:.4f}  "
-                  f"beta_diff={row_g['beta_diff']:+.4f} p_slope={row_g['p_one_sided']:.4f}")
-        print(f"    Reading: overlapping cluster CIs across groups => the ~{tau_hat_cer * 100:.1f}% tipping point is "
-              f"income-invariant; non-overlapping tau_hats => the threshold itself shifts with tract income.")
-
-    # ------------------------------------------------------------------
-    # Extension 9 -- CDI/DII as FIRST-CLASS own-threshold outcomes
-    # ------------------------------------------------------------------
-    # Everything CER gets (Step D per-scope tau across REPORT_SCOPES, spec
-    # sensitivities, a regime-panel export for the figures, HBS(tau) and an
-    # income-tercile interaction), replicated for the two intensive-margin
-    # outcomes at THEIR OWN estimated threshold -- not CER's imposed one. This is
-    # ADDITIVE and exploratory: the pre-registered H3/Holm headline above still
-    # imposes tau_hat_CER on CDI/DII (minimal researcher DoF). Here we instead
-    # ask, per margin, "where does THIS outcome break, and does its FIAR slope
-    # steepen at its OWN break?" -- and Holm-correct that own-threshold slope test
-    # across CER/CDI/DII in parallel to (never replacing) the imposed verdict.
-    #
-    # ONE outcome-parametrised helper serves both CDI and DII (repo convention:
-    # parametrise, don't duplicate). The primary-scope own-tau run is REUSED from
-    # the imposed/own loop above (own_rows[col], already existence-tested) rather
-    # than re-bootstrapped -- the same reuse pattern as Extension 7.
-    print(f"\n{'=' * 70}\nExtension 9 -- CDI/DII first-class own-threshold analysis "
-          f"(parallel to CER, scope={primary_label})\n{'=' * 70}")
-
-    def _own_threshold_first_class(outcome_col: str, reuse_primary_row: dict[str, Any]) -> dict[str, Any]:
-        """First-class own-threshold Hansen pipeline for one intensive-margin
-        outcome (CDI/DII), parallel to CER's Step D. Emits per-scope own tau_hat
-        rows (REPORT_SCOPES), primary-scope spec sensitivities + two regime-panel
-        parquets, own HBS(tau) and an own income-tercile interaction. Returns the
-        per-scope rows, the primary-scope row, its tau_hat, and the HBS / interaction
-        frames (tagged by outcome) for main() to persist. Does NOT feed the
-        pre-registered CER-imposed H3/Holm verdict."""
-        print(f"\n  {outcome_col}: per-scope own tau (spec={H3_PRIMARY_SPEC}, "
-              f"REPORT_SCOPES={REPORT_SCOPES}):")
-        scope_rows_o: dict[str, Any] = {}
-        for i, scope in enumerate(resolved_scopes, start=1):
-            label = _scope_label(scope)
-            if label == primary_label:
-                scope_rows_o[label] = reuse_primary_row       # reuse (already existence-tested)
-                print(f"    [{i}/{len(resolved_scopes)}] {label}: reused primary own-tau run "
-                      f"(n={reuse_primary_row['n_total']:,}).")
-                continue
-            sub = drop_incomplete(df_intensive_all[_scope_mask(df_intensive_all, scope)].copy(),
-                                  [outcome_col, q_col] + CONTROL_COLS, "E9", log_e)
-            if len(sub) < MIN_SCOPE_TRACTS:
-                print(f"    [{i}/{len(resolved_scopes)}] {label}: n={len(sub)} too small -- skipped.")
-                continue
-            yy, qq, XX, ww, cc = _arrays(sub, outcome_col)
-            try:
-                row = run_hansen_analysis(yy, qq, XX, ww, cc, outcome_col, "own_tau", WEIGHTING,
-                                          spec=H3_PRIMARY_SPEC)
-            except (np.linalg.LinAlgError, ThresholdSampleTooThin) as exc:
-                print(f"    [{i}/{len(resolved_scopes)}] {label}: cannot support spec="
-                      f"{H3_PRIMARY_SPEC} (n={len(sub):,}) -- {type(exc).__name__}: {exc}. "
-                      f"Skipped (reportable: too thin for the full spec).")
-                continue
-            row["scope"] = label
-            _add(row, key=f"{outcome_col}_{label}")
-            scope_rows_o[label] = row
-            print(f"    [{i}/{len(resolved_scopes)}] {label}: done (n={len(sub):,})")
-        print(f"\n  {outcome_col} per-scope own-tau results, sorted by existence significance:")
-        _print_scope_table(scope_rows_o, primary_label)
-
-        row_primary_o = scope_rows_o.get(primary_label)
-        if row_primary_o is None:
-            print(f"  {outcome_col}: PRIMARY_SCOPE {primary_label!r} own-tau unavailable "
-                  f"-- panels/HBS/tercile skipped for {outcome_col}.")
-            return {"scope_rows": scope_rows_o, "row_primary": None, "tau_hat": float("nan"),
-                    "df_hbs": None, "df_tercile": None}
-        tau_o = float(row_primary_o["tau_hat"])
-        # Rebuild the primary-scope arrays the reused row was fit on (same filter).
-        df_primary_o = drop_incomplete(
-            df_intensive_all[_scope_mask(df_intensive_all, PRIMARY_SCOPE)].copy(),
-            [outcome_col, q_col] + CONTROL_COLS, "E9p", log_e)
-        yo, qo, Xo, wo, co = _arrays(df_primary_o, outcome_col)
-
-        # --- spec sensitivities on the primary scope (parallel to CER) ---
-        print(f"\n  {outcome_col} spec sensitivities (own tau, NOT the pre-registered headline), "
-              f"scope={primary_label}:")
-        for alt_spec in ("switching_intercept", "common_intercept"):
-            r_alt = run_hansen_analysis(yo, qo, Xo, wo, co, outcome_col, "own_tau", WEIGHTING,
-                                        spec=alt_spec, run_existence_test=False)
-            r_alt["scope"] = primary_label
-            _add(r_alt, key=f"{outcome_col}_{primary_label}_{alt_spec}")
-            print(f"    spec={alt_spec:<20} tau_hat={r_alt['tau_hat']:.4f}  "
-                  f"beta_diff={r_alt['beta_diff']:+.4f}  p_one_sided={r_alt['p_one_sided']:.4f}")
-
-        # --- regime-panel exports (primary FIAR definition only), parallel to CER.
-        # Same _export_regime_panels() helper as the CER panels, at THIS outcome's
-        # own tau_o and with value_col="outcome"/outcome_name set (no regeocode
-        # column -- that safeguard is CER-specific). ---
-        if fiar_definition == FIAR_DEFINITIONS[0]:
-            n_panel_o = _export_regime_panels(
-                df_primary_o, yo, qo, Xo, wo, tau_o, "outcome", row_primary_o, primary_label,
-                fiar_definition, WEIGHTING, proc_dir,
-                THRESHOLD_REGIME_PANEL_OUTCOME_TMPL.format(outcome=outcome_col),
-                THRESHOLD_REGIME_PANEL_OUTCOME_FS_TMPL.format(outcome=outcome_col),
-                outcome_col=outcome_col,
-            )
-            print(f"  Saved {outcome_col} regime panels ({n_panel_o:,} tracts) at own "
-                  f"tau_hat={tau_o:.4f} (switching_intercept + fully_switching) for the figures.")
-
-        # --- own HBS(tau_o) + HBS by income tercile (parallel to Step E) ---
-        df_hbs_o = compute_hbs(df_primary_o, tau_o, premium_col=premium_col)
-        df_hbs_o["fiar_definition"] = fiar_definition
-        df_hbs_o["hbs_tau_source"] = outcome_col
-        inc_o = df_primary_o["median_hh_income"].to_numpy(dtype=float)
-        w_o = df_primary_o["weight"].to_numpy(dtype=float)
-        df_hbs_terc_o, terc_labels_o, lo_o, hi_o = hbs_by_income_tercile(
-            df_hbs_o["HBS"].to_numpy(dtype=float), inc_o, w_o)
-        df_hbs_o["income_tercile"] = terc_labels_o
-        print(f"\n  {outcome_col} HBS(own tau_hat={tau_o:.4f}): overall {df_hbs_o['HBS'].mean():.4f} "
-              f"(Low {df_hbs_o['HBS_low'].mean():.4f}, Mid {df_hbs_o['HBS_mid'].mean():.4f}, "
-              f"High {df_hbs_o['HBS_high'].mean():.4f})")
-        for _, r in df_hbs_terc_o.iterrows():
-            print(f"    income {r['income_tercile']:<7} n_tracts={int(r['n_tracts']):>6,}  "
-                  f"mean HBS={r['hbs_mean']:.4f} (policy-weighted {r['hbs_mean_pw']:.4f})")
-
-        # --- own income-tercile interaction at tau_o (parallel to Extension 4) ---
-        df_terc_o, _ = income_tercile_interaction(yo, qo, Xo, wo, co, inc_o, tau_o)
-        df_terc_o["fiar_definition"] = fiar_definition
-        df_terc_o["outcome"] = outcome_col
-
-        return {"scope_rows": scope_rows_o, "row_primary": row_primary_o, "tau_hat": tau_o,
-                "df_hbs": df_hbs_o, "df_tercile": df_terc_o}
-
-    own_fc = {col: _own_threshold_first_class(col, own_rows[col])
-              for col in ("CDI", "DII") if col in own_rows}
-
-    # Own-threshold H3 slope test, Holm-corrected across CER (own primary) / CDI /
-    # DII (own primary) -- the exploratory analogue of the imposed Holm block. CER's
-    # contribution is row_cer_full (CER IS estimated at its own tau as the primary
-    # outcome). Stored in a SEPARATE column (holm_p_one_sided_own) so it never
-    # overwrites the pre-registered imposed holm_p_one_sided.
-    own_h3_rows = {"CER": row_cer_full}
-    own_h3_rows.update({col: own_fc[col]["row_primary"] for col in ("CDI", "DII")
-                        if col in own_fc and own_fc[col]["row_primary"] is not None})
-    pvals_own = {lbl: r["p_one_sided"] for lbl, r in own_h3_rows.items()}
-    holm_own = holm_correction(pvals_own) if MULTIPLE_TESTING == "holm" else pvals_own
-    for lbl, r in own_h3_rows.items():
-        r["holm_p_one_sided_own"] = holm_own.get(lbl, float("nan"))
-
-    # ------------------------------------------------------------------
-    # SQ2 / H3 SUMMARY (this FIAR definition) -- pure reporting, extracted to
-    # _print_sq2_summary() so the orchestrator stays control-flow only.
-    # ------------------------------------------------------------------
-    _print_sq2_summary(
-        fiar_definition, q_col, scope_rows, primary_label, row_cer_full, tau_hat_cer,
-        cdi_imposed, dii_imposed, estimates_rows, own_rows, df_hbs, df_hbs_tercile,
-        lo_cut_hbs, hi_cut_hbs, own_h3_rows,
-    )
-
-    # CER's HBS / income-tercile-interaction frames are tagged and concatenated with
-    # the Extension-9 CDI/DII ones so main() writes one combined threshold_hbs.csv /
-    # threshold_income_tercile_interaction.csv, distinguished by hbs_tau_source /
-    # outcome. main()'s per-definition append + concat is unchanged.
-    df_hbs["hbs_tau_source"] = "CER"
-    df_tercile["outcome"] = "CER"
-    hbs_frames = [df_hbs] + [own_fc[c]["df_hbs"] for c in ("CDI", "DII")
-                             if c in own_fc and own_fc[c]["df_hbs"] is not None]
-    tercile_frames = [df_tercile] + [own_fc[c]["df_tercile"] for c in ("CDI", "DII")
-                                     if c in own_fc and own_fc[c]["df_tercile"] is not None]
+        nm, cf = fit_b["names"], fit_b["coef"]
+        b1 = float(cf[nm.index("beta1")])
+        b2 = float(cf[nm.index("beta2")])
+        taus[n_ok], diffs[n_ok], b1s[n_ok], b2s[n_ok] = tau_b, b2 - b1, b1, b2
+        n_ok += 1
+    taus, diffs = taus[:n_ok], diffs[:n_ok]
+    b1s, b2s = b1s[:n_ok], b2s[:n_ok]
+    if n_ok == 0:
+        nan = float("nan")
+        return {"tau_ci_lo": nan, "tau_ci_hi": nan, "beta_diff_ci_lo": nan,
+                "beta_diff_ci_hi": nan, "beta_diff_p_two_sided": nan,
+                "beta_below_boot_mean": nan, "beta_above_boot_mean": nan,
+                "n_valid": 0, "n_requested": n_boot, "taus": taus, "diffs": diffs}
     return {
-        "estimates_rows": estimates_rows, "lr_sequences": lr_sequences,
-        "df_hbs": pd.concat(hbs_frames, ignore_index=True),
-        "df_tercile": pd.concat(tercile_frames, ignore_index=True),
-        "df_ext": df_ext,
+        "tau_ci_lo": float(np.percentile(taus, 2.5)),
+        "tau_ci_hi": float(np.percentile(taus, 97.5)),
+        "beta_diff_ci_lo": float(np.percentile(diffs, 2.5)),
+        "beta_diff_ci_hi": float(np.percentile(diffs, 97.5)),
+        "beta_diff_p_two_sided": _plus_one_two_sided_p(diffs, 0.0),
+        "beta_below_boot_mean": float(np.mean(b1s)),
+        "beta_above_boot_mean": float(np.mean(b2s)),
+        "n_valid": n_ok, "n_requested": n_boot, "taus": taus, "diffs": diffs,
     }
 
 
-def main() -> None:
+def classify_slope_shape(beta_below: float, beta_above: float,
+                         adjusted_p: float, alpha: float = H4_ALPHA) -> str:
     """
-    Entry point: Steps A-G end to end for the SQ2/H3 endogenous burden-
-    threshold analysis. Steps A-C (load/build the panel) run once; Steps
-    D-F + the SQ2/H3 summary (run_threshold_analysis_for_definition()) run
-    once per FIAR_DEFINITIONS entry, as a sensitivity check ("CBO" vs.
-    "Choi" -- see the CONFIRM block). See the module docstring for the full
-    step list.
+    Programmatic shape label from the two slopes and the ADJUSTED two-sided
+    slope-change p-value (Section 3). The curve is never called steeper or
+    flatter on the point estimate alone -- if the adjusted two-sided test does
+    not reject, the label is "No statistically clear slope change". Otherwise the
+    sign of Delta-beta = beta_above - beta_below gives upward vs downward, and the
+    signs of the two slopes distinguish steepening / flattening / reversal.
+
+    Rationale: no Hansen analogue -- a descriptive labelling of the H3 slope-shift
+    direction, external to his estimator.
     """
+    # PROVENANCE: no Hansen analogue — own addition; see "Rationale" above.
+    if not (np.isfinite(adjusted_p) and adjusted_p < alpha):
+        return "No statistically clear slope change"
+    diff = beta_above - beta_below
+    if diff > 0:  # upward slope shift
+        if beta_below > 0 and beta_above > 0:
+            return "Upward slope shift: positive relationship becomes steeper"
+        if beta_below < 0 and beta_above < 0:
+            return "Upward slope shift: negative relationship flattens upward"
+        if beta_below < 0 and beta_above > 0:
+            return "Upward slope shift: relationship reverses from negative to positive"
+        return "Upward slope shift"
+    if diff < 0:  # downward slope shift
+        if beta_below > 0 and beta_above > 0:
+            return "Downward slope shift: positive relationship becomes flatter"
+        if beta_below < 0 and beta_above < 0:
+            return "Downward slope shift: negative relationship becomes steeper downward"
+        if beta_below > 0 and beta_above < 0:
+            return "Downward slope shift: relationship reverses from positive to negative"
+        return "Downward slope shift"
+    return "No statistically clear slope change"  # diff == 0 exactly
+
+
+# H3 verdict category strings (Section 4) -- the ONLY values outcome_h4_verdict takes.
+H4_VERDICT_SUPPORTED = "H3 supported for this outcome"
+H4_VERDICT_CONTRADICTED = "Threshold exists, but H3 direction is contradicted"
+H4_VERDICT_NO_SLOPE_CHANGE = "Threshold exists, but no clear slope change"
+H4_VERDICT_NO_THRESHOLD = "Threshold existence not supported"
+H4_VERDICT_WEAK = "Threshold estimate weakly identified"
+H4_VERDICT_INSUFFICIENT = "Insufficient data or estimation failed"
+
+
+def compute_weak_id_flags(
+    tau_hat: float, grid: Optional[np.ndarray], sse_seq: Optional[np.ndarray],
+    sse_null: Optional[float], tau_ci_lo: float, tau_ci_hi: float,
+    n_low: int, n_high: int, counties_below: int, counties_above: int,
+    boot_valid: int, boot_requested: int,
+) -> dict[str, Any]:
+    """
+    Separate, non-vague weak-identification diagnostics (Section 11). Each is an
+    independent boolean; the human-readable *reason* is assembled from whichever
+    fire. Location precision, slope direction and existence are kept distinct --
+    a threshold is NOT flagged weak merely because its slope contradicts H3.
+
+    Flags:
+      threshold_at_grid_boundary   -- tau_hat sits at the first/last grid point
+      confidence_interval_wide     -- cluster CI spans > WEAK_ID_WIDE_CI_FRAC of the grid
+      objective_profile_flat       -- SSE barely improves at tau_hat vs the null
+      too_few_counties_below/above -- a regime has < WEAK_ID_MIN_REGIME_COUNTIES counties
+      excessive_bootstrap_failures -- < BOOT_MIN_VALID_FRAC of draws completed
+      insufficient_common_support  -- a regime has < WEAK_ID_MIN_REGIME_TRACTS tracts
+
+    Rationale: no Hansen analogue -- weak-identification diagnostics for the
+    threshold, external to his estimator.
+    """
+    # PROVENANCE: no Hansen analogue — own addition; see "Rationale" above.
+    flags: dict[str, Any] = {
+        "threshold_at_grid_boundary": False,
+        "confidence_interval_wide": False,
+        "objective_profile_flat": False,
+        "too_few_counties_below": counties_below < WEAK_ID_MIN_REGIME_COUNTIES,
+        "too_few_counties_above": counties_above < WEAK_ID_MIN_REGIME_COUNTIES,
+        "excessive_bootstrap_failures": (boot_requested > 0
+                                         and boot_valid < BOOT_MIN_VALID_FRAC * boot_requested),
+        "insufficient_common_support": min(n_low, n_high) < WEAK_ID_MIN_REGIME_TRACTS,
+    }
+    if grid is not None and len(grid) > 0:
+        flags["threshold_at_grid_boundary"] = bool(tau_hat <= grid[0] or tau_hat >= grid[-1])
+        span = float(grid[-1] - grid[0])
+        if span > 0 and np.isfinite(tau_ci_lo) and np.isfinite(tau_ci_hi):
+            flags["confidence_interval_wide"] = bool((tau_ci_hi - tau_ci_lo) > WEAK_ID_WIDE_CI_FRAC * span)
+    if sse_seq is not None and sse_null is not None and sse_null > 0:
+        rel_drop = (sse_null - float(np.min(sse_seq))) / sse_null
+        flags["objective_profile_flat"] = bool(rel_drop < WEAK_ID_FLAT_SSE_FRAC)
+
+    reasons = {
+        "threshold_at_grid_boundary": "located at the grid boundary",
+        "objective_profile_flat": "objective profile is flat (threshold barely improves fit)",
+        "confidence_interval_wide": "location is imprecise (wide cluster CI)",
+        "too_few_counties_below": "few counties below the threshold",
+        "too_few_counties_above": "few counties above the threshold",
+        "insufficient_common_support": "a regime has few tracts (insufficient common support)",
+        "excessive_bootstrap_failures": "many bootstrap draws failed",
+    }
+    fired = [reasons[k] for k in reasons if flags.get(k)]
+    flags["weak_identification_flag"] = bool(fired)
+    flags["weak_identification_reason"] = "; ".join(fired) if fired else ""
+    # "Hard" location problems that make the regime split itself untrustworthy ->
+    # drive the verdict to category 5. Softer flags (wide CI, few counties, boot
+    # failures) are recorded but do not override the substantive slope verdict,
+    # per Section 11 ("existence, location precision, and slope direction are
+    # separate issues").
+    flags["weak_identification_hard"] = bool(
+        flags["threshold_at_grid_boundary"] or flags["objective_profile_flat"]
+        or flags["insufficient_common_support"]
+    )
+    return flags
+
+
+def assign_h4_verdict(
+    estimation_ok: bool, existence_supported: bool, slope_supported: bool,
+    beta_diff: float, weak_identification_hard: bool,
+) -> str:
+    """
+    The six mutually exclusive H3 verdicts (Section 4), in precedence order:
+    estimation failure > existence not supported > weak location > no slope
+    change > (upward = supported / downward = contradicted). Direction alone is
+    never a weak-identification downgrade.
+
+    Rationale: no Hansen analogue -- maps the estimator's outputs to the H3
+    hypothesis verdict, external to his estimator.
+    """
+    # PROVENANCE: no Hansen analogue — own addition; see "Rationale" above.
+    if not estimation_ok:
+        return H4_VERDICT_INSUFFICIENT
+    if not existence_supported:
+        return H4_VERDICT_NO_THRESHOLD
+    if weak_identification_hard:
+        return H4_VERDICT_WEAK
+    if not slope_supported:
+        return H4_VERDICT_NO_SLOPE_CHANGE
+    return H4_VERDICT_SUPPORTED if beta_diff > 0 else H4_VERDICT_CONTRADICTED
+
+
+# =============================================================
+# PRIMARY H3 ORCHESTRATION
+# -------------------------------------------------------------
+# CER/CDI/DII are estimated symmetrically -- each gets its OWN threshold (no
+# imposed CER tau), the partial-switching primary spec (H4_PRIMARY_SPEC =
+# "switching_intercept": separate intercepts + FIAR slopes, common controls),
+# and the same three steps. National scope, CBO FIAR only (Choi FIAR, the
+# fully-switching spec, imposed-tau, weighting/pre-FIRM/building-only variants,
+# HBS, income-tercile interaction, external-percentile and the H2 year-change
+# test all live in 10b_SQ2_robustness.py -- see the module docstring).
+# =============================================================
+
+H4_PRIMARY_SPEC: str = "switching_intercept"   # partial-switching: intercept+FIAR slope switch, controls common
+H4_OUTCOMES: List[str] = ["CER", "CDI", "DII"]
+H4_OUTCOME_LABEL: dict[str, str] = {
+    "CER": "Coverage Erosion Rate (extensive margin)",
+    "CDI": "Coverage Decline Index (intensive margin)",
+    "DII": "Deductible Increase Index (intensive margin)",
+}
+H4_OUTCOME_SAMPLE: dict[str, str] = {
+    "CER": "baseline tracts (>=1 baseline policy); full-market-exit tracts retained (CER=1)",
+    "CDI": "survivor tracts (>=1 in-force policy in both years)",
+    "DII": "survivor tracts (>=1 in-force policy in both years)",
+}
+H4_OUTCOME_POSITIVE_MEANS: dict[str, str] = {
+    "CER": "policy count fell / market exit rose",
+    "CDI": "mean per-policy coverage fell",
+    "DII": "mean per-policy deductible rose",
+}
+
+THRESHOLD_H4_SUMMARY_FILENAME = "threshold_h4_summary.csv"
+THRESHOLD_H4_MANIFEST_FILENAME = "threshold_h4_manifest.json"
+THRESHOLD_H4_PANEL_TMPL = "threshold_h4_panel_{outcome}.parquet"
+
+SMOKE_N_BOOT: int = 100      # smoke mode: enough to wire/validate, NOT valid for inference
+FINAL_N_BOOT: int = 2000     # final mode: thesis-grade bootstrap draws
+
+
+def prepare_outcome_sample(df: pd.DataFrame, outcome: str, q_col: str) -> pd.DataFrame:
+    """Outcome-specific analysis sample (Section 5). CER keeps full-exit tracts;
+    CDI/DII are restricted to survivors (intensive_margin_sample) BEFORE dropping
+    rows with a missing outcome/FIAR/control. Samples deliberately differ across
+    outcomes -- CER is the extensive margin, CDI/DII the intensive margin."""
+    log: AttritionLog = []
+    if outcome == "CER":
+        base = df.copy()
+    else:
+        base = df[df["intensive_margin_sample"]].copy()
+    return drop_incomplete(base, [outcome, q_col] + CONTROL_COLS, f"H3-{outcome}", log)
+
+
+def estimate_outcome_h4(
+    outcome: str, sub: pd.DataFrame, q_col: str, spec: str, n_boot: int, seed: int,
+) -> dict[str, Any]:
+    """
+    The full three-step H3 pipeline for ONE outcome on ONE sample:
+      Step 1  existence  -> existence_test() county-cluster bootstrap p (plus-one)
+      Step 2  location   -> estimate_threshold() tau_hat + county-block bootstrap CI
+      Step 3  slope      -> two-sided Delta-beta test that re-searches tau per draw
+    plus the conditional (as-if-tau-known) slope test as a technical value, the
+    weak-identification diagnostics, and everything build_h4_summary() needs.
+    Never prints; never writes. On a sample too thin for the spec it returns a
+    row with estimation_ok=False (verdict -> "Insufficient data or estimation
+    failed") rather than raising.
+    """
+    y = sub[outcome].to_numpy(dtype=float)
+    q = sub[q_col].to_numpy(dtype=float)
+    X = sub[CONTROL_COLS].to_numpy(dtype=float)
+    w = sub["weight"].to_numpy(dtype=float)          # policy weighting (primary)
+    c = sub["cluster"].to_numpy()
+    n = len(y)
+    res: dict[str, Any] = {
+        "outcome": outcome, "outcome_label": H4_OUTCOME_LABEL[outcome],
+        "sample_definition": H4_OUTCOME_SAMPLE[outcome],
+        "n_tracts": n, "n_counties": int(len(np.unique(c))),
+        "model_specification": spec, "weighting": WEIGHTING, "fiar_definition": "CBO",
+        "bootstrap_draws_requested": n_boot, "seed": seed,
+    }
+    try:
+        grid = build_threshold_grid(q, w, TRIM_FRACTION, GRID_MAX_POINTS, MIN_REGIME_FRAC)
+        if len(grid) == 0:
+            raise ThresholdSampleTooThin(f"empty grid for {outcome} (n={n})")
+        tau_hat, sse_seq, fit = estimate_threshold(y, q, X, w, grid, spec)
+        sse_null = fit_null_model(y, q, X, w)["sse"]
+        exist = existence_test(y, q, X, w, grid, spec, c, n_boot, seed)
+        vcov, _ = cluster_robust_vcov(fit["Z"], fit["resid"], w, c)
+        cond = slope_inference(fit, vcov, tau_hat, spec)   # conditional, as-if-tau-known
+        boot = bootstrap_threshold_and_slope(
+            y, q, X, w, c, spec, TRIM_FRACTION, MIN_REGIME_FRAC, GRID_MAX_POINTS, n_boot, seed)
+        below = q <= tau_hat
+        n_low, n_high = int(below.sum()), int((~below).sum())
+        counties_below = int(len(np.unique(c[below])))
+        counties_above = int(len(np.unique(c[~below])))
+        weak = compute_weak_id_flags(
+            tau_hat, grid, sse_seq, sse_null, boot["tau_ci_lo"], boot["tau_ci_hi"],
+            n_low, n_high, counties_below, counties_above, boot["n_valid"], boot["n_requested"])
+        res.update({
+            "estimation_ok": True,
+            "tau_hat": float(tau_hat),
+            "tau_ci_low_cluster": boot["tau_ci_lo"], "tau_ci_high_cluster": boot["tau_ci_hi"],
+            "existence_p_raw": exist["p_robust_cluster"],   # PRIMARY existence statistic
+            "supLM": exist["supLM"], "supF": exist["supF"],
+            "p_homosk": exist["p_homosk"], "p_robust_iid": exist["p_robust_iid"],
+            "beta_below": cond["beta1"], "beta_above": cond["beta2"],
+            "beta_difference": cond["beta_diff"],
+            "beta_difference_ci_low": boot["beta_diff_ci_lo"],
+            "beta_difference_ci_high": boot["beta_diff_ci_hi"],
+            "slope_change_p_raw_two_sided": boot["beta_diff_p_two_sided"],  # PRIMARY slope test
+            "slope_change_p_conditional_two_sided": cond["p_two_sided"],    # technical (tau known)
+            "slope_change_p_conditional_one_sided": cond["p_one_sided"],    # documented (pre-reg trail)
+            "alpha_below": cond["alpha1"], "alpha_above": cond["alpha2"],
+            "discontinuity": cond["discontinuity"],
+            "n_below": n_low, "n_above": n_high,
+            "counties_below": counties_below, "counties_above": counties_above,
+            "bootstrap_draws_valid": boot["n_valid"],
+            "grid_min": float(grid[0]), "grid_max": float(grid[-1]),
+            "_panel": pd.DataFrame({
+                "fips11": sub["fips11"].to_numpy(), "fiar": q, "outcome_value": y,
+                "weight": w, "fitted": fit["fitted"], "regime_below": below.astype(int),
+            }),
+            **{k: weak[k] for k in weak},
+        })
+    except (np.linalg.LinAlgError, ThresholdSampleTooThin) as exc:
+        res.update({
+            "estimation_ok": False,
+            "estimation_error": f"{type(exc).__name__}: {exc}",
+            "bootstrap_draws_valid": 0,
+            "weak_identification_flag": True,
+            "weak_identification_reason": f"estimation failed ({type(exc).__name__})",
+            "weak_identification_hard": True,
+        })
+        for k in ("tau_hat", "tau_ci_low_cluster", "tau_ci_high_cluster", "existence_p_raw",
+                  "beta_below", "beta_above", "beta_difference", "beta_difference_ci_low",
+                  "beta_difference_ci_high", "slope_change_p_raw_two_sided"):
+            res[k] = float("nan")
+        for k in ("n_below", "n_above", "counties_below", "counties_above"):
+            res[k] = 0
+    return res
+
+
+def run_h4_analysis(
+    df: pd.DataFrame, q_col: str, spec: str, n_boot: int, seed: int, out_dir: str,
+) -> dict[str, dict[str, Any]]:
+    """
+    Estimate all three outcomes, apply the two Holm families, classify each
+    shape, and assign each H3 verdict. Family 1 = the three existence tests;
+    Family 2 = the two-sided slope-change tests of the outcomes that pass
+    Family 1 (Section 12). Writes one per-outcome regime panel parquet for the
+    figure. Returns {outcome: result-dict}.
+    """
+    results: dict[str, dict[str, Any]] = {}
+    for outcome in H4_OUTCOMES:
+        print(f"\n  [{outcome}] estimating own threshold (spec={spec}, n_boot={n_boot}) ...")
+        sub = prepare_outcome_sample(df, outcome, q_col)
+        r = estimate_outcome_h4(outcome, sub, q_col, spec, n_boot, seed)
+        results[outcome] = r
+        if r["estimation_ok"]:
+            print(f"      n={r['n_tracts']:,} counties={r['n_counties']:,} "
+                  f"tau={fiar_ratio_to_pct(r['tau_hat']):.2f}%  "
+                  f"existence p_raw={r['existence_p_raw']:.4f}  "
+                  f"Delta-beta p(2s)={r['slope_change_p_raw_two_sided']:.4f}")
+            panel = r.pop("_panel")
+            for col in ("tau_hat", "tau_ci_low_cluster", "tau_ci_high_cluster",
+                        "alpha_below", "alpha_above", "beta_below", "beta_above"):
+                panel[col] = r[col]
+            panel["outcome"], panel["spec"] = outcome, spec
+            panel.to_parquet(os.path.join(out_dir, THRESHOLD_H4_PANEL_TMPL.format(outcome=outcome)), index=False)
+        else:
+            print(f"      SKIPPED: {r['estimation_error']}")
+
+    # --- Family 1: Holm across the three existence tests (estimation-ok only) ---
+    exist_p = {o: r["existence_p_raw"] for o, r in results.items() if r["estimation_ok"]}
+    exist_holm = holm_correction(exist_p) if exist_p else {}
+    for o, r in results.items():
+        r["existence_p_holm"] = exist_holm.get(o, float("nan"))
+        r["threshold_supported"] = bool(r["estimation_ok"]
+                                        and np.isfinite(r["existence_p_holm"])
+                                        and r["existence_p_holm"] < H4_ALPHA)
+
+    # --- Family 2: Holm across slope tests of outcomes that passed Family 1 ---
+    slope_p = {o: r["slope_change_p_raw_two_sided"] for o, r in results.items()
+               if r["threshold_supported"]}
+    slope_holm = holm_correction(slope_p) if slope_p else {}
+    for o, r in results.items():
+        r["slope_change_p_holm_two_sided"] = slope_holm.get(o, float("nan"))
+        r["slope_change_supported"] = bool(r["threshold_supported"]
+                                           and np.isfinite(r["slope_change_p_holm_two_sided"])
+                                           and r["slope_change_p_holm_two_sided"] < H4_ALPHA)
+
+    # --- shape + verdict ---
+    for o, r in results.items():
+        if r["estimation_ok"]:
+            r["shape_label"] = classify_slope_shape(
+                r["beta_below"], r["beta_above"], r["slope_change_p_holm_two_sided"])
+        else:
+            r["shape_label"] = "Insufficient data or estimation failed"
+        r["outcome_h4_verdict"] = assign_h4_verdict(
+            r["estimation_ok"], r["threshold_supported"], r["slope_change_supported"],
+            r.get("beta_difference", float("nan")), r.get("weak_identification_hard", False))
+    return results
+
+
+def build_h4_summary(results: dict[str, dict[str, Any]], mode: str, n_boot: int, seed: int) -> pd.DataFrame:
+    """One canonical thesis-ready row per outcome (Section 9). Full-precision raw
+    values are kept; human-readable companions (percent / percentage-point /
+    per-0.1pp-FIAR) are appended so the reader never has to convert units."""
+    rows: List[dict[str, Any]] = []
+    for outcome in H4_OUTCOMES:
+        r = results[outcome]
+        row = {
+            "outcome": outcome,
+            "outcome_label": r["outcome_label"],
+            "sample_definition": r["sample_definition"],
+            "n_tracts": r["n_tracts"],
+            "n_counties": r["n_counties"],
+            "tau_hat": r.get("tau_hat", float("nan")),
+            "tau_ci_low_cluster": r.get("tau_ci_low_cluster", float("nan")),
+            "tau_ci_high_cluster": r.get("tau_ci_high_cluster", float("nan")),
+            "existence_p_raw": r.get("existence_p_raw", float("nan")),
+            "existence_p_holm": r.get("existence_p_holm", float("nan")),
+            "threshold_supported": r.get("threshold_supported", False),
+            "beta_below": r.get("beta_below", float("nan")),
+            "beta_above": r.get("beta_above", float("nan")),
+            "beta_difference": r.get("beta_difference", float("nan")),
+            "beta_difference_ci_low": r.get("beta_difference_ci_low", float("nan")),
+            "beta_difference_ci_high": r.get("beta_difference_ci_high", float("nan")),
+            "slope_change_p_raw_two_sided": r.get("slope_change_p_raw_two_sided", float("nan")),
+            "slope_change_p_holm_two_sided": r.get("slope_change_p_holm_two_sided", float("nan")),
+            "slope_change_supported": r.get("slope_change_supported", False),
+            "shape_label": r["shape_label"],
+            "outcome_h4_verdict": r["outcome_h4_verdict"],
+            "n_below": r.get("n_below", 0),
+            "n_above": r.get("n_above", 0),
+            "counties_below": r.get("counties_below", 0),
+            "counties_above": r.get("counties_above", 0),
+            "weak_identification_flag": r.get("weak_identification_flag", False),
+            "weak_identification_reason": r.get("weak_identification_reason", ""),
+            "bootstrap_draws_requested": n_boot,
+            "bootstrap_draws_valid": r.get("bootstrap_draws_valid", 0),
+            "seed": seed,
+            "model_specification": r["model_specification"],
+            "weighting": r["weighting"],
+            "fiar_definition": r["fiar_definition"],
+            # --- human-readable companions (Section 6) ---
+            "tau_hat_pct": fiar_ratio_to_pct(r["tau_hat"]) if r.get("estimation_ok") else float("nan"),
+            "tau_ci_low_pct": fiar_ratio_to_pct(r.get("tau_ci_low_cluster", float("nan"))),
+            "tau_ci_high_pct": fiar_ratio_to_pct(r.get("tau_ci_high_cluster", float("nan"))),
+            "beta_below_per_0p1pp_fiar": slope_per_tenth_pp(r.get("beta_below", float("nan"))),
+            "beta_above_per_0p1pp_fiar": slope_per_tenth_pp(r.get("beta_above", float("nan"))),
+            "beta_difference_per_0p1pp_fiar": slope_per_tenth_pp(r.get("beta_difference", float("nan"))),
+            # --- provenance / conditional (documented) values ---
+            "slope_change_p_conditional_two_sided": r.get("slope_change_p_conditional_two_sided", float("nan")),
+            "slope_change_p_conditional_one_sided": r.get("slope_change_p_conditional_one_sided", float("nan")),
+            "run_mode": mode,
+            "valid_for_inference": (mode == "final"),
+        }
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def _overall_h4_conclusion(results: dict[str, dict[str, Any]]) -> str:
+    """One-sentence overall verdict, generated from the per-outcome verdicts --
+    never the original 'most clearly in CER, confirmatorily in CDI/DII' wording
+    unless the estimates actually support it (Section 4)."""
+    supported = [o for o in H4_OUTCOMES if results[o]["outcome_h4_verdict"] == H4_VERDICT_SUPPORTED]
+    contradicted = [o for o in H4_OUTCOMES if results[o]["outcome_h4_verdict"] == H4_VERDICT_CONTRADICTED]
+    exists = [o for o in H4_OUTCOMES if results[o].get("threshold_supported")]
+    if len(supported) == 3:
+        return "H3 supported across all three outcomes (CER, CDI, DII)."
+    if supported:
+        extra = f" One or more relationships flatten/reverse above the threshold ({', '.join(contradicted)})." if contradicted else ""
+        return f"H3 supported only for {', '.join(supported)}.{extra}"
+    if contradicted:
+        return ("Thresholds exist, but the slope change(s) contradict H3 -- "
+                f"the relationship flattens or reverses above the threshold ({', '.join(contradicted)}).")
+    if exists:
+        return "Thresholds exist, but the slope changes do not support H3."
+    return "No reliable thresholds identified; H3 not supported."
+
+
+def print_h4_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, n_boot: int) -> None:
+    """The primary H3 console report (Section 8), in the exact required order.
+    Reporting only -- reads the stored, already-computed statistics; never
+    recalculates. FIAR shown as %, slopes as outcome pp per 0.1pp FIAR."""
+    def pct(x: float) -> str:
+        return f"{fiar_ratio_to_pct(x):.2f}%" if np.isfinite(x) else "  n/a"
+
+    print(f"\n{'=' * 78}\nH3 -- FIAR thresholds and changes in coverage responses"
+          f"{'  [SMOKE -- NOT VALID FOR INFERENCE]' if mode == 'smoke' else ''}\n{'=' * 78}")
+
+    print("\n1. Definitions and samples")
+    print(f"   Baseline FIAR year : {BASELINE_YEAR}   Outcome period: {OUTCOME_YEARS[0]}->{OUTCOME_YEARS[1]}")
+    print(f"   FIAR definition    : CBO ({q_col} = median_premium / median_hh_income), decimal ratio")
+    print(f"   Weighting          : {WEIGHTING} (w = baseline in-force policies)")
+    print(f"   Controls           : {', '.join(CONTROL_COLS)}")
+    print(f"   Clustering         : county5 (county-cluster bootstrap, {n_boot} draws)")
+    print(f"   Model              : partial-switching (spec={H4_PRIMARY_SPEC}); intercept + FIAR slope switch, controls common")
+    print(f"   Samples            : CER = extensive margin (exits retained); CDI/DII = intensive margin (survivors)")
+
+    print("\n2. Test 1: Does a threshold exist?  (county-bootstrap existence test, Holm across CER/CDI/DII)")
+    print(f"   {'Outcome':<8} {'n':>7} {'Counties':>9} {'p raw':>9} {'p Holm':>9}  Conclusion")
+    print("   " + "-" * 62)
+    for o in H4_OUTCOMES:
+        r = results[o]
+        concl = ("supported" if r.get("threshold_supported")
+                 else ("not supported" if r["estimation_ok"] else "estimation failed"))
+        pr = f"{r.get('existence_p_raw', float('nan')):.4f}" if r["estimation_ok"] else "   n/a"
+        ph = f"{r.get('existence_p_holm', float('nan')):.4f}" if np.isfinite(r.get("existence_p_holm", float("nan"))) else "   n/a"
+        print(f"   {o:<8} {r['n_tracts']:>7,} {r['n_counties']:>9,} {pr:>9} {ph:>9}  {concl}")
+
+    print("\n3. Threshold location  (tau_hat as % of income; 95% county-cluster bootstrap CI)")
+    print(f"   {'Outcome':<8} {'tau_hat':>9} {'95% cluster CI':>20} {'Below n':>9} {'Above n':>9}  Status")
+    print("   " + "-" * 70)
+    for o in H4_OUTCOMES:
+        r = results[o]
+        if not r["estimation_ok"]:
+            print(f"   {o:<8} {'n/a':>9} {'n/a':>20} {0:>9} {0:>9}  estimation failed")
+            continue
+        ci = f"[{pct(r['tau_ci_low_cluster'])}, {pct(r['tau_ci_high_cluster'])}]"
+        status = ("supported threshold" if r["threshold_supported"]
+                  else "candidate split; existence not supported")
+        if r["threshold_supported"] and r.get("weak_identification_flag"):
+            status = f"supported, but {r['weak_identification_reason']}"
+        print(f"   {o:<8} {pct(r['tau_hat']):>9} {ci:>20} {r['n_below']:>9,} {r['n_above']:>9,}  {status}")
+
+    print("\n4. Test 2: How does the slope change?  (outcome pp per +0.1pp FIAR; two-sided Delta-beta, Holm)")
+    print(f"   {'Outcome':<8} {'below':>8} {'above':>8} {'diff':>8} {'95% CI diff':>20} {'p Holm':>8}  Shape")
+    print("   " + "-" * 84)
+    for o in H4_OUTCOMES:
+        r = results[o]
+        if not r["threshold_supported"]:
+            print(f"   {o:<8} {'--':>8} {'--':>8} {'--':>8} {'--':>20} {'--':>8}  (threshold not supported)")
+            continue
+        b_lo = slope_per_tenth_pp(r["beta_below"]); b_hi = slope_per_tenth_pp(r["beta_above"])
+        d = slope_per_tenth_pp(r["beta_difference"])
+        ci = f"[{slope_per_tenth_pp(r['beta_difference_ci_low']):+.3f},{slope_per_tenth_pp(r['beta_difference_ci_high']):+.3f}]"
+        ph = f"{r['slope_change_p_holm_two_sided']:.4f}"
+        print(f"   {o:<8} {b_lo:>+8.3f} {b_hi:>+8.3f} {d:>+8.3f} {ci:>20} {ph:>8}  {r['shape_label']}")
+
+    print("\n5. H3 conclusion")
+    for o in H4_OUTCOMES:
+        print(f"   {o:<8}: {results[o]['outcome_h4_verdict']}")
+    print(f"   OVERALL : {_overall_h4_conclusion(results)}")
+    if mode == "smoke":
+        print("\n   *** SMOKE MODE -- these numbers are for wiring/tests only and are NOT valid for inference. ***")
+
+
+def _sha256_file(path: str) -> str:
+    """SHA-256 of a file's bytes (streamed), or a marker string if absent."""
+    import hashlib
+    if not os.path.exists(path):
+        return "MISSING"
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _git_state(base_dir: str) -> dict[str, Any]:
+    """Current git commit and dirty flag, best-effort (never raises)."""
+    import subprocess
+    def _run(args: List[str]) -> str:
+        try:
+            return subprocess.run(args, cwd=base_dir, capture_output=True, text=True, timeout=10).stdout.strip()
+        except Exception:
+            return ""
+    commit = _run(["git", "rev-parse", "HEAD"])
+    dirty = bool(_run(["git", "status", "--porcelain"]))
+    return {"commit": commit or "unknown", "dirty": dirty}
+
+
+def write_run_manifest(
+    manifest_path: str, base_dir: str, inputs: dict[str, str], config: dict[str, Any],
+    outputs: List[str], runtime_s: float, warnings: List[str],
+) -> None:
+    """Reproducibility manifest (Section 16): environment, git state, input SHA-256
+    hashes, configuration, seeds, runtime and outputs -- written as JSON."""
+    import json
+    import platform
+    manifest = {
+        "python_version": sys.version,
+        "platform": platform.platform(),
+        "packages": {m.__name__: getattr(m, "__version__", "unknown") for m in (np, pd, duckdb)},
+        "git": _git_state(base_dir),
+        "inputs": {os.path.relpath(p, base_dir): _sha256_file(p) for p in inputs.values()},
+        "config": config,
+        "outputs": [os.path.relpath(p, base_dir) for p in outputs],
+        "runtime_seconds": round(runtime_s, 2),
+        "warnings": warnings,
+    }
+    with open(manifest_path, "w", encoding="utf-8") as fh:
+        json.dump(manifest, fh, indent=2, default=str)
+
+
+def main(mode: str = "final", n_boot: Optional[int] = None) -> None:
+    """
+    Primary H3 analysis entry point. Loads/builds the panel once (Steps A-C),
+    then runs the three-step own-threshold pipeline for CER/CDI/DII (national,
+    CBO FIAR), writes threshold_h4_summary.csv + one regime panel per outcome +
+    a reproducibility manifest, and prints the H3 report.
+
+    mode="final"  -> FINAL_N_BOOT draws, canonical outputs under data/processed.
+    mode="smoke"  -> SMOKE_N_BOOT draws, outputs under data/processed/smoke,
+                     flagged NOT valid for inference (cannot overwrite canonical).
+    """
+    import time
     global _PROC_DIR
+    if mode not in ("smoke", "final"):
+        raise ValueError(f"mode must be 'smoke' or 'final', got {mode!r}")
+    t0 = time.perf_counter()
+    n_boot = n_boot if n_boot is not None else (SMOKE_N_BOOT if mode == "smoke" else FINAL_N_BOOT)
+
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(base_dir, PROCESSED_DATA_DIR)
-    fig_dir  = os.path.join(base_dir, OUTPUT_FIGURES_DIR)
-    os.makedirs(proc_dir, exist_ok=True)
-    os.makedirs(fig_dir, exist_ok=True)
+    out_dir = os.path.join(proc_dir, "smoke") if mode == "smoke" else proc_dir
+    os.makedirs(out_dir, exist_ok=True)
     nfip_path = os.path.join(proc_dir, NFIP_ANALYSIS_FILENAME)
-    # Record proc_dir so _income_tercile_masks() can reach the national fiar_tract panel
-    # for the scope-free tercile cut (INCOME_TERCILES_NATIONAL) without a threaded arg.
     _PROC_DIR = proc_dir
 
-    print("Script started.")
-    _validate_scopes()
-    print(f"ANALYSIS_STATES={ANALYSIS_STATES!r}  REPORT_SCOPES={REPORT_SCOPES!r}  PRIMARY_SCOPE={PRIMARY_SCOPE!r}")
-    print(f"FIAR_DEFINITIONS={FIAR_DEFINITIONS!r}")
+    q_col, premium_col = FIAR_DEFINITION_COLS["CBO"]
+    print(f"Script started (mode={mode}, n_boot={n_boot}, spec={H4_PRIMARY_SPEC}, FIAR=CBO/{q_col}).")
+    if mode == "smoke":
+        print("  *** SMOKE MODE: reduced bootstrap, outputs -> data/processed/smoke, NOT valid for inference. ***")
 
     con = duckdb.connect()
     try:
         con.execute("SET memory_limit='3GB'")
         con.execute("SET threads=2")
-
-        print(f"\n{'=' * 70}\nStep A -- base panel ({ANALYSIS_STATES}, baseline year {BASELINE_YEAR})\n{'=' * 70}")
+        print(f"\n{'=' * 70}\nStep A -- base panel (national, baseline {BASELINE_YEAR})\n{'=' * 70}")
         df_base, _ = build_base_panel(proc_dir)
-
         print(f"\n{'=' * 70}\nStep B -- outcomes (CER/CDI/DII)\n{'=' * 70}")
         df, _ = assemble_outcomes(df_base, con, nfip_path)
-
         print(f"\n{'=' * 70}\nStep C -- controls\n{'=' * 70}")
         df = build_controls(df, proc_dir)
     finally:
         con.close()
 
-    df["weight"]  = df["n_policies"].astype(float)
+    df["weight"] = df["n_policies"].astype(float)
     df["cluster"] = df["county5"]
 
-    # ------------------------------------------------------------------
-    # H2 (Part 1): do coverage outcomes change 2023 -> 2024? National, by
-    # income tercile. Independent of the FIAR-definition loop (the outcomes
-    # are the same regardless of which FIAR definition drives H3 below).
-    # ------------------------------------------------------------------
-    df_h2 = test_h2_year_change(df)
-    df_h2.to_csv(os.path.join(proc_dir, THRESHOLD_H2_FILENAME), index=False)
-    print(f"\nSaved H2 outcome-change test to {THRESHOLD_H2_FILENAME}")
+    print(f"\n{'=' * 70}\nSteps 1-3 -- own-threshold H3 pipeline (CER/CDI/DII)\n{'=' * 70}")
+    results = run_h4_analysis(df, q_col, H4_PRIMARY_SPEC, n_boot, RANDOM_SEED, out_dir)
 
-    all_estimates_rows: List[dict[str, Any]] = []
-    all_hbs: List[pd.DataFrame] = []
-    all_tercile: List[pd.DataFrame] = []
-    all_ext: List[pd.DataFrame] = []
+    summary = build_h4_summary(results, mode, n_boot, RANDOM_SEED)
+    summary_path = os.path.join(out_dir, THRESHOLD_H4_SUMMARY_FILENAME)
+    summary.to_csv(summary_path, index=False)
+    print(f"\nSaved {THRESHOLD_H4_SUMMARY_FILENAME} ({len(summary)} rows) to "
+          f"{os.path.relpath(summary_path, base_dir)}")
 
-    for fiar_definition in FIAR_DEFINITIONS:
-        print(f"\n{'#' * 70}\nFIAR DEFINITION = {fiar_definition} "
-              f"(q={FIAR_DEFINITION_COLS[fiar_definition][0]}, "
-              f"premium={FIAR_DEFINITION_COLS[fiar_definition][1]})\n{'#' * 70}")
-        result = run_threshold_analysis_for_definition(fiar_definition, df, proc_dir, fig_dir)
-        all_estimates_rows.extend(result["estimates_rows"])
-        all_hbs.append(result["df_hbs"])
-        all_tercile.append(result["df_tercile"])
-        if result["df_ext"] is not None:
-            all_ext.append(result["df_ext"])
+    print_h4_summary(results, q_col, mode, n_boot)
 
-    df_estimates = pd.DataFrame(all_estimates_rows)
-    df_estimates.to_csv(os.path.join(proc_dir, THRESHOLD_ESTIMATES_FILENAME), index=False)
-    print(f"\nSaved {len(df_estimates):,} rows ({len(FIAR_DEFINITIONS)} FIAR definition(s)) "
-          f"to {THRESHOLD_ESTIMATES_FILENAME}")
-
-    pd.concat(all_hbs, ignore_index=True).to_csv(os.path.join(proc_dir, THRESHOLD_HBS_FILENAME), index=False)
-    print(f"Saved {THRESHOLD_HBS_FILENAME}")
-
-    pd.concat(all_tercile, ignore_index=True).to_csv(os.path.join(proc_dir, THRESHOLD_INCOME_TERCILE_FILENAME), index=False)
-    print(f"Saved {THRESHOLD_INCOME_TERCILE_FILENAME}")
-
-    if all_ext:
-        pd.concat(all_ext, ignore_index=True).to_csv(os.path.join(proc_dir, THRESHOLD_EXTERNAL_COMPARISON_FILENAME), index=False)
-        print(f"Saved {THRESHOLD_EXTERNAL_COMPARISON_FILENAME}")
-
+    outputs = [summary_path] + [os.path.join(out_dir, THRESHOLD_H4_PANEL_TMPL.format(outcome=o))
+                                for o in H4_OUTCOMES if results[o]["estimation_ok"]]
+    config = {
+        "mode": mode, "n_boot": n_boot, "seed": RANDOM_SEED, "spec": H4_PRIMARY_SPEC,
+        "weighting": WEIGHTING, "fiar_definition": "CBO", "q_col": q_col,
+        "baseline_year": BASELINE_YEAR, "outcome_years": list(OUTCOME_YEARS),
+        "trim_fraction": TRIM_FRACTION, "min_regime_frac": MIN_REGIME_FRAC,
+        "grid_max_points": GRID_MAX_POINTS, "controls": CONTROL_COLS, "alpha": H4_ALPHA,
+    }
+    inputs = {
+        "fiar_tract": os.path.join(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=BASELINE_YEAR)),
+        "nfip": nfip_path,
+        "acs": os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=BASELINE_YEAR)),
+    }
+    warnings = [f"{o}: {results[o].get('estimation_error', '')}"
+                for o in H4_OUTCOMES if not results[o]["estimation_ok"]]
+    manifest_path = os.path.join(out_dir, THRESHOLD_H4_MANIFEST_FILENAME)
+    write_run_manifest(manifest_path, base_dir, inputs, config, outputs,
+                       time.perf_counter() - t0, warnings)
+    print(f"Saved {THRESHOLD_H4_MANIFEST_FILENAME} (runtime {time.perf_counter() - t0:.1f}s)")
     print("\nScript finished.")
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+    parser = argparse.ArgumentParser(description="SQ2/H3 FIAR threshold analysis (CER/CDI/DII own thresholds).")
+    parser.add_argument("--mode", choices=["smoke", "final"], default="final",
+                        help="smoke = fast/invalid-for-inference (data/processed/smoke); final = thesis outputs.")
+    parser.add_argument("--n-boot", type=int, default=None,
+                        help="override bootstrap draws (default: 100 smoke / 2000 final).")
+    args = parser.parse_args()
+    main(mode=args.mode, n_boot=args.n_boot)

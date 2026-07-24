@@ -1,0 +1,407 @@
+"""
+tests/test_threshold_h4.py — Unit tests for the H4 analytical core of
+src/10_SQ2_threshold.py
+=======================================================================
+Covers the pieces added for the H4 refactor (see the "H4 ANALYTICAL CORE"
+section of the production module): the two-sided bootstrap slope-change test
+that re-searches tau per draw, the shape classifier, the six-category verdict,
+the weak-identification diagnostics, the readable-unit conversions, and the
+plus-one bootstrap p-value. Several of the Section-17 required validation tests
+live here (unit conversion, +/- slope change, no change, reversal, cluster
+resampling, plus-one p never zero, narrative consistency).
+
+Imports the real module by file path, exactly like tests/test_threshold.py.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import os
+
+import numpy as np
+import pytest
+
+_MODULE_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "10_SQ2_threshold.py"
+)
+_spec = importlib.util.spec_from_file_location("threshold_reg_h4", _MODULE_PATH)
+assert _spec is not None and _spec.loader is not None
+tr = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(tr)
+
+
+def _synth_threshold(n=3000, gamma_true=0.012, beta1=0.3, beta2=4.0,
+                     alpha1=0.0, alpha2=0.0, noise_sd=0.0015, n_clusters=50, seed=7):
+    """(y, q, X, w, cluster_ids) with a KNOWN threshold and known slopes.
+    Cluster ids are county-like blocks so bootstrap resampling has structure."""
+    rng = np.random.default_rng(seed)
+    q = rng.uniform(0.001, 0.03, n)
+    d = (q <= gamma_true).astype(float)
+    y = d * (alpha1 + beta1 * q) + (1 - d) * (alpha2 + beta2 * q) + rng.normal(0, noise_sd, n)
+    X = np.empty((n, 0))
+    w = np.ones(n)
+    cluster_ids = np.array([f"c{i % n_clusters:03d}" for i in range(n)])
+    return y, q, X, w, cluster_ids
+
+
+# =============================================================
+# Unit conversion (Section 17.10)
+# =============================================================
+class TestUnitConversion:
+    def test_fiar_ratio_to_percent(self):
+        assert tr.fiar_ratio_to_pct(0.0100) == pytest.approx(1.00)
+        assert tr.fiar_ratio_to_pct(0.0125) == pytest.approx(1.25)
+
+    def test_outcome_ratio_to_pp(self):
+        assert tr.outcome_ratio_to_pp(0.01) == pytest.approx(1.00)
+        assert tr.outcome_ratio_to_pp(-0.023) == pytest.approx(-2.30)
+
+    def test_slope_per_tenth_pp_algebra(self):
+        # A 0.1pp rise in FIAR = 0.001 in ratio units; outcome moves beta*0.001 in
+        # ratio units = beta*0.1 in outcome pp. So slope_per_tenth_pp(beta) == 0.1*beta.
+        for beta in (-5.0, 0.0, 0.3, 4.0, 123.4):
+            assert tr.slope_per_tenth_pp(beta) == pytest.approx(0.1 * beta)
+
+    def test_slope_conversion_matches_manual_prediction(self):
+        # Independent check: a below-threshold slope of 2.0 (ratio/ratio) predicts a
+        # 0.2 percentage-point change in the outcome for a 0.1pp FIAR increase.
+        beta = 2.0
+        d_fiar_ratio = tr.FIAR_TENTH_PP_IN_RATIO           # 0.001
+        d_outcome_pp = beta * d_fiar_ratio * tr.OUTCOME_RATIO_TO_PP
+        assert tr.slope_per_tenth_pp(beta) == pytest.approx(d_outcome_pp)
+        assert d_outcome_pp == pytest.approx(0.2)
+
+
+# =============================================================
+# LR critical value derivation (Task 0.6 / T7)
+# =============================================================
+class TestLRCriticalValue:
+    def test_derived_from_conf_level(self):
+        # thr_est.R L211: c1 <- -2*log(1-sqrt(conf1)); at conf1=0.95 the formula
+        # yields 7.3522767 (Hansen's Table I value rounds to 7.35). The constant
+        # must be the DERIVED value, not a hard-coded literal.
+        import math
+        assert tr.LR_CONF_LEVEL == 0.95
+        expected = -2.0 * math.log(1.0 - math.sqrt(0.95))
+        assert tr.LR_CRITICAL_VALUE == pytest.approx(expected, rel=0, abs=0)
+        assert tr.LR_CRITICAL_VALUE == pytest.approx(7.35228, abs=5e-6)
+        assert round(tr.LR_CRITICAL_VALUE, 2) == 7.35  # Hansen (2000) Table I
+
+
+# =============================================================
+# Shape classification (Section 17.3, 17.4, 17.5, 17.6)
+# =============================================================
+class TestClassifySlopeShape:
+    def test_no_change_when_not_significant(self):
+        # Point estimate looks steeper but the adjusted test does not reject:
+        # must NOT be called steeper/flatter.
+        label = tr.classify_slope_shape(beta_below=0.3, beta_above=4.0, adjusted_p=0.40)
+        assert label == "No statistically clear slope change"
+
+    def test_no_change_when_p_nan(self):
+        assert tr.classify_slope_shape(0.3, 4.0, float("nan")) == "No statistically clear slope change"
+
+    def test_upward_both_positive_steeper(self):
+        label = tr.classify_slope_shape(0.3, 4.0, adjusted_p=0.001)
+        assert label.startswith("Upward slope shift")
+        assert "steeper" in label
+
+    def test_upward_negative_flattens(self):
+        label = tr.classify_slope_shape(-4.0, -0.3, adjusted_p=0.001)
+        assert label.startswith("Upward slope shift")
+        assert "flattens" in label
+
+    def test_upward_reversal_negative_to_positive(self):
+        label = tr.classify_slope_shape(-2.0, 3.0, adjusted_p=0.001)
+        assert "reverses from negative to positive" in label
+
+    def test_downward_both_positive_flatter(self):
+        label = tr.classify_slope_shape(4.0, 0.3, adjusted_p=0.001)
+        assert label.startswith("Downward slope shift")
+        assert "flatter" in label
+
+    def test_downward_both_negative_steeper_down(self):
+        label = tr.classify_slope_shape(-0.3, -4.0, adjusted_p=0.001)
+        assert label.startswith("Downward slope shift")
+        assert "steeper downward" in label
+
+    def test_downward_reversal_positive_to_negative(self):
+        # Distinguish a reversal from simple flattening (Section 17.6).
+        label = tr.classify_slope_shape(3.0, -2.0, adjusted_p=0.001)
+        assert "reverses from positive to negative" in label
+
+    def test_flattening_is_about_magnitude_not_sign(self):
+        # Negative diff with both slopes positive is FLATTENING, not "steeper".
+        label = tr.classify_slope_shape(4.0, 0.3, adjusted_p=0.001)
+        assert "flatter" in label and "steeper" not in label
+
+
+# =============================================================
+# Verdict logic (Section 4)
+# =============================================================
+class TestAssignVerdict:
+    def test_supported_requires_existence_slope_and_positive_diff(self):
+        v = tr.assign_h4_verdict(estimation_ok=True, existence_supported=True,
+                                 slope_supported=True, beta_diff=0.5,
+                                 weak_identification_hard=False)
+        assert v == tr.H4_VERDICT_SUPPORTED
+
+    def test_contradicted_when_diff_negative(self):
+        v = tr.assign_h4_verdict(True, True, True, beta_diff=-0.5,
+                                 weak_identification_hard=False)
+        assert v == tr.H4_VERDICT_CONTRADICTED
+
+    def test_no_slope_change_when_slope_not_supported(self):
+        v = tr.assign_h4_verdict(True, True, slope_supported=False, beta_diff=0.9,
+                                 weak_identification_hard=False)
+        assert v == tr.H4_VERDICT_NO_SLOPE_CHANGE
+
+    def test_no_threshold_when_existence_fails(self):
+        v = tr.assign_h4_verdict(True, existence_supported=False, slope_supported=True,
+                                 beta_diff=0.9, weak_identification_hard=False)
+        assert v == tr.H4_VERDICT_NO_THRESHOLD
+
+    def test_weak_overrides_slope_but_not_existence(self):
+        v = tr.assign_h4_verdict(True, True, True, beta_diff=0.9,
+                                 weak_identification_hard=True)
+        assert v == tr.H4_VERDICT_WEAK
+
+    def test_insufficient_when_estimation_failed(self):
+        v = tr.assign_h4_verdict(estimation_ok=False, existence_supported=True,
+                                 slope_supported=True, beta_diff=0.9,
+                                 weak_identification_hard=True)
+        assert v == tr.H4_VERDICT_INSUFFICIENT
+
+    def test_direction_never_triggers_weak_downgrade(self):
+        # A contradicted direction (diff<0) is category 2, NOT weak-id (Section 11).
+        v = tr.assign_h4_verdict(True, True, True, beta_diff=-2.0,
+                                 weak_identification_hard=False)
+        assert v == tr.H4_VERDICT_CONTRADICTED
+
+
+# =============================================================
+# Plus-one bootstrap p-value (Section 17.9)
+# =============================================================
+class TestPlusOneP:
+    def test_never_exactly_zero(self):
+        diffs = np.full(2000, 5.0)  # every draw strictly positive
+        p = tr._plus_one_two_sided_p(diffs, null_value=0.0)
+        assert p > 0.0
+        assert p == pytest.approx(2.0 / (1 + 2000))
+
+    def test_symmetric_distribution_near_one(self):
+        rng = np.random.default_rng(0)
+        diffs = rng.normal(0.0, 1.0, 4000)
+        p = tr._plus_one_two_sided_p(diffs, 0.0)
+        assert p > 0.5  # centered on the null -> large p
+
+    def test_capped_at_one(self):
+        diffs = np.array([-1.0, 1.0, -1.0, 1.0])  # perfectly balanced
+        assert tr._plus_one_two_sided_p(diffs, 0.0) <= 1.0
+
+    def test_empty_is_nan(self):
+        assert np.isnan(tr._plus_one_two_sided_p(np.array([]), 0.0))
+
+
+# =============================================================
+# Weak-identification flags (Section 11)
+# =============================================================
+class TestWeakIdFlags:
+    def _clean(self):
+        grid = np.linspace(0.005, 0.02, 50)
+        sse_seq = np.linspace(2.0, 1.0, 50)  # clear improvement (min well below null)
+        return dict(tau_hat=0.012, grid=grid, sse_seq=sse_seq, sse_null=2.0,
+                    tau_ci_lo=0.011, tau_ci_hi=0.013, n_low=800, n_high=1200,
+                    counties_below=40, counties_above=45, boot_valid=1950, boot_requested=2000)
+
+    def test_clean_case_no_flags(self):
+        f = tr.compute_weak_id_flags(**self._clean())
+        assert f["weak_identification_flag"] is False
+        assert f["weak_identification_reason"] == ""
+        assert f["weak_identification_hard"] is False
+
+    def test_grid_boundary_flag_is_hard(self):
+        kw = self._clean(); kw["tau_hat"] = kw["grid"][-1]
+        f = tr.compute_weak_id_flags(**kw)
+        assert f["threshold_at_grid_boundary"] is True
+        assert f["weak_identification_hard"] is True
+        assert "grid boundary" in f["weak_identification_reason"]
+
+    def test_flat_profile_flag_is_hard(self):
+        kw = self._clean(); kw["sse_seq"] = np.full(50, 2.0)  # no improvement
+        f = tr.compute_weak_id_flags(**kw)
+        assert f["objective_profile_flat"] is True
+        assert f["weak_identification_hard"] is True
+
+    def test_wide_ci_is_soft(self):
+        kw = self._clean(); kw["tau_ci_lo"] = 0.005; kw["tau_ci_hi"] = 0.02
+        f = tr.compute_weak_id_flags(**kw)
+        assert f["confidence_interval_wide"] is True
+        assert f["weak_identification_flag"] is True
+        assert f["weak_identification_hard"] is False  # imprecision alone is not "hard"
+
+    def test_few_counties_is_soft(self):
+        kw = self._clean(); kw["counties_above"] = 3
+        f = tr.compute_weak_id_flags(**kw)
+        assert f["too_few_counties_above"] is True
+        assert f["weak_identification_hard"] is False
+
+    def test_excessive_bootstrap_failures(self):
+        kw = self._clean(); kw["boot_valid"] = 100
+        f = tr.compute_weak_id_flags(**kw)
+        assert f["excessive_bootstrap_failures"] is True
+
+
+# =============================================================
+# Bootstrap slope-change: cluster resampling + power/calibration
+# =============================================================
+class TestBootstrapThresholdAndSlope:
+    def test_detects_positive_slope_change(self):
+        # Known upward change (beta1=0.3 -> beta2=4.0); two-sided test should
+        # reject and the diff CI should sit above zero.
+        y, q, X, w, cid = _synth_threshold(beta1=0.3, beta2=4.0, seed=11)
+        res = tr.bootstrap_threshold_and_slope(
+            y, q, X, w, cid, "switching_intercept",
+            tr.TRIM_FRACTION, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS,
+            n_boot=200, seed=3)
+        assert res["n_valid"] > 150
+        assert res["beta_diff_p_two_sided"] < 0.05
+        assert res["beta_diff_ci_lo"] > 0  # whole CI above zero -> upward
+
+    def test_detects_negative_slope_change(self):
+        # Reverse the change: beta1 large, beta2 small -> downward, diff CI below 0.
+        y, q, X, w, cid = _synth_threshold(beta1=4.0, beta2=0.3, seed=13)
+        res = tr.bootstrap_threshold_and_slope(
+            y, q, X, w, cid, "switching_intercept",
+            tr.TRIM_FRACTION, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS,
+            n_boot=200, seed=3)
+        assert res["beta_diff_p_two_sided"] < 0.05
+        assert res["beta_diff_ci_hi"] < 0  # whole CI below zero -> downward
+
+    def test_two_sided_p_never_zero(self):
+        y, q, X, w, cid = _synth_threshold(seed=21)
+        res = tr.bootstrap_threshold_and_slope(
+            y, q, X, w, cid, "switching_intercept",
+            tr.TRIM_FRACTION, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS,
+            n_boot=200, seed=1)
+        assert res["beta_diff_p_two_sided"] > 0.0
+
+    def test_reproducible_same_seed(self):
+        y, q, X, w, cid = _synth_threshold(seed=31)
+        common = dict(spec="switching_intercept", trim_fraction=tr.TRIM_FRACTION,
+                      min_regime_frac=tr.MIN_REGIME_FRAC, grid_max_points=tr.GRID_MAX_POINTS,
+                      n_boot=100, seed=99)
+        r1 = tr.bootstrap_threshold_and_slope(y, q, X, w, cid, **common)
+        r2 = tr.bootstrap_threshold_and_slope(y, q, X, w, cid, **common)
+        assert r1["beta_diff_ci_lo"] == r2["beta_diff_ci_lo"]
+        assert r1["beta_diff_p_two_sided"] == r2["beta_diff_p_two_sided"]
+
+    def test_cluster_rows_stay_together(self):
+        # White-box: whatever counties a draw selects, every row of a selected
+        # county must appear together. We can't see inside the function, so verify
+        # the invariant on the resampling primitive it uses (same construction).
+        cid = np.array([f"c{i % 10:02d}" for i in range(500)])
+        idx_by_cluster = {c: np.flatnonzero(cid == c) for c in np.unique(cid)}
+        rng = np.random.default_rng(7)
+        clusters = np.unique(cid)
+        drawn = rng.choice(clusters, size=len(clusters), replace=True)
+        rows = np.concatenate([idx_by_cluster[c] for c in drawn])
+        # Every appearance of a drawn county contributes its FULL membership.
+        from collections import Counter
+        cnt = Counter(cid[rows])
+        for c in np.unique(drawn):
+            times = int(np.sum(drawn == c))
+            assert cnt[c] == times * len(idx_by_cluster[c])
+
+
+# =============================================================
+# Summary schema (Section 9) + narrative consistency (Section 17.12)
+# =============================================================
+REQUIRED_H4_SUMMARY_COLUMNS = [
+    "outcome", "outcome_label", "sample_definition", "n_tracts", "n_counties",
+    "tau_hat", "tau_ci_low_cluster", "tau_ci_high_cluster",
+    "existence_p_raw", "existence_p_holm", "threshold_supported",
+    "beta_below", "beta_above", "beta_difference",
+    "beta_difference_ci_low", "beta_difference_ci_high",
+    "slope_change_p_raw_two_sided", "slope_change_p_holm_two_sided", "slope_change_supported",
+    "shape_label", "outcome_h4_verdict", "n_below", "n_above",
+    "counties_below", "counties_above", "weak_identification_flag", "weak_identification_reason",
+    "bootstrap_draws_requested", "bootstrap_draws_valid", "seed",
+    "model_specification", "weighting", "fiar_definition",
+]
+
+
+def _fake_result(outcome, verdict, **over):
+    base = dict(
+        outcome=outcome, outcome_label=f"{outcome} label", sample_definition="sample",
+        n_tracts=1000, n_counties=100, estimation_ok=True, model_specification="switching_intercept",
+        weighting="policy", fiar_definition="CBO", tau_hat=0.012,
+        tau_ci_low_cluster=0.010, tau_ci_high_cluster=0.014, existence_p_raw=0.01,
+        existence_p_holm=0.02, threshold_supported=True, beta_below=0.3, beta_above=4.0,
+        beta_difference=3.7, beta_difference_ci_low=1.0, beta_difference_ci_high=6.0,
+        slope_change_p_raw_two_sided=0.001, slope_change_p_holm_two_sided=0.002,
+        slope_change_supported=True, shape_label="Upward slope shift: positive relationship becomes steeper",
+        outcome_h4_verdict=verdict, n_below=400, n_above=600, counties_below=50, counties_above=60,
+        weak_identification_flag=False, weak_identification_reason="", bootstrap_draws_valid=2000,
+    )
+    base.update(over)
+    return base
+
+
+class TestSummarySchema:
+    def test_all_required_columns_present(self):
+        results = {
+            "CER": _fake_result("CER", tr.H4_VERDICT_SUPPORTED),
+            "CDI": _fake_result("CDI", tr.H4_VERDICT_NO_THRESHOLD, threshold_supported=False),
+            "DII": _fake_result("DII", tr.H4_VERDICT_NO_SLOPE_CHANGE, slope_change_supported=False),
+        }
+        df = tr.build_h4_summary(results, mode="final", n_boot=2000, seed=42)
+        for col in REQUIRED_H4_SUMMARY_COLUMNS:
+            assert col in df.columns, f"missing required column {col}"
+        assert len(df) == 3
+        assert set(df["outcome"]) == {"CER", "CDI", "DII"}
+        # readable-unit companions present and correct
+        assert df.loc[df.outcome == "CER", "tau_hat_pct"].iloc[0] == pytest.approx(1.2)
+
+    def test_bootstrap_draws_recorded(self):
+        results = {o: _fake_result(o, tr.H4_VERDICT_SUPPORTED) for o in ("CER", "CDI", "DII")}
+        df = tr.build_h4_summary(results, mode="final", n_boot=2000, seed=7)
+        assert (df["bootstrap_draws_requested"] == 2000).all()
+        assert (df["seed"] == 7).all()
+        assert (df["valid_for_inference"]).all()
+
+    def test_smoke_mode_flagged_invalid(self):
+        results = {o: _fake_result(o, tr.H4_VERDICT_SUPPORTED) for o in ("CER", "CDI", "DII")}
+        df = tr.build_h4_summary(results, mode="smoke", n_boot=100, seed=7)
+        assert (~df["valid_for_inference"]).all()
+        assert (df["run_mode"] == "smoke").all()
+
+
+class TestNarrativeConsistency:
+    def test_verdict_and_shape_never_contradict(self):
+        # For every combination of slopes and adjusted p, the (verdict, shape)
+        # pair the pipeline would produce must not contradict each other -- the
+        # Section-17.12 regression guard against "both tests reject" when a
+        # displayed p does not reject.
+        import itertools
+        slopes = [-3.0, -0.5, 0.5, 3.0]     # exclude 0 (measure-zero corner)
+        for bb, ba in itertools.product(slopes, repeat=2):
+            if bb == ba:
+                continue
+            for p in [0.001, 0.20, float("nan")]:
+                shape = tr.classify_slope_shape(bb, ba, p)
+                slope_ok = np.isfinite(p) and p < tr.H4_ALPHA
+                verdict = tr.assign_h4_verdict(True, True, slope_ok, ba - bb, False)
+                if verdict == tr.H4_VERDICT_SUPPORTED:
+                    assert (ba - bb) > 0 and slope_ok and shape.startswith("Upward")
+                elif verdict == tr.H4_VERDICT_CONTRADICTED:
+                    assert (ba - bb) < 0 and slope_ok and shape.startswith("Downward")
+                elif verdict == tr.H4_VERDICT_NO_SLOPE_CHANGE:
+                    assert (not slope_ok) and shape == "No statistically clear slope change"
+
+    def test_unsupported_threshold_never_shows_supported_verdict(self):
+        # If existence is not supported the verdict is NO_THRESHOLD regardless of
+        # how large the slope difference looks (Section 11: separate issues).
+        v = tr.assign_h4_verdict(True, existence_supported=False, slope_supported=True,
+                                 beta_diff=10.0, weak_identification_hard=False)
+        assert v == tr.H4_VERDICT_NO_THRESHOLD
