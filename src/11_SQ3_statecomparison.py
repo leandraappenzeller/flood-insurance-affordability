@@ -1541,7 +1541,6 @@ def _dose_response_key_result(assoc: pd.DataFrame) -> str:
 _FLAZ_OUTPUT_REDIRECTS: dict[str, str] = {
     "THRESHOLD_H2_FILENAME":                  f"threshold_h2_outcome_change_{_PAIR_SLUG}.csv",
     "THRESHOLD_ESTIMATES_FILENAME":           f"threshold_estimates_{_PAIR_SLUG}.csv",
-    "THRESHOLD_LR_SEQ_FILENAME_TMPL":         f"threshold_lr_sequence_{_PAIR_SLUG}_{{outcome}}.csv",
     "THRESHOLD_HBS_FILENAME":                 f"threshold_hbs_{_PAIR_SLUG}.csv",
     "THRESHOLD_EXTERNAL_COMPARISON_FILENAME": f"threshold_external_comparison_{_PAIR_SLUG}.csv",
     "THRESHOLD_INCOME_TERCILE_FILENAME":      f"threshold_income_tercile_interaction_{_PAIR_SLUG}.csv",
@@ -1583,26 +1582,27 @@ def run_flaz_threshold() -> None:
     Reads the same inputs as SQ2 (fiar_tract, nfip_sfh_analysis, acs_analysis,
     fiar_national_percentiles) — so 09 and 10_SQ2 must have run.
     """
-    import matplotlib
-    matplotlib.use("Agg")   # headless: the LR figures are written, never shown
-    sq2 = _load_sibling("10_SQ2_threshold.py", "_sq2_threshold")
-
-    # --- flip the scope config to the FL/AZ comparison ---
-    sq2.ANALYSIS_STATES = list(FLAZ_THRESHOLD_SCOPES)   # load only FL/AZ tracts into the panel
-    sq2.REPORT_SCOPES   = list(FLAZ_THRESHOLD_SCOPES)   # one first-class Hansen fit per state
-    sq2.PRIMARY_SCOPE   = FLAZ_THRESHOLD_PRIMARY        # case state drives the imposed-tau extras
-    # Income terciles must be cut on the NATIONAL median_hh_income distribution, NOT on
-    # the FL/AZ subsample this run loads -- otherwise "low/medium/high income" would mean
-    # different dollar bands here than in the national SQ2 run. This is SQ2's default; set
-    # explicitly so the FL/AZ terciles stay national even if that default is ever changed.
-    sq2.INCOME_TERCILES_NATIONAL = True
-
-    # --- redirect every output so the national SQ2 files are not clobbered ---
-    sq2.OUTPUT_FIGURES_DIR = os.path.join(sq2.OUTPUT_FIGURES_DIR, FLAZ_FIGURE_SUBDIR)
-    for attr, flaz_name in _FLAZ_OUTPUT_REDIRECTS.items():
-        setattr(sq2, attr, flaz_name)
-
-    sq2.main()
+    # ------------------------------------------------------------------
+    # DISABLED after the 2026-07-24 SQ2/H3 refactor. 10_SQ2_threshold.main()
+    # was rewritten: it is NATIONAL-only (it no longer reads REPORT_SCOPES to
+    # produce per-state rows), its signature changed to main(mode, n_boot), and
+    # it no longer writes threshold_estimates.csv (it writes threshold_h3_
+    # summary.csv). The old _FLAZ_OUTPUT_REDIRECTS constants no longer exist on
+    # the module, so calling sq2.main() here would (a) do nothing FL/AZ-specific
+    # and (b) OVERWRITE the canonical national threshold_h3_summary.csv with an
+    # FL/AZ-filtered run. Neutralised to prevent that corruption.
+    #
+    # TODO (SQ3/H3 rebase, tracked separately): re-run the new own-threshold H3
+    # pipeline PER STATE by looping COMPARISON_STATES, setting
+    # sq2.ANALYSIS_STATES=[state], building the panel (build_base_panel +
+    # assemble_outcomes + build_controls) and calling sq2.run_h3_analysis(...) /
+    # sq2.build_h3_summary(...) into an isolated out_dir, then compare the
+    # per-state H3 verdicts. FL (~4,600 tracts) and AZ (~540) are small, so
+    # per-state bootstrap runs are fast to validate.
+    print("  [SECTION 4] FL/AZ threshold re-run DISABLED pending the SQ3/H3 rebase "
+          "(10_SQ2_threshold.main is national-only after the 2026-07-24 refactor). "
+          "See the TODO in run_flaz_threshold().")
+    return
 
 
 def compute_threshold_results(proc_dir: str, log_path: Path) -> dict[str, pd.DataFrame]:
@@ -1620,10 +1620,13 @@ def compute_threshold_results(proc_dir: str, log_path: Path) -> dict[str, pd.Dat
 
     est_path = os.path.join(proc_dir, _FLAZ_OUTPUT_REDIRECTS["THRESHOLD_ESTIMATES_FILENAME"])
     if not os.path.exists(est_path):
-        raise FileNotFoundError(
-            f"{est_path} not found — 10_SQ2_threshold.main() did not write the FL/AZ "
-            f"threshold estimates. See the detailed log for the redirected pipeline output."
-        )
+        # Expected after the 2026-07-24 SQ2/H3 refactor: the FL/AZ re-run is
+        # disabled (see run_flaz_threshold) pending the per-state H3 rebase, so
+        # this legacy estimates file is not produced. Return empty frames so the
+        # rest of the SQ3 report still runs; print_threshold_section() prints a
+        # clear "pending rebase" notice instead of a table.
+        empty = pd.DataFrame()
+        return {"estimates": empty, "primary": empty, "secondary": empty, "robustness": empty}
     est = pd.read_csv(est_path)
 
     # Primary CER: the headline fully_switching fit, sample=full, one per state.
@@ -1646,6 +1649,13 @@ def compute_threshold_results(proc_dir: str, log_path: Path) -> dict[str, pd.Dat
 def print_threshold_section(results: dict[str, pd.DataFrame], manifest: OutputManifest) -> None:
     """Render section 4: sample -> primary CER -> existence/slope split -> secondary -> robustness."""
     print_section(4, "FIAR threshold analysis")
+    if results.get("estimates", pd.DataFrame()).empty:
+        print("  SECTION 4 DISABLED pending the SQ3/H3 rebase. The national threshold")
+        print("  analysis (10_SQ2_threshold.py) was rewritten on 2026-07-24 to the own-")
+        print("  threshold, two-sided H3 pipeline (writes threshold_h3_summary.csv). The")
+        print("  FL/AZ per-state re-run has not yet been rebased on that pipeline; see the")
+        print("  TODO in run_flaz_threshold(). No FL/AZ threshold table is produced here.")
+        return
     print("  Hansen (2000) burden-threshold estimator (SQ2 machinery), one full fit per state.")
     print("  Thresholds shown as % of income; raw decimals are kept in the machine-readable CSVs.")
 

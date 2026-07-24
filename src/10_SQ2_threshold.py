@@ -11,14 +11,14 @@ robustness re-run lives in 10b_SQ2_robustness.py.
 INPUT:  data/processed/fiar_tract_{YEAR}.parquet      (09_SQ1_national.py — FIAR calc)
         data/processed/nfip_sfh_analysis.parquet      (03_nfip_filters_applied.py)
         data/processed/acs_analysis_{BASELINE_YEAR}.parquet (06_acs_filters_applied.py)
-OUTPUT: data/processed/threshold_h4_summary.csv       (one thesis-ready row per
+OUTPUT: data/processed/threshold_h3_summary.csv       (one thesis-ready row per
             outcome: existence p raw + Holm, tau_hat + 95% cluster CI, below/above
             slopes, two-sided Delta-beta test + CI, shape, H3 verdict, weak-id;
             plus human-readable %/pp companion columns)
-        data/processed/threshold_h4_panel_{CER,CDI,DII}.parquet  (per-tract FIAR /
+        data/processed/threshold_h3_panel_{CER,CDI,DII}.parquet  (per-tract FIAR /
             outcome / fitted + regime coefficients -- feeds 13_figures.py's
             three-panel H3 figure)
-        data/processed/threshold_h4_manifest.json      (reproducibility manifest)
+        data/processed/threshold_h3_manifest.json      (reproducibility manifest)
     Smoke mode (--mode smoke) writes the same names under data/processed/smoke/
     and flags them NOT valid for inference; final mode (--mode final) writes the
     canonical outputs. Run: `python src/10_SQ2_threshold.py --mode final`.
@@ -43,7 +43,7 @@ For each outcome, in order:
           conditional "as-if tau known" test is kept only as a documented
           technical value). Holm across the outcomes that pass Step 1. The sign is
           read only AFTER the two-sided test (classify_slope_shape); the verdict is
-          one of six fixed categories (assign_h4_verdict).
+          one of six fixed categories (assign_h3_verdict).
 
 PRE-REGISTRATION NOTE (level-jump test / Step 4a): The level-jump test (Step 4a)
 was added on 2026-07-24, after the first final run. It is a decomposition of the
@@ -52,7 +52,7 @@ it is two-sided, Holm-corrected within its own family, and reported for every
 outcome regardless of result. A level shift alone is reported as such and is not
 counted as support for H3.
 
-Primary model = PARTIAL-SWITCHING (spec="switching_intercept", H4_PRIMARY_SPEC):
+Primary model = PARTIAL-SWITCHING (spec="switching_intercept", H3_PRIMARY_SPEC):
 the intercept and the FIAR slope switch at tau while the four controls
 (homeownership, poverty, SFHA share, pre-FIRM share) keep ONE common coefficient
 across regimes -- so existence and the slope test concern the FIAR slope
@@ -89,7 +89,7 @@ against his R source, not from memory:
     coefficients -- intercept, the threshold-variable slope, and every
     control -- switch between regimes (two fully independent regressions
     per regime). The H3 PRIMARY spec is instead the PARTIAL-switching
-    "switching_intercept" (H4_PRIMARY_SPEC == SPEC_DEFAULT): only the
+    "switching_intercept" (H3_PRIMARY_SPEC == SPEC_DEFAULT): only the
     intercept and the FIAR slope switch; the four controls (homeownership,
     poverty, SFHA share, pre-FIRM share) share one common coefficient across
     both regimes. This is deliberate for a slope-change hypothesis -- it keeps
@@ -294,7 +294,7 @@ INCOME_TERCILES_NATIONAL: bool = True         # CONFIRM: one scope-free national
 MULTIPLE_TESTING: str = "holm"                # CONFIRM: Holm across the 3 two-sided H3 slope tests
 EXTERNAL_PCTLS: List[int] = [75, 90, 95]      # national policy-weighted FIAR percentiles, external comparison only
 SPEC_DEFAULT: str = "switching_intercept"     # CONFIRM: "common_intercept" | "switching_intercept" (both exposed)
-# H3 primary spec (see H4_PRIMARY_SPEC in the H3 orchestration section) is the
+# H3 primary spec (see H3_PRIMARY_SPEC in the H3 orchestration section) is the
 # PARTIAL-switching "switching_intercept" -- SPEC_DEFAULT above. Hansen's OWN
 # fully-switching specification (every coefficient switches; growth.R) was the
 # pre-registered 2026-07-06 headline and is now a ROBUSTNESS spec run in
@@ -2448,7 +2448,7 @@ def test_h2_year_change(
 # never writes files (reporting/IO live in the orchestration + writer layer).
 # =============================================================
 
-H4_ALPHA: float = 0.05                 # significance level for the primary H3 verdict
+H3_ALPHA: float = 0.05                 # significance level for the primary H3 verdict
 WEAK_ID_MIN_REGIME_COUNTIES: int = 10  # a regime with fewer distinct counties -> too_few_counties flag
 WEAK_ID_MIN_REGIME_TRACTS: int = 30    # a regime with fewer tracts -> insufficient_common_support
 WEAK_ID_FLAT_SSE_FRAC: float = 1e-4    # relative SSE drop below this -> objective_profile_flat
@@ -2456,7 +2456,7 @@ WEAK_ID_WIDE_CI_FRAC: float = 0.50     # cluster CI wider than this share of the
 BOOT_MIN_VALID_FRAC: float = 0.90      # < this fraction of bootstrap draws valid -> excessive_bootstrap_failures
 
 # --- readable-unit conversions (full precision kept in the data; these are for
-#     display and for the human-readable columns of threshold_h4_summary.csv) ---
+#     display and for the human-readable columns of threshold_h3_summary.csv) ---
 # FIAR is a decimal ratio (0.0100 = 1.00% of household income). CER/CDI/DII are
 # decimal ratios too (0.01 = 1 percentage point). A slope beta = d(outcome ratio)
 # / d(FIAR ratio); a 0.1-percentage-point rise in FIAR is a 0.001 rise in the FIAR
@@ -2603,7 +2603,7 @@ def bootstrap_threshold_and_slope(
 
 
 def classify_slope_shape(beta_below: float, beta_above: float,
-                         adjusted_p: float, alpha: float = H4_ALPHA) -> str:
+                         adjusted_p: float, alpha: float = H3_ALPHA) -> str:
     """
     Programmatic shape label from the two slopes and the ADJUSTED two-sided
     slope-change p-value (Section 3). The curve is never called steeper or
@@ -2638,17 +2638,17 @@ def classify_slope_shape(beta_below: float, beta_above: float,
     return "No statistically clear slope change"  # diff == 0 exactly
 
 
-# H3 verdict category strings (Section 4) -- the ONLY values outcome_h4_verdict takes.
-H4_VERDICT_SUPPORTED = "H3 supported for this outcome"
-H4_VERDICT_CONTRADICTED = "Threshold exists, but H3 direction is contradicted"
-H4_VERDICT_NO_SLOPE_CHANGE = "Threshold exists, but neither the level nor the slope shift is statistically clear"
-H4_VERDICT_NO_THRESHOLD = "Threshold existence not supported"
-H4_VERDICT_WEAK = "Threshold estimate weakly identified"
-H4_VERDICT_INSUFFICIENT = "Insufficient data or estimation failed"
+# H3 verdict category strings (Section 4) -- the ONLY values outcome_h3_verdict takes.
+H3_VERDICT_SUPPORTED = "H3 supported for this outcome"
+H3_VERDICT_CONTRADICTED = "Threshold exists, but H3 direction is contradicted"
+H3_VERDICT_NO_SLOPE_CHANGE = "Threshold exists, but neither the level nor the slope shift is statistically clear"
+H3_VERDICT_NO_THRESHOLD = "Threshold existence not supported"
+H3_VERDICT_WEAK = "Threshold estimate weakly identified"
+H3_VERDICT_INSUFFICIENT = "Insufficient data or estimation failed"
 # A level shift at the threshold WITHOUT a supported slope change. Descriptive
 # only: H3 is a statement about the FIAR->outcome SLOPE, so this is reported as
 # what was found and is NEVER counted as support for H3 (see
-# _overall_h4_conclusion() and assign_h4_verdict()).
+# _overall_h3_conclusion() and assign_h3_verdict()).
 H3_VERDICT_LEVEL_ONLY = "Threshold exists as a level shift; no slope change"
 
 
@@ -2730,7 +2730,7 @@ def compute_weak_id_flags(
     return flags
 
 
-def assign_h4_verdict(
+def assign_h3_verdict(
     estimation_ok: bool, existence_supported: bool, slope_supported: bool,
     level_jump_supported: bool, beta_diff: float, weak_identification_hard: bool,
 ) -> str:
@@ -2749,23 +2749,23 @@ def assign_h4_verdict(
     """
     # PROVENANCE: no Hansen analogue — own addition; see "Rationale" above.
     if not estimation_ok:
-        return H4_VERDICT_INSUFFICIENT
+        return H3_VERDICT_INSUFFICIENT
     if not existence_supported:
-        return H4_VERDICT_NO_THRESHOLD
+        return H3_VERDICT_NO_THRESHOLD
     if weak_identification_hard:
-        return H4_VERDICT_WEAK
+        return H3_VERDICT_WEAK
     if slope_supported:
-        return H4_VERDICT_SUPPORTED if beta_diff > 0 else H4_VERDICT_CONTRADICTED
+        return H3_VERDICT_SUPPORTED if beta_diff > 0 else H3_VERDICT_CONTRADICTED
     if level_jump_supported:
         return H3_VERDICT_LEVEL_ONLY
-    return H4_VERDICT_NO_SLOPE_CHANGE
+    return H3_VERDICT_NO_SLOPE_CHANGE
 
 
 # =============================================================
 # PRIMARY H3 ORCHESTRATION
 # -------------------------------------------------------------
 # CER/CDI/DII are estimated symmetrically -- each gets its OWN threshold (no
-# imposed CER tau), the partial-switching primary spec (H4_PRIMARY_SPEC =
+# imposed CER tau), the partial-switching primary spec (H3_PRIMARY_SPEC =
 # "switching_intercept": separate intercepts + FIAR slopes, common controls),
 # and the same three steps. National scope, CBO FIAR only (Choi FIAR, the
 # fully-switching spec, imposed-tau, weighting/pre-FIRM/building-only variants,
@@ -2773,9 +2773,9 @@ def assign_h4_verdict(
 # test all live in 10b_SQ2_robustness.py -- see the module docstring).
 # =============================================================
 
-H4_PRIMARY_SPEC: str = "switching_intercept"   # partial-switching: intercept+FIAR slope switch, controls common
-H4_OUTCOMES: List[str] = ["CER", "CDI", "DII"]
-H4_OUTCOME_LABEL: dict[str, str] = {
+H3_PRIMARY_SPEC: str = "switching_intercept"   # partial-switching: intercept+FIAR slope switch, controls common
+H3_OUTCOMES: List[str] = ["CER", "CDI", "DII"]
+H3_OUTCOME_LABEL: dict[str, str] = {
     "CER": "Coverage Erosion Rate (extensive margin)",
     "CDI": "Coverage Decline Index (intensive margin)",
     "DII": "Deductible Increase Index (intensive margin)",
@@ -2784,7 +2784,7 @@ H4_OUTCOME_LABEL: dict[str, str] = {
 # the actual full-exit contribution are appended at runtime by
 # _sample_definition_string(), so no CSV string ever asserts a sample property
 # (e.g. "full-exit tracts retained") that this run's data does not have.
-H4_OUTCOME_SAMPLE: dict[str, str] = {
+H3_OUTCOME_SAMPLE: dict[str, str] = {
     "CER": "extensive margin: baseline tracts with >=1 baseline policy",
     "CDI": "intensive margin: survivor tracts (>=1 in-force policy in both years)",
     "DII": "intensive margin: survivor tracts (>=1 in-force policy in both years)",
@@ -2796,7 +2796,7 @@ def _sample_definition_string(
 ) -> str:
     """Assemble the sample_definition from the REALISED counts (Task 3.3), so the
     CSV describes the estimation sample as it actually is, not as constructed."""
-    base = H4_OUTCOME_SAMPLE[outcome]
+    base = H3_OUTCOME_SAMPLE[outcome]
     counts = (f"{n_tracts:,} tracts estimated "
               f"(of {n_before_control_filter:,} before the control-variable filter)")
     if outcome == "CER":
@@ -2806,15 +2806,15 @@ def _sample_definition_string(
                           "-- CER identified off partial exit only")
         return f"{base}; {counts}; {exit_note}"
     return f"{base}; {counts}"
-H4_OUTCOME_POSITIVE_MEANS: dict[str, str] = {
+H3_OUTCOME_POSITIVE_MEANS: dict[str, str] = {
     "CER": "policy count fell / market exit rose",
     "CDI": "mean per-policy coverage fell",
     "DII": "mean per-policy deductible rose",
 }
 
-THRESHOLD_H4_SUMMARY_FILENAME = "threshold_h4_summary.csv"
-THRESHOLD_H4_MANIFEST_FILENAME = "threshold_h4_manifest.json"
-THRESHOLD_H4_PANEL_TMPL = "threshold_h4_panel_{outcome}.parquet"
+THRESHOLD_H3_SUMMARY_FILENAME = "threshold_h3_summary.csv"
+THRESHOLD_H3_MANIFEST_FILENAME = "threshold_h3_manifest.json"
+THRESHOLD_H3_PANEL_TMPL = "threshold_h3_panel_{outcome}.parquet"
 # Per-draw bootstrap distribution (Task 2.1) -- one row per valid draw, feeds
 # 13_figures.py's bootstrap-distribution panel. Named h3 from the outset (new file).
 THRESHOLD_H3_BOOTSTRAP_TMPL = "threshold_h3_bootstrap_{outcome}.parquet"
@@ -2851,7 +2851,7 @@ def prepare_outcome_sample(
     return sub, meta
 
 
-def estimate_outcome_h4(
+def estimate_outcome_h3(
     outcome: str, sub: pd.DataFrame, q_col: str, spec: str, n_boot: int, seed: int,
     sample_meta: Optional[dict[str, int]] = None,
 ) -> dict[str, Any]:
@@ -2861,7 +2861,7 @@ def estimate_outcome_h4(
       Step 2  location   -> estimate_threshold() tau_hat + county-block bootstrap CI
       Step 3  slope      -> two-sided Delta-beta test that re-searches tau per draw
     plus the conditional (as-if-tau-known) slope test as a technical value, the
-    weak-identification diagnostics, and everything build_h4_summary() needs.
+    weak-identification diagnostics, and everything build_h3_summary() needs.
     Never prints; never writes. On a sample too thin for the spec it returns a
     row with estimation_ok=False (verdict -> "Insufficient data or estimation
     failed") rather than raising.
@@ -2874,7 +2874,7 @@ def estimate_outcome_h4(
     n = len(y)
     meta = sample_meta or {"n_before_control_filter": n, "n_full_exit_retained": 0}
     res: dict[str, Any] = {
-        "outcome": outcome, "outcome_label": H4_OUTCOME_LABEL[outcome],
+        "outcome": outcome, "outcome_label": H3_OUTCOME_LABEL[outcome],
         "sample_definition": _sample_definition_string(
             outcome, n, meta["n_before_control_filter"], meta["n_full_exit_retained"]),
         "n_before_control_filter": meta["n_before_control_filter"],
@@ -2961,7 +2961,7 @@ def estimate_outcome_h4(
                 "weight": w, "fitted": fit["fitted"], "regime_below": below.astype(int),
             }),
             # Per-draw bootstrap distribution (Task 2.1): written to
-            # threshold_h3_bootstrap_{outcome}.parquet by run_h4_analysis().
+            # threshold_h3_bootstrap_{outcome}.parquet by run_h3_analysis().
             "_bootstrap": pd.DataFrame({
                 "draw": np.arange(boot["n_valid"]),
                 "tau": boot["taus"], "beta_diff": boot["diffs"], "level_jump": boot["deltas"],
@@ -3010,10 +3010,10 @@ def _assign_level_jump_family(results: dict[str, dict[str, Any]]) -> None:
         r["level_jump_p_holm_two_sided"] = level_jump_holm.get(o, float("nan"))
         r["level_jump_supported"] = bool(r["threshold_supported"]
                                          and np.isfinite(r["level_jump_p_holm_two_sided"])
-                                         and r["level_jump_p_holm_two_sided"] < H4_ALPHA)
+                                         and r["level_jump_p_holm_two_sided"] < H3_ALPHA)
 
 
-def run_h4_analysis(
+def run_h3_analysis(
     df: pd.DataFrame, q_col: str, spec: str, n_boot: int, seed: int, out_dir: str,
 ) -> dict[str, dict[str, Any]]:
     """
@@ -3024,10 +3024,10 @@ def run_h4_analysis(
     figure. Returns {outcome: result-dict}.
     """
     results: dict[str, dict[str, Any]] = {}
-    for outcome in H4_OUTCOMES:
+    for outcome in H3_OUTCOMES:
         print(f"\n  [{outcome}] estimating own threshold (spec={spec}, n_boot={n_boot}) ...")
         sub, sample_meta = prepare_outcome_sample(df, outcome, q_col)
-        r = estimate_outcome_h4(outcome, sub, q_col, spec, n_boot, seed, sample_meta)
+        r = estimate_outcome_h3(outcome, sub, q_col, spec, n_boot, seed, sample_meta)
         results[outcome] = r
         if r["estimation_ok"]:
             print(f"      n={r['n_tracts']:,} counties={r['n_counties']:,} "
@@ -3039,7 +3039,7 @@ def run_h4_analysis(
                         "alpha_below", "alpha_above", "beta_below", "beta_above"):
                 panel[col] = r[col]
             panel["outcome"], panel["spec"] = outcome, spec
-            panel.to_parquet(os.path.join(out_dir, THRESHOLD_H4_PANEL_TMPL.format(outcome=outcome)), index=False)
+            panel.to_parquet(os.path.join(out_dir, THRESHOLD_H3_PANEL_TMPL.format(outcome=outcome)), index=False)
             # Per-draw bootstrap distribution (Task 2.1)
             boot_df = r.pop("_bootstrap")
             boot_df["outcome"], boot_df["spec"] = outcome, spec
@@ -3068,7 +3068,7 @@ def run_h4_analysis(
         r["existence_p_holm"] = exist_holm.get(o, float("nan"))
         r["threshold_supported"] = bool(r["estimation_ok"]
                                         and np.isfinite(r["existence_p_holm"])
-                                        and r["existence_p_holm"] < H4_ALPHA)
+                                        and r["existence_p_holm"] < H3_ALPHA)
 
     # --- Family 2: Holm across slope tests of outcomes that passed Family 1 ---
     slope_p = {o: r["slope_change_p_raw_two_sided"] for o, r in results.items()
@@ -3078,7 +3078,7 @@ def run_h4_analysis(
         r["slope_change_p_holm_two_sided"] = slope_holm.get(o, float("nan"))
         r["slope_change_supported"] = bool(r["threshold_supported"]
                                            and np.isfinite(r["slope_change_p_holm_two_sided"])
-                                           and r["slope_change_p_holm_two_sided"] < H4_ALPHA)
+                                           and r["slope_change_p_holm_two_sided"] < H3_ALPHA)
 
     # --- Family 3: Holm across level-jump tests of outcomes that passed Family 1 ---
     _assign_level_jump_family(results)
@@ -3090,19 +3090,19 @@ def run_h4_analysis(
                 r["beta_below"], r["beta_above"], r["slope_change_p_holm_two_sided"])
         else:
             r["shape_label"] = "Insufficient data or estimation failed"
-        r["outcome_h4_verdict"] = assign_h4_verdict(
+        r["outcome_h3_verdict"] = assign_h3_verdict(
             r["estimation_ok"], r["threshold_supported"], r["slope_change_supported"],
             r.get("level_jump_supported", False),
             r.get("beta_difference", float("nan")), r.get("weak_identification_hard", False))
     return results
 
 
-def build_h4_summary(results: dict[str, dict[str, Any]], mode: str, n_boot: int, seed: int) -> pd.DataFrame:
+def build_h3_summary(results: dict[str, dict[str, Any]], mode: str, n_boot: int, seed: int) -> pd.DataFrame:
     """One canonical thesis-ready row per outcome (Section 9). Full-precision raw
     values are kept; human-readable companions (percent / percentage-point /
     per-0.1pp-FIAR) are appended so the reader never has to convert units."""
     rows: List[dict[str, Any]] = []
-    for outcome in H4_OUTCOMES:
+    for outcome in H3_OUTCOMES:
         r = results[outcome]
         row = {
             "outcome": outcome,
@@ -3135,7 +3135,7 @@ def build_h4_summary(results: dict[str, dict[str, Any]], mode: str, n_boot: int,
             "level_jump_supported": r.get("level_jump_supported", False),
             "level_jump_se_conditional": r.get("level_jump_se_conditional", float("nan")),
             "shape_label": r["shape_label"],
-            "outcome_h4_verdict": r["outcome_h4_verdict"],
+            "outcome_h3_verdict": r["outcome_h3_verdict"],
             "n_below": r.get("n_below", 0),
             "n_above": r.get("n_above", 0),
             "counties_below": r.get("counties_below", 0),
@@ -3179,16 +3179,16 @@ def build_h4_summary(results: dict[str, dict[str, Any]], mode: str, n_boot: int,
     return pd.DataFrame(rows)
 
 
-def _overall_h4_conclusion(results: dict[str, dict[str, Any]]) -> str:
+def _overall_h3_conclusion(results: dict[str, dict[str, Any]]) -> str:
     """One-sentence overall verdict, generated from the per-outcome verdicts --
     never the original 'most clearly in CER, confirmatorily in CDI/DII' wording
     unless the estimates actually support it (Section 4)."""
-    supported = [o for o in H4_OUTCOMES if results[o]["outcome_h4_verdict"] == H4_VERDICT_SUPPORTED]
-    contradicted = [o for o in H4_OUTCOMES if results[o]["outcome_h4_verdict"] == H4_VERDICT_CONTRADICTED]
+    supported = [o for o in H3_OUTCOMES if results[o]["outcome_h3_verdict"] == H3_VERDICT_SUPPORTED]
+    contradicted = [o for o in H3_OUTCOMES if results[o]["outcome_h3_verdict"] == H3_VERDICT_CONTRADICTED]
     # Level-shift-only outcomes: a jump at the threshold WITHOUT a supported slope
     # change. Reported as found; NEVER counted as H3 support (H3 is a slope claim).
-    level_only = [o for o in H4_OUTCOMES if results[o]["outcome_h4_verdict"] == H3_VERDICT_LEVEL_ONLY]
-    exists = [o for o in H4_OUTCOMES if results[o].get("threshold_supported")]
+    level_only = [o for o in H3_OUTCOMES if results[o]["outcome_h3_verdict"] == H3_VERDICT_LEVEL_ONLY]
+    exists = [o for o in H3_OUTCOMES if results[o].get("threshold_supported")]
     level_note = (f" {', '.join(level_only)} show a level shift at the threshold but no slope change."
                   if level_only else "")
     if len(supported) == 3:
@@ -3207,7 +3207,7 @@ def _overall_h4_conclusion(results: dict[str, dict[str, Any]]) -> str:
     return "No reliable thresholds identified; H3 not supported."
 
 
-def print_h4_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, n_boot: int) -> None:
+def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, n_boot: int) -> None:
     """The primary H3 console report (Section 8), in the exact required order.
     Reporting only -- reads the stored, already-computed statistics; never
     recalculates. FIAR shown as %, slopes as outcome pp per 0.1pp FIAR."""
@@ -3223,7 +3223,7 @@ def print_h4_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
     print(f"   Weighting          : {WEIGHTING} (w = baseline in-force policies)")
     print(f"   Controls           : {', '.join(CONTROL_COLS)}")
     print(f"   Clustering         : county5 (county-cluster bootstrap, {n_boot} draws)")
-    print(f"   Model              : partial-switching (spec={H4_PRIMARY_SPEC}); intercept + FIAR slope switch, controls common")
+    print(f"   Model              : partial-switching (spec={H3_PRIMARY_SPEC}); intercept + FIAR slope switch, controls common")
     print(f"   Samples            : CER = extensive margin; CDI/DII = intensive margin (survivors)")
     # Realised full-exit contribution (Task 3): report what the data actually has,
     # never the constructed claim. Only CER can carry full-exit tracts.
@@ -3239,7 +3239,7 @@ def print_h4_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
     print("\n2. Test 1: Does a threshold exist?  (county-bootstrap existence test, Holm across CER/CDI/DII)")
     print(f"   {'Outcome':<8} {'n':>7} {'Counties':>9} {'p raw':>9} {'p Holm':>9}  Conclusion")
     print("   " + "-" * 62)
-    for o in H4_OUTCOMES:
+    for o in H3_OUTCOMES:
         r = results[o]
         concl = ("supported" if r.get("threshold_supported")
                  else ("not supported" if r["estimation_ok"] else "estimation failed"))
@@ -3250,7 +3250,7 @@ def print_h4_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
     print("\n3. Threshold location  (tau_hat as % of income; 95% county-cluster bootstrap CI)")
     print(f"   {'Outcome':<8} {'tau_hat':>9} {'95% cluster CI':>20} {'Below n':>9} {'Above n':>9}  Status")
     print("   " + "-" * 70)
-    for o in H4_OUTCOMES:
+    for o in H3_OUTCOMES:
         r = results[o]
         if not r["estimation_ok"]:
             print(f"   {o:<8} {'n/a':>9} {'n/a':>20} {0:>9} {0:>9}  estimation failed")
@@ -3265,7 +3265,7 @@ def print_h4_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
     print("\n4a. Test 2a: Is there a level shift at the threshold?  (outcome pp jump at tau; two-sided, Holm family 3)")
     print(f"   {'Outcome':<8} {'jump pp':>9} {'95% CI (pp)':>22} {'p Holm':>8}  Reading")
     print("   " + "-" * 74)
-    for o in H4_OUTCOMES:
+    for o in H3_OUTCOMES:
         r = results[o]
         if not r["threshold_supported"]:
             print(f"   {o:<8} {'--':>9} {'--':>22} {'--':>8}  (threshold not supported)")
@@ -3283,7 +3283,7 @@ def print_h4_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
     print("\n4b. Test 2b: How does the slope change?  (outcome pp per +0.1pp FIAR; two-sided Delta-beta, Holm)")
     print(f"   {'Outcome':<8} {'below':>8} {'above':>8} {'diff':>8} {'95% CI diff':>20} {'p Holm':>8}  Shape")
     print("   " + "-" * 84)
-    for o in H4_OUTCOMES:
+    for o in H3_OUTCOMES:
         r = results[o]
         if not r["threshold_supported"]:
             print(f"   {o:<8} {'--':>8} {'--':>8} {'--':>8} {'--':>20} {'--':>8}  (threshold not supported)")
@@ -3295,9 +3295,9 @@ def print_h4_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
         print(f"   {o:<8} {b_lo:>+8.3f} {b_hi:>+8.3f} {d:>+8.3f} {ci:>20} {ph:>8}  {r['shape_label']}")
 
     print("\n5. H3 conclusion")
-    for o in H4_OUTCOMES:
-        print(f"   {o:<8}: {results[o]['outcome_h4_verdict']}")
-    print(f"   OVERALL : {_overall_h4_conclusion(results)}")
+    for o in H3_OUTCOMES:
+        print(f"   {o:<8}: {results[o]['outcome_h3_verdict']}")
+    print(f"   OVERALL : {_overall_h3_conclusion(results)}")
     if mode == "smoke":
         print("\n   *** SMOKE MODE -- these numbers are for wiring/tests only and are NOT valid for inference. ***")
 
@@ -3354,7 +3354,7 @@ def main(mode: str = "final", n_boot: Optional[int] = None) -> None:
     """
     Primary H3 analysis entry point. Loads/builds the panel once (Steps A-C),
     then runs the three-step own-threshold pipeline for CER/CDI/DII (national,
-    CBO FIAR), writes threshold_h4_summary.csv + one regime panel per outcome +
+    CBO FIAR), writes threshold_h3_summary.csv + one regime panel per outcome +
     a reproducibility manifest, and prints the H3 report.
 
     mode="final"  -> FINAL_N_BOOT draws, canonical outputs under data/processed.
@@ -3376,7 +3376,7 @@ def main(mode: str = "final", n_boot: Optional[int] = None) -> None:
     _PROC_DIR = proc_dir
 
     q_col, premium_col = FIAR_DEFINITION_COLS["CBO"]
-    print(f"Script started (mode={mode}, n_boot={n_boot}, spec={H4_PRIMARY_SPEC}, FIAR=CBO/{q_col}).")
+    print(f"Script started (mode={mode}, n_boot={n_boot}, spec={H3_PRIMARY_SPEC}, FIAR=CBO/{q_col}).")
     if mode == "smoke":
         print("  *** SMOKE MODE: reduced bootstrap, outputs -> data/processed/smoke, NOT valid for inference. ***")
 
@@ -3397,27 +3397,27 @@ def main(mode: str = "final", n_boot: Optional[int] = None) -> None:
     df["cluster"] = df["county5"]
 
     print(f"\n{'=' * 70}\nSteps 1-3 -- own-threshold H3 pipeline (CER/CDI/DII)\n{'=' * 70}")
-    results = run_h4_analysis(df, q_col, H4_PRIMARY_SPEC, n_boot, RANDOM_SEED, out_dir)
+    results = run_h3_analysis(df, q_col, H3_PRIMARY_SPEC, n_boot, RANDOM_SEED, out_dir)
 
-    summary = build_h4_summary(results, mode, n_boot, RANDOM_SEED)
-    summary_path = os.path.join(out_dir, THRESHOLD_H4_SUMMARY_FILENAME)
+    summary = build_h3_summary(results, mode, n_boot, RANDOM_SEED)
+    summary_path = os.path.join(out_dir, THRESHOLD_H3_SUMMARY_FILENAME)
     summary.to_csv(summary_path, index=False)
-    print(f"\nSaved {THRESHOLD_H4_SUMMARY_FILENAME} ({len(summary)} rows) to "
+    print(f"\nSaved {THRESHOLD_H3_SUMMARY_FILENAME} ({len(summary)} rows) to "
           f"{os.path.relpath(summary_path, base_dir)}")
 
-    print_h4_summary(results, q_col, mode, n_boot)
+    print_h3_summary(results, q_col, mode, n_boot)
 
     outputs = ([summary_path]
-               + [os.path.join(out_dir, THRESHOLD_H4_PANEL_TMPL.format(outcome=o))
-                  for o in H4_OUTCOMES if results[o]["estimation_ok"]]
+               + [os.path.join(out_dir, THRESHOLD_H3_PANEL_TMPL.format(outcome=o))
+                  for o in H3_OUTCOMES if results[o]["estimation_ok"]]
                + [os.path.join(out_dir, THRESHOLD_H3_BOOTSTRAP_TMPL.format(outcome=o))
-                  for o in H4_OUTCOMES if results[o]["estimation_ok"]])
+                  for o in H3_OUTCOMES if results[o]["estimation_ok"]])
     config = {
-        "mode": mode, "n_boot": n_boot, "seed": RANDOM_SEED, "spec": H4_PRIMARY_SPEC,
+        "mode": mode, "n_boot": n_boot, "seed": RANDOM_SEED, "spec": H3_PRIMARY_SPEC,
         "weighting": WEIGHTING, "fiar_definition": "CBO", "q_col": q_col,
         "baseline_year": BASELINE_YEAR, "outcome_years": list(OUTCOME_YEARS),
         "trim_fraction": TRIM_FRACTION, "min_regime_frac": MIN_REGIME_FRAC,
-        "grid_max_points": GRID_MAX_POINTS, "controls": CONTROL_COLS, "alpha": H4_ALPHA,
+        "grid_max_points": GRID_MAX_POINTS, "controls": CONTROL_COLS, "alpha": H3_ALPHA,
     }
     inputs = {
         "fiar_tract": os.path.join(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=BASELINE_YEAR)),
@@ -3425,11 +3425,11 @@ def main(mode: str = "final", n_boot: Optional[int] = None) -> None:
         "acs": os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=BASELINE_YEAR)),
     }
     warnings = [f"{o}: {results[o].get('estimation_error', '')}"
-                for o in H4_OUTCOMES if not results[o]["estimation_ok"]]
-    manifest_path = os.path.join(out_dir, THRESHOLD_H4_MANIFEST_FILENAME)
+                for o in H3_OUTCOMES if not results[o]["estimation_ok"]]
+    manifest_path = os.path.join(out_dir, THRESHOLD_H3_MANIFEST_FILENAME)
     write_run_manifest(manifest_path, base_dir, inputs, config, outputs,
                        time.perf_counter() - t0, warnings)
-    print(f"Saved {THRESHOLD_H4_MANIFEST_FILENAME} (runtime {time.perf_counter() - t0:.1f}s)")
+    print(f"Saved {THRESHOLD_H3_MANIFEST_FILENAME} (runtime {time.perf_counter() - t0:.1f}s)")
     print("\nScript finished.")
 
 

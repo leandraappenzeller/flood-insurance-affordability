@@ -1,8 +1,8 @@
 """
-tests/test_threshold_h4.py — Unit tests for the H4 analytical core of
+tests/test_threshold_h4.py — Unit tests for the H3 analytical core of
 src/10_SQ2_threshold.py
 =======================================================================
-Covers the pieces added for the H4 refactor (see the "H4 ANALYTICAL CORE"
+Covers the pieces added for the H3 refactor (see the "H3 ANALYTICAL CORE"
 section of the production module): the two-sided bootstrap slope-change test
 that re-searches tau per draw, the shape classifier, the six-category verdict,
 the weak-identification diagnostics, the readable-unit conversions, and the
@@ -24,7 +24,7 @@ import pytest
 _MODULE_PATH = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "10_SQ2_threshold.py"
 )
-_spec = importlib.util.spec_from_file_location("threshold_reg_h4", _MODULE_PATH)
+_spec = importlib.util.spec_from_file_location("threshold_reg_h3", _MODULE_PATH)
 assert _spec is not None and _spec.loader is not None
 tr = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(tr)
@@ -143,78 +143,78 @@ class TestAssignVerdict:
     # New signature (Task 1): (estimation_ok, existence_supported, slope_supported,
     #                          level_jump_supported, beta_diff, weak_identification_hard)
     def test_supported_requires_existence_slope_and_positive_diff(self):
-        v = tr.assign_h4_verdict(estimation_ok=True, existence_supported=True,
+        v = tr.assign_h3_verdict(estimation_ok=True, existence_supported=True,
                                  slope_supported=True, level_jump_supported=False,
                                  beta_diff=0.5, weak_identification_hard=False)
-        assert v == tr.H4_VERDICT_SUPPORTED
+        assert v == tr.H3_VERDICT_SUPPORTED
 
     def test_contradicted_when_diff_negative(self):
-        v = tr.assign_h4_verdict(True, True, True, False, beta_diff=-0.5,
+        v = tr.assign_h3_verdict(True, True, True, False, beta_diff=-0.5,
                                  weak_identification_hard=False)
-        assert v == tr.H4_VERDICT_CONTRADICTED
+        assert v == tr.H3_VERDICT_CONTRADICTED
 
     def test_no_slope_change_when_neither_supported(self):
-        v = tr.assign_h4_verdict(True, True, slope_supported=False, level_jump_supported=False,
+        v = tr.assign_h3_verdict(True, True, slope_supported=False, level_jump_supported=False,
                                  beta_diff=0.9, weak_identification_hard=False)
-        assert v == tr.H4_VERDICT_NO_SLOPE_CHANGE
+        assert v == tr.H3_VERDICT_NO_SLOPE_CHANGE
 
     def test_no_threshold_when_existence_fails(self):
-        v = tr.assign_h4_verdict(True, existence_supported=False, slope_supported=True,
+        v = tr.assign_h3_verdict(True, existence_supported=False, slope_supported=True,
                                  level_jump_supported=True, beta_diff=0.9,
                                  weak_identification_hard=False)
-        assert v == tr.H4_VERDICT_NO_THRESHOLD
+        assert v == tr.H3_VERDICT_NO_THRESHOLD
 
     def test_weak_overrides_slope_but_not_existence(self):
-        v = tr.assign_h4_verdict(True, True, True, True, beta_diff=0.9,
+        v = tr.assign_h3_verdict(True, True, True, True, beta_diff=0.9,
                                  weak_identification_hard=True)
-        assert v == tr.H4_VERDICT_WEAK
+        assert v == tr.H3_VERDICT_WEAK
 
     def test_insufficient_when_estimation_failed(self):
-        v = tr.assign_h4_verdict(estimation_ok=False, existence_supported=True,
+        v = tr.assign_h3_verdict(estimation_ok=False, existence_supported=True,
                                  slope_supported=True, level_jump_supported=True,
                                  beta_diff=0.9, weak_identification_hard=True)
-        assert v == tr.H4_VERDICT_INSUFFICIENT
+        assert v == tr.H3_VERDICT_INSUFFICIENT
 
     def test_direction_never_triggers_weak_downgrade(self):
         # A contradicted direction (diff<0) is category 2, NOT weak-id (Section 11).
-        v = tr.assign_h4_verdict(True, True, True, False, beta_diff=-2.0,
+        v = tr.assign_h3_verdict(True, True, True, False, beta_diff=-2.0,
                                  weak_identification_hard=False)
-        assert v == tr.H4_VERDICT_CONTRADICTED
+        assert v == tr.H3_VERDICT_CONTRADICTED
 
     # --- T5: level-only branch, and all six precedence branches ---
     def test_level_only_when_slope_not_supported_but_jump_is(self):
-        v = tr.assign_h4_verdict(True, True, slope_supported=False, level_jump_supported=True,
+        v = tr.assign_h3_verdict(True, True, slope_supported=False, level_jump_supported=True,
                                  beta_diff=0.9, weak_identification_hard=False)
         assert v == tr.H3_VERDICT_LEVEL_ONLY
 
     def test_slope_supported_beats_level_jump(self):
         # When both slope and level are supported, the slope verdict wins (precedence).
-        v = tr.assign_h4_verdict(True, True, slope_supported=True, level_jump_supported=True,
+        v = tr.assign_h3_verdict(True, True, slope_supported=True, level_jump_supported=True,
                                  beta_diff=0.9, weak_identification_hard=False)
-        assert v == tr.H4_VERDICT_SUPPORTED
+        assert v == tr.H3_VERDICT_SUPPORTED
 
     def test_level_only_requires_existence(self):
         # A level jump alone with existence NOT supported -> NO_THRESHOLD, never LEVEL_ONLY.
-        v = tr.assign_h4_verdict(True, existence_supported=False, slope_supported=False,
+        v = tr.assign_h3_verdict(True, existence_supported=False, slope_supported=False,
                                  level_jump_supported=True, beta_diff=0.9,
                                  weak_identification_hard=False)
-        assert v == tr.H4_VERDICT_NO_THRESHOLD
+        assert v == tr.H3_VERDICT_NO_THRESHOLD
 
     def test_level_only_requires_not_weak_hard(self):
         # Hard weak-id outranks a supported level jump.
-        v = tr.assign_h4_verdict(True, True, slope_supported=False, level_jump_supported=True,
+        v = tr.assign_h3_verdict(True, True, slope_supported=False, level_jump_supported=True,
                                  beta_diff=0.9, weak_identification_hard=True)
-        assert v == tr.H4_VERDICT_WEAK
+        assert v == tr.H3_VERDICT_WEAK
 
     def test_all_six_precedence_branches(self):
         # 1 insufficient, 2 no-threshold, 3 weak, 4 slope(up/down), 5 level-only, 6 neither.
-        assert tr.assign_h4_verdict(False, True, True, True, 1.0, True) == tr.H4_VERDICT_INSUFFICIENT
-        assert tr.assign_h4_verdict(True, False, True, True, 1.0, True) == tr.H4_VERDICT_NO_THRESHOLD
-        assert tr.assign_h4_verdict(True, True, True, True, 1.0, True) == tr.H4_VERDICT_WEAK
-        assert tr.assign_h4_verdict(True, True, True, False, 1.0, False) == tr.H4_VERDICT_SUPPORTED
-        assert tr.assign_h4_verdict(True, True, True, False, -1.0, False) == tr.H4_VERDICT_CONTRADICTED
-        assert tr.assign_h4_verdict(True, True, False, True, 1.0, False) == tr.H3_VERDICT_LEVEL_ONLY
-        assert tr.assign_h4_verdict(True, True, False, False, 1.0, False) == tr.H4_VERDICT_NO_SLOPE_CHANGE
+        assert tr.assign_h3_verdict(False, True, True, True, 1.0, True) == tr.H3_VERDICT_INSUFFICIENT
+        assert tr.assign_h3_verdict(True, False, True, True, 1.0, True) == tr.H3_VERDICT_NO_THRESHOLD
+        assert tr.assign_h3_verdict(True, True, True, True, 1.0, True) == tr.H3_VERDICT_WEAK
+        assert tr.assign_h3_verdict(True, True, True, False, 1.0, False) == tr.H3_VERDICT_SUPPORTED
+        assert tr.assign_h3_verdict(True, True, True, False, -1.0, False) == tr.H3_VERDICT_CONTRADICTED
+        assert tr.assign_h3_verdict(True, True, False, True, 1.0, False) == tr.H3_VERDICT_LEVEL_ONLY
+        assert tr.assign_h3_verdict(True, True, False, False, 1.0, False) == tr.H3_VERDICT_NO_SLOPE_CHANGE
 
 
 # =============================================================
@@ -476,14 +476,14 @@ class TestPlusOnePSignRegimes:
 # =============================================================
 # Summary schema (Section 9) + narrative consistency (Section 17.12)
 # =============================================================
-REQUIRED_H4_SUMMARY_COLUMNS = [
+REQUIRED_H3_SUMMARY_COLUMNS = [
     "outcome", "outcome_label", "sample_definition", "n_tracts", "n_counties",
     "tau_hat", "tau_ci_low_cluster", "tau_ci_high_cluster",
     "existence_p_raw", "existence_p_holm", "threshold_supported",
     "beta_below", "beta_above", "beta_difference",
     "beta_difference_ci_low", "beta_difference_ci_high",
     "slope_change_p_raw_two_sided", "slope_change_p_holm_two_sided", "slope_change_supported",
-    "shape_label", "outcome_h4_verdict", "n_below", "n_above",
+    "shape_label", "outcome_h3_verdict", "n_below", "n_above",
     "counties_below", "counties_above", "weak_identification_flag", "weak_identification_reason",
     "bootstrap_draws_requested", "bootstrap_draws_valid", "seed",
     "model_specification", "weighting", "fiar_definition",
@@ -500,7 +500,7 @@ def _fake_result(outcome, verdict, **over):
         beta_difference=3.7, beta_difference_ci_low=1.0, beta_difference_ci_high=6.0,
         slope_change_p_raw_two_sided=0.001, slope_change_p_holm_two_sided=0.002,
         slope_change_supported=True, shape_label="Upward slope shift: positive relationship becomes steeper",
-        outcome_h4_verdict=verdict, n_below=400, n_above=600, counties_below=50, counties_above=60,
+        outcome_h3_verdict=verdict, n_below=400, n_above=600, counties_below=50, counties_above=60,
         weak_identification_flag=False, weak_identification_reason="", bootstrap_draws_valid=2000,
     )
     base.update(over)
@@ -510,12 +510,12 @@ def _fake_result(outcome, verdict, **over):
 class TestSummarySchema:
     def test_all_required_columns_present(self):
         results = {
-            "CER": _fake_result("CER", tr.H4_VERDICT_SUPPORTED),
-            "CDI": _fake_result("CDI", tr.H4_VERDICT_NO_THRESHOLD, threshold_supported=False),
-            "DII": _fake_result("DII", tr.H4_VERDICT_NO_SLOPE_CHANGE, slope_change_supported=False),
+            "CER": _fake_result("CER", tr.H3_VERDICT_SUPPORTED),
+            "CDI": _fake_result("CDI", tr.H3_VERDICT_NO_THRESHOLD, threshold_supported=False),
+            "DII": _fake_result("DII", tr.H3_VERDICT_NO_SLOPE_CHANGE, slope_change_supported=False),
         }
-        df = tr.build_h4_summary(results, mode="final", n_boot=2000, seed=42)
-        for col in REQUIRED_H4_SUMMARY_COLUMNS:
+        df = tr.build_h3_summary(results, mode="final", n_boot=2000, seed=42)
+        for col in REQUIRED_H3_SUMMARY_COLUMNS:
             assert col in df.columns, f"missing required column {col}"
         assert len(df) == 3
         assert set(df["outcome"]) == {"CER", "CDI", "DII"}
@@ -523,15 +523,15 @@ class TestSummarySchema:
         assert df.loc[df.outcome == "CER", "tau_hat_pct"].iloc[0] == pytest.approx(1.2)
 
     def test_bootstrap_draws_recorded(self):
-        results = {o: _fake_result(o, tr.H4_VERDICT_SUPPORTED) for o in ("CER", "CDI", "DII")}
-        df = tr.build_h4_summary(results, mode="final", n_boot=2000, seed=7)
+        results = {o: _fake_result(o, tr.H3_VERDICT_SUPPORTED) for o in ("CER", "CDI", "DII")}
+        df = tr.build_h3_summary(results, mode="final", n_boot=2000, seed=7)
         assert (df["bootstrap_draws_requested"] == 2000).all()
         assert (df["seed"] == 7).all()
         assert (df["valid_for_inference"]).all()
 
     def test_smoke_mode_flagged_invalid(self):
-        results = {o: _fake_result(o, tr.H4_VERDICT_SUPPORTED) for o in ("CER", "CDI", "DII")}
-        df = tr.build_h4_summary(results, mode="smoke", n_boot=100, seed=7)
+        results = {o: _fake_result(o, tr.H3_VERDICT_SUPPORTED) for o in ("CER", "CDI", "DII")}
+        df = tr.build_h3_summary(results, mode="smoke", n_boot=100, seed=7)
         assert (~df["valid_for_inference"]).all()
         assert (df["run_mode"] == "smoke").all()
 
@@ -549,22 +549,22 @@ class TestNarrativeConsistency:
                 continue
             for p in [0.001, 0.20, float("nan")]:
                 shape = tr.classify_slope_shape(bb, ba, p)
-                slope_ok = np.isfinite(p) and p < tr.H4_ALPHA
-                verdict = tr.assign_h4_verdict(True, True, slope_ok, False, ba - bb, False)
-                if verdict == tr.H4_VERDICT_SUPPORTED:
+                slope_ok = np.isfinite(p) and p < tr.H3_ALPHA
+                verdict = tr.assign_h3_verdict(True, True, slope_ok, False, ba - bb, False)
+                if verdict == tr.H3_VERDICT_SUPPORTED:
                     assert (ba - bb) > 0 and slope_ok and shape.startswith("Upward")
-                elif verdict == tr.H4_VERDICT_CONTRADICTED:
+                elif verdict == tr.H3_VERDICT_CONTRADICTED:
                     assert (ba - bb) < 0 and slope_ok and shape.startswith("Downward")
-                elif verdict == tr.H4_VERDICT_NO_SLOPE_CHANGE:
+                elif verdict == tr.H3_VERDICT_NO_SLOPE_CHANGE:
                     assert (not slope_ok) and shape == "No statistically clear slope change"
 
     def test_unsupported_threshold_never_shows_supported_verdict(self):
         # If existence is not supported the verdict is NO_THRESHOLD regardless of
         # how large the slope difference looks (Section 11: separate issues).
-        v = tr.assign_h4_verdict(True, existence_supported=False, slope_supported=True,
+        v = tr.assign_h3_verdict(True, existence_supported=False, slope_supported=True,
                                  level_jump_supported=True, beta_diff=10.0,
                                  weak_identification_hard=False)
-        assert v == tr.H4_VERDICT_NO_THRESHOLD
+        assert v == tr.H3_VERDICT_NO_THRESHOLD
 
 
 # =============================================================
@@ -612,7 +612,7 @@ class TestSmokeRegression:
         import pandas as pd
         smoke_csv = os.path.join(
             os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-            "data", "processed", "smoke", "threshold_h4_summary.csv")
+            "data", "processed", "smoke", "threshold_h3_summary.csv")
         if not os.path.exists(smoke_csv):
             pytest.skip("smoke summary not built (run: python src/10_SQ2_threshold.py --mode smoke)")
         df = pd.read_csv(smoke_csv).set_index("outcome")

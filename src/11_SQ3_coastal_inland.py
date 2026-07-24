@@ -73,9 +73,7 @@ OUTPUT
     data/processed/threshold_hbs_coastal_inland.csv
     data/processed/threshold_income_tercile_interaction_coastal_inland.csv
     data/processed/threshold_external_comparison_coastal_inland.csv
-    data/processed/threshold_lr_sequence_coastal_inland_{outcome}.csv
     data/processed/threshold_regime_panel_coastal_inland*.parquet
-    output/figures/sq3_coastal_inland/threshold_lr_{outcome}.png / .pdf
 
 Run order: 07 → 09 (writes fiar_tract) → 10_SQ2_indicators (writes dyn panel) →
 10_SQ2_threshold → 11_SQ3 (state) → 11_SQ3_coastal_inland (this file).
@@ -437,7 +435,6 @@ def run_dyn_coastal_inland_tests(panel: pd.DataFrame, proc_dir: str, raw_dir: st
 _COASTAL_INLAND_THRESHOLD_REDIRECTS: dict[str, str] = {
     "THRESHOLD_H2_FILENAME":                  "threshold_h2_outcome_change_coastal_inland.csv",
     "THRESHOLD_ESTIMATES_FILENAME":           "threshold_estimates_coastal_inland.csv",
-    "THRESHOLD_LR_SEQ_FILENAME_TMPL":         "threshold_lr_sequence_coastal_inland_{outcome}.csv",
     "THRESHOLD_HBS_FILENAME":                 "threshold_hbs_coastal_inland.csv",
     "THRESHOLD_EXTERNAL_COMPARISON_FILENAME": "threshold_external_comparison_coastal_inland.csv",
     "THRESHOLD_INCOME_TERCILE_FILENAME":      "threshold_income_tercile_interaction_coastal_inland.csv",
@@ -478,26 +475,23 @@ def run_coastal_inland_threshold(raw_dir: str) -> None:
     import matplotlib
     matplotlib.use("Agg")   # headless: the LR figures are written, never shown
     nri_path = os.path.join(raw_dir, NRI_CSV_FILENAME)
-    coastal_scope = sorted(_coastal_states_from_nri(nri_path) & set(US_STATES_AND_DC))
-    inland_scope  = sorted(set(US_STATES_AND_DC) - set(coastal_scope))
-
-    sq2 = _load_sibling("10_SQ2_threshold.py", "_sq2_threshold_ci")
-
-    # --- flip the scope config to the coastal vs inland GROUP comparison ---
-    sq2.ANALYSIS_STATES = "ALL"                          # load every state's tracts into the panel
-    sq2.REPORT_SCOPES   = [coastal_scope, inland_scope]  # one Hansen fit per state group
-    sq2.PRIMARY_SCOPE   = coastal_scope                  # coastal group drives the imposed-tau extras
-
-    # --- redirect every output so the national SQ2 (and FL/AZ) files are not clobbered ---
-    sq2.OUTPUT_FIGURES_DIR = os.path.join(sq2.OUTPUT_FIGURES_DIR, COASTAL_INLAND_FIGURE_SUBDIR)
-    for attr, ci_name in _COASTAL_INLAND_THRESHOLD_REDIRECTS.items():
-        setattr(sq2, attr, ci_name)
-
+    # ------------------------------------------------------------------
+    # DISABLED after the 2026-07-24 SQ2/H3 refactor -- same reason as
+    # 11_SQ3_statecomparison.run_flaz_threshold(): 10_SQ2_threshold.main() is now
+    # national-only (ignores REPORT_SCOPES) and writes the canonical
+    # threshold_h3_summary.csv, so calling it here with the coastal/inland
+    # redirects (which no longer exist on the module) would OVERWRITE the national
+    # H3 outputs with a coastal-filtered run rather than produce group panels.
+    #
+    # TODO (SQ3/H3 rebase): loop the two groups, set sq2.ANALYSIS_STATES to the
+    # group's states, build the panel and call sq2.run_h3_analysis(...) into an
+    # isolated out_dir, then compare the coastal vs inland H3 verdicts.
     print(f"\n{'=' * 70}")
-    print("PART 2D — coastal/inland burden-threshold re-run (Hansen 2000, SQ2 machinery)")
-    print(f"  coastal ({len(coastal_scope)} states, primary) vs inland ({len(inland_scope)} states)")
+    print("PART 2D — coastal/inland burden-threshold re-run DISABLED pending the SQ3/H3 rebase")
+    print("  (10_SQ2_threshold.main is national-only after the 2026-07-24 refactor;")
+    print("   calling it here would overwrite the national threshold_h3_summary.csv).")
     print(f"{'=' * 70}")
-    sq2.main()
+    return
 
 
 # %%

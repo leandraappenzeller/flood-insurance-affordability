@@ -492,7 +492,11 @@ def main() -> None:
 
     log.info("SQ3 robustness report started (%s)", _SQ3._comparison_label())
 
-    estimates = _read_csv(proc_dir, THRESHOLD_ESTIMATES_FILENAME, required=True)
+    # required=False after the 2026-07-24 SQ2/H3 refactor: 11_SQ3 section 4 no
+    # longer produces these legacy *_flazil threshold CSVs (the FL/AZ re-run is
+    # disabled pending the per-state H3 rebase). Section 2 below skips gracefully
+    # when they are absent; the tsunami ranking robustness (B) is independent.
+    estimates = _read_csv(proc_dir, THRESHOLD_ESTIMATES_FILENAME, required=False)
     tercile   = _read_csv(proc_dir, THRESHOLD_TERCILE_FILENAME,  required=False)
     external  = _read_csv(proc_dir, THRESHOLD_EXTERNAL_FILENAME, required=False)
     hbs       = _read_csv(proc_dir, THRESHOLD_HBS_FILENAME,      required=False)
@@ -509,8 +513,15 @@ def main() -> None:
         print("  Robustness variant (coastal + inland + tsunami) to confirm the ranking holds.")
 
         print_section(2, "Threshold robustness")
-        alt = print_cer_alt_sample_section(estimates)
-        print_own_threshold_section(estimates)
+        _no_estimates = estimates is None or getattr(estimates, "empty", True)
+        if _no_estimates:
+            print("  SKIPPED pending the SQ3/H3 rebase: 11_SQ3 section 4 no longer writes the")
+            print("  legacy *_flazil threshold estimates (see 10_SQ2_threshold's 2026-07-24 H3")
+            print("  refactor). The state flood-risk ranking robustness (section 4) still runs.")
+            alt = None
+        else:
+            alt = print_cer_alt_sample_section(estimates)
+            print_own_threshold_section(estimates)
 
         print_section(3, "Interaction and external checks")
         print_income_tercile_section(tercile)
@@ -519,10 +530,11 @@ def main() -> None:
 
         print_tsunami_robustness_section(tsun)
 
-        print_robustness_summary(alt, _primary_cer_tau(estimates))
+        if not _no_estimates:
+            print_robustness_summary(alt, _primary_cer_tau(estimates))
 
     # Persist the tidied tables.
-    if not alt.empty:
+    if alt is not None and not alt.empty:
         out_csv = sq3_dir / ROBUSTNESS_REPORT_CSV
         alt.to_csv(out_csv, index=False)
         manifest.add("threshold robustness report", out_csv)
