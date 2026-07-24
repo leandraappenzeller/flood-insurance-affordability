@@ -2,22 +2,24 @@
 10_SQ2_threshold.PY — SQ2 / H3: national FIAR burden-threshold estimation
 ==========================================================================
 NATIONAL scope, CBO FIAR only. For EACH coverage outcome (CER / CDI / DII)
-independently, this estimates whether an empirically identifiable FIAR threshold
-exists, where it sits, and whether the FIAR->outcome slope changes across it --
-the three questions of hypothesis H3. The FL/AZ re-runs live in
-11_SQ3_statecomparison.py; every spec / weighting / functional-form / imposed-tau
-robustness re-run lives in 10b_SQ2_robustness.py.
+independently, main() estimates whether an empirically identifiable FIAR threshold
+exists, where it sits, whether the FIAR->outcome SLOPE changes across it, and
+whether the outcome LEVEL jumps at it -- the questions of hypothesis H3. This
+docstring describes exactly what main() runs; every robustness re-run and the SQ3
+FL/AZ re-run are DEFERRED to the sibling scripts named at the bottom.
 
 INPUT:  data/processed/fiar_tract_{YEAR}.parquet      (09_SQ1_national.py — FIAR calc)
         data/processed/nfip_sfh_analysis.parquet      (03_nfip_filters_applied.py)
         data/processed/acs_analysis_{BASELINE_YEAR}.parquet (06_acs_filters_applied.py)
 OUTPUT: data/processed/threshold_h3_summary.csv       (one thesis-ready row per
-            outcome: existence p raw + Holm, tau_hat + 95% cluster CI, below/above
-            slopes, two-sided Delta-beta test + CI, shape, H3 verdict, weak-id;
-            plus human-readable %/pp companion columns)
+            outcome: existence p raw + Holm, tau_hat + 95% county-block CI,
+            below/above slopes + two-sided Delta-beta test/CI, level jump +
+            two-sided test/CI (Step 4a), shape, H3 verdict, weak-id + bootstrap
+            diagnostics; plus human-readable %/pp companion columns)
         data/processed/threshold_h3_panel_{CER,CDI,DII}.parquet  (per-tract FIAR /
-            outcome / fitted + regime coefficients -- feeds 13_figures.py's
-            three-panel H3 figure)
+            outcome / fitted + regime coefficients -- feeds 13_figures.py)
+        data/processed/threshold_h3_bootstrap_{CER,CDI,DII}.parquet  (per-draw
+            tau / beta_diff / level_jump distribution -- feeds 13_figures.py)
         data/processed/threshold_h3_manifest.json      (reproducibility manifest)
     Smoke mode (--mode smoke) writes the same names under data/processed/smoke/
     and flags them NOT valid for inference; final mode (--mode final) writes the
@@ -30,20 +32,27 @@ UPWARD -- most clearly in market exit (CER), confirmatorily in coverage reductio
 constraint. The formal analysis does not presume H3; it lets the data support,
 contradict, or fail to identify it.
 
-For each outcome, in order:
-  Step 1  EXISTENCE -- does a threshold exist at all? County-cluster bootstrap
+For each outcome, in order (run_h3_analysis -> estimate_outcome_h3):
+  Step 1  EXISTENCE  -- does a threshold exist at all? County-cluster bootstrap
           existence test (Davies problem: tau unidentified under H0), plus-one
-          p-value, Holm across CER/CDI/DII.
-  Step 2  LOCATION  -- tau_hat = argmin SSE(gamma) on a trimmed grid, with a 95%
-          county-block bootstrap confidence interval.
-  Step 3  SLOPE     -- ONE TWO-SIDED test of Delta-beta = beta_above - beta_below
-          (H0: Delta-beta = 0), so an upward OR downward shift can be supported.
-          The county bootstrap RE-SEARCHES tau in every draw, so threshold-
-          estimation uncertainty propagates into the slope inference (the
-          conditional "as-if tau known" test is kept only as a documented
-          technical value). Holm across the outcomes that pass Step 1. The sign is
-          read only AFTER the two-sided test (classify_slope_shape); the verdict is
-          one of six fixed categories (assign_h3_verdict).
+          p-value, Holm across CER/CDI/DII (Family 1). The existence test is a
+          JOINT test of the intercept shift AND the FIAR-slope shift; Steps 4a/4b
+          decompose it.
+  Step 2  LOCATION   -- tau_hat = argmin SSE(gamma) on a trimmed grid, with a 95%
+          COUNTY-BLOCK bootstrap confidence interval.
+  Step 4a LEVEL JUMP -- delta = (alpha2-alpha1) + (beta2-beta1)*tau at the
+          threshold; TWO-SIDED plus-one test, Holm within its OWN family
+          (Family 3). A level shift alone is NOT support for H3.
+  Step 4b SLOPE      -- ONE TWO-SIDED test of Delta-beta = beta_above-beta_below
+          (H0: 0), so an upward OR downward shift can be supported; Holm within
+          its OWN family (Family 2). The county bootstrap RE-SEARCHES tau in every
+          draw, so threshold-estimation uncertainty propagates into 4a and 4b (the
+          conditional "as-if tau known" cluster-normal test, slope_inference(), is
+          kept only as a documented technical value). Families 1/2/3 are SEPARATE
+          -- the six tests are never pooled. The sign is read only AFTER the
+          two-sided test (classify_slope_shape); the verdict is one of six fixed
+          categories (assign_h3_verdict), with weak-identification and
+          bootstrap-multimodality diagnostics.
 
 PRE-REGISTRATION NOTE (level-jump test / Step 4a): The level-jump test (Step 4a)
 was added on 2026-07-24, after the first final run. It is a decomposition of the
@@ -57,158 +66,53 @@ the intercept and the FIAR slope switch at tau while the four controls
 (homeownership, poverty, SFHA share, pre-FIRM share) keep ONE common coefficient
 across regimes -- so existence and the slope test concern the FIAR slope
 specifically, not a control-coefficient jump. Each outcome gets its OWN estimated
-threshold (CER's tau is NOT imposed on CDI/DII). Weighting is policy-weighted WLS.
-The one-sided slope test, the CER-imposed-tau design and Hansen's fully-switching
-spec were the pre-registered 2026-07-06 headline; they are RETAINED AS ROBUSTNESS
-in 10b_SQ2_robustness.py (superseded for the primary on 2026-07-24 with Leandra +
-Bresch). A documented one-sided conditional p stays in the summary for the
-pre-registration trail. The H2 year-change test also lives in 10b.
+threshold (CER's tau is NOT imposed on CDI/DII). Weighting is policy-weighted WLS,
+clustering is county5. A documented one-sided conditional p stays in the summary
+for the pre-registration trail (the one-sided slope test, the CER-imposed-tau
+design and Hansen's fully-switching spec were the pre-registered 2026-07-06
+headline, superseded for the primary on 2026-07-24 with Leandra + Bresch).
 
-Method (Hansen, B.E. (2000), "Sample Splitting and Threshold Estimation",
-Econometrica 68(3), 575-603) -- two distinct procedures, not to be conflated:
+METHOD (Hansen, B.E. (2000), "Sample Splitting and Threshold Estimation",
+Econometrica 68(3), 575-603, and Hansen (1996) for the existence test). Estimation
+is by concentration (Section 2): for each candidate gamma on a trimmed grid, fit
+the two-regime WLS and record SSE; tau_hat = argmin SSE(gamma). Existence is
+Hansen (1996)'s sup-F together with a cluster-robust sup-LM bootstrap. The location
+CI (Step 2) and the level/slope tests (Steps 4a/4b) come from a COUNTY-BLOCK
+bootstrap; slope_inference()'s as-if-gamma-known cluster-normal test (Lemma A.12)
+is retained only as a documented conditional value. (Hansen's own LR-inversion CI
+and its eta_hat^2 scaling are NOT on this primary path -- see
+docs/10_dead_code_report.md.) Every statistical function carries a PROVENANCE
+header giving its exact Hansen source -- as-published / generalised / own addition
+-- and any deviation; the R source is in hansen/. The two systematic departures
+from his distributed code are policy-weighted WLS (he is unweighted OLS) and
+cluster-robust inference for the county-level spatial correlation his cross-country
+application does not have.
 
-  - Threshold EXISTENCE test (does a threshold exist at all; gamma is
-    unidentified under the null, the Davies problem): Hansen (1996)'s sup-F
-    bootstrap. Hansen (2000) USES this test in his application (p.587); he
-    does not contribute it.
-  - Threshold CONFIDENCE INTERVAL (where does it sit, given one exists):
-    Hansen (2000)'s own contribution -- LR-statistic inversion (Section 3),
-    heteroskedasticity-robust via the eta_hat^2 scaling (Section 3.4), 95%
-    critical value c=7.35 (Table I).
+WHAT main() RUNS, in order:
+  A  build_base_panel()   -- fiar_tract_{BASELINE_YEAR} tracts (national); supplies
+        the threshold variable q = FIAR_median and the regression weight
+        w = n_policies. Attrition logged; the both-years intersection is reported
+        as a diagnostic only (not a filter).
+  B  assemble_outcomes()  -- CER (extensive margin; a full-exit tract with zero
+        later-year policies gets CER=1 and is KEPT), CDI/DII (intensive margin,
+        conditional on survival) built straight from nfip_sfh_analysis.parquet on
+        07's raw censusTract keys (not 08's area allocation, which would desync the
+        outcome denominators from the FIAR weight). flag_regeocoding_risk() marks
+        CER swings a county absorbs internally.
+  C  build_controls()     -- homeownership + poverty from acs_analysis_{BASELINE_
+        YEAR}; SFHA + pre-FIRM shares from Step B's NFIP aggregate.
+  D  run_h3_analysis() -> estimate_outcome_h3() per outcome: the four steps above,
+        Families 1/2/3 (Holm), shape + verdict, weak-id/bootstrap diagnostics.
+        Writes the per-outcome panel and bootstrap parquets.
+  E  build_h3_summary() writes threshold_h3_summary.csv; print_h3_summary() prints
+        the report; write_run_manifest() writes the manifest.
 
-Estimation is by concentration (Section 2): for each candidate gamma on a
-trimmed grid, fit the two-regime regression by (weighted) least squares and
-record its SSE; tau_hat = argmin SSE(gamma). Slope inference at tau_hat uses
-conventional cluster-robust covariance, justified by Hansen's Lemma A.12
-(slopes are asymptotically normal "as if gamma were known").
-
-Deviations from Hansen's own distributed code (thr_est.R/thr_test.R/
-thr_het.R/growth.R, kept in hansen/ for reference) -- verified directly
-against his R source, not from memory:
-  - Specification: Hansen's own code (growth.R) always lets ALL
-    coefficients -- intercept, the threshold-variable slope, and every
-    control -- switch between regimes (two fully independent regressions
-    per regime). The H3 PRIMARY spec is instead the PARTIAL-switching
-    "switching_intercept" (H3_PRIMARY_SPEC == SPEC_DEFAULT): only the
-    intercept and the FIAR slope switch; the four controls (homeownership,
-    poverty, SFHA share, pre-FIRM share) share one common coefficient across
-    both regimes. This is deliberate for a slope-change hypothesis -- it keeps
-    the existence and slope tests about the FIAR slope specifically, not a
-    control-coefficient jump, and economises on degrees of freedom. Hansen's
-    exact fully-switching model (spec="fully_switching", whose stacked regime-
-    interacted design has block-diagonal normal equations algebraically
-    identical to his two per-regime fits) and the more restrictive
-    "common_intercept" are run as ROBUSTNESS specs in 10b_SQ2_robustness.py.
-  - Clustering: Hansen's code has no cluster-robust option at all -- his
-    cross-country growth application has no analogous spatial-correlation
-    structure. His heteroskedasticity-robust sandwich statistic (thr_het.R,
-    a sup-LM score test with a per-observation/HC0 "meat") is generalised
-    here to a CLUSTER-robust sandwich (existence_test()'s supLM, and
-    cluster_robust_vcov() for slope inference -- the latter with a CR1
-    small-sample factor his HC0 omits), since this data has county-level
-    spatial correlation his does not. Relatedly, a whole extra confidence
-    object with no Hansen analogue is added: a county-block bootstrap CI for
-    tau_hat itself (cluster_bootstrap_tau_ci()), reported alongside -- not
-    replacing -- his LR-inversion interval, since c=7.35 assumes
-    independence and is anti-conservative under this clustering. All of this
-    is an extension beyond his framework, not a correction of it.
-  - Slope confidence philosophy: Hansen's distributed thr_est.R widens the
-    per-regime beta confidence REGIONS for threshold uncertainty via a
-    two-step union over the gamma-confidence set (his lr2 loop). This script
-    does NOT port that construction. The PRIMARY H3 slope test instead
-    RE-SEARCHES tau in every county bootstrap draw (bootstrap_threshold_and_slope),
-    so threshold-estimation uncertainty propagates into the two-sided Delta-beta
-    inference directly. slope_inference()'s as-if-gamma-known cluster-normal test
-    (Lemma A.12) is retained only as a documented conditional value. A deliberate
-    scope choice -- the H3 question is a two-sided slope-change test, not a set of
-    per-coefficient CIs -- not an omission of his method.
-  - Weighting: Hansen's code is entirely unweighted OLS. This script uses
-    policy-weighted WLS (weight = n_policies) as the primary mode; unweighted
-    OLS is offered only as a robustness check (WEIGHTING="none"). The
-    weighting also propagates into the eta_hat^2 computation
-    (estimate_eta_hat_sq()), which his original leaves entirely unweighted --
-    though NOT by weighting the quadratic regression itself: that regression
-    stays UNWEIGHTED OLS, with the weights pre-embedded in its inputs
-    (r1 = w*diff^2, r2 = w^2*diff^2*resid^2), the sqrt(w)-scaled "tilde"
-    transform under which the WLS model is OLS-equivalent (see that
-    function's docstring). Also weight-driven: the trimming and grid below
-    operate on the POLICY-WEIGHTED q distribution and weighted regime mass,
-    where Hansen trims on an unweighted observation count (thr_test.R's cqq).
-  - Performance / grid: Hansen's code updates the SSE/sandwich accumulators
-    incrementally in a single sorted pass (O(n) total) rather than refitting
-    from scratch at every grid point, for both his homoskedastic (thr_test.R)
-    and heteroskedastic (thr_het.R) statistics. This script ports the same
-    idea to both: the homoskedastic grid search/supF use a generalised,
-    FWL-derived version of his SSE concentration trick (_prepare_incremental_
-    concentration()/_incremental_sse_sequence()) that also covers partial-
-    switching specs, not just his own fully_switching case; supLM uses its
-    own cluster-robust generalisation (_cumulative_low_regime_sums()), since
-    a cluster-level accumulator has no equivalent in his per-observation code.
-    One APPROXIMATION this introduces that Hansen does not make: he searches
-    every unique q value in the trimmed range; build_threshold_grid() caps
-    the candidate grid at GRID_MAX_POINTS (300) evenly-spaced weighted
-    quantiles when more unique values than that fall in range. This bites on
-    the large samples (e.g. NATIONAL, n~36,500 tracts have far more than 300
-    distinct FIAR values), so tau_hat there is the argmin over a 300-point
-    quantile grid, not over the full support -- a fine-grained approximation,
-    but an intentional departure from his exhaustive search.
-  - eta_hat^2 method: Hansen offers two estimators for the heteroskedastic
-    local-variance correction -- "nonpar=1" (quadratic regression) and his
-    actual default, "nonpar=2" (Epanechnikov kernel with an automatic,
-    plug-in bandwidth). estimate_eta_hat_sq() implements only nonpar=1, a
-    documented simplification, not his default method.
-
-Steps
------
-  A  build_base_panel()
-     Tracts in fiar_tract_{BASELINE_YEAR}.parquet restricted to
-     ANALYSIS_STATES. This is the analysis universe: it supplies the
-     threshold variable q = FIAR_median, the regression weight
-     w = n_policies (baseline year), and the B19001 brackets used by HBS.
-     Logged via AttritionLog. Also reports (diagnostic only, not a filter)
-     the size of the strict both-years-survive intersection with
-     fiar_tract_{OUTCOME_YEARS[1]}.parquet, for comparison.
-
-  B  aggregate_outcome_year() + assemble_outcomes()
-     Tract-level coverage/deductible/SFHA/pre-FIRM aggregates straight from
-     nfip_sfh_analysis.parquet (same in-force filter as 07_fiar.py), for
-     BASELINE_YEAR and OUTCOME_YEARS[1]. CER is built as
-     (n_0 - n_1)/n_0 with n_1 LEFT-JOINED from the later year so a tract with
-     ZERO later-year policies (full market exit) gets CER=1.0, not dropped.
-     CDI (headline = total building+contents coverage decline, matching 08's
-     COVERAGE_SCOPE="total"; CDI_building and CDI_ratio are sensitivities) and
-     DII are conditional on survival (n_1 > 0); the selection this implies is
-     reported explicitly. Outcomes are aggregated on 07's raw-censusTract keys
-     (NOT 08's 2010->2020 area allocation, which would desync the outcome
-     denominators from the FIAR weight -- see assemble_outcomes()). A re-
-     geocoding safeguard sample for CER flags tracts whose large swing is offset
-     by an opposite swing elsewhere in the same county (flag_regeocoding_risk()).
-
-  C  build_controls()
-     Homeownership rate and poverty rate from acs_analysis_{BASELINE_YEAR}
-     (B25003, B17001 -- not present in fiar_tract_*.parquet, loaded
-     separately); SFHA share and pre-FIRM share from Step B's baseline-year
-     NFIP aggregate.
-
-  D  Hansen (2000)/(1996) core (fit_regime_wls, build_threshold_grid,
-     estimate_threshold, cluster_robust_vcov, slope_inference,
-     existence_test, lr_sequence_and_ci, estimate_eta_hat_sq,
-     run_hansen_analysis orchestrator)
-     See module docstring above and each function's own docstring.
-
-  E  compute_hbs()
-     Household Burden Share at tau_hat: Y* = median_premium / tau_hat
-     (median_premium, NOT mean_premium -- matches the premium definition
-     tau_hat was estimated on, FIAR_median = median_premium/income).
-
-  F  Robustness/extensions battery (Section 6 of the brief): pre-FIRM
-     exclusion, external percentile comparison, income-tercile interaction,
-     2022 placebo (deferred -- no 2022 ACS vintage in data/raw), weighting
-     robustness (OLS). Per-state/national tau (originally this section's
-     "state-stratified" item) is now a first-class Step D output, governed
-     by REPORT_SCOPES -- see the CONFIRM block.
-
-  G  Figures + outputs + "H3 SUMMARY" block.
+DEFERRED to sibling scripts (NOT run here):
+  10b_SQ2_robustness.py -- every robustness re-run: Choi FIAR, the fully-switching
+      and common-intercept specs, CER-imposed-tau, unweighted OLS, pre-FIRM and
+      building-only variants, the HBS translation, the income-tercile interaction,
+      the external-percentile comparison, and the H2 year-change test.
+  11_SQ3_statecomparison.py -- the FL/AZ per-state re-run (SQ3).
 
 Limitation carried over from 07_fiar.py: the redacted NFIP data carry no
 stable property identifier (mid-year renewals/cancellations create the same
