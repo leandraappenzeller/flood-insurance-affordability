@@ -568,6 +568,49 @@ class TestNarrativeConsistency:
 
 
 # =============================================================
+# Control-exclusion decomposition (Item 1): join miss vs suppression
+# =============================================================
+class TestControlExclusionDecomposition:
+    def _df(self):
+        import pandas as pd
+        # 3 clean, 2 ACS join misses (all ACS raw NaN), 1 present-but-suppressed
+        # (row present -> tenure_total=0 so homeownership_rate = NaN via 0/0).
+        rows = []
+        for i in range(3):  # clean
+            rows.append(dict(homeownership_rate=0.6, poverty_rate=0.1, sfha_share=0.5,
+                             prefirm_share=0.2, tenure_total=100.0, owner_occupied=60.0,
+                             poverty_total=100.0, below_poverty=10.0))
+        for i in range(2):  # join miss: no ACS row -> all raw NaN, rates NaN
+            rows.append(dict(homeownership_rate=np.nan, poverty_rate=np.nan, sfha_share=0.5,
+                             prefirm_share=0.2, tenure_total=np.nan, owner_occupied=np.nan,
+                             poverty_total=np.nan, below_poverty=np.nan))
+        # present-but-suppressed: ACS row present (denominator 0) -> rate NaN
+        rows.append(dict(homeownership_rate=np.nan, poverty_rate=np.nan, sfha_share=0.5,
+                         prefirm_share=0.2, tenure_total=0.0, owner_occupied=0.0,
+                         poverty_total=100.0, below_poverty=10.0))
+        return pd.DataFrame(rows)
+
+    def test_classifies_join_miss_vs_suppression(self):
+        out = tr._report_control_exclusions(self._df())
+        assert out["n_tracts"] == 6
+        assert out["n_missing_any_control"] == 3
+        assert out["acs_control_missing"] == 3
+        assert out["acs_join_miss"] == 2
+        assert out["acs_present_but_missing"] == 1  # NOT labelled a join miss
+        assert out["per_variable_missing"]["homeownership_rate"] == 3
+        assert out["per_variable_missing"]["sfha_share"] == 0
+
+    def test_no_missing_returns_zero(self):
+        import pandas as pd
+        df = pd.DataFrame([dict(homeownership_rate=0.6, poverty_rate=0.1, sfha_share=0.5,
+                                prefirm_share=0.2, tenure_total=100.0, owner_occupied=60.0,
+                                poverty_total=100.0, below_poverty=10.0)])
+        out = tr._report_control_exclusions(df)
+        assert out["n_missing_any_control"] == 0
+        assert out["acs_join_miss"] == 0
+
+
+# =============================================================
 # Realised sample descriptions (Task 3)
 # =============================================================
 class TestSampleDefinition:

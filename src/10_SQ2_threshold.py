@@ -6,7 +6,7 @@ independently, main() estimates whether an empirically identifiable FIAR thresho
 exists, where it sits, whether the FIAR->outcome SLOPE changes across it, and
 whether the outcome LEVEL jumps at it -- the questions of hypothesis H3. This
 docstring describes exactly what main() runs; every robustness re-run and the SQ3
-FL/AZ re-run are DEFERRED to the sibling scripts named at the bottom.
+FL/AZ/IL re-run are DEFERRED to the sibling scripts named at the bottom.
 
 INPUT:  data/processed/fiar_tract_{YEAR}.parquet      (09_SQ1_national.py — FIAR calc)
         data/processed/nfip_sfh_analysis.parquet      (03_nfip_filters_applied.py)
@@ -112,7 +112,7 @@ DEFERRED to sibling scripts (NOT run here):
       and common-intercept specs, CER-imposed-tau, unweighted OLS, pre-FIRM and
       building-only variants, the HBS translation, the income-tercile interaction,
       the external-percentile comparison, and the H2 year-change test.
-  11_SQ3_statecomparison.py -- the FL/AZ per-state re-run (SQ3).
+  11_SQ3_statecomparison.py -- the FL/AZ/IL per-state re-run (SQ3).
 
 Limitation carried over from 07_fiar.py: the redacted NFIP data carry no
 stable property identifier (mid-year renewals/cancellations create the same
@@ -160,7 +160,7 @@ ANALYSIS_STATES: Union[str, List[str]] = "ALL"   # which states' tracts get load
 # Every state named here must also be covered by ANALYSIS_STATES (checked
 # at runtime by _validate_scopes()); "EACH_STATE" is exempted, since its
 # membership is only known once the panel is actually loaded.
-REPORT_SCOPES: List[Union[str, List[str]]] = ["NATIONAL"]   # SQ2 = national only; FL/AZ -> 11_SQ3_statecomparison.py
+REPORT_SCOPES: List[Union[str, List[str]]] = ["NATIONAL"]   # SQ2 = national only; FL/AZ/IL -> 11_SQ3_statecomparison.py
 
 # Which REPORT_SCOPES entry drives the rest of the pipeline: its tau_hat is
 # imposed on CDI/DII (Section 4.6), and it determines the Holm correction,
@@ -1942,11 +1942,58 @@ def build_controls(df: pd.DataFrame, proc_dir: str) -> pd.DataFrame:
     df["homeownership_rate"] = df["owner_occupied"] / df["tenure_total"]
     df["poverty_rate"] = df["below_poverty"] / df["poverty_total"]
 
-    n_missing = int(df[CONTROL_COLS].isna().any(axis=1).sum())
-    if n_missing:
-        print(f"  NOTE: {n_missing:,} tracts have a missing control value "
-              f"(ACS suppression) -- dropped at outcome-analysis time, not here.")
+    _report_control_exclusions(df)
     return df
+
+
+# ACS raw columns that a control filter's exclusions are diagnosed against. A
+# left-merged tract that never matched the ACS extract has ALL of these NaN
+# (a join miss); a matched-but-suppressed tract has the row but a NaN value.
+_ACS_RAW_COLS: List[str] = ["tenure_total", "owner_occupied", "poverty_total", "below_poverty"]
+
+
+def _report_control_exclusions(df: pd.DataFrame) -> dict[str, Any]:
+    """
+    Evidence-based decomposition of the tracts a later per-outcome
+    drop_incomplete() will exclude for a missing control -- by MISSING VARIABLE
+    and by MECHANISM (Item 1). Replaces the previous blanket "ACS suppression"
+    note, which the data does not support: in this run all missing controls are
+    ACS JOIN MISSES (fips11 absent from the baseline ACS tenure/poverty extract),
+    a tract-universe/vintage mismatch, not value suppression. Prints the
+    breakdown and returns it (for tests / machine-readable reuse).
+    """
+    n = len(df)
+    finite = np.isfinite(df[CONTROL_COLS].to_numpy(dtype=float))
+    missing_any = ~finite.all(axis=1)
+    per_var = {c: int((~np.isfinite(df[c].to_numpy(dtype=float))).sum()) for c in CONTROL_COLS}
+    # ACS-derived controls (homeownership, poverty) vs NFIP-derived (sfha, prefirm)
+    acs_absent = df[_ACS_RAW_COLS].isna().all(axis=1).to_numpy()   # never matched the ACS extract
+    acs_ctrl_missing = (~np.isfinite(df["homeownership_rate"].to_numpy(dtype=float))
+                        | ~np.isfinite(df["poverty_rate"].to_numpy(dtype=float)))
+    join_miss = int((acs_ctrl_missing & acs_absent).sum())
+    present_but_missing = int((acs_ctrl_missing & ~acs_absent).sum())
+    out = {
+        "n_tracts": n, "n_missing_any_control": int(missing_any.sum()),
+        "per_variable_missing": per_var,
+        "acs_control_missing": int(acs_ctrl_missing.sum()),
+        "acs_join_miss": join_miss,
+        "acs_present_but_missing": present_but_missing,
+    }
+    if out["n_missing_any_control"]:
+        print(f"  Control completeness: {out['n_missing_any_control']:,} of {n:,} tracts miss >=1 "
+              f"control (excluded by the per-outcome drop_incomplete, not here). By variable:")
+        for c in CONTROL_COLS:
+            src = "ACS B25003/B17001" if c in ("homeownership_rate", "poverty_rate") else "NFIP baseline aggregate"
+            print(f"     {c:20s} missing: {per_var[c]:>6,}   ({src})")
+        print(f"     ACS-control missing = {out['acs_control_missing']:,} tracts: "
+              f"{join_miss:,} are ACS JOIN MISSES (fips11 absent from the {BASELINE_YEAR} ACS "
+              f"tenure/poverty extract), {present_but_missing:,} are present-but-suppressed / "
+              f"zero-denominator.")
+        if join_miss and not present_but_missing:
+            print(f"     -> ALL are join misses: tracts in the FIAR panel (income rescued by "
+                  f"07_fiar's crosswalk) but absent from the ACS tract universe -- a VINTAGE/"
+                  f"UNIVERSE mismatch, NOT value suppression. See docs/10_cer_exclusion_audit.md.")
+    return out
 
 
 def drop_incomplete(df: pd.DataFrame, cols: List[str], label: str, attrition_log: AttritionLog) -> pd.DataFrame:
