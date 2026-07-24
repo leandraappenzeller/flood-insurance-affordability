@@ -746,6 +746,75 @@ class TestSampleDefinition:
 
 
 # =============================================================
+# Bootstrap p-value calibration (Item 3)
+# =============================================================
+class TestCenteredBootstrapP:
+    def test_formula_no_spread_is_significant(self):
+        # All draws equal the estimate (no resampling spread): the estimate is very
+        # unlikely under the recentred null -> smallest possible p.
+        draws = np.full(200, 2.0)
+        p = tr._centered_bootstrap_p(draws, estimate_hat=2.0)
+        assert p == pytest.approx(1.0 / (1 + 200))
+
+    def test_formula_estimate_zero_is_p_one(self):
+        # est_hat == 0: |draw - 0| >= 0 is always true -> p == 1 (cannot reject a
+        # null-valued estimate).
+        rng = np.random.default_rng(0)
+        draws = rng.normal(0.0, 1.0, 500)
+        assert tr._centered_bootstrap_p(draws, 0.0) == pytest.approx(1.0)
+
+    def test_formula_valid_probability(self):
+        rng = np.random.default_rng(1)
+        for est in (-3.0, 0.5, 4.0):
+            draws = rng.normal(est, 1.0, 400)     # bootstrap centred on est
+            p = tr._centered_bootstrap_p(draws, est)
+            assert 0.0 < p <= 1.0
+
+    def test_empty_or_nan_estimate_is_nan(self):
+        assert np.isnan(tr._centered_bootstrap_p(np.array([]), 1.0))
+        assert np.isnan(tr._centered_bootstrap_p(np.array([1.0, 2.0]), float("nan")))
+
+    def test_null_calibration_neither_method_over_rejects(self):
+        # Small, deterministic null (no-threshold DGP with county-correlated errors).
+        # A well-calibrated two-sided test rejects ~0.05; the full study
+        # (docs/10_bootstrap_p_calibration.md) finds BOTH methods conservative.
+        # Here we only guard against gross OVER-rejection (a broken null test).
+        rng = np.random.default_rng(4242)
+        N, N_CL, N_BOOT, SIMS = 400, 20, 40, 15
+        rej_plusone = rej_centered = 0
+        valid = 0
+        for _ in range(SIMS):
+            q = rng.uniform(0.001, 0.03, N)
+            cl = np.array([f"c{i % N_CL:02d}" for i in range(N)])
+            _, inv = np.unique(cl, return_inverse=True)
+            u = rng.normal(0, 0.7, inv.max() + 1)[inv]
+            y = 0.5 * q + u + rng.normal(0, 1.0, N)   # NO threshold
+            X = np.empty((N, 0)); w = np.ones(N)
+            grid = tr.build_threshold_grid(q, w, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
+            if len(grid) == 0:
+                continue
+            tau, _, fit = tr.estimate_threshold(y, q, X, w, grid, "switching_intercept")
+            vcov, _ = tr.cluster_robust_vcov(fit["Z"], fit["resid"], w, cl)
+            cond = tr.slope_inference(fit, vcov, tau, "switching_intercept")
+            boot = tr.bootstrap_threshold_and_slope(
+                y, q, X, w, cl, "switching_intercept", tr.TRIM_FRACTION,
+                tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS, N_BOOT,
+                seed=int(rng.integers(1, 2**31 - 1)))
+            if boot["n_valid"] == 0:
+                continue
+            valid += 1
+            p_plus = boot["beta_diff_p_two_sided"]
+            p_cent = tr._centered_bootstrap_p(boot["diffs"], cond["beta_diff"])
+            assert 0.0 < p_plus <= 1.0 and 0.0 < p_cent <= 1.0
+            rej_plusone += int(p_plus < 0.05)
+            rej_centered += int(p_cent < 0.05)
+        assert valid >= 10
+        # Guard: neither method grossly over-rejects under the null (nominal 0.05).
+        assert rej_plusone / valid <= 0.25
+        assert rej_centered / valid <= 0.25
+
+
+# =============================================================
 # Regression guard (Task 1 / T6)
 # -------------------------------------------------------------
 # Freezes the smoke-mode tau_hat, existence_p_raw and slope_change_p_raw_two_sided

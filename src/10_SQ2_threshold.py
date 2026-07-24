@@ -2457,6 +2457,31 @@ def _plus_one_two_sided_p(diffs: np.ndarray, null_value: float = 0.0) -> float:
     return float(min(p, 1.0))
 
 
+def _centered_bootstrap_p(boot_draws: np.ndarray, estimate_hat: float) -> float:
+    """
+    Null-recentred ("basic"-bootstrap) two-sided p (Item 3), reported ALONGSIDE
+    the primary plus-one percentile p -- NOT replacing it.
+
+    The ordinary bootstrap distribution of the estimate is centred on the observed
+    estimate, not on the null. This recentres it to the null:
+        centered = boot_draw - estimate_hat
+        p = (1 + #{|centered| >= |estimate_hat|}) / (1 + n_valid)
+    i.e. how often resampling noise around the null would produce a departure as
+    large as the observed estimate. A calibration study under a no-threshold DGP
+    with county-correlated errors (docs/10_bootstrap_p_calibration.md) found BOTH
+    this and the primary plus-one p CONSERVATIVE (neither over-rejects); this is
+    kept as a documented alternative, and the primary convention is unchanged
+    pending review.
+    """
+    # PROVENANCE: no Hansen analogue — own addition; see docstring.
+    d = boot_draws[np.isfinite(boot_draws)]
+    n = len(d)
+    if n == 0 or not np.isfinite(estimate_hat):
+        return float("nan")
+    centered = d - estimate_hat
+    return float((1 + int(np.sum(np.abs(centered) >= abs(estimate_hat)))) / (1 + n))
+
+
 def bootstrap_threshold_and_slope(
     y: np.ndarray, q: np.ndarray, X: np.ndarray, w: np.ndarray, cluster_ids: np.ndarray,
     spec: str, trim_fraction: float, min_regime_frac: float, grid_max_points: int,
@@ -2939,6 +2964,7 @@ def estimate_outcome_h3(
             "beta_difference_ci_low": boot["beta_diff_ci_lo"],
             "beta_difference_ci_high": boot["beta_diff_ci_hi"],
             "slope_change_p_raw_two_sided": boot["beta_diff_p_two_sided"],  # PRIMARY slope test
+            "slope_change_p_centered_two_sided": _centered_bootstrap_p(boot["diffs"], cond["beta_diff"]),  # Item 3 (secondary)
             "slope_change_p_conditional_two_sided": cond["p_two_sided"],    # technical (tau known)
             "slope_change_p_conditional_one_sided": cond["p_one_sided"],    # documented (pre-reg trail)
             "alpha_below": cond["alpha1"], "alpha_above": cond["alpha2"],
@@ -2949,6 +2975,7 @@ def estimate_outcome_h3(
             "level_jump_ci_low": boot["level_jump_ci_lo"],           # county-block bootstrap CI
             "level_jump_ci_high": boot["level_jump_ci_hi"],
             "level_jump_p_raw_two_sided": boot["level_jump_p_two_sided"],  # PRIMARY level-jump test
+            "level_jump_p_centered_two_sided": _centered_bootstrap_p(boot["deltas"], cond["discontinuity"]),  # Item 3 (secondary)
             # --- retained bootstrap diagnostics (Task 2) ---
             "beta_below_boot_mean": boot["beta_below_boot_mean"],
             "beta_above_boot_mean": boot["beta_above_boot_mean"],
@@ -2986,6 +3013,7 @@ def estimate_outcome_h3(
         for k in ("tau_hat", "tau_ci_low_cluster", "tau_ci_high_cluster", "existence_p_raw",
                   "beta_below", "beta_above", "beta_difference", "beta_difference_ci_low",
                   "beta_difference_ci_high", "slope_change_p_raw_two_sided",
+                  "slope_change_p_centered_two_sided", "level_jump_p_centered_two_sided",
                   "level_jump", "level_jump_se_conditional", "level_jump_ci_low",
                   "level_jump_ci_high", "level_jump_p_raw_two_sided", "level_jump_boot_mean",
                   "beta_below_boot_mean", "beta_above_boot_mean",
@@ -3147,6 +3175,9 @@ def build_h3_summary(results: dict[str, dict[str, Any]], mode: str, n_boot: int,
             "beta_difference_ci_high": r.get("beta_difference_ci_high", float("nan")),
             "slope_change_p_raw_two_sided": r.get("slope_change_p_raw_two_sided", float("nan")),
             "slope_change_p_holm_two_sided": r.get("slope_change_p_holm_two_sided", float("nan")),
+            # Item 3: null-recentred bootstrap p, reported ALONGSIDE the primary
+            # plus-one p (NOT the primary; convention unchanged pending review).
+            "slope_change_p_centered_two_sided": r.get("slope_change_p_centered_two_sided", float("nan")),
             "slope_change_supported": r.get("slope_change_supported", False),
             # --- level jump at the threshold (Test 2a, Task 1) ---
             "level_jump": r.get("level_jump", float("nan")),
@@ -3154,6 +3185,7 @@ def build_h3_summary(results: dict[str, dict[str, Any]], mode: str, n_boot: int,
             "level_jump_ci_high": r.get("level_jump_ci_high", float("nan")),
             "level_jump_p_raw_two_sided": r.get("level_jump_p_raw_two_sided", float("nan")),
             "level_jump_p_holm_two_sided": r.get("level_jump_p_holm_two_sided", float("nan")),
+            "level_jump_p_centered_two_sided": r.get("level_jump_p_centered_two_sided", float("nan")),  # Item 3 (secondary)
             "level_jump_supported": r.get("level_jump_supported", False),
             "level_jump_se_conditional": r.get("level_jump_se_conditional", float("nan")),
             # --- estimated pattern (point est.) vs statistical evidence (Item 4) ---
