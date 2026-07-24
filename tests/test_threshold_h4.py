@@ -611,6 +611,119 @@ class TestControlExclusionDecomposition:
 
 
 # =============================================================
+# Realised estimand labelling (Item 2)
+# =============================================================
+class TestRealisedEstimand:
+    def test_cer_zero_exits_is_not_extensive_margin(self):
+        est = tr._realised_estimand("CER", 0)
+        assert "proportional policy-count decline" in est.lower()
+        assert "no complete tract-level exits" in est.lower()
+        lbl = tr._realised_outcome_label("CER", 0)
+        assert "extensive margin" not in lbl.lower()
+
+    def test_cer_with_exits_keeps_extensive_label(self):
+        est = tr._realised_estimand("CER", 5)
+        assert "5" in est and "exit" in est.lower()
+        assert tr._realised_outcome_label("CER", 5) == tr.H3_OUTCOME_LABEL["CER"]
+
+    def test_intensive_outcomes(self):
+        assert "coverage" in tr._realised_estimand("CDI", 0).lower()
+        assert "deductible" in tr._realised_estimand("DII", 0).lower()
+        assert tr._realised_outcome_label("CDI", 0) == tr.H3_OUTCOME_LABEL["CDI"]
+
+
+# =============================================================
+# Estimated pattern vs statistical evidence (Item 4)
+# =============================================================
+class TestSlopePattern:
+    def test_cer_pattern_positive_to_near_zero_negative(self):
+        p = tr.describe_slope_pattern(2.57, -0.35)
+        assert "below-threshold slope positive" in p
+        assert "near-zero" in p and "negative" in p
+
+    def test_pattern_shown_even_when_shape_says_no_change(self):
+        # The descriptive pattern is NOT gated on significance; shape_label is.
+        shape = tr.classify_slope_shape(2.57, -0.35, adjusted_p=0.53)
+        pattern = tr.describe_slope_pattern(2.57, -0.35)
+        assert shape == "No statistically clear slope change"
+        assert pattern != shape and pattern.startswith("below-threshold slope")
+
+    def test_nan_pattern(self):
+        assert tr.describe_slope_pattern(float("nan"), 1.0) == "n/a"
+
+
+# =============================================================
+# Joint-break verdict + singular/plural narrative (Items 5, 6)
+# =============================================================
+class TestJointBreakVerdict:
+    def test_neither_component_is_joint_inconclusive(self):
+        v = tr.assign_h3_verdict(True, True, slope_supported=False, level_jump_supported=False,
+                                 beta_diff=0.9, weak_identification_hard=False)
+        assert v == tr.H3_VERDICT_NO_SLOPE_CHANGE
+        assert "Joint structural break supported" in v
+        assert "decomposition inconclusive" in v
+
+
+class TestSingularPlural:
+    @staticmethod
+    def _res(verdicts, supported):
+        return {o: dict(outcome_h3_verdict=verdicts[o], threshold_supported=supported[o])
+                for o in ("CER", "CDI", "DII")}
+
+    def test_one_threshold_is_singular(self):
+        r = self._res({"CER": tr.H3_VERDICT_NO_SLOPE_CHANGE,
+                       "CDI": tr.H3_VERDICT_NO_THRESHOLD, "DII": tr.H3_VERDICT_NO_THRESHOLD},
+                      {"CER": True, "CDI": False, "DII": False})
+        s = tr._overall_h3_conclusion(r)
+        assert "A threshold exists (CER)" in s
+        assert "Thresholds exist" not in s
+
+    def test_two_thresholds_is_plural(self):
+        r = self._res({"CER": tr.H3_VERDICT_NO_SLOPE_CHANGE, "CDI": tr.H3_VERDICT_NO_SLOPE_CHANGE,
+                       "DII": tr.H3_VERDICT_NO_THRESHOLD},
+                      {"CER": True, "CDI": True, "DII": False})
+        s = tr._overall_h3_conclusion(r)
+        assert "Thresholds exist (CER, CDI)" in s
+
+    def test_single_contradiction_is_singular(self):
+        r = self._res({"CER": tr.H3_VERDICT_CONTRADICTED,
+                       "CDI": tr.H3_VERDICT_NO_THRESHOLD, "DII": tr.H3_VERDICT_NO_THRESHOLD},
+                      {"CER": True, "CDI": False, "DII": False})
+        s = tr._overall_h3_conclusion(r)
+        assert "A threshold exists (CER)" in s and "contradicts H3" in s
+        assert "Thresholds exist" not in s
+
+
+# =============================================================
+# Unsupported splits retained in CSV; family sizes (Items 7, 8)
+# =============================================================
+class TestUnsupportedRetentionAndFamilySize:
+    def test_unsupported_outcome_keeps_technical_estimates_in_csv(self):
+        # Item 7: an unsupported outcome shows only "candidate split" in the console
+        # but its tau/CI must still be written to the machine-readable summary.
+        results = {
+            "CER": _fake_result("CER", tr.H3_VERDICT_SUPPORTED),
+            "CDI": _fake_result("CDI", tr.H3_VERDICT_NO_THRESHOLD, threshold_supported=False,
+                                tau_hat=0.009, tau_ci_low_cluster=0.006, tau_ci_high_cluster=0.013),
+            "DII": _fake_result("DII", tr.H3_VERDICT_NO_THRESHOLD, threshold_supported=False),
+        }
+        df = tr.build_h3_summary(results, mode="final", n_boot=2000, seed=1).set_index("outcome")
+        assert not df.loc["CDI", "threshold_supported"]
+        assert df.loc["CDI", "tau_hat"] == pytest.approx(0.009)      # retained
+        assert df.loc["CDI", "tau_ci_low_cluster"] == pytest.approx(0.006)
+
+    def test_family_sizes_surface_in_csv(self):
+        # Item 8: the actual Holm family sizes are saved.
+        results = {o: _fake_result(o, tr.H3_VERDICT_SUPPORTED,
+                                   existence_family_size=3, slope_family_size=2,
+                                   level_jump_family_size=2) for o in ("CER", "CDI", "DII")}
+        df = tr.build_h3_summary(results, mode="final", n_boot=2000, seed=1).set_index("outcome")
+        assert (df["existence_family_size"] == 3).all()
+        assert (df["slope_family_size"] == 2).all()
+        assert (df["level_jump_family_size"] == 2).all()
+
+
+# =============================================================
 # Realised sample descriptions (Task 3)
 # =============================================================
 class TestSampleDefinition:

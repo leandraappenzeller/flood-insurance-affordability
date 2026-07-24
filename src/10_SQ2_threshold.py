@@ -2589,10 +2589,36 @@ def classify_slope_shape(beta_below: float, beta_above: float,
     return "No statistically clear slope change"  # diff == 0 exactly
 
 
+def describe_slope_pattern(beta_below: float, beta_above: float) -> str:
+    """
+    PURELY DESCRIPTIVE point-estimate pattern (Item 4) -- reports what the two
+    fitted slopes LOOK like, with NO significance gate. This is deliberately
+    separate from classify_slope_shape(), which requires the adjusted test to
+    reject: the console reports the estimated pattern AND the (separate) statistical
+    evidence, so a visible below->above shape is never hidden just because the
+    difference is not statistically supported.
+
+    Rationale: no Hansen analogue -- a descriptive summary of the point estimates.
+    """
+    # PROVENANCE: no Hansen analogue — own addition; see "Rationale" above.
+    def sign(b: float) -> str:
+        return "positive" if b > 0 else ("negative" if b < 0 else "zero")
+    if not (np.isfinite(beta_below) and np.isfinite(beta_above)):
+        return "n/a"
+    # "near-zero" if the above slope is small relative to the below slope (or ~0).
+    near_zero = (abs(beta_above) < 0.5 * abs(beta_below)) if beta_below != 0 else (abs(beta_above) < 1e-9)
+    above = f"near-zero/slightly {sign(beta_above)}" if near_zero and beta_above != 0 else (
+        "near zero" if near_zero else sign(beta_above))
+    return f"below-threshold slope {sign(beta_below)} -> above-threshold slope {above}"
+
+
 # H3 verdict category strings (Section 4) -- the ONLY values outcome_h3_verdict takes.
 H3_VERDICT_SUPPORTED = "H3 supported for this outcome"
 H3_VERDICT_CONTRADICTED = "Threshold exists, but H3 direction is contradicted"
-H3_VERDICT_NO_SLOPE_CHANGE = "Threshold exists, but neither the level nor the slope shift is statistically clear"
+# Item 5: the joint existence test rejected, but NEITHER component test (level
+# jump 4a, slope change 4b) does -- so a structural break is supported while its
+# decomposition into a level vs a slope shift is not resolved.
+H3_VERDICT_NO_SLOPE_CHANGE = "Joint structural break supported; decomposition inconclusive"
 H3_VERDICT_NO_THRESHOLD = "Threshold existence not supported"
 H3_VERDICT_WEAK = "Threshold estimate weakly identified"
 H3_VERDICT_INSUFFICIENT = "Insufficient data or estimation failed"
@@ -2757,6 +2783,33 @@ def _sample_definition_string(
                           "-- CER identified off partial exit only")
         return f"{base}; {counts}; {exit_note}"
     return f"{base}; {counts}"
+
+
+def _realised_estimand(outcome: str, n_full_exit_retained: int) -> str:
+    """The estimand the CER/CDI/DII regression ACTUALLY identifies in THIS run
+    (Item 2). The CER FORMULA (n_0-n_1)/n_0 is unchanged, but when no full-exit
+    tract survives the control filter the estimated relationship captures
+    PROPORTIONAL policy-count decline only -- no complete tract-level exit is
+    represented -- so it is not an extensive-margin (exit) model in this run."""
+    if outcome == "CER":
+        if n_full_exit_retained > 0:
+            return (f"policy-count decline including {n_full_exit_retained:,} complete "
+                    f"tract-level exit(s) (CER=1): extensive + intensive margin")
+        return ("proportional policy-count decline ONLY; NO complete tract-level exits are "
+                "represented (all full-exit tracts removed by the control filter)")
+    if outcome == "CDI":
+        return "per-policy coverage decline among survivor tracts (intensive margin)"
+    return "per-policy deductible increase among survivor tracts (intensive margin)"
+
+
+def _realised_outcome_label(outcome: str, n_full_exit_retained: int) -> str:
+    """Display label that does not assert 'extensive margin' for CER when this
+    run contains no complete exits (Item 2)."""
+    if outcome == "CER" and n_full_exit_retained == 0:
+        return "Coverage Erosion Rate (proportional policy-count decline; no complete exits)"
+    return H3_OUTCOME_LABEL[outcome]
+
+
 H3_OUTCOME_POSITIVE_MEANS: dict[str, str] = {
     "CER": "policy count fell / market exit rose",
     "CDI": "mean per-policy coverage fell",
@@ -2825,9 +2878,11 @@ def estimate_outcome_h3(
     n = len(y)
     meta = sample_meta or {"n_before_control_filter": n, "n_full_exit_retained": 0}
     res: dict[str, Any] = {
-        "outcome": outcome, "outcome_label": H3_OUTCOME_LABEL[outcome],
+        "outcome": outcome,
+        "outcome_label": _realised_outcome_label(outcome, meta["n_full_exit_retained"]),
         "sample_definition": _sample_definition_string(
             outcome, n, meta["n_before_control_filter"], meta["n_full_exit_retained"]),
+        "realised_estimand": _realised_estimand(outcome, meta["n_full_exit_retained"]),
         "n_before_control_filter": meta["n_before_control_filter"],
         "n_full_exit_retained": meta["n_full_exit_retained"],
         "n_tracts": n, "n_counties": int(len(np.unique(c))),
@@ -3012,7 +3067,7 @@ def run_h3_analysis(
         else:
             print(f"      SKIPPED: {r['estimation_error']}")
 
-    # --- Family 1: Holm across the three existence tests (estimation-ok only) ---
+    # --- Family 1 (existence): Holm-adjusted across all estimation-ok outcomes ---
     exist_p = {o: r["existence_p_raw"] for o, r in results.items() if r["estimation_ok"]}
     exist_holm = holm_correction(exist_p) if exist_p else {}
     for o, r in results.items():
@@ -3021,7 +3076,7 @@ def run_h3_analysis(
                                         and np.isfinite(r["existence_p_holm"])
                                         and r["existence_p_holm"] < H3_ALPHA)
 
-    # --- Family 2: Holm across slope tests of outcomes that passed Family 1 ---
+    # --- Family 2 (slope change): Holm across the outcomes with a supported threshold ---
     slope_p = {o: r["slope_change_p_raw_two_sided"] for o, r in results.items()
                if r["threshold_supported"]}
     slope_holm = holm_correction(slope_p) if slope_p else {}
@@ -3031,16 +3086,31 @@ def run_h3_analysis(
                                            and np.isfinite(r["slope_change_p_holm_two_sided"])
                                            and r["slope_change_p_holm_two_sided"] < H3_ALPHA)
 
-    # --- Family 3: Holm across level-jump tests of outcomes that passed Family 1 ---
+    # --- Family 3 (level jump): Holm across the outcomes with a supported threshold ---
     _assign_level_jump_family(results)
 
-    # --- shape + verdict ---
+    # Actual family sizes (Item 8): how many tests each Holm correction spanned.
+    # Recorded so the CSV reader can reconstruct the adjustment; the existence
+    # family spans the estimation-ok outcomes, the slope/level families span the
+    # outcomes with a supported threshold.
+    existence_family_size = len(exist_p)
+    component_family_size = len(slope_p)   # slope and level families share membership
+    for o, r in results.items():
+        r["existence_family_size"] = existence_family_size
+        r["slope_family_size"] = component_family_size
+        r["level_jump_family_size"] = component_family_size
+
+    # --- shape + descriptive pattern + verdict ---
     for o, r in results.items():
         if r["estimation_ok"]:
+            # shape_label: gated on significance (the statistical EVIDENCE).
             r["shape_label"] = classify_slope_shape(
                 r["beta_below"], r["beta_above"], r["slope_change_p_holm_two_sided"])
+            # pattern_label: the point-estimate PATTERN, no significance gate (Item 4).
+            r["pattern_label"] = describe_slope_pattern(r["beta_below"], r["beta_above"])
         else:
             r["shape_label"] = "Insufficient data or estimation failed"
+            r["pattern_label"] = "n/a"
         r["outcome_h3_verdict"] = assign_h3_verdict(
             r["estimation_ok"], r["threshold_supported"], r["slope_change_supported"],
             r.get("level_jump_supported", False),
@@ -3059,6 +3129,7 @@ def build_h3_summary(results: dict[str, dict[str, Any]], mode: str, n_boot: int,
             "outcome": outcome,
             "outcome_label": r["outcome_label"],
             "sample_definition": r["sample_definition"],
+            "realised_estimand": r.get("realised_estimand", ""),
             "n_tracts": r["n_tracts"],
             "n_counties": r["n_counties"],
             "n_before_control_filter": r.get("n_before_control_filter", 0),
@@ -3085,7 +3156,15 @@ def build_h3_summary(results: dict[str, dict[str, Any]], mode: str, n_boot: int,
             "level_jump_p_holm_two_sided": r.get("level_jump_p_holm_two_sided", float("nan")),
             "level_jump_supported": r.get("level_jump_supported", False),
             "level_jump_se_conditional": r.get("level_jump_se_conditional", float("nan")),
-            "shape_label": r["shape_label"],
+            # --- estimated pattern (point est.) vs statistical evidence (Item 4) ---
+            "pattern_label": r.get("pattern_label", "n/a"),          # descriptive, no significance gate
+            "shape_label": r["shape_label"],                          # significance-gated
+            "slope_evidence": ("statistically supported" if r.get("slope_change_supported")
+                               else "not statistically supported"),
+            # --- Holm family sizes (Item 8) ---
+            "existence_family_size": r.get("existence_family_size", 0),
+            "slope_family_size": r.get("slope_family_size", 0),
+            "level_jump_family_size": r.get("level_jump_family_size", 0),
             "outcome_h3_verdict": r["outcome_h3_verdict"],
             "n_below": r.get("n_below", 0),
             "n_above": r.get("n_above", 0),
@@ -3140,21 +3219,31 @@ def _overall_h3_conclusion(results: dict[str, dict[str, Any]]) -> str:
     # change. Reported as found; NEVER counted as H3 support (H3 is a slope claim).
     level_only = [o for o in H3_OUTCOMES if results[o]["outcome_h3_verdict"] == H3_VERDICT_LEVEL_ONLY]
     exists = [o for o in H3_OUTCOMES if results[o].get("threshold_supported")]
+
+    # Item 6: count-aware noun/verb -- NEVER "Thresholds exist" when only one
+    # outcome passes the existence test.
+    def _thr(names: List[str]) -> str:
+        noun = "A threshold exists" if len(names) == 1 else "Thresholds exist"
+        return f"{noun} ({', '.join(names)})"
     level_note = (f" {', '.join(level_only)} show a level shift at the threshold but no slope change."
                   if level_only else "")
     if len(supported) == 3:
         return "H3 supported across all three outcomes (CER, CDI, DII)."
     if supported:
-        extra = f" One or more relationships flatten/reverse above the threshold ({', '.join(contradicted)})." if contradicted else ""
+        extra = (f" One or more relationships flatten/reverse above the threshold "
+                 f"({', '.join(contradicted)})." if contradicted else "")
         return f"H3 supported only for {', '.join(supported)}.{extra}{level_note}"
     if contradicted:
-        return ("Thresholds exist, but the slope change(s) contradict H3 -- "
-                f"the relationship flattens or reverses above the threshold ({', '.join(contradicted)}).{level_note}")
+        if len(contradicted) == 1:
+            tail = "but its slope change contradicts H3 -- the relationship flattens or reverses above the threshold."
+        else:
+            tail = "but the slope changes contradict H3 -- the relationships flatten or reverse above the threshold."
+        return f"{_thr(contradicted)}, {tail}{level_note}"
     if level_only:
-        return ("Thresholds exist and show a level shift at the threshold, but no "
-                f"supported slope change ({', '.join(level_only)}); H3 (a slope claim) is not supported.")
+        return (f"{_thr(level_only)} and show a level shift at the threshold, but no supported "
+                f"slope change; H3 (a slope claim) is not supported.")
     if exists:
-        return "Thresholds exist, but the slope changes do not support H3."
+        return f"{_thr(exists)}, but the slope change(s) do not support H3."
     return "No reliable thresholds identified; H3 not supported."
 
 
@@ -3175,19 +3264,23 @@ def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
     print(f"   Controls           : {', '.join(CONTROL_COLS)}")
     print(f"   Clustering         : county5 (county-cluster bootstrap, {n_boot} draws)")
     print(f"   Model              : partial-switching (spec={H3_PRIMARY_SPEC}); intercept + FIAR slope switch, controls common")
-    print(f"   Samples            : CER = extensive margin; CDI/DII = intensive margin (survivors)")
-    # Realised full-exit contribution (Task 3): report what the data actually has,
-    # never the constructed claim. Only CER can carry full-exit tracts.
+    # Realised full-exit contribution (Item 2/Task 3): report the realised estimand,
+    # never the constructed "extensive margin" claim. Only CER can carry full exits.
     cer_full_exit = results["CER"].get("n_full_exit_retained", 0) if "CER" in results else 0
-    print(f"   CER full-exit      : {cer_full_exit:,} full-market-exit tracts (CER=1) survive the control filter "
-          f"into the CER estimation sample")
+    cer_estimand = results["CER"].get("realised_estimand", "") if "CER" in results else ""
+    print(f"   CDI/DII sample     : intensive margin (survivor tracts)")
+    print(f"   CER realised       : {cer_estimand}")
+    print(f"   CER full-exit      : {cer_full_exit:,} complete tract-level exits (CER=1) survive the control filter")
     if cer_full_exit == 0:
-        print("                        NOTE: the extensive margin contributes NO full-exit observations in this run;")
-        print("                        CER is therefore identified off PARTIAL exit only (a thesis limitation, not a bug).")
+        print("                        NOTE: no complete exit is represented, so CER is NOT an")
+        print("                        extensive-margin (exit) model here -- it captures proportional")
+        print("                        policy-count decline only (a thesis limitation, not a bug).")
     print("   Note               : the existence test (Test 1) is a JOINT test of the intercept shift AND the")
     print("                        FIAR-slope shift at tau. Steps 4a (level jump) and 4b (slope change) decompose it.")
 
-    print("\n2. Test 1: Does a threshold exist?  (county-bootstrap existence test, Holm across CER/CDI/DII)")
+    exist_fam = next((results[o].get("existence_family_size", 0) for o in H3_OUTCOMES), 0)
+    print(f"\n2. Test 1: Does a threshold exist?  (county-bootstrap existence test; p Holm-adjusted "
+          f"across the {exist_fam} estimable outcome(s))")
     print(f"   {'Outcome':<8} {'n':>7} {'Counties':>9} {'p raw':>9} {'p Holm':>9}  Conclusion")
     print("   " + "-" * 62)
     for o in H3_OUTCOMES:
@@ -3198,7 +3291,11 @@ def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
         ph = f"{r.get('existence_p_holm', float('nan')):.4f}" if np.isfinite(r.get("existence_p_holm", float("nan"))) else "   n/a"
         print(f"   {o:<8} {r['n_tracts']:>7,} {r['n_counties']:>9,} {pr:>9} {ph:>9}  {concl}")
 
-    print("\n3. Threshold location  (tau_hat as % of income; 95% county-cluster bootstrap CI)")
+    # Item 7: for a supported threshold, show tau_hat and its cluster CI. For an
+    # UNsupported outcome, show only "candidate split" -- do NOT foreground the
+    # bootstrap CI of a location whose existence the data does not support. (The
+    # full CI/tau values are still written to the summary CSV.)
+    print("\n3. Threshold location  (supported thresholds only; tau_hat as % of income, 95% county-cluster CI)")
     print(f"   {'Outcome':<8} {'tau_hat':>9} {'95% cluster CI':>20} {'Below n':>9} {'Above n':>9}  Status")
     print("   " + "-" * 70)
     for o in H3_OUTCOMES:
@@ -3206,14 +3303,18 @@ def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
         if not r["estimation_ok"]:
             print(f"   {o:<8} {'n/a':>9} {'n/a':>20} {0:>9} {0:>9}  estimation failed")
             continue
+        if not r["threshold_supported"]:
+            print(f"   {o:<8} {'--':>9} {'--':>20} {'--':>9} {'--':>9}  candidate split (existence not supported)")
+            continue
         ci = f"[{pct(r['tau_ci_low_cluster'])}, {pct(r['tau_ci_high_cluster'])}]"
-        status = ("supported threshold" if r["threshold_supported"]
-                  else "candidate split; existence not supported")
-        if r["threshold_supported"] and r.get("weak_identification_flag"):
+        status = "supported threshold"
+        if r.get("weak_identification_flag"):
             status = f"supported, but {r['weak_identification_reason']}"
         print(f"   {o:<8} {pct(r['tau_hat']):>9} {ci:>20} {r['n_below']:>9,} {r['n_above']:>9,}  {status}")
 
-    print("\n4a. Test 2a: Is there a level shift at the threshold?  (outcome pp jump at tau; two-sided, Holm family 3)")
+    comp_fam = next((results[o].get("slope_family_size", 0) for o in H3_OUTCOMES), 0)
+    print(f"\n4a. Test 2a: Is there a level shift at the threshold?  (outcome pp jump at tau; two-sided, "
+          f"p Holm-adjusted across the {comp_fam} outcome(s) with a supported threshold)")
     print(f"   {'Outcome':<8} {'jump pp':>9} {'95% CI (pp)':>22} {'p Holm':>8}  Reading")
     print("   " + "-" * 74)
     for o in H3_OUTCOMES:
@@ -3226,14 +3327,19 @@ def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
               f"{outcome_ratio_to_pp(r['level_jump_ci_high']):+.3f}]")
         ph = f"{r.get('level_jump_p_holm_two_sided', float('nan')):.4f}"
         if r.get("level_jump_supported"):
-            reading = f"level {'rises' if jump > 0 else 'falls'} {abs(jump):.3f}pp at tau"
+            reading = f"level {'rises' if jump > 0 else 'falls'} {abs(jump):.3f}pp at tau (supported)"
         else:
-            reading = "no clear level shift"
+            reading = "level jump not statistically supported"
         print(f"   {o:<8} {jump:>+9.3f} {ci:>22} {ph:>8}  {reading}")
 
-    print("\n4b. Test 2b: How does the slope change?  (outcome pp per +0.1pp FIAR; two-sided Delta-beta, Holm)")
-    print(f"   {'Outcome':<8} {'below':>8} {'above':>8} {'diff':>8} {'95% CI diff':>20} {'p Holm':>8}  Shape")
-    print("   " + "-" * 84)
+    # Item 4: the ESTIMATED pattern (point estimates, always shown) is reported
+    # separately from the statistical EVIDENCE. A visible below->above shape is
+    # never hidden just because the adjusted test does not reject.
+    print(f"\n4b. Test 2b: How does the slope change?  (outcome pp per +0.1pp FIAR; two-sided Delta-beta, "
+          f"p Holm-adjusted across the {comp_fam} outcome(s) with a supported threshold)")
+    print(f"   {'Outcome':<8} {'below':>8} {'above':>8} {'diff':>8} {'95% CI diff':>20} {'p Holm':>8}  "
+          f"Pattern (point est.)  |  Evidence")
+    print("   " + "-" * 96)
     for o in H3_OUTCOMES:
         r = results[o]
         if not r["threshold_supported"]:
@@ -3243,7 +3349,9 @@ def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
         d = slope_per_tenth_pp(r["beta_difference"])
         ci = f"[{slope_per_tenth_pp(r['beta_difference_ci_low']):+.3f},{slope_per_tenth_pp(r['beta_difference_ci_high']):+.3f}]"
         ph = f"{r['slope_change_p_holm_two_sided']:.4f}"
-        print(f"   {o:<8} {b_lo:>+8.3f} {b_hi:>+8.3f} {d:>+8.3f} {ci:>20} {ph:>8}  {r['shape_label']}")
+        evidence = "slope change supported" if r.get("slope_change_supported") else "difference NOT statistically supported"
+        print(f"   {o:<8} {b_lo:>+8.3f} {b_hi:>+8.3f} {d:>+8.3f} {ci:>20} {ph:>8}  "
+              f"{r.get('pattern_label', 'n/a')}  |  {evidence}")
 
     print("\n5. H3 conclusion")
     for o in H3_OUTCOMES:
