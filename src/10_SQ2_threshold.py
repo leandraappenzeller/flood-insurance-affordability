@@ -2469,9 +2469,10 @@ def _centered_bootstrap_p(boot_draws: np.ndarray, estimate_hat: float) -> float:
     i.e. how often resampling noise around the null would produce a departure as
     large as the observed estimate. A calibration study under a no-threshold DGP
     with county-correlated errors (docs/10_bootstrap_p_calibration.md) found BOTH
-    this and the primary plus-one p CONSERVATIVE (neither over-rejects); this is
-    kept as a documented alternative, and the primary convention is unchanged
-    pending review.
+    this and the plus-one p CONSERVATIVE (neither over-rejects). Per Leandra's
+    decision the two are CO-PRIMARY: both are Holm-corrected and reported, and a
+    slope/level shift is "supported" only when BOTH reject (a disagreement is
+    flagged, never silently resolved).
     """
     # PROVENANCE: no Hansen analogue — own addition; see docstring.
     d = boot_draws[np.isfinite(boot_draws)]
@@ -3036,15 +3037,21 @@ def _assign_level_jump_family(results: dict[str, dict[str, Any]]) -> None:
     tests are never pooled. The level-jump test decomposes the existence test's
     joint null; it is not a second slope test. Outcomes that failed Family 1
     carry NaN for level_jump_p_holm_two_sided and level_jump_supported=False.
+
+    CO-PRIMARY (Item 3): both the plus-one and the null-recentred (centered) p are
+    Holm-corrected over the family; "supported" requires BOTH to reject at
+    H3_ALPHA (agreement), and a disagreement is flagged.
     """
-    level_jump_p = {o: r["level_jump_p_raw_two_sided"] for o, r in results.items()
-                    if r["threshold_supported"]}
-    level_jump_holm = holm_correction(level_jump_p) if level_jump_p else {}
+    supp = [o for o, r in results.items() if r["threshold_supported"]]
+    lj_holm = holm_correction({o: results[o]["level_jump_p_raw_two_sided"] for o in supp}) if supp else {}
+    lj_holm_cent = holm_correction({o: results[o]["level_jump_p_centered_two_sided"] for o in supp}) if supp else {}
     for o, r in results.items():
-        r["level_jump_p_holm_two_sided"] = level_jump_holm.get(o, float("nan"))
-        r["level_jump_supported"] = bool(r["threshold_supported"]
-                                         and np.isfinite(r["level_jump_p_holm_two_sided"])
-                                         and r["level_jump_p_holm_two_sided"] < H3_ALPHA)
+        r["level_jump_p_holm_two_sided"] = lj_holm.get(o, float("nan"))
+        r["level_jump_p_centered_holm_two_sided"] = lj_holm_cent.get(o, float("nan"))
+        rej_plus = np.isfinite(r["level_jump_p_holm_two_sided"]) and r["level_jump_p_holm_two_sided"] < H3_ALPHA
+        rej_cent = np.isfinite(r["level_jump_p_centered_holm_two_sided"]) and r["level_jump_p_centered_holm_two_sided"] < H3_ALPHA
+        r["level_jump_methods_agree"] = bool(r["threshold_supported"] and (rej_plus == rej_cent))
+        r["level_jump_supported"] = bool(r["threshold_supported"] and rej_plus and rej_cent)
 
 
 def run_h3_analysis(
@@ -3104,15 +3111,20 @@ def run_h3_analysis(
                                         and np.isfinite(r["existence_p_holm"])
                                         and r["existence_p_holm"] < H3_ALPHA)
 
-    # --- Family 2 (slope change): Holm across the outcomes with a supported threshold ---
-    slope_p = {o: r["slope_change_p_raw_two_sided"] for o, r in results.items()
-               if r["threshold_supported"]}
-    slope_holm = holm_correction(slope_p) if slope_p else {}
+    # --- Family 2 (slope change): CO-PRIMARY -- Holm the plus-one p AND the
+    #     null-recentred (centered) p over the same family; "supported" requires
+    #     BOTH to reject at H3_ALPHA (agreement), and a disagreement is flagged
+    #     (Item 3, per Leandra's "report both, require agreement" decision). ---
+    supp = [o for o, r in results.items() if r["threshold_supported"]]
+    slope_holm = holm_correction({o: results[o]["slope_change_p_raw_two_sided"] for o in supp}) if supp else {}
+    slope_holm_cent = holm_correction({o: results[o]["slope_change_p_centered_two_sided"] for o in supp}) if supp else {}
     for o, r in results.items():
         r["slope_change_p_holm_two_sided"] = slope_holm.get(o, float("nan"))
-        r["slope_change_supported"] = bool(r["threshold_supported"]
-                                           and np.isfinite(r["slope_change_p_holm_two_sided"])
-                                           and r["slope_change_p_holm_two_sided"] < H3_ALPHA)
+        r["slope_change_p_centered_holm_two_sided"] = slope_holm_cent.get(o, float("nan"))
+        rej_plus = np.isfinite(r["slope_change_p_holm_two_sided"]) and r["slope_change_p_holm_two_sided"] < H3_ALPHA
+        rej_cent = np.isfinite(r["slope_change_p_centered_holm_two_sided"]) and r["slope_change_p_centered_holm_two_sided"] < H3_ALPHA
+        r["slope_change_methods_agree"] = bool(r["threshold_supported"] and (rej_plus == rej_cent))
+        r["slope_change_supported"] = bool(r["threshold_supported"] and rej_plus and rej_cent)
 
     # --- Family 3 (level jump): Holm across the outcomes with a supported threshold ---
     _assign_level_jump_family(results)
@@ -3122,7 +3134,7 @@ def run_h3_analysis(
     # family spans the estimation-ok outcomes, the slope/level families span the
     # outcomes with a supported threshold.
     existence_family_size = len(exist_p)
-    component_family_size = len(slope_p)   # slope and level families share membership
+    component_family_size = len(supp)   # slope and level families share membership
     for o, r in results.items():
         r["existence_family_size"] = existence_family_size
         r["slope_family_size"] = component_family_size
@@ -3175,9 +3187,11 @@ def build_h3_summary(results: dict[str, dict[str, Any]], mode: str, n_boot: int,
             "beta_difference_ci_high": r.get("beta_difference_ci_high", float("nan")),
             "slope_change_p_raw_two_sided": r.get("slope_change_p_raw_two_sided", float("nan")),
             "slope_change_p_holm_two_sided": r.get("slope_change_p_holm_two_sided", float("nan")),
-            # Item 3: null-recentred bootstrap p, reported ALONGSIDE the primary
-            # plus-one p (NOT the primary; convention unchanged pending review).
+            # Item 3 (co-primary): the plus-one and null-recentred p are reported
+            # TOGETHER (raw + Holm); "supported" requires BOTH to reject.
             "slope_change_p_centered_two_sided": r.get("slope_change_p_centered_two_sided", float("nan")),
+            "slope_change_p_centered_holm_two_sided": r.get("slope_change_p_centered_holm_two_sided", float("nan")),
+            "slope_change_methods_agree": r.get("slope_change_methods_agree", False),
             "slope_change_supported": r.get("slope_change_supported", False),
             # --- level jump at the threshold (Test 2a, Task 1) ---
             "level_jump": r.get("level_jump", float("nan")),
@@ -3185,7 +3199,9 @@ def build_h3_summary(results: dict[str, dict[str, Any]], mode: str, n_boot: int,
             "level_jump_ci_high": r.get("level_jump_ci_high", float("nan")),
             "level_jump_p_raw_two_sided": r.get("level_jump_p_raw_two_sided", float("nan")),
             "level_jump_p_holm_two_sided": r.get("level_jump_p_holm_two_sided", float("nan")),
-            "level_jump_p_centered_two_sided": r.get("level_jump_p_centered_two_sided", float("nan")),  # Item 3 (secondary)
+            "level_jump_p_centered_two_sided": r.get("level_jump_p_centered_two_sided", float("nan")),  # Item 3 (co-primary)
+            "level_jump_p_centered_holm_two_sided": r.get("level_jump_p_centered_holm_two_sided", float("nan")),
+            "level_jump_methods_agree": r.get("level_jump_methods_agree", False),
             "level_jump_supported": r.get("level_jump_supported", False),
             "level_jump_se_conditional": r.get("level_jump_se_conditional", float("nan")),
             # --- estimated pattern (point est.) vs statistical evidence (Item 4) ---
@@ -3345,44 +3361,54 @@ def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
         print(f"   {o:<8} {pct(r['tau_hat']):>9} {ci:>20} {r['n_below']:>9,} {r['n_above']:>9,}  {status}")
 
     comp_fam = next((results[o].get("slope_family_size", 0) for o in H3_OUTCOMES), 0)
-    print(f"\n4a. Test 2a: Is there a level shift at the threshold?  (outcome pp jump at tau; two-sided, "
-          f"p Holm-adjusted across the {comp_fam} outcome(s) with a supported threshold)")
-    print(f"   {'Outcome':<8} {'jump pp':>9} {'95% CI (pp)':>22} {'p Holm':>8}  Reading")
-    print("   " + "-" * 74)
+
+    def _evidence(r: dict[str, Any], support_key: str, agree_key: str) -> str:
+        # CO-PRIMARY (Item 3): report both p-methods' verdict; support requires both.
+        if r.get(support_key):
+            return "supported (both p-methods reject)"
+        if not r.get(agree_key, True):
+            return "p-methods DISAGREE -> not supported"
+        return "not supported (both p-methods)"
+
+    print(f"\n4a. Test 2a: Is there a level shift at the threshold?  (outcome pp jump at tau; two-sided; "
+          f"CO-PRIMARY plus-one & centered p, Holm across the {comp_fam} supported-threshold outcome(s))")
+    print(f"   {'Outcome':<8} {'jump pp':>9} {'95% CI (pp)':>22} {'pH +1':>7} {'pH ctr':>7}  Reading")
+    print("   " + "-" * 82)
     for o in H3_OUTCOMES:
         r = results[o]
         if not r["threshold_supported"]:
-            print(f"   {o:<8} {'--':>9} {'--':>22} {'--':>8}  (threshold not supported)")
+            print(f"   {o:<8} {'--':>9} {'--':>22} {'--':>7} {'--':>7}  (threshold not supported)")
             continue
         jump = outcome_ratio_to_pp(r.get("level_jump", float("nan")))
         ci = (f"[{outcome_ratio_to_pp(r['level_jump_ci_low']):+.3f},"
               f"{outcome_ratio_to_pp(r['level_jump_ci_high']):+.3f}]")
         ph = f"{r.get('level_jump_p_holm_two_sided', float('nan')):.4f}"
+        pc = f"{r.get('level_jump_p_centered_holm_two_sided', float('nan')):.4f}"
+        reading = _evidence(r, "level_jump_supported", "level_jump_methods_agree")
         if r.get("level_jump_supported"):
-            reading = f"level {'rises' if jump > 0 else 'falls'} {abs(jump):.3f}pp at tau (supported)"
-        else:
-            reading = "level jump not statistically supported"
-        print(f"   {o:<8} {jump:>+9.3f} {ci:>22} {ph:>8}  {reading}")
+            reading = f"level {'rises' if jump > 0 else 'falls'} {abs(jump):.3f}pp at tau ({reading})"
+        print(f"   {o:<8} {jump:>+9.3f} {ci:>22} {ph:>7} {pc:>7}  {reading}")
 
     # Item 4: the ESTIMATED pattern (point estimates, always shown) is reported
     # separately from the statistical EVIDENCE. A visible below->above shape is
     # never hidden just because the adjusted test does not reject.
-    print(f"\n4b. Test 2b: How does the slope change?  (outcome pp per +0.1pp FIAR; two-sided Delta-beta, "
-          f"p Holm-adjusted across the {comp_fam} outcome(s) with a supported threshold)")
-    print(f"   {'Outcome':<8} {'below':>8} {'above':>8} {'diff':>8} {'95% CI diff':>20} {'p Holm':>8}  "
+    print(f"\n4b. Test 2b: How does the slope change?  (outcome pp per +0.1pp FIAR; two-sided Delta-beta; "
+          f"CO-PRIMARY plus-one & centered p, Holm across the {comp_fam} supported-threshold outcome(s))")
+    print(f"   {'Outcome':<8} {'below':>8} {'above':>8} {'diff':>8} {'95% CI diff':>20} {'pH +1':>7} {'pH ctr':>7}  "
           f"Pattern (point est.)  |  Evidence")
-    print("   " + "-" * 96)
+    print("   " + "-" * 104)
     for o in H3_OUTCOMES:
         r = results[o]
         if not r["threshold_supported"]:
-            print(f"   {o:<8} {'--':>8} {'--':>8} {'--':>8} {'--':>20} {'--':>8}  (threshold not supported)")
+            print(f"   {o:<8} {'--':>8} {'--':>8} {'--':>8} {'--':>20} {'--':>7} {'--':>7}  (threshold not supported)")
             continue
         b_lo = slope_per_tenth_pp(r["beta_below"]); b_hi = slope_per_tenth_pp(r["beta_above"])
         d = slope_per_tenth_pp(r["beta_difference"])
         ci = f"[{slope_per_tenth_pp(r['beta_difference_ci_low']):+.3f},{slope_per_tenth_pp(r['beta_difference_ci_high']):+.3f}]"
         ph = f"{r['slope_change_p_holm_two_sided']:.4f}"
-        evidence = "slope change supported" if r.get("slope_change_supported") else "difference NOT statistically supported"
-        print(f"   {o:<8} {b_lo:>+8.3f} {b_hi:>+8.3f} {d:>+8.3f} {ci:>20} {ph:>8}  "
+        pc = f"{r.get('slope_change_p_centered_holm_two_sided', float('nan')):.4f}"
+        evidence = _evidence(r, "slope_change_supported", "slope_change_methods_agree")
+        print(f"   {o:<8} {b_lo:>+8.3f} {b_hi:>+8.3f} {d:>+8.3f} {ci:>20} {ph:>7} {pc:>7}  "
               f"{r.get('pattern_label', 'n/a')}  |  {evidence}")
 
     print("\n5. H3 conclusion")

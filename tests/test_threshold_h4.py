@@ -432,11 +432,15 @@ class TestLevelJump:
 # =============================================================
 class TestLevelJumpFamily:
     def _results(self):
-        # CER/DII pass Family 1 (threshold_supported); CDI does not.
+        # CER/DII pass Family 1 (threshold_supported); CDI does not. Co-primary:
+        # both plus-one and centered p are provided.
         return {
-            "CER": dict(threshold_supported=True, level_jump_p_raw_two_sided=0.001),
-            "CDI": dict(threshold_supported=False, level_jump_p_raw_two_sided=0.30),
-            "DII": dict(threshold_supported=True, level_jump_p_raw_two_sided=0.20),
+            "CER": dict(threshold_supported=True, level_jump_p_raw_two_sided=0.001,
+                        level_jump_p_centered_two_sided=0.002),
+            "CDI": dict(threshold_supported=False, level_jump_p_raw_two_sided=0.30,
+                        level_jump_p_centered_two_sided=0.30),
+            "DII": dict(threshold_supported=True, level_jump_p_raw_two_sided=0.20,
+                        level_jump_p_centered_two_sided=0.20),
         }
 
     def test_family3_contains_exactly_supported_outcomes(self):
@@ -449,12 +453,32 @@ class TestLevelJumpFamily:
         # Holm over exactly the two supported outcomes: 0.001*2=0.002, 0.20*1=0.20.
         assert results["CER"]["level_jump_p_holm_two_sided"] == pytest.approx(0.002)
         assert results["DII"]["level_jump_p_holm_two_sided"] == pytest.approx(0.20)
+        # Co-primary: CER rejects on BOTH -> supported & agree; DII rejects on
+        # neither -> not supported but methods still agree.
         assert results["CER"]["level_jump_supported"] is True
+        assert results["CER"]["level_jump_methods_agree"] is True
         assert results["DII"]["level_jump_supported"] is False
+        assert results["DII"]["level_jump_methods_agree"] is True
         assert results["CDI"]["level_jump_supported"] is False
 
+    def test_disagreement_blocks_support_and_is_flagged(self):
+        # Only CER in the family; plus-one rejects but centered does not -> the two
+        # methods DISAGREE, so support is withheld and the disagreement is flagged.
+        results = {
+            "CER": dict(threshold_supported=True, level_jump_p_raw_two_sided=0.001,
+                        level_jump_p_centered_two_sided=0.20),
+            "CDI": dict(threshold_supported=False, level_jump_p_raw_two_sided=0.5,
+                        level_jump_p_centered_two_sided=0.5),
+            "DII": dict(threshold_supported=False, level_jump_p_raw_two_sided=0.5,
+                        level_jump_p_centered_two_sided=0.5),
+        }
+        tr._assign_level_jump_family(results)
+        assert results["CER"]["level_jump_supported"] is False
+        assert results["CER"]["level_jump_methods_agree"] is False
+
     def test_empty_family_all_nan(self):
-        results = {o: dict(threshold_supported=False, level_jump_p_raw_two_sided=0.01)
+        results = {o: dict(threshold_supported=False, level_jump_p_raw_two_sided=0.01,
+                           level_jump_p_centered_two_sided=0.01)
                    for o in ("CER", "CDI", "DII")}
         tr._assign_level_jump_family(results)
         for o in results:

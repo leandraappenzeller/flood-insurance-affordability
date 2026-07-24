@@ -46,9 +46,16 @@ two-sided test rejects ≈ 0.05 under H₀.
   lower mean/median p) while still within nominal — so it would add a little power
   without inflating the false-positive rate.
 
-## Recommendation / open decision
+## Decision (Leandra, 2026-07-24): report both, require agreement
 
-Because the change would alter the **primary** p-value convention, it is **not**
-applied automatically. Both p-values are reported; the primary remains the
-plus-one percentile p. **Decision pending Leandra's review** — see the question
-raised alongside this commit.
+Both p-values are **co-primary**. Both are Holm-corrected over their family and
+written to the summary CSV (`*_p_raw_two_sided`, `*_p_centered_two_sided`,
+`*_p_holm_two_sided`, `*_p_centered_holm_two_sided`). A slope/level shift counts
+as **supported only when BOTH methods reject** at `H3_ALPHA`; when they disagree,
+the outcome is not supported and the disagreement is flagged
+(`slope_change_methods_agree`, `level_jump_methods_agree`) in the CSV and console.
+Because both are conservative under the null, requiring agreement is the more
+cautious rule and cannot manufacture significance.
+
+The existence test (Test 1) is unaffected: its bootstrap already simulates a
+proper null (wild sup-LM), so the recentring problem does not arise there.
