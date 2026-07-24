@@ -2780,11 +2780,32 @@ H4_OUTCOME_LABEL: dict[str, str] = {
     "CDI": "Coverage Decline Index (intensive margin)",
     "DII": "Deductible Increase Index (intensive margin)",
 }
+# Count-FREE margin descriptions only (Task 3): the realised sample counts and
+# the actual full-exit contribution are appended at runtime by
+# _sample_definition_string(), so no CSV string ever asserts a sample property
+# (e.g. "full-exit tracts retained") that this run's data does not have.
 H4_OUTCOME_SAMPLE: dict[str, str] = {
-    "CER": "baseline tracts (>=1 baseline policy); full-market-exit tracts retained (CER=1)",
-    "CDI": "survivor tracts (>=1 in-force policy in both years)",
-    "DII": "survivor tracts (>=1 in-force policy in both years)",
+    "CER": "extensive margin: baseline tracts with >=1 baseline policy",
+    "CDI": "intensive margin: survivor tracts (>=1 in-force policy in both years)",
+    "DII": "intensive margin: survivor tracts (>=1 in-force policy in both years)",
 }
+
+
+def _sample_definition_string(
+    outcome: str, n_tracts: int, n_before_control_filter: int, n_full_exit_retained: int,
+) -> str:
+    """Assemble the sample_definition from the REALISED counts (Task 3.3), so the
+    CSV describes the estimation sample as it actually is, not as constructed."""
+    base = H4_OUTCOME_SAMPLE[outcome]
+    counts = (f"{n_tracts:,} tracts estimated "
+              f"(of {n_before_control_filter:,} before the control-variable filter)")
+    if outcome == "CER":
+        exit_note = (f"{n_full_exit_retained:,} full-market-exit tracts (CER=1) retained"
+                     if n_full_exit_retained > 0
+                     else "NO full-market-exit tracts survive the control filter in this run "
+                          "-- CER identified off partial exit only")
+        return f"{base}; {counts}; {exit_note}"
+    return f"{base}; {counts}"
 H4_OUTCOME_POSITIVE_MEANS: dict[str, str] = {
     "CER": "policy count fell / market exit rose",
     "CDI": "mean per-policy coverage fell",
@@ -2802,21 +2823,37 @@ SMOKE_N_BOOT: int = 100      # smoke mode: enough to wire/validate, NOT valid fo
 FINAL_N_BOOT: int = 2000     # final mode: thesis-grade bootstrap draws
 
 
-def prepare_outcome_sample(df: pd.DataFrame, outcome: str, q_col: str) -> pd.DataFrame:
-    """Outcome-specific analysis sample (Section 5). CER keeps full-exit tracts;
-    CDI/DII are restricted to survivors (intensive_margin_sample) BEFORE dropping
-    rows with a missing outcome/FIAR/control. Samples deliberately differ across
-    outcomes -- CER is the extensive margin, CDI/DII the intensive margin."""
+def prepare_outcome_sample(
+    df: pd.DataFrame, outcome: str, q_col: str,
+) -> Tuple[pd.DataFrame, dict[str, int]]:
+    """Outcome-specific analysis sample (Section 5). CER starts from the extensive
+    margin (full-exit tracts included); CDI/DII start from survivors
+    (intensive_margin_sample) -- BEFORE dropping rows with a missing
+    outcome/FIAR/control. The two margins are DIFFERENT constructions; whether the
+    full-exit tracts actually survive the control-variable filter into the CER
+    estimation sample is a data fact reported at runtime, not asserted here (Task 3).
+
+    Returns (sub, meta) where meta carries the realised counts:
+      n_before_control_filter -- rows entering drop_incomplete()
+      n_full_exit_retained    -- rows with intensive_margin_sample == False that
+                                 SURVIVE into the final estimation sample (0 for
+                                 CDI/DII by construction; the CER extensive-margin
+                                 contribution otherwise)."""
     log: AttritionLog = []
     if outcome == "CER":
         base = df.copy()
     else:
         base = df[df["intensive_margin_sample"]].copy()
-    return drop_incomplete(base, [outcome, q_col] + CONTROL_COLS, f"H3-{outcome}", log)
+    n_before = len(base)
+    sub = drop_incomplete(base, [outcome, q_col] + CONTROL_COLS, f"H3-{outcome}", log)
+    n_full_exit_retained = int((~sub["intensive_margin_sample"].to_numpy(dtype=bool)).sum())
+    meta = {"n_before_control_filter": int(n_before), "n_full_exit_retained": n_full_exit_retained}
+    return sub, meta
 
 
 def estimate_outcome_h4(
     outcome: str, sub: pd.DataFrame, q_col: str, spec: str, n_boot: int, seed: int,
+    sample_meta: Optional[dict[str, int]] = None,
 ) -> dict[str, Any]:
     """
     The full three-step H3 pipeline for ONE outcome on ONE sample:
@@ -2835,9 +2872,13 @@ def estimate_outcome_h4(
     w = sub["weight"].to_numpy(dtype=float)          # policy weighting (primary)
     c = sub["cluster"].to_numpy()
     n = len(y)
+    meta = sample_meta or {"n_before_control_filter": n, "n_full_exit_retained": 0}
     res: dict[str, Any] = {
         "outcome": outcome, "outcome_label": H4_OUTCOME_LABEL[outcome],
-        "sample_definition": H4_OUTCOME_SAMPLE[outcome],
+        "sample_definition": _sample_definition_string(
+            outcome, n, meta["n_before_control_filter"], meta["n_full_exit_retained"]),
+        "n_before_control_filter": meta["n_before_control_filter"],
+        "n_full_exit_retained": meta["n_full_exit_retained"],
         "n_tracts": n, "n_counties": int(len(np.unique(c))),
         "model_specification": spec, "weighting": WEIGHTING, "fiar_definition": "CBO",
         "bootstrap_draws_requested": n_boot, "seed": seed,
@@ -2985,8 +3026,8 @@ def run_h4_analysis(
     results: dict[str, dict[str, Any]] = {}
     for outcome in H4_OUTCOMES:
         print(f"\n  [{outcome}] estimating own threshold (spec={spec}, n_boot={n_boot}) ...")
-        sub = prepare_outcome_sample(df, outcome, q_col)
-        r = estimate_outcome_h4(outcome, sub, q_col, spec, n_boot, seed)
+        sub, sample_meta = prepare_outcome_sample(df, outcome, q_col)
+        r = estimate_outcome_h4(outcome, sub, q_col, spec, n_boot, seed, sample_meta)
         results[outcome] = r
         if r["estimation_ok"]:
             print(f"      n={r['n_tracts']:,} counties={r['n_counties']:,} "
@@ -3069,6 +3110,8 @@ def build_h4_summary(results: dict[str, dict[str, Any]], mode: str, n_boot: int,
             "sample_definition": r["sample_definition"],
             "n_tracts": r["n_tracts"],
             "n_counties": r["n_counties"],
+            "n_before_control_filter": r.get("n_before_control_filter", 0),
+            "n_full_exit_retained": r.get("n_full_exit_retained", 0),
             "tau_hat": r.get("tau_hat", float("nan")),
             "tau_ci_low_cluster": r.get("tau_ci_low_cluster", float("nan")),
             "tau_ci_high_cluster": r.get("tau_ci_high_cluster", float("nan")),
@@ -3181,7 +3224,15 @@ def print_h4_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
     print(f"   Controls           : {', '.join(CONTROL_COLS)}")
     print(f"   Clustering         : county5 (county-cluster bootstrap, {n_boot} draws)")
     print(f"   Model              : partial-switching (spec={H4_PRIMARY_SPEC}); intercept + FIAR slope switch, controls common")
-    print(f"   Samples            : CER = extensive margin (exits retained); CDI/DII = intensive margin (survivors)")
+    print(f"   Samples            : CER = extensive margin; CDI/DII = intensive margin (survivors)")
+    # Realised full-exit contribution (Task 3): report what the data actually has,
+    # never the constructed claim. Only CER can carry full-exit tracts.
+    cer_full_exit = results["CER"].get("n_full_exit_retained", 0) if "CER" in results else 0
+    print(f"   CER full-exit      : {cer_full_exit:,} full-market-exit tracts (CER=1) survive the control filter "
+          f"into the CER estimation sample")
+    if cer_full_exit == 0:
+        print("                        NOTE: the extensive margin contributes NO full-exit observations in this run;")
+        print("                        CER is therefore identified off PARTIAL exit only (a thesis limitation, not a bug).")
     print("   Note               : the existence test (Test 1) is a JOINT test of the intercept shift AND the")
     print("                        FIAR-slope shift at tau. Steps 4a (level jump) and 4b (slope change) decompose it.")
 

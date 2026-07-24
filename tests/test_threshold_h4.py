@@ -568,6 +568,28 @@ class TestNarrativeConsistency:
 
 
 # =============================================================
+# Realised sample descriptions (Task 3)
+# =============================================================
+class TestSampleDefinition:
+    def test_cer_zero_full_exit_reports_partial_only(self):
+        s = tr._sample_definition_string("CER", n_tracts=36500,
+                                         n_before_control_filter=40052, n_full_exit_retained=0)
+        assert "36,500" in s and "40,052" in s
+        assert "NO full-market-exit" in s and "partial exit only" in s
+        assert "retained" not in s.split("NO full-market-exit")[0]  # no false retention claim
+
+    def test_cer_positive_full_exit_reports_retained(self):
+        s = tr._sample_definition_string("CER", n_tracts=40052,
+                                         n_before_control_filter=40052, n_full_exit_retained=3552)
+        assert "3,552 full-market-exit tracts (CER=1) retained" in s
+
+    def test_intensive_margin_has_no_exit_clause(self):
+        s = tr._sample_definition_string("CDI", n_tracts=36500,
+                                         n_before_control_filter=40049, n_full_exit_retained=0)
+        assert "intensive margin" in s and "full-market-exit" not in s
+
+
+# =============================================================
 # Regression guard (Task 1 / T6)
 # -------------------------------------------------------------
 # Freezes the smoke-mode tau_hat, existence_p_raw and slope_change_p_raw_two_sided
