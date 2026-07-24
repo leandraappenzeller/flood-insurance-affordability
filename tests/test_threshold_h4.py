@@ -140,43 +140,81 @@ class TestClassifySlopeShape:
 # Verdict logic (Section 4)
 # =============================================================
 class TestAssignVerdict:
+    # New signature (Task 1): (estimation_ok, existence_supported, slope_supported,
+    #                          level_jump_supported, beta_diff, weak_identification_hard)
     def test_supported_requires_existence_slope_and_positive_diff(self):
         v = tr.assign_h4_verdict(estimation_ok=True, existence_supported=True,
-                                 slope_supported=True, beta_diff=0.5,
-                                 weak_identification_hard=False)
+                                 slope_supported=True, level_jump_supported=False,
+                                 beta_diff=0.5, weak_identification_hard=False)
         assert v == tr.H4_VERDICT_SUPPORTED
 
     def test_contradicted_when_diff_negative(self):
-        v = tr.assign_h4_verdict(True, True, True, beta_diff=-0.5,
+        v = tr.assign_h4_verdict(True, True, True, False, beta_diff=-0.5,
                                  weak_identification_hard=False)
         assert v == tr.H4_VERDICT_CONTRADICTED
 
-    def test_no_slope_change_when_slope_not_supported(self):
-        v = tr.assign_h4_verdict(True, True, slope_supported=False, beta_diff=0.9,
-                                 weak_identification_hard=False)
+    def test_no_slope_change_when_neither_supported(self):
+        v = tr.assign_h4_verdict(True, True, slope_supported=False, level_jump_supported=False,
+                                 beta_diff=0.9, weak_identification_hard=False)
         assert v == tr.H4_VERDICT_NO_SLOPE_CHANGE
 
     def test_no_threshold_when_existence_fails(self):
         v = tr.assign_h4_verdict(True, existence_supported=False, slope_supported=True,
-                                 beta_diff=0.9, weak_identification_hard=False)
+                                 level_jump_supported=True, beta_diff=0.9,
+                                 weak_identification_hard=False)
         assert v == tr.H4_VERDICT_NO_THRESHOLD
 
     def test_weak_overrides_slope_but_not_existence(self):
-        v = tr.assign_h4_verdict(True, True, True, beta_diff=0.9,
+        v = tr.assign_h4_verdict(True, True, True, True, beta_diff=0.9,
                                  weak_identification_hard=True)
         assert v == tr.H4_VERDICT_WEAK
 
     def test_insufficient_when_estimation_failed(self):
         v = tr.assign_h4_verdict(estimation_ok=False, existence_supported=True,
-                                 slope_supported=True, beta_diff=0.9,
-                                 weak_identification_hard=True)
+                                 slope_supported=True, level_jump_supported=True,
+                                 beta_diff=0.9, weak_identification_hard=True)
         assert v == tr.H4_VERDICT_INSUFFICIENT
 
     def test_direction_never_triggers_weak_downgrade(self):
         # A contradicted direction (diff<0) is category 2, NOT weak-id (Section 11).
-        v = tr.assign_h4_verdict(True, True, True, beta_diff=-2.0,
+        v = tr.assign_h4_verdict(True, True, True, False, beta_diff=-2.0,
                                  weak_identification_hard=False)
         assert v == tr.H4_VERDICT_CONTRADICTED
+
+    # --- T5: level-only branch, and all six precedence branches ---
+    def test_level_only_when_slope_not_supported_but_jump_is(self):
+        v = tr.assign_h4_verdict(True, True, slope_supported=False, level_jump_supported=True,
+                                 beta_diff=0.9, weak_identification_hard=False)
+        assert v == tr.H3_VERDICT_LEVEL_ONLY
+
+    def test_slope_supported_beats_level_jump(self):
+        # When both slope and level are supported, the slope verdict wins (precedence).
+        v = tr.assign_h4_verdict(True, True, slope_supported=True, level_jump_supported=True,
+                                 beta_diff=0.9, weak_identification_hard=False)
+        assert v == tr.H4_VERDICT_SUPPORTED
+
+    def test_level_only_requires_existence(self):
+        # A level jump alone with existence NOT supported -> NO_THRESHOLD, never LEVEL_ONLY.
+        v = tr.assign_h4_verdict(True, existence_supported=False, slope_supported=False,
+                                 level_jump_supported=True, beta_diff=0.9,
+                                 weak_identification_hard=False)
+        assert v == tr.H4_VERDICT_NO_THRESHOLD
+
+    def test_level_only_requires_not_weak_hard(self):
+        # Hard weak-id outranks a supported level jump.
+        v = tr.assign_h4_verdict(True, True, slope_supported=False, level_jump_supported=True,
+                                 beta_diff=0.9, weak_identification_hard=True)
+        assert v == tr.H4_VERDICT_WEAK
+
+    def test_all_six_precedence_branches(self):
+        # 1 insufficient, 2 no-threshold, 3 weak, 4 slope(up/down), 5 level-only, 6 neither.
+        assert tr.assign_h4_verdict(False, True, True, True, 1.0, True) == tr.H4_VERDICT_INSUFFICIENT
+        assert tr.assign_h4_verdict(True, False, True, True, 1.0, True) == tr.H4_VERDICT_NO_THRESHOLD
+        assert tr.assign_h4_verdict(True, True, True, True, 1.0, True) == tr.H4_VERDICT_WEAK
+        assert tr.assign_h4_verdict(True, True, True, False, 1.0, False) == tr.H4_VERDICT_SUPPORTED
+        assert tr.assign_h4_verdict(True, True, True, False, -1.0, False) == tr.H4_VERDICT_CONTRADICTED
+        assert tr.assign_h4_verdict(True, True, False, True, 1.0, False) == tr.H3_VERDICT_LEVEL_ONLY
+        assert tr.assign_h4_verdict(True, True, False, False, 1.0, False) == tr.H4_VERDICT_NO_SLOPE_CHANGE
 
 
 # =============================================================
@@ -315,6 +353,107 @@ class TestBootstrapThresholdAndSlope:
 
 
 # =============================================================
+# Level jump at the threshold (Task 1 / T1, T2)
+# =============================================================
+def _delta_via_slope_inference(fit, tau, spec):
+    """delta = discontinuity from the real slope_inference() path (vcov irrelevant
+    to the point estimate; a zero vcov only zeroes the SE)."""
+    k = len(fit["coef"])
+    vcov = np.zeros((k, k))
+    return tr.slope_inference(fit, vcov, tau, spec)
+
+
+class TestLevelJump:
+    def test_delta_location_invariant(self):
+        # T1 (central correctness): delta = (a2-a1) + (b2-b1)*tau must be invariant
+        # to the ORIGIN of the threshold variable; alpha2-alpha1 must NOT be.
+        y, q, X, w, cid = _synth_threshold(alpha1=0.1, alpha2=0.5, beta1=0.3,
+                                           beta2=4.0, noise_sd=0.0, seed=5)
+        spec = "switching_intercept"
+        gamma = 0.012  # == gamma_true, so the partition matches the DGP exactly
+        fit1 = tr.fit_regime_wls(y, q, X, w, gamma, spec)
+        cond1 = _delta_via_slope_inference(fit1, gamma, spec)
+        c = 0.05
+        fit2 = tr.fit_regime_wls(y, q + c, X, w, gamma + c, spec)
+        cond2 = _delta_via_slope_inference(fit2, gamma + c, spec)
+        # delta invariant to within 1e-8 relative
+        assert cond2["discontinuity"] == pytest.approx(cond1["discontinuity"], rel=1e-8)
+        # alpha2-alpha1 is NOT the jump: it moves with the origin shift
+        adiff1 = cond1["alpha2"] - cond1["alpha1"]
+        adiff2 = cond2["alpha2"] - cond2["alpha1"]
+        assert abs(adiff2 - adiff1) > 1e-6
+
+    def test_common_intercept_delta_is_slope_times_tau(self):
+        # T2: for common_intercept, delta == (beta2-beta1)*tau_hat exactly.
+        y, q, X, w, cid = _synth_threshold(seed=9)
+        spec = "common_intercept"
+        gamma = 0.012
+        fit = tr.fit_regime_wls(y, q, X, w, gamma, spec)
+        cond = _delta_via_slope_inference(fit, gamma, spec)
+        nm, cf = fit["names"], fit["coef"]
+        b1 = cf[nm.index("beta1")]; b2 = cf[nm.index("beta2")]
+        assert cond["discontinuity"] == pytest.approx((b2 - b1) * gamma)
+
+    def test_bootstrap_returns_level_jump_fields(self):
+        y, q, X, w, cid = _synth_threshold(seed=17)
+        res = tr.bootstrap_threshold_and_slope(
+            y, q, X, w, cid, "switching_intercept",
+            tr.TRIM_FRACTION, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS,
+            n_boot=100, seed=2)
+        for k in ("level_jump_ci_lo", "level_jump_ci_hi", "level_jump_p_two_sided",
+                  "level_jump_boot_mean"):
+            assert k in res
+        assert res["deltas"].shape[0] == res["n_valid"]
+        assert 0.0 < res["level_jump_p_two_sided"] <= 1.0
+
+
+# =============================================================
+# Family 3 membership (Task 1 / T3)
+# =============================================================
+class TestLevelJumpFamily:
+    def _results(self):
+        # CER/DII pass Family 1 (threshold_supported); CDI does not.
+        return {
+            "CER": dict(threshold_supported=True, level_jump_p_raw_two_sided=0.001),
+            "CDI": dict(threshold_supported=False, level_jump_p_raw_two_sided=0.30),
+            "DII": dict(threshold_supported=True, level_jump_p_raw_two_sided=0.20),
+        }
+
+    def test_family3_contains_exactly_supported_outcomes(self):
+        results = self._results()
+        tr._assign_level_jump_family(results)
+        # Failing-Family-1 outcome carries NaN for the Holm p, others are finite.
+        assert np.isnan(results["CDI"]["level_jump_p_holm_two_sided"])
+        assert np.isfinite(results["CER"]["level_jump_p_holm_two_sided"])
+        assert np.isfinite(results["DII"]["level_jump_p_holm_two_sided"])
+        # Holm over exactly the two supported outcomes: 0.001*2=0.002, 0.20*1=0.20.
+        assert results["CER"]["level_jump_p_holm_two_sided"] == pytest.approx(0.002)
+        assert results["DII"]["level_jump_p_holm_two_sided"] == pytest.approx(0.20)
+        assert results["CER"]["level_jump_supported"] is True
+        assert results["DII"]["level_jump_supported"] is False
+        assert results["CDI"]["level_jump_supported"] is False
+
+    def test_empty_family_all_nan(self):
+        results = {o: dict(threshold_supported=False, level_jump_p_raw_two_sided=0.01)
+                   for o in ("CER", "CDI", "DII")}
+        tr._assign_level_jump_family(results)
+        for o in results:
+            assert np.isnan(results[o]["level_jump_p_holm_two_sided"])
+            assert results[o]["level_jump_supported"] is False
+
+
+# =============================================================
+# Plus-one p across sign regimes (Task 1 / T4)
+# =============================================================
+class TestPlusOnePSignRegimes:
+    def test_all_positive_negative_symmetric_in_unit_interval(self):
+        rng = np.random.default_rng(3)
+        for diffs in (np.full(1000, 5.0), np.full(1000, -5.0), rng.normal(0, 1, 4000)):
+            p = tr._plus_one_two_sided_p(diffs, 0.0)
+            assert 0.0 < p <= 1.0
+
+
+# =============================================================
 # Summary schema (Section 9) + narrative consistency (Section 17.12)
 # =============================================================
 REQUIRED_H4_SUMMARY_COLUMNS = [
@@ -391,7 +530,7 @@ class TestNarrativeConsistency:
             for p in [0.001, 0.20, float("nan")]:
                 shape = tr.classify_slope_shape(bb, ba, p)
                 slope_ok = np.isfinite(p) and p < tr.H4_ALPHA
-                verdict = tr.assign_h4_verdict(True, True, slope_ok, ba - bb, False)
+                verdict = tr.assign_h4_verdict(True, True, slope_ok, False, ba - bb, False)
                 if verdict == tr.H4_VERDICT_SUPPORTED:
                     assert (ba - bb) > 0 and slope_ok and shape.startswith("Upward")
                 elif verdict == tr.H4_VERDICT_CONTRADICTED:
@@ -403,5 +542,39 @@ class TestNarrativeConsistency:
         # If existence is not supported the verdict is NO_THRESHOLD regardless of
         # how large the slope difference looks (Section 11: separate issues).
         v = tr.assign_h4_verdict(True, existence_supported=False, slope_supported=True,
-                                 beta_diff=10.0, weak_identification_hard=False)
+                                 level_jump_supported=True, beta_diff=10.0,
+                                 weak_identification_hard=False)
         assert v == tr.H4_VERDICT_NO_THRESHOLD
+
+
+# =============================================================
+# Regression guard (Task 1 / T6)
+# -------------------------------------------------------------
+# Freezes the smoke-mode tau_hat, existence_p_raw and slope_change_p_raw_two_sided
+# for all three outcomes. These MUST NOT change across any commit in this brief
+# (rule 0.1/0.2). If this fails, a patch touched an estimate or the random stream.
+# Reads the smoke summary artifact if present; skipped when it has not been built.
+# =============================================================
+_FROZEN_SMOKE = {
+    "CER": dict(tau_hat=0.0089067103090201, existence_p_raw=0.0099009900990099,
+                slope_change_p_raw_two_sided=0.5346534653465347),
+    "CDI": dict(tau_hat=0.0103788064815167, existence_p_raw=0.6732673267326733,
+                slope_change_p_raw_two_sided=0.495049504950495),
+    "DII": dict(tau_hat=0.0069879658942806, existence_p_raw=0.198019801980198,
+                slope_change_p_raw_two_sided=0.2376237623762376),
+}
+
+
+class TestSmokeRegression:
+    def test_frozen_smoke_estimates_unchanged(self):
+        import pandas as pd
+        smoke_csv = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "data", "processed", "smoke", "threshold_h4_summary.csv")
+        if not os.path.exists(smoke_csv):
+            pytest.skip("smoke summary not built (run: python src/10_SQ2_threshold.py --mode smoke)")
+        df = pd.read_csv(smoke_csv).set_index("outcome")
+        for o, frozen in _FROZEN_SMOKE.items():
+            for col, expected in frozen.items():
+                assert df.loc[o, col] == pytest.approx(expected, rel=0, abs=1e-9), \
+                    f"{o}.{col} changed from frozen smoke value {expected}"

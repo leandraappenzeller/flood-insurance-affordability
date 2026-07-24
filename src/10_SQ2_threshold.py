@@ -45,6 +45,13 @@ For each outcome, in order:
           read only AFTER the two-sided test (classify_slope_shape); the verdict is
           one of six fixed categories (assign_h4_verdict).
 
+PRE-REGISTRATION NOTE (level-jump test / Step 4a): The level-jump test (Step 4a)
+was added on 2026-07-24, after the first final run. It is a decomposition of the
+existence test's joint null, which was pre-specified, not a new primary outcome:
+it is two-sided, Holm-corrected within its own family, and reported for every
+outcome regardless of result. A level shift alone is reported as such and is not
+counted as support for H3.
+
 Primary model = PARTIAL-SWITCHING (spec="switching_intercept", H4_PRIMARY_SPEC):
 the intercept and the FIAR slope switch at tau while the four controls
 (homeownership, poverty, SFHA share, pre-FIRM share) keep ONE common coefficient
@@ -2519,8 +2526,10 @@ def bootstrap_threshold_and_slope(
     downward shift, never only "steepening" (H3 requirement).
 
     Returns a dict with tau_ci_(lo|hi), beta_diff_(ci_lo|ci_hi), beta_diff_p_two_sided,
-    beta_below_boot_mean, beta_above_boot_mean, n_valid, n_requested, and the raw
-    taus/diffs arrays (for diagnostics/figures).
+    beta_below_boot_mean, beta_above_boot_mean, the level-jump percentile CI /
+    plus-one p / boot mean (level_jump_ci_lo/hi, level_jump_p_two_sided,
+    level_jump_boot_mean), n_valid, n_requested, and the raw taus/diffs/deltas
+    arrays (for diagnostics/figures).
 
     Rationale: no Hansen analogue. His thr_est.R propagates threshold uncertainty
     into per-regime coefficient REGIONS via a two-step union over the gamma-set
@@ -2536,6 +2545,7 @@ def bootstrap_threshold_and_slope(
     diffs = np.empty(n_boot)
     b1s = np.empty(n_boot)
     b2s = np.empty(n_boot)
+    deltas = np.empty(n_boot)   # level jump at each draw's OWN tau_b (Task 1)
     n_ok = 0
     for _ in range(n_boot):
         drawn = rng.choice(clusters, size=len(clusters), replace=True)
@@ -2551,16 +2561,30 @@ def bootstrap_threshold_and_slope(
         nm, cf = fit_b["names"], fit_b["coef"]
         b1 = float(cf[nm.index("beta1")])
         b2 = float(cf[nm.index("beta2")])
+        # Level jump at the threshold, from THIS draw's own coefficients and tau_b
+        # (not tau_hat): delta = (alpha2-alpha1) + (beta2-beta1)*tau_b. For
+        # common_intercept the single shared alpha makes the first bracket vanish,
+        # leaving delta = (beta2-beta1)*tau_b. Reads only coefficients the draw has
+        # already produced -- adds NO rng call (rule 0.2).
+        if "alpha1" in nm:
+            a1 = float(cf[nm.index("alpha1")]); a2 = float(cf[nm.index("alpha2")])
+        else:
+            a1 = a2 = float(cf[nm.index("alpha")])
+        delta_b = (a2 - a1) + (b2 - b1) * tau_b
         taus[n_ok], diffs[n_ok], b1s[n_ok], b2s[n_ok] = tau_b, b2 - b1, b1, b2
+        deltas[n_ok] = delta_b
         n_ok += 1
     taus, diffs = taus[:n_ok], diffs[:n_ok]
-    b1s, b2s = b1s[:n_ok], b2s[:n_ok]
+    b1s, b2s, deltas = b1s[:n_ok], b2s[:n_ok], deltas[:n_ok]
     if n_ok == 0:
         nan = float("nan")
         return {"tau_ci_lo": nan, "tau_ci_hi": nan, "beta_diff_ci_lo": nan,
                 "beta_diff_ci_hi": nan, "beta_diff_p_two_sided": nan,
                 "beta_below_boot_mean": nan, "beta_above_boot_mean": nan,
-                "n_valid": 0, "n_requested": n_boot, "taus": taus, "diffs": diffs}
+                "level_jump_ci_lo": nan, "level_jump_ci_hi": nan,
+                "level_jump_p_two_sided": nan, "level_jump_boot_mean": nan,
+                "n_valid": 0, "n_requested": n_boot,
+                "taus": taus, "diffs": diffs, "deltas": deltas}
     return {
         "tau_ci_lo": float(np.percentile(taus, 2.5)),
         "tau_ci_hi": float(np.percentile(taus, 97.5)),
@@ -2569,7 +2593,12 @@ def bootstrap_threshold_and_slope(
         "beta_diff_p_two_sided": _plus_one_two_sided_p(diffs, 0.0),
         "beta_below_boot_mean": float(np.mean(b1s)),
         "beta_above_boot_mean": float(np.mean(b2s)),
-        "n_valid": n_ok, "n_requested": n_boot, "taus": taus, "diffs": diffs,
+        "level_jump_ci_lo": float(np.percentile(deltas, 2.5)),
+        "level_jump_ci_hi": float(np.percentile(deltas, 97.5)),
+        "level_jump_p_two_sided": _plus_one_two_sided_p(deltas, 0.0),
+        "level_jump_boot_mean": float(np.mean(deltas)),
+        "n_valid": n_ok, "n_requested": n_boot,
+        "taus": taus, "diffs": diffs, "deltas": deltas,
     }
 
 
@@ -2612,10 +2641,15 @@ def classify_slope_shape(beta_below: float, beta_above: float,
 # H3 verdict category strings (Section 4) -- the ONLY values outcome_h4_verdict takes.
 H4_VERDICT_SUPPORTED = "H3 supported for this outcome"
 H4_VERDICT_CONTRADICTED = "Threshold exists, but H3 direction is contradicted"
-H4_VERDICT_NO_SLOPE_CHANGE = "Threshold exists, but no clear slope change"
+H4_VERDICT_NO_SLOPE_CHANGE = "Threshold exists, but neither the level nor the slope shift is statistically clear"
 H4_VERDICT_NO_THRESHOLD = "Threshold existence not supported"
 H4_VERDICT_WEAK = "Threshold estimate weakly identified"
 H4_VERDICT_INSUFFICIENT = "Insufficient data or estimation failed"
+# A level shift at the threshold WITHOUT a supported slope change. Descriptive
+# only: H3 is a statement about the FIAR->outcome SLOPE, so this is reported as
+# what was found and is NEVER counted as support for H3 (see
+# _overall_h4_conclusion() and assign_h4_verdict()).
+H3_VERDICT_LEVEL_ONLY = "Threshold exists as a level shift; no slope change"
 
 
 def compute_weak_id_flags(
@@ -2687,13 +2721,17 @@ def compute_weak_id_flags(
 
 def assign_h4_verdict(
     estimation_ok: bool, existence_supported: bool, slope_supported: bool,
-    beta_diff: float, weak_identification_hard: bool,
+    level_jump_supported: bool, beta_diff: float, weak_identification_hard: bool,
 ) -> str:
     """
-    The six mutually exclusive H3 verdicts (Section 4), in precedence order:
-    estimation failure > existence not supported > weak location > no slope
-    change > (upward = supported / downward = contradicted). Direction alone is
-    never a weak-identification downgrade.
+    The six mutually exclusive H3 verdict BRANCHES (Section 4), in precedence
+    order: estimation failure > existence not supported > weak location > slope
+    supported (upward = supported / downward = contradicted) > level jump only >
+    neither. Direction alone is never a weak-identification downgrade.
+
+    A supported level jump WITHOUT a supported slope change yields
+    H3_VERDICT_LEVEL_ONLY -- descriptive, NOT support for H3 (H3 is a slope
+    statement). It has lower precedence than a supported slope change.
 
     Rationale: no Hansen analogue -- maps the estimator's outputs to the H3
     hypothesis verdict, external to his estimator.
@@ -2705,9 +2743,11 @@ def assign_h4_verdict(
         return H4_VERDICT_NO_THRESHOLD
     if weak_identification_hard:
         return H4_VERDICT_WEAK
-    if not slope_supported:
-        return H4_VERDICT_NO_SLOPE_CHANGE
-    return H4_VERDICT_SUPPORTED if beta_diff > 0 else H4_VERDICT_CONTRADICTED
+    if slope_supported:
+        return H4_VERDICT_SUPPORTED if beta_diff > 0 else H4_VERDICT_CONTRADICTED
+    if level_jump_supported:
+        return H3_VERDICT_LEVEL_ONLY
+    return H4_VERDICT_NO_SLOPE_CHANGE
 
 
 # =============================================================
@@ -2822,6 +2862,13 @@ def estimate_outcome_h4(
             "slope_change_p_conditional_one_sided": cond["p_one_sided"],    # documented (pre-reg trail)
             "alpha_below": cond["alpha1"], "alpha_above": cond["alpha2"],
             "discontinuity": cond["discontinuity"],
+            # --- level jump at the threshold (Test 2a, Task 1) ---
+            "level_jump": cond["discontinuity"],                     # point est. (conditional on tau_hat)
+            "level_jump_se_conditional": cond["discontinuity_se"],   # delta-method SE (as-if tau known)
+            "level_jump_ci_low": boot["level_jump_ci_lo"],           # county-block bootstrap CI
+            "level_jump_ci_high": boot["level_jump_ci_hi"],
+            "level_jump_p_raw_two_sided": boot["level_jump_p_two_sided"],  # PRIMARY level-jump test
+            "level_jump_boot_mean": boot["level_jump_boot_mean"],
             "n_below": n_low, "n_above": n_high,
             "counties_below": counties_below, "counties_above": counties_above,
             "bootstrap_draws_valid": boot["n_valid"],
@@ -2843,11 +2890,34 @@ def estimate_outcome_h4(
         })
         for k in ("tau_hat", "tau_ci_low_cluster", "tau_ci_high_cluster", "existence_p_raw",
                   "beta_below", "beta_above", "beta_difference", "beta_difference_ci_low",
-                  "beta_difference_ci_high", "slope_change_p_raw_two_sided"):
+                  "beta_difference_ci_high", "slope_change_p_raw_two_sided",
+                  "level_jump", "level_jump_se_conditional", "level_jump_ci_low",
+                  "level_jump_ci_high", "level_jump_p_raw_two_sided", "level_jump_boot_mean"):
             res[k] = float("nan")
         for k in ("n_below", "n_above", "counties_below", "counties_above"):
             res[k] = 0
     return res
+
+
+def _assign_level_jump_family(results: dict[str, dict[str, Any]]) -> None:
+    """
+    Family 3 (Task 1): Holm across the level-jump p-values of the outcomes that
+    passed Family 1 (threshold_supported), mutating each result in place with
+    level_jump_p_holm_two_sided and level_jump_supported.
+
+    This is a SEPARATE family from the slope-change tests (Family 2): the six
+    tests are never pooled. The level-jump test decomposes the existence test's
+    joint null; it is not a second slope test. Outcomes that failed Family 1
+    carry NaN for level_jump_p_holm_two_sided and level_jump_supported=False.
+    """
+    level_jump_p = {o: r["level_jump_p_raw_two_sided"] for o, r in results.items()
+                    if r["threshold_supported"]}
+    level_jump_holm = holm_correction(level_jump_p) if level_jump_p else {}
+    for o, r in results.items():
+        r["level_jump_p_holm_two_sided"] = level_jump_holm.get(o, float("nan"))
+        r["level_jump_supported"] = bool(r["threshold_supported"]
+                                         and np.isfinite(r["level_jump_p_holm_two_sided"])
+                                         and r["level_jump_p_holm_two_sided"] < H4_ALPHA)
 
 
 def run_h4_analysis(
@@ -2899,6 +2969,9 @@ def run_h4_analysis(
                                            and np.isfinite(r["slope_change_p_holm_two_sided"])
                                            and r["slope_change_p_holm_two_sided"] < H4_ALPHA)
 
+    # --- Family 3: Holm across level-jump tests of outcomes that passed Family 1 ---
+    _assign_level_jump_family(results)
+
     # --- shape + verdict ---
     for o, r in results.items():
         if r["estimation_ok"]:
@@ -2908,6 +2981,7 @@ def run_h4_analysis(
             r["shape_label"] = "Insufficient data or estimation failed"
         r["outcome_h4_verdict"] = assign_h4_verdict(
             r["estimation_ok"], r["threshold_supported"], r["slope_change_supported"],
+            r.get("level_jump_supported", False),
             r.get("beta_difference", float("nan")), r.get("weak_identification_hard", False))
     return results
 
@@ -2939,6 +3013,14 @@ def build_h4_summary(results: dict[str, dict[str, Any]], mode: str, n_boot: int,
             "slope_change_p_raw_two_sided": r.get("slope_change_p_raw_two_sided", float("nan")),
             "slope_change_p_holm_two_sided": r.get("slope_change_p_holm_two_sided", float("nan")),
             "slope_change_supported": r.get("slope_change_supported", False),
+            # --- level jump at the threshold (Test 2a, Task 1) ---
+            "level_jump": r.get("level_jump", float("nan")),
+            "level_jump_ci_low": r.get("level_jump_ci_low", float("nan")),
+            "level_jump_ci_high": r.get("level_jump_ci_high", float("nan")),
+            "level_jump_p_raw_two_sided": r.get("level_jump_p_raw_two_sided", float("nan")),
+            "level_jump_p_holm_two_sided": r.get("level_jump_p_holm_two_sided", float("nan")),
+            "level_jump_supported": r.get("level_jump_supported", False),
+            "level_jump_se_conditional": r.get("level_jump_se_conditional", float("nan")),
             "shape_label": r["shape_label"],
             "outcome_h4_verdict": r["outcome_h4_verdict"],
             "n_below": r.get("n_below", 0),
@@ -2960,6 +3042,10 @@ def build_h4_summary(results: dict[str, dict[str, Any]], mode: str, n_boot: int,
             "beta_below_per_0p1pp_fiar": slope_per_tenth_pp(r.get("beta_below", float("nan"))),
             "beta_above_per_0p1pp_fiar": slope_per_tenth_pp(r.get("beta_above", float("nan"))),
             "beta_difference_per_0p1pp_fiar": slope_per_tenth_pp(r.get("beta_difference", float("nan"))),
+            # level jump as an outcome percentage-point discontinuity at tau_hat
+            "level_jump_pp": outcome_ratio_to_pp(r.get("level_jump", float("nan"))),
+            "level_jump_ci_low_pp": outcome_ratio_to_pp(r.get("level_jump_ci_low", float("nan"))),
+            "level_jump_ci_high_pp": outcome_ratio_to_pp(r.get("level_jump_ci_high", float("nan"))),
             # --- provenance / conditional (documented) values ---
             "slope_change_p_conditional_two_sided": r.get("slope_change_p_conditional_two_sided", float("nan")),
             "slope_change_p_conditional_one_sided": r.get("slope_change_p_conditional_one_sided", float("nan")),
@@ -2976,15 +3062,23 @@ def _overall_h4_conclusion(results: dict[str, dict[str, Any]]) -> str:
     unless the estimates actually support it (Section 4)."""
     supported = [o for o in H4_OUTCOMES if results[o]["outcome_h4_verdict"] == H4_VERDICT_SUPPORTED]
     contradicted = [o for o in H4_OUTCOMES if results[o]["outcome_h4_verdict"] == H4_VERDICT_CONTRADICTED]
+    # Level-shift-only outcomes: a jump at the threshold WITHOUT a supported slope
+    # change. Reported as found; NEVER counted as H3 support (H3 is a slope claim).
+    level_only = [o for o in H4_OUTCOMES if results[o]["outcome_h4_verdict"] == H3_VERDICT_LEVEL_ONLY]
     exists = [o for o in H4_OUTCOMES if results[o].get("threshold_supported")]
+    level_note = (f" {', '.join(level_only)} show a level shift at the threshold but no slope change."
+                  if level_only else "")
     if len(supported) == 3:
         return "H3 supported across all three outcomes (CER, CDI, DII)."
     if supported:
         extra = f" One or more relationships flatten/reverse above the threshold ({', '.join(contradicted)})." if contradicted else ""
-        return f"H3 supported only for {', '.join(supported)}.{extra}"
+        return f"H3 supported only for {', '.join(supported)}.{extra}{level_note}"
     if contradicted:
         return ("Thresholds exist, but the slope change(s) contradict H3 -- "
-                f"the relationship flattens or reverses above the threshold ({', '.join(contradicted)}).")
+                f"the relationship flattens or reverses above the threshold ({', '.join(contradicted)}).{level_note}")
+    if level_only:
+        return ("Thresholds exist and show a level shift at the threshold, but no "
+                f"supported slope change ({', '.join(level_only)}); H3 (a slope claim) is not supported.")
     if exists:
         return "Thresholds exist, but the slope changes do not support H3."
     return "No reliable thresholds identified; H3 not supported."
@@ -3008,6 +3102,8 @@ def print_h4_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
     print(f"   Clustering         : county5 (county-cluster bootstrap, {n_boot} draws)")
     print(f"   Model              : partial-switching (spec={H4_PRIMARY_SPEC}); intercept + FIAR slope switch, controls common")
     print(f"   Samples            : CER = extensive margin (exits retained); CDI/DII = intensive margin (survivors)")
+    print("   Note               : the existence test (Test 1) is a JOINT test of the intercept shift AND the")
+    print("                        FIAR-slope shift at tau. Steps 4a (level jump) and 4b (slope change) decompose it.")
 
     print("\n2. Test 1: Does a threshold exist?  (county-bootstrap existence test, Holm across CER/CDI/DII)")
     print(f"   {'Outcome':<8} {'n':>7} {'Counties':>9} {'p raw':>9} {'p Holm':>9}  Conclusion")
@@ -3035,7 +3131,25 @@ def print_h4_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
             status = f"supported, but {r['weak_identification_reason']}"
         print(f"   {o:<8} {pct(r['tau_hat']):>9} {ci:>20} {r['n_below']:>9,} {r['n_above']:>9,}  {status}")
 
-    print("\n4. Test 2: How does the slope change?  (outcome pp per +0.1pp FIAR; two-sided Delta-beta, Holm)")
+    print("\n4a. Test 2a: Is there a level shift at the threshold?  (outcome pp jump at tau; two-sided, Holm family 3)")
+    print(f"   {'Outcome':<8} {'jump pp':>9} {'95% CI (pp)':>22} {'p Holm':>8}  Reading")
+    print("   " + "-" * 74)
+    for o in H4_OUTCOMES:
+        r = results[o]
+        if not r["threshold_supported"]:
+            print(f"   {o:<8} {'--':>9} {'--':>22} {'--':>8}  (threshold not supported)")
+            continue
+        jump = outcome_ratio_to_pp(r.get("level_jump", float("nan")))
+        ci = (f"[{outcome_ratio_to_pp(r['level_jump_ci_low']):+.3f},"
+              f"{outcome_ratio_to_pp(r['level_jump_ci_high']):+.3f}]")
+        ph = f"{r.get('level_jump_p_holm_two_sided', float('nan')):.4f}"
+        if r.get("level_jump_supported"):
+            reading = f"level {'rises' if jump > 0 else 'falls'} {abs(jump):.3f}pp at tau"
+        else:
+            reading = "no clear level shift"
+        print(f"   {o:<8} {jump:>+9.3f} {ci:>22} {ph:>8}  {reading}")
+
+    print("\n4b. Test 2b: How does the slope change?  (outcome pp per +0.1pp FIAR; two-sided Delta-beta, Holm)")
     print(f"   {'Outcome':<8} {'below':>8} {'above':>8} {'diff':>8} {'95% CI diff':>20} {'p Holm':>8}  Shape")
     print("   " + "-" * 84)
     for o in H4_OUTCOMES:
