@@ -289,6 +289,26 @@ class TestWeakIdFlags:
         f = tr.compute_weak_id_flags(**kw)
         assert f["excessive_bootstrap_failures"] is True
 
+    def test_multimodal_flag_requires_wide_ci_and_is_soft(self):
+        # T (Task 2.4): fires only when modal share > 0.5 AND the CI is already wide;
+        # it is a SOFT flag (never drives weak_identification_hard).
+        kw = self._clean(); kw["tau_ci_lo"] = 0.005; kw["tau_ci_hi"] = 0.02  # wide
+        kw["tau_boot_modal_share"] = 0.7
+        f = tr.compute_weak_id_flags(**kw)
+        assert f["bootstrap_threshold_multimodal"] is True
+        assert f["weak_identification_flag"] is True
+        assert f["weak_identification_hard"] is False
+
+    def test_multimodal_not_fired_when_ci_narrow(self):
+        kw = self._clean(); kw["tau_boot_modal_share"] = 0.9  # narrow CI in _clean()
+        f = tr.compute_weak_id_flags(**kw)
+        assert f["bootstrap_threshold_multimodal"] is False
+
+    def test_multimodal_default_share_zero_no_flag(self):
+        # Existing callers omit tau_boot_modal_share -> default 0.0 -> never fires.
+        f = tr.compute_weak_id_flags(**self._clean())
+        assert f["bootstrap_threshold_multimodal"] is False
+
 
 # =============================================================
 # Bootstrap slope-change: cluster resampling + power/calibration

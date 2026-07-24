@@ -2656,7 +2656,7 @@ def compute_weak_id_flags(
     tau_hat: float, grid: Optional[np.ndarray], sse_seq: Optional[np.ndarray],
     sse_null: Optional[float], tau_ci_lo: float, tau_ci_hi: float,
     n_low: int, n_high: int, counties_below: int, counties_above: int,
-    boot_valid: int, boot_requested: int,
+    boot_valid: int, boot_requested: int, tau_boot_modal_share: float = 0.0,
 ) -> dict[str, Any]:
     """
     Separate, non-vague weak-identification diagnostics (Section 11). Each is an
@@ -2671,6 +2671,9 @@ def compute_weak_id_flags(
       too_few_counties_below/above -- a regime has < WEAK_ID_MIN_REGIME_COUNTIES counties
       excessive_bootstrap_failures -- < BOOT_MIN_VALID_FRAC of draws completed
       insufficient_common_support  -- a regime has < WEAK_ID_MIN_REGIME_TRACTS tracts
+      bootstrap_threshold_multimodal -- tau_boot_modal_share > 0.5 AND the cluster
+          CI is already wide: a dominant modal grid point with a wide CI signals a
+          bimodal objective and therefore a poorly calibrated percentile interval
 
     Rationale: no Hansen analogue -- weak-identification diagnostics for the
     threshold, external to his estimator.
@@ -2680,6 +2683,7 @@ def compute_weak_id_flags(
         "threshold_at_grid_boundary": False,
         "confidence_interval_wide": False,
         "objective_profile_flat": False,
+        "bootstrap_threshold_multimodal": False,   # set below (needs confidence_interval_wide)
         "too_few_counties_below": counties_below < WEAK_ID_MIN_REGIME_COUNTIES,
         "too_few_counties_above": counties_above < WEAK_ID_MIN_REGIME_COUNTIES,
         "excessive_bootstrap_failures": (boot_requested > 0
@@ -2694,11 +2698,18 @@ def compute_weak_id_flags(
     if sse_seq is not None and sse_null is not None and sse_null > 0:
         rel_drop = (sse_null - float(np.min(sse_seq))) / sse_null
         flags["objective_profile_flat"] = bool(rel_drop < WEAK_ID_FLAT_SSE_FRAC)
+    # SOFT flag: a modal grid point dominating a wide CI is the fingerprint of a
+    # bimodal objective -> the percentile CI is poorly calibrated. Gated on the
+    # already-set wide-CI flag so it only fires where the CI is genuinely wide.
+    flags["bootstrap_threshold_multimodal"] = bool(
+        np.isfinite(tau_boot_modal_share) and tau_boot_modal_share > 0.5
+        and flags["confidence_interval_wide"])
 
     reasons = {
         "threshold_at_grid_boundary": "located at the grid boundary",
         "objective_profile_flat": "objective profile is flat (threshold barely improves fit)",
         "confidence_interval_wide": "location is imprecise (wide cluster CI)",
+        "bootstrap_threshold_multimodal": "bootstrap tau distribution is multimodal (modal grid point dominates a wide CI)",
         "too_few_counties_below": "few counties below the threshold",
         "too_few_counties_above": "few counties above the threshold",
         "insufficient_common_support": "a regime has few tracts (insufficient common support)",
@@ -2783,6 +2794,9 @@ H4_OUTCOME_POSITIVE_MEANS: dict[str, str] = {
 THRESHOLD_H4_SUMMARY_FILENAME = "threshold_h4_summary.csv"
 THRESHOLD_H4_MANIFEST_FILENAME = "threshold_h4_manifest.json"
 THRESHOLD_H4_PANEL_TMPL = "threshold_h4_panel_{outcome}.parquet"
+# Per-draw bootstrap distribution (Task 2.1) -- one row per valid draw, feeds
+# 13_figures.py's bootstrap-distribution panel. Named h3 from the outset (new file).
+THRESHOLD_H3_BOOTSTRAP_TMPL = "threshold_h3_bootstrap_{outcome}.parquet"
 
 SMOKE_N_BOOT: int = 100      # smoke mode: enough to wire/validate, NOT valid for inference
 FINAL_N_BOOT: int = 2000     # final mode: thesis-grade bootstrap draws
@@ -2843,9 +2857,29 @@ def estimate_outcome_h4(
         n_low, n_high = int(below.sum()), int((~below).sum())
         counties_below = int(len(np.unique(c[below])))
         counties_above = int(len(np.unique(c[~below])))
+        # --- bootstrap tau-distribution diagnostics (Task 2) ---
+        taus_b = boot["taus"]
+        if len(taus_b) > 0:
+            _uniq, _counts = np.unique(taus_b, return_counts=True)
+            tau_boot_sd = float(np.std(taus_b))
+            tau_boot_iqr = float(np.percentile(taus_b, 75) - np.percentile(taus_b, 25))
+            tau_boot_n_distinct = int(len(_uniq))
+            tau_boot_modal_share = float(_counts.max() / len(taus_b))
+        else:
+            tau_boot_sd = tau_boot_iqr = tau_boot_modal_share = float("nan")
+            tau_boot_n_distinct = 0
+        # Point estimates come from cond (conditional on tau_hat); intervals from
+        # the bootstrap. They can disagree -- flag it, never swap one for the other.
+        beta_diff_outside = bool(np.isfinite(boot["beta_diff_ci_lo"]) and np.isfinite(boot["beta_diff_ci_hi"])
+                                 and (cond["beta_diff"] < boot["beta_diff_ci_lo"]
+                                      or cond["beta_diff"] > boot["beta_diff_ci_hi"]))
+        level_jump_outside = bool(np.isfinite(boot["level_jump_ci_lo"]) and np.isfinite(boot["level_jump_ci_hi"])
+                                  and (cond["discontinuity"] < boot["level_jump_ci_lo"]
+                                       or cond["discontinuity"] > boot["level_jump_ci_hi"]))
         weak = compute_weak_id_flags(
             tau_hat, grid, sse_seq, sse_null, boot["tau_ci_lo"], boot["tau_ci_hi"],
-            n_low, n_high, counties_below, counties_above, boot["n_valid"], boot["n_requested"])
+            n_low, n_high, counties_below, counties_above, boot["n_valid"], boot["n_requested"],
+            tau_boot_modal_share=tau_boot_modal_share)
         res.update({
             "estimation_ok": True,
             "tau_hat": float(tau_hat),
@@ -2868,7 +2902,15 @@ def estimate_outcome_h4(
             "level_jump_ci_low": boot["level_jump_ci_lo"],           # county-block bootstrap CI
             "level_jump_ci_high": boot["level_jump_ci_hi"],
             "level_jump_p_raw_two_sided": boot["level_jump_p_two_sided"],  # PRIMARY level-jump test
+            # --- retained bootstrap diagnostics (Task 2) ---
+            "beta_below_boot_mean": boot["beta_below_boot_mean"],
+            "beta_above_boot_mean": boot["beta_above_boot_mean"],
             "level_jump_boot_mean": boot["level_jump_boot_mean"],
+            "tau_boot_sd": tau_boot_sd, "tau_boot_iqr": tau_boot_iqr,
+            "tau_boot_n_distinct": tau_boot_n_distinct,
+            "tau_boot_modal_share": tau_boot_modal_share,
+            "beta_difference_outside_bootstrap_ci": beta_diff_outside,
+            "level_jump_outside_bootstrap_ci": level_jump_outside,
             "n_below": n_low, "n_above": n_high,
             "counties_below": counties_below, "counties_above": counties_above,
             "bootstrap_draws_valid": boot["n_valid"],
@@ -2876,6 +2918,12 @@ def estimate_outcome_h4(
             "_panel": pd.DataFrame({
                 "fips11": sub["fips11"].to_numpy(), "fiar": q, "outcome_value": y,
                 "weight": w, "fitted": fit["fitted"], "regime_below": below.astype(int),
+            }),
+            # Per-draw bootstrap distribution (Task 2.1): written to
+            # threshold_h3_bootstrap_{outcome}.parquet by run_h4_analysis().
+            "_bootstrap": pd.DataFrame({
+                "draw": np.arange(boot["n_valid"]),
+                "tau": boot["taus"], "beta_diff": boot["diffs"], "level_jump": boot["deltas"],
             }),
             **{k: weak[k] for k in weak},
         })
@@ -2892,10 +2940,14 @@ def estimate_outcome_h4(
                   "beta_below", "beta_above", "beta_difference", "beta_difference_ci_low",
                   "beta_difference_ci_high", "slope_change_p_raw_two_sided",
                   "level_jump", "level_jump_se_conditional", "level_jump_ci_low",
-                  "level_jump_ci_high", "level_jump_p_raw_two_sided", "level_jump_boot_mean"):
+                  "level_jump_ci_high", "level_jump_p_raw_two_sided", "level_jump_boot_mean",
+                  "beta_below_boot_mean", "beta_above_boot_mean",
+                  "tau_boot_sd", "tau_boot_iqr", "tau_boot_modal_share"):
             res[k] = float("nan")
-        for k in ("n_below", "n_above", "counties_below", "counties_above"):
+        for k in ("n_below", "n_above", "counties_below", "counties_above", "tau_boot_n_distinct"):
             res[k] = 0
+        res["beta_difference_outside_bootstrap_ci"] = False
+        res["level_jump_outside_bootstrap_ci"] = False
     return res
 
 
@@ -2947,6 +2999,24 @@ def run_h4_analysis(
                 panel[col] = r[col]
             panel["outcome"], panel["spec"] = outcome, spec
             panel.to_parquet(os.path.join(out_dir, THRESHOLD_H4_PANEL_TMPL.format(outcome=outcome)), index=False)
+            # Per-draw bootstrap distribution (Task 2.1)
+            boot_df = r.pop("_bootstrap")
+            boot_df["outcome"], boot_df["spec"] = outcome, spec
+            boot_df.to_parquet(os.path.join(out_dir, THRESHOLD_H3_BOOTSTRAP_TMPL.format(outcome=outcome)), index=False)
+            # Point-vs-bootstrap disagreement (Task 2.3): report, never "fix" by
+            # swapping the point estimate for the bootstrap mean.
+            if r.get("beta_difference_outside_bootstrap_ci"):
+                print(f"      WARNING [{outcome}]: conditional beta_difference "
+                      f"({r['beta_difference']:+.4f}) lies OUTSIDE its bootstrap 95% CI "
+                      f"[{r['beta_difference_ci_low']:+.4f},{r['beta_difference_ci_high']:+.4f}].")
+            if r.get("level_jump_outside_bootstrap_ci"):
+                print(f"      WARNING [{outcome}]: conditional level_jump "
+                      f"({r['level_jump']:+.4f}) lies OUTSIDE its bootstrap 95% CI "
+                      f"[{r['level_jump_ci_low']:+.4f},{r['level_jump_ci_high']:+.4f}].")
+            if r.get("bootstrap_threshold_multimodal"):
+                print(f"      WARNING [{outcome}]: bootstrap tau distribution multimodal "
+                      f"(modal share {r['tau_boot_modal_share']:.2f} at a wide CI) -- "
+                      f"percentile interval poorly calibrated.")
         else:
             print(f"      SKIPPED: {r['estimation_error']}")
 
@@ -3029,6 +3099,16 @@ def build_h4_summary(results: dict[str, dict[str, Any]], mode: str, n_boot: int,
             "counties_above": r.get("counties_above", 0),
             "weak_identification_flag": r.get("weak_identification_flag", False),
             "weak_identification_reason": r.get("weak_identification_reason", ""),
+            # --- retained bootstrap diagnostics (Task 2) ---
+            "beta_below_boot_mean": r.get("beta_below_boot_mean", float("nan")),
+            "beta_above_boot_mean": r.get("beta_above_boot_mean", float("nan")),
+            "level_jump_boot_mean": r.get("level_jump_boot_mean", float("nan")),
+            "tau_boot_sd": r.get("tau_boot_sd", float("nan")),
+            "tau_boot_iqr": r.get("tau_boot_iqr", float("nan")),
+            "tau_boot_n_distinct": r.get("tau_boot_n_distinct", 0),
+            "tau_boot_modal_share": r.get("tau_boot_modal_share", float("nan")),
+            "beta_difference_outside_bootstrap_ci": r.get("beta_difference_outside_bootstrap_ci", False),
+            "level_jump_outside_bootstrap_ci": r.get("level_jump_outside_bootstrap_ci", False),
             "bootstrap_draws_requested": n_boot,
             "bootstrap_draws_valid": r.get("bootstrap_draws_valid", 0),
             "seed": seed,
@@ -3276,8 +3356,11 @@ def main(mode: str = "final", n_boot: Optional[int] = None) -> None:
 
     print_h4_summary(results, q_col, mode, n_boot)
 
-    outputs = [summary_path] + [os.path.join(out_dir, THRESHOLD_H4_PANEL_TMPL.format(outcome=o))
-                                for o in H4_OUTCOMES if results[o]["estimation_ok"]]
+    outputs = ([summary_path]
+               + [os.path.join(out_dir, THRESHOLD_H4_PANEL_TMPL.format(outcome=o))
+                  for o in H4_OUTCOMES if results[o]["estimation_ok"]]
+               + [os.path.join(out_dir, THRESHOLD_H3_BOOTSTRAP_TMPL.format(outcome=o))
+                  for o in H4_OUTCOMES if results[o]["estimation_ok"]])
     config = {
         "mode": mode, "n_boot": n_boot, "seed": RANDOM_SEED, "spec": H4_PRIMARY_SPEC,
         "weighting": WEIGHTING, "fiar_definition": "CBO", "q_col": q_col,
