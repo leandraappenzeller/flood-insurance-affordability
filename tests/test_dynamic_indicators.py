@@ -510,6 +510,35 @@ class TestAssignIncomeGroups:
         assert info["n_unmatched_in_ref"] == 1
         assert info["n_tracts_low"] + info["n_tracts_medium"] + info["n_tracts_high"] == 2
 
+    def test_explicit_canonical_cuts_used_verbatim(self) -> None:
+        # The pipeline passes the CANONICAL national cut points (from
+        # 10_SQ2_threshold._national_income_tercile_cuts) — they must be used
+        # AS GIVEN, never re-derived from the local reference sample, and the
+        # info dict must record the canonical source.
+        panel = self._panel()
+        inc = _income_df({self._FA: 30_000, self._FB: 60_000, self._FC: 90_000})
+        ref = pd.Series([True] * len(panel), index=panel.index)
+        group, info = dyn.assign_income_groups(panel, inc, ref, cuts=(59_000.0, 61_000.0))
+        by_fips = dict(zip(panel["fips11_2020"], group))
+        # local cut would say 30->low/60->medium/90->high at 45k/75k; the explicit
+        # cuts move the bands: 30->low, 60->medium (59k < 60k <= 61k), 90->high
+        assert by_fips[self._FA] == "low"
+        assert by_fips[self._FB] == "medium"
+        assert by_fips[self._FC] == "high"
+        assert info["income_cut_low_medium"] == pytest.approx(59_000.0)
+        assert info["income_cut_medium_high"] == pytest.approx(61_000.0)
+        assert info["income_cut_source"].startswith("canonical national")
+        # boundary rule identical to sq2._income_tercile_masks: <= is inclusive
+        group2, _ = dyn.assign_income_groups(panel, inc, ref, cuts=(60_000.0, 61_000.0))
+        assert dict(zip(panel["fips11_2020"], group2))[self._FB] == "low"
+
+    def test_local_fallback_labelled_non_canonical(self) -> None:
+        panel = self._panel()
+        inc = _income_df({self._FA: 30_000, self._FB: 60_000, self._FC: 90_000})
+        ref = pd.Series([True] * len(panel), index=panel.index)
+        _, info = dyn.assign_income_groups(panel, inc, ref, cuts=None)
+        assert "NON-canonical" in info["income_cut_source"]
+
 
 # =============================================================
 # TEST 13 — income-group comparison (Step I3): gradient + consistency

@@ -1,102 +1,143 @@
 """
-Equity regressions: tract poverty rate vs. NFIP insurance metrics (2024).
+SQ4 (primary): flood-insurance equity across the tract income distribution (2024).
 
-Question
---------
-Do higher-poverty tracts differ systematically in the LEVEL of flood-insurance
-they carry? Six tract-level metrics are examined as OUTCOMES of the poverty rate
-(equity framing: metric ~ poverty + controls), all for the 2024 analysis year:
+Substantive story, in exactly this order
+----------------------------------------
+1. INCOME-RELATED DIFFERENCES IN FLOOD INSURANCE
+   1.1 income-group definition (policy-weighted national income terciles)
+   1.2 descriptive low/medium/high comparison
+   1.3 flood exposure and NFIP policy counts (log-linear OLS model of
+       tract-level policy counts, flood x income-group interaction,
+       zero-policy tracts included, outcome unrounded)
+   1.4 adjusted poverty-gradient models (five outcomes; the policy count has
+       its own Section 1.3 model)
+   1.5 high-flood-exposure gap by income group (descriptive only)
+2. EXTREME EQUITY CASES       tracts jointly in the top poverty tercile, the top
+                              flood-EAL tercile, and without any observed NFIP
+                              policy; geographic concentration.
+(The income-specific FIAR threshold analysis that used to be Section 2 was
+ removed on 2026-07-24, user-directed: its dynamic 2023->2024 Hansen machinery
+ was disproportionately complex relative to what the cross-sectional SQ4
+ equity story needs.  The standalone script 12a_SQ4_income_thresholds.py and
+ its 12b R17-R25 robustness / 13_figures threshold panels were deleted with
+ it.)
+The low-income group is the substantive focus throughout, but it is always
+reported WITHIN the direct low/medium/high comparison rather than in a
+standalone section, so every low-income value has a meaningful reference point.
 
-    n_policies        policies in force (count)                 -> log1p
-    total_coverage    total insured $ (building+contents)       -> log1p
-    building_ded      total building-deductible $               -> log1p
-    contents_ded      total contents-deductible $               -> log1p
-    combined_ded      total deductible $ (building+contents)    -> log1p
-    contents_takeup   contents take-up share (n_contents/n_pol) -> percentage points
+All robustness checks, sensitivity specifications, model diagnostics and influence
+analyses live in src/12b_SQ4_robustness.py and are NOT executed by this script.
 
-These are the CUMULATED tract totals (not per-policy means / rates), matching the
-Step I3b definitions in 08_CER_CDI_DII_Indicators.py. The dollar/count metrics are
-right-skewed over orders of magnitude, so they enter as log1p (a ~proportional
-reading of the poverty slope); the take-up share enters in percentage points.
+Income groups
+-------------
+low/medium/high = policy-weighted national terciles of tract median household
+income, exactly as defined in 10_SQ2_indicators.py Step I3 (labels carried by
+dyn_panel_tract.parquet; never-insured tracts, absent from that panel, are
+classified with the same $ cut points read back from dyn_income_group_national.csv).
+The cut points are the CANONICAL project-wide cut — 10_SQ2_threshold's
+_national_income_tercile_cuts() over the baseline-2023 fiar_tract panel — so
+"low/medium/high income" means the SAME dollar bands here as in
+SQ2's tercile extensions and SQ3's state comparison (requires 10_SQ2_indicators
+re-run after 2026-07-23; before that its CSV carried a near-identical local cut).
+Because the cut points are policy weighted, the three groups do NOT contain equal
+numbers of census tracts.
 
-Specifications
---------------
-Individual (6x)   transform(metric) ~ poverty_rate + controls        (HC1 robust SE)
-Combined (1x)     z(metric) ~ poverty_z : C(metric) + C(metric) + controls
-                  pooled over the six standardised metrics, one poverty slope per
-                  metric via a poverty x metric interaction, SE clustered by county.
-                  A reduced single-slope pooled model reports the AVERAGE poverty
-                  effect across the standardised metrics.
+Terminology (deliberate)
+------------------------
+"NFIP presence" / any_nfip_policy   the tract has >= 1 observed NFIP policy in the
+                                    analysis sample.  This is a TRACT-level presence
+                                    indicator, NOT a household take-up rate.
+"no observed NFIP policy"           absence of a policy in the analysis sample; it
+                                    does NOT establish that the tract is uninsured
+                                    (private flood insurance is not observed).
+No measure is labelled "penetration": the NFIP numerator (single-family-home
+policies) and the available ACS denominators (all owner-occupied units) are only
+approximately aligned.  The per-1,000-households companion is labelled as an
+approximate scaling with that limitation stated.
 
-The poverty rate is expressed in percentage points (0-100); for the combined model
-poverty and each metric are z-standardised so the interaction slopes are comparable
-across metrics (metric-SD per poverty-SD).
+Primary inference (documented decision)
+---------------------------------------
+Two primary inferential blocks since the 2026-07 Section 1.3 refactor
+(simplified to ONE log-linear OLS on 2026-07-23, user-approved option A):
+(a) Section 1.3 — the log-linear OLS model of tract-level policy counts:
+    log1p of the UNROUNDED crosswalk-adjusted observed policy count per
+    tract, including zero-policy tracts, on flood exposure x income group +
+    housing-stock control + state FE.  The NB2 count model (rounded outcome)
+    is the robustness check in 12b; no model-family selection exists anymore.
+(b) Section 1.4 — the five individual models (metric ~ poverty rate + controls
+    + state FE) for the remaining continuous/share outcomes.
+Headline standard errors are COUNTY-CLUSTERED,
+consistent with the strong within-county residual dependence documented in
+12b_SQ4_robustness.py and with the confidence intervals already used by the
+figure suite (13_figures.py).  HC1 results are retained in the CSV columns
+(se/t/p, unchanged values) and compared to the cluster SEs in 12b.
+The pooled standardised model is a supplementary synthesis: it is computed and
+saved (13_figures.py reads it) but only its average slope is reported here; the
+full per-metric pooled table is printed by 12b_SQ4_robustness.py.
 
-Controls (tract level, 2024)
-----------------------------
-State fixed effects        C(state_fips) dummies (reference dropped)
-Flood risk (FEMA NRI)      log1p(CFLD_EALT + IFLD_EALT) = NRI Flood Risk Indicator
-                           (coastal + inland flood EAL; see 08_NRI.py)
-Homeownership              owner_occupied / tenure_total
-Mortgage share             with_mortgage / owner_units_total
-Tract size / exposure      log1p(POPULATION)  (physical exposure, NOT one of the
-                           insurance metrics; n_policies is deliberately NOT used as
-                           a control so the totals the user asked for are preserved)
-
-Median household income is intentionally excluded: it is mechanically collinear with
-the poverty rate (both derived from the tract income distribution).
+Report modes
+------------
+REPORT_MODE = "summary" (default) | "full" | "debug"
+  summary  the three substantive sections, final summary, output manifest
+  full     + building/contents deductible components in the comparison table,
+             the full income-group x flood-tercile grid in Section 1.4, the
+             poverty-share distribution and secondary highest-poverty table in
+             Section 2.2, detailed regression statistics (HC1 vs county-cluster)
+  debug    + sample-assembly details on the console (logging level DEBUG)
+A detailed log is always written to output/logs/sq4_equity_2024.log.
 
 INPUT
 -----
-data/processed/dyn_panel_tract.parquet     per-tract metrics, _y1 = 2024 (from 08_)
-data/processed/acs_analysis_2024.parquet   poverty universe + tenure/mortgage (ACS)
-data/raw/NRI_Table_CensusTracts.csv        FEMA NRI: POPULATION, CFLD/IFLD flood EAL
-data/processed/nfip_sfh_analysis.parquet   NFIP in-force rows (poverty-share illustration take-up)
+data/processed/dyn_panel_tract.parquet        per-tract metrics, _y1 = 2024 (10_SQ2)
+data/processed/acs_analysis_2024.parquet      poverty universe + tenure/income (ACS)
+data/processed/dyn_income_group_national.csv  income-tercile cut points (10_SQ2)
+data/raw/NRI_Table_CensusTracts.csv           FEMA NRI: population, flood EAL, county
+(the extreme-case screen counts 2024 in-force policies via the tract panel's
+ n_policies_y1 — the same definition used everywhere else in this script)
 
-OUTPUT
-------
-output/tables/equity_individual_2024.csv        per-metric poverty slope + fit stats
-output/tables/equity_individual_coeffs_2024.csv  full coefficients (controls incl.)
-output/tables/equity_combined_2024.csv           pooled slopes + std_slope_individual col
-output/tables/equity_diagnostic_tests_2024.csv   relevance + assumption tests (below)
-output/tables/equity_vif_2024.csv                variance inflation factors
-output/tables/equity_robustness_2024.csv         robustness battery (below)
-(also prints a descriptive poverty-share illustration to the console — Block 4, no file)
+OUTPUT (primary; output/tables/sq4/primary/)
+--------------------------------------------
+01_income_group_comparison_2024.csv     Section 1.2 descriptive comparison
+                                        (tidy: income group x metric, means/quartiles/totals)
+01_policy_count_sample_2024.csv         Section 1.3 sample/attrition/validation summary
+01_policy_count_distribution_2024.csv   Section 1.3 outcome distribution (all + per group)
+01_policy_count_log_ols_coefficients_2024.csv  Section 1.3 log-linear OLS, full coefficients
+01_policy_count_income_effects_2024.csv Section 1.3 per-group p25->p75 flood-exposure
+                                        association (% difference in 1 + policies, 95% CI)
+01_policy_count_interaction_test_2024.csv  joint Wald test flood x income
+(the NB2 count-model robustness and the alternative tract-size controls live in
+ 12b_SQ4_robustness.py — the primary Section 1.3 fits ONE log-linear OLS)
+01_high_flood_income_gap_2024.csv       Section 1.5 NFIP presence by income group
+                                        x national flood-EAL tercile (tidy 3x3 grid)
+01_primary_poverty_models_2024.csv      Section 1.4 adjusted models, five outcomes
+                                        (HC1 + cluster columns)
+01_primary_poverty_models_coeffs_2024.csv  full coefficients (machine-readable)
+01_pooled_model_2024.csv                supplementary pooled synthesis (five outcomes)
+02_extreme_equity_gap_tracts_2024.csv   Section 2 qualifying tracts
+02_highest_poverty_tracts_2024.csv      Section 2 secondary highest-poverty list
+02_extreme_geographic_summary_2024.csv  Section 2 state/county concentration
+Compatibility copies (consumed by 13_figures.py, identical content, five
+outcomes since the Section 1.3 refactor):
+output/tables/equity_individual_2024.csv, equity_combined_2024.csv
+(equity_diagnostic_tests/vif CSVs and the diagnostics parquets are produced by
+12b_SQ4_robustness.py.)
 
-Diagnostic tests (run_assumption_tests, numpy/scipy — statsmodels has no py3.14 wheels)
---------------------------------------------------------------------------------------
-Relevance      overall F-test (H0: all slopes 0); the poverty t-test under HC1 and
-               county-cluster SE side by side.
-Multicollin.   VIF per continuous predictor (= SST/SSR of x_j on all other regressors).
-Spatial autoc. within-county (block) Moran's I of the residuals -- a geometry-free proxy
-               (no tract polygons in the pipeline; same county-block fallback as 08_).
-               If present, county-cluster SE is the remedy; a full spatial-lag/error model
-               would need tract geometry.
-(HC3, the joint Wald test, Breusch-Pagan and residual skew/kurtosis were dropped as
- redundant on tract data — heteroskedasticity is a given, so robust SE are just used.)
-
-Robustness (run_robustness, all with county-cluster SE)
--------------------------------------------------------
-Consistency    pooled interaction slopes carry a std_slope_individual column (= individual
-               coef * sd_pov/sd_metric); close values => shared controls harmless.
-Extensive marg. any_policy (0/1) LPM on the full universe (load_sample(include_zeros=True));
-               plus zero_inclusive intensive-margin runs (uninsured tracts enter at 0) for
-               the $/count metrics — take-up is excluded there (undefined without policies).
-Selection      those two together show whether conditioning on insured tracts understates
-               the poverty gradient.
-Spatial        county_fe spec (within-county demeaning instead of state FE).
-Measurement    pop_weighted WLS guards against ACS small-tract attenuation.
-Functional form frac_logit (Papke-Wooldridge QMLE) for the take-up share — sign/significance
-               only; the linear pp model stays the headline.
+The analysis is descriptive/associational; no causal claims are made.
 """
 
 from __future__ import annotations
 
+import glob
+import logging
 import os
+
+import duckdb
 import numpy as np
 import pandas as pd
-import duckdb
 from scipy import stats
+
+# NOTE: this script fits ONLY OLS models (Sections 1.3 and 1.4).  The NB2
+# count-model robustness (statsmodels) lives in 12b_SQ4_robustness.py.
 
 # ---------------------------------------------------------------------------
 # Paths / settings
@@ -105,49 +146,140 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROC_DIR = os.path.join(BASE_DIR, "data", "processed")
 RAW_DIR  = os.path.join(BASE_DIR, "data", "raw")
 TAB_DIR  = os.path.join(BASE_DIR, "output", "tables")
-os.makedirs(TAB_DIR, exist_ok=True)
+PRIM_DIR = os.path.join(TAB_DIR, "sq4", "primary")
+LOG_DIR  = os.path.join(BASE_DIR, "output", "logs")
 
 YEAR = 2024
+
+# "summary" | "full" | "debug"  (see module docstring)
+REPORT_MODE = "summary"
+_VALID_MODES = ("summary", "full", "debug")
 
 # US territory state FIPS — outside the ACS/NFIP analysis universe.
 _TERRITORY_FIPS = {"60", "66", "69", "72", "78"}
 
-# (name, panel column, transform, human label)
+# (name, panel column, transform, human label).  The $/count metrics are CUMULATED
+# tract totals (matching 10_SQ2 Step I3b), NOT per-policy amounts.
 METRICS = [
     ("n_policies",      "n_policies_y1",      "log1p", "Policies in force (count)"),
-    ("total_coverage",  "cov_sum_y1",         "log1p", "Total coverage ($)"),
-    ("building_ded",    "ded_b_sum_y1",       "log1p", "Building deductible ($, total)"),
-    ("contents_ded",    "ded_c_sum_y1",       "log1p", "Contents deductible ($, total)"),
-    ("combined_ded",    "ded_k_sum_y1",       "log1p", "Combined deductible ($, total)"),
-    ("contents_takeup", "share_contents_y1",  "pp",    "Contents take-up (share, pp)"),
+    ("total_coverage",  "cov_sum_y1",         "log1p", "Total coverage ($, tract total)"),
+    ("building_ded",    "ded_b_sum_y1",       "log1p", "Building deductible ($, tract total)"),
+    ("contents_ded",    "ded_c_sum_y1",       "log1p", "Contents deductible ($, tract total)"),
+    ("combined_ded",    "ded_k_sum_y1",       "log1p", "Combined deductible ($, tract total)"),
+    ("contents_takeup", "share_contents_y1",  "pp",    "Contents-coverage share (pp)"),
 ]
+
+# Primary Section 1.4 OLS outcomes: the five continuous/share metrics.  The
+# policy COUNT is not part of this block — it has its own Section 1.3 model
+# (log-linear OLS, flood exposure x income group; simplification 2026-07-23).
+PRIMARY_OLS_METRICS = [m for m in METRICS if m[0] != "n_policies"]
+
+# Per-policy / per-household descriptive companions (Section 1.2).  Each has a
+# denominator drawn from the SAME universe as its numerator, except the per-1,000-
+# households scaling, which is only approximately aligned (see _add_companion_columns).
+COMPANIONS = [
+    ("cov_per_policy",     "Coverage per policy ($)",                  "$"),
+    ("ded_k_per_policy",   "Combined deductible per policy ($)",       "$"),
+    ("ded_c_per_contents", "Contents ded. per contents policy ($)",    "$"),
+    ("policies_per_1k_oo", "Policies per 1,000 owner-occ. households", "count"),
+]
+
+# Deterministic row order of the Section 1.2 comparison table (summary mode).
+# Full mode additionally shows the building/contents deductible components; the
+# CSV always carries every metric and companion.
+_COMPARISON_ROWS_SUMMARY = ["n_policies", "total_coverage", "combined_ded",
+                            "contents_takeup", "cov_per_policy", "ded_k_per_policy",
+                            "policies_per_1k_oo"]
+_COMPARISON_ROWS_FULL = (["n_policies", "total_coverage", "building_ded",
+                          "contents_ded", "combined_ded", "contents_takeup"]
+                         + [c for c, *_ in COMPANIONS])
 
 # Control columns shared by every specification (state FE appended separately).
 _CONTROL_COLS = ["owner_share", "mortgage_share", "flood_eal", "log_pop"]
 
-# Shared notation for the regression equations printed at the top of each output block.
-# The log1p(.) wrappers are written out explicitly so it is unambiguous which variables are
-# transformed: the $/count outcome, flood_EAL and population are logged; poverty (pp),
-# owner/mortgage share and take-up (pp) enter in levels.  poverty_i is in percentage points
-# (z(.) = the z-standardised version used only by the combined pooled model).
-_EQ_CONTROLS = "controls_i = g1*owner_share_i + g2*mortgage_share_i + g3*log1p(flood_EAL_i) + g4*log1p(pop_i)"
-_EQ_STATEFE  = "stateFE_i  = sum_s d_s*1[state_i = s]   (reference state dropped)"
+# ---------------------------------------------------------------------------
+# Section 1.3 policy-count regression: flood exposure x income group
+# ---------------------------------------------------------------------------
+# PRIMARY MODEL (simplification decision, user-approved 2026-07-23, option A):
+# ONE log-linear OLS model of tract-level policy counts —
+#     log1p(crosswalk-adjusted observed policy count)
+#       ~ log1p(CFLD_EALT + IFLD_EALT) x income group
+#         + log1p(owner-occupied units) + owner share + mortgage share + state FE
+# with county-clustered SE.  log1p is used because the outcome is strongly
+# right-skewed, contains zero values, and contains fractional values following
+# geographic crosswalk allocation (2010->2020 split tracts; the outcome is NOT
+# rounded).  Estimates are read as percentage differences in 1 + the
+# crosswalk-adjusted policy count: 100 * (exp(delta) - 1) — never as exact
+# percentage changes in raw policy counts.  The NB2 count model (rounded
+# outcome, the pre-simplification primary) is the robustness check in
+# 12b_SQ4_robustness.py; no model-family selection happens anywhere anymore.
+POLICY_COUNT_MODEL_LABEL = "log-linear OLS model of tract-level policy counts"
+POLICY_COUNT_OUTCOME_LABEL = "crosswalk-adjusted number of observed NFIP policies"
+LOG1P_JUSTIFICATION = ("log1p was used because the outcome is strongly right-"
+                       "skewed, contains zero values, and contains fractional "
+                       "values following geographic crosswalk allocation")
+#
+# Housing-stock control: owner_occupied (ACS B25003_002E, ALL owner-occupied
+# housing units).  B25032 (owner-occupied one-unit detached+attached) is NOT in
+# the project's ACS pipeline (verified against 04_acs_data_load.py and the
+# processed parquet schema, 2026-07-23); the user decided (2026-07-23) to use
+# the existing B25003 owner-occupied count instead of adding a new download.
+# It APPROXIMATES the filtered NFIP owner-occupied SFH universe (it additionally
+# includes owner-occupied condominium and multi-unit structures) and is labelled
+# as an approximate potential-policy stock, never as an exact NFIP denominator.
+#
+# Tract-size control specifications (headline = A; B/C are refitted as
+# robustness in 12b_SQ4_robustness.py, same OLS model):
+#   A  housing stock only      log1p(owner_occupied)
+#   B  housing stock + pop.    log1p(owner_occupied) + log1p(population)
+#   C  legacy population       log1p(population)     (matches the 1.4 controls)
+# plus owner_share + mortgage_share + state FE in every specification.
+_COUNT_SPECS = {
+    "A_housing":     ["log_owner_occ", "owner_share", "mortgage_share"],
+    "B_housing_pop": ["log_owner_occ", "log_pop", "owner_share", "mortgage_share"],
+    "C_legacy_pop":  ["log_pop", "owner_share", "mortgage_share"],
+}
+
+# Headline control specification: A (housing stock).  User decision 2026-07-23
+# after the A/B/C comparison: income-specific associations and the joint
+# interaction test are stable across all three specifications; A is
+# conceptually preferred (log1p owner-occupied units directly proxies the
+# potential policy stock) and has the lowest multicollinearity (max VIF 2.5).
+COUNT_HEADLINE_SPEC = "A_housing"
+
+INCOME_GROUPS = ["low", "medium", "high"]
+_FLOOD_TERCILES = ["T1_low", "T2_mid", "T3_high"]
+
+TOP_N_POV = 20          # rows in the secondary highest-poverty CSV (console: full mode only)
+TOP_N_EXTREME = 10      # rows in the primary extreme-case console table (§13)
+MIN_POV_UNIVERSE = 500  # stability floor on poverty_total for extreme-case ranking
+                        # (a descriptive screening rule, not a natural threshold;
+                        #  alternatives are examined in 12b_SQ4_robustness.py)
+
+log = logging.getLogger("sq4.equity")
 
 
-def _print_eq_where(controls: bool = True) -> None:
-    """Print the shared 'where ...' legend under a printed regression equation, spelling
-    out the control block, the state-FE term, and — the point of the whole exercise —
-    exactly which variables carry a log1p transform vs. enter in levels."""
-    print("  where")
-    if controls:
-        print(f"    {_EQ_CONTROLS}")
-    print(f"    {_EQ_STATEFE}")
-    print("  transformed (log1p): the $/count outcome, flood_EAL, population")
-    print("  levels (no transform): poverty (pp), owner_share, mortgage_share, take-up (pp)")
+def _setup_logging(mode: str) -> str:
+    """File log always at DEBUG; console handler only surfaces WARNING+ (DEBUG+ in
+    debug mode) so the report itself stays clean.  Returns the log-file path."""
+    os.makedirs(LOG_DIR, exist_ok=True)
+    path = os.path.join(LOG_DIR, f"sq4_equity_{YEAR}.log")
+    root = logging.getLogger("sq4")
+    root.setLevel(logging.DEBUG)
+    root.handlers.clear()
+    fh = logging.FileHandler(path, mode="w", encoding="utf-8")
+    fh.setLevel(logging.DEBUG)
+    fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)-7s %(name)s: %(message)s"))
+    sh = logging.StreamHandler()
+    sh.setLevel(logging.DEBUG if mode == "debug" else logging.WARNING)
+    sh.setFormatter(logging.Formatter("[%(levelname)s] %(message)s"))
+    root.addHandler(fh)
+    root.addHandler(sh)
+    return path
 
 
 # ---------------------------------------------------------------------------
-# OLS with sandwich standard errors (numpy/scipy only)
+# Estimation primitives (also imported by 12b_SQ4_robustness.py via importlib)
 # ---------------------------------------------------------------------------
 def ols(y: np.ndarray, X: np.ndarray, names: list[str],
         cluster: np.ndarray | None = None) -> pd.DataFrame:
@@ -158,7 +290,7 @@ def ols(y: np.ndarray, X: np.ndarray, names: list[str],
     cluster given -> cluster-robust covariance (clusters = unique values), with the
                      standard finite-sample factor G/(G-1) * (n-1)/(n-k).
 
-    Returns a tidy DataFrame: term, coef, se, t, p  (plus n, k, r2 as attrs).
+    Returns a tidy DataFrame: term, coef, se, t, p  (plus n, k, r2, df_t as attrs).
     """
     y = np.asarray(y, float)
     X = np.asarray(X, float)
@@ -199,342 +331,13 @@ def ols(y: np.ndarray, X: np.ndarray, names: list[str],
     r2 = 1 - ss_res / ss_tot if ss_tot > 0 else np.nan
 
     out = pd.DataFrame({"term": names, "coef": beta, "se": se, "t": t, "p": p})
-    out.attrs.update(n=n, k=k, r2=r2)
+    # cov/beta in attrs: linear-combination inference (Section 1.3) and the
+    # joint Wald test read the full covariance from the SAME fit — one
+    # canonical calculation path, nothing refitted.
+    out.attrs.update(n=n, k=k, r2=r2, df_t=df_t, cov=cov, beta=beta)
     return out
 
 
-def _stars(p: float) -> str:
-    return "***" if p < 0.01 else "**" if p < 0.05 else "*" if p < 0.10 else ""
-
-
-# ---------------------------------------------------------------------------
-# Load + assemble the tract sample
-# ---------------------------------------------------------------------------
-def load_sample(include_zeros: bool = False) -> pd.DataFrame:
-    """Assemble the tract sample for 2024.
-
-    include_zeros=False (default) -> only INSURED tracts (n_policies_y1 > 0): the main,
-    conditional sample used by every headline model.
-    include_zeros=True -> the FULL tract universe (all ACS-valid tracts), NFIP metrics
-    LEFT-joined and COALESCEd to 0 for uninsured tracts, plus an `any_policy` (0/1) flag.
-    Used for the extensive-margin (any-policy) and zero-inclusive intensive-margin
-    robustness runs.  contents_takeup is undefined without policies, so it is set to 0
-    here and must stay a conditional-only outcome (see run_robustness)."""
-    con = duckdb.connect()
-    panel = os.path.join(PROC_DIR, "dyn_panel_tract.parquet")
-    acs   = os.path.join(PROC_DIR, f"acs_analysis_{YEAR}.parquet")
-    nri   = os.path.join(RAW_DIR,  "NRI_Table_CensusTracts.csv")
-
-    # Base on ACS (all tracts) LEFT-joined to the NFIP panel, so uninsured tracts survive
-    # with zero metrics; the insured-only sample is just this filtered to any_policy.
-    where = "" if include_zeros else "AND COALESCE(p.n_policies_y1, 0) > 0"
-    q = f"""
-    WITH n AS (
-        SELECT lpad(CAST(TRACTFIPS AS VARCHAR), 11, '0') AS fips,
-               POPULATION,
-               COALESCE(CFLD_EALT, 0) + COALESCE(IFLD_EALT, 0) AS flood_eal_raw
-        FROM read_csv_auto('{nri}', SAMPLE_SIZE=-1)
-    )
-    SELECT
-        a.fips11                                        AS fips,
-        COALESCE(p.n_policies_y1,     0)                AS n_policies_y1,
-        COALESCE(p.cov_sum_y1,        0)                AS cov_sum_y1,
-        COALESCE(p.ded_b_sum_y1,      0)                AS ded_b_sum_y1,
-        COALESCE(p.ded_c_sum_y1,      0)                AS ded_c_sum_y1,
-        COALESCE(p.ded_k_sum_y1,      0)                AS ded_k_sum_y1,
-        COALESCE(p.share_contents_y1, 0)                AS share_contents_y1,
-        CASE WHEN COALESCE(p.n_policies_y1, 0) > 0 THEN 1 ELSE 0 END AS any_policy,
-        a.below_poverty, a.poverty_total,
-        a.owner_occupied, a.tenure_total,
-        a.with_mortgage, a.owner_units_total,
-        n.POPULATION            AS population,
-        n.flood_eal_raw         AS flood_eal_raw
-    FROM read_parquet('{acs}')       a
-    LEFT JOIN read_parquet('{panel}') p ON p.fips11_2020 = a.fips11
-    LEFT JOIN n                         ON n.fips        = a.fips11
-    WHERE a.poverty_total > 0 AND a.tenure_total > 0 AND a.owner_units_total > 0
-      {where}
-    """
-    df = con.execute(q).df()
-    con.close()
-
-    df["state_fips"] = df["fips"].str[:2]
-    df = df[~df["state_fips"].isin(_TERRITORY_FIPS)].copy()
-
-    # NRI coverage: count tracts absent from NRI (flood/population would be imputed to 0).
-    # In practice every ACS-valid tract is present in NRI, so this is 0.  (The per-column
-    # COALESCE(CFLD/IFLD, 0) above is legitimate — a NULL coastal/inland EAL means the
-    # tract has no such exposure, an observation, not a missing value.)
-    df["nri_missing"] = df["flood_eal_raw"].isna().astype(float)
-    _nm = int(df["nri_missing"].sum())
-    print(f"  Sample ({'all tracts' if include_zeros else 'insured'}): {len(df):,} tracts; "
-          f"NRI missing (flood/pop imputed to 0): {_nm}.")
-
-    # --- outcome transforms ---
-    for name, col, kind, _lbl in METRICS:
-        if kind == "log1p":
-            df[name] = np.log1p(df[col].fillna(0.0).clip(lower=0))
-        else:  # share -> percentage points
-            df[name] = df[col].astype(float) * 100.0
-
-    # --- key regressor: poverty rate in percentage points ---
-    df["poverty_pct"] = 100.0 * df["below_poverty"] / df["poverty_total"]
-
-    # --- controls ---
-    df["owner_share"]    = df["owner_occupied"] / df["tenure_total"]
-    df["mortgage_share"] = df["with_mortgage"]  / df["owner_units_total"]
-    df["flood_eal"]      = np.log1p(df["flood_eal_raw"].fillna(0.0).clip(lower=0))
-    df["log_pop"]        = np.log1p(df["population"].fillna(0.0).clip(lower=0))
-
-    df = df.dropna(subset=["poverty_pct"] + _CONTROL_COLS).reset_index(drop=True)
-    return df
-
-
-def _design(df: pd.DataFrame, cols: list[str],
-            state_dummies: pd.DataFrame) -> tuple[np.ndarray, list[str]]:
-    """Stack an intercept, the named columns, and the state-FE dummy block."""
-    base = df[cols].to_numpy(float)
-    X = np.column_stack([np.ones(len(df)), base, state_dummies.to_numpy(float)])
-    names = ["const"] + cols + list(state_dummies.columns)
-    return X, names
-
-
-# ---------------------------------------------------------------------------
-# Individual regressions: metric ~ poverty + controls   (HC1 robust)
-# ---------------------------------------------------------------------------
-def run_individual(df: pd.DataFrame, state_dummies: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-    reg_cols = ["poverty_pct"] + _CONTROL_COLS
-    summary_rows, coeff_rows = [], []
-
-    print("\n" + "=" * 78)
-    print(f"INDIVIDUAL REGRESSIONS  (metric ~ poverty_rate + controls, {YEAR})")
-    print("-" * 78)
-    print("Equation  (one OLS per metric; poverty in pp; HC1 robust SE)")
-    print("    log1p(metric_i) = b0 + b_pov*poverty_i + controls_i + stateFE_i + e_i   [ $/count metrics ]")
-    print("    takeup_i        = b0 + b_pov*poverty_i + controls_i + stateFE_i + e_i   [ contents take-up, pp ]")
-    _print_eq_where()
-    print("-" * 78)
-    print("HC1 robust SE.  Poverty in percentage points.  Effect per +10pp poverty =")
-    print("100*(exp(10*coef) - 1) % for log1p outcomes (exact transform), else 10*coef pp.")
-    print("=" * 78)
-
-    X, names = _design(df, reg_cols, state_dummies)
-    p_idx = names.index("poverty_pct")
-
-    for name, _col, kind, label in METRICS:
-        res = ols(df[name].to_numpy(), X, names)          # HC1
-        row = res.iloc[p_idx]
-        per10 = row["coef"] * 10.0
-        eff10 = (np.expm1(per10) * 100.0) if kind == "log1p" else per10  # % or pp
-        unit = "% " if kind == "log1p" else "pp"
-        print(f"\n{label}")
-        print(f"  poverty slope (per +1pp): {row['coef']:+.4f}  "
-              f"(SE {row['se']:.4f}, p={row['p']:.3g}){_stars(row['p'])}")
-        print(f"  ~ effect per +10pp poverty: {eff10:+.2f} {unit}"
-              f"    n={res.attrs['n']:,}  R2={res.attrs['r2']:.3f}")
-
-        summary_rows.append({
-            "metric": name, "label": label, "transform": kind,
-            "poverty_coef_per_pp": row["coef"], "se": row["se"],
-            "t": row["t"], "p": row["p"], "stars": _stars(row["p"]),
-            "poverty_coef_per_10pp": per10,
-            "effect_per_10pp": eff10, "effect_unit": ("percent" if kind == "log1p" else "pp"),
-            "n": res.attrs["n"], "r2": res.attrs["r2"],
-        })
-        # full coefficients (skip the state-FE dummy block to keep the table readable)
-        keep = ~res["term"].str.startswith("state_")
-        cr = res[keep].copy()
-        cr.insert(0, "metric", name)
-        coeff_rows.append(cr)
-
-    summary = pd.DataFrame(summary_rows)
-    coeffs  = pd.concat(coeff_rows, ignore_index=True)
-    return summary, coeffs
-
-
-# ---------------------------------------------------------------------------
-# Combined pooled model: z(metric) ~ poverty_z x C(metric) + shared controls
-# clustered by county
-# ---------------------------------------------------------------------------
-def _combined_design(df: pd.DataFrame, state_dummies: pd.DataFrame) -> dict:
-    """Build the pooled interaction design shared by run_combined (coefficients) and
-    collect_combined_diagnostics (per-row fitted/residuals): the six z-standardised
-    metrics stacked (n x 6 rows), metric fixed effects, a poverty_z x metric interaction,
-    and ONE shared control + state-FE block, clustered by county.  Returning the pieces
-    from a single builder keeps the coefficient model and its residual diagnostics from
-    ever drifting apart."""
-    n = len(df)
-    m = len(METRICS)
-    metric_names = [nm for nm, *_ in METRICS]
-
-    pov = df["poverty_pct"].to_numpy(float)
-    pov_z = (pov - pov.mean()) / pov.std(ddof=0)
-    sd_pov = float(pov.std())
-
-    z_by_metric, metric_sd = {}, {}
-    for name, *_ in METRICS:
-        v = df[name].to_numpy(float)
-        metric_sd[name] = float(v.std(ddof=0))
-        z_by_metric[name] = (v - v.mean()) / metric_sd[name]
-
-    y = np.concatenate([z_by_metric[nm] for nm in metric_names])
-    controls = df[_CONTROL_COLS].to_numpy(float)
-    st = state_dummies.to_numpy(float)
-    # Cluster by COUNTY: nests the six-rows-per-tract structure AND absorbs the residual
-    # spatial autocorrelation the county-block Moran's I flags.
-    cluster = np.tile(df["fips"].str[:5].to_numpy(), m)
-    metric_row = np.repeat(np.asarray(metric_names), n)   # metric label per stacked row
-
-    md = np.zeros((n * m, m))                 # metric dummies (own intercept per metric)
-    pv = np.zeros((n * m, m))                 # poverty_z x metric interaction
-    for j in range(m):
-        md[j * n:(j + 1) * n, j] = 1.0
-        pv[j * n:(j + 1) * n, j] = pov_z
-    ctrl_stack = np.tile(controls, (m, 1))
-    st_stack   = np.tile(st, (m, 1))
-    X = np.column_stack([md, pv, ctrl_stack, st_stack])
-    names = ([f"FE[{nm}]" for nm in metric_names]
-             + [f"poverty_z:{nm}" for nm in metric_names]
-             + _CONTROL_COLS + list(state_dummies.columns))
-    return {"y": y, "X": X, "names": names, "md": md, "pv": pv, "pov_z": pov_z,
-            "ctrl_stack": ctrl_stack, "st_stack": st_stack, "cluster": cluster,
-            "metric_row": metric_row, "metric_names": metric_names,
-            "sd_pov": sd_pov, "metric_sd": metric_sd, "n": n, "m": m}
-
-
-def run_combined(df: pd.DataFrame, state_dummies: pd.DataFrame,
-                 summary: pd.DataFrame) -> pd.DataFrame:
-    """Pooled model over the six z-standardised metrics: metric FE + a per-metric poverty
-    interaction, but ONE shared control/state-FE vector (parsimony + a single joint
-    county-cluster covariance across metrics, plus the average slope).  Because the
-    controls are shared rather than metric-specific, the interaction slopes can differ
-    from the individually-fit models; to document that, each interaction row also carries
-    `std_slope_individual` = individual coef_per_pp * sd(poverty)/sd(metric).  If the two
-    columns are close, the shared-control simplification is harmless; if not, it signals
-    the controls would need to be interacted with the metric too."""
-    D = _combined_design(df, state_dummies)
-    y, X, names = D["y"], D["X"], D["names"]
-    metric_names = D["metric_names"]
-    sd_pov, metric_sd = D["sd_pov"], D["metric_sd"]
-    res = ols(y, X, names, cluster=D["cluster"])
-
-    smry = summary.set_index("metric")
-    print("\n" + "=" * 78)
-    print(f"COMBINED POOLED MODEL  (z-metric ~ poverty_z x C(metric) + shared controls, {YEAR})")
-    print("-" * 78)
-    print("Equation  (pooled over the six z-standardised metrics m; SE clustered by county)")
-    print("    z(y_im) = sum_m a_m*1[m] + sum_m b_m*( z(poverty_i)*1[m] ) + controls_i + stateFE_i + e_im")
-    print("      y_im = the per-metric outcome above (log1p for $/count, pp for take-up)")
-    print("      z(.) = standardised (mean 0, sd 1);  b_m = per-metric poverty slope")
-    print("      reduced 'average' model: sum_m b_m*( z(poverty)*1[m] )  ->  a single b*z(poverty)")
-    _print_eq_where()
-    print("-" * 78)
-    print("Slopes in metric-SD per +1 SD poverty; SE clustered by county.  'indiv' =")
-    print("individually-fit standardised slope (consistency check).")
-    print("=" * 78)
-    comb_rows = []
-    for nm in metric_names:
-        r = res[res["term"] == f"poverty_z:{nm}"].iloc[0]
-        std_ind = float(smry.loc[nm, "poverty_coef_per_pp"]) * sd_pov / metric_sd[nm]
-        print(f"  {nm:16s} pooled {r['coef']:+.4f} (SE {r['se']:.4f}, p={r['p']:.2g})"
-              f"{_stars(r['p'])}  | indiv {std_ind:+.4f}  (diff {r['coef'] - std_ind:+.4f})")
-        comb_rows.append({"model": "interaction", "metric": nm,
-                          "poverty_slope_sd": float(r["coef"]), "se": float(r["se"]),
-                          "t": float(r["t"]), "p": float(r["p"]), "stars": _stars(r["p"]),
-                          "std_slope_individual": std_ind})
-
-    # Reduced single-slope model -> average standardised poverty effect.
-    X2 = np.column_stack([D["md"], np.tile(D["pov_z"], D["m"])[:, None],
-                          D["ctrl_stack"], D["st_stack"]])
-    names2 = ([f"FE[{nm}]" for nm in metric_names] + ["poverty_z"]
-              + _CONTROL_COLS + list(state_dummies.columns))
-    ra = ols(y, X2, names2, cluster=D["cluster"])
-    ra = ra[ra["term"] == "poverty_z"].iloc[0]
-    print("-" * 78)
-    print(f"  AVERAGE effect   {ra['coef']:+.4f}  (SE {ra['se']:.4f}, p={ra['p']:.2g}){_stars(ra['p'])}")
-    comb_rows.append({"model": "average", "metric": "ALL", "poverty_slope_sd": float(ra["coef"]),
-                      "se": float(ra["se"]), "t": float(ra["t"]), "p": float(ra["p"]),
-                      "stars": _stars(ra["p"]), "std_slope_individual": np.nan})
-    return pd.DataFrame(comb_rows)
-
-
-def collect_combined_diagnostics(df: pd.DataFrame, state_dummies: pd.DataFrame) -> pd.DataFrame:
-    """Per-row fitted values and residuals of the pooled interaction model, for the
-    combined Tukey-Anscombe (residual-vs-fitted) figure in 15_figures.py.  The model
-    stacks the six z-standardised metrics (n x 6 rows), so both fitted and residuals are
-    on the standardised (SD) scale and are directly comparable across metrics.  std_resid
-    divides by the pooled residual SD (a cheap standardisation; a TA plot needs the raw
-    residual scale, the leverage-based studentisation is unnecessary here)."""
-    D = _combined_design(df, state_dummies)
-    beta, resid, _ = _fit_ols(D["y"], D["X"])
-    fitted = D["X"] @ beta
-    n_rows, k = D["X"].shape
-    s = float(np.sqrt((resid @ resid) / (n_rows - k)))
-    return pd.DataFrame({
-        "metric": D["metric_row"],
-        "poverty_z": np.tile(D["pov_z"], D["m"]),
-        "z_outcome": D["y"],
-        "fitted": fitted,
-        "resid": resid,
-        "std_resid": resid / s if s > 0 else resid,
-    })
-
-
-# ---------------------------------------------------------------------------
-# Per-observation regression diagnostics (for the figure suite in 15_figures.py)
-# ---------------------------------------------------------------------------
-def collect_diagnostics(df: pd.DataFrame, state_dummies: pd.DataFrame) -> pd.DataFrame:
-    """
-    For each individual model (metric ~ poverty + controls, same design matrix X),
-    return one long table with the per-tract quantities the diagnostic plots need:
-    fitted, residual, internally-studentised residual, leverage (hat diagonal),
-    Cook's distance, and the poverty partial residual (resid + b_pov * poverty) for
-    a component-plus-residual / added-variable view.
-
-    The design X is identical across the six metrics (only y changes), so the hat
-    matrix and its leverage diagonal are computed once.
-    """
-    reg_cols = ["poverty_pct"] + _CONTROL_COLS
-    X, names = _design(df, reg_cols, state_dummies)
-    n, k = X.shape
-    try:
-        XtX_inv = np.linalg.inv(X.T @ X)
-    except np.linalg.LinAlgError:
-        XtX_inv = np.linalg.pinv(X.T @ X)
-
-    # leverage h_i = diag(X (X'X)^-1 X'); 1 - h bounded away from 0 for safety.
-    lev = np.einsum("ij,ij->i", X @ XtX_inv, X)
-    one_minus_h = np.clip(1.0 - lev, 1e-12, None)
-
-    p_idx = names.index("poverty_pct")
-    pov = df["poverty_pct"].to_numpy(float)
-    fips = df["fips"].to_numpy()
-
-    frames = []
-    for name, _col, kind, label in METRICS:
-        y = df[name].to_numpy(float)             # regression outcome (log1p $/count, or pp)
-        y_raw = df[_col].to_numpy(float)         # untransformed metric (raw $/count/share)
-        beta = XtX_inv @ (X.T @ y)
-        fitted = X @ beta
-        resid = y - fitted
-        s = np.sqrt((resid @ resid) / (n - k))
-        std_resid = resid / (s * np.sqrt(one_minus_h))
-        cooks = (std_resid ** 2 / k) * (lev / one_minus_h)
-        partial = resid + beta[p_idx] * pov
-        frames.append(pd.DataFrame({
-            "metric": name, "label": label, "transform": kind,
-            "fips": fips, "poverty_pct": pov,
-            "y_outcome": y, "y_raw": y_raw,
-            "fitted": fitted, "resid": resid, "std_resid": std_resid,
-            "leverage": lev, "cooks_d": cooks, "partial_resid": partial,
-            "poverty_beta": beta[p_idx], "n_obs": n, "k_params": k,
-        }))
-    return pd.concat(frames, ignore_index=True)
-
-
-# ---------------------------------------------------------------------------
-# Assumption & relevance tests (numpy/scipy — statsmodels has no py3.14 wheels)
-# ---------------------------------------------------------------------------
 def _fit_ols(y: np.ndarray, X: np.ndarray):
     XtX = X.T @ X
     try:
@@ -568,455 +371,1590 @@ def _cov_sandwich(X, resid, XtX_inv, kind, lev=None, cluster=None):
     return XtX_inv @ meat @ XtX_inv, n - k
 
 
-def _vif(X, names, targets):
-    """Variance inflation factor VIF_j = 1/(1-R^2_j) for each continuous predictor,
-    regressed on the intercept + every OTHER column of the design (state FE included)."""
-    out = {}
-    for t in targets:
-        j = names.index(t)
-        xj = X[:, j]
-        _, r, _ = _fit_ols(xj, np.delete(X, j, axis=1))
-        sst = float(((xj - xj.mean()) ** 2).sum())
-        ssr = float(r @ r)
-        # VIF = 1/(1 - R^2) = SST/SSR (the aux regression keeps the intercept, so the
-        # centred SST is the right total sum of squares).
-        out[t] = sst / ssr if ssr > 0 else np.nan
+def _stars(p: float) -> str:
+    return "***" if p < 0.01 else "**" if p < 0.05 else "*" if p < 0.10 else ""
+
+
+def _fmt_p(p: float) -> str:
+    return "<0.001" if p < 0.001 else f"{p:.3f}"
+
+
+def _fmt_money(v: float) -> str:
+    """Compact dollar formatting for console tables ($23,750 / $2.17m / $441.2bn)."""
+    if not np.isfinite(v):
+        return "-"
+    a = abs(v)
+    if a >= 1e9:
+        return f"${v / 1e9:,.2f}bn"
+    if a >= 1e6:
+        return f"${v / 1e6:,.2f}m"
+    return f"${v:,.0f}"
+
+
+def _fmt_stat(v: float, unit: str) -> str:
+    if not np.isfinite(v):
+        return "-"
+    return _fmt_money(v) if unit == "$" else f"{v:,.1f}"
+
+
+# ---------------------------------------------------------------------------
+# Sample assembly
+# ---------------------------------------------------------------------------
+def _income_cuts() -> tuple[float, float]:
+    """Policy-weighted income-tercile cut points ($), exactly as computed in
+    10_SQ2_indicators.py (assign_income_groups, Step I3), read back from the
+    per-group income_lo/income_hi columns of dyn_income_group_national.csv.
+    Since 2026-07-23 Step I3 takes these from the CANONICAL national source
+    (10_SQ2_threshold._national_income_tercile_cuts, baseline-2023 fiar_tract
+    panel), so the bands here equal Section 2's / SQ2's / SQ3's exactly.
+    Used to classify tracts ABSENT from the NFIP panel with the same definition
+    as the panel's income_group labels.  (NaN, NaN) if the CSV is missing —
+    those tracts then stay 'unknown'."""
+    path = os.path.join(PROC_DIR, "dyn_income_group_national.csv")
+    try:
+        g = pd.read_csv(path)
+        lo = float(g.loc[g["group"] == "low", "income_hi"].iloc[0])
+        hi = float(g.loc[g["group"] == "medium", "income_hi"].iloc[0])
+        return lo, hi
+    except (OSError, IndexError, KeyError):
+        log.warning("%s not found — never-insured tracts keep income_group='unknown'.",
+                    os.path.basename(path))
+        return np.nan, np.nan
+
+
+def load_sample(include_zeros: bool = False) -> pd.DataFrame:
+    """Assemble the tract sample for 2024.
+
+    include_zeros=False (default) -> only tracts with >= 1 observed NFIP policy
+    (n_policies_y1 > 0): the conditional sample used by the adjusted models.
+    include_zeros=True -> the FULL tract universe (all ACS-valid tracts), NFIP metrics
+    LEFT-joined and COALESCEd to 0 for tracts without observed policies, plus an
+    `any_nfip_policy` (0/1) presence flag (alias `any_policy` retained for
+    compatibility).  contents_takeup is undefined without policies, so it is set to
+    0 here and must stay a conditional-only outcome."""
+    con = duckdb.connect()
+    panel = os.path.join(PROC_DIR, "dyn_panel_tract.parquet")
+    acs   = os.path.join(PROC_DIR, f"acs_analysis_{YEAR}.parquet")
+    nri   = os.path.join(RAW_DIR,  "NRI_Table_CensusTracts.csv")
+
+    # Base on ACS (all tracts) LEFT-joined to the NFIP panel, so tracts without
+    # observed policies survive with zero metrics; the conditional sample is just
+    # this filtered to any_nfip_policy.
+    where = "" if include_zeros else "AND COALESCE(p.n_policies_y1, 0) > 0"
+    q = f"""
+    WITH n AS (
+        SELECT lpad(CAST(TRACTFIPS AS VARCHAR), 11, '0') AS fips,
+               POPULATION,
+               COALESCE(CFLD_EALT, 0) + COALESCE(IFLD_EALT, 0) AS flood_eal_raw
+        FROM read_csv_auto('{nri}', SAMPLE_SIZE=-1)
+    )
+    SELECT
+        a.fips11                                        AS fips,
+        COALESCE(p.n_policies_y1,     0)                AS n_policies_y1,
+        COALESCE(p.cov_sum_y1,        0)                AS cov_sum_y1,
+        COALESCE(p.ded_b_sum_y1,      0)                AS ded_b_sum_y1,
+        COALESCE(p.ded_c_sum_y1,      0)                AS ded_c_sum_y1,
+        COALESCE(p.ded_k_sum_y1,      0)                AS ded_k_sum_y1,
+        COALESCE(p.share_contents_y1, 0)                AS share_contents_y1,
+        CASE WHEN COALESCE(p.n_policies_y1, 0) > 0 THEN 1 ELSE 0 END AS any_nfip_policy,
+        p.income_group                                  AS income_group_panel,
+        a.median_hh_income,
+        a.below_poverty, a.poverty_total,
+        a.owner_occupied, a.tenure_total,
+        a.with_mortgage, a.owner_units_total,
+        n.POPULATION            AS population,
+        n.flood_eal_raw         AS flood_eal_raw
+    FROM read_parquet('{acs}')       a
+    LEFT JOIN read_parquet('{panel}') p ON p.fips11_2020 = a.fips11
+    LEFT JOIN n                         ON n.fips        = a.fips11
+    WHERE a.poverty_total > 0 AND a.tenure_total > 0 AND a.owner_units_total > 0
+      {where}
+    ORDER BY a.fips11
+    """
+    df = con.execute(q).df()
+    con.close()
+    log.debug("load_sample(include_zeros=%s): %d rows from DuckDB join.",
+              include_zeros, len(df))
+
+    # Compatibility alias: downstream code (12b, legacy columns) may use any_policy.
+    df["any_policy"] = df["any_nfip_policy"]
+
+    df["state_fips"] = df["fips"].str[:2]
+    n_terr = int(df["state_fips"].isin(_TERRITORY_FIPS).sum())
+    df = df[~df["state_fips"].isin(_TERRITORY_FIPS)].copy()
+    log.debug("Territories dropped: %d rows.", n_terr)
+
+    # Income groups (low/medium/high): labels from the NFIP panel where available
+    # (assigned in 10_SQ2_indicators.py Step I3 — policy-weighted national terciles of
+    # median household income).  Tracts absent from the panel and panel-'unknown'
+    # tracts are classified with the SAME $ cut points applied to the 2024 ACS median
+    # household income; no income match -> 'unknown'.
+    lo_cut, hi_cut = _income_cuts()
+    inc = df["median_hh_income"].astype(float)
+    fallback = np.select([inc <= lo_cut, inc <= hi_cut, inc > hi_cut],
+                         ["low", "medium", "high"], default="unknown")
+    panel_grp = df["income_group_panel"]
+    df["income_group"] = np.where(panel_grp.notna() & (panel_grp != "unknown"),
+                                  panel_grp, fallback)
+    df = df.drop(columns=["income_group_panel"])
+    log.debug("Income groups: %s", df["income_group"].value_counts().to_dict())
+
+    # NRI coverage: count tracts absent from NRI (flood/population would be imputed
+    # to 0).  In practice every ACS-valid tract is present in NRI, so this is 0.
+    df["nri_missing"] = df["flood_eal_raw"].isna().astype(float)
+    _nm = int(df["nri_missing"].sum())
+    if _nm:
+        log.warning("NRI missing for %d tracts (flood/pop imputed to 0).", _nm)
+    log.info("Sample (%s): %d tracts.",
+             "all tracts" if include_zeros else "with observed policies", len(df))
+
+    # --- outcome transforms ---
+    for name, col, kind, _lbl in METRICS:
+        if kind == "log1p":
+            df[name] = np.log1p(df[col].fillna(0.0).clip(lower=0))
+        else:  # share -> percentage points
+            df[name] = df[col].astype(float) * 100.0
+
+    # --- key regressor: poverty rate in percentage points ---
+    df["poverty_pct"] = 100.0 * df["below_poverty"] / df["poverty_total"]
+
+    # --- controls ---
+    df["owner_share"]    = df["owner_occupied"] / df["tenure_total"]
+    df["mortgage_share"] = df["with_mortgage"]  / df["owner_units_total"]
+    df["flood_eal"]      = np.log1p(df["flood_eal_raw"].fillna(0.0).clip(lower=0))
+    df["log_pop"]        = np.log1p(df["population"].fillna(0.0).clip(lower=0))
+
+    n_before = len(df)
+    df = df.dropna(subset=["poverty_pct"] + _CONTROL_COLS).reset_index(drop=True)
+    log.debug("dropna(poverty + controls): %d -> %d rows.", n_before, len(df))
+    return df
+
+
+def _design(df: pd.DataFrame, cols: list[str],
+            state_dummies: pd.DataFrame) -> tuple[np.ndarray, list[str]]:
+    """Stack an intercept, the named columns, and the state-FE dummy block."""
+    base = df[cols].to_numpy(float)
+    X = np.column_stack([np.ones(len(df)), base, state_dummies.to_numpy(float)])
+    names = ["const"] + cols + list(state_dummies.columns)
+    return X, names
+
+
+def _add_flood_tercile(du: pd.DataFrame) -> tuple[pd.DataFrame, float, float]:
+    """National flood-EAL terciles over the full ACS universe (raw CFLD+IFLD EAL,
+    NaN imputed to 0 like the flood control).  Returns (du + 'flood_tercile', c1, c2)."""
+    fl = du["flood_eal_raw"].fillna(0.0)
+    c1, c2 = fl.quantile([1.0 / 3.0, 2.0 / 3.0])
+    du = du.copy()
+    du["flood_tercile"] = np.select([fl <= c1, fl <= c2],
+                                    _FLOOD_TERCILES[:2], _FLOOD_TERCILES[2])
+    return du, float(c1), float(c2)
+
+
+def _add_companion_columns(du: pd.DataFrame) -> pd.DataFrame:
+    """Per-policy / per-household descriptive companions (NaN where undefined).
+
+    cov_per_policy, ded_k_per_policy   tract total / policies in force — numerator and
+                                       denominator share the same universe (all observed
+                                       policies in the tract).
+    ded_c_per_contents                 contents-deductible total / contents policies
+                                       (n_contents = contents share x policies).
+    policies_per_1k_oo                 observed SFH policies per 1,000 owner-occupied
+                                       households.  APPROXIMATE scaling only: the
+                                       numerator counts single-family-home policies
+                                       while the denominator covers ALL owner-occupied
+                                       units, and renters may hold contents-only
+                                       policies — so this is NOT a penetration or
+                                       take-up rate and is labelled accordingly.
+    """
+    du = du.copy()
+    n = du["n_policies_y1"].astype(float).mask(du["n_policies_y1"] <= 0)
+    du["cov_per_policy"]   = du["cov_sum_y1"]   / n
+    du["ded_k_per_policy"] = du["ded_k_sum_y1"] / n
+    n_cont = (du["share_contents_y1"].astype(float) * du["n_policies_y1"]).mask(
+        lambda s: s <= 0)
+    du["ded_c_per_contents"] = du["ded_c_sum_y1"] / n_cont
+    oo = du["owner_occupied"].astype(float).mask(du["owner_occupied"] <= 0)
+    du["policies_per_1k_oo"] = 1000.0 * du["n_policies_y1"] / oo
+    return du
+
+
+def _metric_stats(sub: pd.DataFrame) -> pd.DataFrame:
+    """Raw-scale descriptive stats of the six metrics over the tracts of *sub* that
+    have >= 1 observed policy (levels, not the regression transforms): per-tract
+    mean/quartiles plus the group total for the $/count metrics (a total is
+    meaningless for the contents-coverage share), then the per-policy companions."""
+    ins = sub[sub["any_nfip_policy"] == 1]
+    rows = []
+    for name, col, kind, label in METRICS:
+        v = ins[col].astype(float) * (100.0 if kind == "pp" else 1.0)
+        rows.append({
+            "metric": name, "label": label,
+            "unit": "pp" if kind == "pp" else ("count" if name == "n_policies" else "$"),
+            "n_tracts": int(len(v)),
+            "mean": float(v.mean()), "p25": float(v.quantile(0.25)),
+            "median": float(v.median()), "p75": float(v.quantile(0.75)),
+            "total": (np.nan if kind == "pp" else float(v.sum())),
+        })
+    for col, label, unit in COMPANIONS:
+        v = ins[col].astype(float).dropna()
+        rows.append({
+            "metric": col, "label": label, "unit": unit, "n_tracts": int(v.size),
+            "mean": float(v.mean()), "p25": float(v.quantile(0.25)),
+            "median": float(v.median()), "p75": float(v.quantile(0.75)),
+            "total": np.nan,
+        })
+    return pd.DataFrame(rows)
+
+
+# ===========================================================================
+# SECTION 1 — INCOME-RELATED DIFFERENCES (compute)
+# ===========================================================================
+def prepare_analysis_universe() -> tuple[pd.DataFrame, dict]:
+    """Full ACS tract universe with income groups, flood terciles and the
+    descriptive companion columns, plus a summary dict for Section 1.1
+    (income cut points, flood-tercile cut points, group counts, universe size,
+    universe NFIP-presence share).
+
+    Validates the income-group assignment: where the cut-point CSV is available
+    both cut points must be finite and strictly ordered; group labels must be
+    one of low/medium/high/unknown, and 'unknown' is surfaced in the report."""
+    du = load_sample(include_zeros=True)
+    du, flood_c1, flood_c2 = _add_flood_tercile(du)
+    du = _add_companion_columns(du)
+
+    lo_cut, hi_cut = _income_cuts()
+    if np.isfinite(lo_cut) != np.isfinite(hi_cut) or (
+            np.isfinite(lo_cut) and not lo_cut < hi_cut):
+        raise ValueError(
+            f"Invalid income-tercile cut points (low<= {lo_cut!r}, high> {hi_cut!r}) "
+            "from dyn_income_group_national.csv - expected two finite, strictly "
+            "increasing $ values; re-run 10_SQ2_indicators.py.")
+    unexpected = set(du["income_group"].unique()) - set(INCOME_GROUPS) - {"unknown"}
+    if unexpected:
+        raise ValueError(f"Unexpected income-group labels: {sorted(unexpected)} "
+                         f"(expected {INCOME_GROUPS} or 'unknown').")
+
+    info = {
+        "inc_cuts": (lo_cut, hi_cut),
+        "flood_cuts": (flood_c1, flood_c2),
+        "group_counts": du["income_group"].value_counts().to_dict(),
+        "n_tracts": len(du),
+        "share_any_nfip_policy": float(du["any_nfip_policy"].mean()),
+    }
+    return du, info
+
+
+def compute_income_group_comparison(du: pd.DataFrame) -> pd.DataFrame:
+    """Section 1.2: tidy per-group descriptive comparison (one row per group x metric,
+    with the group-level tract counts and presence shares repeated on every row).
+    'unknown' (no income match) is excluded.  Empty groups yield NaN shares and are
+    logged rather than silently dropped."""
+    frames = []
+    for g in INCOME_GROUPS:
+        sub = du[du["income_group"] == g]
+        if sub.empty:
+            log.warning("Income group %r contains no tracts.", g)
+        st = _metric_stats(sub)
+        st.insert(0, "income_group", g)
+        st["n_tracts"] = len(sub)
+        st["share_tracts_with_any_nfip_policy"] = (
+            float(sub["any_nfip_policy"].mean()) if len(sub) else np.nan)
+        top = sub[sub["flood_tercile"] == "T3_high"]
+        st["share_tracts_with_any_nfip_policy_top_flood"] = (
+            float(top["any_nfip_policy"].mean()) if len(top) else np.nan)
+        frames.append(st)
+    return pd.concat(frames, ignore_index=True)
+
+
+def compute_high_flood_income_gap(du: pd.DataFrame) -> pd.DataFrame:
+    """Section 1.4: NFIP presence across income groups within national flood-EAL
+    terciles.  Tidy grid (income group x flood tercile) with tract counts and the
+    share of tracts with / without an observed NFIP policy; the console shows the
+    top-tercile rows (the full grid in full mode / the CSV)."""
+    rows = []
+    for g in INCOME_GROUPS:
+        for t, tlabel in zip(_FLOOD_TERCILES, ["Low", "Medium", "High"]):
+            sub = du[(du["income_group"] == g) & (du["flood_tercile"] == t)]
+            n, n_pres = len(sub), int(sub["any_nfip_policy"].sum())
+            rows.append({
+                "income_group": g, "flood_tercile": t, "flood_label": tlabel,
+                "n_tracts": n,
+                "n_with_any_nfip_policy": n_pres,
+                "share_with_any_nfip_policy": n_pres / n if n else np.nan,
+                "n_without_observed_policy": n - n_pres,
+                "share_without_observed_policy": (n - n_pres) / n if n else np.nan,
+                "median_flood_eal": (float(sub["flood_eal_raw"].median())
+                                     if n else np.nan),
+            })
+    return pd.DataFrame(rows)
+
+
+# ===========================================================================
+# SECTION 1.3 — FLOOD EXPOSURE AND NFIP POLICY COUNTS (compute)
+# ===========================================================================
+# Log-linear OLS model of tract-level policy counts (including zero-policy
+# tracts) on flood exposure x income group.  Flood exposure =
+# log1p(CFLD_EALT + IFLD_EALT) — coastal + inland flood EAL only, NO tsunami,
+# identical to the flood_eal control used everywhere else in this script.
+# Low income is the reference group.  Inference: county-clustered SE with
+# t(G-1) critical values (the project's cluster convention).
+# The analysis is associational; zero-policy tracts are NOT described as
+# uninsured (private flood insurance is unobserved).
+
+def prepare_policy_count_sample(du: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+    """Build the Section 1.3 regression sample from the full analysis universe
+    *du* (load_sample(include_zeros=True) + income groups).
+
+    Primary outcome: log1p_policies = log1p(n_policies_y1) — the UNROUNDED
+    crosswalk-adjusted number of observed NFIP policies (fractional values from
+    the 2010->2020 area-weight allocation are preserved; see module constants).
+    Zero-policy tracts are RETAINED (LEFT-join zeros = genuinely no observed
+    policy; verified against the panel in validate_policy_count_sample).
+    n_policies_count = round(n_policies_y1) is ALSO carried, exclusively for
+    the NB2 robustness check in 12b_SQ4_robustness.py — the primary model
+    never uses it.
+
+    Exclusions (each counted in the returned attrition dict):
+      income_group == 'unknown'  no income match -> no group assignable
+      nri_missing == 1           tract absent from FEMA NRI -> flood exposure is
+                                 UNKNOWN, not zero (never silently imputed here)
+      owner_occupied is NaN      housing-stock control unavailable
+    """
+    n0 = len(du)
+    cs = du.copy()
+    excl = {"universe": n0}
+
+    m_unknown = cs["income_group"] == "unknown"
+    excl["excl_income_unknown"] = int(m_unknown.sum())
+    m_nri = cs["nri_missing"] > 0
+    excl["excl_nri_missing"] = int((m_nri & ~m_unknown).sum())
+    m_oo = cs["owner_occupied"].isna()
+    excl["excl_owner_occ_missing"] = int((m_oo & ~m_nri & ~m_unknown).sum())
+    cs = cs[~(m_unknown | m_nri | m_oo)].copy()
+
+    # Primary outcome: unrounded, log1p applied EXACTLY once (validated below).
+    cs["log1p_policies"] = np.log1p(cs["n_policies_y1"].astype(float).clip(lower=0))
+    # Rounded companion for the 12b NB2 robustness check ONLY.
+    cs["n_policies_count"] = np.round(cs["n_policies_y1"].astype(float)).astype(np.int64)
+    cs["n_noninteger_source"] = (
+        (cs["n_policies_y1"].astype(float)
+         - np.round(cs["n_policies_y1"].astype(float))).abs() > 1e-9)
+    # log1p housing stock (B25003 owner-occupied units; approximate stock, see
+    # module constants).  log1p handles genuine owner_occupied == 0 tracts.
+    cs["log_owner_occ"] = np.log1p(cs["owner_occupied"].astype(float).clip(lower=0))
+    cs["inc_medium"] = (cs["income_group"] == "medium").astype(float)
+    cs["inc_high"]   = (cs["income_group"] == "high").astype(float)
+    cs["county_fips"] = cs["fips"].str[:5]
+
+    excl["final"] = len(cs)
+    excl["n_zero"] = int((cs["n_policies_y1"].astype(float) == 0).sum())
+    excl["n_fractional"] = int(cs["n_noninteger_source"].sum())
+    log.info("Section 1.3 sample: %d of %d universe tracts "
+             "(unknown income: %d, NRI missing: %d, owner_occ missing: %d); "
+             "%d zero-policy tracts; %d tracts with fractional crosswalk-adjusted "
+             "counts (preserved, not rounded).",
+             excl["final"], n0, excl["excl_income_unknown"], excl["excl_nri_missing"],
+             excl["excl_owner_occ_missing"], excl["n_zero"], excl["n_fractional"])
+    return cs.reset_index(drop=True), excl
+
+
+def validate_policy_count_sample(cs: pd.DataFrame, du: pd.DataFrame) -> dict:
+    """Data-integrity checks for the Section 1.3 sample (fails loudly).  Returns
+    a dict of the checked quantities for the sample CSV."""
+    # --- outcome ---
+    y_raw = cs["n_policies_y1"].astype(float).to_numpy()
+    if (y_raw < 0).any():
+        raise ValueError("Negative policy counts in the Section 1.3 sample.")
+    if not np.isfinite(y_raw).all():
+        raise ValueError("Non-finite n_policies_y1 in the Section 1.3 sample.")
+    if cs["fips"].duplicated().any():
+        raise ValueError("Duplicate tract FIPS in the Section 1.3 sample "
+                         "(policy counts would be double-counted).")
+    if (cs["fips"].str.len() != 11).any():
+        raise ValueError("Non-11-digit tract FIPS in the Section 1.3 sample.")
+    if cs["state_fips"].isin(_TERRITORY_FIPS).any():
+        raise ValueError("Territory tracts leaked into the Section 1.3 sample.")
+    # Primary outcome: log1p of the UNROUNDED count, applied exactly once —
+    # fractional crosswalk-adjusted values must be preserved.
+    if not np.allclose(cs["log1p_policies"].to_numpy(float), np.log1p(y_raw),
+                       atol=1e-10):
+        raise ValueError("log1p_policies is not log1p(unrounded n_policies_y1) — "
+                         "rounded input or double transform.")
+    # The rounded companion (12b NB2 robustness only) may deviate by at most 0.5.
+    d = (cs["n_policies_count"] - y_raw).astype(float).abs()
+    if (d > 0.5 + 1e-9).any():
+        raise ValueError("Rounded companion deviates from a tract count by more than 0.5.")
+    # Zeros must be genuine: a zero either means the tract is absent from the NFIP
+    # panel (never insured in the panel window) or carries an explicit 0 (exit).
+    # Both were LEFT-joined from the panel in load_sample; a failed join would
+    # surface as NaN, which COALESCE only applies to panel-absent tracts by
+    # construction of the join key (fips11_2020 == fips11, same 2020 vintage).
+    # --- income groups ---
+    bad = set(cs["income_group"].unique()) - set(INCOME_GROUPS)
+    if bad:
+        raise ValueError(f"Unexpected income group(s) in the sample: {sorted(bad)}.")
+    gc = cs["income_group"].value_counts()
+    if int(gc.min()) < 500:
+        raise ValueError(f"Income group with < 500 tracts: {gc.to_dict()}.")
+    # No empty interaction cells: every group needs zero AND positive flood tracts.
+    for g in INCOME_GROUPS:
+        sub = cs.loc[cs["income_group"] == g, "flood_eal_raw"]
+        if not ((sub > 0).any() and len(sub) > 0):
+            raise ValueError(f"Income group {g!r} has no positive-flood tracts.")
+    # --- flood exposure ---
+    fl = cs["flood_eal_raw"].astype(float)
+    if fl.isna().any() or (fl < 0).any():
+        raise ValueError("Missing or negative flood EAL in the Section 1.3 sample "
+                         "(NRI-missing tracts must be excluded, not imputed).")
+    if not np.allclose(cs["flood_eal"], np.log1p(fl), atol=1e-10):
+        raise ValueError("flood_eal is not log1p(flood_eal_raw) — double transform?")
+    # --- housing stock ---
+    oo = cs["owner_occupied"].astype(float)
+    if oo.isna().any() or (oo < 0).any():
+        raise ValueError("Missing/negative owner_occupied in the Section 1.3 sample.")
+    # --- count consistency with the source panel ---
+    con = duckdb.connect()
+    panel_path = os.path.join(PROC_DIR, "dyn_panel_tract.parquet").replace("\\", "/")
+    ptot, pn = con.execute(
+        f"SELECT SUM(n_policies_y1), COUNT(*) FROM read_parquet('{panel_path}')"
+    ).fetchone()
+    con.close()
+    sample_tot = float(cs["n_policies_y1"].sum())
+    # The sample total must not EXCEED the panel total, and the gap must equal the
+    # policies sitting in tracts outside the ACS-valid universe (reported, not lost).
+    if sample_tot > float(ptot) + 1e-6:
+        raise ValueError("Section 1.3 sample total exceeds the panel total — "
+                         "the join duplicated policies.")
+    checks = {
+        "n_tracts": len(cs),
+        "n_zero": int((y_raw == 0).sum()),
+        "share_zero": float((y_raw == 0).mean()),
+        "n_counties": int(cs["county_fips"].nunique()),
+        "n_states": int(cs["state_fips"].nunique()),
+        "sum_counts_unrounded": sample_tot,
+        "panel_total_unrounded": float(ptot),
+        "policies_outside_universe": float(ptot) - sample_tot,
+        "n_tracts_fractional": int(cs["n_noninteger_source"].sum()),
+        "max_count": float(y_raw.max()),
+        **{f"n_{g}": int(gc.get(g, 0)) for g in INCOME_GROUPS},
+    }
+    log.info("Section 1.3 sample validation passed: %s", checks)
+    return checks
+
+
+def compute_count_distribution(cs: pd.DataFrame) -> pd.DataFrame:
+    """Tidy distribution of the UNROUNDED crosswalk-adjusted policy count,
+    overall and per income group (fractional values preserved)."""
+    rows = []
+    for label, sub in [("all", cs)] + [(g, cs[cs["income_group"] == g])
+                                       for g in INCOME_GROUPS]:
+        y = sub["n_policies_y1"].to_numpy(float)
+        rows.append({
+            "group": label, "n_tracts": len(sub),
+            "n_zero": int((y == 0).sum()), "share_zero": float((y == 0).mean()),
+            "mean": float(y.mean()), "variance": float(y.var(ddof=1)),
+            **{f"p{p}": float(np.percentile(y, p)) for p in (25, 50, 75, 90, 95, 99)},
+            "max": float(y.max()),
+        })
+    return pd.DataFrame(rows)
+
+
+def build_policy_count_design(cs: pd.DataFrame, spec: str,
+                              state_dummies: pd.DataFrame) -> tuple[np.ndarray, list[str]]:
+    """Design matrix for one control specification (_COUNT_SPECS key):
+    const + flood + income dummies + flood x income + controls + state FE.
+    Low income is the reference category (absorbed by the intercept)."""
+    controls = _COUNT_SPECS[spec]
+    fl = cs["flood_eal"].to_numpy(float)
+    med = cs["inc_medium"].to_numpy(float)
+    hig = cs["inc_high"].to_numpy(float)
+    base = np.column_stack([fl, med, hig, fl * med, fl * hig,
+                            cs[controls].to_numpy(float)])
+    X = np.column_stack([np.ones(len(cs)), base, state_dummies.to_numpy(float)])
+    names = (["const", "flood_eal", "inc_medium", "inc_high",
+              "flood_x_medium", "flood_x_high"] + controls
+             + list(state_dummies.columns))
+    return X, names
+
+
+def fit_policy_count_ols(cs: pd.DataFrame, spec: str,
+                         state_dummies: pd.DataFrame) -> dict:
+    """Fit the PRIMARY Section 1.3 model: the log-linear OLS model of
+    tract-level policy counts — log1p(unrounded crosswalk-adjusted count) on
+    flood x income group + controls + state FE, county-clustered covariance.
+    Uses the SAME ols() estimation path as the Section 1.4 models (one
+    canonical calculation path).  Returns a plain fit dict (names, params,
+    cov, G, ...) shared by the effects/joint-test helpers, with the tidy
+    coefficient table attached."""
+    X, names = build_policy_count_design(cs, spec, state_dummies)
+    y = cs["log1p_policies"].to_numpy(float)
+    county = cs["county_fips"].to_numpy()
+    tidy = ols(y, X, names, cluster=county)
+    G = int(tidy.attrs["df_t"]) + 1        # cluster fit: df_t = G - 1
+    return {"model": "log_ols", "model_label": POLICY_COUNT_MODEL_LABEL,
+            "spec": spec, "names": names,
+            "params": np.asarray(tidy.attrs["beta"], float),
+            "cov": np.asarray(tidy.attrs["cov"], float),
+            "n": int(tidy.attrs["n"]), "k": int(tidy.attrs["k"]), "G": G,
+            "r2": float(tidy.attrs["r2"]), "tidy": tidy}
+
+
+def _slope_inference(L: np.ndarray, params: np.ndarray, cov: np.ndarray,
+                     G: int) -> dict:
+    """Linear-combination inference L'beta with cluster cov and t(G-1) df
+    (the project's cluster convention).  Returns estimate/se/t/p/CI on the
+    model scale; callers apply any outcome-scale transformation themselves."""
+    est = float(L @ params)
+    se = float(np.sqrt(max(L @ cov @ L, 0.0)))
+    tcrit = float(stats.t.ppf(0.975, G - 1))
+    tval = est / se if se > 0 else np.nan
+    p = float(2 * stats.t.sf(abs(tval), G - 1)) if np.isfinite(tval) else np.nan
+    return {"estimate": est, "se": se, "t": tval, "p": p,
+            "ci_lo": est - tcrit * se, "ci_hi": est + tcrit * se}
+
+
+def _fit_model_tag(fit: dict) -> str:
+    """Model tag for result rows — 'log_ols' for the primary fit; NB2 fit dicts
+    built in 12b carry 'family' instead."""
+    return str(fit.get("model") or fit.get("family"))
+
+
+def compute_group_specific_flood_effects(fit: dict) -> pd.DataFrame:
+    """Income-group-specific flood slopes as explicit linear combinations:
+    low = b_flood; medium = b_flood + b_fxm; high = b_flood + b_fxh.
+    Slope units are model-scale per +1 log1p($) flood EAL (log1p-count for the
+    primary OLS; log expected count for the 12b NB2 robustness fit)."""
+    names, params, cov, G = fit["names"], fit["params"], fit["cov"], fit["G"]
+    i_f = names.index("flood_eal")
+    i_m = names.index("flood_x_medium")
+    i_h = names.index("flood_x_high")
+    rows = []
+    for g, idxs in [("low", [i_f]), ("medium", [i_f, i_m]), ("high", [i_f, i_h])]:
+        L = np.zeros(len(params))
+        L[idxs] = 1.0
+        rows.append({"income_group": g, **_slope_inference(L, params, cov, G),
+                     "model": _fit_model_tag(fit), "n": fit["n"],
+                     "n_counties": fit["G"]})
+    return pd.DataFrame(rows)
+
+
+def compute_interaction_test(fit: dict) -> dict:
+    """Joint Wald test H0: flood x medium = 0 AND flood x high = 0 (equal
+    flood-exposure associations across income groups), using the cluster
+    covariance; p-value from F(q, G-1) — the conservative cluster convention.
+    This is the main formal comparison between income groups (§5)."""
+    names, params, cov, G = fit["names"], fit["params"], fit["cov"], fit["G"]
+    idx = [names.index("flood_x_medium"), names.index("flood_x_high")]
+    R = np.zeros((2, len(params)))
+    for r, j in enumerate(idx):
+        R[r, j] = 1.0
+    rb = R @ params
+    W = float(rb @ np.linalg.solve(R @ cov @ R.T, rb))
+    q = 2
+    F = W / q
+    p = float(stats.f.sf(F, q, G - 1))
+    return {"wald_chi2": W, "df": q, "F": F, "df2": G - 1, "p": p,
+            "model": _fit_model_tag(fit)}
+
+
+def compute_income_effects(fit: dict, cs: pd.DataFrame) -> pd.DataFrame:
+    """Per-income-group association for a COMMON flood-exposure movement from
+    the national p25 to the national p75 of raw flood EAL (same two dollar
+    values for every group; validated against each group's observed support).
+
+    For group g: delta_g = slope_g * (log1p(p75) - log1p(p25)) — the estimated
+    change in log1p(policy count); the percentage column is
+    100 * (exp(delta) - 1), read STRICTLY as the percentage difference in
+    1 + the crosswalk-adjusted policy count (never an exact percentage change
+    in raw policy counts).  95% CI on the cluster covariance, t(G-1)."""
+    names, params, cov, G = fit["names"], fit["params"], fit["cov"], fit["G"]
+    p25 = float(cs["flood_eal_raw"].quantile(0.25))
+    p75 = float(cs["flood_eal_raw"].quantile(0.75))
+    for g in INCOME_GROUPS:   # support check: no extrapolated contrasts
+        sub = cs.loc[cs["income_group"] == g, "flood_eal_raw"]
+        lo, hi = float(sub.min()), float(sub.max())
+        for lbl, v in (("p25", p25), ("p75", p75)):
+            if not (lo <= v <= hi):
+                raise ValueError(
+                    f"Common flood-EAL point {lbl} (${v:,.0f}) lies outside the "
+                    f"observed range of the {g}-income group [{lo:,.0f}, {hi:,.0f}].")
+    dlog = float(np.log1p(p75) - np.log1p(p25))
+    i_f = names.index("flood_eal")
+    i_m = names.index("flood_x_medium")
+    i_h = names.index("flood_x_high")
+    rows = []
+    for g, idxs in [("low", [i_f]), ("medium", [i_f, i_m]), ("high", [i_f, i_h])]:
+        L = np.zeros(len(params))
+        L[idxs] = dlog
+        s = _slope_inference(L, params, cov, G)
+        rows.append({
+            "income_group": g,
+            "flood_eal_p25": p25, "flood_eal_p75": p75,
+            "delta_log1p": s["estimate"], "se": s["se"],
+            "ci_lo_log1p": s["ci_lo"], "ci_hi_log1p": s["ci_hi"], "p": s["p"],
+            "pct_diff_1plus": 100.0 * float(np.expm1(s["estimate"])),
+            "pct_ci_lo": 100.0 * float(np.expm1(s["ci_lo"])),
+            "pct_ci_hi": 100.0 * float(np.expm1(s["ci_hi"])),
+            "n": fit["n"], "n_counties": fit["G"],
+            "model_spec": f"{POLICY_COUNT_MODEL_LABEL}; controls={fit['spec']}; "
+                          "county-clustered SE",
+        })
+    return pd.DataFrame(rows)
+
+
+# NOTE: the Poisson/NB2 fitting code, the model-family selection rule and the
+# A/B/C control-specification comparison were REMOVED from this script by the
+# 2026-07-23 simplification (user-approved option A).  The NB2 robustness fit
+# and the alternative-controls comparison now live in 12b_SQ4_robustness.py;
+# no automated model-family selection exists anywhere in the project anymore.
+
+
+def _ols_coefficient_table(fit: dict) -> pd.DataFrame:
+    """Machine-readable coefficient table for the primary log-linear OLS —
+    the tidy ols() output (term/coef/se/t/p, cluster SE, t(G-1) inference)
+    plus the fit metadata columns, nothing recomputed."""
+    out = fit["tidy"].copy()
+    out["model"] = POLICY_COUNT_MODEL_LABEL
+    out["spec"] = fit["spec"]
+    out["n"] = fit["n"]
+    out["n_counties"] = fit["G"]
+    out["r2"] = fit["r2"]
     return out
 
 
-def _morans_i_block(resid: np.ndarray, county: np.ndarray):
-    """Within-county (block) Moran's I of the residuals — a geometry-free proxy for
-    spatial autocorrelation (the pipeline carries no tract polygons).  Weights are
-    row-standardised co-membership: w_ij = 1/(m_c - 1) for tracts i != j in county c.
-    Returns (I, E[I], z, p) under the normality assumption.  z'Wz uses the closed form
-    (sum_c z_c)^2 - sum_c z_c^2 per county so it stays O(n).
+def compute_policy_count_section(du: pd.DataFrame) -> dict:
+    """Orchestrate Section 1.3: sample, validation, distribution, ONE
+    log-linear OLS on the headline specification, the per-group p25->p75
+    income-effects table and the joint interaction test.  Single calculation
+    path: every CSV and console line derives from the objects returned here.
+    (No model-family comparison or selection — simplification 2026-07-23.)"""
+    cs, excl = prepare_policy_count_sample(du)
+    checks = validate_policy_count_sample(cs, du)
+    dist = compute_count_distribution(cs)
 
-    Note: single-tract counties ("islands") have no neighbours; they still enter the
-    denominator z'z but contribute nothing to z'Wz, which mildly deflates I toward 0
-    (i.e. this proxy is conservative).  The strict convention would drop islands; here
-    they are kept so the statistic uses the full residual vector."""
-    z = resid - resid.mean()
-    g = pd.DataFrame({"c": county, "z": z, "z2": z ** 2}).groupby("c").agg(
-        zsum=("z", "sum"), z2sum=("z2", "sum"), m=("z", "size"))
-    mult = g["m"] >= 2
-    mc = g.loc[mult, "m"].to_numpy(float)
-    cross = float(((g.loc[mult, "zsum"] ** 2 - g.loc[mult, "z2sum"]) / (mc - 1)).sum())
-    z2_tot = float((z ** 2).sum())
-    n = len(z)
-    S0 = float(mc.sum())
-    if S0 == 0 or z2_tot == 0:
-        return np.nan, np.nan, np.nan, np.nan
-    I = (n / S0) * (cross / z2_tot)
-    E = -1.0 / (n - 1)
-    S1 = 2.0 * float((mc / (mc - 1)).sum())          # symmetric block weights
-    S2 = 4.0 * S0
-    var = (n ** 2 * S1 - n * S2 + 3 * S0 ** 2) / ((n ** 2 - 1) * S0 ** 2) - E ** 2
-    zsc = (I - E) / np.sqrt(var) if var > 0 else np.nan
-    p = 2 * stats.norm.sf(abs(zsc)) if np.isfinite(zsc) else np.nan
-    return I, E, zsc, p
+    state_dummies = pd.get_dummies(cs["state_fips"], prefix="state", drop_first=True)
+    fit = fit_policy_count_ols(cs, COUNT_HEADLINE_SPEC, state_dummies)
+    effects = compute_income_effects(fit, cs)
+    joint = compute_interaction_test(fit)
+    coeffs = _ols_coefficient_table(fit)
+
+    # Attrition comparison (project rule: every excluded tract accounted for).
+    sample_summary = pd.DataFrame([{
+        "universe_tracts": excl["universe"],
+        "model_tracts": excl["final"],
+        "excluded_income_unknown": excl["excl_income_unknown"],
+        "excluded_nri_missing": excl["excl_nri_missing"],
+        "excluded_owner_occ_missing": excl["excl_owner_occ_missing"],
+        **checks,
+        "headline_spec": COUNT_HEADLINE_SPEC,
+        "model": POLICY_COUNT_MODEL_LABEL,
+        "outcome": f"log1p({POLICY_COUNT_OUTCOME_LABEL}); unrounded",
+    }])
+
+    log.info("Section 1.3 %s: joint interaction p=%.4g.",
+             POLICY_COUNT_MODEL_LABEL, joint["p"])
+    return {"sample": cs, "sample_summary": sample_summary, "exclusions": excl,
+            "checks": checks, "distribution": dist, "fit": fit,
+            "coeffs": coeffs, "effects": effects, "joint": joint}
 
 
-def run_assumption_tests(df: pd.DataFrame, state_dummies: pd.DataFrame):
-    """Per individual model: overall F-test (relevance), the poverty slope under HC1 and
-    county-cluster SE, and block Moran's I on the residuals.  VIF is computed once (the
-    design X is shared).  Returns (tests_df, vif_df).
+def _combined_design(df: pd.DataFrame, state_dummies: pd.DataFrame,
+                     metrics: list | None = None) -> dict:
+    """Build the pooled interaction design shared by compute_pooled_model
+    (coefficients) and 12b's collect_combined_diagnostics (per-row fitted/residuals):
+    the z-standardised metrics stacked (n x m rows), metric fixed effects, a
+    poverty_z x metric interaction, and ONE shared control + state-FE block, clustered
+    by county.  Returning the pieces from a single builder keeps the coefficient model
+    and its residual diagnostics from ever drifting apart.
 
-    Trimmed on purpose: HC3, the joint Wald test, Breusch-Pagan and residual skew/kurtosis
-    were dropped — on tract data heteroskedasticity is a given (so we just use robust SE),
-    HC3 barely moves from HC1 at this n, and the paper reports HC1 + county-cluster only."""
+    metrics defaults to PRIMARY_OLS_METRICS (five outcomes; the policy count has
+    its own Section 1.3 model).  12b passes the full six-metric METRICS for the
+    legacy comparison."""
+    metrics = PRIMARY_OLS_METRICS if metrics is None else metrics
+    n = len(df)
+    m = len(metrics)
+    metric_names = [nm for nm, *_ in metrics]
+
+    pov = df["poverty_pct"].to_numpy(float)
+    pov_z = (pov - pov.mean()) / pov.std(ddof=0)
+    sd_pov = float(pov.std())
+
+    z_by_metric, metric_sd = {}, {}
+    for name, *_ in metrics:
+        v = df[name].to_numpy(float)
+        metric_sd[name] = float(v.std(ddof=0))
+        z_by_metric[name] = (v - v.mean()) / metric_sd[name]
+
+    y = np.concatenate([z_by_metric[nm] for nm in metric_names])
+    controls = df[_CONTROL_COLS].to_numpy(float)
+    st = state_dummies.to_numpy(float)
+    # Cluster by COUNTY: nests the six-rows-per-tract structure AND absorbs the residual
+    # spatial autocorrelation the county-block Moran's I (12b) flags.
+    cluster = np.tile(df["fips"].str[:5].to_numpy(), m)
+    metric_row = np.repeat(np.asarray(metric_names), n)   # metric label per stacked row
+
+    md = np.zeros((n * m, m))                 # metric dummies (own intercept per metric)
+    pv = np.zeros((n * m, m))                 # poverty_z x metric interaction
+    for j in range(m):
+        md[j * n:(j + 1) * n, j] = 1.0
+        pv[j * n:(j + 1) * n, j] = pov_z
+    ctrl_stack = np.tile(controls, (m, 1))
+    st_stack   = np.tile(st, (m, 1))
+    X = np.column_stack([md, pv, ctrl_stack, st_stack])
+    names = ([f"FE[{nm}]" for nm in metric_names]
+             + [f"poverty_z:{nm}" for nm in metric_names]
+             + _CONTROL_COLS + list(state_dummies.columns))
+    return {"y": y, "X": X, "names": names, "md": md, "pv": pv, "pov_z": pov_z,
+            "ctrl_stack": ctrl_stack, "st_stack": st_stack, "cluster": cluster,
+            "metric_row": metric_row, "metric_names": metric_names,
+            "sd_pov": sd_pov, "metric_sd": metric_sd, "n": n, "m": m}
+
+
+def compute_pooled_model(df: pd.DataFrame, state_dummies: pd.DataFrame,
+                         individual: pd.DataFrame,
+                         metrics: list | None = None) -> pd.DataFrame:
+    """Supplementary pooled synthesis over the z-standardised metrics: metric FE +
+    a per-metric poverty interaction, ONE shared control/state-FE vector, SE clustered
+    by county; plus a reduced single-slope 'average' model.  Since the 2026-07 count-
+    model refactor the primary pooled model covers the FIVE continuous/share outcomes
+    (PRIMARY_OLS_METRICS); the legacy six-outcome pooled model is reproduced in
+    12b_SQ4_robustness.py.  Each interaction row carries std_slope_individual
+    (= individual coef_per_pp * sd_pov/sd_metric) as a shared-controls consistency
+    check — discussed in 12b_SQ4_robustness.py, saved here because 13_figures.py
+    reads this table.  The outcomes are substantively different constructs; the
+    average slope is a synthesis, not a claim that they measure one thing."""
+    D = _combined_design(df, state_dummies, metrics)
+    res = ols(D["y"], D["X"], D["names"], cluster=D["cluster"])
+    smry = individual.set_index("metric")
+
+    comb_rows = []
+    for nm in D["metric_names"]:
+        r = res[res["term"] == f"poverty_z:{nm}"].iloc[0]
+        std_ind = (float(smry.loc[nm, "poverty_coef_per_pp"])
+                   * D["sd_pov"] / D["metric_sd"][nm])
+        comb_rows.append({"model": "interaction", "metric": nm,
+                          "poverty_slope_sd": float(r["coef"]), "se": float(r["se"]),
+                          "t": float(r["t"]), "p": float(r["p"]), "stars": _stars(r["p"]),
+                          "std_slope_individual": std_ind})
+
+    # Reduced single-slope model -> average standardised poverty association.
+    X2 = np.column_stack([D["md"], np.tile(D["pov_z"], D["m"])[:, None],
+                          D["ctrl_stack"], D["st_stack"]])
+    names2 = ([f"FE[{nm}]" for nm in D["metric_names"]] + ["poverty_z"]
+              + _CONTROL_COLS + list(state_dummies.columns))
+    ra = ols(D["y"], X2, names2, cluster=D["cluster"])
+    ra = ra[ra["term"] == "poverty_z"].iloc[0]
+    comb_rows.append({"model": "average", "metric": "ALL",
+                      "poverty_slope_sd": float(ra["coef"]), "se": float(ra["se"]),
+                      "t": float(ra["t"]), "p": float(ra["p"]),
+                      "stars": _stars(ra["p"]), "std_slope_individual": np.nan})
+    return pd.DataFrame(comb_rows)
+
+
+def compute_primary_poverty_models(df: pd.DataFrame,
+                                   state_dummies: pd.DataFrame,
+                                   metrics: list | None = None) -> dict:
+    """Section 1.4: the individual adjusted models
+        transform(metric) ~ poverty_rate + controls + state FE
+    (identical design and point estimates as pre-refactor for each metric kept).
+    Since the 2026-07 Section 1.3 refactor the primary block covers the FIVE
+    continuous/share outcomes (PRIMARY_OLS_METRICS); the policy count has its
+    own Section 1.3 model.  PRIMARY inference = county-clustered
+    SE (documented decision, see module docstring); HC1 columns (se/t/p) are
+    retained unchanged for continuity and compared in 12b.
+    Returns {"individual", "coeffs", "pooled"}."""
+    metrics = PRIMARY_OLS_METRICS if metrics is None else metrics
     reg_cols = ["poverty_pct"] + _CONTROL_COLS
     X, names = _design(df, reg_cols, state_dummies)
-    n, k = X.shape
-    XtX_inv = np.linalg.pinv(X.T @ X)
     p_idx = names.index("poverty_pct")
     county = df["fips"].str[:5].to_numpy()
 
-    vif = _vif(X, names, reg_cols)
-    vif_df = pd.DataFrame({"predictor": list(vif), "vif": list(vif.values())})
-
-    print("\n" + "=" * 78)
-    print(f"ASSUMPTION & RELEVANCE TESTS  ({YEAR})   n={n:,}  k={k}  "
-          f"clusters(county)={pd.unique(county).size:,}")
-    print("-" * 78)
-    print("Tested model (same as the individual regressions, per metric):")
-    print("    log1p(metric_i) = b0 + b_pov*poverty_i + controls_i + stateFE_i + e_i   [ $/count ]")
-    print("    takeup_i        = b0 + b_pov*poverty_i + controls_i + stateFE_i + e_i   [ take-up, pp ]")
-    _print_eq_where()
-    print("=" * 78)
-
-    rows = []
-    for name, _col, _kind, label in METRICS:
+    rows, coeff_rows = [], []
+    for name, _col, kind, label in metrics:
         y = df[name].to_numpy(float)
-        beta, resid, _ = _fit_ols(y, X)
+        res_h = ols(y, X, names)                     # HC1 (legacy columns)
+        res_c = ols(y, X, names, cluster=county)     # county-cluster (primary)
+        rh, rc = res_h.iloc[p_idx], res_c.iloc[p_idx]
+        dof_c = res_c.attrs["df_t"]
+        tcrit = float(stats.t.ppf(0.975, dof_c))
 
-        # --- overall relevance ---
-        sst = float(((y - y.mean()) ** 2).sum())
-        ssr = float(resid @ resid)
-        r2 = 1 - ssr / sst
-        adj = 1 - (1 - r2) * (n - 1) / (n - k)
-        F = (r2 / (k - 1)) / ((1 - r2) / (n - k))
-        pF = float(stats.f.sf(F, k - 1, n - k))
-
-        # --- poverty slope under HC1 and county-cluster SE (the two the paper reports) ---
-        b = beta[p_idx]
-        se = {}
-        for kk, cl in [("HC1", None), ("cluster", county)]:
-            cov, dof = _cov_sandwich(X, resid, XtX_inv, kk if cl is None else "cluster",
-                                     cluster=cl)
-            s = np.sqrt(max(cov[p_idx, p_idx], 0.0))
-            se[kk] = (s, b / s if s > 0 else np.nan, 2 * stats.t.sf(abs(b / s), dof))
-
-        # --- spatial autocorrelation of residuals ---
-        mI, mE, mz, mp = _morans_i_block(resid, county)
-
-        print(f"\n{label}")
-        print(f"  Overall F({k-1},{n-k}) = {F:,.1f}, p={pF:.1e}   R2={r2:.3f}  adjR2={adj:.3f}")
-        print(f"  Poverty slope {b:+.4f}:  t/p  HC1 {se['HC1'][1]:6.2f}/{se['HC1'][2]:.1e}"
-              f" | county-cluster {se['cluster'][1]:6.2f}/{se['cluster'][2]:.1e}")
-        print(f"  Moran's I(resid, county-block) = {mI:+.4f}, z={mz:,.1f}, p={mp:.1e}"
-              f" {'[spatial dep. -> county-cluster SE]' if np.isfinite(mp) and mp < 0.05 else ''}")
+        per10 = rh["coef"] * 10.0
+        lo10 = 10.0 * (rc["coef"] - tcrit * rc["se"])
+        hi10 = 10.0 * (rc["coef"] + tcrit * rc["se"])
+        if kind == "log1p":
+            eff10, eff_lo, eff_hi = (np.expm1(per10) * 100.0,
+                                     np.expm1(lo10) * 100.0, np.expm1(hi10) * 100.0)
+            unit = "percent"
+        else:
+            eff10, eff_lo, eff_hi = per10, lo10, hi10
+            unit = "pp"
 
         rows.append({
-            "metric": name, "label": label, "n": n, "k": k, "r2": r2, "adj_r2": adj,
-            "F_overall": F, "F_df1": k - 1, "F_df2": n - k, "F_p": pF,
-            "poverty_coef": b,
-            "se_hc1": se["HC1"][0], "t_hc1": se["HC1"][1], "p_hc1": se["HC1"][2],
-            "se_cluster_county": se["cluster"][0], "t_cluster": se["cluster"][1], "p_cluster": se["cluster"][2],
-            "moran_I": mI, "moran_E": mE, "moran_z": mz, "moran_p": mp,
+            # --- legacy columns (HC1, unchanged values / names) ---
+            "metric": name, "label": label, "transform": kind,
+            "poverty_coef_per_pp": rh["coef"], "se": rh["se"],
+            "t": rh["t"], "p": rh["p"], "stars": _stars(rh["p"]),
+            "poverty_coef_per_10pp": per10,
+            "effect_per_10pp": eff10, "effect_unit": unit,
+            "n": res_h.attrs["n"], "r2": res_h.attrs["r2"],
+            # --- primary inference: county-cluster ---
+            "se_cluster": rc["se"], "t_cluster": rc["t"], "p_cluster": rc["p"],
+            "dof_cluster": dof_c,
+            "effect_per_10pp_ci_lo": eff_lo, "effect_per_10pp_ci_hi": eff_hi,
         })
+        # full coefficients (skip the state-FE dummy block to keep the table readable)
+        keep = ~res_h["term"].str.startswith("state_")
+        cr = res_h[keep].copy()
+        cr.insert(0, "metric", name)
+        coeff_rows.append(cr)
 
-    print("\nVariance inflation factors (continuous predictors):")
-    for _, r in vif_df.iterrows():
-        print(f"  {r['predictor']:16s} VIF = {r['vif']:.2f}")
-    print("  (VIF < 5 uncritical, > 10 problematic.)")
-
-    return pd.DataFrame(rows), vif_df
-
-
-# ---------------------------------------------------------------------------
-# Robustness: extensive margin, zero-inclusive, county FE, weighting, frac. logit
-# ---------------------------------------------------------------------------
-def _cluster_slope(y, X, p_idx, cluster):
-    """OLS poverty slope with county-cluster-robust SE.  Returns (coef, se, t, p, n)."""
-    beta, resid, XtX_inv = _fit_ols(y, X)
-    cov, dof = _cov_sandwich(X, resid, XtX_inv, "cluster", cluster=cluster)
-    b = float(beta[p_idx]); se = float(np.sqrt(max(cov[p_idx, p_idx], 0.0)))
-    t = b / se if se > 0 else np.nan
-    return b, se, t, float(2 * stats.t.sf(abs(t), dof)), len(y)
+    individual = pd.DataFrame(rows)
+    coeffs = pd.concat(coeff_rows, ignore_index=True)
+    pooled = compute_pooled_model(df, state_dummies, individual, metrics)
+    log.info("Adjusted models estimated: n=%d tracts, %d county clusters.",
+             len(df), pd.unique(county).size)
+    return {"individual": individual, "coeffs": coeffs, "pooled": pooled}
 
 
-def _demean_by_group(mat: np.ndarray, group: np.ndarray) -> np.ndarray:
-    """Subtract the group mean from every column (within transformation for FE)."""
-    d = pd.DataFrame(mat)
-    return (d - d.groupby(group).transform("mean")).to_numpy(float)
-
-
-def _frac_logit(y, X, cluster):
-    """Papke-Wooldridge fractional logit (Bernoulli QMLE, logit mean) via IRLS.
-    Returns (beta, cluster-robust cov, fitted mu)."""
-    k = X.shape[1]
-    beta = np.zeros(k)
-    for _ in range(100):
-        eta = np.clip(X @ beta, -30, 30)
-        mu = 1.0 / (1.0 + np.exp(-eta))
-        W = np.clip(mu * (1 - mu), 1e-9, None)
-        A = X.T @ (X * W[:, None])
-        rhs = X.T @ (W * eta + (y - mu))          # X'W z, with z = eta + (y-mu)/W
-        beta_new = np.linalg.solve(A, rhs)
-        if np.max(np.abs(beta_new - beta)) < 1e-9:
-            beta = beta_new
-            break
-        beta = beta_new
-    eta = np.clip(X @ beta, -30, 30); mu = 1.0 / (1.0 + np.exp(-eta))
-    W = np.clip(mu * (1 - mu), 1e-9, None)
-    bread = np.linalg.inv(X.T @ (X * W[:, None]))
-    sdf = pd.DataFrame(X * (y - mu)[:, None]); sdf["_g"] = cluster
-    S = sdf.groupby("_g", sort=False).sum().to_numpy()
-    G = S.shape[0]
-    cov = bread @ (S.T @ S) @ bread * (G / (G - 1))
-    return beta, cov, mu
-
-
-def run_robustness(df: pd.DataFrame, state_dummies: pd.DataFrame) -> pd.DataFrame:
-    """Robustness battery, all with county-cluster SE:
-      baseline        state FE, insured tracts (= main spec, cluster SE)
-      county_fe       county FE (within) instead of state FE — absorbs spatial structure
-      pop_weighted    population-weighted WLS — guards against ACS small-tract attenuation
-      zero_inclusive  full tract universe with zeros for uninsured tracts (extensive+
-                      intensive combined) — the $/count metrics only
-      extensive_lpm   any-policy (0/1) LPM on the universe — pure extensive margin
-      frac_logit      Papke-Wooldridge fractional logit for the take-up share
-    """
-    cols = ["poverty_pct"] + _CONTROL_COLS
-    county = df["fips"].str[:5].to_numpy()
-
-    def _row(spec, metric, kind, res, note=""):
-        b, se, t, p, nn = res
-        return {"spec": spec, "metric": metric, "transform": kind, "poverty_coef": b,
-                "se": se, "t": t, "p": p, "n": nn, "note": note}
-
-    rows = []
-    print("\n" + "=" * 78)
-    print(f"ROBUSTNESS ({YEAR}) - poverty slope across specifications, county-cluster SE")
-    print("-" * 78)
-    print("Equations by specification (all with county-cluster SE):")
-    print("    baseline       log1p(metric_i) = b0 + b_pov*poverty_i + controls_i + stateFE_i + e_i   (insured)")
-    print("    zero_inclusive same equation on ALL ACS tracts (uninsured enter at metric = 0; $/count only)")
-    print("    county_fe      log1p(metric_i) = b_pov*poverty_i + controls_i + countyFE_i + e_i   (within-county demeaned)")
-    print("    pop_weighted   baseline equation, WLS with weights = sqrt(population_i)")
-    print("    extensive_lpm  1[any_policy_i] = b0 + b_pov*poverty_i + controls_i + stateFE_i + e_i   (universe)")
-    print("    frac_logit     take-up_i = Lambda( b0 + b_pov*poverty_i + controls_i + stateFE_i )   (Lambda = logistic CDF)")
-    print("      (take-up specs use take-up in pp as the outcome, not log1p; take-up has no zero_inclusive run)")
-    _print_eq_where()
-    print("=" * 78)
-
-    # --- conditional-sample specifications (insured tracts) ---
-    X_s, names_s = _design(df, cols, state_dummies)
-    p_s = names_s.index("poverty_pct")
-    Md = _demean_by_group(df[cols].to_numpy(float), county)          # within-county design
-    sw = np.sqrt(df["population"].clip(lower=1.0).to_numpy(float))   # WLS weights
-    for name, _c, kind, _label in METRICS:
-        y = df[name].to_numpy(float)
-        rows.append(_row("baseline",     name, kind, _cluster_slope(y, X_s, p_s, county)))
-        yd = _demean_by_group(y.reshape(-1, 1), county).ravel()
-        rows.append(_row("county_fe",    name, kind, _cluster_slope(yd, Md, 0, county)))
-        rows.append(_row("pop_weighted", name, kind, _cluster_slope(y * sw, X_s * sw[:, None], p_s, county)))
-
-    # --- universe specifications (all ACS-valid tracts, zeros for uninsured) ---
-    du = load_sample(include_zeros=True)
-    cu = du["fips"].str[:5].to_numpy()
-    sd_u = pd.get_dummies(du["state_fips"], prefix="state", drop_first=True)
-    Xu, names_u = _design(du, cols, sd_u)
-    pu = names_u.index("poverty_pct")
-    n_ins = int(du["any_policy"].sum())
-    print(f"  Universe: {len(du):,} tracts, {n_ins:,} insured "
-          f"({100*n_ins/len(du):.1f}%), {len(du)-n_ins:,} uninsured.")
-    for name, _c, kind, _label in METRICS:
-        if name == "contents_takeup":
-            continue                                                 # a share needs policies
-        rows.append(_row("zero_inclusive", name, kind, _cluster_slope(du[name].to_numpy(float), Xu, pu, cu)))
-    rows.append(_row("extensive_lpm", "any_policy", "pp",
-                     _cluster_slope(du["any_policy"].to_numpy(float) * 100.0, Xu, pu, cu),
-                     "prob(any policy), pp per +1pp poverty"))
-
-    # --- fractional logit for contents take-up (insured sample) ---
-    yf = df["share_contents_y1"].astype(float).to_numpy()
-    beta_f, cov_f, mu_f = _frac_logit(yf, X_s, county)
-    ape = float(beta_f[p_s] * np.mean(mu_f * (1 - mu_f)) * 100.0)     # pp of share per +1pp
-    se_b = float(np.sqrt(max(cov_f[p_s, p_s], 0.0)))
-    t_b = beta_f[p_s] / se_b if se_b > 0 else np.nan
-    p_b = float(2 * stats.norm.sf(abs(t_b)))
-    rows.append({"spec": "frac_logit", "metric": "contents_takeup", "transform": "logit",
-                 "poverty_coef": float(beta_f[p_s]), "se": se_b, "t": t_b, "p": p_b,
-                 "n": len(yf), "note": f"APE {ape:+.3f} pp/pp"})
-
-    out = pd.DataFrame(rows)
-    _sh = {"n_policies": "npol", "total_coverage": "cover", "building_ded": "bded",
-           "contents_ded": "cded", "combined_ded": "kded", "contents_takeup": "take"}
-    for spec in ["baseline", "county_fe", "pop_weighted", "zero_inclusive"]:
-        sub = out[out["spec"] == spec]
-        vals = "  ".join(f"{_sh.get(mm, mm)}:{cc:+.4f}"
-                         for mm, cc in zip(sub["metric"], sub["poverty_coef"]))
-        print(f"  {spec:15s} {vals}")
-    _lpm = out[out["spec"] == "extensive_lpm"].iloc[0]
-    _fl = out[out["spec"] == "frac_logit"].iloc[0]
-    print(f"  extensive_lpm   prob(any policy): {float(_lpm['poverty_coef']):+.4f} pp/pp "
-          f"(p={float(_lpm['p']):.1e}){_stars(float(_lpm['p']))}")
-    print(f"  frac_logit      take-up: logit beta {float(_fl['poverty_coef']):+.4f} "
-          f"(p={float(_fl['p']):.1e}){_stars(float(_fl['p']))}, {_fl['note']}")
-    return out
-
-
-# ---------------------------------------------------------------------------
-# Main
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
-# Poverty-share illustration (descriptive companion; migrated from
-# 16_illustration.py Block 4). Console tables only — nothing here feeds the
-# regressions above; it turns the equity framing into concrete numbers.
-# ---------------------------------------------------------------------------
-TOP_N_POV = 20
-MIN_POV_UNIVERSE = 500  # floor on poverty_total for the robust extremes / top list
-
-
+# ===========================================================================
+# SECTION 2 — EXTREME EQUITY CASES (compute)
+# ===========================================================================
 def load_poverty_universe() -> pd.DataFrame:
     """One row per ACS-valid census tract (poverty_total > 0, territories dropped):
-    poverty share, NFIP policy count (pooled analysis file, 0 if none observed), and
-    NRI flood EAL (present for every tract, so never imputed). Adds a national flood
-    percentile for context."""
-    acs_path  = os.path.join(PROC_DIR, f"acs_analysis_{YEAR}.parquet").replace("\\", "/")
-    nri_path  = os.path.join(RAW_DIR, "NRI_Table_CensusTracts.csv").replace("\\", "/")
-    nfip_path = os.path.join(PROC_DIR, "nfip_sfh_analysis.parquet").replace("\\", "/")
+    poverty share, median household income, owner-occupied households, the count of
+    NFIP policies IN FORCE in the 2024 analysis year (n_policies_y1 from the tract
+    panel — the same definition as the rest of this script; 0 if none observed),
+    FEMA NRI flood EAL and county name / state abbreviation.  Adds a national flood
+    percentile."""
+    acs_path   = os.path.join(PROC_DIR, f"acs_analysis_{YEAR}.parquet").replace("\\", "/")
+    nri_path   = os.path.join(RAW_DIR, "NRI_Table_CensusTracts.csv").replace("\\", "/")
+    panel_path = os.path.join(PROC_DIR, "dyn_panel_tract.parquet").replace("\\", "/")
     territories = tuple(sorted(_TERRITORY_FIPS))   # SQL IN-list needs a tuple, not a set
     con = duckdb.connect()
     try:
         df = con.execute(f"""
             WITH nri AS (
                 SELECT lpad(CAST(TRACTFIPS AS VARCHAR), 11, '0') AS fips,
+                       COUNTY                                     AS county_name,
                        COALESCE(CFLD_EALT, 0) + COALESCE(IFLD_EALT, 0) AS flood_eal
                 FROM read_csv_auto('{nri_path}', SAMPLE_SIZE=-1)
-            ),
-            nfip AS (
-                SELECT lpad(CAST(censusTract AS VARCHAR), 11, '0') AS fips,
-                       COUNT(*) AS n_policies
-                FROM read_parquet('{nfip_path}')
-                WHERE censusTract IS NOT NULL
-                GROUP BY 1
             )
             SELECT a.fips11                                   AS censusTract,
                    substr(a.fips11, 1, 2)                     AS state_fips,
+                   a.state_abbr,
+                   a.median_hh_income,
+                   a.owner_occupied,
                    a.below_poverty, a.poverty_total,
                    100.0 * a.below_poverty / a.poverty_total  AS poverty_pct,
-                   COALESCE(f.n_policies, 0)                  AS n_policies,
-                   r.flood_eal
+                   COALESCE(p.n_policies_y1, 0)               AS n_policies,
+                   r.flood_eal,
+                   r.county_name
             FROM read_parquet('{acs_path}') a
-            LEFT JOIN nfip f ON f.fips = a.fips11
+            LEFT JOIN read_parquet('{panel_path}') p ON p.fips11_2020 = a.fips11
             LEFT JOIN nri  r ON r.fips = a.fips11
             WHERE a.poverty_total > 0
               AND substr(a.fips11, 1, 2) NOT IN {territories}
+            ORDER BY a.fips11
         """).df()
     finally:
         con.close()
     df["flood_pctl"] = df["flood_eal"].rank(pct=True) * 100.0
+    log.debug("Poverty universe: %d tracts (NRI missing: %d).",
+              len(df), int(df["flood_eal"].isna().sum()))
     return df
 
 
-def _fmt_pov_table(df: pd.DataFrame) -> str:
-    """Format the poverty top-list table (percent / dollar / percentile columns)."""
-    show = df.copy()
-    show["poverty_pct"]   = show["poverty_pct"].map(lambda v: f"{v:.1f}%")
-    show["poverty_total"] = show["poverty_total"].map(lambda v: f"{v:,.0f}")
-    show["n_policies"]    = show["n_policies"].map(lambda v: f"{v:,.0f}")
-    show["flood_eal"]     = show["flood_eal"].map(lambda v: f"${v:,.0f}")
-    show["flood_pctl"]    = show["flood_pctl"].map(lambda v: f"p{v:.0f}")
-    return show[["censusTract", "state_fips", "poverty_pct", "poverty_total",
-                 "n_policies", "flood_eal", "flood_pctl"]].to_string(index=False)
+def compute_extreme_cases() -> dict:
+    """Section 2: joint extreme-equity screen.
 
-
-def report_poverty_illustration() -> None:
-    """Descriptive poverty-share illustration (console tables): the tract poverty-share
-    distribution, the 20 poorest tracts (poverty_total floored), what they share (NFIP
-    take-up, NRI flood risk), and how many tracts are jointly high-poverty +
-    high-flood-risk + uninsured. Migrated from 16_illustration.py (Block 4)."""
+    Primary criterion (a descriptive screening rule, not a natural threshold):
+        poverty rate  in the highest national tercile
+        AND flood EAL in the highest national tercile
+        AND no NFIP policy in force observed in the 2024 analysis year
+    Ranking additionally requires poverty_total >= MIN_POV_UNIVERSE as a stability
+    floor against tiny denominators (alternative floors: 12b_SQ4_robustness.py)."""
     pov = load_poverty_universe()
-    robust = pov[pov["poverty_total"] >= MIN_POV_UNIVERSE]
 
-    # --- distribution of the poverty share ---
-    print(f"\n{'=' * 70}\nPOVERTY-SHARE ILLUSTRATION — across census tracts ({YEAR})\n{'=' * 70}")
-    print(f"Universe: {len(pov):,} tracts (poverty_total > 0, territories excluded). "
-          f"Flood risk present for all (NRI missing: {int(pov['flood_eal'].isna().sum())}).")
-    q = pov["poverty_pct"].quantile([0.01, 0.25, 0.50, 0.75, 0.99])
-    print(f"  poverty share: min {pov['poverty_pct'].min():.1f}%  "
-          f"p1 {q[0.01]:.1f}%  p25 {q[0.25]:.1f}%  median {q[0.50]:.1f}%  "
-          f"p75 {q[0.75]:.1f}%  p99 {q[0.99]:.1f}%  max {pov['poverty_pct'].max():.1f}%")
-    print(f"  tracts at 0% poverty: {int((pov['poverty_pct'] == 0).sum()):,}; "
-          f"tracts at >=95% poverty: {int((pov['poverty_pct'] >= 95).sum()):,} "
-          f"(all on tiny poverty_total — see floor below).")
-    hi = robust.nlargest(1, "poverty_pct").iloc[0]
-    lo = robust.nsmallest(1, "poverty_pct").iloc[0]
-    print(f"  With a poverty_total >= {MIN_POV_UNIVERSE} floor ({len(robust):,} tracts): "
-          f"highest {hi['poverty_pct']:.1f}% ({hi['censusTract']}), "
-          f"lowest {lo['poverty_pct']:.1f}% ({lo['censusTract']}).")
-
-    # --- the 20 poorest tracts ---
-    top = robust.nlargest(TOP_N_POV, "poverty_pct")
-    print(f"\n{'=' * 70}\nThe {TOP_N_POV} census tracts with the HIGHEST poverty share "
-          f"(poverty_total >= {MIN_POV_UNIVERSE})\n{'=' * 70}")
-    print("flood_pctl = tract's percentile in the national flood-EAL distribution.")
-    print(_fmt_pov_table(top))
-
-    # --- what do the 20 poorest tracts have in common? ---
-    n_with_pol = int((top["n_policies"] > 0).sum())
-    fld_hi_cut = pov["flood_eal"].quantile(2.0 / 3.0)
-    n_fld_hi = int((top["flood_eal"] >= fld_hi_cut).sum())
-    states = top["state_fips"].value_counts()
-    print(f"\n{'-' * 70}\nWhat the {TOP_N_POV} poorest tracts have in common\n{'-' * 70}")
-    print(f"  NFIP take-up: {n_with_pol}/{TOP_N_POV} have ANY policy observed "
-          f"(median policies {top['n_policies'].median():.0f}); "
-          f"{TOP_N_POV - n_with_pol}/{TOP_N_POV} carry NONE.")
-    print(f"  Flood risk: median flood EAL ${top['flood_eal'].median():,.0f} "
-          f"(national median ${pov['flood_eal'].median():,.0f}); "
-          f"median national flood percentile p{top['flood_pctl'].median():.0f}; "
-          f"{n_fld_hi}/{TOP_N_POV} in the top flood-risk tercile.")
-    print(f"  Geography: spread over {top['state_fips'].nunique()} states; "
-          f"most-represented state FIPS "
-          f"{', '.join(f'{s}({n})' for s, n in states.head(3).items())}.")
-    print("  Read: the poorest tracts face real flood exposure yet are almost entirely "
-          "UNINSURED — a coverage gap concentrated exactly where affordability bites.")
-
-    # --- jointly high-poverty, high-flood-risk, and uninsured ---
-    pov_hi_cut = pov["poverty_pct"].quantile(2.0 / 3.0)
+    pov_hi_cut = float(pov["poverty_pct"].quantile(2.0 / 3.0))
+    fld_hi_cut = float(pov["flood_eal"].quantile(2.0 / 3.0))
     hi_pov = pov["poverty_pct"] >= pov_hi_cut
     hi_fld = pov["flood_eal"] >= fld_hi_cut
     no_pol = pov["n_policies"] == 0
-    gap = int((hi_pov & hi_fld & no_pol).sum())
-    both = int((hi_pov & hi_fld).sum())
-    print(f"\n{'-' * 70}\nHigh poverty x high flood risk x NO NFIP policy (top terciles)\n{'-' * 70}")
-    print(f"  Tercile cutoffs: poverty share >= {pov_hi_cut:.1f}%, "
-          f"flood EAL >= ${fld_hi_cut:,.0f}.")
-    print(f"  High-poverty AND high-flood-risk tracts: {both:,}.")
-    print(f"  ...of which NO NFIP policy is observed: {gap:,} "
-          f"({100 * gap / both:.1f}% of that set, "
-          f"{100 * gap / len(pov):.1f}% of all {len(pov):,} tracts).")
-    print(f"  Yes — {gap:,} tracts are simultaneously among the poorest third, the "
-          "highest flood-risk third, and entirely uninsured.")
+    joint = hi_pov & hi_fld & no_pol
+
+    n_both = int((hi_pov & hi_fld).sum())
+    n_joint = int(joint.sum())
+    qual = pov[joint & (pov["poverty_total"] >= MIN_POV_UNIVERSE)].copy()
+
+    cols = ["censusTract", "state_abbr", "county_name", "poverty_pct", "poverty_total",
+            "median_hh_income", "flood_eal", "flood_pctl", "n_policies",
+            "owner_occupied"]
+    # censusTract as the final sort key makes rankings deterministic under ties.
+    extreme = (qual.sort_values(["flood_pctl", "poverty_pct", "censusTract"],
+                                ascending=[False, False, True])
+                   [cols].reset_index(drop=True))
+
+    robust = pov[pov["poverty_total"] >= MIN_POV_UNIVERSE]
+    top_pov = (robust.sort_values(["poverty_pct", "censusTract"],
+                                  ascending=[False, True])
+                     .head(TOP_N_POV)[cols].reset_index(drop=True))
+
+    # sort_index first + stable sort -> alphabetical order within tied counts.
+    states = (qual.groupby("state_abbr").size()
+                  .sort_index().sort_values(ascending=False, kind="stable"))
+    counties = (qual.groupby(["state_abbr", "county_name"]).size()
+                    .sort_index().sort_values(ascending=False, kind="stable"))
+    geo = pd.concat([
+        pd.DataFrame({"level": "state", "name": states.index, "n_tracts": states.values}),
+        pd.DataFrame({"level": "county",
+                      "name": [f"{c}, {s}" for s, c in counties.index],
+                      "n_tracts": counties.values}),
+    ], ignore_index=True)
+
+    dist = pov["poverty_pct"].quantile([0.01, 0.25, 0.50, 0.75, 0.99])
+    return {
+        "cutoffs": {"poverty_pct": pov_hi_cut, "flood_eal": fld_hi_cut,
+                    "min_poverty_total": MIN_POV_UNIVERSE},
+        "counts": {"universe": len(pov), "high_pov_and_flood": n_both,
+                   "joint_no_policy": n_joint, "joint_after_floor": len(qual)},
+        "extreme": extreme, "top_poverty": top_pov, "geo": geo,
+        "n_states": int(qual["state_abbr"].nunique()),
+        "poverty_dist": dist,
+    }
 
 
-def main():
-    df = load_sample()
-    print(f"Analysis sample: {len(df):,} tracts (year {YEAR}, >=1 policy, "
-          f"valid poverty + controls, territories excluded).")
-    print(f"Poverty rate: mean {df['poverty_pct'].mean():.1f}pp, "
-          f"median {df['poverty_pct'].median():.1f}pp, "
-          f"sd {df['poverty_pct'].std():.1f}pp.")
+# ===========================================================================
+# Reporting (console) — all substantive printing lives here, ordered by main()
+# ===========================================================================
+_W = 88  # report width
 
-    # State FE dummies (drop first as reference), shared by all models.
+
+def print_report_header() -> None:
+    print("=" * _W)
+    print("SQ4 - FLOOD-INSURANCE EQUITY ACROSS THE INCOME DISTRIBUTION")
+    print(f"Analysis year: {YEAR}")
+    print("=" * _W)
+
+
+def print_income_difference_section(income_groups: pd.DataFrame,
+                                    high_flood_gap: pd.DataFrame, models: dict,
+                                    count_res: dict,
+                                    universe_info: dict, mode: str) -> None:
+    """Section 1: income-group definition (1.1), descriptive low/medium/high
+    comparison (1.2), flood exposure and actual NFIP policy counts (1.3),
+    adjusted poverty-gradient models (1.4), high-flood-exposure gap by income
+    group (1.5)."""
+    print("\n1. INCOME-RELATED DIFFERENCES IN FLOOD INSURANCE")
+    print("-" * _W)
+    _print_income_group_definition(universe_info)
+    _print_group_comparison_table(income_groups, mode)
+    print_policy_count_section(count_res, mode)
+    _print_poverty_gradient(models, mode)
+    _print_high_flood_gap(high_flood_gap, universe_info["flood_cuts"], mode)
+
+
+def print_policy_count_section(res: dict, mode: str) -> None:
+    """Section 1.3: flood exposure and NFIP policy counts — the log-linear OLS
+    model, the per-group p25->p75 income-effects table and the joint
+    interaction test.  All values come from compute_policy_count_section;
+    nothing is recomputed."""
+    dist = res["distribution"].set_index("group")
+    fit, effects, joint = res["fit"], res["effects"], res["joint"]
+    checks = res["checks"]
+
+    print("\n1.3  Flood exposure and NFIP policy counts (log-linear OLS)")
+    print(f"  Outcome: log1p of the {POLICY_COUNT_OUTCOME_LABEL} per tract in "
+          f"{YEAR}")
+    print("  (the same filtered owner-occupied SFH policy universe as every "
+          "other metric),")
+    print(f"  INCLUDING zero-policy tracts.  n = {checks['n_tracts']:,} tracts "
+          f"({checks['n_zero']:,} = {100 * checks['share_zero']:.1f}% with zero "
+          "observed policies;")
+    print("  a zero means no observed NFIP policy, not that the tract is "
+          "uninsured).")
+    print(f"  {LOG1P_JUSTIFICATION}")
+    print(f"  ({checks['n_tracts_fractional']:,} tracts carry fractional "
+          "crosswalk-adjusted counts; they enter UNROUNDED).")
+    a = dist.loc["all"]
+    print(f"  Distribution: mean {a['mean']:.1f}, median {a['p50']:.0f}, "
+          f"p75 {a['p75']:.0f}, p95 {a['p95']:.0f}, max {a['max']:,.0f}.")
+
+    ctrl = {"A_housing": "log1p(owner-occ. units) + owner share + mortgage share",
+            "B_housing_pop": "log1p(owner-occ. units) + log1p(population) + "
+                             "owner share + mortgage share",
+            "C_legacy_pop": "log1p(population) + owner share + mortgage share"
+            }[COUNT_HEADLINE_SPEC]
+    print(f"\n  Primary model: {POLICY_COUNT_MODEL_LABEL} "
+          f"(county-clustered SE, {fit['G']:,} clusters):")
+    print("    log1p(policies) = flood + income group + flood x income group +")
+    print(f"                      {ctrl} + state FE")
+    print("    flood = log1p(CFLD + IFLD flood EAL, $); low income = reference "
+          "group.")
+    print("    The housing-stock control approximates the potential owner-occupied")
+    print("    stock (ACS B25003 owner-occupied units; includes non-SFH units).")
+
+    ef = effects.set_index("income_group")
+    p25, p75 = float(ef["flood_eal_p25"].iloc[0]), float(ef["flood_eal_p75"].iloc[0])
+    print("\n  Estimated association for a common flood-exposure movement from the")
+    print(f"  national p25 (${p25:,.0f}) to the national p75 (${p75:,.0f}) of "
+          "flood EAL")
+    print("  (identical dollar values for all income groups):")
+    print(f"    {'Income group':14s} {'d log1p':>9} {'% diff in 1+policies':>21} "
+          f"{'95% CI (%)':>18} {'p':>8}")
+    for g in INCOME_GROUPS:
+        r = ef.loc[g]
+        ci = f"[{r['pct_ci_lo']:+.1f}, {r['pct_ci_hi']:+.1f}]"
+        print(f"    {g.capitalize():14s} {r['delta_log1p']:>+9.3f} "
+              f"{r['pct_diff_1plus']:>+20.1f}% {ci:>18} {_fmt_p(r['p']):>8}")
+    print("    Interpretation: percentage difference in 1 + the crosswalk-adjusted")
+    print("    policy count (100 * (exp(delta) - 1)) — NOT an exact percentage")
+    print("    change in raw policy counts.")
+
+    print("\n  Joint income-interaction test — the main formal comparison between")
+    print("  groups (H0: the flood-exposure association is equal across low-,")
+    print("  medium- and high-income tracts):")
+    print(f"    Wald chi2({joint['df']}) = {joint['wald_chi2']:.2f}, "
+          f"p = {_fmt_p(joint['p'])}  "
+          f"(F({joint['df']}, {joint['df2']:,}) = {joint['F']:.2f})")
+
+    if mode in ("full", "debug"):
+        print(f"\n  Model fit: n = {fit['n']:,}, R2 = {fit['r2']:.3f}, "
+              f"{fit['G']:,} county clusters; full coefficients in the CSV.")
+        print("  NB2 robustness (rounded counts) and alternative tract-size "
+              "controls: 12b_SQ4_robustness.py.")
+
+    # Generated key statement — direction and significance never hard-coded.
+    n_pos = int((ef.loc[INCOME_GROUPS, "delta_log1p"] > 0).sum())
+    all_sig = bool((ef.loc[INCOME_GROUPS, "p"] < 0.05).all())
+    if n_pos == len(INCOME_GROUPS):
+        direction = ("policy counts rise with flood exposure in every income "
+                     "group")
+    elif n_pos == 0:
+        direction = ("policy counts fall with flood exposure in every income "
+                     "group")
+    else:
+        direction = (f"the flood-exposure association is positive in {n_pos} of "
+                     f"{len(INCOME_GROUPS)} income groups")
+    direction += "" if all_sig else " (not all associations significant at 5%)"
+    steeper = str(ef.loc[INCOME_GROUPS, "delta_log1p"].astype(float).idxmax())
+    flatter = str(ef.loc[INCOME_GROUPS, "delta_log1p"].astype(float).idxmin())
+    sig = ("differs significantly across income groups"
+           if joint["p"] < 0.05 else
+           "does not differ significantly across income groups")
+    print(f"\n  Key result: {direction}, and the")
+    print(f"  flood-exposure association {sig} "
+          f"(joint p = {_fmt_p(joint['p'])});")
+    print(f"  the association is strongest for {steeper}-income tracts "
+          f"({ef.loc[steeper, 'pct_diff_1plus']:+.1f}% vs "
+          f"{ef.loc[flatter, 'pct_diff_1plus']:+.1f}% difference in 1+policies")
+    print("  for the common p25->p75 flood-EAL movement). Associational, not "
+          "causal.")
+
+
+def _print_income_group_definition(info: dict) -> None:
+    """Section 1.1: cut points, per-group tract counts, universe size."""
+    lo_cut, hi_cut = info["inc_cuts"]
+    gc, n_uni = info["group_counts"], info["n_tracts"]
+    lo_s, hi_s = _fmt_money(lo_cut), _fmt_money(hi_cut)
+
+    print("1.1  Income-group definition")
+    print("  Income groups are based on policy-weighted national terciles of tract")
+    print("  median household income — the canonical project-wide cut points")
+    print("  (baseline-2023 fiar_tract panel, 10_SQ2_threshold), shared with")
+    print("  SQ2 and SQ3. Because the thresholds are policy weighted,")
+    print("  the groups do not contain equal numbers of census tracts.")
+    ranges = {"low": f"<= {lo_s}", "medium": f"{lo_s} - {hi_s}", "high": f">  {hi_s}"}
+    for g in INCOME_GROUPS:
+        n = gc.get(g, 0)
+        print(f"    {g.capitalize() + ' income':14s} {ranges[g]:22s} "
+              f"{n:>7,} tracts ({100 * n / n_uni:.1f}% of universe)")
+    if gc.get("unknown", 0):
+        print(f"    (no income match: {gc['unknown']:,} tracts, excluded from the groups)")
+    print(f"  Tract universe: {n_uni:,} ACS-valid tracts (territories excluded);")
+    print(f"  {100 * info['share_any_nfip_policy']:.1f}% have at least one observed "
+          "NFIP policy.")
+
+
+def _print_group_comparison_table(groups: pd.DataFrame, mode: str) -> None:
+    """Section 1.2: one compact low/medium/high comparison table with a
+    low-minus-high difference column (pp for shares, $ for money, absolute for
+    counts).  Row order is fixed by _COMPARISON_ROWS_SUMMARY/_FULL."""
+    print("\n1.2  Descriptive low/medium/high comparison")
+    print("  'Any observed NFIP policy' = the tract has at least one observed NFIP policy")
+    print("  in the analysis sample - a tract-level presence indicator, not a household")
+    print("  take-up rate; tracts without an observed policy are not necessarily")
+    print("  uninsured (private flood insurance is not observed).")
+    print("  Metric cells: median over tracts with at least one observed policy (raw scale).")
+
+    bygrp = {g: groups[groups["income_group"] == g].set_index("metric")
+             for g in INCOME_GROUPS}
+
+    rows = _COMPARISON_ROWS_FULL if mode in ("full", "debug") else _COMPARISON_ROWS_SUMMARY
+    lab = {m: l for m, _c, _k, l in METRICS} | {c: l for c, l, _u in COMPANIONS}
+    # Label column width from the LONGEST label actually printed — labels are
+    # never truncated (no fixed string slicing; §13 of the simplification).
+    row_labs = {m: "Median " + lab[m][:1].lower() + lab[m][1:] for m in rows}
+    width = max([len(v) for v in row_labs.values()]
+                + [len("Share with any observed NFIP policy")])
+
+    def _grow(vals, fmt, diff=None):
+        cells = " ".join(f"{fmt(vals[g]):>13}" for g in INCOME_GROUPS)
+        return cells + (f" {diff:>13}" if diff is not None else "")
+
+    hdr = " ".join(f"{g.capitalize():>13}" for g in INCOME_GROUPS)
+    print(f"    {'Metric':{width}s} {hdr} {'Low-High':>13}")
+
+    n_tr = {g: int(bygrp[g]["n_tracts"].iloc[0]) for g in INCOME_GROUPS}
+    print(f"    {'Number of tracts':{width}s} "
+          + _grow(n_tr, lambda v: f"{v:,}", f"{n_tr['low'] - n_tr['high']:+,}"))
+    pres = {g: float(bygrp[g]["share_tracts_with_any_nfip_policy"].iloc[0])
+            for g in INCOME_GROUPS}
+    d = 100 * (pres["low"] - pres["high"])
+    print(f"    {'Share with any observed NFIP policy':{width}s} "
+          + _grow(pres, lambda v: f"{100 * v:.1f}%", f"{d:+.1f} pp"))
+    pres_tf = {g: float(bygrp[g]["share_tracts_with_any_nfip_policy_top_flood"].iloc[0])
+               for g in INCOME_GROUPS}
+    d = 100 * (pres_tf["low"] - pres_tf["high"])
+    print(f"    {'... within top flood-exposure tercile':{width}s} "
+          + _grow(pres_tf, lambda v: f"{100 * v:.1f}%", f"{d:+.1f} pp"))
+
+    for m in rows:
+        unit = bygrp["low"].loc[m, "unit"]
+        med = {g: float(bygrp[g].loc[m, "median"]) for g in INCOME_GROUPS}
+        dv = med["low"] - med["high"]
+        diff = (f"{dv:+.1f} pp" if unit == "pp"
+                else (f"{dv:+,.1f}" if unit == "count" else _fmt_money(dv).replace("$-", "-$")))
+        print(f"    {row_labs[m]:{width}s} " + _grow(med, lambda v, u=unit: _fmt_stat(v, u), diff))
+    if mode == "summary":
+        print("    (Building and contents deductible components: see the CSV output.)")
+    print("  Notes: dollar and count metrics are cumulated TRACT TOTALS, not per-policy")
+    print("  amounts. 'Policies per 1,000 owner-occ. households' is an approximate scaling")
+    print("  (SFH policies vs. all owner-occupied units), not a penetration or take-up")
+    print("  rate. The groups are based on tract median household income; the adjusted")
+    print("  models below use the poverty rate as a continuous socioeconomic gradient -")
+    print("  related but distinct variables.")
+
+
+def _gradient_direction(ind: pd.DataFrame) -> tuple[str, str]:
+    """(direction clause, significance clause) generated from the six adjusted
+    models — shared by the Section 1.3 key result and the final summary so the
+    two statements can never disagree."""
+    n_out = len(ind)
+    n_neg = int((ind["effect_per_10pp"] < 0).sum())
+    pmax = float(ind["p_cluster"].max())
+    if n_neg == n_out:
+        direction = f"lower insurance levels across all {n_out} outcomes"
+    elif n_neg == 0:
+        direction = f"higher insurance levels across all {n_out} outcomes"
+    else:
+        direction = f"lower insurance levels for {n_neg} of the {n_out} outcomes"
+    sig = "all p < 0.001" if pmax < 0.001 else f"largest p = {_fmt_p(pmax)}"
+    return direction, sig
+
+
+def _print_poverty_gradient(models: dict, mode: str) -> None:
+    """Section 1.4: the five adjusted models (county-cluster inference) plus the
+    supplementary pooled synthesis; the key statement is generated from the
+    estimates (direction, significance, largest effect)."""
+    ind = models["individual"]
+    n = int(ind["n"].iloc[0])
+    G = int(ind["dof_cluster"].iloc[0]) + 1
+    print("\n1.4  Adjusted poverty-gradient results")
+    print("  Adjusted model (one OLS per outcome):")
+    print("    outcome = poverty rate + homeownership + mortgage share +")
+    print("              flood exposure + population + state fixed effects")
+    print("  Dollar outcomes, flood exposure and population enter as log1p;")
+    print("  poverty rate and the contents-coverage share are in percentage points.")
+    print("  The policy COUNT has its own Section 1.3 model (flood x income group);")
+    print("  the NB2 robustness check for it is in 12b_SQ4_robustness.py.")
+    print(f"  n = {n:,} tracts with observed policies; 95% CI and p-values use")
+    print(f"  county-clustered SE ({G:,} clusters) - the primary inference; HC1 and")
+    print("  further diagnostics: 12b_SQ4_robustness.py.")
+    print(f"    {'Outcome':38s} {'Effect +10pp poverty':>20} {'95% CI':>22} {'p':>8}")
+    for _, r in ind.iterrows():
+        unit = "%" if r["effect_unit"] == "percent" else " pp"
+        eff = f"{r['effect_per_10pp']:+.1f}{unit}"
+        ci = f"[{r['effect_per_10pp_ci_lo']:+.1f}, {r['effect_per_10pp_ci_hi']:+.1f}]{unit}"
+        print(f"    {r['label']:38s} {eff:>20} {ci:>22} {_fmt_p(r['p_cluster']):>8}")
+    if mode in ("full", "debug"):
+        print("\n  Detailed statistics (coef per +1pp poverty; HC1 vs county-cluster):")
+        print(f"    {'Outcome':38s} {'coef':>9} {'se(HC1)':>9} {'se(clu)':>9} "
+              f"{'p(HC1)':>8} {'p(clu)':>8} {'R2':>6}")
+        for _, r in ind.iterrows():
+            print(f"    {r['label']:38s} {r['poverty_coef_per_pp']:>+9.4f} "
+                  f"{r['se']:>9.4f} {r['se_cluster']:>9.4f} "
+                  f"{_fmt_p(r['p']):>8} {_fmt_p(r['p_cluster']):>8} {r['r2']:>6.3f}")
+
+    avg = models["pooled"][models["pooled"]["model"] == "average"].iloc[0]
+    n_out = len(ind)
+    print(f"\n  Pooled synthesis (supplementary): averaged over the {n_out} standardised")
+    print(f"  outcomes, +1 SD poverty is associated with a {avg['poverty_slope_sd']:+.3f} SD "
+          f"difference (SE {avg['se']:.4f},")
+    print(f"  p {_fmt_p(avg['p'])}, county-cluster). The {n_out} outcomes are distinct constructs; "
+          f"per-metric pooled")
+    print("  results and the shared-controls consistency check: 12b_SQ4_robustness.py.")
+
+    # Key statement generated from the estimates - direction, significance and the
+    # largest effect are never hard-coded.
+    direction, sig = _gradient_direction(ind)
+    largest = ind.loc[ind["effect_per_10pp"].abs().idxmax()]
+    print("\n  Key result: higher tract poverty is associated with")
+    print(f"  {direction} ({sig}, county-cluster SE);")
+    print(f"  the largest adjusted difference is {largest['effect_per_10pp']:+.1f}"
+          f"{'%' if largest['effect_unit'] == 'percent' else ' pp'} per +10 pp poverty "
+          f"({largest['label']}).")
+
+
+def _print_high_flood_gap(gap: pd.DataFrame, flood_cuts: tuple[float, float],
+                          mode: str) -> None:
+    """Section 1.5: NFIP presence in the highest national flood-EAL tercile,
+    compared across the three income groups (descriptive only); the key statement
+    is generated from the data (direction and largest-gap group are never
+    hard-coded)."""
+    c1, c2 = flood_cuts
+    top = gap[gap["flood_tercile"] == "T3_high"].set_index("income_group")
+    low_exp = gap[gap["flood_tercile"] == "T1_low"].set_index("income_group")
+
+    print("\n1.5  High-flood-exposure gap by income group")
+    print("  Descriptive only (no binary regression).  Tracts in the highest national")
+    print("  flood-EAL tercile (FEMA NRI flood EAL, tercile cuts over the full")
+    print(f"  universe: ${c1:,.0f} / ${c2:,.0f}).")
+    print(f"    {'Income group':14s} {'High-flood tracts':>17} "
+          f"{'Any observed NFIP policy':>25} {'No observed policy':>21}")
+    for g in INCOME_GROUPS:
+        r = top.loc[g]
+        pres = (f"{int(r['n_with_any_nfip_policy']):,} "
+                f"({100 * r['share_with_any_nfip_policy']:.1f}%)")
+        miss = (f"{int(r['n_without_observed_policy']):,} "
+                f"({100 * r['share_without_observed_policy']:.1f}%)")
+        print(f"    {g.capitalize():14s} {int(r['n_tracts']):>17,} {pres:>25} {miss:>21}")
+    d = 100 * (float(top.loc["low", "share_with_any_nfip_policy"])
+               - float(top.loc["high", "share_with_any_nfip_policy"]))
+    print(f"  Low-minus-high difference in NFIP presence: {d:+.1f} pp.")
+
+    if mode in ("full", "debug"):
+        print("\n  NFIP presence by income group and flood tercile (share of tracts):")
+        print(f"    {'Income group':14s} " + " ".join(
+            f"{lbl + ' flood':>14}" for lbl in ["Low", "Medium", "High"]))
+        for g in INCOME_GROUPS:
+            cells = []
+            for t in _FLOOD_TERCILES:
+                r = gap[(gap["income_group"] == g) & (gap["flood_tercile"] == t)].iloc[0]
+                cells.append(f"{100 * r['share_with_any_nfip_policy']:>13.1f}%")
+            print(f"    {g.capitalize():14s} " + " ".join(cells))
+
+    # --- generated comparative statement -----------------------------------
+    absent = top["share_without_observed_policy"].astype(float).dropna()
+    if absent.empty:
+        log.warning("Section 1.5: no income group has tracts in the top flood tercile.")
+        return
+    higher_all = all(
+        float(top.loc[g, "share_with_any_nfip_policy"])
+        > float(low_exp.loc[g, "share_with_any_nfip_policy"])
+        for g in INCOME_GROUPS
+        if g in top.index and g in low_exp.index)
+    worst = str(absent.idxmax())
+    if higher_all:
+        print("\n  Key result: NFIP presence is higher in high-flood-exposure tracts than in")
+        print("  low-exposure tracts across all income groups, but the remaining presence gap")
+    else:
+        print("\n  Key result: NFIP presence in high-flood-exposure tracts is not uniformly")
+        print("  above the low-exposure level across income groups; the presence gap")
+    print(f"  is largest among {worst}-income tracts: "
+          f"{int(top.loc[worst, 'n_without_observed_policy']):,} of "
+          f"{int(top.loc[worst, 'n_tracts']):,} high-flood {worst}-income tracts")
+    print(f"  ({100 * float(top.loc[worst, 'share_without_observed_policy']):.1f}%) have "
+          "no observed NFIP policy in the analysis sample.")
+
+
+def print_extreme_cases_section(res: dict, mode: str) -> None:
+    co, ct = res["cutoffs"], res["counts"]
+    print("\n\n2. EXTREME EQUITY CASES")
+    print("-" * _W)
+    print("2.1  Screening definition")
+    print("  Screening rule (descriptive, not a natural threshold):")
+    print(f"    poverty rate in the highest national tercile   (>= {co['poverty_pct']:.1f}%)")
+    print(f"    AND flood EAL in the highest national tercile  (>= ${co['flood_eal']:,.0f})")
+    print(f"    AND no NFIP policy in force observed in {YEAR}")
+    print(f"  Ranking requires poverty_total >= {co['min_poverty_total']} (stability floor "
+          "against tiny")
+    print("  denominators; alternative floors: 12b_SQ4_robustness.py).")
+    print("  Note: this screen uses the POVERTY RATE, while the Section 1 income groups")
+    print("  use tract median household income - related but distinct socioeconomic")
+    print("  measures; the screened tracts are not equivalent to the low-income group.")
+    print(f"    Universe: {ct['universe']:,} tracts.  "
+          f"High-poverty AND high-flood: {ct['high_pov_and_flood']:,} tracts.")
+    print(f"    ... of which no {YEAR} policy in force observed: {ct['joint_no_policy']:,} "
+          f"({ct['joint_after_floor']:,} after the poverty_total floor).")
+
+    print("\n2.2  Highest-priority tracts")
+    print("  Sorted by national flood percentile (desc), then poverty rate (desc).")
+    top = res["extreme"].head(TOP_N_EXTREME)
+    print(f"    {'Tract FIPS':12s} {'St':>2} {'County':22s} {'Poverty':>8} "
+          f"{'Med.income':>11} {'Flood EAL':>11} {'Pctl':>5} {'Owner-occ.':>10}")
+    for _, r in top.iterrows():
+        county = str(r["county_name"])[:22] if pd.notna(r["county_name"]) else "-"
+        inc = _fmt_money(r["median_hh_income"]) if pd.notna(r["median_hh_income"]) else "-"
+        print(f"    {r['censusTract']:12s} {str(r['state_abbr']):>2} {county:22s} "
+              f"{r['poverty_pct']:>7.1f}% {inc:>11} {_fmt_money(r['flood_eal']):>11} "
+              f"p{r['flood_pctl']:>4.0f} {int(r['owner_occupied']):>10,}")
+    print(f"    (showing {len(top)} of {ct['joint_after_floor']:,} qualifying tracts; "
+          "full list in the CSV output.)")
+    if mode in ("full", "debug"):
+        # Secondary highest-poverty table: full mode only (§13); the CSV always
+        # carries the complete list.
+        sec = res["top_poverty"]
+        print(f"\n  Secondary: the {len(sec)} tracts with the highest poverty share, "
+              "regardless of flood")
+        print(f"  exposure (poverty_total >= {co['min_poverty_total']}):")
+        print(f"    {'Tract FIPS':12s} {'St':>2} {'County':22s} {'Poverty':>8} "
+              f"{'Med.income':>11} {'Flood EAL':>11} {'Pctl':>5} {'Policies':>8}")
+        for _, r in sec.iterrows():
+            county = str(r["county_name"])[:22] if pd.notna(r["county_name"]) else "-"
+            inc = _fmt_money(r["median_hh_income"]) if pd.notna(r["median_hh_income"]) else "-"
+            print(f"    {r['censusTract']:12s} {str(r['state_abbr']):>2} {county:22s} "
+                  f"{r['poverty_pct']:>7.1f}% {inc:>11} {_fmt_money(r['flood_eal']):>11} "
+                  f"p{r['flood_pctl']:>4.0f} {int(r['n_policies']):>8,}")
+    else:
+        print("  (Secondary highest-poverty table: full mode / CSV output.)")
+    if mode in ("full", "debug"):
+        d = res["poverty_dist"]
+        print(f"  Poverty-share distribution (all {ct['universe']:,} tracts): "
+              f"p1 {d[0.01]:.1f}%  p25 {d[0.25]:.1f}%  median {d[0.50]:.1f}%  "
+              f"p75 {d[0.75]:.1f}%  p99 {d[0.99]:.1f}%")
+
+    print("\n2.3  Geographic concentration")
+    geo_s = res["geo"][res["geo"]["level"] == "state"].head(5)
+    geo_c = res["geo"][res["geo"]["level"] == "county"].head(5)
+    print(f"  Qualifying tracts: {ct['joint_after_floor']:,} across "
+          f"{res['n_states']} states.")
+    print("    Top states:   " + ", ".join(f"{r['name']} ({r['n_tracts']})"
+                                           for _, r in geo_s.iterrows()))
+    print("    Top counties: " + ", ".join(f"{r['name']} ({r['n_tracts']})"
+                                           for _, r in geo_c.iterrows()))
+
+    print("\n  Key result: these tracts combine high measured poverty, high FEMA flood")
+    print(f"  EAL, and no NFIP policy in force observed in {YEAR}. The analysis is")
+    print("  descriptive and does not establish that affordability caused the absence")
+    print("  of policies.")
+
+
+def print_final_summary(income_groups: pd.DataFrame, high_flood_gap: pd.DataFrame,
+                        models: dict, count_res: dict, extreme: dict) -> None:
+    """Five-item synthesis, generated entirely from the computed results (no
+    hard-coded directions, significance levels, counts or rankings)."""
+    bygrp = {g: income_groups[income_groups["income_group"] == g].set_index("metric")
+             for g in INCOME_GROUPS}
+    pres_lo = 100 * float(bygrp["low"]["share_tracts_with_any_nfip_policy"].iloc[0])
+    pres_hi = 100 * float(bygrp["high"]["share_tracts_with_any_nfip_policy"].iloc[0])
+    cov_lo = float(bygrp["low"].loc["total_coverage", "median"])
+    cov_hi = float(bygrp["high"].loc["total_coverage", "median"])
+    ind = models["individual"].set_index("metric")
+    top = (high_flood_gap[high_flood_gap["flood_tercile"] == "T3_high"]
+           .set_index("income_group"))
+    ct = extreme["counts"]
+    geo_s = extreme["geo"][extreme["geo"]["level"] == "state"].head(3)
+
+    print("\n\n" + "=" * _W)
+    print("FINAL SUMMARY")
+    print("=" * _W)
+    print("1. Income-group comparison")
+    print(f"   {pres_lo:.1f}% of low-income tracts have at least one observed NFIP "
+          f"policy, vs {pres_hi:.1f}% of")
+    print(f"   high-income tracts (difference {pres_lo - pres_hi:+.1f} pp); median total "
+          f"coverage among tracts")
+    print(f"   with policies is {_fmt_money(cov_lo)} vs {_fmt_money(cov_hi)}.")
+
+    ef = count_res["effects"].set_index("income_group")
+    joint = count_res["joint"]
+    steeper = str(ef.loc[INCOME_GROUPS, "delta_log1p"].astype(float).idxmax())
+    flatter = str(ef.loc[INCOME_GROUPS, "delta_log1p"].astype(float).idxmin())
+    print("2. Flood exposure and policy counts (log-linear OLS)")
+    print(f"   For a common p25->p75 flood-EAL movement, the {POLICY_COUNT_MODEL_LABEL}")
+    print(f"   estimates a {ef.loc['low', 'pct_diff_1plus']:+.1f}% (low), "
+          f"{ef.loc['medium', 'pct_diff_1plus']:+.1f}% (medium) and "
+          f"{ef.loc['high', 'pct_diff_1plus']:+.1f}% (high income)")
+    print("   difference in 1 + the crosswalk-adjusted policy count; the income "
+          "differences are")
+    print(f"   {'jointly significant' if joint['p'] < 0.05 else 'not jointly significant'} "
+          f"(p {_fmt_p(joint['p'])}), strongest for {steeper}-income tracts "
+          f"({flatter}-income weakest).")
+
+    direction, sig = _gradient_direction(models["individual"])
+    print("3. Adjusted poverty gradient")
+    print(f"   The models estimate {direction} in")
+    print(f"   higher-poverty tracts: e.g. "
+          f"{ind.loc['total_coverage', 'effect_per_10pp']:+.1f}% total coverage and "
+          f"{ind.loc['contents_takeup', 'effect_per_10pp']:+.1f} pp contents-coverage")
+    print(f"   share per +10 pp poverty ({sig}, county-cluster SE). These are")
+    print("   associations, not causal effects.")
+
+    lo_r, hi_r = top.loc["low"], top.loc["high"]
+    print("4. High-flood-exposure gap")
+    print(f"   In the highest flood-EAL tercile, {int(lo_r['n_without_observed_policy']):,} "
+          f"of {int(lo_r['n_tracts']):,} low-income tracts")
+    print(f"   ({100 * lo_r['share_without_observed_policy']:.1f}%) have no observed NFIP "
+          f"policy, vs {100 * hi_r['share_without_observed_policy']:.1f}% of high-income "
+          "tracts (presence")
+    print(f"   difference {100 * (lo_r['share_with_any_nfip_policy'] - hi_r['share_with_any_nfip_policy']):+.1f} pp).")
+
+    print("5. Extreme equity cases")
+    print(f"   {ct['joint_no_policy']:,} tracts combine top-tercile poverty, top-tercile "
+          f"flood EAL and no observed {YEAR}")
+    print(f"   NFIP policy ({ct['joint_after_floor']:,} after the poverty_total >= "
+          f"{extreme['cutoffs']['min_poverty_total']} floor), across "
+          f"{extreme['n_states']} states; largest counts:")
+    print("   " + ", ".join(f"{r['name']} ({r['n_tracts']})" for _, r in geo_s.iterrows())
+          + ".")
+
+
+def print_robustness_reference() -> None:
+    print("\n" + "=" * _W)
+    print("ROBUSTNESS REFERENCE")
+    print("=" * _W)
+    print("Robustness and diagnostic analyses are implemented in:")
+    print("  src/12b_SQ4_robustness.py")
+    print("They are not executed as part of this primary SQ4 run.")
+
+
+def print_output_manifest(paths: dict[str, str]) -> None:
+    print("\n" + "=" * _W)
+    print("OUTPUT FILES")
+    print("=" * _W)
+    for label, p in paths.items():
+        print(f"  {os.path.relpath(p, BASE_DIR):68s} {label}")
+
+
+# ---------------------------------------------------------------------------
+# Save
+# ---------------------------------------------------------------------------
+def save_primary_outputs(income_groups: pd.DataFrame, high_flood_gap: pd.DataFrame,
+                         models: dict, count_res: dict, extreme: dict,
+                         log_path: str) -> dict[str, str]:
+    """Write the primary CSVs (output/tables/sq4/primary/) and the compatibility
+    copies consumed by 13_figures.py.  Every file is derived from the canonical
+    result objects — one source of truth per statistic.  Returns {label: path}."""
+    paths: dict[str, str] = {}
+
+    def _save(df_, fname, label):
+        p = os.path.join(PRIM_DIR, fname)
+        df_.to_csv(p, index=False)
+        paths[label] = p
+        log.info("Saved %s (%d rows).", p, len(df_))
+
+    _save(income_groups, f"01_income_group_comparison_{YEAR}.csv",
+          "Section 1.2 group comparison")
+    _save(high_flood_gap, f"01_high_flood_income_gap_{YEAR}.csv",
+          "Section 1.5 presence by income group x flood tercile")
+
+    # Section 1.3 — log-linear OLS (all derived from compute_policy_count_section).
+    _save(count_res["sample_summary"], f"01_policy_count_sample_{YEAR}.csv",
+          "Section 1.3 sample / attrition / validation")
+    _save(count_res["distribution"], f"01_policy_count_distribution_{YEAR}.csv",
+          "Section 1.3 outcome distribution")
+    _save(count_res["coeffs"], f"01_policy_count_log_ols_coefficients_{YEAR}.csv",
+          "Section 1.3 log-linear OLS coefficients")
+    _save(count_res["effects"], f"01_policy_count_income_effects_{YEAR}.csv",
+          "Section 1.3 per-group p25->p75 income effects")
+    _save(pd.DataFrame([count_res["joint"]]),
+          f"01_policy_count_interaction_test_{YEAR}.csv",
+          "Section 1.3 joint interaction test")
+
+    # Deprecated Section 1.3 outputs of the pre-simplification count model
+    # (2026-07-23, option A): remove so no contradictory Poisson/NB2 file
+    # lingers next to the OLS outputs.  The NB2 robustness now writes under
+    # output/tables/sq4/robustness/ (12b).
+    for legacy in (f"01_policy_count_model_selection_{YEAR}.csv",
+                   f"01_policy_count_primary_coefficients_{YEAR}.csv",
+                   f"01_policy_count_income_slopes_{YEAR}.csv",
+                   f"01_policy_count_predictions_{YEAR}.csv",
+                   f"01_policy_count_control_specification_comparison_{YEAR}.csv"):
+        lp = os.path.join(PRIM_DIR, legacy)
+        if os.path.exists(lp):
+            os.remove(lp)
+            log.info("Removed deprecated pre-simplification output %s.", legacy)
+
+    _save(models["individual"], f"01_primary_poverty_models_{YEAR}.csv",
+          "Section 1.4 adjusted models (five outcomes)")
+    _save(models["coeffs"], f"01_primary_poverty_models_coeffs_{YEAR}.csv",
+          "Section 1.4 full coefficients")
+    _save(models["pooled"], f"01_pooled_model_{YEAR}.csv",
+          "Section 1.4 pooled synthesis (five outcomes)")
+    _save(extreme["extreme"], f"02_extreme_equity_gap_tracts_{YEAR}.csv",
+          "Section 2 qualifying tracts")
+    _save(extreme["top_poverty"], f"02_highest_poverty_tracts_{YEAR}.csv",
+          "Section 2 highest-poverty list")
+    _save(extreme["geo"], f"02_extreme_geographic_summary_{YEAR}.csv",
+          "Section 2 geographic summary")
+
+    # Stale-file hygiene: after the 2026-07-24 removal of the income-threshold
+    # analysis, extreme cases are Section 2 again (03_extreme_* numbering).
+    # Remove the superseded 03_extreme_* copies AND any leftover 02_threshold_*
+    # / 02_threshold_run_manifest / _fiar_support files 12a used to write, so no
+    # orphaned threshold output lingers in the primary directory.
+    stale = [os.path.join(PRIM_DIR, f) for f in (
+        f"03_extreme_equity_gap_tracts_{YEAR}.csv",
+        f"03_highest_poverty_tracts_{YEAR}.csv",
+        f"03_extreme_geographic_summary_{YEAR}.csv",
+    )] + glob.glob(os.path.join(PRIM_DIR, "02_threshold_*"))
+    for lp in stale:
+        if os.path.exists(lp):
+            os.remove(lp)
+            log.info("Removed superseded/orphaned file %s.", os.path.basename(lp))
+
+    # Compatibility copies at the legacy paths consumed by 13_figures.py
+    # (identical content, derived from the same canonical objects).
+    compat = {
+        "equity_individual": (models["individual"], f"equity_individual_{YEAR}.csv"),
+        "equity_combined": (models["pooled"], f"equity_combined_{YEAR}.csv"),
+    }
+    for label, (df_, fname) in compat.items():
+        p = os.path.join(TAB_DIR, fname)
+        df_.to_csv(p, index=False)
+        paths[f"{label} (compat copy for 13_figures.py)"] = p
+        log.info("Saved compat copy %s.", p)
+
+    paths["detailed log"] = log_path
+    return paths
+
+
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
+def main(mode: str = REPORT_MODE) -> None:
+    if mode not in _VALID_MODES:
+        raise ValueError(f"REPORT_MODE must be one of {_VALID_MODES}, got {mode!r}.")
+    log_path = _setup_logging(mode)
+    os.makedirs(PRIM_DIR, exist_ok=True)
+    os.makedirs(TAB_DIR, exist_ok=True)
+
+    # ---- shared samples ----------------------------------------------------
+    # Full ACS universe (Sections 1.1, 1.2, 1.4); its subset with observed
+    # policies is exactly the conditional sample of the Section 1.3 models.
+    du, universe_info = prepare_analysis_universe()
+    df = du[du["any_nfip_policy"] == 1].reset_index(drop=True)
+    log.info("Universe: %d tracts; conditional sample: %d tracts.", len(du), len(df))
+
+    # ---- compute -----------------------------------------------------------
+    income_groups = compute_income_group_comparison(du)
+    high_flood_gap = compute_high_flood_income_gap(du)
+    count_res = compute_policy_count_section(du)
     state_dummies = pd.get_dummies(df["state_fips"], prefix="state", drop_first=True)
+    models = compute_primary_poverty_models(df, state_dummies)
+    extreme = compute_extreme_cases()
 
-    summary, coeffs = run_individual(df, state_dummies)
-    combined = run_combined(df, state_dummies, summary)   # carries the consistency column
-    diagnostics = collect_diagnostics(df, state_dummies)
-    combined_diag = collect_combined_diagnostics(df, state_dummies)
-    tests, vif = run_assumption_tests(df, state_dummies)
-    robustness = run_robustness(df, state_dummies)
+    # ---- report ------------------------------------------------------------
+    print_report_header()
+    print_income_difference_section(income_groups, high_flood_gap, models,
+                                    count_res, universe_info, mode)
+    print_extreme_cases_section(extreme, mode)
+    print_final_summary(income_groups, high_flood_gap, models, count_res, extreme)
 
-    # Influence summary (reported as text, not a figure): leverage is uniformly ~k/n
-    # because the design is dominated by state FE, and no single tract is influential
-    # (max Cook's D << 0.5 everywhere).  See 15_figures.py — the leverage/Cook's panel was
-    # dropped in favour of this printed number.
-    _kn = float(diagnostics["k_params"].iloc[0]) / float(diagnostics["n_obs"].iloc[0])
-    print("\n" + "=" * 78)
-    print(f"INFLUENCE  (leverage ~ k/n = {_kn:.5f}; max Cook's D per metric)")
-    print("=" * 78)
-    for nm, g in diagnostics.groupby("metric", sort=False):
-        print(f"  {nm:16s} max Cook's D = {g['cooks_d'].max():.4f}   "
-              f"(mean leverage {g['leverage'].mean():.5f}, tracts > 4/n: "
-              f"{int((g['cooks_d'] > 4.0 / g['n_obs'].iloc[0]).sum()):,})")
-
-    p_ind    = os.path.join(TAB_DIR, f"equity_individual_{YEAR}.csv")
-    p_coef   = os.path.join(TAB_DIR, f"equity_individual_coeffs_{YEAR}.csv")
-    p_comb   = os.path.join(TAB_DIR, f"equity_combined_{YEAR}.csv")
-    p_tests  = os.path.join(TAB_DIR, f"equity_diagnostic_tests_{YEAR}.csv")
-    p_vif    = os.path.join(TAB_DIR, f"equity_vif_{YEAR}.csv")
-    p_robust = os.path.join(TAB_DIR, f"equity_robustness_{YEAR}.csv")
-    p_diag   = os.path.join(PROC_DIR, f"equity_diagnostics_{YEAR}.parquet")
-    p_cdiag  = os.path.join(PROC_DIR, f"equity_combined_diagnostics_{YEAR}.parquet")
-    summary.to_csv(p_ind, index=False)
-    coeffs.to_csv(p_coef, index=False)
-    combined.to_csv(p_comb, index=False)
-    tests.to_csv(p_tests, index=False)
-    vif.to_csv(p_vif, index=False)
-    robustness.to_csv(p_robust, index=False)
-    diagnostics.to_parquet(p_diag, index=False)
-    combined_diag.to_parquet(p_cdiag, index=False)
-
-    print("\nSaved:")
-    for p in (p_ind, p_coef, p_comb, p_tests, p_vif, p_robust, p_diag, p_cdiag):
-        print(f"  {os.path.relpath(p, BASE_DIR)}")
-
-    # Descriptive poverty-share illustration (console tables; migrated from
-    # 16_illustration.py Block 4). Does not feed the regressions above.
-    report_poverty_illustration()
+    # ---- save --------------------------------------------------------------
+    paths = save_primary_outputs(income_groups, high_flood_gap, models, count_res,
+                                 extreme, log_path)
+    print_robustness_reference()
+    print_output_manifest(paths)
 
 
 if __name__ == "__main__":

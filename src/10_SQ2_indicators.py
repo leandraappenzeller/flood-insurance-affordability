@@ -12,6 +12,12 @@ INPUT
                                              VINTAGE_MODE="crosswalk" headline. Same
                                              file 07_ACSNFIPMatch.py (crosswalk rescue)
                                              and 09b_SQ1_robustness.py (ROB4) use.
+  data/processed/fiar_tract_2023.parquet     canonical income-tercile cut points for
+                                             Step I3 (09_SQ1_national.py, read through
+                                             10_SQ2_threshold._national_income_tercile_
+                                             cuts — ONE national cut shared by SQ2, SQ3
+                                             and SQ4); if absent, Step I3 falls back to
+                                             a local cut with a loud warning.
 
 OUTPUT  (national-only; {geo} = GEO_LEVEL, {scope} = "national")
 ------
@@ -104,6 +110,7 @@ import os
 import io
 import functools
 import contextlib
+import importlib.util
 from typing import Any, cast
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -1432,27 +1439,72 @@ def _load_tract_income(acs_path: str) -> pd.DataFrame:
               .drop_duplicates("fips11_2020").reset_index(drop=True))
 
 
+@functools.lru_cache(maxsize=None)
+def _canonical_income_cuts(proc_dir: str) -> "tuple[float, float] | None":
+    """
+    CANONICAL income-tercile cut points: 10_SQ2_threshold._national_income_tercile_cuts()
+    — policy-weighted national terciles of baseline-2023 tract median household income
+    (B19013) over the FULL baseline fiar_tract panel (09_SQ1_national.py). The SINGLE
+    cut every analysis script shares: 10_SQ2_threshold (all tercile extensions),
+    11_SQ3_statecomparison (INCOME_TERCILES_NATIONAL) and — through the labels/CSV
+    this script writes — 12_SQ4_equity Section 1 and 13_figures. Imported by file
+    path (sibling-import repo convention);
+    side-effect-free (10_SQ2_threshold's pipeline is guarded behind __main__).
+
+    Returns (lo_cut, hi_cut), or None with a LOUD warning when the fiar_tract baseline
+    parquet is absent (09 not run yet) — the caller then falls back to the local
+    reference-sample cut, clearly labelled as NON-canonical.
+    """
+    src_dir = os.path.dirname(os.path.abspath(__file__))
+    spec = importlib.util.spec_from_file_location(
+        "_sq2_threshold_for_indicators", os.path.join(src_dir, "10_SQ2_threshold.py"))
+    assert spec is not None and spec.loader is not None
+    sq2 = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sq2)
+    fiar_path = os.path.join(proc_dir, sq2.FIAR_TRACT_FILENAME_TMPL.format(year=sq2.BASELINE_YEAR))
+    if not os.path.exists(fiar_path):
+        print(f"    WARNING: {os.path.basename(fiar_path)} not found (run 09_SQ1_national.py "
+              f"first) — falling back to the LOCAL reference-sample income cut. The groups "
+              f"then DIVERGE from the canonical national terciles used by 10_SQ2_threshold/"
+              f"11_SQ3; re-run this script after 09 for consistent groups.")
+        return None
+    lo_cut, hi_cut = sq2._national_income_tercile_cuts(proc_dir)
+    return float(lo_cut), float(hi_cut)
+
+
 def assign_income_groups(panel: pd.DataFrame, income_df: pd.DataFrame,
-                         ref_mask: pd.Series) -> tuple[pd.Series, dict[str, Any]]:
+                         ref_mask: pd.Series,
+                         cuts: "tuple[float, float] | None" = None,
+                         ) -> tuple[pd.Series, dict[str, Any]]:
     """
     Attach tract median household income to the panel and cut every tract into
     low/medium/high by POLICY-WEIGHTED national terciles of median_hh_income.
 
-    The two cut points are computed ONCE over the reference sample *ref_mask* (the CER/
-    baseline sample -- the broadest analysis universe, weight = baseline in-force policies
-    n_policies_y0), then applied to classify all tracts. Each indicator later intersects
-    these fixed groups with its own sample mask, so "low income" means the same set of
-    tracts for CER, CDI and DII. Tracts with no ACS income match are labelled "unknown"
-    and excluded from the comparison.
+    The two cut points are the CANONICAL national cuts passed in *cuts*
+    (_canonical_income_cuts: 10_SQ2_threshold._national_income_tercile_cuts over the
+    full baseline fiar_tract panel — the same dollar bands as every other analysis
+    script). Only when *cuts* is None (fiar_tract absent, or synthetic/test use) are
+    they computed locally over the reference sample *ref_mask* (the CER/baseline
+    sample, weight = baseline in-force policies n_policies_y0) — a clearly-labelled
+    NON-canonical fallback. Each indicator later intersects these fixed groups with
+    its own sample mask, so "low income" means the same set of tracts for CER, CDI
+    and DII. Tracts with no ACS income match are labelled "unknown" and excluded
+    from the comparison.
 
     Returns (group label Series aligned to panel.index, info dict: the two dollar cut
-    points, per-group tract counts, and the count of income-unmatched analysis tracts).
+    points + their source, per-group tract counts, and the count of income-unmatched
+    analysis tracts).
     """
     inc = (panel[["fips11_2020"]]
            .merge(income_df, on="fips11_2020", how="left")["median_hh_income"].to_numpy())
     w = panel["n_policies_y0"].to_numpy(dtype=float)
     ref = ref_mask.to_numpy()
-    lo_cut, hi_cut = _weighted_quantiles(inc[ref], w[ref], [1.0 / 3.0, 2.0 / 3.0])
+    if cuts is not None:
+        lo_cut, hi_cut = cuts
+        cut_source = "canonical national (10_SQ2_threshold._national_income_tercile_cuts)"
+    else:
+        lo_cut, hi_cut = _weighted_quantiles(inc[ref], w[ref], [1.0 / 3.0, 2.0 / 3.0])
+        cut_source = "local reference-sample fallback (NON-canonical)"
 
     has_inc = np.isfinite(inc)
     group = np.full(len(panel), "unknown", dtype=object)
@@ -1464,10 +1516,11 @@ def assign_income_groups(panel: pd.DataFrame, income_df: pd.DataFrame,
     info: dict[str, Any] = {
         "income_cut_low_medium": float(lo_cut),
         "income_cut_medium_high": float(hi_cut),
+        "income_cut_source": cut_source,
         "n_unmatched_in_ref": int((ref & ~has_inc).sum()),
         **{f"n_tracts_{g}": int(((group_s == g) & ref_mask).sum()) for g in INCOME_GROUPS},
     }
-    print(f"  Income terciles (policy-weighted, CER sample): "
+    print(f"  Income terciles ({cut_source}): "
           f"low <= ${lo_cut:,.0f} < medium <= ${hi_cut:,.0f} < high")
     print(f"    reference tracts per group: " +
           "  ".join(f"{g}={info[f'n_tracts_{g}']:,}" for g in INCOME_GROUPS) +
@@ -2142,9 +2195,11 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
         _skip("3", "assign income terciles", f"ACS analysis file not found: {acs_path}")
     else:
         _step("3", "Assign income terciles (policy-weighted national low / medium / high)",
-              "tracts cut by policy-weighted terciles of tract median household income")
+              "tracts cut by the CANONICAL national terciles of tract median household income "
+              "(10_SQ2_threshold._national_income_tercile_cuts — same cut as SQ2/SQ3)")
         income_df = _load_tract_income(acs_path)
-        income_groups, income_info = assign_income_groups(panel, income_df, mask_cer)
+        income_groups, income_info = assign_income_groups(
+            panel, income_df, mask_cer, cuts=_canonical_income_cuts(proc_dir))
 
     # ---- Step 4: absolute LEVELS per income tercile (raw magnitudes) (brief I3b) ----
     income_levels = None
