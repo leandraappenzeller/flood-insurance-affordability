@@ -1437,6 +1437,8 @@ def write_manifest(
             "acs_column": BASIS.acs_column,
             "universe": BASIS.universe,
             "description": BASIS.description,
+            "fiar_denominator_phrase": BASIS.fiar_denominator_phrase,
+            "raw_filename": BASIS.raw_filename_tmpl,
             "vintage_rescue_from_brackets": BASIS.rescue_from_brackets,
             "income_basis_column_value": BASIS.income_basis_value,
             "defined_in": "07_ACSNFIPMatch.INCOME_DEFINITIONS",
@@ -1465,7 +1467,7 @@ def write_manifest(
                 "mismatch aborts the run"),
             "defined_in": "07_ACSNFIPMatch.in_force_predicate",
         },
-        "fiar_definitions": core.FIAR_FORMULA,
+        "fiar_definitions": core.fiar_formulas(BASIS),
         "weighting_definitions": core.WEIGHTING_INTERPRETATION,
         "checks": [
             {

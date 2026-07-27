@@ -157,10 +157,41 @@ FIAR_DEF_CBO: str = "FIAR_median"
 FIAR_DEF_MEAN: str = "FIAR_mean"
 FIAR_DEF_CHOI: str = FIAR_DEF_MEAN        # appendix-facing alias (09d only)
 
-FIAR_FORMULA: dict[str, str] = {
-    FIAR_DEF_CBO:  "FIAR_median = tract median premium / tract median household income",
-    FIAR_DEF_MEAN: "FIAR_mean = tract mean premium / tract median household income",
+# The premium statistic in each definition's NUMERATOR. The denominator phrase
+# comes from the income basis, so the full formula string is basis-dependent and
+# is built by fiar_formula() / fiar_formulas() below.
+FIAR_NUMERATOR_PHRASE: dict[str, str] = {
+    FIAR_DEF_CBO:  "tract median premium",
+    FIAR_DEF_MEAN: "tract mean premium",
 }
+
+
+def fiar_formula(definition: str, spec: "BasisSpec") -> str:
+    """The formula string for one FIAR definition under one income basis.
+
+    This is a FUNCTION rather than a constant because the denominator is not
+    fixed: under --income-basis B25119_owner the denominator is the owner-
+    occupied median, and a hardcoded "tract median household income" would be
+    written — falsely — into the fiar_formula and project_fiar_formula columns
+    of every output table and into the run manifest. A formula string that does
+    not name the denominator it actually used is worse than no string at all,
+    because it reads as documentation.
+
+    Under B19013 the produced string is byte-identical to the one this project
+    has always written.
+    """
+    if definition not in FIAR_NUMERATOR_PHRASE:
+        raise ValueError(
+            f"fiar_formula: unknown FIAR definition {definition!r}; "
+            f"known definitions are {sorted(FIAR_NUMERATOR_PHRASE)}")
+    return (f"{definition} = {FIAR_NUMERATOR_PHRASE[definition]} / "
+            f"{spec.fiar_denominator_phrase}")
+
+
+def fiar_formulas(spec: "BasisSpec") -> dict[str, str]:
+    """Every FIAR definition's formula string under one basis. The manifest's
+    `fiar_definitions` block, in the shape the old FIAR_FORMULA constant had."""
+    return {d: fiar_formula(d, spec) for d in FIAR_NUMERATOR_PHRASE}
 
 # Which FIAR definition each comparison maps to. This mapping is enforced by
 # assert_benchmark_definition(): the CBO benchmark may only ever be compared
@@ -225,6 +256,9 @@ class BasisSpec:
       acs_table             the ACS table id, e.g. "B25119"
       universe              whose income the median describes
       description           one-line denominator description, for printing
+      fiar_denominator_phrase
+                            how the denominator is NAMED inside a FIAR formula
+                            string, e.g. "tract median household income"
       rescue_from_brackets  whether the vintage rescue may re-derive this median
                             by interpolating the B19001 bracket distribution.
                             FALSE means the rescue falls back to an area-weighted
@@ -238,7 +272,7 @@ class BasisSpec:
 
     __slots__ = ("basis", "acs_column", "acs_variable", "acs_table", "universe",
                  "description", "rescue_from_brackets", "raw_filename_tmpl",
-                 "income_basis_value")
+                 "income_basis_value", "fiar_denominator_phrase")
 
     def __init__(self, basis: str, spec: dict) -> None:
         self.basis = basis
@@ -249,6 +283,7 @@ class BasisSpec:
         self.description = str(spec["description"])
         self.rescue_from_brackets = bool(spec["rescue_from_brackets"])
         self.raw_filename_tmpl = str(spec["raw_filename"])
+        self.fiar_denominator_phrase = str(spec["fiar_denominator_phrase"])
         self.income_basis_value = f"{basis} ({self.acs_variable})"
 
     def __repr__(self) -> str:                       # pragma: no cover - debugging aid
@@ -275,7 +310,8 @@ def basis_spec(basis: str, income_definitions: dict) -> BasisSpec:
             f"{sorted(income_definitions)}")
     spec = income_definitions[basis]
     required = ("acs_column", "acs_variable", "acs_table", "universe",
-                "description", "rescue_from_brackets", "raw_filename")
+                "description", "rescue_from_brackets", "raw_filename",
+                "fiar_denominator_phrase")
     missing = [k for k in required if k not in spec]
     if missing:
         raise ValueError(
@@ -283,6 +319,39 @@ def basis_spec(basis: str, income_definitions: dict) -> BasisSpec:
             f"field(s) {missing}; 09/09b read the basis definition from there and "
             "must not restate it.")
     return BasisSpec(basis, spec)
+
+
+def basis_spec_from_manifest(block: dict, label: str) -> BasisSpec:
+    """The BasisSpec a completed run RECORDED, read back from the `income_basis`
+    block of its manifest.
+
+    For consumers that must not import 07. 09d in particular is forbidden by
+    tests/test_sq1_appendix.py from referencing 07's matcher at all — that ban is
+    what stops a "synthesis" from quietly becoming a second pipeline — so it
+    cannot call basis_spec(). Reading the block back is not a second source of
+    truth: 09 wrote it FROM 07's INCOME_DEFINITIONS, so this is the same
+    definition, serialised, and it has the additional property of describing the
+    run that actually produced the tables being read rather than whatever 07 says
+    today.
+    """
+    if not isinstance(block, dict):
+        raise ValueError(
+            f"[{label}] income_basis is not a block; the manifest was written by a "
+            "pre-refactor 09. Re-run 09 so the denominator is recorded.")
+    field_map = {
+        "acs_column": "acs_column", "acs_variable": "acs_variable",
+        "acs_table": "acs_table", "universe": "universe",
+        "description": "description",
+        "rescue_from_brackets": "vintage_rescue_from_brackets",
+        "fiar_denominator_phrase": "fiar_denominator_phrase",
+    }
+    missing = [k for k in ("basis", *field_map.values()) if k not in block]
+    if missing:
+        raise ValueError(
+            f"[{label}] manifest income_basis block is missing {missing}; re-run 09.")
+    spec = {target: block[source] for target, source in field_map.items()}
+    spec["raw_filename"] = block.get("raw_filename", "")
+    return BasisSpec(str(block["basis"]), spec)
 
 
 class BasisPaths:
@@ -1005,12 +1074,40 @@ def validate_fiar_frame(df: pd.DataFrame, label: str) -> None:
     Assert the structural invariants every FIAR tract frame must satisfy.
     Raises ValueError with a specific message on the first violation; never
     warns and continues.
+
+    SHARED SCHEMA — the columns every fiar_tract_{basis}_{year}.parquet must
+    carry, and which every consumer may rely on:
+
+      fips11                  11-digit tract FIPS, unique, zero-padded
+      n_policies              the policy weight; POSITIVE (see counting_unit for
+                              what one counted record is)
+      median_hh_income        the FIAR denominator, POSITIVE, whichever ACS
+                              median the run's income basis selected
+      FIAR_median, FIAR_mean  the two ratios, non-negative where finite
+      income_basis            which ACS median the denominator IS, as
+                              "<basis> (<acs_variable>)" — see assert_frame_basis
+      income_vintage_rescued  whether that income was IMPUTED by the vintage
+                              crosswalk rescue rather than read from ACS. Required
+                              because the imputation is basis-dependent and biased
+                              for a basis with no bracket table, so any analysis
+                              comparing bases has to be able to exclude these
+                              tracts (09e) rather than assume they are alike.
+      counting_unit           what one n_policies record counts
+
+    A frame missing income_basis or income_vintage_rescued was produced by a
+    pre-refactor 07 and is rejected: both are provenance that cannot be
+    reconstructed downstream without re-deriving 07's own join.
     """
     required = ["fips11", "n_policies", "median_hh_income",
-                FIAR_DEF_CBO, FIAR_DEF_MEAN]
+                FIAR_DEF_CBO, FIAR_DEF_MEAN,
+                "income_basis", "income_vintage_rescued"]
     missing = [c for c in required if c not in df.columns]
     if missing:
-        raise ValueError(f"[{label}] missing required column(s): {missing}")
+        raise ValueError(
+            f"[{label}] missing required column(s): {missing}. A frame without "
+            "income_basis / income_vintage_rescued was produced by a pre-refactor "
+            "07_ACSNFIPMatch.py; re-run 07 and 09 rather than reconstructing the "
+            "provenance downstream.")
 
     fips = df["fips11"].astype(str)
     if (fips.str.len() != 11).any():

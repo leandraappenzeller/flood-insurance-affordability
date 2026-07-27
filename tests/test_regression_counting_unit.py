@@ -623,12 +623,17 @@ class TestWindowModeReproducesBaseline:
         expected = pd.read_parquet(os.path.join(BASELINE_DIR, "data", name))
         actual = pd.read_parquet(os.path.join(
             window_run, "data", "processed", produced_parquet_name(name)))
-        # Both exemptions are columns that DESCRIBE the frame without changing a
-        # value: counting_unit (what one record is) and income_basis (which ACS
-        # variable median_hh_income was read from).
+        # Every exemption is a column that DESCRIBES the frame without changing a
+        # value, so the counting-unit reproduction this test exists to prove is
+        # unaffected by any of them:
+        #   counting_unit           what one n_policies record is
+        #   income_basis            which ACS variable median_hh_income was read from
+        #   income_vintage_rescued  whether that income was imputed by the vintage
+        #                           crosswalk rescue rather than read from ACS
         assert_frames_identical(expected, actual, name,
                                 allow_extra_columns=frozenset({"counting_unit",
-                                                               "income_basis"}))
+                                                               "income_basis",
+                                                               "income_vintage_rescued"}))
 
     @pytest.mark.parametrize("name", BASELINE_PARQUETS)
     def test_counting_unit_column_present_and_self_describing(

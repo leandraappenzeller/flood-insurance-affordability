@@ -315,9 +315,10 @@ def set_income_basis(basis: str) -> None:
     """Resolve *basis* for this run: its definition (from 07) and its output
     tree (from core). Must be called before main(); calling it twice in one
     process is safe and simply re-resolves."""
-    global BASIS, PATHS
+    global BASIS, PATHS, SAMPLE_DEFINITION
     BASIS = core.basis_spec(basis, _MATCH.INCOME_DEFINITIONS)
     PATHS = core.basis_paths(basis)
+    SAMPLE_DEFINITION = _sample_definition(BASIS)
 
 OUT_AUDIT       = "01_sample_and_rr2_audit.csv"
 OUT_DISTRIB     = f"02_fiar_distribution_{PRIMARY_YEAR}.csv"
@@ -344,12 +345,12 @@ TOP_N: int = 10
 # and a changed self-description would break that reproduction while proving
 # nothing. Window mode is never used for thesis outputs, and the counting_unit
 # column written into every artefact states what it counts in either mode.
-def _sample_definition() -> str:
+def _sample_definition(spec: core.BasisSpec) -> str:
     base = (
         f"US census tracts with >= {MIN_POLICIES_PER_TRACT} in-force NFIP single-family "
         "policies (cross-year rescue: retained if the floor is cleared in any analysis "
-        "year), matched to ACS 5-year B19013 tract median household income, with "
-        "retired 2010-vintage tract codes rescued via the Census 2020<->2010 "
+        f"year), matched to ACS 5-year {spec.acs_table} {spec.fiar_denominator_phrase}, "
+        "with retired 2010-vintage tract codes rescued via the Census 2020<->2010 "
         "relationship file")
     if IN_FORCE_MODE == "window":
         return base
@@ -362,7 +363,9 @@ def _sample_definition() -> str:
             f"floor on policies in force, not on policy terms")
 
 
-SAMPLE_DEFINITION: str = _sample_definition()
+# Recomputed by set_income_basis(): the sample definition names the ACS table and
+# the denominator it was matched to, both of which are basis-dependent.
+SAMPLE_DEFINITION: str = _sample_definition(BASIS)
 
 REPORT_MODES = ("summary", "full", "debug")
 
@@ -462,7 +465,7 @@ def build_sample_audit(
 
         rec = core.rr2_audit(df, year, SAMPLE_DEFINITION)
         rec["min_policies_floor"] = MIN_POLICIES_PER_TRACT
-        rec["fiar_cbo_formula"]   = core.FIAR_FORMULA[core.FIAR_DEF_CBO]
+        rec["fiar_cbo_formula"]   = core.fiar_formula(core.FIAR_DEF_CBO, BASIS)
         rec["n_counties"]         = int(pd.Series(core.county_codes(df["fips11"])).nunique())
         rec["year_description"]   = core.rr2_year_description(
             rec, RR2_FULL_IMPLEMENTATION_THRESHOLD)
@@ -541,7 +544,7 @@ def build_distribution_table(
                 rows.append({
                     "year": year,
                     "fiar_definition": definition,
-                    "fiar_formula": core.FIAR_FORMULA[definition],
+                    "fiar_formula": core.fiar_formula(definition, BASIS),
                     "weighting": weighting,
                     "weighting_interpretation": core.WEIGHTING_INTERPRETATION[weighting],
                     "statistic": name,
@@ -662,7 +665,7 @@ def build_benchmark_comparison(
             "benchmark_source": source,
             "benchmark_role": role,
             "project_fiar_definition": definition,
-            "project_fiar_formula": core.FIAR_FORMULA[definition],
+            "project_fiar_formula": core.fiar_formula(definition, BASIS),
             "project_aggregation": "equally-weighted median across retained tracts",
             "project_sample": SAMPLE_DEFINITION,
             "comparability_status": comparability,
@@ -847,7 +850,7 @@ def build_band_comparison(
         rows.append({
             "year": year,
             "fiar_definition": core.FIAR_DEF_CBO,
-            "fiar_formula": core.FIAR_FORMULA[core.FIAR_DEF_CBO],
+            "fiar_formula": core.fiar_formula(core.FIAR_DEF_CBO, BASIS),
             "weighting": weighting,
             "weighting_interpretation": core.WEIGHTING_INTERPRETATION[weighting],
             "role": "descriptive distributional comparison; does not enter the H1 verdict",
@@ -1215,7 +1218,7 @@ def report_sample_and_definitions(df_audit: pd.DataFrame) -> None:
         print("     policies in force. This run reproduces the pre-correction results")
         print("     and must NOT be used for thesis-facing numbers.")
     print(f"  Minimum-policy floor : {MIN_POLICIES_PER_TRACT} in-force policies per tract")
-    print(f"  FIAR_CBO             : {core.FIAR_FORMULA[core.FIAR_DEF_CBO]}")
+    print(f"  FIAR_CBO             : {core.fiar_formula(core.FIAR_DEF_CBO, BASIS)}")
     print(f"  Equal tract weighting: {core.WEIGHTING_INTERPRETATION[core.WEIGHT_EQUAL]}")
     print(f"  Policy weighting     : {core.WEIGHTING_INTERPRETATION[core.WEIGHT_POLICY]}")
     print(f"  Sample               : {SAMPLE_DEFINITION}")
@@ -1223,7 +1226,7 @@ def report_sample_and_definitions(df_audit: pd.DataFrame) -> None:
 
 def report_distribution(df_dist: pd.DataFrame, year: int, mode: str) -> None:
     print(f"\n{'-' * 70}\n2. National {year} FIAR distribution\n{'-' * 70}")
-    print(f"  FIAR_CBO = {core.FIAR_FORMULA[core.FIAR_DEF_CBO]}, as % of household income.")
+    print(f"  FIAR_CBO = {core.fiar_formula(core.FIAR_DEF_CBO, BASIS)}, as % of household income.")
 
     cbo = df_dist[df_dist["fiar_definition"] == core.FIAR_DEF_CBO]
     head = ("  Weighting        P10    P25    P50    P75    P90    P95    P99"
@@ -1485,6 +1488,8 @@ def write_manifest(
             "acs_column": BASIS.acs_column,
             "universe": BASIS.universe,
             "description": BASIS.description,
+            "fiar_denominator_phrase": BASIS.fiar_denominator_phrase,
+            "raw_filename": BASIS.raw_filename_tmpl,
             "vintage_rescue_from_brackets": BASIS.rescue_from_brackets,
             "income_basis_column_value": BASIS.income_basis_value,
             "defined_in": "07_ACSNFIPMatch.INCOME_DEFINITIONS",
@@ -1507,7 +1512,7 @@ def write_manifest(
                 "reproduce pre-correction results; it must not be used for thesis "
                 "outputs"),
         },
-        "fiar_definitions": core.FIAR_FORMULA,
+        "fiar_definitions": core.fiar_formulas(BASIS),
         "weighting_definitions": core.WEIGHTING_INTERPRETATION,
         "sample": {
             "definition": SAMPLE_DEFINITION,

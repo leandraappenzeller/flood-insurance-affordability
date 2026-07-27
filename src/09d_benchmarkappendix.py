@@ -199,7 +199,28 @@ APPENDIX_PERCENTILES: tuple[int, ...] = (10, 25, 50, 75, 90, 95, 99)
 SENSITIVITY_TOLERANCE_REL_PERCENT: float = 10.0
 
 # --- inputs ----------------------------------------------------------------
-FIAR_TRACT_FILENAME_TMPL = "fiar_tract_B19013_{year}.parquet"
+# THE DOCUMENTED SINGLE EXTENSION POINT for the income basis. This appendix reads
+# the tract files of ONE basis and describes its numbers in prose as that basis's
+# denominator. Switching the appendix to another basis requires changing this
+# constant and nothing else: the input filename template and the formula strings
+# below are both derived from it.
+ANALYSIS_INCOME_BASIS: str = "B19013"
+
+FIAR_TRACT_FILENAME_TMPL = core.FIAR_TRACT_FILENAME_TMPL.replace(
+    "{basis}", ANALYSIS_INCOME_BASIS)
+
+# The denominator's full definition, resolved from the PRIMARY MANIFEST by
+# set_basis_from_primary_manifest() before any table is built.
+#
+# It is read back from 09's manifest rather than from 07_ACSNFIPMatch, because
+# this appendix is forbidden — by design, and by
+# tests/test_sq1_appendix.py::test_the_appendix_reads_robustness_outputs_instead_of_rerunning_them
+# — from referencing 07's matcher at all: importing it is one of the two ways a
+# synthesis turns into a second pipeline. 09 wrote that block FROM 07's
+# INCOME_DEFINITIONS, so this is the same definition, and it has the further
+# advantage of describing the run that actually produced the tables being read.
+BASIS: core.BasisSpec | None = None
+
 
 SQ1_TABLE_ROOT    = os.path.join("output", "tables", "sq1")
 PRIMARY_DIR       = os.path.join(SQ1_TABLE_ROOT, "primary")
@@ -207,6 +228,31 @@ ROBUSTNESS_DIR    = os.path.join(SQ1_TABLE_ROOT, "robustness")
 APPENDIX_DIR      = os.path.join(SQ1_TABLE_ROOT, "appendix")
 APPENDIX_MANIFEST = os.path.join(APPENDIX_DIR, "sq1_choi_appendix_manifest.json")
 LOG_PATH          = os.path.join("output", "logs", "sq1_choi_appendix.log")
+PRIMARY_MANIFEST_PATH = os.path.join(SQ1_TABLE_ROOT, "sq1_primary_manifest.json")
+
+
+def set_basis_from_primary_manifest(base_dir: str) -> core.BasisSpec:
+    """Resolve the income basis of the primary run this appendix reads."""
+    global BASIS
+    path = os.path.join(base_dir, PRIMARY_MANIFEST_PATH)
+    if not os.path.exists(path):
+        raise FileNotFoundError(
+            f"Missing {PRIMARY_MANIFEST_PATH}; run "
+            f"`python src/09_SQ1_national.py --income-basis {ANALYSIS_INCOME_BASIS}` "
+            "before this appendix.")
+    with open(path, encoding="utf-8") as fh:
+        manifest = json.load(fh)
+    spec = core.basis_spec_from_manifest(
+        manifest.get("income_basis"), PRIMARY_MANIFEST_PATH)
+    if spec.basis != ANALYSIS_INCOME_BASIS:
+        raise ValueError(
+            f"INCOME-BASIS MISMATCH: {PRIMARY_MANIFEST_PATH} records basis "
+            f"{spec.basis!r}, but this appendix is written for "
+            f"{ANALYSIS_INCOME_BASIS!r} and describes its numbers as that "
+            "denominator in prose. Refusing to run.")
+    BASIS = spec
+    return spec
+
 
 PRIMARY_AUDIT     = "01_sample_and_rr2_audit.csv"
 PRIMARY_BENCHMARK = f"03_benchmark_comparison_{PRIMARY_YEAR}.csv"
@@ -551,7 +597,7 @@ def build_definition_comparison(df_by_year: dict[int, pd.DataFrame]) -> pd.DataF
                 "definition_id": def_id,
                 "definition_label": def_label,
                 "fiar_column": column,
-                "fiar_formula": core.FIAR_FORMULA[column],
+                "fiar_formula": core.fiar_formula(column, BASIS),
                 "premium_statistic": premium_stat,
                 "income_denominator": INCOME_DENOMINATOR,
                 "weighting": core.WEIGHT_EQUAL,
@@ -646,7 +692,7 @@ def build_benchmark_comparison(
         "benchmark_value_percent": 100.0 * CHOI_REFERENCE,
         "benchmark_uncertainty": "not published; reference treated as a fixed constant",
         "project_measure": core.FIAR_DEF_CHOI,
-        "project_formula": core.FIAR_FORMULA[core.FIAR_DEF_CHOI],
+        "project_formula": core.fiar_formula(core.FIAR_DEF_CHOI, BASIS),
         "aggregation": AGGREGATION,
         "weighting": core.WEIGHT_EQUAL,
         "estimate": estimate,
@@ -712,7 +758,7 @@ def build_distribution(df: pd.DataFrame, year: int) -> pd.DataFrame:
         return {
             "year": year,
             "fiar_definition": core.FIAR_DEF_CHOI,
-            "fiar_formula": core.FIAR_FORMULA[core.FIAR_DEF_CHOI],
+            "fiar_formula": core.fiar_formula(core.FIAR_DEF_CHOI, BASIS),
             "weighting": weighting,
             "statistic": statistic,
             "estimate": estimate,
@@ -1001,7 +1047,7 @@ def build_appendix_summary(df_bench: pd.DataFrame,
     return pd.DataFrame([{
         "appendix_title": APPENDIX_TITLE,
         "purpose": APPENDIX_PURPOSE,
-        "choi_measure_definition": core.FIAR_FORMULA[core.FIAR_DEF_CHOI],
+        "choi_measure_definition": core.fiar_formula(core.FIAR_DEF_CHOI, BASIS),
         "choi_measure_aggregation": AGGREGATION,
         "choi_reference_value": CHOI_REFERENCE,
         "choi_reference_value_percent": 100.0 * CHOI_REFERENCE,
@@ -1223,7 +1269,7 @@ def write_manifest(
         "input_hashes": input_hashes,
         "years": {"primary_appendix_year": PRIMARY_YEAR, "context_year": CONTEXT_YEAR},
         "measure": {
-            "fiar_formula": core.FIAR_FORMULA[core.FIAR_DEF_CHOI],
+            "fiar_formula": core.fiar_formula(core.FIAR_DEF_CHOI, BASIS),
             "fiar_column": core.FIAR_DEF_CHOI,
             "aggregation": AGGREGATION,
             "weighting": core.WEIGHT_EQUAL,
@@ -1305,6 +1351,11 @@ def main(report_mode: str = "summary") -> None:
     written: list[str] = []
     warnings: list[str] = []
     validation: list[dict[str, object]] = []
+
+    # Which denominator the primary run used, read back from its manifest. Also
+    # the guard: this appendix describes its numbers in prose as ANALYSIS_INCOME_BASIS
+    # and refuses to run against a primary tree built on anything else.
+    set_basis_from_primary_manifest(base_dir)
 
     # The reference value is a stored constant, never a literal retyped here. If
     # it ever changes without a documented source, this stops the run.

@@ -155,9 +155,141 @@ _TASK2 = tuple(
     for m in _MANIFESTS_PRIMARY
 )
 
+
+# ---------------------------------------------------------------
+# Task 3 — income-basis correctness and rescued-tract provenance
+# ---------------------------------------------------------------
+_TRACT_PARQUETS = tuple(
+    f"data/processed/{stem}_{basis}_{year}.parquet"
+    for stem in ("matched_tract", "fiar_tract")
+    for basis in ("B19013", "B25119_owner")
+    for year in (2023, 2024)
+)
+
+# Artefacts that record a SHA-256 of something else. When a hashed artefact
+# legitimately changes, its digest changes too — a consequence, not a separate
+# decision. Listed explicitly per key so this stays a licence for the two tract
+# files that actually moved, not for provenance in general.
+_HASH_CASCADE = (
+    LedgerEntry(
+        artefact="output/tables/sq1/sq1_primary_manifest.json",
+        columns=("/inputs[0]/sha256", "/inputs[1]/sha256"),
+        change="modified", task="3.3",
+        reason=("digests of the matched_tract files, which gained the "
+                "income_vintage_rescued column."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1_B25119/sq1_primary_manifest.json",
+        columns=("/inputs[0]/sha256", "/inputs[1]/sha256"),
+        change="modified", task="3.3",
+        reason=("digests of the matched_tract files, which gained the "
+                "income_vintage_rescued column."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/sq1_robustness_manifest.json",
+        columns=("/inputs[3]/sha256", "/inputs[4]/sha256"),
+        change="modified", task="3.3",
+        reason=("digests of the fiar_tract files, which gained the "
+                "income_vintage_rescued column."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1_B25119/sq1_robustness_manifest.json",
+        columns=("/inputs[3]/sha256", "/inputs[4]/sha256",
+                 "/depends_on_primary/sha256/01_sample_and_rr2_audit.csv",
+                 "/depends_on_primary/sha256/02_fiar_distribution_2024.csv",
+                 "/depends_on_primary/sha256/03_benchmark_comparison_2024.csv"),
+        change="modified", task="3.1, 3.3",
+        reason=("digests of the fiar_tract files and of the three B25119 primary "
+                "tables whose formula / sample-definition strings were corrected."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
+        columns=("/input_hashes/data/processed/fiar_tract_B19013_2023.parquet",
+                 "/input_hashes/data/processed/fiar_tract_B19013_2024.parquet"),
+        change="modified", task="3.3",
+        reason=("digests of the fiar_tract files, which gained the "
+                "income_vintage_rescued column."),
+    ),
+)
+
+_TASK3 = tuple(
+    LedgerEntry(
+        artefact=p,
+        columns=("income_vintage_rescued",),
+        change="added", task="3.3",
+        reason=("whether this tract's income was IMPUTED by the vintage crosswalk "
+                "rescue rather than read from ACS. Carried per tract because the "
+                "imputation is basis-dependent and biased where no bracket table "
+                "exists, so 09e must be able to exclude these tracts to isolate the "
+                "denominator rather than the estimator."),
+    )
+    for p in _TRACT_PARQUETS
+) + _HASH_CASCADE + (
+    # NOTE: no B19013 table appears here. The basis-dependent formula builder
+    # reproduces the B19013 strings byte-for-byte, which is what makes it safe.
+    LedgerEntry(
+        artefact="output/tables/sq1_B25119/primary/01_sample_and_rr2_audit.csv",
+        columns=("fiar_cbo_formula", "sample"),
+        change="modified", task="3.1",
+        reason=("these columns claimed the denominator was 'tract median household "
+                "income' while the run divided by the owner-occupied median. They "
+                "now name the denominator actually used."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1_B25119/primary/02_fiar_distribution_2024.csv",
+        columns=("fiar_formula", "sample_definition"),
+        change="modified", task="3.1",
+        reason=("the formula and sample strings named the all-household median while "
+                "the run divided by the owner-occupied median (B25119_002E)."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1_B25119/primary/03_benchmark_comparison_2024.csv",
+        columns=("project_fiar_formula", "project_sample"),
+        change="modified", task="3.1",
+        reason=("the benchmark comparison described its own denominator falsely; the "
+                "strings now name the owner-occupied median it actually used."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1_B25119/primary/07_burden_band_comparison_2024.csv",
+        columns=("fiar_formula",),
+        change="modified", task="3.1",
+        reason=("same false denominator string as tables 01-03, corrected to the "
+                "owner-occupied median."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1_B25119/illustrative/top_fiar_tracts_2024.csv",
+        columns=("sample_definition",),
+        change="modified", task="3.1",
+        reason=("the sample definition named ACS 5-year B19013 in a table built on "
+                "the B25119 owner-occupied median."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1_B25119/illustrative/top_premium_tracts_2024.csv",
+        columns=("sample_definition",),
+        change="modified", task="3.1",
+        reason=("the sample definition named ACS 5-year B19013 in a table built on "
+                "the B25119 owner-occupied median."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1_B25119/sq1_primary_manifest.json",
+        columns=("/fiar_definitions/FIAR_mean", "/fiar_definitions/FIAR_median",
+                 "/sample/definition"),
+        change="modified", task="3.1",
+        reason=("the manifest recorded the B19013 formula strings for a run executed "
+                "on the owner-occupied median."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1_B25119/sq1_robustness_manifest.json",
+        columns=("/fiar_definitions/FIAR_mean", "/fiar_definitions/FIAR_median"),
+        change="modified", task="3.1",
+        reason=("the manifest recorded the B19013 formula strings for a battery run "
+                "on the owner-occupied median."),
+    ),
+)
+
 # Each commit appends its own entries. An entry is a licence to change the named
 # columns of the named artefact — never a blanket exemption for the file.
-LEDGER: tuple[LedgerEntry, ...] = _TASK2
+LEDGER: tuple[LedgerEntry, ...] = _TASK2 + _TASK3
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:

@@ -219,6 +219,11 @@ B19001_COLS: list[str] = [
 #                  estimator (the median is not linear), which is why the
 #                  rescued tracts are counted and printed separately.
 # acs_table        the ACS table id the variable belongs to
+# fiar_denominator_phrase
+#                  how this denominator is NAMED inside a FIAR formula string.
+#                  Written verbatim into the fiar_formula / project_fiar_formula
+#                  columns of every SQ1 table and into the run manifest, so it
+#                  must describe the denominator that was actually divided by.
 # universe         WHOSE income the median describes. Carried because the FIAR
 #                  denominator's universe is what a reader needs in order to
 #                  know what a ratio built on it means: an owner-occupied median
@@ -236,6 +241,7 @@ INCOME_DEFINITIONS: dict[str, dict[str, object]] = {
         "acs_table":            "B19013",
         "universe":             "households (all occupied housing units)",
         "description":          "median household income, all households",
+        "fiar_denominator_phrase": "tract median household income",
         "raw_filename":         "acs_B19013_{year}.parquet",
         "rescue_from_brackets": True,
     },
@@ -245,6 +251,8 @@ INCOME_DEFINITIONS: dict[str, dict[str, object]] = {
         "acs_table":            "B25119",
         "universe":             "owner-occupied housing units",
         "description":          "median household income, owner-occupied units",
+        "fiar_denominator_phrase":
+            "tract median household income of owner-occupied units (B25119_002E)",
         "raw_filename":         "acs_B25119_{year}.parquet",
         "rescue_from_brackets": False,
     },
@@ -1136,10 +1144,24 @@ def match_acs(
     # Inner join is now safe (all remaining fips11 have an ACS match)
     df = df_tract.merge(df_acs, on="fips11", how="inner")
 
+    # PROVENANCE OF THE DENOMINATOR, carried per tract rather than reconstructed
+    # downstream from the unmatched CSV. A rescued tract's income is IMPUTED, not
+    # read from ACS, and the imputation differs by basis: interpolated from the
+    # combined B19001 brackets where a bracket table for the subpopulation exists,
+    # and otherwise an area-weighted average of successor medians, which is biased
+    # because the median is not linear. A cross-basis comparison that ignores this
+    # measures the estimator as well as the denominator, so the flag has to travel
+    # with the data (09e restricts to income_vintage_rescued == False to isolate
+    # the denominator).
+    df["income_vintage_rescued"] = False
+
     # Append rescued vintage tracts — they already carry imputed ACS columns
     # from rescue_vintage_tracts(), so they slot in alongside matched rows.
     if not df_rescued_vintage.empty:
+        df_rescued_vintage = df_rescued_vintage.copy()
+        df_rescued_vintage["income_vintage_rescued"] = True
         df = pd.concat([df, df_rescued_vintage], ignore_index=True)
+    df["income_vintage_rescued"] = df["income_vintage_rescued"].astype(bool)
 
     # NOTE: the FIAR ratios (FIAR_median, FIAR_mean, the 16 FIAR_k) are NOT
     # computed here. df now carries median/mean premium and median_hh_income +

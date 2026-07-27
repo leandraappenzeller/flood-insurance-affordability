@@ -561,6 +561,10 @@ class TestValidation:
             "mean_premium": [550.0, 650.0],
             core.FIAR_DEF_CBO: [0.01, 0.01],
             core.FIAR_DEF_CHOI: [0.011, 0.011],
+            # Provenance of the denominator, part of the shared schema: which ACS
+            # median it is, and whether it was imputed by the vintage rescue.
+            "income_basis": ["B19013 (B19013_001E)"] * 2,
+            "income_vintage_rescued": [False, False],
         })
 
     def test_a_clean_frame_passes(self):
@@ -573,6 +577,10 @@ class TestValidation:
         (lambda d: d.assign(n_policies=[0, 20]), "non-positive policy weight"),
         (lambda d: d.assign(median_premium=[-1.0, 600.0]), "negative or non-finite"),
         (lambda d: d.drop(columns=[core.FIAR_DEF_CBO]), "missing required column"),
+        # The two provenance columns are REQUIRED: a frame without them was
+        # produced by a pre-refactor 07 and its denominator cannot be checked.
+        (lambda d: d.drop(columns=["income_basis"]), "missing required column"),
+        (lambda d: d.drop(columns=["income_vintage_rescued"]), "missing required column"),
     ])
     def test_each_invariant_fails_loudly(self, mutate, pattern):
         with pytest.raises(ValueError, match=pattern):
