@@ -507,8 +507,28 @@ class TestRR2Audit:
         row = a[a["year"] == 2024].iloc[0]
         assert row["share_policies_rr2"] > 0.999
         assert "fully implemented" in row["year_description"]
-        row23 = a[a["year"] == 2023].iloc[0]
-        assert "transition year" in row23["year_description"]
+
+    @needs_outputs
+    def test_every_year_description_follows_from_its_measured_share(self):
+        """Each year's label must be a FUNCTION of that year's measured RR 2.0
+        share, and must carry the share it was derived from.
+
+        This used to assert that 2023 reads as a transition year. That was true
+        only under the annual-window counting unit, which retained legacy-rated
+        terms written January-March 2022 and expiring January-March 2023; a
+        point-in-time snapshot does not hold them, so the same calendar year
+        measures differently. Pinning the label to a calendar year would make the
+        test a statement about the counting unit rather than about the code."""
+        a = pd.read_csv(os.path.join(PRIMARY_DIR, "01_sample_and_rr2_audit.csv"))
+        for _, row in a.iterrows():
+            share = float(row["share_policies_rr2"])
+            description = str(row["year_description"])
+            assert description == core.rr2_year_description(
+                {"share_policies_rr2": share}), (
+                f"{int(row['year'])}: label {description!r} is not what "
+                "rr2_year_description derives from the measured share")
+            expected_label = "fully implemented" if share >= 0.999 else "transition year"
+            assert expected_label in description
 
 
 # =============================================================
