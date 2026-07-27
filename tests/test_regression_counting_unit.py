@@ -1,0 +1,660 @@
+"""
+tests/test_regression_counting_unit.py — the counting-unit correction
+=====================================================================
+Three things are tested, and they answer three different questions.
+
+TEST 1  BACKWARDS COMPATIBILITY
+        With config.IN_FORCE_MODE = "window", does the refactored pipeline
+        reproduce the frozen pre-correction artefacts in tests/baseline/
+        EXACTLY? This is the test that separates "the counting unit changed"
+        from "something else changed too". If it fails, the refactor is wrong
+        and no snapshot-mode result may be trusted.
+
+TEST 2  THE PREDICATE ITSELF
+        Does 07_ACSNFIPMatch.in_force_predicate() generate the SQL it claims to,
+        in both modes, with and without the cancellation clause, with and
+        without a table alias — and does each variant select the record counts
+        measured by 03b_counting_unit_diagnostic.py?
+
+TEST 3  DIRECTION OF CHANGE
+        With config.IN_FORCE_MODE = "snapshot", only DIRECTIONAL expectations
+        are asserted (roughly half the records; RR 2.0 share at least 0.999; the
+        tract median premium rises). Exact snapshot-mode SQ1 values are
+        deliberately NOT asserted anywhere in this file: they are the results the
+        thesis author has not yet seen, and a test that pinned them would turn a
+        finding into a fixture.
+
+ISOLATION
+---------
+Nothing here writes into output/ or data/. Each pipeline run happens in a fresh
+temporary project root containing a copy of src/ and config.py (with the
+counting-unit settings overridden) and hard links to the read-only input files.
+The scripts derive their base directory from their own __file__, so they read
+and write entirely inside that temporary root.
+
+No network access is required or attempted.
+
+RUNTIME
+-------
+The two pipeline runs dominate: expect several minutes. Both are session-scoped,
+so each mode is run at most once per pytest session, and both are skipped
+automatically when the processed input data are not present.
+
+RUN
+---
+  pytest tests/test_regression_counting_unit.py -v
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import types
+
+import numpy as np
+import pandas as pd
+import pytest
+
+# =============================================================
+# PATHS
+# =============================================================
+TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
+REPO_ROOT = os.path.dirname(TESTS_DIR)
+SRC_DIR = os.path.join(REPO_ROOT, "src")
+BASELINE_DIR = os.path.join(TESTS_DIR, "baseline")
+
+NFIP_ANALYSIS = os.path.join(REPO_ROOT, "data", "processed", "nfip_sfh_analysis.parquet")
+
+# Read-only inputs the 07 -> 09 -> 09b chain needs. Hard-linked (never copied and
+# never written) into the temporary project root.
+INPUT_FILES: tuple[str, ...] = (
+    "data/processed/nfip_sfh_analysis.parquet",
+    "data/processed/acs_analysis_2023.parquet",
+    "data/processed/acs_analysis_2024.parquet",
+    "data/raw/acs_B19013_2023.parquet",
+    "data/raw/acs_B19013_2024.parquet",
+    "data/raw/tab20_tract20_tract10_natl.txt",
+    "data/reference/acs_income_reference.csv",
+)
+
+# The artefacts frozen by tests/baseline/ (see its README).
+BASELINE_TABLES: tuple[str, ...] = (
+    "tables/sq1/primary/01_sample_and_rr2_audit.csv",
+    "tables/sq1/primary/02_fiar_distribution_2024.csv",
+    "tables/sq1/primary/03_benchmark_comparison_2024.csv",
+    "tables/sq1/primary/04_h1_summary_2024.csv",
+    "tables/sq1/primary/05_context_change_2023_2024.csv",
+    "tables/sq1/primary/06_fiar_percentiles_by_year.csv",
+    "tables/sq1/primary/07_burden_band_comparison_2024.csv",
+    "tables/sq1/illustrative/top_fiar_tracts_2024.csv",
+    "tables/sq1/illustrative/top_premium_tracts_2024.csv",
+    "tables/sq1/diagnostics/sample_attrition_reconciliation.csv",
+    "tables/sq1/diagnostics/top_fiar_tracts_2024_no_policy_floor_UNSTABLE.csv",
+    "tables/sq1/robustness/r01_income_vintage.csv",
+    "tables/sq1/robustness/r02_no_contents_coverage_subsample.csv",
+    "tables/sq1/robustness/r03_minimum_policy_floor.csv",
+    "tables/sq1/robustness/r04_vintage_crosswalk_audit.csv",
+    "tables/sq1/robustness/r04_vintage_crosswalk_tract_diagnostic.csv",
+    "tables/sq1/robustness/r05_upper_tail_concentration.csv",
+    "tables/sq1/robustness/r06_robustness_summary.csv",
+)
+BASELINE_PARQUETS: tuple[str, ...] = ("fiar_tract_2023.parquet", "fiar_tract_2024.parquet")
+
+# Float comparison for TEST 1. The pipeline is deterministic and the bootstrap is
+# seeded, so the honest expectation is bit-equality; 1e-12 is the loosest
+# tolerance the brief permits and exists only to absorb CSV round-tripping.
+FLOAT_RTOL = 1e-12
+
+# Record counts measured by 03b_counting_unit_diagnostic.py on
+# data/processed/nfip_sfh_analysis.parquet. Every value below is a measurement of
+# this project's own input data, not an expectation about a result.
+EXPECTED_RECORDS: dict[tuple[str, str, bool], int] = {
+    # (mode, date-or-year, exclude_cancelled) -> records selected
+    ("window",   "2023",       False): 5_191_016,
+    ("window",   "2024",       False): 5_047_004,
+    ("snapshot", "2023-12-31", False): 2_541_971,
+    ("snapshot", "2023-12-31", True):  2_497_756,
+    ("snapshot", "2024-12-31", False): 2_505_033,
+    ("snapshot", "2024-12-31", True):  2_463_139,
+    ("snapshot", "2024-06-30", False): 2_510_918,
+    ("snapshot", "2024-08-31", False): 2_498_513,
+}
+
+
+# =============================================================
+# SKIP CONDITIONS
+# =============================================================
+
+requires_nfip = pytest.mark.skipif(
+    not os.path.exists(NFIP_ANALYSIS),
+    reason=("data/processed/nfip_sfh_analysis.parquet is absent — run "
+            "src/03_nfip_filters_applied.py first"))
+
+requires_baseline = pytest.mark.skipif(
+    not os.path.exists(os.path.join(BASELINE_DIR, "BASELINE_MANIFEST.json")),
+    reason="tests/baseline/ has not been frozen")
+
+requires_inputs = pytest.mark.skipif(
+    any(not os.path.exists(os.path.join(REPO_ROOT, f)) for f in INPUT_FILES),
+    reason="one or more pipeline input files are absent from data/")
+
+
+# =============================================================
+# LOADING 07 UNDER A GIVEN COUNTING-UNIT CONFIGURATION
+# =============================================================
+
+def load_match_module(
+    mode: str,
+    month_day: str = "12-31",
+    exclude_cancelled: bool = True,
+) -> types.ModuleType:
+    """
+    Import 07_ACSNFIPMatch.py fresh with the counting-unit settings overridden.
+
+    07 reads the three settings from config at import time, so a fresh execution
+    under patched config values is what makes both modes testable in one process.
+    config itself is only mutated in memory; config.py on disk is never touched.
+    """
+    if REPO_ROOT not in sys.path:
+        sys.path.insert(0, REPO_ROOT)
+    if SRC_DIR not in sys.path:
+        sys.path.insert(0, SRC_DIR)
+
+    import config
+
+    saved = (config.IN_FORCE_MODE,
+             config.IN_FORCE_SNAPSHOT_MONTH_DAY,
+             config.EXCLUDE_CANCELLED_AT_SNAPSHOT)
+    config.IN_FORCE_MODE = mode
+    config.IN_FORCE_SNAPSHOT_MONTH_DAY = month_day
+    config.EXCLUDE_CANCELLED_AT_SNAPSHOT = exclude_cancelled
+    try:
+        spec = importlib.util.spec_from_file_location(
+            f"_match_{mode}_{month_day}_{exclude_cancelled}",
+            os.path.join(SRC_DIR, "07_ACSNFIPMatch.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)                      # type: ignore[union-attr]
+    finally:
+        (config.IN_FORCE_MODE,
+         config.IN_FORCE_SNAPSHOT_MONTH_DAY,
+         config.EXCLUDE_CANCELLED_AT_SNAPSHOT) = saved
+    return module
+
+
+# =============================================================
+# RUNNING THE PIPELINE IN AN ISOLATED PROJECT ROOT
+# =============================================================
+
+def _link_or_copy(src: str, dst: str) -> None:
+    """Hard-link *src* to *dst*, falling back to a copy across volumes. The
+    linked files are inputs only; nothing in the pipeline writes to any of
+    them, so the shared inode cannot be modified through the temporary root."""
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    try:
+        os.link(src, dst)
+    except (OSError, NotImplementedError):
+        shutil.copyfile(src, dst)
+
+
+def build_isolated_root(
+    root: str,
+    mode: str,
+    month_day: str = "12-31",
+    exclude_cancelled: bool = True,
+) -> str:
+    """Create a self-contained project root at *root*: src/, a config.py with the
+    counting-unit settings overridden, and hard links to the read-only inputs."""
+    os.makedirs(os.path.join(root, "src"), exist_ok=True)
+    for name in os.listdir(SRC_DIR):
+        if name.endswith(".py"):
+            shutil.copyfile(os.path.join(SRC_DIR, name), os.path.join(root, "src", name))
+
+    with open(os.path.join(REPO_ROOT, "config.py"), encoding="utf-8") as fh:
+        config_text = fh.read()
+    override = (
+        "\n\n# --- overridden by tests/test_regression_counting_unit.py ---\n"
+        f"IN_FORCE_MODE = {mode!r}\n"
+        f"IN_FORCE_SNAPSHOT_MONTH_DAY = {month_day!r}\n"
+        f"EXCLUDE_CANCELLED_AT_SNAPSHOT = {exclude_cancelled!r}\n"
+    )
+    with open(os.path.join(root, "config.py"), "w", encoding="utf-8") as fh:
+        fh.write(config_text + override)
+
+    for rel in INPUT_FILES:
+        _link_or_copy(os.path.join(REPO_ROOT, rel), os.path.join(root, rel))
+    return root
+
+
+def run_pipeline(root: str, scripts: tuple[str, ...]) -> None:
+    """Run the given pipeline scripts inside *root*, failing loudly with the
+    captured output if any of them exits non-zero."""
+    env = dict(os.environ)
+    # 07 prints a U+2713 in its vintage-orphan diagnostic; on Windows a piped
+    # stdout defaults to cp1252 and the run dies on the encode, not on the data.
+    env["PYTHONIOENCODING"] = "utf-8"
+    for script in scripts:
+        proc = subprocess.run(
+            [sys.executable, os.path.join("src", script)],
+            cwd=root, env=env, capture_output=True, text=True,
+            encoding="utf-8", errors="replace",
+        )
+        if proc.returncode != 0:
+            raise AssertionError(
+                f"{script} failed in {root} (exit {proc.returncode}).\n"
+                f"--- stdout tail ---\n{proc.stdout[-3000:]}\n"
+                f"--- stderr tail ---\n{proc.stderr[-3000:]}")
+
+
+@pytest.fixture(scope="session")
+def window_run(tmp_path_factory) -> str:
+    """The full chain (07 -> 09 -> 09b) under IN_FORCE_MODE = 'window'."""
+    root = build_isolated_root(str(tmp_path_factory.mktemp("window_mode")), "window")
+    run_pipeline(root, ("07_ACSNFIPMatch.py", "09_SQ1_national.py", "09b_SQ1_robustness.py"))
+    return root
+
+
+@pytest.fixture(scope="session")
+def snapshot_run(tmp_path_factory) -> str:
+    """07 -> 09 under IN_FORCE_MODE = 'snapshot' at the primary 31 December date.
+    09b is not run here: every directional expectation in TEST 3 is answerable
+    from the primary artefacts, and a robustness battery would double the
+    runtime without testing anything new about the counting unit."""
+    root = build_isolated_root(str(tmp_path_factory.mktemp("snapshot_mode")), "snapshot")
+    run_pipeline(root, ("07_ACSNFIPMatch.py", "09_SQ1_national.py"))
+    return root
+
+
+# =============================================================
+# COMPARISON HELPERS
+# =============================================================
+
+def assert_frames_identical(
+    expected: pd.DataFrame,
+    actual: pd.DataFrame,
+    label: str,
+    allow_extra_columns: frozenset[str] = frozenset(),
+) -> None:
+    """
+    Assert *actual* reproduces *expected* on every column of *expected*: zero
+    tolerance on integers and on text, FLOAT_RTOL on floats.
+
+    Columns in *actual* that are not in *expected* must be listed in
+    *allow_extra_columns* — the counting-unit correction adds exactly one such
+    column (counting_unit) and an unannounced second one has to fail.
+    """
+    missing = [c for c in expected.columns if c not in actual.columns]
+    assert not missing, f"[{label}] columns missing from the rerun: {missing}"
+
+    extra = set(actual.columns) - set(expected.columns)
+    assert extra <= allow_extra_columns, (
+        f"[{label}] unexpected new column(s): {sorted(extra - allow_extra_columns)}")
+
+    assert len(actual) == len(expected), (
+        f"[{label}] row count changed: {len(expected):,} -> {len(actual):,}")
+
+    for col in expected.columns:
+        exp, act = expected[col], actual[col].reset_index(drop=True)
+        exp = exp.reset_index(drop=True)
+        if pd.api.types.is_integer_dtype(exp) and pd.api.types.is_integer_dtype(act):
+            bad = exp.to_numpy() != act.to_numpy()
+            assert not bad.any(), (
+                f"[{label}.{col}] {int(bad.sum())} integer value(s) changed, "
+                f"first at row {int(np.argmax(bad))}: "
+                f"{exp.to_numpy()[bad][0]} -> {act.to_numpy()[bad][0]}")
+        elif pd.api.types.is_numeric_dtype(exp) and pd.api.types.is_numeric_dtype(act):
+            np.testing.assert_allclose(
+                act.to_numpy(dtype=float), exp.to_numpy(dtype=float),
+                rtol=FLOAT_RTOL, atol=0.0, equal_nan=True,
+                err_msg=f"[{label}.{col}] float value(s) changed")
+        else:
+            exp_s = exp.astype("string").fillna("<NA>")
+            act_s = act.astype("string").fillna("<NA>")
+            bad = (exp_s != act_s).to_numpy()
+            assert not bad.any(), (
+                f"[{label}.{col}] {int(bad.sum())} text value(s) changed, "
+                f"first at row {int(np.argmax(bad))}:\n"
+                f"  expected: {exp_s.to_numpy()[bad][0]!r}\n"
+                f"  actual  : {act_s.to_numpy()[bad][0]!r}")
+
+
+def read_audit(root: str) -> pd.DataFrame:
+    return pd.read_csv(os.path.join(
+        root, "output", "tables", "sq1", "primary", "01_sample_and_rr2_audit.csv"))
+
+
+def read_fiar_tract(root: str, year: int) -> pd.DataFrame:
+    return pd.read_parquet(os.path.join(
+        root, "data", "processed", f"fiar_tract_{year}.parquet"))
+
+
+# =============================================================
+# BASELINE CROSS-CHECK  (no pipeline run; fast)
+# =============================================================
+
+@requires_baseline
+class TestBaselineCrossCheck:
+    """
+    The frozen baseline must match the values the thesis author recorded
+    independently before the correction began. A mismatch means the baseline was
+    produced on different input data, in which case it is not a baseline for this
+    correction and the expectations here must NOT be adjusted to fit it.
+    """
+
+    def test_retained_tracts_and_policies(self) -> None:
+        audit = pd.read_csv(os.path.join(
+            BASELINE_DIR, "tables/sq1/primary/01_sample_and_rr2_audit.csv"))
+        by_year = audit.set_index("year")
+        assert int(by_year.loc[2023, "n_tracts"]) == 40_052
+        assert int(by_year.loc[2023, "n_policies"]) == 5_012_607
+        assert int(by_year.loc[2024, "n_tracts"]) == 40_039
+        assert int(by_year.loc[2024, "n_policies"]) == 4_881_114
+
+    def test_rr2_shares(self) -> None:
+        audit = pd.read_csv(os.path.join(
+            BASELINE_DIR, "tables/sq1/primary/01_sample_and_rr2_audit.csv"))
+        by_year = audit.set_index("year")
+        assert round(float(by_year.loc[2023, "share_policies_rr2"]), 6) == 0.916354
+        assert round(float(by_year.loc[2024, "share_policies_rr2"]), 6) == 0.999994
+
+    def test_benchmark_comparison(self) -> None:
+        bench = pd.read_csv(os.path.join(
+            BASELINE_DIR, "tables/sq1/primary/03_benchmark_comparison_2024.csv")).iloc[0]
+        assert round(float(bench["estimate"]), 4) == 0.0095
+        assert round(float(bench["ci_low"]), 4) == 0.0093
+        assert round(float(bench["ci_high"]), 4) == 0.0098
+        assert round(float(bench["difference_percentage_points"]), 2) == 0.15
+        assert round(float(bench["relative_difference_percent"]), 1) == 19.3
+
+    def test_policy_weighted_percentiles(self) -> None:
+        pct = pd.read_csv(os.path.join(
+            BASELINE_DIR, "tables/sq1/primary/06_fiar_percentiles_by_year.csv"))
+        row = pct.set_index("year").loc[2024]
+        assert round(float(row["P50"]), 4) == 0.0092
+        assert round(float(row["P90"]), 4) == 0.0184
+        assert round(float(row["P95"]), 4) == 0.0238
+
+    def test_coverage_profile(self) -> None:
+        bench = pd.read_csv(os.path.join(
+            BASELINE_DIR, "tables/sq1/primary/03_benchmark_comparison_2024.csv")).iloc[0]
+        assert float(bench["sample_median_building_coverage"]) == 250_000.0
+        assert round(float(bench["sample_mean_building_coverage"])) == 225_248
+        assert round(float(bench["share_policies_at_building_limit"]), 3) == 0.739
+        assert round(float(bench["share_policies_with_contents"]), 3) == 0.839
+
+    def test_robustness_relative_differences(self) -> None:
+        summary = pd.read_csv(os.path.join(
+            BASELINE_DIR, "tables/sq1/robustness/r06_robustness_summary.csv"))
+        by_id = summary.set_index("robustness_id")["relative_difference"]
+        assert round(float(by_id.loc["ROB2"]), 1) == 24.9
+        assert round(float(by_id.loc["ROB3"]), 1) == 2.4
+
+    def test_manifest_records_window_definition(self) -> None:
+        with open(os.path.join(BASELINE_DIR, "BASELINE_MANIFEST.json"), encoding="utf-8") as fh:
+            manifest = json.load(fh)
+        assert "annual window" in manifest["in_force_definition_at_freeze"]
+        assert manifest["min_policies_per_tract_at_freeze"] == 10
+        assert len(manifest["files"]) == len(BASELINE_TABLES) + len(BASELINE_PARQUETS)
+
+
+# =============================================================
+# TEST 2 — THE PREDICATE ITSELF
+# =============================================================
+
+class TestPredicateSQL:
+    """The generated SQL, asserted as a string. Both modes, both settings of the
+    cancellation flag, with and without an alias."""
+
+    def test_window_mode_is_the_pre_correction_condition(self) -> None:
+        sql = load_match_module("window").in_force_predicate(2024)
+        assert sql == ("policyEffectiveDate  <= '2024-12-31'\n"
+                       "      AND policyTerminationDate >= '2024-01-01'")
+
+    def test_window_mode_ignores_the_cancellation_flag(self) -> None:
+        """Window mode must reproduce pre-correction results under EVERY setting
+        of EXCLUDE_CANCELLED_AT_SNAPSHOT — otherwise the regression guarantee
+        depends on a flag that has nothing to do with it."""
+        on = load_match_module("window", exclude_cancelled=True).in_force_predicate(2023)
+        off = load_match_module("window", exclude_cancelled=False).in_force_predicate(2023)
+        assert on == off
+        assert "cancellation" not in on.lower()
+
+    def test_window_mode_with_alias(self) -> None:
+        sql = load_match_module("window").in_force_predicate(2024, alias="p")
+        assert sql == ("p.policyEffectiveDate  <= '2024-12-31'\n"
+                       "      AND p.policyTerminationDate >= '2024-01-01'")
+
+    def test_snapshot_mode_with_cancellation_clause(self) -> None:
+        sql = load_match_module("snapshot", "12-31", True).in_force_predicate(2024)
+        assert sql == ("policyEffectiveDate  <= DATE '2024-12-31'\n"
+                       "      AND policyTerminationDate  > DATE '2024-12-31'\n"
+                       "      AND (cancellationDateOfFloodPolicy IS NULL\n"
+                       "           OR cancellationDateOfFloodPolicy > DATE '2024-12-31')")
+
+    def test_snapshot_mode_without_cancellation_clause(self) -> None:
+        sql = load_match_module("snapshot", "12-31", False).in_force_predicate(2024)
+        assert sql == ("policyEffectiveDate  <= DATE '2024-12-31'\n"
+                       "      AND policyTerminationDate  > DATE '2024-12-31'")
+
+    def test_snapshot_mode_with_alias(self) -> None:
+        sql = load_match_module("snapshot", "12-31", True).in_force_predicate(2024, alias="p")
+        assert sql == ("p.policyEffectiveDate  <= DATE '2024-12-31'\n"
+                       "      AND p.policyTerminationDate  > DATE '2024-12-31'\n"
+                       "      AND (p.cancellationDateOfFloodPolicy IS NULL\n"
+                       "           OR p.cancellationDateOfFloodPolicy > DATE '2024-12-31')")
+
+    def test_snapshot_month_day_is_honoured(self) -> None:
+        module = load_match_module("snapshot", "08-31", False)
+        assert module.in_force_snapshot_date(2024) == "2024-08-31"
+        assert "DATE '2024-08-31'" in module.in_force_predicate(2024)
+
+    def test_counting_unit_label_states_the_definition(self) -> None:
+        window = load_match_module("window").counting_unit_label(2024)
+        assert "terms" in window.lower() and "2024" in window
+
+        excl = load_match_module("snapshot", "12-31", True).counting_unit_label(2024)
+        assert excl == ("policies in force at 2024-12-31, excluding records "
+                        "cancelled on or before that date")
+
+        incl = load_match_module("snapshot", "12-31", False).counting_unit_label(2024)
+        assert incl == ("policies in force at 2024-12-31, including records "
+                        "already cancelled on that date")
+
+
+@requires_nfip
+class TestPredicateRowCounts:
+    """Each generated variant, executed against nfip_sfh_analysis.parquet. The
+    expected counts are the measurements in output/tables/diagnostics/ produced
+    by 03b_counting_unit_diagnostic.py."""
+
+    @staticmethod
+    def _count(sql_predicate: str) -> int:
+        import duckdb
+        con = duckdb.connect()
+        try:
+            con.execute("SET memory_limit='3GB'")
+            con.execute("SET threads=2")
+            path = NFIP_ANALYSIS.replace("\\", "/")
+            return int(con.execute(
+                f"SELECT COUNT(*) FROM read_parquet('{path}') "
+                f"WHERE {sql_predicate}").fetchone()[0])
+        finally:
+            con.close()
+
+    @pytest.mark.parametrize("year", [2023, 2024])
+    def test_window_counts(self, year: int) -> None:
+        module = load_match_module("window")
+        expected = EXPECTED_RECORDS[("window", str(year), False)]
+        assert self._count(module.in_force_predicate(year)) == expected
+
+    @pytest.mark.parametrize(("year", "month_day", "exclude"), [
+        (2023, "12-31", False),
+        (2023, "12-31", True),
+        (2024, "12-31", False),
+        (2024, "12-31", True),
+        (2024, "06-30", False),
+        (2024, "08-31", False),
+    ])
+    def test_snapshot_counts(self, year: int, month_day: str, exclude: bool) -> None:
+        module = load_match_module("snapshot", month_day, exclude)
+        expected = EXPECTED_RECORDS[("snapshot", f"{year}-{month_day}", exclude)]
+        assert self._count(module.in_force_predicate(year)) == expected
+
+    def test_alias_does_not_change_the_selection(self) -> None:
+        """The alias is a formatting concern; it must never change which records
+        are selected."""
+        module = load_match_module("snapshot", "12-31", True)
+        plain = self._count(module.in_force_predicate(2024))
+        import duckdb
+        con = duckdb.connect()
+        try:
+            path = NFIP_ANALYSIS.replace("\\", "/")
+            aliased = int(con.execute(
+                f"SELECT COUNT(*) FROM read_parquet('{path}') p "
+                f"WHERE {module.in_force_predicate(2024, alias='p')}").fetchone()[0])
+        finally:
+            con.close()
+        assert plain == aliased == EXPECTED_RECORDS[("snapshot", "2024-12-31", True)]
+
+
+# =============================================================
+# TEST 1 — BACKWARDS COMPATIBILITY
+# =============================================================
+
+@requires_nfip
+@requires_baseline
+@requires_inputs
+class TestWindowModeReproducesBaseline:
+    """
+    The refactor moved one definition into one function. In window mode that
+    function returns the pre-correction condition, so every frozen artefact must
+    come back unchanged. Any difference here is a behaviour change introduced by
+    the refactor, not by the counting unit.
+    """
+
+    @pytest.mark.parametrize("rel", BASELINE_TABLES)
+    def test_table_reproduced_exactly(self, window_run: str, rel: str) -> None:
+        expected = pd.read_csv(os.path.join(BASELINE_DIR, rel))
+        actual = pd.read_csv(os.path.join(window_run, "output", rel))
+        assert_frames_identical(expected, actual, rel)
+
+    @pytest.mark.parametrize("name", BASELINE_PARQUETS)
+    def test_fiar_tract_reproduced_exactly(self, window_run: str, name: str) -> None:
+        expected = pd.read_parquet(os.path.join(BASELINE_DIR, "data", name))
+        actual = pd.read_parquet(os.path.join(window_run, "data", "processed", name))
+        # counting_unit is the one intended addition of the correction: a new
+        # column that DESCRIBES the counting unit, changing no value.
+        assert_frames_identical(expected, actual, name,
+                                allow_extra_columns=frozenset({"counting_unit"}))
+
+    @pytest.mark.parametrize("name", BASELINE_PARQUETS)
+    def test_counting_unit_column_present_and_self_describing(
+            self, window_run: str, name: str) -> None:
+        actual = pd.read_parquet(os.path.join(window_run, "data", "processed", name))
+        assert "counting_unit" in actual.columns
+        values = set(actual["counting_unit"].unique())
+        assert len(values) == 1, f"{name} carries {len(values)} counting units"
+        assert "terms" in values.pop().lower()
+
+    def test_manifest_records_the_counting_unit(self, window_run: str) -> None:
+        with open(os.path.join(window_run, "output", "tables", "sq1",
+                               "sq1_primary_manifest.json"), encoding="utf-8") as fh:
+            manifest = json.load(fh)
+        block = manifest["counting_unit"]
+        assert block["in_force_mode"] == "window"
+        assert block["snapshot_month_day"] == "12-31"
+        assert block["resolved_snapshot_date"]["2024"] == "2024-12-31"
+        assert "policyTerminationDate >= '2024-01-01'" in block["sql_predicate"]["2024"]
+
+    def test_nothing_was_written_into_the_repository(self, window_run: str) -> None:
+        """The isolated root is a different directory from the repository, so a
+        pipeline run under test cannot have touched output/ or data/."""
+        assert os.path.abspath(window_run) != os.path.abspath(REPO_ROOT)
+        assert not os.path.abspath(window_run).startswith(os.path.abspath(REPO_ROOT))
+
+
+# =============================================================
+# TEST 3 — DIRECTION OF CHANGE
+# =============================================================
+
+@requires_nfip
+@requires_inputs
+class TestSnapshotModeDirection:
+    """
+    DIRECTIONAL ONLY. These assertions must hold under the corrected definition
+    whatever the SQ1 estimates turn out to be. No exact snapshot-mode SQ1 value
+    is asserted anywhere: those are unseen results, and pinning them in a test
+    would silently convert a finding into an expectation.
+    """
+
+    def test_retained_policies_roughly_halve(self, snapshot_run: str) -> None:
+        snap = read_audit(snapshot_run).set_index("year")
+        base = pd.read_csv(os.path.join(
+            BASELINE_DIR, "tables/sq1/primary/01_sample_and_rr2_audit.csv")).set_index("year")
+        for year in (2023, 2024):
+            ratio = int(base.loc[year, "n_policies"]) / int(snap.loc[year, "n_policies"])
+            assert 1.9 <= ratio <= 2.2, (
+                f"{year}: window/snapshot retained-policy ratio {ratio:.3f} is outside "
+                "[1.9, 2.2] — the two-terms-per-household premise does not hold here")
+
+    def test_raw_in_force_ratio_is_about_two(self, snapshot_run: str) -> None:
+        counts = pd.read_csv(os.path.join(
+            snapshot_run, "data", "processed", "fiar_sample_counts.csv")).set_index("year")
+        for year, window_records in ((2023, EXPECTED_RECORDS[("window", "2023", False)]),
+                                     (2024, EXPECTED_RECORDS[("window", "2024", False)])):
+            ratio = window_records / int(counts.loc[year, "n_policies_raw"])
+            assert 1.9 <= ratio <= 2.2, (
+                f"{year}: raw window/snapshot record ratio {ratio:.3f} is outside [1.9, 2.2]")
+
+    @pytest.mark.parametrize("year", [2023, 2024])
+    def test_rr2_share_is_effectively_complete(self, snapshot_run: str, year: int) -> None:
+        """Under the snapshot definition the legacy-rated terms that expire early
+        in the year are no longer in the stock, so BOTH years should read as
+        effectively fully RR 2.0-rated."""
+        audit = read_audit(snapshot_run).set_index("year")
+        share = float(audit.loc[year, "share_policies_rr2"])
+        assert share >= 0.999, f"{year}: share_policies_rr2 = {share:.6f} < 0.999"
+
+    @pytest.mark.parametrize("year", [2023, 2024])
+    def test_tract_median_premium_rises(self, snapshot_run: str, year: int) -> None:
+        """Paired at tract level, so the comparison isolates the definition rather
+        than a change in which tracts are retained."""
+        snap = read_fiar_tract(snapshot_run, year)[["fips11", "median_premium"]]
+        base = pd.read_parquet(
+            os.path.join(BASELINE_DIR, "data", f"fiar_tract_{year}.parquet"),
+            columns=["fips11", "median_premium"])
+        paired = base.merge(snap, on="fips11", suffixes=("_window", "_snapshot"))
+        assert len(paired) > 0, f"{year}: no tracts present under both definitions"
+        med_window = float(paired["median_premium_window"].median())
+        med_snapshot = float(paired["median_premium_snapshot"].median())
+        assert med_snapshot > med_window, (
+            f"{year}: tract median premium did not rise "
+            f"({med_window:,.0f} -> {med_snapshot:,.0f})")
+
+    @pytest.mark.parametrize("year", [2023, 2024])
+    def test_counting_unit_is_recorded_as_a_snapshot(self, snapshot_run: str, year: int) -> None:
+        df = read_fiar_tract(snapshot_run, year)
+        values = set(df["counting_unit"].unique())
+        assert values == {f"policies in force at {year}-12-31, excluding records "
+                          "cancelled on or before that date"}
+
+    def test_sample_definition_states_the_counting_unit(self, snapshot_run: str) -> None:
+        bench = pd.read_csv(os.path.join(
+            snapshot_run, "output", "tables", "sq1", "primary",
+            "03_benchmark_comparison_2024.csv")).iloc[0]
+        sample = str(bench["project_sample"])
+        assert "point-in-time snapshot" in sample
+        assert "12-31" in sample
+
+    def test_manifest_records_the_snapshot(self, snapshot_run: str) -> None:
+        with open(os.path.join(snapshot_run, "output", "tables", "sq1",
+                               "sq1_primary_manifest.json"), encoding="utf-8") as fh:
+            manifest = json.load(fh)
+        block = manifest["counting_unit"]
+        assert block["in_force_mode"] == "snapshot"
+        assert block["exclude_cancelled_at_snapshot"] is True
+        assert block["resolved_snapshot_date"]["2024"] == "2024-12-31"
+        assert "cancellationDateOfFloodPolicy" in block["sql_predicate"]["2024"]

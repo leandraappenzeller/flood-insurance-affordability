@@ -32,8 +32,10 @@ OUTPUT
   data/processed/matched_tract_{YEAR}.parquet   the matched tract file, one row
                                                 per matched/rescued tract: NFIP
                                                 premium stats (mean/median), ACS
-                                                median_hh_income, and the 16
-                                                B19001 brackets — NO FIAR ratios
+                                                median_hh_income, the 16 B19001
+                                                brackets, and a counting_unit
+                                                column stating what one counted
+                                                record is — NO FIAR ratios
                                                 (09_SQ1_national.py adds those)
   data/processed/fiar_unmatched_tracts.csv      every dropped tract, labelled by
                                                 cause (territory / CT reorg /
@@ -91,6 +93,9 @@ from config import (
     RAW_DATA_DIR,
     PROCESSED_DATA_DIR,
     MIN_POLICIES_PER_TRACT,
+    IN_FORCE_MODE,
+    IN_FORCE_SNAPSHOT_MONTH_DAY,
+    EXCLUDE_CANCELLED_AT_SNAPSHOT,
 )
 
 import numpy as np
@@ -266,6 +271,88 @@ def print_attrition_report(
 
 
 # =============================================================
+# THE IN-FORCE DEFINITION  (one function, three call sites)
+# =============================================================
+# Before this existed the condition was spelled out by hand here and twice more
+# in 09_SQ1_national.py. Three copies of a definition are three things that can
+# drift apart, and the counting-unit correction had to change all of them at
+# once. Everything that asks "is this record in force in year Y" now asks here.
+
+def in_force_snapshot_date(year: int) -> str:
+    """The resolved snapshot date for *year*, e.g. '2024-12-31'. Meaningful in
+    snapshot mode only; returned in either mode so manifests can record what the
+    date WOULD be."""
+    return f"{year}-{IN_FORCE_SNAPSHOT_MONTH_DAY}"
+
+
+def in_force_predicate(year: int, alias: str = "") -> str:
+    """The single SQL definition of 'in force in year Y' for the whole project.
+
+    mode == "window":   every policy term overlapping calendar year Y. Counts policy
+                        TERMS, not policies: with annual terms a continuously insured
+                        household contributes two records. Retained only so that
+                        pre-correction results can be reproduced exactly.
+    mode == "snapshot": policies in force on IN_FORCE_SNAPSHOT_MONTH_DAY of year Y,
+                        optionally excluding records already cancelled on that date.
+
+    Parameters
+    ----------
+    year : int
+        Analysis year.
+    alias : str
+        Table alias to prefix every column with, for queries that join (the
+        aliased query in 09_SQ1_national.policy_level_premium_and_coverage uses
+        "p"). Empty string means unaliased columns.
+
+    Returns
+    -------
+    str
+        A SQL boolean expression, ready to follow WHERE. No trailing semicolon,
+        no leading WHERE.
+
+    Notes
+    -----
+    Window mode returns EXACTLY the condition the pipeline used before the
+    counting-unit correction, and ignores EXCLUDE_CANCELLED_AT_SNAPSHOT under
+    every setting. That is deliberate: bit-identical reproduction of the frozen
+    pre-correction results is the only reason window mode exists, and
+    tests/test_regression_counting_unit.py checks it.
+    """
+    p = f"{alias}." if alias else ""
+
+    if IN_FORCE_MODE == "window":
+        return (f"{p}policyEffectiveDate  <= '{year}-12-31'\n"
+                f"      AND {p}policyTerminationDate >= '{year}-01-01'")
+
+    d = in_force_snapshot_date(year)
+    predicate = (f"{p}policyEffectiveDate  <= DATE '{d}'\n"
+                 f"      AND {p}policyTerminationDate  > DATE '{d}'")
+    if EXCLUDE_CANCELLED_AT_SNAPSHOT:
+        predicate += (f"\n      AND ({p}cancellationDateOfFloodPolicy IS NULL\n"
+                      f"           OR {p}cancellationDateOfFloodPolicy > DATE '{d}')")
+    return predicate
+
+
+def counting_unit_label(year: int) -> str:
+    """A short, self-describing statement of what ONE retained record is, carried
+    into every artefact as the `counting_unit` column and into every manifest.
+
+    n_policies keeps its name because five downstream scripts read it; this
+    string is what stops the name from being read as a fact about the data."""
+    if IN_FORCE_MODE == "window":
+        return (f"policy terms overlapping calendar year {year} "
+                f"(effective <= {year}-12-31 and termination >= {year}-01-01); "
+                "counts TERMS, not policies — with annual terms a continuously "
+                "insured household contributes two records; regression mode only")
+    d = in_force_snapshot_date(year)
+    if EXCLUDE_CANCELLED_AT_SNAPSHOT:
+        return (f"policies in force at {d}, excluding records cancelled on or "
+                "before that date")
+    return (f"policies in force at {d}, including records already cancelled on "
+            "that date")
+
+
+# =============================================================
 # STEPS A + B — in-force filter and tract-level aggregation
 # =============================================================
 
@@ -279,9 +366,11 @@ def aggregate_year(
     Steps A and B: filter to policies in force during *year* and aggregate
     to census-tract level.
 
-    A policy is in force in year Y iff:
-        policyEffectiveDate <= 'Y-12-31' AND policyTerminationDate >= 'Y-01-01'
-    (same logic as the pre-filter in 00_nfip_data_load.py).
+    "In force in year Y" is defined by in_force_predicate() and by nothing
+    here — see that function for the two modes and for why the annual-window
+    mode counts policy terms rather than policies. The resulting frame carries a
+    `counting_unit` column stating, in words, what one counted record is, so a
+    tract aggregate can never be read under the wrong definition.
 
     Parameters
     ----------
@@ -302,8 +391,8 @@ def aggregate_year(
     pd.DataFrame
         One row per census tract with columns: fips11, state_fips,
         n_policies, mean_premium, median_premium, share_with_contents,
-        share_RR2, analysis_year. (propertyState is added later in
-        match_acs() via FIPS_TO_STATE_ABBR.)
+        share_RR2, analysis_year, counting_unit. (propertyState is added later
+        in match_acs() via FIPS_TO_STATE_ABBR.)
     """
     contents_filter = "AND totalContentsInsuranceCoverage = 0" if building_only else ""
     query = f"""
@@ -332,16 +421,20 @@ def aggregate_year(
                  THEN 1.0 ELSE 0.0 END) / COUNT(*)          AS share_RR2,
         {year}                                               AS analysis_year
     FROM read_parquet('{nfip_path}')
-    WHERE policyEffectiveDate  <= '{year}-12-31'
-      AND policyTerminationDate >= '{year}-01-01'
+    WHERE {in_force_predicate(year)}
       {contents_filter}
     GROUP BY censusTract
     ORDER BY censusTract
     """
     df = con.execute(query).df()
+    # What one counted record IS, carried with the counts rather than left to a
+    # docstring. n_policies is NOT renamed (10/11/12/13/09b read that name); this
+    # column is what carries the meaning downstream.
+    df["counting_unit"] = counting_unit_label(year)
     label = " (building-only)" if building_only else ""
     print(f"  Year {year}{label}: {len(df):,} tracts, "
-          f"{int(df['n_policies'].sum()):,} in-force policies")
+          f"{int(df['n_policies'].sum()):,} in-force records "
+          f"[{counting_unit_label(year)}]")
     return df
 
 
