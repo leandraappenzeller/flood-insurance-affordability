@@ -1,653 +1,803 @@
 """
-09b_SQ1_robustness.PY — SQ1 robustness battery for the national FIAR results
+09b_SQ1_ROBUSTNESS.PY — SQ1 robustness battery
 ============================================================================
-Robustness companion to 09_SQ1_national.py. Stress-tests the national FIAR
-distribution and the H1 benchmark comparison against alternative income
-vintages, subsamples, and the minimum-policies threshold. Kept separate from the
-headline SQ1 file so the main narrative stays clean.
+PURPOSE
+-------
+Determine whether the SQ1 conclusions produced by 09_SQ1_national.py remain
+materially stable under reasonable alternative definitions and sample choices.
+
+This file NEVER:
+  * redefines H1 or produces a second, competing H1 verdict;
+  * redefines the FIAR formulas or the weighted-quantile algorithm (it imports
+    the canonical ones from sq1_core.py, exactly as the primary analysis does);
+  * writes fiar_tract_{YEAR}.parquet or any primary SQ1 table;
+  * selects a preferred specification on the basis of its result;
+  * bundles several changed assumptions under a label implying only one changed.
+
+Every check states which SINGLE assumption it changes and which assumptions it
+holds constant, and compares its estimate directly against the corresponding
+primary estimate read from output/tables/sq1/primary/.
+
+ROBUSTNESS CHECKS
+-----------------
+  ROB1  income vintage
+        CHANGES: the income denominator, ACS 5-year -> ACS 1-year.
+        NATIONAL by default. ACS 1-year publishes no tract-level estimates, so
+        this necessarily operates on aggregate premium statistics rather than
+        on a tract distribution — stated explicitly, not glossed. Reference
+        income values live in data/reference/acs_income_reference.csv, not in
+        this source file.
+
+  ROB2  no-contents-coverage subsample
+        CHANGES: the sample, restricted to policies that did not purchase
+        contents coverage (totalContentsInsuranceCoverage == 0).
+        The observed premium is STILL total policyCost — the data carry no
+        separately identified building-premium component — so this does NOT
+        isolate a contents-premium amount. It was previously (and wrongly)
+        labelled "building-only premium".
+
+  ROB3  minimum-policy floor  (one factor at a time)
+        CHANGES: the minimum-policy floor only, 10 -> 25.
+        Everything else is held constant by re-running 07_ACSNFIPMatch.py's OWN
+        Step C and Step D functions: the same cross-year rescue, the same ACS
+        join, the same vintage crosswalk rescue, the same ACS vintage.
+        The previous implementation silently dropped both rescues as well, so
+        its estimate mixed three changed assumptions under a one-factor label.
+
+  ROB3b strict no-rescue sample  (reported separately, never as ROB3)
+        CHANGES: the rescue rules (no cross-year rescue, no vintage rescue),
+        at the PRIMARY floor of 10. Isolates the rescue rules on their own.
+
+  ROB4  vintage-crosswalk audit
+        Validates 07's "vintage" classification against the Census 2020<->2010
+        tract relationship file, and emits a TRACT-LEVEL diagnostic table with
+        a reason code and resolution status per tract. Any tract that cannot be
+        resolved triggers a manifest warning AND an exclusion sensitivity.
+
+  ROB5  upper-tail concentration
+        P90/P50 and P95/P50, reported SEPARATELY, each with its own county-block
+        bootstrap CI. Cross-year change is tested only on the BALANCED PANEL
+        (paired); the full-cross-section comparison is reported as DESCRIPTIVE
+        because its composition changes between years. Holm correction is
+        applied across the two ratios wherever a formal test is reported.
+        Upper-tail concentration is NOT part of H1.
+
+  ROB6  robustness summary — one row per check.
 
 INPUT
 -----
-  data/processed/fiar_tract_{YEAR}.parquet      (09_SQ1_national.py) — the FIAR
-                                                tract file (full sample)
-  data/processed/nfip_sfh_analysis.parquet      (03_) — re-aggregated for the
-                                                building-only / min-policies runs
-  data/processed/acs_analysis_{YEAR}.parquet    (06_) — income for the inline joins
-  hardcoded B19013 ACS 1-yr & 5-yr income constants (income-vintage robustness)
-  data/processed/fiar_unmatched_tracts.csv      (07_ACSNFIPMatch.py) — dropped tracts
-                                                by cause, for the ROB4 crosswalk check
-  data/raw/tab20_tract20_tract10_natl.txt       Census 2020<->2010 tract relationship
-                                                file (optional manual download; ROB4 is
-                                                skipped if absent)
+  output/tables/sq1/primary/*.csv               (09_SQ1_national.py) — required
+  data/processed/fiar_tract_{YEAR}.parquet      (09_SQ1_national.py)
+  data/processed/nfip_sfh_analysis.parquet      (03_nfip_filters_applied.py)
+  data/processed/acs_analysis_{YEAR}.parquet    (06_acs_filters_applied.py)
+  data/processed/fiar_unmatched_tracts.csv      (07_ACSNFIPMatch.py)
+  data/reference/acs_income_reference.csv       version-controlled ACS values
+  data/raw/tab20_tract20_tract10_natl.txt       Census relationship file (optional)
 
-OUTPUT
-------
-  data/processed/fiar_robustness_oneyear.csv          ACS 1-yr vs 5-yr income (ROB1)
-  data/processed/fiar_robustness_building_only.csv    building-only subsample (ROB2)
-  data/processed/fiar_robustness_min_policies.csv     min-policies threshold (ROB3)
-  data/processed/fiar_robustness_vintage_crosswalk.csv  vintage-tract ground-truth check (ROB4)
-  data/processed/fiar_concentration_full_sample.csv   full-sample concentration (ROB5)
+OUTPUT  (robustness directory ONLY)
+-----------------------------------
+  output/tables/sq1/robustness/
+      r01_income_vintage.csv
+      r02_no_contents_coverage_subsample.csv
+      r03_minimum_policy_floor.csv
+      r04_vintage_crosswalk_audit.csv
+      r04_vintage_crosswalk_tract_diagnostic.csv
+      r05_upper_tail_concentration.csv
+      r06_robustness_summary.csv
+  output/tables/sq1/sq1_robustness_manifest.json
+  output/logs/sq1_robustness.log
 
-ROBUSTNESS CHECKS  (ROB1-3 migrated from the old monolithic 07_fiar.py;
-                    ROB4 migrated from the former diag_vintage_crosswalk_check.py;
-                    ROB5 migrated from 09_SQ1_national.py's dispersion/concentration work)
-------------------------------------------------------------------------------
-  ROB1  run_robustness_oneyear()
-        ACS 1-year vs 5-year income denominator at national + state level. ACS
-        1-year has no tract-level data, so this operates on aggregate premium
-        statistics only, using hardcoded B19013 constants; emits a CBO/Choi
-        benchmark comparison table.
-  ROB2  compute_building_only_robustness()
-        Building-only subsample (totalContentsInsuranceCoverage == 0): re-runs the
-        aggregation + a simple ACS join, compares FIAR_median/FIAR_mean to the full
-        sample. Descriptive only (the subsample is non-representative by construction).
-  ROB3  compute_min_policies_robustness()
-        Stricter minimum-policies threshold (25 per tract, CBO 2017 analog) vs the
-        main threshold (config MIN_POLICIES_PER_TRACT); isolates threshold sensitivity
-        (no cross-year or crosswalk rescue).
-  ROB4  run_vintage_crosswalk_check()
-        Validates 07_ACSNFIPMatch.py's "vintage" unmatched-tract classification
-        against the Census Bureau's 2020<->2010 tract relationship file (ground
-        truth): confirms each vintage code is a genuinely retired 2010 code, flags
-        any that are actually still-valid 2020 tracts, and reports the successor-tract
-        fan-out. Optional (skipped if the crosswalk file is absent).
-  ROB5  run_concentration_robustness()
-        Policy-weighted P90/P50 & P95/P50 concentration ratios in the FULL national
-        cross-section (all retained tracts each year, NOT the balanced panel), with
-        bootstrap CIs per year plus an unpaired cross-year change test. Composition-
-        unrestricted complement to 09's balanced-panel dispersion (Step 3), and a
-        full-year extension of 09's Step 4 upper-tail concentration (Step 4 reports
-        the headline year only). Migrated from 09_SQ1_national.py.
-
-NOTE ON FL/AZ
--------------
-SQ1 is national. The only place a state appears here is ROB1's state-level arm,
-which uses FL and AZ purely as ILLUSTRATIVE states to show the income-vintage
-(1-yr vs 5-yr) sensitivity — it is a robustness of the income denominator, not an
-FL/AZ analysis (that is SQ3, 11_SQ3_statecomparison.py). Set ROBUSTNESS_STATES = [] to
-drop the state arm entirely and keep ROB1 national-only.
-
-CROSS-FILE REUSE
-----------------
-aggregate_year (the NFIP in-force tract aggregation, Steps A+B) is imported from
-07_ACSNFIPMatch.py, and policy_weighted_quantiles from 09_SQ1_national.py, via
-importlib (their module names start with a digit, so a plain import is not
-possible). This keeps a single definition of each rather than duplicating them.
-Run order: 07 → 09 → 09b.
+RUN ORDER
+---------
+  python src/09_SQ1_national.py       (must succeed first)
+  python src/09b_SQ1_robustness.py    [--report-mode summary|full|debug]
 """
 
 # =============================================================
 # IMPORTS
 # =============================================================
-import sys
-import os
+import argparse
+import contextlib
 import importlib.util
+import io
+import json
+import os
+import sys
+import time
+from datetime import datetime, timezone
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+
 from config import (
     YEARS,
     PROCESSED_DATA_DIR,
     RAW_DATA_DIR,
     MIN_POLICIES_PER_TRACT,
+    IN_FORCE_MODE,
+    IN_FORCE_SNAPSHOT_MONTH_DAY,
+    EXCLUDE_CANCELLED_AT_SNAPSHOT,
 )
 
 import numpy as np
 import pandas as pd
 import duckdb
 
-# --- reuse shared functions from the numbered sibling scripts (importlib, since
-#     "07_ACSNFIPMatch" / "09_SQ1_national" are not valid import identifiers) ---
+import sq1_core as core
+
+# --- reuse the matching stage from 07 (importlib: "07_ACSNFIPMatch" is not a
+#     valid import identifier). ROB3 calls 07's OWN Step C/D functions so its
+#     one-factor claim is structural rather than a promise in a docstring. ---
 _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
 def _load_sibling(filename: str, alias: str):
-    """Import a numbered sibling module by file path and return the module."""
+    """Import a numbered sibling module by file path. 07 guards its main() so
+    this executes no analysis, prints nothing and writes nothing."""
     spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC_DIR, filename))
     mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    spec.loader.exec_module(mod)                                # type: ignore[union-attr]
     return mod
 
 
 _MATCH = _load_sibling("07_ACSNFIPMatch.py", "_acsnfip_match")
-_SQ1   = _load_sibling("09_SQ1_national.py", "_sq1_national")
-aggregate_year            = _MATCH.aggregate_year
-policy_weighted_quantiles = _SQ1.policy_weighted_quantiles
 
 # =============================================================
 # CONSTANTS
 # =============================================================
-# Literature benchmarks (same values/sources as 09_SQ1_national.py) — reported in
-# the robustness tables for reference, not recomputed.
-CBO_BENCHMARK:  float = 0.008   # CBO (2017), p. 21
-CHOI_BENCHMARK: float = 0.010   # Choi et al. (2024); aggregation unclear
+ANALYSIS_NAME: str = "SQ1 robustness — stability of the national FIAR results"
 
-# Bootstrap seed for ROB5. Same value as 09_SQ1_national.py::RANDOM_SEED so the
-# concentration CIs are reproducible and directly comparable across the two files.
-RANDOM_SEED: int = 42
+PRIMARY_YEAR: int = max(YEARS)
+CONTEXT_YEAR: int = min(YEARS)
 
-# Stricter minimum-policies threshold for ROB3 (CBO 2017 analog).
-ROBUSTNESS3_MIN_POLICIES: int = 25
+RANDOM_SEED: int = 42                 # same stream design as the primary analysis
+N_BOOT: int = 2_000
+BOOTSTRAP_UNIT: str = "county (complete 5-digit FIPS blocks)"
+MIN_VALID_DRAW_SHARE: float = 0.99
 
-# States shown in ROB1's state-level arm — ILLUSTRATIVE income-vintage sensitivity,
-# not an FL/AZ analysis (see module docstring). Set to [] for national-only ROB1.
-ROBUSTNESS_STATES: list[str] = ["FL", "AZ"]
+ROB3_MIN_POLICIES: int = 25           # [~] the stricter floor ROB3 tests
 
-# Filenames (relative to PROCESSED_DATA_DIR)
-NFIP_ANALYSIS_FILENAME = "nfip_sfh_analysis.parquet"
+# ROB1 geographies. NATIONAL ONLY by default: SQ1 is a national question and
+# state comparisons belong to SQ3 (11_SQ3_statecomparison.py). Add an
+# abbreviation here only with a documented reason.
+ROB1_GEOGRAPHIES: list[str] = ["National"]
+
+# A robustness estimate is called "stable" when it stays within this relative
+# distance of the primary estimate AND does not change the benchmark reading.
+# Fixed in advance so no check can be declared stable after seeing its result.
+STABILITY_TOLERANCE_REL: float = 0.10   # 10% of the primary estimate
+
+# Every sample-based check (ROB2, ROB3, ROB3b) reports the mean-premium ratio
+# alongside the CBO analog, under the SAME aggregation. Those columns exist for
+# one consumer: 09d_benchmarkappendix.py, which organises them into its appendix
+# robustness synthesis. They are computed HERE, never in 09d, so the appendix
+# never re-runs a robustness check. The column self-describes so the appendix
+# cannot silently attach it to the wrong estimand.
+FIAR_MEAN_ANALOG_DEFINITION: str = (
+    "equally-weighted median across retained tracts of "
+    "FIAR_mean = tract mean premium / tract median household income")
+
+# --- inputs ---
+NFIP_ANALYSIS_FILENAME     = "nfip_sfh_analysis.parquet"
 ACS_ANALYSIS_FILENAME_TMPL = "acs_analysis_{year}.parquet"
-FIAR_TRACT_FILENAME_TMPL = "fiar_tract_{year}.parquet"
-FIAR_ROBUSTNESS_FILENAME = "fiar_robustness_oneyear.csv"
-FIAR_BUILDING_ONLY_FILENAME = "fiar_robustness_building_only.csv"
-FIAR_ROBUSTNESS_MINPOL_FILENAME = "fiar_robustness_min_policies.csv"
-FIAR_ROBUSTNESS_VINTAGE_FILENAME = "fiar_robustness_vintage_crosswalk.csv"   # ROB4
-FIAR_CONCENTRATION_FULL_FILENAME = "fiar_concentration_full_sample.csv"      # ROB5
+ACS_RAW_INCOME_TMPL        = "acs_B19013_{year}.parquet"
+FIAR_TRACT_FILENAME_TMPL   = "fiar_tract_{year}.parquet"
+UNMATCHED_TRACTS_FILENAME  = "fiar_unmatched_tracts.csv"
+CROSSWALK_FILENAME         = "tab20_tract20_tract10_natl.txt"
+CROSSWALK_SOURCE_URL       = ("https://www2.census.gov/geo/docs/maps-data/data/rel2020/"
+                              "tract/tab20_tract20_tract10_natl.txt")
+ACS_REFERENCE_PATH         = os.path.join("data", "reference", "acs_income_reference.csv")
 
-# ROB4 — vintage-tract crosswalk ground-truth check inputs.
-UNMATCHED_TRACTS_FILENAME = "fiar_unmatched_tracts.csv"          # from 07_ACSNFIPMatch.py
-CROSSWALK_FILENAME = "tab20_tract20_tract10_natl.txt"           # relative to RAW_DATA_DIR
-CROSSWALK_SOURCE_URL = (                                        # optional manual download
-    "https://www2.census.gov/geo/docs/maps-data/data/rel2020/tract/"
-    "tab20_tract20_tract10_natl.txt"
-)
+# --- primary inputs this file VALIDATES and READS but never writes ---
+SQ1_TABLE_ROOT   = os.path.join("output", "tables", "sq1")
+PRIMARY_DIR      = os.path.join(SQ1_TABLE_ROOT, "primary")
+ROBUSTNESS_DIR   = os.path.join(SQ1_TABLE_ROOT, "robustness")
+ROB_MANIFEST     = os.path.join(SQ1_TABLE_ROOT, "sq1_robustness_manifest.json")
+LOG_PATH         = os.path.join("output", "logs", "sq1_robustness.log")
 
-# B19013_001E median household income (USD) — Census Bureau published values.
-# Source: Census Data API (api.census.gov/data/{year}/acs/{dataset}), queried 2026-06-16.
-# 5-year vintages: 2023 = ACS 2019–2023; 2024 = ACS 2020–2024.
-# 1-year vintages: single-year estimates (≥ 65,000 population geographies only).
-# Keys: "National", then 2-letter state abbreviations for all 50 states + DC.
-# [~] to add a state to ROB1, add its entry here then add the abbr to ROBUSTNESS_STATES.
-_ACS_MEDIAN_INCOME: dict[str, dict[int, dict[str, float]]] = {
-    "National": {2023: {"acs5":  78_538, "acs1":  77_719}, 2024: {"acs5":  80_734, "acs1":  81_604}},
-    "AK": {2023: {"acs5":  89_336, "acs1":  86_631}, 2024: {"acs5":  92_788, "acs1":  95_665}},
-    "AL": {2023: {"acs5":  62_027, "acs1":  62_212}, 2024: {"acs5":  63_999, "acs1":  66_659}},
-    "AR": {2023: {"acs5":  58_773, "acs1":  58_700}, 2024: {"acs5":  60_773, "acs1":  62_106}},
-    "AZ": {2023: {"acs5":  76_872, "acs1":  77_315}, 2024: {"acs5":  79_964, "acs1":  81_486}},
-    "CA": {2023: {"acs5":  96_334, "acs1":  95_521}, 2024: {"acs5":  99_122, "acs1": 100_149}},
-    "CO": {2023: {"acs5":  92_470, "acs1":  92_911}, 2024: {"acs5":  95_470, "acs1":  97_113}},
-    "CT": {2023: {"acs5":  93_760, "acs1":  91_665}, 2024: {"acs5":  95_781, "acs1":  96_049}},
-    "DC": {2023: {"acs5": 106_287, "acs1": 108_210}, 2024: {"acs5": 109_870, "acs1": 109_707}},
-    "DE": {2023: {"acs5":  82_855, "acs1":  81_361}, 2024: {"acs5":  84_954, "acs1":  87_534}},
-    "FL": {2023: {"acs5":  71_711, "acs1":  73_311}, 2024: {"acs5":  74_568, "acs1":  77_735}},
-    "GA": {2023: {"acs5":  74_664, "acs1":  74_632}, 2024: {"acs5":  77_353, "acs1":  79_991}},
-    "HI": {2023: {"acs5":  98_317, "acs1":  95_322}, 2024: {"acs5": 100_389, "acs1": 100_745}},
-    "IA": {2023: {"acs5":  73_147, "acs1":  71_433}, 2024: {"acs5":  75_059, "acs1":  75_501}},
-    "ID": {2023: {"acs5":  74_636, "acs1":  74_942}, 2024: {"acs5":  77_800, "acs1":  81_166}},
-    "IL": {2023: {"acs5":  81_702, "acs1":  80_306}, 2024: {"acs5":  83_390, "acs1":  83_211}},
-    "IN": {2023: {"acs5":  70_051, "acs1":  69_477}, 2024: {"acs5":  71_957, "acs1":  71_959}},
-    "KS": {2023: {"acs5":  72_639, "acs1":  70_333}, 2024: {"acs5":  74_275, "acs1":  75_514}},
-    "KY": {2023: {"acs5":  62_417, "acs1":  61_118}, 2024: {"acs5":  63_726, "acs1":  64_526}},
-    "LA": {2023: {"acs5":  60_023, "acs1":  58_229}, 2024: {"acs5":  60_756, "acs1":  60_986}},
-    "MA": {2023: {"acs5": 101_341, "acs1":  99_858}, 2024: {"acs5": 103_960, "acs1": 104_828}},
-    "MD": {2023: {"acs5": 101_652, "acs1":  98_678}, 2024: {"acs5": 103_678, "acs1": 102_905}},
-    "ME": {2023: {"acs5":  71_773, "acs1":  73_733}, 2024: {"acs5":  74_733, "acs1":  76_442}},
-    "MI": {2023: {"acs5":  71_149, "acs1":  69_183}, 2024: {"acs5":  72_875, "acs1":  72_389}},
-    "MN": {2023: {"acs5":  87_556, "acs1":  85_086}, 2024: {"acs5":  89_062, "acs1":  87_117}},
-    "MO": {2023: {"acs5":  68_920, "acs1":  68_545}, 2024: {"acs5":  70_702, "acs1":  71_589}},
-    "MS": {2023: {"acs5":  54_915, "acs1":  54_203}, 2024: {"acs5":  56_447, "acs1":  59_127}},
-    "MT": {2023: {"acs5":  69_922, "acs1":  70_804}, 2024: {"acs5":  72_509, "acs1":  75_340}},
-    "NC": {2023: {"acs5":  69_904, "acs1":  70_804}, 2024: {"acs5":  72_388, "acs1":  73_958}},
-    "ND": {2023: {"acs5":  75_949, "acs1":  76_525}, 2024: {"acs5":  76_657, "acs1":  77_871}},
-    "NE": {2023: {"acs5":  74_985, "acs1":  74_590}, 2024: {"acs5":  76_475, "acs1":  76_376}},
-    "NH": {2023: {"acs5":  95_628, "acs1":  96_838}, 2024: {"acs5":  99_031, "acs1":  99_782}},
-    "NJ": {2023: {"acs5": 101_050, "acs1":  99_781}, 2024: {"acs5": 103_556, "acs1": 104_294}},
-    "NM": {2023: {"acs5":  62_125, "acs1":  62_268}, 2024: {"acs5":  64_059, "acs1":  67_816}},
-    "NV": {2023: {"acs5":  75_561, "acs1":  76_364}, 2024: {"acs5":  78_260, "acs1":  81_134}},
-    "NY": {2023: {"acs5":  84_578, "acs1":  82_095}, 2024: {"acs5":  85_974, "acs1":  85_820}},
-    "OH": {2023: {"acs5":  69_680, "acs1":  67_769}, 2024: {"acs5":  71_389, "acs1":  72_212}},
-    "OK": {2023: {"acs5":  63_603, "acs1":  62_138}, 2024: {"acs5":  65_039, "acs1":  66_148}},
-    "OR": {2023: {"acs5":  80_426, "acs1":  80_160}, 2024: {"acs5":  83_011, "acs1":  85_220}},
-    "PA": {2023: {"acs5":  76_081, "acs1":  73_824}, 2024: {"acs5":  77_971, "acs1":  77_545}},
-    "RI": {2023: {"acs5":  86_372, "acs1":  84_972}, 2024: {"acs5":  87_796, "acs1":  83_504}},
-    "SC": {2023: {"acs5":  66_818, "acs1":  67_804}, 2024: {"acs5":  69_324, "acs1":  72_350}},
-    "SD": {2023: {"acs5":  72_421, "acs1":  71_810}, 2024: {"acs5":  75_081, "acs1":  76_881}},
-    "TN": {2023: {"acs5":  67_097, "acs1":  67_631}, 2024: {"acs5":  69_595, "acs1":  71_997}},
-    "TX": {2023: {"acs5":  76_292, "acs1":  75_780}, 2024: {"acs5":  78_476, "acs1":  79_721}},
-    "UT": {2023: {"acs5":  91_750, "acs1":  93_421}, 2024: {"acs5":  95_166, "acs1":  96_658}},
-    "VA": {2023: {"acs5":  90_974, "acs1":  89_931}, 2024: {"acs5":  93_170, "acs1":  92_090}},
-    "VT": {2023: {"acs5":  78_024, "acs1":  81_211}, 2024: {"acs5":  81_203, "acs1":  82_730}},
-    "WA": {2023: {"acs5":  94_952, "acs1":  94_605}, 2024: {"acs5":  98_141, "acs1":  99_389}},
-    "WI": {2023: {"acs5":  75_670, "acs1":  74_631}, 2024: {"acs5":  77_485, "acs1":  77_488}},
-    "WV": {2023: {"acs5":  57_917, "acs1":  55_948}, 2024: {"acs5":  59_608, "acs1":  60_798}},
-    "WY": {2023: {"acs5":  74_815, "acs1":  72_415}, 2024: {"acs5":  76_176, "acs1":  75_532}},
-}
+PRIMARY_AUDIT       = "01_sample_and_rr2_audit.csv"
+PRIMARY_DISTRIB     = f"02_fiar_distribution_{PRIMARY_YEAR}.csv"
+PRIMARY_BENCHMARK   = f"03_benchmark_comparison_{PRIMARY_YEAR}.csv"
+PRIMARY_H1          = f"04_h1_summary_{PRIMARY_YEAR}.csv"
+PRIMARY_PERCENTILES = "06_fiar_percentiles_by_year.csv"
+REQUIRED_PRIMARY = [PRIMARY_AUDIT, PRIMARY_DISTRIB, PRIMARY_BENCHMARK,
+                    PRIMARY_H1, PRIMARY_PERCENTILES]
+
+# --- outputs (robustness directory only) ---
+OUT_R01 = "r01_income_vintage.csv"
+OUT_R02 = "r02_no_contents_coverage_subsample.csv"
+OUT_R03 = "r03_minimum_policy_floor.csv"
+OUT_R04 = "r04_vintage_crosswalk_audit.csv"
+OUT_R04_TRACT = "r04_vintage_crosswalk_tract_diagnostic.csv"
+OUT_R05 = "r05_upper_tail_concentration.csv"
+OUT_R06 = "r06_robustness_summary.csv"
+
+REPORT_MODES = ("summary", "full", "debug")
+
+
+class _Tee:
+    """Duplicate stdout to output/logs/sq1_robustness.log."""
+
+    def __init__(self, stream, path: str) -> None:
+        self._stream = stream
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        self._fh = open(path, "w", encoding="utf-8")
+
+    def write(self, data: str) -> int:
+        self._stream.write(data)
+        self._fh.write(data)
+        return len(data)
+
+    def flush(self) -> None:
+        self._stream.flush()
+        self._fh.flush()
+
+    def close(self) -> None:
+        self._fh.close()
 
 
 # =============================================================
-# ROBUSTNESS 1 — 1-year ACS income denominator
+# PRIMARY-INPUT VALIDATION AND PROTECTION
 # =============================================================
 
-def run_robustness_oneyear(
+def load_and_validate_primary(base_dir: str) -> dict[str, object]:
+    """
+    Read and validate every primary artefact this battery compares against, and
+    record a SHA-256 for each so the end of the run can prove none of them was
+    modified. Missing or malformed primary input is a hard failure: a robustness
+    battery with nothing to compare against has no meaning.
+    """
+    primary_dir = os.path.join(base_dir, PRIMARY_DIR)
+    missing = [f for f in REQUIRED_PRIMARY
+               if not os.path.exists(os.path.join(primary_dir, f))]
+    if missing:
+        raise FileNotFoundError(
+            f"Missing primary SQ1 output(s) {missing} in {PRIMARY_DIR}. "
+            "Run `python src/09_SQ1_national.py` before this script.")
+
+    tables = {name: pd.read_csv(os.path.join(primary_dir, name)) for name in REQUIRED_PRIMARY}
+    hashes = {name: core.sha256_file(os.path.join(primary_dir, name)) for name in REQUIRED_PRIMARY}
+
+    bench = tables[PRIMARY_BENCHMARK]
+    for required_col in ("benchmark_id", "estimate", "ci_low", "ci_high",
+                         "comparability_status", "h1_verdict_this_benchmark"):
+        if required_col not in bench.columns:
+            raise ValueError(
+                f"{PRIMARY_BENCHMARK} has no {required_col!r} column — the primary "
+                "output does not match the schema this robustness battery expects.")
+    # CBO is the only benchmark of the primary analysis (the mean-premium
+    # literature comparison moved to output/tables/sq1/appendix/ on 2026-07-27).
+    # A second row here would mean the primary table had regained a competing
+    # benchmark, which this battery must not silently compare against.
+    if set(bench["benchmark_id"]) != {"CBO"}:
+        raise ValueError(
+            f"{PRIMARY_BENCHMARK} must carry exactly one benchmark row (CBO); "
+            f"found {sorted(set(bench['benchmark_id']))}.")
+
+    return {"tables": tables, "hashes": hashes, "dir": primary_dir}
+
+
+def assert_counting_unit_matches_config(df_fiar_by_year: dict[int, pd.DataFrame]) -> str:
+    """
+    Fail loudly unless every fiar_tract file was produced under the counting unit
+    this run is configured for.
+
+    A robustness estimate is only comparable with a primary estimate if both
+    count the same thing. ROB2 and ROB3 re-aggregate the raw policy rows through
+    07's own aggregate_year, i.e. under the CURRENT config, while the primary
+    frames come off disk from a previous 09 run. If the config changed in between,
+    every "relative difference" in this battery would be a difference of
+    definition wearing the label of a difference of assumption. That failure is
+    silent and the numbers look plausible, which is exactly why it is checked
+    rather than trusted.
+
+    Returns the single counting-unit string, for the manifest and the ROB3 rows.
+    """
+    expected = {year: _MATCH.counting_unit_label(year) for year in df_fiar_by_year}
+    for year, df in df_fiar_by_year.items():
+        if "counting_unit" not in df.columns:
+            raise ValueError(
+                f"fiar_tract_{year}.parquet carries no counting_unit column: it was "
+                "produced by a pre-correction 09_SQ1_national.py. Re-run 07 and 09 "
+                "before this battery, so the counting unit of the primary sample is "
+                "recorded rather than assumed.")
+        found = set(df["counting_unit"].dropna().unique())
+        if found != {expected[year]}:
+            raise ValueError(
+                f"COUNTING-UNIT MISMATCH for {year}: fiar_tract_{year}.parquet was "
+                f"produced under {sorted(found)}, but this run is configured for "
+                f"{expected[year]!r} (IN_FORCE_MODE={IN_FORCE_MODE!r}, "
+                f"IN_FORCE_SNAPSHOT_MONTH_DAY={IN_FORCE_SNAPSHOT_MONTH_DAY!r}, "
+                f"EXCLUDE_CANCELLED_AT_SNAPSHOT={EXCLUDE_CANCELLED_AT_SNAPSHOT!r}). "
+                "Re-run 07 and 09 under the current config; a robustness result must "
+                "never be compared against a primary result counted differently.")
+    return expected[PRIMARY_YEAR]
+
+
+def assert_primary_unchanged(primary: dict[str, object]) -> None:
+    """Re-hash every primary artefact and fail loudly on any difference. Called
+    at the end of the run; this is the mechanical guarantee that 09b did not
+    touch a primary output."""
+    primary_dir = str(primary["dir"])
+    before: dict[str, str] = primary["hashes"]        # type: ignore[assignment]
+    for name, digest in before.items():
+        now = core.sha256_file(os.path.join(primary_dir, name))
+        if now != digest:
+            raise RuntimeError(
+                f"PRIMARY OUTPUT MODIFIED: {name} changed during the robustness run "
+                f"({digest[:12]} -> {now[:12]}). 09b must never write a primary output.")
+
+
+def assert_robustness_only(written: list[str]) -> None:
+    """Every path this run wrote must sit under the robustness directory (plus
+    the robustness manifest and log). Fails loudly otherwise."""
+    allowed_prefixes = (
+        ROBUSTNESS_DIR.replace(os.sep, "/"),
+        ROB_MANIFEST.replace(os.sep, "/"),
+        LOG_PATH.replace(os.sep, "/"),
+    )
+    stray = [p for p in written if not p.startswith(allowed_prefixes)]
+    if stray:
+        raise RuntimeError(
+            f"Robustness run wrote outside the robustness directory: {stray}")
+
+
+def primary_estimate(primary: dict[str, object], benchmark_id: str) -> dict[str, float]:
+    """The primary point estimate and interval for one benchmark, read from
+    03_benchmark_comparison — never recomputed here."""
+    bench: pd.DataFrame = primary["tables"][PRIMARY_BENCHMARK]        # type: ignore[index]
+    r = bench[bench["benchmark_id"] == benchmark_id].iloc[0]
+    return {
+        "estimate": float(r["estimate"]),
+        "ci_low": float(r["ci_low"]),
+        "ci_high": float(r["ci_high"]),
+        "benchmark_value": float(r["benchmark_value"]),
+        "n_tracts": int(r["n_tracts"]),
+        "n_policies": int(r["n_policies"]),
+        "benchmark_inside_ci": bool(r["benchmark_inside_ci"]),
+    }
+
+
+def primary_distribution_stat(primary: dict[str, object], weighting: str,
+                              statistic: str,
+                              definition: str = core.FIAR_DEF_CBO) -> float:
+    """One statistic from the primary distribution table 02."""
+    dist: pd.DataFrame = primary["tables"][PRIMARY_DISTRIB]           # type: ignore[index]
+    sel = dist[(dist["fiar_definition"] == definition)
+               & (dist["weighting"] == weighting)
+               & (dist["statistic"] == statistic)]
+    if sel.empty:
+        return float("nan")
+    return float(sel.iloc[0]["estimate"])
+
+
+# =============================================================
+# SHARED HELPERS
+# =============================================================
+
+def equal_weighted_median(values: np.ndarray) -> float:
+    """The benchmark-aligned aggregate — identical to the primary analysis's,
+    because both call the same canonical weighted-quantile function."""
+    return core.weighted_quantiles(values, core.equal_weights(len(values)), [50])[0]
+
+
+def concentration_ratios(values: np.ndarray, weights: np.ndarray) -> tuple[float, float]:
+    """(P90/P50, P95/P50) under the given weights."""
+    p50, p90, p95 = core.weighted_quantiles(values, weights, [50, 90, 95])
+    if not p50:
+        return (float("nan"), float("nan"))
+    return (p90 / p50, p95 / p50)
+
+
+def holm_adjust(pvalues: list[float]) -> list[float]:
+    """
+    Holm-Bonferroni step-down adjustment, monotone and capped at 1.
+
+    Applied across the two upper-tail ratios wherever ROB5 reports a formal
+    test, so testing both P90/P50 and P95/P50 cannot inflate the family-wise
+    error rate. (The previous implementation instead stored the MINIMUM of the
+    two raw p-values as a single overall p-value, which is not a valid p-value
+    for either ratio or for their conjunction.)
+    """
+    m = len(pvalues)
+    order = sorted(range(m), key=lambda i: (np.inf if not np.isfinite(pvalues[i]) else pvalues[i]))
+    out = [float("nan")] * m
+    running = 0.0
+    for rank, i in enumerate(order):
+        p = pvalues[i]
+        if not np.isfinite(p):
+            continue
+        adj = min(1.0, (m - rank) * p)
+        running = max(running, adj)          # enforce monotonicity
+        out[i] = running
+    return out
+
+
+def compare_to_primary(
+    primary_value: float,
+    robust_value: float,
+    tolerance: float = STABILITY_TOLERANCE_REL,
+) -> tuple[float, float, bool]:
+    """(absolute difference, relative difference in %, within tolerance)."""
+    if not (np.isfinite(primary_value) and np.isfinite(robust_value)):
+        return (float("nan"), float("nan"), False)
+    abs_d = robust_value - primary_value
+    rel_d = 100.0 * abs_d / primary_value if primary_value else float("nan")
+    return (abs_d, rel_d, bool(np.isfinite(rel_d) and abs(rel_d) <= 100 * tolerance))
+
+
+# =============================================================
+# ROB1 — INCOME VINTAGE (ACS 5-year vs ACS 1-year)
+# =============================================================
+
+def load_acs_reference(base_dir: str) -> pd.DataFrame:
+    """
+    Read the version-controlled ACS reference table and validate that it covers
+    every year and geography ROB1 needs BEFORE any calculation runs, so a
+    missing vintage fails as a clear message rather than a KeyError mid-loop.
+    """
+    path = os.path.join(base_dir, ACS_REFERENCE_PATH)
+    if not os.path.exists(path):
+        raise FileNotFoundError(
+            f"Missing {ACS_REFERENCE_PATH}. ROB1's reference income values are "
+            "version-controlled in that file, not hardcoded in this script.")
+    df = pd.read_csv(path)
+    needed_cols = {"geography", "year", "acs_product", "variable", "value_usd",
+                   "source", "retrieval_date"}
+    missing_cols = needed_cols - set(df.columns)
+    if missing_cols:
+        raise ValueError(f"{ACS_REFERENCE_PATH} is missing column(s) {sorted(missing_cols)}")
+
+    for geo in ROB1_GEOGRAPHIES:
+        for year in YEARS:
+            for product in ("ACS 5-year", "ACS 1-year"):
+                sel = df[(df["geography"] == geo) & (df["year"] == year)
+                         & (df["acs_product"] == product)]
+                if sel.empty:
+                    raise ValueError(
+                        f"{ACS_REFERENCE_PATH} has no {product} value for "
+                        f"{geo} {year}; ROB1 cannot run.")
+                if float(sel.iloc[0]["value_usd"]) <= 0:
+                    raise ValueError(
+                        f"{ACS_REFERENCE_PATH}: non-positive income for {geo} {year} {product}")
+    return df
+
+
+def run_rob1_income_vintage(
     df_fiar_by_year: dict[int, pd.DataFrame],
+    df_reference: pd.DataFrame,
 ) -> pd.DataFrame:
     """
-    Robustness 1: compare FIAR computed with 5-year vs. 1-year ACS income denominator
-    at national and state level (states controlled by ROBUSTNESS_STATES).
+    ROB1 — CHANGES: the income denominator (ACS 5-year -> ACS 1-year).
+           HOLDS CONSTANT: the sample, the premium definition, the policy floor,
+           the rescue rules, the FIAR formulas.
 
-    National/state-level computations only — ACS 1-year has no tract-level data.
-
-    Parameters
-    ----------
-    df_fiar_by_year : dict[int, pd.DataFrame]
-        Mapping year → tract-level FIAR DataFrame (fiar_tract_{year}.parquet).
-
-    Returns
-    -------
-    pd.DataFrame
-        Comparison table for fiar_robustness_oneyear.csv.
+    STRUCTURAL LIMITATION, stated rather than glossed: the ACS 1-year product
+    publishes estimates only for geographies of 65,000+ population and therefore
+    has NO tract-level data at all. A tract-level FIAR distribution simply cannot
+    be reproduced on a 1-year denominator. This check is consequently an
+    aggregate-level comparison — national mean premium over a national median
+    income — and it is NOT comparable to the tract-distribution statistics in
+    the primary table. Its role is to bound how much the denominator vintage
+    could move a burden ratio, not to restate the primary result.
     """
-    print("\n--- ROBUSTNESS 1: 1-YEAR ACS INCOME ---")
-    print("  Note: all metrics in this section are national/state-level only.")
-    print("  ACS 1-year does not provide tract-level data.")
-
-    rows = []
-    geographies: list[tuple[str, str]] = [("National", "national")]
-    for state_abbr in ROBUSTNESS_STATES:
-        geographies.append((state_abbr, "state"))
-
+    rows: list[dict[str, object]] = []
     for year in YEARS:
         df = df_fiar_by_year[year]
+        w  = df["n_policies"].to_numpy(dtype=float)
+        agg_mean_premium = float(np.dot(df["mean_premium"].to_numpy(dtype=float), w) / w.sum())
 
-        # National aggregate premium from retained tracts
-        # mean: exact weighted sum; median: approx. (policy-weighted median of tract medians)
-        total_policies   = float(df["n_policies"].to_numpy(dtype=float).sum())
-        nat_mean_premium = float(
-            np.dot(df["mean_premium"].to_numpy(dtype=float),
-                   df["n_policies"].to_numpy(dtype=float)) / total_policies
-        )
-        nat_median_premium_approx = float(
-            policy_weighted_quantiles(
-                df["median_premium"].to_numpy(dtype=float),
-                df["n_policies"].to_numpy(dtype=float),
-                [50],
-            )[0]
-        )
+        for geo in ROB1_GEOGRAPHIES:
+            def _value(product: str) -> float:
+                sel = df_reference[(df_reference["geography"] == geo)
+                                   & (df_reference["year"] == year)
+                                   & (df_reference["acs_product"] == product)]
+                return float(sel.iloc[0]["value_usd"])
 
-        # Policy-weighted P50 FIAR from 09's Step 2 (tract distribution)
-        pwm_p50 = float(
-            policy_weighted_quantiles(
-                df["FIAR_median"].to_numpy(dtype=float),
-                df["n_policies"].to_numpy(dtype=float),
-                [50],
-            )[0]
-        )
-
-        for geo_label, geo_type in geographies:
-            # State-level: restrict premium stats to tracts in that state
-            if geo_type == "state":
-                df_state     = df[df["propertyState"] == geo_label]
-                if len(df_state) == 0:
-                    continue
-                st_total     = float(df_state["n_policies"].to_numpy(dtype=float).sum())
-                mean_premium = float(
-                    np.dot(df_state["mean_premium"].to_numpy(dtype=float),
-                           df_state["n_policies"].to_numpy(dtype=float)) / st_total
-                )
-                median_prem  = float(
-                    policy_weighted_quantiles(
-                        df_state["median_premium"].to_numpy(dtype=float),
-                        df_state["n_policies"].to_numpy(dtype=float),
-                        [50],
-                    )[0]
-                )
-                pwm_p50_geo = float(
-                    policy_weighted_quantiles(
-                        df_state["FIAR_median"].to_numpy(dtype=float),
-                        df_state["n_policies"].to_numpy(dtype=float),
-                        [50],
-                    )[0]
-                )
-            else:
-                mean_premium = nat_mean_premium
-                median_prem  = nat_median_premium_approx
-                pwm_p50_geo  = pwm_p50
-
-            income_5y = _ACS_MEDIAN_INCOME[geo_label][year]["acs5"]
-            income_1y = _ACS_MEDIAN_INCOME[geo_label][year]["acs1"]
-            fiar_5y   = mean_premium / income_5y
-            fiar_1y   = mean_premium / income_1y
-
-            print(f"\n  {geo_label} {year}:")
-            print(f"    Mean premium:       ${mean_premium:>10,.2f}")
-            print(f"    ACS 5-yr income:    ${income_5y:>10,.0f}")
-            print(f"    ACS 1-yr income:    ${income_1y:>10,.0f}")
-            print(f"    FIAR (5-yr):        {fiar_5y:.4f} ({100*fiar_5y:.2f}%)")
-            print(f"    FIAR (1-yr):        {fiar_1y:.4f} ({100*fiar_1y:.2f}%)")
-            print(f"    Tract-distr P50:    {pwm_p50_geo:.4f} ({100*pwm_p50_geo:.2f}%)"
-                  if np.isfinite(pwm_p50_geo) else "    Tract-distr P50:    N/A")
+            income_5y, income_1y = _value("ACS 5-year"), _value("ACS 1-year")
+            fiar_5y, fiar_1y = agg_mean_premium / income_5y, agg_mean_premium / income_1y
+            abs_d, rel_d, stable = compare_to_primary(fiar_5y, fiar_1y)
 
             rows.append({
-                "year":                           year,
-                "geography":                      geo_label,
-                "mean_premium":                   round(mean_premium, 2),
-                "median_premium_approx":          round(median_prem, 2),
-                "income_acs5":                    round(income_5y, 0),
-                "income_acs1":                    round(income_1y, 0),
-                "FIAR_national_5y":               round(fiar_5y, 6),
-                "FIAR_national_1y":               round(fiar_1y, 6),
-                "FIAR_pwm_p50":                   round(pwm_p50_geo, 6),
-                "CBO_benchmark":                  CBO_BENCHMARK,
-                "Choi_benchmark":                 CHOI_BENCHMARK,
+                "robustness_id": "ROB1",
+                "year": year,
+                "geography": geo,
+                "assumption_changed": "income denominator: ACS 5-year -> ACS 1-year",
+                "aggregate_mean_premium": agg_mean_premium,
+                "income_acs5": income_5y,
+                "income_acs1": income_1y,
+                "aggregate_fiar_acs5": fiar_5y,
+                "aggregate_fiar_acs1": fiar_1y,
+                "absolute_difference": abs_d,
+                "relative_difference_percent": rel_d,
+                "within_tolerance": stable,
+                "n_tracts": int(len(df)),
+                "n_policies": int(w.sum()),
+                "estimand": ("aggregate national mean premium / national median household "
+                             "income — NOT a tract distribution statistic"),
+                "limitation": ("ACS 1-year publishes no tract-level estimates (65,000+ "
+                               "population geographies only), so the tract-level FIAR "
+                               "distribution cannot be reproduced on a 1-year denominator"),
             })
-
     return pd.DataFrame(rows)
 
 
 # =============================================================
-# ROBUSTNESS 2 — building-only premium
+# ROB2 — NO-CONTENTS-COVERAGE SUBSAMPLE
 # =============================================================
 
-def compute_building_only_robustness(
+def run_rob2_no_contents(
     con: duckdb.DuckDBPyConnection,
     nfip_path: str,
     proc_dir: str,
-    years: list[int],
     df_fiar_by_year: dict[int, pd.DataFrame],
-    min_policies: int,
 ) -> pd.DataFrame:
     """
-    Robustness 2: building-only premium check.
+    ROB2 — CHANGES: the sample only, restricted to policies with
+           totalContentsInsuranceCoverage == 0 (no contents coverage purchased).
+           HOLDS CONSTANT: the premium definition, the income definition, the
+           policy floor, the FIAR formulas, the aggregation.
 
-    policyCost in the main analysis includes any contents premium where contents
-    coverage was purchased (totalContentsInsuranceCoverage > 0). The redacted
-    NFIP data carry no building/contents premium split, so the building-only
-    subsample (totalContentsInsuranceCoverage == 0) is the only available check
-    on how much the contents component inflates the measured burden. This step
-    re-runs Steps A–D on that subsample (no cross-year rescue; same ACS join and
-    minimum-policies threshold), then reports the CBO/Choi-analog equally-weighted
-    medians and policy-weighted P50/P90/P95 alongside the full-sample equivalents.
+    WHAT THIS IS NOT: it does not isolate a contents-premium component. The
+    observed premium remains TOTAL policyCost; the redacted NFIP extract carries
+    no building/contents premium split. Any difference from the primary sample
+    therefore reflects BOTH premium composition AND household selection — the
+    households that decline contents coverage are not a random subset. The
+    result is descriptive and cannot be read as "the burden net of contents".
 
-    No hypothesis test is conducted: the building-only subsample (18% of total) is by construction
-    a non-representative slice of NFIP policies (households without contents coverage
-    tend to carry lower coverage amounts and may differ systematically in risk and
-    income), so any departure from the full-sample values reflects both the contents
-    premium effect AND selection. The comparison is therefore purely descriptive.
-
-    Parameters
-    ----------
-    con : duckdb.DuckDBPyConnection
-        Active DuckDB connection.
-    nfip_path : str
-        Absolute path to nfip_sfh_analysis.parquet.
-    proc_dir : str
-        Absolute path to the processed-data directory.
-    years : list[int]
-        Analysis years.
-    df_fiar_by_year : dict[int, pd.DataFrame]
-        Full-sample tract-level FIAR DataFrames — used to compute the comparison
-        full-sample statistics without re-running the pipeline.
-    min_policies : int
-        Minimum in-force policies per tract (MIN_POLICIES_PER_TRACT). Applied
-        to the building-only subsample per year without cross-year rescue.
-
-    Returns
-    -------
-    pd.DataFrame
-        One row per year: n_tracts and n_policies for building-only and full
-        sample; CBO-analog, mean-analog, and PW-P50/P90/P95 for both.
-        Persisted to fiar_robustness_building_only.csv.
+    (The check was previously labelled "building-only premium", which asserted
+    exactly the decomposition the data cannot support.)
     """
-    print("\n--- ROBUSTNESS 2: BUILDING-ONLY PREMIUM ---")
-    print("  Subsample: totalContentsInsuranceCoverage == 0.")
-    print("  No cross-year rescue; same min-policies threshold and ACS join as Steps A–D.")
-    print("  Comparison is DESCRIPTIVE only — see docstring for the selection caveat.")
+    rows: list[dict[str, object]] = []
+    for year in YEARS:
+        # Same Steps A+B aggregation as the primary pipeline, with the single
+        # added contents condition; 07's own aggregate_year carries the flag.
+        with contextlib.redirect_stdout(io.StringIO()):
+            df_sub = _MATCH.aggregate_year(con, nfip_path, year, building_only=True)
+        df_sub["fips11"] = df_sub["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
+        df_sub = df_sub[df_sub["n_policies"] >= MIN_POLICIES_PER_TRACT].copy()
 
-    rows = []
-    for year in years:
-        # Step A/B: building-only aggregate
-        df_bo = aggregate_year(con, nfip_path, year, building_only=True)
-        df_bo["fips11"] = df_bo["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
+        acs = pd.read_parquet(os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=year)),
+                              columns=["fips11", "median_hh_income"])
+        acs["fips11"] = acs["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
+        df_sub = df_sub.merge(acs, on="fips11", how="inner")
+        df_sub = core.compute_fiar_ratios(df_sub)
 
-        # Step C (no cross-year rescue for this robustness check)
-        n_before_c = len(df_bo)
-        df_bo = df_bo[df_bo["n_policies"] >= min_policies].copy()
-        print(f"  [{year}] min-policies filter: {n_before_c:,} → {len(df_bo):,} tracts")
+        full = df_fiar_by_year[year]
+        cbo_r  = equal_weighted_median(df_sub[core.FIAR_DEF_CBO].to_numpy(dtype=float))
+        mean_r = equal_weighted_median(df_sub[core.FIAR_DEF_MEAN].to_numpy(dtype=float))
+        cbo_p  = equal_weighted_median(full[core.FIAR_DEF_CBO].to_numpy(dtype=float))
+        mean_p = equal_weighted_median(full[core.FIAR_DEF_MEAN].to_numpy(dtype=float))
 
-        # Step D: ACS join
-        acs_path     = os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=year))
-        df_acs = pd.read_parquet(acs_path, columns=["fips11", "median_hh_income"])
-        df_acs["fips11"]    = df_acs["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
-        acs_fips = set(df_acs["fips11"])
-        n_before_d = len(df_bo)
-        df_bo = df_bo[df_bo["fips11"].isin(acs_fips)].merge(df_acs, on="fips11", how="inner")
-        print(f"  [{year}] ACS join: {n_before_d:,} → {len(df_bo):,} tracts")
-
-        df_bo["FIAR_median"] = df_bo["median_premium"] / df_bo["median_hh_income"]
-        df_bo["FIAR_mean"]   = df_bo["mean_premium"]   / df_bo["median_hh_income"]
-
-        fiar_bo = df_bo["FIAR_median"].to_numpy(dtype=float)
-        mean_bo = df_bo["FIAR_mean"].to_numpy(dtype=float)
-        wts_bo  = df_bo["n_policies"].to_numpy(dtype=float)
-
-        cbo_ew_bo   = float(np.nanmedian(fiar_bo))
-        choi_ew_bo  = float(np.nanmedian(mean_bo))
-        p50_bo, p90_bo, p95_bo = policy_weighted_quantiles(fiar_bo, wts_bo, [50, 90, 95])
-
-        # Full-sample comparison values
-        df_full      = df_fiar_by_year[year]
-        fiar_full    = df_full["FIAR_median"].to_numpy(dtype=float)
-        mean_full    = df_full["FIAR_mean"].to_numpy(dtype=float)
-        wts_full     = df_full["n_policies"].to_numpy(dtype=float)
-        cbo_ew_full  = float(np.nanmedian(fiar_full))
-        choi_ew_full = float(np.nanmedian(mean_full))
-        p50_full, p90_full, p95_full = policy_weighted_quantiles(fiar_full, wts_full, [50, 90, 95])
-
-        print(f"\n  [{year}] Building-only vs full sample:")
-        print(f"    n_tracts:         BO = {len(df_bo):>6,}     full = {len(df_full):>6,}")
-        print(f"    n_policies:       BO = {int(wts_bo.sum()):>9,}  full = {int(wts_full.sum()):>9,}")
-        print(f"    CBO-analog (ew median):  BO={cbo_ew_bo:.4f}  full={cbo_ew_full:.4f}  "
-              f"benchmark={CBO_BENCHMARK:.4f}")
-        print(f"    Choi-analog (ew median): BO={choi_ew_bo:.4f}  full={choi_ew_full:.4f}  "
-              f"benchmark={CHOI_BENCHMARK:.4f}")
-        print(f"    PW-P50:      BO={p50_bo:.4f}  full={p50_full:.4f}")
-        p90p50_bo   = p90_bo / p50_bo   if p50_bo   else float("nan")
-        p95p50_bo   = p95_bo / p50_bo   if p50_bo   else float("nan")
-        p90p50_full = p90_full / p50_full if p50_full else float("nan")
-        p95p50_full = p95_full / p50_full if p50_full else float("nan")
-        print(f"    PW-P90/P50:  BO={p90p50_bo:.3f}  full={p90p50_full:.3f}")
-        print(f"    PW-P95/P50:  BO={p95p50_bo:.3f}  full={p95p50_full:.3f}")
+        p50_r = core.weighted_quantiles(df_sub[core.FIAR_DEF_CBO].to_numpy(dtype=float),
+                                        df_sub["n_policies"].to_numpy(dtype=float), [50])[0]
+        p50_p = core.weighted_quantiles(full[core.FIAR_DEF_CBO].to_numpy(dtype=float),
+                                        full["n_policies"].to_numpy(dtype=float), [50])[0]
+        abs_d, rel_d, stable = compare_to_primary(cbo_p, cbo_r)
 
         rows.append({
-            "year":                      year,
-            "n_tracts_building_only":    len(df_bo),
-            "n_policies_building_only":  int(wts_bo.sum()),
-            "n_tracts_full":             len(df_full),
-            "n_policies_full":           int(wts_full.sum()),
-            "CBO_ew_median_bo":          round(cbo_ew_bo,    6),
-            "CBO_ew_median_full":        round(cbo_ew_full,  6),
-            "Choi_ew_median_bo":         round(choi_ew_bo,   6),
-            "Choi_ew_median_full":       round(choi_ew_full, 6),
-            "pwm_P50_bo":                round(p50_bo,   6),
-            "pwm_P50_full":              round(p50_full, 6),
-            "pwm_P90_P50_bo":            round(p90p50_bo,   4),
-            "pwm_P90_P50_full":          round(p90p50_full, 4),
-            "pwm_P95_P50_bo":            round(p95p50_bo,   4),
-            "pwm_P95_P50_full":          round(p95p50_full, 4),
-            "CBO_benchmark":             CBO_BENCHMARK,
-            "Choi_benchmark":            CHOI_BENCHMARK,
+            "robustness_id": "ROB2",
+            "year": year,
+            "assumption_changed": ("sample: policies without contents coverage "
+                                   "(totalContentsInsuranceCoverage == 0)"),
+            "n_tracts_robust": int(len(df_sub)),
+            "n_policies_robust": int(df_sub["n_policies"].sum()),
+            "n_tracts_primary": int(len(full)),
+            "n_policies_primary": int(full["n_policies"].sum()),
+            "tract_retention": len(df_sub) / len(full),
+            "policy_retention": float(df_sub["n_policies"].sum() / full["n_policies"].sum()),
+            "cbo_analog_robust": cbo_r,
+            "cbo_analog_primary": cbo_p,
+            "fiar_mean_analog_robust": mean_r,
+            "fiar_mean_analog_primary": mean_p,
+            "fiar_mean_analog_definition": FIAR_MEAN_ANALOG_DEFINITION,
+            "policy_weighted_p50_robust": p50_r,
+            "policy_weighted_p50_primary": p50_p,
+            "absolute_difference": abs_d,
+            "relative_difference_percent": rel_d,
+            "within_tolerance": stable,
+            "premium_definition": "total policyCost (unchanged; no building/contents split exists)",
+            "limitation": ("selected subsample: differences reflect premium composition AND "
+                           "household selection; descriptive only, and it does not identify "
+                           "a contents-premium amount"),
         })
-
     return pd.DataFrame(rows)
 
 
 # =============================================================
-# ROBUSTNESS 3 — stricter minimum-policies threshold (CBO analog)
+# ROB3 — MINIMUM-POLICY FLOOR  (one factor at a time)
 # =============================================================
 
-def compute_min_policies_robustness(
-    df_tracts_by_year: dict[int, pd.DataFrame],
+def _rebuild_sample(
+    con: duckdb.DuckDBPyConnection,
+    nfip_path: str,
     proc_dir: str,
-    years: list[int],
+    raw_dir: str,
+    min_policies: int,
+    cross_year_rescue: bool,
+    vintage_rescue: bool,
+) -> dict[int, pd.DataFrame]:
+    """
+    Rebuild the analysis sample from the raw policy rows using 07's OWN Step C
+    and Step D functions, with exactly the requested rules.
+
+    This is what makes ROB3 a genuine one-factor check: the ONLY thing that
+    differs from the primary sample is the value of *min_policies*. The cross-
+    year rescue, the ACS join, the vintage crosswalk rescue, the ACS vintage and
+    the FIAR formulas are all the primary pipeline's own code, not a
+    re-implementation. Setting the two rescue flags to False produces the
+    separate strict-no-rescue sensitivity (ROB3b), never labelled as ROB3.
+    """
+    with contextlib.redirect_stdout(io.StringIO()):
+        raw_by_year = {}
+        for year in YEARS:
+            df_raw = _MATCH.aggregate_year(con, nfip_path, year)
+            df_raw["fips11"] = df_raw["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
+            raw_by_year[year] = df_raw
+
+        passing = _MATCH.compute_per_year_passing_tracts(raw_by_year, min_policies)
+
+        out: dict[int, pd.DataFrame] = {}
+        for year in YEARS:
+            df_tract = raw_by_year[year].copy()
+            own = df_tract["fips11"].isin(passing[year])
+            if cross_year_rescue:
+                other = set().union(*(s for y, s in passing.items() if y != year))
+                keep = own | df_tract["fips11"].isin(other)
+            else:
+                keep = own
+            df_tract = df_tract.loc[keep].copy()
+
+            crosswalk = (os.path.join(raw_dir, CROSSWALK_FILENAME) if vintage_rescue else "")
+            attrition: list = []
+            df_matched, _ = _MATCH.match_acs(
+                df_tract,
+                os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=year)),
+                os.path.join(raw_dir, ACS_RAW_INCOME_TMPL.format(year=year)),
+                year, attrition, crosswalk,
+            )
+            out[year] = core.compute_fiar_ratios(df_matched)
+    return out
+
+
+def _sample_summary(df: pd.DataFrame) -> dict[str, float]:
+    """The comparison statistics every sample-based robustness check reports."""
+    values = df[core.FIAR_DEF_CBO].to_numpy(dtype=float)
+    means  = df[core.FIAR_DEF_MEAN].to_numpy(dtype=float)
+    w      = df["n_policies"].to_numpy(dtype=float)
+    p90_p50, p95_p50 = concentration_ratios(values, w)
+    return {
+        "cbo_analog": equal_weighted_median(values),
+        "fiar_mean_analog": equal_weighted_median(means),
+        "policy_weighted_p50": core.weighted_quantiles(values, w, [50])[0],
+        "p90_p50": p90_p50,
+        "p95_p50": p95_p50,
+        "n_tracts": float(len(df)),
+        "n_policies": float(w.sum()),
+    }
+
+
+def run_rob3_policy_floor(
+    con: duckdb.DuckDBPyConnection,
+    nfip_path: str,
+    proc_dir: str,
+    raw_dir: str,
     df_fiar_by_year: dict[int, pd.DataFrame],
-    min_policies_rob: int,
-    main_min_policies: int,
 ) -> pd.DataFrame:
     """
-    Robustness 3: re-run Steps C–D with a stricter minimum-policies threshold.
+    ROB3  — CHANGES: the minimum-policy floor only (10 -> 25).
+            HOLDS CONSTANT: matching, ACS vintage, cross-year rescue, vintage
+            crosswalk rescue, FIAR definitions, aggregation.
 
-    CBO (2017) required at least 25 policies per tract; the main analysis uses
-    10 (MIN_POLICIES_PER_TRACT from config). This check tests whether the FIAR
-    distribution is sensitive to that design choice.
+    ROB3b — CHANGES: the rescue rules only (cross-year rescue OFF, vintage
+            crosswalk rescue OFF) at the PRIMARY floor of 10.
+            Reported as a SEPARATE row and never labelled a minimum-threshold
+            check, because it changes a different assumption.
 
-    Applied per year independently with no cross-year rescue and no crosswalk
-    rescue, so the threshold effect is isolated: adding those features on top
-    would conflate threshold sensitivity with rescue sensitivity.
-
-    Parameters
-    ----------
-    df_tracts_by_year : dict[int, pd.DataFrame]
-        Steps A+B output (all years), FIPS-normalised.
-    proc_dir : str
-        Absolute path to the processed-data directory.
-    years : list[int]
-        Analysis years.
-    df_fiar_by_year : dict[int, pd.DataFrame]
-        Full-sample tract-level FIAR DataFrames — used to compute comparison
-        statistics without re-running the main pipeline.
-    min_policies_rob : int
-        Stricter threshold to apply (e.g. 25 for the CBO analog).
-    main_min_policies : int
-        The threshold used in the main analysis (for the comparison label).
-
-    Returns
-    -------
-    pd.DataFrame
-        One row per year: n_tracts/n_policies for Rob3 and main sample;
-        CBO/Choi-analog equally-weighted medians and PW-P50/P90/P95 for both.
-        Persisted to fiar_robustness_min_policies.csv.
+    Reporting the two separately is the point: the previous single "min-25"
+    check silently dropped both rescues as well, so its whole difference from
+    the primary estimate was attributed to the floor.
     """
-    print(f"\n--- ROBUSTNESS 3: STRICTER MIN-POLICIES THRESHOLD "
-          f"({min_policies_rob} per tract, CBO analog) ---")
-    print(f"  Per-year threshold applied independently; no cross-year rescue.")
-    print(f"  ACS join as in Step D; no crosswalk rescue (isolates threshold sensitivity).")
+    variants = [
+        ("ROB3", "minimum-policy floor 10 -> 25",
+         dict(min_policies=ROB3_MIN_POLICIES, cross_year_rescue=True, vintage_rescue=True),
+         "matching, ACS vintage, cross-year rescue, vintage crosswalk rescue, "
+         "FIAR definitions, aggregation"),
+        ("ROB3b", "rescue rules removed (no cross-year rescue, no vintage rescue)",
+         dict(min_policies=MIN_POLICIES_PER_TRACT, cross_year_rescue=False, vintage_rescue=False),
+         "minimum-policy floor (unchanged at 10), matching, ACS vintage, "
+         "FIAR definitions, aggregation"),
+    ]
 
-    rows = []
-    for year in years:
-        df_y = df_tracts_by_year[year].copy()
-        df_y["fips11"] = df_y["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
-
-        n_before = len(df_y)
-        df_y = df_y[df_y["n_policies"] >= min_policies_rob].copy()
-        print(f"  [{year}] min-policies filter ({min_policies_rob}): {n_before:,} → {len(df_y):,} tracts")
-
-        # ACS join (inline, no verbose diagnose output)
-        acs_path = os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=year))
-        df_acs_r = pd.read_parquet(acs_path, columns=["fips11", "median_hh_income"])
-        df_acs_r["fips11"] = df_acs_r["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
-        n_before_d = len(df_y)
-        df_y = (
-            df_y[df_y["fips11"].isin(set(df_acs_r["fips11"]))]
-            .merge(df_acs_r, on="fips11", how="inner")
-        )
-        print(f"  [{year}] ACS join: {n_before_d:,} → {len(df_y):,} tracts")
-
-        df_y["FIAR_median"] = df_y["median_premium"] / df_y["median_hh_income"]
-        df_y["FIAR_mean"]   = df_y["mean_premium"]   / df_y["median_hh_income"]
-
-        fiar_r = df_y["FIAR_median"].to_numpy(dtype=float)
-        mean_r = df_y["FIAR_mean"].to_numpy(dtype=float)
-        wts_r  = df_y["n_policies"].to_numpy(dtype=float)
-
-        cbo_ew_r  = float(np.nanmedian(fiar_r))
-        choi_ew_r = float(np.nanmedian(mean_r))
-        p50_r, p90_r, p95_r = policy_weighted_quantiles(fiar_r, wts_r, [50, 90, 95])
-
-        df_full      = df_fiar_by_year[year]
-        fiar_full    = df_full["FIAR_median"].to_numpy(dtype=float)
-        mean_full    = df_full["FIAR_mean"].to_numpy(dtype=float)
-        wts_full     = df_full["n_policies"].to_numpy(dtype=float)
-        cbo_ew_full  = float(np.nanmedian(fiar_full))
-        choi_ew_full = float(np.nanmedian(mean_full))
-        p50_full, p90_full, p95_full = policy_weighted_quantiles(fiar_full, wts_full, [50, 90, 95])
-
-        p90p50_r    = p90_r    / p50_r    if p50_r    else float("nan")
-        p95p50_r    = p95_r    / p50_r    if p50_r    else float("nan")
-        p90p50_full = p90_full / p50_full if p50_full else float("nan")
-        p95p50_full = p95_full / p50_full if p50_full else float("nan")
-
-        print(f"\n  [{year}] Min-{min_policies_rob} vs full sample (min-{main_min_policies}):")
-        print(f"    n_tracts:         Rob3 = {len(df_y):>6,}     full = {len(df_full):>6,}")
-        print(f"    n_policies:       Rob3 = {int(wts_r.sum()):>9,}  full = {int(wts_full.sum()):>9,}")
-        print(f"    CBO-analog (ew median):  Rob3={cbo_ew_r:.4f}  full={cbo_ew_full:.4f}  "
-              f"benchmark={CBO_BENCHMARK:.4f}")
-        print(f"    Choi-analog (ew median): Rob3={choi_ew_r:.4f}  full={choi_ew_full:.4f}  "
-              f"benchmark={CHOI_BENCHMARK:.4f}")
-        print(f"    PW-P50:      Rob3={p50_r:.4f}  full={p50_full:.4f}")
-        print(f"    PW-P90/P50:  Rob3={p90p50_r:.3f}  full={p90p50_full:.3f}")
-        print(f"    PW-P95/P50:  Rob3={p95p50_r:.3f}  full={p95p50_full:.3f}")
-
-        rows.append({
-            "year":                  year,
-            "min_policies_rob":      min_policies_rob,
-            "min_policies_main":     main_min_policies,
-            "n_tracts_rob":          len(df_y),
-            "n_policies_rob":        int(wts_r.sum()),
-            "n_tracts_full":         len(df_full),
-            "n_policies_full":       int(wts_full.sum()),
-            "CBO_ew_median_rob":     round(cbo_ew_r,    6),
-            "CBO_ew_median_full":    round(cbo_ew_full, 6),
-            "Choi_ew_median_rob":    round(choi_ew_r,   6),
-            "Choi_ew_median_full":   round(choi_ew_full,6),
-            "pwm_P50_rob":           round(p50_r,   6),
-            "pwm_P50_full":          round(p50_full,6),
-            "pwm_P90_P50_rob":       round(p90p50_r,   4),
-            "pwm_P90_P50_full":      round(p90p50_full,4),
-            "pwm_P95_P50_rob":       round(p95p50_r,   4),
-            "pwm_P95_P50_full":      round(p95p50_full,4),
-            "CBO_benchmark":         CBO_BENCHMARK,
-            "Choi_benchmark":        CHOI_BENCHMARK,
-        })
-
+    rows: list[dict[str, object]] = []
+    for rid, label, kwargs, held in variants:
+        rebuilt = _rebuild_sample(con, nfip_path, proc_dir, raw_dir, **kwargs)  # type: ignore[arg-type]
+        for year in YEARS:
+            rob = _sample_summary(rebuilt[year])
+            pri = _sample_summary(df_fiar_by_year[year])
+            abs_d, rel_d, stable = compare_to_primary(pri["cbo_analog"], rob["cbo_analog"])
+            rows.append({
+                "robustness_id": rid,
+                "year": year,
+                "assumption_changed": label,
+                "assumptions_held_constant": held,
+                "min_policies_robust": kwargs["min_policies"],
+                "min_policies_primary": MIN_POLICIES_PER_TRACT,
+                "cross_year_rescue": kwargs["cross_year_rescue"],
+                "vintage_rescue": kwargs["vintage_rescue"],
+                "n_tracts_robust": int(rob["n_tracts"]),
+                "n_policies_robust": int(rob["n_policies"]),
+                "n_tracts_primary": int(pri["n_tracts"]),
+                "n_policies_primary": int(pri["n_policies"]),
+                # The counting unit both sides were built under. A floor of 10 or
+                # 25 means different things depending on whether the counted
+                # record is a policy in force or a policy term, so the floor
+                # check is unreadable without it.
+                "counting_unit": _MATCH.counting_unit_label(year),
+                "in_force_mode": IN_FORCE_MODE,
+                "snapshot_date": _MATCH.in_force_snapshot_date(year),
+                "tract_retention": rob["n_tracts"] / pri["n_tracts"],
+                "policy_retention": rob["n_policies"] / pri["n_policies"],
+                "cbo_analog_robust": rob["cbo_analog"],
+                "cbo_analog_primary": pri["cbo_analog"],
+                "fiar_mean_analog_robust": rob["fiar_mean_analog"],
+                "fiar_mean_analog_primary": pri["fiar_mean_analog"],
+                "fiar_mean_analog_definition": FIAR_MEAN_ANALOG_DEFINITION,
+                "policy_weighted_p50_robust": rob["policy_weighted_p50"],
+                "policy_weighted_p50_primary": pri["policy_weighted_p50"],
+                "p90_p50_robust": rob["p90_p50"],
+                "p90_p50_primary": pri["p90_p50"],
+                "p95_p50_robust": rob["p95_p50"],
+                "p95_p50_primary": pri["p95_p50"],
+                "absolute_difference": abs_d,
+                "relative_difference_percent": rel_d,
+                "within_tolerance": stable,
+            })
     return pd.DataFrame(rows)
 
 
 # =============================================================
-# ROB4 — vintage-tract crosswalk ground-truth check
+# ROB4 — VINTAGE-CROSSWALK AUDIT
 # =============================================================
 
-def run_vintage_crosswalk_check(proc_dir: str, raw_dir: str) -> pd.DataFrame:
+def run_rob4_vintage_crosswalk(
+    proc_dir: str,
+    raw_dir: str,
+    df_fiar_by_year: dict[int, pd.DataFrame],
+) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
     """
-    ROB4: validate 07_ACSNFIPMatch.py's "vintage" unmatched-tract classification
-    against the Census Bureau's own 2020->2010 tract relationship file (ground
-    truth), rather than trusting the FIPS-code inference alone. Migrated from the
-    former standalone diag_vintage_crosswalk_check.py.
+    ROB4 — validate 07_ACSNFIPMatch.py's "vintage" classification against the
+    Census 2020<->2010 tract relationship file (ground truth) and, for every
+    tract, record a REASON CODE and a RESOLUTION STATUS.
 
-    07_ACSNFIPMatch.py::diagnose_unmatched_tracts() labels most ACS-match failures
-    "vintage": the NFIP tract carries a 2010 Census tract code that the ACS
-    2020-boundary universe no longer recognises. That label is inferred from the
-    FIPS code alone (valid 5-digit county prefix, invalid 11-digit tract suffix).
-    This check tests it against the crosswalk -- for each "vintage" tract, which
-    column(s) does its code appear in?
-      - GEOID_TRACT_10 only  -> confirmed: a genuinely retired 2010 code (expected).
-      - GEOID_TRACT_20 only  -> RED FLAG: actually a still-valid 2020 tract, which
-                                contradicts the label. Checked every run; never found.
-      - both columns         -> valid AND unchanged 2010<->2020: NOT a vintage
-                                mismatch, even though the FIPS-only classifier (which
-                                cannot see the crosswalk) called it one. Reported
-                                individually, never folded into "confirmed".
-      - neither column       -> unexplained.
+    07 infers "vintage" from the FIPS code alone (valid county prefix, tract
+    suffix absent from the ACS universe). The crosswalk can contradict that:
 
-    KNOWN OUTLIER (documented so it is never silently lost): tract 36103146105
-    (Suffolk County, NY; 12 NFIP policies) is the "both columns" case in both years
-    (verified 2026-06-19) -- identical 2010/2020 boundaries, so not a vintage
-    mismatch; its absence from raw acs_B19013 is unidentified (12 policies,
-    immaterial). True confirmation rate is 3,552/3,553 (2023), 3,549/3,550 (2024)
-    = 99.97%, not a clean 100%.
+      GEOID_TRACT_10 only  -> confirmed_retired_2010_code   (resolved)
+      GEOID_TRACT_20 only  -> misclassified_current_2020_tract (RED FLAG)
+      both columns         -> boundary_unchanged_2010_2020  (UNRESOLVED: the
+                              boundary did not change, so "vintage" cannot be
+                              the reason it failed the ACS join)
+      neither column       -> absent_from_crosswalk         (UNRESOLVED)
 
-    Verification-oriented (prints the per-year report); the crosswalk is an optional
-    manual download, so if it or the unmatched-tract CSV is absent the check is
-    SKIPPED with a notice (like 07's crosswalk rescue). Returns a per-year summary
-    DataFrame (empty if skipped).
+    Any unresolved tract produces a manifest warning AND an exclusion
+    sensitivity, so "real cause unidentified" is never the pipeline's last word.
+
+    Returns (per-year summary, per-tract diagnostic, warnings).
     """
+    warnings: list[str] = []
     unmatched_path = os.path.join(proc_dir, UNMATCHED_TRACTS_FILENAME)
     crosswalk_path = os.path.join(raw_dir, CROSSWALK_FILENAME)
+
     if not os.path.exists(unmatched_path):
-        print(f"  SKIPPED: {UNMATCHED_TRACTS_FILENAME} not found "
-              f"(run 07_ACSNFIPMatch.py first) -- vintage crosswalk check skipped.")
-        return pd.DataFrame()
+        warnings.append(f"ROB4 SKIPPED: {UNMATCHED_TRACTS_FILENAME} absent (run 07 first).")
+        return pd.DataFrame(), pd.DataFrame(), warnings
     if not os.path.exists(crosswalk_path):
-        print(f"  SKIPPED: {CROSSWALK_FILENAME} not found in raw dir -- optional Census "
-              f"crosswalk (download from {CROSSWALK_SOURCE_URL}); vintage check skipped.")
-        return pd.DataFrame()
+        warnings.append(
+            f"ROB4 SKIPPED: {CROSSWALK_FILENAME} absent from data/raw (optional manual "
+            f"download from {CROSSWALK_SOURCE_URL}); the vintage classification is "
+            "therefore UNVALIDATED this run.")
+        return pd.DataFrame(), pd.DataFrame(), warnings
 
     df_unmatched = pd.read_csv(unmatched_path, dtype={"fips11": str})
     df_unmatched["fips11"] = df_unmatched["fips11"].str.zfill(11)
@@ -656,309 +806,694 @@ def run_vintage_crosswalk_check(proc_dir: str, raw_dir: str) -> pd.DataFrame:
     rel["GEOID_TRACT_10"] = rel["GEOID_TRACT_10"].str.zfill(11)
     rel["GEOID_TRACT_20"] = rel["GEOID_TRACT_20"].str.zfill(11)
     rel["AREALAND_PART"]  = rel["AREALAND_PART"].astype(float)
-    print(f"  Relationship file: {len(rel):,} rows, "
-          f"{rel['GEOID_TRACT_10'].nunique():,} distinct 2010 tracts, "
-          f"{rel['GEOID_TRACT_20'].nunique():,} distinct 2020 tracts.")
+    in_2010 = set(rel["GEOID_TRACT_10"])
+    in_2020 = set(rel["GEOID_TRACT_20"])
 
-    geoid_10_set = set(rel["GEOID_TRACT_10"])
-    geoid_20_set = set(rel["GEOID_TRACT_20"])
+    successor_count = rel.groupby("GEOID_TRACT_10")["GEOID_TRACT_20"].nunique().to_dict()
 
-    rows = []
+    tract_rows: list[dict[str, object]] = []
+    summary_rows: list[dict[str, object]] = []
+
     for year in sorted(df_unmatched["year"].unique()):
-        vintage = df_unmatched[(df_unmatched["year"] == year) & (df_unmatched["category"] == "vintage")]
-        vintage_fips = set(vintage["fips11"])
-        if not vintage_fips:
+        year = int(year)
+        vintage = df_unmatched[(df_unmatched["year"] == year)
+                               & (df_unmatched["category"] == "vintage")]
+        if vintage.empty:
             continue
+        retained_fips = set(df_fiar_by_year[year]["fips11"]) if year in df_fiar_by_year else set()
 
-        # Set precedence: '-' binds tighter than '&', so 'a & b - c' == 'a & (b - c)'.
-        retired_only = vintage_fips & geoid_10_set - geoid_20_set  # confirmed vintage mismatch
-        current_only = vintage_fips & geoid_20_set - geoid_10_set  # red flag -- should be empty
-        unchanged    = vintage_fips & geoid_10_set & geoid_20_set  # valid + unchanged -- not vintage
-        unexplained  = vintage_fips - geoid_10_set - geoid_20_set  # not found anywhere
+        n_resolved = 0
+        for _, r in vintage.iterrows():
+            code = str(r["fips11"])
+            present10, present20 = code in in_2010, code in in_2020
+            if present10 and not present20:
+                reason, resolved = "confirmed_retired_2010_code", True
+            elif present20 and not present10:
+                reason, resolved = "misclassified_current_2020_tract", False
+            elif present10 and present20:
+                reason, resolved = "boundary_unchanged_2010_2020", False
+            else:
+                reason, resolved = "absent_from_crosswalk", False
+            n_resolved += int(resolved)
 
-        print(f"\n  {year} -- {len(vintage_fips):,} tracts classified 'vintage'")
-        print(f"    Confirmed retired 2010 code (GEOID_TRACT_10 only): "
-              f"{len(retired_only):,} / {len(vintage_fips):,} "
-              f"({100 * len(retired_only) / len(vintage_fips):.2f}%)")
+            tract_rows.append({
+                "robustness_id": "ROB4",
+                "fips11": code,
+                "year": year,
+                "propertyState": r.get("propertyState", ""),
+                "n_policies": int(r["n_policies"]),
+                "current_classification": "vintage",
+                "present_in_2010_geography": present10,
+                "present_in_2020_geography": present20,
+                "relationship_file_status": (
+                    "GEOID_TRACT_10 only" if present10 and not present20 else
+                    "GEOID_TRACT_20 only" if present20 and not present10 else
+                    "both columns" if present10 else "absent"),
+                "successor_count": int(successor_count.get(code, 0)),
+                "acs_match_status": "unmatched (dropped from the analysis sample)",
+                "in_retained_sample": code in retained_fips,
+                "reason_code": reason,
+                "resolved": resolved,
+                "resolution_note": (
+                    "genuinely retired 2010 code; the 'vintage' label is correct"
+                    if reason == "confirmed_retired_2010_code" else
+                    "CONTRADICTS the label: this is a current 2020 tract"
+                    if reason == "misclassified_current_2020_tract" else
+                    "boundary did not change between 2010 and 2020, so a vintage "
+                    "mismatch cannot explain the failed ACS join; cause unidentified"
+                    if reason == "boundary_unchanged_2010_2020" else
+                    "not present in the relationship file in either vintage"),
+            })
 
-        for code in sorted(unchanged):
-            r = vintage[vintage["fips11"] == code].iloc[0]
-            print(f"    OUTLIER: {code} ({r['propertyState']}, {int(r['n_policies'])} policies) -- "
-                  f"boundary unchanged 2010->2020, NOT a vintage mismatch despite the label; "
-                  f"real cause unidentified. Excluded from the confirmed count.")
-        if current_only:
-            print(f"    WARNING: {len(current_only):,} codes found ONLY as a CURRENT 2020 GEOID -- "
-                  f"contradicts the 'vintage' label. Sample: {sorted(current_only)[:10]}")
-        if unexplained:
-            print(f"    NOT found in the crosswalk at all (unexplained): {len(unexplained):,}  "
-                  f"Sample: {sorted(unexplained)[:10]}")
-
-        # Successor-tract fan-out for the confirmed retired codes (relevant if an
-        # area-weighted ACS rescue is ever implemented).
-        sub = rel[rel["GEOID_TRACT_10"].isin(retired_only)]
-        n_targets = sub.groupby("GEOID_TRACT_10")["GEOID_TRACT_20"].nunique()
-        multi = n_targets[n_targets > 1].index
-        max_share_mean = float("nan")
-        if len(multi):
-            sub_multi = sub[sub["GEOID_TRACT_10"].isin(multi)].copy()
-            sub_multi["share"] = sub_multi.groupby("GEOID_TRACT_10")["AREALAND_PART"].transform(
-                lambda x: x / x.sum())
-            max_share = sub_multi.groupby("GEOID_TRACT_10")["share"].max()
-            max_share_mean = float(max_share.mean())
-            print(f"    Of {len(retired_only):,} confirmed retired codes, {len(multi):,} split into "
-                  f">1 successor tract; largest successor land-area share "
-                  f"mean={max_share.mean():.3f} median={max_share.median():.3f}.")
-
-        rows.append({
-            "year":                         year,
-            "n_vintage":                    len(vintage_fips),
-            "n_confirmed_retired":          len(retired_only),
-            "confirmation_rate_pct":        round(100 * len(retired_only) / len(vintage_fips), 2),
-            "n_unchanged_outlier":          len(unchanged),
-            "n_current_only_redflag":       len(current_only),
-            "n_unexplained":                len(unexplained),
-            "n_split_multi_successor":      int(len(multi)),
-            "largest_successor_share_mean": round(max_share_mean, 3) if np.isfinite(max_share_mean) else np.nan,
+        n_vintage = len(vintage)
+        pol_unresolved = int(
+            sum(t["n_policies"] for t in tract_rows                      # type: ignore[misc]
+                if t["year"] == year and not t["resolved"]))
+        summary_rows.append({
+            "robustness_id": "ROB4",
+            "year": year,
+            "n_vintage_classified": n_vintage,
+            "n_resolved": n_resolved,
+            "n_unresolved": n_vintage - n_resolved,
+            "resolution_rate": n_resolved / n_vintage if n_vintage else float("nan"),
+            "n_policies_unresolved": pol_unresolved,
+            "n_red_flag_current_2020": int(sum(
+                1 for t in tract_rows
+                if t["year"] == year and t["reason_code"] == "misclassified_current_2020_tract")),
+            "assumption_checked": ("07_ACSNFIPMatch.py's FIPS-code-only 'vintage' "
+                                   "classification, against the Census 2020<->2010 "
+                                   "tract relationship file"),
         })
 
-    return pd.DataFrame(rows)
+        if n_vintage - n_resolved:
+            warnings.append(
+                f"ROB4 {year}: {n_vintage - n_resolved} of {n_vintage} tract(s) classified "
+                f"'vintage' could NOT be confirmed against the Census relationship file "
+                f"({pol_unresolved} policies). See {OUT_R04_TRACT} for the per-tract reason "
+                "codes. These tracts are already OUTSIDE the analysis sample (they failed "
+                "the ACS join), so the exclusion sensitivity below is exact.")
+
+    df_tract = pd.DataFrame(tract_rows)
+    df_summary = pd.DataFrame(summary_rows)
+
+    # Exclusion sensitivity. Every unresolved tract is an UNMATCHED tract, i.e.
+    # already absent from the analysis sample, so its effect on every SQ1 result
+    # is exactly zero. That is stated as a computed fact, not an assumption.
+    if not df_tract.empty:
+        unresolved = df_tract[~df_tract["resolved"]]
+        leaked = unresolved[unresolved["in_retained_sample"]]
+        if len(leaked):
+            warnings.append(
+                f"ROB4: {len(leaked)} unresolved vintage tract(s) ARE in the retained "
+                "sample — an exclusion sensitivity is required and the primary results "
+                "are affected.")
+        df_summary["unresolved_tracts_in_analysis_sample"] = int(len(leaked))
+        df_summary["effect_on_sq1_results"] = (
+            "none: every unresolved tract failed the ACS join and is absent from the "
+            "analysis sample" if not len(leaked) else
+            "NON-ZERO: unresolved tracts are present in the analysis sample")
+    return df_summary, df_tract, warnings
 
 
 # =============================================================
-# ROB5 — full-sample upper-tail concentration ratios
+# ROB5 — UPPER-TAIL CONCENTRATION
 # =============================================================
 
-def run_concentration_robustness(
+def run_rob5_concentration(
     df_fiar_by_year: dict[int, pd.DataFrame],
-    years: list[int],
-    n_boot: int = 5_000,
+    n_boot: int = N_BOOT,
     seed: int = RANDOM_SEED,
 ) -> pd.DataFrame:
     """
-    ROB5: bootstrap CIs and a cross-year significance test for the policy-weighted
-    P90/P50 and P95/P50 concentration ratios in the FULL national cross-section
-    (all tracts retained in each year, NOT restricted to the balanced panel that
-    09_SQ1_national.py's Step 3 dispersion check uses). Migrated verbatim from that
-    file so the numeric results are unchanged.
+    ROB5 — the shape of the upper tail. NOT part of H1: H1 is a statement about
+    the LEVEL of FIAR relative to the benchmarks, and this file may not expand
+    it.
 
-    Complements the balanced-panel test with a FULL-SAMPLE view: the balanced panel
-    controls for composition by pairing the same tracts across years; this check
-    makes no such restriction, so it also captures tracts entering or leaving the
-    sample (crosswalk rescues, threshold passers). The two answer different
-    questions:
-      - Balanced panel (09 Step 3): "among permanently insured tracts, did
-        within-tract burden dispersion increase?" (paired, controls composition)
-      - Full sample (this check):   "did the national distribution's upper-tail
-        concentration increase?" (unpaired, includes all compositional shifts)
+    P90/P50 and P95/P50 are reported SEPARATELY throughout, each with its own
+    county-block bootstrap 95% CI. Two row kinds:
 
-    Outputs two row kinds:
-      kind="level"  — per year, bootstrap CI for the ratio itself. Extends 09's
-                      Step 4 P90_P50_pw / P95_P50_pw entries (computed there only for
-                      the single headline year) to ALL analysis years, so the reader
-                      can see whether concentration was already high in the earlier
-                      year or only emerged later.
-      kind="delta"  — per consecutive year pair (y0->y1), an unpaired two-sample
-                      bootstrap for the change in the ratio. Resamples each year's
-                      full cross-section independently; the one-sided p-value tests
-                      H0: delta <= 0 (no increase) vs H1: delta > 0 (concentration
-                      increased). A two-sided p-value is also reported.
+      kind = "level"           per year, full cross-section. Descriptive.
+      kind = "paired_change"   the BALANCED PANEL (tracts present in both years),
+                               resampling counties as blocks and reusing the same
+                               drawn counties for both years within a replicate,
+                               so each tract's own year-to-year correlation is
+                               preserved. This is the only cross-year comparison
+                               given a formal test, because it is the only one
+                               whose composition is held fixed.
+      kind = "unpaired_change" the full-cross-section year difference. Reported
+                               DESCRIPTIVELY, with a CI but explicitly NO test,
+                               because composition changes between years and the
+                               difference confounds tail growth with entry/exit.
 
-    Parameters
-    ----------
-    df_fiar_by_year : dict[int, pd.DataFrame]
-        Mapping year -> tract-level FIAR DataFrame; must include FIAR_median and
-        n_policies.
-    years : list[int]
-        Analysis years. Level rows produced for each year; delta rows for each
-        consecutive pair.
-    n_boot : int
-        Bootstrap replicates. Default 5,000.
-    seed : int
-        np.random.default_rng seed (RANDOM_SEED), for reproducibility.
-
-    Returns
-    -------
-    pd.DataFrame
-        Rows for level (per year) and delta (per year pair):
-        kind, year / year_pair, n_tracts, P90_P50, P95_P50, se, ci_lo, ci_hi,
-        p_value_one_sided (NaN for level rows), p_value_two_sided (NaN for level).
-        Persisted to fiar_concentration_full_sample.csv.
+    Where a formal test is reported (the paired rows only) a bootstrap p-value
+    IS computed, from a NULL-CENTRED bootstrap: each replicate's delta has the
+    observed delta subtracted, which recentres the distribution on H0: delta = 0
+    and makes the tail proportion a valid p-value. It carries a plus-one
+    correction and is never allowed to print as 0.0000. Holm correction is
+    applied across the two ratios.
     """
-    rng  = np.random.default_rng(seed)
-    rows = []
+    rows: list[dict[str, object]] = []
 
-    # ── per-year level bootstrap ──────────────────────────────────────────
-    print(f"\n--- CONCENTRATION RATIOS (full cross-section, {n_boot:,} bootstraps) ---")
-    year_data: dict[int, tuple[np.ndarray, np.ndarray]] = {}
-    for year in years:
-        df   = df_fiar_by_year[year]
-        fiar = df["FIAR_median"].to_numpy(dtype=float)
-        wts  = df["n_policies"].to_numpy(dtype=float)
-        n    = len(df)
-        year_data[year] = (fiar, wts)
+    # ---- levels, per year, full cross-section (descriptive) ----
+    for year in YEARS:
+        df = df_fiar_by_year[year]
+        values = df[core.FIAR_DEF_CBO].to_numpy(dtype=float)
+        w = df["n_policies"].to_numpy(dtype=float)
+        counties = core.county_codes(df["fips11"])
+        point90, point95 = concentration_ratios(values, w)
 
-        p50, p90, p95 = policy_weighted_quantiles(fiar, wts, [50, 90, 95])
-        pt90, pt95 = p90 / p50, p95 / p50
+        boot = core.county_block_bootstrap(
+            counties, lambda idx: concentration_ratios(values[idx], w[idx]), n_boot, seed)
+        n_valid = core.valid_draws(boot)
+        if n_valid < MIN_VALID_DRAW_SHARE * n_boot:
+            raise ValueError(f"ROB5 {year}: only {n_valid}/{n_boot} finite bootstrap draws")
 
-        boot90 = np.empty(n_boot)
-        boot95 = np.empty(n_boot)
-        for b in range(n_boot):
-            idx = rng.integers(0, n, size=n)
-            b50, b90, b95 = policy_weighted_quantiles(fiar[idx], wts[idx], [50, 90, 95])
-            boot90[b] = b90 / b50
-            boot95[b] = b95 / b50
+        for ratio, point, col in (("P90/P50", point90, 0), ("P95/P50", point95, 1)):
+            lo, hi = core.percentile_ci(boot[:, col], 95.0)
+            rows.append({
+                "robustness_id": "ROB5", "kind": "level", "ratio": ratio,
+                "year": year, "year_pair": "",
+                "sample": "full cross-section",
+                "estimate": point, "ci_low": lo, "ci_high": hi,
+                "p_value_raw": float("nan"), "p_value_holm": float("nan"),
+                "n_tracts": int(len(df)), "n_policies": int(w.sum()),
+                "bootstrap_unit": BOOTSTRAP_UNIT, "bootstrap_draws": n_boot,
+                "valid_draws": n_valid, "seed": seed,
+                "inference_note": "descriptive level with a county-block CI; no test",
+            })
 
-        lo90, hi90 = np.percentile(boot90, [2.5, 97.5])
-        lo95, hi95 = np.percentile(boot95, [2.5, 97.5])
+    if len(YEARS) < 2:
+        return pd.DataFrame(rows)
 
+    y0, y1 = min(YEARS), max(YEARS)
+    df0, df1 = df_fiar_by_year[y0], df_fiar_by_year[y1]
+
+    # ---- levels on the BALANCED PANEL, for the composition contrast ----
+    # The same ratio computed on a composition-fixed sample. Comparing this
+    # against the full-cross-section level (above) is what actually tests
+    # whether the reported concentration depends on sample composition.
+    panel_fips_lvl = sorted(set(df0["fips11"]) & set(df1["fips11"]))
+    for year in YEARS:
+        dfy = df_fiar_by_year[year]
+        sub = dfy[dfy["fips11"].isin(panel_fips_lvl)]
+        values = sub[core.FIAR_DEF_CBO].to_numpy(dtype=float)
+        w = sub["n_policies"].to_numpy(dtype=float)
+        counties = core.county_codes(sub["fips11"])
+        pt90, pt95 = concentration_ratios(values, w)
+        boot = core.county_block_bootstrap(
+            counties, lambda idx: concentration_ratios(values[idx], w[idx]), n_boot, seed)
+        for ratio, point, col in (("P90/P50", pt90, 0), ("P95/P50", pt95, 1)):
+            lo, hi = core.percentile_ci(boot[:, col], 95.0)
+            rows.append({
+                "robustness_id": "ROB5", "kind": "level_balanced_panel", "ratio": ratio,
+                "year": year, "year_pair": "",
+                "sample": "balanced panel (tracts present in both years)",
+                "estimate": point, "ci_low": lo, "ci_high": hi,
+                "p_value_raw": float("nan"), "p_value_holm": float("nan"),
+                "n_tracts": int(len(sub)), "n_policies": int(w.sum()),
+                "bootstrap_unit": BOOTSTRAP_UNIT, "bootstrap_draws": n_boot,
+                "valid_draws": core.valid_draws(boot), "seed": seed,
+                "inference_note": ("composition-fixed level; compare against the "
+                                   "full-cross-section level for the same year"),
+            })
+
+    # ---- paired change on the balanced panel (the tested comparison) ----
+    panel_fips = panel_fips_lvl
+    p0 = df0.set_index("fips11").loc[panel_fips]
+    p1 = df1.set_index("fips11").loc[panel_fips]
+    v0, w0 = p0[core.FIAR_DEF_CBO].to_numpy(dtype=float), p0["n_policies"].to_numpy(dtype=float)
+    v1, w1 = p1[core.FIAR_DEF_CBO].to_numpy(dtype=float), p1["n_policies"].to_numpy(dtype=float)
+    counties_panel = core.county_codes(pd.Series(panel_fips))
+
+    def _paired_delta(idx: np.ndarray) -> tuple[float, float]:
+        a90, a95 = concentration_ratios(v0[idx], w0[idx])
+        b90, b95 = concentration_ratios(v1[idx], w1[idx])
+        return (b90 - a90, b95 - a95)
+
+    point_delta = _paired_delta(np.arange(len(panel_fips)))
+    boot_delta = core.county_block_bootstrap(counties_panel, _paired_delta, n_boot, seed)
+    n_valid = core.valid_draws(boot_delta)
+
+    raw_p: list[float] = []
+    for col in (0, 1):
+        draws = boot_delta[:, col]
+        draws = draws[np.isfinite(draws)]
+        # Null-centred: recentre the replicate distribution on H0 (delta = 0),
+        # then the two-sided tail proportion is a valid p-value. Plus-one
+        # correction, so p can never be exactly zero.
+        centred = draws - point_delta[col]
+        extreme = int((np.abs(centred) >= abs(point_delta[col])).sum())
+        raw_p.append((extreme + 1) / (len(draws) + 1))
+    holm_p = holm_adjust(raw_p)
+
+    for col, ratio in ((0, "P90/P50"), (1, "P95/P50")):
+        lo, hi = core.percentile_ci(boot_delta[:, col], 95.0)
         rows.append({
-            "kind":               "level",
-            "year":               year,
-            "year_pair":          float("nan"),
-            "n_tracts":           n,
-            "P90_P50":            round(pt90, 4),
-            "se_P90_P50":         round(float(np.std(boot90)), 4),
-            "ci_lo_P90_P50":      round(float(lo90), 4),
-            "ci_hi_P90_P50":      round(float(hi90), 4),
-            "P95_P50":            round(pt95, 4),
-            "se_P95_P50":         round(float(np.std(boot95)), 4),
-            "ci_lo_P95_P50":      round(float(lo95), 4),
-            "ci_hi_P95_P50":      round(float(hi95), 4),
-            "p_value_one_sided":  float("nan"),
-            "p_value_two_sided":  float("nan"),
+            "robustness_id": "ROB5", "kind": "paired_change", "ratio": ratio,
+            "year": float("nan"), "year_pair": f"{y0}-{y1}",
+            "sample": "balanced panel (tracts present in both years)",
+            "estimate": point_delta[col], "ci_low": lo, "ci_high": hi,
+            "p_value_raw": raw_p[col], "p_value_holm": holm_p[col],
+            "n_tracts": len(panel_fips),
+            "n_policies": int(w1.sum()),
+            "bootstrap_unit": BOOTSTRAP_UNIT, "bootstrap_draws": n_boot,
+            "valid_draws": n_valid, "seed": seed,
+            "inference_note": ("paired county-block bootstrap on a fixed tract set; "
+                               "null-centred p-value with plus-one correction, "
+                               "Holm-adjusted across the two ratios"),
         })
-        print(f"  [{year}] n={n:,}  "
-              f"P90/P50={pt90:.4f} [{lo90:.4f},{hi90:.4f}]  "
-              f"P95/P50={pt95:.4f} [{lo95:.4f},{hi95:.4f}]")
 
-    # ── cross-year delta bootstrap (unpaired) ─────────────────────────────
-    for y0, y1 in zip(years[:-1], years[1:]):
-        fiar0, wts0 = year_data[y0]
-        fiar1, wts1 = year_data[y1]
-        n0, n1 = len(fiar0), len(fiar1)
-
-        p50_0, p90_0, p95_0 = policy_weighted_quantiles(fiar0, wts0, [50, 90, 95])
-        p50_1, p90_1, p95_1 = policy_weighted_quantiles(fiar1, wts1, [50, 90, 95])
-        pt_d90 = (p90_1 / p50_1) - (p90_0 / p50_0)
-        pt_d95 = (p95_1 / p50_1) - (p95_0 / p50_0)
-
-        rng2 = np.random.default_rng(seed + 99)
-        boot_d90 = np.empty(n_boot)
-        boot_d95 = np.empty(n_boot)
-        for b in range(n_boot):
-            idx0 = rng2.integers(0, n0, size=n0)
-            idx1 = rng2.integers(0, n1, size=n1)
-            b50_0, b90_0, b95_0 = policy_weighted_quantiles(fiar0[idx0], wts0[idx0], [50, 90, 95])
-            b50_1, b90_1, b95_1 = policy_weighted_quantiles(fiar1[idx1], wts1[idx1], [50, 90, 95])
-            boot_d90[b] = (b90_1 / b50_1) - (b90_0 / b50_0)
-            boot_d95[b] = (b95_1 / b50_1) - (b95_0 / b50_0)
-
-        lo_d90, hi_d90 = np.percentile(boot_d90, [2.5, 97.5])
-        lo_d95, hi_d95 = np.percentile(boot_d95, [2.5, 97.5])
-        # one-sided H0: delta <= 0 (no increase in concentration)
-        p1_d90 = float((boot_d90 <= 0).mean())
-        p1_d95 = float((boot_d95 <= 0).mean())
-        p2_d90 = float(min(2 * min((boot_d90 <= 0).mean(), (boot_d90 >= 0).mean()), 1.0))
-        p2_d95 = float(min(2 * min((boot_d95 <= 0).mean(), (boot_d95 >= 0).mean()), 1.0))
-
+    # ---- unpaired full-cross-section change (descriptive only) ----
+    for ratio, col in (("P90/P50", 0), ("P95/P50", 1)):
+        a = concentration_ratios(df0[core.FIAR_DEF_CBO].to_numpy(dtype=float),
+                                 df0["n_policies"].to_numpy(dtype=float))[col]
+        b = concentration_ratios(df1[core.FIAR_DEF_CBO].to_numpy(dtype=float),
+                                 df1["n_policies"].to_numpy(dtype=float))[col]
         rows.append({
-            "kind":               "delta",
-            "year":               float("nan"),
-            "year_pair":          f"{y0}-{y1}",
-            "n_tracts":           f"{n0}/{n1}",
-            "P90_P50":            round(float(pt_d90), 4),
-            "se_P90_P50":         round(float(np.std(boot_d90)), 4),
-            "ci_lo_P90_P50":      round(float(lo_d90), 4),
-            "ci_hi_P90_P50":      round(float(hi_d90), 4),
-            "P95_P50":            round(float(pt_d95), 4),
-            "se_P95_P50":         round(float(np.std(boot_d95)), 4),
-            "ci_lo_P95_P50":      round(float(lo_d95), 4),
-            "ci_hi_P95_P50":      round(float(hi_d95), 4),
-            "p_value_one_sided":  round(min(p1_d90, p1_d95), 4),
-            "p_value_two_sided":  round(min(p2_d90, p2_d95), 4),
+            "robustness_id": "ROB5", "kind": "unpaired_change", "ratio": ratio,
+            "year": float("nan"), "year_pair": f"{y0}-{y1}",
+            "sample": "full cross-section (composition changes between years)",
+            "estimate": b - a, "ci_low": float("nan"), "ci_high": float("nan"),
+            "p_value_raw": float("nan"), "p_value_holm": float("nan"),
+            "n_tracts": int(len(df1)), "n_policies": int(df1["n_policies"].sum()),
+            "bootstrap_unit": "", "bootstrap_draws": 0, "valid_draws": 0, "seed": seed,
+            "inference_note": ("DESCRIPTIVE ONLY: sample composition changes between "
+                               "years, so this difference confounds tail growth with "
+                               "tract entry and exit and is not tested"),
         })
-        print(f"  [{y0}->{y1}] UNPAIRED full-sample delta:  "
-              f"dP90/P50={pt_d90:+.4f} [{lo_d90:+.4f},{hi_d90:+.4f}] "
-              f"p_one={p1_d90:.4f} p_two={p2_d90:.4f}  |  "
-              f"dP95/P50={pt_d95:+.4f} [{lo_d95:+.4f},{hi_d95:+.4f}] "
-              f"p_one={p1_d95:.4f} p_two={p2_d95:.4f}")
+    return pd.DataFrame(rows)
+
+
+# =============================================================
+# ROB6 — ROBUSTNESS SUMMARY
+# =============================================================
+
+def build_summary(
+    primary: dict[str, object],
+    r01: pd.DataFrame, r02: pd.DataFrame, r03: pd.DataFrame,
+    r04: pd.DataFrame, r05: pd.DataFrame,
+) -> pd.DataFrame:
+    """
+    One row per check (ROB6). States what changed, what was held constant, the
+    primary and robustness estimates side by side, retention, and whether the
+    SUBSTANTIVE conclusion changes.
+
+    It deliberately produces NO H1 verdict: the H1 verdict is 09's, in
+    04_h1_summary. This table may only say whether a conclusion is stable.
+    """
+    cbo = primary_estimate(primary, "CBO")
+    rows: list[dict[str, object]] = []
+
+    def _row(rid, label, changed, held, year, stat, p_est, r_est,
+             p_tracts, r_tracts, p_pol, r_pol, stable, interp, limitation):
+        abs_d, rel_d, _ = compare_to_primary(p_est, r_est)
+        rows.append({
+            "robustness_id": rid, "robustness_label": label,
+            "assumption_changed": changed, "assumptions_held_constant": held,
+            "year": year, "benchmark_or_statistic": stat,
+            "primary_estimate": p_est, "robustness_estimate": r_est,
+            "absolute_difference": abs_d, "relative_difference": rel_d,
+            "primary_sample_tracts": p_tracts, "robustness_sample_tracts": r_tracts,
+            "primary_sample_policies": p_pol, "robustness_sample_policies": r_pol,
+            "conclusion_stable": stable, "interpretation": interp,
+            "limitation": limitation,
+        })
+
+    # ROB1
+    if not r01.empty:
+        r = r01[r01["year"] == PRIMARY_YEAR].iloc[0]
+        _row("ROB1", "ACS 1-year income denominator",
+             str(r["assumption_changed"]),
+             "sample, premium definition, policy floor, rescue rules, FIAR formulas",
+             PRIMARY_YEAR, "aggregate national FIAR (mean premium / median income)",
+             float(r["aggregate_fiar_acs5"]), float(r["aggregate_fiar_acs1"]),
+             int(r["n_tracts"]), int(r["n_tracts"]),
+             int(r["n_policies"]), int(r["n_policies"]),
+             bool(r["within_tolerance"]),
+             "main descriptive conclusion stable" if r["within_tolerance"]
+             else "result sensitive to this assumption",
+             str(r["limitation"]))
+
+    # ROB2
+    if not r02.empty:
+        r = r02[r02["year"] == PRIMARY_YEAR].iloc[0]
+        _row("ROB2", "No-contents-coverage subsample",
+             str(r["assumption_changed"]),
+             "premium definition (total policyCost), income definition, policy floor, "
+             "FIAR formulas, aggregation",
+             PRIMARY_YEAR, "CBO analog (equally-weighted tract median)",
+             float(r["cbo_analog_primary"]), float(r["cbo_analog_robust"]),
+             int(r["n_tracts_primary"]), int(r["n_tracts_robust"]),
+             int(r["n_policies_primary"]), int(r["n_policies_robust"]),
+             bool(r["within_tolerance"]),
+             "CBO benchmark conclusion stable" if r["within_tolerance"]
+             else "result sensitive to this assumption",
+             str(r["limitation"]))
+
+    # ROB3 / ROB3b
+    for rid, label in (("ROB3", "Minimum-policy floor 10 -> 25"),
+                       ("ROB3b", "Rescue rules removed (floor unchanged)")):
+        sub = r03[(r03["robustness_id"] == rid) & (r03["year"] == PRIMARY_YEAR)]
+        if sub.empty:
+            continue
+        r = sub.iloc[0]
+        _row(rid, label, str(r["assumption_changed"]), str(r["assumptions_held_constant"]),
+             PRIMARY_YEAR, "CBO analog (equally-weighted tract median)",
+             float(r["cbo_analog_primary"]), float(r["cbo_analog_robust"]),
+             int(r["n_tracts_primary"]), int(r["n_tracts_robust"]),
+             int(r["n_policies_primary"]), int(r["n_policies_robust"]),
+             bool(r["within_tolerance"]),
+             "CBO benchmark conclusion stable" if r["within_tolerance"]
+             else "result sensitive to this assumption",
+             "one factor changed; the other rescue/floor variant is reported separately")
+
+    # ROB4 — an audit, not an estimate. There is no "primary estimate" of a
+    # classification resolution rate, so that column is left NaN rather than
+    # inventing a target of 1.0 and reporting a spurious relative difference.
+    if not r04.empty:
+        r = r04[r04["year"] == PRIMARY_YEAR].iloc[0] if (r04["year"] == PRIMARY_YEAR).any() \
+            else r04.iloc[-1]
+        _row("ROB4", "Vintage-crosswalk classification audit",
+             str(r["assumption_checked"]),
+             "the entire analysis sample (the audited tracts are unmatched tracts)",
+             int(r["year"]), "share of 'vintage' labels confirmed by the Census crosswalk",
+             float("nan"), float(r["resolution_rate"]),
+             cbo["n_tracts"], int(r["n_vintage_classified"]),
+             cbo["n_policies"], int(r["n_policies_unresolved"]),
+             int(r.get("unresolved_tracts_in_analysis_sample", 0)) == 0,
+             str(r.get("effect_on_sq1_results", "")),
+             "classification audit, not an estimate; unresolved tracts are already "
+             "outside the analysis sample, so the exclusion sensitivity is exact")
+
+    # ROB5 — one row per ratio, never a combined p-value. The contrast is the
+    # composition one: the primary estimate is the full-cross-section level read
+    # from the PRIMARY distribution table; the robustness estimate is the same
+    # ratio on the composition-fixed balanced panel.
+    for ratio, stat_key in (("P90/P50", "p90_p50"), ("P95/P50", "p95_p50")):
+        panel = r05[(r05["kind"] == "level_balanced_panel") & (r05["ratio"] == ratio)
+                    & (r05["year"] == PRIMARY_YEAR)]
+        chg = r05[(r05["kind"] == "paired_change") & (r05["ratio"] == ratio)]
+        if panel.empty:
+            continue
+        p_full = primary_distribution_stat(primary, core.WEIGHT_POLICY, stat_key)
+        r_panel = float(panel.iloc[0]["estimate"])
+        _, rel_d, stable = compare_to_primary(p_full, r_panel)
+
+        interp = (f"{ratio} is {r_panel:.3f} on the composition-fixed balanced panel vs "
+                  f"{p_full:.3f} in the full cross-section")
+        if not chg.empty:
+            c = chg.iloc[0]
+            sig = np.isfinite(c["p_value_holm"]) and float(c["p_value_holm"]) < 0.05
+            interp += (f"; the {CONTEXT_YEAR}->{PRIMARY_YEAR} paired change is "
+                       f"{float(c['estimate']):+.4f} "
+                       f"({'Holm-significant' if sig else 'not Holm-significant'})")
+            stable = stable and not sig
+        _row("ROB5", f"Upper-tail concentration {ratio}",
+             "reporting sample: full cross-section -> balanced panel (composition fixed)",
+             "FIAR definition, policy weighting, policy floor, rescue rules, year",
+             PRIMARY_YEAR, ratio,
+             p_full, r_panel,
+             cbo["n_tracts"], int(panel.iloc[0]["n_tracts"]),
+             cbo["n_policies"], int(panel.iloc[0]["n_policies"]),
+             stable, interp,
+             "not part of H1: H1 concerns the LEVEL of FIAR relative to the benchmarks, "
+             "not the shape of the upper tail")
 
     return pd.DataFrame(rows)
 
 
 # =============================================================
-# MAIN
+# REPORTING
 # =============================================================
 
-def main() -> None:
-    """SQ1 robustness battery: ROB1 (income vintage), ROB2 (building-only),
-    ROB3 (min-policies), ROB4 (vintage-tract crosswalk ground-truth check). Reads
-    the FIAR tract files from 09_SQ1_national.py and re-aggregates the NFIP analysis
-    file for the subsample checks."""
+def report_validation(primary: dict[str, object]) -> None:
+    print("=" * 70)
+    print("SQ1 ROBUSTNESS - stability of the national FIAR results")
+    print("=" * 70)
+    print("\n1. Primary inputs validated")
+    hashes: dict[str, str] = primary["hashes"]                   # type: ignore[assignment]
+    for name, digest in hashes.items():
+        print(f"   OK  {PRIMARY_DIR.replace(os.sep, '/')}/{name}  sha256 {digest[:16]}...")
+    h1: pd.DataFrame = primary["tables"][PRIMARY_H1]             # type: ignore[index]
+    print(f"\n   Primary H1 verdict (owned by 09, not re-decided here): "
+          f"{h1.iloc[0]['overall_h1_verdict']}")
+
+
+def report_checks(df_summary: pd.DataFrame) -> None:
+    print("\n2. Robustness checks")
+    print(f"\n   {'Check':<38} {'Main est.':>10} {'Robust est.':>12} {'Rel diff':>9}  Reading")
+    for _, r in df_summary.iterrows():
+        p, q = float(r["primary_estimate"]), float(r["robustness_estimate"])
+        rel = float(r["relative_difference"])
+        p_s = "     n/a" if not np.isfinite(p) else f"{p:10.4f}"
+        rel_s = "     n/a" if not np.isfinite(rel) else f"{rel:8.1f}%"
+        print(f"   {str(r['robustness_label'])[:37]:<38} {p_s:>10} {q:12.4f} "
+              f"{rel_s:>9}  {'stable' if r['conclusion_stable'] else 'SENSITIVE'}")
+
+
+def report_stability(df_summary: pd.DataFrame, primary: dict[str, object]) -> None:
+    print("\n3. Do the substantive conclusions hold?")
+    for _, r in df_summary.iterrows():
+        print(f"   [{r['robustness_id']:<6}] {r['interpretation']}")
+    sensitive = df_summary[~df_summary["conclusion_stable"].astype(bool)]
+    print(f"\n   {len(df_summary) - len(sensitive)}/{len(df_summary)} checks stable "
+          f"at the pre-set {100 * STABILITY_TOLERANCE_REL:.0f}% tolerance.")
+    h1: pd.DataFrame = primary["tables"][PRIMARY_H1]             # type: ignore[index]
+    print(f"   This file states no H1 verdict. The verdict remains 09's: "
+          f"{h1.iloc[0]['overall_h1_verdict']}")
+
+
+def report_warnings(warnings: list[str]) -> None:
+    print(f"\n4. Warnings requiring interpretation ({len(warnings)})")
+    if not warnings:
+        print("   none")
+    for w in warnings:
+        print(f"   ! {w}")
+
+
+def report_outputs(written: list[str], manifest_path: str, runtime: float) -> None:
+    print("\n5. Robustness outputs")
+    for p in written:
+        print(f"   {p}")
+    print(f"\n   Manifest : {manifest_path}")
+    print(f"   Log      : {LOG_PATH.replace(os.sep, '/')}")
+    print(f"   Runtime  : {runtime:.1f}s")
+
+
+def report_detail(tables: dict[str, pd.DataFrame], mode: str) -> None:
+    if mode not in ("full", "debug"):
+        return
+    for name, df in tables.items():
+        if df.empty:
+            continue
+        print(f"\n[full] {name}")
+        with pd.option_context("display.width", 200, "display.max_columns", 40):
+            print(df.to_string(index=False, float_format=lambda v: f"{v:.6f}"))
+
+
+# =============================================================
+# OUTPUT
+# =============================================================
+
+def remove_stale_robustness_outputs(base_dir: str, warnings: list[str]) -> None:
+    """
+    Delete the flat data/processed/ robustness CSVs this battery used to write,
+    now superseded by output/tables/sq1/robustness/. Leaving them in place would
+    put two versions of the same check side by side, one of them produced by the
+    confounded pre-2026-07-27 ROB3 and the invalid ROB5 p-value.
+
+    Only files THIS analysis previously owned are removed.
+    """
+    superseded = {
+        "fiar_robustness_oneyear.csv":          OUT_R01,
+        "fiar_robustness_building_only.csv":    OUT_R02,
+        "fiar_robustness_min_policies.csv":     OUT_R03,
+        "fiar_robustness_vintage_crosswalk.csv": OUT_R04,
+        "fiar_concentration_full_sample.csv":   OUT_R05,
+        # Written by the pre-refactor 09 as part of the retired balanced-panel
+        # dispersion step; its successor is ROB5's paired-change rows.
+        "fiar_panel_dispersion.csv":            OUT_R05,
+        "fiar_panel_dispersion_bootstrap.csv":  OUT_R05,
+    }
+    for name, replacement in superseded.items():
+        path = os.path.join(base_dir, PROCESSED_DATA_DIR, name)
+        if os.path.exists(path):
+            os.remove(path)
+            warnings.append(f"removed stale output data/processed/{name} "
+                            f"(superseded by {ROBUSTNESS_DIR.replace(os.sep, '/')}/{replacement})")
+
+
+def write_table(df: pd.DataFrame, directory: str, filename: str,
+                written: list[str], base_dir: str) -> None:
+    if df.empty:
+        return
+    os.makedirs(directory, exist_ok=True)
+    path = os.path.join(directory, filename)
+    df.to_csv(path, index=False)
+    written.append(core.project_relative(path, base_dir))
+
+
+def write_manifest(
+    base_dir: str, primary: dict[str, object], inputs: dict[str, str],
+    outputs: list[str], warnings: list[str], runtime_s: float,
+    df_summary: pd.DataFrame,
+) -> str:
+    path = os.path.join(base_dir, ROB_MANIFEST)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    h1: pd.DataFrame = primary["tables"][PRIMARY_H1]             # type: ignore[index]
+    manifest = {
+        "analysis": ANALYSIS_NAME,
+        "role": "robustness",
+        "executed_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "runtime_seconds": runtime_s,
+        "environment": core.environment_info(),
+        "git": core.git_state(base_dir),
+        "depends_on_primary": {
+            "directory": PRIMARY_DIR.replace(os.sep, "/"),
+            "sha256": primary["hashes"],
+            "primary_h1_verdict": str(h1.iloc[0]["overall_h1_verdict"]),
+            "note": ("read-only. This run states no H1 verdict of its own and "
+                     "writes no primary output."),
+        },
+        "inputs": [{"path": p, "sha256": h} for p, h in inputs.items()],
+        # What ONE counted record is, in this run AND in the primary artefacts it
+        # compares against. assert_counting_unit_matches_config() has already
+        # proven the two agree; recording it here is what lets a reader confirm
+        # that without re-running anything.
+        "counting_unit": {
+            "in_force_mode": IN_FORCE_MODE,
+            "snapshot_month_day": IN_FORCE_SNAPSHOT_MONTH_DAY,
+            "exclude_cancelled_at_snapshot": EXCLUDE_CANCELLED_AT_SNAPSHOT,
+            "resolved_snapshot_date": {
+                str(y): _MATCH.in_force_snapshot_date(y) for y in YEARS},
+            "label": {str(y): _MATCH.counting_unit_label(y) for y in YEARS},
+            "verified_against_primary": (
+                "fiar_tract_{year}.parquet checked against this config at load; a "
+                "mismatch aborts the run"),
+            "defined_in": "07_ACSNFIPMatch.in_force_predicate",
+        },
+        "fiar_definitions": core.FIAR_FORMULA,
+        "weighting_definitions": core.WEIGHTING_INTERPRETATION,
+        "checks": [
+            {
+                "robustness_id": r["robustness_id"],
+                "label": r["robustness_label"],
+                "assumption_changed": r["assumption_changed"],
+                "assumptions_held_constant": r["assumptions_held_constant"],
+                "primary_estimate": r["primary_estimate"],
+                "robustness_estimate": r["robustness_estimate"],
+                "conclusion_stable": bool(r["conclusion_stable"]),
+                "limitation": r["limitation"],
+            }
+            for _, r in df_summary.iterrows()
+        ],
+        "inference": {
+            "bootstrap_unit": BOOTSTRAP_UNIT,
+            "bootstrap_draws": N_BOOT,
+            "seed": RANDOM_SEED,
+            "stability_tolerance_relative": STABILITY_TOLERANCE_REL,
+            "p_values": ("reported only for the paired balanced-panel change in ROB5, "
+                         "from a null-centred bootstrap with a plus-one correction and "
+                         "Holm adjustment across the two ratios"),
+        },
+        "outputs": outputs,
+        "warnings": warnings,
+        "manifest_path": core.project_relative(path, base_dir),
+    }
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(manifest, fh, indent=2, default=str)
+    return core.project_relative(path, base_dir)
+
+
+# =============================================================
+# MAIN  (orchestration only)
+# =============================================================
+
+def main(report_mode: str = "summary") -> None:
+    started = time.time()
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(base_dir, PROCESSED_DATA_DIR)
     raw_dir  = os.path.join(base_dir, RAW_DATA_DIR)
+    rob_dir  = os.path.join(base_dir, ROBUSTNESS_DIR)
     nfip_path = os.path.join(proc_dir, NFIP_ANALYSIS_FILENAME)
 
-    print("Script started.")
+    written: list[str] = []
+    warnings: list[str] = []
 
-    # Load the FIAR tract files (full sample) produced by 09_SQ1_national.py.
+    primary = load_and_validate_primary(base_dir)
+
     df_fiar_by_year: dict[int, pd.DataFrame] = {}
     for year in YEARS:
-        df_fiar_by_year[year] = pd.read_parquet(
-            os.path.join(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=year)))
-    print(f"  Loaded FIAR tract files for years {list(YEARS)}.")
+        path = os.path.join(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=year))
+        if not os.path.exists(path):
+            raise FileNotFoundError(f"Missing {path}; run 09_SQ1_national.py first.")
+        df = pd.read_parquet(path)
+        core.validate_fiar_frame(df, f"fiar_tract_{year}")
+        df_fiar_by_year[year] = df
+
+    # Before any check runs: the primary frames on disk and the re-aggregations
+    # this battery is about to perform must count the same thing.
+    assert_counting_unit_matches_config(df_fiar_by_year)
+
+    df_reference = load_acs_reference(base_dir)
 
     con = duckdb.connect()
     con.execute("SET memory_limit='3GB'")
     con.execute("SET threads=2")
+    try:
+        r01 = run_rob1_income_vintage(df_fiar_by_year, df_reference)
+        r02 = run_rob2_no_contents(con, nfip_path, proc_dir, df_fiar_by_year)
+        r03 = run_rob3_policy_floor(con, nfip_path, proc_dir, raw_dir, df_fiar_by_year)
+    finally:
+        con.close()
 
-    # Steps A+B (all years) — the raw tract aggregate ROB3 re-filters at a stricter
-    # threshold (ROB2 re-aggregates a building-only subsample on its own).
-    print("\nSteps A+B — in-force tract aggregation (for ROB3)...")
-    df_tracts_by_year: dict[int, pd.DataFrame] = {}
-    for year in YEARS:
-        df_raw = aggregate_year(con, nfip_path, year)
-        df_raw["fips11"] = df_raw["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
-        df_tracts_by_year[year] = df_raw
+    r04, r04_tract, r04_warn = run_rob4_vintage_crosswalk(proc_dir, raw_dir, df_fiar_by_year)
+    warnings.extend(r04_warn)
+    r05 = run_rob5_concentration(df_fiar_by_year)
+    r06 = build_summary(primary, r01, r02, r03, r04, r05)
 
-    # ROB1 — 1-year vs 5-year ACS income
-    print(f"\n{'=' * 70}\nRobustness 1 — 1-year ACS income (national/state level)\n{'=' * 70}")
-    df_rob1 = run_robustness_oneyear(df_fiar_by_year)
-    df_rob1.to_csv(os.path.join(proc_dir, FIAR_ROBUSTNESS_FILENAME), index=False)
-    print(f"\nSaved robustness table to {FIAR_ROBUSTNESS_FILENAME}")
+    remove_stale_robustness_outputs(base_dir, warnings)
+    write_table(r01, rob_dir, OUT_R01, written, base_dir)
+    write_table(r02, rob_dir, OUT_R02, written, base_dir)
+    write_table(r03, rob_dir, OUT_R03, written, base_dir)
+    write_table(r04, rob_dir, OUT_R04, written, base_dir)
+    write_table(r04_tract, rob_dir, OUT_R04_TRACT, written, base_dir)
+    write_table(r05, rob_dir, OUT_R05, written, base_dir)
+    write_table(r06, rob_dir, OUT_R06, written, base_dir)
+    assert_robustness_only(written)
 
-    # ROB2 — building-only premium
-    print(f"\n{'=' * 70}\nRobustness 2 — building-only premium (totalContentsInsuranceCoverage == 0)\n{'=' * 70}")
-    df_rob2 = compute_building_only_robustness(
-        con, nfip_path, proc_dir, list(YEARS), df_fiar_by_year, MIN_POLICIES_PER_TRACT)
-    df_rob2.to_csv(os.path.join(proc_dir, FIAR_BUILDING_ONLY_FILENAME), index=False)
-    print(f"\nSaved building-only robustness table to {FIAR_BUILDING_ONLY_FILENAME}")
+    input_paths = [nfip_path, os.path.join(base_dir, ACS_REFERENCE_PATH),
+                   os.path.join(proc_dir, UNMATCHED_TRACTS_FILENAME)] + [
+        os.path.join(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=y)) for y in YEARS]
+    inputs = {core.project_relative(p, base_dir): core.sha256_file(p)
+              for p in input_paths if os.path.exists(p)}
+    manifest_path = write_manifest(base_dir, primary, inputs, written, warnings,
+                                   time.time() - started, r06)
 
-    # ROB3 — stricter minimum-policies threshold
-    print(f"\n{'=' * 70}\nRobustness 3 — min-policies threshold = {ROBUSTNESS3_MIN_POLICIES} (CBO analog)\n{'=' * 70}")
-    df_rob3 = compute_min_policies_robustness(
-        df_tracts_by_year, proc_dir, list(YEARS), df_fiar_by_year,
-        min_policies_rob=ROBUSTNESS3_MIN_POLICIES, main_min_policies=MIN_POLICIES_PER_TRACT)
-    df_rob3.to_csv(os.path.join(proc_dir, FIAR_ROBUSTNESS_MINPOL_FILENAME), index=False)
-    print(f"\nSaved min-policies robustness table to {FIAR_ROBUSTNESS_MINPOL_FILENAME}")
+    assert_primary_unchanged(primary)
 
-    # ROB4 — vintage-tract crosswalk ground-truth check (Census 2020<->2010 relationship file)
-    print(f"\n{'=' * 70}\nRobustness 4 — vintage-tract crosswalk ground-truth check\n{'=' * 70}")
-    df_rob4 = run_vintage_crosswalk_check(proc_dir, raw_dir)
-    if not df_rob4.empty:
-        df_rob4.to_csv(os.path.join(proc_dir, FIAR_ROBUSTNESS_VINTAGE_FILENAME), index=False)
-        print(f"\nSaved vintage-crosswalk check summary to {FIAR_ROBUSTNESS_VINTAGE_FILENAME}")
+    report_validation(primary)
+    report_checks(r06)
+    report_stability(r06, primary)
+    report_warnings(warnings)
+    report_outputs(written, manifest_path, time.time() - started)
+    report_detail({OUT_R01: r01, OUT_R02: r02, OUT_R03: r03, OUT_R04: r04,
+                   OUT_R04_TRACT: r04_tract, OUT_R05: r05, OUT_R06: r06}, report_mode)
 
-    # ROB5 — full-sample upper-tail concentration ratios (per year + cross-year unpaired)
-    print(f"\n{'=' * 70}\nRobustness 5 — full-sample upper-tail concentration ratios\n{'=' * 70}")
-    df_rob5 = run_concentration_robustness(df_fiar_by_year, list(YEARS))
-    df_rob5.to_csv(os.path.join(proc_dir, FIAR_CONCENTRATION_FULL_FILENAME), index=False)
-    print(f"\nSaved full-sample concentration ratios to {FIAR_CONCENTRATION_FULL_FILENAME}")
-
-    con.close()
-    print("\nScript finished.")
+    print("\n   Primary outputs re-hashed after the run: unchanged.")
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=ANALYSIS_NAME)
+    parser.add_argument("--report-mode", choices=REPORT_MODES, default="summary")
+    args = parser.parse_args()
+
+    _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    _tee = _Tee(sys.stdout, os.path.join(_base, LOG_PATH))
+    _orig = sys.stdout
+    sys.stdout = _tee                                            # type: ignore[assignment]
+    try:
+        main(args.report_mode)
+    finally:
+        sys.stdout = _orig
+        _tee.close()

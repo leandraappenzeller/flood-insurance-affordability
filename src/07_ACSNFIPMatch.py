@@ -72,13 +72,34 @@ AUDIT TRAIL
   reconciliation are computed fresh on every run — never hardcoded — because a
   hardcoded narrative went stale once when the upstream extracts were regenerated.
 
+COUNTING UNIT  (corrected 2026-07-27; see docs/preregistration_sq1.md)
+----------------------------------------------------------------------
+  What one counted record IS depends on config.IN_FORCE_MODE, and every query in
+  this project asks in_force_predicate() rather than spelling the condition out:
+
+    snapshot  policies in force on one date (IN_FORCE_SNAPSHOT_MONTH_DAY),
+              excluding records already cancelled on that date when
+              EXCLUDE_CANCELLED_AT_SNAPSHOT is set. One record = one policy in
+              force. This is the analysis definition.
+    window    every policy term overlapping the calendar year. Because NFIP terms
+              are annual (03 Filter 19), a continuously insured household
+              contributes TWO records — the term begun in Y-1 and the term begun
+              in Y — so this counts policy TERMS, not policies, and mixes two rate
+              generations inside one analysis year. Measured window/snapshot
+              ratio: 1.9993-2.0421 across six dates
+              (03b_counting_unit_A_window_vs_snapshot.csv). Retained only to
+              reproduce pre-correction results; never for thesis outputs.
+
+  Every output frame carries a counting_unit column stating which of the two it
+  is, because n_policies keeps its name in both.
+
 LIMITATION
 ----------
-  The redacted NFIP data carry no stable property identifier. A policy that
-  renews mid-year is counted twice; one cancelled mid-year is still counted as in
-  force for the period covered. These biases act in opposite directions and are
-  inherent to the transactional data. The analysis is framed as policies-in-force
-  at tract level, consistent with the proposal.
+  The redacted NFIP data carry no stable property identifier, so records cannot
+  be linked into household histories: the snapshot counts policies in force, not
+  distinct insured households, and a household that switches carrier or rewrites
+  its policy mid-term cannot be traced across the change. The analysis is framed
+  as policies-in-force at tract level, consistent with the proposal.
 """
 
 # =============================================================

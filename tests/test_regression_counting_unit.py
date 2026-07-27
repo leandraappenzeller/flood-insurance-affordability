@@ -104,6 +104,31 @@ BASELINE_TABLES: tuple[str, ...] = (
 )
 BASELINE_PARQUETS: tuple[str, ...] = ("fiar_tract_2023.parquet", "fiar_tract_2024.parquet")
 
+# Narrative columns whose TEXT the correction deliberately regenerated, listed
+# file by file so the exemption is enumerated rather than open-ended.
+#
+# 05_context_change.role used to read "transition-year context" for the earlier
+# year — a label hardcoded to a calendar year. It is now derived from that year's
+# MEASURED RR 2.0 share (sq1_core.rr2_year_description), because the share depends
+# on the counting unit: an annual window retains legacy-rated terms that expire
+# early in the year, a snapshot does not, so the same year reads differently under
+# the two definitions and a fixed label would be wrong under one of them.
+#
+# Only text is ever exempted here. Every numeric column in every frozen artefact
+# is still compared exactly, so "the refactor changed no number" remains proven.
+REGENERATED_TEXT: dict[str, frozenset[str]] = {
+    "tables/sq1/primary/05_context_change_2023_2024.csv": frozenset({"role"}),
+}
+
+# Columns the correction ADDS to a frozen artefact, enumerated per file. All of
+# them describe the counting unit; none changes a value. ROB3/ROB3b carry them so
+# a floor of 10 or 25 can never be read without knowing whether the counted record
+# is a policy in force or a policy term. An addition not listed here must fail.
+ADDED_COLUMNS: dict[str, frozenset[str]] = {
+    "tables/sq1/robustness/r03_minimum_policy_floor.csv":
+        frozenset({"counting_unit", "in_force_mode", "snapshot_date"}),
+}
+
 # Float comparison for TEST 1. The pipeline is deterministic and the bootstrap is
 # seeded, so the honest expectation is bit-equality; 1e-12 is the loosest
 # tolerance the brief permits and exists only to absorb CSV round-tripping.
@@ -277,6 +302,7 @@ def assert_frames_identical(
     actual: pd.DataFrame,
     label: str,
     allow_extra_columns: frozenset[str] = frozenset(),
+    regenerated_text_columns: frozenset[str] = frozenset(),
 ) -> None:
     """
     Assert *actual* reproduces *expected* on every column of *expected*: zero
@@ -285,6 +311,11 @@ def assert_frames_identical(
     Columns in *actual* that are not in *expected* must be listed in
     *allow_extra_columns* — the counting-unit correction adds exactly one such
     column (counting_unit) and an unannounced second one has to fail.
+
+    *regenerated_text_columns* names narrative columns whose TEXT the correction
+    deliberately rewrote (see REGENERATED_TEXT below). They are exempted from the
+    equality check and asserted separately; no numeric column is ever exempt, so
+    the guarantee "the refactor changed no number" is untouched.
     """
     missing = [c for c in expected.columns if c not in actual.columns]
     assert not missing, f"[{label}] columns missing from the rerun: {missing}"
@@ -297,6 +328,8 @@ def assert_frames_identical(
         f"[{label}] row count changed: {len(expected):,} -> {len(actual):,}")
 
     for col in expected.columns:
+        if col in regenerated_text_columns:
+            continue
         exp, act = expected[col], actual[col].reset_index(drop=True)
         exp = exp.reset_index(drop=True)
         if pd.api.types.is_integer_dtype(exp) and pd.api.types.is_integer_dtype(act):
@@ -539,7 +572,32 @@ class TestWindowModeReproducesBaseline:
     def test_table_reproduced_exactly(self, window_run: str, rel: str) -> None:
         expected = pd.read_csv(os.path.join(BASELINE_DIR, rel))
         actual = pd.read_csv(os.path.join(window_run, "output", rel))
-        assert_frames_identical(expected, actual, rel)
+        assert_frames_identical(
+            expected, actual, rel,
+            allow_extra_columns=ADDED_COLUMNS.get(rel, frozenset()),
+            regenerated_text_columns=REGENERATED_TEXT.get(rel, frozenset()))
+
+    def test_rob3_records_the_counting_unit(self, window_run: str) -> None:
+        """The columns added to ROB3/ROB3b must state the counting unit both
+        sides were built under — that is the whole point of adding them."""
+        r03 = pd.read_csv(os.path.join(
+            window_run, "output", "tables/sq1/robustness/r03_minimum_policy_floor.csv"))
+        assert set(r03["in_force_mode"]) == {"window"}
+        assert set(r03["snapshot_date"]) == {"2023-12-31", "2024-12-31"}
+        assert all("terms" in str(v).lower() for v in r03["counting_unit"])
+
+    def test_the_regenerated_year_label_carries_the_measured_share(self, window_run: str) -> None:
+        """The one narrative column exempted above must still say something true
+        and specific: the earlier year's label, derived from its own measured
+        RR 2.0 share, with that share embedded in the string."""
+        rel = "tables/sq1/primary/05_context_change_2023_2024.csv"
+        ctx = pd.read_csv(os.path.join(window_run, "output", rel)).set_index("year")
+        share = float(ctx.loc[2023, "share_policies_rr2"])
+        role = str(ctx.loc[2023, "role"])
+        assert role.startswith("context year - ")
+        assert f"{100 * share:.2f}%" in role, (
+            f"role {role!r} does not carry the measured share {100 * share:.2f}%")
+        assert str(ctx.loc[2024, "role"]) == "primary H1 year"
 
     @pytest.mark.parametrize("name", BASELINE_PARQUETS)
     def test_fiar_tract_reproduced_exactly(self, window_run: str, name: str) -> None:

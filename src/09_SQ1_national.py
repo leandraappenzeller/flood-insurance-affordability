@@ -186,7 +186,7 @@ APPENDIX_POINTER: str = (
     "Choi et al. (2024) is provided by src/09d_benchmarkappendix.py.")
 
 PRIMARY_YEAR: int = max(YEARS)      # the fully implemented RR 2.0 cross-section
-CONTEXT_YEAR: int = min(YEARS)      # transition-year context only, never the H1 year
+CONTEXT_YEAR: int = min(YEARS)      # context only, never the H1 year
 
 # Inference settings.
 BOOTSTRAP_UNIT: str = "county (complete 5-digit FIPS blocks)"
@@ -195,8 +195,24 @@ RANDOM_SEED: int = 42               # [~] affects intervals, never point estimat
 MIN_VALID_DRAW_SHARE: float = 0.99  # fail loudly below this share of finite draws
 
 # The share of policies that must be RR 2.0-rated before a year may be called
-# "fully implemented". 2024 measures 99.9994%; 2023 measures 91.6%.
+# "fully implemented". What each year actually measures is NOT recorded here: it
+# depends on the counting unit (an annual window retains legacy-rated terms that
+# expire early in the year; a point-in-time snapshot does not), so a hardcoded
+# share goes stale the moment the in-force definition changes. The measured value
+# is in table 01, and every phrase describing a year is generated from it by
+# sq1_core.rr2_year_description.
 RR2_FULL_IMPLEMENTATION_THRESHOLD: float = 0.999
+
+# Why NO year in this dataset can serve as a pre-reform counterfactual. This is a
+# fact about the SAMPLE, not about any year's measured RR 2.0 share, so it holds
+# under either counting unit. Filter 1 in 03_nfip_filters_applied.py keeps only
+# policy effective dates from 2022 onwards (POLICY_EFFECTIVE_DATE_MIN_YEAR =
+# ANALYSIS_YEAR_MIN - 1 = 2022), and RR 2.0 applied to renewals from 1 April 2022.
+NO_PRE_REFORM_YEAR_REASON: str = (
+    "the dataset contains no pre-RR 2.0 year at all: Filter 1 in "
+    "03_nfip_filters_applied.py removes policy effective dates before 2022, and "
+    "RR 2.0 applied to renewals from April 2022, so no analysis year in this "
+    "project can serve as a pre-reform counterfactual")
 
 # B19001 income-bracket dollar midpoints (USD) for FIAR_k. These ratios are
 # consumed by SQ4, not by SQ1, but they are part of the shared fiar_tract
@@ -906,12 +922,18 @@ def build_context_table(
     premium_by_year: dict[int, dict[str, float]],
 ) -> pd.DataFrame:
     """
-    Limited transition-year context (primary table 05): what the same
-    quantities looked like in the transition year, and how they moved.
+    Limited context on the earlier year (primary table 05): what the same
+    quantities looked like then, and how they moved.
 
-    This is CONTEXT, not part of H1. 2023 is a transition year (91.6% of
-    policies RR 2.0-rated), so it cannot serve as a pre-reform counterfactual
-    and no change reported here identifies an RR 2.0 effect.
+    This is CONTEXT, not part of H1. How a year may be DESCRIBED is derived from
+    its measured RR 2.0 share (sq1_core.rr2_year_description) and never asserted
+    here, because the share depends on the counting unit: an annual window
+    retains legacy-rated terms that expire early in the year, a point-in-time
+    snapshot does not, so the same calendar year reads differently under the two
+    definitions.
+
+    Why no year here identifies an RR 2.0 effect is a separate point, and it does
+    NOT depend on any year's measured share: NO_PRE_REFORM_YEAR_REASON.
 
     Premiums are also expressed in the primary year's dollars using BLS CPI-U,
     so the nominal and real movements are distinguishable. ACS 5-year income is
@@ -935,12 +957,22 @@ def build_context_table(
         pw_mean_of_tract_medians = float(
             (df["median_premium"] * df["n_policies"]).sum() / df["n_policies"].sum())
 
+        # The label a year may carry is a FUNCTION of its measured RR 2.0 share,
+        # not of the calendar year. Under the annual window the earlier year
+        # reads as a transition year; under a point-in-time snapshot the
+        # legacy-rated terms have expired and it does not. Generating the phrase
+        # is what stops the label from surviving a change of counting unit.
+        share_rr2 = float((df["share_RR2"] * w).sum() / w.sum())
+        year_description = core.rr2_year_description(
+            {"share_policies_rr2": share_rr2}, RR2_FULL_IMPLEMENTATION_THRESHOLD)
+
         rows.append({
             "year": year,
-            "role": ("primary H1 year" if year == PRIMARY_YEAR else "transition-year context"),
+            "role": ("primary H1 year" if year == PRIMARY_YEAR
+                     else f"context year - {year_description}"),
             "n_tracts": int(len(df)),
             "n_policies": int(w.sum()),
-            "share_policies_rr2": float((df["share_RR2"] * w).sum() / w.sum()),
+            "share_policies_rr2": share_rr2,
             "fiar_cbo_equal_weighted_median": _equal_weighted_median(cbo_vals),
             "fiar_cbo_policy_weighted_p50": core.weighted_quantiles(cbo_vals, w, [50])[0],
             "policy_level_median_premium_nominal": nominal_median,
@@ -966,8 +998,9 @@ def build_context_table(
 
     out = pd.DataFrame(rows)
     out.attrs["note"] = (
-        "Context only. The earlier year is an RR 2.0 transition year, not a "
-        "pre-reform counterfactual; no row here supports a causal claim.")
+        f"Context only: {NO_PRE_REFORM_YEAR_REASON}. Each year's own label is in "
+        "the role column and is derived from its measured RR 2.0 share. No row "
+        "here supports a causal claim.")
     return out
 
 
@@ -1268,9 +1301,17 @@ def report_h1(df_h1: pd.DataFrame) -> None:
 def report_context(df_ctx: pd.DataFrame, mode: str) -> None:
     if mode == "summary":
         return
-    print(f"\n{'-' * 70}\n[full] Transition-year context ({CONTEXT_YEAR} -> {PRIMARY_YEAR})\n{'-' * 70}")
-    print("  Context only. The earlier year is an RR 2.0 TRANSITION year, not a")
-    print("  pre-reform counterfactual; nothing here identifies an RR 2.0 effect.")
+    # The heading names the earlier year by what its RR 2.0 share MEASURES, read
+    # out of the table rather than assumed: under the annual window that year is
+    # a transition year, under a snapshot it is not, and a fixed heading would be
+    # wrong in one of the two cases.
+    ctx_rows = df_ctx[df_ctx["year"] == CONTEXT_YEAR]
+    ctx_label = (str(ctx_rows.iloc[0]["role"]).replace("context year - ", "")
+                 if len(ctx_rows) else "context year")
+    print(f"\n{'-' * 70}\n[full] Earlier-year context ({CONTEXT_YEAR} -> {PRIMARY_YEAR})\n{'-' * 70}")
+    print(f"  Context only. {CONTEXT_YEAR} measures as: {ctx_label}.")
+    print(f"  Nothing here identifies an RR 2.0 effect, because "
+          f"{NO_PRE_REFORM_YEAR_REASON}.")
     print(f"\n  {'Year':<6} {'RR2.0':>8} {'CBO ew':>8} {'PW P50':>8} "
           f"{'Median premium (policy level)':>32}")
     for _, r in df_ctx.iterrows():
@@ -1642,7 +1683,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=ANALYSIS_NAME)
     parser.add_argument("--report-mode", choices=REPORT_MODES, default="summary",
                         help="summary (default): the SQ1/H1 answer only. "
-                             "full: adds transition-year context, illustrative "
+                             "full: adds earlier-year context, illustrative "
                              "rankings and every distribution statistic. "
                              "debug: adds attrition, reconciliation and input hashes.")
     args = parser.parse_args()
