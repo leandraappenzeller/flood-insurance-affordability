@@ -368,6 +368,12 @@ def load_tract_year(proc_dir: str, year: int,
 
     df = pd.read_parquet(path)
 
+    # WHICH DENOMINATOR this file carries, asserted rather than assumed. The
+    # appendix describes its numbers in prose as ANALYSIS_INCOME_BASIS's
+    # denominator; a mismatched file would make every one of those sentences
+    # false while every number still looked plausible.
+    core.assert_frame_basis(df, BASIS, f"fiar_tract_{ANALYSIS_INCOME_BASIS}_{year}")
+
     required = ["fips11", "n_policies", "mean_premium", "median_premium",
                 "median_hh_income", core.FIAR_DEF_CBO, core.FIAR_DEF_CHOI]
     missing = [c for c in required if c not in df.columns]

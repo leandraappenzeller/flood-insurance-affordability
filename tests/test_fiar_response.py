@@ -101,11 +101,17 @@ def proc_dir(tmp_path) -> str:
         _policy("12086010300", _Y0_ONLY, 100_000, 0, "0"),
         _policy("12086010300", _Y0_ONLY, 100_000, 0, "0"),
     ])
+    # income_basis is part of the shared fiar_tract schema and 09c asserts on it
+    # before reading anything else, so the fixture has to carry it — a fixture
+    # without it would be a frame the real pipeline can no longer produce.
+    _basis = f"{fr.ANALYSIS_INCOME_BASIS} (B19013_001E)"
     fiar_tract = pd.DataFrame([
         {"fips11": "12086010200", "propertyState": "FL",
-         "FIAR_median": 0.02, "FIAR_mean": 0.025, "n_policies": 2},
+         "FIAR_median": 0.02, "FIAR_mean": 0.025, "n_policies": 2,
+         "income_basis": _basis},
         {"fips11": "12086010300", "propertyState": "FL",
-         "FIAR_median": 0.05, "FIAR_mean": 0.060, "n_policies": 3},
+         "FIAR_median": 0.05, "FIAR_mean": 0.060, "n_policies": 3,
+         "income_basis": _basis},
     ])
     nfip.to_parquet(os.path.join(tmp_path, fr.NFIP_ANALYSIS_FILENAME), index=False)
     fiar_tract.to_parquet(

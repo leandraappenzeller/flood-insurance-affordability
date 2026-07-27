@@ -86,8 +86,37 @@ policy_weighted_quantiles = _core.weighted_quantiles
 # intervals here and there are drawn from the same stream design.
 RANDOM_SEED: int = 42
 
+# THE DOCUMENTED SINGLE EXTENSION POINT for the income basis. This file reads the
+# tract files of ONE basis and describes its FIAR as that basis's denominator
+# throughout. Switching it to another basis requires changing this constant and
+# nothing else: the input filename template below is derived from it, and the
+# assertion in load_fiar_panel() checks the file actually carries it.
+#
+# It is deliberately NOT a CLI argument. Every consumer of this file's outputs
+# (13_figures.py, 11_SQ3_statecomparison.py) reads them by fixed path with no
+# basis in the name, so a second basis would silently overwrite the first.
+ANALYSIS_INCOME_BASIS: str = "B19013"
+
 # The shared tract file this analysis reads (owned and written by 09).
-FIAR_TRACT_FILENAME_TMPL = "fiar_tract_B19013_{year}.parquet"
+FIAR_TRACT_FILENAME_TMPL = _core.FIAR_TRACT_FILENAME_TMPL.replace(
+    "{basis}", ANALYSIS_INCOME_BASIS)
+
+def _assert_income_basis(path: str) -> None:
+    """Fail loudly unless *path* carries ANALYSIS_INCOME_BASIS.
+
+    Reads only the income_basis column, so the check costs nothing on a
+    multi-hundred-megabyte file.
+    """
+    basis = pd.read_parquet(path, columns=["income_basis"])
+    found = set(basis["income_basis"].dropna().unique())
+    expected = {v for v in found if str(v).startswith(ANALYSIS_INCOME_BASIS + " (")}
+    if not found or found != expected:
+        raise ValueError(
+            f"INCOME-BASIS MISMATCH in {os.path.basename(path)}: the file carries "
+            f"{sorted(found)}, but this analysis is written for "
+            f"{ANALYSIS_INCOME_BASIS!r} and describes its FIAR as that denominator "
+            "throughout. Refusing to run.")
+
 
 # =============================================================
 # DOSE-RESPONSE CONFIG  (Part 2 — the FIAR x coverage-response link)
@@ -395,6 +424,12 @@ def build_link_panel(proc_dir: str) -> tuple[pd.DataFrame, AttritionLog]:
         raise FileNotFoundError(f"{fiar_path} not found — the FIAR calculation above writes it.")
     if not os.path.exists(nfip_path):
         raise FileNotFoundError(f"{nfip_path} not found — run 03_nfip_filters_applied.py first.")
+
+    # WHICH DENOMINATOR the file actually carries, asserted rather than assumed.
+    # A prose assumption in a docstring is not a guard: this analysis is one
+    # renamed file away from computing its whole dose-response on the wrong
+    # income basis, and nothing in the numbers would look wrong.
+    _assert_income_basis(fiar_path)
 
     keep = ["fips11", "propertyState", "FIAR_median", "FIAR_mean", "n_policies"]
     panel = pd.read_parquet(fiar_path, columns=keep).copy()
