@@ -11,6 +11,7 @@ Tables loaded:
   B25003 — Tenure (owner vs. renter)
   B17001 — Poverty Status
   B25091 — Mortgage Status and Monthly Housing Costs
+  B25119 — Median Household Income by Tenure
 
 ACS vintage mapping:
   Analysis year 2023 → ACS 5-Year 2019–2023
@@ -125,6 +126,30 @@ TABLE_DEFINITIONS: dict[str, dict[str, Any]] = {
         "variables": ("NAME", "B25091_001E", "B25091_002E", "B25091_013E"),
         "labels":    ("name", "owner_units_total", "with_mortgage", "without_mortgage"),
     },
+
+    "B25119": {
+        "description": "Median Household Income by Tenure",
+        # API universe (verified against
+        # api.census.gov/data/{2023,2024}/acs/acs5/groups/B25119.json):
+        # "Occupied housing units" — i.e. households, the same universe as
+        # B19013. _001 = all occupied units, _002 = owner occupied,
+        # _003 = renter occupied.
+        # Medians, like B19013, so the EA/MA annotation columns are pulled for
+        # ALL THREE estimates: each can be top- or bottom-coded independently.
+        # Labels are deliberately distinct from B19013's `median_hh_income`,
+        # which remains the FIAR denominator and must stay unambiguous.
+        "variables": ("NAME",
+                      "B25119_001E", "B25119_001M", "B25119_001EA", "B25119_001MA",
+                      "B25119_002E", "B25119_002M", "B25119_002EA", "B25119_002MA",
+                      "B25119_003E", "B25119_003M", "B25119_003EA", "B25119_003MA"),
+        "labels":    ("name",
+                      "median_hh_income_tenure_total",     "median_hh_income_tenure_total_moe",
+                      "median_hh_income_tenure_total_ea",  "median_hh_income_tenure_total_ma",
+                      "median_hh_income_owner",            "median_hh_income_owner_moe",
+                      "median_hh_income_owner_ea",         "median_hh_income_owner_ma",
+                      "median_hh_income_renter",           "median_hh_income_renter_moe",
+                      "median_hh_income_renter_ea",        "median_hh_income_renter_ma"),
+    },
 }
 
 # All 50 states + DC, using the `us` library for FIPS codes.
@@ -143,9 +168,12 @@ def handle_sentinels(df: pd.DataFrame) -> pd.DataFrame:
     """
     Replace Census sentinel integers with NaN and create parallel _flag columns.
 
-    For B19013 only: flag open-ended boundary values via the EA annotation
-    column. These carry a valid numeric estimate ($2,499 or $250,001) but are
-    censored — retained in median_hh_income, not replaced with NaN.
+    For every median-valued column that has an EA annotation column (B19013's
+    median_hh_income; B25119's three tenure medians): flag open-ended boundary
+    values via that EA annotation. These carry a valid numeric estimate but are
+    censored at the boundary of the open-ended interval — retained in the
+    estimate column, not replaced with NaN, which is why the reason is written
+    to the _flag column instead of the value being dropped.
 
     Parameters
     ----------
@@ -172,11 +200,27 @@ def handle_sentinels(df: pd.DataFrame) -> pd.DataFrame:
             df.loc[mask, flag_col] = flag_label
         df[col] = df[col].replace(list(SENTINEL_MAP.keys()), float("nan"))
 
-    # B19013 open-ended boundary flag (EA annotation)
+    # Open-ended boundary flag, one pass per EA annotation column.
     # Source: ACS Subject Definitions, "Derived Measures — Median."
-    if "median_hh_income_ea" in df.columns:
-        ea_mask = df["median_hh_income_ea"].isin(["2,500-", "250,000+"])
-        df.loc[ea_mask, "median_hh_income_flag"] = df.loc[ea_mask, "median_hh_income_ea"]
+    #
+    # The annotation string is written through VERBATIM — the jam-value
+    # vocabulary is never hardcoded here. Which strings actually occur, and how
+    # often, is measured at run time by print_annotation_values() below; that
+    # measurement is what documents the vocabulary, for B19013 and B25119 alike.
+    #
+    # The mask requires the ESTIMATE to have survived sentinel replacement.
+    # A non-null EA on a NaN estimate means "suppressed" (EA = "-"), and the
+    # sentinel loop above has already written the specific suppression reason
+    # into the flag; overwriting it with the annotation string would lose
+    # information. What is added here is the other case: a valid numeric
+    # estimate that is nonetheless censored, which the sentinel loop cannot see.
+    for ea_col in [c for c in df.columns if c.endswith("_ea")]:
+        value_col = ea_col[:-len("_ea")]
+        flag_col  = value_col + "_flag"
+        if value_col not in df.columns or flag_col not in df.columns:
+            continue
+        ea_mask = df[ea_col].notna() & df[value_col].notna()
+        df.loc[ea_mask, flag_col] = df.loc[ea_mask, ea_col]
 
     return df
 
@@ -192,6 +236,30 @@ def print_suppression_summary(df: pd.DataFrame) -> None:
                 print(f"    {reason}: {n:,} ({n / len(df):.1%})")
 
 
+def print_annotation_values(df: pd.DataFrame) -> None:
+    """
+    Print the distinct non-null values, with counts, of every _ea / _ma column.
+
+    This is the measurement that replaces any assumption about which jam-value
+    strings a table uses. handle_sentinels() writes EA strings through verbatim,
+    so this output is the authoritative record of the vocabulary actually
+    present in the pulled vintage — for B19013 and for any further median table.
+    """
+    annot_cols = [c for c in df.columns if c.endswith("_ea") or c.endswith("_ma")]
+    if not annot_cols:
+        return
+
+    print(f"  Annotation values (_ea / _ma), distinct non-null:")
+    for acol in annot_cols:
+        counts = df[acol].value_counts(dropna=True)
+        if counts.empty:
+            print(f"    {acol}: (no non-null values)")
+            continue
+        print(f"    {acol}:")
+        for value, n in counts.items():
+            print(f"      {value!r}: {n:,} ({n / len(df):.2%})")
+
+
 def compare_tract_coverage(out_dir: str) -> None:
     """
     Compare tract coverage between the two analysis-year vintages.
@@ -203,7 +271,10 @@ def compare_tract_coverage(out_dir: str) -> None:
     if len(YEARS) != 2:
         return
 
-    ref_table = "B19013"   # tract coverage is identical across tables
+    # B19013 is the reference table only because it is the FIAR denominator.
+    # Whether the other tables cover the same tract set is NOT assumed here —
+    # it is tested per year by compare_table_coverage() below.
+    ref_table = "B19013"
     y1, y2 = sorted(YEARS)
 
     path_y1 = os.path.join(out_dir, f"acs_{ref_table}_{y1}.parquet")
@@ -240,6 +311,55 @@ def compare_tract_coverage(out_dir: str) -> None:
     if not only_y1 and not only_y2:
         print(f"\n  Tract coverage is identical across both vintages.")
     # Known difference: FIPS 36111954401 appears only in 2024.
+
+
+def compare_table_coverage(out_dir: str) -> None:
+    """
+    Compare each table's tract set against the reference table B19013, per year.
+
+    Every table is pulled with the same 'for tract:* in state:{fips}' geography
+    request, so identical coverage is the expectation — but it is an expectation
+    about the API's row output, not a guarantee, and a table whose universe is
+    narrower than B19013's (e.g. B25119, occupied housing units by tenure) is
+    exactly where it could fail. Coverage is about which tracts have a ROW, not
+    about whether that row's estimate is suppressed; a table can return a full
+    tract set and still suppress most of its values.
+
+    Any table that does not cover B19013's tract set would be unsafe to
+    inner-join in 06_acs_filters_applied.py, since the missing tracts would be
+    dropped from the analysis sample.
+    """
+    ref_table = "B19013"
+    other_tables = [t for t in TABLE_DEFINITIONS if t != ref_table]
+
+    print(f"\n{'=' * 60}")
+    print(f"TRACT COVERAGE vs. {ref_table}, per analysis year")
+    print(f"{'=' * 60}")
+
+    for analysis_year in YEARS:
+        ref_path = os.path.join(out_dir, f"acs_{ref_table}_{analysis_year}.parquet")
+        if not os.path.exists(ref_path):
+            print(f"\n  {analysis_year}: SKIPPED — acs_{ref_table}_{analysis_year}.parquet not found.")
+            continue
+        ref_fips = set(pd.read_parquet(ref_path, columns=["fips11"])["fips11"].astype(str))
+
+        print(f"\n  Analysis year {analysis_year} — {ref_table}: {len(ref_fips):,} tracts")
+        for table_id in other_tables:
+            path = os.path.join(out_dir, f"acs_{table_id}_{analysis_year}.parquet")
+            if not os.path.exists(path):
+                print(f"    {table_id}: SKIPPED — file not found.")
+                continue
+            fips = set(pd.read_parquet(path, columns=["fips11"])["fips11"].astype(str))
+            missing = ref_fips - fips
+            extra   = fips - ref_fips
+            verdict = "identical" if not missing and not extra else "DIFFERS"
+            print(f"    {table_id}: {len(fips):>7,} tracts | "
+                  f"missing vs. {ref_table}: {len(missing):>5,} | "
+                  f"extra: {len(extra):>5,} | {verdict}")
+            for label, diff in (("missing", missing), ("extra", extra)):
+                if diff:
+                    examples = ", ".join(sorted(diff)[:5])
+                    print(f"      example {label} fips11 (max 5): {examples}")
 
 
 # =============================================================
@@ -369,6 +489,7 @@ def run_downloads(c: Census, out_dir: str) -> None:
             df_all = convert_numeric_columns(df_all)
             df_all = handle_sentinels(df_all)
             print_suppression_summary(df_all)
+            print_annotation_values(df_all)
 
             save_table(df_all, table_id, analysis_year, out_dir)
 
@@ -384,6 +505,7 @@ def main() -> None:
     print("Script started.")
     run_downloads(c, out_dir)
     compare_tract_coverage(out_dir)
+    compare_table_coverage(out_dir)
     print("\nScript finished.")
 
 
