@@ -156,6 +156,7 @@ import json
 import os
 import sys
 import time
+from collections.abc import Sequence
 from datetime import datetime, timezone
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -511,9 +512,27 @@ def build_sample_audit(
     return pd.DataFrame(rows)
 
 
+def _distribution_vector(
+    values: np.ndarray,
+    weights: np.ndarray,
+    names: Sequence[str],
+) -> tuple[float, ...]:
+    """Every statistic of the distribution table, as ONE vector in a fixed order.
+
+    Exists so a single bootstrap replicate produces all of them together. If each
+    statistic were resampled separately, the P50 interval and the P90 interval
+    would come from different draws, and no statement combining them (P90/P50, or
+    "the IQR of the same distribution whose median is X") would be coherent.
+    """
+    stats = core.distribution_stats(values, weights)
+    return tuple(float(stats[n]) for n in names)
+
+
 def build_distribution_table(
     df: pd.DataFrame,
     year: int,
+    n_boot: int = N_BOOT,
+    seed: int = RANDOM_SEED,
 ) -> pd.DataFrame:
     """
     The national FIAR distribution (primary table 02), tidy: ONE ROW PER
@@ -537,15 +556,29 @@ def build_distribution_table(
     Estimates are stored as DECIMAL RATIOS in `estimate`; `estimate_percent`
     carries the same number as a percentage of household income for reading.
     Ratio statistics (P90/P50, P95/P50) have no percent form.
+
+    INFERENCE. EVERY statistic carries a 95% county-block bootstrap interval —
+    the percentiles, the IQR, both percentile ratios and both exceedance shares.
+    Reporting the benchmark comparison with an interval and the distribution that
+    surrounds it as bare point estimates invited exactly one reading: that the
+    spread was known more precisely than the centre.
+
+    ONE SHARED RESAMPLE PER WEIGHTING. Within a weighting, every statistic is
+    computed on the same drawn counties in the same replicate, so the intervals
+    are mutually coherent rather than a set of independently drawn ones. The
+    interval columns use the same names as table 03 (ci_low, ci_high, ci_level,
+    bootstrap_unit, bootstrap_draws, valid_draws, seed), so the two tables are
+    read the same way.
     """
     n_tracts   = int(len(df))
     n_policies = int(df["n_policies"].sum())
+    counties = core.county_codes(df["fips11"])
     weights = {
         core.WEIGHT_EQUAL:  core.equal_weights(n_tracts),
         core.WEIGHT_POLICY: df["n_policies"].to_numpy(dtype=float),
     }
     ratio_stats = {"p90_p50", "p95_p50"}
-    share_stats = {f"share_above_{t:g}" for t in core.BURDEN_THRESHOLDS}
+    share_stats = set(core.share_above_keys())
 
     rows: list[dict[str, object]] = []
     for definition in (core.FIAR_DEF_CBO,):
@@ -553,8 +586,24 @@ def build_distribution_table(
         for weighting, w in weights.items():
             stats = core.distribution_stats(values, w)
             names = [k for k in stats if k not in ("n_obs", "sum_weights")]
-            for name in names:
+
+            # w is bound as a default so the closure cannot pick up the NEXT
+            # weighting's array if this loop is ever made lazy.
+            boot = core.county_block_bootstrap(
+                counties,
+                lambda idx, w=w: _distribution_vector(values[idx], w[idx], names),
+                n_boot, seed)
+            n_valid = core.valid_draws(boot)
+            if n_valid < MIN_VALID_DRAW_SHARE * n_boot:
+                raise ValueError(
+                    f"[distribution {weighting} {year}] only {n_valid:,}/{n_boot:,} "
+                    f"bootstrap draws were finite (minimum {MIN_VALID_DRAW_SHARE:.0%}) "
+                    "- refusing to report intervals.")
+
+            for col, name in enumerate(names):
                 est = stats[name]
+                ci_lo, ci_hi = core.percentile_ci(boot[:, col], 95.0)
+                is_ratio = name in ratio_stats
                 rows.append({
                     "year": year,
                     "fiar_definition": definition,
@@ -566,13 +615,25 @@ def build_distribution_table(
                     # percent form only where the statistic IS a share of income
                     # or a share of the sample; a ratio-of-percentiles has none.
                     "estimate_percent": (
-                        float("nan") if name in ratio_stats else 100.0 * est),
-                    "unit": ("ratio of percentiles" if name in ratio_stats
+                        float("nan") if is_ratio else 100.0 * est),
+                    "ci_low": ci_lo,
+                    "ci_high": ci_hi,
+                    "ci_low_percent": float("nan") if is_ratio else 100.0 * ci_lo,
+                    "ci_high_percent": float("nan") if is_ratio else 100.0 * ci_hi,
+                    "unit": ("ratio of percentiles" if is_ratio
                              else "share of sample" if name in share_stats
                              else "share of household income"),
                     "n_tracts": n_tracts,
                     "n_policies": n_policies,
                     "sample_definition": SAMPLE_DEFINITION,
+                    "ci_level": 95.0,
+                    "bootstrap_unit": BOOTSTRAP_UNIT,
+                    "bootstrap_draws": n_boot,
+                    "valid_draws": n_valid,
+                    "seed": seed,
+                    "shared_resample": (
+                        "every statistic under this weighting comes from ONE "
+                        "resample, so the intervals are mutually coherent"),
                 })
     return pd.DataFrame(rows)
 
@@ -1318,7 +1379,7 @@ def report_distribution(df_dist: pd.DataFrame, year: int, mode: str) -> None:
     # whole analysis had run and at the very last step.
     pct_cols = list(core.DISTRIBUTION_PERCENTILES)
     thr_keys = core.share_above_keys()
-    head = ("  Weighting  "
+    head = ("  Weighting     "
             + "".join(f"{'P' + str(q):>7}" for q in pct_cols)
             + f"{'IQR':>8}{'P90/P50':>9}{'P95/P50':>9}"
             + "".join(f"{'>' + f'{100 * t:g}%':>9}" for t in core.BURDEN_THRESHOLDS))
@@ -1326,7 +1387,7 @@ def report_distribution(df_dist: pd.DataFrame, year: int, mode: str) -> None:
     for weighting, label in ((core.WEIGHT_EQUAL, "Tract (equal)"),
                              (core.WEIGHT_POLICY, "Policy")):
         s = cbo[cbo["weighting"] == weighting].set_index("statistic")["estimate"]
-        print(f"  {label:<11}"
+        print(f"  {label:<14}"
               + "".join(f"{100 * s[f'P{q}']:7.2f}" for q in pct_cols)
               + f"{100 * s['iqr']:8.2f}"
               + f"{s['p90_p50']:9.2f}{s['p95_p50']:9.2f}"
@@ -1341,8 +1402,14 @@ def report_distribution(df_dist: pd.DataFrame, year: int, mode: str) -> None:
     if mode in ("full", "debug"):
         print("\n  [full] every statistic, as stored (decimal ratios):")
         show = df_dist[["fiar_definition", "weighting", "statistic",
-                        "estimate", "estimate_percent", "unit"]]
+                        "estimate", "ci_low", "ci_high",
+                        "estimate_percent", "unit"]]
         print(show.to_string(index=False, float_format=lambda v: f"{v:.6f}"))
+        r0 = df_dist.iloc[0]
+        print(f"\n  [full] every statistic carries a {float(r0['ci_level']):.0f}% "
+              f"{r0['bootstrap_unit']} bootstrap interval "
+              f"({int(r0['valid_draws']):,}/{int(r0['bootstrap_draws']):,} valid draws, "
+              f"seed {int(r0['seed'])}). {r0['shared_resample']}.")
 
 
 def report_benchmarks(df_bench: pd.DataFrame, mode: str) -> None:

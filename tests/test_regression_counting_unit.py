@@ -173,6 +173,24 @@ ADDED_COLUMNS: dict[str, frozenset[str]] = {
     # dropped by to_csv. They carry text only.
     "tables/sq1/primary/05_context_change_2023_2024.csv": frozenset({"table_note"}),
     "tables/sq1/primary/07_burden_band_comparison_2024.csv": frozenset({"table_note"}),
+    # A 95% county-block bootstrap interval for EVERY statistic in the
+    # distribution table, plus the provenance of the resample that produced it.
+    # No point estimate moves, so the frozen values are still compared exactly.
+    "tables/sq1/primary/02_fiar_distribution_2024.csv":
+        frozenset({"ci_low", "ci_high", "ci_low_percent", "ci_high_percent",
+                   "ci_level", "bootstrap_unit", "bootstrap_draws", "valid_draws",
+                   "seed", "shared_resample"}),
+}
+
+# Tables that gained ROWS after the freeze. The frozen rows must still be
+# reproduced exactly; the added ones are identified by a column value and
+# dropped before the comparison, so this is a licence for the ADDITION only and
+# never for a change to anything frozen.
+ADDED_ROWS: dict[str, tuple[str, tuple[str, ...]]] = {
+    # r06 gained the band-comparison family: primary table 07 previously had no
+    # robustness coverage at all.
+    "tables/sq1/robustness/r06_robustness_summary.csv":
+        ("robustness_id", ("ROB3-band", "ROB3b-band")),
 }
 
 # Tables whose SHAPE changed after the freeze, with the mapping back to the frozen
@@ -698,6 +716,9 @@ class TestWindowModeReproducesBaseline:
     def test_table_reproduced_exactly(self, window_run: str, rel: str) -> None:
         expected = pd.read_csv(os.path.join(BASELINE_DIR, rel))
         actual = pd.read_csv(os.path.join(window_run, "output", rel))
+        if rel in ADDED_ROWS:
+            col, added = ADDED_ROWS[rel]
+            actual = actual[~actual[col].isin(added)].reset_index(drop=True)
         if rel in RESTRUCTURED_TABLES:
             # Compare through the inverse of the restructure, so every frozen
             # number still has to be reproduced exactly.

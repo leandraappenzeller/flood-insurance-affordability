@@ -227,9 +227,17 @@ PRIMARY_AUDIT       = "01_sample_and_rr2_audit.csv"
 PRIMARY_DISTRIB     = f"02_fiar_distribution_{PRIMARY_YEAR}.csv"
 PRIMARY_BENCHMARK   = f"03_benchmark_comparison_{PRIMARY_YEAR}.csv"
 PRIMARY_H1          = f"04_h1_summary_{PRIMARY_YEAR}.csv"
+PRIMARY_CONTEXT     = f"05_context_change_{CONTEXT_YEAR}_{PRIMARY_YEAR}.csv"
 PRIMARY_PERCENTILES = "06_fiar_percentiles_by_year.csv"
+PRIMARY_BAND        = f"07_burden_band_comparison_{PRIMARY_YEAR}.csv"
+# ALL SEVEN primary tables. 05 and 07 were previously absent, so the battery ran
+# happily against a primary tree missing either of them — and table 07, the band
+# comparison, is a REPORTED RESULT that consequently had no robustness coverage
+# at all. Validating a table and covering it are different things, and the second
+# is why the first matters here.
 REQUIRED_PRIMARY = [PRIMARY_AUDIT, PRIMARY_DISTRIB, PRIMARY_BENCHMARK,
-                    PRIMARY_H1, PRIMARY_PERCENTILES]
+                    PRIMARY_H1, PRIMARY_CONTEXT, PRIMARY_PERCENTILES,
+                    PRIMARY_BAND]
 
 # --- outputs (robustness directory only) ---
 OUT_R01 = "r01_income_vintage.csv"
@@ -238,6 +246,7 @@ OUT_R03 = "r03_minimum_policy_floor.csv"
 OUT_R04 = "r04_vintage_crosswalk_audit.csv"
 OUT_R04_TRACT = "r04_vintage_crosswalk_tract_diagnostic.csv"
 OUT_R05 = "r05_upper_tail_concentration.csv"
+OUT_R07 = "r07_burden_band_robustness.csv"
 OUT_R06 = "r06_robustness_summary.csv"
 
 REPORT_MODES = ("summary", "full", "debug")
@@ -771,6 +780,10 @@ def run_rob3_policy_floor(
             HOLDS CONSTANT: matching, ACS vintage, cross-year rescue, vintage
             crosswalk rescue, FIAR definitions, aggregation.
 
+    Returns (the ROB3/ROB3b rows, the rebuilt samples per variant). The samples
+    are handed back rather than discarded so the band-comparison coverage can be
+    computed on exactly these frames.
+
     ROB3b — CHANGES: the rescue rules only (cross-year rescue OFF, vintage
             crosswalk rescue OFF) at the PRIMARY floor of 10.
             Reported as a SEPARATE row and never labelled a minimum-threshold
@@ -792,8 +805,12 @@ def run_rob3_policy_floor(
     ]
 
     rows: list[dict[str, object]] = []
+    rebuilt_by_variant: dict[str, dict[int, pd.DataFrame]] = {}
     for rid, label, kwargs, held in variants:
         rebuilt = _rebuild_sample(con, nfip_path, proc_dir, raw_dir, **kwargs)  # type: ignore[arg-type]
+        # Kept so build_band_robustness can recompute table 07's statistics on
+        # the SAME rebuilt samples instead of rebuilding them a second time.
+        rebuilt_by_variant[rid] = rebuilt
         for year in YEARS:
             rob = _sample_summary(rebuilt[year])
             pri = _sample_summary(df_fiar_by_year[year])
@@ -835,6 +852,102 @@ def run_rob3_policy_floor(
                 "relative_difference_percent": rel_d,
                 "within_tolerance": stable,
             })
+    return pd.DataFrame(rows), rebuilt_by_variant
+
+
+def _band_summary(df: pd.DataFrame) -> dict[str, dict[str, float]]:
+    """
+    The band comparison's three quantities, per weighting, on one sample:
+
+      share_inside_reference_band  share of the distribution inside CBO's
+                                   0.5%-1.5% range (range fixed, share measured)
+      central_band_low / _high     the interval holding the central two thirds
+                                   (share fixed, range measured)
+
+    Computed with the SAME core functions primary table 07 uses, so a robustness
+    band and a primary band are never two different constructions compared as if
+    they were one.
+    """
+    values = df[core.FIAR_DEF_CBO].to_numpy(dtype=float)
+    policy_w = df["n_policies"].to_numpy(dtype=float)
+    out: dict[str, dict[str, float]] = {}
+    for weighting in (core.WEIGHT_EQUAL, core.WEIGHT_POLICY):
+        w = core.equal_weights(len(values)) if weighting == core.WEIGHT_EQUAL else policy_w
+        lo, hi = core.central_interval(values, w, core.CENTRAL_MASS_SHARE)
+        out[weighting] = {
+            "share_inside_reference_band": core.weighted_share_within(
+                values, w, *core.CBO_BENCHMARK_BAND),
+            "central_band_low": lo,
+            "central_band_high": hi,
+        }
+    return out
+
+
+def build_band_robustness(
+    rebuilt_by_variant: dict[str, dict[int, pd.DataFrame]],
+    df_fiar_by_year: dict[int, pd.DataFrame],
+) -> pd.DataFrame:
+    """
+    Robustness coverage for primary table 07, the burden-band comparison.
+
+    Table 07 is a REPORTED RESULT that previously had no robustness treatment at
+    all: the battery neither validated it nor recomputed it. Its three statistics
+    are recomputed here on the two rebuilt samples ROB3 already produces — the
+    stricter policy floor and the no-rescue variant — and set against the primary
+    values read from table 07.
+
+    NO NEW INFERENTIAL CLAIM. The band comparison is descriptive in the primary
+    analysis and stays descriptive here: these rows carry point estimates and
+    their differences, no interval and no test, exactly like every other
+    sample-based robustness row. The CBO range remains a fixed published quantity
+    with no sampling uncertainty attached.
+    """
+    rows: list[dict[str, object]] = []
+    primary_band = _band_summary(df_fiar_by_year[PRIMARY_YEAR])
+
+    # Labels are DESCRIPTIONS of the parent check, deliberately not byte-copies
+    # of the variant tuples in run_rob3_policy_floor: those tuples are the
+    # single definition of what each variant changes, and a second copy of the
+    # same string here is a second thing that can drift.
+    for rid, label in (("ROB3", "parent check: stricter minimum-policy floor"),
+                       ("ROB3b", "parent check: no cross-year and no vintage rescue")):
+        rebuilt = rebuilt_by_variant.get(rid)
+        if rebuilt is None:
+            continue
+        robust_band = _band_summary(rebuilt[PRIMARY_YEAR])
+        for weighting in (core.WEIGHT_EQUAL, core.WEIGHT_POLICY):
+            for stat in ("share_inside_reference_band",
+                         "central_band_low", "central_band_high"):
+                p_val = primary_band[weighting][stat]
+                r_val = robust_band[weighting][stat]
+                abs_d, rel_d, within = compare_to_primary(p_val, r_val)
+                rows.append({
+                    "robustness_id": f"{rid}-band",
+                    "parent_check": rid,
+                    "year": PRIMARY_YEAR,
+                    "assumption_changed": label,
+                    "weighting": weighting,
+                    "weighting_interpretation": core.WEIGHTING_INTERPRETATION[weighting],
+                    "statistic": stat,
+                    "primary_estimate": p_val,
+                    "robustness_estimate": r_val,
+                    "absolute_difference": abs_d,
+                    "relative_difference_percent": rel_d,
+                    "within_tolerance": within,
+                    "reference_band_low": core.CBO_BENCHMARK_BAND[0],
+                    "reference_band_high": core.CBO_BENCHMARK_BAND[1],
+                    "reference_band_share": core.CBO_BENCHMARK_BAND_SHARE,
+                    "reference_band_source": core.CBO_BENCHMARK_BAND_SOURCE,
+                    "n_tracts_robust": int(len(rebuilt[PRIMARY_YEAR])),
+                    "n_tracts_primary": int(len(df_fiar_by_year[PRIMARY_YEAR])),
+                    "role": ("descriptive distributional comparison; does not enter "
+                             "the H1 verdict, and this row adds no inferential claim"),
+                    "inference_note": (
+                        "point estimates only, no interval and no test: the band "
+                        "comparison is descriptive in the primary analysis and the "
+                        "CBO range is a fixed published quantity with no sampling "
+                        "uncertainty attached"),
+                })
     return pd.DataFrame(rows)
 
 
@@ -1173,7 +1286,7 @@ def run_rob5_concentration(
 def build_summary(
     primary: dict[str, object],
     r01: pd.DataFrame, r02: pd.DataFrame, r03: pd.DataFrame,
-    r04: pd.DataFrame, r05: pd.DataFrame,
+    r04: pd.DataFrame, r05: pd.DataFrame, r07: pd.DataFrame,
 ) -> pd.DataFrame:
     """
     One row per check (ROB6). States what changed, what was held constant, the
@@ -1300,6 +1413,31 @@ def build_summary(
              stable, interp,
              "not part of H1: H1 concerns the LEVEL of FIAR relative to the benchmarks, "
              "not the shape of the upper tail")
+
+    # BAND COMPARISON — its own row family. Primary table 07 is a reported result
+    # that had no robustness coverage at all; these rows recompute its three
+    # statistics on the two rebuilt ROB3 samples. Descriptive, like the primary
+    # band comparison: point estimates only, no interval and no test.
+    if not r07.empty:
+        stat_label = {
+            "share_inside_reference_band": "share inside the CBO 0.5%-1.5% range",
+            "central_band_low": "lower edge of the central two thirds",
+            "central_band_high": "upper edge of the central two thirds",
+        }
+        for _, r in r07.iterrows():
+            _row(str(r["robustness_id"]),
+                 f"Burden band, {stat_label[str(r['statistic'])]} "
+                 f"({r['weighting']})",
+                 str(r["assumption_changed"]),
+                 "FIAR definition, income definition, aggregation, reference band",
+                 int(r["year"]), f"{r['statistic']} ({r['weighting']})",
+                 float(r["primary_estimate"]), float(r["robustness_estimate"]),
+                 int(r["n_tracts_primary"]), int(r["n_tracts_robust"]),
+                 pd.NA, pd.NA,
+                 bool(r["within_tolerance"]),
+                 "band description stable" if r["within_tolerance"]
+                 else "band description sensitive to this assumption",
+                 str(r["inference_note"]))
 
     return pd.DataFrame(rows)
 
@@ -1549,14 +1687,16 @@ def main(report_mode: str = "summary") -> None:
     try:
         r01 = run_rob1_income_vintage(df_fiar_by_year, df_reference)
         r02 = run_rob2_no_contents(con, nfip_path, proc_dir, df_fiar_by_year)
-        r03 = run_rob3_policy_floor(con, nfip_path, proc_dir, raw_dir, df_fiar_by_year)
+        r03, rebuilt_by_variant = run_rob3_policy_floor(
+            con, nfip_path, proc_dir, raw_dir, df_fiar_by_year)
+        r07 = build_band_robustness(rebuilt_by_variant, df_fiar_by_year)
     finally:
         con.close()
 
     r04, r04_tract, r04_warn = run_rob4_vintage_crosswalk(proc_dir, raw_dir, df_fiar_by_year)
     warnings.extend(r04_warn)
     r05 = run_rob5_concentration(df_fiar_by_year)
-    r06 = build_summary(primary, r01, r02, r03, r04, r05)
+    r06 = build_summary(primary, r01, r02, r03, r04, r05, r07)
 
     remove_stale_robustness_outputs(base_dir, warnings)
     write_table(r01, rob_dir, OUT_R01, written, base_dir)
@@ -1565,6 +1705,7 @@ def main(report_mode: str = "summary") -> None:
     write_table(r04, rob_dir, OUT_R04, written, base_dir)
     write_table(r04_tract, rob_dir, OUT_R04_TRACT, written, base_dir)
     write_table(r05, rob_dir, OUT_R05, written, base_dir)
+    write_table(r07, rob_dir, OUT_R07, written, base_dir)
     write_table(r06, rob_dir, OUT_R06, written, base_dir)
     assert_robustness_only(written)
 
@@ -1584,7 +1725,8 @@ def main(report_mode: str = "summary") -> None:
     report_warnings(warnings)
     report_outputs(written, manifest_path, time.time() - started)
     report_detail({OUT_R01: r01, OUT_R02: r02, OUT_R03: r03, OUT_R04: r04,
-                   OUT_R04_TRACT: r04_tract, OUT_R05: r05, OUT_R06: r06}, report_mode)
+                   OUT_R04_TRACT: r04_tract, OUT_R05: r05, OUT_R07: r07,
+                   OUT_R06: r06}, report_mode)
 
     print("\n   Primary outputs re-hashed after the run: unchanged.")
 

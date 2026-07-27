@@ -424,9 +424,63 @@ _TASK5 = tuple(
     ),
 )
 
+
+# ---------------------------------------------------------------
+# Task 6 — inference completeness (A6, B2)
+# ---------------------------------------------------------------
+_TASK6 = tuple(
+    LedgerEntry(
+        artefact=f"{t}/primary/02_fiar_distribution_2024.csv",
+        columns=("ci_low", "ci_high", "ci_low_percent", "ci_high_percent",
+                 "ci_level", "bootstrap_unit", "bootstrap_draws", "valid_draws",
+                 "seed", "shared_resample"),
+        change="added", task="6 (A6)",
+        reason=("every statistic in the primary distribution table now carries a "
+                "95% county-block bootstrap interval — the percentiles, the IQR, "
+                "both percentile ratios and both exceedance shares. They were bare "
+                "point estimates beside a benchmark comparison that did carry an "
+                "interval, which invited reading the spread as known more precisely "
+                "than the centre. One shared resample per weighting, so the "
+                "intervals are mutually coherent. No point estimate moves."),
+    )
+    for t in _TREES
+) + tuple(
+    LedgerEntry(
+        artefact=f"{t}/robustness/r06_robustness_summary.csv",
+        columns=("*",),
+        change="added", task="6 (B2)",
+        reason=("gains a 12-row band-comparison family (ROB3-band, ROB3b-band). "
+                "Primary table 07 is a reported result that had no robustness "
+                "coverage at all. A whole-file licence is used because the change "
+                "is a ROW COUNT, which cannot be expressed as a column list; the "
+                "pre-existing rows are unchanged."),
+    )
+    for t in _TREES
+) + tuple(
+    LedgerEntry(
+        artefact=f"{t}/sq1_robustness_manifest.json",
+        columns=("/checks/*", "/outputs/*",
+                 "/depends_on_primary/sha256/05_context_change_2023_2024.csv",
+                 "/depends_on_primary/sha256/07_burden_band_comparison_2024.csv"),
+        change="added", task="6 (B2)",
+        reason=("the checks array gains the band-comparison rows and every later "
+                "index shifts; outputs gains r07_burden_band_robustness.csv; and "
+                "tables 05 and 07 are now validated by the battery, so their "
+                "digests appear in depends_on_primary for the first time."),
+    )
+    for t in _TREES
+) + (
+    LedgerEntry(
+        artefact="output/tables/sq1/sq1_robustness_manifest.json",
+        columns=("/depends_on_primary/sha256/02_fiar_distribution_2024.csv",),
+        change="modified", task="6 (A6)",
+        reason="digest of the distribution table, which gained the interval columns.",
+    ),
+)
+
 # Each commit appends its own entries. An entry is a licence to change the named
 # columns of the named artefact — never a blanket exemption for the file.
-LEDGER: tuple[LedgerEntry, ...] = _TASK2 + _TASK3 + _TASK4 + _TASK5
+LEDGER: tuple[LedgerEntry, ...] = _TASK2 + _TASK3 + _TASK4 + _TASK5 + _TASK6
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:
