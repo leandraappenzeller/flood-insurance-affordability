@@ -1,0 +1,158 @@
+{
+  "analysis": "SQ1 robustness \u2014 stability of the national FIAR results",
+  "role": "robustness",
+  "executed_utc": "2026-07-27T13:56:54+00:00",
+  "runtime_seconds": 30.201117038726807,
+  "environment": {
+    "python_version": "3.14.6",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "packages": {
+      "numpy": "2.5.0",
+      "pandas": "3.0.3",
+      "duckdb": "1.5.4",
+      "pyarrow": "24.0.0",
+      "scipy": "1.18.0",
+      "matplotlib": "3.11.0"
+    }
+  },
+  "git": {
+    "commit": "d7c94f7d42bd80c91f0837925d324b6c83ecb6db",
+    "branch": "h3-threshold-leveljump",
+    "working_tree_dirty": false
+  },
+  "depends_on_primary": {
+    "directory": "output/tables/sq1/primary",
+    "sha256": {
+      "01_sample_and_rr2_audit.csv": "8d2bf1dbd34862a2737d7ae959a2fad0091a063b08585a57e24a4e7d14c86c56",
+      "02_fiar_distribution_2024.csv": "95d95a700e12378229bc597b8f5a54b9a6d80004d8e22b6d75b42d4388be893f",
+      "03_benchmark_comparison_2024.csv": "f01025e00425ffb23c05512bf4ce6003c281aa26fca3a5395195405b376cf80b",
+      "04_h1_summary_2024.csv": "6b1d7427a371ea69a65ccf69146d496e4001f95ab8fda63007e8c2369d48f05b",
+      "06_fiar_percentiles_by_year.csv": "e42dff52899adf44db3f9bb3aec5a38484b89d128189ce0cf960ace23625a2af"
+    },
+    "primary_h1_verdict": "H1 supported",
+    "note": "read-only. This run states no H1 verdict of its own and writes no primary output."
+  },
+  "inputs": [
+    {
+      "path": "data/processed/nfip_sfh_analysis.parquet",
+      "sha256": "7b1a7e06737c8ce92793979ecdb3ca9f2529db08fb0f9e20d718f0c1d1b82550"
+    },
+    {
+      "path": "data/reference/acs_income_reference.csv",
+      "sha256": "8bcaf83e4d888c9d7a3830bc912c4aa224eb083d77e154907e64366534717354"
+    },
+    {
+      "path": "data/processed/fiar_unmatched_tracts_B19013.csv",
+      "sha256": "8e7f45393bb1b35809742fd0d20c2e6e2a9b15c9bd080114ccf900877892556e"
+    },
+    {
+      "path": "data/processed/fiar_tract_B19013_2023.parquet",
+      "sha256": "6b87a60c853629caa088e8e63e5a49b9555578fcc8c01770104356e49e88b21c"
+    },
+    {
+      "path": "data/processed/fiar_tract_B19013_2024.parquet",
+      "sha256": "23d8fc9c55bd649a085c49b2f7ab8322618646b6b43454a0f1c77e43291ff33b"
+    }
+  ],
+  "counting_unit": {
+    "in_force_mode": "snapshot",
+    "snapshot_month_day": "12-31",
+    "exclude_cancelled_at_snapshot": true,
+    "resolved_snapshot_date": {
+      "2023": "2023-12-31",
+      "2024": "2024-12-31"
+    },
+    "label": {
+      "2023": "policies in force at 2023-12-31, excluding records cancelled on or before that date",
+      "2024": "policies in force at 2024-12-31, excluding records cancelled on or before that date"
+    },
+    "verified_against_primary": "fiar_tract_{year}.parquet checked against this config at load; a mismatch aborts the run",
+    "defined_in": "07_ACSNFIPMatch.in_force_predicate"
+  },
+  "fiar_definitions": {
+    "FIAR_median": "FIAR_median = tract median premium / tract median household income",
+    "FIAR_mean": "FIAR_mean = tract mean premium / tract median household income"
+  },
+  "weighting_definitions": {
+    "equal_tract": "each retained tract counts once; describes the burden of the typical retained insured census tract",
+    "policy_count": "each tract counts in proportion to its in-force policy count; describes the burden of the tract in which a typical retained policy is located"
+  },
+  "checks": [
+    {
+      "robustness_id": "ROB1",
+      "label": "ACS 1-year income denominator",
+      "assumption_changed": "income denominator: ACS 5-year -> ACS 1-year",
+      "assumptions_held_constant": "sample, premium definition, policy floor, rescue rules, FIAR formulas",
+      "primary_estimate": 0.01360934162306113,
+      "robustness_estimate": 0.013464249137250835,
+      "conclusion_stable": true,
+      "limitation": "ACS 1-year publishes no tract-level estimates (65,000+ population geographies only), so the tract-level FIAR distribution cannot be reproduced on a 1-year denominator"
+    },
+    {
+      "robustness_id": "ROB2",
+      "label": "No-contents-coverage subsample",
+      "assumption_changed": "sample: policies without contents coverage (totalContentsInsuranceCoverage == 0)",
+      "assumptions_held_constant": "premium definition (total policyCost), income definition, policy floor, FIAR formulas, aggregation",
+      "primary_estimate": 0.010208377483005572,
+      "robustness_estimate": 0.012069851052901901,
+      "conclusion_stable": false,
+      "limitation": "selected subsample: differences reflect premium composition AND household selection; descriptive only, and it does not identify a contents-premium amount"
+    },
+    {
+      "robustness_id": "ROB3",
+      "label": "Minimum-policy floor 10 -> 25",
+      "assumption_changed": "minimum-policy floor 10 -> 25",
+      "assumptions_held_constant": "matching, ACS vintage, cross-year rescue, vintage crosswalk rescue, FIAR definitions, aggregation",
+      "primary_estimate": 0.010208377483005572,
+      "robustness_estimate": 0.010360147833608556,
+      "conclusion_stable": true,
+      "limitation": "one factor changed; the other rescue/floor variant is reported separately"
+    },
+    {
+      "robustness_id": "ROB3b",
+      "label": "Rescue rules removed (floor unchanged)",
+      "assumption_changed": "rescue rules removed (no cross-year rescue, no vintage rescue)",
+      "assumptions_held_constant": "minimum-policy floor (unchanged at 10), matching, ACS vintage, FIAR definitions, aggregation",
+      "primary_estimate": 0.010208377483005572,
+      "robustness_estimate": 0.010254908225121814,
+      "conclusion_stable": true,
+      "limitation": "one factor changed; the other rescue/floor variant is reported separately"
+    },
+    {
+      "robustness_id": "ROB5",
+      "label": "Upper-tail concentration P90/P50",
+      "assumption_changed": "reporting sample: full cross-section -> balanced panel (composition fixed)",
+      "assumptions_held_constant": "FIAR definition, policy weighting, policy floor, rescue rules, year",
+      "primary_estimate": 2.032021674537788,
+      "robustness_estimate": 2.031158858410895,
+      "conclusion_stable": true,
+      "limitation": "not part of H1: H1 concerns the LEVEL of FIAR relative to the benchmarks, not the shape of the upper tail"
+    },
+    {
+      "robustness_id": "ROB5",
+      "label": "Upper-tail concentration P95/P50",
+      "assumption_changed": "reporting sample: full cross-section -> balanced panel (composition fixed)",
+      "assumptions_held_constant": "FIAR definition, policy weighting, policy floor, rescue rules, year",
+      "primary_estimate": 2.60918182901761,
+      "robustness_estimate": 2.6069543347113413,
+      "conclusion_stable": true,
+      "limitation": "not part of H1: H1 concerns the LEVEL of FIAR relative to the benchmarks, not the shape of the upper tail"
+    }
+  ],
+  "inference": {
+    "bootstrap_unit": "county (complete 5-digit FIPS blocks)",
+    "bootstrap_draws": 2000,
+    "seed": 42,
+    "stability_tolerance_relative": 0.1,
+    "p_values": "reported only for the paired balanced-panel change in ROB5, from a null-centred bootstrap with a plus-one correction and Holm adjustment across the two ratios"
+  },
+  "outputs": [
+    "output/tables/sq1/robustness/r01_income_vintage.csv",
+    "output/tables/sq1/robustness/r02_no_contents_coverage_subsample.csv",
+    "output/tables/sq1/robustness/r03_minimum_policy_floor.csv",
+    "output/tables/sq1/robustness/r05_upper_tail_concentration.csv",
+    "output/tables/sq1/robustness/r06_robustness_summary.csv"
+  ],
+  "warnings": [],
+  "manifest_path": "output/tables/sq1/sq1_robustness_manifest.json"
+}

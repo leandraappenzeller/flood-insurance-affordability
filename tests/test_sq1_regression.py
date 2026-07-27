@@ -1,0 +1,331 @@
+"""
+TEST_SQ1_REGRESSION.PY — the SQ1 change ledger
+============================================================================
+PURPOSE
+-------
+Prove, artefact by artefact, that a change to the SQ1 script family moved
+EXACTLY what it was supposed to move and nothing else.
+
+The mechanism is a declared CHANGE LEDGER. Every artefact and column that a
+commit is ALLOWED to change is listed in `LEDGER` below, with the task that
+changes it and the reason. The test then asserts two things:
+
+  1. every artefact NOT on the ledger is identical to the frozen baseline —
+     byte-identical for parquet, numerically identical to within `RTOL` for CSV
+     numeric columns and exactly equal for CSV string columns, and identical
+     modulo the volatile keys for a run manifest;
+
+  2. every artefact ON the ledger changed ONLY in the declared columns — a
+     ledger entry is a licence to change the named columns, never a blanket
+     exemption for the whole file.
+
+An undeclared change fails the test. A declared change that did not happen also
+fails it (`test_ledger_entries_are_live`), so the ledger cannot accumulate stale
+entries that quietly excuse future drift.
+
+THE BASELINE
+------------
+`tests/baseline/sq1_current/`, written by `tests/capture_sq1_baseline.py` at the
+commit recorded in that directory's README. It is frozen: it is NOT re-captured
+as the work proceeds, because a baseline that moves with the code proves
+nothing. It is deliberately separate from `tests/baseline/tables/`, which is the
+older annual-window fixture owned by `test_regression_counting_unit.py`.
+
+WHAT THIS FILE MAY NEVER DO
+---------------------------
+  * run an analysis script (it compares artefacts already on disk);
+  * re-capture or modify the baseline;
+  * skip an artefact silently — a missing current artefact is a failure.
+
+RUN
+---
+  python -m pytest tests/test_sq1_regression.py -v
+
+If the SQ1 chain has not been run since the last edit, the comparison is against
+stale artefacts. Run the chain first:
+  python run_sq1.py --income-basis B19013
+  python run_sq1.py --income-basis B25119_owner
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass, field
+
+import numpy as np
+import pandas as pd
+import pytest
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BASELINE_ARTEFACTS = os.path.join(REPO_ROOT, "tests", "baseline", "sq1_current", "artefacts")
+BASELINE_MANIFEST = os.path.join(REPO_ROOT, "tests", "baseline", "sq1_current", "MANIFEST.sha256")
+
+# Relative tolerance for numeric CSV comparison. The brief's requirement is
+# 1e-12; float round-tripping through CSV text is exact well below that, so a
+# difference above this threshold is a real change, never formatting noise.
+RTOL: float = 1e-12
+
+# Manifest keys that CANNOT be identical between two runs of identical code, and
+# whose difference therefore says nothing about behaviour. Compared as
+# slash-joined paths into the JSON tree. Anything not listed here IS compared.
+VOLATILE_MANIFEST_KEYS: tuple[str, ...] = (
+    "/executed_utc",        # wall-clock time of the run
+    "/runtime_seconds",     # wall-clock duration of the run
+    "/git",                 # commit, branch and working-tree state
+)
+
+
+# =============================================================
+# THE CHANGE LEDGER
+# =============================================================
+
+@dataclass(frozen=True)
+class LedgerEntry:
+    """One declared, intentional change.
+
+    artefact  project-relative path, exactly as it appears in MANIFEST.sha256.
+    columns   the columns this change is allowed to touch. ("*",) licenses the
+              whole file and must carry a reason saying why a column-level
+              declaration was not possible (a changed row COUNT, for example,
+              cannot be expressed as a column list).
+    change    added | modified | removed | restructured | new_file
+    task      the brief's task number, so a reviewer can find the intent.
+    reason    why the artefact moves. Read by a human, not by the test.
+    """
+
+    artefact: str
+    columns: tuple[str, ...]
+    change: str
+    task: str
+    reason: str
+
+
+# Commit 2 (`refactor: single SQ1 script with --income-basis`) must pass with an
+# EMPTY ledger: a pure refactor that changes an artefact is not a refactor. Each
+# later commit appends its own entries here as it is implemented.
+LEDGER: tuple[LedgerEntry, ...] = ()
+
+
+def ledger_for(artefact: str) -> list[LedgerEntry]:
+    """Every ledger entry covering *artefact*."""
+    return [e for e in LEDGER if e.artefact == artefact]
+
+
+def licensed_columns(artefact: str) -> set[str]:
+    """The union of columns any ledger entry licenses for *artefact*."""
+    cols: set[str] = set()
+    for e in ledger_for(artefact):
+        cols.update(e.columns)
+    return cols
+
+
+# =============================================================
+# BASELINE ACCESS
+# =============================================================
+
+def read_baseline_manifest() -> dict[str, str]:
+    """{project-relative path: sha256} for every frozen artefact."""
+    if not os.path.exists(BASELINE_MANIFEST):
+        pytest.skip(
+            f"No SQ1 baseline at {BASELINE_MANIFEST}; "
+            "run `python tests/capture_sq1_baseline.py` after running the chain.")
+    out: dict[str, str] = {}
+    with open(BASELINE_MANIFEST, encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            digest, path = line.split("  ", 1)
+            out[path] = digest
+    return out
+
+
+BASELINE = read_baseline_manifest() if os.path.exists(BASELINE_MANIFEST) else {}
+ARTEFACTS = sorted(BASELINE)
+
+
+def _pair(artefact: str) -> tuple[str, str]:
+    """(frozen path, current path) for one artefact."""
+    return (os.path.join(BASELINE_ARTEFACTS, artefact),
+            os.path.join(REPO_ROOT, artefact))
+
+
+# =============================================================
+# COMPARISON PRIMITIVES
+# =============================================================
+
+def _flatten(obj: object, prefix: str = "") -> dict[str, object]:
+    """A JSON tree as {slash-path: leaf value}."""
+    out: dict[str, object] = {}
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            out.update(_flatten(v, f"{prefix}/{k}"))
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj):
+            out.update(_flatten(v, f"{prefix}[{i}]"))
+    else:
+        out[prefix] = obj
+    return out
+
+
+def _is_volatile(key: str) -> bool:
+    return any(key == v or key.startswith(v + "/") or key.startswith(v + "[")
+               for v in VOLATILE_MANIFEST_KEYS)
+
+
+def _leaves_equal(a: object, b: object) -> bool:
+    """Whether two JSON leaves are equal, counting NaN as equal to NaN.
+
+    A manifest legitimately stores NaN where a quantity does not exist — ROB4's
+    `primary_estimate`, for instance, because there is no primary estimate of a
+    classification resolution rate. Plain `!=` reports NaN != NaN and would flag
+    every such field as changed on every run.
+    """
+    if isinstance(a, float) and isinstance(b, float):
+        if np.isnan(a) and np.isnan(b):
+            return True
+        return bool(np.isclose(a, b, rtol=RTOL, atol=0.0, equal_nan=False))
+    return a == b
+
+
+def diff_json(old_path: str, new_path: str) -> set[str]:
+    """The set of non-volatile JSON key paths that differ."""
+    with open(old_path, encoding="utf-8") as fh:
+        old = _flatten(json.load(fh))
+    with open(new_path, encoding="utf-8") as fh:
+        new = _flatten(json.load(fh))
+    keys = (set(old) | set(new)) - {k for k in set(old) | set(new) if _is_volatile(k)}
+    return {k for k in keys
+            if not _leaves_equal(old.get(k, "<absent>"), new.get(k, "<absent>"))}
+
+
+def _columns_equal(a: pd.Series, b: pd.Series) -> bool:
+    """Whether one column is unchanged: numerics within RTOL, everything else
+    exactly, with NaN counted as equal to NaN in both cases."""
+    if len(a) != len(b):
+        return False
+    if pd.api.types.is_numeric_dtype(a) and pd.api.types.is_numeric_dtype(b):
+        av, bv = a.to_numpy(dtype=float), b.to_numpy(dtype=float)
+        both_nan = np.isnan(av) & np.isnan(bv)
+        close = np.isclose(av, bv, rtol=RTOL, atol=0.0, equal_nan=False)
+        return bool(np.all(both_nan | close))
+    av, bv = a.astype("object"), b.astype("object")
+    return bool(((av == bv) | (av.isna() & bv.isna())).all())
+
+
+def diff_csv(old_path: str, new_path: str) -> set[str]:
+    """The set of column names that differ between two CSVs.
+
+    A changed ROW COUNT cannot be attributed to any single column, so it is
+    reported as the pseudo-column "*" — which only a ("*",) ledger entry can
+    license. That is deliberate: a table that gained or lost rows is a
+    structural change and must be declared as one.
+    """
+    old = pd.read_csv(old_path)
+    new = pd.read_csv(new_path)
+    changed = (set(old.columns) ^ set(new.columns))
+    if len(old) != len(new):
+        changed.add("*")
+        return changed
+    for col in set(old.columns) & set(new.columns):
+        if not _columns_equal(old[col], new[col]):
+            changed.add(col)
+    return changed
+
+
+def diff_parquet(old_path: str, new_path: str) -> set[str]:
+    """The set of column names that differ between two parquet files."""
+    old = pd.read_parquet(old_path)
+    new = pd.read_parquet(new_path)
+    changed = (set(old.columns) ^ set(new.columns))
+    if len(old) != len(new):
+        changed.add("*")
+        return changed
+    for col in set(old.columns) & set(new.columns):
+        if not _columns_equal(old[col], new[col]):
+            changed.add(col)
+    return changed
+
+
+def diff_artefact(artefact: str) -> set[str]:
+    """Every changed column (CSV/parquet) or JSON key path, for one artefact."""
+    old_path, new_path = _pair(artefact)
+    if artefact.endswith(".json"):
+        return diff_json(old_path, new_path)
+    if artefact.endswith(".parquet"):
+        return diff_parquet(old_path, new_path)
+    return diff_csv(old_path, new_path)
+
+
+# =============================================================
+# TESTS
+# =============================================================
+
+@pytest.mark.parametrize("artefact", ARTEFACTS)
+def test_artefact_present(artefact: str) -> None:
+    """Every frozen artefact still exists. A regression baseline cannot be
+    satisfied by deleting the artefact it describes."""
+    _, current = _pair(artefact)
+    assert os.path.exists(current), (
+        f"{artefact} is in the baseline but absent from the working tree. "
+        "Run the SQ1 chain, or declare its removal in the ledger.")
+
+
+@pytest.mark.parametrize("artefact", ARTEFACTS)
+def test_only_declared_changes(artefact: str) -> None:
+    """The core assertion: nothing changed that the ledger did not license."""
+    _, current = _pair(artefact)
+    if not os.path.exists(current):
+        pytest.skip("covered by test_artefact_present")
+
+    changed = diff_artefact(artefact)
+    licensed = licensed_columns(artefact)
+    undeclared = changed - licensed if "*" not in licensed else set()
+
+    assert not undeclared, (
+        f"\n{artefact} changed in {len(undeclared)} undeclared column(s)/key(s):\n"
+        + "\n".join(f"    {c}" for c in sorted(undeclared))
+        + "\n\nEither the change is unintended, or it belongs in LEDGER in "
+          "tests/test_sq1_regression.py with the task and the reason.")
+
+
+def test_ledger_entries_are_live() -> None:
+    """Every ledger entry describes a change that actually happened.
+
+    Without this, a stale entry would sit in the ledger licensing a column that
+    no longer moves — and would silently excuse a future, unrelated change to
+    that same column.
+    """
+    dead: list[str] = []
+    for entry in LEDGER:
+        _, current = _pair(entry.artefact)
+        if entry.artefact not in BASELINE:
+            if entry.change != "new_file":
+                dead.append(f"{entry.artefact}: not in the baseline and not declared 'new_file'")
+            continue
+        if not os.path.exists(current):
+            continue
+        changed = diff_artefact(entry.artefact)
+        if "*" in entry.columns:
+            if not changed:
+                dead.append(f"{entry.artefact}: declared changed, but is identical")
+            continue
+        never = [c for c in entry.columns if c not in changed]
+        if never:
+            dead.append(f"{entry.artefact}: declared column(s) {never} did not change")
+    assert not dead, (
+        "Stale ledger entries — declared changes that did not happen:\n"
+        + "\n".join(f"    {d}" for d in dead))
+
+
+def test_ledger_is_well_formed() -> None:
+    """Every entry names a task and a reason, and a whole-file licence explains
+    itself. A ledger without reasons is a list of exemptions."""
+    for entry in LEDGER:
+        assert entry.task, f"{entry.artefact}: ledger entry has no task"
+        assert len(entry.reason) > 20, (
+            f"{entry.artefact}: ledger reason is too short to be a reason: {entry.reason!r}")
+        assert entry.columns, f"{entry.artefact}: ledger entry licenses no columns"
+        assert entry.change in {"added", "modified", "removed", "restructured", "new_file"}, (
+            f"{entry.artefact}: unknown change kind {entry.change!r}")

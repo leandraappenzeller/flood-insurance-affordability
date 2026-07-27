@@ -1,0 +1,204 @@
+{
+  "analysis": "SQ1 primary \u2014 post-RR 2.0 FIAR distribution and benchmark comparison",
+  "role": "primary",
+  "research_question": "What is the post-RR 2.0 distribution of household flood-insurance burden across U.S. census tracts under fully implemented risk-based pricing, and how does it compare to pre-reform benchmarks?",
+  "hypothesis": "H1 (directional): fully implemented risk-based pricing is associated with a FIAR above the pre-reform literature benchmark (CBO 2017).",
+  "hypothesis_direction": "one-sided (above benchmark), approved 2026-07-27",
+  "executed_utc": "2026-07-27T13:56:23+00:00",
+  "runtime_seconds": 14.933017253875732,
+  "environment": {
+    "python_version": "3.14.6",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "packages": {
+      "numpy": "2.5.0",
+      "pandas": "3.0.3",
+      "duckdb": "1.5.4",
+      "pyarrow": "24.0.0",
+      "scipy": "1.18.0",
+      "matplotlib": "3.11.0"
+    }
+  },
+  "git": {
+    "commit": "d7c94f7d42bd80c91f0837925d324b6c83ecb6db",
+    "branch": "h3-threshold-leveljump",
+    "working_tree_dirty": false
+  },
+  "inputs": [
+    {
+      "path": "data/processed/matched_tract_B19013_2023.parquet",
+      "sha256": "0a4bcdbc9fcabd5240ff44d73f3319125e23934797c1ac1d2ce60a77c35fb758"
+    },
+    {
+      "path": "data/processed/matched_tract_B19013_2024.parquet",
+      "sha256": "cf3ab4d4b8a70c311658b69c0e1fd6546b0f016d5a1205c018a03dc7120ee6fe"
+    },
+    {
+      "path": "data/processed/fiar_sample_counts_B19013.csv",
+      "sha256": "c61aeb60630f77552739b84efc125dd24be07e704dfb19547a58bc74fc2d8cc8"
+    },
+    {
+      "path": "data/processed/fiar_unmatched_tracts_B19013.csv",
+      "sha256": "8e7f45393bb1b35809742fd0d20c2e6e2a9b15c9bd080114ccf900877892556e"
+    },
+    {
+      "path": "data/processed/nfip_sfh_analysis.parquet",
+      "sha256": "7b1a7e06737c8ce92793979ecdb3ca9f2529db08fb0f9e20d718f0c1d1b82550"
+    }
+  ],
+  "years": {
+    "primary_h1_year": 2024,
+    "context_year": 2023
+  },
+  "counting_unit": {
+    "in_force_mode": "snapshot",
+    "snapshot_month_day": "12-31",
+    "exclude_cancelled_at_snapshot": true,
+    "resolved_snapshot_date": {
+      "2023": "2023-12-31",
+      "2024": "2024-12-31"
+    },
+    "sql_predicate": {
+      "2023": "policyEffectiveDate  <= DATE '2023-12-31'\n      AND policyTerminationDate  > DATE '2023-12-31'\n      AND (cancellationDateOfFloodPolicy IS NULL\n           OR cancellationDateOfFloodPolicy > DATE '2023-12-31')",
+      "2024": "policyEffectiveDate  <= DATE '2024-12-31'\n      AND policyTerminationDate  > DATE '2024-12-31'\n      AND (cancellationDateOfFloodPolicy IS NULL\n           OR cancellationDateOfFloodPolicy > DATE '2024-12-31')"
+    },
+    "label": {
+      "2023": "policies in force at 2023-12-31, excluding records cancelled on or before that date",
+      "2024": "policies in force at 2024-12-31, excluding records cancelled on or before that date"
+    },
+    "defined_in": "07_ACSNFIPMatch.in_force_predicate",
+    "note": "window mode counts policy TERMS, not policies, and exists only to reproduce pre-correction results; it must not be used for thesis outputs"
+  },
+  "fiar_definitions": {
+    "FIAR_median": "FIAR_median = tract median premium / tract median household income",
+    "FIAR_mean": "FIAR_mean = tract mean premium / tract median household income"
+  },
+  "weighting_definitions": {
+    "equal_tract": "each retained tract counts once; describes the burden of the typical retained insured census tract",
+    "policy_count": "each tract counts in proportion to its in-force policy count; describes the burden of the tract in which a typical retained policy is located"
+  },
+  "sample": {
+    "definition": "US census tracts with >= 10 in-force NFIP single-family policies (cross-year rescue: retained if the floor is cleared in any analysis year), matched to ACS 5-year B19013 tract median household income, with retired 2010-vintage tract codes rescued via the Census 2020<->2010 relationship file. Counting unit: policies in force at 12-31 of the analysis year (point-in-time snapshot, excluding records cancelled on or before that date), so the policy floor is a floor on policies in force, not on policy terms",
+    "min_policies_floor": 10,
+    "cross_year_rescue": "a tract is retained for year Y if it clears the policy floor in ANY analysis year (applied in 07_ACSNFIPMatch.py)",
+    "vintage_rescue": "retired 2010-vintage tract codes receive income imputed from their 2020 successors via the Census 2020<->2010 relationship file (applied in 07_ACSNFIPMatch.py)",
+    "per_year": [
+      {
+        "year": 2023,
+        "n_tracts": 26309,
+        "n_policies": 2330318,
+        "share_policies_rr2": 0.9999939922362527,
+        "n_policies_not_rr2": 14,
+        "year_description": "post-RR 2.0 (fully implemented: 99.9994% of policies RR 2.0-rated)"
+      },
+      {
+        "year": 2024,
+        "n_tracts": 26280,
+        "n_policies": 2307468,
+        "share_policies_rr2": 0.9999965329963406,
+        "n_policies_not_rr2": 8,
+        "year_description": "post-RR 2.0 (fully implemented: 99.9997% of policies RR 2.0-rated)"
+      }
+    ]
+  },
+  "benchmarks": [
+    {
+      "id": "CBO",
+      "role": "primary",
+      "value": 0.008,
+      "source": "CBO (2017), NFIP: Financial Soundness and Affordability, p. 21",
+      "project_fiar_definition": "FIAR_median",
+      "project_aggregation": "equally-weighted median across retained tracts",
+      "comparability_status": "close analog",
+      "estimate": 0.010208377483005572,
+      "ci_low": 0.009884498753558449,
+      "ci_high": 0.010592612516864471,
+      "benchmark_inside_ci": false,
+      "verdict": "supported"
+    }
+  ],
+  "sample_coverage": {
+    "note": "what the compared sample buys; descriptive context for the premium-to-income ratio, not an input to any estimate",
+    "statutory_building_coverage_limit": 250000.0,
+    "primary_year": {
+      "year": 2024,
+      "median_building_coverage": 250000.0,
+      "mean_building_coverage": 227159.8592049814,
+      "median_total_coverage": 350000.0,
+      "share_policies_at_building_limit": 0.7538596418238519,
+      "share_policies_with_contents": 0.8371323025931454
+    }
+  },
+  "distributional_comparison": {
+    "role": "descriptive comparison of SPREAD against CBO's published range; does not enter the H1 verdict",
+    "reference_band": [
+      0.005,
+      0.015
+    ],
+    "reference_band_share": 0.6666666666666666,
+    "reference_band_source": "CBO (2017), NFIP: Financial Soundness and Affordability, p. 21 (range holding about two thirds of households)",
+    "central_mass_share": 0.6666666666666666,
+    "per_weighting": [
+      {
+        "weighting": "equal_tract",
+        "share_inside_reference_band": 0.6556697108066971,
+        "share_inside_reference_band_ci_low": 0.6371013685822999,
+        "share_inside_reference_band_ci_high": 0.671973828439759,
+        "share_difference_percentage_points": -1.0996955859969515,
+        "central_band_low": 0.005945026225480871,
+        "central_band_high": 0.01723452213753738,
+        "band_width_ratio": 1.128949591205651,
+        "band_midpoint_shift_pp": 0.1589774181509124,
+        "band_overlap_coefficient": 0.7401166692679471
+      },
+      {
+        "weighting": "policy_count",
+        "share_inside_reference_band": 0.7132718633584518,
+        "share_inside_reference_band_ci_low": 0.6825479176119016,
+        "share_inside_reference_band_ci_high": 0.739655777642944,
+        "share_difference_percentage_points": 4.66051966917852,
+        "central_band_low": 0.0060106143425299645,
+        "central_band_high": 0.016006298000634966,
+        "band_width_ratio": 0.9995683658105005,
+        "band_midpoint_shift_pp": 0.10084561715824648,
+        "band_overlap_coefficient": 0.8167492518330349
+      }
+    ]
+  },
+  "inference": {
+    "bootstrap_unit": "county (complete 5-digit FIPS blocks)",
+    "bootstrap_draws": 2000,
+    "valid_draws": {
+      "CBO": 2000
+    },
+    "seed": 42,
+    "interval": "95% percentile bootstrap",
+    "p_values": "not reported: an ordinary bootstrap is centred on the observed estimate, not on the null, so the share of draws beyond the benchmark is not a valid hypothesis-test p-value",
+    "benchmark_uncertainty": "not available; benchmarks treated as fixed constants"
+  },
+  "outputs": [
+    "data/processed/fiar_tract_B19013_2023.parquet",
+    "data/processed/fiar_tract_B19013_2024.parquet",
+    "data/processed/fiar_tract_B25119_owner_2023.parquet",
+    "data/processed/fiar_tract_B25119_owner_2024.parquet",
+    "output/tables/sq1/primary/01_sample_and_rr2_audit.csv",
+    "output/tables/sq1/primary/02_fiar_distribution_2024.csv",
+    "output/tables/sq1/primary/03_benchmark_comparison_2024.csv",
+    "output/tables/sq1/primary/04_h1_summary_2024.csv",
+    "output/tables/sq1/primary/05_context_change_2023_2024.csv",
+    "output/tables/sq1/primary/06_fiar_percentiles_by_year.csv",
+    "output/tables/sq1/primary/07_burden_band_comparison_2024.csv",
+    "output/tables/sq1/illustrative/top_fiar_tracts_2024.csv",
+    "output/tables/sq1/illustrative/top_premium_tracts_2024.csv",
+    "output/tables/sq1/diagnostics/top_fiar_tracts_2024_no_policy_floor_UNSTABLE.csv",
+    "output/tables/sq1/diagnostics/sample_attrition_reconciliation.csv"
+  ],
+  "warnings": [
+    "2024 retains 8 non-RR 2.0 policies across 8 tracts (0.00035% of policies); the year is described as effectively, not literally, 100% RR 2.0."
+  ],
+  "robustness": {
+    "executed_here": false,
+    "implemented_in": "src/09b_SQ1_robustness_B19013.py",
+    "note": "This run makes no robustness claim."
+  },
+  "manifest_path": "output/tables/sq1/sq1_primary_manifest.json"
+}

@@ -1,0 +1,11 @@
+robustness_id,fips11,year,propertyState,n_policies,current_classification,present_in_2010_geography,present_in_2020_geography,relationship_file_status,successor_count,acs_match_status,in_retained_sample,reason_code,resolved,resolution_note
+ROB4,22109000700,2023,LA,31,vintage,True,False,GEOID_TRACT_10 only,2,unmatched (dropped from the analysis sample),False,confirmed_retired_2010_code,True,genuinely retired 2010 code; the 'vintage' label is correct
+ROB4,48201333202,2023,TX,20,vintage,True,False,GEOID_TRACT_10 only,3,unmatched (dropped from the analysis sample),False,confirmed_retired_2010_code,True,genuinely retired 2010 code; the 'vintage' label is correct
+ROB4,48201421600,2023,TX,13,vintage,True,False,GEOID_TRACT_10 only,2,unmatched (dropped from the analysis sample),False,confirmed_retired_2010_code,True,genuinely retired 2010 code; the 'vintage' label is correct
+ROB4,48201521700,2023,TX,11,vintage,True,False,GEOID_TRACT_10 only,2,unmatched (dropped from the analysis sample),False,confirmed_retired_2010_code,True,genuinely retired 2010 code; the 'vintage' label is correct
+ROB4,12086001703,2024,FL,4,vintage,True,False,GEOID_TRACT_10 only,2,unmatched (dropped from the analysis sample),False,confirmed_retired_2010_code,True,genuinely retired 2010 code; the 'vintage' label is correct
+ROB4,22071013700,2024,LA,3,vintage,True,False,GEOID_TRACT_10 only,2,unmatched (dropped from the analysis sample),False,confirmed_retired_2010_code,True,genuinely retired 2010 code; the 'vintage' label is correct
+ROB4,22109000700,2024,LA,12,vintage,True,False,GEOID_TRACT_10 only,2,unmatched (dropped from the analysis sample),False,confirmed_retired_2010_code,True,genuinely retired 2010 code; the 'vintage' label is correct
+ROB4,48201411300,2024,TX,6,vintage,True,False,GEOID_TRACT_10 only,2,unmatched (dropped from the analysis sample),False,confirmed_retired_2010_code,True,genuinely retired 2010 code; the 'vintage' label is correct
+ROB4,48201421600,2024,TX,6,vintage,True,False,GEOID_TRACT_10 only,2,unmatched (dropped from the analysis sample),False,confirmed_retired_2010_code,True,genuinely retired 2010 code; the 'vintage' label is correct
+ROB4,48245007001,2024,TX,21,vintage,True,False,GEOID_TRACT_10 only,2,unmatched (dropped from the analysis sample),False,confirmed_retired_2010_code,True,genuinely retired 2010 code; the 'vintage' label is correct
