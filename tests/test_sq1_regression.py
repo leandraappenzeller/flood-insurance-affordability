@@ -287,9 +287,80 @@ _TASK3 = tuple(
     ),
 )
 
+
+# ---------------------------------------------------------------
+# Task 4 — CBO benchmark data year and source pages (D5, D6)
+# ---------------------------------------------------------------
+_TREES = ("output/tables/sq1", "output/tables/sq1_B25119")
+
+_TASK4 = tuple(
+    LedgerEntry(
+        artefact=f"{t}/primary/03_benchmark_comparison_2024.csv",
+        columns=("benchmark_year", "benchmark_data_date",
+                 "benchmark_publication_year", "benchmark_source", "conclusion"),
+        change="modified", task="4 (D5, D6)",
+        reason=("benchmark_year was the PUBLICATION year 2017; the compared policies "
+                "were in force on 2016-08-31, so it is now 2016 and the data date and "
+                "publication year sit beside it as their own columns. The source "
+                "string cites pp. 19-21 rather than a single page, and the generated "
+                "conclusion names the data date instead of implying a 2017 comparison."),
+    )
+    for t in _TREES
+) + tuple(
+    LedgerEntry(
+        artefact=f"{t}/primary/04_h1_summary_2024.csv",
+        columns=("benchmark_year", "benchmark_data_date", "thesis_ready_conclusion"),
+        change="added", task="4 (D6)",
+        reason=("the thesis-ready sentence said 'the 0.80% CBO (2017) benchmark', "
+                "dating the COMPARISON by the publication year. It now cites CBO "
+                "(2017) and dates the compared policies 2016-08-31, and the two "
+                "dates are also stored as columns."),
+    )
+    for t in _TREES
+) + tuple(
+    LedgerEntry(
+        artefact=f"{t}/primary/07_burden_band_comparison_2024.csv",
+        columns=("reference_band_source",),
+        change="modified", task="4 (D5, D6)",
+        reason=("the band's source string cited a single page for a range that spans "
+                "pp. 19-21, and did not record the date of the policies described."),
+    )
+    for t in _TREES
+) + tuple(
+    LedgerEntry(
+        artefact=f"{t}/sq1_primary_manifest.json",
+        columns=("/benchmarks[0]/source",
+                 "/distributional_comparison/reference_band_source"),
+        change="modified", task="4 (D5)",
+        reason="the two source strings now cite pp. 19-21 rather than a single page.",
+    )
+    for t in _TREES
+) + (
+    LedgerEntry(
+        artefact="output/tables/sq1/sq1_robustness_manifest.json",
+        columns=("/depends_on_primary/sha256/03_benchmark_comparison_2024.csv",
+                 "/depends_on_primary/sha256/04_h1_summary_2024.csv"),
+        change="modified", task="4",
+        reason="digests of the two primary tables whose benchmark dating was corrected.",
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1_B25119/sq1_robustness_manifest.json",
+        columns=("/depends_on_primary/sha256/04_h1_summary_2024.csv",),
+        change="modified", task="4",
+        reason=("digest of the H1 summary whose benchmark dating was corrected. Table "
+                "03's digest is already licensed under Task 3 for this tree."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
+        columns=("/input_hashes/output/tables/sq1/primary/03_benchmark_comparison_2024.csv",),
+        change="modified", task="4",
+        reason="digest of the primary benchmark table whose dating was corrected.",
+    ),
+)
+
 # Each commit appends its own entries. An entry is a licence to change the named
 # columns of the named artefact — never a blanket exemption for the file.
-LEDGER: tuple[LedgerEntry, ...] = _TASK2 + _TASK3
+LEDGER: tuple[LedgerEntry, ...] = _TASK2 + _TASK3 + _TASK4
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:

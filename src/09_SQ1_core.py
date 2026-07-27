@@ -58,7 +58,12 @@ import pandas as pd
 # These are comparison targets, never inputs to any computation.
 #
 # CBO (2017): "The National Flood Insurance Program: Financial Soundness and
-#   Affordability", p. 21. As recorded in this project, the construction is the
+#   Affordability", pp. 19-21. Published 2017; the burden figures describe the
+#   policies IN EFFECT ON 31 AUGUST 2016, which is the date the comparison
+#   carries (CBO_BENCHMARK_DATA_DATE). No per-fact page number is claimed beyond
+#   the range: which printed page carries which individual figure was not
+#   verified, and inventing one would be a false precision.
+#   As recorded in this project, the construction is the
 #   tract median premium of primary single-family policies divided by the tract
 #   median household income, with tracts equally weighted.
 #   PROJECT ANALOG: FIAR_median = median_premium / median_hh_income, aggregated
@@ -100,8 +105,9 @@ CHOI_BENCHMARK: float = 0.010     # [*] appendix-only; only change with a new so
 CBO_BENCHMARK_BAND: tuple[float, float] = (0.005, 0.015)
 CBO_BENCHMARK_BAND_SHARE: float = 2.0 / 3.0
 CBO_BENCHMARK_BAND_SOURCE: str = (
-    "CBO (2017), NFIP: Financial Soundness and Affordability, p. 21 "
-    "(range holding about two thirds of households)")
+    "CBO (2017), NFIP: Financial Soundness and Affordability, pp. 19-21 "
+    "(range holding about two thirds of households; policies in effect "
+    "2016-08-31)")
 
 # The share of the distribution described by the project's "central mass"
 # interval, set to CBO's two thirds so the two constructions answer the same
@@ -112,9 +118,23 @@ CBO_BENCHMARK_BAND_SOURCE: str = (
 # an interval alone hides how much mass the reference range still covers.
 CENTRAL_MASS_SHARE: float = CBO_BENCHMARK_BAND_SHARE
 
-CBO_BENCHMARK_SOURCE: str = "CBO (2017), NFIP: Financial Soundness and Affordability, p. 21"
+CBO_BENCHMARK_SOURCE: str = (
+    "CBO (2017), NFIP: Financial Soundness and Affordability, pp. 19-21")
 CHOI_BENCHMARK_SOURCE: str = "Choi et al. (2024), flood exposure and insurance adoption"
-CBO_BENCHMARK_YEAR: int = 2017
+
+# PUBLICATION YEAR vs DATA YEAR — two different things that a single
+# "benchmark_year" column used to conflate.
+#
+# CBO published the report in 2017, but the burden figures describe the policies
+# IN EFFECT ON 31 AUGUST 2016. Dating the comparison 2017 overstates by a year how
+# recent the reference is, and — because this project's own cross-section is
+# 2024 — it understates the gap the comparison spans by the same year. The
+# bibliographic citation stays "CBO (2017)", because that is how the report is
+# cited; the COMPARISON is dated 2016, because that is when the compared policies
+# were in force.
+CBO_BENCHMARK_YEAR: int = 2016                  # data year — what is compared
+CBO_BENCHMARK_DATA_DATE: str = "2016-08-31"     # policies in effect on this date
+CBO_BENCHMARK_PUBLICATION_YEAR: int = 2017      # bibliographic year — how it is cited
 CHOI_BENCHMARK_YEAR: int = 2024
 
 # Comparability vocabulary. Only these strings may appear in a

@@ -654,13 +654,21 @@ def build_benchmark_comparison(
             f"{effects['relative_difference_percent']:+.1f}%, "
             f"{core.benchmark_direction(estimate, benchmark)} the "
             f"{100 * benchmark:.2f}% benchmark "
-            f"({'benchmark inside' if inside else 'benchmark outside'} the 95% CI).")
+            f"({'benchmark inside' if inside else 'benchmark outside'} the 95% CI). "
+            f"The benchmark describes policies in force on "
+            f"{core.CBO_BENCHMARK_DATA_DATE}, published in "
+            f"{core.CBO_BENCHMARK_PUBLICATION_YEAR}.")
         core.assert_no_prohibited_wording(conclusion, f"{bid} {year} conclusion")
 
         rows.append({
             "benchmark_id": bid,
             "benchmark_label": label,
+            # DATA year, not publication year: the compared policies were in
+            # force on benchmark_data_date. The bibliographic citation in
+            # benchmark_label and benchmark_source remains CBO (2017).
             "benchmark_year": byear,
+            "benchmark_data_date": core.CBO_BENCHMARK_DATA_DATE,
+            "benchmark_publication_year": core.CBO_BENCHMARK_PUBLICATION_YEAR,
             "benchmark_value": benchmark,
             "benchmark_source": source,
             "benchmark_role": role,
@@ -731,17 +739,21 @@ def build_h1_summary(df_benchmark: pd.DataFrame, year: int) -> pd.DataFrame:
         f"county-block bootstrap), "
         f"{float(cbo['difference_percentage_points']):+.2f} percentage points "
         f"({float(cbo['relative_difference_percent']):+.1f}%) "
-        f"{cbo['direction']} the {100 * float(cbo['benchmark_value']):.2f}% CBO (2017) "
-        f"benchmark. {overall}. The comparison is associational: the post-RR 2.0 "
-        f"measure is higher than the historical benchmark, which is not evidence "
-        f"about what produced the difference.")
+        f"{cbo['direction']} the {100 * float(cbo['benchmark_value']):.2f}% benchmark "
+        f"reported by CBO ({core.CBO_BENCHMARK_PUBLICATION_YEAR}) for policies in "
+        f"force on {core.CBO_BENCHMARK_DATA_DATE}. {overall}. The comparison is "
+        f"associational: the post-RR 2.0 measure is higher than the historical "
+        f"benchmark, which is not evidence about what produced the difference.")
     core.assert_no_prohibited_wording(thesis, f"H1 summary {year}")
 
     return pd.DataFrame([{
         "research_question": RESEARCH_QUESTION,
         "hypothesis": HYPOTHESIS,
         "primary_year": year,
+        # Cited by publication year; DATED by the year of the compared data.
         "primary_benchmark": "CBO (2017)",
+        "benchmark_year": core.CBO_BENCHMARK_YEAR,
+        "benchmark_data_date": core.CBO_BENCHMARK_DATA_DATE,
         "cbo_verdict": cbo["h1_verdict_this_benchmark"],
         "overall_h1_verdict": overall,
         "causal_claim_permitted": False,

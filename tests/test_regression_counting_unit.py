@@ -67,6 +67,19 @@ REPO_ROOT = os.path.dirname(TESTS_DIR)
 SRC_DIR = os.path.join(REPO_ROOT, "src")
 BASELINE_DIR = os.path.join(TESTS_DIR, "baseline")
 
+
+def _load_core():
+    """sq1_core, by file path ("09_SQ1_core" is not a valid import identifier).
+    Needed to anchor the exempted literature constants to their definitions."""
+    spec = importlib.util.spec_from_file_location(
+        "sq1_core_regression", os.path.join(SRC_DIR, "09_SQ1_core.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)                                # type: ignore[union-attr]
+    return mod
+
+
+core = _load_core()
+
 NFIP_ANALYSIS = os.path.join(REPO_ROOT, "data", "processed", "nfip_sfh_analysis.parquet")
 
 # Read-only inputs the 07 -> 09 -> 09b chain needs. Hard-linked (never copied and
@@ -145,6 +158,37 @@ REGENERATED_TEXT: dict[str, frozenset[str]] = {
 ADDED_COLUMNS: dict[str, frozenset[str]] = {
     "tables/sq1/robustness/r03_minimum_policy_floor.csv":
         frozenset({"counting_unit", "in_force_mode", "snapshot_date"}),
+    # The benchmark's DATA date and PUBLICATION year, split apart from the single
+    # benchmark_year column that used to conflate them. Descriptive of the
+    # literature reference, not of this project's sample.
+    "tables/sq1/primary/03_benchmark_comparison_2024.csv":
+        frozenset({"benchmark_data_date", "benchmark_publication_year"}),
+    "tables/sq1/primary/04_h1_summary_2024.csv":
+        frozenset({"benchmark_year", "benchmark_data_date"}),
+}
+
+# Columns carrying a LITERATURE CONSTANT that a later commit corrected — the
+# citation for the CBO benchmark, not a measurement of this project's data.
+#
+# These need their own category because benchmark_year is an INTEGER, and the
+# rule above ("only text is ever exempted, so 'the refactor changed no number'
+# remains proven") must not be quietly weakened to accommodate it. The
+# distinction that makes the exemption safe is that these values are transcribed
+# from a published report and are entirely independent of the counting unit: no
+# in-force definition can change what year CBO's data describe. They are
+# therefore not merely skipped but asserted against sq1_core's constants in
+# test_corrected_benchmark_constants_are_the_core_constants below, so the
+# exemption cannot hide an arbitrary value.
+#
+# Every column that IS a measurement of this project's sample remains compared
+# exactly, integers and floats alike.
+CORRECTED_LITERATURE_CONSTANTS: dict[str, frozenset[str]] = {
+    "tables/sq1/primary/03_benchmark_comparison_2024.csv":
+        frozenset({"benchmark_year", "benchmark_source", "conclusion"}),
+    "tables/sq1/primary/04_h1_summary_2024.csv":
+        frozenset({"thesis_ready_conclusion"}),
+    "tables/sq1/primary/07_burden_band_comparison_2024.csv":
+        frozenset({"reference_band_source"}),
 }
 
 # Float comparison for TEST 1. The pipeline is deterministic and the bootstrap is
@@ -594,7 +638,31 @@ class TestWindowModeReproducesBaseline:
         assert_frames_identical(
             expected, actual, rel,
             allow_extra_columns=ADDED_COLUMNS.get(rel, frozenset()),
-            regenerated_text_columns=REGENERATED_TEXT.get(rel, frozenset()))
+            regenerated_text_columns=(
+                REGENERATED_TEXT.get(rel, frozenset())
+                | CORRECTED_LITERATURE_CONSTANTS.get(rel, frozenset())))
+
+    def test_corrected_benchmark_constants_are_the_core_constants(
+            self, window_run: str) -> None:
+        """The benchmark columns exempted above must carry sq1_core's constants.
+
+        Exempting a column from the reproduction check is only safe if something
+        else pins its value. These are literature constants, independent of the
+        counting unit, so the right anchor is sq1_core rather than the frozen
+        artefact — but they must be anchored to SOMETHING, or the exemption is a
+        blank cheque for any future value.
+        """
+        bench = pd.read_csv(os.path.join(
+            window_run, "output", "tables/sq1/primary/03_benchmark_comparison_2024.csv"))
+        row = bench[bench["benchmark_id"] == "CBO"].iloc[0]
+        assert int(row["benchmark_year"]) == core.CBO_BENCHMARK_YEAR == 2016, (
+            "benchmark_year must be the DATA year (2016), not the publication year")
+        assert str(row["benchmark_data_date"]) == core.CBO_BENCHMARK_DATA_DATE
+        assert int(row["benchmark_publication_year"]) == core.CBO_BENCHMARK_PUBLICATION_YEAR
+        assert "pp. 19-21" in str(row["benchmark_source"]), (
+            "the source must cite the page range, not a single page")
+        # The value itself is NOT exempt and must be unchanged.
+        assert float(row["benchmark_value"]) == core.CBO_BENCHMARK
 
     def test_rob3_records_the_counting_unit(self, window_run: str) -> None:
         """The columns added to ROB3/ROB3b must state the counting unit both
