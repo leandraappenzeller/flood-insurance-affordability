@@ -478,9 +478,110 @@ _TASK6 = tuple(
     ),
 )
 
+
+# ---------------------------------------------------------------
+# Task 7 — robustness battery corrections (B1, B3, B4, B5)
+# ---------------------------------------------------------------
+_TASK7 = tuple(
+    LedgerEntry(
+        artefact=f"{t}/robustness/r02_no_contents_coverage_subsample.csv",
+        columns=("*",),
+        change="restructured", task="7 (B3)",
+        reason=("the single ROB2 row applied the policy floor to the no-contents "
+                "SUBSAMPLE, changing the retained tract set too, and compared the "
+                "result against the full primary sample — three changes under a "
+                "one-factor label, in the file whose principle is one factor at a "
+                "time. It is replaced by a decomposition on a fixed reference tract "
+                "set T: ROB2a, ROB2b, and the two differences (policy composition "
+                "within T, tract selection T vs full) each with its own interval. A "
+                "whole-file licence is used because the row count and schema both "
+                "change."),
+    )
+    for t in _TREES
+) + tuple(
+    LedgerEntry(
+        artefact=f"{t}/robustness/r06_robustness_summary.csv",
+        columns=("row_kind", "comparison_target", "benchmark_reading_primary",
+                 "benchmark_reading_robust", "reading_unchanged",
+                 "benchmark_reading_basis", "stability_criterion",
+                 "audit_metric", "audit_value", "audit_criterion"),
+        change="added", task="7 (B1, B4, B5)",
+        reason=("B1: conclusion_stable now requires the second condition the design "
+                "always claimed — within tolerance AND the benchmark reading "
+                "unchanged. B4: ROB4's resolution rate leaves robustness_estimate "
+                "(which holds FIAR ratios elsewhere) for audit_value, and row_kind "
+                "separates audits from estimates. B5: comparison_target names what "
+                "each row is compared against, because ROB1's reference is its own "
+                "internal aggregate and was sitting in a column called "
+                "primary_estimate."),
+    )
+    for t in _TREES
+) + tuple(
+    LedgerEntry(
+        artefact=f"{t}/robustness/r04_vintage_crosswalk_tract_diagnostic.csv",
+        columns=("*", "unmatched_category"),
+        change="restructured", task="7 (D4)",
+        reason=("ROB4 matched only category == 'vintage', but 07 relabels a rescued "
+                "tract 'vintage_rescued' and every vintage tract is now rescued, so "
+                "the check silently selected nothing, wrote no file, and left an "
+                "older run's r04 on disk making a claim about a check that had not "
+                "run. It now audits both categories, so the file has rows again."),
+    )
+    for t in _TREES
+
+) + (
+    # Declared per tree: the two stale r04 files left on disk happened to differ
+    # in different columns, and a shared entry would over-declare for one of them.
+    LedgerEntry(
+        artefact="output/tables/sq1/robustness/r04_vintage_crosswalk_audit.csv",
+        columns=("n_vintage_classified", "n_resolved", "n_unresolved",
+                 "resolution_rate", "n_policies_unresolved",
+                 "effect_on_sq1_results"),
+        change="modified", task="7 (D4)",
+        reason=("the same dead-filter fix: the audit summary is recomputed on the "
+                "tracts actually classified vintage. effect_on_sq1_results no longer "
+                "asserts that every audited tract 'failed the ACS join and is absent "
+                "from the analysis sample', which stopped being true when the "
+                "crosswalk rescue was added; it is derived per tract instead."),
+    ),
+) + tuple(
+    LedgerEntry(
+        artefact=f"{t}/robustness/r04_vintage_crosswalk_audit.csv",
+        columns=("n_vintage_classified", "n_resolved", "effect_on_sq1_results"),
+        change="modified", task="7 (D4)",
+        reason=("the same dead-filter fix: the audit summary is recomputed on the "
+                "tracts actually classified vintage. effect_on_sq1_results no longer "
+                "asserts that every audited tract 'failed the ACS join and is absent "
+                "from the analysis sample', which stopped being true when the "
+                "crosswalk rescue was added; it is derived per tract instead."),
+    )
+    for t in ("output/tables/sq1_B25119",)
+) + (
+    LedgerEntry(
+        artefact="output/tables/sq1/appendix/a04_choi_robustness_summary.csv",
+        columns=("*",),
+        change="modified", task="7 (B3)",
+        reason=("the appendix reads 09b's no-contents check, whose id and sample "
+                "changed with the decomposition; it now reads ROB2a, the direct "
+                "successor row, on the fixed tract set T."),
+    ),
+    # a05 and the appendix's own result block are deliberately ABSENT here. The
+    # appendix reads the decomposition's successor row (ROB2a) and reaches the
+    # same conclusion it did before, so nothing in its summary moves — which is
+    # the useful thing to know, and the ledger says it by staying silent.
+    LedgerEntry(
+        artefact="output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
+        columns=("/input_hashes/output/tables/sq1/robustness/"
+                 "r02_no_contents_coverage_subsample.csv",),
+        change="modified", task="7 (B3)",
+        reason="digest of the restructured r02 the appendix reads.",
+    ),
+)
+
 # Each commit appends its own entries. An entry is a licence to change the named
 # columns of the named artefact — never a blanket exemption for the file.
-LEDGER: tuple[LedgerEntry, ...] = _TASK2 + _TASK3 + _TASK4 + _TASK5 + _TASK6
+LEDGER: tuple[LedgerEntry, ...] = (
+    _TASK2 + _TASK3 + _TASK4 + _TASK5 + _TASK6 + _TASK7)
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:

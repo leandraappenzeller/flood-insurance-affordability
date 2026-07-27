@@ -773,6 +773,31 @@ def county_block_bootstrap(
     return np.asarray(out, dtype=float)
 
 
+# BLS CPI-U annual averages (Series CUUR0000SA0, All Urban Consumers, All Items,
+# 1982-84=100). Source: U.S. Bureau of Labor Statistics, https://www.bls.gov/cpi/data.htm
+# (accessed 2026-06-25). [*] verify and extend when analysis years change.
+#
+# THE canonical copy. 09 held it and 09b needed it for ROB1b's vintage
+# comparison; two copies of a deflator are two things that can drift, and a
+# robustness check deflating differently from the analysis it checks would
+# report the difference as a finding.
+CPI_U: dict[int, float] = {2023: 304.702, 2024: 313.689}
+
+
+def deflate_to(value: float, from_year: int, to_year: int) -> float:
+    """*value*, expressed in *from_year* dollars, restated in *to_year* dollars.
+
+    Needed because ACS 5-year estimates are published in the dollars of their
+    FINAL survey year: the 2019-2023 vintage is in 2023 dollars and the
+    2020-2024 vintage in 2024 dollars. Comparing a premium-to-income ratio
+    across vintages without restating the denominator would attribute pure price
+    inflation to the change of vintage.
+    """
+    if from_year not in CPI_U or to_year not in CPI_U:
+        return float("nan")
+    return float(value) * CPI_U[to_year] / CPI_U[from_year]
+
+
 def spearman_rho(x: np.ndarray, y: np.ndarray) -> float:
     """
     Spearman rank correlation = Pearson correlation of the ranks. Implemented via

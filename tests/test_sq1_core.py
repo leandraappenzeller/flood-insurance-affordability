@@ -829,9 +829,42 @@ class TestModuleHygiene:
             assert symbol not in src, f"{symbol} still present in the primary file"
 
     def test_the_robustness_file_states_no_h1_verdict_of_its_own(self):
+        """09b may not produce an H1 verdict. It MAY read the benchmark.
+
+        h1_overall_verdict is the function that produces the overall verdict, and
+        09b must never call it: the verdict belongs to 09's 04_h1_summary and a
+        second one would be a competing answer to the same question.
+
+        benchmark_verdict_directional is a different thing — a per-benchmark
+        READING of one estimate against one interval. 09b's stability rule is
+        defined in terms of it ("within tolerance AND the benchmark reading
+        unchanged"), and for years only the first half was implemented, so a
+        check could move the estimate across the benchmark and still be called
+        stable. Banning the function outright is what made that half-rule
+        expedient. It is therefore permitted, and the two guards below pin what
+        actually matters: no overall verdict function, and no verdict COLUMN in
+        the summary this file writes.
+        """
         src = _source("09b_SQ1_robustness.py")
-        assert "h1_overall_verdict" not in src
-        assert "benchmark_verdict_directional" not in src
+        assert "h1_overall_verdict" not in src, (
+            "09b must not compute an overall H1 verdict; that is 09's, in "
+            "04_h1_summary")
+        for forbidden in ("overall_h1_verdict\":", "'overall_h1_verdict':",
+                          "h1_verdict_this_benchmark\":"):
+            assert forbidden not in src, (
+                f"09b must not WRITE a verdict column ({forbidden})")
+
+    @pytest.mark.skipif(not os.path.exists(os.path.join(ROBUSTNESS_DIR,
+                                                        "r06_robustness_summary.csv")),
+                        reason="requires a completed 09b run")
+    def test_the_robustness_summary_carries_no_h1_verdict_column(self):
+        """The structural half of the rule above, checked on the artefact."""
+        r6 = pd.read_csv(os.path.join(ROBUSTNESS_DIR, "r06_robustness_summary.csv"))
+        assert "overall_h1_verdict" not in r6.columns
+        assert "h1_verdict_this_benchmark" not in r6.columns
+        # A benchmark READING per row is required and must be present.
+        assert {"benchmark_reading_primary", "benchmark_reading_robust",
+                "reading_unchanged"} <= set(r6.columns)
 
     def test_the_robustness_file_writes_only_to_the_robustness_directory(self):
         rob = _load("09b_SQ1_robustness.py", "_rob_paths")

@@ -267,11 +267,12 @@ B19001_MIDPOINTS: dict[str, float] = {
 B19001_COLS: list[str] = list(B19001_MIDPOINTS.keys())            # [-] derived
 FIAR_K_COLS: list[str] = [f"FIAR_{c}" for c in B19001_COLS]       # [-] derived
 
-# BLS CPI-U annual averages (Series CUUR0000SA0, All Urban Consumers, All
-# Items, 1982-84=100), for the real-terms premium context.
-# Source: U.S. Bureau of Labor Statistics, https://www.bls.gov/cpi/data.htm
-# (accessed 2026-06-25). [*] verify and extend when analysis years change.
-CPI_U: dict[int, float] = {2023: 304.702, 2024: 313.689}
+# BLS CPI-U annual averages, for the real-terms premium context. THE canonical
+# copy lives in sq1_core, because 09b's ROB1b deflates across ACS vintages with
+# the same constants: two copies of a deflator are two things that can drift,
+# and a robustness check deflating differently from the analysis it checks would
+# report the difference as a finding.
+CPI_U: dict[int, float] = core.CPI_U
 
 # Statutory maximum NFIP building coverage for a single-family dwelling
 # (42 U.S.C. 4013; $250,000 since 1994, never indexed). Reported as a share of

@@ -80,6 +80,17 @@ def _load_core():
 
 core = _load_core()
 
+
+def core_vintage_categories() -> tuple[str, ...]:
+    """The unmatched-tract categories ROB4 audits, read from 09b rather than
+    restated, so the test cannot disagree with the code about what a vintage
+    classification is."""
+    spec = importlib.util.spec_from_file_location(
+        "sq1_rob_regression", os.path.join(SRC_DIR, "09b_SQ1_robustness.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)                                # type: ignore[union-attr]
+    return tuple(mod.VINTAGE_CATEGORIES)
+
 NFIP_ANALYSIS = os.path.join(REPO_ROOT, "data", "processed", "nfip_sfh_analysis.parquet")
 
 # Read-only inputs the 07 -> 09 -> 09b chain needs. Hard-linked (never copied and
@@ -197,6 +208,38 @@ ADDED_ROWS: dict[str, tuple[str, tuple[str, ...]]] = {
 # schema. These are not exempted: the adapter reconstructs the frozen columns from
 # the new ones and the reconstruction is compared exactly, which proves the
 # restructure preserved every number rather than merely asserting it did.
+# Frozen artefacts whose CHECK was corrected after the freeze, so the frozen
+# version records a construction that no longer exists and cannot be
+# reconstructed from the new one. They are removed from the byte comparison —
+# and NOT simply dropped: test_superseded_tables_have_their_corrected_structure
+# asserts each one now has the structure the correction produces, so a
+# superseded table is still checked, just against the corrected contract rather
+# than against a superseded artefact.
+#
+# This list is the one place a frozen artefact may stop being compared, and each
+# entry has to say which defect made the frozen version obsolete.
+SUPERSEDED_TABLES: dict[str, str] = {
+    "tables/sq1/robustness/r02_no_contents_coverage_subsample.csv":
+        ("ROB2 was a single row that applied the policy floor to the no-contents "
+         "subsample, changed the retained tract set, and compared the result "
+         "against the full primary sample — three changes under a one-factor "
+         "label. It is now a decomposition (ROB2a, ROB2b and two differences) on "
+         "a fixed reference tract set. The frozen row's estimate was computed on "
+         "a tract set the new check does not use, so it cannot be reconstructed."),
+    "tables/sq1/robustness/r04_vintage_crosswalk_audit.csv":
+        ("ROB4 matched only category == 'vintage', but 07 relabels a rescued "
+         "tract 'vintage_rescued'. The frozen file therefore audited 1 tract "
+         "where the corrected check audits every vintage-classified tract. The "
+         "frozen numbers are the output of a filter that selected almost nothing."),
+    "tables/sq1/robustness/r04_vintage_crosswalk_tract_diagnostic.csv":
+        ("same dead filter as the audit summary above: the frozen per-tract "
+         "diagnostic covers the tracts that filter happened to catch."),
+    "tables/sq1/robustness/r06_robustness_summary.csv":
+        ("the summary's ROW SET changed with the ROB2 decomposition (ROB2 -> "
+         "ROB2a/ROB2b/two differences) and it gained ROB1b and the band family, "
+         "so the frozen rows no longer have counterparts to compare against."),
+}
+
 RESTRUCTURED_TABLES: tuple[str, ...] = (
     "tables/sq1/diagnostics/sample_attrition_reconciliation.csv",
 )
@@ -714,6 +757,8 @@ class TestWindowModeReproducesBaseline:
 
     @pytest.mark.parametrize("rel", BASELINE_TABLES)
     def test_table_reproduced_exactly(self, window_run: str, rel: str) -> None:
+        if rel in SUPERSEDED_TABLES:
+            pytest.skip(f"superseded after the freeze: {SUPERSEDED_TABLES[rel]}")
         expected = pd.read_csv(os.path.join(BASELINE_DIR, rel))
         actual = pd.read_csv(os.path.join(window_run, "output", rel))
         if rel in ADDED_ROWS:
@@ -751,6 +796,56 @@ class TestWindowModeReproducesBaseline:
             "the source must cite the page range, not a single page")
         # The value itself is NOT exempt and must be unchanged.
         assert float(row["benchmark_value"]) == core.CBO_BENCHMARK
+
+    @pytest.mark.parametrize("rel", sorted(SUPERSEDED_TABLES))
+    def test_superseded_tables_have_their_corrected_structure(
+            self, window_run: str, rel: str) -> None:
+        """A superseded table is still CHECKED — against the corrected contract.
+
+        Removing an artefact from the byte comparison without replacing the check
+        would turn "this construction was corrected" into "this construction is
+        no longer verified". Each assertion below states what the correction was
+        supposed to produce.
+        """
+        df = pd.read_csv(os.path.join(window_run, "output", rel))
+        assert not df.empty, f"{rel} is empty: the corrected check produced nothing"
+
+        if rel.endswith("r02_no_contents_coverage_subsample.csv"):
+            # The decomposition: two level rows and two difference rows per year,
+            # on a fixed reference tract set.
+            assert set(df["robustness_id"]) == {
+                "ROB2a", "ROB2b", "ROB2a-ROB2b", "ROB2b-primary"}
+            assert set(df["row_kind"]) == {"estimate", "difference"}
+            diffs = df[df["row_kind"] == "difference"]
+            assert diffs["difference_ci_low"].notna().all(), (
+                "each difference must carry its own interval")
+            assert diffs["difference_ci_high"].notna().all()
+            # One tract set for both level rows, which is what makes the
+            # composition difference a composition difference.
+            assert df["n_tracts_reference_set"].nunique() == len(set(df["year"]))
+
+        elif rel.endswith("r04_vintage_crosswalk_audit.csv"):
+            # The dead filter is gone: the audit covers the vintage-classified
+            # tracts, which number in the thousands, not one.
+            assert (df["n_vintage_classified"] > 1).all()
+            assert df["resolution_rate"].between(0.0, 1.0).all()
+
+        elif rel.endswith("r04_vintage_crosswalk_tract_diagnostic.csv"):
+            assert "unmatched_category" in df.columns
+            assert set(df["unmatched_category"]) <= set(core_vintage_categories())
+            assert len(df) > 1
+
+        elif rel.endswith("r06_robustness_summary.csv"):
+            # Estimate rows and audit rows are distinguishable, every row names
+            # what it is compared against, and no audit row carries an estimate.
+            assert {"row_kind", "comparison_target"} <= set(df.columns)
+            assert df["comparison_target"].notna().all()
+            audits = df[df["row_kind"] == "audit"]
+            assert len(audits) >= 1, "ROB4 must appear as an audit row"
+            assert audits["primary_estimate"].isna().all()
+            assert audits["robustness_estimate"].isna().all()
+            assert audits["audit_value"].notna().all()
+            assert set(df["robustness_id"]) >= {"ROB1", "ROB2a", "ROB2b", "ROB4"}
 
     def test_rob3_records_the_counting_unit(self, window_run: str) -> None:
         """The columns added to ROB3/ROB3b must state the counting unit both

@@ -825,8 +825,12 @@ def build_robustness_summary(
     tables: dict[str, pd.DataFrame] = robustness["tables"]        # type: ignore[assignment]
 
     specs = [
-        (ROB_NO_CONTENTS, "ROB2", "Policies without contents coverage",
-         "sample: policies with totalContentsInsuranceCoverage == 0",
+        # ROB2a, not ROB2: 09b now reports the no-contents check as a
+        # DECOMPOSITION, and ROB2a is its no-contents-policies row — the direct
+        # successor of the single confounded row this appendix used to read.
+        (ROB_NO_CONTENTS, "ROB2a", "Policies without contents coverage (on the "
+         "fixed tract set T)",
+         "policies: no-contents only, on the fixed tract set T",
          "premium definition (total policyCost), income definition, policy floor, "
          "FIAR formulas, aggregation",
          "selected subsample: the difference reflects premium composition AND "
@@ -1182,11 +1186,11 @@ def report(
     print("\n5. Robustness synthesis (read from 09b; nothing recomputed here)")
     labels = {
         "ROB1":  "ACS income vintage   ",
-        "ROB2":  "No-contents subsample",
+        "ROB2a": "No-contents subsample",
         "ROB3":  "Minimum-policy floor ",
         "ROB3b": "Rescue rules removed ",
     }
-    for rid in ("ROB1", "ROB2", "ROB3", "ROB3b"):
+    for rid in ("ROB1", "ROB2a", "ROB3", "ROB3b"):
         sel = df_rob[df_rob["robustness_id"] == rid]
         if sel.empty:
             print(f"   {labels[rid]}: not available (09b output missing)")

@@ -167,6 +167,14 @@ ROB1_GEOGRAPHIES: list[str] = ["National"]
 # Fixed in advance so no check can be declared stable after seeing its result.
 STABILITY_TOLERANCE_REL: float = 0.10   # 10% of the primary estimate
 
+# What a row's robustness_estimate is compared AGAINST. Only these two strings
+# may appear in the comparison_target column. The distinction exists because
+# ROB1's reference is its own ACS 5-year aggregate — computed inside the check,
+# never the primary analysis estimate — and it used to be written into a column
+# called primary_estimate, which read as though the two were the same thing.
+COMPARE_PRIMARY: str = "primary analysis estimate"
+COMPARE_INTERNAL: str = "internal reference within check"
+
 # Every sample-based check (ROB2, ROB3, ROB3b) reports the mean-premium ratio
 # alongside the CBO analog, under the SAME aggregation. Those columns exist for
 # one consumer: 09d_benchmarkappendix.py, which organises them into its appendix
@@ -202,6 +210,12 @@ def set_income_basis(basis: str) -> None:
 # --- inputs ---
 NFIP_ANALYSIS_FILENAME     = "nfip_sfh_analysis.parquet"
 ACS_ANALYSIS_FILENAME_TMPL = "acs_analysis_{year}.parquet"
+# The categories 07 assigns to a tract whose ACS join failed because its code is
+# a retired 2010-vintage one. "vintage_rescued" is the SAME classification after
+# the crosswalk recovered the tract's income; both are audited, because ROB4
+# validates the CLASSIFICATION, not the outcome of the rescue.
+VINTAGE_CATEGORIES: tuple[str, ...] = ("vintage", "vintage_rescued")
+
 CROSSWALK_FILENAME         = "tab20_tract20_tract10_natl.txt"
 CROSSWALK_SOURCE_URL       = ("https://www2.census.gov/geo/docs/maps-data/data/rel2020/"
                               "tract/tab20_tract20_tract10_natl.txt")
@@ -241,6 +255,7 @@ REQUIRED_PRIMARY = [PRIMARY_AUDIT, PRIMARY_DISTRIB, PRIMARY_BENCHMARK,
 
 # --- outputs (robustness directory only) ---
 OUT_R01 = "r01_income_vintage.csv"
+OUT_R01B = "r01b_income_vintage_tract_level.csv"
 OUT_R02 = "r02_no_contents_coverage_subsample.csv"
 OUT_R03 = "r03_minimum_policy_floor.csv"
 OUT_R04 = "r04_vintage_crosswalk_audit.csv"
@@ -503,7 +518,16 @@ def compare_to_primary(
     robust_value: float,
     tolerance: float = STABILITY_TOLERANCE_REL,
 ) -> tuple[float, float, bool]:
-    """(absolute difference, relative difference in %, within tolerance)."""
+    """(absolute difference, relative difference in %, within tolerance).
+
+    pd.NA is accepted and returns all-NaN: a difference row has no primary
+    estimate to compare against by construction (its estimate IS a difference),
+    and an audit row has neither. Coercing first keeps np.isfinite from raising
+    on pd.NA, whose truth value is deliberately ambiguous.
+    """
+    if pd.isna(primary_value) or pd.isna(robust_value):
+        return (float("nan"), float("nan"), False)
+    primary_value, robust_value = float(primary_value), float(robust_value)
     if not (np.isfinite(primary_value) and np.isfinite(robust_value)):
         return (float("nan"), float("nan"), False)
     abs_d = robust_value - primary_value
@@ -607,6 +631,119 @@ def run_rob1_income_vintage(
     return pd.DataFrame(rows)
 
 
+def run_rob1b_income_vintage_tract_level(
+    proc_dir: str,
+    df_fiar_by_year: dict[int, pd.DataFrame],
+    warnings: list[str],
+) -> pd.DataFrame:
+    """
+    ROB1b — CHANGES: the ACS 5-year VINTAGE of the income denominator, at TRACT
+            LEVEL, for the primary analysis year.
+            HOLDS CONSTANT: the sample, the premium definition, the policy floor,
+            the FIAR formulas, the aggregation.
+
+    WHY THIS EXISTS. ROB1 is the income-vintage check, but it cannot be a
+    tract-level one: the ACS 1-year product publishes estimates only for
+    geographies of 65,000+ population and has no tract-level data at all, so ROB1
+    is necessarily a national aggregate and is not comparable to the tract
+    distribution the primary analysis reports. ROB1b asks the vintage question in
+    the form the primary estimand actually takes, using data already in the
+    repository: the SAME tracts, the SAME premiums, with the PREVIOUS ACS 5-year
+    vintage's income in the denominator.
+
+    THE DOLLAR-YEAR CORRECTION, stated because ignoring it would manufacture a
+    result. ACS 5-year estimates are published in the dollars of their FINAL
+    survey year: the 2019-2023 vintage is in 2023 dollars, the 2020-2024 vintage
+    in 2024 dollars. Substituting the earlier vintage's income unadjusted would
+    divide a 2024 premium by a 2023-dollar income and report pure CPI inflation
+    as a vintage effect. The earlier income is therefore restated in the primary
+    year's dollars with sq1_core.deflate_to before any ratio is formed, and both
+    the nominal and the deflated comparisons are reported so the size of the
+    correction is visible rather than buried.
+
+    WHAT IT STILL CANNOT SEPARATE: a change of vintage moves both the survey
+    window and the dollar year. Deflation handles the second; the first is a real
+    difference in the population surveyed and is not corrected for, because it
+    cannot be.
+
+    If the earlier vintage's ACS file is absent, the check is SKIPPED with a
+    warning. It is never fabricated and no new data are pulled.
+    """
+    prior_year = PRIMARY_YEAR - 1
+    acs_path = os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=prior_year))
+    if not os.path.exists(acs_path):
+        warnings.append(
+            f"ROB1b SKIPPED: {ACS_ANALYSIS_FILENAME_TMPL.format(year=prior_year)} is "
+            f"absent, so the previous ACS 5-year vintage's tract income is not held "
+            f"in this repository. The tract-level income-vintage check cannot run and "
+            f"no substitute was fabricated.")
+        return pd.DataFrame()
+    if prior_year not in core.CPI_U or PRIMARY_YEAR not in core.CPI_U:
+        warnings.append(
+            f"ROB1b SKIPPED: no CPI-U value for {prior_year} or {PRIMARY_YEAR}, so the "
+            f"earlier vintage's income cannot be restated in {PRIMARY_YEAR} dollars.")
+        return pd.DataFrame()
+
+    prior = pd.read_parquet(acs_path, columns=["fips11", BASIS.acs_column])
+    prior = prior.rename(columns={BASIS.acs_column: "income_prior_vintage"})
+    prior = prior[prior["income_prior_vintage"].notna()]
+    prior["fips11"] = prior["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
+
+    full = df_fiar_by_year[PRIMARY_YEAR]
+    joined = full.merge(prior, on="fips11", how="inner")
+    if joined.empty:
+        warnings.append("ROB1b SKIPPED: no tract matched the previous ACS vintage.")
+        return pd.DataFrame()
+
+    med_prem = joined["median_premium"].to_numpy(dtype=float)
+    inc_now = joined["median_hh_income"].to_numpy(dtype=float)
+    inc_prior_nominal = joined["income_prior_vintage"].to_numpy(dtype=float)
+    inc_prior_real = inc_prior_nominal * core.CPI_U[PRIMARY_YEAR] / core.CPI_U[prior_year]
+
+    est_primary = equal_weighted_median(med_prem / inc_now)
+    est_prior_real = equal_weighted_median(med_prem / inc_prior_real)
+    est_prior_nominal = equal_weighted_median(med_prem / inc_prior_nominal)
+    abs_d, rel_d, within = compare_to_primary(est_primary, est_prior_real)
+
+    return pd.DataFrame([{
+        "robustness_id": "ROB1b",
+        "year": PRIMARY_YEAR,
+        "assumption_changed": (
+            f"income denominator: ACS 5-year {PRIMARY_YEAR} vintage -> "
+            f"ACS 5-year {prior_year} vintage, restated in {PRIMARY_YEAR} dollars"),
+        "acs_vintage_primary": PRIMARY_YEAR,
+        "acs_vintage_robust": prior_year,
+        "n_tracts_robust": int(len(joined)),
+        "n_tracts_primary": int(len(full)),
+        "n_policies_robust": int(joined["n_policies"].sum()),
+        "n_policies_primary": int(full["n_policies"].sum()),
+        "tract_match_rate": len(joined) / len(full) if len(full) else float("nan"),
+        "cbo_analog_primary": est_primary,
+        "cbo_analog_robust": est_prior_real,
+        "cbo_analog_robust_undeflated": est_prior_nominal,
+        "deflator_applied": core.CPI_U[PRIMARY_YEAR] / core.CPI_U[prior_year],
+        "cpi_u_primary_year": core.CPI_U[PRIMARY_YEAR],
+        "cpi_u_prior_year": core.CPI_U[prior_year],
+        "deflation_effect_pp": 100.0 * (est_prior_real - est_prior_nominal),
+        "absolute_difference": abs_d,
+        "relative_difference_percent": rel_d,
+        "within_tolerance": within,
+        "estimand": ("tract-level CBO analog: equally-weighted median across the "
+                     "matched tracts of median premium / median household income"),
+        "dollar_year_note": (
+            f"ACS 5-year estimates are published in their final survey year's "
+            f"dollars, so the {prior_year} vintage is in {prior_year} dollars. It is "
+            f"restated in {PRIMARY_YEAR} dollars with CPI-U before any ratio is "
+            f"formed; cbo_analog_robust_undeflated shows what the answer would have "
+            f"been without that correction."),
+        "limitation": (
+            "a change of ACS vintage moves both the dollar year and the survey "
+            "window. The dollar year is corrected with CPI-U; the survey window is "
+            "a real difference in the population surveyed and is not corrected for, "
+            "because it cannot be"),
+    }])
+
+
 # =============================================================
 # ROB2 — NO-CONTENTS-COVERAGE SUBSAMPLE
 # =============================================================
@@ -618,20 +755,39 @@ def run_rob2_no_contents(
     df_fiar_by_year: dict[int, pd.DataFrame],
 ) -> pd.DataFrame:
     """
-    ROB2 — CHANGES: the sample only, restricted to policies with
-           totalContentsInsuranceCoverage == 0 (no contents coverage purchased).
-           HOLDS CONSTANT: the premium definition, the income definition, the
-           policy floor, the FIAR formulas, the aggregation.
+    ROB2 — the no-contents-coverage subsample, reported as a DECOMPOSITION.
 
-    WHAT THIS IS NOT: it does not isolate a contents-premium component. The
-    observed premium remains TOTAL policyCost; the redacted NFIP extract carries
-    no building/contents premium split. Any difference from the primary sample
-    therefore reflects BOTH premium composition AND household selection — the
-    households that decline contents coverage are not a random subset. The
-    result is descriptive and cannot be read as "the burden net of contents".
+    THE DEFECT THIS REPLACES. The single ROB2 row applied the minimum-policy
+    floor to the no-contents SUBSAMPLE, so the set of retained tracts changed
+    too, and then compared the result against the FULL primary sample. Three
+    things moved at once — the policies counted, the tracts retained, and the
+    sample compared against — under a one-factor label, in the file whose stated
+    principle is one factor at a time. It was also the only check reporting
+    SENSITIVE, so the one result that looked like a finding was the one whose
+    label was least trustworthy.
 
-    (The check was previously labelled "building-only premium", which asserted
-    exactly the decomposition the data cannot support.)
+    THE FIX: a fixed reference tract set T = the tracts that clear the floor IN
+    THE NO-CONTENTS SUBSAMPLE. Everything is then reported on T or against it:
+
+      ROB2a  tracts in T, no-contents policies only
+      ROB2b  tracts in T, ALL policies
+      ROB2a - ROB2b   within T: isolates POLICY COMPOSITION, because the tract
+                      set is identical on both sides and only which policies
+                      enter the tract statistics differs
+      ROB2b - primary T vs the full sample: isolates TRACT SELECTION, because
+                      every policy enters both sides and only the tract set differs
+
+    The two differences are reported separately, each with its own interval, so
+    neither can absorb the other.
+
+    WHAT THIS STILL IS NOT. It does not isolate a contents-premium component.
+    The observed premium remains TOTAL policyCost; the redacted NFIP extract
+    carries no building/contents premium split. And households that decline
+    contents cover are not a random subset, so ROB2a - ROB2b is a composition
+    difference between self-selected groups, never the price of contents cover.
+
+    (The check was once labelled "building-only premium", which asserted exactly
+    the decomposition the data cannot support.)
     """
     rows: list[dict[str, object]] = []
     for year in YEARS:
@@ -653,42 +809,140 @@ def run_rob2_no_contents(
         df_sub = core.compute_fiar_ratios(df_sub)
 
         full = df_fiar_by_year[year]
-        cbo_r  = equal_weighted_median(df_sub[core.FIAR_DEF_CBO].to_numpy(dtype=float))
-        mean_r = equal_weighted_median(df_sub[core.FIAR_DEF_MEAN].to_numpy(dtype=float))
-        cbo_p  = equal_weighted_median(full[core.FIAR_DEF_CBO].to_numpy(dtype=float))
-        mean_p = equal_weighted_median(full[core.FIAR_DEF_MEAN].to_numpy(dtype=float))
 
-        p50_r = core.weighted_quantiles(df_sub[core.FIAR_DEF_CBO].to_numpy(dtype=float),
-                                        df_sub["n_policies"].to_numpy(dtype=float), [50])[0]
-        p50_p = core.weighted_quantiles(full[core.FIAR_DEF_CBO].to_numpy(dtype=float),
-                                        full["n_policies"].to_numpy(dtype=float), [50])[0]
-        abs_d, rel_d, stable = compare_to_primary(cbo_p, cbo_r)
+        # T — THE FIXED REFERENCE TRACT SET: the tracts clearing the floor in the
+        # no-contents subsample. Both ROB2a and ROB2b are computed on T, so the
+        # difference between them cannot be a difference of tract set.
+        T = sorted(set(df_sub["fips11"]) & set(full["fips11"]))
+        sub_T  = df_sub[df_sub["fips11"].isin(T)].set_index("fips11").loc[T].reset_index()
+        full_T = full[full["fips11"].isin(T)].set_index("fips11").loc[T].reset_index()
 
-        rows.append({
-            "robustness_id": "ROB2",
+        v_a = sub_T[core.FIAR_DEF_CBO].to_numpy(dtype=float)     # T, no-contents policies
+        v_b = full_T[core.FIAR_DEF_CBO].to_numpy(dtype=float)    # T, all policies
+        v_p = full[core.FIAR_DEF_CBO].to_numpy(dtype=float)      # full sample, all policies
+
+        est_a = equal_weighted_median(v_a)
+        est_b = equal_weighted_median(v_b)
+        est_p = equal_weighted_median(v_p)
+
+        # Interval for the WITHIN-T difference: paired, because both sides share
+        # the tract set, so one resample of T's counties serves both.
+        counties_T = core.county_codes(pd.Series(T))
+
+        def _within_T(idx: np.ndarray) -> tuple[float, float, float]:
+            a = equal_weighted_median(v_a[idx])
+            b = equal_weighted_median(v_b[idx])
+            return (a, b, a - b)
+
+        boot_T = core.county_block_bootstrap(counties_T, _within_T, N_BOOT, RANDOM_SEED)
+        n_valid_T = core.valid_draws(boot_T)
+        if n_valid_T < MIN_VALID_DRAW_SHARE * N_BOOT:
+            raise ValueError(
+                f"ROB2 {year}: only {n_valid_T:,}/{N_BOOT:,} within-T bootstrap draws "
+                f"were finite (minimum {MIN_VALID_DRAW_SHARE:.0%}).")
+        ci_comp = core.percentile_ci(boot_T[:, 2], 95.0)
+
+        # Interval for the SELECTION difference (T vs the full sample). The two
+        # samples are nested, not paired, so each side is resampled on its own
+        # county set and the difference of the replicate medians is taken. That is
+        # an unpaired interval and is labelled as one.
+        counties_full = core.county_codes(full["fips11"])
+        boot_b = core.county_block_bootstrap(
+            counties_T, lambda idx: equal_weighted_median(v_b[idx]), N_BOOT, RANDOM_SEED)
+        boot_p = core.county_block_bootstrap(
+            counties_full, lambda idx: equal_weighted_median(v_p[idx]), N_BOOT, RANDOM_SEED)
+        ci_sel = core.percentile_ci(boot_b - boot_p, 95.0)
+
+        shared = {
             "year": year,
-            "assumption_changed": ("sample: policies without contents coverage "
-                                   "(totalContentsInsuranceCoverage == 0)"),
-            "n_tracts_robust": int(len(df_sub)),
-            "n_policies_robust": int(df_sub["n_policies"].sum()),
+            "reference_tract_set": (
+                "T = tracts clearing the minimum-policy floor in the no-contents "
+                "subsample"),
+            "n_tracts_reference_set": len(T),
             "n_tracts_primary": int(len(full)),
             "n_policies_primary": int(full["n_policies"].sum()),
-            "tract_retention": len(df_sub) / len(full),
-            "policy_retention": float(df_sub["n_policies"].sum() / full["n_policies"].sum()),
-            "cbo_analog_robust": cbo_r,
-            "cbo_analog_primary": cbo_p,
-            "fiar_mean_analog_robust": mean_r,
-            "fiar_mean_analog_primary": mean_p,
             "fiar_mean_analog_definition": FIAR_MEAN_ANALOG_DEFINITION,
-            "policy_weighted_p50_robust": p50_r,
-            "policy_weighted_p50_primary": p50_p,
-            "absolute_difference": abs_d,
-            "relative_difference_percent": rel_d,
-            "within_tolerance": stable,
-            "premium_definition": "total policyCost (unchanged; no building/contents split exists)",
-            "limitation": ("selected subsample: differences reflect premium composition AND "
-                           "household selection; descriptive only, and it does not identify "
-                           "a contents-premium amount"),
+            # The mean-premium analog of the FULL primary sample. 09d reads this
+            # pair (…_primary / …_robust) for its appendix robustness synthesis;
+            # the decomposition added rows but must not remove the columns a
+            # documented consumer depends on.
+            "fiar_mean_analog_primary": equal_weighted_median(
+                full[core.FIAR_DEF_MEAN].to_numpy(dtype=float)),
+            "premium_definition": (
+                "total policyCost (unchanged; no building/contents split exists)"),
+            "limitation": (
+                "the premium field cannot be decomposed into building and contents "
+                "components — the observed premium is total policyCost throughout — "
+                "and households declining contents cover are not a random subset, so "
+                "the composition difference is a difference between self-selected "
+                "groups and never the price of contents cover"),
+            "bootstrap_unit": BOOTSTRAP_UNIT,
+            "bootstrap_draws": N_BOOT,
+            "seed": RANDOM_SEED,
+        }
+
+        rows.append({**shared,
+            "robustness_id": "ROB2a",
+            "row_kind": "estimate",
+            "assumption_changed": ("policies: no-contents only, on the fixed tract "
+                                   "set T"),
+            "assumptions_held_constant": ("tract set (T), income definition, FIAR "
+                                          "formulas, aggregation"),
+            "estimate": est_a,
+            "n_tracts": int(len(sub_T)),
+            "n_policies": int(sub_T["n_policies"].sum()),
+            "fiar_mean_analog": equal_weighted_median(
+                sub_T[core.FIAR_DEF_MEAN].to_numpy(dtype=float)),
+            "fiar_mean_analog_robust": equal_weighted_median(
+                sub_T[core.FIAR_DEF_MEAN].to_numpy(dtype=float)),
+            "policy_weighted_p50": core.weighted_quantiles(
+                v_a, sub_T["n_policies"].to_numpy(dtype=float), [50])[0],
+            "valid_draws": n_valid_T,
+        })
+        rows.append({**shared,
+            "robustness_id": "ROB2b",
+            "row_kind": "estimate",
+            "assumption_changed": "tract set: T instead of the full sample",
+            "assumptions_held_constant": ("policies (all), income definition, FIAR "
+                                          "formulas, aggregation"),
+            "estimate": est_b,
+            "n_tracts": int(len(full_T)),
+            "n_policies": int(full_T["n_policies"].sum()),
+            "fiar_mean_analog": equal_weighted_median(
+                full_T[core.FIAR_DEF_MEAN].to_numpy(dtype=float)),
+            "fiar_mean_analog_robust": equal_weighted_median(
+                full_T[core.FIAR_DEF_MEAN].to_numpy(dtype=float)),
+            "policy_weighted_p50": core.weighted_quantiles(
+                v_b, full_T["n_policies"].to_numpy(dtype=float), [50])[0],
+            "valid_draws": core.valid_draws(boot_b),
+        })
+        rows.append({**shared,
+            "robustness_id": "ROB2a-ROB2b",
+            "row_kind": "difference",
+            "assumption_changed": "POLICY COMPOSITION (within T)",
+            "assumptions_held_constant": "the tract set, which is identical on both sides",
+            "estimate": est_a - est_b,
+            "difference_ci_low": ci_comp[0],
+            "difference_ci_high": ci_comp[1],
+            "difference_interval_kind": (
+                "paired: both sides share the tract set, so one resample of T's "
+                "counties serves both"),
+            "n_tracts": len(T),
+            "valid_draws": n_valid_T,
+        })
+        rows.append({**shared,
+            "robustness_id": "ROB2b-primary",
+            "row_kind": "difference",
+            "assumption_changed": "TRACT SELECTION (T vs the full sample)",
+            "assumptions_held_constant": "the policies, which are all policies on both sides",
+            "estimate": est_b - est_p,
+            "difference_ci_low": ci_sel[0],
+            "difference_ci_high": ci_sel[1],
+            "difference_interval_kind": (
+                "unpaired: the two samples are nested, so each side is resampled on "
+                "its own county set"),
+            "n_tracts": int(len(full)),
+            "valid_draws": min(core.valid_draws(boot_b), core.valid_draws(boot_p)),
         })
     return pd.DataFrame(rows)
 
@@ -1011,8 +1265,14 @@ def run_rob4_vintage_crosswalk(
 
     for year in sorted(df_unmatched["year"].unique()):
         year = int(year)
-        vintage = df_unmatched[(df_unmatched["year"] == year)
-                               & (df_unmatched["category"] == "vintage")]
+        # BOTH vintage categories. 07 relabels a tract "vintage_rescued" once the
+        # crosswalk recovers its income, and every vintage tract is now rescued,
+        # so matching only "vintage" silently selected nothing: ROB4 produced an
+        # empty frame, write_table skipped it, and an r04 file from an older run
+        # stayed on disk making a claim about a check that had not run.
+        vintage = df_unmatched[
+            (df_unmatched["year"] == year)
+            & (df_unmatched["category"].isin(VINTAGE_CATEGORIES))]
         if vintage.empty:
             continue
         retained_fips = set(df_fiar_by_year[year]["fips11"]) if year in df_fiar_by_year else set()
@@ -1045,7 +1305,11 @@ def run_rob4_vintage_crosswalk(
                     "GEOID_TRACT_20 only" if present20 and not present10 else
                     "both columns" if present10 else "absent"),
                 "successor_count": int(successor_count.get(code, 0)),
-                "acs_match_status": "unmatched (dropped from the analysis sample)",
+                "unmatched_category": str(r["category"]),
+                "acs_match_status": (
+                    "rescued by the vintage crosswalk and PRESENT in the analysis sample"
+                    if str(r["category"]) == "vintage_rescued" else
+                    "unmatched (dropped from the analysis sample)"),
                 "in_retained_sample": code in retained_fips,
                 "reason_code": reason,
                 "resolved": resolved,
@@ -1091,9 +1355,12 @@ def run_rob4_vintage_crosswalk(
     df_tract = pd.DataFrame(tract_rows)
     df_summary = pd.DataFrame(summary_rows)
 
-    # Exclusion sensitivity. Every unresolved tract is an UNMATCHED tract, i.e.
-    # already absent from the analysis sample, so its effect on every SQ1 result
-    # is exactly zero. That is stated as a computed fact, not an assumption.
+    # Exclusion sensitivity. Whether an unresolved tract affects the SQ1 results
+    # depends on whether it is IN the analysis sample, which is measured per tract
+    # rather than assumed. A rescued vintage tract IS in the sample — the earlier
+    # blanket claim that every audited tract "failed the ACS join and is absent
+    # from the analysis sample" stopped being true once the crosswalk rescue was
+    # added, and is now derived from the data instead of asserted.
     if not df_tract.empty:
         unresolved = df_tract[~df_tract["resolved"]]
         leaked = unresolved[unresolved["in_retained_sample"]]
@@ -1104,9 +1371,10 @@ def run_rob4_vintage_crosswalk(
                 "are affected.")
         df_summary["unresolved_tracts_in_analysis_sample"] = int(len(leaked))
         df_summary["effect_on_sq1_results"] = (
-            "none: every unresolved tract failed the ACS join and is absent from the "
-            "analysis sample" if not len(leaked) else
-            "NON-ZERO: unresolved tracts are present in the analysis sample")
+            "none: no unresolved tract is present in the analysis sample"
+            if not len(leaked) else
+            f"NON-ZERO: {len(leaked)} unresolved tract(s) are present in the analysis "
+            "sample, so an exclusion sensitivity is required")
     return df_summary, df_tract, warnings
 
 
@@ -1285,8 +1553,9 @@ def run_rob5_concentration(
 
 def build_summary(
     primary: dict[str, object],
-    r01: pd.DataFrame, r02: pd.DataFrame, r03: pd.DataFrame,
-    r04: pd.DataFrame, r05: pd.DataFrame, r07: pd.DataFrame,
+    r01: pd.DataFrame, r01b: pd.DataFrame, r02: pd.DataFrame,
+    r03: pd.DataFrame, r04: pd.DataFrame, r05: pd.DataFrame,
+    r07: pd.DataFrame,
 ) -> pd.DataFrame:
     """
     One row per check (ROB6). States what changed, what was held constant, the
@@ -1295,26 +1564,109 @@ def build_summary(
 
     It deliberately produces NO H1 verdict: the H1 verdict is 09's, in
     04_h1_summary. This table may only say whether a conclusion is stable.
+
+    THREE THINGS EVERY ROW NOW DECLARES ABOUT ITSELF, because the table
+    previously mixed row kinds without saying so:
+
+      row_kind           "estimate" or "audit". An audit row measures a
+                         classification, not a burden ratio, and cannot be
+                         judged by the stability tolerance. Its estimate columns
+                         are pd.NA and its number lives in audit_metric /
+                         audit_value.
+      comparison_target  whether robustness_estimate is compared against the
+                         PRIMARY ANALYSIS ESTIMATE or against an INTERNAL
+                         REFERENCE computed inside the check itself. ROB1's
+                         reference is its own ACS 5-year aggregate, which is not
+                         the primary estimate and was previously written into a
+                         column named primary_estimate.
+      conclusion_stable  now requires BOTH conditions the design always claimed:
+                         within tolerance AND the benchmark reading unchanged.
+
+    THE BENCHMARK READING. STABILITY_TOLERANCE_REL's comment has always defined
+    stable as "within this relative distance of the primary estimate AND does not
+    change the benchmark reading", but only the first half was implemented, so a
+    check could move the estimate across the benchmark and still be called
+    stable. The reading is core.benchmark_verdict_directional evaluated at the
+    robustness estimate, with the primary interval TRANSPORTED to it (shifted by
+    the difference in point estimates). That transport is an assumption and is
+    labelled as one in benchmark_reading_basis: it asks whether the point
+    estimate moved far enough to flip the verdict, holding sampling variability
+    fixed. It does not re-estimate an interval, and a robustness row never gains
+    an interval it did not compute.
     """
     cbo = primary_estimate(primary, "CBO")
     rows: list[dict[str, object]] = []
 
+    # Only a row whose statistic IS the CBO analog can have a benchmark reading:
+    # an upper-tail ratio or a band share is not comparable to a 0.8% burden
+    # benchmark, and giving it a reading would be a category error.
+    def _reading(p_est: float, r_est: float) -> tuple[object, object, object]:
+        if pd.isna(p_est) or pd.isna(r_est):
+            return (pd.NA, pd.NA, pd.NA)
+        p_est, r_est = float(p_est), float(r_est)
+        if not (np.isfinite(p_est) and np.isfinite(r_est)):
+            return (pd.NA, pd.NA, pd.NA)
+        bench = cbo["benchmark_value"]
+        before = core.benchmark_verdict_directional(
+            p_est, cbo["ci_low"], cbo["ci_high"], bench)
+        delta = r_est - cbo["estimate"]
+        after = core.benchmark_verdict_directional(
+            r_est, cbo["ci_low"] + delta, cbo["ci_high"] + delta, bench)
+        return (before, after, before == after)
+
     def _row(rid, label, changed, held, year, stat, p_est, r_est,
-             p_tracts, r_tracts, p_pol, r_pol, stable, interp, limitation):
+             p_tracts, r_tracts, p_pol, r_pol, stable, interp, limitation,
+             *, row_kind="estimate", comparison_target=COMPARE_PRIMARY,
+             benchmark_comparable=False,
+             audit_metric=pd.NA, audit_value=pd.NA, audit_criterion=pd.NA):
         abs_d, rel_d, _ = compare_to_primary(p_est, r_est)
+
+        if benchmark_comparable:
+            before, after, unchanged = _reading(p_est, r_est)
+            # BOTH conditions. A row whose reading flips is SENSITIVE however
+            # small the relative difference is.
+            if unchanged is not pd.NA:
+                stable = bool(stable) and bool(unchanged)
+        else:
+            before = after = unchanged = pd.NA
+
         rows.append({
             "robustness_id": rid, "robustness_label": label,
+            "row_kind": row_kind,
+            "comparison_target": comparison_target,
             "assumption_changed": changed, "assumptions_held_constant": held,
             "year": year, "benchmark_or_statistic": stat,
             "primary_estimate": p_est, "robustness_estimate": r_est,
             "absolute_difference": abs_d, "relative_difference": rel_d,
             "primary_sample_tracts": p_tracts, "robustness_sample_tracts": r_tracts,
             "primary_sample_policies": p_pol, "robustness_sample_policies": r_pol,
+            "benchmark_reading_primary": before,
+            "benchmark_reading_robust": after,
+            "reading_unchanged": unchanged,
+            "benchmark_reading_basis": (
+                "core.benchmark_verdict_directional at the robustness estimate, with "
+                "the primary 95% interval transported by the difference in point "
+                "estimates; sampling variability held fixed, no interval re-estimated"
+                if benchmark_comparable else
+                "not applicable: this statistic is not comparable to the CBO burden "
+                "benchmark"),
+            "stability_criterion": (
+                "within the relative tolerance AND the benchmark reading unchanged"
+                if benchmark_comparable else
+                "within the relative tolerance (no benchmark reading applies)"),
+            "audit_metric": audit_metric,
+            "audit_value": audit_value,
+            "audit_criterion": audit_criterion,
             "conclusion_stable": stable, "interpretation": interp,
             "limitation": limitation,
         })
 
-    # ROB1
+    # ROB1 — its reference value is its OWN ACS 5-year aggregate, computed inside
+    # the check, NOT the primary analysis estimate. It used to be written into a
+    # column named primary_estimate, which is exactly what comparison_target now
+    # prevents. The aggregate is also not comparable to the CBO benchmark (a
+    # national mean premium over a national median income is not a tract
+    # distribution statistic), so no benchmark reading applies to it.
     if not r01.empty:
         r = r01[r01["year"] == PRIMARY_YEAR].iloc[0]
         _row("ROB1", "ACS 1-year income denominator",
@@ -1327,23 +1679,68 @@ def build_summary(
              bool(r["within_tolerance"]),
              "main descriptive conclusion stable" if r["within_tolerance"]
              else "result sensitive to this assumption",
-             str(r["limitation"]))
+             str(r["limitation"]),
+             comparison_target=COMPARE_INTERNAL)
+
+    # ROB1b — the TRACT-LEVEL income-vintage check ROB1 structurally cannot be.
+    if not r01b.empty:
+        sub = r01b[r01b["year"] == PRIMARY_YEAR]
+        if not sub.empty:
+            r = sub.iloc[0]
+            _row("ROB1b", "Previous ACS 5-year vintage as the income denominator",
+                 str(r["assumption_changed"]),
+                 "sample, premium definition, policy floor, FIAR formulas, aggregation",
+                 PRIMARY_YEAR, "CBO analog (equally-weighted tract median)",
+                 float(r["cbo_analog_primary"]), float(r["cbo_analog_robust"]),
+                 int(r["n_tracts_primary"]), int(r["n_tracts_robust"]),
+                 int(r["n_policies_primary"]), int(r["n_policies_robust"]),
+                 bool(r["within_tolerance"]),
+                 "CBO benchmark conclusion stable" if r["within_tolerance"]
+                 else "result sensitive to this assumption",
+                 str(r["limitation"]),
+                 benchmark_comparable=True)
 
     # ROB2
+    # A DECOMPOSITION, not one confounded row. The two LEVEL rows are compared
+    # against the primary estimate; the two DIFFERENCE rows are differences
+    # computed inside the check and carry their own intervals.
     if not r02.empty:
-        r = r02[r02["year"] == PRIMARY_YEAR].iloc[0]
-        _row("ROB2", "No-contents-coverage subsample",
-             str(r["assumption_changed"]),
-             "premium definition (total policyCost), income definition, policy floor, "
-             "FIAR formulas, aggregation",
-             PRIMARY_YEAR, "CBO analog (equally-weighted tract median)",
-             float(r["cbo_analog_primary"]), float(r["cbo_analog_robust"]),
-             int(r["n_tracts_primary"]), int(r["n_tracts_robust"]),
-             int(r["n_policies_primary"]), int(r["n_policies_robust"]),
-             bool(r["within_tolerance"]),
-             "CBO benchmark conclusion stable" if r["within_tolerance"]
-             else "result sensitive to this assumption",
-             str(r["limitation"]))
+        labels = {
+            "ROB2a": "No-contents policies, on the fixed tract set T",
+            "ROB2b": "All policies, on the fixed tract set T",
+            "ROB2a-ROB2b": "Difference within T: POLICY COMPOSITION",
+            "ROB2b-primary": "Difference T vs full sample: TRACT SELECTION",
+        }
+        for _, r in r02[r02["year"] == PRIMARY_YEAR].iterrows():
+            rid = str(r["robustness_id"])
+            if str(r["row_kind"]) == "difference":
+                interp = (f"{r['assumption_changed']}: "
+                          f"{100 * float(r['estimate']):+.4f} pp "
+                          f"(95% CI {100 * float(r['difference_ci_low']):+.4f} to "
+                          f"{100 * float(r['difference_ci_high']):+.4f} pp; "
+                          f"{r['difference_interval_kind']})")
+                _row(rid, labels[rid], str(r["assumption_changed"]),
+                     str(r["assumptions_held_constant"]),
+                     PRIMARY_YEAR, "difference in the CBO analog (percentage points)",
+                     pd.NA, float(r["estimate"]),
+                     int(r["n_tracts_primary"]), int(r["n_tracts"]),
+                     int(r["n_policies_primary"]), pd.NA,
+                     pd.NA, interp, str(r["limitation"]),
+                     comparison_target=COMPARE_INTERNAL)
+            else:
+                p_est = cbo["estimate"]
+                _, _, within = compare_to_primary(p_est, float(r["estimate"]))
+                _row(rid, labels[rid], str(r["assumption_changed"]),
+                     str(r["assumptions_held_constant"]),
+                     PRIMARY_YEAR, "CBO analog (equally-weighted tract median)",
+                     p_est, float(r["estimate"]),
+                     int(r["n_tracts_primary"]), int(r["n_tracts"]),
+                     int(r["n_policies_primary"]), int(r["n_policies"]),
+                     within,
+                     "CBO benchmark conclusion stable" if within
+                     else "result sensitive to this assumption",
+                     str(r["limitation"]),
+                     benchmark_comparable=True)
 
     # ROB3 / ROB3b
     for rid, label in (("ROB3", "Minimum-policy floor 10 -> 25"),
@@ -1360,11 +1757,14 @@ def build_summary(
              bool(r["within_tolerance"]),
              "CBO benchmark conclusion stable" if r["within_tolerance"]
              else "result sensitive to this assumption",
-             "one factor changed; the other rescue/floor variant is reported separately")
+             "one factor changed; the other rescue/floor variant is reported separately",
+             benchmark_comparable=True)
 
-    # ROB4 — an audit, not an estimate. There is no "primary estimate" of a
-    # classification resolution rate, so that column is left NaN rather than
-    # inventing a target of 1.0 and reporting a spurious relative difference.
+    # ROB4 — an AUDIT, not an estimate. Its resolution rate used to be written
+    # into robustness_estimate, the same column that holds FIAR ratios elsewhere,
+    # and the row was reported as "stable" on a criterion no other row used. It
+    # now declares row_kind="audit", leaves both estimate columns pd.NA, and puts
+    # its number in audit_value beside the criterion that actually judges it.
     if not r04.empty:
         r = r04[r04["year"] == PRIMARY_YEAR].iloc[0] if (r04["year"] == PRIMARY_YEAR).any() \
             else r04.iloc[-1]
@@ -1372,13 +1772,22 @@ def build_summary(
              str(r["assumption_checked"]),
              "the entire analysis sample (the audited tracts are unmatched tracts)",
              int(r["year"]), "share of 'vintage' labels confirmed by the Census crosswalk",
-             float("nan"), float(r["resolution_rate"]),
+             pd.NA, pd.NA,
              cbo["n_tracts"], int(r["n_vintage_classified"]),
              cbo["n_policies"], int(r["n_policies_unresolved"]),
-             int(r.get("unresolved_tracts_in_analysis_sample", 0)) == 0,
+             pd.NA,
              str(r.get("effect_on_sq1_results", "")),
              "classification audit, not an estimate; unresolved tracts are already "
-             "outside the analysis sample, so the exclusion sensitivity is exact")
+             "outside the analysis sample, so the exclusion sensitivity is exact",
+             row_kind="audit",
+             comparison_target=COMPARE_INTERNAL,
+             audit_metric="share of 'vintage' labels confirmed by the Census crosswalk",
+             audit_value=float(r["resolution_rate"]),
+             audit_criterion=(
+                 "PASSES when no unresolved tract is in the analysis sample; measured "
+                 f"{int(r.get('unresolved_tracts_in_analysis_sample', 0))} in sample. "
+                 "This is NOT the stability tolerance, and the word 'stable' does not "
+                 "apply to this row."))
 
     # ROB5 — one row per ratio, never a combined p-value. The contrast is the
     # composition one: the primary estimate is the full-cross-section level read
@@ -1437,7 +1846,8 @@ def build_summary(
                  bool(r["within_tolerance"]),
                  "band description stable" if r["within_tolerance"]
                  else "band description sensitive to this assumption",
-                 str(r["inference_note"]))
+                 str(r["inference_note"]),
+                 comparison_target=COMPARE_PRIMARY)
 
     return pd.DataFrame(rows)
 
@@ -1459,25 +1869,81 @@ def report_validation(primary: dict[str, object]) -> None:
           f"{h1.iloc[0]['overall_h1_verdict']}")
 
 
+def _fmt(value: object, width: int, dp: int = 4) -> str:
+    """A number, or 'n/a' where there is genuinely none. Never 0.0 for absent."""
+    if pd.isna(value):
+        return "n/a".rjust(width)
+    return f"{float(value):{width}.{dp}f}"
+
+
 def report_checks(df_summary: pd.DataFrame) -> None:
-    print("\n2. Robustness checks")
-    print(f"\n   {'Check':<38} {'Main est.':>10} {'Robust est.':>12} {'Rel diff':>9}  Reading")
-    for _, r in df_summary.iterrows():
-        p, q = float(r["primary_estimate"]), float(r["robustness_estimate"])
-        rel = float(r["relative_difference"])
-        p_s = "     n/a" if not np.isfinite(p) else f"{p:10.4f}"
-        rel_s = "     n/a" if not np.isfinite(rel) else f"{rel:8.1f}%"
-        print(f"   {str(r['robustness_label'])[:37]:<38} {p_s:>10} {q:12.4f} "
-              f"{rel_s:>9}  {'stable' if r['conclusion_stable'] else 'SENSITIVE'}")
+    """
+    ESTIMATE rows and AUDIT rows are printed in SEPARATE blocks with their own
+    criteria named. An audit measures a classification, not a burden ratio; it
+    cannot be judged by the stability tolerance, and the word "stable" must not
+    appear against a row whose criterion is not that tolerance.
+    """
+    estimates = df_summary[df_summary["row_kind"] != "audit"]
+    audits = df_summary[df_summary["row_kind"] == "audit"]
+
+    print("\n2. Robustness checks — ESTIMATES")
+    print(f"   Criterion: within {100 * STABILITY_TOLERANCE_REL:.0f}% of the comparison "
+          f"target AND the benchmark reading unchanged.")
+    print(f"\n   {'Check':<36} {'Compared to':<32} {'Target est.':>11} "
+          f"{'Robust est.':>12} {'Rel diff':>9}  Reading")
+    for _, r in estimates.iterrows():
+        rel = r["relative_difference"]
+        rel_s = "n/a".rjust(8) if pd.isna(rel) or not np.isfinite(float(rel)) \
+            else f"{float(rel):8.1f}%"
+        if pd.isna(r["conclusion_stable"]):
+            verdict = "descriptive"
+        else:
+            verdict = "stable" if bool(r["conclusion_stable"]) else "SENSITIVE"
+        print(f"   {str(r['robustness_label'])[:35]:<36} "
+              f"{str(r['comparison_target'])[:31]:<32} "
+              f"{_fmt(r['primary_estimate'], 11)} {_fmt(r['robustness_estimate'], 12)} "
+              f"{rel_s:>9}  {verdict}")
+
+    flipped = estimates[estimates["reading_unchanged"].apply(
+        lambda v: (not pd.isna(v)) and (not bool(v)))]
+    if len(flipped):
+        print("\n   BENCHMARK READING FLIPPED (reported SENSITIVE regardless of the "
+              "relative difference):")
+        for _, r in flipped.iterrows():
+            print(f"     [{r['robustness_id']}] {r['benchmark_reading_primary']} "
+                  f"-> {r['benchmark_reading_robust']}")
+
+    if len(audits):
+        print("\n2b. Robustness checks — AUDITS")
+        print("   These measure a CLASSIFICATION, not a burden ratio. They carry no "
+              "estimate,")
+        print("   and the stability tolerance does not apply to them; each states its "
+              "own criterion.")
+        for _, r in audits.iterrows():
+            print(f"\n   [{r['robustness_id']}] {r['robustness_label']}")
+            print(f"     metric   : {r['audit_metric']}")
+            print(f"     value    : {_fmt(r['audit_value'], 0, 4).strip()}")
+            print(f"     criterion: {r['audit_criterion']}")
+            print(f"     finding  : {r['interpretation']}")
 
 
 def report_stability(df_summary: pd.DataFrame, primary: dict[str, object]) -> None:
     print("\n3. Do the substantive conclusions hold?")
     for _, r in df_summary.iterrows():
-        print(f"   [{r['robustness_id']:<6}] {r['interpretation']}")
-    sensitive = df_summary[~df_summary["conclusion_stable"].astype(bool)]
-    print(f"\n   {len(df_summary) - len(sensitive)}/{len(df_summary)} checks stable "
-          f"at the pre-set {100 * STABILITY_TOLERANCE_REL:.0f}% tolerance.")
+        print(f"   [{str(r['robustness_id']):<14}] {r['interpretation']}")
+
+    # Only rows the tolerance actually judges are counted. Audit rows and
+    # descriptive difference rows have no stability verdict, and folding them
+    # into an "N/M stable" tally would make that tally mean nothing.
+    judged = df_summary[df_summary["conclusion_stable"].notna()]
+    stable = judged[judged["conclusion_stable"].astype(bool)]
+    n_audit = int((df_summary["row_kind"] == "audit").sum())
+    n_descriptive = int(len(df_summary) - len(judged) - n_audit)
+    print(f"\n   {len(stable)}/{len(judged)} judged checks stable at the pre-set "
+          f"{100 * STABILITY_TOLERANCE_REL:.0f}% tolerance, with the benchmark reading "
+          f"unchanged.")
+    print(f"   {n_audit} audit row(s) and {n_descriptive} descriptive difference row(s) "
+          f"carry no stability verdict and are excluded from that count.")
     h1: pd.DataFrame = primary["tables"][PRIMARY_H1]             # type: ignore[index]
     print(f"   This file states no H1 verdict. The verdict remains 09's: "
           f"{h1.iloc[0]['overall_h1_verdict']}")
@@ -1615,11 +2081,31 @@ def write_manifest(
             {
                 "robustness_id": r["robustness_id"],
                 "label": r["robustness_label"],
+                # An AUDIT row has no estimate and no stability verdict, and a
+                # DIFFERENCE row has no primary estimate to compare against. Both
+                # are recorded as null rather than coerced to a number or to
+                # False, which would read as a measured result.
+                "row_kind": r["row_kind"],
+                "comparison_target": r["comparison_target"],
                 "assumption_changed": r["assumption_changed"],
                 "assumptions_held_constant": r["assumptions_held_constant"],
-                "primary_estimate": r["primary_estimate"],
-                "robustness_estimate": r["robustness_estimate"],
-                "conclusion_stable": bool(r["conclusion_stable"]),
+                "primary_estimate": (None if pd.isna(r["primary_estimate"])
+                                     else float(r["primary_estimate"])),
+                "robustness_estimate": (None if pd.isna(r["robustness_estimate"])
+                                        else float(r["robustness_estimate"])),
+                "conclusion_stable": (None if pd.isna(r["conclusion_stable"])
+                                      else bool(r["conclusion_stable"])),
+                "stability_criterion": r["stability_criterion"],
+                "benchmark_reading_primary": (None if pd.isna(r["benchmark_reading_primary"])
+                                              else str(r["benchmark_reading_primary"])),
+                "benchmark_reading_robust": (None if pd.isna(r["benchmark_reading_robust"])
+                                             else str(r["benchmark_reading_robust"])),
+                "reading_unchanged": (None if pd.isna(r["reading_unchanged"])
+                                      else bool(r["reading_unchanged"])),
+                "audit_metric": (None if pd.isna(r["audit_metric"])
+                                 else str(r["audit_metric"])),
+                "audit_value": (None if pd.isna(r["audit_value"])
+                                else float(r["audit_value"])),
                 "limitation": r["limitation"],
             }
             for _, r in df_summary.iterrows()
@@ -1686,6 +2172,7 @@ def main(report_mode: str = "summary") -> None:
     con.execute("SET threads=2")
     try:
         r01 = run_rob1_income_vintage(df_fiar_by_year, df_reference)
+        r01b = run_rob1b_income_vintage_tract_level(proc_dir, df_fiar_by_year, warnings)
         r02 = run_rob2_no_contents(con, nfip_path, proc_dir, df_fiar_by_year)
         r03, rebuilt_by_variant = run_rob3_policy_floor(
             con, nfip_path, proc_dir, raw_dir, df_fiar_by_year)
@@ -1696,10 +2183,11 @@ def main(report_mode: str = "summary") -> None:
     r04, r04_tract, r04_warn = run_rob4_vintage_crosswalk(proc_dir, raw_dir, df_fiar_by_year)
     warnings.extend(r04_warn)
     r05 = run_rob5_concentration(df_fiar_by_year)
-    r06 = build_summary(primary, r01, r02, r03, r04, r05, r07)
+    r06 = build_summary(primary, r01, r01b, r02, r03, r04, r05, r07)
 
     remove_stale_robustness_outputs(base_dir, warnings)
     write_table(r01, rob_dir, OUT_R01, written, base_dir)
+    write_table(r01b, rob_dir, OUT_R01B, written, base_dir)
     write_table(r02, rob_dir, OUT_R02, written, base_dir)
     write_table(r03, rob_dir, OUT_R03, written, base_dir)
     write_table(r04, rob_dir, OUT_R04, written, base_dir)
@@ -1724,7 +2212,7 @@ def main(report_mode: str = "summary") -> None:
     report_stability(r06, primary)
     report_warnings(warnings)
     report_outputs(written, manifest_path, time.time() - started)
-    report_detail({OUT_R01: r01, OUT_R02: r02, OUT_R03: r03, OUT_R04: r04,
+    report_detail({OUT_R01: r01, OUT_R01B: r01b, OUT_R02: r02, OUT_R03: r03, OUT_R04: r04,
                    OUT_R04_TRACT: r04_tract, OUT_R05: r05, OUT_R07: r07,
                    OUT_R06: r06}, report_mode)
 
