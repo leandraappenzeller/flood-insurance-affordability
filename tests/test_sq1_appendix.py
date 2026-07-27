@@ -95,7 +95,7 @@ needs_appendix = pytest.mark.skipif(
 
 needs_tracts = pytest.mark.skipif(
     not os.path.exists(os.path.join(PROC_DIR, f"fiar_tract_B19013_{YEAR}.parquet")),
-    reason="requires fiar_tract_B19013_{YEAR}.parquet from 09_SQ1_B19013.py")
+    reason="requires fiar_tract_B19013_{YEAR}.parquet from 09_SQ1_national.py")
 
 
 # =============================================================

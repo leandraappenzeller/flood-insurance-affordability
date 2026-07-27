@@ -31,7 +31,7 @@ WHAT THIS FILE ANSWERS — and nothing else
   5. One explicit H1 verdict.
 
 It does NOT run, print, or conclude anything about robustness. Robustness lives
-in 09b_SQ1_robustness_B19013.py and is never imported or executed from here. The
+in 09b_SQ1_robustness.py and is never imported or executed from here. The
 FIAR x coverage-response dose-response link lives in 09c_FIAR_response_link.py.
 The supplementary mean-premium appendix comparison lives in
 09d_benchmarkappendix.py.
@@ -100,20 +100,32 @@ OUTPUT
 
 INCOME BASIS
 ------------
-{BASIS} is the ACS table the FIAR denominator comes from (INCOME_BASES):
+--income-basis selects which ACS median is the FIAR DENOMINATOR:
 
-  B19013        median_hh_income, all households — THE ANALYSIS DENOMINATOR
-  B25119_owner  median_hh_income_owner, owner-occupied units — inspection only
+  B19013        median_hh_income, all households (B19013_001E)  — the DEFAULT,
+                and the basis every downstream script reads
+  B25119_owner  median_hh_income_owner, owner-occupied units (B25119_002E)
 
-The ratios are computed and a shared fiar_tract file written for EVERY basis,
-because that calculation is one call to sq1_core.compute_fiar_ratios and the
-denominator column is called median_hh_income in every matched file. Everything
-downstream of that block — all seven primary tables, the H1 verdict, the
-illustrative and diagnostic tables, the manifest — is built on
-PRIMARY_INCOME_BASIS alone. A second denominator produces a second data file,
-never a second verdict.
+ONE run resolves ONE basis, writes ONE tract file per year and ONE output tree.
+There is no multi-basis loop: a script that also wrote the other basis's data
+file would be a second owner of that artefact, and two owners is how a stale
+file survives a re-run of the script meant to replace it. Running the other
+basis is a second invocation, and it produces a second data file and a second
+set of tables — never a second H1 verdict, because the verdict belongs to
+whichever basis the thesis reports.
 
-  output/tables/sq1/primary/
+The basis DEFINITION is read from 07_ACSNFIPMatch.INCOME_DEFINITIONS via
+sq1_core.basis_spec(); the output TREE from sq1_core.basis_paths(). Neither is
+restated in this file.
+
+  --income-basis B19013 (default)          --income-basis B25119_owner
+  ---------------------------------------  ---------------------------------
+  data/processed/fiar_tract_B19013_{YEAR}.parquet
+                                           data/processed/fiar_tract_B25119_owner_{YEAR}.parquet
+  output/tables/sq1/                       output/tables/sq1_B25119/
+  output/logs/sq1_national.log             output/logs/sq1_B25119.log
+
+  <tree>/primary/
       01_sample_and_rr2_audit.csv
       02_fiar_distribution_2024.csv
       03_benchmark_comparison_2024.csv
@@ -121,18 +133,18 @@ never a second verdict.
       05_context_change_2023_2024.csv
       06_fiar_percentiles_by_year.csv     downstream interface (10/13 read this)
       07_burden_band_comparison_2024.csv  descriptive; NOT part of the verdict
-  output/tables/sq1/illustrative/         top-N tract tables (illustration only)
-  output/tables/sq1/diagnostics/          attrition, unstable no-floor rankings
-  output/tables/sq1/sq1_primary_manifest.json
-  output/logs/sq1_national.log
+  <tree>/illustrative/                    top-N tract tables (illustration only)
+  <tree>/diagnostics/                     attrition, unstable no-floor rankings
+  <tree>/sq1_primary_manifest.json
 
 RUN ORDER
 ---------
   python src/07_ACSNFIPMatch.py
-  python src/09_SQ1_B19013.py            [--report-mode summary|full|debug]
-  python src/09b_SQ1_robustness_B19013.py         (separate; never run from here)
-  python src/09c_FIAR_response_link.py     (separate; never run from here)
-  python src/09d_benchmarkappendix.py      (separate; never run from here)
+  python src/09_SQ1_national.py     [--income-basis B19013|B25119_owner]
+                                    [--report-mode summary|full|debug]
+  python src/09b_SQ1_robustness.py  [--income-basis ...]  (separate; never run from here)
+  python src/09c_FIAR_response_link.py                    (separate; never run from here)
+  python src/09d_benchmarkappendix.py                     (separate; never run from here)
 """
 
 # =============================================================
@@ -269,31 +281,43 @@ CPI_U: dict[int, float] = {2023: 304.702, 2024: 313.689}
 NFIP_BUILDING_COVERAGE_LIMIT: float = 250_000.0
 
 # --- income basis (which ACS median is the FIAR denominator) ---
-# One entry per matched-file set written by 07_ACSNFIPMatch.py's
-# INCOME_DEFINITIONS; keep the two in step. This script computes the FIAR ratios
-# and writes a shared fiar_tract file for EVERY basis, but the SQ1 ANALYSIS —
-# all seven primary tables, the H1 verdict, the illustrative and diagnostic
-# tables, the manifest — is built on PRIMARY_INCOME_BASIS alone. The other bases
-# exist so the denominator can be inspected, not to produce a second verdict.
-INCOME_BASES: tuple[str, ...] = ("B19013", "B25119_owner")
-PRIMARY_INCOME_BASIS: str = "B19013"
+# ONE run resolves exactly ONE basis and writes exactly ONE tract file. There is
+# deliberately no multi-basis loop: a script that writes another basis's data
+# file is a second owner of that artefact, and two owners of one artefact is how
+# a stale file survives a re-run of the script that was supposed to replace it.
+#
+# Neither the basis DEFINITION nor the output TREE is restated here:
+#   definition -> 07_ACSNFIPMatch.INCOME_DEFINITIONS, via core.basis_spec()
+#   output tree -> core.basis_paths()
+# so adding a basis is one edit in 07 plus one entry in core's _BASIS_TREE.
+INCOME_BASIS_CHOICES: tuple[str, ...] = core.INCOME_BASIS_CHOICES
+DEFAULT_INCOME_BASIS: str = core.INCOME_BASIS_DEFAULT
 
 # --- input filenames (relative to PROCESSED_DATA_DIR) ---
-MATCHED_TRACT_FILENAME_TMPL      = "matched_tract_{basis}_{year}.parquet"
-FIAR_SAMPLE_COUNTS_FILENAME_TMPL = "fiar_sample_counts_{basis}.csv"
-UNMATCHED_TRACTS_FILENAME_TMPL   = "fiar_unmatched_tracts_{basis}.csv"
+# Read from core so 09, 09b, 09c, 09d and 09e cannot disagree about what a
+# tract file for a given basis is called.
+MATCHED_TRACT_FILENAME_TMPL      = core.MATCHED_TRACT_FILENAME_TMPL
+FIAR_SAMPLE_COUNTS_FILENAME_TMPL = core.FIAR_SAMPLE_COUNTS_FILENAME_TMPL
+UNMATCHED_TRACTS_FILENAME_TMPL   = core.UNMATCHED_TRACTS_FILENAME_TMPL
+FIAR_TRACT_FILENAME_TMPL         = core.FIAR_TRACT_FILENAME_TMPL
 NFIP_ANALYSIS_FILENAME           = "nfip_sfh_analysis.parquet"
 
-# --- shared analytical output (stays in data/processed/, per the brief) ---
-FIAR_TRACT_FILENAME_TMPL = "fiar_tract_{basis}_{year}.parquet"
+# --- the resolved basis and its output tree ---
+# Module-level so the reporting and output functions can read them without every
+# signature growing two parameters. Initialised to the default basis so that an
+# import (by a test, or by another script) always sees a coherent pair, and
+# re-resolved by set_income_basis() before main() does any work.
+BASIS: core.BasisSpec = core.basis_spec(DEFAULT_INCOME_BASIS, _MATCH.INCOME_DEFINITIONS)
+PATHS: core.BasisPaths = core.basis_paths(DEFAULT_INCOME_BASIS)
 
-# --- canonical primary output tree ---
-SQ1_TABLE_ROOT      = os.path.join("output", "tables", "sq1")
-PRIMARY_DIR         = os.path.join(SQ1_TABLE_ROOT, "primary")
-ILLUSTRATIVE_DIR    = os.path.join(SQ1_TABLE_ROOT, "illustrative")
-DIAGNOSTICS_DIR     = os.path.join(SQ1_TABLE_ROOT, "diagnostics")
-PRIMARY_MANIFEST    = os.path.join(SQ1_TABLE_ROOT, "sq1_primary_manifest.json")
-LOG_PATH            = os.path.join("output", "logs", "sq1_national.log")
+
+def set_income_basis(basis: str) -> None:
+    """Resolve *basis* for this run: its definition (from 07) and its output
+    tree (from core). Must be called before main(); calling it twice in one
+    process is safe and simply re-resolves."""
+    global BASIS, PATHS
+    BASIS = core.basis_spec(basis, _MATCH.INCOME_DEFINITIONS)
+    PATHS = core.basis_paths(basis)
 
 OUT_AUDIT       = "01_sample_and_rr2_audit.csv"
 OUT_DISTRIB     = f"02_fiar_distribution_{PRIMARY_YEAR}.csv"
@@ -381,7 +405,7 @@ def load_matched_tracts(proc_dir: str, year: int, basis: str) -> pd.DataFrame:
         proc_dir, MATCHED_TRACT_FILENAME_TMPL.format(basis=basis, year=year))
     if not os.path.exists(path):
         raise FileNotFoundError(
-            f"Missing input {path}. Run 07_ACSNFIPMatch.py before 09_SQ1_B19013.py.")
+            f"Missing input {path}. Run 07_ACSNFIPMatch.py before 09_SQ1_national.py.")
     df = pd.read_parquet(path)
     df["fips11"] = df["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
     return df
@@ -1382,7 +1406,7 @@ def report_illustrations(tables: dict[str, pd.DataFrame], mode: str) -> None:
 def report_robustness_pointer() -> None:
     print(f"\n{'-' * 70}\n5. Robustness and supplementary analyses\n{'-' * 70}")
     print("  Robustness checks are implemented separately in")
-    print("      src/09b_SQ1_robustness_B19013.py")
+    print(f"      src/09b_SQ1_robustness.py --income-basis {BASIS.basis}")
     print("  They are not executed, read, or concluded on by this script. No")
     print("  statement about robustness may be made from this run alone.")
     print(f"\n  {APPENDIX_POINTER}")
@@ -1394,7 +1418,7 @@ def report_manifest(manifest: dict[str, object], written: list[str]) -> None:
     for path in written:
         print(f"  {path}")
     print(f"\n  Manifest : {manifest['manifest_path']}")
-    print(f"  Log      : {LOG_PATH.replace(os.sep, '/')}")
+    print(f"  Log      : {PATHS.primary_log.replace(os.sep, '/')}")
     print(f"  Runtime  : {manifest['runtime_seconds']:.1f}s   "
           f"git {manifest['git']['commit'] or 'n/a'}"                       # type: ignore[index]
           f"{' (DIRTY working tree)' if manifest['git']['working_tree_dirty'] else ''}")  # type: ignore[index]
@@ -1434,7 +1458,7 @@ def write_manifest(
 ) -> dict[str, object]:
     """Reproducibility manifest for the PRIMARY run. Contains no absolute user
     paths: every path is project-relative."""
-    manifest_path = os.path.join(base_dir, PRIMARY_MANIFEST)
+    manifest_path = os.path.join(base_dir, PATHS.primary_manifest)
     os.makedirs(os.path.dirname(manifest_path), exist_ok=True)
 
     manifest: dict[str, object] = {
@@ -1449,6 +1473,22 @@ def write_manifest(
         "git": core.git_state(base_dir),
         "inputs": [{"path": p, "sha256": h} for p, h in inputs.items()],
         "years": {"primary_h1_year": PRIMARY_YEAR, "context_year": CONTEXT_YEAR},
+        # WHICH DENOMINATOR this run used. Recorded because the FIAR numerator
+        # and the aggregation are identical across bases: without this block, two
+        # manifests describing two different estimands are indistinguishable.
+        # 09b reads it and refuses to run against a primary tree built on another
+        # basis.
+        "income_basis": {
+            "basis": BASIS.basis,
+            "acs_table": BASIS.acs_table,
+            "acs_variable": BASIS.acs_variable,
+            "acs_column": BASIS.acs_column,
+            "universe": BASIS.universe,
+            "description": BASIS.description,
+            "vintage_rescue_from_brackets": BASIS.rescue_from_brackets,
+            "income_basis_column_value": BASIS.income_basis_value,
+            "defined_in": "07_ACSNFIPMatch.INCOME_DEFINITIONS",
+        },
         # What ONE counted record is. Recorded here because n_policies keeps its
         # name across the counting-unit correction: a manifest without this block
         # cannot tell a reader whether its counts are policies or policy terms.
@@ -1545,7 +1585,7 @@ def write_manifest(
         "warnings": warnings,
         "robustness": {
             "executed_here": False,
-            "implemented_in": "src/09b_SQ1_robustness_B19013.py",
+            "implemented_in": f"src/09b_SQ1_robustness.py --income-basis {BASIS.basis}",
             "note": "This run makes no robustness claim.",
         },
         "manifest_path": core.project_relative(manifest_path, base_dir),
@@ -1553,6 +1593,28 @@ def write_manifest(
     with open(manifest_path, "w", encoding="utf-8") as fh:
         json.dump(manifest, fh, indent=2, default=str)
     return manifest
+
+
+def assert_no_other_basis_written(written: list[str]) -> None:
+    """Fail loudly if this run wrote a tract file belonging to another basis.
+
+    The multi-basis loop this replaced made 09 the writer of every basis's
+    fiar_tract file, while the second edition of the script wrote one of them
+    again — two scripts owning one artefact. With one owner per artefact, the
+    invariant is simply that a run touches only its own basis's files, and it is
+    cheap enough to assert rather than to document.
+    """
+    others = [b for b in core.INCOME_BASIS_CHOICES if b != BASIS.basis]
+    stray = [
+        path for path in written
+        if os.path.basename(path).startswith("fiar_tract_")
+        and not os.path.basename(path).startswith(f"fiar_tract_{BASIS.basis}_")
+    ]
+    if stray:
+        raise RuntimeError(
+            f"Run for income basis {BASIS.basis!r} wrote tract file(s) belonging to "
+            f"another basis: {stray}. Each run writes exactly one basis's data file "
+            f"(other known bases: {others}).")
 
 
 def remove_stale_outputs(base_dir: str, warnings: list[str]) -> None:
@@ -1564,8 +1626,8 @@ def remove_stale_outputs(base_dir: str, warnings: list[str]) -> None:
     canonical replacement exists.
     """
     superseded = {
-        "fiar_national_percentiles.csv": f"{PRIMARY_DIR}/{OUT_PERCENTILES}".replace(os.sep, "/"),
-        "fiar_h1_benchmark_test.csv":    f"{PRIMARY_DIR}/{OUT_BENCHMARK}".replace(os.sep, "/"),
+        "fiar_national_percentiles.csv": f"{PATHS.primary_dir}/{OUT_PERCENTILES}".replace(os.sep, "/"),
+        "fiar_h1_benchmark_test.csv":    f"{PATHS.primary_dir}/{OUT_BENCHMARK}".replace(os.sep, "/"),
         "fiar_cer_gradient.csv":         "fiar_response_gradient.csv (09c)",
         "fiar_cer_association.csv":      "fiar_response_association.csv (09c)",
     }
@@ -1585,38 +1647,38 @@ def main(report_mode: str = "summary") -> None:
     started = time.time()
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(base_dir, PROCESSED_DATA_DIR)
-    primary_dir = os.path.join(base_dir, PRIMARY_DIR)
-    illus_dir   = os.path.join(base_dir, ILLUSTRATIVE_DIR)
-    diag_dir    = os.path.join(base_dir, DIAGNOSTICS_DIR)
+    primary_dir = os.path.join(base_dir, PATHS.primary_dir)
+    illus_dir   = os.path.join(base_dir, PATHS.illustrative_dir)
+    diag_dir    = os.path.join(base_dir, PATHS.diagnostics_dir)
     nfip_path   = os.path.join(proc_dir, NFIP_ANALYSIS_FILENAME)
 
     written: list[str] = []
     warnings: list[str] = []
 
     # ---- compute ------------------------------------------------------
-    # The FIAR ratios are computed and the shared tract file written for EVERY
-    # income basis; everything after this block uses the primary basis only.
-    fiar_by_basis: dict[str, dict[int, pd.DataFrame]] = {}
-    for basis in INCOME_BASES:
-        by_year: dict[int, pd.DataFrame] = {}
-        for year in YEARS:
-            label   = f"fiar_tract_{basis}_{year}"
-            df_fiar = build_fiar_tract(load_matched_tracts(proc_dir, year, basis))
-            core.validate_fiar_frame(df_fiar, label)
-            out_path = os.path.join(
-                proc_dir, FIAR_TRACT_FILENAME_TMPL.format(basis=basis, year=year))
-            df_fiar.to_parquet(out_path, index=False)
-            written.append(core.project_relative(out_path, base_dir))
-            by_year[year] = df_fiar
-        fiar_by_basis[basis] = by_year
+    # EXACTLY ONE basis, EXACTLY ONE tract file per year. Every frame is checked
+    # against the basis this run was invoked with before anything is written, so
+    # a mismatched matched_tract file fails here rather than producing a table
+    # whose denominator column says one thing and whose numbers say another.
+    df_fiar_by_year: dict[int, pd.DataFrame] = {}
+    for year in YEARS:
+        label   = f"fiar_tract_{BASIS.basis}_{year}"
+        df_fiar = build_fiar_tract(load_matched_tracts(proc_dir, year, BASIS.basis))
+        core.validate_fiar_frame(df_fiar, label)
+        core.assert_frame_basis(df_fiar, BASIS, label)
+        out_path = os.path.join(
+            proc_dir, FIAR_TRACT_FILENAME_TMPL.format(basis=BASIS.basis, year=year))
+        df_fiar.to_parquet(out_path, index=False)
+        written.append(core.project_relative(out_path, base_dir))
+        df_fiar_by_year[year] = df_fiar
 
-    df_fiar_by_year = fiar_by_basis[PRIMARY_INCOME_BASIS]
+    assert_no_other_basis_written(written)
 
-    counts_name = FIAR_SAMPLE_COUNTS_FILENAME_TMPL.format(basis=PRIMARY_INCOME_BASIS)
+    counts_name = FIAR_SAMPLE_COUNTS_FILENAME_TMPL.format(basis=BASIS.basis)
     counts_path = os.path.join(proc_dir, counts_name)
     df_counts = (pd.read_csv(counts_path).set_index("year")
                  if os.path.exists(counts_path) else None)
-    unmatched_name = UNMATCHED_TRACTS_FILENAME_TMPL.format(basis=PRIMARY_INCOME_BASIS)
+    unmatched_name = UNMATCHED_TRACTS_FILENAME_TMPL.format(basis=BASIS.basis)
     unmatched_path = os.path.join(proc_dir, unmatched_name)
     df_unmatched = (pd.read_csv(unmatched_path, dtype={"fips11": str})
                     if os.path.exists(unmatched_path) else None)
@@ -1687,11 +1749,11 @@ def main(report_mode: str = "summary") -> None:
     write_table(df_unstable,  diag_dir, OUT_TOP_NOFLOOR, written, base_dir)
     write_table(df_attrition, diag_dir, OUT_ATTRITION,   written, base_dir)
 
-    # The manifest describes the PRIMARY analysis, so it hashes the primary
-    # basis's inputs. The other bases' fiar_tract files appear in `written`.
+    # The manifest hashes the inputs of THIS run's basis — the only basis whose
+    # files this run read or wrote.
     input_paths = [
         os.path.join(proc_dir, MATCHED_TRACT_FILENAME_TMPL.format(
-            basis=PRIMARY_INCOME_BASIS, year=y))
+            basis=BASIS.basis, year=y))
         for y in YEARS
     ] + [counts_path, unmatched_path, nfip_path]
     input_hashes = {
@@ -1727,10 +1789,20 @@ if __name__ == "__main__":
                              "full: adds earlier-year context, illustrative "
                              "rankings and every distribution statistic. "
                              "debug: adds attrition, reconciliation and input hashes.")
+    parser.add_argument("--income-basis", choices=INCOME_BASIS_CHOICES,
+                        default=DEFAULT_INCOME_BASIS,
+                        help="which ACS median is the FIAR denominator. "
+                             f"{DEFAULT_INCOME_BASIS} (default) reproduces the analysis "
+                             "read by every downstream script; B25119_owner writes its "
+                             "own separate output tree and data file and produces no "
+                             "second H1 verdict.")
     args = parser.parse_args()
 
+    # Resolved BEFORE the log is opened: the log path itself is basis-dependent.
+    set_income_basis(args.income_basis)
+
     _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    _tee = _Tee(sys.stdout, os.path.join(_base, LOG_PATH))
+    _tee = _Tee(sys.stdout, os.path.join(_base, PATHS.primary_log))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
     try:

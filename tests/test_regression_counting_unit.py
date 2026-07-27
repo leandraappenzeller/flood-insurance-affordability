@@ -296,7 +296,7 @@ def run_pipeline(root: str, scripts: tuple[str, ...]) -> None:
 def window_run(tmp_path_factory) -> str:
     """The full chain (07 -> 09 -> 09b) under IN_FORCE_MODE = 'window'."""
     root = build_isolated_root(str(tmp_path_factory.mktemp("window_mode")), "window")
-    run_pipeline(root, ("07_ACSNFIPMatch.py", "09_SQ1_B19013.py", "09b_SQ1_robustness_B19013.py"))
+    run_pipeline(root, ("07_ACSNFIPMatch.py", "09_SQ1_national.py", "09b_SQ1_robustness.py"))
     return root
 
 
@@ -307,7 +307,7 @@ def snapshot_run(tmp_path_factory) -> str:
     from the primary artefacts, and a robustness battery would double the
     runtime without testing anything new about the counting unit."""
     root = build_isolated_root(str(tmp_path_factory.mktemp("snapshot_mode")), "snapshot")
-    run_pipeline(root, ("07_ACSNFIPMatch.py", "09_SQ1_B19013.py"))
+    run_pipeline(root, ("07_ACSNFIPMatch.py", "09_SQ1_national.py"))
     return root
 
 

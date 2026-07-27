@@ -16,8 +16,8 @@ This module is the SINGLE canonical definition of
 
 used by
 
-  09_SQ1_B19013.py        primary SQ1 analysis
-  09b_SQ1_robustness_B19013.py     SQ1 robustness battery
+  09_SQ1_national.py        primary SQ1 analysis
+  09b_SQ1_robustness.py     SQ1 robustness battery
   09c_FIAR_response_link.py FIAR x coverage-response link
   09d_benchmarkappendix.py  supplementary appendix comparison (mean premium)
 
@@ -170,6 +170,182 @@ BENCHMARK_DEFINITION: dict[str, str] = {
     "CBO":  FIAR_DEF_CBO,
     "Choi": FIAR_DEF_MEAN,
 }
+
+
+# =============================================================
+# INCOME BASIS — SPEC, FILENAMES AND OUTPUT TREE
+# =============================================================
+# Which ACS median is the FIAR denominator. ONE run resolves exactly ONE basis
+# (there is no multi-basis loop), and every input path, output path and log path
+# of that run is derived from the two mappings below. They are the only place
+# any of those paths is written down.
+#
+# The BASIS DEFINITION itself — the ACS column, variable, table, universe and
+# whether the vintage rescue may interpolate B19001 brackets — is NOT defined
+# here. It is owned by 07_ACSNFIPMatch.INCOME_DEFINITIONS, which is what
+# actually produces the matched files, and is read from there by basis_spec().
+# Restating it in a second file is how the two would drift apart.
+
+INCOME_BASIS_DEFAULT: str = "B19013"
+
+# Shared filename templates. 09 writes the tract file, 09b/09c/09d/09e read it.
+MATCHED_TRACT_FILENAME_TMPL: str      = "matched_tract_{basis}_{year}.parquet"
+FIAR_TRACT_FILENAME_TMPL: str         = "fiar_tract_{basis}_{year}.parquet"
+FIAR_SAMPLE_COUNTS_FILENAME_TMPL: str = "fiar_sample_counts_{basis}.csv"
+UNMATCHED_TRACTS_FILENAME_TMPL: str   = "fiar_unmatched_tracts_{basis}.csv"
+
+# Basis -> output tree. The B19013 entry reproduces the paths every downstream
+# script (09c, 09d, and the out-of-scope 10-13) already reads BY PATH, so it may
+# not be renamed without changing them too.
+_BASIS_TREE: dict[str, dict[str, str]] = {
+    "B19013": {
+        "table_subdir":   "sq1",
+        "primary_log":    "sq1_national.log",
+        "robustness_log": "sq1_robustness.log",
+    },
+    "B25119_owner": {
+        "table_subdir":   "sq1_B25119",
+        "primary_log":    "sq1_B25119.log",
+        "robustness_log": "sq1_robustness_B25119.log",
+    },
+}
+
+INCOME_BASIS_CHOICES: tuple[str, ...] = tuple(_BASIS_TREE)
+
+
+class BasisSpec:
+    """What one income basis IS, read from 07_ACSNFIPMatch.INCOME_DEFINITIONS.
+
+    Attributes are exactly the facts 09/09b/09e need in order to name the
+    denominator honestly in a table, a manifest or a console line:
+
+      basis                 the identifier, e.g. "B25119_owner"
+      acs_column            column in acs_analysis_{year}.parquet
+      acs_variable          the ACS variable id, e.g. "B25119_002E"
+      acs_table             the ACS table id, e.g. "B25119"
+      universe              whose income the median describes
+      description           one-line denominator description, for printing
+      rescue_from_brackets  whether the vintage rescue may re-derive this median
+                            by interpolating the B19001 bracket distribution.
+                            FALSE means the rescue falls back to an area-weighted
+                            average of successor medians, which is BIASED because
+                            the median is not linear — the asymmetry that makes a
+                            cross-basis comparison confounded (see 09e).
+      raw_filename_tmpl     the raw pre-06 ACS parquet for this basis
+      income_basis_value    the exact string 07 writes into the income_basis
+                            column, so a consumer can assert against it
+    """
+
+    __slots__ = ("basis", "acs_column", "acs_variable", "acs_table", "universe",
+                 "description", "rescue_from_brackets", "raw_filename_tmpl",
+                 "income_basis_value")
+
+    def __init__(self, basis: str, spec: dict) -> None:
+        self.basis = basis
+        self.acs_column = str(spec["acs_column"])
+        self.acs_variable = str(spec["acs_variable"])
+        self.acs_table = str(spec["acs_table"])
+        self.universe = str(spec["universe"])
+        self.description = str(spec["description"])
+        self.rescue_from_brackets = bool(spec["rescue_from_brackets"])
+        self.raw_filename_tmpl = str(spec["raw_filename"])
+        self.income_basis_value = f"{basis} ({self.acs_variable})"
+
+    def __repr__(self) -> str:                       # pragma: no cover - debugging aid
+        return f"BasisSpec({self.basis!r}, {self.acs_variable!r})"
+
+
+def basis_spec(basis: str, income_definitions: dict) -> BasisSpec:
+    """The BasisSpec for *basis*, read from 07's INCOME_DEFINITIONS.
+
+    *income_definitions* is passed in rather than imported so this module keeps
+    its import contract: sq1_core imports nothing from the pipeline and reads no
+    file. Call it as
+
+        core.basis_spec(args.income_basis, _MATCH.INCOME_DEFINITIONS)
+
+    Raises on an unknown basis, and on a spec missing any required field, so a
+    basis half-added to 07 fails loudly instead of producing a table whose
+    denominator column is silently wrong.
+    """
+    if basis not in income_definitions:
+        raise ValueError(
+            f"basis_spec: unknown income basis {basis!r}; "
+            f"07_ACSNFIPMatch.INCOME_DEFINITIONS defines "
+            f"{sorted(income_definitions)}")
+    spec = income_definitions[basis]
+    required = ("acs_column", "acs_variable", "acs_table", "universe",
+                "description", "rescue_from_brackets", "raw_filename")
+    missing = [k for k in required if k not in spec]
+    if missing:
+        raise ValueError(
+            f"basis_spec: 07_ACSNFIPMatch.INCOME_DEFINITIONS[{basis!r}] is missing "
+            f"field(s) {missing}; 09/09b read the basis definition from there and "
+            "must not restate it.")
+    return BasisSpec(basis, spec)
+
+
+class BasisPaths:
+    """Every output path of one run, derived from the basis alone.
+
+    Both 09 and 09b build their whole output tree from this, so a basis's paths
+    are written down once and cannot disagree between the primary run and its
+    robustness battery.
+    """
+
+    __slots__ = ("basis", "table_root", "primary_dir", "robustness_dir",
+                 "illustrative_dir", "diagnostics_dir", "appendix_dir",
+                 "primary_manifest", "robustness_manifest",
+                 "primary_log", "robustness_log")
+
+    def __init__(self, basis: str) -> None:
+        if basis not in _BASIS_TREE:
+            raise ValueError(
+                f"basis_paths: no output tree defined for {basis!r}; "
+                f"known bases are {sorted(_BASIS_TREE)}")
+        tree = _BASIS_TREE[basis]
+        root = os.path.join("output", "tables", tree["table_subdir"])
+        self.basis = basis
+        self.table_root = root
+        self.primary_dir = os.path.join(root, "primary")
+        self.robustness_dir = os.path.join(root, "robustness")
+        self.illustrative_dir = os.path.join(root, "illustrative")
+        self.diagnostics_dir = os.path.join(root, "diagnostics")
+        self.appendix_dir = os.path.join(root, "appendix")
+        self.primary_manifest = os.path.join(root, "sq1_primary_manifest.json")
+        self.robustness_manifest = os.path.join(root, "sq1_robustness_manifest.json")
+        self.primary_log = os.path.join("output", "logs", tree["primary_log"])
+        self.robustness_log = os.path.join("output", "logs", tree["robustness_log"])
+
+    def __repr__(self) -> str:                       # pragma: no cover - debugging aid
+        return f"BasisPaths({self.basis!r} -> {self.table_root!r})"
+
+
+def basis_paths(basis: str) -> BasisPaths:
+    """The output tree for *basis*. See BasisPaths."""
+    return BasisPaths(basis)
+
+
+def assert_frame_basis(df: pd.DataFrame, expected: BasisSpec, label: str) -> None:
+    """Fail loudly unless every row of *df* carries the expected income basis.
+
+    A prose assumption in a docstring is not a guard: every consumer that reads
+    a fiar_tract file by path is one renamed file away from computing its whole
+    analysis on the wrong denominator, and nothing in the numbers would look
+    wrong. This turns that into an immediate, named failure.
+    """
+    if "income_basis" not in df.columns:
+        raise ValueError(
+            f"[{label}] frame carries no income_basis column; it was produced by a "
+            "pre-refactor 07_ACSNFIPMatch.py. Re-run 07 so the denominator of the "
+            "analysis sample is recorded rather than assumed.")
+    found = set(df["income_basis"].dropna().unique())
+    if found != {expected.income_basis_value}:
+        raise ValueError(
+            f"INCOME-BASIS MISMATCH in [{label}]: the frame was built on "
+            f"{sorted(found)}, but this run is configured for "
+            f"{expected.income_basis_value!r} ({expected.description}). Refusing to "
+            "compute an analysis on a denominator it was not invoked with.")
 
 
 # =============================================================

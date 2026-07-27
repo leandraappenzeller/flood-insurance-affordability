@@ -3,7 +3,7 @@
 ============================================================================
 PURPOSE
 -------
-Determine whether the SQ1 conclusions produced by 09_SQ1_B19013.py remain
+Determine whether the SQ1 conclusions produced by 09_SQ1_national.py remain
 materially stable under reasonable alternative definitions and sample choices.
 
 This file NEVER:
@@ -66,8 +66,8 @@ ROBUSTNESS CHECKS
 
 INPUT
 -----
-  output/tables/sq1/primary/*.csv               (09_SQ1_B19013.py) — required
-  data/processed/fiar_tract_B19013_{YEAR}.parquet      (09_SQ1_B19013.py)
+  output/tables/sq1/primary/*.csv               (09_SQ1_national.py) — required
+  data/processed/fiar_tract_B19013_{YEAR}.parquet      (09_SQ1_national.py)
   data/processed/nfip_sfh_analysis.parquet      (03_nfip_filters_applied.py)
   data/processed/acs_analysis_{YEAR}.parquet    (06_acs_filters_applied.py)
   data/processed/fiar_unmatched_tracts_B19013.csv      (07_ACSNFIPMatch.py)
@@ -89,8 +89,8 @@ OUTPUT  (robustness directory ONLY)
 
 RUN ORDER
 ---------
-  python src/09_SQ1_B19013.py       (must succeed first)
-  python src/09b_SQ1_robustness_B19013.py    [--report-mode summary|full|debug]
+  python src/09_SQ1_national.py       (must succeed first)
+  python src/09b_SQ1_robustness.py    [--report-mode summary|full|debug]
 """
 
 # =============================================================
@@ -178,33 +178,50 @@ FIAR_MEAN_ANALOG_DEFINITION: str = (
     "FIAR_mean = tract mean premium / tract median household income")
 
 # --- income basis (which ACS median is the FIAR denominator) ---
-# This file is the B19013 edition. Its B25119 twin
-# (09b_SQ1_robustness_B25119.py) differs from it ONLY in this block and in the
-# output paths below — ROB2 and ROB3 rebuild their samples through 07's own
-# match_acs()/aggregate_year(), so pointing these four constants at another ACS
-# variable is all it takes to re-run the identical robustness battery on a
-# different denominator.
-INCOME_BASIS                = "B19013"
-INCOME_ACS_COLUMN           = "median_hh_income"
-INCOME_RESCUE_FROM_BRACKETS = True     # B19001 brackets estimate THIS median
+# Selected with --income-basis and resolved ONCE, exactly as in 09. The basis
+# DEFINITION comes from 07_ACSNFIPMatch.INCOME_DEFINITIONS via core.basis_spec()
+# and the output TREE from core.basis_paths(); neither is restated here. ROB2 and
+# ROB3 rebuild their samples through 07's own aggregate_year()/match_acs(), which
+# take the denominator as a parameter, so the battery is the same code running on
+# whichever income column the spec names.
+INCOME_BASIS_CHOICES: tuple[str, ...] = core.INCOME_BASIS_CHOICES
+DEFAULT_INCOME_BASIS: str = core.INCOME_BASIS_DEFAULT
+
+BASIS: core.BasisSpec = core.basis_spec(DEFAULT_INCOME_BASIS, _MATCH.INCOME_DEFINITIONS)
+PATHS: core.BasisPaths = core.basis_paths(DEFAULT_INCOME_BASIS)
+
+
+def set_income_basis(basis: str) -> None:
+    """Resolve *basis* for this run. Must be called before main(); the log path
+    and every input path this battery reads depend on it."""
+    global BASIS, PATHS
+    BASIS = core.basis_spec(basis, _MATCH.INCOME_DEFINITIONS)
+    PATHS = core.basis_paths(basis)
+
 
 # --- inputs ---
 NFIP_ANALYSIS_FILENAME     = "nfip_sfh_analysis.parquet"
 ACS_ANALYSIS_FILENAME_TMPL = "acs_analysis_{year}.parquet"
-ACS_RAW_INCOME_TMPL        = "acs_B19013_{year}.parquet"
-FIAR_TRACT_FILENAME_TMPL   = "fiar_tract_B19013_{year}.parquet"
-UNMATCHED_TRACTS_FILENAME  = "fiar_unmatched_tracts_B19013.csv"
 CROSSWALK_FILENAME         = "tab20_tract20_tract10_natl.txt"
 CROSSWALK_SOURCE_URL       = ("https://www2.census.gov/geo/docs/maps-data/data/rel2020/"
                               "tract/tab20_tract20_tract10_natl.txt")
 ACS_REFERENCE_PATH         = os.path.join("data", "reference", "acs_income_reference.csv")
 
-# --- primary inputs this file VALIDATES and READS but never writes ---
-SQ1_TABLE_ROOT   = os.path.join("output", "tables", "sq1")
-PRIMARY_DIR      = os.path.join(SQ1_TABLE_ROOT, "primary")
-ROBUSTNESS_DIR   = os.path.join(SQ1_TABLE_ROOT, "robustness")
-ROB_MANIFEST     = os.path.join(SQ1_TABLE_ROOT, "sq1_robustness_manifest.json")
-LOG_PATH         = os.path.join("output", "logs", "sq1_robustness.log")
+
+def fiar_tract_filename(year: int) -> str:
+    """The tract file this battery reads, for the resolved basis. Written by 09."""
+    return core.FIAR_TRACT_FILENAME_TMPL.format(basis=BASIS.basis, year=year)
+
+
+def unmatched_tracts_filename() -> str:
+    """07's unmatched-tract log for the resolved basis (read by ROB4)."""
+    return core.UNMATCHED_TRACTS_FILENAME_TMPL.format(basis=BASIS.basis)
+
+
+def acs_raw_income_filename(year: int) -> str:
+    """The raw pre-06 ACS parquet for the resolved basis, used by 07's vintage
+    rescue inside _rebuild_sample()."""
+    return BASIS.raw_filename_tmpl.format(year=year)
 
 PRIMARY_AUDIT       = "01_sample_and_rr2_audit.csv"
 PRIMARY_DISTRIB     = f"02_fiar_distribution_{PRIMARY_YEAR}.csv"
@@ -258,13 +275,14 @@ def load_and_validate_primary(base_dir: str) -> dict[str, object]:
     modified. Missing or malformed primary input is a hard failure: a robustness
     battery with nothing to compare against has no meaning.
     """
-    primary_dir = os.path.join(base_dir, PRIMARY_DIR)
+    primary_dir = os.path.join(base_dir, PATHS.primary_dir)
     missing = [f for f in REQUIRED_PRIMARY
                if not os.path.exists(os.path.join(primary_dir, f))]
     if missing:
         raise FileNotFoundError(
-            f"Missing primary SQ1 output(s) {missing} in {PRIMARY_DIR}. "
-            "Run `python src/09_SQ1_B19013.py` before this script.")
+            f"Missing primary SQ1 output(s) {missing} in {PATHS.primary_dir}. "
+            f"Run `python src/09_SQ1_national.py --income-basis {BASIS.basis}` "
+            "before this script.")
 
     tables = {name: pd.read_csv(os.path.join(primary_dir, name)) for name in REQUIRED_PRIMARY}
     hashes = {name: core.sha256_file(os.path.join(primary_dir, name)) for name in REQUIRED_PRIMARY}
@@ -309,7 +327,7 @@ def assert_counting_unit_matches_config(df_fiar_by_year: dict[int, pd.DataFrame]
         if "counting_unit" not in df.columns:
             raise ValueError(
                 f"fiar_tract_{year}.parquet carries no counting_unit column: it was "
-                "produced by a pre-correction 09_SQ1_B19013.py. Re-run 07 and 09 "
+                "produced by a pre-correction 09_SQ1_national.py. Re-run 07 and 09 "
                 "before this battery, so the counting unit of the primary sample is "
                 "recorded rather than assumed.")
         found = set(df["counting_unit"].dropna().unique())
@@ -323,6 +341,49 @@ def assert_counting_unit_matches_config(df_fiar_by_year: dict[int, pd.DataFrame]
                 "Re-run 07 and 09 under the current config; a robustness result must "
                 "never be compared against a primary result counted differently.")
     return expected[PRIMARY_YEAR]
+
+
+def assert_primary_manifest_basis(base_dir: str) -> None:
+    """
+    Fail loudly unless the primary run this battery compares against was itself
+    executed on the income basis this run was invoked with.
+
+    Two independent things are checked, because either alone can be satisfied by
+    accident: the `income_basis` column of every fiar_tract file (checked by
+    core.assert_frame_basis in main), and the basis recorded in the primary
+    manifest — i.e. what 09 SAYS it did, against what the data SHOWS it did.
+
+    The failure this prevents is silent and plausible-looking: every robustness
+    estimate would be recomputed on one denominator and compared against a
+    primary estimate built on another, and every "relative difference" in r06
+    would measure the denominator rather than the assumption under test.
+
+    A manifest without an `income_basis` block is a pre-refactor manifest and is
+    also a hard failure — an unrecorded basis cannot be checked, and this
+    battery may not assume one.
+    """
+    manifest_path = os.path.join(base_dir, PATHS.primary_manifest)
+    if not os.path.exists(manifest_path):
+        raise FileNotFoundError(
+            f"Missing primary manifest {PATHS.primary_manifest}. Run "
+            f"`python src/09_SQ1_national.py --income-basis {BASIS.basis}` first.")
+    with open(manifest_path, encoding="utf-8") as fh:
+        manifest = json.load(fh)
+
+    block = manifest.get("income_basis")
+    if not isinstance(block, dict) or "basis" not in block:
+        raise ValueError(
+            f"{PATHS.primary_manifest} records no income_basis block: it was written "
+            "by a pre-refactor 09. Re-run 09 so the denominator of the primary "
+            "analysis is recorded rather than assumed.")
+
+    recorded = str(block["basis"])
+    if recorded != BASIS.basis:
+        raise ValueError(
+            f"INCOME-BASIS MISMATCH: the primary tree at {PATHS.primary_dir} was "
+            f"produced on basis {recorded!r}, but this robustness run was invoked "
+            f"with --income-basis {BASIS.basis!r}. Refusing to compare a robustness "
+            "estimate against a primary estimate built on a different denominator.")
 
 
 def assert_primary_unchanged(primary: dict[str, object]) -> None:
@@ -343,9 +404,9 @@ def assert_robustness_only(written: list[str]) -> None:
     """Every path this run wrote must sit under the robustness directory (plus
     the robustness manifest and log). Fails loudly otherwise."""
     allowed_prefixes = (
-        ROBUSTNESS_DIR.replace(os.sep, "/"),
-        ROB_MANIFEST.replace(os.sep, "/"),
-        LOG_PATH.replace(os.sep, "/"),
+        PATHS.robustness_dir.replace(os.sep, "/"),
+        PATHS.robustness_manifest.replace(os.sep, "/"),
+        PATHS.robustness_log.replace(os.sep, "/"),
     )
     stray = [p for p in written if not p.startswith(allowed_prefixes)]
     if stray:
@@ -571,8 +632,8 @@ def run_rob2_no_contents(
         # The denominator column is read under its ACS name and renamed, so the
         # FIAR formula below is the one canonical implementation for every basis.
         acs = pd.read_parquet(os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=year)),
-                              columns=["fips11", INCOME_ACS_COLUMN])
-        acs = acs.rename(columns={INCOME_ACS_COLUMN: "median_hh_income"})
+                              columns=["fips11", BASIS.acs_column])
+        acs = acs.rename(columns={BASIS.acs_column: "median_hh_income"})
         acs = acs[acs["median_hh_income"].notna()]
         acs["fips11"] = acs["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
         df_sub = df_sub.merge(acs, on="fips11", how="inner")
@@ -668,10 +729,10 @@ def _rebuild_sample(
             df_matched, _ = _MATCH.match_acs(
                 df_tract,
                 os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=year)),
-                os.path.join(raw_dir, ACS_RAW_INCOME_TMPL.format(year=year)),
+                os.path.join(raw_dir, acs_raw_income_filename(year)),
                 year, attrition, crosswalk,
-                income_col=INCOME_ACS_COLUMN,
-                rescue_from_brackets=INCOME_RESCUE_FROM_BRACKETS,
+                income_col=BASIS.acs_column,
+                rescue_from_brackets=BASIS.rescue_from_brackets,
             )
             out[year] = core.compute_fiar_ratios(df_matched)
     return out
@@ -803,11 +864,11 @@ def run_rob4_vintage_crosswalk(
     Returns (per-year summary, per-tract diagnostic, warnings).
     """
     warnings: list[str] = []
-    unmatched_path = os.path.join(proc_dir, UNMATCHED_TRACTS_FILENAME)
+    unmatched_path = os.path.join(proc_dir, unmatched_tracts_filename())
     crosswalk_path = os.path.join(raw_dir, CROSSWALK_FILENAME)
 
     if not os.path.exists(unmatched_path):
-        warnings.append(f"ROB4 SKIPPED: {UNMATCHED_TRACTS_FILENAME} absent (run 07 first).")
+        warnings.append(f"ROB4 SKIPPED: {unmatched_tracts_filename()} absent (run 07 first).")
         return pd.DataFrame(), pd.DataFrame(), warnings
     if not os.path.exists(crosswalk_path):
         warnings.append(
@@ -1250,7 +1311,7 @@ def report_validation(primary: dict[str, object]) -> None:
     print("\n1. Primary inputs validated")
     hashes: dict[str, str] = primary["hashes"]                   # type: ignore[assignment]
     for name, digest in hashes.items():
-        print(f"   OK  {PRIMARY_DIR.replace(os.sep, '/')}/{name}  sha256 {digest[:16]}...")
+        print(f"   OK  {PATHS.primary_dir.replace(os.sep, '/')}/{name}  sha256 {digest[:16]}...")
     h1: pd.DataFrame = primary["tables"][PRIMARY_H1]             # type: ignore[index]
     print(f"\n   Primary H1 verdict (owned by 09, not re-decided here): "
           f"{h1.iloc[0]['overall_h1_verdict']}")
@@ -1293,7 +1354,7 @@ def report_outputs(written: list[str], manifest_path: str, runtime: float) -> No
     for p in written:
         print(f"   {p}")
     print(f"\n   Manifest : {manifest_path}")
-    print(f"   Log      : {LOG_PATH.replace(os.sep, '/')}")
+    print(f"   Log      : {PATHS.robustness_log.replace(os.sep, '/')}")
     print(f"   Runtime  : {runtime:.1f}s")
 
 
@@ -1337,7 +1398,7 @@ def remove_stale_robustness_outputs(base_dir: str, warnings: list[str]) -> None:
         if os.path.exists(path):
             os.remove(path)
             warnings.append(f"removed stale output data/processed/{name} "
-                            f"(superseded by {ROBUSTNESS_DIR.replace(os.sep, '/')}/{replacement})")
+                            f"(superseded by {PATHS.robustness_dir.replace(os.sep, '/')}/{replacement})")
 
 
 def write_table(df: pd.DataFrame, directory: str, filename: str,
@@ -1355,7 +1416,7 @@ def write_manifest(
     outputs: list[str], warnings: list[str], runtime_s: float,
     df_summary: pd.DataFrame,
 ) -> str:
-    path = os.path.join(base_dir, ROB_MANIFEST)
+    path = os.path.join(base_dir, PATHS.robustness_manifest)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     h1: pd.DataFrame = primary["tables"][PRIMARY_H1]             # type: ignore[index]
     manifest = {
@@ -1365,8 +1426,23 @@ def write_manifest(
         "runtime_seconds": runtime_s,
         "environment": core.environment_info(),
         "git": core.git_state(base_dir),
+        # WHICH DENOMINATOR every estimate in this battery was built on. Checked
+        # against the primary manifest's own block before any check runs, so a
+        # battery can never be compared against a primary tree built on another
+        # basis (assert_primary_manifest_basis).
+        "income_basis": {
+            "basis": BASIS.basis,
+            "acs_table": BASIS.acs_table,
+            "acs_variable": BASIS.acs_variable,
+            "acs_column": BASIS.acs_column,
+            "universe": BASIS.universe,
+            "description": BASIS.description,
+            "vintage_rescue_from_brackets": BASIS.rescue_from_brackets,
+            "income_basis_column_value": BASIS.income_basis_value,
+            "defined_in": "07_ACSNFIPMatch.INCOME_DEFINITIONS",
+        },
         "depends_on_primary": {
-            "directory": PRIMARY_DIR.replace(os.sep, "/"),
+            "directory": PATHS.primary_dir.replace(os.sep, "/"),
             "sha256": primary["hashes"],
             "primary_h1_verdict": str(h1.iloc[0]["overall_h1_verdict"]),
             "note": ("read-only. This run states no H1 verdict of its own and "
@@ -1431,7 +1507,7 @@ def main(report_mode: str = "summary") -> None:
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(base_dir, PROCESSED_DATA_DIR)
     raw_dir  = os.path.join(base_dir, RAW_DATA_DIR)
-    rob_dir  = os.path.join(base_dir, ROBUSTNESS_DIR)
+    rob_dir  = os.path.join(base_dir, PATHS.robustness_dir)
     nfip_path = os.path.join(proc_dir, NFIP_ANALYSIS_FILENAME)
 
     written: list[str] = []
@@ -1441,16 +1517,21 @@ def main(report_mode: str = "summary") -> None:
 
     df_fiar_by_year: dict[int, pd.DataFrame] = {}
     for year in YEARS:
-        path = os.path.join(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=year))
+        path = os.path.join(proc_dir, fiar_tract_filename(year))
         if not os.path.exists(path):
-            raise FileNotFoundError(f"Missing {path}; run 09_SQ1_B19013.py first.")
+            raise FileNotFoundError(
+                f"Missing {path}; run "
+                f"`python src/09_SQ1_national.py --income-basis {BASIS.basis}` first.")
         df = pd.read_parquet(path)
         core.validate_fiar_frame(df, f"fiar_tract_{year}")
+        core.assert_frame_basis(df, BASIS, f"fiar_tract_{BASIS.basis}_{year}")
         df_fiar_by_year[year] = df
 
     # Before any check runs: the primary frames on disk and the re-aggregations
-    # this battery is about to perform must count the same thing.
+    # this battery is about to perform must count the same thing, and must be
+    # built on the same income denominator.
     assert_counting_unit_matches_config(df_fiar_by_year)
+    assert_primary_manifest_basis(base_dir)
 
     df_reference = load_acs_reference(base_dir)
 
@@ -1480,8 +1561,8 @@ def main(report_mode: str = "summary") -> None:
     assert_robustness_only(written)
 
     input_paths = [nfip_path, os.path.join(base_dir, ACS_REFERENCE_PATH),
-                   os.path.join(proc_dir, UNMATCHED_TRACTS_FILENAME)] + [
-        os.path.join(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=y)) for y in YEARS]
+                   os.path.join(proc_dir, unmatched_tracts_filename())] + [
+        os.path.join(proc_dir, fiar_tract_filename(y)) for y in YEARS]
     inputs = {core.project_relative(p, base_dir): core.sha256_file(p)
               for p in input_paths if os.path.exists(p)}
     manifest_path = write_manifest(base_dir, primary, inputs, written, warnings,
@@ -1503,10 +1584,18 @@ def main(report_mode: str = "summary") -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=ANALYSIS_NAME)
     parser.add_argument("--report-mode", choices=REPORT_MODES, default="summary")
+    parser.add_argument("--income-basis", choices=INCOME_BASIS_CHOICES,
+                        default=DEFAULT_INCOME_BASIS,
+                        help="which ACS median the FIAR denominator is. Must match the "
+                             "basis the primary tree was produced on; the run refuses "
+                             "to start otherwise.")
     args = parser.parse_args()
 
+    # Resolved BEFORE the log is opened: the log path is basis-dependent.
+    set_income_basis(args.income_basis)
+
     _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    _tee = _Tee(sys.stdout, os.path.join(_base, LOG_PATH))
+    _tee = _Tee(sys.stdout, os.path.join(_base, PATHS.robustness_log))
     _orig = sys.stdout
     sys.stdout = _tee                                            # type: ignore[assignment]
     try:

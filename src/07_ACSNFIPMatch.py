@@ -10,10 +10,10 @@ matched premium+income tract file; the FIAR ratios are NOT computed here.
 Split out of the old monolithic 07_fiar.py during the SQ1–SQ4 restructure. What
 moved on:
   * the FIAR CALCULATION (FIAR_median/FIAR_mean/FIAR_k) + national distribution /
-    dispersion / H1 benchmark                          → 09_SQ1_B19013.py
+    dispersion / H1 benchmark                          → 09_SQ1_national.py
     (09 reads this file, computes the ratios, and writes the SHARED
     fiar_tract_{YEAR}.parquet that the other subquestions consume)
-  * SQ1 robustness (income vintage, building-only, min-policies) → 09b_SQ1_robustness_B19013.py
+  * SQ1 robustness (income vintage, building-only, min-policies) → 09b_SQ1_robustness.py
   * FL/AZ rank tests (H2)                              → the FL/AZ subquestion
   * the FEMA NRI flood index                           → 08_NRI.py
 
@@ -39,7 +39,7 @@ OUTPUT  (one complete set per INCOME BASIS — see INCOME DEFINITIONS below)
                                                 and a counting_unit column
                                                 stating what one counted record
                                                 is — NO FIAR ratios
-                                                (09_SQ1_B19013.py adds those)
+                                                (09_SQ1_national.py adds those)
   data/processed/fiar_unmatched_tracts_{BASIS}.csv
                                                 every dropped tract, labelled by
                                                 cause (territory / CT reorg /
@@ -66,7 +66,7 @@ units) is deliberately NOT among the definitions: 05_acs_quality_check.py
 CHECK 8 measured it as an EXACT duplicate of B19013_001 in every tract, so a
 FIAR built on it would reproduce the B19013 numbers to the dollar.
 
-FIAR INDICATORS (computed downstream in 09_SQ1_B19013.py from these files)
+FIAR INDICATORS (computed downstream in 09_SQ1_national.py from these files)
 ----------------------------------------------------------------------------
   FIAR_median  = median_premium / median_hh_income  — CBO (2017) analog
   FIAR_mean    = mean_premium   / median_hh_income  — Choi et al. (2024) analog
@@ -75,7 +75,7 @@ FIAR INDICATORS (computed downstream in 09_SQ1_B19013.py from these files)
 In every matched file the denominator column is called median_hh_income
 regardless of which ACS variable it was read from — the income_basis column
 records which one that was. Keeping the column NAME fixed is what lets
-09_SQ1_B19013.py compute the ratios through the one canonical
+09_SQ1_national.py compute the ratios through the one canonical
 sq1_core.compute_fiar_ratios() for every basis, instead of growing a parallel
 formula per variable. FIAR_k is income-basis-independent: its denominators are
 B19001 bracket midpoints, not the tract median.
@@ -184,8 +184,8 @@ FIPS_TO_STATE_ABBR: dict[str, str] = {
 # household-count columns accompany each matched tract for two downstream uses:
 # the vintage crosswalk rescue re-derives a combined median from the bracket
 # distribution (here), and the FIAR calculation builds FIAR_k from them
-# (09_SQ1_B19013.py). The bracket->dollar midpoints and the FIAR_k columns
-# themselves live WITH the FIAR calculation in 09_SQ1_B19013.py, not here.
+# (09_SQ1_national.py). The bracket->dollar midpoints and the FIAR_k columns
+# themselves live WITH the FIAR calculation in 09_SQ1_national.py, not here.
 B19001_COLS: list[str] = [
     "hh_lt10k", "hh_10k_15k", "hh_15k_20k", "hh_20k_25k", "hh_25k_30k",
     "hh_30k_35k", "hh_35k_40k", "hh_40k_45k", "hh_45k_50k", "hh_50k_60k",
@@ -218,10 +218,23 @@ B19001_COLS: list[str] = [
 #                  area-weighted average of its successors' medians — a biased
 #                  estimator (the median is not linear), which is why the
 #                  rescued tracts are counted and printed separately.
+# acs_table        the ACS table id the variable belongs to
+# universe         WHOSE income the median describes. Carried because the FIAR
+#                  denominator's universe is what a reader needs in order to
+#                  know what a ratio built on it means: an owner-occupied median
+#                  is a median over a different (and richer) population than an
+#                  all-household median, so the two ratios are not two estimates
+#                  of one quantity.
+#
+# This dict is the SINGLE SOURCE OF TRUTH for what an income basis is.
+# 09_SQ1_national.py and 09b_SQ1_robustness.py read it through
+# sq1_core.basis_spec() rather than restating any of these fields.
 INCOME_DEFINITIONS: dict[str, dict[str, object]] = {
     "B19013": {
         "acs_column":           "median_hh_income",
         "acs_variable":         "B19013_001E",
+        "acs_table":            "B19013",
+        "universe":             "households (all occupied housing units)",
         "description":          "median household income, all households",
         "raw_filename":         "acs_B19013_{year}.parquet",
         "rescue_from_brackets": True,
@@ -229,6 +242,8 @@ INCOME_DEFINITIONS: dict[str, dict[str, object]] = {
     "B25119_owner": {
         "acs_column":           "median_hh_income_owner",
         "acs_variable":         "B25119_002E",
+        "acs_table":            "B25119",
+        "universe":             "owner-occupied housing units",
         "description":          "median household income, owner-occupied units",
         "raw_filename":         "acs_B25119_{year}.parquet",
         "rescue_from_brackets": False,
@@ -246,7 +261,7 @@ NFIP_ANALYSIS_FILENAME = "nfip_sfh_analysis.parquet"
 ACS_ANALYSIS_FILENAME_TMPL = "acs_analysis_{year}.parquet"
 # The matched tract file this stage produces, one per income basis per year:
 # NFIP premium stats + ACS income + B19001 brackets, but NO FIAR ratios (those
-# are computed in 09_SQ1_B19013.py, which reads these files and writes the
+# are computed in 09_SQ1_national.py, which reads these files and writes the
 # shared fiar_tract_{basis}_{year}.parquet).
 MATCHED_TRACT_FILENAME_TMPL = "matched_tract_{basis}_{year}.parquet"
 FIAR_UNMATCHED_FILENAME_TMPL = "fiar_unmatched_tracts_{basis}.csv"
@@ -375,7 +390,7 @@ def print_attrition_report(
 # THE IN-FORCE DEFINITION  (one function, three call sites)
 # =============================================================
 # Before this existed the condition was spelled out by hand here and twice more
-# in 09_SQ1_B19013.py. Three copies of a definition are three things that can
+# in 09_SQ1_national.py. Three copies of a definition are three things that can
 # drift apart, and the counting-unit correction had to change all of them at
 # once. Everything that asks "is this record in force in year Y" now asks here.
 
@@ -402,7 +417,7 @@ def in_force_predicate(year: int, alias: str = "") -> str:
         Analysis year.
     alias : str
         Table alias to prefix every column with, for queries that join (the
-        aliased query in 09_SQ1_B19013.policy_level_premium_and_coverage uses
+        aliased query in 09_SQ1_national.policy_level_premium_and_coverage uses
         "p"). Empty string means unaliased columns.
 
     Returns
@@ -484,7 +499,7 @@ def aggregate_year(
     building_only : bool
         If True, restrict to policies where totalContentsInsuranceCoverage == 0
         (building-only policies; contents coverage not purchased). Used by the
-        SQ1 building-only robustness (09b_SQ1_robustness_B19013.py), which re-runs
+        SQ1 building-only robustness (09b_SQ1_robustness.py), which re-runs
         Steps A–D on that subsample.
 
     Returns
@@ -787,7 +802,7 @@ def _interpolate_median_from_b19001(counts: dict[str, float]) -> float:
 
     The open upper bracket ($200k+) uses $300,000 as the implied upper bound
     (consistent with the $200k+ bracket midpoint of $250,000 used for FIAR_k in
-    09_SQ1_B19013.py).
+    09_SQ1_national.py).
     Returns NaN if total count ≤ 0 or the median bracket has zero count.
     """
     brackets: list[tuple[str, float, float]] = [
@@ -960,7 +975,7 @@ def match_acs(
     Step D: inner-join the tract aggregate with the ACS analysis file, applying
     the vintage crosswalk rescue. Returns the MATCHED tract file (NFIP premium
     stats + ACS median income + B19001 brackets); the FIAR ratios are NOT
-    computed here — 09_SQ1_B19013.py reads this file and computes them.
+    computed here — 09_SQ1_national.py reads this file and computes them.
 
     *income_col* names the ACS column to use as the FIAR denominator. It is
     RENAMED to median_hh_income immediately after loading, so everything below
@@ -1128,7 +1143,7 @@ def match_acs(
 
     # NOTE: the FIAR ratios (FIAR_median, FIAR_mean, the 16 FIAR_k) are NOT
     # computed here. df now carries median/mean premium and median_hh_income +
-    # B19001 brackets; 09_SQ1_B19013.py reads this matched file and computes
+    # B19001 brackets; 09_SQ1_national.py reads this matched file and computes
     # the ratios there (that is the SQ1 FIAR calculation).
     return df, df_unmatched
 
@@ -1139,7 +1154,7 @@ def match_acs(
 
 def _reorder_output(df: pd.DataFrame) -> pd.DataFrame:
     """Enforce canonical column order for the matched tract output parquet.
-    No FIAR columns here — those are added downstream by 09_SQ1_B19013.py."""
+    No FIAR columns here — those are added downstream by 09_SQ1_national.py."""
     static_cols = [
         "fips11", "state_fips", "propertyState", "analysis_year",
         "n_policies", "mean_premium", "median_premium", "share_with_contents",
@@ -1160,7 +1175,7 @@ def main() -> None:
     """
     Entry point: run Steps A–D for all years and write one output set per income
     basis — matched_tract_{BASIS}_{YEAR}.parquet plus the unmatched-tract
-    classification and per-year sample counts. 09_SQ1_B19013.py reads the
+    classification and per-year sample counts. 09_SQ1_national.py reads the
     matched files and computes FIAR; no FIAR happens here.
 
     Steps A+B (in-force aggregation) and Step C (minimum-policies filter) are
@@ -1249,7 +1264,7 @@ def main() -> None:
         # above are income-independent, so every basis starts from the same
         # df_tract and the same Step C attrition entry — copied per basis so
         # the reports do not accumulate across bases. FIAR ratios are computed
-        # downstream in 09_SQ1_B19013.py from the files written here.
+        # downstream in 09_SQ1_national.py from the files written here.
         # ------------------------------------------------------------------
         acs_path       = os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=year))
         crosswalk_path = os.path.join(raw_dir, CROSSWALK_FILENAME)
@@ -1308,7 +1323,7 @@ def main() -> None:
 
             # --------------------------------------------------------------
             # Save the matched tract file (shared upstream artifact; FIAR
-            # ratios are added by 09_SQ1_B19013.py).
+            # ratios are added by 09_SQ1_national.py).
             # --------------------------------------------------------------
             filename    = MATCHED_TRACT_FILENAME_TMPL.format(basis=basis, year=year)
             df_out      = _reorder_output(df_matched)

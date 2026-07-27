@@ -11,7 +11,7 @@ SUPPLEMENTARY. APPENDIX-ONLY. This file answers exactly one question:
     1% value reported by Choi et al. (2024)?
 
 It does NOT state, restate, qualify, downgrade or contradict the H1 verdict.
-The H1 verdict is owned by 09_SQ1_B19013.py and rests on the CBO (2017)
+The H1 verdict is owned by 09_SQ1_national.py and rests on the CBO (2017)
 benchmark alone. Nothing computed here can reach it: this script never writes a
 primary output, and 09 never reads an appendix output.
 
@@ -95,8 +95,8 @@ OUTPUT  (appendix directory ONLY)
 RUN ORDER
 ---------
   python src/07_ACSNFIPMatch.py
-  python src/09_SQ1_B19013.py        (must succeed first)
-  python src/09b_SQ1_robustness_B19013.py     (for section D; the run degrades
+  python src/09_SQ1_national.py        (must succeed first)
+  python src/09b_SQ1_robustness.py     (for section D; the run degrades
                                         gracefully and says so if absent)
   python src/09d_benchmarkappendix.py  [--report-mode summary|full|debug]
 """
@@ -313,7 +313,7 @@ def load_tract_year(proc_dir: str, year: int,
     path = os.path.join(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=year))
     if not os.path.exists(path):
         raise FileNotFoundError(
-            f"Missing required input {path}. Run `python src/09_SQ1_B19013.py` "
+            f"Missing required input {path}. Run `python src/09_SQ1_national.py` "
             "before this appendix.")
 
     df = pd.read_parquet(path)
@@ -422,7 +422,7 @@ def load_primary(base_dir: str) -> dict[str, object]:
     if missing:
         raise FileNotFoundError(
             f"Missing primary SQ1 output(s) {missing} in {PRIMARY_DIR}. "
-            "Run `python src/09_SQ1_B19013.py` before this appendix.")
+            "Run `python src/09_SQ1_national.py` before this appendix.")
 
     tables = {n: pd.read_csv(os.path.join(primary_dir, n)) for n in REQUIRED_PRIMARY}
     hashes = {os.path.join(PRIMARY_DIR, n).replace(os.sep, "/"):
@@ -434,7 +434,7 @@ def load_primary(base_dir: str) -> dict[str, object]:
             f"{PRIMARY_BENCHMARK} still carries a Choi row. That comparison is "
             "appendix-only as of 2026-07-27; a stale thesis-facing Choi row in the "
             "primary benchmark table would present it as a co-equal test of H1. "
-            "Re-run `python src/09_SQ1_B19013.py`.")
+            "Re-run `python src/09_SQ1_national.py`.")
     return {"tables": tables, "hashes": hashes, "dir": primary_dir}
 
 
@@ -453,7 +453,7 @@ def load_robustness(base_dir: str, warnings: list[str]) -> dict[str, object]:
             warnings.append(
                 f"{name} absent from {ROBUSTNESS_DIR.replace(os.sep, '/')}; the "
                 "corresponding appendix robustness row is omitted. Run "
-                "`python src/09b_SQ1_robustness_B19013.py` for the full appendix.")
+                "`python src/09b_SQ1_robustness.py` for the full appendix.")
             continue
         df = pd.read_csv(path)
         needed = {"robustness_id", "year",
@@ -1159,7 +1159,7 @@ def report(
     print("\n   Relative to the primary descriptive burden finding, this measure is")
     print(f"   {conclusion['relation_to_primary_finding']} it.")
     print("   This appendix states NO H1 verdict. The H1 verdict is owned by")
-    print("   09_SQ1_B19013.py and rests on the CBO (2017) comparison alone.")
+    print("   09_SQ1_national.py and rests on the CBO (2017) comparison alone.")
 
     print("\n7. Outputs")
     for path in written:

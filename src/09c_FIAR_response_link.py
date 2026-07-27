@@ -3,10 +3,10 @@
 ============================================================================
 WHY THIS IS ITS OWN FILE
 ------------------------
-This analysis used to live inside 09_SQ1_B19013.py and dominated its console
+This analysis used to live inside 09_SQ1_national.py and dominated its console
 output. It does not answer SQ1's distribution-and-benchmark question, so it was
 separated on 2026-07-27. It is NOT a robustness check, so it did not go to
-09b_SQ1_robustness_B19013.py either.
+09b_SQ1_robustness.py either.
 
 It remains an SQ1-owned analysis: it establishes the FIRST-ORDER behavioural
 premise that 10_SQ2_threshold.py's kink test presupposes — does each coverage
@@ -18,13 +18,13 @@ national retained sample; no state subsample is built, reported or written here.
 State-level cuts are SQ3's question and live in 11_SQ3_statecomparison.py.
 
 The estimator, its outputs and their schemas are UNCHANGED from the version that
-lived in 09_SQ1_B19013.py, so 13_figures.py and 11_SQ3_statecomparison.py
+lived in 09_SQ1_national.py, so 13_figures.py and 11_SQ3_statecomparison.py
 (which reuses run_dose_response for its own state-level analysis) keep working
 untouched.
 
 INPUT
 -----
-  data/processed/fiar_tract_B19013_{YEAR}.parquet   (09_SQ1_B19013.py)
+  data/processed/fiar_tract_B19013_{YEAR}.parquet   (09_SQ1_national.py)
   data/processed/nfip_sfh_analysis.parquet   (03_nfip_filters_applied.py)
 
 OUTPUT
@@ -35,7 +35,7 @@ OUTPUT
 RUN ORDER
 ---------
   python src/07_ACSNFIPMatch.py
-  python src/09_SQ1_B19013.py       (writes fiar_tract_{YEAR}.parquet)
+  python src/09_SQ1_national.py       (writes fiar_tract_{YEAR}.parquet)
   python src/09c_FIAR_response_link.py
 """
 
@@ -742,7 +742,7 @@ def main() -> None:
         path = os.path.join(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=year))
         if not os.path.exists(path):
             raise FileNotFoundError(
-                f"Missing {path}. Run 09_SQ1_B19013.py before 09c_FIAR_response_link.py.")
+                f"Missing {path}. Run 09_SQ1_national.py before 09c_FIAR_response_link.py.")
 
     run_dose_response(proc_dir)
     print("\nScript finished.")
