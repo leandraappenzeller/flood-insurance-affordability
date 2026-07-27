@@ -245,20 +245,11 @@ def weighted_ols_slope(x: np.ndarray, y: np.ndarray, w: np.ndarray) -> float:
     return float(cov_xy / var_x)
 
 
-def spearman_rho(x: np.ndarray, y: np.ndarray) -> float:
-    """
-    Spearman rank correlation = Pearson correlation of the ranks. Implemented via
-    pandas rank() (average ties) to avoid a scipy dependency, consistent with the
-    rest of this repo (see 11_SQ3_statecomparison.py::test_state_rank_eal_correlation).
-    """
-    valid = np.isfinite(x) & np.isfinite(y)
-    if valid.sum() < 3:
-        return float("nan")
-    rx = pd.Series(x[valid]).rank().to_numpy()
-    ry = pd.Series(y[valid]).rank().to_numpy()
-    if rx.std() == 0 or ry.std() == 0:
-        return float("nan")
-    return float(np.corrcoef(rx, ry)[0, 1])
+# Spearman rank correlation. THE canonical implementation now lives in
+# sq1_core, so that this file and 09e_income_basis_comparison.py cannot drift
+# into two rank correlations differing in their tie handling. Aliased rather
+# than wrapped, exactly as policy_weighted_quantiles is above.
+spearman_rho = _core.spearman_rho
 
 
 def spearman_permutation_pvalue(

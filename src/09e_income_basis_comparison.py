@@ -1,0 +1,664 @@
+"""
+09E_INCOME_BASIS_COMPARISON.PY — what changes when the FIAR denominator changes
+============================================================================
+PURPOSE
+-------
+Compare the FIAR distribution built on the ALL-HOUSEHOLD median income
+(B19013_001E) with the one built on the OWNER-OCCUPIED median (B25119_002E), and
+report how much of the difference is the denominator and how much is the way
+retired tract codes had their income imputed.
+
+WHAT THIS FILE ANSWERS — and what it explicitly does NOT
+--------------------------------------------------------
+It answers: how far apart are the two bases, on which tracts, and how much of
+that gap survives once the confounded tracts are removed.
+
+It states NO hypothesis verdict. H1 is decided by 09_SQ1_national.py on whichever
+basis the thesis reports, and nothing here may be read as a second verdict, as
+evidence that one denominator is preferable, or as a robustness check of H1. This
+file is a DIAGNOSTIC: it writes only to <tree>/diagnostics/ and produces no
+primary table.
+
+THE CONFOUND THIS FILE EXISTS TO SEPARATE
+-----------------------------------------
+The two editions of the analysis were once described as differing "only in the
+income basis", so that "any difference between their results is attributable to
+the DENOMINATOR alone and to nothing else". That was FALSE. They differ in TWO
+things:
+
+  1. THE DENOMINATOR. All-household median income vs owner-occupied median
+     income. These are medians over different populations, so the two ratios are
+     not two estimates of one quantity.
+
+  2. THE VINTAGE-RESCUE ESTIMATOR. Retired 2010-vintage tract codes have their
+     income imputed from their 2020 successors. For B19013 that imputation
+     interpolates the combined B19001 bracket distribution, which estimates the
+     all-household median and nothing else. No owner-occupied income bracket
+     table is pulled, so B25119_owner instead falls back to an AREA-WEIGHTED
+     AVERAGE of its successors' medians — a biased estimator, because the median
+     is not linear. 07_ACSNFIPMatch.py says so in its own docstring.
+
+The asymmetry is retained deliberately (the alternative is to drop the rescued
+tracts from the analysis entirely, which costs sample). It is handled here by
+reporting the comparison TWICE:
+
+  row_kind = "all_common_tracts"   every tract in both files. This is the
+                                   comparison as it is actually available, and
+                                   it is CONFOUNDED by the rescue estimator.
+  row_kind = "both_unrescued"      only tracts whose income was read directly
+                                   from ACS in BOTH files. Here the rescue
+                                   estimator is identical (it did not run), so
+                                   the difference ISOLATES the denominator.
+
+TWO READING TRAPS, stated in the output itself because they are easy to fall into
+---------------------------------------------------------------------------------
+  1. The median of the per-tract income ratio f = income_B25119_owner /
+     income_B19013 is NOT the factor by which the FIAR median shifts. The median
+     of a ratio is not the ratio of medians, and the two are reported as separate,
+     separately-labelled quantities (`median_income_ratio_f` and
+     `fiar_median_ratio`). They generally disagree, and the disagreement is a
+     property of the distribution, not an error.
+  2. (all_common_tracts − both_unrescued) is the MAGNITUDE OF THE RESCUE
+     CONFOUND. It is not a second, additional denominator effect, and adding it
+     to the denominator effect double-counts.
+
+INFERENCE
+---------
+95% percentile confidence intervals from the same county-block bootstrap the
+primary analysis uses (sq1_core.county_block_bootstrap), the same N_BOOT and the
+same seed. Both bases' medians and their difference come from ONE shared
+resample per row, so the three intervals are mutually coherent: a replicate that
+drew a county into the B19013 median drew it into the B25119 median too, which
+is what makes the interval on the DIFFERENCE meaningful rather than a comparison
+of two independent intervals.
+
+The two bases are computed on the SAME tract set within a row (an inner join on
+fips11), so a difference is never a difference of sample.
+
+INPUT
+-----
+  data/processed/fiar_tract_B19013_{YEAR}.parquet        (09_SQ1_national.py)
+  data/processed/fiar_tract_B25119_owner_{YEAR}.parquet  (09_SQ1_national.py)
+
+Both are required. This file computes no FIAR and rebuilds no sample; if either
+is missing it fails rather than producing a one-sided report.
+
+OUTPUT
+------
+  output/tables/sq1/diagnostics/
+      09e_income_basis_comparison.csv       one row per (year, row_kind)
+      09e_income_basis_excluded_tracts.csv  what row 2 leaves out, per basis
+  output/logs/sq1_income_basis_comparison.log
+
+RUN
+---
+  python src/09_SQ1_national.py --income-basis B19013        (must succeed first)
+  python src/09_SQ1_national.py --income-basis B25119_owner  (must succeed first)
+  python src/09e_income_basis_comparison.py  [--report-mode summary|full]
+
+THIS FILE MAY NEVER
+-------------------
+  * state or imply an H1 verdict, or that either basis is the correct one;
+  * write outside <tree>/diagnostics/ (asserted before the run ends);
+  * recompute a FIAR ratio, rebuild a sample, or read a raw NFIP/ACS file;
+  * report the median income ratio as the FIAR shift factor;
+  * present the rescue confound as a second denominator effect.
+"""
+
+# =============================================================
+# IMPORTS
+# =============================================================
+import argparse
+import importlib.util
+import json
+import os
+import sys
+import time
+from datetime import datetime, timezone
+
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+
+from config import YEARS, PROCESSED_DATA_DIR
+
+import numpy as np
+import pandas as pd
+
+_SRC_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def _load_sibling(filename: str, alias: str):
+    """Import a numbered sibling module by file path. Both siblings guard their
+    module-level code, so this runs no analysis, prints nothing and writes
+    nothing."""
+    spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC_DIR, filename))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)                                # type: ignore[union-attr]
+    return mod
+
+
+core   = _load_sibling("09_SQ1_core.py", "sq1_core")
+_MATCH = _load_sibling("07_ACSNFIPMatch.py", "_acsnfip_match")
+
+# =============================================================
+# CONSTANTS
+# =============================================================
+ANALYSIS_NAME: str = ("SQ1 diagnostic — income-basis comparison "
+                      "(all-household vs owner-occupied denominator)")
+
+# The two bases compared. REFERENCE is the denominator of the analysis every
+# downstream script reads; ALTERNATIVE is the one being inspected against it.
+REFERENCE_BASIS: str = "B19013"
+ALTERNATIVE_BASIS: str = "B25119_owner"
+
+# Inference settings — deliberately identical to 09's, so an interval here and an
+# interval there are the same construction.
+N_BOOT: int = 2_000
+RANDOM_SEED: int = 42
+BOOTSTRAP_UNIT: str = "county (complete 5-digit FIPS blocks)"
+MIN_VALID_DRAW_SHARE: float = 0.99
+CI_LEVEL: float = 95.0
+
+# The FIAR definition compared. FIAR_median only: it is the construction the
+# primary benchmark comparison uses, and reporting both definitions here would
+# invite reading this diagnostic as a distributional result in its own right.
+FIAR_DEF: str = core.FIAR_DEF_CBO
+
+ROW_ALL: str = "all_common_tracts"
+ROW_UNRESCUED: str = "both_unrescued"
+
+# Output tree. The diagnostics directory of the REFERENCE basis: this file
+# compares the two bases and belongs with the analysis it informs, not with
+# either basis's own results.
+PATHS: core.BasisPaths = core.basis_paths(REFERENCE_BASIS)
+OUT_COMPARISON = "09e_income_basis_comparison.csv"
+OUT_EXCLUDED   = "09e_income_basis_excluded_tracts.csv"
+OUT_MANIFEST   = os.path.join(PATHS.table_root, "sq1_income_basis_manifest.json")
+LOG_PATH       = os.path.join("output", "logs", "sq1_income_basis_comparison.log")
+
+REPORT_MODES = ("summary", "full")
+
+
+class _Tee:
+    """Duplicate stdout to the run log."""
+
+    def __init__(self, stream, path: str) -> None:
+        self._stream = stream
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        self._fh = open(path, "w", encoding="utf-8")
+
+    def write(self, data: str) -> int:
+        self._stream.write(data)
+        self._fh.write(data)
+        return len(data)
+
+    def flush(self) -> None:
+        self._stream.flush()
+        self._fh.flush()
+
+    def close(self) -> None:
+        self._fh.close()
+
+
+# =============================================================
+# COMPUTATION  (no printing, no file writing)
+# =============================================================
+
+def load_basis_year(proc_dir: str, basis: str, year: int) -> pd.DataFrame:
+    """One basis's tract file for one year, validated and checked against the
+    basis it claims to be. Never recomputes a FIAR ratio."""
+    path = os.path.join(
+        proc_dir, core.FIAR_TRACT_FILENAME_TMPL.format(basis=basis, year=year))
+    if not os.path.exists(path):
+        raise FileNotFoundError(
+            f"Missing {path}. Run `python src/09_SQ1_national.py "
+            f"--income-basis {basis}` before this comparison.")
+    df = pd.read_parquet(path)
+    label = f"fiar_tract_{basis}_{year}"
+    core.validate_fiar_frame(df, label)
+    core.assert_frame_basis(df, core.basis_spec(basis, _MATCH.INCOME_DEFINITIONS), label)
+    df["fips11"] = df["fips11"].astype(str).str.zfill(11)
+    return df
+
+
+def join_bases(df_ref: pd.DataFrame, df_alt: pd.DataFrame) -> pd.DataFrame:
+    """The tracts present in BOTH files, one row per tract, carrying each basis's
+    income and FIAR side by side.
+
+    An INNER join, so every comparison below is on a common tract set and a
+    difference can never be a difference of sample. How many tracts each basis
+    loses to the join is reported separately (build_excluded_table).
+    """
+    cols = ["fips11", "n_policies", "median_hh_income", FIAR_DEF,
+            "income_vintage_rescued"]
+    ref = df_ref[cols].rename(columns={
+        "median_hh_income": "income_ref", FIAR_DEF: "fiar_ref",
+        "income_vintage_rescued": "rescued_ref"})
+    alt = df_alt[cols].drop(columns=["n_policies"]).rename(columns={
+        "median_hh_income": "income_alt", FIAR_DEF: "fiar_alt",
+        "income_vintage_rescued": "rescued_alt"})
+    joined = ref.merge(alt, on="fips11", how="inner")
+    # f = alternative income / reference income, per tract.
+    joined["f"] = joined["income_alt"] / joined["income_ref"]
+    joined["either_rescued"] = joined["rescued_ref"] | joined["rescued_alt"]
+    return joined
+
+
+def _equal_weighted_median(values: np.ndarray) -> float:
+    """The same aggregate the benchmark comparison uses: the equally-weighted
+    median across tracts, via the one canonical weighted-quantile function."""
+    return core.weighted_quantiles(values, core.equal_weights(len(values)), [50])[0]
+
+
+def _paired_medians(ref: np.ndarray, alt: np.ndarray, idx: np.ndarray) -> tuple[float, float, float]:
+    """(reference median, alternative median, alternative − reference) on one
+    index set. Returned together so ONE bootstrap replicate serves all three and
+    the interval on the DIFFERENCE reflects the fact that both medians were
+    computed on the same drawn counties."""
+    m_ref = _equal_weighted_median(ref[idx])
+    m_alt = _equal_weighted_median(alt[idx])
+    return (m_ref, m_alt, m_alt - m_ref)
+
+
+def compare_one(
+    joined: pd.DataFrame,
+    year: int,
+    row_kind: str,
+    n_boot: int = N_BOOT,
+    seed: int = RANDOM_SEED,
+) -> dict[str, object]:
+    """
+    One comparison row: both bases' equal-weighted median FIAR on the same tract
+    set, their difference with a county-block interval, and the distribution of
+    the per-tract income ratio f.
+
+    Reports NO verdict and NO preference between the bases.
+    """
+    ref = joined["fiar_ref"].to_numpy(dtype=float)
+    alt = joined["fiar_alt"].to_numpy(dtype=float)
+    f   = joined["f"].to_numpy(dtype=float)
+    counties = core.county_codes(joined["fips11"])
+
+    m_ref, m_alt, diff = _paired_medians(ref, alt, np.arange(len(joined)))
+
+    boot = core.county_block_bootstrap(
+        counties, lambda idx: _paired_medians(ref, alt, idx), n_boot, seed)
+    n_valid = core.valid_draws(boot)
+    if n_valid < MIN_VALID_DRAW_SHARE * n_boot:
+        raise ValueError(
+            f"[{row_kind} {year}] only {n_valid:,}/{n_boot:,} bootstrap draws were "
+            f"finite (minimum {MIN_VALID_DRAW_SHARE:.0%}) — refusing to report an "
+            "interval.")
+    ci_ref  = core.percentile_ci(boot[:, 0], CI_LEVEL)
+    ci_alt  = core.percentile_ci(boot[:, 1], CI_LEVEL)
+    ci_diff = core.percentile_ci(boot[:, 2], CI_LEVEL)
+
+    f_p25, f_p50, f_p75 = core.weighted_quantiles(
+        f, core.equal_weights(len(f)), [25, 50, 75])
+
+    return {
+        "year": year,
+        "row_kind": row_kind,
+        "sample": (
+            "every tract present in both bases' tract files"
+            if row_kind == ROW_ALL else
+            "tracts whose income was read directly from ACS in BOTH bases "
+            "(income_vintage_rescued == False on both sides)"),
+        "isolates": (
+            "NOTHING CLEANLY: confounded by the vintage-rescue estimator, which "
+            "differs between the two bases"
+            if row_kind == ROW_ALL else
+            "the denominator: the rescue estimator did not run on any of these "
+            "tracts, so it cannot contribute to the difference"),
+        "reference_basis": REFERENCE_BASIS,
+        "alternative_basis": ALTERNATIVE_BASIS,
+        "fiar_definition": FIAR_DEF,
+        "aggregation": "equally-weighted median across tracts",
+        "n_tracts": int(len(joined)),
+        "n_policies": int(joined["n_policies"].sum()),
+        # --- the two medians and their difference ---
+        "fiar_median_reference": m_ref,
+        "fiar_median_reference_ci_low": ci_ref[0],
+        "fiar_median_reference_ci_high": ci_ref[1],
+        "fiar_median_alternative": m_alt,
+        "fiar_median_alternative_ci_low": ci_alt[0],
+        "fiar_median_alternative_ci_high": ci_alt[1],
+        "difference": diff,
+        "difference_percentage_points": 100.0 * diff,
+        "difference_ci_low": ci_diff[0],
+        "difference_ci_high": ci_diff[1],
+        "difference_ci_low_pp": 100.0 * ci_diff[0],
+        "difference_ci_high_pp": 100.0 * ci_diff[1],
+        "relative_difference_percent": (
+            100.0 * diff / m_ref if m_ref else float("nan")),
+        # --- the ratio of the two FIAR medians (NOT the median of f) ---
+        "fiar_median_ratio": (m_alt / m_ref if m_ref else float("nan")),
+        # --- the per-tract income ratio f, a DIFFERENT quantity ---
+        "median_income_ratio_f": f_p50,
+        "income_ratio_f_p25": f_p25,
+        "income_ratio_f_p75": f_p75,
+        "income_ratio_f_iqr": f_p75 - f_p25,
+        "spearman_f_vs_fiar_reference": core.spearman_rho(f, ref),
+        "n_tracts_rescued_reference": int(joined["rescued_ref"].sum()),
+        "n_tracts_rescued_alternative": int(joined["rescued_alt"].sum()),
+        # --- inference provenance ---
+        "ci_level": CI_LEVEL,
+        "bootstrap_unit": BOOTSTRAP_UNIT,
+        "bootstrap_draws": n_boot,
+        "valid_draws": n_valid,
+        "seed": seed,
+        "shared_resample": (
+            "both medians and their difference come from ONE resample, so the "
+            "interval on the difference is a paired interval, not a comparison of "
+            "two independent intervals"),
+    }
+
+
+def build_comparison_table(joined_by_year: dict[int, pd.DataFrame]) -> pd.DataFrame:
+    """Both rows for every year, plus the rescue-confound magnitude.
+
+    THE TRAP THIS FUNCTION IS BUILT AROUND: `fiar_median_ratio` and
+    `median_income_ratio_f` are different quantities and are stored in different
+    columns with different names. The median of a ratio is not the ratio of
+    medians; a reader who takes the median of f as the factor by which the FIAR
+    median moves will be wrong, generally by a visible amount.
+    """
+    rows: list[dict[str, object]] = []
+    for year in sorted(joined_by_year):
+        joined = joined_by_year[year]
+        unrescued = joined[~joined["either_rescued"]]
+        r_all = compare_one(joined, year, ROW_ALL)
+        r_un  = compare_one(unrescued, year, ROW_UNRESCUED)
+
+        # The rescue confound: how much of row 1's difference is the estimator
+        # rather than the denominator. A DIFFERENCE OF DIFFERENCES, and not a
+        # second denominator effect — adding it to the denominator effect would
+        # double-count. No interval: the two rows are computed on nested samples
+        # from one dataset, so a percentile interval on their difference would
+        # need a nested resample this diagnostic does not perform, and an
+        # interval that does not mean what it appears to mean is worse than none.
+        confound = float(r_all["difference"]) - float(r_un["difference"])   # type: ignore[arg-type]
+        for row, is_all in ((r_all, True), (r_un, False)):
+            row["rescue_confound_pp"] = 100.0 * confound if is_all else float("nan")
+            row["rescue_confound_note"] = (
+                "all_common_tracts minus both_unrescued = the magnitude of the "
+                "VINTAGE-RESCUE CONFOUND, i.e. how much of this row's difference "
+                "is the imputation estimator rather than the denominator. It is "
+                "NOT a second denominator effect and must not be added to one."
+                if is_all else
+                "not applicable: this row is the unconfounded comparison")
+            row["interpretation_guard"] = (
+                "median_income_ratio_f is the median of the per-tract ratio "
+                "income_alternative/income_reference. fiar_median_ratio is the "
+                "ratio of the two FIAR medians. They are DIFFERENT quantities — "
+                "the median of a ratio is not the ratio of medians — and neither "
+                "may be substituted for the other.")
+            row["verdict"] = (
+                "none: this file states no hypothesis verdict and expresses no "
+                "preference between the two denominators")
+            rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def build_excluded_table(
+    joined_by_year: dict[int, pd.DataFrame],
+    frames: dict[tuple[str, int], pd.DataFrame],
+) -> pd.DataFrame:
+    """
+    How much of the sample the clean comparison rests on: per basis and per year,
+    how many tracts are absent from the common set, and how many of the common
+    tracts row 2 drops because their income was rescued.
+
+    Reported because the unrescued-subset comparison is only as informative as
+    the share of the sample it covers, and a reader cannot judge that from the
+    comparison row alone.
+    """
+    rows: list[dict[str, object]] = []
+    for year in sorted(joined_by_year):
+        joined = joined_by_year[year]
+        n_common = int(len(joined))
+        n_unrescued = int((~joined["either_rescued"]).sum())
+        for basis, rescued_col in ((REFERENCE_BASIS, "rescued_ref"),
+                                   (ALTERNATIVE_BASIS, "rescued_alt")):
+            own = frames[(basis, year)]
+            n_own = int(len(own))
+            n_rescued_own = int(own["income_vintage_rescued"].sum())
+            rows.append({
+                "year": year,
+                "basis": basis,
+                "role": ("reference" if basis == REFERENCE_BASIS else "alternative"),
+                "n_tracts_in_basis": n_own,
+                "n_tracts_in_common_set": n_common,
+                "n_tracts_absent_from_common_set": n_own - n_common,
+                "share_absent_from_common_set": (
+                    (n_own - n_common) / n_own if n_own else float("nan")),
+                "n_tracts_vintage_rescued_in_basis": n_rescued_own,
+                "share_vintage_rescued_in_basis": (
+                    n_rescued_own / n_own if n_own else float("nan")),
+                "n_tracts_vintage_rescued_in_common_set": int(joined[rescued_col].sum()),
+                "n_tracts_in_unrescued_comparison": n_unrescued,
+                "share_of_common_set_used_by_unrescued_comparison": (
+                    n_unrescued / n_common if n_common else float("nan")),
+                "note": ("the unrescued comparison drops a tract if EITHER basis "
+                         "rescued it, so its sample is the intersection of the two "
+                         "unrescued sets, not this basis's alone"),
+            })
+    return pd.DataFrame(rows)
+
+
+# =============================================================
+# REPORTING  (printing only — never recomputes a statistic)
+# =============================================================
+
+def report(df: pd.DataFrame, df_excl: pd.DataFrame, mode: str) -> None:
+    print("=" * 78)
+    print("SQ1 DIAGNOSTIC — income-basis comparison")
+    print("=" * 78)
+    print(f"\n  Reference denominator  : {REFERENCE_BASIS}")
+    print(f"  Alternative denominator: {ALTERNATIVE_BASIS}")
+    print(f"  FIAR definition        : {FIAR_DEF}, equally-weighted tract median")
+    print(f"  Inference              : {CI_LEVEL:.0f}% percentile CI, {BOOTSTRAP_UNIT} "
+          f"bootstrap, {N_BOOT:,} draws, seed {RANDOM_SEED}")
+    print("\n  This file states NO hypothesis verdict and expresses NO preference")
+    print("  between the two denominators.")
+
+    for year in sorted(df["year"].unique()):
+        sub = df[df["year"] == year]
+        print(f"\n{'-' * 78}\n{int(year)}\n{'-' * 78}")
+        print(f"  {'Sample':<20} {'N':>8} {'ref':>8} {'alt':>8} {'diff pp':>9} "
+              f"{'95% CI (pp)':>18}")
+        for _, r in sub.iterrows():
+            ci = (f"[{float(r['difference_ci_low_pp']):+.3f}, "
+                  f"{float(r['difference_ci_high_pp']):+.3f}]")
+            print(f"  {str(r['row_kind']):<20} {int(r['n_tracts']):>8,} "
+                  f"{100 * float(r['fiar_median_reference']):>7.3f}% "
+                  f"{100 * float(r['fiar_median_alternative']):>7.3f}% "
+                  f"{float(r['difference_percentage_points']):>+9.3f} {ci:>18}")
+
+        r_all = sub[sub["row_kind"] == ROW_ALL].iloc[0]
+        r_un  = sub[sub["row_kind"] == ROW_UNRESCUED].iloc[0]
+        print(f"\n  Rescue confound: {float(r_all['rescue_confound_pp']):+.3f} pp "
+              f"({ROW_ALL} minus {ROW_UNRESCUED}).")
+        print("    That is the magnitude of the IMPUTATION-ESTIMATOR difference, not a")
+        print("    second denominator effect. It must not be added to the denominator")
+        print("    effect, which is the {0} row alone.".format(ROW_UNRESCUED))
+
+        print(f"\n  Two quantities that are easy to confuse, {int(year)}:")
+        for _, r in sub.iterrows():
+            print(f"    [{str(r['row_kind']):<18}] "
+                  f"median of per-tract f = {float(r['median_income_ratio_f']):.4f} "
+                  f"(IQR {float(r['income_ratio_f_p25']):.4f}-"
+                  f"{float(r['income_ratio_f_p75']):.4f}); "
+                  f"ratio of FIAR medians = {float(r['fiar_median_ratio']):.4f}")
+        print("    The median of a ratio is NOT the ratio of medians. The first is the")
+        print("    typical tract's income ratio; the second is how the reported median")
+        print("    moved. Neither may be substituted for the other.")
+
+        for _, r in sub.iterrows():
+            rho = float(r["spearman_f_vs_fiar_reference"])
+            print(f"    [{str(r['row_kind']):<18}] Spearman rho(f, FIAR_{REFERENCE_BASIS}) "
+                  f"= {rho:+.4f}")
+
+    print(f"\n{'-' * 78}\nWhat the clean comparison rests on\n{'-' * 78}")
+    print(f"  {'Year':<6} {'Basis':<14} {'N basis':>9} {'absent':>8} {'rescued':>9} "
+          f"{'unrescued N':>12} {'share used':>11}")
+    for _, r in df_excl.iterrows():
+        print(f"  {int(r['year']):<6} {str(r['basis']):<14} "
+              f"{int(r['n_tracts_in_basis']):>9,} "
+              f"{int(r['n_tracts_absent_from_common_set']):>8,} "
+              f"{int(r['n_tracts_vintage_rescued_in_basis']):>9,} "
+              f"{int(r['n_tracts_in_unrescued_comparison']):>12,} "
+              f"{100 * float(r['share_of_common_set_used_by_unrescued_comparison']):>10.1f}%")
+
+    if mode == "full":
+        print(f"\n{'-' * 78}\n[full] every stored column\n{'-' * 78}")
+        show = df[["year", "row_kind", "n_tracts", "fiar_median_reference",
+                   "fiar_median_alternative", "difference",
+                   "difference_ci_low", "difference_ci_high",
+                   "relative_difference_percent", "fiar_median_ratio",
+                   "median_income_ratio_f", "income_ratio_f_iqr",
+                   "spearman_f_vs_fiar_reference", "valid_draws"]]
+        print(show.to_string(index=False, float_format=lambda v: f"{v:.6f}"))
+
+
+# =============================================================
+# OUTPUT
+# =============================================================
+
+def write_table(df: pd.DataFrame, directory: str, filename: str,
+                written: list[str], base_dir: str) -> None:
+    os.makedirs(directory, exist_ok=True)
+    path = os.path.join(directory, filename)
+    df.to_csv(path, index=False)
+    written.append(core.project_relative(path, base_dir))
+
+
+def assert_diagnostics_only(written: list[str]) -> None:
+    """Every path this run wrote must sit under the diagnostics directory (plus
+    its own manifest and log). A diagnostic that can write a primary table is a
+    second pipeline."""
+    allowed = (PATHS.diagnostics_dir.replace(os.sep, "/"),
+               OUT_MANIFEST.replace(os.sep, "/"),
+               LOG_PATH.replace(os.sep, "/"))
+    stray = [p for p in written if not p.startswith(allowed)]
+    if stray:
+        raise RuntimeError(
+            f"Income-basis comparison wrote outside the diagnostics directory: {stray}")
+
+
+def write_manifest(base_dir: str, inputs: dict[str, str], outputs: list[str],
+                   runtime_s: float, df: pd.DataFrame) -> str:
+    path = os.path.join(base_dir, OUT_MANIFEST)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    manifest = {
+        "analysis": ANALYSIS_NAME,
+        "role": "diagnostic",
+        "states_hypothesis_verdict": False,
+        "executed_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "runtime_seconds": runtime_s,
+        "environment": core.environment_info(),
+        "git": core.git_state(base_dir),
+        "inputs": [{"path": p, "sha256": h} for p, h in inputs.items()],
+        "bases_compared": {
+            "reference": REFERENCE_BASIS,
+            "alternative": ALTERNATIVE_BASIS,
+            "fiar_definition": FIAR_DEF,
+            "aggregation": "equally-weighted median across tracts",
+        },
+        "the_two_differences": {
+            "denominator": ("all-household median income vs owner-occupied median "
+                            "income: medians over different populations"),
+            "vintage_rescue_estimator": (
+                "B19013's rescue interpolates the combined B19001 bracket "
+                "distribution; B25119_owner has no bracket table for its "
+                "subpopulation and falls back to an area-weighted average of "
+                "successor medians, which is biased because the median is not "
+                "linear"),
+            "why_two_rows": ("the both_unrescued row removes every tract the rescue "
+                             "touched, so its difference isolates the denominator"),
+        },
+        "interpretation_guards": [
+            ("the median of the per-tract income ratio f is NOT the factor by which "
+             "the FIAR median shifts; the median of a ratio is not the ratio of medians"),
+            ("all_common_tracts minus both_unrescued is the magnitude of the rescue "
+             "confound, not a second denominator effect"),
+        ],
+        "inference": {
+            "bootstrap_unit": BOOTSTRAP_UNIT,
+            "bootstrap_draws": N_BOOT,
+            "seed": RANDOM_SEED,
+            "interval": f"{CI_LEVEL:.0f}% percentile bootstrap",
+            "paired": ("both medians and their difference come from one shared "
+                       "resample per row"),
+            "valid_draws": {f"{int(r['year'])}_{r['row_kind']}": int(r["valid_draws"])
+                            for _, r in df.iterrows()},
+        },
+        "outputs": outputs,
+        "manifest_path": core.project_relative(path, base_dir),
+    }
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(manifest, fh, indent=2, default=str)
+    return core.project_relative(path, base_dir)
+
+
+# =============================================================
+# MAIN  (orchestration only)
+# =============================================================
+
+def main(report_mode: str = "summary") -> None:
+    started = time.time()
+    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    proc_dir = os.path.join(base_dir, PROCESSED_DATA_DIR)
+    diag_dir = os.path.join(base_dir, PATHS.diagnostics_dir)
+
+    written: list[str] = []
+
+    frames: dict[tuple[str, int], pd.DataFrame] = {}
+    joined_by_year: dict[int, pd.DataFrame] = {}
+    for year in YEARS:
+        for basis in (REFERENCE_BASIS, ALTERNATIVE_BASIS):
+            frames[(basis, year)] = load_basis_year(proc_dir, basis, year)
+        joined_by_year[year] = join_bases(frames[(REFERENCE_BASIS, year)],
+                                          frames[(ALTERNATIVE_BASIS, year)])
+
+    df      = build_comparison_table(joined_by_year)
+    df_excl = build_excluded_table(joined_by_year, frames)
+
+    write_table(df,      diag_dir, OUT_COMPARISON, written, base_dir)
+    write_table(df_excl, diag_dir, OUT_EXCLUDED,   written, base_dir)
+    assert_diagnostics_only(written)
+
+    input_paths = [
+        os.path.join(proc_dir, core.FIAR_TRACT_FILENAME_TMPL.format(basis=b, year=y))
+        for b in (REFERENCE_BASIS, ALTERNATIVE_BASIS) for y in YEARS
+    ]
+    inputs = {core.project_relative(p, base_dir): core.sha256_file(p)
+              for p in input_paths if os.path.exists(p)}
+    manifest_path = write_manifest(base_dir, inputs, written,
+                                   time.time() - started, df)
+
+    report(df, df_excl, report_mode)
+    print(f"\n{'-' * 78}\nOutputs\n{'-' * 78}")
+    for p in written:
+        print(f"  {p}")
+    print(f"\n  Manifest : {manifest_path}")
+    print(f"  Log      : {LOG_PATH.replace(os.sep, '/')}")
+    print(f"  Runtime  : {time.time() - started:.1f}s")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=ANALYSIS_NAME)
+    parser.add_argument("--report-mode", choices=REPORT_MODES, default="summary",
+                        help="summary (default): the comparison and its guards. "
+                             "full: adds every stored column.")
+    args = parser.parse_args()
+
+    _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    _tee = _Tee(sys.stdout, os.path.join(_base, LOG_PATH))
+    _orig = sys.stdout
+    sys.stdout = _tee                                        # type: ignore[assignment]
+    try:
+        main(args.report_mode)
+    finally:
+        sys.stdout = _orig
+        _tee.close()

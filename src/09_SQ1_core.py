@@ -735,6 +735,26 @@ def county_block_bootstrap(
     return np.asarray(out, dtype=float)
 
 
+def spearman_rho(x: np.ndarray, y: np.ndarray) -> float:
+    """
+    Spearman rank correlation = Pearson correlation of the ranks. Implemented via
+    pandas rank() (average ties) to avoid a scipy dependency, consistent with the
+    rest of this repo (see 11_SQ3_statecomparison.py::test_state_rank_eal_correlation).
+
+    THE canonical implementation. It lived in 09c and is here so that 09c and 09e
+    cannot drift into two rank correlations that differ in their tie handling and
+    then be compared as though they were the same statistic.
+    """
+    valid = np.isfinite(x) & np.isfinite(y)
+    if valid.sum() < 3:
+        return float("nan")
+    rx = pd.Series(x[valid]).rank().to_numpy()
+    ry = pd.Series(y[valid]).rank().to_numpy()
+    if rx.std() == 0 or ry.std() == 0:
+        return float("nan")
+    return float(np.corrcoef(rx, ry)[0, 1])
+
+
 def valid_draws(boot: np.ndarray) -> int:
     """Number of bootstrap replicates that produced a finite value. Reported in
     every inferential output so a silently-degenerate bootstrap is visible."""
