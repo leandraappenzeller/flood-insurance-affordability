@@ -1,0 +1,332 @@
+# Preregistration — SQ1 counting-unit correction
+
+| | |
+|---|---|
+| Written | 2026-07-27 |
+| Git commit at time of writing | `5ea80a25792ed5d9f9a8c912ea117126328a43aa` (`5ea80a2`, branch `h3-threshold-leveljump`) |
+| Working tree at time of writing | dirty (uncommitted edits to `09`, `09b`, `10`, `11`, `13`, tests; untracked `03b`, `09c`, `09d`, `sq1_core`) |
+| Status | **Written BEFORE `07_ACSNFIPMatch.py` and `09_SQ1_national.py` are re-run under the new counting unit.** No estimate produced under the snapshot definition existed when the decisions below were fixed. |
+
+## Purpose
+
+`07_ACSNFIPMatch.py` selects NFIP records with an **annual-window** condition
+(`policyEffectiveDate <= 'Y-12-31' AND policyTerminationDate >= 'Y-01-01'`), which
+retains every policy *term* that touches calendar year Y. With annual terms a
+continuously insured household contributes two records to one analysis year, so
+`n_policies` counts terms rather than policies in force, and `median_premium`
+mixes two rate generations inside one analysis year.
+
+This file fixes the specification of the correction **before** the estimates are
+recomputed, so that no specification choice can be selected on the basis of the
+result it produces. Every justification below is stated without reference to any
+FIAR estimate or to the outcome of the benchmark comparison.
+
+Numbers in this document come from one of two places and from nowhere else:
+files under `output/tables/diagnostics/` (measured from this project's own data
+by `src/03b_counting_unit_diagnostic.py`), and the CBO (2017) facts recorded in
+the implementation brief of 2026-07-27, which the thesis author verified against
+the source publication. The source publication itself is **not** held in this
+repository (see the limitation note under decision 4).
+
+---
+
+## 1. Counting unit
+
+**Decision.** A **point-in-time snapshot** replaces the annual window as the
+definition of "in force in year Y". One record is one policy in force on the
+snapshot date.
+
+**Justification (independent of any estimate).** The annual window is an overlap
+condition and therefore counts policy terms, not policies. The measured ratio of
+window records to snapshot records is between 1.9993 and 2.0421 at all six
+evaluated snapshot dates
+(`03b_counting_unit_A_window_vs_snapshot.csv`), which is what annual terms
+produce when each continuously insured household contributes exactly two terms
+per calendar year. The premise that terms are annual is itself measured, not
+assumed: the median term length is 365 or 366 days at every snapshot, and the
+share of terms shorter than 300 days is 0.0 at every snapshot (same file, columns
+`median_term_days_snapshot` and `share_term_shorter_than_300d`).
+
+`n_policies` keeps its column name because five downstream scripts read it and
+are out of scope for this correction. The meaning is carried instead by a new
+self-describing `counting_unit` column written into every artefact.
+
+## 2. Snapshot date
+
+**Decision.** **31 December of the analysis year**, as the single primary date
+for all analyses, including the benchmark comparison. 30 June and 31 August are
+retained as robustness dates.
+
+**Justification (independent of any estimate).**
+
+1. It is the year-end stock: the state of the book at the close of the analysis
+   year, requiring no case-by-case reasoning about which date "represents" the
+   year.
+2. It is calendrically the closest of the three candidates to the end of the ACS
+   5-year reference period the income denominator comes from.
+3. **Matching CBO's calendar day (31 August 2016) was considered and rejected.**
+   Every snapshot date covers a complete twelve-month renewal cycle, so every
+   snapshot is a full annual stock and aligning the calendar day buys no
+   comparability. Choosing 31 August would import a foreign convention without
+   improving the comparison; choosing 31 December keeps the analysis internally
+   consistent with the analysis-year convention used everywhere else in the
+   pipeline.
+
+The choice is recorded in `config.IN_FORCE_SNAPSHOT_MONTH_DAY` and in every
+manifest, so a robustness result computed at a different date can never be read
+against a primary result without the difference being visible.
+
+## 3. Cancellation treatment
+
+**Decision.** A record is **excluded** from the snapshot if it carries a
+cancellation date on or before the snapshot date
+(`cancellationDateOfFloodPolicy IS NULL OR cancellationDateOfFloodPolicy > snapshot`).
+Controlled by `config.EXCLUDE_CANCELLED_AT_SNAPSHOT`, set to `True`.
+
+**Justification (independent of any estimate).** A policy cancelled before the
+snapshot date was not in force on the snapshot date. The exclusion is a
+definitional consequence of decision 1, not a tuning parameter. It is needed
+because cancelled records generally keep their scheduled termination date:
+163,310 of 163,313 cancelled 2023 records and 128,207 of 128,211 cancelled 2024
+records have a cancellation date earlier than their termination date
+(`03b_counting_unit_B_cancellation.csv`), so without the clause they would count
+as in force on a date when no coverage existed.
+
+**Measured magnitude** (`03b_counting_unit_D_phantom_snapshot.csv`): such
+"phantom" records are 1.74 % of the raw 2023 year-end snapshot (44,215 of
+2,541,971) and 1.67 % of the raw 2024 year-end snapshot (41,894 of 2,505,033).
+
+**Measured effect on the median premium:** \$0 at five of the six snapshot dates
+and \$2 at one (2024-08-31: \$850 raw vs \$848 after exclusion). The decision
+therefore rests on definitional correctness, **not** on effect size, and is
+recorded here so that it cannot later be presented as a result-improving choice.
+
+**Non-payment cancellations (reason code 05) are preserved as a separate count**
+(4,447 records in the 2023 window, 3,321 in the 2024 window;
+`03b_counting_unit_B_cancellation.csv`). A cancellation for non-payment is an
+affordability *outcome* and a candidate SQ2 signal, not a data defect, and must
+never be folded into a data-quality total.
+
+## 4. Income denominator
+
+**Decision.** `B19013`, tract-level **median household income of all
+households**, ACS 5-year. Unchanged from the existing pipeline, and fixed by the
+thesis author. No alternative denominator is computed anywhere in this project.
+
+**Named comparability limitation.** CBO divides by the tract median income of
+**households in single-family residences** (CBO 2017, Box 3; ACS 2010–2014,
+converted to 2016 dollars). That is a different and systematically **larger**
+denominator than the median across all households, because households in
+single-family residences are, on average, higher-income than the tract as a
+whole. Consequences, to be stated wherever the comparison is reported:
+
+* This project's ratio is **inflated relative to CBO's** by an unquantified
+  amount.
+* Any reported difference from the benchmark must therefore be read as an
+  **upper bound on the true difference**, not as a point estimate of it.
+* The gap is not quantified in this project. Quantifying it — e.g. via a
+  single-family-residence income denominator — is left to future work.
+
+**Source status.** The CBO facts used here (0.8 % headline, 0.5 %–1.5 % central
+two-thirds, 0.1 %–8.4 % full range, ≥ 25 policies per tract giving 13,800 of
+58,435 tracts, primary single-family residences only, 50 states + DC, policies in
+effect 31 August 2016, median single-family non-condominium coverage \$280,000)
+are recorded from the author's verification of CBO publication 53028 against the
+source. The publication is **not** stored in this repository, so the code's
+existing comparability status — "close analog", never a replication — is
+unchanged by this preregistration.
+
+## 5. Minimum-policy floor
+
+**Decision.** `MIN_POLICIES_PER_TRACT` **stays at 10** for the primary analysis.
+
+**What changes is its meaning, not its value.** Under the window definition the
+floor was a floor on policy *terms*, i.e. on roughly twice as many records as
+insured households; under the snapshot definition it is a floor on policies in
+force. A tract at the old floor of 10 terms held roughly 5 policies in force. The
+primary analysis therefore becomes *more* restrictive in substance at an
+unchanged nominal value, and this must be stated wherever the floor is reported.
+
+**Floors and their roles:**
+
+| Floor | Role | Where |
+|---|---|---|
+| 10 | primary analysis | `config.MIN_POLICIES_PER_TRACT` |
+| 25 | sensitivity; also CBO's own floor (CBO 2017, Box 3: ≥ 25 policies per tract, giving 13,800 of the 58,435 tracts with ≥ 1 policy) | `09b_SQ1_robustness.py`, ROB3 (`ROB3_MIN_POLICIES = 25`) |
+| 10 / 25 / 50 | diagnostic consequence grid, NFIP-only | `03b_counting_unit_diagnostic.py`, part C |
+
+No floor is changed by this correction. The benchmark-aligned floor (25) remains
+a sensitivity and does not become the primary specification, because changing two
+things at once — the counting unit and the floor — would make neither
+attributable.
+
+## 6. H1 decision rule
+
+**As implemented** (`sq1_core.benchmark_verdict_directional`, read at commit
+`5ea80a2`): the rule is **interval-based and two-sided**, using the 95 %
+percentile bootstrap interval of the estimate, with the benchmark treated as a
+fixed constant:
+
+* benchmark **below** the CI lower bound → `"supported"`
+* benchmark **above** the CI upper bound → `"contradicted"`
+* benchmark **inside** the interval → `"not supported"`
+
+H1 is directional ("above the benchmark"). A two-sided 95 % interval used
+directionally implements an **effective one-sided level of 2.5 %**, i.e. it is
+*conservative* relative to a one-sided 5 % test. The function's own docstring
+already states this equivalence. It returns `"contradicted"` rather than
+collapsing a significantly-below result into `"not supported"`, so a result
+opposite to H1 is reported as such.
+
+**This rule is not changed by the counting-unit correction.** It is documented
+here so that the decision rule is on record before the estimates are recomputed.
+Nothing in the correction touches the verdict logic, the bootstrap, the seed, the
+draw count, or the Holm adjustment.
+
+## 7. Behaviour if H1 is not supported
+
+Fixed in advance:
+
+1. If the recomputed estimate does **not** lie above the benchmark under the
+   primary specification (31 December snapshot, cancellation exclusion on, floor
+   10, `B19013` denominator, CBO 0.8 %), that result is reported as such — as
+   `"not supported"` or `"contradicted"`, whichever the rule in decision 6
+   returns.
+2. The denominator limitation in decision 4 is then offered as a **candidate
+   explanation**, stated as such and not as a correction: because this project's
+   denominator is smaller than CBO's, its ratio is biased *upward* relative to
+   CBO's, so a below-benchmark result cannot be explained away by that
+   limitation, while an above-benchmark result is partly attributable to it.
+3. **The primary specification is not changed in response to the result.**
+4. Any specification changed after the estimates have been seen must be labelled
+   **post-hoc** in the thesis, wherever it is reported.
+
+---
+
+## 8. Evidence table
+
+All values measured from `data/processed/nfip_sfh_analysis.parquet` by
+`src/03b_counting_unit_diagnostic.py`. No value below is an estimate, an
+extrapolation, or a rounding of a number computed elsewhere.
+
+### 8.1 Window versus snapshot, and the annual-term premise (Task A)
+
+Source: `output/tables/diagnostics/03b_counting_unit_A_window_vs_snapshot.csv`
+
+| Year | Snapshot | Records, window | Records, snapshot | Ratio | Median premium | share RR 2.0 | Median term (days) | Share of terms < 300 d |
+|---|---|---|---|---|---|---|---|---|
+| 2023 | 06-30 | 5,191,016 | 2,596,412 | 1.9993036544277256 | 690.0 | 0.9999896010340423 | 365.0 | 0.0 |
+| 2023 | 08-31 | 5,191,016 | 2,577,416 | 2.0140388668340696 | 760.0 | 0.9999906883483303 | 366.0 | 0.0 |
+| 2023 | 12-31 | 5,191,016 | 2,541,971 | 2.042122431766531  | 795.0 | 0.9999929188806639 | 366.0 | 0.0 |
+| 2024 | 06-30 | 5,047,004 | 2,510,918 | 2.0100234256953033 | 800.0 | 0.9999948226106946 | 366.0 | 0.0 |
+| 2024 | 08-31 | 5,047,004 | 2,498,513 | 2.0200030978425967 | 850.0 | 0.9999951971432608 | 365.0 | 0.0 |
+| 2024 | 12-31 | 5,047,004 | 2,505,033 | 2.0147455143305497 | 906.0 | 0.9999956088402827 | 365.0 | 0.0 |
+
+**The annual-term premise holds.** Median term length is 365 or 366 days at every
+snapshot and the share of terms shorter than 300 days is exactly 0.0 at every
+snapshot, so the ratio near 2.0 is attributable to renewal overlap rather than to
+a mixture of term lengths.
+
+**Note on `share_rr2`.** The snapshot RR 2.0 share is 99.999 % (not literally
+100 %) at all six dates. The window-based 2023 run reports 91.6354 % with 419,283
+non-RR 2.0 records in the retained sample. Both are correct and they are not in
+conflict: RR 2.0 applied to renewals from 1 April 2022, so terms written
+January–March 2022 were legacy-rated and ran out in January–March 2023. They
+touch calendar year 2023 and so enter the window, but they have expired before
+30 June 2023 and so enter no snapshot.
+
+**Consequence for the wording of 2023.** Under the snapshot definition, 2023 is
+not a "transition year". Any such label must be generated from the measured
+`share_policies_rr2` (as `sq1_core.rr2_year_description` already does) and never
+hardcoded. The verified reason 2023 cannot serve as a pre-reform counterfactual
+is **not** that it is partially legacy-rated: it is that **the dataset contains
+no pre-RR 2.0 year at all**, because Filter 1 in `03_nfip_filters_applied.py`
+removes effective dates before 2022 and RR 2.0 already applied to renewals from
+April 2022.
+
+### 8.2 Cancellation handling
+
+Source: `output/tables/diagnostics/03b_counting_unit_B_cancellation.csv`
+
+| Quantity | 2023 | 2024 |
+|---|---|---|
+| Records in the annual window | 5,191,016 | 5,047,004 |
+| Cancelled records in the window | 163,313 (3.1461 %) | 128,211 (2.5403 %) |
+| …whose termination date was **not** closed to the cancellation date | 163,310 | 128,207 |
+| …carrying a cancel/rewrite code (03, 22, 24, 25) | 44,506 | 19,196 |
+| …carrying an acknowledged duplicate code (04, 17, 26) | 8,247 | 9,098 |
+| …carrying the non-payment code (05) | 4,447 | 3,321 |
+| Median `policyCost`, cancelled / not cancelled | 769.0 / 712.0 | 864.0 / 800.0 |
+
+### 8.3 Phantom in-force records inside the snapshot
+
+Source: `output/tables/diagnostics/03b_counting_unit_D_phantom_snapshot.csv`
+
+| Year | Snapshot | Raw | Phantom | Share | Clean | Median premium raw → clean |
+|---|---|---|---|---|---|---|
+| 2023 | 06-30 | 2,596,412 | 49,969 | 1.9245 % | 2,546,443 | 690.0 → 690.0 |
+| 2023 | 08-31 | 2,577,416 | 47,609 | 1.8472 % | 2,529,807 | 760.0 → 760.0 |
+| 2023 | 12-31 | 2,541,971 | 44,215 | 1.7394 % | 2,497,756 | 795.0 → 795.0 |
+| 2024 | 06-30 | 2,510,918 | 43,916 | 1.7490 % | 2,467,002 | 800.0 → 800.0 |
+| 2024 | 08-31 | 2,498,513 | 42,425 | 1.6980 % | 2,456,088 | 850.0 → 848.0 |
+| 2024 | 12-31 | 2,505,033 | 41,894 | 1.6724 % | 2,463,139 | 906.0 → 906.0 |
+
+### 8.4 Consequence for the quantities SQ1 reports (NFIP only)
+
+Source: `output/tables/diagnostics/03b_counting_unit_C_consequence.csv`
+
+These counts are computed from NFIP alone — **no cross-year rescue, no ACS
+join** — so their tract counts are *not* comparable with the SQ1 analysis sample
+and the difference must not be read as a defect.
+
+| Year | Floor | Tracts, window | Tracts, snapshot | EW median of tract medians, window | …snapshot | Rel. diff |
+|---|---|---|---|---|---|---|
+| 2023 | 10 | 39,735 | 26,361 | 723.0 | 795.0 | +9.958506 % |
+| 2023 | 25 | 23,004 | 14,386 | 708.0 | 795.0 | +12.288136 % |
+| 2023 | 50 | 14,596 | 9,164 | 693.0 | 795.0 | +14.718615 % |
+| 2024 | 10 | 38,166 | 25,233 | 801.0 | 906.0 | +13.108614 % |
+| 2024 | 25 | 22,050 | 13,610 | 800.5 | 907.0 | +13.304185 % |
+| 2024 | 50 | 14,011 | 8,643 | 800.0 | 911.0 | +13.875000 % |
+
+### 8.5 CBO (2017) reference facts
+
+Recorded from the author's verification of CBO publication 53028, *The National
+Flood Insurance Program: Financial Soundness and Affordability* (September 2017).
+The publication is **not** held in this repository; these values are quoted from
+the implementation brief of 2026-07-27, with the source location the author
+recorded for each.
+
+| Fact | Value | Location |
+|---|---|---|
+| Data snapshot | policies in effect 31 August 2016 | Table 4 note, Box 3 |
+| Headline ratio | 0.8 % = median across tracts of (tract median premium ÷ tract median income of households in single-family residences) | p. 18 |
+| Central two-thirds | 0.5 %–1.5 % | p. 18, p. 21 |
+| Full range of ratios | 0.1 %–8.4 % | p. 21 |
+| Minimum policies per tract | ≥ 25, giving 13,800 tracts from 58,435 with ≥ 1 policy | Box 3 |
+| Policy universe | primary single-family residences only (57 % of residential policies); non-primary and multifamily excluded | Box 3 |
+| Geography | 50 states + DC | Figure 5 note |
+| Income denominator | tract median income **for households in single-family residences**, ACS 2010–2014, in 2016 dollars | Box 3 |
+| Premium measure | includes the HFIAA surcharge — **inferred** by the author from the report attributing \$225 of the \$290 primary/non-primary premium gap to fees; not stated verbatim in the source | p. 19 |
+| Median coverage, single-family non-condominium (structure + contents) | \$280,000 | p. 19 |
+
+---
+
+## 9. What this preregistration does not cover
+
+Out of scope, unchanged, and not to be modified as part of this correction: the
+FIAR formulas; the `sq1_core.py` statistical functions; the county-block
+bootstrap, its seed (42) and its draw count (2,000); the Holm adjustment; the
+percentile definitions; the hypothesis text; `09b`'s ROB2 design; and the filters
+in `00`–`06`. The counting-unit change is applied at three call sites only
+(`07_ACSNFIPMatch.aggregate_year`, `09_SQ1_national.policy_level_premium_and_coverage`,
+`09_SQ1_national.build_unstable_ranking`), all of which are routed through a
+single SQL predicate so that the definition exists in exactly one place.
+
+**Known cross-script inconsistency, recorded rather than fixed.** The same
+annual-window condition also appears in `09c_FIAR_response_link.py`,
+`10_SQ2_indicators.py`, `10_SQ2_threshold.py` and `13_figures.py`. Those files
+are explicitly out of scope for this correction, so after it lands they will
+continue to aggregate NFIP records under the window definition while reading
+`fiar_tract_{year}.parquet` produced under the snapshot definition. This is
+recorded here so the inconsistency is documented before it exists, and is left
+for the author to schedule.
