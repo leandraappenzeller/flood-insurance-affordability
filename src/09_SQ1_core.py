@@ -1,0 +1,1009 @@
+"""
+SQ1_CORE.PY — pure, side-effect-free helpers shared by the SQ1 scripts
+============================================================================
+This module is the SINGLE canonical definition of
+
+  * the FIAR formulas                          (compute_fiar_ratios)
+  * the weighted-quantile algorithm            (weighted_quantiles)
+  * the distribution summary                   (distribution_stats)
+  * the county-block bootstrap                 (county_block_bootstrap)
+  * the benchmark effect sizes and verdicts    (benchmark_effect_sizes, ...)
+  * the central-mass / band comparison         (central_interval,
+                                                weighted_share_within,
+                                                band_comparison_metrics)
+  * the literature benchmark constants         (CBO_BENCHMARK, CBO_BENCHMARK_BAND,
+                                                CHOI_BENCHMARK)
+
+used by
+
+  09_SQ1_B19013.py        primary SQ1 analysis
+  09b_SQ1_robustness_B19013.py     SQ1 robustness battery
+  09c_FIAR_response_link.py FIAR x coverage-response link
+  09d_benchmarkappendix.py  supplementary appendix comparison (mean premium)
+
+IMPORT CONTRACT
+---------------
+Importing this module MUST NOT print anything, read or write any file, run any
+analysis, or mutate global state. Every function here is pure with respect to
+the filesystem and the console EXCEPT the three explicitly-named provenance
+helpers at the bottom (sha256_file, git_state, environment_info), which read
+files / query git only when CALLED, never at import.
+
+WHY A SEPARATE MODULE
+---------------------
+Before this module existed, 09b re-implemented the ACS join and the FIAR ratio
+inline, tests/test_fiar.py re-implemented BOTH the FIAR formula and the weighted
+quantile locally, and 09/09b each carried their own copy of the benchmark
+constants. Those copies could (and did) drift apart. Everything a robustness
+check compares against the primary analysis must be computed by the SAME code,
+or the comparison measures the code difference rather than the assumption
+difference.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import platform
+import subprocess
+import sys
+from collections.abc import Callable, Sequence
+
+import numpy as np
+import pandas as pd
+
+# =============================================================
+# LITERATURE BENCHMARK CONSTANTS
+# =============================================================
+# These are comparison targets, never inputs to any computation.
+#
+# CBO (2017): "The National Flood Insurance Program: Financial Soundness and
+#   Affordability", p. 21. As recorded in this project, the construction is the
+#   tract median premium of primary single-family policies divided by the tract
+#   median household income, with tracts equally weighted.
+#   PROJECT ANALOG: FIAR_median = median_premium / median_hh_income, aggregated
+#   as the equally-weighted median across retained tracts.
+#   COMPARABILITY: "close analog". The CBO report itself is NOT held in this
+#   repository, so the sample universe (primary-residence and property-type
+#   restrictions, minimum-policy floor, treatment of unmatched tracts) could not
+#   be verified against the source. The analysis therefore uses the project's
+#   own min-10 sample and never claims to replicate CBO's sample construction.
+#
+# Choi et al. (2024): "The effect of flood exposure on insurance adoption among
+#   US households." Reports a national median homeowner cost burden of 1% and
+#   uses that value as a study-specific high/low burden split. The exact national
+#   aggregation (equal- vs policy-weighted; mean vs median premium in the
+#   numerator) is documented neither in the paper nor in the Zenodo replication
+#   package. Correspondence with the authors further established that their
+#   design differs structurally from this project's: they focus on non-SFHA
+#   policies and use totalInsurancePremium rather than policyCost.
+#   PROJECT ANALOG: FIAR_mean = mean_premium / median_hh_income, aggregated as
+#   the equally-weighted median across retained tracts.
+#   ROLE: APPENDIX-ONLY, consumed exclusively by 09d_benchmarkappendix.py. It is
+#   NOT a benchmark of the primary SQ1 analysis, does not appear in any primary
+#   table, and cannot influence the H1 verdict (see h1_overall_verdict, which
+#   takes only the CBO comparison). Nothing in this project may describe it as
+#   an exact replication of Choi, or claim to use "the same aggregation as Choi",
+#   or present the 1% value as a universal or normative affordability threshold.
+CBO_BENCHMARK: float = 0.008      # [*] only change with a new source
+CHOI_BENCHMARK: float = 0.010     # [*] appendix-only; only change with a new source
+
+# CBO (2017) also reports where the BULK of the distribution sits, not only its
+# centre: about two thirds of the households in its sample paid between 0.5% and
+# 1.5% of household income. That range is a second, DISTRIBUTIONAL point of
+# comparison and is deliberately kept apart from CBO_BENCHMARK: the 0.8% median
+# is the only quantity that decides H1 (see h1_overall_verdict), while the band
+# supports a descriptive statement about SPREAD. A statement about spread is not
+# a test of a hypothesis about a central tendency, and nothing computed from this
+# band may be reported as one.
+# [*] verify the range and its stated share against the source before quoting.
+CBO_BENCHMARK_BAND: tuple[float, float] = (0.005, 0.015)
+CBO_BENCHMARK_BAND_SHARE: float = 2.0 / 3.0
+CBO_BENCHMARK_BAND_SOURCE: str = (
+    "CBO (2017), NFIP: Financial Soundness and Affordability, p. 21 "
+    "(range holding about two thirds of households)")
+
+# The share of the distribution described by the project's "central mass"
+# interval, set to CBO's two thirds so the two constructions answer the same
+# question from opposite ends: the CBO band FIXES THE RANGE and reports the
+# share inside it; the central interval FIXES THE SHARE and reports the range
+# that holds it. Reporting both is what makes the comparison readable in either
+# direction — a share difference alone hides where the distribution moved, and
+# an interval alone hides how much mass the reference range still covers.
+CENTRAL_MASS_SHARE: float = CBO_BENCHMARK_BAND_SHARE
+
+CBO_BENCHMARK_SOURCE: str = "CBO (2017), NFIP: Financial Soundness and Affordability, p. 21"
+CHOI_BENCHMARK_SOURCE: str = "Choi et al. (2024), flood exposure and insurance adoption"
+CBO_BENCHMARK_YEAR: int = 2017
+CHOI_BENCHMARK_YEAR: int = 2024
+
+# Comparability vocabulary. Only these strings may appear in a
+# comparability_status column; "exact replication" is deliberately not a value.
+COMPARABILITY_EXACT: str = "exact analog"
+COMPARABILITY_CLOSE: str = "close analog"
+COMPARABILITY_APPROX: str = "approximate analog"
+# The appendix's own status string. Weaker than COMPARABILITY_APPROX: it states
+# that the construction is an operational reconstruction of a published number
+# whose aggregation could not be verified from any available documentation.
+COMPARABILITY_APPROX_OPERATIONAL: str = "approximate operational analog"
+
+# Burden thresholds whose exceedance share is reported in the distribution table.
+# 0.8% and 1.0% are the two benchmark values, so "share above" is directly
+# readable against them.
+BURDEN_THRESHOLDS: tuple[float, ...] = (0.008, 0.010)
+
+# The distribution percentiles reported for the primary SQ1 table.
+DISTRIBUTION_PERCENTILES: tuple[int, ...] = (10, 25, 50, 75, 90, 95, 99)
+
+# Weighting identifiers. Used as literal column values so a reader (and a test)
+# can always tell which estimand a row belongs to.
+WEIGHT_EQUAL: str = "equal_tract"
+WEIGHT_POLICY: str = "policy_count"
+
+WEIGHTING_INTERPRETATION: dict[str, str] = {
+    WEIGHT_EQUAL: ("each retained tract counts once; describes the burden of "
+                   "the typical retained insured census tract"),
+    WEIGHT_POLICY: ("each tract counts in proportion to its in-force policy "
+                    "count; describes the burden of the tract in which a "
+                    "typical retained policy is located"),
+}
+
+# FIAR definition identifiers. Named after the CONSTRUCTION, not after a paper,
+# so the primary pipeline can refer to the mean-premium ratio without importing
+# any literature framing: FIAR_DEF_MEAN is an alias for exactly the same column,
+# provided for 09d_benchmarkappendix.py, where the literature framing is the
+# whole point. 09 and 09b use FIAR_DEF_MEAN.
+FIAR_DEF_CBO: str = "FIAR_median"
+FIAR_DEF_MEAN: str = "FIAR_mean"
+FIAR_DEF_CHOI: str = FIAR_DEF_MEAN        # appendix-facing alias (09d only)
+
+FIAR_FORMULA: dict[str, str] = {
+    FIAR_DEF_CBO:  "FIAR_median = tract median premium / tract median household income",
+    FIAR_DEF_MEAN: "FIAR_mean = tract mean premium / tract median household income",
+}
+
+# Which FIAR definition each comparison maps to. This mapping is enforced by
+# assert_benchmark_definition(): the CBO benchmark may only ever be compared
+# against FIAR_median, and the appendix's Choi reference only against FIAR_mean.
+# "CBO" is the primary benchmark (09); "Choi" is appendix-only (09d).
+BENCHMARK_DEFINITION: dict[str, str] = {
+    "CBO":  FIAR_DEF_CBO,
+    "Choi": FIAR_DEF_MEAN,
+}
+
+
+# =============================================================
+# FIAR FORMULAS
+# =============================================================
+
+def compute_fiar_ratios(
+    df_matched: pd.DataFrame,
+    bracket_midpoints: dict[str, float] | None = None,
+) -> pd.DataFrame:
+    """
+    THE canonical FIAR calculation. Takes a matched tract frame (NFIP premium
+    statistics + ACS median household income, from 07_ACSNFIPMatch.py) and adds
+
+        FIAR_median = median_premium / median_hh_income      (CBO analog)
+        FIAR_mean   = mean_premium   / median_hh_income      (Choi analog)
+        FIAR_<k>    = mean_premium   / midpoint_k            (B19001 brackets)
+
+    The two headline ratios share a denominator (ACS 5-year B19013 tract median
+    household income) and differ only in the premium statistic in the numerator.
+    The bracket ratios are used by SQ4, not by SQ1.
+
+    Parameters
+    ----------
+    df_matched : pd.DataFrame
+        Must carry median_premium, mean_premium, median_hh_income.
+    bracket_midpoints : dict[str, float] | None
+        B19001 bracket column -> dollar midpoint. If None, no FIAR_k columns
+        are produced.
+
+    Returns
+    -------
+    pd.DataFrame
+        A copy of *df_matched* with the FIAR columns appended.
+    """
+    required = {"median_premium", "mean_premium", "median_hh_income"}
+    missing = required - set(df_matched.columns)
+    if missing:
+        raise ValueError(f"compute_fiar_ratios: missing required column(s) {sorted(missing)}")
+
+    df = df_matched.copy()
+    df[FIAR_DEF_CBO]  = df["median_premium"] / df["median_hh_income"]
+    df[FIAR_DEF_MEAN] = df["mean_premium"]   / df["median_hh_income"]
+    for col, midpoint in (bracket_midpoints or {}).items():
+        df[f"FIAR_{col}"] = df["mean_premium"] / midpoint
+    return df
+
+
+# =============================================================
+# WEIGHTED QUANTILES  (one implementation, used for BOTH estimands)
+# =============================================================
+
+def weighted_quantiles(
+    values: np.ndarray,
+    weights: np.ndarray,
+    quantiles: Sequence[float],
+) -> list[float]:
+    """
+    THE canonical weighted-quantile implementation.
+
+    Equal tract weighting and policy weighting are the SAME algorithm called
+    with different weights — unit weights for equal weighting, n_policies for
+    policy weighting. Keeping one implementation is what makes the two
+    estimands genuinely comparable; two implementations would differ in their
+    interpolation rule and the difference would be silently attributed to the
+    weighting.
+
+    Algorithm: sort by value, place each observation at the MIDPOINT of its own
+    cumulative-weight interval, and linearly interpolate between those
+    midpoints. With unit weights this is the Hazen (type-5) quantile
+    definition; for an odd number of observations it returns exactly the middle
+    order statistic, so the equal-weighted median equals the plain median.
+
+    Observations with a non-finite value, a non-finite weight, or a
+    non-positive weight are dropped. If nothing usable remains (which happens
+    in degenerate bootstrap resamples of a thin stratum) the function returns
+    NaN rather than indexing into an empty array.
+
+    Parameters
+    ----------
+    values : np.ndarray
+        Per-observation values (e.g. per-tract FIAR).
+    weights : np.ndarray
+        Per-observation weights (unit weights for equal tract weighting;
+        n_policies for policy weighting).
+    quantiles : Sequence[float]
+        Quantile levels IN PERCENT, e.g. [10, 50, 90].
+
+    Returns
+    -------
+    list[float]
+        Quantile values, in the order requested.
+    """
+    values  = np.asarray(values,  dtype=float)
+    weights = np.asarray(weights, dtype=float)
+    if values.shape != weights.shape:
+        raise ValueError(
+            f"weighted_quantiles: values {values.shape} and weights {weights.shape} "
+            "must have the same shape")
+
+    valid = np.isfinite(values) & np.isfinite(weights) & (weights > 0)
+    v, w = values[valid], weights[valid]
+    if v.size == 0:
+        return [float("nan")] * len(quantiles)
+
+    order = np.argsort(v, kind="mergesort")   # stable, so ties keep input order
+    v, w  = v[order], w[order]
+
+    cum     = np.cumsum(w)
+    cum_mid = (cum - 0.5 * w) / cum[-1]
+
+    return [float(np.interp(q / 100.0, cum_mid, v)) for q in quantiles]
+
+
+def equal_weights(n: int) -> np.ndarray:
+    """Unit weights, for the equal-tract-weighting estimand. Exists so that call
+    sites read `weighted_quantiles(v, equal_weights(len(v)), qs)` and it is
+    visually obvious which estimand is being computed."""
+    return np.ones(int(n), dtype=float)
+
+
+def weighted_share_above(
+    values: np.ndarray,
+    weights: np.ndarray,
+    threshold: float,
+) -> float:
+    """Weighted share of observations STRICTLY above *threshold*, on the same
+    valid-observation rule as weighted_quantiles(). With unit weights this is
+    the plain share of tracts."""
+    values  = np.asarray(values,  dtype=float)
+    weights = np.asarray(weights, dtype=float)
+    valid = np.isfinite(values) & np.isfinite(weights) & (weights > 0)
+    v, w = values[valid], weights[valid]
+    if w.sum() <= 0:
+        return float("nan")
+    return float(w[v > threshold].sum() / w.sum())
+
+
+def weighted_share_within(
+    values: np.ndarray,
+    weights: np.ndarray,
+    low: float,
+    high: float,
+) -> float:
+    """
+    Weighted share of observations inside the CLOSED interval [low, high], on the
+    same valid-observation rule as weighted_quantiles(). With unit weights this is
+    the plain share of tracts.
+
+    The interval is closed at BOTH ends, unlike weighted_share_above(), which is
+    strict. On a continuous ratio the difference is immaterial; it is stated
+    because a reader comparing a "share inside 0.5%-1.5%" with a "share above
+    1.0%" is entitled to know that the two conventions differ.
+    """
+    if not (high >= low):
+        raise ValueError(
+            f"weighted_share_within: high ({high}) must be >= low ({low})")
+    values  = np.asarray(values,  dtype=float)
+    weights = np.asarray(weights, dtype=float)
+    valid = np.isfinite(values) & np.isfinite(weights) & (weights > 0)
+    v, w = values[valid], weights[valid]
+    if w.sum() <= 0:
+        return float("nan")
+    return float(w[(v >= low) & (v <= high)].sum() / w.sum())
+
+
+def central_mass_percentiles(share: float = CENTRAL_MASS_SHARE) -> tuple[float, float]:
+    """
+    The two percentile levels (IN PERCENT, the unit weighted_quantiles expects)
+    that bracket the central *share* of a distribution with equal tail mass on
+    each side. share = 2/3 -> (16.667, 83.333).
+
+    Equal tails are a choice, not a fact about the data: the interval reported is
+    the one whose EXCLUDED mass is split evenly, which is not the shortest
+    interval holding that share on a skewed distribution. Stated here so the
+    construction is readable from the number alone.
+    """
+    if not 0.0 < share < 1.0:
+        raise ValueError(f"central_mass_percentiles: share must be in (0, 1), got {share}")
+    tail = (1.0 - share) / 2.0
+    return (100.0 * tail, 100.0 * (1.0 - tail))
+
+
+def central_interval(
+    values: np.ndarray,
+    weights: np.ndarray,
+    share: float = CENTRAL_MASS_SHARE,
+) -> tuple[float, float]:
+    """The interval holding the central *share* of the weighted distribution —
+    the inverse view of weighted_share_within(): that function fixes the range
+    and returns the share, this one fixes the share and returns the range."""
+    lo_q, hi_q = central_mass_percentiles(share)
+    lo, hi = weighted_quantiles(values, weights, [lo_q, hi_q])
+    return (float(lo), float(hi))
+
+
+# =============================================================
+# DISTRIBUTION SUMMARY
+# =============================================================
+
+def distribution_stats(
+    values: np.ndarray,
+    weights: np.ndarray,
+    percentiles: Sequence[int] = DISTRIBUTION_PERCENTILES,
+    thresholds: Sequence[float] = BURDEN_THRESHOLDS,
+) -> dict[str, float]:
+    """
+    The full SQ1 distribution summary for ONE (definition, weighting) pair.
+
+    All values are returned as DECIMAL RATIOS (0.0095 = 0.95% of household
+    income), never as percentages. Conversion to percent is a reporting
+    concern and happens only at the print/format layer, so that a percent
+    value can never be mistaken for a ratio in a machine-readable output.
+
+    Returns
+    -------
+    dict
+        P{q} for each requested percentile, plus iqr, p90_p50, p95_p50,
+        share_above_{t}, n_obs and sum_weights.
+    """
+    values  = np.asarray(values,  dtype=float)
+    weights = np.asarray(weights, dtype=float)
+
+    qs   = list(percentiles)
+    vals = weighted_quantiles(values, weights, qs)
+    out: dict[str, float] = {f"P{q}": v for q, v in zip(qs, vals)}
+
+    p25 = out.get("P25", float("nan"))
+    p50 = out.get("P50", float("nan"))
+    p75 = out.get("P75", float("nan"))
+    p90 = out.get("P90", float("nan"))
+    p95 = out.get("P95", float("nan"))
+
+    out["iqr"]     = p75 - p25
+    out["p90_p50"] = p90 / p50 if p50 else float("nan")
+    out["p95_p50"] = p95 / p50 if p50 else float("nan")
+
+    for t in thresholds:
+        out[f"share_above_{t:g}"] = weighted_share_above(values, weights, t)
+
+    valid = np.isfinite(values) & np.isfinite(weights) & (weights > 0)
+    out["n_obs"]       = float(valid.sum())
+    out["sum_weights"] = float(weights[valid].sum())
+    return out
+
+
+# =============================================================
+# COUNTY-BLOCK BOOTSTRAP
+# =============================================================
+
+def county_codes(fips11: pd.Series | np.ndarray) -> np.ndarray:
+    """The 5-digit county FIPS of each 11-digit tract FIPS. The bootstrap
+    clustering unit: NFIP premiums are set by flood zone, rate class and WYO
+    carrier, all of which are strongly correlated within a county, so tracts
+    are not independent draws."""
+    s = pd.Series(fips11).astype(str).str.zfill(11)
+    bad = s[s.str.len() != 11]
+    if len(bad):
+        raise ValueError(
+            f"county_codes: {len(bad)} FIPS code(s) are not 11 digits, "
+            f"e.g. {bad.iloc[0]!r}")
+    return s.str[:5].to_numpy()
+
+
+def county_block_bootstrap(
+    counties: np.ndarray,
+    statistic: Callable[[np.ndarray], float | tuple[float, ...]],
+    n_boot: int,
+    seed: int,
+) -> np.ndarray:
+    """
+    Resample COMPLETE COUNTIES with replacement and recompute *statistic* on
+    each draw.
+
+    Every tract of a drawn county enters the replicate together, so the
+    within-county correlation of premiums is preserved and the resulting
+    interval reflects the number of independent geographic clusters (~2,445)
+    rather than the number of tracts (~40,000). An i.i.d. tract bootstrap
+    treats each tract as independent and produces an interval roughly five
+    times too narrow on this data.
+
+    Parameters
+    ----------
+    counties : np.ndarray
+        Per-observation county code, aligned with the data the statistic
+        indexes into.
+    statistic : callable
+        Takes an integer index array (positions into the original arrays) and
+        returns a float or a tuple of floats.
+    n_boot : int
+        Number of replicates.
+    seed : int
+        np.random.default_rng seed.
+
+    Returns
+    -------
+    np.ndarray
+        Shape (n_boot,) if *statistic* returns a scalar, else (n_boot, k).
+        Replicates that produced a non-finite value are NOT removed here;
+        use valid_draws()/percentile_ci() which ignore them.
+    """
+    if n_boot < 1:
+        raise ValueError("county_block_bootstrap: n_boot must be >= 1")
+
+    codes, uniq = pd.factorize(pd.Series(counties))
+    n_clusters = len(uniq)
+    if n_clusters < 2:
+        raise ValueError(
+            f"county_block_bootstrap: need >= 2 counties to resample, got {n_clusters}")
+    index_of_cluster = [np.flatnonzero(codes == c) for c in range(n_clusters)]
+
+    rng = np.random.default_rng(seed)
+    out: list = []
+    for _ in range(n_boot):
+        drawn = rng.integers(0, n_clusters, size=n_clusters)
+        idx = np.concatenate([index_of_cluster[c] for c in drawn])
+        out.append(statistic(idx))
+    return np.asarray(out, dtype=float)
+
+
+def valid_draws(boot: np.ndarray) -> int:
+    """Number of bootstrap replicates that produced a finite value. Reported in
+    every inferential output so a silently-degenerate bootstrap is visible."""
+    b = np.asarray(boot, dtype=float)
+    if b.ndim == 1:
+        return int(np.isfinite(b).sum())
+    return int(np.isfinite(b).all(axis=1).sum())
+
+
+def percentile_ci(boot: np.ndarray, level: float = 95.0) -> tuple[float, float]:
+    """Percentile bootstrap confidence interval, ignoring non-finite draws."""
+    b = np.asarray(boot, dtype=float)
+    b = b[np.isfinite(b)]
+    if b.size == 0:
+        return (float("nan"), float("nan"))
+    alpha = (100.0 - level) / 2.0
+    lo, hi = np.percentile(b, [alpha, 100.0 - alpha])
+    return (float(lo), float(hi))
+
+
+# =============================================================
+# BENCHMARK COMPARISON
+# =============================================================
+
+def assert_benchmark_definition(benchmark_id: str, fiar_definition: str) -> None:
+    """Fail loudly if a benchmark is about to be compared against the wrong FIAR
+    definition. The CBO benchmark is a median-premium construction and the Choi
+    benchmark a mean-premium construction; comparing either against the other's
+    ratio would silently change the estimand."""
+    expected = BENCHMARK_DEFINITION.get(benchmark_id)
+    if expected is None:
+        raise ValueError(f"assert_benchmark_definition: unknown benchmark {benchmark_id!r}")
+    if fiar_definition != expected:
+        raise ValueError(
+            f"Benchmark {benchmark_id!r} maps to {expected!r}, "
+            f"but was given {fiar_definition!r}. Refusing to compare a benchmark "
+            "against the wrong FIAR definition.")
+
+
+def benchmark_effect_sizes(estimate: float, benchmark: float) -> dict[str, float]:
+    """
+    The three distinct "difference" quantities, each named for exactly what it
+    is. Confusing them is the most common way a burden comparison is
+    misreported.
+
+      absolute_difference        estimate - benchmark, in RATIO units
+                                 (0.009544 - 0.008 = 0.001544)
+      difference_percentage_points
+                                 the same quantity expressed in percentage
+                                 points of household income (0.1544 pp)
+      relative_difference_percent
+                                 the difference as a PERCENTAGE OF THE
+                                 BENCHMARK (0.001544 / 0.008 = 19.3%)
+
+    So: "0.95% of income, which is 0.15 percentage points — or 19.3% — above
+    the 0.80% benchmark."
+    """
+    abs_diff = float(estimate) - float(benchmark)
+    return {
+        "absolute_difference": abs_diff,
+        "difference_percentage_points": abs_diff * 100.0,
+        "relative_difference_percent": (
+            100.0 * abs_diff / benchmark if benchmark else float("nan")),
+    }
+
+
+def band_comparison_metrics(
+    low: float,
+    high: float,
+    ref_low: float,
+    ref_high: float,
+) -> dict[str, float]:
+    """
+    Compare a project interval [low, high] with a reference band
+    [ref_low, ref_high]. All inputs are RATIOS; every "_pp" output is in
+    percentage points of household income.
+
+    Four distinct things a reader could mean by "how different are these bands",
+    each named for exactly what it is:
+
+      band_low_shift_pp / band_high_shift_pp
+          how far each EDGE moved. Two numbers, because a band can move by
+          stretching one edge without moving the other.
+      band_width_ratio
+          how much WIDER the project interval is (1.0 = same spread). Dispersion,
+          independent of level.
+      band_midpoint_shift_pp
+          how far the CENTRE of the band moved. Level, independent of spread.
+      band_overlap_coefficient
+          length of the intersection divided by the length of the union — 1.0 for
+          identical bands, 0.0 for disjoint ones. The single-number summary, and
+          the only one of the four that cannot be gamed by a shift and a stretch
+          cancelling out.
+
+    None of these is a test statistic: the reference band is a fixed published
+    range with no sampling uncertainty attached, so a difference here is a
+    described difference, never a rejected null.
+    """
+    width     = float(high) - float(low)
+    ref_width = float(ref_high) - float(ref_low)
+    if ref_width <= 0:
+        raise ValueError(
+            f"band_comparison_metrics: reference band [{ref_low}, {ref_high}] is empty")
+
+    mid     = 0.5 * (float(low) + float(high))
+    ref_mid = 0.5 * (float(ref_low) + float(ref_high))
+
+    intersection = max(0.0, min(float(high), float(ref_high)) - max(float(low), float(ref_low)))
+    union        = max(float(high), float(ref_high)) - min(float(low), float(ref_low))
+
+    return {
+        "band_low_shift_pp":  100.0 * (float(low) - float(ref_low)),
+        "band_high_shift_pp": 100.0 * (float(high) - float(ref_high)),
+        "band_width": width,
+        "reference_band_width": ref_width,
+        "band_width_ratio": width / ref_width,
+        "band_midpoint": mid,
+        "reference_band_midpoint": ref_mid,
+        "band_midpoint_shift_pp": 100.0 * (mid - ref_mid),
+        "band_overlap_coefficient": (intersection / union if union > 0 else float("nan")),
+    }
+
+
+def benchmark_inside_ci(ci_lo: float, ci_hi: float, benchmark: float) -> bool:
+    """Whether the fixed benchmark lies inside the estimate's interval."""
+    return bool(ci_lo <= benchmark <= ci_hi)
+
+
+def benchmark_direction(estimate: float, benchmark: float) -> str:
+    """Direction of the point estimate relative to the benchmark."""
+    if estimate > benchmark:
+        return "above"
+    if estimate < benchmark:
+        return "below"
+    return "equal"
+
+
+def benchmark_inferential_status(ci_lo: float, ci_hi: float, benchmark: float) -> str:
+    """
+    Reading of the interval against the fixed benchmark.
+
+    The benchmark is treated as a FIXED constant because neither CBO nor Choi
+    publishes a sampling uncertainty for it. The interval therefore covers only
+    the sampling uncertainty of THIS study's estimate; a benchmark that is
+    itself uncertain would widen any honest comparison further. This limitation
+    is stated in every output that carries one of these strings.
+    """
+    if benchmark < ci_lo:
+        return "estimate above benchmark; benchmark outside 95% CI"
+    if benchmark > ci_hi:
+        return "estimate below benchmark; benchmark outside 95% CI"
+    return "benchmark inside 95% CI; departure not distinguishable from sampling variation"
+
+
+def benchmark_verdict_directional(
+    estimate: float,
+    ci_lo: float,
+    ci_hi: float,
+    benchmark: float,
+) -> str:
+    """
+    Per-benchmark verdict under the APPROVED DIRECTIONAL H1:
+
+        H1: fully implemented risk-based pricing is associated with a FIAR
+            ABOVE the pre-reform benchmarks.
+
+    Decision rule (interval-based, no p-value):
+      benchmark below the 95% CI lower bound  -> "supported"
+          (equivalent to a one-sided test at the 2.5% level in the
+           hypothesised direction)
+      benchmark above the 95% CI upper bound  -> "contradicted"
+          (the estimate is significantly BELOW the benchmark — the opposite of
+           what H1 predicts; reported as such, never as "not supported")
+      benchmark inside the interval           -> "not supported"
+
+    The function is direction-aware but not direction-blind: it can and does
+    return "contradicted", so a below-benchmark result is reported honestly
+    rather than collapsing into the same string as an inconclusive one.
+    """
+    if not np.isfinite(ci_lo) or not np.isfinite(ci_hi):
+        return "inconclusive (no valid interval)"
+    if benchmark < ci_lo:
+        return "supported"
+    if benchmark > ci_hi:
+        return "contradicted"
+    return "not supported"
+
+
+def h1_overall_verdict(
+    cbo_verdict: str,
+    cbo_comparability: str,
+) -> str:
+    """
+    The single overall H1 verdict. CBO (2017) is the ONLY benchmark that decides
+    it — the verdict is a function of the CBO comparison and of nothing else.
+
+    An earlier design also passed a second, mean-premium comparison in here and
+    let a disagreement downgrade "supported" to "partially supported". That
+    comparison moved to the appendix (09d_benchmarkappendix.py) on 2026-07-27
+    because the study it references is built differently from this project (it
+    focuses on non-SFHA policies and uses a different premium field), so it
+    cannot bear inferential weight. It is now supplementary and, by construction,
+    unable to reach this function.
+    """
+    if cbo_comparability == COMPARABILITY_APPROX:
+        return ("formal conclusion unavailable: benchmark comparability "
+                "insufficient for the primary benchmark")
+    if cbo_verdict == "supported":
+        return "H1 supported"
+    if cbo_verdict == "contradicted":
+        return "H1 not supported: the estimate is significantly BELOW the primary benchmark"
+    return "H1 not supported"
+
+
+def format_p_value(p: float, n_draws: int) -> str:
+    """
+    Format a bootstrap p-value so it can never be displayed as 0.0000.
+
+    A bootstrap with B draws cannot resolve a p-value below 1/(B+1); printing
+    "0.0000" claims a precision the procedure does not have. Values at or below
+    that resolution are shown as "p < 1/(B+1)".
+
+    NOTE: this project's PRIMARY inference is interval-based and reports no
+    p-value at all (an ordinary bootstrap is centred on the observed estimate,
+    not on the null, so the proportion of draws below the benchmark is not a
+    valid p-value). This helper exists so that any p-value added later is
+    formatted honestly, and so the "never print 0.0000" rule is testable.
+    """
+    floor = 1.0 / (n_draws + 1)
+    if not np.isfinite(p):
+        return "n/a"
+    if p <= floor:
+        return f"< {floor:.2g}"
+    return f"{p:.4f}"
+
+
+# =============================================================
+# NARRATIVE WORDING GUARDS
+# =============================================================
+# Every thesis-facing string this project GENERATES (conclusions, interpretations,
+# summary rows) is screened against these lists before it is written. The point is
+# that a wording rule enforced only by a docstring drifts; one enforced by a
+# function that runs on every generated string cannot.
+
+# Never permitted, in any form. Two families:
+#   - causal claims: nothing in this design identifies a counterfactual, so the
+#     outputs may say the post-reform measure is higher than a historical
+#     reference, never that RR 2.0 raised it.
+#   - normative threshold claims: the 1% value is a number a single study
+#     reported and used as its own high/low split. It is not a validated welfare
+#     threshold and may never be presented as one.
+PROHIBITED_ALWAYS: tuple[str, ...] = (
+    "universal affordability threshold",
+    "verified 1% affordability threshold",
+    "verified affordability threshold",
+    "objectively unaffordable",
+    "proves that 1% is unaffordable",
+    "proves 1% is unaffordable",
+    "rr 2.0 caused",
+    "rr2.0 caused",
+    "rr 2.0 raised",
+    "rr 2.0 increased",
+    "rr2.0 increased",
+    "caused the difference",
+    "caused an increase",
+    "raised fiar",
+    "h1 supported by choi",
+    "unable to afford insurance",
+    "cannot afford insurance",
+)
+
+# Permitted ONLY inside an explicit denial ("not an exact replication",
+# "rather than an exact replication"). The appendix has to be able to SAY that it
+# is not a replication, so a blanket ban on the phrase would be self-defeating.
+PROHIBITED_UNLESS_NEGATED: tuple[str, ...] = (
+    "exact replication",
+    "exact choi replication",
+    "replication of choi",
+    "replicates choi",
+    "same aggregation as choi",
+)
+
+_NEGATIONS: tuple[str, ...] = (
+    "not ", "never", "no ", "nothing", "cannot", "rather than", "instead of",
+    "without claiming", "does not", "is not", "are not",
+)
+
+# How far back a negation may sit and still be read as qualifying the phrase.
+_NEGATION_WINDOW: int = 200
+
+
+def find_prohibited_wording(text: str) -> list[str]:
+    """
+    Return every prohibited phrase found in *text*, or an empty list if it is
+    clean. Case-insensitive. A PROHIBITED_UNLESS_NEGATED phrase counts as a
+    violation only when no negation appears in the *_NEGATION_WINDOW* characters
+    preceding it.
+
+    Returns rather than raises, so a caller can accumulate violations across many
+    strings and report all of them at once.
+    """
+    low = str(text).lower()
+    hits: list[str] = []
+
+    for phrase in PROHIBITED_ALWAYS:
+        if phrase in low:
+            hits.append(phrase)
+
+    for phrase in PROHIBITED_UNLESS_NEGATED:
+        start = low.find(phrase)
+        while start != -1:
+            window = low[max(0, start - _NEGATION_WINDOW):start]
+            if not any(neg in window for neg in _NEGATIONS):
+                hits.append(f"{phrase} (unqualified)")
+            start = low.find(phrase, start + 1)
+
+    return hits
+
+
+def assert_no_prohibited_wording(text: str, label: str) -> None:
+    """Fail loudly if a generated narrative string carries prohibited wording.
+    Called on every thesis-facing string the appendix and the primary analysis
+    write, so a wording violation stops the run instead of reaching the thesis."""
+    hits = find_prohibited_wording(text)
+    if hits:
+        raise ValueError(
+            f"[{label}] generated wording contains prohibited phrase(s) {hits}. "
+            f"Offending text: {str(text)[:300]!r}")
+
+
+# =============================================================
+# VALIDATION  (fail loudly — see the brief's data-check requirements)
+# =============================================================
+
+def validate_fiar_frame(df: pd.DataFrame, label: str) -> None:
+    """
+    Assert the structural invariants every FIAR tract frame must satisfy.
+    Raises ValueError with a specific message on the first violation; never
+    warns and continues.
+    """
+    required = ["fips11", "n_policies", "median_hh_income",
+                FIAR_DEF_CBO, FIAR_DEF_MEAN]
+    missing = [c for c in required if c not in df.columns]
+    if missing:
+        raise ValueError(f"[{label}] missing required column(s): {missing}")
+
+    fips = df["fips11"].astype(str)
+    if (fips.str.len() != 11).any():
+        n_bad = int((fips.str.len() != 11).sum())
+        raise ValueError(f"[{label}] {n_bad} tract FIPS code(s) are not 11 digits")
+    if fips.duplicated().any():
+        n_dup = int(fips.duplicated().sum())
+        raise ValueError(f"[{label}] {n_dup} duplicated tract FIPS code(s)")
+
+    if (df["median_hh_income"] <= 0).any():
+        n_bad = int((df["median_hh_income"] <= 0).sum())
+        raise ValueError(f"[{label}] {n_bad} tract(s) with non-positive median household income")
+    if (df["n_policies"] <= 0).any():
+        n_bad = int((df["n_policies"] <= 0).sum())
+        raise ValueError(f"[{label}] {n_bad} tract(s) with non-positive policy weight")
+
+    for col in ("median_premium", "mean_premium"):
+        if col in df.columns:
+            bad = ~np.isfinite(df[col].to_numpy(dtype=float)) | (df[col] < 0)
+            if bad.any():
+                raise ValueError(f"[{label}] {int(bad.sum())} tract(s) with negative or non-finite {col}")
+
+    for col in (FIAR_DEF_CBO, FIAR_DEF_MEAN):
+        v = df[col].to_numpy(dtype=float)
+        if (v[np.isfinite(v)] < 0).any():
+            raise ValueError(f"[{label}] negative {col} value(s)")
+
+
+def reconcile_counts(
+    n_tracts: int,
+    n_policies: int,
+    df: pd.DataFrame,
+    label: str,
+) -> None:
+    """Assert that a reported (tract, policy) pair actually reconciles with the
+    frame it claims to describe. Catches the class of bug where a table's
+    n_policies is carried over from a different sample than its n_tracts."""
+    if len(df) != n_tracts:
+        raise ValueError(
+            f"[{label}] reported n_tracts={n_tracts:,} but frame has {len(df):,} rows")
+    actual = int(df["n_policies"].sum())
+    if actual != n_policies:
+        raise ValueError(
+            f"[{label}] reported n_policies={n_policies:,} but frame sums to {actual:,}")
+
+
+# =============================================================
+# RR 2.0 IMPLEMENTATION AUDIT
+# =============================================================
+
+def rr2_audit(df: pd.DataFrame, year: int, sample_label: str) -> dict[str, object]:
+    """
+    Measure — rather than assert — how completely Risk Rating 2.0 is
+    implemented in a retained sample.
+
+    share_RR2 is a per-tract share of in-force policies rated under RR 2.0
+    (rateMethod == 'RatingEngine'; see 07_ACSNFIPMatch.py). The policy-weighted
+    share is the meaningful headline: it is the share of the sample's POLICIES
+    rated under RR 2.0, which is what "fully implemented" has to mean.
+
+    Returns a flat record suitable for a machine-readable audit table. The
+    caller decides what to do with it; this function never raises on a low
+    share, because deciding whether a year may be called "fully implemented"
+    is a reporting judgement, not a data-integrity check.
+    """
+    if "share_RR2" not in df.columns:
+        raise ValueError("rr2_audit: frame has no share_RR2 column")
+
+    share = df["share_RR2"].to_numpy(dtype=float)
+    w     = df["n_policies"].to_numpy(dtype=float)
+    n_pol = float(w.sum())
+
+    pol_rr2     = float((share * w).sum())
+    pol_non_rr2 = n_pol - pol_rr2
+    missing     = int((~np.isfinite(share)).sum())
+
+    return {
+        "year": year,
+        "sample": sample_label,
+        "n_tracts": int(len(df)),
+        "n_policies": int(round(n_pol)),
+        "n_policies_rr2": int(round(pol_rr2)),
+        "n_policies_not_rr2": int(round(pol_non_rr2)),
+        "share_policies_rr2": pol_rr2 / n_pol if n_pol else float("nan"),
+        "share_policies_not_rr2": pol_non_rr2 / n_pol if n_pol else float("nan"),
+        "n_tracts_missing_rr2_info": missing,
+        "n_tracts_with_any_non_rr2": int((share < 1.0).sum()),
+        "tract_share_rr2_min":  float(np.nanmin(share)) if len(share) else float("nan"),
+        "tract_share_rr2_p25":  float(np.nanpercentile(share, 25)) if len(share) else float("nan"),
+        "tract_share_rr2_p50":  float(np.nanpercentile(share, 50)) if len(share) else float("nan"),
+        "tract_share_rr2_p75":  float(np.nanpercentile(share, 75)) if len(share) else float("nan"),
+        "tract_share_rr2_max":  float(np.nanmax(share)) if len(share) else float("nan"),
+    }
+
+
+def rr2_year_description(audit: dict[str, object], threshold: float = 0.999) -> str:
+    """
+    Derive the phrase that may legitimately describe a year, from the measured
+    RR 2.0 share rather than from an assumption.
+
+    "post-RR 2.0 / fully implemented" is returned ONLY when the policy-weighted
+    RR 2.0 share reaches *threshold*; otherwise the year is described as a
+    transition year and the actual share is embedded in the string so the
+    label can never drift away from the data.
+    """
+    share = float(audit["share_policies_rr2"])  # type: ignore[arg-type]
+    if share >= threshold:
+        return f"post-RR 2.0 (fully implemented: {100 * share:.4f}% of policies RR 2.0-rated)"
+    return f"RR 2.0 transition year ({100 * share:.2f}% of policies RR 2.0-rated)"
+
+
+# =============================================================
+# PROVENANCE HELPERS
+# =============================================================
+# These read files / query git WHEN CALLED. Importing this module calls none of
+# them, so the import contract at the top of the file is preserved.
+
+def sha256_file(path: str, chunk: int = 1 << 20) -> str:
+    """SHA-256 of a file, streamed so the multi-hundred-MB NFIP parquet does not
+    have to be held in memory."""
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for block in iter(lambda: fh.read(chunk), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def project_relative(path: str, base_dir: str) -> str:
+    """Path relative to the project root, with forward slashes. Thesis-facing
+    outputs must never embed an absolute user path."""
+    try:
+        rel = os.path.relpath(os.path.abspath(path), os.path.abspath(base_dir))
+    except ValueError:                      # different drive on Windows
+        return os.path.basename(path)
+    return rel.replace(os.sep, "/")
+
+
+def git_state(base_dir: str) -> dict[str, object]:
+    """Current commit and working-tree cleanliness, for the run manifest.
+    Returns {'commit': None, ...} rather than raising when git is unavailable."""
+    def _run(*args: str) -> str | None:
+        try:
+            out = subprocess.run(
+                ["git", *args], cwd=base_dir, capture_output=True,
+                text=True, timeout=20, check=False)
+            return out.stdout.strip() if out.returncode == 0 else None
+        except (OSError, subprocess.SubprocessError):
+            return None
+
+    commit = _run("rev-parse", "HEAD")
+    status = _run("status", "--porcelain")
+    branch = _run("rev-parse", "--abbrev-ref", "HEAD")
+    return {
+        "commit": commit,
+        "branch": branch,
+        "working_tree_dirty": None if status is None else bool(status.strip()),
+    }
+
+
+def environment_info() -> dict[str, object]:
+    """Python / package / OS versions for the run manifest."""
+    versions: dict[str, str] = {}
+    for name in ("numpy", "pandas", "duckdb", "pyarrow", "scipy", "matplotlib"):
+        try:
+            versions[name] = __import__(name).__version__
+        except Exception:                   # not installed — record the absence
+            versions[name] = "not installed"
+    return {
+        "python_version": sys.version.split()[0],
+        "platform": platform.platform(),
+        "packages": versions,
+    }

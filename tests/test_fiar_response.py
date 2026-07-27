@@ -1,5 +1,5 @@
 """
-tests/test_fiar_response.py — Unit tests for 09_SQ1_national.py
+tests/test_fiar_response.py — Unit tests for 09_SQ1_B19013.py
 ==============================================================
 The FIAR x coverage-response (SQ1) dose-response link, all margins. Covers:
   - the outcome FORMULAS (CER/CDI/DII/CTU) built end-to-end through
@@ -35,8 +35,11 @@ import pytest
 # LOAD THE MODULE UNDER TEST (numeric filename -> importlib by path)
 # =============================================================
 
+# The dose-response link moved out of 09_SQ1_B19013.py into its own file on
+# 2026-07-27 (09c_FIAR_response_link.py). The estimator and every output schema
+# are unchanged, so these tests apply verbatim -- only the module path moved.
 _SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                    "src", "09_SQ1_national.py")
+                    "src", "09c_FIAR_response_link.py")
 _spec = importlib.util.spec_from_file_location("fiar_response", _SRC)
 assert _spec is not None and _spec.loader is not None
 fr = importlib.util.module_from_spec(_spec)

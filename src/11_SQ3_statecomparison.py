@@ -32,13 +32,13 @@ SUBSTANTIVE ORDER (console, result files, and final summary all follow it)
   3. COVERAGE-RESPONSE INDICATORS — the dynamic coverage-erosion indicators
      (CER/CDI/DII/CTU) in two cuts: (3.2) the direct FL-vs-AZ contrast of the
      indicators themselves (county-as-unit test, reusing 10_SQ2_indicators.py's
-     primitives), then (3.3) the FIAR dose-response gradient (09_SQ1_national.py's
+     primitives), then (3.3) the FIAR dose-response gradient (09_SQ1_B19013.py's
      FIAR x coverage-response link) run on the FL and AZ subsamples.
   4. FIAR THRESHOLD ANALYSIS — the SQ2 Hansen (2000) burden-threshold estimator
      from 10_SQ2_threshold.py, run on the FL and AZ subsamples (one full Hansen
      fit per state — own tau_hat, CI, existence test, H3 slope verdict).
 
-Section 2 reads the SHARED FIAR tract file written by 09_SQ1_national.py and is
+Section 2 reads the SHARED FIAR tract file written by 09_SQ1_B19013.py and is
 purely a re-slicing of it by geography. Section 3 re-slices the harmonised
 dynamic-indicator panel (dyn_panel_tract.parquet from 10_SQ2_indicators.py) and,
 for the dose-response cut, reuses the SQ1 estimator. Section 4 reuses the SQ2
@@ -52,7 +52,7 @@ functions render them. Visible console verbosity is controlled by REPORT_MODE
 ("summary" | "full" | "debug"); full technical detail always goes to a detailed log
 file and to the machine-readable CSVs. The reused SQ1/SQ2 modules never inject their
 own standalone reports into the SQ3 console: the dose-response reuse is silenced via
-09_SQ1_national.run_dose_response(verbose=...), and the heavier SQ2 threshold pipeline
+09_SQ1_B19013.run_dose_response(verbose=...), and the heavier SQ2 threshold pipeline
 (10_SQ2_threshold.main(), ~3,300 lines with no compute-only entry point) has its
 console output redirected into the detailed log file.
 
@@ -68,7 +68,7 @@ SQ2 artifacts are never overwritten.
 
 INPUT
 -----
-  data/processed/fiar_tract_{YEAR}.parquet      (09_SQ1_national.py) — the SHARED
+  data/processed/fiar_tract_B19013_{YEAR}.parquet      (09_SQ1_B19013.py) — the SHARED
                                                 per-tract FIAR file (propertyState,
                                                 FIAR_median, n_policies, ...)
   data/processed/dyn_panel_tract.parquet        (10_SQ2_indicators.py) — the
@@ -123,6 +123,7 @@ import importlib.util
 from pathlib import Path
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))   # for sibling modules
 from config import YEARS, PROCESSED_DATA_DIR, RAW_DATA_DIR
 
 import numpy as np
@@ -130,7 +131,7 @@ import pandas as pd
 import duckdb
 
 # --- reuse shared functions from the numbered sibling scripts (importlib, since
-#     "09_SQ1_national" is not a valid import identifier) ---
+#     "09_SQ1_B19013" is not a valid import identifier) ---
 _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -142,8 +143,17 @@ def _load_sibling(filename: str, alias: str):
     return mod
 
 
-_SQ1 = _load_sibling("09_SQ1_national.py", "_sq1_national")
-policy_weighted_quantiles = _SQ1.policy_weighted_quantiles
+# The SQ1 dose-response estimator moved out of 09_SQ1_B19013.py into its own
+# file on 2026-07-27 (09c_FIAR_response_link.py); the estimator, its constants and
+# its output schemas are unchanged, so section 3.3 reuses it exactly as before —
+# only the module it is loaded from changed.
+_SQ1 = _load_sibling("09c_FIAR_response_link.py", "_sq1_response_link")
+
+# The weighted-quantile implementation is now the single canonical one in
+# sq1_core.py (a plain, side-effect-free module), shared by 09/09b/09c and here.
+# Equal tract weighting is the same function called with unit weights.
+_core = _load_sibling("09_SQ1_core.py", "sq1_core")
+policy_weighted_quantiles = _core.weighted_quantiles
 
 # 10_SQ2_indicators.py computes the national dynamic coverage-erosion indicators and writes
 # the harmonised tract panel (dyn_panel_tract.parquet). The FL-vs-AZ CONTRAST of those
@@ -259,7 +269,7 @@ _PAIR_SLUG:    str = "".join(COMPARISON_STATES).lower()       # "flazil"
 _PAIR_SLUG_US: str = "_".join(COMPARISON_STATES).lower()      # "fl_az_il"
 
 # Filenames (relative to PROCESSED_DATA_DIR)
-FIAR_TRACT_FILENAME_TMPL = "fiar_tract_{year}.parquet"
+FIAR_TRACT_FILENAME_TMPL = "fiar_tract_B19013_{year}.parquet"
 STATE_FLOOD_PROFILE_FILENAME = f"sq3_{_PAIR_SLUG}_flood_risk_profile.csv"   # section 1 (NRI flood risk)
 FIAR_H2_STATE_RANK_FILENAME = "fiar_h2_state_rank_summary.csv"
 FIAR_H2_FLAZ_TEST_FILENAME = f"fiar_h2_{_PAIR_SLUG_US}_rank_test.csv"
@@ -1273,10 +1283,10 @@ def _fiar_key_result(gap: pd.DataFrame, corr: pd.DataFrame) -> str:
 #   3.1 indicator definitions and sign interpretation
 #   3.2 the direct FL-vs-AZ contrast of the national dynamic indicators
 #       (CER/CDI/DII/CTU; county-as-unit test), reusing SQ2's primitives
-#   3.3 the FIAR dose-response gradient — 09_SQ1_national.py's FIAR x coverage-
+#   3.3 the FIAR dose-response gradient — 09c_FIAR_response_link.py's FIAR x coverage-
 #       response link run on the FL/AZ subsamples
 
-# 09_SQ1 dose-response output constants -> their FL/AZ-specific replacements.
+# 09c dose-response output constants -> their FL/AZ-specific replacements.
 _FLAZ_DOSE_REDIRECTS: dict[str, str] = {
     "GRADIENT_FILENAME":    f"fiar_response_gradient_{_PAIR_SLUG}.csv",
     "ASSOCIATION_FILENAME": f"fiar_response_association_{_PAIR_SLUG}.csv",
@@ -1288,7 +1298,7 @@ _FLAZ_DOSE_REDIRECTS: dict[str, str] = {
 FLAZ_FIGURE_SUBDIR: str = f"sq3_{_PAIR_SLUG}"
 
 # The primary dose-response statistic is the linear slope per FIAR percentage point
-# (matches 09_SQ1_national.py's headline); Spearman rho is a secondary descriptive
+# (matches 09_SQ1_B19013.py's headline); Spearman rho is a secondary descriptive
 # association. The primary FIAR definition is the first configured in SQ1.
 PRIMARY_FIAR_DEFINITION: str = _SQ1.FIAR_DEFINITIONS[0]
 DOSE_RESPONSE_OUTCOMES: list[str] = list(_SQ1.OUTCOMES)
@@ -1358,7 +1368,7 @@ def dyn_fl_az_tests(panel: pd.DataFrame, mask_cer: pd.Series, mask_cdidii: pd.Se
 
 def run_flaz_dose_response(proc_dir: str, verbose: bool = False) -> None:
     """
-    Section 3.3 driver: re-run 09_SQ1_national.py's dose-response link (build_link_panel
+    Section 3.3 driver: re-run 09_SQ1_B19013.py's dose-response link (build_link_panel
     -> gradient -> association) on the case + comparison subsamples, so the FIAR ->
     coverage-response gradient can be contrasted across the states on the SAME machinery
     used nationally in SQ1.
@@ -1403,7 +1413,7 @@ def compute_indicator_results(dyn_panel: "pd.DataFrame | None", proc_dir: str,
     _run_reused_quietly(
         lambda: run_flaz_dose_response(proc_dir, verbose=True),
         log_path,
-        "SECTION 3.3 — FL/AZ FIAR dose-response re-run (09_SQ1_national.run_dose_response)",
+        "SECTION 3.3 — FL/AZ FIAR dose-response re-run (09_SQ1_B19013.run_dose_response)",
     )
     assoc_path = os.path.join(proc_dir, _FLAZ_DOSE_REDIRECTS["ASSOCIATION_FILENAME"])
     out["assoc"] = pd.read_csv(assoc_path) if os.path.exists(assoc_path) else pd.DataFrame()
@@ -1580,7 +1590,8 @@ def run_flaz_threshold() -> None:
     the caller (compute_threshold_results) wraps it with _run_reused_quietly so the
     full SQ2 pipeline log lands in the detailed log file, not the SQ3 console.
     Reads the same inputs as SQ2 (fiar_tract, nfip_sfh_analysis, acs_analysis,
-    fiar_national_percentiles) — so 09 and 10_SQ2 must have run.
+    and the SQ1 primary percentile table
+    output/tables/sq1/primary/06_fiar_percentiles_by_year.csv) — so 09 and 10_SQ2 must have run.
     """
     # ------------------------------------------------------------------
     # DISABLED after the 2026-07-24 SQ2/H3 refactor. 10_SQ2_threshold.main()
@@ -1886,7 +1897,7 @@ def _coastal_state_fips_from_nri(nri_csv_path: str) -> frozenset[str]:
 
 def load_fiar_by_year(proc_dir: str, years: list[int]) -> dict[int, pd.DataFrame]:
     """
-    Load the SHARED per-tract FIAR file written by 09_SQ1_national.py, one per
+    Load the SHARED per-tract FIAR file written by 09_SQ1_B19013.py, one per
     year. The FIAR arms of both geographic cuts (section 2 here, the coastal cut in
     11_SQ3_coastal_inland.py) are a re-slicing of this file by geography; nothing
     here recomputes FIAR.
@@ -1896,7 +1907,7 @@ def load_fiar_by_year(proc_dir: str, years: list[int]) -> dict[int, pd.DataFrame
         fiar_path = os.path.join(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=year))
         if not os.path.exists(fiar_path):
             raise FileNotFoundError(
-                f"{fiar_path} not found — run 09_SQ1_national.py first (it writes "
+                f"{fiar_path} not found — run 09_SQ1_B19013.py first (it writes "
                 f"the shared fiar_tract_{{year}}.parquet)."
             )
         df_fiar_by_year[year] = pd.read_parquet(fiar_path)
@@ -1966,7 +1977,7 @@ def main() -> None:
     panel, computes all four sections (1 flood-risk profile, 2 FIAR, 3 coverage-
     response indicators, 4 FIAR threshold), then renders one consistent report in that
     order followed by a final summary and an output-file manifest. National FIAR
-    (09_SQ1_national.py), the dynamic panel (10_SQ2_indicators.py) and the national
+    (09_SQ1_B19013.py), the dynamic panel (10_SQ2_indicators.py) and the national
     threshold machinery (10_SQ2_threshold.py) must already exist. The COASTAL vs INLAND
     cut is a separate file — run 11_SQ3_coastal_inland.py.
     """

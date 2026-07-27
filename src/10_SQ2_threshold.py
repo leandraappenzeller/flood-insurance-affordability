@@ -8,7 +8,7 @@ whether the outcome LEVEL jumps at it -- the questions of hypothesis H3. This
 docstring describes exactly what main() runs; every robustness re-run and the SQ3
 FL/AZ/IL re-run are DEFERRED to the sibling scripts named at the bottom.
 
-INPUT:  data/processed/fiar_tract_{YEAR}.parquet      (09_SQ1_national.py — FIAR calc)
+INPUT:  data/processed/fiar_tract_B19013_{YEAR}.parquet      (09_SQ1_B19013.py — FIAR calc)
         data/processed/nfip_sfh_analysis.parquet      (03_nfip_filters_applied.py)
         data/processed/acs_analysis_{BASELINE_YEAR}.parquet (06_acs_filters_applied.py)
 OUTPUT: data/processed/threshold_h3_summary.csv       (one thesis-ready row per
@@ -277,10 +277,15 @@ FIAR_DEFINITION_COLS: dict[str, Tuple[str, str]] = {
 }
 
 # Filenames (relative to PROCESSED_DATA_DIR unless noted)
-FIAR_TRACT_FILENAME_TMPL = "fiar_tract_{year}.parquet"
+FIAR_TRACT_FILENAME_TMPL = "fiar_tract_B19013_{year}.parquet"
 NFIP_ANALYSIS_FILENAME = "nfip_sfh_analysis.parquet"
 ACS_ANALYSIS_FILENAME_TMPL = "acs_analysis_{year}.parquet"
-FIAR_NATIONAL_PCT_FILENAME = "fiar_national_percentiles.csv"
+# SQ1's national percentile table moved out of data/processed/ in the 2026-07-27
+# refactor. The canonical location is the SQ1 PRIMARY table directory (written by
+# 09_SQ1_B19013.py); this path is absolute from the project root, not relative
+# to PROCESSED_DATA_DIR like the filenames above.
+FIAR_NATIONAL_PCT_FILENAME = "06_fiar_percentiles_by_year.csv"
+SQ1_PRIMARY_TABLE_DIR = os.path.join("output", "tables", "sq1", "primary")
 
 THRESHOLD_H2_FILENAME = "threshold_h2_outcome_change.csv"
 THRESHOLD_ESTIMATES_FILENAME = "threshold_estimates.csv"
@@ -2225,29 +2230,39 @@ def income_tercile_interaction(
 def external_threshold_comparison(tau_hat: float, proc_dir: str, fiar_definition: str) -> Optional[pd.DataFrame]:
     """
     Section 6, extension 2: descriptive-only comparison of tau_hat against
-    the national policy-weighted FIAR_median percentiles for BASELINE_YEAR
-    (fiar_national_percentiles.csv, produced by 07_fiar.py Step E) -- NOT a
-    re-estimation, just validation against where tau_hat sits relative to the
-    national P75/P90/P95.
+    the national policy-weighted FIAR_median percentiles for BASELINE_YEAR,
+    read from the canonical SQ1 PRIMARY table
+    (output/tables/sq1/primary/06_fiar_percentiles_by_year.csv, produced by
+    09_SQ1_B19013.py) -- NOT a re-estimation, just validation against where
+    tau_hat sits relative to the national P75/P90/P95.
 
-    fiar_national_percentiles.csv only has POLICY-WEIGHTED percentiles for
-    the CBO definition (FIAR_median) -- 07_fiar.py's Step E never computes
-    an equivalent policy-weighted percentile spread for FIAR_choi, only its
-    equally-weighted median (FIAR_choi_ew_median, a single number, not a
-    P75/P90/P95 spread). For fiar_definition="Choi" this comparison is
-    therefore skipped (returns None) rather than silently comparing against
-    the wrong definition's percentiles.
+    That table's P-columns are POLICY-WEIGHTED percentiles of the CBO definition
+    (FIAR_median) only; for the Choi definition it carries the equally-weighted
+    median alone (a single number, not a P75/P90/P95 spread). For
+    fiar_definition="Choi" this comparison is therefore skipped (returns None)
+    rather than silently comparing against the wrong definition's percentiles.
+
+    NOTE ON PATHS: the SQ1 tables moved out of data/processed/ on 2026-07-27, so
+    this reads from the project root rather than from *proc_dir*. Missing input
+    fails loudly -- there is deliberately no fallback to the retired location.
     """
     if fiar_definition != "CBO":
-        print(f"    Skipped: fiar_national_percentiles.csv has no policy-weighted percentile "
+        print(f"    Skipped: {FIAR_NATIONAL_PCT_FILENAME} has no policy-weighted percentile "
               f"spread for the '{fiar_definition}' definition (only FIAR_median/CBO).")
         return None
-    df = pd.read_csv(os.path.join(proc_dir, FIAR_NATIONAL_PCT_FILENAME))
+    _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    _pct_path = os.path.join(_base, SQ1_PRIMARY_TABLE_DIR, FIAR_NATIONAL_PCT_FILENAME)
+    if not os.path.exists(_pct_path):
+        raise FileNotFoundError(
+            f"Missing {SQ1_PRIMARY_TABLE_DIR}/{FIAR_NATIONAL_PCT_FILENAME}. "
+            "Run `python src/09_SQ1_B19013.py` first. (This table moved out of "
+            "data/processed/ in the 2026-07-27 SQ1 refactor.)")
+    df = pd.read_csv(_pct_path)
     row = df[df["year"] == BASELINE_YEAR].iloc[0]
-    # Guard: config.py's FIAR_PERCENTILES (hence which P-columns 07_fiar.py's
-    # Step E actually writes) is not guaranteed to include every EXTERNAL_PCTLS
-    # entry. Compare only the percentiles actually present, and warn about any
-    # that are missing, rather than raising a bare KeyError on row[f"P{p}"].
+    # Guard: the primary table's percentile set is driven by sq1_core's
+    # DISTRIBUTION_PERCENTILES and is not guaranteed to include every
+    # EXTERNAL_PCTLS entry. Compare only the percentiles actually present, and
+    # warn about any that are missing, rather than raising a bare KeyError.
     present = [p for p in EXTERNAL_PCTLS if f"P{p}" in df.columns]
     missing = [p for p in EXTERNAL_PCTLS if f"P{p}" not in df.columns]
     if missing:

@@ -1,8 +1,18 @@
 # Personal config with local paths and API key — never commit
 config.py
 
-# Data — too large for GitHub
-data/
+# Data — too large for GitHub.
+# Written as data/* rather than data/ so the re-inclusion below can work: git never
+# descends into an excluded DIRECTORY, so a "!" rule cannot rescue anything under a
+# plain `data/` exclusion.
+data/*
+
+# ...except small, hand-curated REFERENCE tables, which must be version-controlled:
+# they are published constants (e.g. ACS B19013 income values with their source and
+# retrieval date) that an analysis compares against, not derived data. Keeping them
+# out of git would leave the SQ1 robustness battery depending on an untracked file.
+!data/reference/
+!data/reference/*.csv
 
 # Python cache
 __pycache__/

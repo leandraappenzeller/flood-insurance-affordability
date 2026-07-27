@@ -24,11 +24,37 @@ TestInnerJoinDrops     — territory tracts (no ACS match) are dropped and count
 
 from __future__ import annotations
 
+import os
+import sys
+
 import numpy as np
 import pandas as pd
 import pytest
 
 from conftest import make_policy
+
+# The canonical FIAR / weighted-quantile implementations, so these tests exercise
+# the shipped code rather than a local copy of it (sq1_core is side-effect-free,
+# so importing it here runs nothing and writes nothing).
+sys.path.insert(0, os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
+# --- "09_SQ1_core" is not a valid import identifier, so the shipped module is
+#     loaded by file path. It is side-effect-free, so this runs nothing. ---
+import importlib.util as _importlib_util
+
+_SRC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
+
+
+def _load_sibling(filename: str, alias: str):
+    """Import a numbered sibling module by file path."""
+    spec = _importlib_util.spec_from_file_location(
+        alias, os.path.join(_SRC_DIR, filename))
+    mod = _importlib_util.module_from_spec(spec)
+    spec.loader.exec_module(mod)                                # type: ignore[union-attr]
+    return mod
+
+
+_core = _load_sibling("09_SQ1_core.py", "sq1_core")
 
 
 # =============================================================
@@ -82,7 +108,14 @@ def compute_fiar(df_nfip: pd.DataFrame, df_acs: pd.DataFrame,
     )
 
     merged = tract_agg.merge(acs_yr, on="fips11", how="left")
-    merged["fiar"] = merged["mean_premium"] / merged["median_hh_income"]
+    # The ratio itself comes from the canonical implementation, not from a local
+    # division, so these tests fail if sq1_core's FIAR formula ever changes.
+    # compute_fiar_ratios needs a median_premium column; this legacy helper only
+    # builds mean_premium, so the tract mean stands in for both and only the
+    # mean-premium ratio (FIAR_mean, the Choi definition) is read back.
+    merged["median_premium"] = merged["mean_premium"]
+    merged = _core.compute_fiar_ratios(merged)
+    merged["fiar"] = merged[_core.FIAR_DEF_CHOI]
     merged["analysis_year"] = year
     return merged
 
@@ -447,16 +480,12 @@ def _policy_weighted_quantiles(
     weights: "np.ndarray[np.float64, np.dtype[np.float64]]",
     quantiles: list[float],
 ) -> list[float]:
-    """Local copy of policy_weighted_quantiles from 07_fiar.py for testing."""
-    valid   = np.isfinite(fiar) & np.isfinite(weights) & (weights > 0)
-    fiar    = fiar[valid]
-    weights = weights[valid]
-    sorter  = np.argsort(fiar)
-    fiar    = fiar[sorter]
-    weights = weights[sorter]
-    cum     = np.cumsum(weights)
-    cum_mid = (cum - 0.5 * weights) / cum[-1]
-    return [float(np.interp(q / 100.0, cum_mid, fiar)) for q in quantiles]
+    """The SHIPPED weighted-quantile implementation (sq1_core.weighted_quantiles).
+
+    This used to be a local re-implementation, which meant these tests could
+    pass while the shipped code drifted away from them. It now delegates, so a
+    change to the real algorithm is caught here."""
+    return _core.weighted_quantiles(fiar, weights, quantiles)
 
 
 class TestWeightedPercentile:

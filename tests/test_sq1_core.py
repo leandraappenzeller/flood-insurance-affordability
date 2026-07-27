@@ -37,7 +37,23 @@ _SRC = os.path.join(_ROOT, "src")
 sys.path.insert(0, _ROOT)
 sys.path.insert(0, _SRC)
 
-import sq1_core as core                                          # noqa: E402
+# --- "09_SQ1_core" is not a valid import identifier, so the shipped module is
+#     loaded by file path. It is side-effect-free, so this runs nothing. ---
+import importlib.util as _importlib_util
+
+_SRC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
+
+
+def _load_sibling(filename: str, alias: str):
+    """Import a numbered sibling module by file path."""
+    spec = _importlib_util.spec_from_file_location(
+        alias, os.path.join(_SRC_DIR, filename))
+    mod = _importlib_util.module_from_spec(spec)
+    spec.loader.exec_module(mod)                                # type: ignore[union-attr]
+    return mod
+
+
+core = _load_sibling("09_SQ1_core.py", "sq1_core")
 
 PRIMARY_DIR = os.path.join(_ROOT, "output", "tables", "sq1", "primary")
 ROBUSTNESS_DIR = os.path.join(_ROOT, "output", "tables", "sq1", "robustness")
@@ -63,7 +79,7 @@ def _has_primary_outputs() -> bool:
 
 needs_outputs = pytest.mark.skipif(
     not _has_primary_outputs(),
-    reason="requires a completed `python src/09_SQ1_national.py` run")
+    reason="requires a completed `python src/09_SQ1_B19013.py` run")
 
 
 # =============================================================
@@ -462,7 +478,7 @@ class TestCentralMassAndBand:
         the CBO median comparison and nothing else; a spread comparison must not be
         able to enter it, structurally rather than by discipline."""
         import inspect
-        sq1 = _load("09_SQ1_national.py", "_sq1_band")
+        sq1 = _load("09_SQ1_B19013.py", "_sq1_band")
         params = inspect.signature(sq1.build_h1_summary).parameters
         assert "df_band" not in params and len(params) == 2
         assert "band" not in inspect.getsource(sq1.build_h1_summary).lower()
@@ -578,7 +594,7 @@ class TestLabelling:
         """The pre-refactor code printed sum(tract median x policies)/sum(policies)
         as the 'policy-weighted median premium'. The quantity may stay, but only
         under a name containing 'mean' and never one containing 'median premium'."""
-        src = _source("09_SQ1_national.py")
+        src = _source("09_SQ1_B19013.py")
         assert "policy_weighted_mean_of_tract_median_premiums" in src
         tree = ast.parse(src)
         found = 0
@@ -606,7 +622,7 @@ class TestLabelling:
             row["policy_weighted_mean_of_tract_median_premiums"], rel=0.01)
 
     def test_the_no_contents_check_is_not_called_a_building_premium(self):
-        src = _source("09b_SQ1_robustness.py")
+        src = _source("09b_SQ1_robustness_B19013.py")
         assert "no_contents_coverage_subsample" in src
         # "building premium" may only appear inside an explicit denial.
         for m in re.finditer(r"building[- ]only premium|building premium", src, re.I):
@@ -615,7 +631,7 @@ class TestLabelling:
                 f"unqualified 'building premium' near offset {m.start()}"
 
     def test_choi_is_never_described_as_an_exact_replication(self):
-        for filename in ("sq1_core.py", "09_SQ1_national.py", "09b_SQ1_robustness.py"):
+        for filename in ("09_SQ1_core.py", "09_SQ1_B19013.py", "09b_SQ1_robustness_B19013.py"):
             src = _source(filename).lower()
             for phrase in ("exact replication", "same aggregation as choi",
                            "replicates choi", "replication of choi"):
@@ -660,21 +676,21 @@ class TestLabelling:
 
 class TestHolmAndMultiplicity:
     def test_holm_is_monotone_and_capped(self):
-        rob = _load("09b_SQ1_robustness.py", "_rob_holm")
+        rob = _load("09b_SQ1_robustness_B19013.py", "_rob_holm")
         out = rob.holm_adjust([0.01, 0.04])
         assert out[0] == pytest.approx(0.02) and out[1] == pytest.approx(0.04)
         assert all(0.0 <= p <= 1.0 for p in out)
         assert rob.holm_adjust([0.9, 0.95]) == pytest.approx([1.0, 1.0])
 
     def test_holm_preserves_the_input_order(self):
-        rob = _load("09b_SQ1_robustness.py", "_rob_holm2")
+        rob = _load("09b_SQ1_robustness_B19013.py", "_rob_holm2")
         out = rob.holm_adjust([0.04, 0.01])
         assert out[1] == pytest.approx(0.02) and out[0] == pytest.approx(0.04)
 
     def test_no_minimum_of_two_p_values_is_stored_as_one_p_value(self):
         """The pre-refactor ROB5 wrote min(p_P90, p_P95) into a single
         p_value column. Guard against its return."""
-        src = _source("09b_SQ1_robustness.py")
+        src = _source("09b_SQ1_robustness_B19013.py")
         assert not re.search(r"p_value[^\n]*min\(\s*p", src)
         assert not re.search(r"round\(min\(p1_d90,\s*p1_d95\)", src)
 
@@ -716,8 +732,8 @@ class TestHolmAndMultiplicity:
 # =============================================================
 
 class TestModuleHygiene:
-    @pytest.mark.parametrize("filename", ["sq1_core.py", "09_SQ1_national.py",
-                                          "09b_SQ1_robustness.py", "09c_FIAR_response_link.py"])
+    @pytest.mark.parametrize("filename", ["09_SQ1_core.py", "09_SQ1_B19013.py",
+                                          "09b_SQ1_robustness_B19013.py", "09c_FIAR_response_link.py"])
     def test_importing_prints_nothing_and_writes_nothing(self, filename, tmp_path, capsys):
         before = set(os.listdir(os.path.join(_ROOT, "data", "processed")))
         _load(filename, f"_purity_{filename.replace('.', '_')}")
@@ -726,8 +742,8 @@ class TestModuleHygiene:
         after = set(os.listdir(os.path.join(_ROOT, "data", "processed")))
         assert before == after
 
-    @pytest.mark.parametrize("filename", ["sq1_core.py", "09_SQ1_national.py",
-                                          "09b_SQ1_robustness.py", "09c_FIAR_response_link.py"])
+    @pytest.mark.parametrize("filename", ["09_SQ1_core.py", "09_SQ1_B19013.py",
+                                          "09b_SQ1_robustness_B19013.py", "09c_FIAR_response_link.py"])
     def test_main_is_guarded(self, filename):
         tree = ast.parse(_source(filename))
         calls = [n for n in tree.body
@@ -736,7 +752,7 @@ class TestModuleHygiene:
 
     def test_sq1_core_has_no_top_level_io(self):
         """sq1_core's import contract: no read, no write, no print at import."""
-        tree = ast.parse(_source("sq1_core.py"))
+        tree = ast.parse(_source("09_SQ1_core.py"))
         for node in tree.body:
             if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call):
                 assert getattr(node.value.func, "id", "") != "print"
@@ -752,11 +768,15 @@ class TestModuleHygiene:
         strict: 09 now loads 07_ACSNFIPMatch by file path to reach the single
         in_force_predicate(), instead of spelling the in-force condition out a
         second and third time. The property the test protects is unchanged and is
-        now checked directly — no robustness import, and 07 is the ONLY sibling
-        loaded by path, so 09b reaching 09 through that door still fails."""
-        src = _source("09_SQ1_national.py")
+        now checked directly — no robustness import, and the set of siblings
+        loaded by path is PINNED, so 09b reaching 09 through that door still
+        fails. 09_SQ1_core.py joined that set when the shared helper module was
+        renamed: a leading digit makes "09_SQ1_core" an invalid import
+        identifier, so it has to come through the same door. Both entries are
+        upstream-or-shared; neither runs a robustness analysis."""
+        src = _source("09_SQ1_B19013.py")
         loaded = re.findall(r'_load_sibling\(\s*["\']([^"\']+)["\']', src)
-        assert loaded == ["07_ACSNFIPMatch.py"], (
+        assert sorted(loaded) == ["07_ACSNFIPMatch.py", "09_SQ1_core.py"], (
             f"09 loads unexpected sibling module(s) by file path: {loaded}")
         tree = ast.parse(src)
         names = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
@@ -764,18 +784,18 @@ class TestModuleHygiene:
         assert not any("09b" in n or "robust" in n.lower() for n in names)
 
     def test_the_primary_file_does_not_run_the_dose_response_analysis(self):
-        src = _source("09_SQ1_national.py")
+        src = _source("09_SQ1_B19013.py")
         for symbol in ("run_dose_response", "compute_gradient", "compute_association",
                        "build_link_panel", "CER", "CDI", "DII"):
             assert symbol not in src, f"{symbol} still present in the primary file"
 
     def test_the_robustness_file_states_no_h1_verdict_of_its_own(self):
-        src = _source("09b_SQ1_robustness.py")
+        src = _source("09b_SQ1_robustness_B19013.py")
         assert "h1_overall_verdict" not in src
         assert "benchmark_verdict_directional" not in src
 
     def test_the_robustness_file_writes_only_to_the_robustness_directory(self):
-        rob = _load("09b_SQ1_robustness.py", "_rob_paths")
+        rob = _load("09b_SQ1_robustness_B19013.py", "_rob_paths")
         rob.assert_robustness_only([
             "output/tables/sq1/robustness/r01_income_vintage.csv",
             "output/tables/sq1/sq1_robustness_manifest.json",
@@ -783,17 +803,17 @@ class TestModuleHygiene:
         with pytest.raises(RuntimeError, match="outside the robustness directory"):
             rob.assert_robustness_only(["output/tables/sq1/primary/02_fiar_distribution_2024.csv"])
         with pytest.raises(RuntimeError, match="outside the robustness directory"):
-            rob.assert_robustness_only(["data/processed/fiar_tract_2024.parquet"])
+            rob.assert_robustness_only(["data/processed/fiar_tract_B19013_2024.parquet"])
 
     def test_the_robustness_file_never_writes_the_shared_tract_file(self):
-        src = _source("09b_SQ1_robustness.py")
+        src = _source("09b_SQ1_robustness_B19013.py")
         assert "to_parquet" not in src
 
     def test_min25_changes_only_the_policy_floor(self):
         """ROB3 must rebuild the sample through 07's own Step C/D with the
         rescue flags ON; the no-rescue variant must be a separate id."""
-        rob = _load("09b_SQ1_robustness.py", "_rob_min25")
-        src = _source("09b_SQ1_robustness.py")
+        rob = _load("09b_SQ1_robustness_B19013.py", "_rob_min25")
+        src = _source("09b_SQ1_robustness_B19013.py")
         assert rob.ROB3_MIN_POLICIES == 25
         m = re.search(r'\("ROB3",.*?\n.*?dict\((.*?)\)', src, re.S)
         assert m, "ROB3 variant spec not found"
@@ -817,15 +837,15 @@ class TestSummaryModeOutput:
     """Summary mode must print the SQ1/H1 answer and nothing else."""
 
     def test_summary_mode_prints_no_robustness_calculation(self):
-        sq1 = _load("09_SQ1_national.py", "_sq1_summary")
+        sq1 = _load("09_SQ1_B19013.py", "_sq1_summary")
         import inspect
         src = inspect.getsource(sq1.report_robustness_pointer)
-        assert "09b_SQ1_robustness.py" in src
+        assert "09b_SQ1_robustness_B19013.py" in src
         # It is a pointer, not a result: no number is printed.
         assert not re.search(r"\{[^}]*(estimate|ci_|p_value)[^}]*\}", src)
 
     def test_summary_mode_prints_no_dose_response(self):
-        sq1 = _load("09_SQ1_national.py", "_sq1_summary2")
+        sq1 = _load("09_SQ1_B19013.py", "_sq1_summary2")
         report_fns = [v for k, v in vars(sq1).items() if k.startswith("report_")]
         import inspect
         joined = "\n".join(inspect.getsource(f) for f in report_fns)
@@ -833,7 +853,7 @@ class TestSummaryModeOutput:
             assert symbol not in joined
 
     def test_context_and_illustrations_are_gated_behind_full_mode(self):
-        sq1 = _load("09_SQ1_national.py", "_sq1_summary3")
+        sq1 = _load("09_SQ1_B19013.py", "_sq1_summary3")
         import inspect
         for fn in (sq1.report_context, sq1.report_illustrations, sq1.report_debug):
             src = inspect.getsource(fn)
@@ -858,7 +878,7 @@ class TestDownstreamCompatibility:
 
     @pytest.mark.parametrize("year", [2023, 2024])
     def test_fiar_tract_keeps_every_downstream_column(self, year):
-        path = os.path.join(PROC_DIR, f"fiar_tract_{year}.parquet")
+        path = os.path.join(PROC_DIR, f"fiar_tract_B19013_{year}.parquet")
         if not os.path.exists(path):
             pytest.skip("fiar_tract not built")
         df = pd.read_parquet(path)
@@ -869,7 +889,7 @@ class TestDownstreamCompatibility:
 
     @pytest.mark.parametrize("year", [2023, 2024])
     def test_fiar_tract_passes_the_shared_validation(self, year):
-        path = os.path.join(PROC_DIR, f"fiar_tract_{year}.parquet")
+        path = os.path.join(PROC_DIR, f"fiar_tract_B19013_{year}.parquet")
         if not os.path.exists(path):
             pytest.skip("fiar_tract not built")
         core.validate_fiar_frame(pd.read_parquet(path), f"fiar_tract_{year}")
@@ -925,7 +945,7 @@ class TestPrimaryOutputContract:
     def test_an_equally_weighted_row_is_not_accidentally_policy_weighted(self):
         """Recompute the equal-weighted P50 straight from the tract file and
         check the table's equal-weighted row matches it, not the policy one."""
-        path = os.path.join(PROC_DIR, "fiar_tract_2024.parquet")
+        path = os.path.join(PROC_DIR, "fiar_tract_B19013_2024.parquet")
         if not os.path.exists(path):
             pytest.skip("fiar_tract not built")
         tr = pd.read_parquet(path, columns=[core.FIAR_DEF_CBO, "n_policies"])
@@ -1008,7 +1028,7 @@ class TestPrimaryOutputContract:
         assert not [c for c in d.columns if "p_value" in c.lower()]
 
     def test_the_band_share_is_recomputable_from_the_tract_file(self):
-        path = os.path.join(PROC_DIR, "fiar_tract_2024.parquet")
+        path = os.path.join(PROC_DIR, "fiar_tract_B19013_2024.parquet")
         if not os.path.exists(path):
             pytest.skip("fiar_tract not built")
         tr = pd.read_parquet(path, columns=[core.FIAR_DEF_CBO, "n_policies"])
@@ -1181,7 +1201,7 @@ class TestPrimaryUnaffectedByRobustness:
     def test_running_09b_leaves_every_primary_output_byte_identical(self):
         """The strongest form of the separation guarantee: hash before, run the
         battery's own protection check, hash after."""
-        rob = _load("09b_SQ1_robustness.py", "_rob_hash")
+        rob = _load("09b_SQ1_robustness_B19013.py", "_rob_hash")
         primary = rob.load_and_validate_primary(_ROOT)
         rob.assert_primary_unchanged(primary)
         # Tamper detection actually works.
@@ -1190,6 +1210,6 @@ class TestPrimaryUnaffectedByRobustness:
             rob.assert_primary_unchanged(primary)
 
     def test_09b_validates_its_required_primary_inputs(self, tmp_path):
-        rob = _load("09b_SQ1_robustness.py", "_rob_validate")
+        rob = _load("09b_SQ1_robustness_B19013.py", "_rob_validate")
         with pytest.raises(FileNotFoundError, match="Missing primary SQ1 output"):
             rob.load_and_validate_primary(str(tmp_path))

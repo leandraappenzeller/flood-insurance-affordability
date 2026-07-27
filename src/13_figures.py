@@ -7,12 +7,12 @@ INPUT:  data/processed/nfip_sfh_analysis.parquet  (03_nfip_filters_applied.py)
         data/raw/acs_B25003_{YEAR}.parquet  (ACS tenure: owner vs. renter)
         data/raw/acs_B25091_{YEAR}.parquet  (ACS mortgage status of owner-occupied units)
         data/raw/acs_B17001_{YEAR}.parquet  (ACS poverty status)
-        data/processed/fiar_unmatched_tracts.csv  (07_fiar.py, Step D drops)
+        data/processed/fiar_unmatched_tracts_B19013.csv  (07, Step D drops)
         data/processed/acs_analysis_{YEAR}.parquet  (poverty universe)
         data/raw/NRI_Table_CensusTracts.csv          (FEMA NRI flood EAL)
         data/raw/geojson-counties-fips.json          (county polygons, keyed by FIPS)
         data/raw/us-states.geojson                    (state outlines)
-        data/processed/fiar_response_gradient.csv    (09_SQ1_national.py dose-response)
+        data/processed/fiar_response_gradient.csv    (09_SQ1_B19013.py dose-response)
 OUTPUT: output/figures/*.png  (plus .pdf for the fiar_response_* dose-response figures)
 
 Figures:
@@ -42,7 +42,9 @@ Figures:
   (B19013, x-axis, in USD thousands) vs. FIAR_median (y-axis, as %), one
   panel per analysis year. OLS trend line with Pearson r and p-value.
   tract_corr_income_vs_fiar_choi — same as above but for FIAR_mean
-  (mean premium / median household income; Choi et al. 2024 analog).
+  (mean premium / median household income). NOTE: the filename slug is
+  historical; the figure itself is purely descriptive and carries no
+  literature-benchmark framing.
   tract_corr_poverty_vs_flood_risk_by_hazard — scatter of poverty share
   (ACS B17001, x-axis, as %) vs. FEMA NRI EAL Score (y-axis, 0–100) for the
   two margins of the NRI Flood Risk Indicator: NRI Coastal Flood Risk (CFLD)
@@ -55,7 +57,7 @@ Figures:
   contents policy (share_with_contents > 0). FEMA NRI vintage shown in
   subtitle for reference. One panel per analysis year.
   tract_corr_income_vs_fiar_choi_by_contents — same as above for FIAR_mean
-  (Choi et al. 2024 analog).
+  (historical filename slug; descriptive only).
   attrition_waterfall — horizontal waterfall of tract counts from the raw
   in-force universe (74k/73k) down to the final analysis sample (40k), with
   each filter step (≥10-policy threshold, four ACS unmatched causes, crosswalk
@@ -121,7 +123,7 @@ Figures:
   expected annual loss (county = sum of tract EALs), logarithmic blue scale;
   each windowed to its own state's county polygons.
   fiar_response_{outcome}_{def} — FIAR x coverage-response dose-response gradient
-  (moved from 09_SQ1_national.py Part 2): policy-weighted mean response (CER/CDI/DII)
+  (moved from 09_SQ1_B19013.py Part 2): policy-weighted mean response (CER/CDI/DII)
   per FIAR decile bin vs. the bin's median FIAR, with county-cluster bootstrap CI
   whiskers; one figure (PNG + PDF) per outcome x FIAR definition. Reads
   fiar_response_gradient.csv; skipped if that CSV is absent.
@@ -133,7 +135,9 @@ Figures:
 #   SECTION 1 — ACS socioeconomic descriptives
 #   SECTION 2 — Sample construction & attrition
 #   SECTION 3 — FIAR affordability correlations
-#   SECTION 4 — FIAR distribution & headline (H1)
+#   FIGURES SQ1 — premium-vs-income growth / H1 headline distribution /
+#                 benchmark comparison (primary) / upper-tail concentration (ROB5 appendix)
+#   SECTION 4 — FIAR distribution shift & concentration
 #   SECTION 5 — CER & Hansen threshold regression
 #   FIGURES SQ2 INDICATORS — headline/waterfall/ridgeline/CER map/policy-change tract map/tercile bars & levels/spec curve/concordance
 #   FIGURES SQ3 COMPARISON — FL vs AZ national distribution / risk-vs-burden / flood-risk county + state maps
@@ -176,6 +180,29 @@ os.makedirs(FIG_DIR, exist_ok=True)
 _PROC_DIR = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
 _IND_PROC = _PROC_DIR
 _NFIP_ANALYSIS_FILE = "nfip_sfh_analysis.parquet"
+
+# --- canonical SQ1 table paths (2026-07-27 refactor) ---------------------------
+# SQ1's tables moved out of data/processed/ into output/tables/sq1/ and are split
+# into PRIMARY and ROBUSTNESS. Primary figures read only the primary directory;
+# robustness/appendix figures read only the robustness directory. A figure must
+# never substitute a robustness estimate for the primary result, so the two are
+# kept as separate constants rather than one "sq1 tables" path.
+_SQ1_PRIMARY_DIR    = os.path.join(BASE_DIR, "output", "tables", "sq1", "primary")
+_SQ1_ROBUSTNESS_DIR = os.path.join(BASE_DIR, "output", "tables", "sq1", "robustness")
+# Wide per-year percentile interface written by 09_SQ1_B19013.py; replaces the
+# former data/processed/fiar_national_percentiles.csv.
+_SQ1_PCT_CSV   = os.path.join(_SQ1_PRIMARY_DIR, "06_fiar_percentiles_by_year.csv")
+_SQ1_BENCH_CSV = os.path.join(_SQ1_PRIMARY_DIR, f"03_benchmark_comparison_{max(YEARS)}.csv")
+
+
+def _require_sq1_primary(path: str) -> str:
+    """Fail loudly when a primary SQ1 table is missing, rather than silently
+    falling back to a stale data/processed/ copy that no longer exists."""
+    if not os.path.exists(path):
+        raise FileNotFoundError(
+            f"Missing canonical SQ1 primary table {path}. Run "
+            "`python src/09_SQ1_B19013.py` before the figure script.")
+    return path
 
 # --- shared choropleth helpers (hoisted: used by the SQ3 flood-risk map AND the
 #     SECTION 8 poverty/flood choropleths). The county geojson is loaded inside
@@ -541,7 +568,7 @@ print(f"Saved: {output_path}")
 # =============================================================
 # FIGURE: ACS mismatch (Step D drops) by state — one figure per year
 # =============================================================
-# Data: data/processed/fiar_unmatched_tracts.csv, written by 07_fiar.py's
+# Data: data/processed/fiar_unmatched_tracts_B19013.csv, written by 07's
 # diagnose_unmatched_tracts(). Each unmatched tract is classified into one
 # of four confirmed causes (see 07_fiar.py for the full explanation):
 #   territory   — US territory, no ACS tract-level income data.
@@ -556,7 +583,7 @@ print(f"Saved: {output_path}")
 # "other" (unexplained) is included for completeness but was empty in the
 # 2026-06-19 production run.
 
-_UNMATCHED_FILENAME = "fiar_unmatched_tracts.csv"
+_UNMATCHED_FILENAME = "fiar_unmatched_tracts_B19013.csv"
 _unmatched_path     = os.path.join(_PROC_DIR, _UNMATCHED_FILENAME)
 
 df_unmatched = pd.read_csv(_unmatched_path)
@@ -621,9 +648,14 @@ for year in YEARS:
 
 _PROC = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
 
-_df_pct = pd.read_csv(os.path.join(_PROC, "fiar_national_percentiles.csv"))
+# The raw in-force universe and the retained totals both live in the canonical
+# SQ1 sample audit (primary table 01), which is where the refactor put the
+# raw-vs-retained reconciliation. The percentile table (06) carries the
+# distribution, not the attrition.
+_df_aud = pd.read_csv(_require_sq1_primary(
+    os.path.join(_SQ1_PRIMARY_DIR, "01_sample_and_rr2_audit.csv")))
 _df_unm = pd.read_csv(
-    os.path.join(_PROC, "fiar_unmatched_tracts.csv"),
+    os.path.join(_PROC, "fiar_unmatched_tracts_B19013.csv"),
     dtype={"fips11": str},
 )
 _df_unm["fips11"] = _df_unm["fips11"].str.zfill(11)
@@ -631,9 +663,9 @@ _df_unm["fips11"] = _df_unm["fips11"].str.zfill(11)
 # Per-year breakdown derived entirely from the two output files
 _att: dict = {}
 for _yr in YEARS:
-    _pr = _df_pct[_df_pct["year"] == _yr].iloc[0]
+    _pr = _df_aud[_df_aud["year"] == _yr].iloc[0]
     _u  = _df_unm[_df_unm["year"] == _yr]
-    _n_raw   = int(_pr["n_tracts_raw"])
+    _n_raw   = int(_pr["n_tracts_in_force_raw"])
     _n_final = int(_pr["n_tracts"])
     _n_terr  = int((_u["category"] == "territory").sum())
     _n_ct    = int((_u["category"] == "ct_reorg").sum())
@@ -1021,7 +1053,7 @@ if len(YEARS) == 1:
 
 for ax, year in zip(axes, YEARS):
     fiar = pd.read_parquet(
-        os.path.join(_PROC_DIR_FIAR, f"fiar_tract_{year}.parquet"),
+        os.path.join(_PROC_DIR_FIAR, f"fiar_tract_B19013_{year}.parquet"),
         columns=["fips11", "median_hh_income", "FIAR_median"],
     )
     fiar = fiar.dropna(subset=["median_hh_income", "FIAR_median"])
@@ -1071,7 +1103,7 @@ if len(YEARS) == 1:
 
 for ax, year in zip(axes, YEARS):
     fiar = pd.read_parquet(
-        os.path.join(_PROC_DIR_FIAR, f"fiar_tract_{year}.parquet"),
+        os.path.join(_PROC_DIR_FIAR, f"fiar_tract_B19013_{year}.parquet"),
         columns=["fips11", "median_hh_income", "FIAR_mean"],
     )
     fiar = fiar.dropna(subset=["median_hh_income", "FIAR_mean"])
@@ -1133,7 +1165,7 @@ if len(YEARS) == 1:
 
 for ax, year in zip(axes, YEARS):
     fiar = pd.read_parquet(
-        os.path.join(_PROC_DIR_FIAR, f"fiar_tract_{year}.parquet"),
+        os.path.join(_PROC_DIR_FIAR, f"fiar_tract_B19013_{year}.parquet"),
         columns=["fips11", "median_hh_income", "FIAR_median", "share_with_contents"],
     )
     fiar = fiar.dropna(subset=["median_hh_income", "FIAR_median", "share_with_contents"])
@@ -1191,7 +1223,7 @@ if len(YEARS) == 1:
 
 for ax, year in zip(axes, YEARS):
     fiar = pd.read_parquet(
-        os.path.join(_PROC_DIR_FIAR, f"fiar_tract_{year}.parquet"),
+        os.path.join(_PROC_DIR_FIAR, f"fiar_tract_B19013_{year}.parquet"),
         columns=["fips11", "median_hh_income", "FIAR_mean", "share_with_contents"],
     )
     fiar = fiar.dropna(subset=["median_hh_income", "FIAR_mean", "share_with_contents"])
@@ -1316,6 +1348,11 @@ print(f"Saved: {output_path}")
 
 
 # %%
+#############################################################
+# FIGURES SQ1 — NATIONAL FIAR LEVELS & DISPERSION (H1)
+#############################################################
+
+# %%
 # =============================================================
 # FIGURE: premium growth vs income growth (indexed, first year = 100)
 # =============================================================
@@ -1330,7 +1367,7 @@ _pw_inc:  dict[int, float] = {}
 
 for _yr in YEARS:
     _df_pg = pd.read_parquet(
-        os.path.join(_proc_pg, f"fiar_tract_{_yr}.parquet"),
+        os.path.join(_proc_pg, f"fiar_tract_B19013_{_yr}.parquet"),
         columns=["n_policies", "median_premium", "median_hh_income"],
     )
     _df_pg = _df_pg[
@@ -1436,11 +1473,6 @@ if np.isfinite(_real_chg):
 
 
 # %%
-#############################################################
-# SECTION 4 — FIAR DISTRIBUTION & HEADLINE (H1)
-#############################################################
-
-# %%
 # =============================================================
 # FIGURE: H1 headline — policy-weighted FIAR_median distribution vs benchmarks
 # =============================================================
@@ -1448,7 +1480,7 @@ _yr_h1   = max(YEARS)
 _proc_h1 = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
 
 _df_h1   = pd.read_parquet(
-    os.path.join(_proc_h1, f"fiar_tract_{_yr_h1}.parquet"),
+    os.path.join(_proc_h1, f"fiar_tract_B19013_{_yr_h1}.parquet"),
     columns=["FIAR_median", "n_policies"],
 )
 _mask_h1  = _df_h1["FIAR_median"].notna() & _df_h1["n_policies"].gt(0)
@@ -1456,14 +1488,13 @@ _fiar_h1  = _df_h1.loc[_mask_h1, "FIAR_median"].to_numpy(dtype=float) * 100  # �
 _wts_h1   = _df_h1.loc[_mask_h1, "n_policies"].to_numpy(dtype=float)
 _wts_h1   = _wts_h1 / _wts_h1.sum()
 
-# Exact percentile values from fiar_national_percentiles.csv
-_pct_h1_csv = pd.read_csv(os.path.join(_proc_h1, "fiar_national_percentiles.csv"))
+# Exact percentile values from the canonical SQ1 primary table (09_SQ1_B19013.py)
+_pct_h1_csv = pd.read_csv(_require_sq1_primary(_SQ1_PCT_CSV))
 _pct_h1_row = _pct_h1_csv[_pct_h1_csv["year"] == _yr_h1].iloc[0]
 _p50_h1 = float(_pct_h1_row["P50"]) * 100   # e.g. 0.9157%
 _p90_h1 = float(_pct_h1_row["P90"]) * 100   # 1.8401%
 _p95_h1 = float(_pct_h1_row["P95"]) * 100   # 2.3801%
 _CBO_H1  = 0.80   # pre-reform benchmark, %
-_CHOI_H1 = 1.00   # pre-reform benchmark, %
 _n_tracts_h1   = int(_mask_h1.sum())
 _n_policies_h1 = int(_df_h1.loc[_mask_h1, "n_policies"].sum())
 
@@ -1487,20 +1518,18 @@ ax_h1.plot(_x_h1, _y_h1, color="#1d4e89", lw=2.0, zorder=3)
 
 # ── vertical reference lines ──────────────────────────────────────────────
 ax_h1.axvline(_CBO_H1,  color="#d35400", lw=2.0, ls="-",  zorder=4)  # solid, orange
-ax_h1.axvline(_CHOI_H1, color="#1a9850", lw=2.0, ls="-",  zorder=4)  # solid, green
 ax_h1.axvline(_p50_h1,  color="#2166ac", lw=1.5, ls="--", zorder=4)  # dashed, blue
 ax_h1.axvline(_p90_h1,  color="#c0392b", lw=1.7, ls="--", zorder=4)  # dashed, red
 ax_h1.axvline(_p95_h1,  color="#7f0000", lw=1.4, ls=":",  zorder=4)  # dotted, dark red
 
-# ── annotations for the clustered region (CBO ≈ 0.80%, P50 ≈ 0.92%, Choi ≈ 1.00%) ──
+# ── annotations for the clustered region (CBO ≈ 0.80%, P50 ≈ 0.92%) ──
 # Offset text labels left/right to prevent overlap; thin connectors point to lines.
 _ann_tip = _ym_h1 * 1.02   # arrow tip: just above density peak
 _ann_txt = _ym_h1 * 1.16   # label text: in headroom above the density
 
 for _xline, _xtext, _col, _lbl, _ha in [
     (_CBO_H1,  _CBO_H1  - 0.30, "#d35400", f"CBO 2017\n{_CBO_H1:.2f}%",   "right"),
-    (_p50_h1,  _p50_h1,          "#2166ac", f"P50 = {_p50_h1:.2f}%",        "center"),
-    (_CHOI_H1, _CHOI_H1 + 0.30,  "#1a9850", f"Choi 2024\n{_CHOI_H1:.2f}%", "left"),
+    (_p50_h1,  _p50_h1  + 0.30, "#2166ac", f"P50 = {_p50_h1:.2f}%",       "left"),
 ]:
     ax_h1.annotate(
         _lbl,
@@ -1537,7 +1566,7 @@ ax_h1.set_xlabel(
 ax_h1.set_ylabel("Policy-weighted density", fontsize=9)
 ax_h1.set_title(
     f"H1: Policy-weighted FIAR$_{{\\mathrm{{median}}}}$ distribution"
-    f" vs. pre-reform benchmarks  ({_yr_h1})\n"
+    f" vs. the pre-reform benchmark  ({_yr_h1})\n"
     f"{_n_tracts_h1:,} census tracts  ·  {_n_policies_h1:,} in-force NFIP policies",
     fontsize=9.5, pad=6,
 )
@@ -1547,6 +1576,22 @@ ax_h1.xaxis.set_minor_locator(mticker.MultipleLocator(0.5))
 ax_h1.tick_params(axis="x", labelsize=9, which="both")
 ax_h1.set_yticks([])
 ax_h1.spines[["top", "right", "left"]].set_visible(False)
+
+# ── comparability note ────────────────────────────────────────────────────
+# The plotted density is FIAR_median and the CBO benchmark is a median-premium
+# construction, so the reference line and the density share a definition. A
+# second, MEAN-premium reference line used to be drawn here too; it was removed
+# on 2026-07-27 together with that comparison's move to the appendix, because a
+# mean-premium value drawn on a median-premium density invites exactly the
+# definition mix-up the caption then had to talk the reader out of.
+ax_h1.text(
+    0.5, -0.20,
+    "Reference line only. The CBO benchmark shares this figure's definition "
+    "(median premium ÷ median income).\nThe formal comparison of the benchmark "
+    "against its project analog is in fiar_benchmark_comparison.",
+    transform=ax_h1.transAxes, ha="center", va="top",
+    fontsize=7.2, color="#555555", style="italic",
+)
 
 fig_h1.tight_layout()
 _h1_path = os.path.join(FIG_DIR, "h1_fiar_distribution_vs_benchmarks.png")
@@ -1560,6 +1605,174 @@ print(f"  KDE bw factor (Scott × data-std, in %-units): "
 
 # %%
 # =============================================================
+# FIGURE: Benchmark comparison — project analog vs CBO (PRIMARY)
+# =============================================================
+# The compact H1 figure: the CBO benchmark's project analog with its 95%
+# county-block bootstrap interval, against the fixed published benchmark value.
+# Reads ONLY the canonical primary table, so it can never display a robustness
+# estimate as the headline result.
+#
+# The table became one row on 2026-07-27 when the mean-premium literature
+# comparison moved to the appendix (09d_benchmarkappendix.py). The y positions
+# are therefore derived from the table's own row order rather than a hardcoded
+# two-benchmark map, so the figure follows the table instead of assuming it.
+_bc_df = pd.read_csv(_require_sq1_primary(_SQ1_BENCH_CSV))
+
+fig_bc, ax_bc = plt.subplots(figsize=(7.6, 1.5 + 0.85 * len(_bc_df)))
+_bc_y = {str(_b): float(len(_bc_df) - 1 - _i)
+         for _i, _b in enumerate(_bc_df["benchmark_id"])}
+_bc_est_col, _bc_bench_col = "#1d4e89", "#d35400"
+
+for _, _r in _bc_df.iterrows():
+    _y  = _bc_y[str(_r["benchmark_id"])]
+    _e  = 100 * float(_r["estimate"])
+    _lo = 100 * float(_r["ci_low"])
+    _hi = 100 * float(_r["ci_high"])
+    _bm = 100 * float(_r["benchmark_value"])
+    ax_bc.plot([_lo, _hi], [_y, _y], color=_bc_est_col, lw=2.6, solid_capstyle="butt", zorder=3)
+    ax_bc.plot([_e], [_y], marker="o", ms=8, color=_bc_est_col, zorder=4)
+    ax_bc.plot([_bm], [_y], marker="D", ms=8, color=_bc_bench_col, zorder=4)
+    ax_bc.annotate(f"{_e:.2f}%", (_e, _y), textcoords="offset points", xytext=(0, 11),
+                   ha="center", fontsize=8, color=_bc_est_col, fontweight="bold")
+    ax_bc.annotate(f"{_bm:.2f}%", (_bm, _y), textcoords="offset points", xytext=(0, -17),
+                   ha="center", fontsize=8, color=_bc_bench_col, fontweight="bold")
+    ax_bc.annotate(f"{float(_r['difference_percentage_points']):+.2f} pp "
+                   f"({float(_r['relative_difference_percent']):+.1f}%)",
+                   (_hi, _y), textcoords="offset points", xytext=(12, -3),
+                   ha="left", va="center", fontsize=7.6, color="#333333")
+
+_BC_LABELS = {
+    "CBO": "CBO 2017\nmedian premium / median income\n(primary benchmark; close analog)",
+}
+ax_bc.set_yticks([_bc_y[_b] for _b in _bc_df["benchmark_id"]])
+ax_bc.set_yticklabels([_BC_LABELS.get(str(_b), str(_b)) for _b in _bc_df["benchmark_id"]],
+                      fontsize=8)
+ax_bc.set_ylim(-0.55, len(_bc_df) - 1 + 0.95)   # headroom for the legend only
+ax_bc.set_xlabel("Flood-insurance affordability ratio (% of household income)", fontsize=9)
+ax_bc.grid(axis="x", color="#e8e8e8", lw=0.6, zorder=0)
+ax_bc.spines[["top", "right", "left"]].set_visible(False)
+ax_bc.legend(handles=[
+    _L2D([0], [0], marker="o", color="w", markerfacecolor=_bc_est_col, ms=8,
+         label=f"{max(YEARS)} project analog (95% county-block CI)"),
+    _L2D([0], [0], marker="D", color="w", markerfacecolor=_bc_bench_col, ms=8,
+         label="published benchmark (fixed; no reported uncertainty)"),
+], fontsize=7.5, loc="upper left", framealpha=0.9, edgecolor="none")
+fig_bc.suptitle(
+    f"SQ1/H1 - {max(YEARS)} equally-weighted tract median vs the pre-reform benchmark",
+    fontsize=9.5, y=1.05)
+_bc_path = os.path.join(FIG_DIR, "fiar_benchmark_comparison.png")
+fig_bc.savefig(_bc_path, dpi=150, bbox_inches="tight")
+plt.close(fig_bc)
+print(f"Saved: {_bc_path}")
+for _, _r in _bc_df.iterrows():
+    print(f"  {_r['benchmark_id']:<5} est={100 * float(_r['estimate']):.3f}% "
+          f"CI=[{100 * float(_r['ci_low']):.3f}%, {100 * float(_r['ci_high']):.3f}%] "
+          f"benchmark={100 * float(_r['benchmark_value']):.2f}% "
+          f"-> {_r['h1_verdict_this_benchmark']}")
+
+
+# %%
+# =============================================================
+# FIGURE (APPENDIX/ROBUSTNESS): upper-tail concentration — ROB5
+# =============================================================
+# Replaces the former "dispersion ratios by RR2.0 stratum" figure. That figure was
+# driven by 09's balanced-panel dispersion table stratified on the earlier year's
+# share_RR2, an analysis retired in the 2026-07-27 refactor: upper-tail
+# concentration is not part of H1, and the paired balanced-panel comparison now
+# lives in 09b (ROB5).
+#
+# Left: the P90/P50 and P95/P50 LEVELS per year, full cross-section vs the
+# composition-fixed balanced panel. Right: the paired balanced-panel change with
+# its county-block 95% CI and Holm-adjusted p-value. Reads ONLY the canonical
+# robustness output and is labelled an appendix figure, so it can never be
+# mistaken for the primary H1 result.
+_r05_csv = os.path.join(_SQ1_ROBUSTNESS_DIR, "r05_upper_tail_concentration.csv")
+if not os.path.exists(_r05_csv):
+    print("  Skipped fiar_upper_tail_concentration figure: run "
+          "`python src/09b_SQ1_robustness_B19013.py` first (need r05_upper_tail_concentration.csv).")
+else:
+    _r05 = pd.read_csv(_r05_csv)
+    _ut_ratios = ["P90/P50", "P95/P50"]
+    _ut_years  = list(YEARS)
+    _ut_kinds  = [("level", "#2166ac", "o"), ("level_balanced_panel", "#c0392b", "s")]
+
+    fig_ut, (ax_ut_l, ax_ut_r) = plt.subplots(
+        1, 2, figsize=(9.6, 4.1),
+        gridspec_kw={"width_ratios": [2.4, 1.3], "wspace": 0.08}, sharey=True)
+
+    _ut_pos, _ut_lab = [], []
+    _slot = 0.0
+    for _ratio in _ut_ratios:
+        for _yr in _ut_years:
+            _ut_pos.append(_slot)
+            _ut_lab.append(f"{_ratio}  {_yr}")
+            for _kind, _kcol, _kmark in _ut_kinds:
+                _sel = _r05[(_r05["kind"] == _kind) & (_r05["ratio"] == _ratio)
+                            & (_r05["year"] == _yr)]
+                if _sel.empty:
+                    continue
+                _s = _sel.iloc[0]
+                _off = -0.15 if _kind == "level" else 0.15
+                ax_ut_l.plot([float(_s["ci_low"]), float(_s["ci_high"])],
+                             [_slot + _off] * 2, color=_kcol, lw=2.2,
+                             solid_capstyle="butt", zorder=3)
+                ax_ut_l.plot([float(_s["estimate"])], [_slot + _off], marker=_kmark,
+                             ms=6.5, color=_kcol, zorder=4)
+            _slot += 1.0
+        _slot += 0.7
+
+    for _i, _ratio in enumerate(_ut_ratios):
+        _sel = _r05[(_r05["kind"] == "paired_change") & (_r05["ratio"] == _ratio)]
+        if _sel.empty:
+            continue
+        _s = _sel.iloc[0]
+        _base = _ut_pos[_i * len(_ut_years)] + (len(_ut_years) - 1) / 2.0
+        _sig = np.isfinite(_s["p_value_holm"]) and float(_s["p_value_holm"]) < 0.05
+        _col = "#c0392b" if _sig else "#555555"
+        ax_ut_r.plot([float(_s["ci_low"]), float(_s["ci_high"])], [_base] * 2,
+                     color=_col, lw=2.2, solid_capstyle="butt", zorder=3)
+        ax_ut_r.plot([float(_s["estimate"])], [_base], marker="D", ms=6.5, color=_col, zorder=4)
+        ax_ut_r.annotate(f"Holm p = {float(_s['p_value_holm']):.3f}",
+                         (float(_s["ci_high"]), _base), textcoords="offset points",
+                         xytext=(8, -3), fontsize=7.4, color="#333333")
+
+    ax_ut_r.axvline(0.0, color="#999999", lw=1.0, ls="--", zorder=2)
+    ax_ut_l.set_yticks(_ut_pos)
+    ax_ut_l.set_yticklabels(_ut_lab, fontsize=8)
+    ax_ut_l.set_xlabel("Concentration ratio (level, policy-weighted)", fontsize=9)
+    ax_ut_r.set_xlabel(f"Paired change {YEARS[0]} -> {YEARS[-1]}", fontsize=9)
+    ax_ut_r.tick_params(axis="y", labelleft=False, length=0)
+    for _ax in (ax_ut_l, ax_ut_r):
+        _ax.spines[["top", "right", "left"]].set_visible(False)
+        _ax.grid(axis="x", color="#e8e8e8", lw=0.6, zorder=0)
+    ax_ut_l.legend(handles=[
+        _L2D([0], [0], marker="o", color="w", markerfacecolor="#2166ac", ms=7,
+             label="Full cross-section (composition varies)"),
+        _L2D([0], [0], marker="s", color="w", markerfacecolor="#c0392b", ms=7,
+             label="Balanced panel (composition fixed)"),
+    ], fontsize=7.5, loc="lower right", framealpha=0.9, edgecolor="none")
+    fig_ut.suptitle(
+        "APPENDIX (robustness, ROB5) - upper-tail concentration of the FIAR distribution\n"
+        "P90/P50 and P95/P50 reported separately; each interval is a 95% county-block "
+        "bootstrap CI. Not part of H1.",
+        fontsize=9.5, y=1.04)
+    _ut_path = os.path.join(FIG_DIR, "fiar_upper_tail_concentration.png")
+    fig_ut.savefig(_ut_path, dpi=150, bbox_inches="tight")
+    plt.close(fig_ut)
+    print(f"Saved: {_ut_path}")
+    for _, _s in _r05[_r05["kind"] == "paired_change"].iterrows():
+        print(f"  paired {_s['ratio']}: {float(_s['estimate']):+.4f} "
+              f"[{float(_s['ci_low']):+.4f}, {float(_s['ci_high']):+.4f}] "
+              f"Holm p={float(_s['p_value_holm']):.4f}")
+
+
+# %%
+#############################################################
+# SECTION 4 — FIAR DISTRIBUTION SHIFT & CONCENTRATION
+#############################################################
+
+# %%
+# =============================================================
 # FIGURE 4: Distribution shift 2023→2024 — policy-weighted ECDF overlay
 # =============================================================
 _proc_ds = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
@@ -1568,7 +1781,7 @@ _proc_ds = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
 _ecdf_data: dict[int, tuple[np.ndarray, np.ndarray]] = {}
 for _yr_ds in YEARS:
     _df_ds   = pd.read_parquet(
-        os.path.join(_proc_ds, f"fiar_tract_{_yr_ds}.parquet"),
+        os.path.join(_proc_ds, f"fiar_tract_B19013_{_yr_ds}.parquet"),
         columns=["FIAR_median", "n_policies"],
     )
     _mask_ds = _df_ds["FIAR_median"].notna() & _df_ds["n_policies"].gt(0)
@@ -1578,7 +1791,7 @@ for _yr_ds in YEARS:
     _ecdf_data[_yr_ds] = (_v_ds[_i_ds], np.cumsum(_w_ds[_i_ds]) / _w_ds.sum() * 100)
 
 # Exact percentile values from CSV (already produced by 07_fiar.py)
-_pct_ds_csv = pd.read_csv(os.path.join(_proc_ds, "fiar_national_percentiles.csv"))
+_pct_ds_csv = pd.read_csv(_require_sq1_primary(_SQ1_PCT_CSV))
 _pctiles_ds: dict[int, dict[str, float]] = {}
 for _yr_ds in YEARS:
     _row = _pct_ds_csv[_pct_ds_csv["year"] == _yr_ds].iloc[0]
@@ -1698,7 +1911,7 @@ _yr_lz   = max(YEARS)
 _proc_lz = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
 
 _df_lz   = pd.read_parquet(
-    os.path.join(_proc_lz, f"fiar_tract_{_yr_lz}.parquet"),
+    os.path.join(_proc_lz, f"fiar_tract_B19013_{_yr_lz}.parquet"),
     columns=["FIAR_median", "n_policies"],
 )
 _mask_lz = _df_lz["FIAR_median"].notna() & _df_lz["n_policies"].gt(0)
@@ -1728,7 +1941,7 @@ _bot50_lz = float(np.interp(0.50, _x_lz, _y_lz))
 
 # Dispersion ratios (for the explicit tie-back annotation)
 _pct_lz_row = (
-    pd.read_csv(os.path.join(_proc_lz, "fiar_national_percentiles.csv"))
+    pd.read_csv(_require_sq1_primary(_SQ1_PCT_CSV))
       .query("year == @_yr_lz").iloc[0]
 )
 _r90_lz = float(_pct_lz_row["P90"]) / float(_pct_lz_row["P50"])
@@ -3415,7 +3628,7 @@ _flaz_ranks: dict[int, dict[str, np.ndarray]] = {}
 _flaz_ecdf:  dict[str, tuple] = {}
 for _yr in YEARS:
     _dff = pd.read_parquet(
-        os.path.join(_PROC_DIR_FLAZ, f"fiar_tract_{_yr}.parquet"),
+        os.path.join(_PROC_DIR_FLAZ, f"fiar_tract_B19013_{_yr}.parquet"),
         columns=["propertyState", "FIAR_median", "n_policies"],
     )
     _ranks = _policy_weighted_rank(
@@ -3435,7 +3648,7 @@ for _yr in YEARS:
                 _sub["n_policies"].to_numpy(dtype=float),
             )
 
-_np_df   = pd.read_csv(os.path.join(_PROC_DIR_FLAZ, "fiar_national_percentiles.csv"))
+_np_df   = pd.read_csv(_require_sq1_primary(_SQ1_PCT_CSV))
 _np_row  = _np_df[_np_df["year"] == _FLAZ_LATEST].iloc[0]
 _nat_p50 = float(_np_row["P50"])
 _nat_p90 = float(_np_row["P90"])
@@ -5302,7 +5515,7 @@ print(f"  poverty vs. flood EAL: Pearson r(log) = {_r_pearson:+.3f}, Spearman rh
 # =============================================================
 # FIGURE: FIAR x coverage-response dose-response gradient
 # =============================================================
-# Moved from 09_SQ1_national.py (Part 2). One figure per (FIAR definition x
+# Moved from 09_SQ1_B19013.py (Part 2). One figure per (FIAR definition x
 # outcome): the policy-weighted mean response per FIAR decile bin (y, x100)
 # against the bin's policy-weighted median FIAR (x, in %), one line + 95%
 # county-cluster-bootstrap CI-whisker series per scope. Reads the gradient CSV
@@ -5318,7 +5531,7 @@ _FIAR_RESPONSE_COLORS = {"NATIONAL": "#1f3b6f", "FL": "#c1440e", "AZ": "#2e7d32"
 
 if not os.path.exists(_FIAR_RESPONSE_GRADIENT_CSV):
     print(f"SKIPPED fiar_response gradient figures: "
-          f"{os.path.basename(_FIAR_RESPONSE_GRADIENT_CSV)} not found (run 09_SQ1_national.py first).")
+          f"{os.path.basename(_FIAR_RESPONSE_GRADIENT_CSV)} not found (run 09_SQ1_B19013.py first).")
 else:
     _grad_all = pd.read_csv(_FIAR_RESPONSE_GRADIENT_CSV)
     _yr_lo, _yr_hi = min(YEARS), max(YEARS)

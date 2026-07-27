@@ -21,8 +21,8 @@ be indistinguishable from the intended change of counting unit.
 
 ```
 python src/07_ACSNFIPMatch.py
-python src/09_SQ1_national.py --report-mode debug
-python src/09b_SQ1_robustness.py
+python src/09_SQ1_B19013.py --report-mode debug
+python src/09b_SQ1_robustness_B19013.py
 ```
 
 at the commit and time recorded in `BASELINE_MANIFEST.json`, which also carries
@@ -38,11 +38,21 @@ a SHA-256 and a byte count for every frozen file.
 | `tables/sq1/robustness/*.csv` | ROB1–ROB5 and the robustness summary |
 | `data/fiar_tract_{2023,2024}.parquet` | the shared analytical tract files |
 
+These frozen files keep the names they were frozen under. `07`/`09` now write
+one artefact set per **income basis** — `matched_tract_{basis}_{year}.parquet`,
+`fiar_tract_{basis}_{year}.parquet` — so the produced counterpart of
+`fiar_tract_2023.parquet` is `fiar_tract_B19013_2023.parquet`. The mapping lives
+in `test_regression_counting_unit.produced_parquet_name()`; B19013 is the
+denominator these artefacts were built on, and the only basis the regression
+compares. The `B25119_owner` set is not frozen and not compared: it did not
+exist before the correction, so there is nothing to reproduce.
+
 | Not frozen | Why |
 |---|---|
 | `output/tables/sq1/appendix/` | written by `09d_benchmarkappendix.py`, which the freeze does not run |
 | `output/tables/sq1/*.json` | run manifests carry a timestamp and a runtime, so they are not reproducible artefacts and cannot be compared byte-for-byte |
-| `data/processed/matched_tract_{year}.parquet` | an intermediate of `07`; the two `fiar_tract` files are downstream of it, so a difference there necessarily shows up here |
+| `data/processed/matched_tract_{basis}_{year}.parquet` | an intermediate of `07`; the two `fiar_tract` files are downstream of it, so a difference there necessarily shows up here |
+| `data/processed/fiar_tract_B25119_owner_{year}.parquet` | a second income basis added after the freeze — no pre-correction counterpart exists |
 
 ## Cross-check
 

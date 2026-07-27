@@ -3,7 +3,7 @@
 ============================================================================
 PURPOSE
 -------
-Determine whether the SQ1 conclusions produced by 09_SQ1_national.py remain
+Determine whether the SQ1 conclusions produced by 09_SQ1_B19013.py remain
 materially stable under reasonable alternative definitions and sample choices.
 
 This file NEVER:
@@ -66,11 +66,11 @@ ROBUSTNESS CHECKS
 
 INPUT
 -----
-  output/tables/sq1/primary/*.csv               (09_SQ1_national.py) — required
-  data/processed/fiar_tract_{YEAR}.parquet      (09_SQ1_national.py)
+  output/tables/sq1/primary/*.csv               (09_SQ1_B19013.py) — required
+  data/processed/fiar_tract_B19013_{YEAR}.parquet      (09_SQ1_B19013.py)
   data/processed/nfip_sfh_analysis.parquet      (03_nfip_filters_applied.py)
   data/processed/acs_analysis_{YEAR}.parquet    (06_acs_filters_applied.py)
-  data/processed/fiar_unmatched_tracts.csv      (07_ACSNFIPMatch.py)
+  data/processed/fiar_unmatched_tracts_B19013.csv      (07_ACSNFIPMatch.py)
   data/reference/acs_income_reference.csv       version-controlled ACS values
   data/raw/tab20_tract20_tract10_natl.txt       Census relationship file (optional)
 
@@ -89,8 +89,8 @@ OUTPUT  (robustness directory ONLY)
 
 RUN ORDER
 ---------
-  python src/09_SQ1_national.py       (must succeed first)
-  python src/09b_SQ1_robustness.py    [--report-mode summary|full|debug]
+  python src/09_SQ1_B19013.py       (must succeed first)
+  python src/09b_SQ1_robustness_B19013.py    [--report-mode summary|full|debug]
 """
 
 # =============================================================
@@ -123,11 +123,10 @@ import numpy as np
 import pandas as pd
 import duckdb
 
-import sq1_core as core
-
-# --- reuse the matching stage from 07 (importlib: "07_ACSNFIPMatch" is not a
-#     valid import identifier). ROB3 calls 07's OWN Step C/D functions so its
-#     one-factor claim is structural rather than a promise in a docstring. ---
+# --- numbered sibling modules are imported BY FILE PATH: "09_SQ1_core" and
+#     "07_ACSNFIPMatch" are not valid import identifiers. Both guard their
+#     module-level code, so this executes no analysis, prints nothing and
+#     writes nothing. ---
 _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -140,6 +139,7 @@ def _load_sibling(filename: str, alias: str):
     return mod
 
 
+core   = _load_sibling("09_SQ1_core.py", "sq1_core")
 _MATCH = _load_sibling("07_ACSNFIPMatch.py", "_acsnfip_match")
 
 # =============================================================
@@ -177,12 +177,23 @@ FIAR_MEAN_ANALOG_DEFINITION: str = (
     "equally-weighted median across retained tracts of "
     "FIAR_mean = tract mean premium / tract median household income")
 
+# --- income basis (which ACS median is the FIAR denominator) ---
+# This file is the B19013 edition. Its B25119 twin
+# (09b_SQ1_robustness_B25119.py) differs from it ONLY in this block and in the
+# output paths below — ROB2 and ROB3 rebuild their samples through 07's own
+# match_acs()/aggregate_year(), so pointing these four constants at another ACS
+# variable is all it takes to re-run the identical robustness battery on a
+# different denominator.
+INCOME_BASIS                = "B19013"
+INCOME_ACS_COLUMN           = "median_hh_income"
+INCOME_RESCUE_FROM_BRACKETS = True     # B19001 brackets estimate THIS median
+
 # --- inputs ---
 NFIP_ANALYSIS_FILENAME     = "nfip_sfh_analysis.parquet"
 ACS_ANALYSIS_FILENAME_TMPL = "acs_analysis_{year}.parquet"
 ACS_RAW_INCOME_TMPL        = "acs_B19013_{year}.parquet"
-FIAR_TRACT_FILENAME_TMPL   = "fiar_tract_{year}.parquet"
-UNMATCHED_TRACTS_FILENAME  = "fiar_unmatched_tracts.csv"
+FIAR_TRACT_FILENAME_TMPL   = "fiar_tract_B19013_{year}.parquet"
+UNMATCHED_TRACTS_FILENAME  = "fiar_unmatched_tracts_B19013.csv"
 CROSSWALK_FILENAME         = "tab20_tract20_tract10_natl.txt"
 CROSSWALK_SOURCE_URL       = ("https://www2.census.gov/geo/docs/maps-data/data/rel2020/"
                               "tract/tab20_tract20_tract10_natl.txt")
@@ -253,7 +264,7 @@ def load_and_validate_primary(base_dir: str) -> dict[str, object]:
     if missing:
         raise FileNotFoundError(
             f"Missing primary SQ1 output(s) {missing} in {PRIMARY_DIR}. "
-            "Run `python src/09_SQ1_national.py` before this script.")
+            "Run `python src/09_SQ1_B19013.py` before this script.")
 
     tables = {name: pd.read_csv(os.path.join(primary_dir, name)) for name in REQUIRED_PRIMARY}
     hashes = {name: core.sha256_file(os.path.join(primary_dir, name)) for name in REQUIRED_PRIMARY}
@@ -298,7 +309,7 @@ def assert_counting_unit_matches_config(df_fiar_by_year: dict[int, pd.DataFrame]
         if "counting_unit" not in df.columns:
             raise ValueError(
                 f"fiar_tract_{year}.parquet carries no counting_unit column: it was "
-                "produced by a pre-correction 09_SQ1_national.py. Re-run 07 and 09 "
+                "produced by a pre-correction 09_SQ1_B19013.py. Re-run 07 and 09 "
                 "before this battery, so the counting unit of the primary sample is "
                 "recorded rather than assumed.")
         found = set(df["counting_unit"].dropna().unique())
@@ -557,8 +568,12 @@ def run_rob2_no_contents(
         df_sub["fips11"] = df_sub["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
         df_sub = df_sub[df_sub["n_policies"] >= MIN_POLICIES_PER_TRACT].copy()
 
+        # The denominator column is read under its ACS name and renamed, so the
+        # FIAR formula below is the one canonical implementation for every basis.
         acs = pd.read_parquet(os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=year)),
-                              columns=["fips11", "median_hh_income"])
+                              columns=["fips11", INCOME_ACS_COLUMN])
+        acs = acs.rename(columns={INCOME_ACS_COLUMN: "median_hh_income"})
+        acs = acs[acs["median_hh_income"].notna()]
         acs["fips11"] = acs["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
         df_sub = df_sub.merge(acs, on="fips11", how="inner")
         df_sub = core.compute_fiar_ratios(df_sub)
@@ -655,6 +670,8 @@ def _rebuild_sample(
                 os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=year)),
                 os.path.join(raw_dir, ACS_RAW_INCOME_TMPL.format(year=year)),
                 year, attrition, crosswalk,
+                income_col=INCOME_ACS_COLUMN,
+                rescue_from_brackets=INCOME_RESCUE_FROM_BRACKETS,
             )
             out[year] = core.compute_fiar_ratios(df_matched)
     return out
@@ -1426,7 +1443,7 @@ def main(report_mode: str = "summary") -> None:
     for year in YEARS:
         path = os.path.join(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=year))
         if not os.path.exists(path):
-            raise FileNotFoundError(f"Missing {path}; run 09_SQ1_national.py first.")
+            raise FileNotFoundError(f"Missing {path}; run 09_SQ1_B19013.py first.")
         df = pd.read_parquet(path)
         core.validate_fiar_frame(df, f"fiar_tract_{year}")
         df_fiar_by_year[year] = df

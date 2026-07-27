@@ -77,6 +77,13 @@ INPUT_FILES: tuple[str, ...] = (
     "data/processed/acs_analysis_2024.parquet",
     "data/raw/acs_B19013_2023.parquet",
     "data/raw/acs_B19013_2024.parquet",
+    # 07 runs Step D once per income basis, and each basis reads its own RAW
+    # pre-filter parquet to tell a suppressed median apart from a tract-vintage
+    # mismatch. B25119 is needed for the B25119_owner pass even though only the
+    # B19013 artefacts are compared against the freeze — 07 exits non-zero if
+    # any basis cannot run.
+    "data/raw/acs_B25119_2023.parquet",
+    "data/raw/acs_B25119_2024.parquet",
     "data/raw/tab20_tract20_tract10_natl.txt",
     "data/reference/acs_income_reference.csv",
 )
@@ -103,6 +110,17 @@ BASELINE_TABLES: tuple[str, ...] = (
     "tables/sq1/robustness/r06_robustness_summary.csv",
 )
 BASELINE_PARQUETS: tuple[str, ...] = ("fiar_tract_2023.parquet", "fiar_tract_2024.parquet")
+
+# The frozen files above keep the names they were frozen under. 07/09 now write
+# one set per INCOME BASIS (matched_tract_{basis}_{year}, fiar_tract_{basis}_{year}),
+# so a frozen name maps to the PRIMARY basis's produced name. B19013 is that
+# basis: it is the denominator the frozen artefacts were built on.
+REGRESSION_INCOME_BASIS: str = "B19013"
+
+
+def produced_parquet_name(baseline_name: str) -> str:
+    """Map a frozen baseline filename to the filename the pipeline writes today."""
+    return baseline_name.replace("fiar_tract_", f"fiar_tract_{REGRESSION_INCOME_BASIS}_")
 
 # Narrative columns whose TEXT the correction deliberately regenerated, listed
 # file by file so the exemption is enumerated rather than open-ended.
@@ -278,7 +296,7 @@ def run_pipeline(root: str, scripts: tuple[str, ...]) -> None:
 def window_run(tmp_path_factory) -> str:
     """The full chain (07 -> 09 -> 09b) under IN_FORCE_MODE = 'window'."""
     root = build_isolated_root(str(tmp_path_factory.mktemp("window_mode")), "window")
-    run_pipeline(root, ("07_ACSNFIPMatch.py", "09_SQ1_national.py", "09b_SQ1_robustness.py"))
+    run_pipeline(root, ("07_ACSNFIPMatch.py", "09_SQ1_B19013.py", "09b_SQ1_robustness_B19013.py"))
     return root
 
 
@@ -289,7 +307,7 @@ def snapshot_run(tmp_path_factory) -> str:
     from the primary artefacts, and a robustness battery would double the
     runtime without testing anything new about the counting unit."""
     root = build_isolated_root(str(tmp_path_factory.mktemp("snapshot_mode")), "snapshot")
-    run_pipeline(root, ("07_ACSNFIPMatch.py", "09_SQ1_national.py"))
+    run_pipeline(root, ("07_ACSNFIPMatch.py", "09_SQ1_B19013.py"))
     return root
 
 
@@ -361,7 +379,8 @@ def read_audit(root: str) -> pd.DataFrame:
 
 def read_fiar_tract(root: str, year: int) -> pd.DataFrame:
     return pd.read_parquet(os.path.join(
-        root, "data", "processed", f"fiar_tract_{year}.parquet"))
+        root, "data", "processed",
+        f"fiar_tract_{REGRESSION_INCOME_BASIS}_{year}.parquet"))
 
 
 # =============================================================
@@ -602,16 +621,20 @@ class TestWindowModeReproducesBaseline:
     @pytest.mark.parametrize("name", BASELINE_PARQUETS)
     def test_fiar_tract_reproduced_exactly(self, window_run: str, name: str) -> None:
         expected = pd.read_parquet(os.path.join(BASELINE_DIR, "data", name))
-        actual = pd.read_parquet(os.path.join(window_run, "data", "processed", name))
-        # counting_unit is the one intended addition of the correction: a new
-        # column that DESCRIBES the counting unit, changing no value.
+        actual = pd.read_parquet(os.path.join(
+            window_run, "data", "processed", produced_parquet_name(name)))
+        # Both exemptions are columns that DESCRIBE the frame without changing a
+        # value: counting_unit (what one record is) and income_basis (which ACS
+        # variable median_hh_income was read from).
         assert_frames_identical(expected, actual, name,
-                                allow_extra_columns=frozenset({"counting_unit"}))
+                                allow_extra_columns=frozenset({"counting_unit",
+                                                               "income_basis"}))
 
     @pytest.mark.parametrize("name", BASELINE_PARQUETS)
     def test_counting_unit_column_present_and_self_describing(
             self, window_run: str, name: str) -> None:
-        actual = pd.read_parquet(os.path.join(window_run, "data", "processed", name))
+        actual = pd.read_parquet(os.path.join(
+            window_run, "data", "processed", produced_parquet_name(name)))
         assert "counting_unit" in actual.columns
         values = set(actual["counting_unit"].unique())
         assert len(values) == 1, f"{name} carries {len(values)} counting units"
@@ -660,7 +683,8 @@ class TestSnapshotModeDirection:
 
     def test_raw_in_force_ratio_is_about_two(self, snapshot_run: str) -> None:
         counts = pd.read_csv(os.path.join(
-            snapshot_run, "data", "processed", "fiar_sample_counts.csv")).set_index("year")
+            snapshot_run, "data", "processed",
+            f"fiar_sample_counts_{REGRESSION_INCOME_BASIS}.csv")).set_index("year")
         for year, window_records in ((2023, EXPECTED_RECORDS[("window", "2023", False)]),
                                      (2024, EXPECTED_RECORDS[("window", "2024", False)])):
             ratio = window_records / int(counts.loc[year, "n_policies_raw"])

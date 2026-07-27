@@ -33,7 +33,7 @@ read in parallel:
   2D. THRESHOLD — the SQ2 Hansen (2000) estimator re-run on the coastal and inland
       state GROUPS (one Hansen fit per group), the PART 2 counterpart to PART 1D.
 
-PART 2B reads the SHARED FIAR tract file (09_SQ1_national.py) and re-slices it by
+PART 2B reads the SHARED FIAR tract file (09_SQ1_B19013.py) and re-slices it by
 geography. PART 2C re-slices the harmonised dynamic-indicator panel
 (dyn_panel_tract.parquet from 10_SQ2_indicators.py). PART 2D reuses the SQ2 Hansen
 estimator at coastal/inland GROUP scope.
@@ -50,7 +50,7 @@ artifacts are never overwritten.
 
 INPUT
 -----
-  data/processed/fiar_tract_{YEAR}.parquet      (09_SQ1_national.py) — the SHARED
+  data/processed/fiar_tract_B19013_{YEAR}.parquet      (09_SQ1_B19013.py) — the SHARED
                                                 per-tract FIAR file
   data/processed/dyn_panel_tract.parquet        (10_SQ2_indicators.py) — the
                                                 harmonised dynamic-indicator panel
@@ -96,7 +96,7 @@ import pandas as pd
 
 # --- reuse the SQ3 STATE module's shared infrastructure (importlib, since
 #     "11_SQ3_statecomparison" is not a valid import identifier). Importing it also
-#     transitively loads 09_SQ1_national + 10_SQ2_indicators exactly ONCE, so this
+#     transitively loads 09_SQ1_B19013 + 10_SQ2_indicators exactly ONCE, so this
 #     file's coastal/inland cuts run off the identical primitives as PART 1 and the
 #     national analyses. Nothing here duplicates that machinery. ---
 _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -465,7 +465,8 @@ def run_coastal_inland_threshold(raw_dir: str) -> None:
     _COASTAL_INLAND_THRESHOLD_REDIRECTS) and figures into
     output/figures/sq3_coastal_inland/, so the national SQ2 (and the FL/AZ)
     artifacts are never overwritten. Reads the same inputs as SQ2 (fiar_tract,
-    nfip_sfh_analysis, acs_analysis, fiar_national_percentiles) -- so 09 and 10_SQ2
+    nfip_sfh_analysis, acs_analysis, and the SQ1 primary percentile table
+    output/tables/sq1/primary/06_fiar_percentiles_by_year.csv) -- so 09 and 10_SQ2
     must have run.
 
     NOTE: because the coastal group spans ~30 states, this is effectively a
@@ -504,7 +505,7 @@ def main() -> None:
     SQ3 COASTAL vs INLAND comparison (PART 2). Loads the shared FIAR tract files and
     the dynamic-indicator panel (both via 11_SQ3_statecomparison.py's loaders), then runs
     four thematic sections mirroring PART 1: (2A) grouping, (2B) FIAR, (2C) dynamic
-    indicators, (2D) burden threshold. National FIAR (09_SQ1_national.py), the
+    indicators, (2D) burden threshold. National FIAR (09_SQ1_B19013.py), the
     dynamic panel (10_SQ2_indicators.py) and the national threshold machinery
     (10_SQ2_threshold.py) must already exist. The FL/AZ STATE cut (PART 1) is the
     separate, faster 11_SQ3_statecomparison.py.

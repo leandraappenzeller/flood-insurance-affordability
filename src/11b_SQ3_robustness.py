@@ -2,7 +2,7 @@
 11b_SQ3_robustness.PY — SQ3 state-comparison robustness reporter
 ====================================================================================
 Robustness companion to 11_SQ3_statecomparison.py, in the same spirit as
-09b_SQ1_robustness.py is to 09_SQ1_national.py: it keeps the headline SQ3 narrative
+09b_SQ1_robustness_B19013.py is to 09_SQ1_B19013.py: it keeps the headline SQ3 narrative
 (11_SQ3_statecomparison.py) clean by pulling the robustness battery into a separate,
 focused report. Two robustness families live here:
 

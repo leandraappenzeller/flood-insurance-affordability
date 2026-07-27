@@ -31,7 +31,7 @@ WHAT THIS FILE ANSWERS — and nothing else
   5. One explicit H1 verdict.
 
 It does NOT run, print, or conclude anything about robustness. Robustness lives
-in 09b_SQ1_robustness.py and is never imported or executed from here. The
+in 09b_SQ1_robustness_B19013.py and is never imported or executed from here. The
 FIAR x coverage-response dose-response link lives in 09c_FIAR_response_link.py.
 The supplementary mean-premium appendix comparison lives in
 09d_benchmarkappendix.py.
@@ -86,16 +86,32 @@ the benchmark is not a valid hypothesis-test p-value.
 
 INPUT
 -----
-  data/processed/matched_tract_{YEAR}.parquet   (07_ACSNFIPMatch.py)
-  data/processed/fiar_sample_counts.csv         (07_ACSNFIPMatch.py)
-  data/processed/fiar_unmatched_tracts.csv      (07_ACSNFIPMatch.py)
-  data/processed/nfip_sfh_analysis.parquet      (03_nfip_filters_applied.py)
+  data/processed/matched_tract_{BASIS}_{YEAR}.parquet   (07_ACSNFIPMatch.py)
+  data/processed/fiar_sample_counts_{BASIS}.csv         (07_ACSNFIPMatch.py)
+  data/processed/fiar_unmatched_tracts_{BASIS}.csv      (07_ACSNFIPMatch.py)
+  data/processed/nfip_sfh_analysis.parquet              (03_nfip_filters_applied.py)
 
 OUTPUT
 ------
-  data/processed/fiar_tract_{YEAR}.parquet          SHARED analytical data,
+  data/processed/fiar_tract_{BASIS}_{YEAR}.parquet  SHARED analytical data,
       consumed by 10_SQ2_*, 11_SQ3_*, 12_SQ4_*, 13_figures and 09b/09c.
-      Schema unchanged by the 2026-07-27 refactor.
+      Schema unchanged by the 2026-07-27 refactor apart from the income_basis
+      column that travels in from 07.
+
+INCOME BASIS
+------------
+{BASIS} is the ACS table the FIAR denominator comes from (INCOME_BASES):
+
+  B19013        median_hh_income, all households — THE ANALYSIS DENOMINATOR
+  B25119_owner  median_hh_income_owner, owner-occupied units — inspection only
+
+The ratios are computed and a shared fiar_tract file written for EVERY basis,
+because that calculation is one call to sq1_core.compute_fiar_ratios and the
+denominator column is called median_hh_income in every matched file. Everything
+downstream of that block — all seven primary tables, the H1 verdict, the
+illustrative and diagnostic tables, the manifest — is built on
+PRIMARY_INCOME_BASIS alone. A second denominator produces a second data file,
+never a second verdict.
 
   output/tables/sq1/primary/
       01_sample_and_rr2_audit.csv
@@ -113,8 +129,8 @@ OUTPUT
 RUN ORDER
 ---------
   python src/07_ACSNFIPMatch.py
-  python src/09_SQ1_national.py            [--report-mode summary|full|debug]
-  python src/09b_SQ1_robustness.py         (separate; never run from here)
+  python src/09_SQ1_B19013.py            [--report-mode summary|full|debug]
+  python src/09b_SQ1_robustness_B19013.py         (separate; never run from here)
   python src/09c_FIAR_response_link.py     (separate; never run from here)
   python src/09d_benchmarkappendix.py      (separate; never run from here)
 """
@@ -146,12 +162,10 @@ import numpy as np
 import pandas as pd
 import duckdb
 
-import sq1_core as core
-
-# --- the in-force definition lives in 07 and is imported, never restated
-#     (importlib: "07_ACSNFIPMatch" is not a valid import identifier; 07 guards
-#     its main() so this executes no analysis, prints nothing, writes nothing).
-#     Same loader pattern as 09b_SQ1_robustness.py. ---
+# --- numbered sibling modules are imported BY FILE PATH: "09_SQ1_core" and
+#     "07_ACSNFIPMatch" are not valid import identifiers. Both guard their
+#     module-level code, so this executes no analysis, prints nothing and
+#     writes nothing. ---
 _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -163,6 +177,7 @@ def _load_sibling(filename: str, alias: str):
     return mod
 
 
+core   = _load_sibling("09_SQ1_core.py", "sq1_core")
 _MATCH = _load_sibling("07_ACSNFIPMatch.py", "_acsnfip_match")
 
 # =============================================================
@@ -253,14 +268,24 @@ CPI_U: dict[int, float] = {2023: 304.702, 2024: 313.689}
 # [*] revisit if the statutory limit changes.
 NFIP_BUILDING_COVERAGE_LIMIT: float = 250_000.0
 
+# --- income basis (which ACS median is the FIAR denominator) ---
+# One entry per matched-file set written by 07_ACSNFIPMatch.py's
+# INCOME_DEFINITIONS; keep the two in step. This script computes the FIAR ratios
+# and writes a shared fiar_tract file for EVERY basis, but the SQ1 ANALYSIS —
+# all seven primary tables, the H1 verdict, the illustrative and diagnostic
+# tables, the manifest — is built on PRIMARY_INCOME_BASIS alone. The other bases
+# exist so the denominator can be inspected, not to produce a second verdict.
+INCOME_BASES: tuple[str, ...] = ("B19013", "B25119_owner")
+PRIMARY_INCOME_BASIS: str = "B19013"
+
 # --- input filenames (relative to PROCESSED_DATA_DIR) ---
-MATCHED_TRACT_FILENAME_TMPL = "matched_tract_{year}.parquet"
-FIAR_SAMPLE_COUNTS_FILENAME = "fiar_sample_counts.csv"
-UNMATCHED_TRACTS_FILENAME   = "fiar_unmatched_tracts.csv"
-NFIP_ANALYSIS_FILENAME      = "nfip_sfh_analysis.parquet"
+MATCHED_TRACT_FILENAME_TMPL      = "matched_tract_{basis}_{year}.parquet"
+FIAR_SAMPLE_COUNTS_FILENAME_TMPL = "fiar_sample_counts_{basis}.csv"
+UNMATCHED_TRACTS_FILENAME_TMPL   = "fiar_unmatched_tracts_{basis}.csv"
+NFIP_ANALYSIS_FILENAME           = "nfip_sfh_analysis.parquet"
 
 # --- shared analytical output (stays in data/processed/, per the brief) ---
-FIAR_TRACT_FILENAME_TMPL = "fiar_tract_{year}.parquet"
+FIAR_TRACT_FILENAME_TMPL = "fiar_tract_{basis}_{year}.parquet"
 
 # --- canonical primary output tree ---
 SQ1_TABLE_ROOT      = os.path.join("output", "tables", "sq1")
@@ -349,13 +374,14 @@ class _Tee:
 # COMPUTATION  (no printing, no file writing)
 # =============================================================
 
-def load_matched_tracts(proc_dir: str, year: int) -> pd.DataFrame:
-    """Read one matched tract file from 07_ACSNFIPMatch.py and normalise the
-    FIPS key. No FIAR is computed here."""
-    path = os.path.join(proc_dir, MATCHED_TRACT_FILENAME_TMPL.format(year=year))
+def load_matched_tracts(proc_dir: str, year: int, basis: str) -> pd.DataFrame:
+    """Read one matched tract file from 07_ACSNFIPMatch.py, for one income
+    basis, and normalise the FIPS key. No FIAR is computed here."""
+    path = os.path.join(
+        proc_dir, MATCHED_TRACT_FILENAME_TMPL.format(basis=basis, year=year))
     if not os.path.exists(path):
         raise FileNotFoundError(
-            f"Missing input {path}. Run 07_ACSNFIPMatch.py before 09_SQ1_national.py.")
+            f"Missing input {path}. Run 07_ACSNFIPMatch.py before 09_SQ1_B19013.py.")
     df = pd.read_parquet(path)
     df["fips11"] = df["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
     return df
@@ -1356,7 +1382,7 @@ def report_illustrations(tables: dict[str, pd.DataFrame], mode: str) -> None:
 def report_robustness_pointer() -> None:
     print(f"\n{'-' * 70}\n5. Robustness and supplementary analyses\n{'-' * 70}")
     print("  Robustness checks are implemented separately in")
-    print("      src/09b_SQ1_robustness.py")
+    print("      src/09b_SQ1_robustness_B19013.py")
     print("  They are not executed, read, or concluded on by this script. No")
     print("  statement about robustness may be made from this run alone.")
     print(f"\n  {APPENDIX_POINTER}")
@@ -1519,7 +1545,7 @@ def write_manifest(
         "warnings": warnings,
         "robustness": {
             "executed_here": False,
-            "implemented_in": "src/09b_SQ1_robustness.py",
+            "implemented_in": "src/09b_SQ1_robustness_B19013.py",
             "note": "This run makes no robustness claim.",
         },
         "manifest_path": core.project_relative(manifest_path, base_dir),
@@ -1568,25 +1594,36 @@ def main(report_mode: str = "summary") -> None:
     warnings: list[str] = []
 
     # ---- compute ------------------------------------------------------
-    df_fiar_by_year: dict[int, pd.DataFrame] = {}
-    for year in YEARS:
-        df_fiar = build_fiar_tract(load_matched_tracts(proc_dir, year))
-        core.validate_fiar_frame(df_fiar, f"fiar_tract_{year}")
-        out_path = os.path.join(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=year))
-        df_fiar.to_parquet(out_path, index=False)
-        written.append(core.project_relative(out_path, base_dir))
-        df_fiar_by_year[year] = df_fiar
+    # The FIAR ratios are computed and the shared tract file written for EVERY
+    # income basis; everything after this block uses the primary basis only.
+    fiar_by_basis: dict[str, dict[int, pd.DataFrame]] = {}
+    for basis in INCOME_BASES:
+        by_year: dict[int, pd.DataFrame] = {}
+        for year in YEARS:
+            label   = f"fiar_tract_{basis}_{year}"
+            df_fiar = build_fiar_tract(load_matched_tracts(proc_dir, year, basis))
+            core.validate_fiar_frame(df_fiar, label)
+            out_path = os.path.join(
+                proc_dir, FIAR_TRACT_FILENAME_TMPL.format(basis=basis, year=year))
+            df_fiar.to_parquet(out_path, index=False)
+            written.append(core.project_relative(out_path, base_dir))
+            by_year[year] = df_fiar
+        fiar_by_basis[basis] = by_year
 
-    counts_path = os.path.join(proc_dir, FIAR_SAMPLE_COUNTS_FILENAME)
+    df_fiar_by_year = fiar_by_basis[PRIMARY_INCOME_BASIS]
+
+    counts_name = FIAR_SAMPLE_COUNTS_FILENAME_TMPL.format(basis=PRIMARY_INCOME_BASIS)
+    counts_path = os.path.join(proc_dir, counts_name)
     df_counts = (pd.read_csv(counts_path).set_index("year")
                  if os.path.exists(counts_path) else None)
-    unmatched_path = os.path.join(proc_dir, UNMATCHED_TRACTS_FILENAME)
+    unmatched_name = UNMATCHED_TRACTS_FILENAME_TMPL.format(basis=PRIMARY_INCOME_BASIS)
+    unmatched_path = os.path.join(proc_dir, unmatched_name)
     df_unmatched = (pd.read_csv(unmatched_path, dtype={"fips11": str})
                     if os.path.exists(unmatched_path) else None)
     if df_counts is None:
-        warnings.append(f"{FIAR_SAMPLE_COUNTS_FILENAME} absent — raw in-force totals unavailable")
+        warnings.append(f"{counts_name} absent — raw in-force totals unavailable")
     if df_unmatched is None:
-        warnings.append(f"{UNMATCHED_TRACTS_FILENAME} absent — ACS match rate unavailable")
+        warnings.append(f"{unmatched_name} absent — ACS match rate unavailable")
 
     df_audit = build_sample_audit(df_fiar_by_year, df_counts, df_unmatched)
 
@@ -1650,8 +1687,12 @@ def main(report_mode: str = "summary") -> None:
     write_table(df_unstable,  diag_dir, OUT_TOP_NOFLOOR, written, base_dir)
     write_table(df_attrition, diag_dir, OUT_ATTRITION,   written, base_dir)
 
+    # The manifest describes the PRIMARY analysis, so it hashes the primary
+    # basis's inputs. The other bases' fiar_tract files appear in `written`.
     input_paths = [
-        os.path.join(proc_dir, MATCHED_TRACT_FILENAME_TMPL.format(year=y)) for y in YEARS
+        os.path.join(proc_dir, MATCHED_TRACT_FILENAME_TMPL.format(
+            basis=PRIMARY_INCOME_BASIS, year=y))
+        for y in YEARS
     ] + [counts_path, unmatched_path, nfip_path]
     input_hashes = {
         core.project_relative(p, base_dir): core.sha256_file(p)

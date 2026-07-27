@@ -5,7 +5,7 @@
 | Written | 2026-07-27 |
 | Git commit at time of writing | `5ea80a25792ed5d9f9a8c912ea117126328a43aa` (`5ea80a2`, branch `h3-threshold-leveljump`) |
 | Working tree at time of writing | dirty (uncommitted edits to `09`, `09b`, `10`, `11`, `13`, tests; untracked `03b`, `09c`, `09d`, `sq1_core`) |
-| Status | **Written BEFORE `07_ACSNFIPMatch.py` and `09_SQ1_national.py` are re-run under the new counting unit.** No estimate produced under the snapshot definition existed when the decisions below were fixed. |
+| Status | **Written BEFORE `07_ACSNFIPMatch.py` and `09_SQ1_B19013.py` are re-run under the new counting unit.** No estimate produced under the snapshot definition existed when the decisions below were fixed. |
 
 ## Purpose
 
@@ -152,7 +152,7 @@ unchanged nominal value, and this must be stated wherever the floor is reported.
 | Floor | Role | Where |
 |---|---|---|
 | 10 | primary analysis | `config.MIN_POLICIES_PER_TRACT` |
-| 25 | sensitivity; also CBO's own floor (CBO 2017, Box 3: ≥ 25 policies per tract, giving 13,800 of the 58,435 tracts with ≥ 1 policy) | `09b_SQ1_robustness.py`, ROB3 (`ROB3_MIN_POLICIES = 25`) |
+| 25 | sensitivity; also CBO's own floor (CBO 2017, Box 3: ≥ 25 policies per tract, giving 13,800 of the 58,435 tracts with ≥ 1 policy) | `09b_SQ1_robustness_B19013.py`, ROB3 (`ROB3_MIN_POLICIES = 25`) |
 | 10 / 25 / 50 | diagnostic consequence grid, NFIP-only | `03b_counting_unit_diagnostic.py`, part C |
 
 No floor is changed by this correction. The benchmark-aligned floor (25) remains
@@ -318,8 +318,8 @@ FIAR formulas; the `sq1_core.py` statistical functions; the county-block
 bootstrap, its seed (42) and its draw count (2,000); the Holm adjustment; the
 percentile definitions; the hypothesis text; `09b`'s ROB2 design; and the filters
 in `00`–`06`. The counting-unit change is applied at three call sites only
-(`07_ACSNFIPMatch.aggregate_year`, `09_SQ1_national.policy_level_premium_and_coverage`,
-`09_SQ1_national.build_unstable_ranking`), all of which are routed through a
+(`07_ACSNFIPMatch.aggregate_year`, `09_SQ1_B19013.policy_level_premium_and_coverage`,
+`09_SQ1_B19013.build_unstable_ranking`), all of which are routed through a
 single SQL predicate so that the definition exists in exactly one place.
 
 **Known cross-script inconsistency, recorded rather than fixed.** The same

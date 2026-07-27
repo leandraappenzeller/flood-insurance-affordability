@@ -10,10 +10,10 @@ matched premium+income tract file; the FIAR ratios are NOT computed here.
 Split out of the old monolithic 07_fiar.py during the SQ1–SQ4 restructure. What
 moved on:
   * the FIAR CALCULATION (FIAR_median/FIAR_mean/FIAR_k) + national distribution /
-    dispersion / H1 benchmark                          → 09_SQ1_national.py
+    dispersion / H1 benchmark                          → 09_SQ1_B19013.py
     (09 reads this file, computes the ratios, and writes the SHARED
     fiar_tract_{YEAR}.parquet that the other subquestions consume)
-  * SQ1 robustness (income vintage, building-only, min-policies) → 09b_SQ1_robustness.py
+  * SQ1 robustness (income vintage, building-only, min-policies) → 09b_SQ1_robustness_B19013.py
   * FL/AZ rank tests (H2)                              → the FL/AZ subquestion
   * the FEMA NRI flood index                           → 08_NRI.py
 
@@ -27,27 +27,58 @@ INPUT
   data/raw/tab20_tract20_tract10_natl.txt       Census 2020↔2010 tract crosswalk
                                                 (optional; rescue is skipped if absent)
 
-OUTPUT
-------
-  data/processed/matched_tract_{YEAR}.parquet   the matched tract file, one row
+OUTPUT  (one complete set per INCOME BASIS — see INCOME DEFINITIONS below)
+--------------------------------------------------------------------------
+  data/processed/matched_tract_{BASIS}_{YEAR}.parquet
+                                                the matched tract file, one row
                                                 per matched/rescued tract: NFIP
                                                 premium stats (mean/median), ACS
                                                 median_hh_income, the 16 B19001
-                                                brackets, and a counting_unit
-                                                column stating what one counted
-                                                record is — NO FIAR ratios
-                                                (09_SQ1_national.py adds those)
-  data/processed/fiar_unmatched_tracts.csv      every dropped tract, labelled by
+                                                brackets, an income_basis column
+                                                naming the ACS source variable,
+                                                and a counting_unit column
+                                                stating what one counted record
+                                                is — NO FIAR ratios
+                                                (09_SQ1_B19013.py adds those)
+  data/processed/fiar_unmatched_tracts_{BASIS}.csv
+                                                every dropped tract, labelled by
                                                 cause (territory / CT reorg /
                                                 suppressed income / vintage[_rescued])
-  data/processed/fiar_sample_counts.csv         per-year raw (A+B) vs. final (C+D)
+  data/processed/fiar_sample_counts_{BASIS}.csv per-year raw (A+B) vs. final (C+D)
                                                 tract/policy counts (attrition)
 
-FIAR INDICATORS (computed downstream in 09_SQ1_national.py from this file)
--------------------------------------------------------------------------
-  FIAR_median  = median_premium / median_hh_income  (B19013)  — CBO (2017) analog
-  FIAR_mean    = mean_premium   / median_hh_income  (B19013)  — Choi et al. (2024) analog
+INCOME DEFINITIONS
+------------------
+Steps A-C are income-independent: they aggregate NFIP policies and apply the
+minimum-policies filter, which knows nothing about ACS. Only Step D (the ACS
+join) depends on which median income is the FIAR denominator, so the script
+runs Step D once per entry in INCOME_DEFINITIONS and writes one output set per
+entry. The files are named after the ACS table the denominator comes from:
+
+  B19013        median_hh_income        (B19013_001E, universe "Households")
+                the analysis denominator; every SQ1-SQ4 result is built on it
+  B25119_owner  median_hh_income_owner  (B25119_002E, universe "Occupied
+                housing units — owner occupied") — carried for inspection
+
+The B25119_owner set is produced so the owner-occupied denominator can be
+examined; it does NOT feed the primary SQ1 analysis. B25119_001 (all occupied
+units) is deliberately NOT among the definitions: 05_acs_quality_check.py
+CHECK 8 measured it as an EXACT duplicate of B19013_001 in every tract, so a
+FIAR built on it would reproduce the B19013 numbers to the dollar.
+
+FIAR INDICATORS (computed downstream in 09_SQ1_B19013.py from these files)
+----------------------------------------------------------------------------
+  FIAR_median  = median_premium / median_hh_income  — CBO (2017) analog
+  FIAR_mean    = mean_premium   / median_hh_income  — Choi et al. (2024) analog
   FIAR_k       = mean_premium   / midpoint_k        (B19001, 16 brackets)
+
+In every matched file the denominator column is called median_hh_income
+regardless of which ACS variable it was read from — the income_basis column
+records which one that was. Keeping the column NAME fixed is what lets
+09_SQ1_B19013.py compute the ratios through the one canonical
+sq1_core.compute_fiar_ratios() for every basis, instead of growing a parallel
+formula per variable. FIAR_k is income-basis-independent: its denominators are
+B19001 bracket midpoints, not the tract median.
 
 policyCost is the total out-of-pocket cost (calculated premium + reserve fund
 assessment + federal policy fee + HFIAA surcharge), including any contents
@@ -153,8 +184,8 @@ FIPS_TO_STATE_ABBR: dict[str, str] = {
 # household-count columns accompany each matched tract for two downstream uses:
 # the vintage crosswalk rescue re-derives a combined median from the bracket
 # distribution (here), and the FIAR calculation builds FIAR_k from them
-# (09_SQ1_national.py). The bracket->dollar midpoints and the FIAR_k columns
-# themselves live WITH the FIAR calculation in 09_SQ1_national.py, not here.
+# (09_SQ1_B19013.py). The bracket->dollar midpoints and the FIAR_k columns
+# themselves live WITH the FIAR calculation in 09_SQ1_B19013.py, not here.
 B19001_COLS: list[str] = [
     "hh_lt10k", "hh_10k_15k", "hh_15k_20k", "hh_20k_25k", "hh_25k_30k",
     "hh_30k_35k", "hh_35k_40k", "hh_40k_45k", "hh_45k_50k", "hh_50k_60k",
@@ -162,19 +193,69 @@ B19001_COLS: list[str] = [
     "hh_150k_200k", "hh_200k_plus",
 ]
 
+# =============================================================
+# INCOME DEFINITIONS  (the FIAR denominator, one output set each)
+# =============================================================
+# Which ACS median income the FIAR denominator is read from. Steps A-C are
+# income-independent, so only Step D runs once per entry here.
+#
+# acs_column       column in acs_analysis_{year}.parquet (06_acs_filters_applied.py)
+# acs_variable     the ACS variable id, recorded in the output for provenance
+# raw_filename     RAW pre-06-filter parquet, used ONLY by
+#                  diagnose_unmatched_tracts() to test whether a tract exists at
+#                  all in this ACS vintage. 04's compare_table_coverage measured
+#                  B19013 and B25119 to have identical tract coverage in both
+#                  vintages, so this choice cannot change the classification —
+#                  it is per-basis so the file is self-consistent, not because
+#                  the two would disagree.
+# rescue_from_brackets
+#                  may the vintage crosswalk rescue re-derive this median by
+#                  interpolating the combined B19001 bracket distribution?
+#                  TRUE only for B19013: B19001 is the all-household income
+#                  distribution, so its interpolated median estimates B19013's
+#                  quantity and nothing else. No owner-occupied income bracket
+#                  table is pulled, so B25119_owner has to fall back to the
+#                  area-weighted average of its successors' medians — a biased
+#                  estimator (the median is not linear), which is why the
+#                  rescued tracts are counted and printed separately.
+INCOME_DEFINITIONS: dict[str, dict[str, object]] = {
+    "B19013": {
+        "acs_column":           "median_hh_income",
+        "acs_variable":         "B19013_001E",
+        "description":          "median household income, all households",
+        "raw_filename":         "acs_B19013_{year}.parquet",
+        "rescue_from_brackets": True,
+    },
+    "B25119_owner": {
+        "acs_column":           "median_hh_income_owner",
+        "acs_variable":         "B25119_002E",
+        "description":          "median household income, owner-occupied units",
+        "raw_filename":         "acs_B25119_{year}.parquet",
+        "rescue_from_brackets": False,
+    },
+}
+
+# The basis every SQ1-SQ4 result is built on. Used for the console sections that
+# would otherwise be printed once per basis (the vintage-orphan hypothesis
+# verification, the raw-vs-final reconciliation), and by downstream scripts as
+# the default file to read.
+PRIMARY_INCOME_BASIS = "B19013"
+
 # Parquet / CSV filenames (relative to PROCESSED_DATA_DIR)
 NFIP_ANALYSIS_FILENAME = "nfip_sfh_analysis.parquet"
 ACS_ANALYSIS_FILENAME_TMPL = "acs_analysis_{year}.parquet"
-# The matched tract file this stage produces: NFIP premium stats + ACS income +
-# B19001 brackets, but NO FIAR ratios (those are computed in 09_SQ1_national.py,
-# which reads this file and writes the shared fiar_tract_{year}.parquet).
-MATCHED_TRACT_FILENAME_TMPL = "matched_tract_{year}.parquet"
-FIAR_UNMATCHED_FILENAME = "fiar_unmatched_tracts.csv"
+# The matched tract file this stage produces, one per income basis per year:
+# NFIP premium stats + ACS income + B19001 brackets, but NO FIAR ratios (those
+# are computed in 09_SQ1_B19013.py, which reads these files and writes the
+# shared fiar_tract_{basis}_{year}.parquet).
+MATCHED_TRACT_FILENAME_TMPL = "matched_tract_{basis}_{year}.parquet"
+FIAR_UNMATCHED_FILENAME_TMPL = "fiar_unmatched_tracts_{basis}.csv"
 # Per-year raw (Steps A+B) vs. final (Steps C+D) sample counts. This is
 # matching/attrition accounting, so it is owned here; downstream scripts (the
 # SQ1 distribution, the attrition-flow figure) read it instead of recomputing
-# the raw in-force totals.
-FIAR_SAMPLE_COUNTS_FILENAME = "fiar_sample_counts.csv"
+# the raw in-force totals. Steps A+B are income-independent, so the raw columns
+# are identical across bases; the final columns are not.
+FIAR_SAMPLE_COUNTS_FILENAME_TMPL = "fiar_sample_counts_{basis}.csv"
 
 # Census 2020↔2010 tract relationship file (relative to RAW_DATA_DIR).
 # Download from https://www2.census.gov/geo/docs/maps-data/data/rel2020/tract/
@@ -182,13 +263,12 @@ FIAR_SAMPLE_COUNTS_FILENAME = "fiar_sample_counts.csv"
 # If absent the crosswalk rescue is silently skipped.
 CROSSWALK_FILENAME = "tab20_tract20_tract10_natl.txt"
 
-# Raw (pre-06-filter) ACS B19013 filename (relative to RAW_DATA_DIR). Used
-# only by diagnose_unmatched_tracts() to tell apart "tract genuinely doesn't
-# exist in this ACS vintage" (true 2010-vs-2020 boundary mismatch) from
-# "tract exists in raw ACS but 06_acs_filters_applied.py dropped it for
-# suppressed/missing median_hh_income" — two different causes that both look
-# the same from inside acs_analysis_{year}.parquet alone.
-ACS_RAW_INCOME_FILENAME_TMPL = "acs_B19013_{year}.parquet"
+# The RAW (pre-06-filter) ACS income parquet is named per income basis in
+# INCOME_DEFINITIONS["<basis>"]["raw_filename"]. It is used only by
+# diagnose_unmatched_tracts() to tell apart "tract genuinely doesn't exist in
+# this ACS vintage" (true 2010-vs-2020 boundary mismatch) from "tract exists in
+# raw ACS but was dropped for a suppressed/missing median" — two different
+# causes that both look the same from inside acs_analysis_{year}.parquet alone.
 
 # --- Step D unmatched-tract classification (see diagnose_unmatched_tracts) ---
 # Territory state FIPS codes: ACS 5-year publishes no tract-level income
@@ -295,7 +375,7 @@ def print_attrition_report(
 # THE IN-FORCE DEFINITION  (one function, three call sites)
 # =============================================================
 # Before this existed the condition was spelled out by hand here and twice more
-# in 09_SQ1_national.py. Three copies of a definition are three things that can
+# in 09_SQ1_B19013.py. Three copies of a definition are three things that can
 # drift apart, and the counting-unit correction had to change all of them at
 # once. Everything that asks "is this record in force in year Y" now asks here.
 
@@ -322,7 +402,7 @@ def in_force_predicate(year: int, alias: str = "") -> str:
         Analysis year.
     alias : str
         Table alias to prefix every column with, for queries that join (the
-        aliased query in 09_SQ1_national.policy_level_premium_and_coverage uses
+        aliased query in 09_SQ1_B19013.policy_level_premium_and_coverage uses
         "p"). Empty string means unaliased columns.
 
     Returns
@@ -404,7 +484,7 @@ def aggregate_year(
     building_only : bool
         If True, restrict to policies where totalContentsInsuranceCoverage == 0
         (building-only policies; contents coverage not purchased). Used by the
-        SQ1 building-only robustness (09b_SQ1_robustness.py), which re-runs
+        SQ1 building-only robustness (09b_SQ1_robustness_B19013.py), which re-runs
         Steps A–D on that subsample.
 
     Returns
@@ -707,7 +787,7 @@ def _interpolate_median_from_b19001(counts: dict[str, float]) -> float:
 
     The open upper bracket ($200k+) uses $300,000 as the implied upper bound
     (consistent with the $200k+ bracket midpoint of $250,000 used for FIAR_k in
-    09_SQ1_national.py).
+    09_SQ1_B19013.py).
     Returns NaN if total count ≤ 0 or the median bracket has zero count.
     """
     brackets: list[tuple[str, float, float]] = [
@@ -747,6 +827,7 @@ def rescue_vintage_tracts(
     df_vintage: pd.DataFrame,
     df_acs: pd.DataFrame,
     crosswalk_path: str,
+    rescue_from_brackets: bool = True,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
     Impute ACS income for vintage-mismatch tracts via the Census 2020↔2010
@@ -757,6 +838,20 @@ def rescue_vintage_tracts(
     computes an area-weighted average of median_hh_income. B19001 household
     counts and hh_total are summed across successors (they are counts, not
     rates). Tracts whose every successor lacks ACS income remain unrescued.
+
+    *rescue_from_brackets* selects how the combined median is obtained, and is
+    the one part of this function that depends on which ACS variable
+    median_hh_income was read from:
+      True   interpolate it from the summed B19001 bracket distribution. Exact
+             within the grouped-data assumption. Valid ONLY when the median
+             being rescued is the all-household median (B19013), because B19001
+             is the all-household income distribution.
+      False  go straight to the area-weighted average of the successors'
+             medians. Used for any subpopulation median (e.g. B25119's
+             owner-occupied median), for which no matching bracket table is
+             pulled. This estimator is biased — the median is not a linear
+             operator — so callers print the affected tract count rather than
+             letting the imputation pass unremarked.
 
     The known outlier 36103146105 (Suffolk County, NY — boundary unchanged
     2010→2020 but absent from ACS for an unrelated reason) is handled
@@ -823,8 +918,10 @@ def rescue_vintage_tracts(
         # This is exact within the grouped-data assumption and avoids the bias
         # of a weighted average of medians (median is not a linear operator).
         # Falls back to area-weighted average of successor medians only if
-        # B19001 counts are missing or degenerate.
-        median_interp = _interpolate_median_from_b19001(b19001_counts)
+        # B19001 counts are missing or degenerate — or, for a subpopulation
+        # median, always (rescue_from_brackets=False; see the docstring).
+        median_interp = (_interpolate_median_from_b19001(b19001_counts)
+                         if rescue_from_brackets else float("nan"))
         if np.isfinite(median_interp) and median_interp > 0:
             row["median_hh_income"] = median_interp
         else:
@@ -856,12 +953,31 @@ def match_acs(
     year: int,
     attrition_log: AttritionLog,
     crosswalk_path: str = "",
+    income_col: str = "median_hh_income",
+    rescue_from_brackets: bool = True,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
     Step D: inner-join the tract aggregate with the ACS analysis file, applying
     the vintage crosswalk rescue. Returns the MATCHED tract file (NFIP premium
     stats + ACS median income + B19001 brackets); the FIAR ratios are NOT
-    computed here — 09_SQ1_national.py reads this file and computes them.
+    computed here — 09_SQ1_B19013.py reads this file and computes them.
+
+    *income_col* names the ACS column to use as the FIAR denominator. It is
+    RENAMED to median_hh_income immediately after loading, so everything below
+    this point — the suppression drop, the crosswalk rescue, the merge, the
+    output column order, and 09's sq1_core.compute_fiar_ratios — is written once
+    and works for every income basis. The caller records which variable it
+    actually was in the income_basis column.
+
+    Tracts whose *income_col* is NaN are dropped from the ACS side BEFORE the
+    match, so they leave through Step D's normal route and are classified by
+    diagnose_unmatched_tracts() as "suppressed" (they do exist in the raw ACS
+    extract) rather than silently entering the output with a NaN denominator.
+    For B19013 this is a no-op: 06_acs_filters_applied.py Filter 1 already
+    removed every NaN. For a subpopulation median it is the step that keeps the
+    two samples honest — B25119's owner median is suppressed in ~3.2% of the
+    tracts B19013 retains, and those sets are not nested in either direction
+    (05_acs_quality_check.py CHECK 10).
 
     Currency/vintage matching is correct by construction:
       year 2023 → acs_analysis_2023 (ACS 2019–2023, 2023 USD)
@@ -900,8 +1016,20 @@ def match_acs(
         its "category" and "year").
     """
     # Load only the columns needed from ACS (all 50 states + DC)
-    acs_cols = ["fips11", "median_hh_income"] + B19001_COLS + ["hh_total"]
+    acs_cols = ["fips11", income_col] + B19001_COLS + ["hh_total"]
     df_acs = pd.read_parquet(acs_path, columns=acs_cols)
+    if income_col != "median_hh_income":
+        df_acs = df_acs.rename(columns={income_col: "median_hh_income"})
+
+    # Drop tracts with no usable denominator before the match (see docstring).
+    n_acs_before = len(df_acs)
+    df_acs = df_acs[df_acs["median_hh_income"].notna()]
+    n_income_suppressed = n_acs_before - len(df_acs)
+    if n_income_suppressed:
+        print(f"    ACS rows dropped for a suppressed {income_col}: "
+              f"{n_income_suppressed:,} of {n_acs_before:,} "
+              f"({n_income_suppressed / n_acs_before:.2%}). These leave via Step D "
+              f"and are classified below.")
 
     # Defensive normalisation: zero-pad both FIPS columns to 11 characters.
     # In the FEMA NFIP parquet file censusTract is stored as a string and is
@@ -952,15 +1080,21 @@ def match_acs(
             .drop(columns=["category", "year"])
         )
         df_rescued_vintage, df_unrescued_vintage = rescue_vintage_tracts(
-            df_vintage_rows, df_acs, crosswalk_path
+            df_vintage_rows, df_acs, crosswalk_path, rescue_from_brackets
         )
         n_rescued   = len(df_rescued_vintage)
         n_unrescued = len(df_unrescued_vintage)
         n_vintage   = len(df_vintage_rows)
         pol_rescued = int(df_rescued_vintage["n_policies"].sum()) if n_rescued else 0
+        method = ("median interpolated from the combined B19001 brackets"
+                  if rescue_from_brackets
+                  else "AREA-WEIGHTED AVERAGE of successor medians (biased; no "
+                       "bracket table exists for this subpopulation)")
         print(f"    Vintage crosswalk rescue: {n_rescued:,} / {n_vintage:,} tracts recovered "
               f"({pol_rescued:,} policies); "
               f"{n_unrescued:,} tracts unrescuable (successors all absent from ACS).")
+        if n_rescued:
+            print(f"      Imputation method: {method}.")
         # Mark rescued tracts in df_unmatched with category "vintage_rescued" rather
         # than dropping them entirely — verify_vintage_orphan_hypothesis needs the full
         # vintage set (rescued + unrescued) to test the re-geocoding hypothesis, and
@@ -994,7 +1128,7 @@ def match_acs(
 
     # NOTE: the FIAR ratios (FIAR_median, FIAR_mean, the 16 FIAR_k) are NOT
     # computed here. df now carries median/mean premium and median_hh_income +
-    # B19001 brackets; 09_SQ1_national.py reads this matched file and computes
+    # B19001 brackets; 09_SQ1_B19013.py reads this matched file and computes
     # the ratios there (that is the SQ1 FIAR calculation).
     return df, df_unmatched
 
@@ -1005,7 +1139,7 @@ def match_acs(
 
 def _reorder_output(df: pd.DataFrame) -> pd.DataFrame:
     """Enforce canonical column order for the matched tract output parquet.
-    No FIAR columns here — those are added downstream by 09_SQ1_national.py."""
+    No FIAR columns here — those are added downstream by 09_SQ1_B19013.py."""
     static_cols = [
         "fips11", "state_fips", "propertyState", "analysis_year",
         "n_policies", "mean_premium", "median_premium", "share_with_contents",
@@ -1024,10 +1158,16 @@ def _reorder_output(df: pd.DataFrame) -> pd.DataFrame:
 
 def main() -> None:
     """
-    Entry point: run Steps A–D for all years and write the matched tract file
-    (matched_tract_{YEAR}.parquet) plus the unmatched-tract classification
-    (fiar_unmatched_tracts.csv) and per-year sample counts. 09_SQ1_national.py
-    reads the matched file and computes FIAR; no FIAR happens here.
+    Entry point: run Steps A–D for all years and write one output set per income
+    basis — matched_tract_{BASIS}_{YEAR}.parquet plus the unmatched-tract
+    classification and per-year sample counts. 09_SQ1_B19013.py reads the
+    matched files and computes FIAR; no FIAR happens here.
+
+    Steps A+B (in-force aggregation) and Step C (minimum-policies filter) are
+    income-independent and therefore run ONCE per year; only Step D repeats per
+    income basis. That ordering is what guarantees every basis describes the
+    same NFIP sample, so a difference between two output sets can only come from
+    the ACS join.
     """
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(base_dir, PROCESSED_DATA_DIR)
@@ -1063,22 +1203,24 @@ def main() -> None:
     print(f"\nStep C — minimum-policies filter (threshold {MIN_POLICIES_PER_TRACT})...")
     passing_by_year = compute_per_year_passing_tracts(df_tracts_by_year, MIN_POLICIES_PER_TRACT)
 
-    unmatched_rows: list[pd.DataFrame] = []
-    # year -> per-year raw (Steps A+B) vs. final (Steps C+D) tract/policy counts.
-    # Feeds the raw-vs-final reconciliation below and fiar_sample_counts.csv,
+    # basis -> list of per-year unmatched frames, and basis -> year -> per-year
+    # raw (Steps A+B) vs. final (Steps C+D) tract/policy counts. The latter feeds
+    # the raw-vs-final reconciliation below and fiar_sample_counts_{basis}.csv,
     # so the SQ1 distribution and the attrition-flow figure never recompute the
     # raw in-force totals.
-    sample_counts: dict[int, dict[str, int]] = {}
+    unmatched_rows: dict[str, list[pd.DataFrame]] = {b: [] for b in INCOME_DEFINITIONS}
+    sample_counts: dict[str, dict[int, dict[str, int]]] = {b: {} for b in INCOME_DEFINITIONS}
 
     for year in YEARS:
         print(f"\n{'=' * 70}")
         print(f"Analysis Year {year}")
         print(f"{'=' * 70}")
 
-        df_tract = df_tracts_by_year[year].copy()
-        n_start  = len(df_tract)
-        n_policies_raw = int(df_tract["n_policies"].sum())
+        df_tract_year = df_tracts_by_year[year].copy()
+        n_start  = len(df_tract_year)
+        n_policies_raw = int(df_tract_year["n_policies"].sum())
         attrition_log: AttritionLog = []
+        df_tract = df_tract_year
 
         # ------------------------------------------------------------------
         # Step C: keep a tract if it passes the threshold THIS year, OR if
@@ -1103,80 +1245,125 @@ def main() -> None:
             print(f"      because they passed the threshold in another analysis year.")
 
         # ------------------------------------------------------------------
-        # Step D: ACS inner join (match). FIAR ratios are computed downstream
-        # in 09_SQ1_national.py, which reads the matched file written here.
+        # Step D: ACS inner join (match), ONCE PER INCOME BASIS. Steps A-C
+        # above are income-independent, so every basis starts from the same
+        # df_tract and the same Step C attrition entry — copied per basis so
+        # the reports do not accumulate across bases. FIAR ratios are computed
+        # downstream in 09_SQ1_B19013.py from the files written here.
         # ------------------------------------------------------------------
-        print("\nStep D — ACS join (match)...")
         acs_path       = os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=year))
-        raw_acs_path   = os.path.join(raw_dir, ACS_RAW_INCOME_FILENAME_TMPL.format(year=year))
         crosswalk_path = os.path.join(raw_dir, CROSSWALK_FILENAME)
-        df_matched, df_unmatched = match_acs(
-            df_tract, acs_path, raw_acs_path, year, attrition_log, crosswalk_path
-        )
-        unmatched_rows.append(df_unmatched)
+        step_c_log: AttritionLog = list(attrition_log)
 
-        # Print attrition report covering Steps C and D together
-        print_attrition_report(attrition_log, n_start, len(df_matched))
+        for basis, spec in INCOME_DEFINITIONS.items():
+            income_col = str(spec["acs_column"])
+            print(f"\n{'-' * 70}")
+            print(f"Step D — ACS join (match) | income basis {basis} "
+                  f"({spec['acs_variable']}, {spec['description']})")
+            print(f"{'-' * 70}")
 
-        # Tracts per state after ACS matching
-        state_counts = (
-            df_matched.groupby("propertyState")["fips11"]
-            .count()
-            .rename("n_tracts")
-            .reset_index()
-            .sort_values("n_tracts")
-        )
-        print(f"\n  Tracts retained per state after ACS matching ({year}):")
-        rows = list(state_counts.itertuples(index=False))
-        n_cols = 3
-        col_w = (len(rows) + n_cols - 1) // n_cols
-        cols = [rows[i * col_w:(i + 1) * col_w] for i in range(n_cols)]
-        for i in range(col_w):
-            line = "  "
-            for col in cols:
-                if i < len(col):
-                    line += f"    {col[i].propertyState:<4} {col[i].n_tracts:>5,}"
-                else:
-                    line += " " * 15
-            print(line)
-        print(f"    {'Total':<4} {state_counts['n_tracts'].sum():>5,}")
+            raw_acs_path = os.path.join(
+                raw_dir, str(spec["raw_filename"]).format(year=year))
+            basis_log: AttritionLog = list(step_c_log)
 
-        # ------------------------------------------------------------------
-        # Save the matched tract file (shared upstream artifact; FIAR ratios
-        # are added by 09_SQ1_national.py).
-        # ------------------------------------------------------------------
-        df_out       = _reorder_output(df_matched)
-        output_path  = os.path.join(proc_dir, MATCHED_TRACT_FILENAME_TMPL.format(year=year))
-        df_out.to_parquet(output_path, index=False)
-        print(f"\nSaved {len(df_out):,} tracts to {MATCHED_TRACT_FILENAME_TMPL.format(year=year)}")
+            df_matched, df_unmatched = match_acs(
+                df_tract, acs_path, raw_acs_path, year, basis_log, crosswalk_path,
+                income_col=income_col,
+                rescue_from_brackets=bool(spec["rescue_from_brackets"]),
+            )
+            unmatched_rows[basis].append(df_unmatched)
 
-        sample_counts[year] = {
-            "year":             year,
-            "n_tracts_raw":     n_start,
-            "n_policies_raw":   n_policies_raw,
-            "n_tracts_final":   len(df_matched),
-            "n_policies_final": int(df_matched["n_policies"].sum()),
-        }
+            # Provenance: which ACS variable this file's median_hh_income IS.
+            # Travels into fiar_tract_{basis}_{year}.parquet the same way
+            # counting_unit does, so no consumer has to infer it from the name.
+            df_matched = df_matched.copy()
+            df_matched["income_basis"] = f"{basis} ({spec['acs_variable']})"
+
+            # Print attrition report covering Steps C and D together
+            print_attrition_report(basis_log, n_start, len(df_matched))
+
+            # Tracts per state after ACS matching
+            state_counts = (
+                df_matched.groupby("propertyState")["fips11"]
+                .count()
+                .rename("n_tracts")
+                .reset_index()
+                .sort_values("n_tracts")
+            )
+            print(f"\n  Tracts retained per state after ACS matching "
+                  f"({year}, {basis}):")
+            rows = list(state_counts.itertuples(index=False))
+            n_cols = 3
+            col_w = (len(rows) + n_cols - 1) // n_cols
+            cols = [rows[i * col_w:(i + 1) * col_w] for i in range(n_cols)]
+            for i in range(col_w):
+                line = "  "
+                for col in cols:
+                    if i < len(col):
+                        line += f"    {col[i].propertyState:<4} {col[i].n_tracts:>5,}"
+                    else:
+                        line += " " * 15
+                print(line)
+            print(f"    {'Total':<4} {state_counts['n_tracts'].sum():>5,}")
+
+            # --------------------------------------------------------------
+            # Save the matched tract file (shared upstream artifact; FIAR
+            # ratios are added by 09_SQ1_B19013.py).
+            # --------------------------------------------------------------
+            filename    = MATCHED_TRACT_FILENAME_TMPL.format(basis=basis, year=year)
+            df_out      = _reorder_output(df_matched)
+            df_out.to_parquet(os.path.join(proc_dir, filename), index=False)
+            print(f"\nSaved {len(df_out):,} tracts to {filename}")
+
+            sample_counts[basis][year] = {
+                "year":             year,
+                "n_tracts_raw":     n_start,
+                "n_policies_raw":   n_policies_raw,
+                "n_tracts_final":   len(df_matched),
+                "n_policies_final": int(df_matched["n_policies"].sum()),
+            }
 
     # ------------------------------------------------------------------
-    # Save unmatched-tract classification (Step D) — persisted so the
-    # by-state mismatch breakdown doesn't live only in console output.
+    # Save unmatched-tract classification (Step D) and per-year raw-vs-final
+    # sample counts, one file per income basis — persisted so the by-state
+    # mismatch breakdown doesn't live only in console output.
     # ------------------------------------------------------------------
-    df_unmatched_all = pd.concat(unmatched_rows, ignore_index=True)
-    unmatched_cols   = ["year", "fips11", "state_fips", "propertyState", "n_policies", "category"]
-    unmatched_path   = os.path.join(proc_dir, FIAR_UNMATCHED_FILENAME)
-    df_unmatched_all[unmatched_cols].to_csv(unmatched_path, index=False)
-    print(f"\nSaved {len(df_unmatched_all):,} unmatched-tract rows to {FIAR_UNMATCHED_FILENAME}")
+    unmatched_cols = ["year", "fips11", "state_fips", "propertyState", "n_policies", "category"]
+    unmatched_by_basis: dict[str, pd.DataFrame] = {}
+    for basis in INCOME_DEFINITIONS:
+        df_unmatched_all = pd.concat(unmatched_rows[basis], ignore_index=True)
+        unmatched_by_basis[basis] = df_unmatched_all
+        unmatched_name = FIAR_UNMATCHED_FILENAME_TMPL.format(basis=basis)
+        df_unmatched_all[unmatched_cols].to_csv(
+            os.path.join(proc_dir, unmatched_name), index=False)
+        print(f"\nSaved {len(df_unmatched_all):,} unmatched-tract rows to {unmatched_name}")
 
-    # Verify whether vintage-mismatch orphans confirm the re-geocoding hypothesis
-    verify_vintage_orphan_hypothesis(df_unmatched_all)
+        counts_name = FIAR_SAMPLE_COUNTS_FILENAME_TMPL.format(basis=basis)
+        pd.DataFrame([sample_counts[basis][y] for y in YEARS]).to_csv(
+            os.path.join(proc_dir, counts_name), index=False)
+        print(f"Saved per-year sample counts to {counts_name}")
 
-    # ------------------------------------------------------------------
-    # Save per-year raw-vs-final sample counts (matching/attrition accounting).
-    # ------------------------------------------------------------------
-    counts_path = os.path.join(proc_dir, FIAR_SAMPLE_COUNTS_FILENAME)
-    pd.DataFrame([sample_counts[y] for y in YEARS]).to_csv(counts_path, index=False)
-    print(f"\nSaved per-year sample counts to {FIAR_SAMPLE_COUNTS_FILENAME}")
+    # Verify whether vintage-mismatch orphans confirm the re-geocoding
+    # hypothesis. Run for the PRIMARY basis only: the vintage category is about
+    # tract geography, which is identical across bases, so repeating this long
+    # printout per basis would add noise rather than information.
+    verify_vintage_orphan_hypothesis(unmatched_by_basis[PRIMARY_INCOME_BASIS])
+
+    # Cross-basis summary: what the choice of denominator costs in sample size.
+    print(f"\n{'=' * 70}")
+    print(f"RETAINED SAMPLE BY INCOME BASIS")
+    print(f"{'=' * 70}")
+    print(f"  {'Basis':<16} {'Year':>6} {'Tracts':>10} {'Policies':>14} "
+          f"{'vs. ' + PRIMARY_INCOME_BASIS:>18}")
+    for basis in INCOME_DEFINITIONS:
+        for y in YEARS:
+            rec  = sample_counts[basis][y]
+            ref  = sample_counts[PRIMARY_INCOME_BASIS][y]["n_tracts_final"]
+            diff = rec["n_tracts_final"] - ref
+            delta = "reference" if basis == PRIMARY_INCOME_BASIS else \
+                    f"{diff:+,} ({100 * diff / ref:+.2f}%)"
+            print(f"  {basis:<16} {y:>6} {rec['n_tracts_final']:>10,} "
+                  f"{rec['n_policies_final']:>14,} {delta:>18}")
 
     # ------------------------------------------------------------------
     # Reconciliation: does a year-over-year change in the FIAR analysis
@@ -1187,11 +1374,13 @@ def main() -> None:
     # flips between raw and final.
     # ------------------------------------------------------------------
     if len(YEARS) > 1:
+        counts = sample_counts[PRIMARY_INCOME_BASIS]
         y0, y1 = YEARS[0], YEARS[-1]
-        raw0, fin0 = sample_counts[y0]["n_policies_raw"], sample_counts[y0]["n_policies_final"]
-        raw1, fin1 = sample_counts[y1]["n_policies_raw"], sample_counts[y1]["n_policies_final"]
+        raw0, fin0 = counts[y0]["n_policies_raw"], counts[y0]["n_policies_final"]
+        raw1, fin1 = counts[y1]["n_policies_raw"], counts[y1]["n_policies_final"]
         raw_delta, fin_delta = raw1 - raw0, fin1 - fin0
-        print(f"\n  Reconciliation — raw (Steps A+B) vs. final analysis sample ({y0}->{y1}):")
+        print(f"\n  Reconciliation — raw (Steps A+B) vs. final analysis sample "
+              f"({y0}->{y1}, income basis {PRIMARY_INCOME_BASIS}):")
         print(f"    Raw in-force policies: {raw0:>10,} -> {raw1:>10,}  "
               f"({raw_delta:+,}, {100 * raw_delta / raw0:+.2f}%)")
         print(f"    Final analysis sample: {fin0:>10,} -> {fin1:>10,}  "
