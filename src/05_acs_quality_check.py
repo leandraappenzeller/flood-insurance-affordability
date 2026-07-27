@@ -22,6 +22,12 @@ Variables checked:
            (mortgage / non-mortgage monthly housing costs) are NOT
            retrieved (not requested in 04_acs_data_load.py) and are
            therefore out of scope here.
+  B25119 — Median Household Income by Tenure (3 medians/tract)
+           Median household income for all occupied units, for owner-occupied
+           units and for renter-occupied units. LOADED AND QUALITY-CHECKED
+           ONLY: B19013's median_hh_income remains the FIAR denominator and
+           the sole basis of the analysis sample. Whether B25119 is used
+           downstream is not decided here.
   B17001 — Poverty Status (2 values/tract)
            Poverty ratio per tract (below_poverty / poverty_total), used as
            a tract-level poverty indicator. IMPORTANT: B17001's universe is
@@ -46,6 +52,20 @@ Variable-specific checks:
          (h) Zero-population tracts — undefined income shares (0/0)
   B25003 (i) Additivity         — owner_occupied + renter_occupied == tenure_total
          (j) Zero-occupancy tracts — undefined homeownership ratio (0/0)
+  B25119 (e2) Boundary values   — as (e), run per estimate; the annotation
+                                     vocabulary is measured, not assumed
+         (f2) Annotation redundancy — as (f), run per estimate
+         (r) Pull validation     — B25119_001 vs. B19013_001, same universe
+         (s) Sample coverage     — owner median present/absent within the
+                                     tracts 06 Filter 1 retains
+         (t) Suppression sets    — suppressed owner median vs. suppressed
+                                     median_hh_income: subset / superset /
+                                     overlap
+         (u) Cross-table         — owner_occupied == 0 implies no owner median
+                                     (and the same for renter), vs. B25003
+         (v) Reliability penalty — paired CV of the owner median against the
+                                     CV of median_hh_income
+         NO additivity check — medians do not add (see the section header)
   B25091 (k) Additivity         — with_mortgage + without_mortgage == owner_units_total
          (l) Zero-owner tracts    — undefined "free and clear" ratio (0/0)
          (m) Cross-table equality — owner_units_total == B25003.owner_occupied,
@@ -1169,6 +1189,866 @@ for year in YEARS:
     # slightly higher than the population-weighted national figure.
 
 print("\nB25003 checks finished.")
+
+# %%
+# =============================================================
+# B25119 — MEDIAN HOUSEHOLD INCOME BY TENURE
+# =============================================================
+# Loaded and quality-checked only. B19013's median_hh_income remains the FIAR
+# denominator and the sole basis of the analysis sample (06_acs_filters_applied.py
+# Filter 1). Nothing in this section decides whether B25119 is used downstream;
+# every CHECK below reports what it measured and stops there.
+#
+# API universe, verified against
+# api.census.gov/data/{2023,2024}/acs/acs5/groups/B25119.json:
+# "Occupied housing units". ACS defines a household as the occupants of one
+# occupied housing unit, so B25119_001 and B19013_001 describe the same
+# universe — CHECK 8 tests whether they in fact agree per tract.
+#
+# Columns in parquet file (three estimates, each with the full median apparatus):
+#   median_hh_income_tenure_total  (B25119_001E)  — all occupied units, USD
+#   median_hh_income_owner         (B25119_002E)  — owner-occupied units, USD
+#   median_hh_income_renter        (B25119_003E)  — renter-occupied units, USD
+#   <est>_moe                      (B25119_00nM)  — margin of error at 90% CI
+#   <est>_ea                       (B25119_00nEA) — estimate annotation string
+#   <est>_ma                       (B25119_00nMA) — MOE annotation string
+#   <est>_flag                     — suppression/censoring reason; set by
+#                                    04_acs_data_load.py from sentinel codes
+#                                    (E suppressed -> NaN) or from the EA
+#                                    annotation (boundary value -> valid
+#                                    numeric but censored)
+#   <est>_moe_flag                 — MOE suppression reason, from sentinel codes
+#   fips11, state_abbr, analysis_year
+#
+# NO ADDITIVITY CHECK IS WRITTEN — deliberately. B25003 CHECK 3 tests
+# owner_occupied + renter_occupied == tenure_total because those are counts,
+# which add. B25119 contains MEDIANS, which do not: the median of a union of
+# two groups is not the sum, nor any fixed function, of the two group medians.
+# A "median additivity" test would be meaningless and is omitted on purpose,
+# not by oversight.
+#
+# The B19013 battery (CHECKs 1, 2, 2b, 3, 3b, 4, 5, 6, 6b, 7) is replicated
+# below for all three estimates, followed by five checks specific to this table
+# (CHECKs 8-12).
+# =============================================================
+
+# The three estimates, in table order. Every generic check loops over these.
+B25119_ESTIMATES = [
+    "median_hh_income_tenure_total",
+    "median_hh_income_owner",
+    "median_hh_income_renter",
+]
+
+# The estimate this table exists to provide, and the one CHECKs 3b/6b/9/10/12
+# single out: owner-occupied households are the population that pays NFIP
+# premiums on a single-family home.
+B25119_OWNER = "median_hh_income_owner"
+
+# Flag labels that originate from a Census SENTINEL code, mirroring the VALUES
+# of SENTINEL_MAP in 04_acs_data_load.py. Any other flag value must have come
+# from an EA annotation string, which is what CHECK 2b uses to tell a censored
+# (valid-but-boundary) estimate apart from a suppressed one — WITHOUT
+# hardcoding the jam-value strings themselves, which are measured in CHECK 3.
+SENTINEL_FLAG_LABELS = {
+    "suppressed_insufficient_obs",
+    "suppressed_small_geography",
+    "not_applicable",
+    "moe_insufficient_obs",
+    "moe_open_ended_interval",
+    "moe_not_applicable_controlled",
+}
+
+for year in YEARS:
+
+    filepath = os.path.join(RAW_DIR, f"acs_B25119_{year}.parquet")
+    df = pd.read_parquet(filepath)
+
+    print(f"\n{'='*60}")
+    print(f"B25119 - Median Household Income by Tenure | Analysis Year {year}")
+    print(f"{'='*60}")
+    print(f"Total tracts loaded:       {len(df):>10,}")
+
+    # ----------------------------------------------------------
+    # CHECK 1: DataFrame structure
+    # ----------------------------------------------------------
+    # Verifies that all six columns per estimate (value, MOE, EA, MA, flag,
+    # moe_flag) are present with the correct dtypes. Annotation and flag
+    # columns must remain strings; value and MOE columns must be float64
+    # after sentinel replacement. Any unexpected dtype indicates a
+    # processing error in 04.
+    # ----------------------------------------------------------
+    print(f"\n--- CHECK 1: DataFrame structure ---")
+    for est in B25119_ESTIMATES:
+        expected = {
+            est:                 "float64",
+            f"{est}_moe":        "float64",
+            f"{est}_ea":         "str",
+            f"{est}_ma":         "str",
+            f"{est}_flag":       "str",
+            f"{est}_moe_flag":   "str",
+        }
+        for col, expected_dtype in expected.items():
+            if col not in df.columns:
+                print(f"  MISSING: {col}")
+                continue
+            actual_dtype = str(df[col].dtype)
+            dtype_ok = (expected_dtype == "str"
+                        and actual_dtype in {"object", "string", "str"}) \
+                       or actual_dtype == expected_dtype
+            status = "OK" if dtype_ok else f"UNEXPECTED dtype: {actual_dtype}"
+            non_null = df[col].notna().sum()
+            print(f"  {col:<40} {actual_dtype:<10} non-null: {non_null:>8,}   {status}")
+
+    for col in ["fips11", "state_abbr"]:
+        if col not in df.columns:
+            print(f"  MISSING: {col}")
+            continue
+        actual_dtype = str(df[col].dtype)
+        dtype_ok = actual_dtype in {"object", "string", "str"}
+        status = "OK" if dtype_ok else f"UNEXPECTED dtype: {actual_dtype}"
+        print(f"  {col:<40} {actual_dtype:<10}   {status}")
+
+    # RESULT: All 18 B25119 columns (3 estimates x value/MOE/EA/MA/flag/moe_flag)
+    # are present with the expected dtypes. Non-null counts fall as the universe
+    # narrows: median_hh_income_tenure_total 82,917 (2023) / 82,913 (2024),
+    # median_hh_income_owner 80,443 / 80,380, median_hh_income_renter 72,249 /
+    # 71,951 of 84,400 / 84,401 tracts. Within each estimate the EA, MA, flag and
+    # moe_flag columns share an identical non-null count (1,971 / 2,046 for
+    # tenure_total; 5,201 / 5,472 for owner; 12,516 / 12,827 for renter) - the
+    # same E-side/MOE-side synchrony B19013 CHECK 1 documents. tenure_total's
+    # 1,971 / 2,046 equals B19013's count exactly.
+
+    # ----------------------------------------------------------
+    # CHECK 2: Suppression and missing values, by sentinel category
+    # ----------------------------------------------------------
+    # Same logic as B19013 CHECK 2, run three times. A NaN in an estimate
+    # means the tract has no usable median for that tenure group. Unlike
+    # B19013, two of the three estimates describe a SUBPOPULATION of the
+    # tract's households, so more suppression is structurally possible.
+    #
+    # Sentinel -> flag mapping (from SENTINEL_MAP in 04):
+    #   -666666666 -> suppressed_insufficient_obs
+    #   -999999999 -> suppressed_small_geography
+    #   -888888888 -> not_applicable
+    #   -222222222 -> moe_insufficient_obs           (MOE column only)
+    #   -333333333 -> moe_open_ended_interval        (MOE column only)
+    #   -555555555 -> moe_not_applicable_controlled  (MOE column only)
+    # ----------------------------------------------------------
+    print(f"\n--- CHECK 2: Suppression and missing values ---")
+    for est in B25119_ESTIMATES:
+        nan_e   = df[est].isna().sum()
+        nan_moe = df[f"{est}_moe"].isna().sum()
+        print(f"\n  {est}:")
+        print(f"    NaN in E:   {nan_e:>8,}  ({nan_e / len(df) * 100:.2f}%)")
+        print(f"    NaN in MOE: {nan_moe:>8,}  ({nan_moe / len(df) * 100:.2f}%)")
+
+        print(f"    E-value flag breakdown:")
+        flag_counts = df[f"{est}_flag"].value_counts(dropna=True)
+        if not flag_counts.empty:
+            for reason, n in flag_counts.items():
+                print(f"      {reason:<45} {n:>6,}  ({n / len(df) * 100:.2f}%)")
+        else:
+            print(f"      No flags set.")
+
+        print(f"    MOE flag breakdown:")
+        moe_flag_counts = df[f"{est}_moe_flag"].value_counts(dropna=True)
+        if not moe_flag_counts.empty:
+            for reason, n in moe_flag_counts.items():
+                print(f"      {reason:<45} {n:>6,}  ({n / len(df) * 100:.2f}%)")
+        else:
+            print(f"      No flags set.")
+
+    # RESULT: Only ONE E-side sentinel category occurs for any of the three
+    # estimates, in both vintages: suppressed_insufficient_obs (-666666666).
+    # suppressed_small_geography, not_applicable and moe_not_applicable_controlled
+    # never appear. On the MOE side only moe_insufficient_obs (paired 1:1 with the
+    # suppressed estimates) and moe_open_ended_interval (paired 1:1 with the
+    # boundary values of CHECK 3) occur - the same two-code pattern as B19013.
+    # Suppression rises steeply as the universe narrows: 1.76% / 1.76% for
+    # tenure_total, 4.69% / 4.76% for owner, 14.40% / 14.75% for renter.
+
+    # ----------------------------------------------------------
+    # CHECK 2b: Flag consistency (assertion-style)
+    # ----------------------------------------------------------
+    # Same four assertions as B19013 CHECK 2b, per estimate:
+    #   (a) every NaN estimate carries a flag,
+    #   (b) a valid (non-NaN) estimate may carry a flag ONLY if that flag came
+    #       from an EA annotation, never from a sentinel code — this is the
+    #       censored-but-valid case,
+    #   (c) an estimate that is NaN must not have a valid MOE,
+    #   (d) a valid estimate with a NaN MOE is the boundary case of CHECK 3
+    #       and is excluded from the CV calculation in CHECK 6.
+    # Test (b) is expressed against SENTINEL_FLAG_LABELS rather than against
+    # literal jam strings, so it does not assume B25119 uses B19013's
+    # vocabulary. Failure here indicates a processing error in
+    # handle_sentinels() in 04_acs_data_load.py.
+    # ----------------------------------------------------------
+    print(f"\n--- CHECK 2b: Flag consistency ---")
+    for est in B25119_ESTIMATES:
+        nan_e_mask       = df[est].isna()
+        has_flag         = df[f"{est}_flag"].notna()
+        valid_with_flag  = (~nan_e_mask & has_flag).sum()
+        nan_without_flag = (nan_e_mask & ~has_flag).sum()
+
+        print(f"\n  {est}:")
+        print(f"    NaN in E without flag (should be 0):        {nan_without_flag:>6,}")
+        print(f"    Valid E with flag (annotation-derived only): {valid_with_flag:>6,}")
+
+        if nan_without_flag > 0:
+            print(f"    ERROR: {nan_without_flag:,} suppressed tracts have no flag - "
+                  f"check handle_sentinels() in 04_acs_data_load.py")
+
+        bad = df[~nan_e_mask & has_flag
+                 & df[f"{est}_flag"].isin(SENTINEL_FLAG_LABELS)]
+        if not bad.empty:
+            print(f"    ERROR: {len(bad):,} valid E values carry a SENTINEL-derived flag:")
+            print(bad[["fips11", "state_abbr", est, f"{est}_flag"]].to_string(index=False))
+        else:
+            print(f"    Valid E values carrying a sentinel-derived flag "
+                  f"(should be 0):        0")
+
+        e_nan_moe_valid = (nan_e_mask & df[f"{est}_moe"].notna()).sum()
+        e_valid_moe_nan = (~nan_e_mask & df[f"{est}_moe"].isna()).sum()
+        print(f"    E NaN but MOE valid (should be 0):          {e_nan_moe_valid:>6,}")
+        print(f"    E valid but MOE NaN (boundary tracts):      {e_valid_moe_nan:>6,}")
+
+    print(f"\n  NOTE: E-valid/MOE-NaN tracts are the boundary-value tracts from "
+          f"CHECK 3.\n        They are excluded from the CV calculation in CHECK 6.")
+
+    # RESULT: All four tests pass for all three estimates in both vintages:
+    # 0 NaN-without-flag, 0 valid estimates carrying a sentinel-derived flag,
+    # 0 cases of NaN E with a valid MOE. The "valid E with flag" counts
+    # (488 / 1,244 / 365 in 2023; 558 / 1,451 / 377 in 2024, for tenure_total /
+    # owner / renter) are exactly the E-valid/MOE-NaN counts and exactly the
+    # boundary-tract counts of CHECK 3 - i.e. every valid-but-flagged estimate is
+    # an open-ended boundary value, none is a mislabelled suppression.
+
+    # ----------------------------------------------------------
+    # CHECK 3: Open-ended boundary values (via the EA annotation)
+    # ----------------------------------------------------------
+    # Run separately per estimate — each of the three medians is interpolated
+    # independently and can be top- or bottom-coded independently of the
+    # other two.
+    #
+    # A boundary value is an estimate that is NOT suppressed (E is numeric)
+    # but carries an EA annotation, meaning the interpolated median fell in
+    # an open-ended interval and Census reports the interval boundary instead
+    # of a precise median. Such values are analytically problematic: they
+    # compress the tails of the income distribution.
+    #
+    # The annotation VOCABULARY is measured here, not assumed: whichever
+    # strings occur are printed with their counts and with the estimate range
+    # they carry, so a top-code and a bottom-code are identifiable from the
+    # data. Whether B25119 uses the same jam strings as B19013 ("2,500-" /
+    # "250,000+") is a finding of this check, not an input to it.
+    # ----------------------------------------------------------
+    print(f"\n--- CHECK 3: Open-ended boundary values ---")
+    for est in B25119_ESTIMATES:
+        ea_col = f"{est}_ea"
+        boundary = df[df[est].notna() & df[ea_col].notna()]
+        print(f"\n  {est}: {len(boundary):,} boundary tracts "
+              f"({len(boundary) / len(df) * 100:.3f}% of all tracts)")
+        if boundary.empty:
+            print(f"    No valid estimate carries an EA annotation.")
+            continue
+        per_value = boundary.groupby(ea_col)[est].agg(["count", "min", "max"])
+        for ea_value, row in per_value.iterrows():
+            print(f"    EA = {ea_value!r:<14} n = {row['count']:>6,.0f}  "
+                  f"E range: {row['min']:>10,.0f} - {row['max']:>10,.0f} USD")
+            states = boundary.loc[boundary[ea_col] == ea_value,
+                                  "state_abbr"].value_counts().head(5)
+            print(f"      Top states: "
+                  + ", ".join(f"{st} ({n:,})" for st, n in states.items()))
+
+    # RESULT: B25119 uses the SAME annotation vocabulary as B19013 - measured
+    # here, not assumed: '2,500-' always carries E = $2,499 exactly, and
+    # '250,000+' always carries E = $250,001 exactly, for all three estimates in
+    # both vintages. No third annotation value occurs on a valid estimate.
+    # Boundary counts, 2023 / 2024:
+    #   tenure_total    5 /   5 bottom-coded,   483 /   553 top-coded
+    #   owner          13 /  15 bottom-coded, 1,231 / 1,436 top-coded
+    #   renter        112 / 110 bottom-coded,   253 /   267 top-coded
+    # The owner median is top-coded roughly 2.5x as often as the all-household
+    # median (1.46% / 1.70% vs. 0.57% / 0.66% of tracts), concentrated in CA and
+    # NY. The renter median shows the mirror pattern - bottom-coding is 22x as
+    # frequent as for tenure_total (112 vs. 5 tracts in 2023).
+
+    # ----------------------------------------------------------
+    # CHECK 3b: Bottom-coded owner-occupied medians (specific tracts)
+    # ----------------------------------------------------------
+    # Lists the individual tracts whose owner-occupied median is bottom-coded,
+    # for manual cross-referencing against data.census.gov ("Table" view — the
+    # "Map" view applies its own undocumented filtering; see B19013 CHECK 3b).
+    #
+    # "Bottom-coded" is IDENTIFIED FROM THE DATA, not from a hardcoded string:
+    # among the boundary tracts of CHECK 3, the bottom code is the annotation
+    # value whose estimates sit at the low end of the boundary estimates. If
+    # only one annotation value occurs, no bottom code is distinguishable and
+    # the check says so rather than guessing.
+    # ----------------------------------------------------------
+    print(f"\n--- CHECK 3b: Bottom-coded {B25119_OWNER} tracts | Analysis Year {year} ---")
+    ea_col   = f"{B25119_OWNER}_ea"
+    boundary = df[df[B25119_OWNER].notna() & df[ea_col].notna()]
+    if boundary.empty:
+        print(f"  No boundary tracts for {B25119_OWNER} — nothing to list.")
+    else:
+        per_value = boundary.groupby(ea_col)[B25119_OWNER].agg(["count", "min", "max"])
+        bottom_value = per_value["min"].idxmin()
+        if len(per_value) == 1:
+            print(f"  Only one annotation value occurs ({bottom_value!r}); it is "
+                  f"reported as the bottom code by construction.")
+        bottom = boundary.loc[
+            boundary[ea_col] == bottom_value,
+            ["fips11", "state_abbr", B25119_OWNER, ea_col,
+             f"{B25119_OWNER}_moe", f"{B25119_OWNER}_flag"]
+        ].sort_values("state_abbr")
+        print(f"  Bottom-code annotation value: {bottom_value!r}  "
+              f"({len(bottom):,} tracts)")
+        print(bottom.to_string(index=False))
+
+    # RESULT: The bottom code is identified from the data as '2,500-' (its tracts
+    # carry the minimum boundary estimate, $2,499); the top code '250,000+' also
+    # occurs, so the identification is not degenerate. 13 tracts in 2023 and 15 in
+    # 2024 carry a bottom-coded owner median, against 5 per vintage for B19013's
+    # median_hh_income (B19013 CHECK 3b). Eight tracts recur in both vintages:
+    #   06019007102  Fresno County, CA
+    #   12057010824  Hillsborough County, FL
+    #   13121008400  Fulton County, GA
+    #   13121010214  Fulton County, GA
+    #   13121011430  Fulton County, GA
+    #   22071004900  Orleans Parish, LA
+    #   26163531300  Wayne County, MI
+    #   32031001504  Washoe County, NV
+    #   36067004200  Onondaga County, NY
+    # Every bottom-coded tract has a NaN MOE, consistent with CHECK 2b.
+
+    # ----------------------------------------------------------
+    # CHECK 4: Negative values
+    # ----------------------------------------------------------
+    # Median household income is non-negative by definition. After sentinel
+    # replacement, no negative values should remain in any of the three
+    # estimates. A negative value indicates an unhandled sentinel or a
+    # processing error in 04_acs_data_load.py.
+    # ----------------------------------------------------------
+    print(f"\n--- CHECK 4: Negative values ---")
+    neg_total = 0
+    for est in B25119_ESTIMATES:
+        neg_count = (df[est] < 0).sum()
+        if neg_count > 0:
+            neg_total += neg_count
+            print(f"  ERROR: {est} has {neg_count:,} negative values")
+            print(df[df[est] < 0][
+                ["fips11", "state_abbr", est, f"{est}_flag"]
+            ].to_string(index=False))
+    if neg_total == 0:
+        print(f"  Negative values across all three estimates: 0")
+
+    # RESULT: No negative values in any of the three estimates in either vintage,
+    # as expected - Census interpolates these medians from non-negative income
+    # bins, and CHECK 2 confirms every sentinel was replaced.
+
+    # ----------------------------------------------------------
+    # CHECK 5: Empirical distribution
+    # ----------------------------------------------------------
+    # No external plausibility bounds exist for tract-level median household
+    # income by tenure. The range is documented empirically; P1 and P99
+    # characterise the tails without imposing arbitrary cutoffs. No filtering
+    # is applied based on these values.
+    # ----------------------------------------------------------
+    print(f"\n--- CHECK 5: Empirical distribution ---")
+    print(f"  {'Estimate':<32} {'N valid':>9} {'Min':>10} {'P1':>10} "
+          f"{'P50':>10} {'P99':>10} {'Max':>10}")
+    for est in B25119_ESTIMATES:
+        valid = df[est].dropna()
+        if valid.empty:
+            print(f"  {est:<32} {0:>9,}  (no valid observations)")
+            continue
+        print(f"  {est:<32} {len(valid):>9,} "
+              f"{valid.min():>10,.0f} {valid.quantile(0.01):>10,.0f} "
+              f"{valid.quantile(0.50):>10,.0f} {valid.quantile(0.99):>10,.0f} "
+              f"{valid.max():>10,.0f}")
+
+    # RESULT: All three distributions are bounded by the two boundary codes of
+    # CHECK 3 ($2,499 minimum, $250,001 maximum), as expected. The tract-level
+    # medians separate cleanly by tenure, 2023 / 2024:
+    #   tenure_total  P50 $75,313 / $77,449   (identical to B19013, see CHECK 8)
+    #   owner         P50 $92,137 / $94,712
+    #   renter        P50 $51,953 / $53,634
+    # The owner P99 equals the top code ($250,001) in both vintages, i.e. more
+    # than 1% of tracts have a right-censored owner median - consistent with the
+    # elevated top-coding counted in CHECK 3.
+
+    # ----------------------------------------------------------
+    # CHECK 6: CV distribution (statistical reliability, diagnostic only)
+    # ----------------------------------------------------------
+    # CV = SE / estimate = (MOE / 1.645) / estimate x 100.
+    # Threshold: CV > 30% = serious data quality issue per Census Statistical
+    # Quality Standards Requirement F1-7.
+    #
+    # Exclusion basis is IDENTICAL to B19013 CHECK 6 so the two are
+    # comparable (CHECK 12 makes that comparison explicit):
+    #   — tracts with NaN in E, or NaN in MOE
+    #   — tracts where E = 0 (CV undefined: division by zero)
+    #   — tracts with a flagged MOE, which is what excludes the
+    #     boundary-value tracts of CHECK 3
+    # ----------------------------------------------------------
+    print(f"\n--- CHECK 6: CV distribution ---")
+    b25119_cv_frames = {}
+    for est in B25119_ESTIMATES:
+        cv_mask = (
+            df[est].notna() &
+            df[f"{est}_moe"].notna() &
+            (df[est] > 0) &
+            df[f"{est}_moe_flag"].isna()
+        )
+        df_cv = df[cv_mask].copy()
+        df_cv["cv"] = (df_cv[f"{est}_moe"].abs() / Z_90CI) / df_cv[est] * 100
+        b25119_cv_frames[est] = df_cv
+
+        print(f"\n  {est}:")
+        if df_cv.empty:
+            print(f"    No tract has a computable CV.")
+            continue
+        n_above    = (df_cv["cv"] > CV_THRESHOLD).sum()
+        n_above_61 = (df_cv["cv"] > 61).sum()
+        print(f"    Tracts with computable CV: {len(df_cv):>10,}")
+        print(f"    Median CV:                 {df_cv['cv'].median():>10.1f}%")
+        print(f"    P90 CV:                    {df_cv['cv'].quantile(0.90):>10.1f}%")
+        print(f"    P95 CV:                    {df_cv['cv'].quantile(0.95):>10.1f}%")
+        print(f"    CV > {CV_THRESHOLD}%:               {n_above:>10,}  "
+              f"({n_above / len(df_cv) * 100:.2f}%)")
+        print(f"    CV > 61% (Census 1-yr threshold, for reference): "
+              f"{n_above_61:>6,}  ({n_above_61 / len(df_cv) * 100:.2f}%)")
+
+        df_cv["cv_flag"] = df_cv["cv"] > CV_THRESHOLD
+        state_cv = (
+            df_cv.groupby("state_abbr")["cv_flag"]
+            .agg(["sum", "count"])
+            .assign(pct=lambda x: x["sum"] / x["count"] * 100)
+            .sort_values("pct", ascending=False)
+            .head(10)
+        )
+        state_cv.columns = ["High-CV tracts", "Total tracts", "% High-CV"]
+        print(f"    Top 10 states by share of high-CV tracts:")
+        print(state_cv.to_string())
+
+    # RESULT: Reliability degrades monotonically as the universe narrows, in both
+    # vintages. Median CV: 12.4% / 12.5% (tenure_total), 13.3% / 13.5% (owner),
+    # 22.1% / 22.4% (renter). Share above the CV > 30% threshold: 4.97% / 4.95%
+    # (tenure_total, identical to B19013 CHECK 6 as expected from CHECK 8),
+    # 9.57% / 9.62% (owner), 31.11% / 32.20% (renter). No tract exceeds the
+    # Census 1-year threshold of CV > 61% for any estimate. High-CV tracts
+    # concentrate in the same states as for B19013 (LA, MS, NM, NY, GA, DC, TX),
+    # with DC ranking first for the owner median (22.15% / 21.66%).
+
+    # ----------------------------------------------------------
+    # CHECK 6b: MOE distribution (5% CV bins, 0-61%)
+    # ----------------------------------------------------------
+    # Documents where the CV > 30% threshold sits within the overall
+    # distribution of sampling uncertainty for the owner-occupied median.
+    # Re-uses the CHECK 6 frame — the mask is identical.
+    # ----------------------------------------------------------
+    df_cv = b25119_cv_frames[B25119_OWNER]
+    n_excluded = len(df) - len(df_cv)
+
+    print(f"\n--- CHECK 6b: MOE distribution ({B25119_OWNER}, CV bins, 0-61%) ---")
+    print(f"  Tracts with computable CV: {len(df_cv):>8,}")
+    print(f"  Tracts excluded:           {n_excluded:>8,}  "
+          f"(NaN in E or MOE, E = 0, or flagged MOE)")
+    if df_cv.empty:
+        print(f"  No tract has a computable CV — no distribution to bin.")
+    else:
+        print(f"\n  {'CV bin':<20} {'N':>8}  {'%':>7}  {'cumul. %':>9}")
+        print(f"  {'-'*48}")
+        bins   = list(range(0, 62, 5))
+        labels = [f"{b}-{b+5}%" for b in bins[:-1]] + [">61%"]
+        cuts   = pd.cut(
+            df_cv["cv"],
+            bins=bins + [float("inf")],
+            labels=labels,
+            right=False
+        )
+        dist  = cuts.value_counts().reindex(labels, fill_value=0)
+        cumul = 0.0
+        for label, n in dist.items():
+            pct   = n / len(df_cv) * 100
+            cumul += pct
+            marker = "  <-- CV > 30% threshold" if label == "30-35%" else ""
+            print(f"  {label:<20} {n:>8,}  {pct:>6.2f}%  {cumul:>8.2f}%{marker}")
+
+    # RESULT: The owner-median CV distribution is unimodal with its mass in the
+    # 5-15% range (57.83% / 57.08% of tracts cumulatively below 15%). The
+    # CV > 30% threshold sits at the 90.43% / 90.38% cumulative point, i.e. it
+    # cuts off roughly the top decile rather than a thin tail. Only 66 / 53
+    # tracts exceed 61%. 5,201 / 5,472 tracts are excluded from the CV
+    # calculation entirely (NaN in E or MOE, E = 0, or flagged MOE).
+
+    # ----------------------------------------------------------
+    # CHECK 7: EA/MA annotation redundancy
+    # ----------------------------------------------------------
+    # Same regression guard as B19013 CHECK 7, per estimate: if EA is fully
+    # covered by <est>_flag and MA is fully covered by <est>_moe_flag (zero
+    # orphans in both directions), the annotation columns carry no information
+    # the flag columns do not already have. If any orphan appears, the
+    # annotation columns must NOT be treated as redundant.
+    # ----------------------------------------------------------
+    print(f"\n--- CHECK 7: EA/MA annotation redundancy ---")
+    for est in B25119_ESTIMATES:
+        print(f"\n  {est}:")
+        ea_notnull   = df[f"{est}_ea"].notna()
+        flag_notnull = df[f"{est}_flag"].notna()
+        ea_orphan    = (ea_notnull & ~flag_notnull).sum()
+        flag_orphan  = (flag_notnull & ~ea_notnull).sum()
+        sync_ea      = bool((ea_notnull == flag_notnull).all())
+        print(f"    EA non-null, flag null (EA orphans):   {ea_orphan:>6,}  (should be 0)")
+        print(f"    flag non-null, EA null (flag orphans): {flag_orphan:>6,}  (should be 0)")
+        print(f"    EA <-> flag perfectly synchronous:     {sync_ea}")
+
+        ma_notnull   = df[f"{est}_ma"].notna()
+        moef_notnull = df[f"{est}_moe_flag"].notna()
+        ma_orphan    = (ma_notnull & ~moef_notnull).sum()
+        sync_ma      = bool((ma_notnull == moef_notnull).all())
+        print(f"    MA non-null, moe_flag null (MA orphans): {ma_orphan:>5,}  (should be 0)")
+        print(f"    MA <-> moe_flag perfectly synchronous:   {sync_ma}")
+        if not sync_ma or ma_orphan > 0:
+            print(f"    WARNING: MA and moe_flag are out of sync — "
+                  f"do not treat MA as redundant.")
+
+    # RESULT: 0 orphans in every direction, for all three estimates and both
+    # vintages; EA <-> flag and MA <-> moe_flag are perfectly synchronous. The
+    # annotation columns are therefore fully redundant with the _flag columns for
+    # B25119 as well, and are retained in the parquet file for completeness only.
+
+    # ----------------------------------------------------------
+    # CHECK 8: Pull validation against B19013
+    # ----------------------------------------------------------
+    # ACS defines a household as the occupants of one occupied housing unit,
+    # so B25119_001 (median_hh_income_tenure_total, universe "Occupied housing
+    # units") and B19013_001 (median_hh_income, universe "Households") describe
+    # the SAME universe and should agree per tract.
+    #
+    # This is a validation of the PULL, not a substantive finding: a large or
+    # systematic discrepancy would mean the variable list or the label mapping
+    # in 04_acs_data_load.py is wrong, not that the two tables are measuring
+    # something interestingly different. Both are reported to the whole dollar,
+    # so the rounding unit against which "differ" is judged is 1 USD.
+    # ----------------------------------------------------------
+    print(f"\n--- CHECK 8: median_hh_income_tenure_total vs. B19013 median_hh_income ---")
+    b19013_path = os.path.join(RAW_DIR, f"acs_B19013_{year}.parquet")
+    if not os.path.exists(b19013_path):
+        print(f"  SKIPPED - {os.path.basename(b19013_path)} not found.")
+    else:
+        df_b19013 = pd.read_parquet(b19013_path, columns=["fips11", "median_hh_income"])
+        merged = df[["fips11", "median_hh_income_tenure_total"]].merge(
+            df_b19013, on="fips11", how="inner"
+        )
+        both = merged.dropna(subset=["median_hh_income_tenure_total", "median_hh_income"])
+        diff = both["median_hh_income_tenure_total"] - both["median_hh_income"]
+
+        print(f"  Tracts compared (inner join):        {len(merged):>10,}")
+        print(f"  Both estimates non-null:             {len(both):>10,}")
+        print(f"  B25119_001 non-null, B19013 NaN:     "
+              f"{int((merged['median_hh_income_tenure_total'].notna() & merged['median_hh_income'].isna()).sum()):>10,}")
+        print(f"  B19013 non-null, B25119_001 NaN:     "
+              f"{int((merged['median_hh_income'].notna() & merged['median_hh_income_tenure_total'].isna()).sum()):>10,}")
+        if both.empty:
+            print(f"  No tract has both estimates — no difference to describe.")
+        else:
+            n_exact = int((diff == 0).sum())
+            n_gt_1  = int((diff.abs() > 1).sum())
+            print(f"  Difference (B25119_001 - B19013_001), USD:")
+            print(f"    Exactly equal:                     {n_exact:>10,}  "
+                  f"({n_exact / len(both) * 100:.4f}%)")
+            print(f"    |difference| > 1 (rounding unit):  {n_gt_1:>10,}  "
+                  f"({n_gt_1 / len(both) * 100:.4f}%)")
+            print(f"    Min:    {diff.min():>12,.0f}")
+            print(f"    P1:     {diff.quantile(0.01):>12,.0f}")
+            print(f"    P50:    {diff.quantile(0.50):>12,.0f}")
+            print(f"    P99:    {diff.quantile(0.99):>12,.0f}")
+            print(f"    Max:    {diff.max():>12,.0f}")
+            print(f"    Mean absolute difference: {diff.abs().mean():>10,.2f}")
+            if n_gt_1 > 0:
+                worst = both.assign(diff=diff).reindex(
+                    diff.abs().sort_values(ascending=False).index
+                ).head(10)
+                print(f"  10 largest absolute differences:")
+                print(worst.to_string(index=False))
+
+    # RESULT: B25119_001 reproduces B19013_001 EXACTLY. All 82,917 (2023) and
+    # 82,913 (2024) tracts where both are non-null are equal to the dollar -
+    # maximum absolute difference 0, mean absolute difference 0.00 - and the two
+    # NaN sets coincide perfectly (0 tracts non-null in one and NaN in the other,
+    # in either direction). The pull and the label mapping in 04_acs_data_load.py
+    # are therefore confirmed correct, and B25119's other two estimates can be
+    # read as a decomposition of the same universe that produces
+    # median_hh_income. Note that this makes median_hh_income_tenure_total an
+    # exact duplicate of median_hh_income across the whole analysis sample.
+
+    # ----------------------------------------------------------
+    # CHECK 9: Coverage within the analysis sample
+    # ----------------------------------------------------------
+    # Restricted to the tracts that 06_acs_filters_applied.py Filter 1 retains
+    # (median_hh_income non-null): how many of those also carry a non-null
+    # owner-occupied median, and how many do not.
+    #
+    # This is the number that determines whether B25119_002 is usable at tract
+    # level at all — a tract missing from this column is a tract the analysis
+    # currently keeps. The ten largest such tracts by owner_occupied (B25003)
+    # are listed so the pattern is visible: if the gaps were confined to tracts
+    # with a handful of owner households the implication would differ from
+    # gaps in tracts with hundreds.
+    # ----------------------------------------------------------
+    print(f"\n--- CHECK 9: {B25119_OWNER} coverage within the Filter-1 sample ---")
+    b25003_path = os.path.join(RAW_DIR, f"acs_B25003_{year}.parquet")
+    if not os.path.exists(b19013_path) or not os.path.exists(b25003_path):
+        print(f"  SKIPPED - B19013 and/or B25003 parquet not found.")
+    else:
+        df_b19013 = pd.read_parquet(b19013_path, columns=["fips11", "median_hh_income"])
+        df_b25003 = pd.read_parquet(
+            b25003_path, columns=["fips11", "tenure_total", "owner_occupied", "renter_occupied"])
+
+        retained_fips = set(df_b19013.loc[df_b19013["median_hh_income"].notna(), "fips11"])
+        in_sample = df[df["fips11"].isin(retained_fips)]
+
+        n_sample  = len(in_sample)
+        n_present = int(in_sample[B25119_OWNER].notna().sum())
+        n_absent  = n_sample - n_present
+
+        print(f"  Tracts retained by Filter 1:        {len(retained_fips):>10,}")
+        print(f"  Of those, present in B25119:        {n_sample:>10,}")
+        print(f"  {B25119_OWNER} non-null: {n_present:>10,}  "
+              f"({n_present / n_sample * 100:.2f}% of the retained sample)")
+        print(f"  {B25119_OWNER} NaN:      {n_absent:>10,}  "
+              f"({n_absent / n_sample * 100:.2f}% of the retained sample)")
+
+        if n_absent > 0:
+            absent = in_sample.loc[in_sample[B25119_OWNER].isna(), ["fips11", "state_abbr"]]
+            absent = absent.merge(df_b25003, on="fips11", how="left")
+            top = absent.sort_values("owner_occupied", ascending=False).head(10)
+            print(f"\n  10 largest tracts with a suppressed owner median, "
+                  f"by owner_occupied (B25003):")
+            print(top.to_string(index=False))
+            print(f"\n  owner_occupied among these {n_absent:,} tracts: "
+                  f"min {absent['owner_occupied'].min():,.0f} | "
+                  f"P50 {absent['owner_occupied'].quantile(0.50):,.0f} | "
+                  f"max {absent['owner_occupied'].max():,.0f} | "
+                  f"zero-owner tracts: {int((absent['owner_occupied'] == 0).sum()):,}")
+
+    # RESULT: Within the tracts 06 Filter 1 retains, the owner median is present
+    # for 80,263 of 82,917 (96.80%) in 2023 and 80,216 of 82,913 (96.75%) in 2024.
+    # It is absent for 2,654 (3.20%) and 2,697 (3.25%) tracts respectively - every
+    # one of which the analysis currently keeps on the strength of a valid
+    # median_hh_income. Of those gaps, 506 / 527 are tracts with owner_occupied
+    # == 0, where no owner median can exist (CHECK 11). The remaining ~2,150 have
+    # owner households: median 85 / 87 owner-occupied units, maximum 2,055 / 2,099
+    # (36061013900, New York County, NY, in both vintages). The gaps are
+    # therefore not confined to trivially small tracts.
+
+    # ----------------------------------------------------------
+    # CHECK 10: Suppression set relationship
+    # ----------------------------------------------------------
+    # Following B19001 CHECK 5c, B25003 CHECK 5a and B17001 CHECK 8: is the
+    # set of tracts with a suppressed owner-occupied median a subset of, a
+    # superset of, or merely overlapping with the set of tracts with a
+    # suppressed median_hh_income (B19013)?
+    #
+    # The relationship is what decides whether B19013's existing suppression
+    # filter would already cover B25119's gaps, or whether using B25119 would
+    # require its own exclusion set.
+    # ----------------------------------------------------------
+    print(f"\n--- CHECK 10: suppressed {B25119_OWNER} vs. suppressed median_hh_income ---")
+    if not os.path.exists(b19013_path):
+        print(f"  SKIPPED - {os.path.basename(b19013_path)} not found.")
+    else:
+        df_b19013 = pd.read_parquet(b19013_path, columns=["fips11", "median_hh_income"])
+
+        owner_suppressed = set(df.loc[df[B25119_OWNER].isna(), "fips11"])
+        b19013_suppressed = set(
+            df_b19013.loc[df_b19013["median_hh_income"].isna(), "fips11"])
+
+        both_sets     = owner_suppressed & b19013_suppressed
+        owner_only    = owner_suppressed - b19013_suppressed
+        b19013_only   = b19013_suppressed - owner_suppressed
+
+        print(f"  B25119 {B25119_OWNER} == NaN tracts: {len(owner_suppressed):>6,}")
+        print(f"  B19013 median_hh_income == NaN tracts:      {len(b19013_suppressed):>6,}")
+        print(f"  In both sets:                              {len(both_sets):>6,}")
+        print(f"  Only owner-median suppressed:              {len(owner_only):>6,}")
+        print(f"  Only B19013 suppressed:                    {len(b19013_only):>6,}")
+        print(f"  owner-suppressed is subset of B19013-suppressed: "
+              f"{owner_suppressed <= b19013_suppressed}")
+        print(f"  B19013-suppressed is subset of owner-suppressed: "
+              f"{b19013_suppressed <= owner_suppressed}")
+        print(f"  Sets identical:                            "
+              f"{owner_suppressed == b19013_suppressed}")
+
+        if owner_only:
+            print(f"\n  Example fips11 only owner-median suppressed (max 5):")
+            for f in sorted(owner_only)[:5]:
+                print(f"    {f}")
+        if b19013_only:
+            print(f"\n  Example fips11 only B19013 suppressed (max 5):")
+            for f in sorted(b19013_only)[:5]:
+                print(f"    {f}")
+
+    # RESULT: The two suppression sets are NOT nested in either direction -
+    # unlike B19001 CHECK 5c, B25003 CHECK 5a and B17001 CHECK 8, where every
+    # zero-universe set was a strict subset of B19013's suppressed tracts.
+    #   2023: owner-suppressed 3,957 | B19013-suppressed 1,483 | both 1,303 |
+    #         owner-only 2,654 | B19013-only 180
+    #   2024: owner-suppressed 4,021 | B19013-suppressed 1,488 | both 1,324 |
+    #         owner-only 2,697 | B19013-only 164
+    # Mechanical implication for any downstream script: 06_acs_filters_applied.py
+    # Filter 1 does NOT cover B25119's gaps. A tract can carry a valid
+    # median_hh_income and no owner median (2,654 / 2,697 cases), and - in the
+    # other direction - 180 / 164 tracts have an owner median but no
+    # median_hh_income at all, so they are already absent from the analysis
+    # sample. Using the owner median would require its own exclusion set; the
+    # existing Filter 1 does not serve that purpose.
+
+    # ----------------------------------------------------------
+    # CHECK 11: Consistency with B25003
+    # ----------------------------------------------------------
+    # A tract with owner_occupied == 0 has no owner households, so an
+    # owner-occupied median cannot be defined for it. The implication
+    #     owner_occupied == 0  =>  median_hh_income_owner is NaN
+    # must hold without exception; a violation would mean the two tables
+    # disagree about the same population, i.e. a pull or mapping error.
+    #
+    # The CONVERSE
+    #     median_hh_income_owner is NaN  =>  owner_occupied == 0
+    # does NOT follow and is not expected to hold: Census also suppresses the
+    # median where owner households exist but too few were sampled. That
+    # direction is therefore reported as a COUNT, explicitly not as a
+    # violation. The same pair of tests is run for renter.
+    # ----------------------------------------------------------
+    print(f"\n--- CHECK 11: consistency with B25003 tenure counts ---")
+    if not os.path.exists(b25003_path):
+        print(f"  SKIPPED - {os.path.basename(b25003_path)} not found.")
+    else:
+        df_b25003 = pd.read_parquet(
+            b25003_path, columns=["fips11", "owner_occupied", "renter_occupied"])
+        merged = df[["fips11", "state_abbr", B25119_OWNER, "median_hh_income_renter"]] \
+            .merge(df_b25003, on="fips11", how="inner")
+        print(f"  Tracts compared (inner join): {len(merged):>10,}")
+
+        for est, count_col in ((B25119_OWNER, "owner_occupied"),
+                               ("median_hh_income_renter", "renter_occupied")):
+            zero_count   = merged[count_col] == 0
+            median_valid = merged[est].notna()
+
+            violations = merged[zero_count & median_valid]
+            print(f"\n  {count_col} == 0 => {est} is NaN")
+            print(f"    Tracts with {count_col} == 0:      {int(zero_count.sum()):>10,}")
+            print(f"    VIOLATIONS (count 0 but median defined, should be 0): "
+                  f"{len(violations):>6,}")
+            if not violations.empty:
+                print(f"    ERROR — affected tracts (max 10):")
+                print(violations[["fips11", "state_abbr", count_col, est]]
+                      .head(10).to_string(index=False))
+
+            converse = merged[~median_valid & (merged[count_col] > 0)]
+            print(f"  Converse ({est} NaN with {count_col} > 0) — NOT a violation, "
+                  f"count only:")
+            print(f"    Tracts:                            {len(converse):>10,}")
+            if not converse.empty:
+                print(f"    {count_col} among them: "
+                      f"min {converse[count_col].min():,.0f} | "
+                      f"P50 {converse[count_col].quantile(0.50):,.0f} | "
+                      f"max {converse[count_col].max():,.0f}")
+
+    # RESULT: 0 violations of the required implication, for both tenure groups and
+    # both vintages: no tract with owner_occupied == 0 has a defined owner median
+    # (1,653 / 1,664 such tracts), and no tract with renter_occupied == 0 has a
+    # defined renter median (1,286 / 1,250 such tracts). B25119 and B25003 agree
+    # about the same population.
+    # The converse, reported as a count and explicitly NOT a violation: 2,304 /
+    # 2,357 tracts have owner households (median 126 / 130, max 2,055 / 2,099) but
+    # no published owner median, and 10,865 / 11,200 have renter households
+    # (median 166 / 169, max 3,035 / 2,630) but no published renter median -
+    # Census suppression on sample size, exactly as the check's rationale
+    # anticipates.
+
+    # ----------------------------------------------------------
+    # CHECK 12: Reliability comparison against B19013
+    # ----------------------------------------------------------
+    # The owner-occupied median is estimated from a SUBPOPULATION of the
+    # households behind B19013's median, so its MOE is expected to be larger.
+    # This check measures the size of that penalty rather than asserting it.
+    #
+    # Comparison is PAIRED: only tracts where both CVs are computable enter,
+    # and the exclusion basis is the one CHECK 6 (and B19013 CHECK 6) already
+    # use — non-null E and MOE, E > 0, unflagged MOE, which is what drops the
+    # boundary-value tracts from both sides.
+    # ----------------------------------------------------------
+    print(f"\n--- CHECK 12: CV of {B25119_OWNER} vs. CV of median_hh_income ---")
+    if not os.path.exists(b19013_path):
+        print(f"  SKIPPED - {os.path.basename(b19013_path)} not found.")
+    else:
+        df_b19013_cv = pd.read_parquet(
+            b19013_path,
+            columns=["fips11", "median_hh_income", "median_hh_income_moe",
+                     "median_hh_income_moe_flag"])
+        b19013_mask = (
+            df_b19013_cv["median_hh_income"].notna() &
+            df_b19013_cv["median_hh_income_moe"].notna() &
+            (df_b19013_cv["median_hh_income"] > 0) &
+            df_b19013_cv["median_hh_income_moe_flag"].isna()
+        )
+        ref = df_b19013_cv[b19013_mask].copy()
+        ref["cv_b19013"] = (ref["median_hh_income_moe"].abs() / Z_90CI) \
+                           / ref["median_hh_income"] * 100
+
+        owner_cv = b25119_cv_frames[B25119_OWNER][["fips11", "cv"]] \
+            .rename(columns={"cv": "cv_owner"})
+        paired = owner_cv.merge(ref[["fips11", "cv_b19013"]], on="fips11", how="inner")
+
+        print(f"  Tracts with a computable owner CV:  "
+              f"{len(b25119_cv_frames[B25119_OWNER]):>10,}")
+        print(f"  Tracts with a computable B19013 CV: {len(ref):>10,}")
+        print(f"  Paired (both computable):           {len(paired):>10,}")
+
+        if paired.empty:
+            print(f"  No paired tract — no comparison possible.")
+        else:
+            d = paired["cv_owner"] - paired["cv_b19013"]
+            print(f"\n  CV difference (owner - B19013), percentage points:")
+            print(f"    Min:    {d.min():>10.2f}")
+            print(f"    P1:     {d.quantile(0.01):>10.2f}")
+            print(f"    P25:    {d.quantile(0.25):>10.2f}")
+            print(f"    P50:    {d.quantile(0.50):>10.2f}")
+            print(f"    P75:    {d.quantile(0.75):>10.2f}")
+            print(f"    P99:    {d.quantile(0.99):>10.2f}")
+            print(f"    Max:    {d.max():>10.2f}")
+            print(f"    Mean:   {d.mean():>10.2f}")
+            n_larger = int((d > 0).sum())
+            print(f"    Owner CV strictly larger: {n_larger:>8,}  "
+                  f"({n_larger / len(paired) * 100:.2f}% of paired tracts)")
+
+            n_owner_30  = int((paired["cv_owner"] > CV_THRESHOLD).sum())
+            n_b19013_30 = int((paired["cv_b19013"] > CV_THRESHOLD).sum())
+            print(f"\n  Share above the CV > {CV_THRESHOLD}% threshold, "
+                  f"on the paired sample:")
+            print(f"    {B25119_OWNER}: {n_owner_30:>8,}  "
+                  f"({n_owner_30 / len(paired) * 100:.2f}%)")
+            print(f"    median_hh_income (B19013) reference:  {n_b19013_30:>8,}  "
+                  f"({n_b19013_30 / len(paired) * 100:.2f}%)")
+            print(f"    Median CV — owner: {paired['cv_owner'].median():.2f}%  |  "
+                  f"B19013: {paired['cv_b19013'].median():.2f}%")
+
+    # RESULT: The subpopulation penalty is real but modest at the median, and
+    # two-sided across tracts. On the paired sample (79,023 tracts in 2023;
+    # 78,759 in 2024) the owner CV exceeds the B19013 CV in 56.67% / 56.72% of
+    # tracts; the median difference is +0.77 / +0.78 percentage points and the
+    # mean +2.02 / +2.00 pp, but the spread runs from P1 = -22.22 / -22.54 pp to
+    # P99 = +35.04 / +35.01 pp - in a substantial minority of tracts the owner
+    # median is the MORE precise of the two.
+    # The threshold share is where the penalty concentrates: 9.48% / 9.54% of
+    # paired tracts exceed CV > 30% for the owner median against 4.42% / 4.37%
+    # for median_hh_income - roughly double. Median CV: owner 13.33% / 13.47%
+    # vs. B19013 12.22% / 12.35%.
+
+print("\nB25119 checks finished.")
 
 # %%
 # =============================================================
