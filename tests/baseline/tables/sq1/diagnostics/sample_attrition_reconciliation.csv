@@ -1,0 +1,17 @@
+year,stage,n_tracts,n_policies,cause
+2023,A+B in-force universe,74325,5191016,
+2023,"C minimum-policy floor (>= 10, cross-year rescue)",40709,-1,tracts below the floor in every analysis year
+2023,D ACS join,-433,-30770,ct_reorg (dropped)
+2023,D ACS join,-58,-6698,suppressed (dropped)
+2023,D ACS join,-165,-3624,territory (dropped)
+2023,D ACS join,-1,-12,vintage (dropped)
+2023,D ACS join,0,0,vintage_rescued (rescued back into the sample)
+2023,retained analysis sample,40052,5012607,
+2024,A+B in-force universe,72895,5047004,
+2024,"C minimum-policy floor (>= 10, cross-year rescue)",40706,-1,tracts below the floor in every analysis year
+2024,D ACS join,-433,-29997,ct_reorg (dropped)
+2024,D ACS join,-67,-6974,suppressed (dropped)
+2024,D ACS join,-165,-4374,territory (dropped)
+2024,D ACS join,-2,-19,vintage (dropped)
+2024,D ACS join,0,0,vintage_rescued (rescued back into the sample)
+2024,retained analysis sample,40039,4881114,

@@ -1,0 +1,76 @@
+# `tests/baseline/` — frozen pre-correction SQ1 artefacts
+
+These files are the SQ1 outputs produced by the pipeline **before** the
+in-force counting-unit correction, i.e. while "in force in year Y" was still the
+annual-window condition
+
+```sql
+policyEffectiveDate <= 'Y-12-31' AND policyTerminationDate >= 'Y-01-01'
+```
+
+hand-written at three separate call sites.
+
+They exist for exactly one purpose: `tests/test_regression_counting_unit.py`
+re-runs the pipeline with `config.IN_FORCE_MODE = "window"` and asserts that
+every artefact here is reproduced **exactly**. That is the test which proves the
+refactor to a single `in_force_predicate()` changed nothing except the
+definition. Without it, a behaviour change introduced during the refactor would
+be indistinguishable from the intended change of counting unit.
+
+## How they were produced
+
+```
+python src/07_ACSNFIPMatch.py
+python src/09_SQ1_national.py --report-mode debug
+python src/09b_SQ1_robustness.py
+```
+
+at the commit and time recorded in `BASELINE_MANIFEST.json`, which also carries
+a SHA-256 and a byte count for every frozen file.
+
+## What is here, and what deliberately is not
+
+| Frozen | |
+|---|---|
+| `tables/sq1/primary/*.csv` | the seven primary tables |
+| `tables/sq1/illustrative/*.csv` | top-N tract tables |
+| `tables/sq1/diagnostics/*.csv` | attrition, unstable no-floor ranking |
+| `tables/sq1/robustness/*.csv` | ROB1–ROB5 and the robustness summary |
+| `data/fiar_tract_{2023,2024}.parquet` | the shared analytical tract files |
+
+| Not frozen | Why |
+|---|---|
+| `output/tables/sq1/appendix/` | written by `09d_benchmarkappendix.py`, which the freeze does not run |
+| `output/tables/sq1/*.json` | run manifests carry a timestamp and a runtime, so they are not reproducible artefacts and cannot be compared byte-for-byte |
+| `data/processed/matched_tract_{year}.parquet` | an intermediate of `07`; the two `fiar_tract` files are downstream of it, so a difference there necessarily shows up here |
+
+## Cross-check
+
+The freeze was validated against the values recorded independently by the
+thesis author before the correction began. All of them reproduced exactly:
+
+| Quantity | Expected | Frozen |
+|---|---|---|
+| 2023 retained tracts / policies | 40,052 / 5,012,607 | 40,052 / 5,012,607 |
+| 2024 retained tracts / policies | 40,039 / 4,881,114 | 40,039 / 4,881,114 |
+| 2023 `share_policies_rr2` | 0.916354 | 0.916354 |
+| 2024 `share_policies_rr2` | 0.999994 | 0.999994 |
+| 2024 CBO-analog equal-weighted tract median | 0.0095 (CI 0.0093–0.0098) | 0.009544 (CI 0.009254–0.009845) |
+| 2024 difference from benchmark | +0.15 pp, +19.3 % | +0.154425 pp, +19.303158 % |
+| 2024 policy-weighted P50 / P90 / P95 | 0.0092 / 0.0184 / 0.0238 | 0.009157 / 0.018401 / 0.023801 |
+| 2024 median / mean building coverage | 250,000 / 225,248 | 250,000 / 225,248.017563 |
+| 2024 share at the $250,000 limit / with contents | 0.739 / 0.839 | 0.738972 / 0.839228 |
+| ROB2 relative difference | +24.9 % | +24.881521 % |
+| ROB3 relative difference | +2.4 % | +2.351680 % |
+
+The same table is asserted by
+`tests/test_regression_counting_unit.py::TestBaselineCrossCheck`, so a baseline
+regenerated from different input data fails the suite instead of silently
+becoming the new expectation.
+
+## Refreshing
+
+Do not refresh these files to make a failing test pass. A mismatch means either
+the refactor changed behaviour (fix the refactor) or the input data changed
+(then the baseline is no longer a baseline for this correction, and that has to
+be stated explicitly, not absorbed).

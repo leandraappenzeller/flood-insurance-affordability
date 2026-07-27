@@ -1,0 +1,11 @@
+year,fips11,propertyState,n_policies,median_premium,stability_warning
+2024,08081000600,CO,1,8741.0,UNSTABLE: no minimum-policy floor; a tract median may rest on a single contract. Never use for thesis-facing rankings.
+2024,12071060201,FL,17,7835.0,UNSTABLE: no minimum-policy floor; a tract median may rest on a single contract. Never use for thesis-facing rankings.
+2024,06037403703,CA,2,7617.0,UNSTABLE: no minimum-policy floor; a tract median may rest on a single contract. Never use for thesis-facing rankings.
+2024,06063000201,CA,2,7373.5,UNSTABLE: no minimum-policy floor; a tract median may rest on a single contract. Never use for thesis-facing rankings.
+2024,34031175200,NJ,2,6584.0,UNSTABLE: no minimum-policy floor; a tract median may rest on a single contract. Never use for thesis-facing rankings.
+2024,27025110202,MN,2,6402.5,UNSTABLE: no minimum-policy floor; a tract median may rest on a single contract. Never use for thesis-facing rankings.
+2024,47133950302,TN,2,6308.0,UNSTABLE: no minimum-policy floor; a tract median may rest on a single contract. Never use for thesis-facing rankings.
+2024,12086004207,FL,2,5550.5,UNSTABLE: no minimum-policy floor; a tract median may rest on a single contract. Never use for thesis-facing rankings.
+2024,06071010012,CA,1,5492.0,UNSTABLE: no minimum-policy floor; a tract median may rest on a single contract. Never use for thesis-facing rankings.
+2024,47177930201,TN,2,5229.5,UNSTABLE: no minimum-policy floor; a tract median may rest on a single contract. Never use for thesis-facing rankings.
