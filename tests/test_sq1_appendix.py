@@ -399,7 +399,10 @@ class TestIsolationFromUpstream:
         watched = [p for p in watched if os.path.isfile(p)]
         before = {p: _sha256(p) for p in watched}
 
-        r = subprocess.run([sys.executable, os.path.join(_SRC, "09d_benchmarkappendix.py")],
+        # --allow-dirty: a test run is not a thesis artefact, and the working
+        # tree is routinely dirty while the suite is being run.
+        r = subprocess.run([sys.executable, os.path.join(_SRC, "09d_benchmarkappendix.py"),
+                            "--allow-dirty"],
                            cwd=_ROOT, capture_output=True, text=True, timeout=900)
         assert r.returncode == 0, f"09d failed:\n{r.stdout[-3000:]}\n{r.stderr[-3000:]}"
 
@@ -642,7 +645,10 @@ class TestImportPurityAndReproducibility:
         stochastic output — must be byte-identical across runs."""
         watched = [A01, A02, A03, A04, A05]
         before = {p: _sha256(p) for p in watched if os.path.exists(p)}
-        r = subprocess.run([sys.executable, os.path.join(_SRC, "09d_benchmarkappendix.py")],
+        # --allow-dirty: a test run is not a thesis artefact, and the working
+        # tree is routinely dirty while the suite is being run.
+        r = subprocess.run([sys.executable, os.path.join(_SRC, "09d_benchmarkappendix.py"),
+                            "--allow-dirty"],
                            cwd=_ROOT, capture_output=True, text=True, timeout=900)
         assert r.returncode == 0, f"09d failed:\n{r.stdout[-3000:]}\n{r.stderr[-3000:]}"
         changed = [p for p, d in before.items() if _sha256(p) != d]

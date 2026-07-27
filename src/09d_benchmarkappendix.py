@@ -302,6 +302,10 @@ AGGREGATION: str = "equally-weighted median across retained tracts"
 
 REPORT_MODES = ("summary", "full", "debug")
 
+# Set from --allow-dirty before main() runs. The appendix refuses to start on a
+# dirty working tree unless this is True; the manifest records both.
+ALLOW_DIRTY: bool = False
+
 # The permitted appendix conclusion categories. The conclusion is selected from
 # these mechanically; no free-text conclusion is ever written by hand.
 CONCLUSION_ABOVE_STABLE     = "above_reference_stable"
@@ -1250,6 +1254,7 @@ def write_manifest(
     runtime_s: float,
     df_bench: pd.DataFrame,
     conclusion: dict[str, object],
+    git: dict[str, object],
 ) -> dict[str, object]:
     """Reproducibility manifest for the APPENDIX run. Every path is
     project-relative; no absolute user path is ever embedded."""
@@ -1265,7 +1270,7 @@ def write_manifest(
         "executed_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "runtime_seconds": runtime_s,
         "environment": core.environment_info(),
-        "git": core.git_state(base_dir),
+        "git": git,
         "input_hashes": input_hashes,
         "years": {"primary_appendix_year": PRIMARY_YEAR, "context_year": CONTEXT_YEAR},
         "measure": {
@@ -1352,6 +1357,9 @@ def main(report_mode: str = "summary") -> None:
     warnings: list[str] = []
     validation: list[dict[str, object]] = []
 
+    git = core.require_clean_working_tree(base_dir, ALLOW_DIRTY,
+                                          "09d_benchmarkappendix.py")
+
     # Which denominator the primary run used, read back from its manifest. Also
     # the guard: this appendix describes its numbers in prose as ANALYSIS_INCOME_BASIS
     # and refuses to run against a primary tree built on anything else.
@@ -1407,7 +1415,7 @@ def main(report_mode: str = "summary") -> None:
     write_table(df_summary, appendix_dir, OUT_A05, written, base_dir)
 
     manifest = write_manifest(base_dir, input_hashes, written, warnings, validation,
-                              time.time() - started, df_bench, conclusion)
+                              time.time() - started, df_bench, conclusion, git)
     written.append(core.project_relative(
         os.path.join(base_dir, APPENDIX_MANIFEST), base_dir))
 
@@ -1431,6 +1439,9 @@ if __name__ == "__main__":
                         help="summary (default): the appendix answer only. "
                              "full: adds the validation report. "
                              "debug: adds upstream input hashes.")
+    parser.add_argument("--allow-dirty", action="store_true",
+                        help="run even though the git working tree is dirty. The "
+                             "manifest records the flag and the dirty state.")
     args = parser.parse_args()
 
     _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -1438,6 +1449,7 @@ if __name__ == "__main__":
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
     try:
+        globals()["ALLOW_DIRTY"] = bool(args.allow_dirty)
         main(args.report_mode)
     finally:
         sys.stdout = _orig

@@ -635,6 +635,24 @@ def central_interval(
 # DISTRIBUTION SUMMARY
 # =============================================================
 
+def share_above_key(threshold: float) -> str:
+    """THE key under which distribution_stats() stores the exceedance share for
+    *threshold*.
+
+    A function rather than a formatting convention repeated at each call site.
+    The producer and every consumer build the key the same way, so changing
+    BURDEN_THRESHOLDS can no longer leave a reporter indexing a key that is not
+    there — which previously raised a KeyError at print time, after the whole
+    analysis had run.
+    """
+    return f"share_above_{threshold:g}"
+
+
+def share_above_keys(thresholds: Sequence[float] = BURDEN_THRESHOLDS) -> list[str]:
+    """Every exceedance-share key, in the order the thresholds are declared."""
+    return [share_above_key(t) for t in thresholds]
+
+
 def distribution_stats(
     values: np.ndarray,
     weights: np.ndarray,
@@ -673,7 +691,7 @@ def distribution_stats(
     out["p95_p50"] = p95 / p50 if p50 else float("nan")
 
     for t in thresholds:
-        out[f"share_above_{t:g}"] = weighted_share_above(values, weights, t)
+        out[share_above_key(t)] = weighted_share_above(values, weights, t)
 
     valid = np.isfinite(values) & np.isfinite(weights) & (weights > 0)
     out["n_obs"]       = float(valid.sum())
@@ -1305,6 +1323,54 @@ def git_state(base_dir: str) -> dict[str, object]:
         "branch": branch,
         "working_tree_dirty": None if status is None else bool(status.strip()),
     }
+
+
+def require_clean_working_tree(
+    base_dir: str,
+    allow_dirty: bool,
+    script_label: str,
+) -> dict[str, object]:
+    """
+    Refuse to start when the git working tree is dirty, unless *allow_dirty*.
+
+    A run whose outputs correspond to no commit cannot support a reproducibility
+    claim: the manifest records a commit hash, but the code that actually ran was
+    the commit PLUS an unknown set of edits, and nothing in the artefact says so.
+    Printing a warning was not enough — the artefact outlives the console.
+
+    Returns the git state (extended with the flag and a human-readable status) so
+    the caller can record in its manifest both whether the tree was dirty and
+    whether the run was explicitly permitted to proceed anyway.
+    """
+    state = dict(git_state(base_dir))
+    dirty = state.get("working_tree_dirty")
+    state["allow_dirty_flag"] = bool(allow_dirty)
+
+    if dirty is None:
+        state["reproducibility_status"] = (
+            "UNKNOWN: git is unavailable, so the working tree could not be checked "
+            "and the outputs cannot be tied to a commit")
+        return state
+
+    if not dirty:
+        state["reproducibility_status"] = (
+            "clean working tree: the outputs correspond exactly to the recorded commit")
+        return state
+
+    if allow_dirty:
+        state["reproducibility_status"] = (
+            "DIRTY working tree, permitted by --allow-dirty: the outputs correspond "
+            "to the recorded commit PLUS uncommitted changes and must not be cited "
+            "as reproducible from that commit")
+        return state
+
+    raise RuntimeError(
+        f"[{script_label}] refusing to run: the git working tree is dirty.\n"
+        f"    Outputs produced now would correspond to commit "
+        f"{state.get('commit') or 'unknown'} plus uncommitted changes, and nothing "
+        f"in the artefact would say so.\n"
+        f"    Commit or stash the changes, or pass --allow-dirty to proceed "
+        f"deliberately (the manifest will record that the tree was dirty).")
 
 
 def environment_info() -> dict[str, object]:

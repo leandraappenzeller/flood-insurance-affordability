@@ -369,6 +369,10 @@ SAMPLE_DEFINITION: str = _sample_definition(BASIS)
 
 REPORT_MODES = ("summary", "full", "debug")
 
+# Set from --allow-dirty before main() runs. A primary run refuses to start
+# on a dirty working tree unless this is True; the manifest records both.
+ALLOW_DIRTY: bool = False
+
 
 # =============================================================
 # CONSOLE LOGGING
@@ -471,11 +475,19 @@ def build_sample_audit(
             rec, RR2_FULL_IMPLEMENTATION_THRESHOLD)
         rec["is_primary_h1_year"] = (year == PRIMARY_YEAR)
 
+        # UNKNOWN is pd.NA, never -1. A count column whose "unknown" marker is a
+        # number is a column with two meanings in one dtype, and -1 in particular
+        # collides with build_attrition_table's use of negative values to mean
+        # "removed". value_status says which of the two a row is, so no reader
+        # has to infer it from a magic value.
         if df_counts is not None and year in df_counts.index:
             rec["n_tracts_in_force_raw"]   = int(df_counts.loc[year, "n_tracts_raw"])
             rec["n_policies_in_force_raw"] = int(df_counts.loc[year, "n_policies_raw"])
+            rec["raw_in_force_totals_status"] = "measured"
         else:
-            rec["n_tracts_in_force_raw"] = rec["n_policies_in_force_raw"] = -1
+            rec["n_tracts_in_force_raw"]   = pd.NA
+            rec["n_policies_in_force_raw"] = pd.NA
+            rec["raw_in_force_totals_status"] = "unavailable"
 
         # ACS match rate and vintage rescue, reconciled from 07's unmatched log.
         # Tracts that reached the ACS join = retained + unmatched-and-not-rescued.
@@ -489,9 +501,11 @@ def build_sample_audit(
             rec["acs_match_rate"]             = rec["n_tracts"] / n_entering if n_entering else float("nan")  # type: ignore[operator]
             rec["n_tracts_vintage_rescued"]   = n_rescued
             rec["share_tracts_vintage_rescued"] = n_rescued / rec["n_tracts"] if rec["n_tracts"] else float("nan")  # type: ignore[operator]
-            if rec["n_tracts_in_force_raw"] > 0:                    # type: ignore[operator]
+            if rec["raw_in_force_totals_status"] == "measured":
                 rec["n_tracts_removed_by_policy_floor"] = (
                     int(rec["n_tracts_in_force_raw"]) - n_entering)  # type: ignore[arg-type]
+            else:
+                rec["n_tracts_removed_by_policy_floor"] = pd.NA
         rows.append(rec)
 
     return pd.DataFrame(rows)
@@ -898,7 +912,10 @@ def build_band_comparison(
         })
 
     out = pd.DataFrame(rows)
-    out.attrs["note"] = (
+    # Carried as a COLUMN, not as DataFrame.attrs: to_csv does not persist attrs,
+    # so the caveat was silently dropped from the written artefact and survived
+    # only in memory. A caveat that does not reach the file is not a caveat.
+    out["table_note"] = (
         "Descriptive. The CBO range is a published range with no sampling "
         "uncertainty attached; differences from it are described, not tested.")
     return out
@@ -1062,7 +1079,9 @@ def build_context_table(
         })
 
     out = pd.DataFrame(rows)
-    out.attrs["note"] = (
+    # A COLUMN, for the same reason as table 07: to_csv drops attrs, and this is
+    # the caveat that stops the table being read as an RR 2.0 effect.
+    out["table_note"] = (
         f"Context only: {NO_PRE_REFORM_YEAR_REASON}. Each year's own label is in "
         "the role column and is derived from its measured RR 2.0 share. No row "
         "here supports a causal claim.")
@@ -1104,37 +1123,89 @@ def build_attrition_table(
     df_audit: pd.DataFrame,
     df_unmatched: pd.DataFrame | None,
 ) -> pd.DataFrame:
-    """Sample attrition and reconciliation (diagnostics): raw in-force universe
-    -> policy floor -> ACS join -> retained, with the drop causes itemised, so
-    the retained totals can be reconciled without re-running 07."""
+    """
+    Sample attrition and reconciliation (diagnostics): raw in-force universe ->
+    policy floor -> ACS join -> retained, with the drop causes itemised, so the
+    retained totals can be reconciled without re-running 07.
+
+    ONE MEANING PER COLUMN. The previous shape packed three meanings into
+    n_tracts / n_policies — a remaining count on the stage rows, a NEGATIVE
+    number meaning "this many were removed" on the ACS-join rows, and -1 meaning
+    "unknown" — so no reader or consumer could tell which a given cell was
+    without knowing the row. They are now separate, and every count is
+    non-negative:
+
+      n_tracts_removed / n_policies_removed    how many this stage took OUT
+      n_tracts_remaining / n_policies_remaining  how many are left AFTER it
+      direction        "removed" | "restored" | "level", what the stage does
+      value_status     "measured" | "unavailable", never a sentinel number
+
+    A cell whose value is genuinely unknown is pd.NA with value_status
+    "unavailable"; it is never 0 and never -1, because both are real counts.
+    """
     rows: list[dict[str, object]] = []
     for _, a in df_audit.iterrows():
         year = int(a["year"])
-        entering = int(a.get("n_tracts_entering_acs_join", -1))
+        raw_known = str(a.get("raw_in_force_totals_status", "unavailable")) == "measured"
+        entering = a.get("n_tracts_entering_acs_join", pd.NA)
+        entering_known = not pd.isna(entering)
+
         rows.append({
-            "year": year, "stage": "A+B in-force universe",
-            "n_tracts": int(a["n_tracts_in_force_raw"]),
-            "n_policies": int(a["n_policies_in_force_raw"]), "cause": "",
+            "year": year,
+            "stage": "A+B in-force universe",
+            "direction": "level",
+            "n_tracts_removed": pd.NA,
+            "n_policies_removed": pd.NA,
+            "n_tracts_remaining": int(a["n_tracts_in_force_raw"]) if raw_known else pd.NA,
+            "n_policies_remaining": int(a["n_policies_in_force_raw"]) if raw_known else pd.NA,
+            "value_status": "measured" if raw_known else "unavailable",
+            "cause": "",
         })
+
+        floor_removed = (
+            int(a["n_tracts_in_force_raw"]) - int(entering)
+            if (raw_known and entering_known) else pd.NA)
         rows.append({
             "year": year,
             "stage": f"C minimum-policy floor (>= {MIN_POLICIES_PER_TRACT}, cross-year rescue)",
-            "n_tracts": entering, "n_policies": -1,
+            "direction": "removed",
+            "n_tracts_removed": floor_removed,
+            # 07's attrition record carries no policy count for the tracts the
+            # floor removes, so this is genuinely unknown rather than zero.
+            "n_policies_removed": pd.NA,
+            "n_tracts_remaining": int(entering) if entering_known else pd.NA,
+            "n_policies_remaining": pd.NA,
+            "value_status": "measured" if entering_known else "unavailable",
             "cause": "tracts below the floor in every analysis year",
         })
+
         if df_unmatched is not None:
             u = df_unmatched[df_unmatched["year"] == year]
             for cause, grp in u.groupby("category"):
+                restored = (cause == "vintage_rescued")
                 rows.append({
-                    "year": year, "stage": "D ACS join",
-                    "n_tracts": -int(len(grp)) if cause != "vintage_rescued" else 0,
-                    "n_policies": -int(grp["n_policies"].sum()) if cause != "vintage_rescued" else 0,
-                    "cause": (f"{cause} (rescued back into the sample)"
-                              if cause == "vintage_rescued" else f"{cause} (dropped)"),
+                    "year": year,
+                    "stage": "D ACS join",
+                    "direction": "restored" if restored else "removed",
+                    "n_tracts_removed": 0 if restored else int(len(grp)),
+                    "n_policies_removed": 0 if restored else int(grp["n_policies"].sum()),
+                    "n_tracts_remaining": pd.NA,
+                    "n_policies_remaining": pd.NA,
+                    "value_status": "measured",
+                    "cause": (f"{cause} (rescued back into the sample)" if restored
+                              else f"{cause} (dropped)"),
                 })
+
         rows.append({
-            "year": year, "stage": "retained analysis sample",
-            "n_tracts": int(a["n_tracts"]), "n_policies": int(a["n_policies"]), "cause": "",
+            "year": year,
+            "stage": "retained analysis sample",
+            "direction": "level",
+            "n_tracts_removed": pd.NA,
+            "n_policies_removed": pd.NA,
+            "n_tracts_remaining": int(a["n_tracts"]),
+            "n_policies_remaining": int(a["n_policies"]),
+            "value_status": "measured",
+            "cause": "",
         })
     return pd.DataFrame(rows)
 
@@ -1241,17 +1312,25 @@ def report_distribution(df_dist: pd.DataFrame, year: int, mode: str) -> None:
     print(f"  FIAR_CBO = {core.fiar_formula(core.FIAR_DEF_CBO, BASIS)}, as % of household income.")
 
     cbo = df_dist[df_dist["fiar_definition"] == core.FIAR_DEF_CBO]
-    head = ("  Weighting        P10    P25    P50    P75    P90    P95    P99"
-            "     IQR  P90/P50  P95/P50   >0.8%    >1.0%")
+    # The percentile and threshold columns are GENERATED from the same constants
+    # the producer used. They were previously hardcoded ("share_above_0.008"),
+    # so adding or moving a burden threshold raised a KeyError here — after the
+    # whole analysis had run and at the very last step.
+    pct_cols = list(core.DISTRIBUTION_PERCENTILES)
+    thr_keys = core.share_above_keys()
+    head = ("  Weighting  "
+            + "".join(f"{'P' + str(q):>7}" for q in pct_cols)
+            + f"{'IQR':>8}{'P90/P50':>9}{'P95/P50':>9}"
+            + "".join(f"{'>' + f'{100 * t:g}%':>9}" for t in core.BURDEN_THRESHOLDS))
     print("\n" + head)
     for weighting, label in ((core.WEIGHT_EQUAL, "Tract (equal)"),
                              (core.WEIGHT_POLICY, "Policy")):
         s = cbo[cbo["weighting"] == weighting].set_index("statistic")["estimate"]
-        print(f"  {label:<14}"
-              + "".join(f" {100 * s[f'P{q}']:6.2f}" for q in (10, 25, 50, 75, 90, 95, 99))
-              + f" {100 * s['iqr']:7.2f}"
-              + f" {s['p90_p50']:8.2f} {s['p95_p50']:8.2f}"
-              + f" {100 * s['share_above_0.008']:7.1f}% {100 * s['share_above_0.01']:7.1f}%")
+        print(f"  {label:<11}"
+              + "".join(f"{100 * s[f'P{q}']:7.2f}" for q in pct_cols)
+              + f"{100 * s['iqr']:8.2f}"
+              + f"{s['p90_p50']:9.2f}{s['p95_p50']:9.2f}"
+              + "".join(f"{100 * s[k]:8.1f}%" for k in thr_keys))
 
     row0 = cbo.iloc[0]
     print(f"\n  n_tracts = {int(row0['n_tracts']):,}   n_policies = {int(row0['n_policies']):,}")
@@ -1470,6 +1549,8 @@ def write_manifest(
     df_bench: pd.DataFrame,
     df_audit: pd.DataFrame,
     df_band: pd.DataFrame,
+    stale_log: list[dict[str, str]],
+    git: dict[str, object],
 ) -> dict[str, object]:
     """Reproducibility manifest for the PRIMARY run. Contains no absolute user
     paths: every path is project-relative."""
@@ -1485,7 +1566,7 @@ def write_manifest(
         "executed_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "runtime_seconds": runtime_s,
         "environment": core.environment_info(),
-        "git": core.git_state(base_dir),
+        "git": git,
         "inputs": [{"path": p, "sha256": h} for p, h in inputs.items()],
         "years": {"primary_h1_year": PRIMARY_YEAR, "context_year": CONTEXT_YEAR},
         # WHICH DENOMINATOR this run used. Recorded because the FIAR numerator
@@ -1599,6 +1680,9 @@ def write_manifest(
             "benchmark_uncertainty": "not available; benchmarks treated as fixed constants",
         },
         "outputs": outputs,
+        # Every superseded file considered, with BOTH paths and what was done
+        # about it. A deletion announced only on the console is not a record.
+        "superseded_outputs": stale_log,
         "warnings": warnings,
         "robustness": {
             "executed_here": False,
@@ -1634,26 +1718,83 @@ def assert_no_other_basis_written(written: list[str]) -> None:
             f"(other known bases: {others}).")
 
 
-def remove_stale_outputs(base_dir: str, warnings: list[str]) -> None:
+def remove_stale_outputs(base_dir: str, warnings: list[str]) -> list[dict[str, str]]:
     """
     Delete outputs superseded by the 2026-07-27 refactor, so a stale file can
-    never sit beside its canonical replacement and be read by mistake.
+    never sit beside its canonical replacement and be read by mistake — but ONLY
+    when the canonical replacement actually exists on disk, and ONLY when this
+    script owns it.
 
-    Only files this analysis previously OWNED are removed, and only when the
-    canonical replacement exists.
+    The guard is the point. Deleting unconditionally means that a run which fails
+    before writing its replacement leaves NEITHER file, turning a stale-data
+    problem into a missing-data problem; and deleting a file whose replacement is
+    produced by ANOTHER script means this script destroys an artefact it cannot
+    recreate. Both were possible before: the deletion ran unconditionally, and
+    two of the four entries named a replacement owned by 09c as a prose
+    description rather than a path, so no existence check was even expressible.
+
+    Entries now carry a concrete replacement PATH and the script that owns it:
+
+      owner == this script  delete once the replacement exists; skip with a
+                            warning if it does not
+      owner == another      never delete; warn, naming the file and the script
+                            that should produce its replacement
+
+    Returns one record per file considered, for the manifest, so a deletion is
+    recorded with both paths rather than only announced on the console.
     """
-    superseded = {
-        "fiar_national_percentiles.csv": f"{PATHS.primary_dir}/{OUT_PERCENTILES}".replace(os.sep, "/"),
-        "fiar_h1_benchmark_test.csv":    f"{PATHS.primary_dir}/{OUT_BENCHMARK}".replace(os.sep, "/"),
-        "fiar_cer_gradient.csv":         "fiar_response_gradient.csv (09c)",
-        "fiar_cer_association.csv":      "fiar_response_association.csv (09c)",
+    this_script = "09_SQ1_national.py"
+    # Each entry: RETIRED file -> (replacement path, the script that owns it).
+    # Every key below is a superseded output that this run deletes or warns about;
+    # none is ever read.
+    superseded: dict[str, tuple[str, str]] = {
+        # superseded by primary table 06
+        "fiar_national_percentiles.csv": (
+            f"{PATHS.primary_dir}/{OUT_PERCENTILES}".replace(os.sep, "/"), this_script),
+        # superseded by primary table 03
+        "fiar_h1_benchmark_test.csv": (
+            f"{PATHS.primary_dir}/{OUT_BENCHMARK}".replace(os.sep, "/"), this_script),
+        # superseded by 09c's gradient table (owned by 09c, never deleted here)
+        "fiar_cer_gradient.csv": (
+            "data/processed/fiar_response_gradient.csv", "09c_FIAR_response_link.py"),
+        # superseded by 09c's association table (owned by 09c, never deleted here)
+        "fiar_cer_association.csv": (
+            "data/processed/fiar_response_association.csv", "09c_FIAR_response_link.py"),
     }
-    for name, replacement in superseded.items():
+
+    log: list[dict[str, str]] = []
+    for name, (replacement, owner) in superseded.items():
+        stale_rel = f"{PROCESSED_DATA_DIR}{name}".replace(os.sep, "/")
         path = os.path.join(base_dir, PROCESSED_DATA_DIR, name)
-        if os.path.exists(path):
-            os.remove(path)
-            warnings.append(f"removed stale output data/processed/{name} "
-                            f"(superseded by {replacement})")
+        if not os.path.exists(path):
+            continue
+
+        replacement_exists = os.path.exists(os.path.join(base_dir, replacement))
+
+        if owner != this_script:
+            warnings.append(
+                f"stale output {stale_rel} left in place: its replacement "
+                f"{replacement} is produced by {owner}, not by this script. Run "
+                f"{owner} and delete {stale_rel} there or by hand.")
+            log.append({"stale_path": stale_rel, "replacement_path": replacement,
+                        "owner": owner, "action": "kept (owned by another script)"})
+            continue
+
+        if not replacement_exists:
+            warnings.append(
+                f"stale output {stale_rel} left in place: its replacement "
+                f"{replacement} does not exist yet, and deleting the old file "
+                f"would leave neither.")
+            log.append({"stale_path": stale_rel, "replacement_path": replacement,
+                        "owner": owner, "action": "kept (replacement absent)"})
+            continue
+
+        os.remove(path)
+        warnings.append(f"removed stale output {stale_rel} "
+                        f"(superseded by {replacement})")
+        log.append({"stale_path": stale_rel, "replacement_path": replacement,
+                    "owner": owner, "action": "deleted"})
+    return log
 
 
 # =============================================================
@@ -1671,6 +1812,10 @@ def main(report_mode: str = "summary") -> None:
 
     written: list[str] = []
     warnings: list[str] = []
+
+    # A7: refuse to produce artefacts that correspond to no commit. Checked
+    # BEFORE any work, so a dirty tree costs nothing but the message.
+    git = core.require_clean_working_tree(base_dir, ALLOW_DIRTY, "09_SQ1_national.py")
 
     # ---- compute ------------------------------------------------------
     # EXACTLY ONE basis, EXACTLY ONE tract file per year. Every frame is checked
@@ -1753,7 +1898,6 @@ def main(report_mode: str = "summary") -> None:
     df_attrition = build_attrition_table(df_audit, df_unmatched)
 
     # ---- write --------------------------------------------------------
-    remove_stale_outputs(base_dir, warnings)
     write_table(df_audit,  primary_dir, OUT_AUDIT,       written, base_dir)
     write_table(df_dist,   primary_dir, OUT_DISTRIB,     written, base_dir)
     write_table(df_bench,  primary_dir, OUT_BENCHMARK,   written, base_dir)
@@ -1765,6 +1909,11 @@ def main(report_mode: str = "summary") -> None:
     write_table(illustrations["top_premium"], illus_dir, OUT_TOP_PREMIUM, written, base_dir)
     write_table(df_unstable,  diag_dir, OUT_TOP_NOFLOOR, written, base_dir)
     write_table(df_attrition, diag_dir, OUT_ATTRITION,   written, base_dir)
+
+    # AFTER the tables are written, never before: the guard deletes a superseded
+    # file only once its canonical replacement exists on disk, and the
+    # replacements are the tables above.
+    stale_log = remove_stale_outputs(base_dir, warnings)
 
     # The manifest hashes the inputs of THIS run's basis — the only basis whose
     # files this run read or wrote.
@@ -1778,7 +1927,8 @@ def main(report_mode: str = "summary") -> None:
         for p in input_paths if os.path.exists(p)
     }
     manifest = write_manifest(base_dir, input_hashes, written, warnings,
-                              time.time() - started, df_bench, df_audit, df_band)
+                              time.time() - started, df_bench, df_audit, df_band,
+                              stale_log, git)
 
     # ---- report -------------------------------------------------------
     report_header()
@@ -1813,6 +1963,11 @@ if __name__ == "__main__":
                              "read by every downstream script; B25119_owner writes its "
                              "own separate output tree and data file and produces no "
                              "second H1 verdict.")
+    parser.add_argument("--allow-dirty", action="store_true",
+                        help="run even though the git working tree is dirty. The "
+                             "manifest records the flag and the dirty state; outputs "
+                             "from such a run correspond to no commit and must not be "
+                             "cited as reproducible from one.")
     args = parser.parse_args()
 
     # Resolved BEFORE the log is opened: the log path itself is basis-dependent.
@@ -1823,6 +1978,7 @@ if __name__ == "__main__":
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
     try:
+        globals()["ALLOW_DIRTY"] = bool(args.allow_dirty)
         main(args.report_mode)
     finally:
         sys.stdout = _orig

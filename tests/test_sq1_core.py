@@ -182,6 +182,37 @@ class TestDistributionStats:
         s = core.distribution_stats(v, w)
         assert s["n_obs"] == 3 and s["sum_weights"] == pytest.approx(60.0)
 
+    def test_every_threshold_key_the_reporter_asks_for_is_produced(self):
+        """A5. The console reporter used to index share_above_0.008 and
+        share_above_0.01 as string literals, against keys the producer generated
+        from BURDEN_THRESHOLDS. Adding, removing or renumbering a threshold
+        raised a KeyError at print time — after the whole analysis had run.
+
+        Producer and reporter now both build the key with share_above_key(), so
+        this test only has to prove the two agree for EVERY declared threshold.
+        """
+        v = np.array([0.004, 0.008, 0.010, 0.020, 0.040])
+        s = core.distribution_stats(v, core.equal_weights(len(v)))
+        for t in core.BURDEN_THRESHOLDS:
+            key = core.share_above_key(t)
+            assert key in s, (
+                f"distribution_stats produced no {key!r} for threshold {t}; the "
+                "reporter would raise a KeyError on it")
+            assert s[key] == pytest.approx(
+                core.weighted_share_above(v, core.equal_weights(len(v)), t))
+        assert core.share_above_keys() == [core.share_above_key(t)
+                                           for t in core.BURDEN_THRESHOLDS]
+
+    def test_threshold_keys_survive_a_changed_threshold_set(self):
+        """The same agreement must hold for a threshold set that is NOT the
+        declared one, or the test above would only prove today's two constants
+        happen to line up."""
+        v = np.array([0.001, 0.005, 0.009, 0.05])
+        alt = (0.0025, 0.02, 0.1)
+        s = core.distribution_stats(v, core.equal_weights(len(v)), thresholds=alt)
+        for t in alt:
+            assert core.share_above_key(t) in s
+
 
 # =============================================================
 # 3 — BENCHMARK-TO-DEFINITION MAPPING

@@ -358,9 +358,75 @@ _TASK4 = tuple(
     ),
 )
 
+
+# ---------------------------------------------------------------
+# Task 5 — mechanical defects (A2, A3, A4, A5, A7)
+# ---------------------------------------------------------------
+_TASK5 = tuple(
+    LedgerEntry(
+        artefact=f"{t}/primary/01_sample_and_rr2_audit.csv",
+        columns=("raw_in_force_totals_status",),
+        change="added", task="5 (A4)",
+        reason=("says whether the raw in-force totals were measured or are "
+                "unavailable. They used to be -1 when unavailable — a sentinel in "
+                "an integer count column, and the same -1 that the attrition table "
+                "used to mean 'removed'."),
+    )
+    for t in _TREES
+) + tuple(
+    LedgerEntry(
+        artefact=f"{t}/primary/05_context_change_2023_2024.csv",
+        columns=("table_note",),
+        change="added", task="5 (A3)",
+        reason=("the context caveat was set on DataFrame.attrs, which to_csv does "
+                "not persist, so it never reached the written file. It is now a "
+                "column and survives."),
+    )
+    for t in _TREES
+) + tuple(
+    LedgerEntry(
+        artefact=f"{t}/primary/07_burden_band_comparison_2024.csv",
+        columns=("table_note",),
+        change="added", task="5 (A3)",
+        reason=("the 'descriptive, not tested' caveat was set on DataFrame.attrs "
+                "and lost on write. It is now a column."),
+    )
+    for t in _TREES
+) + tuple(
+    LedgerEntry(
+        artefact=f"{t}/diagnostics/sample_attrition_reconciliation.csv",
+        columns=("n_tracts", "n_policies",                       # removed
+                 "n_tracts_removed", "n_policies_removed",
+                 "n_tracts_remaining", "n_policies_remaining",
+                 "direction", "value_status"),
+        change="restructured", task="5 (A4)",
+        reason=("n_tracts and n_policies each carried three meanings at once: a "
+                "remaining count on stage rows, a NEGATIVE count meaning 'this "
+                "many were removed' on ACS-join rows, and -1 meaning 'unknown'. "
+                "Removal and remainder are now separate, always-non-negative "
+                "columns; direction says what a stage does; value_status "
+                "distinguishes measured from unavailable, so no sentinel number "
+                "is needed and unknown is pd.NA."),
+    )
+    for t in _TREES
+) + (
+    LedgerEntry(
+        artefact="output/tables/sq1/sq1_robustness_manifest.json",
+        columns=("/depends_on_primary/sha256/01_sample_and_rr2_audit.csv",),
+        change="modified", task="5 (A4)",
+        reason="digest of the audit table, which gained raw_in_force_totals_status.",
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
+        columns=("/input_hashes/output/tables/sq1/primary/01_sample_and_rr2_audit.csv",),
+        change="modified", task="5 (A4)",
+        reason="digest of the audit table, which gained raw_in_force_totals_status.",
+    ),
+)
+
 # Each commit appends its own entries. An entry is a licence to change the named
 # columns of the named artefact — never a blanket exemption for the file.
-LEDGER: tuple[LedgerEntry, ...] = _TASK2 + _TASK3 + _TASK4
+LEDGER: tuple[LedgerEntry, ...] = _TASK2 + _TASK3 + _TASK4 + _TASK5
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:

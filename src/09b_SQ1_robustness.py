@@ -242,6 +242,10 @@ OUT_R06 = "r06_robustness_summary.csv"
 
 REPORT_MODES = ("summary", "full", "debug")
 
+# Set from --allow-dirty before main() runs. A primary run refuses to start
+# on a dirty working tree unless this is True; the manifest records both.
+ALLOW_DIRTY: bool = False
+
 
 class _Tee:
     """Duplicate stdout to output/logs/sq1_robustness.log."""
@@ -1414,7 +1418,7 @@ def write_table(df: pd.DataFrame, directory: str, filename: str,
 def write_manifest(
     base_dir: str, primary: dict[str, object], inputs: dict[str, str],
     outputs: list[str], warnings: list[str], runtime_s: float,
-    df_summary: pd.DataFrame,
+    df_summary: pd.DataFrame, git: dict[str, object],
 ) -> str:
     path = os.path.join(base_dir, PATHS.robustness_manifest)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -1425,7 +1429,7 @@ def write_manifest(
         "executed_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "runtime_seconds": runtime_s,
         "environment": core.environment_info(),
-        "git": core.git_state(base_dir),
+        "git": git,
         # WHICH DENOMINATOR every estimate in this battery was built on. Checked
         # against the primary manifest's own block before any check runs, so a
         # battery can never be compared against a primary tree built on another
@@ -1515,6 +1519,8 @@ def main(report_mode: str = "summary") -> None:
     written: list[str] = []
     warnings: list[str] = []
 
+    git = core.require_clean_working_tree(base_dir, ALLOW_DIRTY, "09b_SQ1_robustness.py")
+
     primary = load_and_validate_primary(base_dir)
 
     df_fiar_by_year: dict[int, pd.DataFrame] = {}
@@ -1568,7 +1574,7 @@ def main(report_mode: str = "summary") -> None:
     inputs = {core.project_relative(p, base_dir): core.sha256_file(p)
               for p in input_paths if os.path.exists(p)}
     manifest_path = write_manifest(base_dir, primary, inputs, written, warnings,
-                                   time.time() - started, r06)
+                                   time.time() - started, r06, git)
 
     assert_primary_unchanged(primary)
 
@@ -1591,6 +1597,11 @@ if __name__ == "__main__":
                         help="which ACS median the FIAR denominator is. Must match the "
                              "basis the primary tree was produced on; the run refuses "
                              "to start otherwise.")
+    parser.add_argument("--allow-dirty", action="store_true",
+                        help="run even though the git working tree is dirty. The "
+                             "manifest records the flag and the dirty state; outputs "
+                             "from such a run correspond to no commit and must not be "
+                             "cited as reproducible from one.")
     args = parser.parse_args()
 
     # Resolved BEFORE the log is opened: the log path is basis-dependent.
@@ -1601,6 +1612,7 @@ if __name__ == "__main__":
     _orig = sys.stdout
     sys.stdout = _tee                                            # type: ignore[assignment]
     try:
+        globals()["ALLOW_DIRTY"] = bool(args.allow_dirty)
         main(args.report_mode)
     finally:
         sys.stdout = _orig

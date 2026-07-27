@@ -165,7 +165,65 @@ ADDED_COLUMNS: dict[str, frozenset[str]] = {
         frozenset({"benchmark_data_date", "benchmark_publication_year"}),
     "tables/sq1/primary/04_h1_summary_2024.csv":
         frozenset({"benchmark_year", "benchmark_data_date"}),
+    # Says whether the raw in-force totals were measured or are unavailable,
+    # replacing a -1 sentinel in an integer count column.
+    "tables/sq1/primary/01_sample_and_rr2_audit.csv":
+        frozenset({"raw_in_force_totals_status"}),
+    # The caveats that used to be set on DataFrame.attrs and were silently
+    # dropped by to_csv. They carry text only.
+    "tables/sq1/primary/05_context_change_2023_2024.csv": frozenset({"table_note"}),
+    "tables/sq1/primary/07_burden_band_comparison_2024.csv": frozenset({"table_note"}),
 }
+
+# Tables whose SHAPE changed after the freeze, with the mapping back to the frozen
+# schema. These are not exempted: the adapter reconstructs the frozen columns from
+# the new ones and the reconstruction is compared exactly, which proves the
+# restructure preserved every number rather than merely asserting it did.
+RESTRUCTURED_TABLES: tuple[str, ...] = (
+    "tables/sq1/diagnostics/sample_attrition_reconciliation.csv",
+)
+
+
+def to_frozen_attrition_schema(df: pd.DataFrame) -> pd.DataFrame:
+    """Rebuild the frozen attrition schema from the restructured one.
+
+    The frozen table packed three meanings into n_tracts / n_policies:
+
+      stage rows ("level")   the count REMAINING after the stage
+      ACS-join rows          a NEGATIVE count meaning "this many were removed",
+                             or 0 for the rescue row
+      unavailable            -1
+
+    The restructure split those into n_tracts_remaining / n_tracts_removed (both
+    non-negative), direction and value_status. That mapping is invertible, so the
+    old column can be reconstructed exactly — which is a stronger statement than
+    exempting the table would be.
+    """
+    def rebuild(remaining, removed, direction, status) -> int:
+        if direction == "level":
+            return -1 if status == "unavailable" else int(remaining)
+        if direction == "restored":
+            return 0
+        # "removed": the frozen table stored a stage remainder for the policy
+        # floor and a negative removal for the ACS join.
+        if not pd.isna(remaining):
+            return int(remaining)
+        if pd.isna(removed):
+            return -1
+        return -int(removed)
+
+    out = pd.DataFrame({
+        "year": df["year"],
+        "stage": df["stage"],
+        "n_tracts": [
+            rebuild(r.n_tracts_remaining, r.n_tracts_removed, r.direction, r.value_status)
+            for r in df.itertuples()],
+        "n_policies": [
+            rebuild(r.n_policies_remaining, r.n_policies_removed, r.direction, r.value_status)
+            for r in df.itertuples()],
+        "cause": df["cause"],
+    })
+    return out
 
 # Columns carrying a LITERATURE CONSTANT that a later commit corrected — the
 # citation for the CBO benchmark, not a measurement of this project's data.
@@ -324,9 +382,14 @@ def run_pipeline(root: str, scripts: tuple[str, ...]) -> None:
     # stdout defaults to cp1252 and the run dies on the encode, not on the data.
     env["PYTHONIOENCODING"] = "utf-8"
     for script in scripts:
+        # --allow-dirty is passed to every script that accepts it: the temp
+        # project root is not a git checkout, and a reproduction run of a frozen
+        # baseline is not a thesis artefact either way.
+        cmd = [sys.executable, os.path.join("src", script)]
+        if script.startswith(("09_", "09b_", "09c_", "09d_", "09e_")):
+            cmd.append("--allow-dirty")
         proc = subprocess.run(
-            [sys.executable, os.path.join("src", script)],
-            cwd=root, env=env, capture_output=True, text=True,
+            cmd, cwd=root, env=env, capture_output=True, text=True,
             encoding="utf-8", errors="replace",
         )
         if proc.returncode != 0:
@@ -635,6 +698,10 @@ class TestWindowModeReproducesBaseline:
     def test_table_reproduced_exactly(self, window_run: str, rel: str) -> None:
         expected = pd.read_csv(os.path.join(BASELINE_DIR, rel))
         actual = pd.read_csv(os.path.join(window_run, "output", rel))
+        if rel in RESTRUCTURED_TABLES:
+            # Compare through the inverse of the restructure, so every frozen
+            # number still has to be reproduced exactly.
+            actual = to_frozen_attrition_schema(actual)
         assert_frames_identical(
             expected, actual, rel,
             allow_extra_columns=ADDED_COLUMNS.get(rel, frozenset()),

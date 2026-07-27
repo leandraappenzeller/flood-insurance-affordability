@@ -178,6 +178,10 @@ LOG_PATH       = os.path.join("output", "logs", "sq1_income_basis_comparison.log
 
 REPORT_MODES = ("summary", "full")
 
+# Set from --allow-dirty before main() runs. The run refuses to start on a
+# dirty working tree unless this is True; the manifest records both.
+ALLOW_DIRTY: bool = False
+
 
 class _Tee:
     """Duplicate stdout to the run log."""
@@ -547,7 +551,8 @@ def assert_diagnostics_only(written: list[str]) -> None:
 
 
 def write_manifest(base_dir: str, inputs: dict[str, str], outputs: list[str],
-                   runtime_s: float, df: pd.DataFrame) -> str:
+                   runtime_s: float, df: pd.DataFrame,
+                   git: dict[str, object]) -> str:
     path = os.path.join(base_dir, OUT_MANIFEST)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     manifest = {
@@ -557,7 +562,7 @@ def write_manifest(base_dir: str, inputs: dict[str, str], outputs: list[str],
         "executed_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "runtime_seconds": runtime_s,
         "environment": core.environment_info(),
-        "git": core.git_state(base_dir),
+        "git": git,
         "inputs": [{"path": p, "sha256": h} for p, h in inputs.items()],
         "bases_compared": {
             "reference": REFERENCE_BASIS,
@@ -613,6 +618,9 @@ def main(report_mode: str = "summary") -> None:
 
     written: list[str] = []
 
+    git = core.require_clean_working_tree(
+        base_dir, ALLOW_DIRTY, "09e_income_basis_comparison.py")
+
     frames: dict[tuple[str, int], pd.DataFrame] = {}
     joined_by_year: dict[int, pd.DataFrame] = {}
     for year in YEARS:
@@ -635,7 +643,7 @@ def main(report_mode: str = "summary") -> None:
     inputs = {core.project_relative(p, base_dir): core.sha256_file(p)
               for p in input_paths if os.path.exists(p)}
     manifest_path = write_manifest(base_dir, inputs, written,
-                                   time.time() - started, df)
+                                   time.time() - started, df, git)
 
     report(df, df_excl, report_mode)
     print(f"\n{'-' * 78}\nOutputs\n{'-' * 78}")
@@ -651,6 +659,11 @@ if __name__ == "__main__":
     parser.add_argument("--report-mode", choices=REPORT_MODES, default="summary",
                         help="summary (default): the comparison and its guards. "
                              "full: adds every stored column.")
+    parser.add_argument("--allow-dirty", action="store_true",
+                        help="run even though the git working tree is dirty. The "
+                             "manifest records the flag and the dirty state; outputs "
+                             "from such a run correspond to no commit and must not be "
+                             "cited as reproducible from one.")
     args = parser.parse_args()
 
     _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -658,6 +671,7 @@ if __name__ == "__main__":
     _orig = sys.stdout
     sys.stdout = _tee                                        # type: ignore[assignment]
     try:
+        globals()["ALLOW_DIRTY"] = bool(args.allow_dirty)
         main(args.report_mode)
     finally:
         sys.stdout = _orig

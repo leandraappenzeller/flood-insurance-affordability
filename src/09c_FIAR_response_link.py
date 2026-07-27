@@ -60,6 +60,7 @@ import duckdb
 #     "07_ACSNFIPMatch" are not valid import identifiers. Both guard their
 #     module-level code, so this executes no analysis, prints nothing and
 #     writes nothing. ---
+import argparse
 import importlib.util as _importlib_util
 
 _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -722,11 +723,15 @@ def run_dose_response(proc_dir: str, verbose: bool = True) -> None:
 # MAIN
 # =============================================================
 
-def main() -> None:
+def main(allow_dirty: bool = False) -> None:
     """Build the FIAR x response link panel and write the gradient and
     association tables. Orchestration only."""
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(base_dir, PROCESSED_DATA_DIR)
+
+    # A7: outputs that correspond to no commit cannot support a reproducibility
+    # claim. Checked before any work is done.
+    _core.require_clean_working_tree(base_dir, allow_dirty, "09c_FIAR_response_link.py")
 
     print("Script started.")
     for year in (BASELINE_YEAR, OUTCOME_YEARS[1]):
@@ -740,4 +745,10 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    _parser = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
+    _parser.add_argument("--allow-dirty", action="store_true",
+                         help="run even though the git working tree is dirty. Outputs "
+                              "from such a run correspond to no commit and must not be "
+                              "cited as reproducible from one.")
+    _args = _parser.parse_args()
+    main(allow_dirty=_args.allow_dirty)
