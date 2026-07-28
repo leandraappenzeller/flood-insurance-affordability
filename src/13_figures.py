@@ -152,9 +152,12 @@ Figures:
 # =============================================================
 import sys
 import os
+import importlib.util
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config import YEARS, RAW_DATA_DIR, PROCESSED_DATA_DIR, OUTPUT_FIGURES_DIR, MIN_POLICIES_PER_TRACT
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from config import (YEARS, RAW_DATA_DIR, PROCESSED_DATA_DIR, OUTPUT_FIGURES_DIR,
+                    MIN_POLICIES_PER_TRACT, IN_FORCE_MODE)
 
 import numpy as np
 import pandas as pd
@@ -175,6 +178,63 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW_DIR  = os.path.join(BASE_DIR, RAW_DATA_DIR)
 FIG_DIR  = os.path.join(BASE_DIR, OUTPUT_FIGURES_DIR)
 os.makedirs(FIG_DIR, exist_ok=True)
+
+# --- the neutral provenance/reference layer. core_io knows about files, hashes,
+#     git, the console and the version-controlled reference tables, and nothing
+#     about SQ1, so importing it here does not make the figure script depend on
+#     an analysis stage. It is where the CPI-U annual averages are read from. ---
+import core_io
+
+# --- 07_ACSNFIPMatch, by file path, for ONE DEFINITION HELPER: the in-force
+#     predicate. Two figure cells below count raw NFIP records per tract, and
+#     every such query must ask the project's single definition of "in force in
+#     year Y" rather than spell the condition out. Both cells restated the
+#     superseded annual window until 2026-07-28, so the two figures counted
+#     policy TERMS while every table beside them counted policies in force. 07
+#     guards its module-level code, so this loads no data, runs no analysis,
+#     prints nothing and writes nothing. ---
+_SRC_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def _load_sibling(filename: str, alias: str):
+    """Import a numbered sibling module by file path (the repo convention: a
+    module name starting with a digit is not a valid import identifier)."""
+    spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC_DIR, filename))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)                                # type: ignore[union-attr]
+    return mod
+
+
+_MATCH = _load_sibling("07_ACSNFIPMatch.py", "_acsnfip_match_for_figures")
+
+
+def _in_force_sql(year: int, alias: str = "") -> str:
+    """07's in-force predicate for *year*, checked against config before use.
+
+    The condition itself is defined once, in 07_ACSNFIPMatch.in_force_predicate,
+    and is never written out here. This wrapper only ASSERTS that what came back
+    is the condition config.IN_FORCE_MODE declares: under "snapshot" it must name
+    the resolved snapshot date and must not carry the annual window's year-open
+    bound, and under "window" the reverse.
+
+    The check exists because the failure it catches is SILENT. A figure drawn
+    under one counting unit next to a table computed under another looks exactly
+    like a figure that agrees with its table.
+    """
+    predicate = _MATCH.in_force_predicate(year, alias=alias)
+    window_bound = f">= '{year}-01-01'"
+    if IN_FORCE_MODE == "snapshot":
+        required, forbidden = f"DATE '{_MATCH.in_force_snapshot_date(year)}'", window_bound
+    else:
+        required, forbidden = window_bound, "DATE '"
+    if required not in predicate or forbidden in predicate:
+        raise RuntimeError(
+            f"in-force predicate disagrees with config.IN_FORCE_MODE = "
+            f"{IN_FORCE_MODE!r}: expected it to contain {required!r} and not "
+            f"{forbidden!r}.\n    predicate: {predicate}\n"
+            f"  07_ACSNFIPMatch.in_force_predicate and config have diverged; this "
+            f"run would mix two counting units.")
+    return predicate
 
 # --- shared processed-data paths (hoisted so any figure below can use them) ---
 _PROC_DIR = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
@@ -503,8 +563,7 @@ for year in YEARS:
     _df  = _con.execute(f"""
         SELECT COUNT(*) AS n_policies
         FROM read_parquet('{_path_sql}')
-        WHERE policyEffectiveDate  <= '{year}-12-31'
-          AND policyTerminationDate >= '{year}-01-01'
+        WHERE {_in_force_sql(year)}
         GROUP BY censusTract
     """).df()
     _con.close()
@@ -5189,8 +5248,7 @@ for _pie_year in YEARS:
     _pc = _con.execute(f"""
         SELECT lpad(CAST(censusTract AS VARCHAR), 11, '0') AS fips11, COUNT(*) AS n_policies
         FROM read_parquet('{_nfip_sql}')
-        WHERE policyEffectiveDate  <= '{_pie_year}-12-31'
-          AND policyTerminationDate >= '{_pie_year}-01-01'
+        WHERE {_in_force_sql(_pie_year)}
         GROUP BY censusTract
     """).df()
     _con.close()

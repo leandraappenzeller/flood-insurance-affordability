@@ -349,8 +349,13 @@ class TestContentsCap:
     def _synthetic_parquet(self) -> str:
         df = pd.DataFrame([{
             "censusTract": "12086010200",
+            # One annual term spanning the 2023-12-31 snapshot: aggregate_year
+            # filters through 07_ACSNFIPMatch.in_force_predicate, which asks for
+            # term > the snapshot date and reads the cancellation date, so a
+            # term closing ON that date is out and the column must exist.
             "policyEffectiveDate": pd.Timestamp("2023-01-01"),
-            "policyTerminationDate": pd.Timestamp("2023-12-31"),
+            "policyTerminationDate": pd.Timestamp("2024-01-01"),
+            "cancellationDateOfFloodPolicy": pd.NaT,
             "totalBuildingInsuranceCoverage": 200_000,
             "totalContentsInsuranceCoverage": 150_000,
             "buildingDeductibleCode": "5",

@@ -122,6 +122,7 @@ from config import (
     RAW_DATA_DIR,
     PROCESSED_DATA_DIR,
     MIN_POLICIES_PER_TRACT,
+    IN_FORCE_MODE,
 )
 
 import numpy as np
@@ -132,6 +133,59 @@ import duckdb
 # console and nothing about SQ1, so importing it here does not make SQ2 depend on
 # SQ1 (see the layering rule in core_io's docstring).
 import core_io
+
+# --- 07_ACSNFIPMatch, by file path, for ONE DEFINITION HELPER: the in-force
+#     predicate. This script aggregates raw NFIP records itself, and every such
+#     query must ask the project's single definition of "in force in year Y"
+#     rather than spell the condition out. It read tract files built under the
+#     snapshot definition while filtering its own records under the superseded
+#     annual window until 2026-07-28, which is what a second copy of a definition
+#     costs. 07 guards its module-level code, so this loads no data, runs no
+#     analysis, prints nothing and writes nothing. ---
+_SRC_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def _load_sibling(filename: str, alias: str):
+    """Import a numbered sibling module by file path (the repo convention: a
+    module name starting with a digit is not a valid import identifier)."""
+    spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC_DIR, filename))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)                                # type: ignore[union-attr]
+    return mod
+
+
+_MATCH = _load_sibling("07_ACSNFIPMatch.py", "_acsnfip_match_for_sq2_indicators")
+
+
+def _in_force_sql(year: int, alias: str = "") -> str:
+    """07's in-force predicate for *year*, checked against config before use.
+
+    The condition itself is defined once, in 07_ACSNFIPMatch.in_force_predicate,
+    and is never written out here. This wrapper only ASSERTS that what came back
+    is the condition config.IN_FORCE_MODE declares: under "snapshot" it must name
+    the resolved snapshot date and must not carry the annual window's year-open
+    bound, and under "window" the reverse.
+
+    The check exists because the failure it catches is SILENT. This script's own
+    aggregates feed indicators that are compared against 07's tract panel; a
+    predicate that drifted back to the window would count policy TERMS on one
+    side and policies in force on the other, and nothing in the numbers would
+    look wrong.
+    """
+    predicate = _MATCH.in_force_predicate(year, alias=alias)
+    window_bound = f">= '{year}-01-01'"
+    if IN_FORCE_MODE == "snapshot":
+        required, forbidden = f"DATE '{_MATCH.in_force_snapshot_date(year)}'", window_bound
+    else:
+        required, forbidden = window_bound, "DATE '"
+    if required not in predicate or forbidden in predicate:
+        raise RuntimeError(
+            f"in-force predicate disagrees with config.IN_FORCE_MODE = "
+            f"{IN_FORCE_MODE!r}: expected it to contain {required!r} and not "
+            f"{forbidden!r}.\n    predicate: {predicate}\n"
+            f"  07_ACSNFIPMatch.in_force_predicate and config have diverged; this "
+            f"run would mix two counting units.")
+    return predicate
 
 # =============================================================
 # TOP-OF-FILE CONFIGURATION  (brief §2; all logged to the run header
@@ -651,9 +705,12 @@ def aggregate_year(
     aggregate to census-tract level, emitting the extensive counts and the
     coverage/deductible SUMS that the ratio-of-sums roll-up needs.
 
-    A policy is in force in year Y iff
-        policyEffectiveDate <= 'Y-12-31' AND policyTerminationDate >= 'Y-01-01'
-    (same condition as 00_nfip_data_load.py / 07_ACSNFIPMatch.py).
+    "In force in year Y" is defined by 07_ACSNFIPMatch.in_force_predicate and by
+    nothing here — a point-in-time snapshot under config.IN_FORCE_MODE =
+    "snapshot", asked for through _in_force_sql() so a divergence from config
+    raises instead of quietly counting a different unit. See that function in 07
+    for the two modes and for why the superseded annual-window mode counts policy
+    TERMS rather than policies.
 
     Deductible means use non-null-code counts as their denominators (n_ded_b,
     n_ded_c) so a NULL deductible code is ignored, never mapped to a value (V9).
@@ -681,8 +738,7 @@ def aggregate_year(
         SUM({ded_b} + CASE WHEN {has_c} THEN COALESCE({ded_c}, 0) ELSE 0 END) AS ded_k_sum,
         {year}                                                           AS year
     FROM nfip
-    WHERE policyEffectiveDate  <= '{year}-12-31'
-      AND policyTerminationDate >= '{year}-01-01'
+    WHERE {_in_force_sql(year)}
     GROUP BY censusTract
     -- Deterministic row order: DuckDB's parallel GROUP BY is order-nondeterministic, and
     -- that order feeds the fractional crosswalk allocation, whose float summation is
@@ -1167,8 +1223,9 @@ def deductible_distribution(con: duckdb.DuckDBPyConnection, nfip_path: str) -> p
 
     rows = []
     for year in (Y0, Y1):
-        base_where = (f"policyEffectiveDate <= '{year}-12-31' "
-                      f"AND policyTerminationDate >= '{year}-01-01' {state_clause}")
+        # In-force from 07's single definition; the state clause is this query's
+        # own restriction and is appended to it, never folded into it.
+        base_where = f"{_in_force_sql(year)} {state_clause}"
         # building: value distribution over all policies with a non-null code
         for variant, expr, extra in [
             ("building", ded_b, "AND (" + ded_b + ") IS NOT NULL"),

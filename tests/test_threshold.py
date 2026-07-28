@@ -863,8 +863,12 @@ class TestAggregateOutcomeYear:
         assert row["mean_deductible_combined"] == pytest.approx(5_000.0 / 3)
 
     def test_out_of_force_policy_excluded(self, tmp_path: Any) -> None:
-        """A policy that terminated before the analysis year's window starts
-        must not be counted (same in-force rule as 07_fiar.py)."""
+        """A policy whose term ended long before the analysis year must not be
+        counted. The rule is 07_ACSNFIPMatch.in_force_predicate, which
+        aggregate_outcome_year asks for rather than restating: under
+        config.IN_FORCE_MODE = "snapshot" the 2021 term is not in force at
+        2023-12-31, and it was not in force during 2023 under the superseded
+        annual window either, so this test asserts the same thing in both."""
         policies = [
             make_policy(censusTract="12086010200"),
             make_policy(

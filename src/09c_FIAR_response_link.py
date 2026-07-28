@@ -45,7 +45,7 @@ WHY THE TWO CSVs SIT IN data/processed/
 ---------------------------------------
 They are RESULTS and belong under output/tables/sq1/response/. They are not
 moved, because 13_figures.py reads fiar_response_gradient.csv from
-data/processed/ by a fixed absolute path (13_figures.py:5523) and that file is
+data/processed/ by a fixed absolute path (13_figures.py:5590) and that file is
 out of scope. Moving the CSV without moving the reader would break the figures
 silently — the figure is skipped when the CSV is absent. See the
 TODO(author decision) at GRADIENT_FILENAME.
@@ -60,9 +60,11 @@ RUN ORDER
 THIS FILE MAY NEVER
 -------------------
   * rebuild a sample, or call 07's matcher, or aggregate a year of raw NFIP
-    records into a new tract universe. It imports 07 for exactly two LABEL
-    helpers — in_force_snapshot_date and counting_unit_label — so that its
-    manifest can record what one counted record is without restating it;
+    records into a new tract universe. It imports 07 for three DEFINITION
+    helpers — in_force_predicate, in_force_snapshot_date and
+    counting_unit_label — so that its outcome aggregate asks the one in-force
+    definition rather than restating it, and its manifest can record what one
+    counted record is without restating that either;
   * run on a basis other than ANALYSIS_INCOME_BASIS (asserted);
   * produce artefacts that correspond to no commit without --allow-dirty.
 """
@@ -101,16 +103,20 @@ import core_io
 import core_stats
 import sq1_core as _core
 
-# --- 07_ACSNFIPMatch, by file path, for TWO LABEL HELPERS AND NOTHING ELSE:
-#     in_force_snapshot_date() and counting_unit_label(). The manifest has to say
-#     what one counted record IS, and n_policies keeps its name across the
-#     counting-unit correction, so a manifest without that block cannot tell a
-#     reader whether its counts are policies in force or policy terms. Reading
-#     the two labels from 07 is the only way to record them that cannot drift;
-#     restating them here would put a second definition of the counting unit in
-#     the repository. 07 guards its module-level code, so this executes no
-#     analysis, prints nothing and writes nothing — and this file still builds no
-#     sample of its own (see THIS FILE MAY NEVER, above). ---
+# --- 07_ACSNFIPMatch, by file path, for THREE DEFINITION HELPERS AND NOTHING
+#     ELSE: in_force_predicate(), in_force_snapshot_date() and
+#     counting_unit_label(). The predicate is the project's single SQL definition
+#     of "in force in year Y"; this file's outcome aggregate asks for it instead
+#     of spelling the condition out, because a second copy of the condition is
+#     how this file came to select policy TERMS under the annual window while
+#     reading tract files built on the snapshot. The manifest has to say what one
+#     counted record IS, and n_policies keeps its name across the counting-unit
+#     correction, so a manifest without that block cannot tell a reader whether
+#     its counts are policies in force or policy terms. Reading all three from 07
+#     is the only way to record them that cannot drift. 07 guards its
+#     module-level code, so this executes no analysis, prints nothing and writes
+#     nothing — and this file still builds no sample of its own (see THIS FILE
+#     MAY NEVER, above). ---
 _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -123,6 +129,37 @@ def _load_sibling(filename: str, alias: str):
 
 
 _MATCH = _load_sibling("07_ACSNFIPMatch.py", "_acsnfip_match")
+
+
+def _in_force_sql(year: int, alias: str = "") -> str:
+    """07's in-force predicate for *year*, checked against config before use.
+
+    The condition itself is defined once, in 07_ACSNFIPMatch.in_force_predicate,
+    and is never written out here. This wrapper only ASSERTS that what came back
+    is the condition config.IN_FORCE_MODE declares: under "snapshot" it must name
+    the resolved snapshot date and must not carry the annual window's year-open
+    bound, and under "window" the reverse.
+
+    The check exists because the failure it catches is SILENT. This file reads
+    tract files that 07 built under the snapshot definition; a predicate that
+    drifted back to the window would select policy TERMS on one side of the join
+    and policies in force on the other, and nothing in the numbers would look
+    wrong. That is exactly what this file did until 2026-07-28.
+    """
+    predicate = _MATCH.in_force_predicate(year, alias=alias)
+    window_bound = f">= '{year}-01-01'"
+    if IN_FORCE_MODE == "snapshot":
+        required, forbidden = f"DATE '{_MATCH.in_force_snapshot_date(year)}'", window_bound
+    else:
+        required, forbidden = window_bound, "DATE '"
+    if required not in predicate or forbidden in predicate:
+        raise RuntimeError(
+            f"in-force predicate disagrees with config.IN_FORCE_MODE = "
+            f"{IN_FORCE_MODE!r}: expected it to contain {required!r} and not "
+            f"{forbidden!r}.\n    predicate: {predicate}\n"
+            f"  07_ACSNFIPMatch.in_force_predicate and config have diverged; this "
+            f"run would mix two counting units.")
+    return predicate
 
 # The canonical weighted-quantile implementation, shared with 09 and 09b. Equal
 # tract weighting is the same function called with unit weights; the dose-response
@@ -245,7 +282,7 @@ NFIP_ANALYSIS_FILENAME = "nfip_sfh_analysis.parquet"          # from 03_nfip_fil
 # TODO(author decision): these two are RESULTS and belong under
 # output/tables/sq1/response/, not in the intermediate directory, where a reader
 # cannot tell them from an input. They are not moved because 13_figures.py reads
-# the gradient CSV from data/processed/ by fixed path (13_figures.py:5523) and is
+# the gradient CSV from data/processed/ by fixed path (13_figures.py:5590) and is
 # out of scope for the pass that added this manifest. Moving them means moving
 # that read, plus run_sq1.py:137-138 and tests/capture_sq1_baseline.py:82-83, in
 # one commit. Until then their location is documented rather than silent.
@@ -467,8 +504,10 @@ def aggregate_year_outcomes(
 ) -> pd.DataFrame:
     """
     Per-census-tract in-force aggregate for *year*, using the SAME in-force filter as
-    07_ACSNFIPMatch.py::aggregate_year() (policyEffectiveDate <= 'Y-12-31' AND
-    policyTerminationDate >= 'Y-01-01'). Emits the components every outcome needs,
+    07_ACSNFIPMatch.py::aggregate_year(), because it asks the same function for it:
+    07_ACSNFIPMatch.in_force_predicate, the project's single definition of "in force
+    in year Y" (a point-in-time snapshot under config.IN_FORCE_MODE = "snapshot").
+    The condition is not restated here. Emits the components every outcome needs,
     each defined identically to 10_SQ2_threshold.py's outcome assembly / 08:
 
       n_policies      COUNT(*)                                        -> CER
@@ -488,8 +527,7 @@ def aggregate_year_outcomes(
         AVG({ded_case})                                               AS mean_deductible,
         AVG(CASE WHEN totalContentsInsuranceCoverage > 0 THEN 1.0 ELSE 0.0 END) AS share_contents
     FROM read_parquet('{nfip_path}')
-    WHERE policyEffectiveDate  <= '{year}-12-31'
-      AND policyTerminationDate >= '{year}-01-01'
+    WHERE {_in_force_sql(year)}
     GROUP BY censusTract
     """
     df = con.execute(query).df()

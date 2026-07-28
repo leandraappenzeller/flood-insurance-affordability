@@ -71,12 +71,22 @@ def make_policy(**kwargs: Any) -> dict[str, Any]:
     """
     Return a dict representing one valid owner-occupied SFH policy
     in force during 2023. Override any field via keyword arguments.
+
+    The term runs 2023-01-01 -> 2024-01-01: one annual term, the way a real
+    record with policyTermIndicator = 1 sits in the data. It used to end on
+    2023-12-31, which was in force under the SUPERSEDED annual window but NOT at
+    the 2023-12-31 snapshot, because "in force on date d" is
+    policyTerminationDate > d — a policy whose term closes on d has ended. The
+    counting unit is a point-in-time snapshot (config.IN_FORCE_MODE), so a
+    fixture policy that is meant to be counted has to survive past the date it
+    is counted on. It remains in force under the window too, so tests that run
+    in window mode are unaffected.
     """
     base: dict[str, Any] = {
         "id":                                       "policy_001",
         "occupancyType":                            11,
         "policyEffectiveDate":                      pd.Timestamp("2023-01-01"),
-        "policyTerminationDate":                    pd.Timestamp("2023-12-31"),
+        "policyTerminationDate":                    pd.Timestamp("2024-01-01"),
         "censusTract":                              "12086010200",
         "nfipRatedCommunityNumber":                 "120176",
         "policyCost":                               1_500.0,

@@ -52,13 +52,17 @@ _spec.loader.exec_module(fr)
 
 _Y0, _Y1 = fr.OUTCOME_YEARS  # (2023, 2024) by config
 
-# In-force windows: a policy is in force in year Y iff eff <= Y-12-31 AND term >=
-# Y-01-01 (the filter aggregate_year_outcomes uses). These two windows put a policy
-# in exactly one of the two analysis years.
+# In-force terms. The filter aggregate_year_outcomes uses is
+# 07_ACSNFIPMatch.in_force_predicate — under config.IN_FORCE_MODE = "snapshot", a
+# policy is in force in year Y iff it is in force on Y-12-31: eff <= Y-12-31,
+# term > Y-12-31, and not already cancelled on that date. Each term below is one
+# annual term ending on 1 January of the following year, so it spans its own
+# year's snapshot and no other, and the fixture still puts a policy in exactly
+# one of the two analysis years.
 _Y0_ONLY = dict(policyEffectiveDate=pd.Timestamp(f"{_Y0}-01-01"),
-                policyTerminationDate=pd.Timestamp(f"{_Y0}-12-31"))
+                policyTerminationDate=pd.Timestamp(f"{_Y0 + 1}-01-01"))
 _Y1_ONLY = dict(policyEffectiveDate=pd.Timestamp(f"{_Y1}-01-01"),
-                policyTerminationDate=pd.Timestamp(f"{_Y1}-12-31"))
+                policyTerminationDate=pd.Timestamp(f"{_Y1 + 1}-01-01"))
 
 
 def _policy(tract: str, window: dict, building: float, contents: float, ded_code: str) -> dict:
@@ -68,6 +72,10 @@ def _policy(tract: str, window: dict, building: float, contents: float, ded_code
         "totalBuildingInsuranceCoverage": building,
         "totalContentsInsuranceCoverage": contents,
         "buildingDeductibleCode": ded_code,
+        # The snapshot predicate reads the cancellation date, so the column has
+        # to exist: a frame without it is one DuckDB cannot bind, and one the
+        # real pipeline can no longer produce. NaT = never cancelled.
+        "cancellationDateOfFloodPolicy": pd.NaT,
         **window,
     }
 

@@ -128,12 +128,13 @@ import sys
 import os
 import math
 import functools
+import importlib.util
 import time
 from typing import List, Tuple, Optional, Union, Any
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from config import PROCESSED_DATA_DIR, OUTPUT_FIGURES_DIR
+from config import PROCESSED_DATA_DIR, OUTPUT_FIGURES_DIR, IN_FORCE_MODE
 
 import numpy as np
 import pandas as pd
@@ -142,6 +143,58 @@ import duckdb
 # The neutral provenance layer. core_io knows about files, hashes, git and the
 # console and nothing about SQ1, so importing it does not make SQ2 depend on SQ1.
 import core_io
+
+# --- 07_ACSNFIPMatch, by file path, for ONE DEFINITION HELPER: the in-force
+#     predicate. Step B aggregates raw NFIP records itself, and every such query
+#     must ask the project's single definition of "in force in year Y" rather
+#     than spell the condition out. This file read 07's tract panel — built under
+#     the snapshot definition — while filtering its own outcome records under the
+#     superseded annual window until 2026-07-28, which is what a second copy of a
+#     definition costs. 07 guards its module-level code, so this loads no data,
+#     runs no analysis, prints nothing and writes nothing. ---
+_SRC_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def _load_sibling(filename: str, alias: str):
+    """Import a numbered sibling module by file path (the repo convention: a
+    module name starting with a digit is not a valid import identifier)."""
+    spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC_DIR, filename))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)                                # type: ignore[union-attr]
+    return mod
+
+
+_MATCH = _load_sibling("07_ACSNFIPMatch.py", "_acsnfip_match_for_sq2_threshold")
+
+
+def _in_force_sql(year: int, alias: str = "") -> str:
+    """07's in-force predicate for *year*, checked against config before use.
+
+    The condition itself is defined once, in 07_ACSNFIPMatch.in_force_predicate,
+    and is never written out here. This wrapper only ASSERTS that what came back
+    is the condition config.IN_FORCE_MODE declares: under "snapshot" it must name
+    the resolved snapshot date and must not carry the annual window's year-open
+    bound, and under "window" the reverse.
+
+    The check exists because the failure it catches is SILENT. Step B's outcome
+    aggregates are joined to 07's fiar_tract panel; a predicate that drifted back
+    to the window would count policy TERMS on one side of that join and policies
+    in force on the other, and nothing in the numbers would look wrong.
+    """
+    predicate = _MATCH.in_force_predicate(year, alias=alias)
+    window_bound = f">= '{year}-01-01'"
+    if IN_FORCE_MODE == "snapshot":
+        required, forbidden = f"DATE '{_MATCH.in_force_snapshot_date(year)}'", window_bound
+    else:
+        required, forbidden = window_bound, "DATE '"
+    if required not in predicate or forbidden in predicate:
+        raise RuntimeError(
+            f"in-force predicate disagrees with config.IN_FORCE_MODE = "
+            f"{IN_FORCE_MODE!r}: expected it to contain {required!r} and not "
+            f"{forbidden!r}.\n    predicate: {predicate}\n"
+            f"  07_ACSNFIPMatch.in_force_predicate and config have diverged; this "
+            f"run would mix two counting units.")
+    return predicate
 
 ANALYSIS_NAME: str = ("SQ2 primary H3 — Hansen threshold in the FIAR burden "
                       "distribution, own thresholds for CER / CDI / DII")
@@ -1676,8 +1729,13 @@ def aggregate_outcome_year(
 ) -> pd.DataFrame:
     """
     Step B: tract-level coverage/deductible/(SFHA/pre-FIRM) aggregates for
-    *year*, using the SAME in-force filter as 07_fiar.py's aggregate_year()
-    (policyEffectiveDate <= 'Y-12-31' AND policyTerminationDate >= 'Y-01-01').
+    *year*, using the SAME in-force filter as 07_ACSNFIPMatch.py's
+    aggregate_year(), because it asks the same function for it:
+    07_ACSNFIPMatch.in_force_predicate, the project's single definition of "in
+    force in year Y" (a point-in-time snapshot under config.IN_FORCE_MODE =
+    "snapshot"), reached through _in_force_sql() so a divergence from config
+    raises instead of quietly counting a different unit. The condition is not
+    restated here.
 
     Coverage is measured two ways. The HEADLINE mean_coverage is per-policy
     TOTAL coverage = totalBuildingInsuranceCoverage + contents (NULL contents
@@ -1774,8 +1832,7 @@ def aggregate_outcome_year(
         -- coverage, for the CTU margin (CTU = share_contents_y0 - share_contents_y1).
         AVG(CASE WHEN totalContentsInsuranceCoverage > 0 THEN 1.0 ELSE 0.0 END) AS share_contents{extra_cols_sql}
     FROM read_parquet('{nfip_path_sql}')
-    WHERE policyEffectiveDate  <= '{year}-12-31'
-      AND policyTerminationDate >= '{year}-01-01'
+    WHERE {_in_force_sql(year)}
     GROUP BY censusTract
     """
     df = con.execute(query).df()
