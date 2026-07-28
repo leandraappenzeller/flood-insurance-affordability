@@ -2151,6 +2151,7 @@ def write_manifest(
     base_dir: str, primary: dict[str, object], inputs: dict[str, str],
     outputs: list[str], warnings: list[str], runtime_s: float,
     df_summary: pd.DataFrame, git: dict[str, object], r08: pd.DataFrame,
+    input_paths_abs: list[str],
 ) -> str:
     path = os.path.join(base_dir, PATHS.robustness_manifest)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -2203,6 +2204,7 @@ def write_manifest(
                 "mismatch aborts the run"),
             "defined_in": "07_ACSNFIPMatch.in_force_predicate",
         },
+        "provenance": core.provenance_block(list(input_paths_abs), base_dir),
         "fiar_definitions": core.fiar_formulas(BASIS),
         "weighting_definitions": core.WEIGHTING_INTERPRETATION,
         # Checks whose specification is NOT settled. ROB7 is deliberately ABSENT
@@ -2359,7 +2361,8 @@ def main(report_mode: str = "summary") -> None:
     inputs = {core.project_relative(p, base_dir): core.sha256_file(p)
               for p in input_paths if os.path.exists(p)}
     manifest_path = write_manifest(base_dir, primary, inputs, written, warnings,
-                                   time.time() - started, r06, git, r08)
+                                   time.time() - started, r06, git, r08,
+                                   input_paths)
 
     assert_primary_unchanged(primary)
 

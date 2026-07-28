@@ -231,6 +231,19 @@ LOG_PATH          = os.path.join("output", "logs", "sq1_choi_appendix.log")
 PRIMARY_MANIFEST_PATH = os.path.join(SQ1_TABLE_ROOT, "sq1_primary_manifest.json")
 
 
+def _counting_unit_from_primary_manifest(base_dir: str) -> dict[str, object]:
+    """The counting-unit block 09 recorded, echoed into the appendix manifest."""
+    path = os.path.join(base_dir, PRIMARY_MANIFEST_PATH)
+    if not os.path.exists(path):
+        return {"status": "unavailable", "reason": f"{PRIMARY_MANIFEST_PATH} absent"}
+    with open(path, encoding="utf-8") as fh:
+        block = json.load(fh).get("counting_unit")
+    if not isinstance(block, dict):
+        return {"status": "unavailable",
+                "reason": "the primary manifest records no counting_unit block"}
+    return {**block, "read_from": PRIMARY_MANIFEST_PATH.replace(os.sep, "/")}
+
+
 def set_basis_from_primary_manifest(base_dir: str) -> core.BasisSpec:
     """Resolve the income basis of the primary run this appendix reads."""
     global BASIS
@@ -1265,6 +1278,7 @@ def write_manifest(
     df_bench: pd.DataFrame,
     conclusion: dict[str, object],
     git: dict[str, object],
+    input_paths_abs: list[str],
 ) -> dict[str, object]:
     """Reproducibility manifest for the APPENDIX run. Every path is
     project-relative; no absolute user path is ever embedded."""
@@ -1282,6 +1296,14 @@ def write_manifest(
         "environment": core.environment_info(),
         "git": git,
         "input_hashes": input_hashes,
+        "provenance": core.provenance_block(list(input_paths_abs), base_dir),
+        # What ONE counted record is, read back from the PRIMARY manifest rather
+        # than from 07: this file may never import 07's matcher (see
+        # tests/test_sq1_appendix.py), and 09 wrote that block from 07's own
+        # helpers, so this is the same facts one step removed. A manifest without
+        # it cannot tell a reader whether its counts are policies in force or
+        # policy terms, because n_policies keeps its name under both.
+        "counting_unit": _counting_unit_from_primary_manifest(base_dir),
         "years": {"primary_appendix_year": PRIMARY_YEAR, "context_year": CONTEXT_YEAR},
         "measure": {
             "fiar_formula": core.fiar_formula(core.FIAR_DEF_CHOI, BASIS),
@@ -1385,10 +1407,12 @@ def main(report_mode: str = "summary") -> None:
     # ---- load and validate ---------------------------------------------
     df_by_year: dict[int, pd.DataFrame] = {}
     input_hashes: dict[str, str] = {}
+    input_paths_abs: list[str] = []
     for year in YEARS:
         df_by_year[year] = load_tract_year(proc_dir, year, validation)
         assert_identical_samples(df_by_year[year], year, validation)
         tract_path = os.path.join(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=year))
+        input_paths_abs.append(tract_path)
         input_hashes[core.project_relative(tract_path, base_dir)] = \
             core.sha256_file(tract_path)
 
@@ -1425,7 +1449,8 @@ def main(report_mode: str = "summary") -> None:
     write_table(df_summary, appendix_dir, OUT_A05, written, base_dir)
 
     manifest = write_manifest(base_dir, input_hashes, written, warnings, validation,
-                              time.time() - started, df_bench, conclusion, git)
+                              time.time() - started, df_bench, conclusion, git,
+                              input_paths_abs)
     written.append(core.project_relative(
         os.path.join(base_dir, APPENDIX_MANIFEST), base_dir))
 

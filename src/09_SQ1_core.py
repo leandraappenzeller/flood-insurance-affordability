@@ -43,11 +43,13 @@ difference.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import platform
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
+from datetime import datetime, timezone
 
 import numpy as np
 import pandas as pd
@@ -1350,6 +1352,87 @@ def git_state(base_dir: str) -> dict[str, object]:
         "commit": commit,
         "branch": branch,
         "working_tree_dirty": None if status is None else bool(status.strip()),
+    }
+
+
+ENVIRONMENT_FILES: tuple[str, ...] = ("environment.yml", "requirements.lock.txt")
+PROVENANCE_FILE: str = os.path.join("data", "provenance.json")
+
+
+def file_provenance(path: str, base_dir: str) -> dict[str, object]:
+    """Everything recordable about one input file WITHOUT reading its contents
+    twice: project-relative path, SHA-256, size and modification time.
+
+    Size and mtime are not redundant beside the digest. A digest says two files
+    are the same; a size and an mtime say WHICH file was on disk at run time, so
+    a reader chasing a changed digest can tell a re-downloaded input apart from a
+    re-derived one.
+    """
+    rel = project_relative(path, base_dir)
+    if not os.path.exists(path):
+        return {"path": rel, "status": "absent"}
+    st = os.stat(path)
+    return {
+        "path": rel,
+        "sha256": sha256_file(path),
+        "size_bytes": int(st.st_size),
+        "modified_utc": datetime.fromtimestamp(
+            st.st_mtime, tz=timezone.utc).isoformat(timespec="seconds"),
+        "status": "read",
+    }
+
+
+def provenance_block(input_paths: Sequence[str], base_dir: str) -> dict[str, object]:
+    """The `provenance` block every SQ1 manifest carries.
+
+    Three things, and the third is the honest one:
+
+      inputs       one record per input file ACTUALLY read by this run
+      environment  the pinned environment files and their digests, so a manifest
+                   identifies the package versions its numbers were produced with
+      upstream     data/provenance.json if it exists, embedded verbatim
+
+    UPSTREAM ACQUISITION FACTS ARE NOT RECORDED ANYWHERE YET. The OpenFEMA
+    download date and dataset version, the ACS API call date, and the Census
+    crosswalk file date are established by 00 and 04, neither of which writes
+    them down. This block says so explicitly rather than leaving the absence to
+    be inferred, because a provenance block that is silent about what it does not
+    know reads as though it knows everything.
+    """
+    env: list[dict[str, object]] = []
+    for name in ENVIRONMENT_FILES:
+        rec = file_provenance(os.path.join(base_dir, name), base_dir)
+        if rec.get("status") == "absent":
+            rec["note"] = ("not captured; run scripts/capture_environment.py so the "
+                           "manifest can identify the package versions used")
+        env.append(rec)
+
+    upstream_path = os.path.join(base_dir, PROVENANCE_FILE)
+    if os.path.exists(upstream_path):
+        with open(upstream_path, encoding="utf-8") as fh:
+            upstream: object = json.load(fh)
+    else:
+        upstream = {
+            "status": "absent",
+            "path": PROVENANCE_FILE.replace(os.sep, "/"),
+            "unrecorded_acquisition_facts": [
+                "the OpenFEMA NFIP download date and dataset version (established "
+                "by 00_nfip_data_load.py, not written down)",
+                "the ACS API call date (established by 04_acs_data_load.py, not "
+                "written down)",
+                "the Census 2020<->2010 tract relationship file's date and download "
+                "source (a manual download)",
+            ],
+            "note": ("capturing these is a change to 00 and 04, which are outside "
+                     "the scope of the SQ1 pass that added this block. Until then "
+                     "this manifest can identify the FILES its numbers came from, "
+                     "by digest, but not WHEN those files were obtained."),
+        }
+
+    return {
+        "inputs": [file_provenance(p, base_dir) for p in input_paths],
+        "environment_files": env,
+        "upstream_acquisition": upstream,
     }
 
 

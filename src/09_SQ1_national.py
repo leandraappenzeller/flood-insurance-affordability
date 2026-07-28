@@ -1707,6 +1707,7 @@ def write_manifest(
     df_band: pd.DataFrame,
     stale_log: list[dict[str, str]],
     git: dict[str, object],
+    input_paths_abs: list[str],
 ) -> dict[str, object]:
     """Reproducibility manifest for the PRIMARY run. Contains no absolute user
     paths: every path is project-relative."""
@@ -1724,6 +1725,7 @@ def write_manifest(
         "environment": core.environment_info(),
         "git": git,
         "inputs": [{"path": p, "sha256": h} for p, h in inputs.items()],
+        "provenance": core.provenance_block(list(input_paths_abs), base_dir),
         "years": {"primary_h1_year": PRIMARY_YEAR, "context_year": CONTEXT_YEAR},
         # WHICH DENOMINATOR this run used. Recorded because the FIAR numerator
         # and the aggregation are identical across bases: without this block, two
@@ -2087,7 +2089,7 @@ def main(report_mode: str = "summary") -> None:
     }
     manifest = write_manifest(base_dir, input_hashes, written, warnings,
                               time.time() - started, df_bench, df_audit, df_band,
-                              stale_log, git)
+                              stale_log, git, input_paths)
 
     # ---- report -------------------------------------------------------
     report_header()

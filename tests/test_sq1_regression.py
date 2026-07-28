@@ -618,10 +618,43 @@ _TASK9 = tuple(
     ),
 )
 
+
+# ---------------------------------------------------------------
+# Task 10 — reproducibility infrastructure (D9)
+# ---------------------------------------------------------------
+_ALL_MANIFESTS = (_MANIFESTS_PRIMARY + _MANIFESTS_ROBUST
+                  + ("output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",))
+
+_TASK10 = tuple(
+    LedgerEntry(
+        artefact=m,
+        columns=("/provenance/*",),
+        change="added", task="10 (D9)",
+        reason=("per-input path, SHA-256, size and modification time; the pinned "
+                "environment files and their digests; and either data/provenance.json "
+                "or, as now, an explicit list of the upstream acquisition facts that "
+                "are STILL UNRECORDED. The subtree is licensed as a whole because "
+                "its inputs[] entries carry a modification time, which legitimately "
+                "changes whenever the chain regenerates its own inputs."),
+    )
+    for m in _ALL_MANIFESTS
+) + (
+    LedgerEntry(
+        artefact="output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
+        columns=("/counting_unit/*",),
+        change="added", task="10 (D9)",
+        reason=("the appendix manifest was the one that recorded no counting unit. "
+                "n_policies keeps its name across the counting-unit correction, so a "
+                "manifest without this block cannot tell a reader whether its counts "
+                "are policies in force or policy terms. It is echoed from 09's "
+                "manifest rather than read from 07, which this file may never import."),
+    ),
+)
+
 # Each commit appends its own entries. An entry is a licence to change the named
 # columns of the named artefact — never a blanket exemption for the file.
 LEDGER: tuple[LedgerEntry, ...] = (
-    _TASK2 + _TASK3 + _TASK4 + _TASK5 + _TASK6 + _TASK7 + _TASK9)
+    _TASK2 + _TASK3 + _TASK4 + _TASK5 + _TASK6 + _TASK7 + _TASK9 + _TASK10)
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:

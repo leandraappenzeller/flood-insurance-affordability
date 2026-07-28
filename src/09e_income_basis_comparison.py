@@ -119,7 +119,13 @@ from datetime import datetime, timezone
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from config import YEARS, PROCESSED_DATA_DIR
+from config import (
+    YEARS,
+    PROCESSED_DATA_DIR,
+    IN_FORCE_MODE,
+    IN_FORCE_SNAPSHOT_MONTH_DAY,
+    EXCLUDE_CANCELLED_AT_SNAPSHOT,
+)
 
 import numpy as np
 import pandas as pd
@@ -552,7 +558,8 @@ def assert_diagnostics_only(written: list[str]) -> None:
 
 def write_manifest(base_dir: str, inputs: dict[str, str], outputs: list[str],
                    runtime_s: float, df: pd.DataFrame,
-                   git: dict[str, object]) -> str:
+                   git: dict[str, object],
+                   input_paths_abs: list[str]) -> str:
     path = os.path.join(base_dir, OUT_MANIFEST)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     manifest = {
@@ -564,6 +571,21 @@ def write_manifest(base_dir: str, inputs: dict[str, str], outputs: list[str],
         "environment": core.environment_info(),
         "git": git,
         "inputs": [{"path": p, "sha256": h} for p, h in inputs.items()],
+        "provenance": core.provenance_block(list(input_paths_abs), base_dir),
+        # What ONE counted record is. Every SQ1 manifest carries this: n_policies
+        # keeps its name across the counting-unit correction, so a manifest
+        # without this block cannot tell a reader whether its counts are policies
+        # in force or policy terms. Read from 07's own helpers, never restated.
+        "counting_unit": {
+            "in_force_mode": IN_FORCE_MODE,
+            "snapshot_month_day": IN_FORCE_SNAPSHOT_MONTH_DAY,
+            "exclude_cancelled_at_snapshot": EXCLUDE_CANCELLED_AT_SNAPSHOT,
+            "resolved_snapshot_date": {
+                str(y): _MATCH.in_force_snapshot_date(y) for y in YEARS},
+            "label": {str(y): _MATCH.counting_unit_label(y) for y in YEARS},
+            "defined_in": "07_ACSNFIPMatch.in_force_predicate",
+        },
+        "provenance": core.provenance_block(list(input_paths_abs), base_dir),
         "bases_compared": {
             "reference": REFERENCE_BASIS,
             "alternative": ALTERNATIVE_BASIS,
@@ -643,7 +665,7 @@ def main(report_mode: str = "summary") -> None:
     inputs = {core.project_relative(p, base_dir): core.sha256_file(p)
               for p in input_paths if os.path.exists(p)}
     manifest_path = write_manifest(base_dir, inputs, written,
-                                   time.time() - started, df, git)
+                                   time.time() - started, df, git, input_paths)
 
     report(df, df_excl, report_mode)
     print(f"\n{'-' * 78}\nOutputs\n{'-' * 78}")

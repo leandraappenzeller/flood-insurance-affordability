@@ -1,0 +1,211 @@
+# SQ1 decision record
+
+Decisions D1–D9, fixed by the author before the SQ1 consistency, correctness and
+reproducibility pass, recorded here **as implemented**.
+
+| | |
+|---|---|
+| Decisions fixed | 2026-07-27 |
+| Implemented | 2026-07-27 → 2026-07-28 |
+| Base commit (baseline frozen at) | `d7c94f7` |
+| Pass begins at | `a08073f` — `test: freeze SQ1 baseline and add change ledger` |
+| Last commit before this record | `5031a0b` — `feat: income MOE diagnostics and CV sensitivity` |
+
+This file records what was decided and what the code now does. It is **not** the
+pre-registration: `docs/preregistration_sq1.md` is the author's, and three of its
+items are still open (see the end of this file).
+
+---
+
+## D1 — One script per stage, income basis as a CLI argument
+
+> One script per stage, income basis as a CLI argument.
+> `--income-basis {B19013,B25119_owner}`. The duplicated `_B19013` / `_B25119`
+> editions and their generator are removed.
+
+**Implemented.**
+
+| Removed | Replaced by |
+|---|---|
+| `src/09_SQ1_B19013.py`, `src/09_SQ1_B25119.py` | `src/09_SQ1_national.py --income-basis …` |
+| `src/09b_SQ1_robustness_B19013.py`, `src/09b_SQ1_robustness_B25119.py` | `src/09b_SQ1_robustness.py --income-basis …` |
+| `scripts/make_b25119_edition.py` | — (deleted; nothing generates a twin) |
+
+`--income-basis` defaults to `B19013`, so an argument-free invocation reproduces
+the analysis every downstream script reads.
+
+The basis **definition** has one home, `07_ACSNFIPMatch.INCOME_DEFINITIONS`, read
+through `sq1_core.basis_spec()`. The basis **output tree** has one home,
+`sq1_core.basis_paths()`. Neither is restated in 09 or 09b. Adding a basis is one
+entry in each.
+
+Verified behaviour-neutral: with the chain re-run for both bases, all 26 tables
+and all 8 parquet files were byte-identical to the frozen baseline.
+
+## D2 — Each run writes only its own basis's data file
+
+> Each run writes only its own basis's data file. The multi-basis loop is removed.
+
+**Implemented.** `09` resolves exactly one basis, writes exactly one
+`fiar_tract_{basis}_{year}.parquet` per year, and asserts it
+(`assert_no_other_basis_written`). Two scripts owning one artefact is how a stale
+file survives a re-run of the script meant to replace it.
+
+`09b` refuses to start against a primary tree built on another basis, checked
+twice and independently: the `income_basis` column of every tract file
+(`core.assert_frame_basis`) and the `income_basis` block the primary manifest now
+records (`assert_primary_manifest_basis`).
+
+## D3 — The vintage-rescue asymmetry is retained, and reported around
+
+> The vintage-rescue asymmetry is retained. In addition, the cross-basis
+> comparison is reported a second time on the subset of tracts whose income was
+> not vintage-rescued.
+
+**Implemented** in the new `src/09e_income_basis_comparison.py`, which is
+read-only, writes only to `diagnostics/`, and states no hypothesis verdict.
+
+Each year is reported twice: `all_common_tracts` (confounded by the rescue
+estimator) and `both_unrescued` (income read directly from ACS on both sides, so
+the difference isolates the denominator). Both bases' medians and their
+difference come from one shared county-block resample per row, so the interval on
+the difference is paired.
+
+`07` now records `income_vintage_rescued` per tract, carried into
+`matched_tract_*` and `fiar_tract_*` rather than reconstructed downstream.
+
+## D4 — Every open defect in the way of an A+ analysis is addressed
+
+**Implemented.** Every item in the brief's verified inventory (A1–A7, B1–B5,
+C1–C3, X1–X3) applied and was fixed. Two further defects were found during the
+work and fixed under this decision:
+
+* **`07` exits non-zero on a cp1252 stdout.** It prints a U+2713 in its
+  vintage-orphan diagnostic, so `python src/07_ACSNFIPMatch.py > log` died at the
+  encode, not on the data — after writing all its outputs. `run_sq1.py` gives
+  every child a UTF-8 stdout. The print itself is unchanged.
+* **ROB4 had been producing nothing.** It matched `category == "vintage"` while
+  `07` relabels every rescued tract `vintage_rescued`, so the check selected
+  nothing, `write_table` skipped the empty frame, and an `r04` file from an older
+  run stayed on disk asserting that every audited tract "failed the ACS join and
+  is absent from the analysis sample" — which stopped being true when the
+  crosswalk rescue was added.
+
+## D5 — CBO source pages
+
+> CBO source pages: pp. 19–21. Do not invent per-fact page numbers.
+
+**Implemented.** `CBO_BENCHMARK_SOURCE` and `CBO_BENCHMARK_BAND_SOURCE` both cite
+`pp. 19-21`. No per-fact page number is claimed, and the comment says why: which
+printed page carries which individual figure was not verified.
+
+## D6 — Benchmark year 2016, publication year 2017
+
+**Implemented.**
+
+```python
+CBO_BENCHMARK_YEAR: int = 2016                  # data year — what is compared
+CBO_BENCHMARK_DATA_DATE: str = "2016-08-31"     # policies in effect on this date
+CBO_BENCHMARK_PUBLICATION_YEAR: int = 2017      # bibliographic year
+```
+
+The citation stays "CBO (2017)"; the comparison is dated 2016.
+`benchmark_data_date` and `benchmark_publication_year` sit beside
+`benchmark_year` in table 03 so the change is legible rather than mysterious, and
+the generated conclusion and thesis-ready sentence name the data date instead of
+implying a 2017 comparison.
+
+`CBO_BENCHMARK`, `CBO_BENCHMARK_BAND` and `CBO_BENCHMARK_BAND_SHARE` are
+unchanged.
+
+## D7 — B19013 is not permanently the analysis basis
+
+> B19013 is not permanently the analysis basis for downstream scripts, but
+> changing that is not part of this task. `09c` and `09d` get an explicit
+> assertion plus a single documented extension point.
+
+**Implemented.** Both declare `ANALYSIS_INCOME_BASIS = "B19013"` as the
+documented single extension point, derive their input filename template from it,
+and **assert** the loaded file's `income_basis` against it. Demonstrated: with the
+B25119 tract files copied over the B19013 filenames, both exit 1 naming the basis
+found and the basis expected.
+
+Neither is a CLI switch, and the reason is recorded in both files: they write to
+fixed paths with no basis in the name, so a second basis would silently overwrite
+the first rather than sit beside it.
+
+## D8 — Check what exists; assert nothing unseen
+
+**Checked. Results:**
+
+| | |
+|---|---|
+| `scripts/make_b25119_edition.py` | existed (136 lines) — **deleted** per D1 |
+| `tests/` | existed, 17 test modules |
+| `tests/test_regression_counting_unit.py` | existed |
+| `environment.yml` | **absent** — created (see D9) |
+| `docs/preregistration_sq1.md` | existed (332 lines) — **not modified** |
+| `data/provenance.json` | **absent** — not created (see D9) |
+| `src/03b_counting_unit_diagnostic.py` | existed — included in the runner |
+| `src/03c_rate_generation_cohorts.py` | existed — included in the runner |
+
+## D9 — Pinned environment, provenance, one-command runner
+
+**Implemented, with one deviation from the brief's method.**
+
+**Environment.** The brief specifies `conda env export --no-builds`. This project
+is **not conda-managed**: it runs on a system CPython 3.14.6 with pip-installed
+packages, and `conda` is not on PATH, so that command cannot be run here.
+`scripts/capture_environment.py` generates both files from `pip freeze --all` —
+`requirements.lock.txt` (the file that actually reproduces the environment) and
+`environment.yml` (the same pins in conda's format, for the expected filename).
+Neither is hand-written, and neither contains a version literal in its source.
+
+**Provenance.** Every SQ1 manifest carries a `provenance` block:
+per-input path, SHA-256, size and modification time; the environment files and
+their digests; and `data/provenance.json` embedded if present. It is absent, so
+the block instead **names the acquisition facts that are still unrecorded** — the
+OpenFEMA download date and dataset version, the ACS API call date, and the Census
+crosswalk file date — rather than being silent about them. Capturing those is a
+change to `00` and `04`, outside this pass's scope.
+
+**Counting unit.** Every manifest records `IN_FORCE_MODE`,
+`IN_FORCE_SNAPSHOT_MONTH_DAY`, `EXCLUDE_CANCELLED_AT_SNAPSHOT`, the resolved
+snapshot date per year and the counting-unit label, read from `07`'s own helpers.
+`09d` echoes the block from `09`'s manifest instead, because it may never import
+`07`.
+
+**Runner.** `run_sq1.py` covers the SQ1 chain only:
+`03b → 03c → 07 → 09 → 09b → 09c → 09d → 09e`, with `--income-basis` passed
+through. It skips a stage whose outputs are newer than its inputs unless
+`--force`, prints a stage-by-stage summary with runtimes, and stops at the first
+non-zero exit. Measured end-to-end, `--force`:
+
+| Basis | Total |
+|---|---|
+| `B19013` (all eight stages) | **265.6 s** |
+| `B25119_owner` (five stages; 09c/09d/09e skipped by design) | **84.0 s** |
+
+---
+
+## Still outstanding — the author's to decide
+
+These are **not** decided by this pass. They live in
+`docs/preregistration_sq1.md`, which was deliberately not edited.
+
+1. **The minimum-policy floor.** Currently `MIN_POLICIES_PER_TRACT = 10`, with
+   ROB3 testing 25.
+2. **The primary income basis.** `B19013` is the default and the basis every
+   downstream script reads; `09e` reports how far the two differ, and expresses no
+   preference.
+3. **The reporting rule if H1 is not supported.** The verdict logic already
+   distinguishes "not supported" from "contradicted"; what gets reported, and how,
+   is not fixed.
+
+One further decision was opened by this pass and is recorded as
+`TODO(author decision)` in `09b_SQ1_robustness.run_rob7_income_precision`:
+
+4. **The CV threshold** above which a tract's income denominator is too
+   imprecisely estimated to retain. Not pre-declared, so ROB7 reports the estimate
+   as a function of the threshold over a declared grid and designates no row as
+   the result.
