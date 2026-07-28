@@ -279,3 +279,47 @@ Artefacts frozen as baselines or cited in the thesis are produced by the author,
 in the author's environment. Agent runs are provisional and are regenerated before
 freezing. Recorded because a final-mode SQ2 run on 2026-07-27 and a smoke run on
 2026-07-24 were produced under Python 3.14.6, not the author's 3.12.13.
+
+---
+
+## SQ1 close-out — state on 2026-07-28
+
+Facts as of this date. No result value is restated here.
+
+**The chain was run by the author, in her own environment.** `03b`, `03c`, `07`,
+`09`, `09b`, `09c`, `09d` and `09e` were executed for both income bases under
+**Python 3.12.13, conda-forge, win-64**. Every manifest under `output/` records
+that interpreter; none records 3.14.6.
+
+**The baseline was re-frozen from that run.** `tests/capture_sq1_baseline.py`
+wrote `tests/baseline/sq1_current/` from those artefacts: **74 artefacts**, each
+listed with its SHA-256 in `MANIFEST.sha256`.
+
+**The change ledger was retired.** Re-freezing the baseline realised every
+declared change, so all **95** entries in `tests/test_sq1_regression.py` —
+the counting-unit correction and rescued-tract provenance, the `core_io` /
+`core_stats` extraction and the reproducibility infrastructure it carries, and
+the CBO source corrections — described changes that no longer happen. They were
+retired on 2026-07-28, with the reason *realised by the author's full-chain run
+and superseded when the baseline was re-frozen from it*. They are moved into
+`RETIRED` and remain readable in that file; `LEDGER` is now empty, so nothing is
+licensed to differ from the baseline and a future change to any of those columns
+is undeclared drift again.
+
+**Suite after retirement.** `python -m pytest tests/ -q` under Python 3.12.13:
+**744 passed, 5 skipped, 0 failed.** The seven
+`test_environment_agreement.py::test_manifest_records_the_running_interpreter`
+cases pass only under that interpreter; run under 3.14.6 they fail by design,
+because the artefacts on disk were produced under 3.12.13.
+
+### Known open items, outside SQ1's scope
+
+Recorded so they are not lost. **None of them was changed.**
+
+| Item | Where |
+|---|---|
+| CPI-U for 2024 is hardcoded as `314.175`, the **June monthly** value; the BLS annual average is `313.689`, as held in `data/reference/cpi_u_reference.csv` | `src/13_figures.py:1361` |
+| Roughly eight prose references to the renamed `09_SQ1_B19013.py` / `09b_SQ1_robustness_B19013.py` | `src/13_figures.py` |
+| `09c` writes its two result CSVs into `data/processed/` rather than `output/tables/`; relocation is blocked by a fixed-path read | `src/09c_FIAR_response_link.py`, blocked by `src/13_figures.py:5523` |
+| Overflow in `expm1`: the upper confidence bound becomes `inf` | `src/12_SQ4_equity.py:1049` |
+| The annual-window in-force condition still appears in `09c`, `10_SQ2_indicators`, `10_SQ2_threshold` and `13_figures`, while those files read tract files produced under the snapshot definition | four files |

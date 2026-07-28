@@ -23,6 +23,16 @@ An undeclared change fails the test. A declared change that did not happen also
 fails it (`test_ledger_entries_are_live`), so the ledger cannot accumulate stale
 entries that quietly excuse future drift.
 
+RETIREMENT
+----------
+A ledger entry describes a TRANSITION from one frozen baseline to the next. Once
+the chain has been run and the baseline re-frozen from that run, the transition
+has happened: the declared columns no longer differ from the baseline, and the
+entry is spent. It is then RETIRED — moved into `RETIRED` below, stamped with
+the date and the reason — rather than deleted, so the record of what changed and
+why survives in this file. `LEDGER` holds only entries that are still live;
+retired entries license nothing and are not checked for liveness.
+
 THE BASELINE
 ------------
 `tests/baseline/sq1_current/`, written by `tests/capture_sq1_baseline.py` at the
@@ -51,7 +61,7 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import pandas as pd
@@ -116,6 +126,12 @@ class LedgerEntry:
     change    added | modified | removed | restructured | new_file
     task      the brief's task number, so a reviewer can find the intent.
     reason    why the artefact moves. Read by a human, not by the test.
+
+    retired_on      ISO date the entry was retired, empty while it is live.
+    retired_reason  why it was retired. Both are set by `_retire` when the
+                    declared change has been realised and frozen into the
+                    baseline; a retired entry stays readable here but licenses
+                    nothing, because it is not in `LEDGER`.
     """
 
     artefact: str
@@ -123,6 +139,8 @@ class LedgerEntry:
     change: str
     task: str
     reason: str
+    retired_on: str = ""
+    retired_reason: str = ""
 
 
 _MANIFESTS_PRIMARY = ("output/tables/sq1/sq1_primary_manifest.json",
@@ -848,11 +866,48 @@ _CBO_MANIFESTS = tuple(
 _CBO = _CBO_TABLE_03 + _CBO_TABLE_04 + _CBO_TABLE_07 + _CBO_MANIFESTS
 
 
-# Each commit appends its own entries. An entry is a licence to change the named
-# columns of the named artefact — never a blanket exemption for the file.
-LEDGER: tuple[LedgerEntry, ...] = (
+# ===============================================================
+# RETIREMENT — spent entries, kept for the record
+# ===============================================================
+# Every entry above was declared against the baseline frozen BEFORE the author
+# ran the chain end to end. She has since run 07, 09, 09b, 09c, 09d and 09e for
+# both income bases in her own environment and re-frozen the baseline from that
+# run, so each declared change is now IN the baseline: the columns no longer
+# differ, and every entry above is spent.
+#
+# They are retired rather than deleted. The declarations stay readable in this
+# file — what moved, under which task, and why — but they are not in `LEDGER`,
+# so they license nothing and `test_ledger_entries_are_live` does not count
+# them. A future change to any of these columns is undeclared drift again, and
+# must be declared afresh.
+
+_RETIRED_2026_07_28 = ("realised by the author's full-chain run and superseded "
+                       "when the baseline was re-frozen from it")
+
+
+def _retire(entries: tuple[LedgerEntry, ...], on: str,
+            reason: str) -> tuple[LedgerEntry, ...]:
+    """Stamp a retirement date and reason onto spent entries."""
+    return tuple(replace(e, retired_on=on, retired_reason=reason) for e in entries)
+
+
+# The counting-unit correction and rescued-tract provenance (Task 3), the
+# core_io / core_stats extraction and the reproducibility infrastructure it
+# carries (Tasks 9, 10), and the CBO source corrections (the 2026-07-28 block)
+# are all in here.
+RETIRED: tuple[LedgerEntry, ...] = _retire(
     _TASK2 + _TASK3 + _TASK4 + _TASK5 + _TASK6 + _TASK7 + _TASK9 + _TASK10
-    + _CBO)
+    + _CBO,
+    on="2026-07-28",
+    reason=_RETIRED_2026_07_28,
+)
+
+
+# Each commit appends its own entries. An entry is a licence to change the named
+# columns of the named artefact — never a blanket exemption for the file. Empty
+# means what it says: the working tree currently matches the frozen baseline in
+# every artefact, and nothing is licensed to differ.
+LEDGER: tuple[LedgerEntry, ...] = ()
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:
