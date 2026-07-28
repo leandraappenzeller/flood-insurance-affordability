@@ -66,13 +66,37 @@ BASELINE_MANIFEST = os.path.join(REPO_ROOT, "tests", "baseline", "sq1_current", 
 # difference above this threshold is a real change, never formatting noise.
 RTOL: float = 1e-12
 
+# =============================================================
+# THE IGNORE LIST — one place, imported by anything that needs it
+# =============================================================
 # Manifest keys that CANNOT be identical between two runs of identical code, and
-# whose difference therefore says nothing about behaviour. Compared as
+# whose difference therefore says nothing about BEHAVIOUR. Compared as
 # slash-joined paths into the JSON tree. Anything not listed here IS compared.
+#
+# WHY /environment IS HERE, AND WHY THAT IS NOT A LEDGER ENTRY
+# ------------------------------------------------------------
+# This suite failed once on /environment/python_version, and that was the right
+# behaviour from the wrong test. An interpreter difference is not a RESULT
+# difference: it says the artefact was produced somewhere else, which is a fact
+# about provenance, not about whether the code moved a number.
+#
+# Ledgering python_version would have been the wrong fix twice over. A ledger
+# entry is a licence to change a field, so it would have made this suite blind
+# to environment drift permanently — the one check that had just proved its
+# worth by catching a run under the wrong interpreter. Instead the concern is
+# SPLIT: this file stops asking the question, and
+# tests/test_environment_agreement.py starts asking it directly, of every
+# manifest under output/, against the interpreter actually running.
+#
+# The rule for adding to this list: a key belongs here only if two runs of
+# IDENTICAL code on IDENTICAL inputs must differ in it. Anything that can be
+# identical across such runs is a result and must be compared.
 VOLATILE_MANIFEST_KEYS: tuple[str, ...] = (
     "/executed_utc",        # wall-clock time of the run
     "/runtime_seconds",     # wall-clock duration of the run
     "/git",                 # commit, branch and working-tree state
+    "/environment",         # interpreter, platform and package versions —
+                            # checked by test_environment_agreement.py instead
 )
 
 

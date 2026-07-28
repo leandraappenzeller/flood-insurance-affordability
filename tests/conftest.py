@@ -17,6 +17,51 @@ FIXTURE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures
 
 
 # =============================================================
+# ARTEFACT-TREE GUARD  (see tests/test_no_writes_to_data_or_output.py)
+# =============================================================
+# Taken at TRUE session start, before any test module is collected, so the
+# comparison covers the whole run rather than only the part after the guard file
+# happens to be reached. test_no_writes_to_data_or_output.py reads this and
+# compares; pytest_sessionfinish re-checks at the very end and fails the session
+# if anything moved after that test ran.
+
+_TREE_AT_SESSION_START: dict[str, tuple[int, int, str]] = {}
+
+
+def pytest_sessionstart(session: pytest.Session) -> None:
+    from test_no_writes_to_data_or_output import _fingerprint_tree
+    _TREE_AT_SESSION_START.update(_fingerprint_tree())
+
+
+def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    """Re-check at the very end, after every test module has run.
+
+    The in-suite test cannot see writes made by tests that run after it, and
+    pytest orders files alphabetically, so several do. This hook closes that
+    window. It reports through the session exit status because there is no test
+    left to fail at this point.
+    """
+    if not _TREE_AT_SESSION_START:
+        return
+    from test_no_writes_to_data_or_output import _describe, _fingerprint_tree
+    problems = _describe(_TREE_AT_SESSION_START, _fingerprint_tree())
+    if problems:
+        reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+        if reporter is not None:
+            reporter.write_line("")
+            reporter.write_line(
+                "ARTEFACT GUARD FAILED — the suite modified files it must only read:",
+                red=True)
+            for p in problems:
+                reporter.write_line(f"    {p}", red=True)
+            reporter.write_line(
+                "  Tests compare artefacts against a frozen baseline; a test that "
+                "can write into output/ or data/ can make its own comparison pass.",
+                red=True)
+        session.exitstatus = 1
+
+
+# =============================================================
 # SYNTHETIC POLICY FACTORY
 # =============================================================
 
