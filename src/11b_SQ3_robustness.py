@@ -507,11 +507,32 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # Artefacts that correspond to no commit cannot support a reproducibility
     # claim; an input superseded by something it was derived from produces
     # numbers about a sample that no longer exists. Both checked before any work.
-    # The declared inputs are 11_SQ3_statecomparison's own — this report reads
-    # that stage's artefacts, so its own inputs are the ones that matter.
+    # This report READS 11's outputs, so those are its real inputs and are
+    # declared as such — each derived from the tract and panel files 11 itself
+    # consumed. This is the case the staleness guard exists for: the
+    # threshold_*_flazil CSVs on disk predate the counting-unit correction, and
+    # rendering them into a robustness table would report, without error, on a
+    # sample that no longer exists.
     _git = core_io.require_clean_working_tree(base_dir, allow_dirty,
                                               "11b_SQ3_robustness.py")
-    _inputs = _SQ3.stage_inputs(base_dir)
+    _upstream = _SQ3.stage_inputs(base_dir)
+    _derived_from = tuple(i.path for i in _upstream)
+    _inputs = _upstream + [
+        core_io.StageInput(
+            path=os.path.join(proc_dir, filename),
+            produced_by="11_SQ3_statecomparison.py",
+            depends_on=_derived_from,
+            optional=True)          # section 4 no longer writes these; section 2
+                                    # skips gracefully when they are absent
+        for filename in (THRESHOLD_ESTIMATES_FILENAME, THRESHOLD_TERCILE_FILENAME,
+                         THRESHOLD_EXTERNAL_FILENAME, THRESHOLD_HBS_FILENAME)
+    ] + [
+        core_io.StageInput(
+            path=os.path.join(proc_dir, FIAR_H2_STATE_RANK_FILENAME),
+            produced_by="11_SQ3_statecomparison.py",
+            depends_on=_derived_from,
+            optional=True),
+    ]
     _declared = core_io.validate_inputs(_inputs, base_dir)
     _stale = core_io.assert_inputs_not_stale(_inputs, base_dir, force,
                                              "11b_SQ3_robustness.py")

@@ -836,11 +836,24 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # Artefacts that correspond to no commit cannot support a reproducibility
     # claim; an input superseded by something it was derived from produces
     # numbers about a sample that no longer exists. Both checked before any work.
-    # The declared inputs are 12_SQ4_equity's own: this battery rebuilds the same
-    # samples through that module, so a second list here could drift.
+    # Two kinds of input. The battery rebuilds 12's samples through that module,
+    # so 12's own declared inputs apply unchanged; and it READS two of 12's
+    # primary tables to check its numbers against them, so those are inputs too —
+    # each derived from what 12 consumed, which is what lets the staleness guard
+    # catch a robustness run against a primary table 12 has not refreshed.
     _git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty,
                                               "12b_SQ4_robustness.py")
-    _inputs = _EQ.stage_inputs(BASE_DIR)
+    _upstream = _EQ.stage_inputs(BASE_DIR)
+    _derived_from = tuple(i.path for i in _upstream)
+    _primary_dir = os.path.join(TAB_DIR, "sq4", "primary")
+    _inputs = _upstream + [
+        core_io.StageInput(
+            path=os.path.join(_primary_dir, f"{stem}_{YEAR}.csv"),
+            produced_by="12_SQ4_equity.py",
+            depends_on=_derived_from,
+            optional=True)          # each read site already degrades gracefully
+        for stem in ("01_policy_count_income_effects", "01_primary_poverty_models")
+    ]
     _declared = core_io.validate_inputs(_inputs, BASE_DIR)
     _stale = core_io.assert_inputs_not_stale(_inputs, BASE_DIR, force,
                                              "12b_SQ4_robustness.py")

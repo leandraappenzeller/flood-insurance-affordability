@@ -374,11 +374,15 @@ def assert_inputs_not_stale(
             if dep_mtime > own:
                 stale.append({
                     "input": project_relative(i.path, base_dir),
+                    # Milliseconds, not seconds: two files written moments apart
+                    # would otherwise print the same timestamp, and a message
+                    # reading "X (12:00:01) is older than Y (12:00:01)" looks
+                    # like the guard is wrong when it is right.
                     "input_modified_utc": datetime.fromtimestamp(
-                        own, tz=timezone.utc).isoformat(timespec="seconds"),
+                        own, tz=timezone.utc).isoformat(timespec="milliseconds"),
                     "newer_dependency": project_relative(dep, base_dir),
                     "dependency_modified_utc": datetime.fromtimestamp(
-                        dep_mtime, tz=timezone.utc).isoformat(timespec="seconds"),
+                        dep_mtime, tz=timezone.utc).isoformat(timespec="milliseconds"),
                     "produced_by": i.produced_by,
                 })
 
