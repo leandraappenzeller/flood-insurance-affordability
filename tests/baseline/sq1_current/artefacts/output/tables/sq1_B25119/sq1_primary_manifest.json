@@ -4,10 +4,10 @@
   "research_question": "What is the post-RR 2.0 distribution of household flood-insurance burden across U.S. census tracts under fully implemented risk-based pricing, and how does it compare to pre-reform benchmarks?",
   "hypothesis": "H1 (directional): fully implemented risk-based pricing is associated with a FIAR above the pre-reform literature benchmark (CBO 2017).",
   "hypothesis_direction": "one-sided (above benchmark), approved 2026-07-27",
-  "executed_utc": "2026-07-27T13:57:10+00:00",
-  "runtime_seconds": 14.614487886428833,
+  "executed_utc": "2026-07-28T12:41:37+00:00",
+  "runtime_seconds": 39.01202130317688,
   "environment": {
-    "python_version": "3.14.6",
+    "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
     "packages": {
       "numpy": "2.5.0",
@@ -19,18 +19,22 @@
     }
   },
   "git": {
-    "commit": "d7c94f7d42bd80c91f0837925d324b6c83ecb6db",
+    "commit": "93f77fd8a81545b1daf47c4e99f890a53095abf8",
     "branch": "h3-threshold-leveljump",
-    "working_tree_dirty": false
+    "working_tree_dirty": false,
+    "dirty_entries": [],
+    "untracked_artefacts_ignored": 1,
+    "allow_dirty_flag": false,
+    "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
   },
   "inputs": [
     {
       "path": "data/processed/matched_tract_B25119_owner_2023.parquet",
-      "sha256": "aacae59482e62424a9b577a6ae5c14c1c6ead6312b14549fb20ef89389fc98e1"
+      "sha256": "c11a6be0a5593dcfabd014bf593f93a9eb5d0f7254552265058686e1e682920c"
     },
     {
       "path": "data/processed/matched_tract_B25119_owner_2024.parquet",
-      "sha256": "d7673fe29262e4e61797d148d1afd419971a23cb4ac8796de84e3cc7d8042485"
+      "sha256": "4048a48fedeff0010668c9c88a86ea83b8867ecd270c00923f0ac113229fac62"
     },
     {
       "path": "data/processed/fiar_sample_counts_B25119_owner.csv",
@@ -43,11 +47,100 @@
     {
       "path": "data/processed/nfip_sfh_analysis.parquet",
       "sha256": "7b1a7e06737c8ce92793979ecdb3ca9f2529db08fb0f9e20d718f0c1d1b82550"
+    },
+    {
+      "path": "data/reference/cpi_u_reference.csv",
+      "sha256": "90319a7b9687c868e54fa248ce93cdf945b9a8e41f655768038404cbc524443e"
     }
   ],
+  "provenance": {
+    "inputs": [
+      {
+        "path": "data/processed/matched_tract_B25119_owner_2023.parquet",
+        "sha256": "c11a6be0a5593dcfabd014bf593f93a9eb5d0f7254552265058686e1e682920c",
+        "size_bytes": 1440467,
+        "modified_utc": "2026-07-28T12:40:55+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/matched_tract_B25119_owner_2024.parquet",
+        "sha256": "4048a48fedeff0010668c9c88a86ea83b8867ecd270c00923f0ac113229fac62",
+        "size_bytes": 1441459,
+        "modified_utc": "2026-07-28T12:40:57+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/fiar_sample_counts_B25119_owner.csv",
+        "sha256": "b5a9c5cb5d5ddc226455593e897bf611ec9f7092642ccb071d26b0c58d4abf56",
+        "size_bytes": 134,
+        "modified_utc": "2026-07-28T12:40:57+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/fiar_unmatched_tracts_B25119_owner.csv",
+        "sha256": "b34e10e9b13d83dd4b8089277f7928d310f1f5b04c6739266220e628b48671dd",
+        "size_bytes": 194932,
+        "modified_utc": "2026-07-28T12:40:57+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/nfip_sfh_analysis.parquet",
+        "sha256": "7b1a7e06737c8ce92793979ecdb3ca9f2529db08fb0f9e20d718f0c1d1b82550",
+        "size_bytes": 271787062,
+        "modified_utc": "2026-06-29T11:44:29+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/reference/cpi_u_reference.csv",
+        "sha256": "90319a7b9687c868e54fa248ce93cdf945b9a8e41f655768038404cbc524443e",
+        "size_bytes": 758,
+        "modified_utc": "2026-07-28T09:58:51+00:00",
+        "status": "read"
+      }
+    ],
+    "environment_files": [
+      {
+        "path": "environment.yml",
+        "sha256": "a29d66a4ef02c0c563269b074a7991ddb8fa777b7e40eb5048e99b5d71af0c86",
+        "size_bytes": 4898,
+        "modified_utc": "2026-07-28T12:00:36+00:00",
+        "status": "read"
+      },
+      {
+        "path": "requirements.lock.txt",
+        "sha256": "3f3376cebeb20a4359849a86c0245e5586d99898fbe5ee88356182907cb8bfd0",
+        "size_bytes": 15968,
+        "modified_utc": "2026-07-28T12:00:52+00:00",
+        "status": "read"
+      }
+    ],
+    "upstream_acquisition": {
+      "status": "absent",
+      "path": "data/provenance.json",
+      "unrecorded_acquisition_facts": [
+        "the OpenFEMA NFIP download date and dataset version (established by 00_nfip_data_load.py, not written down)",
+        "the ACS API call date (established by 04_acs_data_load.py, not written down)",
+        "the Census 2020<->2010 tract relationship file's date and download source (a manual download)"
+      ],
+      "note": "capturing these is a change to 00 and 04, which are outside the scope of the SQ1 pass that added this block. Until then this manifest can identify the FILES its numbers came from, by digest, but not WHEN those files were obtained."
+    }
+  },
   "years": {
     "primary_h1_year": 2024,
     "context_year": 2023
+  },
+  "income_basis": {
+    "basis": "B25119_owner",
+    "acs_table": "B25119",
+    "acs_variable": "B25119_002E",
+    "acs_column": "median_hh_income_owner",
+    "universe": "owner-occupied housing units",
+    "description": "median household income, owner-occupied units",
+    "fiar_denominator_phrase": "tract median household income of owner-occupied units (B25119_002E)",
+    "raw_filename": "acs_B25119_{year}.parquet",
+    "vintage_rescue_from_brackets": false,
+    "income_basis_column_value": "B25119_owner (B25119_002E)",
+    "defined_in": "07_ACSNFIPMatch.INCOME_DEFINITIONS"
   },
   "counting_unit": {
     "in_force_mode": "snapshot",
@@ -69,15 +162,15 @@
     "note": "window mode counts policy TERMS, not policies, and exists only to reproduce pre-correction results; it must not be used for thesis outputs"
   },
   "fiar_definitions": {
-    "FIAR_median": "FIAR_median = tract median premium / tract median household income",
-    "FIAR_mean": "FIAR_mean = tract mean premium / tract median household income"
+    "FIAR_median": "FIAR_median = tract median premium / tract median household income of owner-occupied units (B25119_002E)",
+    "FIAR_mean": "FIAR_mean = tract mean premium / tract median household income of owner-occupied units (B25119_002E)"
   },
   "weighting_definitions": {
     "equal_tract": "each retained tract counts once; describes the burden of the typical retained insured census tract",
     "policy_count": "each tract counts in proportion to its in-force policy count; describes the burden of the tract in which a typical retained policy is located"
   },
   "sample": {
-    "definition": "US census tracts with >= 10 in-force NFIP single-family policies (cross-year rescue: retained if the floor is cleared in any analysis year), matched to ACS 5-year B19013 tract median household income, with retired 2010-vintage tract codes rescued via the Census 2020<->2010 relationship file. Counting unit: policies in force at 12-31 of the analysis year (point-in-time snapshot, excluding records cancelled on or before that date), so the policy floor is a floor on policies in force, not on policy terms",
+    "definition": "US census tracts with >= 10 in-force NFIP single-family policies (cross-year rescue: retained if the floor is cleared in any analysis year), matched to ACS 5-year B25119 tract median household income of owner-occupied units (B25119_002E), with retired 2010-vintage tract codes rescued via the Census 2020<->2010 relationship file. Counting unit: policies in force at 12-31 of the analysis year (point-in-time snapshot, excluding records cancelled on or before that date), so the policy floor is a floor on policies in force, not on policy terms",
     "min_policies_floor": 10,
     "cross_year_rescue": "a tract is retained for year Y if it clears the policy floor in ANY analysis year (applied in 07_ACSNFIPMatch.py)",
     "vintage_rescue": "retired 2010-vintage tract codes receive income imputed from their 2020 successors via the Census 2020<->2010 relationship file (applied in 07_ACSNFIPMatch.py)",
@@ -105,7 +198,7 @@
       "id": "CBO",
       "role": "primary",
       "value": 0.008,
-      "source": "CBO (2017), NFIP: Financial Soundness and Affordability, p. 21",
+      "source": "CBO (2017), NFIP: Financial Soundness and Affordability, p. 18 (median of the tract ratios)",
       "project_fiar_definition": "FIAR_median",
       "project_aggregation": "equally-weighted median across retained tracts",
       "comparability_status": "close analog",
@@ -135,7 +228,7 @@
       0.015
     ],
     "reference_band_share": 0.6666666666666666,
-    "reference_band_source": "CBO (2017), NFIP: Financial Soundness and Affordability, p. 21 (range holding about two thirds of households)",
+    "reference_band_source": "CBO (2017), NFIP: Financial Soundness and Affordability, p. 18 (range holding the central two thirds OF THE RATIOS, i.e. of tracts; policies in effect 2016-08-31)",
     "central_mass_share": 0.6666666666666666,
     "per_weighting": [
       {
@@ -155,7 +248,7 @@
         "share_inside_reference_band": 0.7344519284635805,
         "share_inside_reference_band_ci_low": 0.7047481251528253,
         "share_inside_reference_band_ci_high": 0.7623366360480021,
-        "share_difference_percentage_points": 6.778526179691391,
+        "share_difference_percentage_points": null,
         "central_band_low": 0.005276074856813801,
         "central_band_high": 0.013517392937053918,
         "band_width_ratio": 0.8241318080240119,
@@ -188,14 +281,17 @@
     "output/tables/sq1_B25119/illustrative/top_fiar_tracts_2024.csv",
     "output/tables/sq1_B25119/illustrative/top_premium_tracts_2024.csv",
     "output/tables/sq1_B25119/diagnostics/top_fiar_tracts_2024_no_policy_floor_UNSTABLE.csv",
-    "output/tables/sq1_B25119/diagnostics/sample_attrition_reconciliation.csv"
+    "output/tables/sq1_B25119/diagnostics/sample_attrition_reconciliation.csv",
+    "output/tables/sq1_B25119/diagnostics/income_denominator_precision.csv",
+    "output/tables/sq1_B25119/diagnostics/income_weighting_replication.csv"
   ],
+  "superseded_outputs": [],
   "warnings": [
     "2024 retains 8 non-RR 2.0 policies across 8 tracts (0.00035% of policies); the year is described as effectively, not literally, 100% RR 2.0."
   ],
   "robustness": {
     "executed_here": false,
-    "implemented_in": "src/09b_SQ1_robustness_B19013.py",
+    "implemented_in": "src/09b_SQ1_robustness.py --income-basis B25119_owner",
     "note": "This run makes no robustness claim."
   },
   "manifest_path": "output/tables/sq1_B25119/sq1_primary_manifest.json"

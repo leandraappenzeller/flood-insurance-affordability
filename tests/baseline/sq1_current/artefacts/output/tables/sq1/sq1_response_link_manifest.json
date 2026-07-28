@@ -1,0 +1,158 @@
+{
+  "analysis": "SQ1 dose-response link \u2014 FIAR x coverage-response gradient and association",
+  "script": "09c_FIAR_response_link.py",
+  "executed_utc": "2026-07-28T12:47:25+00:00",
+  "runtime_seconds": 163.538,
+  "environment": {
+    "python_version": "3.12.13",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "packages": {
+      "numpy": "2.5.0",
+      "pandas": "3.0.3",
+      "duckdb": "1.5.4",
+      "pyarrow": "24.0.0",
+      "scipy": "1.18.0",
+      "matplotlib": "3.11.0"
+    }
+  },
+  "git": {
+    "commit": "93f77fd8a81545b1daf47c4e99f890a53095abf8",
+    "branch": "h3-threshold-leveljump",
+    "working_tree_dirty": false,
+    "dirty_entries": [],
+    "untracked_artefacts_ignored": 1,
+    "allow_dirty_flag": false,
+    "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
+  },
+  "inputs": [
+    {
+      "path": "data/processed/nfip_sfh_analysis.parquet",
+      "sha256": "7b1a7e06737c8ce92793979ecdb3ca9f2529db08fb0f9e20d718f0c1d1b82550"
+    },
+    {
+      "path": "data/processed/fiar_tract_B19013_2023.parquet",
+      "sha256": "e019d05e5c0c93e61d8fb3566e6b460d618862b478ebc983b02e33c2adccfc11"
+    },
+    {
+      "path": "data/processed/fiar_tract_B19013_2024.parquet",
+      "sha256": "e97b01e27e9f2c2e0f91d514745ae01bc66f00d7ffc03f37162afcd70b28a41c"
+    }
+  ],
+  "provenance": {
+    "inputs": [
+      {
+        "path": "data/processed/nfip_sfh_analysis.parquet",
+        "sha256": "7b1a7e06737c8ce92793979ecdb3ca9f2529db08fb0f9e20d718f0c1d1b82550",
+        "size_bytes": 271787062,
+        "modified_utc": "2026-06-29T11:44:29+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/fiar_tract_B19013_2023.parquet",
+        "sha256": "e019d05e5c0c93e61d8fb3566e6b460d618862b478ebc983b02e33c2adccfc11",
+        "size_bytes": 5951564,
+        "modified_utc": "2026-07-28T12:43:02+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/fiar_tract_B19013_2024.parquet",
+        "sha256": "e97b01e27e9f2c2e0f91d514745ae01bc66f00d7ffc03f37162afcd70b28a41c",
+        "size_bytes": 5934381,
+        "modified_utc": "2026-07-28T12:43:02+00:00",
+        "status": "read"
+      }
+    ],
+    "environment_files": [
+      {
+        "path": "environment.yml",
+        "sha256": "a29d66a4ef02c0c563269b074a7991ddb8fa777b7e40eb5048e99b5d71af0c86",
+        "size_bytes": 4898,
+        "modified_utc": "2026-07-28T12:00:36+00:00",
+        "status": "read"
+      },
+      {
+        "path": "requirements.lock.txt",
+        "sha256": "3f3376cebeb20a4359849a86c0245e5586d99898fbe5ee88356182907cb8bfd0",
+        "size_bytes": 15968,
+        "modified_utc": "2026-07-28T12:00:52+00:00",
+        "status": "read"
+      }
+    ],
+    "upstream_acquisition": {
+      "status": "absent",
+      "path": "data/provenance.json",
+      "unrecorded_acquisition_facts": [
+        "the OpenFEMA NFIP download date and dataset version (established by 00_nfip_data_load.py, not written down)",
+        "the ACS API call date (established by 04_acs_data_load.py, not written down)",
+        "the Census 2020<->2010 tract relationship file's date and download source (a manual download)"
+      ],
+      "note": "capturing these is a change to 00 and 04, which are outside the scope of the SQ1 pass that added this block. Until then this manifest can identify the FILES its numbers came from, by digest, but not WHEN those files were obtained."
+    }
+  },
+  "seed": 42,
+  "warnings": [],
+  "stale_inputs_overridden": [],
+  "outputs": [
+    "data/processed/fiar_response_gradient.csv",
+    "data/processed/fiar_response_association.csv",
+    "output/logs/sq1_response_link.log"
+  ],
+  "role": "SQ1 dose-response premise",
+  "states_hypothesis_verdict": false,
+  "scope": [
+    "NATIONAL"
+  ],
+  "income_basis": "B19013",
+  "declared_inputs": [
+    {
+      "path": "data/processed/nfip_sfh_analysis.parquet",
+      "produced_by": "03_nfip_filters_applied.py",
+      "status": "present"
+    },
+    {
+      "path": "data/processed/fiar_tract_B19013_2023.parquet",
+      "produced_by": "09_SQ1_national.py --income-basis B19013",
+      "status": "present"
+    },
+    {
+      "path": "data/processed/fiar_tract_B19013_2024.parquet",
+      "produced_by": "09_SQ1_national.py --income-basis B19013",
+      "status": "present"
+    }
+  ],
+  "counting_unit": {
+    "in_force_mode": "snapshot",
+    "snapshot_month_day": "12-31",
+    "exclude_cancelled_at_snapshot": true,
+    "resolved_snapshot_date": {
+      "2023": "2023-12-31",
+      "2024": "2024-12-31"
+    },
+    "label": {
+      "2023": "policies in force at 2023-12-31, excluding records cancelled on or before that date",
+      "2024": "policies in force at 2024-12-31, excluding records cancelled on or before that date"
+    },
+    "defined_in": "07_ACSNFIPMatch.in_force_predicate"
+  },
+  "estimand": {
+    "outcomes": [
+      "CER",
+      "CDI",
+      "DII"
+    ],
+    "fiar_definitions": [
+      "FIAR_median"
+    ],
+    "baseline_year": 2023,
+    "outcome_years": [
+      2023,
+      2024
+    ],
+    "bins": 10,
+    "bootstrap_unit": "county (complete 5-digit FIPS blocks)",
+    "bootstrap_draws": 2000,
+    "permutation_draws": 999
+  },
+  "interpretation_guard": "associational only: FIAR embeds income, which affects coverage decisions directly. Confounder-adjusted slopes and the burden THRESHOLD test are 10_SQ2_threshold.py's, not this file's.",
+  "manifest_path": "output/tables/sq1/sq1_response_link_manifest.json"
+}

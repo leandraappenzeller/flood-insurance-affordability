@@ -1,15 +1,15 @@
-year,stage,n_tracts,n_policies,cause
-2023,A+B in-force universe,71338,2497756,
-2023,"C minimum-policy floor (>= 10, cross-year rescue)",26728,-1,tracts below the floor in every analysis year
-2023,D ACS join,-286,-13894,ct_reorg (dropped)
-2023,D ACS join,-45,-3305,suppressed (dropped)
-2023,D ACS join,-88,-1520,territory (dropped)
-2023,D ACS join,0,0,vintage_rescued (rescued back into the sample)
-2023,retained analysis sample,26309,2330318,
-2024,A+B in-force universe,68239,2463139,
-2024,"C minimum-policy floor (>= 10, cross-year rescue)",26705,-1,tracts below the floor in every analysis year
-2024,D ACS join,-286,-13696,ct_reorg (dropped)
-2024,D ACS join,-51,-3353,suppressed (dropped)
-2024,D ACS join,-88,-1834,territory (dropped)
-2024,D ACS join,0,0,vintage_rescued (rescued back into the sample)
-2024,retained analysis sample,26280,2307468,
+year,stage,direction,n_tracts_removed,n_policies_removed,n_tracts_remaining,n_policies_remaining,value_status,cause
+2023,A+B in-force universe,level,,,71338,2497756,measured,
+2023,"C minimum-policy floor (>= 10, cross-year rescue)",removed,44610,,26728,,measured,tracts below the floor in every analysis year
+2023,D ACS join,removed,286,13894,,,measured,ct_reorg (dropped)
+2023,D ACS join,removed,45,3305,,,measured,suppressed (dropped)
+2023,D ACS join,removed,88,1520,,,measured,territory (dropped)
+2023,D ACS join,restored,0,0,,,measured,vintage_rescued (rescued back into the sample)
+2023,retained analysis sample,level,,,26309,2330318,measured,
+2024,A+B in-force universe,level,,,68239,2463139,measured,
+2024,"C minimum-policy floor (>= 10, cross-year rescue)",removed,41534,,26705,,measured,tracts below the floor in every analysis year
+2024,D ACS join,removed,286,13696,,,measured,ct_reorg (dropped)
+2024,D ACS join,removed,51,3353,,,measured,suppressed (dropped)
+2024,D ACS join,removed,88,1834,,,measured,territory (dropped)
+2024,D ACS join,restored,0,0,,,measured,vintage_rescued (rescued back into the sample)
+2024,retained analysis sample,level,,,26280,2307468,measured,

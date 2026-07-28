@@ -1,3 +1,3 @@
 robustness_id,year,n_vintage_classified,n_resolved,n_unresolved,resolution_rate,n_policies_unresolved,n_red_flag_current_2020,assumption_checked,unresolved_tracts_in_analysis_sample,effect_on_sq1_results
-ROB4,2023,1,0,1,0.0,12,0,"07_ACSNFIPMatch.py's FIPS-code-only 'vintage' classification, against the Census 2020<->2010 tract relationship file",0,none: every unresolved tract failed the ACS join and is absent from the analysis sample
-ROB4,2024,2,1,1,0.5,12,0,"07_ACSNFIPMatch.py's FIPS-code-only 'vintage' classification, against the Census 2020<->2010 tract relationship file",0,none: every unresolved tract failed the ACS join and is absent from the analysis sample
+ROB4,2023,1730,1730,0,1.0,0,0,"07_ACSNFIPMatch.py's FIPS-code-only 'vintage' classification, against the Census 2020<->2010 tract relationship file",0,none: no unresolved tract is present in the analysis sample
+ROB4,2024,1709,1709,0,1.0,0,0,"07_ACSNFIPMatch.py's FIPS-code-only 'vintage' classification, against the Census 2020<->2010 tract relationship file",0,none: no unresolved tract is present in the analysis sample

@@ -3,10 +3,10 @@
   "script": "src/09d_benchmarkappendix.py",
   "role": "appendix (supplementary)",
   "purpose": "Evaluate whether the SQ1 burden result is sensitive to replacing the tract median premium with the tract mean premium, and locate the resulting measure relative to the 1% value reported by Choi et al. (2024).",
-  "executed_utc": "2026-07-27T14:00:12+00:00",
-  "runtime_seconds": 4.477079391479492,
+  "executed_utc": "2026-07-28T12:47:31+00:00",
+  "runtime_seconds": 4.608433723449707,
   "environment": {
-    "python_version": "3.14.6",
+    "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
     "packages": {
       "numpy": "2.5.0",
@@ -18,17 +18,85 @@
     }
   },
   "git": {
-    "commit": "d7c94f7d42bd80c91f0837925d324b6c83ecb6db",
+    "commit": "93f77fd8a81545b1daf47c4e99f890a53095abf8",
     "branch": "h3-threshold-leveljump",
-    "working_tree_dirty": false
+    "working_tree_dirty": false,
+    "dirty_entries": [],
+    "untracked_artefacts_ignored": 1,
+    "allow_dirty_flag": false,
+    "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
   },
   "input_hashes": {
-    "data/processed/fiar_tract_B19013_2023.parquet": "6b87a60c853629caa088e8e63e5a49b9555578fcc8c01770104356e49e88b21c",
-    "data/processed/fiar_tract_B19013_2024.parquet": "23d8fc9c55bd649a085c49b2f7ab8322618646b6b43454a0f1c77e43291ff33b",
-    "output/tables/sq1/primary/01_sample_and_rr2_audit.csv": "8d2bf1dbd34862a2737d7ae959a2fad0091a063b08585a57e24a4e7d14c86c56",
-    "output/tables/sq1/primary/03_benchmark_comparison_2024.csv": "f01025e00425ffb23c05512bf4ce6003c281aa26fca3a5395195405b376cf80b",
-    "output/tables/sq1/robustness/r02_no_contents_coverage_subsample.csv": "5bbd21e0dd1e7a7e8479c665cc665fb133d6d79cae2aeb02485b3017f38aa8c3",
+    "data/processed/fiar_tract_B19013_2023.parquet": "e019d05e5c0c93e61d8fb3566e6b460d618862b478ebc983b02e33c2adccfc11",
+    "data/processed/fiar_tract_B19013_2024.parquet": "e97b01e27e9f2c2e0f91d514745ae01bc66f00d7ffc03f37162afcd70b28a41c",
+    "output/tables/sq1/primary/01_sample_and_rr2_audit.csv": "0c1df0bccc2aacaf748466dc305fd2961c252e72f0268bd981d7424c3ea498f0",
+    "output/tables/sq1/primary/03_benchmark_comparison_2024.csv": "56627e207955947e52bd2f7d5cd211efe4e29e582727b3084e2028b80eeab2e4",
+    "output/tables/sq1/robustness/r02_no_contents_coverage_subsample.csv": "6e908810ec81d9698bdd6812c06e02185c007b03834494c95463382b2f4eb9bd",
     "output/tables/sq1/robustness/r03_minimum_policy_floor.csv": "56a904479e3705da688b7c87dafe1702fab2770feda63764c2e32637c9e70617"
+  },
+  "provenance": {
+    "inputs": [
+      {
+        "path": "data/processed/fiar_tract_B19013_2023.parquet",
+        "sha256": "e019d05e5c0c93e61d8fb3566e6b460d618862b478ebc983b02e33c2adccfc11",
+        "size_bytes": 5951564,
+        "modified_utc": "2026-07-28T12:43:02+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/fiar_tract_B19013_2024.parquet",
+        "sha256": "e97b01e27e9f2c2e0f91d514745ae01bc66f00d7ffc03f37162afcd70b28a41c",
+        "size_bytes": 5934381,
+        "modified_utc": "2026-07-28T12:43:02+00:00",
+        "status": "read"
+      }
+    ],
+    "environment_files": [
+      {
+        "path": "environment.yml",
+        "sha256": "a29d66a4ef02c0c563269b074a7991ddb8fa777b7e40eb5048e99b5d71af0c86",
+        "size_bytes": 4898,
+        "modified_utc": "2026-07-28T12:00:36+00:00",
+        "status": "read"
+      },
+      {
+        "path": "requirements.lock.txt",
+        "sha256": "3f3376cebeb20a4359849a86c0245e5586d99898fbe5ee88356182907cb8bfd0",
+        "size_bytes": 15968,
+        "modified_utc": "2026-07-28T12:00:52+00:00",
+        "status": "read"
+      }
+    ],
+    "upstream_acquisition": {
+      "status": "absent",
+      "path": "data/provenance.json",
+      "unrecorded_acquisition_facts": [
+        "the OpenFEMA NFIP download date and dataset version (established by 00_nfip_data_load.py, not written down)",
+        "the ACS API call date (established by 04_acs_data_load.py, not written down)",
+        "the Census 2020<->2010 tract relationship file's date and download source (a manual download)"
+      ],
+      "note": "capturing these is a change to 00 and 04, which are outside the scope of the SQ1 pass that added this block. Until then this manifest can identify the FILES its numbers came from, by digest, but not WHEN those files were obtained."
+    }
+  },
+  "counting_unit": {
+    "in_force_mode": "snapshot",
+    "snapshot_month_day": "12-31",
+    "exclude_cancelled_at_snapshot": true,
+    "resolved_snapshot_date": {
+      "2023": "2023-12-31",
+      "2024": "2024-12-31"
+    },
+    "sql_predicate": {
+      "2023": "policyEffectiveDate  <= DATE '2023-12-31'\n      AND policyTerminationDate  > DATE '2023-12-31'\n      AND (cancellationDateOfFloodPolicy IS NULL\n           OR cancellationDateOfFloodPolicy > DATE '2023-12-31')",
+      "2024": "policyEffectiveDate  <= DATE '2024-12-31'\n      AND policyTerminationDate  > DATE '2024-12-31'\n      AND (cancellationDateOfFloodPolicy IS NULL\n           OR cancellationDateOfFloodPolicy > DATE '2024-12-31')"
+    },
+    "label": {
+      "2023": "policies in force at 2023-12-31, excluding records cancelled on or before that date",
+      "2024": "policies in force at 2024-12-31, excluding records cancelled on or before that date"
+    },
+    "defined_in": "07_ACSNFIPMatch.in_force_predicate",
+    "note": "window mode counts policy TERMS, not policies, and exists only to reproduce pre-correction results; it must not be used for thesis outputs",
+    "read_from": "output/tables/sq1/sq1_primary_manifest.json"
   },
   "years": {
     "primary_appendix_year": 2024,

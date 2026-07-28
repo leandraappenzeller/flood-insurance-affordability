@@ -1,0 +1,3 @@
+year,n_records_annual_window,n_cancelled,share_cancelled,n_termination_not_updated,share_of_cancelled_not_closed,n_cancel_rewrite,n_explicit_duplicate,n_non_payment,median_premium_cancelled,median_premium_not_cancelled,note
+2023,5191016,163313,0.031460700564205545,163310,0.9999816303662292,44506,8247,4447,769.0,712.0,"non-payment cancellations are an affordability OUTCOME, not a data defect; they are counted separately and must not be filtered away"
+2024,5047004,128211,0.02540338783167202,128207,0.9999688014288945,19196,9098,3321,864.0,800.0,"non-payment cancellations are an affordability OUTCOME, not a data defect; they are counted separately and must not be filtered away"

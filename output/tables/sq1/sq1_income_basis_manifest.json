@@ -1,0 +1,151 @@
+{
+  "analysis": "SQ1 diagnostic \u2014 income-basis comparison (all-household vs owner-occupied denominator)",
+  "role": "diagnostic",
+  "states_hypothesis_verdict": false,
+  "executed_utc": "2026-07-28T12:48:01+00:00",
+  "runtime_seconds": 29.063944101333618,
+  "environment": {
+    "python_version": "3.12.13",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "packages": {
+      "numpy": "2.5.0",
+      "pandas": "3.0.3",
+      "duckdb": "1.5.4",
+      "pyarrow": "24.0.0",
+      "scipy": "1.18.0",
+      "matplotlib": "3.11.0"
+    }
+  },
+  "git": {
+    "commit": "93f77fd8a81545b1daf47c4e99f890a53095abf8",
+    "branch": "h3-threshold-leveljump",
+    "working_tree_dirty": false,
+    "dirty_entries": [],
+    "untracked_artefacts_ignored": 1,
+    "allow_dirty_flag": false,
+    "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
+  },
+  "inputs": [
+    {
+      "path": "data/processed/fiar_tract_B19013_2023.parquet",
+      "sha256": "e019d05e5c0c93e61d8fb3566e6b460d618862b478ebc983b02e33c2adccfc11"
+    },
+    {
+      "path": "data/processed/fiar_tract_B19013_2024.parquet",
+      "sha256": "e97b01e27e9f2c2e0f91d514745ae01bc66f00d7ffc03f37162afcd70b28a41c"
+    },
+    {
+      "path": "data/processed/fiar_tract_B25119_owner_2023.parquet",
+      "sha256": "41e5e01df71d82911a9237c8923777f6c21017895ac5a97be6dd014c9072280e"
+    },
+    {
+      "path": "data/processed/fiar_tract_B25119_owner_2024.parquet",
+      "sha256": "881345dd3542b1660473f0b35ae0f347544aded27e1f0e8b34c1c2e2edb5cba2"
+    }
+  ],
+  "provenance": {
+    "inputs": [
+      {
+        "path": "data/processed/fiar_tract_B19013_2023.parquet",
+        "sha256": "e019d05e5c0c93e61d8fb3566e6b460d618862b478ebc983b02e33c2adccfc11",
+        "size_bytes": 5951564,
+        "modified_utc": "2026-07-28T12:43:02+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/fiar_tract_B19013_2024.parquet",
+        "sha256": "e97b01e27e9f2c2e0f91d514745ae01bc66f00d7ffc03f37162afcd70b28a41c",
+        "size_bytes": 5934381,
+        "modified_utc": "2026-07-28T12:43:02+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/fiar_tract_B25119_owner_2023.parquet",
+        "sha256": "41e5e01df71d82911a9237c8923777f6c21017895ac5a97be6dd014c9072280e",
+        "size_bytes": 5904767,
+        "modified_utc": "2026-07-28T12:40:58+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/fiar_tract_B25119_owner_2024.parquet",
+        "sha256": "881345dd3542b1660473f0b35ae0f347544aded27e1f0e8b34c1c2e2edb5cba2",
+        "size_bytes": 5878888,
+        "modified_utc": "2026-07-28T12:40:58+00:00",
+        "status": "read"
+      }
+    ],
+    "environment_files": [
+      {
+        "path": "environment.yml",
+        "sha256": "a29d66a4ef02c0c563269b074a7991ddb8fa777b7e40eb5048e99b5d71af0c86",
+        "size_bytes": 4898,
+        "modified_utc": "2026-07-28T12:00:36+00:00",
+        "status": "read"
+      },
+      {
+        "path": "requirements.lock.txt",
+        "sha256": "3f3376cebeb20a4359849a86c0245e5586d99898fbe5ee88356182907cb8bfd0",
+        "size_bytes": 15968,
+        "modified_utc": "2026-07-28T12:00:52+00:00",
+        "status": "read"
+      }
+    ],
+    "upstream_acquisition": {
+      "status": "absent",
+      "path": "data/provenance.json",
+      "unrecorded_acquisition_facts": [
+        "the OpenFEMA NFIP download date and dataset version (established by 00_nfip_data_load.py, not written down)",
+        "the ACS API call date (established by 04_acs_data_load.py, not written down)",
+        "the Census 2020<->2010 tract relationship file's date and download source (a manual download)"
+      ],
+      "note": "capturing these is a change to 00 and 04, which are outside the scope of the SQ1 pass that added this block. Until then this manifest can identify the FILES its numbers came from, by digest, but not WHEN those files were obtained."
+    }
+  },
+  "counting_unit": {
+    "in_force_mode": "snapshot",
+    "snapshot_month_day": "12-31",
+    "exclude_cancelled_at_snapshot": true,
+    "resolved_snapshot_date": {
+      "2023": "2023-12-31",
+      "2024": "2024-12-31"
+    },
+    "label": {
+      "2023": "policies in force at 2023-12-31, excluding records cancelled on or before that date",
+      "2024": "policies in force at 2024-12-31, excluding records cancelled on or before that date"
+    },
+    "defined_in": "07_ACSNFIPMatch.in_force_predicate"
+  },
+  "bases_compared": {
+    "reference": "B19013",
+    "alternative": "B25119_owner",
+    "fiar_definition": "FIAR_median",
+    "aggregation": "equally-weighted median across tracts"
+  },
+  "the_two_differences": {
+    "denominator": "all-household median income vs owner-occupied median income: medians over different populations",
+    "vintage_rescue_estimator": "B19013's rescue interpolates the combined B19001 bracket distribution; B25119_owner has no bracket table for its subpopulation and falls back to an area-weighted average of successor medians, which is biased because the median is not linear",
+    "why_two_rows": "the both_unrescued row removes every tract the rescue touched, so its difference isolates the denominator"
+  },
+  "interpretation_guards": [
+    "the median of the per-tract income ratio f is NOT the factor by which the FIAR median shifts; the median of a ratio is not the ratio of medians",
+    "all_common_tracts minus both_unrescued is the magnitude of the rescue confound, not a second denominator effect"
+  ],
+  "inference": {
+    "bootstrap_unit": "county (complete 5-digit FIPS blocks)",
+    "bootstrap_draws": 2000,
+    "seed": 42,
+    "interval": "95% percentile bootstrap",
+    "paired": "both medians and their difference come from one shared resample per row",
+    "valid_draws": {
+      "2023_all_common_tracts": 2000,
+      "2023_both_unrescued": 2000,
+      "2024_all_common_tracts": 2000,
+      "2024_both_unrescued": 2000
+    }
+  },
+  "outputs": [
+    "output/tables/sq1/diagnostics/09e_income_basis_comparison.csv",
+    "output/tables/sq1/diagnostics/09e_income_basis_excluded_tracts.csv"
+  ],
+  "manifest_path": "output/tables/sq1/sq1_income_basis_manifest.json"
+}
