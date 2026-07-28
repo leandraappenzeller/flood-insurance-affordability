@@ -6,6 +6,39 @@
 | Git commit at time of writing | `5ea80a25792ed5d9f9a8c912ea117126328a43aa` (`5ea80a2`, branch `h3-threshold-leveljump`) |
 | Working tree at time of writing | dirty (uncommitted edits to `09`, `09b`, `10`, `11`, `13`, tests; untracked `03b`, `09c`, `09d`, `sq1_core`) |
 | Status | **Written BEFORE `07_ACSNFIPMatch.py` and `09_SQ1_B19013.py` are re-run under the new counting unit.** No estimate produced under the snapshot definition existed when the decisions below were fixed. |
+---
+
+## Current specification — read this first
+
+This document is append-only: sections are never edited after the date they carry.
+Corrections and decisions are therefore added at the end, and this index says what
+currently holds. Where a later section supersedes an earlier one, the later one wins.
+
+| # | Item | Currently in force | Fixed in | Superseded text |
+|---|---|---|---|---|
+| 1 | Counting unit | point-in-time snapshot | §1 | — |
+| 2 | Primary snapshot date | 31 December | §2 | — |
+| 3 | CBO premium comparison date | additionally 31 August, that comparison only | **A8.4** | A3 (open) |
+| 4 | Cancellation treatment | exclude if cancelled on or before the snapshot | §3 | — |
+| 5 | Primary income denominator | `B19013` | **A8.1** | §4 (open), A7.1 (open) |
+| 6 | Alternative denominator | `B25119_002`, preregistered sensitivity, computed by `09e` | **A8.1**, A5 | §4 "no alternative is computed" — **false since 09e** |
+| 7 | Minimum-policy floor | 10 primary, 25 preregistered sensitivity | §5 | — |
+| 8 | H1 decision rule | four branches, two-sided 95 % interval, effective one-sided 2.5 % | §6 + **A8.2** | §6 lists only three branches |
+| 9 | Reporting rule if H1 not supported | §7's four items **plus** equal prominence for sensitivities | §7 + **A8.3** | — |
+| 10 | ROB7 | grid, no threshold is the result | A4 | — |
+| 11 | Reference share unit | **tracts**, not households; policy-weighted difference withheld | A2 | earlier output said "67 % of households" — **factual error, corrected** |
+| 12 | CBO source status | held in the repository, read page by page, per-fact page references | A1 | §4 and §8.5 "not stored in this repository" — **false** |
+| 13 | Central two-thirds page | p. 18 | A1 | §8.5 "p. 18, p. 21" |
+| 14 | CBO premium components | HFIAA surcharge confirmed; fee and reserve assessment undocumented; alignment stays partial | A1 | §8.5 "inferred" |
+| 15 | `03b` → `sq1_core` import | named exception stands | **A8.5** | A7.5 (open) |
+
+**Nothing in A7 is still open.** All five items are resolved in A8.
+
+**Stale file names.** §5 and §9 name `09_SQ1_B19013.py` and
+`09b_SQ1_robustness_B19013.py`, and §9 names `fiar_tract_{year}.parquet`. Those
+files were renamed on 2026-07-28 to `09_SQ1_national.py`,
+`09b_SQ1_robustness.py` and `fiar_tract_{basis}_{year}.parquet`. The names are
+left as written; the referents are unchanged.
 
 ## Purpose
 
@@ -526,3 +559,146 @@ Stated as questions. No answer is suggested, and the drafter has supplied none.
    floor against CBO's does not require a second copy of four published numbers.
    That is a named exception to the layering rule in `core_io.py`. Keep it, or
    move those constants to a layer `03b` may import without one?
+
+---
+
+# A8. Author decisions — resolving A3 and A7
+
+Written by the author on 2026-07-28, at commit 9fbd77f, before the corrected estimates were read.
+A3 and A7 above are left as the record of what was open; this section supersedes them.
+
+**A note on sequencing.** A7.1 states that the denominator decision follows from seeing `09e`.
+That framing is rejected here. `09e` is a result, and a specification chosen after its effect is
+known is not preregistered. The decision below rests on definition, on coherence across research
+questions, and on the data-quality measurements in `05_acs_quality_check.py`, which are
+properties of the ACS estimates and not of any FIAR figure.
+
+## A8.1 — resolves A7.1: the primary income denominator
+
+**Decision. `B19013` (median household income, all households) is the primary denominator.
+`B25119_002` (owner-occupied) is a preregistered sensitivity.**
+
+Three criteria, none of which refers to an estimate of FIAR or to any comparison with the
+benchmark.
+
+(a) **Coherence across research questions.** SQ4's Household Burden Share and its income strata
+are built on `B19001`, the bracketed household-income distribution, which the ACS publishes for
+all households only. No owner-occupied bracketed equivalent exists at tract level. An
+owner-occupied denominator in SQ1 would put SQ1 and SQ4 on different income universes and would
+make the HBS incomputable on SQ1's universe.
+
+(b) **Neither variable reproduces the benchmark's denominator.** CBO divides by the median
+income of households in single-family residences (Box 3, p. 20), derived from ACS 2010-2014
+rather than taken from a published table. `B25119_002` covers owner-occupied units of every
+structure type, including condominiums and units in 2-4 family buildings. Switching would
+exchange one documented mismatch for a different one, not close the gap.
+
+(c) **Data quality.** Measured by `src/05_acs_quality_check.py`, CHECK 9 and CHECK 12, on the
+2024 analysis year (2023 figures in brackets where they differ).
+
+  - *Coverage.* Of the 82,913 [82,917] tracts retained by Filter 1, 80,216 [80,263] carry a
+    non-null `median_hh_income_owner`, i.e. 96.75% [96.80%]. The 2,697 [2,654] tracts without
+    one include 527 [506] with no owner-occupied units at all; among the remainder the median
+    tract has 87 [85] owner-occupied units. The coverage loss is therefore small and
+    concentrated in tracts with few owner-occupiers.
+
+  - *Precision.* The owner median is estimated on a subpopulation and is correspondingly less
+    precise. Its median coefficient of variation is 13.47% [13.33%] against 12.35% [12.22%] for
+    B19013, and it exceeds the 30% threshold in 9.54% [9.48%] of paired tracts against 4.37%
+    [4.42%] — more than twice the share. The owner CV is strictly larger in 56.7% of paired
+    tracts, with a median difference of +0.78 [+0.77] percentage points.
+
+  - *Top-coding.* The owner median is top-coded at $250,001 in 1,436 [1,231] tracts, 1.70%
+    [1.46%] of all tracts, against 553 [483] and 0.66% [0.57%] for B19013 — roughly 2.6 times
+    the rate. A top-coded denominator is censored from above, and the censoring is concentrated
+    in CA, NY, TX, NJ and MA.
+
+  This criterion supports the choice but does not decide it: a 3.25% coverage loss is not
+  disqualifying on its own. Criterion (a) is the decisive one; (c) records that the alternative
+  is also the less precisely estimated of the two.
+
+  Validation of the acquisition: CHECK 8 confirms that B25119_001 reproduces B19013_001 exactly
+  in 100.00% of tracts in both years, mean absolute difference $0.00. The B25119 pull is
+  therefore correct, and the differences above are properties of the owner subpopulation rather
+  than of the retrieval.
+
+**Acknowledged counter-argument, recorded because it is real.** Filters 20, 24 and 25 admit only
+owner-occupying households to the numerator, so `B19013` includes in the denominator households
+that cannot appear in the numerator. The resulting denominator is smaller than an owner-occupied
+one, which inflates the ratio. The direction of this bias is stated wherever the estimate is
+compared with the benchmark; its magnitude is what `09e` measures.
+
+**This decision is not revisited in the light of `09e`'s output.**
+
+## A8.2 — resolves A7.2: affirmation of the H1 decision rule
+
+I have read §6 and `sq1_core.benchmark_verdict_directional`. **The rule recorded in §6 is my
+decision, not merely a description of existing behaviour.**
+
+I affirm in particular that the two-sided 95% interval implements a one-sided test at the 2.5%
+level against a directional alternative, that this conservative level is chosen deliberately,
+and that it is not adjusted after the result is known. I further affirm that a below-benchmark
+result is reported as `contradicted` and never collapsed into `not supported`.
+I further note that §6 lists three branches while the function has a fourth: it
+returns "inconclusive (no valid interval)" when either interval bound is
+non-finite. That branch is part of the rule I affirm; §6's omission of it is an
+incompleteness in the description, not a difference in the rule.
+
+I record two limitations of the rule rather than leaving them to be discovered. First, the
+interval covers the sampling uncertainty of this study's estimate only: CBO publishes no
+sampling uncertainty for its figure, so the benchmark is treated as a fixed constant, the
+comparison is not a two-sample test, and "benchmark outside the interval" says nothing about the
+benchmark's own precision. Second, the interval is a percentile bootstrap interval; percentile
+intervals can under-cover for skewed or biased estimators, and no bias-corrected variant is
+used. The consequences of both are discussed in the methods chapter.
+
+## A8.3 — resolves A7.3: affirmation of the reporting rule, and one addition
+
+I have read §7. **§7 is my decision, not a description of current behaviour.** I
+affirm its four items as written, including the asymmetry recorded in item 2:
+because this project's denominator is smaller than CBO's, an above-benchmark
+result is partly attributable to that limitation, while a below-benchmark result
+cannot be explained away by it.
+
+**One addition, which §7 does not contain.** The preregistered sensitivities —
+the alternative income denominator, the floor-25 specification, the alternative
+snapshot dates and the robustness battery — are reported in full in every case. A
+sensitivity that agrees with the primary result and one that disagrees receive the
+same treatment and the same prominence. Neither may be moved to an appendix on the
+ground of its outcome.
+
+This is added rather than affirmed because §7 does not state it. It is a rule that
+only binds more tightly: it forbids selective placement and permits nothing that §7
+already forbade. A rule that only removes options cannot license a choice that was
+not available before it, so adding it at this point does not weaken the
+preregistration.
+
+## A8.4 — resolves A3 and A7.4: the 31 August premium comparison date
+
+**Decision. §2 stands unchanged. The 31 August date applies to one comparison only.**
+
+§2 rejected calendar-day alignment on the ground that every snapshot covers a complete
+twelve-month renewal cycle, so alignment buys no comparability. That argument concerns the
+**composition** of the in-force book and is unaffected by what follows.
+
+The premium comparison raises a different question: the **level** of the price. The policy-level
+median premium was measured moving materially between the 30 June and 31 December snapshots of
+the same year (`03b` part A), because a snapshot's rate-generation mixture depends on the
+calendar day even though its renewal-month composition does not. Comparing a 31 December figure
+against CBO's 31 August figure would carry a wedge unrelated to the eight years being compared.
+
+Accordingly: **31 December remains the snapshot for the FIAR distribution, for the band
+comparison and for the H1 verdict, without exception.** The CBO **premium** comparison is
+additionally reported at 31 August and marked as calendar-aligned. Both dates are reported with
+equal prominence; reporting only the aligned one would be selection on the outcome.
+
+## A8.5 — resolves A7.5: the `03b` → `sq1_core` import
+
+**Decision. The exception stands, scoped as implemented.**
+
+What `03b` imports is read-only published constants — no benchmark comparison, no verdict, no
+FIAR definition — and `03b` computes no ratio and states no conclusion. The alternative was a
+second copy of four numbers CBO printed, which is the mechanism by which a wrong page reference
+survived in this repository for a month. A single source for a published constant outweighs a
+layering rule this project set for itself. The exception remains named in `core_io.py` and is
+not generalised.
