@@ -881,10 +881,15 @@ class TestWindowModeReproducesBaseline:
         #   income_basis            which ACS variable median_hh_income was read from
         #   income_vintage_rescued  whether that income was imputed by the vintage
         #                           crosswalk rescue rather than read from ACS
+        #   income_moe              the ACS 90% margin of error for that income
+        #   income_moe_source_column  which ACS column the MOE was read from
         assert_frames_identical(expected, actual, name,
-                                allow_extra_columns=frozenset({"counting_unit",
-                                                               "income_basis",
-                                                               "income_vintage_rescued"}))
+                                allow_extra_columns=frozenset({
+                                    "counting_unit",
+                                    "income_basis",
+                                    "income_vintage_rescued",
+                                    "income_moe",
+                                    "income_moe_source_column"}))
 
     @pytest.mark.parametrize("name", BASELINE_PARQUETS)
     def test_counting_unit_column_present_and_self_describing(

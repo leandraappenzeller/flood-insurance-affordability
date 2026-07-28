@@ -272,6 +272,7 @@ class BasisSpec:
 
       basis                 the identifier, e.g. "B25119_owner"
       acs_column            column in acs_analysis_{year}.parquet
+      moe_column            the ACS 90% margin of error for acs_column
       acs_variable          the ACS variable id, e.g. "B25119_002E"
       acs_table             the ACS table id, e.g. "B25119"
       universe              whose income the median describes
@@ -290,13 +291,15 @@ class BasisSpec:
                             column, so a consumer can assert against it
     """
 
-    __slots__ = ("basis", "acs_column", "acs_variable", "acs_table", "universe",
-                 "description", "rescue_from_brackets", "raw_filename_tmpl",
-                 "income_basis_value", "fiar_denominator_phrase")
+    __slots__ = ("basis", "acs_column", "moe_column", "acs_variable", "acs_table",
+                 "universe", "description", "rescue_from_brackets",
+                 "raw_filename_tmpl", "income_basis_value",
+                 "fiar_denominator_phrase")
 
     def __init__(self, basis: str, spec: dict) -> None:
         self.basis = basis
         self.acs_column = str(spec["acs_column"])
+        self.moe_column = str(spec.get("moe_column", ""))
         self.acs_variable = str(spec["acs_variable"])
         self.acs_table = str(spec["acs_table"])
         self.universe = str(spec["universe"])

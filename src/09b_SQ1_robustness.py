@@ -157,6 +157,17 @@ MIN_VALID_DRAW_SHARE: float = 0.99
 
 ROB3_MIN_POLICIES: int = 25           # [~] the stricter floor ROB3 tests
 
+# Every ACS margin of error is published at the 90% confidence level, so the
+# standard error is MOE / 1.645. Same constant 05_acs_quality_check.py uses.
+ACS_MOE_Z_90: float = 1.645
+
+# ROB7's CV grid. DECLARED HERE, not derived from the data, so it cannot be
+# tuned to the answer. 0.30 is the Census Bureau's conventional marker and sits
+# in the middle of the grid rather than at its end, so the grid does not privilege
+# it. See the TODO(author decision) in run_rob7_income_precision: no row on this
+# grid is the result until the author fixes a threshold.
+ROB7_CV_GRID: tuple[float, ...] = (0.15, 0.20, 0.25, 0.30, 0.40, 0.50)
+
 # ROB1 geographies. NATIONAL ONLY by default: SQ1 is a national question and
 # state comparisons belong to SQ3 (11_SQ3_statecomparison.py). Add an
 # abbreviation here only with a documented reason.
@@ -262,6 +273,9 @@ OUT_R04 = "r04_vintage_crosswalk_audit.csv"
 OUT_R04_TRACT = "r04_vintage_crosswalk_tract_diagnostic.csv"
 OUT_R05 = "r05_upper_tail_concentration.csv"
 OUT_R07 = "r07_burden_band_robustness.csv"
+# File numbers and check ids are not required to coincide: r06 is the summary,
+# r07 the band coverage produced by ROB3/ROB3b, and r08 the ROB7 grid.
+OUT_R08 = "r08_income_denominator_precision.csv"
 OUT_R06 = "r06_robustness_summary.csv"
 
 REPORT_MODES = ("summary", "full", "debug")
@@ -1205,6 +1219,117 @@ def build_band_robustness(
     return pd.DataFrame(rows)
 
 
+def run_rob7_income_precision(
+    df_fiar_by_year: dict[int, pd.DataFrame],
+    warnings: list[str],
+) -> pd.DataFrame:
+    """
+    ROB7 — CHANGES: the sample, excluding tracts whose income denominator is
+           imprecisely estimated (coefficient of variation above a threshold).
+           HOLDS CONSTANT: the premium definition, the income definition, the
+           policy floor, the FIAR formulas, the aggregation.
+
+    WHY A GRID AND NOT ONE THRESHOLD.
+
+    TODO(author decision): the CV cut-off for excluding an imprecise income
+    denominator has NOT been pre-declared for SQ1. The Census Bureau's
+    conventional marker is CV > 0.30, and 05_acs_quality_check.py already uses it
+    as a data-quality flag, but that is a general convention, not a decision this
+    project fixed in advance for this check.
+
+    Choosing one now, after the primary estimate is known, is exactly the move
+    the pre-registration exists to prevent: the threshold determines which tracts
+    leave, and the tracts that leave are systematically the ones with the least
+    precisely measured incomes. So the estimate is reported AS A FUNCTION OF THE
+    THRESHOLD over a fixed grid, and no single row is designated the result. The
+    author fixes the threshold, in docs/preregistration_sq1.md, and this check
+    then reports that row.
+
+    The grid is declared here rather than derived from the data, so it cannot be
+    tuned to the answer. Reading it is straightforward: if the estimate is flat
+    across the grid, the choice does not matter; if it moves monotonically, the
+    imprecise tracts differ systematically from the rest and the size of that
+    difference is on the table.
+
+    Tracts with NO published MOE cannot be placed on either side of any
+    threshold. They are reported as their own row rather than silently kept or
+    silently dropped — both of which would be a decision disguised as an omission.
+    """
+    rows: list[dict[str, object]] = []
+    df = df_fiar_by_year[PRIMARY_YEAR]
+    if "income_moe" not in df.columns:
+        warnings.append(
+            "ROB7 SKIPPED: fiar_tract carries no income_moe column, so the income "
+            "denominator's precision is unknown. Re-run 07 and 09.")
+        return pd.DataFrame()
+
+    moe = df["income_moe"].to_numpy(dtype=float)
+    inc = df["median_hh_income"].to_numpy(dtype=float)
+    fiar = df[core.FIAR_DEF_CBO].to_numpy(dtype=float)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        cv = (moe / ACS_MOE_Z_90) / inc
+    has_cv = np.isfinite(cv) & (cv >= 0)
+
+    est_primary = equal_weighted_median(fiar)
+    n_all = int(len(df))
+
+    shared = {
+        "year": PRIMARY_YEAR,
+        "robustness_id": "ROB7",
+        "assumption_changed": ("sample: tracts whose income denominator has a "
+                               "coefficient of variation above the threshold are "
+                               "excluded"),
+        "assumptions_held_constant": ("premium definition, income definition, policy "
+                                      "floor, FIAR formulas, aggregation"),
+        "cv_definition": "CV = (MOE / 1.645) / estimate; ACS MOE published at 90%",
+        "primary_estimate": est_primary,
+        "n_tracts_primary": n_all,
+        "threshold_status": (
+            "NOT PRE-DECLARED — see TODO(author decision) in run_rob7_income_precision. "
+            "The estimate is reported as a function of the threshold and NO row is "
+            "designated the result."),
+        "limitation": (
+            "excluded tracts are not a random subset: a large CV reflects a small or "
+            "heterogeneous tract population, which is itself associated with the "
+            "burden being measured. A difference across the grid is therefore a "
+            "difference between systematically different tracts, not a bias estimate"),
+    }
+
+    # The tracts no threshold can classify, reported as their own row.
+    n_no_cv = int((~has_cv).sum())
+    est_with_cv = equal_weighted_median(fiar[has_cv])
+    abs_d, rel_d, within = compare_to_primary(est_primary, est_with_cv)
+    rows.append({**shared,
+        "cv_threshold": pd.NA,
+        "rule": "exclude tracts with NO published MOE (no threshold applied)",
+        "n_tracts_excluded": n_no_cv,
+        "share_tracts_excluded": n_no_cv / n_all if n_all else float("nan"),
+        "n_tracts_retained": int(has_cv.sum()),
+        "robustness_estimate": est_with_cv,
+        "absolute_difference": abs_d,
+        "relative_difference_percent": rel_d,
+        "within_tolerance": within,
+    })
+
+    for thr in ROB7_CV_GRID:
+        keep = has_cv & (cv <= thr)
+        est = equal_weighted_median(fiar[keep])
+        abs_d, rel_d, within = compare_to_primary(est_primary, est)
+        n_excl = n_all - int(keep.sum())
+        rows.append({**shared,
+            "cv_threshold": thr,
+            "rule": f"exclude tracts with CV > {thr:.2f} (and those with no MOE)",
+            "n_tracts_excluded": n_excl,
+            "share_tracts_excluded": n_excl / n_all if n_all else float("nan"),
+            "n_tracts_retained": int(keep.sum()),
+            "robustness_estimate": est,
+            "absolute_difference": abs_d,
+            "relative_difference_percent": rel_d,
+            "within_tolerance": within,
+        })
+    return pd.DataFrame(rows)
+
+
 # =============================================================
 # ROB4 — VINTAGE-CROSSWALK AUDIT
 # =============================================================
@@ -1939,6 +2064,9 @@ def report_stability(df_summary: pd.DataFrame, primary: dict[str, object]) -> No
     stable = judged[judged["conclusion_stable"].astype(bool)]
     n_audit = int((df_summary["row_kind"] == "audit").sum())
     n_descriptive = int(len(df_summary) - len(judged) - n_audit)
+    print(f"\n   ROB7 (income-denominator precision) is reported as a GRID in {OUT_R08}")
+    print("   and carries no stability verdict: its CV threshold is not pre-declared, so no")
+    print("   row on that grid is the result. See TODO(author decision) in run_rob7_income_precision.")
     print(f"\n   {len(stable)}/{len(judged)} judged checks stable at the pre-set "
           f"{100 * STABILITY_TOLERANCE_REL:.0f}% tolerance, with the benchmark reading "
           f"unchanged.")
@@ -2022,7 +2150,7 @@ def write_table(df: pd.DataFrame, directory: str, filename: str,
 def write_manifest(
     base_dir: str, primary: dict[str, object], inputs: dict[str, str],
     outputs: list[str], warnings: list[str], runtime_s: float,
-    df_summary: pd.DataFrame, git: dict[str, object],
+    df_summary: pd.DataFrame, git: dict[str, object], r08: pd.DataFrame,
 ) -> str:
     path = os.path.join(base_dir, PATHS.robustness_manifest)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -2077,6 +2205,32 @@ def write_manifest(
         },
         "fiar_definitions": core.fiar_formulas(BASIS),
         "weighting_definitions": core.WEIGHTING_INTERPRETATION,
+        # Checks whose specification is NOT settled. ROB7 is deliberately ABSENT
+        # from `checks` and from r06: those carry one row per check with a
+        # stability verdict, and putting a grid row there would designate one
+        # threshold as the result when the author has not chosen one.
+        "open_decisions": [
+            {
+                "check": "ROB7",
+                "decision_required": (
+                    "the CV threshold above which a tract's income denominator is "
+                    "too imprecise to retain"),
+                "status": "NOT PRE-DECLARED",
+                "reported_instead": (
+                    f"the estimate as a function of the threshold over the declared "
+                    f"grid {list(ROB7_CV_GRID)}, in {OUT_R08}"),
+                "why": (
+                    "the threshold determines which tracts leave, and the tracts "
+                    "that leave are systematically the least precisely measured; "
+                    "choosing it after seeing the primary estimate is what "
+                    "pre-registration exists to prevent"),
+                "where_to_fix_it": "docs/preregistration_sq1.md",
+                "grid_rows": (
+                    [] if r08.empty else
+                    r08[["cv_threshold", "n_tracts_excluded", "robustness_estimate",
+                         "relative_difference_percent"]].to_dict("records")),
+            },
+        ],
         "checks": [
             {
                 "robustness_id": r["robustness_id"],
@@ -2173,6 +2327,7 @@ def main(report_mode: str = "summary") -> None:
     try:
         r01 = run_rob1_income_vintage(df_fiar_by_year, df_reference)
         r01b = run_rob1b_income_vintage_tract_level(proc_dir, df_fiar_by_year, warnings)
+        r08 = run_rob7_income_precision(df_fiar_by_year, warnings)
         r02 = run_rob2_no_contents(con, nfip_path, proc_dir, df_fiar_by_year)
         r03, rebuilt_by_variant = run_rob3_policy_floor(
             con, nfip_path, proc_dir, raw_dir, df_fiar_by_year)
@@ -2194,6 +2349,7 @@ def main(report_mode: str = "summary") -> None:
     write_table(r04_tract, rob_dir, OUT_R04_TRACT, written, base_dir)
     write_table(r05, rob_dir, OUT_R05, written, base_dir)
     write_table(r07, rob_dir, OUT_R07, written, base_dir)
+    write_table(r08, rob_dir, OUT_R08, written, base_dir)
     write_table(r06, rob_dir, OUT_R06, written, base_dir)
     assert_robustness_only(written)
 
@@ -2203,7 +2359,7 @@ def main(report_mode: str = "summary") -> None:
     inputs = {core.project_relative(p, base_dir): core.sha256_file(p)
               for p in input_paths if os.path.exists(p)}
     manifest_path = write_manifest(base_dir, primary, inputs, written, warnings,
-                                   time.time() - started, r06, git)
+                                   time.time() - started, r06, git, r08)
 
     assert_primary_unchanged(primary)
 
@@ -2214,7 +2370,7 @@ def main(report_mode: str = "summary") -> None:
     report_outputs(written, manifest_path, time.time() - started)
     report_detail({OUT_R01: r01, OUT_R01B: r01b, OUT_R02: r02, OUT_R03: r03, OUT_R04: r04,
                    OUT_R04_TRACT: r04_tract, OUT_R05: r05, OUT_R07: r07,
-                   OUT_R06: r06}, report_mode)
+                   OUT_R08: r08, OUT_R06: r06}, report_mode)
 
     print("\n   Primary outputs re-hashed after the run: unchanged.")
 

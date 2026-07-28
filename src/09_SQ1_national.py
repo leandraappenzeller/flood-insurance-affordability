@@ -282,6 +282,10 @@ CPI_U: dict[int, float] = core.CPI_U
 # [*] revisit if the statutory limit changes.
 NFIP_BUILDING_COVERAGE_LIMIT: float = 250_000.0
 
+# Every ACS margin of error is published at the 90% confidence level, so the
+# standard error is MOE / 1.645. Same constant 05_acs_quality_check.py uses.
+ACS_MOE_Z_90: float = 1.645
+
 # --- income basis (which ACS median is the FIAR denominator) ---
 # ONE run resolves exactly ONE basis and writes exactly ONE tract file. There is
 # deliberately no multi-basis loop: a script that writes another basis's data
@@ -335,6 +339,7 @@ OUT_TOP_FIAR    = f"top_fiar_tracts_{PRIMARY_YEAR}.csv"
 OUT_TOP_PREMIUM = f"top_premium_tracts_{PRIMARY_YEAR}.csv"
 OUT_TOP_NOFLOOR = f"top_fiar_tracts_{PRIMARY_YEAR}_no_policy_floor_UNSTABLE.csv"
 OUT_ATTRITION   = "sample_attrition_reconciliation.csv"
+OUT_INCOME_MOE  = "income_denominator_precision.csv"
 TOP_N: int = 10
 
 # The sample definition states the COUNTING UNIT explicitly, because the same
@@ -1272,6 +1277,89 @@ def build_attrition_table(
     return pd.DataFrame(rows)
 
 
+def build_income_moe_diagnostic(
+    df_fiar_by_year: dict[int, pd.DataFrame],
+) -> pd.DataFrame:
+    """
+    How precisely the FIAR DENOMINATOR is measured (diagnostics).
+
+    FIAR divides a premium by an ACS 5-year tract median income, and that income
+    is an ESTIMATE with a published sampling error. Until now the MOE was pulled
+    by 04, checked by 05, and then dropped: nothing downstream of the ACS join
+    carried it, so every SQ1 output used the tract income as though it were
+    measured exactly. On a small tract it is not.
+
+    The coefficient of variation is the standard measure:
+
+        CV = (MOE / 1.645) / estimate
+
+    1.645 because every ACS margin of error is published at the 90% level;
+    dividing by it recovers the standard error. CV > 0.30 is the Census Bureau's
+    own conventional marker of an estimate too imprecise to use on its own, and
+    is the share reported here — as a MEASUREMENT, not as an exclusion rule. No
+    tract is dropped by this function.
+
+    Reported for the retained sample as a whole and, separately, for the TOP and
+    BOTTOM FIAR deciles. The tails are where a denominator error matters most: a
+    tract reaches the top decile either by having a genuinely high premium-to-
+    income ratio or by having an understated income, and the two are
+    indistinguishable from the ratio alone. If imprecision were concentrated in
+    the tails, the shape of the distribution would be partly an artefact of
+    measurement — which is a fact worth reporting whether or not it holds.
+    """
+    rows: list[dict[str, object]] = []
+    for year in sorted(df_fiar_by_year):
+        df = df_fiar_by_year[year]
+        if "income_moe" not in df.columns:
+            continue
+        moe = df["income_moe"].to_numpy(dtype=float)
+        inc = df["median_hh_income"].to_numpy(dtype=float)
+        fiar = df[core.FIAR_DEF_CBO].to_numpy(dtype=float)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            cv = (moe / ACS_MOE_Z_90) / inc
+        usable = np.isfinite(cv) & (cv >= 0)
+
+        d10, d90 = core.weighted_quantiles(
+            fiar, core.equal_weights(len(fiar)), [10, 90])
+        groups = {
+            "all retained tracts": usable,
+            "bottom FIAR decile": usable & (fiar <= d10),
+            "top FIAR decile": usable & (fiar >= d90),
+        }
+        for label, mask in groups.items():
+            sel = cv[mask]
+            q = (core.weighted_quantiles(sel, core.equal_weights(len(sel)),
+                                         [10, 25, 50, 75, 90, 95])
+                 if sel.size else [float("nan")] * 6)
+            rows.append({
+                "year": year,
+                "group": label,
+                "n_tracts_in_group": int(mask.sum()),
+                "n_tracts_without_moe": int((~usable).sum()) if label == "all retained tracts" else pd.NA,
+                "share_without_moe": (float((~usable).mean())
+                                      if label == "all retained tracts" else pd.NA),
+                "cv_p10": q[0], "cv_p25": q[1], "cv_p50": q[2],
+                "cv_p75": q[3], "cv_p90": q[4], "cv_p95": q[5],
+                "cv_mean": float(np.mean(sel)) if sel.size else float("nan"),
+                "share_cv_above_30pct": (float((sel > 0.30).mean())
+                                         if sel.size else float("nan")),
+                "n_cv_above_30pct": int((sel > 0.30).sum()) if sel.size else 0,
+                "cv_definition": "CV = (MOE / 1.645) / estimate; MOE published at 90%",
+                "moe_source_column": (str(df["income_moe_source_column"].iloc[0])
+                                      if "income_moe_source_column" in df.columns
+                                      else "unknown"),
+                "role": ("DIAGNOSTIC: measures how precisely the FIAR denominator is "
+                         "estimated. No tract is excluded by this table, and no SQ1 "
+                         "result depends on it."),
+                "tail_note": (
+                    "a tract reaches the top FIAR decile either by a genuinely high "
+                    "ratio or by an understated income; the two cannot be told apart "
+                    "from the ratio alone, which is why the tails are reported "
+                    "separately"),
+            })
+    return pd.DataFrame(rows)
+
+
 def build_illustrative_tables(
     df: pd.DataFrame,
     year: int,
@@ -1964,6 +2052,7 @@ def main(report_mode: str = "summary") -> None:
     df_pct   = build_percentiles_by_year(df_fiar_by_year)
 
     df_attrition = build_attrition_table(df_audit, df_unmatched)
+    df_moe       = build_income_moe_diagnostic(df_fiar_by_year)
 
     # ---- write --------------------------------------------------------
     write_table(df_audit,  primary_dir, OUT_AUDIT,       written, base_dir)
@@ -1977,6 +2066,8 @@ def main(report_mode: str = "summary") -> None:
     write_table(illustrations["top_premium"], illus_dir, OUT_TOP_PREMIUM, written, base_dir)
     write_table(df_unstable,  diag_dir, OUT_TOP_NOFLOOR, written, base_dir)
     write_table(df_attrition, diag_dir, OUT_ATTRITION,   written, base_dir)
+    if not df_moe.empty:
+        write_table(df_moe, diag_dir, OUT_INCOME_MOE, written, base_dir)
 
     # AFTER the tables are written, never before: the guard deletes a superseded
     # file only once its canonical replacement exists on disk, and the

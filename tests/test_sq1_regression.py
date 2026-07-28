@@ -578,10 +578,50 @@ _TASK7 = tuple(
     ),
 )
 
+
+# ---------------------------------------------------------------
+# Task 9 — the income margin of error (X3)
+# ---------------------------------------------------------------
+# X3 HELD: 04 pulls the income MOE and 05 checks it, but nothing carried it past
+# the ACS join, so every SQ1 output used the tract income as though it were
+# measured exactly.
+_TASK9 = tuple(
+    LedgerEntry(
+        artefact=p,
+        columns=("income_moe", "income_moe_source_column"),
+        change="added", task="9 (X3)",
+        reason=("the ACS 90% margin of error for the FIAR denominator, and the ACS "
+                "column it came from. Carried to a fixed schema position with its "
+                "source recorded beside it, so the column order stays "
+                "basis-independent while the provenance stays unambiguous."),
+    )
+    for p in _TRACT_PARQUETS
+) + tuple(
+    LedgerEntry(
+        artefact=f"{t}/sq1_robustness_manifest.json",
+        columns=("/open_decisions/*",),
+        change="added", task="9",
+        reason=("ROB7's CV threshold is NOT pre-declared, so the check is reported "
+                "as a grid and no row is the result. It is recorded here rather "
+                "than in `checks` or r06, because those carry one row per check "
+                "with a stability verdict and a grid row there would designate a "
+                "threshold the author has not chosen."),
+    )
+    for t in _TREES
+) + (
+    LedgerEntry(
+        artefact="output/tables/sq1_B25119/sq1_primary_manifest.json",
+        columns=("/outputs/*",),
+        change="added", task="9",
+        reason=("the B25119 primary run now also writes the income-denominator "
+                "precision diagnostic, so its outputs list gains an entry."),
+    ),
+)
+
 # Each commit appends its own entries. An entry is a licence to change the named
 # columns of the named artefact — never a blanket exemption for the file.
 LEDGER: tuple[LedgerEntry, ...] = (
-    _TASK2 + _TASK3 + _TASK4 + _TASK5 + _TASK6 + _TASK7)
+    _TASK2 + _TASK3 + _TASK4 + _TASK5 + _TASK6 + _TASK7 + _TASK9)
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:

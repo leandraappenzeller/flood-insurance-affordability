@@ -219,6 +219,11 @@ B19001_COLS: list[str] = [
 #                  estimator (the median is not linear), which is why the
 #                  rescued tracts are counted and printed separately.
 # acs_table        the ACS table id the variable belongs to
+# moe_column       the ACS 90% margin of error for acs_column, carried into the
+#                  matched frame so the SAMPLING UNCERTAINTY of the FIAR
+#                  DENOMINATOR is available downstream. Without it the tract
+#                  income is used as though it were measured exactly, which for a
+#                  5-year estimate on a small tract it is not.
 # fiar_denominator_phrase
 #                  how this denominator is NAMED inside a FIAR formula string.
 #                  Written verbatim into the fiar_formula / project_fiar_formula
@@ -237,6 +242,7 @@ B19001_COLS: list[str] = [
 INCOME_DEFINITIONS: dict[str, dict[str, object]] = {
     "B19013": {
         "acs_column":           "median_hh_income",
+        "moe_column":           "median_hh_income_moe",
         "acs_variable":         "B19013_001E",
         "acs_table":            "B19013",
         "universe":             "households (all occupied housing units)",
@@ -247,6 +253,7 @@ INCOME_DEFINITIONS: dict[str, dict[str, object]] = {
     },
     "B25119_owner": {
         "acs_column":           "median_hh_income_owner",
+        "moe_column":           "median_hh_income_owner_moe",
         "acs_variable":         "B25119_002E",
         "acs_table":            "B25119",
         "universe":             "owner-occupied housing units",
@@ -977,6 +984,7 @@ def match_acs(
     attrition_log: AttritionLog,
     crosswalk_path: str = "",
     income_col: str = "median_hh_income",
+    moe_col: str = "",
     rescue_from_brackets: bool = True,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
@@ -1038,11 +1046,24 @@ def match_acs(
         output of diagnose_unmatched_tracts() (one row per dropped tract, with
         its "category" and "year").
     """
-    # Load only the columns needed from ACS (all 50 states + DC)
+    # Load only the columns needed from ACS (all 50 states + DC), plus the
+    # denominator's 90% MARGIN OF ERROR where the basis names one. The MOE is
+    # carried, not used here: without it every downstream consumer treats the
+    # tract income as measured exactly, which for a 5-year estimate on a small
+    # tract it is not. It is renamed to a FIXED schema position (income_moe) and
+    # the ACS column it came from is recorded beside it, so the column order is
+    # basis-independent while the provenance stays unambiguous.
     acs_cols = ["fips11", income_col] + B19001_COLS + ["hh_total"]
+    if moe_col:
+        acs_cols.append(moe_col)
     df_acs = pd.read_parquet(acs_path, columns=acs_cols)
     if income_col != "median_hh_income":
         df_acs = df_acs.rename(columns={income_col: "median_hh_income"})
+    if moe_col:
+        df_acs = df_acs.rename(columns={moe_col: "income_moe"})
+    else:
+        df_acs["income_moe"] = float("nan")
+    df_acs["income_moe_source_column"] = moe_col or "not available for this basis"
 
     # Drop tracts with no usable denominator before the match (see docstring).
     n_acs_before = len(df_acs)
@@ -1306,6 +1327,7 @@ def main() -> None:
             df_matched, df_unmatched = match_acs(
                 df_tract, acs_path, raw_acs_path, year, basis_log, crosswalk_path,
                 income_col=income_col,
+                moe_col=str(spec.get("moe_column", "")),
                 rescue_from_brackets=bool(spec["rescue_from_brackets"]),
             )
             unmatched_rows[basis].append(df_unmatched)
