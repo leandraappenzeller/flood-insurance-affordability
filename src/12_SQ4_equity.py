@@ -127,14 +127,22 @@ The analysis is descriptive/associational; no causal claims are made.
 
 from __future__ import annotations
 
+import argparse
 import glob
 import logging
 import os
+import sys
+import time
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 import duckdb
 import numpy as np
 import pandas as pd
 from scipy import stats
+
+# The neutral provenance layer — files, hashes, git, console; nothing about SQ1.
+import core_io
 
 # NOTE: this script fits ONLY OLS models (Sections 1.3 and 1.4).  The NB2
 # count-model robustness (statsmodels) lives in 12b_SQ4_robustness.py.
@@ -150,6 +158,50 @@ PRIM_DIR = os.path.join(TAB_DIR, "sq4", "primary")
 LOG_DIR  = os.path.join(BASE_DIR, "output", "logs")
 
 YEAR = 2024
+
+# =============================================================
+# PROVENANCE
+# =============================================================
+ANALYSIS_NAME: str = ("SQ4 equity — income and poverty gradients in flood-"
+                      "insurance uptake and burden")
+
+# The provenance record, beside the primary tables this stage already writes.
+OUT_MANIFEST: str = os.path.join("output", "tables", "sq4",
+                                 "sq4_equity_manifest.json")
+
+# Set from the CLI in __main__; read by main().
+ALLOW_DIRTY: bool = False
+FORCE_STALE: bool = False
+
+
+def stage_inputs(base_dir: str) -> list:
+    """Every file this stage declares it reads, the script that produces it, and
+    the files it is derived FROM (which the staleness guard compares against).
+
+    Shared with 12b_SQ4_robustness.py, which reads this stage's own artefacts and
+    therefore depends on exactly these inputs.
+    """
+    proc = os.path.join(base_dir, "data", "processed")
+    raw = os.path.join(base_dir, "data", "raw")
+    nfip = os.path.join(proc, "nfip_sfh_analysis.parquet")
+    return [
+        core_io.StageInput(
+            path=os.path.join(proc, f"acs_analysis_{YEAR}.parquet"),
+            produced_by="06_acs_filters_applied.py"),
+        core_io.StageInput(
+            path=os.path.join(proc, "dyn_panel_tract.parquet"),
+            produced_by="10_SQ2_indicators.py",
+            depends_on=(nfip,)),
+        core_io.StageInput(
+            path=os.path.join(proc, "dyn_income_group_national.csv"),
+            produced_by="10_SQ2_indicators.py",
+            depends_on=(nfip,),
+            optional=True),
+        core_io.StageInput(
+            path=os.path.join(raw, "NRI_Table_CensusTracts.csv"),
+            produced_by=("a manual FEMA download — NRI_Table_CensusTracts.csv; "
+                         "see 08_NRI.py for the source URL")),
+    ]
 
 # "summary" | "full" | "debug"  (see module docstring)
 REPORT_MODE = "summary"
@@ -1921,9 +1973,22 @@ def save_primary_outputs(income_groups: pd.DataFrame, high_flood_gap: pd.DataFra
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
-def main(mode: str = REPORT_MODE) -> None:
+def main(mode: str = REPORT_MODE, allow_dirty: bool = False,
+         force: bool = False) -> None:
     if mode not in _VALID_MODES:
         raise ValueError(f"REPORT_MODE must be one of {_VALID_MODES}, got {mode!r}.")
+    _started = time.time()
+
+    # Artefacts that correspond to no commit cannot support a reproducibility
+    # claim; an input superseded by something it was derived from produces
+    # numbers about a sample that no longer exists. Both checked before any work.
+    _git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty,
+                                              "12_SQ4_equity.py")
+    _inputs = stage_inputs(BASE_DIR)
+    _declared = core_io.validate_inputs(_inputs, BASE_DIR)
+    _stale = core_io.assert_inputs_not_stale(_inputs, BASE_DIR, force,
+                                             "12_SQ4_equity.py")
+
     log_path = _setup_logging(mode)
     os.makedirs(PRIM_DIR, exist_ok=True)
     os.makedirs(TAB_DIR, exist_ok=True)
@@ -1956,6 +2021,44 @@ def main(mode: str = REPORT_MODE) -> None:
     print_robustness_reference()
     print_output_manifest(paths)
 
+    # The provenance record. print_output_manifest above lists the files this run
+    # wrote, for a human; it carries no digest, no git state and no environment,
+    # so it cannot tie an artefact to a commit. This is the record that can.
+    _manifest = core_io.stage_manifest(
+        analysis=ANALYSIS_NAME,
+        script="12_SQ4_equity.py",
+        base_dir=BASE_DIR,
+        input_paths=[i.path for i in _inputs if os.path.exists(i.path)],
+        outputs=sorted(core_io.project_relative(str(p), BASE_DIR)
+                       for p in paths.values()),
+        runtime_seconds=time.time() - _started,
+        git=_git,
+        seed=None,          # this stage draws no randomness
+        stale_inputs=_stale,
+        extra={
+            "role": "SQ4 primary equity analysis",
+            "declared_inputs": _declared,
+            "config": {"year": YEAR, "report_mode": mode},
+        },
+    )
+    _manifest_rel = core_io.write_manifest(
+        os.path.join(BASE_DIR, OUT_MANIFEST), _manifest, BASE_DIR)
+    print(f"  {'provenance manifest':<44} {_manifest_rel}")
+
 
 if __name__ == "__main__":
-    main()
+    _parser = argparse.ArgumentParser(description="SQ4 equity analysis.")
+    _parser.add_argument("--allow-dirty", action="store_true",
+                         help="run even though the git working tree is dirty. Outputs from "
+                              "such a run correspond to no commit and must not be cited as "
+                              "reproducible from one.")
+    _parser.add_argument("--force", action="store_true",
+                         help="run even though a declared input is older than something it "
+                              "was derived from. The manifest records which.")
+    _args = _parser.parse_args()
+    ALLOW_DIRTY = _args.allow_dirty
+    FORCE_STALE = _args.force
+    # No console tee: this stage already routes its full detail to
+    # output/logs/sq4_equity_{YEAR}.log through _setup_logging(), at a fixed
+    # path, in write mode. A second tee would duplicate every line.
+    main(allow_dirty=_args.allow_dirty, force=_args.force)

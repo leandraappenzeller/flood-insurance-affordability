@@ -83,16 +83,22 @@ Run order: 07 → 09 (writes fiar_tract) → 10_SQ2_indicators (writes dyn panel
 # =============================================================
 # SETUP
 # =============================================================
+import argparse
 import sys
 import os
 import math
 import importlib.util
+import time
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from config import YEARS, PROCESSED_DATA_DIR, RAW_DATA_DIR, OUTPUT_FIGURES_DIR
 
 import numpy as np
 import pandas as pd
+
+# The neutral provenance layer — files, hashes, git, console; nothing about SQ1.
+import core_io
 
 # --- reuse the SQ3 STATE module's shared infrastructure (importlib, since
 #     "11_SQ3_statecomparison" is not a valid import identifier). Importing it also
@@ -141,6 +147,38 @@ _IND_INDICATORS         = _SQ3._IND_INDICATORS
 COASTAL_INLAND_GROUPING_FILENAME = "sq3_coastal_inland_grouping.csv"
 FIAR_COASTAL_INLAND_FILENAME     = "fiar_coastal_inland_comparison.csv"
 DYN_COASTAL_INLAND_FILENAME      = "dyn_coastal_inland_national.csv"
+
+# =============================================================
+# PROVENANCE
+# =============================================================
+ANALYSIS_NAME: str = ("SQ3 coastal vs inland — flood risk, FIAR, dynamic "
+                      "indicators and burden threshold by state group")
+
+# One fixed path per artefact. Opened in WRITE mode: a re-run replaces its log.
+LOG_PATH: str = os.path.join("output", "logs", "sq3_coastal_inland.log")
+OUT_MANIFEST: str = os.path.join("output", "sq3", "coastal_inland",
+                                 "sq3_coastal_inland_manifest.json")
+
+# Every artefact this stage writes, in the intermediate directory it writes them
+# to. Listed so the manifest reports what was produced rather than restating an
+# expectation; the *_coastal_inland threshold artefacts are written by the
+# redirected SQ2 machinery in PART 2D.
+OUTPUT_FILENAMES: tuple[str, ...] = (
+    COASTAL_INLAND_GROUPING_FILENAME,
+    FIAR_COASTAL_INLAND_FILENAME,
+    DYN_COASTAL_INLAND_FILENAME,
+    "threshold_estimates_coastal_inland.csv",
+    "threshold_h2_outcome_change_coastal_inland.csv",
+    "threshold_hbs_coastal_inland.csv",
+    "threshold_income_tercile_interaction_coastal_inland.csv",
+    "threshold_external_comparison_coastal_inland.csv",
+    "threshold_regime_panel_coastal_inland.parquet",
+    "threshold_regime_panel_coastal_inland_fully_switching.parquet",
+)
+
+# Set from the CLI in __main__; read by main().
+ALLOW_DIRTY: bool = False
+FORCE_STALE: bool = False
 
 
 # %%
@@ -500,20 +538,33 @@ def run_coastal_inland_threshold(raw_dir: str) -> None:
 # MAIN
 # =============================================================
 
-def main() -> None:
+def main(allow_dirty: bool = False, force: bool = False) -> None:
     """
     SQ3 COASTAL vs INLAND comparison (PART 2). Loads the shared FIAR tract files and
     the dynamic-indicator panel (both via 11_SQ3_statecomparison.py's loaders), then runs
     four thematic sections mirroring PART 1: (2A) grouping, (2B) FIAR, (2C) dynamic
-    indicators, (2D) burden threshold. National FIAR (09_SQ1_B19013.py), the
+    indicators, (2D) burden threshold. National FIAR (09_SQ1_national.py), the
     dynamic panel (10_SQ2_indicators.py) and the national threshold machinery
     (10_SQ2_threshold.py) must already exist. The FL/AZ STATE cut (PART 1) is the
     separate, faster 11_SQ3_statecomparison.py.
     """
+    started = time.time()
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(base_dir, PROCESSED_DATA_DIR)
     raw_dir  = os.path.join(base_dir, RAW_DATA_DIR)
     os.makedirs(proc_dir, exist_ok=True)
+
+    # Artefacts that correspond to no commit cannot support a reproducibility
+    # claim; an input superseded by something it was derived from produces
+    # numbers about a sample that no longer exists. Both checked before any work.
+    # The declared inputs are 11_SQ3_statecomparison's own, because this file
+    # reads exactly those three through that module's loaders.
+    git = core_io.require_clean_working_tree(base_dir, allow_dirty,
+                                             "11_SQ3_coastal_inland.py")
+    inputs = _SQ3.stage_inputs(base_dir)
+    declared = core_io.validate_inputs(inputs, base_dir)
+    stale = core_io.assert_inputs_not_stale(inputs, base_dir, force,
+                                            "11_SQ3_coastal_inland.py")
 
     print("Script started.")
     df_fiar_by_year = load_fiar_by_year(proc_dir, YEARS)
@@ -565,8 +616,53 @@ def main() -> None:
     # ------------------------------------------------------------------
     run_coastal_inland_threshold(raw_dir)
 
+    manifest = core_io.stage_manifest(
+        analysis=ANALYSIS_NAME,
+        script="11_SQ3_coastal_inland.py",
+        base_dir=base_dir,
+        input_paths=[i.path for i in inputs if os.path.exists(i.path)],
+        outputs=[core_io.project_relative(os.path.join(proc_dir, f), base_dir)
+                 for f in OUTPUT_FILENAMES
+                 if os.path.exists(os.path.join(proc_dir, f))]
+        + [LOG_PATH.replace(os.sep, "/")],
+        runtime_seconds=time.time() - started,
+        git=git,
+        seed=RANDOM_SEED,
+        stale_inputs=stale,
+        extra={
+            "role": "SQ3 coastal vs inland comparison",
+            "declared_inputs": declared,
+            "config": {"years": list(YEARS),
+                       "grouping": "coastal / inland state groups from the NRI table"},
+        },
+    )
+    manifest_rel = core_io.write_manifest(
+        os.path.join(base_dir, OUT_MANIFEST), manifest, base_dir)
+    print(f"\n  Manifest: {manifest_rel}")
+    print(f"  Log:      {LOG_PATH.replace(os.sep, '/')}")
     print("\nDone.")
 
 
 if __name__ == "__main__":
-    main()
+    _parser = argparse.ArgumentParser(
+        description="SQ3 coastal vs inland comparison (PART 2).")
+    _parser.add_argument("--allow-dirty", action="store_true",
+                         help="run even though the git working tree is dirty. Outputs from "
+                              "such a run correspond to no commit and must not be cited as "
+                              "reproducible from one.")
+    _parser.add_argument("--force", action="store_true",
+                         help="run even though a declared input is older than something it "
+                              "was derived from. The manifest records which.")
+    _args = _parser.parse_args()
+    ALLOW_DIRTY = _args.allow_dirty
+    FORCE_STALE = _args.force
+
+    _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    _tee = core_io.Tee(sys.stdout, os.path.join(_base, LOG_PATH))
+    _orig = sys.stdout
+    sys.stdout = _tee                                    # type: ignore[assignment]
+    try:
+        main(allow_dirty=_args.allow_dirty, force=_args.force)
+    finally:
+        sys.stdout = _orig
+        _tee.close()

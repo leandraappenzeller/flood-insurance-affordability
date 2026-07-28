@@ -52,6 +52,8 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import os
+import sys
+import time
 from typing import Any, List, Optional
 
 import numpy as np
@@ -59,9 +61,24 @@ import pandas as pd
 import duckdb
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.append(os.path.join(BASE_DIR, "src"))
+
+# The neutral provenance layer — files, hashes, git, console; nothing about SQ1.
+import core_io
 
 ROBUSTNESS_FILENAME = "threshold_h3_robustness.csv"
 ROB_N_BOOT_DEFAULT = 500   # robustness default (< 10_SQ2 --mode final's 2000)
+
+ANALYSIS_NAME: str = "SQ2 H3 robustness battery — alternative specifications"
+
+# One fixed path per artefact. Opened in WRITE mode: a re-run replaces its log.
+LOG_PATH: str = os.path.join("output", "logs", "sq2_robustness.log")
+OUT_MANIFEST: str = os.path.join("output", "tables", "sq2",
+                                 "sq2_robustness_manifest.json")
+
+# Set from the CLI in __main__; read by main().
+ALLOW_DIRTY: bool = False
+FORCE_STALE: bool = False
 
 
 def _load_sibling(filename: str):
@@ -287,7 +304,9 @@ def _print_robustness(frame: pd.DataFrame) -> None:
         print("  => H3 conclusion is SPECIFICATION-SENSITIVE for the cells listed above; interpret with care.")
 
 
-def main(mode: str = "final", n_boot: Optional[int] = None) -> None:
+def main(mode: str = "final", n_boot: Optional[int] = None,
+         allow_dirty: bool = False, force: bool = False) -> None:
+    started = time.time()
     tr = _load_sibling("10_SQ2_threshold.py")
     proc_dir = os.path.join(BASE_DIR, tr.PROCESSED_DATA_DIR)
     out_dir = os.path.join(proc_dir, "smoke") if mode == "smoke" else proc_dir
@@ -295,6 +314,21 @@ def main(mode: str = "final", n_boot: Optional[int] = None) -> None:
     nfip_path = os.path.join(proc_dir, tr.NFIP_ANALYSIS_FILENAME)
     tr._PROC_DIR = proc_dir  # so tr._income_tercile_masks() can reach the national panel if used
     n_boot = n_boot if n_boot is not None else (tr.SMOKE_N_BOOT if mode == "smoke" else ROB_N_BOOT_DEFAULT)
+
+    # Artefacts that correspond to no commit cannot support a reproducibility
+    # claim; an input superseded by something it was derived from produces
+    # numbers about a sample that no longer exists. Both checked before any work.
+    #
+    # The declared inputs are 10_SQ2_threshold's OWN, read from that module
+    # rather than restated: this battery rebuilds the identical Steps A-C panel
+    # through tr, so a second list here could drift away from the panel it is
+    # actually describing.
+    git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty,
+                                             "10b_SQ2_robustness.py")
+    inputs = tr.stage_inputs(BASE_DIR)
+    declared = core_io.validate_inputs(inputs, BASE_DIR)
+    stale = core_io.assert_inputs_not_stale(inputs, BASE_DIR, force,
+                                            "10b_SQ2_robustness.py")
 
     print(f"10b robustness started (mode={mode}, n_boot={n_boot}).")
     print(f"\n{'=' * 70}\nSteps A-C -- panel (national, baseline {tr.BASELINE_YEAR})\n{'=' * 70}")
@@ -305,6 +339,35 @@ def main(mode: str = "final", n_boot: Optional[int] = None) -> None:
     frame.to_csv(path, index=False)
     print(f"\nSaved {ROBUSTNESS_FILENAME} ({len(frame)} rows) to {os.path.relpath(path, BASE_DIR)}")
     _print_robustness(frame)
+
+    changed = frame[frame.get("verdict_changed_vs_primary", False) == True]  # noqa: E712
+    manifest = core_io.stage_manifest(
+        analysis=ANALYSIS_NAME,
+        script="10b_SQ2_robustness.py",
+        base_dir=BASE_DIR,
+        input_paths=[i.path for i in inputs if os.path.exists(i.path)],
+        outputs=[core_io.project_relative(path, BASE_DIR),
+                 LOG_PATH.replace(os.sep, "/")],
+        runtime_seconds=time.time() - started,
+        git=git,
+        seed=tr.RANDOM_SEED,
+        warnings=[f"{r['variant']}/{r['outcome']}: verdict changed vs primary"
+                  for _, r in changed.iterrows()],
+        stale_inputs=stale,
+        extra={
+            "role": "SQ2 robustness",
+            "states_hypothesis_verdict": False,
+            "declared_inputs": declared,
+            "config": {"mode": mode, "n_boot": n_boot,
+                       "primary_script": "10_SQ2_threshold.py",
+                       "n_variants": int(frame["variant"].nunique())
+                       if "variant" in frame else None},
+        },
+    )
+    manifest_rel = core_io.write_manifest(
+        os.path.join(BASE_DIR, OUT_MANIFEST), manifest, BASE_DIR)
+    print(f"  Manifest: {manifest_rel}")
+    print(f"  Log:      {LOG_PATH.replace(os.sep, '/')}")
     print("\n10b robustness finished.")
 
 
@@ -313,5 +376,23 @@ if __name__ == "__main__":
     parser.add_argument("--mode", choices=["smoke", "final"], default="final")
     parser.add_argument("--n-boot", type=int, default=None,
                         help=f"bootstrap draws (default: 100 smoke / {ROB_N_BOOT_DEFAULT} final).")
+    parser.add_argument("--allow-dirty", action="store_true",
+                        help="run even though the git working tree is dirty. Outputs from "
+                             "such a run correspond to no commit and must not be cited as "
+                             "reproducible from one.")
+    parser.add_argument("--force", action="store_true",
+                        help="run even though a declared input is older than something it "
+                             "was derived from. The manifest records which.")
     args = parser.parse_args()
-    main(mode=args.mode, n_boot=args.n_boot)
+    ALLOW_DIRTY = args.allow_dirty
+    FORCE_STALE = args.force
+
+    _tee = core_io.Tee(sys.stdout, os.path.join(BASE_DIR, LOG_PATH))
+    _orig = sys.stdout
+    sys.stdout = _tee                                    # type: ignore[assignment]
+    try:
+        main(mode=args.mode, n_boot=args.n_boot,
+             allow_dirty=args.allow_dirty, force=args.force)
+    finally:
+        sys.stdout = _orig
+        _tee.close()

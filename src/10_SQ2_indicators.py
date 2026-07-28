@@ -104,6 +104,7 @@ LIMITATION (inherited from 07_ACSNFIPMatch.py — not fixable with this data)
 # =============================================================
 from __future__ import annotations   # all annotations deferred -> bare (unquoted) forms
 
+import argparse
 import math
 import sys
 import os
@@ -111,9 +112,11 @@ import io
 import functools
 import contextlib
 import importlib.util
+import time
 from typing import Any, cast
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from config import (
     YEARS,
     RAW_DATA_DIR,
@@ -124,6 +127,11 @@ from config import (
 import numpy as np
 import pandas as pd
 import duckdb
+
+# The neutral provenance layer. core_io knows about files, hashes, git and the
+# console and nothing about SQ1, so importing it here does not make SQ2 depend on
+# SQ1 (see the layering rule in core_io's docstring).
+import core_io
 
 # =============================================================
 # TOP-OF-FILE CONFIGURATION  (brief §2; all logged to the run header
@@ -158,6 +166,61 @@ N_BOOT      = 2_000         # county-cluster bootstrap replicates
 N_BOOT_GRID = 500           # cheaper bootstrap inside the robustness grid
 N_PERM      = 999           # Moran's I permutations
 RANDOM_SEED = 42            # np.random.default_rng(seed) — reproducible draws only
+
+# =============================================================
+# PROVENANCE
+# =============================================================
+ANALYSIS_NAME: str = ("SQ2 dynamic coverage-erosion indicators "
+                      "(CER / CDI / DII / CTU), national")
+
+# One fixed path per artefact. The log is opened in WRITE mode, so a re-run
+# replaces it rather than adding a fifth naming convention to output/logs/.
+LOG_PATH: str = os.path.join("output", "logs", "sq2_indicators.log")
+OUT_MANIFEST: str = os.path.join("output", "tables", "sq2",
+                                 "sq2_indicators_manifest.json")
+
+# Set from the CLI in __main__; read by main().
+ALLOW_DIRTY: bool = False
+FORCE_STALE: bool = False
+
+
+def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
+    """Every file this stage declares it reads, the script that produces it, and
+    the files it is derived FROM.
+
+    The third relationship is what the staleness guard needs. An acs_analysis or
+    fiar_tract file older than the NFIP analysis parquet it was built from
+    describes a sample that no longer exists, and this stage would compute every
+    indicator on it without raising.
+    """
+    proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
+    raw = os.path.join(base_dir, RAW_DATA_DIR)
+    nfip = os.path.join(proc, NFIP_ANALYSIS_FILENAME)
+
+    inputs = [
+        core_io.StageInput(path=nfip, produced_by="03_nfip_filters_applied.py"),
+        core_io.StageInput(
+            path=os.path.join(raw, CROSSWALK_FILENAME),
+            produced_by=("a manual Census download — tab20_tract20_tract10_natl.txt, "
+                         "the 2020<->2010 tract relationship file"),
+            optional=(VINTAGE_MODE != "crosswalk")),
+    ]
+    # The canonical income terciles come from the SQ1 tract file, through
+    # 10_SQ2_threshold._national_income_tercile_cuts. Optional: Step I3 falls
+    # back to a local cut with a loud warning when it is absent, so a missing
+    # file must not stop the run — but it must be recorded when it IS read.
+    inputs.append(core_io.StageInput(
+        path=os.path.join(proc, f"fiar_tract_B19013_{Y0}.parquet"),
+        produced_by="09_SQ1_national.py --income-basis B19013",
+        depends_on=(nfip,),
+        optional=True))
+    for year in YEARS:
+        inputs.append(core_io.StageInput(
+            path=os.path.join(proc, f"acs_analysis_{year}.parquet"),
+            produced_by="06_acs_filters_applied.py",
+            optional=True))
+    return inputs
+
 
 # =============================================================
 # CONSTANTS
@@ -2366,10 +2429,13 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
     }
 
 
-def _write_outputs(res: dict[str, Any], paths: dict[str, str]) -> None:
+def _write_outputs(res: dict[str, Any], paths: dict[str, str]) -> list[str]:
     """
     Write every CSV/parquet from the pipeline results — pure I/O plus the final
     'wrote ...' log. All computation happened in _run_pipeline.
+
+    Returns the absolute paths written, so the manifest lists exactly the files
+    this run produced rather than a restatement of what it was expected to.
     """
     _step("OUT", "Write output files")
     proc_dir = paths["proc_dir"]
@@ -2447,10 +2513,66 @@ def _write_outputs(res: dict[str, Any], paths: dict[str, str]) -> None:
     print()
     _banner("Script finished.",
             f"{len(written)} file(s) written to {PROCESSED_DATA_DIR.rstrip('/')}/")
+    return written
 
 
-def main() -> None:
+def write_run_manifest(base_dir: str, inputs: list[core_io.StageInput],
+                       outputs: list[str], runtime_s: float,
+                       git: dict[str, object],
+                       stale: list[dict[str, object]],
+                       declared: list[dict[str, object]]) -> str:
+    """This run's provenance record. The fixed part comes from
+    core_io.stage_manifest, so it has the same shape as every other stage's."""
+    path = os.path.join(base_dir, OUT_MANIFEST)
+    manifest = core_io.stage_manifest(
+        analysis=ANALYSIS_NAME,
+        script="10_SQ2_indicators.py",
+        base_dir=base_dir,
+        input_paths=[i.path for i in inputs if os.path.exists(i.path)],
+        outputs=outputs,
+        runtime_seconds=runtime_s,
+        git=git,
+        seed=RANDOM_SEED,
+        stale_inputs=stale,
+        extra={
+            "role": "SQ2 descriptive indicators",
+            "states_hypothesis_verdict": False,
+            "declared_inputs": declared,
+            "config": {
+                "geo_level": GEO_LEVEL,
+                "weighting": WEIGHTING,
+                "robust_stat": ROBUST_STAT,
+                "coverage_scope": COVERAGE_SCOPE,
+                "dii_sign": DII_SIGN,
+                "vintage_mode": VINTAGE_MODE,
+                "xwalk_weight": XWALK_WEIGHT,
+                "baseline_year": Y0,
+                "comparison_year": Y1,
+                "bootstrap_draws": N_BOOT,
+                "bootstrap_draws_grid": N_BOOT_GRID,
+                "permutations": N_PERM,
+                "min_policies_per_tract": MIN_POLICIES_PER_TRACT,
+            },
+        },
+    )
+    return core_io.write_manifest(path, manifest, base_dir)
+
+
+def main(allow_dirty: bool = False, force: bool = False) -> None:
     """Validate config, resolve paths, run the pipeline, write outputs."""
+    started = time.time()
+    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    # Artefacts that correspond to no commit cannot support a reproducibility
+    # claim; an input superseded by something it was derived from produces
+    # numbers about a sample that no longer exists. Both checked before any work.
+    git = core_io.require_clean_working_tree(base_dir, allow_dirty,
+                                             "10_SQ2_indicators.py")
+    inputs = stage_inputs(base_dir)
+    declared = core_io.validate_inputs(inputs, base_dir)
+    stale = core_io.assert_inputs_not_stale(inputs, base_dir, force,
+                                            "10_SQ2_indicators.py")
+
     _validate_config()   # fail fast on a bad config before any expensive work
     paths = _resolve_paths()
     _run_header()
@@ -2458,8 +2580,35 @@ def main() -> None:
     con.execute("SET memory_limit='3GB'")
     con.execute("SET threads=2")
     results = _run_pipeline(con, paths)
-    _write_outputs(results, paths)
+    written = _write_outputs(results, paths)
+
+    outputs = [core_io.project_relative(p, base_dir) for p in written]
+    outputs.append(LOG_PATH.replace(os.sep, "/"))
+    manifest_rel = write_run_manifest(base_dir, inputs, outputs,
+                                      time.time() - started, git, stale, declared)
+    print(f"  Manifest: {manifest_rel}")
+    print(f"  Log:      {LOG_PATH.replace(os.sep, '/')}")
 
 
 if __name__ == "__main__":
-    main()
+    _parser = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
+    _parser.add_argument("--allow-dirty", action="store_true",
+                         help="run even though the git working tree is dirty. Outputs "
+                              "from such a run correspond to no commit and must not be "
+                              "cited as reproducible from one.")
+    _parser.add_argument("--force", action="store_true",
+                         help="run even though a declared input is older than something "
+                              "it was derived from. The manifest records which.")
+    _args = _parser.parse_args()
+    ALLOW_DIRTY = _args.allow_dirty
+    FORCE_STALE = _args.force
+
+    _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    _tee = core_io.Tee(sys.stdout, os.path.join(_base, LOG_PATH))
+    _orig = sys.stdout
+    sys.stdout = _tee                                    # type: ignore[assignment]
+    try:
+        main(allow_dirty=_args.allow_dirty, force=_args.force)
+    finally:
+        sys.stdout = _orig
+        _tee.close()

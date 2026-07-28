@@ -83,9 +83,18 @@ import importlib.util
 import logging
 import os
 
+import argparse
+import sys
+import time
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+
 import numpy as np
 import pandas as pd
 from scipy import stats
+
+# The neutral provenance layer — files, hashes, git, console; nothing about SQ1.
+import core_io
 
 # ---------------------------------------------------------------------------
 # Import the primary module (module name starts with a digit -> importlib)
@@ -111,6 +120,17 @@ PROC_DIR      = _EQ.PROC_DIR
 TAB_DIR       = _EQ.TAB_DIR
 LOG_DIR       = _EQ.LOG_DIR
 ROB_DIR       = os.path.join(TAB_DIR, "sq4", "robustness")
+
+ANALYSIS_NAME: str = ("SQ4 robustness and diagnostics — R1-R15 alternative "
+                      "specifications for the equity models")
+
+# The provenance record, beside the robustness tables this stage already writes.
+OUT_MANIFEST: str = os.path.join("output", "tables", "sq4",
+                                 "sq4_robustness_manifest.json")
+
+# Set from the CLI in __main__; read by main().
+ALLOW_DIRTY: bool = False
+FORCE_STALE: bool = False
 
 load_sample       = _EQ.load_sample
 _design           = _EQ._design
@@ -810,7 +830,21 @@ def run_count_model_robustness() -> dict[str, pd.DataFrame]:
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
-def main() -> None:
+def main(allow_dirty: bool = False, force: bool = False) -> None:
+    _started = time.time()
+
+    # Artefacts that correspond to no commit cannot support a reproducibility
+    # claim; an input superseded by something it was derived from produces
+    # numbers about a sample that no longer exists. Both checked before any work.
+    # The declared inputs are 12_SQ4_equity's own: this battery rebuilds the same
+    # samples through that module, so a second list here could drift.
+    _git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty,
+                                              "12b_SQ4_robustness.py")
+    _inputs = _EQ.stage_inputs(BASE_DIR)
+    _declared = core_io.validate_inputs(_inputs, BASE_DIR)
+    _stale = core_io.assert_inputs_not_stale(_inputs, BASE_DIR, force,
+                                             "12b_SQ4_robustness.py")
+
     log_path = _setup_logging()
     os.makedirs(ROB_DIR, exist_ok=True)
 
@@ -951,6 +985,44 @@ def main() -> None:
         print(f"  {os.path.relpath(p, BASE_DIR)}")
     print(f"  {os.path.relpath(log_path, BASE_DIR)}")
 
+    # The provenance record. The OUTPUT FILES block above is a printed list; it
+    # carries no digest, no git state and no environment.
+    _manifest = core_io.stage_manifest(
+        analysis=ANALYSIS_NAME,
+        script="12b_SQ4_robustness.py",
+        base_dir=BASE_DIR,
+        input_paths=[i.path for i in _inputs if os.path.exists(i.path)],
+        outputs=sorted(core_io.project_relative(str(x), BASE_DIR)
+                       for x in list(paths) + [log_path]),
+        runtime_seconds=time.time() - _started,
+        git=_git,
+        seed=None,          # this battery draws no randomness
+        stale_inputs=_stale,
+        extra={
+            "role": "SQ4 robustness",
+            "states_hypothesis_verdict": False,
+            "declared_inputs": _declared,
+            "config": {"year": YEAR, "primary_script": "12_SQ4_equity.py"},
+        },
+    )
+    _manifest_rel = core_io.write_manifest(
+        os.path.join(BASE_DIR, OUT_MANIFEST), _manifest, BASE_DIR)
+    print(f"  {_manifest_rel}")
+
 
 if __name__ == "__main__":
-    main()
+    _parser = argparse.ArgumentParser(description="SQ4 robustness and diagnostics.")
+    _parser.add_argument("--allow-dirty", action="store_true",
+                         help="run even though the git working tree is dirty. Outputs from "
+                              "such a run correspond to no commit and must not be cited as "
+                              "reproducible from one.")
+    _parser.add_argument("--force", action="store_true",
+                         help="run even though a declared input is older than something it "
+                              "was derived from. The manifest records which.")
+    _args = _parser.parse_args()
+    ALLOW_DIRTY = _args.allow_dirty
+    FORCE_STALE = _args.force
+    # No console tee: this stage already routes its full detail to
+    # output/logs/sq4_equity_robustness_{YEAR}.log through _setup_logging(), at a
+    # fixed path, in write mode. A second tee would duplicate every line.
+    main(allow_dirty=_args.allow_dirty, force=_args.force)

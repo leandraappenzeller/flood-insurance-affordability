@@ -123,18 +123,36 @@ this limitation since they are built from the same transactional structure.
 # =============================================================
 # IMPORTS
 # =============================================================
+import argparse
 import sys
 import os
 import math
 import functools
+import time
 from typing import List, Tuple, Optional, Union, Any
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from config import PROCESSED_DATA_DIR, OUTPUT_FIGURES_DIR
 
 import numpy as np
 import pandas as pd
 import duckdb
+
+# The neutral provenance layer. core_io knows about files, hashes, git and the
+# console and nothing about SQ1, so importing it does not make SQ2 depend on SQ1.
+import core_io
+
+ANALYSIS_NAME: str = ("SQ2 primary H3 — Hansen threshold in the FIAR burden "
+                      "distribution, own thresholds for CER / CDI / DII")
+
+# One fixed path per artefact. The log is opened in WRITE mode, so a re-run
+# replaces it instead of leaving another file behind.
+LOG_PATH: str = os.path.join("output", "logs", "sq2_threshold.log")
+
+# Set from the CLI in __main__; read by main().
+ALLOW_DIRTY: bool = False
+FORCE_STALE: bool = False
 
 # =============================================================
 # CONSTANTS — CONFIRM block (author-flagged decisions; change here, not in logic)
@@ -3434,55 +3452,62 @@ def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
         print("\n   *** SMOKE MODE -- these numbers are for wiring/tests only and are NOT valid for inference. ***")
 
 
-def _sha256_file(path: str) -> str:
-    """SHA-256 of a file's bytes (streamed), or a marker string if absent."""
-    import hashlib
-    if not os.path.exists(path):
-        return "MISSING"
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
-def _git_state(base_dir: str) -> dict[str, Any]:
-    """Current git commit and dirty flag, best-effort (never raises)."""
-    import subprocess
-    def _run(args: List[str]) -> str:
-        try:
-            return subprocess.run(args, cwd=base_dir, capture_output=True, text=True, timeout=10).stdout.strip()
-        except Exception:
-            return ""
-    commit = _run(["git", "rev-parse", "HEAD"])
-    dirty = bool(_run(["git", "status", "--porcelain"]))
-    return {"commit": commit or "unknown", "dirty": dirty}
-
-
 def write_run_manifest(
     manifest_path: str, base_dir: str, inputs: dict[str, str], config: dict[str, Any],
     outputs: List[str], runtime_s: float, warnings: List[str],
+    git: dict[str, Any], stale: List[dict[str, Any]],
+    declared: List[dict[str, Any]],
 ) -> None:
     """Reproducibility manifest (Section 16): environment, git state, input SHA-256
-    hashes, configuration, seeds, runtime and outputs -- written as JSON."""
-    import json
-    import platform
-    manifest = {
-        "python_version": sys.version,
-        "platform": platform.platform(),
-        "packages": {m.__name__: getattr(m, "__version__", "unknown") for m in (np, pd, duckdb)},
-        "git": _git_state(base_dir),
-        "inputs": {os.path.relpath(p, base_dir): _sha256_file(p) for p in inputs.values()},
-        "config": config,
-        "outputs": [os.path.relpath(p, base_dir) for p in outputs],
-        "runtime_seconds": round(runtime_s, 2),
-        "warnings": warnings,
-    }
-    with open(manifest_path, "w", encoding="utf-8") as fh:
-        json.dump(manifest, fh, indent=2, default=str)
+    hashes, configuration, seeds, runtime and outputs -- written as JSON.
+
+    Built by core_io.stage_manifest since 2026-07-28. This file used to carry its
+    own _sha256_file and _git_state, which is how the project came to have two
+    definitions of "the git state of a run": this one recorded {commit, dirty},
+    the SQ1 one {commit, branch, working_tree_dirty}. Two manifests that disagree
+    about the shape of their own provenance cannot be compared by a reader or a
+    test. The manifest gains `script`, `executed_utc` and a nested `environment`
+    block, and its `git` block takes the SQ1 shape.
+    """
+    manifest = core_io.stage_manifest(
+        analysis=ANALYSIS_NAME,
+        script="10_SQ2_threshold.py",
+        base_dir=base_dir,
+        input_paths=[p for p in inputs.values() if os.path.exists(p)],
+        outputs=[core_io.project_relative(p, base_dir) for p in outputs],
+        runtime_seconds=runtime_s,
+        git=git,
+        seed=RANDOM_SEED,
+        warnings=warnings,
+        stale_inputs=stale,
+        extra={
+            "role": "SQ2 primary H3 threshold analysis",
+            "declared_inputs": declared,
+            "config": config,
+        },
+    )
+    core_io.write_manifest(manifest_path, manifest, base_dir)
 
 
-def main(mode: str = "final", n_boot: Optional[int] = None) -> None:
+def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
+    """Every file this stage declares it reads, the script that produces it, and
+    the files it is derived FROM (which the staleness guard compares against)."""
+    proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
+    nfip = os.path.join(proc, NFIP_ANALYSIS_FILENAME)
+    return [
+        core_io.StageInput(path=nfip, produced_by="03_nfip_filters_applied.py"),
+        core_io.StageInput(
+            path=os.path.join(proc, FIAR_TRACT_FILENAME_TMPL.format(year=BASELINE_YEAR)),
+            produced_by="09_SQ1_national.py --income-basis B19013",
+            depends_on=(nfip,)),
+        core_io.StageInput(
+            path=os.path.join(proc, ACS_ANALYSIS_FILENAME_TMPL.format(year=BASELINE_YEAR)),
+            produced_by="06_acs_filters_applied.py"),
+    ]
+
+
+def main(mode: str = "final", n_boot: Optional[int] = None,
+         allow_dirty: bool = False, force: bool = False) -> None:
     """
     Primary H3 analysis entry point. Loads/builds the panel once (Steps A-C),
     then runs the three-step own-threshold pipeline for CER/CDI/DII (national,
@@ -3493,7 +3518,6 @@ def main(mode: str = "final", n_boot: Optional[int] = None) -> None:
     mode="smoke"  -> SMOKE_N_BOOT draws, outputs under data/processed/smoke,
                      flagged NOT valid for inference (cannot overwrite canonical).
     """
-    import time
     global _PROC_DIR
     if mode not in ("smoke", "final"):
         raise ValueError(f"mode must be 'smoke' or 'final', got {mode!r}")
@@ -3506,6 +3530,16 @@ def main(mode: str = "final", n_boot: Optional[int] = None) -> None:
     os.makedirs(out_dir, exist_ok=True)
     nfip_path = os.path.join(proc_dir, NFIP_ANALYSIS_FILENAME)
     _PROC_DIR = proc_dir
+
+    # Artefacts that correspond to no commit cannot support a reproducibility
+    # claim; an input superseded by something it was derived from produces
+    # numbers about a sample that no longer exists. Both checked before any work.
+    git = core_io.require_clean_working_tree(base_dir, allow_dirty,
+                                             "10_SQ2_threshold.py")
+    _stage_inputs = stage_inputs(base_dir)
+    declared = core_io.validate_inputs(_stage_inputs, base_dir)
+    stale = core_io.assert_inputs_not_stale(_stage_inputs, base_dir, force,
+                                            "10_SQ2_threshold.py")
 
     q_col, premium_col = FIAR_DEFINITION_COLS["CBO"]
     print(f"Script started (mode={mode}, n_boot={n_boot}, spec={H3_PRIMARY_SPEC}, FIAR=CBO/{q_col}).")
@@ -3559,18 +3593,38 @@ def main(mode: str = "final", n_boot: Optional[int] = None) -> None:
     warnings = [f"{o}: {results[o].get('estimation_error', '')}"
                 for o in H3_OUTCOMES if not results[o]["estimation_ok"]]
     manifest_path = os.path.join(out_dir, THRESHOLD_H3_MANIFEST_FILENAME)
-    write_run_manifest(manifest_path, base_dir, inputs, config, outputs,
-                       time.perf_counter() - t0, warnings)
+    write_run_manifest(manifest_path, base_dir, inputs, config,
+                       outputs + [os.path.join(base_dir, LOG_PATH)],
+                       time.perf_counter() - t0, warnings, git, stale, declared)
     print(f"Saved {THRESHOLD_H3_MANIFEST_FILENAME} (runtime {time.perf_counter() - t0:.1f}s)")
+    print(f"  Log: {LOG_PATH.replace(os.sep, '/')}")
     print("\nScript finished.")
 
 
 if __name__ == "__main__":
-    import argparse
     parser = argparse.ArgumentParser(description="SQ2/H3 FIAR threshold analysis (CER/CDI/DII own thresholds).")
     parser.add_argument("--mode", choices=["smoke", "final"], default="final",
                         help="smoke = fast/invalid-for-inference (data/processed/smoke); final = thesis outputs.")
     parser.add_argument("--n-boot", type=int, default=None,
                         help="override bootstrap draws (default: 100 smoke / 2000 final).")
+    parser.add_argument("--allow-dirty", action="store_true",
+                        help="run even though the git working tree is dirty. Outputs from "
+                             "such a run correspond to no commit and must not be cited as "
+                             "reproducible from one.")
+    parser.add_argument("--force", action="store_true",
+                        help="run even though a declared input is older than something it "
+                             "was derived from. The manifest records which.")
     args = parser.parse_args()
-    main(mode=args.mode, n_boot=args.n_boot)
+    ALLOW_DIRTY = args.allow_dirty
+    FORCE_STALE = args.force
+
+    _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    _tee = core_io.Tee(sys.stdout, os.path.join(_base, LOG_PATH))
+    _orig = sys.stdout
+    sys.stdout = _tee                                    # type: ignore[assignment]
+    try:
+        main(mode=args.mode, n_boot=args.n_boot,
+             allow_dirty=args.allow_dirty, force=args.force)
+    finally:
+        sys.stdout = _orig
+        _tee.close()

@@ -113,6 +113,7 @@ Run order: 07 → 09 (writes fiar_tract) → 10_SQ2_indicators (writes dyn panel
 # =============================================================
 # SETUP
 # =============================================================
+import argparse
 import sys
 import os
 import io
@@ -120,6 +121,7 @@ import shutil
 import logging
 import contextlib
 import importlib.util
+import time
 from pathlib import Path
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -129,6 +131,9 @@ from config import YEARS, PROCESSED_DATA_DIR, RAW_DATA_DIR
 import numpy as np
 import pandas as pd
 import duckdb
+
+# The neutral provenance layer — files, hashes, git, console; nothing about SQ1.
+import core_io
 
 # --- reuse shared functions from the numbered sibling scripts (importlib, since
 #     "09_SQ1_B19013" is not a valid import identifier) ---
@@ -292,6 +297,18 @@ DYN_FLAZ_FILENAME  = f"dyn_{_PAIR_SLUG_US}.csv"   # pair-slugged (see _PAIR_SLUG
 
 # Organised, human-oriented SQ3 reporting layer (additional to the canonical
 # data/processed files). Relative to the project base dir.
+ANALYSIS_NAME: str = "SQ3 state comparison — flood risk, FIAR, indicators, threshold"
+
+# The provenance record. It sits beside this stage's own result directory rather
+# than under output/tables/, because that is where every other SQ3 artefact
+# already lives; moving the tree is out of scope for the pass that added this.
+OUT_MANIFEST: str = os.path.join("output", "sq3", _PAIR_SLUG_US,
+                                 "sq3_statecomparison_manifest.json")
+
+# Set from the CLI in __main__; read by main().
+ALLOW_DIRTY: bool = False
+FORCE_STALE: bool = False
+
 SQ3_RESULT_SUBDIR: str = os.path.join("output", "sq3", _PAIR_SLUG_US)
 SQ3_SUMMARY_FILENAME: str = f"sq3_{_PAIR_SLUG_US}_summary.txt"
 SQ3_DETAILED_LOG_FILENAME: str = f"sq3_{_PAIR_SLUG_US}_detailed.log"
@@ -570,6 +587,11 @@ class OutputManifest:
     Collects every 'saved' path so a single OUTPUT FILES block can list them at the
     end, instead of scattering 'Saved ...' lines through the report. add() also logs
     the save at INFO level to the detailed log.
+
+    NOT a provenance manifest, despite the name: it holds paths only — no digest,
+    no git state, no environment — and cannot tie an artefact to a commit. The
+    provenance record is the JSON that main() writes through core_io at
+    OUT_MANIFEST; this class supplies its `outputs` list.
     """
 
     def __init__(self, base_dir: str) -> None:
@@ -1982,23 +2004,62 @@ def _write_sq3_result_dir(
 # MAIN
 # =============================================================
 
-def main() -> None:
+def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
+    """Every file this stage declares it reads, the script that produces it, and
+    the files it is derived FROM (which the staleness guard compares against).
+
+    Shared with 11_SQ3_coastal_inland.py and 11b_SQ3_robustness.py, which read
+    the same three inputs through this module's own loaders. One list, so a
+    second copy cannot drift away from what is actually opened.
+    """
+    proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
+    raw = os.path.join(base_dir, RAW_DATA_DIR)
+    nfip = os.path.join(proc, "nfip_sfh_analysis.parquet")
+
+    inputs = [core_io.StageInput(
+        path=os.path.join(proc, DYN_PANEL_FILENAME),
+        produced_by="10_SQ2_indicators.py",
+        depends_on=(nfip,))]
+    for year in YEARS:
+        inputs.append(core_io.StageInput(
+            path=os.path.join(proc, FIAR_TRACT_FILENAME_TMPL.format(year=year)),
+            produced_by="09_SQ1_national.py --income-basis B19013",
+            depends_on=(nfip,)))
+    inputs.append(core_io.StageInput(
+        path=os.path.join(raw, NRI_CSV_FILENAME),
+        produced_by=("a manual FEMA download — NRI_Table_CensusTracts.csv; "
+                     "see 08_NRI.py for the source URL")))
+    return inputs
+
+
+def main(allow_dirty: bool = False, force: bool = False) -> None:
     """
     SQ3 STATE comparison. Loads the shared FIAR tract files and the dynamic-indicator
     panel, computes all four sections (1 flood-risk profile, 2 FIAR, 3 coverage-
     response indicators, 4 FIAR threshold), then renders one consistent report in that
     order followed by a final summary and an output-file manifest. National FIAR
-    (09_SQ1_B19013.py), the dynamic panel (10_SQ2_indicators.py) and the national
+    (09_SQ1_national.py), the dynamic panel (10_SQ2_indicators.py) and the national
     threshold machinery (10_SQ2_threshold.py) must already exist. The COASTAL vs INLAND
     cut is a separate file — run 11_SQ3_coastal_inland.py.
     """
     _validate_report_mode()
     _force_utf8_stdout()
+    _started = time.time()
 
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(base_dir, PROCESSED_DATA_DIR)
     raw_dir  = os.path.join(base_dir, RAW_DATA_DIR)
     os.makedirs(proc_dir, exist_ok=True)
+
+    # Artefacts that correspond to no commit cannot support a reproducibility
+    # claim; an input superseded by something it was derived from produces
+    # numbers about a sample that no longer exists. Both checked before any work.
+    _git = core_io.require_clean_working_tree(base_dir, allow_dirty,
+                                              "11_SQ3_statecomparison.py")
+    _inputs = stage_inputs(base_dir)
+    _declared = core_io.validate_inputs(_inputs, base_dir)
+    _stale = core_io.assert_inputs_not_stale(_inputs, base_dir, force,
+                                             "11_SQ3_statecomparison.py")
 
     sq3_dir      = Path(base_dir) / SQ3_RESULT_SUBDIR
     log_path     = sq3_dir / SQ3_DETAILED_LOG_FILENAME
@@ -2073,7 +2134,37 @@ def main() -> None:
         print_final_summary(flood, fiar, indicators, threshold)
         print_output_manifest(manifest)
 
+    # The provenance record. OutputManifest above is a LIST of the files this run
+    # wrote, printed for a human; it carries no digest, no git state and no
+    # environment, so it cannot tie an artefact to a commit. This is the record
+    # that can.
+    _manifest = core_io.stage_manifest(
+        analysis=ANALYSIS_NAME,
+        script="11_SQ3_statecomparison.py",
+        base_dir=base_dir,
+        input_paths=[i.path for i in _inputs if os.path.exists(i.path)],
+        outputs=[rel.replace(os.sep, "/") for _, rel in manifest.rel_items()],
+        runtime_seconds=time.time() - _started,
+        git=_git,
+        seed=RANDOM_SEED,
+        stale_inputs=_stale,
+        extra={
+            "role": "SQ3 state comparison",
+            "declared_inputs": _declared,
+            "config": {
+                "comparison": _comparison_label(full=True),
+                "state_high": STATE_HIGH,
+                "states_low": list(COMPARISON_LOW_STATES),
+                "report_mode": REPORT_MODE,
+                "years": list(YEARS),
+            },
+        },
+    )
+    _manifest_rel = core_io.write_manifest(
+        os.path.join(base_dir, OUT_MANIFEST), _manifest, base_dir)
+
     log.info("SQ3 state comparison complete.")
+    print(f"\n  Manifest: {_manifest_rel}")
     print("\nDone. (Coastal vs inland is a separate file — run 11_SQ3_coastal_inland.py.)")
 
 
@@ -2101,4 +2192,19 @@ def _comparison_label(full: bool = False) -> str:
 
 
 if __name__ == "__main__":
-    main()
+    _parser = argparse.ArgumentParser(
+        description="SQ3 state comparison (flood risk, FIAR, indicators, threshold).")
+    _parser.add_argument("--allow-dirty", action="store_true",
+                         help="run even though the git working tree is dirty. Outputs from "
+                              "such a run correspond to no commit and must not be cited as "
+                              "reproducible from one.")
+    _parser.add_argument("--force", action="store_true",
+                         help="run even though a declared input is older than something it "
+                              "was derived from. The manifest records which.")
+    _args = _parser.parse_args()
+    ALLOW_DIRTY = _args.allow_dirty
+    FORCE_STALE = _args.force
+    # No console tee here: this stage already routes its full detail to
+    # SQ3_DETAILED_LOG_FILENAME through _configure_logging(), at a fixed path, in
+    # write mode. A second tee would duplicate every line into a second file.
+    main(allow_dirty=_args.allow_dirty, force=_args.force)

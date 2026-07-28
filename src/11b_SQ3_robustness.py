@@ -53,16 +53,22 @@ Run order: 07 → 09 → 10_SQ2_indicators → 10_SQ2_threshold →
 # =============================================================
 # SETUP — reuse 11_SQ3_statecomparison.py's config + reporting infrastructure
 # =============================================================
+import argparse
 import os
 import sys
 import importlib.util
+import time
 from pathlib import Path
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from config import PROCESSED_DATA_DIR, RAW_DATA_DIR, YEARS
 
 import numpy as np
 import pandas as pd
+
+# The neutral provenance layer — files, hashes, git, console; nothing about SQ1.
+import core_io
 
 _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -133,6 +139,18 @@ TSUN_ROBUSTNESS_RANKS_CSV    = "06_tsunami_robustness_ranks.csv"
 TSUN_ROBUSTNESS_CORR_CSV     = "06_tsunami_robustness_correlation.csv"
 ROBUSTNESS_SUMMARY_FILENAME  = f"sq3_{_SQ3._PAIR_SLUG_US}_robustness_summary.txt"
 ROBUSTNESS_LOG_FILENAME      = f"sq3_{_SQ3._PAIR_SLUG_US}_robustness.log"
+
+ANALYSIS_NAME: str = ("SQ3 robustness — threshold alternative samples and the "
+                      "NRI tsunami-inclusion check")
+
+# The provenance record, beside this stage's own result directory: every other
+# SQ3 artefact already lives there and moving the tree is out of scope.
+OUT_MANIFEST: str = os.path.join(SQ3_RESULT_SUBDIR,
+                                 "sq3_robustness_manifest.json")
+
+# Set from the CLI in __main__; read by main().
+ALLOW_DIRTY: bool = False
+FORCE_STALE: bool = False
 
 # Human-readable labels for the alternative-sample tags in threshold_estimates_flaz.csv.
 _ALT_SAMPLE_LABELS: dict[str, str] = {
@@ -472,7 +490,7 @@ def print_robustness_summary(alt: pd.DataFrame, tau0: float) -> None:
 # MAIN
 # =============================================================
 
-def main() -> None:
+def main(allow_dirty: bool = False, force: bool = False) -> None:
     """
     Read the SQ3 threshold robustness CSVs (written by 11_SQ3_statecomparison.py) and
     render them as a focused robustness report, then recompute the NRI Flood Risk
@@ -481,9 +499,23 @@ def main() -> None:
     """
     _validate_report_mode()
     _SQ3._force_utf8_stdout()
+    _started = time.time()
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(base_dir, PROCESSED_DATA_DIR)
     raw_dir  = os.path.join(base_dir, RAW_DATA_DIR)
+
+    # Artefacts that correspond to no commit cannot support a reproducibility
+    # claim; an input superseded by something it was derived from produces
+    # numbers about a sample that no longer exists. Both checked before any work.
+    # The declared inputs are 11_SQ3_statecomparison's own — this report reads
+    # that stage's artefacts, so its own inputs are the ones that matter.
+    _git = core_io.require_clean_working_tree(base_dir, allow_dirty,
+                                              "11b_SQ3_robustness.py")
+    _inputs = _SQ3.stage_inputs(base_dir)
+    _declared = core_io.validate_inputs(_inputs, base_dir)
+    _stale = core_io.assert_inputs_not_stale(_inputs, base_dir, force,
+                                             "11b_SQ3_robustness.py")
+
     sq3_dir  = Path(base_dir) / SQ3_RESULT_SUBDIR
     log_path     = sq3_dir / ROBUSTNESS_LOG_FILENAME
     summary_path = sq3_dir / ROBUSTNESS_SUMMARY_FILENAME
@@ -555,8 +587,46 @@ def main() -> None:
     for label, path in manifest.rel_items():
         print(f"  {label:<40} {path}")
 
+    # The provenance record. OutputManifest above is a printed LIST of paths and
+    # cannot tie an artefact to a commit; this is the record that can.
+    _manifest = core_io.stage_manifest(
+        analysis=ANALYSIS_NAME,
+        script="11b_SQ3_robustness.py",
+        base_dir=base_dir,
+        input_paths=[i.path for i in _inputs if os.path.exists(i.path)],
+        outputs=[rel.replace(os.sep, "/") for _, rel in manifest.rel_items()],
+        runtime_seconds=time.time() - _started,
+        git=_git,
+        seed=None,          # this report draws no randomness
+        stale_inputs=_stale,
+        extra={
+            "role": "SQ3 robustness",
+            "states_hypothesis_verdict": False,
+            "declared_inputs": _declared,
+            "config": {"comparison": _SQ3._comparison_label(full=True),
+                       "report_mode": REPORT_MODE},
+        },
+    )
+    _manifest_rel = core_io.write_manifest(
+        os.path.join(base_dir, OUT_MANIFEST), _manifest, base_dir)
+    print(f"  {'provenance manifest':<40} {_manifest_rel}")
+
     log.info("SQ3 robustness report complete.")
 
 
 if __name__ == "__main__":
-    main()
+    _parser = argparse.ArgumentParser(description="SQ3 robustness report.")
+    _parser.add_argument("--allow-dirty", action="store_true",
+                         help="run even though the git working tree is dirty. Outputs from "
+                              "such a run correspond to no commit and must not be cited as "
+                              "reproducible from one.")
+    _parser.add_argument("--force", action="store_true",
+                         help="run even though a declared input is older than something it "
+                              "was derived from. The manifest records which.")
+    _args = _parser.parse_args()
+    ALLOW_DIRTY = _args.allow_dirty
+    FORCE_STALE = _args.force
+    # No console tee: this stage already routes its full detail to
+    # ROBUSTNESS_LOG_FILENAME through _configure_logging(), at a fixed path, in
+    # write mode. A second tee would duplicate every line into a second file.
+    main(allow_dirty=_args.allow_dirty, force=_args.force)
