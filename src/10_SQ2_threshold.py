@@ -8,7 +8,7 @@ whether the outcome LEVEL jumps at it -- the questions of hypothesis H3. This
 docstring describes exactly what main() runs; every robustness re-run and the SQ3
 FL/AZ/IL re-run are DEFERRED to the sibling scripts named at the bottom.
 
-INPUT:  data/processed/fiar_tract_B19013_{YEAR}.parquet      (09_SQ1_B19013.py — FIAR calc)
+INPUT:  data/processed/fiar_tract_B19013_{YEAR}.parquet      (09_SQ1_national.py — FIAR calc)
         data/processed/nfip_sfh_analysis.parquet      (03_nfip_filters_applied.py)
         data/processed/acs_analysis_{BASELINE_YEAR}.parquet (06_acs_filters_applied.py)
 OUTPUT: data/processed/threshold_h3_summary.csv       (one thesis-ready row per
@@ -300,7 +300,7 @@ NFIP_ANALYSIS_FILENAME = "nfip_sfh_analysis.parquet"
 ACS_ANALYSIS_FILENAME_TMPL = "acs_analysis_{year}.parquet"
 # SQ1's national percentile table moved out of data/processed/ in the 2026-07-27
 # refactor. The canonical location is the SQ1 PRIMARY table directory (written by
-# 09_SQ1_B19013.py); this path is absolute from the project root, not relative
+# 09_SQ1_national.py); this path is absolute from the project root, not relative
 # to PROCESSED_DATA_DIR like the filenames above.
 FIAR_NATIONAL_PCT_FILENAME = "06_fiar_percentiles_by_year.csv"
 SQ1_PRIMARY_TABLE_DIR = os.path.join("output", "tables", "sq1", "primary")
@@ -2251,7 +2251,7 @@ def external_threshold_comparison(tau_hat: float, proc_dir: str, fiar_definition
     the national policy-weighted FIAR_median percentiles for BASELINE_YEAR,
     read from the canonical SQ1 PRIMARY table
     (output/tables/sq1/primary/06_fiar_percentiles_by_year.csv, produced by
-    09_SQ1_B19013.py) -- NOT a re-estimation, just validation against where
+    09_SQ1_national.py) -- NOT a re-estimation, just validation against where
     tau_hat sits relative to the national P75/P90/P95.
 
     That table's P-columns are POLICY-WEIGHTED percentiles of the CBO definition
@@ -2273,7 +2273,7 @@ def external_threshold_comparison(tau_hat: float, proc_dir: str, fiar_definition
     if not os.path.exists(_pct_path):
         raise FileNotFoundError(
             f"Missing {SQ1_PRIMARY_TABLE_DIR}/{FIAR_NATIONAL_PCT_FILENAME}. "
-            "Run `python src/09_SQ1_B19013.py` first. (This table moved out of "
+            "Run `python src/09_SQ1_national.py` first. (This table moved out of "
             "data/processed/ in the 2026-07-27 SQ1 refactor.)")
     df = pd.read_csv(_pct_path)
     row = df[df["year"] == BASELINE_YEAR].iloc[0]

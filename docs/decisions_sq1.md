@@ -153,13 +153,27 @@ the first rather than sit beside it.
 
 **Implemented, with one deviation from the brief's method.**
 
-**Environment.** The brief specifies `conda env export --no-builds`. This project
-is **not conda-managed**: it runs on a system CPython 3.14.6 with pip-installed
-packages, and `conda` is not on PATH, so that command cannot be run here.
-`scripts/capture_environment.py` generates both files from `pip freeze --all` —
-`requirements.lock.txt` (the file that actually reproduces the environment) and
-`environment.yml` (the same pins in conda's format, for the expected filename).
-Neither is hand-written, and neither contains a version literal in its source.
+**Environment. THIS ENTRY WAS WRONG, and is corrected here rather than deleted,
+because the artefacts it produced are still on disk.**
+
+It recorded that the project "is not conda-managed" and "runs on a system CPython
+3.14.6". That was a measurement of the AGENT SANDBOX that ran the pass, not of
+the author's environment, which is **Python 3.12.13 from conda-forge on win-64**.
+`scripts/capture_environment.py` wrote that false claim into the header of every
+file it generated, so `environment.yml` and `requirements.lock.txt` currently
+pin the wrong interpreter and the wrong package set.
+
+The generator was deleted on 2026-07-28. An environment file must be produced
+**from the environment that produces the results**, by the author, in her own
+shell — see the environment section of `README.md` for the two commands. No
+agent and no CI job may generate them. `core_io.environment_info()` records the
+runtime environment in every manifest independently, and
+`tests/test_environment_agreement.py` now fails when an artefact on disk was
+produced by a different environment than the one testing it.
+
+`environment.yml` and `requirements.lock.txt` themselves were left untouched:
+overwriting them from the wrong environment is what caused this, and doing it a
+second time would not be an improvement.
 
 **Provenance.** Every SQ1 manifest carries a `provenance` block:
 per-input path, SHA-256, size and modification time; the environment files and

@@ -2,7 +2,7 @@
 10_SQ2_INDICATORS.PY — Dynamic coverage-erosion indicators
 ==========================================================
 Level-2 dynamic indicators (extensive + intensive margin), a companion to the
-static FIAR (09_SQ1_B19013.py).
+static FIAR (09_SQ1_national.py).
 
 INPUT
 -----
@@ -11,9 +11,9 @@ INPUT
                                              file (area weights); required for the
                                              VINTAGE_MODE="crosswalk" headline. Same
                                              file 07_ACSNFIPMatch.py (crosswalk rescue)
-                                             and 09b_SQ1_robustness_B19013.py (ROB4) use.
+                                             and 09b_SQ1_robustness.py (ROB4) use.
   data/processed/fiar_tract_B19013_2023.parquet     canonical income-tercile cut points for
-                                             Step I3 (09_SQ1_B19013.py, read through
+                                             Step I3 (09_SQ1_national.py, read through
                                              10_SQ2_threshold._national_income_tercile_
                                              cuts — ONE national cut shared by SQ2, SQ3
                                              and SQ4); if absent, Step I3 falls back to
@@ -267,7 +267,7 @@ ACS_ANALYSIS_FILENAME_TMPL = "acs_analysis_{year}.parquet"
 # terciles of tract median household income (B19013). Policy-weighted so each group holds
 # ~1/3 of BASELINE in-force policies -- comparable slices of the insured market, not of the
 # raw tract count. Income is the FIAR denominator, so this is the descriptive cut that
-# probes the endogeneity caveat in 09_SQ1_B19013.py (income drives retention both
+# probes the endogeneity caveat in 09_SQ1_national.py (income drives retention both
 # through the affordability ratio and directly).
 INCOME_GROUPS: list[str] = ["low", "medium", "high"]
 
@@ -1507,7 +1507,7 @@ def _canonical_income_cuts(proc_dir: str) -> "tuple[float, float] | None":
     """
     CANONICAL income-tercile cut points: 10_SQ2_threshold._national_income_tercile_cuts()
     — policy-weighted national terciles of baseline-2023 tract median household income
-    (B19013) over the FULL baseline fiar_tract panel (09_SQ1_B19013.py). The SINGLE
+    (B19013) over the FULL baseline fiar_tract panel (09_SQ1_national.py). The SINGLE
     cut every analysis script shares: 10_SQ2_threshold (all tercile extensions),
     11_SQ3_statecomparison (INCOME_TERCILES_NATIONAL) and — through the labels/CSV
     this script writes — 12_SQ4_equity Section 1 and 13_figures. Imported by file
@@ -1526,7 +1526,7 @@ def _canonical_income_cuts(proc_dir: str) -> "tuple[float, float] | None":
     spec.loader.exec_module(sq2)
     fiar_path = os.path.join(proc_dir, sq2.FIAR_TRACT_FILENAME_TMPL.format(year=sq2.BASELINE_YEAR))
     if not os.path.exists(fiar_path):
-        print(f"    WARNING: {os.path.basename(fiar_path)} not found (run 09_SQ1_B19013.py "
+        print(f"    WARNING: {os.path.basename(fiar_path)} not found (run 09_SQ1_national.py "
               f"first) — falling back to the LOCAL reference-sample income cut. The groups "
               f"then DIVERGE from the canonical national terciles used by 10_SQ2_threshold/"
               f"11_SQ3; re-run this script after 09 for consistent groups.")

@@ -23,5 +23,37 @@ __pycache__/
 # VS Code
 .vscode/settings.json
 
-# Output files
-output/
+# Output files.
+#
+# This used to be a plain `output/`, which excluded every manifest in the
+# project. A manifest is the record that ties an artefact to a commit, an
+# interpreter and a set of input digests — keeping it out of version control
+# means the provenance chain exists only on the machine that happened to run the
+# pipeline, and cannot be audited from the repository at all.
+#
+# Written as output/* rather than output/ for the same reason data/* is: git
+# never descends into an excluded DIRECTORY, so a "!" rule cannot rescue
+# anything under a plain `output/` exclusion.
+output/*
+
+# ...except the RESULT TABLES and the reported SQ3 artefacts, which are small,
+# text, and the thing a reader checks the thesis against.
+!output/tables/
+!output/sq3/
+
+# Logs are a transcript of one run, not a result: they are regenerated on every
+# run, they are large, and two runs of identical code differ in them. Excluded
+# everywhere, including the log files that sit inside output/sq3/.
+output/logs/
+*.log
+
+# Parquet is derived data — bulk, binary, and rebuildable from the stage that
+# wrote it. Excluded wherever it sits.
+*.parquet
+
+# Figures are rebuilt by 13_figures.py from the tables above.
+output/figures/
+
+# Spreadsheets are binary and diff to nothing useful; the CSV beside them is the
+# versioned form.
+*.xlsx

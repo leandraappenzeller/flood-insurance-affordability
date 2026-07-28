@@ -1,0 +1,137 @@
+# NFIP flood-insurance affordability — MSc thesis code
+
+ETH Zürich. Post-Risk-Rating-2.0 flood-insurance affordability in US census
+tracts: the burden distribution (SQ1), the burden threshold (SQ2), geographic
+contrasts (SQ3) and the equity gradient (SQ4).
+
+**Reproducibility outranks every other criterion in this repository.** Every
+stage that writes an artefact also writes a manifest recording the commit, the
+interpreter, the package versions, and the SHA-256 of every input it read.
+
+---
+
+## Environment
+
+The environment is pinned in two files:
+
+| File | What it is |
+|---|---|
+| `environment.yml` | the conda environment, human-readable |
+| `requirements.lock.txt` | the exact resolved package set |
+
+**These two files must be produced from the environment that produces the
+results, by the author, in her own shell:**
+
+```
+conda env export --no-builds > environment.yml
+conda list --explicit > environment.lock.txt
+```
+
+### Why no script generates them
+
+An environment file is a **measurement of the machine that ran the analysis**.
+Generated anywhere else, it is a measurement of somewhere else wearing the
+filename of a promise.
+
+That is not hypothetical here. A previous automated pass generated both files
+from its own sandbox and wrote `Python 3.14.6` and the sentence *"This project is
+NOT conda-managed"* into their headers. Both statements are false: the author's
+environment is **Python 3.12.13 from conda-forge, win-64**. The generator has
+been deleted and the two commands above replace it. The files themselves were
+left as they are — overwriting them from the wrong environment is what caused
+the problem, and doing it again would not be an improvement.
+
+**No agent and no CI job may regenerate these files.** If they are stale, the
+author re-runs the two commands. Nothing else may write them.
+
+### The check that does not depend on those files
+
+`core_io.environment_info()` records the interpreter, the platform and the
+installed package versions in **every manifest, on every run**, independently of
+`environment.yml`. `tests/test_environment_agreement.py` compares that record
+against the environment actually running the tests and fails, naming the
+artefact and both versions, when an artefact was produced somewhere else.
+
+So the environment files are documentation and the manifests are evidence. When
+they disagree, the manifests are right.
+
+---
+
+## Layout
+
+```
+src/            the numbered pipeline: 00 -> 13, ordered by data dependency
+  sq1_core.py   shared SQ1 library — no number, because a library has no
+                position in the ordering
+  core_io.py    the neutral provenance layer: hashes, git state, environment,
+                manifests, logs, staleness guards. Any stage may import it.
+scripts/        tools that read the pipeline but are not part of it
+tests/          the test suite
+docs/           preregistration, decision records, the provenance inventory
+data/           raw and processed data (not versioned)
+output/         tables, figures, logs, manifests
+```
+
+**Layering rule.** Stages 00–13 may import `core_io`. Only SQ1 stages (09, 09b,
+09c, 09d, 09e) may import `sq1_core` — an SQ2 stage importing it would mean SQ2
+knows about SQ1's benchmarks and verdicts. One deliberate exception is recorded
+as a `TODO(author decision)` in `11_SQ3_statecomparison.py`.
+
+---
+
+## Running a stage
+
+Every stage refuses to run against a dirty git working tree, and refuses to run
+on an input that is older than something it was derived from:
+
+```
+python src/09_SQ1_national.py --income-basis B19013
+python src/10_SQ2_threshold.py --mode final
+python src/12_SQ4_equity.py
+```
+
+| Flag | Effect |
+|---|---|
+| `--allow-dirty` | run against a dirty tree; the manifest records that the outputs correspond to a commit **plus uncommitted changes** |
+| `--force` | run on a superseded input; the manifest records which input was stale and what superseded it |
+
+Neither flag is for routine use. An artefact produced with either one cannot be
+cited as reproducible from the recorded commit alone, and its manifest says so.
+
+The SQ1 chain has a runner:
+
+```
+python run_sq1.py --income-basis B19013
+```
+
+---
+
+## Tests
+
+```
+python -m pytest
+```
+
+Three kinds of check, deliberately kept apart:
+
+| Suite | Question it answers |
+|---|---|
+| `test_sq1_regression.py` | did a change move a number? Compares every artefact to a frozen baseline; a declared **change ledger** lists what each commit is allowed to move |
+| `test_environment_agreement.py` | were these artefacts produced *here*? |
+| `test_no_writes_to_data_or_output.py` | did the suite modify an artefact it should only read? |
+
+The separation matters: an environment difference is not a result difference,
+and a suite that fails for both reasons at once cannot tell you which happened.
+
+---
+
+## Auditing provenance
+
+```
+python scripts/audit_reproducibility.py
+```
+
+Reports which stages carry which reproducibility features, and which artefacts
+are older than the inputs they were computed from. Part A is a **text heuristic**
+and produces false negatives — treat every row as a candidate for reading, never
+as a finding. `docs/provenance_inventory.md` is the read-by-hand version.

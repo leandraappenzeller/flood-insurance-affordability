@@ -33,7 +33,7 @@ read in parallel:
   2D. THRESHOLD — the SQ2 Hansen (2000) estimator re-run on the coastal and inland
       state GROUPS (one Hansen fit per group), the PART 2 counterpart to PART 1D.
 
-PART 2B reads the SHARED FIAR tract file (09_SQ1_B19013.py) and re-slices it by
+PART 2B reads the SHARED FIAR tract file (09_SQ1_national.py) and re-slices it by
 geography. PART 2C re-slices the harmonised dynamic-indicator panel
 (dyn_panel_tract.parquet from 10_SQ2_indicators.py). PART 2D reuses the SQ2 Hansen
 estimator at coastal/inland GROUP scope.
@@ -50,7 +50,7 @@ artifacts are never overwritten.
 
 INPUT
 -----
-  data/processed/fiar_tract_B19013_{YEAR}.parquet      (09_SQ1_B19013.py) — the SHARED
+  data/processed/fiar_tract_B19013_{YEAR}.parquet      (09_SQ1_national.py) — the SHARED
                                                 per-tract FIAR file
   data/processed/dyn_panel_tract.parquet        (10_SQ2_indicators.py) — the
                                                 harmonised dynamic-indicator panel
@@ -102,7 +102,7 @@ import core_io
 
 # --- reuse the SQ3 STATE module's shared infrastructure (importlib, since
 #     "11_SQ3_statecomparison" is not a valid import identifier). Importing it also
-#     transitively loads 09_SQ1_B19013 + 10_SQ2_indicators exactly ONCE, so this
+#     transitively loads 09_SQ1_national + 10_SQ2_indicators exactly ONCE, so this
 #     file's coastal/inland cuts run off the identical primitives as PART 1 and the
 #     national analyses. Nothing here duplicates that machinery. ---
 _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
