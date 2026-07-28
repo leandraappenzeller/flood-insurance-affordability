@@ -1,0 +1,50 @@
+{
+  "python_version": "3.12.13 | packaged by conda-forge | (main, Mar  5 2026, 16:36:12) [MSC v.1944 64 bit (AMD64)]",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "packages": {
+    "numpy": "2.5.0",
+    "pandas": "3.0.3",
+    "duckdb": "1.5.4"
+  },
+  "git": {
+    "commit": "82d7b022d27dfbe1fdf2175be3a2a55546af6ae8",
+    "dirty": true
+  },
+  "inputs": {
+    "data\\processed\\fiar_tract_2023.parquet": "61e331113071f30a38380b243d61e81adfc5b694d29690b1e51434324c7202b4",
+    "data\\processed\\nfip_sfh_analysis.parquet": "7b1a7e06737c8ce92793979ecdb3ca9f2529db08fb0f9e20d718f0c1d1b82550",
+    "data\\processed\\acs_analysis_2023.parquet": "fd3271db1faed698c3d836901e893bad661e7f567c09fe2681e952748149b490"
+  },
+  "config": {
+    "mode": "final",
+    "n_boot": 2000,
+    "seed": 42,
+    "spec": "switching_intercept",
+    "weighting": "policy",
+    "fiar_definition": "CBO",
+    "q_col": "FIAR_median",
+    "baseline_year": 2023,
+    "outcome_years": [
+      2023,
+      2024
+    ],
+    "trim_fraction": 0.15,
+    "min_regime_frac": 0.1,
+    "grid_max_points": 300,
+    "controls": [
+      "homeownership_rate",
+      "poverty_rate",
+      "sfha_share",
+      "prefirm_share"
+    ],
+    "alpha": 0.05
+  },
+  "outputs": [
+    "data\\processed\\threshold_h4_summary.csv",
+    "data\\processed\\threshold_h4_panel_CER.parquet",
+    "data\\processed\\threshold_h4_panel_CDI.parquet",
+    "data\\processed\\threshold_h4_panel_DII.parquet"
+  ],
+  "runtime_seconds": 728.8,
+  "warnings": []
+}

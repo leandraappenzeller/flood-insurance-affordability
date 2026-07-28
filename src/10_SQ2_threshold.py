@@ -2446,7 +2446,7 @@ BOOT_MIN_VALID_FRAC: float = 0.90      # < this fraction of bootstrap draws vali
 # / d(FIAR ratio); a 0.1-percentage-point rise in FIAR is a 0.001 rise in the FIAR
 # ratio, so the outcome moves by beta*0.001 in ratio units = beta*0.1 in outcome
 # percentage points. Hence slope_per_tenth_pp = 0.1 * beta. All three verified in
-# tests/test_threshold_h4.py::TestUnitConversion.
+# tests/test_threshold_h3.py::TestUnitConversion.
 FIAR_RATIO_TO_PCT: float = 100.0       # ratio -> % of income
 OUTCOME_RATIO_TO_PP: float = 100.0     # ratio -> percentage points
 FIAR_TENTH_PP_IN_RATIO: float = 0.001  # 0.1 percentage point of FIAR, in ratio units

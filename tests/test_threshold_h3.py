@@ -1,5 +1,5 @@
 """
-tests/test_threshold_h4.py — Unit tests for the H3 analytical core of
+tests/test_threshold_h3.py — Unit tests for the H3 analytical core of
 src/10_SQ2_threshold.py
 =======================================================================
 Covers the pieces added for the H3 refactor (see the "H3 ANALYTICAL CORE"
@@ -11,6 +11,12 @@ live here (unit conversion, +/- slope change, no change, reversal, cluster
 resampling, plus-one p never zero, narrative consistency).
 
 Imports the real module by file path, exactly like tests/test_threshold.py.
+
+This file was called test_threshold_h4.py until 2026-07-28. Its CONTENT already
+tested H3 — the hypothesis was renumbered H4 -> H3 in the production module and
+the tests followed — so only the filename was still saying H4. Pytest collects by
+the `test_*.py` pattern, so the rename changes which name appears in the report
+and nothing about which tests run.
 """
 
 from __future__ import annotations
