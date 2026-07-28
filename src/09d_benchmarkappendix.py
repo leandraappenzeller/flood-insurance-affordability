@@ -67,7 +67,7 @@ WHAT THIS FILE DOES NOT DO
   * reconstruct the NFIP in-force sample, redo the ACS match, or redo the
     vintage rescue — it reads the shared tract files 09 already wrote;
   * re-run ROB1-ROB5 — the robustness synthesis READS 09b's own outputs;
-  * write, overwrite or touch fiar_tract_{YEAR}.parquet, any primary output,
+  * write, overwrite or touch fiar_tract_{BASIS}_{YEAR}.parquet, any primary output,
     any robustness output, or either of their manifests. Every upstream file it
     reads is hashed before and after the run and a difference is a hard failure.
 
@@ -95,10 +95,20 @@ OUTPUT  (appendix directory ONLY)
 RUN ORDER
 ---------
   python src/07_ACSNFIPMatch.py
-  python src/09_SQ1_national.py        (must succeed first)
+  python src/09_SQ1_national.py --income-basis B19013   (must succeed first)
   python src/09b_SQ1_robustness.py     (for section D; the run degrades
                                         gracefully and says so if absent)
   python src/09d_benchmarkappendix.py  [--report-mode summary|full|debug]
+                                       [--allow-dirty]
+
+INCOME BASIS
+------------
+B19013 ONLY, declared as ANALYSIS_INCOME_BASIS. The denominator's full definition
+is read back from the income_basis block of 09's PRIMARY MANIFEST — not from
+07_ACSNFIPMatch, which this file may never import (importing the matcher is one
+of the two ways a synthesis becomes a second pipeline). The loaded tract file's
+income_basis is asserted against the constant, and the run refuses to start on a
+mismatch.
 """
 
 # =============================================================

@@ -10,7 +10,7 @@ This file NEVER:
   * redefines H1 or produces a second, competing H1 verdict;
   * redefines the FIAR formulas or the weighted-quantile algorithm (it imports
     the canonical ones from sq1_core.py, exactly as the primary analysis does);
-  * writes fiar_tract_{YEAR}.parquet or any primary SQ1 table;
+  * writes fiar_tract_{BASIS}_{YEAR}.parquet or any primary SQ1 table;
   * selects a preferred specification on the basis of its result;
   * bundles several changed assumptions under a label implying only one changed.
 
@@ -77,20 +77,45 @@ INPUT
 OUTPUT  (robustness directory ONLY)
 -----------------------------------
   output/tables/sq1/robustness/
-      r01_income_vintage.csv
-      r02_no_contents_coverage_subsample.csv
-      r03_minimum_policy_floor.csv
-      r04_vintage_crosswalk_audit.csv
+      r01_income_vintage.csv                    ROB1  (aggregate; see below)
+      r01b_income_vintage_tract_level.csv       ROB1b (tract level)
+      r02_no_contents_coverage_subsample.csv    ROB2a/ROB2b + two differences
+      r03_minimum_policy_floor.csv              ROB3, ROB3b
+      r04_vintage_crosswalk_audit.csv           ROB4  (an AUDIT, not an estimate)
       r04_vintage_crosswalk_tract_diagnostic.csv
-      r05_upper_tail_concentration.csv
-      r06_robustness_summary.csv
+      r05_upper_tail_concentration.csv          ROB5
+      r06_robustness_summary.csv                one row per check
+      r07_burden_band_robustness.csv            band coverage for primary table 07
+      r08_income_denominator_precision.csv      ROB7 (a GRID; no row is the result)
   output/tables/sq1/sq1_robustness_manifest.json
   output/logs/sq1_robustness.log
 
 RUN ORDER
 ---------
-  python src/09_SQ1_national.py       (must succeed first)
-  python src/09b_SQ1_robustness.py    [--report-mode summary|full|debug]
+  python src/09_SQ1_national.py    --income-basis B19013   (must succeed first)
+  python src/09b_SQ1_robustness.py --income-basis B19013
+                                   [--report-mode summary|full|debug]
+                                   [--allow-dirty]
+
+--income-basis must match the basis the primary tree was produced on. The run
+refuses to start otherwise, checked against BOTH the income_basis column of every
+fiar_tract file and the income_basis block of the primary manifest.
+
+WHAT A ROW OF r06 DECLARES ABOUT ITSELF
+---------------------------------------
+  row_kind           "estimate" or "audit". An audit measures a classification,
+                     carries no estimate, and is not judged by the stability
+                     tolerance.
+  comparison_target  whether robustness_estimate is compared against the PRIMARY
+                     ANALYSIS ESTIMATE or an INTERNAL REFERENCE computed inside
+                     the check (ROB1's reference is its own 5-year aggregate).
+  conclusion_stable  within the tolerance AND the benchmark reading unchanged.
+                     A row whose reading flips is SENSITIVE regardless of the
+                     relative difference.
+
+ROB7 appears in r08 and in the manifest's `open_decisions`, NOT in r06: its CV
+threshold is not pre-declared, so it is reported as a grid and no row is the
+result.
 """
 
 # =============================================================

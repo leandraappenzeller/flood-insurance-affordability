@@ -95,6 +95,13 @@ RUN
   python src/09_SQ1_national.py --income-basis B19013        (must succeed first)
   python src/09_SQ1_national.py --income-basis B25119_owner  (must succeed first)
   python src/09e_income_basis_comparison.py  [--report-mode summary|full]
+                                             [--allow-dirty]
+
+or, for the whole chain in order (09e runs last, once both bases exist):
+
+  python run_sq1.py --income-basis B19013
+  python run_sq1.py --income-basis B25119_owner
+  python run_sq1.py --income-basis B19013
 
 THIS FILE MAY NEVER
 -------------------

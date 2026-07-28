@@ -145,6 +145,22 @@ RUN ORDER
   python src/09b_SQ1_robustness.py  [--income-basis ...]  (separate; never run from here)
   python src/09c_FIAR_response_link.py                    (separate; never run from here)
   python src/09d_benchmarkappendix.py                     (separate; never run from here)
+  python src/09e_income_basis_comparison.py               (separate; needs both bases)
+
+or, for the whole chain in order:
+
+  python run_sq1.py --income-basis B19013
+
+Every stage refuses to start on a dirty git working tree; pass --allow-dirty to
+proceed deliberately, and the manifest will record that it was dirty.
+
+WHAT THIS FILE MAY NEVER DO
+---------------------------
+  * run, read or conclude anything about robustness (that is 09b's);
+  * write another income basis's data file (asserted);
+  * report a distribution statistic without an interval (table 02 and table 03
+    both carry county-block bootstrap intervals);
+  * produce artefacts that correspond to no commit without saying so.
 """
 
 # =============================================================

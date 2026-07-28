@@ -34,11 +34,20 @@ OUTPUT  (one complete set per INCOME BASIS — see INCOME DEFINITIONS below)
                                                 per matched/rescued tract: NFIP
                                                 premium stats (mean/median), ACS
                                                 median_hh_income, the 16 B19001
-                                                brackets, an income_basis column
-                                                naming the ACS source variable,
-                                                and a counting_unit column
-                                                stating what one counted record
-                                                is — NO FIAR ratios
+                                                brackets, and four PROVENANCE
+                                                columns — NO FIAR ratios:
+                                                  income_basis  which ACS variable
+                                                    median_hh_income IS
+                                                  income_vintage_rescued  whether
+                                                    that income was IMPUTED by the
+                                                    vintage crosswalk rescue rather
+                                                    than read from ACS
+                                                  income_moe / income_moe_source_column
+                                                    the ACS 90% margin of error for
+                                                    the denominator, and the column
+                                                    it came from
+                                                  counting_unit  what one counted
+                                                    record is
                                                 (09_SQ1_national.py adds those)
   data/processed/fiar_unmatched_tracts_{BASIS}.csv
                                                 every dropped tract, labelled by

@@ -14,12 +14,20 @@ This module is the SINGLE canonical definition of
   * the literature benchmark constants         (CBO_BENCHMARK, CBO_BENCHMARK_BAND,
                                                 CHOI_BENCHMARK)
 
+  * the income-basis spec and output tree  (basis_spec, basis_paths,
+                                             assert_frame_basis)
+  * the CPI-U deflator                       (CPI_U, deflate_to)
+  * the provenance and dirty-tree guards     (provenance_block,
+                                             require_clean_working_tree)
+
 used by
 
-  09_SQ1_national.py        primary SQ1 analysis
-  09b_SQ1_robustness.py     SQ1 robustness battery
-  09c_FIAR_response_link.py FIAR x coverage-response link
-  09d_benchmarkappendix.py  supplementary appendix comparison (mean premium)
+  09_SQ1_national.py         primary SQ1 analysis
+  09b_SQ1_robustness.py      SQ1 robustness battery
+  09c_FIAR_response_link.py  FIAR x coverage-response link
+  09d_benchmarkappendix.py   supplementary appendix comparison (mean premium)
+  09e_income_basis_comparison.py  income-basis diagnostic
+  tests/test_regression_counting_unit.py  (for the literature constants only)
 
 IMPORT CONTRACT
 ---------------

@@ -27,6 +27,13 @@ INPUT
   data/processed/fiar_tract_B19013_{YEAR}.parquet   (09_SQ1_national.py)
   data/processed/nfip_sfh_analysis.parquet   (03_nfip_filters_applied.py)
 
+INCOME BASIS
+------------
+B19013 ONLY, declared as ANALYSIS_INCOME_BASIS and ASSERTED against the
+income_basis column of the tract file before anything is read. It is deliberately
+not a CLI argument: the two outputs below have fixed names with no basis in them,
+so a second basis would overwrite the first rather than sit beside it.
+
 OUTPUT
 ------
   data/processed/fiar_response_gradient.csv     per-outcome FIAR-decile curves
@@ -35,8 +42,15 @@ OUTPUT
 RUN ORDER
 ---------
   python src/07_ACSNFIPMatch.py
-  python src/09_SQ1_national.py       (writes fiar_tract_{YEAR}.parquet)
-  python src/09c_FIAR_response_link.py
+  python src/09_SQ1_national.py --income-basis B19013
+                               (writes fiar_tract_B19013_{YEAR}.parquet)
+  python src/09c_FIAR_response_link.py [--allow-dirty]
+
+THIS FILE MAY NEVER
+-------------------
+  * import 07's matcher or rebuild a sample;
+  * run on a basis other than ANALYSIS_INCOME_BASIS (asserted);
+  * produce artefacts that correspond to no commit without --allow-dirty.
 """
 
 # =============================================================
