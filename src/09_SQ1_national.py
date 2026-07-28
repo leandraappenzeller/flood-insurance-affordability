@@ -39,28 +39,44 @@ The supplementary mean-premium appendix comparison lives in
 BENCHMARK DESIGN  (revised 2026-07-27)
 --------------------------------------
   CBO (2017) is the SINGLE benchmark of this analysis and the only input to the
-  H1 verdict. Comparability: "close analog". The CBO report is not held in this
-  repository, so its sample universe could not be verified against the source;
-  the comparison therefore uses this project's own min-10 sample and never
-  claims to replicate CBO's sample construction.
+  H1 verdict. Comparability: "close analog". The source IS held and has been
+  read page by page, so its universe, its minimum-policy floor and its income
+  concept are documented facts and are stated in table 03 (see the Box 3
+  constants in sq1_core). What keeps this short of a replication is not an
+  unverified source but three residual gaps: the DENOMINATOR POPULATION (CBO's
+  is households in single-family residences, derived rather than published), the
+  COUNTING UNIT, and the FLOOR. The comparison uses this project's own min-10
+  sample and never claims to replicate CBO's sample construction.
 
   TWO QUANTITIES, ONE VERDICT. CBO reports both a central value (0.8% of
-  household income) and a range holding about two thirds of its households
-  (0.5%-1.5%). Only the FIRST decides H1, which is a hypothesis about a central
-  tendency. The band comparison (table 07) is DESCRIPTIVE: it says where the
-  bulk of the distribution sits and how that compares with CBO's range, and it
-  is computed, printed and stored entirely outside the verdict path — it never
-  enters build_h1_summary and cannot change the verdict.
+  household income, p. 18) and a range holding the central two thirds of its
+  RATIOS, i.e. of tracts (0.5%-1.5%, p. 18). Only the FIRST decides H1, which is
+  a hypothesis about a central tendency. The band comparison (table 07) is
+  DESCRIPTIVE: it says where the bulk of the distribution sits and how that
+  compares with CBO's range, and it is computed, printed and stored entirely
+  outside the verdict path — it never enters build_h1_summary and cannot change
+  the verdict. Because the reference share counts TRACTS, only the
+  equal-weighted row of table 07 is differenced against it; the policy-weighted
+  row measures a share of policies and is flagged as not comparable.
 
   MEDIAN COVERAGE. The comparison is a premium-to-income ratio, so it is only
   readable if the amount of insurance behind the premium is known: a higher
   ratio means something different when it buys more cover. Table 03 therefore
   carries the retained sample's policy-level median building coverage, its
   median building+contents coverage, and the share of policies sitting at the
-  $250,000 statutory single-family building limit. These describe THIS sample
-  only; CBO's own coverage distribution is not held in this repository, so the
-  two coverage profiles are reported side by side nowhere and no claim is made
-  that they match.
+  $250,000 statutory single-family building limit.
+
+  TWO COMPARISONS WITHOUT THE INCOME DENOMINATOR. Table 03 also sets this
+  sample's policy-level median PREMIUM against CBO's $450 for primary
+  single-family non-condominium policies, and its median COVERAGE against CBO's
+  $280,000 (both p. 19). Neither uses the income denominator, so neither carries
+  the gap that keeps the ratio comparison a close analog. The premium comparison
+  is reported nominal and real — CBO's 2016 dollars restated with the CPI-U
+  reference table — and at two snapshot dates: this project's primary
+  31 December and CBO's 31 August, the latter marked as the aligned one because
+  the within-year median premium moves 13-15% between June and December. The
+  coverage comparison is nominal only: the statutory building limit is a nominal
+  cap that has never been indexed. Each carries its limitations as a column.
 
   A second, mean-premium literature comparison used to sit beside it here as a
   "secondary benchmark" and could downgrade the verdict to "partially
@@ -134,7 +150,10 @@ restated in this file.
       06_fiar_percentiles_by_year.csv     downstream interface (10/13 read this)
       07_burden_band_comparison_2024.csv  descriptive; NOT part of the verdict
   <tree>/illustrative/                    top-N tract tables (illustration only)
-  <tree>/diagnostics/                     attrition, unstable no-floor rankings
+  <tree>/diagnostics/                     attrition, unstable no-floor rankings,
+                                          the income-denominator precision grid,
+                                          and the income-weighting replication
+                                          of CBO (2017), p. 2
   <tree>/sq1_primary_manifest.json
 
 RUN ORDER
@@ -167,6 +186,7 @@ WHAT THIS FILE MAY NEVER DO
 # IMPORTS
 # =============================================================
 import argparse
+import contextlib
 import importlib.util
 import json
 import os
@@ -288,12 +308,29 @@ B19001_MIDPOINTS: dict[str, float] = {
 B19001_COLS: list[str] = list(B19001_MIDPOINTS.keys())            # [-] derived
 FIAR_K_COLS: list[str] = [f"FIAR_{c}" for c in B19001_COLS]       # [-] derived
 
-# BLS CPI-U annual averages, for the real-terms premium context. THE canonical
-# copy lives in sq1_core, because 09b's ROB1b deflates across ACS vintages with
-# the same constants: two copies of a deflator are two things that can drift,
-# and a robustness check deflating differently from the analysis it checks would
-# report the difference as a finding.
-CPI_U: dict[int, float] = core.CPI_U
+# BLS CPI-U annual averages, for the real-terms premium context. NOT hardcoded:
+# the values live in data/reference/cpi_u_reference.csv with their series ID,
+# geography, seasonal-adjustment status, source URL and retrieval date, and are
+# read and validated by core_io.load_cpi_u() inside main(). The table is passed
+# to the functions that need it rather than held as a module global, so this
+# module still reads no file at import and no caller can deflate with a table
+# nothing validated. 09b's ROB1b reads the SAME file through the same loader:
+# two copies of a deflator are two things that can drift, and a robustness check
+# deflating differently from the analysis it checks would report the difference
+# as a finding.
+
+# The snapshot date at which the CBO PREMIUM comparison is additionally computed.
+# CBO's data snapshot is 31 August 2016 (Box 3, p. 20); this project's primary
+# snapshot is 31 December. The within-year median premium was measured to move
+# 13-15% between June and December (03b_counting_unit_A_window_vs_snapshot.csv),
+# so a calendar-day mismatch would inject roughly 7 percentage points into an
+# eight-year comparison. This date is used ONLY for the premium comparison; it
+# changes no sample, no ratio and no verdict.
+# TODO(author decision): this additional comparison date needs a preregistration
+# entry. docs/preregistration_sq1.md records the primary snapshot (31 December)
+# and the robustness dates; the CBO-aligned premium date is not yet written down
+# there. See the draft entry 3 added on 2026-07-28.
+CBO_ALIGNED_SNAPSHOT_MONTH_DAY: str = "08-31"
 
 # Statutory maximum NFIP building coverage for a single-family dwelling
 # (42 U.S.C. 4013; $250,000 since 1994, never indexed). Reported as a share of
@@ -361,6 +398,9 @@ OUT_TOP_PREMIUM = f"top_premium_tracts_{PRIMARY_YEAR}.csv"
 OUT_TOP_NOFLOOR = f"top_fiar_tracts_{PRIMARY_YEAR}_no_policy_floor_UNSTABLE.csv"
 OUT_ATTRITION   = "sample_attrition_reconciliation.csv"
 OUT_INCOME_MOE  = "income_denominator_precision.csv"
+# The income-weighting replication (CBO 2017, p. 2). A DIAGNOSTIC: it replicates
+# a pattern CBO reports, on this project's sample, and states no conclusion.
+OUT_INCOME_WEIGHTING = "income_weighting_replication.csv"
 TOP_N: int = 10
 
 # The sample definition states the COUNTING UNIT explicitly, because the same
@@ -651,15 +691,168 @@ def build_distribution_table(
 
 def _equal_weighted_median(values: np.ndarray) -> float:
     """The benchmark-aligned aggregate: the equally-weighted median across
-    tracts. The CBO benchmark is a tract-level construction with no policy
-    weighting recorded, so the formal comparison uses equal weighting."""
+    tracts.
+
+    WHY EQUAL AND NOT POLICY WEIGHTING. Box 3 (p. 20) does record a policy
+    weighting, but for a different quantity — the comparison of NFIP household
+    income against all single-family households. The premium-to-income RATIO,
+    which is where the 0.8% headline comes from, is described as computed per
+    tract with no weighting stated. See core.CBO_AGGREGATION_JUSTIFICATION."""
     return core_stats.weighted_quantiles(values, core.equal_weights(len(values)), [50])[0]
+
+
+def build_cbo_premium_and_coverage_comparison(
+    year: int,
+    coverage: dict[str, float],
+    coverage_cbo_aligned: dict[str, float] | None,
+    cpi_u: dict[int, float],
+) -> dict[str, object]:
+    """
+    Two comparisons against CBO that do NOT involve the income denominator, and
+    are therefore free of the one gap that keeps the ratio comparison a "close
+    analog" rather than a replication: CBO's denominator population.
+
+    PREMIUM (p. 19). CBO's median annual premium for PRIMARY single-family
+    non-condominium policies is $450, on policies in effect 2016-08-31. The
+    project analog is the policy-level median policyCost over the retained
+    sample. Reported nominal AND real; real restates CBO's $450 in
+    analysis-year dollars with the CPI-U annual averages, so the two figures are
+    in the same dollars before they are differenced.
+
+    AT TWO SNAPSHOT DATES, and 31 AUGUST is the aligned one. This project's
+    primary snapshot is 31 December; CBO's is 31 August. The within-year median
+    premium was measured to move 13-15% between June and December
+    (03b_counting_unit_A_window_vs_snapshot.csv), so comparing a 31 December
+    median against a 31 August one would inject roughly 7 percentage points of
+    pure calendar-day mismatch into an eight-year comparison. Both dates are
+    reported; only 31 August is marked as the CBO-aligned one. Nothing else about
+    the sample changes with the date.
+
+    COVERAGE (p. 19). CBO's median coverage, structure plus contents, for
+    single-family non-condominium policies is $280,000. NOMINAL ONLY, and
+    deliberately so: the $250,000 statutory building limit is a NOMINAL cap that
+    has never been indexed, so deflating a distribution that is right-censored at
+    a nominal number would compare a censored quantity against a moving one.
+
+    Both comparisons carry their limitations as columns rather than as prose in a
+    docstring, because the table outlives this file.
+    """
+    deflator_year = core.CBO_BENCHMARK_YEAR
+    cbo_premium_nominal = core.CBO_PREMIUM_PRIMARY_SF_NONCONDO
+    # CBO's 2016 dollars restated in analysis-year dollars. deflate_to takes the
+    # validated table; it returns NaN rather than guessing if a year is absent.
+    cbo_premium_real = core.deflate_to(cbo_premium_nominal, deflator_year, year, cpi_u)
+    deflator = (cpi_u[year] / cpi_u[deflator_year]
+                if year in cpi_u and deflator_year in cpi_u else float("nan"))
+
+    project_1231 = coverage["policy_level_median_premium"]
+    # None under IN_FORCE_MODE = "window": that mode has no snapshot date, so the
+    # CBO-aligned figure does not exist and is reported as absent with a reason
+    # rather than filled with a number that answers a different question.
+    aligned_available = coverage_cbo_aligned is not None
+    project_0831 = (coverage_cbo_aligned["policy_level_median_premium"]
+                    if aligned_available else pd.NA)
+
+    def _pct(project: object, reference: float) -> object:
+        if project is pd.NA or not reference:
+            return pd.NA if project is pd.NA else float("nan")
+        return 100.0 * (float(project) / reference - 1.0)
+
+    project_coverage = coverage["policy_level_median_total_coverage"]
+    cbo_coverage = core.CBO_COVERAGE_SF_NONCONDO_TOTAL
+
+    out: dict[str, object] = {
+        # ---------- premium comparison ----------
+        "cbo_premium_benchmark_usd": cbo_premium_nominal,
+        "cbo_premium_benchmark_universe": (
+            f"primary single-family non-condominium, "
+            f"{100 * core.CBO_UNIVERSE_SHARE_PRIMARY_SF_NONCONDO:.0f}% of residential "
+            f"policies"),
+        "cbo_premium_benchmark_data_date": core.CBO_DATA_SNAPSHOT,
+        "cbo_premium_benchmark_source": core.CBO_SOURCE_PREMIUMS,
+        "cbo_premium_benchmark_real_usd": cbo_premium_real,
+        "premium_deflator_source": core_io.CPI_U_REFERENCE_PATH.replace(os.sep, "/"),
+        "premium_deflator_series_id": core_io.CPI_U_SERIES_ID,
+        "premium_deflator_from_year": deflator_year,
+        "premium_deflator_to_year": year,
+        "premium_deflator": deflator,
+        "cpi_u_benchmark_year": cpi_u.get(deflator_year, float("nan")),
+        "cpi_u_analysis_year": cpi_u.get(year, float("nan")),
+
+        # The project's own median at BOTH dates.
+        "project_median_premium_primary_snapshot_usd": project_1231,
+        "project_median_premium_primary_snapshot_date":
+            _MATCH.in_force_snapshot_date(year),
+        "project_median_premium_cbo_aligned_usd": project_0831,
+        "project_median_premium_cbo_aligned_date":
+            (f"{year}-{CBO_ALIGNED_SNAPSHOT_MONTH_DAY}" if aligned_available else pd.NA),
+        "premium_comparison_aligned_snapshot":
+            (CBO_ALIGNED_SNAPSHOT_MONTH_DAY if aligned_available else pd.NA),
+        "premium_comparison_aligned_available": aligned_available,
+        "premium_comparison_aligned_unavailable_reason": (
+            "" if aligned_available else
+            f"IN_FORCE_MODE = {IN_FORCE_MODE!r}: the counting unit is an overlap "
+            f"condition over the whole calendar year, so there is no snapshot date "
+            f"to align and a CBO-aligned median premium is not a quantity this mode "
+            f"can produce"),
+
+        "premium_difference_nominal_percent_primary_snapshot":
+            _pct(project_1231, cbo_premium_nominal),
+        "premium_difference_real_percent_primary_snapshot":
+            _pct(project_1231, cbo_premium_real),
+        "premium_difference_nominal_percent_cbo_aligned":
+            _pct(project_0831, cbo_premium_nominal),
+        "premium_difference_real_percent_cbo_aligned":
+            _pct(project_0831, cbo_premium_real),
+
+        "premium_comparison_limitations": (
+            "this project additionally excludes manufactured homes, caps contents "
+            "coverage at $100,000 and excludes one deductible code; whether CBO's "
+            "group includes manufactured homes is not documented in the source. "
+            f"Premium components are only partially aligned: "
+            f"{core.CBO_PREMIUM_COMPONENT_ALIGNMENT}"),
+        "premium_comparison_snapshot_note": (
+            (f"reported at both {_MATCH.in_force_snapshot_date(year)} (this "
+             f"project's primary snapshot) and {year}-"
+             f"{CBO_ALIGNED_SNAPSHOT_MONTH_DAY} (CBO's snapshot date, and the "
+             f"CBO-aligned figure). Only the date moves between the two; the "
+             f"sample, the cancellation rule and the retained tracts do not")
+            if aligned_available else
+            (f"reported at the counting unit's own definition only. There is no "
+             f"CBO-aligned figure under IN_FORCE_MODE = {IN_FORCE_MODE!r}, "
+             f"because that mode has no snapshot date to align")),
+
+        # ---------- coverage comparison ----------
+        "cbo_coverage_benchmark_usd": cbo_coverage,
+        "cbo_coverage_benchmark_source": core.CBO_SOURCE_PREMIUMS,
+        "project_median_total_coverage_usd": project_coverage,
+        "coverage_difference_nominal_percent": _pct(project_coverage, cbo_coverage),
+        "coverage_comparison_deflated": False,
+        "coverage_comparison_deflation_reason": (
+            f"NOMINAL ONLY. The ${NFIP_BUILDING_COVERAGE_LIMIT:,.0f} statutory "
+            f"single-family building limit is a nominal cap that has never been "
+            f"indexed, so this distribution is right-censored at a nominal number. "
+            f"Deflating it would compare a censored quantity against a moving one"),
+        "coverage_comparison_limitations": (
+            "CBO's single-family non-condominium coverage figure covers PRIMARY AND "
+            "NONPRIMARY residences together, while this project's sample is primary "
+            "only. How CBO treated policies carrying no contents coverage is not "
+            "documented; this project counts contents as zero when none was "
+            "purchased, so its figure is a median TOTAL cover per policy rather than "
+            "a median among buyers of contents cover"),
+    }
+    for key in ("premium_comparison_limitations", "premium_comparison_snapshot_note",
+                "coverage_comparison_deflation_reason", "coverage_comparison_limitations"):
+        core.assert_no_prohibited_wording(str(out[key]), f"{key} {year}")
+    return out
 
 
 def build_benchmark_comparison(
     df: pd.DataFrame,
     year: int,
     coverage: dict[str, float],
+    coverage_cbo_aligned: dict[str, float],
+    cpi_u: dict[int, float],
     n_boot: int = N_BOOT,
     seed: int = RANDOM_SEED,
 ) -> pd.DataFrame:
@@ -702,8 +895,10 @@ def build_benchmark_comparison(
         f"limit and {100 * with_contents:.1f}% carried contents cover. Coverage in "
         f"this sample is therefore close to uniform and right-censored at the "
         f"limit, so differences in the ratio reflect price rather than how much "
-        f"insurance was bought. CBO's own coverage distribution is not held in "
-        f"this repository and could not be compared.")
+        f"insurance was bought. CBO's median coverage for single-family "
+        f"non-condominium policies is ${core.CBO_COVERAGE_SF_NONCONDO_TOTAL:,.0f} "
+        f"({core.CBO_SOURCE_PREMIUMS}); the comparison is reported in the "
+        f"coverage columns of this table with its two stated limitations.")
     core.assert_no_prohibited_wording(coverage_context, f"coverage context {year}")
 
     specs = [
@@ -761,6 +956,8 @@ def build_benchmark_comparison(
             "project_fiar_definition": definition,
             "project_fiar_formula": core.fiar_formula(definition, BASIS),
             "project_aggregation": "equally-weighted median across retained tracts",
+            # WHY that aggregation, from the source rather than from its silence.
+            "project_aggregation_justification": core.CBO_AGGREGATION_JUSTIFICATION,
             "project_sample": SAMPLE_DEFINITION,
             "comparability_status": comparability,
             "year": year,
@@ -786,6 +983,12 @@ def build_benchmark_comparison(
             "share_policies_at_building_limit": at_limit,
             "share_policies_with_contents": with_contents,
             "coverage_context": coverage_context,
+            # Two comparisons against CBO that do not involve the income
+            # denominator: the policy-level median premium (nominal and real, at
+            # both snapshot dates) and the median coverage. See
+            # build_cbo_premium_and_coverage_comparison.
+            **build_cbo_premium_and_coverage_comparison(
+                year, coverage, coverage_cbo_aligned, cpi_u),
             "n_tracts": n_tracts,
             "n_policies": n_policies,
             "bootstrap_unit": BOOTSTRAP_UNIT,
@@ -817,6 +1020,38 @@ def build_h1_summary(df_benchmark: pd.DataFrame, year: int) -> pd.DataFrame:
         str(cbo["comparability_status"]),
     )
 
+    # CBO'S OWN CHARACTERISATION OF ITS RESULT, and where each quantity actually
+    # falls against it.
+    #
+    # A reader who knows the source will ask whether this project's result differs
+    # from CBO's own summary at all, and the conclusion should answer that rather
+    # than leave it open. What it must NOT do is assert the answer: the sentence
+    # this replaced claimed that both the project estimate and the benchmark fell
+    # within CBO's "less than 1 percent", which was written on the assumption that
+    # the project estimate was below one percent. The measured estimate is above
+    # it. Every clause below is therefore computed from the numbers in this table.
+    #
+    # The one percent is CBO's description of what it measured, not a standard.
+    # It enters no verdict: overall comes from h1_overall_verdict, which reads the
+    # CBO benchmark alone.
+    est_pos = core.qualitative_summary_position(float(cbo["estimate"]))
+    bench_pos = core.qualitative_summary_position(float(cbo["benchmark_value"]))
+    ci_spans = (float(cbo["ci_low"]) < core.CBO_QUALITATIVE_SUMMARY_VALUE
+                < float(cbo["ci_high"]))
+    ci_clause = (
+        f"and its 95% interval spans that one-percent mark"
+        if ci_spans else
+        f"and its whole 95% interval lies {est_pos} it")
+    qualitative = (
+        f"CBO characterises its own result as: {core.CBO_QUALITATIVE_SUMMARY} "
+        f"({core.CBO_SOURCE_SUMMARY}). Measured against that characterisation, "
+        f"the {100 * float(cbo['benchmark_value']):.2f}% benchmark falls "
+        f"{bench_pos} it, while this project's "
+        f"{100 * float(cbo['estimate']):.2f}% estimate falls {est_pos} it, "
+        f"{ci_clause}. That one percent is CBO's description of its own result "
+        f"and is not an affordability standard; it enters no verdict here.")
+    core.assert_no_prohibited_wording(qualitative, f"H1 qualitative {year}")
+
     thesis = (
         f"Under fully implemented risk-based pricing ({year}), the CBO-analog "
         f"equally-weighted tract median flood-insurance burden was "
@@ -827,7 +1062,8 @@ def build_h1_summary(df_benchmark: pd.DataFrame, year: int) -> pd.DataFrame:
         f"({float(cbo['relative_difference_percent']):+.1f}%) "
         f"{cbo['direction']} the {100 * float(cbo['benchmark_value']):.2f}% benchmark "
         f"reported by CBO ({core.CBO_BENCHMARK_PUBLICATION_YEAR}) for policies in "
-        f"force on {core.CBO_BENCHMARK_DATA_DATE}. {overall}. The comparison is "
+        f"force on {core.CBO_BENCHMARK_DATA_DATE}. {overall}. {qualitative} "
+        f"The comparison is "
         f"associational: the post-RR 2.0 measure is higher than the historical "
         f"benchmark, which is not evidence about what produced the difference.")
     core.assert_no_prohibited_wording(thesis, f"H1 summary {year}")
@@ -844,10 +1080,28 @@ def build_h1_summary(df_benchmark: pd.DataFrame, year: int) -> pd.DataFrame:
         "overall_h1_verdict": overall,
         "causal_claim_permitted": False,
         "main_limitation": (
-            "Benchmark comparability is not verified against the CBO source "
-            "(close analog, not a replication). The benchmark is treated as a "
+            "Benchmark comparability is a close analog, not a replication. The "
+            "source has been read, so the universe, the floor and the income "
+            "concept are documented (see the Box 3 constants in sq1_core); the "
+            "residual gaps are the DENOMINATOR POPULATION (CBO's is households in "
+            "single-family residences, derived rather than published), the "
+            "COUNTING UNIT and the FLOOR. The benchmark is treated as a "
             "fixed constant because the source publishes no sampling "
             "uncertainty, so the interval covers only this study's estimate."),
+        # CBO's own words about its result, so a reader who knows the source does
+        # not have to ask whether this project's estimate differs from CBO's
+        # characterisation at all. A quoted characterisation, never a computed
+        # value: nothing downstream may treat it as a threshold.
+        "benchmark_qualitative_characterisation": core.CBO_QUALITATIVE_SUMMARY,
+        "benchmark_qualitative_characterisation_source": core.CBO_SOURCE_SUMMARY,
+        "benchmark_qualitative_characterisation_value": core.CBO_QUALITATIVE_SUMMARY_VALUE,
+        "benchmark_qualitative_characterisation_is_normative":
+            core.CBO_QUALITATIVE_SUMMARY_IS_NORMATIVE,
+        # MEASURED positions, so a reader of the table does not have to redo the
+        # comparison and a later edit cannot make the sentence disagree with them.
+        "estimate_vs_qualitative_characterisation": est_pos,
+        "benchmark_vs_qualitative_characterisation": bench_pos,
+        "ci_spans_qualitative_characterisation": ci_spans,
         "thesis_ready_conclusion": thesis,
         "inference": f"95% percentile CI, {BOOTSTRAP_UNIT} bootstrap, "
                      f"{N_BOOT:,} draws, seed {RANDOM_SEED}; no p-value reported",
@@ -889,7 +1143,7 @@ def build_band_comparison(
       share inside the reference band   CBO's range is fixed at 0.5%-1.5% and the
                                         share of THIS distribution inside it is
                                         measured, then set against the roughly
-                                        two thirds CBO reports.
+                                        two thirds OF TRACTS CBO reports.
       central two-thirds interval       the share is fixed at two thirds and the
                                         range holding it is measured, then set
                                         against CBO's edges.
@@ -897,6 +1151,17 @@ def build_band_comparison(
     Both weightings are reported, and they are different estimands (see
     core.WEIGHTING_INTERPRETATION). All three statistics get 95% county-block
     bootstrap intervals from a SINGLE shared resample.
+
+    THE REFERENCE SHARE COUNTS TRACTS. CBO (2017), p. 18, reports the central two
+    thirds OF THE RATIOS, and a ratio there is one tract's median premium over
+    that tract's median income. The reference is therefore a share of tracts, and
+    only the EQUAL-WEIGHTED row of this table is the same estimand. The
+    policy-weighted row is a share of policies: it keeps its share, its interval
+    and its central interval, but its difference against the reference is pd.NA
+    and it carries comparable_to_reference = False with a stated reason. The
+    restriction applies to READING 1 only — the central two-thirds interval is a
+    property of this project's own distribution and is meaningful under both
+    weightings.
 
     The CBO range, like the CBO median, is treated as a FIXED published quantity:
     the source attaches no sampling uncertainty to it, so a gap between the bands
@@ -914,6 +1179,30 @@ def build_band_comparison(
         w = core.equal_weights(len(values)) if weighting == core.WEIGHT_EQUAL else policy_w
         inside, band_lo, band_hi = _band_statistics(values, w)
 
+        # ESTIMAND RESTRICTION. CBO's reference share is a share of TRACTS
+        # (p. 18: two thirds of the ratios, and a ratio is a per-tract quantity).
+        # The equal-weighted share inside the band is also a share of tracts, so
+        # the two are the same estimand and may be differenced. The
+        # policy-weighted share is a share of POLICIES; setting it against a
+        # share of tracts compares two different quantities and the difference
+        # would measure the weighting, not the distribution.
+        #
+        # The row is kept, because the policy-weighted share is a meaningful
+        # description of this project's own distribution. What is withheld is the
+        # DIFFERENCE against the reference, which is set to pd.NA rather than
+        # computed — a number in that cell would invite exactly the comparison
+        # the estimands do not support.
+        comparable = (weighting == core.WEIGHT_EQUAL)
+        non_comparability_reason = ("" if comparable else (
+            f"NOT comparable to the CBO reference share. CBO's two thirds is a "
+            f"share of {core.CBO_BENCHMARK_BAND_SHARE_UNIT} "
+            f"({core.CBO_SOURCE_BAND}); this row's share is a share of policies. "
+            f"The two are different estimands, so their difference would measure "
+            f"the weighting rather than the distribution. The row is reported "
+            f"because the policy-weighted share describes this project's own "
+            f"distribution; only the comparison against the reference is "
+            f"withheld."))
+
         # w is bound as a default so the closure cannot pick up the NEXT
         # weighting's array if this loop is ever made lazy.
         boot = core.county_block_bootstrap(
@@ -929,18 +1218,38 @@ def build_band_comparison(
         hi_ci     = core.percentile_ci(boot[:, 2], 95.0)
 
         metrics = core.band_comparison_metrics(band_lo, band_hi, ref_lo, ref_hi)
-        share_diff_pp = 100.0 * (inside - ref_share)
+        share_diff_pp = 100.0 * (inside - ref_share) if comparable else pd.NA
+
+        # Reading 1 is the share comparison and exists only for the comparable
+        # estimand; reading 2 (the central interval) is a property of THIS
+        # project's distribution under either weighting and is always reported.
+        if comparable:
+            reading_1 = (
+                f"{100 * inside:.1f}% of the {year} retained tracts ({weighting} "
+                f"weighting) had a ratio inside the CBO range of "
+                f"{100 * ref_lo:.1f}%-{100 * ref_hi:.1f}% of household income, against "
+                f"the roughly {100 * ref_share:.0f}% of "
+                f"{core.CBO_BENCHMARK_BAND_SHARE_UNIT} CBO places there "
+                f"({share_diff_pp:+.1f} percentage points). ")
+        else:
+            reading_1 = (
+                f"{100 * inside:.1f}% of the {year} in-force policies ({weighting} "
+                f"weighting) sat in tracts whose ratio was inside the CBO range of "
+                f"{100 * ref_lo:.1f}%-{100 * ref_hi:.1f}% of household income. This share "
+                f"is NOT differenced against CBO's roughly {100 * ref_share:.0f}% of "
+                f"{core.CBO_BENCHMARK_BAND_SHARE_UNIT}: a share of policies and a share "
+                f"of tracts are different estimands. ")
 
         conclusion = (
-            f"{100 * inside:.1f}% of the {year} distribution ({weighting} weighting) "
-            f"lay inside the CBO range of {100 * ref_lo:.1f}%-{100 * ref_hi:.1f}% "
-            f"of household income, against the roughly {100 * ref_share:.0f}% of households "
-            f"CBO places there ({share_diff_pp:+.1f} percentage points). Read the other way, "
+            reading_1 +
+            f"Read the other way, "
             f"the central two thirds of this distribution ran from {100 * band_lo:.2f}% to "
             f"{100 * band_hi:.2f}%, i.e. {metrics['band_low_shift_pp']:+.2f} pp at its lower "
             f"edge and {metrics['band_high_shift_pp']:+.2f} pp at its upper edge, "
             f"{metrics['band_width_ratio']:.2f}x as wide as the CBO range, and overlapping it "
             f"over {100 * metrics['band_overlap_coefficient']:.0f}% of their combined span. "
+            f"That interval is a property of this project's own distribution and is "
+            f"meaningful under either weighting. "
             f"This describes the spread of the distribution; it is not a test of H1, which "
             f"is decided by the median comparison alone.")
         core.assert_no_prohibited_wording(conclusion, f"band {weighting} {year}")
@@ -956,11 +1265,18 @@ def build_band_comparison(
             "reference_band_low": ref_lo,
             "reference_band_high": ref_hi,
             "reference_band_share": ref_share,
+            # The UNIT of the reference share, carried as a column so no reader
+            # of this table has to go to the source to learn that CBO's two
+            # thirds counts tracts and not households.
+            "reference_band_share_unit": core.CBO_BENCHMARK_BAND_SHARE_UNIT,
             "reference_band_source": core.CBO_BENCHMARK_BAND_SOURCE,
             "share_inside_reference_band": inside,
             "share_inside_reference_band_ci_low": inside_ci[0],
             "share_inside_reference_band_ci_high": inside_ci[1],
+            # pd.NA on the policy-weighted row: see the estimand restriction above.
             "share_difference_percentage_points": share_diff_pp,
+            "comparable_to_reference": comparable,
+            "non_comparability_reason": non_comparability_reason,
             # --- reading 2: fixed share, measured range ---
             "central_mass_share": core.CENTRAL_MASS_SHARE,
             "central_mass_percentiles": f"P{lo_q:.1f}-P{hi_q:.1f}",
@@ -989,8 +1305,49 @@ def build_band_comparison(
     # only in memory. A caveat that does not reach the file is not a caveat.
     out["table_note"] = (
         "Descriptive. The CBO range is a published range with no sampling "
-        "uncertainty attached; differences from it are described, not tested.")
+        "uncertainty attached; differences from it are described, not tested. "
+        "CBO's reference share counts TRACTS, not households, so only the "
+        "equal-weighted row is differenced against it; see "
+        "comparable_to_reference and non_comparability_reason.")
     return out
+
+
+@contextlib.contextmanager
+def _snapshot_month_day(month_day: str):
+    """Evaluate 07's in-force predicate at a DIFFERENT snapshot date.
+
+    The CBO premium comparison needs the policy-level median at 31 August, the
+    date CBO's data snapshot carries, while this project's primary snapshot is
+    31 December. Two dates need two predicates — and the one thing that must not
+    happen is a second in-force condition written out in this file. The in-force
+    condition has exactly one definition, 07_ACSNFIPMatch.in_force_predicate, and
+    restating it here is one of the two ways a stage becomes a second pipeline.
+
+    So the date is swapped on 07's own module and its own function is asked
+    again. The global is restored in a finally block, and the caller asserts that
+    the returned predicate actually names the requested date, so a silent failure
+    to swap cannot pass for a successful one.
+    """
+    original = _MATCH.IN_FORCE_SNAPSHOT_MONTH_DAY
+    _MATCH.IN_FORCE_SNAPSHOT_MONTH_DAY = month_day
+    try:
+        yield
+    finally:
+        _MATCH.IN_FORCE_SNAPSHOT_MONTH_DAY = original
+
+
+def in_force_predicate_at(year: int, month_day: str, alias: str = "") -> str:
+    """07's in-force predicate, evaluated at *month_day* of *year*."""
+    with _snapshot_month_day(month_day):
+        predicate = _MATCH.in_force_predicate(year, alias=alias)
+    expected = f"{year}-{month_day}"
+    if expected not in predicate:
+        raise RuntimeError(
+            f"in_force_predicate_at: asked 07 for a predicate at {expected} and got "
+            f"one that does not name that date. The snapshot-date swap did not take "
+            f"effect, so the premium comparison would silently use the wrong date.\n"
+            f"    predicate: {predicate}")
+    return predicate
 
 
 def policy_level_premium_and_coverage(
@@ -998,6 +1355,7 @@ def policy_level_premium_and_coverage(
     nfip_path: str,
     retained_fips: pd.Series,
     year: int,
+    snapshot_month_day: str | None = None,
 ) -> dict[str, float]:
     """
     The TRUE policy-level premium AND coverage distribution for the retained
@@ -1031,6 +1389,12 @@ def policy_level_premium_and_coverage(
     so the mean building coverage is reported alongside the median: on a censored
     variable the median can sit exactly on the cap while the mean still moves.
     """
+    # snapshot_month_day=None is the project's primary snapshot, i.e. exactly the
+    # predicate every other stage uses. A value moves ONLY the date; the sample,
+    # the cancellation rule and the retained tracts are untouched.
+    predicate = (_MATCH.in_force_predicate(year, alias="p") if snapshot_month_day is None
+                 else in_force_predicate_at(year, snapshot_month_day, alias="p"))
+
     keys = pd.DataFrame({"fips11": pd.Series(retained_fips).astype(str).str.zfill(11)})
     con.register("retained_tracts", keys)
     try:
@@ -1055,7 +1419,7 @@ def policy_level_premium_and_coverage(
             FROM read_parquet('{nfip_path}') p
             JOIN retained_tracts r
               ON lpad(CAST(p.censusTract AS VARCHAR), 11, '0') = r.fips11
-            WHERE {_MATCH.in_force_predicate(year, alias="p")}
+            WHERE {predicate}
         """).df().iloc[0]
     finally:
         con.unregister("retained_tracts")
@@ -1074,6 +1438,7 @@ def policy_level_premium_and_coverage(
 def build_context_table(
     df_fiar_by_year: dict[int, pd.DataFrame],
     premium_by_year: dict[int, dict[str, float]],
+    cpi_u: dict[int, float],
 ) -> pd.DataFrame:
     """
     Limited context on the earlier year (primary table 05): what the same
@@ -1102,8 +1467,8 @@ def build_context_table(
         cbo_vals  = df[core.FIAR_DEF_CBO].to_numpy(dtype=float)
         prem = premium_by_year.get(year, {})
 
-        deflator = (CPI_U[ref_year] / CPI_U[year]
-                    if year in CPI_U and ref_year in CPI_U else float("nan"))
+        deflator = (cpi_u[ref_year] / cpi_u[year]
+                    if year in cpi_u and ref_year in cpi_u else float("nan"))
         nominal_median = prem.get("policy_level_median_premium", float("nan"))
 
         # The statistic this pipeline used to mislabel as a median. Kept and
@@ -1146,7 +1511,7 @@ def build_context_table(
                 "share_policies_at_building_limit", float("nan")),
             "share_policies_with_contents": prem.get(
                 "share_policies_with_contents", float("nan")),
-            "cpi_u": CPI_U.get(year, float("nan")),
+            "cpi_u": cpi_u.get(year, float("nan")),
             "real_terms_reference_year": ref_year,
         })
 
@@ -1158,6 +1523,135 @@ def build_context_table(
         "the role column and is derived from its measured RR 2.0 share. No row "
         "here supports a causal claim.")
     return out
+
+
+def build_income_weighting_replication(
+    df_fiar_by_year: dict[int, pd.DataFrame],
+    n_boot: int = N_BOOT,
+    seed: int = RANDOM_SEED,
+) -> pd.DataFrame:
+    """
+    A REPLICATION OF A PATTERN CBO REPORTS, on this project's own sample.
+
+    CBO's summary states (p. 2) that, on average, NFIP policyholders live in
+    census tracts whose median income is somewhat higher than median income
+    averaged across all tracts. That is a statement about exactly the two
+    weightings this project already computes — equal-tract and policy — applied
+    to TRACT INCOME rather than to FIAR.
+
+    So it can be checked here directly, and it is worth checking because it is
+    the one CBO finding that bears on the DENOMINATOR rather than the numerator.
+
+    WHAT IS COMPUTED. Per year, over the retained sample:
+
+        equal-weighted   median and mean of tract median household income
+        policy-weighted  median and mean of the same
+        the difference, in dollars and in percent, with a 95% county-block
+        bootstrap interval from ONE shared resample per year
+
+    Both the median and the mean are reported because CBO says "weighted
+    averages" in Box 3 (p. 20) while the burden ratio itself is a median; which
+    of the two its p. 2 sentence refers to is not stated, so both are given and
+    neither is presented as the match.
+
+    WHAT THIS IS NOT. The sample is THIS PROJECT'S retained sample — its
+    counting unit, its minimum-policy floor, its filters, its analysis years —
+    not CBO's. So this replicates a PATTERN, not a number, and a difference in
+    magnitude against CBO carries no information about either analysis. The
+    table states no conclusion, and the FIAR figures are deliberately absent
+    from it: putting a burden ratio in the same row as an income difference
+    invites a reading of one against the other that nothing here supports.
+    """
+    rows: list[dict[str, object]] = []
+    for year in sorted(df_fiar_by_year):
+        df = df_fiar_by_year[year]
+        counties = core.county_codes(df["fips11"])
+        income = df["median_hh_income"].to_numpy(dtype=float)
+        policy_w = df["n_policies"].to_numpy(dtype=float)
+        equal_w = core.equal_weights(len(income))
+
+        def _stats(idx: np.ndarray) -> tuple[float, float, float, float]:
+            """The four quantities, from one resample so their intervals cohere."""
+            v, pw, ew = income[idx], policy_w[idx], equal_w[idx]
+            ew_med = core_stats.weighted_quantiles(v, ew, [50])[0]
+            pw_med = core_stats.weighted_quantiles(v, pw, [50])[0]
+            valid_e = np.isfinite(v) & np.isfinite(ew) & (ew > 0)
+            valid_p = np.isfinite(v) & np.isfinite(pw) & (pw > 0)
+            ew_mean = (float(np.average(v[valid_e], weights=ew[valid_e]))
+                       if valid_e.any() else float("nan"))
+            pw_mean = (float(np.average(v[valid_p], weights=pw[valid_p]))
+                       if valid_p.any() else float("nan"))
+            return (ew_med, pw_med, ew_mean, pw_mean)
+
+        ew_med, pw_med, ew_mean, pw_mean = _stats(np.arange(len(income)))
+
+        # The bootstrap resamples counties and returns the four statistics AND
+        # the two differences, so the interval on a difference comes from the
+        # same draw as the levels rather than from two independent ones.
+        def _draw(idx: np.ndarray) -> tuple[float, ...]:
+            e_med, p_med, e_mean, p_mean = _stats(idx)
+            return (e_med, p_med, e_mean, p_mean, p_med - e_med, p_mean - e_mean)
+
+        boot = core.county_block_bootstrap(counties, _draw, n_boot, seed)
+        n_valid = core.valid_draws(boot)
+        if n_valid < MIN_VALID_DRAW_SHARE * n_boot:
+            raise ValueError(
+                f"[income weighting {year}] only {n_valid:,}/{n_boot:,} bootstrap "
+                f"draws were finite (minimum {MIN_VALID_DRAW_SHARE:.0%}) - refusing "
+                "to report an interval.")
+        med_diff_ci = core.percentile_ci(boot[:, 4], 95.0)
+        mean_diff_ci = core.percentile_ci(boot[:, 5], 95.0)
+
+        def _rel(a: float, b: float) -> float:
+            return 100.0 * (a / b - 1.0) if b else float("nan")
+
+        rows.append({
+            "year": year,
+            "quantity": "tract median household income",
+            "sample": SAMPLE_DEFINITION,
+            "n_tracts": int(len(df)),
+            "n_policies": int(policy_w.sum()),
+            # --- medians ---
+            "equal_weighted_median_income_usd": ew_med,
+            "policy_weighted_median_income_usd": pw_med,
+            "median_difference_usd": pw_med - ew_med,
+            "median_difference_percent": _rel(pw_med, ew_med),
+            "median_difference_ci_low_usd": med_diff_ci[0],
+            "median_difference_ci_high_usd": med_diff_ci[1],
+            # --- means, because CBO says "weighted averages" in Box 3 ---
+            "equal_weighted_mean_income_usd": ew_mean,
+            "policy_weighted_mean_income_usd": pw_mean,
+            "mean_difference_usd": pw_mean - ew_mean,
+            "mean_difference_percent": _rel(pw_mean, ew_mean),
+            "mean_difference_ci_low_usd": mean_diff_ci[0],
+            "mean_difference_ci_high_usd": mean_diff_ci[1],
+            # --- what is being replicated, and what is not ---
+            "cbo_statement": core.CBO_INCOME_WEIGHTING_FINDING,
+            "cbo_statement_source": core.CBO_SOURCE_SUMMARY,
+            "cbo_weighting_note": (
+                f"CBO's Box 3 income comparison uses weighted averages — "
+                f"policy-share weights for the NFIP figure and "
+                f"single-family-residence-share weights for the population figure "
+                f"({core.CBO_SOURCE_BOX3}). Both the median and the mean are "
+                f"reported here because the p. 2 sentence does not say which it "
+                f"refers to"),
+            "replication_scope": (
+                "a PATTERN, not a number: the sample is this project's retained "
+                "sample — its counting unit, its minimum-policy floor, its filters "
+                "and its analysis years — and not CBO's, so a difference in "
+                "magnitude against CBO is uninformative about either analysis"),
+            "interpretation": (
+                "none stated here. This table reports two weightings of the same "
+                "income variable and their difference; it draws no conclusion and "
+                "carries no FIAR figure"),
+            "bootstrap_unit": BOOTSTRAP_UNIT,
+            "bootstrap_draws": n_boot,
+            "valid_draws": n_valid,
+            "seed": seed,
+            "weighting_equal": core.WEIGHTING_INTERPRETATION[core.WEIGHT_EQUAL],
+            "weighting_policy": core.WEIGHTING_INTERPRETATION[core.WEIGHT_POLICY],
+        })
+    return pd.DataFrame(rows)
 
 
 def build_percentiles_by_year(df_fiar_by_year: dict[int, pd.DataFrame]) -> pd.DataFrame:
@@ -1508,8 +2002,8 @@ def report_distribution(df_dist: pd.DataFrame, year: int, mode: str) -> None:
 
 def report_benchmarks(df_bench: pd.DataFrame, mode: str) -> None:
     print(f"\n{'-' * 70}\n3. Comparison with the pre-reform benchmark\n{'-' * 70}")
-    print(f"  Aggregation: equally-weighted median across retained tracts "
-          f"(the benchmark is a tract-level construction with no policy weighting recorded).")
+    print(f"  Aggregation: equally-weighted median across retained tracts.")
+    print(f"  {core.CBO_AGGREGATION_JUSTIFICATION}.")
     print(f"  Inference  : 95% percentile CI, {BOOTSTRAP_UNIT} bootstrap, "
           f"{int(df_bench['bootstrap_draws'].iloc[0]):,} draws.")
     print(f"  The benchmark is FIXED: the source publishes no sampling uncertainty,")
@@ -1544,32 +2038,120 @@ def report_benchmarks(df_bench: pd.DataFrame, mode: str) -> None:
                   f"seed={int(r['seed'])}")
             print(f"    [full] inferential status: {r['inferential_status']}")
 
+    report_premium_and_coverage_benchmarks(df_bench)
+
+
+def report_premium_and_coverage_benchmarks(df_bench: pd.DataFrame) -> None:
+    """The two comparisons that do not involve the income denominator.
+
+    Printed under their own heading because they answer a different question
+    from the ratio above: not "is the burden higher", but "are the price and the
+    quantity behind that burden comparable at all".
+    """
+    r = df_bench.iloc[0]
+    print(f"\n{'-' * 70}\n3c. Premium and coverage against CBO (no income denominator)"
+          f"\n{'-' * 70}")
+    print(f"  These comparisons do not use the income denominator, so they are free of")
+    print(f"  the gap that keeps the ratio comparison a close analog rather than a")
+    print(f"  replication: CBO's denominator population.")
+
+    print(f"\n  PREMIUM — policy-level median annual premium")
+    print(f"    CBO benchmark : ${float(r['cbo_premium_benchmark_usd']):,.0f} nominal "
+          f"({r['cbo_premium_benchmark_data_date']}), "
+          f"${float(r['cbo_premium_benchmark_real_usd']):,.0f} in "
+          f"{int(r['premium_deflator_to_year'])} dollars")
+    print(f"    deflator      : CPI-U {int(r['premium_deflator_from_year'])}"
+          f"->{int(r['premium_deflator_to_year'])} = "
+          f"{float(r['premium_deflator']):.4f} "
+          f"({float(r['cpi_u_analysis_year']):.3f} / "
+          f"{float(r['cpi_u_benchmark_year']):.3f}, {r['premium_deflator_series_id']})")
+    print(f"    universe      : {r['cbo_premium_benchmark_universe']}")
+    print(f"\n    {'Snapshot':<26} {'Median':>10} {'vs CBO nominal':>16} {'vs CBO real':>13}")
+    for date_col, val_col, nom_col, real_col, tag in (
+        ("project_median_premium_cbo_aligned_date",
+         "project_median_premium_cbo_aligned_usd",
+         "premium_difference_nominal_percent_cbo_aligned",
+         "premium_difference_real_percent_cbo_aligned", "  <- CBO-ALIGNED"),
+        ("project_median_premium_primary_snapshot_date",
+         "project_median_premium_primary_snapshot_usd",
+         "premium_difference_nominal_percent_primary_snapshot",
+         "premium_difference_real_percent_primary_snapshot", "  (primary snapshot)"),
+    ):
+        # A row is ABSENT, not zero, when the counting unit cannot produce it:
+        # under IN_FORCE_MODE = "window" there is no snapshot date to align, so
+        # the CBO-aligned median does not exist and is not invented here.
+        if pd.isna(r[val_col]):
+            continue
+        print(f"    {str(r[date_col]):<26} ${float(r[val_col]):9,.0f} "
+              f"{float(r[nom_col]):+15.1f}% {float(r[real_col]):+12.1f}%{tag}")
+    if not bool(r["premium_comparison_aligned_available"]):
+        print(f"    CBO-aligned date NOT AVAILABLE: "
+              f"{r['premium_comparison_aligned_unavailable_reason']}.")
+    print(f"\n    {r['premium_comparison_snapshot_note']}.")
+    print(f"    Limitations: {r['premium_comparison_limitations']}.")
+
+    print(f"\n  COVERAGE — median structure + contents, NOMINAL ONLY")
+    print(f"    CBO benchmark : ${float(r['cbo_coverage_benchmark_usd']):,.0f}")
+    print(f"    this project  : ${float(r['project_median_total_coverage_usd']):,.0f} "
+          f"({float(r['coverage_difference_nominal_percent']):+.1f}%)")
+    print(f"    {r['coverage_comparison_deflation_reason']}.")
+    print(f"    Limitations: {r['coverage_comparison_limitations']}.")
+
 
 def report_band(df_band: pd.DataFrame, mode: str) -> None:
     r0 = df_band.iloc[0]
     ref_lo, ref_hi = 100 * float(r0["reference_band_low"]), 100 * float(r0["reference_band_high"])
+    unit = str(r0["reference_band_share_unit"])
     print(f"\n{'-' * 70}\n3b. Where the bulk of the distribution sits (descriptive)\n{'-' * 70}")
-    print(f"  CBO reports about {100 * float(r0['reference_band_share']):.0f}% of households "
+    print(f"  CBO reports about {100 * float(r0['reference_band_share']):.0f}% of {unit} "
           f"between {ref_lo:.1f}% and {ref_hi:.1f}% of income.")
+    print(f"  The unit is {unit.upper()}: CBO's two thirds is two thirds of the RATIOS, and a")
+    print(f"  ratio is one tract's median premium over that tract's median income.")
     print(f"  This is a comparison of SPREAD and does NOT enter the H1 verdict, which")
     print(f"  is decided by the median comparison in section 3 alone.")
 
-    print(f"\n  {'Weighting':<14} {'In CBO range':>13} {'vs CBO':>8}   "
-          f"{'Central 2/3 ({0})'.format(str(r0['central_mass_percentiles'])):>26} "
-          f"{'Width':>7} {'Overlap':>8}")
-    for _, r in df_band.iterrows():
+    comparable = df_band[df_band["comparable_to_reference"].astype(bool)]
+    other      = df_band[~df_band["comparable_to_reference"].astype(bool)]
+
+    header = (f"\n  {'Weighting':<14} {'In CBO range':>13} {'vs CBO':>8}   "
+              f"{'Central 2/3 ({0})'.format(str(r0['central_mass_percentiles'])):>26} "
+              f"{'Width':>7} {'Overlap':>8}")
+
+    def _row(r: pd.Series) -> None:
         label = "Tract (equal)" if r["weighting"] == core.WEIGHT_EQUAL else "Policy"
         band = (f"{100 * float(r['central_band_low']):.2f}% - "
                 f"{100 * float(r['central_band_high']):.2f}%")
+        # "n/a" rather than a number wherever the estimands do not match. A dash
+        # in this column is the whole point of the restriction.
+        diff = r["share_difference_percentage_points"]
+        diff_s = "    n/a" if pd.isna(diff) else f"{float(diff):+7.1f}"
         print(f"  {label:<14} {100 * float(r['share_inside_reference_band']):12.1f}% "
-              f"{float(r['share_difference_percentage_points']):+7.1f}   "
+              f"{diff_s}   "
               f"{band:>26} "
               f"{float(r['band_width_ratio']):6.2f}x "
               f"{100 * float(r['band_overlap_coefficient']):7.0f}%")
+
+    print(f"\n  COMPARABLE TO THE CBO REFERENCE SHARE (a share of {unit}):")
+    print(header)
+    for _, r in comparable.iterrows():
+        _row(r)
+
+    if len(other):
+        print(f"\n  NOT COMPARABLE TO THE CBO REFERENCE SHARE — reported for this")
+        print(f"  project's own distribution only. These rows measure a share of POLICIES;")
+        print(f"  CBO's two thirds is a share of {unit}. The two are different estimands, so")
+        print(f"  the 'vs CBO' cell is n/a by construction and not by absence of data.")
+        print(header)
+        for _, r in other.iterrows():
+            _row(r)
+
     print(f"\n  'vs CBO' is percentage points against CBO's ~"
-          f"{100 * float(r0['reference_band_share']):.0f}%; 'Width' is the central-two-thirds")
+          f"{100 * float(r0['reference_band_share']):.0f}% of {unit}; 'Width' is the "
+          f"central-two-thirds")
     print(f"  span relative to the CBO range; 'Overlap' is the shared span as a share of the")
-    print(f"  combined span. The CBO range is FIXED: the source publishes no uncertainty for it.")
+    print(f"  combined span. The central-two-thirds interval IS comparable under both")
+    print(f"  weightings: it is a property of this project's own distribution.")
+    print(f"  The CBO range is FIXED: the source publishes no uncertainty for it.")
 
     for _, r in df_band.iterrows():
         label = "Tract (equal)" if r["weighting"] == core.WEIGHT_EQUAL else "Policy"
@@ -1980,6 +2562,12 @@ def main(report_mode: str = "summary") -> None:
     # BEFORE any work, so a dirty tree costs nothing but the message.
     git = core_io.require_clean_working_tree(base_dir, ALLOW_DIRTY, "09_SQ1_national.py")
 
+    # The CPI-U annual averages, read and validated from the version-controlled
+    # reference table BEFORE any work: a missing or malformed deflator should cost
+    # the run its first second, not its last. The table is passed to the functions
+    # that deflate; nothing reaches for a global.
+    cpi_u = core_io.load_cpi_u(base_dir, YEARS)
+
     # ---- compute ------------------------------------------------------
     # EXACTLY ONE basis, EXACTLY ONE tract file per year. Every frame is checked
     # against the basis this run was invoked with before anything is written, so
@@ -2043,7 +2631,26 @@ def main(report_mode: str = "summary") -> None:
             year: policy_level_premium_and_coverage(con, nfip_path, df["fips11"], year)
             for year, df in df_fiar_by_year.items()
         }
-        df_ctx = build_context_table(df_fiar_by_year, premium_by_year)
+        # The same statistics at CBO's snapshot date, for the premium comparison
+        # in table 03. Only the date differs; the retained sample does not.
+        #
+        # SNAPSHOT MODE ONLY. Under IN_FORCE_MODE = "window" there is no snapshot
+        # date to move: the counting unit is an overlap condition over a whole
+        # calendar year, so "the median premium on 31 August" is not a quantity
+        # that mode can produce. The comparison is then reported as unavailable
+        # with that reason, rather than silently computed against a window figure
+        # that would answer a different question.
+        premium_cbo_aligned_by_year = (
+            {
+                year: policy_level_premium_and_coverage(
+                    con, nfip_path, df["fips11"], year,
+                    snapshot_month_day=CBO_ALIGNED_SNAPSHOT_MONTH_DAY)
+                for year, df in df_fiar_by_year.items()
+            }
+            if IN_FORCE_MODE == "snapshot" else
+            {year: None for year in df_fiar_by_year}
+        )
+        df_ctx = build_context_table(df_fiar_by_year, premium_by_year, cpi_u)
         illustrations = build_illustrative_tables(primary, PRIMARY_YEAR)
         df_unstable = build_unstable_ranking(con, nfip_path, PRIMARY_YEAR)
     finally:
@@ -2051,7 +2658,9 @@ def main(report_mode: str = "summary") -> None:
 
     df_dist  = build_distribution_table(primary, PRIMARY_YEAR)
     df_bench = build_benchmark_comparison(primary, PRIMARY_YEAR,
-                                          premium_by_year[PRIMARY_YEAR])
+                                          premium_by_year[PRIMARY_YEAR],
+                                          premium_cbo_aligned_by_year[PRIMARY_YEAR],
+                                          cpi_u)
     df_h1    = build_h1_summary(df_bench, PRIMARY_YEAR)
     # Built AFTER the verdict and never passed into it — the band comparison is
     # descriptive and must not be able to reach build_h1_summary.
@@ -2060,6 +2669,7 @@ def main(report_mode: str = "summary") -> None:
 
     df_attrition = build_attrition_table(df_audit, df_unmatched)
     df_moe       = build_income_moe_diagnostic(df_fiar_by_year)
+    df_incw      = build_income_weighting_replication(df_fiar_by_year)
 
     # ---- write --------------------------------------------------------
     write_table(df_audit,  primary_dir, OUT_AUDIT,       written, base_dir)
@@ -2075,6 +2685,7 @@ def main(report_mode: str = "summary") -> None:
     write_table(df_attrition, diag_dir, OUT_ATTRITION,   written, base_dir)
     if not df_moe.empty:
         write_table(df_moe, diag_dir, OUT_INCOME_MOE, written, base_dir)
+        write_table(df_incw, diag_dir, OUT_INCOME_WEIGHTING, written, base_dir)
 
     # AFTER the tables are written, never before: the guard deletes a superseded
     # file only once its canonical replacement exists on disk, and the
@@ -2087,7 +2698,8 @@ def main(report_mode: str = "summary") -> None:
         os.path.join(proc_dir, MATCHED_TRACT_FILENAME_TMPL.format(
             basis=BASIS.basis, year=y))
         for y in YEARS
-    ] + [counts_path, unmatched_path, nfip_path]
+    ] + [counts_path, unmatched_path, nfip_path,
+         os.path.join(base_dir, core_io.CPI_U_REFERENCE_PATH)]
     input_hashes = {
         core_io.project_relative(p, base_dir): core_io.sha256_file(p)
         for p in input_paths if os.path.exists(p)

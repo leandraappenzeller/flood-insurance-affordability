@@ -76,9 +76,15 @@ output/         tables, figures, logs, manifests
 
 **Layering rule.** Stages 00–13 may import `core_io` and `core_stats`. Only SQ1
 stages (09, 09b, 09c, 09d, 09e) may import `sq1_core` — an SQ2 stage importing it
-would mean SQ2 knows about SQ1's benchmarks and verdicts. There is no exception:
-the one that existed, `11_SQ3_statecomparison.py` reaching into `sq1_core` for
+would mean SQ2 knows about SQ1's benchmarks and verdicts. The exception that used
+to exist, `11_SQ3_statecomparison.py` reaching into `sq1_core` for
 `weighted_quantiles`, was closed by moving that function to `core_stats.py`.
+
+One named exception remains: `03b_counting_unit_diagnostic.py` imports the CBO
+**published-fact constants** (the minimum-policy floor and its tract and policy
+counts) and nothing else, so that comparing this project's floor against CBO's
+does not require a second copy of four numbers CBO printed. It is carried as a
+`TODO(author decision)` in `core_io.py`.
 
 ---
 

@@ -20,11 +20,30 @@ An SQ2/SQ3/SQ4 stage that imports sq1_core is asserting that SQ2 knows about
 SQ1's benchmarks and verdicts, which is false and would make the SQ1 constants
 reachable — and therefore changeable — from four more places.
 
-There is no exception. The one that existed — 11_SQ3_statecomparison.py
-importing sq1_core for weighted_quantiles — was closed on 2026-07-28 by moving
-that function to core_stats.py, which is the neutral NUMERICAL layer as this file
-is the neutral PROVENANCE layer. The fix was to move the function, not to excuse
-the import.
+The exception that used to exist — 11_SQ3_statecomparison.py importing sq1_core
+for weighted_quantiles — was closed on 2026-07-28 by moving that function to
+core_stats.py, which is the neutral NUMERICAL layer as this file is the neutral
+PROVENANCE layer. The fix was to move the function, not to excuse the import.
+
+ONE NAMED EXCEPTION, added 2026-07-28:
+
+    03b_counting_unit_diagnostic.py may import CBO PUBLISHED-FACT CONSTANTS
+    from sq1_core (CBO_FLOOR_MIN_POLICIES, CBO_N_TRACTS, CBO_N_TRACTS_ANY_POLICY,
+    CBO_FLOOR_POLICY_LOSS_SHARE and their source string) — and nothing else.
+
+TODO(author decision): whether to keep this exception, or to move the CBO
+published-fact constants into a layer 03b may import without one. The trade was
+between two bad options and neither is obviously right. 03b's part C now
+measures what this project's minimum-policy floor costs in POLICIES, and sets
+the floor-25 row against the same quantity CBO reports for its own floor of 25
+(Box 3, p. 20). Retyping those four published numbers into 03b would create a
+second copy of a source fact — which is how a wrong page reference survived in
+this project for a month — so the constants are imported instead.
+
+What the exception does NOT permit, and what the rule is actually protecting
+against: 03b takes no benchmark comparison, no verdict logic and no FIAR
+definition. It computes no ratio and states no conclusion. The constants are
+read-only published numbers, so they remain changeable in exactly one place.
 
 IMPORT CONTRACT
 ---------------
@@ -42,8 +61,13 @@ WHAT LIVES HERE AND WHY IT IS NOT IN sq1_core
   StageInput, validate_inputs          fail early, naming the producing script
   assert_inputs_not_stale              refuse to run on superseded intermediates
   stage_manifest, write_manifest       the generic manifest scaffolding
+  load_cpi_u                           read and validate a versioned reference
+                                       table (the BLS CPI-U annual averages)
 
 None of these mentions an SQ1 concept, so none of them belonged in an SQ1 module.
+The CPI-U is a national price index, not a benchmark or a verdict; its loader is
+here because it reads a file, which sq1_core's import contract forbids, and
+because its digest belongs in the manifest, which is this module's business.
 
 What does NOT live here is anything that computes a statistic. core_stats.py is
 the other neutral module: this one is about files, that one is about numbers, and
@@ -468,3 +492,96 @@ def write_manifest(path: str, manifest: dict[str, object], base_dir: str) -> str
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(manifest, fh, indent=2, default=str)
     return project_relative(path, base_dir)
+
+
+# =============================================================
+# VERSIONED REFERENCE TABLES
+# =============================================================
+# A published constant an analysis compares against, or deflates with, is DATA:
+# it has a source, a series identifier and a retrieval date, and it belongs in a
+# version-controlled file rather than in a dict in a script. Hardcoding it puts
+# a number a reader cannot audit into code a reader cannot cite, and — as
+# happened with the CPI-U here — lets a source comment point at a page the values
+# did not come from.
+#
+# The loader lives in this module, not in sq1_core, for two reasons: it READS A
+# FILE, which sq1_core's import contract forbids, and its hash belongs in the
+# manifest, which is this module's business. It carries no SQ1 concept: the
+# CPI-U is a national price index, not a benchmark, a verdict or a FIAR.
+
+CPI_U_REFERENCE_PATH: str = os.path.join("data", "reference", "cpi_u_reference.csv")
+
+# The one series this project deflates with: All Urban Consumers, All Items,
+# U.S. city average, not seasonally adjusted, 1982-84=100. Asserted rather than
+# assumed, because a regional or seasonally adjusted series has the same shape
+# and would deflate silently and wrongly.
+CPI_U_SERIES_ID: str = "CUUR0000SA0"
+CPI_U_REQUIRED_COLUMNS: frozenset[str] = frozenset({
+    "year", "series_id", "index_value", "basis", "geography",
+    "seasonal_adjustment", "source", "source_url", "retrieval_date",
+})
+
+
+def load_cpi_u(base_dir: str, required_years: Sequence[int] = ()) -> dict[int, float]:
+    """
+    Read and validate the version-controlled CPI-U annual averages.
+
+    Returns {year: index_value}. Validation runs BEFORE any caller can deflate,
+    so a missing year fails as a sentence rather than as a KeyError halfway
+    through a table, and there is NO fallback: a deflator that silently defaults
+    is a deflator nobody notices is wrong.
+
+    Checked here:
+      * the file exists;
+      * every required column is present;
+      * exactly one series ID appears, and it is CPI_U_SERIES_ID;
+      * every year in *required_years* is present;
+      * no year is duplicated;
+      * every index value is positive.
+
+    The values are the BLS-PUBLISHED ANNUAL AVERAGES, not means computed from
+    monthly values; the two differ in the last digit and only the published one
+    is citable.
+    """
+    import pandas as pd                                  # local: see IMPORT CONTRACT
+
+    path = os.path.join(base_dir, CPI_U_REFERENCE_PATH)
+    rel = CPI_U_REFERENCE_PATH.replace(os.sep, "/")
+    if not os.path.exists(path):
+        raise FileNotFoundError(
+            f"Missing {rel}. The CPI-U annual averages are version-controlled in "
+            f"that file, with their series ID, geography, seasonal-adjustment "
+            f"status, source URL and retrieval date. They are not hardcoded in "
+            f"any script.")
+
+    df = pd.read_csv(path)
+    missing_cols = CPI_U_REQUIRED_COLUMNS - set(df.columns)
+    if missing_cols:
+        raise ValueError(f"{rel} is missing column(s) {sorted(missing_cols)}")
+
+    series = set(df["series_id"].astype(str))
+    if series != {CPI_U_SERIES_ID}:
+        raise ValueError(
+            f"{rel} must contain exactly the series {CPI_U_SERIES_ID} "
+            f"(All Urban Consumers, All Items, U.S. city average, not seasonally "
+            f"adjusted); found {sorted(series)}. Mixing series would deflate "
+            f"different years with different indices.")
+
+    years = df["year"].astype(int)
+    duplicated = sorted(years[years.duplicated()].unique())
+    if duplicated:
+        raise ValueError(f"{rel} has more than one row for year(s) {duplicated}")
+
+    table: dict[int, float] = {}
+    for year, value in zip(years, df["index_value"].astype(float)):
+        if not (value > 0):
+            raise ValueError(f"{rel}: non-positive index value {value!r} for {year}")
+        table[int(year)] = float(value)
+
+    absent = sorted(set(int(y) for y in required_years) - set(table))
+    if absent:
+        raise ValueError(
+            f"{rel} has no CPI-U value for year(s) {absent}. Add the BLS "
+            f"published annual average, with its retrieval date, before running "
+            f"an analysis that deflates to or from them.")
+    return table

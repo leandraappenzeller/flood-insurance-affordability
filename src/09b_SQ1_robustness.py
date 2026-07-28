@@ -671,6 +671,7 @@ def run_rob1b_income_vintage_tract_level(
     proc_dir: str,
     df_fiar_by_year: dict[int, pd.DataFrame],
     warnings: list[str],
+    cpi_u: dict[int, float],
 ) -> pd.DataFrame:
     """
     ROB1b — CHANGES: the ACS 5-year VINTAGE of the income denominator, at TRACT
@@ -693,7 +694,7 @@ def run_rob1b_income_vintage_tract_level(
     in 2024 dollars. Substituting the earlier vintage's income unadjusted would
     divide a 2024 premium by a 2023-dollar income and report pure CPI inflation
     as a vintage effect. The earlier income is therefore restated in the primary
-    year's dollars with sq1_core.deflate_to before any ratio is formed, and both
+    year's dollars with the CPI-U table before any ratio is formed, and both
     the nominal and the deflated comparisons are reported so the size of the
     correction is visible rather than buried.
 
@@ -714,7 +715,7 @@ def run_rob1b_income_vintage_tract_level(
             f"in this repository. The tract-level income-vintage check cannot run and "
             f"no substitute was fabricated.")
         return pd.DataFrame()
-    if prior_year not in core.CPI_U or PRIMARY_YEAR not in core.CPI_U:
+    if prior_year not in cpi_u or PRIMARY_YEAR not in cpi_u:
         warnings.append(
             f"ROB1b SKIPPED: no CPI-U value for {prior_year} or {PRIMARY_YEAR}, so the "
             f"earlier vintage's income cannot be restated in {PRIMARY_YEAR} dollars.")
@@ -734,7 +735,7 @@ def run_rob1b_income_vintage_tract_level(
     med_prem = joined["median_premium"].to_numpy(dtype=float)
     inc_now = joined["median_hh_income"].to_numpy(dtype=float)
     inc_prior_nominal = joined["income_prior_vintage"].to_numpy(dtype=float)
-    inc_prior_real = inc_prior_nominal * core.CPI_U[PRIMARY_YEAR] / core.CPI_U[prior_year]
+    inc_prior_real = inc_prior_nominal * cpi_u[PRIMARY_YEAR] / cpi_u[prior_year]
 
     est_primary = equal_weighted_median(med_prem / inc_now)
     est_prior_real = equal_weighted_median(med_prem / inc_prior_real)
@@ -757,9 +758,11 @@ def run_rob1b_income_vintage_tract_level(
         "cbo_analog_primary": est_primary,
         "cbo_analog_robust": est_prior_real,
         "cbo_analog_robust_undeflated": est_prior_nominal,
-        "deflator_applied": core.CPI_U[PRIMARY_YEAR] / core.CPI_U[prior_year],
-        "cpi_u_primary_year": core.CPI_U[PRIMARY_YEAR],
-        "cpi_u_prior_year": core.CPI_U[prior_year],
+        "deflator_applied": cpi_u[PRIMARY_YEAR] / cpi_u[prior_year],
+        "cpi_u_primary_year": cpi_u[PRIMARY_YEAR],
+        "cpi_u_prior_year": cpi_u[prior_year],
+        "cpi_u_source": core_io.CPI_U_REFERENCE_PATH.replace(os.sep, "/"),
+        "cpi_u_series_id": core_io.CPI_U_SERIES_ID,
         "deflation_effect_pp": 100.0 * (est_prior_real - est_prior_nominal),
         "absolute_difference": abs_d,
         "relative_difference_percent": rel_d,
@@ -2366,13 +2369,17 @@ def main(report_mode: str = "summary") -> None:
     assert_primary_manifest_basis(base_dir)
 
     df_reference = load_acs_reference(base_dir)
+    # The CPI-U annual averages, read and validated from the version-controlled
+    # reference table before anything deflates. Same file and same loader 09 uses.
+    cpi_u = core_io.load_cpi_u(base_dir, YEARS)
 
     con = duckdb.connect()
     con.execute("SET memory_limit='3GB'")
     con.execute("SET threads=2")
     try:
         r01 = run_rob1_income_vintage(df_fiar_by_year, df_reference)
-        r01b = run_rob1b_income_vintage_tract_level(proc_dir, df_fiar_by_year, warnings)
+        r01b = run_rob1b_income_vintage_tract_level(proc_dir, df_fiar_by_year, warnings,
+                                                    cpi_u)
         r08 = run_rob7_income_precision(df_fiar_by_year, warnings)
         r02 = run_rob2_no_contents(con, nfip_path, proc_dir, df_fiar_by_year)
         r03, rebuilt_by_variant = run_rob3_policy_floor(
@@ -2400,6 +2407,7 @@ def main(report_mode: str = "summary") -> None:
     assert_robustness_only(written)
 
     input_paths = [nfip_path, os.path.join(base_dir, ACS_REFERENCE_PATH),
+                   os.path.join(base_dir, core_io.CPI_U_REFERENCE_PATH),
                    os.path.join(proc_dir, unmatched_tracts_filename())] + [
         os.path.join(proc_dir, fiar_tract_filename(y)) for y in YEARS]
     inputs = {core_io.project_relative(p, base_dir): core_io.sha256_file(p)

@@ -620,18 +620,15 @@ _TASK9 = tuple(
                 "basis-independent while the provenance stays unambiguous."),
     )
     for p in _TRACT_PARQUETS
-) + tuple(
-    LedgerEntry(
-        artefact=f"{t}/sq1_robustness_manifest.json",
-        columns=("/open_decisions/*",),
-        change="added", task="9",
-        reason=("ROB7's CV threshold is NOT pre-declared, so the check is reported "
-                "as a grid and no row is the result. It is recorded here rather "
-                "than in `checks` or r06, because those carry one row per check "
-                "with a stability verdict and a grid row there would designate a "
-                "threshold the author has not chosen."),
-    )
-    for t in _TREES
+) + (
+    # The /open_decisions/* entry that used to sit here has been RETIRED, not
+    # deleted in error. It licensed ROB7's record inside the manifest's
+    # open_decisions block. ROB7's reporting form is now fixed as a grid, so its
+    # record moved to /grid_reported_checks (licensed below, under the CBO
+    # block) and open_decisions became an empty list. An empty list flattens to
+    # nothing, so that key now MATCHES the baseline, where it did not exist —
+    # and a ledger entry describing a change that no longer happens is exactly
+    # what test_ledger_entries_are_live exists to catch.
 ) + (
     LedgerEntry(
         artefact="output/tables/sq1_B25119/sq1_primary_manifest.json",
@@ -675,10 +672,187 @@ _TASK10 = tuple(
     ),
 )
 
+# ===============================================================
+# THE CBO SOURCE CORRECTIONS (2026-07-28)
+# ===============================================================
+# The author read CBO (2017) page by page and recorded, per fact, the printed
+# page. That check found two factual errors in this project's output, resolved
+# every open comparability question, and produced three comparisons the code did
+# not report. Every entry below is a consequence of reading the source; none is
+# a change of method, and no estimate, interval or verdict moves.
+#
+# WHAT DID NOT CHANGE, and is the reason this block is all strings and new
+# columns: every FIAR value, every bootstrap interval, every effect size and
+# both H1 verdicts are byte-identical to the baseline. The parquet files, tables
+# 01, 02, 05 and 06, and the whole robustness battery are untouched.
+
+_CBO_TABLE_03 = tuple(
+    LedgerEntry(
+        artefact=f"{t}/primary/03_benchmark_comparison_2024.csv",
+        columns=(
+            # --- Task 5.1: the premium comparison ---
+            "cbo_premium_benchmark_usd", "cbo_premium_benchmark_universe",
+            "cbo_premium_benchmark_data_date", "cbo_premium_benchmark_source",
+            "cbo_premium_benchmark_real_usd",
+            "premium_deflator", "premium_deflator_source",
+            "premium_deflator_series_id", "premium_deflator_from_year",
+            "premium_deflator_to_year",
+            "cpi_u_benchmark_year", "cpi_u_analysis_year",
+            "project_median_premium_primary_snapshot_usd",
+            "project_median_premium_primary_snapshot_date",
+            "project_median_premium_cbo_aligned_usd",
+            "project_median_premium_cbo_aligned_date",
+            "premium_comparison_aligned_snapshot",
+            "premium_comparison_aligned_available",
+            "premium_comparison_aligned_unavailable_reason",
+            "premium_difference_nominal_percent_primary_snapshot",
+            "premium_difference_real_percent_primary_snapshot",
+            "premium_difference_nominal_percent_cbo_aligned",
+            "premium_difference_real_percent_cbo_aligned",
+            "premium_comparison_limitations", "premium_comparison_snapshot_note",
+            # --- Task 5.2: the coverage comparison ---
+            "cbo_coverage_benchmark_usd", "cbo_coverage_benchmark_source",
+            "project_median_total_coverage_usd",
+            "coverage_difference_nominal_percent",
+            "coverage_comparison_deflated",
+            "coverage_comparison_deflation_reason",
+            "coverage_comparison_limitations",
+            # --- Task 4: the equal-weighting justification ---
+            "project_aggregation_justification",
+            # --- Task 11: a false statement removed ---
+            "coverage_context",
+        ),
+        change="added", task="CBO 4, 5, 11",
+        reason=(
+            "two comparisons against CBO that do not involve the income "
+            "denominator, and are therefore free of the one gap that keeps the "
+            "ratio comparison a close analog: the policy-level median PREMIUM "
+            "against CBO's $450 (p. 19), nominal and real and at both snapshot "
+            "dates, and the median COVERAGE against CBO's $280,000 (p. 19), "
+            "nominal only because the statutory building limit is a nominal cap. "
+            "project_aggregation_justification records WHY the aggregation is "
+            "equal-weighted, from Box 3 rather than from its silence. "
+            "coverage_context is MODIFIED, not added: it claimed CBO's coverage "
+            "distribution was not held in this repository and could not be "
+            "compared, which is now false. No estimate, interval or verdict in "
+            "this table moves."),
+    )
+    for t in _TREES
+)
+
+_CBO_TABLE_04 = tuple(
+    LedgerEntry(
+        artefact=f"{t}/primary/04_h1_summary_2024.csv",
+        columns=(
+            "thesis_ready_conclusion", "main_limitation",
+            "benchmark_qualitative_characterisation",
+            "benchmark_qualitative_characterisation_source",
+            "benchmark_qualitative_characterisation_value",
+            "benchmark_qualitative_characterisation_is_normative",
+            "estimate_vs_qualitative_characterisation",
+            "benchmark_vs_qualitative_characterisation",
+            "ci_spans_qualitative_characterisation",
+        ),
+        change="added", task="CBO 9, 11",
+        reason=(
+            "the conclusion now carries CBO's own qualitative characterisation of "
+            "its result (p. 2) and states WHERE each quantity falls against it, "
+            "so a reader who knows the source is not left to work that out. The "
+            "positions are MEASURED and stored as their own columns rather than "
+            "asserted in prose: the brief's dictated sentence claimed both the "
+            "project estimate and the benchmark fell inside CBO's 'less than 1 "
+            "percent', which is false — the measured 2024 estimate is above one "
+            "percent. main_limitation is MODIFIED: it said benchmark "
+            "comparability was not verified against the source, which is no "
+            "longer true now that the source has been read. THE VERDICT LOGIC IS "
+            "UNTOUCHED: overall_h1_verdict, cbo_verdict and every number in this "
+            "table are byte-identical."),
+    )
+    for t in _TREES
+)
+
+_CBO_TABLE_07 = tuple(
+    LedgerEntry(
+        artefact=f"{t}/primary/07_burden_band_comparison_2024.csv",
+        columns=("reference_band_share_unit", "comparable_to_reference",
+                 "non_comparability_reason", "share_difference_percentage_points",
+                 "conclusion"),
+        change="added", task="CBO 3",
+        reason=(
+            "A FACTUAL CORRECTION. This table described CBO's reference share as "
+            "a share of HOUSEHOLDS. The source says the central two thirds OF THE "
+            "RATIOS (p. 18), and a ratio there is one tract's median premium over "
+            "that tract's median income, so the reference counts TRACTS. "
+            "reference_band_share_unit now records the unit in the table itself. "
+            "The correction has a consequence: a share of tracts may only be "
+            "differenced against this project's EQUAL-weighted share, so "
+            "share_difference_percentage_points is MODIFIED to pd.NA on the "
+            "policy-weighted row, which measures a share of policies. That row is "
+            "kept — its share and its central interval remain meaningful — and "
+            "flagged with comparable_to_reference and a stated reason. The "
+            "central-two-thirds interval is unrestricted under both weightings, "
+            "because it is a property of this project's own distribution. No "
+            "measured share, interval or band edge moves."),
+    )
+    for t in _TREES
+)
+
+_CBO_MANIFESTS = tuple(
+    LedgerEntry(
+        artefact=m,
+        columns=("/inputs/*",),
+        change="added", task="CBO 6",
+        reason=(
+            "data/reference/cpi_u_reference.csv joins the hashed inputs. The CPI-U "
+            "values were hardcoded in 09 with a source comment pointing at the BLS "
+            "landing page rather than at the series the values came from, naming no "
+            "series ID, no geography and no seasonal-adjustment status. They are "
+            "now a version-controlled reference table read by core_io.load_cpi_u, "
+            "and every manifest that deflates records its digest. The subtree is "
+            "licensed as a whole because the list gained an entry and every later "
+            "index shifted."),
+    )
+    for m in _MANIFESTS_PRIMARY + _MANIFESTS_ROBUST
+) + tuple(
+    LedgerEntry(
+        artefact=m,
+        columns=("/distributional_comparison/per_weighting[1]/"
+                 "share_difference_percentage_points",),
+        change="modified", task="CBO 3",
+        reason=(
+            "the manifest's echo of table 07's policy-weighted row. Set to null "
+            "for the same reason as the table: CBO's reference share counts "
+            "tracts, so a share of policies is not the same estimand and its "
+            "difference against the reference is withheld rather than computed."),
+    )
+    for m in _MANIFESTS_PRIMARY
+) + tuple(
+    LedgerEntry(
+        artefact=m,
+        columns=("/grid_reported_checks/*",),
+        change="added", task="ROB7 grid (previous pass), materialised by this re-run",
+        reason=(
+            "ROB7's record moves out of `open_decisions` and into its own block. "
+            "The CV threshold is no longer an open decision: the reporting form is "
+            "FIXED as a grid and no row on the grid is the result, so a block "
+            "named `open_decisions` was describing it wrongly. `open_decisions` is "
+            "kept as an empty list rather than removed, so 'no open decisions' is "
+            "stated rather than inferred from a missing key — which is why its own "
+            "ledger entry is retired here: an empty list flattens to nothing and "
+            "now matches the baseline, where the key did not exist. The grid, the "
+            "sample rule and every ROB7 estimate are unchanged."),
+    )
+    for m in _MANIFESTS_ROBUST
+)
+
+_CBO = _CBO_TABLE_03 + _CBO_TABLE_04 + _CBO_TABLE_07 + _CBO_MANIFESTS
+
+
 # Each commit appends its own entries. An entry is a licence to change the named
 # columns of the named artefact — never a blanket exemption for the file.
 LEDGER: tuple[LedgerEntry, ...] = (
-    _TASK2 + _TASK3 + _TASK4 + _TASK5 + _TASK6 + _TASK7 + _TASK9 + _TASK10)
+    _TASK2 + _TASK3 + _TASK4 + _TASK5 + _TASK6 + _TASK7 + _TASK9 + _TASK10
+    + _CBO)
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:

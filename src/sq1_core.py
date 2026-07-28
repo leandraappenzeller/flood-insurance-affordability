@@ -15,7 +15,9 @@ This module is the SINGLE canonical definition of
 
   * the income-basis spec and output tree  (basis_spec, basis_paths,
                                              assert_frame_basis)
-  * the CPI-U deflator                       (CPI_U, deflate_to)
+  * the CPI-U deflator ARITHMETIC            (deflate_to; the VALUES are in
+                                              data/reference/cpi_u_reference.csv
+                                              and are read by core_io.load_cpi_u)
 
 The provenance and dirty-tree machinery used to be here too. It is now in
 core_io.py — see the note at the foot of this file.
@@ -100,21 +102,30 @@ import core_stats
 # These are comparison targets, never inputs to any computation.
 #
 # CBO (2017): "The National Flood Insurance Program: Financial Soundness and
-#   Affordability", pp. 19-21. Published 2017; the burden figures describe the
-#   policies IN EFFECT ON 31 AUGUST 2016, which is the date the comparison
-#   carries (CBO_BENCHMARK_DATA_DATE). No per-fact page number is claimed beyond
-#   the range: which printed page carries which individual figure was not
-#   verified, and inventing one would be a false precision.
-#   As recorded in this project, the construction is the
-#   tract median premium of primary single-family policies divided by the tract
-#   median household income, with tracts equally weighted.
+#   Affordability". Published 2017; the burden figures describe the policies IN
+#   EFFECT ON 31 AUGUST 2016, which is the date the comparison carries
+#   (CBO_BENCHMARK_DATA_DATE).
+#
+#   PAGE REFERENCES ARE PER FACT, NOT PER REPORT. Until 2026-07-28 every CBO
+#   constant here cited "pp. 19-21" because which printed page carried which
+#   figure had not been checked. The author has since read the source and
+#   recorded the printed page for each fact, so a reader can now go to one page
+#   rather than three. The per-fact source strings below (CBO_SOURCE_*) are the
+#   only form in which a page may be quoted; do not reintroduce a range, and do
+#   not attach a page to a fact that has none recorded here.
+#
+#   As recorded in this project, the construction is the tract median premium of
+#   primary single-family policies divided by the tract median household income,
+#   with tracts equally weighted.
 #   PROJECT ANALOG: FIAR_median = median_premium / median_hh_income, aggregated
 #   as the equally-weighted median across retained tracts.
-#   COMPARABILITY: "close analog". The CBO report itself is NOT held in this
-#   repository, so the sample universe (primary-residence and property-type
-#   restrictions, minimum-policy floor, treatment of unmatched tracts) could not
-#   be verified against the source. The analysis therefore uses the project's
-#   own min-10 sample and never claims to replicate CBO's sample construction.
+#   COMPARABILITY: "close analog". The source IS held and HAS been read, so the
+#   universe, the floor and the denominator definition are documented facts (see
+#   the Box 3 constants below). The residual gaps that keep this short of a
+#   replication are the DENOMINATOR POPULATION (CBO's is households in
+#   single-family residences, derived rather than published), the COUNTING UNIT,
+#   and the FLOOR. The analysis uses the project's own min-10 sample and never
+#   claims to replicate CBO's sample construction.
 #
 # Choi et al. (2024): "The effect of flood exposure on insurance adoption among
 #   US households." Reports a national median homeowner cost burden of 1% and
@@ -132,24 +143,57 @@ import core_stats
 #   takes only the CBO comparison). Nothing in this project may describe it as
 #   an exact replication of Choi, or claim to use "the same aggregation as Choi",
 #   or present the 1% value as a universal or normative affordability threshold.
-CBO_BENCHMARK: float = 0.008      # [*] only change with a new source
+# --- the report, and the per-fact page references -------------------------
+CBO_REPORT: str = "CBO (2017), NFIP: Financial Soundness and Affordability"
+
+CBO_SOURCE_MEDIAN: str = f"{CBO_REPORT}, p. 18 (median of the tract ratios)"
+CBO_SOURCE_BAND: str = (
+    f"{CBO_REPORT}, p. 18 (range holding the central two thirds OF THE RATIOS, "
+    f"i.e. of tracts; policies in effect 2016-08-31)")
+CBO_SOURCE_RANGE: str = f"{CBO_REPORT}, p. 21 (full range of the tract ratios)"
+CBO_SOURCE_BOX3: str = (
+    f"{CBO_REPORT}, p. 20, Box 3 (sample construction, universe, data snapshot, "
+    f"denominator definition, minimum-policy floor)")
+CBO_SOURCE_PREMIUMS: str = (
+    f"{CBO_REPORT}, p. 19 (median premiums and coverage by property type; "
+    f"geography of the ratio analysis)")
+CBO_SOURCE_SUMMARY: str = f"{CBO_REPORT}, p. 2 (report summary)"
+
+CBO_BENCHMARK: float = 0.008      # [*] only change with a new source; p. 18
 CHOI_BENCHMARK: float = 0.010     # [*] appendix-only; only change with a new source
 
 # CBO (2017) also reports where the BULK of the distribution sits, not only its
-# centre: about two thirds of the households in its sample paid between 0.5% and
-# 1.5% of household income. That range is a second, DISTRIBUTIONAL point of
-# comparison and is deliberately kept apart from CBO_BENCHMARK: the 0.8% median
-# is the only quantity that decides H1 (see h1_overall_verdict), while the band
-# supports a descriptive statement about SPREAD. A statement about spread is not
-# a test of a hypothesis about a central tendency, and nothing computed from this
-# band may be reported as one.
-# [*] verify the range and its stated share against the source before quoting.
+# centre: the central two thirds OF THE RATIOS lie between 0.5% and 1.5% of
+# household income (p. 18).
+#
+# THE UNIT IS TRACTS, NOT HOUSEHOLDS. Until 2026-07-28 this project described the
+# reference share as "about 67% of households". The source says two thirds of the
+# RATIOS, and a ratio in this analysis is a tract-level quantity — one median
+# premium over one median income, per tract — so the reference share is a share
+# of TRACTS. The two are not interchangeable: a share of tracts and a share of
+# households differ whenever tract size correlates with the ratio, which is
+# exactly the correlation an affordability analysis is looking for. Nothing in
+# this project may describe this share as a share of households.
+#
+# That range is a second, DISTRIBUTIONAL point of comparison and is deliberately
+# kept apart from CBO_BENCHMARK: the 0.8% median is the only quantity that
+# decides H1 (see h1_overall_verdict), while the band supports a descriptive
+# statement about SPREAD. A statement about spread is not a test of a hypothesis
+# about a central tendency, and nothing computed from this band may be reported
+# as one.
 CBO_BENCHMARK_BAND: tuple[float, float] = (0.005, 0.015)
+# Two thirds OF THE RATIOS = of tracts (p. 18). The unit is asserted in the
+# constant's name-adjacent comment rather than only in prose because the wrong
+# unit reached six generated strings before it was caught.
 CBO_BENCHMARK_BAND_SHARE: float = 2.0 / 3.0
-CBO_BENCHMARK_BAND_SOURCE: str = (
-    "CBO (2017), NFIP: Financial Soundness and Affordability, pp. 19-21 "
-    "(range holding about two thirds of households; policies in effect "
-    "2016-08-31)")
+CBO_BENCHMARK_BAND_SHARE_UNIT: str = "tracts"
+CBO_BENCHMARK_BAND_SOURCE: str = CBO_SOURCE_BAND
+
+# The FULL range of the tract ratios (p. 21). Reported as context for the band:
+# a distribution whose central two thirds span 0.5%-1.5% and whose full support
+# runs to 8.4% has a tail the band alone does not show.
+CBO_BENCHMARK_RANGE_FULL: tuple[float, float] = (0.001, 0.084)
+CBO_BENCHMARK_RANGE_FULL_SOURCE: str = CBO_SOURCE_RANGE
 
 # The share of the distribution described by the project's "central mass"
 # interval, set to CBO's two thirds so the two constructions answer the same
@@ -160,9 +204,185 @@ CBO_BENCHMARK_BAND_SOURCE: str = (
 # an interval alone hides how much mass the reference range still covers.
 CENTRAL_MASS_SHARE: float = CBO_BENCHMARK_BAND_SHARE
 
-CBO_BENCHMARK_SOURCE: str = (
-    "CBO (2017), NFIP: Financial Soundness and Affordability, pp. 19-21")
+CBO_BENCHMARK_SOURCE: str = CBO_SOURCE_MEDIAN
 CHOI_BENCHMARK_SOURCE: str = "Choi et al. (2024), flood exposure and insurance adoption"
+
+# =============================================================
+# CBO SAMPLE, PREMIUMS AND COVERAGE — the Box 3 and p. 19 facts
+# =============================================================
+# Documented here once so that no downstream file restates a source fact, and so
+# that every one of them carries the page that actually holds it. All read off
+# the source by the author on 2026-07-28.
+
+# --- geography of the ratio analysis (p. 19) ---
+CBO_BENCHMARK_GEOGRAPHY: str = "50 states and DC"
+
+# --- median annual premiums by property type (p. 19) ---
+# The PRIMARY single-family non-condominium figure is the one comparable to this
+# project's sample; the others are recorded so a reader can see what it is
+# distinguished from, and are not compared against anything.
+CBO_PREMIUM_PRIMARY_SF_NONCONDO: float = 450.0     # 56% of all residential policies
+CBO_PREMIUM_NONPRIMARY_SF_NONCONDO: float = 740.0  # 19% of all residential policies
+CBO_PREMIUM_ALL_RESIDENTIAL: float = 520.0
+CBO_PREMIUM_SF_NONCONDO: float = 520.0             # primary and nonprimary together
+CBO_PREMIUM_CONDOMINIUM: float = 440.0             # ~25% of policies
+# Of the $290 primary/nonprimary difference, $225 is attributable to lower fees
+# (p. 19). The HFIAA surcharge is $25 for a primary residence and $250 otherwise
+# (p. 19, and p. 2).
+CBO_PREMIUM_PRIMARY_NONPRIMARY_GAP: float = 290.0
+CBO_PREMIUM_GAP_FROM_FEES: float = 225.0
+CBO_SURCHARGE_PRIMARY: float = 25.0
+CBO_SURCHARGE_NONPRIMARY: float = 250.0
+
+# --- median coverage (p. 19) ---
+# Structure plus contents. CBO's single-family non-condominium figure covers
+# PRIMARY AND NONPRIMARY residences together, which is a stated limitation of any
+# comparison against this project's primary-only sample.
+CBO_COVERAGE_SF_NONCONDO_TOTAL: float = 280_000.0
+CBO_COVERAGE_CONDOMINIUM_TOTAL: float = 175_000.0   # per unit
+
+# --- Box 3: the sample (p. 20) ---
+CBO_FLOOR_MIN_POLICIES: int = 25
+CBO_N_TRACTS: int = 13_800              # tracts retained after the floor
+CBO_N_TRACTS_ANY_POLICY: int = 58_435   # tracts with at least one policy
+CBO_N_POLICIES: int = 2_500_000         # policies in the universe
+CBO_DATA_SNAPSHOT: str = "2016-08-31"
+# The source says "about 10 percent"; the constant is exact and the qualifier is
+# carried in the string below, so no output can present ~10% as a measured 10.0%.
+CBO_FLOOR_POLICY_LOSS_SHARE: float = 0.10
+CBO_FLOOR_POLICY_LOSS_PHRASE: str = (
+    f"about {100 * CBO_FLOOR_POLICY_LOSS_SHARE:.0f}% of policies (the source says "
+    f"\"about\"; it is not a measured decimal)")
+
+# Universe shares. The two are close but distinct and come from different pages:
+# Box 3 (p. 20) states that the ratio analysis covers primary single-family
+# residences, 57% of residential policies; p. 19 gives 56% for the primary
+# single-family non-condominium group whose $450 median premium is quoted.
+CBO_UNIVERSE_SHARE_BOX3: float = 0.57
+CBO_UNIVERSE_SHARE_PRIMARY_SF_NONCONDO: float = 0.56
+CBO_UNIVERSE_SHARE_NONPRIMARY_EXCLUDED: float = 0.19
+
+CBO_UNIVERSE_DESCRIPTION: str = (
+    f"primary single-family residences, {100 * CBO_UNIVERSE_SHARE_BOX3:.0f}% of "
+    f"residential policies. Nonprimary residences "
+    f"({100 * CBO_UNIVERSE_SHARE_NONPRIMARY_EXCLUDED:.0f}% of residential "
+    f"policies) are excluded, and multifamily buildings are excluded because the "
+    f"data carry no primary-residence information per unit. "
+    f"{CBO_N_POLICIES:,} policies, snapshot {CBO_DATA_SNAPSHOT}")
+
+CBO_SAMPLE_CONSTRUCTION: str = (
+    f"tracts with at least {CBO_FLOOR_MIN_POLICIES} policies in the universe are "
+    f"retained: {CBO_N_TRACTS_ANY_POLICY:,} tracts have at least one policy and "
+    f"{CBO_N_TRACTS:,} survive the floor, which removes "
+    f"{CBO_FLOOR_POLICY_LOSS_PHRASE}")
+
+# --- Box 3: the income concept (p. 20) ---
+# This is the material correction to the comparability discussion. CBO's income
+# CONCEPT is the same one that underlies ACS B19013 and B25119; what differs is
+# the POPULATION the median is taken over. A limitation string that says the
+# income variable differs overstates the gap.
+CBO_INCOME_CONCEPT: str = (
+    "CBO defines household income as before-tax income consisting of earnings "
+    "and cash transfers, excluding in-kind benefits, citing Census Bureau, "
+    "American Community Survey and Puerto Rico Community Survey: 2015 Subject "
+    "Definitions, pp. 80-81. This is the same income concept that underlies ACS "
+    "tables B19013 and B25119, so the comparability gap is in the POPULATION, "
+    "not in the definition of income")
+
+# The denominator population, which IS a real gap and is not reproducible.
+CBO_INCOME_DENOMINATOR_POPULATION: str = (
+    "median income for households in single-family residences (p. 21, defined in "
+    "Box 3 on p. 20). The source describes this quantity as DERIVED rather than "
+    "taken from a published ACS table, from the 2010-2014 ACS vintage converted "
+    "to 2016 dollars, so it cannot be reproduced from a published table and this "
+    "project cannot construct the same denominator")
+
+# --- why the benchmark-aligned aggregation is EQUAL-weighted (Box 3, p. 20) ---
+# The earlier justification — "the benchmark is a tract-level construction with
+# no policy weighting recorded" — was imprecise. Box 3 DOES record a policy
+# weighting, but for a different quantity. It describes two distinct uses of
+# tract-level median income:
+#
+#   FIRST USE, income comparison. To compare the income of NFIP households with
+#   that of all US households in single-family homes, CBO used weighted averages
+#   — policy-share weights for the NFIP figure, single-family-residence-share
+#   weights for the population figure.
+#
+#   SECOND USE, the burden ratio. To compare income with premiums, CBO computed,
+#   FOR EACH TRACT, the ratio of the median premium to the median income. No
+#   weighting is stated for this computation.
+#
+# The 0.8% headline comes from the second use. Equal weighting therefore remains
+# the benchmark-aligned choice, but for the stated reason rather than for the
+# absence of any documented weighting.
+CBO_AGGREGATION_JUSTIFICATION: str = (
+    "Policy weighting is documented in CBO Box 3 (p. 20) for the income "
+    "comparison, but not for the premium-to-income ratio, which is described as "
+    "computed per tract. The equal-weighted median across retained tracts is "
+    "therefore the benchmark-aligned aggregation")
+
+# --- p. 2: three statements from the report summary ---
+# Used by the H1 conclusion (Task 9) and the income-weighting replication
+# diagnostic (Task 8). Quoted as characterisations, never as computed values.
+CBO_QUALITATIVE_SUMMARY: str = (
+    "premiums for primary single-family homes generally amount to less than "
+    "1 percent of household income")
+# The numeric value inside that sentence, so a report can state WHERE each
+# quantity falls relative to it instead of asserting that both do.
+#
+# IT IS A CHARACTERISATION OF CBO'S OWN RESULT, NOT A THRESHOLD. It says how CBO
+# summarised what it measured. It is not an affordability standard, nothing in
+# this project may test against it, and no verdict reads it — h1_overall_verdict
+# takes CBO_BENCHMARK and nothing else. It exists so that a reader who knows the
+# source is told, rather than left to work out, how this project's estimate sits
+# against CBO's own summary of its result.
+CBO_QUALITATIVE_SUMMARY_VALUE: float = 0.01
+CBO_QUALITATIVE_SUMMARY_IS_NORMATIVE: bool = False
+
+
+def qualitative_summary_position(value: float,
+                                 reference: float = CBO_QUALITATIVE_SUMMARY_VALUE) -> str:
+    """Where *value* falls relative to CBO's "less than 1 percent" summary.
+
+    Returns "inside", "above" or "at". MEASURED, never asserted: the first
+    version of this comparison was a fixed sentence claiming that both the
+    project estimate and the benchmark fell inside the characterisation, written
+    when the project estimate was assumed to be below 1%. It was not — the
+    measured 2024 equal-weighted median is above one percent — so the sentence
+    would have shipped a false statement into a thesis-facing table. A generated
+    string may state a relation only if it computed it.
+    """
+    if not np.isfinite(value):
+        return "not measurable"
+    if value < reference:
+        return "inside"
+    if value > reference:
+        return "above"
+    return "at"
+CBO_INCOME_WEIGHTING_FINDING: str = (
+    "on average, NFIP policyholders live in census tracts whose median income is "
+    "somewhat higher than median income averaged across all tracts")
+CBO_NO_HOUSEHOLD_LEVEL_DATA: str = (
+    "CBO lacked the data to compare premiums with income for each individual "
+    "NFIP household, so its ratios are tract-level throughout")
+# Central two thirds of premium PAYMENTS, all residential policies (p. 2). A
+# range of dollar payments, NOT of ratios — kept apart from CBO_BENCHMARK_BAND
+# for that reason.
+CBO_PREMIUM_PAYMENT_BAND: tuple[float, float] = (420.0, 1330.0)
+
+# --- what is NOT documented in the source, and may never be claimed ---
+# Only the HFIAA surcharge is demonstrably inside CBO's premium measure, on the
+# evidence of p. 2 and the $225-of-$290 fee attribution on p. 19. Whether the
+# federal policy fee and the reserve fund assessment are included is not stated
+# anywhere in the report. This project's policyCost includes all three, so the
+# alignment is PARTIAL and must be reported as partial.
+CBO_PREMIUM_COMPONENT_ALIGNMENT: str = (
+    "PARTIAL. The HFIAA surcharge is demonstrably included in CBO's premium "
+    "measure (p. 2; p. 19 attributes $225 of the $290 primary/nonprimary "
+    "difference to lower fees). Whether the federal policy fee and the reserve "
+    "fund assessment are included is NOT documented in the source. This "
+    "project's policyCost includes all three, so the components are partially, "
+    "not fully, aligned")
 
 # PUBLICATION YEAR vs DATA YEAR — two different things that a single
 # "benchmark_year" column used to conflate.
@@ -763,18 +983,30 @@ def county_block_bootstrap(
     return np.asarray(out, dtype=float)
 
 
-# BLS CPI-U annual averages (Series CUUR0000SA0, All Urban Consumers, All Items,
-# 1982-84=100). Source: U.S. Bureau of Labor Statistics, https://www.bls.gov/cpi/data.htm
-# (accessed 2026-06-25). [*] verify and extend when analysis years change.
+# THE CPI-U VALUES ARE NOT HERE ANY MORE.
 #
-# THE canonical copy. 09 held it and 09b needed it for ROB1b's vintage
-# comparison; two copies of a deflator are two things that can drift, and a
-# robustness check deflating differently from the analysis it checks would
-# report the difference as a finding.
-CPI_U: dict[int, float] = {2023: 304.702, 2024: 313.689}
+# They used to be a hardcoded dict, {2023: 304.702, 2024: 313.689}, with a source
+# comment pointing at https://www.bls.gov/cpi/data.htm — which is the BLS landing
+# page, not the page the values came from, and named no series, no geography and
+# no seasonal-adjustment status. A deflator whose provenance a reader cannot check
+# is not a citable input.
+#
+# They now live in data/reference/cpi_u_reference.csv, version-controlled beside
+# the ACS reference incomes and with the same fields: series ID, basis, geography,
+# seasonal adjustment, source, source URL and retrieval date. core_io.load_cpi_u()
+# reads and validates that file, and every manifest that deflates records its
+# SHA-256, so a run states which deflator it used and a reader can verify it.
+#
+# deflate_to() stays here and stays PURE: it takes the table rather than reaching
+# for a global, so this module still reads no file when imported.
 
 
-def deflate_to(value: float, from_year: int, to_year: int) -> float:
+def deflate_to(
+    value: float,
+    from_year: int,
+    to_year: int,
+    cpi_u: "dict[int, float]",
+) -> float:
     """*value*, expressed in *from_year* dollars, restated in *to_year* dollars.
 
     Needed because ACS 5-year estimates are published in the dollars of their
@@ -782,10 +1014,14 @@ def deflate_to(value: float, from_year: int, to_year: int) -> float:
     2020-2024 vintage in 2024 dollars. Comparing a premium-to-income ratio
     across vintages without restating the denominator would attribute pure price
     inflation to the change of vintage.
+
+    *cpi_u* is {year: index value}, as returned by core_io.load_cpi_u(). It is a
+    PARAMETER rather than a module global so that this function reads no file and
+    so that a caller cannot deflate with a table it never validated.
     """
-    if from_year not in CPI_U or to_year not in CPI_U:
+    if from_year not in cpi_u or to_year not in cpi_u:
         return float("nan")
-    return float(value) * CPI_U[to_year] / CPI_U[from_year]
+    return float(value) * cpi_u[to_year] / cpi_u[from_year]
 
 
 def spearman_rho(x: np.ndarray, y: np.ndarray) -> float:

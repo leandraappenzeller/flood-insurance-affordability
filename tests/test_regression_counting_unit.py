@@ -110,6 +110,11 @@ INPUT_FILES: tuple[str, ...] = (
     "data/raw/acs_B25119_2024.parquet",
     "data/raw/tab20_tract20_tract10_natl.txt",
     "data/reference/acs_income_reference.csv",
+    # The CPI-U annual averages. 09 and 09b read them through
+    # core_io.load_cpi_u() and refuse to start without them: the deflator is a
+    # version-controlled reference table, not a hardcoded dict, and there is
+    # deliberately no fallback. A reproduction run needs the same table.
+    "data/reference/cpi_u_reference.csv",
 )
 
 # The artefacts frozen by tests/baseline/ (see its README).
@@ -192,6 +197,57 @@ ADDED_COLUMNS: dict[str, frozenset[str]] = {
                    "ci_level", "bootstrap_unit", "bootstrap_draws", "valid_draws",
                    "seed", "shared_resample"}),
 }
+
+# The columns the CBO SOURCE CORRECTIONS of 2026-07-28 add. All of them are
+# either transcriptions of a published CBO fact, an arithmetic comparison
+# against one, or a statement about which comparisons are permitted. None is a
+# new measurement of this project's sample under either counting unit, and none
+# is read by any frozen column.
+_CBO_ADDED_COLUMNS: dict[str, frozenset[str]] = {
+    "tables/sq1/primary/03_benchmark_comparison_2024.csv": frozenset({
+        # the premium comparison (CBO 2017, p. 19), nominal and real, two dates
+        "cbo_premium_benchmark_usd", "cbo_premium_benchmark_universe",
+        "cbo_premium_benchmark_data_date", "cbo_premium_benchmark_source",
+        "cbo_premium_benchmark_real_usd",
+        "premium_deflator", "premium_deflator_source", "premium_deflator_series_id",
+        "premium_deflator_from_year", "premium_deflator_to_year",
+        "cpi_u_benchmark_year", "cpi_u_analysis_year",
+        "project_median_premium_primary_snapshot_usd",
+        "project_median_premium_primary_snapshot_date",
+        "project_median_premium_cbo_aligned_usd",
+        "project_median_premium_cbo_aligned_date",
+        "premium_comparison_aligned_snapshot",
+        "premium_comparison_aligned_available",
+        "premium_comparison_aligned_unavailable_reason",
+        "premium_difference_nominal_percent_primary_snapshot",
+        "premium_difference_real_percent_primary_snapshot",
+        "premium_difference_nominal_percent_cbo_aligned",
+        "premium_difference_real_percent_cbo_aligned",
+        "premium_comparison_limitations", "premium_comparison_snapshot_note",
+        # the coverage comparison (CBO 2017, p. 19), nominal only
+        "cbo_coverage_benchmark_usd", "cbo_coverage_benchmark_source",
+        "project_median_total_coverage_usd", "coverage_difference_nominal_percent",
+        "coverage_comparison_deflated", "coverage_comparison_deflation_reason",
+        "coverage_comparison_limitations",
+        # why the aggregation is equal-weighted, from Box 3 rather than silence
+        "project_aggregation_justification",
+    }),
+    "tables/sq1/primary/04_h1_summary_2024.csv": frozenset({
+        "benchmark_qualitative_characterisation",
+        "benchmark_qualitative_characterisation_source",
+        "benchmark_qualitative_characterisation_value",
+        "benchmark_qualitative_characterisation_is_normative",
+        "estimate_vs_qualitative_characterisation",
+        "benchmark_vs_qualitative_characterisation",
+        "ci_spans_qualitative_characterisation",
+    }),
+    "tables/sq1/primary/07_burden_band_comparison_2024.csv": frozenset({
+        "reference_band_share_unit", "comparable_to_reference",
+        "non_comparability_reason",
+    }),
+}
+for _rel, _cols in _CBO_ADDED_COLUMNS.items():
+    ADDED_COLUMNS[_rel] = ADDED_COLUMNS.get(_rel, frozenset()) | _cols
 
 # Tables that gained ROWS after the freeze. The frozen rows must still be
 # reproduced exactly; the added ones are identified by a column value and
@@ -303,11 +359,37 @@ def to_frozen_attrition_schema(df: pd.DataFrame) -> pd.DataFrame:
 # exactly, integers and floats alike.
 CORRECTED_LITERATURE_CONSTANTS: dict[str, frozenset[str]] = {
     "tables/sq1/primary/03_benchmark_comparison_2024.csv":
-        frozenset({"benchmark_year", "benchmark_source", "conclusion"}),
+        frozenset({"benchmark_year", "benchmark_source", "conclusion",
+                   # 2026-07-28: claimed CBO's coverage distribution was not
+                   # held in this repository and could not be compared. The
+                   # source has been read and the comparison is now reported.
+                   "coverage_context"}),
     "tables/sq1/primary/04_h1_summary_2024.csv":
-        frozenset({"thesis_ready_conclusion"}),
+        frozenset({"thesis_ready_conclusion",
+                   # 2026-07-28: said benchmark comparability was not verified
+                   # against the source. It has been.
+                   "main_limitation"}),
     "tables/sq1/primary/07_burden_band_comparison_2024.csv":
-        frozenset({"reference_band_source"}),
+        frozenset({"reference_band_source",
+                   # 2026-07-28: described CBO's reference share as a share of
+                   # HOUSEHOLDS. The source says two thirds of the RATIOS, i.e.
+                   # of tracts (p. 18).
+                   "conclusion", "table_note"}),
+}
+
+# A comparison the corrections WITHDREW, rather than a value they changed.
+#
+# This needs its own category, and a stricter check than an exemption, because
+# it touches a FLOAT column and the rule above is that no numeric column is ever
+# merely skipped. CBO's reference share counts tracts (p. 18), so a share of
+# POLICIES may not be differenced against it: table 07's policy-weighted row now
+# carries NA there instead of a number. The check is therefore not "ignore this
+# column" but "this column must be absent exactly where the estimands do not
+# match, and reproduce the frozen value everywhere else".
+WITHDRAWN_COMPARISONS: dict[str, tuple[str, str, object]] = {
+    # rel -> (column withheld, column deciding it, value meaning "comparable")
+    "tables/sq1/primary/07_burden_band_comparison_2024.csv":
+        ("share_difference_percentage_points", "comparable_to_reference", True),
 }
 
 # Float comparison for TEST 1. The pipeline is deterministic and the bootstrap is
@@ -768,12 +850,32 @@ class TestWindowModeReproducesBaseline:
             # Compare through the inverse of the restructure, so every frozen
             # number still has to be reproduced exactly.
             actual = to_frozen_attrition_schema(actual)
+        withheld: frozenset[str] = frozenset()
+        if rel in WITHDRAWN_COMPARISONS:
+            col, decided_by, comparable_value = WITHDRAWN_COMPARISONS[rel]
+            withheld = frozenset({col})
+            # Asserted, not skipped: NA exactly where the estimands do not match,
+            # and the frozen value reproduced exactly everywhere else.
+            for i, is_comparable in enumerate(actual[decided_by]):
+                value = actual[col].iloc[i]
+                if bool(is_comparable) == bool(comparable_value):
+                    assert float(value) == pytest.approx(
+                        float(expected[col].iloc[i]), rel=FLOAT_RTOL), (
+                        f"[{rel}.{col}] row {i} is comparable to the reference and "
+                        f"must reproduce the frozen value")
+                else:
+                    assert pd.isna(value), (
+                        f"[{rel}.{col}] row {i} is NOT comparable to the reference "
+                        f"(a share of policies against CBO's share of tracts) and "
+                        f"must be NA, not {value!r}")
+
         assert_frames_identical(
             expected, actual, rel,
             allow_extra_columns=ADDED_COLUMNS.get(rel, frozenset()),
             regenerated_text_columns=(
                 REGENERATED_TEXT.get(rel, frozenset())
-                | CORRECTED_LITERATURE_CONSTANTS.get(rel, frozenset())))
+                | CORRECTED_LITERATURE_CONSTANTS.get(rel, frozenset())
+                | withheld))
 
     def test_corrected_benchmark_constants_are_the_core_constants(
             self, window_run: str) -> None:
@@ -792,8 +894,24 @@ class TestWindowModeReproducesBaseline:
             "benchmark_year must be the DATA year (2016), not the publication year")
         assert str(row["benchmark_data_date"]) == core.CBO_BENCHMARK_DATA_DATE
         assert int(row["benchmark_publication_year"]) == core.CBO_BENCHMARK_PUBLICATION_YEAR
-        assert "pp. 19-21" in str(row["benchmark_source"]), (
-            "the source must cite the page range, not a single page")
+        # PER-FACT PAGE, NOT A RANGE (changed 2026-07-28). The rule used to be
+        # the opposite: cite "pp. 19-21" and claim no per-fact page, because
+        # which printed page carried which figure had not been verified. The
+        # author has since read the source and recorded the page for each fact,
+        # so the range is no longer the most precise honest citation — and a
+        # source string that still carried it would be hiding a known page
+        # behind an unknown one.
+        source = str(row["benchmark_source"])
+        assert source == core.CBO_SOURCE_MEDIAN, (
+            "benchmark_source must be sq1_core's per-fact source string for the "
+            "median, so the exemption stays anchored to a constant")
+        assert "p. 18" in source, (
+            "the CBO median is on p. 18; the source string must say so")
+        assert "pp. 19-21" not in source, (
+            "the page RANGE is superseded. It was the honest citation only while "
+            "the per-fact pages were unverified; they are now recorded, and "
+            "reintroducing the range would hide a known page behind an unknown "
+            "one. See docs/decisions_sq1.md, D5.")
         # The value itself is NOT exempt and must be unchanged.
         assert float(row["benchmark_value"]) == core.CBO_BENCHMARK
 

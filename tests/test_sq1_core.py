@@ -1053,9 +1053,24 @@ class TestPrimaryOutputContract:
             float(b["sample_median_building_coverage"])
         for col in ("share_policies_at_building_limit", "share_policies_with_contents"):
             assert 0.0 <= float(b[col]) <= 1.0
-        # The text must not claim CBO's coverage profile was matched: it is not
-        # held in this repository, so the comparability limit has to be stated.
-        assert "could not be compared" in str(b["coverage_context"]).lower()
+        # The text used to have to say CBO's coverage profile "could not be
+        # compared", because the source was not held in this repository. It is
+        # held and has been read, so the comparison IS reported and the check
+        # becomes the opposite one: the context must name CBO's figure and point
+        # at the columns that carry the comparison, rather than deny it.
+        context = str(b["coverage_context"]).lower()
+        assert "could not be compared" not in context, (
+            "coverage_context still says CBO's coverage distribution could not be "
+            "compared. The source has been read and the comparison is reported in "
+            "this table's coverage columns.")
+        assert "coverage columns of this table" in context
+        for col in ("cbo_coverage_benchmark_usd", "project_median_total_coverage_usd",
+                    "coverage_difference_nominal_percent",
+                    "coverage_comparison_limitations"):
+            assert col in b.index, f"03_benchmark_comparison is missing {col}"
+        # NOMINAL ONLY, and the table must say so: the statutory building limit is
+        # a nominal cap that has never been indexed.
+        assert bool(b["coverage_comparison_deflated"]) is False
 
     def test_the_coverage_figures_match_the_context_table_for_the_same_year(self):
         """Tables 03 and 05 read the same policy-level query; if they disagree,
@@ -1104,6 +1119,42 @@ class TestPrimaryOutputContract:
             assert float(r["central_band_low"]) == pytest.approx(lo, rel=1e-9)
             assert float(r["central_band_high"]) == pytest.approx(hi, rel=1e-9)
 
+    def test_only_the_equal_weighted_row_is_compared_to_the_reference_share(self):
+        """CBO's reference share counts TRACTS, so only the equal-weighted row is
+        the same estimand. This guards the correction of 2026-07-28, when the
+        project described that share as a share of households."""
+        d = pd.read_csv(os.path.join(PRIMARY_DIR, "07_burden_band_comparison_2024.csv"))
+        assert (d["reference_band_share_unit"] == "tracts").all(), (
+            "the reference share's unit must be recorded in the table as tracts")
+        comparable = d[d["comparable_to_reference"].astype(bool)]
+        assert set(comparable["weighting"]) == {core.WEIGHT_EQUAL}, (
+            "exactly the equal-weighted row may be compared to CBO's share of tracts")
+        # The central interval is a property of THIS project's distribution and
+        # stays meaningful under both weightings; the restriction is on the share
+        # comparison alone.
+        for col in ("central_band_low", "central_band_high"):
+            assert d[col].notna().all(), (
+                f"{col} must be reported under both weightings")
+
+    def test_no_output_calls_the_reference_share_a_share_of_households(self):
+        """The factual error this correction fixed, asserted against every text
+        column of the table rather than against the one string that carried it."""
+        d = pd.read_csv(os.path.join(PRIMARY_DIR, "07_burden_band_comparison_2024.csv"))
+        for col in d.columns:
+            if d[col].dtype != object:
+                continue
+            for value in d[col].dropna().astype(str):
+                low = value.lower()
+                if "household" not in low:
+                    continue
+                # "of household income" is the DENOMINATOR and is correct; what
+                # may never appear is a share OF households.
+                for phrase in ("of households", "% of households",
+                               "share of households", "two thirds of households"):
+                    assert phrase not in low, (
+                        f"07_burden_band_comparison.{col} describes the reference "
+                        f"share as a share of households: {value!r}")
+
     def test_the_band_metrics_match_the_core_computation(self):
         d = pd.read_csv(os.path.join(PRIMARY_DIR, "07_burden_band_comparison_2024.csv"))
         for _, r in d.iterrows():
@@ -1112,9 +1163,24 @@ class TestPrimaryOutputContract:
                 float(r["reference_band_low"]), float(r["reference_band_high"]))
             for key, value in m.items():
                 assert float(r[key]) == pytest.approx(value), f"{key} disagrees with core"
-            assert float(r["share_difference_percentage_points"]) == pytest.approx(
-                100.0 * (float(r["share_inside_reference_band"])
-                         - float(r["reference_band_share"])))
+            # THE ESTIMAND RESTRICTION. CBO's reference share counts TRACTS
+            # (p. 18: the central two thirds of the RATIOS, one ratio per tract),
+            # so only the equal-weighted row may be differenced against it. The
+            # policy-weighted row measures a share of policies; its difference is
+            # withheld as NA rather than computed, and a number reappearing there
+            # is the regression this asserts against.
+            if bool(r["comparable_to_reference"]):
+                assert float(r["share_difference_percentage_points"]) == pytest.approx(
+                    100.0 * (float(r["share_inside_reference_band"])
+                             - float(r["reference_band_share"])))
+                # Empty on a comparable row. An empty CSV cell round-trips as
+                # NaN, so both spellings of "nothing to say" are accepted.
+                assert pd.isna(r["non_comparability_reason"]) or                     not str(r["non_comparability_reason"]).strip()
+            else:
+                assert pd.isna(r["share_difference_percentage_points"]), (
+                    "a share of policies was differenced against CBO's share of "
+                    "tracts; the two are different estimands")
+                assert "not comparable" in str(r["non_comparability_reason"]).lower()
 
     def test_the_band_intervals_bracket_their_point_estimates(self):
         d = pd.read_csv(os.path.join(PRIMARY_DIR, "07_burden_band_comparison_2024.csv"))
