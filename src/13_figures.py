@@ -12,7 +12,7 @@ INPUT:  data/processed/nfip_sfh_analysis.parquet  (03_nfip_filters_applied.py)
         data/raw/NRI_Table_CensusTracts.csv          (FEMA NRI flood EAL)
         data/raw/geojson-counties-fips.json          (county polygons, keyed by FIPS)
         data/raw/us-states.geojson                    (state outlines)
-        data/processed/fiar_response_gradient.csv    (09_SQ1_B19013.py dose-response)
+        data/processed/fiar_response_gradient.csv    (09c_FIAR_response_link.py dose-response)
 OUTPUT: output/figures/*.png  (plus .pdf for the fiar_response_* dose-response figures)
 
 Figures:
@@ -123,7 +123,7 @@ Figures:
   expected annual loss (county = sum of tract EALs), logarithmic blue scale;
   each windowed to its own state's county polygons.
   fiar_response_{outcome}_{def} â€” FIAR x coverage-response dose-response gradient
-  (moved from 09_SQ1_B19013.py Part 2): policy-weighted mean response (CER/CDI/DII)
+  (moved from 09_SQ1_national.py Part 2): policy-weighted mean response (CER/CDI/DII)
   per FIAR decile bin vs. the bin's median FIAR, with county-cluster bootstrap CI
   whiskers; one figure (PNG + PDF) per outcome x FIAR definition. Reads
   fiar_response_gradient.csv; skipped if that CSV is absent.
@@ -249,7 +249,7 @@ _NFIP_ANALYSIS_FILE = "nfip_sfh_analysis.parquet"
 # kept as separate constants rather than one "sq1 tables" path.
 _SQ1_PRIMARY_DIR    = os.path.join(BASE_DIR, "output", "tables", "sq1", "primary")
 _SQ1_ROBUSTNESS_DIR = os.path.join(BASE_DIR, "output", "tables", "sq1", "robustness")
-# Wide per-year percentile interface written by 09_SQ1_B19013.py; replaces the
+# Wide per-year percentile interface written by 09_SQ1_national.py; replaces the
 # former data/processed/fiar_national_percentiles.csv.
 _SQ1_PCT_CSV   = os.path.join(_SQ1_PRIMARY_DIR, "06_fiar_percentiles_by_year.csv")
 _SQ1_BENCH_CSV = os.path.join(_SQ1_PRIMARY_DIR, f"03_benchmark_comparison_{max(YEARS)}.csv")
@@ -261,7 +261,7 @@ def _require_sq1_primary(path: str) -> str:
     if not os.path.exists(path):
         raise FileNotFoundError(
             f"Missing canonical SQ1 primary table {path}. Run "
-            "`python src/09_SQ1_B19013.py` before the figure script.")
+            "`python src/09_SQ1_national.py` before the figure script.")
     return path
 
 # --- shared choropleth helpers (hoisted: used by the SQ3 flood-risk map AND the
@@ -1556,7 +1556,7 @@ _fiar_h1  = _df_h1.loc[_mask_h1, "FIAR_median"].to_numpy(dtype=float) * 100  # â
 _wts_h1   = _df_h1.loc[_mask_h1, "n_policies"].to_numpy(dtype=float)
 _wts_h1   = _wts_h1 / _wts_h1.sum()
 
-# Exact percentile values from the canonical SQ1 primary table (09_SQ1_B19013.py)
+# Exact percentile values from the canonical SQ1 primary table (09_SQ1_national.py)
 _pct_h1_csv = pd.read_csv(_require_sq1_primary(_SQ1_PCT_CSV))
 _pct_h1_row = _pct_h1_csv[_pct_h1_csv["year"] == _yr_h1].iloc[0]
 _p50_h1 = float(_pct_h1_row["P50"]) * 100   # e.g. 0.9157%
@@ -1757,7 +1757,7 @@ for _, _r in _bc_df.iterrows():
 _r05_csv = os.path.join(_SQ1_ROBUSTNESS_DIR, "r05_upper_tail_concentration.csv")
 if not os.path.exists(_r05_csv):
     print("  Skipped fiar_upper_tail_concentration figure: run "
-          "`python src/09b_SQ1_robustness_B19013.py` first (need r05_upper_tail_concentration.csv).")
+          "`python src/09b_SQ1_robustness.py` first (need r05_upper_tail_concentration.csv).")
 else:
     _r05 = pd.read_csv(_r05_csv)
     _ut_ratios = ["P90/P50", "P95/P50"]
@@ -5582,11 +5582,11 @@ print(f"  poverty vs. flood EAL: Pearson r(log) = {_r_pearson:+.3f}, Spearman rh
 # =============================================================
 # FIGURE: FIAR x coverage-response dose-response gradient
 # =============================================================
-# Moved from 09_SQ1_B19013.py (Part 2). One figure per (FIAR definition x
+# Moved from 09_SQ1_national.py (Part 2). One figure per (FIAR definition x
 # outcome): the policy-weighted mean response per FIAR decile bin (y, x100)
 # against the bin's policy-weighted median FIAR (x, in %), one line + 95%
 # county-cluster-bootstrap CI-whisker series per scope. Reads the gradient CSV
-# that 09 writes (compute_gradient); skipped with a notice if it is absent.
+# that 09c writes (compute_gradient); skipped with a notice if it is absent.
 _FIAR_RESPONSE_GRADIENT_CSV = os.path.join(BASE_DIR, PROCESSED_DATA_DIR, "fiar_response_gradient.csv")
 _FIAR_RESPONSE_LABELS = {
     "CER": "Coverage Erosion Rate",
@@ -5598,7 +5598,8 @@ _FIAR_RESPONSE_COLORS = {"NATIONAL": "#1f3b6f", "FL": "#c1440e", "AZ": "#2e7d32"
 
 if not os.path.exists(_FIAR_RESPONSE_GRADIENT_CSV):
     print(f"SKIPPED fiar_response gradient figures: "
-          f"{os.path.basename(_FIAR_RESPONSE_GRADIENT_CSV)} not found (run 09_SQ1_B19013.py first).")
+          f"{os.path.basename(_FIAR_RESPONSE_GRADIENT_CSV)} not found "
+          f"(run 09c_FIAR_response_link.py first).")
 else:
     _grad_all = pd.read_csv(_FIAR_RESPONSE_GRADIENT_CSV)
     _yr_lo, _yr_hi = min(YEARS), max(YEARS)
