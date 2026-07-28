@@ -40,6 +40,16 @@ answers three questions:
      were already cancelled on the snapshot date (M3 inside the snapshot).
      These "phantom" records are the reason a snapshot is not automatically
      clean: it inherits M3 whenever the termination date was never closed.
+  E  The coverage caps. E1: how many single-family policies carry contents
+     coverage above $100,000 BEFORE Filter 7 removes them, which decides
+     whether that cap is an external limit or an artefact of the filter.
+     E2: what the never-indexed $250,000 statutory building limit is worth
+     in real terms, from both ends.
+
+Part C additionally reports what the minimum-policy floor costs in POLICIES,
+not only in tracts, and sets the floor-25 row against the same quantity CBO
+reports for its own floor of 25 (Box 3, p. 20). That is a structural
+correspondence check, not a robustness check.
 
 READ-ONLY. This script writes nothing into data/, produces no analysis
 sample, and states no verdict on any hypothesis. It is a measurement of the
@@ -48,6 +58,10 @@ input data, and its numbers belong in the methods appendix.
 INPUT
 -----
   data/processed/nfip_sfh_analysis.parquet      (03_nfip_filters_applied.py)
+  data/processed/nfip_sfh_primary.parquet       (03's INPUT — part E measures
+                                                 the contents cap before Filter 7
+                                                 removes the records in question)
+  data/reference/cpi_u_reference.csv            (part E2's deflator)
 
 OUTPUT
 ------
@@ -55,6 +69,7 @@ OUTPUT
   output/tables/diagnostics/03b_counting_unit_B_cancellation.csv
   output/tables/diagnostics/03b_counting_unit_C_consequence.csv
   output/tables/diagnostics/03b_counting_unit_D_phantom_snapshot.csv
+  output/tables/diagnostics/03b_counting_unit_E_coverage_caps.csv
   output/tables/diagnostics/03b_counting_unit_schema.csv
 
 RUN
@@ -73,6 +88,27 @@ from config import YEARS, PROCESSED_DATA_DIR, MIN_POLICIES_PER_TRACT
 import duckdb
 import pandas as pd
 
+# The CBO Box 3 facts this diagnostic compares against. Imported rather than
+# restated: a source fact has one home (sq1_core), and a second copy here would
+# be a second thing to keep in step with the source.
+#
+# This is an SQ1 import from a stage numbered 03. It is deliberate and narrow:
+# what is taken is a set of published CONSTANTS with their page references, not
+# a benchmark comparison, a verdict or a FIAR definition — this file computes no
+# ratio and states no conclusion. The alternative was to retype four numbers CBO
+# printed, which is how the wrong page reference survived in this project for a
+# month.
+from core_io import CPI_U_REFERENCE_PATH, load_cpi_u             # noqa: E402
+from sq1_core import (                                          # noqa: E402
+    deflate_to,
+    CBO_FLOOR_MIN_POLICIES,
+    CBO_FLOOR_POLICY_LOSS_PHRASE,
+    CBO_FLOOR_POLICY_LOSS_SHARE,
+    CBO_N_TRACTS,
+    CBO_N_TRACTS_ANY_POLICY,
+    CBO_SOURCE_BOX3,
+)
+
 # =============================================================
 # CONSTANTS
 # =============================================================
@@ -89,6 +125,20 @@ SNAPSHOT_MONTH_DAYS: tuple[str, ...] = ("06-30", "08-31", "12-31")
 # that would be needed to reproduce CBO's tract set IF the window count is
 # inflated by a factor of two.
 FLOORS: tuple[int, ...] = (10, 25, 50)
+
+# Part E inputs. nfip_sfh_primary.parquet is the PRE-FILTER-7 file, i.e. the
+# input 03_nfip_filters_applied.py reads; measuring the contents cap on the
+# post-filter file would be circular, since Filter 7 is what removes the records
+# in question.
+NFIP_PREFILTER_FILENAME = "nfip_sfh_primary.parquet"
+# Filter 7's cap and the statutory building limit. Asserted against
+# 03_nfip_filters_applied.NFIP_MAX_CONTENTS_COVERAGE at run time (see main), so
+# the two cannot drift silently.
+NFIP_MAX_CONTENTS_COVERAGE: float = 100_000.0
+NFIP_BUILDING_COVERAGE_LIMIT: float = 250_000.0
+# 42 U.S.C. 4013: the $250,000 single-family building limit was set in 1994 and
+# has never been indexed.
+NFIP_BUILDING_LIMIT_SET_YEAR: int = 1994
 
 # FEMA cancellationVoidanceReasonCode groups (02_nfip_quality_check.py).
 # Cancel/rewrite codes describe a record that was replaced by another record
@@ -108,6 +158,35 @@ SNAPSHOT_SQL = ("policyEffectiveDate <= DATE '{d}' "
 # =============================================================
 # HELPERS
 # =============================================================
+
+def _assert_contents_cap_matches_filter_03(base_dir: str) -> None:
+    """Fail if this file's contents cap is not the one Filter 7 applies.
+
+    Part E asks whether Filter 7 creates the observed coverage maximum. That
+    question is only meaningful if the number measured here is the number 03
+    filters on, so the value is read out of 03's source rather than assumed. A
+    silent divergence would make the diagnostic answer a question nobody asked.
+    """
+    path = os.path.join(base_dir, "src", "03_nfip_filters_applied.py")
+    if not os.path.exists(path):
+        raise FileNotFoundError(
+            f"Missing {path}; part E cannot verify that its contents cap is the "
+            f"one Filter 7 applies.")
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            if line.startswith("NFIP_MAX_CONTENTS_COVERAGE"):
+                declared = float(line.split("=", 1)[1].split("#")[0].strip().replace("_", ""))
+                if declared != NFIP_MAX_CONTENTS_COVERAGE:
+                    raise ValueError(
+                        f"03_nfip_filters_applied.NFIP_MAX_CONTENTS_COVERAGE is "
+                        f"{declared:,.0f} but this file measures "
+                        f"{NFIP_MAX_CONTENTS_COVERAGE:,.0f}. Part E would report on a "
+                        f"cap the pipeline does not apply.")
+                return
+    raise ValueError(
+        "03_nfip_filters_applied.py declares no NFIP_MAX_CONTENTS_COVERAGE, so "
+        "part E cannot verify which contents cap Filter 7 applies.")
+
 
 def connect() -> duckdb.DuckDBPyConnection:
     """Same DuckDB settings as the rest of the pipeline."""
@@ -296,6 +375,22 @@ def part_c_consequence(
     definitions), so it isolates the definition and not the tract composition.
     Income is deliberately not joined here: this file measures the NFIP input
     only, and mixing in ACS would make it an analysis rather than a diagnostic.
+
+    THE FLOOR'S POLICY-SHARE LOSS, against CBO's own figure. A minimum-policy
+    floor drops tracts, and dropping tracts drops policies — but not in the same
+    proportion, because the tracts it drops are the small ones. CBO reports both
+    numbers for its own floor of 25 (Box 3, p. 20): the tract count falls from
+    58,435 to 13,800, a loss of 76%, while only about 10% of the policies leave.
+    This project had measured the tract counts and never the policy counts, so
+    there was no way to tell whether its floor behaved like CBO's on its own
+    data.
+
+    Reported here per year and per floor: the policies retained, the policies
+    lost relative to NO floor, and — on the floor-25 row — the same quantity set
+    beside CBO's ~10%. This is a STRUCTURAL CORRESPONDENCE CHECK, not a
+    robustness check: it asks whether the two floors do the same thing to their
+    respective data, not whether an estimate survives a different floor. No
+    conclusion is drawn in this file.
     """
     rows: list[dict[str, object]] = []
     for year in YEARS:
@@ -313,6 +408,20 @@ def part_c_consequence(
                 FROM read_parquet('{path}') WHERE {snap} GROUP BY 1;
         """)
 
+        # The denominators for the policy-share loss: every policy and every
+        # tract under each definition BEFORE any floor is applied. Measured once
+        # per year rather than per floor, because the floor cannot change them.
+        base = con.execute("""
+            SELECT (SELECT COALESCE(SUM(n), 0) FROM tract_window)   AS n_policies_window,
+                   (SELECT COALESCE(SUM(n), 0) FROM tract_snapshot) AS n_policies_snapshot,
+                   (SELECT COUNT(*) FROM tract_window)              AS n_tracts_window,
+                   (SELECT COUNT(*) FROM tract_snapshot)            AS n_tracts_snapshot
+        """).df().iloc[0]
+        n_pol_w_all = int(base["n_policies_window"])
+        n_pol_s_all = int(base["n_policies_snapshot"])
+        n_tr_w_all  = int(base["n_tracts_window"])
+        n_tr_s_all  = int(base["n_tracts_snapshot"])
+
         for floor in FLOORS:
             r = con.execute(f"""
                 WITH w AS (SELECT * FROM tract_window   WHERE n >= {floor}),
@@ -322,6 +431,8 @@ def part_c_consequence(
                 SELECT (SELECT COUNT(*) FROM w)                    AS n_tracts_window,
                        (SELECT COUNT(*) FROM s)                    AS n_tracts_snapshot,
                        (SELECT COUNT(*) FROM paired)               AS n_tracts_paired,
+                       (SELECT COALESCE(SUM(n), 0) FROM w)         AS n_policies_window,
+                       (SELECT COALESCE(SUM(n), 0) FROM s)         AS n_policies_snapshot,
                        (SELECT median(med_w) FROM paired)          AS ew_median_premium_window,
                        (SELECT median(med_s) FROM paired)          AS ew_median_premium_snapshot,
                        (SELECT median(med_s - med_w) FROM paired)  AS median_paired_difference,
@@ -331,13 +442,62 @@ def part_c_consequence(
 
             ew_w = float(r["ew_median_premium_window"])
             ew_s = float(r["ew_median_premium_snapshot"])
+
+            # Policy-share loss, per definition. Denominator is the no-floor
+            # count, so "lost" means lost TO THE FLOOR and not to the counting
+            # unit — the two are separated deliberately, because the window and
+            # the snapshot have different no-floor counts to begin with.
+            n_pol_w = int(r["n_policies_window"])
+            n_pol_s = int(r["n_policies_snapshot"])
+            share_pol_lost_w = (1.0 - n_pol_w / n_pol_w_all) if n_pol_w_all else float("nan")
+            share_pol_lost_s = (1.0 - n_pol_s / n_pol_s_all) if n_pol_s_all else float("nan")
+            share_tr_lost_s  = (1.0 - int(r["n_tracts_snapshot"]) / n_tr_s_all
+                                if n_tr_s_all else float("nan"))
+            share_tr_lost_w  = (1.0 - int(r["n_tracts_window"]) / n_tr_w_all
+                                if n_tr_w_all else float("nan"))
+
+            # The CBO correspondence, on the floor-25 row only. CBO's floor is
+            # 25 (Box 3, p. 20); comparing this project's floor-10 loss against
+            # it would compare two different floors.
+            is_cbo_floor = (floor == CBO_FLOOR_MIN_POLICIES)
             rows.append({
                 "year": year,
                 "policy_floor": floor,
                 "is_project_floor": floor == MIN_POLICIES_PER_TRACT,
+                "is_cbo_floor": is_cbo_floor,
                 "n_tracts_annual_window": int(r["n_tracts_window"]),
                 "n_tracts_snapshot_1231": int(r["n_tracts_snapshot"]),
                 "n_tracts_paired": int(r["n_tracts_paired"]),
+                # --- what the floor costs, in tracts and in policies ---
+                "n_tracts_no_floor_window": n_tr_w_all,
+                "n_tracts_no_floor_snapshot": n_tr_s_all,
+                "n_policies_no_floor_window": n_pol_w_all,
+                "n_policies_no_floor_snapshot": n_pol_s_all,
+                "n_policies_retained_window": n_pol_w,
+                "n_policies_retained_snapshot": n_pol_s,
+                "share_tracts_lost_to_floor_window": share_tr_lost_w,
+                "share_tracts_lost_to_floor_snapshot": share_tr_lost_s,
+                "share_policies_lost_to_floor_window": share_pol_lost_w,
+                "share_policies_lost_to_floor_snapshot": share_pol_lost_s,
+                # --- the CBO correspondence, floor-25 row only ---
+                "cbo_floor_policy_loss_share": (
+                    CBO_FLOOR_POLICY_LOSS_SHARE if is_cbo_floor else pd.NA),
+                "cbo_floor_tract_loss_share": (
+                    1.0 - CBO_N_TRACTS / CBO_N_TRACTS_ANY_POLICY
+                    if is_cbo_floor else pd.NA),
+                "policy_loss_difference_vs_cbo_pp": (
+                    100.0 * (share_pol_lost_s - CBO_FLOOR_POLICY_LOSS_SHARE)
+                    if is_cbo_floor else pd.NA),
+                "cbo_floor_source": CBO_SOURCE_BOX3 if is_cbo_floor else "",
+                "cbo_floor_note": (
+                    f"CBO applies a floor of {CBO_FLOOR_MIN_POLICIES} and reports "
+                    f"{CBO_N_TRACTS_ANY_POLICY:,} tracts with at least one policy "
+                    f"falling to {CBO_N_TRACTS:,}, while losing "
+                    f"{CBO_FLOOR_POLICY_LOSS_PHRASE}. This row measures the same two "
+                    f"quantities on this project's data at the same floor. It is a "
+                    f"structural correspondence check, not a robustness check, and "
+                    f"no conclusion is drawn here."
+                    if is_cbo_floor else ""),
                 "ew_median_of_tract_medians_window": ew_w,
                 "ew_median_of_tract_medians_snapshot": ew_s,
                 "relative_difference_percent": (
@@ -438,12 +598,129 @@ def part_d_phantom_snapshot(
     return pd.DataFrame(rows)
 
 
+
+# =============================================================
+# PART E — THE COVERAGE CAPS
+# =============================================================
+
+def part_e_coverage_caps(
+    con: duckdb.DuckDBPyConnection,
+    prefiltered_path: str,
+    cpi_u: dict[int, float],
+) -> pd.DataFrame:
+    """
+    Two questions about the coverage caps, one of which has to be answered
+    before the other can be reported.
+
+    E1 — IS THE $100,000 CONTENTS CAP STATUTORY, OR DOES FILTER 7 CREATE IT?
+
+    03_nfip_filters_applied.py Filter 7 drops records with
+    totalContentsInsuranceCoverage above $100,000. The retained sample's median
+    building+contents coverage is the sum of the two maxima, $250,000 + $100,000,
+    which means at least half the sample sits exactly on the joint maximum. That
+    is a strong statement about how censored the coverage distribution is — but
+    only if the $100,000 is a real external limit. If the raw data contain many
+    policies above it, the filter MANUFACTURES the maximum and the statement
+    describes the filter rather than the NFIP.
+
+    So it is measured, on the PRE-FILTER-7 input (nfip_sfh_primary.parquet):
+    how many single-family policies carry contents coverage above $100,000, and
+    what share of the file they are.
+
+    THIS FUNCTION DRAWS NO CONCLUSION. It reports the count and the share. Which
+    of the two readings holds — filter codifies an external limit, or filter
+    creates the observed maximum — and how the coverage statements must then be
+    qualified, is the author's to write.
+
+    E2 — REAL EROSION OF THE STATUTORY BUILDING LIMIT
+
+    The $250,000 single-family building limit dates from 1994 and has never been
+    indexed. Restated with the CPI-U annual averages: what the 1994 limit is
+    worth in analysis-year dollars, what the current limit is worth in 1994
+    dollars, and the percentage change.
+
+    CAVEAT, carried in the table: CPI-U is a CONSUMER price index, not a
+    reconstruction-cost index. Rebuilding costs have generally outpaced consumer
+    prices, so this is a conservative LOWER BOUND on the erosion measured in
+    rebuilding terms.
+    """
+    rows: list[dict[str, object]] = []
+
+    # --- E1: contents coverage above the cap, BEFORE Filter 7 --------------
+    r = con.execute(f"""
+        SELECT COUNT(*) AS n_total,
+               COUNT(*) FILTER (WHERE totalContentsInsuranceCoverage
+                                     > {NFIP_MAX_CONTENTS_COVERAGE})    AS n_above,
+               COUNT(*) FILTER (WHERE totalContentsInsuranceCoverage
+                                     IS NOT NULL)                       AS n_not_null,
+               max(totalContentsInsuranceCoverage)                      AS max_contents
+        FROM read_parquet('{prefiltered_path}')
+    """).df().iloc[0]
+    n_total = int(r["n_total"])
+    n_above = int(r["n_above"])
+    rows.append({
+        "question": "E1_contents_cap_statutory_or_filter_artefact",
+        "measured_on": os.path.basename(prefiltered_path),
+        "measured_before_filter": "Filter 7 (03_nfip_filters_applied.py)",
+        "cap_usd": float(NFIP_MAX_CONTENTS_COVERAGE),
+        "n_records_prefilter": n_total,
+        "n_records_with_contents_value": int(r["n_not_null"]),
+        "n_records_above_cap": n_above,
+        "share_records_above_cap": (n_above / n_total) if n_total else float("nan"),
+        "max_contents_coverage_prefilter_usd": float(r["max_contents"]),
+        "reading": (
+            "If essentially no records exceed the cap, Filter 7 codifies an "
+            "external limit and the retained sample's maximum is the NFIP's, not "
+            "the filter's. If many do, Filter 7 creates the observed maximum and "
+            "any statement about the share of policies at the joint maximum must "
+            "be qualified accordingly. This file reports the measurement and "
+            "draws neither conclusion."),
+        "caveat": "",
+    })
+
+    # --- E2: real erosion of the never-indexed building limit --------------
+    limit = float(NFIP_BUILDING_COVERAGE_LIMIT)
+    base_year = NFIP_BUILDING_LIMIT_SET_YEAR
+    caveat = (
+        "CPI-U is a CONSUMER price index, not a reconstruction-cost index. "
+        "Rebuilding costs have generally risen faster than consumer prices, so "
+        "this is a conservative LOWER BOUND on the erosion measured in "
+        "rebuilding terms.")
+    for year in YEARS:
+        # deflate_to() is the project's one deflator arithmetic, and it takes the
+        # validated table rather than reaching for a global.
+        limit_in_year_dollars = deflate_to(limit, base_year, year, cpi_u)
+        limit_in_base_dollars = deflate_to(limit, year, base_year, cpi_u)
+        rows.append({
+            "question": "E2_real_erosion_of_the_statutory_building_limit",
+            "measured_on": "statutory constant; no data read",
+            "cap_usd": limit,
+            "year": year,
+            "limit_set_year": base_year,
+            "limit_indexed_since": False,
+            "cpi_u_limit_set_year": cpi_u.get(base_year, float("nan")),
+            "cpi_u_analysis_year": cpi_u.get(year, float("nan")),
+            "limit_in_analysis_year_dollars": limit_in_year_dollars,
+            "limit_in_limit_set_year_dollars": limit_in_base_dollars,
+            "real_change_percent": (
+                100.0 * (limit_in_base_dollars / limit - 1.0) if limit else float("nan")),
+            "cpi_u_source": CPI_U_REFERENCE_PATH.replace(os.sep, "/"),
+            "reading": (
+                f"The ${limit:,.0f} single-family building limit was set in "
+                f"{base_year} and has never been indexed. The two figures state the "
+                f"same fact from both ends: what that limit would be worth in "
+                f"{year} dollars, and what it is worth in {base_year} dollars."),
+            "caveat": caveat,
+        })
+    return pd.DataFrame(rows)
+
+
 # =============================================================
 # REPORTING
 # =============================================================
 
 def report(df_a: pd.DataFrame, df_b: pd.DataFrame, df_c: pd.DataFrame,
-           df_d: pd.DataFrame) -> None:
+           df_d: pd.DataFrame, df_e: pd.DataFrame) -> None:
     print("=" * 74)
     print("03b - COUNTING UNIT DIAGNOSTIC (read-only)")
     print("=" * 74)
@@ -493,6 +770,26 @@ def report(df_a: pd.DataFrame, df_b: pd.DataFrame, df_c: pd.DataFrame,
     print("  Floor 25 is CBO's own floor; floor 50 is the floor that would")
     print("  reproduce CBO's tract set IF the window count is doubled.")
 
+    print("\n  What the floor costs, in tracts and in POLICIES (snapshot):")
+    print(f"\n  {'Year':<6}{'Floor':>7}{'Tracts lost':>13}{'Policies lost':>15}"
+          f"{'vs CBO ~10%':>13}")
+    for _, r in df_c.iterrows():
+        mark = "*" if bool(r["is_project_floor"]) else " "
+        vs_cbo = ("" if pd.isna(r["policy_loss_difference_vs_cbo_pp"])
+                  else f"{float(r['policy_loss_difference_vs_cbo_pp']):>+12.1f}")
+        print(f"  {int(r['year']):<6}{int(r['policy_floor']):>6}{mark}"
+              f"{100 * float(r['share_tracts_lost_to_floor_snapshot']):>12.1f}%"
+              f"{100 * float(r['share_policies_lost_to_floor_snapshot']):>14.1f}%"
+              f"{vs_cbo}")
+    print(f"\n  CBO's own floor of {CBO_FLOOR_MIN_POLICIES} takes "
+          f"{CBO_N_TRACTS_ANY_POLICY:,} tracts to {CBO_N_TRACTS:,} "
+          f"({100 * (1 - CBO_N_TRACTS / CBO_N_TRACTS_ANY_POLICY):.0f}% of tracts)")
+    print(f"  while losing {CBO_FLOOR_POLICY_LOSS_PHRASE} ({CBO_SOURCE_BOX3}).")
+    print("  'vs CBO' is percentage points, floor-25 rows only: comparing this")
+    print("  project's floor-10 loss against CBO's floor-25 figure would compare")
+    print("  two different floors. Structural correspondence, not robustness;")
+    print("  no conclusion is drawn here.")
+
     print("\nD. Phantom in-force records inside the snapshot")
     if "status" in df_d.columns:
         print(f"  SKIPPED: {df_d.iloc[0]['reason']}")
@@ -517,6 +814,33 @@ def report(df_a: pd.DataFrame, df_b: pd.DataFrame, df_c: pd.DataFrame,
 # MAIN
 # =============================================================
 
+    print("\nE. The coverage caps")
+    e1 = df_e[df_e["question"] == "E1_contents_cap_statutory_or_filter_artefact"]
+    if len(e1):
+        r = e1.iloc[0]
+        print(f"\n  E1  contents coverage above ${float(r['cap_usd']):,.0f}, "
+              f"BEFORE Filter 7 ({r['measured_on']}):")
+        print(f"      {int(r['n_records_above_cap']):,} of "
+              f"{int(r['n_records_prefilter']):,} records "
+              f"({100 * float(r['share_records_above_cap']):.4f}%); "
+              f"maximum observed ${float(r['max_contents_coverage_prefilter_usd']):,.0f}")
+        print(f"      {r['reading']}")
+
+    e2 = df_e[df_e["question"] == "E2_real_erosion_of_the_statutory_building_limit"]
+    if len(e2):
+        base = int(e2.iloc[0]["limit_set_year"])
+        print(f"\n  E2  the ${float(e2.iloc[0]['cap_usd']):,.0f} building limit, set in "
+              f"{base} and never indexed:")
+        print(f"\n      {'Year':<6}{'Limit in year $':>18}"
+              f"{'Limit in ' + str(base) + ' $':>18}{'Real change':>14}")
+        for _, r in e2.iterrows():
+            print(f"      {int(r['year']):<6}"
+                  f"{float(r['limit_in_analysis_year_dollars']):>18,.0f}"
+                  f"{float(r['limit_in_limit_set_year_dollars']):>18,.0f}"
+                  f"{float(r['real_change_percent']):>13.1f}%")
+        print(f"\n      {e2.iloc[0]['caveat']}")
+
+
 def main() -> None:
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     nfip_path = os.path.join(base_dir, PROCESSED_DATA_DIR, NFIP_FILENAME)
@@ -530,6 +854,25 @@ def main() -> None:
     # to be forward-slashed before it reaches SQL.
     sql_path = nfip_path.replace("\\", "/")
 
+    # Part E reads the PRE-Filter-7 file, because Filter 7 is the thing being
+    # measured. Absence is a hard failure rather than a skipped part: a coverage
+    # statement that silently loses its check is worse than no statement.
+    prefilter_path = os.path.join(base_dir, PROCESSED_DATA_DIR, NFIP_PREFILTER_FILENAME)
+    if not os.path.exists(prefilter_path):
+        raise FileNotFoundError(
+            f"Missing {prefilter_path}. Part E measures the contents cap BEFORE "
+            f"Filter 7, so it needs 03's input and not its output.")
+    sql_prefilter_path = prefilter_path.replace("\\", "/")
+
+    # The CPI-U annual averages, from the version-controlled reference table.
+    # 1994 is needed as well as the analysis years: part E restates the statutory
+    # building limit in the dollars of the year it was set.
+    cpi_u = load_cpi_u(base_dir, tuple(YEARS) + (NFIP_BUILDING_LIMIT_SET_YEAR,))
+
+    # The cap this file measures must be the cap 03 applies. Read from 03 rather
+    # than trusted, so the two cannot drift into measuring different things.
+    _assert_contents_cap_matches_filter_03(base_dir)
+
     con = connect()
     try:
         df_schema = describe_schema(con, sql_path)
@@ -538,6 +881,7 @@ def main() -> None:
         df_b = part_b_cancellation(con, sql_path, columns)
         df_c = part_c_consequence(con, sql_path)
         df_d = part_d_phantom_snapshot(con, sql_path, columns)
+        df_e = part_e_coverage_caps(con, sql_prefilter_path, cpi_u)
     finally:
         con.close()
 
@@ -547,11 +891,12 @@ def main() -> None:
         "03b_counting_unit_B_cancellation.csv": df_b,
         "03b_counting_unit_C_consequence.csv": df_c,
         "03b_counting_unit_D_phantom_snapshot.csv": df_d,
+        "03b_counting_unit_E_coverage_caps.csv": df_e,
     }
     for name, df in outputs.items():
         df.to_csv(os.path.join(out_dir, name), index=False)
 
-    report(df_a, df_b, df_c, df_d)
+    report(df_a, df_b, df_c, df_d, df_e)
     print("\nWritten:")
     for name in outputs:
         print(f"  {OUT_DIR.replace(os.sep, '/')}/{name}")
