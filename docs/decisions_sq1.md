@@ -188,24 +188,34 @@ non-zero exit. Measured end-to-end, `--force`:
 
 ---
 
+## Closed by the author after this pass
+
+**The minimum-policy floor (2026-07-28).** `MIN_POLICIES_PER_TRACT = 10` is the
+**primary** floor; **25 is robustness only** (ROB3,
+`09b_SQ1_robustness.ROB3_MIN_POLICIES = 25`). The benchmark-aligned floor of 25
+does not become the primary specification. This confirms what the code already
+does — no value changes — and matches section 5 of
+`docs/preregistration_sq1.md`. Wherever the floor is reported it must still be
+stated that, under the snapshot counting unit, a floor of 10 is a floor on
+policies *in force*, i.e. substantively stricter than the same nominal floor was
+under the window definition.
+
 ## Still outstanding — the author's to decide
 
 These are **not** decided by this pass. They live in
 `docs/preregistration_sq1.md`, which was deliberately not edited.
 
-1. **The minimum-policy floor.** Currently `MIN_POLICIES_PER_TRACT = 10`, with
-   ROB3 testing 25.
-2. **The primary income basis.** `B19013` is the default and the basis every
+1. **The primary income basis.** `B19013` is the default and the basis every
    downstream script reads; `09e` reports how far the two differ, and expresses no
    preference.
-3. **The reporting rule if H1 is not supported.** The verdict logic already
+2. **The reporting rule if H1 is not supported.** The verdict logic already
    distinguishes "not supported" from "contradicted"; what gets reported, and how,
    is not fixed.
 
 One further decision was opened by this pass and is recorded as
 `TODO(author decision)` in `09b_SQ1_robustness.run_rob7_income_precision`:
 
-4. **The CV threshold** above which a tract's income denominator is too
+3. **The CV threshold** above which a tract's income denominator is too
    imprecisely estimated to retain. Not pre-declared, so ROB7 reports the estimate
    as a function of the threshold over a declared grid and designates no row as
    the result.
