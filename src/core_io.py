@@ -130,10 +130,36 @@ def git_state(base_dir: str) -> dict[str, object]:
     commit = _run("rev-parse", "HEAD")
     status = _run("status", "--porcelain")
     branch = _run("rev-parse", "--abbrev-ref", "HEAD")
+
+    # Cleanliness is a question about the CODE, not about the artefacts. A stage
+    # that writes a result table would otherwise make the tree dirty for every
+    # stage after it, so the chain could never run without --allow-dirty, and
+    # every manifest of the run that produces the thesis numbers would record a
+    # dirty tree. UNTRACKED files under the artefact trees are therefore excluded
+    # — but only untracked ones, and only there: a modified or deleted tracked
+    # file still counts wherever it lives, and an untracked file anywhere else
+    # (a new source file, say) still counts.
+    ARTEFACT_TREES = ("output/", "data/")
+
+    def _is_artefact_noise(line: str) -> bool:
+        if not line.startswith("?? "):
+            return False
+        path = line[3:].strip().strip('"').replace("\\", "/")
+        return path.startswith(ARTEFACT_TREES)
+
+    dirty_lines: list[str] = []
+    if status is not None:
+        dirty_lines = [ln for ln in status.splitlines()
+                       if ln.strip() and not _is_artefact_noise(ln)]
+
     return {
         "commit": commit,
         "branch": branch,
-        "working_tree_dirty": None if status is None else bool(status.strip()),
+        "working_tree_dirty": None if status is None else bool(dirty_lines),
+        "dirty_entries": dirty_lines,
+        "untracked_artefacts_ignored": (
+            None if status is None
+            else len([ln for ln in status.splitlines() if _is_artefact_noise(ln)])),
     }
 
 
