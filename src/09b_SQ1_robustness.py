@@ -148,10 +148,13 @@ import numpy as np
 import pandas as pd
 import duckdb
 
-# --- numbered sibling modules are imported BY FILE PATH: "09_SQ1_core" and
-#     "07_ACSNFIPMatch" are not valid import identifiers. Both guard their
-#     module-level code, so this executes no analysis, prints nothing and
-#     writes nothing. ---
+# --- the shared SQ1 library is a NORMAL import: it carries no pipeline number,
+#     because a library has no position in the stage ordering. ---
+import sq1_core as core
+
+# --- 07_ACSNFIPMatch IS a numbered pipeline stage, so it keeps its position in
+#     the ordering and must still be imported BY FILE PATH ("07_ACSNFIPMatch" is
+#     not a valid import identifier). ---
 _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -164,7 +167,6 @@ def _load_sibling(filename: str, alias: str):
     return mod
 
 
-core   = _load_sibling("09_SQ1_core.py", "sq1_core")
 _MATCH = _load_sibling("07_ACSNFIPMatch.py", "_acsnfip_match")
 
 # =============================================================

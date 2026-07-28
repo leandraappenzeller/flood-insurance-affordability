@@ -137,20 +137,23 @@ from config import (
 import numpy as np
 import pandas as pd
 
+# The shared SQ1 library is a NORMAL import: it carries no pipeline number,
+# because a library has no position in the stage ordering.
+import sq1_core as core
+
 _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
 def _load_sibling(filename: str, alias: str):
-    """Import a numbered sibling module by file path. Both siblings guard their
-    module-level code, so this runs no analysis, prints nothing and writes
-    nothing."""
+    """Import a numbered sibling module by file path. 07 IS a numbered pipeline
+    stage and guards its module-level code, so this runs no analysis, prints
+    nothing and writes nothing."""
     spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC_DIR, filename))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)                                # type: ignore[union-attr]
     return mod
 
 
-core   = _load_sibling("09_SQ1_core.py", "sq1_core")
 _MATCH = _load_sibling("07_ACSNFIPMatch.py", "_acsnfip_match")
 
 # =============================================================

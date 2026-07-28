@@ -36,23 +36,11 @@ _SRC = os.path.join(_ROOT, "src")
 sys.path.insert(0, _ROOT)
 sys.path.insert(0, _SRC)
 
-# --- "09_SQ1_core" is not a valid import identifier, so the shipped module is
-#     loaded by file path. It is side-effect-free, so this runs nothing. ---
-import importlib.util as _importlib_util
-
+# --- the shared SQ1 library is a NORMAL import now that it carries no pipeline
+#     number. It is side-effect-free, so this runs nothing. ---
 _SRC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
 
-
-def _load_sibling(filename: str, alias: str):
-    """Import a numbered sibling module by file path."""
-    spec = _importlib_util.spec_from_file_location(
-        alias, os.path.join(_SRC_DIR, filename))
-    mod = _importlib_util.module_from_spec(spec)
-    spec.loader.exec_module(mod)                                # type: ignore[union-attr]
-    return mod
-
-
-core = _load_sibling("09_SQ1_core.py", "sq1_core")
+import sq1_core as core
 
 PRIMARY_DIR    = os.path.join(_ROOT, "output", "tables", "sq1", "primary")
 ROBUSTNESS_DIR = os.path.join(_ROOT, "output", "tables", "sq1", "robustness")
@@ -326,22 +314,21 @@ class TestIsolationFromUpstream:
                           "compute_fiar_ratios", "duckdb"):
             assert forbidden not in code, f"09d's code references {forbidden}"
 
-        # The file-path loader itself is no longer bannable: "09_SQ1_core" is not
-        # a valid import identifier, so every SQ1 script has to load the shared
-        # helper module this way. The invariant that actually matters is not
-        # "never use importlib" but "never load anything EXCEPT that helper" —
-        # the sample-rebuilding modules are 07 and 09b, and pulling either in is
-        # what would turn the appendix into a second pipeline. So the loader is
-        # allowed and its ARGUMENTS are pinned instead.
+        # The shared helper is now a plain "import sq1_core", so 09d needs no
+        # file-path loader at all and the mechanism is bannable again. The
+        # invariant that actually matters is "never load a sample-rebuilding
+        # module": those are 07 and 09b, and pulling either in is what would turn
+        # the appendix into a second pipeline. Both the loader and the modules it
+        # used to reach are therefore forbidden outright.
         loaded = [node.args[0].value
                   for node in ast.walk(ast.parse(code))
                   if isinstance(node, ast.Call)
                   and isinstance(node.func, ast.Name)
                   and node.func.id == "_load_sibling"
                   and node.args and isinstance(node.args[0], ast.Constant)]
-        assert loaded == ["09_SQ1_core.py"], (
-            f"09d loads sibling modules {loaded}; only the shared helper "
-            "09_SQ1_core.py is permitted")
+        assert loaded == [], (
+            f"09d loads sibling modules by file path {loaded}; it needs none — "
+            "the shared helper is a normal 'import sq1_core'")
         assert "r02_no_contents_coverage_subsample.csv" in code
         assert "r03_minimum_policy_floor.csv" in code
 

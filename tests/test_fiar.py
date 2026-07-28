@@ -38,23 +38,11 @@ from conftest import make_policy
 # so importing it here runs nothing and writes nothing).
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
-# --- "09_SQ1_core" is not a valid import identifier, so the shipped module is
-#     loaded by file path. It is side-effect-free, so this runs nothing. ---
-import importlib.util as _importlib_util
-
+# --- the shared SQ1 library is a NORMAL import now that it carries no pipeline
+#     number. It is side-effect-free, so this runs nothing. ---
 _SRC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
 
-
-def _load_sibling(filename: str, alias: str):
-    """Import a numbered sibling module by file path."""
-    spec = _importlib_util.spec_from_file_location(
-        alias, os.path.join(_SRC_DIR, filename))
-    mod = _importlib_util.module_from_spec(spec)
-    spec.loader.exec_module(mod)                                # type: ignore[union-attr]
-    return mod
-
-
-_core = _load_sibling("09_SQ1_core.py", "sq1_core")
+import sq1_core as _core
 
 
 # =============================================================

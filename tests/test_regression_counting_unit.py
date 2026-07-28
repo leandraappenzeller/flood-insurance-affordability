@@ -69,13 +69,13 @@ BASELINE_DIR = os.path.join(TESTS_DIR, "baseline")
 
 
 def _load_core():
-    """sq1_core, by file path ("09_SQ1_core" is not a valid import identifier).
-    Needed to anchor the exempted literature constants to their definitions."""
-    spec = importlib.util.spec_from_file_location(
-        "sq1_core_regression", os.path.join(SRC_DIR, "09_SQ1_core.py"))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)                                # type: ignore[union-attr]
-    return mod
+    """sq1_core, a normal import now that the shared library carries no pipeline
+    number. Needed to anchor the exempted literature constants to their
+    definitions."""
+    if SRC_DIR not in sys.path:
+        sys.path.insert(0, SRC_DIR)
+    import sq1_core
+    return sq1_core
 
 
 core = _load_core()

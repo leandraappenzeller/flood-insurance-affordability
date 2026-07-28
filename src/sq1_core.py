@@ -29,6 +29,28 @@ used by
   09e_income_basis_comparison.py  income-basis diagnostic
   tests/test_regression_counting_unit.py  (for the literature constants only)
 
+WHY THIS FILE CARRIES NO PIPELINE NUMBER
+----------------------------------------
+It was called 09_SQ1_core.py until 2026-07-28. The number was wrong twice over.
+
+A number in this project means a POSITION IN THE DATA-DEPENDENCY ORDER: 07 runs
+after 06 and before 09 because it consumes what 06 wrote. A shared library has no
+such position. It is not a stage, it produces no artefact, and it runs after
+nothing — so "09" claimed an ordering fact that does not exist and put a library
+in the same namespace as the stages that call it.
+
+The number also had a mechanical cost. "09_SQ1_core" is not a valid Python
+identifier, so every consumer had to reach this module through an importlib
+spec_from_file_location shim instead of an import statement. Across a 1,500-line
+module that defeats static analysis, type checking and editor navigation: nothing
+can follow a call back to its definition through a file-path load, so no checker
+ever verified that a caller and this file agreed about a signature. Five copies
+of that shim also existed, one per consumer.
+
+Consumers now write `import sq1_core as core`. 07_ACSNFIPMatch.py keeps both its
+number and the shim, and that is correct: it IS a numbered stage with a position
+in the ordering, and it is loaded by path precisely because of that number.
+
 IMPORT CONTRACT
 ---------------
 Importing this module MUST NOT print anything, read or write any file, run any

@@ -149,10 +149,21 @@ def _load_sibling(filename: str, alias: str):
 # only the module it is loaded from changed.
 _SQ1 = _load_sibling("09c_FIAR_response_link.py", "_sq1_response_link")
 
-# The weighted-quantile implementation is now the single canonical one in
-# sq1_core.py (a plain, side-effect-free module), shared by 09/09b/09c and here.
-# Equal tract weighting is the same function called with unit weights.
-_core = _load_sibling("09_SQ1_core.py", "sq1_core")
+# The weighted-quantile implementation is the single canonical one in sq1_core.py
+# (a plain, side-effect-free module), shared by 09/09b/09c and here. Equal tract
+# weighting is the same function called with unit weights.
+#
+# TODO(author decision): this is the ONE place where an SQ3 stage imports the SQ1
+# library, and it is the only symbol it takes from it (weighted_quantiles). The
+# layering rule states that only SQ1 stages import sq1_core, so this import
+# breaks it. Three ways out, none of which may be taken without the author:
+#   (a) leave it as-is and accept SQ3 -> SQ1 coupling for one pure function;
+#   (b) move weighted_quantiles into a neutral statistics module that both SQ1
+#       and SQ3 import — an extraction of a STATISTICAL helper, deliberately not
+#       done here because the brief that introduced core_io.py forbids it;
+#   (c) give SQ3 its own copy — rejected on sight: two copies of a weighted
+#       quantile are exactly the drift sq1_core.py was created to end.
+import sq1_core as _core
 policy_weighted_quantiles = _core.weighted_quantiles
 
 # 10_SQ2_indicators.py computes the national dynamic coverage-erosion indicators and writes

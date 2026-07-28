@@ -133,25 +133,10 @@ from config import (
 import numpy as np
 import pandas as pd
 
-# --- numbered sibling modules are imported BY FILE PATH: "09_SQ1_core" and
-#     "07_ACSNFIPMatch" are not valid import identifiers. Both guard their
-#     module-level code, so this executes no analysis, prints nothing and
-#     writes nothing. ---
-import importlib.util as _importlib_util
-
-_SRC_DIR = os.path.dirname(os.path.abspath(__file__))
-
-
-def _load_sibling(filename: str, alias: str):
-    """Import a numbered sibling module by file path."""
-    spec = _importlib_util.spec_from_file_location(
-        alias, os.path.join(_SRC_DIR, filename))
-    mod = _importlib_util.module_from_spec(spec)
-    spec.loader.exec_module(mod)                                # type: ignore[union-attr]
-    return mod
-
-
-core = _load_sibling("09_SQ1_core.py", "sq1_core")
+# --- the shared SQ1 library is a NORMAL import: it carries no pipeline number,
+#     because a library has no position in the stage ordering. This file imports
+#     no numbered stage, so it needs no file-path import shim at all. ---
+import sq1_core as core
 
 # =============================================================
 # CONSTANTS

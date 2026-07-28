@@ -37,23 +37,11 @@ _SRC = os.path.join(_ROOT, "src")
 sys.path.insert(0, _ROOT)
 sys.path.insert(0, _SRC)
 
-# --- "09_SQ1_core" is not a valid import identifier, so the shipped module is
-#     loaded by file path. It is side-effect-free, so this runs nothing. ---
-import importlib.util as _importlib_util
-
+# --- the shared SQ1 library is a NORMAL import now that it carries no pipeline
+#     number. It is side-effect-free, so this runs nothing. ---
 _SRC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
 
-
-def _load_sibling(filename: str, alias: str):
-    """Import a numbered sibling module by file path."""
-    spec = _importlib_util.spec_from_file_location(
-        alias, os.path.join(_SRC_DIR, filename))
-    mod = _importlib_util.module_from_spec(spec)
-    spec.loader.exec_module(mod)                                # type: ignore[union-attr]
-    return mod
-
-
-core = _load_sibling("09_SQ1_core.py", "sq1_core")
+import sq1_core as core
 
 PRIMARY_DIR = os.path.join(_ROOT, "output", "tables", "sq1", "primary")
 ROBUSTNESS_DIR = os.path.join(_ROOT, "output", "tables", "sq1", "robustness")
@@ -670,7 +658,7 @@ class TestLabelling:
                 f"unqualified 'building premium' near offset {m.start()}"
 
     def test_choi_is_never_described_as_an_exact_replication(self):
-        for filename in ("09_SQ1_core.py", "09_SQ1_national.py", "09b_SQ1_robustness.py"):
+        for filename in ("sq1_core.py", "09_SQ1_national.py", "09b_SQ1_robustness.py"):
             src = _source(filename).lower()
             for phrase in ("exact replication", "same aggregation as choi",
                            "replicates choi", "replication of choi"):
@@ -771,7 +759,7 @@ class TestHolmAndMultiplicity:
 # =============================================================
 
 class TestModuleHygiene:
-    @pytest.mark.parametrize("filename", ["09_SQ1_core.py", "09_SQ1_national.py",
+    @pytest.mark.parametrize("filename", ["sq1_core.py", "09_SQ1_national.py",
                                           "09b_SQ1_robustness.py", "09c_FIAR_response_link.py"])
     def test_importing_prints_nothing_and_writes_nothing(self, filename, tmp_path, capsys):
         before = set(os.listdir(os.path.join(_ROOT, "data", "processed")))
@@ -781,7 +769,7 @@ class TestModuleHygiene:
         after = set(os.listdir(os.path.join(_ROOT, "data", "processed")))
         assert before == after
 
-    @pytest.mark.parametrize("filename", ["09_SQ1_core.py", "09_SQ1_national.py",
+    @pytest.mark.parametrize("filename", ["sq1_core.py", "09_SQ1_national.py",
                                           "09b_SQ1_robustness.py", "09c_FIAR_response_link.py"])
     def test_main_is_guarded(self, filename):
         tree = ast.parse(_source(filename))
@@ -791,7 +779,7 @@ class TestModuleHygiene:
 
     def test_sq1_core_has_no_top_level_io(self):
         """sq1_core's import contract: no read, no write, no print at import."""
-        tree = ast.parse(_source("09_SQ1_core.py"))
+        tree = ast.parse(_source("sq1_core.py"))
         for node in tree.body:
             if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call):
                 assert getattr(node.value.func, "id", "") != "print"
@@ -809,13 +797,13 @@ class TestModuleHygiene:
         second and third time. The property the test protects is unchanged and is
         now checked directly — no robustness import, and the set of siblings
         loaded by path is PINNED, so 09b reaching 09 through that door still
-        fails. 09_SQ1_core.py joined that set when the shared helper module was
-        renamed: a leading digit makes "09_SQ1_core" an invalid import
-        identifier, so it has to come through the same door. Both entries are
-        upstream-or-shared; neither runs a robustness analysis."""
+        fails. The shared helper module briefly joined that set while it was
+        called 09_SQ1_core.py; renaming it to sq1_core.py made it a normal
+        import again, so 07_ACSNFIPMatch is once more the only file-path entry.
+        It is upstream, and runs no robustness analysis."""
         src = _source("09_SQ1_national.py")
         loaded = re.findall(r'_load_sibling\(\s*["\']([^"\']+)["\']', src)
-        assert sorted(loaded) == ["07_ACSNFIPMatch.py", "09_SQ1_core.py"], (
+        assert sorted(loaded) == ["07_ACSNFIPMatch.py"], (
             f"09 loads unexpected sibling module(s) by file path: {loaded}")
         tree = ast.parse(src)
         names = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
