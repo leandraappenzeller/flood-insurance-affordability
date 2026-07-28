@@ -75,6 +75,7 @@ import argparse
 # --- the shared SQ1 library is a NORMAL import: it carries no pipeline number,
 #     because a library has no position in the stage ordering. This file imports
 #     no numbered stage, so it needs no file-path import shim at all. ---
+import core_io
 import sq1_core as _core
 
 # The canonical weighted-quantile implementation, shared with 09 and 09b. Equal
@@ -766,7 +767,7 @@ def main(allow_dirty: bool = False) -> None:
 
     # A7: outputs that correspond to no commit cannot support a reproducibility
     # claim. Checked before any work is done.
-    _core.require_clean_working_tree(base_dir, allow_dirty, "09c_FIAR_response_link.py")
+    core_io.require_clean_working_tree(base_dir, allow_dirty, "09c_FIAR_response_link.py")
 
     print("Script started.")
     for year in (BASELINE_YEAR, OUTCOME_YEARS[1]):

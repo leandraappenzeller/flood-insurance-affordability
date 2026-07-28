@@ -17,8 +17,9 @@ This module is the SINGLE canonical definition of
   * the income-basis spec and output tree  (basis_spec, basis_paths,
                                              assert_frame_basis)
   * the CPI-U deflator                       (CPI_U, deflate_to)
-  * the provenance and dirty-tree guards     (provenance_block,
-                                             require_clean_working_tree)
+
+The provenance and dirty-tree machinery used to be here too. It is now in
+core_io.py — see the note at the foot of this file.
 
 used by
 
@@ -54,10 +55,9 @@ in the ordering, and it is loaded by path precisely because of that number.
 IMPORT CONTRACT
 ---------------
 Importing this module MUST NOT print anything, read or write any file, run any
-analysis, or mutate global state. Every function here is pure with respect to
-the filesystem and the console EXCEPT the three explicitly-named provenance
-helpers at the bottom (sha256_file, git_state, environment_info), which read
-files / query git only when CALLED, never at import.
+analysis, or mutate global state. Since the provenance helpers moved to
+core_io.py, EVERY function here is pure with respect to the filesystem and the
+console — there is no longer an exception to name.
 
 WHY A SEPARATE MODULE
 ---------------------
@@ -72,17 +72,15 @@ difference.
 
 from __future__ import annotations
 
-import hashlib
-import json
 import os
-import platform
-import subprocess
-import sys
 from collections.abc import Callable, Sequence
-from datetime import datetime, timezone
 
 import numpy as np
 import pandas as pd
+
+# hashlib, json, platform, subprocess, sys, datetime and timezone left this file
+# with the provenance helpers. They are imported by core_io.py, which is where
+# the code that needs them now lives.
 
 # =============================================================
 # LITERATURE BENCHMARK CONSTANTS
@@ -1338,192 +1336,14 @@ def rr2_year_description(audit: dict[str, object], threshold: float = 0.999) -> 
 
 
 # =============================================================
-# PROVENANCE HELPERS
+# PROVENANCE HELPERS — MOVED
 # =============================================================
-# These read files / query git WHEN CALLED. Importing this module calls none of
-# them, so the import contract at the top of the file is preserved.
-
-def sha256_file(path: str, chunk: int = 1 << 20) -> str:
-    """SHA-256 of a file, streamed so the multi-hundred-MB NFIP parquet does not
-    have to be held in memory."""
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for block in iter(lambda: fh.read(chunk), b""):
-            h.update(block)
-    return h.hexdigest()
-
-
-def project_relative(path: str, base_dir: str) -> str:
-    """Path relative to the project root, with forward slashes. Thesis-facing
-    outputs must never embed an absolute user path."""
-    try:
-        rel = os.path.relpath(os.path.abspath(path), os.path.abspath(base_dir))
-    except ValueError:                      # different drive on Windows
-        return os.path.basename(path)
-    return rel.replace(os.sep, "/")
-
-
-def git_state(base_dir: str) -> dict[str, object]:
-    """Current commit and working-tree cleanliness, for the run manifest.
-    Returns {'commit': None, ...} rather than raising when git is unavailable."""
-    def _run(*args: str) -> str | None:
-        try:
-            out = subprocess.run(
-                ["git", *args], cwd=base_dir, capture_output=True,
-                text=True, timeout=20, check=False)
-            return out.stdout.strip() if out.returncode == 0 else None
-        except (OSError, subprocess.SubprocessError):
-            return None
-
-    commit = _run("rev-parse", "HEAD")
-    status = _run("status", "--porcelain")
-    branch = _run("rev-parse", "--abbrev-ref", "HEAD")
-    return {
-        "commit": commit,
-        "branch": branch,
-        "working_tree_dirty": None if status is None else bool(status.strip()),
-    }
-
-
-ENVIRONMENT_FILES: tuple[str, ...] = ("environment.yml", "requirements.lock.txt")
-PROVENANCE_FILE: str = os.path.join("data", "provenance.json")
-
-
-def file_provenance(path: str, base_dir: str) -> dict[str, object]:
-    """Everything recordable about one input file WITHOUT reading its contents
-    twice: project-relative path, SHA-256, size and modification time.
-
-    Size and mtime are not redundant beside the digest. A digest says two files
-    are the same; a size and an mtime say WHICH file was on disk at run time, so
-    a reader chasing a changed digest can tell a re-downloaded input apart from a
-    re-derived one.
-    """
-    rel = project_relative(path, base_dir)
-    if not os.path.exists(path):
-        return {"path": rel, "status": "absent"}
-    st = os.stat(path)
-    return {
-        "path": rel,
-        "sha256": sha256_file(path),
-        "size_bytes": int(st.st_size),
-        "modified_utc": datetime.fromtimestamp(
-            st.st_mtime, tz=timezone.utc).isoformat(timespec="seconds"),
-        "status": "read",
-    }
-
-
-def provenance_block(input_paths: Sequence[str], base_dir: str) -> dict[str, object]:
-    """The `provenance` block every SQ1 manifest carries.
-
-    Three things, and the third is the honest one:
-
-      inputs       one record per input file ACTUALLY read by this run
-      environment  the pinned environment files and their digests, so a manifest
-                   identifies the package versions its numbers were produced with
-      upstream     data/provenance.json if it exists, embedded verbatim
-
-    UPSTREAM ACQUISITION FACTS ARE NOT RECORDED ANYWHERE YET. The OpenFEMA
-    download date and dataset version, the ACS API call date, and the Census
-    crosswalk file date are established by 00 and 04, neither of which writes
-    them down. This block says so explicitly rather than leaving the absence to
-    be inferred, because a provenance block that is silent about what it does not
-    know reads as though it knows everything.
-    """
-    env: list[dict[str, object]] = []
-    for name in ENVIRONMENT_FILES:
-        rec = file_provenance(os.path.join(base_dir, name), base_dir)
-        if rec.get("status") == "absent":
-            rec["note"] = ("not captured; run scripts/capture_environment.py so the "
-                           "manifest can identify the package versions used")
-        env.append(rec)
-
-    upstream_path = os.path.join(base_dir, PROVENANCE_FILE)
-    if os.path.exists(upstream_path):
-        with open(upstream_path, encoding="utf-8") as fh:
-            upstream: object = json.load(fh)
-    else:
-        upstream = {
-            "status": "absent",
-            "path": PROVENANCE_FILE.replace(os.sep, "/"),
-            "unrecorded_acquisition_facts": [
-                "the OpenFEMA NFIP download date and dataset version (established "
-                "by 00_nfip_data_load.py, not written down)",
-                "the ACS API call date (established by 04_acs_data_load.py, not "
-                "written down)",
-                "the Census 2020<->2010 tract relationship file's date and download "
-                "source (a manual download)",
-            ],
-            "note": ("capturing these is a change to 00 and 04, which are outside "
-                     "the scope of the SQ1 pass that added this block. Until then "
-                     "this manifest can identify the FILES its numbers came from, "
-                     "by digest, but not WHEN those files were obtained."),
-        }
-
-    return {
-        "inputs": [file_provenance(p, base_dir) for p in input_paths],
-        "environment_files": env,
-        "upstream_acquisition": upstream,
-    }
-
-
-def require_clean_working_tree(
-    base_dir: str,
-    allow_dirty: bool,
-    script_label: str,
-) -> dict[str, object]:
-    """
-    Refuse to start when the git working tree is dirty, unless *allow_dirty*.
-
-    A run whose outputs correspond to no commit cannot support a reproducibility
-    claim: the manifest records a commit hash, but the code that actually ran was
-    the commit PLUS an unknown set of edits, and nothing in the artefact says so.
-    Printing a warning was not enough — the artefact outlives the console.
-
-    Returns the git state (extended with the flag and a human-readable status) so
-    the caller can record in its manifest both whether the tree was dirty and
-    whether the run was explicitly permitted to proceed anyway.
-    """
-    state = dict(git_state(base_dir))
-    dirty = state.get("working_tree_dirty")
-    state["allow_dirty_flag"] = bool(allow_dirty)
-
-    if dirty is None:
-        state["reproducibility_status"] = (
-            "UNKNOWN: git is unavailable, so the working tree could not be checked "
-            "and the outputs cannot be tied to a commit")
-        return state
-
-    if not dirty:
-        state["reproducibility_status"] = (
-            "clean working tree: the outputs correspond exactly to the recorded commit")
-        return state
-
-    if allow_dirty:
-        state["reproducibility_status"] = (
-            "DIRTY working tree, permitted by --allow-dirty: the outputs correspond "
-            "to the recorded commit PLUS uncommitted changes and must not be cited "
-            "as reproducible from that commit")
-        return state
-
-    raise RuntimeError(
-        f"[{script_label}] refusing to run: the git working tree is dirty.\n"
-        f"    Outputs produced now would correspond to commit "
-        f"{state.get('commit') or 'unknown'} plus uncommitted changes, and nothing "
-        f"in the artefact would say so.\n"
-        f"    Commit or stash the changes, or pass --allow-dirty to proceed "
-        f"deliberately (the manifest will record that the tree was dirty).")
-
-
-def environment_info() -> dict[str, object]:
-    """Python / package / OS versions for the run manifest."""
-    versions: dict[str, str] = {}
-    for name in ("numpy", "pandas", "duckdb", "pyarrow", "scipy", "matplotlib"):
-        try:
-            versions[name] = __import__(name).__version__
-        except Exception:                   # not installed — record the absence
-            versions[name] = "not installed"
-    return {
-        "python_version": sys.version.split()[0],
-        "platform": platform.platform(),
-        "packages": versions,
-    }
+# sha256_file, project_relative, git_state, ENVIRONMENT_FILES, PROVENANCE_FILE,
+# file_provenance, provenance_block, require_clean_working_tree and
+# environment_info now live in core_io.py, unchanged.
+#
+# None of them mentioned a FIAR, a benchmark or a verdict, so none of them
+# belonged in an SQ1 module — and while they lived here, any stage that wanted a
+# manifest had to import SQ1 to get one. Consumers import core_io DIRECTLY:
+# nothing is re-exported from here, so the dependency is visible at the import
+# line rather than hidden behind this module.

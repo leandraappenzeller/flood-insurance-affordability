@@ -139,6 +139,7 @@ import pandas as pd
 
 # The shared SQ1 library is a NORMAL import: it carries no pipeline number,
 # because a library has no position in the stage ordering.
+import core_io
 import sq1_core as core
 
 _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -199,25 +200,11 @@ REPORT_MODES = ("summary", "full")
 ALLOW_DIRTY: bool = False
 
 
-class _Tee:
-    """Duplicate stdout to the run log."""
-
-    def __init__(self, stream, path: str) -> None:
-        self._stream = stream
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        self._fh = open(path, "w", encoding="utf-8")
-
-    def write(self, data: str) -> int:
-        self._stream.write(data)
-        self._fh.write(data)
-        return len(data)
-
-    def flush(self) -> None:
-        self._stream.flush()
-        self._fh.flush()
-
-    def close(self) -> None:
-        self._fh.close()
+# The console tee is core_io.Tee: four byte-identical copies of this class
+# existed, one per SQ1 stage, and a fifth was needed for each stage Task 4
+# adds a log to. Aliased rather than renamed at the call sites so the
+# diff stays a deletion.
+_Tee = core_io.Tee
 
 
 # =============================================================
@@ -550,7 +537,7 @@ def write_table(df: pd.DataFrame, directory: str, filename: str,
     os.makedirs(directory, exist_ok=True)
     path = os.path.join(directory, filename)
     df.to_csv(path, index=False)
-    written.append(core.project_relative(path, base_dir))
+    written.append(core_io.project_relative(path, base_dir))
 
 
 def assert_diagnostics_only(written: list[str]) -> None:
@@ -578,10 +565,10 @@ def write_manifest(base_dir: str, inputs: dict[str, str], outputs: list[str],
         "states_hypothesis_verdict": False,
         "executed_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "runtime_seconds": runtime_s,
-        "environment": core.environment_info(),
+        "environment": core_io.environment_info(),
         "git": git,
         "inputs": [{"path": p, "sha256": h} for p, h in inputs.items()],
-        "provenance": core.provenance_block(list(input_paths_abs), base_dir),
+        "provenance": core_io.provenance_block(list(input_paths_abs), base_dir),
         # What ONE counted record is. Every SQ1 manifest carries this: n_policies
         # keeps its name across the counting-unit correction, so a manifest
         # without this block cannot tell a reader whether its counts are policies
@@ -595,7 +582,7 @@ def write_manifest(base_dir: str, inputs: dict[str, str], outputs: list[str],
             "label": {str(y): _MATCH.counting_unit_label(y) for y in YEARS},
             "defined_in": "07_ACSNFIPMatch.in_force_predicate",
         },
-        "provenance": core.provenance_block(list(input_paths_abs), base_dir),
+        "provenance": core_io.provenance_block(list(input_paths_abs), base_dir),
         "bases_compared": {
             "reference": REFERENCE_BASIS,
             "alternative": ALTERNATIVE_BASIS,
@@ -631,11 +618,11 @@ def write_manifest(base_dir: str, inputs: dict[str, str], outputs: list[str],
                             for _, r in df.iterrows()},
         },
         "outputs": outputs,
-        "manifest_path": core.project_relative(path, base_dir),
+        "manifest_path": core_io.project_relative(path, base_dir),
     }
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(manifest, fh, indent=2, default=str)
-    return core.project_relative(path, base_dir)
+    return core_io.project_relative(path, base_dir)
 
 
 # =============================================================
@@ -650,7 +637,7 @@ def main(report_mode: str = "summary") -> None:
 
     written: list[str] = []
 
-    git = core.require_clean_working_tree(
+    git = core_io.require_clean_working_tree(
         base_dir, ALLOW_DIRTY, "09e_income_basis_comparison.py")
 
     frames: dict[tuple[str, int], pd.DataFrame] = {}
@@ -672,7 +659,7 @@ def main(report_mode: str = "summary") -> None:
         os.path.join(proc_dir, core.FIAR_TRACT_FILENAME_TMPL.format(basis=b, year=y))
         for b in (REFERENCE_BASIS, ALTERNATIVE_BASIS) for y in YEARS
     ]
-    inputs = {core.project_relative(p, base_dir): core.sha256_file(p)
+    inputs = {core_io.project_relative(p, base_dir): core_io.sha256_file(p)
               for p in input_paths if os.path.exists(p)}
     manifest_path = write_manifest(base_dir, inputs, written,
                                    time.time() - started, df, git, input_paths)

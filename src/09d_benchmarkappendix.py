@@ -136,6 +136,7 @@ import pandas as pd
 # --- the shared SQ1 library is a NORMAL import: it carries no pipeline number,
 #     because a library has no position in the stage ordering. This file imports
 #     no numbered stage, so it needs no file-path import shim at all. ---
+import core_io
 import sq1_core as core
 
 # =============================================================
@@ -324,25 +325,11 @@ CONCLUSION_BELOW_REFERENCE  = "below_reference"
 CONCLUSION_UNAVAILABLE      = "comparison_unavailable"
 
 
-class _Tee:
-    """Duplicate stdout to output/logs/sq1_choi_appendix.log."""
-
-    def __init__(self, stream, path: str) -> None:
-        self._stream = stream
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        self._fh = open(path, "w", encoding="utf-8")
-
-    def write(self, data: str) -> int:
-        self._stream.write(data)
-        self._fh.write(data)
-        return len(data)
-
-    def flush(self) -> None:
-        self._stream.flush()
-        self._fh.flush()
-
-    def close(self) -> None:
-        self._fh.close()
+# The console tee is core_io.Tee: four byte-identical copies of this class
+# existed, one per SQ1 stage, and a fifth was needed for each stage Task 4
+# adds a log to. Aliased rather than renamed at the call sites so the
+# diff stays a deletion.
+_Tee = core_io.Tee
 
 
 # =============================================================
@@ -490,7 +477,7 @@ def load_primary(base_dir: str) -> dict[str, object]:
 
     tables = {n: pd.read_csv(os.path.join(primary_dir, n)) for n in REQUIRED_PRIMARY}
     hashes = {os.path.join(PRIMARY_DIR, n).replace(os.sep, "/"):
-              core.sha256_file(os.path.join(primary_dir, n)) for n in REQUIRED_PRIMARY}
+              core_io.sha256_file(os.path.join(primary_dir, n)) for n in REQUIRED_PRIMARY}
 
     bench = tables[PRIMARY_BENCHMARK]
     if "Choi" in set(bench["benchmark_id"].astype(str)):
@@ -530,7 +517,7 @@ def load_robustness(base_dir: str, warnings: list[str]) -> dict[str, object]:
             continue
         tables[name] = df
         hashes[os.path.join(ROBUSTNESS_DIR, name).replace(os.sep, "/")] = \
-            core.sha256_file(path)
+            core_io.sha256_file(path)
     return {"tables": tables, "hashes": hashes, "dir": rob_dir}
 
 
@@ -542,7 +529,7 @@ def assert_upstream_unchanged(hashes: dict[str, str], base_dir: str) -> None:
         path = os.path.join(base_dir, rel.replace("/", os.sep))
         if not os.path.exists(path):
             raise RuntimeError(f"UPSTREAM FILE DISAPPEARED during the appendix run: {rel}")
-        now = core.sha256_file(path)
+        now = core_io.sha256_file(path)
         if now != digest:
             raise RuntimeError(
                 f"UPSTREAM OUTPUT MODIFIED: {rel} changed during the appendix run "
@@ -1260,7 +1247,7 @@ def write_table(df: pd.DataFrame, directory: str, filename: str,
     os.makedirs(directory, exist_ok=True)
     path = os.path.join(directory, filename)
     df.to_csv(path, index=False)
-    written.append(core.project_relative(path, base_dir))
+    written.append(core_io.project_relative(path, base_dir))
 
 
 def write_manifest(
@@ -1288,10 +1275,10 @@ def write_manifest(
         "purpose": APPENDIX_PURPOSE,
         "executed_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "runtime_seconds": runtime_s,
-        "environment": core.environment_info(),
+        "environment": core_io.environment_info(),
         "git": git,
         "input_hashes": input_hashes,
-        "provenance": core.provenance_block(list(input_paths_abs), base_dir),
+        "provenance": core_io.provenance_block(list(input_paths_abs), base_dir),
         # What ONE counted record is, read back from the PRIMARY manifest rather
         # than from 07: this file may never import 07's matcher (see
         # tests/test_sq1_appendix.py), and 09 wrote that block from 07's own
@@ -1363,7 +1350,7 @@ def write_manifest(
         },
         "outputs": outputs,
         "warnings": warnings,
-        "manifest_path": core.project_relative(manifest_path, base_dir),
+        "manifest_path": core_io.project_relative(manifest_path, base_dir),
     }
     with open(manifest_path, "w", encoding="utf-8") as fh:
         json.dump(manifest, fh, indent=2, default=str)
@@ -1384,7 +1371,7 @@ def main(report_mode: str = "summary") -> None:
     warnings: list[str] = []
     validation: list[dict[str, object]] = []
 
-    git = core.require_clean_working_tree(base_dir, ALLOW_DIRTY,
+    git = core_io.require_clean_working_tree(base_dir, ALLOW_DIRTY,
                                           "09d_benchmarkappendix.py")
 
     # Which denominator the primary run used, read back from its manifest. Also
@@ -1408,8 +1395,8 @@ def main(report_mode: str = "summary") -> None:
         assert_identical_samples(df_by_year[year], year, validation)
         tract_path = os.path.join(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=year))
         input_paths_abs.append(tract_path)
-        input_hashes[core.project_relative(tract_path, base_dir)] = \
-            core.sha256_file(tract_path)
+        input_hashes[core_io.project_relative(tract_path, base_dir)] = \
+            core_io.sha256_file(tract_path)
 
     primary    = load_primary(base_dir)
     robustness = load_robustness(base_dir, warnings)
@@ -1446,7 +1433,7 @@ def main(report_mode: str = "summary") -> None:
     manifest = write_manifest(base_dir, input_hashes, written, warnings, validation,
                               time.time() - started, df_bench, conclusion, git,
                               input_paths_abs)
-    written.append(core.project_relative(
+    written.append(core_io.project_relative(
         os.path.join(base_dir, APPENDIX_MANIFEST), base_dir))
 
     # ---- prove the appendix touched nothing upstream ---------------------
