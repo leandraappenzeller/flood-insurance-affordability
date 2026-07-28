@@ -42,6 +42,7 @@ sys.path.insert(0, os.path.join(
 #     number. It is side-effect-free, so this runs nothing. ---
 _SRC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
 
+import core_stats
 import sq1_core as _core
 
 
@@ -468,12 +469,12 @@ def _policy_weighted_quantiles(
     weights: "np.ndarray[np.float64, np.dtype[np.float64]]",
     quantiles: list[float],
 ) -> list[float]:
-    """The SHIPPED weighted-quantile implementation (sq1_core.weighted_quantiles).
+    """The SHIPPED weighted-quantile implementation (core_stats.weighted_quantiles).
 
     This used to be a local re-implementation, which meant these tests could
     pass while the shipped code drifted away from them. It now delegates, so a
     change to the real algorithm is caught here."""
-    return _core.weighted_quantiles(fiar, weights, quantiles)
+    return core_stats.weighted_quantiles(fiar, weights, quantiles)
 
 
 class TestWeightedPercentile:

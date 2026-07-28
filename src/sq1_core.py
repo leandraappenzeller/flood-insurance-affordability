@@ -4,7 +4,6 @@ SQ1_CORE.PY — pure, side-effect-free helpers shared by the SQ1 scripts
 This module is the SINGLE canonical definition of
 
   * the FIAR formulas                          (compute_fiar_ratios)
-  * the weighted-quantile algorithm            (weighted_quantiles)
   * the distribution summary                   (distribution_stats)
   * the county-block bootstrap                 (county_block_bootstrap)
   * the benchmark effect sizes and verdicts    (benchmark_effect_sizes, ...)
@@ -20,6 +19,14 @@ This module is the SINGLE canonical definition of
 
 The provenance and dirty-tree machinery used to be here too. It is now in
 core_io.py — see the note at the foot of this file.
+
+The weighted-quantile ALGORITHM used to be here too and is now in core_stats.py.
+It carries no SQ1 concept and SQ3 needs it, so keeping it here forced an SQ3
+stage to import this module. This file imports core_stats and does NOT
+re-export weighted_quantiles: a caller that wants it writes
+`import core_stats`, so there is exactly one address for it. What stays here is
+the SQ1 vocabulary built ON that algorithm — equal_weights, the exceedance and
+central-mass shares, and distribution_stats.
 
 used by
 
@@ -77,6 +84,11 @@ from collections.abc import Callable, Sequence
 
 import numpy as np
 import pandas as pd
+
+# The neutral numerical layer. Imported, never re-exported: a caller that wants
+# weighted_quantiles imports core_stats itself, so this module cannot become a
+# second address for a function that is not its own.
+import core_stats
 
 # hashlib, json, platform, subprocess, sys, datetime and timezone left this file
 # with the provenance helpers. They are imported by core_io.py, which is where
@@ -517,75 +529,20 @@ def compute_fiar_ratios(
 
 
 # =============================================================
-# WEIGHTED QUANTILES  (one implementation, used for BOTH estimands)
+# WEIGHTED ESTIMANDS  (one algorithm, used for BOTH weightings)
 # =============================================================
 
-def weighted_quantiles(
-    values: np.ndarray,
-    weights: np.ndarray,
-    quantiles: Sequence[float],
-) -> list[float]:
-    """
-    THE canonical weighted-quantile implementation.
-
-    Equal tract weighting and policy weighting are the SAME algorithm called
-    with different weights — unit weights for equal weighting, n_policies for
-    policy weighting. Keeping one implementation is what makes the two
-    estimands genuinely comparable; two implementations would differ in their
-    interpolation rule and the difference would be silently attributed to the
-    weighting.
-
-    Algorithm: sort by value, place each observation at the MIDPOINT of its own
-    cumulative-weight interval, and linearly interpolate between those
-    midpoints. With unit weights this is the Hazen (type-5) quantile
-    definition; for an odd number of observations it returns exactly the middle
-    order statistic, so the equal-weighted median equals the plain median.
-
-    Observations with a non-finite value, a non-finite weight, or a
-    non-positive weight are dropped. If nothing usable remains (which happens
-    in degenerate bootstrap resamples of a thin stratum) the function returns
-    NaN rather than indexing into an empty array.
-
-    Parameters
-    ----------
-    values : np.ndarray
-        Per-observation values (e.g. per-tract FIAR).
-    weights : np.ndarray
-        Per-observation weights (unit weights for equal tract weighting;
-        n_policies for policy weighting).
-    quantiles : Sequence[float]
-        Quantile levels IN PERCENT, e.g. [10, 50, 90].
-
-    Returns
-    -------
-    list[float]
-        Quantile values, in the order requested.
-    """
-    values  = np.asarray(values,  dtype=float)
-    weights = np.asarray(weights, dtype=float)
-    if values.shape != weights.shape:
-        raise ValueError(
-            f"weighted_quantiles: values {values.shape} and weights {weights.shape} "
-            "must have the same shape")
-
-    valid = np.isfinite(values) & np.isfinite(weights) & (weights > 0)
-    v, w = values[valid], weights[valid]
-    if v.size == 0:
-        return [float("nan")] * len(quantiles)
-
-    order = np.argsort(v, kind="mergesort")   # stable, so ties keep input order
-    v, w  = v[order], w[order]
-
-    cum     = np.cumsum(w)
-    cum_mid = (cum - 0.5 * w) / cum[-1]
-
-    return [float(np.interp(q / 100.0, cum_mid, v)) for q in quantiles]
+# The algorithm itself is in core_stats.weighted_quantiles. It carries no SQ1
+# concept — a weighted quantile is the same computation whichever question asks
+# for it — and SQ3 needs it too, so it lives in the neutral layer and is NOT
+# re-exported here: a caller that wants it imports core_stats, exactly as SQ3
+# does. What remains in this section is the SQ1-facing vocabulary built on it.
 
 
 def equal_weights(n: int) -> np.ndarray:
     """Unit weights, for the equal-tract-weighting estimand. Exists so that call
-    sites read `weighted_quantiles(v, equal_weights(len(v)), qs)` and it is
-    visually obvious which estimand is being computed."""
+    sites read `core_stats.weighted_quantiles(v, equal_weights(len(v)), qs)` and
+    it is visually obvious which estimand is being computed."""
     return np.ones(int(n), dtype=float)
 
 
@@ -660,7 +617,7 @@ def central_interval(
     the inverse view of weighted_share_within(): that function fixes the range
     and returns the share, this one fixes the share and returns the range."""
     lo_q, hi_q = central_mass_percentiles(share)
-    lo, hi = weighted_quantiles(values, weights, [lo_q, hi_q])
+    lo, hi = core_stats.weighted_quantiles(values, weights, [lo_q, hi_q])
     return (float(lo), float(hi))
 
 
@@ -710,7 +667,7 @@ def distribution_stats(
     weights = np.asarray(weights, dtype=float)
 
     qs   = list(percentiles)
-    vals = weighted_quantiles(values, weights, qs)
+    vals = core_stats.weighted_quantiles(values, weights, qs)
     out: dict[str, float] = {f"P{q}": v for q, v in zip(qs, vals)}
 
     p25 = out.get("P25", float("nan"))

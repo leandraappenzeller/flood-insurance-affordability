@@ -137,6 +137,7 @@ import pandas as pd
 #     because a library has no position in the stage ordering. This file imports
 #     no numbered stage, so it needs no file-path import shim at all. ---
 import core_io
+import core_stats
 import sq1_core as core
 
 # =============================================================
@@ -342,7 +343,7 @@ def _equal_weighted_median(values: np.ndarray) -> float:
     rule the primary CBO comparison uses. Two implementations would put a code
     difference inside a comparison that is supposed to isolate the premium
     statistic."""
-    return core.weighted_quantiles(values, core.equal_weights(len(values)), [50])[0]
+    return core_stats.weighted_quantiles(values, core.equal_weights(len(values)), [50])[0]
 
 
 def load_tract_year(proc_dir: str, year: int,
@@ -775,7 +776,7 @@ def build_distribution(df: pd.DataFrame, year: int) -> pd.DataFrame:
             "sample_definition": SAMPLE_DEFINITION,
         }
 
-    quantiles = core.weighted_quantiles(values, w_equal, list(APPENDIX_PERCENTILES))
+    quantiles = core_stats.weighted_quantiles(values, w_equal, list(APPENDIX_PERCENTILES))
     by_pct = dict(zip(APPENDIX_PERCENTILES, quantiles))
 
     rows: list[dict[str, object]] = [

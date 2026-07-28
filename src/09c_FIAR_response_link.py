@@ -98,6 +98,7 @@ import argparse
 # --- the shared SQ1 library is a NORMAL import: it carries no pipeline number,
 #     because a library has no position in the stage ordering. ---
 import core_io
+import core_stats
 import sq1_core as _core
 
 # --- 07_ACSNFIPMatch, by file path, for TWO LABEL HELPERS AND NOTHING ELSE:
@@ -126,7 +127,7 @@ _MATCH = _load_sibling("07_ACSNFIPMatch.py", "_acsnfip_match")
 # The canonical weighted-quantile implementation, shared with 09 and 09b. Equal
 # tract weighting is the same function called with unit weights; the dose-response
 # gradient uses policy weights.
-policy_weighted_quantiles = _core.weighted_quantiles
+policy_weighted_quantiles = core_stats.weighted_quantiles
 
 # Bootstrap seed. Same value as the primary SQ1 analysis so the county-cluster
 # intervals here and there are drawn from the same stream design.

@@ -13,16 +13,18 @@ it meant importing SQ1.
 
 LAYERING RULE
 -------------
-    stages 00-13 may import core_io.
+    stages 00-13 may import core_io and core_stats.
     ONLY SQ1 stages (09, 09b, 09c, 09d, 09e) may import sq1_core.
 
 An SQ2/SQ3/SQ4 stage that imports sq1_core is asserting that SQ2 knows about
 SQ1's benchmarks and verdicts, which is false and would make the SQ1 constants
 reachable — and therefore changeable — from four more places.
 
-One violation exists today and is deliberate rather than overlooked:
-11_SQ3_statecomparison.py imports sq1_core for weighted_quantiles. It carries a
-TODO(author decision) at the import line. Nothing else outside SQ1 imports it.
+There is no exception. The one that existed — 11_SQ3_statecomparison.py
+importing sq1_core for weighted_quantiles — was closed on 2026-07-28 by moving
+that function to core_stats.py, which is the neutral NUMERICAL layer as this file
+is the neutral PROVENANCE layer. The fix was to move the function, not to excuse
+the import.
 
 IMPORT CONTRACT
 ---------------
@@ -42,6 +44,11 @@ WHAT LIVES HERE AND WHY IT IS NOT IN sq1_core
   stage_manifest, write_manifest       the generic manifest scaffolding
 
 None of these mentions an SQ1 concept, so none of them belonged in an SQ1 module.
+
+What does NOT live here is anything that computes a statistic. core_stats.py is
+the other neutral module: this one is about files, that one is about numbers, and
+a stage that needs both imports both. Splitting them keeps "how do I record what
+I did" separable from "how do I compute it".
 """
 
 from __future__ import annotations

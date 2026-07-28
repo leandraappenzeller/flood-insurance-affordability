@@ -154,22 +154,21 @@ def _load_sibling(filename: str, alias: str):
 # only the module it is loaded from changed.
 _SQ1 = _load_sibling("09c_FIAR_response_link.py", "_sq1_response_link")
 
-# The weighted-quantile implementation is the single canonical one in sq1_core.py
-# (a plain, side-effect-free module), shared by 09/09b/09c and here. Equal tract
-# weighting is the same function called with unit weights.
+# The weighted-quantile implementation is the single canonical one in
+# core_stats.py (a plain, side-effect-free module), shared by 09/09b/09c/09d/09e
+# and here. Equal tract weighting is the same function called with unit weights.
 #
-# TODO(author decision): this is the ONE place where an SQ3 stage imports the SQ1
-# library, and it is the only symbol it takes from it (weighted_quantiles). The
-# layering rule states that only SQ1 stages import sq1_core, so this import
-# breaks it. Three ways out, none of which may be taken without the author:
-#   (a) leave it as-is and accept SQ3 -> SQ1 coupling for one pure function;
-#   (b) move weighted_quantiles into a neutral statistics module that both SQ1
-#       and SQ3 import — an extraction of a STATISTICAL helper, deliberately not
-#       done here because the brief that introduced core_io.py forbids it;
-#   (c) give SQ3 its own copy — rejected on sight: two copies of a weighted
-#       quantile are exactly the drift sq1_core.py was created to end.
-import sq1_core as _core
-policy_weighted_quantiles = _core.weighted_quantiles
+# Giving SQ3 its own copy was never an option: two implementations of a weighted
+# quantile would differ in their interpolation rule, and the difference would be
+# silently attributed to the state contrast rather than to the code. That drift
+# is what the shared modules were created to end.
+#
+# The function used to live in sq1_core.py, which made this line an SQ3 stage
+# importing the SQ1 library. It moved to the neutral layer on 2026-07-28 instead,
+# so nothing is being excused here: stages 00-13 may import core_io and
+# core_stats, and this stage imports neither more nor less than it uses.
+import core_stats
+policy_weighted_quantiles = core_stats.weighted_quantiles
 
 # 10_SQ2_indicators.py computes the national dynamic coverage-erosion indicators and writes
 # the harmonised tract panel (dyn_panel_tract.parquet). The FL-vs-AZ CONTRAST of those

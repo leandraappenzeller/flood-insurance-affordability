@@ -41,6 +41,7 @@ sys.path.insert(0, _SRC)
 #     number. It is side-effect-free, so this runs nothing. ---
 _SRC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
 
+import core_stats
 import sq1_core as core
 
 PRIMARY_DIR    = os.path.join(_ROOT, "output", "tables", "sq1", "primary")
@@ -181,8 +182,8 @@ class TestAppendixMeasure:
                              columns=["FIAR_mean", "n_policies"])
         v = tr["FIAR_mean"].to_numpy(float)
         w = tr["n_policies"].to_numpy(float)
-        equal  = core.weighted_quantiles(v, core.equal_weights(len(v)), [50])[0]
-        policy = core.weighted_quantiles(v, w, [50])[0]
+        equal  = core_stats.weighted_quantiles(v, core.equal_weights(len(v)), [50])[0]
+        policy = core_stats.weighted_quantiles(v, w, [50])[0]
         assert app._equal_weighted_median(v) == pytest.approx(equal, rel=1e-12)
         assert equal != pytest.approx(policy), "the two estimands collapsed into one"
 
@@ -625,7 +626,7 @@ class TestArithmetic:
         for q in (10, 25, 50, 75, 90, 95, 99):
             stored = float(a03[(a03["statistic"] == f"P{q}")]["estimate"].iloc[0])
             assert stored == pytest.approx(
-                core.weighted_quantiles(v, w_eq, [q])[0], rel=1e-12)
+                core_stats.weighted_quantiles(v, w_eq, [q])[0], rel=1e-12)
         eq_share = float(a03[(a03["statistic"].str.startswith("share_above"))
                              & (a03["weighting"] == core.WEIGHT_EQUAL)]["estimate"].iloc[0])
         assert eq_share == pytest.approx(

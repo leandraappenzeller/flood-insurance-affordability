@@ -65,6 +65,8 @@ src/            the numbered pipeline: 00 -> 13, ordered by data dependency
                 position in the ordering
   core_io.py    the neutral provenance layer: hashes, git state, environment,
                 manifests, logs, staleness guards. Any stage may import it.
+  core_stats.py the neutral numerical layer: the weighted-quantile algorithm.
+                Any stage may import it.
 scripts/        tools that read the pipeline but are not part of it
 tests/          the test suite
 docs/           preregistration, decision records, the provenance inventory
@@ -72,10 +74,11 @@ data/           raw and processed data (not versioned)
 output/         tables, figures, logs, manifests
 ```
 
-**Layering rule.** Stages 00–13 may import `core_io`. Only SQ1 stages (09, 09b,
-09c, 09d, 09e) may import `sq1_core` — an SQ2 stage importing it would mean SQ2
-knows about SQ1's benchmarks and verdicts. One deliberate exception is recorded
-as a `TODO(author decision)` in `11_SQ3_statecomparison.py`.
+**Layering rule.** Stages 00–13 may import `core_io` and `core_stats`. Only SQ1
+stages (09, 09b, 09c, 09d, 09e) may import `sq1_core` — an SQ2 stage importing it
+would mean SQ2 knows about SQ1's benchmarks and verdicts. There is no exception:
+the one that existed, `11_SQ3_statecomparison.py` reaching into `sq1_core` for
+`weighted_quantiles`, was closed by moving that function to `core_stats.py`.
 
 ---
 

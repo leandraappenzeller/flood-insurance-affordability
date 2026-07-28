@@ -194,6 +194,7 @@ import duckdb
 # --- the shared SQ1 library is a NORMAL import: it carries no pipeline number,
 #     because a library has no position in the stage ordering. ---
 import core_io
+import core_stats
 import sq1_core as core
 
 # --- 07_ACSNFIPMatch IS a numbered pipeline stage, so it keeps its position in
@@ -652,7 +653,7 @@ def _equal_weighted_median(values: np.ndarray) -> float:
     """The benchmark-aligned aggregate: the equally-weighted median across
     tracts. The CBO benchmark is a tract-level construction with no policy
     weighting recorded, so the formal comparison uses equal weighting."""
-    return core.weighted_quantiles(values, core.equal_weights(len(values)), [50])[0]
+    return core_stats.weighted_quantiles(values, core.equal_weights(len(values)), [50])[0]
 
 
 def build_benchmark_comparison(
@@ -1127,7 +1128,7 @@ def build_context_table(
             "n_policies": int(w.sum()),
             "share_policies_rr2": share_rr2,
             "fiar_cbo_equal_weighted_median": _equal_weighted_median(cbo_vals),
-            "fiar_cbo_policy_weighted_p50": core.weighted_quantiles(cbo_vals, w, [50])[0],
+            "fiar_cbo_policy_weighted_p50": core_stats.weighted_quantiles(cbo_vals, w, [50])[0],
             "policy_level_median_premium_nominal": nominal_median,
             "policy_level_median_premium_real": nominal_median * deflator,
             "policy_level_mean_premium_nominal": prem.get("policy_level_mean_premium", float("nan")),
@@ -1179,7 +1180,7 @@ def build_percentiles_by_year(df_fiar_by_year: dict[int, pd.DataFrame]) -> pd.Da
 
         rec: dict[str, object] = {"year": year}
         for q in core.DISTRIBUTION_PERCENTILES:
-            rec[f"P{q}"] = core.weighted_quantiles(cbo_vals, w, [q])[0]
+            rec[f"P{q}"] = core_stats.weighted_quantiles(cbo_vals, w, [q])[0]
         rec["FIAR_cbo_ew_median"]  = _equal_weighted_median(cbo_vals)
         rec["n_tracts"]            = int(len(df))
         rec["n_policies_total"]    = int(w.sum())
@@ -1323,7 +1324,7 @@ def build_income_moe_diagnostic(
             cv = (moe / ACS_MOE_Z_90) / inc
         usable = np.isfinite(cv) & (cv >= 0)
 
-        d10, d90 = core.weighted_quantiles(
+        d10, d90 = core_stats.weighted_quantiles(
             fiar, core.equal_weights(len(fiar)), [10, 90])
         groups = {
             "all retained tracts": usable,
@@ -1332,7 +1333,7 @@ def build_income_moe_diagnostic(
         }
         for label, mask in groups.items():
             sel = cv[mask]
-            q = (core.weighted_quantiles(sel, core.equal_weights(len(sel)),
+            q = (core_stats.weighted_quantiles(sel, core.equal_weights(len(sel)),
                                          [10, 25, 50, 75, 90, 95])
                  if sel.size else [float("nan")] * 6)
             rows.append({

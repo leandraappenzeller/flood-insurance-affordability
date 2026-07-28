@@ -41,6 +41,7 @@ sys.path.insert(0, _SRC)
 #     number. It is side-effect-free, so this runs nothing. ---
 _SRC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
 
+import core_stats
 import sq1_core as core
 
 PRIMARY_DIR = os.path.join(_ROOT, "output", "tables", "sq1", "primary")
@@ -123,34 +124,34 @@ class TestWeightedQuantiles:
         """
         v = np.array([1.0, 2.0, 3.0, 4.0])
         w = np.array([1.0, 1.0, 1.0, 97.0])
-        got = core.weighted_quantiles(v, w, [50])[0]
+        got = core_stats.weighted_quantiles(v, w, [50])[0]
         assert got == pytest.approx(3.0 + (0.50 - 0.025) / (0.515 - 0.025), rel=1e-12)
 
     def test_equal_weighting_odd_n_returns_the_middle_order_statistic(self):
         v = np.array([5.0, 1.0, 3.0])
-        assert core.weighted_quantiles(v, core.equal_weights(3), [50])[0] == pytest.approx(3.0)
+        assert core_stats.weighted_quantiles(v, core.equal_weights(3), [50])[0] == pytest.approx(3.0)
 
     def test_equal_and_policy_weighting_give_different_answers(self):
         """The whole point of reporting both: they are different estimands."""
         v = np.array([0.005, 0.010, 0.030])
         w = np.array([1.0, 1.0, 500.0])
-        eq = core.weighted_quantiles(v, core.equal_weights(3), [50])[0]
-        pw = core.weighted_quantiles(v, w, [50])[0]
+        eq = core_stats.weighted_quantiles(v, core.equal_weights(3), [50])[0]
+        pw = core_stats.weighted_quantiles(v, w, [50])[0]
         assert eq == pytest.approx(0.010)
         assert pw > eq
 
     def test_non_positive_and_non_finite_weights_are_dropped(self):
         v = np.array([1.0, 2.0, 3.0, np.nan])
         w = np.array([1.0, 0.0, 1.0, 5.0])
-        assert core.weighted_quantiles(v, w, [50])[0] == pytest.approx(2.0)
+        assert core_stats.weighted_quantiles(v, w, [50])[0] == pytest.approx(2.0)
 
     def test_empty_input_returns_nan_not_an_index_error(self):
-        out = core.weighted_quantiles(np.array([]), np.array([]), [50, 90])
+        out = core_stats.weighted_quantiles(np.array([]), np.array([]), [50, 90])
         assert len(out) == 2 and all(np.isnan(x) for x in out)
 
     def test_shape_mismatch_fails_loudly(self):
         with pytest.raises(ValueError, match="same shape"):
-            core.weighted_quantiles(np.array([1.0, 2.0]), np.array([1.0]), [50])
+            core_stats.weighted_quantiles(np.array([1.0, 2.0]), np.array([1.0]), [50])
 
     def test_weighted_share_above_matches_the_plain_share_with_unit_weights(self):
         v = np.array([0.005, 0.009, 0.011, 0.020])
@@ -423,7 +424,7 @@ class TestCentralMassAndBand:
         v = rng.lognormal(mean=-4.8, sigma=0.6, size=5_000)
         w = rng.integers(10, 400, size=5_000).astype(float)
         lo_q, hi_q = core.central_mass_percentiles()
-        expected = core.weighted_quantiles(v, w, [lo_q, hi_q])
+        expected = core_stats.weighted_quantiles(v, w, [lo_q, hi_q])
         assert list(core.central_interval(v, w)) == pytest.approx(expected)
 
     def test_share_within_counts_both_endpoints(self):
@@ -1010,7 +1011,7 @@ class TestPrimaryOutputContract:
             pytest.skip("fiar_tract not built")
         tr = pd.read_parquet(path, columns=[core.FIAR_DEF_CBO, "n_policies"])
         v = tr[core.FIAR_DEF_CBO].to_numpy(dtype=float)
-        expected = core.weighted_quantiles(v, core.equal_weights(len(v)), [50])[0]
+        expected = core_stats.weighted_quantiles(v, core.equal_weights(len(v)), [50])[0]
         d = pd.read_csv(os.path.join(PRIMARY_DIR, "02_fiar_distribution_2024.csv"))
         got = float(d[(d["fiar_definition"] == core.FIAR_DEF_CBO)
                       & (d["weighting"] == core.WEIGHT_EQUAL)

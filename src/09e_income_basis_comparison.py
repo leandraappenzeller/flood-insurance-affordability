@@ -140,6 +140,7 @@ import pandas as pd
 # The shared SQ1 library is a NORMAL import: it carries no pipeline number,
 # because a library has no position in the stage ordering.
 import core_io
+import core_stats
 import sq1_core as core
 
 _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -254,7 +255,7 @@ def join_bases(df_ref: pd.DataFrame, df_alt: pd.DataFrame) -> pd.DataFrame:
 def _equal_weighted_median(values: np.ndarray) -> float:
     """The same aggregate the benchmark comparison uses: the equally-weighted
     median across tracts, via the one canonical weighted-quantile function."""
-    return core.weighted_quantiles(values, core.equal_weights(len(values)), [50])[0]
+    return core_stats.weighted_quantiles(values, core.equal_weights(len(values)), [50])[0]
 
 
 def _paired_medians(ref: np.ndarray, alt: np.ndarray, idx: np.ndarray) -> tuple[float, float, float]:
@@ -300,7 +301,7 @@ def compare_one(
     ci_alt  = core.percentile_ci(boot[:, 1], CI_LEVEL)
     ci_diff = core.percentile_ci(boot[:, 2], CI_LEVEL)
 
-    f_p25, f_p50, f_p75 = core.weighted_quantiles(
+    f_p25, f_p50, f_p75 = core_stats.weighted_quantiles(
         f, core.equal_weights(len(f)), [25, 50, 75])
 
     return {

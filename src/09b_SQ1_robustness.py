@@ -151,6 +151,7 @@ import duckdb
 # --- the shared SQ1 library is a NORMAL import: it carries no pipeline number,
 #     because a library has no position in the stage ordering. ---
 import core_io
+import core_stats
 import sq1_core as core
 
 # --- 07_ACSNFIPMatch IS a numbered pipeline stage, so it keeps its position in
@@ -506,12 +507,12 @@ def primary_distribution_stat(primary: dict[str, object], weighting: str,
 def equal_weighted_median(values: np.ndarray) -> float:
     """The benchmark-aligned aggregate — identical to the primary analysis's,
     because both call the same canonical weighted-quantile function."""
-    return core.weighted_quantiles(values, core.equal_weights(len(values)), [50])[0]
+    return core_stats.weighted_quantiles(values, core.equal_weights(len(values)), [50])[0]
 
 
 def concentration_ratios(values: np.ndarray, weights: np.ndarray) -> tuple[float, float]:
     """(P90/P50, P95/P50) under the given weights."""
-    p50, p90, p95 = core.weighted_quantiles(values, weights, [50, 90, 95])
+    p50, p90, p95 = core_stats.weighted_quantiles(values, weights, [50, 90, 95])
     if not p50:
         return (float("nan"), float("nan"))
     return (p90 / p50, p95 / p50)
@@ -923,7 +924,7 @@ def run_rob2_no_contents(
                 sub_T[core.FIAR_DEF_MEAN].to_numpy(dtype=float)),
             "fiar_mean_analog_robust": equal_weighted_median(
                 sub_T[core.FIAR_DEF_MEAN].to_numpy(dtype=float)),
-            "policy_weighted_p50": core.weighted_quantiles(
+            "policy_weighted_p50": core_stats.weighted_quantiles(
                 v_a, sub_T["n_policies"].to_numpy(dtype=float), [50])[0],
             "valid_draws": n_valid_T,
         })
@@ -940,7 +941,7 @@ def run_rob2_no_contents(
                 full_T[core.FIAR_DEF_MEAN].to_numpy(dtype=float)),
             "fiar_mean_analog_robust": equal_weighted_median(
                 full_T[core.FIAR_DEF_MEAN].to_numpy(dtype=float)),
-            "policy_weighted_p50": core.weighted_quantiles(
+            "policy_weighted_p50": core_stats.weighted_quantiles(
                 v_b, full_T["n_policies"].to_numpy(dtype=float), [50])[0],
             "valid_draws": core.valid_draws(boot_b),
         })
@@ -1042,7 +1043,7 @@ def _sample_summary(df: pd.DataFrame) -> dict[str, float]:
     return {
         "cbo_analog": equal_weighted_median(values),
         "fiar_mean_analog": equal_weighted_median(means),
-        "policy_weighted_p50": core.weighted_quantiles(values, w, [50])[0],
+        "policy_weighted_p50": core_stats.weighted_quantiles(values, w, [50])[0],
         "p90_p50": p90_p50,
         "p95_p50": p95_p50,
         "n_tracts": float(len(df)),
