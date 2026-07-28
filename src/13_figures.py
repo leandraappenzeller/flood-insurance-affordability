@@ -1415,9 +1415,18 @@ print(f"Saved: {output_path}")
 # =============================================================
 # FIGURE: premium growth vs income growth (indexed, first year = 100)
 # =============================================================
-# CPI-U annual averages, All Urban Consumers, All Items (BLS CUUR0000SA0,
-# 1982-84=100). Same values as in 07_fiar.py CPI_U dict.
-_CPI_U_PG: dict[int, float] = {2023: 304.702, 2024: 314.175}
+# CPI-U annual averages, All Urban Consumers, All Items, U.S. city average, not
+# seasonally adjusted (BLS CUUR0000SA0, 1982-84=100), read from the
+# version-controlled reference table data/reference/cpi_u_reference.csv through
+# the same validated loader the SQ1 stages use. core_io.load_cpi_u checks the
+# series ID, rejects a mixed series and fails if a required year is absent.
+#
+# They were hardcoded here until 2026-07-28, and the 2024 value was 314.175 —
+# the JUNE 2024 monthly index, not the annual average 313.689. A published
+# constant copied into a script is a constant that can be wrong in one place
+# only; there is now one copy, with its series ID, geography, seasonal-adjustment
+# status, source URL and retrieval date beside it.
+_CPI_U_PG: dict[int, float] = core_io.load_cpi_u(BASE_DIR, required_years=YEARS)
 
 _proc_pg = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
 
