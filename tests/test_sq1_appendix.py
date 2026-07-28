@@ -18,7 +18,6 @@ Grouped by what they protect:
 """
 
 import ast
-import contextlib
 import hashlib
 import importlib.util
 import io
@@ -79,57 +78,42 @@ def _sha256(path: str) -> str:
     return h.hexdigest()
 
 
+# The published run log. Nothing here writes it any more — the two subprocess
+# tests redirect it into tmp_path with the appendix tables — and the
+# session-wide guard in tests/test_no_writes_to_data_or_output.py fails the run
+# if anything under output/ moves. Named so the path stays documented.
 APPENDIX_LOG = os.path.join(_ROOT, "output", "logs", "sq1_choi_appendix.log")
 
 
-@contextlib.contextmanager
-def running_09d_without_republishing():
-    """Run 09d for real, then put back every artefact it overwrote.
+def _run_09d(output_dir):
+    """Run 09d for real, writing into *output_dir* instead of the published tree.
 
     Two tests below execute 09d as a subprocess, deliberately: "it reproduces"
     and "it does not touch upstream" are claims about what the script DOES, and
     asserting them in prose would prove nothing.
 
-    But 09d writes to fixed paths, so those runs were republishing the thesis's
-    Choi appendix — five CSVs, the log and the manifest — every time the suite
-    ran. That is not a cosmetic problem. The manifest records the interpreter of
-    the run that wrote it, so a test run under a different Python silently
-    restamped the published appendix with the TEST environment's version, and
-    the artefact then agreed with the test environment for a reason that had
-    nothing to do with the analysis having been run there.
+    They used to run it against its fixed paths and put the thesis's Choi
+    appendix back afterwards — five CSVs, the log and the manifest — from a
+    snapshot taken beforehand. Restoring is strictly weaker than not writing: an
+    interrupt, a failing assertion inside the block, or a crash between the run
+    and the restore leaves the published appendix overwritten. That is not
+    hypothetical. The manifest records the interpreter of the run that wrote it,
+    and a suite run under a different Python restamped the published appendix
+    with the TEST environment's version, after which the artefact agreed with the
+    test environment for a reason that had nothing to do with the analysis having
+    been run there.
 
-    Snapshotting and restoring keeps both properties: the script really runs, and
-    the tree is byte-identical afterwards. Files 09d creates that did not exist
-    before are removed, so a first-ever run leaves nothing behind either.
+    09d now takes --output-dir, so these runs never open a published file at all
+    and there is nothing to put back. The appendix-only guard inside 09d follows
+    the parameter: it refuses any write outside THIS directory just as strictly.
+
+    --allow-dirty: a test run is not a thesis artefact, and the working tree is
+    routinely dirty while the suite is being run.
     """
-    watched = [p for p in
-               ([os.path.join(APPENDIX_DIR, f) for f in os.listdir(APPENDIX_DIR)]
-                if os.path.isdir(APPENDIX_DIR) else []) + [APPENDIX_LOG]
-               if os.path.isfile(p)]
-    saved = {p: (open(p, "rb").read(), os.stat(p).st_mtime_ns) for p in watched}
-    existed_before = set(saved)
-    try:
-        yield
-    finally:
-        for path, (blob, mtime_ns) in saved.items():
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "wb") as fh:
-                fh.write(blob)
-            # The modification time is restored too. Content alone is not enough:
-            # an mtime that moves says the file was rewritten, which is exactly
-            # what a reader chasing provenance — or the staleness guard in
-            # core_io — would act on.
-            os.utime(path, ns=(mtime_ns, mtime_ns))
-        # Anything 09d created that was not there before is not part of the
-        # published tree and must not be left behind by a test run.
-        for directory in (APPENDIX_DIR, os.path.dirname(APPENDIX_LOG)):
-            if not os.path.isdir(directory):
-                continue
-            for name in os.listdir(directory):
-                path = os.path.join(directory, name)
-                if os.path.isfile(path) and path not in existed_before and (
-                        directory == APPENDIX_DIR or path == APPENDIX_LOG):
-                    os.remove(path)
+    return subprocess.run(
+        [sys.executable, os.path.join(_SRC, "09d_benchmarkappendix.py"),
+         "--allow-dirty", "--output-dir", str(output_dir)],
+        cwd=_ROOT, capture_output=True, text=True, timeout=900)
 
 
 needs_appendix = pytest.mark.skipif(
@@ -432,7 +416,7 @@ class TestIsolationFromUpstream:
         assert not (appendix & robust)
 
     @needs_appendix
-    def test_running_the_appendix_leaves_every_upstream_hash_untouched(self):
+    def test_running_the_appendix_leaves_every_upstream_hash_untouched(self, tmp_path):
         """Requirements 20, 21, 22 — executed for real, not asserted in prose."""
         watched = [os.path.join(PROC_DIR, f"fiar_tract_B19013_{y}.parquet") for y in (2023, 2024)]
         watched += [os.path.join(PRIMARY_DIR, f) for f in os.listdir(PRIMARY_DIR)]
@@ -441,15 +425,10 @@ class TestIsolationFromUpstream:
         watched = [p for p in watched if os.path.isfile(p)]
         before = {p: _sha256(p) for p in watched}
 
-        # --allow-dirty: a test run is not a thesis artefact, and the working
-        # tree is routinely dirty while the suite is being run.
-        with running_09d_without_republishing():
-            r = subprocess.run([sys.executable, os.path.join(_SRC, "09d_benchmarkappendix.py"),
-                                "--allow-dirty"],
-                               cwd=_ROOT, capture_output=True, text=True, timeout=900)
-            assert r.returncode == 0, f"09d failed:\n{r.stdout[-3000:]}\n{r.stderr[-3000:]}"
+        r = _run_09d(tmp_path)
+        assert r.returncode == 0, f"09d failed:\n{r.stdout[-3000:]}\n{r.stderr[-3000:]}"
 
-            changed = [p for p, d in before.items() if _sha256(p) != d]
+        changed = [p for p, d in before.items() if _sha256(p) != d]
         assert not changed, f"09d modified upstream file(s): {changed}"
 
     @needs_appendix
@@ -683,19 +662,25 @@ class TestImportPurityAndReproducibility:
                         f"module-level {name}() would run on import"
 
     @needs_appendix
-    def test_repeated_runs_with_the_same_inputs_reproduce_identical_outputs(self):
+    def test_repeated_runs_with_the_same_inputs_reproduce_identical_outputs(self, tmp_path):
         """Requirement 19. The seed is fixed, so the bootstrap interval — the only
-        stochastic output — must be byte-identical across runs."""
-        watched = [A01, A02, A03, A04, A05]
-        before = {p: _sha256(p) for p in watched if os.path.exists(p)}
-        # --allow-dirty: a test run is not a thesis artefact, and the working
-        # tree is routinely dirty while the suite is being run.
-        with running_09d_without_republishing():
-            r = subprocess.run([sys.executable, os.path.join(_SRC, "09d_benchmarkappendix.py"),
-                                "--allow-dirty"],
-                               cwd=_ROOT, capture_output=True, text=True, timeout=900)
-            assert r.returncode == 0, f"09d failed:\n{r.stdout[-3000:]}\n{r.stderr[-3000:]}"
-            changed = [p for p, d in before.items() if _sha256(p) != d]
+        stochastic output — must be byte-identical across runs.
+
+        The published tables are the FIRST run and the tmp_path tables are the
+        second, so this compares two runs exactly as before. What changed is that
+        the second run no longer writes over the first.
+        """
+        published = {p: _sha256(p) for p in (A01, A02, A03, A04, A05) if os.path.exists(p)}
+
+        r = _run_09d(tmp_path)
+        assert r.returncode == 0, f"09d failed:\n{r.stdout[-3000:]}\n{r.stderr[-3000:]}"
+
+        changed = []
+        for path, digest in published.items():
+            rerun = os.path.join(tmp_path, os.path.basename(path))
+            assert os.path.exists(rerun), f"the rerun wrote no {os.path.basename(path)}"
+            if _sha256(rerun) != digest:
+                changed.append(os.path.basename(path))
         assert not changed, f"non-reproducible output(s): {changed}"
 
     @needs_appendix

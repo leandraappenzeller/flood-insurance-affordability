@@ -92,6 +92,12 @@ OUTPUT  (appendix directory ONLY)
       sq1_choi_appendix_manifest.json
   output/logs/sq1_choi_appendix.log
 
+--output-dir moves all seven of those into one directory of the caller's
+choosing, log included. Omitting it writes exactly the paths above, so the
+published run is unchanged. The test suite passes pytest's tmp_path, so
+executing this script cannot republish the thesis's appendix — see
+AppendixOutputs.
+
 RUN ORDER
 ---------
   python src/07_ACSNFIPMatch.py
@@ -99,7 +105,7 @@ RUN ORDER
   python src/09b_SQ1_robustness.py     (for section D; the run degrades
                                         gracefully and says so if absent)
   python src/09d_benchmarkappendix.py  [--report-mode summary|full|debug]
-                                       [--allow-dirty]
+                                       [--allow-dirty] [--output-dir DIR]
 
 INCOME BASIS
 ------------
@@ -226,6 +232,48 @@ APPENDIX_DIR      = os.path.join(SQ1_TABLE_ROOT, "appendix")
 APPENDIX_MANIFEST = os.path.join(APPENDIX_DIR, "sq1_choi_appendix_manifest.json")
 LOG_PATH          = os.path.join("output", "logs", "sq1_choi_appendix.log")
 PRIMARY_MANIFEST_PATH = os.path.join(SQ1_TABLE_ROOT, "sq1_primary_manifest.json")
+
+MANIFEST_FILENAME = os.path.basename(APPENDIX_MANIFEST)
+LOG_FILENAME      = os.path.basename(LOG_PATH)
+
+
+class AppendixOutputs:
+    """WHERE this run writes: the table directory, the manifest and the log.
+
+    All three are absolute. `resolve()` with no output_dir returns the PUBLISHED
+    tree, so an argument-free run is byte-identical to what this script has
+    always done; passing one moves all three together, because redirecting the
+    tables while the log kept going to output/logs/ would leave the run half
+    published.
+
+    WHY THIS EXISTS
+    ---------------
+    tests/test_sq1_appendix.py executes this script for real — "it reproduces"
+    and "it touches nothing upstream" are claims about what the code DOES, and
+    asserting them in prose would prove nothing. Those runs used to write to the
+    fixed paths and put the thesis's appendix back afterwards. Restoring is
+    weaker than not writing: an interrupt, a failing assertion or a crash between
+    the run and the restore leaves the published appendix overwritten, and that
+    is how a published manifest came to carry the TEST interpreter's Python
+    version. With this parameter the test run never opens the published files at
+    all, so there is nothing to put back.
+    """
+
+    __slots__ = ("dir", "manifest", "log", "dir_rel", "log_rel")
+
+    def __init__(self, base_dir: str, output_dir: str | None = None) -> None:
+        if output_dir is None:
+            self.dir  = os.path.join(base_dir, APPENDIX_DIR)
+            self.log  = os.path.join(base_dir, LOG_PATH)
+        else:
+            self.dir  = os.path.abspath(output_dir)
+            self.log  = os.path.join(self.dir, LOG_FILENAME)
+        self.manifest = os.path.join(self.dir, MANIFEST_FILENAME)
+        # The forms assert_appendix_only() compares against. Built with the same
+        # function that builds the `written` entries, so the two cannot disagree
+        # about how a path outside the project root is spelled.
+        self.dir_rel = core_io.project_relative(self.dir, base_dir)
+        self.log_rel = core_io.project_relative(self.log, base_dir)
 
 
 def _counting_unit_from_primary_manifest(base_dir: str) -> dict[str, object]:
@@ -537,15 +585,23 @@ def assert_upstream_unchanged(hashes: dict[str, str], base_dir: str) -> None:
                 f"({digest[:12]} -> {now[:12]}). 09d must never write an upstream file.")
 
 
-def assert_appendix_only(written: list[str]) -> None:
+def assert_appendix_only(written: list[str],
+                         outputs: "AppendixOutputs | None" = None) -> None:
     """Every path this run wrote must sit under the appendix directory or be the
     run log. Fails loudly otherwise — this is what makes "appendix-only" a
-    property of the code rather than of the docstring."""
-    allowed = (APPENDIX_DIR.replace(os.sep, "/"), LOG_PATH.replace(os.sep, "/"))
+    property of the code rather than of the docstring.
+
+    The guard follows the output directory rather than being relaxed for it: with
+    a custom --output-dir it refuses anything outside THAT directory, exactly as
+    strictly as it refuses anything outside the published one. Defaulting to the
+    published tree keeps the check meaningful for a caller that has no
+    AppendixOutputs to hand."""
+    allowed = ((APPENDIX_DIR.replace(os.sep, "/"), LOG_PATH.replace(os.sep, "/"))
+               if outputs is None else (outputs.dir_rel, outputs.log_rel))
     stray = [p for p in written if not p.startswith(allowed)]
     if stray:
         raise RuntimeError(
-            f"Appendix run wrote outside {APPENDIX_DIR.replace(os.sep, '/')}: {stray}")
+            f"Appendix run wrote outside {allowed[0]}: {stray}")
 
 
 def reconcile_with_primary(primary: dict[str, object], df: pd.DataFrame,
@@ -1125,6 +1181,7 @@ def report(
     manifest: dict[str, object],
     validation: list[dict[str, object]],
     mode: str,
+    log_rel: str | None = None,
 ) -> None:
     b = df_bench.iloc[0]
 
@@ -1221,7 +1278,7 @@ def report(
     for path in written:
         print(f"   {path}")
     print(f"\n   Manifest : {manifest['manifest_path']}")
-    print(f"   Log      : {LOG_PATH.replace(os.sep, '/')}")
+    print(f"   Log      : {log_rel or LOG_PATH.replace(os.sep, '/')}")
     print(f"   Runtime  : {manifest['runtime_seconds']:.1f}s   "
           f"git {manifest['git']['commit'] or 'n/a'}"                        # type: ignore[index]
           f"{' (DIRTY working tree)' if manifest['git']['working_tree_dirty'] else ''}")  # type: ignore[index]
@@ -1262,10 +1319,15 @@ def write_manifest(
     conclusion: dict[str, object],
     git: dict[str, object],
     input_paths_abs: list[str],
+    manifest_path: str | None = None,
 ) -> dict[str, object]:
     """Reproducibility manifest for the APPENDIX run. Every path is
-    project-relative; no absolute user path is ever embedded."""
-    manifest_path = os.path.join(base_dir, APPENDIX_MANIFEST)
+    project-relative; no absolute user path is ever embedded.
+
+    manifest_path defaults to the published location, so a caller that passes
+    nothing gets exactly what this function has always written."""
+    if manifest_path is None:
+        manifest_path = os.path.join(base_dir, APPENDIX_MANIFEST)
     os.makedirs(os.path.dirname(manifest_path), exist_ok=True)
     b = df_bench.iloc[0]
 
@@ -1362,11 +1424,15 @@ def write_manifest(
 # MAIN  (orchestration only)
 # =============================================================
 
-def main(report_mode: str = "summary") -> None:
+def main(report_mode: str = "summary", output_dir: str | None = None) -> None:
     started = time.time()
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(base_dir, PROCESSED_DATA_DIR)
-    appendix_dir = os.path.join(base_dir, APPENDIX_DIR)
+    # output_dir=None is the published tree. Everything below reads the three
+    # destinations off this object, so there is one decision about where a run
+    # writes rather than three places that must be kept in step.
+    out = AppendixOutputs(base_dir, output_dir)
+    appendix_dir = out.dir
 
     written: list[str] = []
     warnings: list[str] = []
@@ -1433,17 +1499,16 @@ def main(report_mode: str = "summary") -> None:
 
     manifest = write_manifest(base_dir, input_hashes, written, warnings, validation,
                               time.time() - started, df_bench, conclusion, git,
-                              input_paths_abs)
-    written.append(core_io.project_relative(
-        os.path.join(base_dir, APPENDIX_MANIFEST), base_dir))
+                              input_paths_abs, out.manifest)
+    written.append(core_io.project_relative(out.manifest, base_dir))
 
     # ---- prove the appendix touched nothing upstream ---------------------
-    assert_appendix_only(written)
+    assert_appendix_only(written, out)
     assert_upstream_unchanged(input_hashes, base_dir)
 
     # ---- report ----------------------------------------------------------
     report(df_def, df_bench, df_dist, df_rob, conclusion, written, manifest,
-           validation, report_mode)
+           validation, report_mode, out.log_rel)
 
     if warnings:
         print(f"\n{'-' * 70}\nWarnings ({len(warnings)})\n{'-' * 70}")
@@ -1460,15 +1525,26 @@ if __name__ == "__main__":
     parser.add_argument("--allow-dirty", action="store_true",
                         help="run even though the git working tree is dirty. The "
                              "manifest records the flag and the dirty state.")
+    parser.add_argument("--output-dir", default=None,
+                        help=f"write the five appendix CSVs, the manifest and the "
+                             f"run log into this directory instead of "
+                             f"{APPENDIX_DIR.replace(os.sep, '/')} and "
+                             f"{LOG_PATH.replace(os.sep, '/')}. Omit it for the "
+                             f"published run; the test suite passes a temporary "
+                             f"directory so that executing this script cannot "
+                             f"republish the thesis's appendix.")
     args = parser.parse_args()
 
     _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    _tee = _Tee(sys.stdout, os.path.join(_base, LOG_PATH))
+    # The log follows the output directory, so --output-dir leaves the published
+    # tree completely untouched — a run that redirected the tables but kept
+    # writing output/logs/sq1_choi_appendix.log would still be republishing.
+    _tee = _Tee(sys.stdout, AppendixOutputs(_base, args.output_dir).log)
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
     try:
         globals()["ALLOW_DIRTY"] = bool(args.allow_dirty)
-        main(args.report_mode)
+        main(args.report_mode, args.output_dir)
     finally:
         sys.stdout = _orig
         _tee.close()
