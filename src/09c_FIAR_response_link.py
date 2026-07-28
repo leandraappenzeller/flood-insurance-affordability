@@ -38,17 +38,31 @@ OUTPUT
 ------
   data/processed/fiar_response_gradient.csv     per-outcome FIAR-decile curves
   data/processed/fiar_response_association.csv  rank / slope / semi-elasticity
+  output/tables/sq1/sq1_response_link_manifest.json   the run's provenance record
+  output/logs/sq1_response_link.log                   the run transcript
+
+WHY THE TWO CSVs SIT IN data/processed/
+---------------------------------------
+They are RESULTS and belong under output/tables/sq1/response/. They are not
+moved, because 13_figures.py reads fiar_response_gradient.csv from
+data/processed/ by a fixed absolute path (13_figures.py:5523) and that file is
+out of scope. Moving the CSV without moving the reader would break the figures
+silently — the figure is skipped when the CSV is absent. See the
+TODO(author decision) at GRADIENT_FILENAME.
 
 RUN ORDER
 ---------
   python src/07_ACSNFIPMatch.py
   python src/09_SQ1_national.py --income-basis B19013
                                (writes fiar_tract_B19013_{YEAR}.parquet)
-  python src/09c_FIAR_response_link.py [--allow-dirty]
+  python src/09c_FIAR_response_link.py [--allow-dirty] [--force]
 
 THIS FILE MAY NEVER
 -------------------
-  * import 07's matcher or rebuild a sample;
+  * rebuild a sample, or call 07's matcher, or aggregate a year of raw NFIP
+    records into a new tract universe. It imports 07 for exactly two LABEL
+    helpers — in_force_snapshot_date and counting_unit_label — so that its
+    manifest can record what one counted record is without restating it;
   * run on a basis other than ANALYSIS_INCOME_BASIS (asserted);
   * produce artefacts that correspond to no commit without --allow-dirty.
 """
@@ -56,15 +70,24 @@ THIS FILE MAY NEVER
 # =============================================================
 # IMPORTS
 # =============================================================
+import importlib.util
 import math
 import os
 import sys
+import time
 from collections.abc import Callable
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from config import YEARS, PROCESSED_DATA_DIR, MIN_POLICIES_PER_TRACT
+from config import (
+    YEARS,
+    PROCESSED_DATA_DIR,
+    MIN_POLICIES_PER_TRACT,
+    IN_FORCE_MODE,
+    IN_FORCE_SNAPSHOT_MONTH_DAY,
+    EXCLUDE_CANCELLED_AT_SNAPSHOT,
+)
 
 import numpy as np
 import pandas as pd
@@ -73,10 +96,32 @@ import duckdb
 import argparse
 
 # --- the shared SQ1 library is a NORMAL import: it carries no pipeline number,
-#     because a library has no position in the stage ordering. This file imports
-#     no numbered stage, so it needs no file-path import shim at all. ---
+#     because a library has no position in the stage ordering. ---
 import core_io
 import sq1_core as _core
+
+# --- 07_ACSNFIPMatch, by file path, for TWO LABEL HELPERS AND NOTHING ELSE:
+#     in_force_snapshot_date() and counting_unit_label(). The manifest has to say
+#     what one counted record IS, and n_policies keeps its name across the
+#     counting-unit correction, so a manifest without that block cannot tell a
+#     reader whether its counts are policies in force or policy terms. Reading
+#     the two labels from 07 is the only way to record them that cannot drift;
+#     restating them here would put a second definition of the counting unit in
+#     the repository. 07 guards its module-level code, so this executes no
+#     analysis, prints nothing and writes nothing — and this file still builds no
+#     sample of its own (see THIS FILE MAY NEVER, above). ---
+_SRC_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def _load_sibling(filename: str, alias: str):
+    """Import a numbered sibling module by file path."""
+    spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC_DIR, filename))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)                                # type: ignore[union-attr]
+    return mod
+
+
+_MATCH = _load_sibling("07_ACSNFIPMatch.py", "_acsnfip_match")
 
 # The canonical weighted-quantile implementation, shared with 09 and 09b. Equal
 # tract weighting is the same function called with unit weights; the dose-response
@@ -195,8 +240,59 @@ DEDUCTIBLE_USD: dict[str, float] = {
 
 # Dose-response filenames
 NFIP_ANALYSIS_FILENAME = "nfip_sfh_analysis.parquet"          # from 03_nfip_filters_applied.py
+
+# TODO(author decision): these two are RESULTS and belong under
+# output/tables/sq1/response/, not in the intermediate directory, where a reader
+# cannot tell them from an input. They are not moved because 13_figures.py reads
+# the gradient CSV from data/processed/ by fixed path (13_figures.py:5523) and is
+# out of scope for the pass that added this manifest. Moving them means moving
+# that read, plus run_sq1.py:137-138 and tests/capture_sq1_baseline.py:82-83, in
+# one commit. Until then their location is documented rather than silent.
 GRADIENT_FILENAME = "fiar_response_gradient.csv"
 ASSOCIATION_FILENAME = "fiar_response_association.csv"
+
+# =============================================================
+# PROVENANCE
+# =============================================================
+ANALYSIS_NAME: str = ("SQ1 dose-response link — FIAR x coverage-response "
+                      "gradient and association")
+
+# Fixed paths, one per artefact. The log is opened in write mode, so a re-run
+# replaces it instead of leaving a second file behind.
+LOG_PATH: str = os.path.join("output", "logs", "sq1_response_link.log")
+OUT_MANIFEST: str = os.path.join("output", "tables", "sq1",
+                                 "sq1_response_link_manifest.json")
+
+# Set from the CLI in __main__.
+ALLOW_DIRTY: bool = False
+FORCE_STALE: bool = False
+
+
+def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
+    """Every file this stage declares it reads, with the script that produces it
+    and the files it is derived FROM.
+
+    The staleness guard needs the second relationship. fiar_tract_{year} is
+    derived from the matched tract files, which are derived from the raw NFIP
+    analysis parquet; if 03 or 07 has re-run since 09 last did, the tract file on
+    disk describes a sample that no longer exists and every number below would be
+    computed on it without a single error.
+    """
+    proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
+    nfip = os.path.join(proc, NFIP_ANALYSIS_FILENAME)
+    matched = [os.path.join(proc, _core.MATCHED_TRACT_FILENAME_TMPL.format(
+        basis=ANALYSIS_INCOME_BASIS, year=y)) for y in YEARS]
+
+    inputs = [core_io.StageInput(
+        path=nfip,
+        produced_by="03_nfip_filters_applied.py",
+        depends_on=())]
+    for year in YEARS:
+        inputs.append(core_io.StageInput(
+            path=os.path.join(proc, FIAR_TRACT_FILENAME_TMPL.format(year=year)),
+            produced_by="09_SQ1_national.py --income-basis " + ANALYSIS_INCOME_BASIS,
+            depends_on=tuple(matched) + (nfip,)))
+    return inputs
 
 # Type alias for the dose-response attrition log: (filter_id, description, n_removed, n_remaining)
 AttritionLog = list[tuple[str, str, int, int]]
@@ -759,24 +855,94 @@ def run_dose_response(proc_dir: str, verbose: bool = True) -> None:
 # MAIN
 # =============================================================
 
-def main(allow_dirty: bool = False) -> None:
+def write_manifest(base_dir: str, inputs: list[core_io.StageInput],
+                   outputs: list[str], runtime_s: float,
+                   git: dict[str, object],
+                   stale: list[dict[str, object]],
+                   declared: list[dict[str, object]]) -> str:
+    """This run's provenance record. Built by core_io.stage_manifest, so the
+    fixed part — environment, git, per-input SHA-256, outputs, seed — has the
+    same shape here as in every other stage's manifest."""
+    path = os.path.join(base_dir, OUT_MANIFEST)
+    manifest = core_io.stage_manifest(
+        analysis=ANALYSIS_NAME,
+        script="09c_FIAR_response_link.py",
+        base_dir=base_dir,
+        input_paths=[i.path for i in inputs],
+        outputs=outputs,
+        runtime_seconds=runtime_s,
+        git=git,
+        seed=RANDOM_SEED,
+        stale_inputs=stale,
+        extra={
+            "role": "SQ1 dose-response premise",
+            "states_hypothesis_verdict": False,
+            "scope": RESPONSE_SCOPES,
+            "income_basis": ANALYSIS_INCOME_BASIS,
+            "declared_inputs": declared,
+            # What ONE counted record is. Every SQ1 manifest carries this:
+            # n_policies keeps its name across the counting-unit correction, so a
+            # manifest without this block cannot tell a reader whether its counts
+            # are policies in force or policy terms. Read from 07's own helpers,
+            # never restated.
+            "counting_unit": {
+                "in_force_mode": IN_FORCE_MODE,
+                "snapshot_month_day": IN_FORCE_SNAPSHOT_MONTH_DAY,
+                "exclude_cancelled_at_snapshot": EXCLUDE_CANCELLED_AT_SNAPSHOT,
+                "resolved_snapshot_date": {
+                    str(y): _MATCH.in_force_snapshot_date(y) for y in YEARS},
+                "label": {str(y): _MATCH.counting_unit_label(y) for y in YEARS},
+                "defined_in": "07_ACSNFIPMatch.in_force_predicate",
+            },
+            "estimand": {
+                "outcomes": OUTCOMES,
+                "fiar_definitions": [FIAR_DEFINITION_COL[d] for d in FIAR_DEFINITIONS],
+                "baseline_year": BASELINE_YEAR,
+                "outcome_years": list(OUTCOME_YEARS),
+                "bins": N_BINS,
+                "bootstrap_unit": "county (complete 5-digit FIPS blocks)",
+                "bootstrap_draws": N_BOOT,
+                "permutation_draws": N_PERM,
+            },
+            "interpretation_guard": (
+                "associational only: FIAR embeds income, which affects coverage "
+                "decisions directly. Confounder-adjusted slopes and the burden "
+                "THRESHOLD test are 10_SQ2_threshold.py's, not this file's."),
+        },
+    )
+    return core_io.write_manifest(path, manifest, base_dir)
+
+
+def main(allow_dirty: bool = False, force: bool = False) -> None:
     """Build the FIAR x response link panel and write the gradient and
     association tables. Orchestration only."""
+    started = time.time()
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(base_dir, PROCESSED_DATA_DIR)
 
     # A7: outputs that correspond to no commit cannot support a reproducibility
     # claim. Checked before any work is done.
-    core_io.require_clean_working_tree(base_dir, allow_dirty, "09c_FIAR_response_link.py")
+    git = core_io.require_clean_working_tree(base_dir, allow_dirty,
+                                             "09c_FIAR_response_link.py")
+
+    # Every declared input must exist, and none may be superseded by something it
+    # was derived from. Both checked before any work is done, and both name the
+    # script to re-run rather than only the offending path.
+    inputs = stage_inputs(base_dir)
+    declared = core_io.validate_inputs(inputs, base_dir)
+    stale = core_io.assert_inputs_not_stale(inputs, base_dir, force,
+                                            "09c_FIAR_response_link.py")
 
     print("Script started.")
-    for year in (BASELINE_YEAR, OUTCOME_YEARS[1]):
-        path = os.path.join(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=year))
-        if not os.path.exists(path):
-            raise FileNotFoundError(
-                f"Missing {path}. Run 09_SQ1_national.py before 09c_FIAR_response_link.py.")
-
     run_dose_response(proc_dir)
+
+    outputs = [core_io.project_relative(os.path.join(proc_dir, f), base_dir)
+               for f in (GRADIENT_FILENAME, ASSOCIATION_FILENAME)]
+    outputs.append(LOG_PATH.replace(os.sep, "/"))
+    manifest_rel = write_manifest(base_dir, inputs, outputs,
+                                  time.time() - started, git, stale, declared)
+    print(f"\n  Manifest: {manifest_rel}")
+    print(f"  Log:      {LOG_PATH.replace(os.sep, '/')}")
     print("\nScript finished.")
 
 
@@ -786,5 +952,19 @@ if __name__ == "__main__":
                          help="run even though the git working tree is dirty. Outputs "
                               "from such a run correspond to no commit and must not be "
                               "cited as reproducible from one.")
+    _parser.add_argument("--force", action="store_true",
+                         help="run even though a declared input is older than something "
+                              "it was derived from. The manifest records which.")
     _args = _parser.parse_args()
-    main(allow_dirty=_args.allow_dirty)
+    ALLOW_DIRTY = _args.allow_dirty
+    FORCE_STALE = _args.force
+
+    _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    _tee = core_io.Tee(sys.stdout, os.path.join(_base, LOG_PATH))
+    _orig = sys.stdout
+    sys.stdout = _tee                                    # type: ignore[assignment]
+    try:
+        main(allow_dirty=_args.allow_dirty, force=_args.force)
+    finally:
+        sys.stdout = _orig
+        _tee.close()
