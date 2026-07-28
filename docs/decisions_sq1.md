@@ -95,9 +95,37 @@ work and fixed under this decision:
 
 > CBO source pages: pp. 19–21. Do not invent per-fact page numbers.
 
-**Implemented.** `CBO_BENCHMARK_SOURCE` and `CBO_BENCHMARK_BAND_SOURCE` both cite
-`pp. 19-21`. No per-fact page number is claimed, and the comment says why: which
-printed page carries which individual figure was not verified.
+**Implemented as decided, then SUPERSEDED on 2026-07-28 by the author reading
+the source.**
+
+As decided: `CBO_BENCHMARK_SOURCE` and `CBO_BENCHMARK_BAND_SOURCE` both cited
+`pp. 19-21`, no per-fact page number was claimed, and the comment said why —
+which printed page carried which individual figure had not been verified.
+
+**What changed.** The instruction was never "there are no per-fact pages"; it was
+"do not invent them". The author has since read CBO publication 53028 page by
+page and recorded the printed page for each fact, so they no longer have to be
+invented and the range is no longer the most precise thing that can honestly be
+said. `sq1_core.py` now carries one source string per fact:
+
+| Fact | Page |
+|---|---|
+| median of the tract ratios (0.8 %) | 18 |
+| central two-thirds of the ratios (0.5 %–1.5 %) | 18 |
+| full range of the ratios (0.1 %–8.4 %) | 21 |
+| sample construction, universe, snapshot, denominator definition, floor | 20 (Box 3) |
+| median premiums, median coverage, geography | 19 |
+| the report's own qualitative summary, and the surcharge | 2 |
+
+The prohibition it replaces still binds: a page may be attached to a fact **only**
+where the author recorded one, and `pp. 19-21` may not be reintroduced as a
+substitute for a fact whose page is unknown.
+
+Two output statements were false under the old status and are corrected with it:
+the CBO reference share was described as a share of *households* when the source
+says two thirds of the *ratios*, i.e. of tracts (p. 18); and several strings said
+the source was not held in this repository and its universe could not be
+verified.
 
 ## D6 — Benchmark year 2016, publication year 2017
 
@@ -246,3 +274,8 @@ manifest's `grid_reported_checks`, and is absent from `r06`, whose rows each
 carry a verdict. The manifest's `open_decisions` block is now an empty list —
 kept rather than removed, so "no open decisions" is stated rather than inferred
 from a missing key.
+
+Artefacts frozen as baselines or cited in the thesis are produced by the author,
+in the author's environment. Agent runs are provisional and are regenerated before
+freezing. Recorded because a final-mode SQ2 run on 2026-07-27 and a smoke run on
+2026-07-24 were produced under Python 3.14.6, not the author's 3.12.13.

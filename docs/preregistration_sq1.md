@@ -330,3 +330,199 @@ continue to aggregate NFIP records under the window definition while reading
 `fiar_tract_{year}.parquet` produced under the snapshot definition. This is
 recorded here so the inconsistency is documented before it exists, and is left
 for the author to schedule.
+
+
+---
+
+# Addendum — 2026-07-28, after the CBO source was read page by page
+
+| | |
+|---|---|
+| Written | 2026-07-28 |
+| Git commit at time of writing | `2c42d61` (branch `h3-threshold-leveljump`) |
+| Working tree at time of writing | dirty (uncommitted edits to `sq1_core`, `09`, `09b`, `03b`, `core_io`, tests) |
+| Status | **Drafted by an agent for the author's review. Nothing here is decided by the drafter.** Every entry either transcribes a decision already on record, with the file it came from, or is marked `TODO(author decision)` and left open. |
+| Artefacts existing at the time of writing | the SQ1 chain last run at this commit for both income bases (`09`, `09b`, `09d`), and `03b_counting_unit_diagnostic.py`. Those runs were produced by an **agent** environment (Python 3.14.6) and are provisional; see `docs/decisions_sq1.md`, which records that artefacts frozen as baselines or cited in the thesis are produced by the author, in the author's environment. |
+
+**No result appears in this addendum.** Not one FIAR value, benchmark
+difference, verdict, premium comparison or coverage comparison. The entries below
+fix specification choices and record source facts; the sections above them do the
+same for the counting-unit correction.
+
+## Why this addendum exists rather than a rewrite
+
+Sections 1–9 above were written on 2026-07-27, **before** the counting-unit
+estimates were recomputed. That "written before" property is the whole value of
+the document and cannot survive an edit in place, so nothing above is altered.
+What follows adds the entries that the CBO source reading opened, and corrects
+two statements above that the reading made false.
+
+---
+
+## A1. Correction to §4 and §8.5 — the source IS held, and has been read
+
+Both sections state that the CBO publication is **not** stored in this repository
+and that its facts are quoted at second hand from an implementation brief. That
+was true when they were written. The author has since read CBO publication 53028
+page by page and recorded the printed page for each fact.
+
+Three consequences, none of which changes a specification:
+
+1. **Page references are now per fact.** `sq1_core.py` carries one source string
+   per fact — the median and the central two-thirds on p. 18, the full range on
+   p. 21, the sample construction and the income concept in Box 3 on p. 20, and
+   the premiums, the coverage and the geography on p. 19 — replacing the single
+   `pp. 19-21` range. §8.5 above gives "p. 18, p. 21" for the central two-thirds;
+   the verified location is **p. 18**.
+2. **The income CONCEPT is identical, and only the POPULATION differs.** CBO
+   defines household income as before-tax income consisting of earnings and cash
+   transfers, excluding in-kind benefits, citing Census Bureau, *ACS and Puerto
+   Rico Community Survey: 2015 Subject Definitions*, pp. 80–81 — the same concept
+   that underlies ACS B19013 and B25119. §4's limitation therefore stands in
+   substance (CBO's denominator population is households in single-family
+   residences, and is **derived** rather than taken from a published table, so it
+   is not reproducible) but must not be stated as a difference in the income
+   variable.
+3. **The premium-component alignment is PARTIAL and stays partial.** §8.5 records
+   the HFIAA surcharge as *inferred*; the reading confirms it on p. 2 and via the
+   $225-of-$290 fee attribution on p. 19. Whether the federal policy fee and the
+   reserve fund assessment are inside CBO's premium measure is **not documented
+   anywhere in the report**. This project's `policyCost` includes all three. The
+   alignment may never be upgraded to full.
+
+Recorded in `sq1_core.CBO_SOURCE_*`, `CBO_INCOME_CONCEPT`,
+`CBO_INCOME_DENOMINATOR_POPULATION` and `CBO_PREMIUM_COMPONENT_ALIGNMENT`.
+
+## A2. Correction to the reference share's unit — tracts, not households
+
+**This was a factual error in the output, not an open choice.** The project
+described CBO's 0.5%–1.5% band as holding "about 67% of households". The source
+says the central two thirds **of the ratios** (p. 18), and a ratio there is one
+tract's median premium over that tract's median income, so the reference share
+counts **tracts**.
+
+**Consequence, fixed here as a specification.** A share of tracts may be
+differenced only against this project's **equal-weighted** share, which is also a
+share of tracts. The **policy-weighted** row of table 07 measures a share of
+policies: it keeps its share, its interval and its central interval, and its
+difference against the reference is withheld rather than computed. The
+central-two-thirds interval is unrestricted under both weightings, because it is
+a property of this project's own distribution and not a comparison.
+
+## A3. `TODO(author decision)` — the 31 August premium comparison date
+
+**This entry is NOT decided. It is drafted because the code now implements it,
+and it needs the author's affirmation or rejection before any figure it produces
+is reported.**
+
+**The question.** Should the CBO **premium** comparison — the policy-level median
+annual premium against CBO's primary single-family non-condominium figure — be
+computed at **31 August**, CBO's own snapshot date, in addition to this project's
+primary 31 December snapshot?
+
+**Why it is open rather than transcribed.** §2 above already considered and
+**rejected** matching CBO's calendar day, on the ground that every snapshot date
+covers a complete twelve-month renewal cycle, so every snapshot is a full annual
+stock and aligning the calendar day buys no comparability. That argument is about
+the **composition of the book**, and it is untouched.
+
+The premium comparison raises a different question, about the **level of the
+price** rather than the composition of the stock: the within-year median premium
+is not flat, so a 31 December median and a 31 August median differ by an amount
+that has nothing to do with the period being compared. Whether that makes
+calendar-day alignment worth having for this one comparison — while §2's
+rejection continues to govern the snapshot for every other analysis, including
+the ratio and the H1 verdict — is the author's call.
+
+**Evidence available for the decision**, and no more: the within-year movement of
+the median premium across the three evaluated snapshot dates is measured, per
+year, in `output/tables/diagnostics/03b_counting_unit_A_window_vs_snapshot.csv`
+(column `median_premium_snapshot`) and in
+`03b_counting_unit_D_phantom_snapshot.csv` (`median_premium_clean`).
+
+**What the code currently does**, pending that decision: table 03 reports the
+premium comparison at **both** dates, in nominal and real terms, and marks the
+31 August figure as the CBO-aligned one
+(`09_SQ1_national.CBO_ALIGNED_SNAPSHOT_MONTH_DAY`). Nothing else uses the second
+date: no sample, no ratio, no interval and no verdict depends on it.
+
+## A4. ROB7 is reported as a grid; no CV threshold is the result
+
+**Decision, already taken** (`docs/decisions_sq1.md`, closed 2026-07-28).
+
+The CV cut-off above which a tract's income denominator is too imprecisely
+estimated to retain is **not chosen, and will not be**. ROB7 reports the estimate
+as a function of the threshold over a declared grid, and **no row on that grid is
+the result**.
+
+**Justification.** The question ROB7 asks is whether the estimate depends on the
+precision of the income denominator. A grid answers that at every cut-off on a
+declared range, which is the whole dependence; a single cut-off answers it at one
+arbitrary point. A threshold chosen after the grid can be seen would also be a
+post-hoc selection, because the cut-off decides which tracts leave and those
+tracts are systematically the least precisely measured.
+
+`ROB7_CV_GRID` was declared before the check was first executed and is not
+derived from the data (`09b_SQ1_robustness.py`). ROB7 carries no stability
+verdict, appears in `r08_income_denominator_precision.csv` and in the robustness
+manifest's `grid_reported_checks`, and is absent from `r06`, whose rows each
+carry a verdict.
+
+## A5. Correction to §4 — a second denominator IS computed
+
+§4 states that "no alternative denominator is computed anywhere in this project".
+That has not been true since `09e_income_basis_comparison.py` was added
+(`docs/decisions_sq1.md`, D3). Both bases are computed, and `09e` reports the
+comparison twice: on **all common tracts**, and on the **unrescued subset**
+separately.
+
+**Why the split is the specification, not a convenience.** The two bases differ
+in the denominator **and** in the vintage-rescue estimator
+(`07_ACSNFIPMatch.rescue_vintage_tracts`), so only the unrescued subset — where
+income is read directly from ACS on both sides — isolates the denominator.
+
+**No scalar rescaling between denominators.** The median of a ratio is not the
+ratio of medians, and quantile ratios and exceedance shares do not transform like
+medians under a scalar factor. A scalar approximation may be reported only if the
+measured distribution of the ratio is narrow and uncorrelated with FIAR, and then
+only labelled explicitly as an approximation.
+
+§4's *choice* of `B19013` for the primary analysis is unchanged and remains open
+per A7 below.
+
+## A6. Additions to the evidence table (§8)
+
+Measured by `src/03b_counting_unit_diagnostic.py`. Values are in the files named;
+none is reproduced here.
+
+| Evidence | Where | What it supports |
+|---|---|---|
+| What the minimum-policy floor costs in **policies**, not only in tracts, per year and per floor (10, 25, 50) | `03b_counting_unit_C_consequence.csv`, columns `share_policies_lost_to_floor_snapshot`, `share_tracts_lost_to_floor_snapshot` | §5. The floor's cost had only ever been measured in tracts |
+| The same quantity at CBO's own floor of 25, beside CBO's reported figure | same file, columns `cbo_floor_policy_loss_share`, `policy_loss_difference_vs_cbo_pp` | A **structural correspondence check**: does this project's floor do to its data what CBO's floor did to CBO's? It is not a robustness check and decides nothing |
+| Whether the $100,000 contents cap is an external limit or an artefact of Filter 7, measured **before** Filter 7 | `03b_counting_unit_E_coverage_caps.csv`, row `E1_...` | Any statement about the share of policies at the joint coverage maximum. **The reading is the author's to write; the file states the measurement only** |
+| The real erosion of the never-indexed $250,000 statutory building limit, from both ends | same file, rows `E2_...` | Context for the coverage comparison. Carries the caveat that CPI-U is a consumer price index, not a reconstruction-cost index, so the figure is a lower bound in rebuilding terms |
+| The two weightings of tract median income and their difference, with a county-block interval | `output/tables/sq1/diagnostics/income_weighting_replication.csv` | A replication of the **pattern** CBO reports at p. 2, on this project's retained sample. Not of CBO's number: the sample is this project's. The table states no conclusion and carries no FIAR figure |
+
+## A7. Still open — `TODO(author decision)`
+
+Stated as questions. No answer is suggested, and the drafter has supplied none.
+
+1. **The primary income denominator.** `B19013` is the default and the basis
+   every downstream script reads. `09e` reports how far the two bases differ, on
+   all common tracts and on the unrescued subset. The decision is the author's,
+   after seeing `09e`. (Also open in §"Still outstanding" of
+   `docs/decisions_sq1.md`.)
+2. **The H1 decision rule.** §6 above records, in neutral terms, what
+   `sq1_core.benchmark_verdict_directional` implements. It is a description of
+   the code, not an affirmation by the author that the rule is the one she
+   chose. **Her affirmation is outstanding.**
+3. **The reporting rule if H1 is not supported.** §7 above states what is
+   reported and that the primary specification is not changed in response.
+   Confirm that §7 is her decision and not a description of current behaviour.
+4. **The 31 August premium comparison date** — see A3, and note that it stands
+   in tension with §2's recorded rejection of calendar-day alignment.
+5. **The `03b` → `sq1_core` import.** `03b_counting_unit_diagnostic.py` now
+   imports the CBO published-fact constants so that comparing this project's
+   floor against CBO's does not require a second copy of four published numbers.
+   That is a named exception to the layering rule in `core_io.py`. Keep it, or
+   move those constants to a layer `03b` may import without one?
