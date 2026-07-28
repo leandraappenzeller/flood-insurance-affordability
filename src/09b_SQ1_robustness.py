@@ -113,9 +113,14 @@ WHAT A ROW OF r06 DECLARES ABOUT ITSELF
                      A row whose reading flips is SENSITIVE regardless of the
                      relative difference.
 
-ROB7 appears in r08 and in the manifest's `open_decisions`, NOT in r06: its CV
-threshold is not pre-declared, so it is reported as a grid and no row is the
-result.
+ROB7 appears in r08 and in the manifest's `grid_reported_checks`, NOT in r06.
+It is reported as a GRID and NO ROW ON THAT GRID IS THE RESULT — a fixed
+decision, not a pending one. The question is whether the estimate depends on the
+precision of the income denominator; the grid answers that at every cut-off,
+while a single threshold answers it at one arbitrary point, and a threshold
+chosen after the grid had been seen would be a post-hoc selection. r06 carries
+one row per check WITH a stability verdict, so a grid row there would designate a
+threshold by placement.
 """
 
 # =============================================================
@@ -190,11 +195,13 @@ ROB3_MIN_POLICIES: int = 25           # [~] the stricter floor ROB3 tests
 # standard error is MOE / 1.645. Same constant 05_acs_quality_check.py uses.
 ACS_MOE_Z_90: float = 1.645
 
-# ROB7's CV grid. DECLARED HERE, not derived from the data, so it cannot be
-# tuned to the answer. 0.30 is the Census Bureau's conventional marker and sits
-# in the middle of the grid rather than at its end, so the grid does not privilege
-# it. See the TODO(author decision) in run_rob7_income_precision: no row on this
-# grid is the result until the author fixes a threshold.
+# ROB7's CV grid. DECLARED HERE BEFORE THE CHECK WAS FIRST EXECUTED, not derived
+# from the data, so it cannot be tuned to the answer. 0.30 is the Census Bureau's
+# conventional marker and sits in the middle of the grid rather than at its end,
+# so the grid does not privilege it.
+#
+# The GRID IS THE RESULT: no row on it is. See run_rob7_income_precision for why
+# that is the reporting form and not a decision still pending.
 ROB7_CV_GRID: tuple[float, ...] = (0.15, 0.20, 0.25, 0.30, 0.40, 0.50)
 
 # ROB1 geographies. NATIONAL ONLY by default: SQ1 is a national question and
@@ -1244,27 +1251,35 @@ def run_rob7_income_precision(
            HOLDS CONSTANT: the premium definition, the income definition, the
            policy floor, the FIAR formulas, the aggregation.
 
-    WHY A GRID AND NOT ONE THRESHOLD.
+    WHY A GRID AND NOT ONE THRESHOLD. This is DECIDED, not outstanding: ROB7 is
+    reported as a grid, permanently, and no CV threshold is designated as the
+    result.
 
-    TODO(author decision): the CV cut-off for excluding an imprecise income
-    denominator has NOT been pre-declared for SQ1. The Census Bureau's
-    conventional marker is CV > 0.30, and 05_acs_quality_check.py already uses it
-    as a data-quality flag, but that is a general convention, not a decision this
-    project fixed in advance for this check.
+    The question ROB7 asks is whether the estimate depends on the PRECISION of
+    the income denominator. A grid answers that question completely — it shows
+    the estimate at every cut-off on a declared range, which is the whole
+    dependence. A single cut-off answers it at one arbitrary point and discards
+    the rest.
 
-    Choosing one now, after the primary estimate is known, is exactly the move
-    the pre-registration exists to prevent: the threshold determines which tracts
-    leave, and the tracts that leave are systematically the ones with the least
-    precisely measured incomes. So the estimate is reported AS A FUNCTION OF THE
-    THRESHOLD over a fixed grid, and no single row is designated the result. The
-    author fixes the threshold, in docs/preregistration_sq1.md, and this check
-    then reports that row.
+    Nominating one now would also be a post-hoc selection. The threshold
+    determines which tracts leave, and the tracts that leave are systematically
+    the ones with the least precisely measured incomes; a threshold chosen after
+    the grid has been seen is chosen with knowledge of what each choice does to
+    the estimate, which is exactly what pre-registration exists to prevent. The
+    Census Bureau's conventional marker of CV > 0.30 is on the grid, and
+    05_acs_quality_check.py uses it as a data-quality flag, but a general
+    convention is not this project's pre-declared choice and promoting it to
+    "the result" after the fact would not make it one.
 
-    The grid is declared here rather than derived from the data, so it cannot be
-    tuned to the answer. Reading it is straightforward: if the estimate is flat
-    across the grid, the choice does not matter; if it moves monotonically, the
-    imprecise tracts differ systematically from the rest and the size of that
-    difference is on the table.
+    ROB7 therefore has no stability verdict, appears in r08 and in the manifest,
+    and is deliberately absent from r06 — which carries one row per check WITH a
+    verdict, so a grid row there would designate a threshold by placement.
+
+    The grid is declared in ROB7_CV_GRID, before the check was first executed and
+    not derived from the data, so it cannot be tuned to the answer. Reading it is
+    straightforward: if the estimate is flat across the grid, the choice does not
+    matter; if it moves monotonically, the imprecise tracts differ systematically
+    from the rest and the size of that difference is on the table.
 
     Tracts with NO published MOE cannot be placed on either side of any
     threshold. They are reported as their own row rather than silently kept or
@@ -1300,9 +1315,11 @@ def run_rob7_income_precision(
         "primary_estimate": est_primary,
         "n_tracts_primary": n_all,
         "threshold_status": (
-            "NOT PRE-DECLARED — see TODO(author decision) in run_rob7_income_precision. "
-            "The estimate is reported as a function of the threshold and NO row is "
-            "designated the result."),
+            "REPORTED AS A GRID — NO row on this grid is the result. The estimate "
+            "is reported as a function of the CV threshold over the pre-declared "
+            "grid, because that is the complete answer to whether the estimate "
+            "depends on the precision of the income denominator; naming one "
+            "cut-off after seeing the grid would be a post-hoc selection."),
         "limitation": (
             "excluded tracts are not a random subset: a large CV reflects a small or "
             "heterogeneous tract population, which is itself associated with the "
@@ -2080,8 +2097,9 @@ def report_stability(df_summary: pd.DataFrame, primary: dict[str, object]) -> No
     n_audit = int((df_summary["row_kind"] == "audit").sum())
     n_descriptive = int(len(df_summary) - len(judged) - n_audit)
     print(f"\n   ROB7 (income-denominator precision) is reported as a GRID in {OUT_R08}")
-    print("   and carries no stability verdict: its CV threshold is not pre-declared, so no")
-    print("   row on that grid is the result. See TODO(author decision) in run_rob7_income_precision.")
+    print("   and carries no stability verdict. NO row on that grid is the result: the grid")
+    print("   IS the result, because the question is whether the estimate depends on the")
+    print("   precision of the income denominator and the grid answers that at every cut-off.")
     print(f"\n   {len(stable)}/{len(judged)} judged checks stable at the pre-set "
           f"{100 * STABILITY_TOLERANCE_REL:.0f}% tolerance, with the benchmark reading "
           f"unchanged.")
@@ -2222,26 +2240,37 @@ def write_manifest(
         "provenance": core_io.provenance_block(list(input_paths_abs), base_dir),
         "fiar_definitions": core.fiar_formulas(BASIS),
         "weighting_definitions": core.WEIGHTING_INTERPRETATION,
-        # Checks whose specification is NOT settled. ROB7 is deliberately ABSENT
-        # from `checks` and from r06: those carry one row per check with a
-        # stability verdict, and putting a grid row there would designate one
-        # threshold as the result when the author has not chosen one.
-        "open_decisions": [
+        # Checks whose specification is NOT settled. The key is written even when
+        # the list is empty, so "no open decisions" is a statement this manifest
+        # makes rather than something a reader has to infer from a missing key.
+        #
+        # ROB7 used to be the one entry here, on the ground that its CV threshold
+        # had not been pre-declared. It is no longer an open decision: the
+        # reporting form is FIXED as a grid and no row on it is the result (see
+        # run_rob7_income_precision). ROB7 stays absent from `checks` and from
+        # r06, which carry one row per check WITH a stability verdict, and gets
+        # its own block below.
+        "open_decisions": [],
+        "grid_reported_checks": [
             {
                 "check": "ROB7",
-                "decision_required": (
+                "what_varies": (
                     "the CV threshold above which a tract's income denominator is "
                     "too imprecise to retain"),
-                "status": "NOT PRE-DECLARED",
-                "reported_instead": (
-                    f"the estimate as a function of the threshold over the declared "
-                    f"grid {list(ROB7_CV_GRID)}, in {OUT_R08}"),
-                "why": (
-                    "the threshold determines which tracts leave, and the tracts "
-                    "that leave are systematically the least precisely measured; "
-                    "choosing it after seeing the primary estimate is what "
-                    "pre-registration exists to prevent"),
-                "where_to_fix_it": "docs/preregistration_sq1.md",
+                "reporting_form": "GRID — no row on the grid is the result",
+                "grid": list(ROB7_CV_GRID),
+                "reported_in": OUT_R08,
+                "why_a_grid": (
+                    "the question is whether the estimate depends on the precision "
+                    "of the income denominator, which the grid answers at every "
+                    "cut-off; a single threshold answers it at one arbitrary point. "
+                    "The threshold also determines which tracts leave, and those "
+                    "tracts are systematically the least precisely measured, so a "
+                    "cut-off named after seeing the grid would be a post-hoc "
+                    "selection"),
+                "grid_declared": (
+                    "in ROB7_CV_GRID, before the check was first executed and not "
+                    "derived from the data"),
                 "grid_rows": (
                     [] if r08.empty else
                     r08[["cv_threshold", "n_tracts_excluded", "robustness_estimate",

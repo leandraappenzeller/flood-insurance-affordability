@@ -226,10 +226,23 @@ These are **not** decided by this pass. They live in
    distinguishes "not supported" from "contradicted"; what gets reported, and how,
    is not fixed.
 
-One further decision was opened by this pass and is recorded as
-`TODO(author decision)` in `09b_SQ1_robustness.run_rob7_income_precision`:
+**ROB7's CV threshold (closed 2026-07-28).** This was opened by the pass as a
+third outstanding item and is now **decided: there is no threshold.** ROB7 is
+reported as a **grid**, permanently, and **no row on that grid is the result.**
 
-3. **The CV threshold** above which a tract's income denominator is too
-   imprecisely estimated to retain. Not pre-declared, so ROB7 reports the estimate
-   as a function of the threshold over a declared grid and designates no row as
-   the result.
+The question ROB7 asks is whether the estimate depends on the precision of the
+income denominator. A grid answers it completely, at every cut-off on a declared
+range; a single threshold answers it at one arbitrary point and discards the
+rest. And a threshold chosen now, after the grid can be seen, would be a post-hoc
+selection: the cut-off decides which tracts leave, those tracts are
+systematically the least precisely measured, and choosing with that knowledge is
+what pre-registration exists to prevent. The Census Bureau's conventional marker
+of CV > 0.30 is on the grid and is not promoted above the other rows.
+
+Implemented in `09b_SQ1_robustness.run_rob7_income_precision`. `ROB7_CV_GRID` was
+declared before the check was first executed. ROB7 carries no stability verdict,
+appears in `r08_income_denominator_precision.csv` and in the robustness
+manifest's `grid_reported_checks`, and is absent from `r06`, whose rows each
+carry a verdict. The manifest's `open_decisions` block is now an empty list —
+kept rather than removed, so "no open decisions" is stated rather than inferred
+from a missing key.
