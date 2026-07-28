@@ -323,3 +323,90 @@ Recorded so they are not lost. **None of them was changed.**
 | `09c` writes its two result CSVs into `data/processed/` rather than `output/tables/`; relocation is blocked by a fixed-path read | `src/09c_FIAR_response_link.py`, blocked by `src/13_figures.py:5523` |
 | Overflow in `expm1`: the upper confidence bound becomes `inf` | `src/12_SQ4_equity.py:1049` |
 | The annual-window in-force condition still appears in `09c`, `10_SQ2_indicators`, `10_SQ2_threshold` and `13_figures`, while those files read tract files produced under the snapshot definition | four files |
+
+*(Rows 1, 2 and 5 are closed by package A, below. Rows 3 and 4 remain open.)*
+
+---
+
+## Package A — one in-force definition across the whole pipeline (2026-07-28)
+
+### The six SQL sites
+
+`07_ACSNFIPMatch.in_force_predicate` is the project's single definition of "in
+force in year Y". Four scripts re-typed the **superseded annual window**
+(`policyEffectiveDate <= 'Y-12-31' AND policyTerminationDate >= 'Y-01-01'`) while
+reading tract files that `07` had built under the snapshot definition, so their
+analyses mixed two counting units. Each site now calls the shared predicate
+through a local `_in_force_sql()` wrapper that asserts the returned condition
+against `config.IN_FORCE_MODE` and raises on a divergence.
+
+| Site (before) | Now | What it feeds |
+|---|---|---|
+| `09c_FIAR_response_link.py:492` | `:530` | the dose-response outcome aggregate |
+| `10_SQ2_indicators.py:685` | `:741` | Step A tract aggregation |
+| `10_SQ2_indicators.py:1171` | `:1228` | Step F deductible distributions (the state clause is kept and appended, not folded in) |
+| `10_SQ2_threshold.py:1778` | `:1835` | Step B outcome aggregation |
+| `13_figures.py:507` | `:566` | policies-per-tract threshold-sensitivity figure |
+| `13_figures.py:5193` | `:5260` | NFIP coverage by income tercile (per year in `YEARS`) |
+
+Three docstrings that described the window (`09c:471`, `10_SQ2_indicators:655`,
+`10_SQ2_threshold:1680`) now describe the snapshot and name
+`07.in_force_predicate` as its source.
+
+### Measured effect
+
+Record counts over `data/processed/nfip_sfh_analysis.parquet`, old predicate
+versus new, measured read-only on 2026-07-28. The counts are identical at every
+site because all six read that one file; the deductible variants at
+`10_SQ2_indicators:1228` are listed separately because they carry extra filters.
+
+| Query | Year | Window | Snapshot | Ratio |
+|---|---|---|---|---|
+| all six sites, base condition | 2023 | 5,191,016 | 2,497,756 | 2.078 |
+| all six sites, base condition | 2024 | 5,047,004 | 2,463,139 | 2.049 |
+| `:1228` variant building / combined | 2023 | 5,183,646 | 2,494,403 | 2.078 |
+| `:1228` variant building / combined | 2024 | 5,040,368 | 2,460,063 | 2.049 |
+| `:1228` variant contents | 2023 | 4,383,441 | 2,108,258 | 2.079 |
+| `:1228` variant contents | 2024 | 4,225,739 | 2,052,035 | 2.059 |
+
+Tracts with at least one in-force record fall from 74,325 to 71,338 (2023) and
+from 72,895 to 68,239 (2024).
+
+These ratios are slightly above the 2.00–2.04 in
+`output/tables/diagnostics/03b_counting_unit_A_window_vs_snapshot.csv` because
+`03b`'s `SNAPSHOT_SQL` omits the cancellation rule, while
+`07.in_force_predicate` applies it (`EXCLUDE_CANCELLED_AT_SNAPSHOT`). At
+2024-12-31 that rule removes 41,894 records (2,505,033 → 2,463,139); at
+2023-12-31, 44,215 (2,541,971 → 2,497,756).
+
+### CPI-U
+
+`13_figures.py` hardcoded `{2023: 304.702, 2024: 314.175}`. **`314.175` is the
+June 2024 monthly index, not the 2024 annual average**, which is `313.689`. The
+dict is deleted; the values are read through `core_io.load_cpi_u`, which
+validates the series ID and the required years against
+`data/reference/cpi_u_reference.csv` — now the single source for the constant.
+The 2023 value was already correct.
+
+One figure deflates: `premium_vs_income_growth`. Its real-terms annotation moves
+from **+8.093 %** to **+8.260 %** (displayed: "+8.1 %" → "+8.3 %"). No other
+figure reads the CPI.
+
+### Stale results
+
+**Every result under `data/processed/` and `output/tables/` produced by `09c`,
+`10_SQ2_indicators`, `10_SQ2_threshold`, `10b_SQ2_robustness` and `13_figures` is
+stale until the author re-runs those stages**, because it was computed under the
+mixed counting unit. `10b` contains no in-force condition of its own — it reads
+prepared files — so it is stale by dependency, not by defect. No stage was run
+here: the change is verified by test and by read-only measurement, and every
+artefact these stages will produce must come from the author's environment.
+
+### Still open after package A
+
+| Item | Where |
+|---|---|
+| `09c` writes its two result CSVs into `data/processed/` rather than `output/tables/`; relocation is blocked by a fixed-path read | `src/09c_FIAR_response_link.py`, blocked by `src/13_figures.py:5590` |
+| Overflow in `expm1`: the upper confidence bound becomes `inf` | `src/12_SQ4_equity.py:1049` |
+| `03b_counting_unit_diagnostic.py:11` still describes `07` as aggregating under the annual window | `src/03b_counting_unit_diagnostic.py` |
+| Nine references to the pre-split monolith `07_fiar.py` in `13_figures.py`, and more in `05`, `10_SQ2_threshold` and `11` | repo-wide |
