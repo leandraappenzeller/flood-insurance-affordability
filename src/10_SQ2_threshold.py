@@ -132,7 +132,8 @@ from typing import List, Tuple, Optional, Union, Any
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from config import PROCESSED_DATA_DIR, OUTPUT_FIGURES_DIR, IN_FORCE_MODE
+from config import (PROCESSED_DATA_DIR, OUTPUT_FIGURES_DIR, IN_FORCE_MODE,
+                    MIN_POLICIES_PER_TRACT)
 
 import numpy as np
 import pandas as pd
@@ -275,6 +276,33 @@ LR_CONF_LEVEL: float = 0.95                   # Hansen (2000) confidence level f
 LR_CRITICAL_VALUE: float = -2.0 * math.log(1.0 - math.sqrt(LR_CONF_LEVEL))
 REGEOCODE_CER_THRESHOLD: float = 0.80         # |CER| at/above this is "near 1" (S3.5 safeguard)
 REGEOCODE_OFFSET_RATIO: float = 0.50          # county net change below this fraction of the tract's own swing -> flagged
+
+# CDI/DII intensive-margin floor: minimum LATER-YEAR in-force policies a tract
+# must carry to enter the CDI/DII estimation sample. Not a new knob -- it is
+# config.MIN_POLICIES_PER_TRACT, the same floor 10_SQ2_indicators.py applies to
+# its own CDI/DII panel (PANEL_CDIDII = "both"), reached through the config
+# constant rather than restated as a literal.
+#
+# WHY IT EXISTS. CDI and DII are ratios of per-policy MEANS across the two
+# years. Until 2026-07-29 the only condition on the later year was
+# n_policies_y1 > 0, so a tract could contribute a CDI computed against a
+# two-policy mean. Its regression weight is the BASELINE count (see main()'s
+# df["weight"]), which carries no information about how precisely the later-year
+# mean was measured, so those tracts entered at full weight. The weight
+# definition is deliberately NOT changed here: reweighting on n_policies_y1
+# would be a new weighting convention needing its own justification.
+#
+# CER is EXEMPT. Its extensive margin is exactly the tracts that lost policies,
+# including the full exits with n_policies_y1 == 0, which this floor would
+# remove -- the Section 9 guardrail.
+#
+# TODO(author decision): this floors the LATER year only, which is what the
+# brief specified. 10_SQ2_indicators.py's PANEL_CDIDII = "both" floors BOTH
+# years. 778 of the 23,670 tracts now in the CDI/DII sample carry fewer than
+# MIN_POLICIES_LATER_YEAR policies in the BASELINE year, so the two scripts'
+# CDI/DII samples are still not identical. Whether to add the baseline leg is a
+# sample-definition decision, not a defect fix, so it is not taken here.
+MIN_POLICIES_LATER_YEAR: int = MIN_POLICIES_PER_TRACT
 
 # B19001 income-bracket midpoints (USD) and their column order are imported from
 # core_stats at the top of this file -- ONE copy for the repo. They used to be
@@ -1955,10 +1983,11 @@ def assemble_outcomes(
         "C", "no in-force policies in the later year (CDI/DII intensive-margin selection)",
         attrition_log,
     )
-    print(f"\n  Intensive-margin selection (Section 3.2 honesty note): CDI/DII are computed "
-          f"on the {int(df['intensive_margin_sample'].sum()):,} of {n_start:,} CER-sample tracts "
-          f"that have >= 1 in-force policy in {y1}; full-exit tracts (n={int((~df['intensive_margin_sample']).sum()):,}) "
-          f"are retained in CER but necessarily absent from CDI/DII.")
+    print(f"\n  Intensive-margin selection (Section 3.2 honesty note): {int(df['intensive_margin_sample'].sum()):,} "
+          f"of {n_start:,} CER-sample tracts have >= 1 in-force policy in {y1}; full-exit tracts "
+          f"(n={int((~df['intensive_margin_sample']).sum()):,}) are retained in CER but necessarily "
+          f"absent from CDI/DII. CDI/DII additionally require >= {MIN_POLICIES_LATER_YEAR} "
+          f"policies in {y1} (apply_outcome_base_filters, logged per outcome).")
 
     n_flagged = int(df["regeocode_flag"].sum())
     print(f"\n  Re-geocoding safeguard (Section 3.5): {n_flagged:,} of {n_start:,} tracts flagged "
@@ -2849,8 +2878,10 @@ H3_OUTCOME_LABEL: dict[str, str] = {
 # (e.g. "full-exit tracts retained") that this run's data does not have.
 H3_OUTCOME_SAMPLE: dict[str, str] = {
     "CER": "extensive margin: baseline tracts with >=1 baseline policy",
-    "CDI": "intensive margin: survivor tracts (>=1 in-force policy in both years)",
-    "DII": "intensive margin: survivor tracts (>=1 in-force policy in both years)",
+    "CDI": (f"intensive margin: survivor tracts with >= {MIN_POLICIES_LATER_YEAR} "
+            f"in-force policies in {OUTCOME_YEARS[1]}"),
+    "DII": (f"intensive margin: survivor tracts with >= {MIN_POLICIES_LATER_YEAR} "
+            f"in-force policies in {OUTCOME_YEARS[1]}"),
 }
 
 
@@ -2913,15 +2944,55 @@ SMOKE_N_BOOT: int = 100      # smoke mode: enough to wire/validate, NOT valid fo
 FINAL_N_BOOT: int = 2000     # final mode: thesis-grade bootstrap draws
 
 
+def apply_outcome_base_filters(
+    df: pd.DataFrame, outcome: str, attrition_log: AttritionLog,
+) -> pd.DataFrame:
+    """
+    THE outcome-sample rule, applied BEFORE the control-variable filter.
+
+    ONE definition for both consumers: the primary (prepare_outcome_sample) and
+    the robustness battery (10b_SQ2_robustness._variant_estimate). The battery
+    used to build its own sample with `df[df["intensive_margin_sample"]]`, so a
+    change on one side silently stopped the two being comparable -- which is
+    what the CDI/DII floor below would otherwise have done.
+
+    CER (extensive margin) keeps EVERY row, including the full-exit tracts with
+    n_policies_y1 == 0 that carry CER = 1 (Section 9 guardrail).
+
+    Every other outcome is an intensive-margin ratio of per-policy means and
+    takes two conditions: a later-year policy at all, and at least
+    MIN_POLICIES_LATER_YEAR of them, so the later-year mean the ratio is built
+    on rests on a sample the tract's baseline regression weight is not
+    misrepresenting. The branch is on the literal outcome name "CER" rather than
+    on a margin flag because the battery passes variant columns
+    (CDI_building, DII_building), all of which are intensive-margin.
+
+    Both filters go through apply_filter(), so each lands in *attrition_log*
+    under its own id and the counts are auditable per outcome.
+    """
+    if outcome == "CER":
+        return df
+    base = apply_filter(
+        df, df["intensive_margin_sample"], f"H3-{outcome}-S1",
+        f"no in-force policy in {OUTCOME_YEARS[1]} (intensive-margin selection)",
+        attrition_log)
+    return apply_filter(
+        base, base["n_policies_y1"] >= MIN_POLICIES_LATER_YEAR, f"H3-{outcome}-S2",
+        f"fewer than {MIN_POLICIES_LATER_YEAR} in-force policies in {OUTCOME_YEARS[1]}",
+        attrition_log)
+
+
 def prepare_outcome_sample(
     df: pd.DataFrame, outcome: str, q_col: str,
 ) -> Tuple[pd.DataFrame, dict[str, int]]:
     """Outcome-specific analysis sample (Section 5). CER starts from the extensive
-    margin (full-exit tracts included); CDI/DII start from survivors
-    (intensive_margin_sample) -- BEFORE dropping rows with a missing
-    outcome/FIAR/control. The two margins are DIFFERENT constructions; whether the
-    full-exit tracts actually survive the control-variable filter into the CER
-    estimation sample is a data fact reported at runtime, not asserted here (Task 3).
+    margin (full-exit tracts included); CDI/DII start from survivors carrying at
+    least MIN_POLICIES_LATER_YEAR later-year policies -- BEFORE dropping rows with
+    a missing outcome/FIAR/control. Both rules come from
+    apply_outcome_base_filters(), which 10b uses too. The two margins are DIFFERENT
+    constructions; whether the full-exit tracts actually survive the
+    control-variable filter into the CER estimation sample is a data fact reported
+    at runtime, not asserted here (Task 3).
 
     Returns (sub, meta) where meta carries the realised counts:
       n_before_control_filter -- rows entering drop_incomplete()
@@ -2930,10 +3001,7 @@ def prepare_outcome_sample(
                                  CDI/DII by construction; the CER extensive-margin
                                  contribution otherwise)."""
     log: AttritionLog = []
-    if outcome == "CER":
-        base = df.copy()
-    else:
-        base = df[df["intensive_margin_sample"]].copy()
+    base = apply_outcome_base_filters(df, outcome, log).copy()
     n_before = len(base)
     sub = drop_incomplete(base, [outcome, q_col] + CONTROL_COLS, f"H3-{outcome}", log)
     n_full_exit_retained = int((~sub["intensive_margin_sample"].to_numpy(dtype=bool)).sum())
@@ -3376,7 +3444,8 @@ def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
     # never the constructed "extensive margin" claim. Only CER can carry full exits.
     cer_full_exit = results["CER"].get("n_full_exit_retained", 0) if "CER" in results else 0
     cer_estimand = results["CER"].get("realised_estimand", "") if "CER" in results else ""
-    print(f"   CDI/DII sample     : intensive margin (survivor tracts)")
+    print(f"   CDI/DII sample     : intensive margin (survivor tracts with >= "
+          f"{MIN_POLICIES_LATER_YEAR} in-force policies in {OUTCOME_YEARS[1]})")
     print(f"   CER realised       : {cer_estimand}")
     print(f"   CER full-exit      : {cer_full_exit:,} complete tract-level exits (CER=1) survive the control filter")
     if cer_full_exit == 0:

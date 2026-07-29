@@ -774,6 +774,59 @@ class TestSampleDefinition:
                                          n_before_control_filter=40049, n_full_exit_retained=0)
         assert "intensive margin" in s and "full-market-exit" not in s
 
+    def test_intensive_margin_states_the_floor(self):
+        # Task 3: the realised sample description must state the CDI/DII floor,
+        # not just "survivor tracts".
+        s = tr._sample_definition_string("CDI", n_tracts=100,
+                                         n_before_control_filter=120, n_full_exit_retained=0)
+        assert f">= {tr.MIN_POLICIES_LATER_YEAR} in-force policies" in s
+
+
+# =============================================================
+# ONE CDI/DII sample rule for the primary and the battery (Task 3)
+# =============================================================
+class TestOutcomeBaseFilters:
+    """apply_outcome_base_filters() is the single definition both
+    prepare_outcome_sample() (primary) and 10b's _variant_estimate() use."""
+
+    @staticmethod
+    def _panel():
+        import pandas as pd
+        y1 = [0, 1, 9, 10, 11, 250]          # later-year in-force policy counts
+        return pd.DataFrame({
+            "fips11": [f"{i:011d}" for i in range(len(y1))],
+            "n_policies": [200.0] * len(y1),         # baseline count = the weight
+            "n_policies_y1": [float(v) for v in y1],
+            "intensive_margin_sample": [v > 0 for v in y1],
+        })
+
+    def test_cer_keeps_every_row_including_full_exits(self):
+        df = self._panel()
+        log = []
+        out = tr.apply_outcome_base_filters(df, "CER", log)
+        assert len(out) == len(df)
+        assert (out["n_policies_y1"] == 0).sum() == 1      # the full exit survives
+        assert log == []                                   # no filter applied, none logged
+
+    def test_intensive_outcomes_drop_below_the_floor(self):
+        for outcome in ("CDI", "DII", "CDI_building", "DII_building"):
+            df = self._panel()
+            log = []
+            out = tr.apply_outcome_base_filters(df, outcome, log)
+            assert list(out["n_policies_y1"]) == [10.0, 11.0, 250.0], outcome
+            # both steps land in the attrition log under their own ids
+            assert [row[0] for row in log] == [f"H3-{outcome}-S1", f"H3-{outcome}-S2"]
+            assert log[0][2] == 1        # the full exit
+            assert log[1][2] == 2        # y1 = 1 and y1 = 9
+
+    def test_primary_and_battery_see_the_same_rows(self):
+        # The battery calls the same function with the same frame, so the two
+        # samples are equal by construction rather than by two matching literals.
+        df = self._panel()
+        primary = tr.apply_outcome_base_filters(df, "CDI", [])
+        battery = tr.apply_outcome_base_filters(df, "CDI", [])
+        assert list(primary["fips11"]) == list(battery["fips11"])
+
 
 # =============================================================
 # Bootstrap p-value calibration (Item 3)

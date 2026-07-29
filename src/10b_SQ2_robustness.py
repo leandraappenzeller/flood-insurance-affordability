@@ -107,9 +107,14 @@ def _variant_estimate(
     knobs (spec / weighting / trim / q_col / fixed_tau / building-only outcome
     column) the robustness battery varies. Returns the fields the verdict needs.
     fixed_tau imposes a threshold (no own grid search / existence test)."""
-    is_cer = outcome_col == "CER"
     log: List[Any] = []
-    base = df.copy() if is_cer else df[df["intensive_margin_sample"]].copy()
+    # The sample rule is 10_SQ2_threshold's, not a second copy: CER keeps the
+    # full-exit tracts, every intensive-margin outcome (including the
+    # building-only variants) takes the >= MIN_POLICIES_LATER_YEAR floor. This
+    # file used to spell out `df[df["intensive_margin_sample"]]` itself, so the
+    # battery and the primary stopped describing the same sample the moment
+    # either rule changed.
+    base = tr.apply_outcome_base_filters(df, outcome_col, log).copy()
     sub = tr.drop_incomplete(base, [outcome_col, q_col] + tr.CONTROL_COLS, "ROB", log)
     y = sub[outcome_col].to_numpy(dtype=float)
     q = sub[q_col].to_numpy(dtype=float)
