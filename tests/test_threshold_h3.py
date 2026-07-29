@@ -779,7 +779,10 @@ class TestSampleDefinition:
         # not just "survivor tracts".
         s = tr._sample_definition_string("CDI", n_tracts=100,
                                          n_before_control_filter=120, n_full_exit_retained=0)
-        assert f">= {tr.MIN_POLICIES_LATER_YEAR} in-force policies" in s
+        assert f">= {tr.MIN_POLICIES_BOTH_YEARS} in-force policies" in s
+        # Preregistration entry 2: the description must say BOTH years, not just
+        # the later one, or it understates the sample rule it is describing.
+        assert "BOTH" in s
 
 
 # =============================================================
@@ -800,6 +803,22 @@ class TestOutcomeBaseFilters:
             "intensive_margin_sample": [v > 0 for v in y1],
         })
 
+    @staticmethod
+    def _panel_thin_baseline():
+        """Same later-year counts, but two tracts sit BELOW the floor in the
+        BASELINE year -- the rows only the S3 leg of preregistration entry 2 can
+        remove. One of them (y1 = 250) clears the later-year floor comfortably,
+        so it can leave for no other reason."""
+        import pandas as pd
+        y1 = [0, 1, 9, 10, 11, 250]
+        y0 = [200.0, 200.0, 200.0, 200.0, 3.0, 9.0]   # rows 4 and 5 below the floor
+        return pd.DataFrame({
+            "fips11": [f"{i:011d}" for i in range(len(y1))],
+            "n_policies": y0,
+            "n_policies_y1": [float(v) for v in y1],
+            "intensive_margin_sample": [v > 0 for v in y1],
+        })
+
     def test_cer_keeps_every_row_including_full_exits(self):
         df = self._panel()
         log = []
@@ -808,16 +827,53 @@ class TestOutcomeBaseFilters:
         assert (out["n_policies_y1"] == 0).sum() == 1      # the full exit survives
         assert log == []                                   # no filter applied, none logged
 
+    def test_cer_is_exempt_from_the_baseline_leg_too(self):
+        # Preregistration entry 2 exempts CER from BOTH legs: its extensive
+        # margin is the tracts that lost policies, and a baseline floor would
+        # remove thin tracts that are exactly the ones the margin is about.
+        df = self._panel_thin_baseline()
+        log = []
+        out = tr.apply_outcome_base_filters(df, "CER", log)
+        assert len(out) == len(df)
+        assert (out["n_policies"] < tr.MIN_POLICIES_BOTH_YEARS).sum() == 2
+        assert log == []
+
     def test_intensive_outcomes_drop_below_the_floor(self):
         for outcome in ("CDI", "DII", "CDI_building", "DII_building"):
             df = self._panel()
             log = []
             out = tr.apply_outcome_base_filters(df, outcome, log)
             assert list(out["n_policies_y1"]) == [10.0, 11.0, 250.0], outcome
-            # both steps land in the attrition log under their own ids
-            assert [row[0] for row in log] == [f"H3-{outcome}-S1", f"H3-{outcome}-S2"]
+            # each step lands in the attrition log under its own id
+            assert [row[0] for row in log] == [
+                f"H3-{outcome}-S1", f"H3-{outcome}-S2", f"H3-{outcome}-S3"]
             assert log[0][2] == 1        # the full exit
             assert log[1][2] == 2        # y1 = 1 and y1 = 9
+            assert log[2][2] == 0        # every baseline count is 200 here
+
+    def test_baseline_leg_removes_tracts_thin_in_the_earlier_year(self):
+        # The leg preregistration entry 2 adds, isolated: these rows clear the
+        # later-year floor and leave only because of the baseline year.
+        for outcome in ("CDI", "DII"):
+            df = self._panel_thin_baseline()
+            log = []
+            out = tr.apply_outcome_base_filters(df, outcome, log)
+            assert list(out["n_policies_y1"]) == [10.0], outcome
+            assert log[2][0] == f"H3-{outcome}-S3"
+            assert log[2][2] == 2        # n_policies = 3 and 9
+            # The removed rows were NOT removable by the later-year leg.
+            assert log[1][2] == 2        # still only y1 = 1 and y1 = 9
+
+    def test_baseline_leg_uses_the_regression_weight_column(self):
+        # Entry 2 requires the floor and the weight to read the same column, so
+        # they cannot come to disagree about the baseline count. Moving
+        # n_policies alone must move the sample.
+        df = self._panel_thin_baseline()
+        before = tr.apply_outcome_base_filters(df, "CDI", [])
+        lifted = df.copy()
+        lifted["n_policies"] = 200.0          # only the weight column changes
+        after = tr.apply_outcome_base_filters(lifted, "CDI", [])
+        assert len(before) == 1 and len(after) == 3
 
     def test_cer_denominator_divergence_raises(self):
         # Task 9: the CER denominator cross-check must STOP the run, not print.

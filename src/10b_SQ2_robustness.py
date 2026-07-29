@@ -209,7 +209,8 @@ def _variant_sample(tr, df: pd.DataFrame, outcome_col: str, q_col: str) -> pd.Da
 
     The rule itself is 10_SQ2_threshold's, not a second copy: CER keeps the
     full-exit tracts, every intensive-margin outcome (including the
-    building-only variants) takes the >= MIN_POLICIES_LATER_YEAR floor. This
+    building-only variants) takes the >= MIN_POLICIES_BOTH_YEARS floor in BOTH
+    years (preregistration entry 2, docs/preregistration_sq2.md §2). This
     file used to spell out `df[df["intensive_margin_sample"]]` itself, so the
     battery and the primary stopped describing the same sample the moment either
     rule changed.
