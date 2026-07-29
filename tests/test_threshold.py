@@ -1279,3 +1279,183 @@ class TestClusterRobustVcovVectorised:
         ref = dof * bread @ meat @ bread
         assert G == len(clusters)
         assert np.allclose(vcov, ref, rtol=1e-10, atol=1e-12)
+
+
+# =============================================================
+# TEST CLASS — the weighted-quantile implementation diagnostic
+# =============================================================
+
+class TestWeightedQuantileImplementationDiagnostic:
+    """The read-only comparison of policy_weighted_quantiles (np.argsort,
+    unstable) against core_stats.weighted_quantiles (mergesort, stable).
+
+    Each piece is checked against a closed form, or against the production
+    function it reconstructs -- never against itself. Nothing here asserts what
+    the comparison SHOULD find on the real panel; that is a measurement, and it
+    lands in the diagnostic table."""
+
+    _GRID_ARGS = (tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
+
+    # --- tie counting: the quantity that decides whether the two can differ ---
+
+    def test_tie_stats_counts_shared_values_and_the_largest_group(self) -> None:
+        q = np.array([1.0, 1.0, 1.0, 2.0, 2.0, 3.0, 4.0])
+        s = tr._tie_stats(q)
+        assert s["n_distinct_q"] == 4              # 1, 2, 3, 4
+        assert s["n_tied_values"] == 2             # 1.0 and 2.0 are shared
+        assert s["n_tracts_in_tie_groups"] == 5    # 3 on 1.0 + 2 on 2.0
+        assert s["largest_tie_group"] == 3
+
+    def test_tie_stats_reports_zero_when_every_value_is_distinct(self) -> None:
+        s = tr._tie_stats(np.arange(50, dtype=float))
+        assert s["n_distinct_q"] == 50
+        assert s["n_tied_values"] == 0
+        assert s["n_tracts_in_tie_groups"] == 0
+        assert s["largest_tie_group"] == 1
+
+    # --- the reconstruction must still BE build_threshold_grid ---------------
+
+    def test_reconstruction_reproduces_build_threshold_grid_exactly(self) -> None:
+        # _grid_pieces() is a second copy of build_threshold_grid()'s body. If it
+        # ever stops reproducing it, every comparison the diagnostic reports is
+        # about a grid the estimator does not use.
+        rng = np.random.default_rng(19)
+        q = rng.uniform(0.001, 0.03, 800)
+        w = rng.uniform(1.0, 40.0, 800)
+        got = tr._grid_pieces(tr.policy_weighted_quantiles, q, w, *self._GRID_ARGS)
+        ref = tr.build_threshold_grid(q, w, *self._GRID_ARGS)
+        assert np.array_equal(got["grid"], ref)
+
+    def test_reconstruction_matches_production_when_the_fallback_fires(self) -> None:
+        # The >max_points branch is the one that produced the divergence on the
+        # real panel, so it is the one the guard most needs to cover.
+        rng = np.random.default_rng(21)
+        q = rng.uniform(0.001, 0.03, 900)
+        w = rng.uniform(1.0, 40.0, 900)
+        got = tr._grid_pieces(tr.policy_weighted_quantiles, q, w,
+                              tr.TRIM_FRACTION, 40, tr.MIN_REGIME_FRAC)
+        ref = tr.build_threshold_grid(q, w, tr.TRIM_FRACTION, 40, tr.MIN_REGIME_FRAC)
+        assert got["fallback_used"] is True
+        assert np.array_equal(got["grid"], ref)
+
+    def test_fallback_flag_tracks_the_grid_cap_and_the_cap_does_not_move_the_bounds(self) -> None:
+        rng = np.random.default_rng(23)
+        q = rng.uniform(0.001, 0.03, 400)
+        w = rng.uniform(1.0, 5.0, 400)
+        uncapped = tr._grid_pieces(tr.policy_weighted_quantiles, q, w,
+                                   tr.TRIM_FRACTION, 10_000, tr.MIN_REGIME_FRAC)
+        capped = tr._grid_pieces(tr.policy_weighted_quantiles, q, w,
+                                 tr.TRIM_FRACTION, 25, tr.MIN_REGIME_FRAC)
+        assert uncapped["fallback_used"] is False
+        assert capped["fallback_used"] is True
+        # The cap changes only the candidate set, never the trim interval.
+        assert (uncapped["lo"], uncapped["hi"]) == (capped["lo"], capped["hi"])
+        assert uncapped["n_in_range"] == capped["n_in_range"]
+        assert len(capped["grid"]) <= 25 < len(uncapped["grid"])
+
+    # --- when the two sorts CANNOT differ, they must not -------------------
+
+    def test_without_ties_the_two_implementations_agree_exactly(self) -> None:
+        # The claim the tie counts exist to test: with no value shared by two
+        # observations the two sort orders coincide, so every number the
+        # diagnostic compares must be identical bit for bit.
+        rng = np.random.default_rng(29)
+        q = np.unique(rng.uniform(0.001, 0.03, 900))     # unique -> no ties
+        w = rng.uniform(1.0, 40.0, len(q))
+        assert tr._tie_stats(q)["n_tied_values"] == 0
+        a = tr._grid_pieces(tr.policy_weighted_quantiles, q, w, *self._GRID_ARGS)
+        b = tr._grid_pieces(tr.core_stats.weighted_quantiles, q, w, *self._GRID_ARGS)
+        assert (a["lo"], a["hi"]) == (b["lo"], b["hi"])
+        assert np.array_equal(a["grid"], b["grid"])
+
+    def test_ties_carrying_equal_weights_cannot_separate_the_two(self) -> None:
+        # Closed form: within a tie group the values are equal, so if the
+        # weights are equal too, permuting the group leaves both cumsum(w) and
+        # the interpolated value unchanged. Ties alone are not sufficient for a
+        # divergence -- unequal weights inside a tie group are also needed.
+        q = np.repeat(np.linspace(0.002, 0.028, 150), 3)     # every value shared by 3
+        w = np.full(len(q), 7.0)                             # equal within each group
+        assert tr._tie_stats(q)["largest_tie_group"] == 3
+        levels = [15.0, 50.0, 85.0]
+        assert (tr.policy_weighted_quantiles(q, w, levels)
+                == tr.core_stats.weighted_quantiles(q, w, levels))
+        a = tr._grid_pieces(tr.policy_weighted_quantiles, q, w, *self._GRID_ARGS)
+        b = tr._grid_pieces(tr.core_stats.weighted_quantiles, q, w, *self._GRID_ARGS)
+        assert np.array_equal(a["grid"], b["grid"])
+
+    # --- the assembled table -----------------------------------------------
+
+    @staticmethod
+    def _panel(n: int = 900, seed: int = 31) -> pd.DataFrame:
+        """A Steps A-C-shaped panel: the columns prepare_outcome_sample() filters
+        on, the three outcomes, FIAR_median, and the four controls."""
+        rng = np.random.default_rng(seed)
+        q = rng.uniform(0.002, 0.030, n)
+        above = (q > 0.012).astype(float)
+        frame = {
+            "fips11": [f"{i:011d}" for i in range(n)],
+            "FIAR_median": q,
+            "n_policies": rng.uniform(10.0, 400.0, n),
+            "n_policies_y1": rng.uniform(10.0, 400.0, n),
+            "intensive_margin_sample": np.ones(n, dtype=bool),
+            "homeownership_rate": rng.uniform(0.2, 0.95, n),
+            "poverty_rate": rng.uniform(0.01, 0.40, n),
+            "sfha_share": rng.uniform(0.0, 1.0, n),
+            "prefirm_share": rng.uniform(0.0, 1.0, n),
+        }
+        for outcome, slope in (("CER", 3.0), ("CDI", 2.0), ("DII", 1.5)):
+            frame[outcome] = (0.02 + slope * q * (1.0 + 2.0 * above)
+                              + rng.normal(0, 0.004, n))
+        df = pd.DataFrame(frame)
+        df["weight"] = df["n_policies"].astype(float)
+        df["cluster"] = np.array([f"c{i % 45:03d}" for i in range(n)])
+        return df
+
+    def test_table_has_one_row_per_outcome_and_states_its_weighting(self) -> None:
+        out = tr.weighted_quantile_implementation_diagnostic(
+            self._panel(), "FIAR_median", tr.H3_PRIMARY_SPEC, "smoke")
+        assert list(out["outcome"]) == tr.H3_OUTCOMES
+        # The weighting is a COLUMN, not a fact the reader must look up.
+        assert (out["weighting"] == tr.WEIGHTING).all()
+        assert out["weight_variable"].str.contains("n_policies").all()
+        assert (out["model_specification"] == tr.H3_PRIMARY_SPEC).all()
+        assert (out["trim_fraction"] == tr.TRIM_FRACTION).all()
+
+    def test_valid_for_inference_comes_from_the_run_mode(self) -> None:
+        smoke = tr.weighted_quantile_implementation_diagnostic(
+            self._panel(), "FIAR_median", tr.H3_PRIMARY_SPEC, "smoke")
+        final = tr.weighted_quantile_implementation_diagnostic(
+            self._panel(), "FIAR_median", tr.H3_PRIMARY_SPEC, "final")
+        assert (smoke["run_mode"] == "smoke").all()
+        assert not smoke["valid_for_inference"].any()
+        assert (final["run_mode"] == "final").all()
+        assert final["valid_for_inference"].all()
+
+    def test_table_carries_the_production_grid_guard(self) -> None:
+        out = tr.weighted_quantile_implementation_diagnostic(
+            self._panel(), "FIAR_median", tr.H3_PRIMARY_SPEC, "smoke")
+        assert out["reconstruction_matches_production_grid"].all()
+
+    def test_call_site_attribution_is_consistent_with_the_flags(self) -> None:
+        out = tr.weighted_quantile_implementation_diagnostic(
+            self._panel(), "FIAR_median", tr.H3_PRIMARY_SPEC, "smoke")
+        for _, r in out.iterrows():
+            if not r["grid_differs"] and not r["trim_bounds_differ"]:
+                assert r["differing_call_site"] == "neither"
+            elif not r["trim_bounds_differ"]:
+                # Identical bounds make the pre-fallback candidate set identical,
+                # so only the fallback quantile grid can be responsible.
+                assert r["differing_call_site"].startswith("fallback quantile grid")
+            else:
+                assert r["differing_call_site"].startswith("trim bounds")
+            # The reported difference must agree with the two bound columns.
+            assert r["trim_bounds_differ"] == bool(
+                r["lo_difference"] != 0.0 or r["hi_difference"] != 0.0)
+            assert r["tau_hat_differs"] == bool(r["tau_hat_difference"] != 0.0)
+
+    def test_diagnostic_does_not_mutate_the_panel(self) -> None:
+        df = self._panel()
+        before = df.copy(deep=True)
+        tr.weighted_quantile_implementation_diagnostic(
+            df, "FIAR_median", tr.H3_PRIMARY_SPEC, "smoke")
+        pd.testing.assert_frame_equal(df, before)
