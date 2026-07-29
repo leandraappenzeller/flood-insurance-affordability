@@ -20,7 +20,7 @@ verdict logic can still return "contradicted" when the estimate is
 significantly BELOW the benchmark, so a result opposite to H1 is reported as
 such rather than hidden inside "not supported".
 
-WHAT THIS FILE ANSWERS — and nothing else
+WHAT THIS FILE ANSWERS
 -----------------------------------------
   1. Which FIAR measure and analysis sample are used.
   2. What the national 2024 FIAR distribution looks like.
@@ -33,16 +33,16 @@ WHAT THIS FILE ANSWERS — and nothing else
 It does NOT run, print, or conclude anything about robustness. Robustness lives
 in 09b_SQ1_robustness.py and is never imported or executed from here. The
 FIAR x coverage-response dose-response link lives in 09c_FIAR_response_link.py.
-The supplementary mean-premium appendix comparison lives in
+The supplementary mean-premium appendix comparison (Choi et al. 2024) lives in
 09d_benchmarkappendix.py.
 
 BENCHMARK DESIGN  (revised 2026-07-27)
 --------------------------------------
   CBO (2017) is the SINGLE benchmark of this analysis and the only input to the
-  H1 verdict. Comparability: "close analog". The source IS held and has been
-  read page by page, so its universe, its minimum-policy floor and its income
-  concept are documented facts and are stated in table 03 (see the Box 3
-  constants in sq1_core). What keeps this short of a replication is not an
+  H1 verdict. Comparability: "close analog". The source is held so its universe, 
+  its minimum-policy floor and its income concept are documented facts and are 
+  stated in table 03 (see the Box 3 constants in sq1_core). 
+  What keeps this short of a replication is not an
   unverified source but three residual gaps: the DENOMINATOR POPULATION (CBO's
   is households in single-family residences, derived rather than published), the
   COUNTING UNIT, and the FLOOR. The comparison uses this project's own min-10

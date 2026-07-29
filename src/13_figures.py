@@ -13,6 +13,9 @@ INPUT:  data/processed/nfip_sfh_analysis.parquet  (03_nfip_filters_applied.py)
         data/raw/geojson-counties-fips.json          (county polygons, keyed by FIPS)
         data/raw/us-states.geojson                    (state outlines)
         data/processed/fiar_response_gradient.csv    (09c_FIAR_response_link.py dose-response)
+        data/processed/threshold_h3_{summary.csv,panel_*.parquet,
+            lr_profile_*.parquet,hbs.csv}            (10_SQ2_threshold.py --mode final)
+        data/processed/threshold_h3_robustness.csv   (10b_SQ2_robustness.py)
 OUTPUT: output/figures/*.png  (plus .pdf for the fiar_response_* dose-response figures)
 
 Figures:
@@ -122,6 +125,31 @@ Figures:
   Illinois) county choropleth of the NRI Flood Risk Indicator = coastal + inland
   expected annual loss (county = sum of tract EALs), logarithmic blue scale;
   each windowed to its own state's county polygons.
+  sq2t_fig1_hansen_lr_profile — SQ2/H3: Hansen (2000)'s concentrated objective
+  LR*_n(gamma) over the trimmed threshold grid, one line per coverage-erosion
+  indicator (CER/CDI/DII), with the c=7.35 critical line, the LR 95% region and —
+  drawn underneath, because it and not the LR band is the primary interval — the
+  county-block bootstrap CI. Reads threshold_h3_lr_profile_{outcome}.parquet.
+  sq2t_fig2_cer_regime_level_shift — SQ2/H3: the CER two-regime fit. Policy-
+  weighted binned CER vs FIAR with both fitted regime lines, tau_hat + its
+  county-block CI, and the level jump at tau_hat annotated with its CI; the
+  Holm-adjusted slope-change and level-jump p-values are printed on the figure so
+  the break's KIND (level shift vs steeper slope) is read off the test, not the
+  eye. Reads threshold_h3_panel_CER.parquet + threshold_h3_summary.csv.
+  sq2t_fig3_h3_sign_specification_artifact — SQ2/H3: beta2-beta1 under every
+  variant of the 10b robustness battery, one panel per outcome, with county-block
+  bootstrap 95% CIs and the pre-registered primary starred. Shows that the
+  H3-favourable sign is specification-dependent. Reads threshold_h3_robustness.csv.
+  sq2t_fig4_margin_consistency_at_cer_break — SQ2/H3: three own-threshold regime
+  panels (CER/CDI/DII) with CER's tau_hat repeated as the common reference line,
+  over a strip putting all three tau_hat + county-block CIs on one shared FIAR
+  axis. Unsupported existence is drawn as a single linear fit with the candidate
+  split faint and labelled. Reads threshold_h3_summary.csv + the three panels.
+  sq2t_fig5_household_burden_share_distribution — SQ2/H3: Step E's household
+  translation of tau_hat. Left = policy-weighted ECDF of tract HBS(tau_hat) by
+  neighbourhood income tercile; right = the additive B19001 split of the same
+  burdened households by their OWN income bracket, stacked to each tercile's mean
+  HBS. Reads threshold_h3_hbs.csv.
   fiar_response_{outcome}_{def} — FIAR x coverage-response dose-response gradient
   (moved from 09_SQ1_national.py Part 2): policy-weighted mean response (CER/CDI/DII)
   per FIAR decile bin vs. the bin's median FIAR, with county-cluster bootstrap CI
@@ -138,8 +166,8 @@ Figures:
 #   FIGURES SQ1 — premium-vs-income growth / H1 headline distribution /
 #                 benchmark comparison (primary) / upper-tail concentration (ROB5 appendix)
 #   SECTION 4 — FIAR distribution shift & concentration
-#   SECTION 5 — CER & Hansen threshold regression
-#   FIGURES SQ2 INDICATORS — headline/waterfall/ridgeline/CER map/policy-change tract map/tercile bars & levels/spec curve/concordance
+#   FIGURES SQ2 INDICATORS (sq2I_*) — headline/waterfall/ridgeline/CER map/policy-change tract map/tercile bars & levels/spec curve/concordance
+#   FIGURES SQ2 THRESHOLD  (sq2t_*) — Hansen LR profile / CER regime fit / spec-artefact / margin consistency / household burden share
 #   FIGURES SQ3 COMPARISON — FL vs AZ national distribution / risk-vs-burden / flood-risk county + state maps
 #   SECTION 6 — Dynamic CER/CDI/DII indicators
 #   SECTION 7 — Income-tercile levels & equity
@@ -2092,364 +2120,6 @@ print(f"  Gini={_gini_lz:.4f}  top10%={_top10_lz*100:.1f}%  top5%={_top5_lz*100:
 
 # %%
 #############################################################
-# SECTION 5 — CER & HANSEN THRESHOLD REGRESSION
-#############################################################
-
-# %%
-# =============================================================
-# FIGURE: CER burden-threshold regime fit — "a level shift, not a
-# steeper slope" (companion to 10_threshold_reg.py, Hansen 2000)
-# =============================================================
-# Visualises the estimated Hansen (2000) threshold in the FIAR -> CER (net
-# market-exit) relationship. Policy-weighted binned CER is plotted against
-# FIAR, and the two fitted regime lines (switching_intercept spec, evaluated at
-# the sample-mean control contribution) are overlaid. The point of the figure:
-# the discontinuity at tau_hat is a LEVEL jump (intercept) with a FLATTER slope
-# above it — i.e. exit jumps then saturates, rather than the FIAR->exit slope
-# steepening as H3 predicted. Inputs are written by 10_threshold_reg.py; the
-# block skips cleanly if that script has not been run yet.
-
-def _plot_cer_threshold_regime(panel: pd.DataFrame, est: pd.DataFrame, fig_dir: str) -> "str | None":
-    scope = str(panel["scope"].iloc[0])
-    spec  = str(panel["spec"].iloc[0])
-    fdef  = str(panel["fiar_definition"].iloc[0])
-    tau   = float(panel["tau_hat"].iloc[0])
-
-    if "alpha1" not in panel.columns or "ci_lo_cluster" not in panel.columns:
-        print("  Skipped cer_threshold_regime figure: regime_panel is a pre-C5 "
-              "version without alpha/beta/ci_cluster columns -- re-run 10_threshold_reg.py.")
-        return None
-    # Regime coefficients + honest cluster CI now come from the SELF-CONTAINED
-    # panel (10_threshold_reg.py C5): they are the switching_intercept fit AT
-    # tau_hat_cer, so the two lines and the tau line align exactly. Re-matching
-    # threshold_estimates.csv by spec would pick switching_intercept's OWN argmin
-    # tau, which after the fully_switching H3 headline differs from tau_hat_cer.
-    a1, a2 = float(panel["alpha1"].iloc[0]), float(panel["alpha2"].iloc[0])
-    b1, b2 = float(panel["beta1"].iloc[0]),  float(panel["beta2"].iloc[0])
-    disc   = (a2 - a1) + (b2 - b1) * tau          # switching_intercept level jump at tau
-    # HONEST width: the county-block cluster CI, not the narrower het-robust LR CI.
-    ci_lo, ci_hi = float(panel["ci_lo_cluster"].iloc[0]), float(panel["ci_hi_cluster"].iloc[0])
-
-    # Optional annotation: this decomposition's own (switching_intercept) H3
-    # slope-test p. The HEADLINE H3 verdict is reported under the pre-registered
-    # fully_switching spec in threshold_estimates.csv, NOT read off this figure.
-    sel = ((est["outcome"] == "CER") & (est["sample"] == "full")
-           & (est["spec"] == spec) & (est["scope"] == scope)
-           & (est["weighting"] == "policy") & (est["fiar_definition"] == fdef))
-    hit = est[sel]
-    p1 = float(hit.iloc[0]["p_one_sided"]) if not hit.empty else float("nan")
-
-    fiar   = panel["fiar"].to_numpy(dtype=float)
-    cer    = panel["cer"].to_numpy(dtype=float)
-    wt     = panel["weight"].to_numpy(dtype=float)
-    fitted = panel["fitted"].to_numpy(dtype=float)
-    below  = fiar <= tau
-
-    # Common control baseline: X'g per tract = fitted - (alpha_r + beta_r*fiar).
-    # Its policy-weighted mean anchors both regime lines at the same control
-    # level, so their vertical gap at tau_hat equals the model discontinuity.
-    xg = np.where(below, fitted - (a1 + b1 * fiar), fitted - (a2 + b2 * fiar))
-    offset = float(np.average(xg, weights=wt))
-    line1 = lambda qq: a1 + offset + b1 * qq
-    line2 = lambda qq: a2 + offset + b2 * qq
-
-    # Policy-weighted binned CER (equal-count FIAR bins), display-trimmed 1/99%.
-    qlo, qhi = np.quantile(fiar, [0.01, 0.99])
-    disp = (fiar >= qlo) & (fiar <= qhi)
-    edges = np.unique(np.quantile(fiar[disp], np.linspace(0.0, 1.0, 31)))
-    idx = np.clip(np.digitize(fiar, edges) - 1, 0, len(edges) - 2)
-    bx, by, bw = [], [], []
-    for b in range(len(edges) - 1):
-        m = disp & (idx == b)
-        if m.sum() < 5:
-            continue
-        bx.append(np.average(fiar[m], weights=wt[m]))
-        by.append(np.average(cer[m], weights=wt[m]))
-        bw.append(float(wt[m].sum()))
-    bx, by, bw = np.array(bx), np.array(by), np.array(bw)
-
-    fig, ax = plt.subplots(figsize=(9.5, 5.8))
-    ax.axhline(0.0, color="0.8", lw=0.8, zorder=0)
-    ax.axvspan(ci_lo, ci_hi, color="0.5", alpha=0.12, zorder=1,
-               label=f"τ̂ 95% CI (cluster) [{ci_lo * 100:.2f}%, {ci_hi * 100:.2f}%]")
-    ax.axvline(tau, color="black", ls="--", lw=1.3, zorder=2)
-
-    sizes = 25 + 200 * (bw / bw.max())
-    ax.scatter(bx, by, s=sizes, color="#5B8FB9", alpha=0.75, edgecolor="white",
-               linewidth=0.5, zorder=3, label="policy-weighted binned CER (marker ∝ policies)")
-
-    g1 = np.linspace(min(qlo, bx.min()), tau, 100)
-    g2 = np.linspace(tau, max(qhi, bx.max()), 100)
-    ax.plot(g1, line1(g1), color="#2E7D32", lw=2.6, zorder=4,
-            label=f"below τ̂:  slope β₁ = {b1:+.2f}  (CER rises with burden)")
-    ax.plot(g2, line2(g2), color="#C62828", lw=2.6, zorder=4,
-            label=f"above τ̂:  slope β₂ = {b2:+.2f}  (flat — saturation)")
-
-    y1t, y2t = float(line1(tau)), float(line2(tau))
-    ax.annotate("", xy=(tau, y2t), xytext=(tau, y1t),
-                arrowprops=dict(arrowstyle="<->", color="black", lw=1.6), zorder=5)
-    ax.annotate(f"level jump\nΔ = {disc:+.2f}", xy=(tau, (y1t + y2t) / 2),
-                xytext=(14, 0), textcoords="offset points", va="center",
-                fontsize=9, fontweight="bold", zorder=6)
-
-    if np.isfinite(p1):
-        _verdict = "not supported" if p1 >= 0.05 else "slope steeper above"
-        _h3line = f"{spec} slope test (β₂ > β₁): one-sided p = {p1:.2f}  →  {_verdict}\n"
-    else:
-        _h3line = ""
-    ax.text(0.985, 0.04,
-            f"{_h3line}the break is the intercept jump, not a steeper slope\n"
-            f"(headline H3 verdict: pre-registered fully_switching spec, see estimates table)",
-            transform=ax.transAxes, ha="right", va="bottom", fontsize=8.5,
-            bbox=dict(boxstyle="round", fc="white", ec="0.7", alpha=0.92), zorder=6)
-
-    lo = min(by.min(), y1t, y2t, float(line1(g1.min())))
-    hi = max(by.max(), y1t, y2t, float(line2(g2.max())))
-    pad = 0.08 * (hi - lo if hi > lo else 1.0)
-    ax.set_ylim(lo - pad, hi + pad)
-    ax.xaxis.set_major_formatter(mticker.PercentFormatter(xmax=1.0, decimals=1))
-    ax.set_xlabel("FIAR  —  median premium / median household income")
-    ax.set_ylabel("CER  —  net policy erosion 2023→2024   (1.0 = full market exit)")
-    ax.grid(True, alpha=0.25, zorder=0)
-    ax.legend(loc="upper left", fontsize=8.3, framealpha=0.92)
-    fig.suptitle("Burden threshold in flood-insurance market exit: a level shift, not a steeper slope",
-                 fontsize=11.5, fontweight="bold", y=0.98)
-    ax.set_title(f"Hansen (2000) two-regime fit · spec={spec} · scope={scope} · {fdef} FIAR · "
-                 f"τ̂ = {tau * 100:.2f}% of income",
-                 fontsize=8.8, color="0.35")
-    fig.tight_layout()
-
-    out = os.path.join(fig_dir, "cer_threshold_regime_level_shift.png")
-    fig.savefig(out, dpi=150, bbox_inches="tight")
-    plt.close(fig)
-    print(f"Saved: {out}")
-    print(f"  tau_hat={tau:.4f}  beta1={b1:+.3f}  beta2={b2:+.3f}  "
-          f"discontinuity={disc:+.3f}  H3 p_one_sided={p1:.3f}")
-    return out
-
-
-_PROC_DIR   = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
-_panel_path = os.path.join(_PROC_DIR, "threshold_regime_panel.parquet")
-_est_path   = os.path.join(_PROC_DIR, "threshold_estimates.csv")
-if os.path.exists(_panel_path) and os.path.exists(_est_path):
-    _plot_cer_threshold_regime(pd.read_parquet(_panel_path), pd.read_csv(_est_path), FIG_DIR)
-else:
-    print(f"  Skipped cer_threshold_regime figure: run 10_threshold_reg.py first "
-          f"(need {os.path.basename(_panel_path)} + {os.path.basename(_est_path)}).")
-
-
-# %%
-# =============================================================
-# FIGURE: CER β₂−β₁ spec sensitivity (dot-and-whisker)
-# =============================================================
-# The H3 slope contrast (β₂−β₁) for CER can change sign across the three
-# threshold specifications. The headline verdict is fixed ex ante on the
-# pre-registered fully_switching spec (10_threshold_reg.py C3); this figure
-# discloses the full cross-spec band (± cluster-robust 95%) openly, so "the
-# result depends on the spec" is shown rather than buried in a print statement.
-
-def _plot_cer_spec_sensitivity(est: pd.DataFrame, scope: str, fdef: str, fig_dir: str) -> "str | None":
-    order = ["fully_switching", "switching_intercept", "common_intercept"]
-    sel = ((est["outcome"] == "CER") & (est["sample"] == "full")
-           & (est["scope"] == scope) & (est["weighting"] == "policy")
-           & (est["fiar_definition"] == fdef))
-    sub = est[sel]
-    data = []
-    for sp in order:
-        r = sub[sub["spec"] == sp]
-        if r.empty:
-            continue
-        r0 = r.iloc[0]
-        # The pre-registered primary CER row is the only one carrying a Holm p.
-        primary = bool(pd.notna(r0.get("holm_p_one_sided", np.nan)))
-        data.append((sp, float(r0["beta_diff"]), float(r0["beta_diff_se"]), primary))
-    if not data:
-        print("  Skipped cer_spec_sensitivity figure: no CER/full rows for scope/definition.")
-        return None
-
-    fig, ax = plt.subplots(figsize=(8.6, 3.4))
-    ys = np.arange(len(data))[::-1]
-    labelled = False
-    for y, (sp, bd, se, primary) in zip(ys, data):
-        lbl = "pre-registered primary (H3 verdict)" if (primary and not labelled) else None
-        if primary:
-            labelled = True
-        ax.errorbar(bd, y, xerr=1.96 * se, fmt="o",
-                    color=("#C62828" if primary else "#5B8FB9"),
-                    ms=(10 if primary else 7), capsize=4, lw=1.9, zorder=3, label=lbl)
-    ax.axvline(0.0, color="black", lw=1.0, ls="--", zorder=1)
-    ax.set_yticks(ys)
-    ax.set_yticklabels([sp + ("  ★" if primary else "") for (sp, _, _, primary) in data], fontsize=9)
-    ax.set_xlabel("CER  β₂ − β₁   (slope contrast; > 0 ⇒ steeper above τ̂)   ± cluster-robust 95%")
-    ax.set_ylim(-0.6, len(data) - 0.4)
-    ax.grid(True, axis="x", alpha=0.25, zorder=0)
-    ax.set_title(f"CER slope contrast across threshold specs · scope={scope} · {fdef} FIAR\n"
-                 f"(headline read off the ★ pre-registered spec only, not the sign that suits H3)",
-                 fontsize=9.2)
-    if labelled:
-        ax.legend(loc="best", fontsize=8, framealpha=0.92)
-    fig.tight_layout()
-    out = os.path.join(fig_dir, "cer_spec_sensitivity.png")
-    fig.savefig(out, dpi=150, bbox_inches="tight")
-    plt.close(fig)
-    print(f"Saved: {out}")
-    return out
-
-
-if os.path.exists(_panel_path) and os.path.exists(_est_path):
-    _p_meta = pd.read_parquet(_panel_path)
-    _plot_cer_spec_sensitivity(pd.read_csv(_est_path), str(_p_meta["scope"].iloc[0]),
-                               str(_p_meta["fiar_definition"].iloc[0]), FIG_DIR)
-else:
-    print("  Skipped cer_spec_sensitivity figure: run 10_threshold_reg.py first.")
-
-
-# %%
-# =============================================================
-# FIGURE: HBS(τ̂) affordability burden by income tercile (equity)
-# =============================================================
-# The affordability-burden-falls-on-low-income story: Household Burden Share at
-# the estimated threshold, split by within-tract income tercile. Reads
-# threshold_hbs.csv (10_threshold_reg.py, Step E). This is the equity figure for
-# the results chapter; a high Low-income bar relative to High-income is the
-# distributional finding.
-
-_hbs_path = os.path.join(_PROC_DIR, "threshold_hbs.csv")
-
-
-def _plot_hbs_equity(hbs: pd.DataFrame, fig_dir: str) -> "str | None":
-    fdef = str(hbs["fiar_definition"].iloc[0]) if "fiar_definition" in hbs.columns else ""
-    sub = hbs[hbs["fiar_definition"] == fdef] if "fiar_definition" in hbs.columns else hbs
-    cats = [("Low\nincome", "HBS_low", "#C62828"), ("Mid\nincome", "HBS_mid", "#EF9A4D"),
-            ("High\nincome", "HBS_high", "#2E7D32"), ("Overall", "HBS", "#5B8FB9")]
-    labels = [c[0] for c in cats]
-    means = [float(sub[c[1]].mean()) for c in cats]
-    colors = [c[2] for c in cats]
-
-    fig, ax = plt.subplots(figsize=(7.4, 4.6))
-    bars = ax.bar(labels, means, color=colors, edgecolor="white", linewidth=0.8, zorder=3)
-    for b, m in zip(bars, means):
-        ax.text(b.get_x() + b.get_width() / 2, m, f"{m:.2f}", ha="center", va="bottom",
-                fontsize=9.5, fontweight="bold")
-    ax.set_ylabel("Household Burden Share at τ̂\n(fraction of tract households with premium ≥ τ̂ · income)")
-    ax.set_ylim(0, max(means) * 1.18 if means and max(means) > 0 else 1.0)
-    ax.grid(True, axis="y", alpha=0.25, zorder=0)
-    ax.set_title(f"Affordability burden at the estimated threshold, by income tercile\n"
-                 f"({fdef} FIAR · mean over {len(sub):,} tracts)", fontsize=10)
-    fig.tight_layout()
-    out = os.path.join(fig_dir, "hbs_equity_by_tercile.png")
-    fig.savefig(out, dpi=150, bbox_inches="tight")
-    plt.close(fig)
-    print(f"Saved: {out}  (Low={means[0]:.3f} Mid={means[1]:.3f} High={means[2]:.3f} Overall={means[3]:.3f})")
-    return out
-
-
-if os.path.exists(_hbs_path):
-    _plot_hbs_equity(pd.read_csv(_hbs_path), FIG_DIR)
-else:
-    print(f"  Skipped hbs_equity figure: run 10_threshold_reg.py first (need "
-          f"{os.path.basename(_hbs_path)}).")
-
-
-# %%
-# =============================================================
-# FIGURE: H3 three-panel threshold plot (CER / CDI / DII)
-# =============================================================
-# One panel per outcome. x = FIAR (% of household income), y = outcome
-# (percentage points). Light grey dots = policy-weighted binned descriptive
-# means (background only). If the outcome's threshold is SUPPORTED (Holm
-# existence), the two fitted FIAR-regime lines (below/above tau), the vertical
-# tau marker and the shaded 95% county-cluster CI band are drawn, with the
-# below/above slopes annotated. If existence is NOT supported, a single linear
-# fit is drawn and the candidate split is shown faintly and clearly labelled
-# 'candidate split (existence not supported)'. Reads the H3 outputs from
-# 10_SQ2_threshold.py --mode final: threshold_h3_summary.csv +
-# threshold_h3_panel_{outcome}.parquet. Titles state the result, not H3 by fiat.
-_h3_sum_path = os.path.join(_PROC_DIR, "threshold_h3_summary.csv")
-_H3_OUTCOMES = ["CER", "CDI", "DII"]
-_h3_panel_paths = {o: os.path.join(_PROC_DIR, f"threshold_h3_panel_{o}.parquet") for o in _H3_OUTCOMES}
-
-
-def _plot_h3_threshold_panels(summary, panels, fig_dir):
-    fig, axes = plt.subplots(1, 3, figsize=(15.5, 4.8))
-    for ax, o in zip(axes, _H3_OUTCOMES):
-        rsel = summary[summary["outcome"] == o]
-        if rsel.empty:
-            ax.set_title(f"{o}: no summary row"); ax.axis("off"); continue
-        r = rsel.iloc[0]
-        if o not in panels:
-            ax.set_title(f"{o} — {r['outcome_h3_verdict']}\n(estimation failed)", fontsize=8.6)
-            ax.axis("off"); continue
-        p = panels[o]
-        fiar_pct = p["fiar"].to_numpy() * 100.0
-        yv = p["outcome_value"].to_numpy() * 100.0
-        wv = p["weight"].to_numpy()
-        lo, hi = np.percentile(fiar_pct, [1, 99])
-        # policy-weighted binned descriptive means (light background)
-        nb = 25
-        edges = np.linspace(lo, hi, nb + 1)
-        idx = np.clip(np.digitize(fiar_pct, edges) - 1, 0, nb - 1)
-        bx, by = [], []
-        for b in range(nb):
-            m = idx == b
-            if int(m.sum()) >= 5 and wv[m].sum() > 0:
-                bx.append(0.5 * (edges[b] + edges[b + 1]))
-                by.append(float(np.average(yv[m], weights=wv[m])))
-        ax.scatter(bx, by, s=16, color="#bfc7d1", zorder=1, label="policy-wt binned mean")
-        xs = np.linspace(lo, hi, 200)
-        xr = xs / 100.0
-        supported = bool(r["threshold_supported"])
-        tau_pct = float(r["tau_hat"]) * 100.0 if np.isfinite(r["tau_hat"]) else float("nan")
-        if supported:
-            a1 = float(p["alpha_below"].iloc[0]); a2 = float(p["alpha_above"].iloc[0])
-            b1 = float(r["beta_below"]); b2 = float(r["beta_above"])
-            y1 = (a1 + b1 * xr) * 100.0
-            y2 = (a2 + b2 * xr) * 100.0
-            below = xs <= tau_pct
-            s_lo = float(r.get("beta_below_per_0p1pp_fiar", b1 * 0.1))
-            s_hi = float(r.get("beta_above_per_0p1pp_fiar", b2 * 0.1))
-            ax.plot(xs[below], y1[below], color="#2166ac", lw=2.4, zorder=4,
-                    label=f"below τ ({s_lo:+.3f} pp / 0.1pp)")
-            ax.plot(xs[~below], y2[~below], color="#c0392b", lw=2.4, zorder=4,
-                    label=f"above τ ({s_hi:+.3f} pp / 0.1pp)")
-            cl = float(r["tau_ci_low_cluster"]) * 100.0
-            ch = float(r["tau_ci_high_cluster"]) * 100.0
-            if np.isfinite(cl) and np.isfinite(ch):
-                ax.axvspan(cl, ch, color="#a9c8e8", alpha=0.30, zorder=0,
-                           label=f"95% τ CI [{cl:.2f},{ch:.2f}]%")
-            ax.axvline(tau_pct, color="#111111", lw=1.4, ls="--", zorder=3, label=f"τ̂={tau_pct:.2f}%")
-            status = str(r["shape_label"])
-        else:
-            coef = np.polyfit(fiar_pct, yv, 1)
-            ax.plot(xs, np.polyval(coef, xs), color="#555555", lw=2.0, zorder=4, label="single linear fit")
-            if np.isfinite(tau_pct):
-                ax.axvline(tau_pct, color="#9aa0a6", lw=1.0, ls=":", zorder=2,
-                           label="candidate split (existence not supported)")
-            status = "threshold existence not supported"
-        ax.set_title(f"{o} — {r['outcome_h3_verdict']}\n{status}", fontsize=8.6)
-        ax.set_xlabel("FIAR (% of household income)")
-        ax.set_ylabel(f"{o} (percentage points)")
-        ax.grid(True, alpha=0.2, zorder=0)
-        ax.legend(fontsize=6.3, loc="best", framealpha=0.9)
-    fig.suptitle("H3 — FIAR threshold and slope change by outcome "
-                 "(own threshold, two-sided Δβ test)", fontsize=11)
-    fig.tight_layout(rect=(0, 0, 1, 0.95))
-    out = os.path.join(fig_dir, "h3_threshold_panels.png")
-    fig.savefig(out, dpi=150, bbox_inches="tight")
-    plt.close(fig)
-    print(f"Saved: {out}")
-    return out
-
-
-if os.path.exists(_h3_sum_path):
-    _h3_panels_loaded = {o: pd.read_parquet(_p) for o, _p in _h3_panel_paths.items() if os.path.exists(_p)}
-    _plot_h3_threshold_panels(pd.read_csv(_h3_sum_path), _h3_panels_loaded, FIG_DIR)
-else:
-    print("  Skipped h3_threshold_panels figure: run 10_SQ2_threshold.py --mode final first "
-          "(need threshold_h3_summary.csv + threshold_h3_panel_{CER,CDI,DII}.parquet).")
-
-# %%
-#############################################################
 # FIGURES SQ2 INDICATORS
 #############################################################
 
@@ -3620,6 +3290,721 @@ except Exception as _e8:
 
 # %%
 #############################################################
+# FIGURES SQ2 THRESHOLD  (sq2t_*)
+#############################################################
+# The Hansen (2000) burden-threshold half of SQ2 — the H3 question — moved here
+# from the former "SECTION 5" on 2026-07-29 so that the whole of SQ2 lives in one
+# place: the sq2I_* indicator figures above answer "how much coverage eroded",
+# the sq2t_* figures below answer "does the erosion break at an affordability
+# threshold". Prefix: I = indicators, t = threshold.
+#
+# EVERY figure below reads 10_SQ2_threshold.py --mode final outputs and NOTHING
+# else. The three figures that used to sit in SECTION 5 read threshold_estimates.csv,
+# threshold_regime_panel.parquet and threshold_hbs.csv — files the H3 rewrite of
+# 10_SQ2_threshold.py stopped producing, so they had been silently skipping every
+# run. They are re-sourced here against the files the pipeline actually writes.
+#
+# ONE CONVENTION, used by all five: FIAR on the x-axis in PERCENT of household
+# income, outcomes on the y-axis in PERCENTAGE POINTS. Slopes are unaffected by
+# that rescaling (both axes are multiplied by 100), so a β printed here is
+# outcome-pp per FIAR-pp; the summary's *_per_0p1pp_fiar columns give the same
+# number per 0.1pp of FIAR and are used wherever a slope is annotated.
+
+_SQ2T_PROC = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+_SQ2T_OUTCOMES = ["CER", "CDI", "DII"]
+_SQ2T_SUMMARY_PATH = os.path.join(_SQ2T_PROC, "threshold_h3_summary.csv")
+_SQ2T_ROBUST_PATH  = os.path.join(_SQ2T_PROC, "threshold_h3_robustness.csv")
+_SQ2T_HBS_PATH     = os.path.join(_SQ2T_PROC, "threshold_h3_hbs.csv")
+
+# One colour per coverage-erosion margin, used identically in every sq2t figure so
+# a reader tracks CER across figures by colour alone.
+_SQ2T_COLOUR = {"CER": "#1f4e79", "CDI": "#c0392b", "DII": "#2E7D32"}
+_SQ2T_MARGIN = {
+    "CER": "extensive margin — policies lost",
+    "CDI": "intensive margin — coverage per policy",
+    "DII": "intensive margin — deductible per policy",
+}
+# Income terciles: the same three colours the sq2I_ tercile figures use.
+_SQ2T_TERCILE_COLOUR = {"low": "#C62828", "medium": "#EF9A4D", "high": "#2E7D32"}
+_SQ2T_TERCILE_LABEL  = {"low": "Low income", "medium": "Mid income", "high": "High income"}
+
+_SQ2T_RERUN = ("run `python src/10_SQ2_threshold.py --mode final` first")
+
+
+def _sq2t_read(path: str, figure: str, hint: str = _SQ2T_RERUN):
+    """Read a threshold artefact, or return None after saying which figure was
+    skipped and what to run. A missing analysis output must never look like an
+    empty result."""
+    if not os.path.exists(path):
+        print(f"  Skipped {figure}: missing {os.path.basename(path)} — {hint}.")
+        return None
+    return pd.read_parquet(path) if path.endswith(".parquet") else pd.read_csv(path)
+
+
+def _sq2t_summary_row(summary: pd.DataFrame, outcome: str):
+    """The one summary row for *outcome*, or None when it did not estimate."""
+    sel = summary[summary["outcome"] == outcome]
+    if sel.empty:
+        return None
+    row = sel.iloc[0]
+    if "estimation_ok" in sel.columns and not bool(row["estimation_ok"]):
+        return None
+    return row
+
+
+def _sq2t_regime_lines(panel: pd.DataFrame):
+    """The two fitted regime lines of one H3 panel, as functions of FIAR-in-percent
+    returning outcome-in-percentage-points.
+
+    Both lines are anchored at the SAME policy-weighted mean control contribution
+    X'g = fitted − (α_r + β_r·FIAR), so the vertical gap between them at τ̂ is the
+    model's level jump and not a difference in the controls the two regimes happen
+    to average over.
+    """
+    fiar = panel["fiar"].to_numpy(dtype=float)
+    wt = panel["weight"].to_numpy(dtype=float)
+    fitted = panel["fitted"].to_numpy(dtype=float)
+    a1, a2 = float(panel["alpha_below"].iloc[0]), float(panel["alpha_above"].iloc[0])
+    b1, b2 = float(panel["beta_below"].iloc[0]),  float(panel["beta_above"].iloc[0])
+    below = panel["regime_below"].to_numpy(dtype=bool)
+    xg = np.where(below, fitted - (a1 + b1 * fiar), fitted - (a2 + b2 * fiar))
+    offset = float(np.average(xg, weights=wt))
+    # x arrives in PERCENT, coefficients are in ratio units -> /100 on the way in,
+    # *100 on the way out.
+    return (lambda x_pct: (a1 + offset + b1 * (x_pct / 100.0)) * 100.0,
+            lambda x_pct: (a2 + offset + b2 * (x_pct / 100.0)) * 100.0,
+            (a1, a2, b1, b2))
+
+
+def _sq2t_binned(panel: pd.DataFrame, n_bins: int = 30, trim=(1.0, 99.0)):
+    """Policy-weighted mean outcome (pp) per equal-count FIAR bin (%), display-
+    trimmed to *trim* percentiles. Returns (x, y, weight-per-bin, lo, hi)."""
+    fiar = panel["fiar"].to_numpy(dtype=float) * 100.0
+    val = panel["outcome_value"].to_numpy(dtype=float) * 100.0
+    wt = panel["weight"].to_numpy(dtype=float)
+    lo, hi = np.percentile(fiar, list(trim))
+    disp = (fiar >= lo) & (fiar <= hi)
+    edges = np.unique(np.quantile(fiar[disp], np.linspace(0.0, 1.0, n_bins + 1)))
+    idx = np.clip(np.digitize(fiar, edges) - 1, 0, max(len(edges) - 2, 0))
+    bx, by, bw = [], [], []
+    for b in range(len(edges) - 1):
+        m = disp & (idx == b)
+        if int(m.sum()) < 5 or wt[m].sum() <= 0:
+            continue
+        bx.append(float(np.average(fiar[m], weights=wt[m])))
+        by.append(float(np.average(val[m], weights=wt[m])))
+        bw.append(float(wt[m].sum()))
+    return np.array(bx), np.array(by), np.array(bw), float(lo), float(hi)
+
+
+def _sq2t_weighted_ecdf(values: np.ndarray, weights: np.ndarray):
+    """Weighted ECDF of *values*: returns (sorted values, cumulative weight share)."""
+    ok = np.isfinite(values) & np.isfinite(weights) & (weights > 0)
+    v, w = values[ok], weights[ok]
+    if v.size == 0:
+        return np.array([]), np.array([])
+    order = np.argsort(v)
+    v, w = v[order], w[order]
+    return v, np.cumsum(w) / w.sum()
+
+
+# %%
+# =============================================================
+# sq2t FIGURE 1: Hansen LR profile of the CER threshold, across the
+#                three coverage-erosion indicator scopes
+# =============================================================
+# HOW SHARPLY is the burden threshold identified? The summary table gives one
+# interval per outcome and no sense of the shape behind it. This plots Hansen
+# (2000)'s concentrated objective itself: the heteroskedasticity-robust
+# LR*_n(γ) = (SSE(γ) − SSE(τ̂)) / η̂², over the SAME trimmed grid the argmin was
+# taken on, for each of the three indicator scopes (CER extensive, CDI and DII
+# intensive). A deep, narrow well = a sharply located threshold; a flat trough =
+# a τ̂ the data barely prefer over its neighbours.
+#
+# TWO INTERVALS, DELIBERATELY BOTH SHOWN. The shaded band is Hansen's own LR
+# region {γ : LR*_n(γ) ≤ 7.35} (Table I, 95%), which assumes INDEPENDENT
+# observations. This project's primary interval is the county-block bootstrap,
+# drawn as the bar underneath, because NFIP take-up is correlated within a
+# county. Where the bootstrap bar is the wider of the two, that width IS the
+# result — the LR band is not a second opinion to choose between, it is the same
+# curve read under an assumption the data do not satisfy.
+_sq2t_lr = {o: _sq2t_read(os.path.join(_SQ2T_PROC, f"threshold_h3_lr_profile_{o}.parquet"),
+                          "sq2t Figure 1 (Hansen LR profile)")
+            for o in _SQ2T_OUTCOMES}
+_sq2t_lr = {o: d for o, d in _sq2t_lr.items() if d is not None and len(d)}
+
+if not _sq2t_lr:
+    print("  Skipped sq2t Figure 1 (Hansen LR profile): no threshold_h3_lr_profile_*.parquet "
+          f"— {_SQ2T_RERUN}.")
+else:
+    _f1, _ax1 = plt.subplots(figsize=(10.2, 6.0))
+    _crit = float(next(iter(_sq2t_lr.values()))["lr_critical_value"].iloc[0])
+    _ymax_target = 0.0
+    for _o in _SQ2T_OUTCOMES:
+        if _o not in _sq2t_lr:
+            continue
+        _d = _sq2t_lr[_o].sort_values("gamma")
+        _g = _d["gamma"].to_numpy(dtype=float) * 100.0
+        _lr = _d["lr_robust"].to_numpy(dtype=float)
+        _primary = _o == "CER"
+        _ax1.plot(_g, _lr, color=_SQ2T_COLOUR[_o], lw=(2.8 if _primary else 1.5),
+                  alpha=(1.0 if _primary else 0.55), zorder=(5 if _primary else 3),
+                  label=f"{_o} — {_SQ2T_MARGIN[_o]}")
+        _tau = float(_d["tau_hat"].iloc[0]) * 100.0
+        _ax1.axvline(_tau, color=_SQ2T_COLOUR[_o], ls="--", lw=(1.5 if _primary else 0.9),
+                     alpha=(0.9 if _primary else 0.45), zorder=2)
+        # LR*(τ̂) = 0 BY CONSTRUCTION (τ̂ is the argmin of SSE over this grid), so
+        # the marker doubles as a read-the-curve key: on a jagged profile the
+        # minimum is otherwise easy to lose among the neighbouring dips.
+        _ax1.plot([_tau], [0.0], marker="v", ms=8, color=_SQ2T_COLOUR[_o],
+                  markeredgecolor="white", markeredgewidth=1.0, zorder=8,
+                  clip_on=False)
+        # Rotated and INSIDE the axes, low down: the band just above y=0 is the one
+        # region no curve occupies, and the top edge belongs to the subtitle and
+        # the legend.
+        _ax1.annotate(f"τ̂ {_o} = {_tau:.2f}%", xy=(_tau, 0.055),
+                      xycoords=("data", "axes fraction"), xytext=(4, 0),
+                      textcoords="offset points", rotation=90, ha="left", va="bottom",
+                      fontsize=7.8, color=_SQ2T_COLOUR[_o],
+                      fontweight=("bold" if _primary else "normal"), zorder=9,
+                      bbox=dict(boxstyle="round,pad=0.16", fc="white", ec="none", alpha=0.8))
+        # y-window: keep the informative trough, not the far-field walls.
+        _near = _lr[np.abs(_g - _tau) <= max(2.0, 0.35 * (np.nanmax(_g) - np.nanmin(_g)))]
+        if _near.size:
+            _ymax_target = max(_ymax_target, float(np.nanpercentile(_near, 95)))
+
+    # Hansen's 95% LR band for CER, and the county-block CI underneath it.
+    _cer_lr = _sq2t_lr.get("CER")
+    _ymax = max(_ymax_target, 3.0 * _crit)
+    _lr_peak = max(float(np.nanmax(_d["lr_robust"].to_numpy())) for _d in _sq2t_lr.values())
+    _lr_clipped = _lr_peak > _ymax
+    _ax1.set_ylim(0.0, _ymax)
+    if _cer_lr is not None:
+        _lo_lr, _hi_lr = (float(_cer_lr["tau_ci_low_lr_robust"].iloc[0]) * 100.0,
+                          float(_cer_lr["tau_ci_high_lr_robust"].iloc[0]) * 100.0)
+        _lo_cl, _hi_cl = (float(_cer_lr["tau_ci_low_cluster"].iloc[0]) * 100.0,
+                          float(_cer_lr["tau_ci_high_cluster"].iloc[0]) * 100.0)
+        if np.isfinite(_lo_lr) and np.isfinite(_hi_lr):
+            _ax1.axvspan(_lo_lr, _hi_lr, color=_SQ2T_COLOUR["CER"], alpha=0.09, zorder=0,
+                         label=f"CER Hansen LR region (95%, independence) "
+                               f"[{_lo_lr:.2f}%, {_hi_lr:.2f}%]")
+        if np.isfinite(_lo_cl) and np.isfinite(_hi_cl):
+            _ybar = 0.045 * _ymax
+            _ax1.plot([_lo_cl, _hi_cl], [_ybar, _ybar], color="black", lw=3.2,
+                      solid_capstyle="butt", zorder=7,
+                      label=f"CER county-block bootstrap 95% CI (PRIMARY) "
+                            f"[{_lo_cl:.2f}%, {_hi_cl:.2f}%]")
+    _ax1.axhline(_crit, color="0.35", ls=":", lw=1.4, zorder=1)
+    _ax1.annotate(f"Hansen (2000) Table I  c = {_crit:.2f}   (95% LR region below this line)",
+                  xy=(0.995, _crit), xycoords=("axes fraction", "data"),
+                  xytext=(0, 4), textcoords="offset points", ha="right", va="bottom",
+                  fontsize=8, color="0.35", zorder=6)
+
+    _ax1.set_xlabel("Candidate threshold γ  —  FIAR (% of household income)")
+    _ax1.set_ylabel("LR*ₙ(γ)  —  heteroskedasticity-robust likelihood ratio\n"
+                    "(0 at τ̂; higher = the data prefer τ̂ over γ)")
+    _ax1.grid(True, alpha=0.22, zorder=0)
+    _ax1.legend(loc="upper right", fontsize=8.0, framealpha=0.93)
+    _f1.suptitle("How sharply is the affordability threshold located? "
+                 "Hansen profile across the three erosion indicators",
+                 fontsize=12, fontweight="bold", y=0.98)
+    _ax1.set_title("Concentrated objective over the trimmed grid, partial-switching spec, "
+                   "policy-weighted, CBO FIAR"
+                   + (f" · y-axis windowed on the trough (peak LR*ₙ = {_lr_peak:.0f})"
+                      if _lr_clipped else ""),
+                   fontsize=8.8, color="0.35")
+    _f1.tight_layout()
+    _sq2t_p1 = os.path.join(FIG_DIR, "sq2t_fig1_hansen_lr_profile.png")
+    _f1.savefig(_sq2t_p1, dpi=150, bbox_inches="tight")
+    plt.close(_f1)
+    print(f"Saved: {_sq2t_p1}")
+
+
+# %%
+# =============================================================
+# sq2t FIGURE 2: the CER regime fit — where the break is, and what
+#                kind of break it is
+# =============================================================
+# The headline threshold picture for the extensive margin. Policy-weighted binned
+# CER against FIAR, with the two fitted regime lines from the primary
+# partial-switching fit overlaid and the estimated τ̂ marked with its county-block
+# 95% CI.
+#
+# The figure's job is to show WHICH of the two things H3 could have meant actually
+# happened: a steeper FIAR→exit slope above the threshold (H3's claim), or a level
+# jump at it with no slope change (a discontinuity, not an accelerating response).
+# Both the level jump and the slope contrast are annotated with their own
+# Holm-adjusted two-sided p — from separate test families, never pooled — so the
+# reader is not left to infer significance from the picture.
+_sq2t_sum = _sq2t_read(_SQ2T_SUMMARY_PATH, "sq2t Figure 2 (CER regime fit)")
+_sq2t_cer_panel = _sq2t_read(os.path.join(_SQ2T_PROC, "threshold_h3_panel_CER.parquet"),
+                             "sq2t Figure 2 (CER regime fit)")
+
+if _sq2t_sum is None or _sq2t_cer_panel is None or _sq2t_summary_row(_sq2t_sum, "CER") is None:
+    print("  Skipped sq2t Figure 2 (CER regime fit): CER has no estimated threshold to draw.")
+else:
+    _r2 = _sq2t_summary_row(_sq2t_sum, "CER")
+    _p2panel = _sq2t_cer_panel
+    _tau2 = float(_p2panel["tau_hat"].iloc[0]) * 100.0
+    _lo2 = float(_p2panel["tau_ci_low_cluster"].iloc[0]) * 100.0
+    _hi2 = float(_p2panel["tau_ci_high_cluster"].iloc[0]) * 100.0
+    _line_lo, _line_hi, (_a1_2, _a2_2, _b1_2, _b2_2) = _sq2t_regime_lines(_p2panel)
+    _bx2, _by2, _bw2, _xlo2, _xhi2 = _sq2t_binned(_p2panel)
+
+    _f2, _ax2 = plt.subplots(figsize=(10.0, 6.0))
+    _ax2.axhline(0.0, color="0.82", lw=0.9, zorder=0)
+    if np.isfinite(_lo2) and np.isfinite(_hi2):
+        _ax2.axvspan(_lo2, _hi2, color="0.5", alpha=0.13, zorder=1,
+                     label=f"τ̂ 95% CI, county-block bootstrap  [{_lo2:.2f}%, {_hi2:.2f}%]")
+    _ax2.axvline(_tau2, color="black", ls="--", lw=1.4, zorder=3)
+
+    if _bw2.size:
+        _ax2.scatter(_bx2, _by2, s=25 + 200 * (_bw2 / _bw2.max()), color="#5B8FB9",
+                     alpha=0.75, edgecolor="white", linewidth=0.5, zorder=4,
+                     label="policy-weighted binned CER  (marker ∝ policies in bin)")
+    _g_lo = np.linspace(min(_xlo2, _bx2.min() if _bx2.size else _xlo2), _tau2, 100)
+    _g_hi = np.linspace(_tau2, max(_xhi2, _bx2.max() if _bx2.size else _xhi2), 100)
+    _s_lo = float(_r2.get("beta_below_per_0p1pp_fiar", _b1_2 * 0.1))
+    _s_hi = float(_r2.get("beta_above_per_0p1pp_fiar", _b2_2 * 0.1))
+    _ax2.plot(_g_lo, _line_lo(_g_lo), color="#2166ac", lw=2.8, zorder=5,
+              label=f"below τ̂:  {_s_lo:+.3f} pp CER per 0.1pp FIAR")
+    _ax2.plot(_g_hi, _line_hi(_g_hi), color="#c0392b", lw=2.8, zorder=5,
+              label=f"above τ̂:  {_s_hi:+.3f} pp CER per 0.1pp FIAR")
+
+    # The level jump, drawn as the gap between the two lines AT τ̂.
+    _y_lo2, _y_hi2 = float(_line_lo(_tau2)), float(_line_hi(_tau2))
+    _ax2.annotate("", xy=(_tau2, _y_hi2), xytext=(_tau2, _y_lo2),
+                  arrowprops=dict(arrowstyle="<->", color="black", lw=1.7), zorder=6)
+    _jump_pp = float(_r2.get("level_jump_pp", (_y_hi2 - _y_lo2)))
+    _jump_lo = float(_r2.get("level_jump_ci_low_pp", float("nan")))
+    _jump_hi = float(_r2.get("level_jump_ci_high_pp", float("nan")))
+    _jump_ci = (f"\n95% CI [{_jump_lo:+.2f}, {_jump_hi:+.2f}]"
+                if np.isfinite(_jump_lo) and np.isfinite(_jump_hi) else "")
+    _ax2.annotate(f"level jump\nΔ = {_jump_pp:+.2f} pp{_jump_ci}",
+                  xy=(_tau2, (_y_lo2 + _y_hi2) / 2), xytext=(14, 0),
+                  textcoords="offset points", va="center", fontsize=9,
+                  fontweight="bold", zorder=7)
+
+
+    def _sq2t_p_phrase(p, label):
+        """'<label>: p = x (supported/not)' — or an honest 'not tested' when the
+        family was never run for this outcome."""
+        if not np.isfinite(p):
+            return f"{label}: not tested"
+        return f"{label}: Holm p = {p:.3f} ({'supported' if p < 0.05 else 'not supported'})"
+
+    _slope_txt = _sq2t_p_phrase(float(_r2.get("slope_change_p_holm_two_sided", float("nan"))),
+                                "slope change β₂−β₁ (two-sided)")
+    _jump_txt = _sq2t_p_phrase(float(_r2.get("level_jump_p_holm_two_sided", float("nan"))),
+                               "level jump at τ̂ (two-sided)")
+    _ax2.text(0.985, 0.035,
+              f"{_slope_txt}\n{_jump_txt}\nverdict: {_r2.get('outcome_h3_verdict', 'n/a')}",
+              transform=_ax2.transAxes, ha="right", va="bottom", fontsize=8.4,
+              bbox=dict(boxstyle="round", fc="white", ec="0.72", alpha=0.93), zorder=8)
+
+    _ax2.set_xlabel("FIAR  —  median premium as % of median household income")
+    _ax2.set_ylabel("CER  —  net policy erosion 2023→2024  (percentage points;\n"
+                    "100 = every policy in the tract gone)")
+    _ax2.grid(True, alpha=0.24, zorder=0)
+    _ax2.legend(loc="upper left", fontsize=8.3, framealpha=0.93)
+    # The title states what the existence test found, not what H3 wanted. Drawing
+    # two regime lines through a split the data did not support is legitimate as
+    # a picture of the fitted model, but calling it "the break" would not be.
+    _supported2 = bool(_r2.get("threshold_supported", False))
+    _f2.suptitle("The affordability break in flood-insurance market exit" if _supported2
+                 else "Candidate affordability break in flood-insurance market exit "
+                      "— existence NOT supported",
+                 fontsize=12.5, fontweight="bold", y=0.98)
+    _ax2.set_title(f"Hansen (2000) two-regime fit · {_r2.get('model_specification', '')} · "
+                   f"policy-weighted · {_r2.get('fiar_definition', '')} FIAR · "
+                   f"τ̂ = {_tau2:.2f}% of income · n = {int(_r2.get('n_tracts', 0)):,} tracts",
+                   fontsize=8.8, color="0.35")
+    _f2.tight_layout()
+    _sq2t_p2 = os.path.join(FIG_DIR, "sq2t_fig2_cer_regime_level_shift.png")
+    _f2.savefig(_sq2t_p2, dpi=150, bbox_inches="tight")
+    plt.close(_f2)
+    # Console lines stay ASCII: this script runs on a cp1252 Windows console,
+    # where a stray tau-hat or beta-subscript raises UnicodeEncodeError and kills
+    # the run. The figures themselves carry the proper glyphs.
+    print(f"Saved: {_sq2t_p2}  (tau_hat={_tau2:.2f}%  beta_below={_b1_2:+.3f}  "
+          f"beta_above={_b2_2:+.3f}  level_jump={_jump_pp:+.2f}pp)")
+
+
+# %%
+# =============================================================
+# sq2t FIGURE 3: the H3-favourable slope sign is a specification
+#                artefact
+# =============================================================
+# H3 predicts β₂ − β₁ > 0: the FIAR→erosion slope STEEPENS above the threshold.
+# Whether the point estimate carries that sign turns out to depend on which
+# threshold specification is fitted — so this figure shows the whole 10b
+# robustness battery side by side rather than reporting the sign from the one
+# specification that happens to agree.
+#
+# The pre-registered rule fixes the verdict on the ★ primary row (partial
+# switching, policy-weighted, CBO FIAR) ex ante. Everything else is disclosure:
+# each variant's β₂−β₁ with its county-block bootstrap 95% CI, so "the sign
+# changes but every interval covers zero" is visible as such — a sign that moves
+# inside sampling noise is not a finding in either direction.
+#
+# imposed_cer_tau is omitted from the CER panel only: that variant imposes CER's
+# own τ̂ on CDI/DII and leaves CER's own fit untouched, so its CER row is the
+# primary row under another name.
+_sq2t_rob = _sq2t_read(_SQ2T_ROBUST_PATH, "sq2t Figure 3 (specification artefact)",
+                       hint="run `python src/10b_SQ2_robustness.py` first")
+
+if _sq2t_rob is None or _sq2t_rob.empty:
+    print("  Skipped sq2t Figure 3 (specification artefact): no robustness rows.")
+else:
+    _SQ2T_VARIANT_ORDER = ["primary", "fully_switching", "common_intercept", "unweighted",
+                           "choi_fiar", "trim_0.10", "trim_0.20", "imposed_cer_tau",
+                           "building_only"]
+    _SQ2T_VARIANT_LABEL = {
+        "primary":          "primary  ★\n(partial switching, policy-wt, CBO)",
+        "fully_switching":  "fully switching\n(Hansen's own spec)",
+        "common_intercept": "common intercept\n(only the slope switches)",
+        "unweighted":       "unweighted OLS\n(average tract, not average policy)",
+        "choi_fiar":        "Choi FIAR\n(mean premium / income)",
+        "trim_0.10":        "trim 10%\n(looser grid)",
+        "trim_0.20":        "trim 20%\n(tighter grid)",
+        "imposed_cer_tau":  "CER's τ̂ imposed\n(no own break)",
+        "building_only":    "building only\n(CDI/DII on building cover)",
+    }
+    # One ROW PER VARIANT, identical in all three panels, so a reader compares a
+    # variant across margins by reading straight across. That is why sharey is on
+    # — and why the row set may not be built per panel: shared axes share their
+    # tick labels, so a panel that dropped a row would silently be relabelled by
+    # whichever panel drew last. (It was: CER's rows carried DII's labels.)
+    _f3, _axes3 = plt.subplots(1, 3, figsize=(16.4, 5.4), sharex=True, sharey=True)
+    _n_pos_neg = {}
+    _ys3 = np.arange(len(_SQ2T_VARIANT_ORDER))[::-1]
+    for _ax3, _o3 in zip(_axes3, _SQ2T_OUTCOMES):
+        _sub3 = _sq2t_rob[_sq2t_rob["outcome"] == _o3]
+        _drawn3, _counted3 = 0, []
+        for _y3, _v in zip(_ys3, _SQ2T_VARIANT_ORDER):
+            _hit = _sub3[_sub3["variant"] == _v]
+            if _hit.empty:
+                continue
+            _h = _hit.iloc[0]
+            if not bool(_h.get("estimation_ok", True)) or not np.isfinite(_h["beta_difference"]):
+                continue
+            _bd = float(_h["beta_difference"])
+            _cl, _ch = float(_h["beta_difference_ci_low"]), float(_h["beta_difference_ci_high"])
+            _drawn3 += 1
+            # imposed_cer_tau leaves CER's OWN fit untouched (it only imposes CER's
+            # tau on CDI/DII), so CER's row there IS the primary row. Shown greyed
+            # and excluded from the sign tally rather than dropped, which would
+            # break the shared row grid.
+            _dup3 = (_o3 == "CER" and _v == "imposed_cer_tau")
+            _primary3 = _v == "primary"
+            if _dup3:
+                _ax3.plot([_bd], [_y3], marker="o", ms=6, mfc="none", mec="0.65",
+                          mew=1.2, zorder=3)
+                _ax3.annotate("= primary by construction", xy=(_bd, _y3), xytext=(9, 0),
+                              textcoords="offset points", va="center", fontsize=6.3,
+                              color="0.55")
+                continue
+            _counted3.append(_bd)
+            _col3 = "#c0392b" if _bd > 0 else "#1f4e79"
+            _xerr = ([[max(_bd - _cl, 0.0)], [max(_ch - _bd, 0.0)]]
+                     if np.isfinite(_cl) and np.isfinite(_ch) else None)
+            _ax3.errorbar(_bd, _y3, xerr=_xerr, fmt=("D" if _primary3 else "o"),
+                          color=_col3, ms=(9 if _primary3 else 6.5), capsize=3.5,
+                          lw=(2.1 if _primary3 else 1.4), zorder=(4 if _primary3 else 3),
+                          markeredgecolor=("black" if _primary3 else "none"),
+                          markeredgewidth=(1.1 if _primary3 else 0))
+            if bool(_h.get("slope_change_supported", False)):
+                _ax3.annotate("significant", xy=(_bd, _y3), xytext=(0, -13),
+                              textcoords="offset points", ha="center", fontsize=6.4,
+                              color=_col3, fontweight="bold")
+        if not _drawn3:
+            _ax3.set_title(f"{_o3} — no estimated variants", fontsize=9)
+            continue
+        _ax3.axvline(0.0, color="black", lw=1.1, ls="--", zorder=2)
+        _ax3.grid(True, axis="x", alpha=0.24, zorder=0)
+        _pos = sum(1 for _bd in _counted3 if _bd > 0)
+        _n_pos_neg[_o3] = (_pos, len(_counted3) - _pos, len(_counted3))
+        _ax3.set_title(f"{_o3} — {_SQ2T_MARGIN[_o3]}\n"
+                       f"H3-favourable sign in {_pos} of {len(_counted3)} specifications",
+                       fontsize=9, color=_SQ2T_COLOUR[_o3])
+        _ax3.set_xlabel("β₂ − β₁   (> 0 ⇒ steeper above τ̂, as H3 predicts)")
+    _axes3[0].set_yticks(_ys3)
+    _axes3[0].set_yticklabels([_SQ2T_VARIANT_LABEL.get(_v, _v) for _v in _SQ2T_VARIANT_ORDER],
+                              fontsize=7.4)
+    _axes3[0].set_ylim(-0.7, len(_SQ2T_VARIANT_ORDER) - 0.3)
+    # Shade the H3-favourable half-plane once the shared x-limits are settled.
+    for _ax3 in _axes3:
+        _x0, _x1 = _ax3.get_xlim()
+        if _x1 > 0:
+            _ax3.axvspan(0, _x1, color="#c0392b", alpha=0.045, zorder=0)
+    _f3.suptitle("The H3-favourable slope sign is a specification artefact, not a result",
+                 fontsize=12.5, fontweight="bold", y=0.99)
+    _f3.text(0.5, 0.925,
+             "β₂ − β₁ under every variant of the 10b robustness battery, with county-block "
+             "bootstrap 95% CIs. ★ = the pre-registered primary, fixed before estimation; "
+             "every other row is disclosure, not a candidate headline.",
+             ha="center", va="top", fontsize=8.4, color="#4a545d")
+    _f3.tight_layout(rect=(0, 0, 1, 0.90))
+    _sq2t_p3 = os.path.join(FIG_DIR, "sq2t_fig3_h3_sign_specification_artifact.png")
+    _f3.savefig(_sq2t_p3, dpi=150, bbox_inches="tight")
+    plt.close(_f3)
+    print(f"Saved: {_sq2t_p3}")
+    for _o3, (_p, _n, _t) in _n_pos_neg.items():
+        print(f"  {_o3}: beta_above-beta_below > 0 in {_p}/{_t} specs, < 0 in {_n}/{_t}")
+
+
+# %%
+# =============================================================
+# sq2t FIGURE 4: do the three margins break in the same place?
+# =============================================================
+# CER's threshold is the headline, but it is only one of three margins a
+# household under affordability pressure can move on: drop the policy (CER),
+# buy less cover (CDI), or take a bigger deductible (DII). If the same
+# affordability constraint drives all three, their breaks should sit close
+# together; if CER's τ̂ is picking up something specific to exit, they will not.
+#
+# Each outcome is estimated with its OWN threshold — CER's τ̂ is never imposed
+# here — and CER's τ̂ is repeated in every panel as the grey reference line, so
+# the comparison is visible panel by panel. The strip underneath puts the three
+# τ̂ with their county-block CIs on one shared FIAR axis, which is where
+# "consistent" or "not consistent" is actually decided: overlapping intervals,
+# not similar-looking curves.
+#
+# An outcome whose existence test did NOT survive Holm gets a single linear fit
+# and its candidate split drawn faintly and labelled as such. A τ̂ that was never
+# established is not drawn as though it had been.
+_sq2t_panels4 = {}
+for _o4 in _SQ2T_OUTCOMES:
+    _pth4 = os.path.join(_SQ2T_PROC, f"threshold_h3_panel_{_o4}.parquet")
+    if os.path.exists(_pth4):
+        _sq2t_panels4[_o4] = pd.read_parquet(_pth4)
+
+if _sq2t_sum is None or not _sq2t_panels4:
+    print("  Skipped sq2t Figure 4 (margin consistency): "
+          f"need threshold_h3_summary.csv + threshold_h3_panel_*.parquet — {_SQ2T_RERUN}.")
+else:
+    _cer_row4 = _sq2t_summary_row(_sq2t_sum, "CER")
+    _cer_tau4 = float(_cer_row4["tau_hat"]) * 100.0 if _cer_row4 is not None else float("nan")
+
+    _f4 = plt.figure(figsize=(15.6, 6.6))
+    _gs4 = _GridSpec(2, 3, figure=_f4, height_ratios=[3.1, 1.0], hspace=0.42, wspace=0.24)
+    _axes4 = [_f4.add_subplot(_gs4[0, i]) for i in range(3)]
+    _ax_strip = _f4.add_subplot(_gs4[1, :])
+
+    _tau_rows4 = []
+    for _ax4, _o4 in zip(_axes4, _SQ2T_OUTCOMES):
+        _r4 = _sq2t_summary_row(_sq2t_sum, _o4)
+        if _r4 is None or _o4 not in _sq2t_panels4:
+            _ax4.set_title(f"{_o4} — estimation failed", fontsize=9)
+            _ax4.axis("off")
+            continue
+        _p4 = _sq2t_panels4[_o4]
+        _bx4, _by4, _bw4, _xlo4, _xhi4 = _sq2t_binned(_p4, n_bins=25)
+        _ax4.scatter(_bx4, _by4, s=17, color="#bfc7d1", zorder=1,
+                     label="policy-weighted binned mean")
+        _supported4 = bool(_r4["threshold_supported"])
+        _tau4 = float(_r4["tau_hat"]) * 100.0 if np.isfinite(_r4["tau_hat"]) else float("nan")
+        if _supported4:
+            _lo4, _hi4 = _sq2t_regime_lines(_p4)[:2]
+            _xs_lo = np.linspace(_xlo4, _tau4, 120)
+            _xs_hi = np.linspace(_tau4, _xhi4, 120)
+            _sl = float(_r4.get("beta_below_per_0p1pp_fiar", float("nan")))
+            _sh = float(_r4.get("beta_above_per_0p1pp_fiar", float("nan")))
+            _ax4.plot(_xs_lo, _lo4(_xs_lo), color="#2166ac", lw=2.4, zorder=4,
+                      label=f"below τ̂ ({_sl:+.3f} pp / 0.1pp)")
+            _ax4.plot(_xs_hi, _hi4(_xs_hi), color="#c0392b", lw=2.4, zorder=4,
+                      label=f"above τ̂ ({_sh:+.3f} pp / 0.1pp)")
+            _cl4 = float(_r4["tau_ci_low_cluster"]) * 100.0
+            _ch4 = float(_r4["tau_ci_high_cluster"]) * 100.0
+            if np.isfinite(_cl4) and np.isfinite(_ch4):
+                _ax4.axvspan(_cl4, _ch4, color="#a9c8e8", alpha=0.30, zorder=0,
+                             label=f"95% τ̂ CI [{_cl4:.2f}, {_ch4:.2f}]%")
+                _tau_rows4.append((_o4, _tau4, _cl4, _ch4, True))
+            else:
+                _tau_rows4.append((_o4, _tau4, float("nan"), float("nan"), True))
+            _ax4.axvline(_tau4, color="#111111", lw=1.4, ls="--", zorder=3,
+                         label=f"τ̂ = {_tau4:.2f}%")
+            _status4 = str(_r4["shape_label"])
+        else:
+            _fiar4 = _p4["fiar"].to_numpy(dtype=float) * 100.0
+            _val4 = _p4["outcome_value"].to_numpy(dtype=float) * 100.0
+            _coef4 = np.polyfit(_fiar4, _val4, 1)
+            _xs4 = np.linspace(_xlo4, _xhi4, 120)
+            _ax4.plot(_xs4, np.polyval(_coef4, _xs4), color="#555555", lw=2.0, zorder=4,
+                      label="single linear fit")
+            if np.isfinite(_tau4):
+                _ax4.axvline(_tau4, color="#9aa0a6", lw=1.0, ls=":", zorder=2,
+                             label="candidate split (existence not supported)")
+                _tau_rows4.append((_o4, _tau4, float("nan"), float("nan"), False))
+            # shape_label is already "threshold existence not supported" here, and
+            # so is the verdict — printing both just says it twice.
+            _status4 = ""
+        # CER's break, repeated in every panel as the common reference.
+        if np.isfinite(_cer_tau4) and _o4 != "CER":
+            _ax4.axvline(_cer_tau4, color="#8a6d3b", lw=1.3, ls="-.", alpha=0.85, zorder=3,
+                         label=f"CER's τ̂ = {_cer_tau4:.2f}% (reference)")
+        _ax4.set_title(f"{_o4} — {_r4['outcome_h3_verdict']}"
+                       + (f"\n{_status4}" if _status4 else ""), fontsize=8.6)
+        _ax4.set_xlabel("FIAR (% of household income)")
+        _ax4.set_ylabel(f"{_o4} (percentage points)")
+        _ax4.grid(True, alpha=0.2, zorder=0)
+        _ax4.legend(fontsize=6.3, loc="best", framealpha=0.9)
+
+    # --- the strip: all three τ̂ on ONE axis, which is where consistency is read ---
+    if _tau_rows4:
+        _ys_strip = np.arange(len(_tau_rows4))[::-1]
+        for _y, (_o4, _t4, _cl4, _ch4, _supp4) in zip(_ys_strip, _tau_rows4):
+            _xerr4 = ([[max(_t4 - _cl4, 0.0)], [max(_ch4 - _t4, 0.0)]]
+                      if np.isfinite(_cl4) and np.isfinite(_ch4) else None)
+            _ax_strip.errorbar(_t4, _y, xerr=_xerr4, fmt="o",
+                               color=_SQ2T_COLOUR[_o4], ms=9, capsize=4.5, lw=2.2,
+                               alpha=(1.0 if _supp4 else 0.4), zorder=3)
+            _ax_strip.annotate(f"{_t4:.2f}%", xy=(_t4, _y), xytext=(0, 9),
+                               textcoords="offset points", ha="center", fontsize=8,
+                               color=_SQ2T_COLOUR[_o4], fontweight="bold")
+        if np.isfinite(_cer_tau4):
+            _ax_strip.axvline(_cer_tau4, color="#8a6d3b", lw=1.3, ls="-.", alpha=0.85, zorder=1)
+        _ax_strip.set_yticks(_ys_strip)
+        _ax_strip.set_yticklabels(
+            [f"{_o4}{'' if _supp4 else '  (existence not supported)'}"
+             for _o4, _, _, _, _supp4 in _tau_rows4], fontsize=8.4)
+        _ax_strip.set_ylim(-0.7, len(_tau_rows4) - 0.3)
+        _ax_strip.grid(True, axis="x", alpha=0.25, zorder=0)
+        _ax_strip.set_xlabel("Estimated threshold τ̂ with 95% county-block CI  —  "
+                             "FIAR (% of household income)")
+        _ax_strip.set_title("Overlapping intervals ⇒ the margins break at a common burden level; "
+                            "disjoint intervals ⇒ they do not", fontsize=8.6, color="0.35")
+
+    _f4.suptitle("Do the three coverage-erosion margins break at the same burden level?",
+                 fontsize=12.5, fontweight="bold", y=0.985)
+    _sq2t_p4 = os.path.join(FIG_DIR, "sq2t_fig4_margin_consistency_at_cer_break.png")
+    _f4.savefig(_sq2t_p4, dpi=150, bbox_inches="tight")
+    plt.close(_f4)
+    print(f"Saved: {_sq2t_p4}")
+
+
+# %%
+# =============================================================
+# sq2t FIGURE 5: who is actually at the threshold — the household
+#                burden-share distribution
+# =============================================================
+# τ̂ is a tract-level ratio; it says nothing on its own about how many HOUSEHOLDS
+# it puts under strain. Step E of 10_SQ2_threshold.py translates it: Y* =
+# median premium / τ̂ is the income at which a household's premium reaches the
+# threshold, and HBS(τ̂) is the share of the tract's B19001 households below Y*.
+#
+# LEFT — the full policy-weighted distribution of tract HBS, split by
+# NEIGHBOURHOOD income tercile, as ECDFs. A curve lying to the RIGHT means more
+# of that tercile's tracts have a large burdened share. The distribution is shown
+# rather than three means because the means alone cannot distinguish "uniformly
+# somewhat burdened" from "a burdened tail".
+#
+# RIGHT — the additive split of the SAME burdened households by their OWN B19001
+# income bracket (<35k / 35-100k / ≥100k), stacked so each bar sums to that
+# tercile's policy-weighted mean HBS. This is the distributional claim: the
+# threshold binds on low-income households even in tracts that are not
+# low-income on the whole.
+#
+# The two cuts are DIFFERENT and are labelled as such — left groups whole tracts
+# by neighbourhood median income, right partitions households by their own income.
+_sq2t_hbs = _sq2t_read(_SQ2T_HBS_PATH, "sq2t Figure 5 (household burden share)")
+
+if _sq2t_hbs is None or _sq2t_hbs.empty:
+    print("  Skipped sq2t Figure 5 (household burden share): no threshold_h3_hbs.csv.")
+else:
+    _tau5 = float(_sq2t_hbs["tau_hat"].iloc[0]) * 100.0
+    _f5, (_ax5a, _ax5b) = plt.subplots(1, 2, figsize=(14.0, 5.6),
+                                       gridspec_kw={"width_ratios": [1.25, 1.0]})
+
+    # --- LEFT: weighted ECDF of tract HBS by neighbourhood income tercile ---
+    _legend5 = []
+    for _g5 in ("low", "medium", "high"):
+        _sub5 = _sq2t_hbs[_sq2t_hbs["income_tercile"] == _g5]
+        if _sub5.empty:
+            continue
+        _v5, _c5 = _sq2t_weighted_ecdf(_sub5["HBS"].to_numpy(dtype=float),
+                                       _sub5["weight"].to_numpy(dtype=float))
+        if _v5.size == 0:
+            continue
+        _ax5a.step(_v5, _c5, where="post", color=_SQ2T_TERCILE_COLOUR[_g5], lw=2.4, zorder=3)
+        _med5 = float(np.interp(0.5, _c5, _v5))
+        _ax5a.plot([_med5], [0.5], marker="o", ms=7, color=_SQ2T_TERCILE_COLOUR[_g5],
+                   markeredgecolor="white", markeredgewidth=1.1, zorder=5)
+        _legend5.append(_L2D([], [], color=_SQ2T_TERCILE_COLOUR[_g5], lw=2.4,
+                             label=f"{_SQ2T_TERCILE_LABEL[_g5]}  (n={len(_sub5):,} tracts, "
+                                   f"median HBS {_med5:.2f})"))
+    _ax5a.axhline(0.5, color="0.8", lw=0.9, ls=":", zorder=1)
+    _ax5a.set_xlim(0, 1)
+    _ax5a.set_ylim(0, 1)
+    _ax5a.xaxis.set_major_formatter(mticker.PercentFormatter(xmax=1.0, decimals=0))
+    _ax5a.yaxis.set_major_formatter(mticker.PercentFormatter(xmax=1.0, decimals=0))
+    _ax5a.set_xlabel("HBS(τ̂)  —  share of the tract's households whose premium\n"
+                     "would reach τ̂ of their income")
+    _ax5a.set_ylabel("cumulative share of policies")
+    _ax5a.grid(True, alpha=0.24, zorder=0)
+    if _legend5:
+        _ax5a.legend(handles=_legend5, loc="lower right", fontsize=8.2, framealpha=0.93)
+    _ax5a.set_title("Distribution across tracts, by NEIGHBOURHOOD income tercile\n"
+                    "(policy-weighted ECDF; ● = weighted median)", fontsize=9.4)
+
+    # --- RIGHT: additive B19001-bracket split, stacked to the tercile mean HBS ---
+    # Dollar signs are ESCAPED: matplotlib reads a $...$ pair as mathtext, which
+    # silently italicised the middle label's "35k – 100k".
+    _brackets5 = [("HBS_low", r"< \$35k", "#C62828"),
+                  ("HBS_mid", r"\$35k – \$100k", "#EF9A4D"),
+                  ("HBS_high", r"≥ \$100k", "#8fa8bf")]
+    _groups5 = [_g for _g in ("low", "medium", "high")
+                if not _sq2t_hbs[_sq2t_hbs["income_tercile"] == _g].empty]
+    _xs5 = np.arange(len(_groups5))
+    _bottom5 = np.zeros(len(_groups5))
+    _totals5 = np.zeros(len(_groups5))
+    for _col5, _lab5, _c5b in _brackets5:
+        _vals5 = []
+        for _g5 in _groups5:
+            _sub5 = _sq2t_hbs[_sq2t_hbs["income_tercile"] == _g5]
+            _v = _sub5[_col5].to_numpy(dtype=float)
+            _w = _sub5["weight"].to_numpy(dtype=float)
+            _ok = np.isfinite(_v) & np.isfinite(_w) & (_w > 0)
+            _vals5.append(float(np.sum(_v[_ok] * _w[_ok]) / np.sum(_w[_ok])) if _ok.any() else 0.0)
+        _vals5 = np.array(_vals5)
+        _ax5b.bar(_xs5, _vals5, bottom=_bottom5, color=_c5b, edgecolor="white",
+                  linewidth=0.9, zorder=3, label=f"households earning {_lab5}")
+        for _x, _v, _b in zip(_xs5, _vals5, _bottom5):
+            if _v > 0.03:
+                _ax5b.text(_x, _b + _v / 2, f"{_v:.2f}", ha="center", va="center",
+                           fontsize=8.4, color="white", fontweight="bold", zorder=4)
+        _bottom5 = _bottom5 + _vals5
+        _totals5 = _bottom5
+    for _x, _t in zip(_xs5, _totals5):
+        _ax5b.text(_x, _t, f"HBS = {_t:.2f}", ha="center", va="bottom",
+                   fontsize=9, fontweight="bold")
+    _ax5b.set_xticks(_xs5)
+    _ax5b.set_xticklabels([_SQ2T_TERCILE_LABEL[_g] for _g in _groups5], fontsize=9)
+    _ax5b.set_ylim(0, max(float(_totals5.max()) * 1.20, 0.1) if _totals5.size else 1.0)
+    _ax5b.set_ylabel("policy-weighted mean HBS(τ̂)")
+    _ax5b.grid(True, axis="y", alpha=0.24, zorder=0)
+    _ax5b.legend(loc="upper right", fontsize=8.2, framealpha=0.93)
+    _ax5b.set_title("Which households make up that burden, by their OWN income\n"
+                    "(additive B19001 split; segments sum to the bar)", fontsize=9.4)
+
+    _f5.suptitle(f"Who sits above the affordability threshold? "
+                 f"Household burden share at τ̂ = {_tau5:.2f}% of income",
+                 fontsize=12.5, fontweight="bold", y=0.99)
+    _f5.text(0.5, 0.905,
+             "Left and right use DIFFERENT cuts: left groups whole tracts by neighbourhood "
+             "median income; right partitions the burdened households by their own B19001 "
+             f"bracket. Source: threshold_h3_hbs.csv ({len(_sq2t_hbs):,} tracts, "
+             f"{_sq2t_hbs['premium_column'].iloc[0]} / τ̂).",
+             ha="center", va="top", fontsize=7.8, color="#8a8f96")
+    _f5.tight_layout(rect=(0, 0, 1, 0.885))
+    _sq2t_p5 = os.path.join(FIG_DIR, "sq2t_fig5_household_burden_share_distribution.png")
+    _f5.savefig(_sq2t_p5, dpi=150, bbox_inches="tight")
+    plt.close(_f5)
+    print(f"Saved: {_sq2t_p5}")
+
+
+# %%
+#############################################################
 # FIGURES SQ3 COMPARISON — FL vs AZ / risk-vs-burden / flood-risk geography
 #############################################################
 
@@ -4476,15 +4861,22 @@ else:
 # =============================================================
 # Single stacked horizontal bar: the national HBS (= mean across tracts of the
 # household share, ACS B19001, with income below Y* = premium/tau*, i.e. FIAR >
-# tau*) split into the low / middle / high income-tercile contributions. Source:
-# threshold_hbs.csv (compute_hbs in 10_threshold_reg.py); the components are the
-# UNWEIGHTED tract mean of HBS_low/mid/high, which sum to the total HBS.
-_h12_path = os.path.join(_IND_PROC, "threshold_hbs.csv")
+# tau*) split into the low / middle / high income-tercile contributions. The
+# components are the UNWEIGHTED tract mean of HBS_low/mid/high, which sum to the
+# total HBS.
+#
+# Source: threshold_h3_hbs.csv (10_SQ2_threshold.py Step E). It used to read
+# threshold_hbs.csv, which the H3 rewrite stopped producing — so this figure had
+# been skipping silently rather than being drawn from a stale file. Same columns,
+# now written at CER's own tau_hat on CER's own estimation sample. The sq2t
+# burden-share figure reads the same table; this one is the single-bar national
+# summary of it.
+_h12_path = os.path.join(_IND_PROC, "threshold_h3_hbs.csv")
 if not os.path.exists(_h12_path):
-    print("  Skipped fig12 HBS decomposition: threshold_hbs.csv not present "
-          "(HBS moved to 10b_SQ2_robustness.py in the H3 refactor).")
+    print("  Skipped fig12 HBS decomposition: threshold_h3_hbs.csv not present "
+          "(run `python src/10_SQ2_threshold.py --mode final` first).")
 else:
-    _h12 = pd.read_csv(os.path.join(_IND_PROC, "threshold_hbs.csv"))
+    _h12 = pd.read_csv(_h12_path)
     if "fiar_definition" in _h12:
         _h12 = _h12[_h12.fiar_definition == "CBO"]
     _lo12 = float(_h12["HBS_low"].mean())

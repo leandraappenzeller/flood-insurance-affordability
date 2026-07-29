@@ -1,5 +1,33 @@
 # Dead-code report — `src/10_SQ2_threshold.py`
 
+**SUPERSEDED IN PART, 2026-07-29 (later same day).** Option 3 of the TODO below
+("keep, and relabel") was taken for the LR and HBS blocks, and taken by USE
+rather than by comment: `main()` now reaches them, so they are no longer dead and
+no longer a decision to make.
+
+- `estimate_eta_hat_sq` + `lr_sequence_and_ci` are called once per outcome inside
+  `estimate_outcome_h3` and their curve is written to
+  `threshold_h3_lr_profile_{outcome}.parquet`. Also reached: `_regime_difference`,
+  `LR_CONF_LEVEL`, `LR_CRITICAL_VALUE`.
+- `compute_hbs` + `hbs_by_income_tercile` are called by the new `build_hbs_table`
+  from `main()` (Step E), written to `threshold_h3_hbs.csv`. Also reached:
+  `_income_tercile_masks`, `_national_income_tercile_cuts`, `B19001_MIDPOINTS`,
+  `B19001_COLS`, `B19001_BOUNDS`, `HBS_LOW/MID/HIGH_COLS`.
+
+Both are READOUTS: they re-fit nothing, re-search no threshold and enter no
+verdict, and `tests/test_threshold_h3.py::TestSmokeRegression` confirms every
+frozen estimate is unchanged. The primary tau interval is still the county-block
+bootstrap — the LR interval is written alongside it, labelled as assuming
+independence, never in place of it. What made them reachable was 13_figures.py's
+SQ2 threshold block (`sq2t_fig1`, `sq2t_fig5`), which had no inputs without them.
+
+Everything else below still stands: the scope helpers, `run_hansen_analysis`,
+`income_tercile_interaction`, `external_threshold_comparison`,
+`test_h2_year_change` and the `THRESHOLD_*_FILENAME` constants remain unreached,
+and the deletion decision on those is still open.
+
+---
+
 **Status 2026-07-29: PARTLY EXECUTED, and the rest is BLOCKED pending an author
 decision.** `_national_income_tercile_cuts` was MOVED (not deleted). The
 deletions were NOT carried out: the reachability analysis was re-run against the
