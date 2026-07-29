@@ -154,3 +154,29 @@ class-(c) difference may never be re-described as (a) or (b).
 **Nothing in this replication is citable.** It runs under Python 3.14.6 in an
 agent environment; the citable table is produced later by the author under
 3.12.13, as every other artefact in this project is.
+
+---
+
+## Hansen replication scope — the five literacy targets (2026-07-29, decision A)
+
+The Section-5 replication validated every target reachable under the project's design
+convention: γ̂ = 863 exact, regime counts 18/78 exact, the LR interval [594, 1794] with 40
+of 96 inside exact (under Hansen's `nonpar=2` η², rebuilt inside the runner), the critical
+value, and both GDP1960 existence p-values inside the pre-fixed MC band on all three
+seeds. The project's own η² is Hansen's `nonpar=1` (quadratic); on this dataset it is
+markedly more conservative (η² 0.1751 vs 0.0751; CI [517, 5119]) — a declared,
+demonstrated divergence in the nuisance scale only.
+
+Five literacy targets (existence p 0.214 and 0.078; second-split γ̂ = 45%, CI [19%, 57%],
+19 of 78 inside) are BLOCKED and remain marked `blocked` in
+`output/tables/validation/hansen_replication.csv`: Hansen thresholds on literacy while
+excluding it from the regression design, whereas the project's `_null_design` is
+[1, q, X] — the threshold variable is always a regressor. That convention is the one every
+analysis in this thesis uses (FIAR is a regressor throughout), so the blocked targets
+exercise no code path the thesis executes. Adding a "threshold variable excluded from the
+design" option was considered and rejected: it would modify four core estimator functions
+AFTER validation, for a configuration the thesis never employs. The permanent test pins
+the reachable targets; the blocked five are recorded, not asserted.
+
+Decision A taken by the author 2026-07-29; alternatives (B: retrofit the design option;
+C: defer) recorded and rejected.
