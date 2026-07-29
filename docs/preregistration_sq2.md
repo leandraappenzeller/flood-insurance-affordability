@@ -291,3 +291,25 @@ weighted-quantile *unit* convention (`core_stats.weighted_quantiles` and
 `10_SQ2_indicators._weighted_quantiles` takes a fraction). §3 removes one of the
 three implementations from the estimation path but does not unify the convention,
 and no entry here depends on it.
+---
+
+## Editorial note — 2026-07-29, after SQ2 decisions were split out
+
+**No entry above is modified.** This file is append-only and this note adds no
+decision, changes no number and reopens nothing; it records where cited content
+now lives.
+
+Several passages above cite `docs/decisions_sq1.md` for SQ2 facts — the CDI/DII
+sample change and its counts (907 tracts, 3.69 %, 0.45 % of the regression
+weight, 24,577 -> 23,670), and the "Open after package B" items that §2, §3 and
+§4 each name as superseded. That content was relocated **verbatim** to
+`docs/decisions_sq2.md` on 2026-07-29, because a file whose name says SQ1 had
+come to record SQ2 decisions.
+
+Read those citations against `docs/decisions_sq2.md`. The citations that point at
+`docs/decisions_sq1.md` for the **environment rule** (D9: an artefact must be
+produced by the environment that produces the results) are unaffected — D9 is
+project-wide and stayed where it is.
+
+The relocation moved text between documents. It did not change what any entry
+above preregisters.
