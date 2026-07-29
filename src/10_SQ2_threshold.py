@@ -920,12 +920,21 @@ def build_threshold_grid(
         Sorted, unique candidate gamma values.
     """
     # PROVENANCE: Hansen thr_test.R L88, thr_het.R L110 — generalised; see "Deviation" above.
-    lo, hi = policy_weighted_quantiles(q, w, [100 * trim_fraction, 100 * (1 - trim_fraction)])
+    # QUANTILE ENGINE (changed 2026-07-29, preregistration entry 3): both calls
+    # below take their quantiles from core_stats.weighted_quantiles, the project's
+    # canonical implementation, which sorts with a stable mergesort. They used to
+    # call policy_weighted_quantiles, whose np.argsort defaults to an UNSTABLE
+    # sort: among tracts sharing a value of q the tie order was undetermined, and
+    # np.cumsum(w) — and therefore the trim bounds and the candidate grid —
+    # followed it, making the grid a property of the numpy version rather than of
+    # the data. Both take levels IN PERCENT and share one midpoint-interpolation
+    # definition, so the substitution changes the tie order and nothing else.
+    lo, hi = core_stats.weighted_quantiles(q, w, [100 * trim_fraction, 100 * (1 - trim_fraction)])
     in_range = (q >= lo) & (q <= hi)
     candidates = np.unique(q[in_range])
     if len(candidates) > max_points:
         levels = np.linspace(100 * trim_fraction, 100 * (1 - trim_fraction), max_points)
-        candidates = np.unique(np.array(policy_weighted_quantiles(q, w, list(levels))))
+        candidates = np.unique(np.array(core_stats.weighted_quantiles(q, w, list(levels))))
 
     total_w = w.sum()
     keep = []
