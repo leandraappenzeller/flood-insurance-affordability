@@ -96,7 +96,7 @@ WHAT main() RUNS, in order:
   B  assemble_outcomes()  -- CER (extensive margin; a full-exit tract with zero
         later-year policies gets CER=1 and is KEPT), CDI/DII (intensive margin,
         conditional on survival) built straight from nfip_sfh_analysis.parquet on
-        07's raw censusTract keys (not 08's area allocation, which would desync the
+        07's raw censusTract keys (not 10_SQ2_indicators's area allocation, which would desync the
         outcome denominators from the FIAR weight). flag_regeocoding_risk() marks
         CER swings a county absorbs internally.
   C  build_controls()     -- homeownership + poverty from acs_analysis_{BASELINE_
@@ -114,7 +114,7 @@ DEFERRED to sibling scripts (NOT run here):
       the external-percentile comparison, and the H2 year-change test.
   11_SQ3_statecomparison.py -- the FL/AZ/IL per-state re-run (SQ3).
 
-Limitation carried over from 07_fiar.py: the redacted NFIP data carry no
+Limitation carried over from 07_ACSNFIPMatch.py: the redacted NFIP data carry no
 stable property identifier (mid-year renewals/cancellations create the same
 in/out-of-force counting biases described there). CER, CDI, and DII inherit
 this limitation since they are built from the same transactional structure.
@@ -257,7 +257,7 @@ MIN_H2_GROUP_TRACTS: int = 30                 # an H2 income-group sample below 
 # would be re-cut on the FL/AZ income distribution -- not comparable to the national
 # rows). The cut is policy-weighted national terciles of tract median_hh_income
 # (B19013, weight = baseline n_policies) over the FULL baseline fiar_tract panel --
-# 08_CER_CDI_DII_Indicators.py's assign_income_groups() definition (~= $75k / $106k).
+# 10_SQ2_indicators.py's assign_income_groups() definition (~= $75k / $106k).
 # Set False to instead cut on the active scope/sample (the pre-2026-07-22 behaviour).
 INCOME_TERCILES_NATIONAL: bool = True         # CONFIRM: one scope-free national tercile cut for every consumer
 MULTIPLE_TESTING: str = "holm"                # CONFIRM: Holm across the 3 two-sided H3 slope tests
@@ -416,7 +416,7 @@ def _expand_report_scopes(df: pd.DataFrame) -> List[Scope]:
     separate existence test/tau_hat for every state in the country, set
     ANALYSIS_STATES="ALL" and put "EACH_STATE" in REPORT_SCOPES, rather than
     hardcoding a 50-state list that could drift from what the data actually
-    covers (07_fiar.py's ACS join drops CT, see its module docstring).
+    covers (07_ACSNFIPMatch.py's ACS join drops CT, see its module docstring).
     Other REPORT_SCOPES entries (single states, combined-state lists,
     "NATIONAL") pass through unchanged.
     """
@@ -498,7 +498,7 @@ def _print_scope_table(scope_rows: dict[str, Any], primary_label: str) -> None:
 
 
 # =============================================================
-# HELPERS (verbatim/near-verbatim from 07_fiar.py — see "Deviations" note above)
+# HELPERS (verbatim/near-verbatim from 07_ACSNFIPMatch.py — see "Deviations" note above)
 # =============================================================
 
 def apply_filter(
@@ -509,7 +509,7 @@ def apply_filter(
     attrition_log: AttritionLog,
 ) -> pd.DataFrame:
     """Apply *mask* to *df*, log attrition, and print a summary line. Copy of
-    07_fiar.py's apply_filter() -- see that file for the parameter docs."""
+    07_ACSNFIPMatch.py's apply_filter() -- see that file for the parameter docs."""
     n_before = len(df)
     df = df[mask]
     n_removed = n_before - len(df)
@@ -525,7 +525,7 @@ def print_attrition_report(
     n_final: "int | None" = None,
     unit: str = "tracts",
 ) -> None:
-    """Print the full attrition report table to stdout. Copy of 07_fiar.py's; when
+    """Print the full attrition report table to stdout. Copy of 07_ACSNFIPMatch.py's; when
     omitted, n_start/n_final default to the log's own first pre-filter count and last
     remaining count, so the table is internally consistent by construction."""
     if n_start is None:
@@ -559,10 +559,20 @@ def policy_weighted_quantiles(
     weights: np.ndarray,
     quantiles: List[float],
 ) -> List[float]:
-    """Policy-weighted quantiles of *values*. Copy of 07_fiar.py's
-    policy_weighted_quantiles() (generalised name: works for FIAR_median or
-    any other per-tract ratio, e.g. median_hh_income for the income-tercile
-    extension)."""
+    """Policy-weighted quantiles of *values*: works for FIAR_median or any other
+    per-tract ratio.
+
+    This was described as a copy of the pre-split monolith's
+    policy_weighted_quantiles(). That file is now 07_ACSNFIPMatch.py and has no
+    such function; the project's
+    canonical weighted quantile is core_stats.weighted_quantiles, which differs
+    from this one ONLY in using a stable sort. This copy is kept because the
+    threshold grid (build_threshold_grid) and the trimming that Hansen's
+    Assumption 1.8 requires are built on it, and swapping the tie order there
+    would move tau_hat for reasons that have nothing to do with the estimator.
+
+    TODO(author decision): retire this in favour of core_stats.weighted_quantiles
+    and re-run, or keep it and document the tie-order dependence in the thesis."""
     valid = np.isfinite(values) & np.isfinite(weights) & (weights > 0)
     v = values[valid]
     w = weights[valid]
@@ -576,7 +586,7 @@ def policy_weighted_quantiles(
 
 def normal_cdf(z: float) -> float:
     """Standard normal CDF via math.erf (stdlib) -- this project avoids a
-    scipy dependency throughout (see 07_fiar.py's
+    scipy dependency throughout (see 11_SQ3_statecomparison.py's
     test_state_rank_eal_correlation docstring); the one place this script
     needs a parametric reference distribution (the cluster-robust one-sided
     slope test, Hansen's Lemma A.12) uses this instead of scipy.stats.norm."""
@@ -1870,22 +1880,34 @@ def aggregate_outcome_year(
 
     Coverage is measured two ways. The HEADLINE mean_coverage is per-policy
     TOTAL coverage = totalBuildingInsuranceCoverage + contents (NULL contents
-    -> 0), matching 08_CER_CDI_DII_Indicators.py's COVERAGE_SCOPE="total"
+    -> 0), matching 10_SQ2_indicators.py's COVERAGE_SCOPE="total"
     headline so CDI is the SAME estimand in both scripts; contents is already
     capped at $100k upstream (03_ Filter 7), so no cap is re-applied here.
     mean_coverage_building (totalBuildingInsuranceCoverage only -- the real
     column name, NOT "buildingCoverage") is carried alongside as the CDI
-    building-only sensitivity variant (== 08's COVERAGE_SCOPE="building").
+    building-only sensitivity variant (== 10_SQ2_indicators's COVERAGE_SCOPE="building").
     The coverage/replacement-cost ratio excludes policies with NULL/non-
-    positive buildingReplacementCost (19.5% NULL in this file -- verified
-    2026-06-22) from that ratio only. The HEADLINE deductible is per-policy
+    positive buildingReplacementCost from that ratio only. Re-measured
+    2026-07-29 on nfip_sfh_analysis.parquet, ON THE IN-FORCE POPULATIONS THE
+    QUERY ACTUALLY AGGREGATES (the previous note gave 19.5%, which was the NULL
+    rate over the WHOLE file -- 19.46% -- and counted only NULLs, not the
+    non-positive values the `> 0` test also drops):
+        2023  489,867 NULL (19.61%) + 40,079 non-positive (1.60%) = 21.22%
+        2024  664,645 NULL (26.98%) + 36,182 non-positive (1.47%) = 28.45%
+    This affects the CDI_ratio robustness variant only, never the headline CDI.
+
+    NULL RATE OF THE TWO CONTROLS (measured 2026-07-29). ratedFloodZone and
+    postFIRMConstructionIndicator are NEVER NULL -- 0 of 7,696,049 rows in the
+    file, and 0 in each in-force year -- so sfha_share's ELSE branch and
+    prefirm_share's ELSE branch impute nothing. postFIRMConstructionIndicator
+    is a two-valued boolean (3,910,187 False / 3,785,862 True). The HEADLINE deductible is per-policy
     TOTAL (combined) deductible = building$ + (contents$ if contents coverage
-    > 0), matching 08's DII_combined/Dk (see the CASE-builder comment below);
+    > 0), matching 10_SQ2_indicators's DII_combined/Dk (see the CASE-builder comment below);
     mean_deductible_building (building code only) is carried alongside as the
-    building-only sensitivity (== 08's DII_building). Deductible codes map
+    building-only sensitivity (== 10_SQ2_indicators's DII_building). Deductible codes map
     through DEDUCTIBLE_USD; a NULL/unmapped BUILDING code drops the policy from
     both deductible means (AVG-ignores-NULL), a NULL/unmapped CONTENTS code
-    contributes $0 to the combined deductible -- both matching 08.
+    contributes $0 to the combined deductible -- both matching 10_SQ2_indicators.
 
     Parameters
     ----------
@@ -1907,20 +1929,20 @@ def aggregate_outcome_year(
         and (if include_controls) sfha_share, prefirm_share.
     """
     # Deductible-code -> USD CASE expressions, one per code column, built from
-    # the SAME DEDUCTIBLE_USD map (08_CER_CDI_DII_Indicators.py "V9: identical
-    # code universe", 08 lines 157-160). The COMBINED per-policy deductible
-    # replicates 08's Dk exactly (verified against 08 lines 548-563/858-868 and
+    # the SAME DEDUCTIBLE_USD map (10_SQ2_indicators.py "V9: identical
+    # code universe"). The COMBINED per-policy deductible
+    # replicates 10_SQ2_indicators's Dk exactly (verified against that script and
     # the real nfip_sfh_analysis.parquet schema, 2026-07-06):
     #   Dk_i = building$_i + (contents$_i COALESCE'd to 0, ONLY when
     #          totalContentsInsuranceCoverage > 0)
     # Dk_i is NULL exactly when the BUILDING code is NULL/unmapped, so AVG(Dk)
-    # equals 08's ded_k_sum / n_ded_b (mean over policies with a known building
-    # code) -- DuckDB's AVG drops the building-NULL rows, matching 08's
+    # equals 10_SQ2_indicators's ded_k_sum / n_ded_b (mean over policies with a known building
+    # code) -- DuckDB's AVG drops the building-NULL rows, matching that script's
     # "denominator-consistent count". A NULL/unmapped CONTENTS code contributes
     # $0 to Dk (COALESCE), never a fabricated dollar amount (283 such rows in
     # the real data). Contents 'H' does not occur; building 'H' removed upstream
     # (03 Filter 8). mean_deductible_building is the building-only sensitivity
-    # (== 08's DII_building, and == the pre-C1 headline mean_deductible).
+    # (== 10_SQ2_indicators's DII_building, and == the pre-C1 headline mean_deductible).
     def _deductible_case(code_col: str) -> str:
         return "CASE " + " ".join(
             f"WHEN {code_col} = '{code}' THEN {amt}" for code, amt in DEDUCTIBLE_USD.items()
@@ -1979,8 +2001,8 @@ def flag_regeocoding_risk(
 ) -> "pd.Series[bool]":
     """
     Step B, Section 3.5 safeguard: flag tracts whose large CER swing is
-    plausibly a 2010-vs-2020 census-tract re-geocoding artifact (07_fiar.py
-    Step D) rather than a genuine market exit -- i.e. |CER| is near 1 AND the
+    plausibly a 2010-vs-2020 census-tract re-geocoding artifact
+    (07_ACSNFIPMatch.py Step D) rather than a genuine market exit -- i.e. |CER| is near 1 AND the
     county's NET policy-count change (summed across all panel tracts in that
     county) is small relative to THIS tract's own absolute swing, meaning
     the county absorbed the swing internally (policies moved tract-to-tract,
@@ -2057,8 +2079,11 @@ def _assert_cer_denominator_agrees(df: pd.DataFrame, year: int) -> None:
         f"{NFIP_ANALYSIS_FILENAME}) for {year}, tolerance {CER_DENOMINATOR_TOLERANCE}.\n"
         f"    example: tract {ex['fips11']}  fiar_tract={ex['n_policies']}  "
         f"fresh aggregate={ex['n_policies_basecheck']}\n"
+        # Through _in_force_sql(), never _MATCH.in_force_predicate() directly:
+        # a second, unchecked call would be a way to read a predicate that the
+        # config check has not seen (tests/test_in_force_single_definition.py).
         f"    07's counting unit for this run: config.IN_FORCE_MODE = {IN_FORCE_MODE!r}, "
-        f"predicate = {_MATCH.in_force_predicate(year)!r}\n"
+        f"predicate = {_in_force_sql(year)!r}\n"
         f"    The two sides are counting different things, so CER's numerator and its "
         f"denominator no longer describe the same policies. This is the check that would "
         f"have caught the pre-2026-07-28 snapshot/window mix; it raises rather than warns "
@@ -2071,7 +2096,7 @@ def assemble_outcomes(
 ) -> Tuple[pd.DataFrame, AttritionLog]:
     """
     Step B: build CER (extensive margin, full-exit tracts retained), CDI
-    (headline = total building+contents coverage decline, matching 08's
+    (headline = total building+contents coverage decline, matching 10_SQ2_indicators's
     COVERAGE_SCOPE="total") with its building-only (CDI_building) and
     coverage/replacement-cost-ratio (CDI_ratio) robustness variants, and DII
     (intensive margins, conditional on survival in both years -- selection
@@ -2096,8 +2121,9 @@ def assemble_outcomes(
     if y0 != BASELINE_YEAR:
         raise ValueError("OUTCOME_YEARS[0] must equal BASELINE_YEAR for this script's CER construction")
 
-    # --- Tract vintage / geography anchor (deliberately 07-consistent, NOT 09) ---
-    # 10's analysis universe IS 07_fiar.py's fiar_tract panel: tracts keyed by
+    # --- Tract vintage / geography anchor (deliberately 07-consistent, NOT
+    #     10_SQ2_indicators-consistent) ---
+    # 10's analysis universe IS 07_ACSNFIPMatch.py's fiar_tract panel: tracts keyed by
     # the RAW NFIP censusTract code -- 2020-native codes PLUS the retired-2010
     # codes 07 kept and income-rescued via the 2020<->2010 crosswalk
     # (rescue_vintage_tracts()). The threshold variable q (FIAR_median) and the
@@ -2106,17 +2132,18 @@ def assemble_outcomes(
     # BOTH years -- a tract's later-year count then lines up with its own
     # baseline count and its FIAR weight.
     #
-    # This intentionally does NOT replicate 08_CER_CDI_DII_Indicators.py's
-    # 2010->2020 AREALAND area-allocation. 09 harmonises onto a pure 2020 tract
-    # universe (retired codes dissolve into fractional successors), which is
-    # right for 08's standalone panel but here would DESYNC the CER/CDI/DII
+    # This intentionally does NOT replicate 10_SQ2_indicators.py's
+    # 2010->2020 AREALAND area-allocation, which harmonises onto a pure 2020
+    # tract universe (retired codes dissolve into fractional successors). That is
+    # right for that script's standalone panel but here would DESYNC the CER/CDI/DII
     # denominators from the FIAR weight w (defined on 07's raw-code keys): a
     # tract's outcome denominator and its regression weight would stop being the
     # same number. FEMA's codes are stable across 2023/2024 (07's
     # verify_vintage_orphan_hypothesis() confirms the same retired IDs recur in
     # both years), so a raw-code year-over-year difference is already vintage-
     # consistent; genuine within-county re-geocoding is the residual risk, caught
-    # by regeocode_flag below -- 10's targeted substitute for 08's blanket
+    # by regeocode_flag below -- this script's targeted substitute for
+    # 10_SQ2_indicators's blanket
     # allocation.
     agg_base = aggregate_outcome_year(con, nfip_path, y0, include_controls=True)
     agg_later = aggregate_outcome_year(con, nfip_path, y1, include_controls=False)
@@ -2137,16 +2164,19 @@ def assemble_outcomes(
     df["CER"] = (df["n_policies"] - df["n_policies_y1"]) / df["n_policies"]
     df["regeocode_flag"] = flag_regeocoding_risk(df)
 
-    # CDI headline = TOTAL (building+contents) coverage decline (09-consistent);
+    # CDI headline = TOTAL (building+contents) coverage decline
+    # (10_SQ2_indicators-consistent);
     # CDI_building (building-only) and CDI_ratio (coverage/replacement-cost) are
     # sensitivity variants. All three: positive = coverage fell.
     df["CDI"] = (df["mean_coverage"] - df["mean_coverage_y1"]) / df["mean_coverage"]
     df["CDI_building"] = (df["mean_coverage_building"] - df["mean_coverage_building_y1"]) / df["mean_coverage_building"]
     df["CDI_ratio"] = (df["mean_coverage_ratio"] - df["mean_coverage_ratio_y1"]) / df["mean_coverage_ratio"]
-    # DII headline = COMBINED (building+contents$) deductible increase, matching 08's
+    # DII headline = COMBINED (building+contents$) deductible increase, matching
+    # 10_SQ2_indicators's
     # DII_combined/Dk and this script's total-coverage CDI. Positive = deductible rose (adverse).
     df["DII"] = (df["mean_deductible_combined_y1"] - df["mean_deductible_combined"]) / df["mean_deductible_combined"]
-    # DII_building = building-only sensitivity (== the pre-C1 headline DII; 08's DII_building).
+    # DII_building = building-only sensitivity (== the pre-C1 headline DII;
+    # 10_SQ2_indicators's DII_building).
     df["DII_building"] = (df["mean_deductible_building_y1"] - df["mean_deductible_building"]) / df["mean_deductible_building"]
     # CTU (contents take-up decline) = share_contents_y0 - share_contents_y1; positive =
     # contents take-up fell. Intensive-margin only (share_contents_y1 is undefined for
@@ -2260,7 +2290,7 @@ def _report_control_exclusions(df: pd.DataFrame) -> dict[str, Any]:
               f"zero-denominator.")
         if join_miss and not present_but_missing:
             print(f"     -> ALL are join misses: tracts in the FIAR panel (income rescued by "
-                  f"07_fiar's crosswalk) but absent from the ACS tract universe -- a VINTAGE/"
+                  f"07_ACSNFIPMatch's crosswalk) but absent from the ACS tract universe -- a VINTAGE/"
                   f"UNIVERSE mismatch, NOT value suppression. See docs/10_cer_exclusion_audit.md.")
     return out
 
@@ -2314,7 +2344,7 @@ def _income_tercile_masks(
 ) -> Tuple[dict[str, np.ndarray], float, float]:
     """
     Policy-weighted terciles of tract median household income (B19013), cut EXACTLY as
-    08_CER_CDI_DII_Indicators.py's assign_income_groups() does (weight = baseline
+    10_SQ2_indicators.py's assign_income_groups() does (weight = baseline
     in-force policies). SINGLE source for EVERY tercile cut in this script -- the
     HBS-by-tercile decomposition (Step E), the above-threshold x tercile interaction
     (Extension 4 / Extension 9's own-outcome analogue, via income_tercile_interaction()),
@@ -2402,7 +2432,7 @@ def hbs_by_income_tercile(
     hbs: np.ndarray, inc: np.ndarray, w: np.ndarray,
 ) -> Tuple[pd.DataFrame, np.ndarray, float, float]:
     """
-    HBS on the SAME groups as 08_CER_CDI_DII_Indicators.py: policy-weighted national
+    HBS on the SAME groups as 10_SQ2_indicators.py: policy-weighted national
     terciles of tract median household income. This is a DIFFERENT cut from compute_hbs()'s
     HBS_low/mid/high -- those partition the BURDENED HOUSEHOLDS by their own B19001 income
     band and so SUM to HBS. Here whole TRACTS are grouped by neighbourhood median income
@@ -2410,7 +2440,7 @@ def hbs_by_income_tercile(
     decomposition. The three group means do not sum to HBS; their POLICY-WEIGHTED average
     recovers the (policy-weighted) overall HBS. Per group we report n_tracts, the unweighted
     tract-mean HBS (same convention as the printed "Overall"), and the policy-weighted mean
-    HBS (the 08-consistent statistic).
+    HBS (the 10_SQ2_indicators-consistent statistic).
 
     Returns (summary DataFrame low/medium/high; per-tract tercile-label array aligned to the
     inputs, "" for income-unmatched tracts; lo_cut, hi_cut).

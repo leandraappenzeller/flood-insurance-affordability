@@ -1,121 +1,136 @@
 # Dead-code report — `src/10_SQ2_threshold.py`
 
-**Task 4.2. Report only — no deletions in this commit.** Deletion happens in a
-separate commit, only after Leandra confirms this report. Line numbers are as of
-the `refactor(10): rename H4 to H3` commit (they shift as the file changes).
+**Status 2026-07-29: PARTLY EXECUTED, and the rest is BLOCKED pending an author
+decision.** `_national_income_tercile_cuts` was MOVED (not deleted). The
+deletions were NOT carried out: the reachability analysis was re-run against the
+current file and almost every deletion candidate is referenced by a test, which
+is the condition the implementation brief names as a stop-and-report.
 
-## Method
+## What was executed
 
-Reachability was computed from `main()` (the only entry point) by tracing the
-call graph:
-
-```
-main -> build_base_panel, assemble_outcomes, build_controls, run_h3_analysis,
-        build_h3_summary, print_h3_summary, write_run_manifest
-run_h3_analysis -> prepare_outcome_sample, estimate_outcome_h3, holm_correction,
-        _assign_level_jump_family, classify_slope_shape, assign_h3_verdict, ...
-estimate_outcome_h3 -> build_threshold_grid, estimate_threshold, fit_null_model,
-        existence_test, cluster_robust_vcov, slope_inference,
-        bootstrap_threshold_and_slope, compute_weak_id_flags, _sample_definition_string
-```
-
-Anything not on a path from `main()` is **unreached by this script**. For each
-unreached object I then checked (a) whether another script imports it
-(`10_SQ2_indicators.py` loads this module and calls into it) and (b) whether a
-near-identical definition exists in `10b_SQ2_robustness.py` /
-`11_SQ3_statecomparison.py` (`grep -nE "^def <name>"`). No sibling script
-defines its own copy of any function below, and only one unreached symbol is
-imported externally (see "Keep").
-
-## Corrections to the brief's candidate list
-
-The brief listed these as unreached; they are in fact **reachable and must be kept**:
-
-| Object | Line | Why it is live |
+| Object | Action | Where it went |
 |---|---|---|
-| `print_attrition_report` | 536–568 | called by `build_base_panel` (which `main()` calls) |
-| `outcome_ratio_to_pp` | 2476–2478 | used by `build_h3_summary` / `print_h3_summary` since Task 1 (level-jump pp columns) |
-| `policy_weighted_quantiles` | 571–588 | used by `build_threshold_grid` (live) |
+| `_national_income_tercile_cuts` | **MOVED** | `core_stats.national_income_tercile_cuts`, taking the fiar_tract path instead of `proc_dir`. `10_SQ2_threshold` keeps a two-line path-resolving wrapper of the same name; `10_SQ2_indicators._canonical_income_cuts` calls core_stats directly and no longer loads `10_SQ2_threshold.py` by file path. |
+| `B19001_MIDPOINTS`, `B19001_COLS` | **MOVED** | `core_stats`, imported back into `10_SQ2_threshold` under their own names. The self-containment comment that justified the copy was deleted with it. |
+| `_load_sibling` | **MOVED** | `core_io.load_sibling`. |
 
-## Keep — externally consumed (do NOT delete; move if this file is ever split)
+Nothing was deleted. `HBS_LOW_COLS` / `HBS_MID_COLS` / `HBS_HIGH_COLS` are still
+derived locally from the imported midpoints.
 
-| Object | Line | Consumer |
+## Method (re-run 2026-07-29)
+
+Reachability was recomputed from `main()` — the only entry point — over a name
+level call/reference graph of every module-level `def`, `class` and assignment,
+seeded from `main()` plus every name referenced by module-level statements
+outside a definition (which is what picks up the `__main__` block). Line numbers
+below are from the file as of this re-run and will shift again.
+
+**155 module-level objects; 103 reachable from `main()`; 52 unreached.**
+
+The three objects the previous version of this report corrected the brief on
+(`print_attrition_report`, `outcome_ratio_to_pp`, `policy_weighted_quantiles`)
+are confirmed **reachable** — they do not appear in the unreached set.
+
+## The current unreached set
+
+### Unreached functions and classes (18)
+
+| Object | Line | Referenced outside the call graph? |
 |---|---|---|
-| `_national_income_tercile_cuts` | 2077–2098 | `10_SQ2_indicators.py` loads this module and calls `sq2._national_income_tercile_cuts(proc_dir)` — the canonical project-wide income-tercile cut. It is the **only copy in the repo**, so it must be **moved, not removed**, if the dead HBS/tercile block around it is deleted. |
+| `_scope_label` | 383 | **`tests/test_threshold.py::TestScopeHelpers`**; named in `11_SQ3_coastal_inland.py` comments |
+| `_scope_mask` | 397 | **`tests/test_threshold.py::TestScopeHelpers`**; named in `11_SQ3_coastal_inland.py` comments |
+| `_expand_report_scopes` | 406 | **`tests/test_threshold.py::TestScopeHelpers`** |
+| `_validate_scopes` | 426 | **`tests/test_threshold.py::TestScopeHelpers`** (10 assertions) |
+| `_print_scope_table` | 470 | no |
+| `_coef_getter` | 636 | no |
+| `_regime_difference` | 710 | **`tests/test_threshold.py::TestEtaHatSq`** |
+| `estimate_eta_hat_sq` | 1338 | **`tests/test_threshold.py::TestEtaHatSq`** (4 assertions) |
+| `lr_sequence_and_ci` | 1476 | **`tests/test_threshold.py::TestEtaHatSq`** |
+| `cluster_bootstrap_tau_ci` | 1520 | **`tests/test_threshold.py::TestClusterBootstrapTauCI`** (3 assertions) |
+| `run_hansen_analysis` | 1570 | **`tests/test_threshold.py::TestThresholdSampleTooThin`** |
+| `_national_income_tercile_cuts` | 2108 | **`10_SQ2_indicators.py`** — MOVED, see above |
+| `_income_tercile_masks` | 2131 | **`tests/test_threshold.py::TestIncomeTercileSingleSource`**; `10b` sets `tr._PROC_DIR` for it |
+| `compute_hbs` | 2169 | **`tests/test_threshold.py::TestComputeHBS`** (3 assertions) |
+| `hbs_by_income_tercile` | 2220 | no |
+| `income_tercile_interaction` | 2260 | **`tests/test_threshold.py::TestIncomeTercileSingleSource`** |
+| `external_threshold_comparison` | 2305 | named in `docs/provenance_inventory.md` |
+| `test_h2_year_change` | 2379 | no |
 
-## Delete — unreached in `main()` AND unused anywhere in the repo
+Only **four** of the eighteen — `_print_scope_table`, `_coef_getter`,
+`hbs_by_income_tercile`, `test_h2_year_change` — are unreferenced anywhere.
 
-Verified: not called by `main()`'s graph, not called via `tr.`/`sq2.` in
-`10b`/`11`/`11b`/`11_coastal`, and no sibling redefinition exists.
+### Unreached constants and assignments (34)
 
-### The legacy scope system (superseded by the fixed NATIONAL scope)
+`REPORT_SCOPES`, `PRIMARY_SCOPE`, `N_BOOT_EXISTENCE`, `N_BOOT_TAU_CI`,
+`N_BOOT_H2`, `MIN_SCOPE_TRACTS`, `MIN_H2_GROUP_TRACTS`,
+`INCOME_TERCILES_NATIONAL`, `MULTIPLE_TESTING`, `EXTERNAL_PCTLS`,
+`SPEC_DEFAULT`, `LR_CONF_LEVEL`, `LR_CRITICAL_VALUE`, `B19001_MIDPOINTS`,
+`B19001_COLS`, `HBS_LOW_COLS`, `HBS_MID_COLS`, `HBS_HIGH_COLS`,
+`FIAR_DEFINITIONS`, `FIAR_NATIONAL_PCT_FILENAME`, `SQ1_PRIMARY_TABLE_DIR`,
+`THRESHOLD_H2_FILENAME`, `THRESHOLD_ESTIMATES_FILENAME`,
+`THRESHOLD_HBS_FILENAME`, `THRESHOLD_EXTERNAL_COMPARISON_FILENAME`,
+`THRESHOLD_INCOME_TERCILE_FILENAME`, `THRESHOLD_REGIME_PANEL_FILENAME`,
+`THRESHOLD_REGIME_PANEL_FS_FILENAME`, `THRESHOLD_REGIME_PANEL_OUTCOME_TMPL`,
+`THRESHOLD_REGIME_PANEL_OUTCOME_FS_TMPL`, `Scope`, `B19001_BOUNDS`,
+`H2_OUTCOMES`, `H3_OUTCOME_POSITIVE_MEANS`.
 
-| Function | Lines | Recommendation |
-|---|---|---|
-| `_scope_label` | 403–415 | delete |
-| `_scope_mask` | 417–424 | delete |
-| `_expand_report_scopes` | 426–444 | delete |
-| `_validate_scopes` | 446–488 | delete |
-| `_print_scope_table` | 490–516 | delete |
+Plus the `OUTPUT_FIGURES_DIR` import, which is imported and never used.
 
-### The legacy `run_hansen_analysis` orchestrator and its private call-tree
+Referenced outside the call graph:
 
-`main()` uses `estimate_outcome_h3` instead; `run_hansen_analysis` and
-everything reachable only from it are dead.
+- `REPORT_SCOPES`, `PRIMARY_SCOPE` — monkeypatched in 15 assertions of
+  `tests/test_threshold.py::TestScopeHelpers`, including two that assert the
+  module's own values are `["NATIONAL"]` / `"NATIONAL"`.
+- `LR_CONF_LEVEL`, `LR_CRITICAL_VALUE` — `tests/test_threshold_h3.py::TestLRCriticalValue`
+  asserts the critical value is DERIVED from the confidence level and equals
+  Hansen (2000) Table I's 7.35.
+- `B19001_COLS` — `tests/test_threshold.py::TestComputeHBS`.
+- `B19001_MIDPOINTS`, `B19001_COLS`, `HBS_*_COLS` — feed `compute_hbs`, which is
+  test-covered.
+- `EXTERNAL_PCTLS` — `docs/provenance_inventory.md` line 113 explains the
+  interface between this constant and SQ1's percentile table.
+- The `THRESHOLD_*_FILENAME` / `*_TMPL` constants — **not** consumed by `11*`.
+  `11_SQ3_statecomparison._FLAZ_OUTPUT_REDIRECTS` and
+  `11_SQ3_coastal_inland._COASTAL_INLAND_THRESHOLD_REDIRECTS` are their own
+  literal dicts, keyed by strings that merely match these names, and
+  `11b_SQ3_robustness` reads `_SQ3._FLAZ_OUTPUT_REDIRECTS`, not this module.
+  Both `11*` threshold re-runs are currently DISABLED with a `TODO (SQ3/H3
+  rebase)`, whose stated plan is to drive this module's per-state H3 pipeline
+  again. Deleting the constants breaks nothing today and removes nothing the
+  rebase needs (it would write its own names), but the rebase does intend to
+  reuse `ANALYSIS_STATES` and the scope machinery.
 
-| Function | Lines | Recommendation |
-|---|---|---|
-| `run_hansen_analysis` | 1590–1678 | delete |
-| `cluster_bootstrap_tau_ci` | 1540–1588 | delete (own-addition tau CI; the H3 path uses `bootstrap_threshold_and_slope`'s percentile CI) |
-| `lr_sequence_and_ci` | 1496–1538 | delete (Hansen LR-inversion CI; not used by the primary H3 path) |
-| `estimate_eta_hat_sq` | 1358–1494 | delete (only called by `lr_sequence_and_ci`'s caller) |
-| `_regime_difference` | 730–751 | delete (only called by `estimate_eta_hat_sq`) |
+## Why the deletion is blocked
 
-### HBS / income-tercile / external-comparison / H2 extensions (moved to 10b or dropped)
+The brief's own guard is explicit: *"Stop and report if any object you are about
+to delete is referenced anywhere outside the call graph — a test, another
+script, or a document."* It fires for 14 of the 18 functions and for most of the
+constants.
 
-| Function | Lines | Recommendation |
-|---|---|---|
-| `compute_hbs` | 2138–2187 | delete |
-| `hbs_by_income_tercile` | 2189–2227 | delete |
-| `income_tercile_interaction` | 2229–2272 | delete |
-| `external_threshold_comparison` | 2274–2336 | delete |
-| `test_h2_year_change` | 2338–2469 | delete (the H2 year-change test lives in `10b_SQ2_robustness.py`) |
-| `_income_tercile_masks` | 2100–2136 | delete **with** the three functions above (its only callers); it depends on `_national_income_tercile_cuts`, which stays |
+Executing the deletion means deleting roughly 700 lines of production code
+**and** about 250 lines of tests across six test classes — `TestScopeHelpers`,
+`TestEtaHatSq`, `TestClusterBootstrapTauCI`, `TestComputeHBS`,
+`TestIncomeTercileSingleSource`, `TestThresholdSampleTooThin`, plus
+`TestLRCriticalValue` in the H3 file. Some of that is not incidental coverage:
+`TestEtaHatSq` verifies `estimate_eta_hat_sq` against Hansen's `thr_est.R`
+h==1 formula and pins the WLS scaling correction whose earlier absence collapsed
+every robust CI, and `TestLRCriticalValue` pins the derivation of Hansen's
+Table I constant. Those tests are the record that this project implemented
+Hansen correctly, on a thesis where reproducibility outranks every other
+criterion.
 
-### Unused helper
+**TODO(author decision).** Three options, none of which this pass takes:
 
-| Object | Lines | Recommendation |
-|---|---|---|
-| `_coef_getter` | 656–661 | delete — defined, never called (grep finds only its own `def`) |
+1. **Delete code and tests together.** Cleanest file; loses the Hansen-fidelity
+   evidence for the LR-inversion CI and the eta-hat scaling, and forecloses the
+   SQ3/H3 rebase's stated plan to reuse the scope machinery.
+2. **Delete only the four genuinely unreferenced functions**
+   (`_print_scope_table`, `_coef_getter`, `hbs_by_income_tercile`,
+   `test_h2_year_change`) and the `OUTPUT_FIGURES_DIR` import. Small, safe, no
+   test touched — and it leaves the bulk of the block in place.
+3. **Keep, and relabel.** Mark the LR-inversion CI / eta-hat / HBS / scope
+   blocks as retained-and-tested-but-not-on-the-primary-path, which the module
+   docstring already says of the first two, and stop calling them dead.
 
-## Delete — constants / imports feeding only the dead code above
-
-Re-grep each name immediately before deleting (a future edit may add a live use).
-
-| Symbol(s) | Where | Feeds | Recommendation |
-|---|---|---|---|
-| `OUTPUT_FIGURES_DIR` (import) | 229 | nothing (imported, never used) | drop from the `from config import ...` line |
-| `REPORT_SCOPES`, `PRIMARY_SCOPE`, `MIN_SCOPE_TRACTS` | CONFIRM block (~231–298) | the scope system | delete with the scope functions |
-| `MIN_H2_GROUP_TRACTS`, `N_BOOT_H2` | CONFIRM block | `test_h2_year_change` | delete with it |
-| `MULTIPLE_TESTING` | CONFIRM block | nothing live (Holm is applied directly) | delete |
-| `FIAR_DEFINITIONS` | ~358 | dead per-definition loop (`main()` uses `FIAR_DEFINITION_COLS["CBO"]` directly — **keep `FIAR_DEFINITION_COLS`**) | delete `FIAR_DEFINITIONS` only |
-| `N_BOOT_EXISTENCE`, `N_BOOT_TAU_CI` | CONFIRM block | `run_hansen_analysis` / `cluster_bootstrap_tau_ci` defaults | delete with them |
-| `EXTERNAL_PCTLS` | ~288 | `external_threshold_comparison` | delete with it |
-| `SPEC_DEFAULT` | 296 | `run_hansen_analysis` / `income_tercile_interaction` defaults + docstring | delete with them; the live spec constant is `H3_PRIMARY_SPEC` |
-| `THRESHOLD_H2_FILENAME`, `THRESHOLD_ESTIMATES_FILENAME`, `THRESHOLD_HBS_FILENAME`, `THRESHOLD_EXTERNAL_COMPARISON_FILENAME`, `THRESHOLD_INCOME_TERCILE_FILENAME` | 381–385 | dead writers | delete |
-| `THRESHOLD_REGIME_PANEL_*` filename templates | ~375–382 | legacy CER/own-threshold panels not written by `main()` | delete (keep only `THRESHOLD_H3_PANEL_TMPL` / `THRESHOLD_H3_BOOTSTRAP_TMPL`) |
-| `B19001_BOUNDS` | ~1942 | `compute_hbs` interpolation variant | delete with it |
-| `HBS_LOW_COLS`, `HBS_MID_COLS`, `HBS_HIGH_COLS` | ~323–325 | `compute_hbs` | delete with it (keep `B19001_MIDPOINTS`/`B19001_COLS` only if still referenced — re-grep) |
-
-## Summary
-
-- **Keep:** `_national_income_tercile_cuts` (externally consumed), plus the three
-  brief items that are actually live (`print_attrition_report`,
-  `outcome_ratio_to_pp`, `policy_weighted_quantiles`).
-- **Delete (functions):** 17 — the scope system (5), the `run_hansen_analysis`
-  tree (5), the HBS/tercile/external/H2 extensions (6), and `_coef_getter`.
-- **Delete (constants/import):** the CONFIRM-block knobs and filename templates
-  that feed only the above, plus the unused `OUTPUT_FIGURES_DIR` import.
-- No function is a repo-unique dependency of live code except
-  `_national_income_tercile_cuts`, so nothing needs to be *moved* — everything
-  else can be *removed* once confirmed.
+The choice is about what the thesis wants to be able to show, so it is not one
+this pass should make.
