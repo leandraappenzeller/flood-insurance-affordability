@@ -1203,14 +1203,70 @@ class TestCenteredBootstrapP:
 #   package B (this branch) moved CDI and DII, and ONLY through the sample:
 #   the CDI/DII floor of Task 3 takes n_tracts 24,577 -> 23,670. No estimator
 #   input other than the row set changed.
+#
+# ---------------------------------------------------------------------------
+# RE-FROZEN 2026-07-29 (second time today) — preregistration entries 2 and 3
+# ---------------------------------------------------------------------------
+# CHANGE LEDGER. Four commits landed between the values above and the values
+# below. Each was measured on its own --mode smoke run (n_boot=100, seed 42,
+# Python 3.14.6, provisional) so that every movement is attributable to ONE of
+# them rather than to the batch.
+#
+#   1  feat: CDI/DII floor applies to both years (preregistration entry 2)
+#      MOVED: every frozen CDI and DII value. The baseline-year leg removes 778
+#      tracts (24,468 -> 23,690 pre-control-filter; estimation sample 23,670 ->
+#      22,892), which is the count entry 2 preregistered, with no reconciliation
+#      gap. Sample weight 2,224,834 -> 2,218,385.
+#        CDI tau_hat  0.0152659142638794 -> 0.0152660702460307
+#        CDI exist p  0.8811881188118812 -> 0.9405940594059404
+#        CDI slope p  0.4950495049504950 -> 0.6534653465346535
+#        DII tau_hat  0.0116545534308141 -> 0.0056802413069776
+#        DII exist p  0.0594059405940594 -> 0.1683168316831683
+#        DII slope p  0.6534653465346535 -> 0.5346534653465347
+#      UNCHANGED: CER's entire summary row, bit-identical in every column
+#      (n_tracts, tau_hat, both existence p, both slope p, both slopes, both
+#      cluster CI bounds). CER is exempt from both legs of the floor, so this is
+#      the evidence that nothing but the CDI/DII row set changed.
+#
+#   2  refactor: build_threshold_grid uses core_stats.weighted_quantiles
+#      (preregistration entry 3)
+#      MOVED: NOTHING. Every numeric column of all three rows is identical
+#      across this commit -- including the bootstrap-derived quantities (cluster
+#      CI bounds, existence and slope-change p-values) that were expected to be
+#      able to move in late digits, because bootstrap draws build their own grids
+#      from resamples. On this panel, in this mode, none did. Measured, not
+#      assumed: the smoke summary is unchanged column by column.
+#
+#   3  chore: remove implementation-comparison diagnostic
+#   4  refactor: retire policy_weighted_quantiles
+#      MOVED: NOTHING. threshold_h3_summary.csv is byte-identical (cmp) across
+#      both. The diagnostic was read-only and ran after the summary was written;
+#      the retirement changed the tercile fallback's engine, which no primary
+#      estimate goes through.
+#
+# So: the frozen CDI/DII values below moved for exactly ONE reason, the sample
+# change of entry 2, and the frozen CER values below are unchanged from the
+# freeze above. Entry 3 is invisible at this precision on this panel -- which is
+# what entry 3 predicted and is NOT what justified it; the ground was
+# reproducibility, and it was decided before the tie-count diagnostic was read.
+#
+# NOT asserted here, and deliberately: no claim is made about final mode
+# (n_boot=2,000). Every value below is a smoke value and none is citable.
 _FROZEN_SMOKE = {
     "CER": dict(tau_hat=0.0098365362964067, existence_p_raw=0.0099009900990099,
                 slope_change_p_raw_two_sided=0.7128712871287128),
-    "CDI": dict(tau_hat=0.0152659143343875, existence_p_raw=0.8811881188118812,
-                slope_change_p_raw_two_sided=0.4950495049504950),
-    "DII": dict(tau_hat=0.0116545533919683, existence_p_raw=0.0594059405940594,
+    "CDI": dict(tau_hat=0.0152660702460307, existence_p_raw=0.9405940594059404,
                 slope_change_p_raw_two_sided=0.6534653465346535),
+    "DII": dict(tau_hat=0.0056802413069776, existence_p_raw=0.1683168316831683,
+                slope_change_p_raw_two_sided=0.5346534653465347),
 }
+
+# CER's row is asserted UNCHANGED across entries 2 and 3, not merely re-frozen:
+# these are the same three numbers the previous freeze carried. A future change
+# that moves CER while claiming to touch only the CDI/DII sample fails here.
+_CER_UNCHANGED_BY_ENTRIES_2_AND_3 = dict(
+    tau_hat=0.0098365362964067, existence_p_raw=0.0099009900990099,
+    slope_change_p_raw_two_sided=0.7128712871287128)
 
 
 class TestSmokeRegression:
@@ -1226,3 +1282,20 @@ class TestSmokeRegression:
             for col, expected in frozen.items():
                 assert df.loc[o, col] == pytest.approx(expected, rel=0, abs=1e-9), \
                     f"{o}.{col} changed from frozen smoke value {expected}"
+
+    def test_cer_unchanged_across_preregistration_entries_2_and_3(self):
+        # The ledger's central claim, asserted rather than annotated: CER is
+        # exempt from both legs of the both-year floor, and the quantile-engine
+        # substitution left its point estimates alone. These three values are
+        # the ones the PREVIOUS freeze carried, so this fails if a change that
+        # claims to touch only the CDI/DII sample moves CER.
+        import pandas as pd
+        smoke_csv = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "data", "processed", "smoke", "threshold_h3_summary.csv")
+        if not os.path.exists(smoke_csv):
+            pytest.skip("smoke summary not built (run: python src/10_SQ2_threshold.py --mode smoke)")
+        df = pd.read_csv(smoke_csv).set_index("outcome")
+        for col, expected in _CER_UNCHANGED_BY_ENTRIES_2_AND_3.items():
+            assert df.loc["CER", col] == pytest.approx(expected, rel=0, abs=1e-9), \
+                f"CER.{col} moved; entries 2 and 3 must not touch CER"
