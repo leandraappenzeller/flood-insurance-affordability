@@ -304,6 +304,129 @@ class TestLMAgreesWithIndependentWald:
         assert agree_rate > 0.9
 
 
+class TestSwitchingRestrictionWald:
+    """
+    switching_restriction_wald() tests the four zero restrictions the primary
+    spec puts on the controls' threshold effect (Hansen 2000 eq. (3), p. 577:
+    delta = 0 for a subset of parameters). Checked here: the degrees of freedom,
+    the chi-square tail it is read against, agreement with a hand-computed Wald
+    statistic on a small synthetic design, and that it separates a design where
+    the restriction is TRUE from one where it is FALSE.
+
+    Same pattern as TestLMAgreesWithIndependentWald above: the statistic is
+    recomputed from unrelated code paths (fit_regime_wls + cluster_robust_vcov)
+    rather than compared against itself.
+    """
+
+    GAMMA = 0.5
+
+    @staticmethod
+    def _design(rng, n_ctrl: int, delta_ctrl: float, n_clusters: int = 40, per_cluster: int = 30):
+        """(y, q, X, w, cluster_ids). delta_ctrl is the size of the control
+        coefficient's REGIME SHIFT: 0.0 makes the restriction true."""
+        n = n_clusters * per_cluster
+        cluster_ids = np.repeat(np.arange(n_clusters), per_cluster)
+        q = rng.uniform(0.0, 1.0, n)
+        X = rng.normal(0.0, 1.0, (n, n_ctrl))
+        d1 = (q <= TestSwitchingRestrictionWald.GAMMA).astype(float)
+        d2 = 1.0 - d1
+        # control effect: 1.0 in regime 1, 1.0 + delta_ctrl in regime 2
+        ctrl = X.sum(axis=1) * (d1 * 1.0 + d2 * (1.0 + delta_ctrl))
+        y = 0.5 * q * d1 + 2.0 * q * d2 + ctrl + rng.normal(0, 0.2, n)
+        return y, q, X, np.ones(n), cluster_ids
+
+    @staticmethod
+    def _wald_by_hand(y, q, X, w, cluster_ids, gamma):
+        """The same contrast, written out independently of the production code."""
+        fit = tr.fit_regime_wls(y, q, X, w, gamma, "fully_switching")
+        vcov, _ = tr.cluster_robust_vcov(fit["Z"], fit["resid"], w, cluster_ids)
+        names, k, n_ctrl = fit["names"], len(fit["names"]), X.shape[1]
+        C = np.zeros((n_ctrl, k))
+        for i in range(n_ctrl):
+            # fully_switching column order: alpha1, alpha2, beta1, beta2,
+            # then the n_ctrl regime-1 controls, then the n_ctrl regime-2 ones.
+            C[i, 4 + i] = 1.0
+            C[i, 4 + n_ctrl + i] = -1.0
+        delta = C @ fit["coef"]
+        return float(delta @ np.linalg.solve(C @ vcov @ C.T, delta))
+
+    def test_degrees_of_freedom_equals_number_of_controls(self):
+        rng = np.random.default_rng(11)
+        for n_ctrl in (1, 3, 4, 6):
+            y, q, X, w, cids = self._design(rng, n_ctrl, delta_ctrl=0.0)
+            out = tr.switching_restriction_wald(y, q, X, w, cids, self.GAMMA)
+            assert out["switching_restriction_df"] == n_ctrl
+
+    def test_no_controls_returns_nan_and_zero_df(self):
+        rng = np.random.default_rng(12)
+        y, q, _X, w, cids = self._design(rng, 1, delta_ctrl=0.0)
+        out = tr.switching_restriction_wald(y, q, np.empty((len(y), 0)), w, cids, self.GAMMA)
+        assert out["switching_restriction_df"] == 0
+        assert not np.isfinite(out["switching_restriction_wald_conditional"])
+        assert not np.isfinite(out["switching_restriction_p_conditional"])
+
+    def test_matches_hand_computed_wald_restriction_true(self):
+        rng = np.random.default_rng(13)
+        y, q, X, w, cids = self._design(rng, 4, delta_ctrl=0.0)     # restriction TRUE
+        out = tr.switching_restriction_wald(y, q, X, w, cids, self.GAMMA)
+        by_hand = self._wald_by_hand(y, q, X, w, cids, self.GAMMA)
+        assert out["switching_restriction_wald_conditional"] == pytest.approx(by_hand, rel=1e-10)
+        assert out["switching_restriction_df"] == 4
+        assert out["switching_restriction_p_conditional"] == pytest.approx(
+            tr.chi2_sf(by_hand, 4), rel=1e-12)
+        # A true restriction must not be rejected on this well-behaved design.
+        assert out["switching_restriction_p_conditional"] > 0.05
+
+    def test_matches_hand_computed_wald_restriction_false(self):
+        rng = np.random.default_rng(14)
+        y, q, X, w, cids = self._design(rng, 4, delta_ctrl=1.5)     # restriction FALSE
+        out = tr.switching_restriction_wald(y, q, X, w, cids, self.GAMMA)
+        by_hand = self._wald_by_hand(y, q, X, w, cids, self.GAMMA)
+        assert out["switching_restriction_wald_conditional"] == pytest.approx(by_hand, rel=1e-10)
+        assert out["switching_restriction_p_conditional"] < 1e-6
+
+    def test_enters_no_verdict(self):
+        # The test is diagnostic: assign_h3_verdict takes six arguments and none
+        # of them is the Wald statistic. Guard against a future wiring mistake.
+        import inspect
+        params = list(inspect.signature(tr.assign_h3_verdict).parameters)
+        assert params == ["estimation_ok", "existence_supported", "slope_supported",
+                          "level_jump_supported", "beta_diff", "weak_identification_hard"]
+
+
+class TestChi2SurvivalFunction:
+    """chi2_sf() replaces scipy.stats.chi2.sf, which this project does not have."""
+
+    def test_matches_closed_form_for_even_df(self):
+        # For df = 2m the tail has a closed form:
+        #   P(X > x) = exp(-x/2) * sum_{j<m} (x/2)^j / j!
+        import math
+        for df in (2, 4, 6, 8):
+            m = df // 2
+            for x in (0.5, 1.0, 3.7, 9.5, 20.0, 45.0):
+                closed = math.exp(-x / 2) * sum((x / 2) ** j / math.factorial(j) for j in range(m))
+                assert tr.chi2_sf(x, df) == pytest.approx(closed, rel=1e-12)
+
+    def test_matches_published_critical_values(self):
+        # Standard 5% chi-square critical values: the tail there must be 0.05.
+        for df, crit in ((1, 3.841459), (2, 5.991465), (3, 7.814728),
+                         (4, 9.487729), (5, 11.070498)):
+            assert tr.chi2_sf(crit, df) == pytest.approx(0.05, abs=1e-6)
+
+    def test_boundaries_and_invalid_input(self):
+        assert tr.chi2_sf(0.0, 4) == 1.0
+        assert 0.0 <= tr.chi2_sf(1e4, 4) <= 1e-12
+        assert not np.isfinite(tr.chi2_sf(float("nan"), 4))
+        assert not np.isfinite(tr.chi2_sf(-1.0, 4))
+        assert not np.isfinite(tr.chi2_sf(1.0, 0))
+
+    def test_monotone_decreasing_in_the_statistic(self):
+        xs = np.linspace(0.1, 40.0, 200)
+        p = np.array([tr.chi2_sf(float(x), 4) for x in xs])
+        assert np.all(np.diff(p) < 0)
+        assert np.all((p >= 0.0) & (p <= 1.0))
+
+
 class TestClusterRobustVcovAgreesWithLiteralBootstrap:
     """
     cluster_robust_vcov()'s closed-form CR1 sandwich SE (the building block

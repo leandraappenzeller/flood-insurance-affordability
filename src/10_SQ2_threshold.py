@@ -583,6 +583,52 @@ def normal_cdf(z: float) -> float:
     return 0.5 * (1.0 + math.erf(z / math.sqrt(2.0)))
 
 
+def chi2_sf(stat: float, df: int) -> float:
+    """
+    Upper tail P(chi2_df > stat), from math.lgamma -- this project carries no
+    scipy dependency (see normal_cdf above), and the one multi-degree-of-freedom
+    test here (switching_restriction_wald) needs a chi-square reference.
+
+    This is the regularised upper incomplete gamma Q(df/2, stat/2): the series
+    for the lower branch when stat/2 < df/2 + 1, and the modified-Lentz
+    continued fraction for the upper branch otherwise -- the standard split,
+    because each expansion converges only on one side.
+
+    Rationale: no Hansen analogue -- a reference distribution, not an estimator.
+    """
+    # PROVENANCE: no Hansen analogue — own addition (chi-square tail, stdlib only).
+    if not np.isfinite(stat) or stat < 0.0 or df <= 0:
+        return float("nan")
+    a, x = df / 2.0, stat / 2.0
+    if x == 0.0:
+        return 1.0
+    log_prefactor = -x + a * math.log(x) - math.lgamma(a)
+    if x < a + 1.0:                          # series for P(a, x); Q = 1 - P
+        term = total = 1.0 / a
+        for n in range(1, 10_001):
+            term *= x / (a + n)
+            total += term
+            if abs(term) < abs(total) * 1e-16:
+                break
+        return float(min(max(1.0 - total * math.exp(log_prefactor), 0.0), 1.0))
+    tiny = 1e-300                            # continued fraction for Q(a, x)
+    b, c, d = x + 1.0 - a, 1.0 / tiny, 1.0 / (x + 1.0 - a)
+    h = d
+    for i in range(1, 10_001):
+        an = -i * (i - a)
+        b += 2.0
+        d = an * d + b
+        d = d if abs(d) >= tiny else tiny
+        c = b + an / c
+        c = c if abs(c) >= tiny else tiny
+        d = 1.0 / d
+        delta = d * c
+        h *= delta
+        if abs(delta - 1.0) < 1e-16:
+            break
+    return float(min(max(h * math.exp(log_prefactor), 0.0), 1.0))
+
+
 def holm_correction(pvalues: dict[str, float]) -> dict[str, float]:
     """
     Holm step-down correction across a fixed, small set of one-sided p-values.
@@ -1082,6 +1128,85 @@ def slope_inference(fit: dict[str, Any], vcov: np.ndarray, tau_hat: float, spec:
         "p_one_sided": p_one_sided, "p_two_sided": p_two_sided,
         "discontinuity": discontinuity, "discontinuity_se": se_discontinuity,
     }
+
+
+def switching_restriction_wald(
+    y: np.ndarray, q: np.ndarray, X: np.ndarray, w: np.ndarray,
+    cluster_ids: np.ndarray, tau_hat: float,
+) -> dict[str, Any]:
+    """
+    Cluster-robust Wald test of the restriction the PRIMARY SPEC imposes.
+
+    In Hansen's own notation (2000, eq. (3), p. 577) the model is
+
+        y_i = theta' x_i + delta' x_i(gamma) + e_i
+
+    with delta the threshold effect. H3_PRIMARY_SPEC ("switching_intercept")
+    sets delta = 0 for the four controls -- homeownership, poverty, SFHA share,
+    pre-FIRM share keep ONE common coefficient across regimes -- and leaves it
+    free for the intercept and FIAR. Hansen states on p. 577 that his results
+    generalise to exactly this case ("only a subset of parameters switch between
+    regimes"), so the choice is licensed by his theory. It is also a TESTABLE
+    RESTRICTION, and this reports whether the data contradict it: fit the
+    unrestricted fully_switching design at tau_hat and test
+
+        H0: delta_control = 0 for all four controls   (4 restrictions)
+
+    as W = (C b)' (C V C')^-1 (C b) with V the CR1 cluster-robust covariance from
+    cluster_robust_vcov() -- the same covariance estimator used everywhere else
+    in this file, not a second one -- and W ~ chi2(4) under H0.
+
+    CONDITIONAL ON tau_hat. This is an AS-IF-TAU-KNOWN test, in the same class
+    as slope_inference()'s conditional p-value, which the module keeps "as a
+    documented technical value": it treats the estimated threshold as if it were
+    the true one and so under-represents threshold uncertainty. Read the two the
+    same way.
+
+    IT ENTERS NO VERDICT. assign_h3_verdict() does not see it. The test says
+    whether the data contradict the restriction, NOT whether H3 holds, and it
+    does not select the specification -- the primary spec is fixed.
+
+    Returns NaN statistics when there are no controls to restrict, when the spec
+    imposes nothing (fully_switching), or when the restricted covariance is
+    singular.
+
+    Rationale: no Hansen analogue. His distributed code only ever fits the
+    fully-switching design, so it has no restriction to test; the contrast and
+    its cluster-robust covariance are this script's own.
+    """
+    # PROVENANCE: no Hansen analogue — own addition; see "Rationale" above.
+    nan = float("nan")
+    blank = {"switching_restriction_wald_conditional": nan,
+             "switching_restriction_df": 0,
+             "switching_restriction_p_conditional": nan}
+    if X.size == 0 or X.shape[1] == 0:
+        return blank
+    try:
+        fit = fit_regime_wls(y, q, X, w, tau_hat, "fully_switching")
+        vcov, _ = cluster_robust_vcov(fit["Z"], fit["resid"], w, cluster_ids)
+    except np.linalg.LinAlgError:
+        return blank
+    names = fit["names"]
+    # The regime-1 control columns are exactly the names ending in "_1"
+    # (_design_matrix's fully_switching branch); "alpha1"/"beta1" end in "1"
+    # without the underscore, so they cannot be picked up here by accident.
+    ctrl_1 = [nm for nm in names if nm.endswith("_1")]
+    if not ctrl_1:
+        return blank
+    C = np.zeros((len(ctrl_1), len(names)))
+    for i, nm in enumerate(ctrl_1):
+        C[i, names.index(nm)] = 1.0
+        C[i, names.index(f"{nm[:-2]}_2")] = -1.0
+    delta = C @ fit["coef"]
+    var_delta = C @ vcov @ C.T
+    try:
+        stat = float(delta @ np.linalg.solve(var_delta, delta))
+    except np.linalg.LinAlgError:
+        return blank
+    df = len(ctrl_1)
+    return {"switching_restriction_wald_conditional": stat,
+            "switching_restriction_df": df,
+            "switching_restriction_p_conditional": chi2_sf(stat, df)}
 
 
 def _cumulative_low_regime_sums(
@@ -3096,6 +3221,14 @@ def estimate_outcome_h3(
             "slope_change_p_centered_two_sided": _centered_bootstrap_p(boot["diffs"], cond["beta_diff"]),  # Item 3 (secondary)
             "slope_change_p_conditional_two_sided": cond["p_two_sided"],    # technical (tau known)
             "slope_change_p_conditional_one_sided": cond["p_one_sided"],    # documented (pre-reg trail)
+            # Specification DIAGNOSTIC, conditional on tau_hat, entering no
+            # verdict: does the data contradict the primary spec's four zero
+            # restrictions on the controls' threshold effect? (Task 6.)
+            **(switching_restriction_wald(y, q, X, w, c, tau_hat)
+               if spec != "fully_switching"
+               else {"switching_restriction_wald_conditional": float("nan"),
+                     "switching_restriction_df": 0,
+                     "switching_restriction_p_conditional": float("nan")}),
             "alpha_below": cond["alpha1"], "alpha_above": cond["alpha2"],
             "discontinuity": cond["discontinuity"],
             # --- level jump at the threshold (Test 2a, Task 1) ---
@@ -3146,9 +3279,12 @@ def estimate_outcome_h3(
                   "level_jump", "level_jump_se_conditional", "level_jump_ci_low",
                   "level_jump_ci_high", "level_jump_p_raw_two_sided", "level_jump_boot_mean",
                   "beta_below_boot_mean", "beta_above_boot_mean",
-                  "tau_boot_sd", "tau_boot_iqr", "tau_boot_modal_share"):
+                  "tau_boot_sd", "tau_boot_iqr", "tau_boot_modal_share",
+                  "switching_restriction_wald_conditional",
+                  "switching_restriction_p_conditional"):
             res[k] = float("nan")
-        for k in ("n_below", "n_above", "counties_below", "counties_above", "tau_boot_n_distinct"):
+        for k in ("n_below", "n_above", "counties_below", "counties_above", "tau_boot_n_distinct",
+                  "switching_restriction_df"):
             res[k] = 0
         res["beta_difference_outside_bootstrap_ci"] = False
         res["level_jump_outside_bootstrap_ci"] = False
@@ -3378,6 +3514,15 @@ def build_h3_summary(results: dict[str, dict[str, Any]], mode: str, n_boot: int,
             # --- provenance / conditional (documented) values ---
             "slope_change_p_conditional_two_sided": r.get("slope_change_p_conditional_two_sided", float("nan")),
             "slope_change_p_conditional_one_sided": r.get("slope_change_p_conditional_one_sided", float("nan")),
+            # Wald test of the primary spec's four zero restrictions on the
+            # controls' threshold effect (Task 6). CONDITIONAL ON tau_hat --
+            # as-if-tau-known, the same class of documented technical value as
+            # the two conditional slope p-values above. It enters NO verdict and
+            # does not select the specification; it says only whether the data
+            # contradict the restriction.
+            "switching_restriction_wald_conditional": r.get("switching_restriction_wald_conditional", float("nan")),
+            "switching_restriction_df": r.get("switching_restriction_df", 0),
+            "switching_restriction_p_conditional": r.get("switching_restriction_p_conditional", float("nan")),
             "run_mode": mode,
             "valid_for_inference": (mode == "final"),
         }
@@ -3544,6 +3689,26 @@ def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
     for o in H3_OUTCOMES:
         print(f"   {o:<8}: {results[o]['outcome_h3_verdict']}")
     print(f"   OVERALL : {_overall_h3_conclusion(results)}")
+
+    # Specification diagnostic. Deliberately AFTER the conclusion and separately
+    # labelled: it enters no verdict, and printing it among the four numbered
+    # tests would read as a fifth test of H3.
+    print("\n   Diagnostic, enters NO verdict -- cluster-robust Wald test of the primary spec's")
+    print("   zero restrictions on the controls' threshold effect (Hansen 2000 eq. 3: delta = 0")
+    print("   for the four controls). CONDITIONAL ON tau_hat, i.e. as-if-tau-known, the same")
+    print("   class of documented technical value as the conditional slope p-values.")
+    print(f"   {'Outcome':<8} {'Wald':>10} {'df':>4} {'p':>9}  Reading")
+    print("   " + "-" * 66)
+    for o in H3_OUTCOMES:
+        r = results[o]
+        stat = r.get("switching_restriction_wald_conditional", float("nan"))
+        p = r.get("switching_restriction_p_conditional", float("nan"))
+        if not np.isfinite(stat):
+            print(f"   {o:<8} {'n/a':>10} {'--':>4} {'n/a':>9}  not computed")
+            continue
+        reading = ("data contradict the restriction at 5%" if np.isfinite(p) and p < H3_ALPHA
+                   else "no evidence against the restriction at 5%")
+        print(f"   {o:<8} {stat:>10.3f} {r.get('switching_restriction_df', 0):>4} {p:>9.4f}  {reading}")
     if mode == "smoke":
         print("\n   *** SMOKE MODE -- these numbers are for wiring/tests only and are NOT valid for inference. ***")
 
