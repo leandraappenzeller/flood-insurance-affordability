@@ -909,6 +909,155 @@ class TestOutcomeBaseFilters:
 # =============================================================
 # Bootstrap p-value calibration (Item 3)
 # =============================================================
+def _load_robustness_module(alias: str):
+    """10b_SQ2_robustness by file path: digit-prefixed, like the module under
+    test. Its pipeline is guarded behind __main__, so loading runs nothing."""
+    import importlib.util
+    import os as _os
+    path = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))),
+                         "src", "10b_SQ2_robustness.py")
+    spec = importlib.util.spec_from_file_location(alias, path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+# =============================================================
+# Collinearity diagnostic (supplement Task 2)
+# -------------------------------------------------------------
+# The pieces are checked against closed forms and against numpy, not against
+# themselves: a diagnostic that quantifies a precision cost is only worth
+# reporting if its numbers are right.
+# =============================================================
+class TestCollinearityDiagnostic:
+    rob = None
+
+    @classmethod
+    def setup_class(cls):
+        cls.rob = _load_robustness_module("_rob_collin")
+
+    def test_weighted_corr_matches_numpy_under_unit_weights(self):
+        rng = np.random.default_rng(4)
+        x = rng.normal(size=300)
+        y = 0.6 * x + rng.normal(size=300)
+        w = np.ones(300)
+        assert self.rob._weighted_corr(x, y, w) == pytest.approx(
+            float(np.corrcoef(x, y)[0, 1]), rel=1e-12)
+
+    def test_weighted_corr_bounds_and_exact_cases(self):
+        x = np.array([1.0, 2.0, 3.0, 4.0])
+        w = np.array([1.0, 2.0, 3.0, 4.0])
+        assert self.rob._weighted_corr(x, x, w) == pytest.approx(1.0)
+        assert self.rob._weighted_corr(x, -x, w) == pytest.approx(-1.0)
+        # A constant has no variance to correlate with.
+        assert not np.isfinite(self.rob._weighted_corr(x, np.ones(4), w))
+
+    def test_weights_actually_change_the_correlation(self):
+        # Guard against the weights being ignored: one heavily weighted point
+        # must move the answer.
+        x = np.array([0.0, 1.0, 2.0, 3.0])
+        y = np.array([0.0, 1.0, 2.0, -9.0])
+        flat = self.rob._weighted_corr(x, y, np.ones(4))
+        tilted = self.rob._weighted_corr(x, y, np.array([1.0, 1.0, 1.0, 50.0]))
+        assert abs(flat - tilted) > 0.1
+
+    def test_vif_is_one_for_orthogonal_controls(self):
+        rng = np.random.default_rng(5)
+        n = 2000
+        q = rng.normal(size=n)
+        X = rng.normal(size=(n, 3))          # independent of q
+        vif = self.rob._weighted_vif(q, X, np.ones(n))
+        assert vif == pytest.approx(1.0, abs=0.02)
+
+    def test_vif_matches_closed_form_for_one_control(self):
+        # With a single control, R2 is the squared correlation, so VIF = 1/(1-r^2).
+        rng = np.random.default_rng(6)
+        n = 4000
+        z = rng.normal(size=n)
+        q = 0.8 * z + rng.normal(scale=0.6, size=n)
+        w = np.ones(n)
+        r = float(np.corrcoef(q, z)[0, 1])
+        assert self.rob._weighted_vif(q, z[:, None], w) == pytest.approx(
+            1.0 / (1.0 - r ** 2), rel=1e-9)
+
+    def test_vif_is_infinite_when_a_control_reproduces_fiar(self):
+        rng = np.random.default_rng(7)
+        q = rng.normal(size=200)
+        X = np.column_stack([q, rng.normal(size=200)])   # exact copy of q
+        assert self.rob._weighted_vif(q, X, np.ones(200)) == float("inf")
+
+    def test_vif_without_controls_is_one(self):
+        q = np.linspace(0, 1, 50)
+        assert self.rob._weighted_vif(q, np.empty((50, 0)), np.ones(50)) == 1.0
+
+    def test_regime_slope_recovers_a_known_coefficient(self):
+        rng = np.random.default_rng(8)
+        n = 3000
+        q = rng.normal(size=n)
+        X = rng.normal(size=(n, 2))
+        y = 1.5 + 2.5 * q + X @ np.array([0.4, -0.7]) + rng.normal(scale=0.1, size=n)
+        cids = np.array([f"c{i % 40:02d}" for i in range(n)])
+        slope, se = self.rob._regime_slope_se(tr, y, q, X, np.ones(n), cids)
+        assert slope == pytest.approx(2.5, abs=0.02)
+        assert np.isfinite(se) and se > 0
+
+    def test_se_ratio_exceeds_one_when_controls_are_collinear_with_fiar(self):
+        # A control strongly correlated with FIAR must cost precision: the SE of
+        # the FIAR slope with it in must exceed the SE without it.
+        rng = np.random.default_rng(9)
+        n = 2000
+        q = rng.normal(size=n)
+        X = (q + rng.normal(scale=0.25, size=n))[:, None]     # highly collinear
+        y = 2.0 * q + 0.5 * X[:, 0] + rng.normal(scale=1.0, size=n)
+        cids = np.array([f"c{i % 40:02d}" for i in range(n)])
+        _b1, se_with = self.rob._regime_slope_se(tr, y, q, X, np.ones(n), cids)
+        _b0, se_without = self.rob._regime_slope_se(
+            tr, y, q, np.empty((n, 0)), np.ones(n), cids)
+        assert se_with / se_without > 1.5
+
+    def test_table_is_regime_specific_and_states_its_weighting(self):
+        import pandas as pd
+        rng = np.random.default_rng(10)
+        n = 900
+        q = rng.uniform(0.001, 0.03, n)
+        panel = pd.DataFrame({
+            "fips11": [f"{i:011d}" for i in range(n)],
+            "FIAR_median": q,
+            "CER": 0.5 * q + rng.normal(scale=0.01, size=n),
+            "n_policies": np.full(n, 50.0),
+            "n_policies_y1": np.full(n, 50.0),
+            "intensive_margin_sample": np.ones(n, dtype=bool),
+            "weight": np.full(n, 50.0),
+            "cluster": np.array([f"c{i % 30:02d}" for i in range(n)]),
+        })
+        for col in tr.CONTROL_COLS:
+            panel[col] = rng.uniform(0.1, 0.9, n)
+        out = self.rob.collinearity_by_regime(
+            tr, panel, {"CER": 0.015}, "FIAR_median", mode="smoke")
+        assert list(out["regime"]) == ["below", "above"]           # per regime, both sides
+        assert (out["tau_hat"] == 0.015).all()
+        assert out["n_tracts"].sum() == n                          # the split partitions
+        assert (out["weighting"].str.contains("policy")).all()     # weighting stated in the table
+        assert (out["run_mode"] == "smoke").all()
+        assert (~out["valid_for_inference"]).all()
+        for col in tr.CONTROL_COLS:
+            assert f"corr_fiar_{col}" in out.columns
+        for col in ("vif_fiar_in_control_design", "se_beta_fiar_with_controls",
+                    "se_beta_fiar_no_controls", "se_ratio_with_over_without",
+                    "n_counties"):
+            assert col in out.columns
+
+    def test_diagnostic_selects_no_model(self):
+        # It must not be able to change the control set: the only place a control
+        # list is built for an estimate is _variant_estimate's `controls`, and the
+        # diagnostic never returns one.
+        import inspect
+        src = inspect.getsource(self.rob.collinearity_by_regime)
+        assert "CONTROL_COLS" in src            # it reads the fixed set
+        assert "control_cols=" not in src       # and never passes a different one
+
+
 class TestCenteredBootstrapP:
     def test_formula_no_spread_is_significant(self):
         # All draws equal the estimate (no resampling spread): the estimate is very

@@ -52,11 +52,17 @@ OUTPUT
       outcome inherited its threshold support from, and -- for no_controls only --
       the tau_hat location comparison against the primary.
   data/processed/robustness/threshold_h3_panel_*.parquet   (variant panels, scratch)
+  output/tables/sq2/diagnostics/sq2_collinearity_by_regime.csv   read-only
+      diagnostic: per outcome and PER REGIME at the primary tau_hat, the weighted
+      FIAR-control correlations, FIAR's VIF, the regime's size, and the regime's
+      FIAR-slope standard error with and without the controls. It quantifies the
+      PRECISION cost of conditioning; it selects no model and drops no control.
 """
 
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import sys
 import time
@@ -195,6 +201,31 @@ def _build_panel(tr, proc_dir: str, nfip_path: str) -> pd.DataFrame:
     return df
 
 
+def _variant_sample(tr, df: pd.DataFrame, outcome_col: str, q_col: str) -> pd.DataFrame:
+    """
+    THE estimation sample for one outcome in this file: the battery's variants
+    and the collinearity diagnostic both take it from here, so a diagnostic can
+    never describe a different set of tracts from the estimate it is about.
+
+    The rule itself is 10_SQ2_threshold's, not a second copy: CER keeps the
+    full-exit tracts, every intensive-margin outcome (including the
+    building-only variants) takes the >= MIN_POLICIES_LATER_YEAR floor. This
+    file used to spell out `df[df["intensive_margin_sample"]]` itself, so the
+    battery and the primary stopped describing the same sample the moment either
+    rule changed.
+
+    The completeness filter always names tr.CONTROL_COLS, even for the
+    no_controls variant whose REGRESSION has none. Dropping the controls from
+    the filter too would gain 1,730 tracts for CER (measured), and that variant's
+    tau_hat would then differ from the primary's for two reasons at once -- a
+    different regression AND a different sample -- which is exactly the
+    comparison it exists to make cleanly. Sample held fixed, regressors varied.
+    """
+    log: List[Any] = []
+    base = tr.apply_outcome_base_filters(df, outcome_col, log).copy()
+    return tr.drop_incomplete(base, [outcome_col, q_col] + list(tr.CONTROL_COLS), "ROB", log)
+
+
 def _variant_estimate(
     tr, df: pd.DataFrame, outcome_col: str, q_col: str, spec: str,
     weighting: str, trim: float, n_boot: int, seed: int,
@@ -214,21 +245,7 @@ def _variant_estimate(
     resulting comparison is interpretable.
     """
     controls: List[str] = list(tr.CONTROL_COLS) if control_cols is None else list(control_cols)
-    log: List[Any] = []
-    # The sample rule is 10_SQ2_threshold's, not a second copy: CER keeps the
-    # full-exit tracts, every intensive-margin outcome (including the
-    # building-only variants) takes the >= MIN_POLICIES_LATER_YEAR floor. This
-    # file used to spell out `df[df["intensive_margin_sample"]]` itself, so the
-    # battery and the primary stopped describing the same sample the moment
-    # either rule changed.
-    base = tr.apply_outcome_base_filters(df, outcome_col, log).copy()
-    # The completeness filter keeps tr.CONTROL_COLS even when *controls* is
-    # empty, DELIBERATELY. A variant that dropped the controls from the filter
-    # too would gain 1,730 tracts for CER (measured), and its tau_hat would then
-    # differ from the primary's for two reasons at once -- a different regression
-    # AND a different sample -- which is exactly the comparison the no_controls
-    # variant exists to make cleanly. Sample held fixed, regressors varied.
-    sub = tr.drop_incomplete(base, [outcome_col, q_col] + list(tr.CONTROL_COLS), "ROB", log)
+    sub = _variant_sample(tr, df, outcome_col, q_col)
     y = sub[outcome_col].to_numpy(dtype=float)
     q = sub[q_col].to_numpy(dtype=float)
     X = sub[controls].to_numpy(dtype=float) if controls else np.empty((len(sub), 0))
@@ -550,6 +567,208 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
     return frame
 
 
+# =============================================================
+# COLLINEARITY DIAGNOSTIC — FIAR vs the controls, BY REGIME
+# =============================================================
+# READ-ONLY. It re-fits nothing the battery uses, changes no sample, selects no
+# model and enters no verdict. It quantifies ONE cost and stops there.
+#
+# Collinearity makes the FIAR slope IMPRECISE, not biased. So the question is
+# not "are the controls distorting the slope" -- they are not -- but how much
+# precision they cost, and whether that cost differs between regimes. It can:
+# switching_intercept estimates a SEPARATE FIAR slope on each side of tau, and a
+# regime with few tracts and strong collinearity yields a slope that is barely
+# identified while the pooled fit still looks healthy.
+COLLINEARITY_DIR: str = os.path.join("output", "tables", "sq2", "diagnostics")
+COLLINEARITY_FILENAME: str = "sq2_collinearity_by_regime.csv"
+
+# Conventional rule-of-thumb cut for "high" VIF. A flag for the report, never a
+# rule the code acts on -- no control is dropped on any value of this.
+VIF_ATTENTION: float = 10.0
+
+
+def _weighted_mean(v: np.ndarray, w: np.ndarray) -> float:
+    sw = float(w.sum())
+    return float(np.sum(v * w) / sw) if sw > 0 else float("nan")
+
+
+def _weighted_corr(x: np.ndarray, y: np.ndarray, w: np.ndarray) -> float:
+    """Weighted Pearson correlation, on the SAME weights the regression uses."""
+    mx, my = _weighted_mean(x, w), _weighted_mean(y, w)
+    dx, dy = x - mx, y - my
+    vx, vy = float(np.sum(w * dx * dx)), float(np.sum(w * dy * dy))
+    if not (vx > 0 and vy > 0):
+        return float("nan")
+    return float(np.sum(w * dx * dy) / math.sqrt(vx * vy))
+
+
+def _weighted_vif(target: np.ndarray, X: np.ndarray, w: np.ndarray) -> float:
+    """
+    Variance inflation factor of *target* in the design [1, X]: 1 / (1 - R2),
+    with R2 from the WEIGHTED regression of target on the controls, because the
+    variance being inflated is the WLS one.
+
+    Returns inf when the controls explain the target exactly, NaN when the
+    target has no weighted variance to explain.
+    """
+    if X.size == 0 or X.shape[1] == 0:
+        return 1.0                      # nothing to be collinear with
+    Z = np.column_stack([np.ones_like(target), X])
+    sw = np.sqrt(w)
+    try:
+        coef = np.linalg.solve((Z * sw[:, None]).T @ (Z * sw[:, None]),
+                               (Z * sw[:, None]).T @ (target * sw))
+    except np.linalg.LinAlgError:
+        return float("nan")
+    resid = target - Z @ coef
+    sse = float(np.sum(w * resid ** 2))
+    sst = float(np.sum(w * (target - _weighted_mean(target, w)) ** 2))
+    if not (sst > 0):
+        return float("nan")
+    r2 = 1.0 - sse / sst
+    return float("inf") if r2 >= 1.0 else float(1.0 / (1.0 - r2))
+
+
+def _regime_slope_se(tr, y: np.ndarray, q: np.ndarray, X: np.ndarray,
+                     w: np.ndarray, cluster_ids: np.ndarray) -> tuple:
+    """
+    (slope, cluster-robust SE) of FIAR in a REGIME-LOCAL WLS of y on [1, q, X].
+
+    Regime-local, not read off the pooled two-regime fit: under
+    switching_intercept the controls carry ONE coefficient across both regimes,
+    so the pooled beta1/beta2 standard errors are not a per-regime quantity and
+    could not be compared with a per-regime no-controls counterpart. These are
+    therefore NOT the primary's beta_below/beta_above; they are the same
+    contrast measured twice within a regime, once with the controls and once
+    without, so that the RATIO of the two is the precision cost.
+
+    The covariance is tr.cluster_robust_vcov -- the estimator the rest of the
+    analysis uses, clustered on county5 -- not a second one written here.
+    """
+    Z = np.column_stack([np.ones_like(q), q, X]) if X.size else np.column_stack([np.ones_like(q), q])
+    sw = np.sqrt(w)
+    try:
+        coef = np.linalg.solve((Z * sw[:, None]).T @ (Z * sw[:, None]),
+                               (Z * sw[:, None]).T @ (y * sw))
+        vcov, _ = tr.cluster_robust_vcov(Z, y - Z @ coef, w, cluster_ids)
+    except np.linalg.LinAlgError:
+        return float("nan"), float("nan")
+    return float(coef[1]), float(math.sqrt(max(vcov[1, 1], 0.0)))
+
+
+def collinearity_by_regime(
+    tr, df: pd.DataFrame, tau_by_outcome: dict[str, float], q_col: str, mode: str,
+) -> pd.DataFrame:
+    """
+    Per outcome, at the PRIMARY tau_hat, split at the threshold, and for each
+    regime separately: the weighted correlation between FIAR and each control,
+    FIAR's VIF in that regime's control design, the regime's size in tracts and
+    counties, and the regime's FIAR-slope standard error with and without the
+    controls -- whose ratio is the precision cost, measured rather than argued.
+
+    Weighting is the primary's: policy weights, w = baseline in-force policies.
+    The weighting is a column of the table, not a fact a reader has to look up.
+    """
+    rows: List[dict[str, Any]] = []
+    for outcome, tau in tau_by_outcome.items():
+        if not np.isfinite(tau):
+            continue
+        sub = _variant_sample(tr, df, outcome, q_col)
+        y_all = sub[outcome].to_numpy(dtype=float)
+        q_all = sub[q_col].to_numpy(dtype=float)
+        X_all = sub[list(tr.CONTROL_COLS)].to_numpy(dtype=float)
+        w_all = sub["weight"].to_numpy(dtype=float)      # policy weighting (primary)
+        c_all = sub["cluster"].to_numpy()
+        below = q_all <= tau
+        for regime, m in (("below", below), ("above", ~below)):
+            y, q, X, w, c = y_all[m], q_all[m], X_all[m], w_all[m], c_all[m]
+            n_tracts, n_counties = int(m.sum()), int(len(np.unique(c)))
+            b_with, se_with = _regime_slope_se(tr, y, q, X, w, c)
+            b_without, se_without = _regime_slope_se(tr, y, q, np.empty((len(y), 0)), w, c)
+            vif = _weighted_vif(q, X, w)
+            corrs = {f"corr_fiar_{col}": _weighted_corr(q, X[:, i], w)
+                     for i, col in enumerate(tr.CONTROL_COLS)}
+            ratio = (se_with / se_without) if (np.isfinite(se_with) and np.isfinite(se_without)
+                                               and se_without > 0) else float("nan")
+            finite_corrs = [v for v in corrs.values() if np.isfinite(v)]
+            rows.append({
+                "outcome": outcome,
+                "regime": regime,
+                "tau_hat": tau,
+                "tau_hat_pct": tr.fiar_ratio_to_pct(tau),
+                "weighting": "policy (w = baseline in-force policies), as the primary analysis",
+                "n_tracts": n_tracts,
+                "n_counties": n_counties,
+                **corrs,
+                "max_abs_corr_fiar_control": max((abs(v) for v in finite_corrs), default=float("nan")),
+                "vif_fiar_in_control_design": vif,
+                "beta_fiar_with_controls": b_with,
+                "beta_fiar_no_controls": b_without,
+                "se_beta_fiar_with_controls": se_with,
+                "se_beta_fiar_no_controls": se_without,
+                # > 1 means the controls COST precision in this regime; < 1 means
+                # they bought some (they can, by absorbing residual variance).
+                "se_ratio_with_over_without": ratio,
+                "vif_above_attention_threshold": bool(np.isfinite(vif) and vif > VIF_ATTENTION),
+                "regime_thin_tracts": n_tracts < tr.WEAK_ID_MIN_REGIME_TRACTS,
+                "regime_thin_counties": n_counties < tr.WEAK_ID_MIN_REGIME_COUNTIES,
+                "run_mode": mode,
+                "valid_for_inference": (mode == "final"),
+            })
+    return pd.DataFrame(rows)
+
+
+def _print_collinearity(frame: pd.DataFrame) -> None:
+    """Console block for the collinearity diagnostic. Reporting only."""
+    print(f"\n{'=' * 78}\nCOLLINEARITY DIAGNOSTIC -- FIAR vs the controls, BY REGIME\n{'=' * 78}")
+    if frame.empty:
+        print("  No outcome produced a finite primary tau_hat; nothing to split on.")
+        return
+    print("  Collinearity makes the FIAR slope IMPRECISE, not biased, so what is measured")
+    print("  here is the PRECISION COST and whether it differs between regimes. The control")
+    print("  set is fixed: nothing below selects a model or drops a control.")
+    print(f"  Weighting: {frame['weighting'].iloc[0]}")
+    print(f"\n  {'Outcome':<8} {'regime':<6} {'n':>7} {'counties':>9} {'VIF(FIAR)':>10} "
+          f"{'max|corr|':>10} {'SE with':>11} {'SE without':>11} {'ratio':>7}")
+    print("  " + "-" * 88)
+    for _, r in frame.iterrows():
+        print(f"  {r['outcome']:<8} {r['regime']:<6} {r['n_tracts']:>7,} {r['n_counties']:>9,} "
+              f"{r['vif_fiar_in_control_design']:>10.3f} {r['max_abs_corr_fiar_control']:>10.3f} "
+              f"{r['se_beta_fiar_with_controls']:>11.4f} {r['se_beta_fiar_no_controls']:>11.4f} "
+              f"{r['se_ratio_with_over_without']:>7.3f}")
+    ctrl_cols = [c for c in frame.columns if c.startswith("corr_fiar_")]
+    print(f"\n  Weighted correlation of FIAR with each control:")
+    print(f"  {'Outcome':<8} {'regime':<6} " + " ".join(f"{c[len('corr_fiar_'):]:>20}" for c in ctrl_cols))
+    print("  " + "-" * (16 + 21 * len(ctrl_cols)))
+    for _, r in frame.iterrows():
+        print(f"  {r['outcome']:<8} {r['regime']:<6} " + " ".join(f"{r[c]:>20.4f}" for c in ctrl_cols))
+    print("\n  SE ratio > 1 = the controls cost precision in that regime; < 1 = they bought some.")
+    print("  The regime slopes above are REGIME-LOCAL fits, not the primary's beta_below/")
+    print("  beta_above (which share one control coefficient across regimes) -- they exist so")
+    print("  the with/without ratio is a like-for-like comparison inside one regime.")
+
+    flagged = frame[frame["vif_above_attention_threshold"]
+                    | frame["regime_thin_tracts"] | frame["regime_thin_counties"]]
+    if len(flagged):
+        print(f"\n  TODO(author decision): {len(flagged)} regime(s) flagged for attention --")
+        for _, r in flagged.iterrows():
+            why = []
+            if r["vif_above_attention_threshold"]:
+                why.append(f"VIF {r['vif_fiar_in_control_design']:.1f} > {VIF_ATTENTION:g}")
+            if r["regime_thin_tracts"]:
+                why.append(f"only {r['n_tracts']:,} tracts")
+            if r["regime_thin_counties"]:
+                why.append(f"only {r['n_counties']:,} counties")
+            print(f"     - {r['outcome']}/{r['regime']}: {'; '.join(why)}")
+        print("     Reported, not acted on: the control set is fixed and no branch here")
+        print("     changes it. Whether these regimes' slopes carry enough precision to")
+        print("     support the reading placed on them is an author judgement.")
+    else:
+        print(f"\n  No regime exceeds the VIF attention threshold ({VIF_ATTENTION:g}) or the")
+        print("  project's own thin-regime floors (10_SQ2_threshold's")
+        print("  WEAK_ID_MIN_REGIME_TRACTS / WEAK_ID_MIN_REGIME_COUNTIES).")
+
+
 def _print_robustness(frame: pd.DataFrame) -> None:
     print(f"\n{'=' * 78}\nSQ2 / H3 ROBUSTNESS -- does the substantive verdict change?\n{'=' * 78}")
     print(f"\n  {'Variant':<18} {'Outcome':<6} {'tau%':>6} {'exist pHolm':>12} "
@@ -637,6 +856,22 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
     print(f"\nSaved {ROBUSTNESS_FILENAME} ({len(frame)} rows) to {os.path.relpath(path, BASE_DIR)}")
     _print_robustness(frame)
 
+    # Read-only collinearity diagnostic, at the PRIMARY tau_hat per outcome --
+    # taken from the battery's own primary rows rather than read back from
+    # threshold_h3_summary.csv, so the diagnostic cannot end up describing a
+    # different run from the one it is printed beside.
+    tau_by_outcome = {r["outcome"]: float(r["tau_hat"])
+                      for _, r in frame[frame["variant"] == "primary"].iterrows()}
+    collin = collinearity_by_regime(tr, df, tau_by_outcome,
+                                    tr.FIAR_DEFINITION_COLS["CBO"][0], mode)
+    collin_dir = os.path.join(BASE_DIR, COLLINEARITY_DIR)
+    os.makedirs(collin_dir, exist_ok=True)
+    collin_path = os.path.join(collin_dir, COLLINEARITY_FILENAME)
+    collin.to_csv(collin_path, index=False)
+    print(f"\nSaved {COLLINEARITY_FILENAME} ({len(collin)} rows) to "
+          f"{os.path.relpath(collin_path, BASE_DIR)}")
+    _print_collinearity(collin)
+
     changed = frame[frame.get("verdict_changed_vs_primary", False) == True]  # noqa: E712
     manifest = core_io.stage_manifest(
         analysis=ANALYSIS_NAME,
@@ -644,6 +879,7 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
         base_dir=BASE_DIR,
         input_paths=[i.path for i in inputs if os.path.exists(i.path)],
         outputs=[core_io.project_relative(path, BASE_DIR),
+                 core_io.project_relative(collin_path, BASE_DIR),
                  LOG_PATH.replace(os.sep, "/")],
         runtime_seconds=time.time() - started,
         git=git,
