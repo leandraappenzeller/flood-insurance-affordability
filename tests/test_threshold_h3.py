@@ -819,6 +819,39 @@ class TestOutcomeBaseFilters:
             assert log[0][2] == 1        # the full exit
             assert log[1][2] == 2        # y1 = 1 and y1 = 9
 
+    def test_cer_denominator_divergence_raises(self):
+        # Task 9: the CER denominator cross-check must STOP the run, not print.
+        import pandas as pd
+        df = pd.DataFrame({
+            "fips11": ["01001000100", "01001000200", "01001000300"],
+            "n_policies": [10.0, 20.0, 30.0],
+            "n_policies_basecheck": [10.0, 21.0, 30.0],     # one tract disagrees
+        })
+        with pytest.raises(RuntimeError, match="CER denominator divergence"):
+            tr._assert_cer_denominator_agrees(df, 2023)
+
+    def test_cer_denominator_missing_aggregate_raises(self):
+        # A tract absent from the fresh aggregate joins to NaN, which no
+        # magnitude comparison catches -- but the denominator is then missing.
+        import pandas as pd
+        df = pd.DataFrame({
+            "fips11": ["01001000100", "01001000200"],
+            "n_policies": [10.0, 20.0],
+            "n_policies_basecheck": [10.0, float("nan")],
+        })
+        with pytest.raises(RuntimeError, match="CER denominator divergence"):
+            tr._assert_cer_denominator_agrees(df, 2023)
+
+    def test_cer_denominator_agreement_passes(self):
+        import pandas as pd
+        df = pd.DataFrame({
+            "fips11": ["01001000100", "01001000200"],
+            "n_policies": [10.0, 20.0],
+            "n_policies_basecheck": [10.0, 20.0],
+        })
+        assert tr._assert_cer_denominator_agrees(df, 2023) is None
+        assert tr.CER_DENOMINATOR_TOLERANCE == 0
+
     def test_primary_and_battery_see_the_same_rows(self):
         # The battery calls the same function with the same frame, so the two
         # samples are equal by construction rather than by two matching literals.

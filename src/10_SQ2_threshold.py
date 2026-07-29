@@ -2006,6 +2006,66 @@ def flag_regeocoding_risk(
     return (near_one & offset).fillna(False)
 
 
+# Tolerance on the CER-denominator cross-check below. ZERO, deliberately, and a
+# named constant so that stays a decision rather than a bare `> 0`.
+#
+# Both sides of the comparison are integer COUNTS of the same rows of the same
+# parquet, selected by the same predicate: 07_ACSNFIPMatch.in_force_predicate
+# built the n_policies column on df_base, and aggregate_outcome_year() reaches
+# the SAME function through _in_force_sql(). There is no rounding step, no
+# weighting and no re-keying between them -- fips11 is normalised identically on
+# both sides -- so no legitimate difference of any size exists. Measured on the
+# 2023 panel (2026-07-29): 0 of 26,309 tracts differ, and 0 fail to join.
+#
+# A nonzero value here would mean the two sides are no longer counting the same
+# thing, which is exactly the failure this check exists to catch.
+CER_DENOMINATOR_TOLERANCE: int = 0
+
+
+def _assert_cer_denominator_agrees(df: pd.DataFrame, year: int) -> None:
+    """
+    CER's denominator must be the same number whichever side computes it.
+
+    n_policies arrives on the panel from 07's fiar_tract file; n_policies_
+    basecheck is a fresh aggregate of the raw NFIP records for the same year.
+    They are the same count of the same policies under the same in-force
+    definition, so any difference means the two are counting different UNITS --
+    which is precisely the defect that put a snapshot denominator and a
+    window numerator into CER and made every SQ2 result structurally wrong.
+
+    That defect survived because this check only PRINTED. In a run with
+    thousands of lines of console output, a warning that does not stop the
+    analysis is not a safeguard: the numbers still get written, still get read,
+    and still look fine. It raises now.
+
+    The message carries the count, an example tract with both numbers, and the
+    counting unit 07 is currently using, so the cause is visible without a
+    second run.
+    """
+    diff = (df["n_policies"] - df["n_policies_basecheck"]).abs()
+    # A tract present in fiar_tract but absent from the fresh aggregate joins to
+    # NaN, which no comparison catches; it is a divergence of the worst kind
+    # (the denominator is not merely different, it is missing), so it counts.
+    mismatch = (diff > CER_DENOMINATOR_TOLERANCE) | df["n_policies_basecheck"].isna()
+    if not mismatch.any():
+        return
+    ex = df.loc[mismatch].iloc[0]
+    raise RuntimeError(
+        f"CER denominator divergence: {int(mismatch.sum()):,} of {len(df):,} tracts have "
+        f"n_policies (from {FIAR_TRACT_FILENAME_TMPL.format(year=BASELINE_YEAR)}, built by "
+        f"07_ACSNFIPMatch.py) != n_policies_basecheck (fresh aggregate of "
+        f"{NFIP_ANALYSIS_FILENAME}) for {year}, tolerance {CER_DENOMINATOR_TOLERANCE}.\n"
+        f"    example: tract {ex['fips11']}  fiar_tract={ex['n_policies']}  "
+        f"fresh aggregate={ex['n_policies_basecheck']}\n"
+        f"    07's counting unit for this run: config.IN_FORCE_MODE = {IN_FORCE_MODE!r}, "
+        f"predicate = {_MATCH.in_force_predicate(year)!r}\n"
+        f"    The two sides are counting different things, so CER's numerator and its "
+        f"denominator no longer describe the same policies. This is the check that would "
+        f"have caught the pre-2026-07-28 snapshot/window mix; it raises rather than warns "
+        f"because that one only printed. Re-run 07/09 if fiar_tract predates the current "
+        f"in-force definition.")
+
+
 def assemble_outcomes(
     df_base: pd.DataFrame, con: duckdb.DuckDBPyConnection, nfip_path: str,
 ) -> Tuple[pd.DataFrame, AttritionLog]:
@@ -2062,10 +2122,7 @@ def assemble_outcomes(
     agg_later = aggregate_outcome_year(con, nfip_path, y1, include_controls=False)
 
     df = df_base.merge(agg_base, on="fips11", how="left", suffixes=("", "_basecheck"))
-    mismatch = (df["n_policies"] - df["n_policies_basecheck"]).abs() > 0
-    if mismatch.any():
-        print(f"  WARNING: {int(mismatch.sum()):,} tracts have n_policies (fiar_tract) != "
-              f"n_policies_basecheck (fresh NFIP aggregate) for {y0} -- investigate before trusting CER.")
+    _assert_cer_denominator_agrees(df, y0)
     df = df.drop(columns=["n_policies_basecheck"])
 
     df = df.merge(
