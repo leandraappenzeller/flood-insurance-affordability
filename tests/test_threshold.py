@@ -1172,7 +1172,13 @@ class TestIncomeTercileSingleSource:
     """income_tercile_interaction() must cut terciles through the SAME
     _income_tercile_masks() single source as HBS / Extension 8 / the H2 test --
     not its own np.digitize, which disagreed at exact boundary ties and mis-
-    placed NaN income into the top band."""
+    placed NaN income into the top band.
+
+    These tests reach _income_tercile_masks() on a plain import, so _PROC_DIR is
+    None and the LOCAL-CUT FALLBACK is the branch under test. That branch is a
+    contract, not an accident, and it stays; preregistration entry 3 changed only
+    its quantile engine, which test_fallback_cut_uses_the_canonical_quantile_engine
+    below pins."""
 
     def _fixture(self):
         rng = np.random.default_rng(3)
@@ -1218,6 +1224,24 @@ class TestIncomeTercileSingleSource:
         # And the interaction still runs (NaN row simply carries 0 in both dummies).
         tbl, _meta = tr.income_tercile_interaction(y, q, X, w, c, inc, gamma_hat=0.012)
         assert len(tbl) >= 2
+
+    def test_the_fallback_branch_is_the_one_under_test(self) -> None:
+        # Pins the premise the tests above rest on. If main() ever set _PROC_DIR
+        # at import time, these tests would silently start exercising the
+        # canonical national cut instead of the fallback.
+        assert tr._PROC_DIR is None
+
+    def test_fallback_cut_uses_the_canonical_quantile_engine(self) -> None:
+        # Preregistration entry 3: the fallback must cut with the SAME engine as
+        # the canonical branch (core_stats.weighted_quantiles, stable sort),
+        # not with a second implementation whose tie order could disagree.
+        # Asserted by value, on the exact levels the function uses.
+        _y, _q, _X, w, _c, inc = self._fixture()
+        has_inc = np.isfinite(inc)
+        expected = tr.core_stats.weighted_quantiles(
+            inc[has_inc], w[has_inc], [100.0 / 3.0, 200.0 / 3.0])
+        _masks, lo_cut, hi_cut = tr._income_tercile_masks(inc, w)
+        assert (lo_cut, hi_cut) == (expected[0], expected[1])
 
 
 # =============================================================
@@ -1279,142 +1303,3 @@ class TestClusterRobustVcovVectorised:
         ref = dof * bread @ meat @ bread
         assert G == len(clusters)
         assert np.allclose(vcov, ref, rtol=1e-10, atol=1e-12)
-
-
-# =============================================================
-# TEST CLASS — policy_weighted_quantiles: the empty-input guard
-# =============================================================
-
-def _policy_weighted_quantiles_pre_guard(
-    values: np.ndarray, weights: np.ndarray, quantiles: list[float],
-) -> list[float]:
-    """policy_weighted_quantiles EXACTLY as it stood before the empty-input
-    guard was added, frozen here as the reference the guard is proved against.
-
-    Kept verbatim, including the unstable np.argsort: a reference that differed
-    in the sort would prove the guard preserves a DIFFERENT function."""
-    valid = np.isfinite(values) & np.isfinite(weights) & (weights > 0)
-    v = values[valid]
-    w = weights[valid]
-    sorter = np.argsort(v)
-    v = v[sorter]
-    w = w[sorter]
-    cum = np.cumsum(w)
-    cum_mid = (cum - 0.5 * w) / cum[-1]
-    return [float(np.interp(q / 100.0, cum_mid, v)) for q in quantiles]
-
-
-class TestPolicyWeightedQuantilesEmptyGuard:
-    """The guard must be purely defensive: on every input where the function
-    already succeeded it must return EXACTLY what it returned before, and it may
-    only change the case that previously raised."""
-
-    LEVELS = [0.0, 1.0, 15.0, 33.3333, 50.0, 66.6667, 85.0, 99.0, 100.0]
-
-    def test_pre_guard_reference_raises_on_empty_input(self) -> None:
-        # The behaviour being fixed, pinned so the proof below is not vacuous:
-        # with nothing valid left, cum is empty and cum[-1] raises.
-        with pytest.raises(IndexError):
-            _policy_weighted_quantiles_pre_guard(
-                np.array([]), np.array([]), [50.0])
-
-    def test_guarded_returns_nan_levels_where_the_reference_raised(self) -> None:
-        got = tr.policy_weighted_quantiles(np.array([]), np.array([]), [1.0, 50.0, 99.0])
-        assert len(got) == 3
-        assert all(np.isnan(g) for g in got)
-
-    @pytest.mark.parametrize("values,weights", [
-        (np.array([np.nan, np.nan]), np.array([1.0, 2.0])),      # every value non-finite
-        (np.array([1.0, 2.0]), np.array([0.0, 0.0])),            # every weight zero
-        (np.array([1.0, 2.0]), np.array([-1.0, -3.0])),          # every weight negative
-        (np.array([1.0, 2.0]), np.array([np.nan, np.inf])),      # every weight non-finite
-    ])
-    def test_guard_covers_every_way_the_valid_set_can_empty(self, values, weights) -> None:
-        # Not just a zero-length input: the filter itself can empty the array, and
-        # that is the case a thin bootstrap draw actually produces.
-        with pytest.raises(IndexError):
-            _policy_weighted_quantiles_pre_guard(values, weights, [50.0])
-        got = tr.policy_weighted_quantiles(values, weights, [50.0])
-        assert np.isnan(got[0])
-
-    def test_matches_core_stats_on_the_empty_case(self) -> None:
-        # The guard's contract is to return what the canonical implementation
-        # returns, not merely to avoid raising. (NaN != NaN, so compare shape and
-        # NaN-ness rather than the lists themselves.)
-        empty = (np.array([]), np.array([]))
-        got = tr.policy_weighted_quantiles(*empty, self.LEVELS)
-        ref = tr.core_stats.weighted_quantiles(*empty, self.LEVELS)
-        assert len(got) == len(ref) == len(self.LEVELS)
-        assert all(np.isnan(g) and np.isnan(r) for g, r in zip(got, ref))
-        assert all(isinstance(g, float) for g in got)
-
-    def test_identical_to_the_pre_guard_reference_on_hand_built_cases(self) -> None:
-        cases = [
-            (np.array([1.0]), np.array([1.0])),                       # single observation
-            (np.array([0.0, 10.0]), np.array([1.0, 1.0])),            # equal weights
-            (np.array([0.0, 10.0]), np.array([3.0, 1.0])),            # unequal weights
-            (np.array([5.0, 5.0, 5.0]), np.array([1.0, 2.0, 3.0])),   # all values tied
-            (np.array([1.0, np.nan, 3.0]), np.array([1.0, 9.0, 1.0])),  # a NaN value dropped
-            (np.array([1.0, 2.0, 3.0]), np.array([1.0, 0.0, 1.0])),   # a zero weight dropped
-            (np.array([-4.0, -1.0, 7.0]), np.array([2.0, 5.0, 1.0])),  # negative values
-        ]
-        for values, weights in cases:
-            assert (tr.policy_weighted_quantiles(values, weights, self.LEVELS)
-                    == _policy_weighted_quantiles_pre_guard(values, weights, self.LEVELS)), \
-                f"guard changed the result for {values!r} / {weights!r}"
-
-    def test_identical_to_the_pre_guard_reference_on_random_inputs(self) -> None:
-        # Exact equality, not approximate: the guard adds a branch that the
-        # non-empty path never takes, so every bit must agree.
-        rng = np.random.default_rng(37)
-        for _ in range(400):
-            n = int(rng.integers(1, 40))
-            values = rng.normal(0.0, 5.0, n)
-            weights = rng.uniform(0.0, 10.0, n)
-            # Sprinkle the entries the filter is supposed to drop, without
-            # emptying the array (that case is covered above).
-            if n > 3:
-                values[rng.integers(0, n)] = np.nan
-                weights[rng.integers(0, n)] = 0.0
-            if not (np.isfinite(values) & np.isfinite(weights) & (weights > 0)).any():
-                continue
-            assert (tr.policy_weighted_quantiles(values, weights, self.LEVELS)
-                    == _policy_weighted_quantiles_pre_guard(values, weights, self.LEVELS))
-
-    def test_guard_does_not_disturb_the_threshold_grid(self) -> None:
-        # The consumer that matters: build_threshold_grid must produce the same
-        # grid it did before, since the guard's branch is never taken there.
-        rng = np.random.default_rng(41)
-        q = rng.uniform(0.001, 0.03, 500)
-        w = rng.uniform(1.0, 40.0, 500)
-        lo, hi = tr.policy_weighted_quantiles(q, w, [15.0, 85.0])
-        ref_lo, ref_hi = _policy_weighted_quantiles_pre_guard(q, w, [15.0, 85.0])
-        assert (lo, hi) == (ref_lo, ref_hi)
-
-
-# =============================================================
-# TEST CLASS — the quantile-level UNIT is percent, and stays percent
-# =============================================================
-
-class TestPolicyWeightedQuantilesUnit:
-    """policy_weighted_quantiles takes levels IN PERCENT. A future silent change
-    of convention must fail a test rather than move an estimate: 50 and 0.5 mean
-    different things here, and nothing converts between them."""
-
-    def test_fifty_and_nought_point_five_are_different_levels(self) -> None:
-        values = np.array([0.0, 10.0, 20.0, 30.0])
-        weights = np.array([1.0, 1.0, 1.0, 1.0])
-        as_percent = tr.policy_weighted_quantiles(values, weights, [50.0])[0]
-        as_fraction = tr.policy_weighted_quantiles(values, weights, [0.5])[0]
-        assert as_percent != as_fraction
-        assert as_percent == pytest.approx(15.0)   # 50 percent -> the median
-        assert as_fraction == pytest.approx(0.0)   # 0.5 percent -> clamped to the minimum
-
-    def test_percent_agrees_with_the_canonical_implementation(self) -> None:
-        # Same unit as core_stats.weighted_quantiles -- the two differ only in
-        # their sort, so on tie-free input they must agree exactly.
-        values = np.array([1.0, 4.0, 9.0, 16.0, 25.0])
-        weights = np.array([2.0, 1.0, 5.0, 1.0, 3.0])
-        levels = [10.0, 50.0, 90.0]
-        assert (tr.policy_weighted_quantiles(values, weights, levels)
-                == tr.core_stats.weighted_quantiles(values, weights, levels))

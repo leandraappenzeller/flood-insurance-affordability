@@ -561,58 +561,6 @@ def print_attrition_report(
     print(f"{'=' * w}")
 
 
-def policy_weighted_quantiles(
-    values: np.ndarray,
-    weights: np.ndarray,
-    quantiles: List[float],
-) -> List[float]:
-    """Policy-weighted quantiles of *values* at levels IN PERCENT (50 is the
-    median, NOT 0.5): works for FIAR_median or any other per-tract ratio.
-
-    The unit is stated first because two other implementations of this same
-    algorithm exist and they do NOT agree on it. core_stats.weighted_quantiles
-    also takes PERCENT; 10_SQ2_indicators._weighted_quantiles takes a FRACTION,
-    and passing 50 to that one returns the maximum rather than the median,
-    silently, because np.interp clamps outside its grid. Nothing in this project
-    converts between the two conventions for you.
-
-    This was described as a copy of the pre-split monolith's
-    policy_weighted_quantiles(). That file is now 07_ACSNFIPMatch.py and has no
-    such function; the project's
-    canonical weighted quantile is core_stats.weighted_quantiles, which differs
-    from this one ONLY in using a stable sort. This copy is kept because the
-    threshold grid (build_threshold_grid) and the trimming that Hansen's
-    Assumption 1.8 requires are built on it, and swapping the tie order there
-    would move tau_hat for reasons that have nothing to do with the estimator.
-
-    That last clause is a conjecture, and it is now MEASURED rather than
-    asserted: weighted_quantile_implementation_diagnostic() builds both grids
-    side by side on the real estimation samples and writes what it finds to
-    output/tables/sq2/diagnostics/. Read that table before acting on the
-    sentence above; it is what the TODO below is waiting on.
-
-    TODO(author decision): retire this in favour of core_stats.weighted_quantiles
-    and re-run, or keep it and document the tie-order dependence in the thesis."""
-    valid = np.isfinite(values) & np.isfinite(weights) & (weights > 0)
-    v = values[valid]
-    w = weights[valid]
-    # Nothing usable left (a degenerate bootstrap resample of a thin stratum, or
-    # an empty input) -- return NaN levels rather than let cum[-1] raise
-    # IndexError, exactly as core_stats.weighted_quantiles does. This function is
-    # reached from build_threshold_grid inside bootstrap_threshold_and_slope,
-    # whose draw loop catches only np.linalg.LinAlgError: an IndexError there
-    # would abort the whole run instead of discarding the one bad draw. On any
-    # input that already succeeded, v.size > 0 and the return below is unchanged.
-    if v.size == 0:
-        return [float("nan")] * len(quantiles)
-    sorter = np.argsort(v)
-    v = v[sorter]
-    w = w[sorter]
-    cum = np.cumsum(w)
-    cum_mid = (cum - 0.5 * w) / cum[-1]
-    return [float(np.interp(q / 100.0, cum_mid, v)) for q in quantiles]
-
-
 def normal_cdf(z: float) -> float:
     """Standard normal CDF via math.erf (stdlib) -- this project avoids a
     scipy dependency throughout (see 11_SQ3_statecomparison.py's
@@ -2410,6 +2358,15 @@ def _income_tercile_masks(
     Either way membership uses inc <= lo_cut (low), lo_cut < inc <= hi_cut (medium), inc >
     hi_cut (high); NaN income falls in NO group.
 
+    BOTH branches now cut with core_stats.weighted_quantiles (changed 2026-07-29,
+    preregistration entry 3): the canonical branch reaches it through
+    _national_income_tercile_cuts, and the fallback calls it directly. It used to
+    call policy_weighted_quantiles, whose unstable sort made the fallback cut
+    depend on tie order -- a different sort from the canonical cut it stands in
+    for, which is the defect the entry retires. The fallback itself STAYS: it is
+    the branch taken on a plain import, before main() records _PROC_DIR, which is
+    how tests reach this function.
+
     Returns ({"low","medium","high"} -> boolean tract mask, lo_cut, hi_cut). Tracts with
     a missing (NaN) income fall in NO group (the caller reports the drop count).
     """
@@ -2417,7 +2374,8 @@ def _income_tercile_masks(
     if INCOME_TERCILES_NATIONAL and _PROC_DIR is not None:
         lo_cut, hi_cut = _national_income_tercile_cuts(_PROC_DIR)
     else:
-        lo_cut, hi_cut = policy_weighted_quantiles(inc[has_inc], w[has_inc], [100.0 / 3.0, 200.0 / 3.0])
+        lo_cut, hi_cut = core_stats.weighted_quantiles(
+            inc[has_inc], w[has_inc], [100.0 / 3.0, 200.0 / 3.0])
     masks = {
         "low":    has_inc & (inc <= lo_cut),
         "medium": has_inc & (inc > lo_cut) & (inc <= hi_cut),
