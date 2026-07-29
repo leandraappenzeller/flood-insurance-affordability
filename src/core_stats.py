@@ -32,6 +32,28 @@ WHAT LIVES HERE, AND WHAT DELIBERATELY DOES NOT
 Here:
 
   weighted_quantiles    the one weighted-quantile algorithm in the project
+  B19001_MIDPOINTS      the ACS B19001 income-bracket midpoints
+  national_income_tercile_cuts
+                        the one policy-weighted national income-tercile cut
+
+TWO NAMED EXCEPTIONS TO "no domain concept", added 2026-07-29:
+
+    B19001_MIDPOINTS and national_income_tercile_cuts DO carry a domain
+    concept — an ACS table number, and a tract panel weighted by in-force
+    policies. They are here anyway, because the alternative is what the repo
+    actually had: the midpoints copied into 09_SQ1_national.py and
+    10_SQ2_threshold.py under a comment asserting that cross-script imports are
+    impossible, and the tercile cut defined once inside a digit-prefixed SQ2
+    module that 10_SQ2_indicators.py had to load by file path to reach.
+
+    The cut is the project's single definition of "low / medium / high income".
+    Every such statement in the thesis — SQ2's tercile extensions, SQ3's state
+    comparison, and (through dyn_income_group_national.csv) SQ4's income strata
+    — must rest on the same two dollar figures, and a definition reachable only
+    by importing an analysis stage is a definition that will be copied.
+
+    What these do NOT bring with them is any benchmark, verdict or FIAR
+    definition, so the layering rule above is unchanged in substance.
 
 NOT here, and each for a reason:
 
@@ -50,11 +72,15 @@ call it. One caller is not a shared layer.
 IMPORT CONTRACT
 ---------------
 Importing this module MUST NOT print anything, read or write any file, run a
-subprocess or mutate global state. Every function here is pure.
+subprocess or mutate global state. Every function here is pure EXCEPT
+national_income_tercile_cuts, which reads the one parquet it is given when
+CALLED — never at import time — and says so in its own docstring.
 """
 
 from __future__ import annotations
 
+import functools
+import os
 from collections.abc import Sequence
 
 import numpy as np
@@ -124,3 +150,99 @@ def weighted_quantiles(
     cum_mid = (cum - 0.5 * w) / cum[-1]
 
     return [float(np.interp(q / 100.0, cum_mid, v)) for q in quantiles]
+
+
+# =============================================================
+# ACS B19001 INCOME BRACKETS  (one copy, was three)
+# =============================================================
+# Midpoints in USD of the ACS table B19001 household-income brackets. The top
+# bracket is open-ended ($200,000 or more); 250,000 is the conventional working
+# midpoint for it and is a CHOICE, not a published figure.
+#
+# This dict was copied into 09_SQ1_national.py and 10_SQ2_threshold.py, the
+# latter under a comment claiming that "each numbered script in this repo is
+# self-contained (no cross-script imports; digit-prefixed filenames are not
+# valid Python module names)". That premise stopped being true when core_io and
+# core_stats were created — a digit-prefixed FILENAME cannot be imported, but
+# these modules can be, and both scripts already import them. A comment that
+# justifies a copy outlives the constraint it was written under and licenses
+# the next copy, so the constant moved here and the comment went.
+
+B19001_MIDPOINTS: dict[str, float] = {
+    "hh_lt10k":     5_000.0,
+    "hh_10k_15k":   12_500.0,
+    "hh_15k_20k":   17_500.0,
+    "hh_20k_25k":   22_500.0,
+    "hh_25k_30k":   27_500.0,
+    "hh_30k_35k":   32_500.0,
+    "hh_35k_40k":   37_500.0,
+    "hh_40k_45k":   42_500.0,
+    "hh_45k_50k":   47_500.0,
+    "hh_50k_60k":   55_000.0,
+    "hh_60k_75k":   67_500.0,
+    "hh_75k_100k":  87_500.0,
+    "hh_100k_125k": 112_500.0,
+    "hh_125k_150k": 137_500.0,
+    "hh_150k_200k": 175_000.0,
+    "hh_200k_plus": 250_000.0,
+}
+B19001_COLS: list[str] = list(B19001_MIDPOINTS.keys())
+
+
+# =============================================================
+# THE ONE INCOME-TERCILE CUT
+# =============================================================
+
+@functools.lru_cache(maxsize=None)
+def national_income_tercile_cuts(fiar_tract_path: str) -> tuple[float, float]:
+    """
+    (lo_cut, hi_cut): THE canonical project-wide low/medium/high income bands.
+
+    Policy-weighted NATIONAL terciles of tract median household income (B19013),
+    weight = baseline in-force policies (n_policies), over the FULL baseline
+    fiar_tract panel at *fiar_tract_path* — EVERY state, read straight from the
+    parquet, so the cut is INDEPENDENT of whatever geographic scope the calling
+    analysis happens to be running. That independence is the point: the FL/AZ
+    re-run classifies its tracts by the SAME national dollar bands as the
+    national run rather than re-cutting on the FL/AZ income distribution, and
+    "low income" therefore denotes one pair of dollar figures everywhere in the
+    thesis.
+
+    Consumers: 10_SQ2_threshold.py (tercile extensions), 10_SQ2_indicators.py
+    (Step I3 assign_income_groups, whose dyn_income_group_national.csv carries
+    the two figures onward to 12_SQ4_equity.py), 11_SQ3_statecomparison.py.
+
+    Membership is settled by the CALLER, which must use the same rule
+    everywhere: inc <= lo_cut is low, lo_cut < inc <= hi_cut is medium,
+    inc > hi_cut is high; a missing income falls in NO group.
+
+    Reads a file when called (never at import time), and is cached by path
+    because the national distribution is fixed within a run.
+
+    QUANTILE ALGORITHM (changed 2026-07-29). This used to call
+    10_SQ2_threshold.policy_weighted_quantiles, whose np.argsort defaults to an
+    UNSTABLE sort: the cut point therefore depended on the tie order numpy
+    happened to produce among tracts sharing an income value, which is not a
+    reproducible basis for a project-wide classification. It now uses
+    weighted_quantiles above — same midpoint-interpolation definition, stable
+    mergesort. On the 2023 panel the low cut moves from $75,326.00 to
+    $75,326.36 and the high cut is unchanged at $106,288.30; ACS median incomes
+    are whole dollars, so NO tract falls in the gap and NO tract changes
+    tercile.
+    """
+    import pandas as pd                                # local: see IMPORT CONTRACT
+
+    if not os.path.exists(fiar_tract_path):
+        raise FileNotFoundError(
+            f"Missing {fiar_tract_path}. The canonical income-tercile cut is taken "
+            f"from the baseline fiar_tract panel; run `python src/09_SQ1_national.py` "
+            f"first. There is deliberately no fallback — a tercile cut that silently "
+            f"defaults is a cut nobody notices is scope-dependent.")
+
+    nat = pd.read_parquet(fiar_tract_path, columns=["median_hh_income", "n_policies"])
+    lo_cut, hi_cut = weighted_quantiles(
+        nat["median_hh_income"].to_numpy(dtype=float),
+        nat["n_policies"].to_numpy(dtype=float),
+        [100.0 / 3.0, 200.0 / 3.0],
+    )
+    return float(lo_cut), float(hi_cut)

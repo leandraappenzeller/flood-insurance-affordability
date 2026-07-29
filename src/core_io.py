@@ -54,6 +54,7 @@ or the console only when CALLED.
 WHAT LIVES HERE AND WHY IT IS NOT IN sq1_core
 ---------------------------------------------
   sha256_file, project_relative        identify a file and name it portably
+  load_sibling                         import a digit-prefixed stage by path
   git_state, require_clean_working_tree tie an artefact to a commit
   environment_info                     record the interpreter that produced it
   file_provenance, provenance_block    what was read, and what is not known
@@ -78,6 +79,7 @@ I did" separable from "how do I compute it".
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import platform
@@ -86,6 +88,8 @@ import sys
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+
+_SRC_DIR: str = os.path.dirname(os.path.abspath(__file__))
 
 # =============================================================
 # FILE IDENTITY
@@ -109,6 +113,39 @@ def project_relative(path: str, base_dir: str) -> str:
     except ValueError:                      # different drive on Windows
         return os.path.basename(path)
     return rel.replace(os.sep, "/")
+
+
+# =============================================================
+# SIBLING-STAGE IMPORT
+# =============================================================
+
+def load_sibling(filename: str, alias: str, src_dir: str | None = None):
+    """
+    Import a numbered sibling stage from src/ by FILE PATH.
+
+    The repo convention this exists for: a module name starting with a digit is
+    not a valid Python identifier, so `import 07_ACSNFIPMatch` is a syntax
+    error and a stage that needs ONE definition from another stage has to reach
+    it through importlib. Nine files had grown their own near-identical copy of
+    this loader (09b, 09c, 09e, 10_SQ2_indicators, 10_SQ2_threshold, 10b, 11,
+    12b, 13), which is a duplicated mechanism for un-duplicating definitions.
+
+    *src_dir* defaults to the directory this module lives in, which IS src/, so
+    a caller elsewhere in the tree does not have to compute it.
+
+    CALLING this EXECUTES the target module top to bottom. Every stage in this
+    repo guards its pipeline behind `if __name__ == "__main__":`, so a load
+    reads no data, runs no analysis, prints nothing and writes nothing — but
+    that is a property of the callee, not a guarantee this function can make.
+    Importing core_io itself still does none of those things.
+    """
+    path = os.path.join(src_dir if src_dir is not None else _SRC_DIR, filename)
+    spec = importlib.util.spec_from_file_location(alias, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load sibling module {filename!r} from {path!r}")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 # =============================================================

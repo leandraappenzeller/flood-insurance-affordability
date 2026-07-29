@@ -127,8 +127,6 @@ import argparse
 import sys
 import os
 import math
-import functools
-import importlib.util
 import time
 from typing import List, Tuple, Optional, Union, Any
 
@@ -143,6 +141,10 @@ import duckdb
 # The neutral provenance layer. core_io knows about files, hashes, git and the
 # console and nothing about SQ1, so importing it does not make SQ2 depend on SQ1.
 import core_io
+# The neutral numerical layer: the weighted-quantile algorithm, the ACS B19001
+# bracket midpoints, and THE canonical national income-tercile cut.
+import core_stats
+from core_stats import B19001_MIDPOINTS, B19001_COLS
 
 # --- 07_ACSNFIPMatch, by file path, for ONE DEFINITION HELPER: the in-force
 #     predicate. Step B aggregates raw NFIP records itself, and every such query
@@ -151,20 +153,11 @@ import core_io
 #     the snapshot definition — while filtering its own outcome records under the
 #     superseded annual window until 2026-07-28, which is what a second copy of a
 #     definition costs. 07 guards its module-level code, so this loads no data,
-#     runs no analysis, prints nothing and writes nothing. ---
+#     runs no analysis, prints nothing and writes nothing. The loader itself is
+#     core_io.load_sibling since 2026-07-29 (it was copied into nine files). ---
 _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
 
-
-def _load_sibling(filename: str, alias: str):
-    """Import a numbered sibling module by file path (the repo convention: a
-    module name starting with a digit is not a valid import identifier)."""
-    spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC_DIR, filename))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)                                # type: ignore[union-attr]
-    return mod
-
-
-_MATCH = _load_sibling("07_ACSNFIPMatch.py", "_acsnfip_match_for_sq2_threshold")
+_MATCH = core_io.load_sibling("07_ACSNFIPMatch.py", "_acsnfip_match_for_sq2_threshold")
 
 
 def _in_force_sql(year: int, alias: str = "") -> str:
@@ -283,29 +276,14 @@ LR_CRITICAL_VALUE: float = -2.0 * math.log(1.0 - math.sqrt(LR_CONF_LEVEL))
 REGEOCODE_CER_THRESHOLD: float = 0.80         # |CER| at/above this is "near 1" (S3.5 safeguard)
 REGEOCODE_OFFSET_RATIO: float = 0.50          # county net change below this fraction of the tract's own swing -> flagged
 
-# B19001 income-bracket midpoints (USD) -- copy of 07_fiar.py's B19001_MIDPOINTS;
-# each numbered script in this repo is self-contained (no cross-script imports;
-# digit-prefixed filenames are not valid Python module names), so constants
-# shared in spirit with 07_fiar.py are copied here rather than imported.
-B19001_MIDPOINTS: dict[str, float] = {
-    "hh_lt10k":     5_000.0,
-    "hh_10k_15k":   12_500.0,
-    "hh_15k_20k":   17_500.0,
-    "hh_20k_25k":   22_500.0,
-    "hh_25k_30k":   27_500.0,
-    "hh_30k_35k":   32_500.0,
-    "hh_35k_40k":   37_500.0,
-    "hh_40k_45k":   42_500.0,
-    "hh_45k_50k":   47_500.0,
-    "hh_50k_60k":   55_000.0,
-    "hh_60k_75k":   67_500.0,
-    "hh_75k_100k":  87_500.0,
-    "hh_100k_125k": 112_500.0,
-    "hh_125k_150k": 137_500.0,
-    "hh_150k_200k": 175_000.0,
-    "hh_200k_plus": 250_000.0,
-}
-B19001_COLS: List[str] = list(B19001_MIDPOINTS.keys())
+# B19001 income-bracket midpoints (USD) and their column order are imported from
+# core_stats at the top of this file -- ONE copy for the repo. They used to be
+# spelled out here under a comment asserting that "each numbered script in this
+# repo is self-contained (no cross-script imports; digit-prefixed filenames are
+# not valid Python module names)". The FILENAME constraint is real; the
+# conclusion stopped being true when core_io and core_stats were created, and
+# this file already imports core_io. A comment that justifies one copy licenses
+# the next, so both went (2026-07-29).
 HBS_LOW_COLS:  List[str] = [c for c, m in B19001_MIDPOINTS.items() if m < 35_000]
 HBS_MID_COLS:  List[str] = [c for c, m in B19001_MIDPOINTS.items() if 35_000 <= m < 100_000]
 HBS_HIGH_COLS: List[str] = [c for c, m in B19001_MIDPOINTS.items() if m >= 100_000]
@@ -2104,28 +2082,20 @@ B19001_BOUNDS: dict[str, Tuple[float, float]] = {
 _PROC_DIR: Optional[str] = None
 
 
-@functools.lru_cache(maxsize=None)
 def _national_income_tercile_cuts(proc_dir: str) -> Tuple[float, float]:
     """
-    (lo_cut, hi_cut): policy-weighted NATIONAL terciles of tract median household income
-    (B19013), weight = baseline in-force policies (n_policies), over the FULL baseline
-    fiar_tract panel -- EVERY state, read straight from the parquet so the cut is
-    INDEPENDENT of ANALYSIS_STATES / REPORT_SCOPES / PRIMARY_SCOPE. This is the single
-    national source every income-tercile band draws on when INCOME_TERCILES_NATIONAL is
-    set, so the FL/AZ re-run (11_SQ3_statecomparison.py, which loads only FL/AZ tracts)
-    classifies its tracts by the SAME national dollar bands as the national run rather
-    than re-cutting on the FL/AZ income distribution. THE canonical project-wide cut:
-    10_SQ2_indicators.py's assign_income_groups() imports and reuses it (Step I3) —
-    so "low/medium/high income" means the same dollar bands in every analysis
-    script. Cached by
-    path (the national distribution is fixed within a run).
+    THE canonical project-wide income-tercile cut, MOVED to
+    core_stats.national_income_tercile_cuts on 2026-07-29 and kept here only as
+    the thin path-resolving wrapper its callers already had.
+
+    It lived in this file because SQ2 needed it first, and 10_SQ2_indicators.py
+    then had to import a digit-prefixed ANALYSIS stage by file path to reach the
+    one definition of "low / medium / high income" the whole thesis rests on.
+    The definition now sits in the neutral numerical layer; this function only
+    turns *proc_dir* into the baseline fiar_tract path.
     """
-    path = os.path.join(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=BASELINE_YEAR))
-    nat = pd.read_parquet(path, columns=["median_hh_income", "n_policies"])
-    inc = nat["median_hh_income"].to_numpy(dtype=float)
-    w = nat["n_policies"].to_numpy(dtype=float)
-    lo_cut, hi_cut = policy_weighted_quantiles(inc, w, [100.0 / 3.0, 200.0 / 3.0])
-    return float(lo_cut), float(hi_cut)
+    return core_stats.national_income_tercile_cuts(
+        os.path.join(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=BASELINE_YEAR)))
 
 
 def _income_tercile_masks(

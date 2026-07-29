@@ -35,8 +35,8 @@ Also reported per outcome: the one-sided (documented, pre-registration-trail)
 slope p-value alongside the two-sided primary.
 
 Reuses the Hansen machinery + the H3 classifier/verdict from 10_SQ2_threshold.py
-via importlib (its module name starts with a digit, so a plain import is not
-possible). Run order: 09 -> 10_SQ2 -> 10b.  NOTE: this is robustness, not the
+through core_io.load_sibling (its module name starts with a digit, so a plain
+import is not possible). Run order: 09 -> 10_SQ2 -> 10b.  NOTE: this is robustness, not the
 headline -- it defaults to a smaller bootstrap draw count than 10_SQ2 --mode final.
 
 OUTPUT
@@ -50,7 +50,6 @@ OUTPUT
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import os
 import sys
 import time
@@ -64,6 +63,8 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.append(os.path.join(BASE_DIR, "src"))
 
 # The neutral provenance layer — files, hashes, git, console; nothing about SQ1.
+# It also carries load_sibling(), the digit-prefixed-stage importer this file
+# used to keep its own copy of (one of nine in the repo).
 import core_io
 
 ROBUSTNESS_FILENAME = "threshold_h3_robustness.csv"
@@ -79,16 +80,6 @@ OUT_MANIFEST: str = os.path.join("output", "tables", "sq2",
 # Set from the CLI in __main__; read by main().
 ALLOW_DIRTY: bool = False
 FORCE_STALE: bool = False
-
-
-def _load_sibling(filename: str):
-    """importlib-load a digit-prefixed sibling module from src/ (repo convention)."""
-    path = os.path.join(BASE_DIR, "src", filename)
-    spec = importlib.util.spec_from_file_location(filename.replace(".py", "").replace("/", "_"), path)
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
 
 
 def _build_panel(tr, proc_dir: str, nfip_path: str) -> pd.DataFrame:
@@ -307,7 +298,7 @@ def _print_robustness(frame: pd.DataFrame) -> None:
 def main(mode: str = "final", n_boot: Optional[int] = None,
          allow_dirty: bool = False, force: bool = False) -> None:
     started = time.time()
-    tr = _load_sibling("10_SQ2_threshold.py")
+    tr = core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_for_robustness")
     proc_dir = os.path.join(BASE_DIR, tr.PROCESSED_DATA_DIR)
     out_dir = os.path.join(proc_dir, "smoke") if mode == "smoke" else proc_dir
     os.makedirs(out_dir, exist_ok=True)

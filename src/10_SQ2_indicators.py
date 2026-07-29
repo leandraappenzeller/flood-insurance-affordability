@@ -14,8 +14,8 @@ INPUT
                                              and 09b_SQ1_robustness.py (ROB4) use.
   data/processed/fiar_tract_B19013_2023.parquet     canonical income-tercile cut points for
                                              Step I3 (09_SQ1_national.py, read through
-                                             10_SQ2_threshold._national_income_tercile_
-                                             cuts — ONE national cut shared by SQ2, SQ3
+                                             core_stats.national_income_tercile_cuts
+                                             — ONE national cut shared by SQ2, SQ3
                                              and SQ4); if absent, Step I3 falls back to
                                              a local cut with a loud warning.
 
@@ -111,7 +111,6 @@ import os
 import io
 import functools
 import contextlib
-import importlib.util
 import time
 from typing import Any, cast
 
@@ -133,6 +132,8 @@ import duckdb
 # console and nothing about SQ1, so importing it here does not make SQ2 depend on
 # SQ1 (see the layering rule in core_io's docstring).
 import core_io
+# The neutral numerical layer: THE canonical national income-tercile cut (Step I3).
+import core_stats
 
 # --- 07_ACSNFIPMatch, by file path, for ONE DEFINITION HELPER: the in-force
 #     predicate. This script aggregates raw NFIP records itself, and every such
@@ -141,20 +142,11 @@ import core_io
 #     snapshot definition while filtering its own records under the superseded
 #     annual window until 2026-07-28, which is what a second copy of a definition
 #     costs. 07 guards its module-level code, so this loads no data, runs no
-#     analysis, prints nothing and writes nothing. ---
+#     analysis, prints nothing and writes nothing. The loader itself is
+#     core_io.load_sibling since 2026-07-29 (it was copied into nine files). ---
 _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
 
-
-def _load_sibling(filename: str, alias: str):
-    """Import a numbered sibling module by file path (the repo convention: a
-    module name starting with a digit is not a valid import identifier)."""
-    spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC_DIR, filename))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)                                # type: ignore[union-attr]
-    return mod
-
-
-_MATCH = _load_sibling("07_ACSNFIPMatch.py", "_acsnfip_match_for_sq2_indicators")
+_MATCH = core_io.load_sibling("07_ACSNFIPMatch.py", "_acsnfip_match_for_sq2_indicators")
 
 
 def _in_force_sql(year: int, alias: str = "") -> str:
@@ -260,7 +252,7 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
             optional=(VINTAGE_MODE != "crosswalk")),
     ]
     # The canonical income terciles come from the SQ1 tract file, through
-    # 10_SQ2_threshold._national_income_tercile_cuts. Optional: Step I3 falls
+    # core_stats.national_income_tercile_cuts. Optional: Step I3 falls
     # back to a local cut with a loud warning when it is absent, so a missing
     # file must not stop the run — but it must be recorded when it IS read.
     inputs.append(core_io.StageInput(
@@ -1562,33 +1554,30 @@ def _load_tract_income(acs_path: str) -> pd.DataFrame:
 @functools.lru_cache(maxsize=None)
 def _canonical_income_cuts(proc_dir: str) -> "tuple[float, float] | None":
     """
-    CANONICAL income-tercile cut points: 10_SQ2_threshold._national_income_tercile_cuts()
-    — policy-weighted national terciles of baseline-2023 tract median household income
+    CANONICAL income-tercile cut points: core_stats.national_income_tercile_cuts()
+    — policy-weighted national terciles of baseline-{Y0} tract median household income
     (B19013) over the FULL baseline fiar_tract panel (09_SQ1_national.py). The SINGLE
     cut every analysis script shares: 10_SQ2_threshold (all tercile extensions),
     11_SQ3_statecomparison (INCOME_TERCILES_NATIONAL) and — through the labels/CSV
-    this script writes — 12_SQ4_equity Section 1 and 13_figures. Imported by file
-    path (sibling-import repo convention);
-    side-effect-free (10_SQ2_threshold's pipeline is guarded behind __main__).
+    this script writes — 12_SQ4_equity Section 1 and 13_figures.
+
+    Until 2026-07-29 the definition lived in 10_SQ2_threshold.py and this function
+    imported that ANALYSIS stage by file path to reach it. It now sits in the
+    neutral numerical layer, so no analysis stage has to load another to learn
+    what "low income" means.
 
     Returns (lo_cut, hi_cut), or None with a LOUD warning when the fiar_tract baseline
     parquet is absent (09 not run yet) — the caller then falls back to the local
     reference-sample cut, clearly labelled as NON-canonical.
     """
-    src_dir = os.path.dirname(os.path.abspath(__file__))
-    spec = importlib.util.spec_from_file_location(
-        "_sq2_threshold_for_indicators", os.path.join(src_dir, "10_SQ2_threshold.py"))
-    assert spec is not None and spec.loader is not None
-    sq2 = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(sq2)
-    fiar_path = os.path.join(proc_dir, sq2.FIAR_TRACT_FILENAME_TMPL.format(year=sq2.BASELINE_YEAR))
+    fiar_path = os.path.join(proc_dir, f"fiar_tract_B19013_{Y0}.parquet")
     if not os.path.exists(fiar_path):
         print(f"    WARNING: {os.path.basename(fiar_path)} not found (run 09_SQ1_national.py "
               f"first) — falling back to the LOCAL reference-sample income cut. The groups "
               f"then DIVERGE from the canonical national terciles used by 10_SQ2_threshold/"
               f"11_SQ3; re-run this script after 09 for consistent groups.")
         return None
-    lo_cut, hi_cut = sq2._national_income_tercile_cuts(proc_dir)
+    lo_cut, hi_cut = core_stats.national_income_tercile_cuts(fiar_path)
     return float(lo_cut), float(hi_cut)
 
 
@@ -1601,7 +1590,7 @@ def assign_income_groups(panel: pd.DataFrame, income_df: pd.DataFrame,
     low/medium/high by POLICY-WEIGHTED national terciles of median_hh_income.
 
     The two cut points are the CANONICAL national cuts passed in *cuts*
-    (_canonical_income_cuts: 10_SQ2_threshold._national_income_tercile_cuts over the
+    (_canonical_income_cuts: core_stats.national_income_tercile_cuts over the
     full baseline fiar_tract panel — the same dollar bands as every other analysis
     script). Only when *cuts* is None (fiar_tract absent, or synthetic/test use) are
     they computed locally over the reference sample *ref_mask* (the CER/baseline
@@ -1621,7 +1610,7 @@ def assign_income_groups(panel: pd.DataFrame, income_df: pd.DataFrame,
     ref = ref_mask.to_numpy()
     if cuts is not None:
         lo_cut, hi_cut = cuts
-        cut_source = "canonical national (10_SQ2_threshold._national_income_tercile_cuts)"
+        cut_source = "canonical national (core_stats.national_income_tercile_cuts)"
     else:
         lo_cut, hi_cut = _weighted_quantiles(inc[ref], w[ref], [1.0 / 3.0, 2.0 / 3.0])
         cut_source = "local reference-sample fallback (NON-canonical)"
@@ -2316,7 +2305,7 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
     else:
         _step("3", "Assign income terciles (policy-weighted national low / medium / high)",
               "tracts cut by the CANONICAL national terciles of tract median household income "
-              "(10_SQ2_threshold._national_income_tercile_cuts — same cut as SQ2/SQ3)")
+              "(core_stats.national_income_tercile_cuts — same cut as SQ2/SQ3)")
         income_df = _load_tract_income(acs_path)
         income_groups, income_info = assign_income_groups(
             panel, income_df, mask_cer, cuts=_canonical_income_cuts(proc_dir))
