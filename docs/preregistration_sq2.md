@@ -21,6 +21,7 @@ currently holds. Where a later section supersedes an earlier one, the later one 
 | 2 | CDI/DII estimation sample | minimum 10 in-force policies in **both** years | §2 | `10_SQ2_threshold.py` (`MIN_POLICIES_LATER_YEAR`, `apply_outcome_base_filters`) | **preregistered, NOT yet implemented** |
 | 3 | Threshold-grid quantiles | `core_stats.weighted_quantiles` (stable sort) | §3 | `10_SQ2_threshold.build_threshold_grid` | **preregistered, NOT yet implemented** |
 | 4 | `imposed_cer_tau` variant | premise inherited, never gated | §4 | reading rule — no code; behaviour already in `10b_SQ2_robustness._finalize_variant` | in force |
+| 5 | H2 decision rule | per-outcome verdicts on CER/CDI/DII; CTU descriptive; effect size co-reported | Entry 5 | `10b_SQ2_robustness.py` | in force |
 
 **§2 and §3 describe the specification that WILL hold.** They are deliberately
 ahead of the code: the whole purpose of this file is that they are committed with
@@ -313,3 +314,91 @@ project-wide and stayed where it is.
 
 The relocation moved text between documents. It did not change what any entry
 above preregisters.
+---
+
+## Entry 5 — the H2 decision rule (appended 2026-07-29)
+
+Numbered "Entry 5" rather than "§5" because §5 above is already
+"What this preregistration does not cover". This is the fifth DECISION; the
+heading is distinct so the two cannot be confused.
+
+**Fixed by the author on 2026-07-29, BEFORE any test of this null was computed.**
+
+### Family and scope
+
+The confirmatory family is **CER, CDI, DII** — the three margins the SQ2 question
+names. **CTU is reported alongside as DESCRIPTIVE only: no Holm membership, no
+verdict.**
+
+### Estimand
+
+Per outcome, the **policy-weighted mean 2023→2024 change** (each outcome is
+already oriented so positive = adverse), on the **SAME estimation sample, weights
+and county clusters as the H3 analysis of that outcome** — CER: the baseline
+sample; CDI/DII: the both-year-floored sample of preregistration entry 2.
+
+### Test
+
+County-block bootstrap of the weighted mean; H0: mean change = 0. The **two-sided
+p is the headline**; the one-sided (adverse) p is reported and is **never
+decisive**. Holm correction across the three two-sided p-values;
+alpha = H3_ALPHA = 0.05.
+
+### Verdict, PER OUTCOME (no aggregate verdict)
+
+* **"supported"** if p_Holm < alpha AND the point estimate is adverse;
+* **"contradicted"** if p_Holm < alpha AND the point estimate is favourable;
+* **"not supported"** otherwise.
+
+The thesis reports three margin-level verdicts. **Any sentence about H2 as a
+whole is narrative, not a computed verdict.**
+
+### Effect size is a mandatory co-report
+
+Point estimate with bootstrap 95% CI in **percentage-point units**, next to every
+verdict. The verdict text carries this fixed sentence, verbatim:
+
+> At this sample size (~22,900–24,600 tracts per outcome, ~1,900–2,000 county
+> clusters), statistical significance is a weak filter: p-values shrink
+> mechanically as samples grow (Lin, Lucas & Shmueli 2013), so the effect-size
+> column, not the verdict, is the substantive quantity.
+
+**Reference.** Lin, M., Lucas, H. C., Jr., & Shmueli, G. (2013), Research
+Commentary — Too Big to Fail: Large Samples and the p-Value Problem,
+*Information Systems Research* 24(4), 906–917, doi:10.1287/isre.2013.0480.
+
+**No minimum effect size (SESOI) is preregistered**; one may later be **ADDED as
+a tightening, never removed**.
+
+*Count note.* The two ranges in the fixed sentence are the realised post-A1
+samples, verified against `data/processed/smoke/threshold_h3_summary.csv`: CER
+24,579 tracts / 2,002 county clusters, CDI and DII 22,892 tracts / 1,916 county
+clusters. The tract range was supplied as ~22,900–24,600 and is a fair rounding.
+The cluster range was supplied as **~1,800**, which the realised 1,916–2,002 does
+not support, so it was corrected to **~1,900–2,000** in the commit that appended
+this entry. Nothing else in the sentence is alterable.
+
+### Status honesty
+
+**At the time of writing, no test of this null has ever been computed.**
+`10_SQ2_threshold.test_h2_year_change` exists but is **unreached by any caller**
+(verified: one definition, zero call sites repo-wide; `docs/10_dead_code_report.md`
+independently records it as unreferenced anywhere). It is deleted by the commits
+that implement this entry, and its income-tercile breakdown is deliberately not
+carried over — the confirmatory scope here is overall-only.
+
+Descriptive year-change aggregates **have appeared in provisional smoke artefacts
+of `10_SQ2_indicators.py`** — that script declares `dyn_indicators_{geo}_{scope}.csv`
+carrying CER, CDI and the DII variants, and `docs/decisions_sq1.md` records its
+results as existing-but-stale. This is `as reported`: no such artefact is on disk
+at the time of writing, so the claim is verified from the script's declared
+outputs and that record, not from a file. Those aggregates rest on a **different,
+2020-harmonised panel** — `10_SQ2_indicators.py` harmonises every tract to 2020
+tract geography and keys on `fips11_2020` (its Step B), whereas the H3/H2 panel
+here does not — so they are not comparable with the numbers this entry governs.
+
+**No p-value, CI or verdict of the rule above has been seen.**
+
+*(The source brief cited a "note N6" for the panel difference. No such note exists
+anywhere in this repository; the panel difference is stated directly above
+instead, and the dangling pointer is not reproduced.)*
