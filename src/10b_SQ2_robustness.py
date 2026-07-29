@@ -119,11 +119,21 @@ def _variant_estimate(
     tr, df: pd.DataFrame, outcome_col: str, q_col: str, spec: str,
     weighting: str, trim: float, n_boot: int, seed: int,
     fixed_tau: Optional[float] = None,
+    control_cols: Optional[List[str]] = None,
 ) -> dict[str, Any]:
     """One outcome under one variant. Mirrors estimate_outcome_h3() but with the
     knobs (spec / weighting / trim / q_col / fixed_tau / building-only outcome
-    column) the robustness battery varies. Returns the fields the verdict needs.
-    fixed_tau imposes a threshold (no own grid search / existence test)."""
+    column / control set) the robustness battery varies. Returns the fields the
+    verdict needs. fixed_tau imposes a threshold (no own grid search / existence
+    test).
+
+    control_cols=None means the primary's four controls, so every variant that
+    does not ask for something else is byte-identical to before this parameter
+    existed. An EMPTY list drops the controls from the REGRESSION only -- see
+    the completeness-filter comment below, which is the whole reason the
+    resulting comparison is interpretable.
+    """
+    controls: List[str] = list(tr.CONTROL_COLS) if control_cols is None else list(control_cols)
     log: List[Any] = []
     # The sample rule is 10_SQ2_threshold's, not a second copy: CER keeps the
     # full-exit tracts, every intensive-margin outcome (including the
@@ -132,10 +142,16 @@ def _variant_estimate(
     # battery and the primary stopped describing the same sample the moment
     # either rule changed.
     base = tr.apply_outcome_base_filters(df, outcome_col, log).copy()
-    sub = tr.drop_incomplete(base, [outcome_col, q_col] + tr.CONTROL_COLS, "ROB", log)
+    # The completeness filter keeps tr.CONTROL_COLS even when *controls* is
+    # empty, DELIBERATELY. A variant that dropped the controls from the filter
+    # too would gain 1,730 tracts for CER (measured), and its tau_hat would then
+    # differ from the primary's for two reasons at once -- a different regression
+    # AND a different sample -- which is exactly the comparison the no_controls
+    # variant exists to make cleanly. Sample held fixed, regressors varied.
+    sub = tr.drop_incomplete(base, [outcome_col, q_col] + list(tr.CONTROL_COLS), "ROB", log)
     y = sub[outcome_col].to_numpy(dtype=float)
     q = sub[q_col].to_numpy(dtype=float)
-    X = sub[tr.CONTROL_COLS].to_numpy(dtype=float)
+    X = sub[controls].to_numpy(dtype=float) if controls else np.empty((len(sub), 0))
     w = sub["weight"].to_numpy(dtype=float) if weighting == "policy" else np.ones(len(y))
     c = sub["cluster"].to_numpy()
     out: dict[str, Any] = {"outcome": outcome_col, "n_tracts": len(y),
