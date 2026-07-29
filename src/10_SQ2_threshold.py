@@ -1962,6 +1962,8 @@ def aggregate_outcome_year(
         f"THEN COALESCE({contents_ded_case}, 0) ELSE 0 END"
     )
 
+    where_sql = _in_force_sql(year)
+
     extra_cols_sql = ""
     if include_controls:
         extra_cols_sql = """,
@@ -1985,10 +1987,16 @@ def aggregate_outcome_year(
         -- coverage, for the CTU margin (CTU = share_contents_y0 - share_contents_y1).
         AVG(CASE WHEN totalContentsInsuranceCoverage > 0 THEN 1.0 ELSE 0.0 END) AS share_contents{extra_cols_sql}
     FROM read_parquet('{nfip_path_sql}')
-    WHERE {_in_force_sql(year)}
+    WHERE {where_sql}
     GROUP BY censusTract
     """
     df = con.execute(query).df()
+    # Carry the predicate this aggregate was actually built under, so a caller
+    # that has to name the counting unit in an error message can read it back
+    # instead of asking 07 a second time (the second ask is what
+    # tests/test_in_force_single_definition.py forbids: a call the config check
+    # in the wrapper has not seen).
+    df.attrs["in_force_predicate"] = where_sql
     df["fips11"] = df["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
     print(f"  Year {year}: {len(df):,} tracts with >=1 in-force policy "
           f"({'controls included' if include_controls else 'coverage/deductible only'})")
@@ -2044,7 +2052,7 @@ def flag_regeocoding_risk(
 CER_DENOMINATOR_TOLERANCE: int = 0
 
 
-def _assert_cer_denominator_agrees(df: pd.DataFrame, year: int) -> None:
+def _assert_cer_denominator_agrees(df: pd.DataFrame, year: int, predicate: str = "") -> None:
     """
     CER's denominator must be the same number whichever side computes it.
 
@@ -2079,11 +2087,13 @@ def _assert_cer_denominator_agrees(df: pd.DataFrame, year: int) -> None:
         f"{NFIP_ANALYSIS_FILENAME}) for {year}, tolerance {CER_DENOMINATOR_TOLERANCE}.\n"
         f"    example: tract {ex['fips11']}  fiar_tract={ex['n_policies']}  "
         f"fresh aggregate={ex['n_policies_basecheck']}\n"
-        # Through _in_force_sql(), never _MATCH.in_force_predicate() directly:
-        # a second, unchecked call would be a way to read a predicate that the
-        # config check has not seen (tests/test_in_force_single_definition.py).
+        # *predicate* is the one the fresh aggregate was built under, carried
+        # back on its attrs. It is NOT re-fetched from 07 here: a second ask
+        # would be a read the wrapper's config check has not seen, which
+        # tests/test_in_force_single_definition.py forbids for exactly that
+        # reason.
         f"    07's counting unit for this run: config.IN_FORCE_MODE = {IN_FORCE_MODE!r}, "
-        f"predicate = {_in_force_sql(year)!r}\n"
+        f"predicate = {predicate or 'not recorded'!r}\n"
         f"    The two sides are counting different things, so CER's numerator and its "
         f"denominator no longer describe the same policies. This is the check that would "
         f"have caught the pre-2026-07-28 snapshot/window mix; it raises rather than warns "
@@ -2149,7 +2159,7 @@ def assemble_outcomes(
     agg_later = aggregate_outcome_year(con, nfip_path, y1, include_controls=False)
 
     df = df_base.merge(agg_base, on="fips11", how="left", suffixes=("", "_basecheck"))
-    _assert_cer_denominator_agrees(df, y0)
+    _assert_cer_denominator_agrees(df, y0, agg_base.attrs.get("in_force_predicate", ""))
     df = df.drop(columns=["n_policies_basecheck"])
 
     df = df.merge(

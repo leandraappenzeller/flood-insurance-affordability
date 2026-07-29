@@ -934,17 +934,32 @@ class TestCenteredBootstrapP:
 # Regression guard (Task 1 / T6)
 # -------------------------------------------------------------
 # Freezes the smoke-mode tau_hat, existence_p_raw and slope_change_p_raw_two_sided
-# for all three outcomes. These MUST NOT change across any commit in this brief
-# (rule 0.1/0.2). If this fails, a patch touched an estimate or the random stream.
+# for all three outcomes. These MUST NOT change unless a commit deliberately
+# changes an estimate or a sample, and every re-freeze has to say which.
 # Reads the smoke summary artifact if present; skipped when it has not been built.
-# =============================================================
+#
+# RE-FROZEN 2026-07-29 (values below are from a --mode smoke run, n_boot=100, on
+# Python 3.14.6 -- provisional, like every smoke artefact). The previous values
+# were measured BEFORE package A corrected the CER counting unit, so they
+# described a panel that no longer exists. Two separate causes, both verified by
+# re-running the pre-package-B commit (1179908) on the same data:
+#
+#   package A (already merged, not this branch) moved CER: tau_hat
+#   0.0089067103 -> 0.0098365363 and slope p 0.5346534653 -> 0.7128712871. The
+#   CER row of the summary is BIT-IDENTICAL between 1179908 and this branch, in
+#   every column -- which is the evidence that the estimator, the existence
+#   test, the bootstraps, the seeds and the draw counts are untouched here.
+#
+#   package B (this branch) moved CDI and DII, and ONLY through the sample:
+#   the CDI/DII floor of Task 3 takes n_tracts 24,577 -> 23,670. No estimator
+#   input other than the row set changed.
 _FROZEN_SMOKE = {
-    "CER": dict(tau_hat=0.0089067103090201, existence_p_raw=0.0099009900990099,
-                slope_change_p_raw_two_sided=0.5346534653465347),
-    "CDI": dict(tau_hat=0.0103788064815167, existence_p_raw=0.6732673267326733,
-                slope_change_p_raw_two_sided=0.495049504950495),
-    "DII": dict(tau_hat=0.0069879658942806, existence_p_raw=0.198019801980198,
-                slope_change_p_raw_two_sided=0.2376237623762376),
+    "CER": dict(tau_hat=0.0098365362964067, existence_p_raw=0.0099009900990099,
+                slope_change_p_raw_two_sided=0.7128712871287128),
+    "CDI": dict(tau_hat=0.0152659143343875, existence_p_raw=0.8811881188118812,
+                slope_change_p_raw_two_sided=0.4950495049504950),
+    "DII": dict(tau_hat=0.0116545533919683, existence_p_raw=0.0594059405940594,
+                slope_change_p_raw_two_sided=0.6534653465346535),
 }
 
 
