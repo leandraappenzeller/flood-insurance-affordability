@@ -57,6 +57,14 @@ OUTPUT
       FIAR-control correlations, FIAR's VIF, the regime's size, and the regime's
       FIAR-slope standard error with and without the controls. It quantifies the
       PRECISION cost of conditioning; it selects no model and drops no control.
+  output/tables/sq2/threshold_h2_year_change.csv   the H2 test. NOT a robustness
+      output: a PRIMARY hypothesis test, hosted here because H2 must run on
+      exactly the estimation samples this file already builds. One row per
+      outcome: the policy-weighted 2023->2024 mean change with a county-block
+      95% CI in percentage points, the two-sided and one-sided-adverse p, the
+      Holm-corrected p across CER/CDI/DII only, and a PER-OUTCOME verdict. CTU
+      appears as a descriptive row with no Holm value and no verdict. The rule is
+      docs/preregistration_sq2.md, Entry 5.
 """
 
 from __future__ import annotations
@@ -821,6 +829,229 @@ def _print_robustness(frame: pd.DataFrame) -> None:
         print("  => H3 conclusion is SPECIFICATION-SENSITIVE for the cells listed above; interpret with care.")
 
 
+# =============================================================
+# H2 — DO THE COVERAGE OUTCOMES CHANGE 2023 -> 2024?
+# =============================================================
+# THIS IS A PRIMARY-HYPOTHESIS TEST, NOT A ROBUSTNESS CHECK. It is hosted in this
+# file for one reason only: 10b already builds the Steps A-C panel and each
+# outcome's estimation sample, and H2 must run on EXACTLY those samples. Building
+# a second panel in a second file is how two tests of the same data stop
+# describing the same tracts. Nothing about "robustness" attaches to the result --
+# H2 verdicts are as confirmatory as H3's.
+#
+# The rule is preregistered in full: docs/preregistration_sq2.md, Entry 5, fixed
+# 2026-07-29 BEFORE any test of this null had ever been computed. Nothing here
+# decides anything; it implements that entry.
+H2_DIR: str = os.path.join("output", "tables", "sq2")
+H2_FILENAME: str = "threshold_h2_year_change.csv"
+
+# Confirmatory family (Holm-corrected across these three two-sided p-values) and
+# the descriptive companion, which takes NO Holm membership and NO verdict.
+H2_FAMILY: List[str] = ["CER", "CDI", "DII"]
+H2_DESCRIPTIVE: List[str] = ["CTU"]
+
+H2_VERDICT_SUPPORTED: str = "supported"
+H2_VERDICT_CONTRADICTED: str = "contradicted"
+H2_VERDICT_NOT_SUPPORTED: str = "not supported"
+H2_VERDICT_DESCRIPTIVE: str = "descriptive -- no verdict"
+
+# Carried into every verdict row and into the CSV, unchanged from Entry 5. The
+# wording is fixed by the author; the two count ranges were corrected once, in the
+# commit that appended Entry 5, against the realised post-A1 samples. Do not edit
+# this string here -- edit the preregistration first, or the two disagree and the
+# test that compares them fails.
+H2_CAVEAT: str = (
+    "At this sample size (~22,900–24,600 tracts per outcome, ~1,900–2,000 county "
+    "clusters), statistical significance is a weak filter: p-values shrink "
+    "mechanically as samples grow (Lin, Lucas & Shmueli 2013), so the effect-size "
+    "column, not the verdict, is the substantive quantity.")
+
+
+def assign_h2_verdict(p_holm: float, mean_change: float, alpha: float) -> str:
+    """
+    Entry 5's per-outcome H2 verdict. THREE branches, no aggregate verdict.
+
+    Each outcome is oriented positive = adverse, so the sign of *mean_change* is
+    the direction:
+      supported     -- p_holm < alpha AND the point estimate is adverse (> 0)
+      contradicted  -- p_holm < alpha AND the point estimate is favourable (< 0)
+      not supported -- otherwise
+
+    A significant result in the FAVOURABLE direction is "contradicted", not "not
+    supported": the data speak against the hypothesis rather than failing to speak.
+    An exactly-zero or non-finite estimate is neither adverse nor favourable and
+    falls to "not supported".
+
+    Pure: no I/O, no state. Mirrors 10_SQ2_threshold.assign_h3_verdict's shape so
+    the two verdict rules read alike.
+    """
+    if not np.isfinite(p_holm) or not np.isfinite(mean_change):
+        return H2_VERDICT_NOT_SUPPORTED
+    if p_holm >= alpha:
+        return H2_VERDICT_NOT_SUPPORTED
+    if mean_change > 0:
+        return H2_VERDICT_SUPPORTED
+    if mean_change < 0:
+        return H2_VERDICT_CONTRADICTED
+    return H2_VERDICT_NOT_SUPPORTED
+
+
+def _h2_weighted_mean(v: np.ndarray, w: np.ndarray) -> float:
+    """Policy-weighted mean of *v*. NaN when no weight remains."""
+    sw = float(w.sum())
+    return float(np.sum(v * w) / sw) if sw > 0 else float("nan")
+
+
+def _h2_cluster_bootstrap(
+    v: np.ndarray, w: np.ndarray, cluster_ids: np.ndarray, n_boot: int, seed: int,
+) -> np.ndarray:
+    """
+    County-block bootstrap of the policy-weighted mean: resample whole counties
+    with replacement, recompute the weighted mean per draw.
+
+    The resampling is 10_SQ2_threshold.bootstrap_threshold_and_slope's pattern,
+    not a second one -- one seeded generator, np.unique clusters, a row index per
+    cluster built once, and rng.choice over the cluster labels inside the loop.
+    No draw is taken anywhere else in this function.
+    """
+    rng = np.random.default_rng(seed)
+    clusters = np.unique(cluster_ids)
+    idx_by_cluster = {c: np.flatnonzero(cluster_ids == c) for c in clusters}
+    out = np.empty(n_boot)
+    for b in range(n_boot):
+        drawn = rng.choice(clusters, size=len(clusters), replace=True)
+        rows = np.concatenate([idx_by_cluster[c] for c in drawn])
+        out[b] = _h2_weighted_mean(v[rows], w[rows])
+    return out
+
+
+def h2_year_change(
+    tr, df: pd.DataFrame, q_col: str, n_boot: int, seed: int, mode: str,
+) -> pd.DataFrame:
+    """
+    H2 per outcome: does the policy-weighted 2023->2024 change differ from zero?
+
+    Implements docs/preregistration_sq2.md Entry 5 and decides nothing itself.
+
+    Sample. Each outcome runs on tr.prepare_outcome_sample() -- THE H3 estimation
+    sample for that outcome, not a copy of its rule: CER on the baseline sample
+    with the full-exit tracts, CDI/DII on the both-year-floored sample of
+    preregistration entry 2. CTU takes the same intensive-margin construction as
+    CDI/DII, being an intensive-margin ratio itself. Weights (n_policies) and
+    clusters (county5) come from the same panel, so H2 and H3 describe the same
+    tracts by construction.
+
+    Test. County-block bootstrap of the weighted mean; the TWO-SIDED plus-one p
+    (tr._plus_one_two_sided_p, the estimator used everywhere else in this project)
+    is the headline; the one-sided adverse p is reported and is never decisive.
+    Holm across the three CONFIRMATORY two-sided p-values only -- CTU is outside
+    the family and carries no Holm value and no verdict.
+
+    Returns one row per outcome. Writes nothing.
+    """
+    alpha = tr.H3_ALPHA
+    rows: List[dict[str, Any]] = []
+    raw_two: dict[str, float] = {}
+
+    for outcome in H2_FAMILY + H2_DESCRIPTIVE:
+        confirmatory = outcome in H2_FAMILY
+        if outcome not in df.columns:
+            print(f"  H2: column {outcome} absent from the panel -- skipped.")
+            continue
+        sub, _meta = tr.prepare_outcome_sample(df, outcome, q_col)
+        v = sub[outcome].to_numpy(dtype=float)
+        w = sub["weight"].to_numpy(dtype=float)
+        clu = sub["cluster"].to_numpy()
+
+        point = _h2_weighted_mean(v, w)
+        boot = _h2_cluster_bootstrap(v, w, clu, n_boot, seed)
+        finite = boot[np.isfinite(boot)]
+        ci_lo = float(np.percentile(finite, 2.5)) if len(finite) else float("nan")
+        ci_hi = float(np.percentile(finite, 97.5)) if len(finite) else float("nan")
+        p_two = tr._plus_one_two_sided_p(boot, 0.0)
+        # One-sided, adverse (H1: mean change > 0), same plus-one estimator.
+        p_one = (float((1 + int(np.sum(finite <= 0.0))) / (1 + len(finite)))
+                 if len(finite) else float("nan"))
+        if confirmatory:
+            raw_two[outcome] = p_two
+
+        rows.append({
+            "outcome": outcome,
+            "role": "confirmatory" if confirmatory else "descriptive",
+            "n_tracts": int(len(v)),
+            "n_counties": int(len(np.unique(clu))),
+            "total_weight": float(w.sum()),
+            "mean_change": point,
+            "mean_change_pp": tr.outcome_ratio_to_pp(point),
+            "ci_low_pp": tr.outcome_ratio_to_pp(ci_lo),
+            "ci_high_pp": tr.outcome_ratio_to_pp(ci_hi),
+            "p_two_raw": p_two,
+            "p_one_adverse": p_one,
+            "p_holm": float("nan"),          # filled below, confirmatory rows only
+            "verdict": H2_VERDICT_DESCRIPTIVE,
+            "caveat": H2_CAVEAT,
+            "holm_family_size": len(H2_FAMILY),
+            "alpha": alpha,
+            "bootstrap_draws": n_boot,
+            "seed": seed,
+            "weighting": tr.WEIGHTING,
+            "weight_variable": "n_policies (baseline in-force policies)",
+            "run_mode": mode,
+            "valid_for_inference": (mode == "final"),
+        })
+
+    # Holm across the three two-sided p-values ONLY. CTU is not in raw_two, so it
+    # cannot enter the family however the loop above is later edited.
+    holm = tr.holm_correction(raw_two) if raw_two else {}
+    for r in rows:
+        if r["role"] != "confirmatory":
+            continue
+        r["p_holm"] = holm.get(r["outcome"], float("nan"))
+        r["verdict"] = assign_h2_verdict(r["p_holm"], r["mean_change"], alpha)
+    return pd.DataFrame(rows)
+
+
+def _print_h2(frame: pd.DataFrame) -> None:
+    """Console block for H2. Reporting only."""
+    print(f"\n{'=' * 78}\nH2 -- do the coverage outcomes change 2023 -> 2024?\n{'=' * 78}")
+    if frame.empty:
+        print("  No outcome column present on the panel; nothing tested.")
+        return
+    print("  Preregistered rule: docs/preregistration_sq2.md, Entry 5. Positive = adverse.")
+    print("  Verdicts are PER OUTCOME; there is no aggregate H2 verdict.")
+    print(f"  Weighting: {frame['weighting'].iloc[0]} (w = {frame['weight_variable'].iloc[0]}); "
+          f"{int(frame['bootstrap_draws'].iloc[0])} county-block draws, seed "
+          f"{int(frame['seed'].iloc[0])}.")
+    if not bool(frame["valid_for_inference"].iloc[0]):
+        print(f"  *** run_mode={frame['run_mode'].iloc[0]} -- NOT valid for inference. ***")
+    print(f"\n  {'outcome':<8} {'role':<13} {'n':>7} {'change (pp)':>12} "
+          f"{'95% CI (pp)':>22} {'p 2-sided':>10} {'p Holm':>9}  verdict")
+    print(f"  {'-' * 104}")
+    for _, r in frame.iterrows():
+        ci = f"[{r['ci_low_pp']:.4f}, {r['ci_high_pp']:.4f}]"
+        holm = "     --  " if not np.isfinite(r["p_holm"]) else f"{r['p_holm']:>9.4f}"
+        print(f"  {r['outcome']:<8} {r['role']:<13} {r['n_tracts']:>7,} "
+              f"{r['mean_change_pp']:>12.4f} {ci:>22} {r['p_two_raw']:>10.4f} {holm}  {r['verdict']}")
+    print(f"  {'-' * 104}")
+    # RESOLUTION FLOOR. The plus-one estimator cannot return a two-sided p below
+    # 2/(1+n_boot), so Holm across the family cannot return below
+    # len(family)*that. When that floor is >= alpha, NO outcome can reach
+    # "supported" however the data fall, and every "not supported" in the table
+    # above is a statement about the draw count rather than about the data. This
+    # is arithmetic, not a result, and it is printed so the table cannot be read
+    # as one.
+    n_boot = int(frame["bootstrap_draws"].iloc[0])
+    alpha = float(frame["alpha"].iloc[0])
+    p_floor = 2.0 / (1.0 + n_boot)
+    holm_floor = len(H2_FAMILY) * p_floor
+    if holm_floor >= alpha:
+        print(f"\n  *** RESOLUTION FLOOR: with {n_boot} draws the smallest attainable two-sided p is")
+        print(f"      {p_floor:.4f}, so the smallest attainable p_Holm is {holm_floor:.4f} >= alpha={alpha}.")
+        print(f"      NO outcome can be 'supported' at this draw count. The verdict column above is")
+        print(f"      uninformative about the data; the effect sizes and intervals are not.")
+    print(f"\n  {H2_CAVEAT}")
+
+
 def main(mode: str = "final", n_boot: Optional[int] = None,
          allow_dirty: bool = False, force: bool = False) -> None:
     started = time.time()
@@ -873,6 +1104,19 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
           f"{os.path.relpath(collin_path, BASE_DIR)}")
     _print_collinearity(collin)
 
+    # H2 -- a PRIMARY hypothesis test, hosted here for the panel (see the section
+    # header above h2_year_change). It reuses the panel and each outcome's H3
+    # estimation sample, and shares this stage's bootstrap size and seed rather
+    # than declaring its own: one draw count per run, recorded in the CSV.
+    h2 = h2_year_change(tr, df, tr.FIAR_DEFINITION_COLS["CBO"][0], n_boot,
+                        tr.RANDOM_SEED, mode)
+    h2_dir = os.path.join(BASE_DIR, H2_DIR)
+    os.makedirs(h2_dir, exist_ok=True)
+    h2_path = os.path.join(h2_dir, H2_FILENAME)
+    h2.to_csv(h2_path, index=False)
+    print(f"\nSaved {H2_FILENAME} ({len(h2)} rows) to {os.path.relpath(h2_path, BASE_DIR)}")
+    _print_h2(h2)
+
     changed = frame[frame.get("verdict_changed_vs_primary", False) == True]  # noqa: E712
     manifest = core_io.stage_manifest(
         analysis=ANALYSIS_NAME,
@@ -881,6 +1125,7 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
         input_paths=[i.path for i in inputs if os.path.exists(i.path)],
         outputs=[core_io.project_relative(path, BASE_DIR),
                  core_io.project_relative(collin_path, BASE_DIR),
+                 core_io.project_relative(h2_path, BASE_DIR),
                  LOG_PATH.replace(os.sep, "/")],
         runtime_seconds=time.time() - started,
         git=git,
@@ -889,8 +1134,16 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
                   for _, r in changed.iterrows()],
         stale_inputs=stale,
         extra={
-            "role": "SQ2 robustness",
-            "states_hypothesis_verdict": False,
+            # This stage stopped being robustness-only when the H2 test was added:
+            # H2 verdicts are as confirmatory as H3's, so a manifest still saying
+            # "states_hypothesis_verdict: False" would be a false claim of the
+            # exact kind this project corrects elsewhere. The H3 battery within it
+            # remains robustness and still states no H3 verdict; the flag below is
+            # about the STAGE, and its scope is named beside it.
+            "role": "SQ2 robustness battery + the primary H2 year-change test",
+            "states_hypothesis_verdict": True,
+            "hypothesis_verdicts_stated": ["H2 (per outcome; see Entry 5)"],
+            "h3_verdict_stated": False,
             "declared_inputs": declared,
             "config": {"mode": mode, "n_boot": n_boot,
                        "primary_script": "10_SQ2_threshold.py",
