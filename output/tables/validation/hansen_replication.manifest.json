@@ -1,0 +1,43 @@
+{
+  "analysis": "Hansen (2000) Section 5 replication of the SQ2 threshold estimator",
+  "script": "sq2_validate_hansen.py",
+  "config": {
+    "mode": "final",
+    "n_boot": 1000,
+    "spec": "fully_switching",
+    "seeds": [
+      42,
+      43,
+      44
+    ],
+    "test_trim": 0.15,
+    "estimation_trim": 0.0,
+    "min_regime_frac": 0.052083333333333336
+  },
+  "inputs": {
+    "reference_csv": "data/reference/dur_john_python.csv",
+    "raw": "hansen/dur_john.dat",
+    "raw_sha256": "8f125c0d060ea140e5955c31b390b96832e6dab463e667f5c55ea63a1c24d87a"
+  },
+  "git": {
+    "commit": "71a92c26645221f53f704a8bd437420db3aed5bd",
+    "branch": "h3-threshold-leveljump",
+    "working_tree_dirty": false,
+    "dirty_entries": [],
+    "untracked_artefacts_ignored": 2
+  },
+  "environment": {
+    "python_version": "3.12.13",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "packages": {
+      "numpy": "2.5.0",
+      "pandas": "3.0.3",
+      "duckdb": "1.5.4",
+      "pyarrow": "24.0.0",
+      "scipy": "1.18.0",
+      "matplotlib": "3.11.0"
+    }
+  },
+  "runtime_seconds": 39.265886100009084,
+  "note": "Targets are as reported (author-confirmed); the paper is deliberately not held in this repository. Citability is governed by docs/decisions_sq1.md D9; the producing environment and git state are recorded in this manifest."
+}
