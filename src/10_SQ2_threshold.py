@@ -583,6 +583,15 @@ def policy_weighted_quantiles(
     valid = np.isfinite(values) & np.isfinite(weights) & (weights > 0)
     v = values[valid]
     w = weights[valid]
+    # Nothing usable left (a degenerate bootstrap resample of a thin stratum, or
+    # an empty input) -- return NaN levels rather than let cum[-1] raise
+    # IndexError, exactly as core_stats.weighted_quantiles does. This function is
+    # reached from build_threshold_grid inside bootstrap_threshold_and_slope,
+    # whose draw loop catches only np.linalg.LinAlgError: an IndexError there
+    # would abort the whole run instead of discarding the one bad draw. On any
+    # input that already succeeded, v.size > 0 and the return below is unchanged.
+    if v.size == 0:
+        return [float("nan")] * len(quantiles)
     sorter = np.argsort(v)
     v = v[sorter]
     w = w[sorter]
