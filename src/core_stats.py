@@ -24,8 +24,15 @@ LAYERING RULE
 
 An SQ2/SQ3/SQ4 stage that imports sq1_core is asserting that SQ2 knows about
 SQ1's benchmarks and verdicts, which is false and would make the SQ1 constants
-reachable — and therefore changeable — from four more places. With this module in
-place there is no longer any exception to that rule.
+reachable — and therefore changeable — from four more places.
+
+This module closed the exception it was created for: 11_SQ3_statecomparison.py
+importing sq1_core for weighted_quantiles. It did NOT leave the rule without
+exceptions, and this file cannot see whether it did — core_io.py:28-46 documents
+one that is still open: 03b_counting_unit_diagnostic.py may import the CBO
+published-fact constants from sq1_core, and nothing else. That exception has its
+own TODO(author decision), in core_io.py, on whether it stays; read it there.
+Neither the exception nor its TODO is this file's to settle.
 
 WHAT LIVES HERE, AND WHAT DELIBERATELY DOES NOT
 ------------------------------------------------
@@ -166,7 +173,19 @@ def weighted_quantiles(
 # core_stats were created — a digit-prefixed FILENAME cannot be imported, but
 # these modules can be, and both scripts already import them. A comment that
 # justifies a copy outlives the constraint it was written under and licenses
-# the next copy, so the constant moved here and the comment went.
+# the next copy, so the constant moved here and that comment went.
+#
+# It moved for ONE of the two, not both. 10_SQ2_threshold.py imports the dict
+# from here and defines none of its own. 09_SQ1_national.py still defines its
+# own copy and still uses it, despite importing this module — so the constant
+# has two definitions in the repository, not one, and a sentence here saying
+# otherwise would be the same failure this comment was written to describe.
+#
+# TODO(author decision): whether 09_SQ1_national.py's copy goes. The two dicts
+# are NUMERICALLY IDENTICAL — 16 keys, no differing value — so no estimate
+# depends on which one is read and this is redundancy, not a defect that moves a
+# number. SQ1 is frozen and its baseline is captured, so removing the copy means
+# re-running and re-capturing; that is the trade, and it is the author's to make.
 
 B19001_MIDPOINTS: dict[str, float] = {
     "hh_lt10k":     5_000.0,
