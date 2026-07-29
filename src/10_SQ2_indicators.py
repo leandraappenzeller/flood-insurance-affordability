@@ -633,11 +633,19 @@ def _trimmed_mean(a: np.ndarray, prop: float = 0.10) -> float:
 def _weighted_quantiles(values: np.ndarray, weights: np.ndarray,
                         qs: list[float]) -> np.ndarray:
     """
-    Weighted quantiles of *values* (weight *weights*) at probability levels *qs*, by
-    cumulative-weight interpolation. Used to cut tracts into policy-weighted income
-    terciles (weight = baseline in-force policies), so each group carries an equal share
-    of the insured market rather than an equal number of tracts. NaN/negative-weight
-    entries are dropped; returns NaN levels if nothing valid remains.
+    Weighted quantiles of *values* (weight *weights*) at levels *qs* given as a
+    FRACTION in [0, 1] (0.5 is the median, NOT 50), by cumulative-weight interpolation.
+
+    The unit is stated first because the project's other two implementations of this
+    same algorithm — core_stats.weighted_quantiles and
+    10_SQ2_threshold.policy_weighted_quantiles — both take PERCENT. Passing 50 here
+    does not raise: np.interp clamps above its grid, so a caller who confuses the two
+    conventions gets the MAXIMUM where they asked for the median, silently.
+
+    Used to cut tracts into policy-weighted income terciles (weight = baseline in-force
+    policies), so each group carries an equal share of the insured market rather than an
+    equal number of tracts. NaN/negative-weight entries are dropped; returns NaN levels
+    if nothing valid remains.
     """
     values = np.asarray(values, dtype=float)
     weights = np.asarray(weights, dtype=float)

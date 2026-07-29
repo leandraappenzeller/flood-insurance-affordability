@@ -566,8 +566,15 @@ def policy_weighted_quantiles(
     weights: np.ndarray,
     quantiles: List[float],
 ) -> List[float]:
-    """Policy-weighted quantiles of *values*: works for FIAR_median or any other
-    per-tract ratio.
+    """Policy-weighted quantiles of *values* at levels IN PERCENT (50 is the
+    median, NOT 0.5): works for FIAR_median or any other per-tract ratio.
+
+    The unit is stated first because two other implementations of this same
+    algorithm exist and they do NOT agree on it. core_stats.weighted_quantiles
+    also takes PERCENT; 10_SQ2_indicators._weighted_quantiles takes a FRACTION,
+    and passing 50 to that one returns the maximum rather than the median,
+    silently, because np.interp clamps outside its grid. Nothing in this project
+    converts between the two conventions for you.
 
     This was described as a copy of the pre-split monolith's
     policy_weighted_quantiles(). That file is now 07_ACSNFIPMatch.py and has no
@@ -577,6 +584,12 @@ def policy_weighted_quantiles(
     threshold grid (build_threshold_grid) and the trimming that Hansen's
     Assumption 1.8 requires are built on it, and swapping the tie order there
     would move tau_hat for reasons that have nothing to do with the estimator.
+
+    That last clause is a conjecture, and it is now MEASURED rather than
+    asserted: weighted_quantile_implementation_diagnostic() builds both grids
+    side by side on the real estimation samples and writes what it finds to
+    output/tables/sq2/diagnostics/. Read that table before acting on the
+    sentence above; it is what the TODO below is waiting on.
 
     TODO(author decision): retire this in favour of core_stats.weighted_quantiles
     and re-run, or keep it and document the tie-order dependence in the thesis."""

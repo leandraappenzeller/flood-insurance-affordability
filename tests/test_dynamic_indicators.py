@@ -455,6 +455,23 @@ class TestWeightedQuantiles:
         got = dyn._weighted_quantiles(vals, wts, [0.5])
         assert got[0] == pytest.approx(5.0)
 
+    def test_levels_are_a_fraction_not_a_percent(self) -> None:
+        # This function's levels are a FRACTION in [0, 1]; the project's other two
+        # implementations (core_stats.weighted_quantiles and
+        # 10_SQ2_threshold.policy_weighted_quantiles) take PERCENT. 50 and 0.5 must
+        # therefore give different answers, so a future silent change of convention
+        # fails here rather than moving an income-tercile cut.
+        vals = np.array([0.0, 10.0, 20.0, 30.0])
+        wts  = np.array([1.0, 1.0, 1.0, 1.0])
+        as_fraction = dyn._weighted_quantiles(vals, wts, [0.5])[0]
+        as_percent  = dyn._weighted_quantiles(vals, wts, [50.0])[0]
+        assert as_fraction != as_percent
+        assert as_fraction == pytest.approx(15.0)   # 0.5 -> the median
+        # And the confusion is SILENT: 50 does not raise, it clamps to the maximum
+        # (np.interp has no out-of-grid error), which is what makes the convention
+        # worth pinning rather than documenting.
+        assert as_percent == pytest.approx(float(vals.max()))
+
 
 # =============================================================
 # TEST 12 — income-group assignment (Step I3)

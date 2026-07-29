@@ -1570,3 +1570,31 @@ class TestPolicyWeightedQuantilesEmptyGuard:
         lo, hi = tr.policy_weighted_quantiles(q, w, [15.0, 85.0])
         ref_lo, ref_hi = _policy_weighted_quantiles_pre_guard(q, w, [15.0, 85.0])
         assert (lo, hi) == (ref_lo, ref_hi)
+
+
+# =============================================================
+# TEST CLASS — the quantile-level UNIT is percent, and stays percent
+# =============================================================
+
+class TestPolicyWeightedQuantilesUnit:
+    """policy_weighted_quantiles takes levels IN PERCENT. A future silent change
+    of convention must fail a test rather than move an estimate: 50 and 0.5 mean
+    different things here, and nothing converts between them."""
+
+    def test_fifty_and_nought_point_five_are_different_levels(self) -> None:
+        values = np.array([0.0, 10.0, 20.0, 30.0])
+        weights = np.array([1.0, 1.0, 1.0, 1.0])
+        as_percent = tr.policy_weighted_quantiles(values, weights, [50.0])[0]
+        as_fraction = tr.policy_weighted_quantiles(values, weights, [0.5])[0]
+        assert as_percent != as_fraction
+        assert as_percent == pytest.approx(15.0)   # 50 percent -> the median
+        assert as_fraction == pytest.approx(0.0)   # 0.5 percent -> clamped to the minimum
+
+    def test_percent_agrees_with_the_canonical_implementation(self) -> None:
+        # Same unit as core_stats.weighted_quantiles -- the two differ only in
+        # their sort, so on tie-free input they must agree exactly.
+        values = np.array([1.0, 4.0, 9.0, 16.0, 25.0])
+        weights = np.array([2.0, 1.0, 5.0, 1.0, 3.0])
+        levels = [10.0, 50.0, 90.0]
+        assert (tr.policy_weighted_quantiles(values, weights, levels)
+                == tr.core_stats.weighted_quantiles(values, weights, levels))
