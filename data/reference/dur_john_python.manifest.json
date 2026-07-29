@@ -1,0 +1,81 @@
+{
+  "analysis": "Durlauf-Johnson reference dataset for the Hansen (2000) Section 5 replication",
+  "script": "sq2_build_durlauf_johnson.py",
+  "source": {
+    "path": "hansen/dur_john.dat",
+    "sha256": "8f125c0d060ea140e5955c31b390b96832e6dab463e667f5c55ea63a1c24d87a",
+    "preparation_transcribed_from": "hansen/growth.R L25-51; column meanings hansen/dj_readme.R"
+  },
+  "audit": {
+    "raw_rows": 121,
+    "filter_steps": [
+      {
+        "step": "raw",
+        "rule": "as read from hansen/dur_john.dat",
+        "removed": 0,
+        "remaining": 121
+      },
+      {
+        "step": "drop GDP60 == -999",
+        "rule": "col 5  GDP60  != -999   (growth.R L26-28)",
+        "removed": 5,
+        "remaining": 116
+      },
+      {
+        "step": "drop GDP85 == -999",
+        "rule": "col 6  GDP85  != -999   (growth.R L29-31)",
+        "removed": 11,
+        "remaining": 105
+      },
+      {
+        "step": "drop SCHOOL == -999",
+        "rule": "col 10 SCHOOL != -999   (growth.R L32-34)",
+        "removed": 1,
+        "remaining": 104
+      },
+      {
+        "step": "drop LIT60 == -999",
+        "rule": "col 11 LIT60  != -999   (growth.R L35-37)",
+        "removed": 4,
+        "remaining": 100
+      },
+      {
+        "step": "keep NONOIL == 1",
+        "rule": "col 2 NONOIL == 1 (growth.R L38-40)",
+        "removed": 4,
+        "remaining": 96
+      }
+    ],
+    "final_rows": 96,
+    "hansen_published_n": 96,
+    "matches_published_n": true
+  },
+  "git": {
+    "commit": "3300e562eea1059031ddc86efff9e624568577d6",
+    "branch": "h3-threshold-leveljump",
+    "working_tree_dirty": true,
+    "dirty_entries": [
+      "M docs/10_dead_code_report.md",
+      " M src/09_SQ1_national.py",
+      " M src/13_figures.py",
+      "?? src/sq2_build_durlauf_johnson.py"
+    ],
+    "untracked_artefacts_ignored": 2
+  },
+  "environment": {
+    "python_version": "3.14.6",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "packages": {
+      "numpy": "2.5.0",
+      "pandas": "3.0.3",
+      "duckdb": "1.5.4",
+      "pyarrow": "24.0.0",
+      "scipy": "1.18.0",
+      "matplotlib": "3.11.0"
+    }
+  },
+  "outputs": [
+    "data/reference/dur_john_python.csv"
+  ],
+  "note": "Agent-produced and provisional, like every artefact in this repository not produced by the author in her own environment. The 96-row count is an EXTERNAL anchor (Hansen's published n), not a tuned parameter."
+}
