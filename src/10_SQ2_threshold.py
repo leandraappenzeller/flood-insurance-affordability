@@ -242,14 +242,12 @@ GRID_MAX_POINTS: int = 300                    # quantile grid cap if more unique
 WEIGHTING: str = "policy"                     # CONFIRM: "policy" (WLS, w=n_policies_BASELINE_YEAR) primary
 N_BOOT_EXISTENCE: int = 1000                  # Hansen (1996) bootstrap replicates
 N_BOOT_TAU_CI: int = 1000                     # county-block bootstrap replicates for the cluster-robust tau CI
-N_BOOT_H2: int = 1000                         # county-block bootstrap replicates for the H2 mean-change CIs/p-values
 RANDOM_SEED: int = 42                         # reuse the pipeline-wide seed
 # Minimum sample sizes below which a subsample is skipped rather than estimated.
 # These are analysis decisions (a threshold/mean is not meaningfully estimable
 # on a handful of tracts), surfaced here rather than buried as literals in the
 # per-scope / per-group loops.
 MIN_SCOPE_TRACTS: int = 50                    # a REPORT_SCOPES entry / CER subgroup below this is skipped
-MIN_H2_GROUP_TRACTS: int = 30                 # an H2 income-group sample below this is skipped
 # Income terciles are cut on ONE national distribution, INDEPENDENT of the active
 # geographic scope, so "low/medium/high income" denotes the SAME national dollar
 # bands in the national run AND in the FL/AZ re-run (11_SQ3_statecomparison.py flips
@@ -2579,120 +2577,6 @@ def external_threshold_comparison(tau_hat: float, proc_dir: str, fiar_definition
 # =============================================================
 # MAIN
 # =============================================================
-
-# =============================================================
-# H2 (Part 1) — do coverage outcomes change 2023 -> 2024?
-# =============================================================
-
-# (outcome column, human label, intensive-margin-only). Each column is a
-# baseline->later change oriented so positive = adverse.
-H2_OUTCOMES: List[Tuple[str, str, bool]] = [
-    ("CER", "Market exit (CER)",              False),
-    ("CDI", "Coverage reduction (CDI)",       True),
-    ("DII", "Deductible increase (DII)",      True),
-    ("CTU", "Contents take-up decline (CTU)", True),
-]
-
-
-def test_h2_year_change(
-    df: pd.DataFrame, n_boot: int = N_BOOT_H2, seed: int = RANDOM_SEED,
-) -> pd.DataFrame:
-    """
-    H2 (Part 1): does each 2023->2024 coverage-outcome change differ from zero?
-
-    Each outcome (CER/CDI/DII/CTU) is already a baseline->later change oriented so
-    positive = adverse (market exit / coverage fell / deductible rose / contents
-    take-up fell). For the NATIONAL sample and within each policy-weighted income
-    tercile (low/medium/high, cut exactly as the HBS/Extension-8 terciles), report
-    the policy-weighted mean change with a COUNTY-CLUSTER bootstrap 95% CI, a
-    two-sided p (H0: mean change = 0, the headline H2 test) and a one-sided p
-    (H1: adverse change > 0). CER uses the full CER sample (full-exit tracts kept);
-    CDI/DII/CTU use the intensive-margin sample (>=1 in-force policy in the later
-    year). The county cluster matches the cluster-robust inference used elsewhere
-    in this script.
-    """
-    # PROVENANCE: no Hansen analogue — own addition (H2 year-change mean test; superseded by 10b_SQ2_robustness.py).
-    rng = np.random.default_rng(seed)
-    n = len(df)
-    inc   = df["median_hh_income"].to_numpy(dtype=float)
-    w_all = df["weight"].to_numpy(dtype=float)
-    clu_all = df["cluster"].to_numpy()
-    intensive = df["intensive_margin_sample"].to_numpy(dtype=bool)
-    masks, lo_cut, hi_cut = _income_tercile_masks(inc, w_all)
-    groups: List[Tuple[str, np.ndarray]] = [
-        ("overall", np.ones(n, dtype=bool)),
-        ("low",     masks["low"]),
-        ("medium",  masks["medium"]),
-        ("high",    masks["high"]),
-    ]
-
-    def _wmean(v: np.ndarray, w: np.ndarray) -> float:
-        sw = float(w.sum())
-        return float(np.sum(v * w) / sw) if sw > 0 else float("nan")
-
-    def _cluster_boot(v: np.ndarray, w: np.ndarray, clu: np.ndarray) -> np.ndarray:
-        # Resample whole counties with replacement (block bootstrap), recompute the
-        # policy-weighted mean each replicate.
-        _, inv = np.unique(clu, return_inverse=True)
-        cl_rows = [np.flatnonzero(inv == k) for k in range(inv.max() + 1)]
-        n_cl = len(cl_rows)
-        out = np.empty(n_boot)
-        for b in range(n_boot):
-            pick = rng.integers(0, n_cl, size=n_cl)
-            idx = np.concatenate([cl_rows[k] for k in pick])
-            out[b] = _wmean(v[idx], w[idx])
-        return out
-
-    print(f"\n{'=' * 70}\nH2 -- do coverage outcomes change {OUTCOME_YEARS[0]} -> {OUTCOME_YEARS[1]}? "
-          f"(national, by income tercile)\n{'=' * 70}")
-    print(f"  Income terciles (policy-weighted median HH income): low <= ${lo_cut:,.0f} "
-          f"< medium <= ${hi_cut:,.0f} < high.  Positive outcome = adverse.")
-
-    rows: List[dict[str, Any]] = []
-    for col, label, is_intensive in H2_OUTCOMES:
-        if col not in df.columns:
-            print(f"  {label}: column {col} absent -- skipped.")
-            continue
-        y = df[col].to_numpy(dtype=float)
-        sample = intensive if is_intensive else np.ones(n, dtype=bool)
-        print(f"\n  {label}  [{'intensive-margin' if is_intensive else 'full'} sample]")
-        for grp_label, gmask in groups:
-            sel = sample & gmask & np.isfinite(y) & np.isfinite(w_all)
-            n_sel = int(sel.sum())
-            if n_sel < MIN_H2_GROUP_TRACTS:
-                print(f"    {grp_label:<8}: n={n_sel} too small -- skipped.")
-                continue
-            v, w, clu = y[sel], w_all[sel], clu_all[sel]
-            pt   = _wmean(v, w)
-            boot = _cluster_boot(v, w, clu)
-            ci_lo, ci_hi = np.percentile(boot, [2.5, 97.5])
-            # Floor at the bootstrap resolution 1/n_boot: with n_boot replicates a
-            # tail with zero replicates cannot be distinguished from p=1/n_boot, so
-            # reporting an exact 0.0000 would overstate precision.
-            p_floor = 1.0 / n_boot
-            p_two = float(min(max(2 * min((boot <= 0).mean(), (boot >= 0).mean()), p_floor), 1.0))
-            p_one = float(min(max((boot <= 0).mean(), p_floor), 1.0))   # H1: adverse mean change > 0
-            rows.append({
-                "outcome":        col,
-                "label":          label,
-                "income_group":   grp_label,
-                "sample":         "intensive" if is_intensive else "full",
-                "n_tracts":       n_sel,
-                "n_policies":     int(w.sum()),
-                "pw_mean_change": round(pt, 6),
-                "ci_lo":          round(float(ci_lo), 6),
-                "ci_hi":          round(float(ci_hi), 6),
-                "p_two_sided":    round(p_two, 4),
-                "p_one_sided_adverse": round(p_one, 4),
-                "income_lo_cut":  round(float(lo_cut), 0),
-                "income_hi_cut":  round(float(hi_cut), 0),
-            })
-            star = "***" if p_two < 0.01 else "**" if p_two < 0.05 else "*" if p_two < 0.10 else ""
-            print(f"    {grp_label:<8}: n={n_sel:>6,}  pw-mean={pt:+.4f}  "
-                  f"95%CI=[{ci_lo:+.4f},{ci_hi:+.4f}]  p2={p_two:.4f}{star}")
-
-    return pd.DataFrame(rows)
-
 
 # =============================================================
 # H3 ANALYTICAL CORE

@@ -175,3 +175,45 @@ records that it used to call it. Both now name a function that no longer exists.
 Neither is wrong as history and neither moves a number; both files were out of
 scope for the pass that did the deletion, so the references are recorded rather
 than edited.
+---
+
+## Appended 2026-07-29 — `test_h2_year_change` deleted; H2 now has a live test
+
+**What this report got right, and what a source comment got wrong.** The table
+above lists `test_h2_year_change` as unreferenced anywhere, which was accurate.
+The false claim was in the code: `10_SQ2_threshold.py`'s PROVENANCE comment on
+that function read "superseded by 10b_SQ2_robustness.py", and **no H2 test existed
+in 10b** — verified by search before the work began. The function was not
+superseded; H2 simply had no live test at all. That comment is deleted with the
+function it sat on.
+
+**What changed.** H2 now has a real test, in `10b_SQ2_robustness.h2_year_change`,
+implementing `docs/preregistration_sq2.md` Entry 5 (preregistered first, in
+commit `ae9d7bc`). The "lives in 10b" reading is true as of these commits rather
+than being corrected in a third place. Its output is
+`output/tables/sq2/threshold_h2_year_change.csv`.
+
+**Deleted from `10_SQ2_threshold.py`**, all verified unreferenced by repo-wide
+search first: `test_h2_year_change`, its section banner, and the private
+constants `H2_OUTCOMES`, `N_BOOT_H2` and `MIN_H2_GROUP_TRACTS`. `H2_OUTCOMES` was
+not named in the deletion brief; it is removed because its only consumer was the
+deleted function, and keeping it would have created fresh dead code for this
+report to list.
+
+**KEPT: `THRESHOLD_H2_FILENAME`.** It is listed among this report's unreached
+constants, but it is NOT unreferenced: `11_SQ3_statecomparison.py` and
+`11_SQ3_coastal_inland.py` both name it as a key in their `_FLAZ_OUTPUT_REDIRECTS`
+mapping, applied by `setattr`. Both files are out of scope, so the constant stays.
+
+**TODO(author decision).** `THRESHOLD_H2_FILENAME` names
+`threshold_h2_outcome_change.csv`, a file nothing writes and never wrote — the
+deleted function returned a frame and had no caller to save it. The new H2 table
+uses a different name and directory. Whether to retire the constant and its two
+SQ3 redirect entries, or to repoint them at the new table, is a decision that
+touches two out-of-scope files.
+
+**A dropped feature, recorded rather than lost.** The deleted function also
+reported each year-change by income tercile (low/medium/high). That breakdown is
+**deliberately not carried over**: Entry 5 fixes the confirmatory scope as
+overall-only, and tercile splits of these changes belong to SQ4's territory. If
+the breakdown is wanted back it is a new decision, not a restoration.
