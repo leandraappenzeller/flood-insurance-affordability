@@ -68,3 +68,19 @@ NOT changed.
 | The CDI/DII floor is on the later year only; `10_SQ2_indicators` floors both years, and 778 of the 23,670 remaining tracts are below the floor in the baseline year | `src/10_SQ2_threshold.py`, `MIN_POLICIES_LATER_YEAR` |
 | Nothing gates the imposed-tau variant on CER's own existence result | `src/10b_SQ2_robustness.py`, `run_robustness` |
 | `policy_weighted_quantiles` keeps its unstable-sort tie order because the threshold grid is built on it | `src/10_SQ2_threshold.py` |
+---
+
+## State after the A1/B1 implementation (2026-07-29, commits 237f49e..9b1578d)
+
+The Package B record above is reproduced as it stood at 9b1578d and is superseded in part:
+the CDI/DII floor now applies to BOTH years (preregistration entry 2; sample 23,670 →
+22,892, the 778 baseline-leg tracts removed), `build_threshold_grid` uses
+`core_stats.weighted_quantiles` and `policy_weighted_quantiles` is retired (entry 3;
+measured numerically neutral on this panel in smoke mode), and the smoke regression is
+re-frozen with a change ledger in `tests/test_threshold_h3.py` (freeze commit 9b1578d).
+Of the eight "Open after package B" rows, closed: the 778 baseline-floor row, the
+unstable-sort row, and (partially) the dead-code row. Still open: the imposed-tau gating
+question (reading rule fixed by preregistration entry 4; code unchanged by design) and the
+remaining dead-code decision. All figures smoke-mode, agent-produced (Python 3.14.6), not
+citable. Entry appended by the H2 brief (commit `docs: decisions_sq2 state entry after A1/B1`
+— a commit cannot carry its own hash; it is named by its message).
