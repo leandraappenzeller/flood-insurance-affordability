@@ -1299,3 +1299,136 @@ class TestSmokeRegression:
         for col, expected in _CER_UNCHANGED_BY_ENTRIES_2_AND_3.items():
             assert df.loc["CER", col] == pytest.approx(expected, rel=0, abs=1e-9), \
                 f"CER.{col} moved; entries 2 and 3 must not touch CER"
+
+
+# =============================================================
+# H2 — the preregistered decision rule (preregistration entry 5)
+# -------------------------------------------------------------
+# The verdict branches are unit-tested rather than read off a run, because at the
+# smoke draw count the plus-one p cannot fall below 2/(1+n_boot) and the Holm
+# floor across three outcomes therefore sits above alpha — so no smoke run can
+# ever exercise the "supported" branch. See _print_h2's RESOLUTION FLOOR note.
+# =============================================================
+
+class TestH2VerdictRule:
+    """assign_h2_verdict implements entry 5's three branches and nothing else."""
+
+    @staticmethod
+    def _rob():
+        return _load_robustness_module("_rob_for_h2_verdict")
+
+    def test_significant_and_adverse_is_supported(self) -> None:
+        rob = self._rob()
+        assert rob.assign_h2_verdict(0.01, 0.5, 0.05) == rob.H2_VERDICT_SUPPORTED
+
+    def test_significant_but_favourable_is_contradicted_not_merely_unsupported(self) -> None:
+        # The branch entry 5 singles out: the data speak AGAINST the hypothesis,
+        # which is not the same as failing to speak.
+        rob = self._rob()
+        got = rob.assign_h2_verdict(0.01, -0.5, 0.05)
+        assert got == rob.H2_VERDICT_CONTRADICTED
+        assert got != rob.H2_VERDICT_NOT_SUPPORTED
+
+    def test_not_significant_is_not_supported_in_either_direction(self) -> None:
+        rob = self._rob()
+        assert rob.assign_h2_verdict(0.20, 0.5, 0.05) == rob.H2_VERDICT_NOT_SUPPORTED
+        assert rob.assign_h2_verdict(0.20, -0.5, 0.05) == rob.H2_VERDICT_NOT_SUPPORTED
+
+    def test_alpha_boundary_is_strict_less_than(self) -> None:
+        # p_Holm < alpha, per entry 5; exactly alpha does not clear it.
+        rob = self._rob()
+        assert rob.assign_h2_verdict(0.05, 0.5, 0.05) == rob.H2_VERDICT_NOT_SUPPORTED
+        assert rob.assign_h2_verdict(0.04999, 0.5, 0.05) == rob.H2_VERDICT_SUPPORTED
+
+    def test_zero_or_nonfinite_estimate_is_not_supported(self) -> None:
+        rob = self._rob()
+        assert rob.assign_h2_verdict(0.01, 0.0, 0.05) == rob.H2_VERDICT_NOT_SUPPORTED
+        assert rob.assign_h2_verdict(0.01, float("nan"), 0.05) == rob.H2_VERDICT_NOT_SUPPORTED
+        assert rob.assign_h2_verdict(float("nan"), 0.5, 0.05) == rob.H2_VERDICT_NOT_SUPPORTED
+
+    def test_caveat_sentence_matches_the_preregistration_verbatim(self) -> None:
+        # The sentence is fixed by the author. If 10b and the preregistration ever
+        # disagree, this fails rather than a wrong sentence reaching the thesis.
+        import re
+        rob = self._rob()
+        pre_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                "docs", "preregistration_sq2.md")
+        with open(pre_path, encoding="utf-8") as fh:
+            pre = fh.read()
+        norm = lambda s: re.sub(r"\s+", " ", s).strip()          # noqa: E731
+        quoted = norm(" ".join(l[2:] for l in pre.split("\n") if l.startswith("> ")))
+        assert norm(rob.H2_CAVEAT) in quoted
+        # And it says the thing it exists to say.
+        assert "effect-size column, not the verdict" in rob.H2_CAVEAT
+        assert "Lin, Lucas & Shmueli 2013" in rob.H2_CAVEAT
+
+
+class TestH2Family:
+    """The confirmatory family is exactly CER/CDI/DII; CTU is outside it."""
+
+    @staticmethod
+    def _rob():
+        return _load_robustness_module("_rob_for_h2_family")
+
+    def test_holm_applies_to_exactly_three_outcomes(self) -> None:
+        rob = self._rob()
+        assert rob.H2_FAMILY == ["CER", "CDI", "DII"]
+        assert len(rob.H2_FAMILY) == 3
+
+    def test_ctu_is_descriptive_and_not_in_the_family(self) -> None:
+        rob = self._rob()
+        assert rob.H2_DESCRIPTIVE == ["CTU"]
+        assert "CTU" not in rob.H2_FAMILY
+        assert not set(rob.H2_FAMILY) & set(rob.H2_DESCRIPTIVE)
+
+
+class TestH2OutputSchema:
+    """Schema pin of the H2 table. Its NUMBERS are provisional until the author's
+    own run and are deliberately NOT frozen here."""
+
+    REQUIRED = {
+        "outcome", "role", "n_tracts", "n_counties", "total_weight",
+        "mean_change", "mean_change_pp", "ci_low_pp", "ci_high_pp",
+        "p_two_raw", "p_one_adverse", "p_holm", "verdict", "caveat",
+        "holm_family_size", "alpha", "bootstrap_draws", "seed",
+        "weighting", "weight_variable", "run_mode", "valid_for_inference",
+    }
+
+    def _frame(self):
+        import pandas as pd
+        csv = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                           "output", "tables", "sq2", "threshold_h2_year_change.csv")
+        if not os.path.exists(csv):
+            pytest.skip("H2 table not built (run: python src/10b_SQ2_robustness.py --mode smoke)")
+        return pd.read_csv(csv)
+
+    def test_columns_present(self) -> None:
+        assert self.REQUIRED <= set(self._frame().columns)
+
+    def test_verdicts_are_in_the_allowed_set(self) -> None:
+        rob = _load_robustness_module("_rob_for_h2_schema")
+        allowed = {rob.H2_VERDICT_SUPPORTED, rob.H2_VERDICT_CONTRADICTED,
+                   rob.H2_VERDICT_NOT_SUPPORTED, rob.H2_VERDICT_DESCRIPTIVE}
+        assert set(self._frame()["verdict"]) <= allowed
+
+    def test_confirmatory_rows_carry_holm_and_descriptive_rows_do_not(self) -> None:
+        import numpy as _np
+        df = self._frame()
+        conf = df[df["role"] == "confirmatory"]
+        desc = df[df["role"] == "descriptive"]
+        assert set(conf["outcome"]) == {"CER", "CDI", "DII"}
+        assert _np.isfinite(conf["p_holm"].to_numpy(dtype=float)).all()
+        if len(desc):
+            assert _np.isnan(desc["p_holm"].to_numpy(dtype=float)).all()
+            assert (desc["verdict"] == "descriptive -- no verdict").all()
+
+    def test_caveat_present_on_every_row_and_identical(self) -> None:
+        rob = _load_robustness_module("_rob_for_h2_caveat")
+        df = self._frame()
+        assert df["caveat"].nunique() == 1
+        assert df["caveat"].iloc[0] == rob.H2_CAVEAT
+
+    def test_smoke_rows_are_flagged_not_valid_for_inference(self) -> None:
+        df = self._frame()
+        if (df["run_mode"] == "smoke").all():
+            assert not df["valid_for_inference"].any()
