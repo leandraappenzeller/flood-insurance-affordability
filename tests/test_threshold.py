@@ -394,6 +394,60 @@ class TestSwitchingRestrictionWald:
                           "level_jump_supported", "beta_diff", "weak_identification_hard"]
 
 
+class TestEmptyControlDesign:
+    """
+    The no_controls robustness variant (10b) passes X with zero columns. Nothing
+    in the estimator needed changing for that -- these tests are what says so,
+    and they pin the SPEC DEGENERACY the variant's spec label records.
+    """
+
+    @staticmethod
+    def _data(n=400, seed=3):
+        rng = np.random.default_rng(seed)
+        q = rng.uniform(0.001, 0.03, n)
+        d = (q <= 0.012).astype(float)
+        y = d * (0.3 * q) + (1 - d) * (4.0 * q) + rng.normal(0, 0.002, n)
+        cids = np.array([f"c{i % 25:02d}" for i in range(n)])
+        return y, q, np.empty((n, 0)), np.ones(n), cids
+
+    def test_switching_intercept_and_fully_switching_coincide(self):
+        # With no controls there is nothing left to switch beyond the intercept
+        # and the FIAR slope, so the two specs are the SAME model. This is why
+        # 10b records the variant's spec as "n/a (no controls to restrict)"
+        # instead of naming one of them.
+        _y, q, X, _w, _c = self._data()
+        Z_si, nm_si = tr._design_matrix(q, X, 0.012, "switching_intercept")
+        Z_fs, nm_fs = tr._design_matrix(q, X, 0.012, "fully_switching")
+        assert nm_si == nm_fs == ["alpha1", "alpha2", "beta1", "beta2"]
+        assert np.array_equal(Z_si, Z_fs)
+
+    def test_estimator_chain_accepts_zero_columns(self):
+        y, q, X, w, c = self._data()
+        assert X.shape[1] == 0 and X.size == 0
+        assert tr._null_design(q, X).shape == (len(y), 2)
+        assert np.isfinite(tr.fit_null_model(y, q, X, w)["sse"])
+        grid = tr.build_threshold_grid(q, w, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS,
+                                       tr.MIN_REGIME_FRAC)
+        assert len(grid) > 0
+        tau, sse_seq, fit = tr.estimate_threshold(y, q, X, w, grid, "switching_intercept")
+        assert np.isfinite(tau) and len(sse_seq) == len(grid)
+        vcov, n_cl = tr.cluster_robust_vcov(fit["Z"], fit["resid"], w, c)
+        assert vcov.shape == (4, 4) and n_cl == 25
+        assert np.isfinite(tr.slope_inference(fit, vcov, tau, "switching_intercept")["beta_diff"])
+        boot = tr.bootstrap_threshold_and_slope(
+            y, q, X, w, c, "switching_intercept", tr.TRIM_FRACTION,
+            tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS, 10, 42)
+        assert boot["n_valid"] > 0
+
+    def test_wald_on_the_restrictions_is_undefined_without_controls(self):
+        # There are no control restrictions to test, so the diagnostic reports
+        # nothing rather than a statistic on zero restrictions.
+        y, q, X, w, c = self._data()
+        out = tr.switching_restriction_wald(y, q, X, w, c, 0.012)
+        assert out["switching_restriction_df"] == 0
+        assert not np.isfinite(out["switching_restriction_wald_conditional"])
+
+
 class TestChi2SurvivalFunction:
     """chi2_sf() replaces scipy.stats.chi2.sf, which this project does not have."""
 

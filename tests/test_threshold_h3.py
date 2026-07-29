@@ -852,6 +852,51 @@ class TestOutcomeBaseFilters:
         assert tr._assert_cer_denominator_agrees(df, 2023) is None
         assert tr.CER_DENOMINATOR_TOLERANCE == 0
 
+    def test_no_controls_tau_comparison(self):
+        # 10b's location check: the two containment questions are asymmetric and
+        # neither implies the other, and the columns exist ONLY on no_controls
+        # rows so they cannot be read as a general variant-vs-primary table.
+        import importlib.util
+        import os as _os
+        _p = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))),
+                           "src", "10b_SQ2_robustness.py")
+        _s = importlib.util.spec_from_file_location("_rob_for_test", _p)
+        rob = importlib.util.module_from_spec(_s)
+        _s.loader.exec_module(rob)
+
+        rows = [
+            # primary: tau 0.010, a NARROW CI that excludes the variant's tau
+            dict(variant="primary", reported_outcome="CER", tau_hat=0.010,
+                 tau_ci_low_cluster=0.0099, tau_ci_high_cluster=0.0101),
+            # no_controls: tau 0.012, a WIDE CI that swallows the primary's tau
+            dict(variant=rob.NO_CONTROLS_VARIANT, reported_outcome="CER", tau_hat=0.012,
+                 tau_ci_low_cluster=0.008, tau_ci_high_cluster=0.020),
+            dict(variant="unweighted", reported_outcome="CER", tau_hat=0.030,
+                 tau_ci_low_cluster=0.02, tau_ci_high_cluster=0.04),
+        ]
+        rob._add_no_controls_tau_comparison(rows)
+        nc = rows[1]
+        assert nc["tau_hat_diff_vs_primary"] == pytest.approx(0.002)
+        assert nc["tau_hat_reldiff_vs_primary"] == pytest.approx(0.2)
+        assert nc["primary_tau_in_variant_ci"] == "yes"   # wide interval swallows it
+        assert nc["variant_tau_in_primary_ci"] == "no"    # narrow interval rejects it
+        for other in (rows[0], rows[2]):
+            assert np.isnan(other["tau_hat_diff_vs_primary"])
+            assert other["primary_tau_in_variant_ci"] == ""
+            assert other["variant_tau_in_primary_ci"] == ""
+
+    def test_no_controls_spec_label_names_no_specification(self):
+        import importlib.util
+        import os as _os
+        _p = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))),
+                           "src", "10b_SQ2_robustness.py")
+        _s = importlib.util.spec_from_file_location("_rob_for_test2", _p)
+        rob = importlib.util.module_from_spec(_s)
+        _s.loader.exec_module(rob)
+        for spec in ("switching_intercept", "fully_switching", "common_intercept"):
+            assert spec not in rob.NO_CONTROLS_SPEC_LABEL
+        assert "no controls" in rob.NO_CONTROLS_SPEC_LABEL
+
     def test_primary_and_battery_see_the_same_rows(self):
         # The battery calls the same function with the same frame, so the two
         # samples are equal by construction rather than by two matching literals.
