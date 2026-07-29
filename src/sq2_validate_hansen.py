@@ -61,8 +61,8 @@ OUTPUT
 Run: `python src/sq2_validate_hansen.py --mode smoke`   (n_boot = 200, fast)
      `python src/sq2_validate_hansen.py --mode final`   (n_boot = 1000, declared)
 
-NOTHING HERE IS CITABLE. It runs in an agent environment; the citable table is
-produced later by the author under Python 3.12.13, as every other artefact is.
+Citability follows docs/decisions_sq1.md D9: only runs from the author's own environment
+are citable; the manifest records who produced this table.
 """
 
 from __future__ import annotations
@@ -401,7 +401,8 @@ def run(mode: str) -> tuple[pd.DataFrame, dict[str, Any]]:
         "environment": core_io.environment_info(),
         "runtime_seconds": runtime,
         "note": ("Targets are as reported (author-confirmed); the paper is deliberately not "
-                 "held in this repository. Agent-produced and NOT citable."),
+                 "held in this repository. Citability is governed by docs/decisions_sq1.md "
+                 "D9; the producing environment and git state are recorded in this manifest."),
     }
     return frame, manifest
 
@@ -427,7 +428,8 @@ def main(mode: str = "smoke") -> None:
     print(f"Saved {OUT_CSV} ({len(frame)} rows) to {os.path.relpath(csv_path, BASE_DIR)}")
     print(f"Saved {OUT_MANIFEST}")
     print(f"Runtime {manifest['runtime_seconds']:.1f}s. "
-          f"NOT valid for inference (agent environment, mode={manifest['config']['mode']}).")
+          f"Environment and git state recorded in the manifest; citability per "
+          f"docs/decisions_sq1.md D9 (mode={manifest['config']['mode']}).")
 
 
 if __name__ == "__main__":
