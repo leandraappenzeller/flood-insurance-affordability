@@ -81,6 +81,23 @@ OUT_MANIFEST: str = os.path.join("output", "tables", "sq2",
 ALLOW_DIRTY: bool = False
 FORCE_STALE: bool = False
 
+# The boolean weak-identification flags 10_SQ2_threshold.compute_weak_id_flags()
+# returns, in the order they are written to threshold_h3_robustness.csv. Listed
+# here (rather than read off a returned dict) so a variant whose ESTIMATION
+# FAILED still emits every column, and the CSV has one fixed schema.
+WEAK_ID_BOOL_COLUMNS: tuple[str, ...] = (
+    "weak_identification_flag",
+    "weak_identification_hard",
+    "threshold_at_grid_boundary",
+    "objective_profile_flat",
+    "insufficient_common_support",
+    "confidence_interval_wide",
+    "bootstrap_threshold_multimodal",
+    "too_few_counties_below",
+    "too_few_counties_above",
+    "excessive_bootstrap_failures",
+)
+
 
 def _build_panel(tr, proc_dir: str, nfip_path: str) -> pd.DataFrame:
     """Steps A-C exactly as 10_SQ2_threshold.main() builds them, once."""
@@ -124,6 +141,8 @@ def _variant_estimate(
     out: dict[str, Any] = {"outcome": outcome_col, "n_tracts": len(y),
                            "n_counties": int(len(np.unique(c)))}
     try:
+        grid = None
+        sse_seq = None
         if fixed_tau is not None:
             tau_hat = float(fixed_tau)
             fit = tr.fit_regime_wls(y, q, X, w, tau_hat, spec)
@@ -134,12 +153,33 @@ def _variant_estimate(
             grid = tr.build_threshold_grid(q, w, trim, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
             if len(grid) == 0:
                 raise tr.ThresholdSampleTooThin(f"empty grid for {outcome_col}")
-            tau_hat, _, fit = tr.estimate_threshold(y, q, X, w, grid, spec)
+            tau_hat, sse_seq, fit = tr.estimate_threshold(y, q, X, w, grid, spec)
             existence_p_raw = tr.existence_test(y, q, X, w, grid, spec, c, n_boot, seed)["p_robust_cluster"]
             boot = tr.bootstrap_threshold_and_slope(
                 y, q, X, w, c, spec, trim, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS, n_boot, seed)
         vcov, _ = tr.cluster_robust_vcov(fit["Z"], fit["resid"], w, c)
         cond = tr.slope_inference(fit, vcov, tau_hat, spec)
+
+        # --- weak-identification diagnostics (Task 4) -------------------------
+        # The battery hardcoded weak_identification_hard=False, so a variant
+        # could report "H3 supported" on a threshold sitting at the grid
+        # boundary or on a flat objective profile -- and the resulting
+        # verdict_changed_vs_primary flag was then an artefact of the check the
+        # primary runs and the battery did not. Same function, same inputs.
+        # Costs one extra fit_null_model per (variant, outcome); no new
+        # bootstrap and no new rng draw.
+        below = q <= tau_hat
+        taus_b = boot["taus"]
+        modal_share = (float(np.unique(taus_b, return_counts=True)[1].max() / len(taus_b))
+                       if len(taus_b) > 0 else float("nan"))
+        weak = tr.compute_weak_id_flags(
+            tau_hat, grid, sse_seq,
+            tr.fit_null_model(y, q, X, w)["sse"] if sse_seq is not None else None,
+            boot["tau_ci_lo"], boot["tau_ci_hi"],
+            int(below.sum()), int((~below).sum()),
+            int(len(np.unique(c[below]))), int(len(np.unique(c[~below]))),
+            boot["n_valid"], boot["n_requested"], tau_boot_modal_share=modal_share)
+
         out.update({
             "estimation_ok": True, "tau_hat": tau_hat,
             "existence_p_raw": existence_p_raw,
@@ -150,6 +190,8 @@ def _variant_estimate(
             "slope_change_p_raw_two_sided": boot["beta_diff_p_two_sided"],
             "slope_change_p_one_sided_conditional": cond["p_one_sided"],
             "imposed_tau": fixed_tau is not None,
+            "bootstrap_draws_valid": boot["n_valid"],
+            **weak,
         })
     except (np.linalg.LinAlgError, tr.ThresholdSampleTooThin) as exc:
         out.update({"estimation_ok": False, "estimation_error": f"{type(exc).__name__}: {exc}",
@@ -158,47 +200,105 @@ def _variant_estimate(
                     "beta_difference": float("nan"), "beta_difference_ci_low": float("nan"),
                     "beta_difference_ci_high": float("nan"),
                     "slope_change_p_raw_two_sided": float("nan"),
-                    "slope_change_p_one_sided_conditional": float("nan"), "imposed_tau": False})
+                    "slope_change_p_one_sided_conditional": float("nan"),
+                    # imposed_tau records what was ASKED for, not whether it
+                    # worked: a failed imposed-tau outcome that claimed
+                    # imposed_tau=False would be handed an existence p from the
+                    # own-threshold family it never joined.
+                    "imposed_tau": fixed_tau is not None,
+                    "bootstrap_draws_valid": 0,
+                    **{k: (True if k in ("weak_identification_flag", "weak_identification_hard")
+                           else False) for k in WEAK_ID_BOOL_COLUMNS},
+                    "weak_identification_reason": f"estimation failed ({type(exc).__name__})"})
     return out
+
+
+def _threshold_is_supported(r: dict[str, Any]) -> bool:
+    """True only when the outcome's threshold support is a TESTED True.
+
+    threshold_supported can also be float("nan") -- an imposed-tau outcome whose
+    premise (CER's own existence test) is unavailable. `if nan:` is TRUE in
+    Python, so every consumer of that field has to ask this question explicitly
+    rather than test the value for truth.
+    """
+    return r.get("threshold_supported") is True
+
+
+def _threshold_support_is_determined(r: dict[str, Any]) -> bool:
+    """False when threshold support could not be established either way."""
+    return isinstance(r.get("threshold_supported"), bool)
 
 
 def _finalize_variant(tr, variant: str, per_outcome: dict[str, dict[str, Any]]) -> List[dict[str, Any]]:
     """Apply the two Holm families within a variant and assign each verdict,
     exactly as run_h3_analysis() does for the primary."""
-    # Family 1: existence (skip imposed-tau outcomes, which have no own existence test)
+    # --- Family 1: existence, over the outcomes that ran their OWN test -------
     exist_p = {o: r["existence_p_raw"] for o, r in per_outcome.items()
-               if r["estimation_ok"] and np.isfinite(r["existence_p_raw"])}
+               if r["estimation_ok"] and np.isfinite(r["existence_p_raw"])
+               and not r.get("imposed_tau")}
     exist_holm = tr.holm_correction(exist_p) if exist_p else {}
     for o, r in per_outcome.items():
-        # An imposed-tau outcome inherits "threshold supported" from whether CER's
-        # own threshold was supported (the imposition premise); recorded upstream.
+        r["threshold_support_inherited_from"] = ""
+        r["inherited_existence_p_holm"] = float("nan")
         if r.get("imposed_tau"):
-            r["existence_p_holm"] = float("nan")
-            r["threshold_supported"] = r.get("threshold_supported", True)
-        else:
-            r["existence_p_holm"] = exist_holm.get(o, float("nan"))
-            r["threshold_supported"] = bool(r["estimation_ok"]
-                                            and np.isfinite(r["existence_p_holm"])
-                                            and r["existence_p_holm"] < tr.H3_ALPHA)
-    # Family 2: slope, over outcomes with a supported threshold
+            continue                       # settled below, from CER's own result
+        r["existence_p_holm"] = exist_holm.get(o, float("nan"))
+        r["threshold_supported"] = bool(r["estimation_ok"]
+                                        and np.isfinite(r["existence_p_holm"])
+                                        and r["existence_p_holm"] < tr.H3_ALPHA)
+
+    # --- imposed-tau outcomes INHERIT CER's own tested result (Task 5) --------
+    # This used to read `r.get("threshold_supported", True)`: if the key was
+    # absent for any reason the threshold counted as supported with nothing
+    # having been tested, and the whole slope family was then built on it. The
+    # premise is now a real value read from CER's own row, or NaN -- never a
+    # default. NaN drives the verdict to the "cannot be determined" branch
+    # below, not to a substantive verdict.
+    cer = per_outcome.get("CER")
+    if cer is not None and not cer.get("imposed_tau") and _threshold_support_is_determined(cer):
+        inherited: Any = bool(cer["threshold_supported"])
+        inherited_p = cer.get("existence_p_holm", float("nan"))
+    else:
+        inherited, inherited_p = float("nan"), float("nan")
+    for o, r in per_outcome.items():
+        if not r.get("imposed_tau"):
+            continue
+        r["existence_p_holm"] = float("nan")     # it ran no existence test of its own
+        r["threshold_supported"] = inherited
+        r["threshold_support_inherited_from"] = "CER"
+        r["inherited_existence_p_holm"] = inherited_p
+
+    # --- Family 2: slope, over outcomes with a supported threshold -----------
     slope_p = {o: r["slope_change_p_raw_two_sided"] for o, r in per_outcome.items()
-               if r["threshold_supported"]}
+               if _threshold_is_supported(r)}
     slope_holm = tr.holm_correction(slope_p) if slope_p else {}
     rows: List[dict[str, Any]] = []
     for o, r in per_outcome.items():
         r["slope_change_p_holm_two_sided"] = slope_holm.get(o, float("nan"))
-        r["slope_change_supported"] = bool(r["threshold_supported"]
+        r["slope_change_supported"] = bool(_threshold_is_supported(r)
                                            and np.isfinite(r["slope_change_p_holm_two_sided"])
                                            and r["slope_change_p_holm_two_sided"] < tr.H3_ALPHA)
         r["shape_label"] = (tr.classify_slope_shape(r["beta_below"], r["beta_above"],
                                                     r["slope_change_p_holm_two_sided"])
                             if r["estimation_ok"] else "estimation failed")
-        # level_jump_supported=False: the robustness battery does not run the
-        # level-jump family (Task 1); pass False so the verdict logic matches the
-        # primary's slope-only branch. (assign_h3_verdict gained this 4th arg.)
+        # assign_h3_verdict is 10_SQ2_threshold's, unchanged, with the SAME six
+        # branches the primary uses:
+        #   arg 1 estimation_ok -- also False when threshold support could not be
+        #         determined at all, so that case lands in the "cannot be
+        #         determined" branch rather than in a substantive verdict;
+        #   arg 4 level_jump_supported=False -- the battery does not run the
+        #         level-jump family (Family 3), so no outcome here can reach the
+        #         level-shift-only branch;
+        #   arg 6 weak_identification_hard -- computed per variant since Task 4;
+        #         it used to be hardcoded False, which let a variant report H3
+        #         supported on a badly identified threshold.
         r["verdict"] = tr.assign_h3_verdict(
-            r["estimation_ok"], r["threshold_supported"], r["slope_change_supported"],
-            False, r["beta_difference"], False)
+            bool(r["estimation_ok"]) and _threshold_support_is_determined(r),
+            _threshold_is_supported(r),
+            r["slope_change_supported"],
+            False,
+            r["beta_difference"],
+            bool(r.get("weak_identification_hard", False)))
         rows.append({"variant": variant, **r})
     return rows
 
@@ -236,17 +336,31 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
         r_cer["reported_outcome"] = "CER"
         per_outcome["CER"] = r_cer
         cer_tau = r_cer.get("tau_hat", float("nan"))
-        cer_supported = bool(r_cer.get("estimation_ok") and np.isfinite(r_cer.get("existence_p_raw", float("nan"))))
         for rep in ("CDI", "DII"):
             fixed = cer_tau if use_imposed and np.isfinite(cer_tau) else None
             r = _variant_estimate(tr, df, omap[rep], q_col, spec, weighting, trim, n_boot, seed,
                                   fixed_tau=fixed)
             r["reported_outcome"] = rep
-            if use_imposed:
-                r["threshold_supported"] = cer_supported  # imposition premise = CER's own threshold
+            # threshold_supported is NOT pre-set here any more. It is settled in
+            # _finalize_variant from CER's own Holm-adjusted existence result,
+            # after that result exists -- the imposition premise is a value, not
+            # a default (Task 5).
             per_outcome[rep] = r
         rows = _finalize_variant(tr, label, {"CER": per_outcome["CER"],
                                              "CDI": per_outcome["CDI"], "DII": per_outcome["DII"]})
+        # TODO(author decision): imposing CER's tau on CDI/DII when CER's OWN
+        # existence test did not reject is a questionable premise, and the case
+        # CAN arise -- nothing gates the imposition on CER's existence result;
+        # `fixed` above is set from tau_hat whenever it is finite. What the code
+        # does now: CDI/DII inherit that unsupported premise and land on
+        # "Threshold existence not supported", so the row is reported rather
+        # than silently treated as a substantive H3 result. No new behaviour is
+        # added for it here.
+        if use_imposed and not _threshold_is_supported(per_outcome["CER"]):
+            print(f"      NOTE [{label}]: CER's own threshold is NOT supported "
+                  f"(existence p_Holm={per_outcome['CER'].get('existence_p_holm', float('nan')):.4f}), "
+                  f"yet its tau is still imposed on CDI/DII. The two inherit the "
+                  f"unsupported premise -- see the TODO in run_robustness().")
         all_rows.extend(rows)
         verdict_by_variant[label] = {row["reported_outcome"]: row["verdict"] for row in rows}
 
@@ -263,6 +377,12 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
         "tau_hat": r["tau_hat"], "tau_hat_pct": tr.fiar_ratio_to_pct(r["tau_hat"]),
         "existence_p_raw": r["existence_p_raw"], "existence_p_holm": r.get("existence_p_holm", float("nan")),
         "threshold_supported": r.get("threshold_supported", False),
+        # Where an outcome's threshold support came from, and the p-value behind
+        # it. Blank for an outcome that ran its own existence test; "CER" for an
+        # imposed-tau outcome, whose support is INHERITED -- so a reader can see
+        # the premise instead of inferring it from a NaN existence_p_holm.
+        "threshold_support_inherited_from": r.get("threshold_support_inherited_from", ""),
+        "inherited_existence_p_holm": r.get("inherited_existence_p_holm", float("nan")),
         "beta_below": r["beta_below"], "beta_above": r["beta_above"],
         "beta_difference": r["beta_difference"],
         "beta_difference_ci_low": r["beta_difference_ci_low"],
@@ -274,6 +394,12 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
         "shape_label": r["shape_label"], "verdict": r["verdict"],
         "primary_verdict": r["primary_verdict"],
         "verdict_changed_vs_primary": r["verdict_changed_vs_primary"],
+        # Weak identification (Task 4): the reason a variant was downgraded to
+        # "Threshold estimate weakly identified" has to be readable off the row,
+        # not re-derived. weak_identification_reason names every flag that fired.
+        "weak_identification_reason": r.get("weak_identification_reason", ""),
+        "bootstrap_draws_valid": r.get("bootstrap_draws_valid", 0),
+        **{k: bool(r.get(k, False)) for k in WEAK_ID_BOOL_COLUMNS},
     } for r in all_rows])
     return frame
 
@@ -281,14 +407,23 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
 def _print_robustness(frame: pd.DataFrame) -> None:
     print(f"\n{'=' * 78}\nSQ2 / H3 ROBUSTNESS -- does the substantive verdict change?\n{'=' * 78}")
     print(f"\n  {'Variant':<18} {'Outcome':<6} {'tau%':>6} {'exist pHolm':>12} "
-          f"{'slope pHolm':>12} {'changed?':>9}  Verdict")
-    print("  " + "-" * 96)
+          f"{'slope pHolm':>12} {'weak?':>6} {'changed?':>9}  Verdict")
+    print("  " + "-" * 103)
     for _, r in frame.iterrows():
         changed = "CHANGED" if r["verdict_changed_vs_primary"] else ""
         tau = f"{r['tau_hat_pct']:.2f}" if np.isfinite(r["tau_hat_pct"]) else " n/a"
         eph = f"{r['existence_p_holm']:.4f}" if np.isfinite(r["existence_p_holm"]) else "  n/a"
         sph = f"{r['slope_change_p_holm_two_sided']:.4f}" if np.isfinite(r["slope_change_p_holm_two_sided"]) else "  n/a"
-        print(f"  {r['variant']:<18} {r['outcome']:<6} {tau:>6} {eph:>12} {sph:>12} {changed:>9}  {r['verdict']}")
+        weak = "HARD" if r["weak_identification_hard"] else ("soft" if r["weak_identification_flag"] else "")
+        inherit = "  (threshold support inherited from CER)" if r["threshold_support_inherited_from"] else ""
+        print(f"  {r['variant']:<18} {r['outcome']:<6} {tau:>6} {eph:>12} {sph:>12} {weak:>6} {changed:>9}  "
+              f"{r['verdict']}{inherit}")
+    weak_rows = frame[frame["weak_identification_hard"]]
+    if len(weak_rows):
+        print(f"\n  {len(weak_rows)} (variant, outcome) cell(s) downgraded by a HARD "
+              f"weak-identification flag (Task 4 -- the battery used to skip this check):")
+        for _, r in weak_rows.iterrows():
+            print(f"     - {r['variant']}/{r['outcome']}: {r['weak_identification_reason']}")
     n_changed = int(frame["verdict_changed_vs_primary"].sum())
     print(f"\n  {n_changed} of {len(frame) - 3} non-primary (variant, outcome) cells change verdict vs the primary.")
     if n_changed == 0:
