@@ -134,3 +134,44 @@ criterion.
 
 The choice is about what the thesis wants to be able to show, so it is not one
 this pass should make.
+
+---
+
+## Appended 2026-07-29 — one function retired after its measurement was taken
+
+Not part of the unreached set above, and not blocked: `policy_weighted_quantiles`
+was **reachable and used** when this report was written. It is recorded here so
+the deletion is traceable from the repository alone.
+
+**What went.** `policy_weighted_quantiles`, the project's last unstable-sort
+weighted-quantile implementation, together with the read-only diagnostic built to
+measure what its tie order was worth (`_grid_pieces`, `_tie_stats`,
+`weighted_quantile_implementation_diagnostic`, `_print_quantile_impl`) and their
+test class. `build_threshold_grid` and the `_income_tercile_masks` fallback now
+call `core_stats.weighted_quantiles`, so the module has one quantile engine.
+
+**Why it is not a loss of evidence.** The diagnostic existed to answer one
+question, and it answered it before being removed. On the real baseline panel,
+ties in q are present (98 / 95 / 95 tied values across CER / CDI / DII, largest
+group 14) and the candidate grids the two implementations produce differ by 4 / 2
+/ 2 of 300 points — **and tau_hat is identical under both for all three
+outcomes.** The trim bounds were identical too, so the difference came from the
+`> GRID_MAX_POINTS` fallback grid, not from the trim. Its output CSV
+(`output/tables/sq2/diagnostics/sq2_weighted_quantile_implementations.csv`)
+remains on disk, uncommitted and provisional like every smoke artefact.
+
+**Why it was removed rather than kept.** After the substitution the diagnostic's
+"old implementation" side no longer exists in the module, so `_grid_pieces` would
+be a copy of nothing and the comparison would compare a function against itself.
+A diagnostic that cannot fail is worse than no diagnostic.
+
+The decision is preregistered: `docs/preregistration_sq2.md` §3, committed at
+`6dcec9d` before the run that implemented it.
+
+**TODO(author decision).** `10_SQ2_indicators._weighted_quantiles`' docstring
+names `10_SQ2_threshold.policy_weighted_quantiles` when contrasting the fraction
+and percent conventions, and `core_stats.national_income_tercile_cuts`' docstring
+records that it used to call it. Both now name a function that no longer exists.
+Neither is wrong as history and neither moves a number; both files were out of
+scope for the pass that did the deletion, so the references are recorded rather
+than edited.
