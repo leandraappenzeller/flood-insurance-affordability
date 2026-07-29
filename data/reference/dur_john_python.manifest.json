@@ -51,19 +51,14 @@
     "matches_published_n": true
   },
   "git": {
-    "commit": "3300e562eea1059031ddc86efff9e624568577d6",
+    "commit": "b69df63825b231fc64b90fe7955eb394ce49ba47",
     "branch": "h3-threshold-leveljump",
-    "working_tree_dirty": true,
-    "dirty_entries": [
-      "M docs/10_dead_code_report.md",
-      " M src/09_SQ1_national.py",
-      " M src/13_figures.py",
-      "?? src/sq2_build_durlauf_johnson.py"
-    ],
-    "untracked_artefacts_ignored": 2
+    "working_tree_dirty": false,
+    "dirty_entries": [],
+    "untracked_artefacts_ignored": 1
   },
   "environment": {
-    "python_version": "3.14.6",
+    "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
     "packages": {
       "numpy": "2.5.0",
