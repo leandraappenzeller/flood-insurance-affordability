@@ -20,6 +20,15 @@ OUTPUT: data/processed/threshold_h3_summary.csv       (one thesis-ready row per
             outcome / fitted + regime coefficients -- feeds 13_figures.py)
         data/processed/threshold_h3_bootstrap_{CER,CDI,DII}.parquet  (per-draw
             tau / beta_diff / level_jump distribution -- feeds 13_figures.py)
+        data/processed/threshold_h3_lr_profile_{CER,CDI,DII}.parquet  (Hansen's
+            concentrated objective over the trimmed grid: SSE(gamma), LR_n and
+            the het-robust LR*_n, with tau_hat / the LR and cluster intervals /
+            c=7.35 carried alongside -- READOUT ONLY, selects nothing and enters
+            no verdict; feeds 13_figures.py's LR-profile figure)
+        data/processed/threshold_h3_hbs.csv           (Step E: per-tract
+            HBS(tau_hat) at CER's threshold on CER's estimation sample, with the
+            income-tercile label -- a translation of the estimate, not an
+            estimate; feeds 13_figures.py's burden-share figure)
         data/processed/threshold_h3_manifest.json      (reproducibility manifest)
     Smoke mode (--mode smoke) writes the same names under data/processed/smoke/
     and flags them NOT valid for inference; final mode (--mode final) writes the
@@ -2469,6 +2478,96 @@ def hbs_by_income_tercile(
     return pd.DataFrame(rows), labels, lo_cut, hi_cut
 
 
+def build_hbs_table(
+    df: pd.DataFrame, results: dict[str, dict[str, Any]], q_col: str, premium_col: str,
+) -> Optional[Tuple[pd.DataFrame, pd.DataFrame]]:
+    """
+    Step E for the primary run: HBS(tau_hat) per tract, at CER's OWN estimated
+    threshold, on CER's OWN estimation sample.
+
+    CER is the threshold this translation is about. It is the extensive margin --
+    whether a household keeps a policy at all -- so "how many households face a
+    premium at or above tau_hat times their income" is the question its tau
+    answers. CDI/DII condition on survival and have their own (different) breaks;
+    translating one outcome's tau through another outcome's sample would describe
+    neither.
+
+    The sample comes from prepare_outcome_sample(), NOT from a second filter
+    written here, so the households counted are exactly the ones the threshold was
+    estimated on. *premium_col* is FIAR_DEFINITION_COLS's partner of *q_col* --
+    compute_hbs()'s Y* = premium / tau_hat is only meaningful when the premium
+    definition matches the FIAR definition tau_hat came from.
+
+    This is a TRANSLATION of an estimate, not an estimate: it re-runs no
+    regression, re-searches no threshold, and enters no verdict.
+
+    Returns (per-tract frame, income-tercile summary), or None when CER did not
+    estimate.
+    """
+    cer = results.get("CER")
+    if cer is None or not cer.get("estimation_ok"):
+        return None
+    tau_hat = float(cer["tau_hat"])
+    if not np.isfinite(tau_hat) or tau_hat <= 0:
+        return None
+
+    sub, _ = prepare_outcome_sample(df, "CER", q_col)
+    sub = sub.reset_index(drop=True)
+    needed = [premium_col, "hh_total", "median_hh_income", "fips11", "propertyState"] + list(B19001_COLS)
+    missing = [col for col in needed if col not in sub.columns]
+    if missing:
+        raise KeyError(
+            f"build_hbs_table(): the Step A-C panel is missing {missing} -- HBS is a "
+            f"B19001 household-bracket statistic and cannot be computed without them. "
+            f"They come from fiar_tract_{BASELINE_YEAR}; check that Steps B/C did not "
+            f"drop them.")
+
+    hbs = compute_hbs(sub, tau_hat, premium_col).reset_index(drop=True)
+    inc = sub["median_hh_income"].to_numpy(dtype=float)
+    wt = sub["weight"].to_numpy(dtype=float)
+    tercile_summary, labels, lo_cut, hi_cut = hbs_by_income_tercile(
+        hbs["HBS"].to_numpy(dtype=float), inc, wt)
+
+    hbs = hbs.assign(
+        income_tercile=labels,
+        median_hh_income=inc,
+        weight=wt,
+        fiar=sub[q_col].to_numpy(dtype=float),
+        outcome="CER",
+        tau_hat=tau_hat,
+        premium_column=premium_col,
+        fiar_definition="CBO",
+        income_tercile_lo_cut=lo_cut,
+        income_tercile_hi_cut=hi_cut,
+    )
+    tercile_summary = tercile_summary.assign(outcome="CER", tau_hat=tau_hat,
+                                             fiar_definition="CBO")
+    return hbs, tercile_summary
+
+
+def print_hbs_report(hbs: pd.DataFrame, tercile_summary: pd.DataFrame) -> None:
+    """Step E console block. Reporting only -- reads what build_hbs_table() computed."""
+    tau = float(hbs["tau_hat"].iloc[0])
+    overall_uw = float(hbs["HBS"].mean())
+    wv = hbs["weight"].to_numpy(dtype=float)
+    hv = hbs["HBS"].to_numpy(dtype=float)
+    ok = np.isfinite(hv) & np.isfinite(wv)
+    overall_pw = float(np.sum(hv[ok] * wv[ok]) / np.sum(wv[ok])) if ok.any() and wv[ok].sum() > 0 else float("nan")
+    print(f"\nStep E -- household burden share at CER's threshold "
+          f"(tau_hat = {fiar_ratio_to_pct(tau):.2f}% of income)")
+    print(f"   Y* = {hbs['premium_column'].iloc[0]} / tau_hat: the income below which a "
+          f"household's premium reaches tau_hat.")
+    print(f"   HBS over {len(hbs):,} tracts: tract-mean {overall_uw:.3f}, "
+          f"policy-weighted {overall_pw:.3f}")
+    print(f"   {'tercile':<8} {'n_tracts':>9} {'HBS (tract-mean)':>18} {'HBS (policy-wt)':>17}")
+    for _, r in tercile_summary.iterrows():
+        print(f"   {r['income_tercile']:<8} {int(r['n_tracts']):>9,} "
+              f"{r['hbs_mean']:>18.3f} {r['hbs_mean_pw']:>17.3f}")
+    print("   (Conditional means by NEIGHBOURHOOD income tercile -- these do NOT sum to "
+          "the overall HBS; the additive split is HBS_low/mid/high, which partitions the "
+          "burdened households by their OWN B19001 bracket.)")
+
+
 # =============================================================
 # STEP F — robustness / extensions (Section 6 of the brief)
 # =============================================================
@@ -3042,6 +3141,18 @@ THRESHOLD_H3_PANEL_TMPL = "threshold_h3_panel_{outcome}.parquet"
 # Per-draw bootstrap distribution (Task 2.1) -- one row per valid draw, feeds
 # 13_figures.py's bootstrap-distribution panel. Named h3 from the outset (new file).
 THRESHOLD_H3_BOOTSTRAP_TMPL = "threshold_h3_bootstrap_{outcome}.parquet"
+# Hansen (2000) concentrated objective over the SAME trimmed grid the argmin was
+# taken on: SSE(gamma), LR_n(gamma) and the heteroskedasticity-robust LR*_n(gamma).
+# READOUT ONLY -- every quantity in it is already computed inside
+# estimate_outcome_h3(); nothing here selects tau_hat and nothing here enters a
+# verdict. It exists because "how sharply is tau identified?" is a question the
+# summary row's single CI cannot answer, and 13_figures.py's LR-profile figure
+# had no input. NOTE the interval read off this curve is Hansen's LR inversion,
+# which assumes INDEPENDENCE; the project's primary tau interval remains the
+# county-block bootstrap (tau_ci_low/high_cluster).
+THRESHOLD_H3_LR_PROFILE_TMPL = "threshold_h3_lr_profile_{outcome}.parquet"
+# Step E: household-level translation of the CER threshold (per-tract HBS(tau_hat)).
+THRESHOLD_H3_HBS_FILENAME = "threshold_h3_hbs.csv"
 
 SMOKE_N_BOOT: int = 100      # smoke mode: enough to wire/validate, NOT valid for inference
 FINAL_N_BOOT: int = 2000     # final mode: thesis-grade bootstrap draws
@@ -3163,9 +3274,11 @@ def estimate_outcome_h3(
       Step 3  slope      -> two-sided Delta-beta test that re-searches tau per draw
     plus the conditional (as-if-tau-known) slope test as a technical value, the
     weak-identification diagnostics, and everything build_h3_summary() needs.
-    Never prints; never writes. On a sample too thin for the spec it returns a
-    row with estimation_ok=False (verdict -> "Insufficient data or estimation
-    failed") rather than raising.
+    Never writes, and prints nothing of its own -- the only line it can emit
+    comes from estimate_eta_hat_sq(), which flags a degenerate/implausible
+    heteroskedasticity scaling for the LR readout below. On a sample too thin
+    for the spec it returns a row with estimation_ok=False (verdict ->
+    "Insufficient data or estimation failed") rather than raising.
     """
     y = sub[outcome].to_numpy(dtype=float)
     q = sub[q_col].to_numpy(dtype=float)
@@ -3192,6 +3305,13 @@ def estimate_outcome_h3(
             raise ThresholdSampleTooThin(f"empty grid for {outcome} (n={n})")
         tau_hat, sse_seq, fit = estimate_threshold(y, q, X, w, grid, spec)
         sse_null = fit_null_model(y, q, X, w)["sse"]
+        # --- Hansen's concentrated LR readout over the SAME grid (no re-fitting,
+        #     no re-search): SSE(gamma) is already in hand, so LR_n and LR*_n cost
+        #     one eta_hat_sq estimate. Written out for the LR-profile figure; the
+        #     interval it implies assumes INDEPENDENCE and is reported ALONGSIDE
+        #     (never instead of) the county-block CI that stays primary. ---
+        eta_sq = estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], w, tau_hat, spec)
+        lr = lr_sequence_and_ci(sse_seq, grid, fit["sse"], n, eta_sq)
         exist = existence_test(y, q, X, w, grid, spec, c, n_boot, seed)
         vcov, _ = cluster_robust_vcov(fit["Z"], fit["resid"], w, c)
         cond = slope_inference(fit, vcov, tau_hat, spec)   # conditional, as-if-tau-known
@@ -3279,6 +3399,15 @@ def estimate_outcome_h3(
                 "draw": np.arange(boot["n_valid"]),
                 "tau": boot["taus"], "beta_diff": boot["diffs"], "level_jump": boot["deltas"],
             }),
+            # Hansen objective profile (readout only): written to
+            # threshold_h3_lr_profile_{outcome}.parquet by run_h3_analysis().
+            "_lr_profile": pd.DataFrame({
+                "gamma": grid, "sse": sse_seq,
+                "lr_homosk": lr["lr_homosk"], "lr_robust": lr["lr_robust"],
+            }),
+            "eta_hat_sq": eta_sq,
+            "tau_ci_low_lr_robust": lr["ci_lo_robust"], "tau_ci_high_lr_robust": lr["ci_hi_robust"],
+            "tau_ci_low_lr_homosk": lr["ci_lo_homosk"], "tau_ci_high_lr_homosk": lr["ci_hi_homosk"],
             **{k: weak[k] for k in weak},
         })
     except (np.linalg.LinAlgError, ThresholdSampleTooThin) as exc:
@@ -3367,6 +3496,18 @@ def run_h3_analysis(
             boot_df = r.pop("_bootstrap")
             boot_df["outcome"], boot_df["spec"] = outcome, spec
             boot_df.to_parquet(os.path.join(out_dir, THRESHOLD_H3_BOOTSTRAP_TMPL.format(outcome=outcome)), index=False)
+            # Hansen objective profile over the trimmed grid (readout only). The
+            # per-outcome scalars travel WITH the curve so the figure never has to
+            # re-join it against the summary to know where tau_hat and the two
+            # intervals sit, or which critical value the region was cut at.
+            lr_df = r.pop("_lr_profile")
+            lr_df["outcome"], lr_df["spec"] = outcome, spec
+            for col in ("tau_hat", "eta_hat_sq", "tau_ci_low_cluster", "tau_ci_high_cluster",
+                        "tau_ci_low_lr_robust", "tau_ci_high_lr_robust",
+                        "tau_ci_low_lr_homosk", "tau_ci_high_lr_homosk"):
+                lr_df[col] = r[col]
+            lr_df["lr_critical_value"] = LR_CRITICAL_VALUE
+            lr_df.to_parquet(os.path.join(out_dir, THRESHOLD_H3_LR_PROFILE_TMPL.format(outcome=outcome)), index=False)
             # Point-vs-bootstrap disagreement (Task 2.3): report, never "fix" by
             # swapping the point estimate for the bootstrap mean.
             if r.get("beta_difference_outside_bootstrap_ci"):
@@ -3791,8 +3932,9 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
     """
     Primary H3 analysis entry point. Loads/builds the panel once (Steps A-C),
     then runs the three-step own-threshold pipeline for CER/CDI/DII (national,
-    CBO FIAR), writes threshold_h3_summary.csv + one regime panel per outcome +
-    a reproducibility manifest, and prints the H3 report.
+    CBO FIAR), writes threshold_h3_summary.csv + one regime panel, one bootstrap
+    distribution and one LR profile per outcome + the Step E household-burden
+    translation + a reproducibility manifest, and prints the H3 report.
 
     mode="final"  -> FINAL_N_BOOT draws, canonical outputs under data/processed.
     mode="smoke"  -> SMOKE_N_BOOT draws, outputs under data/processed/smoke,
@@ -3853,11 +3995,33 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
 
     print_h3_summary(results, q_col, mode, n_boot)
 
+    # --- Step E: translate CER's tau_hat to the household level -------------
+    # The banner goes BEFORE the call because build_hbs_table() re-derives CER's
+    # estimation sample through prepare_outcome_sample(), which logs its filters
+    # the same way Steps 1-3 did. Under this header those lines read as what they
+    # are -- the same sample being reconstructed -- instead of as fresh attrition.
+    print(f"\n{'=' * 70}\nStep E -- household translation of CER's threshold "
+          f"(re-deriving CER's estimation sample)\n{'=' * 70}")
+    hbs_path: Optional[str] = None
+    hbs_built = build_hbs_table(df, results, q_col, premium_col)
+    if hbs_built is not None:
+        hbs_frame, hbs_terciles = hbs_built
+        hbs_path = os.path.join(out_dir, THRESHOLD_H3_HBS_FILENAME)
+        hbs_frame.to_csv(hbs_path, index=False)
+        print_hbs_report(hbs_frame, hbs_terciles)
+        print(f"\nSaved {THRESHOLD_H3_HBS_FILENAME} ({len(hbs_frame):,} tracts) to "
+              f"{os.path.relpath(hbs_path, base_dir)}")
+    else:
+        print("\nStep E skipped: CER did not estimate, so there is no threshold to translate.")
+
     outputs = ([summary_path]
                + [os.path.join(out_dir, THRESHOLD_H3_PANEL_TMPL.format(outcome=o))
                   for o in H3_OUTCOMES if results[o]["estimation_ok"]]
                + [os.path.join(out_dir, THRESHOLD_H3_BOOTSTRAP_TMPL.format(outcome=o))
-                  for o in H3_OUTCOMES if results[o]["estimation_ok"]])
+                  for o in H3_OUTCOMES if results[o]["estimation_ok"]]
+               + [os.path.join(out_dir, THRESHOLD_H3_LR_PROFILE_TMPL.format(outcome=o))
+                  for o in H3_OUTCOMES if results[o]["estimation_ok"]]
+               + ([hbs_path] if hbs_path else []))
     config = {
         "mode": mode, "n_boot": n_boot, "seed": RANDOM_SEED, "spec": H3_PRIMARY_SPEC,
         "weighting": WEIGHTING, "fiar_definition": "CBO", "q_col": q_col,
