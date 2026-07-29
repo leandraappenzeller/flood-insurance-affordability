@@ -84,3 +84,73 @@ question (reading rule fixed by preregistration entry 4; code unchanged by desig
 remaining dead-code decision. All figures smoke-mode, agent-produced (Python 3.14.6), not
 citable. Entry appended by the H2 brief (commit `docs: decisions_sq2 state entry after A1/B1`
 — a commit cannot carry its own hash; it is named by its message).
+---
+
+## Hansen (2000) Section 5 replication — design and tolerances, fixed before the run (2026-07-29)
+
+Written BEFORE any comparison was computed. Its purpose is that no tolerance below
+can be chosen after seeing what the estimator produced.
+
+**Provenance of the targets.** The paper PDF is deliberately NOT held in this
+repository. Every target in the table below is recorded `as reported
+(author-confirmed 2026-07-29)` — verified against Hansen (2000), pp. 587–588, by
+the reviewer and confirmed by the author. None is repository-verified, and none
+may later be described as such. Data-derived quantities (row counts, neighbouring
+grid values, unique-value counts) are verified against
+`data/reference/dur_john_python.csv` by the work itself and are marked measured.
+
+### Model — Hansen's, exactly
+
+Growth of log(Y/L) 1960–1985 regressed on log(Y/L)1960, log(I/Y), log(n+g+δ) with
+g+δ = 0.05, and log(SCHOOL); constant included; **FULLY SWITCHING** (all
+coefficients switch between regimes); n = 96. Threshold candidates: GDP1960
+(per-capita output 1960) and adult literacy. Second stage: the 78 countries above
+the first threshold, with literacy as the threshold variable.
+
+### Estimator settings
+
+`fully_switching`; **unit weights**; iid inference (`p_robust_iid` primary,
+`p_homosk` secondary — Hansen follows Durlauf–Johnson in using
+heteroskedasticity-consistent procedures); `TRIM_FRACTION = 0` and the
+minimum-regime constraint reduced to the rank requirement of the design, **both
+passed as PARAMETERS of the validation runner, with production defaults
+untouched** (Hansen's estimation grid is untrimmed; trimming appears only in his
+test files); the grid cap must not bind (96 unique values < `GRID_MAX_POINTS` =
+300 — verified by the runner); n_boot = 1000; seeds {42, 43, 44} for the p-value
+blocks and the single seed 42 for everything deterministic.
+
+### Targets and tolerances
+
+| Quantity | Target (paper, as reported) | Tolerance |
+|---|---|---|
+| Existence p, split 1 | 0.088 (GDP1960), 0.214 (literacy) | same decision at α = 0.10; the MC band ±2·√(p(1−p)/1000) is the ATTRIBUTION boundary, not a pass criterion |
+| γ̂, split 1 | 863 | **EXACT** (neighbouring grid values 846, 879) |
+| Regime counts | 18 ≤ 863 < 78 | **EXACT** |
+| 95% LR interval, split 1 | [594, 1794] | same grid points at the 7.35 crossing |
+| Countries inside CI | 40 of 96 | **EXACT** |
+| Existence p, split 2 (n = 78) | 0.152 (output), 0.078 (literacy) | as split 1 |
+| γ̂, split 2 | 45% literacy; CI [19%, 57%]; 19 of 78 inside | **EXACT** / same grid points / **EXACT** |
+| Critical value | 7.35 = −2·ln(1−√0.95) | **EXACT** (already pinned by `TestLRCriticalValue`) |
+
+### Pre-declared legitimate divergences (attribution class b)
+
+1. **η² by quadratic polynomial regression**, not Hansen's Epanechnikov kernel
+   with a plug-in bandwidth. Affects the LR-CI width and the
+   heteroskedasticity-robust p-values; it does **NOT** affect γ̂.
+2. **The +1 bootstrap p estimator** versus Hansen's raw proportion
+   (`thr_het.R:227`) — at most 0.001 at n_boot = 1000.
+3. **Bootstrap residuals taken from the NULL model**, which matches Hansen's CODE
+   (`thr_het.R` L116/L153/L198) against his imprecise Section-5 text.
+
+### Attribution rule
+
+γ̂, the regime counts, the inside-CI counts and the critical value have **NO
+legitimate divergence source**: any difference in them is a FINDING and stops the
+work. p-values and CI endpoints are explained in this order and no other —
+(a) Monte-Carlo noise inside the declared band, (b) one of the three declared
+divergences above, (c) unexplained, which is a finding and stops the work. A
+class-(c) difference may never be re-described as (a) or (b).
+
+**Nothing in this replication is citable.** It runs under Python 3.14.6 in an
+agent environment; the citable table is produced later by the author under
+3.12.13, as every other artefact in this project is.
