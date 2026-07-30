@@ -161,11 +161,20 @@ they bind only `policy_weighted_rank`, `policy_weighted_quantiles`,
 **None of them binds any symbol in §1.1 or §2.1.** The suite must stay green
 untouched.
 
-Note `threshold_existence_conclusion` (11_SQ3:561–565) and `protective_one_sided_p`
-(11_SQ3:568–579) are *helpers used by* section 4 but are covered by
-`test_significance_and_ci_helpers`. They are pure, tested helpers, so they are
-**retained** rather than deleted — deleting them would break the test suite,
-which D-E3 does not ask for.
+Two pure helpers that section 4 *used* are **retained**, not deleted:
+
+- `threshold_existence_conclusion` (11_SQ3:561–565) — covered by
+  `test_significance_and_ci_helpers`. Deleting it would break the suite, which
+  D-E3 does not ask for.
+- `protective_one_sided_p` (11_SQ3:568–579) — **not** covered by any test, and
+  after this commit it has **no callers left** (its four call sites 1743, 1764,
+  1791, 1837 are all inside the deleted section 4). It is nonetheless retained:
+  it is not on the brief's deletion list (Rule 2 forbids widening it), and
+  Package C's coastal/inland H3 report is the natural next consumer of exactly
+  this two-tailed verdict helper.
+
+  *Triage: Note.* If Package C does not adopt it, it should be deleted or given
+  a test in a follow-up pass.
 
 ---
 

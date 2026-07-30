@@ -34,15 +34,18 @@ SUBSTANTIVE ORDER (console, result files, and final summary all follow it)
      indicators themselves (county-as-unit test, reusing 10_SQ2_indicators.py's
      primitives), then (3.3) the FIAR dose-response gradient (09_SQ1_national.py's
      FIAR x coverage-response link) run on the FL and AZ subsamples.
-  4. FIAR THRESHOLD ANALYSIS — the SQ2 Hansen (2000) burden-threshold estimator
-     from 10_SQ2_threshold.py, run on the FL and AZ subsamples (one full Hansen
-     fit per state — own tau_hat, CI, existence test, H3 slope verdict).
 
 Section 2 reads the SHARED FIAR tract file written by 09_SQ1_national.py and is
 purely a re-slicing of it by geography. Section 3 re-slices the harmonised
 dynamic-indicator panel (dyn_panel_tract.parquet from 10_SQ2_indicators.py) and,
-for the dose-response cut, reuses the SQ1 estimator. Section 4 reuses the SQ2
-Hansen estimator at FL/AZ scope.
+for the dose-response cut, reuses the SQ1 estimator.
+
+There is NO per-state Hansen threshold arm. It was struck by author decision
+D-E3 (2026-07-30): AZ carries ~540 tracts across <=15 counties, so a
+county-cluster bootstrap on that few clusters is below any defensible floor and
+10_SQ2_threshold's WEAK_ID_MIN_REGIME_COUNTIES=10 guard would near-certainly
+bind. The burden threshold is reported nationally (10_SQ2_threshold.py) and, at
+group scope, by 11_SQ3_coastal_inland.py — never per single state.
 
 REPORTING ARCHITECTURE
 ----------------------
@@ -55,16 +58,6 @@ own standalone reports into the SQ3 console: the dose-response reuse is silenced
 09_SQ1_national.run_dose_response(verbose=...), and the heavier SQ2 threshold pipeline
 (10_SQ2_threshold.main(), ~3,300 lines with no compute-only entry point) has its
 console output redirected into the detailed log file.
-
-SCOPE NOTE
-----------
-Section 4 does NOT re-implement the Hansen estimator: it imports 10_SQ2_threshold.py
-and re-runs that module's pipeline with the scope config flipped to
-REPORT_SCOPES / ANALYSIS_STATES = COMPARISON_STATES (the case state + every
-comparison state, e.g. ["FL","AZ","IL"]), so each state's threshold is the identical
-estimator on that state's subsample. Every output path is redirected onto a
-*_flaz name (and figures into an output/figures/sq3_flaz/ subfolder) so the national
-SQ2 artifacts are never overwritten.
 
 INPUT
 -----
@@ -89,8 +82,6 @@ OUTPUT
     data/processed/fiar_response_gradient_flazil.csv    (section 3)
     data/processed/fiar_response_association_flazil.csv (section 3)
     data/processed/dyn_fl_az_il.csv                     (section 3)
-    data/processed/threshold_*_flazil*.csv/.parquet     (section 4, by 10_SQ2_threshold)
-    output/figures/sq3_flazil/*.png / .pdf              (section 4 LR figures)
 
   Organised SQ3 reporting layer (additional, human-oriented; see SQ3_RESULT_SUBDIR):
     output/sq3/fl_az_il/01_flood_risk_profile.csv
@@ -99,14 +90,12 @@ OUTPUT
     output/sq3/fl_az_il/02_fiar_risk_correlation.csv
     output/sq3/fl_az_il/03_indicator_comparison.csv
     output/sq3/fl_az_il/03_fiar_indicator_association.csv
-    output/sq3/fl_az_il/04_threshold_primary.csv
-    output/sq3/fl_az_il/04_threshold_secondary.csv
-    output/sq3/fl_az_il/04_threshold_robustness.csv
     output/sq3/fl_az_il/sq3_fl_az_il_summary.txt
     output/sq3/fl_az_il/sq3_fl_az_il_detailed.log
 
 Run order: 07 → 09 (writes fiar_tract) → 10_SQ2_indicators (writes dyn panel) →
-10_SQ2_threshold → 11_SQ3_statecomparison (state) → 11_SQ3_coastal_inland.
+11_SQ3_statecomparison (state) → 11_SQ3_coastal_inland.
+10_SQ2_threshold is NOT an input of this stage (see D-E3 above).
 """
 
 # %%
@@ -656,9 +645,11 @@ def _run_reused_quietly(func, log_path: Path, banner: str) -> None:
     logger (rather than opened as a second handle on the already-open log file), so
     the single logging FileHandler stays the sole writer to *log_path*.
 
-    This is the documented compatibility path for 10_SQ2_threshold.main(), which has
-    no compute-only entry point; the SQ1 dose-response reuse instead uses the cleaner
-    run_dose_response(verbose=...) interface.
+    Its one remaining caller is the section 3.3 dose-response re-run, which is asked
+    for its FULL standalone report (verbose=True) precisely so the detail lands in
+    the log file rather than being discarded. (It previously also wrapped
+    10_SQ2_threshold.main(); that caller went away with the per-state Hansen arm —
+    author decision D-E3.)
     """
     if is_debug_report():
         func()
@@ -1324,11 +1315,6 @@ _FLAZ_DOSE_REDIRECTS: dict[str, str] = {
     "ASSOCIATION_FILENAME": f"fiar_response_association_{_PAIR_SLUG}.csv",
 }
 
-# The section-4 threshold LR figures land in this shared subfolder so the national
-# SQ1/SQ2 figures are never overwritten. (The section-3 dose-response cut writes
-# CSVs only — no figures — see run_flaz_dose_response.)
-FLAZ_FIGURE_SUBDIR: str = f"sq3_{_PAIR_SLUG}"
-
 # The primary dose-response statistic is the linear slope per FIAR percentage point
 # (matches 09_SQ1_national.py's headline); Spearman rho is a secondary descriptive
 # association. The primary FIAR definition is the first configured in SQ1.
@@ -1400,10 +1386,10 @@ def dyn_fl_az_tests(panel: pd.DataFrame, mask_cer: pd.Series, mask_cdidii: pd.Se
 
 def run_flaz_dose_response(proc_dir: str, verbose: bool = False) -> None:
     """
-    Section 3.3 driver: re-run 09_SQ1_national.py's dose-response link (build_link_panel
-    -> gradient -> association) on the case + comparison subsamples, so the FIAR ->
-    coverage-response gradient can be contrasted across the states on the SAME machinery
-    used nationally in SQ1.
+    Section 3.3 driver: re-run 09c_FIAR_response_link.py's dose-response link
+    (build_link_panel -> gradient -> association) on the case + comparison subsamples,
+    so the FIAR -> coverage-response gradient can be contrasted across the states on
+    the SAME machinery used nationally in SQ1.
 
     Flips _SQ1.RESPONSE_SCOPES to the two compared states and redirects the two dose-
     response CSV names to *_flaz, then calls _SQ1.run_dose_response(verbose=verbose).
@@ -1411,9 +1397,9 @@ def run_flaz_dose_response(proc_dir: str, verbose: bool = False) -> None:
     renders its own compact 3.3 summary from the written association CSV. Reads the
     shared fiar_tract + nfip_sfh_analysis (so 09 must have run).
 
-    Writes:
-      fiar_response_gradient_flaz.csv       FL/AZ dose-response curves
-      fiar_response_association_flaz.csv    FL/AZ rank/slope/semi-elasticity
+    Writes (names carry the comparison slug — see _FLAZ_DOSE_REDIRECTS):
+      fiar_response_gradient_flazil.csv     dose-response curves per state
+      fiar_response_association_flazil.csv  rank/slope/semi-elasticity per state
     """
     _SQ1.RESPONSE_SCOPES = list(COMPARISON_STATES)           # the two states SQ3 contrasts
     for attr, flaz_name in _FLAZ_DOSE_REDIRECTS.items():
@@ -1429,7 +1415,7 @@ def compute_indicator_results(dyn_panel: "pd.DataFrame | None", proc_dir: str,
     the pre-loaded dyn panel (None -> skipped). (3.3) The FIAR dose-response re-run
     on the FL/AZ subsamples; its detailed console output is captured to the log, and
     the resulting association CSV is read back for the compact summary. Returns the
-    frames; the canonical dyn_fl_az.csv is (re)written here as before.
+    frames; the canonical dyn_fl_az_il.csv is (re)written here as before.
     """
     out: dict[str, pd.DataFrame] = {}
 
@@ -1445,7 +1431,7 @@ def compute_indicator_results(dyn_panel: "pd.DataFrame | None", proc_dir: str,
     _run_reused_quietly(
         lambda: run_flaz_dose_response(proc_dir, verbose=True),
         log_path,
-        "SECTION 3.3 — FL/AZ FIAR dose-response re-run (09_SQ1_national.run_dose_response)",
+        "SECTION 3.3 — FIAR dose-response re-run (09c_FIAR_response_link.run_dose_response)",
     )
     assoc_path = os.path.join(proc_dir, _FLAZ_DOSE_REDIRECTS["ASSOCIATION_FILENAME"])
     out["assoc"] = pd.read_csv(assoc_path) if os.path.exists(assoc_path) else pd.DataFrame()
@@ -1524,9 +1510,11 @@ def print_indicator_section(results: dict[str, pd.DataFrame]) -> None:
             ])
     _print_table(rows, ["Outcome", "State", "Direction", "Slope / FIAR pp",
                         "95% CI", "Primary inference"])
-    print_note("Primary inference = slope CI (confounder-adjusted thresholds are in section 4).")
+    print_note("Primary inference = the slope CI. Confounder-adjusted burden thresholds are "
+               "reported nationally (10_SQ2_threshold.py) and at coastal/inland group scope "
+               "(11_SQ3_coastal_inland.py) — there is no per-state threshold (D-E3).")
     print_note("Secondary descriptive association (Spearman rho) and semi-elasticities: "
-               "fiar_response_association_flaz.csv.")
+               f"{_FLAZ_DOSE_REDIRECTS['ASSOCIATION_FILENAME']}.")
     print_key_result(_dose_response_key_result(assoc))
 
 
@@ -1568,292 +1556,11 @@ def _dose_response_key_result(assoc: pd.DataFrame) -> str:
 
 # %%
 # =============================================================
-# SECTION 4 — FIAR THRESHOLD ANALYSIS  (Hansen 2000, SQ2 machinery)
-# =============================================================
-# SQ3's threshold arm is the SAME estimator as SQ2, run on the FL and AZ
-# subsamples instead of the national panel. Rather than duplicate the ~1,700
-# lines of Hansen machinery, we import 10_SQ2_threshold.py and re-run its
-# pipeline with the scope config flipped to FL/AZ. Every output path is
-# redirected onto a *_flaz name / subfolder so the national SQ2 artifacts are
-# never overwritten.
-
-# 10_SQ2 output constants -> their FL/AZ-specific replacement names. Held as data so
-# the full redirect is auditable in one place; *_TMPL entries keep their {outcome}
-# placeholder (str.format applied downstream by 10_SQ2, untouched).
-_FLAZ_OUTPUT_REDIRECTS: dict[str, str] = {
-    "THRESHOLD_H2_FILENAME":                  f"threshold_h2_outcome_change_{_PAIR_SLUG}.csv",
-    "THRESHOLD_ESTIMATES_FILENAME":           f"threshold_estimates_{_PAIR_SLUG}.csv",
-    "THRESHOLD_HBS_FILENAME":                 f"threshold_hbs_{_PAIR_SLUG}.csv",
-    "THRESHOLD_EXTERNAL_COMPARISON_FILENAME": f"threshold_external_comparison_{_PAIR_SLUG}.csv",
-    "THRESHOLD_INCOME_TERCILE_FILENAME":      f"threshold_income_tercile_interaction_{_PAIR_SLUG}.csv",
-    "THRESHOLD_REGIME_PANEL_FILENAME":        f"threshold_regime_panel_{_PAIR_SLUG}.parquet",
-    "THRESHOLD_REGIME_PANEL_FS_FILENAME":     f"threshold_regime_panel_{_PAIR_SLUG}_fully_switching.parquet",
-    "THRESHOLD_REGIME_PANEL_OUTCOME_TMPL":    f"threshold_regime_panel_{_PAIR_SLUG}_{{outcome}}.parquet",
-    "THRESHOLD_REGIME_PANEL_OUTCOME_FS_TMPL": f"threshold_regime_panel_{_PAIR_SLUG}_{{outcome}}_fully_switching.parquet",
-}
-
-FLAZ_THRESHOLD_SCOPES: list[str] = list(COMPARISON_STATES)  # two separate single-state Hansen fits
-FLAZ_THRESHOLD_PRIMARY: str = STATE_HIGH                    # case state drives the imposed-tau extras
-
-# Pre-registered primary spec for the H3 slope verdict (mirrors
-# 10_SQ2_threshold.H3_PRIMARY_SPEC); used to select the headline CER row when
-# reading threshold_estimates_flaz.csv back for the section-4 summary.
-THRESHOLD_PRIMARY_SPEC: str = "fully_switching"
-# Estimate-file sample tags that are robustness specifications rather than the
-# headline CER fit (reported only as a count + pointer in summary mode).
-_ROBUSTNESS_SAMPLE_TAGS: frozenset[str] = frozenset({
-    "excl_high_prefirm", "regeocode_safeguard", "income_low", "income_medium",
-    "income_high", "own_tau",
-})
-
-
-def run_flaz_threshold() -> None:
-    """
-    Section 4 driver: re-run the SQ2 Hansen burden-threshold estimator on the FL and
-    AZ subsamples (one full Hansen fit per state — own tau_hat, 95% CI, existence
-    test, H3 slope verdict), so the states can be compared on the SAME machinery
-    used nationally in 10_SQ2_threshold.py.
-
-    Imports that module and flips its scope config to REPORT_SCOPES/ANALYSIS_STATES =
-    the two compared states, with PRIMARY_SCOPE = the case state driving the imposed-
-    tau extras. Its main() then runs the identical Steps A-G. Every output path is
-    redirected onto a *_flaz name (see _FLAZ_OUTPUT_REDIRECTS) and figures into an
-    output/figures/sq3_flaz/ subfolder. This function does NOT gate console output —
-    the caller (compute_threshold_results) wraps it with _run_reused_quietly so the
-    full SQ2 pipeline log lands in the detailed log file, not the SQ3 console.
-    Reads the same inputs as SQ2 (fiar_tract, nfip_sfh_analysis, acs_analysis,
-    and the SQ1 primary percentile table
-    output/tables/sq1/primary/06_fiar_percentiles_by_year.csv) — so 09 and 10_SQ2 must have run.
-    """
-    # ------------------------------------------------------------------
-    # DISABLED after the 2026-07-24 SQ2/H3 refactor. 10_SQ2_threshold.main()
-    # was rewritten: it is NATIONAL-only (it no longer reads REPORT_SCOPES to
-    # produce per-state rows), its signature changed to main(mode, n_boot), and
-    # it no longer writes threshold_estimates.csv (it writes threshold_h3_
-    # summary.csv). The old _FLAZ_OUTPUT_REDIRECTS constants no longer exist on
-    # the module, so calling sq2.main() here would (a) do nothing FL/AZ-specific
-    # and (b) OVERWRITE the canonical national threshold_h3_summary.csv with an
-    # FL/AZ-filtered run. Neutralised to prevent that corruption.
-    #
-    # TODO (SQ3/H3 rebase, tracked separately): re-run the new own-threshold H3
-    # pipeline PER STATE by looping COMPARISON_STATES, setting
-    # sq2.ANALYSIS_STATES=[state], building the panel (build_base_panel +
-    # assemble_outcomes + build_controls) and calling sq2.run_h3_analysis(...) /
-    # sq2.build_h3_summary(...) into an isolated out_dir, then compare the
-    # per-state H3 verdicts. FL (~4,600 tracts) and AZ (~540) are small, so
-    # per-state bootstrap runs are fast to validate.
-    print("  [SECTION 4] FL/AZ threshold re-run DISABLED pending the SQ3/H3 rebase "
-          "(10_SQ2_threshold.main is national-only after the 2026-07-24 refactor). "
-          "See the TODO in run_flaz_threshold().")
-    return
-
-
-def compute_threshold_results(proc_dir: str, log_path: Path) -> dict[str, pd.DataFrame]:
-    """
-    Section 4 computation: run the FL/AZ Hansen re-run (console output captured to the
-    detailed log), then read the redirected *_flaz threshold CSVs back and slice them
-    into the frames the section-4 report needs — primary CER results per state, the
-    CDI/DII imposed-threshold secondaries, and the robustness-spec rows.
-    """
-    _run_reused_quietly(
-        run_flaz_threshold,
-        log_path,
-        "SECTION 4 — FL/AZ Hansen burden-threshold re-run (10_SQ2_threshold.main)",
-    )
-
-    est_path = os.path.join(proc_dir, _FLAZ_OUTPUT_REDIRECTS["THRESHOLD_ESTIMATES_FILENAME"])
-    if not os.path.exists(est_path):
-        # Expected after the 2026-07-24 SQ2/H3 refactor: the FL/AZ re-run is
-        # disabled (see run_flaz_threshold) pending the per-state H3 rebase, so
-        # this legacy estimates file is not produced. Return empty frames so the
-        # rest of the SQ3 report still runs; print_threshold_section() prints a
-        # clear "pending rebase" notice instead of a table.
-        empty = pd.DataFrame()
-        return {"estimates": empty, "primary": empty, "secondary": empty, "robustness": empty}
-    est = pd.read_csv(est_path)
-
-    # Primary CER: the headline fully_switching fit, sample=full, one per state.
-    primary = est[
-        (est["outcome"] == "CER") & (est["sample"] == "full") &
-        (est["spec"] == THRESHOLD_PRIMARY_SPEC) & (est["scope"].isin(COMPARISON_STATES))
-    ].copy()
-
-    # Secondary: CDI/DII (and sub-variants) imposed at the CER threshold, case state.
-    secondary = est[
-        (est["sample"] == "imposed_tau_CER") & (est["scope"] == FLAZ_THRESHOLD_PRIMARY)
-    ].copy()
-
-    # Robustness specifications (reported as a count + pointer in summary mode).
-    robustness = est[est["sample"].isin(_ROBUSTNESS_SAMPLE_TAGS)].copy()
-
-    return {"estimates": est, "primary": primary, "secondary": secondary, "robustness": robustness}
-
-
-def print_threshold_section(results: dict[str, pd.DataFrame], manifest: OutputManifest) -> None:
-    """Render section 4: sample -> primary CER -> existence/slope split -> secondary -> robustness."""
-    print_section(4, "FIAR threshold analysis")
-    if results.get("estimates", pd.DataFrame()).empty:
-        print("  SECTION 4 DISABLED pending the SQ3/H3 rebase. The national threshold")
-        print("  analysis (10_SQ2_threshold.py) was rewritten on 2026-07-24 to the own-")
-        print("  threshold, two-sided H3 pipeline (writes threshold_h3_summary.csv). The")
-        print("  FL/AZ per-state re-run has not yet been rebased on that pipeline; see the")
-        print("  TODO in run_flaz_threshold(). No FL/AZ threshold table is produced here.")
-        return
-    print("  Hansen (2000) burden-threshold estimator (SQ2 machinery), one full fit per state.")
-    print("  Thresholds shown as % of income; raw decimals are kept in the machine-readable CSVs.")
-
-    primary = results["primary"]
-
-    # -- 4.1 sample --
-    print_subsection("4.1", "Analysis sample")
-    has_excl = "n_excluded_controls" in primary.columns
-    rows = []
-    for st in COMPARISON_STATES:
-        r = primary[primary["scope"] == st]
-        if r.empty:
-            continue
-        r = r.iloc[0]
-        cells = [st, f"{int(r['n_total']):,}", str(int(r["n_clusters"]))]
-        if has_excl:
-            excl = r["n_excluded_controls"]
-            cells.append(f"{int(excl):,}" if np.isfinite(excl) else "n/a")
-        rows.append(cells)
-    headers = ["State", "Tracts (n)", "County clusters"]
-    if has_excl:
-        headers.append("Excluded (missing controls)")
-    _print_table(rows, headers)
-    print_note("Excluded = tracts in the state dropped for a missing/non-finite control or "
-               "outcome before the Hansen fit; the full attrition table is in the detailed log.")
-
-    # -- 4.2 primary CER results --
-    print_subsection("4.2", "Primary CER threshold results")
-    rows = []
-    for st in COMPARISON_STATES:
-        r = primary[primary["scope"] == st]
-        if r.empty:
-            continue
-        r = r.iloc[0]
-        rows.append([
-            st, f"{int(r['n_total']):,}", str(int(r["n_clusters"])),
-            fmt_ratio_pct(r["tau_hat"]),
-            f"[{fmt_ratio_pct(r['ci_lo_robust'])}, {fmt_ratio_pct(r['ci_hi_robust'])}]",
-            fmt_p(r["p_robust_cluster"]),
-            fmt_signed(r["beta_diff"], 3),
-            fmt_p(r["p_one_sided"]),
-            fmt_p(protective_one_sided_p(r["p_one_sided"])),
-        ])
-    _print_table(rows, ["State", "n", "clusters", "tau_hat", "tau 95% CI",
-                        "p(exist)", "slope diff", "p(adverse 1s)", "p(protect 1s)"])
-    print_note("p(adverse 1s) = pre-registered H3: slope MORE adverse above the threshold; "
-               "p(protect 1s) = the opposite one-sided test (slope LESS adverse / protective "
-               "above), = 1 - p(adverse 1s). Read whichever matches the sign of 'slope diff'.")
-
-    # -- 4.3 the two inferential questions, separated --
-    print_subsection("4.3", "Threshold existence vs directional slope (kept separate)")
-    print("  Existence: does a cluster-robust supLM test support a structural break?")
-    print("  Direction: is the FIAR-CER slope MORE ADVERSE above the break (pre-registered")
-    print("  one-sided H3 test)? Both tails are reported — the opposite one-sided test asks")
-    print("  whether the slope is instead significantly LESS adverse (protective) above the")
-    print("  break. A significant existence test is NOT itself support for either direction.")
-    for st in COMPARISON_STATES:
-        r = primary[primary["scope"] == st]
-        if r.empty:
-            continue
-        r = r.iloc[0]
-        exists = threshold_existence_conclusion(r["p_robust_cluster"])
-        p_protect = protective_one_sided_p(r["p_one_sided"])
-        adverse   = significant_yes_no(r["p_one_sided"]) if r["beta_diff"] > 0 else "No"
-        protect   = significant_yes_no(p_protect)        if r["beta_diff"] < 0 else "No"
-        lines = [
-            f"Evidence of a threshold: {exists} (existence p={fmt_p(r['p_robust_cluster'])}).",
-            f"Estimated threshold: {fmt_ratio_pct(r['tau_hat'])}"
-            + (f" [{fmt_ratio_pct(r['ci_lo_robust'])}, {fmt_ratio_pct(r['ci_hi_robust'])}]." if exists == "Yes"
-               else " — a candidate split only; NOT a confirmed structural threshold."),
-            f"Evidence of a MORE adverse slope above the threshold: {adverse} "
-            f"(one-sided p={fmt_p(r['p_one_sided'])}).",
-            f"Evidence of a LESS adverse (protective) slope above the threshold: {protect} "
-            f"(one-sided p={fmt_p(p_protect)}).",
-        ]
-        print_plain_block(f"{st} ({STATE_ROLE_LABEL[st]}):", lines)
-
-    # -- 4.4 secondary outcomes (CDI/DII at the imposed CER threshold) --
-    print_subsection("4.4", f"Secondary outcomes at the imposed {STATE_HIGH} CER threshold")
-    secondary = results["secondary"]
-    headline = (secondary[secondary["outcome"].isin(["CDI", "DII"])]
-                if "outcome" in secondary.columns else secondary.iloc[0:0])
-    rows = []
-    for _, r in headline.iterrows():
-        # Adverse direction: the pre-registered Holm-adjusted one-sided p (fallback raw).
-        p_adverse = r["holm_p_one_sided"] if np.isfinite(r.get("holm_p_one_sided", np.nan)) else r["p_one_sided"]
-        adverse_ok = "Yes" if (r["beta_diff"] > 0 and np.isfinite(p_adverse) and p_adverse < SIGNIFICANCE_ALPHA) else "No"
-        # Protective direction: the opposite one-sided tail (raw = 1 - p_one_sided;
-        # Holm was pre-registered for the adverse family only, so this is unadjusted).
-        p_protect = protective_one_sided_p(r["p_one_sided"])
-        protect_ok = "Yes" if (r["beta_diff"] < 0 and np.isfinite(p_protect) and p_protect < SIGNIFICANCE_ALPHA) else "No"
-        rows.append([
-            r["outcome"], fmt_ratio_pct(r["tau_hat"]), fmt_signed(r["beta_diff"], 3),
-            fmt_p(p_adverse), adverse_ok, fmt_p(p_protect), protect_ok,
-        ])
-    if rows:
-        _print_table(rows, ["Outcome", "Imposed tau", "Slope diff",
-                            "p(adverse Holm 1s)", "Adverse?", "p(protect 1s)", "Protective?"])
-    else:
-        print_note("no CDI/DII imposed-threshold rows available.")
-    print_note("Adverse = pre-registered Holm-adjusted one-sided test (slope MORE adverse above tau). "
-               "Protective = the opposite one-sided tail (slope LESS adverse above); shown RAW "
-               "(unadjusted), since the Holm correction was pre-registered for the adverse family only.")
-    print_note("Own-threshold consistency checks for the secondary margins are in the detailed log / CSV.")
-
-    # -- 4.5 robustness --
-    print_subsection("4.5", "Robustness checks")
-    robustness = results["robustness"]
-    n_checks = int(robustness[["outcome", "sample", "scope"]].drop_duplicates().shape[0])
-    print(f"  Robustness checks completed: {n_checks}")
-    print("  These test whether the CER threshold survives alternative specifications")
-    print("  (pre-FIRM exclusion, re-geocoding safeguard, income terciles, own-tau, etc.).")
-    for label, path in manifest.rel_items():
-        if "threshold" in path and ("robustness" in path or "hbs" in path
-                                    or "tercile" in path or "external" in path):
-            print(f"    detailed results: {path}")
-    print_key_result(_threshold_key_result(primary))
-
-
-def _threshold_key_result(primary: pd.DataFrame) -> str:
-    """One sentence separating existence from the directional-slope verdict, reporting
-    BOTH one-sided directions (more adverse vs less adverse/protective above the break)."""
-    parts = []
-    adverse_states, protect_states = [], []
-    for st in COMPARISON_STATES:
-        r = primary[primary["scope"] == st]
-        if r.empty:
-            continue
-        r = r.iloc[0]
-        exists = threshold_existence_conclusion(r["p_robust_cluster"])
-        if exists == "Yes":
-            parts.append(f"{st}: threshold supported at {fmt_ratio_pct(r['tau_hat'])}")
-        else:
-            parts.append(f"{st}: no confirmed threshold (candidate {fmt_ratio_pct(r['tau_hat'])})")
-        bd, p_adv = r["beta_diff"], r["p_one_sided"]
-        p_pro = protective_one_sided_p(p_adv)
-        if bd > 0 and np.isfinite(p_adv) and p_adv < SIGNIFICANCE_ALPHA:
-            adverse_states.append(st)
-        if bd < 0 and np.isfinite(p_pro) and p_pro < SIGNIFICANCE_ALPHA:
-            protect_states.append(st)
-    adv_txt = (f"significantly MORE adverse above the threshold in {', '.join(adverse_states)}"
-               if adverse_states else "not significantly more adverse above the threshold in any state")
-    pro_txt = (f"significantly LESS adverse (protective) in {', '.join(protect_states)}"
-               if protect_states else "not significantly protective in any state")
-    tail = f"; the above-threshold slope is {adv_txt}, and {pro_txt}."
-    return "; ".join(parts) + tail
-
-
-# %%
-# =============================================================
 # FINAL SUMMARY + OUTPUT FILES
 # =============================================================
 
-def print_final_summary(flood: dict, fiar: dict, indicators: dict, threshold: dict) -> None:
-    """One consolidated four-point summary, generated from the computed results."""
+def print_final_summary(flood: dict, fiar: dict, indicators: dict) -> None:
+    """One consolidated three-point summary, generated from the computed results."""
     print("\n" + "=" * REPORT_WIDTH)
     print("FINAL SUMMARY")
     print("=" * REPORT_WIDTH)
@@ -1872,9 +1579,6 @@ def print_final_summary(flood: dict, fiar: dict, indicators: dict, threshold: di
         print(f"   {_indicator_direct_key_result(indicators['dyn'])}")
         if not indicators["assoc"].empty:
             print(f"   {_dose_response_key_result(indicators['assoc'])}")
-
-    print("\n4. Threshold")
-    print(f"   {_threshold_key_result(threshold['primary'])}")
 
 
 def print_output_manifest(manifest: OutputManifest) -> None:
@@ -1969,14 +1673,14 @@ def _load_dyn_panel(proc_dir: str) -> "pd.DataFrame | None":
 
 def _write_sq3_result_dir(
     sq3_dir: Path, proc_dir: str,
-    flood: dict, fiar: dict, indicators: dict, threshold: dict,
+    flood: dict, fiar: dict, indicators: dict,
     manifest: OutputManifest,
 ) -> None:
     """
     Write the organised, numbered SQ3 result files under output/sq3/<pair>/ (an
     ADDITIONAL layer alongside the canonical data/processed files that downstream
-    scripts depend on). Copies of the threshold artifacts are not made; the numbered
-    tables are the SQ3-computed slices. Every write is recorded in *manifest*.
+    scripts depend on). The numbered tables are the SQ3-computed slices. Every
+    write is recorded in *manifest*.
     """
     sq3_dir.mkdir(parents=True, exist_ok=True)
 
@@ -1993,9 +1697,6 @@ def _write_sq3_result_dir(
     _save(fiar["corr"],           "02_fiar_risk_correlation.csv",      "FIAR-risk correlation")
     _save(indicators["dyn"],      "03_indicator_comparison.csv",       "indicator comparison")
     _save(indicators["assoc"],    "03_fiar_indicator_association.csv", "FIAR-indicator association")
-    _save(threshold["primary"],   "04_threshold_primary.csv",          "threshold primary (CER)")
-    _save(threshold["secondary"], "04_threshold_secondary.csv",        "threshold secondary")
-    _save(threshold["robustness"], "04_threshold_robustness.csv",      "threshold robustness")
 
 
 # %%
@@ -2034,12 +1735,13 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
 def main(allow_dirty: bool = False, force: bool = False) -> None:
     """
     SQ3 STATE comparison. Loads the shared FIAR tract files and the dynamic-indicator
-    panel, computes all four sections (1 flood-risk profile, 2 FIAR, 3 coverage-
-    response indicators, 4 FIAR threshold), then renders one consistent report in that
-    order followed by a final summary and an output-file manifest. National FIAR
-    (09_SQ1_national.py), the dynamic panel (10_SQ2_indicators.py) and the national
-    threshold machinery (10_SQ2_threshold.py) must already exist. The COASTAL vs INLAND
-    cut is a separate file — run 11_SQ3_coastal_inland.py.
+    panel, computes all three sections (1 flood-risk profile, 2 FIAR, 3 coverage-
+    response indicators), then renders one consistent report in that order followed
+    by a final summary and an output-file manifest. National FIAR
+    (09_SQ1_national.py) and the dynamic panel (10_SQ2_indicators.py) must already
+    exist; 10_SQ2_threshold.py is NOT required (there is no per-state Hansen arm —
+    author decision D-E3). The COASTAL vs INLAND cut is a separate file — run
+    11_SQ3_coastal_inland.py.
     """
     _validate_report_mode()
     _force_utf8_stdout()
@@ -2106,18 +1808,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     manifest.add("dose-response association (canonical)",
                  os.path.join(proc_dir, _FLAZ_DOSE_REDIRECTS["ASSOCIATION_FILENAME"]))
 
-    threshold = compute_threshold_results(proc_dir, log_path)
-    manifest.add("threshold estimates (canonical)",
-                 os.path.join(proc_dir, _FLAZ_OUTPUT_REDIRECTS["THRESHOLD_ESTIMATES_FILENAME"]))
-    manifest.add("threshold HBS (canonical)",
-                 os.path.join(proc_dir, _FLAZ_OUTPUT_REDIRECTS["THRESHOLD_HBS_FILENAME"]))
-    manifest.add("threshold income-tercile (canonical)",
-                 os.path.join(proc_dir, _FLAZ_OUTPUT_REDIRECTS["THRESHOLD_INCOME_TERCILE_FILENAME"]))
-    manifest.add("threshold external comparison (canonical)",
-                 os.path.join(proc_dir, _FLAZ_OUTPUT_REDIRECTS["THRESHOLD_EXTERNAL_COMPARISON_FILENAME"]))
-
     # Organised SQ3 reporting layer.
-    _write_sq3_result_dir(sq3_dir, proc_dir, flood, fiar, indicators, threshold, manifest)
+    _write_sq3_result_dir(sq3_dir, proc_dir, flood, fiar, indicators, manifest)
     manifest.add("SQ3 summary", summary_path)
     manifest.add("SQ3 detailed log", log_path)
 
@@ -2129,8 +1821,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         print_flood_risk_section(flood)
         print_fiar_section(fiar)
         print_indicator_section(indicators)
-        print_threshold_section(threshold, manifest)
-        print_final_summary(flood, fiar, indicators, threshold)
+        print_final_summary(flood, fiar, indicators)
         print_output_manifest(manifest)
 
     # The provenance record. OutputManifest above is a LIST of the files this run
