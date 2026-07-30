@@ -111,6 +111,7 @@ from config import YEARS, PROCESSED_DATA_DIR
 
 import numpy as np
 import pandas as pd
+import duckdb          # PART 2D rebuilds the SQ2 panel through 10_SQ2_threshold's Steps A-C
 
 # The neutral provenance layer — files, hashes, git, console; nothing about SQ1.
 import core_io
@@ -162,6 +163,8 @@ _IND_INDICATORS         = _SQ3._IND_INDICATORS
 COASTAL_INLAND_GROUPING_FILENAME = "sq3_coastal_inland_grouping.csv"
 FIAR_COASTAL_INLAND_FILENAME     = "fiar_coastal_inland_comparison.csv"
 DYN_COASTAL_INLAND_FILENAME      = "dyn_coastal_inland_national.csv"
+# PART 2D: the two groups' H3 summaries stacked, beside the per-group subdirectories.
+THRESHOLD_COASTAL_INLAND_FILENAME = "threshold_h3_summary_coastal_inland.csv"
 
 # D-E2: H5 is descriptive. Every comparison CSV carries this constant so a reader
 # of the artefact alone cannot mistake it for a confirmatory test result.
@@ -186,13 +189,7 @@ OUTPUT_FILENAMES: tuple[str, ...] = (
     COASTAL_INLAND_GROUPING_FILENAME,
     FIAR_COASTAL_INLAND_FILENAME,
     DYN_COASTAL_INLAND_FILENAME,
-    "threshold_estimates_coastal_inland.csv",
-    "threshold_h2_outcome_change_coastal_inland.csv",
-    "threshold_hbs_coastal_inland.csv",
-    "threshold_income_tercile_interaction_coastal_inland.csv",
-    "threshold_external_comparison_coastal_inland.csv",
-    "threshold_regime_panel_coastal_inland.parquet",
-    "threshold_regime_panel_coastal_inland_fully_switching.parquet",
+    os.path.join("sq3_coastal_inland", THRESHOLD_COASTAL_INLAND_FILENAME),
 )
 
 # Set from the CLI in __main__; read by main().
@@ -496,69 +493,204 @@ def run_dyn_coastal_inland_tests(panel: pd.DataFrame, proc_dir: str) -> None:
 # one Hansen fit per group. Every output path is redirected onto a *_coastal_inland
 # name / subfolder so the national SQ2 (and the FL/AZ) artifacts are never touched.
 
-# 10_SQ2 output constants -> their coastal/inland-specific replacement names
-# (mirror of 11_SQ3_statecomparison.py's _FLAZ_OUTPUT_REDIRECTS; *_TMPL entries keep
-# their {outcome} placeholder for 10_SQ2 to str.format downstream).
-_COASTAL_INLAND_THRESHOLD_REDIRECTS: dict[str, str] = {
-    "THRESHOLD_H2_FILENAME":                  "threshold_h2_outcome_change_coastal_inland.csv",
-    "THRESHOLD_ESTIMATES_FILENAME":           "threshold_estimates_coastal_inland.csv",
-    "THRESHOLD_HBS_FILENAME":                 "threshold_hbs_coastal_inland.csv",
-    "THRESHOLD_EXTERNAL_COMPARISON_FILENAME": "threshold_external_comparison_coastal_inland.csv",
-    "THRESHOLD_INCOME_TERCILE_FILENAME":      "threshold_income_tercile_interaction_coastal_inland.csv",
-    "THRESHOLD_REGIME_PANEL_FILENAME":        "threshold_regime_panel_coastal_inland.parquet",
-    "THRESHOLD_REGIME_PANEL_FS_FILENAME":     "threshold_regime_panel_coastal_inland_fully_switching.parquet",
-    "THRESHOLD_REGIME_PANEL_OUTCOME_TMPL":    "threshold_regime_panel_coastal_inland_{outcome}.parquet",
-    "THRESHOLD_REGIME_PANEL_OUTCOME_FS_TMPL": "threshold_regime_panel_coastal_inland_{outcome}_fully_switching.parquet",
-}
-
-COASTAL_INLAND_FIGURE_SUBDIR: str = "sq3_coastal_inland"   # LR figures land here, not over the national ones
+# Isolation is by DIRECTORY, not by filename. The post-2026-07-24 H3 pipeline takes
+# an explicit out_dir (run_h3_analysis(..., out_dir)) and writes its fixed filenames
+# INSIDE it, so a per-group subdirectory gives complete separation from the national
+# artefacts without renaming anything. The old _COASTAL_INLAND_THRESHOLD_REDIRECTS
+# dict — a mirror of the deleted _FLAZ_OUTPUT_REDIRECTS — described the PRE-refactor
+# module and is gone with it.
+COASTAL_INLAND_THRESHOLD_SUBDIR: str = "sq3_coastal_inland"
 
 
-def run_coastal_inland_threshold() -> None:
+def _assert_group_out_dir_is_isolated(out_dir: str, proc_dir: str, sq2) -> None:
     """
-    PART 2D: re-run the SQ2 Hansen burden-threshold estimator on the COASTAL and
-    INLAND state groups -- the PART 2 counterpart to PART 1D's FL/AZ threshold, and
-    the same estimator used nationally in 10_SQ2_threshold.py. Produces one full
-    Hansen fit per group (own tau_hat, 95% CI, existence test, H3 slope verdict) so
-    the coastal and inland groups can be contrasted on identical machinery.
+    Hard-fail BEFORE the first write if a group's output directory could collide
+    with a national artefact.
 
-    Mechanism (identical to 11_SQ3_statecomparison.py's run_flaz_threshold, but with
-    GROUP scopes): import 10_SQ2_threshold.py, load ALL states (ANALYSIS_STATES=
-    "ALL"), and set REPORT_SCOPES to the coastal and inland state LISTS -- the
-    module's scope machinery already treats a list of states as one combined-state
-    scope (_scope_mask/_scope_label). PRIMARY_SCOPE is the coastal group (it drives
-    the imposed-tau extras: CDI/DII imposition, HBS, income-tercile, external
-    comparison). Every output path is redirected onto a *_coastal_inland name (see
-    _COASTAL_INLAND_THRESHOLD_REDIRECTS) and figures into
-    output/figures/sq3_coastal_inland/, so the national SQ2 (and the FL/AZ)
-    artifacts are never overwritten. Reads the same inputs as SQ2 (fiar_tract,
-    nfip_sfh_analysis, acs_analysis, and the SQ1 primary percentile table
-    output/tables/sq1/primary/06_fiar_percentiles_by_year.csv) -- so 09 and 10_SQ2
-    must have run.
+    This is the specific accident PART 2D was disabled to prevent: a group-filtered
+    run silently overwriting the canonical national threshold_h3_summary.csv. The
+    H3 pipeline writes fixed filenames into whatever out_dir it is handed, so the
+    ONLY thing standing between a coastal-only fit and the national summary is that
+    out_dir differs -- which is therefore asserted, not assumed.
+    """
+    national_dirs = {os.path.realpath(proc_dir),
+                     os.path.realpath(os.path.join(proc_dir, "smoke"))}
+    if os.path.realpath(out_dir) in national_dirs:
+        raise RuntimeError(
+            f"PART 2D refusing to run: group out_dir {out_dir!r} resolves to a "
+            f"NATIONAL output directory. Writing there would overwrite "
+            f"{sq2.THRESHOLD_H3_SUMMARY_FILENAME} with a group-filtered fit."
+        )
+    # Belt and braces: name every file the pipeline is about to write and check
+    # that none of them lands on a national path.
+    national_files = {
+        os.path.realpath(os.path.join(d, f))
+        for d in national_dirs
+        for f in (sq2.THRESHOLD_H3_SUMMARY_FILENAME, sq2.THRESHOLD_H3_HBS_FILENAME)
+    }
+    for outcome in sq2.H3_OUTCOMES:
+        for tmpl in (sq2.THRESHOLD_H3_PANEL_TMPL, sq2.THRESHOLD_H3_BOOTSTRAP_TMPL,
+                     sq2.THRESHOLD_H3_LR_PROFILE_TMPL):
+            national_files |= {os.path.realpath(os.path.join(d, tmpl.format(outcome=outcome)))
+                               for d in national_dirs}
+    for f in (sq2.THRESHOLD_H3_SUMMARY_FILENAME, sq2.THRESHOLD_H3_HBS_FILENAME):
+        if os.path.realpath(os.path.join(out_dir, f)) in national_files:
+            raise RuntimeError(
+                f"PART 2D refusing to run: {f} in {out_dir!r} collides with a "
+                f"national artefact.")
 
-    NOTE: because the coastal group spans ~30 states, this is effectively a
-    national-scale Hansen fit plus a second (inland) one -- the heaviest single
-    step in SQ3.
+
+def run_coastal_inland_threshold(proc_dir: str, mode: str = "smoke",
+                                 n_boot: "int | None" = None) -> "pd.DataFrame | None":
+    """
+    PART 2D: re-run the SQ2 own-threshold H3 estimator on the COASTAL and INLAND
+    state GROUPS -- one full Hansen fit per group (own tau_hat, 95% CI, existence
+    test, H3 verdict per outcome), so the two groups can be contrasted on exactly
+    the machinery used nationally in 10_SQ2_threshold.py.
+
+    Retained by author decision D-2D (2026-07-30) when the per-STATE arm was struck
+    (D-E3). The distinction is sample size: a state like AZ has ~540 tracts across
+    <=15 counties, far below what a county-cluster bootstrap can support, whereas
+    each GROUP spans enough counties for the same estimator to be defensible.
+
+    Mechanism: import 10_SQ2_threshold.py, set its ANALYSIS_STATES to the group's
+    state list, rebuild the panel through the module's own Steps A-C
+    (build_base_panel -> assemble_outcomes -> build_controls), then call
+    run_h3_analysis / build_h3_summary with out_dir pointed at
+    data/processed/sq3_coastal_inland/<group>/. Isolation is by DIRECTORY: the
+    pipeline writes fixed filenames inside whatever out_dir it is given, so a
+    per-group subdirectory separates these fits from the national ones completely.
+    _assert_group_out_dir_is_isolated() hard-fails before the first write if that
+    ever stops being true.
+
+    READING THE RESULT. The coastal group is 31 of 51 states and contains every
+    large coastal market, so its sample is close to the national one and its fit
+    largely REPRODUCES the national result rather than testing it independently.
+    The INLAND fit is the informative half of this contrast. The printed report
+    says so explicitly, and so must any prose drawn from it.
+
+    Inference caveats carry over from the national run unchanged -- they are
+    properties of the estimator, not of the scope: the Lin (2000) caveat on the
+    threshold CI, weak-identification precedence over the H3 verdict, and the
+    conditional-Wald wording for the slope-change test. Each group's summary rows
+    carry 10_SQ2_threshold's own weak-id flags, which is where those caveats land.
+
+    Parameters
+    ----------
+    proc_dir : str
+        Absolute path to PROCESSED_DATA_DIR.
+    mode : str
+        "smoke" (default) or "final", with 10_SQ2_threshold's own semantics --
+        smoke uses SMOKE_N_BOOT draws and is NOT valid for inference. The author
+        runs final (decisions_sq1.md D9).
+    n_boot : int | None
+        Left None so the reused module's own default for *mode* applies; --n-boot
+        is never set from here.
+
+    Returns
+    -------
+    pd.DataFrame | None
+        The two groups' H3 summaries stacked, with a leading `group` column, or
+        None if the H3 pipeline could not run.
     """
     import matplotlib
-    matplotlib.use("Agg")   # headless: the LR figures are written, never shown
-    # ------------------------------------------------------------------
-    # DISABLED after the 2026-07-24 SQ2/H3 refactor -- same reason as
-    # 11_SQ3_statecomparison.run_flaz_threshold(): 10_SQ2_threshold.main() is now
-    # national-only (ignores REPORT_SCOPES) and writes the canonical
-    # threshold_h3_summary.csv, so calling it here with the coastal/inland
-    # redirects (which no longer exist on the module) would OVERWRITE the national
-    # H3 outputs with a coastal-filtered run rather than produce group panels.
-    #
-    # TODO (SQ3/H3 rebase): loop the two groups, set sq2.ANALYSIS_STATES to the
-    # group's states, build the panel and call sq2.run_h3_analysis(...) into an
-    # isolated out_dir, then compare the coastal vs inland H3 verdicts.
+    matplotlib.use("Agg")   # headless: nothing here should try to open a window
+
+    sq2 = _load_sibling("10_SQ2_threshold.py", "_sq2_threshold")
+    n_boot = n_boot if n_boot is not None else (
+        sq2.SMOKE_N_BOOT if mode == "smoke" else sq2.FINAL_N_BOOT)
+
+    coastal = sorted(_coastal_states_from_nri(proc_dir) & set(US_STATES_AND_DC))
+    inland = sorted(set(US_STATES_AND_DC) - set(coastal))
+    groups = [("coastal", coastal), ("inland", inland)]
+
     print(f"\n{'=' * 70}")
-    print("PART 2D — coastal/inland burden-threshold re-run DISABLED pending the SQ3/H3 rebase")
-    print("  (10_SQ2_threshold.main is national-only after the 2026-07-24 refactor;")
-    print("   calling it here would overwrite the national threshold_h3_summary.csv).")
+    print(f"PART 2D — coastal/inland burden threshold (Hansen own-threshold H3, mode={mode})")
     print(f"{'=' * 70}")
-    return
+    if mode == "smoke":
+        print(f"  *** SMOKE MODE: {n_boot} bootstrap draws — wiring check only, NOT "
+              f"valid for inference. The author runs final. ***")
+    print(f"  coastal: {len(coastal)} states | inland: {len(inland)} states")
+    print("  NOTE: the coastal group is 31/51 states and ~reproduces the national")
+    print("        sample; the INLAND fit is the informative half of this contrast.")
+
+    q_col, premium_col = sq2.FIAR_DEFINITION_COLS["CBO"]
+    nfip_path = os.path.join(proc_dir, sq2.NFIP_ANALYSIS_FILENAME)
+    saved_states = sq2.ANALYSIS_STATES
+    frames: list[pd.DataFrame] = []
+
+    try:
+        for group, states in groups:
+            out_dir = os.path.join(proc_dir, COASTAL_INLAND_THRESHOLD_SUBDIR, group)
+            _assert_group_out_dir_is_isolated(out_dir, proc_dir, sq2)
+            os.makedirs(out_dir, exist_ok=True)
+
+            print(f"\n{'-' * 70}")
+            print(f"PART 2D.{group} — {len(states)} states -> {out_dir}")
+            print(f"{'-' * 70}")
+
+            sq2.ANALYSIS_STATES = list(states)
+            con = duckdb.connect()
+            try:
+                con.execute("SET memory_limit='3GB'")
+                con.execute("SET threads=2")
+                df_base, _ = sq2.build_base_panel(proc_dir)
+                df, _ = sq2.assemble_outcomes(df_base, con, nfip_path)
+                df = sq2.build_controls(df, proc_dir)
+            finally:
+                con.close()
+
+            df["weight"] = df["n_policies"].astype(float)
+            df["cluster"] = df["county5"]
+
+            results = sq2.run_h3_analysis(df, q_col, sq2.H3_PRIMARY_SPEC,
+                                          n_boot, sq2.RANDOM_SEED, out_dir)
+            summary = sq2.build_h3_summary(results, mode, n_boot, sq2.RANDOM_SEED)
+            summary.insert(0, "group", group)
+            summary.insert(1, "n_states_in_group", len(states))
+            summary.to_csv(os.path.join(out_dir, sq2.THRESHOLD_H3_SUMMARY_FILENAME),
+                           index=False)
+            frames.append(summary)
+            print(f"  saved {sq2.THRESHOLD_H3_SUMMARY_FILENAME} ({len(summary)} rows) "
+                  f"to {out_dir}")
+    finally:
+        sq2.ANALYSIS_STATES = saved_states   # never leave the reused module re-scoped
+
+    if not frames:
+        return None
+    combined = pd.concat(frames, ignore_index=True)
+    combined_path = os.path.join(proc_dir, COASTAL_INLAND_THRESHOLD_SUBDIR,
+                                 THRESHOLD_COASTAL_INLAND_FILENAME)
+    combined.to_csv(combined_path, index=False)
+    print(f"\nSaved combined coastal/inland H3 summary to "
+          f"{COASTAL_INLAND_THRESHOLD_SUBDIR}/{THRESHOLD_COASTAL_INLAND_FILENAME}")
+    _print_coastal_inland_threshold_report(combined, mode)
+    return combined
+
+
+def _print_coastal_inland_threshold_report(combined: pd.DataFrame, mode: str) -> None:
+    """Compact side-by-side of the two groups' H3 verdicts, with the caveats that
+    govern how they may be read."""
+    print(f"\n  {'outcome':<6} {'group':<8} {'tau_hat':>10} {'verdict':<52}")
+    print("  " + "-" * 78)
+    for outcome in sorted(combined["outcome"].unique()):
+        for _, r in combined[combined["outcome"] == outcome].iterrows():
+            tau = r.get("tau_hat", float("nan"))
+            tau_s = f"{tau:.5f}" if isinstance(tau, (int, float)) and np.isfinite(tau) else "n/a"
+            print(f"  {str(outcome):<6} {str(r['group']):<8} {tau_s:>10} "
+                  f"{str(r.get('h3_verdict', 'n/a'))[:52]:<52}")
+    print("\n  Caveats (unchanged from the national run — they are properties of the")
+    print("  estimator, not of the scope):")
+    print("    - the threshold CI follows Hansen's likelihood-ratio inversion; the")
+    print("      Lin (2000) caveat on its coverage applies here as nationally.")
+    print("    - a weak-identification flag takes PRECEDENCE over the H3 verdict:")
+    print("      read the flag first, and do not quote a tau it qualifies.")
+    print("    - the slope-change test is CONDITIONAL on a threshold having been")
+    print("      located; it is not a joint test of existence and direction.")
+    print("    - the coastal group ~reproduces the national sample. The INLAND fit")
+    print("      is the informative one; do not present coastal as independent.")
+    if mode == "smoke":
+        print("    - SMOKE MODE: bootstrap draws are reduced. NOT valid for inference.")
 
 
 # %%
@@ -566,7 +698,8 @@ def run_coastal_inland_threshold() -> None:
 # MAIN
 # =============================================================
 
-def main(allow_dirty: bool = False, force: bool = False) -> None:
+def main(allow_dirty: bool = False, force: bool = False,
+         threshold_mode: "str | None" = None) -> None:
     """
     SQ3 COASTAL vs INLAND comparison (PART 2). Loads the shared FIAR tract files and
     the dynamic-indicator panel (both via 11_SQ3_statecomparison.py's loaders), then runs
@@ -637,9 +770,18 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
 
     # ------------------------------------------------------------------
     # PART 2D: Threshold — coastal/inland burden-threshold re-run (SQ2 Hansen
-    # machinery at coastal/inland GROUP scope). Heaviest step in SQ3.
+    # machinery at coastal/inland GROUP scope). Heaviest step in SQ3, so it is
+    # OPT-IN: the fast sections above run on their own unless --threshold is
+    # given. D-2D retains this arm; D-E3 struck only the per-STATE one.
     # ------------------------------------------------------------------
-    run_coastal_inland_threshold()
+    if threshold_mode is None:
+        print(f"\n{'=' * 70}")
+        print("PART 2D — coastal/inland burden threshold SKIPPED (not requested).")
+        print("  Re-run with --threshold smoke (wiring check) or --threshold final")
+        print("  (thesis-grade, author-run) to produce it.")
+        print(f"{'=' * 70}")
+    else:
+        run_coastal_inland_threshold(proc_dir, mode=threshold_mode)
 
     manifest = core_io.stage_manifest(
         analysis=ANALYSIS_NAME,
@@ -678,6 +820,11 @@ if __name__ == "__main__":
     _parser.add_argument("--force", action="store_true",
                          help="run even though a declared input is older than something it "
                               "was derived from. The manifest records which.")
+    _parser.add_argument("--threshold", choices=["smoke", "final"], default=None,
+                         help="also run PART 2D, the coastal/inland group burden-threshold "
+                              "re-run (the heaviest step in SQ3; omitted by default). "
+                              "'smoke' is a reduced-bootstrap wiring check and is NOT valid "
+                              "for inference; 'final' is thesis-grade.")
     _args = _parser.parse_args()
     ALLOW_DIRTY = _args.allow_dirty
     FORCE_STALE = _args.force
@@ -687,7 +834,8 @@ if __name__ == "__main__":
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
     try:
-        main(allow_dirty=_args.allow_dirty, force=_args.force)
+        main(allow_dirty=_args.allow_dirty, force=_args.force,
+             threshold_mode=_args.threshold)
     finally:
         sys.stdout = _orig
         _tee.close()
