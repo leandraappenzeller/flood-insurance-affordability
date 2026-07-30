@@ -1,0 +1,508 @@
+"""
+TEST_SQ2_REGRESSION.PY — the SQ2 change ledger
+============================================================================
+PURPOSE
+-------
+Prove, artefact by artefact, that a change to the SQ2 script family moved
+EXACTLY what it was supposed to move and nothing else.
+
+The mechanism is the one `tests/test_sq1_regression.py` established, applied to
+the SQ2 artefact set: a declared CHANGE LEDGER. Every artefact and column that a
+commit is ALLOWED to change is listed in `LEDGER` below, with the task that
+changes it and the reason. The test then asserts two things:
+
+  1. every artefact NOT on the ledger is identical to the frozen baseline —
+     numerically identical to within `RTOL` for CSV numeric columns, exactly
+     equal for CSV string columns, identical modulo the volatile keys for a run
+     manifest, and identical by SHA-256 and shape for a `hash_shape` artefact;
+
+  2. every artefact ON the ledger changed ONLY in the declared columns — a
+     ledger entry is a licence to change the named columns, never a blanket
+     exemption for the whole file.
+
+An undeclared change fails the test. A declared change that did not happen also
+fails it (`test_ledger_entries_are_live`), so the ledger cannot accumulate stale
+entries that quietly excuse future drift.
+
+THE TWO STRATEGIES, AND WHAT EACH CAN DECLARE
+---------------------------------------------
+`tests/capture_sq2_baseline.py` freezes nine artefacts by byte copy and three
+large parquet files as SHA-256 + (rows, columns). That asymmetry has a
+consequence this file enforces rather than hides:
+
+  * a `copy` artefact is compared column by column, so a ledger entry may name
+    individual columns;
+  * a `hash_shape` artefact is compared as a digest, so a difference cannot be
+    attributed to a column. A ledger entry covering one must therefore use the
+    whole-file licence `("*",)`, and `test_ledger_is_well_formed` rejects any
+    column-level entry for such an artefact instead of letting it silently
+    licence nothing.
+
+RETIREMENT
+----------
+A ledger entry describes a TRANSITION from one frozen baseline to the next. Once
+the chain has been run and the baseline re-frozen from that run, the transition
+has happened: the declared columns no longer differ from the baseline, and the
+entry is spent. It is then RETIRED — moved into `RETIRED` below, stamped with
+the date and the reason — rather than deleted, so the record of what changed and
+why survives in this file. `LEDGER` holds only entries that are still live;
+retired entries license nothing and are not checked for liveness.
+
+THE BASELINE, AND WHY THIS SUITE MAY SKIP
+-----------------------------------------
+`tests/baseline/sq2_current/`, written by `tests/capture_sq2_baseline.py` in the
+AUTHOR's environment. Until she has captured it, the directory does not exist —
+and this module then SKIPS every test with the reason recorded in
+`PENDING_REASON`. It never passes and never fails in that state. A suite that
+passed on a missing baseline would report "no regressions" while checking
+nothing, which is worse than reporting nothing at all.
+
+WHAT THIS FILE MAY NEVER DO
+---------------------------
+  * run an analysis script (it compares artefacts already on disk);
+  * re-capture or modify the baseline;
+  * skip an artefact silently — a missing current artefact is a failure, and a
+    missing BASELINE skips the whole module loudly and by name.
+
+RUN
+---
+  python -m pytest tests/test_sq2_regression.py -v
+
+If the SQ2 chain has not been run since the last edit, the comparison is against
+stale artefacts. Run the chain first:
+  python src/10_SQ2_indicators.py
+  python src/10_SQ2_threshold.py  --mode final
+  python src/10b_SQ2_robustness.py
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from dataclasses import dataclass, replace
+
+import numpy as np
+import pandas as pd
+import pytest
+
+# The artefact list, the strategies and the two file primitives come from the
+# capture script rather than being restated here. One source: a list that
+# disagreed with the script that wrote the baseline would be a ledger with a
+# blind spot, and nothing would report it.
+_TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _TESTS_DIR not in sys.path:
+    sys.path.insert(0, _TESTS_DIR)
+
+from capture_sq2_baseline import (        # noqa: E402 — path set immediately above
+    ARTEFACTS,
+    ARTEFACT_DIR,
+    COPY,
+    COPY_ARTEFACTS,
+    HASH_SHAPE,
+    HASH_SHAPE_ARTEFACTS,
+    MANIFEST_PATH,
+    REPO_ROOT,
+    STRATEGY,
+    parquet_shape,
+    sha256_file,
+)
+
+# The exact reason every test carries while the author's capture is outstanding.
+PENDING_REASON = "sq2 baseline not yet captured by the author (Phase 2 pending)"
+
+BASELINE_PRESENT = os.path.exists(MANIFEST_PATH)
+
+# Module-level: with no baseline there is nothing to compare against, so every
+# test below skips rather than passing vacuously.
+pytestmark = pytest.mark.skipif(not BASELINE_PRESENT, reason=PENDING_REASON)
+
+# Relative tolerance for numeric CSV comparison, identical to the SQ1 suite's.
+# Float round-tripping through CSV text is exact well below this, so a
+# difference above this threshold is a real change, never formatting noise.
+RTOL: float = 1e-12
+
+# =============================================================
+# THE IGNORE LIST
+# =============================================================
+# Manifest keys that CANNOT be identical between two runs of identical code, and
+# whose difference therefore says nothing about BEHAVIOUR. Compared as
+# slash-joined paths into the JSON tree. Anything not listed here IS compared.
+#
+# Identical to the SQ1 suite's list, for the same reasons — in particular
+# /environment: an interpreter difference is a fact about provenance, not about
+# whether the code moved a number, and ledgering it would blind this suite to
+# environment drift permanently. That question is asked directly, of every
+# manifest under output/, by tests/test_environment_agreement.py.
+VOLATILE_MANIFEST_KEYS: tuple[str, ...] = (
+    "/executed_utc",        # wall-clock time of the run
+    "/runtime_seconds",     # wall-clock duration of the run
+    "/git",                 # commit, branch and working-tree state
+    "/environment",         # interpreter, platform and package versions
+)
+
+
+# =============================================================
+# THE CHANGE LEDGER
+# =============================================================
+
+@dataclass(frozen=True)
+class LedgerEntry:
+    """One declared, intentional change.
+
+    artefact  project-relative path, exactly as it appears in MANIFEST.json.
+    columns   the columns this change is allowed to touch. ("*",) licenses the
+              whole file and must carry a reason saying why a column-level
+              declaration was not possible — a changed row COUNT, for example,
+              or a `hash_shape` artefact, which is not compared column-wise at
+              all.
+    change    added | modified | removed | restructured | new_file
+    task      the brief's task number, so a reviewer can find the intent.
+    reason    why the artefact moves. Read by a human, not by the test.
+
+    retired_on      ISO date the entry was retired, empty while it is live.
+    retired_reason  why it was retired. Both are set by `_retire` when the
+                    declared change has been realised and frozen into the
+                    baseline; a retired entry stays readable here but licenses
+                    nothing, because it is not in `LEDGER`.
+    """
+
+    artefact: str
+    columns: tuple[str, ...]
+    change: str
+    task: str
+    reason: str
+    retired_on: str = ""
+    retired_reason: str = ""
+
+
+def _retire(entries: tuple[LedgerEntry, ...], on: str,
+            reason: str) -> tuple[LedgerEntry, ...]:
+    """Stamp a retirement date and reason onto spent entries."""
+    return tuple(replace(e, retired_on=on, retired_reason=reason) for e in entries)
+
+
+# ===============================================================
+# RETIREMENT — spent entries, kept for the record
+# ===============================================================
+# Empty because this ledger has not yet licensed anything: it is created with
+# the baseline it describes, so no transition has happened for it to record.
+# Entries arrive here — never by deletion — once the SQ2 chain has been re-run
+# and the baseline re-frozen from that run.
+RETIRED: tuple[LedgerEntry, ...] = ()
+
+
+# ---------------------------------------------------------------
+# ACTIVE
+# ---------------------------------------------------------------
+# Each commit appends its own entries. An entry is a licence to change the named
+# columns of the named artefact — never a blanket exemption for the file. Empty
+# means what it says: the working tree currently matches the frozen baseline in
+# every artefact, and nothing is licensed to differ.
+#
+# The first entries expected here are P2's: the Step-5 tercile decomposition and
+# the policy-level zone dimension are additive, so they should declare NEW files
+# and leave every artefact below untouched. That is the claim the empty ledger
+# turns into a test rather than an assertion.
+LEDGER: tuple[LedgerEntry, ...] = ()
+
+
+def ledger_for(artefact: str) -> list[LedgerEntry]:
+    """Every ledger entry covering *artefact*."""
+    return [e for e in LEDGER if e.artefact == artefact]
+
+
+def licensed_columns(artefact: str) -> set[str]:
+    """The union of columns any ledger entry licenses for *artefact*."""
+    cols: set[str] = set()
+    for e in ledger_for(artefact):
+        cols.update(e.columns)
+    return cols
+
+
+def is_licensed(name: str, licensed: set[str]) -> bool:
+    """Whether one changed column / JSON key is covered by the ledger.
+
+    An entry ending in `/*` licenses a whole JSON SUBTREE. That exists for one
+    honest reason: a manifest key like `/outputs[7]` is a position in a list, and
+    when the list changes length every later index differs. Declaring forty
+    shifted indices would describe the shift rather than the change. `/outputs/*`
+    says what actually happened — this run writes a different set of files — and
+    is still scoped to that one key, never to the manifest as a whole.
+    """
+    if name in licensed:
+        return True
+    for entry in licensed:
+        if not entry.endswith("/*"):
+            continue
+        stem = entry[:-2]                       # "/outputs/*" -> "/outputs"
+        if name == stem or name.startswith(stem + "/") or name.startswith(stem + "["):
+            return True
+    return False
+
+
+# =============================================================
+# BASELINE ACCESS
+# =============================================================
+
+def read_baseline() -> dict[str, dict]:
+    """{project-relative path: frozen record} for every artefact in MANIFEST.json."""
+    with open(MANIFEST_PATH, encoding="utf-8") as fh:
+        return json.load(fh)["artefacts"]
+
+
+BASELINE: dict[str, dict] = read_baseline() if BASELINE_PRESENT else {}
+
+# Parametrisation comes from the capture script's static list, not from the
+# baseline, so the pending state still names every artefact it is waiting for.
+ALL_ARTEFACTS: tuple[str, ...] = tuple(path for path, _ in ARTEFACTS)
+
+
+def _pair(artefact: str) -> tuple[str, str]:
+    """(frozen path, current path) for one byte-copied artefact."""
+    return (os.path.join(ARTEFACT_DIR, artefact),
+            os.path.join(REPO_ROOT, artefact))
+
+
+# =============================================================
+# COMPARISON PRIMITIVES
+# =============================================================
+
+def _flatten(obj: object, prefix: str = "") -> dict[str, object]:
+    """A JSON tree as {slash-path: leaf value}."""
+    out: dict[str, object] = {}
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            out.update(_flatten(v, f"{prefix}/{k}"))
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj):
+            out.update(_flatten(v, f"{prefix}[{i}]"))
+    else:
+        out[prefix] = obj
+    return out
+
+
+def _is_volatile(key: str) -> bool:
+    return any(key == v or key.startswith(v + "/") or key.startswith(v + "[")
+               for v in VOLATILE_MANIFEST_KEYS)
+
+
+def _leaves_equal(a: object, b: object) -> bool:
+    """Whether two JSON leaves are equal, counting NaN as equal to NaN.
+
+    A manifest legitimately stores NaN where a quantity does not exist, and
+    plain `!=` reports NaN != NaN, which would flag every such field as changed
+    on every run.
+    """
+    if isinstance(a, float) and isinstance(b, float):
+        if np.isnan(a) and np.isnan(b):
+            return True
+        return bool(np.isclose(a, b, rtol=RTOL, atol=0.0, equal_nan=False))
+    return a == b
+
+
+def diff_json(old_path: str, new_path: str) -> set[str]:
+    """The set of non-volatile JSON key paths that differ."""
+    with open(old_path, encoding="utf-8") as fh:
+        old = _flatten(json.load(fh))
+    with open(new_path, encoding="utf-8") as fh:
+        new = _flatten(json.load(fh))
+    keys = (set(old) | set(new)) - {k for k in set(old) | set(new) if _is_volatile(k)}
+    return {k for k in keys
+            if not _leaves_equal(old.get(k, "<absent>"), new.get(k, "<absent>"))}
+
+
+def _columns_equal(a: pd.Series, b: pd.Series) -> bool:
+    """Whether one column is unchanged: numerics within RTOL, everything else
+    exactly, with NaN counted as equal to NaN in both cases."""
+    if len(a) != len(b):
+        return False
+    if pd.api.types.is_numeric_dtype(a) and pd.api.types.is_numeric_dtype(b):
+        av, bv = a.to_numpy(dtype=float), b.to_numpy(dtype=float)
+        both_nan = np.isnan(av) & np.isnan(bv)
+        close = np.isclose(av, bv, rtol=RTOL, atol=0.0, equal_nan=False)
+        return bool(np.all(both_nan | close))
+    av, bv = a.astype("object"), b.astype("object")
+    return bool(((av == bv) | (av.isna() & bv.isna())).all())
+
+
+def diff_csv(old_path: str, new_path: str) -> set[str]:
+    """The set of column names that differ between two CSVs.
+
+    A changed ROW COUNT cannot be attributed to any single column, so it is
+    reported as the pseudo-column "*" — which only a ("*",) ledger entry can
+    license. That is deliberate: a table that gained or lost rows is a
+    structural change and must be declared as one.
+    """
+    old = pd.read_csv(old_path)
+    new = pd.read_csv(new_path)
+    changed = (set(old.columns) ^ set(new.columns))
+    if len(old) != len(new):
+        changed.add("*")
+        return changed
+    for col in set(old.columns) & set(new.columns):
+        if not _columns_equal(old[col], new[col]):
+            changed.add(col)
+    return changed
+
+
+def diff_artefact(artefact: str) -> set[str]:
+    """Every changed column (CSV) or JSON key path, for one byte-copied artefact."""
+    old_path, new_path = _pair(artefact)
+    if artefact.endswith(".json"):
+        return diff_json(old_path, new_path)
+    if artefact.endswith(".csv"):
+        return diff_csv(old_path, new_path)
+    raise AssertionError(
+        f"{artefact} is frozen by byte copy but is neither .csv nor .json; "
+        "add a comparison primitive for its format rather than skipping it.")
+
+
+# =============================================================
+# TESTS
+# =============================================================
+
+@pytest.mark.parametrize("artefact", ALL_ARTEFACTS)
+def test_artefact_present(artefact: str) -> None:
+    """Every frozen artefact still exists. A regression baseline cannot be
+    satisfied by deleting the artefact it describes."""
+    current = os.path.join(REPO_ROOT, artefact)
+    assert os.path.exists(current), (
+        f"{artefact} is in the baseline but absent from the working tree. "
+        "Run the SQ2 chain, or declare its removal in the ledger.")
+
+
+@pytest.mark.parametrize("artefact", COPY_ARTEFACTS)
+def test_only_declared_changes(artefact: str) -> None:
+    """The core assertion for byte-copied artefacts: nothing changed that the
+    ledger did not license."""
+    current = os.path.join(REPO_ROOT, artefact)
+    if not os.path.exists(current):
+        pytest.skip("covered by test_artefact_present")
+
+    changed = diff_artefact(artefact)
+    licensed = licensed_columns(artefact)
+    undeclared = (set() if "*" in licensed
+                  else {c for c in changed if not is_licensed(c, licensed)})
+
+    assert not undeclared, (
+        f"\n{artefact} changed in {len(undeclared)} undeclared column(s)/key(s):\n"
+        + "\n".join(f"    {c}" for c in sorted(undeclared))
+        + "\n\nEither the change is unintended, or it belongs in LEDGER in "
+          "tests/test_sq2_regression.py with the task and the reason.")
+
+
+@pytest.mark.parametrize("artefact", HASH_SHAPE_ARTEFACTS)
+def test_hash_and_shape_unchanged(artefact: str) -> None:
+    """The core assertion for artefacts frozen as SHA-256 + shape.
+
+    The digest is the assertion; the shape is reported alongside it so that a
+    failure says WHAT moved — rows, columns, or values within an unchanged
+    shape — rather than only that the bytes differ.
+    """
+    current = os.path.join(REPO_ROOT, artefact)
+    if not os.path.exists(current):
+        pytest.skip("covered by test_artefact_present")
+    if "*" in licensed_columns(artefact):
+        pytest.skip("declared in the ledger as a whole-file change")
+
+    frozen = BASELINE[artefact]
+    rows, columns = parquet_shape(current)
+    digest = sha256_file(current)
+
+    if digest == frozen["sha256"]:
+        return
+
+    detail = [f"    sha256 {frozen['sha256'][:16]}… -> {digest[:16]}…"]
+    if rows != frozen["n_rows"]:
+        detail.append(f"    rows   {frozen['n_rows']} -> {rows}")
+    gained = [c for c in columns if c not in frozen["columns"]]
+    lost = [c for c in frozen["columns"] if c not in columns]
+    if gained:
+        detail.append(f"    columns gained: {gained}")
+    if lost:
+        detail.append(f"    columns lost:   {lost}")
+    if rows == frozen["n_rows"] and not gained and not lost:
+        detail.append("    shape is unchanged, so VALUES moved inside it")
+
+    raise AssertionError(
+        f"\n{artefact} differs from the frozen baseline:\n"
+        + "\n".join(detail)
+        + "\n\nThis artefact is frozen as SHA-256 + shape, so the change cannot "
+          "be attributed to a column. Declare it in LEDGER with the whole-file "
+          "licence (\"*\",) and a reason, or find out why it moved.")
+
+
+def test_ledger_entries_are_live() -> None:
+    """Every ledger entry describes a change that actually happened.
+
+    Without this, a stale entry would sit in the ledger licensing a column that
+    no longer moves — and would silently excuse a future, unrelated change to
+    that same column.
+    """
+    dead: list[str] = []
+    for entry in LEDGER:
+        current = os.path.join(REPO_ROOT, entry.artefact)
+        if entry.artefact not in BASELINE:
+            if entry.change != "new_file":
+                dead.append(f"{entry.artefact}: not in the baseline and not declared 'new_file'")
+            continue
+        if not os.path.exists(current):
+            continue
+        if STRATEGY[entry.artefact] == HASH_SHAPE:
+            if sha256_file(current) == BASELINE[entry.artefact]["sha256"]:
+                dead.append(f"{entry.artefact}: declared changed, but is byte-identical")
+            continue
+        changed = diff_artefact(entry.artefact)
+        if "*" in entry.columns:
+            if not changed:
+                dead.append(f"{entry.artefact}: declared changed, but is identical")
+            continue
+        never = [c for c in entry.columns
+                 if not any(is_licensed(ch, {c}) for ch in changed)]
+        if never:
+            dead.append(f"{entry.artefact}: declared column(s) {never} did not change")
+    assert not dead, (
+        "Stale ledger entries — declared changes that did not happen:\n"
+        + "\n".join(f"    {d}" for d in dead))
+
+
+def test_ledger_is_well_formed() -> None:
+    """Every entry names a task and a reason, names an artefact this baseline
+    actually covers, and a whole-file licence explains itself. A ledger without
+    reasons is a list of exemptions."""
+    for entry in LEDGER:
+        assert entry.task, f"{entry.artefact}: ledger entry has no task"
+        assert len(entry.reason) > 20, (
+            f"{entry.artefact}: ledger reason is too short to be a reason: {entry.reason!r}")
+        assert entry.columns, f"{entry.artefact}: ledger entry licenses no columns"
+        assert entry.change in {"added", "modified", "removed", "restructured", "new_file"}, (
+            f"{entry.artefact}: unknown change kind {entry.change!r}")
+        assert entry.artefact in STRATEGY or entry.change == "new_file", (
+            f"{entry.artefact}: not part of the SQ2 baseline artefact set. Add it to "
+            "ARTEFACTS in tests/capture_sq2_baseline.py, or correct the path.")
+        # A hash_shape artefact is compared by digest, so a column-level licence
+        # would name columns this suite never inspects — it would read as a
+        # precise declaration while licensing nothing at all.
+        if STRATEGY.get(entry.artefact) == HASH_SHAPE:
+            assert entry.columns == ("*",), (
+                f"{entry.artefact} is frozen as SHA-256 + shape, which cannot be "
+                f"compared column by column, so it can only be declared with the "
+                f"whole-file licence (\"*\",) — not {entry.columns!r}.")
+
+
+def test_baseline_covers_every_listed_artefact() -> None:
+    """The frozen manifest describes exactly the artefact set this suite checks.
+
+    Guards the failure mode the capture script's `verify_present` is designed to
+    prevent, from the other side: a baseline captured against an older artefact
+    list would leave the difference unchecked and unreported.
+    """
+    frozen = set(BASELINE)
+    listed = set(ALL_ARTEFACTS)
+    assert frozen == listed, (
+        "The frozen baseline and the artefact list disagree:\n"
+        f"    frozen but not listed: {sorted(frozen - listed)}\n"
+        f"    listed but not frozen: {sorted(listed - frozen)}\n"
+        "Re-capture the baseline, or reconcile ARTEFACTS in "
+        "tests/capture_sq2_baseline.py.")

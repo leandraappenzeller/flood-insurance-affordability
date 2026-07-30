@@ -1,0 +1,316 @@
+"""
+CAPTURE_SQ2_BASELINE.PY — freeze the current SQ2 artefacts as the regression baseline
+============================================================================
+PURPOSE
+-------
+Freeze every artefact the SQ2 script family produces into
+`tests/baseline/sq2_current/` and record what was frozen, and how, in
+`tests/baseline/sq2_current/MANIFEST.json`, so that
+`tests/test_sq2_regression.py` can prove which artefacts a later change did and
+did not move.
+
+WHY `sq2_current/` AND NOT `tests/baseline/` DIRECTLY
+----------------------------------------------------
+`tests/baseline/tables/` and `tests/baseline/data/` are ALREADY OCCUPIED by the
+pre-correction annual-window fixture that `tests/test_regression_counting_unit.py`
+reproduces under `config.IN_FORCE_MODE = "window"`, and `tests/baseline/sq1_current/`
+is the SQ1 change-ledger baseline. Neither is touched here. The SQ2 baseline gets
+its own directory beside them, on the same reasoning that produced `sq1_current/`:
+a baseline that shares a directory with a different fixture cannot be re-frozen
+without destroying the other one.
+
+TWO STRATEGIES, DECLARED PER ARTEFACT
+-------------------------------------
+`copy`        the file is byte-copied into `artefacts/` and its SHA-256 recorded.
+              The regression suite then compares it column by column, so a change
+              is attributable to named columns and can be declared in the ledger
+              at column granularity.
+
+`hash_shape`  only the SHA-256, the row count and the column list are recorded —
+              the file itself is NOT copied. Used for the large parquet files
+              (~16 MB across the three), which would otherwise be committed into
+              the repository at every re-freeze. The cost is real and is stated
+              here rather than discovered later: a `hash_shape` artefact can only
+              be compared as "identical / not identical" plus a shape delta, so a
+              ledger entry covering one can only be a whole-file licence. Column-
+              level declaration is impossible for these three by construction.
+
+WHAT IS CAPTURED
+----------------
+The SQ2 final artefacts named in the Phase-2 brief: the H2 year-change table, the
+two SQ2 run manifests, the collinearity diagnostic, the three threshold tables,
+the dynamic-indicator panel and its two national CSVs, and the two B19013 tract
+files the SQ2 stages read.
+
+Run logs are deliberately NOT captured: they embed wall-clock runtimes, so they
+can never be byte-identical between two runs and would make the ledger useless.
+
+RUN
+---
+  python tests/capture_sq2_baseline.py            [--check]
+
+  (no flag)  re-freeze: overwrite the baseline with the current artefacts
+  --check    verify the current artefacts against the frozen baseline and exit
+             non-zero on any difference, without writing anything
+
+WHOSE CAPTURE COUNTS
+--------------------
+The AUTHOR's. A baseline is a citable-state record, so it is produced in the
+author's environment (Python 3.12.13, conda-forge win-64) — `docs/decisions_sq1.md`,
+D9. An agent-produced capture is a wiring proof and is deleted again; the
+MANIFEST records the interpreter precisely so the two cannot be confused.
+
+THIS FILE MAY NEVER
+-------------------
+  * run any analysis script itself (the caller decides what has been run);
+  * capture a file it did not find on disk (a missing artefact is an error,
+    never a silently smaller baseline);
+  * write anywhere outside `tests/baseline/sq2_current/`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+from datetime import datetime, timezone
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BASELINE_DIR = os.path.join(REPO_ROOT, "tests", "baseline", "sq2_current")
+ARTEFACT_DIR = os.path.join(BASELINE_DIR, "artefacts")
+MANIFEST_PATH = os.path.join(BASELINE_DIR, "MANIFEST.json")
+
+# Strategy names. Kept as constants because `test_sq2_regression.py` imports
+# them and branches on them; a string typo would otherwise silently route an
+# artefact into the wrong comparison.
+COPY = "copy"
+HASH_SHAPE = "hash_shape"
+
+# The SQ2 artefact set, project-relative, ordered so the manifest reads
+# tables-first. Every entry MUST exist; a missing one is an error, because a
+# baseline that quietly describes eleven of twelve artefacts would licence the
+# twelfth to drift unnoticed.
+ARTEFACTS: tuple[tuple[str, str], ...] = (
+    ("output/tables/sq2/threshold_h2_year_change.csv", COPY),
+    ("output/tables/sq2/sq2_indicators_manifest.json", COPY),
+    ("output/tables/sq2/sq2_robustness_manifest.json", COPY),
+    ("output/tables/sq2/diagnostics/sq2_collinearity_by_regime.csv", COPY),
+    ("data/processed/threshold_h3_summary.csv", COPY),
+    ("data/processed/threshold_h3_hbs.csv", COPY),
+    ("data/processed/threshold_h3_robustness.csv", COPY),
+    ("data/processed/dyn_income_group_national.csv", COPY),
+    ("data/processed/dyn_income_levels_national.csv", COPY),
+    ("data/processed/dyn_panel_tract.parquet", HASH_SHAPE),
+    ("data/processed/fiar_tract_B19013_2023.parquet", HASH_SHAPE),
+    ("data/processed/fiar_tract_B19013_2024.parquet", HASH_SHAPE),
+)
+
+STRATEGY: dict[str, str] = {path: how for path, how in ARTEFACTS}
+COPY_ARTEFACTS: tuple[str, ...] = tuple(p for p, how in ARTEFACTS if how == COPY)
+HASH_SHAPE_ARTEFACTS: tuple[str, ...] = tuple(p for p, how in ARTEFACTS if how == HASH_SHAPE)
+
+
+def sha256_file(path: str, chunk: int = 1 << 20) -> str:
+    """SHA-256 of a file, streamed so a large parquet is not held in memory."""
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for block in iter(lambda: fh.read(chunk), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def parquet_shape(path: str) -> tuple[int, list[str]]:
+    """(row count, column names) of a parquet file, from its FOOTER only.
+
+    Read from the metadata rather than by loading the frame: the point of the
+    `hash_shape` strategy is to describe a large file without paying to
+    materialise it, and the footer carries both quantities exactly.
+    """
+    import pyarrow.parquet as pq
+    handle = pq.ParquetFile(path)
+    return int(handle.metadata.num_rows), [field.name for field in handle.schema_arrow]
+
+
+def environment_info() -> tuple[dict[str, object], str]:
+    """(environment description, where it came from).
+
+    `core_io.environment_info()` is the project's own recorder and is what every
+    run manifest under `output/` uses, so reusing it makes the baseline's
+    environment block directly comparable with a run's. It lives in `src/`, which
+    is not on the path in a tests context, so the import is attempted explicitly
+    and falls back rather than failing the capture. The source is recorded either
+    way, so a reader never has to guess which shape the block has.
+    """
+    src = os.path.join(REPO_ROOT, "src")
+    if src not in sys.path:
+        sys.path.insert(0, src)
+    try:
+        import core_io
+        return core_io.environment_info(), "core_io.environment_info"
+    except Exception as exc:                      # noqa: BLE001 — any failure falls back
+        return ({"python_version": sys.version.split()[0],
+                 "platform": platform.platform()},
+                f"sys+platform fallback ({type(exc).__name__})")
+
+
+def git_info() -> dict[str, object]:
+    """The commit the baseline was captured at, and whether the tree was clean.
+
+    A baseline captured from a dirty tree does not correspond to any commit, so
+    the fact is recorded rather than assumed away.
+
+    The baseline directory itself is EXCLUDED from that judgement. It is an
+    output of this script, not part of the source tree whose cleanliness is in
+    question, and counting it would make `working_tree_dirty` unconditionally
+    true — on the first capture because the directory is new and untracked, and
+    on every re-capture because the previous one is still there. A flag that is
+    always true cannot do the one job it exists for.
+    """
+    def _run(*args: str) -> str:
+        return subprocess.run(("git",) + args, cwd=REPO_ROOT, capture_output=True,
+                              text=True, check=True).stdout.strip()
+    baseline_rel = os.path.relpath(BASELINE_DIR, REPO_ROOT).replace(os.sep, "/")
+    try:
+        status = _run("status", "--porcelain")
+        entries = [line for line in status.splitlines()
+                   if baseline_rel not in line.replace("\\", "/")]
+        return {
+            "commit": _run("rev-parse", "HEAD"),
+            "branch": _run("rev-parse", "--abbrev-ref", "HEAD"),
+            "working_tree_dirty": bool(entries),
+            "dirty_entries": entries,
+            "excluded_from_dirty_check": baseline_rel,
+        }
+    except Exception as exc:                      # noqa: BLE001 — git may be absent
+        return {"commit": None, "branch": None, "working_tree_dirty": None,
+                "error": f"{type(exc).__name__}: {exc}"}
+
+
+def verify_present() -> None:
+    """Every listed artefact exists, or the capture stops.
+
+    Reported as ONE list of everything missing rather than aborting on the first
+    gap, so a caller who has not run part of the chain learns the whole story in
+    one go.
+    """
+    missing = [path for path, _ in ARTEFACTS
+               if not os.path.isfile(os.path.join(REPO_ROOT, path))]
+    if missing:
+        raise FileNotFoundError(
+            "The SQ2 baseline cannot be captured — these artefact(s) are absent:\n"
+            + "\n".join(f"    {m}" for m in missing)
+            + "\nRun the SQ2 chain (10_SQ2_indicators, 10_SQ2_threshold, "
+              "10b_SQ2_robustness) before capturing a baseline.")
+
+
+def describe(path: str) -> dict[str, object]:
+    """The manifest record for one artefact, according to its strategy."""
+    absolute = os.path.join(REPO_ROOT, path)
+    how = STRATEGY[path]
+    record: dict[str, object] = {"strategy": how, "sha256": sha256_file(absolute)}
+    if how == COPY:
+        record["bytes"] = os.path.getsize(absolute)
+    else:
+        rows, columns = parquet_shape(absolute)
+        record["n_rows"] = rows
+        record["n_columns"] = len(columns)
+        record["columns"] = columns
+    return record
+
+
+def capture() -> int:
+    """Freeze the baseline: copy what is copied, describe what is hashed."""
+    verify_present()
+    # Read the git state BEFORE writing anything, so the recorded commit and
+    # dirtiness describe the tree the artefacts came from rather than the tree
+    # as this function has just left it.
+    git = git_info()
+    if os.path.exists(ARTEFACT_DIR):
+        shutil.rmtree(ARTEFACT_DIR)
+
+    records: dict[str, object] = {}
+    for path, how in ARTEFACTS:
+        records[path] = describe(path)
+        if how == COPY:
+            destination = os.path.join(ARTEFACT_DIR, path)
+            os.makedirs(os.path.dirname(destination), exist_ok=True)
+            shutil.copy2(os.path.join(REPO_ROOT, path), destination)
+
+    env, env_source = environment_info()
+    manifest = {
+        "baseline": "sq2_current",
+        "purpose": ("frozen SQ2 final artefacts; the change ledger that reads them "
+                    "is tests/test_sq2_regression.py"),
+        "captured_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "git": git,
+        "environment": env,
+        "environment_source": env_source,
+        "strategies": {
+            COPY: "byte-copied into artefacts/; compared column by column",
+            HASH_SHAPE: ("not copied; compared by SHA-256 and (rows, columns). A "
+                         "ledger entry for one of these can only be a whole-file "
+                         "licence."),
+        },
+        "artefacts": records,
+    }
+    os.makedirs(BASELINE_DIR, exist_ok=True)
+    with open(MANIFEST_PATH, "w", encoding="utf-8") as fh:
+        json.dump(manifest, fh, indent=2, sort_keys=False)
+        fh.write("\n")
+
+    copied = sum(1 for _, how in ARTEFACTS if how == COPY)
+    hashed = len(ARTEFACTS) - copied
+    print(f"Captured {len(ARTEFACTS)} artefact(s) to "
+          f"{os.path.relpath(BASELINE_DIR, REPO_ROOT).replace(os.sep, '/')}")
+    print(f"  {copied} byte-copied, {hashed} recorded as SHA-256 + shape")
+    print(f"  python {env.get('python_version')} via {env_source}")
+    print(f"  commit {git.get('commit')}")
+    return 0
+
+
+def check() -> int:
+    """Compare the current artefacts against the frozen manifest."""
+    if not os.path.exists(MANIFEST_PATH):
+        raise FileNotFoundError(
+            f"No baseline manifest at {MANIFEST_PATH}. "
+            "Run `python tests/capture_sq2_baseline.py` to create one.")
+    with open(MANIFEST_PATH, encoding="utf-8") as fh:
+        frozen = json.load(fh)["artefacts"]
+
+    problems: list[str] = []
+    for path, _ in ARTEFACTS:
+        absolute = os.path.join(REPO_ROOT, path)
+        if not os.path.isfile(absolute):
+            problems.append(f"  MISSING  {path}")
+            continue
+        if path not in frozen:
+            problems.append(f"  ADDED    {path} (not in the frozen manifest)")
+            continue
+        current = describe(path)
+        for key in ("sha256", "n_rows", "n_columns", "columns", "bytes"):
+            if key in frozen[path] and frozen[path][key] != current.get(key):
+                problems.append(f"  CHANGED  {path} :: {key}")
+    for path in frozen:
+        if path not in STRATEGY:
+            problems.append(f"  DROPPED  {path} (frozen but no longer listed)")
+
+    for line in problems:
+        print(line)
+    if problems:
+        print(f"\n{len(problems)} difference(s) against the frozen baseline.")
+        return 1
+    print(f"All {len(ARTEFACTS)} artefact(s) match the frozen baseline.")
+    return 0
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[1])
+    parser.add_argument("--check", action="store_true",
+                        help="verify against the frozen baseline instead of re-freezing")
+    args = parser.parse_args()
+    sys.exit(check() if args.check else capture())
