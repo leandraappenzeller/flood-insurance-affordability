@@ -4010,16 +4010,16 @@ else:
 
 # %%
 # =============================================================
-# FIGURE: FL vs AZ and IL within the national FIAR distribution (H2)
+# FIGURE: FL vs AZ and IL within the national FIAR distribution (H4)
 # =============================================================
 # Two-panel "where does the case state sit nationally vs each comparison state"
-# figure for H2 (case = FL; comparisons = AZ, IL — SQ3 state-comparison set).
+# figure for H4 (case = FL; comparisons = AZ, IL — SQ3 state-comparison set).
 #   LEFT  — policy-weighted ECDFs of FIAR_median for every compared state in the
 #           latest analysis year, with the national policy-weighted P50/P90 as
 #           vertical reference lines. Reads how each state's whole burden
 #           distribution lines up against the national one.
 #   RIGHT — each state's median national rank (equal-tract-weighted, the
-#           CBO-comparable H2 headline) with its bootstrap 95% CI. An inset plots
+#           CBO-comparable H4 headline) with its bootstrap 95% CI. An inset plots
 #           the FL-minus-<comparison> gap against zero (one row per comparison
 #           state) so a gap CI touching zero (gap no longer distinguishable from
 #           zero) is visible directly; faint earlier-year markers show the
@@ -4027,7 +4027,7 @@ else:
 #
 # Rank methodology mirrors 07_fiar.py Step H exactly (policy_weighted_rank +
 # equal-tract-weighted median). The gap point estimate and CI are read from
-# fiar_h2_fl_az_il_rank_test.csv so the numbers match the thesis test verbatim (the
+# fiar_h4_fl_az_il_rank_test.csv so the numbers match the thesis test verbatim (the
 # PRIMARY comparison state keeps unsuffixed columns; additional comparison states
 # carry a "_<STATE>" suffix); only the per-state level CIs (not stored in any CSV)
 # are bootstrapped here.
@@ -4106,7 +4106,7 @@ _np_row  = _np_df[_np_df["year"] == _FLAZ_LATEST].iloc[0]
 _nat_p50 = float(_np_row["P50"])
 _nat_p90 = float(_np_row["P90"])
 
-_gap_df = pd.read_csv(os.path.join(_PROC_DIR_FLAZ, "fiar_h2_fl_az_il_rank_test.csv"))
+_gap_df = pd.read_csv(os.path.join(_PROC_DIR_FLAZ, "fiar_h4_fl_az_il_rank_test.csv"))
 
 # Bootstrap per-state median-rank 95% CIs (levels; not stored in any CSV).
 # Same resampling design as test_fl_az_rank_gap so the levels are consistent
@@ -4246,7 +4246,7 @@ _cmp_full = {"AZ": "Arizona", "IL": "Illinois"}
 _cmp_names = " and ".join(_cmp_full.get(_c, _c) for _c in _FLAZ_CMP)
 fig.suptitle(
     f"Florida vs {_cmp_names} within the national flood-insurance burden distribution ({_FLAZ_LATEST})\n"
-    f"H2 — coastal case state FL vs AZ (inland) and IL (Great-Lakes coastal); gap vs zero shown per comparison state",
+    f"H4 — coastal case state FL vs AZ (inland) and IL (Great-Lakes coastal); gap vs zero shown per comparison state",
     fontsize=12, fontweight="bold", y=1.02,
 )
 fig.tight_layout()
@@ -4259,9 +4259,9 @@ print(f"Saved: {_flaz_out}")
 
 # %%
 # =============================================================
-# FIGURE: risk vs burden across states — normalisation dependence (H2 pt 2)
+# FIGURE: risk vs burden across states — normalisation dependence (H4 pt 2)
 # =============================================================
-# H2 part 2 asks whether a state's median national FIAR rank rises with its
+# H4 part 2 asks whether a state's median national FIAR rank rises with its
 # FEMA NRI flood EAL. The answer flips with the EAL normalisation, and this
 # figure makes that dependence visible:
 #   MAIN  — median rank vs PER-TRACT flood EAL (log x). Positive, significant
@@ -4270,7 +4270,7 @@ print(f"Saved: {_flaz_out}")
 #   SMALL — median rank vs TOTAL flood EAL (log x). Slope ~ 0 (rho ~ 0): the
 #           unnormalised dollar total is dominated by a few large states and
 #           carries no rank signal.
-# Spearman rho / p are read from fiar_h2_state_rank_eal_corr.csv so the
+# Spearman rho / p are read from fiar_h4_state_rank_eal_corr.csv so the
 # annotations match 07_fiar.py's permutation test verbatim; the drawn line is
 # an OLS-on-log(EAL) visual trend only. FL and AZ are highlighted for continuity
 # with the FL-vs-AZ figure.
@@ -4279,12 +4279,12 @@ _RB_YEAR     = max(YEARS)
 _RB_COLORS   = {"FL": "#1f77b4", "AZ": "#d95f02"}
 _PROC_DIR_RB = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
 
-_rb = pd.read_csv(os.path.join(_PROC_DIR_RB, "fiar_h2_state_rank_summary.csv"))
+_rb = pd.read_csv(os.path.join(_PROC_DIR_RB, "fiar_h4_state_rank_summary.csv"))
 _rb = _rb[_rb["year"] == _RB_YEAR].dropna(
     subset=["FLOOD_EALT", "FLOOD_EALT_per_tract", "median_rank"]
 ).copy()
 
-_rb_corr = pd.read_csv(os.path.join(_PROC_DIR_RB, "fiar_h2_state_rank_eal_corr.csv"))
+_rb_corr = pd.read_csv(os.path.join(_PROC_DIR_RB, "fiar_h4_state_rank_eal_corr.csv"))
 
 
 def _rb_rho_p(col: str) -> tuple[float, float]:
@@ -4363,7 +4363,7 @@ axS.set_title("Unnormalised dollar total:  slope ≈ 0",
               fontsize=10)
 
 fig.suptitle(
-    f"Risk vs burden across states: H2's flood-risk correlation depends on how EAL is normalised ({_RB_YEAR})\n"
+    f"Risk vs burden across states: H4's flood-risk correlation depends on how EAL is normalised ({_RB_YEAR})\n"
     "50 states + DC · same rank as the FL-vs-AZ figure · red line = OLS-on-log trend",
     fontsize=12, fontweight="bold", y=1.02,
 )

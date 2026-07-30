@@ -1,11 +1,25 @@
 """
-11_SQ3_coastal_inland.PY — SQ3: COASTAL vs INLAND cut of the FIAR burden
+11_SQ3_coastal_inland.PY — SQ3: COASTAL vs INLAND cut of the FIAR burden (H5, descriptive)
 ==========================================================================
 SUBQUESTION 3, PART 2
 ---------------------
-Does the flood-insurance affordability burden differ SYSTEMATICALLY between
-COASTAL and INLAND states (coastal = CFLD_EALT > 0 in FEMA NRI for at least one
-census tract), rather than being uniform nationally?
+Does the flood-insurance affordability burden differ between COASTAL and INLAND
+states (coastal = CFLD_EALT > 0 in FEMA NRI for at least one census tract),
+rather than being uniform nationally?
+
+STATUS: DESCRIPTIVE (author decision D-E2, 2026-07-30)
+------------------------------------------------------
+H5 — the coastal/inland cut — is DESCRIPTIVE. No confirmatory verdict machinery
+is attached to it: the comparison CSVs carry a constant role="descriptive"
+column, and nothing here returns a "supported"/"not supported" verdict. Read the
+gaps and p-values as descriptive contrasts, not as a hypothesis test with a
+pre-registered decision rule.
+
+A note on the grouping (author decision D-E1, 2026-07-30): the coastal/inland
+split is settled by the EMPIRICAL rule below, not by an intuition about which
+states "feel" coastal. Great-Lakes shoreline carries coastal-flood (CFLD) EAL in
+the FEMA NRI, so Illinois classifies COASTAL — measured, not assumed. The
+counterpart of "coastal" here is "inland" (the term "fluvial" is not used).
 
 This is the second geographic cut of SQ3. The FIRST cut (the FL-vs-AZ STATE
 comparison, PART 1) lives in 11_SQ3_statecomparison.py. The two cuts are split across
@@ -54,9 +68,10 @@ INPUT
                                                 per-tract FIAR file
   data/processed/dyn_panel_tract.parquet        (10_SQ2_indicators.py) — the
                                                 harmonised dynamic-indicator panel
-  data/raw/NRI_Table_CensusTracts.csv           FEMA National Risk Index, Census
-                                                Tract table (manual download; see
-                                                08_NRI.py for the source URL)
+  data/processed/nri_flood_index_tract.parquet  (08_NRI.py) — the canonical NRI
+                                                Flood Risk Indicator per tract; the
+                                                coastal/inland grouping is derived
+                                                from its CFLD_EALT column
 
 OUTPUT
 ------
@@ -92,7 +107,7 @@ import time
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from config import YEARS, PROCESSED_DATA_DIR, RAW_DATA_DIR, OUTPUT_FIGURES_DIR
+from config import YEARS, PROCESSED_DATA_DIR
 
 import numpy as np
 import pandas as pd
@@ -122,8 +137,8 @@ _SQ3 = _load_sibling("11_SQ3_statecomparison.py", "_sq3_comparison")
 # moved coastal/inland functions below reference the SAME names they did when they
 # lived in 11_SQ3_statecomparison.py.
 US_STATES_AND_DC          = _SQ3.US_STATES_AND_DC
+REFERENCE_UNIVERSE_LABEL  = _SQ3.REFERENCE_UNIVERSE_LABEL
 TERRITORY_STATE_FIPS      = _SQ3.TERRITORY_STATE_FIPS
-NRI_CSV_FILENAME          = _SQ3.NRI_CSV_FILENAME
 RANDOM_SEED               = _SQ3.RANDOM_SEED
 policy_weighted_quantiles = _SQ3.policy_weighted_quantiles
 _coastal_states_from_nri      = _SQ3._coastal_states_from_nri
@@ -147,6 +162,10 @@ _IND_INDICATORS         = _SQ3._IND_INDICATORS
 COASTAL_INLAND_GROUPING_FILENAME = "sq3_coastal_inland_grouping.csv"
 FIAR_COASTAL_INLAND_FILENAME     = "fiar_coastal_inland_comparison.csv"
 DYN_COASTAL_INLAND_FILENAME      = "dyn_coastal_inland_national.csv"
+
+# D-E2: H5 is descriptive. Every comparison CSV carries this constant so a reader
+# of the artefact alone cannot mistake it for a confirmatory test result.
+COASTAL_INLAND_ROLE: str = "descriptive"
 
 # =============================================================
 # PROVENANCE
@@ -196,7 +215,7 @@ FORCE_STALE: bool = False
 # PART 2A — Grouping: derive and report the coastal vs inland split
 # -------------------------------------------------------------
 
-def describe_coastal_inland_grouping(nri_csv_path: str) -> pd.DataFrame:
+def describe_coastal_inland_grouping(proc_dir: str) -> pd.DataFrame:
     """
     PART 2A opener: the coastal-vs-inland GROUPING itself -- the organizing cut
     that the rest of PART 2 (FIAR, indicators, threshold) re-slices by. It is the
@@ -211,8 +230,9 @@ def describe_coastal_inland_grouping(nri_csv_path: str) -> pd.DataFrame:
 
     Parameters
     ----------
-    nri_csv_path : str
-        Absolute path to NRI_Table_CensusTracts.csv.
+    proc_dir : str
+        Absolute path to PROCESSED_DATA_DIR; must contain 08_NRI.py's
+        nri_flood_index_tract.parquet.
 
     Returns
     -------
@@ -220,10 +240,10 @@ def describe_coastal_inland_grouping(nri_csv_path: str) -> pd.DataFrame:
         One row per analysis state: state_abbr, group ("coastal"/"inland").
         Persisted to sq3_coastal_inland_grouping.csv.
     """
-    coastal = sorted(_coastal_states_from_nri(nri_csv_path) & set(US_STATES_AND_DC))
+    coastal = sorted(_coastal_states_from_nri(proc_dir) & set(US_STATES_AND_DC))
     inland  = sorted(set(US_STATES_AND_DC) - set(coastal))
 
-    print(f"\n  Coastal/inland grouping (CFLD_EALT > 0 in FEMA NRI; {len(US_STATES_AND_DC)} states + DC):")
+    print(f"\n  Coastal/inland grouping (CFLD_EALT > 0 in FEMA NRI; {REFERENCE_UNIVERSE_LABEL}):")
     print(f"    coastal ({len(coastal)}): {', '.join(coastal)}")
     print(f"    inland  ({len(inland)}): {', '.join(inland)}")
 
@@ -275,15 +295,18 @@ def _mwu_normal_approx(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
 def compute_coastal_inland_comparison(
     df_fiar_by_year: dict[int, pd.DataFrame],
     years: list[int],
-    nri_csv_path: str,
+    proc_dir: str,
     n_boot: int = 5_000,
     seed: int = RANDOM_SEED,
 ) -> pd.DataFrame:
     """
-    PART 2B: test whether FIAR differs between coastal and inland states.
+    PART 2B (H5, DESCRIPTIVE — see D-E2): does FIAR differ between coastal and
+    inland states?
 
     Coastal classification is derived from the FEMA NRI (CFLD_EALT > 0 in at
-    least one census tract per state). Two tests are run per year:
+    least one census tract per state). Two contrasts are computed per year;
+    neither carries a confirmatory verdict, and every row is stamped
+    role="descriptive":
       - Mann-Whitney U (tract-level, unweighted, two-sided): overall rank shift
       - Nonparametric bootstrap for the policy-weighted P50 gap (coastal minus
         inland), with 95% percentile CI and two-tailed p-value.
@@ -294,8 +317,9 @@ def compute_coastal_inland_comparison(
         Tract-level FIAR DataFrames (fiar_tract_{year}.parquet).
     years : list[int]
         Analysis years.
-    nri_csv_path : str
-        Absolute path to NRI_Table_CensusTracts.csv.
+    proc_dir : str
+        Absolute path to PROCESSED_DATA_DIR; must contain 08_NRI.py's
+        nri_flood_index_tract.parquet.
     n_boot : int
         Bootstrap replicates (default 5,000).
     seed : int
@@ -308,11 +332,11 @@ def compute_coastal_inland_comparison(
         95% CI, bootstrap p-value, Mann-Whitney U and p-value, and
         rank-biserial effect size r. Persisted to fiar_coastal_inland_comparison.csv.
     """
-    coastal_states = _coastal_states_from_nri(nri_csv_path)
+    coastal_states = _coastal_states_from_nri(proc_dir)
     n_coastal      = len(coastal_states)
     rng            = np.random.default_rng(seed)
 
-    print(f"\n--- PART 2B: COASTAL vs. INLAND FIAR COMPARISON ---")
+    print(f"\n--- PART 2B: COASTAL vs. INLAND FIAR COMPARISON (H5, descriptive) ---")
     print(f"  Classification: CFLD_EALT > 0 in FEMA NRI ({n_coastal} coastal states)")
     print(f"  {sorted(coastal_states)}")
 
@@ -357,6 +381,7 @@ def compute_coastal_inland_comparison(
 
         rows.append({
             "year":                           year,
+            "role":                           COASTAL_INLAND_ROLE,   # D-E2: H5 is descriptive
             "n_coastal_states":               n_coastal,
             "n_tracts_coastal":               nc,
             "n_tracts_inland":                ni,
@@ -427,28 +452,32 @@ def dyn_coastal_inland_tests(panel: pd.DataFrame, mask_cer: pd.Series, mask_cdid
     for r in rows:
         if r["group"] == "coastal_vs_inland_MWU":
             r["mwu_p_holm"] = p_holm[r["indicator"]]
-    return pd.DataFrame(rows)
+    out = pd.DataFrame(rows)
+    out.insert(0, "role", COASTAL_INLAND_ROLE)   # D-E2: H5 is descriptive
+    return out
 
 
-def run_dyn_coastal_inland_tests(panel: pd.DataFrame, proc_dir: str, raw_dir: str) -> None:
+def run_dyn_coastal_inland_tests(panel: pd.DataFrame, proc_dir: str) -> None:
     """
     PART 2C: contrast the national dynamic coverage-erosion indicators (CER/CDI/DII/CTU,
     from 10_SQ2_indicators.py) between COASTAL and INLAND state groups (state-as-unit),
     reusing SQ2's rollup / bootstrap primitives so the numbers match the national
-    machinery. Reads the pre-loaded dyn panel and the FEMA NRI (for the coastal
-    grouping); writes DYN_COASTAL_INLAND_FILENAME.
+    machinery. Reads the pre-loaded dyn panel and 08_NRI.py's per-tract flood index
+    (for the coastal grouping); writes DYN_COASTAL_INLAND_FILENAME. DESCRIPTIVE
+    (D-E2): every row is stamped role="descriptive".
     """
     mask_cer, mask_cdidii = panel["in_cer_sample"], panel["in_cdidii_sample"]
     n_boot, seed = _IND.N_BOOT_GRID, _IND.RANDOM_SEED
 
     print(f"\n{'=' * 70}")
-    print("PART 2C — dynamic indicators (CER/CDI/DII/CTU): coastal vs inland (state-as-unit)")
+    print("PART 2C — dynamic indicators (CER/CDI/DII/CTU): coastal vs inland "
+          "(state-as-unit; H5, descriptive)")
     print(f"{'=' * 70}")
-    nri_path = os.path.join(raw_dir, NRI_CSV_FILENAME)
-    if not os.path.exists(nri_path):
-        print(f"[PART 2C skipped] FEMA NRI not found: {nri_path}")
+    nri_tract = os.path.join(proc_dir, _SQ3.NRI_TRACT_INDEX_FILENAME)
+    if not os.path.exists(nri_tract):
+        print(f"[PART 2C skipped] 08_NRI.py's tract index not found: {nri_tract}")
         return
-    coastal_fips = _coastal_state_fips_from_nri(nri_path)
+    coastal_fips = _coastal_state_fips_from_nri(proc_dir)
     ci = dyn_coastal_inland_tests(panel, mask_cer, mask_cdidii, coastal_fips, n_boot, seed)
     _ind_print_comparison(ci, "group", ["coastal", "inland"], "pooled_aggregate",
                           "coastal_vs_inland_MWU", "mwu_p_holm", "coast/inland")
@@ -485,7 +514,7 @@ _COASTAL_INLAND_THRESHOLD_REDIRECTS: dict[str, str] = {
 COASTAL_INLAND_FIGURE_SUBDIR: str = "sq3_coastal_inland"   # LR figures land here, not over the national ones
 
 
-def run_coastal_inland_threshold(raw_dir: str) -> None:
+def run_coastal_inland_threshold() -> None:
     """
     PART 2D: re-run the SQ2 Hansen burden-threshold estimator on the COASTAL and
     INLAND state groups -- the PART 2 counterpart to PART 1D's FL/AZ threshold, and
@@ -513,7 +542,6 @@ def run_coastal_inland_threshold(raw_dir: str) -> None:
     """
     import matplotlib
     matplotlib.use("Agg")   # headless: the LR figures are written, never shown
-    nri_path = os.path.join(raw_dir, NRI_CSV_FILENAME)
     # ------------------------------------------------------------------
     # DISABLED after the 2026-07-24 SQ2/H3 refactor -- same reason as
     # 11_SQ3_statecomparison.run_flaz_threshold(): 10_SQ2_threshold.main() is now
@@ -551,7 +579,6 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     started = time.time()
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(base_dir, PROCESSED_DATA_DIR)
-    raw_dir  = os.path.join(base_dir, RAW_DATA_DIR)
     os.makedirs(proc_dir, exist_ok=True)
 
     # Artefacts that correspond to no commit cannot support a reproducibility
@@ -571,8 +598,6 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     for year in YEARS:
         print(f"  {year}: loaded {len(df_fiar_by_year[year]):,} FIAR tracts")
 
-    nri_path = os.path.join(raw_dir, NRI_CSV_FILENAME)
-
     # The dynamic-indicator panel is loaded once for PART 2C.
     dyn_panel = _load_dyn_panel(proc_dir)
 
@@ -590,7 +615,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     print(f"\n{'-' * 70}")
     print("PART 2A — grouping: coastal vs inland (CFLD_EALT > 0 in FEMA NRI)")
     print(f"{'-' * 70}")
-    df_group = describe_coastal_inland_grouping(nri_path)
+    df_group = describe_coastal_inland_grouping(proc_dir)
     df_group.to_csv(os.path.join(proc_dir, COASTAL_INLAND_GROUPING_FILENAME), index=False)
     print(f"\nSaved coastal/inland grouping to {COASTAL_INLAND_GROUPING_FILENAME}")
 
@@ -598,7 +623,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # PART 2B: FIAR — coastal vs. inland FIAR comparison
     # ------------------------------------------------------------------
     df_coastal_inland = compute_coastal_inland_comparison(
-        df_fiar_by_year, YEARS, nri_path
+        df_fiar_by_year, YEARS, proc_dir
     )
     coastal_path = os.path.join(proc_dir, FIAR_COASTAL_INLAND_FILENAME)
     df_coastal_inland.to_csv(coastal_path, index=False)
@@ -608,13 +633,13 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # PART 2C: Indicators — coastal vs inland dynamic-indicator contrast
     # ------------------------------------------------------------------
     if dyn_panel is not None:
-        run_dyn_coastal_inland_tests(dyn_panel, proc_dir, raw_dir)
+        run_dyn_coastal_inland_tests(dyn_panel, proc_dir)
 
     # ------------------------------------------------------------------
     # PART 2D: Threshold — coastal/inland burden-threshold re-run (SQ2 Hansen
     # machinery at coastal/inland GROUP scope). Heaviest step in SQ3.
     # ------------------------------------------------------------------
-    run_coastal_inland_threshold(raw_dir)
+    run_coastal_inland_threshold()
 
     manifest = core_io.stage_manifest(
         analysis=ANALYSIS_NAME,

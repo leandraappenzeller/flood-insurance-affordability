@@ -52,7 +52,7 @@ cannot tell these results from an input to them.
 | `10_SQ2_threshold` | `threshold_h3_manifest.json` | `data/processed/` | nothing — a provenance record filed with the intermediates |
 | `10b_SQ2_robustness` | `threshold_h3_robustness.csv` | `data/processed/` | `11b_SQ3_robustness`, `13_figures` |
 | `11_SQ3_coastal_inland` | `sq3_coastal_inland_grouping.csv`, `fiar_coastal_inland_comparison.csv`, `dyn_coastal_inland_national.csv`, and 5 `threshold_*_coastal_inland` artefacts | `data/processed/` | `13_figures`; no in-scope reader |
-| `11_SQ3_statecomparison` | `threshold_*_flazil.csv/.parquet`, `fiar_response_{gradient,association}_flazil.csv`, `dyn_flazil.csv`, `fiar_h2_state_rank_*.csv` | `data/processed/` | `11b_SQ3_robustness`, `13_figures` |
+| `11_SQ3_statecomparison` | `threshold_*_flazil.csv/.parquet`, `fiar_response_{gradient,association}_flazil.csv`, `dyn_flazil.csv`, `fiar_h4_state_rank_*.csv` | `data/processed/` | `11b_SQ3_robustness`, `13_figures` |
 | `09c_FIAR_response_link` | `fiar_response_gradient.csv`, `fiar_response_association.csv` | `data/processed/` | **`13_figures.py:5523`** (blocks the move), `run_sq1.py:137-138`, `tests/capture_sq1_baseline.py:82-83` |
 
 Every one of these has at least one reader that is out of scope

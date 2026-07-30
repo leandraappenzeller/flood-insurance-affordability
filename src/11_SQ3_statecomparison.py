@@ -4,17 +4,17 @@
 SUBQUESTION 3
 -------------
 Does the flood-insurance affordability burden differ SYSTEMATICALLY across
-geographies — between a high-burden case state and one or more low-burden
-comparison states (FL vs AZ and IL by default), and between coastal and inland
-states — rather than being uniform nationally?
+geographies — between a case state and one or more partner states (FL vs AZ and
+IL by default), and between coastal and inland states — rather than being
+uniform nationally?
 
 SQ3 has TWO geographic cuts, split across two files so the (fast) STATE cut can
 be run without paying for the (heavy) coastal/inland cut:
 
   * THIS FILE — the STATE COMPARISON (FL vs AZ and IL by default; the case state
-    and the comparison-state list are set by the STATE_HIGH / COMPARISON_LOW_STATES
+    and the partner-state list are set by the CASE_STATE / PARTNER_STATES
     config block near the top — edit those and the whole comparison re-targets a
-    different case and/or set of comparison states).
+    different case and/or set of partner states).
   * 11_SQ3_coastal_inland.py — the COASTAL vs INLAND cut. It imports THIS module
     and reuses its shared infrastructure (constants, loaders, the coastal helpers,
     the SQ1/SQ2 primitives), so the two files never duplicate machinery. Run it
@@ -28,7 +28,7 @@ SUBSTANTIVE ORDER (console, result files, and final summary all follow it)
      ratio enters.
   2. FIAR (Flood Insurance Affordability Ratio) — state FIAR levels, the two
      states' positions in the national FIAR distribution, and the 51-unit FIAR-
-     vs-FEMA-flood-risk correlation (H2). Migrated from the old 07_fiar.py.
+     vs-FEMA-flood-risk correlation (H4). Migrated from the old 07_fiar.py.
   3. COVERAGE-RESPONSE INDICATORS — the dynamic coverage-erosion indicators
      (CER/CDI/DII/CTU) in two cuts: (3.2) the direct FL-vs-AZ contrast of the
      indicators themselves (county-as-unit test, reusing 10_SQ2_indicators.py's
@@ -66,19 +66,21 @@ INPUT
                                                 FIAR_median, n_policies, ...)
   data/processed/dyn_panel_tract.parquet        (10_SQ2_indicators.py) — the
                                                 harmonised dynamic-indicator panel
-  data/raw/NRI_Table_CensusTracts.csv           FEMA National Risk Index, Census
-                                                Tract table (manual download; see
-                                                08_NRI.py for the source URL)
+  data/processed/nri_flood_index_tract.parquet  (08_NRI.py) — the canonical NRI
+  data/processed/nri_flood_index_state.parquet  Flood Risk Indicator, per tract and
+                                                rolled up per state. SQ3 does NOT
+                                                re-derive the flood index from the
+                                                raw FEMA CSV; 08 is the one source.
 
 OUTPUT
 ------
   Canonical machine-readable files (names carry the comparison slug "flazil"/"fl_az_il",
-  built from the FULL comparison set — case + every comparison state — and re-slug
-  automatically when STATE_HIGH / COMPARISON_LOW_STATES change):
+  built from the FULL comparison set — case + every partner state — and re-slug
+  automatically when CASE_STATE / PARTNER_STATES change):
     data/processed/sq3_flazil_flood_risk_profile.csv    (section 1)
-    data/processed/fiar_h2_state_rank_summary.csv       (section 2)
-    data/processed/fiar_h2_fl_az_il_rank_test.csv       (section 2)
-    data/processed/fiar_h2_state_rank_eal_corr.csv      (section 2)
+    data/processed/fiar_h4_state_rank_summary.csv       (section 2)
+    data/processed/fiar_h4_fl_az_il_rank_test.csv       (section 2)
+    data/processed/fiar_h4_state_rank_eal_corr.csv      (section 2)
     data/processed/fiar_response_gradient_flazil.csv    (section 3)
     data/processed/fiar_response_association_flazil.csv (section 3)
     data/processed/dyn_fl_az_il.csv                     (section 3)
@@ -93,8 +95,9 @@ OUTPUT
     output/sq3/fl_az_il/sq3_fl_az_il_summary.txt
     output/sq3/fl_az_il/sq3_fl_az_il_detailed.log
 
-Run order: 07 → 09 (writes fiar_tract) → 10_SQ2_indicators (writes dyn panel) →
-11_SQ3_statecomparison (state) → 11_SQ3_coastal_inland.
+Run order: 07 → 08_NRI (writes the flood index) → 09 (writes fiar_tract) →
+10_SQ2_indicators (writes dyn panel) → 11_SQ3_statecomparison (state) →
+11_SQ3_coastal_inland.
 10_SQ2_threshold is NOT an input of this stage (see D-E3 above).
 """
 
@@ -119,7 +122,6 @@ from config import YEARS, PROCESSED_DATA_DIR, RAW_DATA_DIR
 
 import numpy as np
 import pandas as pd
-import duckdb
 
 # The neutral provenance layer — files, hashes, git, console; nothing about SQ1.
 import core_io
@@ -223,42 +225,62 @@ NRI_FLOOD_HAZARD_PREFIXES: list[str] = ["CFLD", "IFLD"]
 NRI_FLOOD_TSUN_ROBUST_PREFIXES: list[str] = ["CFLD", "IFLD", "TSUN"]
 NRI_CSV_FILENAME = "NRI_Table_CensusTracts.csv"
 
+# 08_NRI.py is the SINGLE canonical source of the flood index. SQ3 reads its
+# prepared artefacts rather than re-deriving the sums from the raw CSV, so there
+# is exactly ONE definition of the NRI Flood Risk Indicator in the project.
+#
+# This is not only tidiness. The raw-CSV path summed ~72k tract rows in DuckDB,
+# whose parallel aggregation is not associative in floating point: repeated calls
+# in a SINGLE process returned state totals differing in the last ULP (measured
+# 2026-07-30 on CA, GA, NY, PA, TX). An artefact that changes between identical
+# runs cannot be cited. 08's parquet stores the sum once, so it is bit-stable.
+NRI_TRACT_INDEX_FILENAME = "nri_flood_index_tract.parquet"
+NRI_STATE_INDEX_FILENAME = "nri_flood_index_state.parquet"
+
+# Hazard-prefix set -> the column 08_NRI.py already materialised for it. SQ3 never
+# re-sums components; it selects the margin it wants. Keyed by frozenset so the
+# caller can keep passing the prefix lists it always passed.
+_NRI_MARGIN_COLUMN: dict[frozenset, str] = {
+    frozenset(NRI_FLOOD_HAZARD_PREFIXES):      "FLOOD_EALT",
+    frozenset(NRI_FLOOD_TSUN_ROBUST_PREFIXES): "FLOOD_EALT_tsun_robust",
+}
+
 # =============================================================
 # STATE-COMPARISON CONFIG  ← change these to compare a different set
 # =============================================================
-# The comparison contrasts ONE high-burden ("case") state against ONE OR MORE
-# low-burden ("comparison") states. Edit STATE_HIGH / COMPARISON_LOW_STATES and the
-# whole analysis adapts automatically — the flood-risk profile opener (1), the
-# section-2 rank-gap tests (one FL-vs-each-comparison test), the section-3 dynamic-
-# indicator + dose-response contrasts, and the section-4 Hansen threshold re-run
-# (one fit per state). Every state must be a distinct member of US_STATES_AND_DC,
-# and STATE_HIGH must not also appear in COMPARISON_LOW_STATES.
+# The comparison contrasts ONE case state against ONE OR MORE partner states.
+# Edit CASE_STATE / PARTNER_STATES and the whole analysis adapts automatically —
+# the flood-risk profile opener (1), the section-2 rank-gap tests (one
+# case-vs-each-partner test), and the section-3 dynamic-indicator + dose-response
+# contrasts. Every state must be a distinct member of US_STATES_AND_DC, and
+# CASE_STATE must not also appear in PARTNER_STATES.
 #
-# STATE_HIGH is also the PRIMARY scope: it drives the imposed-tau extras in
-# section 4 (CDI/DII imposition, HBS, income-tercile, external comparison). The
-# labels "case"/"comparison" are neutral: they encode the sampling design (which
-# state motivated the pairing), NOT a pre-judged FIAR result — the burden ordering
-# is an OUTPUT of section 2, not an assumption of section 1.
+# NAMING (renamed 2026-07-30). These constants were STATE_HIGH /
+# COMPARISON_LOW_STATES / STATE_LOW, which named the states after a burden
+# ordering that section 2 is supposed to MEASURE. "Case" and "partner" encode
+# only the sampling design — which state motivated the pairing and which it is
+# contrasted against — so nothing in the configuration presumes who carries the
+# higher burden. That ordering is an OUTPUT of section 2, never an input.
 #
-# The FIRST comparison state (COMPARISON_LOW_STATES[0], exposed as STATE_LOW) is the
-# PRIMARY comparison state: it defines the output-file pair slug (_PAIR_SLUG) and the
-# legacy (unsuffixed) rank-gap columns that backward-compatible downstream readers
-# (11b_SQ3_robustness.py, 13_figures.py) key on. Any additional comparison state is
-# added as extra rows/columns within the SAME output files, so those file names never
+# The FIRST partner (PARTNER_STATES[0], exposed as PRIMARY_PARTNER_STATE) is the
+# PRIMARY partner: it defines the output-file slug (_PAIR_SLUG) and the legacy
+# (unsuffixed) rank-gap columns that backward-compatible downstream readers
+# (11b_SQ3_robustness.py, 13_figures.py) key on. Any additional partner is added
+# as extra rows/columns within the SAME output files, so those file names never
 # change.
 #
 # The physical output filenames keep the fixed "*_flaz" / "sq3_flaz" stems (they
 # identify "the SQ3 state-comparison outputs" and keep run-order/figure wiring
 # stable); only their CONTENTS follow the states configured here.
-STATE_HIGH: str = "FL"                        # case state (also PRIMARY scope)
-COMPARISON_LOW_STATES: list[str] = ["AZ", "IL"]   # comparison state(s); [0] is primary
-STATE_LOW:  str = COMPARISON_LOW_STATES[0]    # primary comparison state (defines the slug)
-COMPARISON_STATES: list[str] = [STATE_HIGH, *COMPARISON_LOW_STATES]
+CASE_STATE: str = "FL"                              # the state that motivated the pairing
+PARTNER_STATES: list[str] = ["AZ", "IL"]            # partner state(s); [0] is primary
+PRIMARY_PARTNER_STATE: str = PARTNER_STATES[0]      # primary partner (defines the slug)
+COMPARED_STATES: list[str] = [CASE_STATE, *PARTNER_STATES]   # case + every partner
 
 # Neutral role label per state, for headings that must not prejudge the FIAR result.
 STATE_ROLE_LABEL: dict[str, str] = {
-    STATE_HIGH: "case state",
-    **{s: "comparison state" for s in COMPARISON_LOW_STATES},
+    CASE_STATE: "case state",
+    **{s: "partner state" for s in PARTNER_STATES},
 }
 
 # Comparison slug woven into every output filename so each artifact self-documents
@@ -267,17 +289,20 @@ STATE_ROLE_LABEL: dict[str, str] = {
 # Two forms are kept: _PAIR_SLUG is compact ("flazil"; the figure subdir + the
 # threshold/dose stems) and _PAIR_SLUG_US is underscored ("fl_az_il"; the loose
 # rank/dyn CSVs and the output/sq3/<slug>/ report folder). At FL + AZ + IL these are
-# "flazil" / "fl_az_il"; change STATE_HIGH / COMPARISON_LOW_STATES and every output
+# "flazil" / "fl_az_il"; change CASE_STATE / PARTNER_STATES and every output
 # name re-slugs (e.g. FL + TX -> "fltx" / "fl_tx").
-_PAIR_SLUG:    str = "".join(COMPARISON_STATES).lower()       # "flazil"
-_PAIR_SLUG_US: str = "_".join(COMPARISON_STATES).lower()      # "fl_az_il"
+_PAIR_SLUG:    str = "".join(COMPARED_STATES).lower()       # "flazil"
+_PAIR_SLUG_US: str = "_".join(COMPARED_STATES).lower()      # "fl_az_il"
 
 # Filenames (relative to PROCESSED_DATA_DIR)
 FIAR_TRACT_FILENAME_TMPL = "fiar_tract_B19013_{year}.parquet"
 STATE_FLOOD_PROFILE_FILENAME = f"sq3_{_PAIR_SLUG}_flood_risk_profile.csv"   # section 1 (NRI flood risk)
-FIAR_H2_STATE_RANK_FILENAME = "fiar_h2_state_rank_summary.csv"
-FIAR_H2_FLAZ_TEST_FILENAME = f"fiar_h2_{_PAIR_SLUG_US}_rank_test.csv"
-FIAR_H2_CORR_FILENAME = "fiar_h2_state_rank_eal_corr.csv"
+# H4 is SQ3's rank/correlation hypothesis under the confirmed numbering (SQ2 owns
+# H2 — the 2023->2024 year-change test in 10b_SQ2_robustness.py). These stems were
+# "fiar_h2_*" until 2026-07-30; the CONTENT and schemas are unchanged.
+FIAR_H4_STATE_RANK_FILENAME = "fiar_h4_state_rank_summary.csv"
+FIAR_H4_FLAZ_TEST_FILENAME = f"fiar_h4_{_PAIR_SLUG_US}_rank_test.csv"
+FIAR_H4_CORR_FILENAME = "fiar_h4_state_rank_eal_corr.csv"
 # Dynamic coverage-erosion indicator contrast (section 3.2). The harmonised panel is
 # written by 10_SQ2_indicators.py; the contrast re-slices it by geography.
 DYN_PANEL_FILENAME = "dyn_panel_tract.parquet"
@@ -304,27 +329,27 @@ SQ3_DETAILED_LOG_FILENAME: str = f"sq3_{_PAIR_SLUG_US}_detailed.log"
 
 def _validate_comparison_states() -> None:
     """Fail fast if the state-comparison config names an unknown or duplicated state."""
-    if not COMPARISON_LOW_STATES:
+    if not PARTNER_STATES:
         raise ValueError(
-            "State-comparison config: COMPARISON_LOW_STATES must name at least one "
-            "comparison state."
+            "State-comparison config: PARTNER_STATES must name at least one "
+            "partner state."
         )
-    unknown = [s for s in COMPARISON_STATES if s not in US_STATES_AND_DC]
+    unknown = [s for s in COMPARED_STATES if s not in US_STATES_AND_DC]
     if unknown:
         raise ValueError(
             f"State-comparison config: {unknown} not in US_STATES_AND_DC (50 states + DC). "
-            f"Set STATE_HIGH / COMPARISON_LOW_STATES to valid analysis-state abbreviations."
+            f"Set CASE_STATE / PARTNER_STATES to valid analysis-state abbreviations."
         )
-    if STATE_HIGH in COMPARISON_LOW_STATES:
+    if CASE_STATE in PARTNER_STATES:
         raise ValueError(
-            f"State-comparison config: STATE_HIGH ({STATE_HIGH!r}) must not also be a "
-            f"comparison state (COMPARISON_LOW_STATES={COMPARISON_LOW_STATES!r})."
+            f"State-comparison config: CASE_STATE ({CASE_STATE!r}) must not also be a "
+            f"partner state (PARTNER_STATES={PARTNER_STATES!r})."
         )
-    dups = sorted({s for s in COMPARISON_LOW_STATES if COMPARISON_LOW_STATES.count(s) > 1})
+    dups = sorted({s for s in PARTNER_STATES if PARTNER_STATES.count(s) > 1})
     if dups:
         raise ValueError(
-            f"State-comparison config: duplicated comparison state(s) {dups} in "
-            f"COMPARISON_LOW_STATES={COMPARISON_LOW_STATES!r}."
+            f"State-comparison config: duplicated partner state(s) {dups} in "
+            f"PARTNER_STATES={PARTNER_STATES!r}."
         )
 
 
@@ -668,25 +693,31 @@ def _run_reused_quietly(func, log_path: Path, banner: str) -> None:
 # SECTION 1 — FLOOD-RISK PROFILE
 # =============================================================
 
-def load_fema_nri_state_eal(raw_dir: str,
+def load_fema_nri_state_eal(proc_dir: str,
                             prefixes: list[str] = NRI_FLOOD_HAZARD_PREFIXES) -> pd.DataFrame:
     """
-    Section-1 support: state-level FEMA NRI flood EAL (Expected Annual Loss),
-    summed over the given hazard *prefixes* — by default the canonical NRI Flood
-    Risk Indicator margins CFLD + IFLD (coastal + inland; same as 08_NRI.py).
-    Read directly from the raw NRI Census Tract CSV so this script has no run-order
-    dependency on 08_NRI.py. Used by the flood-risk profile and the section-2
-    rank-EAL correlation. 11b_SQ3_robustness.py calls this with
-    NRI_FLOOD_TSUN_ROBUST_PREFIXES (CFLD+IFLD+TSUN) for its tsunami-robustness check.
+    Section-1 support: state-level FEMA NRI flood EAL (Expected Annual Loss) for
+    the given hazard *prefixes* — by default the canonical NRI Flood Risk
+    Indicator margins CFLD + IFLD (coastal + inland).
+
+    Read from 08_NRI.py's prepared state rollup (nri_flood_index_state.parquet),
+    NOT re-derived from the raw CSV: 08 is the single canonical source of the
+    flood index, and its stored sum is bit-stable where a re-run of the raw
+    aggregation is not (see the note at _NRI_MARGIN_COLUMN). 08 applies the same
+    STATEFIPS <= 56 universe, so the numbers are the ones this function always
+    returned. Used by the flood-risk profile and the section-2 rank-EAL
+    correlation; 11b_SQ3_robustness.py calls it with NRI_FLOOD_TSUN_ROBUST_PREFIXES
+    (CFLD+IFLD+TSUN) for its tsunami-robustness check.
 
     Parameters
     ----------
-    raw_dir : str
-        Absolute path to RAW_DATA_DIR; must contain NRI_Table_CensusTracts.csv
-        — see 08_NRI.py's module docstring for the download URL.
+    proc_dir : str
+        Absolute path to PROCESSED_DATA_DIR; must contain
+        nri_flood_index_state.parquet — run 08_NRI.py to produce it.
     prefixes : list[str]
-        FEMA NRI hazard prefixes summed into FLOOD_EALT (default: the canonical
-        coastal + inland indicator margins).
+        FEMA NRI hazard prefixes selecting the margin. Only the two sets 08
+        materialises are supported (CFLD+IFLD, CFLD+IFLD+TSUN); anything else
+        raises, rather than silently re-deriving a third definition.
 
     Returns
     -------
@@ -697,31 +728,31 @@ def load_fema_nri_state_eal(raw_dir: str,
         figure, since the state TOTAL is partly just a function of how many
         tracts/how much area a state has, not flood risk per se).
     """
-    nri_path = os.path.join(raw_dir, NRI_CSV_FILENAME)
-    if not os.path.exists(nri_path):
-        raise FileNotFoundError(
-            f"{nri_path} not found — see 08_NRI.py's module docstring for the "
-            f"download URL."
+    column = _NRI_MARGIN_COLUMN.get(frozenset(prefixes))
+    if column is None:
+        raise ValueError(
+            f"NRI hazard prefixes {sorted(prefixes)} are not one of the margins "
+            f"08_NRI.py materialises ({sorted(NRI_FLOOD_HAZARD_PREFIXES)} or "
+            f"{sorted(NRI_FLOOD_TSUN_ROBUST_PREFIXES)}). Add the margin to 08_NRI.py "
+            f"rather than re-deriving a third flood definition here."
         )
-    # DuckDB reads forward slashes on Windows; the hazard columns come from a
-    # trusted in-code constant, and the file path is passed as a bound parameter
-    # (never string-interpolated) so no part of the query is built from external text.
-    nri_path_sql = nri_path.replace("\\", "/")
-    eal_sum_sql  = " + ".join(f"COALESCE({p}_EALT, 0)" for p in prefixes)
-
-    with duckdb.connect() as con:   # context manager guarantees close even on query error
-        df = con.execute(f"""
-            SELECT
-                STATEABBRV         AS state_abbr,
-                SUM({eal_sum_sql}) AS FLOOD_EALT,
-                COUNT(*)           AS n_tracts_nri
-            FROM read_csv(?)
-            WHERE CAST(STATEFIPS AS INTEGER) <= 56
-            GROUP BY STATEABBRV
-        """, [nri_path_sql]).df()
-
+    state_path = os.path.join(proc_dir, NRI_STATE_INDEX_FILENAME)
+    if not os.path.exists(state_path):
+        raise FileNotFoundError(
+            f"{state_path} not found — run 08_NRI.py first (it builds the canonical "
+            f"NRI Flood Risk Indicator from data/raw/{NRI_CSV_FILENAME})."
+        )
+    src = pd.read_parquet(state_path, columns=["STATEABBRV", column, "n_tracts"])
+    df = pd.DataFrame({
+        "state_abbr":   src["STATEABBRV"],
+        "FLOOD_EALT":   src[column],
+        "n_tracts_nri": src["n_tracts"],
+    })
+    # Recomputed from the SELECTED margin, not read from 08's column: 08 stores
+    # per-tract for the primary margin only, and the tsunami-robust profile needs
+    # its own. Same arithmetic the raw path used.
     df["FLOOD_EALT_per_tract"] = df["FLOOD_EALT"] / df["n_tracts_nri"]
-    return df
+    return df.reset_index(drop=True)
 
 
 def describe_state_flood_risk_profile(
@@ -810,11 +841,11 @@ def print_flood_risk_section(results: dict[str, pd.DataFrame]) -> None:
         ("NRI census tracts",      lambda r: "n/a" if not np.isfinite(r.get("n_tracts_nri", np.nan)) else f"{int(r['n_tracts_nri']):,}"),
         ("Classification",         lambda r: ("coastal" if bool(r.get("coastal")) else "inland")),
     ]
-    headers = ["Metric"] + [f"{st} ({STATE_ROLE_LABEL[st]})" for st in COMPARISON_STATES]
+    headers = ["Metric"] + [f"{st} ({STATE_ROLE_LABEL[st]})" for st in COMPARED_STATES]
     table_rows = []
     for label, fn in metrics:
         cells = [label]
-        for st in COMPARISON_STATES:
+        for st in COMPARED_STATES:
             r = by_state.get(st, {})
             cells.append(fn(r) if len(r) else "n/a")
         table_rows.append(cells)
@@ -830,13 +861,13 @@ def print_flood_risk_section(results: dict[str, pd.DataFrame]) -> None:
 
 def _flood_risk_key_result(by_state: dict) -> str:
     """One neutral sentence contrasting the case state's physical flood-risk profile
-    against each comparison state's."""
-    hi = by_state.get(STATE_HIGH, {})
+    against each partner state's."""
+    hi = by_state.get(CASE_STATE, {})
     if not len(hi) or "eal_rank" not in hi:
         return "flood-risk profile incomplete for the case state (see log)."
     hi_coast = "coastal" if bool(hi.get("coastal")) else "inland"
     cmp_parts = []
-    for st in COMPARISON_LOW_STATES:
+    for st in PARTNER_STATES:
         lo = by_state.get(st, {})
         if not len(lo) or "eal_rank" not in lo:
             cmp_parts.append(f"{st} (profile incomplete)")
@@ -848,7 +879,7 @@ def _flood_risk_key_result(by_state: dict) -> str:
         )
     return (
         f"the states occupy different physical flood-risk profiles — "
-        f"{STATE_HIGH} carries the larger state-total flood EAL "
+        f"{CASE_STATE} carries the larger state-total flood EAL "
         f"(rank {fmt_rank(hi['eal_rank'], hi['n_states_ref'])}, {hi['eal_share_pct']:.2f}% of the national total; {hi_coast}; "
         f"per-tract rank {fmt_rank(hi['eal_per_tract_rank'], hi['n_states_ref'])}), "
         f"while " + "; ".join(cmp_parts) + "."
@@ -868,7 +899,7 @@ def policy_weighted_rank(fiar: np.ndarray, weights: np.ndarray) -> np.ndarray:
     "what FIAR value sits at quantile q"; this answers "what quantile does
     THIS tract's own FIAR value sit at". Uses the same midpoint-of-weight-
     interval convention, so a tract exactly at the policy-weighted P90 gets
-    rank ~90 from either function. Used by section 2 (H2) to rank every tract
+    rank ~90 from either function. Used by section 2 (H4) to rank every tract
     within the national distribution before summarising by state.
 
     Parameters
@@ -952,7 +983,7 @@ def compute_state_rank_summary(
     df_nri: pd.DataFrame,
 ) -> pd.DataFrame:
     """
-    Section 2.2: H2 point estimates. For each analysis year (independently — H2
+    Section 2.2: H4 point estimates. For each analysis year (independently — H4
     is explicitly not pooled across years), ranks every tract within that
     year's national policy-weighted FIAR_median distribution
     (policy_weighted_rank()), then takes the EQUAL-TRACT-WEIGHTED median of
@@ -964,7 +995,7 @@ def compute_state_rank_summary(
     -------
     pd.DataFrame
         One row per (year, state): n_tracts, median_rank, FLOOD_EALT,
-        FLOOD_EALT_per_tract. Persisted to fiar_h2_state_rank_summary.csv.
+        FLOOD_EALT_per_tract. Persisted to fiar_h4_state_rank_summary.csv.
     """
     rows = []
     for year in years:
@@ -988,7 +1019,7 @@ def compute_state_rank_summary(
 
     missing = df_out.loc[df_out["FLOOD_EALT"].isna(), "state_abbr"].unique()
     if len(missing):
-        log.warning("no FEMA NRI flood EAL match for: %s — excluded from the H2 correlation.",
+        log.warning("no FEMA NRI flood EAL match for: %s — excluded from the H4 correlation.",
                     ", ".join(missing))
 
     return df_out
@@ -1001,29 +1032,29 @@ def test_fl_az_rank_gap(
     seed: int = RANDOM_SEED,
 ) -> pd.DataFrame:
     """
-    Section 2.2 significance test (H2, part 1): does each comparison state differ
-    systematically from the case state (STATE_HIGH) in its median national
+    Section 2.2 significance test (H4, part 1): does each partner state differ
+    systematically from the case state (CASE_STATE) in its median national
     FIAR_median percentile, separately in each year, beyond what tract-level
     sampling noise could produce? Two-sided; no directional assumption about which
     state ranks higher.
 
-    For every comparison state in COMPARISON_LOW_STATES the two states' tracts are
+    For every partner state in PARTNER_STATES the two states' tracts are
     resampled with replacement INDEPENDENTLY (unpaired, two-sample bootstrap), the
     median percentile is recomputed per state per replicate, and the case-minus-
-    comparison gap is recorded (positive means STATE_HIGH sits higher nationally).
-    Run once per (year, comparison state) — H2 is tested independently per year, not
+    comparison gap is recorded (positive means CASE_STATE sits higher nationally).
+    Run once per (year, partner state) — H4 is tested independently per year, not
     pooled. Prints nothing; rendering is done by print_fiar_section.
 
-    OUTPUT SCHEMA (one row per year; wide). The PRIMARY comparison state
-    (STATE_LOW = COMPARISON_LOW_STATES[0]) keeps the historical UNSUFFIXED column
+    OUTPUT SCHEMA (one row per year; wide). The PRIMARY partner state
+    (PRIMARY_PARTNER_STATE = PARTNER_STATES[0]) keeps the historical UNSUFFIXED column
     names — median_rank_<HIGH>/<LOW>, gap_<HIGH>_minus_<LOW>, se_gap, ci_lo/hi,
     p_value, and the pw_-prefixed variants — so downstream readers (13_figures.py)
-    need no change. Every ADDITIONAL comparison state C carries the same statistics
+    need no change. Every ADDITIONAL partner state C carries the same statistics
     under a "_<C>"-suffixed name (se_gap_<C>, ci_lo_<C>, p_value_<C>, ...);
     median_rank_<C> and gap_<HIGH>_minus_<C> already embed the abbreviation. The
     case-state columns (n_tracts_<HIGH>, median_rank_<HIGH>, pw_median_rank_<HIGH>)
     are written once — they do not depend on the comparison partner. Persisted to
-    fiar_h2_fl_az_rank_test.csv.
+    FIAR_H4_FLAZ_TEST_FILENAME (fiar_h4_fl_az_il_rank_test.csv at the default config).
 
     A per-comparison RNG offset (seed + 1000*i) keeps the PRIMARY comparison's
     bootstrap draws byte-identical to the original two-state version while making
@@ -1032,9 +1063,9 @@ def test_fl_az_rank_gap(
     # One accumulating wide row per year; comparison partners fill it in turn.
     per_year: dict[int, dict] = {year: {"year": year} for year in years}
 
-    for cmp_i, cmp_state in enumerate(COMPARISON_LOW_STATES):
-        # Primary comparison state (cmp_i == 0) keeps the legacy unsuffixed columns.
-        sfx = "" if cmp_state == STATE_LOW else f"_{cmp_state}"
+    for cmp_i, cmp_state in enumerate(PARTNER_STATES):
+        # Primary partner state (cmp_i == 0) keeps the legacy unsuffixed columns.
+        sfx = "" if cmp_state == PRIMARY_PARTNER_STATE else f"_{cmp_state}"
         # Equal-tract RNG continues across years; the policy-weighted RNG is reset
         # per year — the exact stream the original two-state code used at cmp_i == 0.
         rng = np.random.default_rng(seed + 1000 * cmp_i)
@@ -1046,9 +1077,9 @@ def test_fl_az_rank_gap(
             n_pol = df["n_policies"].to_numpy(dtype=float)
             ranks = policy_weighted_rank(df["FIAR_median"].to_numpy(dtype=float), n_pol)
             # Equal-tract-weighted (CBO-comparable): "where does the median TRACT
-            # in each state sit nationally?". hi_ = STATE_HIGH, lo_ = cmp_state; the
+            # in each state sit nationally?". hi_ = CASE_STATE, lo_ = cmp_state; the
             # signed gap is case-minus-comparison.
-            hi_mask  = (df["propertyState"] == STATE_HIGH).to_numpy() & np.isfinite(ranks)
+            hi_mask  = (df["propertyState"] == CASE_STATE).to_numpy() & np.isfinite(ranks)
             lo_mask  = (df["propertyState"] == cmp_state).to_numpy() & np.isfinite(ranks)
             hi_ranks = ranks[hi_mask]
             lo_ranks = ranks[lo_mask]
@@ -1059,11 +1090,11 @@ def test_fl_az_rank_gap(
             # downstream median/bootstrap a silent NaN; fail loudly instead. (Checked
             # before any RNG draw, so the bootstrap stream is unchanged.)
             if hi_ranks.size == 0 or lo_ranks.size == 0:
-                empty = STATE_HIGH if hi_ranks.size == 0 else cmp_state
+                empty = CASE_STATE if hi_ranks.size == 0 else cmp_state
                 raise ValueError(
                     f"[{year}] no valid FIAR-ranked tracts for {empty} — cannot compute "
-                    f"the {STATE_HIGH}-{cmp_state} percentile gap. Check the FIAR tract file "
-                    f"and the STATE_HIGH / COMPARISON_LOW_STATES config."
+                    f"the {CASE_STATE}-{cmp_state} percentile gap. Check the FIAR tract file "
+                    f"and the CASE_STATE / PARTNER_STATES config."
                 )
 
             # Equal-tract-weighted gap and bootstrap
@@ -1097,28 +1128,28 @@ def test_fl_az_rank_gap(
 
             row = per_year[year]
             # Case-state stats: written once (identical across comparison partners).
-            row.setdefault(f"n_tracts_{STATE_HIGH}",       len(hi_ranks))
-            row.setdefault(f"median_rank_{STATE_HIGH}",    round(float(np.median(hi_ranks)), 2))
-            row.setdefault(f"pw_median_rank_{STATE_HIGH}", round(float(pw_hi_med), 2))
+            row.setdefault(f"n_tracts_{CASE_STATE}",       len(hi_ranks))
+            row.setdefault(f"median_rank_{CASE_STATE}",    round(float(np.median(hi_ranks)), 2))
+            row.setdefault(f"pw_median_rank_{CASE_STATE}", round(float(pw_hi_med), 2))
             # Comparison-side + gap stats (primary state unsuffixed; others "_<C>").
             row[f"n_tracts_{cmp_state}"]                  = len(lo_ranks)
             # equal-tract-weighted (CBO-comparable)
             row[f"median_rank_{cmp_state}"]               = round(float(np.median(lo_ranks)), 2)
-            row[f"gap_{STATE_HIGH}_minus_{cmp_state}"]    = round(gap_point, 2)
+            row[f"gap_{CASE_STATE}_minus_{cmp_state}"]    = round(gap_point, 2)
             row[f"se_gap{sfx}"]                           = round(float(np.std(boot_gap)), 2)
             row[f"ci_lo{sfx}"]                            = round(float(lo), 2)
             row[f"ci_hi{sfx}"]                            = round(float(hi), 2)
             row[f"p_value{sfx}"]                          = round(float(p_val), 4)
             # policy-weighted (consistent with national rank construction)
             row[f"pw_median_rank_{cmp_state}"]            = round(float(pw_lo_med), 2)
-            row[f"pw_gap_{STATE_HIGH}_minus_{cmp_state}"] = round(pw_gap_point, 2)
+            row[f"pw_gap_{CASE_STATE}_minus_{cmp_state}"] = round(pw_gap_point, 2)
             row[f"pw_se_gap{sfx}"]                        = round(float(np.std(pw_boot_gap)), 2)
             row[f"pw_ci_lo{sfx}"]                         = round(float(pw_lo), 2)
             row[f"pw_ci_hi{sfx}"]                         = round(float(pw_hi), 2)
             row[f"pw_p_value{sfx}"]                       = round(float(pw_p_val), 4)
 
             log.debug("[%s] eq-tract percentile gap %s-%s = %+.2f [%+.2f,%+.2f] p=%.4f",
-                      year, STATE_HIGH, cmp_state, gap_point, lo, hi, p_val)
+                      year, CASE_STATE, cmp_state, gap_point, lo, hi, p_val)
 
     return pd.DataFrame([per_year[year] for year in years])
 
@@ -1131,13 +1162,13 @@ def test_state_rank_eal_correlation(
     seed: int = RANDOM_SEED,
 ) -> pd.DataFrame:
     """
-    Section 2.3 significance test (H2, part 2): across the 50 states + DC, does a
+    Section 2.3 significance test (H4, part 2): across the 50 states + DC, does a
     state's median national FIAR_median percentile correlate positively with its
     FEMA NRI flood EAL — separately in each year, not pooled?
 
     Spearman's rho (Pearson correlation of across-state ranks) is used rather than
     Pearson's r on the raw values, since FLOOD_EALT is a heavily right-skewed dollar
-    total; H2 only claims a monotonic association, which rho tests directly.
+    total; H4 only claims a monotonic association, which rho tests directly.
     Significance is from a permutation test (shuffle the EAL pairing, recompute rho,
     repeat n_perm times). Prints nothing; rendering is done by print_fiar_section.
 
@@ -1145,7 +1176,7 @@ def test_state_rank_eal_correlation(
     -------
     pd.DataFrame
         One row per year: n_states, Spearman's rho, two-sided permutation p-value.
-        Persisted (covering both eal_col choices) to fiar_h2_state_rank_eal_corr.csv.
+        Persisted (covering both eal_col choices) to fiar_h4_state_rank_eal_corr.csv.
     """
     rng = np.random.default_rng(seed)
     rows = []
@@ -1189,7 +1220,7 @@ def compute_fiar_results(
     case-vs-each-comparison gap tests (2.2), and the FIAR-vs-flood-risk correlation
     (2.3). Returns the frames; prints nothing.
     """
-    levels       = compute_state_fiar_levels(df_fiar_by_year, years, COMPARISON_STATES)
+    levels       = compute_state_fiar_levels(df_fiar_by_year, years, COMPARED_STATES)
     rank_summary = compute_state_rank_summary(df_fiar_by_year, years, df_nri)
     gap          = test_fl_az_rank_gap(df_fiar_by_year, years)
     corr = pd.concat([
@@ -1227,21 +1258,21 @@ def print_fiar_section(results: dict[str, pd.DataFrame]) -> None:
     rows = []
     for _, r in gap.iterrows():
         yr = str(int(r["year"]))
-        for cmp_state in COMPARISON_LOW_STATES:
-            sfx = "" if cmp_state == STATE_LOW else f"_{cmp_state}"
+        for cmp_state in PARTNER_STATES:
+            sfx = "" if cmp_state == PRIMARY_PARTNER_STATE else f"_{cmp_state}"
             rows.append([yr, "Equal-tract-weighted", cmp_state,
-                         f"{r[f'median_rank_{STATE_HIGH}']:.1f}",
+                         f"{r[f'median_rank_{CASE_STATE}']:.1f}",
                          f"{r[f'median_rank_{cmp_state}']:.1f}",
-                         fmt_signed(r[f'gap_{STATE_HIGH}_minus_{cmp_state}'], 2),
+                         fmt_signed(r[f'gap_{CASE_STATE}_minus_{cmp_state}'], 2),
                          f"[{r[f'ci_lo{sfx}']:+.2f}, {r[f'ci_hi{sfx}']:+.2f}]",
                          fmt_p(r[f"p_value{sfx}"])])
             rows.append([yr, "Policy-weighted", cmp_state,
-                         f"{r[f'pw_median_rank_{STATE_HIGH}']:.1f}",
+                         f"{r[f'pw_median_rank_{CASE_STATE}']:.1f}",
                          f"{r[f'pw_median_rank_{cmp_state}']:.1f}",
-                         fmt_signed(r[f'pw_gap_{STATE_HIGH}_minus_{cmp_state}'], 2),
+                         fmt_signed(r[f'pw_gap_{CASE_STATE}_minus_{cmp_state}'], 2),
                          f"[{r[f'pw_ci_lo{sfx}']:+.2f}, {r[f'pw_ci_hi{sfx}']:+.2f}]",
                          fmt_p(r[f"pw_p_value{sfx}"])])
-    _print_table(rows, ["Year", "Weighting", "vs", f"{STATE_HIGH} pctl", "cmp pctl",
+    _print_table(rows, ["Year", "Weighting", "vs", f"{CASE_STATE} pctl", "cmp pctl",
                         "Diff", "95% CI", "p-value"])
 
     # -- 2.3 FIAR vs FEMA flood risk --
@@ -1263,18 +1294,18 @@ def print_fiar_section(results: dict[str, pd.DataFrame]) -> None:
 
 
 def _fiar_key_result(gap: pd.DataFrame, corr: pd.DataFrame) -> str:
-    """One sentence from the latest year's gaps (case vs each comparison state), reporting
+    """One sentence from the latest year's gaps (case vs each partner state), reporting
     BOTH weightings — equal-tract (median tract) and policy-weighted (median policy) — and
     flagging any comparison where the two disagree, plus the total-EAL correlation."""
     g = gap.sort_values("year").iloc[-1]
     yr = int(g["year"])
-    fl_eq = g[f"median_rank_{STATE_HIGH}"]
-    fl_pw = g[f"pw_median_rank_{STATE_HIGH}"]
+    fl_eq = g[f"median_rank_{CASE_STATE}"]
+    fl_pw = g[f"pw_median_rank_{CASE_STATE}"]
     cmp_parts = []
-    for cmp_state in COMPARISON_LOW_STATES:
-        sfx = "" if cmp_state == STATE_LOW else f"_{cmp_state}"
-        eq_gap, eq_p = g[f"gap_{STATE_HIGH}_minus_{cmp_state}"], g[f"p_value{sfx}"]
-        pw_gap, pw_p = g[f"pw_gap_{STATE_HIGH}_minus_{cmp_state}"], g[f"pw_p_value{sfx}"]
+    for cmp_state in PARTNER_STATES:
+        sfx = "" if cmp_state == PRIMARY_PARTNER_STATE else f"_{cmp_state}"
+        eq_gap, eq_p = g[f"gap_{CASE_STATE}_minus_{cmp_state}"], g[f"p_value{sfx}"]
+        pw_gap, pw_p = g[f"pw_gap_{CASE_STATE}_minus_{cmp_state}"], g[f"pw_p_value{sfx}"]
         eq_signif = np.isfinite(eq_p) and eq_p < SIGNIFICANCE_ALPHA
         pw_signif = np.isfinite(pw_p) and pw_p < SIGNIFICANCE_ALPHA
         diverge = (eq_signif != pw_signif) or (pw_signif and np.sign(eq_gap) != np.sign(pw_gap))
@@ -1291,7 +1322,7 @@ def _fiar_key_result(gap: pd.DataFrame, corr: pd.DataFrame) -> str:
         corr_txt = (f" Across the 51 units a state's median FIAR percentile {direction} its flood EAL "
                     f"(rho={cr['spearman_rho']:+.2f}, {significance_label(cr['p_value'])}).")
     return (
-        f"in {yr}, {STATE_HIGH}'s tracts sit at the {fl_eq:.1f} national FIAR percentile "
+        f"in {yr}, {CASE_STATE}'s tracts sit at the {fl_eq:.1f} national FIAR percentile "
         f"equal-tract ({fl_pw:.1f} policy-weighted). Case-minus-comparison — "
         + "; ".join(cmp_parts) + "." + corr_txt
     )
@@ -1326,32 +1357,32 @@ DOSE_RESPONSE_CER_OUTCOME: str = _SQ1.CER_OUTCOME
 def dyn_fl_az_tests(panel: pd.DataFrame, mask_cer: pd.Series, mask_cdidii: pd.Series,
                     n_boot: int, seed: int) -> pd.DataFrame:
     """
-    Case state (STATE_HIGH) vs each comparison state (COMPARISON_LOW_STATES; default
+    Case state (CASE_STATE) vs each partner state (PARTNER_STATES; default
     FL vs AZ and IL) on the dynamic indicators, both tests.
 
     (1) County-as-unit test — each county's own CER/CDI/DII is one observation; the
-        case state's distribution is contrasted against each comparison state's via
-        Mann-Whitney (one MWU row per comparison state). Legitimate because the unit
+        case state's distribution is contrasted against each partner state's via
+        Mann-Whitney (one MWU row per partner state). Legitimate because the unit
         is the county, not the state. Caveats: counties within a state are spatially
-        correlated (effective n < nominal), and a low-burden state's county count is
+        correlated (effective n < nominal), and a small state's county count is
         thin -> suggestive only.
     (2) Descriptive — each state's aggregate indicator with a within-state
         county-bootstrap CI, plus the county-level distributions.
 
     Emits one aggregate row per (indicator, state) for every state in
-    COMPARISON_STATES, and one Mann-Whitney row per (indicator, comparison state)
+    COMPARED_STATES, and one Mann-Whitney row per (indicator, partner state)
     labelled "<HIGH>_vs_<comparison>_MWU". Prints nothing; rendering is done by
     print_indicator_section.
     """
     rng = np.random.default_rng(seed)
     roll = _ind_rollup_cache(panel)   # one groupby per (sample, state, level), shared across indicators
-    fips = {st: STATE_ABBR_TO_FIPS[st] for st in COMPARISON_STATES}
-    fips_high = fips[STATE_HIGH]
+    fips = {st: STATE_ABBR_TO_FIPS[st] for st in COMPARED_STATES}
+    fips_high = fips[CASE_STATE]
     rows = []
     for name, stag, indicator_sample in ([("CER", "cer", mask_cer)] +
                                          [(n, "cdidii", mask_cdidii) for n in _IND_INDICATORS if n != "CER"]):
-        # per-state aggregate rows: the case state and every comparison state
-        for state in COMPARISON_STATES:
+        # per-state aggregate rows: the case state and every partner state
+        for state in COMPARED_STATES:
             state_fips = fips[state]
             m = indicator_sample & (panel["state_fips"] == state_fips)
             county_ind = roll(f"{stag}:{state_fips}", m, "county")
@@ -1371,13 +1402,13 @@ def dyn_fl_az_tests(panel: pd.DataFrame, mask_cer: pd.Series, mask_cdidii: pd.Se
         # case-vs-each-comparison Mann-Whitney (case-state county values reused)
         hi_vals = roll(f"{stag}:{fips_high}", indicator_sample & (panel["state_fips"] == fips_high),
                        "county")[name].to_numpy(dtype=float)
-        for cmp_state in COMPARISON_LOW_STATES:
+        for cmp_state in PARTNER_STATES:
             lo_vals = roll(f"{stag}:{fips[cmp_state]}",
                            indicator_sample & (panel["state_fips"] == fips[cmp_state]),
                            "county")[name].to_numpy(dtype=float)
             u, p = _ind_mwu_normal_approx(hi_vals, lo_vals)
             rows.append({
-                "indicator": name, "state": f"{STATE_HIGH}_vs_{cmp_state}_MWU",
+                "indicator": name, "state": f"{CASE_STATE}_vs_{cmp_state}_MWU",
                 "n_counties_eff": int(np.isfinite(hi_vals).sum() + np.isfinite(lo_vals).sum()),
                 "mwu_U": u, "mwu_p": p,
             })
@@ -1401,10 +1432,10 @@ def run_flaz_dose_response(proc_dir: str, verbose: bool = False) -> None:
       fiar_response_gradient_flazil.csv     dose-response curves per state
       fiar_response_association_flazil.csv  rank/slope/semi-elasticity per state
     """
-    _SQ1.RESPONSE_SCOPES = list(COMPARISON_STATES)           # the two states SQ3 contrasts
+    _SQ1.RESPONSE_SCOPES = list(COMPARED_STATES)           # the two states SQ3 contrasts
     for attr, flaz_name in _FLAZ_DOSE_REDIRECTS.items():
         setattr(_SQ1, attr, flaz_name)
-    log.info("section 3.3 dose-response re-run at scopes %s (verbose=%s)", COMPARISON_STATES, verbose)
+    log.info("section 3.3 dose-response re-run at scopes %s (verbose=%s)", COMPARED_STATES, verbose)
     _SQ1.run_dose_response(proc_dir, verbose=verbose)
 
 
@@ -1454,31 +1485,31 @@ def print_indicator_section(results: dict[str, pd.DataFrame]) -> None:
     _print_table(rows, ["Code", "Indicator", "What a POSITIVE value means"])
 
     # -- 3.2 direct comparison --
-    _cmp_label = " and ".join(COMPARISON_LOW_STATES)
-    print_subsection("3.2", f"Direct {STATE_HIGH} vs {_cmp_label} indicator comparison")
+    _cmp_label = " and ".join(PARTNER_STATES)
+    print_subsection("3.2", f"Direct {CASE_STATE} vs {_cmp_label} indicator comparison")
     dyn = results["dyn"]
     if dyn.empty:
         print_note("dynamic-indicator panel not available — direct contrast skipped "
                    "(run 10_SQ2_indicators.py).")
     else:
         print("  County-as-unit test (each county's own indicator is one observation; "
-              "Mann-Whitney, case state vs each comparison state).")
+              "Mann-Whitney, case state vs each partner state).")
         agg = {(r["indicator"], r["state"]): r for _, r in dyn.iterrows()}
         rows = []
         for code in _IND_INDICATORS:
-            hi = agg.get((code, STATE_HIGH), {})
+            hi = agg.get((code, CASE_STATE), {})
             cells = [code, fmt_signed(hi.get("state_aggregate", np.nan), 4) if len(hi) else "n/a"]
-            for cmp_state in COMPARISON_LOW_STATES:
+            for cmp_state in PARTNER_STATES:
                 lo  = agg.get((code, cmp_state), {})
-                mwu = agg.get((code, f"{STATE_HIGH}_vs_{cmp_state}_MWU"), {})
+                mwu = agg.get((code, f"{CASE_STATE}_vs_{cmp_state}_MWU"), {})
                 p   = mwu.get("mwu_p", np.nan) if len(mwu) else np.nan
                 cells.append(fmt_signed(lo.get("state_aggregate", np.nan), 4) if len(lo) else "n/a")
                 cells.append(fmt_p(p))
                 cells.append(significant_yes_no(p))
             rows.append(cells)
-        headers = ["Indicator", f"{STATE_HIGH} value"]
-        for cmp_state in COMPARISON_LOW_STATES:
-            headers += [f"{cmp_state} value", f"p({STATE_HIGH}-{cmp_state})", "sig"]
+        headers = ["Indicator", f"{CASE_STATE} value"]
+        for cmp_state in PARTNER_STATES:
+            headers += [f"{cmp_state} value", f"p({CASE_STATE}-{cmp_state})", "sig"]
         _print_table(rows, headers)
         print_key_result(_indicator_direct_key_result(dyn))
 
@@ -1493,7 +1524,7 @@ def print_indicator_section(results: dict[str, pd.DataFrame]) -> None:
     rows = []
     for outcome in DOSE_RESPONSE_OUTCOMES:
         sample = "full" if outcome == DOSE_RESPONSE_CER_OUTCOME else "survivors"
-        for st in COMPARISON_STATES:
+        for st in COMPARED_STATES:
             sub = assoc[(assoc["outcome"] == outcome) & (assoc["scope"] == st) &
                         (assoc["sample"] == sample) &
                         (assoc["fiar_definition"] == PRIMARY_FIAR_DEFINITION)]
@@ -1519,17 +1550,17 @@ def print_indicator_section(results: dict[str, pd.DataFrame]) -> None:
 
 
 def _indicator_direct_key_result(dyn: pd.DataFrame) -> str:
-    """Summarise, for each comparison state, how many indicators differ significantly
+    """Summarise, for each partner state, how many indicators differ significantly
     from the case state on the county-as-unit test."""
     parts = []
-    for cmp_state in COMPARISON_LOW_STATES:
-        mwu = dyn[dyn["state"] == f"{STATE_HIGH}_vs_{cmp_state}_MWU"]
+    for cmp_state in PARTNER_STATES:
+        mwu = dyn[dyn["state"] == f"{CASE_STATE}_vs_{cmp_state}_MWU"]
         total = len(mwu)
         sig = mwu[mwu["mwu_p"] < SIGNIFICANCE_ALPHA]
         sig_names = ", ".join(sig["indicator"].tolist()) if not sig.empty else "none"
         parts.append(f"vs {cmp_state} on {len(sig)} of {total} ({sig_names})")
     return (
-        f"on the county-as-unit test, {STATE_HIGH} differs significantly "
+        f"on the county-as-unit test, {CASE_STATE} differs significantly "
         + "; ".join(parts) + "."
     )
 
@@ -1538,7 +1569,7 @@ def _dose_response_key_result(assoc: pd.DataFrame) -> str:
     """Summarise the primary CER dose-response slope in each state."""
     parts = []
     all_include_zero = True
-    for st in COMPARISON_STATES:
+    for st in COMPARED_STATES:
         sub = assoc[(assoc["outcome"] == DOSE_RESPONSE_CER_OUTCOME) & (assoc["scope"] == st) &
                     (assoc["sample"] == "full") &
                     (assoc["fiar_definition"] == PRIMARY_FIAR_DEFINITION)]
@@ -1596,23 +1627,34 @@ def print_output_manifest(manifest: OutputManifest) -> None:
 # 11_SQ3_coastal_inland.py for the coastal-vs-inland grouping)
 # =============================================================
 
-def _coastal_states_from_nri(nri_csv_path: str) -> set[str]:
+def _load_nri_tract_index(proc_dir: str, columns: list[str]) -> pd.DataFrame:
+    """
+    Read the requested columns of 08_NRI.py's per-tract flood index. 08 already
+    restricts to the 51 analysis states (STATEFIPS <= 56, which excludes every
+    territory code) and COALESCEs a NULL hazard EAL to 0, so the coastal helpers
+    below need no further filtering.
+    """
+    tract_path = os.path.join(proc_dir, NRI_TRACT_INDEX_FILENAME)
+    if not os.path.exists(tract_path):
+        raise FileNotFoundError(
+            f"{tract_path} not found — run 08_NRI.py first (it builds the canonical "
+            f"NRI Flood Risk Indicator from data/raw/{NRI_CSV_FILENAME})."
+        )
+    return pd.read_parquet(tract_path, columns=columns)
+
+
+def _coastal_states_from_nri(proc_dir: str) -> set[str]:
     """
     Derive coastal states from FEMA NRI: a state is coastal if at least one
-    of its census tracts has CFLD_EALT > 0. US territories are excluded.
-    Classification is fully data-driven — no hardcoded state lists.
+    of its census tracts has CFLD_EALT > 0. US territories are excluded (08's
+    universe already does that). Classification is fully data-driven — no
+    hardcoded state lists.
     """
-    df = pd.read_csv(
-        nri_csv_path,
-        usecols=["STATEABBRV", "STATEFIPS", "CFLD_EALT"],
-        low_memory=False,
-    )
-    df["STATEFIPS"] = df["STATEFIPS"].astype(str).str.zfill(2)
-    df = df[~df["STATEFIPS"].isin(TERRITORY_STATE_FIPS)]
+    df = _load_nri_tract_index(proc_dir, ["STATEABBRV", "CFLD_EALT"])
     return set(df.loc[df["CFLD_EALT"] > 0, "STATEABBRV"].unique())
 
 
-def _coastal_state_fips_from_nri(nri_csv_path: str) -> frozenset[str]:
+def _coastal_state_fips_from_nri(proc_dir: str) -> frozenset[str]:
     """
     Coastal states as 2-digit FIPS: a state is coastal if >=1 census tract has
     CFLD_EALT > 0 in the FEMA NRI; territories excluded. FIPS-keyed companion to
@@ -1620,10 +1662,8 @@ def _coastal_state_fips_from_nri(nri_csv_path: str) -> frozenset[str]:
     panel is keyed on state_fips, so the group membership test needs FIPS. Used by
     11_SQ3_coastal_inland.py.
     """
-    df = pd.read_csv(nri_csv_path, usecols=["STATEFIPS", "CFLD_EALT"], low_memory=False)
-    df["STATEFIPS"] = df["STATEFIPS"].astype(str).str.zfill(2)
-    df = df[~df["STATEFIPS"].isin(TERRITORY_STATE_FIPS)]
-    return frozenset(df.loc[df["CFLD_EALT"] > 0, "STATEFIPS"].unique())
+    df = _load_nri_tract_index(proc_dir, ["state_fips", "CFLD_EALT"])
+    return frozenset(df.loc[df["CFLD_EALT"] > 0, "state_fips"].unique())
 
 
 # %%
@@ -1715,6 +1755,7 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
     raw = os.path.join(base_dir, RAW_DATA_DIR)
     nfip = os.path.join(proc, "nfip_sfh_analysis.parquet")
+    nri_raw = os.path.join(raw, NRI_CSV_FILENAME)
 
     inputs = [core_io.StageInput(
         path=os.path.join(proc, DYN_PANEL_FILENAME),
@@ -1725,10 +1766,14 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
             path=os.path.join(proc, FIAR_TRACT_FILENAME_TMPL.format(year=year)),
             produced_by="09_SQ1_national.py --income-basis B19013",
             depends_on=(nfip,)))
-    inputs.append(core_io.StageInput(
-        path=os.path.join(raw, NRI_CSV_FILENAME),
-        produced_by=("a manual FEMA download — NRI_Table_CensusTracts.csv; "
-                     "see 08_NRI.py for the source URL")))
+    # 08's prepared artefacts, not the raw CSV: SQ3 reads the flood index through
+    # the single canonical source. Declaring depends_on=(raw NRI,) extends the
+    # staleness chain over 08 — a raw download newer than the parquets is caught.
+    for filename in (NRI_TRACT_INDEX_FILENAME, NRI_STATE_INDEX_FILENAME):
+        inputs.append(core_io.StageInput(
+            path=os.path.join(proc, filename),
+            produced_by="08_NRI.py",
+            depends_on=(nri_raw,)))
     return inputs
 
 
@@ -1749,7 +1794,6 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
 
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(base_dir, PROCESSED_DATA_DIR)
-    raw_dir  = os.path.join(base_dir, RAW_DATA_DIR)
     os.makedirs(proc_dir, exist_ok=True)
 
     # Artefacts that correspond to no commit cannot support a reproducibility
@@ -1777,9 +1821,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     df_fiar_by_year = load_fiar_by_year(proc_dir, YEARS)
     for year in YEARS:
         log.info("%s: loaded %d FIAR tracts", year, len(df_fiar_by_year[year]))
-    nri_path = os.path.join(raw_dir, NRI_CSV_FILENAME)
-    df_nri = load_fema_nri_state_eal(raw_dir)          # reused by section 1 profile + section 2 correlation
-    coastal_states = _coastal_states_from_nri(nri_path)
+    # Both come off 08_NRI.py's prepared artefacts — one flood definition project-wide.
+    df_nri = load_fema_nri_state_eal(proc_dir)         # reused by section 1 profile + section 2 correlation
+    coastal_states = _coastal_states_from_nri(proc_dir)
     dyn_panel = _load_dyn_panel(proc_dir)
 
     # ------------------------------------------------------------------
@@ -1787,17 +1831,17 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # The reused SQ1 dose-response and SQ2 threshold pipelines run here; their
     # console output is captured to the detailed log, never the SQ3 console.
     # ------------------------------------------------------------------
-    flood      = compute_flood_risk_results(df_nri, COMPARISON_STATES, coastal_states)
+    flood      = compute_flood_risk_results(df_nri, COMPARED_STATES, coastal_states)
     manifest.add("flood-risk profile (canonical)",
                  _save_csv(flood["profile"], proc_dir, STATE_FLOOD_PROFILE_FILENAME))
 
     fiar = compute_fiar_results(df_fiar_by_year, YEARS, df_nri)
     manifest.add("FIAR state-rank summary (canonical)",
-                 _save_csv(fiar["rank_summary"], proc_dir, FIAR_H2_STATE_RANK_FILENAME))
+                 _save_csv(fiar["rank_summary"], proc_dir, FIAR_H4_STATE_RANK_FILENAME))
     manifest.add("FIAR rank-gap test (canonical)",
-                 _save_csv(fiar["gap"], proc_dir, FIAR_H2_FLAZ_TEST_FILENAME))
+                 _save_csv(fiar["gap"], proc_dir, FIAR_H4_FLAZ_TEST_FILENAME))
     manifest.add("FIAR rank-EAL correlation (canonical)",
-                 _save_csv(fiar["corr"], proc_dir, FIAR_H2_CORR_FILENAME))
+                 _save_csv(fiar["corr"], proc_dir, FIAR_H4_CORR_FILENAME))
 
     indicators = compute_indicator_results(dyn_panel, proc_dir, log_path)
     if not indicators["dyn"].empty:
@@ -1843,8 +1887,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             "declared_inputs": _declared,
             "config": {
                 "comparison": _comparison_label(full=True),
-                "state_high": STATE_HIGH,
-                "states_low": list(COMPARISON_LOW_STATES),
+                "state_high": CASE_STATE,
+                "states_low": list(PARTNER_STATES),
                 "report_mode": REPORT_MODE,
                 "years": list(YEARS),
             },
@@ -1877,8 +1921,8 @@ def _comparison_label(full: bool = False) -> str:
     """Human label for the comparison, e.g. 'FL vs AZ, IL' (or full state names).
     Reused by 11b_SQ3_robustness.py for its title/headings so the two reports match."""
     namer = _state_full_name if full else (lambda s: s)
-    lows = ", ".join(namer(s) for s in COMPARISON_LOW_STATES)
-    return f"{namer(STATE_HIGH)} vs {lows}"
+    lows = ", ".join(namer(s) for s in PARTNER_STATES)
+    return f"{namer(CASE_STATE)} vs {lows}"
 
 
 if __name__ == "__main__":

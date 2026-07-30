@@ -79,11 +79,21 @@ OUTPUT
 
 CONSUMERS (later steps)
 -----------------------
-  * 11_SQ3_statecomparison.py — its load_fema_nri_state_eal re-derives FLOOD_EALT
-    from the raw CSV over the SAME canonical margins (CFLD+IFLD).
+  * 11_SQ3_statecomparison.py — its load_fema_nri_state_eal READS the state
+    rollup below and selects FLOOD_EALT; its coastal helpers read the tract file's
+    CFLD_EALT. Since 2026-07-30 it no longer re-derives anything from the raw CSV.
+  * 11_SQ3_coastal_inland.py — derives the coastal/inland grouping from the tract
+    file's CFLD_EALT (a state is coastal iff >=1 tract has CFLD_EALT > 0).
   * 11b_SQ3_robustness.py — reuses that loader with the tsunami-robust margins
-    (CFLD+IFLD+TSUN) for the "NRI Flood Risk Indicator Tsunami Robustness" check.
+    (CFLD+IFLD+TSUN) for the "NRI Flood Risk Indicator Tsunami Robustness" check,
+    which reads FLOOD_EALT_tsun_robust below.
   * 12_SQ4_equity.py — uses CFLD+IFLD (the canonical indicator margins).
+
+Reading the stored artefact rather than re-summing also makes these numbers
+BIT-STABLE. DuckDB's parallel SUM over the ~72k raw tract rows is not associative
+in floating point: repeated calls in a single process returned state totals
+differing in the last ULP (measured 2026-07-30 on CA, GA, NY, PA, TX). The sum is
+computed once, here, and every consumer reads that one value.
 """
 
 # =============================================================

@@ -29,7 +29,7 @@ matches exactly.
 
 INPUT
 -----
-  data/processed/fiar_h2_state_rank_summary.csv   (11_SQ3_statecomparison.py) median FIAR ranks
+  data/processed/fiar_h4_state_rank_summary.csv   (11_SQ3_statecomparison.py) median FIAR ranks
   data/raw/NRI_Table_CensusTracts.csv             FEMA NRI (for the tsunami-robust EAL)
 
 OUTPUT
@@ -53,7 +53,7 @@ from pathlib import Path
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from config import PROCESSED_DATA_DIR, RAW_DATA_DIR, YEARS
+from config import PROCESSED_DATA_DIR, YEARS
 
 import numpy as np
 import pandas as pd
@@ -97,16 +97,16 @@ _validate_report_mode = _SQ3._validate_report_mode
 log                 = _SQ3.log
 
 # Shared config.
-COMPARISON_STATES      = _SQ3.COMPARISON_STATES
+COMPARED_STATES      = _SQ3.COMPARED_STATES
 US_STATES_AND_DC       = _SQ3.US_STATES_AND_DC
 REFERENCE_UNIVERSE_LABEL = _SQ3.REFERENCE_UNIVERSE_LABEL
 SQ3_RESULT_SUBDIR      = _SQ3.SQ3_RESULT_SUBDIR
 
-# NRI flood-risk primitives reused for the tsunami-robustness check (Section B).
-NRI_CSV_FILENAME                 = _SQ3.NRI_CSV_FILENAME
+# NRI flood-risk primitives reused for the tsunami-robustness check. Both margins
+# are read from 08_NRI.py's prepared artefacts, never re-derived from the raw CSV.
 NRI_FLOOD_PRIMARY_PREFIXES       = _SQ3.NRI_FLOOD_HAZARD_PREFIXES         # CFLD+IFLD (primary indicator)
 NRI_FLOOD_TSUN_ROBUST_PREFIXES   = _SQ3.NRI_FLOOD_TSUN_ROBUST_PREFIXES    # CFLD+IFLD+TSUN (robustness variant)
-FIAR_H2_STATE_RANK_FILENAME      = _SQ3.FIAR_H2_STATE_RANK_FILENAME
+FIAR_H4_STATE_RANK_FILENAME      = _SQ3.FIAR_H4_STATE_RANK_FILENAME
 load_fema_nri_state_eal          = _SQ3.load_fema_nri_state_eal
 describe_state_flood_risk_profile = _SQ3.describe_state_flood_risk_profile
 test_state_rank_eal_correlation  = _SQ3.test_state_rank_eal_correlation
@@ -132,40 +132,43 @@ FORCE_STALE: bool = False
 # NRI FLOOD RISK INDICATOR — TSUNAMI ROBUSTNESS  (Section B, recomputed here)
 # =============================================================
 
-def compute_tsunami_robustness(raw_dir: str, proc_dir: str) -> "dict | None":
+def compute_tsunami_robustness(proc_dir: str) -> "dict | None":
     """
     Re-run the state flood-risk ranking with the NRI Flood Risk Indicator Tsunami
     Robustness variant (CFLD+IFLD+TSUN) in place of the primary indicator
     (CFLD+IFLD), and quantify how much the ranking the SQ3 comparison rests on moves.
 
-    Reuses 11_SQ3_statecomparison.py's load_fema_nri_state_eal (called once per
-    hazard-margin set), describe_state_flood_risk_profile (for the two states' ranks)
-    and test_state_rank_eal_correlation (for the FIAR-risk rho under both). Returns
-    None (with a logged note) if the raw NRI CSV or the FIAR rank summary is absent.
+    Both margins come off 08_NRI.py's prepared state rollup, which already stores
+    them as FLOOD_EALT and FLOOD_EALT_tsun_robust — this stage no longer re-sums
+    hazard components from the raw CSV. Reuses 11_SQ3_statecomparison.py's
+    load_fema_nri_state_eal (called once per hazard-margin set),
+    describe_state_flood_risk_profile (for the compared states' ranks) and
+    test_state_rank_eal_correlation (for the FIAR-risk rho under both). Returns
+    None (with a logged note) if 08's artefacts are absent.
     """
-    nri_path = os.path.join(raw_dir, NRI_CSV_FILENAME)
-    rank_path = os.path.join(proc_dir, FIAR_H2_STATE_RANK_FILENAME)
-    if not os.path.exists(nri_path):
-        log.warning("NRI CSV not found at %s — tsunami-robustness section skipped.", nri_path)
+    rank_path = os.path.join(proc_dir, FIAR_H4_STATE_RANK_FILENAME)
+    if not os.path.exists(os.path.join(proc_dir, _SQ3.NRI_STATE_INDEX_FILENAME)):
+        log.warning("08_NRI.py's state index not found in %s — tsunami-robustness "
+                    "section skipped (run 08_NRI.py).", proc_dir)
         return None
     if not os.path.exists(rank_path):
         log.warning("%s not found — tsunami-robustness correlation skipped (run 11_SQ3 first).",
-                    FIAR_H2_STATE_RANK_FILENAME)
+                    FIAR_H4_STATE_RANK_FILENAME)
         rank_summary = None
     else:
         rank_summary = pd.read_csv(rank_path)
 
-    coastal  = _coastal_states_from_nri(nri_path)
-    nri_prim = load_fema_nri_state_eal(raw_dir, NRI_FLOOD_PRIMARY_PREFIXES)       # CFLD+IFLD
-    nri_robu = load_fema_nri_state_eal(raw_dir, NRI_FLOOD_TSUN_ROBUST_PREFIXES)   # CFLD+IFLD+TSUN
+    coastal  = _coastal_states_from_nri(proc_dir)
+    nri_prim = load_fema_nri_state_eal(proc_dir, NRI_FLOOD_PRIMARY_PREFIXES)       # CFLD+IFLD
+    nri_robu = load_fema_nri_state_eal(proc_dir, NRI_FLOOD_TSUN_ROBUST_PREFIXES)   # CFLD+IFLD+TSUN
 
-    prof_prim = (describe_state_flood_risk_profile(nri_prim, list(COMPARISON_STATES), coastal)
+    prof_prim = (describe_state_flood_risk_profile(nri_prim, list(COMPARED_STATES), coastal)
                  .set_index("state_abbr"))
-    prof_robu = (describe_state_flood_risk_profile(nri_robu, list(COMPARISON_STATES), coastal)
+    prof_robu = (describe_state_flood_risk_profile(nri_robu, list(COMPARED_STATES), coastal)
                  .set_index("state_abbr"))
 
     rows = []
-    for st in COMPARISON_STATES:
+    for st in COMPARED_STATES:
         p, r = prof_prim.loc[st], prof_robu.loc[st]
         rows.append({
             "state_abbr":              st,
@@ -227,7 +230,7 @@ def print_tsunami_robustness_section(res: "dict | None") -> None:
     print("  NRI Flood Risk Indicator Tsunami Robustness variant (coastal + inland + tsunami,")
     print("  CFLD+IFLD+TSUN) and asks whether the headline state flood-risk ranking moves.")
 
-    print_subsection("2.1", f"{', '.join(COMPARISON_STATES)} flood-risk rank: primary vs tsunami-robust")
+    print_subsection("2.1", f"{', '.join(COMPARED_STATES)} flood-risk rank: primary vs tsunami-robust")
     st = res["state_table"]
     rows = []
     for _, r in st.iterrows():
@@ -263,7 +266,7 @@ def _tsunami_robustness_key_result(res: dict) -> str:
     """One sentence: does adding tsunami move the headline flood-risk ranking?"""
     st = res["state_table"].set_index("state_abbr")
     parts = []
-    for s in COMPARISON_STATES:
+    for s in COMPARED_STATES:
         if s in st.index:
             parts.append(f"{s} rank {int(st.loc[s, 'eal_rank_primary'])} → "
                          f"{int(st.loc[s, 'eal_rank_tsun_robust'])}")
@@ -294,7 +297,6 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     _started = time.time()
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(base_dir, PROCESSED_DATA_DIR)
-    raw_dir  = os.path.join(base_dir, RAW_DATA_DIR)
 
     # Artefacts that correspond to no commit cannot support a reproducibility
     # claim; an input superseded by something it was derived from produces
@@ -310,7 +312,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     _derived_from = tuple(i.path for i in _upstream)
     _inputs = _upstream + [
         core_io.StageInput(
-            path=os.path.join(proc_dir, FIAR_H2_STATE_RANK_FILENAME),
+            path=os.path.join(proc_dir, FIAR_H4_STATE_RANK_FILENAME),
             produced_by="11_SQ3_statecomparison.py",
             depends_on=_derived_from,
             optional=True),
@@ -327,7 +329,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
 
     log.info("SQ3 robustness report started (%s)", _SQ3._comparison_label())
 
-    tsun = compute_tsunami_robustness(raw_dir, proc_dir)
+    tsun = compute_tsunami_robustness(proc_dir)
 
     with _tee_stdout_to(summary_path):
         print_report_title(
