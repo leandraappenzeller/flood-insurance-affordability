@@ -89,11 +89,10 @@ OUTPUT
     data/processed/sq3_coastal_inland/coastal/threshold_h3_summary.csv
     data/processed/sq3_coastal_inland/coastal/threshold_h3_{panel,bootstrap,
                                                lr_profile}_{outcome}.parquet
-    data/processed/sq3_coastal_inland/coastal/threshold_h3_hbs.csv
     data/processed/sq3_coastal_inland/inland/   ... the same set for the inland group
     data/processed/sq3_coastal_inland/threshold_h3_summary_coastal_inland.csv
-    (smoke runs write the same set under data/processed/sq3_coastal_inland/smoke/)
                                                both groups stacked, with a `group` column
+    (smoke runs write the same set under data/processed/sq3_coastal_inland/smoke/)
 
 Run order: 07 → 08_NRI (writes the flood index) → 09 (writes fiar_tract) →
 10_SQ2_indicators (writes dyn panel) → 11_SQ3 (state) → 11_SQ3_coastal_inland
