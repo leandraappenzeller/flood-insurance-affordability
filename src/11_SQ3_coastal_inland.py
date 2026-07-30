@@ -92,6 +92,7 @@ OUTPUT
     data/processed/sq3_coastal_inland/coastal/threshold_h3_hbs.csv
     data/processed/sq3_coastal_inland/inland/   ... the same set for the inland group
     data/processed/sq3_coastal_inland/threshold_h3_summary_coastal_inland.csv
+    (smoke runs write the same set under data/processed/sq3_coastal_inland/smoke/)
                                                both groups stacked, with a `group` column
 
 Run order: 07 → 08_NRI (writes the flood index) → 09 (writes fiar_tract) →
@@ -563,7 +564,8 @@ def run_coastal_inland_threshold(proc_dir: str, mode: str = "smoke",
     state list, rebuild the panel through the module's own Steps A-C
     (build_base_panel -> assemble_outcomes -> build_controls), then call
     run_h3_analysis / build_h3_summary with out_dir pointed at
-    data/processed/sq3_coastal_inland/<group>/. Isolation is by DIRECTORY: the
+    data/processed/sq3_coastal_inland/<group>/ (smoke:
+    .../sq3_coastal_inland/smoke/<group>/). Isolation is by DIRECTORY: the
     pipeline writes fixed filenames inside whatever out_dir it is given, so a
     per-group subdirectory separates these fits from the national ones completely.
     _assert_group_out_dir_is_isolated() hard-fails before the first write if that
@@ -625,9 +627,17 @@ def run_coastal_inland_threshold(proc_dir: str, mode: str = "smoke",
     saved_states = sq2.ANALYSIS_STATES
     frames: list[pd.DataFrame] = []
 
+    # Smoke and final must never share an output path: a smoke run AFTER the
+    # author's final run would overwrite citable artefacts with numbers that are
+    # NOT valid for inference, distinguishable only by the run_mode column.
+    # Mirrors 10_SQ2_threshold's own convention (smoke -> .../smoke/).
+    threshold_root = os.path.join(proc_dir, COASTAL_INLAND_THRESHOLD_SUBDIR)
+    if mode == "smoke":
+        threshold_root = os.path.join(threshold_root, "smoke")
+
     try:
         for group, states in groups:
-            out_dir = os.path.join(proc_dir, COASTAL_INLAND_THRESHOLD_SUBDIR, group)
+            out_dir = os.path.join(threshold_root, group)
             _assert_group_out_dir_is_isolated(out_dir, proc_dir, sq2)
             os.makedirs(out_dir, exist_ok=True)
 
@@ -665,11 +675,11 @@ def run_coastal_inland_threshold(proc_dir: str, mode: str = "smoke",
     if not frames:
         return None
     combined = pd.concat(frames, ignore_index=True)
-    combined_path = os.path.join(proc_dir, COASTAL_INLAND_THRESHOLD_SUBDIR,
+    combined_path = os.path.join(threshold_root,
                                  THRESHOLD_COASTAL_INLAND_FILENAME)
     combined.to_csv(combined_path, index=False)
     print(f"\nSaved combined coastal/inland H3 summary to "
-          f"{COASTAL_INLAND_THRESHOLD_SUBDIR}/{THRESHOLD_COASTAL_INLAND_FILENAME}")
+          f"{os.path.relpath(combined_path, proc_dir)}")
     _print_coastal_inland_threshold_report(combined, mode)
     return combined
 
