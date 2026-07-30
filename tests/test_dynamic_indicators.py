@@ -17,9 +17,15 @@ import importlib.util
 import os
 import tempfile
 
+import duckdb
 import numpy as np
 import pandas as pd
 import pytest
+
+# The synthetic policy factory conftest already uses for the filter tests. Reused
+# here so the zone fixtures are in-force under the SAME snapshot definition the
+# rest of the suite exercises, rather than a second hand-built record shape.
+from conftest import make_policy
 
 
 # =============================================================
@@ -788,3 +794,120 @@ class TestDecompositionGapBootstrap:
         swapped = group.replace({"low": "high", "high": "low"})
         row = dyn.decomposition_gap_bootstrap(panel, swapped, mask, n_boot=25, seed=0).iloc[0]
         assert row["point"] == pytest.approx(-1.0)
+
+
+# =============================================================
+# STEP 5.3 — flood-zone split (SQ4 H8c, decision D-zone)
+# =============================================================
+
+class TestZoneClassification:
+    """The SFHA rule itself, evaluated through the SAME SQL the pipeline runs."""
+
+    def test_sfha_classification_of_zone_codes(self) -> None:
+        codes = ["A", "AE", "AH", "AO", "A99", "V", "VE", "X", "C", "D"]
+        expected = {
+            "A": dyn.ZONE_SFHA, "AE": dyn.ZONE_SFHA, "AH": dyn.ZONE_SFHA,
+            "AO": dyn.ZONE_SFHA, "A99": dyn.ZONE_SFHA, "V": dyn.ZONE_SFHA,
+            "VE": dyn.ZONE_SFHA,
+            "X": dyn.ZONE_NON_SFHA, "C": dyn.ZONE_NON_SFHA, "D": dyn.ZONE_NON_SFHA,
+        }
+        con = duckdb.connect()
+        con.register("t", pd.DataFrame({"ratedFloodZone": codes}))
+        got = con.execute(
+            f"SELECT ratedFloodZone AS z, {dyn.zone_expr_sql()} AS zone FROM t").df()
+        assert dict(zip(got["z"], got["zone"])) == expected
+
+    def test_only_two_zone_labels_exist(self) -> None:
+        assert dyn.ZONES == [dyn.ZONE_SFHA, dyn.ZONE_NON_SFHA]
+
+
+class TestZoneAggregates:
+    """
+    Zone aggregates must be a pure PARTITION of the tract aggregates: splitting by
+    zone may move rows between groups but must never create or destroy a policy, a
+    coverage dollar or a deductible dollar.
+
+    Fixture: tract A holds 2 SFHA (AE) + 3 non-SFHA (X) policies, tract B holds 1
+    SFHA (VE) policy — all in force at the 2023 snapshot via the conftest policy
+    factory, whose default term (2023-01-01 -> 2024-01-01) is in force on 2023-12-31.
+    """
+
+    _TA, _TB = "12086010200", "12086010300"
+
+    def _nfip_path(self, tmp_path: str, zones_a_sfha: int = 2, zones_a_x: int = 3,
+                   null_zone: bool = False) -> str:
+        rows = []
+        for i in range(zones_a_sfha):
+            rows.append(make_policy(id=f"a_sfha_{i}", censusTract=self._TA,
+                                    ratedFloodZone="AE"))
+        for i in range(zones_a_x):
+            rows.append(make_policy(id=f"a_x_{i}", censusTract=self._TA,
+                                    ratedFloodZone="X"))
+        rows.append(make_policy(id="b_sfha", censusTract=self._TB, ratedFloodZone="VE"))
+        if null_zone:
+            rows.append(make_policy(id="null_zone", censusTract=self._TB,
+                                    ratedFloodZone=None))
+        path = os.path.join(tmp_path, "nfip_zone_fixture.parquet")
+        pd.DataFrame(rows).to_parquet(path, index=False)
+        return path
+
+    def test_zone_rows_partition_the_tract_rows(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._nfip_path(tmp)
+            by_tract = dyn.aggregate_year(duckdb.connect(), path, 2023, "total", None)
+            by_zone = dyn.aggregate_year(duckdb.connect(), path, 2023, "total", None,
+                                         by_zone=True)
+        summed = by_zone.groupby("fips11", as_index=False)[SUM_COLS].sum()
+        # index dtype is not the claim under test (groupby yields StringDtype where
+        # set_index yields object); the claim is that no quantity is created or lost.
+        expected = by_tract.set_index(by_tract["fips11"].astype(str))[SUM_COLS].sort_index()
+        got = summed.set_index(summed["fips11"].astype(str))[SUM_COLS].sort_index()
+        pd.testing.assert_frame_equal(got, expected, check_like=True,
+                                      check_index_type=False)
+
+    def test_zone_split_places_each_policy_in_the_right_zone(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._nfip_path(tmp)
+            by_zone = dyn.aggregate_year(duckdb.connect(), path, 2023, "total", None,
+                                         by_zone=True)
+        counts = {(r["fips11"], r["zone"]): r["n_policies"] for _, r in by_zone.iterrows()}
+        assert counts[(self._TA, dyn.ZONE_SFHA)] == 2       # the two AE policies
+        assert counts[(self._TA, dyn.ZONE_NON_SFHA)] == 3   # the three X policies
+        assert counts[(self._TB, dyn.ZONE_SFHA)] == 1       # the one VE policy
+        assert (self._TB, dyn.ZONE_NON_SFHA) not in counts  # no empty cell invented
+
+    def test_by_zone_false_is_unchanged_by_the_new_parameter(self) -> None:
+        """The default path must be identical to a call that predates by_zone."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._nfip_path(tmp)
+            a = dyn.aggregate_year(duckdb.connect(), path, 2023, "total", None)
+            b = dyn.aggregate_year(duckdb.connect(), path, 2023, "total", None,
+                                   by_zone=False)
+        pd.testing.assert_frame_equal(a, b)
+        assert "zone" not in a.columns
+
+    def test_null_zone_hard_assert_fires(self) -> None:
+        """A NULL zone must STOP the run, never fall silently into non_SFHA."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._nfip_path(tmp, null_zone=True)
+            con = duckdb.connect()
+            with pytest.raises(ValueError, match="is NULL for"):
+                dyn.aggregate_year(con, path, 2023, "total", None, by_zone=True)
+
+    def test_null_assert_returns_zero_when_clean(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._nfip_path(tmp)
+            con = duckdb.connect()
+            dyn._ensure_nfip_view(con, path)
+            assert dyn.assert_no_null_zone(con, 2023, dyn._in_force_sql(2023)) == 0
+
+    def test_null_zone_would_otherwise_be_counted_as_non_sfha(self) -> None:
+        """Why the assert exists: the CASE ELSE branch silently absorbs NULL.
+
+        Documents the failure mode the guard prevents, so nobody later 'simplifies'
+        the guard away on the grounds that the CASE looks total.
+        """
+        con = duckdb.connect()
+        con.register("t", pd.DataFrame({"ratedFloodZone": [None]}))
+        got = con.execute(f"SELECT {dyn.zone_expr_sql()} AS zone FROM t").df()
+        assert got["zone"].iloc[0] == dyn.ZONE_NON_SFHA

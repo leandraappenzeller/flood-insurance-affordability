@@ -43,6 +43,12 @@ OUTPUT  (national-only; {geo} = GEO_LEVEL, {scope} = "national")
                                          and contents take-up share in each year with the
                                          Y0->Y1 change (raw magnitudes behind the Step I3
                                          indicators; same ACS-file condition)
+  dyn_zone_contrast_{scope}.csv          Step 5.3 CER/CDI/DII/CTU per flood zone
+                                         (SFHA vs non-SFHA on ratedFloodZone, D-zone)
+                                         — the SQ4 H8c input (descriptive)
+  dyn_panel_tract_zone.parquet           Step 5.3 tract x zone primitives: the same
+                                         counts/sums as dyn_panel_tract, split by zone,
+                                         with cell-level in_cer/in_cdidii sample flags
   dyn_panel_tract.parquet                outer panel: counts/sums both years, margin
                                          class, vintage flag, in_cer/in_cdidii sample
                                          flags, income_group — feeds 13_figures.py, the
@@ -695,6 +701,78 @@ def _ensure_nfip_view(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
 
 
 # =============================================================
+# FLOOD ZONE — the SFHA definition (D-zone, docs/decisions_sq4.md)
+# =============================================================
+# SFHA is defined on ratedFloodZone, the zone the policy was RATED in:
+#   SFHA      zone code starting 'A' or 'V'
+#   non_SFHA  every other non-NULL code (measured: only B, C, D, X occur)
+#
+# This is the SAME rule the project already applies in 02_nfip_quality_check.py and
+# in 10_SQ2_threshold.py's sfha_share, so H8c's choice-set split and the threshold
+# control are the same variable rather than two similar ones.
+#
+# WHY ratedFloodZone AND NOT floodZoneCurrent. ratedFloodZone carries NO NULLs at
+# all in the analysis file (0 of 7,696,049), including 0 among the in-force
+# policies of both analysis years. floodZoneCurrent is 19.62% NULL among in-force
+# 2023 policies and 26.99% among in-force 2024 — a missingness that differs by
+# year, which would put a spurious year-over-year movement straight into an
+# indicator whose whole content is a year-over-year change. It may serve as a
+# labelled sensitivity later, and only with explicit NULL handling; it is not
+# built here.
+#
+# NULL IS NOT A SILENT THIRD CATEGORY. A NULL zone would fall into the ELSE branch
+# and be silently counted as non-SFHA, so the CASE expression is never used without
+# assert_no_null_zone() having run first for the same year.
+ZONE_COL: str = "ratedFloodZone"
+ZONE_SFHA: str = "SFHA"
+ZONE_NON_SFHA: str = "non_SFHA"
+ZONES: list[str] = [ZONE_SFHA, ZONE_NON_SFHA]
+# Composite panel key: "<11-digit tract><SEP><zone>". The tract stays FIRST so that
+# county_fips = key[:5] and state_fips = key[:2] keep working unchanged, which is
+# what lets the zone panel reuse build_panel and sample_mask rather than owning a
+# second copy of the outer-join and floor logic.
+ZONE_KEY_SEP: str = "|"
+
+
+def zone_expr_sql(col: str = ZONE_COL) -> str:
+    """The SFHA CASE expression — the single SQL definition of the zone split."""
+    return (f"CASE WHEN {col} LIKE 'A%' OR {col} LIKE 'V%' "
+            f"THEN '{ZONE_SFHA}' ELSE '{ZONE_NON_SFHA}' END")
+
+
+def assert_no_null_zone(con: duckdb.DuckDBPyConnection, year: int,
+                        in_force_sql: str) -> int:
+    """
+    HARD ASSERT: no in-force policy in *year* has a NULL zone. Returns the count (0).
+
+    *in_force_sql* is the predicate the CALLER is about to aggregate under, passed in
+    rather than re-derived. Two reasons, and the second is the load-bearing one:
+    asserting under a different predicate than the aggregation uses would check a
+    different universe than the one being split; and tests/test_in_force_single_
+    definition.py counts the module's _in_force_sql() sites, so deriving it a second
+    time here would add a site that says nothing new about routing.
+
+    Raises rather than warning. The CASE expression maps NULL to non_SFHA, so a NULL
+    that slipped through would not be visible in the output — it would quietly
+    inflate the non-SFHA group and bias the contrast H8c reads. Measured 0/2,497,756
+    (2023) and 0/2,463,139 (2024) on 2026-07-30; if that ever stops holding, the
+    zone split needs an explicit third category and a decision about it, not a
+    default branch.
+    """
+    n_null = int(con.execute(
+        f"SELECT COUNT(*) AS n FROM nfip WHERE {in_force_sql} "
+        f"AND {ZONE_COL} IS NULL"
+    ).df()["n"].iloc[0])
+    if n_null:
+        raise ValueError(
+            f"{ZONE_COL} is NULL for {n_null:,} in-force {year} policies. The zone "
+            f"split maps NULL to '{ZONE_NON_SFHA}' via the CASE ELSE branch, so those "
+            f"policies would be silently counted as non-SFHA. STOP: this needs an "
+            f"explicit NULL category and an author decision (D-zone assumed 0 NULLs).")
+    return int(n_null)
+
+
+# =============================================================
 # STEP A — per-year tract aggregates
 # =============================================================
 
@@ -704,6 +782,7 @@ def aggregate_year(
     year: int,
     cov_scope: str,
     contents_cap: float | None,
+    by_zone: bool = False,
 ) -> pd.DataFrame:
     """
     Step A: one DuckDB pass — filter to policies in force during *year* and
@@ -722,6 +801,13 @@ def aggregate_year(
 
     Returns one row per raw census tract with SUM_COLS + share_contents + year;
     fips11 normalisation and the state derivation happen in the caller.
+
+    *by_zone* (default False, so every pre-existing caller is bit-identical) adds the
+    SFHA/non-SFHA flood-zone dimension: one row per (tract, zone) instead of per
+    tract, from the SAME primitives and the SAME in-force predicate. The zone split
+    exists for SQ4 H8c; keeping it inside this function rather than in a parallel
+    copy is what guarantees the two cannot drift apart in their definition of a
+    policy count, a coverage sum or a deductible sum.
     """
     _ensure_nfip_view(con, nfip_path)
     cov_expr = _coverage_expr(cov_scope, contents_cap)
@@ -729,9 +815,20 @@ def aggregate_year(
     ded_c = _deductible_case_sql("contentsDeductibleCode")
     has_c = "totalContentsInsuranceCoverage > 0"
 
+    # Derived ONCE and reused, so the NULL-zone assert below checks exactly the
+    # universe this query aggregates rather than an independently derived one.
+    in_force = _in_force_sql(year)
+
+    zone_select = zone_group = ""
+    if by_zone:
+        assert_no_null_zone(con, year, in_force)
+        zone_select = f"{zone_expr_sql()} AS zone,"
+        zone_group = ", zone"
+
     query = f"""
     SELECT
         censusTract                                                      AS fips11_raw,
+        {zone_select}
         COUNT(*)                                                         AS n_policies,
         SUM(CASE WHEN {has_c} THEN 1 ELSE 0 END)                        AS n_contents,
         -- non-null deductible-code counts = correct ratio-of-sums denominators
@@ -743,13 +840,13 @@ def aggregate_year(
         SUM({ded_b} + CASE WHEN {has_c} THEN COALESCE({ded_c}, 0) ELSE 0 END) AS ded_k_sum,
         {year}                                                           AS year
     FROM nfip
-    WHERE {_in_force_sql(year)}
-    GROUP BY censusTract
+    WHERE {in_force}
+    GROUP BY censusTract{zone_group}
     -- Deterministic row order: DuckDB's parallel GROUP BY is order-nondeterministic, and
     -- that order feeds the fractional crosswalk allocation, whose float summation is
     -- non-associative -- so without this the merge-tract panel sums (hence the bootstrap
     -- CIs) wobble at ~1e-16 run-to-run. Ordering here makes the whole pipeline reproducible.
-    ORDER BY censusTract
+    ORDER BY censusTract{zone_group}
     """
     df = con.execute(query).df()
 
@@ -757,7 +854,8 @@ def aggregate_year(
     df["fips11"]     = df["fips11_raw"].astype(str).str.split(".").str[0].str.zfill(11)
     df["state_fips"] = df["fips11"].str[:2]
     df["share_contents"] = df["n_contents"] / df["n_policies"]
-    print(f"  Year {year} [{cov_scope}]: {len(df):,} tracts, "
+    unit = "tract x zone cells" if by_zone else "tracts"
+    print(f"  Year {year} [{cov_scope}]: {len(df):,} {unit}, "
           f"{int(df['n_policies'].sum()):,} in-force policies, "
           f"{int(df['n_contents'].sum()):,} with contents")
     return df
@@ -1080,6 +1178,11 @@ def _ratio_of_sums_indicators(g: pd.DataFrame) -> pd.DataFrame:
 
 def _geo_key(panel: pd.DataFrame, geo_level: str) -> pd.Series:
     """Map the panel to the reporting key for GEO_LEVEL."""
+    if geo_level == "zone":
+        # Only valid on a zone panel (build_zone_panel), whose rows are tract x zone
+        # cells. Lets the zone contrast reuse rollup_geo and therefore the canonical
+        # indicator formulas, instead of a second roll-up implementation.
+        return panel["zone"]
     if geo_level == "tract":
         return panel["fips11_2020"]
     if geo_level == "county":
@@ -1297,6 +1400,111 @@ def decomposition_gap_bootstrap(panel: pd.DataFrame, group: pd.Series,
         "eff_clusters": eff_clusters,
         "hypothesis": "H8a (descriptive, directional): positive gap expected",
     }])
+
+
+# =============================================================
+# STEP E3 — tract x zone panel and the SFHA contrast (SQ4 H8c input)
+# =============================================================
+# H8c asks whether the adjustment CHANNEL differs by choice set: where the mandatory
+# purchase requirement can bind (SFHA) the decline should run through deductibles
+# rather than exit; where cover is voluntary (non-SFHA) it should run through exit.
+# Answering it needs the same primitives the tract pipeline already computes, split
+# by zone — so everything below reuses the existing machinery rather than restating
+# it: aggregate_year(by_zone=True) for the primitives, crosswalk_harmonize and
+# _collapse_to_2020_key for the 2020 harmonisation, build_panel for the outer join
+# and margin classification, sample_mask for the floors, and rollup_geo (hence
+# _indicators_from_component_sums) for the indicators.
+
+def _harmonized_year_by_zone(con: duckdb.DuckDBPyConnection, nfip_path: str, year: int,
+                             cov_scope: str, xwalk_path: str,
+                             vintage_mode: str) -> pd.DataFrame:
+    """
+    Step A (zone-split) + territory drop + Step B crosswalk, per zone, collapsed to
+    one row per (2020 tract, zone).
+
+    The crosswalk is applied to each zone's frame SEPARATELY and the results are
+    concatenated. That is exact, not an approximation: the split allocation
+    multiplies every SUM_COL by a per-successor weight, which is linear, so
+    allocating SFHA and non-SFHA separately and summing gives what allocating their
+    total would have given. Doing it this way reuses crosswalk_harmonize unchanged
+    instead of teaching it a second grouping key.
+    """
+    df = aggregate_year(con, nfip_path, year, cov_scope, CONTENTS_CAP, by_zone=True)
+    df = df[~df["state_fips"].isin(TERRITORY_STATE_FIPS)]
+    frames = []
+    for zone in ZONES:
+        part = df[df["zone"] == zone].drop(columns=["zone"])
+        if not len(part):
+            continue
+        harm, _ = crosswalk_harmonize(part, xwalk_path, XWALK_WEIGHT, vintage_mode)
+        collapsed = _collapse_to_2020_key(harm)
+        collapsed["zone"] = zone
+        frames.append(collapsed)
+    out = pd.concat(frames, ignore_index=True)
+    # Composite key: tract first, so county_fips/state_fips slicing still works.
+    out["fips11_2020"] = out["fips11_2020"] + ZONE_KEY_SEP + out["zone"]
+    return out.drop(columns=["zone"])
+
+
+def build_zone_panel(con: duckdb.DuckDBPyConnection, nfip_path: str, cov_scope: str,
+                     xwalk_path: str, vintage_mode: str) -> pd.DataFrame:
+    """
+    The two-year outer panel at (tract, zone) level, with the zone recovered as its
+    own column.
+
+    build_panel is called UNCHANGED on the composite key, so the outer join, the
+    zero-fill and the exit/entry/stable margin classification are the identical
+    logic the tract panel uses — a zone cell that loses all its policies is an
+    "exit" by exactly the same rule.
+
+    SUMMING THIS PANEL BACK TO TRACT LEVEL REPRODUCES dyn_panel_tract TO WITHIN ONE
+    ULP, NOT BIT-EXACTLY. Verified against the frozen tract panel on 2026-07-30
+    (66,616 tracts, identical tract set): worst RELATIVE difference 2.525e-16 =
+    1.14x float64 epsilon, every column identical once rounded to two decimals.
+    The residual is confined to crosswalk-SPLIT tracts (~2-3% of rows; the rest are
+    bit-identical) and its cause is the one aggregate_year's ORDER BY already
+    documents — fractional allocation makes float summation order matter, and
+    grouping by (tract, zone) sums in a different order than grouping by tract.
+    It is arithmetic noise, not a difference in definition. No existing artefact is
+    affected: the zone outputs are new files and dyn_panel_tract is untouched.
+    """
+    y0 = _harmonized_year_by_zone(con, nfip_path, Y0, cov_scope, xwalk_path, vintage_mode)
+    y1 = _harmonized_year_by_zone(con, nfip_path, Y1, cov_scope, xwalk_path, vintage_mode)
+    panel = build_panel(y0, y1)
+    key = panel["fips11_2020"].str.split(ZONE_KEY_SEP, n=1, expand=True)
+    panel["fips11_2020"] = key[0]
+    panel["zone"] = key[1]
+    return panel
+
+
+def zone_contrast(zpanel: pd.DataFrame, mask_cer: pd.Series,
+                  mask_cdidii: pd.Series) -> pd.DataFrame:
+    """
+    CER / CDI / DII / CTU per flood zone, on the tract x zone panel.
+
+    SAMPLES ARE THE PIPELINE'S, UNCHANGED: CER from the baseline-year floor
+    (PANEL_CER, exits retained), CDI/DII/CTU from the both-years floor
+    (PANEL_CDIDII), both at MIN_POLICIES — applied by the same sample_mask call the
+    tract pipeline makes. The unit is the (tract, zone) CELL, so the floor is a
+    floor on the cell: a tract with 12 policies split 6/6 across zones clears the
+    tract floor but neither of its cells does. That is the consequence of mirroring
+    the rule onto the finer unit rather than inventing a second rule, and it is why
+    the cell counts below are reported beside every indicator.
+
+    Returns one row per zone with both sample sizes and the six indicators.
+    """
+    cer = rollup_geo(zpanel, mask_cer, "zone")[["geo_key", "CER", "P_y0", "P_y1", "n_tracts"]]
+    cer = cer.rename(columns={"n_tracts": "n_cells_cer",
+                              "P_y0": "P_y0_cer", "P_y1": "P_y1_cer"})
+    cdi = rollup_geo(zpanel, mask_cdidii, "zone").drop(columns=["CER"])
+    cdi = cdi.rename(columns={"n_tracts": "n_cells_cdidii"})
+    out = cdi.merge(cer, on="geo_key", how="outer").rename(columns={"geo_key": "zone"})
+    out["zone_column"] = ZONE_COL
+    out["sfha_rule"] = "ratedFloodZone LIKE 'A%' OR LIKE 'V%'"
+    out["cer_sample"] = f"{PANEL_CER} floor >= {MIN_POLICIES} in {Y0} (cell-level)"
+    out["cdidii_sample"] = f"{PANEL_CDIDII} floor >= {MIN_POLICIES} in {Y0} & {Y1} (cell-level)"
+    lead = ["zone", "n_cells_cer", "n_cells_cdidii", "P_y0_cer", "P_y1_cer"] + _INDICATORS
+    return out[lead + [c for c in out.columns if c not in lead]]
 
 
 # =============================================================
@@ -2524,6 +2732,31 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
         print( "        positive = the extensive margin carries MORE of the decline in "
                "low-income tracts (the H8a direction)")
 
+    # ---- Step 5.3: tract x zone panel + SFHA contrast (SQ4 H8c) ----
+    _step("5.3", "Adjustment channel by flood zone  (SQ4 H8c input)",
+          f"same primitives split SFHA vs non-SFHA on {ZONE_COL} (D-zone); "
+          f"cell-level floors mirror the tract pipeline",
+          "descriptive; where the purchase requirement can bind, decline should run "
+          "through deductibles rather than exit")
+    with _quiet():   # same Step A-C log as Step 1, per zone and year — hidden
+        zpanel = build_zone_panel(con, nfip_path, COVERAGE_SCOPE, xwalk_path, VINTAGE_MODE)
+    zmask_cer    = sample_mask(zpanel, PANEL_CER,    MIN_POLICIES)
+    zmask_cdidii = sample_mask(zpanel, PANEL_CDIDII, MIN_POLICIES)
+    zcontrast = zone_contrast(zpanel, zmask_cer, zmask_cdidii)
+    print(f"    zone panel: {len(zpanel):,} tract x zone cells   "
+          f"CER sample {int(zmask_cer.sum()):,}   CDI/DII sample {int(zmask_cdidii.sum()):,}")
+    print(f"    NULL {ZONE_COL} among in-force policies: 0 in {Y0} and {Y1} "
+          f"(hard-asserted in aggregate_year; the run would have stopped otherwise)")
+    print()
+    print(f"      {'zone':<10}{'cells CER':>11}{'cells CDI':>11}" +
+          "".join(f"{k:>14}" for k in _INDICATORS))
+    print(f"      {'-' * (32 + 14 * len(_INDICATORS))}")
+    for _, r in zcontrast.iterrows():
+        print(f"      {r['zone']:<10}{int(r['n_cells_cer']):>11,}{int(r['n_cells_cdidii']):>11,}" +
+              "".join(f"{r[k]:>+14.4f}" for k in _INDICATORS))
+    print("      cell-level floors: a tract split across both zones can clear the tract "
+          "floor while neither cell does.")
+
     # ---- Step 6: contents take-up + building-only CDI for the interpretive link (brief E2) ----
     _step("6", "Is the coverage decline (CDI) about building cover, or contents take-up?")
     with _quiet():   # rebuild the panel on building-only, then contents-only coverage (same log as Step 1, hidden)
@@ -2652,6 +2885,8 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
         "income_tests": income_tests, "income_levels": income_levels,
         "income_groups": income_groups, "lowinc_cdi": lowinc_cdi,
         "decomp_tercile": decomp_tercile, "decomp_gap": decomp_gap,
+        "zpanel": zpanel, "zmask_cer": zmask_cer, "zmask_cdidii": zmask_cdidii,
+        "zcontrast": zcontrast,
     }
 
 
@@ -2688,6 +2923,8 @@ def _write_outputs(res: dict[str, Any], paths: dict[str, str]) -> list[str]:
     lic_summary_out = os.path.join(proc_dir, f"dyn_lowinc_cdi_summary_{scope}.csv")
     lic_bldgcont_out = os.path.join(proc_dir, f"dyn_lowinc_cdi_bldgcont_{scope}.csv")
     decomp_terc_out = os.path.join(proc_dir, f"dyn_decomposition_tercile_{scope}.csv")
+    zone_contrast_out = os.path.join(proc_dir, f"dyn_zone_contrast_{scope}.csv")
+    zone_panel_out = os.path.join(proc_dir, "dyn_panel_tract_zone.parquet")
     panel_out = os.path.join(proc_dir, "dyn_panel_tract.parquet")
 
     # dyn_indicators: per-geo indicators merged with the aggregate bootstrap CIs.
@@ -2719,6 +2956,17 @@ def _write_outputs(res: dict[str, Any], paths: dict[str, str]) -> list[str]:
         frames = [decomp_tercile] if decomp_gap is None else [decomp_tercile, decomp_gap]
         pd.concat(frames, ignore_index=True).to_csv(decomp_terc_out, index=False)
 
+    # Step 5.3 zone dimension (H8c): the tract x zone primitives, and the national
+    # SFHA contrast computed from them. The panel carries the sample flags so a
+    # downstream reader applies the pipeline's floors rather than re-deriving them.
+    zpanel_save = res["zpanel"].copy()
+    zpanel_save["vintage_mode"] = VINTAGE_MODE
+    zpanel_save["zone_column"] = ZONE_COL
+    zpanel_save["in_cer_sample"] = res["zmask_cer"].to_numpy()
+    zpanel_save["in_cdidii_sample"] = res["zmask_cdidii"].to_numpy()
+    zpanel_save.to_parquet(zone_panel_out, index=False)
+    res["zcontrast"].to_csv(zone_contrast_out, index=False)
+
     if lowinc_cdi is not None:   # Step 8.2 low-income CDI deep-dive (frames)
         lowinc_cdi["states"].to_csv(lic_states_out, index=False)
         lowinc_cdi["tracts"].to_csv(lic_tracts_out, index=False)
@@ -2745,6 +2993,7 @@ def _write_outputs(res: dict[str, Any], paths: dict[str, str]) -> list[str]:
         written += [lic_states_out, lic_tracts_out, lic_summary_out, lic_bldgcont_out]
     if decomp_tercile is not None:
         written.append(decomp_terc_out)
+    written += [zone_contrast_out, zone_panel_out]
     written.append(panel_out)
     for pth in written:
         print(f"    wrote {os.path.basename(pth)}")

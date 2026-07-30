@@ -221,6 +221,35 @@ LEDGER: tuple[LedgerEntry, ...] = (
             "bootstrap 95% CI. New file; nothing existing is read differently or "
             "written differently to produce it."),
     ),
+    # --- P2 / W3 (2026-07-30): the flood-zone dimension, decision D-zone ---
+    # Also additive. aggregate_year gained a by_zone parameter that DEFAULTS TO
+    # FALSE, so every pre-existing call is byte-identical — asserted directly by
+    # tests/test_dynamic_indicators.py::TestZoneAggregates::
+    # test_by_zone_false_is_unchanged_by_the_new_parameter.
+    LedgerEntry(
+        artefact="data/processed/dyn_zone_contrast_national.csv",
+        columns=("*",),
+        change="new_file",
+        task="P2 / W3 (SQ4 H8c, D-zone)",
+        reason=(
+            "CER / CDI / DII / CTU computed separately for SFHA and non-SFHA policies, "
+            "where SFHA is ratedFloodZone LIKE 'A%' OR LIKE 'V%' (decision D-zone in "
+            "docs/decisions_sq4.md). The samples are the pipeline's own — baseline-year "
+            "floor for CER, both-years floor for CDI/DII, MIN_POLICIES — applied by the "
+            "same sample_mask call, at the (tract, zone) cell. New file."),
+    ),
+    LedgerEntry(
+        artefact="data/processed/dyn_panel_tract_zone.parquet",
+        columns=("*",),
+        change="new_file",
+        task="P2 / W3 (SQ4 H8c, D-zone)",
+        reason=(
+            "the tract x zone primitives the contrast is computed from — the same "
+            "counts, coverage sums and deductible sums as dyn_panel_tract, split by "
+            "flood zone, with cell-level in_cer_sample / in_cdidii_sample flags so a "
+            "downstream reader applies the pipeline's floors rather than re-deriving "
+            "them. New file; dyn_panel_tract itself is untouched."),
+    ),
 )
 
 
@@ -238,18 +267,24 @@ LEDGER: tuple[LedgerEntry, ...] = (
 # in LEDGER now would (correctly) fail the suite.
 #
 # WHY IT WILL BE NEEDED. `outputs` in the run manifest is built from the list of
-# files the run actually wrote, so adding one output necessarily lengthens that
-# list — the same mechanism the SQ1 ledger documented under Task 2. The frozen
-# manifest carries 13 entries; the author's final run will write 14.
+# files the run actually wrote, so adding outputs necessarily lengthens that list —
+# the same mechanism the SQ1 ledger documented under Task 2. The frozen manifest
+# carries 13 entries; the author's final run will write 16 (W1/W2 adds
+# dyn_decomposition_tercile_national.csv; W3 adds dyn_zone_contrast_national.csv
+# and dyn_panel_tract_zone.parquet).
 #
 # AUTHOR'S SEQUENCE after `python src/10_SQ2_indicators.py` (final):
 #   1. move PENDING_UNTIL_AUTHOR_FINAL_RUN's entry into LEDGER  -> suite green again
-#   2. add ("data/processed/dyn_decomposition_tercile_national.csv", COPY) to
-#      ARTEFACTS in tests/capture_sq2_baseline.py  (it is deliberately NOT there
-#      yet: verify_present() fails loudly on a file that does not exist, and
-#      test_baseline_covers_every_listed_artefact would fail on the mismatch)
-#   3. re-run the capture to re-freeze the baseline with both changes absorbed
-#   4. retire BOTH entries into RETIRED, dated — they are spent at that point
+#   2. add all THREE new artefacts to ARTEFACTS in tests/capture_sq2_baseline.py:
+#        ("data/processed/dyn_decomposition_tercile_national.csv", COPY)
+#        ("data/processed/dyn_zone_contrast_national.csv",         COPY)
+#        ("data/processed/dyn_panel_tract_zone.parquet",           HASH_SHAPE)
+#      (they are deliberately NOT there yet: verify_present() fails loudly on a
+#      file that does not exist, and test_baseline_covers_every_listed_artefact
+#      would fail on the mismatch). HASH_SHAPE for the parquet, matching how the
+#      other large panels are frozen.
+#   3. re-run the capture to re-freeze the baseline with every change absorbed
+#   4. retire ALL FOUR entries into RETIRED, dated — they are spent at that point
 PENDING_UNTIL_AUTHOR_FINAL_RUN: tuple[LedgerEntry, ...] = (
     LedgerEntry(
         artefact="output/tables/sq2/sq2_indicators_manifest.json",

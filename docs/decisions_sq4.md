@@ -130,3 +130,51 @@ the single source for the thesis text; no downstream document rewords it.
 
 Recorded before any SQ4 estimate is read. H7a is the only confirmatory
 hypothesis in SQ4; its test is declared in `docs/preregistration_sq4.md`.
+
+---
+
+## D-zone — SFHA definition for H8c (2026-07-30)
+
+**Decision, in the author's words:**
+
+> SFHA is defined on `ratedFloodZone` LIKE 'A%' OR LIKE 'V%' — the SAME rule the
+> project already uses everywhere (02_nfip_quality_check; 10_SQ2_threshold
+> sfha_share, with documented NULL rate 0 in the in-force years). Grounds: single
+> SFHA definition project-wide; zero NULLs. `floodZoneCurrent` is NOT the primary;
+> it may serve as a later sensitivity only with explicit NULL handling — not built
+> in this phase.
+
+**Measurement** (`data/processed/nfip_sfh_analysis.parquet`, the indicators
+factory's own input, measured 2026-07-30 with the module's in-force predicate):
+
+| | whole file | in-force 2023 | in-force 2024 |
+|---|---|---|---|
+| rows | 7,696,049 | 2,497,756 | 2,463,139 |
+| `ratedFloodZone` NULL | **0 (0.0000 %)** | **0 (0.0000 %)** | **0 (0.0000 %)** |
+| `floodZoneCurrent` NULL | 1,498,683 (19.4734 %) | 490,105 (19.6218 %) | 664,837 (26.9915 %) |
+| SFHA share on `ratedFloodZone` | — | 49.9761 % | 51.7065 % |
+
+`ratedFloodZone` takes 58 distinct values; every one starting `A` or `V` is SFHA,
+and the only non-SFHA codes that occur are `B`, `C`, `D`, `X`.
+
+**The `floodZoneCurrent` missingness is not merely large, it MOVES**: 19.62 % of
+in-force 2023 policies against 26.99 % of in-force 2024. An indicator whose entire
+content is a 2023→2024 change would inherit that 7.4-point swing in coverage as if
+it were a change in behaviour. That is the decisive argument against it as the
+primary, beyond the level of the NULL rate.
+
+**Implementation.** `10_SQ2_indicators.py` carries the rule once, as
+`zone_expr_sql()`, and never applies it without `assert_no_null_zone()` having run
+for the same year — a NULL zone would otherwise fall into the CASE's ELSE branch
+and be counted silently as non-SFHA. The assert raises and stops the run.
+
+**What this supersedes, stated precisely.** Measurement M1–M4 of the Phase-1
+report (2026-07-30) measured both candidate columns and, under that phase's STOP
+rule, deliberately did **not** choose between them, leaving the choice to the
+author. D-zone is that choice. Two points of record, so the provenance trail stays
+accurate: the column name `floodZone`, on which the first W3 attempt was blocked,
+originates in the Phase-3 brief and has never existed in any file — M3 reported the
+two real names, `ratedFloodZone` and `floodZoneCurrent`, and its figures for both
+agree with the re-measurement above. The Phase-3b brief's figure of "≈16 %" for
+`floodZoneCurrent` NULLs does not reproduce; the measured values are those in the
+table.
