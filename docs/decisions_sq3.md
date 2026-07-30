@@ -185,3 +185,113 @@ document to be updated. **No such document exists in this repository** (searched
 the VERBATIM-marked prose suggestion above are recorded here instead, following
 the existing `decisions_sq1.md` / `decisions_sq2.md` convention, so the author
 can paste from a versioned source.
+
+---
+
+The entries below (`D-E4` … `D-E8`) were taken after the rebase pass, in the
+author's review of the SQ3 **final** runs on 2026-07-30 (source: author review
+chat). They continue the `D-E` numbering; nothing above is amended.
+
+---
+
+## D-E4 — Connecticut's absence is INHERITED, not an SQ3 choice (2026-07-30)
+
+**Decision.** Documentation only. Connecticut contributes **zero tracts** to the
+analysis panel, and SQ3 records where that happens rather than working around it.
+
+**Cause, upstream of SQ3.** CT tracts drop at the ACS–NFIP match
+(`07_ACSNFIPMatch.py`, **Filter D**, vintage-orphan class `ct_reorg`): the 2022
+replacement of CT's eight legacy counties (FIPS 09001–09015) by nine planning
+regions (09110–09190) breaks the county join.
+
+**Consequences SQ3 inherits.** Classification-level statements cover **51 units**;
+tract-based statistics cover **50** — e.g. section 2.3 `n=50`, and the coastal
+group is "31 classified / 30 contributing tracts".
+
+**Deferred, not fixed here.** Label fixes for the affected tables and for the 2.3
+key-result sentence (which currently cites the non-significant total-EAL rho and
+says "51") go to the repo-cleanup brief as items **V1 / V1b** — documentation
+only, no numbers change.
+
+---
+
+## D-E5 — Illinois' coastal classification, quantified (2026-07-30, D-E1 executed)
+
+**Measurement M0 of 2026-07-30** (`sq3_coastal_inland_grouping.csv`): row
+`IL,coastal`; grouping **31 coastal / 20 inland** of 51 units.
+
+**Quantification from `08_NRI`** (author run 2026-07-30):
+
+| quantity | Illinois |
+|---|---|
+| `FLOOD_EALT` | $2,923,270,981/yr |
+| of which `IFLD` | $2,923,228,695/yr |
+| coastal-flood component | ≈$42k/yr ≈ **0.0014%** of IL's flood risk |
+
+The residual is the Lake Michigan shoreline. Per **D-E1** the SQ3 prose follows
+the operative definition and states the Great-Lakes mechanism explicitly.
+
+---
+
+## D-E6 — D1 cross-reference: the η² kernel fallback (2026-07-30)
+
+See `docs/decisions_sq2.md`, entry of 2026-07-30 (commit `3582d6f`): the **inland
+CER fit** uses Hansen's `nonpar=2` kernel fallback (quadratic `g2<=0` at
+`gamma_hat`); all other SQ3/SQ2 fits use `nonpar=1`. Recorded here because the
+affected fit is an SQ3 artefact.
+
+---
+
+## D-E7 — reporting decisions from the author's review (2026-07-30)
+
+**1. The inland CDI level shift is the main SQ3 finding — DESCRIPTIVELY.** It is
+reported prominently, and explicitly **not** as H3 support: under the
+preregistered six-branch verdict rule this is the **level-jump-only** branch.
+
+| quantity | inland CDI (final) |
+|---|---|
+| `tau_hat` | 1.3433% |
+| cluster CI | [0.9941%, 1.4746%] |
+| level jump | +1.32 pp, CI [0.79, 2.07] |
+| co-primary Holm p (jump) | 0.027 / 0.013 |
+| slope-change Holm p | 0.165 |
+| existence Holm p | 0.0045 |
+| n | 2,833 tracts, 588 county clusters |
+| weak-identification | none |
+
+**General rule adopted.** Every significant result is reported; confirmatory
+verdict language ("supported" / "contradicted") is reserved for the preregistered
+Holm families; everything else is reported descriptively.
+
+**2. H4 chapter text reports DIRECTION and MAGNITUDE, not significance alone.**
+IL sits ≈20 percentile points **ABOVE** FL in the national policy-weighted FIAR
+distribution (2023: −21.35 [−27.56, −14.32]; 2024: −19.73 [−26.05, −13.30]; both
+p<0.0001; equal-tract ≈−7.1 both years), inverting the naive high-risk-coastal
+expectation. FL vs AZ shows no detectable gap in any year/weighting.
+
+---
+
+## D-E8 — methods wording ADOPTED (2026-07-30)
+
+**Decision.** The four passages below are adopted VERBATIM for the thesis methods
+section.
+
+> **1.** Coastal status is defined operationally as CFLD_EALT > 0 in at least one
+> census tract (FEMA NRI). Under this rule Illinois classifies as coastal through
+> its Lake Michigan shoreline; its coastal-flood EAL is however a negligible
+> share of its total flood risk (≈0.001%), which is effectively all inland
+> (IFLD).
+
+> **2.** Connecticut contributes no tracts to the analysis panel: its 2022
+> transition from eight legacy counties to nine planning regions breaks the
+> NFIP–ACS county join, and CT tracts are excluded at the matching stage (07,
+> filter class `ct_reorg`). Classification-level statements therefore cover 51
+> units, tract-based statistics 50.
+
+> **3.** All threshold fits use Hansen's nonpar=1 quadratic for the η² nuisance
+> estimate, except the inland CER fit, where the quadratic degenerates (g₂ ≤ 0 at
+> γ̂) and Hansen's nonpar=2 kernel is used instead.
+
+> **4.** The tsunami margin is excluded from the primary flood-risk indicator
+> (ten-state coverage gap); a CFLD+IFLD+TSUN robustness variant leaves the
+> compared states' ranks unchanged.
