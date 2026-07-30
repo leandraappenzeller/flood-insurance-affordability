@@ -1,0 +1,291 @@
+# Preregistration — SQ4 equity
+
+| | |
+|---|---|
+| Written | 2026-07-30 |
+| Git commit at time of writing | `9a44eb73de42813425f1549527730ec23057d9c3` (`9a44eb7`, branch `h3-threshold-leveljump`) |
+| Working tree at time of writing | clean at that commit; this file is the only addition |
+| Status | **Written BEFORE any estimation code for H6–H9 exists.** `grep -c "H6\|H7\|H8\|H9" src/12_SQ4_equity.py` returns **0** at the commit above: no line of this project implements, tests or reports any of the seven hypotheses below. |
+| Pre-existing SQ4 artefacts | `data/processed/equity_diagnostics_2024.parquet` and `equity_combined_diagnostics_2024.parquet`, both 2026-07-27. They predate this specification by three days and belong to the already-implemented S1.3 analysis (log-linear flood×income OLS, five-outcome poverty OLS). No hypothesis below reads them. |
+| Source of the texts | `docs/decisions_sq4.md`, entry **D-SPEC** (commit `9a44eb7`). That entry is the single source; §1 and §2 here reproduce it verbatim and never reword it. |
+
+---
+
+## Current specification — read this first
+
+This document is append-only: sections are never edited after the date they carry.
+Corrections and decisions are therefore added at the end, and this index says what
+currently holds. Where a later section supersedes an earlier one, the later one wins.
+
+| # | Item | Currently in force | Fixed in | Superseded text |
+|---|---|---|---|---|
+| 1 | SQ4 lead question | as in §1 | §1 | — |
+| 2 | H6 inferential character | descriptive, directional | §1 | — |
+| 3 | H7a inferential character | **confirmatory**, directional | §1 | — |
+| 4 | H7b inferential character | descriptive | §1 | — |
+| 5 | H8a inferential character | descriptive, directional | §1 | — |
+| 6 | H8b inferential character | descriptive, directional | §1 | — |
+| 7 | H8c inferential character | descriptive | §1 | — |
+| 8 | H9 inferential character | descriptive, directional | §1 | — |
+| 9 | Confirmatory family in SQ4 | **H7a alone**; Holm family of size 1 | §4 | — |
+| 10 | H7a test side and level | one-sided, α = 0.05 | §4 | — |
+| 11 | H7a inference | county-cluster bootstrap | §4 | — |
+| 12 | H7a household weights | B19001 household totals, independent of B25091 | §4 | — |
+| 13 | H7a premium basis | `median_premium` on **both** sides (G1) | §4 | — |
+| 14 | τ* sensitivity rows | 0.62 % and 1.48 % | §4 | — |
+| 15 | H7b bin edges | 0–10 / 10–25 / 25–50 / > 50 percent | §5 | — |
+| 16 | H7b bin reference quantity | **OPEN — one author sentence needed; see §5** | §5 | — |
+| 17 | H8a protocol status | tercile splits known; decomposition shares not | §6 | — |
+| 18 | H8a intensive-cushion question | exploratory, outcome reported either way | §6 | — |
+| 19 | Reading rule | no final estimate read before this file is committed | §3 | — |
+| 20 | H6 premium measure | `median_premium` primary, `mean_premium` sensitivity | §2 | — |
+| 21 | H8b CDI direction | **not** preregistered | §2 | — |
+| 22 | H9 tract measures | two, reported separately | §2 | — |
+
+**One item is open (#16).** Everything else below is fixed. The open item does not
+touch H7a, the only confirmatory test.
+
+## Purpose
+
+SQ4 asks how the post-RR2.0 premium burden is distributed across the tract income
+gradient, and how well a tract-median measure sees that distribution. One of its
+seven hypotheses — H7a — is confirmatory. This file fixes the hypothesis texts,
+their inferential character, the binding analysis choices and the H7a test in
+advance of the estimation code, so that no specification choice can be selected on
+the basis of the result it produces.
+
+The hypothesis texts in §1 and the register in §2 are reproduced verbatim from
+`docs/decisions_sq4.md` entry D-SPEC. Where this file adds anything — the H7a test
+declaration, the H7b bin edges, the H8a protocol sentence, the reading rule — it is
+marked as such and is itself preregistered.
+
+**No result appears in this document.** Not one premium, income, burden share,
+gradient, decomposition or verdict.
+
+---
+
+## 1. The seven hypotheses, with their inferential labels
+
+The label is part of each text and is not assigned separately here.
+
+### The SQ4 lead
+
+> SQ4 (Equity). How is the post-RR2.0 premium burden distributed across the
+> tract income gradient — and how well do we even see it? Specifically: is the
+> burden regressive, and through which margin (H6); does tract-median
+> measurement understate who is exposed (H7); who can adjust, and through which
+> channel (H8); and who receives community-level premium relief (H9)?
+
+### H6 — descriptive, directional
+
+> H6 (descriptive, directional). Median premiums do not rise with tract-level
+> economic disadvantage; FIAR rises because incomes fall. The flat premium
+> gradient is expected to mask two offsetting channels — disadvantaged tracts
+> carry more flood risk (raising their premiums), while better-off tracts insure
+> higher building values (raising theirs) — which are separated by conditioning
+> on risk and coverage.
+
+### H7a — CONFIRMATORY, directional
+
+> H7a (confirmatory, directional). Tract-median-based classification
+> systematically understates burden exposure: the share of households whose
+> premium would exceed τ* of their own income (HBS) is larger than the share
+> implied by classifying whole tracts on their median (1{FIAR_median > τ*}).
+> Burdened households in median-unburdened tracts outnumber unburdened
+> households in median-burdened tracts.
+
+### H7b — descriptive
+
+> H7b (descriptive). The median classification overlooks burdened households
+> mainly in mixed-income tracts near τ*. We measure how large this overlooked
+> share is and how it varies with within-tract income dispersion. (Comparisons
+> hold the distance of the tract's FIAR_median to τ* fixed, because distance and
+> dispersion both drive the overlooked share: at a given dispersion, the further
+> the median lies above the burden cutoff, the less of the income distribution
+> can lie below it. Far from τ*, large overlooked shares would require extreme
+> income mixing; near τ*, ordinary dispersion suffices.)
+
+### H8a — descriptive, directional
+
+> H8a (descriptive, directional). In low-income tracts, coverage decline means
+> losing protection entirely; in high-income tracts, it means trimming it. The
+> extensive margin's share of the decline falls with tract income — so the same
+> aggregate dollar decline leaves more households fully unprotected where
+> incomes are low.
+
+### H8b — descriptive, directional
+
+> H8b (descriptive, directional). Policy exit is concentrated in tracts with a
+> high share of owner-occupied units held free and clear (B25091), where the
+> mandatory purchase requirement does not bind (CER +). Where it binds,
+> adjustment shifts to the only unconstrained margin, the deductible (DII −);
+> the coverage margin (CDI) has no preregistered direction, since binding
+> constrains thinning to the loan balance while free-and-clear owners exit
+> instead. Deductible changes are reported as a separate channel outside the
+> coverage-dollar decomposition.
+
+### H8c — descriptive
+
+> H8c (descriptive). Adjustment channels differ by choice set: where the
+> mandatory purchase requirement can bind (SFHA), coverage decline runs through
+> deductible increases rather than exit; where insurance is voluntary (non-SFHA)
+> or ownership is free and clear, it runs through exit. Constrained tracts
+> absorb the burden by retaining more risk at unchanged premiums.
+
+### H9 — descriptive, directional
+
+> H9 (descriptive, directional). Tracts with greater economic disadvantage are
+> located in communities with weaker CRS classifications, so that the
+> community-level premium discount accrues disproportionately to better-off
+> communities.
+
+---
+
+## 2. Decision register — binding analysis choices
+
+Reproduced verbatim from `decisions_sq4.md` D-SPEC. These are binding: a choice
+changed after an estimate has been seen is post-hoc and is labelled as such
+wherever it is reported.
+
+> H6: median_premium primary / mean_premium sensitivity; poverty-rate axis
+> (terciles descriptive); year 2024; FIAR panel; mechanism block = three
+> specifications (raw / + sfha_share, prefirm_share, NRI FLOOD_EALT / + log
+> coverage-per-policy); Chen-Roth-anchored, non-causal; coverage-cap proxy
+> limitation documented.
+> H7a: household-weighted primary (policy weights endogenous: burden suppresses
+> policy counts); G1 = median-consistent primary computed from B19001 bracket
+> mass below Y* = median_premium/τ*; Step E mean-based policy-weighted HBS as
+> named sensitivity; test as declared in P0.2.
+> H7b: bracket-CV primary (B19001 midpoints incl. documented top-bracket
+> convention), entropy sensitivity; bins-by-CV-tercile table primary + one
+> regression companion; near-mechanical-direction sentence in methods.
+> H8a: decomposition per tercile in the indicators factory (additive ledger);
+> bootstrap CI on extensive-share(low) − extensive-share(high).
+> H8b: outcomes CER (+), DII (−), CDI (no preregistered direction, loan-balance
+> reasoning); regressors free_clear_share × sfha_share + SQ2 control set; CER
+> sample 2023→2024; ecological caveat.
+> H8c: zone dimension measured at POLICY level in the indicators factory
+> (Option B); choice-set matrix as the reporting form.
+> H9: per D-M1; two tract measures — share of discounted policies (class ≤ 9)
+> and mean discount depth among participants — reported separately; gradient
+> regression + tercile descriptives; policy-weighted aggregation within tract.
+
+"per D-M1" refers to `decisions_sq4.md` entry D-M1: `crsClassCode` NULL means the
+community does not participate in the CRS; class 10 means participating without a
+discount; both form the no-discount group.
+
+---
+
+## 3. Reading rule
+
+Fixed in advance:
+
+1. **No final estimate for any of H6–H9 is read before this file is committed.**
+   The commit that adds this file is the boundary; anything read afterwards is
+   read against the specification above, not alongside it.
+2. **Smoke runs are wiring checks only.** A smoke run proves that a pipeline
+   executes end to end and writes the artefacts it declares. Its numbers are not
+   estimates, are never cited, and are not read as evidence for or against any
+   hypothesis.
+3. Every artefact cited in the thesis is produced in the author's environment
+   (Python 3.12.13, conda-forge win-64). Agent-produced runs are provisional
+   (`docs/decisions_sq1.md`, D9).
+4. Any specification changed after an estimate has been seen is labelled
+   **post-hoc** in the thesis, wherever it is reported.
+
+---
+
+## 4. H7a — the only confirmatory test in SQ4, declared in full
+
+H7a is the sole confirmatory hypothesis in SQ4. Everything else among H6–H9 is
+descriptive, and no descriptive result receives verdict language
+("supported" / "contradicted").
+
+| Element | Declaration |
+|---|---|
+| Quantity tested | HBS − (median-implied burdened share) |
+| Direction | **one-sided**: HBS > median-implied share |
+| Level | α = 0.05 |
+| Inference | county-cluster bootstrap |
+| Multiplicity | **Holm family of size 1** — H7a is the only member, so the Holm-adjusted p equals the raw one-sided p |
+| Household weights | B19001 household totals. These are **independent of B25091**: the free-and-clear share enters H8b only and plays no part in the H7a weights |
+| Premium basis | `median_premium` on **both** sides of the inequality (the G1 resolution: the comparison is median-consistent) |
+| HBS construction | B19001 bracket mass below Y* = `median_premium`/τ* |
+| Median-implied share | 1{`FIAR_median` > τ*}, aggregated on the same household weights |
+| Sensitivity rows | τ* at **0.62 %** and **1.48 %** (the τ*-CI bounds), reported beside the primary τ* |
+| Named sensitivity | Step E's mean-based, policy-weighted HBS — a sensitivity, **not** the primary |
+
+**Why household weights and not policy weights.** Policy weights are endogenous
+to the mechanism under study: burden suppresses policy counts, so weighting by
+policies down-weights exactly the households the hypothesis is about. This is
+fixed here, before the estimate, and is not revisited in the light of either
+weighting's result.
+
+**Both sensitivity rows are reported whatever they show.** A τ* bound that agrees
+with the primary and one that disagrees receive the same prominence; neither may
+be moved to an appendix on the ground of its outcome.
+
+---
+
+## 5. H7b — distance-bin edges, fixed before first estimation
+
+**Edges, fixed now:** 0–10 / 10–25 / 25–50 / > 50 percent. Four bins, closed on
+the left, and no edge is chosen or moved after any overlooked share has been seen.
+
+**#16 is OPEN, and is recorded rather than resolved.** The brief that fixed these
+edges states the reference quantity as "tract `FIAR_median` … percent above Y*".
+That phrase cannot be executed as written, and the two available readings do not
+give the same bins:
+
+* `FIAR_median` is a premium-to-income **ratio**; Y* = `median_premium`/τ* is an
+  **income level**. A ratio cannot be a percentage above an income.
+* H7b's own text measures distance as "the distance of the tract's `FIAR_median`
+  to τ*" — i.e. percent above **τ***, not above Y*.
+* The direction also differs: a tract is median-burdened iff `FIAR_median` > τ*,
+  which is equivalent to `median_hh_income` **below** Y*. So a bin "above Y*"
+  would select the unburdened side.
+* The readings are monotonically related but not equal: `FIAR_median` 10 % above
+  τ* corresponds to income ≈ 9.09 % below Y*, so the bin boundaries land on
+  different tracts.
+
+**Consequence.** The edges are preregistered; the reference quantity needs one
+sentence from the author before H7b's distance-bin table is estimated. Until then
+**H7b's distance-bin table and its regression companion are blocked.** Nothing
+else in SQ4 depends on this, and H7a is unaffected. The resolution is appended as
+a dated entry to this file, never written into this section.
+
+---
+
+## 6. H8a — protocol sentence
+
+Recorded verbatim as the protocol statement for H8a:
+
+> Tercile marginal splits (Step 8) were known before H8a was fixed; the
+> decomposition shares were not.
+
+**Consequence, fixed here.** H8a's directional claim concerns the decomposition
+shares — the extensive margin's share of the decline, by tercile — and those were
+unseen when the hypothesis was fixed. The marginal splits were not, so no claim
+about them is preregistered and none is made.
+
+**The intensive-cushion question is exploratory**, and its outcome is reported
+either way. It carries no verdict language and is not converted into a
+confirmatory test after the fact, whichever direction it comes out.
+
+---
+
+## 7. What this preregistration does not cover
+
+Out of scope and unchanged: the FIAR formulas; the SQ1 counting unit and its
+snapshot definition; the SQ2 indicator definitions (CER / CDI / DII / CTU) and the
+canonical income terciles; the Hansen threshold machinery and its H3 verdict rule;
+the SQ3 coastal/inland cut; the existing S1.3 analysis in `12_SQ4_equity.py` and
+its 2026-07-27 artefacts; and the filters in `00`–`07`.
+
+Not covered because it is not yet fixed: the metric for H9's "discount depth". The
+population is fixed by D-M1 (participants, class ≤ 9), but the extract carries no
+discount field, so whether depth is the class number itself or a class-to-discount
+percentage mapping — and which mapping vintage, given that Risk Rating 2.0 changed
+how CRS discounts apply — is an open author decision. H9's depth measure is
+blocked until it is fixed; H9's participation measure (share with class ≤ 9) is
+not.
