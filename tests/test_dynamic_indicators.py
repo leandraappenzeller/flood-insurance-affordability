@@ -630,3 +630,161 @@ class TestIncomeGroupTests:
         a = dyn.income_group_tests(panel, mask, mask, group, info, n_boot=50, seed=7)
         b = dyn.income_group_tests(panel, mask, mask, group, info, n_boot=50, seed=7)
         pd.testing.assert_frame_equal(a, b)
+
+
+# =============================================================
+# STEP 5.2 — margin decomposition per income tercile (SQ4 H8a)
+# =============================================================
+
+class TestDecompositionByIncomeGroup:
+    """
+    Four tracts, one per county, each with 10 baseline policies (so all four clear
+    MIN_POLICIES under the CER/baseline rule) and $1,000,000 of baseline coverage —
+    a baseline mean of $100,000 per policy everywhere. Every expected value below is
+    hand-computed from those inputs.
+
+      A  low       Y1: 5 policies, $500,000   -> Cbar1 100,000 (unchanged mean)
+                   extensive = (10-5)*100,000 = 500,000   intensive = 5*0       = 0
+                   total = 500,000            -> extensive_share = 1.0
+      B  high      Y1: 10 policies, $500,000  -> Cbar1  50,000 (mean halved)
+                   extensive = 0              intensive = 10*(100,000-50,000) = 500,000
+                   total = 500,000            -> extensive_share = 0.0
+      C  medium    Y1: 8 policies, $800,000   -> Cbar1 100,000
+                   extensive = 2*100,000 = 200,000   intensive = 0   total = 200,000
+      D  unknown   Y1: 10 policies, $900,000  -> Cbar1  90,000
+                   extensive = 0   intensive = 10*10,000 = 100,000   total = 100,000
+
+      ALL          extensive = 700,000  intensive = 600,000  total = 1,300,000
+
+    The fixture is deliberately H8a-shaped: the low tercile loses policies outright
+    (share 1.0) and the high tercile only thins (share 0.0), so the headline gap is
+    exactly +1.0 and any sign or pairing error is visible rather than subtle.
+    """
+
+    _A, _B, _C, _D = ("01001000100", "01003000100", "01005000100", "01007000100")
+
+    def _fixture(self) -> tuple[pd.DataFrame, pd.Series, pd.Series]:
+        rows0 = [{"fips11_2020": f, "n_policies": 10, "cov_sum": 1_000_000.0}
+                 for f in (self._A, self._B, self._C, self._D)]
+        rows1 = [
+            {"fips11_2020": self._A, "n_policies": 5,  "cov_sum": 500_000.0},
+            {"fips11_2020": self._B, "n_policies": 10, "cov_sum": 500_000.0},
+            {"fips11_2020": self._C, "n_policies": 8,  "cov_sum": 800_000.0},
+            {"fips11_2020": self._D, "n_policies": 10, "cov_sum": 900_000.0},
+        ]
+        panel = _panel(rows0, rows1)
+        label = {self._A: "low", self._B: "high", self._C: "medium", self._D: "unknown"}
+        group = pd.Series([label[f] for f in panel["fips11_2020"]], index=panel.index)
+        mask = dyn.sample_mask(panel, dyn.PANEL_CER, dyn.MIN_POLICIES)
+        assert bool(mask.all()), "fixture must keep all four tracts in the CER sample"
+        return panel, group, mask
+
+    def _by_group(self) -> dict[str, pd.Series]:
+        panel, group, mask = self._fixture()
+        out = dyn.decomposition_by_income_group(panel, group, mask)
+        return {r["group"]: r for _, r in out.iterrows()}
+
+    def test_hand_computed_components_per_group(self) -> None:
+        g = self._by_group()
+        assert g["low"]["extensive_component"] == pytest.approx(500_000.0)
+        assert g["low"]["intensive_component"] == pytest.approx(0.0)
+        assert g["high"]["extensive_component"] == pytest.approx(0.0)
+        assert g["high"]["intensive_component"] == pytest.approx(500_000.0)
+        assert g["medium"]["extensive_component"] == pytest.approx(200_000.0)
+        assert g["unknown"]["intensive_component"] == pytest.approx(100_000.0)
+
+    def test_hand_computed_shares(self) -> None:
+        g = self._by_group()
+        assert g["low"]["extensive_share"] == pytest.approx(1.0)
+        assert g["high"]["extensive_share"] == pytest.approx(0.0)
+        assert g["ALL"]["extensive_share"] == pytest.approx(700_000.0 / 1_300_000.0)
+
+    def test_all_row_is_the_step5_decomposition_itself(self) -> None:
+        """The ALL row must BE the headline decomposition, not a recomputation of it.
+
+        This is the guarantee that adding the tercile split cannot move the number
+        Step 5 prints and dyn_distribution stores.
+        """
+        panel, group, mask = self._fixture()
+        headline = dyn.margin_decomposition(panel, mask)
+        all_row = self._by_group()["ALL"]
+        for key, value in headline.items():
+            assert all_row[key] == pytest.approx(value, rel=0, abs=0), key
+
+    def test_dollar_components_are_exactly_additive(self) -> None:
+        """low + medium + high + unknown == ALL, for all three dollar quantities."""
+        g = self._by_group()
+        parts = ["low", "medium", "high", "unknown"]
+        for key in ("extensive_component", "intensive_component", "total_coverage_change"):
+            assert sum(g[p][key] for p in parts) == pytest.approx(g["ALL"][key], rel=1e-12)
+
+    def test_extensive_plus_intensive_equals_total_in_every_group(self) -> None:
+        g = self._by_group()
+        for name, row in g.items():
+            assert (row["extensive_component"] + row["intensive_component"]
+                    == pytest.approx(row["total_coverage_change"], rel=1e-12)), name
+
+    def test_shares_combine_by_dollar_weight_not_by_plain_sum(self) -> None:
+        """The SHARES are ratios: a dollar-weighted average recovers ALL's share.
+
+        Documented as a test because summing them instead is the obvious mistake —
+        here the four group shares sum to 2.0 while ALL's share is ~0.538.
+        """
+        g = self._by_group()
+        parts = ["low", "medium", "high", "unknown"]
+        weighted = sum(g[p]["extensive_share"] * g[p]["total_coverage_change"]
+                       for p in parts) / g["ALL"]["total_coverage_change"]
+        assert weighted == pytest.approx(g["ALL"]["extensive_share"], rel=1e-12)
+        assert sum(g[p]["extensive_share"] for p in parts) != pytest.approx(
+            g["ALL"]["extensive_share"])
+
+    def test_group_rows_present_and_labelled(self) -> None:
+        panel, group, mask = self._fixture()
+        out = dyn.decomposition_by_income_group(panel, group, mask)
+        assert list(out["group"]) == ["ALL", "low", "medium", "high", "unknown"]
+        assert set(out["row_kind"]) == {"group_decomposition"}
+        assert list(out["n_tracts"]) == [4, 1, 1, 1, 1]
+
+
+class TestDecompositionGapBootstrap:
+    """The H8a headline extensive_share(low) - extensive_share(high) and its CI."""
+
+    def _fixture(self) -> tuple[pd.DataFrame, pd.Series, pd.Series]:
+        return TestDecompositionByIncomeGroup()._fixture()
+
+    def test_point_estimate_is_hand_computed_gap(self) -> None:
+        panel, group, mask = self._fixture()
+        row = dyn.decomposition_gap_bootstrap(panel, group, mask, n_boot=50, seed=0).iloc[0]
+        # low is purely extensive (1.0), high purely intensive (0.0) -> gap = +1.0
+        assert row["point"] == pytest.approx(1.0)
+
+    def test_point_matches_the_group_rows_it_is_reported_beside(self) -> None:
+        """The gap row and the group rows must agree — they land in one CSV."""
+        panel, group, mask = self._fixture()
+        groups = dyn.decomposition_by_income_group(panel, group, mask).set_index("group")
+        gap = dyn.decomposition_gap_bootstrap(panel, group, mask, n_boot=25, seed=0).iloc[0]
+        expected = (groups.loc["low", "extensive_share"]
+                    - groups.loc["high", "extensive_share"])
+        assert gap["point"] == pytest.approx(expected, rel=1e-12)
+
+    def test_diagnostics_are_reported(self) -> None:
+        panel, group, mask = self._fixture()
+        row = dyn.decomposition_gap_bootstrap(panel, group, mask, n_boot=50, seed=0).iloc[0]
+        assert row["row_kind"] == "low_minus_high_gap"
+        assert row["n_counties_total"] == 4       # one county per fixture tract
+        assert row["eff_clusters"] == 2           # only low and high contribute
+        assert 0 < int(row["n_boot"]) <= 50       # non-finite draws are dropped, not counted
+        assert row["ci_lo"] <= row["point"] <= row["ci_hi"]
+
+    def test_deterministic_under_fixed_seed(self) -> None:
+        panel, group, mask = self._fixture()
+        a = dyn.decomposition_gap_bootstrap(panel, group, mask, n_boot=40, seed=7)
+        b = dyn.decomposition_gap_bootstrap(panel, group, mask, n_boot=40, seed=7)
+        pd.testing.assert_frame_equal(a, b)
+
+    def test_gap_reverses_when_the_terciles_swap(self) -> None:
+        """Sign check: relabelling low as high must flip the gap to -1.0."""
+        panel, group, mask = self._fixture()
+        swapped = group.replace({"low": "high", "high": "low"})
+        row = dyn.decomposition_gap_bootstrap(panel, swapped, mask, n_boot=25, seed=0).iloc[0]
+        assert row["point"] == pytest.approx(-1.0)

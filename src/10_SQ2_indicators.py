@@ -32,6 +32,11 @@ OUTPUT  (national-only; {geo} = GEO_LEVEL, {scope} = "national")
                                          per indicator x group pooled aggregate + county-
                                          cluster CI, county median, and low-vs-high MWU
                                          (only when the ACS income file is present)
+  dyn_decomposition_tercile_{scope}.csv  Step 5.2 margin decomposition (extensive vs
+                                         intensive $) per income tercile + ALL + unknown,
+                                         plus one bootstrapped row for
+                                         extensive_share(low) - extensive_share(high)
+                                         — the SQ4 H8a input (descriptive)
   dyn_income_levels_{scope}.csv          Step I3b absolute LEVELS per income tercile (+ ALL):
                                          policy count, cumulated total coverage $ and
                                          cumulated building/contents/combined deductible $,
@@ -1160,6 +1165,138 @@ def margin_decomposition(panel: pd.DataFrame, mask_cer: pd.Series) -> dict[str, 
         "extensive_share": extensive / total if total else float("nan"),
         "intensive_share": intensive / total if total else float("nan"),
     }
+
+
+# =============================================================
+# STEP E2 — margin decomposition PER INCOME TERCILE (SQ4 H8a input)
+# =============================================================
+# H8a asks whether the extensive margin's SHARE of the coverage decline falls with
+# tract income: in low-income tracts a decline means losing protection entirely, in
+# high-income tracts it means trimming it. That is the same decomposition Step 5
+# already computes for the whole sample, evaluated inside each canonical income
+# tercile. Nothing here re-derives the decomposition: every row calls
+# margin_decomposition, so the ALL row is the SAME call Step 5 makes and is
+# numerically identical to it by construction rather than by coincidence.
+
+def decomposition_by_income_group(panel: pd.DataFrame, group: pd.Series,
+                                  mask_cer: pd.Series,
+                                  groups: list[str] = INCOME_GROUPS) -> pd.DataFrame:
+    """
+    margin_decomposition evaluated on the CER/baseline sample within each income
+    tercile, plus an "ALL" row and an "unknown" row.
+
+    WHY "unknown" IS A ROW AND NOT DROPPED. assign_income_groups labels a tract
+    "unknown" when it has no ACS income match. Those tracts are in the CER sample
+    and carry real coverage, so they are part of the ALL decomposition. Reporting
+    only low/medium/high would leave the components silently failing to add up —
+    the group rows would sum to less than ALL by an unstated amount. With the
+    unknown row present the three dollar components are EXACTLY additive:
+
+        extensive_component:   low + medium + high + unknown == ALL
+        intensive_component:   low + medium + high + unknown == ALL
+        total_coverage_change: low + medium + high + unknown == ALL
+
+    (exact in exact arithmetic; equal to floating-point summation order in
+    practice — asserted with a relative tolerance in the unit tests).
+
+    THE SHARES DO NOT ADD UP, and must never be summed: extensive_share is a
+    RATIO of two group-local sums, so a weighted average with weights
+    total_coverage_change(group)/total_coverage_change(ALL) recovers ALL's share,
+    a plain sum does not. The H8a quantity is the DIFFERENCE of two of these
+    shares (low minus high), whose interval is decomposition_gap_bootstrap's job.
+
+    Returns one row per group with n_tracts and the five margin_decomposition
+    quantities.
+    """
+    rows: list[dict[str, Any]] = []
+    for grp in ["ALL"] + list(groups) + ["unknown"]:
+        m = mask_cer if grp == "ALL" else (mask_cer & (group == grp))
+        rows.append({"row_kind": "group_decomposition", "group": grp,
+                     "n_tracts": int(m.sum()), **margin_decomposition(panel, m)})
+    return pd.DataFrame(rows)
+
+
+def _extensive_share_from_rows(rows: np.ndarray, P0: np.ndarray, P1: np.ndarray,
+                               S0: np.ndarray, S1: np.ndarray) -> float:
+    """
+    extensive_component / total_coverage_change over *rows* — margin_decomposition's
+    arithmetic on a row-index subset, so the point estimate and every bootstrap draw
+    run through ONE definition. Cbar0 uses the same divide-guarded convention
+    (zero where P0 <= 0), so a tract with no baseline policies contributes nothing
+    rather than a NaN that would poison the sum.
+    """
+    p0, p1, s0, s1 = P0[rows], P1[rows], S0[rows], S1[rows]
+    cbar0 = np.divide(s0, p0, out=np.zeros_like(s0), where=p0 > 0)
+    extensive = float(np.sum((p0 - p1) * cbar0))
+    total = float(np.sum(s0) - np.sum(s1))
+    return extensive / total if total else float("nan")
+
+
+def decomposition_gap_bootstrap(panel: pd.DataFrame, group: pd.Series,
+                                mask_cer: pd.Series, n_boot: int,
+                                seed: int) -> pd.DataFrame:
+    """
+    County-clustered bootstrap CI for the H8a headline
+
+        extensive_share(low) - extensive_share(high)
+
+    where extensive_share is the extensive component as a fraction of the group's
+    total coverage change (Step E2). H8a predicts a POSITIVE gap: the extensive
+    margin carries more of the decline where incomes are low.
+
+    Resampling is COUNTY-clustered with replacement, exactly as county_bootstrap
+    does and for the same reason — tract-level erosion is spatially correlated, so
+    the effective sample size is the county count, not the tract count. Fractional
+    crosswalk allocations stay within counties, so the cluster remains valid. B and
+    the seed come from the module defaults; there is no --n-boot flag to override.
+
+    Both groups are recomputed inside EVERY draw from the same resampled counties,
+    so the difference is paired: a county that leaves the draw leaves it for both
+    terciles, and the interval reflects the correlation between the two shares
+    rather than treating them as independent samples.
+
+    Returns one row, shaped like county_bootstrap's rows (point / ci_lo / ci_hi /
+    boot_se / n_boot / n_counties_total / eff_clusters), so the draws-diagnostics
+    read the same way as every other interval this module reports.
+    """
+    P0 = panel["n_policies_y0"].to_numpy(dtype=float)
+    P1 = panel["n_policies_y1"].to_numpy(dtype=float)
+    S0 = panel["cov_sum_y0"].to_numpy(dtype=float)
+    S1 = panel["cov_sum_y1"].to_numpy(dtype=float)
+
+    in_low  = (mask_cer & (group == "low")).to_numpy()
+    in_high = (mask_cer & (group == "high")).to_numpy()
+
+    def gap(rows_low: np.ndarray, rows_high: np.ndarray) -> float:
+        return (_extensive_share_from_rows(rows_low, P0, P1, S0, S1)
+                - _extensive_share_from_rows(rows_high, P0, P1, S0, S1))
+
+    point = gap(np.flatnonzero(in_low), np.flatnonzero(in_high))
+
+    uniq, county_to_rows = _rows_by_group(panel["county_fips"].to_numpy())
+    rng = np.random.default_rng(seed)
+    n_clusters = len(uniq)
+    draws = np.empty(n_boot)
+    for b in range(n_boot):
+        drawn = uniq[rng.integers(n_clusters, size=n_clusters)]
+        rows = np.concatenate([county_to_rows[c] for c in drawn])
+        draws[b] = gap(rows[in_low[rows]], rows[in_high[rows]])
+
+    finite = draws[np.isfinite(draws)]
+    eff_clusters = int(len(pd.unique(panel.loc[in_low | in_high, "county_fips"])))
+    return pd.DataFrame([{
+        "row_kind": "low_minus_high_gap",
+        "group": "low_minus_high",
+        "statistic": "extensive_share(low) - extensive_share(high)",
+        "point": point,
+        "ci_lo": float(np.percentile(finite, 2.5)) if len(finite) else np.nan,
+        "ci_hi": float(np.percentile(finite, 97.5)) if len(finite) else np.nan,
+        "boot_se": float(finite.std()) if len(finite) else np.nan,
+        "n_boot": int(len(finite)),
+        "n_counties_total": n_clusters,
+        "eff_clusters": eff_clusters,
+        "hypothesis": "H8a (descriptive, directional): positive gap expected",
+    }])
 
 
 # =============================================================
@@ -2353,6 +2490,40 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
     if decomp["intensive_share"] < 0:
         print("      note: intensive < 0 -> coverage-per-policy actually GREW, partly offsetting the lost policies")
 
+    # ---- Step 5.2: the SAME decomposition inside each income tercile (SQ4 H8a) ----
+    # Additive to Step 5, never a substitute for it: the ALL row below IS the decomp
+    # printed above, produced by the same margin_decomposition call.
+    decomp_tercile = decomp_gap = None
+    if income_groups is None:
+        _skip("5.2", "margin decomposition per income tercile",
+              "no income terciles (ACS file absent)")
+    else:
+        _step("5.2", "Margin decomposition per income tercile  (SQ4 H8a input)",
+              "does the EXTENSIVE margin carry more of the decline where incomes are low?",
+              "descriptive; the confirmatory family in SQ4 is H7a alone")
+        decomp_tercile = decomposition_by_income_group(panel, income_groups, mask_cer)
+        print()
+        print(f"      {'group':<10}{'n_tracts':>10}{'total $B':>12}{'extensive $B':>14}"
+              f"{'ext share':>12}{'int share':>12}")
+        print(f"      {'-' * 70}")
+        for _, r in decomp_tercile.iterrows():
+            print(f"      {r['group']:<10}{int(r['n_tracts']):>10,}"
+                  f"{r['total_coverage_change'] / b:>+12.2f}"
+                  f"{r['extensive_component'] / b:>+14.2f}"
+                  f"{r['extensive_share']:>+12.1%}{r['intensive_share']:>+12.1%}")
+        print("      dollar components add up (low+medium+high+unknown = ALL); "
+              "the SHARES are ratios and do not.")
+        decomp_gap = decomposition_gap_bootstrap(panel, income_groups, mask_cer,
+                                                 N_BOOT, RANDOM_SEED)
+        g = decomp_gap.iloc[0]
+        print()
+        print(f"      H8a headline: extensive_share(low) - extensive_share(high) "
+              f"= {g['point']:+.4f}")
+        print(f"        county-cluster bootstrap 95% CI [{g['ci_lo']:+.4f}, {g['ci_hi']:+.4f}]  "
+              f"(B={int(g['n_boot']):,}, clusters={int(g['eff_clusters']):,})")
+        print( "        positive = the extensive margin carries MORE of the decline in "
+               "low-income tracts (the H8a direction)")
+
     # ---- Step 6: contents take-up + building-only CDI for the interpretive link (brief E2) ----
     _step("6", "Is the coverage decline (CDI) about building cover, or contents take-up?")
     with _quiet():   # rebuild the panel on building-only, then contents-only coverage (same log as Step 1, hidden)
@@ -2480,6 +2651,7 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
         "boot": boot, "eff": eff, "moran": moran,
         "income_tests": income_tests, "income_levels": income_levels,
         "income_groups": income_groups, "lowinc_cdi": lowinc_cdi,
+        "decomp_tercile": decomp_tercile, "decomp_gap": decomp_gap,
     }
 
 
@@ -2502,6 +2674,7 @@ def _write_outputs(res: dict[str, Any], paths: dict[str, str]) -> list[str]:
     panel, mask_cer, mask_cdidii = res["panel"], res["mask_cer"], res["mask_cdidii"]
     income_groups = res["income_groups"]
     lowinc_cdi = res["lowinc_cdi"]
+    decomp_tercile, decomp_gap = res["decomp_tercile"], res["decomp_gap"]
 
     ind_out   = os.path.join(proc_dir, f"dyn_indicators_{geo}_{scope}.csv")
     dist_out  = os.path.join(proc_dir, f"dyn_distribution_{geo}_{scope}.csv")
@@ -2514,6 +2687,7 @@ def _write_outputs(res: dict[str, Any], paths: dict[str, str]) -> list[str]:
     lic_tracts_out  = os.path.join(proc_dir, f"dyn_lowinc_cdi_tracts_{scope}.csv")
     lic_summary_out = os.path.join(proc_dir, f"dyn_lowinc_cdi_summary_{scope}.csv")
     lic_bldgcont_out = os.path.join(proc_dir, f"dyn_lowinc_cdi_bldgcont_{scope}.csv")
+    decomp_terc_out = os.path.join(proc_dir, f"dyn_decomposition_tercile_{scope}.csv")
     panel_out = os.path.join(proc_dir, "dyn_panel_tract.parquet")
 
     # dyn_indicators: per-geo indicators merged with the aggregate bootstrap CIs.
@@ -2537,6 +2711,14 @@ def _write_outputs(res: dict[str, Any], paths: dict[str, str]) -> list[str]:
         income_tests.to_csv(inc_out, index=False)
     if income_levels is not None:
         income_levels.to_csv(inclvl_out, index=False)
+    # dyn_decomposition_tercile: Step 5.2 per-tercile margin decomposition (SQ4 H8a),
+    # with the bootstrapped low-minus-high gap appended as one further row. Two row
+    # kinds in one file, distinguished by row_kind — the same shape dyn_distribution
+    # already uses for its MARGIN_DECOMP row, rather than a second near-empty file.
+    if decomp_tercile is not None:
+        frames = [decomp_tercile] if decomp_gap is None else [decomp_tercile, decomp_gap]
+        pd.concat(frames, ignore_index=True).to_csv(decomp_terc_out, index=False)
+
     if lowinc_cdi is not None:   # Step 8.2 low-income CDI deep-dive (frames)
         lowinc_cdi["states"].to_csv(lic_states_out, index=False)
         lowinc_cdi["tracts"].to_csv(lic_tracts_out, index=False)
@@ -2561,6 +2743,8 @@ def _write_outputs(res: dict[str, Any], paths: dict[str, str]) -> list[str]:
         written.append(inclvl_out)
     if lowinc_cdi is not None:
         written += [lic_states_out, lic_tracts_out, lic_summary_out, lic_bldgcont_out]
+    if decomp_tercile is not None:
+        written.append(decomp_terc_out)
     written.append(panel_out)
     for pth in written:
         print(f"    wrote {os.path.basename(pth)}")

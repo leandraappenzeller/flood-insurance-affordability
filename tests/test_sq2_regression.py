@@ -196,15 +196,74 @@ RETIRED: tuple[LedgerEntry, ...] = ()
 # ACTIVE
 # ---------------------------------------------------------------
 # Each commit appends its own entries. An entry is a licence to change the named
-# columns of the named artefact — never a blanket exemption for the file. Empty
-# means what it says: the working tree currently matches the frozen baseline in
-# every artefact, and nothing is licensed to differ.
+# columns of the named artefact — never a blanket exemption for the file.
 #
-# The first entries expected here are P2's: the Step-5 tercile decomposition and
-# the policy-level zone dimension are additive, so they should declare NEW files
-# and leave every artefact below untouched. That is the claim the empty ledger
-# turns into a test rather than an assertion.
-LEDGER: tuple[LedgerEntry, ...] = ()
+# P2 (2026-07-30) — Step 5.2, the margin decomposition per income tercile.
+# The change is ADDITIVE: it writes one new CSV and touches no existing artefact's
+# contents. The ALL row of the new file is produced by the SAME
+# margin_decomposition call Step 5 already makes, so the headline decomposition in
+# dyn_distribution_tract_national.csv cannot move — that is asserted directly by
+# tests/test_dynamic_indicators.py::TestDecompositionByIncomeGroup::
+# test_all_row_is_the_step5_decomposition_itself, and again here by the absence of
+# any entry licensing that file.
+LEDGER: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="data/processed/dyn_decomposition_tercile_national.csv",
+        columns=("*",),
+        change="new_file",
+        task="P2 / W1 + W2 (SQ4 H8a)",
+        reason=(
+            "the Step-5 extensive/intensive coverage decomposition evaluated inside "
+            "each canonical income tercile, plus an ALL row, an unknown row (tracts "
+            "with no ACS income match — without it the dollar components would not "
+            "add up to ALL), and one further row carrying "
+            "extensive_share(low) - extensive_share(high) with a county-cluster "
+            "bootstrap 95% CI. New file; nothing existing is read differently or "
+            "written differently to produce it."),
+    ),
+)
+
+
+# ---------------------------------------------------------------
+# PENDING — declared here, moved into LEDGER by the AUTHOR's final run
+# ---------------------------------------------------------------
+# NOT in LEDGER, so it licenses nothing and is not liveness-checked. It is written
+# now, at the commit that causes it, rather than discovered as an undeclared
+# failure later.
+#
+# WHY IT CANNOT BE IN LEDGER YET. The entry below describes a change that has not
+# happened: this phase runs no pipeline, so sq2_indicators_manifest.json on disk is
+# still byte-identical to the baseline. `test_ledger_entries_are_live` exists
+# precisely to reject a declaration of a change that did not occur, so putting this
+# in LEDGER now would (correctly) fail the suite.
+#
+# WHY IT WILL BE NEEDED. `outputs` in the run manifest is built from the list of
+# files the run actually wrote, so adding one output necessarily lengthens that
+# list — the same mechanism the SQ1 ledger documented under Task 2. The frozen
+# manifest carries 13 entries; the author's final run will write 14.
+#
+# AUTHOR'S SEQUENCE after `python src/10_SQ2_indicators.py` (final):
+#   1. move PENDING_UNTIL_AUTHOR_FINAL_RUN's entry into LEDGER  -> suite green again
+#   2. add ("data/processed/dyn_decomposition_tercile_national.csv", COPY) to
+#      ARTEFACTS in tests/capture_sq2_baseline.py  (it is deliberately NOT there
+#      yet: verify_present() fails loudly on a file that does not exist, and
+#      test_baseline_covers_every_listed_artefact would fail on the mismatch)
+#   3. re-run the capture to re-freeze the baseline with both changes absorbed
+#   4. retire BOTH entries into RETIRED, dated — they are spent at that point
+PENDING_UNTIL_AUTHOR_FINAL_RUN: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="output/tables/sq2/sq2_indicators_manifest.json",
+        columns=("/outputs/*",),
+        change="added",
+        task="P2 / W1 + W2 (SQ4 H8a)",
+        reason=(
+            "the run writes one more file — dyn_decomposition_tercile_national.csv — "
+            "so the manifest's outputs list gains an entry and every later index "
+            "shifts. The subtree is licensed as a whole for that reason; no other "
+            "manifest key changes, and no input digest changes, because the new "
+            "output is derived from inputs the run already read."),
+    ),
+)
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:
