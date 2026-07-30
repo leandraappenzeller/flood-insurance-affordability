@@ -1,0 +1,140 @@
+{
+  "analysis": "SQ2 H3 robustness battery \u2014 alternative specifications",
+  "script": "10b_SQ2_robustness.py",
+  "executed_utc": "2026-07-30T05:57:04+00:00",
+  "runtime_seconds": 1542.878,
+  "environment": {
+    "python_version": "3.12.13",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "packages": {
+      "numpy": "2.5.0",
+      "pandas": "3.0.3",
+      "duckdb": "1.5.4",
+      "pyarrow": "24.0.0",
+      "scipy": "1.18.0",
+      "matplotlib": "3.11.0"
+    }
+  },
+  "git": {
+    "commit": "7a49b5eb8e8ef0692b5d9fd65c8eb547b7c1191f",
+    "branch": "h3-threshold-leveljump",
+    "working_tree_dirty": false,
+    "dirty_entries": [],
+    "untracked_artefacts_ignored": 1,
+    "allow_dirty_flag": false,
+    "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
+  },
+  "inputs": [
+    {
+      "path": "data/processed/nfip_sfh_analysis.parquet",
+      "sha256": "7b1a7e06737c8ce92793979ecdb3ca9f2529db08fb0f9e20d718f0c1d1b82550"
+    },
+    {
+      "path": "data/processed/fiar_tract_B19013_2023.parquet",
+      "sha256": "e019d05e5c0c93e61d8fb3566e6b460d618862b478ebc983b02e33c2adccfc11"
+    },
+    {
+      "path": "data/processed/acs_analysis_2023.parquet",
+      "sha256": "45a92e96896ca09e54beb40b12fac677f69961e1a146ea31d0f1760e1277f0b4"
+    }
+  ],
+  "provenance": {
+    "inputs": [
+      {
+        "path": "data/processed/nfip_sfh_analysis.parquet",
+        "sha256": "7b1a7e06737c8ce92793979ecdb3ca9f2529db08fb0f9e20d718f0c1d1b82550",
+        "size_bytes": 271787062,
+        "modified_utc": "2026-06-29T11:44:29+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/fiar_tract_B19013_2023.parquet",
+        "sha256": "e019d05e5c0c93e61d8fb3566e6b460d618862b478ebc983b02e33c2adccfc11",
+        "size_bytes": 5951564,
+        "modified_utc": "2026-07-28T13:14:01+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/acs_analysis_2023.parquet",
+        "sha256": "45a92e96896ca09e54beb40b12fac677f69961e1a146ea31d0f1760e1277f0b4",
+        "size_bytes": 6943443,
+        "modified_utc": "2026-07-27T12:51:36+00:00",
+        "status": "read"
+      }
+    ],
+    "environment_files": [
+      {
+        "path": "environment.yml",
+        "sha256": "a29d66a4ef02c0c563269b074a7991ddb8fa777b7e40eb5048e99b5d71af0c86",
+        "size_bytes": 4898,
+        "modified_utc": "2026-07-28T12:00:36+00:00",
+        "status": "read"
+      },
+      {
+        "path": "requirements.lock.txt",
+        "sha256": "3f3376cebeb20a4359849a86c0245e5586d99898fbe5ee88356182907cb8bfd0",
+        "size_bytes": 15968,
+        "modified_utc": "2026-07-28T12:00:52+00:00",
+        "status": "read"
+      }
+    ],
+    "upstream_acquisition": {
+      "status": "absent",
+      "path": "data/provenance.json",
+      "unrecorded_acquisition_facts": [
+        "the OpenFEMA NFIP download date and dataset version (established by 00_nfip_data_load.py, not written down)",
+        "the ACS API call date (established by 04_acs_data_load.py, not written down)",
+        "the Census 2020<->2010 tract relationship file's date and download source (a manual download)"
+      ],
+      "note": "capturing these is a change to 00 and 04, which are outside the scope of the SQ1 pass that added this block. Until then this manifest can identify the FILES its numbers came from, by digest, but not WHEN those files were obtained."
+    }
+  },
+  "seed": 42,
+  "warnings": [
+    "fully_switching/CDI: verdict changed vs primary",
+    "fully_switching/DII: verdict changed vs primary",
+    "common_intercept/CER: verdict changed vs primary",
+    "unweighted/DII: verdict changed vs primary",
+    "imposed_cer_tau/CDI: verdict changed vs primary",
+    "imposed_cer_tau/DII: verdict changed vs primary",
+    "building_only/CDI: verdict changed vs primary",
+    "no_controls/CDI: verdict changed vs primary"
+  ],
+  "stale_inputs_overridden": [],
+  "outputs": [
+    "data/processed/threshold_h3_robustness.csv",
+    "output/tables/sq2/diagnostics/sq2_collinearity_by_regime.csv",
+    "output/tables/sq2/threshold_h2_year_change.csv",
+    "output/logs/sq2_robustness.log"
+  ],
+  "role": "SQ2 robustness battery + the primary H2 year-change test",
+  "states_hypothesis_verdict": true,
+  "hypothesis_verdicts_stated": [
+    "H2 (per outcome; see Entry 5)"
+  ],
+  "h3_verdict_stated": false,
+  "declared_inputs": [
+    {
+      "path": "data/processed/nfip_sfh_analysis.parquet",
+      "produced_by": "03_nfip_filters_applied.py",
+      "status": "present"
+    },
+    {
+      "path": "data/processed/fiar_tract_B19013_2023.parquet",
+      "produced_by": "09_SQ1_national.py --income-basis B19013",
+      "status": "present"
+    },
+    {
+      "path": "data/processed/acs_analysis_2023.parquet",
+      "produced_by": "06_acs_filters_applied.py",
+      "status": "present"
+    }
+  ],
+  "config": {
+    "mode": "final",
+    "n_boot": 500,
+    "primary_script": "10_SQ2_threshold.py",
+    "n_variants": 10
+  },
+  "manifest_path": "output/tables/sq2/sq2_robustness_manifest.json"
+}
