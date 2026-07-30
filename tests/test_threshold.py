@@ -1303,3 +1303,88 @@ class TestClusterRobustVcovVectorised:
         ref = dof * bread @ meat @ bread
         assert G == len(clusters)
         assert np.allclose(vcov, ref, rtol=1e-10, atol=1e-12)
+
+
+# =============================================================
+# TEST CLASS — eta^2 kernel fallback also covers quadratic g2<=0 (D1)
+# =============================================================
+
+# Deterministic fixture constants for the g2<=0 case (no RNG anywhere). q spans
+# [0.001, 0.101] with gamma_hat on the RIGHT EDGE but inside the support; the r2
+# hump sits far to the left, so the global quadratic through r2 extrapolates
+# below zero at gamma_hat while the quadratic through the constant r1 stays 1.
+_G2_A, _G2_C, _G2_S = 1.0, 0.03, 0.025
+
+
+def _g2_negative_fixture() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, float]:
+    """(q, X, coef, resid, w, gamma_hat) engineered so the quadratic gives g1>0, g2<0."""
+    q = np.linspace(0.001, 0.101, 201)
+    w = np.ones_like(q)
+    gamma_hat = float(q[-1])
+    X = np.empty((len(q), 0))          # spec accepts a zero-column design
+    # switching_intercept: diff = (alpha1-alpha2) + (beta1-beta2)*q, controls
+    # cancel. coef = [alpha1, alpha2, beta1, beta2] = [1, 0, 0, 0] -> diff == 1
+    # exactly, so with w==1 r1 == 1 everywhere and its quadratic fit is exactly 1.
+    coef = np.array([1.0, 0.0, 0.0, 0.0])
+    resid = np.sqrt(_G2_A * np.exp(-((q - _G2_C) / _G2_S) ** 2))
+    return q, X, coef, resid, w, gamma_hat
+
+
+def _quad_fit_at(vec: np.ndarray, q: np.ndarray, gamma_hat: float) -> float:
+    """EXACTLY estimate_eta_hat_sq's quadratic: mean/std centering, [1, qs, qs^2]
+    design, np.linalg.solve, evaluated at gamma_hat."""
+    q_mean, q_sd = float(np.mean(q)), float(np.std(q))
+    q_sd = q_sd if q_sd > 0 else 1.0
+    qs = (q - q_mean) / q_sd
+    qc = np.column_stack([np.ones_like(qs), qs, qs ** 2])
+    gram = qc.T @ qc
+    coef = np.linalg.solve(gram, qc.T @ vec)
+    gh = (gamma_hat - q_mean) / q_sd
+    return float(np.array([1.0, gh, gh ** 2]) @ coef)
+
+
+class TestEtaHatSqG2Fallback:
+    """D1 (2026-07-30): the nonpar=2 kernel fallback used to trigger on g1<=0
+    ONLY. In the SQ3 inland CER fit the global quadratic returned g1>0 but g2<0,
+    so eta_hat^2 = g2/g1 went NEGATIVE, tripped the sanity DIAGNOSTIC and was
+    silently floored to 1e-6 -- degenerating that fit's robust LR CI. g1 and g2
+    are quadratic fits of non-negative arrays (r1, r2 >= 0 by construction), so
+    EITHER can dip below zero by extrapolation and either must route to the
+    kernel estimator, whose g1_k, g2_k are kernel-weighted sums of those same
+    non-negative arrays and therefore cannot go negative."""
+
+    def test_kernel_fallback_fires_when_quadratic_g2_is_negative(self, capsys: Any) -> None:
+        q, X, coef, resid, w, gamma_hat = _g2_negative_fixture()
+
+        # PRECONDITION P0 -- the regime difference is exactly 1 everywhere, so
+        # r1 == 1 and the r1-quadratic is exactly 1 (guaranteeing g1 > 0).
+        diff = tr._regime_difference(q, X, coef, "switching_intercept")
+        assert np.allclose(diff, 1.0)
+
+        r1 = w * (diff ** 2)
+        r2 = (w ** 2) * (diff ** 2) * (resid ** 2)
+        g1 = _quad_fit_at(r1, q, gamma_hat)
+        g2 = _quad_fit_at(r2, q, gamma_hat)
+
+        # PRECONDITION P2 -- g1 > 0 but the fitted r2-quadratic at gamma_hat is
+        # NEGATIVE: exactly the shape that slipped past the old g1-only condition.
+        assert g1 > 0
+        assert g2 < 0
+
+        eta_sq = tr.estimate_eta_hat_sq(q, X, coef, resid, w, gamma_hat, "switching_intercept")
+        captured = capsys.readouterr().out
+
+        # The NOTE must name g2 -- not g1 -- as the offending quantity.
+        assert "NOTE: estimate_eta_hat_sq() global quadratic gave g2<=0" in captured
+
+        # The returned value must be the Nadaraya-Watson ratio, recomputed here
+        # independently (Silverman bandwidth, Epanechnikov kernel).
+        sd = float(np.std(q))
+        h = 1.06 * sd * len(q) ** (-0.2)
+        u = (q - gamma_hat) / h
+        k = np.where(np.abs(u) <= 1.0, 0.75 * (1.0 - u ** 2), 0.0)
+        expected = float(np.sum(k * r2)) / float(np.sum(k * r1))
+
+        assert eta_sq == pytest.approx(expected, rel=1e-12)
+        # ... and NOT the 1e-6 floor that the negative quadratic collapsed to.
+        assert eta_sq > 1e-5

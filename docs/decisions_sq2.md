@@ -180,3 +180,71 @@ the reachable targets; the blocked five are recorded, not asserted.
 
 Decision A taken by the author 2026-07-29; alternatives (B: retrofit the design option;
 C: defer) recorded and rejected.
+
+---
+
+## D1 — the η² kernel fallback must also cover quadratic g2 ≤ 0 (2026-07-30, decision A)
+
+### Finding
+
+`estimate_eta_hat_sq()` implements Hansen's `nonpar=1` quadratic as the primary
+estimator, with his `nonpar=2` Epanechnikov-kernel method as a fallback for the
+degenerate case where the global quadratic goes non-positive at γ̂. The fallback
+condition tested `g1 <= 0` only.
+
+In the **SQ3 inland CER fit** the quadratic returned `g1 > 0` but **`g2 < 0`**, so the
+`g1 > 0` branch was taken and η² = g2/g1 came out **negative**. It tripped the sanity
+DIAGNOSTIC (`eta_hat_sq/sighat = -35.307`, recorded in
+`output/logs/sq3_coastal_inland.log`) and was then silently clamped by the
+`max(eta_sq, 1e-6)` floor. A floored η² makes LR\*_n(γ) = ΔSSE/η² explode, so **that
+fit's robust LR confidence interval is degenerate** and must not be read.
+
+The asymmetry was an oversight, not a modelling choice: g1 and g2 are quadratic fits of
+`r1` and `r2`, and **both** arrays are non-negative by construction (r1 = w·diff², r2 =
+w²·diff²·e²). A least-squares parabola through non-negative points can dip below zero at
+γ̂ by extrapolation — near the edge of q's support, or when far-away large values bow it
+downward — and that is equally possible for either one.
+
+### Decision A (author, 2026-07-30)
+
+Extend the fallback condition to `g1 <= 0 or g2 <= 0`, routing both degeneracies to
+Hansen's own `nonpar=2` kernel estimator. The kernel quantities g1_k = Σ k·r1 and
+g2_k = Σ k·r2 are kernel-weighted sums of those same non-negative arrays, so **both are
+guaranteed ≥ 0** — precisely the property the global quadratic lacks. The repair
+therefore stays inside Hansen's own method set rather than retreating to the
+homoskedastic `sighat`, which would silently drop the heteroskedasticity correction.
+The printed NOTE now names which quantity was degenerate (`g1<=0` / `g2<=0`).
+
+Alternatives considered and rejected: (B) clamp η² at a positive floor — this is what the
+old code did accidentally, and it is what produced the degenerate CI; (C) fall back
+straight to `sighat` — discards the robustness correction the estimator exists to provide.
+
+Pinned by `TestEtaHatSqG2Fallback` in `tests/test_threshold.py`: a deterministic
+(RNG-free) fixture with `g1 > 0`, `g2 < 0` that asserts the kernel branch fires, that the
+NOTE names `g2<=0`, and that the returned value equals the independently recomputed
+Nadaraya-Watson ratio rather than the 1e-6 floor. The test fails on the pre-fix code.
+
+### Ledger — which numbers move
+
+η² is computed **once per fit at γ̂** (two call sites, neither inside a bootstrap loop)
+and feeds **only** `lr_sequence_and_ci()`. So the change can move **only the robust-LR
+quantities**, which in the current schema live entirely in the
+`threshold_h3_lr_profile_*.parquet` files — `threshold_h3_summary.csv` carries no LR-CI
+column at all (its `tau_ci_low/high_cluster` are the cluster-bootstrap interval). By
+construction the change cannot touch γ̂ itself, the existence p-values, the cluster-robust
+CIs, the slope/level tests, or any H3 verdict.
+
+This was verified empirically, not just argued: re-running the identical smoke
+configuration before and after the fix left **every** artefact byte-identical except
+`sq3_coastal_inland/smoke/inland/threshold_h3_lr_profile_CER.parquet` — one file, exactly
+the fit M1 predicted. τ̂ was unchanged in all six fits (coastal 1.00 / 1.52 / 0.57 %,
+inland 0.72 / 1.34 / 1.31 %).
+
+Numbers move only for fits whose quadratic gave g2 ≤ 0, and every such historical fit is
+enumerable, because g2 ≤ 0 forces ratio < 0.1 and therefore a printed DIAGNOSTIC line. A
+sweep of `output/logs/` for `DIAGNOSTIC: eta_hat_sq` on 2026-07-30 returned **exactly one**
+hit — the SQ3 inland CER fit (−35.307). That fit is therefore the entire ledger scope.
+
+The author re-runs `11_SQ3_coastal_inland.py --threshold final` to produce the citable
+version of that fit; the numbers in `data/processed/sq3_coastal_inland/` predating that
+re-run carry the degenerate LR CI for inland CER.

@@ -1514,9 +1514,9 @@ def estimate_eta_hat_sq(
     On the choice between Hansen's two nonparametric methods: his "nonpar=1"
     quadratic-regression method is the PRIMARY estimator here. His "nonpar=2"
     automatic-bandwidth Epanechnikov-kernel method is implemented as the
-    FALLBACK for the degenerate case where the global quadratic fits g1<=0 at
-    gamma_hat (see below) -- a kernel-weighted mean of the non-negative r1_i
-    cannot go negative, so it repairs the degeneracy while remaining a valid,
+    FALLBACK for the degenerate case where the global quadratic fits g1<=0 or
+    g2<=0 at gamma_hat (see below) -- kernel-weighted means of the non-negative
+    r1_i, r2_i cannot go negative, so it repairs the degeneracy while remaining a valid,
     consistent estimator of the same g1/g2 quantities. Only when even the local
     kernel window carries no regime-difference signal does the code retreat to
     the homoskedastic sighat.
@@ -1558,19 +1558,21 @@ def estimate_eta_hat_sq(
     qh = np.array([1.0, gh, gh ** 2])
     g1 = float(qh @ coef_r1)
     g2 = float(qh @ coef_r2)
-    if g1 > 0:
+    if g1 > 0 and g2 > 0:
         eta_sq = g2 / g1
     else:
-        # Degenerate global quadratic (g1<=0 despite r1>=0 everywhere by
-        # construction): a parabola through non-negative points can still dip
-        # below zero at gamma_hat when gamma_hat sits near the edge of q's
+        # Degenerate global quadratic (g1<=0 or g2<=0 despite r1, r2>=0
+        # everywhere by construction): a parabola through non-negative points
+        # can still dip below zero at gamma_hat when gamma_hat sits near the
+        # edge of q's
         # support (the quadratic extrapolates) or when far-away large r1 values
         # bow it downward. Rather than collapse to the HOMOSKEDASTIC sighat and
         # silently drop Hansen's correction, fall back to his nonpar=2
         # alternative: a Nadaraya-Watson local-constant estimate of g1, g2 at
         # gamma_hat (Epanechnikov kernel). Because it is a kernel-weighted mean
-        # of the non-negative r1_i, g1_k is guaranteed >= 0 -- the property the
-        # global quadratic lacks -- and eta_hat^2 stays heteroskedasticity-
+        # of the non-negative r1_i (resp. r2_i), g1_k and g2_k are guaranteed
+        # >= 0 -- the property the global quadratic lacks -- and eta_hat^2
+        # stays heteroskedasticity-
         # robust. In the ratio g2/g1 the shared kernel denominator cancels, so
         # the bandwidth's normalisation is irrelevant and the result is on the
         # same tilde-space scale as the quadratic branch (same r1, r2 arrays).
@@ -1582,7 +1584,8 @@ def estimate_eta_hat_sq(
         g2_k = float(np.sum(k * r2))
         if g1_k > 0:
             eta_sq = g2_k / g1_k
-            print("  NOTE: estimate_eta_hat_sq() global quadratic gave g1<=0 at "
+            which = "g1<=0" if g1 <= 0 else "g2<=0"
+            print(f"  NOTE: estimate_eta_hat_sq() global quadratic gave {which} at "
                   "gamma_hat; used the Nadaraya-Watson kernel estimate (Hansen "
                   "nonpar=2) instead, which stays heteroskedasticity-robust.")
         else:
