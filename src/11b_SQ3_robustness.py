@@ -30,7 +30,11 @@ matches exactly.
 INPUT
 -----
   data/processed/fiar_h4_state_rank_summary.csv   (11_SQ3_statecomparison.py) median FIAR ranks
-  data/raw/NRI_Table_CensusTracts.csv             FEMA NRI (for the tsunami-robust EAL)
+  data/processed/nri_flood_index_state.parquet    (08_NRI.py) both flood margins —
+                                                  FLOOD_EALT (primary) and
+                                                  FLOOD_EALT_tsun_robust (+tsunami)
+  data/processed/nri_flood_index_tract.parquet    (08_NRI.py) CFLD_EALT, for the
+                                                  coastal flag on the profile rows
 
 OUTPUT
 ------
