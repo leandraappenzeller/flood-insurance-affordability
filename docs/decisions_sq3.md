@@ -97,16 +97,45 @@ Line-by-line removal record: `docs/11_dead_code_report.md`.
 rebased onto the post-2026-07-24 own-threshold H3 pipeline. Unlike the per-state
 fits, each group spans enough counties for the cluster bootstrap to be defensible.
 
-**Status: NOT YET IMPLEMENTED.** PART 2D still prints its DISABLED notice. When
-it is built, two things must hold:
+**Status: IMPLEMENTED 2026-07-30**, smoke-verified. `run_coastal_inland_threshold()`
+loops the two groups, sets `10_SQ2_threshold.ANALYSIS_STATES` to the group's
+states, rebuilds the panel through that module's Steps A–C, and calls
+`run_h3_analysis` / `build_h3_summary` into
+`data/processed/sq3_coastal_inland/<group>/`.
 
-1. The national `threshold_h3_summary.csv` must never be written by this path.
-   The redirect has to be asserted before the first write, failing hard if any
-   target path equals a national one.
-2. The coastal fit duplicates approximately the national sample (31 of 51
-   states, including every large coastal state). **The INLAND fit is the
-   informative one.** The report must say so rather than presenting the coastal
-   fit as an independent result.
+Both conditions the decision attached to it are met:
+
+1. **Isolation is asserted, not assumed.** Isolation is by DIRECTORY — the
+   post-refactor pipeline takes an explicit `out_dir` and writes fixed filenames
+   inside it. `_assert_group_out_dir_is_isolated()` hard-fails before the first
+   write if a group directory resolves to a national one, or if the summary/HBS
+   filenames would land on a national path. Verified empirically: the national
+   `threshold_h3_summary.csv` SHA-256 was byte-identical before and after the
+   smoke run.
+2. **The report states the asymmetry.** The coastal group is 31 of 51 states and
+   contains every large coastal market, so its fit largely reproduces the
+   national result rather than testing it independently. The **INLAND fit is the
+   informative half.** This is in the function docstring and printed with every run.
+
+PART 2D is opt-in (`--threshold {smoke,final}`) because it is the heaviest step
+in SQ3; the fast sections run without it. `n_boot` follows the reused module's
+own default for the mode.
+
+**Smoke results are NOT citable** (100 bootstrap draws, `SMOKE_N_BOOT`). Recorded
+only as evidence the wiring runs end to end — the author runs `--threshold final`
+(D9). At smoke, five of six group×outcome cells carry a weak-identification flag,
+which is expected at 100 draws and is exactly why smoke does not support inference.
+
+| outcome | group | tau_hat (smoke) | weak-id | verdict (smoke) |
+|---|---|---|---|---|
+| CER | coastal | 0.01003 | WEAK | Joint structural break supported; decomposition inconclusive |
+| CER | inland | 0.00719 | WEAK | Threshold existence not supported |
+| CDI | coastal | 0.01523 | WEAK | Threshold existence not supported |
+| CDI | inland | 0.01343 | ok | Threshold exists as a level shift; no slope change |
+| DII | coastal | 0.00566 | WEAK | Threshold existence not supported |
+| DII | inland | 0.01314 | WEAK | Threshold existence not supported |
+
+Read the weak-identification flag before the verdict — it takes precedence.
 
 ---
 

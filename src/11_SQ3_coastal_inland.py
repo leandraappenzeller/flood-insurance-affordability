@@ -81,17 +81,23 @@ OUTPUT
     data/processed/fiar_coastal_inland_comparison.csv   PW-P50 gap + Mann-Whitney
   PART 2C (dynamic indicators — coastal vs inland)
     data/processed/dyn_coastal_inland_national.csv
-  PART 2D (coastal/inland threshold re-run — redirected *_coastal_inland names,
-           one Hansen fit per state group)
-    data/processed/threshold_estimates_coastal_inland.csv     per-group tau_hat/CI/slope
-    data/processed/threshold_h2_outcome_change_coastal_inland.csv
-    data/processed/threshold_hbs_coastal_inland.csv
-    data/processed/threshold_income_tercile_interaction_coastal_inland.csv
-    data/processed/threshold_external_comparison_coastal_inland.csv
-    data/processed/threshold_regime_panel_coastal_inland*.parquet
+  PART 2D (coastal/inland burden threshold — one own-threshold H3 fit per GROUP;
+           OPT-IN via --threshold {smoke,final})
+    Isolation is by DIRECTORY: the H3 pipeline writes its fixed filenames inside
+    whatever out_dir it is handed, so each group gets its own subdirectory and
+    nothing can collide with a national artefact.
+    data/processed/sq3_coastal_inland/coastal/threshold_h3_summary.csv
+    data/processed/sq3_coastal_inland/coastal/threshold_h3_{panel,bootstrap,
+                                               lr_profile}_{outcome}.parquet
+    data/processed/sq3_coastal_inland/coastal/threshold_h3_hbs.csv
+    data/processed/sq3_coastal_inland/inland/   ... the same set for the inland group
+    data/processed/sq3_coastal_inland/threshold_h3_summary_coastal_inland.csv
+                                               both groups stacked, with a `group` column
 
-Run order: 07 → 09 (writes fiar_tract) → 10_SQ2_indicators (writes dyn panel) →
-10_SQ2_threshold → 11_SQ3 (state) → 11_SQ3_coastal_inland (this file).
+Run order: 07 → 08_NRI (writes the flood index) → 09 (writes fiar_tract) →
+10_SQ2_indicators (writes dyn panel) → 11_SQ3 (state) → 11_SQ3_coastal_inland
+(this file). PART 2D additionally reuses 10_SQ2_threshold's estimator, but reads
+that module as a library rather than requiring its national run to have happened.
 """
 
 # %%
@@ -668,17 +674,32 @@ def run_coastal_inland_threshold(proc_dir: str, mode: str = "smoke",
     return combined
 
 
+# Column names in 10_SQ2_threshold's H3 summary that this report reads back.
+# Verified against a produced summary rather than assumed -- the first draft
+# guessed "h3_verdict" and silently rendered every verdict as "n/a".
+_H3_VERDICT_COL: str = "outcome_h3_verdict"
+_H3_WEAK_FLAG_COL: str = "weak_identification_flag"
+
+
 def _print_coastal_inland_threshold_report(combined: pd.DataFrame, mode: str) -> None:
     """Compact side-by-side of the two groups' H3 verdicts, with the caveats that
-    govern how they may be read."""
-    print(f"\n  {'outcome':<6} {'group':<8} {'tau_hat':>10} {'verdict':<52}")
-    print("  " + "-" * 78)
+    govern how they may be read. The weak-identification flag is shown BESIDE the
+    verdict because it takes precedence over it."""
+    missing = [c for c in (_H3_VERDICT_COL, _H3_WEAK_FLAG_COL) if c not in combined.columns]
+    if missing:
+        print(f"\n  [report] expected column(s) {missing} absent from the H3 summary — "
+              f"10_SQ2_threshold's schema changed; showing tau only.")
+    print(f"\n  {'outcome':<6} {'group':<8} {'tau_hat':>10}  {'weak-id':<8} verdict")
+    print("  " + "-" * 86)
     for outcome in sorted(combined["outcome"].unique()):
         for _, r in combined[combined["outcome"] == outcome].iterrows():
             tau = r.get("tau_hat", float("nan"))
             tau_s = f"{tau:.5f}" if isinstance(tau, (int, float)) and np.isfinite(tau) else "n/a"
-            print(f"  {str(outcome):<6} {str(r['group']):<8} {tau_s:>10} "
-                  f"{str(r.get('h3_verdict', 'n/a'))[:52]:<52}")
+            weak = r.get(_H3_WEAK_FLAG_COL, "?")
+            weak_s = ("WEAK" if bool(weak) and str(weak).lower() not in ("false", "nan", "0")
+                      else "ok") if _H3_WEAK_FLAG_COL in combined.columns else "?"
+            verdict = str(r.get(_H3_VERDICT_COL, "n/a"))
+            print(f"  {str(outcome):<6} {str(r['group']):<8} {tau_s:>10}  {weak_s:<8} {verdict[:58]}")
     print("\n  Caveats (unchanged from the national run — they are properties of the")
     print("  estimator, not of the scope):")
     print("    - the threshold CI follows Hansen's likelihood-ratio inversion; the")
