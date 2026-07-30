@@ -1,0 +1,176 @@
+{
+  "analysis": "SQ3 state comparison \u2014 flood risk, FIAR, indicators, threshold",
+  "script": "11_SQ3_statecomparison.py",
+  "executed_utc": "2026-07-30T08:19:47+00:00",
+  "runtime_seconds": 84.78,
+  "environment": {
+    "python_version": "3.12.13",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "packages": {
+      "numpy": "2.5.0",
+      "pandas": "3.0.3",
+      "duckdb": "1.5.4",
+      "pyarrow": "24.0.0",
+      "scipy": "1.18.0",
+      "matplotlib": "3.11.0"
+    }
+  },
+  "git": {
+    "commit": "e1c6ea443ea5de5c964f80b6f68996da2d307061",
+    "branch": "h3-threshold-leveljump",
+    "working_tree_dirty": false,
+    "dirty_entries": [],
+    "untracked_artefacts_ignored": 1,
+    "allow_dirty_flag": false,
+    "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
+  },
+  "inputs": [
+    {
+      "path": "data/processed/dyn_panel_tract.parquet",
+      "sha256": "0d80896d796a3abbad11fdcc1218da70506fd9b02f2bbd3cab26698187eea30f"
+    },
+    {
+      "path": "data/processed/fiar_tract_B19013_2023.parquet",
+      "sha256": "e019d05e5c0c93e61d8fb3566e6b460d618862b478ebc983b02e33c2adccfc11"
+    },
+    {
+      "path": "data/processed/fiar_tract_B19013_2024.parquet",
+      "sha256": "e97b01e27e9f2c2e0f91d514745ae01bc66f00d7ffc03f37162afcd70b28a41c"
+    },
+    {
+      "path": "data/processed/nri_flood_index_tract.parquet",
+      "sha256": "0af9334695e57f0a28376c248224fef98afcf366bc331f5c2286bc55e002263c"
+    },
+    {
+      "path": "data/processed/nri_flood_index_state.parquet",
+      "sha256": "997ba2a081cd4e4e365b5ee202fa1a2c660505128b66f52dadb01c9427b9d8a5"
+    }
+  ],
+  "provenance": {
+    "inputs": [
+      {
+        "path": "data/processed/dyn_panel_tract.parquet",
+        "sha256": "0d80896d796a3abbad11fdcc1218da70506fd9b02f2bbd3cab26698187eea30f",
+        "size_bytes": 4622329,
+        "modified_utc": "2026-07-29T15:26:40+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/fiar_tract_B19013_2023.parquet",
+        "sha256": "e019d05e5c0c93e61d8fb3566e6b460d618862b478ebc983b02e33c2adccfc11",
+        "size_bytes": 5951564,
+        "modified_utc": "2026-07-28T13:14:01+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/fiar_tract_B19013_2024.parquet",
+        "sha256": "e97b01e27e9f2c2e0f91d514745ae01bc66f00d7ffc03f37162afcd70b28a41c",
+        "size_bytes": 5934381,
+        "modified_utc": "2026-07-28T13:14:01+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/nri_flood_index_tract.parquet",
+        "sha256": "0af9334695e57f0a28376c248224fef98afcf366bc331f5c2286bc55e002263c",
+        "size_bytes": 4880217,
+        "modified_utc": "2026-07-30T08:17:55+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/nri_flood_index_state.parquet",
+        "sha256": "997ba2a081cd4e4e365b5ee202fa1a2c660505128b66f52dadb01c9427b9d8a5",
+        "size_bytes": 13072,
+        "modified_utc": "2026-07-30T08:17:55+00:00",
+        "status": "read"
+      }
+    ],
+    "environment_files": [
+      {
+        "path": "environment.yml",
+        "sha256": "a29d66a4ef02c0c563269b074a7991ddb8fa777b7e40eb5048e99b5d71af0c86",
+        "size_bytes": 4898,
+        "modified_utc": "2026-07-28T12:00:36+00:00",
+        "status": "read"
+      },
+      {
+        "path": "requirements.lock.txt",
+        "sha256": "3f3376cebeb20a4359849a86c0245e5586d99898fbe5ee88356182907cb8bfd0",
+        "size_bytes": 15968,
+        "modified_utc": "2026-07-28T12:00:52+00:00",
+        "status": "read"
+      }
+    ],
+    "upstream_acquisition": {
+      "status": "absent",
+      "path": "data/provenance.json",
+      "unrecorded_acquisition_facts": [
+        "the OpenFEMA NFIP download date and dataset version (established by 00_nfip_data_load.py, not written down)",
+        "the ACS API call date (established by 04_acs_data_load.py, not written down)",
+        "the Census 2020<->2010 tract relationship file's date and download source (a manual download)"
+      ],
+      "note": "capturing these is a change to 00 and 04, which are outside the scope of the SQ1 pass that added this block. Until then this manifest can identify the FILES its numbers came from, by digest, but not WHEN those files were obtained."
+    }
+  },
+  "seed": 42,
+  "warnings": [],
+  "stale_inputs_overridden": [],
+  "outputs": [
+    "data/processed/sq3_flazil_flood_risk_profile.csv",
+    "data/processed/fiar_h4_state_rank_summary.csv",
+    "data/processed/fiar_h4_fl_az_il_rank_test.csv",
+    "data/processed/fiar_h4_state_rank_eal_corr.csv",
+    "data/processed/dyn_fl_az_il.csv",
+    "data/processed/fiar_response_gradient_flazil.csv",
+    "data/processed/fiar_response_association_flazil.csv",
+    "output/sq3/fl_az_il/01_flood_risk_profile.csv",
+    "output/sq3/fl_az_il/02_fiar_levels.csv",
+    "output/sq3/fl_az_il/02_fiar_percentile_comparison.csv",
+    "output/sq3/fl_az_il/02_fiar_risk_correlation.csv",
+    "output/sq3/fl_az_il/03_indicator_comparison.csv",
+    "output/sq3/fl_az_il/03_fiar_indicator_association.csv",
+    "output/sq3/fl_az_il/sq3_fl_az_il_summary.txt",
+    "output/sq3/fl_az_il/sq3_fl_az_il_detailed.log"
+  ],
+  "role": "SQ3 state comparison",
+  "declared_inputs": [
+    {
+      "path": "data/processed/dyn_panel_tract.parquet",
+      "produced_by": "10_SQ2_indicators.py",
+      "status": "present"
+    },
+    {
+      "path": "data/processed/fiar_tract_B19013_2023.parquet",
+      "produced_by": "09_SQ1_national.py --income-basis B19013",
+      "status": "present"
+    },
+    {
+      "path": "data/processed/fiar_tract_B19013_2024.parquet",
+      "produced_by": "09_SQ1_national.py --income-basis B19013",
+      "status": "present"
+    },
+    {
+      "path": "data/processed/nri_flood_index_tract.parquet",
+      "produced_by": "08_NRI.py",
+      "status": "present"
+    },
+    {
+      "path": "data/processed/nri_flood_index_state.parquet",
+      "produced_by": "08_NRI.py",
+      "status": "present"
+    }
+  ],
+  "config": {
+    "comparison": "Florida vs Arizona, Illinois",
+    "state_high": "FL",
+    "states_low": [
+      "AZ",
+      "IL"
+    ],
+    "report_mode": "summary",
+    "years": [
+      2023,
+      2024
+    ]
+  },
+  "manifest_path": "output/sq3/fl_az_il/sq3_statecomparison_manifest.json"
+}
