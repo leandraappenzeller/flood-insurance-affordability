@@ -73,6 +73,51 @@ def _panel(y0_rows: list[dict], y1_rows: list[dict]) -> pd.DataFrame:
     return dyn.build_panel(_year_frame(*y0_rows), _year_frame(*y1_rows))
 
 
+def _zone_year_frame(*rows: dict) -> pd.DataFrame:
+    """
+    A harmonised per-year frame carrying ZONE_SUM_COLS (SUM_COLS + premium_sum).
+
+    Mirrors _year_frame; the extra column is the W5/E3 premium the zone path
+    allocates alongside the coverage dollars. A `zone` key in a row is folded into
+    the composite panel key exactly as _harmonized_year_by_zone does it.
+    """
+    cols = (["fips11_2020", "state_fips", "year", "share_contents"]
+            + dyn.ZONE_SUM_COLS)
+    out = []
+    for r in rows:
+        base = {c: 0.0 for c in dyn.ZONE_SUM_COLS}
+        base.update({k: v for k, v in r.items() if k != "zone"})
+        base.setdefault("fips11_2020", "12086010200")
+        if "zone" in r:
+            base["fips11_2020"] = base["fips11_2020"] + dyn.ZONE_KEY_SEP + r["zone"]
+        base["state_fips"] = base["fips11_2020"][:2]
+        base["year"] = r.get("year", 2023)
+        base["share_contents"] = (base["n_contents"] / base["n_policies"]
+                                  if base["n_policies"] else np.nan)
+        out.append(base)
+    if not out:
+        return pd.DataFrame({c: pd.Series(dtype="object"
+                                          if c in ("fips11_2020", "state_fips")
+                                          else "float64") for c in cols})
+    return pd.DataFrame(out)[cols]
+
+
+def _zone_panel(y0_rows: list[dict], y1_rows: list[dict]) -> pd.DataFrame:
+    """
+    A tract x zone panel, built the way build_zone_panel builds one: the composite
+    "<tract>|<zone>" key through build_panel, then split back into fips11_2020 and
+    zone. Uses the real build_panel (with sum_cols=ZONE_SUM_COLS) rather than
+    hand-assembling a frame, so the fixture exercises the code path under test.
+    """
+    panel = dyn.build_panel(_zone_year_frame(*y0_rows), _zone_year_frame(*y1_rows),
+                            sum_cols=dyn.ZONE_SUM_COLS)
+    key = panel["fips11_2020"].str.split(dyn.ZONE_KEY_SEP, n=1, expand=True)
+    panel["fips11_2020"] = key[0]
+    panel["zone"] = key[1]
+    panel["county_fips"] = panel["fips11_2020"].str[:5]
+    return panel
+
+
 def _national(panel: pd.DataFrame, mask=None):
     """Aggregate (national ratio-of-sums) indicator row."""
     if mask is None:
@@ -1088,3 +1133,331 @@ class TestZoneAggregates:
         con.register("t", pd.DataFrame({"ratedFloodZone": [None]}))
         got = con.execute(f"SELECT {dyn.zone_expr_sql()} AS zone FROM t").df()
         assert got["zone"].iloc[0] == dyn.ZONE_NON_SFHA
+
+
+# =============================================================
+# STEP 5.4 — W5 zone extensions (E1 matrix, composition, E3 drift)
+# =============================================================
+
+class TestZonePremiumSchemaExtension:
+    """premium_sum is ADDITIVE: it exists on the zone path and nowhere else."""
+
+    def _nfip_path(self, tmp_path: str) -> str:
+        rows = [
+            make_policy(id="a1", censusTract="12086010200", ratedFloodZone="AE",
+                        policyCost=1_000.0),
+            make_policy(id="a2", censusTract="12086010200", ratedFloodZone="AE",
+                        policyCost=3_000.0),
+            make_policy(id="a3", censusTract="12086010200", ratedFloodZone="X",
+                        policyCost=500.0),
+        ]
+        path = os.path.join(tmp_path, "nfip_premium_fixture.parquet")
+        pd.DataFrame(rows).to_parquet(path, index=False)
+        return path
+
+    def test_premium_sum_is_the_hand_computed_policycost_sum(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._nfip_path(tmp)
+            by_zone = dyn.aggregate_year(duckdb.connect(), path, 2023, "total", None,
+                                         by_zone=True)
+        prem = {r["zone"]: r["premium_sum"] for _, r in by_zone.iterrows()}
+        assert prem[dyn.ZONE_SFHA] == pytest.approx(4_000.0)      # 1,000 + 3,000
+        assert prem[dyn.ZONE_NON_SFHA] == pytest.approx(500.0)
+
+    def test_the_tract_path_does_not_gain_the_column(self) -> None:
+        """The tract panel and every artefact derived from it must not move."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._nfip_path(tmp)
+            by_tract = dyn.aggregate_year(duckdb.connect(), path, 2023, "total", None)
+        assert "premium_sum" not in by_tract.columns
+        assert "premium_sum" not in dyn.SUM_COLS
+        assert dyn.ZONE_SUM_COLS == dyn.SUM_COLS + ["premium_sum"]
+
+    def test_old_columns_are_byte_stable_when_the_extra_column_travels(self) -> None:
+        """Carrying premium_sum through build_panel must not touch any other column.
+
+        Same input, once with the default SUM_COLS and once with ZONE_SUM_COLS:
+        every pre-existing column must be EQUAL, not merely close.
+        """
+        rows0 = [{"fips11_2020": "01001000100", "n_policies": 10.0,
+                  "cov_sum": 1_000_000.0, "premium_sum": 10_000.0}]
+        rows1 = [{"fips11_2020": "01001000100", "n_policies": 8.0,
+                  "cov_sum": 900_000.0, "premium_sum": 9_000.0}]
+        wide0, wide1 = _zone_year_frame(*rows0), _zone_year_frame(*rows1)
+        with_extra = dyn.build_panel(wide0, wide1, sum_cols=dyn.ZONE_SUM_COLS)
+        without = dyn.build_panel(wide0[[c for c in wide0.columns
+                                         if c != "premium_sum"]],
+                                  wide1[[c for c in wide1.columns
+                                         if c != "premium_sum"]])
+        shared = [c for c in without.columns if c in with_extra.columns]
+        pd.testing.assert_frame_equal(with_extra[shared], without[shared])
+        assert "premium_sum_y0" in with_extra.columns
+        assert "premium_sum_y1" in with_extra.columns
+
+    def test_an_exiting_cell_gets_zero_premium_not_nan(self) -> None:
+        panel = _zone_panel(
+            [{"fips11_2020": "01001000100", "zone": dyn.ZONE_SFHA,
+              "n_policies": 10.0, "cov_sum": 1_000_000.0, "premium_sum": 10_000.0}],
+            [])
+        assert panel["premium_sum_y1"].iloc[0] == 0.0
+        assert panel["margin"].iloc[0] == "exit"
+
+
+class TestW5ZoneExtensions:
+    """
+    E1 / composition / E3 on a hand-built eight-cell fixture.
+
+    Four tracts, each holding one SFHA and one non-SFHA cell. Canonical cuts
+    ($30,000 / $80,000) put one tract in each tercile:
+
+      T1 income  20,000 -> low        T3 income 100,000 -> high
+      T2 income  60,000 -> medium     T4 no ACS match   -> unknown
+
+    Every cell is 10 baseline policies / $1,000,000 coverage / $10,000 premium,
+    stable into Y1, EXCEPT:
+      * every SFHA cell's premium rises to $11,000  (mean premium 1,000 -> 1,100)
+      * T4's non-SFHA cell has only 4 policies, $400,000, $4,000 -> $4,400, so it
+        FAILS the pipeline floor of 10 and passes the floor-1 sensitivity.
+
+    Hand-computed consequences, used throughout:
+      pipeline CER cells   SFHA 4, non-SFHA 3          floor-1  SFHA 4, non-SFHA 4
+      both-zones tracts    pipeline 3 (T1-T3)          floor-1  4
+      drift SFHA           1,100/1,000 - 1  = +0.10    (both floors)
+      drift non-SFHA       pipeline 0.0; floor-1 34,400/34,000 - 1 = +0.01176470588
+    """
+
+    _T = {"low": "01001000100", "medium": "01003000100",
+          "high": "01005000100", "unknown": "01007000100"}
+    _CUTS = (30_000.0, 80_000.0)
+
+    def _income_df(self) -> pd.DataFrame:
+        return pd.DataFrame({
+            "fips11_2020": [self._T["low"], self._T["medium"], self._T["high"]],
+            "median_hh_income": [20_000.0, 60_000.0, 100_000.0],
+        })
+
+    def _panel(self) -> pd.DataFrame:
+        rows0, rows1 = [], []
+        for terc, fips in self._T.items():
+            thin = (terc == "unknown")
+            rows0.append({"fips11_2020": fips, "zone": dyn.ZONE_SFHA,
+                          "n_policies": 10.0, "cov_sum": 1_000_000.0,
+                          "premium_sum": 10_000.0})
+            rows1.append({"fips11_2020": fips, "zone": dyn.ZONE_SFHA,
+                          "n_policies": 10.0, "cov_sum": 1_000_000.0,
+                          "premium_sum": 11_000.0})
+            rows0.append({"fips11_2020": fips, "zone": dyn.ZONE_NON_SFHA,
+                          "n_policies": 4.0 if thin else 10.0,
+                          "cov_sum": 400_000.0 if thin else 1_000_000.0,
+                          "premium_sum": 4_000.0 if thin else 10_000.0})
+            rows1.append({"fips11_2020": fips, "zone": dyn.ZONE_NON_SFHA,
+                          "n_policies": 4.0 if thin else 10.0,
+                          "cov_sum": 400_000.0 if thin else 1_000_000.0,
+                          "premium_sum": 4_400.0 if thin else 10_000.0})
+        return _zone_panel(rows0, rows1)
+
+    def _ext(self) -> dict:
+        return dyn.zone_extensions(self._panel(), self._income_df(), self._CUTS)
+
+    # ---- E1 cell assembly + summability ----
+
+    def test_e1_cells_carry_one_row_per_zone_and_tercile(self) -> None:
+        rows = self._ext()["rows"]
+        primary = rows[(rows["row_kind"] == "zone_tercile")
+                       & (rows["floor"] == dyn.FLOOR_PIPELINE)
+                       & (rows["tercile_basis"] == dyn.TERCILE_BASIS_CANONICAL)]
+        got = {(r["zone"], r["tercile"]) for _, r in primary.iterrows()}
+        assert (dyn.ZONE_SFHA, "low") in got
+        assert (dyn.ZONE_SFHA, "unknown") in got
+        # the thin non-SFHA cell is T4's, so non-SFHA has no 'unknown' row here
+        assert (dyn.ZONE_NON_SFHA, "unknown") not in got
+        assert len(primary) == 7          # 4 SFHA + 3 non-SFHA cells
+
+    def test_e1_cells_are_the_hand_computed_policy_counts(self) -> None:
+        rows = self._ext()["rows"]
+        primary = rows[(rows["row_kind"] == "zone_tercile")
+                       & (rows["floor"] == dyn.FLOOR_PIPELINE)
+                       & (rows["tercile_basis"] == dyn.TERCILE_BASIS_CANONICAL)]
+        by = primary.set_index(["zone", "tercile"])
+        assert by.loc[(dyn.ZONE_SFHA, "low"), "P_y0_cer"] == pytest.approx(10.0)
+        assert by.loc[(dyn.ZONE_SFHA, "low"), "n_cells_cer"] == 1
+        assert by.loc[(dyn.ZONE_NON_SFHA, "high"), "P_y0_cer"] == pytest.approx(10.0)
+
+    def test_e1_rows_sum_to_the_zone_row_they_sit_under(self) -> None:
+        """The summability assertion, exercised through its own checker."""
+        panel = self._panel()
+        m_cer = dyn.sample_mask(panel, dyn.PANEL_CER, dyn.MIN_POLICIES)
+        m_cdi = dyn.sample_mask(panel, dyn.PANEL_CDIDII, dyn.MIN_POLICIES)
+        zone_rows = dyn.zone_contrast(panel, m_cer, m_cdi)
+        labels, cuts = dyn._zone_income_labels(panel, self._income_df(), m_cer,
+                                               dyn.TERCILE_BASIS_CANONICAL, self._CUTS)
+        matrix = dyn.zone_tercile_matrix(panel, labels, m_cer, m_cdi,
+                                         dyn.TERCILE_BASIS_CANONICAL,
+                                         dyn.FLOOR_PIPELINE, dyn.MIN_POLICIES, cuts)
+        worst = dyn.assert_zone_tercile_summability(matrix, zone_rows)
+        assert max(worst.values()) == pytest.approx(0.0, abs=1e-12)
+        # and the sums really are the zone totals, stated independently
+        assert matrix.groupby("zone")["P_y0_cer"].sum()[dyn.ZONE_SFHA] == \
+            pytest.approx(40.0)
+        assert matrix.groupby("zone")["P_y0_cer"].sum()[dyn.ZONE_NON_SFHA] == \
+            pytest.approx(30.0)
+
+    def test_summability_failure_raises_rather_than_reporting(self) -> None:
+        """A matrix that does not reconstruct its zone row must STOP the run."""
+        panel = self._panel()
+        m_cer = dyn.sample_mask(panel, dyn.PANEL_CER, dyn.MIN_POLICIES)
+        m_cdi = dyn.sample_mask(panel, dyn.PANEL_CDIDII, dyn.MIN_POLICIES)
+        zone_rows = dyn.zone_contrast(panel, m_cer, m_cdi)
+        labels, cuts = dyn._zone_income_labels(panel, self._income_df(), m_cer,
+                                               dyn.TERCILE_BASIS_CANONICAL, self._CUTS)
+        matrix = dyn.zone_tercile_matrix(panel, labels, m_cer, m_cdi,
+                                         dyn.TERCILE_BASIS_CANONICAL,
+                                         dyn.FLOOR_PIPELINE, dyn.MIN_POLICIES, cuts)
+        dropped = matrix[matrix["tercile"] != "low"]      # lose a whole tercile
+        with pytest.raises(AssertionError, match="E1 summability FAILED"):
+            dyn.assert_zone_tercile_summability(dropped, zone_rows)
+
+    # ---- floors ----
+
+    def test_both_floors_coexist_as_separate_rows(self) -> None:
+        rows = self._ext()["rows"]
+        assert set(rows["floor"]) == {dyn.FLOOR_PIPELINE, dyn.FLOOR_ONE}
+        for kind in ("zone_tercile", "composition", "premium_drift"):
+            floors = set(rows.loc[rows["row_kind"] == kind, "floor"])
+            assert floors == {dyn.FLOOR_PIPELINE, dyn.FLOOR_ONE}, kind
+
+    def test_floor_one_admits_the_cell_the_pipeline_floor_excludes(self) -> None:
+        rows = self._ext()["rows"]
+        sel = ((rows["row_kind"] == "zone_tercile")
+               & (rows["tercile_basis"] == dyn.TERCILE_BASIS_CANONICAL)
+               & (rows["zone"] == dyn.ZONE_NON_SFHA))
+        cells = rows[sel].groupby("floor")["n_cells_cer"].sum()
+        assert cells[dyn.FLOOR_PIPELINE] == 3
+        assert cells[dyn.FLOOR_ONE] == 4          # T4's four-policy cell joins
+
+    def test_the_pipeline_zone_rows_are_not_duplicated(self) -> None:
+        """The caller writes the H8c zone rows; only the sensitivity floor adds them."""
+        rows = self._ext()["rows"]
+        zone_rows = rows[rows["row_kind"] == "zone"]
+        assert set(zone_rows["floor"]) == {dyn.FLOOR_ONE}
+
+    # ---- terciles ----
+
+    def test_both_cut_bases_are_present_and_labelled(self) -> None:
+        rows = self._ext()["rows"]
+        bases = set(rows.loc[rows["row_kind"] == "zone_tercile", "tercile_basis"])
+        assert bases == {dyn.TERCILE_BASIS_CANONICAL, dyn.TERCILE_BASIS_ZONE_INTERNAL}
+
+    def test_canonical_rows_carry_the_canonical_cut_points(self) -> None:
+        rows = self._ext()["rows"]
+        canon = rows[(rows["row_kind"] == "zone_tercile")
+                     & (rows["tercile_basis"] == dyn.TERCILE_BASIS_CANONICAL)]
+        assert set(canon["tercile_cut_lo"]) == {30_000.0}
+        assert set(canon["tercile_cut_hi"]) == {80_000.0}
+
+    def test_zone_internal_rows_also_partition_the_cells(self) -> None:
+        rows = self._ext()["rows"]
+        internal = rows[(rows["row_kind"] == "zone_tercile")
+                        & (rows["floor"] == dyn.FLOOR_PIPELINE)
+                        & (rows["tercile_basis"] == dyn.TERCILE_BASIS_ZONE_INTERNAL)]
+        assert internal.groupby("zone")["n_cells_cer"].sum()[dyn.ZONE_SFHA] == 4
+
+    def test_an_unknown_basis_is_rejected(self) -> None:
+        with pytest.raises(ValueError, match="tercile basis must be"):
+            dyn._zone_income_labels(self._panel(), self._income_df(),
+                                    pd.Series([True] * 8), "quartiles", self._CUTS)
+
+    # ---- composition ----
+
+    def test_composition_shares_sum_to_one_per_zone(self) -> None:
+        rows = self._ext()["rows"]
+        comp = rows[rows["row_kind"] == "composition"]
+        for (zone, floor), part in comp.groupby(["zone", "floor"]):
+            assert part["share_policies_y0"].sum() == pytest.approx(1.0), (zone, floor)
+            assert part["share_cells"].sum() == pytest.approx(1.0), (zone, floor)
+
+    def test_composition_shares_are_hand_computed(self) -> None:
+        rows = self._ext()["rows"]
+        comp = rows[(rows["row_kind"] == "composition")
+                    & (rows["floor"] == dyn.FLOOR_PIPELINE)].set_index(["zone", "tercile"])
+        # SFHA: four equal cells, one per tercile
+        assert comp.loc[(dyn.ZONE_SFHA, "low"), "share_policies_y0"] == pytest.approx(0.25)
+        assert comp.loc[(dyn.ZONE_SFHA, "unknown"), "share_cells"] == pytest.approx(0.25)
+        # non-SFHA at the pipeline floor: three equal cells, no unknown
+        assert comp.loc[(dyn.ZONE_NON_SFHA, "low"), "share_policies_y0"] == \
+            pytest.approx(1.0 / 3.0)
+        assert comp.loc[(dyn.ZONE_NON_SFHA, "unknown"), "share_policies_y0"] == \
+            pytest.approx(0.0)
+
+    def test_composition_always_uses_canonical_cuts(self) -> None:
+        """Zone-internal cuts cannot answer 'who is in the zone' by construction."""
+        rows = self._ext()["rows"]
+        comp = rows[rows["row_kind"] == "composition"]
+        assert set(comp["tercile_basis"]) == {dyn.TERCILE_BASIS_CANONICAL}
+        assert "zone-internal cuts" in comp["composition_note"].iloc[0]
+
+    # ---- E3 drift ----
+
+    def test_drift_formula_on_the_fixture(self) -> None:
+        rows = self._ext()["rows"]
+        d = rows[(rows["row_kind"] == "premium_drift")
+                 & (rows["floor"] == dyn.FLOOR_PIPELINE)
+                 & (rows["subset"] == "national")
+                 & (rows["tercile"] == "ALL")].set_index("zone")
+        assert d.loc[dyn.ZONE_SFHA, "mean_premium_y0"] == pytest.approx(1_000.0)
+        assert d.loc[dyn.ZONE_SFHA, "mean_premium_y1"] == pytest.approx(1_100.0)
+        assert d.loc[dyn.ZONE_SFHA, "premium_drift"] == pytest.approx(0.10)
+        assert d.loc[dyn.ZONE_NON_SFHA, "premium_drift"] == pytest.approx(0.0)
+
+    def test_drift_at_floor_one_picks_up_the_thin_cell(self) -> None:
+        rows = self._ext()["rows"]
+        d = rows[(rows["row_kind"] == "premium_drift")
+                 & (rows["floor"] == dyn.FLOOR_ONE)
+                 & (rows["subset"] == "national")
+                 & (rows["tercile"] == "ALL")].set_index("zone")
+        assert d.loc[dyn.ZONE_NON_SFHA, "premium_drift"] == pytest.approx(
+            34_400.0 / 34_000.0 - 1.0)
+
+    def test_drift_is_reported_per_tercile_and_for_both_zones_subset(self) -> None:
+        rows = self._ext()["rows"]
+        d = rows[rows["row_kind"] == "premium_drift"]
+        assert set(d["subset"]) == {"national", "both_zones"}
+        terciles = set(d.loc[d["subset"] == "national", "tercile"])
+        assert terciles == {"ALL", "low", "medium", "high", "unknown"}
+
+    def test_both_zones_drift_uses_only_tracts_present_in_both_zones(self) -> None:
+        rows = self._ext()["rows"]
+        d = rows[(rows["row_kind"] == "premium_drift")
+                 & (rows["subset"] == "both_zones")
+                 & (rows["floor"] == dyn.FLOOR_PIPELINE)].set_index("zone")
+        # T4's non-SFHA cell fails the pipeline floor, so T4 is not a both-zones
+        # tract: three SFHA cells, 30 policies, not four and 40.
+        assert d.loc[dyn.ZONE_SFHA, "n_cells_cer"] == 3
+        assert d.loc[dyn.ZONE_SFHA, "P_y0_cer"] == pytest.approx(30.0)
+
+    def test_both_zone_tracts_counts_are_hand_computed(self) -> None:
+        panel = self._panel()
+        pipeline = dyn.both_zone_tracts(
+            panel, dyn.sample_mask(panel, dyn.PANEL_CER, dyn.MIN_POLICIES))
+        floor1 = dyn.both_zone_tracts(
+            panel, dyn.sample_mask(panel, dyn.PANEL_CER, dyn.MIN_POLICIES_FLOOR_ONE))
+        assert len(pipeline) == 3 and self._T["unknown"] not in pipeline
+        assert len(floor1) == 4
+
+    def test_every_drift_row_carries_the_caveat_verbatim(self) -> None:
+        rows = self._ext()["rows"]
+        d = rows[rows["row_kind"] == "premium_drift"]
+        assert set(d["caveat"]) == {dyn.E3_CAVEAT}
+        assert dyn.E3_CAVEAT == (
+            "aggregate drift confounds price and composition; a continuing-policy "
+            "drift would require policy-level factory work and is noted as a "
+            "possible later extension.")
+
+    def test_an_empty_year_gives_nan_drift_not_minus_one(self) -> None:
+        panel = _zone_panel(
+            [{"fips11_2020": "01001000100", "zone": dyn.ZONE_SFHA,
+              "n_policies": 10.0, "cov_sum": 1_000_000.0, "premium_sum": 10_000.0}],
+            [])
+        row = dyn._drift_row(panel, zone=dyn.ZONE_SFHA)
+        assert np.isnan(row["mean_premium_y1"])
+        assert np.isnan(row["premium_drift"])

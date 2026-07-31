@@ -246,3 +246,14 @@ low−high) are added as post-hoc companion statistics on the same bootstrap
 draws. The preregistered share-gap line remains fully reported; the
 companion exists because the share statistic is ill-conditioned
 (net-change denominator), not because of its result.
+
+W5 (2026-07-31, decided in the Prüfschritt after reading the H8c zone
+contrast; zone dimension pre-noted 30.07.2026, semi-anticipated):
+exploratory extensions — E1 zone × income-tercile matrix (canonical cuts
+primary, zone-internal cuts as robustness; composition row on canonical
+cuts; pipeline cell floor primary for summability to the reported H8c
+row, floor-1 sensitivity added because only 33% of SFHA and 23% of
+non-SFHA cells pass the pipeline floor), E2 within-tract zone contrast
+(computed in 12), E3 aggregate premium drift per zone with composition
+caveat (both-variant reporting per W5.3b). All labelled exploratory,
+motivated by the observed contrast; no confirmatory weight.
