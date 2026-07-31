@@ -797,6 +797,183 @@ class TestDecompositionGapBootstrap:
 
 
 # =============================================================
+# W4 (post hoc) — baseline-normalised rate gaps, on the SAME draws
+# =============================================================
+
+class TestW4BaselineNormalisedRates:
+    """
+    The W4 companion statistics on the H8a fixture above. Every expected value is
+    hand-computed from the SAME four tracts (each 10 baseline policies,
+    $1,000,000 baseline coverage, so baseline_coverage = $1,000,000 per tract):
+
+      A  low       ext = 500,000  int =       0  -> ext_rate +0.5  cushion  0.0
+      B  high      ext =       0  int = 500,000  -> ext_rate  0.0  cushion -0.5
+      C  medium    ext = 200,000  int =       0  -> ext_rate +0.2  cushion  0.0
+      D  unknown   ext =       0  int = 100,000  -> ext_rate  0.0  cushion -0.1
+      ALL          ext = 700,000  int = 600,000  baseline 4,000,000
+                                                 -> ext_rate 0.175 cushion -0.15
+
+    ext_rate(low) - ext_rate(high)         = 0.5 - 0.0  = +0.5
+    cushion_rate(low) - cushion_rate(high) = 0.0 - (-0.5) = +0.5
+    """
+
+    def _fixture(self) -> tuple[pd.DataFrame, pd.Series, pd.Series]:
+        return TestDecompositionByIncomeGroup()._fixture()
+
+    def _by_group(self) -> dict[str, pd.Series]:
+        panel, group, mask = self._fixture()
+        out = dyn.decomposition_by_income_group(panel, group, mask)
+        return {r["group"]: r for _, r in out.iterrows()}
+
+    def test_baseline_denominator_is_hand_computed(self) -> None:
+        g = self._by_group()
+        for name in ("low", "medium", "high", "unknown"):
+            assert g[name]["baseline_coverage"] == pytest.approx(1_000_000.0)
+        assert g["ALL"]["baseline_coverage"] == pytest.approx(4_000_000.0)
+
+    def test_rates_are_hand_computed(self) -> None:
+        g = self._by_group()
+        assert g["low"]["ext_rate"] == pytest.approx(0.5)
+        assert g["low"]["cushion_rate"] == pytest.approx(0.0)
+        assert g["high"]["ext_rate"] == pytest.approx(0.0)
+        assert g["high"]["cushion_rate"] == pytest.approx(-0.5)
+        assert g["medium"]["ext_rate"] == pytest.approx(0.2)
+        assert g["unknown"]["cushion_rate"] == pytest.approx(-0.1)
+        assert g["ALL"]["ext_rate"] == pytest.approx(0.175)
+        assert g["ALL"]["cushion_rate"] == pytest.approx(-0.15)
+
+    def test_denominator_is_strictly_positive_in_every_group(self) -> None:
+        """The reason W4 exists: a sum of P0*Cbar0 terms, none of them negative."""
+        g = self._by_group()
+        for name, row in g.items():
+            assert row["baseline_coverage"] > 0.0, name
+
+    def test_denominator_is_additive_across_groups(self) -> None:
+        g = self._by_group()
+        parts = ["low", "medium", "high", "unknown"]
+        assert sum(g[p]["baseline_coverage"] for p in parts) == pytest.approx(
+            g["ALL"]["baseline_coverage"], rel=1e-12)
+
+    def test_baseline_weighted_average_of_rates_recovers_all(self) -> None:
+        """Unlike the shares, the rates DO combine — by baseline weight."""
+        g = self._by_group()
+        parts = ["low", "medium", "high", "unknown"]
+        for rate in ("ext_rate", "cushion_rate"):
+            weighted = sum(g[p][rate] * g[p]["baseline_coverage"]
+                           for p in parts) / g["ALL"]["baseline_coverage"]
+            assert weighted == pytest.approx(g["ALL"][rate], rel=1e-12)
+
+    def test_denominator_zero_gives_nan_not_a_fabricated_rate(self) -> None:
+        panel = _panel([{"fips11_2020": "01001000100", "n_policies": 10,
+                         "cov_sum": 0.0}],
+                       [{"fips11_2020": "01001000100", "n_policies": 5,
+                         "cov_sum": 0.0}])
+        d = dyn._decomposition_from_rows(np.array([0]),
+                                         panel["n_policies_y0"].to_numpy(float),
+                                         panel["n_policies_y1"].to_numpy(float),
+                                         panel["cov_sum_y0"].to_numpy(float),
+                                         panel["cov_sum_y1"].to_numpy(float))
+        assert d["baseline_coverage"] == 0.0
+        assert np.isnan(d["ext_rate"]) and np.isnan(d["cushion_rate"])
+
+    def test_three_statistic_rows_with_the_selection_labels(self) -> None:
+        panel, group, mask = self._fixture()
+        out = dyn.decomposition_gap_bootstrap(panel, group, mask, n_boot=30, seed=0)
+        assert list(out["row_kind"]) == ["low_minus_high_gap",
+                                         "low_minus_high_rate_gap",
+                                         "low_minus_high_rate_gap"]
+        assert list(out["statistic"]) == [
+            "extensive_share(low) - extensive_share(high)",
+            "ext_rate(low) - ext_rate(high)",
+            "cushion_rate(low) - cushion_rate(high)"]
+        assert out["selection"].iloc[0] == dyn.PREREGISTERED_SELECTION
+        assert set(out["selection"].iloc[1:]) == {dyn.POST_HOC_SELECTION}
+        assert dyn.POST_HOC_SELECTION == (
+            "post hoc, chosen after the preregistered share-gap CI proved "
+            "uninformative")
+
+    def test_rate_gap_points_are_hand_computed(self) -> None:
+        panel, group, mask = self._fixture()
+        out = dyn.decomposition_gap_bootstrap(panel, group, mask, n_boot=30, seed=0)
+        by_stat = out.set_index("statistic")["point"]
+        assert by_stat["ext_rate(low) - ext_rate(high)"] == pytest.approx(0.5)
+        assert by_stat["cushion_rate(low) - cushion_rate(high)"] == pytest.approx(0.5)
+
+    def test_rate_gap_points_match_the_group_rows_beside_them(self) -> None:
+        panel, group, mask = self._fixture()
+        g = dyn.decomposition_by_income_group(panel, group, mask).set_index("group")
+        out = dyn.decomposition_gap_bootstrap(panel, group, mask, n_boot=20, seed=0)
+        by_stat = out.set_index("statistic")["point"]
+        assert by_stat["ext_rate(low) - ext_rate(high)"] == pytest.approx(
+            g.loc["low", "ext_rate"] - g.loc["high", "ext_rate"], rel=1e-12)
+        assert by_stat["cushion_rate(low) - cushion_rate(high)"] == pytest.approx(
+            g.loc["low", "cushion_rate"] - g.loc["high", "cushion_rate"], rel=1e-12)
+
+    def test_share_gap_row_is_bit_stable_through_the_refactor(self) -> None:
+        """The W4 refactor must not move ONE bit of the preregistered statistic.
+
+        The share gap is recomputed here from the pre-W4 arithmetic, written out
+        literally, and compared with `==` — not approx. If evaluating three
+        statistics per draw ever changed the draw sequence or the summation
+        order, this fails.
+        """
+        panel, group, mask = self._fixture()
+        P0 = panel["n_policies_y0"].to_numpy(dtype=float)
+        P1 = panel["n_policies_y1"].to_numpy(dtype=float)
+        S0 = panel["cov_sum_y0"].to_numpy(dtype=float)
+        S1 = panel["cov_sum_y1"].to_numpy(dtype=float)
+        in_low = (mask & (group == "low")).to_numpy()
+        in_high = (mask & (group == "high")).to_numpy()
+
+        def share(rows: np.ndarray) -> float:
+            p0, p1, s0, s1 = P0[rows], P1[rows], S0[rows], S1[rows]
+            cbar0 = np.divide(s0, p0, out=np.zeros_like(s0), where=p0 > 0)
+            extensive = float(np.sum((p0 - p1) * cbar0))
+            total = float(np.sum(s0) - np.sum(s1))
+            return extensive / total if total else float("nan")
+
+        def gap(rl: np.ndarray, rh: np.ndarray) -> float:
+            return share(rl) - share(rh)
+
+        uniq, county_to_rows = dyn._rows_by_group(panel["county_fips"].to_numpy())
+        rng = np.random.default_rng(11)
+        n_boot = 40
+        expected = np.empty(n_boot)
+        for b in range(n_boot):
+            drawn = uniq[rng.integers(len(uniq), size=len(uniq))]
+            rws = np.concatenate([county_to_rows[c] for c in drawn])
+            expected[b] = gap(rws[in_low[rws]], rws[in_high[rws]])
+        fin = expected[np.isfinite(expected)]
+
+        got = dyn.decomposition_gap_bootstrap(panel, group, mask,
+                                              n_boot=n_boot, seed=11).iloc[0]
+        assert got["point"] == gap(np.flatnonzero(in_low), np.flatnonzero(in_high))
+        assert got["ci_lo"] == float(np.percentile(fin, 2.5))
+        assert got["ci_hi"] == float(np.percentile(fin, 97.5))
+        assert got["boot_se"] == float(fin.std())
+        assert int(got["n_boot"]) == len(fin)
+
+    def test_all_three_statistics_use_one_draw_sequence(self) -> None:
+        """Same seed, same draws: the rate rows must not consume extra randomness.
+
+        A second generator, or a second call into the same one, would make the
+        'evaluated on identical resamples' claim false. Running the whole thing
+        twice must reproduce every row exactly.
+        """
+        panel, group, mask = self._fixture()
+        a = dyn.decomposition_gap_bootstrap(panel, group, mask, n_boot=35, seed=5)
+        b = dyn.decomposition_gap_bootstrap(panel, group, mask, n_boot=35, seed=5)
+        pd.testing.assert_frame_equal(a, b)
+
+    def test_every_row_reports_the_same_draw_and_cluster_counts(self) -> None:
+        """Shared draws are visible in the artefact: identical B and clusters."""
+        panel, group, mask = self._fixture()
+        out = dyn.decomposition_gap_bootstrap(panel, group, mask, n_boot=30, seed=0)
+        assert out["n_counties_total"].nunique() == 1
+        assert out["eff_clusters"].nunique() == 1
+
+
+# =============================================================
 # STEP 5.3 — flood-zone split (SQ4 H8c, decision D-zone)
 # =============================================================
 

@@ -238,3 +238,11 @@ This makes p minimally larger (0.0445 → ~0.0450 at the observed k=89,
 B=2000) and cannot flip the verdict; a convention correction toward the
 more conservative form, decided after the Prüfschritt with the verdict's
 robustness to both variants established beforehand.
+
+W4 (2026-07-31, decided in the Prüfschritt after reading the
+preregistered H8a share-gap CI [−8.28, +8.21]): baseline-normalised rate
+differences (extensive and cushion components over P0·C̄0 of the tercile,
+low−high) are added as post-hoc companion statistics on the same bootstrap
+draws. The preregistered share-gap line remains fully reported; the
+companion exists because the share statistic is ill-conditioned
+(net-change denominator), not because of its result.

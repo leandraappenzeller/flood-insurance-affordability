@@ -34,8 +34,11 @@ OUTPUT  (national-only; {geo} = GEO_LEVEL, {scope} = "national")
                                          (only when the ACS income file is present)
   dyn_decomposition_tercile_{scope}.csv  Step 5.2 margin decomposition (extensive vs
                                          intensive $) per income tercile + ALL + unknown,
-                                         plus one bootstrapped row for
-                                         extensive_share(low) - extensive_share(high)
+                                         with the W4 baseline-normalised rates beside
+                                         them, plus THREE bootstrapped statistic rows on
+                                         ONE set of county-block draws: the preregistered
+                                         extensive_share(low) - extensive_share(high) and
+                                         the two post-hoc rate gaps
                                          — the SQ4 H8a input (descriptive)
   dyn_income_levels_{scope}.csv          Step I3b absolute LEVELS per income tercile (+ ALL):
                                          policy count, cumulated total coverage $ and
@@ -1273,6 +1276,15 @@ def margin_decomposition(panel: pd.DataFrame, mask_cer: pd.Series) -> dict[str, 
 # =============================================================
 # STEP E2 — margin decomposition PER INCOME TERCILE (SQ4 H8a input)
 # =============================================================
+# SELECTION LABELS. Every statistic row in the tercile artefact says, in its own
+# cell, whether it was fixed before the data were seen or added afterwards. The
+# strings are constants because they are quoted verbatim in 12_SQ4_equity.py's
+# rendering and in the thesis; two hand-typed copies would drift.
+PREREGISTERED_SELECTION: str = (
+    "preregistered (decision register H8a; docs/preregistration_sq4.md §6)")
+POST_HOC_SELECTION: str = (
+    "post hoc, chosen after the preregistered share-gap CI proved uninformative")
+
 # H8a asks whether the extensive margin's SHARE of the coverage decline falls with
 # tract income: in low-income tracts a decline means losing protection entirely, in
 # high-income tracts it means trimming it. That is the same decomposition Step 5
@@ -1280,6 +1292,45 @@ def margin_decomposition(panel: pd.DataFrame, mask_cer: pd.Series) -> dict[str, 
 # tercile. Nothing here re-derives the decomposition: every row calls
 # margin_decomposition, so the ALL row is the SAME call Step 5 makes and is
 # numerically identical to it by construction rather than by coincidence.
+
+def _decomposition_from_rows(rows: np.ndarray, P0: np.ndarray, P1: np.ndarray,
+                             S0: np.ndarray, S1: np.ndarray) -> dict[str, float]:
+    """
+    margin_decomposition's arithmetic on a ROW-INDEX SUBSET, plus the W4
+    denominator — the one place the decomposition is evaluated per subset, so the
+    point estimates and every bootstrap draw run through a single definition.
+
+    Cbar0/Cbar1 use the divide-guarded convention (zero where the year's policy
+    count is <= 0), so a tract with no baseline policies contributes nothing
+    rather than a NaN that would poison the sums.
+
+    baseline_coverage = sum(P_y0 * Cbar_y0) is the W4 denominator: a sum of
+    NON-NEGATIVE terms, strictly positive as soon as one tract in the subset
+    carries baseline coverage. That is the whole point of it — total_coverage_
+    change, the preregistered share's denominator, is a NET change and can pass
+    arbitrarily close to zero in a county resample, which is what made the
+    share-gap CI uninformative.
+    """
+    p0, p1, s0, s1 = P0[rows], P1[rows], S0[rows], S1[rows]
+    cbar0 = np.divide(s0, p0, out=np.zeros_like(s0), where=p0 > 0)
+    cbar1 = np.divide(s1, p1, out=np.zeros_like(s1), where=p1 > 0)
+    extensive = float(np.sum((p0 - p1) * cbar0))
+    total = float(np.sum(s0) - np.sum(s1))
+    intensive = float(np.sum(p1 * (cbar0 - cbar1)))
+    baseline = float(np.sum(p0 * cbar0))
+    return {
+        "extensive_component": extensive,
+        "intensive_component": intensive,
+        "total_coverage_change": total,
+        "baseline_coverage": baseline,
+        # W4 (post hoc): both components normalised by the SAME positive
+        # baseline. cushion_rate carries a minus sign so that a POSITIVE value
+        # means coverage-per-policy GREW — the intensive margin cushioning the
+        # extensive loss — matching the "cushion" the exploratory question asks about.
+        "ext_rate": float(_safe_ratio(extensive, baseline)),
+        "cushion_rate": float(_safe_ratio(-intensive, baseline)),
+    }
+
 
 def decomposition_by_income_group(panel: pd.DataFrame, group: pd.Series,
                                   mask_cer: pd.Series,
@@ -1308,31 +1359,47 @@ def decomposition_by_income_group(panel: pd.DataFrame, group: pd.Series,
     a plain sum does not. The H8a quantity is the DIFFERENCE of two of these
     shares (low minus high), whose interval is decomposition_gap_bootstrap's job.
 
-    Returns one row per group with n_tracts and the five margin_decomposition
-    quantities.
+    THE RATES DO ADD UP IN THE ONE SENSE THAT MATTERS (W4, post hoc). ext_rate
+    and cushion_rate divide the SAME two dollar components by a group-local
+    baseline that is itself additive, so a baseline-weighted average of the group
+    rates recovers ALL's rate. They are still ratios and are still never summed
+    plainly; what they buy is a denominator that cannot approach zero. See
+    _decomposition_from_rows and decomposition_gap_bootstrap.
+
+    Returns one row per group with n_tracts, the five margin_decomposition
+    quantities and the three W4 columns (baseline_coverage, ext_rate,
+    cushion_rate).
     """
+    P0 = panel["n_policies_y0"].to_numpy(dtype=float)
+    P1 = panel["n_policies_y1"].to_numpy(dtype=float)
+    S0 = panel["cov_sum_y0"].to_numpy(dtype=float)
+    S1 = panel["cov_sum_y1"].to_numpy(dtype=float)
+
     rows: list[dict[str, Any]] = []
     for grp in ["ALL"] + list(groups) + ["unknown"]:
         m = mask_cer if grp == "ALL" else (mask_cer & (group == grp))
+        # The W4 rates come from _decomposition_from_rows — the SAME function the
+        # bootstrap evaluates per draw — so a printed rate and its interval can
+        # never be two different definitions of one name.
+        rates = _decomposition_from_rows(np.flatnonzero(m.to_numpy()), P0, P1, S0, S1)
         rows.append({"row_kind": "group_decomposition", "group": grp,
-                     "n_tracts": int(m.sum()), **margin_decomposition(panel, m)})
+                     "n_tracts": int(m.sum()), **margin_decomposition(panel, m),
+                     "baseline_coverage": rates["baseline_coverage"],
+                     "ext_rate": rates["ext_rate"],
+                     "cushion_rate": rates["cushion_rate"]})
     return pd.DataFrame(rows)
 
 
 def _extensive_share_from_rows(rows: np.ndarray, P0: np.ndarray, P1: np.ndarray,
                                S0: np.ndarray, S1: np.ndarray) -> float:
     """
-    extensive_component / total_coverage_change over *rows* — margin_decomposition's
-    arithmetic on a row-index subset, so the point estimate and every bootstrap draw
-    run through ONE definition. Cbar0 uses the same divide-guarded convention
-    (zero where P0 <= 0), so a tract with no baseline policies contributes nothing
-    rather than a NaN that would poison the sum.
+    extensive_component / total_coverage_change over *rows* — the PREREGISTERED
+    H8a share, delegated to _decomposition_from_rows so the point estimate, every
+    bootstrap draw and the W4 rates all read one definition of the components.
     """
-    p0, p1, s0, s1 = P0[rows], P1[rows], S0[rows], S1[rows]
-    cbar0 = np.divide(s0, p0, out=np.zeros_like(s0), where=p0 > 0)
-    extensive = float(np.sum((p0 - p1) * cbar0))
-    total = float(np.sum(s0) - np.sum(s1))
-    return extensive / total if total else float("nan")
+    d = _decomposition_from_rows(rows, P0, P1, S0, S1)
+    total = d["total_coverage_change"]
+    return d["extensive_component"] / total if total else float("nan")
 
 
 def decomposition_gap_bootstrap(panel: pd.DataFrame, group: pd.Series,
@@ -1358,9 +1425,27 @@ def decomposition_gap_bootstrap(panel: pd.DataFrame, group: pd.Series,
     terciles, and the interval reflects the correlation between the two shares
     rather than treating them as independent samples.
 
-    Returns one row, shaped like county_bootstrap's rows (point / ci_lo / ci_hi /
-    boot_se / n_boot / n_counties_total / eff_clusters), so the draws-diagnostics
-    read the same way as every other interval this module reports.
+    W4 (2026-07-31, POST HOC — see docs/decisions_sq4.md). Two companion
+    statistics are evaluated ON THE SAME DRAWS:
+
+        ext_rate(low)     - ext_rate(high)
+        cushion_rate(low) - cushion_rate(high)
+
+    where the rates divide the extensive / (negated) intensive component by the
+    group's baseline coverage sum(P_y0 * Cbar_y0) instead of by its NET coverage
+    change. SAME DRAWS is not a convenience: the reported claim is that on
+    IDENTICAL resamples the preregistered share statistic is ill-conditioned
+    while the rate gaps are stable, and that comparison is only valid if the two
+    were evaluated on one set of resampled counties. It also removes any question
+    of re-rolled draws. The single rng is therefore drawn from exactly once per
+    replicate, in the same place and the same order as before, and each draw's
+    resampled row set feeds all three statistics — so the preregistered gap's
+    numbers are bit-identical to what this function returned before W4.
+
+    Returns THREE rows, all shaped like county_bootstrap's (point / ci_lo /
+    ci_hi / boot_se / n_boot / n_counties_total / eff_clusters), so the
+    draws-diagnostics read the same way as every other interval this module
+    reports. The preregistered share-gap row comes FIRST and is unchanged.
     """
     P0 = panel["n_policies_y0"].to_numpy(dtype=float)
     P1 = panel["n_policies_y1"].to_numpy(dtype=float)
@@ -1374,32 +1459,64 @@ def decomposition_gap_bootstrap(panel: pd.DataFrame, group: pd.Series,
         return (_extensive_share_from_rows(rows_low, P0, P1, S0, S1)
                 - _extensive_share_from_rows(rows_high, P0, P1, S0, S1))
 
-    point = gap(np.flatnonzero(in_low), np.flatnonzero(in_high))
+    def rate_gaps(rows_low: np.ndarray, rows_high: np.ndarray) -> tuple[float, float]:
+        lo = _decomposition_from_rows(rows_low, P0, P1, S0, S1)
+        hi = _decomposition_from_rows(rows_high, P0, P1, S0, S1)
+        return (lo["ext_rate"] - hi["ext_rate"],
+                lo["cushion_rate"] - hi["cushion_rate"])
+
+    rows_low0, rows_high0 = np.flatnonzero(in_low), np.flatnonzero(in_high)
+    point = gap(rows_low0, rows_high0)
+    point_ext_rate, point_cushion_rate = rate_gaps(rows_low0, rows_high0)
 
     uniq, county_to_rows = _rows_by_group(panel["county_fips"].to_numpy())
     rng = np.random.default_rng(seed)
     n_clusters = len(uniq)
     draws = np.empty(n_boot)
+    draws_ext_rate = np.empty(n_boot)
+    draws_cushion_rate = np.empty(n_boot)
     for b in range(n_boot):
         drawn = uniq[rng.integers(n_clusters, size=n_clusters)]
         rows = np.concatenate([county_to_rows[c] for c in drawn])
-        draws[b] = gap(rows[in_low[rows]], rows[in_high[rows]])
+        r_low, r_high = rows[in_low[rows]], rows[in_high[rows]]
+        draws[b] = gap(r_low, r_high)
+        draws_ext_rate[b], draws_cushion_rate[b] = rate_gaps(r_low, r_high)
 
-    finite = draws[np.isfinite(draws)]
     eff_clusters = int(len(pd.unique(panel.loc[in_low | in_high, "county_fips"])))
-    return pd.DataFrame([{
-        "row_kind": "low_minus_high_gap",
-        "group": "low_minus_high",
-        "statistic": "extensive_share(low) - extensive_share(high)",
-        "point": point,
-        "ci_lo": float(np.percentile(finite, 2.5)) if len(finite) else np.nan,
-        "ci_hi": float(np.percentile(finite, 97.5)) if len(finite) else np.nan,
-        "boot_se": float(finite.std()) if len(finite) else np.nan,
-        "n_boot": int(len(finite)),
-        "n_counties_total": n_clusters,
-        "eff_clusters": eff_clusters,
-        "hypothesis": "H8a (descriptive, directional): positive gap expected",
-    }])
+
+    def _row(row_kind: str, statistic: str, point_est: float,
+             draw_set: np.ndarray, hypothesis: str, selection: str) -> dict[str, Any]:
+        finite = draw_set[np.isfinite(draw_set)]
+        return {
+            "row_kind": row_kind,
+            "group": "low_minus_high",
+            "statistic": statistic,
+            "point": point_est,
+            "ci_lo": float(np.percentile(finite, 2.5)) if len(finite) else np.nan,
+            "ci_hi": float(np.percentile(finite, 97.5)) if len(finite) else np.nan,
+            "boot_se": float(finite.std()) if len(finite) else np.nan,
+            "n_boot": int(len(finite)),
+            "n_counties_total": n_clusters,
+            "eff_clusters": eff_clusters,
+            "hypothesis": hypothesis,
+            "selection": selection,
+        }
+
+    return pd.DataFrame([
+        _row("low_minus_high_gap",
+             "extensive_share(low) - extensive_share(high)", point, draws,
+             "H8a (descriptive, directional): positive gap expected",
+             PREREGISTERED_SELECTION),
+        _row("low_minus_high_rate_gap",
+             "ext_rate(low) - ext_rate(high)", point_ext_rate, draws_ext_rate,
+             "H8a companion (descriptive, exploratory): positive gap expected",
+             POST_HOC_SELECTION),
+        _row("low_minus_high_rate_gap",
+             "cushion_rate(low) - cushion_rate(high)", point_cushion_rate,
+             draws_cushion_rate,
+             "H8a companion (descriptive, exploratory): no preregistered direction",
+             POST_HOC_SELECTION),
+    ])
 
 
 # =============================================================
@@ -2712,15 +2829,22 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
         decomp_tercile = decomposition_by_income_group(panel, income_groups, mask_cer)
         print()
         print(f"      {'group':<10}{'n_tracts':>10}{'total $B':>12}{'extensive $B':>14}"
-              f"{'ext share':>12}{'int share':>12}")
-        print(f"      {'-' * 70}")
+              f"{'ext share':>12}{'int share':>12}{'base $B':>12}"
+              f"{'ext rate':>11}{'cushion':>11}")
+        print(f"      {'-' * 104}")
         for _, r in decomp_tercile.iterrows():
             print(f"      {r['group']:<10}{int(r['n_tracts']):>10,}"
                   f"{r['total_coverage_change'] / b:>+12.2f}"
                   f"{r['extensive_component'] / b:>+14.2f}"
-                  f"{r['extensive_share']:>+12.1%}{r['intensive_share']:>+12.1%}")
+                  f"{r['extensive_share']:>+12.1%}{r['intensive_share']:>+12.1%}"
+                  f"{r['baseline_coverage'] / b:>12.2f}"
+                  f"{r['ext_rate']:>+11.4f}{r['cushion_rate']:>+11.4f}")
         print("      dollar components add up (low+medium+high+unknown = ALL); "
               "the SHARES are ratios and do not.")
+        print("      ext rate / cushion = the same two components over the group's "
+              "BASELINE coverage (W4, post hoc);")
+        print("        base $B is that denominator — a sum of positive terms, so it "
+              "cannot approach zero in a resample.")
         decomp_gap = decomposition_gap_bootstrap(panel, income_groups, mask_cer,
                                                  N_BOOT, RANDOM_SEED)
         g = decomp_gap.iloc[0]
@@ -2728,9 +2852,18 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
         print(f"      H8a headline: extensive_share(low) - extensive_share(high) "
               f"= {g['point']:+.4f}")
         print(f"        county-cluster bootstrap 95% CI [{g['ci_lo']:+.4f}, {g['ci_hi']:+.4f}]  "
-              f"(B={int(g['n_boot']):,}, clusters={int(g['eff_clusters']):,})")
+              f"(B={int(g['n_boot']):,}, clusters={int(g['eff_clusters']):,}, "
+              f"boot SE {g['boot_se']:.4f})")
         print( "        positive = the extensive margin carries MORE of the decline in "
                "low-income tracts (the H8a direction)")
+        print()
+        print("      W4 companions on the SAME county-block draws  "
+              "(post hoc; the preregistered line above stays the H8a statistic):")
+        for _, r in decomp_gap.iloc[1:].iterrows():
+            print(f"        {r['statistic']:<44} = {r['point']:+.4f}  "
+                  f"95% CI [{r['ci_lo']:+.4f}, {r['ci_hi']:+.4f}]  "
+                  f"boot SE {r['boot_se']:.4f}")
+        print(f"        selection: {POST_HOC_SELECTION}")
 
     # ---- Step 5.3: tract x zone panel + SFHA contrast (SQ4 H8c) ----
     _step("5.3", "Adjustment channel by flood zone  (SQ4 H8c input)",
