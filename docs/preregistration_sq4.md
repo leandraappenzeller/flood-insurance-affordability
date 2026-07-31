@@ -34,16 +34,21 @@ currently holds. Where a later section supersedes an earlier one, the later one 
 | 13 | H7a premium basis | `median_premium` on **both** sides (G1) | §4 | — |
 | 14 | τ* sensitivity rows | 0.62 % and 1.48 % | §4 | — |
 | 15 | H7b bin edges | 0–10 / 10–25 / 25–50 / > 50 percent | §5 | — |
-| 16 | H7b bin reference quantity | **OPEN — one author sentence needed; see §5** | §5 | — |
+| 16 | H7b bin reference quantity | income space: 100·(median_hh_income − Y\*)/Y\*, among median-unburdened tracts | **A1** | §5 "OPEN — one author sentence needed" |
 | 17 | H8a protocol status | tercile splits known; decomposition shares not | §6 | — |
 | 18 | H8a intensive-cushion question | exploratory, outcome reported either way | §6 | — |
 | 19 | Reading rule | no final estimate read before this file is committed | §3 | — |
 | 20 | H6 premium measure | `median_premium` primary, `mean_premium` sensitivity | §2 | — |
 | 21 | H8b CDI direction | **not** preregistered | §2 | — |
 | 22 | H9 tract measures | two, reported separately | §2 | — |
+| 23 | H9 discount-depth metric | policy-weighted mean `crsClassCode` among participants (class ≤ 9); lower = deeper | **A2** | §7 "not yet fixed … depth measure is blocked" |
+| 24 | H6 mechanism reading expectations | recorded before any estimate; expectations, not verdicts | **A3** | — |
+| 25 | H8b interaction reading expectation | recorded before any estimate; expectation, not a verdict | **A4** | — |
 
-**One item is open (#16).** Everything else below is fixed. The open item does not
-touch H7a, the only confirmatory test.
+**Nothing is open.** Item 16 was decided on 2026-07-31 in **A1**, and the depth
+metric §7 left unfixed was decided the same day in **A2**; both entries are
+appended below and supersede the earlier wording, which is left as written.
+Neither decision touches H7a, the only confirmatory test.
 
 ## Purpose
 
@@ -289,3 +294,63 @@ percentage mapping — and which mapping vintage, given that Risk Rating 2.0 cha
 how CRS discounts apply — is an open author decision. H9's depth measure is
 blocked until it is fixed; H9's participation measure (share with class ≤ 9) is
 not.
+
+---
+
+# Appends — 2026-07-31
+
+| | |
+|---|---|
+| Written | 2026-07-31 |
+| Git commit at time of writing | `43b253284986877560264a5b7fac9226c2150ea7` (`43b2532`, branch `h3-threshold-leveljump`) |
+| Working tree at time of writing | clean at that commit; this file is the only change |
+| Status | **Written BEFORE any SQ4 estimate is read.** A1 and A2 decide the two items §5 and §7 left open; A3 and A4 record reading expectations in advance of the estimates they concern. §5 and §7 are left exactly as written — the index table above says what now holds. |
+
+## A1 — H7b distance-bin reference quantity
+
+H7b distance-bin reference quantity (decided 2026-07-31, resolves index row
+16 and the §5 block): distance = 100 · (median_hh_income − Y*)/Y*, with
+median_hh_income from B19013 (the FIAR_median denominator) and
+Y* = median_premium/τ* as defined for H7a. Computed among median-unburdened
+tracts, where it is nonnegative by construction; the preregistered edges
+0–10/10–25/25–50/>50% apply to this quantity. The FIAR-space transformation
+100·(τ*−FIAR_median)/τ* is monotone-equivalent but bins differently; it is
+not used.
+
+## A2 — H9 depth metric
+
+H9 depth metric (decided 2026-07-31, resolves the §7 block on depth;
+participation is unchanged): discount depth = policy-weighted mean
+crsClassCode among participating policies (crsClassCode ≤ 9) per tract;
+lower class = deeper discount, stated at every table. crsClassCode is the
+credit used to rate the individual policy, so policy-level exceptions
+(rate-cap interaction, floodplain-management violations, GFIP/provisionally
+rated policies, Emergency Program communities — FEMA CRS Discount FAQ,
+Sept 2024, Q3/Q6) are reflected in the field to the extent FEMA encodes them;
+how exceptions are encoded (class 10 vs NULL) is not documented and is stated
+as a limitation. Translation to percentages appears in text only, as nominal
+upper bounds: under RR2.0 the schedule is uniform across zones at up to 5
+percentage points per class (FEMA FAQ Sept 2024, Q4). The metric stays in
+class units; a mapped percentage column may later be added as a named
+sensitivity.
+
+## A3 — H6 mechanism block, reading expectations
+
+H6 mechanism block, reading expectations (recorded 2026-07-31, before any
+estimate is read): expectations, not verdicts — H6 remains descriptive, and
+non-occurrence is itself a reportable finding. Specification 2 (adding
+sfha_share, prefirm_share, NRI FLOOD_EALT): the poverty gradient on log
+premium is expected to attenuate toward zero if the raw gradient mainly
+reflects risk sorting; a persistent negative coefficient indicates a
+within-risk pricing gradient. Specification 3 (adding log total coverage per
+policy): further attenuation toward zero is expected if the remaining
+gradient reflects coverage volume rather than price.
+
+## A4 — H8b interaction, reading expectation
+
+H8b interaction, reading expectation (recorded 2026-07-31, before any
+estimate is read): expectation, not a verdict — H8b remains descriptive and
+ecological. The free_clear_share association with CER is expected to be
+strongest within high-sfha_share tracts, where the mandatory-purchase
+requirement separates constrained (mortgaged) from unconstrained
+(free-and-clear) owners; a flat interaction is itself a reportable finding.

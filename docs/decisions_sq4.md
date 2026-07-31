@@ -178,3 +178,23 @@ two real names, `ratedFloodZone` and `floodZoneCurrent`, and its figures for bot
 agree with the re-measurement above. The Phase-3b brief's figure of "≈16 %" for
 `floodZoneCurrent` NULLs does not reproduce; the measured values are those in the
 table.
+
+---
+
+## D4, D5 + reading expectations — pointers to the preregistration appends (2026-07-31)
+
+Four decisions of 2026-07-31 are recorded in full in `docs/preregistration_sq4.md`
+under "Appends — 2026-07-31", because they are preregistration items: two close
+what that file left open, two record expectations before the estimates they
+concern. Pointers only here; the appended text is the record.
+
+| Ref | Decision | Recorded in |
+|---|---|---|
+| **D4** | H7b distance is measured in INCOME space: 100·(median_hh_income − Y\*)/Y\*, among median-unburdened tracts. Resolves index row 16 / §5. The FIAR-space transformation is monotone-equivalent but bins differently and is not used. | `preregistration_sq4.md` **A1** |
+| **D5** | H9 discount depth = policy-weighted mean `crsClassCode` among participants (class ≤ 9); lower class = deeper discount. Resolves the §7 depth block. Percentage translation is text-only, as nominal upper bounds. | `preregistration_sq4.md` **A2** |
+| — | H6 mechanism reading expectations for specifications 2 and 3 — expectations, not verdicts; non-occurrence is itself reportable. | `preregistration_sq4.md` **A3** |
+| — | H8b interaction reading expectation — the free_clear_share/CER association is expected strongest within high-`sfha_share` tracts; a flat interaction is itself reportable. | `preregistration_sq4.md` **A4** |
+
+Recorded before any SQ4 estimate is read. D5 supersedes nothing in D-M1: that
+entry fixed the participation split (NULL and class 10 = no discount), and A2
+adds only the depth metric it deliberately left open.
