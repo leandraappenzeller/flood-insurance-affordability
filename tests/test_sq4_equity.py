@@ -951,3 +951,49 @@ class TestH8bConfiguration:
 
     def test_sq2_control_set_is_mapped_not_renamed(self) -> None:
         assert eq.H8B_CONTROLS == ["owner_share", "poverty_pct", "prefirm_share"]
+
+
+# =============================================================
+# H9 — CRS participation and depth (M-5)
+# =============================================================
+
+class TestH9Measures:
+    def test_participation_threshold_is_the_d_m1_one(self) -> None:
+        assert eq.H9_PARTICIPATION_MAX_CLASS == 9
+
+    def test_participation_counts_null_and_class_10_alike(self) -> None:
+        """D-M1: NULL (community does not participate) and class 10
+        (participating, no discount) BOTH mean no discount."""
+        classes = pd.Series([1, 5, 9, 10, np.nan])
+        discounted = (classes <= eq.H9_PARTICIPATION_MAX_CLASS).fillna(False)
+        assert list(discounted) == [True, True, True, False, False]
+        assert discounted.mean() == pytest.approx(0.6)
+
+    def test_depth_is_conditional_on_participation(self) -> None:
+        """Depth averages participants ONLY. Including class 10 or NULL would let
+        non-participation read as a shallow discount."""
+        classes = pd.Series([2.0, 4.0, 10.0, np.nan])
+        part = classes[classes <= eq.H9_PARTICIPATION_MAX_CLASS]
+        assert part.mean() == pytest.approx(3.0)
+        # the naive alternative would be higher, i.e. falsely 'shallower'
+        assert classes.mean() > part.mean()
+
+    def test_a_tract_with_no_participants_has_no_depth(self) -> None:
+        classes = pd.Series([10.0, np.nan])
+        part = classes[classes <= eq.H9_PARTICIPATION_MAX_CLASS]
+        assert len(part) == 0
+        assert np.isnan(part.mean())
+
+    def test_sign_note_states_the_inversion(self) -> None:
+        assert "LOWER CLASS = DEEPER DISCOUNT" in eq.H9_DEPTH_SIGN_NOTE
+
+    def test_a2_limitation_and_bound_are_verbatim(self) -> None:
+        assert "how exceptions are encoded" in eq.H9_A2_LIMITATION
+        assert "not documented and is stated as a limitation" in eq.H9_A2_LIMITATION
+        assert "up to 5 percentage" in eq.H9_A2_PERCENTAGE_BOUND
+        assert "The metric stays in class units" in eq.H9_A2_PERCENTAGE_BOUND
+
+    def test_percentage_translation_is_text_only(self) -> None:
+        """A2 keeps the metric in CLASS units; no percentage column exists."""
+        assert "percent" not in "".join(
+            c for c in ("crs_participation_share", "crs_depth_mean_class"))

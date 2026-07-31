@@ -2326,6 +2326,170 @@ def print_h8_section(h8a: dict, h8b: dict, h8c: dict) -> None:
 
 
 # ===========================================================================
+# SECTION H9 — CRS participation and discount depth  (M-5, descriptive)
+# ===========================================================================
+# Two tract measures, reported SEPARATELY because they answer different
+# questions and D-M1/A2 define them differently:
+#
+#   participation  share of the tract's policies rated in a CRS-discounted
+#                  community. Per D-M1: crsClassCode <= 9 is discounted; NULL
+#                  (the community does not participate) and class 10
+#                  (participating, no discount) BOTH count as no discount.
+#   depth          per append A2: policy-weighted MEAN crsClassCode among
+#                  participating policies only. LOWER CLASS = DEEPER DISCOUNT,
+#                  so the sign reads backwards from every other measure in this
+#                  stage and is stated on every table.
+#
+# Depth is conditional on participation, so a tract with no participants has no
+# depth — NaN, not zero. Averaging them together would let non-participation
+# masquerade as a shallow discount.
+
+H9_PARTICIPATION_MAX_CLASS: int = 9      # D-M1: <= 9 is discounted
+
+H9_DEPTH_SIGN_NOTE: str = (
+    "LOWER CLASS = DEEPER DISCOUNT. crsClassCode runs 1 (deepest) to 10 (none), "
+    "so a NEGATIVE gradient on depth means better-off tracts hold policies in "
+    "BETTER-rated communities."
+)
+
+# Verbatim from docs/preregistration_sq4.md, append A2.
+H9_A2_LIMITATION: str = (
+    "crsClassCode is the credit used to rate the individual policy, so "
+    "policy-level exceptions (rate-cap interaction, floodplain-management "
+    "violations, GFIP/provisionally rated policies, Emergency Program "
+    "communities - FEMA CRS Discount FAQ, Sept 2024, Q3/Q6) are reflected in "
+    "the field to the extent FEMA encodes them; how exceptions are encoded "
+    "(class 10 vs NULL) is not documented and is stated as a limitation."
+)
+H9_A2_PERCENTAGE_BOUND: str = (
+    "Translation to percentages appears in text only, as nominal upper bounds: "
+    "under RR2.0 the schedule is uniform across zones at up to 5 percentage "
+    "points per class (FEMA FAQ Sept 2024, Q4). The metric stays in class units."
+)
+
+
+def compute_h9_tract_measures() -> pd.DataFrame:
+    """Participation share and discount depth per tract, policy-weighted.
+
+    Read from nfip_sfh_analysis.parquet — the NFIP source this stage already
+    uses — under 10_SQ2_threshold's in-force predicate, so H9's policy universe
+    is the project's single "in force in year Y" definition rather than a fourth
+    private one. STOPS if crsClassCode is absent rather than reaching elsewhere.
+    """
+    nfip = os.path.join(PROC_DIR, "nfip_sfh_analysis.parquet")
+    con = duckdb.connect()
+    have = {r[0] for r in con.execute(
+        f"DESCRIBE SELECT * FROM read_parquet('{nfip.replace(chr(92), '/')}')"
+    ).fetchall()}
+    if "crsClassCode" not in have:
+        con.close()
+        raise AssertionError(
+            "crsClassCode is absent from nfip_sfh_analysis.parquet. H9 STOPS "
+            "here by design: the field is carried from the 00 extract through "
+            "03's SELECT *, so its absence is an upstream change that must be "
+            "understood, not worked around by reading another file.")
+    thr = core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_for_sq4")
+    where = thr._in_force_sql(YEAR)
+    q = f"""
+    SELECT censusTract AS fips,
+           COUNT(*) AS n_policies_crs,
+           -- D-M1: NULL and class 10 alike are 'no discount'.
+           AVG(CASE WHEN crsClassCode <= {H9_PARTICIPATION_MAX_CLASS}
+                    THEN 1.0 ELSE 0.0 END) AS crs_participation_share,
+           -- A2: mean class among PARTICIPANTS only; NULL where none.
+           AVG(CASE WHEN crsClassCode <= {H9_PARTICIPATION_MAX_CLASS}
+                    THEN CAST(crsClassCode AS DOUBLE) END) AS crs_depth_mean_class,
+           SUM(CASE WHEN crsClassCode <= {H9_PARTICIPATION_MAX_CLASS}
+                    THEN 1 ELSE 0 END) AS n_participating
+    FROM read_parquet('{nfip.replace(chr(92), '/')}')
+    WHERE {where}
+    GROUP BY censusTract
+    ORDER BY censusTract
+    """
+    df = con.execute(q).df()
+    con.close()
+    df["fips"] = df["fips"].astype(str).str.split(".").str[0].str.zfill(11)
+    return df
+
+
+def compute_h9(du: pd.DataFrame) -> dict:
+    """H9: income/poverty gradient on participation and on depth, plus terciles."""
+    crs = compute_h9_tract_measures()
+    base = du[["fips", "poverty_pct", "income_group", "state_fips"]
+              + _CONTROL_COLS].copy()
+    df = crs.merge(base, on="fips", how="inner")
+
+    rows = []
+    for outcome, label in (("crs_participation_share",
+                            "share of policies in a CRS-discounted community"),
+                           ("crs_depth_mean_class",
+                            "mean CRS class among participants (lower = deeper)")):
+        sub = df.dropna(subset=[outcome, "poverty_pct"] + _CONTROL_COLS)
+        sub = sub.reset_index(drop=True)
+        if len(sub) == 0:
+            continue
+        sd = pd.get_dummies(sub["state_fips"], prefix="state", drop_first=True)
+        X, names = _design(sub, ["poverty_pct"] + _CONTROL_COLS, sd)
+        county = sub["fips"].str[:5].to_numpy()
+        fit = ols(sub[outcome].to_numpy(float), X, names, cluster=county)
+        r = fit.iloc[names.index("poverty_pct")]
+        rows.append({
+            "measure": outcome, "measure_label": label,
+            "poverty_coef_per_pp": float(r["coef"]),
+            "poverty_coef_per_10pp": float(r["coef"]) * 10.0,
+            "se_cluster": float(r["se"]), "t_cluster": float(r["t"]),
+            "p_cluster": float(r["p"]), "stars": _stars(float(r["p"])),
+            "n": int(fit.attrs["n"]), "n_counties": int(pd.unique(county).size),
+            "r2": float(fit.attrs["r2"]),
+            "sign_note": H9_DEPTH_SIGN_NOTE if outcome == "crs_depth_mean_class"
+                         else "higher = more policies discounted",
+        })
+
+    terc = []
+    for g in ("low", "medium", "high"):
+        sub = df[df["income_group"] == g]
+        if not len(sub):
+            continue
+        w = sub["n_policies_crs"].to_numpy(float)
+        part = sub["crs_participation_share"].to_numpy(float)
+        dep = sub["crs_depth_mean_class"].to_numpy(float)
+        ok = np.isfinite(dep)
+        terc.append({
+            "income_group": g, "n_tracts": int(len(sub)),
+            "policies": float(w.sum()),
+            "participation_share_policy_weighted":
+                float((part * w).sum() / w.sum()) if w.sum() else float("nan"),
+            "depth_mean_class_policy_weighted":
+                float((dep[ok] * w[ok]).sum() / w[ok].sum()) if ok.any() else float("nan"),
+            "n_tracts_without_participants": int((~ok).sum()),
+            "sign_note": H9_DEPTH_SIGN_NOTE,
+        })
+    return {"gradient": pd.DataFrame(rows), "tercile": pd.DataFrame(terc),
+            "n_tracts": int(len(df))}
+
+
+def print_h9_section(res: dict) -> None:
+    """H9 section header, the sign note and the A2 sentences."""
+    print()
+    print("=" * 78)
+    print("  H9 — CRS PARTICIPATION AND DISCOUNT DEPTH  (descriptive)")
+    print("=" * 78)
+    print(f"  {res['n_tracts']:,} tracts; both measures policy-weighted within tract.")
+    print("  participation (D-M1): crsClassCode <= 9 is discounted; NULL and "
+          "class 10 are not.")
+    print("  depth (append A2): mean crsClassCode among PARTICIPANTS only; a "
+          "tract with no")
+    print("    participants has no depth (NaN), never a zero.")
+    for line in _wrap(H9_DEPTH_SIGN_NOTE, 72):
+        print(f"  {line}")
+    print("  Limitation (A2):")
+    for line in _wrap(H9_A2_LIMITATION, 70):
+        print(f"    {line}")
+    for line in _wrap(H9_A2_PERCENTAGE_BOUND, 70):
+        print(f"    {line}")
+
+
+# ===========================================================================
 # SECTION 2 — EXTREME EQUITY CASES (compute)
 # ===========================================================================
 def load_poverty_universe() -> pd.DataFrame:
@@ -2943,7 +3107,8 @@ def save_primary_outputs(income_groups: pd.DataFrame, high_flood_gap: pd.DataFra
                          h7a: dict | None = None,
                          h7b: dict | None = None, h8a: dict | None = None,
                          h8b: dict | None = None,
-                         h8c: dict | None = None) -> dict[str, str]:
+                         h8c: dict | None = None,
+                         h9: dict | None = None) -> dict[str, str]:
     """Write the primary CSVs (output/tables/sq4/primary/) and the compatibility
     copies consumed by 13_figures.py.  Every file is derived from the canonical
     result objects — one source of truth per statistic.  Returns {label: path}."""
@@ -3052,6 +3217,14 @@ def save_primary_outputs(income_groups: pd.DataFrame, high_flood_gap: pd.DataFra
         _save(h8c["matrix"], f"04_h8c_choice_set_matrix_{YEAR}.csv",
               "H8c choice-set matrix (from the factory zone artefacts)")
 
+    # H9 (M-5). Participation and depth stay in separate frames — they have
+    # different populations and depth's sign runs the other way.
+    if h9 is not None:
+        _save(h9["gradient"], f"05_h9_crs_gradient_{YEAR}.csv",
+              "H9 poverty gradient on CRS participation and depth")
+        _save(h9["tercile"], f"05_h9_crs_terciles_{YEAR}.csv",
+              "H9 CRS participation / depth by income tercile")
+
     # Compatibility copies at the legacy paths consumed by 13_figures.py
     # (identical content, derived from the same canonical objects).
     compat = {
@@ -3125,6 +3298,7 @@ def main(mode: str = REPORT_MODE, allow_dirty: bool = False,
     h8a = compute_h8a_report()
     h8b = compute_h8b(du)
     h8c = compute_h8c()
+    h9 = compute_h9(du)
 
     # ---- report ------------------------------------------------------------
     print_report_header()
@@ -3135,12 +3309,13 @@ def main(mode: str = REPORT_MODE, allow_dirty: bool = False,
     print_h7a_section(h7a)
     print_h7b_section(h7b)
     print_h8_section(h8a, h8b, h8c)
+    print_h9_section(h9)
     print_final_summary(income_groups, high_flood_gap, models, count_res, extreme)
 
     # ---- save --------------------------------------------------------------
     paths = save_primary_outputs(income_groups, high_flood_gap, models, count_res,
                                  extreme, log_path, h6=h6, h7a=h7a, h7b=h7b,
-                                 h8a=h8a, h8b=h8b, h8c=h8c)
+                                 h8a=h8a, h8b=h8b, h8c=h8c, h9=h9)
     print_robustness_reference()
     print_output_manifest(paths)
 
