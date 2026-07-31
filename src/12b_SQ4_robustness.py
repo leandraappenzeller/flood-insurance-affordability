@@ -143,6 +143,23 @@ MIN_POV_UNIVERSE  = _EQ.MIN_POV_UNIVERSE
 INCOME_GROUPS     = _EQ.INCOME_GROUPS
 PRIMARY_OLS_METRICS = _EQ.PRIMARY_OLS_METRICS
 
+# RUN MODE (smoke/final) — the layout is 12's, imported rather than re-derived, so
+# the two stages can never disagree about where a smoke run lands. This module has
+# no REPORT_MODE, so `run_mode` here has no competing `mode` to be confused with;
+# the name is kept identical to 12's for symmetry.
+resolve_run_paths = _EQ.resolve_run_paths
+apply_smoke_mask  = _EQ.apply_smoke_mask
+_VALID_RUN_MODES  = _EQ._VALID_RUN_MODES
+SMOKE_SUBDIR      = _EQ.SMOKE_SUBDIR
+
+# READ-side directory for 12's primary tables, which this battery both DECLARES as
+# inputs and reads to check its numbers against. Bound to the FINAL layout and never
+# rebound: a smoke run redirects only what it WRITES, and reads exactly what a final
+# run reads. Without this, TAB_DIR — which serves both roles here — would send a
+# smoke run looking for its inputs inside the smoke tree, so the staleness guard
+# would be checking provisional copies of the very tables it exists to police.
+PRIM_READ_DIR: str = os.path.join(_EQ.resolve_run_paths("final", BASE_DIR)["prim_dir"])
+
 log = logging.getLogger("sq4.robustness")
 
 
@@ -722,7 +739,7 @@ def run_count_model_robustness() -> dict[str, pd.DataFrame]:
     fit_ols = _EQ.fit_policy_count_ols(cs, spec, sd)
     ef_ols = _EQ.compute_group_specific_flood_effects(fit_ols)
     joint_ols = _EQ.compute_interaction_test(fit_ols)
-    prim_path = os.path.join(TAB_DIR, "sq4", "primary",
+    prim_path = os.path.join(PRIM_READ_DIR,
                              f"01_policy_count_income_effects_{YEAR}.csv")
     if os.path.exists(prim_path):
         prim = pd.read_csv(prim_path).set_index("income_group")
@@ -830,8 +847,20 @@ def run_count_model_robustness() -> dict[str, pd.DataFrame]:
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
-def main(allow_dirty: bool = False, force: bool = False) -> None:
+def main(allow_dirty: bool = False, force: bool = False,
+         run_mode: str = "final") -> None:
     _started = time.time()
+
+    # Rebind every write-side global before any file is opened. NOTE these were
+    # bound from 12's module globals at IMPORT time, so rebinding 12's copies in
+    # its own main() would not reach them — this module resolves its own.
+    global ROB_DIR, TAB_DIR, LOG_DIR, PROC_DIR
+    _paths = resolve_run_paths(run_mode)
+    ROB_DIR, TAB_DIR = _paths["rob_dir"], _paths["tab_dir"]
+    LOG_DIR, PROC_DIR = _paths["log_dir"], _paths["proc_out_dir"]
+    if run_mode == "smoke":
+        print(f"  *** SMOKE RUN: every write under {SMOKE_SUBDIR}/, "
+              f"NOT VALID FOR INFERENCE. ***")
 
     # Artefacts that correspond to no commit cannot support a reproducibility
     # claim; an input superseded by something it was derived from produces
@@ -845,7 +874,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                                               "12b_SQ4_robustness.py")
     _upstream = _EQ.stage_inputs(BASE_DIR)
     _derived_from = tuple(i.path for i in _upstream)
-    _primary_dir = os.path.join(TAB_DIR, "sq4", "primary")
+    _primary_dir = PRIM_READ_DIR
     _inputs = _upstream + [
         core_io.StageInput(
             path=os.path.join(_primary_dir, f"{stem}_{YEAR}.csv"),
@@ -886,7 +915,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # Cross-check against the primary run's saved estimates (if present): the
     # baseline coefficients and cluster SEs recomputed here must match
     # 01_primary_poverty_models_2024.csv to numerical precision.
-    prim_path = os.path.join(TAB_DIR, "sq4", "primary",
+    prim_path = os.path.join(PRIM_READ_DIR,
                              f"01_primary_poverty_models_{YEAR}.csv")
     if os.path.exists(prim_path):
         # The primary CSV carries the FIVE primary outcomes since the count-model
@@ -1015,16 +1044,25 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             "role": "SQ4 robustness",
             "states_hypothesis_verdict": False,
             "declared_inputs": _declared,
-            "config": {"year": YEAR, "primary_script": "12_SQ4_equity.py"},
+            "config": {"year": YEAR, "primary_script": "12_SQ4_equity.py",
+                       "run_mode": run_mode},
         },
     )
     _manifest_rel = core_io.write_manifest(
-        os.path.join(BASE_DIR, OUT_MANIFEST), _manifest, BASE_DIR)
+        _paths["robustness_manifest"], _manifest, BASE_DIR)
     print(f"  {_manifest_rel}")
 
 
 if __name__ == "__main__":
     _parser = argparse.ArgumentParser(description="SQ4 robustness and diagnostics.")
+    # PROJECT CONVENTION: --mode is the RUN mode (the 10er family's smoke/final).
+    # Report verbosity is a separate concept (REPORT_MODE in 12; --report-mode if
+    # ever exposed) and is never merged into this flag.
+    _parser.add_argument("--mode", choices=list(_VALID_RUN_MODES), default="final",
+                         help="run mode. 'smoke' mirrors every write under "
+                              "data/processed/smoke/; it is a wiring check and is "
+                              "NOT valid for inference. 'final' (default) writes "
+                              "the citable paths.")
     _parser.add_argument("--allow-dirty", action="store_true",
                          help="run even though the git working tree is dirty. Outputs from "
                               "such a run correspond to no commit and must not be cited as "
@@ -1038,4 +1076,4 @@ if __name__ == "__main__":
     # No console tee: this stage already routes its full detail to
     # output/logs/sq4_equity_robustness_{YEAR}.log through _setup_logging(), at a
     # fixed path, in write mode. A second tee would duplicate every line.
-    main(allow_dirty=_args.allow_dirty, force=_args.force)
+    main(allow_dirty=_args.allow_dirty, force=_args.force, run_mode=_args.mode)

@@ -174,6 +174,109 @@ ALLOW_DIRTY: bool = False
 FORCE_STALE: bool = False
 
 
+# =============================================================
+# RUN MODE — smoke vs final  (author decisions D1c / D2a / D3b, 2026-07-31)
+# =============================================================
+# TWO DIFFERENT THINGS IN THIS PROJECT ARE CALLED A "MODE". They are not merged:
+#
+#   RUN mode      --mode {smoke,final}   is this block. It decides WHERE the run
+#                                        writes and whether confirmatory values
+#                                        are masked. Convention of the 10er
+#                                        family (10_SQ2_threshold, 10b, 11).
+#   REPORT mode   REPORT_MODE / `mode`   is console verbosity, summary|full|debug,
+#                                        threaded through ~15 print functions and
+#                                        main()'s first parameter. Untouched here.
+#
+# The run mode is called `run_mode` everywhere in the code for exactly that
+# reason; `mode` continues to mean report verbosity.
+#
+# WHY SMOKE IS NOT "FEWER DRAWS" HERE. 10_SQ2_threshold's smoke mode cuts a
+# bootstrap draw count. This stage has no bootstrap: its inference is analytic
+# (cluster-robust sandwich, _cov_sandwich), so there is no precision dial to
+# turn. Smoke therefore means two things and only two:
+#
+#   1. TOTAL PATH SEPARATION (D3b). Every write — primary tables, compat copies,
+#      the manifest and the log — is mirrored under data/processed/smoke/ at its
+#      own project-relative path. data/* is gitignored, so a smoke run can never
+#      move a tracked file; that is the mechanical property the wiring check
+#      asserts, and it is why the smoke root sits under data/ rather than beside
+#      the final outputs under output/.
+#   2. MASKING (D1c). Confirmatory quantities are replaced by NaN and flagged,
+#      because a smoke run computes them at FULL precision — the numbers are
+#      real, only the paths are provisional. Wired here, first used by H7a.
+#
+# INPUT paths are never redirected: a smoke run reads exactly what a final run
+# reads. Only the write side moves.
+_VALID_RUN_MODES: tuple[str, ...] = ("smoke", "final")
+
+# Mirrored beneath this, project-relative: data/processed/smoke/output/tables/...
+SMOKE_SUBDIR: str = os.path.join("data", "processed", "smoke")
+
+# The column/field name stamped on any artefact whose confirmatory values were
+# masked, so a reader of the artefact ALONE cannot mistake it for a result.
+SMOKE_MASK_FLAG: str = "smoke_masked"
+
+
+def resolve_run_paths(run_mode: str, base_dir: str = BASE_DIR) -> dict[str, str]:
+    """Every directory and manifest path the SQ4 stages WRITE, for *run_mode*.
+
+    One definition for both stages: 12b imports this rather than deriving its own
+    smoke layout, so the two can never disagree about where a smoke run lands.
+
+    final -> exactly today's paths, byte for byte.
+    smoke -> the same project-relative paths mirrored under SMOKE_SUBDIR.
+    """
+    if run_mode not in _VALID_RUN_MODES:
+        raise ValueError(f"run_mode must be one of {_VALID_RUN_MODES}, got {run_mode!r}.")
+    final = {
+        "prim_dir": os.path.join(base_dir, "output", "tables", "sq4", "primary"),
+        "rob_dir": os.path.join(base_dir, "output", "tables", "sq4", "robustness"),
+        "tab_dir": os.path.join(base_dir, "output", "tables"),
+        "log_dir": os.path.join(base_dir, "output", "logs"),
+        # The data/processed WRITE target (12b's diagnostics parquets). The
+        # read-side PROC_DIR is deliberately NOT part of this mapping.
+        "proc_out_dir": os.path.join(base_dir, "data", "processed"),
+        "equity_manifest": os.path.join(base_dir, "output", "tables", "sq4",
+                                        "sq4_equity_manifest.json"),
+        "robustness_manifest": os.path.join(base_dir, "output", "tables", "sq4",
+                                            "sq4_robustness_manifest.json"),
+    }
+    if run_mode == "final":
+        return final
+    root = os.path.join(base_dir, SMOKE_SUBDIR)
+    return {key: os.path.join(root, os.path.relpath(path, base_dir))
+            for key, path in final.items()}
+
+
+def apply_smoke_mask(obj, columns, run_mode: str):
+    """Mask confirmatory values in smoke; identity in final (D1c).
+
+    *obj* is a DataFrame or a plain dict. Every name in *columns* that is present
+    becomes NaN, and the object gains SMOKE_MASK_FLAG so the masking is visible in
+    the artefact itself rather than only in the console that produced it.
+
+    The point is not that smoke numbers are imprecise — with analytic SEs they are
+    exactly the final numbers. The point is that a confirmatory result must be read
+    once, by the author, from a final run; a masked smoke artefact cannot be
+    mistaken for that reading, and cannot leak it through a console transcript.
+    """
+    if run_mode not in _VALID_RUN_MODES:
+        raise ValueError(f"run_mode must be one of {_VALID_RUN_MODES}, got {run_mode!r}.")
+    if isinstance(obj, pd.DataFrame):
+        out = obj.copy()
+        for col in columns:
+            if col in out.columns:
+                out[col] = np.nan if run_mode == "smoke" else out[col]
+        out[SMOKE_MASK_FLAG] = (run_mode == "smoke")
+        return out
+    out = dict(obj)
+    for col in columns:
+        if col in out:
+            out[col] = float("nan") if run_mode == "smoke" else out[col]
+    out[SMOKE_MASK_FLAG] = (run_mode == "smoke")
+    return out
+
+
 def stage_inputs(base_dir: str) -> list:
     """Every file this stage declares it reads, the script that produces it, and
     the files it is derived FROM (which the staleness guard compares against).
@@ -1974,10 +2077,24 @@ def save_primary_outputs(income_groups: pd.DataFrame, high_flood_gap: pd.DataFra
 # Main
 # ---------------------------------------------------------------------------
 def main(mode: str = REPORT_MODE, allow_dirty: bool = False,
-         force: bool = False) -> None:
+         force: bool = False, run_mode: str = "final") -> None:
+    """*mode* is REPORT verbosity (summary/full/debug); *run_mode* is the RUN mode
+    (smoke/final). See the RUN MODE block near the top for why they stay separate."""
     if mode not in _VALID_MODES:
         raise ValueError(f"REPORT_MODE must be one of {_VALID_MODES}, got {mode!r}.")
     _started = time.time()
+
+    # Rebind the write-side globals BEFORE anything opens a file. Rebinding rather
+    # than threading a paths dict through save_primary_outputs/_setup_logging keeps
+    # this module's existing call sites untouched, which is what makes "final mode
+    # is byte-path-identical to today" checkable by reading resolve_run_paths alone.
+    global PRIM_DIR, TAB_DIR, LOG_DIR
+    _paths = resolve_run_paths(run_mode)
+    PRIM_DIR, TAB_DIR, LOG_DIR = _paths["prim_dir"], _paths["tab_dir"], _paths["log_dir"]
+    if run_mode == "smoke":
+        print(f"  *** SMOKE RUN: every write under "
+              f"{core_io.project_relative(os.path.join(BASE_DIR, SMOKE_SUBDIR), BASE_DIR)}/, "
+              f"confirmatory values masked. NOT VALID FOR INFERENCE. ***")
 
     # Artefacts that correspond to no commit cannot support a reproducibility
     # claim; an input superseded by something it was derived from produces
@@ -2038,16 +2155,25 @@ def main(mode: str = REPORT_MODE, allow_dirty: bool = False,
         extra={
             "role": "SQ4 primary equity analysis",
             "declared_inputs": _declared,
-            "config": {"year": YEAR, "report_mode": mode},
+            "config": {"year": YEAR, "report_mode": mode, "run_mode": run_mode},
         },
     )
     _manifest_rel = core_io.write_manifest(
-        os.path.join(BASE_DIR, OUT_MANIFEST), _manifest, BASE_DIR)
+        _paths["equity_manifest"], _manifest, BASE_DIR)
     print(f"  {'provenance manifest':<44} {_manifest_rel}")
 
 
 if __name__ == "__main__":
     _parser = argparse.ArgumentParser(description="SQ4 equity analysis.")
+    # PROJECT CONVENTION: --mode is the RUN mode (the 10er family's smoke/final);
+    # report verbosity is REPORT_MODE and would be --report-mode if ever exposed
+    # here (the 09er family's summary/full/debug). Two different concepts, never
+    # merged — see the RUN MODE block near the top of this file.
+    _parser.add_argument("--mode", choices=list(_VALID_RUN_MODES), default="final",
+                         help="run mode. 'smoke' mirrors every write under "
+                              "data/processed/smoke/ and masks confirmatory values; "
+                              "it is a wiring check and is NOT valid for inference. "
+                              "'final' (default) writes the citable paths.")
     _parser.add_argument("--allow-dirty", action="store_true",
                          help="run even though the git working tree is dirty. Outputs from "
                               "such a run correspond to no commit and must not be cited as "
@@ -2061,4 +2187,4 @@ if __name__ == "__main__":
     # No console tee: this stage already routes its full detail to
     # output/logs/sq4_equity_{YEAR}.log through _setup_logging(), at a fixed
     # path, in write mode. A second tee would duplicate every line.
-    main(allow_dirty=_args.allow_dirty, force=_args.force)
+    main(allow_dirty=_args.allow_dirty, force=_args.force, run_mode=_args.mode)
