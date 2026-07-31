@@ -185,28 +185,10 @@ def _retire(entries: tuple[LedgerEntry, ...], on: str,
 # ===============================================================
 # RETIREMENT — spent entries, kept for the record
 # ===============================================================
-# Empty because this ledger has not yet licensed anything: it is created with
-# the baseline it describes, so no transition has happened for it to record.
-# Entries arrive here — never by deletion — once the SQ2 chain has been re-run
-# and the baseline re-frozen from that run.
-RETIRED: tuple[LedgerEntry, ...] = ()
-
-
-# ---------------------------------------------------------------
-# ACTIVE
-# ---------------------------------------------------------------
-# Each commit appends its own entries. An entry is a licence to change the named
-# columns of the named artefact — never a blanket exemption for the file.
-#
-# P2 (2026-07-30) — Step 5.2, the margin decomposition per income tercile.
-# The change is ADDITIVE: it writes one new CSV and touches no existing artefact's
-# contents. The ALL row of the new file is produced by the SAME
-# margin_decomposition call Step 5 already makes, so the headline decomposition in
-# dyn_distribution_tract_national.csv cannot move — that is asserted directly by
-# tests/test_dynamic_indicators.py::TestDecompositionByIncomeGroup::
-# test_all_row_is_the_step5_decomposition_itself, and again here by the absence of
-# any entry licensing that file.
-LEDGER: tuple[LedgerEntry, ...] = (
+# All four Phase-3/3b entries: realised by the author's factory final
+# (commits 83b91b1 + d2303a9), frozen into the baseline re-captured on
+# 2026-07-31 at d2303a9. They license nothing anymore.
+RETIRED: tuple[LedgerEntry, ...] = _retire((
     LedgerEntry(
         artefact="data/processed/dyn_decomposition_tercile_national.csv",
         columns=("*",),
@@ -221,11 +203,6 @@ LEDGER: tuple[LedgerEntry, ...] = (
             "bootstrap 95% CI. New file; nothing existing is read differently or "
             "written differently to produce it."),
     ),
-    # --- P2 / W3 (2026-07-30): the flood-zone dimension, decision D-zone ---
-    # Also additive. aggregate_year gained a by_zone parameter that DEFAULTS TO
-    # FALSE, so every pre-existing call is byte-identical — asserted directly by
-    # tests/test_dynamic_indicators.py::TestZoneAggregates::
-    # test_by_zone_false_is_unchanged_by_the_new_parameter.
     LedgerEntry(
         artefact="data/processed/dyn_zone_contrast_national.csv",
         columns=("*",),
@@ -250,55 +227,44 @@ LEDGER: tuple[LedgerEntry, ...] = (
             "downstream reader applies the pipeline's floors rather than re-deriving "
             "them. New file; dyn_panel_tract itself is untouched."),
     ),
-)
+    LedgerEntry(
+        artefact="output/tables/sq2/sq2_indicators_manifest.json",
+        columns=("/outputs/*",),
+        change="added",
+        task="P2 / W1+W2+W3 (SQ4 H8a, H8c) — factory final, commits 83b91b1 + d2303a9",
+        reason=(
+            "the final run writes three more files — "
+            "dyn_decomposition_tercile_national.csv (W1/W2), "
+            "dyn_zone_contrast_national.csv and dyn_panel_tract_zone.parquet (W3) — "
+            "so the manifest's outputs list grows from 13 to 16 entries and every "
+            "index from the insertion point onward shifts. The subtree is licensed "
+            "as a whole for that reason; no other manifest key changes, and no "
+            "input digest changes, because the new outputs are derived from inputs "
+            "the run already read."),
+    ),
+), on="2026-07-31", reason=(
+    "spent: realised by the factory final and absorbed into the baseline "
+    "re-frozen on 2026-07-31 (author environment, commit d2303a9)"))
+
+
+# ---------------------------------------------------------------
+# ACTIVE
+# ---------------------------------------------------------------
+# Each commit appends its own entries. An entry is a licence to change the named
+# columns of the named artefact — never a blanket exemption for the file.
+# Empty: the Phase-3/3b entries were retired on 2026-07-31 with the baseline
+# re-freeze; nothing is currently declared to change.
+LEDGER: tuple[LedgerEntry, ...] = ()
 
 
 # ---------------------------------------------------------------
 # PENDING — declared here, moved into LEDGER by the AUTHOR's final run
 # ---------------------------------------------------------------
-# NOT in LEDGER, so it licenses nothing and is not liveness-checked. It is written
-# now, at the commit that causes it, rather than discovered as an undeclared
-# failure later.
-#
-# WHY IT CANNOT BE IN LEDGER YET. The entry below describes a change that has not
-# happened: this phase runs no pipeline, so sq2_indicators_manifest.json on disk is
-# still byte-identical to the baseline. `test_ledger_entries_are_live` exists
-# precisely to reject a declaration of a change that did not occur, so putting this
-# in LEDGER now would (correctly) fail the suite.
-#
-# WHY IT WILL BE NEEDED. `outputs` in the run manifest is built from the list of
-# files the run actually wrote, so adding outputs necessarily lengthens that list —
-# the same mechanism the SQ1 ledger documented under Task 2. The frozen manifest
-# carries 13 entries; the author's final run will write 16 (W1/W2 adds
-# dyn_decomposition_tercile_national.csv; W3 adds dyn_zone_contrast_national.csv
-# and dyn_panel_tract_zone.parquet).
-#
-# AUTHOR'S SEQUENCE after `python src/10_SQ2_indicators.py` (final):
-#   1. move PENDING_UNTIL_AUTHOR_FINAL_RUN's entry into LEDGER  -> suite green again
-#   2. add all THREE new artefacts to ARTEFACTS in tests/capture_sq2_baseline.py:
-#        ("data/processed/dyn_decomposition_tercile_national.csv", COPY)
-#        ("data/processed/dyn_zone_contrast_national.csv",         COPY)
-#        ("data/processed/dyn_panel_tract_zone.parquet",           HASH_SHAPE)
-#      (they are deliberately NOT there yet: verify_present() fails loudly on a
-#      file that does not exist, and test_baseline_covers_every_listed_artefact
-#      would fail on the mismatch). HASH_SHAPE for the parquet, matching how the
-#      other large panels are frozen.
-#   3. re-run the capture to re-freeze the baseline with every change absorbed
-#   4. retire ALL FOUR entries into RETIRED, dated — they are spent at that point
-PENDING_UNTIL_AUTHOR_FINAL_RUN: tuple[LedgerEntry, ...] = (
-    LedgerEntry(
-        artefact="output/tables/sq2/sq2_indicators_manifest.json",
-        columns=("/outputs/*",),
-        change="added",
-        task="P2 / W1 + W2 (SQ4 H8a)",
-        reason=(
-            "the run writes one more file — dyn_decomposition_tercile_national.csv — "
-            "so the manifest's outputs list gains an entry and every later index "
-            "shifts. The subtree is licensed as a whole for that reason; no other "
-            "manifest key changes, and no input digest changes, because the new "
-            "output is derived from inputs the run already read."),
-    ),
-)
+# Empty: the manifest entry declared here during Phase 3 was moved into LEDGER
+# on 2026-07-31, after the author's final run of 10_SQ2_indicators.py realised
+# the change. Its licence now lives in LEDGER; retirement follows with the
+# baseline re-freeze.
+PENDING_UNTIL_AUTHOR_FINAL_RUN: tuple[LedgerEntry, ...] = ()
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:

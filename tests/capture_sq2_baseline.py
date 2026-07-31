@@ -105,7 +105,10 @@ ARTEFACTS: tuple[tuple[str, str], ...] = (
     ("data/processed/threshold_h3_robustness.csv", COPY),
     ("data/processed/dyn_income_group_national.csv", COPY),
     ("data/processed/dyn_income_levels_national.csv", COPY),
+    ("data/processed/dyn_decomposition_tercile_national.csv", COPY),
+    ("data/processed/dyn_zone_contrast_national.csv", COPY),
     ("data/processed/dyn_panel_tract.parquet", HASH_SHAPE),
+    ("data/processed/dyn_panel_tract_zone.parquet", HASH_SHAPE),
     ("data/processed/fiar_tract_B19013_2023.parquet", HASH_SHAPE),
     ("data/processed/fiar_tract_B19013_2024.parquet", HASH_SHAPE),
 )
