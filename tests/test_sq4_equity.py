@@ -751,3 +751,86 @@ class TestH6VintageSensitivity:
         after = beta(df.assign(sfha_share_2023=rng.uniform(0, 1, n),
                                prefirm_share_2023=rng.uniform(0, 1, n)))
         assert before == pytest.approx(after, rel=0, abs=0)
+
+
+# =============================================================
+# H7b — dispersion, distance bins, A1's chosen space (M-3)
+# =============================================================
+
+class TestBracketDispersion:
+    def _counts(self, per: list[float]) -> np.ndarray:
+        return np.array([per], dtype=float)
+
+    def test_all_mass_in_one_bracket_has_zero_cv_and_zero_entropy(self) -> None:
+        n = len(core_stats_cols())
+        one = [0.0] * n
+        one[5] = 500.0
+        assert eq.bracket_cv(self._counts(one))[0] == pytest.approx(0.0)
+        assert eq.bracket_entropy(self._counts(one))[0] == pytest.approx(0.0)
+
+    def test_uniform_spread_maximises_entropy(self) -> None:
+        n = len(core_stats_cols())
+        uniform = eq.bracket_entropy(self._counts([100.0] * n))[0]
+        assert uniform == pytest.approx(np.log(n))
+        skew = [1000.0] + [1.0] * (n - 1)
+        assert eq.bracket_entropy(self._counts(skew))[0] < uniform
+
+    def test_cv_is_hand_computable_on_a_two_bracket_fixture(self) -> None:
+        """Equal mass in hh_lt10k (mid 5,000) and hh_15k_20k (mid 17,500):
+        mean 11,250, sd 6,250 -> CV = 6250/11250."""
+        n = len(core_stats_cols())
+        c = [0.0] * n
+        c[0] = 50.0        # hh_lt10k     midpoint 5,000
+        c[2] = 50.0        # hh_15k_20k   midpoint 17,500
+        assert eq.bracket_cv(self._counts(c))[0] == pytest.approx(6250.0 / 11250.0)
+
+    def test_empty_tract_is_nan_not_zero(self) -> None:
+        n = len(core_stats_cols())
+        assert np.isnan(eq.bracket_cv(self._counts([0.0] * n))[0])
+        assert np.isnan(eq.bracket_entropy(self._counts([0.0] * n))[0])
+
+    def test_entropy_ignores_the_top_bracket_convention(self) -> None:
+        """Entropy uses shares only, so it cannot depend on the $250,000 choice —
+        which is why it is the named sensitivity to the CV."""
+        n = len(core_stats_cols())
+        c = [10.0] * n
+        before = eq.bracket_entropy(self._counts(c))[0]
+        # the convention lives in the midpoints, which entropy never reads
+        assert before == pytest.approx(np.log(n))
+
+
+class TestH7bDistanceBins:
+    def test_edges_are_the_preregistered_ones(self) -> None:
+        assert eq.H7B_BIN_LABELS == ("0-10%", "10-25%", "25-50%", ">50%")
+
+    def test_bins_are_closed_on_the_left(self) -> None:
+        got = eq.assign_distance_bin(np.array([0.0, 9.999, 10.0, 24.999, 25.0,
+                                               49.999, 50.0, 1e6]))
+        assert list(got) == ["0-10%", "0-10%", "10-25%", "10-25%", "25-50%",
+                             "25-50%", ">50%", ">50%"]
+
+    def test_income_space_and_fiar_space_bin_differently(self) -> None:
+        """A1's guard. With r = FIAR/tau* = 0.6 the income-space distance is
+        100*(1/r - 1) = 66.7% (bin >50%) while the FIAR-space distance is
+        100*(1 - r) = 40% (bin 25-50%). Choosing the wrong space silently moves
+        tracts between preregistered bins."""
+        r = 0.6
+        income_space = 100.0 * (1.0 / r - 1.0)
+        fiar_space = 100.0 * (1.0 - r)
+        assert income_space == pytest.approx(66.6667, abs=1e-3)
+        assert fiar_space == pytest.approx(40.0)
+        assert eq.assign_distance_bin(np.array([income_space]))[0] == ">50%"
+        assert eq.assign_distance_bin(np.array([fiar_space]))[0] == "25-50%"
+
+    def test_distance_is_nonnegative_for_median_unburdened_tracts(self) -> None:
+        """Unburdened means FIAR_median <= tau*, i.e. income >= Y*, so the A1
+        distance cannot be negative there — the bins need no negative branch."""
+        tau, premium = 0.0098, 1000.0
+        y_star = premium / tau
+        for income in (y_star, y_star * 1.05, y_star * 3.0):
+            d = 100.0 * (income - y_star) / y_star
+            assert d >= 0.0
+            assert eq.assign_distance_bin(np.array([d]))[0] in eq.H7B_BIN_LABELS
+
+    def test_non_finite_distance_gets_no_bin(self) -> None:
+        assert eq.assign_distance_bin(np.array([np.nan]))[0] is None

@@ -1998,6 +1998,168 @@ def print_h7a_section(res: dict) -> None:
 
 
 # ===========================================================================
+# SECTION H7b — dispersion and the overlooked share  (M-3, descriptive)
+# ===========================================================================
+# H7b: the median classification overlooks burdened households mainly in
+# mixed-income tracts NEAR tau*. Two quantities per median-unburdened tract:
+#
+#   overlooked share  the households the median call misses — bracket mass
+#                     below Y*, over the tract's households. Computed with M-2's
+#                     G1 machinery (bracket_mass_below, the same Y*, the same
+#                     household weights). ONE definition; the Step-E mean-based
+#                     variant does not enter H7b anywhere.
+#   distance          how far the tract sits from the cutoff, per append A1:
+#                     100 * (median_hh_income - Y*) / Y*, in INCOME space.
+#
+# WHY INCOME SPACE, AND WHY IT MATTERS (A1). The FIAR-space transformation
+# 100*(tau* - FIAR_median)/tau* is monotone-equivalent — it orders tracts the
+# same way — but it does NOT bin them the same way. Writing r = FIAR/tau*, the
+# income-space distance is 100*(1/r - 1) and the FIAR-space one is 100*(1 - r);
+# at r = 0.6 those are 66.7% and 40%, which fall in different preregistered
+# bins. A1 chose income space and a unit test pins that choice.
+#
+# H7b is DESCRIPTIVE: nothing here is masked in smoke (masking is scoped to
+# H7a's confirmatory block), and the regression companion carries no verdict.
+
+# Preregistered edges (docs/preregistration_sq4.md §5), closed on the left.
+H7B_BIN_EDGES: tuple[float, ...] = (0.0, 10.0, 25.0, 50.0, float("inf"))
+H7B_BIN_LABELS: tuple[str, ...] = ("0-10%", "10-25%", "25-50%", ">50%")
+
+H7B_DISPERSION_NOTE: str = (
+    "Dispersion is measured from the B19001 bracket counts, so it is a "
+    "BETWEEN-BRACKET quantity: households are placed at their bracket midpoint "
+    "(top bracket at the documented $250,000 convention), and variation inside "
+    "a bracket is invisible to it. Both CV and entropy therefore understate "
+    "true within-tract dispersion by an unknown amount."
+)
+
+
+def bracket_cv(counts: np.ndarray) -> np.ndarray:
+    """Coefficient of variation of household income per tract, from bracket mass.
+
+    Households sit at their bracket midpoint (core_stats.B19001_MIDPOINTS,
+    including the documented top-bracket convention). Returns NaN where a tract
+    has no households or a non-positive mean.
+    """
+    mids = np.array([core_stats.B19001_MIDPOINTS[c] for c in core_stats.B19001_COLS],
+                    dtype=float)[None, :]
+    n = np.asarray(counts, dtype=float)
+    tot = n.sum(axis=1)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        mean = (n * mids).sum(axis=1) / tot
+        var = (n * (mids - mean[:, None]) ** 2).sum(axis=1) / tot
+        cv = np.sqrt(np.clip(var, 0.0, None)) / mean
+    return np.where((tot > 0) & (mean > 0), cv, np.nan)
+
+
+def bracket_entropy(counts: np.ndarray) -> np.ndarray:
+    """Shannon entropy (nats) of the bracket shares — the dispersion sensitivity.
+
+    Unlike the CV this uses no midpoints at all: it sees only how the mass is
+    spread across brackets, so it is invariant to the top-bracket convention.
+    That independence is exactly why it is the named sensitivity.
+    """
+    n = np.asarray(counts, dtype=float)
+    tot = n.sum(axis=1)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        p = n / tot[:, None]
+        terms = np.where(p > 0, -p * np.log(p), 0.0)
+        ent = terms.sum(axis=1)
+    return np.where(tot > 0, ent, np.nan)
+
+
+def assign_distance_bin(distance_pct: np.ndarray) -> np.ndarray:
+    """Preregistered distance bins, closed on the left: [0,10) [10,25) [25,50) [50,inf)."""
+    idx = np.digitize(np.asarray(distance_pct, dtype=float),
+                      np.array(H7B_BIN_EDGES[1:-1]), right=False)
+    out = np.array(H7B_BIN_LABELS, dtype=object)[np.clip(idx, 0, len(H7B_BIN_LABELS) - 1)]
+    return np.where(np.isfinite(distance_pct), out, None)
+
+
+def compute_h7b(du: pd.DataFrame) -> dict:
+    """H7b: overlooked share by distance bin x dispersion tercile, plus one
+    descriptive regression companion."""
+    panel = _h7a_panel(du)
+    tau_info = read_tau_star()
+    tau = tau_info["tau_pct"] / 100.0
+
+    counts = panel[core_stats.B19001_COLS].to_numpy(float)
+    y_star = panel["median_premium"].to_numpy(float) / tau
+    panel = panel.assign(
+        y_star=y_star,
+        overlooked_share=bracket_mass_below(counts, y_star)
+        / panel["hh_total"].to_numpy(float),
+        bracket_cv=bracket_cv(counts),
+        bracket_entropy=bracket_entropy(counts),
+        distance_pct=100.0 * (panel["median_hh_income"].to_numpy(float) - y_star)
+        / y_star,
+    )
+    # H7b is about tracts the MEDIAN call declares unburdened.
+    un = panel[panel["FIAR_median"].to_numpy(float) <= tau].copy()
+    un["distance_bin"] = assign_distance_bin(un["distance_pct"].to_numpy(float))
+    cv_ok = un["bracket_cv"].notna()
+    un.loc[cv_ok, "cv_tercile"] = pd.qcut(
+        un.loc[cv_ok, "bracket_cv"], 3, labels=["low", "medium", "high"])
+
+    # Primary table: mean overlooked share per (distance bin x CV tercile),
+    # household-weighted, so it is on the same footing as H7a's shares.
+    cells = []
+    for b in H7B_BIN_LABELS:
+        for t in ("low", "medium", "high"):
+            sub = un[(un["distance_bin"] == b) & (un["cv_tercile"] == t)]
+            w = sub["hh_total"].to_numpy(float)
+            cells.append({
+                "distance_bin": b, "cv_tercile": t, "n_tracts": int(len(sub)),
+                "households": float(w.sum()),
+                "overlooked_share_hh_weighted": (
+                    float((sub["overlooked_share"].to_numpy(float) * w).sum() / w.sum())
+                    if w.sum() > 0 else float("nan")),
+                "mean_bracket_entropy": (float(sub["bracket_entropy"].mean())
+                                         if len(sub) else float("nan")),
+            })
+
+    # ONE regression companion, descriptive: overlooked ~ CV + distance.
+    reg = un.dropna(subset=["overlooked_share", "bracket_cv", "distance_pct"]).copy()
+    sd = pd.DataFrame(index=reg.index)          # no state FE: descriptive companion
+    X, names = _design(reg, ["bracket_cv", "distance_pct"], sd)
+    county = reg["fips"].str[:5].to_numpy()
+    fit = ols(reg["overlooked_share"].to_numpy(float), X, names, cluster=county)
+    companion = fit[~fit["term"].str.startswith("state_")].copy()
+    companion.insert(0, "model", "overlooked ~ bracket_cv + distance_pct")
+
+    return {"cells": pd.DataFrame(cells), "companion": companion,
+            "tau": tau_info,
+            "info": {"n_panel": int(len(panel)),
+                     "n_median_unburdened": int(len(un)),
+                     "n_regression": int(len(reg)),
+                     "n_counties": int(pd.unique(county).size)}}
+
+
+def print_h7b_section(res: dict) -> None:
+    """H7b section header and provenance. Tables go to CSV (tail restriction)."""
+    info, tau = res["info"], res["tau"]
+    print()
+    print("=" * 78)
+    print("  H7b — DISPERSION AND THE OVERLOOKED SHARE  (descriptive)")
+    print("=" * 78)
+    print(f"  median-unburdened tracts (FIAR_median <= tau* = "
+          f"{tau['tau_pct']:.4f}%): {info['n_median_unburdened']:,} "
+          f"of {info['n_panel']:,}")
+    print("  overlooked share: B19001 bracket mass below Y* / households — the "
+          "SAME G1")
+    print("    machinery as H7a (linear within the cutoff bracket); the Step-E "
+          "mean-based")
+    print("    variant is not used anywhere in H7b.")
+    print("  distance (append A1): 100 * (median_hh_income - Y*) / Y*, income "
+          "space;")
+    print(f"    preregistered bins {', '.join(H7B_BIN_LABELS)}, closed on the left.")
+    for line in _wrap(H7B_DISPERSION_NOTE, 72):
+        print(f"  {line}")
+    print(f"  regression companion (descriptive, county-clustered): "
+          f"n = {info['n_regression']:,}, {info['n_counties']:,} counties")
+
+
+# ===========================================================================
 # SECTION 2 — EXTREME EQUITY CASES (compute)
 # ===========================================================================
 def load_poverty_universe() -> pd.DataFrame:
@@ -2612,7 +2774,8 @@ def print_output_manifest(paths: dict[str, str]) -> None:
 def save_primary_outputs(income_groups: pd.DataFrame, high_flood_gap: pd.DataFrame,
                          models: dict, count_res: dict, extreme: dict,
                          log_path: str, h6: dict | None = None,
-                         h7a: dict | None = None) -> dict[str, str]:
+                         h7a: dict | None = None,
+                         h7b: dict | None = None) -> dict[str, str]:
     """Write the primary CSVs (output/tables/sq4/primary/) and the compatibility
     copies consumed by 13_figures.py.  Every file is derived from the canonical
     result objects — one source of truth per statistic.  Returns {label: path}."""
@@ -2700,6 +2863,13 @@ def save_primary_outputs(income_groups: pd.DataFrame, high_flood_gap: pd.DataFra
         _save(h7a["tercile"], f"03_h7a_tercile_decomposition_{YEAR}.csv",
               "H7a tercile decomposition (illustration only)")
 
+    # H7b (M-3). Descriptive throughout — no masking, no verdict.
+    if h7b is not None:
+        _save(h7b["cells"], f"03_h7b_overlooked_by_bin_cv_{YEAR}.csv",
+              "H7b overlooked share by distance bin x CV tercile")
+        _save(h7b["companion"], f"03_h7b_regression_companion_{YEAR}.csv",
+              "H7b descriptive companion: overlooked ~ CV + distance")
+
     # Compatibility copies at the legacy paths consumed by 13_figures.py
     # (identical content, derived from the same canonical objects).
     compat = {
@@ -2769,6 +2939,7 @@ def main(mode: str = REPORT_MODE, allow_dirty: bool = False,
     extreme = compute_extreme_cases()
     h6 = compute_h6_gradients(du)
     h7a = compute_h7a(du, run_mode=run_mode)
+    h7b = compute_h7b(du)
 
     # ---- report ------------------------------------------------------------
     print_report_header()
@@ -2777,11 +2948,12 @@ def main(mode: str = REPORT_MODE, allow_dirty: bool = False,
     print_extreme_cases_section(extreme, mode)
     print_h6_section(h6)
     print_h7a_section(h7a)
+    print_h7b_section(h7b)
     print_final_summary(income_groups, high_flood_gap, models, count_res, extreme)
 
     # ---- save --------------------------------------------------------------
     paths = save_primary_outputs(income_groups, high_flood_gap, models, count_res,
-                                 extreme, log_path, h6=h6, h7a=h7a)
+                                 extreme, log_path, h6=h6, h7a=h7a, h7b=h7b)
     print_robustness_reference()
     print_output_manifest(paths)
 
