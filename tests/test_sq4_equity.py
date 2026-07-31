@@ -412,3 +412,109 @@ class TestRunModeCli:
         sig = inspect.signature(eq.main)
         assert sig.parameters["run_mode"].default == "final"
         assert sig.parameters["mode"].default == eq.REPORT_MODE
+
+
+# =============================================================
+# H6 — the identity decomposition (M-1)
+# =============================================================
+
+class TestH6Identity:
+    """beta_FIAR = beta_premium - beta_income, exactly.
+
+    Not a coincidence to be checked empirically but an algebraic consequence of
+    two facts: FIAR_median = median_premium / median_hh_income per tract, so
+    log FIAR = log premium - log income pointwise; and OLS is linear in the
+    outcome, so the same difference carries to the coefficients. If this ever
+    fails, the three regressions were not run on the same rows.
+    """
+
+    def _fixture(self, n: int = 400, seed: int = 11) -> pd.DataFrame:
+        rng = np.random.default_rng(seed)
+        premium = np.exp(rng.normal(6.5, 0.4, n))
+        income = np.exp(rng.normal(10.9, 0.35, n))
+        return pd.DataFrame({
+            "log_median_premium": np.log(premium),
+            "log_median_hh_income": np.log(income),
+            # formed as the ratio, exactly as the FIAR panel forms it
+            "log_fiar_median": np.log(premium / income),
+            "poverty_pct": rng.uniform(0, 45, n),
+            "owner_share": rng.uniform(0.2, 0.95, n),
+            "mortgage_share": rng.uniform(0.1, 0.9, n),
+            "log_pop": rng.normal(8.0, 0.5, n),
+            "fips": [f"{rng.integers(1, 56):02d}{rng.integers(1, 999):03d}"
+                     f"{i:06d}" for i in range(n)],
+        })
+
+    def _betas(self, df: pd.DataFrame, controls: list[str]) -> dict[str, float]:
+        cols = ["poverty_pct"] + controls
+        sd = pd.DataFrame(index=df.index)          # no state FE in the fixture
+        X, names = eq._design(df, cols, sd)
+        p = names.index("poverty_pct")
+        county = df["fips"].str[:5].to_numpy()
+        return {out: float(eq.ols(df[out].to_numpy(float), X, names,
+                                  cluster=county).iloc[p]["coef"])
+                for out in ("log_median_premium", "log_median_hh_income",
+                            "log_fiar_median")}
+
+    def test_identity_holds_without_controls(self) -> None:
+        b = self._betas(self._fixture(), [])
+        gap = abs(b["log_fiar_median"]
+                  - (b["log_median_premium"] - b["log_median_hh_income"]))
+        assert gap < 1e-10, f"identity gap {gap:.3e}"
+
+    def test_identity_holds_with_the_base_controls(self) -> None:
+        b = self._betas(self._fixture(), eq.H6_BASE_CONTROLS)
+        gap = abs(b["log_fiar_median"]
+                  - (b["log_median_premium"] - b["log_median_hh_income"]))
+        assert gap < 1e-10, f"identity gap {gap:.3e}"
+
+    def test_identity_is_not_vacuous(self) -> None:
+        """The premium and income gradients must actually differ, otherwise the
+        identity would hold trivially and prove nothing."""
+        b = self._betas(self._fixture(), eq.H6_BASE_CONTROLS)
+        assert abs(b["log_median_premium"] - b["log_median_hh_income"]) > 1e-6
+
+
+class TestH6Configuration:
+    """The spec ladder and the A3 text are part of the preregistered design."""
+
+    def test_three_specifications_in_the_preregistered_order(self) -> None:
+        ids = [s[0] for s in eq.H6_SPECS]
+        assert ids == ["1_raw", "2_risk", "3_coverage"]
+
+    def test_flood_eal_enters_only_at_the_risk_specification(self) -> None:
+        """H6 watches the gradient move as risk is added, so the flood term must
+        NOT sit in the raw spec even though it is a standing control elsewhere."""
+        raw = eq.H6_SPECS[0][2]
+        risk = eq.H6_SPECS[1][2]
+        assert "flood_eal" not in raw
+        assert "flood_eal" in risk
+        assert "flood_eal" in eq._CONTROL_COLS      # standing control elsewhere
+
+    def test_specs_are_nested(self) -> None:
+        for earlier, later in zip(eq.H6_SPECS, eq.H6_SPECS[1:]):
+            assert set(earlier[2]).issubset(set(later[2]))
+
+    def test_coverage_control_only_in_spec_three(self) -> None:
+        assert eq.H6_COVERAGE_CONTROL in eq.H6_SPECS[2][2]
+        assert eq.H6_COVERAGE_CONTROL not in eq.H6_SPECS[1][2]
+
+    def test_mean_premium_is_labelled_a_sensitivity(self) -> None:
+        roles = {name: role for _s, name, role, _l in eq.H6_OUTCOMES}
+        labels = {name: lbl for _s, name, _r, lbl in eq.H6_OUTCOMES}
+        assert roles["log_mean_premium"] == "sensitivity"
+        assert labels["log_mean_premium"] == "sensitivity: mean-premium numerator"
+        assert roles["log_median_premium"] == "primary"
+
+    def test_income_outcome_reads_the_fiar_panels_own_denominator(self) -> None:
+        src = {name: s for s, name, _r, _l in eq.H6_OUTCOMES}
+        assert src["log_median_hh_income"] == "fiar_median_hh_income"
+
+    def test_a3_expectations_are_present_verbatim(self) -> None:
+        joined = " ".join(eq.H6_A3_EXPECTATIONS)
+        assert "expected to attenuate toward zero if the raw gradient mainly " \
+               "reflects risk sorting" in joined
+        assert "non-occurrence is itself a reportable finding" in joined
+
+    def test_expected_panel_size_is_pinned(self) -> None:
+        assert eq.FIAR_PANEL_EXPECTED_N == 26_280

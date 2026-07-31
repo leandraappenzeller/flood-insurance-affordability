@@ -174,6 +174,19 @@ ALLOW_DIRTY: bool = False
 FORCE_STALE: bool = False
 
 
+# 08_NRI.py's prepared tract artefact — the project's single flood-risk
+# definition (FLOOD_EALT = CFLD + IFLD, tsunami excluded). Read instead of
+# re-deriving the sum from the raw NRI CSV; see load_sample().
+NRI_ARTEFACT: str = os.path.join(PROC_DIR, "nri_flood_index_tract.parquet")
+
+# The FIAR cross-section H6 runs on (NOT 12's full ACS universe).
+FIAR_PANEL: str = os.path.join(PROC_DIR, f"fiar_tract_B19013_{YEAR}.parquet")
+# Measured on this tree at commit 55e2633: 26,280 rows, all with non-null
+# FIAR_median. Asserted at runtime — a silent change of the H6 denominator is
+# exactly the kind of drift a hypothesis-bearing sample must not absorb.
+FIAR_PANEL_EXPECTED_N: int = 26_280
+
+
 # =============================================================
 # RUN MODE — smoke vs final  (author decisions D1c / D2a / D3b, 2026-07-31)
 # =============================================================
@@ -304,6 +317,16 @@ def stage_inputs(base_dir: str) -> list:
             path=os.path.join(raw, "NRI_Table_CensusTracts.csv"),
             produced_by=("a manual FEMA download — NRI_Table_CensusTracts.csv; "
                          "see 08_NRI.py for the source URL")),
+        # M-1: the flood-risk definition now comes from 08's artefact, and the
+        # H6 sample from the FIAR cross-section. Declared so the staleness guard
+        # catches an H6 run against a panel its upstream has since refreshed.
+        core_io.StageInput(
+            path=os.path.join(proc, "nri_flood_index_tract.parquet"),
+            produced_by="08_NRI.py",
+            depends_on=(os.path.join(raw, "NRI_Table_CensusTracts.csv"),)),
+        core_io.StageInput(
+            path=os.path.join(proc, f"fiar_tract_B19013_{YEAR}.parquet"),
+            produced_by="09_SQ1_national.py"),
     ]
 
 # "summary" | "full" | "debug"  (see module docstring)
@@ -595,13 +618,25 @@ def load_sample(include_zeros: bool = False) -> pd.DataFrame:
     # Base on ACS (all tracts) LEFT-joined to the NFIP panel, so tracts without
     # observed policies survive with zero metrics; the conditional sample is just
     # this filtered to any_nfip_policy.
+    #
+    # FLOOD EAL COMES FROM 08's ARTEFACT (M-1), not from a second derivation here.
+    # This module used to recompute COALESCE(CFLD_EALT,0)+COALESCE(IFLD_EALT,0)
+    # from the raw NRI CSV — a private copy of the project's flood-risk
+    # definition. 08_NRI.py owns that definition (CFLD+IFLD, tsunami excluded —
+    # docs/decisions_sq3.md, "One flood-risk definition") and publishes it as
+    # FLOOD_EALT. Reading the artefact means a change to the definition reaches
+    # this stage instead of silently diverging from SQ2/SQ3.
+    # POPULATION is still read from the raw CSV: 08's artefact does not carry it.
     where = "" if include_zeros else "AND COALESCE(p.n_policies_y1, 0) > 0"
     q = f"""
     WITH n AS (
         SELECT lpad(CAST(TRACTFIPS AS VARCHAR), 11, '0') AS fips,
-               POPULATION,
-               COALESCE(CFLD_EALT, 0) + COALESCE(IFLD_EALT, 0) AS flood_eal_raw
+               POPULATION
         FROM read_csv_auto('{nri}', SAMPLE_SIZE=-1)
+    ),
+    fl AS (
+        SELECT fips11 AS fips, FLOOD_EALT AS flood_eal_raw
+        FROM read_parquet('{NRI_ARTEFACT}')
     )
     SELECT
         a.fips11                                        AS fips,
@@ -618,10 +653,11 @@ def load_sample(include_zeros: bool = False) -> pd.DataFrame:
         a.owner_occupied, a.tenure_total,
         a.with_mortgage, a.owner_units_total,
         n.POPULATION            AS population,
-        n.flood_eal_raw         AS flood_eal_raw
+        fl.flood_eal_raw        AS flood_eal_raw
     FROM read_parquet('{acs}')       a
     LEFT JOIN read_parquet('{panel}') p ON p.fips11_2020 = a.fips11
     LEFT JOIN n                         ON n.fips        = a.fips11
+    LEFT JOIN fl                        ON fl.fips       = a.fips11
     WHERE a.poverty_total > 0 AND a.tenure_total > 0 AND a.owner_units_total > 0
       {where}
     ORDER BY a.fips11
@@ -1372,6 +1408,281 @@ def compute_primary_poverty_models(df: pd.DataFrame,
 
 
 # ===========================================================================
+# SECTION H6 — premium / income gradients on the FIAR panel  (M-1)
+# ===========================================================================
+# H6 (descriptive, directional): "Median premiums do not rise with tract-level
+# economic disadvantage; FIAR rises because incomes fall."
+#
+# The claim is a DECOMPOSITION, so the three primary outcomes are estimated on
+# ONE sample from ONE file, and the decomposition is then checkable rather than
+# asserted. Because FIAR_median = median_premium / median_hh_income inside
+# fiar_tract_B19013_{YEAR}.parquet, taking all three logs from that same file
+# makes log FIAR = log premium - log income an algebraic identity per tract;
+# OLS is linear, so beta_FIAR = beta_premium - beta_income EXACTLY, in every
+# specification. That identity is reported per specification as a wiring
+# diagnostic: a non-zero value means the join or the sample drifted between the
+# three regressions, not that the world is interesting.
+#
+# Reading expectations for the mechanism block are preregistered in
+# docs/preregistration_sq4.md, append A3, and are printed verbatim below.
+
+# (column in the FIAR panel, outcome name, role, table label)
+H6_OUTCOMES: list[tuple[str, str, str, str]] = [
+    ("median_premium",   "log_median_premium",   "primary",
+     "log median premium"),
+    # NOTE the source is the FIAR panel's OWN income column (renamed on load to
+    # keep it distinct from the ACS copy in du). Taking it from anywhere else
+    # would break the per-tract identity log FIAR = log premium - log income,
+    # because FIAR_median was formed from THIS denominator.
+    ("fiar_median_hh_income", "log_median_hh_income", "primary",
+     "log median household income"),
+    ("FIAR_median",      "log_fiar_median",      "primary",
+     "log FIAR (median)"),
+    ("mean_premium",     "log_mean_premium",     "sensitivity",
+     "sensitivity: mean-premium numerator"),
+]
+
+# Base controls for specification 1. NOTE flood_eal is deliberately NOT here:
+# in _CONTROL_COLS it is a standing control, but H6's whole point is to watch
+# the poverty gradient move as risk is added, so the flood term belongs to the
+# risk block introduced in specification 2.
+H6_BASE_CONTROLS: list[str] = ["owner_share", "mortgage_share", "log_pop"]
+H6_RISK_CONTROLS: list[str] = ["sfha_share", "prefirm_share", "flood_eal"]
+H6_COVERAGE_CONTROL: str = "log_cov_per_policy"
+
+H6_SPECS: list[tuple[str, str, list[str]]] = [
+    ("1_raw", "raw (poverty + base controls + state FE)", H6_BASE_CONTROLS),
+    ("2_risk", "+ risk: sfha_share, prefirm_share, NRI FLOOD_EALT",
+     H6_BASE_CONTROLS + H6_RISK_CONTROLS),
+    ("3_coverage", "+ log total (building + contents) coverage per policy",
+     H6_BASE_CONTROLS + H6_RISK_CONTROLS + [H6_COVERAGE_CONTROL]),
+]
+
+# Verbatim from docs/preregistration_sq4.md, append A3.
+H6_A3_EXPECTATIONS: tuple[str, ...] = (
+    "Specification 2 (adding sfha_share, prefirm_share, NRI FLOOD_EALT): the "
+    "poverty gradient on log premium is expected to attenuate toward zero if "
+    "the raw gradient mainly reflects risk sorting; a persistent negative "
+    "coefficient indicates a within-risk pricing gradient.",
+    "Specification 3 (adding log total coverage per policy): further "
+    "attenuation toward zero is expected if the remaining gradient reflects "
+    "coverage volume rather than price.",
+    "These are EXPECTATIONS, not verdicts — H6 remains descriptive, and "
+    "non-occurrence is itself a reportable finding.",
+)
+
+
+def nri_equivalence_max_diff() -> dict[str, float]:
+    """Old raw-CSV derivation vs 08's artefact, ON THE JOINED LIVE PANEL.
+
+    The two universes differ in SIZE — 08 filters territories and invalid tracts,
+    so its artefact carries ~84,093 tracts against ~85,154 raw rows — and the
+    difference is a filter, not a disagreement. Comparing on the raw universe
+    would therefore report a mismatch that does not exist. The assertion is made
+    where both are defined: the inner join.
+    """
+    con = duckdb.connect()
+    nri = os.path.join(RAW_DIR, "NRI_Table_CensusTracts.csv").replace("\\", "/")
+    art = NRI_ARTEFACT.replace("\\", "/")
+    row = con.execute(f"""
+        WITH old AS (
+            SELECT lpad(CAST(TRACTFIPS AS VARCHAR), 11, '0') AS fips,
+                   COALESCE(CFLD_EALT, 0) + COALESCE(IFLD_EALT, 0) AS v
+            FROM read_csv_auto('{nri}', SAMPLE_SIZE=-1)
+        ), new AS (
+            SELECT fips11 AS fips, FLOOD_EALT AS v FROM read_parquet('{art}')
+        )
+        SELECT COUNT(*) AS n_joined,
+               MAX(ABS(old.v - new.v)) AS max_abs_diff
+        FROM old JOIN new ON old.fips = new.fips
+    """).df()
+    con.close()
+    return {"n_joined": int(row["n_joined"].iloc[0]),
+            "max_abs_diff": float(row["max_abs_diff"].iloc[0])}
+
+
+def load_fiar_panel() -> pd.DataFrame:
+    """The H6 sample: the {YEAR} FIAR cross-section, one row per tract.
+
+    Hard-asserts the row count. The premise was measured on this exact tree, so a
+    difference means the upstream panel moved and every H6 number would be about
+    a different sample than the one the section header claims.
+    """
+    cols = ["fips11", "median_premium", "mean_premium", "FIAR_median",
+            "median_hh_income"]
+    df = pd.read_parquet(FIAR_PANEL, columns=cols).rename(
+        columns={"fips11": "fips", "median_hh_income": "fiar_median_hh_income"})
+    n_fiar = int(df["FIAR_median"].notna().sum())
+    if len(df) != FIAR_PANEL_EXPECTED_N or n_fiar != FIAR_PANEL_EXPECTED_N:
+        raise AssertionError(
+            f"{os.path.basename(FIAR_PANEL)} has {len(df):,} rows "
+            f"({n_fiar:,} with non-null FIAR_median); "
+            f"{FIAR_PANEL_EXPECTED_N:,} expected on this tree. The H6 sample "
+            f"changed upstream — STOP and re-establish the premise before "
+            f"reading any H6 estimate.")
+    return df
+
+
+def _h6_coverage_per_policy() -> pd.DataFrame:
+    """log total (building + contents) coverage per policy, from the SQ2 panel.
+
+    Read-only from dyn_panel_tract.parquet — never re-aggregated from the raw
+    extract, so the coverage convention is the panel's (cov_sum = building +
+    contents, the CDI convention). Tracts with no in-force policies in the
+    comparison year have no per-policy coverage and are simply absent, which is
+    why specification 3 reports its own n.
+    """
+    panel = os.path.join(PROC_DIR, "dyn_panel_tract.parquet")
+    df = pd.read_parquet(panel, columns=["fips11_2020", "cov_sum_y1",
+                                         "n_policies_y1"])
+    df = df[df["n_policies_y1"] > 0].copy()
+    df[H6_COVERAGE_CONTROL] = np.log(
+        df["cov_sum_y1"].astype(float) / df["n_policies_y1"].astype(float))
+    df = df[np.isfinite(df[H6_COVERAGE_CONTROL])]
+    return df.rename(columns={"fips11_2020": "fips"})[["fips", H6_COVERAGE_CONTROL]]
+
+
+def _h6_risk_controls() -> pd.DataFrame:
+    """sfha_share and prefirm_share per tract, for the {YEAR} in-force book.
+
+    IMPORTED, not re-implemented: 10_SQ2_threshold.aggregate_outcome_year owns
+    these two definitions (sfha_share uses ratedFloodZone LIKE 'A%' OR 'V%' —
+    decision D-zone, the project's single SFHA rule). Copying the SQL here would
+    have created a second definition of SFHA in a project that spent a whole
+    phase establishing there is exactly one.
+    """
+    thr = core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_for_sq4")
+    con = duckdb.connect()
+    nfip = os.path.join(PROC_DIR, "nfip_sfh_analysis.parquet")
+    agg = thr.aggregate_outcome_year(con, nfip, YEAR, include_controls=True)
+    con.close()
+    out = agg[["fips11", "sfha_share", "prefirm_share"]].copy()
+    out["fips11"] = out["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
+    return out.rename(columns={"fips11": "fips"})
+
+
+def build_h6_sample(du: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+    """The H6 estimation frame: FIAR panel x poverty/controls, plus the two
+    mechanism blocks. Returns (frame, info)."""
+    fiar = load_fiar_panel()
+    base = du[["fips", "poverty_pct", "state_fips"] + H6_BASE_CONTROLS
+              + ["flood_eal"]].copy()
+    df = fiar.merge(base, on="fips", how="inner")
+
+    # All three primary outcomes from the SAME file, so the identity holds.
+    for src, name, _role, _lbl in H6_OUTCOMES:
+        df[name] = np.log(df[src].astype(float))
+    df = df[np.isfinite(df[[n for _s, n, _r, _l in H6_OUTCOMES]]).all(axis=1)]
+
+    df = df.merge(_h6_risk_controls(), on="fips", how="left")
+    df = df.merge(_h6_coverage_per_policy(), on="fips", how="left")
+    info = {
+        "n_fiar_panel": len(fiar),
+        "n_after_join": len(df),
+        "n_with_risk": int(df["sfha_share"].notna().sum()),
+        "n_with_coverage": int(df[H6_COVERAGE_CONTROL].notna().sum()),
+    }
+    return df.reset_index(drop=True), info
+
+
+def compute_h6_gradients(du: pd.DataFrame) -> dict:
+    """H6: poverty gradient on log premium / log income / log FIAR, three specs.
+
+    Each (outcome, specification) is one row; every specification is estimated on
+    the tracts where ALL its covariates are observed, so its n is its own and is
+    reported. Inference is county-clustered, as everywhere else in this stage.
+    """
+    df, info = build_h6_sample(du)
+    rows, identity = [], []
+    for spec_id, spec_label, controls in H6_SPECS:
+        need = ["poverty_pct"] + controls
+        sub = df.dropna(subset=need).reset_index(drop=True)
+        if len(sub) == 0:
+            continue
+        sd = pd.get_dummies(sub["state_fips"], prefix="state", drop_first=True)
+        X, names = _design(sub, need, sd)
+        p_idx = names.index("poverty_pct")
+        county = sub["fips"].str[:5].to_numpy()
+        betas: dict[str, float] = {}
+        for _src, name, role, label in H6_OUTCOMES:
+            res = ols(sub[name].to_numpy(float), X, names, cluster=county)
+            r = res.iloc[p_idx]
+            betas[name] = float(r["coef"])
+            rows.append({
+                "spec": spec_id, "spec_label": spec_label,
+                "outcome": name, "outcome_label": label, "role": role,
+                "poverty_coef_per_pp": float(r["coef"]),
+                "poverty_coef_per_10pp": float(r["coef"]) * 10.0,
+                "se_cluster": float(r["se"]), "t_cluster": float(r["t"]),
+                "p_cluster": float(r["p"]), "stars": _stars(float(r["p"])),
+                "n": int(res.attrs["n"]), "n_counties": int(pd.unique(county).size),
+                "r2": float(res.attrs["r2"]),
+            })
+        identity.append({
+            "spec": spec_id,
+            "beta_premium": betas["log_median_premium"],
+            "beta_income": betas["log_median_hh_income"],
+            "beta_fiar": betas["log_fiar_median"],
+            "max_abs_identity_gap": abs(
+                betas["log_fiar_median"]
+                - (betas["log_median_premium"] - betas["log_median_hh_income"])),
+            "n": int(len(sub)),
+        })
+    return {"gradients": pd.DataFrame(rows),
+            "identity": pd.DataFrame(identity),
+            "info": info,
+            "nri_equivalence": nri_equivalence_max_diff()}
+
+
+def print_h6_section(res: dict) -> None:
+    """H6 section: sample provenance, the A3 expectations verbatim, and the two
+    wiring diagnostics. The estimate table itself goes to CSV."""
+    info, ident = res["info"], res["identity"]
+    print()
+    print("=" * 78)
+    print("  H6 — PREMIUM / INCOME GRADIENTS ON THE FIAR PANEL  (descriptive)")
+    print("=" * 78)
+    print(f"  sample: {os.path.basename(FIAR_PANEL)} — {info['n_fiar_panel']:,} tracts; "
+          f"{info['n_after_join']:,} after the poverty/controls join")
+    print(f"    with risk block observed     : {info['n_with_risk']:,}")
+    print(f"    with coverage-per-policy     : {info['n_with_coverage']:,}")
+    print("  outcomes: log median_premium, log median_hh_income, log FIAR_median "
+          "(primary);")
+    print("            log mean_premium (sensitivity: mean-premium numerator)")
+    print()
+    print("  Preregistered reading expectations (docs/preregistration_sq4.md, A3):")
+    for sentence in H6_A3_EXPECTATIONS:
+        for line in _wrap(sentence, 72):
+            print(f"    {line}")
+    print()
+    eq = res["nri_equivalence"]
+    print(f"  DIAGNOSTIC — NRI equivalence (08 artefact vs the retired raw-CSV "
+          f"derivation),")
+    print(f"    on the joined live panel: n = {eq['n_joined']:,}, "
+          f"max abs diff = {eq['max_abs_diff']:.10g}")
+    print(f"  DIAGNOSTIC — identity beta_FIAR = beta_premium - beta_income, "
+          f"per specification:")
+    for _, r in ident.iterrows():
+        print(f"    {r['spec']:<12} n={int(r['n']):>7,}  "
+              f"max |gap| = {r['max_abs_identity_gap']:.3e}")
+
+
+def _wrap(text: str, width: int) -> list[str]:
+    """Minimal greedy wrap — the module prints fixed-width report blocks and does
+    not otherwise depend on textwrap."""
+    words, lines, cur = text.split(), [], ""
+    for w in words:
+        if cur and len(cur) + 1 + len(w) > width:
+            lines.append(cur)
+            cur = w
+        else:
+            cur = f"{cur} {w}".strip()
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+# ===========================================================================
 # SECTION 2 — EXTREME EQUITY CASES (compute)
 # ===========================================================================
 def load_poverty_universe() -> pd.DataFrame:
@@ -1985,7 +2296,7 @@ def print_output_manifest(paths: dict[str, str]) -> None:
 # ---------------------------------------------------------------------------
 def save_primary_outputs(income_groups: pd.DataFrame, high_flood_gap: pd.DataFrame,
                          models: dict, count_res: dict, extreme: dict,
-                         log_path: str) -> dict[str, str]:
+                         log_path: str, h6: dict | None = None) -> dict[str, str]:
     """Write the primary CSVs (output/tables/sq4/primary/) and the compatibility
     copies consumed by 13_figures.py.  Every file is derived from the canonical
     result objects — one source of truth per statistic.  Returns {label: path}."""
@@ -2057,6 +2368,14 @@ def save_primary_outputs(income_groups: pd.DataFrame, high_flood_gap: pd.DataFra
             os.remove(lp)
             log.info("Removed superseded/orphaned file %s.", os.path.basename(lp))
 
+    # H6 (M-1): the gradient table and the identity diagnostic beside it, so a
+    # reader of the artefact can check the decomposition without re-running.
+    if h6 is not None:
+        _save(h6["gradients"], f"03_h6_premium_income_gradients_{YEAR}.csv",
+              "H6 poverty gradients (3 specs x 4 outcomes)")
+        _save(h6["identity"], f"03_h6_identity_diagnostic_{YEAR}.csv",
+              "H6 identity beta_FIAR = beta_premium - beta_income")
+
     # Compatibility copies at the legacy paths consumed by 13_figures.py
     # (identical content, derived from the same canonical objects).
     compat = {
@@ -2124,17 +2443,19 @@ def main(mode: str = REPORT_MODE, allow_dirty: bool = False,
     state_dummies = pd.get_dummies(df["state_fips"], prefix="state", drop_first=True)
     models = compute_primary_poverty_models(df, state_dummies)
     extreme = compute_extreme_cases()
+    h6 = compute_h6_gradients(du)
 
     # ---- report ------------------------------------------------------------
     print_report_header()
     print_income_difference_section(income_groups, high_flood_gap, models,
                                     count_res, universe_info, mode)
     print_extreme_cases_section(extreme, mode)
+    print_h6_section(h6)
     print_final_summary(income_groups, high_flood_gap, models, count_res, extreme)
 
     # ---- save --------------------------------------------------------------
     paths = save_primary_outputs(income_groups, high_flood_gap, models, count_res,
-                                 extreme, log_path)
+                                 extreme, log_path, h6=h6)
     print_robustness_reference()
     print_output_manifest(paths)
 
