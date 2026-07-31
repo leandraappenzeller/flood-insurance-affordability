@@ -553,6 +553,25 @@ def _cov_sandwich(X, resid, XtX_inv, kind, lev=None, cluster=None):
     return XtX_inv @ meat @ XtX_inv, n - k
 
 
+# expm1 overflows for arguments above ~709.78 (float64), which is what produced
+# the RuntimeWarning and an inf in pct_ci_hi whenever a cluster-robust interval
+# came back very wide. The bound below is that representability limit, NOT a
+# judgement about which effects are plausible: every value the transform could
+# previously represent is returned unchanged, so no finite number in any existing
+# artefact moves. Beyond it the percentage is NaN and pct_ci_one_sided marks the
+# row — the log-scale columns (delta_log1p, ci_lo_log1p, ci_hi_log1p) remain
+# complete, so the interval is still fully reported, just not in percent.
+EXPM1_LOG_LIMIT: float = 709.0
+
+
+def _pct_from_log(value: float) -> float:
+    """100 * (exp(value) - 1), or NaN where that is not representable."""
+    v = float(value)
+    if not np.isfinite(v) or v > EXPM1_LOG_LIMIT:
+        return float("nan")
+    return 100.0 * float(np.expm1(v))
+
+
 def _stars(p: float) -> str:
     return "***" if p < 0.01 else "**" if p < 0.05 else "*" if p < 0.10 else ""
 
@@ -1194,9 +1213,13 @@ def compute_income_effects(fit: dict, cs: pd.DataFrame) -> pd.DataFrame:
             "flood_eal_p25": p25, "flood_eal_p75": p75,
             "delta_log1p": s["estimate"], "se": s["se"],
             "ci_lo_log1p": s["ci_lo"], "ci_hi_log1p": s["ci_hi"], "p": s["p"],
-            "pct_diff_1plus": 100.0 * float(np.expm1(s["estimate"])),
-            "pct_ci_lo": 100.0 * float(np.expm1(s["ci_lo"])),
-            "pct_ci_hi": 100.0 * float(np.expm1(s["ci_hi"])),
+            "pct_diff_1plus": _pct_from_log(s["estimate"]),
+            "pct_ci_lo": _pct_from_log(s["ci_lo"]),
+            "pct_ci_hi": _pct_from_log(s["ci_hi"]),
+            # One-sided where the percentage transform is not representable: the
+            # log-scale interval above is always complete, so nothing is lost.
+            "pct_ci_one_sided": (not np.isfinite(_pct_from_log(s["ci_lo"]))
+                                 or not np.isfinite(_pct_from_log(s["ci_hi"]))),
             "n": fit["n"], "n_counties": fit["G"],
             "model_spec": f"{POLICY_COUNT_MODEL_LABEL}; controls={fit['spec']}; "
                           "county-clustered SE",

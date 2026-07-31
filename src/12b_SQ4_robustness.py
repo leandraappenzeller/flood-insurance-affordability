@@ -847,6 +847,79 @@ def run_count_model_robustness() -> dict[str, pd.DataFrame]:
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
+def run_new_primary_se_comparison(du: pd.DataFrame) -> pd.DataFrame:
+    """R16 — HC1 vs county-cluster SE for the M-1/M-4 primaries (H6 and H8b).
+
+    The SAME question R1 asks of the Section 1.4 outcomes, extended to the two
+    model families added in Phase 4, and nothing more: no new specification, no
+    new estimand, NO NEW INFERENCE FAMILY. Every row is a comparison of two
+    standard errors around a coefficient the primary stage already reports.
+
+    H7a is deliberately ABSENT. It is SQ4's only confirmatory test, its interval
+    is a one-sided cluster bootstrap rather than a sandwich SE, and a robustness
+    row quoting its quantities would both mean nothing here and route the
+    confirmatory numbers into a second console. Nothing in this battery touches
+    H7a, so no masking is required on this path.
+    """
+    rows: list[dict] = []
+
+    # --- H6: the three primary gradient outcomes, raw specification ---
+    h6, _info = _EQ.build_h6_sample(du)
+    cols = ["poverty_pct"] + _EQ.H6_BASE_CONTROLS
+    sub = h6.dropna(subset=cols).reset_index(drop=True)
+    if len(sub):
+        sd = pd.get_dummies(sub["state_fips"], prefix="state", drop_first=True)
+        X, names = _design(sub, cols, sd)
+        p_idx = names.index("poverty_pct")
+        county = sub["fips"].str[:5].to_numpy()
+        for _src, outcome, role, label in _EQ.H6_OUTCOMES:
+            y = sub[outcome].to_numpy(float)
+            h1 = _EQ.ols(y, X, names)
+            cl = _EQ.ols(y, X, names, cluster=county)
+            rows.append({
+                "family": "H6 (M-1)", "model": "poverty gradient, spec 1_raw",
+                "outcome": outcome, "label": label, "role": role,
+                "coef": float(h1.iloc[p_idx]["coef"]),
+                "se_hc1": float(h1.iloc[p_idx]["se"]),
+                "se_cluster_county": float(cl.iloc[p_idx]["se"]),
+                "n": int(h1.attrs["n"]), "n_counties": int(pd.unique(county).size),
+            })
+
+    # --- H8b: the interaction term of each outcome gradient ---
+    ind = _EQ._h8_tract_indicators()
+    base = du[["fips", "free_clear_share", "owner_share", "poverty_pct"]].copy()
+    h8 = ind.merge(base, on="fips", how="inner").merge(
+        _EQ._h6_risk_controls(), on="fips", how="left")
+    h8["fc_x_sfha"] = h8["free_clear_share"] * h8["sfha_share"]
+    reg_cols = ["free_clear_share", "sfha_share", "fc_x_sfha"] + _EQ.H8B_CONTROLS
+    for outcome, label in _EQ.H8B_OUTCOMES:
+        s2 = h8.dropna(subset=[outcome] + reg_cols)
+        s2 = s2[np.isfinite(s2[outcome])].reset_index(drop=True)
+        if not len(s2):
+            continue
+        sd = pd.get_dummies(s2["fips"].str[:2], prefix="state", drop_first=True)
+        X, names = _design(s2, reg_cols, sd)
+        i = names.index("fc_x_sfha")
+        county = s2["fips"].str[:5].to_numpy()
+        y = s2[outcome].to_numpy(float)
+        h1 = _EQ.ols(y, X, names)
+        cl = _EQ.ols(y, X, names, cluster=county)
+        rows.append({
+            "family": "H8b (M-4)", "model": "free_clear_share x sfha_share",
+            "outcome": outcome, "label": label, "role": "interaction term",
+            "coef": float(h1.iloc[i]["coef"]),
+            "se_hc1": float(h1.iloc[i]["se"]),
+            "se_cluster_county": float(cl.iloc[i]["se"]),
+            "n": int(h1.attrs["n"]), "n_counties": int(pd.unique(county).size),
+        })
+
+    out = pd.DataFrame(rows)
+    if len(out):
+        out["se_ratio_cluster_over_hc1"] = (out["se_cluster_county"]
+                                            / out["se_hc1"])
+    return out
+
+
 def main(allow_dirty: bool = False, force: bool = False,
          run_mode: str = "final") -> None:
     _started = time.time()
@@ -858,6 +931,12 @@ def main(allow_dirty: bool = False, force: bool = False,
     _paths = resolve_run_paths(run_mode)
     ROB_DIR, TAB_DIR = _paths["rob_dir"], _paths["tab_dir"]
     LOG_DIR, PROC_DIR = _paths["log_dir"], _paths["proc_out_dir"]
+    # Create EVERY write target. In final mode these all exist already, which is
+    # why their absence never surfaced until a smoke run pointed them at a fresh
+    # tree: this stage writes its diagnostics parquets straight into PROC_DIR and
+    # its compat copies into TAB_DIR, neither of which any other line creates.
+    for _d in (ROB_DIR, TAB_DIR, LOG_DIR, PROC_DIR):
+        os.makedirs(_d, exist_ok=True)
     if run_mode == "smoke":
         print(f"  *** SMOKE RUN: every write under {SMOKE_SUBDIR}/, "
               f"NOT VALID FOR INFERENCE. ***")
@@ -902,6 +981,19 @@ def main(allow_dirty: bool = False, force: bool = False,
 
     # R8 — assumption & relevance tests (incl. the HC1-vs-cluster comparison, R1)
     tests, vif = run_assumption_tests(df, state_dummies)
+
+    # R16 — the same SE comparison for the Phase-4 primaries (H6, H8b). No new
+    # inference family; H7a is not touched here (see the function docstring).
+    new_se = run_new_primary_se_comparison(du)
+    if len(new_se):
+        print()
+        print("R16 STANDARD-ERROR COMPARISON, Phase-4 primaries "
+              "(HC1 vs county-cluster):")
+        for _, r in new_se.iterrows():
+            print(f"  {r['family']:<10} {r['outcome']:<22} "
+                  f"se HC1 {r['se_hc1']:.5f} vs cluster "
+                  f"{r['se_cluster_county']:.5f}   "
+                  f"(ratio {r['se_ratio_cluster_over_hc1']:.2f})")
     se_cmp = tests[["metric", "label", "poverty_coef",
                     "se_hc1", "t_hc1", "p_hc1",
                     "se_cluster_county", "t_cluster", "p_cluster"]].copy()
@@ -970,6 +1062,7 @@ def main(allow_dirty: bool = False, force: bool = False,
 
     paths = [
         _rsave(se_cmp, f"r01_standard_error_comparison_{YEAR}.csv"),
+        _rsave(new_se, f"r16_new_primary_se_comparison_{YEAR}.csv"),
         _rsave(robustness[robustness["spec"].isin(["baseline", "county_fe"])],
                f"r02_county_fixed_effects_{YEAR}.csv"),
         _rsave(robustness[robustness["spec"].isin(["baseline", "pop_weighted"])],

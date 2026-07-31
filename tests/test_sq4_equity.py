@@ -997,3 +997,34 @@ class TestH9Measures:
         """A2 keeps the metric in CLASS units; no percentage column exists."""
         assert "percent" not in "".join(
             c for c in ("crs_participation_share", "crs_depth_mean_class"))
+
+
+# =============================================================
+# M-6 — expm1 overflow bound
+# =============================================================
+
+class TestExpm1Bound:
+    def test_representable_values_are_unchanged(self) -> None:
+        """No finite number in any existing artefact may move: below the bound the
+        transform is exactly what it was."""
+        for v in (-3.0, -0.5, 0.0, 0.25, 1.0, 5.0, 20.0, 700.0):
+            assert eq._pct_from_log(v) == pytest.approx(100.0 * np.expm1(v))
+
+    def test_overflowing_values_become_nan_not_inf(self) -> None:
+        for v in (710.0, 1e6, np.inf):
+            assert np.isnan(eq._pct_from_log(v))
+
+    def test_no_overflow_warning_is_raised(self) -> None:
+        import warnings
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            assert np.isnan(eq._pct_from_log(1e9))
+
+    def test_nan_in_gives_nan_out(self) -> None:
+        assert np.isnan(eq._pct_from_log(np.nan))
+
+    def test_the_bound_is_the_float64_limit_not_a_plausibility_judgement(self) -> None:
+        """709 is where expm1 overflows; the clip is about representability, so it
+        cannot be accused of trimming inconvenient intervals."""
+        assert eq.EXPM1_LOG_LIMIT == 709.0
+        assert np.isfinite(np.expm1(eq.EXPM1_LOG_LIMIT))
