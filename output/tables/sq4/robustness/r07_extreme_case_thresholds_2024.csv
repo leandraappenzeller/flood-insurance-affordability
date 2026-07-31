@@ -1,0 +1,5 @@
+min_poverty_total,n_qualifying_tracts,n_states,is_primary_floor
+0,1492,48,False
+250,1487,48,False
+500,1484,48,True
+1000,1460,48,False

@@ -1,0 +1,2 @@
+spec,metric,transform,poverty_coef,se,t,p,n,note
+extensive_lpm,any_nfip_policy,pp,-0.38221575884936954,0.03818352669086481,-10.0099648192217,3.061104602356629e-23,82386,"prob(any observed policy), pp per +1pp poverty"

@@ -1,0 +1,3 @@
+measure,measure_label,poverty_coef_per_pp,poverty_coef_per_10pp,se_cluster,t_cluster,p_cluster,stars,n,n_counties,r2,sign_note
+crs_participation_share,share of policies in a CRS-discounted community,-0.002644611911638526,-0.02644611911638526,0.0006551308970858956,-4.036768718132653,5.5588148579657845e-05,***,62727,2915,0.29636996405266414,higher = more policies discounted
+crs_depth_mean_class,mean CRS class among participants (lower = deeper),0.006245735251977802,0.06245735251977802,0.002709144460062437,2.3054271723235673,0.021384650323019304,**,27420,844,0.2284448945908406,"LOWER CLASS = DEEPER DISCOUNT. crsClassCode runs 1 (deepest) to 10 (none), so a NEGATIVE gradient on depth means better-off tracts hold policies in BETTER-rated communities."

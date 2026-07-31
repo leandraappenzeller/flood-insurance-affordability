@@ -1,0 +1,8 @@
+family,model,outcome,label,role,coef,se_hc1,se_cluster_county,n,n_counties,se_ratio_cluster_over_hc1
+H6 (M-1),"poverty gradient, spec 1_raw",log_median_premium,log median premium,primary,-0.0025222762824257394,0.0002866954389345396,0.0006550128251755878,24570,2001,2.284699148370983
+H6 (M-1),"poverty gradient, spec 1_raw",log_median_hh_income,log median household income,primary,-0.02477964754788342,0.00025484550831016654,0.0004335200135373027,24570,2001,1.701109101007484
+H6 (M-1),"poverty gradient, spec 1_raw",log_fiar_median,log FIAR (median),primary,0.022257371265422154,0.00038156331172128287,0.0007987626086878049,24570,2001,2.093394684841371
+H6 (M-1),"poverty gradient, spec 1_raw",log_mean_premium,sensitivity: mean-premium numerator,sensitivity,-0.0031119507281651693,0.00031361032100300155,0.0007232243865454656,24570,2001,2.306124314507314
+H8b (M-4),free_clear_share x sfha_share,CER,coverage erosion (extensive: policies exit),interaction term,0.09807622337722521,0.046888401456709625,0.07102285842833579,24181,1976,1.5147212577487557
+H8b (M-4),free_clear_share x sfha_share,CDI,coverage decline (intensive: cover thins),interaction term,-0.015996103721609645,0.005100492969378527,0.007409082201496428,23068,1920,1.4526208046904125
+H8b (M-4),free_clear_share x sfha_share,DII_combined,deductible increase (intensive: risk retained),interaction term,0.014483503420854249,0.0089469257375744,0.009968191514472105,23068,1920,1.1141471167698078

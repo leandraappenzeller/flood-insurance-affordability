@@ -1,0 +1,490 @@
+level,name,n_tracts
+state,CA,486
+state,AZ,81
+state,PA,79
+state,CT,77
+state,IL,77
+state,OH,53
+state,MO,52
+state,NY,48
+state,KY,40
+state,TX,35
+state,WA,30
+state,IN,29
+state,NJ,28
+state,MN,24
+state,NC,24
+state,MA,20
+state,NV,19
+state,AL,18
+state,AR,18
+state,MI,18
+state,NM,18
+state,KS,17
+state,CO,15
+state,OK,15
+state,WV,15
+state,SD,13
+state,TN,13
+state,OR,12
+state,WI,12
+state,IA,11
+state,MT,11
+state,GA,9
+state,HI,9
+state,NE,9
+state,VA,9
+state,SC,7
+state,DC,5
+state,DE,5
+state,RI,4
+state,FL,3
+state,MD,3
+state,MS,3
+state,ID,2
+state,LA,2
+state,ME,2
+state,UT,2
+state,NH,1
+state,WY,1
+county,"Los Angeles, CA",229
+county,"San Bernardino, CA",71
+county,"Cook, IL",51
+county,"Maricopa, AZ",50
+county,"Riverside, CA",48
+county,"Philadelphia, PA",30
+county,"Capitol, CT",23
+county,"Allegheny, PA",20
+county,"Pima, AZ",17
+county,"Jefferson, KY",17
+county,"St. Louis, MO",17
+county,"Erie, NY",17
+county,"San Diego, CA",16
+county,"Clark, NV",16
+county,"San Francisco, CA",15
+county,"Orange, CA",14
+county,"Naugatuck Valley, CT",14
+county,"Alameda, CA",13
+county,"Santa Clara, CA",11
+county,"Marion, IN",10
+county,"New York, NY",10
+county,"Bexar, TX",10
+county,"Fresno, CA",8
+county,"Imperial, CA",8
+county,"Tulare, CA",8
+county,"Greater Bridgeport, CT",8
+county,"South Central Connecticut, CT",8
+county,"Southeastern Connecticut, CT",8
+county,"Harris, TX",8
+county,"Honolulu, HI",7
+county,"Essex, NJ",7
+county,"Franklin, OH",7
+county,"Western Connecticut, CT",6
+county,"Sedgwick, KS",6
+county,"Essex, MA",6
+county,"Butler, OH",6
+county,"Cuyahoga, OH",6
+county,"Davidson, TN",6
+county,"Dallas, TX",6
+county,"Jefferson, AL",5
+county,"Ventura, CA",5
+county,"Northwest Hills, CT",5
+county,"District of Columbia, DC",5
+county,"Daviess, KY",5
+county,"Hampden, MA",5
+county,"Middlesex, MA",5
+county,"Taney, MO",5
+county,"Douglas, NE",5
+county,"Mercer, NJ",5
+county,"San Juan, NM",5
+county,"Montgomery, OH",5
+county,"Dauphin, PA",5
+county,"Minnehaha, SD",5
+county,"Benton, WA",5
+county,"Franklin, WA",5
+county,"Mohave, AZ",4
+county,"Contra Costa, CA",4
+county,"Mariposa, CA",4
+county,"Solano, CA",4
+county,"Sonoma, CA",4
+county,"New Castle, DE",4
+county,"Lake, IN",4
+county,"Vigo, IN",4
+county,"St. Louis, MN",4
+county,"Wilkes, NC",4
+county,"Hudson, NJ",4
+county,"Middlesex, NJ",4
+county,"Passaic, NJ",4
+county,"Oklahoma, OK",4
+county,"Lancaster, PA",4
+county,"Providence, RI",4
+county,"Danville, VA",4
+county,"Okanogan, WA",4
+county,"Carroll, AR",3
+county,"Scott, AR",3
+county,"Pinal, AZ",3
+county,"Stanislaus, CA",3
+county,"Denver, CO",3
+county,"Lower Connecticut River Valley, CT",3
+county,"Champaign, IL",3
+county,"Stephenson, IL",3
+county,"Winnebago, IL",3
+county,"Allen, IN",3
+county,"Berkshire, MA",3
+county,"Kent, MI",3
+county,"Hennepin, MN",3
+county,"Barry, MO",3
+county,"Cascade, MT",3
+county,"Forsyth, NC",3
+county,"Mecklenburg, NC",3
+county,"Washoe, NV",3
+county,"Monroe, NY",3
+county,"Hamilton, OH",3
+county,"Jefferson, OH",3
+county,"Tulsa, OK",3
+county,"Lane, OR",3
+county,"Umatilla, OR",3
+county,"Lehigh, PA",3
+county,"Richland, SC",3
+county,"Yakima, WA",3
+county,"Cabell, WV",3
+county,"Kanawha, WV",3
+county,"DeKalb, AL",2
+county,"Walker, AL",2
+county,"Pulaski, AR",2
+county,"Gila, AZ",2
+county,"Humboldt, CA",2
+county,"Kern, CA",2
+county,"Lassen, CA",2
+county,"Monterey, CA",2
+county,"San Joaquin, CA",2
+county,"Boulder, CO",2
+county,"Northeastern Connecticut, CT",2
+county,"DeKalb, GA",2
+county,"Hawaii, HI",2
+county,"Johnson, IA",2
+county,"Wapello, IA",2
+county,"DeKalb, IL",2
+county,"Wayne, IL",2
+county,"Wayne, IN",2
+county,"Cumberland, KY",2
+county,"Fayette, KY",2
+county,"Jackson, KY",2
+county,"Warren, KY",2
+county,"Wolfe, KY",2
+county,"Caddo, LA",2
+county,"Baltimore, MD",2
+county,"Macomb, MI",2
+county,"St. Clair, MI",2
+county,"Beltrami, MN",2
+county,"Itasca, MN",2
+county,"Howell, MO",2
+county,"Jackson, MO",2
+county,"Miller, MO",2
+county,"Wright, MO",2
+county,"Big Horn, MT",2
+county,"Rosebud, MT",2
+county,"Burke, NC",2
+county,"Cleveland, NC",2
+county,"Surry, NC",2
+county,"Warren, NJ",2
+county,"Grant, NM",2
+county,"McKinley, NM",2
+county,"Bronx, NY",2
+county,"Cayuga, NY",2
+county,"Onondaga, NY",2
+county,"Queens, NY",2
+county,"Westchester, NY",2
+county,"Allen, OH",2
+county,"Athens, OH",2
+county,"Belmont, OH",2
+county,"Mahoning, OH",2
+county,"Muskingum, OH",2
+county,"Scioto, OH",2
+county,"Stark, OH",2
+county,"McCurtain, OK",2
+county,"Lawrence, PA",2
+county,"Mercer, PA",2
+county,"Northampton, PA",2
+county,"Charles Mix, SD",2
+county,"Hamilton, TN",2
+county,"Shelby, TN",2
+county,"Pittsylvania, VA",2
+county,"Chelan, WA",2
+county,"Pierce, WA",2
+county,"Douglas, WI",2
+county,"Milwaukee, WI",2
+county,"Hancock, WV",2
+county,"Monongalia, WV",2
+county,"Ohio, WV",2
+county,"Blount, AL",1
+county,"Calhoun, AL",1
+county,"Chilton, AL",1
+county,"Clay, AL",1
+county,"Cullman, AL",1
+county,"Escambia, AL",1
+county,"Madison, AL",1
+county,"Montgomery, AL",1
+county,"Tuscaloosa, AL",1
+county,"Boone, AR",1
+county,"Cleburne, AR",1
+county,"Conway, AR",1
+county,"Howard, AR",1
+county,"Johnson, AR",1
+county,"Pike, AR",1
+county,"Polk, AR",1
+county,"Sebastian, AR",1
+county,"Sevier, AR",1
+county,"Stone, AR",1
+county,"Apache, AZ",1
+county,"Coconino, AZ",1
+county,"Graham, AZ",1
+county,"La Paz, AZ",1
+county,"Yuma, AZ",1
+county,"Butte, CA",1
+county,"Kings, CA",1
+county,"Lake, CA",1
+county,"Modoc, CA",1
+county,"Sacramento, CA",1
+county,"San Luis Obispo, CA",1
+county,"Santa Barbara, CA",1
+county,"Shasta, CA",1
+county,"Siskiyou, CA",1
+county,"Tuolumne, CA",1
+county,"Yolo, CA",1
+county,"Arapahoe, CO",1
+county,"Delta, CO",1
+county,"El Paso, CO",1
+county,"Jefferson, CO",1
+county,"Morgan, CO",1
+county,"Otero, CO",1
+county,"Prowers, CO",1
+county,"Saguache, CO",1
+county,"San Juan, CO",1
+county,"Yuma, CO",1
+county,"Kent, DE",1
+county,"Duval, FL",1
+county,"Hillsborough, FL",1
+county,"Miami-Dade, FL",1
+county,"Cherokee, GA",1
+county,"Clarke, GA",1
+county,"Cobb, GA",1
+county,"Fulton, GA",1
+county,"Gwinnett, GA",1
+county,"Macon, GA",1
+county,"Whitfield, GA",1
+county,"Crawford, IA",1
+county,"Dubuque, IA",1
+county,"Lee, IA",1
+county,"Marshall, IA",1
+county,"Muscatine, IA",1
+county,"Polk, IA",1
+county,"Scott, IA",1
+county,"Cassia, ID",1
+county,"Madison, ID",1
+county,"Clay, IL",1
+county,"Coles, IL",1
+county,"DuPage, IL",1
+county,"Edwards, IL",1
+county,"Kane, IL",1
+county,"Kankakee, IL",1
+county,"Lawrence, IL",1
+county,"Macoupin, IL",1
+county,"Madison, IL",1
+county,"Montgomery, IL",1
+county,"Pope, IL",1
+county,"Randolph, IL",1
+county,"Vermilion, IL",1
+county,"DeKalb, IN",1
+county,"Delaware, IN",1
+county,"Dubois, IN",1
+county,"Grant, IN",1
+county,"Posey, IN",1
+county,"Washington, IN",1
+county,"Atchison, KS",1
+county,"Brown, KS",1
+county,"Butler, KS",1
+county,"Chautauqua, KS",1
+county,"Cheyenne, KS",1
+county,"Crawford, KS",1
+county,"Edwards, KS",1
+county,"Geary, KS",1
+county,"Phillips, KS",1
+county,"Shawnee, KS",1
+county,"Wyandotte, KS",1
+county,"Boyd, KY",1
+county,"Breckinridge, KY",1
+county,"Clay, KY",1
+county,"Grayson, KY",1
+county,"Henderson, KY",1
+county,"Mason, KY",1
+county,"McCracken, KY",1
+county,"Muhlenberg, KY",1
+county,"Bristol, MA",1
+county,"Allegany, MD",1
+county,"Kennebec, ME",1
+county,"Penobscot, ME",1
+county,"Calhoun, MI",1
+county,"Cheboygan, MI",1
+county,"Genesee, MI",1
+county,"Gratiot, MI",1
+county,"Kalkaska, MI",1
+county,"Newaygo, MI",1
+county,"Oceana, MI",1
+county,"Ottawa, MI",1
+county,"Roscommon, MI",1
+county,"Sanilac, MI",1
+county,"Schoolcraft, MI",1
+county,"Becker, MN",1
+county,"Benton, MN",1
+county,"Carlton, MN",1
+county,"Chippewa, MN",1
+county,"Crow Wing, MN",1
+county,"Goodhue, MN",1
+county,"Hubbard, MN",1
+county,"Olmsted, MN",1
+county,"Polk, MN",1
+county,"Pope, MN",1
+county,"Redwood, MN",1
+county,"Stearns, MN",1
+county,"Winona, MN",1
+county,"Bates, MO",1
+county,"Boone, MO",1
+county,"Cape Girardeau, MO",1
+county,"Christian, MO",1
+county,"Clinton, MO",1
+county,"Dent, MO",1
+county,"Douglas, MO",1
+county,"Gentry, MO",1
+county,"Grundy, MO",1
+county,"Harrison, MO",1
+county,"Henry, MO",1
+county,"Jasper, MO",1
+county,"Marion, MO",1
+county,"Montgomery, MO",1
+county,"Ozark, MO",1
+county,"Polk, MO",1
+county,"Ripley, MO",1
+county,"St. Clair, MO",1
+county,"Vernon, MO",1
+county,"Amite, MS",1
+county,"Hinds, MS",1
+county,"Smith, MS",1
+county,"Carter, MT",1
+county,"Chouteau, MT",1
+county,"Glacier, MT",1
+county,"Lake, MT",1
+county,"Alexander, NC",1
+county,"Anson, NC",1
+county,"Buncombe, NC",1
+county,"Davidson, NC",1
+county,"Gaston, NC",1
+county,"Rockingham, NC",1
+county,"Wake, NC",1
+county,"Yadkin, NC",1
+county,"Cheyenne, NE",1
+county,"Madison, NE",1
+county,"Scotts Bluff, NE",1
+county,"Wayne, NE",1
+county,"Hillsborough, NH",1
+county,"Burlington, NJ",1
+county,"Union, NJ",1
+county,"Catron, NM",1
+county,"Chaves, NM",1
+county,"Doña Ana, NM",1
+county,"Eddy, NM",1
+county,"Guadalupe, NM",1
+county,"Lea, NM",1
+county,"Otero, NM",1
+county,"Quay, NM",1
+county,"Rio Arriba, NM",1
+county,"Cattaraugus, NY",1
+county,"Chautauqua, NY",1
+county,"Clinton, NY",1
+county,"Montgomery, NY",1
+county,"Niagara, NY",1
+county,"Rensselaer, NY",1
+county,"Schenectady, NY",1
+county,"Ulster, NY",1
+county,"Brown, OH",1
+county,"Clark, OH",1
+county,"Lawrence, OH",1
+county,"Portage, OH",1
+county,"Ross, OH",1
+county,"Sandusky, OH",1
+county,"Summit, OH",1
+county,"Trumbull, OH",1
+county,"Vinton, OH",1
+county,"Adair, OK",1
+county,"Beckham, OK",1
+county,"Delaware, OK",1
+county,"Garvin, OK",1
+county,"Haskell, OK",1
+county,"Latimer, OK",1
+county,"Benton, OR",1
+county,"Grant, OR",1
+county,"Jackson, OR",1
+county,"Josephine, OR",1
+county,"Klamath, OR",1
+county,"Multnomah, OR",1
+county,"Armstrong, PA",1
+county,"Beaver, PA",1
+county,"Berks, PA",1
+county,"Clearfield, PA",1
+county,"Delaware, PA",1
+county,"Fayette, PA",1
+county,"Franklin, PA",1
+county,"Montgomery, PA",1
+county,"Venango, PA",1
+county,"Washington, PA",1
+county,"Westmoreland, PA",1
+county,"Anderson, SC",1
+county,"Cherokee, SC",1
+county,"Newberry, SC",1
+county,"Spartanburg, SC",1
+county,"Beadle, SD",1
+county,"Brookings, SD",1
+county,"Buffalo, SD",1
+county,"Clay, SD",1
+county,"Jones, SD",1
+county,"Tripp, SD",1
+county,"Montgomery, TN",1
+county,"Rhea, TN",1
+county,"Sevier, TN",1
+county,"Brazos, TX",1
+county,"Camp, TX",1
+county,"Collin, TX",1
+county,"Edwards, TX",1
+county,"Hamilton, TX",1
+county,"Kaufman, TX",1
+county,"Lamar, TX",1
+county,"Lubbock, TX",1
+county,"Nacogdoches, TX",1
+county,"Travis, TX",1
+county,"Young, TX",1
+county,"Salt Lake, UT",1
+county,"Washington, UT",1
+county,"Albemarle, VA",1
+county,"Dickenson, VA",1
+county,"Galax, VA",1
+county,"Adams, WA",1
+county,"Asotin, WA",1
+county,"Cowlitz, WA",1
+county,"Douglas, WA",1
+county,"Ferry, WA",1
+county,"King, WA",1
+county,"Spokane, WA",1
+county,"Whatcom, WA",1
+county,"Whitman, WA",1
+county,"Brown, WI",1
+county,"Eau Claire, WI",1
+county,"Fond du Lac, WI",1
+county,"Marathon, WI",1
+county,"Pierce, WI",1
+county,"Portage, WI",1
+county,"Richland, WI",1
+county,"Shawano, WI",1
+county,"Berkeley, WV",1
+county,"Harrison, WV",1
+county,"Wood, WV",1
+county,"Natrona, WY",1

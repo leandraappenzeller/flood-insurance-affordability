@@ -1,0 +1,197 @@
+{
+  "analysis": "SQ4 equity \u2014 income and poverty gradients in flood-insurance uptake and burden",
+  "script": "12_SQ4_equity.py",
+  "executed_utc": "2026-07-31T08:59:31+00:00",
+  "runtime_seconds": 58.515,
+  "environment": {
+    "python_version": "3.12.13",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "packages": {
+      "numpy": "2.5.0",
+      "pandas": "3.0.3",
+      "duckdb": "1.5.4",
+      "pyarrow": "24.0.0",
+      "scipy": "1.18.0",
+      "matplotlib": "3.11.0"
+    }
+  },
+  "git": {
+    "commit": "3e95d0a485fb3d671a62fec0fa52ef719160fbd7",
+    "branch": "h3-threshold-leveljump",
+    "working_tree_dirty": false,
+    "dirty_entries": [],
+    "untracked_artefacts_ignored": 0,
+    "allow_dirty_flag": false,
+    "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
+  },
+  "inputs": [
+    {
+      "path": "data/processed/acs_analysis_2024.parquet",
+      "sha256": "8e40a8592f440801e18b7a941773050afe8259eb2229ed51009bb7ffe397a0c1"
+    },
+    {
+      "path": "data/processed/dyn_panel_tract.parquet",
+      "sha256": "0d80896d796a3abbad11fdcc1218da70506fd9b02f2bbd3cab26698187eea30f"
+    },
+    {
+      "path": "data/processed/dyn_income_group_national.csv",
+      "sha256": "c485ba244bdfa2c0c22e746eab1a4a10867c9cba248aaac8efdebf4585d5b4dd"
+    },
+    {
+      "path": "data/raw/NRI_Table_CensusTracts.csv",
+      "sha256": "b9ba20ec2aaa9586d1d214e202d276c4320d237feb8311c02fed26581111e65d"
+    },
+    {
+      "path": "data/processed/nri_flood_index_tract.parquet",
+      "sha256": "0af9334695e57f0a28376c248224fef98afcf366bc331f5c2286bc55e002263c"
+    },
+    {
+      "path": "data/processed/fiar_tract_B19013_2024.parquet",
+      "sha256": "e97b01e27e9f2c2e0f91d514745ae01bc66f00d7ffc03f37162afcd70b28a41c"
+    }
+  ],
+  "provenance": {
+    "inputs": [
+      {
+        "path": "data/processed/acs_analysis_2024.parquet",
+        "sha256": "8e40a8592f440801e18b7a941773050afe8259eb2229ed51009bb7ffe397a0c1",
+        "size_bytes": 6919820,
+        "modified_utc": "2026-07-27T12:51:36+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/dyn_panel_tract.parquet",
+        "sha256": "0d80896d796a3abbad11fdcc1218da70506fd9b02f2bbd3cab26698187eea30f",
+        "size_bytes": 4622329,
+        "modified_utc": "2026-07-31T05:40:09+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/dyn_income_group_national.csv",
+        "sha256": "c485ba244bdfa2c0c22e746eab1a4a10867c9cba248aaac8efdebf4585d5b4dd",
+        "size_bytes": 3546,
+        "modified_utc": "2026-07-31T05:40:08+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/NRI_Table_CensusTracts.csv",
+        "sha256": "b9ba20ec2aaa9586d1d214e202d276c4320d237feb8311c02fed26581111e65d",
+        "size_bytes": 634219534,
+        "modified_utc": "2026-06-18T11:38:55+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/nri_flood_index_tract.parquet",
+        "sha256": "0af9334695e57f0a28376c248224fef98afcf366bc331f5c2286bc55e002263c",
+        "size_bytes": 4880217,
+        "modified_utc": "2026-07-30T08:17:55+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/fiar_tract_B19013_2024.parquet",
+        "sha256": "e97b01e27e9f2c2e0f91d514745ae01bc66f00d7ffc03f37162afcd70b28a41c",
+        "size_bytes": 5934381,
+        "modified_utc": "2026-07-28T13:14:01+00:00",
+        "status": "read"
+      }
+    ],
+    "environment_files": [
+      {
+        "path": "environment.yml",
+        "sha256": "a29d66a4ef02c0c563269b074a7991ddb8fa777b7e40eb5048e99b5d71af0c86",
+        "size_bytes": 4898,
+        "modified_utc": "2026-07-28T12:00:36+00:00",
+        "status": "read"
+      },
+      {
+        "path": "requirements.lock.txt",
+        "sha256": "3f3376cebeb20a4359849a86c0245e5586d99898fbe5ee88356182907cb8bfd0",
+        "size_bytes": 15968,
+        "modified_utc": "2026-07-28T12:00:52+00:00",
+        "status": "read"
+      }
+    ],
+    "upstream_acquisition": {
+      "status": "absent",
+      "path": "data/provenance.json",
+      "unrecorded_acquisition_facts": [
+        "the OpenFEMA NFIP download date and dataset version (established by 00_nfip_data_load.py, not written down)",
+        "the ACS API call date (established by 04_acs_data_load.py, not written down)",
+        "the Census 2020<->2010 tract relationship file's date and download source (a manual download)"
+      ],
+      "note": "capturing these is a change to 00 and 04, which are outside the scope of the SQ1 pass that added this block. Until then this manifest can identify the FILES its numbers came from, by digest, but not WHEN those files were obtained."
+    }
+  },
+  "seed": null,
+  "warnings": [],
+  "stale_inputs_overridden": [],
+  "outputs": [
+    "output/logs/sq4_equity_2024.log",
+    "output/tables/equity_combined_2024.csv",
+    "output/tables/equity_individual_2024.csv",
+    "output/tables/sq4/primary/01_high_flood_income_gap_2024.csv",
+    "output/tables/sq4/primary/01_income_group_comparison_2024.csv",
+    "output/tables/sq4/primary/01_policy_count_distribution_2024.csv",
+    "output/tables/sq4/primary/01_policy_count_income_effects_2024.csv",
+    "output/tables/sq4/primary/01_policy_count_interaction_test_2024.csv",
+    "output/tables/sq4/primary/01_policy_count_log_ols_coefficients_2024.csv",
+    "output/tables/sq4/primary/01_policy_count_sample_2024.csv",
+    "output/tables/sq4/primary/01_pooled_model_2024.csv",
+    "output/tables/sq4/primary/01_primary_poverty_models_2024.csv",
+    "output/tables/sq4/primary/01_primary_poverty_models_coeffs_2024.csv",
+    "output/tables/sq4/primary/02_extreme_equity_gap_tracts_2024.csv",
+    "output/tables/sq4/primary/02_extreme_geographic_summary_2024.csv",
+    "output/tables/sq4/primary/02_highest_poverty_tracts_2024.csv",
+    "output/tables/sq4/primary/03_h6_identity_diagnostic_2024.csv",
+    "output/tables/sq4/primary/03_h6_premium_income_gradients_2024.csv",
+    "output/tables/sq4/primary/03_h7a_confirmatory_2024.csv",
+    "output/tables/sq4/primary/03_h7a_tercile_decomposition_2024.csv",
+    "output/tables/sq4/primary/03_h7b_overlooked_by_bin_cv_2024.csv",
+    "output/tables/sq4/primary/03_h7b_regression_companion_2024.csv",
+    "output/tables/sq4/primary/04_h8a_decomposition_by_tercile_2024.csv",
+    "output/tables/sq4/primary/04_h8a_low_minus_high_gap_2024.csv",
+    "output/tables/sq4/primary/04_h8b_free_clear_sfha_2024.csv",
+    "output/tables/sq4/primary/04_h8c_choice_set_matrix_2024.csv",
+    "output/tables/sq4/primary/05_h9_crs_gradient_2024.csv",
+    "output/tables/sq4/primary/05_h9_crs_terciles_2024.csv"
+  ],
+  "role": "SQ4 primary equity analysis",
+  "declared_inputs": [
+    {
+      "path": "data/processed/acs_analysis_2024.parquet",
+      "produced_by": "06_acs_filters_applied.py",
+      "status": "present"
+    },
+    {
+      "path": "data/processed/dyn_panel_tract.parquet",
+      "produced_by": "10_SQ2_indicators.py",
+      "status": "present"
+    },
+    {
+      "path": "data/processed/dyn_income_group_national.csv",
+      "produced_by": "10_SQ2_indicators.py",
+      "status": "present"
+    },
+    {
+      "path": "data/raw/NRI_Table_CensusTracts.csv",
+      "produced_by": "a manual FEMA download \u2014 NRI_Table_CensusTracts.csv; see 08_NRI.py for the source URL",
+      "status": "present"
+    },
+    {
+      "path": "data/processed/nri_flood_index_tract.parquet",
+      "produced_by": "08_NRI.py",
+      "status": "present"
+    },
+    {
+      "path": "data/processed/fiar_tract_B19013_2024.parquet",
+      "produced_by": "09_SQ1_national.py",
+      "status": "present"
+    }
+  ],
+  "config": {
+    "year": 2024,
+    "report_mode": "summary",
+    "run_mode": "final"
+  },
+  "manifest_path": "output/tables/sq4/sq4_equity_manifest.json"
+}

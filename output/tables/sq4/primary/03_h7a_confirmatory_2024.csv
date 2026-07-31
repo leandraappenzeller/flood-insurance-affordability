@@ -1,0 +1,5 @@
+row,role,tau_pct,premium_basis,weights,hbs,median_implied_share,delta,n_tracts,interpolation,p_one_sided,p_holm,holm_family_size,delta_ci_lo,delta_ci_hi,n_boot_valid,n_counties,alpha,verdict,smoke_masked
+primary,confirmatory,0.9836536296406762,median_premium,B19001 household totals,0.494308457934072,0.48217274834715235,0.012135709586919674,26280,linear within the cutoff bracket,0.0445,0.0445,1.0,-0.002049717519874031,0.02568310065225682,2000.0,2001.0,0.05,supported,False
+tau* CI low,sensitivity: tau*,0.6157361779047907,median_premium,B19001 household totals,0.6896013855881797,0.8026802393886389,-0.11307885380045912,26280,linear within the cutoff bracket,,,,,,,,,,False
+tau* CI high,sensitivity: tau*,1.4761703992990851,median_premium,B19001 household totals,0.34128671830642515,0.2046192229989872,0.13666749530743796,26280,linear within the cutoff bracket,,,,,,,,,,False
+Step-E mean-based,sensitivity: Step E,0.9836536296406762,mean_premium,policy counts,0.5446143798344423,0.48494583673533065,0.059668543099111626,26280,linear within the cutoff bracket,,,,,,,,,,False
