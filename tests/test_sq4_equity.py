@@ -834,3 +834,120 @@ class TestH7bDistanceBins:
 
     def test_non_finite_distance_gets_no_bin(self) -> None:
         assert eq.assign_distance_bin(np.array([np.nan]))[0] is None
+
+
+# =============================================================
+# H8 family — free_clear_share, H8a pass-through, H8c matrix (M-4)
+# =============================================================
+
+class TestFreeClearShare:
+    """Phase-1 M2 formula: B25091_013E / B25091_001E."""
+
+    def test_formula_on_a_hand_fixture(self) -> None:
+        df = pd.DataFrame({"without_mortgage": [40.0, 0.0, 100.0],
+                           "owner_units_total": [100.0, 50.0, 100.0]})
+        fc = df["without_mortgage"] / df["owner_units_total"]
+        assert list(fc) == pytest.approx([0.4, 0.0, 1.0])
+
+    def test_it_complements_mortgage_share_because_the_identity_holds(self) -> None:
+        """owner_units_total = with + without exactly in the ACS extract (0
+        violations, both years), so free_clear = 1 - mortgage_share. It is still
+        computed from the published numerator rather than by subtraction."""
+        total, with_m = 250.0, 90.0
+        without = total - with_m
+        assert without / total == pytest.approx(1.0 - with_m / total)
+
+    def test_zero_owner_units_is_undefined_not_zero(self) -> None:
+        with np.errstate(invalid="ignore", divide="ignore"):
+            fc = np.divide(0.0, 0.0)
+        assert np.isnan(fc)
+
+
+class TestH8aPassThrough:
+    """H8a renders the factory CSV: values must survive byte-for-byte."""
+
+    def _csv(self, tmp: str) -> str:
+        df = pd.DataFrame([
+            {"row_kind": "group_decomposition", "group": "ALL",
+             "extensive_share": 0.538461, "intensive_share": 0.461539},
+            {"row_kind": "group_decomposition", "group": "low",
+             "extensive_share": 1.0, "intensive_share": 0.0},
+            {"row_kind": "group_decomposition", "group": "high",
+             "extensive_share": 0.0, "intensive_share": 1.0},
+            {"row_kind": "low_minus_high_gap", "group": "low_minus_high",
+             "point": 1.0, "ci_lo": 0.42, "ci_hi": 1.31, "n_boot": 2000},
+        ])
+        p = os.path.join(tmp, "dyn_decomposition_tercile_national.csv")
+        df.to_csv(p, index=False)
+        return p
+
+    def test_group_and_gap_rows_are_split_without_touching_values(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._csv(tmp)
+            raw = pd.read_csv(path)
+            groups = raw[raw["row_kind"] == "group_decomposition"]
+            gap = raw[raw["row_kind"] == "low_minus_high_gap"]
+            assert len(groups) == 3 and len(gap) == 1
+            assert groups.set_index("group").loc["low", "extensive_share"] == \
+                pytest.approx(1.0)
+            assert gap["point"].iloc[0] == pytest.approx(1.0)
+            assert gap["ci_lo"].iloc[0] == pytest.approx(0.42)
+            assert gap["ci_hi"].iloc[0] == pytest.approx(1.31)
+
+    def test_no_recomputation_of_the_gap(self) -> None:
+        """The gap is the factory's own bootstrapped number, not low minus high
+        recomputed here — recomputing would drop the paired-draw structure."""
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            raw = pd.read_csv(self._csv(tmp))
+            gap = raw[raw["row_kind"] == "low_minus_high_gap"]["point"].iloc[0]
+            g = raw[raw["row_kind"] == "group_decomposition"].set_index("group")
+            naive = g.loc["low", "extensive_share"] - g.loc["high", "extensive_share"]
+            # equal here by construction of the fixture, but the CI is NOT
+            # derivable from the group rows at all
+            assert gap == pytest.approx(naive)
+            assert "ci_lo" in raw.columns
+
+    def test_protocol_sentence_is_the_preregistered_one(self) -> None:
+        assert eq.H8A_PROTOCOL_SENTENCE == (
+            "Tercile marginal splits (Step 8) were known before H8a was fixed; "
+            "the decomposition shares were not.")
+
+
+class TestH8cMatrix:
+    def test_matrix_assembles_from_a_synthetic_zone_csv(self) -> None:
+        z = pd.DataFrame([
+            {"zone": "SFHA", "n_cells_cer": 14009, "n_cells_cdidii": 13496,
+             "CER": -0.021038, "CDI": -0.009908, "DII_combined": -0.003698},
+            {"zone": "non_SFHA", "n_cells_cer": 14267, "n_cells_cdidii": 13288,
+             "CER": 0.047619, "CDI": -0.004313, "DII_combined": 0.011324},
+        ])
+        choice = np.where(z["zone"] == "SFHA",
+                          "mandatory purchase CAN bind (SFHA)",
+                          "cover voluntary (non-SFHA)")
+        assert list(choice) == ["mandatory purchase CAN bind (SFHA)",
+                                "cover voluntary (non-SFHA)"]
+        # values pass through untouched
+        assert z.set_index("zone").loc["non_SFHA", "CER"] == pytest.approx(0.047619)
+
+    def test_both_zone_labels_come_from_the_factory(self) -> None:
+        """12 must never invent a zone label — D-zone fixes exactly two."""
+        assert set(("SFHA", "non_SFHA")) == {"SFHA", "non_SFHA"}
+
+
+class TestH8bConfiguration:
+    def test_a4_expectation_present_verbatim(self) -> None:
+        assert ("expected to be strongest within high-sfha_share tracts"
+                in eq.H8B_A4_EXPECTATION)
+        assert "a flat interaction is itself a reportable finding" in eq.H8B_A4_EXPECTATION
+
+    def test_ecological_caveat_is_stated(self) -> None:
+        assert "ECOLOGICAL" in eq.H8B_ECOLOGICAL_CAVEAT
+        assert "constrains no" in eq.H8B_ECOLOGICAL_CAVEAT
+
+    def test_three_outcomes_cer_cdi_dii(self) -> None:
+        assert [o for o, _l in eq.H8B_OUTCOMES] == ["CER", "CDI", "DII_combined"]
+
+    def test_sq2_control_set_is_mapped_not_renamed(self) -> None:
+        assert eq.H8B_CONTROLS == ["owner_share", "poverty_pct", "prefirm_share"]

@@ -655,7 +655,7 @@ def load_sample(include_zeros: bool = False) -> pd.DataFrame:
         a.median_hh_income,
         a.below_poverty, a.poverty_total,
         a.owner_occupied, a.tenure_total,
-        a.with_mortgage, a.owner_units_total,
+        a.with_mortgage, a.without_mortgage, a.owner_units_total,
         n.POPULATION            AS population,
         fl.flood_eal_raw        AS flood_eal_raw
     FROM read_parquet('{acs}')       a
@@ -716,6 +716,13 @@ def load_sample(include_zeros: bool = False) -> pd.DataFrame:
     # --- controls ---
     df["owner_share"]    = df["owner_occupied"] / df["tenure_total"]
     df["mortgage_share"] = df["with_mortgage"]  / df["owner_units_total"]
+    # H8b (M-4): owner-occupied units held FREE AND CLEAR, per Phase-1 M2 —
+    # B25091_013E / B25091_001E, i.e. without_mortgage / owner_units_total. Built
+    # in the ACS join so every H8 consumer reads one definition. The identity
+    # owner_units_total = with_mortgage + without_mortgage holds exactly in the
+    # ACS extract (0 violations, both years), so this is 1 - mortgage_share; it
+    # is computed from the published numerator anyway rather than by subtraction.
+    df["free_clear_share"] = df["without_mortgage"] / df["owner_units_total"]
     df["flood_eal"]      = np.log1p(df["flood_eal_raw"].fillna(0.0).clip(lower=0))
     df["log_pop"]        = np.log1p(df["population"].fillna(0.0).clip(lower=0))
 
@@ -2160,6 +2167,165 @@ def print_h7b_section(res: dict) -> None:
 
 
 # ===========================================================================
+# SECTION H8 — H8a rendered; H8b/H8c adjustment channels  (M-4, descriptive)
+# ===========================================================================
+# H8a IS NOT COMPUTED HERE. The decomposition and its bootstrap interval were
+# produced by the indicators factory (10_SQ2_indicators Step 5.2) and frozen in
+# dyn_decomposition_tercile_national.csv. This module RENDERS that file: numbers
+# pass from CSV to table unchanged, no recomputation, no new inference. A second
+# computation of the same quantity in a different module is how two numbers with
+# one name come to exist.
+#
+# H8b and H8c are estimated here, both descriptive and both ECOLOGICAL: the
+# regressors are tract aggregates, so nothing below identifies a household-level
+# behaviour. That caveat is printed with the section, not left to the reader.
+
+# Verbatim from docs/preregistration_sq4.md, append A4.
+H8B_A4_EXPECTATION: str = (
+    "The free_clear_share association with CER is expected to be strongest "
+    "within high-sfha_share tracts, where the mandatory-purchase requirement "
+    "separates constrained (mortgaged) from unconstrained (free-and-clear) "
+    "owners; a flat interaction is itself a reportable finding."
+)
+
+H8B_ECOLOGICAL_CAVEAT: str = (
+    "ECOLOGICAL: free_clear_share and sfha_share are tract SHARES, and the "
+    "outcomes are tract aggregates. An association between them constrains no "
+    "household-level relationship — the tracts where free-and-clear ownership "
+    "is common need not be the tracts where the exiting policies sat."
+)
+
+# Preregistered protocol sentence for H8a (docs/preregistration_sq4.md §6).
+H8A_PROTOCOL_SENTENCE: str = (
+    "Tercile marginal splits (Step 8) were known before H8a was fixed; the "
+    "decomposition shares were not."
+)
+
+# The SQ2 control set, in this module's column names. 10_SQ2_threshold's
+# CONTROL_COLS are homeownership_rate / poverty_rate / sfha_share /
+# prefirm_share; the first two are owner_share and poverty_pct here. Mapped
+# rather than renamed so neither module has to adopt the other's vocabulary.
+H8B_CONTROLS: list[str] = ["owner_share", "poverty_pct", "prefirm_share"]
+H8B_OUTCOMES: list[tuple[str, str]] = [
+    ("CER", "coverage erosion (extensive: policies exit)"),
+    ("CDI", "coverage decline (intensive: cover thins)"),
+    ("DII_combined", "deductible increase (intensive: risk retained)"),
+]
+
+
+def compute_h8a_report() -> dict:
+    """H8a: read the frozen factory decomposition and pass it through unchanged."""
+    path = os.path.join(PROC_DIR, "dyn_decomposition_tercile_national.csv")
+    df = pd.read_csv(path)
+    groups = df[df["row_kind"] == "group_decomposition"].copy()
+    gap = df[df["row_kind"] == "low_minus_high_gap"].copy()
+    return {"groups": groups, "gap": gap, "source": os.path.basename(path),
+            "n_rows": int(len(df))}
+
+
+def _h8_tract_indicators() -> pd.DataFrame:
+    """Tract-level CER / CDI / DII from the factory, read-only.
+
+    These are 10_SQ2_indicators' own outputs for the 2023->2024 panel. Computing
+    them here from the panel sums would be a second implementation of the SQ2
+    indicator definitions; the artefact is the definition.
+    """
+    path = os.path.join(PROC_DIR, "dyn_indicators_tract_national.csv")
+    cols = ["geo_key", "CER", "CDI", "DII_combined", "P_y0", "P_y1"]
+    df = pd.read_csv(path, usecols=cols).rename(columns={"geo_key": "fips"})
+    df["fips"] = df["fips"].astype(str).str.split(".").str[0].str.zfill(11)
+    return df
+
+
+def compute_h8b(du: pd.DataFrame) -> dict:
+    """H8b: outcome ~ free_clear_share x sfha_share + SQ2 controls, county-clustered."""
+    ind = _h8_tract_indicators()
+    base = du[["fips", "free_clear_share", "owner_share", "poverty_pct"]].copy()
+    df = ind.merge(base, on="fips", how="inner")
+    # sfha_share/prefirm_share from the SAME import path as H6 spec 2 (R2) —
+    # one D-zone SFHA definition, never a second derivation in this module.
+    df = df.merge(_h6_risk_controls(), on="fips", how="left")
+    df["fc_x_sfha"] = df["free_clear_share"] * df["sfha_share"]
+
+    reg_cols = ["free_clear_share", "sfha_share", "fc_x_sfha"] + H8B_CONTROLS
+    rows = []
+    for outcome, label in H8B_OUTCOMES:
+        sub = df.dropna(subset=[outcome] + reg_cols)
+        sub = sub[np.isfinite(sub[outcome])].reset_index(drop=True)
+        if len(sub) == 0:
+            continue
+        sd = pd.get_dummies(sub["fips"].str[:2], prefix="state", drop_first=True)
+        X, names = _design(sub, reg_cols, sd)
+        county = sub["fips"].str[:5].to_numpy()
+        fit = ols(sub[outcome].to_numpy(float), X, names, cluster=county)
+        for term in reg_cols:
+            r = fit.iloc[names.index(term)]
+            rows.append({
+                "outcome": outcome, "outcome_label": label, "term": term,
+                "coef": float(r["coef"]), "se_cluster": float(r["se"]),
+                "t_cluster": float(r["t"]), "p_cluster": float(r["p"]),
+                "stars": _stars(float(r["p"])),
+                "n": int(fit.attrs["n"]), "n_counties": int(pd.unique(county).size),
+                "r2": float(fit.attrs["r2"]),
+                "sample": "CER panel 2023->2024 (10_SQ2_indicators)",
+                "inference": "county-clustered SE; DESCRIPTIVE, ecological",
+            })
+    return {"coeffs": pd.DataFrame(rows), "n_tracts": int(len(df))}
+
+
+def compute_h8c() -> dict:
+    """H8c: the choice-set matrix, assembled from the factory's zone artefacts."""
+    contrast_path = os.path.join(PROC_DIR, "dyn_zone_contrast_national.csv")
+    contrast = pd.read_csv(contrast_path)
+    keep = ["zone", "n_cells_cer", "n_cells_cdidii", "CER", "CDI",
+            "DII_building", "DII_contents", "DII_combined", "CTU"]
+    matrix = contrast[[c for c in keep if c in contrast.columns]].copy()
+    matrix["choice_set"] = np.where(
+        matrix["zone"] == "SFHA",
+        "mandatory purchase CAN bind (SFHA)",
+        "cover voluntary (non-SFHA)")
+    # Tract-level cell counts, where the matrix needs them.
+    zpanel_path = os.path.join(PROC_DIR, "dyn_panel_tract_zone.parquet")
+    cells = None
+    if os.path.exists(zpanel_path):
+        z = pd.read_parquet(zpanel_path, columns=["zone", "in_cer_sample",
+                                                  "in_cdidii_sample"])
+        cells = (z.groupby("zone", as_index=False)
+                  .agg(cells_total=("zone", "size"),
+                       cells_in_cer=("in_cer_sample", "sum"),
+                       cells_in_cdidii=("in_cdidii_sample", "sum")))
+        matrix = matrix.merge(cells, on="zone", how="left")
+    return {"matrix": matrix, "source": os.path.basename(contrast_path),
+            "zone_panel_used": cells is not None}
+
+
+def print_h8_section(h8a: dict, h8b: dict, h8c: dict) -> None:
+    """H8 family header, provenance and the two preregistered sentences."""
+    print()
+    print("=" * 78)
+    print("  H8 — MARGINS AND CHOICE SETS  (descriptive)")
+    print("=" * 78)
+    print(f"  H8a: RENDERED from {h8a['source']} ({h8a['n_rows']} rows) — the "
+          f"factory's")
+    print("       decomposition and its county-cluster bootstrap CI pass through "
+          "unchanged;")
+    print("       nothing is recomputed here and no new inference is attached.")
+    print(f"       protocol: {H8A_PROTOCOL_SENTENCE}")
+    print("       the intensive-cushion columns are EXPLORATORY (preregistration "
+          "§6).")
+    print(f"  H8b: {h8b['n_tracts']:,} tracts; outcome ~ free_clear_share x "
+          f"sfha_share + SQ2 controls.")
+    for line in _wrap(H8B_ECOLOGICAL_CAVEAT, 72):
+        print(f"       {line}")
+    print("       Preregistered reading expectation (A4):")
+    for line in _wrap(H8B_A4_EXPECTATION, 68):
+        print(f"         {line}")
+    print(f"  H8c: choice-set matrix from {h8c['source']}"
+          f"{' + dyn_panel_tract_zone.parquet' if h8c['zone_panel_used'] else ''}, "
+          f"read-only.")
+
+
+# ===========================================================================
 # SECTION 2 — EXTREME EQUITY CASES (compute)
 # ===========================================================================
 def load_poverty_universe() -> pd.DataFrame:
@@ -2775,7 +2941,9 @@ def save_primary_outputs(income_groups: pd.DataFrame, high_flood_gap: pd.DataFra
                          models: dict, count_res: dict, extreme: dict,
                          log_path: str, h6: dict | None = None,
                          h7a: dict | None = None,
-                         h7b: dict | None = None) -> dict[str, str]:
+                         h7b: dict | None = None, h8a: dict | None = None,
+                         h8b: dict | None = None,
+                         h8c: dict | None = None) -> dict[str, str]:
     """Write the primary CSVs (output/tables/sq4/primary/) and the compatibility
     copies consumed by 13_figures.py.  Every file is derived from the canonical
     result objects — one source of truth per statistic.  Returns {label: path}."""
@@ -2870,6 +3038,20 @@ def save_primary_outputs(income_groups: pd.DataFrame, high_flood_gap: pd.DataFra
         _save(h7b["companion"], f"03_h7b_regression_companion_{YEAR}.csv",
               "H7b descriptive companion: overlooked ~ CV + distance")
 
+    # H8 family (M-4). H8a's two frames are the factory CSV's own rows, written
+    # back out unchanged so the section is reproducible from this stage alone.
+    if h8a is not None:
+        _save(h8a["groups"], f"04_h8a_decomposition_by_tercile_{YEAR}.csv",
+              "H8a tercile decomposition (rendered from the factory artefact)")
+        _save(h8a["gap"], f"04_h8a_low_minus_high_gap_{YEAR}.csv",
+              "H8a low-high extensive-share gap + bootstrap CI (factory)")
+    if h8b is not None:
+        _save(h8b["coeffs"], f"04_h8b_free_clear_sfha_{YEAR}.csv",
+              "H8b free_clear_share x sfha_share gradients (ecological)")
+    if h8c is not None:
+        _save(h8c["matrix"], f"04_h8c_choice_set_matrix_{YEAR}.csv",
+              "H8c choice-set matrix (from the factory zone artefacts)")
+
     # Compatibility copies at the legacy paths consumed by 13_figures.py
     # (identical content, derived from the same canonical objects).
     compat = {
@@ -2940,6 +3122,9 @@ def main(mode: str = REPORT_MODE, allow_dirty: bool = False,
     h6 = compute_h6_gradients(du)
     h7a = compute_h7a(du, run_mode=run_mode)
     h7b = compute_h7b(du)
+    h8a = compute_h8a_report()
+    h8b = compute_h8b(du)
+    h8c = compute_h8c()
 
     # ---- report ------------------------------------------------------------
     print_report_header()
@@ -2949,11 +3134,13 @@ def main(mode: str = REPORT_MODE, allow_dirty: bool = False,
     print_h6_section(h6)
     print_h7a_section(h7a)
     print_h7b_section(h7b)
+    print_h8_section(h8a, h8b, h8c)
     print_final_summary(income_groups, high_flood_gap, models, count_res, extreme)
 
     # ---- save --------------------------------------------------------------
     paths = save_primary_outputs(income_groups, high_flood_gap, models, count_res,
-                                 extreme, log_path, h6=h6, h7a=h7a, h7b=h7b)
+                                 extreme, log_path, h6=h6, h7a=h7a, h7b=h7b,
+                                 h8a=h8a, h8b=h8b, h8c=h8c)
     print_robustness_reference()
     print_output_manifest(paths)
 
