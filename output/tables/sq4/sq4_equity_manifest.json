@@ -1,8 +1,8 @@
 {
   "analysis": "SQ4 equity \u2014 income and poverty gradients in flood-insurance uptake and burden",
   "script": "12_SQ4_equity.py",
-  "executed_utc": "2026-07-31T08:59:31+00:00",
-  "runtime_seconds": 58.515,
+  "executed_utc": "2026-07-31T13:26:29+00:00",
+  "runtime_seconds": 75.284,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -16,7 +16,7 @@
     }
   },
   "git": {
-    "commit": "3e95d0a485fb3d671a62fec0fa52ef719160fbd7",
+    "commit": "f77e2646b58ef0cd923b2b960fcf41130ba76150",
     "branch": "h3-threshold-leveljump",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -63,14 +63,14 @@
         "path": "data/processed/dyn_panel_tract.parquet",
         "sha256": "0d80896d796a3abbad11fdcc1218da70506fd9b02f2bbd3cab26698187eea30f",
         "size_bytes": 4622329,
-        "modified_utc": "2026-07-31T05:40:09+00:00",
+        "modified_utc": "2026-07-31T13:19:51+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/dyn_income_group_national.csv",
         "sha256": "c485ba244bdfa2c0c22e746eab1a4a10867c9cba248aaac8efdebf4585d5b4dd",
         "size_bytes": 3546,
-        "modified_utc": "2026-07-31T05:40:08+00:00",
+        "modified_utc": "2026-07-31T13:19:50+00:00",
         "status": "read"
       },
       {
@@ -150,8 +150,14 @@
     "output/tables/sq4/primary/03_h7b_regression_companion_2024.csv",
     "output/tables/sq4/primary/04_h8a_decomposition_by_tercile_2024.csv",
     "output/tables/sq4/primary/04_h8a_low_minus_high_gap_2024.csv",
+    "output/tables/sq4/primary/04_h8a_rate_gaps_post_hoc_2024.csv",
     "output/tables/sq4/primary/04_h8b_free_clear_sfha_2024.csv",
     "output/tables/sq4/primary/04_h8c_choice_set_matrix_2024.csv",
+    "output/tables/sq4/primary/04_h8c_e1_composition_2024.csv",
+    "output/tables/sq4/primary/04_h8c_e1_zone_x_tercile_2024.csv",
+    "output/tables/sq4/primary/04_h8c_e2_within_tract_2024.csv",
+    "output/tables/sq4/primary/04_h8c_e3_premium_drift_2024.csv",
+    "output/tables/sq4/primary/04_h8c_zone_floor1_2024.csv",
     "output/tables/sq4/primary/05_h9_crs_gradient_2024.csv",
     "output/tables/sq4/primary/05_h9_crs_terciles_2024.csv"
   ],
