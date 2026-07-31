@@ -143,6 +143,10 @@ from scipy import stats
 
 # The neutral provenance layer — files, hashes, git, console; nothing about SQ1.
 import core_io
+# The neutral numerical layer — B19001 bracket columns/midpoints and the one
+# national income-tercile cut. H7a reads the bracket column ORDER from here so
+# its edge table cannot drift out of alignment with the published brackets.
+import core_stats
 
 # NOTE: this script fits ONLY OLS models (Sections 1.3 and 1.4).  The NB2
 # count-model robustness (statsmodels) lives in 12b_SQ4_robustness.py.
@@ -1683,6 +1687,288 @@ def _wrap(text: str, width: int) -> list[str]:
 
 
 # ===========================================================================
+# SECTION H7a — household-weighted HBS vs median classification  (M-2)
+# ===========================================================================
+# THE ONLY CONFIRMATORY TEST IN SQ4 (docs/preregistration_sq4.md §4).
+#
+# H7a: the share of HOUSEHOLDS whose premium would exceed tau* of their own
+# income (HBS) is larger than the share implied by classifying whole TRACTS on
+# their median. Both sides use the same household weights and the same premium
+# basis (median_premium) — the G1 resolution — so the difference is about the
+# unit of classification and nothing else.
+#
+# A household in tract t is burdened iff premium_t / income > tau*, i.e. iff
+# income < Y*_t = median_premium_t / tau*. So the burdened count is the B19001
+# bracket mass BELOW Y*_t, and HBS is that mass summed over tracts divided by
+# total households. The median-implied share applies 1{FIAR_median > tau*} to
+# the SAME weights.
+#
+# INTERPOLATION WITHIN THE CUTOFF BRACKET IS LINEAR: households are assumed
+# uniformly distributed inside the bracket Y* falls in. That is an assumption,
+# not a measurement — B19001 publishes counts per bracket and nothing about the
+# shape inside one — and it is stated in the output as well as here.
+
+H7A_TAU_OUTCOME: str = "CER"          # the SQ2 threshold H7a's tau* comes from
+H7A_N_BOOT: int = 2_000               # county-cluster bootstrap draws (final)
+H7A_SMOKE_N_BOOT: int = 100           # smoke: wiring only, never inference
+H7A_SEED: int = 42                    # project convention (10/10b/11 all use 42)
+H7A_ALPHA: float = 0.05
+H7A_HOLM_FAMILY_SIZE: int = 1         # H7a is the whole confirmatory family
+
+# B19001 bracket edges in USD, aligned index-for-index with core_stats.B19001_COLS.
+# The top bracket is open-ended ($200,000 or more); its upper edge is set so the
+# bracket's midpoint is core_stats' documented $250,000 working convention. Like
+# that midpoint, it is a CHOICE and not a published figure.
+B19001_EDGE_LO: tuple[float, ...] = (
+    0.0, 10_000.0, 15_000.0, 20_000.0, 25_000.0, 30_000.0, 35_000.0, 40_000.0,
+    45_000.0, 50_000.0, 60_000.0, 75_000.0, 100_000.0, 125_000.0, 150_000.0,
+    200_000.0)
+B19001_EDGE_HI: tuple[float, ...] = (
+    10_000.0, 15_000.0, 20_000.0, 25_000.0, 30_000.0, 35_000.0, 40_000.0,
+    45_000.0, 50_000.0, 60_000.0, 75_000.0, 100_000.0, 125_000.0, 150_000.0,
+    200_000.0, 300_000.0)
+
+# Every quantity the masking hook withholds in smoke (D1c). Listed once so the
+# console, the artefact and the unit test cannot disagree about the coverage.
+H7A_MASKED_FIELDS: tuple[str, ...] = (
+    "hbs", "median_implied_share", "delta", "p_one_sided", "p_holm", "verdict")
+
+H7A_ARITHMETIC_NOTE: str = (
+    "Tercile decomposition is an ILLUSTRATION, not a test: the tercile "
+    "contributions sum to the national gap by construction, so their signs and "
+    "relative sizes describe where the gap sits, and no inference is attached "
+    "to them.")
+
+
+def read_tau_star() -> dict[str, float]:
+    """tau* and its cluster CI, read from the committed SQ2 threshold artefact.
+
+    Never hardcoded: tau* is an SQ2 RESULT, and a copy of it here would silently
+    stop tracking the run that produced it. The CER row is the one H7a uses —
+    the burden threshold on the extensive margin, which is the SQ2 outcome whose
+    threshold the preregistration names.
+    """
+    path = os.path.join(PROC_DIR, "threshold_h3_summary.csv")
+    df = pd.read_csv(path)
+    row = df.loc[df["outcome"] == H7A_TAU_OUTCOME]
+    if len(row) != 1:
+        raise AssertionError(
+            f"{os.path.basename(path)} has {len(row)} rows for outcome "
+            f"{H7A_TAU_OUTCOME!r}; exactly 1 expected.")
+    r = row.iloc[0]
+    return {"tau_pct": float(r["tau_hat_pct"]),
+            "tau_ci_low_pct": float(r["tau_ci_low_pct"]),
+            "tau_ci_high_pct": float(r["tau_ci_high_pct"]),
+            "source": os.path.basename(path)}
+
+
+def bracket_mass_below(counts: np.ndarray, y_star: np.ndarray) -> np.ndarray:
+    """Households below *y_star*, per tract, by linear within-bracket interpolation.
+
+    counts : (n_tracts, 16) B19001 bracket counts, in core_stats.B19001_COLS order
+    y_star : (n_tracts,) income cutoff per tract
+
+    Brackets entirely below the cutoff contribute fully; the bracket containing
+    it contributes the fraction (y_star - lo) / (hi - lo); brackets above
+    contribute nothing. A cutoff at or below 0 gives 0, at or above the top edge
+    gives every household.
+    """
+    lo = np.asarray(B19001_EDGE_LO, dtype=float)[None, :]
+    hi = np.asarray(B19001_EDGE_HI, dtype=float)[None, :]
+    y = np.asarray(y_star, dtype=float)[:, None]
+    frac = np.clip((y - lo) / (hi - lo), 0.0, 1.0)
+    return np.sum(np.asarray(counts, dtype=float) * frac, axis=1)
+
+
+def _h7a_shares(panel: pd.DataFrame, tau: float,
+                weights: np.ndarray, premium_col: str) -> tuple[float, float]:
+    """(household-weighted burdened share, median-implied share) at threshold *tau*.
+
+    *tau* is a RATIO (0.0098), not a percentage. Both shares use the SAME
+    weights — that is what makes their difference a statement about the unit of
+    classification rather than about weighting.
+    """
+    counts = panel[core_stats.B19001_COLS].to_numpy(float)
+    y_star = panel[premium_col].to_numpy(float) / tau
+    burdened = bracket_mass_below(counts, y_star)
+    total_w = float(weights.sum())
+    if total_w <= 0:
+        return float("nan"), float("nan")
+    # HBS: burdened households as a share of all households. When the weights
+    # ARE the household totals this is exactly sum(burdened)/sum(households).
+    hbs = float((burdened * (weights / panel["hh_total"].to_numpy(float))).sum()
+                / total_w)
+    implied = float((weights * (panel["FIAR_median"].to_numpy(float) > tau)).sum()
+                    / total_w)
+    return hbs, implied
+
+
+def _h7a_delta(panel: pd.DataFrame, tau: float, weights: np.ndarray,
+               premium_col: str) -> float:
+    hbs, implied = _h7a_shares(panel, tau, weights, premium_col)
+    return hbs - implied
+
+
+def h7a_bootstrap(panel: pd.DataFrame, tau: float, weights: np.ndarray,
+                  premium_col: str, n_boot: int, seed: int) -> dict[str, float]:
+    """One-sided county-cluster bootstrap for Delta = HBS - median-implied share.
+
+    Counties are resampled with replacement as COMPLETE BLOCKS, matching every
+    other interval in this project: tract-level burden is spatially correlated,
+    so the effective sample size is the county count. The generator is seeded
+    once and drawn from in one place — no new draws inside the loop.
+
+    H7a is DIRECTIONAL (Delta > 0), so the one-sided p is the share of draws at
+    or below zero: the probability, under resampling, of not seeing the
+    predicted direction.
+    """
+    county = panel["fips"].str[:5].to_numpy()
+    uniq = np.unique(county)
+    rows_by_county = {c: np.flatnonzero(county == c) for c in uniq}
+    rng = np.random.default_rng(seed)
+    draws = np.empty(n_boot)
+    for b in range(n_boot):
+        drawn = uniq[rng.integers(len(uniq), size=len(uniq))]
+        idx = np.concatenate([rows_by_county[c] for c in drawn])
+        draws[b] = _h7a_delta(panel.iloc[idx], tau, weights[idx], premium_col)
+    finite = draws[np.isfinite(draws)]
+    return {
+        "p_one_sided": float(np.mean(finite <= 0.0)) if len(finite) else float("nan"),
+        "ci_lo": float(np.percentile(finite, 2.5)) if len(finite) else float("nan"),
+        "ci_hi": float(np.percentile(finite, 97.5)) if len(finite) else float("nan"),
+        "n_boot_valid": int(len(finite)),
+        "n_counties": int(len(uniq)),
+    }
+
+
+def _h7a_panel(du: pd.DataFrame) -> pd.DataFrame:
+    """The H7a frame: the FIAR cross-section plus its B19001 bracket counts.
+
+    The bracket counts travel inside fiar_tract_B19013_{YEAR}.parquet already
+    (16 hh_* columns and hh_total), so no separate B19001 join is needed and the
+    weights come from the same file as the premiums they are paired with.
+    """
+    cols = (["fips11", "median_premium", "mean_premium", "FIAR_median",
+             "median_hh_income", "n_policies", "hh_total"]
+            + core_stats.B19001_COLS)
+    df = pd.read_parquet(FIAR_PANEL, columns=cols).rename(columns={"fips11": "fips"})
+    if len(df) != FIAR_PANEL_EXPECTED_N:
+        raise AssertionError(
+            f"H7a panel has {len(df):,} rows; {FIAR_PANEL_EXPECTED_N:,} expected.")
+    df = df[df["hh_total"].astype(float) > 0].reset_index(drop=True)
+    lo_cut, hi_cut = _income_cuts()
+    inc = df["median_hh_income"].astype(float)
+    df["income_group"] = np.select([inc <= lo_cut, inc <= hi_cut, inc > hi_cut],
+                                   ["low", "medium", "high"], default="unknown")
+    return df
+
+
+def compute_h7a(du: pd.DataFrame, run_mode: str = "final") -> dict:
+    """H7a: the confirmatory comparison, its sensitivities and its decomposition."""
+    panel = _h7a_panel(du)
+    tau_info = read_tau_star()
+    tau = tau_info["tau_pct"] / 100.0
+    hh_w = panel["hh_total"].to_numpy(float)
+    pol_w = panel["n_policies"].to_numpy(float)
+    n_boot = H7A_SMOKE_N_BOOT if run_mode == "smoke" else H7A_N_BOOT
+
+    rows: list[dict] = []
+
+    def _row(label: str, role: str, tau_pct: float, weights: np.ndarray,
+             premium_col: str, weight_label: str, boot: bool) -> dict:
+        t = tau_pct / 100.0
+        hbs, implied = _h7a_shares(panel, t, weights, premium_col)
+        delta = hbs - implied
+        out = {"row": label, "role": role, "tau_pct": tau_pct,
+               "premium_basis": premium_col, "weights": weight_label,
+               "hbs": hbs, "median_implied_share": implied, "delta": delta,
+               "n_tracts": int(len(panel)),
+               "interpolation": "linear within the cutoff bracket"}
+        if boot:
+            b = h7a_bootstrap(panel, t, weights, premium_col, n_boot, H7A_SEED)
+            p_raw = b["p_one_sided"]
+            out.update({
+                "p_one_sided": p_raw,
+                # Holm on a family of ONE is the identity; stated explicitly so
+                # the adjustment is visible rather than assumed away.
+                "p_holm": p_raw, "holm_family_size": H7A_HOLM_FAMILY_SIZE,
+                "delta_ci_lo": b["ci_lo"], "delta_ci_hi": b["ci_hi"],
+                "n_boot_valid": b["n_boot_valid"], "n_counties": b["n_counties"],
+                "alpha": H7A_ALPHA,
+                "verdict": ("supported" if (np.isfinite(p_raw)
+                                            and p_raw < H7A_ALPHA and delta > 0)
+                            else "not supported"),
+            })
+        return out
+
+    rows.append(_row("primary", "confirmatory", tau_info["tau_pct"], hh_w,
+                     "median_premium", "B19001 household totals", boot=True))
+    for lbl, tp in (("tau* CI low", tau_info["tau_ci_low_pct"]),
+                    ("tau* CI high", tau_info["tau_ci_high_pct"])):
+        rows.append(_row(lbl, "sensitivity: tau*", tp, hh_w, "median_premium",
+                         "B19001 household totals", boot=False))
+    rows.append(_row("Step-E mean-based", "sensitivity: Step E",
+                     tau_info["tau_pct"], pol_w, "mean_premium",
+                     "policy counts", boot=False))
+
+    result = pd.DataFrame(rows)
+
+    # Tercile decomposition — illustration only (see H7A_ARITHMETIC_NOTE).
+    terc = []
+    for g in ("low", "medium", "high", "unknown"):
+        sub = panel[panel["income_group"] == g]
+        if not len(sub):
+            continue
+        w = sub["hh_total"].to_numpy(float)
+        hbs_g, imp_g = _h7a_shares(sub, tau, w, "median_premium")
+        terc.append({"income_group": g, "n_tracts": int(len(sub)),
+                     "household_share_of_national": float(w.sum() / hh_w.sum()),
+                     "hbs": hbs_g, "median_implied_share": imp_g,
+                     "delta": hbs_g - imp_g})
+
+    masked = apply_smoke_mask(result, H7A_MASKED_FIELDS, run_mode)
+    masked_terc = apply_smoke_mask(pd.DataFrame(terc),
+                                   ("hbs", "median_implied_share", "delta"),
+                                   run_mode)
+    return {"result": masked, "tercile": masked_terc, "tau": tau_info,
+            "n_boot": n_boot, "run_mode": run_mode,
+            "n_masked_fields": len(H7A_MASKED_FIELDS) if run_mode == "smoke" else 0}
+
+
+def print_h7a_section(res: dict) -> None:
+    """H7a section. In smoke NO quantity is printed — only the masking receipt."""
+    tau = res["tau"]
+    print()
+    print("=" * 78)
+    print("  H7a — HOUSEHOLD-WEIGHTED BURDEN SHARE vs MEDIAN CLASSIFICATION")
+    print("        (CONFIRMATORY — the only confirmatory test in SQ4)")
+    print("=" * 78)
+    print(f"  tau* = {tau['tau_pct']:.4f}%  (CI {tau['tau_ci_low_pct']:.4f}% - "
+          f"{tau['tau_ci_high_pct']:.4f}%), read from {tau['source']} "
+          f"[outcome {H7A_TAU_OUTCOME}]")
+    print(f"  one-sided county-cluster bootstrap, B = {res['n_boot']:,}, "
+          f"seed = {H7A_SEED}, alpha = {H7A_ALPHA}, Holm family size "
+          f"= {H7A_HOLM_FAMILY_SIZE}")
+    print("  burdened households = B19001 bracket mass below Y* = "
+          "median_premium / tau*;")
+    print("  INTERPOLATION WITHIN THE CUTOFF BRACKET IS LINEAR (households "
+          "assumed uniform inside it).")
+    for line in _wrap(H7A_ARITHMETIC_NOTE, 72):
+        print(f"  {line}")
+    if res["run_mode"] == "smoke":
+        n_rows = len(res["result"])
+        print()
+        print(f"  *** SMOKE: H7a block masked — {res['n_masked_fields']} "
+              f"quantities x {n_rows} rows withheld, {SMOKE_MASK_FLAG}=True. ***")
+        print("      The confirmatory result is read ONCE, by the author, from a "
+              "final run.")
+    else:
+        print()
+        print("  Results written to the H7a CSVs; see "
+              f"03_h7a_confirmatory_{YEAR}.csv.")
+
+
+# ===========================================================================
 # SECTION 2 — EXTREME EQUITY CASES (compute)
 # ===========================================================================
 def load_poverty_universe() -> pd.DataFrame:
@@ -2296,7 +2582,8 @@ def print_output_manifest(paths: dict[str, str]) -> None:
 # ---------------------------------------------------------------------------
 def save_primary_outputs(income_groups: pd.DataFrame, high_flood_gap: pd.DataFrame,
                          models: dict, count_res: dict, extreme: dict,
-                         log_path: str, h6: dict | None = None) -> dict[str, str]:
+                         log_path: str, h6: dict | None = None,
+                         h7a: dict | None = None) -> dict[str, str]:
     """Write the primary CSVs (output/tables/sq4/primary/) and the compatibility
     copies consumed by 13_figures.py.  Every file is derived from the canonical
     result objects — one source of truth per statistic.  Returns {label: path}."""
@@ -2376,6 +2663,14 @@ def save_primary_outputs(income_groups: pd.DataFrame, high_flood_gap: pd.DataFra
         _save(h6["identity"], f"03_h6_identity_diagnostic_{YEAR}.csv",
               "H6 identity beta_FIAR = beta_premium - beta_income")
 
+    # H7a (M-2). In smoke these frames arrive already masked, carrying
+    # smoke_masked=True, so the CSV on disk is self-describing.
+    if h7a is not None:
+        _save(h7a["result"], f"03_h7a_confirmatory_{YEAR}.csv",
+              "H7a confirmatory + tau*/Step-E sensitivities")
+        _save(h7a["tercile"], f"03_h7a_tercile_decomposition_{YEAR}.csv",
+              "H7a tercile decomposition (illustration only)")
+
     # Compatibility copies at the legacy paths consumed by 13_figures.py
     # (identical content, derived from the same canonical objects).
     compat = {
@@ -2444,6 +2739,7 @@ def main(mode: str = REPORT_MODE, allow_dirty: bool = False,
     models = compute_primary_poverty_models(df, state_dummies)
     extreme = compute_extreme_cases()
     h6 = compute_h6_gradients(du)
+    h7a = compute_h7a(du, run_mode=run_mode)
 
     # ---- report ------------------------------------------------------------
     print_report_header()
@@ -2451,11 +2747,12 @@ def main(mode: str = REPORT_MODE, allow_dirty: bool = False,
                                     count_res, universe_info, mode)
     print_extreme_cases_section(extreme, mode)
     print_h6_section(h6)
+    print_h7a_section(h7a)
     print_final_summary(income_groups, high_flood_gap, models, count_res, extreme)
 
     # ---- save --------------------------------------------------------------
     paths = save_primary_outputs(income_groups, high_flood_gap, models, count_res,
-                                 extreme, log_path, h6=h6)
+                                 extreme, log_path, h6=h6, h7a=h7a)
     print_robustness_reference()
     print_output_manifest(paths)
 

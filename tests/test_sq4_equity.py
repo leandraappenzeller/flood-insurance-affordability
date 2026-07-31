@@ -518,3 +518,163 @@ class TestH6Configuration:
 
     def test_expected_panel_size_is_pinned(self) -> None:
         assert eq.FIAR_PANEL_EXPECTED_N == 26_280
+
+
+# =============================================================
+# H7a — bracket mass, weights, masking (M-2)
+# =============================================================
+
+class TestBracketMassBelow:
+    """Hand-computable fixtures. One tract, 100 households per bracket, so a
+    cutoff at a bracket edge must return an exact multiple of 100 and a cutoff
+    inside a bracket an exact linear fraction of it."""
+
+    def _counts(self, per_bracket: float = 100.0) -> np.ndarray:
+        return np.full((1, len(eq.B19001_EDGE_LO)), per_bracket)
+
+    def test_cutoff_at_a_bracket_edge_is_exact(self) -> None:
+        # $50,000 is the lower edge of hh_50k_60k -> the 9 brackets below it,
+        # i.e. 900 households, and no part of the 10th.
+        got = eq.bracket_mass_below(self._counts(), np.array([50_000.0]))
+        assert got[0] == pytest.approx(900.0)
+
+    def test_cutoff_inside_a_bracket_interpolates_linearly(self) -> None:
+        # $55,000 is the midpoint of [50k, 60k) -> 900 + half of 100.
+        got = eq.bracket_mass_below(self._counts(), np.array([55_000.0]))
+        assert got[0] == pytest.approx(950.0)
+        # a quarter of the way in
+        got = eq.bracket_mass_below(self._counts(), np.array([52_500.0]))
+        assert got[0] == pytest.approx(925.0)
+
+    def test_cutoff_above_the_top_bracket_takes_everything(self) -> None:
+        got = eq.bracket_mass_below(self._counts(), np.array([10_000_000.0]))
+        assert got[0] == pytest.approx(1600.0)
+
+    def test_cutoff_at_or_below_zero_takes_nothing(self) -> None:
+        for y in (0.0, -1.0):
+            got = eq.bracket_mass_below(self._counts(), np.array([y]))
+            assert got[0] == pytest.approx(0.0)
+
+    def test_first_bracket_is_open_at_the_bottom(self) -> None:
+        # hh_lt10k spans [0, 10k): a $5,000 cutoff takes half of it and nothing else.
+        got = eq.bracket_mass_below(self._counts(), np.array([5_000.0]))
+        assert got[0] == pytest.approx(50.0)
+
+    def test_monotone_in_the_cutoff(self) -> None:
+        ys = np.array([0.0, 12_000.0, 48_000.0, 90_000.0, 260_000.0, 500_000.0])
+        got = eq.bracket_mass_below(np.repeat(self._counts(), len(ys), axis=0), ys)
+        assert np.all(np.diff(got) >= 0)
+
+    def test_edges_align_with_the_published_bracket_columns(self) -> None:
+        assert len(eq.B19001_EDGE_LO) == len(core_stats_cols())
+        assert len(eq.B19001_EDGE_HI) == len(core_stats_cols())
+        # contiguous: each bracket starts where the previous ended
+        assert list(eq.B19001_EDGE_LO[1:]) == list(eq.B19001_EDGE_HI[:-1])
+
+    def test_top_bracket_upper_edge_reproduces_the_documented_midpoint(self) -> None:
+        """core_stats documents $250,000 as the working midpoint of the open top
+        bracket; the edge chosen here must be consistent with it."""
+        mid = (eq.B19001_EDGE_LO[-1] + eq.B19001_EDGE_HI[-1]) / 2.0
+        assert mid == pytest.approx(250_000.0)
+
+
+def core_stats_cols():
+    import importlib.util, os as _os
+    src = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), "src")
+    spec = importlib.util.spec_from_file_location("core_stats_t", _os.path.join(src, "core_stats.py"))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m.B19001_COLS
+
+
+class TestH7aWeights:
+    """The two shares must differ only in the unit of classification."""
+
+    def _panel(self) -> pd.DataFrame:
+        cols = core_stats_cols()
+        n = 6
+        data = {c: np.full(n, 100.0) for c in cols}
+        data.update({
+            "fips": [f"010010000{i:02d}" for i in range(n)],
+            "hh_total": np.full(n, 1600.0),
+            "n_policies": np.array([10.0, 90.0, 10.0, 90.0, 10.0, 90.0]),
+            "median_premium": np.full(n, 500.0),
+            "mean_premium": np.full(n, 700.0),
+            "FIAR_median": np.array([0.02, 0.002, 0.02, 0.002, 0.02, 0.002]),
+        })
+        return pd.DataFrame(data)
+
+    def test_shares_are_independent_of_policy_counts(self) -> None:
+        """Household weights must not move when the POLICY counts move — that
+        independence is the whole reason the preregistration chose them (policy
+        weights are endogenous to burden)."""
+        p = self._panel()
+        w = p["hh_total"].to_numpy(float)
+        a = eq._h7a_shares(p, 0.0098, w, "median_premium")
+        p2 = p.copy()
+        p2["n_policies"] = p2["n_policies"] * 37.0     # arbitrary reweighting
+        b = eq._h7a_shares(p2, 0.0098, w, "median_premium")
+        assert a == pytest.approx(b)
+
+    def test_median_implied_share_uses_the_same_weights(self) -> None:
+        p = self._panel()
+        w = p["hh_total"].to_numpy(float)
+        _hbs, implied = eq._h7a_shares(p, 0.0098, w, "median_premium")
+        # half the tracts have FIAR_median above tau*, all with equal hh_total
+        assert implied == pytest.approx(0.5)
+
+    def test_delta_is_hbs_minus_implied(self) -> None:
+        p = self._panel()
+        w = p["hh_total"].to_numpy(float)
+        hbs, implied = eq._h7a_shares(p, 0.0098, w, "median_premium")
+        assert eq._h7a_delta(p, 0.0098, w, "median_premium") == pytest.approx(hbs - implied)
+
+
+class TestH7aMasking:
+    """D1c: every listed quantity is withheld in smoke and none in final."""
+
+    def _frame(self) -> pd.DataFrame:
+        return pd.DataFrame([{
+            "row": "primary", "hbs": 0.31, "median_implied_share": 0.19,
+            "delta": 0.12, "p_one_sided": 0.001, "p_holm": 0.001,
+            "verdict": "supported", "n_tracts": 26280,
+        }])
+
+    def test_smoke_masks_every_listed_quantity(self) -> None:
+        out = eq.apply_smoke_mask(self._frame(), eq.H7A_MASKED_FIELDS, "smoke")
+        for col in eq.H7A_MASKED_FIELDS:
+            v = out[col].iloc[0]
+            assert (isinstance(v, float) and np.isnan(v)), f"{col} survived masking"
+        assert bool(out[eq.SMOKE_MASK_FLAG].iloc[0]) is True
+
+    def test_final_masks_nothing(self) -> None:
+        out = eq.apply_smoke_mask(self._frame(), eq.H7A_MASKED_FIELDS, "final")
+        assert out["hbs"].iloc[0] == pytest.approx(0.31)
+        assert out["verdict"].iloc[0] == "supported"
+        assert bool(out[eq.SMOKE_MASK_FLAG].iloc[0]) is False
+
+    def test_the_masked_list_covers_the_verdict_and_both_shares(self) -> None:
+        for required in ("hbs", "median_implied_share", "delta", "p_one_sided",
+                         "verdict"):
+            assert required in eq.H7A_MASKED_FIELDS
+
+    def test_non_confirmatory_columns_survive_smoke(self) -> None:
+        out = eq.apply_smoke_mask(self._frame(), eq.H7A_MASKED_FIELDS, "smoke")
+        assert int(out["n_tracts"].iloc[0]) == 26280
+
+
+class TestH7aConfiguration:
+    def test_tau_is_read_not_hardcoded(self) -> None:
+        info = eq.read_tau_star()
+        assert info["source"] == "threshold_h3_summary.csv"
+        # the committed SQ2 CER value, to the precision the brief quotes
+        assert info["tau_pct"] == pytest.approx(0.98, abs=0.01)
+        assert info["tau_ci_low_pct"] == pytest.approx(0.62, abs=0.01)
+        assert info["tau_ci_high_pct"] == pytest.approx(1.48, abs=0.01)
+
+    def test_holm_family_of_one(self) -> None:
+        assert eq.H7A_HOLM_FAMILY_SIZE == 1
+
+    def test_smoke_uses_fewer_draws_than_final(self) -> None:
+        assert eq.H7A_SMOKE_N_BOOT < eq.H7A_N_BOOT
+        assert eq.H7A_SEED == 42
