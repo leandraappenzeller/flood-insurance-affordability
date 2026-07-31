@@ -1,7 +1,9 @@
-row_kind,group,n_tracts,total_coverage_change,extensive_component,intensive_component,extensive_share,intensive_share,statistic,point,ci_lo,ci_hi,boot_se,n_boot,n_counties_total,eff_clusters,hypothesis
-group_decomposition,ALL,24528.0,6018781303.411011,8404491758.452523,-2385710455.0414658,1.3963776609875265,-0.39637766098751875,,,,,,,,,
-group_decomposition,low,10402.0,1881112890.8346252,3610645844.452373,-1729532953.617772,1.9194200741723568,-0.9194200741723698,,,,,,,,,
-group_decomposition,medium,6852.0,922580429.8691711,1470263795.4178069,-547683365.5486552,1.59364294734314,-0.5936429473431609,,,,,,,,,
-group_decomposition,high,6945.0,3052717879.3286133,3141326287.219431,-88608407.89085029,1.0290260716494068,-0.029026071649417538,,,,,,,,,
-group_decomposition,unknown,329.0,162370103.37872314,182255831.3629104,-19885727.98418809,1.1224716100463668,-0.12247161004637201,,,,,,,,,
-low_minus_high_gap,low_minus_high,,,,,,,extensive_share(low) - extensive_share(high),0.89039400252295,-8.282484731173977,8.213327858876434,19.78115146136968,2000.0,2943.0,1816.0,"H8a (descriptive, directional): positive gap expected"
+row_kind,group,n_tracts,total_coverage_change,extensive_component,intensive_component,extensive_share,intensive_share,baseline_coverage,ext_rate,cushion_rate,statistic,point,ci_lo,ci_hi,boot_se,n_boot,n_counties_total,eff_clusters,hypothesis,selection
+group_decomposition,ALL,24528.0,6018781303.411011,8404491758.452523,-2385710455.0414658,1.3963776609875265,-0.39637766098751875,695548054286.2941,0.01208326542883715,0.0034299721497883526,,,,,,,,,,
+group_decomposition,low,10402.0,1881112890.8346252,3610645844.452373,-1729532953.617772,1.9194200741723568,-0.9194200741723698,206931825665.0532,0.017448480111013402,0.008357984317101866,,,,,,,,,,
+group_decomposition,medium,6852.0,922580429.8691711,1470263795.4178069,-547683365.5486552,1.59364294734314,-0.5936429473431609,233416641443.3275,0.006298881632116963,0.002346376685749847,,,,,,,,,,
+group_decomposition,high,6945.0,3052717879.3286133,3141326287.219431,-88608407.89085029,1.0290260716494068,-0.029026071649417538,250168531404.05035,0.0125568402611991,0.0003541948597353267,,,,,,,,,,
+group_decomposition,unknown,329.0,162370103.37872314,182255831.3629104,-19885727.98418809,1.1224716100463668,-0.12247161004637201,5031055773.86314,0.03622615998609049,0.003952595414961711,,,,,,,,,,
+low_minus_high_gap,low_minus_high,,,,,,,,,,extensive_share(low) - extensive_share(high),0.89039400252295,-8.282484731173977,8.213327858876434,19.78115146136968,2000.0,2943.0,1816.0,"H8a (descriptive, directional): positive gap expected",preregistered (decision register H8a; docs/preregistration_sq4.md §6)
+low_minus_high_rate_gap,low_minus_high,,,,,,,,,,ext_rate(low) - ext_rate(high),0.004891639849814302,-0.0031367825264881637,0.013726949036691157,0.004390433590409246,2000.0,2943.0,1816.0,"H8a companion (descriptive, exploratory): positive gap expected","post hoc, chosen after the preregistered share-gap CI proved uninformative"
+low_minus_high_rate_gap,low_minus_high,,,,,,,,,,cushion_rate(low) - cushion_rate(high),0.00800378945736654,0.005995207547587931,0.009865284331548176,0.0009953358203554355,2000.0,2943.0,1816.0,"H8a companion (descriptive, exploratory): no preregistered direction","post hoc, chosen after the preregistered share-gap CI proved uninformative"

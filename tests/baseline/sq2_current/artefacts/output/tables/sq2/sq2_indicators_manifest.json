@@ -1,8 +1,8 @@
 {
   "analysis": "SQ2 dynamic coverage-erosion indicators (CER / CDI / DII / CTU), national",
   "script": "10_SQ2_indicators.py",
-  "executed_utc": "2026-07-31T05:40:09+00:00",
-  "runtime_seconds": 127.734,
+  "executed_utc": "2026-07-31T13:19:51+00:00",
+  "runtime_seconds": 261.475,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -16,7 +16,7 @@
     }
   },
   "git": {
-    "commit": "d2303a91e3ad6f749cc5c26d486a7669d2081948",
+    "commit": "bf1d47154d63513a22b94a6fee1e6195b025f84e",
     "branch": "h3-threshold-leveljump",
     "working_tree_dirty": false,
     "dirty_entries": [],

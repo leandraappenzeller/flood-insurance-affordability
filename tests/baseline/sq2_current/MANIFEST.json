@@ -1,15 +1,13 @@
 {
   "baseline": "sq2_current",
   "purpose": "frozen SQ2 final artefacts; the change ledger that reads them is tests/test_sq2_regression.py",
-  "captured_utc": "2026-07-31T06:31:05+00:00",
+  "captured_utc": "2026-07-31T16:39:43+00:00",
   "git": {
-    "commit": "d2303a91e3ad6f749cc5c26d486a7669d2081948",
+    "commit": "2c306cd93b6b6b4d4e7fc1d9e29cdcf647ed0f0e",
     "branch": "h3-threshold-leveljump",
     "working_tree_dirty": true,
     "dirty_entries": [
-      "M output/tables/sq2/sq2_indicators_manifest.json",
-      " M tests/capture_sq2_baseline.py",
-      " M tests/test_sq2_regression.py"
+      "M output/tables/sq4/sq4_robustness_manifest.json"
     ],
     "excluded_from_dirty_check": "tests/baseline/sq2_current"
   },
@@ -38,7 +36,7 @@
     },
     "output/tables/sq2/sq2_indicators_manifest.json": {
       "strategy": "copy",
-      "sha256": "edaab63efdaa26c8291db44cc3da8b3652848acd29945a87c5ed326f8b190a3c",
+      "sha256": "ce9d08cd104f71e115cf5833673ae11871b567ce3c24ce5d62e0788a88d83d2e",
       "bytes": 6797
     },
     "output/tables/sq2/sq2_robustness_manifest.json": {
@@ -78,13 +76,13 @@
     },
     "data/processed/dyn_decomposition_tercile_national.csv": {
       "strategy": "copy",
-      "sha256": "cfd111c4eb8d83975def25c0abb7dcfbcaa2367cf18e45e68f84672b0be8e6b9",
-      "bytes": 1129
+      "sha256": "330a86a5357b2940c9826be9d60e34a03ea2651e2d796600e789ed06c5e9b24a",
+      "bytes": 2227
     },
     "data/processed/dyn_zone_contrast_national.csv": {
       "strategy": "copy",
-      "sha256": "d7847a5bca6d58fb8bc84c658fe2a5a02436e6d455e20dc3a159fdf4cf7fb835",
-      "bytes": 999
+      "sha256": "2d87fab0460ec95fd991afe0b1484b4766ede41da16665df6a1058363dceecef",
+      "bytes": 26726
     },
     "data/processed/dyn_panel_tract.parquet": {
       "strategy": "hash_shape",
@@ -124,9 +122,9 @@
     },
     "data/processed/dyn_panel_tract_zone.parquet": {
       "strategy": "hash_shape",
-      "sha256": "06f0ec5656cc20f717b699f201478aa61b6227cec5e2e86df3311a9c4464856f",
+      "sha256": "a405bf55833ebd8a58fbd3510931472b7bad72717873eec733d358518f0d3619",
       "n_rows": 102768,
-      "n_columns": 29,
+      "n_columns": 31,
       "columns": [
         "fips11_2020",
         "n_policies_y0",
@@ -137,6 +135,7 @@
         "ded_b_sum_y0",
         "ded_c_sum_y0",
         "ded_k_sum_y0",
+        "premium_sum_y0",
         "state_fips_y0",
         "share_contents_y0",
         "n_policies_y1",
@@ -147,6 +146,7 @@
         "ded_b_sum_y1",
         "ded_c_sum_y1",
         "ded_k_sum_y1",
+        "premium_sum_y1",
         "state_fips_y1",
         "share_contents_y1",
         "state_fips",

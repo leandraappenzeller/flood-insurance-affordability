@@ -1,8 +1,8 @@
 {
   "analysis": "SQ4 robustness and diagnostics \u2014 R1-R15 alternative specifications for the equity models",
   "script": "12b_SQ4_robustness.py",
-  "executed_utc": "2026-07-31T09:00:52+00:00",
-  "runtime_seconds": 71.188,
+  "executed_utc": "2026-07-31T13:31:59+00:00",
+  "runtime_seconds": 89.375,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -16,11 +16,11 @@
     }
   },
   "git": {
-    "commit": "3e95d0a485fb3d671a62fec0fa52ef719160fbd7",
+    "commit": "2c306cd93b6b6b4d4e7fc1d9e29cdcf647ed0f0e",
     "branch": "h3-threshold-leveljump",
     "working_tree_dirty": false,
     "dirty_entries": [],
-    "untracked_artefacts_ignored": 3,
+    "untracked_artefacts_ignored": 0,
     "allow_dirty_flag": false,
     "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
   },
@@ -71,14 +71,14 @@
         "path": "data/processed/dyn_panel_tract.parquet",
         "sha256": "0d80896d796a3abbad11fdcc1218da70506fd9b02f2bbd3cab26698187eea30f",
         "size_bytes": 4622329,
-        "modified_utc": "2026-07-31T05:40:09+00:00",
+        "modified_utc": "2026-07-31T13:19:51+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/dyn_income_group_national.csv",
         "sha256": "c485ba244bdfa2c0c22e746eab1a4a10867c9cba248aaac8efdebf4585d5b4dd",
         "size_bytes": 3546,
-        "modified_utc": "2026-07-31T05:40:08+00:00",
+        "modified_utc": "2026-07-31T13:19:50+00:00",
         "status": "read"
       },
       {
@@ -106,14 +106,14 @@
         "path": "output/tables/sq4/primary/01_policy_count_income_effects_2024.csv",
         "sha256": "e0ebdccdaabdf15721623fd45f01469825c8d8d3f4513e6a30e87d9760d5d158",
         "size_bytes": 1076,
-        "modified_utc": "2026-07-31T08:59:31+00:00",
+        "modified_utc": "2026-07-31T13:26:29+00:00",
         "status": "read"
       },
       {
         "path": "output/tables/sq4/primary/01_primary_poverty_models_2024.csv",
         "sha256": "a7871c27a26a827fd0a9946c9e54dd301b690392455a2722f92d926dcf53561e",
         "size_bytes": 1819,
-        "modified_utc": "2026-07-31T08:59:31+00:00",
+        "modified_utc": "2026-07-31T13:26:29+00:00",
         "status": "read"
       }
     ],

@@ -185,7 +185,11 @@ def _retire(entries: tuple[LedgerEntry, ...], on: str,
 # ===============================================================
 # RETIREMENT — spent entries, kept for the record
 # ===============================================================
-# All four Phase-3/3b entries: realised by the author's factory final
+# TWO groups, concatenated. Each is stamped by its OWN _retire() call, because
+# _retire applies one date and one reason to everything handed to it and the two
+# groups were spent by two different final cycles. Nothing here licenses anything.
+#
+# Group 1 — all four Phase-3/3b entries: realised by the author's factory final
 # (commits 83b91b1 + d2303a9), frozen into the baseline re-captured on
 # 2026-07-31 at d2303a9. They license nothing anymore.
 RETIRED: tuple[LedgerEntry, ...] = _retire((
@@ -244,21 +248,13 @@ RETIRED: tuple[LedgerEntry, ...] = _retire((
     ),
 ), on="2026-07-31", reason=(
     "spent: realised by the factory final and absorbed into the baseline "
-    "re-frozen on 2026-07-31 (author environment, commit d2303a9)"))
-
-
-# ---------------------------------------------------------------
-# ACTIVE
-# ---------------------------------------------------------------
-# Each commit appends its own entries. An entry is a licence to change the named
-# columns of the named artefact — never a blanket exemption for the file.
-#
-# The three entries below are the W4/W5 phase (brief of 2026-07-31 rev. b, tasks
-# 1–3). All three carry the whole-file licence, and each says why a column-level
-# declaration was impossible — two because the ROW COUNT changes (diff_csv reports
-# that as the pseudo-column "*", since a gained row cannot be attributed to a
-# column), one because it is frozen as SHA-256 + shape.
-LEDGER: tuple[LedgerEntry, ...] = (
+    "re-frozen on 2026-07-31 (author environment, commit d2303a9)")) + _retire((
+    # Group 2 — the three W4/W5 entries added by task 3 of the brief of
+    # 2026-07-31 rev. b (commit ed80cbe). Realised by the author's W4/W5 final
+    # cycle (factory re-run at f77e264, 12 final at 2c306cd) and absorbed into
+    # the baseline re-frozen the same day. Their text is reproduced exactly as
+    # committed: a retired entry is the project's record of what changed and
+    # why, so retirement moves it, never rewords it.
     LedgerEntry(
         artefact="data/processed/dyn_decomposition_tercile_national.csv",
         columns=("*",),
@@ -307,7 +303,20 @@ LEDGER: tuple[LedgerEntry, ...] = (
             "ZONE_SUM_COLS and never in SUM_COLS, so dyn_panel_tract.parquet and "
             "every indicator built from it are untouched."),
     ),
-)
+), on="2026-07-31", reason=(
+    "spent: realised by the author's W4/W5 factory final and absorbed into "
+    "the baseline re-frozen on 2026-07-31 (author environment, python "
+    "3.12.13)"))
+
+
+# ---------------------------------------------------------------
+# ACTIVE
+# ---------------------------------------------------------------
+# Each commit appends its own entries. An entry is a licence to change the named
+# columns of the named artefact — never a blanket exemption for the file.
+# Empty: the three W4/W5 entries were retired on 2026-07-31 with the baseline
+# re-freeze; nothing is currently declared to change.
+LEDGER: tuple[LedgerEntry, ...] = ()
 
 
 # ---------------------------------------------------------------
