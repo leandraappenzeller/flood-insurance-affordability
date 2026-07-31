@@ -1454,13 +1454,34 @@ H6_BASE_CONTROLS: list[str] = ["owner_share", "mortgage_share", "log_pop"]
 H6_RISK_CONTROLS: list[str] = ["sfha_share", "prefirm_share", "flood_eal"]
 H6_COVERAGE_CONTROL: str = "log_cov_per_policy"
 
+# R3 (ratified 2026-07-31): the primary risk covariates use the CROSS-SECTION
+# year, 2024. 10_SQ2_threshold computes them at its BASELINE year because they
+# are predetermined controls in a CHANGE design; that convention does not
+# transfer to a cross-section. The 2023 vintage is reported as a named
+# sensitivity beside the primary rather than silently preferred either way.
+# NOTE only sfha_share and prefirm_share carry a year: flood_eal comes from
+# 08's NRI artefact, a single release with no year dimension, so it is
+# identical in the primary and the sensitivity.
+H6_RISK_VINTAGE_SENSITIVITY_YEAR: int = 2023
+H6_RISK_CONTROLS_2023: list[str] = ["sfha_share_2023", "prefirm_share_2023",
+                                    "flood_eal"]
+
 H6_SPECS: list[tuple[str, str, list[str]]] = [
     ("1_raw", "raw (poverty + base controls + state FE)", H6_BASE_CONTROLS),
     ("2_risk", "+ risk: sfha_share, prefirm_share, NRI FLOOD_EALT",
      H6_BASE_CONTROLS + H6_RISK_CONTROLS),
     ("3_coverage", "+ log total (building + contents) coverage per policy",
      H6_BASE_CONTROLS + H6_RISK_CONTROLS + [H6_COVERAGE_CONTROL]),
+    ("2s_risk_2023", "sensitivity: spec 2, 2023-vintage risk controls",
+     H6_BASE_CONTROLS + H6_RISK_CONTROLS_2023),
 ]
+
+# The preregistered mechanism LADDER: three nested specifications, read in this
+# order. The R3 vintage row is a SIBLING of spec 2, not a fourth rung — it is
+# deliberately excluded here so "nested ladder" stays a true statement about the
+# thing the A3 expectations are written about.
+H6_PRIMARY_SPEC_IDS: tuple[str, ...] = ("1_raw", "2_risk", "3_coverage")
+H6_SENSITIVITY_SPEC_IDS: tuple[str, ...] = ("2s_risk_2023",)
 
 # Verbatim from docs/preregistration_sq4.md, append A3.
 H6_A3_EXPECTATIONS: tuple[str, ...] = (
@@ -1546,8 +1567,8 @@ def _h6_coverage_per_policy() -> pd.DataFrame:
     return df.rename(columns={"fips11_2020": "fips"})[["fips", H6_COVERAGE_CONTROL]]
 
 
-def _h6_risk_controls() -> pd.DataFrame:
-    """sfha_share and prefirm_share per tract, for the {YEAR} in-force book.
+def _h6_risk_controls(year: int = YEAR, suffix: str = "") -> pd.DataFrame:
+    """sfha_share and prefirm_share per tract, for the *year* in-force book.
 
     IMPORTED, not re-implemented: 10_SQ2_threshold.aggregate_outcome_year owns
     these two definitions (sfha_share uses ratedFloodZone LIKE 'A%' OR 'V%' —
@@ -1558,11 +1579,15 @@ def _h6_risk_controls() -> pd.DataFrame:
     thr = core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_for_sq4")
     con = duckdb.connect()
     nfip = os.path.join(PROC_DIR, "nfip_sfh_analysis.parquet")
-    agg = thr.aggregate_outcome_year(con, nfip, YEAR, include_controls=True)
+    agg = thr.aggregate_outcome_year(con, nfip, year, include_controls=True)
     con.close()
     out = agg[["fips11", "sfha_share", "prefirm_share"]].copy()
     out["fips11"] = out["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
-    return out.rename(columns={"fips11": "fips"})
+    out = out.rename(columns={"fips11": "fips"})
+    if suffix:
+        out = out.rename(columns={"sfha_share": f"sfha_share{suffix}",
+                                  "prefirm_share": f"prefirm_share{suffix}"})
+    return out
 
 
 def build_h6_sample(du: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
@@ -1579,11 +1604,15 @@ def build_h6_sample(du: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     df = df[np.isfinite(df[[n for _s, n, _r, _l in H6_OUTCOMES]]).all(axis=1)]
 
     df = df.merge(_h6_risk_controls(), on="fips", how="left")
+    # R3 sensitivity: the same two covariates at the 2023 vintage.
+    df = df.merge(_h6_risk_controls(H6_RISK_VINTAGE_SENSITIVITY_YEAR, "_2023"),
+                  on="fips", how="left")
     df = df.merge(_h6_coverage_per_policy(), on="fips", how="left")
     info = {
         "n_fiar_panel": len(fiar),
         "n_after_join": len(df),
         "n_with_risk": int(df["sfha_share"].notna().sum()),
+        "n_with_risk_2023": int(df["sfha_share_2023"].notna().sum()),
         "n_with_coverage": int(df[H6_COVERAGE_CONTROL].notna().sum()),
     }
     return df.reset_index(drop=True), info

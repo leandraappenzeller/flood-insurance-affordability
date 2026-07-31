@@ -479,8 +479,12 @@ class TestH6Configuration:
     """The spec ladder and the A3 text are part of the preregistered design."""
 
     def test_three_specifications_in_the_preregistered_order(self) -> None:
+        """The preregistered LADDER is three nested specs, in this order. The R3
+        vintage row (M-2b) is a sibling of spec 2, not a fourth rung."""
+        assert list(eq.H6_PRIMARY_SPEC_IDS) == ["1_raw", "2_risk", "3_coverage"]
         ids = [s[0] for s in eq.H6_SPECS]
-        assert ids == ["1_raw", "2_risk", "3_coverage"]
+        assert ids[:3] == ["1_raw", "2_risk", "3_coverage"]
+        assert set(ids) - set(eq.H6_PRIMARY_SPEC_IDS) == set(eq.H6_SENSITIVITY_SPEC_IDS)
 
     def test_flood_eal_enters_only_at_the_risk_specification(self) -> None:
         """H6 watches the gradient move as risk is added, so the flood term must
@@ -492,7 +496,11 @@ class TestH6Configuration:
         assert "flood_eal" in eq._CONTROL_COLS      # standing control elsewhere
 
     def test_specs_are_nested(self) -> None:
-        for earlier, later in zip(eq.H6_SPECS, eq.H6_SPECS[1:]):
+        """Nesting is a property of the LADDER only — the sensitivity spec swaps
+        the covariate vintage rather than adding to spec 3, so including it here
+        would make the assertion false for the wrong reason."""
+        ladder = [s for s in eq.H6_SPECS if s[0] in eq.H6_PRIMARY_SPEC_IDS]
+        for earlier, later in zip(ladder, ladder[1:]):
             assert set(earlier[2]).issubset(set(later[2]))
 
     def test_coverage_control_only_in_spec_three(self) -> None:
@@ -678,3 +686,68 @@ class TestH7aConfiguration:
     def test_smoke_uses_fewer_draws_than_final(self) -> None:
         assert eq.H7A_SMOKE_N_BOOT < eq.H7A_N_BOOT
         assert eq.H7A_SEED == 42
+
+
+# =============================================================
+# R3 — the 2023-vintage risk-control sensitivity row (M-2b)
+# =============================================================
+
+class TestH6VintageSensitivity:
+    def test_the_sensitivity_row_exists_with_its_label(self) -> None:
+        by_id = {s[0]: s[1] for s in eq.H6_SPECS}
+        assert "2s_risk_2023" in by_id
+        assert by_id["2s_risk_2023"] == "sensitivity: spec 2, 2023-vintage risk controls"
+
+    def test_it_uses_the_2023_covariates(self) -> None:
+        controls = {s[0]: s[2] for s in eq.H6_SPECS}["2s_risk_2023"]
+        assert "sfha_share_2023" in controls
+        assert "prefirm_share_2023" in controls
+        assert "sfha_share" not in controls          # not the 2024 vintage
+        assert "prefirm_share" not in controls
+
+    def test_flood_eal_is_shared_because_the_nri_artefact_has_no_year(self) -> None:
+        """Only sfha_share/prefirm_share carry a vintage; 08's NRI artefact is a
+        single release, so flood_eal is identical in both rows."""
+        primary = {s[0]: s[2] for s in eq.H6_SPECS}["2_risk"]
+        sens = {s[0]: s[2] for s in eq.H6_SPECS}["2s_risk_2023"]
+        assert "flood_eal" in primary and "flood_eal" in sens
+
+    def test_the_primary_specs_are_untouched(self) -> None:
+        """M-2b adds a row; it must not move specs 1/2/3 or their labels."""
+        by_id = {s[0]: (s[1], s[2]) for s in eq.H6_SPECS}
+        assert by_id["1_raw"][1] == eq.H6_BASE_CONTROLS
+        assert by_id["2_risk"][1] == eq.H6_BASE_CONTROLS + eq.H6_RISK_CONTROLS
+        assert by_id["2_risk"][0] == "+ risk: sfha_share, prefirm_share, NRI FLOOD_EALT"
+        assert by_id["3_coverage"][1] == (eq.H6_BASE_CONTROLS + eq.H6_RISK_CONTROLS
+                                          + [eq.H6_COVERAGE_CONTROL])
+
+    def test_spec2_estimates_are_unchanged_by_the_extra_columns(self) -> None:
+        """Adding the 2023 columns to the frame must not perturb spec 2: they are
+        merged in, not folded into the primary design."""
+        rng = np.random.default_rng(5)
+        n = 300
+        df = pd.DataFrame({
+            "y": rng.normal(size=n),
+            "poverty_pct": rng.uniform(0, 40, n),
+            "owner_share": rng.uniform(0.2, 0.9, n),
+            "mortgage_share": rng.uniform(0.1, 0.9, n),
+            "log_pop": rng.normal(8, 0.4, n),
+            "sfha_share": rng.uniform(0, 1, n),
+            "prefirm_share": rng.uniform(0, 1, n),
+            "flood_eal": rng.normal(10, 2, n),
+            # many counties: the cluster adjustment G/(G-1) is undefined at G=1
+            "fips": [f"{1 + i % 40:02d}{1 + i % 25:03d}{i:06d}" for i in range(n)],
+        })
+        cols = eq.H6_BASE_CONTROLS + eq.H6_RISK_CONTROLS
+        sd = pd.DataFrame(index=df.index)
+        county = df["fips"].str[:5].to_numpy()
+
+        def beta(frame: pd.DataFrame) -> float:
+            X, names = eq._design(frame, ["poverty_pct"] + cols, sd)
+            r = eq.ols(frame["y"].to_numpy(float), X, names, cluster=county)
+            return float(r.iloc[names.index("poverty_pct")]["coef"])
+
+        before = beta(df)
+        after = beta(df.assign(sfha_share_2023=rng.uniform(0, 1, n),
+                               prefirm_share_2023=rng.uniform(0, 1, n)))
+        assert before == pytest.approx(after, rel=0, abs=0)

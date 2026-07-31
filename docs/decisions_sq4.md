@@ -198,3 +198,32 @@ concern. Pointers only here; the appended text is the record.
 Recorded before any SQ4 estimate is read. D5 supersedes nothing in D-M1: that
 entry fixed the participation split (NULL and class 10 = no discount), and A2
 adds only the depth metric it deliberately left open.
+
+---
+
+## R1–R3 — Tranche-1 judgements, ratified by the author (2026-07-31)
+
+Three implementation judgements were made while building the H6 block (M-1,
+commit `ab505c2`) and reported rather than assumed. The author has ratified all
+three; they are recorded here in her words.
+
+> R1 (2026-07-31, ratified by the author): H6 spec 1 excludes flood_eal from
+> the standard control set; it enters in spec 2's risk block, so the spec-1→2
+> attenuation is interpretable per A3.
+
+> R2 (2026-07-31, ratified by the author): sfha_share/prefirm_share for H6
+> spec 2 are obtained by importing 10_SQ2_threshold.aggregate_outcome_year
+> (single D-zone SFHA definition); the added sibling dependency is logged
+> under P4 for the sq2_core extraction.
+
+> R3 (2026-07-31, ratified by the author): H6 spec-2 risk covariates use
+> vintage 2024, matching the cross-section year; 10's baseline-year convention
+> serves a change design and does not transfer. A 2023-vintage variant of
+> spec 2 is reported as a named sensitivity row.
+
+R3's sensitivity row is implemented in `12_SQ4_equity.py` as specification
+`2s_risk_2023`, labelled "sensitivity: spec 2, 2023-vintage risk controls".
+One point of fact recorded with it: only `sfha_share` and `prefirm_share` carry
+a year. `flood_eal` derives from `08_NRI.py`'s tract artefact, which is a single
+NRI release with no year dimension, so it is vintage-invariant and identical in
+both the primary and the sensitivity row.
