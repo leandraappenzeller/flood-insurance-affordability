@@ -116,6 +116,17 @@ OUTPUT (primary; output/tables/sq4/primary/)
 02_extreme_equity_gap_tracts_2024.csv   Section 2 qualifying tracts
 02_highest_poverty_tracts_2024.csv      Section 2 secondary highest-poverty list
 02_extreme_geographic_summary_2024.csv  Section 2 state/county concentration
+W4 / W5 additions of 2026-07-31 (POST HOC / EXPLORATORY, decisions_sq4.md):
+04_h8a_rate_gaps_post_hoc_2024.csv      W4 baseline-normalised H8a rate gaps,
+                                        evaluated on the SAME factory draws as the
+                                        preregistered share gap (post hoc)
+04_h8c_e1_zone_x_tercile_2024.csv       E1 zone x income tercile, both cell floors
+                                        and both tercile cut bases
+04_h8c_e1_composition_2024.csv          E1 composition: who is IN each zone
+04_h8c_zone_floor1_2024.csv             zone contrast at a cell floor of 1
+04_h8c_e3_premium_drift_2024.csv        E3 aggregate premium drift, with caveat
+04_h8c_e2_within_tract_2024.csv         E2 within-tract zone contrast, computed
+                                        HERE from dyn_panel_tract_zone.parquet
 Compatibility copies (consumed by 13_figures.py, identical content, five
 outcomes since the Section 1.3 refactor):
 output/tables/equity_individual_2024.csv, equity_combined_2024.csv
@@ -2249,6 +2260,41 @@ H8A_PROTOCOL_SENTENCE: str = (
     "decomposition shares were not."
 )
 
+# ---------------------------------------------------------------------------
+# W4 / W5 — the post-hoc and exploratory additions of 2026-07-31
+# ---------------------------------------------------------------------------
+# Every quantity below was chosen AFTER the preregistered H8a and H8c results had
+# been read (docs/decisions_sq4.md, entries W4 and W5). None of it carries
+# confirmatory weight, none of it receives verdict language, and each block prints
+# its own label saying so. The preregistered lines keep their place and their
+# completeness: W4's rate gaps are rendered BENEATH the share gap, never instead
+# of it, and the H8c choice-set matrix is still the pipeline-floor zone rows alone.
+W5_EXPLORATORY_LABEL: str = (
+    "exploratory extension, motivated by the observed zone contrast")
+
+# The factory's own floor labels, mirrored so this module selects rows by the same
+# strings the factory wrote rather than by re-typed literals.
+W5_FLOOR_PIPELINE: str = "pipeline"
+W5_FLOOR_ONE: str = "floor1"
+
+# ---- E2: the within-tract zone contrast (author decision W5.2) -------------
+# Computed HERE and not in the factory, because it is a tract-level statistic over
+# the zone panel rather than another zone aggregate: for each tract holding a
+# qualifying cell in BOTH zones, the difference between its non-SFHA and its SFHA
+# CER. Holding the tract fixed removes everything that varies BETWEEN tracts —
+# flood risk, income, the local market — from the comparison.
+H8C_E2_SEED: int = 42                 # project convention (10/10b/11/H7a all use 42)
+H8C_E2_N_BOOT: int = 2_000            # county-cluster bootstrap draws (final)
+H8C_E2_SMOKE_N_BOOT: int = 100        # smoke: wiring only, never inference
+H8C_E2_PCTL: tuple[int, ...] = (10, 25, 50, 75, 90)
+
+# Printed verbatim with the E2 block (author decision W5.2). It states both limits
+# at once: what the design does hold constant, and what it does not.
+H8C_E2_CAPTION: str = (
+    "fixed-effects-like, not fixed-effects-clean: the tract is held constant, the "
+    "building stock is not; both-zones tracts are a selected (boundary) subset."
+)
+
 # The SQ2 control set, in this module's column names. 10_SQ2_threshold's
 # CONTROL_COLS are homeownership_rate / poverty_rate / sfha_share /
 # prefirm_share; the first two are owner_share and poverty_pct here. Mapped
@@ -2262,13 +2308,21 @@ H8B_OUTCOMES: list[tuple[str, str]] = [
 
 
 def compute_h8a_report() -> dict:
-    """H8a: read the frozen factory decomposition and pass it through unchanged."""
+    """H8a: read the frozen factory decomposition and pass it through unchanged.
+
+    THREE frames now, in the order they are reported: the tercile group rows, the
+    PREREGISTERED share-gap row, and the two post-hoc W4 rate-gap rows. The split
+    is by row_kind, which the factory writes; nothing is recomputed and nothing is
+    reordered, so the share gap stays first and complete whatever the companions
+    show.
+    """
     path = os.path.join(PROC_DIR, "dyn_decomposition_tercile_national.csv")
     df = pd.read_csv(path)
     groups = df[df["row_kind"] == "group_decomposition"].copy()
     gap = df[df["row_kind"] == "low_minus_high_gap"].copy()
-    return {"groups": groups, "gap": gap, "source": os.path.basename(path),
-            "n_rows": int(len(df))}
+    rate_gaps = df[df["row_kind"] == "low_minus_high_rate_gap"].copy()
+    return {"groups": groups, "gap": gap, "rate_gaps": rate_gaps,
+            "source": os.path.basename(path), "n_rows": int(len(df))}
 
 
 def _h8_tract_indicators() -> pd.DataFrame:
@@ -2322,12 +2376,29 @@ def compute_h8b(du: pd.DataFrame) -> dict:
 
 
 def compute_h8c() -> dict:
-    """H8c: the choice-set matrix, assembled from the factory's zone artefacts."""
+    """H8c: the choice-set matrix and the W5 extensions, from the factory artefacts.
+
+    Everything here is READ-ONLY. The factory (10_SQ2_indicators Steps 5.3/5.4)
+    computed the zone contrast, the E1 zone x tercile matrix, the composition rows
+    and the E3 premium drift; this function only selects them by row_kind and hands
+    them on. The preregistered H8c matrix is the pipeline-floor zone rows and
+    nothing else — the W5 rows are exploratory and travel in their own frames so
+    they can never be mistaken for it.
+    """
     contrast_path = os.path.join(PROC_DIR, "dyn_zone_contrast_national.csv")
     contrast = pd.read_csv(contrast_path)
+    if "row_kind" not in contrast.columns:
+        raise AssertionError(
+            f"{os.path.basename(contrast_path)} has no row_kind column, so the "
+            f"H8c zone rows cannot be separated from the W5 extension rows. The "
+            f"artefact predates the W5 factory change — re-run "
+            f"src/10_SQ2_indicators.py rather than reading every row as a zone row.")
+
+    zone_rows = contrast[(contrast["row_kind"] == "zone")
+                         & (contrast["floor"] == W5_FLOOR_PIPELINE)]
     keep = ["zone", "n_cells_cer", "n_cells_cdidii", "CER", "CDI",
             "DII_building", "DII_contents", "DII_combined", "CTU"]
-    matrix = contrast[[c for c in keep if c in contrast.columns]].copy()
+    matrix = zone_rows[[c for c in keep if c in contrast.columns]].copy()
     matrix["choice_set"] = np.where(
         matrix["zone"] == "SFHA",
         "mandatory purchase CAN bind (SFHA)",
@@ -2343,11 +2414,262 @@ def compute_h8c() -> dict:
                        cells_in_cer=("in_cer_sample", "sum"),
                        cells_in_cdidii=("in_cdidii_sample", "sum")))
         matrix = matrix.merge(cells, on="zone", how="left")
+
+    def _rows(kind: str) -> pd.DataFrame:
+        return contrast[contrast["row_kind"] == kind].copy()
+
     return {"matrix": matrix, "source": os.path.basename(contrast_path),
-            "zone_panel_used": cells is not None}
+            "zone_panel_used": cells is not None,
+            # --- W5, exploratory ---
+            "zone_floor1": contrast[(contrast["row_kind"] == "zone")
+                                    & (contrast["floor"] == W5_FLOOR_ONE)].copy(),
+            "e1": _rows("zone_tercile"),
+            "composition": _rows("composition"),
+            "e3": _rows("premium_drift")}
 
 
-def print_h8_section(h8a: dict, h8b: dict, h8c: dict) -> None:
+def _e2_tract_gaps(z: pd.DataFrame, mask: np.ndarray) -> pd.DataFrame:
+    """Per-tract non-SFHA minus SFHA CER, over the cells *mask* admits.
+
+    CER of a cell is the pipeline's own definition, (P_y0 - P_y1) / P_y0, on the
+    baseline-floor sample — so a cell that loses every policy reads +1. Only
+    tracts with a qualifying cell in BOTH zones survive: the gap is a WITHIN-tract
+    difference and is undefined for a tract present in one zone only.
+    """
+    sub = z[mask].copy()
+    sub["cer"] = (sub["n_policies_y0"] - sub["n_policies_y1"]) / sub["n_policies_y0"]
+    wide = sub.pivot_table(index="fips11_2020", columns="zone",
+                           values=["cer", "n_policies_y0"], aggfunc="first")
+    zones = set(sub["zone"].unique())
+    if not {"SFHA", "non_SFHA"} <= zones:
+        return pd.DataFrame(columns=["fips", "gap", "weight", "county"])
+    gap = wide[("cer", "non_SFHA")] - wide[("cer", "SFHA")]
+    weight = wide[("n_policies_y0", "SFHA")] + wide[("n_policies_y0", "non_SFHA")]
+    out = pd.DataFrame({"fips": wide.index.astype(str), "gap": gap.to_numpy(),
+                        "weight": weight.to_numpy()})
+    out = out[np.isfinite(out["gap"]) & np.isfinite(out["weight"])]
+    out["county"] = out["fips"].str[:5]
+    return out.reset_index(drop=True)
+
+
+def _e2_bootstrap(gaps: pd.DataFrame, n_boot: int, seed: int) -> dict[str, float]:
+    """County-block bootstrap CIs for the unweighted and policy-weighted mean gap.
+
+    Counties are resampled as COMPLETE BLOCKS, matching every other interval in
+    this project. The generator is seeded once and drawn from in ONE place — both
+    means are evaluated on the SAME resampled tracts inside each replicate, so the
+    sensitivity is comparable with the primary rather than being a second
+    experiment. No p-value is attached: E2 is exploratory and the interval is the
+    whole statement.
+    """
+    if not len(gaps):
+        return {k: float("nan") for k in
+                ("ci_lo", "ci_hi", "w_ci_lo", "w_ci_hi", "n_boot_valid")}
+    county = gaps["county"].to_numpy()
+    g = gaps["gap"].to_numpy(float)
+    w = gaps["weight"].to_numpy(float)
+    uniq = np.unique(county)
+    rows_by_county = {c: np.flatnonzero(county == c) for c in uniq}
+    rng = np.random.default_rng(seed)
+    draws = np.empty(n_boot)
+    draws_w = np.empty(n_boot)
+    for b in range(n_boot):
+        drawn = uniq[rng.integers(len(uniq), size=len(uniq))]
+        idx = np.concatenate([rows_by_county[c] for c in drawn])
+        draws[b] = float(np.mean(g[idx]))
+        wsum = float(w[idx].sum())
+        draws_w[b] = float(np.sum(g[idx] * w[idx]) / wsum) if wsum > 0 else np.nan
+    fin, fin_w = draws[np.isfinite(draws)], draws_w[np.isfinite(draws_w)]
+    return {
+        "ci_lo": float(np.percentile(fin, 2.5)) if len(fin) else float("nan"),
+        "ci_hi": float(np.percentile(fin, 97.5)) if len(fin) else float("nan"),
+        "w_ci_lo": float(np.percentile(fin_w, 2.5)) if len(fin_w) else float("nan"),
+        "w_ci_hi": float(np.percentile(fin_w, 97.5)) if len(fin_w) else float("nan"),
+        "n_boot_valid": int(len(fin)),
+    }
+
+
+def compute_h8c_e2(run_mode: str = "final") -> dict:
+    """E2 (author decision W5.2): the WITHIN-tract zone contrast, both floors.
+
+    Sample: tracts whose SFHA and non-SFHA cells BOTH clear the CER floor. Reported
+    at two floors, because the choice matters and the answer is not obvious —
+
+      pipeline  the factory's own flag (in_cer_sample, >= MIN_POLICIES per cell).
+                Comparable with every other H8c number, but a cell floor of ten
+                applied twice to one tract is severe, so n may be small. That is
+                itself the finding, not a defect to be tuned away.
+      floor1    >= 1 baseline policy per cell. Many more tracts, at the cost of
+                cells thin enough for one policy to move their CER by a lot.
+
+    Per floor: n, the gap distribution, the UNWEIGHTED mean (primary) with a
+    county-cluster 95% CI, the policy-weighted mean as a sensitivity, and the share
+    of positive gaps. Exploratory — no p-value and no verdict.
+    """
+    path = os.path.join(PROC_DIR, "dyn_panel_tract_zone.parquet")
+    z = pd.read_parquet(path, columns=["fips11_2020", "zone", "n_policies_y0",
+                                       "n_policies_y1", "in_cer_sample"])
+    n_boot = H8C_E2_SMOKE_N_BOOT if run_mode == "smoke" else H8C_E2_N_BOOT
+
+    variants = {
+        # The pipeline floor is read off the factory's flag rather than
+        # reconstructed from MIN_POLICIES here: one definition of the sample.
+        W5_FLOOR_PIPELINE: z["in_cer_sample"].to_numpy(bool),
+        W5_FLOOR_ONE: (z["n_policies_y0"].to_numpy(float) >= 1.0),
+    }
+
+    rows: list[dict] = []
+    per_floor: dict[str, pd.DataFrame] = {}
+    for floor, mask in variants.items():
+        gaps = _e2_tract_gaps(z, mask)
+        per_floor[floor] = gaps
+        boot = _e2_bootstrap(gaps, n_boot, H8C_E2_SEED)
+        g = gaps["gap"].to_numpy(float)
+        w = gaps["weight"].to_numpy(float)
+        pct = (np.percentile(g, list(H8C_E2_PCTL)) if len(g)
+               else np.full(len(H8C_E2_PCTL), np.nan))
+        base = {
+            "floor": floor, "n_tracts": int(len(gaps)),
+            "n_counties": int(pd.unique(gaps["county"]).size) if len(gaps) else 0,
+            "share_gap_positive": float(np.mean(g > 0)) if len(g) else float("nan"),
+            **{f"P{p}": pct[i] for i, p in enumerate(H8C_E2_PCTL)},
+            "n_boot": boot["n_boot_valid"], "seed": H8C_E2_SEED,
+            "statistic": "CER(non-SFHA) - CER(SFHA), within tract",
+            "selection": W5_EXPLORATORY_LABEL,
+            "caption": H8C_E2_CAPTION,
+        }
+        rows.append({**base, "row": "unweighted mean", "role": "primary",
+                     "mean_gap": float(np.mean(g)) if len(g) else float("nan"),
+                     "ci_lo": boot["ci_lo"], "ci_hi": boot["ci_hi"]})
+        wsum = float(w.sum())
+        rows.append({**base, "row": "policy-weighted mean",
+                     "role": "sensitivity: baseline-policy weights",
+                     "mean_gap": (float(np.sum(g * w) / wsum) if wsum > 0
+                                  else float("nan")),
+                     "ci_lo": boot["w_ci_lo"], "ci_hi": boot["w_ci_hi"]})
+
+    return {"stats": pd.DataFrame(rows),
+            "n_by_floor": {f: int(len(d)) for f, d in per_floor.items()},
+            "statistic_label": "CER(non-SFHA) - CER(SFHA), within tract",
+            "source": os.path.basename(path), "n_boot": n_boot}
+
+
+def _print_h8a_gaps(h8a: dict) -> None:
+    """The preregistered share gap FIRST and complete, then the W4 companions.
+
+    Order is the point: the line the preregistration names is reported in full —
+    point, interval, bootstrap SE, draw count — whatever the companions beneath it
+    show, and the companions state their own selection in their own words.
+    """
+    print()
+    print("  H8a gap statistics (all from the factory, on ONE set of county-block "
+          "draws):")
+    for _, r in h8a["gap"].iterrows():
+        print(f"    PREREGISTERED  {r['statistic']}")
+        print(f"      = {r['point']:+.4f}   95% CI [{r['ci_lo']:+.4f}, "
+              f"{r['ci_hi']:+.4f}]   boot SE {r['boot_se']:.4f}   "
+              f"B = {int(r['n_boot']):,}, clusters {int(r['eff_clusters']):,}")
+    rate = h8a.get("rate_gaps")
+    if rate is None or not len(rate):
+        return
+    print()
+    print("    POST HOC companions — baseline-normalised rates (W4). The "
+          "denominator is the")
+    print("    tercile's own P0*Cbar0, a sum of positive terms, so it cannot "
+          "approach zero in a")
+    print("    resample the way the net-change denominator above can.")
+    for _, r in rate.iterrows():
+        print(f"      {r['statistic']:<44} = {r['point']:+.4f}   95% CI "
+              f"[{r['ci_lo']:+.4f}, {r['ci_hi']:+.4f}]   boot SE {r['boot_se']:.4f}")
+    for line in _wrap(f"selection: {rate['selection'].iloc[0]}", 70):
+        print(f"      {line}")
+
+
+def _print_h8c_extensions(h8c: dict, e2: dict | None) -> None:
+    """E1 / composition / E3 / E2, each under its own caption. Read-only."""
+    print()
+    print(f"  H8c EXTENSIONS — {W5_EXPLORATORY_LABEL}.")
+    print("    No confirmatory weight; the choice-set matrix above is unchanged "
+          "and remains")
+    print("    the preregistered H8c reading.")
+
+    e1 = h8c.get("e1")
+    if e1 is not None and len(e1):
+        prim = e1[(e1["tercile_basis"] == "canonical")
+                  & (e1["floor"] == W5_FLOOR_PIPELINE)]
+        print()
+        print("    E1 zone x income tercile — PRIMARY (canonical national cuts, "
+              "pipeline cell floor;")
+        print("      these rows sum back to the H8c zone rows above, which the "
+              "factory asserts):")
+        print(f"      {'zone':<10}{'tercile':<9}{'cells':>8}{'P_y0':>10}" +
+              "".join(f"{k:>13}" for k in ("CER", "CDI", "DII_combined")))
+        print(f"      {'-' * 76}")
+        for _, r in prim.iterrows():
+            print(f"      {r['zone']:<10}{r['tercile']:<9}"
+                  f"{int(r['n_cells_cer']):>8,}{r['P_y0_cer']:>10,.0f}" +
+                  "".join(f"{r[k]:>+13.4f}" for k in ("CER", "CDI", "DII_combined")))
+        n_f1 = int((e1["floor"] == W5_FLOOR_ONE).sum())
+        n_zi = int((e1["tercile_basis"] == "zone_internal").sum())
+        print(f"      SUB-TABLES in the CSV: floor-1 sensitivity ({n_f1} rows) and "
+              f"zone-internal cuts ({n_zi} rows);")
+        print("        floor-1 exists because the pipeline cell floor admits only "
+              "a third of the")
+        print("        cells; zone-internal cuts test the contrast against cut "
+              "PLACEMENT only.")
+
+    comp = h8c.get("composition")
+    if comp is not None and len(comp):
+        prim = comp[comp["floor"] == W5_FLOOR_PIPELINE]
+        print()
+        print("    Composition — who is IN each zone (CANONICAL cuts; "
+              "zone-internal cuts")
+        print("      cannot answer this, since each tercile would hold a third of "
+              "the zone by construction):")
+        print(f"      {'zone':<10}{'tercile':<9}{'share policies':>16}"
+              f"{'share cells':>14}")
+        print(f"      {'-' * 49}")
+        for _, r in prim.iterrows():
+            print(f"      {r['zone']:<10}{r['tercile']:<9}"
+                  f"{r['share_policies_y0']:>16.4f}{r['share_cells']:>14.4f}")
+
+    e3 = h8c.get("e3")
+    if e3 is not None and len(e3):
+        prim = e3[(e3["floor"] == W5_FLOOR_PIPELINE) & (e3["tercile"] == "ALL")]
+        print()
+        print("    E3 aggregate premium drift per zone (mean policyCost per "
+              "in-force policy):")
+        print(f"      {'zone':<10}{'subset':<12}{'mean prem Y0':>14}"
+              f"{'mean prem Y1':>14}{'drift':>11}")
+        print(f"      {'-' * 61}")
+        for _, r in prim.iterrows():
+            print(f"      {r['zone']:<10}{r['subset']:<12}"
+                  f"{r['mean_premium_y0']:>14,.0f}{r['mean_premium_y1']:>14,.0f}"
+                  f"{r['premium_drift']:>+11.4f}")
+        for line in _wrap(f"caveat: {e3['caveat'].iloc[0]}", 70):
+            print(f"      {line}")
+
+    if e2 is None:
+        return
+    print()
+    print(f"    E2 within-tract zone contrast — {e2['statistic_label']}, from "
+          f"{e2['source']}:")
+    print(f"      {'floor':<10}{'row':<22}{'n tracts':>10}{'mean gap':>11}"
+          f"{'95% CI':>22}{'share > 0':>11}")
+    print(f"      {'-' * 86}")
+    for _, r in e2["stats"].iterrows():
+        print(f"      {r['floor']:<10}{r['row']:<22}{int(r['n_tracts']):>10,}"
+              f"{r['mean_gap']:>+11.4f}"
+              f"   [{r['ci_lo']:+.4f}, {r['ci_hi']:+.4f}]"
+              f"{r['share_gap_positive']:>11.4f}")
+    print(f"      county-block bootstrap, B = {e2['n_boot']:,}, seed = "
+          f"{H8C_E2_SEED}; no p-value — the interval is the statement.")
+    for line in _wrap(H8C_E2_CAPTION, 70):
+        print(f"      {line}")
+
+
+def print_h8_section(h8a: dict, h8b: dict, h8c: dict,
+                     e2: dict | None = None) -> None:
     """H8 family header, provenance and the two preregistered sentences."""
     print()
     print("=" * 78)
@@ -2371,6 +2693,8 @@ def print_h8_section(h8a: dict, h8b: dict, h8c: dict) -> None:
     print(f"  H8c: choice-set matrix from {h8c['source']}"
           f"{' + dyn_panel_tract_zone.parquet' if h8c['zone_panel_used'] else ''}, "
           f"read-only.")
+    _print_h8a_gaps(h8a)
+    _print_h8c_extensions(h8c, e2)
 
 
 # ===========================================================================
@@ -3156,6 +3480,7 @@ def save_primary_outputs(income_groups: pd.DataFrame, high_flood_gap: pd.DataFra
                          h7b: dict | None = None, h8a: dict | None = None,
                          h8b: dict | None = None,
                          h8c: dict | None = None,
+                         h8c_e2: dict | None = None,
                          h9: dict | None = None) -> dict[str, str]:
     """Write the primary CSVs (output/tables/sq4/primary/) and the compatibility
     copies consumed by 13_figures.py.  Every file is derived from the canonical
@@ -3258,12 +3583,30 @@ def save_primary_outputs(income_groups: pd.DataFrame, high_flood_gap: pd.DataFra
               "H8a tercile decomposition (rendered from the factory artefact)")
         _save(h8a["gap"], f"04_h8a_low_minus_high_gap_{YEAR}.csv",
               "H8a low-high extensive-share gap + bootstrap CI (factory)")
+        # W4: a SEPARATE file, so the preregistered gap above can never be read
+        # from the same table as its post-hoc companions.
+        _save(h8a["rate_gaps"], f"04_h8a_rate_gaps_post_hoc_{YEAR}.csv",
+              "H8a W4 baseline-normalised rate gaps, same draws (POST HOC)")
     if h8b is not None:
         _save(h8b["coeffs"], f"04_h8b_free_clear_sfha_{YEAR}.csv",
               "H8b free_clear_share x sfha_share gradients (ecological)")
     if h8c is not None:
         _save(h8c["matrix"], f"04_h8c_choice_set_matrix_{YEAR}.csv",
               "H8c choice-set matrix (from the factory zone artefacts)")
+        # W5 (exploratory). One file per extension, each already labelled by the
+        # factory with its floor, its tercile basis and — for E3 — its caveat.
+        _save(h8c["e1"], f"04_h8c_e1_zone_x_tercile_{YEAR}.csv",
+              "H8c E1 zone x income tercile, both floors and both cut bases "
+              "(exploratory)")
+        _save(h8c["composition"], f"04_h8c_e1_composition_{YEAR}.csv",
+              "H8c E1 zone composition by canonical tercile (exploratory)")
+        _save(h8c["zone_floor1"], f"04_h8c_zone_floor1_{YEAR}.csv",
+              "H8c zone contrast at a cell floor of 1 (exploratory sensitivity)")
+        _save(h8c["e3"], f"04_h8c_e3_premium_drift_{YEAR}.csv",
+              "H8c E3 aggregate premium drift per zone, with caveat (exploratory)")
+    if h8c_e2 is not None:
+        _save(h8c_e2["stats"], f"04_h8c_e2_within_tract_{YEAR}.csv",
+              "H8c E2 within-tract zone contrast, both floors (exploratory)")
 
     # H9 (M-5). Participation and depth stay in separate frames — they have
     # different populations and depth's sign runs the other way.
@@ -3346,6 +3689,7 @@ def main(mode: str = REPORT_MODE, allow_dirty: bool = False,
     h8a = compute_h8a_report()
     h8b = compute_h8b(du)
     h8c = compute_h8c()
+    h8c_e2 = compute_h8c_e2(run_mode=run_mode)
     h9 = compute_h9(du)
 
     # ---- report ------------------------------------------------------------
@@ -3356,14 +3700,14 @@ def main(mode: str = REPORT_MODE, allow_dirty: bool = False,
     print_h6_section(h6)
     print_h7a_section(h7a)
     print_h7b_section(h7b)
-    print_h8_section(h8a, h8b, h8c)
+    print_h8_section(h8a, h8b, h8c, e2=h8c_e2)
     print_h9_section(h9)
     print_final_summary(income_groups, high_flood_gap, models, count_res, extreme)
 
     # ---- save --------------------------------------------------------------
     paths = save_primary_outputs(income_groups, high_flood_gap, models, count_res,
                                  extreme, log_path, h6=h6, h7a=h7a, h7b=h7b,
-                                 h8a=h8a, h8b=h8b, h8c=h8c, h9=h9)
+                                 h8a=h8a, h8b=h8b, h8c=h8c, h8c_e2=h8c_e2, h9=h9)
     print_robustness_reference()
     print_output_manifest(paths)
 

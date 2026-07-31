@@ -983,6 +983,274 @@ class TestH8cMatrix:
         assert set(("SFHA", "non_SFHA")) == {"SFHA", "non_SFHA"}
 
 
+class TestW4RateGapRendering:
+    """12 renders the factory's W4 rows; it must not compute or reorder them."""
+
+    def _csv(self, tmp: str) -> str:
+        df = pd.DataFrame([
+            {"row_kind": "group_decomposition", "group": "low",
+             "extensive_share": 1.0, "ext_rate": 0.017448, "cushion_rate": -0.004},
+            {"row_kind": "group_decomposition", "group": "high",
+             "extensive_share": 0.0, "ext_rate": 0.012557, "cushion_rate": -0.002},
+            {"row_kind": "low_minus_high_gap", "group": "low_minus_high",
+             "statistic": "extensive_share(low) - extensive_share(high)",
+             "point": -0.03, "ci_lo": -8.28, "ci_hi": 8.21, "boot_se": 19.78,
+             "selection": "preregistered (decision register H8a)"},
+            {"row_kind": "low_minus_high_rate_gap", "group": "low_minus_high",
+             "statistic": "ext_rate(low) - ext_rate(high)",
+             "point": 0.004891, "ci_lo": -0.004, "ci_hi": 0.013, "boot_se": 0.0044,
+             "selection": "post hoc, chosen after the preregistered share-gap CI "
+                          "proved uninformative"},
+            {"row_kind": "low_minus_high_rate_gap", "group": "low_minus_high",
+             "statistic": "cushion_rate(low) - cushion_rate(high)",
+             "point": -0.002, "ci_lo": -0.004, "ci_hi": 0.001, "boot_se": 0.0010,
+             "selection": "post hoc, chosen after the preregistered share-gap CI "
+                          "proved uninformative"},
+        ])
+        p = os.path.join(tmp, "dyn_decomposition_tercile_national.csv")
+        df.to_csv(p, index=False)
+        return p
+
+    def _report(self, tmp: str) -> dict:
+        self._csv(tmp)
+        old = eq.PROC_DIR
+        try:
+            eq.PROC_DIR = tmp
+            return eq.compute_h8a_report()
+        finally:
+            eq.PROC_DIR = old
+
+    def test_the_three_row_kinds_are_split_apart(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            res = self._report(tmp)
+        assert len(res["groups"]) == 2
+        assert len(res["gap"]) == 1          # the preregistered line, still alone
+        assert len(res["rate_gaps"]) == 2
+
+    def test_values_pass_through_unchanged(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            res = self._report(tmp)
+        by_stat = res["rate_gaps"].set_index("statistic")
+        assert by_stat.loc["ext_rate(low) - ext_rate(high)", "point"] == \
+            pytest.approx(0.004891)
+        assert by_stat.loc["ext_rate(low) - ext_rate(high)", "boot_se"] == \
+            pytest.approx(0.0044)
+        assert res["gap"]["boot_se"].iloc[0] == pytest.approx(19.78)
+
+    def test_the_post_hoc_label_is_carried_verbatim(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            res = self._report(tmp)
+        assert set(res["rate_gaps"]["selection"]) == {
+            "post hoc, chosen after the preregistered share-gap CI proved "
+            "uninformative"}
+
+    def test_the_preregistered_row_is_never_relabelled_post_hoc(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            res = self._report(tmp)
+        assert "post hoc" not in res["gap"]["selection"].iloc[0]
+
+
+class TestH8cW5Rendering:
+    """H8c must read the zone rows only, and keep the W5 rows in their own frames."""
+
+    def _csv(self, tmp: str, with_row_kind: bool = True) -> str:
+        rows = [
+            {"row_kind": "zone", "zone": "SFHA", "floor": "pipeline",
+             "tercile": "ALL", "tercile_basis": "n/a", "n_cells_cer": 14009,
+             "n_cells_cdidii": 13496, "CER": -0.021038, "CDI": -0.009908},
+            {"row_kind": "zone", "zone": "non_SFHA", "floor": "pipeline",
+             "tercile": "ALL", "tercile_basis": "n/a", "n_cells_cer": 14267,
+             "n_cells_cdidii": 13288, "CER": 0.047619, "CDI": -0.004313},
+            {"row_kind": "zone", "zone": "SFHA", "floor": "floor1",
+             "tercile": "ALL", "tercile_basis": "n/a", "n_cells_cer": 41821,
+             "n_cells_cdidii": 30000, "CER": -0.03, "CDI": -0.01},
+            {"row_kind": "zone_tercile", "zone": "SFHA", "floor": "pipeline",
+             "tercile": "low", "tercile_basis": "canonical", "n_cells_cer": 4000,
+             "n_cells_cdidii": 3800, "CER": -0.01, "CDI": -0.02},
+            {"row_kind": "composition", "zone": "SFHA", "floor": "pipeline",
+             "tercile": "low", "tercile_basis": "canonical",
+             "share_policies_y0": 0.3, "share_cells": 0.29},
+            {"row_kind": "premium_drift", "zone": "SFHA", "floor": "pipeline",
+             "tercile": "ALL", "tercile_basis": "n/a", "subset": "national",
+             "premium_drift": 0.12, "caveat": "aggregate drift confounds price "
+                                              "and composition"},
+        ]
+        df = pd.DataFrame(rows)
+        if not with_row_kind:
+            df = df.drop(columns=["row_kind"])
+        p = os.path.join(tmp, "dyn_zone_contrast_national.csv")
+        df.to_csv(p, index=False)
+        return p
+
+    def _h8c(self, tmp: str, **kw) -> dict:
+        self._csv(tmp, **kw)
+        old = eq.PROC_DIR
+        try:
+            eq.PROC_DIR = tmp
+            return eq.compute_h8c()
+        finally:
+            eq.PROC_DIR = old
+
+    def test_the_choice_set_matrix_is_the_pipeline_zone_rows_only(self) -> None:
+        """The regression this guards: before the W5 filter, EVERY row would have
+        landed in the preregistered H8c matrix."""
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            res = self._h8c(tmp)
+        m = res["matrix"]
+        assert len(m) == 2
+        assert set(m["zone"]) == {"SFHA", "non_SFHA"}
+        assert m.set_index("zone").loc["non_SFHA", "CER"] == pytest.approx(0.047619)
+
+    def test_the_extensions_travel_in_their_own_frames(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            res = self._h8c(tmp)
+        assert len(res["e1"]) == 1
+        assert len(res["composition"]) == 1
+        assert len(res["e3"]) == 1
+        assert len(res["zone_floor1"]) == 1
+        assert res["e3"]["caveat"].iloc[0].startswith("aggregate drift confounds")
+
+    def test_an_artefact_without_row_kind_stops_rather_than_mixing_rows(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            with pytest.raises(AssertionError, match="no row_kind column"):
+                self._h8c(tmp, with_row_kind=False)
+
+
+class TestH8cE2WithinTract:
+    """
+    E2 on a hand-computable four-tract fixture. Cell CER = (P0 - P1) / P0.
+
+      T1  SFHA 10 -> 10  (CER  0.0)   non-SFHA 10 -> 5  (CER  0.5)  gap +0.5
+      T2  SFHA 10 ->  8  (CER  0.2)   non-SFHA 10 -> 9  (CER  0.1)  gap -0.1
+      T3  SFHA 20 -> 10  (CER  0.5)   non-SFHA 20 -> 20 (CER  0.0)  gap -0.5
+      T4  SFHA 10 ->  5  (CER  0.5)   non-SFHA  2 -> 1  (CER  0.5)  gap  0.0
+          T4's non-SFHA cell holds 2 policies, so it is OUT of the pipeline
+          sample and IN the floor-1 sample.
+
+      pipeline  n = 3, gaps {+0.5, -0.1, -0.5}, unweighted mean = -1/30
+                policy weights 20, 20, 40 -> weighted mean = (10 - 2 - 20)/80 = -0.15
+                share > 0 = 1/3
+      floor-1   n = 4, gaps {+0.5, -0.1, -0.5, 0.0}, unweighted mean = -0.025
+                share > 0 = 1/4
+    """
+
+    def _panel(self, tmp: str) -> str:
+        def cell(fips, zone, p0, p1, in_cer):
+            return {"fips11_2020": fips, "zone": zone, "n_policies_y0": float(p0),
+                    "n_policies_y1": float(p1), "in_cer_sample": in_cer}
+        rows = [
+            cell("01001000100", "SFHA", 10, 10, True),
+            cell("01001000100", "non_SFHA", 10, 5, True),
+            cell("01003000100", "SFHA", 10, 8, True),
+            cell("01003000100", "non_SFHA", 10, 9, True),
+            cell("01005000100", "SFHA", 20, 10, True),
+            cell("01005000100", "non_SFHA", 20, 20, True),
+            cell("01007000100", "SFHA", 10, 5, True),
+            cell("01007000100", "non_SFHA", 2, 1, False),
+        ]
+        p = os.path.join(tmp, "dyn_panel_tract_zone.parquet")
+        pd.DataFrame(rows).to_parquet(p, index=False)
+        return p
+
+    def _e2(self, tmp: str) -> dict:
+        self._panel(tmp)
+        old = eq.PROC_DIR
+        try:
+            eq.PROC_DIR = tmp
+            return eq.compute_h8c_e2(run_mode="smoke")
+        finally:
+            eq.PROC_DIR = old
+
+    def test_both_floors_report_their_own_n(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            res = self._e2(tmp)
+        assert res["n_by_floor"] == {"pipeline": 3, "floor1": 4}
+
+    def test_unweighted_mean_gap_and_share_positive_are_hand_computed(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            res = self._e2(tmp)
+        s = res["stats"]
+        prim = s[(s["floor"] == "pipeline") & (s["role"] == "primary")].iloc[0]
+        assert prim["mean_gap"] == pytest.approx(-1.0 / 30.0)
+        assert prim["share_gap_positive"] == pytest.approx(1.0 / 3.0)
+        f1 = s[(s["floor"] == "floor1") & (s["role"] == "primary")].iloc[0]
+        assert f1["mean_gap"] == pytest.approx(-0.025)
+        assert f1["share_gap_positive"] == pytest.approx(0.25)
+
+    def test_weighted_and_unweighted_diverge_on_an_asymmetric_fixture(self) -> None:
+        """The sensitivity has to be able to disagree, or it says nothing."""
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            res = self._e2(tmp)
+        s = res["stats"]
+        prim = s[(s["floor"] == "pipeline") & (s["role"] == "primary")].iloc[0]
+        sens = s[(s["floor"] == "pipeline")
+                 & (s["row"] == "policy-weighted mean")].iloc[0]
+        assert sens["mean_gap"] == pytest.approx(-0.15)
+        assert sens["mean_gap"] != pytest.approx(prim["mean_gap"])
+
+    def test_the_distribution_is_reported(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            res = self._e2(tmp)
+        prim = res["stats"]
+        for p in eq.H8C_E2_PCTL:
+            assert f"P{p}" in prim.columns
+        row = prim[(prim["floor"] == "pipeline")
+                   & (prim["role"] == "primary")].iloc[0]
+        assert row["P50"] == pytest.approx(-0.1)     # median of {+0.5, -0.1, -0.5}
+
+    def test_a_tract_present_in_one_zone_only_is_excluded(self) -> None:
+        """The gap is a WITHIN-tract difference; one zone cannot supply it."""
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            res = self._e2(tmp)
+        # T4 has no qualifying non-SFHA cell at the pipeline floor -> 3, not 4
+        assert res["n_by_floor"]["pipeline"] == 3
+
+    def test_the_caption_is_carried_verbatim(self) -> None:
+        assert eq.H8C_E2_CAPTION == (
+            "fixed-effects-like, not fixed-effects-clean: the tract is held "
+            "constant, the building stock is not; both-zones tracts are a "
+            "selected (boundary) subset.")
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            res = self._e2(tmp)
+        assert set(res["stats"]["caption"]) == {eq.H8C_E2_CAPTION}
+
+    def test_no_p_value_is_produced(self) -> None:
+        """Exploratory: the interval is the statement (author decision W5.2)."""
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            res = self._e2(tmp)
+        assert not [c for c in res["stats"].columns if c.startswith("p_")]
+        assert "verdict" not in res["stats"].columns
+
+    def test_the_bootstrap_is_seeded_and_reproducible(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            a = self._e2(tmp)
+            b = self._e2(tmp)
+        pd.testing.assert_frame_equal(a["stats"], b["stats"])
+        assert eq.H8C_E2_SEED == 42
+
+    def test_every_row_is_labelled_exploratory(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            res = self._e2(tmp)
+        assert set(res["stats"]["selection"]) == {eq.W5_EXPLORATORY_LABEL}
+        assert "exploratory" in eq.W5_EXPLORATORY_LABEL
+
+
 class TestH8bConfiguration:
     def test_a4_expectation_present_verbatim(self) -> None:
         assert ("expected to be strongest within high-sfha_share tracts"
