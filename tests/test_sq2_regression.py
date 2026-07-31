@@ -252,9 +252,62 @@ RETIRED: tuple[LedgerEntry, ...] = _retire((
 # ---------------------------------------------------------------
 # Each commit appends its own entries. An entry is a licence to change the named
 # columns of the named artefact — never a blanket exemption for the file.
-# Empty: the Phase-3/3b entries were retired on 2026-07-31 with the baseline
-# re-freeze; nothing is currently declared to change.
-LEDGER: tuple[LedgerEntry, ...] = ()
+#
+# The three entries below are the W4/W5 phase (brief of 2026-07-31 rev. b, tasks
+# 1–3). All three carry the whole-file licence, and each says why a column-level
+# declaration was impossible — two because the ROW COUNT changes (diff_csv reports
+# that as the pseudo-column "*", since a gained row cannot be attributed to a
+# column), one because it is frozen as SHA-256 + shape.
+LEDGER: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="data/processed/dyn_decomposition_tercile_national.csv",
+        columns=("*",),
+        change="restructured",
+        task="W4 (brief 2026-07-31 rev. b, task 1) — post-hoc H8a rate gaps",
+        reason=(
+            "the file gains THREE columns on the group rows (baseline_coverage, "
+            "ext_rate, cushion_rate: the extensive and negated-intensive components "
+            "over the tercile's sum of P_y0*Cbar_y0), a `selection` column on every "
+            "statistic row, and TWO further statistic rows of row_kind "
+            "'low_minus_high_rate_gap' carrying the two rate gaps with their "
+            "county-block CIs. Two added rows means the row COUNT changes, which "
+            "diff_csv reports as '*' and no column-level entry can license. The "
+            "preregistered low_minus_high_gap row itself does NOT move: it is "
+            "computed on the same draws from the same generator, and "
+            "test_share_gap_row_is_bit_stable_through_the_refactor asserts that "
+            "with `==` against the pre-W4 arithmetic."),
+    ),
+    LedgerEntry(
+        artefact="data/processed/dyn_zone_contrast_national.csv",
+        columns=("*",),
+        change="restructured",
+        task="W5 (brief 2026-07-31 rev. b, task 2) — exploratory zone extensions",
+        reason=(
+            "the two H8c zone rows keep every value they had and gain labelling "
+            "columns (row_kind, tercile, tercile_basis, floor, min_policies_floor); "
+            "beneath them the file gains the W5 rows — the E1 zone x income-tercile "
+            "matrix under both cut bases and both cell floors, the canonical-cut "
+            "composition rows, and the E3 premium-drift rows with their `caveat` "
+            "column. A changed row count can only be declared as a whole file. Every "
+            "new row is EXPLORATORY and says so through its floor / tercile_basis / "
+            "caveat cells."),
+    ),
+    LedgerEntry(
+        artefact="data/processed/dyn_panel_tract_zone.parquet",
+        columns=("*",),
+        change="added",
+        task="W5/E3 (brief 2026-07-31 rev. b, task 2) — premium sums per cell",
+        reason=(
+            "two added columns, premium_sum_y0 and premium_sum_y1: the policyCost "
+            "dollars behind each (tract, zone) cell, allocated through the identical "
+            "crosswalk weights as the coverage dollars beside them. E3's mean-premium "
+            "drift needs them and the file did not carry them (measured: 29 columns, "
+            "no premium field). Frozen as SHA-256 + shape, so the whole-file licence "
+            "is the only form a declaration can take. Additive: premium_sum is in "
+            "ZONE_SUM_COLS and never in SUM_COLS, so dyn_panel_tract.parquet and "
+            "every indicator built from it are untouched."),
+    ),
+)
 
 
 # ---------------------------------------------------------------

@@ -1,10 +1,10 @@
 {
   "analysis": "SQ2 dynamic coverage-erosion indicators (CER / CDI / DII / CTU), national",
   "script": "10_SQ2_indicators.py",
-  "executed_utc": "2026-07-31T05:40:09+00:00",
-  "runtime_seconds": 127.734,
+  "executed_utc": "2026-07-31T12:50:49+00:00",
+  "runtime_seconds": 316.288,
   "environment": {
-    "python_version": "3.12.13",
+    "python_version": "3.14.6",
     "platform": "Windows-11-10.0.26200-SP0",
     "packages": {
       "numpy": "2.5.0",
@@ -16,13 +16,16 @@
     }
   },
   "git": {
-    "commit": "d2303a91e3ad6f749cc5c26d486a7669d2081948",
+    "commit": "05b2ffefec53019039ab3b557efbb26cf8e7e53c",
     "branch": "h3-threshold-leveljump",
-    "working_tree_dirty": false,
-    "dirty_entries": [],
+    "working_tree_dirty": true,
+    "dirty_entries": [
+      "M output/tables/sq2/sq2_indicators_manifest.json",
+      " M tests/test_sq2_regression.py"
+    ],
     "untracked_artefacts_ignored": 0,
-    "allow_dirty_flag": false,
-    "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
+    "allow_dirty_flag": true,
+    "reproducibility_status": "DIRTY working tree, permitted by --allow-dirty: the outputs correspond to the recorded commit PLUS uncommitted changes and must not be cited as reproducible from that commit"
   },
   "inputs": [
     {
