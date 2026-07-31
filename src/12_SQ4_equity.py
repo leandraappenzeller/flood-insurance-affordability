@@ -1868,6 +1868,28 @@ def _h7a_delta(panel: pd.DataFrame, tau: float, weights: np.ndarray,
     return hbs - implied
 
 
+def plus_one_one_sided_p(draws: np.ndarray) -> float:
+    """One-sided PLUS-ONE bootstrap p against the H7a direction: (1 + k)/(1 + B).
+
+    k = #{draw <= 0} among the B finite draws — how often resampling fails to
+    reproduce the predicted direction. The plus-one (Davison & Hinkley 1997)
+    estimator is the project's Monte-Carlo p convention: 10_SQ2_threshold uses
+    it for every Hansen test (`_plus_one_two_sided_p`, deviating from Hansen's
+    own mean(boot >= obs) for exactly this reason) and 09b_SQ1_robustness for
+    its null-centred paired p. It never returns exactly 0, because B draws
+    cannot license a claim finer than 1/(B+1).
+
+    Aligned to that convention on 2026-07-31 (decisions_sq4.md); the earlier
+    form was the raw share k/B, which is the same quantity minus the
+    finite-B correction and is minimally more liberal.
+    """
+    finite = np.asarray(draws, dtype=float)
+    finite = finite[np.isfinite(finite)]
+    if not len(finite):
+        return float("nan")
+    return float((1 + int(np.sum(finite <= 0.0))) / (1 + len(finite)))
+
+
 def h7a_bootstrap(panel: pd.DataFrame, tau: float, weights: np.ndarray,
                   premium_col: str, n_boot: int, seed: int) -> dict[str, float]:
     """One-sided county-cluster bootstrap for Delta = HBS - median-implied share.
@@ -1877,9 +1899,10 @@ def h7a_bootstrap(panel: pd.DataFrame, tau: float, weights: np.ndarray,
     so the effective sample size is the county count. The generator is seeded
     once and drawn from in one place — no new draws inside the loop.
 
-    H7a is DIRECTIONAL (Delta > 0), so the one-sided p is the share of draws at
-    or below zero: the probability, under resampling, of not seeing the
-    predicted direction.
+    H7a is DIRECTIONAL (Delta > 0), so the one-sided p counts the draws at or
+    below zero: the probability, under resampling, of not seeing the predicted
+    direction. It is reported under the project's plus-one convention — see
+    plus_one_one_sided_p.
     """
     county = panel["fips"].str[:5].to_numpy()
     uniq = np.unique(county)
@@ -1892,7 +1915,7 @@ def h7a_bootstrap(panel: pd.DataFrame, tau: float, weights: np.ndarray,
         draws[b] = _h7a_delta(panel.iloc[idx], tau, weights[idx], premium_col)
     finite = draws[np.isfinite(draws)]
     return {
-        "p_one_sided": float(np.mean(finite <= 0.0)) if len(finite) else float("nan"),
+        "p_one_sided": plus_one_one_sided_p(finite),
         "ci_lo": float(np.percentile(finite, 2.5)) if len(finite) else float("nan"),
         "ci_hi": float(np.percentile(finite, 97.5)) if len(finite) else float("nan"),
         "n_boot_valid": int(len(finite)),
@@ -2008,6 +2031,8 @@ def print_h7a_section(res: dict) -> None:
     print(f"  one-sided county-cluster bootstrap, B = {res['n_boot']:,}, "
           f"seed = {H7A_SEED}, alpha = {H7A_ALPHA}, Holm family size "
           f"= {H7A_HOLM_FAMILY_SIZE}")
+    print("  p = (1 + #{draw <= 0}) / (1 + B), the project's plus-one "
+          "Monte-Carlo convention.")
     print("  burdened households = B19001 bracket mass below Y* = "
           "median_premium / tau*;")
     print("  INTERPOLATION WITHIN THE CUTOFF BRACKET IS LINEAR (households "

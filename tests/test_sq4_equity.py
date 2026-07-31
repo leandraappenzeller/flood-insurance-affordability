@@ -671,6 +671,53 @@ class TestH7aMasking:
         assert int(out["n_tracts"].iloc[0]) == 26280
 
 
+class TestH7aPlusOneConvention:
+    """The one-sided p is (1 + k)/(1 + B), not the raw share k/B.
+
+    Aligned to the project convention on 2026-07-31 (decisions_sq4.md). Every
+    expected value below is hand-computed from a fixture with a KNOWN k and B,
+    so the test states the estimator rather than re-deriving it from the code.
+    """
+
+    def test_known_k_and_b_give_the_plus_one_value(self) -> None:
+        # 3 draws at or below zero out of 10 -> (1+3)/(1+10) = 4/11
+        draws = np.array([-2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+        assert eq.plus_one_one_sided_p(draws) == pytest.approx(4.0 / 11.0)
+
+    def test_it_is_larger_than_the_raw_share_it_replaces(self) -> None:
+        """The correction is conservative: the plus-one p never rejects where
+        the raw share would not."""
+        draws = np.concatenate([np.full(89, -1.0), np.full(1_911, 1.0)])  # k=89, B=2000
+        raw = float(np.mean(draws <= 0.0))
+        plus_one = eq.plus_one_one_sided_p(draws)
+        assert raw == pytest.approx(0.0445)
+        assert plus_one == pytest.approx(90.0 / 2001.0)
+        assert plus_one > raw
+
+    def test_zero_draws_below_zero_still_never_returns_exactly_zero(self) -> None:
+        draws = np.ones(500)
+        assert eq.plus_one_one_sided_p(draws) == pytest.approx(1.0 / 501.0)
+        assert eq.plus_one_one_sided_p(draws) > 0.0
+
+    def test_non_finite_draws_are_dropped_from_both_k_and_b(self) -> None:
+        draws = np.array([-1.0, -1.0, 1.0, 1.0, np.nan, np.inf])
+        assert eq.plus_one_one_sided_p(draws) == pytest.approx(3.0 / 5.0)
+
+    def test_no_finite_draw_is_nan_not_a_fabricated_p(self) -> None:
+        assert np.isnan(eq.plus_one_one_sided_p(np.array([np.nan, np.nan])))
+
+    def test_the_bootstrap_reports_the_plus_one_p(self) -> None:
+        """The estimator is not merely available — h7a_bootstrap uses it."""
+        p = TestH7aWeights()._panel()
+        w = p["hh_total"].to_numpy(float)
+        out = eq.h7a_bootstrap(p, 0.0098, w, "median_premium", n_boot=20, seed=3)
+        b = out["n_boot_valid"]
+        # whatever k came out, the reported p must be an exact (1+k)/(1+B) value
+        k = round(out["p_one_sided"] * (1 + b) - 1)
+        assert out["p_one_sided"] == pytest.approx((1 + k) / (1 + b))
+        assert out["p_one_sided"] >= 1.0 / (1 + b)
+
+
 class TestH7aConfiguration:
     def test_tau_is_read_not_hardcoded(self) -> None:
         info = eq.read_tau_star()

@@ -227,3 +227,14 @@ One point of fact recorded with it: only `sfha_share` and `prefirm_share` carry
 a year. `flood_eal` derives from `08_NRI.py`'s tract artefact, which is a single
 NRI release with no year dimension, so it is vintage-invariant and identical in
 both the primary and the sensitivity row.
+
+---
+
+## W4/W5 phase — plus-one alignment, W4, W5 (2026-07-31)
+
+Plus-one alignment (2026-07-31, author-ratified in the Prüfschritt): the
+H7a one-sided p is aligned to the project plus-one convention (1+k)/(1+B).
+This makes p minimally larger (0.0445 → ~0.0450 at the observed k=89,
+B=2000) and cannot flip the verdict; a convention correction toward the
+more conservative form, decided after the Prüfschritt with the verdict's
+robustness to both variants established beforehand.
