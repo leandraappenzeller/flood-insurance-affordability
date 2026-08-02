@@ -916,10 +916,10 @@ RETIRED: tuple[LedgerEntry, ...] = _retire(
 # The D-RULE path move (cleanup brief, Tranche B): 09c's two result tables
 # left data/processed/ for output/tables/sq1/response/. Contents unchanged —
 # SHA-256 taken before and after the move, identical both times — so these
-# entries license a KEY change and nothing else. Declared under the OLD paths,
-# because those are the keys this baseline still holds; they retire when the
-# author re-freezes against the new ones.
-LEDGER: tuple[LedgerEntry, ...] = (
+# entries licensed a KEY change and nothing else. Declared under the OLD paths,
+# because those were the keys the baseline held at the time; they were retired
+# when the author re-froze against the new ones on 2026-08-02.
+_DRULE_MOVES: tuple[LedgerEntry, ...] = (
     LedgerEntry(
         artefact="data/processed/fiar_response_gradient.csv",
         columns=("*",),
@@ -944,6 +944,18 @@ LEDGER: tuple[LedgerEntry, ...] = (
             "alongside the gradient table it is reported with."),
     ),
 )
+
+# Retired 2026-08-02: the re-freeze has happened — the baseline now holds the
+# new keys and the old ones are gone, so both entries are spent.
+RETIRED = RETIRED + _retire(
+    _DRULE_MOVES,
+    on="2026-08-02",
+    reason=("spent: path move realised in the cleanup Tranche B commit and "
+            "superseded when the author re-froze the SQ1 baseline against "
+            "the new paths on 2026-08-02 (author environment, python 3.12.13)"),
+)
+
+LEDGER: tuple[LedgerEntry, ...] = ()
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:

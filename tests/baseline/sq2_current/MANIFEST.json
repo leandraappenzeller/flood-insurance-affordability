@@ -1,13 +1,17 @@
 {
   "baseline": "sq2_current",
   "purpose": "frozen SQ2 final artefacts; the change ledger that reads them is tests/test_sq2_regression.py",
-  "captured_utc": "2026-07-31T16:39:43+00:00",
+  "captured_utc": "2026-08-02T13:10:32+00:00",
   "git": {
-    "commit": "2c306cd93b6b6b4d4e7fc1d9e29cdcf647ed0f0e",
+    "commit": "196dd8473d40944933c75261dd2a841c12232da0",
     "branch": "h3-threshold-leveljump",
     "working_tree_dirty": true,
     "dirty_entries": [
-      "M output/tables/sq4/sq4_robustness_manifest.json"
+      "M tests/baseline/sq1_current/MANIFEST.sha256",
+      " D tests/baseline/sq1_current/artefacts/data/processed/fiar_response_association.csv",
+      " D tests/baseline/sq1_current/artefacts/data/processed/fiar_response_gradient.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/sq1_primary_manifest.json",
+      "?? tests/baseline/sq1_current/artefacts/output/tables/sq1/response/"
     ],
     "excluded_from_dirty_check": "tests/baseline/sq2_current"
   },
@@ -49,17 +53,17 @@
       "sha256": "c504583f91af0737b653385ec0a175aae847e100beeab3dcc6b957992b5c1c1a",
       "bytes": 2664
     },
-    "data/processed/threshold_h3_summary.csv": {
+    "output/tables/sq2/threshold_h3_summary.csv": {
       "strategy": "copy",
       "sha256": "9a434a079d76b1f3156aaefc4ea7bceda1eb16492800fe41a2e8a2bb0ce3e8dc",
       "bytes": 5923
     },
-    "data/processed/threshold_h3_hbs.csv": {
+    "output/tables/sq2/threshold_h3_hbs.csv": {
       "strategy": "copy",
       "sha256": "2d08ba1c42cb6968dfcc7dcb9d9715b0e5e4bd27b538a4c067d6ef56437d125e",
       "bytes": 5977430
     },
-    "data/processed/threshold_h3_robustness.csv": {
+    "output/tables/sq2/threshold_h3_robustness.csv": {
       "strategy": "copy",
       "sha256": "70168ccdc7284a8e7bbe3c867ee2e5b85e48248b2df71ca80a7355bcfffb00c7",
       "bytes": 22342

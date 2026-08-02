@@ -325,12 +325,12 @@ RETIRED: tuple[LedgerEntry, ...] = _retire((
 # The three entries below are the D-RULE path move (cleanup brief, Tranche B).
 # They are unusual: the CONTENTS did not change at all. The move was performed by
 # shutil.move with SHA-256 taken before and after, and the digests are identical,
-# so nothing about the numbers is being licensed here. What the ledger has to
-# absorb is that the baseline MANIFEST keys are old paths while the artefact list
-# now names new ones — which `test_baseline_covers_every_listed_artefact` reports
-# as a mismatch until the author re-freezes. That is expected and is stated in the
-# brief; it is a re-freeze, not a regression.
-LEDGER: tuple[LedgerEntry, ...] = (
+# so nothing about the numbers was licensed here. What the ledger had to absorb
+# was that the baseline MANIFEST keys were old paths while the artefact list
+# named new ones — which `test_baseline_covers_every_listed_artefact` reported
+# as a mismatch until the author re-froze. That was expected and stated in the
+# brief; it was a re-freeze, not a regression.
+_DRULE_MOVES: tuple[LedgerEntry, ...] = (
     LedgerEntry(
         artefact="output/tables/sq2/threshold_h3_summary.csv",
         columns=("*",),
@@ -367,6 +367,19 @@ LEDGER: tuple[LedgerEntry, ...] = (
             "two stages cannot disagree about where SQ2 results live."),
     ),
 )
+
+# Retired 2026-08-02: the re-freeze has happened — the baseline manifest now
+# carries the new paths and the artefacts are byte-identical, so all three
+# entries are spent.
+RETIRED = RETIRED + _retire(
+    _DRULE_MOVES,
+    on="2026-08-02",
+    reason=("spent: path move realised in the cleanup Tranche B commit and "
+            "superseded when the author re-froze the SQ2 baseline against "
+            "the new paths on 2026-08-02 (author environment, python 3.12.13)"),
+)
+
+LEDGER: tuple[LedgerEntry, ...] = ()
 
 
 # ---------------------------------------------------------------
