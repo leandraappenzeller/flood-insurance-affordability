@@ -3139,8 +3139,21 @@ H3_OUTCOME_POSITIVE_MEANS: dict[str, str] = {
 }
 
 THRESHOLD_H3_SUMMARY_FILENAME = "threshold_h3_summary.csv"
+# NOTE (W6, 2026-07-31): this manifest is NOT part of the frozen SQ2 baseline —
+# tests/baseline/sq2_current watches sq2_indicators_manifest.json and
+# sq2_robustness_manifest.json, not this one. The W6 diagnostic files therefore
+# extend its outputs list without needing a ledger licence. 10b_SQ2_robustness,
+# whose manifest IS watched, calls neither run_h3_analysis nor
+# estimate_outcome_h3 (it mirrors them), so it does not inherit these files and
+# its outputs list is unchanged.
 THRESHOLD_H3_MANIFEST_FILENAME = "threshold_h3_manifest.json"
 THRESHOLD_H3_PANEL_TMPL = "threshold_h3_panel_{outcome}.parquet"
+# W6 (2026-07-31): residual diagnostics of the FINAL fitted two-regime model, and
+# the per-regime VIF table that extends 10b's watched sq2_collinearity_by_regime.
+# NEW files: nothing frozen in the SQ2 baseline is touched, and the later
+# 13_figures step reads these for the per-regime QQ / Tukey-Anscombe panels.
+THRESHOLD_H3_RESID_DIAG_TMPL = "threshold_h3_residual_diagnostics_{outcome}.parquet"
+THRESHOLD_H3_REGIME_VIF_TMPL = "threshold_h3_regime_vif_{outcome}.csv"
 # Per-draw bootstrap distribution (Task 2.1) -- one row per valid draw, feeds
 # 13_figures.py's bootstrap-distribution panel. Named h3 from the outset (new file).
 THRESHOLD_H3_BOOTSTRAP_TMPL = "threshold_h3_bootstrap_{outcome}.parquet"
@@ -3266,6 +3279,151 @@ def prepare_outcome_sample(
     return sub, meta
 
 
+# =============================================================
+# W6 — RESIDUAL DIAGNOSTICS FOR THE FITTED TWO-REGIME MODEL
+# =============================================================
+# WHY THERE IS NO RESET HERE, AND WHY THAT IS NOT AN OMISSION.
+#
+# RESET asks whether a model that asserts LINEARITY has missed a nonlinearity. It
+# is the right question for the SQ4 gradients and for 09c's bivariate slopes,
+# because those models do assert a straight line. It is the wrong question here:
+# the threshold IS the modelled nonlinearity. A pooled-linear RESET run on this
+# sample would reject precisely WHERE a threshold exists, so a rejection would be
+# evidence FOR the specification and could not distinguish "the break is real"
+# from "the break is misplaced". Reporting it would invite exactly that
+# misreading.
+#
+# Specification here is carried by two tests this file already runs, and they are
+# the ones the chapter cites for it:
+#   * the sup-LM existence test (Hansen's Davies-problem statistic), which asks
+#     whether a threshold exists at all against the no-threshold null, and
+#   * the Wald test on the partial-switching restrictions
+#     (switching_restriction_wald), which asks whether the controls' threshold
+#     effects are correctly restricted to zero in the primary spec.
+#
+# What IS computed below is the part of the canon that transfers unchanged:
+# per-observation influence, the regime split, and block Moran's I of the
+# residuals — the last being the measured motivation for the county-clustered
+# inference used throughout, rather than an assumption asserted about it.
+#
+# Normality is not tested here either, for the same reason as everywhere else:
+# every interval this file reports is a county-block bootstrap, so the residual
+# distribution enters no inference. The per-observation export exists so the later
+# 13_figures step can draw a PER-REGIME QQ plot as an outlier screen.
+#
+# Diagnostics are REPORTED. Any reaction is the author's later documented decision.
+
+def weighted_vif(target: np.ndarray, X: np.ndarray, w: np.ndarray) -> float:
+    """VIF of *target* in the weighted design [1, X]: 1/(1 - R2_weighted).
+
+    The SAME definition as 10b_SQ2_robustness._weighted_vif, which produces the
+    watched sq2_collinearity_by_regime.csv — deliberately so, because the W6
+    per-regime table extends that one and the two must be readable side by side.
+    It is re-stated here rather than imported because 10b imports THIS module, not
+    the other way round, and because touching 10b risks moving a watched artefact
+    for no analytical gain.
+
+    Returns 1.0 when there is nothing to be collinear with, inf when the other
+    columns explain the target exactly, NaN when the target has no weighted
+    variance to explain.
+    """
+    if X.size == 0 or X.shape[1] == 0:
+        return 1.0
+    Z = np.column_stack([np.ones_like(target), X])
+    sw = np.sqrt(w)
+    try:
+        coef = np.linalg.solve((Z * sw[:, None]).T @ (Z * sw[:, None]),
+                               (Z * sw[:, None]).T @ (target * sw))
+    except np.linalg.LinAlgError:
+        return float("nan")
+    resid = target - Z @ coef
+    sse = float(np.sum(w * resid ** 2))
+    wbar = float(np.sum(w * target) / np.sum(w))
+    sst = float(np.sum(w * (target - wbar) ** 2))
+    if not (sst > 0):
+        return float("nan")
+    r2 = 1.0 - sse / sst
+    return float("inf") if r2 >= 1.0 else float(1.0 / (1.0 - r2))
+
+
+def regime_residual_diagnostics(fit: dict, w: np.ndarray, below: np.ndarray,
+                                ) -> dict[str, np.ndarray]:
+    """Weighted leverage, studentised residual and Cook's D for the fitted model.
+
+    The two-regime fit is WLS on the stacked design Z, so the hat matrix is
+    H = W^(1/2) Z (Z'WZ)^-1 Z' W^(1/2) and its diagonal is
+
+        h_i = w_i * z_i' (Z'WZ)^-1 z_i
+
+    computed by einsum without materialising H (n is ~25,000 per outcome, so the
+    n x n matrix is ~5 GB and entirely unnecessary). sum_i h_i = k holds exactly
+    and is asserted in the unit tests.
+
+    Studentisation and Cook's D use the SAME definitions as the family-A battery in
+    12b and the family-B one in 09c, with the weighted residual in place of the
+    unweighted one, so a Cook's D means one thing across all three families:
+
+        sigma^2 = sum_i w_i r_i^2 / (n - k)
+        r*_i    = sqrt(w_i) r_i / (sigma sqrt(1 - h_i))
+        D_i     = (r*_i^2 / k) * h_i / (1 - h_i)
+    """
+    Z, resid = fit["Z"], fit["resid"]
+    n, k = Z.shape
+    ZtWZ = (Z * w[:, None]).T @ Z
+    try:
+        ZtWZ_inv = np.linalg.inv(ZtWZ)
+    except np.linalg.LinAlgError:
+        ZtWZ_inv = np.linalg.pinv(ZtWZ)
+    h = w * np.einsum("ij,ij->i", Z @ ZtWZ_inv, Z)
+    one_minus_h = np.clip(1.0 - h, 1e-12, None)
+    sse_w = float(np.sum(w * resid ** 2))
+    sigma2 = sse_w / max(n - k, 1)
+    std_resid = (np.sqrt(w) * resid / (np.sqrt(sigma2) * np.sqrt(one_minus_h))
+                 if sigma2 > 0 else np.zeros_like(resid))
+    cooks = (std_resid ** 2 / k) * (h / one_minus_h)
+    return {"leverage": h, "std_resid": std_resid, "cooks_d": cooks,
+            "regime_below": below.astype(int), "k_params": k, "sigma2": sigma2}
+
+
+def regime_vif_table(q: np.ndarray, X: np.ndarray, w: np.ndarray,
+                     below: np.ndarray, outcome: str, tau_hat: float,
+                     ) -> pd.DataFrame:
+    """Per-regime VIF for FIAR **and for every control**, one row per predictor.
+
+    WHAT THIS ADDS TO THE WATCHED TABLE, AND WHAT IT DOES NOT DUPLICATE.
+    sq2_collinearity_by_regime.csv (written by 10b, and part of the frozen SQ2
+    baseline) already reports, per outcome x regime: the weighted correlation of
+    FIAR with each control, and FIAR's OWN VIF in the control design. What it does
+    not report is the VIF of each CONTROL — i.e. whether the controls are collinear
+    with one another within a regime, which is what a reader checking the stability
+    of the control block actually needs.
+
+    That gap is what this table fills, in a NEW file. The watched CSV is never
+    edited: its numbers stay exactly what the frozen baseline holds, and the
+    FIAR rows here are computed with the identical weighted_vif definition, so the
+    two can be read against each other.
+    """
+    rows: list[dict[str, Any]] = []
+    for regime, m in (("below", below), ("above", ~below)):
+        qq, XX, ww = q[m], X[m], w[m]
+        if len(qq) == 0:
+            continue
+        design = np.column_stack([qq, XX]) if XX.size else qq[:, None]
+        names = ["fiar"] + list(CONTROL_COLS)
+        for j, name in enumerate(names):
+            others = np.delete(design, j, axis=1)
+            rows.append({
+                "outcome": outcome, "regime": regime, "tau_hat": float(tau_hat),
+                "predictor": name,
+                "vif_weighted": weighted_vif(design[:, j], others, ww),
+                "n_tracts": int(m.sum()),
+                "weighting": "policy (w = baseline in-force policies), as the primary",
+                "extends": ("sq2_collinearity_by_regime.csv, which carries FIAR's "
+                            "VIF only; the control rows are the new part"),
+            })
+    return pd.DataFrame(rows)
+
+
 def estimate_outcome_h3(
     outcome: str, sub: pd.DataFrame, q_col: str, spec: str, n_boot: int, seed: int,
     sample_meta: Optional[dict[str, int]] = None,
@@ -3321,6 +3479,9 @@ def estimate_outcome_h3(
         boot = bootstrap_threshold_and_slope(
             y, q, X, w, c, spec, TRIM_FRACTION, MIN_REGIME_FRAC, GRID_MAX_POINTS, n_boot, seed)
         below = q <= tau_hat
+        # W6: influence/leverage of the FINAL fitted model, computed once here and
+        # consumed both by the exported frame and by the summary scalars below.
+        _resid_diag = regime_residual_diagnostics(fit, w, below)
         n_low, n_high = int(below.sum()), int((~below).sum())
         counties_below = int(len(np.unique(c[below])))
         counties_above = int(len(np.unique(c[~below])))
@@ -3396,6 +3557,34 @@ def estimate_outcome_h3(
                 "fips11": sub["fips11"].to_numpy(), "fiar": q, "outcome_value": y,
                 "weight": w, "fitted": fit["fitted"], "regime_below": below.astype(int),
             }),
+            # --- W6 residual diagnostics. A NEW frame, not a widening of
+            #     _panel above: threshold_h3_panel_{outcome}.parquet already has
+            #     consumers, and this file's shape is the later 13_figures step's
+            #     to depend on. Written by run_h3_analysis(), so every caller of
+            #     the shared machinery inherits it without an edit of its own. ---
+            "_residual_diagnostics": pd.DataFrame({
+                "fips11": sub["fips11"].to_numpy(),
+                "county5": c,
+                "fiar": q, "outcome_value": y, "weight": w,
+                "fitted": fit["fitted"], "resid": fit["resid"],
+                **{k_: v_ for k_, v_ in _resid_diag.items()
+                   if k_ in ("leverage", "std_resid", "cooks_d", "regime_below")},
+            }),
+            "_regime_vif": regime_vif_table(q, X, w, below, outcome, tau_hat),
+            # Block Moran's I of the residuals: the MEASURED motivation for the
+            # county-clustered inference this file uses throughout, reported as a
+            # diagnostic rather than assumed. Same statistic as family A and B.
+            **dict(zip(("resid_moran_I", "resid_moran_E", "resid_moran_z",
+                        "resid_moran_p"),
+                       core_stats.morans_i_block_residuals(fit["resid"], c))),
+            "resid_sigma2_weighted": _resid_diag["sigma2"],
+            "resid_leverage_max": float(_resid_diag["leverage"].max()),
+            "resid_cooks_d_max": float(_resid_diag["cooks_d"].max()),
+            "reset_note": ("not computed by design: the threshold IS the modelled "
+                           "nonlinearity, so a pooled-linear RESET would reject "
+                           "where the model is right. Specification is carried by "
+                           "the sup-LM existence test and the switching-restriction "
+                           "Wald test."),
             # Per-draw bootstrap distribution (Task 2.1): written to
             # threshold_h3_bootstrap_{outcome}.parquet by run_h3_analysis().
             "_bootstrap": pd.DataFrame({
@@ -3511,6 +3700,21 @@ def run_h3_analysis(
                 lr_df[col] = r[col]
             lr_df["lr_critical_value"] = LR_CRITICAL_VALUE
             lr_df.to_parquet(os.path.join(out_dir, THRESHOLD_H3_LR_PROFILE_TMPL.format(outcome=outcome)), index=False)
+            # --- W6 residual diagnostics + per-regime VIF (NEW files). Written
+            #     here, in the shared writer, so 11_SQ3_coastal_inland inherits
+            #     them through its own out_dir without an edit of its own. No
+            #     figure is drawn in this stage; these are the inputs the later
+            #     13_figures step reads for per-regime QQ and TA panels. ---
+            rd = r.pop("_residual_diagnostics")
+            rd["outcome"], rd["spec"], rd["tau_hat"] = outcome, spec, r["tau_hat"]
+            rd.to_parquet(os.path.join(out_dir, THRESHOLD_H3_RESID_DIAG_TMPL.format(outcome=outcome)), index=False)
+            rv = r.pop("_regime_vif")
+            rv["spec"] = spec
+            rv.to_csv(os.path.join(out_dir, THRESHOLD_H3_REGIME_VIF_TMPL.format(outcome=outcome)), index=False)
+            print(f"      residual diagnostics: Moran's I(resid) = "
+                  f"{r['resid_moran_I']:+.4f} (p={r['resid_moran_p']:.1e}), "
+                  f"max leverage {r['resid_leverage_max']:.4f}, "
+                  f"max Cook's D {r['resid_cooks_d_max']:.4f}; no RESET by design")
             # Point-vs-bootstrap disagreement (Task 2.3): report, never "fix" by
             # swapping the point estimate for the bootstrap mean.
             if r.get("beta_difference_outside_bootstrap_ci"):
@@ -4023,6 +4227,13 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
                + [os.path.join(out_dir, THRESHOLD_H3_BOOTSTRAP_TMPL.format(outcome=o))
                   for o in H3_OUTCOMES if results[o]["estimation_ok"]]
                + [os.path.join(out_dir, THRESHOLD_H3_LR_PROFILE_TMPL.format(outcome=o))
+                  for o in H3_OUTCOMES if results[o]["estimation_ok"]]
+               # W6 residual diagnostics + per-regime VIF. Declared here for the
+               # same reason as every other output: a file the run wrote but the
+               # manifest does not name cannot be tied to the commit that made it.
+               + [os.path.join(out_dir, THRESHOLD_H3_RESID_DIAG_TMPL.format(outcome=o))
+                  for o in H3_OUTCOMES if results[o]["estimation_ok"]]
+               + [os.path.join(out_dir, THRESHOLD_H3_REGIME_VIF_TMPL.format(outcome=o))
                   for o in H3_OUTCOMES if results[o]["estimation_ok"]]
                + ([hbs_path] if hbs_path else []))
     config = {

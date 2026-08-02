@@ -1432,3 +1432,159 @@ class TestH2OutputSchema:
         df = self._frame()
         if (df["run_mode"] == "smoke").all():
             assert not df["valid_for_inference"].any()
+
+
+# =============================================================
+# W6 — residual diagnostics for the fitted two-regime model
+# =============================================================
+# Deliberately NO RESET test here: the threshold IS the modelled nonlinearity, so
+# a pooled-linear RESET would reject where the model is right. The class below
+# asserts that the code says so, rather than leaving the absence to be read as an
+# oversight.
+
+class TestW6RegimeResidualDiagnostics:
+    """Weighted influence, the regime split, and the per-regime VIF extension.
+
+    The fixture is a genuine two-regime DGP fitted with the module's own
+    fit_regime_wls, so the diagnostics are computed on the object they describe.
+    """
+
+    def _fit(self, n=600, seed=101, k_controls=2):
+        import numpy as _np
+        rng = _np.random.default_rng(seed)
+        q = rng.uniform(0.0, 0.03, size=n)
+        X = rng.normal(size=(n, k_controls))
+        w = rng.uniform(1.0, 40.0, size=n)
+        tau = 0.015
+        y = (0.1 + 2.0 * q + (q > tau) * (0.2 + 8.0 * (q - tau))
+             + X @ _np.array([0.3, -0.2][:k_controls])
+             + rng.normal(scale=0.05, size=n))
+        fit = tr.fit_regime_wls(y, q, X, w, tau, tr.H3_PRIMARY_SPEC)
+        return fit, q, X, w, (q <= tau), tau
+
+    # ---- influence ----
+
+    def test_leverages_sum_to_the_number_of_parameters(self) -> None:
+        import numpy as _np
+        fit, _q, _X, w, below, _tau = self._fit()
+        d = tr.regime_residual_diagnostics(fit, w, below)
+        assert d["leverage"].sum() == pytest.approx(fit["Z"].shape[1], rel=1e-9)
+        assert d["k_params"] == fit["Z"].shape[1]
+
+    def test_leverage_matches_an_explicit_weighted_hat_matrix(self) -> None:
+        import numpy as _np
+        fit, _q, _X, w, below, _tau = self._fit(n=120, seed=102)
+        Z = fit["Z"]
+        sw = _np.sqrt(w)
+        Zw = Z * sw[:, None]
+        H = Zw @ _np.linalg.inv(Zw.T @ Zw) @ Zw.T
+        got = tr.regime_residual_diagnostics(fit, w, below)["leverage"]
+        assert _np.allclose(got, _np.diag(H), rtol=1e-9)
+
+    def test_leverage_lies_in_the_unit_interval(self) -> None:
+        fit, _q, _X, w, below, _tau = self._fit()
+        lev = tr.regime_residual_diagnostics(fit, w, below)["leverage"]
+        assert lev.min() >= 0.0 and lev.max() <= 1.0
+
+    def test_export_row_count_equals_the_estimation_n(self) -> None:
+        fit, q, _X, w, below, _tau = self._fit(n=350, seed=103)
+        d = tr.regime_residual_diagnostics(fit, w, below)
+        for key in ("leverage", "std_resid", "cooks_d", "regime_below"):
+            assert len(d[key]) == len(q), key
+
+    # ---- regime consistency ----
+
+    def test_every_observation_is_in_exactly_one_regime(self) -> None:
+        import numpy as _np
+        fit, q, _X, w, below, tau = self._fit()
+        d = tr.regime_residual_diagnostics(fit, w, below)
+        ind = d["regime_below"]
+        assert set(_np.unique(ind)) <= {0, 1}
+        assert int((ind == 1).sum()) + int((ind == 0).sum()) == len(q)
+        # and the indicator IS the threshold rule, not a re-derivation
+        assert _np.array_equal(ind == 1, q <= tau)
+
+    def test_studentised_residuals_average_about_zero_in_each_regime(self) -> None:
+        import numpy as _np
+        fit, _q, _X, w, below, _tau = self._fit(n=4_000, seed=104)
+        sr = tr.regime_residual_diagnostics(fit, w, below)["std_resid"]
+        assert abs(float(sr[below].mean())) < 0.05
+        assert abs(float(sr[~below].mean())) < 0.05
+
+    def test_cooks_d_uses_the_project_wide_definition(self) -> None:
+        import numpy as _np
+        fit, _q, _X, w, below, _tau = self._fit(n=300, seed=105)
+        d = tr.regime_residual_diagnostics(fit, w, below)
+        expected = (d["std_resid"] ** 2 / d["k_params"]) * (
+            d["leverage"] / (1.0 - d["leverage"]))
+        assert _np.allclose(d["cooks_d"], expected, rtol=1e-9)
+
+    # ---- per-regime VIF ----
+
+    def test_regime_vif_covers_fiar_and_every_control(self) -> None:
+        _fit, q, X, w, below, tau = self._fit()
+        # the table names the module's CONTROL_COLS, so build X at that width
+        X4 = np.column_stack([X, X[:, :1] * 0.5, X[:, :1] * -0.25])
+        vf = tr.regime_vif_table(q, X4, w, below, "CER", tau)
+        assert set(vf["regime"]) == {"below", "above"}
+        assert set(vf["predictor"]) == {"fiar", *tr.CONTROL_COLS}
+        assert len(vf) == 2 * (1 + len(tr.CONTROL_COLS))
+
+    def test_regime_vif_says_what_it_extends(self) -> None:
+        """It must not read as a replacement for the watched collinearity table."""
+        _fit, q, X, w, below, tau = self._fit()
+        X4 = np.column_stack([X, X[:, :1] * 0.5, X[:, :1] * -0.25])
+        vf = tr.regime_vif_table(q, X4, w, below, "CER", tau)
+        assert "sq2_collinearity_by_regime.csv" in vf["extends"].iloc[0]
+        assert "FIAR" in vf["extends"].iloc[0]
+
+    def test_weighted_vif_is_one_when_there_is_nothing_to_inflate(self) -> None:
+        rng = np.random.default_rng(106)
+        t = rng.normal(size=200)
+        assert tr.weighted_vif(t, np.empty((200, 0)), np.ones(200)) == 1.0
+
+    def test_weighted_vif_rises_with_collinearity(self) -> None:
+        rng = np.random.default_rng(107)
+        n = 2_000
+        a = rng.normal(size=n)
+        w = np.ones(n)
+        independent = rng.normal(size=n)
+        collinear = a + rng.normal(scale=0.05, size=n)
+        vif_indep = tr.weighted_vif(a, independent[:, None], w)
+        vif_coll = tr.weighted_vif(a, collinear[:, None], w)
+        assert vif_indep < 1.1
+        assert vif_coll > 50.0
+
+    def test_weighted_vif_matches_the_unweighted_formula_at_unit_weights(self) -> None:
+        """With w = 1 it must reduce to 1/(1-R2) of the ordinary regression."""
+        rng = np.random.default_rng(108)
+        n = 500
+        z = rng.normal(size=(n, 2))
+        t = z @ np.array([0.7, -0.4]) + rng.normal(scale=0.6, size=n)
+        Z = np.column_stack([np.ones(n), z])
+        resid = t - Z @ np.linalg.lstsq(Z, t, rcond=None)[0]
+        r2 = 1.0 - float(resid @ resid) / float(((t - t.mean()) ** 2).sum())
+        assert tr.weighted_vif(t, z, np.ones(n)) == pytest.approx(1.0 / (1.0 - r2),
+                                                                  rel=1e-9)
+
+    # ---- the no-RESET decision, asserted ----
+
+    def test_no_reset_function_exists_in_the_threshold_module(self) -> None:
+        """RESET belongs to families A and B. Its absence here is a decision."""
+        assert not hasattr(tr, "reset_test")
+        assert not hasattr(tr, "weighted_reset")
+
+    def test_the_module_states_why_reset_is_absent(self) -> None:
+        with open(_MODULE_PATH, encoding="utf-8") as fh:
+            text = fh.read()
+        assert "WHY THERE IS NO RESET HERE" in text
+        assert "sup-LM existence test" in text
+        assert "switching_restriction_wald" in text
+
+
+class TestW6NoFiguresInTheThresholdStage:
+    def test_the_threshold_stage_imports_no_plotting_library(self) -> None:
+        with open(_MODULE_PATH, encoding="utf-8") as fh:
+            text = fh.read()
+        for token in ("import matplotlib", "from matplotlib", "plt.", "savefig"):
+            assert token not in text, f"{token} in 10 — figures belong in 13_figures"
