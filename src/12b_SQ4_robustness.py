@@ -65,6 +65,8 @@ r07_extreme_case_thresholds_2024.csv       (extreme-case poverty-floor sensitivi
 r08_diagnostics_2024.csv,  r08_vif_2024.csv
 r09_influence_2024.csv
 r10_pooled_consistency_2024.csv
+r17_new_model_battery_2024.csv             W6 family-A diagnostics battery (long)
+r17_new_model_vif_2024.csv                 W6 per-predictor VIF, per model
 r_policy_count_log1p_ols_2024.csv          R11 legacy OLS + legacy pooled rows
 r_policy_count_nb2_vs_ols_2024.csv         R12 NB2 (rounded) vs primary OLS
 r_policy_count_offset_2024.csv             R13
@@ -74,6 +76,9 @@ output/tables/equity_diagnostic_tests_2024.csv, equity_vif_2024.csv,
 output/tables/equity_robustness_2024.csv,
 data/processed/equity_diagnostics_2024.parquet,
 data/processed/equity_combined_diagnostics_2024.parquet
+W6 per-observation export (NEW file; the existing two parquets are NOT widened,
+so every current 13_figures consumer keeps working unchanged):
+data/processed/sq4_new_model_diagnostics_2024.parquet
 Log: output/logs/sq4_equity_robustness_2024.log
 """
 
@@ -86,6 +91,7 @@ import os
 import argparse
 import sys
 import time
+from typing import Any
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
@@ -305,6 +311,376 @@ def _morans_i_block(resid: np.ndarray, county: np.ndarray):
     return I, E, zsc, p
 
 
+# ===========================================================================
+# W6 — the uniform diagnostic battery (family A: the 12/12b Phase-4 models)
+# ===========================================================================
+# Academic anchors, for the methods chapter: Wooldridge ch. 9 (functional form),
+# Ramsey (1969) RESET, Breusch-Pagan (1979) with Koenker's (1981) studentisation,
+# Cook (1977), Cliff & Ord (1972) Moran's I, and the Census Bureau Statistical
+# Quality Standard D2-2(4)/D2-3, which makes residual diagnostics a REQUIRED part
+# of model assessment rather than an optional extra.
+#
+# TWO FRAMING DECISIONS ARE BUILT INTO WHAT IS AND IS NOT COMPUTED HERE.
+#
+# 1. NORMALITY IS NOT TESTED. At n in the tens of thousands with cluster-robust
+#    SEs, residual normality is not an inference assumption — the CLT carries the
+#    sampling distribution of the coefficients. A normality TEST at this n rejects
+#    on trivial departures and says nothing about the inference actually reported.
+#    The per-observation export below therefore carries the residuals so
+#    13_figures can draw a QQ plot as an OUTLIER SCREEN; no Jarque-Bera, no
+#    Shapiro-Wilk, here or anywhere.
+#
+# 2. BREUSCH-PAGAN IS INFORMATIONAL ONLY. Every coefficient this project reports
+#    is already inferred with a cluster-robust sandwich, which is valid under
+#    arbitrary heteroskedasticity. A BP rejection therefore changes nothing about
+#    the inference; it is reported because describing the residual variance is
+#    part of model assessment, and every row says so in its own label column.
+#
+# RESET applies to this family (and to family B in 09c) but NOT to the threshold
+# family — see the comment at the family-C hook in 10_SQ2_threshold.py.
+#
+# Diagnostics are REPORTED. Any reaction to them is the author's later, documented
+# decision (Census D2-3); nothing here changes a specification or a verdict.
+
+RESET_POWERS: tuple[int, ...] = (2, 3)
+
+# Above this many rows the per-observation export is stored as float32. Diagnostic
+# quantities are read at 3-4 significant digits by eye and by every figure that
+# consumes them, so float32 (7 digits) is lossless for the purpose; the guard
+# exists so the file cannot grow into a memory problem unnoticed.
+DIAG_EXPORT_FLOAT32_ROW_LIMIT: int = 2_500_000
+
+BP_LABEL: str = ("informational; inference is cluster-robust by design "
+                 "(Koenker-studentised BP, no normality assumption)")
+RESET_LABEL: str = ("classical F, homoskedastic form (Ramsey 1969); the reported "
+                    "inference elsewhere is county-cluster-robust")
+
+
+def _influence_arrays(y: np.ndarray, X: np.ndarray) -> dict[str, np.ndarray]:
+    """fitted / residual / internally-studentised residual / leverage / Cook's D.
+
+    The same arithmetic collect_diagnostics uses for the Section-1 models, factored
+    out so the Phase-4 battery cannot drift from it. Leverage is the hat diagonal
+    h_i = x_i'(X'X)^-1 x_i; 1-h is clipped away from zero so a near-singular row
+    yields a large-but-finite studentised residual instead of an inf.
+    """
+    n, k = X.shape
+    try:
+        XtX_inv = np.linalg.inv(X.T @ X)
+    except np.linalg.LinAlgError:
+        XtX_inv = np.linalg.pinv(X.T @ X)
+    beta = XtX_inv @ (X.T @ y)
+    fitted = X @ beta
+    resid = y - fitted
+    lev = np.einsum("ij,ij->i", X @ XtX_inv, X)
+    one_minus_h = np.clip(1.0 - lev, 1e-12, None)
+    s = np.sqrt((resid @ resid) / max(n - k, 1))
+    std_resid = resid / (s * np.sqrt(one_minus_h)) if s > 0 else np.zeros_like(resid)
+    cooks = (std_resid ** 2 / k) * (lev / one_minus_h)
+    return {"beta": beta, "fitted": fitted, "resid": resid, "leverage": lev,
+            "std_resid": std_resid, "cooks_d": cooks}
+
+
+def reset_test(y: np.ndarray, X: np.ndarray, fitted: np.ndarray,
+               powers: tuple[int, ...] = RESET_POWERS) -> dict[str, float]:
+    """Ramsey (1969) RESET: are powers of the fitted values jointly redundant?
+
+    H0: the coefficients on yhat^2 … yhat^p are all zero, i.e. the linear
+    functional form is adequate. Rejection says the conditional mean is misspecified
+    (an omitted nonlinearity or interaction), NOT that the estimates are biased in
+    any particular direction.
+
+    The fitted values are rescaled by their SD before powering. That is purely
+    numerical: scaling by a constant c maps yhat^j to c^j·yhat^j, which spans the
+    identical column space, so the F statistic is unchanged while yhat^3 stays
+    inside float range for outcomes on a dollar scale.
+
+    Returns the classical (homoskedastic) F, its df and p. The estimator is named
+    in RESET_LABEL and printed with the row: the project's reported inference is
+    cluster-robust, and this test is a specification screen, not an inference claim.
+    """
+    n, k = X.shape
+    sd = float(np.std(fitted))
+    f = fitted / sd if sd > 0 else fitted
+    extra = np.column_stack([f ** p for p in powers])
+    X_aug = np.column_stack([X, extra])
+    q = extra.shape[1]
+    _, r0, _ = _fit_ols(y, X)
+    _, r1, _ = _fit_ols(y, X_aug)
+    ssr0, ssr1 = float(r0 @ r0), float(r1 @ r1)
+    df2 = n - k - q
+    if df2 <= 0 or ssr1 <= 0:
+        return {"reset_F": float("nan"), "reset_df1": q, "reset_df2": max(df2, 0),
+                "reset_p": float("nan")}
+    F = ((ssr0 - ssr1) / q) / (ssr1 / df2)
+    return {"reset_F": float(F), "reset_df1": int(q), "reset_df2": int(df2),
+            "reset_p": float(stats.f.sf(F, q, df2))}
+
+
+def breusch_pagan(resid: np.ndarray, X: np.ndarray) -> dict[str, float]:
+    """Breusch-Pagan (1979) in Koenker's (1981) studentised form.
+
+    Auxiliary regression of the SQUARED residuals on the same design; the statistic
+    is LM = n·R²_aux ~ chi²(k-1) under homoskedasticity. Koenker's form is used
+    rather than the original 0.5·ESS/sigma^4 because the original is derived under
+    NORMAL errors, and this project explicitly does not assume residual normality
+    (see the framing comment above).
+
+    INFORMATIONAL ONLY — see BP_LABEL. Every reported SE in this project is already
+    heteroskedasticity-robust, so a rejection here motivates no change.
+    """
+    n, k = X.shape
+    u = resid ** 2
+    _, r_aux, _ = _fit_ols(u, X)
+    sst = float(((u - u.mean()) ** 2).sum())
+    ssr = float(r_aux @ r_aux)
+    if sst <= 0:
+        return {"bp_lm": float("nan"), "bp_df": max(k - 1, 0), "bp_p": float("nan")}
+    r2_aux = 1.0 - ssr / sst
+    lm = n * r2_aux
+    df = max(k - 1, 1)
+    return {"bp_lm": float(lm), "bp_df": int(df),
+            "bp_p": float(stats.chi2.sf(lm, df))}
+
+
+def _battery_for_model(model_id: str, family: str, label: str,
+                       y: np.ndarray, X: np.ndarray, names: list[str],
+                       county: np.ndarray, vif_targets: list[str],
+                       fips: np.ndarray) -> tuple[dict, pd.DataFrame, pd.DataFrame]:
+    """The full battery for ONE model. Returns (summary row, vif rows, per-obs frame).
+
+    Everything is computed from (y, X) alone, so the battery is identical for every
+    family-A model regardless of which hypothesis it belongs to — that uniformity is
+    the point of the exercise.
+    """
+    n, k = X.shape
+    inf = _influence_arrays(y, X)
+    resid, fitted = inf["resid"], inf["fitted"]
+
+    sst = float(((y - y.mean()) ** 2).sum())
+    ssr = float(resid @ resid)
+    r2 = 1.0 - ssr / sst if sst > 0 else float("nan")
+    adj = 1 - (1 - r2) * (n - 1) / (n - k) if n > k else float("nan")
+    F = ((r2 / (k - 1)) / ((1 - r2) / (n - k))
+         if (n > k and k > 1 and r2 < 1) else float("nan"))
+    pF = float(stats.f.sf(F, k - 1, n - k)) if np.isfinite(F) else float("nan")
+
+    mI, mE, mz, mp = _morans_i_block(resid, county)
+    vif = _vif(X, names, [t for t in vif_targets if t in names])
+    row = {
+        "model_id": model_id, "family": family, "label": label,
+        "n": int(n), "k_params": int(k),
+        "n_counties": int(pd.unique(county).size),
+        "r2": r2, "adj_r2": adj,
+        "F_overall": F, "F_df1": int(k - 1), "F_df2": int(n - k), "F_p": pF,
+        "F_variance_estimator": "classical (homoskedastic)",
+        "moran_I": mI, "moran_E": mE, "moran_z": mz, "moran_p": mp,
+        "leverage_max": float(inf["leverage"].max()),
+        "leverage_p99": float(np.percentile(inf["leverage"], 99)),
+        "cooks_d_max": float(inf["cooks_d"].max()),
+        "cooks_d_p99": float(np.percentile(inf["cooks_d"], 99)),
+        "vif_max": float(max(vif.values())) if vif else float("nan"),
+        **reset_test(y, X, fitted),
+        "reset_variance_estimator": RESET_LABEL,
+        **breusch_pagan(resid, X),
+        "bp_note": BP_LABEL,
+        "normality_note": ("not tested: n is large and inference is cluster-robust "
+                           "(CLT); the QQ plot is an outlier screen, drawn later "
+                           "from the per-observation export"),
+    }
+    vif_rows = pd.DataFrame({"model_id": model_id, "family": family,
+                             "predictor": list(vif), "vif": list(vif.values())})
+
+    per_obs = pd.DataFrame({
+        "model_id": model_id, "family": family, "fips": fips,
+        "y_outcome": y, "fitted": fitted, "resid": resid,
+        "std_resid": inf["std_resid"], "leverage": inf["leverage"],
+        "cooks_d": inf["cooks_d"],
+    })
+    # Poverty partial residual (component-plus-residual view) wherever poverty is
+    # in the design; NaN elsewhere, so the column means one thing in every row.
+    if "poverty_pct" in names:
+        p_idx = names.index("poverty_pct")
+        per_obs["poverty_partial_resid"] = resid + inf["beta"][p_idx] * X[:, p_idx]
+    else:
+        per_obs["poverty_partial_resid"] = np.nan
+    return row, vif_rows, per_obs
+
+
+def build_family_a_designs(du: pd.DataFrame) -> list[dict]:
+    """Every family-A model as (model_id, family, label, y, X, names, county, fips).
+
+    Each block REBUILDS the design with the primary module's own helpers
+    (_EQ.build_h6_sample, _EQ._design, _EQ.H6_SPECS, …) rather than re-deriving a
+    sample here, so a specification change in 12 propagates instead of silently
+    diverging. The design is the one 12 fits; only the diagnostics are new.
+
+    Inventory (verified on the live tree, W6 task 0):
+      H6   4 outcomes x 4 specs = 16      H8b  3 outcomes
+      H7b  1 descriptive companion        H9   2 measures
+    """
+    out: list[dict] = []
+
+    # --- H6 (M-1): mirrors _EQ.compute_h6_gradients ------------------------
+    h6, _info = _EQ.build_h6_sample(du)
+    for spec_id, spec_label, controls in _EQ.H6_SPECS:
+        need = ["poverty_pct"] + list(controls)
+        sub = h6.dropna(subset=need).reset_index(drop=True)
+        if not len(sub):
+            continue
+        sd = pd.get_dummies(sub["state_fips"], prefix="state", drop_first=True)
+        X, names = _EQ._design(sub, need, sd)
+        county = sub["fips"].str[:5].to_numpy()
+        for _src, outcome, _role, out_label in _EQ.H6_OUTCOMES:
+            out.append({
+                "model_id": f"H6/{spec_id}/{outcome}", "family": "H6 (M-1)",
+                "label": f"{out_label} — {spec_label}",
+                "y": sub[outcome].to_numpy(float), "X": X, "names": names,
+                "county": county, "fips": sub["fips"].to_numpy(),
+                "vif_targets": need,
+            })
+
+    # --- H7b (M-3): mirrors the companion in _EQ.compute_h7b ---------------
+    panel = _EQ._h7a_panel(du)
+    tau = _EQ.read_tau_star()["tau_pct"] / 100.0
+    counts = panel[_EQ.core_stats.B19001_COLS].to_numpy(float)
+    y_star = panel["median_premium"].to_numpy(float) / tau
+    panel = panel.assign(
+        overlooked_share=_EQ.bracket_mass_below(counts, y_star)
+        / panel["hh_total"].to_numpy(float),
+        bracket_cv=_EQ.bracket_cv(counts),
+        distance_pct=100.0 * (panel["median_hh_income"].to_numpy(float) - y_star)
+        / y_star)
+    un = panel[panel["FIAR_median"].to_numpy(float) <= tau]
+    reg = un.dropna(subset=["overlooked_share", "bracket_cv", "distance_pct"]).copy()
+    if len(reg):
+        # No state FE — the companion is descriptive, exactly as 12 fits it.
+        X, names = _EQ._design(reg, ["bracket_cv", "distance_pct"],
+                               pd.DataFrame(index=reg.index))
+        out.append({
+            "model_id": "H7b/companion", "family": "H7b (M-3)",
+            "label": "overlooked ~ bracket_cv + distance_pct (descriptive)",
+            "y": reg["overlooked_share"].to_numpy(float), "X": X, "names": names,
+            "county": reg["fips"].str[:5].to_numpy(), "fips": reg["fips"].to_numpy(),
+            "vif_targets": ["bracket_cv", "distance_pct"],
+        })
+
+    # --- H8b (M-4): mirrors _EQ.compute_h8b --------------------------------
+    ind = _EQ._h8_tract_indicators()
+    base = du[["fips", "free_clear_share", "owner_share", "poverty_pct"]].copy()
+    h8 = ind.merge(base, on="fips", how="inner").merge(
+        _EQ._h6_risk_controls(), on="fips", how="left")
+    h8["fc_x_sfha"] = h8["free_clear_share"] * h8["sfha_share"]
+    reg_cols = ["free_clear_share", "sfha_share", "fc_x_sfha"] + _EQ.H8B_CONTROLS
+    for outcome, out_label in _EQ.H8B_OUTCOMES:
+        sub = h8.dropna(subset=[outcome] + reg_cols)
+        sub = sub[np.isfinite(sub[outcome])].reset_index(drop=True)
+        if not len(sub):
+            continue
+        sd = pd.get_dummies(sub["fips"].str[:2], prefix="state", drop_first=True)
+        X, names = _EQ._design(sub, reg_cols, sd)
+        out.append({
+            "model_id": f"H8b/{outcome}", "family": "H8b (M-4)",
+            "label": f"{out_label} ~ free_clear x sfha (ecological)",
+            "y": sub[outcome].to_numpy(float), "X": X, "names": names,
+            "county": sub["fips"].str[:5].to_numpy(), "fips": sub["fips"].to_numpy(),
+            "vif_targets": reg_cols,
+        })
+
+    # --- H9 (M-5): mirrors the gradient block in _EQ.compute_h9 ------------
+    crs = _EQ.compute_h9_tract_measures()
+    base9 = du[["fips", "poverty_pct", "state_fips"] + _EQ._CONTROL_COLS].copy()
+    df9 = crs.merge(base9, on="fips", how="inner")
+    for outcome, out_label in (("crs_participation_share", "CRS participation share"),
+                               ("crs_depth_mean_class", "CRS depth (mean class)")):
+        need = ["poverty_pct"] + _EQ._CONTROL_COLS
+        sub = df9.dropna(subset=[outcome] + need).reset_index(drop=True)
+        if not len(sub):
+            continue
+        sd = pd.get_dummies(sub["state_fips"], prefix="state", drop_first=True)
+        X, names = _EQ._design(sub, need, sd)
+        out.append({
+            "model_id": f"H9/{outcome}", "family": "H9 (M-5)",
+            "label": f"{out_label} ~ poverty + SQ2 controls",
+            "y": sub[outcome].to_numpy(float), "X": X, "names": names,
+            "county": sub["fips"].str[:5].to_numpy(), "fips": sub["fips"].to_numpy(),
+            "vif_targets": need,
+        })
+    return out
+
+
+def assemble_battery(designs: list[dict]) -> dict[str, Any]:
+    """Run _battery_for_model over *designs* and stack the three frames.
+
+    Separated from run_family_a_battery so the assembly INVARIANT — every model_id
+    appears in the per-observation export with exactly n rows — is testable on
+    synthetic designs, without the live ACS/NFIP inputs.
+
+    The float32 guard lives here: diagnostic quantities are read at three or four
+    significant digits by every consumer, so above DIAG_EXPORT_FLOAT32_ROW_LIMIT
+    rows the export is downcast rather than allowed to grow unnoticed.
+    """
+    rows, vifs, obs = [], [], []
+    for d in designs:
+        row, vif_rows, per_obs = _battery_for_model(
+            d["model_id"], d["family"], d["label"], d["y"], d["X"], d["names"],
+            d["county"], d["vif_targets"], d["fips"])
+        rows.append(row)
+        vifs.append(vif_rows)
+        obs.append(per_obs)
+
+    battery = pd.DataFrame(rows)
+    vif_df = (pd.concat(vifs, ignore_index=True) if vifs
+              else pd.DataFrame(columns=["model_id", "family", "predictor", "vif"]))
+    per_obs = (pd.concat(obs, ignore_index=True) if obs
+               else pd.DataFrame(columns=["model_id", "family", "fips"]))
+
+    downcast = len(per_obs) > DIAG_EXPORT_FLOAT32_ROW_LIMIT
+    if downcast:
+        for c in per_obs.columns:
+            if pd.api.types.is_float_dtype(per_obs[c]):
+                per_obs[c] = per_obs[c].astype("float32")
+    return {"battery": battery, "vif": vif_df, "per_obs": per_obs,
+            "float32": downcast}
+
+
+def run_family_a_battery(du: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    """W6 task 1: the battery over every family-A model + the per-obs export.
+
+    H7a IS DELIBERATELY ABSENT, and its absence needs no masking hook: H7a is a
+    one-sided county-cluster BOOTSTRAP contrast between two shares, not an OLS fit,
+    so it has no design matrix, no residual and no leverage. Nothing in this
+    function can produce an H7a quantity as a by-product. (run_new_primary_se_
+    comparison makes the same point for the SE comparison.)
+    """
+    designs = build_family_a_designs(du)
+    assembled = assemble_battery(designs)
+    battery, vif_df, per_obs = (assembled["battery"], assembled["vif"],
+                                assembled["per_obs"])
+    n_rows, downcast = len(per_obs), assembled["float32"]
+
+    print("\n" + "=" * 78)
+    print(f"W6  DIAGNOSTIC BATTERY — family A ({len(designs)} models)   {YEAR}")
+    print("-" * 78)
+    print("  normality: NOT tested (large n + cluster-robust SE = CLT); the QQ plot")
+    print("             is an outlier screen, drawn later from the per-obs export.")
+    print(f"  RESET:     fitted powers {RESET_POWERS} — {RESET_LABEL}")
+    print(f"  BP:        {BP_LABEL}")
+    print("  Diagnostics are REPORTED; any reaction is a later documented decision.")
+    print("=" * 78)
+    print(f"  {'model_id':<34}{'n':>8}{'R2':>8}{'RESET p':>10}{'BP p':>10}"
+          f"{'Moran p':>10}{'maxCook':>10}")
+    print("  " + "-" * 88)
+    for _, r in battery.iterrows():
+        print(f"  {r['model_id']:<34}{int(r['n']):>8,}{r['r2']:>8.3f}"
+              f"{r['reset_p']:>10.1e}{r['bp_p']:>10.1e}{r['moran_p']:>10.1e}"
+              f"{r['cooks_d_max']:>10.4f}")
+    print(f"\n  per-observation export: {n_rows:,} rows"
+          f"{' — stored as float32 (above the ' + f'{DIAG_EXPORT_FLOAT32_ROW_LIMIT:,}' + '-row guard)' if downcast else ''}")
+    return {"battery": battery, "vif": vif_df, "per_obs": per_obs,
+            "n_models": len(designs), "float32": downcast}
+
+
 def run_assumption_tests(df: pd.DataFrame, state_dummies: pd.DataFrame):
     """Per individual model: overall F-test (relevance), the poverty slope under HC1 and
     county-cluster SE, and block Moran's I on the residuals.  VIF is computed once (the
@@ -356,12 +732,21 @@ def run_assumption_tests(df: pd.DataFrame, state_dummies: pd.DataFrame):
         # --- spatial autocorrelation of residuals ---
         mI, mE, mz, mp = _morans_i_block(resid, county)
 
+        # --- W6 retrofit: RESET + BP, so the Section-1 models carry the SAME
+        #     battery as the Phase-4 models and the chapter can state one canon
+        #     rather than one per family. Labels travel with the numbers.
+        reset = reset_test(y, X, X @ beta)
+        bp = breusch_pagan(resid, X)
+
         print(f"\n{label}")
         print(f"  Overall F({k-1},{n-k}) = {F:,.1f}, p={pF:.1e}   R2={r2:.3f}  adjR2={adj:.3f}")
         print(f"  Poverty slope {b:+.4f}:  t/p  HC1 {se['HC1'][1]:6.2f}/{se['HC1'][2]:.1e}"
               f" | county-cluster {se['cluster'][1]:6.2f}/{se['cluster'][2]:.1e}")
         print(f"  Moran's I(resid, county-block) = {mI:+.4f}, z={mz:,.1f}, p={mp:.1e}"
               f" {'[spatial dep. -> county-cluster SE]' if np.isfinite(mp) and mp < 0.05 else ''}")
+        print(f"  RESET F({reset['reset_df1']},{reset['reset_df2']}) = "
+              f"{reset['reset_F']:,.1f}, p={reset['reset_p']:.1e}   |   "
+              f"BP chi2({bp['bp_df']}) = {bp['bp_lm']:,.1f}, p={bp['bp_p']:.1e}")
 
         rows.append({
             "metric": name, "label": label, "n": n, "k": k, "r2": r2, "adj_r2": adj,
@@ -370,6 +755,8 @@ def run_assumption_tests(df: pd.DataFrame, state_dummies: pd.DataFrame):
             "se_hc1": se["HC1"][0], "t_hc1": se["HC1"][1], "p_hc1": se["HC1"][2],
             "se_cluster_county": se["cluster"][0], "t_cluster": se["cluster"][1], "p_cluster": se["cluster"][2],
             "moran_I": mI, "moran_E": mE, "moran_z": mz, "moran_p": mp,
+            **reset, "reset_variance_estimator": RESET_LABEL,
+            **bp, "bp_note": BP_LABEL,
         })
 
     print("\nVariance inflation factors (continuous predictors):")
@@ -1053,6 +1440,12 @@ def main(allow_dirty: bool = False, force: bool = False,
     # R12/R13/R15 — Section 1.3 robustness (NB2 lives here since 2026-07-23)
     count_rob = run_count_model_robustness()
 
+    # R17 (W6) — the uniform diagnostic battery over the Phase-4 models, plus the
+    # per-observation export the later 13_figures step reads for QQ / TA /
+    # scale-location panels. NOTE FOR THAT STEP: the figures are NOT drawn here —
+    # this stage exports data only (W6 figures prohibition).
+    family_a = run_family_a_battery(du)
+
     # ---- save --------------------------------------------------------------
     def _rsave(df_, fname):
         p = os.path.join(ROB_DIR, fname)
@@ -1078,6 +1471,8 @@ def main(allow_dirty: bool = False, force: bool = False,
         _rsave(vif, f"r08_vif_{YEAR}.csv"),
         _rsave(influence, f"r09_influence_{YEAR}.csv"),
         _rsave(models["pooled"], f"r10_pooled_consistency_{YEAR}.csv"),
+        _rsave(family_a["battery"], f"r17_new_model_battery_{YEAR}.csv"),
+        _rsave(family_a["vif"], f"r17_new_model_vif_{YEAR}.csv"),
         _rsave(legacy, f"r_policy_count_log1p_ols_{YEAR}.csv"),
     ] + [_rsave(df_, f"{stub}_{YEAR}.csv") for stub, df_ in count_rob.items()]
 
@@ -1112,6 +1507,13 @@ def main(allow_dirty: bool = False, force: bool = False,
     diagnostics.to_parquet(p_diag, index=False)
     combined_diag.to_parquet(p_cdiag, index=False)
     paths += [p_diag, p_cdiag]
+    # W6: a NEW parquet, deliberately NOT a widening of the two above — every
+    # 13_figures consumer of those keeps reading the columns it already knows.
+    # The later 13_figures step reads THIS file for the family-A QQ / TA /
+    # scale-location panels; no figure is drawn in this stage.
+    p_newdiag = os.path.join(PROC_DIR, f"sq4_new_model_diagnostics_{YEAR}.parquet")
+    family_a["per_obs"].to_parquet(p_newdiag, index=False)
+    paths.append(p_newdiag)
 
     print("\n" + "=" * 78)
     print("OUTPUT FILES")
