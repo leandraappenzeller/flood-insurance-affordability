@@ -184,7 +184,7 @@ ANALYSIS_NAME: str = ("SQ3 coastal vs inland — flood risk, FIAR, dynamic "
 
 # One fixed path per artefact. Opened in WRITE mode: a re-run replaces its log.
 LOG_PATH: str = os.path.join("output", "logs", "sq3_coastal_inland.log")
-OUT_MANIFEST: str = os.path.join("output", "sq3", "coastal_inland",
+OUT_MANIFEST: str = os.path.join("output", "tables", "sq3", "coastal_inland",
                                  "sq3_coastal_inland_manifest.json")
 
 # Every artefact this stage writes, in the intermediate directory it writes them
@@ -519,8 +519,16 @@ def _assert_group_out_dir_is_isolated(out_dir: str, proc_dir: str, sq2) -> None:
     ONLY thing standing between a coastal-only fit and the national summary is that
     out_dir differs -- which is therefore asserted, not assumed.
     """
+    # The national RESULT tables moved to output/tables/sq2/ under the D-RULE
+    # (2026-08-02). The guard must cover their new home as well as the old
+    # intermediate directories, or a group run pointed there would overwrite the
+    # canonical summary — exactly the accident this function exists to prevent.
+    _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     national_dirs = {os.path.realpath(proc_dir),
                      os.path.realpath(os.path.join(proc_dir, "smoke"))}
+    national_dirs |= {os.path.realpath(sq2.resolve_out_dirs(m, _base)[k])
+                      for m in ("final", "smoke")
+                      for k in ("results_dir", "proc_dir")}
     if os.path.realpath(out_dir) in national_dirs:
         raise RuntimeError(
             f"PART 2D refusing to run: group out_dir {out_dir!r} resolves to a "

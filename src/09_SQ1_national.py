@@ -2501,10 +2501,12 @@ def remove_stale_outputs(base_dir: str, warnings: list[str]) -> list[dict[str, s
             f"{PATHS.primary_dir}/{OUT_BENCHMARK}".replace(os.sep, "/"), this_script),
         # superseded by 09c's gradient table (owned by 09c, never deleted here)
         "fiar_cer_gradient.csv": (
-            "data/processed/fiar_response_gradient.csv", "09c_FIAR_response_link.py"),
+            "output/tables/sq1/response/fiar_response_gradient.csv",
+            "09c_FIAR_response_link.py"),
         # superseded by 09c's association table (owned by 09c, never deleted here)
         "fiar_cer_association.csv": (
-            "data/processed/fiar_response_association.csv", "09c_FIAR_response_link.py"),
+            "output/tables/sq1/response/fiar_response_association.csv",
+            "09c_FIAR_response_link.py"),
     }
 
     log: list[dict[str, str]] = []

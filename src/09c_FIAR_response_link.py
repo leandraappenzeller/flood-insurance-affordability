@@ -293,6 +293,12 @@ NFIP_ANALYSIS_FILENAME = "nfip_sfh_analysis.parquet"          # from 03_nfip_fil
 # out of scope for the pass that added this manifest. Moving them means moving
 # that read, plus run_sq1.py:137-138 and tests/capture_sq1_baseline.py:82-83, in
 # one commit. Until then their location is documented rather than silent.
+# D-RULE (2026-08-02): these are RESULTS and now live where results live. The
+# docstring block above used to explain why they were stranded in
+# data/processed/ — 13_figures read the gradient by a fixed data/processed
+# path and was out of scope. That reader moved with them in the same commit,
+# so the reason is spent and the TODO(author decision) it carried is closed.
+RESPONSE_RESULTS_SUBDIR = os.path.join("output", "tables", "sq1", "response")
 GRADIENT_FILENAME = "fiar_response_gradient.csv"
 ASSOCIATION_FILENAME = "fiar_response_association.csv"
 # W6 (2026-07-31): slope diagnostics, one row per reported slope, and the
@@ -1015,6 +1021,13 @@ def _samples_for_outcome(df_scope: pd.DataFrame, outcome: str) -> "list[tuple[st
     return [("survivors", df_scope)]
 
 
+def _response_results_dir(base_dir: str) -> str:
+    """Where this stage's RESULT tables go, created on demand (D-RULE)."""
+    d = os.path.join(base_dir, RESPONSE_RESULTS_SUBDIR)
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
 def run_dose_response(proc_dir: str, verbose: bool = True) -> None:
     """
     Part 2 driver: build the FIAR x response link panel, then for each outcome x
@@ -1100,8 +1113,12 @@ def run_dose_response(proc_dir: str, verbose: bool = True) -> None:
 
     df_gradient = pd.concat(all_gradient_rows, ignore_index=True) if all_gradient_rows else pd.DataFrame()
     df_assoc = pd.DataFrame(all_assoc_rows)
-    df_gradient.to_csv(os.path.join(proc_dir, GRADIENT_FILENAME), index=False)
-    df_assoc.to_csv(os.path.join(proc_dir, ASSOCIATION_FILENAME), index=False)
+    # D-RULE: results under output/tables/, not beside the intermediates they
+    # were built from. proc_dir stays the READ root; only the writes move.
+    res_dir = _response_results_dir(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    df_gradient.to_csv(os.path.join(res_dir, GRADIENT_FILENAME), index=False)
+    df_assoc.to_csv(os.path.join(res_dir, ASSOCIATION_FILENAME), index=False)
     say(f"\n  Wrote {GRADIENT_FILENAME} ({len(df_gradient)} rows) and "
         f"{ASSOCIATION_FILENAME} ({len(df_assoc)} rows).")
 
@@ -1111,8 +1128,8 @@ def run_dose_response(proc_dir: str, verbose: bool = True) -> None:
     df_diag = pd.DataFrame(all_diag_rows)
     df_diag_obs = (pd.concat(all_diag_obs, ignore_index=True) if all_diag_obs
                    else pd.DataFrame())
-    df_diag.to_csv(os.path.join(proc_dir, SLOPE_DIAGNOSTICS_FILENAME), index=False)
-    df_diag_obs.to_parquet(os.path.join(proc_dir, SLOPE_RESIDUALS_FILENAME),
+    df_diag.to_csv(os.path.join(res_dir, SLOPE_DIAGNOSTICS_FILENAME), index=False)
+    df_diag_obs.to_parquet(os.path.join(res_dir, SLOPE_RESIDUALS_FILENAME),
                            index=False)
     say(f"  Wrote {SLOPE_DIAGNOSTICS_FILENAME} ({len(df_diag)} slopes) and "
         f"{SLOPE_RESIDUALS_FILENAME} ({len(df_diag_obs):,} rows).")

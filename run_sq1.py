@@ -193,6 +193,62 @@ def tract_file_exists(basis: str, years: tuple[int, ...]) -> bool:
         for y in years)
 
 
+def tracked_dirty_paths() -> list[str]:
+    """Tracked files with uncommitted modifications, project-relative.
+
+    Untracked files are deliberately NOT reported: every SQ1 stage writes into
+    gitignored data/ as well, and an untracked artefact there is the normal
+    state of a working run. What matters is a TRACKED write, because that is
+    what the next stage's clean-tree guard will refuse to run past.
+    """
+    proc = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"],
+                          cwd=REPO_ROOT, capture_output=True, text=True)
+    if proc.returncode != 0:
+        return []
+    return [line[3:].strip() for line in proc.stdout.splitlines() if line.strip()]
+
+
+def _stop_for_commit(stage: Stage, dirty: list[str], basis: str) -> None:
+    """Explain the stop, name the files, and print the two commands to resume.
+
+    WHY THE RUNNER STOPS RATHER THAN CONTINUING (author decision A-P7a).
+    Every stage refuses to run on a dirty working tree unless told otherwise,
+    because an artefact produced from uncommitted code corresponds to no commit
+    and cannot support a reproducibility claim. Since the D-RULE move, SQ1
+    stages write TRACKED results (output/tables/...), so a completed stage
+    leaves the tree dirty and the next stage's guard is right to refuse.
+
+    The two ways to make the chain run straight through are both excluded on
+    purpose: auto-committing would put the runner in charge of the project's
+    commit history, and defaulting to --allow-dirty would disable the guard
+    that makes the provenance claim true. So the runner stops HERE, where the
+    state is clean and understood, and hands back the exact commands.
+    """
+    print()
+    print("=" * 78)
+    print(f"STOPPING after [{stage.name}] — it wrote tracked files.")
+    print("=" * 78)
+    print("This is the intended workflow, not a failure. The next stage's "
+          "clean-tree")
+    print("guard would refuse to run, and it would be right to: an artefact "
+          "built from")
+    print("an uncommitted tree corresponds to no commit.")
+    print()
+    print(f"{len(dirty)} tracked path(s) changed:")
+    for pth in dirty[:20]:
+        print(f"    {pth}")
+    if len(dirty) > 20:
+        print(f"    ... and {len(dirty) - 20} more")
+    print()
+    print("Commit them, then resume:")
+    print(f'    git add -A && git commit -m "sq1: {stage.name} outputs"')
+    print(f"    python run_sq1.py --income-basis {basis}")
+    print()
+    print("(The resume command skips every stage that is already up to date, "
+          "so it")
+    print(" continues from here rather than starting again.)")
+
+
 def run_stage(stage: Stage, extra: list[str]) -> tuple[int, float]:
     cmd = [sys.executable, os.path.join("src", stage.script), *stage.args, *extra]
     started = time.time()
@@ -271,6 +327,16 @@ def main() -> int:
             _summary(results, time.time() - total, basis)
             return code
         results.append((stage.name, "ok", secs))
+
+        # A-P7(a): stop cleanly the moment a stage has dirtied the tree.
+        # --allow-dirty means the author has already accepted that the
+        # outputs correspond to no commit, so the stop does not apply.
+        if not args.allow_dirty:
+            dirty = tracked_dirty_paths()
+            if dirty:
+                _stop_for_commit(stage, dirty, basis)
+                _summary(results, time.time() - total, basis)
+                return 0
 
     _summary(results, time.time() - total, basis)
     return 0

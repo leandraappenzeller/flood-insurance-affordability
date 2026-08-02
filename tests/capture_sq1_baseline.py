@@ -79,8 +79,11 @@ ARTEFACT_PATTERNS: tuple[str, ...] = (
     "data/processed/matched_tract_*.parquet",
     "data/processed/fiar_sample_counts_*.csv",
     "data/processed/fiar_unmatched_tracts_*.csv",
-    "data/processed/fiar_response_gradient.csv",
-    "data/processed/fiar_response_association.csv",
+    # D-RULE move (2026-08-02): 09c's two result tables moved to
+    # output/tables/sq1/response/. Contents unchanged (SHA-256 verified before
+    # and after the move); this is a path update only.
+    "output/tables/sq1/response/fiar_response_gradient.csv",
+    "output/tables/sq1/response/fiar_response_association.csv",
 )
 
 

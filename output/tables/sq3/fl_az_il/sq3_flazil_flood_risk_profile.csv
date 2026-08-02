@@ -1,0 +1,4 @@
+state_abbr,coastal,FLOOD_EALT,eal_rank,n_states_ref,eal_share_pct,FLOOD_EALT_per_tract,eal_per_tract_rank,n_tracts_nri
+FL,True,2982705060.0,3,51,4.52,583243.0,43,5114
+AZ,False,1984981267.0,9,51,3.01,1124635.0,5,1765
+IL,True,2923270981.0,4,51,4.43,895884.0,14,3263

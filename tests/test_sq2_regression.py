@@ -156,7 +156,14 @@ class LedgerEntry:
               declaration was not possible — a changed row COUNT, for example,
               or a `hash_shape` artefact, which is not compared column-wise at
               all.
-    change    added | modified | removed | restructured | new_file
+    change    added | modified | removed | restructured | new_file | moved
+
+              "moved" is a PATH change with identical bytes: the artefact left
+              one location for another and nothing about its contents differs.
+              It needs its own kind because both mechanisms below key on the
+              path — a moved artefact is a NEW key in the baseline and its old
+              key disappears — so without it a path move reads as either a
+              stale entry or an undeclared deletion.
     task      the brief's task number, so a reviewer can find the intent.
     reason    why the artefact moves. Read by a human, not by the test.
 
@@ -314,9 +321,52 @@ RETIRED: tuple[LedgerEntry, ...] = _retire((
 # ---------------------------------------------------------------
 # Each commit appends its own entries. An entry is a licence to change the named
 # columns of the named artefact — never a blanket exemption for the file.
-# Empty: the three W4/W5 entries were retired on 2026-07-31 with the baseline
-# re-freeze; nothing is currently declared to change.
-LEDGER: tuple[LedgerEntry, ...] = ()
+#
+# The three entries below are the D-RULE path move (cleanup brief, Tranche B).
+# They are unusual: the CONTENTS did not change at all. The move was performed by
+# shutil.move with SHA-256 taken before and after, and the digests are identical,
+# so nothing about the numbers is being licensed here. What the ledger has to
+# absorb is that the baseline MANIFEST keys are old paths while the artefact list
+# now names new ones — which `test_baseline_covers_every_listed_artefact` reports
+# as a mismatch until the author re-freezes. That is expected and is stated in the
+# brief; it is a re-freeze, not a regression.
+LEDGER: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_summary.csv",
+        columns=("*",),
+        change="moved",
+        task="D-RULE / P1 (cleanup brief Tranche B) — boundary-rule path move",
+        reason=(
+            "path move per D-RULE, contents unchanged: canonical result tables "
+            "belong under output/tables/, not beside the intermediates they were "
+            "built from. Moved from data/processed/threshold_h3_summary.csv with "
+            "SHA-256 verified identical before and after the move. The whole-file "
+            "licence is used because the artefact's KEY changed, not its columns; "
+            "no column-level declaration can express a renamed path."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_hbs.csv",
+        columns=("*",),
+        change="moved",
+        task="D-RULE / P1 (cleanup brief Tranche B) — boundary-rule path move",
+        reason=(
+            "path move per D-RULE, contents unchanged: moved from "
+            "data/processed/threshold_h3_hbs.csv, SHA-256 identical before and "
+            "after. Same whole-file reasoning as the summary table above."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_robustness.csv",
+        columns=("*",),
+        change="moved",
+        task="D-RULE / P1 (cleanup brief Tranche B) — boundary-rule path move",
+        reason=(
+            "path move per D-RULE, contents unchanged: moved from "
+            "data/processed/threshold_h3_robustness.csv, SHA-256 identical before "
+            "and after. Written by 10b_SQ2_robustness, which now resolves its "
+            "results directory through 10_SQ2_threshold.resolve_out_dirs so the "
+            "two stages cannot disagree about where SQ2 results live."),
+    ),
+)
 
 
 # ---------------------------------------------------------------
@@ -502,10 +552,16 @@ def test_only_declared_changes(artefact: str) -> None:
     if not os.path.exists(current):
         pytest.skip("covered by test_artefact_present")
 
-    changed = diff_artefact(artefact)
     licensed = licensed_columns(artefact)
-    undeclared = (set() if "*" in licensed
-                  else {c for c in changed if not is_licensed(c, licensed)})
+    if "*" in licensed:
+        # The whole file is licensed, so the column-level diff cannot change
+        # the outcome — and for a MOVED artefact it cannot even be computed,
+        # because the frozen copy still sits under the old path. Skipped for
+        # the same reason test_hash_and_shape_unchanged skips a whole-file
+        # licence.
+        pytest.skip("declared in the ledger as a whole-file change")
+    changed = diff_artefact(artefact)
+    undeclared = {c for c in changed if not is_licensed(c, licensed)}
 
     assert not undeclared, (
         f"\n{artefact} changed in {len(undeclared)} undeclared column(s)/key(s):\n"
@@ -566,8 +622,12 @@ def test_ledger_entries_are_live() -> None:
     for entry in LEDGER:
         current = os.path.join(REPO_ROOT, entry.artefact)
         if entry.artefact not in BASELINE:
-            if entry.change != "new_file":
-                dead.append(f"{entry.artefact}: not in the baseline and not declared 'new_file'")
+            # A new_file has no baseline entry yet by definition; a moved one
+            # has its entry under the OLD path, which this baseline still
+            # holds. Neither is a stale declaration.
+            if entry.change not in ("new_file", "moved"):
+                dead.append(f"{entry.artefact}: not in the baseline and not "
+                            f"declared 'new_file' or 'moved'")
             continue
         if not os.path.exists(current):
             continue
@@ -598,7 +658,8 @@ def test_ledger_is_well_formed() -> None:
         assert len(entry.reason) > 20, (
             f"{entry.artefact}: ledger reason is too short to be a reason: {entry.reason!r}")
         assert entry.columns, f"{entry.artefact}: ledger entry licenses no columns"
-        assert entry.change in {"added", "modified", "removed", "restructured", "new_file"}, (
+        assert entry.change in {"added", "modified", "removed", "restructured",
+                                "new_file", "moved"}, (
             f"{entry.artefact}: unknown change kind {entry.change!r}")
         assert entry.artefact in STRATEGY or entry.change == "new_file", (
             f"{entry.artefact}: not part of the SQ2 baseline artefact set. Add it to "

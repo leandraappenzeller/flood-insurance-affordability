@@ -105,6 +105,8 @@ COMPARED_STATES      = _SQ3.COMPARED_STATES
 US_STATES_AND_DC       = _SQ3.US_STATES_AND_DC
 REFERENCE_UNIVERSE_LABEL = _SQ3.REFERENCE_UNIVERSE_LABEL
 SQ3_RESULT_SUBDIR      = _SQ3.SQ3_RESULT_SUBDIR
+# P2 (2026-08-02): logs and the rendered summary follow 11's new log home.
+SQ3_LOG_SUBDIR         = _SQ3.SQ3_LOG_SUBDIR
 
 # NRI flood-risk primitives reused for the tsunami-robustness check. Both margins
 # are read from 08_NRI.py's prepared artefacts, never re-derived from the raw CSV.
@@ -326,8 +328,11 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                                              "11b_SQ3_robustness.py")
 
     sq3_dir  = Path(base_dir) / SQ3_RESULT_SUBDIR
-    log_path     = sq3_dir / ROBUSTNESS_LOG_FILENAME
-    summary_path = sq3_dir / ROBUSTNESS_SUMMARY_FILENAME
+    # P2: transcript and rendered summary are LOGS, not tables.
+    log_dir  = Path(base_dir) / SQ3_LOG_SUBDIR
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log_path     = log_dir / ROBUSTNESS_LOG_FILENAME
+    summary_path = log_dir / ROBUSTNESS_SUMMARY_FILENAME
     _configure_logging(log_path)
     manifest = OutputManifest(base_dir)
 

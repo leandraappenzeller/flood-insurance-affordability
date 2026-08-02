@@ -3310,11 +3310,16 @@ except Exception as _e8:
 # outcome-pp per FIAR-pp; the summary's *_per_0p1pp_fiar columns give the same
 # number per 0.1pp of FIAR and are used wherever a slope is annotated.
 
+# _SQ2T_PROC still points at data/processed: the regime PANELS and LR profiles
+# read below are intermediates and stay there. The three summary TABLES are
+# canonical results and moved to output/tables/sq2/ under the D-RULE
+# (2026-08-02), so they are resolved from _SQ2T_RESULTS instead.
 _SQ2T_PROC = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+_SQ2T_RESULTS = os.path.join(BASE_DIR, "output", "tables", "sq2")
 _SQ2T_OUTCOMES = ["CER", "CDI", "DII"]
-_SQ2T_SUMMARY_PATH = os.path.join(_SQ2T_PROC, "threshold_h3_summary.csv")
-_SQ2T_ROBUST_PATH  = os.path.join(_SQ2T_PROC, "threshold_h3_robustness.csv")
-_SQ2T_HBS_PATH     = os.path.join(_SQ2T_PROC, "threshold_h3_hbs.csv")
+_SQ2T_SUMMARY_PATH = os.path.join(_SQ2T_RESULTS, "threshold_h3_summary.csv")
+_SQ2T_ROBUST_PATH  = os.path.join(_SQ2T_RESULTS, "threshold_h3_robustness.csv")
+_SQ2T_HBS_PATH     = os.path.join(_SQ2T_RESULTS, "threshold_h3_hbs.csv")
 
 # One colour per coverage-erosion margin, used identically in every sq2t figure so
 # a reader tracks CER across figures by colour alone.
@@ -4106,7 +4111,9 @@ _np_row  = _np_df[_np_df["year"] == _FLAZ_LATEST].iloc[0]
 _nat_p50 = float(_np_row["P50"])
 _nat_p90 = float(_np_row["P90"])
 
-_gap_df = pd.read_csv(os.path.join(_PROC_DIR_FLAZ, "fiar_h4_fl_az_il_rank_test.csv"))
+# D-RULE move (2026-08-02): SQ3 canonical tables live under output/tables/sq3/.
+_gap_df = pd.read_csv(os.path.join(BASE_DIR, "output", "tables", "sq3",
+                                   "fl_az_il", "fiar_h4_fl_az_il_rank_test.csv"))
 
 # Bootstrap per-state median-rank 95% CIs (levels; not stored in any CSV).
 # Same resampling design as test_fl_az_rank_gap so the levels are consistent
@@ -4871,7 +4878,8 @@ else:
 # now written at CER's own tau_hat on CER's own estimation sample. The sq2t
 # burden-share figure reads the same table; this one is the single-bar national
 # summary of it.
-_h12_path = os.path.join(_IND_PROC, "threshold_h3_hbs.csv")
+_h12_path = os.path.join(BASE_DIR, "output", "tables", "sq2",
+                         "threshold_h3_hbs.csv")   # D-RULE move, 2026-08-02
 if not os.path.exists(_h12_path):
     print("  Skipped fig12 HBS decomposition: threshold_h3_hbs.csv not present "
           "(run `python src/10_SQ2_threshold.py --mode final` first).")
@@ -5979,7 +5987,10 @@ print(f"  poverty vs. flood EAL: Pearson r(log) = {_r_pearson:+.3f}, Spearman rh
 # against the bin's policy-weighted median FIAR (x, in %), one line + 95%
 # county-cluster-bootstrap CI-whisker series per scope. Reads the gradient CSV
 # that 09c writes (compute_gradient); skipped with a notice if it is absent.
-_FIAR_RESPONSE_GRADIENT_CSV = os.path.join(BASE_DIR, PROCESSED_DATA_DIR, "fiar_response_gradient.csv")
+# D-RULE move (2026-08-02): 09c's results live under output/tables/sq1/response/.
+# This reader is the one that kept them in data/processed; it moved with them.
+_FIAR_RESPONSE_GRADIENT_CSV = os.path.join(
+    BASE_DIR, "output", "tables", "sq1", "response", "fiar_response_gradient.csv")
 _FIAR_RESPONSE_LABELS = {
     "CER": "Coverage Erosion Rate",
     "CDI": "Coverage Decline Index",

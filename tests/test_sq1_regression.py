@@ -123,7 +123,13 @@ class LedgerEntry:
               whole file and must carry a reason saying why a column-level
               declaration was not possible (a changed row COUNT, for example,
               cannot be expressed as a column list).
-    change    added | modified | removed | restructured | new_file
+    change    added | modified | removed | restructured | new_file | moved
+
+              "moved" is a PATH change with identical bytes — the artefact
+              left one location for another and nothing about its contents
+              differs. It is distinct from "removed" because nothing was
+              deleted, and from "modified" because no number changed; the
+              only thing that moved is the key.
     task      the brief's task number, so a reviewer can find the intent.
     reason    why the artefact moves. Read by a human, not by the test.
 
@@ -907,7 +913,37 @@ RETIRED: tuple[LedgerEntry, ...] = _retire(
 # columns of the named artefact — never a blanket exemption for the file. Empty
 # means what it says: the working tree currently matches the frozen baseline in
 # every artefact, and nothing is licensed to differ.
-LEDGER: tuple[LedgerEntry, ...] = ()
+# The D-RULE path move (cleanup brief, Tranche B): 09c's two result tables
+# left data/processed/ for output/tables/sq1/response/. Contents unchanged —
+# SHA-256 taken before and after the move, identical both times — so these
+# entries license a KEY change and nothing else. Declared under the OLD paths,
+# because those are the keys this baseline still holds; they retire when the
+# author re-freezes against the new ones.
+LEDGER: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="data/processed/fiar_response_gradient.csv",
+        columns=("*",),
+        change="moved",
+        task="D-RULE / P1 (cleanup brief Tranche B)",
+        reason=(
+            "path move per D-RULE, contents unchanged: moved to "
+            "output/tables/sq1/response/fiar_response_gradient.csv. It is a "
+            "RESULT table and belongs under output/tables/; it had been "
+            "stranded in data/processed/ only because 13_figures read it "
+            "there by a fixed path, and that reader moved with it in the same "
+            "commit."),
+    ),
+    LedgerEntry(
+        artefact="data/processed/fiar_response_association.csv",
+        columns=("*",),
+        change="moved",
+        task="D-RULE / P1 (cleanup brief Tranche B)",
+        reason=(
+            "path move per D-RULE, contents unchanged: moved to "
+            "output/tables/sq1/response/fiar_response_association.csv, "
+            "alongside the gradient table it is reported with."),
+    ),
+)
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:
@@ -1092,6 +1128,11 @@ def diff_artefact(artefact: str) -> set[str]:
 def test_artefact_present(artefact: str) -> None:
     """Every frozen artefact still exists. A regression baseline cannot be
     satisfied by deleting the artefact it describes."""
+    if any(e.change == "moved" for e in ledger_for(artefact)):
+        # Declared path move: the artefact still exists, at its new address,
+        # and this baseline still holds the old key until the author
+        # re-freezes. Absence HERE is the declared change, not a deletion.
+        pytest.skip("declared in the ledger as a path move (D-RULE)")
     _, current = _pair(artefact)
     assert os.path.exists(current), (
         f"{artefact} is in the baseline but absent from the working tree. "
@@ -1157,5 +1198,6 @@ def test_ledger_is_well_formed() -> None:
         assert len(entry.reason) > 20, (
             f"{entry.artefact}: ledger reason is too short to be a reason: {entry.reason!r}")
         assert entry.columns, f"{entry.artefact}: ledger entry licenses no columns"
-        assert entry.change in {"added", "modified", "removed", "restructured", "new_file"}, (
+        assert entry.change in {"added", "modified", "removed", "restructured",
+                                "new_file", "moved"}, (
             f"{entry.artefact}: unknown change kind {entry.change!r}")

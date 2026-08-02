@@ -7,6 +7,11 @@ config.py
 # plain `data/` exclusion.
 data/*
 
+# ...except this directory's own README, which documents the boundary rule that
+# decides what may live here at all. A rule stored only outside the tree it
+# governs is a rule nobody reads at the moment they need it.
+!data/README.md
+
 # ...except small, hand-curated REFERENCE tables, which must be version-controlled:
 # they are published constants (e.g. ACS B19013 income values with their source and
 # retrieval date) that an analysis compares against, not derived data. Keeping them
@@ -36,14 +41,16 @@ __pycache__/
 # anything under a plain `output/` exclusion.
 output/*
 
-# ...except the RESULT TABLES and the reported SQ3 artefacts, which are small,
-# text, and the thing a reader checks the thesis against.
+# ...except the RESULT TABLES, which are small, text, and the thing a reader
+# checks the thesis against. Since the D-RULE pass (2026-08-02) this is ONE
+# rule and not two: SQ3's separate output/sq3/ tree was dissolved into
+# output/tables/sq3/, so there is no second re-inclusion to keep in step.
 !output/tables/
-!output/sq3/
 
 # Logs are a transcript of one run, not a result: they are regenerated on every
 # run, they are large, and two runs of identical code differ in them. Excluded
-# everywhere, including the log files that sit inside output/sq3/.
+# everywhere. Since the D-RULE pass every stage log and every rendered .txt
+# summary lands in output/logs/, so this one rule now covers all of them.
 output/logs/
 *.log
 

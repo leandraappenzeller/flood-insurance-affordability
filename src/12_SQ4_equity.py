@@ -170,6 +170,9 @@ PROC_DIR = os.path.join(BASE_DIR, "data", "processed")
 RAW_DIR  = os.path.join(BASE_DIR, "data", "raw")
 TAB_DIR  = os.path.join(BASE_DIR, "output", "tables")
 PRIM_DIR = os.path.join(TAB_DIR, "sq4", "primary")
+# Where SQ2's citable threshold tables live since the D-RULE move (2026-08-02).
+# This stage READS one of them (tau* for H7a) and writes nothing there.
+SQ2_RESULTS_DIR = os.path.join(TAB_DIR, "sq2")
 LOG_DIR  = os.path.join(BASE_DIR, "output", "logs")
 
 YEAR = 2024
@@ -1861,7 +1864,10 @@ def read_tau_star() -> dict[str, float]:
     the burden threshold on the extensive margin, which is the SQ2 outcome whose
     threshold the preregistration names.
     """
-    path = os.path.join(PROC_DIR, "threshold_h3_summary.csv")
+    # D-RULE (2026-08-02): the SQ2 threshold tables are canonical RESULTS and
+    # moved to output/tables/sq2/. This is a read of a citable table, not of an
+    # intermediate, so it follows them.
+    path = os.path.join(SQ2_RESULTS_DIR, "threshold_h3_summary.csv")
     df = pd.read_csv(path)
     row = df.loc[df["outcome"] == H7A_TAU_OUTCOME]
     if len(row) != 1:

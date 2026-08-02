@@ -100,9 +100,13 @@ ARTEFACTS: tuple[tuple[str, str], ...] = (
     ("output/tables/sq2/sq2_indicators_manifest.json", COPY),
     ("output/tables/sq2/sq2_robustness_manifest.json", COPY),
     ("output/tables/sq2/diagnostics/sq2_collinearity_by_regime.csv", COPY),
-    ("data/processed/threshold_h3_summary.csv", COPY),
-    ("data/processed/threshold_h3_hbs.csv", COPY),
-    ("data/processed/threshold_h3_robustness.csv", COPY),
+    # D-RULE move (2026-08-02): the three citable threshold tables left
+    # data/processed/ for output/tables/sq2/. Contents unchanged — the move
+    # was verified by SHA-256 before and after — so re-freezing is a path
+    # update, not a numbers update.
+    ("output/tables/sq2/threshold_h3_summary.csv", COPY),
+    ("output/tables/sq2/threshold_h3_hbs.csv", COPY),
+    ("output/tables/sq2/threshold_h3_robustness.csv", COPY),
     ("data/processed/dyn_income_group_national.csv", COPY),
     ("data/processed/dyn_income_levels_national.csv", COPY),
     ("data/processed/dyn_decomposition_tercile_national.csv", COPY),

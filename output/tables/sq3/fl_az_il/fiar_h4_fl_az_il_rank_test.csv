@@ -1,0 +1,3 @@
+year,n_tracts_FL,median_rank_FL,pw_median_rank_FL,n_tracts_AZ,median_rank_AZ,gap_FL_minus_AZ,se_gap,ci_lo,ci_hi,p_value,pw_median_rank_AZ,pw_gap_FL_minus_AZ,pw_se_gap,pw_ci_lo,pw_ci_hi,pw_p_value,n_tracts_IL,median_rank_IL,gap_FL_minus_IL,se_gap_IL,ci_lo_IL,ci_hi_IL,p_value_IL,pw_median_rank_IL,pw_gap_FL_minus_IL,pw_se_gap_IL,pw_ci_lo_IL,pw_ci_hi_IL,pw_p_value_IL
+2023,4889,54.39,49.94,308,59.44,-5.05,3.27,-9.3,3.42,0.302,43.46,6.48,8.26,-9.62,21.57,0.4896,498,61.48,-7.1,1.75,-10.14,-2.55,0.0028,71.29,-21.35,3.22,-27.56,-14.32,0.0
+2024,4877,51.42,48.76,308,53.36,-1.94,2.76,-9.7,2.77,0.4092,43.04,5.72,6.75,-3.62,24.81,0.224,497,58.55,-7.13,2.44,-11.47,-2.09,0.0012,68.49,-19.73,3.1,-26.05,-13.3,0.0

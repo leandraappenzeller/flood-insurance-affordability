@@ -1057,7 +1057,12 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
     started = time.time()
     tr = core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_for_robustness")
     proc_dir = os.path.join(BASE_DIR, tr.PROCESSED_DATA_DIR)
+    # D-RULE (2026-08-02): threshold_h3_robustness.csv is a canonical result
+    # table and follows the other two into output/tables/sq2/; smoke mirrors
+    # the layout under data/processed/smoke/, as everywhere else.
     out_dir = os.path.join(proc_dir, "smoke") if mode == "smoke" else proc_dir
+    results_dir = tr.resolve_out_dirs(mode, BASE_DIR)["results_dir"]
+    os.makedirs(results_dir, exist_ok=True)
     os.makedirs(out_dir, exist_ok=True)
     nfip_path = os.path.join(proc_dir, tr.NFIP_ANALYSIS_FILENAME)
     tr._PROC_DIR = proc_dir  # so tr._income_tercile_masks() can reach the national panel if used
@@ -1083,7 +1088,7 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
     df = _build_panel(tr, proc_dir, nfip_path)
 
     frame = run_robustness(tr, df, n_boot, tr.RANDOM_SEED, out_dir)
-    path = os.path.join(out_dir, ROBUSTNESS_FILENAME)
+    path = os.path.join(results_dir, ROBUSTNESS_FILENAME)
     frame.to_csv(path, index=False)
     print(f"\nSaved {ROBUSTNESS_FILENAME} ({len(frame)} rows) to {os.path.relpath(path, BASE_DIR)}")
     _print_robustness(frame)

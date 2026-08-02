@@ -325,14 +325,26 @@ ANALYSIS_NAME: str = "SQ3 state comparison — flood risk, FIAR, indicators, thr
 # The provenance record. It sits beside this stage's own result directory rather
 # than under output/tables/, because that is where every other SQ3 artefact
 # already lives; moving the tree is out of scope for the pass that added this.
-OUT_MANIFEST: str = os.path.join("output", "sq3", _PAIR_SLUG_US,
+OUT_MANIFEST: str = os.path.join("output", "tables", "sq3", _PAIR_SLUG_US,
                                  "sq3_statecomparison_manifest.json")
 
 # Set from the CLI in __main__; read by main().
 ALLOW_DIRTY: bool = False
 FORCE_STALE: bool = False
 
-SQ3_RESULT_SUBDIR: str = os.path.join("output", "sq3", _PAIR_SLUG_US)
+# D-RULE + D-SQ3-A (2026-08-02): the separate output/sq3/ reporting layer is
+# DISSOLVED. SQ3 result tables now sit under output/tables/sq3/ beside every
+# other question family's tables, and the run transcript and rendered summary
+# go to output/logs/ with every other stage log. SQ3 was the only family with
+# a private top-level output tree, which is exactly the inconsistency the
+# boundary rule removes.
+SQ3_RESULT_SUBDIR: str = os.path.join("output", "tables", "sq3", _PAIR_SLUG_US)
+# The CANONICAL SQ3 tables (flood profile, the three fiar_h4_* tables, the
+# dynamic-indicator contrast) also move out of data/processed/ under the
+# D-RULE: they are results, not intermediates. Same directory as the report
+# layer above, so one `output/tables/sq3/<pair>/` holds the whole cut.
+SQ3_CANONICAL_SUBDIR: str = SQ3_RESULT_SUBDIR
+SQ3_LOG_SUBDIR: str = os.path.join("output", "logs")
 SQ3_SUMMARY_FILENAME: str = f"sq3_{_PAIR_SLUG_US}_summary.txt"
 SQ3_DETAILED_LOG_FILENAME: str = f"sq3_{_PAIR_SLUG_US}_detailed.log"
 
@@ -1817,8 +1829,11 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                                              "11_SQ3_statecomparison.py")
 
     sq3_dir      = Path(base_dir) / SQ3_RESULT_SUBDIR
-    log_path     = sq3_dir / SQ3_DETAILED_LOG_FILENAME
-    summary_path = sq3_dir / SQ3_SUMMARY_FILENAME
+    # P2: the transcript and the rendered summary are LOGS, not tables.
+    log_dir      = Path(base_dir) / SQ3_LOG_SUBDIR
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log_path     = log_dir / SQ3_DETAILED_LOG_FILENAME
+    summary_path = log_dir / SQ3_SUMMARY_FILENAME
     _configure_logging(log_path)
     manifest = OutputManifest(base_dir)
 
@@ -1842,21 +1857,23 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # console output is captured to the detailed log, never the SQ3 console.
     # ------------------------------------------------------------------
     flood      = compute_flood_risk_results(df_nri, COMPARED_STATES, coastal_states)
+    res_dir = os.path.join(base_dir, SQ3_CANONICAL_SUBDIR)
+    os.makedirs(res_dir, exist_ok=True)
     manifest.add("flood-risk profile (canonical)",
-                 _save_csv(flood["profile"], proc_dir, STATE_FLOOD_PROFILE_FILENAME))
+                 _save_csv(flood["profile"], res_dir, STATE_FLOOD_PROFILE_FILENAME))
 
     fiar = compute_fiar_results(df_fiar_by_year, YEARS, df_nri)
     manifest.add("FIAR state-rank summary (canonical)",
-                 _save_csv(fiar["rank_summary"], proc_dir, FIAR_H4_STATE_RANK_FILENAME))
+                 _save_csv(fiar["rank_summary"], res_dir, FIAR_H4_STATE_RANK_FILENAME))
     manifest.add("FIAR rank-gap test (canonical)",
-                 _save_csv(fiar["gap"], proc_dir, FIAR_H4_FLAZ_TEST_FILENAME))
+                 _save_csv(fiar["gap"], res_dir, FIAR_H4_FLAZ_TEST_FILENAME))
     manifest.add("FIAR rank-EAL correlation (canonical)",
-                 _save_csv(fiar["corr"], proc_dir, FIAR_H4_CORR_FILENAME))
+                 _save_csv(fiar["corr"], res_dir, FIAR_H4_CORR_FILENAME))
 
     indicators = compute_indicator_results(dyn_panel, proc_dir, log_path)
     if not indicators["dyn"].empty:
         manifest.add("dynamic-indicator contrast (canonical)",
-                     _save_csv(indicators["dyn"], proc_dir, DYN_FLAZ_FILENAME))
+                     _save_csv(indicators["dyn"], res_dir, DYN_FLAZ_FILENAME))
     manifest.add("dose-response gradient (canonical)",
                  os.path.join(proc_dir, _FLAZ_DOSE_REDIRECTS["GRADIENT_FILENAME"]))
     manifest.add("dose-response association (canonical)",
