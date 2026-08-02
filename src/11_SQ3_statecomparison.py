@@ -1284,10 +1284,23 @@ def print_fiar_section(results: dict[str, pd.DataFrame]) -> None:
                         "Diff", "95% CI", "p-value"])
 
     # -- 2.3 FIAR vs FEMA flood risk --
-    print_subsection("2.3", "FIAR and FEMA flood risk (51-unit correlation)")
-    print(f"  Spearman rho between a state's median FIAR percentile and its FEMA flood EAL,")
-    print(f"  across the {REFERENCE_UNIVERSE_LABEL}.")
+    # V1 (2026-08-02): this is a TRACT-BASED statistic, so its denominator is
+    # not the 51-unit classification universe. Connecticut has no tracts in the
+    # analysis panel — they drop at the ACS-NFIP match, vintage-orphan class
+    # ct_reorg, because the 2022 replacement of CT's counties by planning
+    # regions breaks the county join — so the correlation runs on 50 units.
+    # The count is read from the data rather than written into the heading,
+    # which is how it came to say 51 in the first place.
     corr = results["corr"]
+    _n_units = (int(corr["n_states"].max()) if not corr.empty else 0)
+    print_subsection("2.3", f"FIAR and FEMA flood risk "
+                            f"({_n_units}-unit correlation)")
+    print("  Spearman rho between a state's median FIAR percentile and its "
+          "FEMA flood EAL,")
+    print(f"  across the {_n_units} units with tracts in the analysis panel "
+          f"(of the {REFERENCE_UNIVERSE_LABEL};")
+    print("  Connecticut contributes no tracts — see docs/decisions_sq3.md, "
+          "D-SQ3 vintage orphans).")
     eal_label = {"FLOOD_EALT": "Total state flood EAL",
                  "FLOOD_EALT_per_tract": "Flood EAL per tract"}
     rows = []
@@ -1322,13 +1335,29 @@ def _fiar_key_result(gap: pd.DataFrame, corr: pd.DataFrame) -> str:
         if diverge:
             clause += " — the two weightings DIVERGE"
         cmp_parts.append(clause)
-    c = corr[(corr["eal_col"] == "FLOOD_EALT") & (corr["year"] == yr)]
+    # V1b (2026-08-02). The old sentence quoted ONE correlation — the TOTAL-EAL
+    # one, which is not significant — and called its denominator 51. Both were
+    # wrong to state alone: the denominator is the tract-based count (50, CT
+    # absent), and the two EAL measures DISAGREE. Total EAL is largely a
+    # function of how many tracts a state has; per-tract EAL is the
+    # size-normalised measure, and it is the one that correlates. Reporting only
+    # the non-significant measure read as "no relationship", which the data do
+    # not say. Both are now reported, in that order, with their own n.
     corr_txt = ""
-    if not c.empty:
+    parts = []
+    for eal_col, lbl in (("FLOOD_EALT_per_tract", "flood EAL per tract"),
+                         ("FLOOD_EALT", "total state flood EAL")):
+        c = corr[(corr["eal_col"] == eal_col) & (corr["year"] == yr)]
+        if c.empty:
+            continue
         cr = c.iloc[0]
         direction = "rises with" if cr["spearman_rho"] > 0 else "falls with"
-        corr_txt = (f" Across the 51 units a state's median FIAR percentile {direction} its flood EAL "
-                    f"(rho={cr['spearman_rho']:+.2f}, {significance_label(cr['p_value'])}).")
+        parts.append(f"{direction} {lbl} (rho={cr['spearman_rho']:+.2f}, "
+                     f"{significance_label(cr['p_value'])})")
+    if parts:
+        _n = int(corr[corr["year"] == yr]["n_states"].max())
+        corr_txt = (f" Across the {_n} units with tracts in the panel, a state's "
+                    f"median FIAR percentile " + "; and ".join(parts) + ".")
     return (
         f"in {yr}, {CASE_STATE}'s tracts sit at the {fl_eq:.1f} national FIAR percentile "
         f"equal-tract ({fl_pw:.1f} policy-weighted). Case-minus-comparison — "

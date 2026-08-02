@@ -1,6 +1,20 @@
 """
 01_NFIP_EXPLORE.PY — Exploratory checks on non-analytical variables
 =====================================================================
+ROLE IN THE PIPELINE (D-S3): THIS STAGE PRODUCES NO ARTEFACT AND FEEDS
+NOTHING. It is a one-off EVIDENCE stage: it reads the raw extract, measures
+the variables that 00_nfip_data_load.py does not carry forward, and prints
+what it finds. Nothing downstream reads it, and re-running it changes no
+number anywhere in the project.
+
+Its output is an ARGUMENT, not data. Each filter that
+03_nfip_filters_applied.py applies in its WHERE clause is justified by a
+measurement taken here, and this file is where a reader checks that the
+justification matches the data. That is why it stays in the repository
+rather than being deleted as dead weight, and why it is absent from
+run_sq1.py: a runner exists to keep artefacts in dependency order, and this
+stage has no place in that order.
+
 INPUT:  FimaNfipPoliciesV2.parquet (raw NFIP dataset, 71,194,889 records)
 OUTPUT: no file output — results printed to console
 

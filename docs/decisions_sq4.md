@@ -257,3 +257,20 @@ non-SFHA cells pass the pipeline floor), E2 within-tract zone contrast
 (computed in 12), E3 aggregate premium drift per zone with composition
 caveat (both-variant reporting per W5.3b). All labelled exploratory,
 motivated by the observed contrast; no confirmatory weight.
+
+---
+
+## R4–R9 and R12 — ratified (2026-08-03)
+
+R4–R9 (2026-08-03, ratified by the author; agent judgement calls from the
+W4/W5 execution, listed in the acceptance report): R4 preregistered
+share-gap row carries an explicit 'preregistered' selection label; R5 E3
+universe = the CER sample (baseline floor, exits included), aligned with
+E2's 'pass the CER flags' so both-zones means one thing across stages; R6
+the policy-weighted E2 mean also carries a CI from the same draws; R7
+composition rows at both floors; R8 E1 rows carry tercile_cut_lo/hi; R9
+E2 uses 100 smoke / 2,000 final draws mirroring H7A_SMOKE_N_BOOT. R12
+(2026-08-03, option b): the income heterogeneity of the flood-exposure
+association is reported as model-dependent/inconclusive (OLS joint p 0.16
+vs NB2 p 0.00023, identical ordering); neither model receives verdict
+authority; no model switch.

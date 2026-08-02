@@ -213,6 +213,39 @@ key-result sentence (which currently cites the non-significant total-EAL rho and
 says "51") go to the repo-cleanup brief as items **V1 / V1b** — documentation
 only, no numbers change.
 
+**V1 / V1b — DONE 2026-08-02** (cleanup brief, Tranche F task 3), in
+`src/11_SQ3_statecomparison.py`, no number changed:
+
+* **V1.** The section-2.3 heading and its denominator sentence said "51-unit
+  correlation" / "the 50 states plus the District of Columbia". The correlation
+  is a TRACT-BASED statistic and runs on the **50** units that contribute tracts.
+  Both now read the count out of the data (`corr["n_states"]`) instead of
+  carrying it as a literal, which is how it came to be wrong, and the sentence
+  names Connecticut and points at this entry.
+* **V1b.** The key-result sentence quoted ONE correlation, the total-EAL one,
+  which is **not significant** (rho +0.04, p = 0.81 in 2024) — while the
+  size-normalised per-tract measure **is** (rho +0.46, p = 0.0008). Quoting only
+  the first read as "no relationship", which the data do not say. Both measures
+  are now reported, per-tract first, each with its own n. Total state EAL is
+  largely a function of how many tracts a state has; per-tract EAL is the
+  comparable quantity.
+
+---
+
+## Case selection, recorded for the thesis text (2026-08-02)
+
+The sentence the SQ3 chapter uses, kept here so the prose and the code agree:
+
+> A state is classified **coastal** iff at least one of its census tracts carries
+> a positive coastal-flood expected annual loss in the FEMA National Risk Index
+> (`CFLD_EALT > 0`), and **inland** otherwise. The rule is empirical, not
+> intuitive: Great-Lakes shoreline carries coastal-flood EAL, so **Illinois
+> classifies as coastal** through Lake Michigan — measured, not assumed. The
+> coastal component is ≈$42k/yr against IL's ≈$2.92bn/yr total flood EAL
+> (≈0.0014%), so the classification is correct under the operative definition
+> while the magnitude is negligible; D-E1 requires the prose to state the
+> Great-Lakes mechanism explicitly rather than let the label stand alone.
+
 ---
 
 ## D-E5 — Illinois' coastal classification, quantified (2026-07-30, D-E1 executed)
