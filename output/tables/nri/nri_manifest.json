@@ -1,0 +1,104 @@
+{
+  "analysis": "FEMA NRI flood risk indicator (CFLD + IFLD), per tract and per state, 50 states + DC",
+  "script": "08_NRI.py",
+  "executed_utc": "2026-08-02T11:56:16+00:00",
+  "runtime_seconds": 14.594,
+  "environment": {
+    "python_version": "3.14.6",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "packages": {
+      "numpy": "2.5.0",
+      "pandas": "3.0.3",
+      "duckdb": "1.5.4",
+      "pyarrow": "24.0.0",
+      "scipy": "1.18.0",
+      "matplotlib": "3.11.0"
+    }
+  },
+  "git": {
+    "commit": "c8ea737adaee3059003419d771546fcc2823d65f",
+    "branch": "h3-threshold-leveljump",
+    "working_tree_dirty": true,
+    "dirty_entries": [
+      "M src/08_NRI.py",
+      " M src/11_SQ3_statecomparison.py",
+      " M src/12_SQ4_equity.py"
+    ],
+    "untracked_artefacts_ignored": 0,
+    "allow_dirty_flag": true,
+    "reproducibility_status": "DIRTY working tree, permitted by --allow-dirty: the outputs correspond to the recorded commit PLUS uncommitted changes and must not be cited as reproducible from that commit"
+  },
+  "inputs": [
+    {
+      "path": "data/raw/NRI_Table_CensusTracts.csv",
+      "sha256": "b9ba20ec2aaa9586d1d214e202d276c4320d237feb8311c02fed26581111e65d"
+    }
+  ],
+  "provenance": {
+    "inputs": [
+      {
+        "path": "data/raw/NRI_Table_CensusTracts.csv",
+        "sha256": "b9ba20ec2aaa9586d1d214e202d276c4320d237feb8311c02fed26581111e65d",
+        "size_bytes": 634219534,
+        "modified_utc": "2026-06-18T11:38:55+00:00",
+        "status": "read"
+      }
+    ],
+    "environment_files": [
+      {
+        "path": "environment.yml",
+        "sha256": "a29d66a4ef02c0c563269b074a7991ddb8fa777b7e40eb5048e99b5d71af0c86",
+        "size_bytes": 4898,
+        "modified_utc": "2026-07-28T12:00:36+00:00",
+        "status": "read"
+      },
+      {
+        "path": "requirements.lock.txt",
+        "sha256": "3f3376cebeb20a4359849a86c0245e5586d99898fbe5ee88356182907cb8bfd0",
+        "size_bytes": 15968,
+        "modified_utc": "2026-07-28T12:00:52+00:00",
+        "status": "read"
+      }
+    ],
+    "upstream_acquisition": {
+      "status": "absent",
+      "path": "data/provenance.json",
+      "unrecorded_acquisition_facts": [
+        "the OpenFEMA NFIP download date and dataset version (established by 00_nfip_data_load.py, not written down)",
+        "the ACS API call date (established by 04_acs_data_load.py, not written down)",
+        "the Census 2020<->2010 tract relationship file's date and download source (a manual download)"
+      ],
+      "note": "capturing these is a change to 00 and 04, which are outside the scope of the SQ1 pass that added this block. Until then this manifest can identify the FILES its numbers came from, by digest, but not WHEN those files were obtained."
+    }
+  },
+  "seed": null,
+  "warnings": [],
+  "stale_inputs_overridden": [],
+  "outputs": [
+    "data/processed/nri_flood_index_tract.parquet",
+    "data/processed/nri_flood_index_state.parquet"
+  ],
+  "role": "canonical NRI flood risk indicator (single source)",
+  "declared_inputs": [
+    {
+      "path": "data/raw/NRI_Table_CensusTracts.csv",
+      "produced_by": "(downloaded from hazards.fema.gov \u2014 see NRI_SOURCE_URL)",
+      "status": "present"
+    }
+  ],
+  "config": {
+    "indicator_prefixes": [
+      "CFLD",
+      "IFLD"
+    ],
+    "robust_prefixes": [
+      "CFLD",
+      "IFLD",
+      "TSUN"
+    ],
+    "statefips_max": 56,
+    "n_tracts": 84093,
+    "n_states": 51
+  },
+  "manifest_path": "output/tables/nri/nri_manifest.json"
+}

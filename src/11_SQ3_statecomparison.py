@@ -223,6 +223,16 @@ STATE_ABBR_TO_FIPS: dict[str, str] = {
 # by 11b_SQ3_robustness.py, which calls load_fema_nri_state_eal with those margins.
 NRI_FLOOD_HAZARD_PREFIXES: list[str] = ["CFLD", "IFLD"]
 NRI_FLOOD_TSUN_ROBUST_PREFIXES: list[str] = ["CFLD", "IFLD", "TSUN"]
+
+# THIS FILE NEVER READS THE RAW CSV. The name is kept because it is a PATH, used
+# for two things and no third: the staleness chain — stage_inputs() declares 08's
+# parquets as depends_on=(this file,), so a raw NRI download newer than the
+# parquets is caught rather than silently mixed — and the provenance line printed
+# with the flood-risk profile, which names the ultimate source of the numbers.
+# A grep for this token in src/ therefore hits 08 (which does read it), this
+# declaration, and 13_figures (whose reads move at the figures step). Deleting it
+# here would not remove a read; it would remove the guard that notices a stale
+# download.
 NRI_CSV_FILENAME = "NRI_Table_CensusTracts.csv"
 
 # 08_NRI.py is the SINGLE canonical source of the flood index. SQ3 reads its

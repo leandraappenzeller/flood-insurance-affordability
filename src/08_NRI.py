@@ -99,15 +99,21 @@ computed once, here, and every consumer reads that one value.
 # =============================================================
 # SETUP
 # =============================================================
+import argparse
 import sys
 import os
+import time
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from config import RAW_DATA_DIR, PROCESSED_DATA_DIR
 
 import numpy as np
 import pandas as pd
 import duckdb
+
+# The neutral provenance layer — files, hashes, git, console.
+import core_io
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW_DIR  = os.path.join(BASE_DIR, RAW_DATA_DIR)
@@ -137,6 +143,33 @@ FLOOD_HAZARD_LABELS: dict[str, str] = {
 # Output artifact filenames (relative to PROCESSED_DATA_DIR).
 NRI_TRACT_INDEX_FILENAME = "nri_flood_index_tract.parquet"
 NRI_STATE_INDEX_FILENAME = "nri_flood_index_state.parquet"
+
+# =============================================================
+# PROVENANCE
+# =============================================================
+ANALYSIS_NAME: str = ("FEMA NRI flood risk indicator (CFLD + IFLD), per tract "
+                      "and per state, 50 states + DC")
+LOG_PATH: str = os.path.join("output", "logs", "nri_index.log")
+OUT_MANIFEST: str = os.path.join("output", "tables", "nri", "nri_manifest.json")
+
+# Set from the CLI in __main__; read by main().
+ALLOW_DIRTY: bool = False
+FORCE_STALE: bool = False
+
+
+def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
+    """The single file this stage reads.
+
+    depends_on is empty: the NRI table is a downloaded FEMA release, derived from
+    nothing inside this repository, so there is no upstream artefact that could
+    supersede it. The staleness guard therefore has nothing to check here — which
+    is a fact worth recording rather than a reason to omit the guard.
+    """
+    raw = os.path.join(base_dir, RAW_DATA_DIR)
+    return [core_io.StageInput(
+        path=os.path.join(raw, NRI_CSV_FILENAME),
+        produced_by="(downloaded from hazards.fema.gov — see NRI_SOURCE_URL)",
+    )]
 
 # Standard analysis universe: 50 states + DC. STATEFIPS 01..56 (territory codes
 # 60/66/69/72/78 are all > 56), so a single numeric bound cleanly excludes them.
@@ -185,8 +218,19 @@ def build_tract_index(con: duckdb.DuckDBPyConnection, nri_path_sql: str) -> pd.D
     Returns one row per tract: fips11 (11-char), state_fips (2-char),
     STATEABBRV, STATE, the CFLD/IFLD/TSUN component EALs (NaN -> 0),
     FLOOD_EALT (coastal + inland = canonical indicator),
-    FLOOD_EALT_tsun_robust (+ tsunami = robustness variant), and the national
-    percentile rank (0-100) of each across the whole 51-state universe.
+    FLOOD_EALT_tsun_robust (+ tsunami = robustness variant), the national
+    percentile rank (0-100) of each across the whole 51-state universe, and
+    POPULATION.
+
+    WHY POPULATION IS HERE (added 2026-08-02). It is not a flood quantity, and on
+    its own it would not earn a place in a flood-index artefact. It is here
+    because 12_SQ4_equity needed exactly one column from the raw NRI CSV — this
+    one — and reading it there meant the project had TWO NRI readers with two
+    different universes: this file's 51-state, valid-tract filter (84,093 tracts)
+    and a raw read that bypassed it (85,154 rows). Carrying POPULATION through the
+    same filter is what makes 08's artefact the single NRI source in fact and not
+    only in intent. It is passed through UNCHANGED — no COALESCE, no recoding — so
+    a NULL population stays NULL and is visible rather than silently zeroed.
     """
     comp_select = ",\n        ".join(
         f"COALESCE({p}_EALT, 0) AS {p}_EALT" for p in FLOOD_COMPONENT_PREFIXES
@@ -201,7 +245,8 @@ def build_tract_index(con: duckdb.DuckDBPyConnection, nri_path_sql: str) -> pd.D
             STATE,
             {comp_select},
             {indicator_sql} AS FLOOD_EALT,
-            {robust_sql} AS FLOOD_EALT_tsun_robust
+            {robust_sql} AS FLOOD_EALT_tsun_robust,
+            POPULATION
         FROM read_csv('{nri_path_sql}')
         WHERE CAST(STATEFIPS AS INTEGER) <= {STATEFIPS_MAX}
         ORDER BY fips11
@@ -298,8 +343,17 @@ def verify(con: duckdb.DuckDBPyConnection, nri_path_sql: str,
 # MAIN
 # =============================================================
 
-def main() -> None:
+def main(allow_dirty: bool = False, force: bool = False) -> None:
+    _started = time.time()
     print("Script started.")
+
+    # Artefacts that correspond to no commit cannot support a reproducibility
+    # claim; an input superseded by something it was derived from produces
+    # numbers about a sample that no longer exists. Both checked before any work.
+    _git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty, "08_NRI.py")
+    _inputs = stage_inputs(BASE_DIR)
+    _declared = core_io.validate_inputs(_inputs, BASE_DIR)
+    _stale = core_io.assert_inputs_not_stale(_inputs, BASE_DIR, force, "08_NRI.py")
 
     if not os.path.exists(NRI_CSV_PATH):
         raise FileNotFoundError(
@@ -360,8 +414,62 @@ def main() -> None:
     print(f"\nSaved {len(df_tract):,} tracts to {NRI_TRACT_INDEX_FILENAME}")
     print(f"Saved {len(df_state)} states to {NRI_STATE_INDEX_FILENAME}")
 
+    # The provenance record. The printed lines above say what was written, for a
+    # human; they carry no digest, no git state and no environment, so they cannot
+    # tie an artefact to a commit. This is the record that can — and it is what
+    # makes 08 the single NRI source in a checkable sense: every consumer's
+    # numbers now trace back through one manifest to one input digest.
+    _manifest = core_io.stage_manifest(
+        analysis=ANALYSIS_NAME,
+        script="08_NRI.py",
+        base_dir=BASE_DIR,
+        input_paths=[i.path for i in _inputs if os.path.exists(i.path)],
+        outputs=[core_io.project_relative(p, BASE_DIR)
+                 for p in (tract_path, state_path)],
+        runtime_seconds=time.time() - _started,
+        git=_git,
+        seed=None,          # this stage draws no randomness
+        stale_inputs=_stale,
+        extra={
+            "role": "canonical NRI flood risk indicator (single source)",
+            "declared_inputs": _declared,
+            "config": {
+                "indicator_prefixes": FLOOD_INDICATOR_PREFIXES,
+                "robust_prefixes": FLOOD_ROBUST_PREFIXES,
+                "statefips_max": STATEFIPS_MAX,
+                "n_tracts": int(len(df_tract)),
+                "n_states": int(len(df_state)),
+            },
+        },
+    )
+    _manifest_rel = core_io.write_manifest(
+        os.path.join(BASE_DIR, OUT_MANIFEST), _manifest, BASE_DIR)
+    print(f"  {'provenance manifest':<44} {_manifest_rel}")
+
     print("\nScript finished.")
 
 
 if __name__ == "__main__":
-    main()
+    _parser = argparse.ArgumentParser(
+        description="Build the canonical NRI flood risk indicator (tract + state).")
+    _parser.add_argument("--allow-dirty", action="store_true",
+                         help="run even though the git working tree is dirty. Outputs from "
+                              "such a run correspond to no commit and must not be cited as "
+                              "reproducible from one.")
+    _parser.add_argument("--force", action="store_true",
+                         help="run even though a declared input is older than something it "
+                              "was derived from. The manifest records which.")
+    _args = _parser.parse_args()
+    ALLOW_DIRTY = _args.allow_dirty
+    FORCE_STALE = _args.force
+    # Console tee to the stage's ONE fixed log path, opened in write mode — the
+    # same convention as the SQ1 stages (core_io.Tee's docstring says why one
+    # fixed path per stage rather than a new filename per run).
+    _tee = core_io.Tee(sys.stdout, os.path.join(BASE_DIR, LOG_PATH))
+    _orig = sys.stdout
+    sys.stdout = _tee                                    # type: ignore[assignment]
+    try:
+        main(allow_dirty=_args.allow_dirty, force=_args.force)
+    finally:
+        sys.stdout = _orig
+        _tee.close()

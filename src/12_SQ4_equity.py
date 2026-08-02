@@ -647,7 +647,8 @@ def load_sample(include_zeros: bool = False) -> pd.DataFrame:
     con = duckdb.connect()
     panel = os.path.join(PROC_DIR, "dyn_panel_tract.parquet")
     acs   = os.path.join(PROC_DIR, f"acs_analysis_{YEAR}.parquet")
-    nri   = os.path.join(RAW_DIR,  "NRI_Table_CensusTracts.csv")
+    # (the raw NRI path is gone from this function: both NRI columns it needs,
+    #  flood EAL and population, now come from 08's artefact — see below)
 
     # Base on ACS (all tracts) LEFT-joined to the NFIP panel, so tracts without
     # observed policies survive with zero metrics; the conditional sample is just
@@ -660,16 +661,18 @@ def load_sample(include_zeros: bool = False) -> pd.DataFrame:
     # docs/decisions_sq3.md, "One flood-risk definition") and publishes it as
     # FLOOD_EALT. Reading the artefact means a change to the definition reaches
     # this stage instead of silently diverging from SQ2/SQ3.
-    # POPULATION is still read from the raw CSV: 08's artefact does not carry it.
+    # POPULATION NOW COMES FROM THE SAME ARTEFACT (2026-08-02). It was the last
+    # raw-CSV read in this stage, and it was the reason the project still had two
+    # NRI readers with two different universes: 08 filters to the 51 analysis
+    # states and to valid tracts (84,093 rows), the raw read did not (85,154).
+    # Both columns are now taken from one row of one file, so a tract's flood EAL
+    # and its population can no longer come from different populations of tracts.
+    # nri_population_equivalence_max_diff() below asserts the switch moved nothing
+    # on the joined domain.
     where = "" if include_zeros else "AND COALESCE(p.n_policies_y1, 0) > 0"
     q = f"""
-    WITH n AS (
-        SELECT lpad(CAST(TRACTFIPS AS VARCHAR), 11, '0') AS fips,
-               POPULATION
-        FROM read_csv_auto('{nri}', SAMPLE_SIZE=-1)
-    ),
-    fl AS (
-        SELECT fips11 AS fips, FLOOD_EALT AS flood_eal_raw
+    WITH fl AS (
+        SELECT fips11 AS fips, FLOOD_EALT AS flood_eal_raw, POPULATION
         FROM read_parquet('{NRI_ARTEFACT}')
     )
     SELECT
@@ -686,11 +689,10 @@ def load_sample(include_zeros: bool = False) -> pd.DataFrame:
         a.below_poverty, a.poverty_total,
         a.owner_occupied, a.tenure_total,
         a.with_mortgage, a.without_mortgage, a.owner_units_total,
-        n.POPULATION            AS population,
+        fl.POPULATION           AS population,
         fl.flood_eal_raw        AS flood_eal_raw
     FROM read_parquet('{acs}')       a
     LEFT JOIN read_parquet('{panel}') p ON p.fips11_2020 = a.fips11
-    LEFT JOIN n                         ON n.fips        = a.fips11
     LEFT JOIN fl                        ON fl.fips       = a.fips11
     WHERE a.poverty_total > 0 AND a.tenure_total > 0 AND a.owner_units_total > 0
       {where}
@@ -1567,6 +1569,42 @@ def nri_equivalence_max_diff() -> dict[str, float]:
             "max_abs_diff": float(row["max_abs_diff"].iloc[0])}
 
 
+def nri_population_equivalence_max_diff() -> dict[str, float]:
+    """Raw-CSV POPULATION vs 08's artefact, ON THE JOINED LIVE PANEL.
+
+    The population counterpart of nri_equivalence_max_diff, and it exists for the
+    same reason: the read moved from the raw CSV to 08's artefact (2026-08-02) and
+    "the column is the same column" is a claim that should be checked once rather
+    than asserted in a comment.
+
+    Same universe caveat as above — 08 filters territories and invalid tracts, so
+    the comparison is made on the inner join, where both are defined. A non-zero
+    difference here would mean 08's pass-through altered a value, which nothing in
+    build_tract_index does; the expected result is exactly 0.
+    """
+    con = duckdb.connect()
+    nri = os.path.join(RAW_DIR, "NRI_Table_CensusTracts.csv").replace("\\", "/")
+    art = NRI_ARTEFACT.replace("\\", "/")
+    row = con.execute(f"""
+        WITH old AS (
+            SELECT lpad(CAST(TRACTFIPS AS VARCHAR), 11, '0') AS fips,
+                   POPULATION AS v
+            FROM read_csv_auto('{nri}', SAMPLE_SIZE=-1)
+        ), new AS (
+            SELECT fips11 AS fips, POPULATION AS v FROM read_parquet('{art}')
+        )
+        SELECT COUNT(*) AS n_joined,
+               MAX(ABS(COALESCE(old.v, 0) - COALESCE(new.v, 0))) AS max_abs_diff,
+               COUNT(*) FILTER (WHERE (old.v IS NULL) <> (new.v IS NULL))
+                                                   AS n_null_disagreements
+        FROM old JOIN new ON old.fips = new.fips
+    """).df()
+    con.close()
+    return {"n_joined": int(row["n_joined"].iloc[0]),
+            "max_abs_diff": float(row["max_abs_diff"].iloc[0]),
+            "n_null_disagreements": int(row["n_null_disagreements"].iloc[0])}
+
+
 def load_fiar_panel() -> pd.DataFrame:
     """The H6 sample: the {YEAR} FIAR cross-section, one row per tract.
 
@@ -1705,7 +1743,8 @@ def compute_h6_gradients(du: pd.DataFrame) -> dict:
     return {"gradients": pd.DataFrame(rows),
             "identity": pd.DataFrame(identity),
             "info": info,
-            "nri_equivalence": nri_equivalence_max_diff()}
+            "nri_equivalence": nri_equivalence_max_diff(),
+            "nri_population_equivalence": nri_population_equivalence_max_diff()}
 
 
 def print_h6_section(res: dict) -> None:
@@ -1734,6 +1773,10 @@ def print_h6_section(res: dict) -> None:
           f"derivation),")
     print(f"    on the joined live panel: n = {eq['n_joined']:,}, "
           f"max abs diff = {eq['max_abs_diff']:.10g}")
+    pe = res["nri_population_equivalence"]
+    print(f"    POPULATION, same comparison (switched 2026-08-02): "
+          f"n = {pe['n_joined']:,}, max abs diff = {pe['max_abs_diff']:.10g}, "
+          f"NULL disagreements = {pe['n_null_disagreements']}")
     print(f"  DIAGNOSTIC — identity beta_FIAR = beta_premium - beta_income, "
           f"per specification:")
     for _, r in ident.iterrows():
@@ -2873,16 +2916,30 @@ def load_poverty_universe() -> pd.DataFrame:
     percentile."""
     acs_path   = os.path.join(PROC_DIR, f"acs_analysis_{YEAR}.parquet").replace("\\", "/")
     nri_path   = os.path.join(RAW_DIR, "NRI_Table_CensusTracts.csv").replace("\\", "/")
+    art_path   = NRI_ARTEFACT.replace("\\", "/")
     panel_path = os.path.join(PROC_DIR, "dyn_panel_tract.parquet").replace("\\", "/")
     territories = tuple(sorted(_TERRITORY_FIPS))   # SQL IN-list needs a tuple, not a set
     con = duckdb.connect()
     try:
         df = con.execute(f"""
+            -- FLOOD EAL FROM 08's ARTEFACT (2026-08-02). This function carried
+            -- the LAST private copy of the flood-risk definition in this stage:
+            -- it re-derived COALESCE(CFLD)+COALESCE(IFLD) from the raw CSV, which
+            -- is precisely the second definition M-1 removed from load_sample and
+            -- missed here. It now reads FLOOD_EALT, so a change to the definition
+            -- in 08 reaches the extreme-case table too.
+            -- COUNTY still comes from the raw CSV: it is a place NAME, not a risk
+            -- quantity, and 08's artefact does not carry it. Adding it there would
+            -- be a separate decision; leaving the join here duplicates no
+            -- definition, only a label.
             WITH nri AS (
                 SELECT lpad(CAST(TRACTFIPS AS VARCHAR), 11, '0') AS fips,
-                       COUNTY                                     AS county_name,
-                       COALESCE(CFLD_EALT, 0) + COALESCE(IFLD_EALT, 0) AS flood_eal
+                       COUNTY                                     AS county_name
                 FROM read_csv_auto('{nri_path}', SAMPLE_SIZE=-1)
+            ),
+            fl AS (
+                SELECT fips11 AS fips, FLOOD_EALT AS flood_eal
+                FROM read_parquet('{art_path}')
             )
             SELECT a.fips11                                   AS censusTract,
                    substr(a.fips11, 1, 2)                     AS state_fips,
@@ -2892,11 +2949,12 @@ def load_poverty_universe() -> pd.DataFrame:
                    a.below_poverty, a.poverty_total,
                    100.0 * a.below_poverty / a.poverty_total  AS poverty_pct,
                    COALESCE(p.n_policies_y1, 0)               AS n_policies,
-                   r.flood_eal,
+                   f.flood_eal,
                    r.county_name
             FROM read_parquet('{acs_path}') a
             LEFT JOIN read_parquet('{panel_path}') p ON p.fips11_2020 = a.fips11
             LEFT JOIN nri  r ON r.fips = a.fips11
+            LEFT JOIN fl   f ON f.fips = a.fips11
             WHERE a.poverty_total > 0
               AND substr(a.fips11, 1, 2) NOT IN {territories}
             ORDER BY a.fips11
