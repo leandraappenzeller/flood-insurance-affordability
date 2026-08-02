@@ -11,7 +11,7 @@ TEST 1  BACKWARDS COMPATIBILITY
         and no snapshot-mode result may be trusted.
 
 TEST 2  THE PREDICATE ITSELF
-        Does 07_ACSNFIPMatch.in_force_predicate() generate the SQL it claims to,
+        Does 07_acs_nfip_match.in_force_predicate() generate the SQL it claims to,
         in both modes, with and without the cancellation clause, with and
         without a table alias — and does each variant select the record counts
         measured by 03b_counting_unit_diagnostic.py?
@@ -392,6 +392,38 @@ WITHDRAWN_COMPARISONS: dict[str, tuple[str, str, object]] = {
         ("share_difference_percentage_points", "comparable_to_reference", True),
 }
 
+# SCRIPT RENAMES (author decision A-REN, 2026-08-02). Two source files were
+# renamed to the project's snake_case convention:
+#     07_ACSNFIPMatch.py     -> 07_acs_nfip_match.py
+#     09d_benchmarkappendix.py -> 09d_benchmark_appendix.py
+# Some frozen tables quote a script name inside a prose column (04_h1_summary's
+# `supplementary_appendix` points the reader at the appendix script), so the text
+# legitimately differs from the freeze by exactly that rename and nothing else.
+#
+# This is NOT an exemption. The frozen text has the rename applied to it and the
+# comparison then runs as usual, so every other character still has to match
+# exactly — a real edit to the sentence would still fail.
+SCRIPT_RENAMES: dict[str, str] = {
+    "07_ACSNFIPMatch": "07_acs_nfip_match",
+    "09d_benchmarkappendix": "09d_benchmark_appendix",
+}
+
+RENAMED_SCRIPT_REFERENCES: dict[str, frozenset[str]] = {
+    # rel -> the text columns that quote a renamed script
+    "tables/sq1/primary/04_h1_summary_2024.csv": frozenset({"supplementary_appendix"}),
+}
+
+
+def apply_script_renames(frame, columns):
+    """Return *frame* with SCRIPT_RENAMES applied inside the named text columns."""
+    out = frame.copy()
+    for col in columns:
+        if col in out.columns:
+            for old, new in SCRIPT_RENAMES.items():
+                out[col] = out[col].astype(str).str.replace(old, new, regex=False)
+    return out
+
+
 # Float comparison for TEST 1. The pipeline is deterministic and the bootstrap is
 # seeded, so the honest expectation is bit-equality; 1e-12 is the loosest
 # tolerance the brief permits and exists only to absorb CSV round-tripping.
@@ -441,7 +473,7 @@ def load_match_module(
     exclude_cancelled: bool = True,
 ) -> types.ModuleType:
     """
-    Import 07_ACSNFIPMatch.py fresh with the counting-unit settings overridden.
+    Import 07_acs_nfip_match.py fresh with the counting-unit settings overridden.
 
     07 reads the three settings from config at import time, so a fresh execution
     under patched config values is what makes both modes testable in one process.
@@ -463,7 +495,7 @@ def load_match_module(
     try:
         spec = importlib.util.spec_from_file_location(
             f"_match_{mode}_{month_day}_{exclude_cancelled}",
-            os.path.join(SRC_DIR, "07_ACSNFIPMatch.py"))
+            os.path.join(SRC_DIR, "07_acs_nfip_match.py"))
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)                      # type: ignore[union-attr]
     finally:
@@ -546,7 +578,7 @@ def run_pipeline(root: str, scripts: tuple[str, ...]) -> None:
 def window_run(tmp_path_factory) -> str:
     """The full chain (07 -> 09 -> 09b) under IN_FORCE_MODE = 'window'."""
     root = build_isolated_root(str(tmp_path_factory.mktemp("window_mode")), "window")
-    run_pipeline(root, ("07_ACSNFIPMatch.py", "09_SQ1_national.py", "09b_SQ1_robustness.py"))
+    run_pipeline(root, ("07_acs_nfip_match.py", "09_SQ1_national.py", "09b_SQ1_robustness.py"))
     return root
 
 
@@ -557,7 +589,7 @@ def snapshot_run(tmp_path_factory) -> str:
     from the primary artefacts, and a robustness battery would double the
     runtime without testing anything new about the counting unit."""
     root = build_isolated_root(str(tmp_path_factory.mktemp("snapshot_mode")), "snapshot")
-    run_pipeline(root, ("07_ACSNFIPMatch.py", "09_SQ1_national.py"))
+    run_pipeline(root, ("07_acs_nfip_match.py", "09_SQ1_national.py"))
     return root
 
 
@@ -850,6 +882,11 @@ class TestWindowModeReproducesBaseline:
             # Compare through the inverse of the restructure, so every frozen
             # number still has to be reproduced exactly.
             actual = to_frozen_attrition_schema(actual)
+        if rel in RENAMED_SCRIPT_REFERENCES:
+            # Normalise the FROZEN side, so the comparison below is still
+            # exact on every character the rename did not touch.
+            expected = apply_script_renames(
+                expected, RENAMED_SCRIPT_REFERENCES[rel])
         withheld: frozenset[str] = frozenset()
         if rel in WITHDRAWN_COMPARISONS:
             col, decided_by, comparable_value = WITHDRAWN_COMPARISONS[rel]

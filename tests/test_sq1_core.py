@@ -793,18 +793,18 @@ class TestModuleHygiene:
         This used to be enforced by banning the file-path import MECHANISM from
         09 outright ("_load_sibling", "exec_module", "importlib"). The
         counting-unit correction of 2026-07-27 made that proxy wrong rather than
-        strict: 09 now loads 07_ACSNFIPMatch by file path to reach the single
+        strict: 09 now loads 07_acs_nfip_match by file path to reach the single
         in_force_predicate(), instead of spelling the in-force condition out a
         second and third time. The property the test protects is unchanged and is
         now checked directly — no robustness import, and the set of siblings
         loaded by path is PINNED, so 09b reaching 09 through that door still
         fails. The shared helper module briefly joined that set while it was
         called 09_SQ1_core.py; renaming it to sq1_core.py made it a normal
-        import again, so 07_ACSNFIPMatch is once more the only file-path entry.
+        import again, so 07_acs_nfip_match is once more the only file-path entry.
         It is upstream, and runs no robustness analysis."""
         src = _source("09_SQ1_national.py")
         loaded = re.findall(r'_load_sibling\(\s*["\']([^"\']+)["\']', src)
-        assert sorted(loaded) == ["07_ACSNFIPMatch.py"], (
+        assert sorted(loaded) == ["07_acs_nfip_match.py"], (
             f"09 loads unexpected sibling module(s) by file path: {loaded}")
         tree = ast.parse(src)
         names = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}

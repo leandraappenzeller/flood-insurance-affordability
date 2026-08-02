@@ -44,7 +44,7 @@ Mechanism decomposition of the 1,730 tracts missing an ACS control:
 | present-but-suppressed value (row exists, rate NaN) | 0 |
 | present-but-zero denominator (`tenure_total`/`poverty_total` = 0) | 0 |
 
-These are tracts that exist in the FIAR panel — `07_ACSNFIPMatch.py` rescued
+These are tracts that exist in the FIAR panel — `07_acs_nfip_match.py` rescued
 their **income** (`median_hh_income`/`FIAR_median` are present) via its
 2010↔2020 crosswalk — but are absent from the 2023 ACS **tenure/poverty**
 universe. This is a **tract-universe / vintage mismatch**, consistent with

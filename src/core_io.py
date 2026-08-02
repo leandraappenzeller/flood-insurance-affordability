@@ -124,7 +124,7 @@ def load_sibling(filename: str, alias: str, src_dir: str | None = None):
     Import a numbered sibling stage from src/ by FILE PATH.
 
     The repo convention this exists for: a module name starting with a digit is
-    not a valid Python identifier, so `import 07_ACSNFIPMatch` is a syntax
+    not a valid Python identifier, so `import 07_acs_nfip_match` is a syntax
     error and a stage that needs ONE definition from another stage has to reach
     it through importlib. Nine files had grown their own near-identical copy of
     this loader (09b, 09c, 09e, 10_SQ2_indicators, 10_SQ2_threshold, 10b, 11,

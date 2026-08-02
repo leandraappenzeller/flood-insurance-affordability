@@ -36,7 +36,7 @@ things:
      all-household median and nothing else. No owner-occupied income bracket
      table is pulled, so B25119_owner instead falls back to an AREA-WEIGHTED
      AVERAGE of its successors' medians — a biased estimator, because the median
-     is not linear. 07_ACSNFIPMatch.py says so in its own docstring.
+     is not linear. 07_acs_nfip_match.py says so in its own docstring.
 
 The asymmetry is retained deliberately (the alternative is to drop the rescued
 tracts from the analysis entirely, which costs sample). It is handled here by
@@ -156,7 +156,7 @@ def _load_sibling(filename: str, alias: str):
     return mod
 
 
-_MATCH = _load_sibling("07_ACSNFIPMatch.py", "_acsnfip_match")
+_MATCH = _load_sibling("07_acs_nfip_match.py", "_acsnfip_match")
 
 # =============================================================
 # CONSTANTS
@@ -581,7 +581,7 @@ def write_manifest(base_dir: str, inputs: dict[str, str], outputs: list[str],
             "resolved_snapshot_date": {
                 str(y): _MATCH.in_force_snapshot_date(y) for y in YEARS},
             "label": {str(y): _MATCH.counting_unit_label(y) for y in YEARS},
-            "defined_in": "07_ACSNFIPMatch.in_force_predicate",
+            "defined_in": "07_acs_nfip_match.in_force_predicate",
         },
         "provenance": core_io.provenance_block(list(input_paths_abs), base_dir),
         "bases_compared": {

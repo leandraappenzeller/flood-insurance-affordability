@@ -4,7 +4,7 @@ TEST_IN_FORCE_SINGLE_DEFINITION.PY — one in-force definition, one copy of it
 PURPOSE
 -------
 "In force in year Y" has exactly one definition in this project:
-`07_ACSNFIPMatch.in_force_predicate`, controlled by `config.IN_FORCE_MODE`,
+`07_acs_nfip_match.in_force_predicate`, controlled by `config.IN_FORCE_MODE`,
 `config.IN_FORCE_SNAPSHOT_MONTH_DAY` and `config.EXCLUDE_CANCELLED_AT_SNAPSHOT`.
 
 Four downstream scripts aggregate raw NFIP records themselves. Until 2026-07-28
@@ -71,7 +71,7 @@ ROUTED_SCRIPTS: dict[str, int] = {
 # being new, and an entry that stops being needed is removed by the last test
 # below rather than left behind as a standing exemption.
 MAY_STATE_THE_WINDOW: dict[str, str] = {
-    "07_ACSNFIPMatch.py": (
+    "07_acs_nfip_match.py": (
         "the definition itself. in_force_predicate's window branch is the only "
         "place the condition may be written, and it exists so that "
         "pre-correction results can still be reproduced exactly."),
@@ -113,8 +113,8 @@ def test_routed_script_asks_07_for_the_predicate(script: str, n_sites: int) -> N
     wrapper at every SQL site it has."""
     text = _read(script)
 
-    assert "07_ACSNFIPMatch.py" in text, (
-        f"{script} does not load 07_ACSNFIPMatch, so it cannot be using the "
+    assert "07_acs_nfip_match.py" in text, (
+        f"{script} does not load 07_acs_nfip_match, so it cannot be using the "
         f"project's in-force definition.")
     n_direct = len(re.findall(r"_MATCH\.in_force_predicate\(", text))
     assert n_direct == 1, (
@@ -166,7 +166,7 @@ def test_no_unlicensed_script_restates_the_window_condition() -> None:
         f"{len(offenders)} place(s) that may not state it:\n"
         + "\n".join(f"    {o}" for o in offenders)
         + "\n\n  'In force in year Y' is defined once, by "
-          "07_ACSNFIPMatch.in_force_predicate. Ask it for the condition instead "
+          "07_acs_nfip_match.in_force_predicate. Ask it for the condition instead "
           "of writing the condition, and describe the snapshot rather than the "
           "window in the docstring beside it.")
 

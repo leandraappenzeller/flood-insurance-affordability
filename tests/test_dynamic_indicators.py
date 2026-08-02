@@ -401,7 +401,7 @@ class TestContentsCap:
         df = pd.DataFrame([{
             "censusTract": "12086010200",
             # One annual term spanning the 2023-12-31 snapshot: aggregate_year
-            # filters through 07_ACSNFIPMatch.in_force_predicate, which asks for
+            # filters through 07_acs_nfip_match.in_force_predicate, which asks for
             # term > the snapshot date and reads the cancellation date, so a
             # term closing ON that date is out and the column must exist.
             "policyEffectiveDate": pd.Timestamp("2023-01-01"),

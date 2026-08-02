@@ -2418,7 +2418,19 @@ def compute_h8b(du: pd.DataFrame) -> dict:
                 "stars": _stars(float(r["p"])),
                 "n": int(fit.attrs["n"]), "n_counties": int(pd.unique(county).size),
                 "r2": float(fit.attrs["r2"]),
-                "sample": "CER panel 2023->2024 (10_SQ2_indicators)",
+                # LABEL FIX (2026-08-02). Every row said "CER panel", which is
+                # true only of the CER row. CER comes off the baseline-floor
+                # sample (exits retained); CDI and DII_combined come off the
+                # BALANCED both-years sample, because a coverage or deductible
+                # mean needs a tract present in both years. The estimates were
+                # always computed on the right samples — 10_SQ2_indicators
+                # applies the floors — so this corrects the description of the
+                # numbers, not the numbers.
+                "sample": (
+                    "CER: baseline-floor panel 2023->2024 (exits retained)"
+                    if outcome == "CER" else
+                    "balanced both-years panel 2023->2024 (stable means)"
+                ) + " (10_SQ2_indicators)",
                 "inference": "county-clustered SE; DESCRIPTIVE, ecological",
             })
     return {"coeffs": pd.DataFrame(rows), "n_tracts": int(len(df))}

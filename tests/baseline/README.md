@@ -20,7 +20,7 @@ be indistinguishable from the intended change of counting unit.
 ## How they were produced
 
 ```
-python src/07_ACSNFIPMatch.py
+python src/07_acs_nfip_match.py
 python src/09_SQ1_B19013.py --report-mode debug
 python src/09b_SQ1_robustness_B19013.py
 ```
@@ -49,7 +49,7 @@ exist before the correction, so there is nothing to reproduce.
 
 | Not frozen | Why |
 |---|---|
-| `output/tables/sq1/appendix/` | written by `09d_benchmarkappendix.py`, which the freeze does not run |
+| `output/tables/sq1/appendix/` | written by `09d_benchmark_appendix.py`, which the freeze does not run |
 | `output/tables/sq1/*.json` | run manifests carry a timestamp and a runtime, so they are not reproducible artefacts and cannot be compared byte-for-byte |
 | `data/processed/matched_tract_{basis}_{year}.parquet` | an intermediate of `07`; the two `fiar_tract` files are downstream of it, so a difference there necessarily shows up here |
 | `data/processed/fiar_tract_B25119_owner_{year}.parquet` | a second income basis added after the freeze — no pre-correction counterpart exists |

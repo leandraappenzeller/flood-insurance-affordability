@@ -100,18 +100,18 @@ AppendixOutputs.
 
 RUN ORDER
 ---------
-  python src/07_ACSNFIPMatch.py
+  python src/07_acs_nfip_match.py
   python src/09_SQ1_national.py --income-basis B19013   (must succeed first)
   python src/09b_SQ1_robustness.py     (for section D; the run degrades
                                         gracefully and says so if absent)
-  python src/09d_benchmarkappendix.py  [--report-mode summary|full|debug]
+  python src/09d_benchmark_appendix.py  [--report-mode summary|full|debug]
                                        [--allow-dirty] [--output-dir DIR]
 
 INCOME BASIS
 ------------
 B19013 ONLY, declared as ANALYSIS_INCOME_BASIS. The denominator's full definition
 is read back from the income_basis block of 09's PRIMARY MANIFEST — not from
-07_ACSNFIPMatch, which this file may never import (importing the matcher is one
+07_acs_nfip_match, which this file may never import (importing the matcher is one
 of the two ways a synthesis becomes a second pipeline). The loaded tract file's
 income_basis is asserted against the constant, and the run refuses to start on a
 mismatch.
@@ -215,7 +215,7 @@ FIAR_TRACT_FILENAME_TMPL = core.FIAR_TRACT_FILENAME_TMPL.replace(
 # The denominator's full definition, resolved from the PRIMARY MANIFEST by
 # set_basis_from_primary_manifest() before any table is built.
 #
-# It is read back from 09's manifest rather than from 07_ACSNFIPMatch, because
+# It is read back from 09's manifest rather than from 07_acs_nfip_match, because
 # this appendix is forbidden — by design, and by
 # tests/test_sq1_appendix.py::test_the_appendix_reads_robustness_outputs_instead_of_rerunning_them
 # — from referencing 07's matcher at all: importing it is one of the two ways a
@@ -1333,7 +1333,7 @@ def write_manifest(
 
     manifest: dict[str, object] = {
         "analysis": ANALYSIS_NAME,
-        "script": "src/09d_benchmarkappendix.py",
+        "script": "src/09d_benchmark_appendix.py",
         "role": "appendix (supplementary)",
         "purpose": APPENDIX_PURPOSE,
         "executed_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -1439,7 +1439,7 @@ def main(report_mode: str = "summary", output_dir: str | None = None) -> None:
     validation: list[dict[str, object]] = []
 
     git = core_io.require_clean_working_tree(base_dir, ALLOW_DIRTY,
-                                          "09d_benchmarkappendix.py")
+                                          "09d_benchmark_appendix.py")
 
     # Which denominator the primary run used, read back from its manifest. Also
     # the guard: this appendix describes its numbers in prose as ANALYSIS_INCOME_BASIS

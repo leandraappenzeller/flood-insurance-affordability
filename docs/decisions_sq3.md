@@ -200,7 +200,7 @@ chat). They continue the `D-E` numbering; nothing above is amended.
 analysis panel, and SQ3 records where that happens rather than working around it.
 
 **Cause, upstream of SQ3.** CT tracts drop at the ACS–NFIP match
-(`07_ACSNFIPMatch.py`, **Filter D**, vintage-orphan class `ct_reorg`): the 2022
+(`07_acs_nfip_match.py`, **Filter D**, vintage-orphan class `ct_reorg`): the 2022
 replacement of CT's eight legacy counties (FIPS 09001–09015) by nine planning
 regions (09110–09190) breaks the county join.
 

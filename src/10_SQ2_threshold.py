@@ -123,7 +123,7 @@ DEFERRED to sibling scripts (NOT run here):
       the external-percentile comparison, and the H2 year-change test.
   11_SQ3_statecomparison.py -- the FL/AZ/IL per-state re-run (SQ3).
 
-Limitation carried over from 07_ACSNFIPMatch.py: the redacted NFIP data carry no
+Limitation carried over from 07_acs_nfip_match.py: the redacted NFIP data carry no
 stable property identifier (mid-year renewals/cancellations create the same
 in/out-of-force counting biases described there). CER, CDI, and DII inherit
 this limitation since they are built from the same transactional structure.
@@ -156,7 +156,7 @@ import core_io
 import core_stats
 from core_stats import B19001_MIDPOINTS, B19001_COLS
 
-# --- 07_ACSNFIPMatch, by file path, for ONE DEFINITION HELPER: the in-force
+# --- 07_acs_nfip_match, by file path, for ONE DEFINITION HELPER: the in-force
 #     predicate. Step B aggregates raw NFIP records itself, and every such query
 #     must ask the project's single definition of "in force in year Y" rather
 #     than spell the condition out. This file read 07's tract panel — built under
@@ -167,13 +167,13 @@ from core_stats import B19001_MIDPOINTS, B19001_COLS
 #     core_io.load_sibling since 2026-07-29 (it was copied into nine files). ---
 _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
 
-_MATCH = core_io.load_sibling("07_ACSNFIPMatch.py", "_acsnfip_match_for_sq2_threshold")
+_MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_acsnfip_match_for_sq2_threshold")
 
 
 def _in_force_sql(year: int, alias: str = "") -> str:
     """07's in-force predicate for *year*, checked against config before use.
 
-    The condition itself is defined once, in 07_ACSNFIPMatch.in_force_predicate,
+    The condition itself is defined once, in 07_acs_nfip_match.in_force_predicate,
     and is never written out here. This wrapper only ASSERTS that what came back
     is the condition config.IN_FORCE_MODE declares: under "snapshot" it must name
     the resolved snapshot date and must not carry the annual window's year-open
@@ -195,7 +195,7 @@ def _in_force_sql(year: int, alias: str = "") -> str:
             f"in-force predicate disagrees with config.IN_FORCE_MODE = "
             f"{IN_FORCE_MODE!r}: expected it to contain {required!r} and not "
             f"{forbidden!r}.\n    predicate: {predicate}\n"
-            f"  07_ACSNFIPMatch.in_force_predicate and config have diverged; this "
+            f"  07_acs_nfip_match.in_force_predicate and config have diverged; this "
             f"run would mix two counting units.")
     return predicate
 
@@ -306,7 +306,7 @@ REGEOCODE_OFFSET_RATIO: float = 0.50          # county net change below this fra
 # This is the enforcement of a pre-existing rule at a second site, not a new
 # sample choice: 10_SQ2_indicators.py fixed PANEL_CDIDII = "both" before any
 # threshold estimation existed, while this script reads its panel from
-# fiar_tract, whose Filter C (07_ACSNFIPMatch.py) admits a tract by a cross-year
+# fiar_tract, whose Filter C (07_acs_nfip_match.py) admits a tract by a cross-year
 # rescue -- it is kept if it clears the floor in ANY analysis year. The two
 # scripts therefore estimated CDI and DII on different samples until this leg
 # existed. The superseded text that stood here explained why the baseline year
@@ -430,7 +430,7 @@ def _expand_report_scopes(df: pd.DataFrame) -> List[Scope]:
     separate existence test/tau_hat for every state in the country, set
     ANALYSIS_STATES="ALL" and put "EACH_STATE" in REPORT_SCOPES, rather than
     hardcoding a 50-state list that could drift from what the data actually
-    covers (07_ACSNFIPMatch.py's ACS join drops CT, see its module docstring).
+    covers (07_acs_nfip_match.py's ACS join drops CT, see its module docstring).
     Other REPORT_SCOPES entries (single states, combined-state lists,
     "NATIONAL") pass through unchanged.
     """
@@ -512,7 +512,7 @@ def _print_scope_table(scope_rows: dict[str, Any], primary_label: str) -> None:
 
 
 # =============================================================
-# HELPERS (verbatim/near-verbatim from 07_ACSNFIPMatch.py — see "Deviations" note above)
+# HELPERS (verbatim/near-verbatim from 07_acs_nfip_match.py — see "Deviations" note above)
 # =============================================================
 
 def apply_filter(
@@ -523,7 +523,7 @@ def apply_filter(
     attrition_log: AttritionLog,
 ) -> pd.DataFrame:
     """Apply *mask* to *df*, log attrition, and print a summary line. Copy of
-    07_ACSNFIPMatch.py's apply_filter() -- see that file for the parameter docs."""
+    07_acs_nfip_match.py's apply_filter() -- see that file for the parameter docs."""
     n_before = len(df)
     df = df[mask]
     n_removed = n_before - len(df)
@@ -539,7 +539,7 @@ def print_attrition_report(
     n_final: "int | None" = None,
     unit: str = "tracts",
 ) -> None:
-    """Print the full attrition report table to stdout. Copy of 07_ACSNFIPMatch.py's; when
+    """Print the full attrition report table to stdout. Copy of 07_acs_nfip_match.py's; when
     omitted, n_start/n_final default to the log's own first pre-filter count and last
     remaining count, so the table is internally consistent by construction."""
     if n_start is None:
@@ -1866,9 +1866,9 @@ def aggregate_outcome_year(
 ) -> pd.DataFrame:
     """
     Step B: tract-level coverage/deductible/(SFHA/pre-FIRM) aggregates for
-    *year*, using the SAME in-force filter as 07_ACSNFIPMatch.py's
+    *year*, using the SAME in-force filter as 07_acs_nfip_match.py's
     aggregate_year(), because it asks the same function for it:
-    07_ACSNFIPMatch.in_force_predicate, the project's single definition of "in
+    07_acs_nfip_match.in_force_predicate, the project's single definition of "in
     force in year Y" (a point-in-time snapshot under config.IN_FORCE_MODE =
     "snapshot"), reached through _in_force_sql() so a divergence from config
     raises instead of quietly counting a different unit. The condition is not
@@ -2006,7 +2006,7 @@ def flag_regeocoding_risk(
     """
     Step B, Section 3.5 safeguard: flag tracts whose large CER swing is
     plausibly a 2010-vs-2020 census-tract re-geocoding artifact
-    (07_ACSNFIPMatch.py Step D) rather than a genuine market exit -- i.e. |CER| is near 1 AND the
+    (07_acs_nfip_match.py Step D) rather than a genuine market exit -- i.e. |CER| is near 1 AND the
     county's NET policy-count change (summed across all panel tracts in that
     county) is small relative to THIS tract's own absolute swing, meaning
     the county absorbed the swing internally (policies moved tract-to-tract,
@@ -2036,7 +2036,7 @@ def flag_regeocoding_risk(
 # named constant so that stays a decision rather than a bare `> 0`.
 #
 # Both sides of the comparison are integer COUNTS of the same rows of the same
-# parquet, selected by the same predicate: 07_ACSNFIPMatch.in_force_predicate
+# parquet, selected by the same predicate: 07_acs_nfip_match.in_force_predicate
 # built the n_policies column on df_base, and aggregate_outcome_year() reaches
 # the SAME function through _in_force_sql(). There is no rounding step, no
 # weighting and no re-keying between them -- fips11 is normalised identically on
@@ -2079,7 +2079,7 @@ def _assert_cer_denominator_agrees(df: pd.DataFrame, year: int, predicate: str =
     raise RuntimeError(
         f"CER denominator divergence: {int(mismatch.sum()):,} of {len(df):,} tracts have "
         f"n_policies (from {FIAR_TRACT_FILENAME_TMPL.format(year=BASELINE_YEAR)}, built by "
-        f"07_ACSNFIPMatch.py) != n_policies_basecheck (fresh aggregate of "
+        f"07_acs_nfip_match.py) != n_policies_basecheck (fresh aggregate of "
         f"{NFIP_ANALYSIS_FILENAME}) for {year}, tolerance {CER_DENOMINATOR_TOLERANCE}.\n"
         f"    example: tract {ex['fips11']}  fiar_tract={ex['n_policies']}  "
         f"fresh aggregate={ex['n_policies_basecheck']}\n"
@@ -2129,7 +2129,7 @@ def assemble_outcomes(
 
     # --- Tract vintage / geography anchor (deliberately 07-consistent, NOT
     #     10_SQ2_indicators-consistent) ---
-    # 10's analysis universe IS 07_ACSNFIPMatch.py's fiar_tract panel: tracts keyed by
+    # 10's analysis universe IS 07_acs_nfip_match.py's fiar_tract panel: tracts keyed by
     # the RAW NFIP censusTract code -- 2020-native codes PLUS the retired-2010
     # codes 07 kept and income-rescued via the 2020<->2010 crosswalk
     # (rescue_vintage_tracts()). The threshold variable q (FIAR_median) and the
@@ -2297,7 +2297,7 @@ def _report_control_exclusions(df: pd.DataFrame) -> dict[str, Any]:
               f"zero-denominator.")
         if join_miss and not present_but_missing:
             print(f"     -> ALL are join misses: tracts in the FIAR panel (income rescued by "
-                  f"07_ACSNFIPMatch's crosswalk) but absent from the ACS tract universe -- a VINTAGE/"
+                  f"07_acs_nfip_match's crosswalk) but absent from the ACS tract universe -- a VINTAGE/"
                   f"UNIVERSE mismatch, NOT value suppression. See docs/10_cer_exclusion_audit.md.")
     return out
 

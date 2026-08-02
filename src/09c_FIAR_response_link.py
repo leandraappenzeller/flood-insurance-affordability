@@ -58,7 +58,7 @@ TODO(author decision) at GRADIENT_FILENAME.
 
 RUN ORDER
 ---------
-  python src/07_ACSNFIPMatch.py
+  python src/07_acs_nfip_match.py
   python src/09_SQ1_national.py --income-basis B19013
                                (writes fiar_tract_B19013_{YEAR}.parquet)
   python src/09c_FIAR_response_link.py [--allow-dirty] [--force]
@@ -110,7 +110,7 @@ import core_io
 import core_stats
 import sq1_core as _core
 
-# --- 07_ACSNFIPMatch, by file path, for THREE DEFINITION HELPERS AND NOTHING
+# --- 07_acs_nfip_match, by file path, for THREE DEFINITION HELPERS AND NOTHING
 #     ELSE: in_force_predicate(), in_force_snapshot_date() and
 #     counting_unit_label(). The predicate is the project's single SQL definition
 #     of "in force in year Y"; this file's outcome aggregate asks for it instead
@@ -135,13 +135,13 @@ def _load_sibling(filename: str, alias: str):
     return mod
 
 
-_MATCH = _load_sibling("07_ACSNFIPMatch.py", "_acsnfip_match")
+_MATCH = _load_sibling("07_acs_nfip_match.py", "_acsnfip_match")
 
 
 def _in_force_sql(year: int, alias: str = "") -> str:
     """07's in-force predicate for *year*, checked against config before use.
 
-    The condition itself is defined once, in 07_ACSNFIPMatch.in_force_predicate,
+    The condition itself is defined once, in 07_acs_nfip_match.in_force_predicate,
     and is never written out here. This wrapper only ASSERTS that what came back
     is the condition config.IN_FORCE_MODE declares: under "snapshot" it must name
     the resolved snapshot date and must not carry the annual window's year-open
@@ -164,7 +164,7 @@ def _in_force_sql(year: int, alias: str = "") -> str:
             f"in-force predicate disagrees with config.IN_FORCE_MODE = "
             f"{IN_FORCE_MODE!r}: expected it to contain {required!r} and not "
             f"{forbidden!r}.\n    predicate: {predicate}\n"
-            f"  07_ACSNFIPMatch.in_force_predicate and config have diverged; this "
+            f"  07_acs_nfip_match.in_force_predicate and config have diverged; this "
             f"run would mix two counting units.")
     return predicate
 
@@ -701,8 +701,8 @@ def aggregate_year_outcomes(
 ) -> pd.DataFrame:
     """
     Per-census-tract in-force aggregate for *year*, using the SAME in-force filter as
-    07_ACSNFIPMatch.py::aggregate_year(), because it asks the same function for it:
-    07_ACSNFIPMatch.in_force_predicate, the project's single definition of "in force
+    07_acs_nfip_match.py::aggregate_year(), because it asks the same function for it:
+    07_acs_nfip_match.in_force_predicate, the project's single definition of "in force
     in year Y" (a point-in-time snapshot under config.IN_FORCE_MODE = "snapshot").
     The condition is not restated here. Emits the components every outcome needs,
     each defined identically to 10_SQ2_threshold.py's outcome assembly / 08:
@@ -1215,7 +1215,7 @@ def write_manifest(base_dir: str, inputs: list[core_io.StageInput],
                 "resolved_snapshot_date": {
                     str(y): _MATCH.in_force_snapshot_date(y) for y in YEARS},
                 "label": {str(y): _MATCH.counting_unit_label(y) for y in YEARS},
-                "defined_in": "07_ACSNFIPMatch.in_force_predicate",
+                "defined_in": "07_acs_nfip_match.in_force_predicate",
             },
             "estimand": {
                 "outcomes": OUTCOMES,

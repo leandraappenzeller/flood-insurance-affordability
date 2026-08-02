@@ -183,9 +183,36 @@ ANALYSIS_NAME: str = ("SQ3 coastal vs inland — flood risk, FIAR, dynamic "
                       "indicators and burden threshold by state group")
 
 # One fixed path per artefact. Opened in WRITE mode: a re-run replaces its log.
+# F1b (2026-08-02): the log and the manifest are MODE-SEPARATED, following the
+# 12er M-0 pattern — a smoke run mirrors every write under
+# data/processed/smoke/. Before this, a smoke run of PART 2D overwrote the
+# final run's log and manifest, so the provenance record of a citable run
+# could be replaced by a wiring check that is explicitly not valid for
+# inference. resolve_mode_paths is the single definition of where a run writes.
+SMOKE_SUBDIR: str = os.path.join("data", "processed", "smoke")
 LOG_PATH: str = os.path.join("output", "logs", "sq3_coastal_inland.log")
 OUT_MANIFEST: str = os.path.join("output", "tables", "sq3", "coastal_inland",
                                  "sq3_coastal_inland_manifest.json")
+
+
+def resolve_mode_paths(mode: str, base_dir: str) -> dict[str, str]:
+    """Absolute log and manifest paths for *mode* (F1b).
+
+    final -> exactly the paths above.
+    smoke -> the same project-relative paths mirrored under
+             data/processed/smoke/, so a wiring check can never overwrite the
+             record of a citable run.
+
+    *mode* is None when PART 2D is not requested at all; the run is then a
+    normal final run of PARTS 2A-2C and uses the final paths.
+    """
+    final = {"log": os.path.join(base_dir, LOG_PATH),
+             "manifest": os.path.join(base_dir, OUT_MANIFEST)}
+    if mode != "smoke":
+        return final
+    root = os.path.join(base_dir, SMOKE_SUBDIR)
+    return {k: os.path.join(root, os.path.relpath(p, base_dir))
+            for k, p in final.items()}
 
 # Every artefact this stage writes, in the intermediate directory it writes them
 # to. Listed so the manifest reports what was produced rather than restating an
@@ -842,7 +869,8 @@ def main(allow_dirty: bool = False, force: bool = False,
         },
     )
     manifest_rel = core_io.write_manifest(
-        os.path.join(base_dir, OUT_MANIFEST), manifest, base_dir)
+        resolve_mode_paths(threshold_mode, base_dir)["manifest"], manifest,
+        base_dir)
     print(f"\n  Manifest: {manifest_rel}")
     print(f"  Log:      {LOG_PATH.replace(os.sep, '/')}")
     print("\nDone.")
@@ -858,22 +886,35 @@ if __name__ == "__main__":
     _parser.add_argument("--force", action="store_true",
                          help="run even though a declared input is older than something it "
                               "was derived from. The manifest records which.")
-    _parser.add_argument("--threshold", choices=["smoke", "final"], default=None,
+    _parser.add_argument("--mode", choices=["smoke", "final"], default=None,
                          help="also run PART 2D, the coastal/inland group burden-threshold "
                               "re-run (the heaviest step in SQ3; omitted by default). "
                               "'smoke' is a reduced-bootstrap wiring check and is NOT valid "
                               "for inference; 'final' is thesis-grade.")
+    # NO-RECYCLE: --threshold was this flag's name until 2026-08-02. It is
+    # rejected EXPLICITLY rather than quietly accepted as an alias, because a
+    # silently-accepted old name is how two spellings of one flag survive in
+    # scripts and notes for years. argparse would otherwise abbreviate
+    # --threshold to nothing useful and fail with a generic message.
+    _parser.add_argument("--threshold", dest="_retired_threshold", default=None,
+                         help=argparse.SUPPRESS)
     _args = _parser.parse_args()
+    if _args._retired_threshold is not None:
+        _parser.error(
+            "--threshold was renamed to --mode on 2026-08-02, so that this "
+            "stage uses the same flag name as every other stage with a "
+            "smoke/final split. Use: --mode {smoke,final}")
     ALLOW_DIRTY = _args.allow_dirty
     FORCE_STALE = _args.force
 
     _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    _tee = core_io.Tee(sys.stdout, os.path.join(_base, LOG_PATH))
+    _tee = core_io.Tee(sys.stdout,
+                       resolve_mode_paths(_args.mode, _base)["log"])
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
     try:
         main(allow_dirty=_args.allow_dirty, force=_args.force,
-             threshold_mode=_args.threshold)
+             threshold_mode=_args.mode)
     finally:
         sys.stdout = _orig
         _tee.close()

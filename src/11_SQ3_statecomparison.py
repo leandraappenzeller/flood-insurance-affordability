@@ -601,20 +601,6 @@ def threshold_existence_conclusion(p_value: float, alpha: float = SIGNIFICANCE_A
     return "Yes" if p_value < alpha else "No"
 
 
-def protective_one_sided_p(p_one_sided_adverse: float) -> float:
-    """
-    One-sided p-value for the OPPOSITE (protective) alternative — i.e. that the
-    FIAR-CER slope is significantly LESS adverse above the threshold than below —
-    given the pre-registered adverse-direction one-sided p. For a continuous test
-    statistic the two one-sided tails partition the probability mass, so
-    p_protective = 1 - p_adverse (equivalently p_two_sided/2 when beta_diff < 0).
-    NaN in -> NaN out.
-    """
-    if not np.isfinite(p_one_sided_adverse):
-        return float("nan")
-    return 1.0 - p_one_sided_adverse
-
-
 # ---- output-file manifest --------------------------------------------------
 
 class OutputManifest:

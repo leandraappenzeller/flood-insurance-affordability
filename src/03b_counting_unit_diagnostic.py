@@ -5,7 +5,7 @@ PURPOSE
 -------
 Measure, rather than assume, what `n_policies` counts.
 
-07_ACSNFIPMatch.py aggregates with
+07_acs_nfip_match.py aggregates with
 
     COUNT(*) WHERE policyEffectiveDate  <= 'Y-12-31'
                AND policyTerminationDate >= 'Y-01-01'

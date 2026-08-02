@@ -111,14 +111,14 @@ def _run_09d(output_dir):
     routinely dirty while the suite is being run.
     """
     return subprocess.run(
-        [sys.executable, os.path.join(_SRC, "09d_benchmarkappendix.py"),
+        [sys.executable, os.path.join(_SRC, "09d_benchmark_appendix.py"),
          "--allow-dirty", "--output-dir", str(output_dir)],
         cwd=_ROOT, capture_output=True, text=True, timeout=900)
 
 
 needs_appendix = pytest.mark.skipif(
     not os.path.exists(A05),
-    reason="requires a completed `python src/09d_benchmarkappendix.py` run")
+    reason="requires a completed `python src/09d_benchmark_appendix.py` run")
 
 needs_tracts = pytest.mark.skipif(
     not os.path.exists(os.path.join(PROC_DIR, f"fiar_tract_B19013_{YEAR}.parquet")),
@@ -143,7 +143,7 @@ class TestAppendixMeasure:
         """Requirement 3. Premiums are right-skewed, so on real data the two
         ratios differ; an appendix that had silently taken the median-premium
         column would land on the CBO number instead."""
-        app = _load("09d_benchmarkappendix.py", "_app_measure")
+        app = _load("09d_benchmark_appendix.py", "_app_measure")
         assert app.CHOI_REFERENCE == core.CHOI_BENCHMARK
         assert core.BENCHMARK_DEFINITION["Choi"] == "FIAR_mean"
 
@@ -161,7 +161,7 @@ class TestAppendixMeasure:
         """Requirement 4. Recompute the estimand straight from the tract file and
         check the stored value matches the EQUAL-weighted median, not the
         policy-weighted one."""
-        app = _load("09d_benchmarkappendix.py", "_app_agg")
+        app = _load("09d_benchmark_appendix.py", "_app_agg")
         tr = pd.read_parquet(os.path.join(PROC_DIR, f"fiar_tract_B19013_{YEAR}.parquet"),
                              columns=["FIAR_mean", "n_policies"])
         v = tr["FIAR_mean"].to_numpy(float)
@@ -210,7 +210,7 @@ class TestSampleEquivalence:
     def test_the_sample_equivalence_check_fails_loudly_when_samples_differ(self):
         """The guard must actually fire. Feed it a frame where one ratio is NaN
         for a tract the other has, and it must raise rather than warn."""
-        app = _load("09d_benchmarkappendix.py", "_app_equiv")
+        app = _load("09d_benchmark_appendix.py", "_app_equiv")
         df = pd.DataFrame({
             "fips11": ["12086000101", "12086000102"],
             "n_policies": [10, 20],
@@ -229,17 +229,17 @@ class TestReferenceAndComparability:
     def test_the_reference_value_is_stored_as_one_hundredth(self):
         """Requirement 5."""
         assert core.CHOI_BENCHMARK == 0.0100
-        app = _load("09d_benchmarkappendix.py", "_app_ref")
+        app = _load("09d_benchmark_appendix.py", "_app_ref")
         assert app.CHOI_REFERENCE == 0.0100
 
     def test_the_appendix_refuses_to_run_on_a_changed_reference_value(self):
-        src = _source("09d_benchmarkappendix.py")
+        src = _source("09d_benchmark_appendix.py")
         assert "CHOI_REFERENCE != 0.0100" in src, \
             "the reference-value guard disappeared from main()"
 
     def test_exact_replication_is_false_and_the_role_is_supplementary(self):
         """Requirement 7."""
-        app = _load("09d_benchmarkappendix.py", "_app_role")
+        app = _load("09d_benchmark_appendix.py", "_app_role")
         assert app.EXACT_REPLICATION is False
         assert app.INFERENTIAL_ROLE == "supplementary"
         assert app.COMPARABILITY_STATUS == core.COMPARABILITY_APPROX_OPERATIONAL
@@ -290,7 +290,7 @@ class TestNoInfluenceOnH1:
         assert params == ["cbo_verdict", "cbo_comparability"]
 
     def test_the_appendix_states_no_h1_verdict(self):
-        src = _source("09d_benchmarkappendix.py")
+        src = _source("09d_benchmark_appendix.py")
         assert "h1_overall_verdict" not in src
         assert "benchmark_verdict_directional" not in src
 
@@ -311,8 +311,8 @@ class TestNoInfluenceOnH1:
         assert "choi_verdict" not in h.columns
 
     def test_the_appendix_refuses_to_run_against_a_primary_table_with_a_choi_row(self):
-        app = _load("09d_benchmarkappendix.py", "_app_guard")
-        src = _source("09d_benchmarkappendix.py")
+        app = _load("09d_benchmark_appendix.py", "_app_guard")
+        src = _source("09d_benchmark_appendix.py")
         assert "still carries a Choi row" in src, \
             "the stale-primary-row guard disappeared from load_primary()"
         assert callable(app.load_primary)
@@ -343,12 +343,12 @@ class TestIsolationFromUpstream:
         docstring legitimately names 07 in its RUN ORDER section, and banning the
         string everywhere would forbid documenting the pipeline order.
         """
-        src = _source("09d_benchmarkappendix.py")
+        src = _source("09d_benchmark_appendix.py")
         tree = ast.parse(src)
         body = tree.body[1:] if ast.get_docstring(tree) else tree.body
         code = "\n".join(ast.unparse(node) for node in body)
 
-        for forbidden in ("07_ACSNFIPMatch", "aggregate_year",
+        for forbidden in ("07_acs_nfip_match", "aggregate_year",
                           "match_acs", "compute_per_year_passing_tracts",
                           "compute_fiar_ratios", "duckdb"):
             assert forbidden not in code, f"09d's code references {forbidden}"
@@ -373,7 +373,7 @@ class TestIsolationFromUpstream:
 
     def test_the_appendix_writes_no_parquet_and_no_upstream_path(self):
         """Requirement 10."""
-        src = _source("09d_benchmarkappendix.py")
+        src = _source("09d_benchmark_appendix.py")
         assert "to_parquet" not in src, "09d must never write a parquet file"
 
         # Every CSV write must go through the single write_table(), whose target
@@ -395,7 +395,7 @@ class TestIsolationFromUpstream:
             "the single to_csv() call does not live inside write_table()"
 
     def test_the_appendix_only_guard_rejects_a_primary_or_processed_path(self):
-        app = _load("09d_benchmarkappendix.py", "_app_paths")
+        app = _load("09d_benchmark_appendix.py", "_app_paths")
         app.assert_appendix_only([
             "output/tables/sq1/appendix/a01_choi_definition_comparison.csv",
             "output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
@@ -513,7 +513,7 @@ class TestGeneratedWording:
 
     @needs_appendix
     def test_the_conclusion_comes_from_the_fixed_category_list(self):
-        app = _load("09d_benchmarkappendix.py", "_app_concl")
+        app = _load("09d_benchmark_appendix.py", "_app_concl")
         allowed = {app.CONCLUSION_ABOVE_STABLE, app.CONCLUSION_ABOVE_SENSITIVE,
                    app.CONCLUSION_POSITION_CHANGES, app.CONCLUSION_REFERENCE_IN_CI,
                    app.CONCLUSION_BELOW_REFERENCE, app.CONCLUSION_UNAVAILABLE}
@@ -629,7 +629,7 @@ class TestImportPurityAndReproducibility:
         appendix_before = (sorted(os.listdir(APPENDIX_DIR))
                            if os.path.isdir(APPENDIX_DIR) else [])
         with contextlib.redirect_stdout(buf):
-            _load("09d_benchmarkappendix.py", "_app_purity")
+            _load("09d_benchmark_appendix.py", "_app_purity")
         assert buf.getvalue() == "", f"import printed: {buf.getvalue()!r}"
         appendix_after = (sorted(os.listdir(APPENDIX_DIR))
                           if os.path.isdir(APPENDIX_DIR) else [])
@@ -642,7 +642,7 @@ class TestImportPurityAndReproducibility:
         script in src/ needs it to import config and sq1_core. What must not
         appear at module level is a call that RUNS anything.
         """
-        src = _source("09d_benchmarkappendix.py")
+        src = _source("09d_benchmark_appendix.py")
         assert 'if __name__ == "__main__":' in src
         tree = ast.parse(src)
 
@@ -733,5 +733,5 @@ class TestImportPurityAndReproducibility:
         """Requirement: the existing file was improved, not duplicated."""
         candidates = [f for f in os.listdir(_SRC)
                       if f.endswith(".py") and re.search(r"appendix|benchmark", f, re.I)]
-        assert candidates == ["09d_benchmarkappendix.py"], \
+        assert candidates == ["09d_benchmark_appendix.py"], \
             f"expected one appendix script, found {candidates}"

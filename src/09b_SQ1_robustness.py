@@ -38,7 +38,7 @@ ROBUSTNESS CHECKS
 
   ROB3  minimum-policy floor  (one factor at a time)
         CHANGES: the minimum-policy floor only, 10 -> 25.
-        Everything else is held constant by re-running 07_ACSNFIPMatch.py's OWN
+        Everything else is held constant by re-running 07_acs_nfip_match.py's OWN
         Step C and Step D functions: the same cross-year rescue, the same ACS
         join, the same vintage crosswalk rescue, the same ACS vintage.
         The previous implementation silently dropped both rescues as well, so
@@ -70,7 +70,7 @@ INPUT
   data/processed/fiar_tract_B19013_{YEAR}.parquet      (09_SQ1_national.py)
   data/processed/nfip_sfh_analysis.parquet      (03_nfip_filters_applied.py)
   data/processed/acs_analysis_{YEAR}.parquet    (06_acs_filters_applied.py)
-  data/processed/fiar_unmatched_tracts_B19013.csv      (07_ACSNFIPMatch.py)
+  data/processed/fiar_unmatched_tracts_B19013.csv      (07_acs_nfip_match.py)
   data/reference/acs_income_reference.csv       version-controlled ACS values
   data/raw/tab20_tract20_tract10_natl.txt       Census relationship file (optional)
 
@@ -159,8 +159,8 @@ import core_io
 import core_stats
 import sq1_core as core
 
-# --- 07_ACSNFIPMatch IS a numbered pipeline stage, so it keeps its position in
-#     the ordering and must still be imported BY FILE PATH ("07_ACSNFIPMatch" is
+# --- 07_acs_nfip_match IS a numbered pipeline stage, so it keeps its position in
+#     the ordering and must still be imported BY FILE PATH ("07_acs_nfip_match" is
 #     not a valid import identifier). ---
 _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -174,7 +174,7 @@ def _load_sibling(filename: str, alias: str):
     return mod
 
 
-_MATCH = _load_sibling("07_ACSNFIPMatch.py", "_acsnfip_match")
+_MATCH = _load_sibling("07_acs_nfip_match.py", "_acsnfip_match")
 
 # =============================================================
 # CONSTANTS
@@ -224,7 +224,7 @@ COMPARE_INTERNAL: str = "internal reference within check"
 
 # Every sample-based check (ROB2, ROB3, ROB3b) reports the mean-premium ratio
 # alongside the CBO analog, under the SAME aggregation. Those columns exist for
-# one consumer: 09d_benchmarkappendix.py, which organises them into its appendix
+# one consumer: 09d_benchmark_appendix.py, which organises them into its appendix
 # robustness synthesis. They are computed HERE, never in 09d, so the appendix
 # never re-runs a robustness check. The column self-describes so the appendix
 # cannot silently attach it to the wrong estimand.
@@ -234,7 +234,7 @@ FIAR_MEAN_ANALOG_DEFINITION: str = (
 
 # --- income basis (which ACS median is the FIAR denominator) ---
 # Selected with --income-basis and resolved ONCE, exactly as in 09. The basis
-# DEFINITION comes from 07_ACSNFIPMatch.INCOME_DEFINITIONS via core.basis_spec()
+# DEFINITION comes from 07_acs_nfip_match.INCOME_DEFINITIONS via core.basis_spec()
 # and the output TREE from core.basis_paths(); neither is restated here. ROB2 and
 # ROB3 rebuild their samples through 07's own aggregate_year()/match_acs(), which
 # take the denominator as a parameter, so the battery is the same code running on
@@ -1375,7 +1375,7 @@ def run_rob4_vintage_crosswalk(
     df_fiar_by_year: dict[int, pd.DataFrame],
 ) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
     """
-    ROB4 — validate 07_ACSNFIPMatch.py's "vintage" classification against the
+    ROB4 — validate 07_acs_nfip_match.py's "vintage" classification against the
     Census 2020<->2010 tract relationship file (ground truth) and, for every
     tract, record a REASON CODE and a RESOLUTION STATUS.
 
@@ -1499,7 +1499,7 @@ def run_rob4_vintage_crosswalk(
             "n_red_flag_current_2020": int(sum(
                 1 for t in tract_rows
                 if t["year"] == year and t["reason_code"] == "misclassified_current_2020_tract")),
-            "assumption_checked": ("07_ACSNFIPMatch.py's FIPS-code-only 'vintage' "
+            "assumption_checked": ("07_acs_nfip_match.py's FIPS-code-only 'vintage' "
                                    "classification, against the Census 2020<->2010 "
                                    "tract relationship file"),
         })
@@ -2214,7 +2214,7 @@ def write_manifest(
             "raw_filename": BASIS.raw_filename_tmpl,
             "vintage_rescue_from_brackets": BASIS.rescue_from_brackets,
             "income_basis_column_value": BASIS.income_basis_value,
-            "defined_in": "07_ACSNFIPMatch.INCOME_DEFINITIONS",
+            "defined_in": "07_acs_nfip_match.INCOME_DEFINITIONS",
         },
         "depends_on_primary": {
             "directory": PATHS.primary_dir.replace(os.sep, "/"),
@@ -2238,7 +2238,7 @@ def write_manifest(
             "verified_against_primary": (
                 "fiar_tract_{year}.parquet checked against this config at load; a "
                 "mismatch aborts the run"),
-            "defined_in": "07_ACSNFIPMatch.in_force_predicate",
+            "defined_in": "07_acs_nfip_match.in_force_predicate",
         },
         "provenance": core_io.provenance_block(list(input_paths_abs), base_dir),
         "fiar_definitions": core.fiar_formulas(BASIS),

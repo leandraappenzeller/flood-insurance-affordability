@@ -20,17 +20,17 @@ them, precisely so that a snapshot-mode capture cannot overwrite that evidence.
 At commit `d7c94f7`, with `config.IN_FORCE_MODE = "snapshot"`, running
 
 ```
-python src/07_ACSNFIPMatch.py
+python src/07_acs_nfip_match.py
 python src/09_SQ1_B19013.py
 python src/09b_SQ1_robustness_B19013.py
 python src/09_SQ1_B25119.py
 python src/09b_SQ1_robustness_B25119.py
 python src/09c_FIAR_response_link.py
-python src/09d_benchmarkappendix.py
+python src/09d_benchmark_appendix.py
 python tests/capture_sq1_baseline.py
 ```
 
-Note that `src/07_ACSNFIPMatch.py` exits non-zero on a cp1252 stdout (it prints
+Note that `src/07_acs_nfip_match.py` exits non-zero on a cp1252 stdout (it prints
 a U+2713); the chain above was run with `PYTHONIOENCODING=utf-8`.
 
 `MANIFEST.sha256` carries a SHA-256 for each of the 60 frozen artefacts.

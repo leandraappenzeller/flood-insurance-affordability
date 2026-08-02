@@ -1041,7 +1041,7 @@ class TestAggregateOutcomeYear:
 
     def test_out_of_force_policy_excluded(self, tmp_path: Any) -> None:
         """A policy whose term ended long before the analysis year must not be
-        counted. The rule is 07_ACSNFIPMatch.in_force_predicate, which
+        counted. The rule is 07_acs_nfip_match.in_force_predicate, which
         aggregate_outcome_year asks for rather than restating: under
         config.IN_FORCE_MODE = "snapshot" the 2021 term is not in force at
         2023-12-31, and it was not in force during 2023 under the superseded

@@ -169,8 +169,8 @@ sample choice.** `10_SQ2_indicators.py` fixed `PANEL_CDIDII = "both"` — ">= MI
 BOTH years (stable means)" — before any threshold estimation existed
 (*verified*: `src/10_SQ2_indicators.py`, `PANEL_CDIDII = "both"`).
 `10_SQ2_threshold.py` reads its panel from `fiar_tract`, whose Filter C
-(`07_ACSNFIPMatch.py`) admits a tract by a **cross-year rescue** — it is kept if it
-passes the floor in **any** analysis year (*verified*: `src/07_ACSNFIPMatch.py`,
+(`07_acs_nfip_match.py`) admits a tract by a **cross-year rescue** — it is kept if it
+passes the floor in **any** analysis year (*verified*: `src/07_acs_nfip_match.py`,
 "Step C — minimum-policies filter, with an explicit cross-year rescue"). The two
 scripts therefore currently estimate CDI and DII on different samples.
 

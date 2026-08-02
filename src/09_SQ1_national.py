@@ -34,7 +34,7 @@ It does NOT run, print, or conclude anything about robustness. Robustness lives
 in 09b_SQ1_robustness.py and is never imported or executed from here. The
 FIAR x coverage-response dose-response link lives in 09c_FIAR_response_link.py.
 The supplementary mean-premium appendix comparison (Choi et al. 2024) lives in
-09d_benchmarkappendix.py.
+09d_benchmark_appendix.py.
 
 BENCHMARK DESIGN  (revised 2026-07-27)
 --------------------------------------
@@ -80,7 +80,7 @@ BENCHMARK DESIGN  (revised 2026-07-27)
 
   A second, mean-premium literature comparison used to sit beside it here as a
   "secondary benchmark" and could downgrade the verdict to "partially
-  supported". It was moved to the APPENDIX (09d_benchmarkappendix.py) on
+  supported". It was moved to the APPENDIX (09d_benchmark_appendix.py) on
   2026-07-27: correspondence with that study's authors established that their
   design differs structurally from this project's (non-SFHA focus, a different
   premium field), so it cannot bear inferential weight. It is supplementary,
@@ -102,9 +102,9 @@ the benchmark is not a valid hypothesis-test p-value.
 
 INPUT
 -----
-  data/processed/matched_tract_{BASIS}_{YEAR}.parquet   (07_ACSNFIPMatch.py)
-  data/processed/fiar_sample_counts_{BASIS}.csv         (07_ACSNFIPMatch.py)
-  data/processed/fiar_unmatched_tracts_{BASIS}.csv      (07_ACSNFIPMatch.py)
+  data/processed/matched_tract_{BASIS}_{YEAR}.parquet   (07_acs_nfip_match.py)
+  data/processed/fiar_sample_counts_{BASIS}.csv         (07_acs_nfip_match.py)
+  data/processed/fiar_unmatched_tracts_{BASIS}.csv      (07_acs_nfip_match.py)
   data/processed/nfip_sfh_analysis.parquet              (03_nfip_filters_applied.py)
 
 OUTPUT
@@ -130,7 +130,7 @@ basis is a second invocation, and it produces a second data file and a second
 set of tables — never a second H1 verdict, because the verdict belongs to
 whichever basis the thesis reports.
 
-The basis DEFINITION is read from 07_ACSNFIPMatch.INCOME_DEFINITIONS via
+The basis DEFINITION is read from 07_acs_nfip_match.INCOME_DEFINITIONS via
 sq1_core.basis_spec(); the output TREE from sq1_core.basis_paths(). Neither is
 restated in this file.
 
@@ -158,12 +158,12 @@ restated in this file.
 
 RUN ORDER
 ---------
-  python src/07_ACSNFIPMatch.py
+  python src/07_acs_nfip_match.py
   python src/09_SQ1_national.py     [--income-basis B19013|B25119_owner]
                                     [--report-mode summary|full|debug]
   python src/09b_SQ1_robustness.py  [--income-basis ...]  (separate; never run from here)
   python src/09c_FIAR_response_link.py                    (separate; never run from here)
-  python src/09d_benchmarkappendix.py                     (separate; never run from here)
+  python src/09d_benchmark_appendix.py                     (separate; never run from here)
   python src/09e_income_basis_comparison.py               (separate; needs both bases)
 
 or, for the whole chain in order:
@@ -217,8 +217,8 @@ import core_io
 import core_stats
 import sq1_core as core
 
-# --- 07_ACSNFIPMatch IS a numbered pipeline stage, so it keeps its position in
-#     the ordering and must still be imported BY FILE PATH ("07_ACSNFIPMatch" is
+# --- 07_acs_nfip_match IS a numbered pipeline stage, so it keeps its position in
+#     the ordering and must still be imported BY FILE PATH ("07_acs_nfip_match" is
 #     not a valid import identifier). It guards its module-level code, so this
 #     executes no analysis, prints nothing and writes nothing. ---
 _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -232,7 +232,7 @@ def _load_sibling(filename: str, alias: str):
     return mod
 
 
-_MATCH = _load_sibling("07_ACSNFIPMatch.py", "_acsnfip_match")
+_MATCH = _load_sibling("07_acs_nfip_match.py", "_acsnfip_match")
 
 # =============================================================
 # CONSTANTS
@@ -252,7 +252,7 @@ HYPOTHESIS: str = (
 # supplementary mean-premium comparison itself.
 APPENDIX_POINTER: str = (
     "A supplementary mean-premium comparison with the 1% value reported by "
-    "Choi et al. (2024) is provided by src/09d_benchmarkappendix.py.")
+    "Choi et al. (2024) is provided by src/09d_benchmark_appendix.py.")
 
 PRIMARY_YEAR: int = max(YEARS)      # the fully implemented RR 2.0 cross-section
 CONTEXT_YEAR: int = min(YEARS)      # context only, never the H1 year
@@ -351,7 +351,7 @@ ACS_MOE_Z_90: float = 1.645
 # a stale file survives a re-run of the script that was supposed to replace it.
 #
 # Neither the basis DEFINITION nor the output TREE is restated here:
-#   definition -> 07_ACSNFIPMatch.INCOME_DEFINITIONS, via core.basis_spec()
+#   definition -> 07_acs_nfip_match.INCOME_DEFINITIONS, via core.basis_spec()
 #   output tree -> core.basis_paths()
 # so adding a basis is one edit in 07 plus one entry in core's _BASIS_TREE.
 INCOME_BASIS_CHOICES: tuple[str, ...] = core.INCOME_BASIS_CHOICES
@@ -458,13 +458,13 @@ _Tee = core_io.Tee
 # =============================================================
 
 def load_matched_tracts(proc_dir: str, year: int, basis: str) -> pd.DataFrame:
-    """Read one matched tract file from 07_ACSNFIPMatch.py, for one income
+    """Read one matched tract file from 07_acs_nfip_match.py, for one income
     basis, and normalise the FIPS key. No FIAR is computed here."""
     path = os.path.join(
         proc_dir, MATCHED_TRACT_FILENAME_TMPL.format(basis=basis, year=year))
     if not os.path.exists(path):
         raise FileNotFoundError(
-            f"Missing input {path}. Run 07_ACSNFIPMatch.py before 09_SQ1_national.py.")
+            f"Missing input {path}. Run 07_acs_nfip_match.py before 09_SQ1_national.py.")
     df = pd.read_parquet(path)
     df["fips11"] = df["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
     return df
@@ -476,10 +476,10 @@ def build_fiar_tract(df_matched: pd.DataFrame) -> pd.DataFrame:
     schema is the SHARED contract with 10/11/12/13 and must not change.
 
     FIAR_mean is written here even though the primary SQ1 tables no longer
-    report it: 09d_benchmarkappendix.py, 10_SQ2_* and 13_figures all read it out
+    report it: 09d_benchmark_appendix.py, 10_SQ2_* and 13_figures all read it out
     of this file, and it is the ONLY place it is produced.
 
-    The counting_unit column travels from 07_ACSNFIPMatch.aggregate_year through
+    The counting_unit column travels from 07_acs_nfip_match.aggregate_year through
     the matched file into this one (it lands among the trailing extra columns, so
     the established column order is unchanged). Every consumer of
     fiar_tract_{year}.parquet can therefore read what n_policies counts instead
@@ -488,7 +488,7 @@ def build_fiar_tract(df_matched: pd.DataFrame) -> pd.DataFrame:
     if "counting_unit" not in df.columns:
         raise ValueError(
             "matched tract file carries no counting_unit column — it was produced "
-            "by a pre-correction 07_ACSNFIPMatch.py. Re-run 07 before 09, so that "
+            "by a pre-correction 07_acs_nfip_match.py. Re-run 07 before 09, so that "
             "the counting unit of the analysis sample is recorded rather than assumed.")
     static_cols = [
         "fips11", "state_fips", "propertyState", "analysis_year",
@@ -510,7 +510,7 @@ def build_sample_audit(
     The sample + RR 2.0 implementation audit (primary table 01).
 
     Every quantity is MEASURED from the retained data or reconciled from
-    07_ACSNFIPMatch.py's own attrition record; nothing is asserted. In
+    07_acs_nfip_match.py's own attrition record; nothing is asserted. In
     particular share_policies_rr2 is what licenses (or refuses) the phrase
     "fully implemented" for a given year.
     """
@@ -601,7 +601,7 @@ def build_distribution_table(
     ONE FIAR definition only: FIAR_median, the CBO analog, reported in full
     under both weightings. The mean-premium ratio FIAR_mean used to add two
     partial rows here; its distribution now belongs entirely to the appendix
-    (09d_benchmarkappendix.py, table a03), so this table carries a single
+    (09d_benchmark_appendix.py, table a03), so this table carries a single
     definition and cannot be read as offering two competing headline measures.
 
     Estimates are stored as DECIMAL RATIOS in `estimate`; `estimate_percent`
@@ -1320,7 +1320,7 @@ def _snapshot_month_day(month_day: str):
     date CBO's data snapshot carries, while this project's primary snapshot is
     31 December. Two dates need two predicates — and the one thing that must not
     happen is a second in-force condition written out in this file. The in-force
-    condition has exactly one definition, 07_ACSNFIPMatch.in_force_predicate, and
+    condition has exactly one definition, 07_acs_nfip_match.in_force_predicate, and
     restating it here is one of the two ways a stage becomes a second pipeline.
 
     So the date is swapped on 07's own module and its own function is asked
@@ -2330,7 +2330,7 @@ def write_manifest(
             "raw_filename": BASIS.raw_filename_tmpl,
             "vintage_rescue_from_brackets": BASIS.rescue_from_brackets,
             "income_basis_column_value": BASIS.income_basis_value,
-            "defined_in": "07_ACSNFIPMatch.INCOME_DEFINITIONS",
+            "defined_in": "07_acs_nfip_match.INCOME_DEFINITIONS",
         },
         # What ONE counted record is. Recorded here because n_policies keeps its
         # name across the counting-unit correction: a manifest without this block
@@ -2344,7 +2344,7 @@ def write_manifest(
             },
             "sql_predicate": {str(y): _MATCH.in_force_predicate(y) for y in YEARS},
             "label": {str(y): _MATCH.counting_unit_label(y) for y in YEARS},
-            "defined_in": "07_ACSNFIPMatch.in_force_predicate",
+            "defined_in": "07_acs_nfip_match.in_force_predicate",
             "note": (
                 "window mode counts policy TERMS, not policies, and exists only to "
                 "reproduce pre-correction results; it must not be used for thesis "
@@ -2357,11 +2357,11 @@ def write_manifest(
             "min_policies_floor": MIN_POLICIES_PER_TRACT,
             "cross_year_rescue": (
                 "a tract is retained for year Y if it clears the policy floor in ANY "
-                "analysis year (applied in 07_ACSNFIPMatch.py)"),
+                "analysis year (applied in 07_acs_nfip_match.py)"),
             "vintage_rescue": (
                 "retired 2010-vintage tract codes receive income imputed from their "
                 "2020 successors via the Census 2020<->2010 relationship file "
-                "(applied in 07_ACSNFIPMatch.py)"),
+                "(applied in 07_acs_nfip_match.py)"),
             "per_year": df_audit[[
                 "year", "n_tracts", "n_policies", "share_policies_rr2",
                 "n_policies_not_rr2", "year_description",

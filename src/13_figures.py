@@ -213,7 +213,7 @@ os.makedirs(FIG_DIR, exist_ok=True)
 #     an analysis stage. It is where the CPI-U annual averages are read from. ---
 import core_io
 
-# --- 07_ACSNFIPMatch, by file path, for ONE DEFINITION HELPER: the in-force
+# --- 07_acs_nfip_match, by file path, for ONE DEFINITION HELPER: the in-force
 #     predicate. Two figure cells below count raw NFIP records per tract, and
 #     every such query must ask the project's single definition of "in force in
 #     year Y" rather than spell the condition out. Both cells restated the
@@ -233,13 +233,13 @@ def _load_sibling(filename: str, alias: str):
     return mod
 
 
-_MATCH = _load_sibling("07_ACSNFIPMatch.py", "_acsnfip_match_for_figures")
+_MATCH = _load_sibling("07_acs_nfip_match.py", "_acsnfip_match_for_figures")
 
 
 def _in_force_sql(year: int, alias: str = "") -> str:
     """07's in-force predicate for *year*, checked against config before use.
 
-    The condition itself is defined once, in 07_ACSNFIPMatch.in_force_predicate,
+    The condition itself is defined once, in 07_acs_nfip_match.in_force_predicate,
     and is never written out here. This wrapper only ASSERTS that what came back
     is the condition config.IN_FORCE_MODE declares: under "snapshot" it must name
     the resolved snapshot date and must not carry the annual window's year-open
@@ -260,7 +260,7 @@ def _in_force_sql(year: int, alias: str = "") -> str:
             f"in-force predicate disagrees with config.IN_FORCE_MODE = "
             f"{IN_FORCE_MODE!r}: expected it to contain {required!r} and not "
             f"{forbidden!r}.\n    predicate: {predicate}\n"
-            f"  07_ACSNFIPMatch.in_force_predicate and config have diverged; this "
+            f"  07_acs_nfip_match.in_force_predicate and config have diverged; this "
             f"run would mix two counting units.")
     return predicate
 
@@ -1709,7 +1709,7 @@ print(f"  KDE bw factor (Scott × data-std, in %-units): "
 # estimate as the headline result.
 #
 # The table became one row on 2026-07-27 when the mean-premium literature
-# comparison moved to the appendix (09d_benchmarkappendix.py). The y positions
+# comparison moved to the appendix (09d_benchmark_appendix.py). The y positions
 # are therefore derived from the table's own row order rather than a hardcoded
 # two-benchmark map, so the figure follows the table instead of assuming it.
 _bc_df = pd.read_csv(_require_sq1_primary(_SQ1_BENCH_CSV))

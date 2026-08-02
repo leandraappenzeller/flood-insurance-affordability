@@ -10,7 +10,7 @@ INPUT
   data/raw/tab20_tract20_tract10_natl.txt    Census 2020<->2010 tract relationship
                                              file (area weights); required for the
                                              VINTAGE_MODE="crosswalk" headline. Same
-                                             file 07_ACSNFIPMatch.py (crosswalk rescue)
+                                             file 07_acs_nfip_match.py (crosswalk rescue)
                                              and 09b_SQ1_robustness.py (ROB4) use.
   data/processed/fiar_tract_B19013_2023.parquet     canonical income-tercile cut points for
                                              Step I3 (09_SQ1_national.py, read through
@@ -92,7 +92,7 @@ VERIFY-FLAGS (resolved against the codebase/data on 2026-07-03; see brief §9)
   V2  CT county roll-up: Connecticut's 8 legacy counties were replaced by 9 planning
       regions in the 2020 boundary universe, so a 2010->2020 split does NOT nest
       within a stable county there. The FL/AZ analysis states are unaffected; for the
-      national run, CT county/state roll-ups carry the same caveat as 07_ACSNFIPMatch.py.
+      national run, CT county/state roll-ups carry the same caveat as 07_acs_nfip_match.py.
   V3  config.YEARS == [2023, 2024]; config.MIN_POLICIES_PER_TRACT == 10. Confirmed.
   V5  contents cap: 03_nfip_filters_applied.py Filter 7 already caps
       totalContentsInsuranceCoverage <= $100,000. CONTENTS_CAP is therefore left None
@@ -109,7 +109,7 @@ VERIFY-FLAGS (resolved against the codebase/data on 2026-07-03; see brief §9)
       deductible code — these are excluded from the deductible-mean denominators
       (matching AVG-ignores-NULL semantics), never mapped to a fabricated dollar value.
 
-LIMITATION (inherited from 07_ACSNFIPMatch.py — not fixable with this data)
+LIMITATION (inherited from 07_acs_nfip_match.py — not fixable with this data)
 ----------
   The redacted NFIP data carry no stable property identifier. Within-year renewals
   double-count; a mid-year cancellation still counts as in force. YoY differences net
@@ -153,7 +153,7 @@ import core_io
 # The neutral numerical layer: THE canonical national income-tercile cut (Step I3).
 import core_stats
 
-# --- 07_ACSNFIPMatch, by file path, for ONE DEFINITION HELPER: the in-force
+# --- 07_acs_nfip_match, by file path, for ONE DEFINITION HELPER: the in-force
 #     predicate. This script aggregates raw NFIP records itself, and every such
 #     query must ask the project's single definition of "in force in year Y"
 #     rather than spell the condition out. It read tract files built under the
@@ -164,13 +164,13 @@ import core_stats
 #     core_io.load_sibling since 2026-07-29 (it was copied into nine files). ---
 _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
 
-_MATCH = core_io.load_sibling("07_ACSNFIPMatch.py", "_acsnfip_match_for_sq2_indicators")
+_MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_acsnfip_match_for_sq2_indicators")
 
 
 def _in_force_sql(year: int, alias: str = "") -> str:
     """07's in-force predicate for *year*, checked against config before use.
 
-    The condition itself is defined once, in 07_ACSNFIPMatch.in_force_predicate,
+    The condition itself is defined once, in 07_acs_nfip_match.in_force_predicate,
     and is never written out here. This wrapper only ASSERTS that what came back
     is the condition config.IN_FORCE_MODE declares: under "snapshot" it must name
     the resolved snapshot date and must not carry the annual window's year-open
@@ -193,7 +193,7 @@ def _in_force_sql(year: int, alias: str = "") -> str:
             f"in-force predicate disagrees with config.IN_FORCE_MODE = "
             f"{IN_FORCE_MODE!r}: expected it to contain {required!r} and not "
             f"{forbidden!r}.\n    predicate: {predicate}\n"
-            f"  07_ACSNFIPMatch.in_force_predicate and config have diverged; this "
+            f"  07_acs_nfip_match.in_force_predicate and config have diverged; this "
             f"run would mix two counting units.")
     return predicate
 
@@ -335,7 +335,7 @@ ACS_ANALYSIS_FILENAME_TMPL = "acs_analysis_{year}.parquet"
 # through the affordability ratio and directly).
 INCOME_GROUPS: list[str] = ["low", "medium", "high"]
 
-# US territory state FIPS — no ACS/analysis geography; dropped like 07_ACSNFIPMatch.py.
+# US territory state FIPS — no ACS/analysis geography; dropped like 07_acs_nfip_match.py.
 TERRITORY_STATE_FIPS: set[str] = {"60", "66", "69", "72", "78"}
 
 # Type alias for the attrition log: (filter_id, description, n_removed, n_remaining)
@@ -354,7 +354,7 @@ SUM_COLS: list[str] = [
 # a mean-premium drift without a second pass over the NFIP file. It is deliberately
 # NOT in SUM_COLS: the tract panel, dyn_panel_tract.parquet and every indicator that
 # reads them stay byte-for-byte what they were. policyCost is the project's premium
-# variable throughout (07_ACSNFIPMatch's mean/median_premium, hence FIAR); measured
+# variable throughout (07_acs_nfip_match's mean/median_premium, hence FIAR); measured
 # 2026-07-31 on nfip_sfh_analysis.parquet: 0 NULL and 0 non-positive values in
 # 7,696,049 rows, so a plain SUM neither drops nor fabricates a dollar.
 PREMIUM_COL: str = "policyCost"
@@ -834,7 +834,7 @@ def aggregate_year(
     aggregate to census-tract level, emitting the extensive counts and the
     coverage/deductible SUMS that the ratio-of-sums roll-up needs.
 
-    "In force in year Y" is defined by 07_ACSNFIPMatch.in_force_predicate and by
+    "In force in year Y" is defined by 07_acs_nfip_match.in_force_predicate and by
     nothing here — a point-in-time snapshot under config.IN_FORCE_MODE =
     "snapshot", asked for through _in_force_sql() so a divergence from config
     raises instead of quietly counting a different unit. See that function in 07
@@ -3040,7 +3040,7 @@ def _harmonized_year(con: duckdb.DuckDBPyConnection, nfip_path: str, year: int,
     """Step A + territory drop + Step B crosswalk + collapse to one row per 2020 tract
     (national: all 50 states + DC, territories excluded)."""
     df = aggregate_year(con, nfip_path, year, cov_scope, CONTENTS_CAP)
-    # Territory drop (no analysis geography) — mirrors 07_ACSNFIPMatch.py.
+    # Territory drop (no analysis geography) — mirrors 07_acs_nfip_match.py.
     df = apply_filter(df, ~df["state_fips"].isin(TERRITORY_STATE_FIPS),
                       f"terr-{year}", "US territory tracts", attrition_log)
     harm, _ = crosswalk_harmonize(df, xwalk_path, XWALK_WEIGHT, vintage_mode)

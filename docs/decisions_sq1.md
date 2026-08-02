@@ -34,7 +34,7 @@ items are still open (see the end of this file).
 `--income-basis` defaults to `B19013`, so an argument-free invocation reproduces
 the analysis every downstream script reads.
 
-The basis **definition** has one home, `07_ACSNFIPMatch.INCOME_DEFINITIONS`, read
+The basis **definition** has one home, `07_acs_nfip_match.INCOME_DEFINITIONS`, read
 through `sq1_core.basis_spec()`. The basis **output tree** has one home,
 `sq1_core.basis_paths()`. Neither is restated in 09 or 09b. Adding a basis is one
 entry in each.
@@ -81,7 +81,7 @@ C1–C3, X1–X3) applied and was fixed. Two further defects were found during t
 work and fixed under this decision:
 
 * **`07` exits non-zero on a cp1252 stdout.** It prints a U+2713 in its
-  vintage-orphan diagnostic, so `python src/07_ACSNFIPMatch.py > log` died at the
+  vintage-orphan diagnostic, so `python src/07_acs_nfip_match.py > log` died at the
   encode, not on the data — after writing all its outputs. `run_sq1.py` gives
   every child a UTF-8 stdout. The print itself is unchanged.
 * **ROB4 had been producing nothing.** It matched `category == "vintage"` while
@@ -332,7 +332,7 @@ Recorded so they are not lost. **None of them was changed.**
 
 ### The six SQL sites
 
-`07_ACSNFIPMatch.in_force_predicate` is the project's single definition of "in
+`07_acs_nfip_match.in_force_predicate` is the project's single definition of "in
 force in year Y". Four scripts re-typed the **superseded annual window**
 (`policyEffectiveDate <= 'Y-12-31' AND policyTerminationDate >= 'Y-01-01'`) while
 reading tract files that `07` had built under the snapshot definition, so their

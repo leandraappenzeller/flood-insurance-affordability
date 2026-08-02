@@ -35,7 +35,7 @@ used by
   09_SQ1_national.py         primary SQ1 analysis
   09b_SQ1_robustness.py      SQ1 robustness battery
   09c_FIAR_response_link.py  FIAR x coverage-response link
-  09d_benchmarkappendix.py   supplementary appendix comparison (mean premium)
+  09d_benchmark_appendix.py   supplementary appendix comparison (mean premium)
   09e_income_basis_comparison.py  income-basis diagnostic
   tests/test_regression_counting_unit.py  (for the literature constants only)
 
@@ -57,7 +57,7 @@ can follow a call back to its definition through a file-path load, so no checker
 ever verified that a caller and this file agreed about a signature. Five copies
 of that shim also existed, one per consumer.
 
-Consumers now write `import sq1_core as core`. 07_ACSNFIPMatch.py keeps both its
+Consumers now write `import sq1_core as core`. 07_acs_nfip_match.py keeps both its
 number and the shim, and that is correct: it IS a numbered stage with a position
 in the ordering, and it is loaded by path precisely because of that number.
 
@@ -137,7 +137,7 @@ import core_stats
 #   policies and use totalInsurancePremium rather than policyCost.
 #   PROJECT ANALOG: FIAR_mean = mean_premium / median_hh_income, aggregated as
 #   the equally-weighted median across retained tracts.
-#   ROLE: APPENDIX-ONLY, consumed exclusively by 09d_benchmarkappendix.py. It is
+#   ROLE: APPENDIX-ONLY, consumed exclusively by 09d_benchmark_appendix.py. It is
 #   NOT a benchmark of the primary SQ1 analysis, does not appear in any primary
 #   table, and cannot influence the H1 verdict (see h1_overall_verdict, which
 #   takes only the CBO comparison). Nothing in this project may describe it as
@@ -433,7 +433,7 @@ WEIGHTING_INTERPRETATION: dict[str, str] = {
 # FIAR definition identifiers. Named after the CONSTRUCTION, not after a paper,
 # so the primary pipeline can refer to the mean-premium ratio without importing
 # any literature framing: FIAR_DEF_MEAN is an alias for exactly the same column,
-# provided for 09d_benchmarkappendix.py, where the literature framing is the
+# provided for 09d_benchmark_appendix.py, where the literature framing is the
 # whole point. 09 and 09b use FIAR_DEF_MEAN.
 FIAR_DEF_CBO: str = "FIAR_median"
 FIAR_DEF_MEAN: str = "FIAR_mean"
@@ -495,7 +495,7 @@ BENCHMARK_DEFINITION: dict[str, str] = {
 #
 # The BASIS DEFINITION itself — the ACS column, variable, table, universe and
 # whether the vintage rescue may interpolate B19001 brackets — is NOT defined
-# here. It is owned by 07_ACSNFIPMatch.INCOME_DEFINITIONS, which is what
+# here. It is owned by 07_acs_nfip_match.INCOME_DEFINITIONS, which is what
 # actually produces the matched files, and is read from there by basis_spec().
 # Restating it in a second file is how the two would drift apart.
 
@@ -527,7 +527,7 @@ INCOME_BASIS_CHOICES: tuple[str, ...] = tuple(_BASIS_TREE)
 
 
 class BasisSpec:
-    """What one income basis IS, read from 07_ACSNFIPMatch.INCOME_DEFINITIONS.
+    """What one income basis IS, read from 07_acs_nfip_match.INCOME_DEFINITIONS.
 
     Attributes are exactly the facts 09/09b/09e need in order to name the
     denominator honestly in a table, a manifest or a console line:
@@ -591,7 +591,7 @@ def basis_spec(basis: str, income_definitions: dict) -> BasisSpec:
     if basis not in income_definitions:
         raise ValueError(
             f"basis_spec: unknown income basis {basis!r}; "
-            f"07_ACSNFIPMatch.INCOME_DEFINITIONS defines "
+            f"07_acs_nfip_match.INCOME_DEFINITIONS defines "
             f"{sorted(income_definitions)}")
     spec = income_definitions[basis]
     required = ("acs_column", "acs_variable", "acs_table", "universe",
@@ -600,7 +600,7 @@ def basis_spec(basis: str, income_definitions: dict) -> BasisSpec:
     missing = [k for k in required if k not in spec]
     if missing:
         raise ValueError(
-            f"basis_spec: 07_ACSNFIPMatch.INCOME_DEFINITIONS[{basis!r}] is missing "
+            f"basis_spec: 07_acs_nfip_match.INCOME_DEFINITIONS[{basis!r}] is missing "
             f"field(s) {missing}; 09/09b read the basis definition from there and "
             "must not restate it.")
     return BasisSpec(basis, spec)
@@ -691,7 +691,7 @@ def assert_frame_basis(df: pd.DataFrame, expected: BasisSpec, label: str) -> Non
     if "income_basis" not in df.columns:
         raise ValueError(
             f"[{label}] frame carries no income_basis column; it was produced by a "
-            "pre-refactor 07_ACSNFIPMatch.py. Re-run 07 so the denominator of the "
+            "pre-refactor 07_acs_nfip_match.py. Re-run 07 so the denominator of the "
             "analysis sample is recorded rather than assumed.")
     found = set(df["income_basis"].dropna().unique())
     if found != {expected.income_basis_value}:
@@ -712,7 +712,7 @@ def compute_fiar_ratios(
 ) -> pd.DataFrame:
     """
     THE canonical FIAR calculation. Takes a matched tract frame (NFIP premium
-    statistics + ACS median household income, from 07_ACSNFIPMatch.py) and adds
+    statistics + ACS median household income, from 07_acs_nfip_match.py) and adds
 
         FIAR_median = median_premium / median_hh_income      (CBO analog)
         FIAR_mean   = mean_premium   / median_hh_income      (Choi analog)
@@ -1242,7 +1242,7 @@ def h1_overall_verdict(
 
     An earlier design also passed a second, mean-premium comparison in here and
     let a disagreement downgrade "supported" to "partially supported". That
-    comparison moved to the appendix (09d_benchmarkappendix.py) on 2026-07-27
+    comparison moved to the appendix (09d_benchmark_appendix.py) on 2026-07-27
     because the study it references is built differently from this project (it
     focuses on non-SFHA policies and uses a different premium field), so it
     cannot bear inferential weight. It is now supplementary and, by construction,
@@ -1415,7 +1415,7 @@ def validate_fiar_frame(df: pd.DataFrame, label: str) -> None:
         raise ValueError(
             f"[{label}] missing required column(s): {missing}. A frame without "
             "income_basis / income_vintage_rescued was produced by a pre-refactor "
-            "07_ACSNFIPMatch.py; re-run 07 and 09 rather than reconstructing the "
+            "07_acs_nfip_match.py; re-run 07 and 09 rather than reconstructing the "
             "provenance downstream.")
 
     fips = df["fips11"].astype(str)
@@ -1473,7 +1473,7 @@ def rr2_audit(df: pd.DataFrame, year: int, sample_label: str) -> dict[str, objec
     implemented in a retained sample.
 
     share_RR2 is a per-tract share of in-force policies rated under RR 2.0
-    (rateMethod == 'RatingEngine'; see 07_ACSNFIPMatch.py). The policy-weighted
+    (rateMethod == 'RatingEngine'; see 07_acs_nfip_match.py). The policy-weighted
     share is the meaningful headline: it is the share of the sample's POLICIES
     rated under RR 2.0, which is what "fully implemented" has to mean.
 

@@ -53,7 +53,7 @@ _spec.loader.exec_module(fr)
 _Y0, _Y1 = fr.OUTCOME_YEARS  # (2023, 2024) by config
 
 # In-force terms. The filter aggregate_year_outcomes uses is
-# 07_ACSNFIPMatch.in_force_predicate — under config.IN_FORCE_MODE = "snapshot", a
+# 07_acs_nfip_match.in_force_predicate — under config.IN_FORCE_MODE = "snapshot", a
 # policy is in force in year Y iff it is in force on Y-12-31: eff <= Y-12-31,
 # term > Y-12-31, and not already cancelled on that date. Each term below is one
 # annual term ending on 1 January of the following year, so it spans its own

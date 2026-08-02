@@ -75,19 +75,37 @@ sys.path.insert(0, SRC_DIR)
 import core_io                                            # noqa: E402
 
 
+# Smoke runs mirror the whole output layout under data/processed/smoke/, so they
+# write manifests too. Those are EXCLUDED from this check, for the reason the
+# check exists: it asks whether a CITABLE artefact was produced by the
+# environment now running the tests. A smoke manifest describes a wiring check
+# that is explicitly not valid for inference, and is routinely produced by
+# whichever environment happened to run the smoke — so including them reports
+# an environment "disagreement" about a file no claim rests on. Two such ghost
+# failures appeared on 2026-07-31 for exactly this reason.
+SMOKE_MARKER: str = os.path.join("data", "processed", "smoke") + os.sep
+
+
+def is_smoke_manifest(path: str) -> bool:
+    """Whether *path* sits inside a smoke mirror tree."""
+    return SMOKE_MARKER in os.path.normpath(path) + os.sep
+
+
 def _manifest_paths() -> list[str]:
-    """Every *manifest*.json under the searched trees, sorted.
+    """Every CITABLE *manifest*.json under the searched trees, sorted.
 
     Discovered rather than listed: a stage that starts writing a manifest must be
     covered by this check the moment it does, without anyone remembering to add
-    it here.
+    it here. Smoke mirrors are skipped — see SMOKE_MARKER above.
     """
     found: list[str] = []
     for root in SEARCH_DIRS:
         for dirpath, _dirnames, filenames in os.walk(root):
             for name in filenames:
                 if name.endswith(".json") and "manifest" in name.lower():
-                    found.append(os.path.join(dirpath, name))
+                    full = os.path.join(dirpath, name)
+                    if not is_smoke_manifest(full):
+                        found.append(full)
     return sorted(found)
 
 
@@ -222,3 +240,43 @@ def test_the_ignore_list_covers_environment_exactly_once() -> None:
     assert "/environment/python_version" not in VOLATILE_MANIFEST_KEYS, (
         "python_version must not be listed on its own — the whole /environment "
         "block is ignored by the regression suite and checked here.")
+
+
+# =============================================================
+# SMOKE-MIRROR EXCLUSION  (cleanup brief, Tranche E task 3)
+# =============================================================
+
+class TestSmokeManifestsAreExcluded:
+    """A smoke manifest must not be able to fail this check.
+
+    The check asks whether a CITABLE artefact came from the environment running
+    the tests. A smoke run is a wiring check, explicitly not valid for inference,
+    and is produced by whichever environment happened to run it — so a smoke
+    manifest can only ever contribute a false alarm.
+    """
+
+    def test_a_planted_smoke_manifest_is_not_discovered(self, tmp_path) -> None:
+        planted = (tmp_path / "data" / "processed" / "smoke" / "output"
+                   / "tables" / "sq2")
+        planted.mkdir(parents=True)
+        target = planted / "sq2_indicators_manifest.json"
+        target.write_text('{"environment": {"python_version": "0.0.0"}}',
+                          encoding="utf-8")
+        assert is_smoke_manifest(str(target))
+
+    def test_the_same_manifest_outside_a_smoke_tree_is_discovered(self, tmp_path) -> None:
+        """The exclusion must key on the smoke PATH, not on the filename."""
+        real = tmp_path / "output" / "tables" / "sq2"
+        real.mkdir(parents=True)
+        target = real / "sq2_indicators_manifest.json"
+        target.write_text('{"environment": {"python_version": "0.0.0"}}',
+                          encoding="utf-8")
+        assert not is_smoke_manifest(str(target))
+
+    def test_no_discovered_manifest_lives_in_a_smoke_tree(self) -> None:
+        assert not [p for p in MANIFESTS if is_smoke_manifest(p)]
+
+    def test_the_marker_is_a_path_segment_not_a_substring(self) -> None:
+        """'smoke' inside a filename must not exclude a citable manifest."""
+        assert not is_smoke_manifest(
+            os.path.join(REPO_ROOT, "output", "tables", "smoke_manifest.json"))

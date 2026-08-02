@@ -166,14 +166,16 @@ Two pure helpers that section 4 *used* are **retained**, not deleted:
 - `threshold_existence_conclusion` (11_SQ3:561–565) — covered by
   `test_significance_and_ci_helpers`. Deleting it would break the suite, which
   D-E3 does not ask for.
-- `protective_one_sided_p` (11_SQ3:568–579) — **not** covered by any test, and
-  after this commit it has **no callers left** (its four call sites 1743, 1764,
-  1791, 1837 are all inside the deleted section 4). It is nonetheless retained:
-  it is not on the brief's deletion list (Rule 2 forbids widening it), and
-  Package C's coastal/inland H3 report is the natural next consumer of exactly
-  this two-tailed verdict helper.
+- `protective_one_sided_p` (11_SQ3:568–579) — **DELETED 2026-08-02** (author
+  decision A-DEAD, cleanup brief Tranche E). It was retained here in the hope
+  that Package C's coastal/inland H3 report would adopt it. Package C did not:
+  the coastal/inland cut is DESCRIPTIVE (D-E2), so it attaches no verdict
+  machinery at all and had no use for a two-tailed verdict helper. At deletion
+  it had no callers, no test, and was superseded by the MWU design. Git history
+  is the archive; the reasoning below is kept as the record of why it survived
+  as long as it did.
 
-  *Triage: Note.* If Package C does not adopt it, it should be deleted or given
+  *Triage (superseded): Note.* If Package C does not adopt it, it should be deleted or given
   a test in a follow-up pass.
 
 ---
