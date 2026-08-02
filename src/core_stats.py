@@ -42,6 +42,9 @@ Here:
   B19001_MIDPOINTS      the ACS B19001 income-bracket midpoints
   national_income_tercile_cuts
                         the one policy-weighted national income-tercile cut
+  morans_i_block_residuals
+                        block Moran's I of a residual vector (moved here
+                        2026-07-31 by the W6 diagnostics brief; see below)
 
 TWO NAMED EXCEPTIONS TO "no domain concept", added 2026-07-29:
 
@@ -75,6 +78,24 @@ NOT here, and each for a reason:
 The rule for adding to this file: a helper belongs here when it carries no
 domain concept AND at least two stages in different question-families already
 call it. One caller is not a shared layer.
+
+WHY morans_i_block_residuals SATISFIES THAT RULE (added 2026-07-31, W6)
+-----------------------------------------------------------------------
+It lived as the private _morans_i_block in 12b_SQ4_robustness.py while SQ4 was
+its only caller, which is exactly the "one caller is not a shared layer" case.
+The W6 diagnostics brief gave the same statistic to 09c (SQ1) and to the
+threshold family (SQ2) — three stages in three question-families — so the choice
+became the familiar one between a shared layer and three copies of one formula.
+
+It carries no domain concept: it is Moran's I of an arbitrary vector under block
+co-membership weights, and knows nothing about counties, tracts, residuals or
+hypotheses beyond the names in its docstring.
+
+NOT to be confused with 10_SQ2_indicators.morans_i_county_block, which is a
+different statistic on a different object: that one takes tract-level INDICATORS
+and gets its p from a permutation test; this one takes a residual vector and uses
+the normal approximation. Neither replaces the other, and neither was merged into
+the other on the strength of a shared surname.
 
 IMPORT CONTRACT
 ---------------
@@ -265,3 +286,55 @@ def national_income_tercile_cuts(fiar_tract_path: str) -> tuple[float, float]:
         [100.0 / 3.0, 200.0 / 3.0],
     )
     return float(lo_cut), float(hi_cut)
+
+
+# =============================================================
+# BLOCK MORAN'S I  (moved from 12b_SQ4_robustness.py, 2026-07-31, W6)
+# =============================================================
+
+def morans_i_block_residuals(values, blocks):
+    """Block Moran's I of *values* under co-membership weights within *blocks*.
+
+    A geometry-free proxy for spatial autocorrelation, for a pipeline that carries
+    no tract polygons: two observations are "neighbours" iff they sit in the same
+    block (in this project, the same county), with row-standardised weights
+    w_ij = 1/(m_c - 1) for i != j in block c of size m_c.
+
+    Returns (I, E[I], z, p) with E[I] = -1/(n-1) and p from the normal
+    approximation (Cliff & Ord 1972). z'Wz uses the closed form
+    (sum_c z_c)^2 - sum_c z_c^2 per block, so the whole statistic stays O(n)
+    rather than materialising an n x n weight matrix.
+
+    Single-member blocks ("islands") have no neighbours. They still enter the
+    denominator z'z but contribute nothing to z'Wz, which mildly deflates I toward
+    zero — i.e. this proxy is CONSERVATIVE. The strict convention drops islands;
+    they are kept here so the statistic uses the full vector it was handed.
+
+    Moved verbatim from 12b_SQ4_robustness._morans_i_block on 2026-07-31 (W6),
+    when 09c and 10_SQ2_threshold became callers; the arithmetic is unchanged and
+    tests/test_sq4_robustness.py compares it against the pre-move implementation
+    bit-for-bit on a fixture.
+    """
+    import pandas as pd                                # local: see IMPORT CONTRACT
+    from scipy import stats                            # local: see IMPORT CONTRACT
+
+    values = np.asarray(values, dtype=float)
+    z = values - values.mean()
+    g = pd.DataFrame({"c": blocks, "z": z, "z2": z ** 2}).groupby("c").agg(
+        zsum=("z", "sum"), z2sum=("z2", "sum"), m=("z", "size"))
+    mult = g["m"] >= 2
+    mc = g.loc[mult, "m"].to_numpy(float)
+    cross = float(((g.loc[mult, "zsum"] ** 2 - g.loc[mult, "z2sum"]) / (mc - 1)).sum())
+    z2_tot = float((z ** 2).sum())
+    n = len(z)
+    S0 = float(mc.sum())
+    if S0 == 0 or z2_tot == 0:
+        return np.nan, np.nan, np.nan, np.nan
+    I = (n / S0) * (cross / z2_tot)
+    E = -1.0 / (n - 1)
+    S1 = 2.0 * float((mc / (mc - 1)).sum())          # symmetric block weights
+    S2 = 4.0 * S0
+    var = (n ** 2 * S1 - n * S2 + 3 * S0 ** 2) / ((n ** 2 - 1) * S0 ** 2) - E ** 2
+    zsc = (I - E) / np.sqrt(var) if var > 0 else np.nan
+    p = 2 * stats.norm.sf(abs(zsc)) if np.isfinite(zsc) else np.nan
+    return I, E, zsc, p

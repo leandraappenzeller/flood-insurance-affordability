@@ -38,6 +38,12 @@ OUTPUT
 ------
   data/processed/fiar_response_gradient.csv     per-outcome FIAR-decile curves
   data/processed/fiar_response_association.csv  rank / slope / semi-elasticity
+  data/processed/fiar_response_slope_diagnostics.csv   W6: one row per reported
+                                                slope — weighted R2, influence,
+                                                bivariate RESET, block Moran's I
+  data/processed/fiar_response_slope_residuals.parquet W6: per-observation
+                                                fitted / residual / weight /
+                                                leverage / Cook's D (figure input)
   output/tables/sq1/sq1_response_link_manifest.json   the run's provenance record
   output/logs/sq1_response_link.log                   the run transcript
 
@@ -94,6 +100,7 @@ from config import (
 import numpy as np
 import pandas as pd
 import duckdb
+from scipy import stats          # W6 slope diagnostics: the RESET F distribution
 
 import argparse
 
@@ -288,6 +295,13 @@ NFIP_ANALYSIS_FILENAME = "nfip_sfh_analysis.parquet"          # from 03_nfip_fil
 # one commit. Until then their location is documented rather than silent.
 GRADIENT_FILENAME = "fiar_response_gradient.csv"
 ASSOCIATION_FILENAME = "fiar_response_association.csv"
+# W6 (2026-07-31): slope diagnostics, one row per reported slope, and the
+# per-observation residual export the later 13_figures step reads. They sit BESIDE
+# the two CSVs above — deliberately at their CURRENT address. The boundary-rule
+# move of 09c's outputs to output/tables/ is a separate, later decision, and
+# pre-empting it here would split this stage's outputs across two directories.
+SLOPE_DIAGNOSTICS_FILENAME = "fiar_response_slope_diagnostics.csv"
+SLOPE_RESIDUALS_FILENAME = "fiar_response_slope_residuals.parquet"
 
 # =============================================================
 # PROVENANCE
@@ -415,6 +429,183 @@ def weighted_ols_slope(x: np.ndarray, y: np.ndarray, w: np.ndarray) -> float:
 # into two rank correlations differing in their tie handling. Aliased rather
 # than wrapped, exactly as policy_weighted_quantiles is above.
 spearman_rho = _core.spearman_rho
+
+
+# =============================================================
+# W6 — SLOPE DIAGNOSTICS, proportionate to a BIVARIATE weighted design
+# =============================================================
+# The battery here is deliberately smaller than 12b's. That is not laziness about
+# SQ1: the diagnostics that apply are the ones the design admits. Each slope below
+# is ONE weighted bivariate fit y = a + b*x with weights w = baseline policies, so
+#   * VIF is undefined — there is one regressor, and nothing to inflate;
+#   * the "overall F" is the square of the slope's own t, carrying no information
+#     beyond the interval 09c already reports by county-cluster bootstrap;
+#   * leverage and Cook's distance have CLOSED FORMS (below) rather than needing a
+#     hat matrix, because the design is two columns wide.
+# What DOES apply, and is therefore computed: weighted R-squared, the influence
+# summary, a bivariate RESET, and block Moran's I of the weighted residuals.
+#
+# RESET applies here for the same reason it applies to family A and not to the
+# threshold family: this model asserts LINEARITY in x, so evidence of curvature is
+# evidence against the specification. (The threshold models assert a break, so a
+# pooled-linear RESET rejecting there would be evidence FOR them — see the note at
+# the family-C hook in 10_SQ2_threshold.py.)
+#
+# Diagnostics are REPORTED. Any reaction is the author's later documented decision.
+
+def weighted_bivariate_fit(x: np.ndarray, y: np.ndarray, w: np.ndarray) -> dict:
+    """The weighted bivariate fit behind weighted_ols_slope, with its residuals.
+
+    weighted_ols_slope returns only b = cov_w(x,y)/var_w(x); every diagnostic needs
+    the fitted line as well, so the intercept is recovered here from the same two
+    weighted means. Nothing is re-estimated: b is that function's own expression, so
+    a slope printed by 09c and a residual exported here cannot describe two
+    different lines.
+
+    Returns the valid-observation mask, x/y/w restricted to it, a, b, fitted and
+    resid; or None if the fit is undefined (fewer than three valid points, or no
+    weighted variance in x — three because the influence formulas below divide by
+    n - 2).
+    """
+    valid = np.isfinite(x) & np.isfinite(y) & np.isfinite(w) & (w > 0)
+    if valid.sum() < 3:
+        return {}
+    xv, yv, wv = x[valid], y[valid], w[valid]
+    wsum = float(np.sum(wv))
+    xbar = float(np.sum(wv * xv) / wsum)
+    ybar = float(np.sum(wv * yv) / wsum)
+    var_x = float(np.sum(wv * (xv - xbar) ** 2))
+    if var_x <= 0:
+        return {}
+    b = float(np.sum(wv * (xv - xbar) * (yv - ybar)) / var_x)
+    a = ybar - b * xbar
+    fitted = a + b * xv
+    return {"valid": valid, "x": xv, "y": yv, "w": wv, "a": a, "b": b,
+            "xbar": xbar, "ybar": ybar, "var_x": var_x, "wsum": wsum,
+            "fitted": fitted, "resid": yv - fitted}
+
+
+def weighted_bivariate_influence(fit: dict) -> dict:
+    """Closed-form weighted leverage and Cook's distance for a bivariate WLS fit.
+
+    For the two-column design Z = [1, x] with weight matrix W, the hat matrix is
+    H = W^(1/2) Z (Z'WZ)^-1 Z' W^(1/2), and because Z'WZ is 2x2 its diagonal has a
+    closed form — no matrix is ever built:
+
+        h_i = w_i * [ 1/sum(w) + (x_i - xbar_w)^2 / var_w(x) ]
+
+    with xbar_w the weighted mean and var_w(x) = sum_i w_i (x_i - xbar_w)^2. The
+    identity sum_i h_i = k = 2 holds exactly and is asserted in the unit tests: the
+    first term sums to 1 and the second to var_x/var_x = 1.
+
+    Cook's distance uses the same definition as the family-A battery, with the
+    weighted residual in place of the unweighted one:
+
+        sigma^2 = sum_i w_i r_i^2 / (n - 2)
+        r*_i    = sqrt(w_i) * r_i / (sigma * sqrt(1 - h_i))        (studentised)
+        D_i     = (r*_i^2 / 2) * h_i / (1 - h_i)
+
+    so a value here and a value in 12b's r09_influence table mean the same thing.
+    """
+    w, resid, x = fit["w"], fit["resid"], fit["x"]
+    n = len(resid)
+    h = w * (1.0 / fit["wsum"] + (x - fit["xbar"]) ** 2 / fit["var_x"])
+    one_minus_h = np.clip(1.0 - h, 1e-12, None)
+    sse_w = float(np.sum(w * resid ** 2))
+    sigma2 = sse_w / max(n - 2, 1)
+    std_resid = (np.sqrt(w) * resid / (np.sqrt(sigma2) * np.sqrt(one_minus_h))
+                 if sigma2 > 0 else np.zeros_like(resid))
+    cooks = (std_resid ** 2 / 2.0) * (h / one_minus_h)
+    return {"leverage": h, "std_resid": std_resid, "cooks_d": cooks,
+            "sse_w": sse_w, "sigma2": sigma2}
+
+
+def weighted_reset(fit: dict) -> dict:
+    """Bivariate RESET: does the squared fitted value add anything, weighted?
+
+    The bivariate-appropriate form of Ramsey (1969) — ONE added regressor, yhat^2,
+    rather than family A's yhat^2 and yhat^3, because with a single x the cubic
+    term is nearly collinear with the quadratic at this n and the test loses power
+    without gaining coverage. Fitted values are rescaled by their SD first, which
+    changes no F (c*yhat squared spans the same column space) and keeps the
+    normal equations well conditioned.
+
+    Weighted F with df = (1, n - 3), comparing weighted SSE with and without the
+    term. Classical/homoskedastic, exactly as in family A; 09c's reported interval
+    is a county-cluster bootstrap and is unaffected by this screen.
+    """
+    x, y, w, fitted = fit["x"], fit["y"], fit["w"], fit["fitted"]
+    n = len(y)
+    if n <= 3:
+        return {"reset_F": float("nan"), "reset_df1": 1, "reset_df2": 0,
+                "reset_p": float("nan")}
+    sd = float(np.std(fitted))
+    f2 = (fitted / sd) ** 2 if sd > 0 else fitted ** 2
+    sw = np.sqrt(w)
+    Z0 = np.column_stack([np.ones(n), x]) * sw[:, None]
+    Z1 = np.column_stack([np.ones(n), x, f2]) * sw[:, None]
+    yw = y * sw
+    r0 = yw - Z0 @ np.linalg.lstsq(Z0, yw, rcond=None)[0]
+    r1 = yw - Z1 @ np.linalg.lstsq(Z1, yw, rcond=None)[0]
+    ssr0, ssr1 = float(r0 @ r0), float(r1 @ r1)
+    df2 = n - 3
+    if ssr1 <= 0 or df2 <= 0:
+        return {"reset_F": float("nan"), "reset_df1": 1, "reset_df2": max(df2, 0),
+                "reset_p": float("nan")}
+    F = (ssr0 - ssr1) / (ssr1 / df2)
+    return {"reset_F": float(F), "reset_df1": 1, "reset_df2": int(df2),
+            "reset_p": float(stats.f.sf(F, 1, df2))}
+
+
+def slope_diagnostics(df: pd.DataFrame, x: np.ndarray, y: np.ndarray,
+                      w: np.ndarray, county: np.ndarray,
+                      **labels) -> "tuple[dict, pd.DataFrame]":
+    """The W6 battery for ONE reported slope. Returns (summary row, per-obs frame).
+
+    *x* is passed already on the reported scale (FIAR*100 for the level slope,
+    ln FIAR for the semi-elasticity), so the diagnostics describe exactly the line
+    09c reports rather than a rescaled cousin of it.
+    """
+    fit = weighted_bivariate_fit(x, y, w)
+    if not fit:
+        return {**labels, "n": 0, "estimable": False}, pd.DataFrame()
+    inf = weighted_bivariate_influence(fit)
+    n = len(fit["resid"])
+    cty = np.asarray(county)[fit["valid"]]
+
+    sst_w = float(np.sum(fit["w"] * (fit["y"] - fit["ybar"]) ** 2))
+    r2_w = 1.0 - inf["sse_w"] / sst_w if sst_w > 0 else float("nan")
+    mI, mE, mz, mp = core_stats.morans_i_block_residuals(fit["resid"], cty)
+
+    row = {
+        **labels, "n": int(n), "estimable": True,
+        "n_counties": int(pd.unique(cty).size),
+        "slope": fit["b"], "intercept": fit["a"],
+        "r2_weighted": r2_w,
+        "leverage_max": float(inf["leverage"].max()),
+        "leverage_p99": float(np.percentile(inf["leverage"], 99)),
+        "cooks_d_max": float(inf["cooks_d"].max()),
+        "cooks_d_p99": float(np.percentile(inf["cooks_d"], 99)),
+        **weighted_reset(fit),
+        "reset_variance_estimator": ("classical weighted F (Ramsey 1969, bivariate "
+                                     "form); the reported interval is a "
+                                     "county-cluster bootstrap"),
+        "moran_I": mI, "moran_E": mE, "moran_z": mz, "moran_p": mp,
+        "normality_note": ("not tested: the reported interval is a county-cluster "
+                           "bootstrap, so normality is not an inference "
+                           "assumption; the residual export is an outlier screen"),
+        "vif_note": "undefined: one regressor (bivariate design by construction)",
+    }
+    per_obs = pd.DataFrame({
+        **{k: v for k, v in labels.items()},
+        "fips11": df["fips11"].to_numpy()[fit["valid"]] if "fips11" in df else np.nan,
+        "county5": cty,
+        "x": fit["x"], "y": fit["y"], "weight": fit["w"],
+        "fitted": fit["fitted"], "resid": fit["resid"],
+        "std_resid": inf["std_resid"], "leverage": inf["leverage"],
+        "cooks_d": inf["cooks_d"],
+    })
+    return row, per_obs
 
 
 def spearman_permutation_pvalue(
@@ -768,6 +959,49 @@ def compute_association(
     }
 
 
+def _slope_diagnostics_for_association(
+    df: pd.DataFrame, fiar_col: str, y_col: str, scope: str,
+    fiar_definition: str, sample: str,
+) -> "tuple[list[dict], list[pd.DataFrame]]":
+    """W6: diagnose BOTH slopes compute_association reports on this sample.
+
+    The two are separate fits on separate x scales and are diagnosed separately:
+
+      slope_per_pp_fiar             x = FIAR * 100      (all tracts on the sample)
+      semi_elasticity_per_doubling  x = ln(FIAR)        (FIAR > 0 only, as in
+                                                         compute_association)
+
+    The ln variant restricts to FIAR > 0 exactly as _semi_elasticity does, so its
+    n can be smaller than the level variant's; the row reports its own n rather
+    than inheriting the sample's.
+    """
+    y = df[y_col].to_numpy(dtype=float)
+    w = df["n_policies"].to_numpy(dtype=float)
+    fiar = df[fiar_col].to_numpy(dtype=float)
+    county = df["county5"].to_numpy()
+    base = {"outcome": y_col, "scope": scope, "fiar_definition": fiar_definition,
+            "sample": sample}
+
+    rows, obs = [], []
+    row, per_obs = slope_diagnostics(
+        df, fiar * 100.0, y, w, county,
+        **base, slope_variant="level", x_definition="FIAR * 100 (percentage points)")
+    rows.append(row)
+    if len(per_obs):
+        obs.append(per_obs)
+
+    pos = fiar > 0
+    if pos.sum() >= 3:
+        row, per_obs = slope_diagnostics(
+            df[pos], np.log(fiar[pos]), y[pos], w[pos], county[pos],
+            **base, slope_variant="log",
+            x_definition="ln(FIAR); semi-elasticity is this slope * ln 2")
+        rows.append(row)
+        if len(per_obs):
+            obs.append(per_obs)
+    return rows, obs
+
+
 def _samples_for_outcome(df_scope: pd.DataFrame, outcome: str) -> "list[tuple[str, pd.DataFrame]]":
     """
     Which association sample(s) an outcome is reported on. CER (the extensive-count
@@ -814,6 +1048,8 @@ def run_dose_response(proc_dir: str, verbose: bool = True) -> None:
 
     all_gradient_rows: list[pd.DataFrame] = []
     all_assoc_rows: list[dict] = []
+    all_diag_rows: list[dict] = []            # W6 slope diagnostics, one row/slope
+    all_diag_obs: list[pd.DataFrame] = []     # W6 per-observation residual export
 
     for fiar_definition in FIAR_DEFINITIONS:
         fiar_col = FIAR_DEFINITION_COL[fiar_definition]
@@ -846,6 +1082,13 @@ def run_dose_response(proc_dir: str, verbose: bool = True) -> None:
                         continue
                     assoc = compute_association(dfs, fiar_col, outcome, scope, fiar_definition, sample)
                     all_assoc_rows.append(assoc)
+                    # --- W6: the same two slopes, diagnosed (no re-estimation:
+                    #     weighted_bivariate_fit reproduces weighted_ols_slope's
+                    #     own expression, and the x here is the reported scale).
+                    d_rows, d_obs = _slope_diagnostics_for_association(
+                        dfs, fiar_col, outcome, scope, fiar_definition, sample)
+                    all_diag_rows.extend(d_rows)
+                    all_diag_obs.extend(d_obs)
                     sig = "**" if (np.isfinite(assoc["rho_perm_p"]) and assoc["rho_perm_p"] < 0.05) else \
                           ("*" if (np.isfinite(assoc["rho_perm_p"]) and assoc["rho_perm_p"] < 0.10) else "")
                     say(f"    [{sample:<22}] rho={assoc['spearman_rho']:+.3f} "
@@ -861,6 +1104,30 @@ def run_dose_response(proc_dir: str, verbose: bool = True) -> None:
     df_assoc.to_csv(os.path.join(proc_dir, ASSOCIATION_FILENAME), index=False)
     say(f"\n  Wrote {GRADIENT_FILENAME} ({len(df_gradient)} rows) and "
         f"{ASSOCIATION_FILENAME} ({len(df_assoc)} rows).")
+
+    # ---- W6 slope diagnostics (NEW files; the two CSVs above are untouched) ----
+    # The later 13_figures step draws the QQ / TA / scale-location panels for this
+    # family from the parquet; NO figure is produced in this stage.
+    df_diag = pd.DataFrame(all_diag_rows)
+    df_diag_obs = (pd.concat(all_diag_obs, ignore_index=True) if all_diag_obs
+                   else pd.DataFrame())
+    df_diag.to_csv(os.path.join(proc_dir, SLOPE_DIAGNOSTICS_FILENAME), index=False)
+    df_diag_obs.to_parquet(os.path.join(proc_dir, SLOPE_RESIDUALS_FILENAME),
+                           index=False)
+    say(f"  Wrote {SLOPE_DIAGNOSTICS_FILENAME} ({len(df_diag)} slopes) and "
+        f"{SLOPE_RESIDUALS_FILENAME} ({len(df_diag_obs):,} rows).")
+    if len(df_diag):
+        say("\n  W6 slope diagnostics (bivariate weighted; RESET applies, VIF does not):")
+        say(f"    {'outcome':<6}{'sample':<24}{'variant':<8}{'n':>8}{'R2_w':>9}"
+            f"{'RESET p':>11}{'Moran p':>11}{'maxCook':>10}")
+        for _, r in df_diag.iterrows():
+            if not r.get("estimable", False):
+                continue
+            say(f"    {r['outcome']:<6}{r['sample']:<24}{r['slope_variant']:<8}"
+                f"{int(r['n']):>8,}{r['r2_weighted']:>9.4f}{r['reset_p']:>11.1e}"
+                f"{r['moran_p']:>11.1e}{r['cooks_d_max']:>10.4f}")
+        say("    normality is not tested — the reported intervals are county-cluster")
+        say("    bootstraps; the residual export is an outlier screen for 13_figures.")
 
     # ---- SQ1 dose-response summary ----
     say(f"\n{'=' * 78}")

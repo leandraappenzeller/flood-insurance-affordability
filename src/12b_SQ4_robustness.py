@@ -101,6 +101,8 @@ from scipy import stats
 
 # The neutral provenance layer — files, hashes, git, console; nothing about SQ1.
 import core_io
+# The neutral numerical layer — block Moran's I lives here since the W6 move.
+import core_stats
 
 # ---------------------------------------------------------------------------
 # Import the primary module (module name starts with a digit -> importlib)
@@ -279,36 +281,13 @@ def _vif(X, names, targets):
     return out
 
 
-def _morans_i_block(resid: np.ndarray, county: np.ndarray):
-    """Within-county (block) Moran's I of the residuals — a geometry-free proxy for
-    spatial autocorrelation (the pipeline carries no tract polygons).  Weights are
-    row-standardised co-membership: w_ij = 1/(m_c - 1) for tracts i != j in county c.
-    Returns (I, E[I], z, p) under the normality assumption.  z'Wz uses the closed form
-    (sum_c z_c)^2 - sum_c z_c^2 per county so it stays O(n).
-
-    Note: single-tract counties ("islands") have no neighbours; they still enter the
-    denominator z'z but contribute nothing to z'Wz, which mildly deflates I toward 0
-    (i.e. this proxy is conservative).  The strict convention would drop islands; here
-    they are kept so the statistic uses the full residual vector."""
-    z = resid - resid.mean()
-    g = pd.DataFrame({"c": county, "z": z, "z2": z ** 2}).groupby("c").agg(
-        zsum=("z", "sum"), z2sum=("z2", "sum"), m=("z", "size"))
-    mult = g["m"] >= 2
-    mc = g.loc[mult, "m"].to_numpy(float)
-    cross = float(((g.loc[mult, "zsum"] ** 2 - g.loc[mult, "z2sum"]) / (mc - 1)).sum())
-    z2_tot = float((z ** 2).sum())
-    n = len(z)
-    S0 = float(mc.sum())
-    if S0 == 0 or z2_tot == 0:
-        return np.nan, np.nan, np.nan, np.nan
-    I = (n / S0) * (cross / z2_tot)
-    E = -1.0 / (n - 1)
-    S1 = 2.0 * float((mc / (mc - 1)).sum())          # symmetric block weights
-    S2 = 4.0 * S0
-    var = (n ** 2 * S1 - n * S2 + 3 * S0 ** 2) / ((n ** 2 - 1) * S0 ** 2) - E ** 2
-    zsc = (I - E) / np.sqrt(var) if var > 0 else np.nan
-    p = 2 * stats.norm.sf(abs(zsc)) if np.isfinite(zsc) else np.nan
-    return I, E, zsc, p
+# Block Moran's I MOVED to core_stats on 2026-07-31 (W6 task 2): 09c and the
+# threshold family became callers, so three question-families now need the same
+# statistic and the alternative was three copies of one formula. The alias keeps
+# every call site in this file spelled as before, and the arithmetic is unchanged
+# — tests/test_sq4_robustness.py compares it against the pre-move implementation
+# bit-for-bit rather than taking "moved verbatim" on trust.
+_morans_i_block = core_stats.morans_i_block_residuals
 
 
 # ===========================================================================
