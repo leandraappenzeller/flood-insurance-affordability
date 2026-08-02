@@ -63,11 +63,33 @@ Please make sure to run 00_nfip_data_load.py before this script.
 import re
 import sys
 import os
+import time
+import argparse
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import NFIP_PATH, YEARS
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+
+# The neutral provenance layer - files, hashes, git, console.
+import core_io
 
 import duckdb
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# =============================================================
+# PROVENANCE
+# =============================================================
+# NO MANIFEST, deliberately. This stage writes no artefact (see the ROLE
+# header above): a manifest whose outputs list is empty would record that
+# nothing was produced, which the absence of a manifest already says. What
+# it does get is the two guards that mean something here - a clean tree, so
+# the measurements quoted in the filter justifications correspond to a
+# commit, and a fixed-path log, so the last run's evidence is findable.
+LOG_PATH: str = os.path.join("output", "logs", "nfip_explore.log")
+
+# Set from the CLI in __main__; read by main().
+ALLOW_DIRTY: bool = False
 
 # =============================================================
 # CONSTANTS
@@ -434,8 +456,13 @@ def run_checks(con: duckdb.DuckDBPyConnection, nfip_path: str) -> None:
     print("\nAll non-loaded variables checked.")
 
 
-def main() -> None:
+def main(allow_dirty: bool = False) -> None:
     """Entry point: set up DuckDB connection and run all exploratory checks."""
+    # Clean-tree guard only: this stage reads the raw extract, which is
+    # derived from nothing in the repository, so there is no upstream
+    # artefact that could supersede it and nothing for a staleness check.
+    core_io.require_clean_working_tree(BASE_DIR, allow_dirty,
+                                       "01_nfip_explore.py")
     con = duckdb.connect()
     con.execute("SET memory_limit='3GB'")
     con.execute("SET threads=2")
@@ -444,4 +471,19 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    _parser = argparse.ArgumentParser(
+        description="Exploratory checks on non-analytical NFIP variables (stage 01).")
+    _parser.add_argument("--allow-dirty", action="store_true",
+                         help="run even though the git working tree is dirty. The "
+                              "measurements printed by such a run correspond to no "
+                              "commit and must not be cited as reproducible from one.")
+    _args = _parser.parse_args()
+    ALLOW_DIRTY = _args.allow_dirty
+    _tee = core_io.Tee(sys.stdout, os.path.join(BASE_DIR, LOG_PATH))
+    _orig = sys.stdout
+    sys.stdout = _tee                                    # type: ignore[assignment]
+    try:
+        main(allow_dirty=_args.allow_dirty)
+    finally:
+        sys.stdout = _orig
+        _tee.close()

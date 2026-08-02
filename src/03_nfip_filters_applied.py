@@ -48,12 +48,41 @@ Filter history:
 # =============================================================
 import sys
 import os
+import time
+import argparse
 from typing import List, Tuple
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import NFIP_PATH, PROCESSED_DATA_DIR, YEARS
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+
+# The neutral provenance layer - files, hashes, git, console.
+import core_io
 
 import duckdb
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# =============================================================
+# PROVENANCE
+# =============================================================
+ANALYSIS_NAME: str = ("NFIP analysis sample: quality and exploratory filters applied")
+LOG_PATH: str = os.path.join("output", "logs", "nfip_filters_applied.log")
+OUT_MANIFEST: str = os.path.join("output", "tables", "provenance",
+                                 "nfip_filters_applied_manifest.json")
+
+# Set from the CLI in __main__; read by main().
+ALLOW_DIRTY: bool = False
+FORCE_STALE: bool = False
+
+
+def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
+    """The pre-filtered extract, plus the raw file some checks re-read."""
+    proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
+    return [core_io.StageInput(
+        path=os.path.join(proc, "nfip_sfh_primary.parquet"),
+        produced_by="00_nfip_data_load.py",
+        depends_on=(NFIP_PATH,))]
 import pandas as pd
 
 # =============================================================
@@ -412,8 +441,18 @@ def print_attrition_report(
     print(f"{'=' * w}")
 
 
-def main() -> None:
+def main(allow_dirty: bool = False, force: bool = False) -> None:
     """Entry point: load, filter, report, and save the analysis-ready dataset."""
+    # Artefacts that correspond to no commit cannot support a
+    # reproducibility claim; an input superseded by something it was
+    # derived from produces numbers about a sample that no longer
+    # exists. Both checked before any work.
+    _started = time.time()
+    _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    _git = core_io.require_clean_working_tree(_base, allow_dirty, "03_nfip_filters_applied.py")
+    _inputs = stage_inputs(_base)
+    _declared = core_io.validate_inputs(_inputs, _base)
+    _stale = core_io.assert_inputs_not_stale(_inputs, _base, force, "03_nfip_filters_applied.py")
     base_dir      = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     filtered_path = os.path.join(base_dir, PROCESSED_DATA_DIR, "nfip_sfh_primary.parquet")
     output_path   = os.path.join(base_dir, PROCESSED_DATA_DIR, "nfip_sfh_analysis.parquet")
@@ -440,6 +479,48 @@ def main() -> None:
     df.to_parquet(output_path, index=False)
     print(f"Saved {len(df):,} records to nfip_sfh_analysis.parquet.")
 
+    # The provenance record. The printed report above says what happened,
+    # for a human; it carries no digest, no git state and no environment,
+    # so it cannot tie an artefact to a commit. This is the record that can.
+    _manifest = core_io.stage_manifest(
+        analysis=ANALYSIS_NAME,
+        script="03_nfip_filters_applied.py",
+        base_dir=_base,
+        input_paths=[i.path for i in _inputs if os.path.exists(i.path)],
+        outputs=[core_io.project_relative(output_path, _base)],
+        runtime_seconds=time.time() - _started,
+        git=_git,
+        seed=None,          # this stage draws no randomness
+        stale_inputs=_stale,
+        extra={
+            "role": "analysis-sample construction (stage 03)",
+            "declared_inputs": _declared,
+            "config": {"years": list(YEARS)},
+        },
+    )
+    _manifest_rel = core_io.write_manifest(
+        os.path.join(_base, OUT_MANIFEST), _manifest, _base)
+    print(f"  {'provenance manifest':<44} {_manifest_rel}")
+
 
 if __name__ == "__main__":
-    main()
+    _parser = argparse.ArgumentParser(
+        description="Apply the NFIP quality and exploratory filters (stage 03).")
+    _parser.add_argument("--allow-dirty", action="store_true",
+                         help="run even though the git working tree is dirty. Outputs "
+                              "from such a run correspond to no commit and must not be "
+                              "cited as reproducible from one.")
+    _parser.add_argument("--force", action="store_true",
+                         help="run even though a declared input is older than something "
+                              "it was derived from. The manifest records which.")
+    _args = _parser.parse_args()
+    ALLOW_DIRTY = _args.allow_dirty
+    FORCE_STALE = _args.force
+    _tee = core_io.Tee(sys.stdout, os.path.join(BASE_DIR, LOG_PATH))
+    _orig = sys.stdout
+    sys.stdout = _tee                                    # type: ignore[assignment]
+    try:
+        main(allow_dirty=_args.allow_dirty, force=_args.force)
+    finally:
+        sys.stdout = _orig
+        _tee.close()

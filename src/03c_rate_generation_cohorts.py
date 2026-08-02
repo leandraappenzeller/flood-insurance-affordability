@@ -66,12 +66,18 @@ RUN
 """
 
 import os
+import time
+import argparse
 import sys
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from config import YEARS, PROCESSED_DATA_DIR
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+
+# The neutral provenance layer - files, hashes, git, console.
+import core_io
 
 import duckdb
 import pandas as pd
@@ -81,6 +87,28 @@ import pandas as pd
 # =============================================================
 NFIP_FILENAME = "nfip_sfh_analysis.parquet"
 OUT_DIR = os.path.join("output", "tables", "diagnostics")
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# =============================================================
+# PROVENANCE
+# =============================================================
+ANALYSIS_NAME: str = ("rate-generation cohorts: RR2.0 phase-in composition")
+LOG_PATH: str = os.path.join("output", "logs", "rate_generation_cohorts.log")
+OUT_MANIFEST: str = os.path.join("output", "tables", "provenance",
+                                 "rate_generation_cohorts_manifest.json")
+
+# Set from the CLI in __main__; read by main().
+ALLOW_DIRTY: bool = False
+FORCE_STALE: bool = False
+
+
+def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
+    """The analysis extract the cohort series is built from."""
+    proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
+    return [core_io.StageInput(
+        path=os.path.join(proc, NFIP_FILENAME),
+        produced_by="03_nfip_filters_applied.py")]
 
 # First cohort reported. RR 2.0 applied to renewals from 1 April 2022 and
 # 03_nfip_filters_applied.py Filter 1 removes effective dates before 2022, so a
@@ -254,7 +282,17 @@ def report(df_cohorts: pd.DataFrame, df_comp: pd.DataFrame) -> None:
 # MAIN
 # =============================================================
 
-def main() -> None:
+def main(allow_dirty: bool = False, force: bool = False) -> None:
+    # Artefacts that correspond to no commit cannot support a
+    # reproducibility claim; an input superseded by something it was
+    # derived from produces numbers about a sample that no longer
+    # exists. Both checked before any work.
+    _started = time.time()
+    _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    _git = core_io.require_clean_working_tree(_base, allow_dirty, "03c_rate_generation_cohorts.py")
+    _inputs = stage_inputs(_base)
+    _declared = core_io.validate_inputs(_inputs, _base)
+    _stale = core_io.assert_inputs_not_stale(_inputs, _base, force, "03c_rate_generation_cohorts.py")
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     nfip_path = os.path.join(base_dir, PROCESSED_DATA_DIR, NFIP_FILENAME)
     if not os.path.exists(nfip_path):
@@ -286,6 +324,49 @@ def main() -> None:
     for name in outputs:
         print(f"  {OUT_DIR.replace(os.sep, '/')}/{name}")
 
+    # The provenance record. The printed report above says what happened,
+    # for a human; it carries no digest, no git state and no environment,
+    # so it cannot tie an artefact to a commit. This is the record that can.
+    _manifest = core_io.stage_manifest(
+        analysis=ANALYSIS_NAME,
+        script="03c_rate_generation_cohorts.py",
+        base_dir=_base,
+        input_paths=[i.path for i in _inputs if os.path.exists(i.path)],
+        outputs=[core_io.project_relative(os.path.join(out_dir, name), _base)
+                 for name in outputs],
+        runtime_seconds=time.time() - _started,
+        git=_git,
+        seed=None,          # this stage draws no randomness
+        stale_inputs=_stale,
+        extra={
+            "role": "rate-generation cohort diagnostic (stage 03c)",
+            "declared_inputs": _declared,
+            "config": {"years": list(YEARS)},
+        },
+    )
+    _manifest_rel = core_io.write_manifest(
+        os.path.join(_base, OUT_MANIFEST), _manifest, _base)
+    print(f"  {'provenance manifest':<44} {_manifest_rel}")
+
 
 if __name__ == "__main__":
-    main()
+    _parser = argparse.ArgumentParser(
+        description="Rate-generation cohort series (stage 03c).")
+    _parser.add_argument("--allow-dirty", action="store_true",
+                         help="run even though the git working tree is dirty. Outputs "
+                              "from such a run correspond to no commit and must not be "
+                              "cited as reproducible from one.")
+    _parser.add_argument("--force", action="store_true",
+                         help="run even though a declared input is older than something "
+                              "it was derived from. The manifest records which.")
+    _args = _parser.parse_args()
+    ALLOW_DIRTY = _args.allow_dirty
+    FORCE_STALE = _args.force
+    _tee = core_io.Tee(sys.stdout, os.path.join(BASE_DIR, LOG_PATH))
+    _orig = sys.stdout
+    sys.stdout = _tee                                    # type: ignore[assignment]
+    try:
+        main(allow_dirty=_args.allow_dirty, force=_args.force)
+    finally:
+        sys.stdout = _orig
+        _tee.close()

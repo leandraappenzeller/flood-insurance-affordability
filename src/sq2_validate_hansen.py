@@ -394,7 +394,13 @@ def run(mode: str) -> tuple[pd.DataFrame, dict[str, Any]]:
         "config": {"mode": mode, "n_boot": n_boot, "spec": SPEC, "seeds": list(SEEDS),
                    "test_trim": TEST_TRIM, "estimation_trim": EST_TRIM,
                    "min_regime_frac": _min_regime_frac(n, d["X"].shape[1])},
+        # Both inputs are hashed, not just the raw file. The reference CSV
+        # carries the published targets this replication is validated
+        # against, so a silent edit to it would move the pass/fail line
+        # while the manifest still claimed the same run.
         "inputs": {"reference_csv": REF_CSV.replace(os.sep, "/"),
+                   "reference_csv_sha256": core_io.sha256_file(
+                       os.path.join(BASE_DIR, REF_CSV)),
                    "raw": RAW_PATH.replace(os.sep, "/"),
                    "raw_sha256": core_io.sha256_file(os.path.join(BASE_DIR, RAW_PATH))},
         "git": core_io.git_state(BASE_DIR),

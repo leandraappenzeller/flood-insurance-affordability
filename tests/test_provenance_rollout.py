@@ -1,0 +1,274 @@
+"""
+tests/test_provenance_rollout.py — the SQ1 provenance standard on stages 00–08
+==============================================================================
+Stages 00–08 carried no provenance at all until 2026-08-02: no manifest, no
+clean-tree guard, no staleness guard, no fixed-path log. This module checks the
+rollout at the level it can be checked without running the pipeline — the
+declarations each stage makes, and the guard machinery behaving on FIXTURES.
+
+WHAT IS AND IS NOT ASSERTED HERE. The real manifests materialise at the author's
+next full pipeline run; nothing here runs a stage. What is asserted is that each
+stage DECLARES the right shape (inputs, manifest path, log path, CLI escapes),
+and that the three guards behave correctly on planted fixtures.
+
+Three stages deliberately have NO manifest — 01, 02 and 05 write no artefact —
+and that absence is asserted rather than left to be noticed.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import os
+import subprocess
+import sys
+
+import pytest
+
+_TESTS = os.path.dirname(os.path.abspath(__file__))
+_REPO = os.path.dirname(_TESTS)
+_SRC = os.path.join(_REPO, "src")
+if _SRC not in sys.path:
+    sys.path.insert(0, _SRC)
+
+import core_io  # noqa: E402 — path set above
+
+
+def _load(filename: str, alias: str):
+    spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC, filename))
+    assert spec is not None and spec.loader is not None
+    m = importlib.util.module_from_spec(spec)
+    sys.modules[alias] = m
+    spec.loader.exec_module(m)
+    return m
+
+
+# (filename, has_manifest). 01/02/05 are console-only: they write no artefact,
+# so a manifest would carry an empty outputs list and record nothing.
+STAGES: tuple[tuple[str, bool], ...] = (
+    ("00_nfip_data_load.py", True),
+    ("01_nfip_explore.py", False),
+    ("02_nfip_quality_check.py", False),
+    ("03_nfip_filters_applied.py", True),
+    ("03b_counting_unit_diagnostic.py", True),
+    ("03c_rate_generation_cohorts.py", True),
+    ("04_acs_data_load.py", True),
+    ("05_acs_quality_check.py", False),
+    ("06_acs_filters_applied.py", True),
+    ("07_acs_nfip_match.py", True),
+    ("08_NRI.py", True),
+)
+WITH_MANIFEST = tuple(f for f, has in STAGES if has)
+WITHOUT_MANIFEST = tuple(f for f, has in STAGES if not has)
+ALL_STAGES = tuple(f for f, _ in STAGES)
+
+
+# =============================================================
+# DECLARATIONS
+# =============================================================
+
+class TestEveryStageDeclaresTheStandard:
+
+    @pytest.mark.parametrize("filename", ALL_STAGES)
+    def test_stage_has_a_fixed_path_log_under_output_logs(self, filename) -> None:
+        m = _load(filename, f"prov_{filename}")
+        assert hasattr(m, "LOG_PATH"), f"{filename} has no LOG_PATH"
+        assert m.LOG_PATH.startswith(os.path.join("output", "logs")), m.LOG_PATH
+        assert m.LOG_PATH.endswith(".log")
+
+    @pytest.mark.parametrize("filename", ALL_STAGES)
+    def test_stage_exposes_an_allow_dirty_escape(self, filename) -> None:
+        """The guard must be overridable, and the override must be explicit."""
+        m = _load(filename, f"prov_{filename}")
+        assert hasattr(m, "ALLOW_DIRTY")
+        src = open(os.path.join(_SRC, filename), encoding="utf-8").read()
+        assert "--allow-dirty" in src, f"{filename} offers no --allow-dirty"
+        assert "require_clean_working_tree" in src
+
+    @pytest.mark.parametrize("filename", WITH_MANIFEST)
+    def test_manifest_writing_stages_declare_a_manifest_path(self, filename) -> None:
+        m = _load(filename, f"prov_{filename}")
+        assert hasattr(m, "OUT_MANIFEST"), f"{filename} has no OUT_MANIFEST"
+        assert m.OUT_MANIFEST.endswith(".json")
+        assert m.OUT_MANIFEST.startswith(os.path.join("output", "tables"))
+
+    @pytest.mark.parametrize("filename", WITH_MANIFEST)
+    def test_manifest_writing_stages_name_their_analysis(self, filename) -> None:
+        m = _load(filename, f"prov_{filename}")
+        assert hasattr(m, "ANALYSIS_NAME") and len(m.ANALYSIS_NAME) > 20
+
+    @pytest.mark.parametrize("filename", WITHOUT_MANIFEST)
+    def test_console_only_stages_declare_no_manifest(self, filename) -> None:
+        """01/02/05 write no artefact. The absence is the decision, so it is
+        asserted here rather than left to be discovered."""
+        m = _load(filename, f"prov_{filename}")
+        assert not hasattr(m, "OUT_MANIFEST"), (
+            f"{filename} writes no artefact; a manifest would record an empty "
+            f"outputs list")
+
+    @pytest.mark.parametrize("filename", WITHOUT_MANIFEST)
+    def test_console_only_stages_say_so_in_their_header(self, filename) -> None:
+        src = open(os.path.join(_SRC, filename), encoding="utf-8").read()
+        assert "no file output" in src.lower()
+
+    @pytest.mark.parametrize(
+        "filename",
+        [f for f in ALL_STAGES if f not in ("01_nfip_explore.py", "04_acs_data_load.py")])
+    def test_stages_declare_their_inputs(self, filename) -> None:
+        """Every stage that reads a repository artefact declares it.
+
+        01 reads only the raw extract and 04 downloads from an API, so neither
+        has a repository input whose digest or age means anything.
+        """
+        m = _load(filename, f"prov_{filename}")
+        inputs = m.stage_inputs(_REPO)
+        assert inputs, f"{filename} declares no inputs"
+        for i in inputs:
+            assert isinstance(i, core_io.StageInput)
+            assert i.produced_by, f"{filename}: an input names no producer"
+
+    def test_the_download_stage_declares_no_file_inputs(self) -> None:
+        """04 takes an API endpoint and a key — neither is a hashable file."""
+        m = _load("04_acs_data_load.py", "prov_04_inputs")
+        assert m.stage_inputs(_REPO) == []
+
+
+# =============================================================
+# THE GUARDS, ON FIXTURES
+# =============================================================
+
+def _git(repo, *args):
+    return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True)
+
+
+@pytest.fixture
+def fixture_repo(tmp_path):
+    """A throwaway git repo with one committed file."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "config", "user.email", "t@example.com")
+    _git(repo, "config", "user.name", "t")
+    (repo / "tracked.txt").write_text("one\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "initial")
+    return str(repo)
+
+
+class TestCleanTreeGuard:
+
+    def test_passes_on_a_clean_tree(self, fixture_repo) -> None:
+        state = core_io.require_clean_working_tree(fixture_repo, False, "t.py")
+        assert state["working_tree_dirty"] is False
+
+    def test_refuses_on_a_dirty_tree(self, fixture_repo) -> None:
+        with open(os.path.join(fixture_repo, "tracked.txt"), "a",
+                  encoding="utf-8") as fh:
+            fh.write("two\n")
+        # RuntimeError, not SystemExit: the guard raises so a caller that
+        # imports the stage sees a real exception rather than a process exit.
+        with pytest.raises(RuntimeError, match="working tree is dirty"):
+            core_io.require_clean_working_tree(fixture_repo, False, "t.py")
+
+    def test_allow_dirty_lets_it_through_and_records_the_fact(self, fixture_repo) -> None:
+        """The escape must not hide that it was used — the manifest has to say so."""
+        with open(os.path.join(fixture_repo, "tracked.txt"), "a",
+                  encoding="utf-8") as fh:
+            fh.write("two\n")
+        state = core_io.require_clean_working_tree(fixture_repo, True, "t.py")
+        assert state["working_tree_dirty"] is True
+        assert state["allow_dirty_flag"] is True
+
+
+class TestStalenessGuard:
+
+    def _pair(self, tmp_path):
+        dep = tmp_path / "upstream.parquet"
+        out = tmp_path / "derived.parquet"
+        dep.write_text("dep", encoding="utf-8")
+        out.write_text("out", encoding="utf-8")
+        return dep, out
+
+    def test_silent_when_the_derived_file_is_newer(self, tmp_path) -> None:
+        dep, out = self._pair(tmp_path)
+        os.utime(dep, (1_000, 1_000))
+        os.utime(out, (2_000, 2_000))
+        stale = core_io.assert_inputs_not_stale(
+            [core_io.StageInput(path=str(out), produced_by="x.py",
+                                depends_on=(str(dep),))],
+            str(tmp_path), False, "t.py")
+        assert stale == []
+
+    def test_fires_when_a_dependency_is_newer(self, tmp_path) -> None:
+        """The failure mode this exists for: the file parses, the columns are
+        right, and the numbers describe a sample that no longer exists."""
+        dep, out = self._pair(tmp_path)
+        os.utime(out, (1_000, 1_000))
+        os.utime(dep, (2_000, 2_000))
+        with pytest.raises(RuntimeError, match="superseded input"):
+            core_io.assert_inputs_not_stale(
+                [core_io.StageInput(path=str(out), produced_by="x.py",
+                                    depends_on=(str(dep),))],
+                str(tmp_path), False, "t.py")
+
+    def test_force_records_the_override_instead_of_hiding_it(self, tmp_path) -> None:
+        dep, out = self._pair(tmp_path)
+        os.utime(out, (1_000, 1_000))
+        os.utime(dep, (2_000, 2_000))
+        stale = core_io.assert_inputs_not_stale(
+            [core_io.StageInput(path=str(out), produced_by="x.py",
+                                depends_on=(str(dep),))],
+            str(tmp_path), True, "t.py")
+        assert len(stale) == 1
+
+
+class TestManifestWriter:
+    """The manifest must carry every key the provenance chain depends on."""
+
+    def _manifest(self, tmp_path):
+        src = tmp_path / "in.csv"
+        src.write_text("a,b\n1,2\n", encoding="utf-8")
+        return core_io.stage_manifest(
+            analysis="a test analysis, long enough to be a name",
+            script="t.py", base_dir=str(tmp_path),
+            input_paths=[str(src)], outputs=["out/x.csv"],
+            runtime_seconds=1.5, git={"commit": "abc"}, seed=None)
+
+    def test_carries_the_required_keys(self, tmp_path) -> None:
+        m = self._manifest(tmp_path)
+        for key in ("analysis", "script", "executed_utc", "runtime_seconds",
+                    "environment", "git", "inputs", "outputs", "seed",
+                    "warnings", "stale_inputs_overridden"):
+            assert key in m, key
+
+    def test_hashes_every_input(self, tmp_path) -> None:
+        m = self._manifest(tmp_path)
+        assert len(m["inputs"]) == 1
+        assert len(m["inputs"][0]["sha256"]) == 64
+
+    def test_records_the_environment_it_ran_in(self, tmp_path) -> None:
+        m = self._manifest(tmp_path)
+        assert m["environment"]["python_version"]
+        assert "packages" in m["environment"]
+
+    def test_a_null_seed_is_explicit_not_missing(self, tmp_path) -> None:
+        """'this stage is deterministic' and 'nobody wrote the seed down' must
+        not look the same in the file."""
+        m = self._manifest(tmp_path)
+        assert "seed" in m and m["seed"] is None
+
+
+class TestTheTwoManifestFixes:
+    """Tranche C task 3."""
+
+    def test_hansen_validator_hashes_its_reference_csv(self) -> None:
+        src = open(os.path.join(_SRC, "sq2_validate_hansen.py"),
+                   encoding="utf-8").read()
+        assert "reference_csv_sha256" in src, (
+            "the published targets decide pass/fail; an unhashed reference file "
+            "could be edited without the manifest noticing")
+
+    def test_durlauf_note_is_derived_not_hardcoded(self) -> None:
+        src = open(os.path.join(_SRC, "sq2_build_durlauf_johnson.py"),
+                   encoding="utf-8").read()
+        assert '"Agent-produced and provisional' not in src
+        assert "environment_info()['python_version']" in src

@@ -223,9 +223,18 @@ def main() -> None:
         "git": core_io.git_state(BASE_DIR),
         "environment": core_io.environment_info(),
         "outputs": [core_io.project_relative(csv_path, BASE_DIR)],
-        "note": ("Agent-produced and provisional, like every artefact in this repository not "
-                 "produced by the author in her own environment. The 96-row count is an "
-                 "EXTERNAL anchor (Hansen's published n), not a tuned parameter."),
+        # WAS A STATIC STRING asserting "Agent-produced". That is a claim about
+        # WHO ran the script, hardcoded into the output of the run — so it kept
+        # saying "agent" after the author ran it herself, which is exactly
+        # backwards for a provenance record. It is now derived from the
+        # environment the manifest already reports, so the note and the
+        # environment block can never disagree.
+        "note": (f"Produced under python {core_io.environment_info()['python_version']}; "
+                 f"citability is governed by docs/decisions_sq1.md D9 — an artefact is "
+                 f"provisional unless it was produced in the author's own environment, "
+                 f"and the environment block in this manifest is what decides that. "
+                 f"The 96-row count is an EXTERNAL anchor (Hansen's published n), not "
+                 f"a tuned parameter."),
     }
     man_path = os.path.join(out_dir, OUT_MANIFEST)
     with open(man_path, "w", encoding="utf-8") as fh:

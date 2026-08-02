@@ -27,11 +27,45 @@ Run this script once. Re-run only if you need to refresh ACS data.
 # =============================================================
 import sys
 import os
+import time
+import argparse
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import CENSUS_API_KEY, YEARS, RAW_DATA_DIR
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
+# The neutral provenance layer - files, hashes, git, console.
+import core_io
+
+import glob
 import pandas as pd
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# =============================================================
+# PROVENANCE
+# =============================================================
+ANALYSIS_NAME: str = ("ACS table download: the raw tract tables the analysis sample is built from")
+LOG_PATH: str = os.path.join("output", "logs", "acs_data_load.log")
+OUT_MANIFEST: str = os.path.join("output", "tables", "provenance",
+                                 "acs_data_load_manifest.json")
+
+# Set from the CLI in __main__; read by main().
+ALLOW_DIRTY: bool = False
+FORCE_STALE: bool = False
+
+
+def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
+    """No file inputs: this stage DOWNLOADS from the Census API.
+
+    The empty list is the honest declaration. Its inputs are an API
+    endpoint and a key, neither of which is a file that can be hashed or
+    go stale against something in this repository. The manifest still
+    records git state, environment and the outputs, which is what ties
+    the downloaded tables to a commit; what it cannot record is a digest
+    of an input that never existed on disk.
+    """
+    return []
 from census import Census # type: ignore[import-untyped]
 # provides FIPS codes and state metadata for all 50 states + DC 
 import us # type: ignore[import-untyped]
@@ -494,8 +528,20 @@ def run_downloads(c: Census, out_dir: str) -> None:
             save_table(df_all, table_id, analysis_year, out_dir)
 
 
-def main() -> None:
+def main(allow_dirty: bool = False, force: bool = False) -> None:
     """Entry point: initialise API client, run downloads, then compare tract coverage."""
+    # Artefacts that correspond to no commit cannot support a
+    # reproducibility claim; an input superseded by something it was
+    # derived from produces numbers about a sample that no longer
+    # exists. Both checked before any work.
+    _started = time.time()
+    _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    _git = core_io.require_clean_working_tree(_base, allow_dirty, "04_acs_data_load.py")
+    _inputs = stage_inputs(_base)
+    _declared = core_io.validate_inputs(_inputs, _base)
+    # No staleness check: every declared input is a downloaded release,
+    # derived from nothing in this repository, so nothing can supersede it.
+    _stale: list = []
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     out_dir  = os.path.join(base_dir, RAW_DATA_DIR)
     os.makedirs(out_dir, exist_ok=True)
@@ -508,6 +554,49 @@ def main() -> None:
     compare_table_coverage(out_dir)
     print("\nScript finished.")
 
+    # The provenance record. The printed report above says what happened,
+    # for a human; it carries no digest, no git state and no environment,
+    # so it cannot tie an artefact to a commit. This is the record that can.
+    _manifest = core_io.stage_manifest(
+        analysis=ANALYSIS_NAME,
+        script="04_acs_data_load.py",
+        base_dir=_base,
+        input_paths=[i.path for i in _inputs if os.path.exists(i.path)],
+        outputs=[core_io.project_relative(p, _base)
+                 for p in sorted(glob.glob(os.path.join(out_dir, "acs_*.parquet")))],
+        runtime_seconds=time.time() - _started,
+        git=_git,
+        seed=None,          # this stage draws no randomness
+        stale_inputs=_stale,
+        extra={
+            "role": "ACS raw-table download (stage 04)",
+            "declared_inputs": _declared,
+            "config": {"years": list(YEARS), "api": "Census ACS 5-year"},
+        },
+    )
+    _manifest_rel = core_io.write_manifest(
+        os.path.join(_base, OUT_MANIFEST), _manifest, _base)
+    print(f"  {'provenance manifest':<44} {_manifest_rel}")
+
 
 if __name__ == "__main__":
-    main()
+    _parser = argparse.ArgumentParser(
+        description="Download the raw ACS tract tables (stage 04).")
+    _parser.add_argument("--allow-dirty", action="store_true",
+                         help="run even though the git working tree is dirty. Outputs "
+                              "from such a run correspond to no commit and must not be "
+                              "cited as reproducible from one.")
+    _parser.add_argument("--force", action="store_true",
+                         help="run even though a declared input is older than something "
+                              "it was derived from. The manifest records which.")
+    _args = _parser.parse_args()
+    ALLOW_DIRTY = _args.allow_dirty
+    FORCE_STALE = _args.force
+    _tee = core_io.Tee(sys.stdout, os.path.join(BASE_DIR, LOG_PATH))
+    _orig = sys.stdout
+    sys.stdout = _tee                                    # type: ignore[assignment]
+    try:
+        main(allow_dirty=_args.allow_dirty, force=_args.force)
+    finally:
+        sys.stdout = _orig
+        _tee.close()

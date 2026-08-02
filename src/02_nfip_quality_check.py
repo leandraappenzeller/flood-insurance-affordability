@@ -24,11 +24,42 @@ Each section is self-contained and can be run independently.
 # =============================================================
 import sys
 import os
+import time
+import argparse
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import PROCESSED_DATA_DIR, NFIP_PATH, YEARS
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+
+# The neutral provenance layer - files, hashes, git, console.
+import core_io
 
 import duckdb
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# =============================================================
+# PROVENANCE
+# =============================================================
+# NO MANIFEST, for the same reason as 01: this stage writes no artefact, so
+# a manifest would record an empty outputs list. It DOES get the staleness
+# guard, which 01 does not need: it reads nfip_sfh_primary.parquet, a
+# repository artefact that 00 produces, and a quality check run against a
+# superseded pre-filter describes a sample that no longer exists.
+LOG_PATH: str = os.path.join("output", "logs", "nfip_quality_check.log")
+
+# Set from the CLI in __main__; read by main().
+ALLOW_DIRTY: bool = False
+FORCE_STALE: bool = False
+
+
+def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
+    """The pre-filtered extract this stage checks, and the raw file behind it."""
+    proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
+    return [core_io.StageInput(
+        path=os.path.join(proc, "nfip_sfh_primary.parquet"),
+        produced_by="00_nfip_data_load.py",
+        depends_on=(NFIP_PATH,))]
 import numpy as np
 import pandas as pd
 
@@ -845,13 +876,22 @@ def check_community_probation_surcharge(df: pd.DataFrame) -> None:
 # MAIN
 # =============================================================
 
-def main() -> None:
+def main(allow_dirty: bool = False, force: bool = False) -> None:
     """
     Entry point: load the pre-filtered dataset and run all variable-level
     quality checks in the order of the SELECT block in 00_nfip_data_load.py.
     """
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     filtered_path = os.path.join(base_dir, PROCESSED_DATA_DIR, "nfip_sfh_primary.parquet")
+
+    # A quality check on a superseded input reports on a sample that no
+    # longer exists, so both guards run before anything is read.
+    core_io.require_clean_working_tree(base_dir, allow_dirty,
+                                       "02_nfip_quality_check.py")
+    _inputs = stage_inputs(base_dir)
+    core_io.validate_inputs(_inputs, base_dir)
+    core_io.assert_inputs_not_stale(_inputs, base_dir, force,
+                                    "02_nfip_quality_check.py")
 
     con = duckdb.connect()
     con.execute("SET memory_limit='3GB'")
@@ -909,6 +949,22 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
-
-
+    _parser = argparse.ArgumentParser(
+        description="Variable-level quality checks on the pre-filtered NFIP data (stage 02).")
+    _parser.add_argument("--allow-dirty", action="store_true",
+                         help="run even though the git working tree is dirty. The findings "
+                              "printed by such a run correspond to no commit.")
+    _parser.add_argument("--force", action="store_true",
+                         help="run even though the pre-filtered extract is older than the "
+                              "raw file it was derived from.")
+    _args = _parser.parse_args()
+    ALLOW_DIRTY = _args.allow_dirty
+    FORCE_STALE = _args.force
+    _tee = core_io.Tee(sys.stdout, os.path.join(BASE_DIR, LOG_PATH))
+    _orig = sys.stdout
+    sys.stdout = _tee                                    # type: ignore[assignment]
+    try:
+        main(allow_dirty=_args.allow_dirty, force=_args.force)
+    finally:
+        sys.stdout = _orig
+        _tee.close()

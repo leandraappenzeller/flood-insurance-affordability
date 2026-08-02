@@ -147,6 +147,9 @@ LIMITATION
 # =============================================================
 import sys
 import os
+import time
+import argparse
+import glob
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import (
@@ -162,6 +165,9 @@ from config import (
 import numpy as np
 import pandas as pd
 import duckdb
+
+# The neutral provenance layer - files, hashes, git, console.
+import core_io
 
 # =============================================================
 # CONSTANTS
@@ -301,6 +307,37 @@ FIAR_SAMPLE_COUNTS_FILENAME_TMPL = "fiar_sample_counts_{basis}.csv"
 # tab20_tract20_tract10_natl.txt and place it at raw_dir/<filename>.
 # If absent the crosswalk rescue is silently skipped.
 CROSSWALK_FILENAME = "tab20_tract20_tract10_natl.txt"
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# =============================================================
+# PROVENANCE
+# =============================================================
+ANALYSIS_NAME: str = ("ACS x NFIP tract match: the matched per-tract panel, one set per income basis")
+LOG_PATH: str = os.path.join("output", "logs", "acs_nfip_match.log")
+OUT_MANIFEST: str = os.path.join("output", "tables", "provenance",
+                                 "acs_nfip_match_manifest.json")
+
+# Set from the CLI in __main__; read by main().
+ALLOW_DIRTY: bool = False
+FORCE_STALE: bool = False
+
+
+def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
+    """The NFIP analysis extract, the ACS analysis tables, and the crosswalk."""
+    proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
+    raw = os.path.join(base_dir, RAW_DATA_DIR)
+    nfip = os.path.join(proc, NFIP_ANALYSIS_FILENAME)
+    inputs = [core_io.StageInput(
+        path=nfip, produced_by="03_nfip_filters_applied.py")]
+    for year in YEARS:
+        inputs.append(core_io.StageInput(
+            path=os.path.join(proc, ACS_ANALYSIS_FILENAME_TMPL.format(year=year)),
+            produced_by="06_acs_filters_applied.py"))
+    inputs.append(core_io.StageInput(
+        path=os.path.join(raw, CROSSWALK_FILENAME),
+        produced_by="(downloaded from the Census tract relationship files)"))
+    return inputs
 
 # The RAW (pre-06-filter) ACS income parquet is named per income basis in
 # INCOME_DEFINITIONS["<basis>"]["raw_filename"]. It is used only by
@@ -1223,7 +1260,7 @@ def _reorder_output(df: pd.DataFrame) -> pd.DataFrame:
 # MAIN
 # =============================================================
 
-def main() -> None:
+def main(allow_dirty: bool = False, force: bool = False) -> None:
     """
     Entry point: run Steps A–D for all years and write one output set per income
     basis — matched_tract_{BASIS}_{YEAR}.parquet plus the unmatched-tract
@@ -1236,6 +1273,16 @@ def main() -> None:
     same NFIP sample, so a difference between two output sets can only come from
     the ACS join.
     """
+    # Artefacts that correspond to no commit cannot support a
+    # reproducibility claim; an input superseded by something it was
+    # derived from produces numbers about a sample that no longer
+    # exists. Both checked before any work.
+    _started = time.time()
+    _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    _git = core_io.require_clean_working_tree(_base, allow_dirty, "07_acs_nfip_match.py")
+    _inputs = stage_inputs(_base)
+    _declared = core_io.validate_inputs(_inputs, _base)
+    _stale = core_io.assert_inputs_not_stale(_inputs, _base, force, "07_acs_nfip_match.py")
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(base_dir, PROCESSED_DATA_DIR)
     raw_dir  = os.path.join(base_dir, RAW_DATA_DIR)
@@ -1462,6 +1509,50 @@ def main() -> None:
 
     print("\nScript finished.")
 
+    # The provenance record. The printed report above says what happened,
+    # for a human; it carries no digest, no git state and no environment,
+    # so it cannot tie an artefact to a commit. This is the record that can.
+    _manifest = core_io.stage_manifest(
+        analysis=ANALYSIS_NAME,
+        script="07_acs_nfip_match.py",
+        base_dir=_base,
+        input_paths=[i.path for i in _inputs if os.path.exists(i.path)],
+        outputs=[core_io.project_relative(p, _base)
+                 for p in sorted(glob.glob(os.path.join(
+                     _base, PROCESSED_DATA_DIR, "matched_tract_*.parquet")))],
+        runtime_seconds=time.time() - _started,
+        git=_git,
+        seed=None,          # this stage draws no randomness
+        stale_inputs=_stale,
+        extra={
+            "role": "ACS x NFIP tract match (stage 07)",
+            "declared_inputs": _declared,
+            "config": {"years": list(YEARS), "income_bases": list(INCOME_DEFINITIONS)},
+        },
+    )
+    _manifest_rel = core_io.write_manifest(
+        os.path.join(_base, OUT_MANIFEST), _manifest, _base)
+    print(f"  {'provenance manifest':<44} {_manifest_rel}")
+
 
 if __name__ == "__main__":
-    main()
+    _parser = argparse.ArgumentParser(
+        description="Match the ACS tract tables to the NFIP extract (stage 07).")
+    _parser.add_argument("--allow-dirty", action="store_true",
+                         help="run even though the git working tree is dirty. Outputs "
+                              "from such a run correspond to no commit and must not be "
+                              "cited as reproducible from one.")
+    _parser.add_argument("--force", action="store_true",
+                         help="run even though a declared input is older than something "
+                              "it was derived from. The manifest records which.")
+    _args = _parser.parse_args()
+    ALLOW_DIRTY = _args.allow_dirty
+    FORCE_STALE = _args.force
+    _tee = core_io.Tee(sys.stdout, os.path.join(BASE_DIR, LOG_PATH))
+    _orig = sys.stdout
+    sys.stdout = _tee                                    # type: ignore[assignment]
+    try:
+        main(allow_dirty=_args.allow_dirty, force=_args.force)
+    finally:
+        sys.stdout = _orig
+        _tee.close()

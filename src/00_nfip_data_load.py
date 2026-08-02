@@ -16,13 +16,19 @@ All further filters — motivated by findings in 01_nfip_explore.py and
 # =============================================================
 # IMPORTS
 # =============================================================
+import argparse
 import sys
 import os
+import time
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from config import NFIP_PATH, PROCESSED_DATA_DIR, YEARS, OCCUPANCY_TYPE
 
 import duckdb
+
+# The neutral provenance layer - files, hashes, git, console.
+import core_io
 
 # =============================================================
 # CONSTANTS
@@ -34,6 +40,35 @@ ANALYSIS_YEAR_MIN = min(YEARS)
 ANALYSIS_YEAR_MAX = max(YEARS)
 # SQL-ready occupancyType list, e.g. "1, 11" (derived from config)
 OCCUPANCY_TYPE_SQL = ", ".join(str(code) for code in OCCUPANCY_TYPE)
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# =============================================================
+# PROVENANCE
+# =============================================================
+ANALYSIS_NAME: str = ("NFIP structural pre-filter: single-family residences "
+                      "in force in the analysis years")
+LOG_PATH: str = os.path.join("output", "logs", "nfip_data_load.log")
+OUT_MANIFEST: str = os.path.join("output", "tables", "provenance",
+                                 "nfip_data_load_manifest.json")
+
+# Set from the CLI in __main__; read by main().
+ALLOW_DIRTY: bool = False
+FORCE_STALE: bool = False
+
+
+def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
+    """The raw NFIP extract, the only file this stage reads.
+
+    depends_on is empty: the extract is a downloaded OpenFEMA release, derived
+    from nothing inside this repository, so no upstream artefact can supersede
+    it. The staleness guard therefore has nothing to check here, which is a fact
+    worth recording rather than a reason to omit the guard.
+    """
+    return [core_io.StageInput(
+        path=NFIP_PATH,
+        produced_by="(downloaded from OpenFEMA - FimaNfipPoliciesV2)",
+    )]
 
 
 def load_and_filter(nfip_path: str, output_path: str) -> int:
@@ -150,21 +185,79 @@ def load_and_filter(nfip_path: str, output_path: str) -> int:
     return filtered
 
 
-def main() -> None:
+def main(allow_dirty: bool = False, force: bool = False) -> None:
     """Entry point: resolve paths and run the load-and-filter pipeline."""
+    _started = time.time()
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     os.makedirs(os.path.join(base_dir, PROCESSED_DATA_DIR), exist_ok=True)
     output_path = os.path.join(base_dir, PROCESSED_DATA_DIR, "nfip_sfh_primary.parquet")
 
+    # Artefacts that correspond to no commit cannot support a reproducibility
+    # claim; an input superseded by something it was derived from produces
+    # numbers about a sample that no longer exists. Both checked before any work.
+    _git = core_io.require_clean_working_tree(base_dir, allow_dirty,
+                                              "00_nfip_data_load.py")
+    _inputs = stage_inputs(base_dir)
+    _declared = core_io.validate_inputs(_inputs, base_dir)
+    _stale = core_io.assert_inputs_not_stale(_inputs, base_dir, force,
+                                             "00_nfip_data_load.py")
+
     print("Script started.")
     try:
-        load_and_filter(NFIP_PATH, output_path)
+        n_kept = load_and_filter(NFIP_PATH, output_path)
     except Exception as e:
         print(f"ERROR: {e}")
         raise
+
+    # The provenance record. The printed counts above say what happened, for a
+    # human; they carry no digest, no git state and no environment, so they
+    # cannot tie this parquet to a commit. This is the record that can.
+    _manifest = core_io.stage_manifest(
+        analysis=ANALYSIS_NAME,
+        script="00_nfip_data_load.py",
+        base_dir=base_dir,
+        input_paths=[i.path for i in _inputs if os.path.exists(i.path)],
+        outputs=[core_io.project_relative(output_path, base_dir)],
+        runtime_seconds=time.time() - _started,
+        git=_git,
+        seed=None,          # this stage draws no randomness
+        stale_inputs=_stale,
+        extra={
+            "role": "structural pre-filter (stage 00)",
+            "declared_inputs": _declared,
+            "config": {
+                "occupancy_type": list(OCCUPANCY_TYPE),
+                "years": list(YEARS),
+                "mobile_home_floor_code": MOBILE_HOME_FLOOR_CODE,
+                "n_records_kept": int(n_kept),
+            },
+        },
+    )
+    _manifest_rel = core_io.write_manifest(
+        os.path.join(base_dir, OUT_MANIFEST), _manifest, base_dir)
+    print(f"  {'provenance manifest':<44} {_manifest_rel}")
     print("Script finished.")
 
 
 if __name__ == "__main__":
-    main()
+    _parser = argparse.ArgumentParser(
+        description="Apply the NFIP structural pre-filters (stage 00).")
+    _parser.add_argument("--allow-dirty", action="store_true",
+                         help="run even though the git working tree is dirty. Outputs from "
+                              "such a run correspond to no commit and must not be cited as "
+                              "reproducible from one.")
+    _parser.add_argument("--force", action="store_true",
+                         help="run even though a declared input is older than something it "
+                              "was derived from. The manifest records which.")
+    _args = _parser.parse_args()
+    ALLOW_DIRTY = _args.allow_dirty
+    FORCE_STALE = _args.force
+    _tee = core_io.Tee(sys.stdout, os.path.join(BASE_DIR, LOG_PATH))
+    _orig = sys.stdout
+    sys.stdout = _tee                                    # type: ignore[assignment]
+    try:
+        main(allow_dirty=_args.allow_dirty, force=_args.force)
+    finally:
+        sys.stdout = _orig
+        _tee.close()
 
