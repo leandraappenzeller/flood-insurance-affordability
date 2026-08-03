@@ -205,7 +205,51 @@ from matplotlib import colors as mcolors
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW_DIR  = os.path.join(BASE_DIR, RAW_DATA_DIR)
 FIG_DIR  = os.path.join(BASE_DIR, OUTPUT_FIGURES_DIR)
-os.makedirs(FIG_DIR, exist_ok=True)
+# FIG_DIR itself is created lazily by fig_path(), together with the group
+# subfolder. Creating it at import time would make merely importing this module
+# touch output/, which tests/test_figures_import_is_side_effect_free.py forbids.
+
+
+# =============================================================
+# FIGURE -> GROUP REGISTRY
+# =============================================================
+# THE single place deciding where a figure lives. Moving a figure between
+# chapters = editing one line here. Nothing else in this file knows about
+# folders: every save site goes through fig_path().
+#
+# Keys are filename STEMS (no extension), so a figure saved as both .png and
+# .pdf routes to one folder from one entry.
+FIGURE_GROUPS_ALLOWED: tuple[str, ...] = (
+    "methods_data", "sq1", "sq2", "sq3", "sq4",
+    "appendix/methods_data", "appendix/sq1", "appendix/sq3",
+    "appendix/regression_diagnostics",
+)
+
+FIGURE_GROUPS: dict[str, str] = {}   # filled in step 1b
+
+
+def fig_path(filename: str) -> str:
+    """Absolute path for *filename* under its registered group folder.
+
+    Creates the folder. Raises KeyError — never guesses a location — when the
+    figure is not registered, because an unregistered figure silently landing in
+    the output root is exactly the flat, ungrouped state this registry replaced.
+    """
+    stem, _, ext = filename.rpartition(".")
+    if not stem:                       # no extension at all
+        stem, ext = filename, ""
+    try:
+        group = FIGURE_GROUPS[stem]
+    except KeyError:
+        raise KeyError(
+            f"{filename!r} is not in FIGURE_GROUPS, so 13_figures does not know "
+            f"which chapter folder it belongs in. Add it to the registry at the "
+            f"top of this file (allowed groups: {', '.join(FIGURE_GROUPS_ALLOWED)}). "
+            f"Registering a figure is the ONLY way to decide where it is saved."
+        ) from None
+    out_dir = os.path.join(FIG_DIR, *group.split("/"))
+    os.makedirs(out_dir, exist_ok=True)
+    return os.path.join(out_dir, filename)
 
 # --- the neutral provenance/reference layer. core_io knows about files, hashes,
 #     git, the console and the version-controlled reference tables, and nothing
@@ -329,3036 +373,3051 @@ B19001_BINS = {
     "hh_200k_plus": "200k+",
 }
 
-print("Script started.")
+
+def main() -> None:
+    """Draw every figure in the inventory, in group order.
+
+    Everything below was module-level code until 2026-08-03, so `import
+    13_figures` ran the whole pipeline: it read the NFIP parquet, downloaded
+    Census cartographic-boundary shapefiles and wrote ~80 PNGs. core_io's
+    load_sibling contract requires a stage to be importable without doing any of
+    that, and this was the one stage in src/ where that was false.
+
+    The move is PURELY STRUCTURAL: the statements below are the former
+    module-level statements, in the same order with the same contents, indented
+    one level. Nothing was reordered, added or removed — verified by comparing
+    this function body's AST against the former module tail's, node for node.
+    """
+    print("Script started.")
 
 
-# %%
-#############################################################
-# SECTION 1 — ACS SOCIOECONOMIC DESCRIPTIVES
-#############################################################
+    # %%
+    #############################################################
+    # SECTION 1 — ACS SOCIOECONOMIC DESCRIPTIVES
+    #############################################################
 
-# %%
-# =============================================================
-# FIGURE: national household income distribution (B19001)
-# =============================================================
+    # %%
+    # =============================================================
+    # FIGURE: national household income distribution (B19001)
+    # =============================================================
 
-bin_cols = list(B19001_BINS.keys())
-bar_width = 0.8 / len(YEARS)
-x = range(len(bin_cols))
+    bin_cols = list(B19001_BINS.keys())
+    bar_width = 0.8 / len(YEARS)
+    x = range(len(bin_cols))
 
-fig, ax = plt.subplots(figsize=(10, 6))
+    fig, ax = plt.subplots(figsize=(10, 6))
 
-for i, year in enumerate(YEARS):
-    b19001 = pd.read_parquet(
-        os.path.join(RAW_DIR, f"acs_B19001_{year}.parquet"),
-        columns=bin_cols,
-    )
-    bin_totals = b19001[bin_cols].sum()
+    for i, year in enumerate(YEARS):
+        b19001 = pd.read_parquet(
+            os.path.join(RAW_DIR, f"acs_B19001_{year}.parquet"),
+            columns=bin_cols,
+        )
+        bin_totals = b19001[bin_cols].sum()
 
-    offset = (i - (len(YEARS) - 1) / 2) * bar_width
-    ax.bar(
-        [xi + offset for xi in x], bin_totals.to_numpy(dtype=float),
-        width=bar_width, label=str(year),
-    )
+        offset = (i - (len(YEARS) - 1) / 2) * bar_width
+        ax.bar(
+            [xi + offset for xi in x], bin_totals.to_numpy(dtype=float),
+            width=bar_width, label=str(year),
+        )
 
-ax.set_xticks(list(x))
-ax.set_xticklabels(list(B19001_BINS.values()), rotation=45, ha="right")
-ax.set_xlabel("Household income bracket (USD)")
-ax.set_ylabel("Number of households")
-ax.set_title("B19001: National household income distribution")
-ax.legend(title="Analysis year")
+    ax.set_xticks(list(x))
+    ax.set_xticklabels(list(B19001_BINS.values()), rotation=45, ha="right")
+    ax.set_xlabel("Household income bracket (USD)")
+    ax.set_ylabel("Number of households")
+    ax.set_title("B19001: National household income distribution")
+    ax.legend(title="Analysis year")
 
-fig.tight_layout()
-output_path = os.path.join(FIG_DIR, "income_distribution_national.png")
-fig.savefig(output_path, dpi=150)
-plt.close(fig)
+    fig.tight_layout()
+    output_path = os.path.join(FIG_DIR, "income_distribution_national.png")
+    fig.savefig(output_path, dpi=150)
+    plt.close(fig)
 
-print(f"Saved: {output_path}")
-
-
-# %%
-# =============================================================
-# FIGURE: owner-occupied share of housing units, by state (B25003)
-# =============================================================
-
-state_ratios = {}
-for year in YEARS:
-    b25003 = pd.read_parquet(
-        os.path.join(RAW_DIR, f"acs_B25003_{year}.parquet"),
-        columns=["state_abbr", "tenure_total", "owner_occupied"],
-    )
-    state_totals = b25003.groupby("state_abbr")[["tenure_total", "owner_occupied"]].sum()
-    state_ratios[year] = state_totals["owner_occupied"] / state_totals["tenure_total"]
-
-ratio_df = pd.DataFrame(state_ratios)
-sort_col = ratio_df.columns[-1]
-ratio_df = ratio_df.sort_values(by=[sort_col])
-
-bar_height = 0.8 / len(YEARS)
-y = range(len(ratio_df))
-
-fig, ax = plt.subplots(figsize=(8, 14))
-
-for i, year in enumerate(YEARS):
-    offset = (i - (len(YEARS) - 1) / 2) * bar_height
-    ax.barh(
-        [yi + offset for yi in y], ratio_df[year].to_numpy(dtype=float),
-        height=bar_height, label=str(year),
-    )
-
-ax.set_yticks(list(y))
-ax.set_yticklabels(ratio_df.index.tolist())
-ax.set_xlim(0, 1)
-ax.set_xlabel("Owner-occupied share of housing units (owner_occupied / tenure_total)")
-ax.set_ylabel("State")
-ax.set_title("B25003: Owner-occupied share of housing units, by state")
-ax.legend(title="Analysis year")
-
-fig.tight_layout()
-output_path = os.path.join(FIG_DIR, "owner_occupied_share_by_state_B25003.png")
-fig.savefig(output_path, dpi=150)
-plt.close(fig)
-
-print(f"Saved: {output_path}")
+    print(f"Saved: {output_path}")
 
 
-# %%
-# =============================================================
-# FIGURE: free-and-clear share of owner-occupied units, by state (B25091)
-# =============================================================
+    # %%
+    # =============================================================
+    # FIGURE: owner-occupied share of housing units, by state (B25003)
+    # =============================================================
 
-state_ratios = {}
-for year in YEARS:
-    b25091 = pd.read_parquet(
-        os.path.join(RAW_DIR, f"acs_B25091_{year}.parquet"),
-        columns=["state_abbr", "owner_units_total", "without_mortgage"],
-    )
-    state_totals = b25091.groupby("state_abbr")[["owner_units_total", "without_mortgage"]].sum()
-    state_ratios[year] = state_totals["without_mortgage"] / state_totals["owner_units_total"]
+    state_ratios = {}
+    for year in YEARS:
+        b25003 = pd.read_parquet(
+            os.path.join(RAW_DIR, f"acs_B25003_{year}.parquet"),
+            columns=["state_abbr", "tenure_total", "owner_occupied"],
+        )
+        state_totals = b25003.groupby("state_abbr")[["tenure_total", "owner_occupied"]].sum()
+        state_ratios[year] = state_totals["owner_occupied"] / state_totals["tenure_total"]
 
-ratio_df = pd.DataFrame(state_ratios)
-sort_col = ratio_df.columns[-1]
-ratio_df = ratio_df.sort_values(by=[sort_col])
+    ratio_df = pd.DataFrame(state_ratios)
+    sort_col = ratio_df.columns[-1]
+    ratio_df = ratio_df.sort_values(by=[sort_col])
 
-bar_height = 0.8 / len(YEARS)
-y = range(len(ratio_df))
+    bar_height = 0.8 / len(YEARS)
+    y = range(len(ratio_df))
 
-fig, ax = plt.subplots(figsize=(8, 14))
+    fig, ax = plt.subplots(figsize=(8, 14))
 
-for i, year in enumerate(YEARS):
-    offset = (i - (len(YEARS) - 1) / 2) * bar_height
-    ax.barh(
-        [yi + offset for yi in y], ratio_df[year].to_numpy(dtype=float),
-        height=bar_height, label=str(year),
-    )
+    for i, year in enumerate(YEARS):
+        offset = (i - (len(YEARS) - 1) / 2) * bar_height
+        ax.barh(
+            [yi + offset for yi in y], ratio_df[year].to_numpy(dtype=float),
+            height=bar_height, label=str(year),
+        )
 
-ax.set_yticks(list(y))
-ax.set_yticklabels(ratio_df.index.tolist())
-ax.set_xlim(0, 1)
-ax.set_xlabel("Free-and-clear share of owner-occupied units (without_mortgage / owner_units_total)")
-ax.set_ylabel("State")
-ax.set_title("B25091: Free-and-clear share of owner-occupied units, by state")
-ax.legend(title="Analysis year")
-
-fig.tight_layout()
-output_path = os.path.join(FIG_DIR, "free_and_clear_share_by_state_B25091.png")
-fig.savefig(output_path, dpi=150)
-plt.close(fig)
-
-print(f"Saved: {output_path}")
-
-
-# %%
-# =============================================================
-# FIGURE: poverty share of population, by state (B17001)
-# =============================================================
-
-state_ratios = {}
-for year in YEARS:
-    b17001 = pd.read_parquet(
-        os.path.join(RAW_DIR, f"acs_B17001_{year}.parquet"),
-        columns=["state_abbr", "poverty_total", "below_poverty"],
-    )
-    state_totals = b17001.groupby("state_abbr")[["poverty_total", "below_poverty"]].sum()
-    state_ratios[year] = state_totals["below_poverty"] / state_totals["poverty_total"]
-
-ratio_df = pd.DataFrame(state_ratios)
-sort_col = ratio_df.columns[-1]
-ratio_df = ratio_df.sort_values(by=[sort_col])
-
-bar_height = 0.8 / len(YEARS)
-y = range(len(ratio_df))
-
-fig, ax = plt.subplots(figsize=(8, 14))
-
-for i, year in enumerate(YEARS):
-    offset = (i - (len(YEARS) - 1) / 2) * bar_height
-    ax.barh(
-        [yi + offset for yi in y], ratio_df[year].to_numpy(dtype=float),
-        height=bar_height, label=str(year),
-    )
-
-ax.set_yticks(list(y))
-ax.set_yticklabels(ratio_df.index.tolist())
-ax.set_xlim(0, 1)
-ax.set_xlabel("Poverty share of population (below_poverty / poverty_total)")
-ax.set_ylabel("State")
-ax.set_title("B17001: Poverty share of population, by state")
-ax.legend(title="Analysis year")
-
-fig.tight_layout()
-output_path = os.path.join(FIG_DIR, "poverty_share_by_state_B17001.png")
-fig.savefig(output_path, dpi=150)
-plt.close(fig)
-
-print(f"Saved: {output_path}")
-
-# %%
-# =============================================================
-# FIGURE: tract-level correlation — owner-occupied rate vs. free-and-clear rate
-# =============================================================
-
-fig, axes = plt.subplots(1, len(YEARS), figsize=(6 * len(YEARS), 6), sharey=True)
-if len(YEARS) == 1:
-    axes = [axes]
-
-for ax, year in zip(axes, YEARS):
-    b25003 = pd.read_parquet(
-        os.path.join(RAW_DIR, f"acs_B25003_{year}.parquet"),
-        columns=["fips11", "tenure_total", "owner_occupied"],
-    )
-    b25091 = pd.read_parquet(
-        os.path.join(RAW_DIR, f"acs_B25091_{year}.parquet"),
-        columns=["fips11", "owner_units_total", "without_mortgage"],
-    )
-
-    df = b25003.merge(b25091, on="fips11")
-    df = df.dropna(subset=["tenure_total", "owner_occupied", "owner_units_total", "without_mortgage"])
-    df = df[(df["tenure_total"] > 0) & (df["owner_units_total"] > 0)]
-
-    df["owner_rate"] = df["owner_occupied"] / df["tenure_total"]
-    df["fnc_rate"]   = df["without_mortgage"] / df["owner_units_total"]
-    df = df[df["owner_rate"].between(0, 1) & df["fnc_rate"].between(0, 1)]
-
-    corr = df[["owner_rate", "fnc_rate"]].corr().iloc[0, 1]
-
-    ax.scatter(df["owner_rate"], df["fnc_rate"], alpha=0.08, s=3, rasterized=True, color="steelblue")
-
-    m, b = np.polyfit(df["owner_rate"], df["fnc_rate"], 1)
-    x_range = np.array([0.0, 1.0])
-    ax.plot(x_range, m * x_range + b, color="red", linewidth=1.5, label=f"OLS  r = {corr:.2f}")
-
+    ax.set_yticks(list(y))
+    ax.set_yticklabels(ratio_df.index.tolist())
     ax.set_xlim(0, 1)
-    ax.set_ylim(0, 1)
-    ax.set_xlabel("Owner-occupied rate")
-    ax.set_title(f"ACS {year}")
-    ax.legend(loc="upper left")
+    ax.set_xlabel("Owner-occupied share of housing units (owner_occupied / tenure_total)")
+    ax.set_ylabel("State")
+    ax.set_title("B25003: Owner-occupied share of housing units, by state")
+    ax.legend(title="Analysis year")
 
-axes[0].set_ylabel("Free-and-clear rate")
-fig.suptitle(
-    "Tract-level correlation: owner-occupied rate vs. free-and-clear rate\n"
+    fig.tight_layout()
+    output_path = os.path.join(FIG_DIR, "owner_occupied_share_by_state_B25003.png")
+    fig.savefig(output_path, dpi=150)
+    plt.close(fig)
+
+    print(f"Saved: {output_path}")
+
+
+    # %%
+    # =============================================================
+    # FIGURE: free-and-clear share of owner-occupied units, by state (B25091)
+    # =============================================================
+
+    state_ratios = {}
+    for year in YEARS:
+        b25091 = pd.read_parquet(
+            os.path.join(RAW_DIR, f"acs_B25091_{year}.parquet"),
+            columns=["state_abbr", "owner_units_total", "without_mortgage"],
+        )
+        state_totals = b25091.groupby("state_abbr")[["owner_units_total", "without_mortgage"]].sum()
+        state_ratios[year] = state_totals["without_mortgage"] / state_totals["owner_units_total"]
+
+    ratio_df = pd.DataFrame(state_ratios)
+    sort_col = ratio_df.columns[-1]
+    ratio_df = ratio_df.sort_values(by=[sort_col])
+
+    bar_height = 0.8 / len(YEARS)
+    y = range(len(ratio_df))
+
+    fig, ax = plt.subplots(figsize=(8, 14))
+
+    for i, year in enumerate(YEARS):
+        offset = (i - (len(YEARS) - 1) / 2) * bar_height
+        ax.barh(
+            [yi + offset for yi in y], ratio_df[year].to_numpy(dtype=float),
+            height=bar_height, label=str(year),
+        )
+
+    ax.set_yticks(list(y))
+    ax.set_yticklabels(ratio_df.index.tolist())
+    ax.set_xlim(0, 1)
+    ax.set_xlabel("Free-and-clear share of owner-occupied units (without_mortgage / owner_units_total)")
+    ax.set_ylabel("State")
+    ax.set_title("B25091: Free-and-clear share of owner-occupied units, by state")
+    ax.legend(title="Analysis year")
+
+    fig.tight_layout()
+    output_path = os.path.join(FIG_DIR, "free_and_clear_share_by_state_B25091.png")
+    fig.savefig(output_path, dpi=150)
+    plt.close(fig)
+
+    print(f"Saved: {output_path}")
+
+
+    # %%
+    # =============================================================
+    # FIGURE: poverty share of population, by state (B17001)
+    # =============================================================
+
+    state_ratios = {}
+    for year in YEARS:
+        b17001 = pd.read_parquet(
+            os.path.join(RAW_DIR, f"acs_B17001_{year}.parquet"),
+            columns=["state_abbr", "poverty_total", "below_poverty"],
+        )
+        state_totals = b17001.groupby("state_abbr")[["poverty_total", "below_poverty"]].sum()
+        state_ratios[year] = state_totals["below_poverty"] / state_totals["poverty_total"]
+
+    ratio_df = pd.DataFrame(state_ratios)
+    sort_col = ratio_df.columns[-1]
+    ratio_df = ratio_df.sort_values(by=[sort_col])
+
+    bar_height = 0.8 / len(YEARS)
+    y = range(len(ratio_df))
+
+    fig, ax = plt.subplots(figsize=(8, 14))
+
+    for i, year in enumerate(YEARS):
+        offset = (i - (len(YEARS) - 1) / 2) * bar_height
+        ax.barh(
+            [yi + offset for yi in y], ratio_df[year].to_numpy(dtype=float),
+            height=bar_height, label=str(year),
+        )
+
+    ax.set_yticks(list(y))
+    ax.set_yticklabels(ratio_df.index.tolist())
+    ax.set_xlim(0, 1)
+    ax.set_xlabel("Poverty share of population (below_poverty / poverty_total)")
+    ax.set_ylabel("State")
+    ax.set_title("B17001: Poverty share of population, by state")
+    ax.legend(title="Analysis year")
+
+    fig.tight_layout()
+    output_path = os.path.join(FIG_DIR, "poverty_share_by_state_B17001.png")
+    fig.savefig(output_path, dpi=150)
+    plt.close(fig)
+
+    print(f"Saved: {output_path}")
+
+    # %%
+    # =============================================================
+    # FIGURE: tract-level correlation — owner-occupied rate vs. free-and-clear rate
+    # =============================================================
+
+    fig, axes = plt.subplots(1, len(YEARS), figsize=(6 * len(YEARS), 6), sharey=True)
+    if len(YEARS) == 1:
+        axes = [axes]
+
+    for ax, year in zip(axes, YEARS):
+        b25003 = pd.read_parquet(
+            os.path.join(RAW_DIR, f"acs_B25003_{year}.parquet"),
+            columns=["fips11", "tenure_total", "owner_occupied"],
+        )
+        b25091 = pd.read_parquet(
+            os.path.join(RAW_DIR, f"acs_B25091_{year}.parquet"),
+            columns=["fips11", "owner_units_total", "without_mortgage"],
+        )
+
+        df = b25003.merge(b25091, on="fips11")
+        df = df.dropna(subset=["tenure_total", "owner_occupied", "owner_units_total", "without_mortgage"])
+        df = df[(df["tenure_total"] > 0) & (df["owner_units_total"] > 0)]
+
+        df["owner_rate"] = df["owner_occupied"] / df["tenure_total"]
+        df["fnc_rate"]   = df["without_mortgage"] / df["owner_units_total"]
+        df = df[df["owner_rate"].between(0, 1) & df["fnc_rate"].between(0, 1)]
+
+        corr = df[["owner_rate", "fnc_rate"]].corr().iloc[0, 1]
+
+        ax.scatter(df["owner_rate"], df["fnc_rate"], alpha=0.08, s=3, rasterized=True, color="steelblue")
+
+        m, b = np.polyfit(df["owner_rate"], df["fnc_rate"], 1)
+        x_range = np.array([0.0, 1.0])
+        ax.plot(x_range, m * x_range + b, color="red", linewidth=1.5, label=f"OLS  r = {corr:.2f}")
+
+        ax.set_xlim(0, 1)
+        ax.set_ylim(0, 1)
+        ax.set_xlabel("Owner-occupied rate")
+        ax.set_title(f"ACS {year}")
+        ax.legend(loc="upper left")
+
+    axes[0].set_ylabel("Free-and-clear rate")
+    fig.suptitle(
+        "Tract-level correlation: owner-occupied rate vs. free-and-clear rate\n"
     "(B25003 × B25091, one dot = one Census tract)",
-    y=1.02,
-)
-fig.tight_layout()
-output_path = os.path.join(FIG_DIR, "tract_corr_owner_occupied_vs_free_and_clear.png")
-fig.savefig(output_path, dpi=150, bbox_inches="tight")
-plt.close(fig)
+        y=1.02,
+    )
+    fig.tight_layout()
+    output_path = os.path.join(FIG_DIR, "tract_corr_owner_occupied_vs_free_and_clear.png")
+    fig.savefig(output_path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
 
-print(f"Saved: {output_path}")
+    print(f"Saved: {output_path}")
 
 
-# %%
-#############################################################
-# SECTION 2 — SAMPLE CONSTRUCTION & ATTRITION
-#############################################################
+    # %%
+    #############################################################
+    # SECTION 2 — SAMPLE CONSTRUCTION & ATTRITION
+    #############################################################
 
-# %%
-# =============================================================
-# FIGURE: NFIP policies per tract — threshold sensitivity
-# =============================================================
+    # %%
+    # =============================================================
+    # FIGURE: NFIP policies per tract — threshold sensitivity
+    # =============================================================
 
-_NFIP_ANALYSIS_FILE = "nfip_sfh_analysis.parquet"
-_PROC_DIR           = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
-_THRESHOLDS         = [3, 5, 10]
-_THRESH_COLORS      = ["#d62728", "#2ca02c", "#9467bd"]  # red, green, purple
-_INDIVIDUAL_MAX     = 20  # individual bars 1–20; then 21–50 and 51+ are grouped
+    _NFIP_ANALYSIS_FILE = "nfip_sfh_analysis.parquet"
+    _PROC_DIR           = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+    _THRESHOLDS         = [3, 5, 10]
+    _THRESH_COLORS      = ["#d62728", "#2ca02c", "#9467bd"]  # red, green, purple
+    _INDIVIDUAL_MAX     = 20  # individual bars 1–20; then 21–50 and 51+ are grouped
 
-_counts_by_year: dict[int, np.ndarray] = {}
-for year in YEARS:
-    _path_sql = os.path.join(_PROC_DIR, _NFIP_ANALYSIS_FILE).replace("\\", "/")
-    _con = duckdb.connect()
-    _df  = _con.execute(f"""
+    _counts_by_year: dict[int, np.ndarray] = {}
+    for year in YEARS:
+        _path_sql = os.path.join(_PROC_DIR, _NFIP_ANALYSIS_FILE).replace("\\", "/")
+        _con = duckdb.connect()
+        _df  = _con.execute(f"""
         SELECT COUNT(*) AS n_policies
         FROM read_parquet('{_path_sql}')
         WHERE {_in_force_sql(year)}
         GROUP BY censusTract
     """).df()
-    _con.close()
-    _counts_by_year[year] = _df["n_policies"].to_numpy(dtype=int)
+        _con.close()
+        _counts_by_year[year] = _df["n_policies"].to_numpy(dtype=int)
 
-fig, axes = plt.subplots(1, len(YEARS), figsize=(8 * len(YEARS), 5), sharey=True)
-if len(YEARS) == 1:
-    axes = [axes]
+    fig, axes = plt.subplots(1, len(YEARS), figsize=(8 * len(YEARS), 5), sharey=True)
+    if len(YEARS) == 1:
+        axes = [axes]
 
-_BAR_COLORS = ["steelblue", "darkorange"]
+    _BAR_COLORS = ["steelblue", "darkorange"]
 
-for ax, year, bcolor in zip(axes, YEARS, _BAR_COLORS):
-    n = _counts_by_year[year]
+    for ax, year, bcolor in zip(axes, YEARS, _BAR_COLORS):
+        n = _counts_by_year[year]
 
-    bar_counts  = [int((n == v).sum()) for v in range(1, _INDIVIDUAL_MAX + 1)]
-    bar_counts += [int(((n > _INDIVIDUAL_MAX) & (n <= 50)).sum())]
-    bar_counts += [int((n > 50).sum())]
-    bar_labels  = [str(v) for v in range(1, _INDIVIDUAL_MAX + 1)] + ["21–50", "51+"]
-    x_pos       = list(range(len(bar_counts)))
+        bar_counts  = [int((n == v).sum()) for v in range(1, _INDIVIDUAL_MAX + 1)]
+        bar_counts += [int(((n > _INDIVIDUAL_MAX) & (n <= 50)).sum())]
+        bar_counts += [int((n > 50).sum())]
+        bar_labels  = [str(v) for v in range(1, _INDIVIDUAL_MAX + 1)] + ["21–50", "51+"]
+        x_pos       = list(range(len(bar_counts)))
 
-    ax.bar(x_pos, bar_counts, color=bcolor, alpha=0.75, width=0.8)
-    y_top = max(bar_counts)
+        ax.bar(x_pos, bar_counts, color=bcolor, alpha=0.75, width=0.8)
+        y_top = max(bar_counts)
 
-    for thresh, lc in zip(_THRESHOLDS, _THRESH_COLORS):
-        # Line sits at the LEFT edge of the bar for `thresh` policies:
-        # bar for k policies is at position k-1, so the cut is at k-1-0.5 = k-1.5
-        x_cut        = thresh - 1.5
-        pct_tracts   = 100.0 * float((n >= thresh).sum())  / float(len(n))
-        pct_policies = 100.0 * float(n[n >= thresh].sum()) / float(n.sum())
-        is_current   = (thresh == MIN_POLICIES_PER_TRACT)
-        ax.axvline(x=x_cut, color=lc,
-                   linestyle="-" if is_current else "--",
-                   linewidth=2.0 if is_current else 1.4)
-        label = (f"≥{thresh}{'*' if is_current else ''}\n"
+        for thresh, lc in zip(_THRESHOLDS, _THRESH_COLORS):
+            # Line sits at the LEFT edge of the bar for `thresh` policies:
+            # bar for k policies is at position k-1, so the cut is at k-1-0.5 = k-1.5
+            x_cut        = thresh - 1.5
+            pct_tracts   = 100.0 * float((n >= thresh).sum())  / float(len(n))
+            pct_policies = 100.0 * float(n[n >= thresh].sum()) / float(n.sum())
+            is_current   = (thresh == MIN_POLICIES_PER_TRACT)
+            ax.axvline(x=x_cut, color=lc,
+                       linestyle="-" if is_current else "--",
+                       linewidth=2.0 if is_current else 1.4)
+            label = (f"≥{thresh}{'*' if is_current else ''}\n"
                  f"{pct_tracts:.0f}% tracts\n"
                  f"{pct_policies:.0f}% policies")
-        ax.text(x_cut + 0.15, y_top * 0.99, label,
-                color=lc, fontsize=7.5, va="top", linespacing=1.35)
+            ax.text(x_cut + 0.15, y_top * 0.99, label,
+                    color=lc, fontsize=7.5, va="top", linespacing=1.35)
 
-    ax.set_xticks([0, 4, 9, 14, 19, 20, 21])
-    ax.set_xticklabels(["1", "5", "10", "15", "20", "21–50", "51+"],
-                       rotation=30, ha="right")
-    ax.set_xlabel("In-force NFIP policies per tract")
-    ax.set_title(f"{year} — {len(n):,} tracts, {int(n.sum()):,} policies")
+        ax.set_xticks([0, 4, 9, 14, 19, 20, 21])
+        ax.set_xticklabels(["1", "5", "10", "15", "20", "21–50", "51+"],
+                           rotation=30, ha="right")
+        ax.set_xlabel("In-force NFIP policies per tract")
+        ax.set_title(f"{year} — {len(n):,} tracts, {int(n.sum()):,} policies")
 
-axes[0].set_ylabel("Number of tracts")
-fig.suptitle(
-    "Distribution of in-force NFIP policies per census tract (pre-filter)\n"
+    axes[0].set_ylabel("Number of tracts")
+    fig.suptitle(
+        "Distribution of in-force NFIP policies per census tract (pre-filter)\n"
     "* = current MIN_POLICIES_PER_TRACT  |  dashed = alternative thresholds",
-    y=1.02,
-)
-fig.tight_layout()
-output_path = os.path.join(FIG_DIR, "nfip_policies_per_tract_distribution.png")
-fig.savefig(output_path, dpi=150, bbox_inches="tight")
-plt.close(fig)
-
-print(f"Saved: {output_path}")
-
-
-# %%
-# =============================================================
-# FIGURE: ACS mismatch (Step D drops) by state — one figure per year
-# =============================================================
-# Data: data/processed/fiar_unmatched_tracts_B19013.csv, written by 07's
-# diagnose_unmatched_tracts(). Each unmatched tract is classified into one
-# of four confirmed causes (see 07_fiar.py for the full explanation):
-#   territory   — US territory, no ACS tract-level income data.
-#   ct_reorg    — Connecticut's 8 legacy counties, replaced by 9 planning
-#                 regions in the ACS tract universe.
-#   suppressed  — the tract DOES exist in the raw ACS extract, but
-#                 06_acs_filters_applied.py dropped it for suppressed/missing
-#                 median_hh_income — not a geography mismatch at all.
-#   vintage     — 2010-vs-2020 Census tract-boundary mismatch: the tract was
-#                 never published under this ACS vintage (the dominant cause
-#                 nationally).
-# "other" (unexplained) is included for completeness but was empty in the
-# 2026-06-19 production run.
-
-_UNMATCHED_FILENAME = "fiar_unmatched_tracts_B19013.csv"
-_unmatched_path     = os.path.join(_PROC_DIR, _UNMATCHED_FILENAME)
-
-df_unmatched = pd.read_csv(_unmatched_path)
-
-_CATEGORY_ORDER  = ["territory", "ct_reorg", "suppressed", "vintage", "other"]
-_CATEGORY_LABELS = {
-    "territory":  "Territory (AS/GU/MP/PR/VI)",
-    "ct_reorg":   "CT county reorg (8 -> 9 regions)",
-    "suppressed": "ACS income suppressed (exists in raw ACS)",
-    "vintage":    "Tract-vintage mismatch (2010 vs 2020)",
-    "other":      "Other/unexplained",
-}
-_CATEGORY_COLORS = {
-    "territory":  "#7f7f7f",
-    "ct_reorg":   "#ff7f0e",
-    "suppressed": "#2ca02c",
-    "vintage":    "#1f77b4",
-    "other":      "#d62728",
-}
-
-for year in YEARS:
-    df_year = df_unmatched[df_unmatched["year"] == year]
-    pivot = (
-        df_year.groupby(["propertyState", "category"])["fips11"]
-        .count()
-        .unstack(fill_value=0)
-        .reindex(columns=_CATEGORY_ORDER, fill_value=0)
+        y=1.02,
     )
-    pivot["total"] = pivot.sum(axis=1)
-    pivot = pivot.sort_values("total")
-
-    fig, ax = plt.subplots(figsize=(8, 14))
-    y = list(range(len(pivot)))
-    left = np.zeros(len(pivot))
-    for cat in _CATEGORY_ORDER:
-        values = pivot[cat].to_numpy(dtype=float)
-        if values.sum() == 0:
-            continue
-        ax.barh(y, values, left=left, height=0.8,
-                label=_CATEGORY_LABELS[cat], color=_CATEGORY_COLORS[cat])
-        left += values
-
-    ax.set_yticks(y)
-    ax.set_yticklabels(pivot.index.tolist())
-    ax.set_xlabel("Number of tracts with no ACS match (Step D, 07_fiar.py)")
-    ax.set_ylabel("State")
-    ax.set_title(f"ACS mismatch by state, {year} — {int(pivot['total'].sum()):,} tracts total")
-    ax.legend(title="Cause", loc="lower right")
-
     fig.tight_layout()
-    output_path = os.path.join(FIG_DIR, f"acs_mismatch_by_state_{year}.png")
+    output_path = os.path.join(FIG_DIR, "nfip_policies_per_tract_distribution.png")
     fig.savefig(output_path, dpi=150, bbox_inches="tight")
     plt.close(fig)
 
     print(f"Saved: {output_path}")
 
 
-# %%
-# =============================================================
-# FIGURE: attrition waterfall — in-force universe → final sample
-# =============================================================
+    # %%
+    # =============================================================
+    # FIGURE: ACS mismatch (Step D drops) by state — one figure per year
+    # =============================================================
+    # Data: data/processed/fiar_unmatched_tracts_B19013.csv, written by 07's
+    # diagnose_unmatched_tracts(). Each unmatched tract is classified into one
+    # of four confirmed causes (see 07_fiar.py for the full explanation):
+    #   territory   — US territory, no ACS tract-level income data.
+    #   ct_reorg    — Connecticut's 8 legacy counties, replaced by 9 planning
+    #                 regions in the ACS tract universe.
+    #   suppressed  — the tract DOES exist in the raw ACS extract, but
+    #                 06_acs_filters_applied.py dropped it for suppressed/missing
+    #                 median_hh_income — not a geography mismatch at all.
+    #   vintage     — 2010-vs-2020 Census tract-boundary mismatch: the tract was
+    #                 never published under this ACS vintage (the dominant cause
+    #                 nationally).
+    # "other" (unexplained) is included for completeness but was empty in the
+    # 2026-06-19 production run.
 
-_PROC = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+    _UNMATCHED_FILENAME = "fiar_unmatched_tracts_B19013.csv"
+    _unmatched_path     = os.path.join(_PROC_DIR, _UNMATCHED_FILENAME)
 
-# The raw in-force universe and the retained totals both live in the canonical
-# SQ1 sample audit (primary table 01), which is where the refactor put the
-# raw-vs-retained reconciliation. The percentile table (06) carries the
-# distribution, not the attrition.
-_df_aud = pd.read_csv(_require_sq1_primary(
-    os.path.join(_SQ1_PRIMARY_DIR, "01_sample_and_rr2_audit.csv")))
-_df_unm = pd.read_csv(
-    os.path.join(_PROC, "fiar_unmatched_tracts_B19013.csv"),
-    dtype={"fips11": str},
-)
-_df_unm["fips11"] = _df_unm["fips11"].str.zfill(11)
+    df_unmatched = pd.read_csv(_unmatched_path)
 
-# Per-year breakdown derived entirely from the two output files
-_att: dict = {}
-for _yr in YEARS:
-    _pr = _df_aud[_df_aud["year"] == _yr].iloc[0]
-    _u  = _df_unm[_df_unm["year"] == _yr]
-    _n_raw   = int(_pr["n_tracts_in_force_raw"])
-    _n_final = int(_pr["n_tracts"])
-    _n_terr  = int((_u["category"] == "territory").sum())
-    _n_ct    = int((_u["category"] == "ct_reorg").sum())
-    _n_supp  = int((_u["category"] == "suppressed").sum())
-    _n_vint  = int(_u["category"].isin(["vintage", "vintage_rescued"]).sum())
-    _n_resc  = int((_u["category"] == "vintage_rescued").sum())
-    # post-C count: work backwards (final + everything lost in D that wasn't rescued)
-    _n_post_c = _n_final + _n_terr + _n_ct + _n_supp + (_n_vint - _n_resc)
-    _att[_yr] = dict(
-        n_raw=_n_raw, n_post_c=_n_post_c, n_c_rem=_n_raw - _n_post_c,
-        n_terr=_n_terr, n_ct=_n_ct, n_supp=_n_supp,
-        n_vint=_n_vint, n_resc=_n_resc, n_final=_n_final,
+    _CATEGORY_ORDER  = ["territory", "ct_reorg", "suppressed", "vintage", "other"]
+    _CATEGORY_LABELS = {
+        "territory":  "Territory (AS/GU/MP/PR/VI)",
+        "ct_reorg":   "CT county reorg (8 -> 9 regions)",
+        "suppressed": "ACS income suppressed (exists in raw ACS)",
+        "vintage":    "Tract-vintage mismatch (2010 vs 2020)",
+        "other":      "Other/unexplained",
+    }
+    _CATEGORY_COLORS = {
+        "territory":  "#7f7f7f",
+        "ct_reorg":   "#ff7f0e",
+        "suppressed": "#2ca02c",
+        "vintage":    "#1f77b4",
+        "other":      "#d62728",
+    }
+
+    for year in YEARS:
+        df_year = df_unmatched[df_unmatched["year"] == year]
+        pivot = (
+            df_year.groupby(["propertyState", "category"])["fips11"]
+            .count()
+            .unstack(fill_value=0)
+            .reindex(columns=_CATEGORY_ORDER, fill_value=0)
+        )
+        pivot["total"] = pivot.sum(axis=1)
+        pivot = pivot.sort_values("total")
+
+        fig, ax = plt.subplots(figsize=(8, 14))
+        y = list(range(len(pivot)))
+        left = np.zeros(len(pivot))
+        for cat in _CATEGORY_ORDER:
+            values = pivot[cat].to_numpy(dtype=float)
+            if values.sum() == 0:
+                continue
+            ax.barh(y, values, left=left, height=0.8,
+                    label=_CATEGORY_LABELS[cat], color=_CATEGORY_COLORS[cat])
+            left += values
+
+        ax.set_yticks(y)
+        ax.set_yticklabels(pivot.index.tolist())
+        ax.set_xlabel("Number of tracts with no ACS match (Step D, 07_fiar.py)")
+        ax.set_ylabel("State")
+        ax.set_title(f"ACS mismatch by state, {year} — {int(pivot['total'].sum()):,} tracts total")
+        ax.legend(title="Cause", loc="lower right")
+
+        fig.tight_layout()
+        output_path = os.path.join(FIG_DIR, f"acs_mismatch_by_state_{year}.png")
+        fig.savefig(output_path, dpi=150, bbox_inches="tight")
+        plt.close(fig)
+
+        print(f"Saved: {output_path}")
+
+
+    # %%
+    # =============================================================
+    # FIGURE: attrition waterfall — in-force universe → final sample
+    # =============================================================
+
+    _PROC = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+
+    # The raw in-force universe and the retained totals both live in the canonical
+    # SQ1 sample audit (primary table 01), which is where the refactor put the
+    # raw-vs-retained reconciliation. The percentile table (06) carries the
+    # distribution, not the attrition.
+    _df_aud = pd.read_csv(_require_sq1_primary(
+        os.path.join(_SQ1_PRIMARY_DIR, "01_sample_and_rr2_audit.csv")))
+    _df_unm = pd.read_csv(
+        os.path.join(_PROC, "fiar_unmatched_tracts_B19013.csv"),
+        dtype={"fips11": str},
     )
+    _df_unm["fips11"] = _df_unm["fips11"].str.zfill(11)
 
-# Inset: policy-count collapse in the stable vintage-orphan overlap
-_vdf = _df_unm[_df_unm["category"].isin(["vintage", "vintage_rescued"])].copy()
-_stable_fips = set.intersection(*(set(_vdf[_vdf["year"] == y]["fips11"]) for y in YEARS))
-_inset_pol = {
-    y: int(_vdf[(_vdf["year"] == y) & _vdf["fips11"].isin(_stable_fips)]["n_policies"].sum())
-    for y in YEARS
-}
+    # Per-year breakdown derived entirely from the two output files
+    _att: dict = {}
+    for _yr in YEARS:
+        _pr = _df_aud[_df_aud["year"] == _yr].iloc[0]
+        _u  = _df_unm[_df_unm["year"] == _yr]
+        _n_raw   = int(_pr["n_tracts_in_force_raw"])
+        _n_final = int(_pr["n_tracts"])
+        _n_terr  = int((_u["category"] == "territory").sum())
+        _n_ct    = int((_u["category"] == "ct_reorg").sum())
+        _n_supp  = int((_u["category"] == "suppressed").sum())
+        _n_vint  = int(_u["category"].isin(["vintage", "vintage_rescued"]).sum())
+        _n_resc  = int((_u["category"] == "vintage_rescued").sum())
+        # post-C count: work backwards (final + everything lost in D that wasn't rescued)
+        _n_post_c = _n_final + _n_terr + _n_ct + _n_supp + (_n_vint - _n_resc)
+        _att[_yr] = dict(
+            n_raw=_n_raw, n_post_c=_n_post_c, n_c_rem=_n_raw - _n_post_c,
+            n_terr=_n_terr, n_ct=_n_ct, n_supp=_n_supp,
+            n_vint=_n_vint, n_resc=_n_resc, n_final=_n_final,
+        )
 
-# Build the step sequence (label, {year: remaining_after}, type)
-_steps: list[tuple] = []
-_run = {y: _att[y]["n_raw"] for y in YEARS}
-_steps.append(("In-force\nuniverse",                      dict(_run), "start"))
-for y in YEARS: _run[y] -= _att[y]["n_c_rem"]
-_steps.append((f"< {MIN_POLICIES_PER_TRACT} policies\nin all years", dict(_run), "remove"))
-for y in YEARS: _run[y] -= _att[y]["n_terr"]
-_steps.append(("Territory\n(no ACS data)",                dict(_run), "remove"))
-for y in YEARS: _run[y] -= _att[y]["n_ct"]
-_steps.append(("CT county\nreorg",                        dict(_run), "remove"))
-for y in YEARS: _run[y] -= _att[y]["n_supp"]
-_steps.append(("Income\nsuppressed",                      dict(_run), "remove"))
-for y in YEARS: _run[y] -= _att[y]["n_vint"]
-_steps.append(("Vintage mismatch\n2010 vs 2020 (gross)",  dict(_run), "remove"))
-for y in YEARS: _run[y] += _att[y]["n_resc"]
-_steps.append(("+ Crosswalk\nrescue",                     dict(_run), "add"))
-_steps.append(("Final analysis\nsample",                  {y: _att[y]["n_final"] for y in YEARS}, "end"))
+    # Inset: policy-count collapse in the stable vintage-orphan overlap
+    _vdf = _df_unm[_df_unm["category"].isin(["vintage", "vintage_rescued"])].copy()
+    _stable_fips = set.intersection(*(set(_vdf[_vdf["year"] == y]["fips11"]) for y in YEARS))
+    _inset_pol = {
+        y: int(_vdf[(_vdf["year"] == y) & _vdf["fips11"].isin(_stable_fips)]["n_policies"].sum())
+        for y in YEARS
+    }
 
-# "before" for each step = "after" of the previous step
-_bef = [dict(_steps[max(0, i - 1)][1]) for i in range(len(_steps))]
-_bef[0] = dict(_steps[0][1])  # start: before == after (drawn as full bar)
+    # Build the step sequence (label, {year: remaining_after}, type)
+    _steps: list[tuple] = []
+    _run = {y: _att[y]["n_raw"] for y in YEARS}
+    _steps.append(("In-force\nuniverse",                      dict(_run), "start"))
+    for y in YEARS: _run[y] -= _att[y]["n_c_rem"]
+    _steps.append((f"< {MIN_POLICIES_PER_TRACT} policies\nin all years", dict(_run), "remove"))
+    for y in YEARS: _run[y] -= _att[y]["n_terr"]
+    _steps.append(("Territory\n(no ACS data)",                dict(_run), "remove"))
+    for y in YEARS: _run[y] -= _att[y]["n_ct"]
+    _steps.append(("CT county\nreorg",                        dict(_run), "remove"))
+    for y in YEARS: _run[y] -= _att[y]["n_supp"]
+    _steps.append(("Income\nsuppressed",                      dict(_run), "remove"))
+    for y in YEARS: _run[y] -= _att[y]["n_vint"]
+    _steps.append(("Vintage mismatch\n2010 vs 2020 (gross)",  dict(_run), "remove"))
+    for y in YEARS: _run[y] += _att[y]["n_resc"]
+    _steps.append(("+ Crosswalk\nrescue",                     dict(_run), "add"))
+    _steps.append(("Final analysis\nsample",                  {y: _att[y]["n_final"] for y in YEARS}, "end"))
 
-_NS   = len(_steps)
-_YSPAC = 2.0
-_BH    = 0.34
-_C_REM = "#c0392b"
-_C_ADD = "#27ae60"
-_C_YR  = {YEARS[0]: "#2166ac", YEARS[1]: "#d6604d"}
+    # "before" for each step = "after" of the previous step
+    _bef = [dict(_steps[max(0, i - 1)][1]) for i in range(len(_steps))]
+    _bef[0] = dict(_steps[0][1])  # start: before == after (drawn as full bar)
 
-fig_wf = plt.figure(figsize=(13, 8))
-# Main axis occupies left ~72 %; inset floats in the lower-right quadrant
-ax_wf = fig_wf.add_axes([0.19, 0.06, 0.60, 0.88])
-ax_in = fig_wf.add_axes([0.83, 0.08, 0.14, 0.26])
+    _NS   = len(_steps)
+    _YSPAC = 2.0
+    _BH    = 0.34
+    _C_REM = "#c0392b"
+    _C_ADD = "#27ae60"
+    _C_YR  = {YEARS[0]: "#2166ac", YEARS[1]: "#d6604d"}
 
-ytick_pos, ytick_lab = [], []
+    fig_wf = plt.figure(figsize=(13, 8))
+    # Main axis occupies left ~72 %; inset floats in the lower-right quadrant
+    ax_wf = fig_wf.add_axes([0.19, 0.06, 0.60, 0.88])
+    ax_in = fig_wf.add_axes([0.83, 0.08, 0.14, 0.26])
 
-for _i, (_lbl, _aft_d, _stype) in enumerate(_steps):
-    _yc  = (_NS - 1 - _i) * _YSPAC
-    ytick_pos.append(_yc)
-    ytick_lab.append(_lbl)
+    ytick_pos, ytick_lab = [], []
 
-    _bef_d = _bef[_i]
+    for _i, (_lbl, _aft_d, _stype) in enumerate(_steps):
+        _yc  = (_NS - 1 - _i) * _YSPAC
+        ytick_pos.append(_yc)
+        ytick_lab.append(_lbl)
 
-    for _ji, _yr in enumerate(YEARS):
-        _ybar = _yc + (0.5 - _ji) * (_BH + 0.06)
-        _b    = _bef_d[_yr]
-        _a    = _aft_d[_yr]
-        _yc_  = _C_YR[_yr]
+        _bef_d = _bef[_i]
 
-        if _stype in ("start", "end"):
-            ax_wf.barh(_ybar, _a, height=_BH, color=_yc_, alpha=0.88, zorder=3)
-        elif _stype == "remove":
-            ax_wf.barh(_ybar, _a,       height=_BH, color=_yc_,  alpha=0.30, zorder=3)
-            ax_wf.barh(_ybar, _b - _a,  height=_BH, color=_C_REM, alpha=0.85,
-                       left=_a, zorder=3)
+        for _ji, _yr in enumerate(YEARS):
+            _ybar = _yc + (0.5 - _ji) * (_BH + 0.06)
+            _b    = _bef_d[_yr]
+            _a    = _aft_d[_yr]
+            _yc_  = _C_YR[_yr]
+
+            if _stype in ("start", "end"):
+                ax_wf.barh(_ybar, _a, height=_BH, color=_yc_, alpha=0.88, zorder=3)
+            elif _stype == "remove":
+                ax_wf.barh(_ybar, _a,       height=_BH, color=_yc_,  alpha=0.30, zorder=3)
+                ax_wf.barh(_ybar, _b - _a,  height=_BH, color=_C_REM, alpha=0.85,
+                           left=_a, zorder=3)
+            elif _stype == "add":
+                ax_wf.barh(_ybar, _b,       height=_BH, color=_yc_,  alpha=0.30, zorder=3)
+                ax_wf.barh(_ybar, _a - _b,  height=_BH, color=_C_ADD, alpha=0.85,
+                           left=_b, zorder=3)
+
+        # Text annotations inside bars (white) and change labels (right margin)
+        _a0, _b0 = _aft_d[YEARS[0]], _bef[_i][YEARS[0]]
+        _a1, _b1 = _aft_d[YEARS[1]], _bef[_i][YEARS[1]]
+
+        if _stype == "remove":
+            for _yr2, _a_, _b_ in [(YEARS[0], _a0, _b0), (YEARS[1], _a1, _b1)]:
+                _chg  = _b_ - _a_
+                _xmid = _a_ + _chg / 2
+                _ji2  = YEARS.index(_yr2)
+                _ybar2 = _yc + (0.5 - _ji2) * (_BH + 0.06)
+                if _chg > 600:
+                    ax_wf.text(_xmid, _ybar2, f"−{_chg:,}", ha="center", va="center",
+                               fontsize=6.5, color="white", fontweight="bold", zorder=5)
+            _x_right = max(_b0, _b1) + 900
+            ax_wf.text(_x_right, _yc + 0.19, f"−{_b0-_a0:,}", ha="left", va="center",
+                       fontsize=7, color=_C_YR[YEARS[0]])
+            ax_wf.text(_x_right, _yc - 0.19, f"−{_b1-_a1:,}", ha="left", va="center",
+                       fontsize=7, color=_C_YR[YEARS[1]])
+
         elif _stype == "add":
-            ax_wf.barh(_ybar, _b,       height=_BH, color=_yc_,  alpha=0.30, zorder=3)
-            ax_wf.barh(_ybar, _a - _b,  height=_BH, color=_C_ADD, alpha=0.85,
-                       left=_b, zorder=3)
+            for _yr2, _a_, _b_ in [(YEARS[0], _a0, _b0), (YEARS[1], _a1, _b1)]:
+                _chg  = _a_ - _b_
+                _xmid = _b_ + _chg / 2
+                _ji2  = YEARS.index(_yr2)
+                _ybar2 = _yc + (0.5 - _ji2) * (_BH + 0.06)
+                if _chg > 200:
+                    ax_wf.text(_xmid, _ybar2, f"+{_chg:,}", ha="center", va="center",
+                               fontsize=6.5, color="white", fontweight="bold", zorder=5)
+            _x_right = max(_a0, _a1) + 900
+            ax_wf.text(_x_right, _yc + 0.19, f"+{_a0-_b0:,}", ha="left", va="center",
+                       fontsize=7, color=_C_YR[YEARS[0]])
+            ax_wf.text(_x_right, _yc - 0.19, f"+{_a1-_b1:,}", ha="left", va="center",
+                       fontsize=7, color=_C_YR[YEARS[1]])
 
-    # Text annotations inside bars (white) and change labels (right margin)
-    _a0, _b0 = _aft_d[YEARS[0]], _bef[_i][YEARS[0]]
-    _a1, _b1 = _aft_d[YEARS[1]], _bef[_i][YEARS[1]]
+        elif _stype in ("start", "end"):
+            ax_wf.text(_a0 + 900, _yc + 0.19, f"{_a0:,}", ha="left", va="center",
+                       fontsize=8, color=_C_YR[YEARS[0]], fontweight="bold")
+            ax_wf.text(_a1 + 900, _yc - 0.19, f"{_a1:,}", ha="left", va="center",
+                       fontsize=8, color=_C_YR[YEARS[1]], fontweight="bold")
 
-    if _stype == "remove":
-        for _yr2, _a_, _b_ in [(YEARS[0], _a0, _b0), (YEARS[1], _a1, _b1)]:
-            _chg  = _b_ - _a_
-            _xmid = _a_ + _chg / 2
-            _ji2  = YEARS.index(_yr2)
-            _ybar2 = _yc + (0.5 - _ji2) * (_BH + 0.06)
-            if _chg > 600:
-                ax_wf.text(_xmid, _ybar2, f"−{_chg:,}", ha="center", va="center",
-                           fontsize=6.5, color="white", fontweight="bold", zorder=5)
-        _x_right = max(_b0, _b1) + 900
-        ax_wf.text(_x_right, _yc + 0.19, f"−{_b0-_a0:,}", ha="left", va="center",
-                   fontsize=7, color=_C_YR[YEARS[0]])
-        ax_wf.text(_x_right, _yc - 0.19, f"−{_b1-_a1:,}", ha="left", va="center",
-                   fontsize=7, color=_C_YR[YEARS[1]])
-
-    elif _stype == "add":
-        for _yr2, _a_, _b_ in [(YEARS[0], _a0, _b0), (YEARS[1], _a1, _b1)]:
-            _chg  = _a_ - _b_
-            _xmid = _b_ + _chg / 2
-            _ji2  = YEARS.index(_yr2)
-            _ybar2 = _yc + (0.5 - _ji2) * (_BH + 0.06)
-            if _chg > 200:
-                ax_wf.text(_xmid, _ybar2, f"+{_chg:,}", ha="center", va="center",
-                           fontsize=6.5, color="white", fontweight="bold", zorder=5)
-        _x_right = max(_a0, _a1) + 900
-        ax_wf.text(_x_right, _yc + 0.19, f"+{_a0-_b0:,}", ha="left", va="center",
-                   fontsize=7, color=_C_YR[YEARS[0]])
-        ax_wf.text(_x_right, _yc - 0.19, f"+{_a1-_b1:,}", ha="left", va="center",
-                   fontsize=7, color=_C_YR[YEARS[1]])
-
-    elif _stype in ("start", "end"):
-        ax_wf.text(_a0 + 900, _yc + 0.19, f"{_a0:,}", ha="left", va="center",
-                   fontsize=8, color=_C_YR[YEARS[0]], fontweight="bold")
-        ax_wf.text(_a1 + 900, _yc - 0.19, f"{_a1:,}", ha="left", va="center",
-                   fontsize=8, color=_C_YR[YEARS[1]], fontweight="bold")
-
-# Axis formatting
-ax_wf.set_yticks(ytick_pos)
-ax_wf.set_yticklabels(ytick_lab, fontsize=9)
-ax_wf.set_xlim(0, 84_000)
-ax_wf.set_xlabel("Census tracts", fontsize=10)
-ax_wf.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{int(v/1000)}k"))
-ax_wf.set_title(
-    "Sample attrition: in-force universe → analysis sample\n"
+    # Axis formatting
+    ax_wf.set_yticks(ytick_pos)
+    ax_wf.set_yticklabels(ytick_lab, fontsize=9)
+    ax_wf.set_xlim(0, 84_000)
+    ax_wf.set_xlabel("Census tracts", fontsize=10)
+    ax_wf.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{int(v/1000)}k"))
+    ax_wf.set_title(
+        "Sample attrition: in-force universe → analysis sample\n"
     f"(NFIP SFH policies; ACS 5-yr 2020-boundary tracts; min. {MIN_POLICIES_PER_TRACT} policies; crosswalk rescue applied)",
-    fontsize=9.5, loc="left", pad=8,
-)
-ax_wf.spines[["top", "right"]].set_visible(False)
-ax_wf.tick_params(axis="y", length=0)
-ax_wf.axvline(0, color="black", lw=0.7)
-ax_wf.grid(axis="x", lw=0.4, alpha=0.35, color="gray")
+        fontsize=9.5, loc="left", pad=8,
+    )
+    ax_wf.spines[["top", "right"]].set_visible(False)
+    ax_wf.tick_params(axis="y", length=0)
+    ax_wf.axvline(0, color="black", lw=0.7)
+    ax_wf.grid(axis="x", lw=0.4, alpha=0.35, color="gray")
 
-_handles = [
-    mpatches.Patch(color=_C_YR[YEARS[0]], alpha=0.88, label=str(YEARS[0])),
-    mpatches.Patch(color=_C_YR[YEARS[1]], alpha=0.88, label=str(YEARS[1])),
-    mpatches.Patch(color=_C_REM, alpha=0.85, label="Removed at this step"),
-    mpatches.Patch(color=_C_ADD, alpha=0.85, label="Rescued (crosswalk)"),
-]
-ax_wf.legend(handles=_handles, loc="lower right", fontsize=8.5, frameon=True,
-             framealpha=0.9, edgecolor="lightgray")
+    _handles = [
+        mpatches.Patch(color=_C_YR[YEARS[0]], alpha=0.88, label=str(YEARS[0])),
+        mpatches.Patch(color=_C_YR[YEARS[1]], alpha=0.88, label=str(YEARS[1])),
+        mpatches.Patch(color=_C_REM, alpha=0.85, label="Removed at this step"),
+        mpatches.Patch(color=_C_ADD, alpha=0.85, label="Rescued (crosswalk)"),
+    ]
+    ax_wf.legend(handles=_handles, loc="lower right", fontsize=8.5, frameon=True,
+                 framealpha=0.9, edgecolor="lightgray")
 
-# ---- Inset: policy-count collapse in stable vintage-orphan tracts ----
-_iy  = [0, 1]
-_ib  = [_inset_pol[y] / 1_000 for y in YEARS]
-_ic  = [_C_YR[y] for y in YEARS]
-ax_in.bar(_iy, _ib, color=_ic, alpha=0.85, width=0.55, zorder=3)
-ax_in.set_xticks(_iy)
-ax_in.set_xticklabels([str(y) for y in YEARS], fontsize=7.5)
-ax_in.set_ylabel("Policies (thousands)", fontsize=7)
-ax_in.set_title(
-    f"Policy collapse\nvintage orphans\n({len(_stable_fips):,} stable tracts)",
-    fontsize=7, loc="left",
-)
-ax_in.spines[["top", "right"]].set_visible(False)
-ax_in.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}k"))
-ax_in.tick_params(labelsize=7)
-ax_in.grid(axis="y", lw=0.4, alpha=0.35)
-for _bi, (_yv, _col) in enumerate(zip(_ib, _ic)):
-    ax_in.text(_bi, _yv + max(_ib) * 0.03, f"{_yv:.0f}k",
-               ha="center", va="bottom", fontsize=7.5, color=_col, fontweight="bold")
-ax_in.set_ylim(0, max(_ib) * 1.20)
+    # ---- Inset: policy-count collapse in stable vintage-orphan tracts ----
+    _iy  = [0, 1]
+    _ib  = [_inset_pol[y] / 1_000 for y in YEARS]
+    _ic  = [_C_YR[y] for y in YEARS]
+    ax_in.bar(_iy, _ib, color=_ic, alpha=0.85, width=0.55, zorder=3)
+    ax_in.set_xticks(_iy)
+    ax_in.set_xticklabels([str(y) for y in YEARS], fontsize=7.5)
+    ax_in.set_ylabel("Policies (thousands)", fontsize=7)
+    ax_in.set_title(
+        f"Policy collapse\nvintage orphans\n({len(_stable_fips):,} stable tracts)",
+        fontsize=7, loc="left",
+    )
+    ax_in.spines[["top", "right"]].set_visible(False)
+    ax_in.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}k"))
+    ax_in.tick_params(labelsize=7)
+    ax_in.grid(axis="y", lw=0.4, alpha=0.35)
+    for _bi, (_yv, _col) in enumerate(zip(_ib, _ic)):
+        ax_in.text(_bi, _yv + max(_ib) * 0.03, f"{_yv:.0f}k",
+                   ha="center", va="bottom", fontsize=7.5, color=_col, fontweight="bold")
+    ax_in.set_ylim(0, max(_ib) * 1.20)
 
-_wf_path = os.path.join(FIG_DIR, "attrition_waterfall.png")
-fig_wf.savefig(_wf_path, dpi=150, bbox_inches="tight")
-plt.close(fig_wf)
-print(f"Saved: {_wf_path}")
+    _wf_path = os.path.join(FIG_DIR, "attrition_waterfall.png")
+    fig_wf.savefig(_wf_path, dpi=150, bbox_inches="tight")
+    plt.close(fig_wf)
+    print(f"Saved: {_wf_path}")
 
 
-# %%
-# =============================================================
-# FIGURE: unmatched-tract composition by cause and state (combined 2023+2024)
-# =============================================================
-# Combines both analysis years (sum) into one figure.  Two panels:
-#   Left  — absolute tract counts, sorted so high-vintage states are at top.
-#   Right — percentage composition within each state, immediately showing that
-#           CT is uniquely 100 % ct_reorg, nearly all other states are 100 %
-#           vintage, and territories are entirely gray.
-# vintage_rescued is included as a lighter-blue band separate from unrescued
-# vintage, showing how much the crosswalk rescue recovered.
+    # %%
+    # =============================================================
+    # FIGURE: unmatched-tract composition by cause and state (combined 2023+2024)
+    # =============================================================
+    # Combines both analysis years (sum) into one figure.  Two panels:
+    #   Left  — absolute tract counts, sorted so high-vintage states are at top.
+    #   Right — percentage composition within each state, immediately showing that
+    #           CT is uniquely 100 % ct_reorg, nearly all other states are 100 %
+    #           vintage, and territories are entirely gray.
+    # vintage_rescued is included as a lighter-blue band separate from unrescued
+    # vintage, showing how much the crosswalk rescue recovered.
 
-_UC_ORDER  = ["vintage", "vintage_rescued", "suppressed", "ct_reorg", "territory", "other"]
-_UC_LABELS = {
-    "vintage":         "Vintage mismatch — unrescued (2010 vs 2020 boundary)",
-    "vintage_rescued": "Vintage mismatch — rescued via crosswalk",
-    "suppressed":      "ACS income suppressed (exists in raw ACS)",
-    "ct_reorg":        "CT county reorg (8 → 9 planning regions)",
-    "territory":       "US territory (no ACS tract income data)",
-    "other":           "Other / unexplained",
-}
-_UC_COLORS = {
-    "vintage":         "#1a4878",   # dark navy
-    "vintage_rescued": "#6aaed6",   # lighter blue (same family → visual link)
-    "suppressed":      "#31a354",   # green
-    "ct_reorg":        "#e6550d",   # orange
-    "territory":       "#969696",   # medium gray
-    "other":           "#d1d1d1",   # very light gray
-}
+    _UC_ORDER  = ["vintage", "vintage_rescued", "suppressed", "ct_reorg", "territory", "other"]
+    _UC_LABELS = {
+        "vintage":         "Vintage mismatch — unrescued (2010 vs 2020 boundary)",
+        "vintage_rescued": "Vintage mismatch — rescued via crosswalk",
+        "suppressed":      "ACS income suppressed (exists in raw ACS)",
+        "ct_reorg":        "CT county reorg (8 → 9 planning regions)",
+        "territory":       "US territory (no ACS tract income data)",
+        "other":           "Other / unexplained",
+    }
+    _UC_COLORS = {
+        "vintage":         "#1a4878",   # dark navy
+        "vintage_rescued": "#6aaed6",   # lighter blue (same family → visual link)
+        "suppressed":      "#31a354",   # green
+        "ct_reorg":        "#e6550d",   # orange
+        "territory":       "#969696",   # medium gray
+        "other":           "#d1d1d1",   # very light gray
+    }
 
-# df_unmatched is already loaded in the acs_mismatch section above.
-# Pivot: sum across both years → each row = one state, each col = cause count.
-_cats_present = [c for c in _UC_ORDER if c in df_unmatched["category"].unique()]
-_piv = (
-    df_unmatched
-    .groupby(["propertyState", "category"])["fips11"]
-    .count()
-    .unstack(fill_value=0)
-    .reindex(columns=_cats_present, fill_value=0)
-)
-_piv = _piv[_piv.sum(axis=1) > 0].copy()
+    # df_unmatched is already loaded in the acs_mismatch section above.
+    # Pivot: sum across both years → each row = one state, each col = cause count.
+    _cats_present = [c for c in _UC_ORDER if c in df_unmatched["category"].unique()]
+    _piv = (
+        df_unmatched
+        .groupby(["propertyState", "category"])["fips11"]
+        .count()
+        .unstack(fill_value=0)
+        .reindex(columns=_cats_present, fill_value=0)
+    )
+    _piv = _piv[_piv.sum(axis=1) > 0].copy()
 
-# --- Collapse the "fully matched" states into one summary row --------------
-# A state whose unmatched tracts are 100% vintage_rescued had EVERY initially
-# unmatched tract recovered via the 2020<->2010 crosswalk -> zero net ACS loss
-# ("fully matched"). ~two dozen such states each render as an identical
-# full-width light-blue bar, which only clutters the figure. Fold them into a
-# single aggregate row; any state with residual unrecovered loss (suppressed,
-# unrescued vintage, ct_reorg) or a territory stays on its own line.
-_share_fm = _piv.div(_piv.sum(axis=1), axis=0) * 100
-_fully_matched = (
-    _share_fm.get("vintage_rescued", pd.Series(0.0, index=_piv.index)) >= 99.999
-)
-_fm_states = list(_piv.index[_fully_matched])
-_n_fm = len(_fm_states)
-_AGG_LABEL = None
-if _n_fm > 0:
-    _agg_row = _piv.loc[_fm_states].sum(axis=0)
-    _piv = _piv.loc[~_fully_matched].copy()
-    _AGG_LABEL = f"{_n_fm} states, fully rescued (100%)"
-    _piv.loc[_AGG_LABEL] = _agg_row
+    # --- Collapse the "fully matched" states into one summary row --------------
+    # A state whose unmatched tracts are 100% vintage_rescued had EVERY initially
+    # unmatched tract recovered via the 2020<->2010 crosswalk -> zero net ACS loss
+    # ("fully matched"). ~two dozen such states each render as an identical
+    # full-width light-blue bar, which only clutters the figure. Fold them into a
+    # single aggregate row; any state with residual unrecovered loss (suppressed,
+    # unrescued vintage, ct_reorg) or a territory stays on its own line.
+    _share_fm = _piv.div(_piv.sum(axis=1), axis=0) * 100
+    _fully_matched = (
+        _share_fm.get("vintage_rescued", pd.Series(0.0, index=_piv.index)) >= 99.999
+    )
+    _fm_states = list(_piv.index[_fully_matched])
+    _n_fm = len(_fm_states)
+    _AGG_LABEL = None
+    if _n_fm > 0:
+        _agg_row = _piv.loc[_fm_states].sum(axis=0)
+        _piv = _piv.loc[~_fully_matched].copy()
+        _AGG_LABEL = f"{_n_fm} states, fully rescued (100%)"
+        _piv.loc[_AGG_LABEL] = _agg_row
 
-# Sort: territories at bottom (they are a different story from boundary issues);
-# non-territories sorted ascending by vintage total so the most-affected states
-# land at the top of the chart (natural reading direction: worst case at top).
-_piv["_vt"]  = _piv.get("vintage", pd.Series(0, index=_piv.index)) \
-              + _piv.get("vintage_rescued", pd.Series(0, index=_piv.index))
-_piv["_ter"] = (_piv.get("territory", pd.Series(0, index=_piv.index)) > 0).astype(int)
-# Pin the aggregate row to the bottom of the non-territory block (just above the
-# territory divider): it is a pile of minor fully-recovered states, not a
-# most-affected state, so it should not compete with TX/FL at the top.
-if _AGG_LABEL is not None:
-    _piv.loc[_AGG_LABEL, "_vt"] = -1.0
-# ascending=[False, True]: territories (1) before non-territories (0) so they sit
-# at lower y-positions (bottom of barh); within each group lowest vintage first.
-_piv = _piv.sort_values(["_ter", "_vt"], ascending=[False, True])
-_piv = _piv.drop(columns=["_vt", "_ter"])
+    # Sort: territories at bottom (they are a different story from boundary issues);
+    # non-territories sorted ascending by vintage total so the most-affected states
+    # land at the top of the chart (natural reading direction: worst case at top).
+    _piv["_vt"]  = _piv.get("vintage", pd.Series(0, index=_piv.index)) \
+                  + _piv.get("vintage_rescued", pd.Series(0, index=_piv.index))
+    _piv["_ter"] = (_piv.get("territory", pd.Series(0, index=_piv.index)) > 0).astype(int)
+    # Pin the aggregate row to the bottom of the non-territory block (just above the
+    # territory divider): it is a pile of minor fully-recovered states, not a
+    # most-affected state, so it should not compete with TX/FL at the top.
+    if _AGG_LABEL is not None:
+        _piv.loc[_AGG_LABEL, "_vt"] = -1.0
+    # ascending=[False, True]: territories (1) before non-territories (0) so they sit
+    # at lower y-positions (bottom of barh); within each group lowest vintage first.
+    _piv = _piv.sort_values(["_ter", "_vt"], ascending=[False, True])
+    _piv = _piv.drop(columns=["_vt", "_ter"])
 
-_piv_pct  = _piv.div(_piv.sum(axis=1), axis=0) * 100
-_row_tot  = _piv.sum(axis=1).to_numpy(dtype=float)
-_states   = list(_piv.index)
-_NS_UC    = len(_piv)
-_BH_UC    = 0.65
-_max_abs  = float(_row_tot.max())
+    _piv_pct  = _piv.div(_piv.sum(axis=1), axis=0) * 100
+    _row_tot  = _piv.sum(axis=1).to_numpy(dtype=float)
+    _states   = list(_piv.index)
+    _NS_UC    = len(_piv)
+    _BH_UC    = 0.65
+    _max_abs  = float(_row_tot.max())
 
-fig_uc, (ax_uc_abs, ax_uc_pct) = plt.subplots(
-    1, 2,
-    figsize=(15, max(7, _NS_UC * 0.36)),
-    sharey=True,
-    gridspec_kw={"width_ratios": [3, 2]},
-)
-fig_uc.subplots_adjust(wspace=0.04)
+    fig_uc, (ax_uc_abs, ax_uc_pct) = plt.subplots(
+        1, 2,
+        figsize=(15, max(7, _NS_UC * 0.36)),
+        sharey=True,
+        gridspec_kw={"width_ratios": [3, 2]},
+    )
+    fig_uc.subplots_adjust(wspace=0.04)
 
-for _ax_uc, _dat_uc, _norm in [
-    (ax_uc_abs, _piv,     False),
-    (ax_uc_pct, _piv_pct, True),
-]:
-    _lft_uc = np.zeros(_NS_UC)
-    for _c_uc in _cats_present:
-        _v_uc = _dat_uc[_c_uc].to_numpy(dtype=float)
-        if _v_uc.sum() == 0:
+    for _ax_uc, _dat_uc, _norm in [
+        (ax_uc_abs, _piv,     False),
+        (ax_uc_pct, _piv_pct, True),
+    ]:
+        _lft_uc = np.zeros(_NS_UC)
+        for _c_uc in _cats_present:
+            _v_uc = _dat_uc[_c_uc].to_numpy(dtype=float)
+            if _v_uc.sum() == 0:
+                continue
+            _ax_uc.barh(
+                range(_NS_UC), _v_uc, left=_lft_uc,
+                height=_BH_UC, color=_UC_COLORS[_c_uc],
+                label=_UC_LABELS[_c_uc],
+            )
+            _lft_uc = _lft_uc + _v_uc
+
+        _ax_uc.spines[["top", "right"]].set_visible(False)
+        _ax_uc.tick_params(axis="y", length=0)
+        _ax_uc.grid(axis="x", lw=0.4, alpha=0.30, color="gray")
+
+    # Left panel formatting
+    ax_uc_abs.set_xlim(0, _max_abs * 1.24)
+    ax_uc_abs.set_xlabel(
+        "Census tracts removed at Step D (2023 + 2024 combined)", fontsize=9
+    )
+    ax_uc_abs.set_title("Absolute tract count by cause", fontsize=9, pad=4)
+    ax_uc_abs.set_yticks(range(_NS_UC))
+    ax_uc_abs.set_yticklabels(_states, fontsize=7.5)
+
+    # Total count labels to the right of each absolute bar
+    for _i_uc, _t_uc in enumerate(_row_tot):
+        ax_uc_abs.text(
+            _t_uc + _max_abs * 0.013, _i_uc, f"{int(_t_uc):,}",
+            va="center", ha="left", fontsize=6.5, color="#555555",
+        )
+
+    # Right panel formatting
+    ax_uc_pct.set_xlim(0, 115)
+    ax_uc_pct.set_xlabel("Share of state's Step D removals (%)", fontsize=9)
+    ax_uc_pct.set_title("Composition within state (%)", fontsize=9, pad=4)
+    ax_uc_pct.xaxis.set_major_formatter(
+        mticker.FuncFormatter(lambda v, _: f"{v:.0f}%")
+    )
+
+    # Row highlights: thin background shading + bold label in the right margin.
+    # CT keeps its orange (tied to its unique ct_reorg story); AZ & FL share a
+    # distinct purple so they read as a deliberately singled-out pair.
+    _HL_COLORS = {"CT": "#e6550d", "AZ": "#7d3ac1", "FL": "#7d3ac1"}
+    for _hl_state, _hl_col in _HL_COLORS.items():
+        if _hl_state not in _states:
             continue
-        _ax_uc.barh(
-            range(_NS_UC), _v_uc, left=_lft_uc,
-            height=_BH_UC, color=_UC_COLORS[_c_uc],
-            label=_UC_LABELS[_c_uc],
+        _hl_yi = _states.index(_hl_state)
+        for _ax_uc in [ax_uc_abs, ax_uc_pct]:
+            _ax_uc.axhspan(
+                _hl_yi - _BH_UC / 2 - 0.08, _hl_yi + _BH_UC / 2 + 0.08,
+                color=_hl_col, alpha=0.11, zorder=0,
+            )
+        ax_uc_pct.text(
+            112, _hl_yi, _hl_state, va="center", ha="left",
+            fontsize=8, color=_hl_col, fontweight="bold",
         )
-        _lft_uc = _lft_uc + _v_uc
 
-    _ax_uc.spines[["top", "right"]].set_visible(False)
-    _ax_uc.tick_params(axis="y", length=0)
-    _ax_uc.grid(axis="x", lw=0.4, alpha=0.30, color="gray")
-
-# Left panel formatting
-ax_uc_abs.set_xlim(0, _max_abs * 1.24)
-ax_uc_abs.set_xlabel(
-    "Census tracts removed at Step D (2023 + 2024 combined)", fontsize=9
-)
-ax_uc_abs.set_title("Absolute tract count by cause", fontsize=9, pad=4)
-ax_uc_abs.set_yticks(range(_NS_UC))
-ax_uc_abs.set_yticklabels(_states, fontsize=7.5)
-
-# Total count labels to the right of each absolute bar
-for _i_uc, _t_uc in enumerate(_row_tot):
-    ax_uc_abs.text(
-        _t_uc + _max_abs * 0.013, _i_uc, f"{int(_t_uc):,}",
-        va="center", ha="left", fontsize=6.5, color="#555555",
-    )
-
-# Right panel formatting
-ax_uc_pct.set_xlim(0, 115)
-ax_uc_pct.set_xlabel("Share of state's Step D removals (%)", fontsize=9)
-ax_uc_pct.set_title("Composition within state (%)", fontsize=9, pad=4)
-ax_uc_pct.xaxis.set_major_formatter(
-    mticker.FuncFormatter(lambda v, _: f"{v:.0f}%")
-)
-
-# Row highlights: thin background shading + bold label in the right margin.
-# CT keeps its orange (tied to its unique ct_reorg story); AZ & FL share a
-# distinct purple so they read as a deliberately singled-out pair.
-_HL_COLORS = {"CT": "#e6550d", "AZ": "#7d3ac1", "FL": "#7d3ac1"}
-for _hl_state, _hl_col in _HL_COLORS.items():
-    if _hl_state not in _states:
-        continue
-    _hl_yi = _states.index(_hl_state)
-    for _ax_uc in [ax_uc_abs, ax_uc_pct]:
-        _ax_uc.axhspan(
-            _hl_yi - _BH_UC / 2 - 0.08, _hl_yi + _BH_UC / 2 + 0.08,
-            color=_hl_col, alpha=0.11, zorder=0,
+    # Dividing line between territories and non-territories
+    _n_terr = int((df_unmatched["state_fips"].isin(["60", "66", "69", "72", "78"])).sum() > 0)
+    # Count territories present in _piv
+    _n_terr_states = sum(1 for s in _states
+                         if _piv.loc[s, "territory"] > 0 if "territory" in _piv.columns)
+    if _n_terr_states > 0:
+        _div_y = _n_terr_states - 0.5
+        for _ax_uc in [ax_uc_abs, ax_uc_pct]:
+            _ax_uc.axhline(_div_y, color="gray", lw=0.8, ls=":", alpha=0.7)
+        ax_uc_abs.text(
+            _max_abs * 1.01, _div_y + 0.1,
+            "← US territories", fontsize=7, color="gray", va="bottom", style="italic",
         )
-    ax_uc_pct.text(
-        112, _hl_yi, _hl_state, va="center", ha="left",
-        fontsize=8, color=_hl_col, fontweight="bold",
+
+    # Legend on the absolute panel (lower right)
+    _uc_handles = [
+        mpatches.Patch(color=_UC_COLORS[_c], label=_UC_LABELS[_c])
+        for _c in _cats_present
+        if _piv[_c].sum() > 0
+    ]
+    ax_uc_abs.legend(
+        handles=_uc_handles, loc="lower right", fontsize=7.5,
+        frameon=True, framealpha=0.92, edgecolor="lightgray",
     )
 
-# Dividing line between territories and non-territories
-_n_terr = int((df_unmatched["state_fips"].isin(["60", "66", "69", "72", "78"])).sum() > 0)
-# Count territories present in _piv
-_n_terr_states = sum(1 for s in _states
-                     if _piv.loc[s, "territory"] > 0 if "territory" in _piv.columns)
-if _n_terr_states > 0:
-    _div_y = _n_terr_states - 0.5
-    for _ax_uc in [ax_uc_abs, ax_uc_pct]:
-        _ax_uc.axhline(_div_y, color="gray", lw=0.8, ls=":", alpha=0.7)
-    ax_uc_abs.text(
-        _max_abs * 1.01, _div_y + 0.1,
-        "← US territories", fontsize=7, color="gray", va="bottom", style="italic",
-    )
-
-# Legend on the absolute panel (lower right)
-_uc_handles = [
-    mpatches.Patch(color=_UC_COLORS[_c], label=_UC_LABELS[_c])
-    for _c in _cats_present
-    if _piv[_c].sum() > 0
-]
-ax_uc_abs.legend(
-    handles=_uc_handles, loc="lower right", fontsize=7.5,
-    frameon=True, framealpha=0.92, edgecolor="lightgray",
-)
-
-fig_uc.suptitle(
-    "Unmatched-tract composition by cause and state  "
+    fig_uc.suptitle(
+        "Unmatched-tract composition by cause and state  "
     "(ACS 5-yr 2020 boundaries · 2023 + 2024 combined)\n"
     "Vintage-rescued tracts were initially unmatched but recovered via the "
     "Census 2020↔2010 tract relationship file",
-    fontsize=9.5, y=1.01,
-)
-fig_uc.tight_layout()
-_uc_path = os.path.join(FIG_DIR, "unmatched_tracts_by_cause_and_state.png")
-fig_uc.savefig(_uc_path, dpi=150, bbox_inches="tight")
-plt.close(fig_uc)
-print(f"Saved: {_uc_path}")
-
-
-
-# %%
-#############################################################
-# SECTION 3 — FIAR AFFORDABILITY CORRELATIONS
-#############################################################
-
-# %%
-# =============================================================
-# FIGURE: tract-level correlation — median household income vs. FIAR_median
-# =============================================================
-
-_PROC_DIR_FIAR = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
-
-fig, axes = plt.subplots(1, len(YEARS), figsize=(6 * len(YEARS), 6), sharey=True)
-if len(YEARS) == 1:
-    axes = [axes]
-
-for ax, year in zip(axes, YEARS):
-    fiar = pd.read_parquet(
-        os.path.join(_PROC_DIR_FIAR, f"fiar_tract_B19013_{year}.parquet"),
-        columns=["fips11", "median_hh_income", "FIAR_median"],
+        fontsize=9.5, y=1.01,
     )
-    fiar = fiar.dropna(subset=["median_hh_income", "FIAR_median"])
-    fiar = fiar[(fiar["median_hh_income"] > 0) & (fiar["FIAR_median"] > 0)]
+    fig_uc.tight_layout()
+    _uc_path = os.path.join(FIG_DIR, "unmatched_tracts_by_cause_and_state.png")
+    fig_uc.savefig(_uc_path, dpi=150, bbox_inches="tight")
+    plt.close(fig_uc)
+    print(f"Saved: {_uc_path}")
 
-    x = fiar["median_hh_income"].to_numpy(dtype=float) / 1_000
-    y = fiar["FIAR_median"].to_numpy(dtype=float) * 100
 
-    r, p = stats.pearsonr(x, y)
 
-    ax.scatter(x, y, alpha=0.06, s=3, rasterized=True, color="steelblue")
+    # %%
+    #############################################################
+    # SECTION 3 — FIAR AFFORDABILITY CORRELATIONS
+    #############################################################
 
-    m, b = np.polyfit(x, y, 1)
-    x_range = np.linspace(x.min(), x.max(), 200)
-    p_label = "p<0.001" if p < 0.001 else f"p={p:.3f}"
-    ax.plot(x_range, m * x_range + b, color="red", linewidth=1.5,
-            label=f"OLS  r = {r:.2f}, {p_label}")
+    # %%
+    # =============================================================
+    # FIGURE: tract-level correlation — median household income vs. FIAR_median
+    # =============================================================
 
-    ax.set_xlabel("Median household income (USD thousands)")
-    ax.set_title(f"ACS {year}  —  n = {len(fiar):,} tracts")
-    ax.legend(loc="upper right", fontsize=9)
-    ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"${v:.0f}k"))
-    ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.1f}%"))
+    _PROC_DIR_FIAR = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
 
-axes[0].set_ylabel("FIAR_median (annual premium / median household income)")
-fig.suptitle(
-    "Tract-level correlation: median household income vs. FIAR_median\n"
+    fig, axes = plt.subplots(1, len(YEARS), figsize=(6 * len(YEARS), 6), sharey=True)
+    if len(YEARS) == 1:
+        axes = [axes]
+
+    for ax, year in zip(axes, YEARS):
+        fiar = pd.read_parquet(
+            os.path.join(_PROC_DIR_FIAR, f"fiar_tract_B19013_{year}.parquet"),
+            columns=["fips11", "median_hh_income", "FIAR_median"],
+        )
+        fiar = fiar.dropna(subset=["median_hh_income", "FIAR_median"])
+        fiar = fiar[(fiar["median_hh_income"] > 0) & (fiar["FIAR_median"] > 0)]
+
+        x = fiar["median_hh_income"].to_numpy(dtype=float) / 1_000
+        y = fiar["FIAR_median"].to_numpy(dtype=float) * 100
+
+        r, p = stats.pearsonr(x, y)
+
+        ax.scatter(x, y, alpha=0.06, s=3, rasterized=True, color="steelblue")
+
+        m, b = np.polyfit(x, y, 1)
+        x_range = np.linspace(x.min(), x.max(), 200)
+        p_label = "p<0.001" if p < 0.001 else f"p={p:.3f}"
+        ax.plot(x_range, m * x_range + b, color="red", linewidth=1.5,
+                label=f"OLS  r = {r:.2f}, {p_label}")
+
+        ax.set_xlabel("Median household income (USD thousands)")
+        ax.set_title(f"ACS {year}  —  n = {len(fiar):,} tracts")
+        ax.legend(loc="upper right", fontsize=9)
+        ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"${v:.0f}k"))
+        ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.1f}%"))
+
+    axes[0].set_ylabel("FIAR_median (annual premium / median household income)")
+    fig.suptitle(
+        "Tract-level correlation: median household income vs. FIAR_median\n"
     "(B19013 × NFIP, one dot = one Census tract)",
-    y=1.02,
-)
-fig.tight_layout()
-output_path = os.path.join(FIG_DIR, "tract_corr_income_vs_fiar_median.png")
-fig.savefig(output_path, dpi=150, bbox_inches="tight")
-plt.close(fig)
-
-print(f"Saved: {output_path}")
-
-
-# %%
-# =============================================================
-# FIGURE: tract-level correlation — median household income vs. FIAR_mean
-# =============================================================
-
-fig, axes = plt.subplots(1, len(YEARS), figsize=(6 * len(YEARS), 6), sharey=True)
-if len(YEARS) == 1:
-    axes = [axes]
-
-for ax, year in zip(axes, YEARS):
-    fiar = pd.read_parquet(
-        os.path.join(_PROC_DIR_FIAR, f"fiar_tract_B19013_{year}.parquet"),
-        columns=["fips11", "median_hh_income", "FIAR_mean"],
+        y=1.02,
     )
-    fiar = fiar.dropna(subset=["median_hh_income", "FIAR_mean"])
-    fiar = fiar[(fiar["median_hh_income"] > 0) & (fiar["FIAR_mean"] > 0)]
+    fig.tight_layout()
+    output_path = os.path.join(FIG_DIR, "tract_corr_income_vs_fiar_median.png")
+    fig.savefig(output_path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
 
-    x = fiar["median_hh_income"].to_numpy(dtype=float) / 1_000
-    y = fiar["FIAR_mean"].to_numpy(dtype=float) * 100
+    print(f"Saved: {output_path}")
 
-    r, p = stats.pearsonr(x, y)
 
-    ax.scatter(x, y, alpha=0.06, s=3, rasterized=True, color="darkorange")
+    # %%
+    # =============================================================
+    # FIGURE: tract-level correlation — median household income vs. FIAR_mean
+    # =============================================================
 
-    m, b = np.polyfit(x, y, 1)
-    x_range = np.linspace(x.min(), x.max(), 200)
-    p_label = "p<0.001" if p < 0.001 else f"p={p:.3f}"
-    ax.plot(x_range, m * x_range + b, color="red", linewidth=1.5,
-            label=f"OLS  r = {r:.2f}, {p_label}")
+    fig, axes = plt.subplots(1, len(YEARS), figsize=(6 * len(YEARS), 6), sharey=True)
+    if len(YEARS) == 1:
+        axes = [axes]
 
-    ax.set_xlabel("Median household income (USD thousands)")
-    ax.set_title(f"ACS {year}  —  n = {len(fiar):,} tracts")
-    ax.legend(loc="upper right", fontsize=9)
-    ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"${v:.0f}k"))
-    ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.1f}%"))
+    for ax, year in zip(axes, YEARS):
+        fiar = pd.read_parquet(
+            os.path.join(_PROC_DIR_FIAR, f"fiar_tract_B19013_{year}.parquet"),
+            columns=["fips11", "median_hh_income", "FIAR_mean"],
+        )
+        fiar = fiar.dropna(subset=["median_hh_income", "FIAR_mean"])
+        fiar = fiar[(fiar["median_hh_income"] > 0) & (fiar["FIAR_mean"] > 0)]
 
-axes[0].set_ylabel("FIAR_mean (mean premium / median household income)")
-fig.suptitle(
-    "Tract-level correlation: median household income vs. FIAR_mean\n"
+        x = fiar["median_hh_income"].to_numpy(dtype=float) / 1_000
+        y = fiar["FIAR_mean"].to_numpy(dtype=float) * 100
+
+        r, p = stats.pearsonr(x, y)
+
+        ax.scatter(x, y, alpha=0.06, s=3, rasterized=True, color="darkorange")
+
+        m, b = np.polyfit(x, y, 1)
+        x_range = np.linspace(x.min(), x.max(), 200)
+        p_label = "p<0.001" if p < 0.001 else f"p={p:.3f}"
+        ax.plot(x_range, m * x_range + b, color="red", linewidth=1.5,
+                label=f"OLS  r = {r:.2f}, {p_label}")
+
+        ax.set_xlabel("Median household income (USD thousands)")
+        ax.set_title(f"ACS {year}  —  n = {len(fiar):,} tracts")
+        ax.legend(loc="upper right", fontsize=9)
+        ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"${v:.0f}k"))
+        ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.1f}%"))
+
+    axes[0].set_ylabel("FIAR_mean (mean premium / median household income)")
+    fig.suptitle(
+        "Tract-level correlation: median household income vs. FIAR_mean\n"
     "(B19013 × NFIP, one dot = one Census tract)",
-    y=1.02,
-)
-fig.tight_layout()
-output_path = os.path.join(FIG_DIR, "tract_corr_income_vs_fiar_choi.png")
-fig.savefig(output_path, dpi=150, bbox_inches="tight")
-plt.close(fig)
-
-print(f"Saved: {output_path}")
-
-
-# %%
-# =============================================================
-# FIGURE: tract income vs. FIAR_median — by contents coverage (2 groups)
-# =============================================================
-# Colour-coded version of tract_corr_income_vs_fiar_median:
-#   building-only tracts  (share_with_contents == 0) → steelblue
-#   tracts with contents  (share_with_contents  > 0) → orange
-# FEMA NRI vintage shown in subtitle for reference; NRI data not used here.
-# Update _NRI_VINTAGE below if a newer NRI release is downloaded.
-
-_NRI_VINTAGE = "November 2024"  # FEMA NRI release used in this analysis
-
-_CONTENTS_PALETTE = {
-    "has_contents": ("Has contents coverage (share > 0)", "#e07b39", 0.05),
-    "no_contents":  ("Building-only (share = 0)",         "steelblue", 0.45),
-}
-
-fig, axes = plt.subplots(1, len(YEARS), figsize=(7 * len(YEARS), 6), sharey=True)
-if len(YEARS) == 1:
-    axes = [axes]
-
-for ax, year in zip(axes, YEARS):
-    fiar = pd.read_parquet(
-        os.path.join(_PROC_DIR_FIAR, f"fiar_tract_B19013_{year}.parquet"),
-        columns=["fips11", "median_hh_income", "FIAR_median", "share_with_contents"],
+        y=1.02,
     )
-    fiar = fiar.dropna(subset=["median_hh_income", "FIAR_median", "share_with_contents"])
-    fiar = fiar[(fiar["median_hh_income"] > 0) & (fiar["FIAR_median"] > 0)]
+    fig.tight_layout()
+    output_path = os.path.join(FIG_DIR, "tract_corr_income_vs_fiar_choi.png")
+    fig.savefig(output_path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
 
-    subsets = {
-        "has_contents": fiar[fiar["share_with_contents"] >  0],
-        "no_contents":  fiar[fiar["share_with_contents"] == 0],
+    print(f"Saved: {output_path}")
+
+
+    # %%
+    # =============================================================
+    # FIGURE: tract income vs. FIAR_median — by contents coverage (2 groups)
+    # =============================================================
+    # Colour-coded version of tract_corr_income_vs_fiar_median:
+    #   building-only tracts  (share_with_contents == 0) → steelblue
+    #   tracts with contents  (share_with_contents  > 0) → orange
+    # FEMA NRI vintage shown in subtitle for reference; NRI data not used here.
+    # Update _NRI_VINTAGE below if a newer NRI release is downloaded.
+
+    _NRI_VINTAGE = "November 2024"  # FEMA NRI release used in this analysis
+
+    _CONTENTS_PALETTE = {
+        "has_contents": ("Has contents coverage (share > 0)", "#e07b39", 0.05),
+        "no_contents":  ("Building-only (share = 0)",         "steelblue", 0.45),
     }
 
-    for key, (label, color, alpha) in _CONTENTS_PALETTE.items():
-        sub = subsets[key]
-        if len(sub) < 2:
-            continue
-        x = sub["median_hh_income"].to_numpy(dtype=float) / 1_000
-        y = sub["FIAR_median"].to_numpy(dtype=float) * 100
+    fig, axes = plt.subplots(1, len(YEARS), figsize=(7 * len(YEARS), 6), sharey=True)
+    if len(YEARS) == 1:
+        axes = [axes]
+
+    for ax, year in zip(axes, YEARS):
+        fiar = pd.read_parquet(
+            os.path.join(_PROC_DIR_FIAR, f"fiar_tract_B19013_{year}.parquet"),
+            columns=["fips11", "median_hh_income", "FIAR_median", "share_with_contents"],
+        )
+        fiar = fiar.dropna(subset=["median_hh_income", "FIAR_median", "share_with_contents"])
+        fiar = fiar[(fiar["median_hh_income"] > 0) & (fiar["FIAR_median"] > 0)]
+
+        subsets = {
+            "has_contents": fiar[fiar["share_with_contents"] >  0],
+            "no_contents":  fiar[fiar["share_with_contents"] == 0],
+        }
+
+        for key, (label, color, alpha) in _CONTENTS_PALETTE.items():
+            sub = subsets[key]
+            if len(sub) < 2:
+                continue
+            x = sub["median_hh_income"].to_numpy(dtype=float) / 1_000
+            y = sub["FIAR_median"].to_numpy(dtype=float) * 100
+
+            r, p = stats.pearsonr(x, y)
+            p_label = "p<0.001" if p < 0.001 else f"p={p:.3f}"
+
+            ax.scatter(x, y, alpha=alpha, s=3, rasterized=True, color=color)
+            m, b = np.polyfit(x, y, 1)
+            x_range = np.linspace(x.min(), x.max(), 200)
+            ax.plot(x_range, m * x_range + b, color=color, linewidth=1.8,
+                    label=f"{label}  (n={len(sub):,}, r={r:.2f}, {p_label})")
+
+        ax.set_xlabel("Median household income (USD thousands)")
+        ax.set_title(f"NFIP/ACS {year}  —  n = {len(fiar):,} tracts")
+        ax.legend(loc="upper right", fontsize=8.5, framealpha=0.85)
+        ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"${v:.0f}k"))
+        ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.1f}%"))
+
+    axes[0].set_ylabel("FIAR_median (annual premium / median household income)")
+    fig.suptitle(
+        "Tract-level correlation: median household income vs. FIAR_median, by contents coverage\n"
+    f"(B19013 × NFIP, one dot = one Census tract  |  FEMA NRI: {_NRI_VINTAGE})",
+        y=1.02,
+    )
+    fig.tight_layout()
+    output_path = os.path.join(FIG_DIR, "tract_corr_income_vs_fiar_median_by_contents.png")
+    fig.savefig(output_path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+    print(f"Saved: {output_path}")
+
+
+    # %%
+    # =============================================================
+    # FIGURE: tract income vs. FIAR_mean — by contents coverage (2 groups)
+    # =============================================================
+
+    fig, axes = plt.subplots(1, len(YEARS), figsize=(7 * len(YEARS), 6), sharey=True)
+    if len(YEARS) == 1:
+        axes = [axes]
+
+    for ax, year in zip(axes, YEARS):
+        fiar = pd.read_parquet(
+            os.path.join(_PROC_DIR_FIAR, f"fiar_tract_B19013_{year}.parquet"),
+            columns=["fips11", "median_hh_income", "FIAR_mean", "share_with_contents"],
+        )
+        fiar = fiar.dropna(subset=["median_hh_income", "FIAR_mean", "share_with_contents"])
+        fiar = fiar[(fiar["median_hh_income"] > 0) & (fiar["FIAR_mean"] > 0)]
+
+        subsets = {
+            "has_contents": fiar[fiar["share_with_contents"] >  0],
+            "no_contents":  fiar[fiar["share_with_contents"] == 0],
+        }
+
+        for key, (label, color, alpha) in _CONTENTS_PALETTE.items():
+            sub = subsets[key]
+            if len(sub) < 2:
+                continue
+            x = sub["median_hh_income"].to_numpy(dtype=float) / 1_000
+            y = sub["FIAR_mean"].to_numpy(dtype=float) * 100
+
+            r, p = stats.pearsonr(x, y)
+            p_label = "p<0.001" if p < 0.001 else f"p={p:.3f}"
+
+            ax.scatter(x, y, alpha=alpha, s=3, rasterized=True, color=color)
+            m, b = np.polyfit(x, y, 1)
+            x_range = np.linspace(x.min(), x.max(), 200)
+            ax.plot(x_range, m * x_range + b, color=color, linewidth=1.8,
+                    label=f"{label}  (n={len(sub):,}, r={r:.2f}, {p_label})")
+
+        ax.set_xlabel("Median household income (USD thousands)")
+        ax.set_title(f"NFIP/ACS {year}  —  n = {len(fiar):,} tracts")
+        ax.legend(loc="upper right", fontsize=8.5, framealpha=0.85)
+        ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"${v:.0f}k"))
+        ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.1f}%"))
+
+    axes[0].set_ylabel("FIAR_mean (mean premium / median household income)")
+    fig.suptitle(
+        "Tract-level correlation: median household income vs. FIAR_mean, by contents coverage\n"
+    f"(B19013 × NFIP, one dot = one Census tract  |  FEMA NRI: {_NRI_VINTAGE})",
+        y=1.02,
+    )
+    fig.tight_layout()
+    output_path = os.path.join(FIG_DIR, "tract_corr_income_vs_fiar_choi_by_contents.png")
+    fig.savefig(output_path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+    print(f"Saved: {output_path}")
+
+
+    # %%
+    # =============================================================
+    # FIGURE: tract-level correlation — poverty share vs. flood risk (CFLD/IFLD)
+    # =============================================================
+    # Y-axis: FEMA NRI EAL Score (0–100, normalized across all tracts nationally)
+    #   for each margin of the NRI Flood Risk Indicator: NRI Coastal Flood Risk (CFLD)
+    #   and NRI Inland Flood Risk (IFLD). Tsunami is excluded — it is not part of the
+    #   NRI Flood Risk Indicator (its modelled losses cover only ten Pacific states, so
+    #   national zeros elsewhere are a coverage gap, not absence of hazard).
+    # X-axis: poverty share = below_poverty / poverty_total (ACS B17001, 2024).
+    # One dot = one census tract; one series per flood margin.
+    # Only tracts where the hazard is applicable (non-null EALS) are shown.
+
+    _NRI_PATH  = os.path.join(RAW_DIR, "NRI_Table_CensusTracts.csv")
+    _ACS_YEAR  = max(YEARS)  # most recent ACS year
+
+    _b17001 = pd.read_parquet(
+        os.path.join(RAW_DIR, f"acs_B17001_{_ACS_YEAR}.parquet"),
+        columns=["fips11", "poverty_total", "below_poverty"],
+    )
+    _b17001 = _b17001.dropna(subset=["poverty_total", "below_poverty"])
+    _b17001 = _b17001[_b17001["poverty_total"] > 0]
+    _b17001["poverty_share"] = _b17001["below_poverty"] / _b17001["poverty_total"] * 100
+
+    _nri = pd.read_csv(
+        _NRI_PATH,
+        usecols=["TRACTFIPS", "STATEABBRV", "CFLD_EALS", "IFLD_EALS"],
+    )
+    # Zero-pad TRACTFIPS (integer) to 11 digits to match ACS fips11 format
+    _nri["fips11"] = _nri["TRACTFIPS"].astype(str).str.zfill(11)
+
+    _merged = _b17001.merge(_nri[["fips11", "CFLD_EALS", "IFLD_EALS"]], on="fips11", how="inner")
+
+    # The two margins of the NRI Flood Risk Indicator (tsunami excluded — see header).
+    _HAZARDS = {
+        "CFLD": ("NRI Coastal Flood Risk (CFLD)", "steelblue",  "o", 0.06),
+        "IFLD": ("NRI Inland Flood Risk (IFLD)",  "#2ca02c",    "^", 0.025),
+    }
+
+    fig, ax = plt.subplots(figsize=(9, 6))
+
+    for haz, (label, color, marker, alpha) in _HAZARDS.items():
+        col = f"{haz}_EALS"
+        sub = _merged[["poverty_share", col]].dropna(subset=[col])
+        sub = sub[sub[col] > 0]  # exclude tracts where hazard EAL is effectively zero
+
+        x = sub["poverty_share"].to_numpy(dtype=float)
+        y = sub[col].to_numpy(dtype=float)
 
         r, p = stats.pearsonr(x, y)
         p_label = "p<0.001" if p < 0.001 else f"p={p:.3f}"
 
-        ax.scatter(x, y, alpha=alpha, s=3, rasterized=True, color=color)
-        m, b = np.polyfit(x, y, 1)
+        ax.scatter(x, y, alpha=alpha, s=4, rasterized=True, color=color, marker=marker)
+
+        m, b_coef = np.polyfit(x, y, 1)
         x_range = np.linspace(x.min(), x.max(), 200)
-        ax.plot(x_range, m * x_range + b, color=color, linewidth=1.8,
+        ax.plot(x_range, m * x_range + b_coef, color=color, linewidth=1.8,
                 label=f"{label}  (n={len(sub):,}, r={r:.2f}, {p_label})")
 
-    ax.set_xlabel("Median household income (USD thousands)")
-    ax.set_title(f"NFIP/ACS {year}  —  n = {len(fiar):,} tracts")
-    ax.legend(loc="upper right", fontsize=8.5, framealpha=0.85)
-    ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"${v:.0f}k"))
-    ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.1f}%"))
-
-axes[0].set_ylabel("FIAR_median (annual premium / median household income)")
-fig.suptitle(
-    "Tract-level correlation: median household income vs. FIAR_median, by contents coverage\n"
-    f"(B19013 × NFIP, one dot = one Census tract  |  FEMA NRI: {_NRI_VINTAGE})",
-    y=1.02,
-)
-fig.tight_layout()
-output_path = os.path.join(FIG_DIR, "tract_corr_income_vs_fiar_median_by_contents.png")
-fig.savefig(output_path, dpi=150, bbox_inches="tight")
-plt.close(fig)
-
-print(f"Saved: {output_path}")
-
-
-# %%
-# =============================================================
-# FIGURE: tract income vs. FIAR_mean — by contents coverage (2 groups)
-# =============================================================
-
-fig, axes = plt.subplots(1, len(YEARS), figsize=(7 * len(YEARS), 6), sharey=True)
-if len(YEARS) == 1:
-    axes = [axes]
-
-for ax, year in zip(axes, YEARS):
-    fiar = pd.read_parquet(
-        os.path.join(_PROC_DIR_FIAR, f"fiar_tract_B19013_{year}.parquet"),
-        columns=["fips11", "median_hh_income", "FIAR_mean", "share_with_contents"],
-    )
-    fiar = fiar.dropna(subset=["median_hh_income", "FIAR_mean", "share_with_contents"])
-    fiar = fiar[(fiar["median_hh_income"] > 0) & (fiar["FIAR_mean"] > 0)]
-
-    subsets = {
-        "has_contents": fiar[fiar["share_with_contents"] >  0],
-        "no_contents":  fiar[fiar["share_with_contents"] == 0],
-    }
-
-    for key, (label, color, alpha) in _CONTENTS_PALETTE.items():
-        sub = subsets[key]
-        if len(sub) < 2:
-            continue
-        x = sub["median_hh_income"].to_numpy(dtype=float) / 1_000
-        y = sub["FIAR_mean"].to_numpy(dtype=float) * 100
-
-        r, p = stats.pearsonr(x, y)
-        p_label = "p<0.001" if p < 0.001 else f"p={p:.3f}"
-
-        ax.scatter(x, y, alpha=alpha, s=3, rasterized=True, color=color)
-        m, b = np.polyfit(x, y, 1)
-        x_range = np.linspace(x.min(), x.max(), 200)
-        ax.plot(x_range, m * x_range + b, color=color, linewidth=1.8,
-                label=f"{label}  (n={len(sub):,}, r={r:.2f}, {p_label})")
-
-    ax.set_xlabel("Median household income (USD thousands)")
-    ax.set_title(f"NFIP/ACS {year}  —  n = {len(fiar):,} tracts")
-    ax.legend(loc="upper right", fontsize=8.5, framealpha=0.85)
-    ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"${v:.0f}k"))
-    ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.1f}%"))
-
-axes[0].set_ylabel("FIAR_mean (mean premium / median household income)")
-fig.suptitle(
-    "Tract-level correlation: median household income vs. FIAR_mean, by contents coverage\n"
-    f"(B19013 × NFIP, one dot = one Census tract  |  FEMA NRI: {_NRI_VINTAGE})",
-    y=1.02,
-)
-fig.tight_layout()
-output_path = os.path.join(FIG_DIR, "tract_corr_income_vs_fiar_choi_by_contents.png")
-fig.savefig(output_path, dpi=150, bbox_inches="tight")
-plt.close(fig)
-
-print(f"Saved: {output_path}")
-
-
-# %%
-# =============================================================
-# FIGURE: tract-level correlation — poverty share vs. flood risk (CFLD/IFLD)
-# =============================================================
-# Y-axis: FEMA NRI EAL Score (0–100, normalized across all tracts nationally)
-#   for each margin of the NRI Flood Risk Indicator: NRI Coastal Flood Risk (CFLD)
-#   and NRI Inland Flood Risk (IFLD). Tsunami is excluded — it is not part of the
-#   NRI Flood Risk Indicator (its modelled losses cover only ten Pacific states, so
-#   national zeros elsewhere are a coverage gap, not absence of hazard).
-# X-axis: poverty share = below_poverty / poverty_total (ACS B17001, 2024).
-# One dot = one census tract; one series per flood margin.
-# Only tracts where the hazard is applicable (non-null EALS) are shown.
-
-_NRI_PATH  = os.path.join(RAW_DIR, "NRI_Table_CensusTracts.csv")
-_ACS_YEAR  = max(YEARS)  # most recent ACS year
-
-_b17001 = pd.read_parquet(
-    os.path.join(RAW_DIR, f"acs_B17001_{_ACS_YEAR}.parquet"),
-    columns=["fips11", "poverty_total", "below_poverty"],
-)
-_b17001 = _b17001.dropna(subset=["poverty_total", "below_poverty"])
-_b17001 = _b17001[_b17001["poverty_total"] > 0]
-_b17001["poverty_share"] = _b17001["below_poverty"] / _b17001["poverty_total"] * 100
-
-_nri = pd.read_csv(
-    _NRI_PATH,
-    usecols=["TRACTFIPS", "STATEABBRV", "CFLD_EALS", "IFLD_EALS"],
-)
-# Zero-pad TRACTFIPS (integer) to 11 digits to match ACS fips11 format
-_nri["fips11"] = _nri["TRACTFIPS"].astype(str).str.zfill(11)
-
-_merged = _b17001.merge(_nri[["fips11", "CFLD_EALS", "IFLD_EALS"]], on="fips11", how="inner")
-
-# The two margins of the NRI Flood Risk Indicator (tsunami excluded — see header).
-_HAZARDS = {
-    "CFLD": ("NRI Coastal Flood Risk (CFLD)", "steelblue",  "o", 0.06),
-    "IFLD": ("NRI Inland Flood Risk (IFLD)",  "#2ca02c",    "^", 0.025),
-}
-
-fig, ax = plt.subplots(figsize=(9, 6))
-
-for haz, (label, color, marker, alpha) in _HAZARDS.items():
-    col = f"{haz}_EALS"
-    sub = _merged[["poverty_share", col]].dropna(subset=[col])
-    sub = sub[sub[col] > 0]  # exclude tracts where hazard EAL is effectively zero
-
-    x = sub["poverty_share"].to_numpy(dtype=float)
-    y = sub[col].to_numpy(dtype=float)
-
-    r, p = stats.pearsonr(x, y)
-    p_label = "p<0.001" if p < 0.001 else f"p={p:.3f}"
-
-    ax.scatter(x, y, alpha=alpha, s=4, rasterized=True, color=color, marker=marker)
-
-    m, b_coef = np.polyfit(x, y, 1)
-    x_range = np.linspace(x.min(), x.max(), 200)
-    ax.plot(x_range, m * x_range + b_coef, color=color, linewidth=1.8,
-            label=f"{label}  (n={len(sub):,}, r={r:.2f}, {p_label})")
-
-ax.set_xlabel(f"Poverty share — % population below poverty line (ACS B17001, {_ACS_YEAR})")
-ax.set_ylabel("FEMA NRI EAL Score (0–100, normalized nationally per hazard)")
-ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
-ax.set_title(
-    "Tract-level correlation: poverty share vs. flood risk\n"
+    ax.set_xlabel(f"Poverty share — % population below poverty line (ACS B17001, {_ACS_YEAR})")
+    ax.set_ylabel("FEMA NRI EAL Score (0–100, normalized nationally per hazard)")
+    ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
+    ax.set_title(
+        "Tract-level correlation: poverty share vs. flood risk\n"
     "FEMA NRI EAL Score by hazard type (one dot = one Census tract)"
-)
-ax.legend(loc="upper right", fontsize=8.5, framealpha=0.85)
-
-fig.tight_layout()
-output_path = os.path.join(FIG_DIR, "tract_corr_poverty_vs_flood_risk_by_hazard.png")
-fig.savefig(output_path, dpi=150, bbox_inches="tight")
-plt.close(fig)
-
-print(f"Saved: {output_path}")
-
-
-
-# %%
-#############################################################
-# FIGURES SQ1 — NATIONAL FIAR LEVELS & DISPERSION (H1)
-#############################################################
-
-# %%
-# =============================================================
-# FIGURE: premium growth vs income growth (indexed, first year = 100)
-# =============================================================
-# CPI-U annual averages, All Urban Consumers, All Items, U.S. city average, not
-# seasonally adjusted (BLS CUUR0000SA0, 1982-84=100), read from the
-# version-controlled reference table data/reference/cpi_u_reference.csv through
-# the same validated loader the SQ1 stages use. core_io.load_cpi_u checks the
-# series ID, rejects a mixed series and fails if a required year is absent.
-#
-# They were hardcoded here until 2026-07-28, and the 2024 value was 314.175 —
-# the JUNE 2024 monthly index, not the annual average 313.689. A published
-# constant copied into a script is a constant that can be wrong in one place
-# only; there is now one copy, with its series ID, geography, seasonal-adjustment
-# status, source URL and retrieval date beside it.
-_CPI_U_PG: dict[int, float] = core_io.load_cpi_u(BASE_DIR, required_years=YEARS)
-
-_proc_pg = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
-
-_pw_prem: dict[int, float] = {}
-_pw_inc:  dict[int, float] = {}
-
-for _yr in YEARS:
-    _df_pg = pd.read_parquet(
-        os.path.join(_proc_pg, f"fiar_tract_B19013_{_yr}.parquet"),
-        columns=["n_policies", "median_premium", "median_hh_income"],
     )
-    _df_pg = _df_pg[
-        _df_pg["n_policies"].gt(0)
-        & _df_pg["median_premium"].notna()
-        & _df_pg["median_hh_income"].notna()
-        & _df_pg["median_hh_income"].gt(0)
-    ]
-    _wts_pg = _df_pg["n_policies"].to_numpy(dtype=float)
-    # Use median_premium (matching the cross-year comparison in 07_fiar.py line ~3141:
-    # sum(median_premium * n_policies) / sum(n_policies)), so the +real-% annotation
-    # is identical to the "Cross-year real-terms premium comparison" block output.
-    _pw_prem[_yr] = float(np.average(_df_pg["median_premium"],   weights=_wts_pg))
-    _pw_inc[_yr]  = float(np.average(_df_pg["median_hh_income"], weights=_wts_pg))
+    ax.legend(loc="upper right", fontsize=8.5, framealpha=0.85)
 
-_yr0 = YEARS[0]
-_yr1 = YEARS[-1]
-_prem_idx = {y: 100.0 * _pw_prem[y] / _pw_prem[_yr0] for y in YEARS}
-_inc_idx  = {y: 100.0 * _pw_inc[y]  / _pw_inc[_yr0]  for y in YEARS}
+    fig.tight_layout()
+    output_path = os.path.join(FIG_DIR, "tract_corr_poverty_vs_flood_risk_by_hazard.png")
+    fig.savefig(output_path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
 
-# Real-terms premium change (deflate to last year's dollars)
-if len(YEARS) >= 2 and all(y in _CPI_U_PG for y in YEARS):
-    _cpi_ref_pg = _CPI_U_PG[_yr1]
-    _real_prem0 = _pw_prem[_yr0] * (_cpi_ref_pg / _CPI_U_PG[_yr0])
-    _real_prem1 = _pw_prem[_yr1] * (_cpi_ref_pg / _CPI_U_PG[_yr1])
-    _real_chg   = 100.0 * (_real_prem1 - _real_prem0) / _real_prem0
-else:
-    _real_chg = float("nan")
+    print(f"Saved: {output_path}")
 
-_xs_pg = list(YEARS)
-_pv_pg = [_prem_idx[y] for y in YEARS]
-_iv_pg = [_inc_idx[y]  for y in YEARS]
 
-fig_pg, ax_pg = plt.subplots(figsize=(5.5, 4.2))
 
-# Shaded gap: premium rises faster than income
-ax_pg.fill_between(_xs_pg, _iv_pg, _pv_pg, alpha=0.13, color="#c0392b", zorder=0)
+    # %%
+    #############################################################
+    # FIGURES SQ1 — NATIONAL FIAR LEVELS & DISPERSION (H1)
+    #############################################################
 
-# Baseline at 100
-ax_pg.axhline(100, color="gray", lw=0.75, ls="--", alpha=0.55, zorder=1)
+    # %%
+    # =============================================================
+    # FIGURE: premium growth vs income growth (indexed, first year = 100)
+    # =============================================================
+    # CPI-U annual averages, All Urban Consumers, All Items, U.S. city average, not
+    # seasonally adjusted (BLS CUUR0000SA0, 1982-84=100), read from the
+    # version-controlled reference table data/reference/cpi_u_reference.csv through
+    # the same validated loader the SQ1 stages use. core_io.load_cpi_u checks the
+    # series ID, rejects a mixed series and fails if a required year is absent.
+    #
+    # They were hardcoded here until 2026-07-28, and the 2024 value was 314.175 —
+    # the JUNE 2024 monthly index, not the annual average 313.689. A published
+    # constant copied into a script is a constant that can be wrong in one place
+    # only; there is now one copy, with its series ID, geography, seasonal-adjustment
+    # status, source URL and retrieval date beside it.
+    _CPI_U_PG: dict[int, float] = core_io.load_cpi_u(BASE_DIR, required_years=YEARS)
 
-# Indexed series
-ax_pg.plot(_xs_pg, _pv_pg, "o-", color="#c0392b", lw=2.2, ms=7, zorder=3,
-           label="Policy-wtd median premium")
-ax_pg.plot(_xs_pg, _iv_pg, "s-", color="#2166ac", lw=2.2, ms=7, zorder=3,
-           label="Policy-wtd median household income")
+    _proc_pg = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
 
-# End-point value labels (right margin)
-_x_right = _yr1 + 0.06 * (_yr1 - _yr0 + 1)
-ax_pg.text(_x_right, _pv_pg[-1], f"{_pv_pg[-1]:.1f}",
-           va="center", ha="left", fontsize=8.5, color="#c0392b", fontweight="bold")
-ax_pg.text(_x_right, _iv_pg[-1], f"{_iv_pg[-1]:.1f}",
-           va="center", ha="left", fontsize=8.5, color="#2166ac", fontweight="bold")
+    _pw_prem: dict[int, float] = {}
+    _pw_inc:  dict[int, float] = {}
 
-# Gap label in the middle of the shaded area at rightmost year
-if len(YEARS) >= 2:
-    _gap_mid = 0.5 * (_pv_pg[-1] + _iv_pg[-1])
-    _gap_size = _pv_pg[-1] - _iv_pg[-1]
-    ax_pg.annotate(
-        "", xy=(_xs_pg[-1], _iv_pg[-1]), xytext=(_xs_pg[-1], _pv_pg[-1]),
-        arrowprops=dict(arrowstyle="<->", color="#c0392b", lw=1.1),
-    )
-    ax_pg.text(_xs_pg[-1] - 0.05 * (_yr1 - _yr0 + 1), _gap_mid,
-               f"gap\n+{_gap_size:.1f} pts",
-               va="center", ha="right", fontsize=7.5, color="#c0392b", style="italic")
+    for _yr in YEARS:
+        _df_pg = pd.read_parquet(
+            os.path.join(_proc_pg, f"fiar_tract_B19013_{_yr}.parquet"),
+            columns=["n_policies", "median_premium", "median_hh_income"],
+        )
+        _df_pg = _df_pg[
+            _df_pg["n_policies"].gt(0)
+            & _df_pg["median_premium"].notna()
+            & _df_pg["median_hh_income"].notna()
+            & _df_pg["median_hh_income"].gt(0)
+        ]
+        _wts_pg = _df_pg["n_policies"].to_numpy(dtype=float)
+        # Use median_premium (matching the cross-year comparison in 07_fiar.py line ~3141:
+        # sum(median_premium * n_policies) / sum(n_policies)), so the +real-% annotation
+        # is identical to the "Cross-year real-terms premium comparison" block output.
+        _pw_prem[_yr] = float(np.average(_df_pg["median_premium"],   weights=_wts_pg))
+        _pw_inc[_yr]  = float(np.average(_df_pg["median_hh_income"], weights=_wts_pg))
 
-# Real-terms premium change annotation (upper-left box)
-if np.isfinite(_real_chg):
-    _sign = "+" if _real_chg >= 0 else ""
-    ax_pg.text(
-        0.04, 0.97,
-        f"{_sign}{_real_chg:.1f}% real-premium change\n"
+    _yr0 = YEARS[0]
+    _yr1 = YEARS[-1]
+    _prem_idx = {y: 100.0 * _pw_prem[y] / _pw_prem[_yr0] for y in YEARS}
+    _inc_idx  = {y: 100.0 * _pw_inc[y]  / _pw_inc[_yr0]  for y in YEARS}
+
+    # Real-terms premium change (deflate to last year's dollars)
+    if len(YEARS) >= 2 and all(y in _CPI_U_PG for y in YEARS):
+        _cpi_ref_pg = _CPI_U_PG[_yr1]
+        _real_prem0 = _pw_prem[_yr0] * (_cpi_ref_pg / _CPI_U_PG[_yr0])
+        _real_prem1 = _pw_prem[_yr1] * (_cpi_ref_pg / _CPI_U_PG[_yr1])
+        _real_chg   = 100.0 * (_real_prem1 - _real_prem0) / _real_prem0
+    else:
+        _real_chg = float("nan")
+
+    _xs_pg = list(YEARS)
+    _pv_pg = [_prem_idx[y] for y in YEARS]
+    _iv_pg = [_inc_idx[y]  for y in YEARS]
+
+    fig_pg, ax_pg = plt.subplots(figsize=(5.5, 4.2))
+
+    # Shaded gap: premium rises faster than income
+    ax_pg.fill_between(_xs_pg, _iv_pg, _pv_pg, alpha=0.13, color="#c0392b", zorder=0)
+
+    # Baseline at 100
+    ax_pg.axhline(100, color="gray", lw=0.75, ls="--", alpha=0.55, zorder=1)
+
+    # Indexed series
+    ax_pg.plot(_xs_pg, _pv_pg, "o-", color="#c0392b", lw=2.2, ms=7, zorder=3,
+               label="Policy-wtd median premium")
+    ax_pg.plot(_xs_pg, _iv_pg, "s-", color="#2166ac", lw=2.2, ms=7, zorder=3,
+               label="Policy-wtd median household income")
+
+    # End-point value labels (right margin)
+    _x_right = _yr1 + 0.06 * (_yr1 - _yr0 + 1)
+    ax_pg.text(_x_right, _pv_pg[-1], f"{_pv_pg[-1]:.1f}",
+               va="center", ha="left", fontsize=8.5, color="#c0392b", fontweight="bold")
+    ax_pg.text(_x_right, _iv_pg[-1], f"{_iv_pg[-1]:.1f}",
+               va="center", ha="left", fontsize=8.5, color="#2166ac", fontweight="bold")
+
+    # Gap label in the middle of the shaded area at rightmost year
+    if len(YEARS) >= 2:
+        _gap_mid = 0.5 * (_pv_pg[-1] + _iv_pg[-1])
+        _gap_size = _pv_pg[-1] - _iv_pg[-1]
+        ax_pg.annotate(
+            "", xy=(_xs_pg[-1], _iv_pg[-1]), xytext=(_xs_pg[-1], _pv_pg[-1]),
+            arrowprops=dict(arrowstyle="<->", color="#c0392b", lw=1.1),
+        )
+        ax_pg.text(_xs_pg[-1] - 0.05 * (_yr1 - _yr0 + 1), _gap_mid,
+                   f"gap\n+{_gap_size:.1f} pts",
+                   va="center", ha="right", fontsize=7.5, color="#c0392b", style="italic")
+
+    # Real-terms premium change annotation (upper-left box)
+    if np.isfinite(_real_chg):
+        _sign = "+" if _real_chg >= 0 else ""
+        ax_pg.text(
+            0.04, 0.97,
+            f"{_sign}{_real_chg:.1f}% real-premium change\n"
         f"({_yr0}→{_yr1}, CPI-U deflated)",
-        transform=ax_pg.transAxes, ha="left", va="top", fontsize=8, color="#c0392b",
-        bbox=dict(boxstyle="round,pad=0.35", facecolor="white",
-                  edgecolor="#c0392b", alpha=0.88, lw=0.9),
-    )
+            transform=ax_pg.transAxes, ha="left", va="top", fontsize=8, color="#c0392b",
+            bbox=dict(boxstyle="round,pad=0.35", facecolor="white",
+                      edgecolor="#c0392b", alpha=0.88, lw=0.9),
+        )
 
-ax_pg.set_xlim(_yr0 - 0.35, _yr1 + 0.45)
-ax_pg.set_xticks(YEARS)
-ax_pg.set_xticklabels([str(y) for y in YEARS], fontsize=10)
-ax_pg.set_ylabel("Index  (first year = 100)", fontsize=9)
-ax_pg.set_title(
-    "NFIP median premium vs. median household income growth\n"
+    ax_pg.set_xlim(_yr0 - 0.35, _yr1 + 0.45)
+    ax_pg.set_xticks(YEARS)
+    ax_pg.set_xticklabels([str(y) for y in YEARS], fontsize=10)
+    ax_pg.set_ylabel("Index  (first year = 100)", fontsize=9)
+    ax_pg.set_title(
+        "NFIP median premium vs. median household income growth\n"
     "(policy-weighted medians, indexed to first analysis year)",
-    fontsize=9.5, pad=6,
-)
-ax_pg.legend(fontsize=8, loc="lower right", framealpha=0.92)
-ax_pg.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}"))
-ax_pg.tick_params(axis="y", labelsize=9)
+        fontsize=9.5, pad=6,
+    )
+    ax_pg.legend(fontsize=8, loc="lower right", framealpha=0.92)
+    ax_pg.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}"))
+    ax_pg.tick_params(axis="y", labelsize=9)
 
-fig_pg.tight_layout()
-_pg_path = os.path.join(FIG_DIR, "premium_vs_income_growth.png")
-fig_pg.savefig(_pg_path, dpi=150, bbox_inches="tight")
-plt.close(fig_pg)
-print(f"Saved: {_pg_path}")
-print(f"  {_yr0}: premium=${_pw_prem[_yr0]:,.0f}  income=${_pw_inc[_yr0]:,.0f}")
-print(f"  {_yr1}: premium=${_pw_prem[_yr1]:,.0f}  income=${_pw_inc[_yr1]:,.0f}")
-print(f"  Nominal premium index {_yr1}: {_prem_idx[_yr1]:.1f}  income index: {_inc_idx[_yr1]:.1f}")
-if np.isfinite(_real_chg):
-    print(f"  Real premium change ({_yr0}->{_yr1}): {_real_chg:+.1f}%")
+    fig_pg.tight_layout()
+    _pg_path = os.path.join(FIG_DIR, "premium_vs_income_growth.png")
+    fig_pg.savefig(_pg_path, dpi=150, bbox_inches="tight")
+    plt.close(fig_pg)
+    print(f"Saved: {_pg_path}")
+    print(f"  {_yr0}: premium=${_pw_prem[_yr0]:,.0f}  income=${_pw_inc[_yr0]:,.0f}")
+    print(f"  {_yr1}: premium=${_pw_prem[_yr1]:,.0f}  income=${_pw_inc[_yr1]:,.0f}")
+    print(f"  Nominal premium index {_yr1}: {_prem_idx[_yr1]:.1f}  income index: {_inc_idx[_yr1]:.1f}")
+    if np.isfinite(_real_chg):
+        print(f"  Real premium change ({_yr0}->{_yr1}): {_real_chg:+.1f}%")
 
 
 
-# %%
-# =============================================================
-# FIGURE: H1 headline — policy-weighted FIAR_median distribution vs benchmarks
-# =============================================================
-_yr_h1   = max(YEARS)
-_proc_h1 = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+    # %%
+    # =============================================================
+    # FIGURE: H1 headline — policy-weighted FIAR_median distribution vs benchmarks
+    # =============================================================
+    _yr_h1   = max(YEARS)
+    _proc_h1 = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
 
-_df_h1   = pd.read_parquet(
-    os.path.join(_proc_h1, f"fiar_tract_B19013_{_yr_h1}.parquet"),
-    columns=["FIAR_median", "n_policies"],
-)
-_mask_h1  = _df_h1["FIAR_median"].notna() & _df_h1["n_policies"].gt(0)
-_fiar_h1  = _df_h1.loc[_mask_h1, "FIAR_median"].to_numpy(dtype=float) * 100  # → %
-_wts_h1   = _df_h1.loc[_mask_h1, "n_policies"].to_numpy(dtype=float)
-_wts_h1   = _wts_h1 / _wts_h1.sum()
+    _df_h1   = pd.read_parquet(
+        os.path.join(_proc_h1, f"fiar_tract_B19013_{_yr_h1}.parquet"),
+        columns=["FIAR_median", "n_policies"],
+    )
+    _mask_h1  = _df_h1["FIAR_median"].notna() & _df_h1["n_policies"].gt(0)
+    _fiar_h1  = _df_h1.loc[_mask_h1, "FIAR_median"].to_numpy(dtype=float) * 100  # → %
+    _wts_h1   = _df_h1.loc[_mask_h1, "n_policies"].to_numpy(dtype=float)
+    _wts_h1   = _wts_h1 / _wts_h1.sum()
 
-# Exact percentile values from the canonical SQ1 primary table (09_SQ1_national.py)
-_pct_h1_csv = pd.read_csv(_require_sq1_primary(_SQ1_PCT_CSV))
-_pct_h1_row = _pct_h1_csv[_pct_h1_csv["year"] == _yr_h1].iloc[0]
-_p50_h1 = float(_pct_h1_row["P50"]) * 100   # e.g. 0.9157%
-_p90_h1 = float(_pct_h1_row["P90"]) * 100   # 1.8401%
-_p95_h1 = float(_pct_h1_row["P95"]) * 100   # 2.3801%
-_CBO_H1  = 0.80   # pre-reform benchmark, %
-_n_tracts_h1   = int(_mask_h1.sum())
-_n_policies_h1 = int(_df_h1.loc[_mask_h1, "n_policies"].sum())
+    # Exact percentile values from the canonical SQ1 primary table (09_SQ1_national.py)
+    _pct_h1_csv = pd.read_csv(_require_sq1_primary(_SQ1_PCT_CSV))
+    _pct_h1_row = _pct_h1_csv[_pct_h1_csv["year"] == _yr_h1].iloc[0]
+    _p50_h1 = float(_pct_h1_row["P50"]) * 100   # e.g. 0.9157%
+    _p90_h1 = float(_pct_h1_row["P90"]) * 100   # 1.8401%
+    _p95_h1 = float(_pct_h1_row["P95"]) * 100   # 2.3801%
+    _CBO_H1  = 0.80   # pre-reform benchmark, %
+    _n_tracts_h1   = int(_mask_h1.sum())
+    _n_policies_h1 = int(_df_h1.loc[_mask_h1, "n_policies"].sum())
 
-# Policy-weighted KDE (Scott bandwidth — reliable for 40k+ tracts)
-_kde_h1 = stats.gaussian_kde(_fiar_h1, weights=_wts_h1, bw_method="scott")
-_x_h1   = np.linspace(0.0, 6.0, 3000)
-_y_h1   = np.clip(_kde_h1(_x_h1), 0, None)
-_ym_h1  = float(_y_h1.max())
+    # Policy-weighted KDE (Scott bandwidth — reliable for 40k+ tracts)
+    _kde_h1 = stats.gaussian_kde(_fiar_h1, weights=_wts_h1, bw_method="scott")
+    _x_h1   = np.linspace(0.0, 6.0, 3000)
+    _y_h1   = np.clip(_kde_h1(_x_h1), 0, None)
+    _ym_h1  = float(_y_h1.max())
 
-fig_h1, ax_h1 = plt.subplots(figsize=(8.5, 4.5))
+    fig_h1, ax_h1 = plt.subplots(figsize=(8.5, 4.5))
 
-# ── upper-tail shading (>P90) ─────────────────────────────────────────────
-ax_h1.fill_between(
-    _x_h1, _y_h1,
-    where=(_x_h1 >= _p90_h1),
-    color="#c0392b", alpha=0.20, zorder=1,
-)
-
-# ── density curve ─────────────────────────────────────────────────────────
-ax_h1.plot(_x_h1, _y_h1, color="#1d4e89", lw=2.0, zorder=3)
-
-# ── vertical reference lines ──────────────────────────────────────────────
-ax_h1.axvline(_CBO_H1,  color="#d35400", lw=2.0, ls="-",  zorder=4)  # solid, orange
-ax_h1.axvline(_p50_h1,  color="#2166ac", lw=1.5, ls="--", zorder=4)  # dashed, blue
-ax_h1.axvline(_p90_h1,  color="#c0392b", lw=1.7, ls="--", zorder=4)  # dashed, red
-ax_h1.axvline(_p95_h1,  color="#7f0000", lw=1.4, ls=":",  zorder=4)  # dotted, dark red
-
-# ── annotations for the clustered region (CBO ≈ 0.80%, P50 ≈ 0.92%) ──
-# Offset text labels left/right to prevent overlap; thin connectors point to lines.
-_ann_tip = _ym_h1 * 1.02   # arrow tip: just above density peak
-_ann_txt = _ym_h1 * 1.16   # label text: in headroom above the density
-
-for _xline, _xtext, _col, _lbl, _ha in [
-    (_CBO_H1,  _CBO_H1  - 0.30, "#d35400", f"CBO 2017\n{_CBO_H1:.2f}%",   "right"),
-    (_p50_h1,  _p50_h1  + 0.30, "#2166ac", f"P50 = {_p50_h1:.2f}%",       "left"),
-]:
-    ax_h1.annotate(
-        _lbl,
-        xy=(_xline, _ann_tip), xytext=(_xtext, _ann_txt),
-        ha=_ha, va="bottom", fontsize=7.5, color=_col, fontweight="bold",
-        arrowprops=dict(arrowstyle="-", color=_col, lw=0.9, shrinkA=0, shrinkB=2),
+    # ── upper-tail shading (>P90) ─────────────────────────────────────────────
+    ax_h1.fill_between(
+        _x_h1, _y_h1,
+        where=(_x_h1 >= _p90_h1),
+        color="#c0392b", alpha=0.20, zorder=1,
     )
 
-# ── P90 and P95 labels (right of lines, in the low-density tail) ──────────
-ax_h1.text(_p90_h1 + 0.10, _ym_h1 * 0.58,
-           f"P90 = {_p90_h1:.2f}%",
-           ha="left", va="center", fontsize=7.5, color="#c0392b", fontweight="bold")
-ax_h1.text(_p95_h1 + 0.10, _ym_h1 * 0.40,
-           f"P95 = {_p95_h1:.2f}%",
-           ha="left", va="center", fontsize=7.5, color="#7f0000", fontweight="bold")
+    # ── density curve ─────────────────────────────────────────────────────────
+    ax_h1.plot(_x_h1, _y_h1, color="#1d4e89", lw=2.0, zorder=3)
 
-# ── italic label inside the shaded upper-tail region ─────────────────────
-_x_tail   = _p90_h1 + 1.6                       # e.g. ~3.4%
-_y_tail   = float(_kde_h1(np.array([_x_tail]))[0]) * 0.38
-ax_h1.text(
-    _x_tail, _y_tail,
-    f"upper tail  (> P90 = {_p90_h1:.2f}%)",
-    ha="center", va="bottom", fontsize=7.5, color="#c0392b",
-    style="italic", alpha=0.88,
-)
+    # ── vertical reference lines ──────────────────────────────────────────────
+    ax_h1.axvline(_CBO_H1,  color="#d35400", lw=2.0, ls="-",  zorder=4)  # solid, orange
+    ax_h1.axvline(_p50_h1,  color="#2166ac", lw=1.5, ls="--", zorder=4)  # dashed, blue
+    ax_h1.axvline(_p90_h1,  color="#c0392b", lw=1.7, ls="--", zorder=4)  # dashed, red
+    ax_h1.axvline(_p95_h1,  color="#7f0000", lw=1.4, ls=":",  zorder=4)  # dotted, dark red
 
-# ── axes formatting ───────────────────────────────────────────────────────
-ax_h1.set_ylim(0, _ym_h1 * 1.30)
-ax_h1.set_xlim(0.0, 6.0)
-ax_h1.set_xlabel(
-    "FIAR$_{\\mathrm{median}}$ = annual flood premium ÷ median household income (%)",
-    fontsize=9.5,
-)
-ax_h1.set_ylabel("Policy-weighted density", fontsize=9)
-ax_h1.set_title(
-    f"H1: Policy-weighted FIAR$_{{\\mathrm{{median}}}}$ distribution"
+    # ── annotations for the clustered region (CBO ≈ 0.80%, P50 ≈ 0.92%) ──
+    # Offset text labels left/right to prevent overlap; thin connectors point to lines.
+    _ann_tip = _ym_h1 * 1.02   # arrow tip: just above density peak
+    _ann_txt = _ym_h1 * 1.16   # label text: in headroom above the density
+
+    for _xline, _xtext, _col, _lbl, _ha in [
+        (_CBO_H1,  _CBO_H1  - 0.30, "#d35400", f"CBO 2017\n{_CBO_H1:.2f}%",   "right"),
+        (_p50_h1,  _p50_h1  + 0.30, "#2166ac", f"P50 = {_p50_h1:.2f}%",       "left"),
+    ]:
+        ax_h1.annotate(
+            _lbl,
+            xy=(_xline, _ann_tip), xytext=(_xtext, _ann_txt),
+            ha=_ha, va="bottom", fontsize=7.5, color=_col, fontweight="bold",
+            arrowprops=dict(arrowstyle="-", color=_col, lw=0.9, shrinkA=0, shrinkB=2),
+        )
+
+    # ── P90 and P95 labels (right of lines, in the low-density tail) ──────────
+    ax_h1.text(_p90_h1 + 0.10, _ym_h1 * 0.58,
+               f"P90 = {_p90_h1:.2f}%",
+               ha="left", va="center", fontsize=7.5, color="#c0392b", fontweight="bold")
+    ax_h1.text(_p95_h1 + 0.10, _ym_h1 * 0.40,
+               f"P95 = {_p95_h1:.2f}%",
+               ha="left", va="center", fontsize=7.5, color="#7f0000", fontweight="bold")
+
+    # ── italic label inside the shaded upper-tail region ─────────────────────
+    _x_tail   = _p90_h1 + 1.6                       # e.g. ~3.4%
+    _y_tail   = float(_kde_h1(np.array([_x_tail]))[0]) * 0.38
+    ax_h1.text(
+        _x_tail, _y_tail,
+        f"upper tail  (> P90 = {_p90_h1:.2f}%)",
+        ha="center", va="bottom", fontsize=7.5, color="#c0392b",
+        style="italic", alpha=0.88,
+    )
+
+    # ── axes formatting ───────────────────────────────────────────────────────
+    ax_h1.set_ylim(0, _ym_h1 * 1.30)
+    ax_h1.set_xlim(0.0, 6.0)
+    ax_h1.set_xlabel(
+        "FIAR$_{\\mathrm{median}}$ = annual flood premium ÷ median household income (%)",
+        fontsize=9.5,
+    )
+    ax_h1.set_ylabel("Policy-weighted density", fontsize=9)
+    ax_h1.set_title(
+        f"H1: Policy-weighted FIAR$_{{\\mathrm{{median}}}}$ distribution"
     f" vs. the pre-reform benchmark  ({_yr_h1})\n"
     f"{_n_tracts_h1:,} census tracts  ·  {_n_policies_h1:,} in-force NFIP policies",
-    fontsize=9.5, pad=6,
-)
-ax_h1.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
-ax_h1.xaxis.set_major_locator(mticker.MultipleLocator(1.0))
-ax_h1.xaxis.set_minor_locator(mticker.MultipleLocator(0.5))
-ax_h1.tick_params(axis="x", labelsize=9, which="both")
-ax_h1.set_yticks([])
-ax_h1.spines[["top", "right", "left"]].set_visible(False)
+        fontsize=9.5, pad=6,
+    )
+    ax_h1.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
+    ax_h1.xaxis.set_major_locator(mticker.MultipleLocator(1.0))
+    ax_h1.xaxis.set_minor_locator(mticker.MultipleLocator(0.5))
+    ax_h1.tick_params(axis="x", labelsize=9, which="both")
+    ax_h1.set_yticks([])
+    ax_h1.spines[["top", "right", "left"]].set_visible(False)
 
-# ── comparability note ────────────────────────────────────────────────────
-# The plotted density is FIAR_median and the CBO benchmark is a median-premium
-# construction, so the reference line and the density share a definition. A
-# second, MEAN-premium reference line used to be drawn here too; it was removed
-# on 2026-07-27 together with that comparison's move to the appendix, because a
-# mean-premium value drawn on a median-premium density invites exactly the
-# definition mix-up the caption then had to talk the reader out of.
-ax_h1.text(
-    0.5, -0.20,
-    "Reference line only. The CBO benchmark shares this figure's definition "
+    # ── comparability note ────────────────────────────────────────────────────
+    # The plotted density is FIAR_median and the CBO benchmark is a median-premium
+    # construction, so the reference line and the density share a definition. A
+    # second, MEAN-premium reference line used to be drawn here too; it was removed
+    # on 2026-07-27 together with that comparison's move to the appendix, because a
+    # mean-premium value drawn on a median-premium density invites exactly the
+    # definition mix-up the caption then had to talk the reader out of.
+    ax_h1.text(
+        0.5, -0.20,
+        "Reference line only. The CBO benchmark shares this figure's definition "
     "(median premium ÷ median income).\nThe formal comparison of the benchmark "
     "against its project analog is in fiar_benchmark_comparison.",
-    transform=ax_h1.transAxes, ha="center", va="top",
-    fontsize=7.2, color="#555555", style="italic",
-)
+        transform=ax_h1.transAxes, ha="center", va="top",
+        fontsize=7.2, color="#555555", style="italic",
+    )
 
-fig_h1.tight_layout()
-_h1_path = os.path.join(FIG_DIR, "h1_fiar_distribution_vs_benchmarks.png")
-fig_h1.savefig(_h1_path, dpi=150, bbox_inches="tight")
-plt.close(fig_h1)
-print(f"Saved: {_h1_path}")
-print(f"  KDE bw factor (Scott × data-std, in %-units): "
+    fig_h1.tight_layout()
+    _h1_path = os.path.join(FIG_DIR, "h1_fiar_distribution_vs_benchmarks.png")
+    fig_h1.savefig(_h1_path, dpi=150, bbox_inches="tight")
+    plt.close(fig_h1)
+    print(f"Saved: {_h1_path}")
+    print(f"  KDE bw factor (Scott × data-std, in %-units): "
       f"{_kde_h1.factor * float(np.sqrt(np.cov(_fiar_h1, aweights=_wts_h1))):.4f}%")
 
 
 
-# %%
-# =============================================================
-# FIGURE: Benchmark comparison — project analog vs CBO (PRIMARY)
-# =============================================================
-# The compact H1 figure: the CBO benchmark's project analog with its 95%
-# county-block bootstrap interval, against the fixed published benchmark value.
-# Reads ONLY the canonical primary table, so it can never display a robustness
-# estimate as the headline result.
-#
-# The table became one row on 2026-07-27 when the mean-premium literature
-# comparison moved to the appendix (09d_benchmark_appendix.py). The y positions
-# are therefore derived from the table's own row order rather than a hardcoded
-# two-benchmark map, so the figure follows the table instead of assuming it.
-_bc_df = pd.read_csv(_require_sq1_primary(_SQ1_BENCH_CSV))
+    # %%
+    # =============================================================
+    # FIGURE: Benchmark comparison — project analog vs CBO (PRIMARY)
+    # =============================================================
+    # The compact H1 figure: the CBO benchmark's project analog with its 95%
+    # county-block bootstrap interval, against the fixed published benchmark value.
+    # Reads ONLY the canonical primary table, so it can never display a robustness
+    # estimate as the headline result.
+    #
+    # The table became one row on 2026-07-27 when the mean-premium literature
+    # comparison moved to the appendix (09d_benchmark_appendix.py). The y positions
+    # are therefore derived from the table's own row order rather than a hardcoded
+    # two-benchmark map, so the figure follows the table instead of assuming it.
+    _bc_df = pd.read_csv(_require_sq1_primary(_SQ1_BENCH_CSV))
 
-fig_bc, ax_bc = plt.subplots(figsize=(7.6, 1.5 + 0.85 * len(_bc_df)))
-_bc_y = {str(_b): float(len(_bc_df) - 1 - _i)
-         for _i, _b in enumerate(_bc_df["benchmark_id"])}
-_bc_est_col, _bc_bench_col = "#1d4e89", "#d35400"
+    fig_bc, ax_bc = plt.subplots(figsize=(7.6, 1.5 + 0.85 * len(_bc_df)))
+    _bc_y = {str(_b): float(len(_bc_df) - 1 - _i)
+             for _i, _b in enumerate(_bc_df["benchmark_id"])}
+    _bc_est_col, _bc_bench_col = "#1d4e89", "#d35400"
 
-for _, _r in _bc_df.iterrows():
-    _y  = _bc_y[str(_r["benchmark_id"])]
-    _e  = 100 * float(_r["estimate"])
-    _lo = 100 * float(_r["ci_low"])
-    _hi = 100 * float(_r["ci_high"])
-    _bm = 100 * float(_r["benchmark_value"])
-    ax_bc.plot([_lo, _hi], [_y, _y], color=_bc_est_col, lw=2.6, solid_capstyle="butt", zorder=3)
-    ax_bc.plot([_e], [_y], marker="o", ms=8, color=_bc_est_col, zorder=4)
-    ax_bc.plot([_bm], [_y], marker="D", ms=8, color=_bc_bench_col, zorder=4)
-    ax_bc.annotate(f"{_e:.2f}%", (_e, _y), textcoords="offset points", xytext=(0, 11),
-                   ha="center", fontsize=8, color=_bc_est_col, fontweight="bold")
-    ax_bc.annotate(f"{_bm:.2f}%", (_bm, _y), textcoords="offset points", xytext=(0, -17),
-                   ha="center", fontsize=8, color=_bc_bench_col, fontweight="bold")
-    ax_bc.annotate(f"{float(_r['difference_percentage_points']):+.2f} pp "
+    for _, _r in _bc_df.iterrows():
+        _y  = _bc_y[str(_r["benchmark_id"])]
+        _e  = 100 * float(_r["estimate"])
+        _lo = 100 * float(_r["ci_low"])
+        _hi = 100 * float(_r["ci_high"])
+        _bm = 100 * float(_r["benchmark_value"])
+        ax_bc.plot([_lo, _hi], [_y, _y], color=_bc_est_col, lw=2.6, solid_capstyle="butt", zorder=3)
+        ax_bc.plot([_e], [_y], marker="o", ms=8, color=_bc_est_col, zorder=4)
+        ax_bc.plot([_bm], [_y], marker="D", ms=8, color=_bc_bench_col, zorder=4)
+        ax_bc.annotate(f"{_e:.2f}%", (_e, _y), textcoords="offset points", xytext=(0, 11),
+                       ha="center", fontsize=8, color=_bc_est_col, fontweight="bold")
+        ax_bc.annotate(f"{_bm:.2f}%", (_bm, _y), textcoords="offset points", xytext=(0, -17),
+                       ha="center", fontsize=8, color=_bc_bench_col, fontweight="bold")
+        ax_bc.annotate(f"{float(_r['difference_percentage_points']):+.2f} pp "
                    f"({float(_r['relative_difference_percent']):+.1f}%)",
-                   (_hi, _y), textcoords="offset points", xytext=(12, -3),
-                   ha="left", va="center", fontsize=7.6, color="#333333")
+                       (_hi, _y), textcoords="offset points", xytext=(12, -3),
+                       ha="left", va="center", fontsize=7.6, color="#333333")
 
-_BC_LABELS = {
-    "CBO": "CBO 2017\nmedian premium / median income\n(primary benchmark; close analog)",
-}
-ax_bc.set_yticks([_bc_y[_b] for _b in _bc_df["benchmark_id"]])
-ax_bc.set_yticklabels([_BC_LABELS.get(str(_b), str(_b)) for _b in _bc_df["benchmark_id"]],
-                      fontsize=8)
-ax_bc.set_ylim(-0.55, len(_bc_df) - 1 + 0.95)   # headroom for the legend only
-ax_bc.set_xlabel("Flood-insurance affordability ratio (% of household income)", fontsize=9)
-ax_bc.grid(axis="x", color="#e8e8e8", lw=0.6, zorder=0)
-ax_bc.spines[["top", "right", "left"]].set_visible(False)
-ax_bc.legend(handles=[
-    _L2D([0], [0], marker="o", color="w", markerfacecolor=_bc_est_col, ms=8,
-         label=f"{max(YEARS)} project analog (95% county-block CI)"),
-    _L2D([0], [0], marker="D", color="w", markerfacecolor=_bc_bench_col, ms=8,
-         label="published benchmark (fixed; no reported uncertainty)"),
-], fontsize=7.5, loc="upper left", framealpha=0.9, edgecolor="none")
-fig_bc.suptitle(
-    f"SQ1/H1 - {max(YEARS)} equally-weighted tract median vs the pre-reform benchmark",
-    fontsize=9.5, y=1.05)
-_bc_path = os.path.join(FIG_DIR, "fiar_benchmark_comparison.png")
-fig_bc.savefig(_bc_path, dpi=150, bbox_inches="tight")
-plt.close(fig_bc)
-print(f"Saved: {_bc_path}")
-for _, _r in _bc_df.iterrows():
-    print(f"  {_r['benchmark_id']:<5} est={100 * float(_r['estimate']):.3f}% "
+    _BC_LABELS = {
+        "CBO": "CBO 2017\nmedian premium / median income\n(primary benchmark; close analog)",
+    }
+    ax_bc.set_yticks([_bc_y[_b] for _b in _bc_df["benchmark_id"]])
+    ax_bc.set_yticklabels([_BC_LABELS.get(str(_b), str(_b)) for _b in _bc_df["benchmark_id"]],
+                          fontsize=8)
+    ax_bc.set_ylim(-0.55, len(_bc_df) - 1 + 0.95)   # headroom for the legend only
+    ax_bc.set_xlabel("Flood-insurance affordability ratio (% of household income)", fontsize=9)
+    ax_bc.grid(axis="x", color="#e8e8e8", lw=0.6, zorder=0)
+    ax_bc.spines[["top", "right", "left"]].set_visible(False)
+    ax_bc.legend(handles=[
+        _L2D([0], [0], marker="o", color="w", markerfacecolor=_bc_est_col, ms=8,
+             label=f"{max(YEARS)} project analog (95% county-block CI)"),
+        _L2D([0], [0], marker="D", color="w", markerfacecolor=_bc_bench_col, ms=8,
+             label="published benchmark (fixed; no reported uncertainty)"),
+    ], fontsize=7.5, loc="upper left", framealpha=0.9, edgecolor="none")
+    fig_bc.suptitle(
+        f"SQ1/H1 - {max(YEARS)} equally-weighted tract median vs the pre-reform benchmark",
+        fontsize=9.5, y=1.05)
+    _bc_path = os.path.join(FIG_DIR, "fiar_benchmark_comparison.png")
+    fig_bc.savefig(_bc_path, dpi=150, bbox_inches="tight")
+    plt.close(fig_bc)
+    print(f"Saved: {_bc_path}")
+    for _, _r in _bc_df.iterrows():
+        print(f"  {_r['benchmark_id']:<5} est={100 * float(_r['estimate']):.3f}% "
           f"CI=[{100 * float(_r['ci_low']):.3f}%, {100 * float(_r['ci_high']):.3f}%] "
           f"benchmark={100 * float(_r['benchmark_value']):.2f}% "
           f"-> {_r['h1_verdict_this_benchmark']}")
 
 
-# %%
-# =============================================================
-# FIGURE (APPENDIX/ROBUSTNESS): upper-tail concentration — ROB5
-# =============================================================
-# Replaces the former "dispersion ratios by RR2.0 stratum" figure. That figure was
-# driven by 09's balanced-panel dispersion table stratified on the earlier year's
-# share_RR2, an analysis retired in the 2026-07-27 refactor: upper-tail
-# concentration is not part of H1, and the paired balanced-panel comparison now
-# lives in 09b (ROB5).
-#
-# Left: the P90/P50 and P95/P50 LEVELS per year, full cross-section vs the
-# composition-fixed balanced panel. Right: the paired balanced-panel change with
-# its county-block 95% CI and Holm-adjusted p-value. Reads ONLY the canonical
-# robustness output and is labelled an appendix figure, so it can never be
-# mistaken for the primary H1 result.
-_r05_csv = os.path.join(_SQ1_ROBUSTNESS_DIR, "r05_upper_tail_concentration.csv")
-if not os.path.exists(_r05_csv):
-    print("  Skipped fiar_upper_tail_concentration figure: run "
+    # %%
+    # =============================================================
+    # FIGURE (APPENDIX/ROBUSTNESS): upper-tail concentration — ROB5
+    # =============================================================
+    # Replaces the former "dispersion ratios by RR2.0 stratum" figure. That figure was
+    # driven by 09's balanced-panel dispersion table stratified on the earlier year's
+    # share_RR2, an analysis retired in the 2026-07-27 refactor: upper-tail
+    # concentration is not part of H1, and the paired balanced-panel comparison now
+    # lives in 09b (ROB5).
+    #
+    # Left: the P90/P50 and P95/P50 LEVELS per year, full cross-section vs the
+    # composition-fixed balanced panel. Right: the paired balanced-panel change with
+    # its county-block 95% CI and Holm-adjusted p-value. Reads ONLY the canonical
+    # robustness output and is labelled an appendix figure, so it can never be
+    # mistaken for the primary H1 result.
+    _r05_csv = os.path.join(_SQ1_ROBUSTNESS_DIR, "r05_upper_tail_concentration.csv")
+    if not os.path.exists(_r05_csv):
+        print("  Skipped fiar_upper_tail_concentration figure: run "
           "`python src/09b_SQ1_robustness.py` first (need r05_upper_tail_concentration.csv).")
-else:
-    _r05 = pd.read_csv(_r05_csv)
-    _ut_ratios = ["P90/P50", "P95/P50"]
-    _ut_years  = list(YEARS)
-    _ut_kinds  = [("level", "#2166ac", "o"), ("level_balanced_panel", "#c0392b", "s")]
+    else:
+        _r05 = pd.read_csv(_r05_csv)
+        _ut_ratios = ["P90/P50", "P95/P50"]
+        _ut_years  = list(YEARS)
+        _ut_kinds  = [("level", "#2166ac", "o"), ("level_balanced_panel", "#c0392b", "s")]
 
-    fig_ut, (ax_ut_l, ax_ut_r) = plt.subplots(
-        1, 2, figsize=(9.6, 4.1),
-        gridspec_kw={"width_ratios": [2.4, 1.3], "wspace": 0.08}, sharey=True)
+        fig_ut, (ax_ut_l, ax_ut_r) = plt.subplots(
+            1, 2, figsize=(9.6, 4.1),
+            gridspec_kw={"width_ratios": [2.4, 1.3], "wspace": 0.08}, sharey=True)
 
-    _ut_pos, _ut_lab = [], []
-    _slot = 0.0
-    for _ratio in _ut_ratios:
-        for _yr in _ut_years:
-            _ut_pos.append(_slot)
-            _ut_lab.append(f"{_ratio}  {_yr}")
-            for _kind, _kcol, _kmark in _ut_kinds:
-                _sel = _r05[(_r05["kind"] == _kind) & (_r05["ratio"] == _ratio)
-                            & (_r05["year"] == _yr)]
-                if _sel.empty:
-                    continue
-                _s = _sel.iloc[0]
-                _off = -0.15 if _kind == "level" else 0.15
-                ax_ut_l.plot([float(_s["ci_low"]), float(_s["ci_high"])],
-                             [_slot + _off] * 2, color=_kcol, lw=2.2,
-                             solid_capstyle="butt", zorder=3)
-                ax_ut_l.plot([float(_s["estimate"])], [_slot + _off], marker=_kmark,
-                             ms=6.5, color=_kcol, zorder=4)
-            _slot += 1.0
-        _slot += 0.7
+        _ut_pos, _ut_lab = [], []
+        _slot = 0.0
+        for _ratio in _ut_ratios:
+            for _yr in _ut_years:
+                _ut_pos.append(_slot)
+                _ut_lab.append(f"{_ratio}  {_yr}")
+                for _kind, _kcol, _kmark in _ut_kinds:
+                    _sel = _r05[(_r05["kind"] == _kind) & (_r05["ratio"] == _ratio)
+                                & (_r05["year"] == _yr)]
+                    if _sel.empty:
+                        continue
+                    _s = _sel.iloc[0]
+                    _off = -0.15 if _kind == "level" else 0.15
+                    ax_ut_l.plot([float(_s["ci_low"]), float(_s["ci_high"])],
+                                 [_slot + _off] * 2, color=_kcol, lw=2.2,
+                                 solid_capstyle="butt", zorder=3)
+                    ax_ut_l.plot([float(_s["estimate"])], [_slot + _off], marker=_kmark,
+                                 ms=6.5, color=_kcol, zorder=4)
+                _slot += 1.0
+            _slot += 0.7
 
-    for _i, _ratio in enumerate(_ut_ratios):
-        _sel = _r05[(_r05["kind"] == "paired_change") & (_r05["ratio"] == _ratio)]
-        if _sel.empty:
-            continue
-        _s = _sel.iloc[0]
-        _base = _ut_pos[_i * len(_ut_years)] + (len(_ut_years) - 1) / 2.0
-        _sig = np.isfinite(_s["p_value_holm"]) and float(_s["p_value_holm"]) < 0.05
-        _col = "#c0392b" if _sig else "#555555"
-        ax_ut_r.plot([float(_s["ci_low"]), float(_s["ci_high"])], [_base] * 2,
-                     color=_col, lw=2.2, solid_capstyle="butt", zorder=3)
-        ax_ut_r.plot([float(_s["estimate"])], [_base], marker="D", ms=6.5, color=_col, zorder=4)
-        ax_ut_r.annotate(f"Holm p = {float(_s['p_value_holm']):.3f}",
-                         (float(_s["ci_high"]), _base), textcoords="offset points",
-                         xytext=(8, -3), fontsize=7.4, color="#333333")
+        for _i, _ratio in enumerate(_ut_ratios):
+            _sel = _r05[(_r05["kind"] == "paired_change") & (_r05["ratio"] == _ratio)]
+            if _sel.empty:
+                continue
+            _s = _sel.iloc[0]
+            _base = _ut_pos[_i * len(_ut_years)] + (len(_ut_years) - 1) / 2.0
+            _sig = np.isfinite(_s["p_value_holm"]) and float(_s["p_value_holm"]) < 0.05
+            _col = "#c0392b" if _sig else "#555555"
+            ax_ut_r.plot([float(_s["ci_low"]), float(_s["ci_high"])], [_base] * 2,
+                         color=_col, lw=2.2, solid_capstyle="butt", zorder=3)
+            ax_ut_r.plot([float(_s["estimate"])], [_base], marker="D", ms=6.5, color=_col, zorder=4)
+            ax_ut_r.annotate(f"Holm p = {float(_s['p_value_holm']):.3f}",
+                             (float(_s["ci_high"]), _base), textcoords="offset points",
+                             xytext=(8, -3), fontsize=7.4, color="#333333")
 
-    ax_ut_r.axvline(0.0, color="#999999", lw=1.0, ls="--", zorder=2)
-    ax_ut_l.set_yticks(_ut_pos)
-    ax_ut_l.set_yticklabels(_ut_lab, fontsize=8)
-    ax_ut_l.set_xlabel("Concentration ratio (level, policy-weighted)", fontsize=9)
-    ax_ut_r.set_xlabel(f"Paired change {YEARS[0]} -> {YEARS[-1]}", fontsize=9)
-    ax_ut_r.tick_params(axis="y", labelleft=False, length=0)
-    for _ax in (ax_ut_l, ax_ut_r):
-        _ax.spines[["top", "right", "left"]].set_visible(False)
-        _ax.grid(axis="x", color="#e8e8e8", lw=0.6, zorder=0)
-    ax_ut_l.legend(handles=[
-        _L2D([0], [0], marker="o", color="w", markerfacecolor="#2166ac", ms=7,
-             label="Full cross-section (composition varies)"),
-        _L2D([0], [0], marker="s", color="w", markerfacecolor="#c0392b", ms=7,
-             label="Balanced panel (composition fixed)"),
-    ], fontsize=7.5, loc="lower right", framealpha=0.9, edgecolor="none")
-    fig_ut.suptitle(
-        "APPENDIX (robustness, ROB5) - upper-tail concentration of the FIAR distribution\n"
+        ax_ut_r.axvline(0.0, color="#999999", lw=1.0, ls="--", zorder=2)
+        ax_ut_l.set_yticks(_ut_pos)
+        ax_ut_l.set_yticklabels(_ut_lab, fontsize=8)
+        ax_ut_l.set_xlabel("Concentration ratio (level, policy-weighted)", fontsize=9)
+        ax_ut_r.set_xlabel(f"Paired change {YEARS[0]} -> {YEARS[-1]}", fontsize=9)
+        ax_ut_r.tick_params(axis="y", labelleft=False, length=0)
+        for _ax in (ax_ut_l, ax_ut_r):
+            _ax.spines[["top", "right", "left"]].set_visible(False)
+            _ax.grid(axis="x", color="#e8e8e8", lw=0.6, zorder=0)
+        ax_ut_l.legend(handles=[
+            _L2D([0], [0], marker="o", color="w", markerfacecolor="#2166ac", ms=7,
+                 label="Full cross-section (composition varies)"),
+            _L2D([0], [0], marker="s", color="w", markerfacecolor="#c0392b", ms=7,
+                 label="Balanced panel (composition fixed)"),
+        ], fontsize=7.5, loc="lower right", framealpha=0.9, edgecolor="none")
+        fig_ut.suptitle(
+            "APPENDIX (robustness, ROB5) - upper-tail concentration of the FIAR distribution\n"
         "P90/P50 and P95/P50 reported separately; each interval is a 95% county-block "
         "bootstrap CI. Not part of H1.",
-        fontsize=9.5, y=1.04)
-    _ut_path = os.path.join(FIG_DIR, "fiar_upper_tail_concentration.png")
-    fig_ut.savefig(_ut_path, dpi=150, bbox_inches="tight")
-    plt.close(fig_ut)
-    print(f"Saved: {_ut_path}")
-    for _, _s in _r05[_r05["kind"] == "paired_change"].iterrows():
-        print(f"  paired {_s['ratio']}: {float(_s['estimate']):+.4f} "
+            fontsize=9.5, y=1.04)
+        _ut_path = os.path.join(FIG_DIR, "fiar_upper_tail_concentration.png")
+        fig_ut.savefig(_ut_path, dpi=150, bbox_inches="tight")
+        plt.close(fig_ut)
+        print(f"Saved: {_ut_path}")
+        for _, _s in _r05[_r05["kind"] == "paired_change"].iterrows():
+            print(f"  paired {_s['ratio']}: {float(_s['estimate']):+.4f} "
               f"[{float(_s['ci_low']):+.4f}, {float(_s['ci_high']):+.4f}] "
               f"Holm p={float(_s['p_value_holm']):.4f}")
 
 
-# %%
-#############################################################
-# SECTION 4 — FIAR DISTRIBUTION SHIFT & CONCENTRATION
-#############################################################
+    # %%
+    #############################################################
+    # SECTION 4 — FIAR DISTRIBUTION SHIFT & CONCENTRATION
+    #############################################################
 
-# %%
-# =============================================================
-# FIGURE 4: Distribution shift 2023→2024 — policy-weighted ECDF overlay
-# =============================================================
-_proc_ds = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+    # %%
+    # =============================================================
+    # FIGURE 4: Distribution shift 2023→2024 — policy-weighted ECDF overlay
+    # =============================================================
+    _proc_ds = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
 
-# Load both years: sort by FIAR, build cumulative policy-weight series
-_ecdf_data: dict[int, tuple[np.ndarray, np.ndarray]] = {}
-for _yr_ds in YEARS:
-    _df_ds   = pd.read_parquet(
-        os.path.join(_proc_ds, f"fiar_tract_B19013_{_yr_ds}.parquet"),
-        columns=["FIAR_median", "n_policies"],
-    )
-    _mask_ds = _df_ds["FIAR_median"].notna() & _df_ds["n_policies"].gt(0)
-    _v_ds    = _df_ds.loc[_mask_ds, "FIAR_median"].to_numpy(dtype=float) * 100  # → %
-    _w_ds    = _df_ds.loc[_mask_ds, "n_policies"].to_numpy(dtype=float)
-    _i_ds    = np.argsort(_v_ds)
-    _ecdf_data[_yr_ds] = (_v_ds[_i_ds], np.cumsum(_w_ds[_i_ds]) / _w_ds.sum() * 100)
+    # Load both years: sort by FIAR, build cumulative policy-weight series
+    _ecdf_data: dict[int, tuple[np.ndarray, np.ndarray]] = {}
+    for _yr_ds in YEARS:
+        _df_ds   = pd.read_parquet(
+            os.path.join(_proc_ds, f"fiar_tract_B19013_{_yr_ds}.parquet"),
+            columns=["FIAR_median", "n_policies"],
+        )
+        _mask_ds = _df_ds["FIAR_median"].notna() & _df_ds["n_policies"].gt(0)
+        _v_ds    = _df_ds.loc[_mask_ds, "FIAR_median"].to_numpy(dtype=float) * 100  # → %
+        _w_ds    = _df_ds.loc[_mask_ds, "n_policies"].to_numpy(dtype=float)
+        _i_ds    = np.argsort(_v_ds)
+        _ecdf_data[_yr_ds] = (_v_ds[_i_ds], np.cumsum(_w_ds[_i_ds]) / _w_ds.sum() * 100)
 
-# Exact percentile values from CSV (already produced by 07_fiar.py)
-_pct_ds_csv = pd.read_csv(_require_sq1_primary(_SQ1_PCT_CSV))
-_pctiles_ds: dict[int, dict[str, float]] = {}
-for _yr_ds in YEARS:
-    _row = _pct_ds_csv[_pct_ds_csv["year"] == _yr_ds].iloc[0]
-    _pctiles_ds[_yr_ds] = {k: float(_row[k]) * 100 for k in ("P50", "P90", "P95")}
+    # Exact percentile values from CSV (already produced by 07_fiar.py)
+    _pct_ds_csv = pd.read_csv(_require_sq1_primary(_SQ1_PCT_CSV))
+    _pctiles_ds: dict[int, dict[str, float]] = {}
+    for _yr_ds in YEARS:
+        _row = _pct_ds_csv[_pct_ds_csv["year"] == _yr_ds].iloc[0]
+        _pctiles_ds[_yr_ds] = {k: float(_row[k]) * 100 for k in ("P50", "P90", "P95")}
 
-_yr0_ds, _yr1_ds = YEARS[0], YEARS[1]
-_dp50_ds = _pctiles_ds[_yr1_ds]["P50"] - _pctiles_ds[_yr0_ds]["P50"]
-_dp90_ds = _pctiles_ds[_yr1_ds]["P90"] - _pctiles_ds[_yr0_ds]["P90"]
-_dp95_ds = _pctiles_ds[_yr1_ds]["P95"] - _pctiles_ds[_yr0_ds]["P95"]
+    _yr0_ds, _yr1_ds = YEARS[0], YEARS[1]
+    _dp50_ds = _pctiles_ds[_yr1_ds]["P50"] - _pctiles_ds[_yr0_ds]["P50"]
+    _dp90_ds = _pctiles_ds[_yr1_ds]["P90"] - _pctiles_ds[_yr0_ds]["P90"]
+    _dp95_ds = _pctiles_ds[_yr1_ds]["P95"] - _pctiles_ds[_yr0_ds]["P95"]
 
-_col23_ds = "#2166ac"
-_col24_ds = "#c0392b"
+    _col23_ds = "#2166ac"
+    _col24_ds = "#c0392b"
 
-fig_ds, ax_ds = plt.subplots(figsize=(8.5, 5.2))
+    fig_ds, ax_ds = plt.subplots(figsize=(8.5, 5.2))
 
-# ── Shading between the two ECDFs (gap caused by rightward shift) ─────────
-_x23_ds, _cw23_ds = _ecdf_data[_yr0_ds]
-_x24_ds, _cw24_ds = _ecdf_data[_yr1_ds]
-_xg = np.linspace(0.0, 5.5, 6000)
-_e23g = np.interp(_xg, _x23_ds, _cw23_ds, left=0.0, right=100.0)
-_e24g = np.interp(_xg, _x24_ds, _cw24_ds, left=0.0, right=100.0)
-ax_ds.fill_between(
-    _xg, _e23g, _e24g,
-    where=(_e23g >= _e24g),
-    color="#f4a460", alpha=0.30, zorder=1,
-)
-
-# ── ECDF curves ────────────────────────────────────────────────────────────
-ax_ds.plot(_x23_ds, _cw23_ds, color=_col23_ds, lw=2.0, zorder=3,
-           label=f"{_yr0_ds}")
-ax_ds.plot(_x24_ds, _cw24_ds, color=_col24_ds, lw=2.0, zorder=3,
-           label=f"{_yr1_ds}")
-
-# ── Horizontal guide lines at 50th / 90th / 95th ─────────────────────────
-for _lvl, _ls in [(50, "--"), (90, ":"), (95, ":")]:
-    ax_ds.axhline(_lvl, color="gray", ls=_ls, lw=0.75, alpha=0.55, zorder=2)
-
-# ── Shift annotations: double-headed arrow + label ────────────────────────
-# Place the text label just to the right of the 2024 marker to avoid overlap.
-for _lvl, _pkey, _dp_ds, _txt_dx, _txt_dy in [
-    (50, "P50", _dp50_ds,  0.07,  0.0),
-    (90, "P90", _dp90_ds,  0.07,  0.0),
-    (95, "P95", _dp95_ds,  0.07, -3.5),   # shift label below to clear the top margin
-]:
-    _x_lo_ds = _pctiles_ds[_yr0_ds][_pkey]
-    _x_hi_ds = _pctiles_ds[_yr1_ds][_pkey]
-    # tick marks
-    for _xv, _col_t in [(_x_lo_ds, _col23_ds), (_x_hi_ds, _col24_ds)]:
-        ax_ds.plot([_xv, _xv], [_lvl - 1.2, _lvl + 1.2],
-                   color=_col_t, lw=1.3, solid_capstyle="butt", zorder=5)
-    # arrow
-    ax_ds.annotate(
-        "", xy=(_x_hi_ds, _lvl), xytext=(_x_lo_ds, _lvl),
-        arrowprops=dict(arrowstyle="<->", color="#444444", lw=0.9, mutation_scale=8),
-        zorder=5,
-    )
-    # label
-    ax_ds.text(
-        _x_hi_ds + _txt_dx, _lvl + _txt_dy,
-        f"{_pkey}: +{_dp_ds:.2f} pp",
-        ha="left", va="center", fontsize=7.5, color="#222222",
-        bbox=dict(boxstyle="round,pad=0.22", facecolor="white", edgecolor="none", alpha=0.88),
-        zorder=6,
+    # ── Shading between the two ECDFs (gap caused by rightward shift) ─────────
+    _x23_ds, _cw23_ds = _ecdf_data[_yr0_ds]
+    _x24_ds, _cw24_ds = _ecdf_data[_yr1_ds]
+    _xg = np.linspace(0.0, 5.5, 6000)
+    _e23g = np.interp(_xg, _x23_ds, _cw23_ds, left=0.0, right=100.0)
+    _e24g = np.interp(_xg, _x24_ds, _cw24_ds, left=0.0, right=100.0)
+    ax_ds.fill_between(
+        _xg, _e23g, _e24g,
+        where=(_e23g >= _e24g),
+        color="#f4a460", alpha=0.30, zorder=1,
     )
 
-# ── Right-axis percentile labels ──────────────────────────────────────────
-_ax_ds_r = ax_ds.twinx()
-_ax_ds_r.set_ylim(ax_ds.get_ylim())
-_ax_ds_r.set_yticks([50, 90, 95])
-_ax_ds_r.set_yticklabels(["50th", "90th", "95th"], fontsize=8, color="gray")
-_ax_ds_r.tick_params(axis="y", length=0, pad=3)
-_ax_ds_r.spines[["top", "right", "bottom", "left"]].set_visible(False)
+    # ── ECDF curves ────────────────────────────────────────────────────────────
+    ax_ds.plot(_x23_ds, _cw23_ds, color=_col23_ds, lw=2.0, zorder=3,
+               label=f"{_yr0_ds}")
+    ax_ds.plot(_x24_ds, _cw24_ds, color=_col24_ds, lw=2.0, zorder=3,
+               label=f"{_yr1_ds}")
 
-# ── Formatting ────────────────────────────────────────────────────────────
-ax_ds.set_xlim(0.0, 5.5)
-ax_ds.set_ylim(0, 100)
-ax_ds.set_xlabel(
-    "FIAR$_{\\mathrm{median}}$ = annual flood premium / median household income (%)",
-    fontsize=9.5,
-)
-ax_ds.set_ylabel("Cumulative policy share (%)", fontsize=9)
-ax_ds.set_title(
-    f"Fig. 4: Policy-weighted ECDF of FIAR$_{{\\mathrm{{median}}}}$ "
+    # ── Horizontal guide lines at 50th / 90th / 95th ─────────────────────────
+    for _lvl, _ls in [(50, "--"), (90, ":"), (95, ":")]:
+        ax_ds.axhline(_lvl, color="gray", ls=_ls, lw=0.75, alpha=0.55, zorder=2)
+
+    # ── Shift annotations: double-headed arrow + label ────────────────────────
+    # Place the text label just to the right of the 2024 marker to avoid overlap.
+    for _lvl, _pkey, _dp_ds, _txt_dx, _txt_dy in [
+        (50, "P50", _dp50_ds,  0.07,  0.0),
+        (90, "P90", _dp90_ds,  0.07,  0.0),
+        (95, "P95", _dp95_ds,  0.07, -3.5),   # shift label below to clear the top margin
+    ]:
+        _x_lo_ds = _pctiles_ds[_yr0_ds][_pkey]
+        _x_hi_ds = _pctiles_ds[_yr1_ds][_pkey]
+        # tick marks
+        for _xv, _col_t in [(_x_lo_ds, _col23_ds), (_x_hi_ds, _col24_ds)]:
+            ax_ds.plot([_xv, _xv], [_lvl - 1.2, _lvl + 1.2],
+                       color=_col_t, lw=1.3, solid_capstyle="butt", zorder=5)
+        # arrow
+        ax_ds.annotate(
+            "", xy=(_x_hi_ds, _lvl), xytext=(_x_lo_ds, _lvl),
+            arrowprops=dict(arrowstyle="<->", color="#444444", lw=0.9, mutation_scale=8),
+            zorder=5,
+        )
+        # label
+        ax_ds.text(
+            _x_hi_ds + _txt_dx, _lvl + _txt_dy,
+            f"{_pkey}: +{_dp_ds:.2f} pp",
+            ha="left", va="center", fontsize=7.5, color="#222222",
+            bbox=dict(boxstyle="round,pad=0.22", facecolor="white", edgecolor="none", alpha=0.88),
+            zorder=6,
+        )
+
+    # ── Right-axis percentile labels ──────────────────────────────────────────
+    _ax_ds_r = ax_ds.twinx()
+    _ax_ds_r.set_ylim(ax_ds.get_ylim())
+    _ax_ds_r.set_yticks([50, 90, 95])
+    _ax_ds_r.set_yticklabels(["50th", "90th", "95th"], fontsize=8, color="gray")
+    _ax_ds_r.tick_params(axis="y", length=0, pad=3)
+    _ax_ds_r.spines[["top", "right", "bottom", "left"]].set_visible(False)
+
+    # ── Formatting ────────────────────────────────────────────────────────────
+    ax_ds.set_xlim(0.0, 5.5)
+    ax_ds.set_ylim(0, 100)
+    ax_ds.set_xlabel(
+        "FIAR$_{\\mathrm{median}}$ = annual flood premium / median household income (%)",
+        fontsize=9.5,
+    )
+    ax_ds.set_ylabel("Cumulative policy share (%)", fontsize=9)
+    ax_ds.set_title(
+        f"Fig. 4: Policy-weighted ECDF of FIAR$_{{\\mathrm{{median}}}}$ "
     f"  ({_yr0_ds} vs. {_yr1_ds})\n"
     f"Rightward shift at all percentiles; upper tail widens more than the median",
-    fontsize=9.5, pad=6,
-)
-ax_ds.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
-ax_ds.xaxis.set_major_locator(mticker.MultipleLocator(1.0))
-ax_ds.xaxis.set_minor_locator(mticker.MultipleLocator(0.5))
-ax_ds.tick_params(axis="x", labelsize=9, which="both")
-ax_ds.tick_params(axis="y", labelsize=8.5)
-ax_ds.legend(fontsize=9, framealpha=0.88, edgecolor="none", loc="lower right")
-ax_ds.spines[["top", "right"]].set_visible(False)
+        fontsize=9.5, pad=6,
+    )
+    ax_ds.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
+    ax_ds.xaxis.set_major_locator(mticker.MultipleLocator(1.0))
+    ax_ds.xaxis.set_minor_locator(mticker.MultipleLocator(0.5))
+    ax_ds.tick_params(axis="x", labelsize=9, which="both")
+    ax_ds.tick_params(axis="y", labelsize=8.5)
+    ax_ds.legend(fontsize=9, framealpha=0.88, edgecolor="none", loc="lower right")
+    ax_ds.spines[["top", "right"]].set_visible(False)
 
-fig_ds.tight_layout()
-_ds_path = os.path.join(FIG_DIR, "fiar_distribution_shift_2023_2024.png")
-fig_ds.savefig(_ds_path, dpi=150, bbox_inches="tight")
-plt.close(fig_ds)
-print(f"Saved: {_ds_path}")
-print(f"  P50 shift: {_dp50_ds:+.4f} pp  "
+    fig_ds.tight_layout()
+    _ds_path = os.path.join(FIG_DIR, "fiar_distribution_shift_2023_2024.png")
+    fig_ds.savefig(_ds_path, dpi=150, bbox_inches="tight")
+    plt.close(fig_ds)
+    print(f"Saved: {_ds_path}")
+    print(f"  P50 shift: {_dp50_ds:+.4f} pp  "
       f"P90 shift: {_dp90_ds:+.4f} pp  "
       f"P95 shift: {_dp95_ds:+.4f} pp")
 
 
 
-# %%
-# =============================================================
-# FIGURE: H1 supplement — Lorenz concentration curve of FIAR burden
-#   Companion to the P90/P50 and P95/P50 dispersion ratios. Those are two
-#   point-ratios; this shows the WHOLE concentration of the policy-weighted
-#   FIAR_median distribution as one Gini number and reads off directly how
-#   much of the total burden the most-burdened tail of policies carries.
-#   Same policy-weighting and same headline year as the H1 distribution figure.
-# =============================================================
-_yr_lz   = max(YEARS)
-_proc_lz = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+    # %%
+    # =============================================================
+    # FIGURE: H1 supplement — Lorenz concentration curve of FIAR burden
+    #   Companion to the P90/P50 and P95/P50 dispersion ratios. Those are two
+    #   point-ratios; this shows the WHOLE concentration of the policy-weighted
+    #   FIAR_median distribution as one Gini number and reads off directly how
+    #   much of the total burden the most-burdened tail of policies carries.
+    #   Same policy-weighting and same headline year as the H1 distribution figure.
+    # =============================================================
+    _yr_lz   = max(YEARS)
+    _proc_lz = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
 
-_df_lz   = pd.read_parquet(
-    os.path.join(_proc_lz, f"fiar_tract_B19013_{_yr_lz}.parquet"),
-    columns=["FIAR_median", "n_policies"],
-)
-_mask_lz = _df_lz["FIAR_median"].notna() & _df_lz["n_policies"].gt(0)
-_fiar_lz = _df_lz.loc[_mask_lz, "FIAR_median"].to_numpy(dtype=float)
-_wts_lz  = _df_lz.loc[_mask_lz, "n_policies"].to_numpy(dtype=float)
+    _df_lz   = pd.read_parquet(
+        os.path.join(_proc_lz, f"fiar_tract_B19013_{_yr_lz}.parquet"),
+        columns=["FIAR_median", "n_policies"],
+    )
+    _mask_lz = _df_lz["FIAR_median"].notna() & _df_lz["n_policies"].gt(0)
+    _fiar_lz = _df_lz.loc[_mask_lz, "FIAR_median"].to_numpy(dtype=float)
+    _wts_lz  = _df_lz.loc[_mask_lz, "n_policies"].to_numpy(dtype=float)
 
-# Policy-weighted Lorenz coordinates: sort tracts by burden rate (FIAR) ascending,
-# x = cumulative share of policies (least- to most-burdened),
-# y = cumulative share of the total FIAR burden. Units cancel, so working in the
-# raw FIAR fraction (not %) is fine — the curve is scale-free.
-_order_lz = np.argsort(_fiar_lz)
-_f_srt_lz = _fiar_lz[_order_lz]
-_w_srt_lz = _wts_lz[_order_lz]
-_x_lz = np.concatenate([[0.0], np.cumsum(_w_srt_lz)              / _w_srt_lz.sum()])
-_y_lz = np.concatenate([[0.0], np.cumsum(_w_srt_lz * _f_srt_lz) / (_w_srt_lz * _f_srt_lz).sum()])
+    # Policy-weighted Lorenz coordinates: sort tracts by burden rate (FIAR) ascending,
+    # x = cumulative share of policies (least- to most-burdened),
+    # y = cumulative share of the total FIAR burden. Units cancel, so working in the
+    # raw FIAR fraction (not %) is fine — the curve is scale-free.
+    _order_lz = np.argsort(_fiar_lz)
+    _f_srt_lz = _fiar_lz[_order_lz]
+    _w_srt_lz = _wts_lz[_order_lz]
+    _x_lz = np.concatenate([[0.0], np.cumsum(_w_srt_lz)              / _w_srt_lz.sum()])
+    _y_lz = np.concatenate([[0.0], np.cumsum(_w_srt_lz * _f_srt_lz) / (_w_srt_lz * _f_srt_lz).sum()])
 
-# Gini = 1 − 2 × area under the Lorenz curve (trapezoid). np.trapz was removed
-# in numpy 2.x → np.trapezoid.
-_gini_lz = 1.0 - 2.0 * np.trapezoid(_y_lz, _x_lz)
+    # Gini = 1 − 2 × area under the Lorenz curve (trapezoid). np.trapz was removed
+    # in numpy 2.x → np.trapezoid.
+    _gini_lz = 1.0 - 2.0 * np.trapezoid(_y_lz, _x_lz)
 
-# Burden share borne by the most-burdened top p of policies (= 1 − Lorenz at 1−p),
-# and by the least-burdened bottom half.
-_burden_top_lz = lambda p: 1.0 - float(np.interp(1.0 - p, _x_lz, _y_lz))
-_top10_lz = _burden_top_lz(0.10)
-_top5_lz  = _burden_top_lz(0.05)
-_bot50_lz = float(np.interp(0.50, _x_lz, _y_lz))
+    # Burden share borne by the most-burdened top p of policies (= 1 − Lorenz at 1−p),
+    # and by the least-burdened bottom half.
+    _burden_top_lz = lambda p: 1.0 - float(np.interp(1.0 - p, _x_lz, _y_lz))
+    _top10_lz = _burden_top_lz(0.10)
+    _top5_lz  = _burden_top_lz(0.05)
+    _bot50_lz = float(np.interp(0.50, _x_lz, _y_lz))
 
-# Dispersion ratios (for the explicit tie-back annotation)
-_pct_lz_row = (
-    pd.read_csv(_require_sq1_primary(_SQ1_PCT_CSV))
-      .query("year == @_yr_lz").iloc[0]
-)
-_r90_lz = float(_pct_lz_row["P90"]) / float(_pct_lz_row["P50"])
-_r95_lz = float(_pct_lz_row["P95"]) / float(_pct_lz_row["P50"])
+    # Dispersion ratios (for the explicit tie-back annotation)
+    _pct_lz_row = (
+        pd.read_csv(_require_sq1_primary(_SQ1_PCT_CSV))
+          .query("year == @_yr_lz").iloc[0]
+    )
+    _r90_lz = float(_pct_lz_row["P90"]) / float(_pct_lz_row["P50"])
+    _r95_lz = float(_pct_lz_row["P95"]) / float(_pct_lz_row["P50"])
 
-_n_tracts_lz   = int(_mask_lz.sum())
-_n_policies_lz = int(_w_srt_lz.sum())
+    _n_tracts_lz   = int(_mask_lz.sum())
+    _n_policies_lz = int(_w_srt_lz.sum())
 
-fig_lz, ax_lz = plt.subplots(figsize=(6.6, 6.4))
-ax_lz.set_aspect("equal")
+    fig_lz, ax_lz = plt.subplots(figsize=(6.6, 6.4))
+    ax_lz.set_aspect("equal")
 
-# ── equality diagonal ─────────────────────────────────────────────────────
-ax_lz.plot([0, 1], [0, 1], color="#8a8a8a", lw=1.3, ls="--", zorder=2)
-ax_lz.text(0.50, 0.535, "line of equal burden  (every policy identical FIAR)",
-           rotation=45, rotation_mode="anchor", ha="center", va="center",
-           fontsize=7.5, color="#8a8a8a", style="italic")
+    # ── equality diagonal ─────────────────────────────────────────────────────
+    ax_lz.plot([0, 1], [0, 1], color="#8a8a8a", lw=1.3, ls="--", zorder=2)
+    ax_lz.text(0.50, 0.535, "line of equal burden  (every policy identical FIAR)",
+               rotation=45, rotation_mode="anchor", ha="center", va="center",
+               fontsize=7.5, color="#8a8a8a", style="italic")
 
-# ── Lorenz curve + shaded concentration gap ───────────────────────────────
-ax_lz.fill_between(_x_lz, _y_lz, _x_lz, color="#1d4e89", alpha=0.13, zorder=1)
-ax_lz.plot(_x_lz, _y_lz, color="#1d4e89", lw=2.3, zorder=3)
-ax_lz.annotate(
-    f"concentration gap\nGini = {_gini_lz:.2f}",
-    xy=(0.30, 0.19), xytext=(0.10, 0.40),
-    ha="left", va="center", fontsize=8.5, color="#1d4e89", fontweight="bold",
-    arrowprops=dict(arrowstyle="-", color="#1d4e89", lw=0.9, shrinkA=2, shrinkB=2),
-)
-
-# ── mark the most-burdened top 10% and top 5% of policies ─────────────────
-for _p_lz, _col_lz, _lbl_lz in [
-    (0.10, "#c0392b", f"most-burdened 10%\nbear {_top10_lz*100:.0f}% of burden"),
-    (0.05, "#7f0000", f"top 5% bear {_top5_lz*100:.0f}%"),
-]:
-    _xv_lz = 1.0 - _p_lz
-    _yv_lz = float(np.interp(_xv_lz, _x_lz, _y_lz))
-    ax_lz.plot([_xv_lz, _xv_lz], [0, _yv_lz], color=_col_lz, lw=1.1, ls=":", zorder=4)
-    ax_lz.scatter([_xv_lz], [_yv_lz], color=_col_lz, s=26, zorder=5)
+    # ── Lorenz curve + shaded concentration gap ───────────────────────────────
+    ax_lz.fill_between(_x_lz, _y_lz, _x_lz, color="#1d4e89", alpha=0.13, zorder=1)
+    ax_lz.plot(_x_lz, _y_lz, color="#1d4e89", lw=2.3, zorder=3)
     ax_lz.annotate(
-        _lbl_lz,
-        xy=(_xv_lz, _yv_lz), xytext=(_xv_lz - 0.05, _yv_lz + 0.11),
-        ha="right", va="bottom", fontsize=7.5, color=_col_lz, fontweight="bold",
-        arrowprops=dict(arrowstyle="-", color=_col_lz, lw=0.8, shrinkA=0, shrinkB=3),
+        f"concentration gap\nGini = {_gini_lz:.2f}",
+        xy=(0.30, 0.19), xytext=(0.10, 0.40),
+        ha="left", va="center", fontsize=8.5, color="#1d4e89", fontweight="bold",
+        arrowprops=dict(arrowstyle="-", color="#1d4e89", lw=0.9, shrinkA=2, shrinkB=2),
     )
 
-# ── stat callout in the open lower-right triangle ─────────────────────────
-ax_lz.text(
-    0.62, 0.075,
-    f"Least-burdened 50% of policies\ncarry only {_bot50_lz*100:.0f}% of total burden.\n"
+    # ── mark the most-burdened top 10% and top 5% of policies ─────────────────
+    for _p_lz, _col_lz, _lbl_lz in [
+        (0.10, "#c0392b", f"most-burdened 10%\nbear {_top10_lz*100:.0f}% of burden"),
+        (0.05, "#7f0000", f"top 5% bear {_top5_lz*100:.0f}%"),
+    ]:
+        _xv_lz = 1.0 - _p_lz
+        _yv_lz = float(np.interp(_xv_lz, _x_lz, _y_lz))
+        ax_lz.plot([_xv_lz, _xv_lz], [0, _yv_lz], color=_col_lz, lw=1.1, ls=":", zorder=4)
+        ax_lz.scatter([_xv_lz], [_yv_lz], color=_col_lz, s=26, zorder=5)
+        ax_lz.annotate(
+            _lbl_lz,
+            xy=(_xv_lz, _yv_lz), xytext=(_xv_lz - 0.05, _yv_lz + 0.11),
+            ha="right", va="bottom", fontsize=7.5, color=_col_lz, fontweight="bold",
+            arrowprops=dict(arrowstyle="-", color=_col_lz, lw=0.8, shrinkA=0, shrinkB=3),
+        )
+
+    # ── stat callout in the open lower-right triangle ─────────────────────────
+    ax_lz.text(
+        0.62, 0.075,
+        f"Least-burdened 50% of policies\ncarry only {_bot50_lz*100:.0f}% of total burden.\n"
     f"Dispersion:  P90/P50 = {_r90_lz:.2f}\n"
     f"                     P95/P50 = {_r95_lz:.2f}",
-    ha="left", va="bottom", fontsize=7.5, color="#333333",
-    bbox=dict(boxstyle="round,pad=0.5", fc="#f4f6f9", ec="#c9d3df", lw=0.8),
-)
+        ha="left", va="bottom", fontsize=7.5, color="#333333",
+        bbox=dict(boxstyle="round,pad=0.5", fc="#f4f6f9", ec="#c9d3df", lw=0.8),
+    )
 
-# ── axes formatting ───────────────────────────────────────────────────────
-ax_lz.set_xlim(0, 1)
-ax_lz.set_ylim(0, 1)
-ax_lz.set_xlabel("Cumulative share of NFIP policies\n(least- to most-burdened)", fontsize=9.5)
-ax_lz.set_ylabel("Cumulative share of total FIAR burden", fontsize=9.5)
-ax_lz.set_title(
-    f"H1: Concentration of flood-insurance burden across NFIP policies  ({_yr_lz})\n"
+    # ── axes formatting ───────────────────────────────────────────────────────
+    ax_lz.set_xlim(0, 1)
+    ax_lz.set_ylim(0, 1)
+    ax_lz.set_xlabel("Cumulative share of NFIP policies\n(least- to most-burdened)", fontsize=9.5)
+    ax_lz.set_ylabel("Cumulative share of total FIAR burden", fontsize=9.5)
+    ax_lz.set_title(
+        f"H1: Concentration of flood-insurance burden across NFIP policies  ({_yr_lz})\n"
     f"Policy-weighted Lorenz curve of FIAR$_{{\\mathrm{{median}}}}$  ·  "
     f"{_n_tracts_lz:,} tracts  ·  {_n_policies_lz:,} policies",
-    fontsize=9.5, pad=6,
-)
-ax_lz.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v*100:.0f}%"))
-ax_lz.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v*100:.0f}%"))
-ax_lz.xaxis.set_major_locator(mticker.MultipleLocator(0.25))
-ax_lz.yaxis.set_major_locator(mticker.MultipleLocator(0.25))
-ax_lz.tick_params(labelsize=9)
-ax_lz.spines[["top", "right"]].set_visible(False)
+        fontsize=9.5, pad=6,
+    )
+    ax_lz.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v*100:.0f}%"))
+    ax_lz.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v*100:.0f}%"))
+    ax_lz.xaxis.set_major_locator(mticker.MultipleLocator(0.25))
+    ax_lz.yaxis.set_major_locator(mticker.MultipleLocator(0.25))
+    ax_lz.tick_params(labelsize=9)
+    ax_lz.spines[["top", "right"]].set_visible(False)
 
-fig_lz.tight_layout()
-_lz_path = os.path.join(FIG_DIR, "h1_fiar_burden_lorenz.png")
-fig_lz.savefig(_lz_path, dpi=150, bbox_inches="tight")
-plt.close(fig_lz)
-print(f"Saved: {_lz_path}")
-print(f"  Gini={_gini_lz:.4f}  top10%={_top10_lz*100:.1f}%  top5%={_top5_lz*100:.1f}%  "
+    fig_lz.tight_layout()
+    _lz_path = os.path.join(FIG_DIR, "h1_fiar_burden_lorenz.png")
+    fig_lz.savefig(_lz_path, dpi=150, bbox_inches="tight")
+    plt.close(fig_lz)
+    print(f"Saved: {_lz_path}")
+    print(f"  Gini={_gini_lz:.4f}  top10%={_top10_lz*100:.1f}%  top5%={_top5_lz*100:.1f}%  "
       f"bottom50%={_bot50_lz*100:.1f}%  (P90/P50={_r90_lz:.2f}, P95/P50={_r95_lz:.2f})")
 
 
-# %%
-#############################################################
-# FIGURES SQ2 INDICATORS
-#############################################################
+    # %%
+    #############################################################
+    # FIGURES SQ2 INDICATORS
+    #############################################################
 
-# %%
-# =============================================================
-# FIGURE 1: headline indicators — forest plot with 95% county-clustered
-#           bootstrap confidence intervals
-# =============================================================
-# One row per aggregate indicator (ratio-of-sums, national scope). Point =
-# county-clustered bootstrap point estimate; whiskers = 95% percentile CI
-# (2,000 county-resampled replicates, computed by county_bootstrap() in
-# 08_CER_CDI_DII_Indicators.py). Vertical reference line at zero = "no change".
-# The *_agg / *_ci_lo / *_ci_hi columns are constant across every tract row of
-# dyn_indicators_tract_national.csv (they are the national headline), so we read
-# the first row. All indicators are dimensionless signed relative changes, so a
-# single shared x-axis (percentage points, Y0->Y1) is well defined.
+    # %%
+    # =============================================================
+    # FIGURE 1: headline indicators — forest plot with 95% county-clustered
+    #           bootstrap confidence intervals
+    # =============================================================
+    # One row per aggregate indicator (ratio-of-sums, national scope). Point =
+    # county-clustered bootstrap point estimate; whiskers = 95% percentile CI
+    # (2,000 county-resampled replicates, computed by county_bootstrap() in
+    # 08_CER_CDI_DII_Indicators.py). Vertical reference line at zero = "no change".
+    # The *_agg / *_ci_lo / *_ci_hi columns are constant across every tract row of
+    # dyn_indicators_tract_national.csv (they are the national headline), so we read
+    # the first row. All indicators are dimensionless signed relative changes, so a
+    # single shared x-axis (percentage points, Y0->Y1) is well defined.
 
-_IND_PROC = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
-_ind_row  = pd.read_csv(
-    os.path.join(_IND_PROC, "dyn_indicators_tract_national.csv"), nrows=1
-).iloc[0]
-_n_tracts_ind = len(pd.read_csv(
-    os.path.join(_IND_PROC, "dyn_indicators_tract_national.csv"),
-    usecols=["geo_key"],
-))
+    _IND_PROC = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+    _ind_row  = pd.read_csv(
+        os.path.join(_IND_PROC, "dyn_indicators_tract_national.csv"), nrows=1
+    ).iloc[0]
+    _n_tracts_ind = len(pd.read_csv(
+        os.path.join(_IND_PROC, "dyn_indicators_tract_national.csv"),
+        usecols=["geo_key"],
+    ))
 
-# (key, short label, one-line meaning) — top-to-bottom display order.
-_IND_ROWS = [
-    ("CER",          "CER",          "Coverage Erosion Rate — share of policies lost"),
-    ("CDI",          "CDI",          "Coverage Decline Index — drop in mean $ coverage/policy"),
-    ("DII_building", "DII (bldg)",   "Deductible Increase — mean building deductible"),
-    ("DII_contents", "DII (cont)",   "Deductible Increase — mean contents deductible"),
-    ("DII_combined", "DII (comb)",   "Deductible Increase — mean total deductible"),
-    ("CTU",          "CTU",          "Contents Take-Up — drop in share buying contents"),
-]
+    # (key, short label, one-line meaning) — top-to-bottom display order.
+    _IND_ROWS = [
+        ("CER",          "CER",          "Coverage Erosion Rate — share of policies lost"),
+        ("CDI",          "CDI",          "Coverage Decline Index — drop in mean $ coverage/policy"),
+        ("DII_building", "DII (bldg)",   "Deductible Increase — mean building deductible"),
+        ("DII_contents", "DII (cont)",   "Deductible Increase — mean contents deductible"),
+        ("DII_combined", "DII (comb)",   "Deductible Increase — mean total deductible"),
+        ("CTU",          "CTU",          "Contents Take-Up — drop in share buying contents"),
+    ]
 
-_C_SIG   = "#2166ac"   # CI excludes zero
-_C_NS    = "#9aa7b4"   # CI spans zero
-_C_ZERO  = "#c0392b"   # zero reference line
+    _C_SIG   = "#2166ac"   # CI excludes zero
+    _C_NS    = "#9aa7b4"   # CI spans zero
+    _C_ZERO  = "#c0392b"   # zero reference line
 
-fig_fp, ax_fp = plt.subplots(figsize=(9, 5.0))
+    fig_fp, ax_fp = plt.subplots(figsize=(9, 5.0))
 
-_y_fp = list(range(len(_IND_ROWS)))[::-1]  # first indicator at the top
-_xmax_fp = 0.0
-for (key, _lbl, _desc), yy in zip(_IND_ROWS, _y_fp):
-    est = float(_ind_row[f"{key}_agg"])   * 100.0
-    lo  = float(_ind_row[f"{key}_ci_lo"]) * 100.0
-    hi  = float(_ind_row[f"{key}_ci_hi"]) * 100.0
-    sig = not (lo <= 0.0 <= hi)
-    col = _C_SIG if sig else _C_NS
+    _y_fp = list(range(len(_IND_ROWS)))[::-1]  # first indicator at the top
+    _xmax_fp = 0.0
+    for (key, _lbl, _desc), yy in zip(_IND_ROWS, _y_fp):
+        est = float(_ind_row[f"{key}_agg"])   * 100.0
+        lo  = float(_ind_row[f"{key}_ci_lo"]) * 100.0
+        hi  = float(_ind_row[f"{key}_ci_hi"]) * 100.0
+        sig = not (lo <= 0.0 <= hi)
+        col = _C_SIG if sig else _C_NS
 
-    ax_fp.plot([lo, hi], [yy, yy], color=col, lw=2.0, solid_capstyle="round", zorder=3)
-    # whisker end caps
-    for xv in (lo, hi):
-        ax_fp.plot([xv, xv], [yy - 0.12, yy + 0.12], color=col, lw=1.4, zorder=3)
-    ax_fp.scatter([est], [yy], s=70, color=col, edgecolor="white",
-                  linewidth=1.0, zorder=4)
+        ax_fp.plot([lo, hi], [yy, yy], color=col, lw=2.0, solid_capstyle="round", zorder=3)
+        # whisker end caps
+        for xv in (lo, hi):
+            ax_fp.plot([xv, xv], [yy - 0.12, yy + 0.12], color=col, lw=1.4, zorder=3)
+        ax_fp.scatter([est], [yy], s=70, color=col, edgecolor="white",
+                      linewidth=1.0, zorder=4)
 
-    # numeric annotation on the right margin
-    ax_fp.annotate(
-        f"{est:+.2f}  [{lo:+.2f}, {hi:+.2f}]",
-        xy=(1.0, yy), xycoords=("axes fraction", "data"),
-        xytext=(6, 0), textcoords="offset points",
-        ha="left", va="center", fontsize=8, color=col,
-        fontweight="bold" if sig else "normal", family="monospace",
-    )
-    _xmax_fp = max(_xmax_fp, abs(lo), abs(hi))
+        # numeric annotation on the right margin
+        ax_fp.annotate(
+            f"{est:+.2f}  [{lo:+.2f}, {hi:+.2f}]",
+            xy=(1.0, yy), xycoords=("axes fraction", "data"),
+            xytext=(6, 0), textcoords="offset points",
+            ha="left", va="center", fontsize=8, color=col,
+            fontweight="bold" if sig else "normal", family="monospace",
+        )
+        _xmax_fp = max(_xmax_fp, abs(lo), abs(hi))
 
-# symmetric limits around zero with headroom
-_pad_fp = _xmax_fp * 0.18
-ax_fp.set_xlim(-_xmax_fp - _pad_fp, _xmax_fp + _pad_fp)
-ax_fp.axvline(0.0, color=_C_ZERO, lw=1.2, linestyle="--", zorder=2)
+    # symmetric limits around zero with headroom
+    _pad_fp = _xmax_fp * 0.18
+    ax_fp.set_xlim(-_xmax_fp - _pad_fp, _xmax_fp + _pad_fp)
+    ax_fp.axvline(0.0, color=_C_ZERO, lw=1.2, linestyle="--", zorder=2)
 
-ax_fp.set_yticks(_y_fp)
-ax_fp.set_yticklabels([lbl for _, lbl, _ in _IND_ROWS], fontsize=10, fontweight="bold")
-ax_fp.set_ylim(-0.6, len(_IND_ROWS) - 0.4)
+    ax_fp.set_yticks(_y_fp)
+    ax_fp.set_yticklabels([lbl for _, lbl, _ in _IND_ROWS], fontsize=10, fontweight="bold")
+    ax_fp.set_ylim(-0.6, len(_IND_ROWS) - 0.4)
 
-# lighter one-line descriptions sit just under each short code, left of the axis
-for (_, _, _desc), yy in zip(_IND_ROWS, _y_fp):
-    ax_fp.annotate(
-        _desc, xy=(0.0, yy), xycoords=("axes fraction", "data"),
-        xytext=(0, -11), textcoords="offset points",
-        ha="right", va="center", fontsize=7.0, color="#6b7680", style="italic",
-    )
+    # lighter one-line descriptions sit just under each short code, left of the axis
+    for (_, _, _desc), yy in zip(_IND_ROWS, _y_fp):
+        ax_fp.annotate(
+            _desc, xy=(0.0, yy), xycoords=("axes fraction", "data"),
+            xytext=(0, -11), textcoords="offset points",
+            ha="right", va="center", fontsize=7.0, color="#6b7680", style="italic",
+        )
 
-ax_fp.set_xlabel("Signed change Y0→Y1 (percentage points, national ratio-of-sums aggregate)",
-                 fontsize=9.5)
-ax_fp.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:+.0f}"))
-ax_fp.tick_params(labelsize=9)
-ax_fp.spines[["top", "right", "left"]].set_visible(False)
-ax_fp.tick_params(axis="y", length=0)
+    ax_fp.set_xlabel("Signed change Y0→Y1 (percentage points, national ratio-of-sums aggregate)",
+                     fontsize=9.5)
+    ax_fp.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:+.0f}"))
+    ax_fp.tick_params(labelsize=9)
+    ax_fp.spines[["top", "right", "left"]].set_visible(False)
+    ax_fp.tick_params(axis="y", length=0)
 
-ax_fp.set_title(
-    "Headline erosion indicators, national aggregate\n"
+    ax_fp.set_title(
+        "Headline erosion indicators, national aggregate\n"
     r"$\it{Point}$ = county-clustered bootstrap estimate  ·  "
     r"$\it{whiskers}$ = 95% CI (2,000 county resamples)  ·  "
     f"{_n_tracts_ind:,} tracts",
-    fontsize=10, pad=8,
-)
+        fontsize=10, pad=8,
+    )
 
-# legend for the significance colour code
-_leg_fp = [
-    mpatches.Patch(color=_C_SIG, label="95% CI excludes zero"),
-    mpatches.Patch(color=_C_NS,  label="95% CI spans zero"),
-]
-ax_fp.legend(handles=_leg_fp, loc="upper left", fontsize=8, frameon=False)
+    # legend for the significance colour code
+    _leg_fp = [
+        mpatches.Patch(color=_C_SIG, label="95% CI excludes zero"),
+        mpatches.Patch(color=_C_NS,  label="95% CI spans zero"),
+    ]
+    ax_fp.legend(handles=_leg_fp, loc="upper left", fontsize=8, frameon=False)
 
-fig_fp.tight_layout()
-_fp_path = os.path.join(FIG_DIR, "sq2I_fig1_headline_indicators_forest.png")
-fig_fp.savefig(_fp_path, dpi=150, bbox_inches="tight")
-plt.close(fig_fp)
-print(f"Saved: {_fp_path}")
+    fig_fp.tight_layout()
+    _fp_path = os.path.join(FIG_DIR, "sq2I_fig1_headline_indicators_forest.png")
+    fig_fp.savefig(_fp_path, dpi=150, bbox_inches="tight")
+    plt.close(fig_fp)
+    print(f"Saved: {_fp_path}")
 
 
-# %%
-# =============================================================
-# FIGURE 2: extensive–intensive decomposition — waterfall (bridge) chart
-# =============================================================
-# Attributes the national aggregate coverage change to its two margins
-# (margin_decomposition() in 08_CER_CDI_DII_Indicators.py, baseline/CER sample
-# that retains exits). Read from the MARGIN_DECOMP row of
-# dyn_distribution_tract_national.csv. Sign convention: + = coverage FELL.
-#   total     = P0*Cbar0 - P1*Cbar1          (net decline)
-#   extensive = (P0 - P1) * Cbar0            (fewer policies)
-#   intensive = P1 * (Cbar0 - Cbar1)         (thinner policies; < 0 here ->
-#                                             surviving policies GREW, offsetting)
-# extensive + intensive == total exactly, so a bridge from 0 -> ext -> net works.
+    # %%
+    # =============================================================
+    # FIGURE 2: extensive–intensive decomposition — waterfall (bridge) chart
+    # =============================================================
+    # Attributes the national aggregate coverage change to its two margins
+    # (margin_decomposition() in 08_CER_CDI_DII_Indicators.py, baseline/CER sample
+    # that retains exits). Read from the MARGIN_DECOMP row of
+    # dyn_distribution_tract_national.csv. Sign convention: + = coverage FELL.
+    #   total     = P0*Cbar0 - P1*Cbar1          (net decline)
+    #   extensive = (P0 - P1) * Cbar0            (fewer policies)
+    #   intensive = P1 * (Cbar0 - Cbar1)         (thinner policies; < 0 here ->
+    #                                             surviving policies GREW, offsetting)
+    # extensive + intensive == total exactly, so a bridge from 0 -> ext -> net works.
 
-_dec = pd.read_csv(os.path.join(_IND_PROC, "dyn_distribution_tract_national.csv"))
-_dec = _dec[_dec["indicator"] == "MARGIN_DECOMP"].iloc[0]
-_B = 1e9
-_ext = float(_dec["extensive_component"])    / _B
-_int = float(_dec["intensive_component"])     / _B
-_tot = float(_dec["total_coverage_change"])   / _B
-_ext_sh = float(_dec["extensive_share"])
-_int_sh = float(_dec["intensive_share"])
-_n_dec  = int(_dec["N"])
+    _dec = pd.read_csv(os.path.join(_IND_PROC, "dyn_distribution_tract_national.csv"))
+    _dec = _dec[_dec["indicator"] == "MARGIN_DECOMP"].iloc[0]
+    _B = 1e9
+    _ext = float(_dec["extensive_component"])    / _B
+    _int = float(_dec["intensive_component"])     / _B
+    _tot = float(_dec["total_coverage_change"])   / _B
+    _ext_sh = float(_dec["extensive_share"])
+    _int_sh = float(_dec["intensive_share"])
+    _n_dec  = int(_dec["N"])
 
-_C_LOSS   = "#c0392b"  # component adds to the decline
-_C_OFFSET = "#27ae60"  # component offsets the decline (negative)
-_C_NET    = "#2166ac"  # net total
-_C_CONN   = "#98a3ad"  # connector lines
+    _C_LOSS   = "#c0392b"  # component adds to the decline
+    _C_OFFSET = "#27ae60"  # component offsets the decline (negative)
+    _C_NET    = "#2166ac"  # net total
+    _C_CONN   = "#98a3ad"  # connector lines
 
-fig_wf2, ax_wf2 = plt.subplots(figsize=(8.5, 6.0))
-_W = 0.62
-_ylim_top = max(_ext, _tot) * 1.18   # bar-label placement keys off this
+    fig_wf2, ax_wf2 = plt.subplots(figsize=(8.5, 6.0))
+    _W = 0.62
+    _ylim_top = max(_ext, _tot) * 1.18   # bar-label placement keys off this
 
-# component bars build the bridge; running level after each feeds the connectors
-_components = [
-    ("Extensive\n(fewer policies)",   _ext, _ext_sh),
-    ("Intensive\n(thinner policies)", _int, _int_sh),
-]
-_run = 0.0
-_cum = []            # cumulative level AFTER each component (connector heights)
-for _i, (_lbl2, _val2, _sh2) in enumerate(_components):
-    _bottom = _run if _val2 >= 0 else _run + _val2
-    _height = abs(_val2)
-    _col2   = _C_LOSS if _val2 >= 0 else _C_OFFSET
-    ax_wf2.bar(_i, _height, bottom=_bottom, width=_W, color=_col2,
-               alpha=0.9, zorder=3)
-    _run += _val2
-    _cum.append(_run)
+    # component bars build the bridge; running level after each feeds the connectors
+    _components = [
+        ("Extensive\n(fewer policies)",   _ext, _ext_sh),
+        ("Intensive\n(thinner policies)", _int, _int_sh),
+    ]
+    _run = 0.0
+    _cum = []            # cumulative level AFTER each component (connector heights)
+    for _i, (_lbl2, _val2, _sh2) in enumerate(_components):
+        _bottom = _run if _val2 >= 0 else _run + _val2
+        _height = abs(_val2)
+        _col2   = _C_LOSS if _val2 >= 0 else _C_OFFSET
+        ax_wf2.bar(_i, _height, bottom=_bottom, width=_W, color=_col2,
+                   alpha=0.9, zorder=3)
+        _run += _val2
+        _cum.append(_run)
 
-    # signed value label ("\$" so matplotlib does not read it as mathtext)
-    _sign = "+" if _val2 >= 0 else "−"
-    _txt2 = f"{_sign}\\${abs(_val2):.1f} bn"
-    if _height >= 0.12 * _ylim_top:   # tall enough -> value inside (white)
-        ax_wf2.text(_i, _bottom + _height / 2, _txt2, ha="center", va="center",
-                    fontsize=11.5, color="white", fontweight="bold", zorder=5)
-        _sh_y = _bottom + _height + 0.6
-    else:                             # short bar -> value above, share higher
-        ax_wf2.text(_i, _bottom + _height + 0.6, _txt2, ha="center", va="bottom",
-                    fontsize=11.5, color=_col2, fontweight="bold", zorder=5)
-        _sh_y = _bottom + _height + 2.6
-    ax_wf2.text(_i, _sh_y, f"{_sh2:+.0%} of net", ha="center", va="bottom",
-                fontsize=8, color="#6b7680", zorder=5)
+        # signed value label ("\$" so matplotlib does not read it as mathtext)
+        _sign = "+" if _val2 >= 0 else "−"
+        _txt2 = f"{_sign}\\${abs(_val2):.1f} bn"
+        if _height >= 0.12 * _ylim_top:   # tall enough -> value inside (white)
+            ax_wf2.text(_i, _bottom + _height / 2, _txt2, ha="center", va="center",
+                        fontsize=11.5, color="white", fontweight="bold", zorder=5)
+            _sh_y = _bottom + _height + 0.6
+        else:                             # short bar -> value above, share higher
+            ax_wf2.text(_i, _bottom + _height + 0.6, _txt2, ha="center", va="bottom",
+                        fontsize=11.5, color=_col2, fontweight="bold", zorder=5)
+            _sh_y = _bottom + _height + 2.6
+        ax_wf2.text(_i, _sh_y, f"{_sh2:+.0%} of net", ha="center", va="bottom",
+                    fontsize=8, color="#6b7680", zorder=5)
 
-# net total bar
-_i_net = len(_components)
-ax_wf2.bar(_i_net, _tot, width=_W, color=_C_NET, alpha=0.9, zorder=3)
-ax_wf2.text(_i_net, _tot + 0.6, f"+\\${_tot:.1f} bn", ha="center", va="bottom",
-            fontsize=11.5, color=_C_NET, fontweight="bold", zorder=5)
-ax_wf2.text(_i_net, _tot / 2, "net\ndecline", ha="center", va="center",
-            fontsize=9, color="white", fontweight="bold", zorder=5)
+    # net total bar
+    _i_net = len(_components)
+    ax_wf2.bar(_i_net, _tot, width=_W, color=_C_NET, alpha=0.9, zorder=3)
+    ax_wf2.text(_i_net, _tot + 0.6, f"+\\${_tot:.1f} bn", ha="center", va="bottom",
+                fontsize=11.5, color=_C_NET, fontweight="bold", zorder=5)
+    ax_wf2.text(_i_net, _tot / 2, "net\ndecline", ha="center", va="center",
+                fontsize=9, color="white", fontweight="bold", zorder=5)
 
-# connector lines: end level of bar i -> start level of bar i+1
-_levels = [_cum[0], _cum[1]]  # after extensive, after intensive(==net)
-for _i, _lev in enumerate(_levels):
-    ax_wf2.plot([_i + _W / 2, _i + 1 - _W / 2], [_lev, _lev],
-                color=_C_CONN, lw=1.2, linestyle=(0, (4, 3)), zorder=2)
+    # connector lines: end level of bar i -> start level of bar i+1
+    _levels = [_cum[0], _cum[1]]  # after extensive, after intensive(==net)
+    for _i, _lev in enumerate(_levels):
+        ax_wf2.plot([_i + _W / 2, _i + 1 - _W / 2], [_lev, _lev],
+                    color=_C_CONN, lw=1.2, linestyle=(0, (4, 3)), zorder=2)
 
-# baseline at zero
-ax_wf2.axhline(0.0, color="#333333", lw=0.9, zorder=2)
+    # baseline at zero
+    ax_wf2.axhline(0.0, color="#333333", lw=0.9, zorder=2)
 
-ax_wf2.set_xticks([0, 1, _i_net])
-ax_wf2.set_xticklabels([_components[0][0], _components[1][0], "Net\ncoverage change"],
-                       fontsize=9.5)
-ax_wf2.set_ylim(0, _ylim_top)
-ax_wf2.set_ylabel("Change in aggregate NFIP coverage (USD billions)", fontsize=9.5)
-ax_wf2.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"\\${v:.0f}"))
-ax_wf2.tick_params(labelsize=9)
-ax_wf2.spines[["top", "right"]].set_visible(False)
+    ax_wf2.set_xticks([0, 1, _i_net])
+    ax_wf2.set_xticklabels([_components[0][0], _components[1][0], "Net\ncoverage change"],
+                           fontsize=9.5)
+    ax_wf2.set_ylim(0, _ylim_top)
+    ax_wf2.set_ylabel("Change in aggregate NFIP coverage (USD billions)", fontsize=9.5)
+    ax_wf2.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"\\${v:.0f}"))
+    ax_wf2.tick_params(labelsize=9)
+    ax_wf2.spines[["top", "right"]].set_visible(False)
 
-ax_wf2.set_title(
-    f"Extensive–intensive decomposition of the \\${_tot:.1f} bn national coverage decline\n"
+    ax_wf2.set_title(
+        f"Extensive–intensive decomposition of the \\${_tot:.1f} bn national coverage decline\n"
     f"Fewer policies destroyed \\${_ext:.1f} bn of coverage; thicker surviving policies "
     f"added back \\${abs(_int):.1f} bn  ·  baseline sample, {_n_dec:,} tracts",
-    fontsize=10, pad=10,
-)
+        fontsize=10, pad=10,
+    )
 
-fig_wf2.tight_layout()
-_wf2_path = os.path.join(FIG_DIR, "sq2I_fig2_extensive_intensive_waterfall.png")
-fig_wf2.savefig(_wf2_path, dpi=150, bbox_inches="tight")
-plt.close(fig_wf2)
-print(f"Saved: {_wf2_path}")
+    fig_wf2.tight_layout()
+    _wf2_path = os.path.join(FIG_DIR, "sq2I_fig2_extensive_intensive_waterfall.png")
+    fig_wf2.savefig(_wf2_path, dpi=150, bbox_inches="tight")
+    plt.close(fig_wf2)
+    print(f"Saved: {_wf2_path}")
 
 
-# %%
-# =============================================================
-# FIGURE 3: cross-tract distribution of the six indicators — ridgeline
-# =============================================================
-# One kernel density per indicator (per-tract values, the non-aggregate columns
-# of dyn_indicators_tract_national.csv) on a common horizontal axis, a shared
-# zero reference line, and each ridge split at zero so the RED area is literally
-# the eroding share (annotated). All six are signed so + = erosion (see
-# INDICATOR_META in 08_CER_CDI_DII_Indicators.py). CER carries a few extreme
-# policy-gain outliers and CTU a point mass at 0; the eroding share is computed
-# on the FULL non-null data, but the density is drawn on values inside the
-# common display window only (so the tails do not flatten the interesting core).
+    # %%
+    # =============================================================
+    # FIGURE 3: cross-tract distribution of the six indicators — ridgeline
+    # =============================================================
+    # One kernel density per indicator (per-tract values, the non-aggregate columns
+    # of dyn_indicators_tract_national.csv) on a common horizontal axis, a shared
+    # zero reference line, and each ridge split at zero so the RED area is literally
+    # the eroding share (annotated). All six are signed so + = erosion (see
+    # INDICATOR_META in 08_CER_CDI_DII_Indicators.py). CER carries a few extreme
+    # policy-gain outliers and CTU a point mass at 0; the eroding share is computed
+    # on the FULL non-null data, but the density is drawn on values inside the
+    # common display window only (so the tails do not flatten the interesting core).
 
-_R3_ROWS = [
-    ("CER",          "CER",        "policies lost"),
-    ("CDI",          "CDI",        "coverage $ fell"),
-    ("DII_building", "DII (bldg)", "bldg deductible rose"),
-    ("DII_contents", "DII (cont)", "cont deductible rose"),
-    ("DII_combined", "DII (comb)", "total deductible rose"),
-    ("CTU",          "CTU",        "contents take-up fell"),
-]
-_cols3 = [c for c, _, _ in _R3_ROWS]
-_d3 = pd.read_csv(os.path.join(_IND_PROC, "dyn_indicators_tract_national.csv"),
-                  usecols=_cols3)
+    _R3_ROWS = [
+        ("CER",          "CER",        "policies lost"),
+        ("CDI",          "CDI",        "coverage $ fell"),
+        ("DII_building", "DII (bldg)", "bldg deductible rose"),
+        ("DII_contents", "DII (cont)", "cont deductible rose"),
+        ("DII_combined", "DII (comb)", "total deductible rose"),
+        ("CTU",          "CTU",        "contents take-up fell"),
+    ]
+    _cols3 = [c for c, _, _ in _R3_ROWS]
+    _d3 = pd.read_csv(os.path.join(_IND_PROC, "dyn_indicators_tract_national.csv"),
+                      usecols=_cols3)
 
-_XLO, _XHI = -0.40, 0.40                 # common display window (raw units)
-_xs3 = np.linspace(_XLO, _XHI, 500)
-_SPACING, _SCALE = 1.0, 1.65             # ridge overlap
+    _XLO, _XHI = -0.40, 0.40                 # common display window (raw units)
+    _xs3 = np.linspace(_XLO, _XHI, 500)
+    _SPACING, _SCALE = 1.0, 1.65             # ridge overlap
 
-_C_ERODE = "#c0392b"   # x > 0  (eroding)
-_C_OK    = "#5b7aa5"   # x <= 0 (not eroding)
-_C_LINE  = "#2f3b47"
+    _C_ERODE = "#c0392b"   # x > 0  (eroding)
+    _C_OK    = "#5b7aa5"   # x <= 0 (not eroding)
+    _C_LINE  = "#2f3b47"
 
-fig3, ax3 = plt.subplots(figsize=(9.5, 6.8))
-_nrow3 = len(_R3_ROWS)
-for _i, (_col, _lbl, _desc) in enumerate(_R3_ROWS):
-    _base = (_nrow3 - 1 - _i) * _SPACING
-    _full = _d3[_col].dropna().to_numpy(dtype=float)
-    _erode_sh = 100.0 * float((_full > 0).mean())          # eroding share on FULL data
-    _n3 = _full.size
-    _core = _full[(_full >= _XLO) & (_full <= _XHI)]       # filtered for the density only
+    fig3, ax3 = plt.subplots(figsize=(9.5, 6.8))
+    _nrow3 = len(_R3_ROWS)
+    for _i, (_col, _lbl, _desc) in enumerate(_R3_ROWS):
+        _base = (_nrow3 - 1 - _i) * _SPACING
+        _full = _d3[_col].dropna().to_numpy(dtype=float)
+        _erode_sh = 100.0 * float((_full > 0).mean())          # eroding share on FULL data
+        _n3 = _full.size
+        _core = _full[(_full >= _XLO) & (_full <= _XHI)]       # filtered for the density only
 
-    _dens = stats.gaussian_kde(_core)(_xs3)
-    _yv = _base + _dens / _dens.max() * _SCALE
+        _dens = stats.gaussian_kde(_core)(_xs3)
+        _yv = _base + _dens / _dens.max() * _SCALE
 
-    _pos = _xs3 > 0
-    ax3.fill_between(_xs3, _base, _yv, where=~_pos, color=_C_OK,    alpha=0.55, zorder=2 + _i)
-    ax3.fill_between(_xs3, _base, _yv, where=_pos,  color=_C_ERODE, alpha=0.60, zorder=2 + _i)
-    ax3.plot(_xs3, _yv, color=_C_LINE, lw=1.0, zorder=2 + _i)
-    ax3.hlines(_base, _XLO, _XHI, color="#cfd6dd", lw=0.6, zorder=1)
+        _pos = _xs3 > 0
+        ax3.fill_between(_xs3, _base, _yv, where=~_pos, color=_C_OK,    alpha=0.55, zorder=2 + _i)
+        ax3.fill_between(_xs3, _base, _yv, where=_pos,  color=_C_ERODE, alpha=0.60, zorder=2 + _i)
+        ax3.plot(_xs3, _yv, color=_C_LINE, lw=1.0, zorder=2 + _i)
+        ax3.hlines(_base, _XLO, _XHI, color="#cfd6dd", lw=0.6, zorder=1)
 
-    # left: indicator short code + description
-    ax3.annotate(_lbl, xy=(0.0, _base + 0.06), xycoords=("axes fraction", "data"),
-                 xytext=(-8, 0), textcoords="offset points", ha="right", va="bottom",
-                 fontsize=10, fontweight="bold", color=_C_LINE)
-    ax3.annotate(_desc, xy=(0.0, _base + 0.06), xycoords=("axes fraction", "data"),
-                 xytext=(-8, -11), textcoords="offset points", ha="right", va="top",
-                 fontsize=7.2, style="italic", color="#6b7680")
-    # right: eroding share + n
-    ax3.annotate(f"eroding: {_erode_sh:.0f}%", xy=(1.0, _base + 0.06),
-                 xycoords=("axes fraction", "data"), xytext=(8, 0),
-                 textcoords="offset points", ha="left", va="bottom",
-                 fontsize=8.5, fontweight="bold", color=_C_ERODE)
-    ax3.annotate(f"n={_n3:,}", xy=(1.0, _base + 0.06), xycoords=("axes fraction", "data"),
-                 xytext=(8, -11), textcoords="offset points", ha="left", va="top",
-                 fontsize=7.2, color="#6b7680")
+        # left: indicator short code + description
+        ax3.annotate(_lbl, xy=(0.0, _base + 0.06), xycoords=("axes fraction", "data"),
+                     xytext=(-8, 0), textcoords="offset points", ha="right", va="bottom",
+                     fontsize=10, fontweight="bold", color=_C_LINE)
+        ax3.annotate(_desc, xy=(0.0, _base + 0.06), xycoords=("axes fraction", "data"),
+                     xytext=(-8, -11), textcoords="offset points", ha="right", va="top",
+                     fontsize=7.2, style="italic", color="#6b7680")
+        # right: eroding share + n
+        ax3.annotate(f"eroding: {_erode_sh:.0f}%", xy=(1.0, _base + 0.06),
+                     xycoords=("axes fraction", "data"), xytext=(8, 0),
+                     textcoords="offset points", ha="left", va="bottom",
+                     fontsize=8.5, fontweight="bold", color=_C_ERODE)
+        ax3.annotate(f"n={_n3:,}", xy=(1.0, _base + 0.06), xycoords=("axes fraction", "data"),
+                     xytext=(8, -11), textcoords="offset points", ha="left", va="top",
+                     fontsize=7.2, color="#6b7680")
 
-# zero reference line spanning all ridges
-ax3.axvline(0.0, color="#333333", lw=1.1, linestyle="--", zorder=20)
+    # zero reference line spanning all ridges
+    ax3.axvline(0.0, color="#333333", lw=1.1, linestyle="--", zorder=20)
 
-ax3.set_xlim(_XLO, _XHI)
-ax3.set_ylim(-0.15, (_nrow3 - 1) * _SPACING + _SCALE + 0.15)
-ax3.set_yticks([])
-ax3.set_xlabel("Per-tract indicator value  ·  right of zero = eroding  (all six signed so + = erosion)",
-               fontsize=9.5)
-ax3.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v*100:+.0f}%"))
-ax3.xaxis.set_major_locator(mticker.MultipleLocator(0.1))
-ax3.tick_params(labelsize=9)
-ax3.spines[["top", "right", "left"]].set_visible(False)
+    ax3.set_xlim(_XLO, _XHI)
+    ax3.set_ylim(-0.15, (_nrow3 - 1) * _SPACING + _SCALE + 0.15)
+    ax3.set_yticks([])
+    ax3.set_xlabel("Per-tract indicator value  ·  right of zero = eroding  (all six signed so + = erosion)",
+                   fontsize=9.5)
+    ax3.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v*100:+.0f}%"))
+    ax3.xaxis.set_major_locator(mticker.MultipleLocator(0.1))
+    ax3.tick_params(labelsize=9)
+    ax3.spines[["top", "right", "left"]].set_visible(False)
 
-ax3.set_title(
-    "Cross-tract distribution of the six erosion indicators\n"
+    ax3.set_title(
+        "Cross-tract distribution of the six erosion indicators\n"
     f"one density per indicator  ·  common axis clipped to ±40%  ·  {len(_d3):,} tracts",
-    fontsize=10.5, pad=8)
+        fontsize=10.5, pad=8)
 
-_leg3 = [mpatches.Patch(color=_C_ERODE, alpha=0.60, label="eroding  (value > 0)"),
-         mpatches.Patch(color=_C_OK,    alpha=0.55, label="not eroding  (value ≤ 0)")]
-ax3.legend(handles=_leg3, loc="upper left", fontsize=8, frameon=False)
+    _leg3 = [mpatches.Patch(color=_C_ERODE, alpha=0.60, label="eroding  (value > 0)"),
+             mpatches.Patch(color=_C_OK,    alpha=0.55, label="not eroding  (value ≤ 0)")]
+    ax3.legend(handles=_leg3, loc="upper left", fontsize=8, frameon=False)
 
-fig3.tight_layout()
-_p3 = os.path.join(FIG_DIR, "sq2I_fig3_indicator_ridgeline.png")
-fig3.savefig(_p3, dpi=150, bbox_inches="tight")
-plt.close(fig3)
-print(f"Saved: {_p3}")
+    fig3.tight_layout()
+    _p3 = os.path.join(FIG_DIR, "sq2I_fig3_indicator_ridgeline.png")
+    fig3.savefig(_p3, dpi=150, bbox_inches="tight")
+    plt.close(fig3)
+    print(f"Saved: {_p3}")
 
 
-# %%
-# =============================================================
-# FIGURE 4: geographic distribution of county-level CER — choropleth
-# =============================================================
-# The pipeline carries NO tract geometry (that is why Moran's I in
-# 08_CER_CDI_DII_Indicators.py falls back to a county-block proxy), so this map
-# is drawn at the COUNTY level: CER is re-aggregated to counties as a
-# ratio-of-sums from the tract file's P_y0/P_y1 (identical estimand to CER_agg),
-# and county polygons come from a cached public GeoJSON (Census cartographic
-# boundaries via plotly/datasets; state borders from PublicaMundi). Both are
-# fetched once into data/raw and reused offline thereafter. Diverging RdBu scale
-# centred at 0 (red = erosion), clipped to +/-15% so a handful of extreme
-# policy-GAIN counties do not wash out the map. The whole block is wrapped so an
-# offline run without the cache simply skips this one figure.
-try:
-    import json as _json, ssl as _ssl, urllib.request as _urlreq
-    from matplotlib.collections import PatchCollection as _PatchCollection
-    from matplotlib.colors import TwoSlopeNorm as _TwoSlopeNorm
+    # %%
+    # =============================================================
+    # FIGURE 4: geographic distribution of county-level CER — choropleth
+    # =============================================================
+    # The pipeline carries NO tract geometry (that is why Moran's I in
+    # 08_CER_CDI_DII_Indicators.py falls back to a county-block proxy), so this map
+    # is drawn at the COUNTY level: CER is re-aggregated to counties as a
+    # ratio-of-sums from the tract file's P_y0/P_y1 (identical estimand to CER_agg),
+    # and county polygons come from a cached public GeoJSON (Census cartographic
+    # boundaries via plotly/datasets; state borders from PublicaMundi). Both are
+    # fetched once into data/raw and reused offline thereafter. Diverging RdBu scale
+    # centred at 0 (red = erosion), clipped to +/-15% so a handful of extreme
+    # policy-GAIN counties do not wash out the map. The whole block is wrapped so an
+    # offline run without the cache simply skips this one figure.
+    try:
+        import json as _json, ssl as _ssl, urllib.request as _urlreq
+        from matplotlib.collections import PatchCollection as _PatchCollection
+        from matplotlib.colors import TwoSlopeNorm as _TwoSlopeNorm
 
-    _CTY_GJ = os.path.join(RAW_DIR, "geojson-counties-fips.json")
-    _ST_GJ  = os.path.join(RAW_DIR, "us-states.geojson")
-    _NONCONTIG = ("02", "15", "60", "66", "69", "72", "78")  # AK, HI, US territories
+        _CTY_GJ = os.path.join(RAW_DIR, "geojson-counties-fips.json")
+        _ST_GJ  = os.path.join(RAW_DIR, "us-states.geojson")
+        _NONCONTIG = ("02", "15", "60", "66", "69", "72", "78")  # AK, HI, US territories
 
-    def _fetch_gj(url, path):
-        if not os.path.exists(path):
-            with _urlreq.urlopen(url, timeout=30, context=_ssl.create_default_context()) as _r:
-                open(path, "wb").write(_r.read())
-    _fetch_gj("https://raw.githubusercontent.com/plotly/datasets/master/geojson-counties-fips.json", _CTY_GJ)
-    _fetch_gj("https://raw.githubusercontent.com/PublicaMundi/MappingAPI/master/data/geojson/us-states.json", _ST_GJ)
+        def _fetch_gj(url, path):
+            if not os.path.exists(path):
+                with _urlreq.urlopen(url, timeout=30, context=_ssl.create_default_context()) as _r:
+                    open(path, "wb").write(_r.read())
+        _fetch_gj("https://raw.githubusercontent.com/plotly/datasets/master/geojson-counties-fips.json", _CTY_GJ)
+        _fetch_gj("https://raw.githubusercontent.com/PublicaMundi/MappingAPI/master/data/geojson/us-states.json", _ST_GJ)
 
-    # ---- Albers equal-area conic projection (contiguous USA) ----
-    def _albers(lon, lat):
-        lon = np.asarray(lon, float); lat = np.asarray(lat, float)
-        _p1, _p2, _p0, _l0 = np.radians([29.5, 45.5, 23.0, -96.0])
-        _phi = np.radians(lat); _lam = np.radians(lon)
-        _n = (np.sin(_p1) + np.sin(_p2)) / 2.0
-        _C = np.cos(_p1) ** 2 + 2 * _n * np.sin(_p1)
-        _rho0 = np.sqrt(_C - 2 * _n * np.sin(_p0)) / _n
-        _rho = np.sqrt(np.clip(_C - 2 * _n * np.sin(_phi), 0, None)) / _n
-        _theta = _n * (_lam - _l0)
-        return _rho * np.sin(_theta), _rho0 - _rho * np.cos(_theta)
+        # ---- Albers equal-area conic projection (contiguous USA) ----
+        def _albers(lon, lat):
+            lon = np.asarray(lon, float); lat = np.asarray(lat, float)
+            _p1, _p2, _p0, _l0 = np.radians([29.5, 45.5, 23.0, -96.0])
+            _phi = np.radians(lat); _lam = np.radians(lon)
+            _n = (np.sin(_p1) + np.sin(_p2)) / 2.0
+            _C = np.cos(_p1) ** 2 + 2 * _n * np.sin(_p1)
+            _rho0 = np.sqrt(_C - 2 * _n * np.sin(_p0)) / _n
+            _rho = np.sqrt(np.clip(_C - 2 * _n * np.sin(_phi), 0, None)) / _n
+            _theta = _n * (_lam - _l0)
+            return _rho * np.sin(_theta), _rho0 - _rho * np.cos(_theta)
 
-    def _exterior_rings(geom):
-        _t = geom["type"]; _cs = geom["coordinates"]
-        if _t == "Polygon":
-            return [_cs[0]]
-        if _t == "MultiPolygon":
-            return [poly[0] for poly in _cs]
-        return []
+        def _exterior_rings(geom):
+            _t = geom["type"]; _cs = geom["coordinates"]
+            if _t == "Polygon":
+                return [_cs[0]]
+            if _t == "MultiPolygon":
+                return [poly[0] for poly in _cs]
+            return []
 
-    # ---- county CER = ratio-of-sums of the tract policy counts ----
-    _dm = pd.read_csv(os.path.join(_IND_PROC, "dyn_indicators_tract_national.csv"),
-                      usecols=["geo_key", "P_y0", "P_y1"], dtype={"geo_key": str})
-    _dm["geo_key"] = _dm["geo_key"].str.zfill(11)
-    _dm["cty"] = _dm["geo_key"].str[:5]
-    _gc = _dm.groupby("cty").agg(P0=("P_y0", "sum"), P1=("P_y1", "sum"))
-    _gc = _gc[_gc["P0"] > 0]
-    _cer_map = ((_gc["P0"] - _gc["P1"]) / _gc["P0"]).to_dict()
-    _nat_cer = float((_gc["P0"].sum() - _gc["P1"].sum()) / _gc["P0"].sum())
+        # ---- county CER = ratio-of-sums of the tract policy counts ----
+        _dm = pd.read_csv(os.path.join(_IND_PROC, "dyn_indicators_tract_national.csv"),
+                          usecols=["geo_key", "P_y0", "P_y1"], dtype={"geo_key": str})
+        _dm["geo_key"] = _dm["geo_key"].str.zfill(11)
+        _dm["cty"] = _dm["geo_key"].str[:5]
+        _gc = _dm.groupby("cty").agg(P0=("P_y0", "sum"), P1=("P_y1", "sum"))
+        _gc = _gc[_gc["P0"] > 0]
+        _cer_map = ((_gc["P0"] - _gc["P1"]) / _gc["P0"]).to_dict()
+        _nat_cer = float((_gc["P0"].sum() - _gc["P1"].sum()) / _gc["P0"].sum())
 
-    _LIM4 = 0.15
-    _norm4 = _TwoSlopeNorm(vmin=-_LIM4, vcenter=0.0, vmax=_LIM4)
-    _cmap4 = plt.cm.RdBu_r.copy(); _cmap4.set_bad("#e9e9e9")
+        _LIM4 = 0.15
+        _norm4 = _TwoSlopeNorm(vmin=-_LIM4, vcenter=0.0, vmax=_LIM4)
+        _cmap4 = plt.cm.RdBu_r.copy(); _cmap4.set_bad("#e9e9e9")
 
-    _cgj = _json.load(open(_CTY_GJ, encoding="utf-8"))
-    _patches4, _vals4, _n_shaded4 = [], [], 0
-    for _ft in _cgj["features"]:
-        _fips = str(_ft["id"]).zfill(5)
-        if _fips[:2] in _NONCONTIG:
-            continue
-        _v4 = _cer_map.get(_fips, np.nan)
-        if np.isfinite(_v4):
-            _n_shaded4 += 1
-        for _ring in _exterior_rings(_ft["geometry"]):
-            _xx, _yy = _albers([c[0] for c in _ring], [c[1] for c in _ring])
-            _patches4.append(mpatches.Polygon(np.column_stack([_xx, _yy]), closed=True))
-            _vals4.append(_v4)
+        _cgj = _json.load(open(_CTY_GJ, encoding="utf-8"))
+        _patches4, _vals4, _n_shaded4 = [], [], 0
+        for _ft in _cgj["features"]:
+            _fips = str(_ft["id"]).zfill(5)
+            if _fips[:2] in _NONCONTIG:
+                continue
+            _v4 = _cer_map.get(_fips, np.nan)
+            if np.isfinite(_v4):
+                _n_shaded4 += 1
+            for _ring in _exterior_rings(_ft["geometry"]):
+                _xx, _yy = _albers([c[0] for c in _ring], [c[1] for c in _ring])
+                _patches4.append(mpatches.Polygon(np.column_stack([_xx, _yy]), closed=True))
+                _vals4.append(_v4)
 
-    fig4, ax4 = plt.subplots(figsize=(11, 7))
-    _pc4 = _PatchCollection(_patches4, cmap=_cmap4, norm=_norm4,
-                            edgecolor="white", linewidth=0.08)
-    _pc4.set_array(np.array(_vals4, dtype=float))
-    ax4.add_collection(_pc4)
+        fig4, ax4 = plt.subplots(figsize=(11, 7))
+        _pc4 = _PatchCollection(_patches4, cmap=_cmap4, norm=_norm4,
+                                edgecolor="white", linewidth=0.08)
+        _pc4.set_array(np.array(_vals4, dtype=float))
+        ax4.add_collection(_pc4)
 
-    # state borders on top
-    _sgj = _json.load(open(_ST_GJ, encoding="utf-8"))
-    _skip_states = {"Alaska", "Hawaii", "Puerto Rico"}
-    for _ft in _sgj["features"]:
-        if _ft["properties"].get("name") in _skip_states:
-            continue
-        for _ring in _exterior_rings(_ft["geometry"]):
-            _xx, _yy = _albers([c[0] for c in _ring], [c[1] for c in _ring])
-            ax4.plot(_xx, _yy, color="#4a5560", lw=0.5, zorder=5)
+        # state borders on top
+        _sgj = _json.load(open(_ST_GJ, encoding="utf-8"))
+        _skip_states = {"Alaska", "Hawaii", "Puerto Rico"}
+        for _ft in _sgj["features"]:
+            if _ft["properties"].get("name") in _skip_states:
+                continue
+            for _ring in _exterior_rings(_ft["geometry"]):
+                _xx, _yy = _albers([c[0] for c in _ring], [c[1] for c in _ring])
+                ax4.plot(_xx, _yy, color="#4a5560", lw=0.5, zorder=5)
 
-    ax4.autoscale_view(); ax4.set_aspect("equal"); ax4.axis("off")
+        ax4.autoscale_view(); ax4.set_aspect("equal"); ax4.axis("off")
 
-    _cb4 = fig4.colorbar(_pc4, ax=ax4, orientation="vertical", fraction=0.028,
-                         pad=0.01, extend="both", shrink=0.72)
-    _cb4.set_label("County CER — net share of policies lost, Y0→Y1\n(+ = erosion)", fontsize=9)
-    _cb4.set_ticks([-_LIM4, -_LIM4 / 2, 0, _LIM4 / 2, _LIM4])
-    _cb4.ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v*100:+.0f}%"))
+        _cb4 = fig4.colorbar(_pc4, ax=ax4, orientation="vertical", fraction=0.028,
+                             pad=0.01, extend="both", shrink=0.72)
+        _cb4.set_label("County CER — net share of policies lost, Y0→Y1\n(+ = erosion)", fontsize=9)
+        _cb4.set_ticks([-_LIM4, -_LIM4 / 2, 0, _LIM4 / 2, _LIM4])
+        _cb4.ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v*100:+.0f}%"))
 
-    ax4.set_title(
-        "Geographic distribution of county-level Coverage Erosion Rate (CER)\n"
+        ax4.set_title(
+            "Geographic distribution of county-level Coverage Erosion Rate (CER)\n"
         f"{_n_shaded4:,} contiguous-US counties  ·  diverging scale centred at 0, "
         f"clipped to ±{_LIM4*100:.0f}%  ·  national CER = {_nat_cer*100:+.1f}%",
-        fontsize=11, pad=10)
-    ax4.text(0.5, -0.02,
-             "Grey = no NFIP single-family sample in county.  "
+            fontsize=11, pad=10)
+        ax4.text(0.5, -0.02,
+                 "Grey = no NFIP single-family sample in county.  "
              "Red counties shed policies; blue counties grew.",
-             transform=ax4.transAxes, ha="center", va="top", fontsize=8, color="#555555")
-    fig4.text(0.5, 0.02,
-              "Source: CER = net share of NFIP policies lost Y0→Y1, from FEMA FIMA NFIP Redacted Policies v2 "
+                 transform=ax4.transAxes, ha="center", va="top", fontsize=8, color="#555555")
+        fig4.text(0.5, 0.02,
+                  "Source: CER = net share of NFIP policies lost Y0→Y1, from FEMA FIMA NFIP Redacted Policies v2 "
               "(single-family analysis sample), aggregated to counties as a ratio of sums.  "
               "County boundaries: U.S. Census Bureau via plotly/datasets;  state boundaries: PublicaMundi MappingAPI.",
-              ha="center", va="bottom", fontsize=6.8, color="#8a8f96")
+                  ha="center", va="bottom", fontsize=6.8, color="#8a8f96")
 
-    fig4.tight_layout()
-    _p4 = os.path.join(FIG_DIR, "sq2I_fig4_cer_choropleth_county.png")
-    fig4.savefig(_p4, dpi=170, bbox_inches="tight")
-    plt.close(fig4)
-    print(f"Saved: {_p4}")
-except Exception as _e4:  # offline / no cache -> skip this one figure, keep the rest
-    print(f"Skipped Figure 4 (county CER choropleth): {type(_e4).__name__}: {_e4}")
+        fig4.tight_layout()
+        _p4 = os.path.join(FIG_DIR, "sq2I_fig4_cer_choropleth_county.png")
+        fig4.savefig(_p4, dpi=170, bbox_inches="tight")
+        plt.close(fig4)
+        print(f"Saved: {_p4}")
+    except Exception as _e4:  # offline / no cache -> skip this one figure, keep the rest
+        print(f"Skipped Figure 4 (county CER choropleth): {type(_e4).__name__}: {_e4}")
 
 
-# %%
-# =============================================================
-# FIGURE 4b: census-tract map of the NET NFIP policy-count change, 2023 -> 2024
-# =============================================================
-# Tract-level companion to the county CER choropleth above, but showing the raw
-# NET CHANGE in the number of single-family NFIP policies (P_y1 - P_y0), not the
-# CER ratio. Each polygon is one census tract; the diverging RdYlGn scale is
-# centred at zero -- tracts that SHED policies shade red (deeper red = larger
-# decline), tracts that GAINED policies shade green (deeper green = larger gain),
-# and tracts with no net change sit at the yellow midpoint. Grey = no NFIP
-# single-family sample in the tract. Policy counts come from
-# dyn_indicators_tract_national.csv (P_y0 = 2023, P_y1 = 2024), the same source
-# the county map aggregates. Tract polygons come from the Census 2020
-# cartographic-boundary shapefile (cb_2020_us_tract_500k); reading it needs pyshp,
-# so the whole block is wrapped and skips cleanly offline / without pyshp.
-try:
-    import urllib.request as _ur_pc, ssl as _ssl_pc, zipfile as _zipf_pc
-    import shapefile as _pyshp_pc
-    from matplotlib.colors import TwoSlopeNorm as _TwoSlopeNorm_pc
+    # %%
+    # =============================================================
+    # FIGURE 4b: census-tract map of the NET NFIP policy-count change, 2023 -> 2024
+    # =============================================================
+    # Tract-level companion to the county CER choropleth above, but showing the raw
+    # NET CHANGE in the number of single-family NFIP policies (P_y1 - P_y0), not the
+    # CER ratio. Each polygon is one census tract; the diverging RdYlGn scale is
+    # centred at zero -- tracts that SHED policies shade red (deeper red = larger
+    # decline), tracts that GAINED policies shade green (deeper green = larger gain),
+    # and tracts with no net change sit at the yellow midpoint. Grey = no NFIP
+    # single-family sample in the tract. Policy counts come from
+    # dyn_indicators_tract_national.csv (P_y0 = 2023, P_y1 = 2024), the same source
+    # the county map aggregates. Tract polygons come from the Census 2020
+    # cartographic-boundary shapefile (cb_2020_us_tract_500k); reading it needs pyshp,
+    # so the whole block is wrapped and skips cleanly offline / without pyshp.
+    try:
+        import urllib.request as _ur_pc, ssl as _ssl_pc, zipfile as _zipf_pc
+        import shapefile as _pyshp_pc
+        from matplotlib.colors import TwoSlopeNorm as _TwoSlopeNorm_pc
 
-    _GEO_DIR_pc = os.path.join(RAW_DIR, "geo")
-    os.makedirs(_GEO_DIR_pc, exist_ok=True)
-    _NONCONTIG_pc = ("02", "15", "60", "66", "69", "72", "78")  # AK, HI, territories
+        _GEO_DIR_pc = os.path.join(RAW_DIR, "geo")
+        os.makedirs(_GEO_DIR_pc, exist_ok=True)
+        _NONCONTIG_pc = ("02", "15", "60", "66", "69", "72", "78")  # AK, HI, territories
 
-    def _ensure_census_shp_pc(name: str, subdir: str) -> str:
-        """Download + extract a Census GENZ2020 cartographic-boundary shapefile
+        def _ensure_census_shp_pc(name: str, subdir: str) -> str:
+            """Download + extract a Census GENZ2020 cartographic-boundary shapefile
         (once) and return the path to its .shp. Self-contained copy so this SQ2
         figure runs before SECTION 8 defines its own helper."""
-        shp_path = os.path.join(_GEO_DIR_pc, subdir, name + ".shp")
-        if not os.path.exists(shp_path):
-            zpath = os.path.join(_GEO_DIR_pc, name + ".zip")
-            if not os.path.exists(zpath):
-                url = f"https://www2.census.gov/geo/tiger/GENZ2020/shp/{name}.zip"
-                with _ur_pc.urlopen(url, timeout=180, context=_ssl_pc.create_default_context()) as _r:
-                    open(zpath, "wb").write(_r.read())
-            with _zipf_pc.ZipFile(zpath) as _z:
-                _z.extractall(os.path.join(_GEO_DIR_pc, subdir))
-        return shp_path
+            shp_path = os.path.join(_GEO_DIR_pc, subdir, name + ".shp")
+            if not os.path.exists(shp_path):
+                zpath = os.path.join(_GEO_DIR_pc, name + ".zip")
+                if not os.path.exists(zpath):
+                    url = f"https://www2.census.gov/geo/tiger/GENZ2020/shp/{name}.zip"
+                    with _ur_pc.urlopen(url, timeout=180, context=_ssl_pc.create_default_context()) as _r:
+                        open(zpath, "wb").write(_r.read())
+                with _zipf_pc.ZipFile(zpath) as _z:
+                    _z.extractall(os.path.join(_GEO_DIR_pc, subdir))
+            return shp_path
 
-    # net policy-count change per tract: P_y1 (2024) - P_y0 (2023)
-    _dpc = pd.read_csv(os.path.join(_IND_PROC, "dyn_indicators_tract_national.csv"),
-                       usecols=["geo_key", "P_y0", "P_y1"], dtype={"geo_key": str})
-    _dpc["geo_key"] = _dpc["geo_key"].str.zfill(11)
-    _dpc["net_change"] = _dpc["P_y1"] - _dpc["P_y0"]
-    _chg_map = dict(zip(_dpc["geo_key"], _dpc["net_change"]))
-    _nat_p0 = float(_dpc["P_y0"].sum()); _nat_p1 = float(_dpc["P_y1"].sum())
-    _nat_net = _nat_p1 - _nat_p0
+        # net policy-count change per tract: P_y1 (2024) - P_y0 (2023)
+        _dpc = pd.read_csv(os.path.join(_IND_PROC, "dyn_indicators_tract_national.csv"),
+                           usecols=["geo_key", "P_y0", "P_y1"], dtype={"geo_key": str})
+        _dpc["geo_key"] = _dpc["geo_key"].str.zfill(11)
+        _dpc["net_change"] = _dpc["P_y1"] - _dpc["P_y0"]
+        _chg_map = dict(zip(_dpc["geo_key"], _dpc["net_change"]))
+        _nat_p0 = float(_dpc["P_y0"].sum()); _nat_p1 = float(_dpc["P_y1"].sum())
+        _nat_net = _nat_p1 - _nat_p0
 
-    _sf_pc = _pyshp_pc.Reader(_ensure_census_shp_pc("cb_2020_us_tract_500k", "us_tracts"))
-    _gi_pc = [f[0] for f in _sf_pc.fields[1:]].index("GEOID")
+        _sf_pc = _pyshp_pc.Reader(_ensure_census_shp_pc("cb_2020_us_tract_500k", "us_tracts"))
+        _gi_pc = [f[0] for f in _sf_pc.fields[1:]].index("GEOID")
 
-    _polys_pc, _vals_pc, _nd_pc = [], [], 0
-    for _shp, _rec in zip(_sf_pc.iterShapes(), _sf_pc.iterRecords()):
-        if _shp is None or _rec is None:
-            continue
-        _g = str(_rec[_gi_pc]).zfill(11)
-        if _g[:2] in _NONCONTIG_pc:                 # AK/HI/territories: outside the CONUS window
-            continue
-        _v = _chg_map.get(_g, np.nan)
-        if np.isfinite(_v):
-            _nd_pc += 1
-        _pts = _shp.points; _parts = list(_shp.parts) + [len(_pts)]
-        for _i in range(len(_parts) - 1):
-            _ring = _pts[_parts[_i]:_parts[_i + 1]]
-            if len(_ring) >= 3:
-                _polys_pc.append(np.asarray(_ring, dtype=float))
-                _vals_pc.append(_v)
+        _polys_pc, _vals_pc, _nd_pc = [], [], 0
+        for _shp, _rec in zip(_sf_pc.iterShapes(), _sf_pc.iterRecords()):
+            if _shp is None or _rec is None:
+                continue
+            _g = str(_rec[_gi_pc]).zfill(11)
+            if _g[:2] in _NONCONTIG_pc:                 # AK/HI/territories: outside the CONUS window
+                continue
+            _v = _chg_map.get(_g, np.nan)
+            if np.isfinite(_v):
+                _nd_pc += 1
+            _pts = _shp.points; _parts = list(_shp.parts) + [len(_pts)]
+            for _i in range(len(_parts) - 1):
+                _ring = _pts[_parts[_i]:_parts[_i + 1]]
+                if len(_ring) >= 3:
+                    _polys_pc.append(np.asarray(_ring, dtype=float))
+                    _vals_pc.append(_v)
 
-    # symmetric diverging scale centred at 0, clipped to the 98th pctl of |change|
-    # so a handful of high-turnover tracts don't wash out the national pattern
-    _finite_chg = _dpc["net_change"].to_numpy(float)
-    _finite_chg = _finite_chg[np.isfinite(_finite_chg)]
-    _LIM_pc = float(np.nanpercentile(np.abs(_finite_chg), 98)) or 1.0
-    _cmap_pc = plt.get_cmap("RdYlGn").copy()        # low->red (decline), high->green (growth)
-    _cmap_pc.set_bad("#e9e9e9")                     # tracts with no NFIP single-family sample
-    _norm_pc = _TwoSlopeNorm_pc(vmin=-_LIM_pc, vcenter=0.0, vmax=_LIM_pc)
+        # symmetric diverging scale centred at 0, clipped to the 98th pctl of |change|
+        # so a handful of high-turnover tracts don't wash out the national pattern
+        _finite_chg = _dpc["net_change"].to_numpy(float)
+        _finite_chg = _finite_chg[np.isfinite(_finite_chg)]
+        _LIM_pc = float(np.nanpercentile(np.abs(_finite_chg), 98)) or 1.0
+        _cmap_pc = plt.get_cmap("RdYlGn").copy()        # low->red (decline), high->green (growth)
+        _cmap_pc.set_bad("#e9e9e9")                     # tracts with no NFIP single-family sample
+        _norm_pc = _TwoSlopeNorm_pc(vmin=-_LIM_pc, vcenter=0.0, vmax=_LIM_pc)
 
-    fig_pc, ax_pc = plt.subplots(figsize=(14, 8))
-    _pc_pc = PolyCollection(_polys_pc, array=np.ma.masked_invalid(_vals_pc),
-                            cmap=_cmap_pc, norm=_norm_pc, edgecolors="none")
-    ax_pc.add_collection(_pc_pc)
+        fig_pc, ax_pc = plt.subplots(figsize=(14, 8))
+        _pc_pc = PolyCollection(_polys_pc, array=np.ma.masked_invalid(_vals_pc),
+                                cmap=_cmap_pc, norm=_norm_pc, edgecolors="none")
+        ax_pc.add_collection(_pc_pc)
 
-    # state outlines for orientation (same source as the other tract maps)
-    try:
-        with open(os.path.join(RAW_DIR, "us-states.geojson")) as _fh_pc:
-            _states_geo_pc = json.load(_fh_pc)
-        for _feat in _states_geo_pc["features"]:
-            for _ring in _geojson_rings(_feat["geometry"]):
-                ax_pc.plot(_ring[:, 0], _ring[:, 1], color="#4d4d4d", lw=0.4, zorder=3)
-    except (FileNotFoundError, KeyError, ValueError):
-        pass
+        # state outlines for orientation (same source as the other tract maps)
+        try:
+            with open(os.path.join(RAW_DIR, "us-states.geojson")) as _fh_pc:
+                _states_geo_pc = json.load(_fh_pc)
+            for _feat in _states_geo_pc["features"]:
+                for _ring in _geojson_rings(_feat["geometry"]):
+                    ax_pc.plot(_ring[:, 0], _ring[:, 1], color="#4d4d4d", lw=0.4, zorder=3)
+        except (FileNotFoundError, KeyError, ValueError):
+            pass
 
-    ax_pc.set_xlim(*_CONUS_LON); ax_pc.set_ylim(*_CONUS_LAT)
-    ax_pc.set_aspect(1.0 / np.cos(np.deg2rad(np.mean(_CONUS_LAT))))   # ~conic aspect for CONUS
-    ax_pc.axis("off")
-    ax_pc.set_title("Net change in NFIP single-family policies by census tract, 2023 → 2024 — CONUS",
-                    fontsize=15, pad=12)
-    _cb_pc = fig_pc.colorbar(_pc_pc, ax=ax_pc, fraction=0.026, pad=0.01,
-                             extend="both" if _finite_chg.size and
-                             (_finite_chg.max() > _LIM_pc or _finite_chg.min() < -_LIM_pc)
-                             else "neither")
-    _cb_pc.set_label("Net policy-count change, 2023 → 2024  (green = growth, red = decline)",
-                     fontsize=10)
-    _cb_pc.set_ticks([-_LIM_pc, -_LIM_pc / 2, 0, _LIM_pc / 2, _LIM_pc])
-    _cb_pc.ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:+.0f}"))
-    fig_pc.text(0.5, 0.04,
-                f"One polygon = one census tract; value = 2024 policies − 2023 policies "
+        ax_pc.set_xlim(*_CONUS_LON); ax_pc.set_ylim(*_CONUS_LAT)
+        ax_pc.set_aspect(1.0 / np.cos(np.deg2rad(np.mean(_CONUS_LAT))))   # ~conic aspect for CONUS
+        ax_pc.axis("off")
+        ax_pc.set_title("Net change in NFIP single-family policies by census tract, 2023 → 2024 — CONUS",
+                        fontsize=15, pad=12)
+        _cb_pc = fig_pc.colorbar(_pc_pc, ax=ax_pc, fraction=0.026, pad=0.01,
+                                 extend="both" if _finite_chg.size and
+                                 (_finite_chg.max() > _LIM_pc or _finite_chg.min() < -_LIM_pc)
+                                 else "neither")
+        _cb_pc.set_label("Net policy-count change, 2023 → 2024  (green = growth, red = decline)",
+                         fontsize=10)
+        _cb_pc.set_ticks([-_LIM_pc, -_LIM_pc / 2, 0, _LIM_pc / 2, _LIM_pc])
+        _cb_pc.ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:+.0f}"))
+        fig_pc.text(0.5, 0.04,
+                    f"One polygon = one census tract; value = 2024 policies − 2023 policies "
                 f"(FEMA FIMA NFIP Redacted Policies v2, single-family analysis sample).  Diverging scale "
                 f"centred at 0, clipped to ±{_LIM_pc:.0f} policies (98th percentile of |change|).  "
                 f"{_nd_pc:,} tracts shown; grey = no NFIP single-family sample.  National net change "
                 f"= {_nat_net:+,.0f} policies ({_nat_p0:,.0f} → {_nat_p1:,.0f}).  Alaska, Hawaii and "
                 "territories excluded (CONUS window).  Source: 13_figures.py.",
-                ha="center", va="top", fontsize=8, color="#8a8f96")
-    _pc_path = os.path.join(FIG_DIR, "sq2I_fig4b_policy_net_change_tract_map.png")
-    fig_pc.savefig(_pc_path, dpi=170, bbox_inches="tight")
-    plt.close(fig_pc)
-    print(f"Saved: {_pc_path}  ({_nd_pc:,} tracts with data, national net {_nat_net:+,.0f})")
-except Exception as _e_pc:  # offline / no pyshp / no cache -> skip this one figure, keep the rest
-    print(f"Skipped Figure 4b (tract policy-change map): {type(_e_pc).__name__}: {_e_pc}")
+                    ha="center", va="top", fontsize=8, color="#8a8f96")
+        _pc_path = os.path.join(FIG_DIR, "sq2I_fig4b_policy_net_change_tract_map.png")
+        fig_pc.savefig(_pc_path, dpi=170, bbox_inches="tight")
+        plt.close(fig_pc)
+        print(f"Saved: {_pc_path}  ({_nd_pc:,} tracts with data, national net {_nat_net:+,.0f})")
+    except Exception as _e_pc:  # offline / no pyshp / no cache -> skip this one figure, keep the rest
+        print(f"Skipped Figure 4b (tract policy-change map): {type(_e_pc).__name__}: {_e_pc}")
 
 
-# %%
-# =============================================================
-# FIGURE 5: coverage-erosion indicators across income terciles — grouped bars
-# =============================================================
-# Six indicator groups on the x-axis, three bars each (low/medium/high county
-# income tercile) with 95% CI whiskers and a zero baseline. Source: Step I3 of
-# 08_CER_CDI_DII_Indicators.py -> dyn_income_group_national.csv, which carries
-# each group's pooled ratio-of-sums aggregate + state-cluster bootstrap CI, plus
-# the low-vs-high Mann-Whitney Holm-adjusted p (mwu_p_holm) used for the stars.
-# The affordability gradient: low-income bars stand tallest on the deductible
-# (DII_*) and take-up (CTU) margins, while CDI inverts (low-income surviving
-# policies' coverage grew most) -- the visual anchor for the survivorship
-# reading and the bridge to the FIAR analysis in 09/10.
+    # %%
+    # =============================================================
+    # FIGURE 5: coverage-erosion indicators across income terciles — grouped bars
+    # =============================================================
+    # Six indicator groups on the x-axis, three bars each (low/medium/high county
+    # income tercile) with 95% CI whiskers and a zero baseline. Source: Step I3 of
+    # 08_CER_CDI_DII_Indicators.py -> dyn_income_group_national.csv, which carries
+    # each group's pooled ratio-of-sums aggregate + state-cluster bootstrap CI, plus
+    # the low-vs-high Mann-Whitney Holm-adjusted p (mwu_p_holm) used for the stars.
+    # The affordability gradient: low-income bars stand tallest on the deductible
+    # (DII_*) and take-up (CTU) margins, while CDI inverts (low-income surviving
+    # policies' coverage grew most) -- the visual anchor for the survivorship
+    # reading and the bridge to the FIAR analysis in 09/10.
 
-_ig = pd.read_csv(os.path.join(_IND_PROC, "dyn_income_group_national.csv"))
+    _ig = pd.read_csv(os.path.join(_IND_PROC, "dyn_income_group_national.csv"))
 
-_IND5 = [("CER", "CER"), ("CDI", "CDI"), ("DII_building", "DII (bldg)"),
-         ("DII_contents", "DII (cont)"), ("DII_combined", "DII (comb)"), ("CTU", "CTU")]
-_GROUPS5 = [("low",    "Low income  (≤ $75k)", "#08519c"),
-            ("medium", "Medium  ($75–106k)",   "#6baed6"),
-            ("high",   "High  (> $106k)",      "#bdd7e7")]
+    _IND5 = [("CER", "CER"), ("CDI", "CDI"), ("DII_building", "DII (bldg)"),
+             ("DII_contents", "DII (cont)"), ("DII_combined", "DII (comb)"), ("CTU", "CTU")]
+    _GROUPS5 = [("low",    "Low income  (≤ $75k)", "#08519c"),
+                ("medium", "Medium  ($75–106k)",   "#6baed6"),
+                ("high",   "High  (> $106k)",      "#bdd7e7")]
 
-def _stars5(p):
-    if not np.isfinite(p):
-        return ""
-    return "***" if p < 0.001 else "**" if p < 0.01 else "*" if p < 0.05 else ""
+    def _stars5(p):
+        if not np.isfinite(p):
+            return ""
+        return "***" if p < 0.001 else "**" if p < 0.01 else "*" if p < 0.05 else ""
 
-fig5, ax5 = plt.subplots(figsize=(11, 6.2))
-_W5 = 0.26
-_xc5 = np.arange(len(_IND5))
+    fig5, ax5 = plt.subplots(figsize=(11, 6.2))
+    _W5 = 0.26
+    _xc5 = np.arange(len(_IND5))
 
-for _gi, (_gkey, _glbl, _gcol) in enumerate(_GROUPS5):
-    _off = (_gi - 1) * _W5
-    _est, _lo, _hi = [], [], []
-    for _col, _ in _IND5:
-        _row = _ig[(_ig["indicator"] == _col) & (_ig["group"] == _gkey)].iloc[0]
-        _est.append(_row["pooled_aggregate"] * 100)
-        _lo.append(_row["agg_ci_lo"] * 100)
-        _hi.append(_row["agg_ci_hi"] * 100)
-    _est = np.array(_est)
-    _yerr = np.vstack([_est - np.array(_lo), np.array(_hi) - _est])
-    ax5.bar(_xc5 + _off, _est, width=_W5, color=_gcol, edgecolor="white",
-            linewidth=0.5, label=_glbl, zorder=3)
-    ax5.errorbar(_xc5 + _off, _est, yerr=_yerr, fmt="none", ecolor="#33383d",
-                 elinewidth=0.9, capsize=2.5, capthick=0.9, zorder=4)
+    for _gi, (_gkey, _glbl, _gcol) in enumerate(_GROUPS5):
+        _off = (_gi - 1) * _W5
+        _est, _lo, _hi = [], [], []
+        for _col, _ in _IND5:
+            _row = _ig[(_ig["indicator"] == _col) & (_ig["group"] == _gkey)].iloc[0]
+            _est.append(_row["pooled_aggregate"] * 100)
+            _lo.append(_row["agg_ci_lo"] * 100)
+            _hi.append(_row["agg_ci_hi"] * 100)
+        _est = np.array(_est)
+        _yerr = np.vstack([_est - np.array(_lo), np.array(_hi) - _est])
+        ax5.bar(_xc5 + _off, _est, width=_W5, color=_gcol, edgecolor="white",
+                linewidth=0.5, label=_glbl, zorder=3)
+        ax5.errorbar(_xc5 + _off, _est, yerr=_yerr, fmt="none", ecolor="#33383d",
+                     elinewidth=0.9, capsize=2.5, capthick=0.9, zorder=4)
 
-ax5.axhline(0.0, color="#333333", lw=1.0, zorder=2)
+    ax5.axhline(0.0, color="#333333", lw=1.0, zorder=2)
 
-# low-vs-high significance stars, local to each group and sign-aware
-_data_hi5 = _ig[_ig["group"].isin(["low", "medium", "high"])]["agg_ci_hi"].max() * 100
-_data_lo5 = _ig[_ig["group"].isin(["low", "medium", "high"])]["agg_ci_lo"].min() * 100
-for _xi, (_col, _) in enumerate(_IND5):
-    _sub5 = _ig[(_ig["indicator"] == _col) & (_ig["group"].isin(["low", "medium", "high"]))]
-    _gtop = _sub5["agg_ci_hi"].max() * 100
-    _gbot = _sub5["agg_ci_lo"].min() * 100
-    _mwu5 = _ig[(_ig["indicator"] == _col) & (_ig["group"] == "low_vs_high_MWU")]
-    _s5 = _stars5(float(_mwu5["mwu_p_holm"].iloc[0])) if len(_mwu5) else ""
-    if not _s5:
-        continue
-    if abs(_gtop) >= abs(_gbot):     # bars mostly above zero -> annotate on top
-        ax5.text(_xi, _gtop + 0.22, _s5, ha="center", va="bottom", fontsize=13,
-                 color="#b2182b", fontweight="bold")
-        ax5.text(_xi, _gtop + 0.78, "low vs high", ha="center", va="bottom",
-                 fontsize=6.8, color="#8a8f96")
-    else:                            # bars mostly below zero -> annotate underneath
-        ax5.text(_xi, _gbot - 0.22, _s5, ha="center", va="top", fontsize=13,
-                 color="#b2182b", fontweight="bold")
-        ax5.text(_xi, _gbot - 0.78, "low vs high", ha="center", va="top",
-                 fontsize=6.8, color="#8a8f96")
+    # low-vs-high significance stars, local to each group and sign-aware
+    _data_hi5 = _ig[_ig["group"].isin(["low", "medium", "high"])]["agg_ci_hi"].max() * 100
+    _data_lo5 = _ig[_ig["group"].isin(["low", "medium", "high"])]["agg_ci_lo"].min() * 100
+    for _xi, (_col, _) in enumerate(_IND5):
+        _sub5 = _ig[(_ig["indicator"] == _col) & (_ig["group"].isin(["low", "medium", "high"]))]
+        _gtop = _sub5["agg_ci_hi"].max() * 100
+        _gbot = _sub5["agg_ci_lo"].min() * 100
+        _mwu5 = _ig[(_ig["indicator"] == _col) & (_ig["group"] == "low_vs_high_MWU")]
+        _s5 = _stars5(float(_mwu5["mwu_p_holm"].iloc[0])) if len(_mwu5) else ""
+        if not _s5:
+            continue
+        if abs(_gtop) >= abs(_gbot):     # bars mostly above zero -> annotate on top
+            ax5.text(_xi, _gtop + 0.22, _s5, ha="center", va="bottom", fontsize=13,
+                     color="#b2182b", fontweight="bold")
+            ax5.text(_xi, _gtop + 0.78, "low vs high", ha="center", va="bottom",
+                     fontsize=6.8, color="#8a8f96")
+        else:                            # bars mostly below zero -> annotate underneath
+            ax5.text(_xi, _gbot - 0.22, _s5, ha="center", va="top", fontsize=13,
+                     color="#b2182b", fontweight="bold")
+            ax5.text(_xi, _gbot - 0.78, "low vs high", ha="center", va="top",
+                     fontsize=6.8, color="#8a8f96")
 
-ax5.set_xticks(_xc5)
-ax5.set_xticklabels([lbl for _, lbl in _IND5], fontsize=10, fontweight="bold")
-ax5.set_ylabel("Group aggregate indicator (percentage points, Y0→Y1)\n+ = erosion",
-               fontsize=9.5)
-ax5.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:+.0f}%"))
-ax5.set_ylim(_data_lo5 - 1.3, _data_hi5 + 0.7)
-ax5.grid(axis="y", color="#e6e9ec", lw=0.7, zorder=0)
-ax5.spines[["top", "right"]].set_visible(False)
-ax5.tick_params(labelsize=9)
+    ax5.set_xticks(_xc5)
+    ax5.set_xticklabels([lbl for _, lbl in _IND5], fontsize=10, fontweight="bold")
+    ax5.set_ylabel("Group aggregate indicator (percentage points, Y0→Y1)\n+ = erosion",
+                   fontsize=9.5)
+    ax5.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:+.0f}%"))
+    ax5.set_ylim(_data_lo5 - 1.3, _data_hi5 + 0.7)
+    ax5.grid(axis="y", color="#e6e9ec", lw=0.7, zorder=0)
+    ax5.spines[["top", "right"]].set_visible(False)
+    ax5.tick_params(labelsize=9)
 
-ax5.legend(title="County income tercile", fontsize=8.5, title_fontsize=9,
-           loc="upper right", frameon=True, framealpha=0.9)
+    ax5.legend(title="County income tercile", fontsize=8.5, title_fontsize=9,
+               loc="upper right", frameon=True, framealpha=0.9)
 
-ax5.set_title(
-    "Coverage-erosion indicators across county income terciles\n"
+    ax5.set_title(
+        "Coverage-erosion indicators across county income terciles\n"
     "Low-income tracts erode most on the deductible & take-up margins; CDI inverts "
     "(survivors' coverage grew) — *** = low-vs-high Holm p<0.001",
-    fontsize=10.5, pad=10)
+        fontsize=10.5, pad=10)
 
-fig5.tight_layout()
-_p5 = os.path.join(FIG_DIR, "sq2I_fig5_indicators_by_income_tercile.png")
-fig5.savefig(_p5, dpi=150, bbox_inches="tight")
-plt.close(fig5)
-print(f"Saved: {_p5}")
+    fig5.tight_layout()
+    _p5 = os.path.join(FIG_DIR, "sq2I_fig5_indicators_by_income_tercile.png")
+    fig5.savefig(_p5, dpi=150, bbox_inches="tight")
+    plt.close(fig5)
+    print(f"Saved: {_p5}")
 
 
-# %%
-# =============================================================
-# FIGURE: cumulated coverage/deductible levels by income tercile, 2023 vs 2024
-# =============================================================
-# Six CUMULATED (group-wide summed) magnitudes from 08_CER_CDI_DII_Indicators.py's
-# Step I3b (dyn_income_levels_{scope}.csv): policies in force, total coverage $, and
-# total building / contents / combined deductible $, plus the contents take-up share.
-# 2x3 small-multiples; each panel is one metric with grouped bars for the low/medium/
-# high income terciles in Y0 vs Y1, the Y0->Y1 % change annotated above each tercile.
-# Axes are independent (the metrics span a count, $ billions and a share) and start at
-# zero, so the bars show the true cumulated level; the year-over-year move is modest, so
-# the % label carries the change. Terciles = policy-weighted national median-household-
-# income cuts; the pooled "ALL" totals live in the CSV, not the plot (they would dwarf a
-# single tercile). Depends on 08_ having been run with SCOPE = "NATIONAL".
+    # %%
+    # =============================================================
+    # FIGURE: cumulated coverage/deductible levels by income tercile, 2023 vs 2024
+    # =============================================================
+    # Six CUMULATED (group-wide summed) magnitudes from 08_CER_CDI_DII_Indicators.py's
+    # Step I3b (dyn_income_levels_{scope}.csv): policies in force, total coverage $, and
+    # total building / contents / combined deductible $, plus the contents take-up share.
+    # 2x3 small-multiples; each panel is one metric with grouped bars for the low/medium/
+    # high income terciles in Y0 vs Y1, the Y0->Y1 % change annotated above each tercile.
+    # Axes are independent (the metrics span a count, $ billions and a share) and start at
+    # zero, so the bars show the true cumulated level; the year-over-year move is modest, so
+    # the % label carries the change. Terciles = policy-weighted national median-household-
+    # income cuts; the pooled "ALL" totals live in the CSV, not the plot (they would dwarf a
+    # single tercile). Depends on 08_ having been run with SCOPE = "NATIONAL".
 
-_INC_LEVELS_SCOPE = "national"   # matches _scope_tag() for SCOPE="NATIONAL" in 08_
-_proc_dir_lvl = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
-_inc_lvl_path = os.path.join(_proc_dir_lvl, f"dyn_income_levels_{_INC_LEVELS_SCOPE}.csv")
+    _INC_LEVELS_SCOPE = "national"   # matches _scope_tag() for SCOPE="NATIONAL" in 08_
+    _proc_dir_lvl = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+    _inc_lvl_path = os.path.join(_proc_dir_lvl, f"dyn_income_levels_{_INC_LEVELS_SCOPE}.csv")
 
-if not os.path.exists(_inc_lvl_path):
-    print(f"Skipped income-level figure: {_inc_lvl_path} not found "
+    if not os.path.exists(_inc_lvl_path):
+        print(f"Skipped income-level figure: {_inc_lvl_path} not found "
           f"(run 08_CER_CDI_DII_Indicators.py first).")
-else:
-    _lvl = pd.read_csv(_inc_lvl_path).set_index("group")
+    else:
+        _lvl = pd.read_csv(_inc_lvl_path).set_index("group")
 
-    _Y0, _Y1 = min(YEARS), max(YEARS)
-    _LVL_YEAR_COLORS = {"y0": "steelblue", "y1": "darkorange"}
-    _LVL_GROUPS = ["low", "medium", "high"]
+        _Y0, _Y1 = min(YEARS), max(YEARS)
+        _LVL_YEAR_COLORS = {"y0": "steelblue", "y1": "darkorange"}
+        _LVL_GROUPS = ["low", "medium", "high"]
 
-    # (csv key, panel title, divisor, y-axis unit label, per-bar value format)
-    _LVL_PANELS = [
-        ("n_policies",     "Policies in force",           1e6,  "millions",   "{:.2f}M"),
-        ("total_coverage", "Total coverage",              1e9,  "USD billions", "${:.0f}B"),
-        ("building_ded",   "Building deductible (total)", 1e9,  "USD billions", "${:.2f}B"),
-        ("contents_ded",   "Contents deductible (total)", 1e9,  "USD billions", "${:.2f}B"),
-        ("combined_ded",   "Combined deductible (total)", 1e9,  "USD billions", "${:.2f}B"),
-        ("share_contents", "Contents take-up share",      0.01, "%",          "{:.1f}%"),
-    ]
+        # (csv key, panel title, divisor, y-axis unit label, per-bar value format)
+        _LVL_PANELS = [
+            ("n_policies",     "Policies in force",           1e6,  "millions",   "{:.2f}M"),
+            ("total_coverage", "Total coverage",              1e9,  "USD billions", "${:.0f}B"),
+            ("building_ded",   "Building deductible (total)", 1e9,  "USD billions", "${:.2f}B"),
+            ("contents_ded",   "Contents deductible (total)", 1e9,  "USD billions", "${:.2f}B"),
+            ("combined_ded",   "Combined deductible (total)", 1e9,  "USD billions", "${:.2f}B"),
+            ("share_contents", "Contents take-up share",      0.01, "%",          "{:.1f}%"),
+        ]
 
-    fig, axes = plt.subplots(2, 3, figsize=(15, 8.5))
-    _x  = np.arange(len(_LVL_GROUPS))
-    _bw = 0.38
+        fig, axes = plt.subplots(2, 3, figsize=(15, 8.5))
+        _x  = np.arange(len(_LVL_GROUPS))
+        _bw = 0.38
 
-    for ax, (key, title, scale, unit, vfmt) in zip(axes.flat, _LVL_PANELS):
-        y0 = np.array([_lvl.loc[g, f"{key}_y0"] for g in _LVL_GROUPS], dtype=float) / scale
-        y1 = np.array([_lvl.loc[g, f"{key}_y1"] for g in _LVL_GROUPS], dtype=float) / scale
+        for ax, (key, title, scale, unit, vfmt) in zip(axes.flat, _LVL_PANELS):
+            y0 = np.array([_lvl.loc[g, f"{key}_y0"] for g in _LVL_GROUPS], dtype=float) / scale
+            y1 = np.array([_lvl.loc[g, f"{key}_y1"] for g in _LVL_GROUPS], dtype=float) / scale
 
-        ax.bar(_x - _bw / 2, y0, _bw, label=str(_Y0), color=_LVL_YEAR_COLORS["y0"], alpha=0.90)
-        ax.bar(_x + _bw / 2, y1, _bw, label=str(_Y1), color=_LVL_YEAR_COLORS["y1"], alpha=0.90)
+            ax.bar(_x - _bw / 2, y0, _bw, label=str(_Y0), color=_LVL_YEAR_COLORS["y0"], alpha=0.90)
+            ax.bar(_x + _bw / 2, y1, _bw, label=str(_Y1), color=_LVL_YEAR_COLORS["y1"], alpha=0.90)
 
-        for xi, g in enumerate(_LVL_GROUPS):
-            v0 = float(_lvl.loc[g, f"{key}_y0"])
-            v1 = float(_lvl.loc[g, f"{key}_y1"])
-            pct = (v1 - v0) / v0 * 100 if v0 else float("nan")
-            top = max(y0[xi], y1[xi])
-            # Y1 value labelled on its bar (rotated, so it never collides with the Y0
-            # bar), and the Y0->Y1 % change centred above the tercile pair.
-            ax.text(xi + _bw / 2, y1[xi], " " + vfmt.format(y1[xi]), rotation=90,
-                    ha="center", va="bottom", fontsize=7, color="#4d4d4d")
-            if np.isfinite(pct):
-                ax.text(xi, top, f"{pct:+.1f}%", ha="center", va="bottom",
-                        fontsize=9, fontweight="bold", color="#333333",
-                        transform=ax.transData)
+            for xi, g in enumerate(_LVL_GROUPS):
+                v0 = float(_lvl.loc[g, f"{key}_y0"])
+                v1 = float(_lvl.loc[g, f"{key}_y1"])
+                pct = (v1 - v0) / v0 * 100 if v0 else float("nan")
+                top = max(y0[xi], y1[xi])
+                # Y1 value labelled on its bar (rotated, so it never collides with the Y0
+                # bar), and the Y0->Y1 % change centred above the tercile pair.
+                ax.text(xi + _bw / 2, y1[xi], " " + vfmt.format(y1[xi]), rotation=90,
+                        ha="center", va="bottom", fontsize=7, color="#4d4d4d")
+                if np.isfinite(pct):
+                    ax.text(xi, top, f"{pct:+.1f}%", ha="center", va="bottom",
+                            fontsize=9, fontweight="bold", color="#333333",
+                            transform=ax.transData)
 
-        ax.set_title(title, fontsize=11)
-        ax.set_xticks(_x)
-        ax.set_xticklabels([g.capitalize() for g in _LVL_GROUPS])
-        ax.set_ylabel(unit)
-        ax.margins(y=0.20)
-        ax.grid(axis="y", alpha=0.25)
+            ax.set_title(title, fontsize=11)
+            ax.set_xticks(_x)
+            ax.set_xticklabels([g.capitalize() for g in _LVL_GROUPS])
+            ax.set_ylabel(unit)
+            ax.margins(y=0.20)
+            ax.grid(axis="y", alpha=0.25)
 
-    handles, labels = axes.flat[0].get_legend_handles_labels()
-    fig.legend(handles, labels, title="Analysis year", loc="upper right",
-               bbox_to_anchor=(0.995, 0.995), frameon=True)
-    fig.suptitle(
-        "Cumulated coverage & deductible levels by income tercile, "
+        handles, labels = axes.flat[0].get_legend_handles_labels()
+        fig.legend(handles, labels, title="Analysis year", loc="upper right",
+                   bbox_to_anchor=(0.995, 0.995), frameon=True)
+        fig.suptitle(
+            "Cumulated coverage & deductible levels by income tercile, "
         f"{_Y0} vs {_Y1}\n"
         "(group-wide sums over the CER/baseline tract sample; % = Y0->Y1 change)",
-        y=1.0,
-    )
-    fig.text(0.5, -0.01,
-             "Source: dyn_income_levels_national.csv (08_CER_CDI_DII_Indicators.py, Step I3b).  "
+            y=1.0,
+        )
+        fig.text(0.5, -0.01,
+                 "Source: dyn_income_levels_national.csv (08_CER_CDI_DII_Indicators.py, Step I3b).  "
              "Income terciles = policy-weighted national cuts of tract median household income (ACS B19013).  "
              "Dollar/count metrics are cumulated group totals; contents take-up is n_contents / n_policies.",
-             ha="center", va="top", fontsize=7.2, color="#8a8f96")
-    fig.tight_layout(rect=[0, 0.02, 1, 0.97])
+                 ha="center", va="top", fontsize=7.2, color="#8a8f96")
+        fig.tight_layout(rect=[0, 0.02, 1, 0.97])
 
-    output_path = os.path.join(FIG_DIR, "sq2I_dyn_income_levels_by_tercile.png")
-    fig.savefig(output_path, dpi=150, bbox_inches="tight")
-    plt.close(fig)
+        output_path = os.path.join(FIG_DIR, "sq2I_dyn_income_levels_by_tercile.png")
+        fig.savefig(output_path, dpi=150, bbox_inches="tight")
+        plt.close(fig)
 
-    print(f"Saved: {output_path}")
+        print(f"Saved: {output_path}")
 
 
-# %%
-# =============================================================
-# FIGURE 6: specification curve of CER across the 480-cell robustness grid
-# =============================================================
-# Upper panel: the CER estimate from every cell of dyn_robustness_grid_national.csv
-# (Step G of 08_CER_CDI_DII_Indicators.py), sorted most->least adverse, with the
-# county-cluster bootstrap CI on the 48 cells that carry one (national x
-# ratio-of-sums; the only combo the bootstrap runs for). Lower panel: a dot matrix
-# marking which analytical choice each cell makes, coloured by the cell's CER sign,
-# so the reader can see which choices concentrate on the adverse vs protective end.
-# The headline reading: CER is positive (erosion) in the large majority of cells and
-# only turns negative under the 'stable' vintage harmonisation; the deeply negative
-# tail is 6 tract-level equal-weighted-mean cells dominated by a handful of extreme
-# policy-gain tracts (CER ≈ −1200%), shown clamped to the axis floor.
+    # %%
+    # =============================================================
+    # FIGURE 6: specification curve of CER across the 480-cell robustness grid
+    # =============================================================
+    # Upper panel: the CER estimate from every cell of dyn_robustness_grid_national.csv
+    # (Step G of 08_CER_CDI_DII_Indicators.py), sorted most->least adverse, with the
+    # county-cluster bootstrap CI on the 48 cells that carry one (national x
+    # ratio-of-sums; the only combo the bootstrap runs for). Lower panel: a dot matrix
+    # marking which analytical choice each cell makes, coloured by the cell's CER sign,
+    # so the reader can see which choices concentrate on the adverse vs protective end.
+    # The headline reading: CER is positive (erosion) in the large majority of cells and
+    # only turns negative under the 'stable' vintage harmonisation; the deeply negative
+    # tail is 6 tract-level equal-weighted-mean cells dominated by a handful of extreme
+    # policy-gain tracts (CER ≈ −1200%), shown clamped to the axis floor.
 
-_F6IND = "CER"      # focal indicator
-_rg = pd.read_csv(os.path.join(_IND_PROC, "dyn_robustness_grid_national.csv"))
+    _F6IND = "CER"      # focal indicator
+    _rg = pd.read_csv(os.path.join(_IND_PROC, "dyn_robustness_grid_national.csv"))
 
-_AXES6 = [
-    ("coverage_scope", "Coverage scope", {"building": "building", "total": "total"}),
-    ("min_policies",   "Policy floor",   {0: "≥0", 5: "≥5", 10: "≥10", 20: "≥20"}),
-    ("panel_rule",     "Sample rule",    {"baseline": "baseline", "both": "both", "union": "union"}),
-    ("vintage",        "Harmonisation",  {"all": "all", "crosswalk": "crosswalk", "stable": "stable"}),
-    ("weighting",      "Weighting",      {"equal": "equal", "policy": "policy"}),
-    ("central_stat",   "Central stat",   {"mean": "mean", "median": "median",
-                                          "ratio_of_sums": "ratio-of-sums", "trim10": "trim-10%"}),
-    ("geo_level",      "Level",          {"tract": "tract", "county": "county",
-                                          "state": "state", "national": "national"}),
-]
+    _AXES6 = [
+        ("coverage_scope", "Coverage scope", {"building": "building", "total": "total"}),
+        ("min_policies",   "Policy floor",   {0: "≥0", 5: "≥5", 10: "≥10", 20: "≥20"}),
+        ("panel_rule",     "Sample rule",    {"baseline": "baseline", "both": "both", "union": "union"}),
+        ("vintage",        "Harmonisation",  {"all": "all", "crosswalk": "crosswalk", "stable": "stable"}),
+        ("weighting",      "Weighting",      {"equal": "equal", "policy": "policy"}),
+        ("central_stat",   "Central stat",   {"mean": "mean", "median": "median",
+                                              "ratio_of_sums": "ratio-of-sums", "trim10": "trim-10%"}),
+        ("geo_level",      "Level",          {"tract": "tract", "county": "county",
+                                              "state": "state", "national": "national"}),
+    ]
 
-_rs = _rg.sort_values(_F6IND, ascending=False).reset_index(drop=True)
-_est6 = _rs[_F6IND].to_numpy(float)
-_lo6 = _rs[f"{_F6IND}_ci_lo"].to_numpy(float)
-_hi6 = _rs[f"{_F6IND}_ci_hi"].to_numpy(float)
-_x6 = np.arange(len(_rs))
+    _rs = _rg.sort_values(_F6IND, ascending=False).reset_index(drop=True)
+    _est6 = _rs[_F6IND].to_numpy(float)
+    _lo6 = _rs[f"{_F6IND}_ci_lo"].to_numpy(float)
+    _hi6 = _rs[f"{_F6IND}_ci_hi"].to_numpy(float)
+    _x6 = np.arange(len(_rs))
 
-_C_ADV6, _C_PRO6 = "#c0392b", "#2166ac"
-_sc6 = np.where(_est6 > 0, _C_ADV6, _C_PRO6)
+    _C_ADV6, _C_PRO6 = "#c0392b", "#2166ac"
+    _sc6 = np.where(_est6 > 0, _C_ADV6, _C_PRO6)
 
-_pm6 = ((_rs.geo_level == "national") & (_rs.central_stat == "ratio_of_sums") &
-        (_rs.coverage_scope == "total") & (_rs.min_policies == 10) &
-        (_rs.vintage == "crosswalk") & (_rs.panel_rule == "baseline"))
-_pi6 = int(np.where(_pm6.to_numpy())[0][0])
-_pe6, _pl6, _ph6 = _est6[_pi6], _lo6[_pi6], _hi6[_pi6]
+    _pm6 = ((_rs.geo_level == "national") & (_rs.central_stat == "ratio_of_sums") &
+            (_rs.coverage_scope == "total") & (_rs.min_policies == 10) &
+            (_rs.vintage == "crosswalk") & (_rs.panel_rule == "baseline"))
+    _pi6 = int(np.where(_pm6.to_numpy())[0][0])
+    _pe6, _pl6, _ph6 = _est6[_pi6], _lo6[_pi6], _hi6[_pi6]
 
-_YLO6, _YHI6, _floor6 = -0.032, 0.085, -0.028
-_clamp6 = _est6 < _floor6
-_yp6 = np.where(_clamp6, _floor6, _est6)
+    _YLO6, _YHI6, _floor6 = -0.032, 0.085, -0.028
+    _clamp6 = _est6 < _floor6
+    _yp6 = np.where(_clamp6, _floor6, _est6)
 
-_n6 = len(_rs); _npos6 = int((_est6 > 0).sum())
-_nstbl6 = int(((_est6 <= 0) & (_rs["vintage"].to_numpy() == "stable")).sum())
-_nart6 = int(_clamp6.sum())
+    _n6 = len(_rs); _npos6 = int((_est6 > 0).sum())
+    _nstbl6 = int(((_est6 <= 0) & (_rs["vintage"].to_numpy() == "stable")).sum())
+    _nart6 = int(_clamp6.sum())
 
-fig6 = plt.figure(figsize=(12, 9))
-_gs6 = _GridSpec(2, 1, height_ratios=[3.0, 4.4], hspace=0.05, figure=fig6)
-axU6 = fig6.add_subplot(_gs6[0])
-axL6 = fig6.add_subplot(_gs6[1], sharex=axU6)
+    fig6 = plt.figure(figsize=(12, 9))
+    _gs6 = _GridSpec(2, 1, height_ratios=[3.0, 4.4], hspace=0.05, figure=fig6)
+    axU6 = fig6.add_subplot(_gs6[0])
+    axL6 = fig6.add_subplot(_gs6[1], sharex=axU6)
 
-# ---- upper: sorted estimates + CIs ----
-axU6.axhspan(_pl6, _ph6, color="#f0d9a8", alpha=0.45, zorder=0)
-axU6.axhline(0.0, color="#333333", lw=1.0, ls="--", zorder=2)
-axU6.axhline(_pe6, color="#b8860b", lw=1.0, ls=":", zorder=2)
-_ci6 = np.isfinite(_lo6)
-axU6.vlines(_x6[_ci6], _lo6[_ci6], _hi6[_ci6], color="#9aa7b4", lw=0.8, zorder=2)
-axU6.scatter(_x6[~_clamp6], _yp6[~_clamp6], s=10, c=_sc6[~_clamp6], edgecolor="none",
-             zorder=3, rasterized=True)
-axU6.scatter(_x6[_clamp6], _yp6[_clamp6], s=34, marker="v", c="#7a2f2f",
-             edgecolor="white", linewidth=0.4, zorder=4)
-axU6.scatter([_x6[_pi6]], [_pe6], s=90, marker="D", facecolor="#f4b400",
-             edgecolor="black", linewidth=1.1, zorder=6)
-axU6.annotate(f"primary spec\n{_pe6*100:+.1f}%  [{_pl6*100:+.1f}, {_ph6*100:+.1f}]",
-              xy=(_x6[_pi6], _pe6), xytext=(_x6[_pi6] + 26, _pe6 + 0.028),
-              fontsize=8.5, ha="left", va="bottom", color="#222222",
-              arrowprops=dict(arrowstyle="-", color="#555555", lw=0.8))
-if _nart6:
-    axU6.annotate(f"{_nart6} specs off-scale ↓\n(tract, equal-weighted mean; CER ≈ −1200%)",
-                  xy=(_x6[_clamp6][_nart6 // 2], _floor6), xytext=(_n6 * 0.62, _floor6 + 0.006),
-                  fontsize=7.5, ha="left", va="bottom", color="#7a2f2f")
+    # ---- upper: sorted estimates + CIs ----
+    axU6.axhspan(_pl6, _ph6, color="#f0d9a8", alpha=0.45, zorder=0)
+    axU6.axhline(0.0, color="#333333", lw=1.0, ls="--", zorder=2)
+    axU6.axhline(_pe6, color="#b8860b", lw=1.0, ls=":", zorder=2)
+    _ci6 = np.isfinite(_lo6)
+    axU6.vlines(_x6[_ci6], _lo6[_ci6], _hi6[_ci6], color="#9aa7b4", lw=0.8, zorder=2)
+    axU6.scatter(_x6[~_clamp6], _yp6[~_clamp6], s=10, c=_sc6[~_clamp6], edgecolor="none",
+                 zorder=3, rasterized=True)
+    axU6.scatter(_x6[_clamp6], _yp6[_clamp6], s=34, marker="v", c="#7a2f2f",
+                 edgecolor="white", linewidth=0.4, zorder=4)
+    axU6.scatter([_x6[_pi6]], [_pe6], s=90, marker="D", facecolor="#f4b400",
+                 edgecolor="black", linewidth=1.1, zorder=6)
+    axU6.annotate(f"primary spec\n{_pe6*100:+.1f}%  [{_pl6*100:+.1f}, {_ph6*100:+.1f}]",
+                  xy=(_x6[_pi6], _pe6), xytext=(_x6[_pi6] + 26, _pe6 + 0.028),
+                  fontsize=8.5, ha="left", va="bottom", color="#222222",
+                  arrowprops=dict(arrowstyle="-", color="#555555", lw=0.8))
+    if _nart6:
+        axU6.annotate(f"{_nart6} specs off-scale ↓\n(tract, equal-weighted mean; CER ≈ −1200%)",
+                      xy=(_x6[_clamp6][_nart6 // 2], _floor6), xytext=(_n6 * 0.62, _floor6 + 0.006),
+                      fontsize=7.5, ha="left", va="bottom", color="#7a2f2f")
 
-axU6.set_ylim(_YLO6, _YHI6)
-axU6.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v*100:+.0f}%"))
-axU6.set_ylabel(f"{_F6IND}  estimate\n(+ = erosion)", fontsize=10)
-axU6.tick_params(labelbottom=False, labelsize=9)
-axU6.spines[["top", "right"]].set_visible(False)
-axU6.margins(x=0.01)
-axU6.set_title(
-    f"Specification curve of {_F6IND} across the {_n6}-cell robustness grid\n"
+    axU6.set_ylim(_YLO6, _YHI6)
+    axU6.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v*100:+.0f}%"))
+    axU6.set_ylabel(f"{_F6IND}  estimate\n(+ = erosion)", fontsize=10)
+    axU6.tick_params(labelbottom=False, labelsize=9)
+    axU6.spines[["top", "right"]].set_visible(False)
+    axU6.margins(x=0.01)
+    axU6.set_title(
+        f"Specification curve of {_F6IND} across the {_n6}-cell robustness grid\n"
     f"{_npos6}/{_n6} specs positive (erosion)  ·  the {_n6 - _npos6} negatives = "
     f"{_nstbl6} ‘stable’-vintage specs + {_nart6} tract-mean artifacts",
-    fontsize=11, pad=10)
+        fontsize=11, pad=10)
 
-# ---- lower: dot matrix of active choices ----
-_rows6, _yp_of6, _spans6, _yy6 = [], {}, [], 0.0
-for _col, _albl, _levmap in _AXES6:
-    _start6 = _yy6
-    for _lev in _levmap:
-        _yp_of6[(_col, _lev)] = _yy6
-        _rows6.append((_yy6, _levmap[_lev]))
-        _yy6 += 1.0
-    _spans6.append((_albl, _start6, _yy6 - 1.0))
-    _yy6 += 0.8
-_ytot6 = _yy6
+    # ---- lower: dot matrix of active choices ----
+    _rows6, _yp_of6, _spans6, _yy6 = [], {}, [], 0.0
+    for _col, _albl, _levmap in _AXES6:
+        _start6 = _yy6
+        for _lev in _levmap:
+            _yp_of6[(_col, _lev)] = _yy6
+            _rows6.append((_yy6, _levmap[_lev]))
+            _yy6 += 1.0
+        _spans6.append((_albl, _start6, _yy6 - 1.0))
+        _yy6 += 0.8
+    _ytot6 = _yy6
 
-for _col, _albl, _levmap in _AXES6:
-    for _lev in _levmap:
-        _act6 = _rs[_col].to_numpy() == _lev
-        axL6.scatter(_x6[_act6], np.full(int(_act6.sum()), _yp_of6[(_col, _lev)]),
-                     s=3.0, c=_sc6[_act6], edgecolor="none", rasterized=True, zorder=3)
-axL6.axvline(_x6[_pi6], color="#b8860b", lw=0.8, ls=":", zorder=2)
+    for _col, _albl, _levmap in _AXES6:
+        for _lev in _levmap:
+            _act6 = _rs[_col].to_numpy() == _lev
+            axL6.scatter(_x6[_act6], np.full(int(_act6.sum()), _yp_of6[(_col, _lev)]),
+                         s=3.0, c=_sc6[_act6], edgecolor="none", rasterized=True, zorder=3)
+    axL6.axvline(_x6[_pi6], color="#b8860b", lw=0.8, ls=":", zorder=2)
 
-for _yy, _llbl in _rows6:
-    axL6.text(-_n6 * 0.006, _yy, _llbl, ha="right", va="center", fontsize=8, color="#33383d")
-for _albl, _s0, _s1 in _spans6:
-    axL6.text(-_n6 * 0.135, (_s0 + _s1) / 2, _albl, ha="right", va="center", fontsize=9,
-              fontweight="bold", color="#111111")
-    axL6.plot([-_n6 * 0.115, -_n6 * 0.115], [_s0 - 0.35, _s1 + 0.35], color="#bbbbbb",
-              lw=1.0, clip_on=False)
+    for _yy, _llbl in _rows6:
+        axL6.text(-_n6 * 0.006, _yy, _llbl, ha="right", va="center", fontsize=8, color="#33383d")
+    for _albl, _s0, _s1 in _spans6:
+        axL6.text(-_n6 * 0.135, (_s0 + _s1) / 2, _albl, ha="right", va="center", fontsize=9,
+                  fontweight="bold", color="#111111")
+        axL6.plot([-_n6 * 0.115, -_n6 * 0.115], [_s0 - 0.35, _s1 + 0.35], color="#bbbbbb",
+                  lw=1.0, clip_on=False)
 
-axL6.set_ylim(_ytot6 - 0.6, -0.8)   # first axis on top
-axL6.set_yticks([])
-axL6.set_xlabel(f"Specifications, sorted by {_F6IND} from most to least adverse  (n = {_n6})",
-                fontsize=10)
-axL6.tick_params(labelsize=9)
-axL6.spines[["top", "right", "left"]].set_visible(False)
-axL6.margins(x=0.01)
+    axL6.set_ylim(_ytot6 - 0.6, -0.8)   # first axis on top
+    axL6.set_yticks([])
+    axL6.set_xlabel(f"Specifications, sorted by {_F6IND} from most to least adverse  (n = {_n6})",
+                    fontsize=10)
+    axL6.tick_params(labelsize=9)
+    axL6.spines[["top", "right", "left"]].set_visible(False)
+    axL6.margins(x=0.01)
 
-_p6 = os.path.join(FIG_DIR, "sq2I_fig6_spec_curve_CER.png")
-fig6.savefig(_p6, dpi=160, bbox_inches="tight")
-plt.close(fig6)
-print(f"Saved: {_p6}")
+    _p6 = os.path.join(FIG_DIR, "sq2I_fig6_spec_curve_CER.png")
+    fig6.savefig(_p6, dpi=160, bbox_inches="tight")
+    plt.close(fig6)
+    print(f"Saved: {_p6}")
 
 
-# %%
-# =============================================================
-# FIGURE 7: where LOW-INCOME coverage grew fastest — top-10 states by
-#           most-negative pooled low-income CDI (highlighted US map)
-# =============================================================
-# CDI (Coverage Decline Index) is signed so that POSITIVE = coverage decline;
-# a NEGATIVE CDI therefore means mean $-coverage-per-policy GREW. This map
-# highlights the ten states with the most negative pooled low-income CDI — i.e.
-# where low-income coverage grew fastest — on a contiguous-US base. Non-highlighted
-# states are drawn light grey; the ten are shaded on a sequential green scale
-# (darker green = faster growth = more negative CDI) and labelled with the state
-# code and its CDI. Geometry (state polygons + Albers conic) matches Figure 4.
-# Values are the pooled low-income (bottom county income-tercile) CDI ranking
-# produced by 08_CER_CDI_DII_Indicators.py; hard-coded here as the reported
-# top-10 table so the figure is reproducible without re-running the ranking.
-try:
-    import json as _json7, ssl as _ssl7, urllib.request as _urlreq7
-    from matplotlib.collections import PatchCollection as _PatchCollection7
-    from matplotlib.colors import Normalize as _Normalize7
+    # %%
+    # =============================================================
+    # FIGURE 7: where LOW-INCOME coverage grew fastest — top-10 states by
+    #           most-negative pooled low-income CDI (highlighted US map)
+    # =============================================================
+    # CDI (Coverage Decline Index) is signed so that POSITIVE = coverage decline;
+    # a NEGATIVE CDI therefore means mean $-coverage-per-policy GREW. This map
+    # highlights the ten states with the most negative pooled low-income CDI — i.e.
+    # where low-income coverage grew fastest — on a contiguous-US base. Non-highlighted
+    # states are drawn light grey; the ten are shaded on a sequential green scale
+    # (darker green = faster growth = more negative CDI) and labelled with the state
+    # code and its CDI. Geometry (state polygons + Albers conic) matches Figure 4.
+    # Values are the pooled low-income (bottom county income-tercile) CDI ranking
+    # produced by 08_CER_CDI_DII_Indicators.py; hard-coded here as the reported
+    # top-10 table so the figure is reproducible without re-running the ranking.
+    try:
+        import json as _json7, ssl as _ssl7, urllib.request as _urlreq7
+        from matplotlib.collections import PatchCollection as _PatchCollection7
+        from matplotlib.colors import Normalize as _Normalize7
 
-    _ST_GJ7 = os.path.join(RAW_DIR, "us-states.geojson")
-    if not os.path.exists(_ST_GJ7):
-        with _urlreq7.urlopen(
-            "https://raw.githubusercontent.com/PublicaMundi/MappingAPI/master/data/geojson/us-states.json",
-            timeout=30, context=_ssl7.create_default_context()) as _r7:
-            open(_ST_GJ7, "wb").write(_r7.read())
+        _ST_GJ7 = os.path.join(RAW_DIR, "us-states.geojson")
+        if not os.path.exists(_ST_GJ7):
+            with _urlreq7.urlopen(
+                "https://raw.githubusercontent.com/PublicaMundi/MappingAPI/master/data/geojson/us-states.json",
+                timeout=30, context=_ssl7.create_default_context()) as _r7:
+                open(_ST_GJ7, "wb").write(_r7.read())
 
-    def _albers7(lon, lat):
-        lon = np.asarray(lon, float); lat = np.asarray(lat, float)
-        _p1, _p2, _p0, _l0 = np.radians([29.5, 45.5, 23.0, -96.0])
-        _phi = np.radians(lat); _lam = np.radians(lon)
-        _n = (np.sin(_p1) + np.sin(_p2)) / 2.0
-        _C = np.cos(_p1) ** 2 + 2 * _n * np.sin(_p1)
-        _rho0 = np.sqrt(_C - 2 * _n * np.sin(_p0)) / _n
-        _rho = np.sqrt(np.clip(_C - 2 * _n * np.sin(_phi), 0, None)) / _n
-        _theta = _n * (_lam - _l0)
-        return _rho * np.sin(_theta), _rho0 - _rho * np.cos(_theta)
+        def _albers7(lon, lat):
+            lon = np.asarray(lon, float); lat = np.asarray(lat, float)
+            _p1, _p2, _p0, _l0 = np.radians([29.5, 45.5, 23.0, -96.0])
+            _phi = np.radians(lat); _lam = np.radians(lon)
+            _n = (np.sin(_p1) + np.sin(_p2)) / 2.0
+            _C = np.cos(_p1) ** 2 + 2 * _n * np.sin(_p1)
+            _rho0 = np.sqrt(_C - 2 * _n * np.sin(_p0)) / _n
+            _rho = np.sqrt(np.clip(_C - 2 * _n * np.sin(_phi), 0, None)) / _n
+            _theta = _n * (_lam - _l0)
+            return _rho * np.sin(_theta), _rho0 - _rho * np.cos(_theta)
 
-    def _rings7(geom):
-        _t = geom["type"]; _cs = geom["coordinates"]
-        if _t == "Polygon":
-            return [_cs[0]]
-        if _t == "MultiPolygon":
-            return [poly[0] for poly in _cs]
-        return []
+        def _rings7(geom):
+            _t = geom["type"]; _cs = geom["coordinates"]
+            if _t == "Polygon":
+                return [_cs[0]]
+            if _t == "MultiPolygon":
+                return [poly[0] for poly in _cs]
+            return []
 
-    # (state code, full name, pooled low-income CDI, P_y0, n_tracts) — top 10,
-    # most negative CDI = fastest low-income coverage GROWTH, pooled.
-    _TOP10_CDI = [
-        ("NM", "New Mexico",   -0.0646,  9152.9454, 143),
-        ("ND", "North Dakota", -0.0397,  2717.7474,  44),
-        ("OH", "Ohio",         -0.0373, 14143.0614, 387),
-        ("WI", "Wisconsin",    -0.0368,  3932.9187, 115),
-        ("MI", "Michigan",     -0.0318, 11695.2410, 222),
-        ("NE", "Nebraska",     -0.0315,  3675.9930,  72),
-        ("IN", "Indiana",      -0.0265, 11471.6196, 319),
-        ("VT", "Vermont",      -0.0252,  1120.5158,  49),
-        ("KS", "Kansas",       -0.0249,  4283.5299, 132),
-        ("MO", "Missouri",     -0.0246,  9138.3952, 228),
-    ]
-    _cdi_by_name = {name: cdi for _, name, cdi, _, _ in _TOP10_CDI}
-    _ab_by_name  = {name: ab  for ab, name, _, _, _ in _TOP10_CDI}
+        # (state code, full name, pooled low-income CDI, P_y0, n_tracts) — top 10,
+        # most negative CDI = fastest low-income coverage GROWTH, pooled.
+        _TOP10_CDI = [
+            ("NM", "New Mexico",   -0.0646,  9152.9454, 143),
+            ("ND", "North Dakota", -0.0397,  2717.7474,  44),
+            ("OH", "Ohio",         -0.0373, 14143.0614, 387),
+            ("WI", "Wisconsin",    -0.0368,  3932.9187, 115),
+            ("MI", "Michigan",     -0.0318, 11695.2410, 222),
+            ("NE", "Nebraska",     -0.0315,  3675.9930,  72),
+            ("IN", "Indiana",      -0.0265, 11471.6196, 319),
+            ("VT", "Vermont",      -0.0252,  1120.5158,  49),
+            ("KS", "Kansas",       -0.0249,  4283.5299, 132),
+            ("MO", "Missouri",     -0.0246,  9138.3952, 228),
+        ]
+        _cdi_by_name = {name: cdi for _, name, cdi, _, _ in _TOP10_CDI}
+        _ab_by_name  = {name: ab  for ab, name, _, _, _ in _TOP10_CDI}
 
-    _skip7 = {"Alaska", "Hawaii", "Puerto Rico"}
-    _vals7 = [cdi for _, _, cdi, _, _ in _TOP10_CDI]
-    _vmin7, _vmax7 = min(_vals7), max(_vals7)          # most negative .. least negative
-    _norm7 = _Normalize7(vmin=_vmin7, vmax=_vmax7)
-    # darker green = MORE negative CDI = faster growth (Greens_r maps 0->dark, 1->light)
-    _cmap7 = plt.cm.Greens_r
+        _skip7 = {"Alaska", "Hawaii", "Puerto Rico"}
+        _vals7 = [cdi for _, _, cdi, _, _ in _TOP10_CDI]
+        _vmin7, _vmax7 = min(_vals7), max(_vals7)          # most negative .. least negative
+        _norm7 = _Normalize7(vmin=_vmin7, vmax=_vmax7)
+        # darker green = MORE negative CDI = faster growth (Greens_r maps 0->dark, 1->light)
+        _cmap7 = plt.cm.Greens_r
 
-    _sgj7 = _json7.load(open(_ST_GJ7, encoding="utf-8"))
-    fig7, ax7 = plt.subplots(figsize=(12, 7.4))
+        _sgj7 = _json7.load(open(_ST_GJ7, encoding="utf-8"))
+        fig7, ax7 = plt.subplots(figsize=(12, 7.4))
 
-    _hi_patches7, _hi_vals7, _centroids7 = [], [], []
-    for _ft in _sgj7["features"]:
-        _nm = _ft["properties"].get("name")
-        if _nm in _skip7:
-            continue
-        _is_hi = _nm in _cdi_by_name
-        _biggest, _biggest_area = None, -1.0
-        for _ring in _rings7(_ft["geometry"]):
-            _xx, _yy = _albers7([c[0] for c in _ring], [c[1] for c in _ring])
-            _poly_xy = np.column_stack([_xx, _yy])
-            if _is_hi:
-                _hi_patches7.append(mpatches.Polygon(_poly_xy, closed=True))
-                _hi_vals7.append(_cdi_by_name[_nm])
-                # shoelace area to pick the largest ring for label placement
-                _a = 0.5 * abs(np.dot(_xx, np.roll(_yy, 1)) - np.dot(_yy, np.roll(_xx, 1)))
-                if _a > _biggest_area:
-                    _biggest_area, _biggest = _a, (_xx.mean(), _yy.mean())
-            else:
-                ax7.add_patch(mpatches.Polygon(
-                    _poly_xy, closed=True, facecolor="#ececec",
-                    edgecolor="white", linewidth=0.4, zorder=1))
-        if _is_hi and _biggest is not None:
-            _centroids7.append((_nm, _biggest[0], _biggest[1]))
+        _hi_patches7, _hi_vals7, _centroids7 = [], [], []
+        for _ft in _sgj7["features"]:
+            _nm = _ft["properties"].get("name")
+            if _nm in _skip7:
+                continue
+            _is_hi = _nm in _cdi_by_name
+            _biggest, _biggest_area = None, -1.0
+            for _ring in _rings7(_ft["geometry"]):
+                _xx, _yy = _albers7([c[0] for c in _ring], [c[1] for c in _ring])
+                _poly_xy = np.column_stack([_xx, _yy])
+                if _is_hi:
+                    _hi_patches7.append(mpatches.Polygon(_poly_xy, closed=True))
+                    _hi_vals7.append(_cdi_by_name[_nm])
+                    # shoelace area to pick the largest ring for label placement
+                    _a = 0.5 * abs(np.dot(_xx, np.roll(_yy, 1)) - np.dot(_yy, np.roll(_xx, 1)))
+                    if _a > _biggest_area:
+                        _biggest_area, _biggest = _a, (_xx.mean(), _yy.mean())
+                else:
+                    ax7.add_patch(mpatches.Polygon(
+                        _poly_xy, closed=True, facecolor="#ececec",
+                        edgecolor="white", linewidth=0.4, zorder=1))
+            if _is_hi and _biggest is not None:
+                _centroids7.append((_nm, _biggest[0], _biggest[1]))
 
-    _pc7 = _PatchCollection7(_hi_patches7, cmap=_cmap7, norm=_norm7,
-                             edgecolor="white", linewidth=0.5, zorder=3)
-    _pc7.set_array(np.array(_hi_vals7, dtype=float))
-    ax7.add_collection(_pc7)
+        _pc7 = _PatchCollection7(_hi_patches7, cmap=_cmap7, norm=_norm7,
+                                 edgecolor="white", linewidth=0.5, zorder=3)
+        _pc7.set_array(np.array(_hi_vals7, dtype=float))
+        ax7.add_collection(_pc7)
 
-    # per-state labels: code above, CDI below, at the largest-ring centroid
-    for _nm, _cx, _cy in _centroids7:
-        _cdi = _cdi_by_name[_nm]
-        _txtcol = "white" if _norm7(_cdi) < 0.45 else "#14532d"   # readable on dark/light green
-        ax7.annotate(
-            f"{_ab_by_name[_nm]}\n{_cdi:+.3f}",
-            xy=(_cx, _cy), ha="center", va="center", zorder=6,
-            fontsize=8.5, fontweight="bold", color=_txtcol, linespacing=1.05)
+        # per-state labels: code above, CDI below, at the largest-ring centroid
+        for _nm, _cx, _cy in _centroids7:
+            _cdi = _cdi_by_name[_nm]
+            _txtcol = "white" if _norm7(_cdi) < 0.45 else "#14532d"   # readable on dark/light green
+            ax7.annotate(
+                f"{_ab_by_name[_nm]}\n{_cdi:+.3f}",
+                xy=(_cx, _cy), ha="center", va="center", zorder=6,
+                fontsize=8.5, fontweight="bold", color=_txtcol, linespacing=1.05)
 
-    ax7.autoscale_view(); ax7.set_aspect("equal"); ax7.axis("off")
+        ax7.autoscale_view(); ax7.set_aspect("equal"); ax7.axis("off")
 
-    _cb7 = fig7.colorbar(_pc7, ax=ax7, orientation="vertical", fraction=0.026,
-                         pad=0.01, shrink=0.66)
-    _cb7.set_label("Pooled low-income CDI  (− = coverage grew)", fontsize=9)
-    _cb7.ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:+.3f}"))
-    _cb7.ax.invert_yaxis()   # darkest (most negative) at the top
+        _cb7 = fig7.colorbar(_pc7, ax=ax7, orientation="vertical", fraction=0.026,
+                             pad=0.01, shrink=0.66)
+        _cb7.set_label("Pooled low-income CDI  (− = coverage grew)", fontsize=9)
+        _cb7.ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:+.3f}"))
+        _cb7.ax.invert_yaxis()   # darkest (most negative) at the top
 
-    ax7.set_title(
-        "Where low-income NFIP coverage grew fastest\n"
+        ax7.set_title(
+            "Where low-income NFIP coverage grew fastest\n"
         "ten states with the most negative pooled low-income CDI  ·  "
         f"darker green = faster growth  ·  range {_vmin7:+.3f} (NM) to {_vmax7:+.3f} (MO)",
-        fontsize=11.5, pad=10)
-    ax7.text(0.5, -0.02,
-             "Grey = not in the top-10.  CDI < 0 means mean $-coverage-per-policy rose Y0→Y1 for "
+            fontsize=11.5, pad=10)
+        ax7.text(0.5, -0.02,
+                 "Grey = not in the top-10.  CDI < 0 means mean $-coverage-per-policy rose Y0→Y1 for "
              "low-income (bottom county income-tercile) tracts.",
-             transform=ax7.transAxes, ha="center", va="top", fontsize=8, color="#555555")
-    fig7.text(0.5, 0.02,
-              "Source: pooled low-income Coverage Decline Index (CDI) by state, "
+                 transform=ax7.transAxes, ha="center", va="top", fontsize=8, color="#555555")
+        fig7.text(0.5, 0.02,
+                  "Source: pooled low-income Coverage Decline Index (CDI) by state, "
               "src/08_CER_CDI_DII_Indicators.py (FEMA FIMA NFIP Redacted Policies v2, single-family analysis sample).  "
               "State boundaries: PublicaMundi MappingAPI.",
-              ha="center", va="bottom", fontsize=6.8, color="#8a8f96")
+                  ha="center", va="bottom", fontsize=6.8, color="#8a8f96")
 
-    fig7.tight_layout()
-    _p7 = os.path.join(FIG_DIR, "sq2I_fig7_lowincome_cdi_top10_states_map.png")
-    fig7.savefig(_p7, dpi=170, bbox_inches="tight")
-    plt.close(fig7)
-    print(f"Saved: {_p7}")
-except Exception as _e7:  # offline / no cache -> skip this one figure, keep the rest
-    print(f"Skipped Figure 7 (low-income CDI top-10 states map): {type(_e7).__name__}: {_e7}")
+        fig7.tight_layout()
+        _p7 = os.path.join(FIG_DIR, "sq2I_fig7_lowincome_cdi_top10_states_map.png")
+        fig7.savefig(_p7, dpi=170, bbox_inches="tight")
+        plt.close(fig7)
+        print(f"Saved: {_p7}")
+    except Exception as _e7:  # offline / no cache -> skip this one figure, keep the rest
+        print(f"Skipped Figure 7 (low-income CDI top-10 states map): {type(_e7).__name__}: {_e7}")
 
 
-# %%
-# =============================================================
-# FIGURE 8: building vs. contents coverage direction — 3x3 concordance
-#           matrix (annotated heatmap with marginal bars)
-# =============================================================
-# The faithful, un-aggregated cross-tabulation behind the low-income CDI story
-# (low_income_cdi_focus() in 10_SQ2_indicators.py -> dyn_lowinc_cdi_summary_national.csv).
-# For each of the 14,690 low-income tracts we classify BOTH margins of coverage-
-# per-policy change Y0->Y1 as grew / flat / thinned (sign convention everywhere:
-# CDI < 0 = grew, |CDI| <= eps = flat, CDI > 0 = thinned) and count the joint cells.
-# Building on rows, contents on columns, BOTH axes ordered grew->flat->thinned, so the
-# main diagonal reads "both margins move the same way (concordant)". Colour = share of
-# all tracts (linear, faithful -- nothing rescaled); every cell is labelled with its raw
-# count AND %, so the small flat cells never disappear. Marginal bars carry the row/column
-# totals. The asymmetry the diagonal hides -- building grew while contents thinned (top-
-# right) vs the reverse (bottom-left) -- is exactly the kind of thinking error a bare
-# summary invites, so we make all nine cells and both margins simultaneously visible.
-try:
-    _cm = pd.read_csv(
-        os.path.join(_IND_PROC, "dyn_lowinc_cdi_summary_national.csv"), nrows=1
-    ).iloc[0]
-    _DIRS_CM = ["grew", "flat", "thinned"]
-    _n_cm = int(_cm["bc_n_tracts"])
-    if _n_cm <= 0:
-        raise ValueError("bc_n_tracts is zero -- no concordance table to plot")
+    # %%
+    # =============================================================
+    # FIGURE 8: building vs. contents coverage direction — 3x3 concordance
+    #           matrix (annotated heatmap with marginal bars)
+    # =============================================================
+    # The faithful, un-aggregated cross-tabulation behind the low-income CDI story
+    # (low_income_cdi_focus() in 10_SQ2_indicators.py -> dyn_lowinc_cdi_summary_national.csv).
+    # For each of the 14,690 low-income tracts we classify BOTH margins of coverage-
+    # per-policy change Y0->Y1 as grew / flat / thinned (sign convention everywhere:
+    # CDI < 0 = grew, |CDI| <= eps = flat, CDI > 0 = thinned) and count the joint cells.
+    # Building on rows, contents on columns, BOTH axes ordered grew->flat->thinned, so the
+    # main diagonal reads "both margins move the same way (concordant)". Colour = share of
+    # all tracts (linear, faithful -- nothing rescaled); every cell is labelled with its raw
+    # count AND %, so the small flat cells never disappear. Marginal bars carry the row/column
+    # totals. The asymmetry the diagonal hides -- building grew while contents thinned (top-
+    # right) vs the reverse (bottom-left) -- is exactly the kind of thinking error a bare
+    # summary invites, so we make all nine cells and both margins simultaneously visible.
+    try:
+        _cm = pd.read_csv(
+            os.path.join(_IND_PROC, "dyn_lowinc_cdi_summary_national.csv"), nrows=1
+        ).iloc[0]
+        _DIRS_CM = ["grew", "flat", "thinned"]
+        _n_cm = int(_cm["bc_n_tracts"])
+        if _n_cm <= 0:
+            raise ValueError("bc_n_tracts is zero -- no concordance table to plot")
 
-    # M[i, j] = # tracts with building=_DIRS[i] AND contents=_DIRS[j]
-    _M = np.array(
-        [[int(_cm[f"bc_bldg_{_b}_cont_{_c}"]) for _c in _DIRS_CM] for _b in _DIRS_CM],
-        dtype=float,
-    )
-    _row_marg = np.array([int(_cm[f"bc_bldg_{_b}"]) for _b in _DIRS_CM], dtype=float)  # building
-    _col_marg = np.array([int(_cm[f"bc_cont_{_c}"]) for _c in _DIRS_CM], dtype=float)  # contents
-    _share = _M / _n_cm
-    _vmax_cm = float(_share.max())
+        # M[i, j] = # tracts with building=_DIRS[i] AND contents=_DIRS[j]
+        _M = np.array(
+            [[int(_cm[f"bc_bldg_{_b}_cont_{_c}"]) for _c in _DIRS_CM] for _b in _DIRS_CM],
+            dtype=float,
+        )
+        _row_marg = np.array([int(_cm[f"bc_bldg_{_b}"]) for _b in _DIRS_CM], dtype=float)  # building
+        _col_marg = np.array([int(_cm[f"bc_cont_{_c}"]) for _c in _DIRS_CM], dtype=float)  # contents
+        _share = _M / _n_cm
+        _vmax_cm = float(_share.max())
 
-    _concord = float(np.trace(_M))                 # diagonal: both margins move together
-    _concord_sh = _concord / _n_cm
-    _bg_ct = int(_M[0, 2])                         # building grew, contents thinned
-    _bt_cg = int(_M[2, 0])                         # building thinned, contents grew
+        _concord = float(np.trace(_M))                 # diagonal: both margins move together
+        _concord_sh = _concord / _n_cm
+        _bg_ct = int(_M[0, 2])                         # building grew, contents thinned
+        _bt_cg = int(_M[2, 0])                         # building thinned, contents grew
 
-    _C_DIAG = "#333333"    # diagonal (concordant) cell outline
-    _C_BAR  = "#8a97a3"    # marginal bars
-    _cmap_cm = plt.get_cmap("GnBu")
-    _norm_cm = mcolors.Normalize(vmin=0.0, vmax=_vmax_cm)
+        _C_DIAG = "#333333"    # diagonal (concordant) cell outline
+        _C_BAR  = "#8a97a3"    # marginal bars
+        _cmap_cm = plt.get_cmap("GnBu")
+        _norm_cm = mcolors.Normalize(vmin=0.0, vmax=_vmax_cm)
 
-    fig_cm = plt.figure(figsize=(8.4, 7.6))
-    _gs_cm = fig_cm.add_gridspec(
-        2, 2, width_ratios=[6.0, 1.25], height_ratios=[1.25, 6.0],
-        wspace=0.05, hspace=0.05,
-    )
-    ax_heat  = fig_cm.add_subplot(_gs_cm[1, 0])
-    ax_top   = fig_cm.add_subplot(_gs_cm[0, 0], sharex=ax_heat)   # contents column margins
-    ax_right = fig_cm.add_subplot(_gs_cm[1, 1], sharey=ax_heat)   # building row margins
-    ax_corn  = fig_cm.add_subplot(_gs_cm[0, 1])
-    ax_corn.axis("off")
+        fig_cm = plt.figure(figsize=(8.4, 7.6))
+        _gs_cm = fig_cm.add_gridspec(
+            2, 2, width_ratios=[6.0, 1.25], height_ratios=[1.25, 6.0],
+            wspace=0.05, hspace=0.05,
+        )
+        ax_heat  = fig_cm.add_subplot(_gs_cm[1, 0])
+        ax_top   = fig_cm.add_subplot(_gs_cm[0, 0], sharex=ax_heat)   # contents column margins
+        ax_right = fig_cm.add_subplot(_gs_cm[1, 1], sharey=ax_heat)   # building row margins
+        ax_corn  = fig_cm.add_subplot(_gs_cm[0, 1])
+        ax_corn.axis("off")
 
-    # ---- central heatmap (origin upper: row 0 = grew at the top) ----
-    im_cm = ax_heat.imshow(_share, cmap=_cmap_cm, norm=_norm_cm, aspect="auto")
-    ax_heat.set_xticks(range(3)); ax_heat.set_xticklabels(_DIRS_CM, fontsize=10)
-    ax_heat.set_yticks(range(3)); ax_heat.set_yticklabels(_DIRS_CM, fontsize=10)
-    ax_heat.set_xlabel("Contents coverage-per-policy, Y0→Y1", fontsize=9.5)
-    ax_heat.set_ylabel("Building coverage-per-policy, Y0→Y1", fontsize=9.5)
-    ax_heat.tick_params(length=0)
-    for _sp in ax_heat.spines.values():
-        _sp.set_visible(False)
+        # ---- central heatmap (origin upper: row 0 = grew at the top) ----
+        im_cm = ax_heat.imshow(_share, cmap=_cmap_cm, norm=_norm_cm, aspect="auto")
+        ax_heat.set_xticks(range(3)); ax_heat.set_xticklabels(_DIRS_CM, fontsize=10)
+        ax_heat.set_yticks(range(3)); ax_heat.set_yticklabels(_DIRS_CM, fontsize=10)
+        ax_heat.set_xlabel("Contents coverage-per-policy, Y0→Y1", fontsize=9.5)
+        ax_heat.set_ylabel("Building coverage-per-policy, Y0→Y1", fontsize=9.5)
+        ax_heat.tick_params(length=0)
+        for _sp in ax_heat.spines.values():
+            _sp.set_visible(False)
 
-    # count + % in every cell; text colour flips on dark cells so labels stay legible
-    for _i in range(3):
+        # count + % in every cell; text colour flips on dark cells so labels stay legible
+        for _i in range(3):
+            for _j in range(3):
+                _cnt = int(_M[_i, _j]); _sh = _share[_i, _j]
+                _txt_col = "white" if _sh > 0.55 * _vmax_cm else "#1a1f24"
+                ax_heat.text(_j, _i, f"{_cnt:,}\n{_sh:.1%}", ha="center", va="center",
+                             fontsize=11, color=_txt_col,
+                             fontweight="bold" if _i == _j else "normal", zorder=4)
+        # outline the diagonal: "these tracts' margins move together"
+        for _d in range(3):
+            ax_heat.add_patch(mpatches.Rectangle(
+                (_d - 0.5, _d - 0.5), 1, 1, fill=False,
+                edgecolor=_C_DIAG, lw=2.2, zorder=5))
+
+        # ---- top marginal bars: contents totals (aligned to heatmap columns) ----
+        ax_top.bar(range(3), _col_marg, width=0.72, color=_C_BAR, zorder=3)
+        ax_top.set_ylim(0, _col_marg.max() * 1.28)
         for _j in range(3):
-            _cnt = int(_M[_i, _j]); _sh = _share[_i, _j]
-            _txt_col = "white" if _sh > 0.55 * _vmax_cm else "#1a1f24"
-            ax_heat.text(_j, _i, f"{_cnt:,}\n{_sh:.1%}", ha="center", va="center",
-                         fontsize=11, color=_txt_col,
-                         fontweight="bold" if _i == _j else "normal", zorder=4)
-    # outline the diagonal: "these tracts' margins move together"
-    for _d in range(3):
-        ax_heat.add_patch(mpatches.Rectangle(
-            (_d - 0.5, _d - 0.5), 1, 1, fill=False,
-            edgecolor=_C_DIAG, lw=2.2, zorder=5))
+            ax_top.text(_j, _col_marg[_j], f"{int(_col_marg[_j]):,}\n{_col_marg[_j]/_n_cm:.0%}",
+                        ha="center", va="bottom", fontsize=8, color="#4a545d")
+        ax_top.tick_params(labelbottom=False, length=0)
+        ax_top.set_yticks([])
+        for _sp in ax_top.spines.values():
+            _sp.set_visible(False)
 
-    # ---- top marginal bars: contents totals (aligned to heatmap columns) ----
-    ax_top.bar(range(3), _col_marg, width=0.72, color=_C_BAR, zorder=3)
-    ax_top.set_ylim(0, _col_marg.max() * 1.28)
-    for _j in range(3):
-        ax_top.text(_j, _col_marg[_j], f"{int(_col_marg[_j]):,}\n{_col_marg[_j]/_n_cm:.0%}",
-                    ha="center", va="bottom", fontsize=8, color="#4a545d")
-    ax_top.tick_params(labelbottom=False, length=0)
-    ax_top.set_yticks([])
-    for _sp in ax_top.spines.values():
-        _sp.set_visible(False)
+        # ---- right marginal bars: building totals (aligned to heatmap rows) ----
+        ax_right.barh(range(3), _row_marg, height=0.72, color=_C_BAR, zorder=3)
+        ax_right.set_xlim(0, _row_marg.max() * 1.34)
+        for _i in range(3):
+            ax_right.text(_row_marg[_i], _i, f"  {int(_row_marg[_i]):,} ({_row_marg[_i]/_n_cm:.0%})",
+                          ha="left", va="center", fontsize=8, color="#4a545d")
+        ax_right.tick_params(labelleft=False, length=0)
+        ax_right.set_xticks([])
+        for _sp in ax_right.spines.values():
+            _sp.set_visible(False)
 
-    # ---- right marginal bars: building totals (aligned to heatmap rows) ----
-    ax_right.barh(range(3), _row_marg, height=0.72, color=_C_BAR, zorder=3)
-    ax_right.set_xlim(0, _row_marg.max() * 1.34)
-    for _i in range(3):
-        ax_right.text(_row_marg[_i], _i, f"  {int(_row_marg[_i]):,} ({_row_marg[_i]/_n_cm:.0%})",
-                      ha="left", va="center", fontsize=8, color="#4a545d")
-    ax_right.tick_params(labelleft=False, length=0)
-    ax_right.set_xticks([])
-    for _sp in ax_right.spines.values():
-        _sp.set_visible(False)
+        # ---- corner: compact colourbar + the diagonal legend ----
+        _cax = ax_corn.inset_axes([0.10, 0.30, 0.80, 0.16])
+        _cbar = fig_cm.colorbar(im_cm, cax=_cax, orientation="horizontal")
+        _cbar.set_label("share of all tracts", fontsize=7.5)
+        _cbar.ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0%}"))
+        _cbar.ax.tick_params(labelsize=7, length=2)
+        ax_corn.plot([], [])  # keep the axis alive for the inset
+        ax_corn.text(0.5, 0.86, "■ diagonal = margins move together", ha="center", va="top",
+                     fontsize=7.5, color=_C_DIAG, transform=ax_corn.transAxes, fontweight="bold")
 
-    # ---- corner: compact colourbar + the diagonal legend ----
-    _cax = ax_corn.inset_axes([0.10, 0.30, 0.80, 0.16])
-    _cbar = fig_cm.colorbar(im_cm, cax=_cax, orientation="horizontal")
-    _cbar.set_label("share of all tracts", fontsize=7.5)
-    _cbar.ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0%}"))
-    _cbar.ax.tick_params(labelsize=7, length=2)
-    ax_corn.plot([], [])  # keep the axis alive for the inset
-    ax_corn.text(0.5, 0.86, "■ diagonal = margins move together", ha="center", va="top",
-                 fontsize=7.5, color=_C_DIAG, transform=ax_corn.transAxes, fontweight="bold")
-
-    fig_cm.suptitle(
-        "Building vs. contents coverage-per-policy: joint direction across "
+        fig_cm.suptitle(
+            "Building vs. contents coverage-per-policy: joint direction across "
         f"{_n_cm:,} low-income tracts",
-        fontsize=12, y=0.985,
-    )
-    fig_cm.text(
-        0.5, 0.928,
-        f"Diagonal (concordant) = {int(_concord):,} tracts ({_concord_sh:.0%}) move the same way  ·  "
+            fontsize=12, y=0.985,
+        )
+        fig_cm.text(
+            0.5, 0.928,
+            f"Diagonal (concordant) = {int(_concord):,} tracts ({_concord_sh:.0%}) move the same way  ·  "
         f"off-diagonal = the two margins diverge",
-        ha="center", va="top", fontsize=9, color="#4a545d",
-    )
-    # spell out the asymmetry the marginals alone would hide
-    fig_cm.text(
-        0.5, 0.045,
-        f"Asymmetry: building GREW while contents THINNED in {_bg_ct:,} tracts, but the reverse "
+            ha="center", va="top", fontsize=9, color="#4a545d",
+        )
+        # spell out the asymmetry the marginals alone would hide
+        fig_cm.text(
+            0.5, 0.045,
+            f"Asymmetry: building GREW while contents THINNED in {_bg_ct:,} tracts, but the reverse "
         f"(building thinned, contents grew) in only {_bt_cg:,}.\n"
         "Source: dyn_lowinc_cdi_summary_national.csv (10_SQ2_indicators.py, low-income tercile, "
         "CDI sign: <0 grew, |·|≤eps flat, >0 thinned).",
-        ha="center", va="top", fontsize=7.2, color="#8a8f96",
-    )
+            ha="center", va="top", fontsize=7.2, color="#8a8f96",
+        )
 
-    fig_cm.subplots_adjust(left=0.11, right=0.97, top=0.90, bottom=0.11)
-    _p8 = os.path.join(FIG_DIR, "sq2I_fig8_bldg_contents_concordance_matrix.png")
-    fig_cm.savefig(_p8, dpi=170, bbox_inches="tight")
-    plt.close(fig_cm)
-    print(f"Saved: {_p8}")
-except Exception as _e8:
-    print(f"Skipped Figure 8 (building-vs-contents concordance matrix): {type(_e8).__name__}: {_e8}")
-
-
-# %%
-#############################################################
-# FIGURES SQ2 THRESHOLD  (sq2t_*)
-#############################################################
-# The Hansen (2000) burden-threshold half of SQ2 — the H3 question — moved here
-# from the former "SECTION 5" on 2026-07-29 so that the whole of SQ2 lives in one
-# place: the sq2I_* indicator figures above answer "how much coverage eroded",
-# the sq2t_* figures below answer "does the erosion break at an affordability
-# threshold". Prefix: I = indicators, t = threshold.
-#
-# EVERY figure below reads 10_SQ2_threshold.py --mode final outputs and NOTHING
-# else. The three figures that used to sit in SECTION 5 read threshold_estimates.csv,
-# threshold_regime_panel.parquet and threshold_hbs.csv — files the H3 rewrite of
-# 10_SQ2_threshold.py stopped producing, so they had been silently skipping every
-# run. They are re-sourced here against the files the pipeline actually writes.
-#
-# ONE CONVENTION, used by all five: FIAR on the x-axis in PERCENT of household
-# income, outcomes on the y-axis in PERCENTAGE POINTS. Slopes are unaffected by
-# that rescaling (both axes are multiplied by 100), so a β printed here is
-# outcome-pp per FIAR-pp; the summary's *_per_0p1pp_fiar columns give the same
-# number per 0.1pp of FIAR and are used wherever a slope is annotated.
-
-# _SQ2T_PROC still points at data/processed: the regime PANELS and LR profiles
-# read below are intermediates and stay there. The three summary TABLES are
-# canonical results and moved to output/tables/sq2/ under the D-RULE
-# (2026-08-02), so they are resolved from _SQ2T_RESULTS instead.
-_SQ2T_PROC = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
-_SQ2T_RESULTS = os.path.join(BASE_DIR, "output", "tables", "sq2")
-_SQ2T_OUTCOMES = ["CER", "CDI", "DII"]
-_SQ2T_SUMMARY_PATH = os.path.join(_SQ2T_RESULTS, "threshold_h3_summary.csv")
-_SQ2T_ROBUST_PATH  = os.path.join(_SQ2T_RESULTS, "threshold_h3_robustness.csv")
-_SQ2T_HBS_PATH     = os.path.join(_SQ2T_RESULTS, "threshold_h3_hbs.csv")
-
-# One colour per coverage-erosion margin, used identically in every sq2t figure so
-# a reader tracks CER across figures by colour alone.
-_SQ2T_COLOUR = {"CER": "#1f4e79", "CDI": "#c0392b", "DII": "#2E7D32"}
-_SQ2T_MARGIN = {
-    "CER": "extensive margin — policies lost",
-    "CDI": "intensive margin — coverage per policy",
-    "DII": "intensive margin — deductible per policy",
-}
-# Income terciles: the same three colours the sq2I_ tercile figures use.
-_SQ2T_TERCILE_COLOUR = {"low": "#C62828", "medium": "#EF9A4D", "high": "#2E7D32"}
-_SQ2T_TERCILE_LABEL  = {"low": "Low income", "medium": "Mid income", "high": "High income"}
-
-_SQ2T_RERUN = ("run `python src/10_SQ2_threshold.py --mode final` first")
+        fig_cm.subplots_adjust(left=0.11, right=0.97, top=0.90, bottom=0.11)
+        _p8 = os.path.join(FIG_DIR, "sq2I_fig8_bldg_contents_concordance_matrix.png")
+        fig_cm.savefig(_p8, dpi=170, bbox_inches="tight")
+        plt.close(fig_cm)
+        print(f"Saved: {_p8}")
+    except Exception as _e8:
+        print(f"Skipped Figure 8 (building-vs-contents concordance matrix): {type(_e8).__name__}: {_e8}")
 
 
-def _sq2t_read(path: str, figure: str, hint: str = _SQ2T_RERUN):
-    """Read a threshold artefact, or return None after saying which figure was
+    # %%
+    #############################################################
+    # FIGURES SQ2 THRESHOLD  (sq2t_*)
+    #############################################################
+    # The Hansen (2000) burden-threshold half of SQ2 — the H3 question — moved here
+    # from the former "SECTION 5" on 2026-07-29 so that the whole of SQ2 lives in one
+    # place: the sq2I_* indicator figures above answer "how much coverage eroded",
+    # the sq2t_* figures below answer "does the erosion break at an affordability
+    # threshold". Prefix: I = indicators, t = threshold.
+    #
+    # EVERY figure below reads 10_SQ2_threshold.py --mode final outputs and NOTHING
+    # else. The three figures that used to sit in SECTION 5 read threshold_estimates.csv,
+    # threshold_regime_panel.parquet and threshold_hbs.csv — files the H3 rewrite of
+    # 10_SQ2_threshold.py stopped producing, so they had been silently skipping every
+    # run. They are re-sourced here against the files the pipeline actually writes.
+    #
+    # ONE CONVENTION, used by all five: FIAR on the x-axis in PERCENT of household
+    # income, outcomes on the y-axis in PERCENTAGE POINTS. Slopes are unaffected by
+    # that rescaling (both axes are multiplied by 100), so a β printed here is
+    # outcome-pp per FIAR-pp; the summary's *_per_0p1pp_fiar columns give the same
+    # number per 0.1pp of FIAR and are used wherever a slope is annotated.
+
+    # _SQ2T_PROC still points at data/processed: the regime PANELS and LR profiles
+    # read below are intermediates and stay there. The three summary TABLES are
+    # canonical results and moved to output/tables/sq2/ under the D-RULE
+    # (2026-08-02), so they are resolved from _SQ2T_RESULTS instead.
+    _SQ2T_PROC = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+    _SQ2T_RESULTS = os.path.join(BASE_DIR, "output", "tables", "sq2")
+    _SQ2T_OUTCOMES = ["CER", "CDI", "DII"]
+    _SQ2T_SUMMARY_PATH = os.path.join(_SQ2T_RESULTS, "threshold_h3_summary.csv")
+    _SQ2T_ROBUST_PATH  = os.path.join(_SQ2T_RESULTS, "threshold_h3_robustness.csv")
+    _SQ2T_HBS_PATH     = os.path.join(_SQ2T_RESULTS, "threshold_h3_hbs.csv")
+
+    # One colour per coverage-erosion margin, used identically in every sq2t figure so
+    # a reader tracks CER across figures by colour alone.
+    _SQ2T_COLOUR = {"CER": "#1f4e79", "CDI": "#c0392b", "DII": "#2E7D32"}
+    _SQ2T_MARGIN = {
+        "CER": "extensive margin — policies lost",
+        "CDI": "intensive margin — coverage per policy",
+        "DII": "intensive margin — deductible per policy",
+    }
+    # Income terciles: the same three colours the sq2I_ tercile figures use.
+    _SQ2T_TERCILE_COLOUR = {"low": "#C62828", "medium": "#EF9A4D", "high": "#2E7D32"}
+    _SQ2T_TERCILE_LABEL  = {"low": "Low income", "medium": "Mid income", "high": "High income"}
+
+    _SQ2T_RERUN = ("run `python src/10_SQ2_threshold.py --mode final` first")
+
+
+    def _sq2t_read(path: str, figure: str, hint: str = _SQ2T_RERUN):
+        """Read a threshold artefact, or return None after saying which figure was
     skipped and what to run. A missing analysis output must never look like an
     empty result."""
-    if not os.path.exists(path):
-        print(f"  Skipped {figure}: missing {os.path.basename(path)} — {hint}.")
-        return None
-    return pd.read_parquet(path) if path.endswith(".parquet") else pd.read_csv(path)
+        if not os.path.exists(path):
+            print(f"  Skipped {figure}: missing {os.path.basename(path)} — {hint}.")
+            return None
+        return pd.read_parquet(path) if path.endswith(".parquet") else pd.read_csv(path)
 
 
-def _sq2t_summary_row(summary: pd.DataFrame, outcome: str):
-    """The one summary row for *outcome*, or None when it did not estimate."""
-    sel = summary[summary["outcome"] == outcome]
-    if sel.empty:
-        return None
-    row = sel.iloc[0]
-    if "estimation_ok" in sel.columns and not bool(row["estimation_ok"]):
-        return None
-    return row
+    def _sq2t_summary_row(summary: pd.DataFrame, outcome: str):
+        """The one summary row for *outcome*, or None when it did not estimate."""
+        sel = summary[summary["outcome"] == outcome]
+        if sel.empty:
+            return None
+        row = sel.iloc[0]
+        if "estimation_ok" in sel.columns and not bool(row["estimation_ok"]):
+            return None
+        return row
 
 
-def _sq2t_regime_lines(panel: pd.DataFrame):
-    """The two fitted regime lines of one H3 panel, as functions of FIAR-in-percent
+    def _sq2t_regime_lines(panel: pd.DataFrame):
+        """The two fitted regime lines of one H3 panel, as functions of FIAR-in-percent
     returning outcome-in-percentage-points.
 
     Both lines are anchored at the SAME policy-weighted mean control contribution
@@ -3366,2382 +3425,2382 @@ def _sq2t_regime_lines(panel: pd.DataFrame):
     model's level jump and not a difference in the controls the two regimes happen
     to average over.
     """
-    fiar = panel["fiar"].to_numpy(dtype=float)
-    wt = panel["weight"].to_numpy(dtype=float)
-    fitted = panel["fitted"].to_numpy(dtype=float)
-    a1, a2 = float(panel["alpha_below"].iloc[0]), float(panel["alpha_above"].iloc[0])
-    b1, b2 = float(panel["beta_below"].iloc[0]),  float(panel["beta_above"].iloc[0])
-    below = panel["regime_below"].to_numpy(dtype=bool)
-    xg = np.where(below, fitted - (a1 + b1 * fiar), fitted - (a2 + b2 * fiar))
-    offset = float(np.average(xg, weights=wt))
-    # x arrives in PERCENT, coefficients are in ratio units -> /100 on the way in,
-    # *100 on the way out.
-    return (lambda x_pct: (a1 + offset + b1 * (x_pct / 100.0)) * 100.0,
-            lambda x_pct: (a2 + offset + b2 * (x_pct / 100.0)) * 100.0,
-            (a1, a2, b1, b2))
+        fiar = panel["fiar"].to_numpy(dtype=float)
+        wt = panel["weight"].to_numpy(dtype=float)
+        fitted = panel["fitted"].to_numpy(dtype=float)
+        a1, a2 = float(panel["alpha_below"].iloc[0]), float(panel["alpha_above"].iloc[0])
+        b1, b2 = float(panel["beta_below"].iloc[0]),  float(panel["beta_above"].iloc[0])
+        below = panel["regime_below"].to_numpy(dtype=bool)
+        xg = np.where(below, fitted - (a1 + b1 * fiar), fitted - (a2 + b2 * fiar))
+        offset = float(np.average(xg, weights=wt))
+        # x arrives in PERCENT, coefficients are in ratio units -> /100 on the way in,
+        # *100 on the way out.
+        return (lambda x_pct: (a1 + offset + b1 * (x_pct / 100.0)) * 100.0,
+                lambda x_pct: (a2 + offset + b2 * (x_pct / 100.0)) * 100.0,
+                (a1, a2, b1, b2))
 
 
-def _sq2t_binned(panel: pd.DataFrame, n_bins: int = 30, trim=(1.0, 99.0)):
-    """Policy-weighted mean outcome (pp) per equal-count FIAR bin (%), display-
+    def _sq2t_binned(panel: pd.DataFrame, n_bins: int = 30, trim=(1.0, 99.0)):
+        """Policy-weighted mean outcome (pp) per equal-count FIAR bin (%), display-
     trimmed to *trim* percentiles. Returns (x, y, weight-per-bin, lo, hi)."""
-    fiar = panel["fiar"].to_numpy(dtype=float) * 100.0
-    val = panel["outcome_value"].to_numpy(dtype=float) * 100.0
-    wt = panel["weight"].to_numpy(dtype=float)
-    lo, hi = np.percentile(fiar, list(trim))
-    disp = (fiar >= lo) & (fiar <= hi)
-    edges = np.unique(np.quantile(fiar[disp], np.linspace(0.0, 1.0, n_bins + 1)))
-    idx = np.clip(np.digitize(fiar, edges) - 1, 0, max(len(edges) - 2, 0))
-    bx, by, bw = [], [], []
-    for b in range(len(edges) - 1):
-        m = disp & (idx == b)
-        if int(m.sum()) < 5 or wt[m].sum() <= 0:
-            continue
-        bx.append(float(np.average(fiar[m], weights=wt[m])))
-        by.append(float(np.average(val[m], weights=wt[m])))
-        bw.append(float(wt[m].sum()))
-    return np.array(bx), np.array(by), np.array(bw), float(lo), float(hi)
+        fiar = panel["fiar"].to_numpy(dtype=float) * 100.0
+        val = panel["outcome_value"].to_numpy(dtype=float) * 100.0
+        wt = panel["weight"].to_numpy(dtype=float)
+        lo, hi = np.percentile(fiar, list(trim))
+        disp = (fiar >= lo) & (fiar <= hi)
+        edges = np.unique(np.quantile(fiar[disp], np.linspace(0.0, 1.0, n_bins + 1)))
+        idx = np.clip(np.digitize(fiar, edges) - 1, 0, max(len(edges) - 2, 0))
+        bx, by, bw = [], [], []
+        for b in range(len(edges) - 1):
+            m = disp & (idx == b)
+            if int(m.sum()) < 5 or wt[m].sum() <= 0:
+                continue
+            bx.append(float(np.average(fiar[m], weights=wt[m])))
+            by.append(float(np.average(val[m], weights=wt[m])))
+            bw.append(float(wt[m].sum()))
+        return np.array(bx), np.array(by), np.array(bw), float(lo), float(hi)
 
 
-def _sq2t_weighted_ecdf(values: np.ndarray, weights: np.ndarray):
-    """Weighted ECDF of *values*: returns (sorted values, cumulative weight share)."""
-    ok = np.isfinite(values) & np.isfinite(weights) & (weights > 0)
-    v, w = values[ok], weights[ok]
-    if v.size == 0:
-        return np.array([]), np.array([])
-    order = np.argsort(v)
-    v, w = v[order], w[order]
-    return v, np.cumsum(w) / w.sum()
+    def _sq2t_weighted_ecdf(values: np.ndarray, weights: np.ndarray):
+        """Weighted ECDF of *values*: returns (sorted values, cumulative weight share)."""
+        ok = np.isfinite(values) & np.isfinite(weights) & (weights > 0)
+        v, w = values[ok], weights[ok]
+        if v.size == 0:
+            return np.array([]), np.array([])
+        order = np.argsort(v)
+        v, w = v[order], w[order]
+        return v, np.cumsum(w) / w.sum()
 
 
-# %%
-# =============================================================
-# sq2t FIGURE 1: Hansen LR profile of the CER threshold, across the
-#                three coverage-erosion indicator scopes
-# =============================================================
-# HOW SHARPLY is the burden threshold identified? The summary table gives one
-# interval per outcome and no sense of the shape behind it. This plots Hansen
-# (2000)'s concentrated objective itself: the heteroskedasticity-robust
-# LR*_n(γ) = (SSE(γ) − SSE(τ̂)) / η̂², over the SAME trimmed grid the argmin was
-# taken on, for each of the three indicator scopes (CER extensive, CDI and DII
-# intensive). A deep, narrow well = a sharply located threshold; a flat trough =
-# a τ̂ the data barely prefer over its neighbours.
-#
-# TWO INTERVALS, DELIBERATELY BOTH SHOWN. The shaded band is Hansen's own LR
-# region {γ : LR*_n(γ) ≤ 7.35} (Table I, 95%), which assumes INDEPENDENT
-# observations. This project's primary interval is the county-block bootstrap,
-# drawn as the bar underneath, because NFIP take-up is correlated within a
-# county. Where the bootstrap bar is the wider of the two, that width IS the
-# result — the LR band is not a second opinion to choose between, it is the same
-# curve read under an assumption the data do not satisfy.
-_sq2t_lr = {o: _sq2t_read(os.path.join(_SQ2T_PROC, f"threshold_h3_lr_profile_{o}.parquet"),
-                          "sq2t Figure 1 (Hansen LR profile)")
-            for o in _SQ2T_OUTCOMES}
-_sq2t_lr = {o: d for o, d in _sq2t_lr.items() if d is not None and len(d)}
+    # %%
+    # =============================================================
+    # sq2t FIGURE 1: Hansen LR profile of the CER threshold, across the
+    #                three coverage-erosion indicator scopes
+    # =============================================================
+    # HOW SHARPLY is the burden threshold identified? The summary table gives one
+    # interval per outcome and no sense of the shape behind it. This plots Hansen
+    # (2000)'s concentrated objective itself: the heteroskedasticity-robust
+    # LR*_n(γ) = (SSE(γ) − SSE(τ̂)) / η̂², over the SAME trimmed grid the argmin was
+    # taken on, for each of the three indicator scopes (CER extensive, CDI and DII
+    # intensive). A deep, narrow well = a sharply located threshold; a flat trough =
+    # a τ̂ the data barely prefer over its neighbours.
+    #
+    # TWO INTERVALS, DELIBERATELY BOTH SHOWN. The shaded band is Hansen's own LR
+    # region {γ : LR*_n(γ) ≤ 7.35} (Table I, 95%), which assumes INDEPENDENT
+    # observations. This project's primary interval is the county-block bootstrap,
+    # drawn as the bar underneath, because NFIP take-up is correlated within a
+    # county. Where the bootstrap bar is the wider of the two, that width IS the
+    # result — the LR band is not a second opinion to choose between, it is the same
+    # curve read under an assumption the data do not satisfy.
+    _sq2t_lr = {o: _sq2t_read(os.path.join(_SQ2T_PROC, f"threshold_h3_lr_profile_{o}.parquet"),
+                              "sq2t Figure 1 (Hansen LR profile)")
+                for o in _SQ2T_OUTCOMES}
+    _sq2t_lr = {o: d for o, d in _sq2t_lr.items() if d is not None and len(d)}
 
-if not _sq2t_lr:
-    print("  Skipped sq2t Figure 1 (Hansen LR profile): no threshold_h3_lr_profile_*.parquet "
+    if not _sq2t_lr:
+        print("  Skipped sq2t Figure 1 (Hansen LR profile): no threshold_h3_lr_profile_*.parquet "
           f"— {_SQ2T_RERUN}.")
-else:
-    _f1, _ax1 = plt.subplots(figsize=(10.2, 6.0))
-    _crit = float(next(iter(_sq2t_lr.values()))["lr_critical_value"].iloc[0])
-    _ymax_target = 0.0
-    for _o in _SQ2T_OUTCOMES:
-        if _o not in _sq2t_lr:
-            continue
-        _d = _sq2t_lr[_o].sort_values("gamma")
-        _g = _d["gamma"].to_numpy(dtype=float) * 100.0
-        _lr = _d["lr_robust"].to_numpy(dtype=float)
-        _primary = _o == "CER"
-        _ax1.plot(_g, _lr, color=_SQ2T_COLOUR[_o], lw=(2.8 if _primary else 1.5),
-                  alpha=(1.0 if _primary else 0.55), zorder=(5 if _primary else 3),
-                  label=f"{_o} — {_SQ2T_MARGIN[_o]}")
-        _tau = float(_d["tau_hat"].iloc[0]) * 100.0
-        _ax1.axvline(_tau, color=_SQ2T_COLOUR[_o], ls="--", lw=(1.5 if _primary else 0.9),
-                     alpha=(0.9 if _primary else 0.45), zorder=2)
-        # LR*(τ̂) = 0 BY CONSTRUCTION (τ̂ is the argmin of SSE over this grid), so
-        # the marker doubles as a read-the-curve key: on a jagged profile the
-        # minimum is otherwise easy to lose among the neighbouring dips.
-        _ax1.plot([_tau], [0.0], marker="v", ms=8, color=_SQ2T_COLOUR[_o],
-                  markeredgecolor="white", markeredgewidth=1.0, zorder=8,
-                  clip_on=False)
-        # Rotated and INSIDE the axes, low down: the band just above y=0 is the one
-        # region no curve occupies, and the top edge belongs to the subtitle and
-        # the legend.
-        _ax1.annotate(f"τ̂ {_o} = {_tau:.2f}%", xy=(_tau, 0.055),
-                      xycoords=("data", "axes fraction"), xytext=(4, 0),
-                      textcoords="offset points", rotation=90, ha="left", va="bottom",
-                      fontsize=7.8, color=_SQ2T_COLOUR[_o],
-                      fontweight=("bold" if _primary else "normal"), zorder=9,
-                      bbox=dict(boxstyle="round,pad=0.16", fc="white", ec="none", alpha=0.8))
-        # y-window: keep the informative trough, not the far-field walls.
-        _near = _lr[np.abs(_g - _tau) <= max(2.0, 0.35 * (np.nanmax(_g) - np.nanmin(_g)))]
-        if _near.size:
-            _ymax_target = max(_ymax_target, float(np.nanpercentile(_near, 95)))
+    else:
+        _f1, _ax1 = plt.subplots(figsize=(10.2, 6.0))
+        _crit = float(next(iter(_sq2t_lr.values()))["lr_critical_value"].iloc[0])
+        _ymax_target = 0.0
+        for _o in _SQ2T_OUTCOMES:
+            if _o not in _sq2t_lr:
+                continue
+            _d = _sq2t_lr[_o].sort_values("gamma")
+            _g = _d["gamma"].to_numpy(dtype=float) * 100.0
+            _lr = _d["lr_robust"].to_numpy(dtype=float)
+            _primary = _o == "CER"
+            _ax1.plot(_g, _lr, color=_SQ2T_COLOUR[_o], lw=(2.8 if _primary else 1.5),
+                      alpha=(1.0 if _primary else 0.55), zorder=(5 if _primary else 3),
+                      label=f"{_o} — {_SQ2T_MARGIN[_o]}")
+            _tau = float(_d["tau_hat"].iloc[0]) * 100.0
+            _ax1.axvline(_tau, color=_SQ2T_COLOUR[_o], ls="--", lw=(1.5 if _primary else 0.9),
+                         alpha=(0.9 if _primary else 0.45), zorder=2)
+            # LR*(τ̂) = 0 BY CONSTRUCTION (τ̂ is the argmin of SSE over this grid), so
+            # the marker doubles as a read-the-curve key: on a jagged profile the
+            # minimum is otherwise easy to lose among the neighbouring dips.
+            _ax1.plot([_tau], [0.0], marker="v", ms=8, color=_SQ2T_COLOUR[_o],
+                      markeredgecolor="white", markeredgewidth=1.0, zorder=8,
+                      clip_on=False)
+            # Rotated and INSIDE the axes, low down: the band just above y=0 is the one
+            # region no curve occupies, and the top edge belongs to the subtitle and
+            # the legend.
+            _ax1.annotate(f"τ̂ {_o} = {_tau:.2f}%", xy=(_tau, 0.055),
+                          xycoords=("data", "axes fraction"), xytext=(4, 0),
+                          textcoords="offset points", rotation=90, ha="left", va="bottom",
+                          fontsize=7.8, color=_SQ2T_COLOUR[_o],
+                          fontweight=("bold" if _primary else "normal"), zorder=9,
+                          bbox=dict(boxstyle="round,pad=0.16", fc="white", ec="none", alpha=0.8))
+            # y-window: keep the informative trough, not the far-field walls.
+            _near = _lr[np.abs(_g - _tau) <= max(2.0, 0.35 * (np.nanmax(_g) - np.nanmin(_g)))]
+            if _near.size:
+                _ymax_target = max(_ymax_target, float(np.nanpercentile(_near, 95)))
 
-    # Hansen's 95% LR band for CER, and the county-block CI underneath it.
-    _cer_lr = _sq2t_lr.get("CER")
-    _ymax = max(_ymax_target, 3.0 * _crit)
-    _lr_peak = max(float(np.nanmax(_d["lr_robust"].to_numpy())) for _d in _sq2t_lr.values())
-    _lr_clipped = _lr_peak > _ymax
-    _ax1.set_ylim(0.0, _ymax)
-    if _cer_lr is not None:
-        _lo_lr, _hi_lr = (float(_cer_lr["tau_ci_low_lr_robust"].iloc[0]) * 100.0,
-                          float(_cer_lr["tau_ci_high_lr_robust"].iloc[0]) * 100.0)
-        _lo_cl, _hi_cl = (float(_cer_lr["tau_ci_low_cluster"].iloc[0]) * 100.0,
-                          float(_cer_lr["tau_ci_high_cluster"].iloc[0]) * 100.0)
-        if np.isfinite(_lo_lr) and np.isfinite(_hi_lr):
-            _ax1.axvspan(_lo_lr, _hi_lr, color=_SQ2T_COLOUR["CER"], alpha=0.09, zorder=0,
-                         label=f"CER Hansen LR region (95%, independence) "
+        # Hansen's 95% LR band for CER, and the county-block CI underneath it.
+        _cer_lr = _sq2t_lr.get("CER")
+        _ymax = max(_ymax_target, 3.0 * _crit)
+        _lr_peak = max(float(np.nanmax(_d["lr_robust"].to_numpy())) for _d in _sq2t_lr.values())
+        _lr_clipped = _lr_peak > _ymax
+        _ax1.set_ylim(0.0, _ymax)
+        if _cer_lr is not None:
+            _lo_lr, _hi_lr = (float(_cer_lr["tau_ci_low_lr_robust"].iloc[0]) * 100.0,
+                              float(_cer_lr["tau_ci_high_lr_robust"].iloc[0]) * 100.0)
+            _lo_cl, _hi_cl = (float(_cer_lr["tau_ci_low_cluster"].iloc[0]) * 100.0,
+                              float(_cer_lr["tau_ci_high_cluster"].iloc[0]) * 100.0)
+            if np.isfinite(_lo_lr) and np.isfinite(_hi_lr):
+                _ax1.axvspan(_lo_lr, _hi_lr, color=_SQ2T_COLOUR["CER"], alpha=0.09, zorder=0,
+                             label=f"CER Hansen LR region (95%, independence) "
                                f"[{_lo_lr:.2f}%, {_hi_lr:.2f}%]")
-        if np.isfinite(_lo_cl) and np.isfinite(_hi_cl):
-            _ybar = 0.045 * _ymax
-            _ax1.plot([_lo_cl, _hi_cl], [_ybar, _ybar], color="black", lw=3.2,
-                      solid_capstyle="butt", zorder=7,
-                      label=f"CER county-block bootstrap 95% CI (PRIMARY) "
+            if np.isfinite(_lo_cl) and np.isfinite(_hi_cl):
+                _ybar = 0.045 * _ymax
+                _ax1.plot([_lo_cl, _hi_cl], [_ybar, _ybar], color="black", lw=3.2,
+                          solid_capstyle="butt", zorder=7,
+                          label=f"CER county-block bootstrap 95% CI (PRIMARY) "
                             f"[{_lo_cl:.2f}%, {_hi_cl:.2f}%]")
-    _ax1.axhline(_crit, color="0.35", ls=":", lw=1.4, zorder=1)
-    _ax1.annotate(f"Hansen (2000) Table I  c = {_crit:.2f}   (95% LR region below this line)",
-                  xy=(0.995, _crit), xycoords=("axes fraction", "data"),
-                  xytext=(0, 4), textcoords="offset points", ha="right", va="bottom",
-                  fontsize=8, color="0.35", zorder=6)
+        _ax1.axhline(_crit, color="0.35", ls=":", lw=1.4, zorder=1)
+        _ax1.annotate(f"Hansen (2000) Table I  c = {_crit:.2f}   (95% LR region below this line)",
+                      xy=(0.995, _crit), xycoords=("axes fraction", "data"),
+                      xytext=(0, 4), textcoords="offset points", ha="right", va="bottom",
+                      fontsize=8, color="0.35", zorder=6)
 
-    _ax1.set_xlabel("Candidate threshold γ  —  FIAR (% of household income)")
-    _ax1.set_ylabel("LR*ₙ(γ)  —  heteroskedasticity-robust likelihood ratio\n"
+        _ax1.set_xlabel("Candidate threshold γ  —  FIAR (% of household income)")
+        _ax1.set_ylabel("LR*ₙ(γ)  —  heteroskedasticity-robust likelihood ratio\n"
                     "(0 at τ̂; higher = the data prefer τ̂ over γ)")
-    _ax1.grid(True, alpha=0.22, zorder=0)
-    _ax1.legend(loc="upper right", fontsize=8.0, framealpha=0.93)
-    _f1.suptitle("How sharply is the affordability threshold located? "
+        _ax1.grid(True, alpha=0.22, zorder=0)
+        _ax1.legend(loc="upper right", fontsize=8.0, framealpha=0.93)
+        _f1.suptitle("How sharply is the affordability threshold located? "
                  "Hansen profile across the three erosion indicators",
-                 fontsize=12, fontweight="bold", y=0.98)
-    _ax1.set_title("Concentrated objective over the trimmed grid, partial-switching spec, "
+                     fontsize=12, fontweight="bold", y=0.98)
+        _ax1.set_title("Concentrated objective over the trimmed grid, partial-switching spec, "
                    "policy-weighted, CBO FIAR"
-                   + (f" · y-axis windowed on the trough (peak LR*ₙ = {_lr_peak:.0f})"
-                      if _lr_clipped else ""),
-                   fontsize=8.8, color="0.35")
-    _f1.tight_layout()
-    _sq2t_p1 = os.path.join(FIG_DIR, "sq2t_fig1_hansen_lr_profile.png")
-    _f1.savefig(_sq2t_p1, dpi=150, bbox_inches="tight")
-    plt.close(_f1)
-    print(f"Saved: {_sq2t_p1}")
+                       + (f" · y-axis windowed on the trough (peak LR*ₙ = {_lr_peak:.0f})"
+                          if _lr_clipped else ""),
+                       fontsize=8.8, color="0.35")
+        _f1.tight_layout()
+        _sq2t_p1 = os.path.join(FIG_DIR, "sq2t_fig1_hansen_lr_profile.png")
+        _f1.savefig(_sq2t_p1, dpi=150, bbox_inches="tight")
+        plt.close(_f1)
+        print(f"Saved: {_sq2t_p1}")
 
 
-# %%
-# =============================================================
-# sq2t FIGURE 2: the CER regime fit — where the break is, and what
-#                kind of break it is
-# =============================================================
-# The headline threshold picture for the extensive margin. Policy-weighted binned
-# CER against FIAR, with the two fitted regime lines from the primary
-# partial-switching fit overlaid and the estimated τ̂ marked with its county-block
-# 95% CI.
-#
-# The figure's job is to show WHICH of the two things H3 could have meant actually
-# happened: a steeper FIAR→exit slope above the threshold (H3's claim), or a level
-# jump at it with no slope change (a discontinuity, not an accelerating response).
-# Both the level jump and the slope contrast are annotated with their own
-# Holm-adjusted two-sided p — from separate test families, never pooled — so the
-# reader is not left to infer significance from the picture.
-_sq2t_sum = _sq2t_read(_SQ2T_SUMMARY_PATH, "sq2t Figure 2 (CER regime fit)")
-_sq2t_cer_panel = _sq2t_read(os.path.join(_SQ2T_PROC, "threshold_h3_panel_CER.parquet"),
-                             "sq2t Figure 2 (CER regime fit)")
+    # %%
+    # =============================================================
+    # sq2t FIGURE 2: the CER regime fit — where the break is, and what
+    #                kind of break it is
+    # =============================================================
+    # The headline threshold picture for the extensive margin. Policy-weighted binned
+    # CER against FIAR, with the two fitted regime lines from the primary
+    # partial-switching fit overlaid and the estimated τ̂ marked with its county-block
+    # 95% CI.
+    #
+    # The figure's job is to show WHICH of the two things H3 could have meant actually
+    # happened: a steeper FIAR→exit slope above the threshold (H3's claim), or a level
+    # jump at it with no slope change (a discontinuity, not an accelerating response).
+    # Both the level jump and the slope contrast are annotated with their own
+    # Holm-adjusted two-sided p — from separate test families, never pooled — so the
+    # reader is not left to infer significance from the picture.
+    _sq2t_sum = _sq2t_read(_SQ2T_SUMMARY_PATH, "sq2t Figure 2 (CER regime fit)")
+    _sq2t_cer_panel = _sq2t_read(os.path.join(_SQ2T_PROC, "threshold_h3_panel_CER.parquet"),
+                                 "sq2t Figure 2 (CER regime fit)")
 
-if _sq2t_sum is None or _sq2t_cer_panel is None or _sq2t_summary_row(_sq2t_sum, "CER") is None:
-    print("  Skipped sq2t Figure 2 (CER regime fit): CER has no estimated threshold to draw.")
-else:
-    _r2 = _sq2t_summary_row(_sq2t_sum, "CER")
-    _p2panel = _sq2t_cer_panel
-    _tau2 = float(_p2panel["tau_hat"].iloc[0]) * 100.0
-    _lo2 = float(_p2panel["tau_ci_low_cluster"].iloc[0]) * 100.0
-    _hi2 = float(_p2panel["tau_ci_high_cluster"].iloc[0]) * 100.0
-    _line_lo, _line_hi, (_a1_2, _a2_2, _b1_2, _b2_2) = _sq2t_regime_lines(_p2panel)
-    _bx2, _by2, _bw2, _xlo2, _xhi2 = _sq2t_binned(_p2panel)
+    if _sq2t_sum is None or _sq2t_cer_panel is None or _sq2t_summary_row(_sq2t_sum, "CER") is None:
+        print("  Skipped sq2t Figure 2 (CER regime fit): CER has no estimated threshold to draw.")
+    else:
+        _r2 = _sq2t_summary_row(_sq2t_sum, "CER")
+        _p2panel = _sq2t_cer_panel
+        _tau2 = float(_p2panel["tau_hat"].iloc[0]) * 100.0
+        _lo2 = float(_p2panel["tau_ci_low_cluster"].iloc[0]) * 100.0
+        _hi2 = float(_p2panel["tau_ci_high_cluster"].iloc[0]) * 100.0
+        _line_lo, _line_hi, (_a1_2, _a2_2, _b1_2, _b2_2) = _sq2t_regime_lines(_p2panel)
+        _bx2, _by2, _bw2, _xlo2, _xhi2 = _sq2t_binned(_p2panel)
 
-    _f2, _ax2 = plt.subplots(figsize=(10.0, 6.0))
-    _ax2.axhline(0.0, color="0.82", lw=0.9, zorder=0)
-    if np.isfinite(_lo2) and np.isfinite(_hi2):
-        _ax2.axvspan(_lo2, _hi2, color="0.5", alpha=0.13, zorder=1,
-                     label=f"τ̂ 95% CI, county-block bootstrap  [{_lo2:.2f}%, {_hi2:.2f}%]")
-    _ax2.axvline(_tau2, color="black", ls="--", lw=1.4, zorder=3)
+        _f2, _ax2 = plt.subplots(figsize=(10.0, 6.0))
+        _ax2.axhline(0.0, color="0.82", lw=0.9, zorder=0)
+        if np.isfinite(_lo2) and np.isfinite(_hi2):
+            _ax2.axvspan(_lo2, _hi2, color="0.5", alpha=0.13, zorder=1,
+                         label=f"τ̂ 95% CI, county-block bootstrap  [{_lo2:.2f}%, {_hi2:.2f}%]")
+        _ax2.axvline(_tau2, color="black", ls="--", lw=1.4, zorder=3)
 
-    if _bw2.size:
-        _ax2.scatter(_bx2, _by2, s=25 + 200 * (_bw2 / _bw2.max()), color="#5B8FB9",
-                     alpha=0.75, edgecolor="white", linewidth=0.5, zorder=4,
-                     label="policy-weighted binned CER  (marker ∝ policies in bin)")
-    _g_lo = np.linspace(min(_xlo2, _bx2.min() if _bx2.size else _xlo2), _tau2, 100)
-    _g_hi = np.linspace(_tau2, max(_xhi2, _bx2.max() if _bx2.size else _xhi2), 100)
-    _s_lo = float(_r2.get("beta_below_per_0p1pp_fiar", _b1_2 * 0.1))
-    _s_hi = float(_r2.get("beta_above_per_0p1pp_fiar", _b2_2 * 0.1))
-    _ax2.plot(_g_lo, _line_lo(_g_lo), color="#2166ac", lw=2.8, zorder=5,
-              label=f"below τ̂:  {_s_lo:+.3f} pp CER per 0.1pp FIAR")
-    _ax2.plot(_g_hi, _line_hi(_g_hi), color="#c0392b", lw=2.8, zorder=5,
-              label=f"above τ̂:  {_s_hi:+.3f} pp CER per 0.1pp FIAR")
+        if _bw2.size:
+            _ax2.scatter(_bx2, _by2, s=25 + 200 * (_bw2 / _bw2.max()), color="#5B8FB9",
+                         alpha=0.75, edgecolor="white", linewidth=0.5, zorder=4,
+                         label="policy-weighted binned CER  (marker ∝ policies in bin)")
+        _g_lo = np.linspace(min(_xlo2, _bx2.min() if _bx2.size else _xlo2), _tau2, 100)
+        _g_hi = np.linspace(_tau2, max(_xhi2, _bx2.max() if _bx2.size else _xhi2), 100)
+        _s_lo = float(_r2.get("beta_below_per_0p1pp_fiar", _b1_2 * 0.1))
+        _s_hi = float(_r2.get("beta_above_per_0p1pp_fiar", _b2_2 * 0.1))
+        _ax2.plot(_g_lo, _line_lo(_g_lo), color="#2166ac", lw=2.8, zorder=5,
+                  label=f"below τ̂:  {_s_lo:+.3f} pp CER per 0.1pp FIAR")
+        _ax2.plot(_g_hi, _line_hi(_g_hi), color="#c0392b", lw=2.8, zorder=5,
+                  label=f"above τ̂:  {_s_hi:+.3f} pp CER per 0.1pp FIAR")
 
-    # The level jump, drawn as the gap between the two lines AT τ̂.
-    _y_lo2, _y_hi2 = float(_line_lo(_tau2)), float(_line_hi(_tau2))
-    _ax2.annotate("", xy=(_tau2, _y_hi2), xytext=(_tau2, _y_lo2),
-                  arrowprops=dict(arrowstyle="<->", color="black", lw=1.7), zorder=6)
-    _jump_pp = float(_r2.get("level_jump_pp", (_y_hi2 - _y_lo2)))
-    _jump_lo = float(_r2.get("level_jump_ci_low_pp", float("nan")))
-    _jump_hi = float(_r2.get("level_jump_ci_high_pp", float("nan")))
-    _jump_ci = (f"\n95% CI [{_jump_lo:+.2f}, {_jump_hi:+.2f}]"
-                if np.isfinite(_jump_lo) and np.isfinite(_jump_hi) else "")
-    _ax2.annotate(f"level jump\nΔ = {_jump_pp:+.2f} pp{_jump_ci}",
-                  xy=(_tau2, (_y_lo2 + _y_hi2) / 2), xytext=(14, 0),
-                  textcoords="offset points", va="center", fontsize=9,
-                  fontweight="bold", zorder=7)
+        # The level jump, drawn as the gap between the two lines AT τ̂.
+        _y_lo2, _y_hi2 = float(_line_lo(_tau2)), float(_line_hi(_tau2))
+        _ax2.annotate("", xy=(_tau2, _y_hi2), xytext=(_tau2, _y_lo2),
+                      arrowprops=dict(arrowstyle="<->", color="black", lw=1.7), zorder=6)
+        _jump_pp = float(_r2.get("level_jump_pp", (_y_hi2 - _y_lo2)))
+        _jump_lo = float(_r2.get("level_jump_ci_low_pp", float("nan")))
+        _jump_hi = float(_r2.get("level_jump_ci_high_pp", float("nan")))
+        _jump_ci = (f"\n95% CI [{_jump_lo:+.2f}, {_jump_hi:+.2f}]"
+                    if np.isfinite(_jump_lo) and np.isfinite(_jump_hi) else "")
+        _ax2.annotate(f"level jump\nΔ = {_jump_pp:+.2f} pp{_jump_ci}",
+                      xy=(_tau2, (_y_lo2 + _y_hi2) / 2), xytext=(14, 0),
+                      textcoords="offset points", va="center", fontsize=9,
+                      fontweight="bold", zorder=7)
 
 
-    def _sq2t_p_phrase(p, label):
-        """'<label>: p = x (supported/not)' — or an honest 'not tested' when the
+        def _sq2t_p_phrase(p, label):
+            """'<label>: p = x (supported/not)' — or an honest 'not tested' when the
         family was never run for this outcome."""
-        if not np.isfinite(p):
-            return f"{label}: not tested"
-        return f"{label}: Holm p = {p:.3f} ({'supported' if p < 0.05 else 'not supported'})"
+            if not np.isfinite(p):
+                return f"{label}: not tested"
+            return f"{label}: Holm p = {p:.3f} ({'supported' if p < 0.05 else 'not supported'})"
 
-    _slope_txt = _sq2t_p_phrase(float(_r2.get("slope_change_p_holm_two_sided", float("nan"))),
-                                "slope change β₂−β₁ (two-sided)")
-    _jump_txt = _sq2t_p_phrase(float(_r2.get("level_jump_p_holm_two_sided", float("nan"))),
-                               "level jump at τ̂ (two-sided)")
-    _ax2.text(0.985, 0.035,
-              f"{_slope_txt}\n{_jump_txt}\nverdict: {_r2.get('outcome_h3_verdict', 'n/a')}",
-              transform=_ax2.transAxes, ha="right", va="bottom", fontsize=8.4,
-              bbox=dict(boxstyle="round", fc="white", ec="0.72", alpha=0.93), zorder=8)
+        _slope_txt = _sq2t_p_phrase(float(_r2.get("slope_change_p_holm_two_sided", float("nan"))),
+                                    "slope change β₂−β₁ (two-sided)")
+        _jump_txt = _sq2t_p_phrase(float(_r2.get("level_jump_p_holm_two_sided", float("nan"))),
+                                   "level jump at τ̂ (two-sided)")
+        _ax2.text(0.985, 0.035,
+                  f"{_slope_txt}\n{_jump_txt}\nverdict: {_r2.get('outcome_h3_verdict', 'n/a')}",
+                  transform=_ax2.transAxes, ha="right", va="bottom", fontsize=8.4,
+                  bbox=dict(boxstyle="round", fc="white", ec="0.72", alpha=0.93), zorder=8)
 
-    _ax2.set_xlabel("FIAR  —  median premium as % of median household income")
-    _ax2.set_ylabel("CER  —  net policy erosion 2023→2024  (percentage points;\n"
+        _ax2.set_xlabel("FIAR  —  median premium as % of median household income")
+        _ax2.set_ylabel("CER  —  net policy erosion 2023→2024  (percentage points;\n"
                     "100 = every policy in the tract gone)")
-    _ax2.grid(True, alpha=0.24, zorder=0)
-    _ax2.legend(loc="upper left", fontsize=8.3, framealpha=0.93)
-    # The title states what the existence test found, not what H3 wanted. Drawing
-    # two regime lines through a split the data did not support is legitimate as
-    # a picture of the fitted model, but calling it "the break" would not be.
-    _supported2 = bool(_r2.get("threshold_supported", False))
-    _f2.suptitle("The affordability break in flood-insurance market exit" if _supported2
-                 else "Candidate affordability break in flood-insurance market exit "
+        _ax2.grid(True, alpha=0.24, zorder=0)
+        _ax2.legend(loc="upper left", fontsize=8.3, framealpha=0.93)
+        # The title states what the existence test found, not what H3 wanted. Drawing
+        # two regime lines through a split the data did not support is legitimate as
+        # a picture of the fitted model, but calling it "the break" would not be.
+        _supported2 = bool(_r2.get("threshold_supported", False))
+        _f2.suptitle("The affordability break in flood-insurance market exit" if _supported2
+                     else "Candidate affordability break in flood-insurance market exit "
                       "— existence NOT supported",
-                 fontsize=12.5, fontweight="bold", y=0.98)
-    _ax2.set_title(f"Hansen (2000) two-regime fit · {_r2.get('model_specification', '')} · "
+                     fontsize=12.5, fontweight="bold", y=0.98)
+        _ax2.set_title(f"Hansen (2000) two-regime fit · {_r2.get('model_specification', '')} · "
                    f"policy-weighted · {_r2.get('fiar_definition', '')} FIAR · "
                    f"τ̂ = {_tau2:.2f}% of income · n = {int(_r2.get('n_tracts', 0)):,} tracts",
-                   fontsize=8.8, color="0.35")
-    _f2.tight_layout()
-    _sq2t_p2 = os.path.join(FIG_DIR, "sq2t_fig2_cer_regime_level_shift.png")
-    _f2.savefig(_sq2t_p2, dpi=150, bbox_inches="tight")
-    plt.close(_f2)
-    # Console lines stay ASCII: this script runs on a cp1252 Windows console,
-    # where a stray tau-hat or beta-subscript raises UnicodeEncodeError and kills
-    # the run. The figures themselves carry the proper glyphs.
-    print(f"Saved: {_sq2t_p2}  (tau_hat={_tau2:.2f}%  beta_below={_b1_2:+.3f}  "
+                       fontsize=8.8, color="0.35")
+        _f2.tight_layout()
+        _sq2t_p2 = os.path.join(FIG_DIR, "sq2t_fig2_cer_regime_level_shift.png")
+        _f2.savefig(_sq2t_p2, dpi=150, bbox_inches="tight")
+        plt.close(_f2)
+        # Console lines stay ASCII: this script runs on a cp1252 Windows console,
+        # where a stray tau-hat or beta-subscript raises UnicodeEncodeError and kills
+        # the run. The figures themselves carry the proper glyphs.
+        print(f"Saved: {_sq2t_p2}  (tau_hat={_tau2:.2f}%  beta_below={_b1_2:+.3f}  "
           f"beta_above={_b2_2:+.3f}  level_jump={_jump_pp:+.2f}pp)")
 
 
-# %%
-# =============================================================
-# sq2t FIGURE 3: the H3-favourable slope sign is a specification
-#                artefact
-# =============================================================
-# H3 predicts β₂ − β₁ > 0: the FIAR→erosion slope STEEPENS above the threshold.
-# Whether the point estimate carries that sign turns out to depend on which
-# threshold specification is fitted — so this figure shows the whole 10b
-# robustness battery side by side rather than reporting the sign from the one
-# specification that happens to agree.
-#
-# The pre-registered rule fixes the verdict on the ★ primary row (partial
-# switching, policy-weighted, CBO FIAR) ex ante. Everything else is disclosure:
-# each variant's β₂−β₁ with its county-block bootstrap 95% CI, so "the sign
-# changes but every interval covers zero" is visible as such — a sign that moves
-# inside sampling noise is not a finding in either direction.
-#
-# imposed_cer_tau is omitted from the CER panel only: that variant imposes CER's
-# own τ̂ on CDI/DII and leaves CER's own fit untouched, so its CER row is the
-# primary row under another name.
-_sq2t_rob = _sq2t_read(_SQ2T_ROBUST_PATH, "sq2t Figure 3 (specification artefact)",
-                       hint="run `python src/10b_SQ2_robustness.py` first")
+    # %%
+    # =============================================================
+    # sq2t FIGURE 3: the H3-favourable slope sign is a specification
+    #                artefact
+    # =============================================================
+    # H3 predicts β₂ − β₁ > 0: the FIAR→erosion slope STEEPENS above the threshold.
+    # Whether the point estimate carries that sign turns out to depend on which
+    # threshold specification is fitted — so this figure shows the whole 10b
+    # robustness battery side by side rather than reporting the sign from the one
+    # specification that happens to agree.
+    #
+    # The pre-registered rule fixes the verdict on the ★ primary row (partial
+    # switching, policy-weighted, CBO FIAR) ex ante. Everything else is disclosure:
+    # each variant's β₂−β₁ with its county-block bootstrap 95% CI, so "the sign
+    # changes but every interval covers zero" is visible as such — a sign that moves
+    # inside sampling noise is not a finding in either direction.
+    #
+    # imposed_cer_tau is omitted from the CER panel only: that variant imposes CER's
+    # own τ̂ on CDI/DII and leaves CER's own fit untouched, so its CER row is the
+    # primary row under another name.
+    _sq2t_rob = _sq2t_read(_SQ2T_ROBUST_PATH, "sq2t Figure 3 (specification artefact)",
+                           hint="run `python src/10b_SQ2_robustness.py` first")
 
-if _sq2t_rob is None or _sq2t_rob.empty:
-    print("  Skipped sq2t Figure 3 (specification artefact): no robustness rows.")
-else:
-    _SQ2T_VARIANT_ORDER = ["primary", "fully_switching", "common_intercept", "unweighted",
-                           "choi_fiar", "trim_0.10", "trim_0.20", "imposed_cer_tau",
-                           "building_only"]
-    _SQ2T_VARIANT_LABEL = {
-        "primary":          "primary  ★\n(partial switching, policy-wt, CBO)",
-        "fully_switching":  "fully switching\n(Hansen's own spec)",
-        "common_intercept": "common intercept\n(only the slope switches)",
-        "unweighted":       "unweighted OLS\n(average tract, not average policy)",
-        "choi_fiar":        "Choi FIAR\n(mean premium / income)",
-        "trim_0.10":        "trim 10%\n(looser grid)",
-        "trim_0.20":        "trim 20%\n(tighter grid)",
-        "imposed_cer_tau":  "CER's τ̂ imposed\n(no own break)",
-        "building_only":    "building only\n(CDI/DII on building cover)",
-    }
-    # One ROW PER VARIANT, identical in all three panels, so a reader compares a
-    # variant across margins by reading straight across. That is why sharey is on
-    # — and why the row set may not be built per panel: shared axes share their
-    # tick labels, so a panel that dropped a row would silently be relabelled by
-    # whichever panel drew last. (It was: CER's rows carried DII's labels.)
-    _f3, _axes3 = plt.subplots(1, 3, figsize=(16.4, 5.4), sharex=True, sharey=True)
-    _n_pos_neg = {}
-    _ys3 = np.arange(len(_SQ2T_VARIANT_ORDER))[::-1]
-    for _ax3, _o3 in zip(_axes3, _SQ2T_OUTCOMES):
-        _sub3 = _sq2t_rob[_sq2t_rob["outcome"] == _o3]
-        _drawn3, _counted3 = 0, []
-        for _y3, _v in zip(_ys3, _SQ2T_VARIANT_ORDER):
-            _hit = _sub3[_sub3["variant"] == _v]
-            if _hit.empty:
+    if _sq2t_rob is None or _sq2t_rob.empty:
+        print("  Skipped sq2t Figure 3 (specification artefact): no robustness rows.")
+    else:
+        _SQ2T_VARIANT_ORDER = ["primary", "fully_switching", "common_intercept", "unweighted",
+                               "choi_fiar", "trim_0.10", "trim_0.20", "imposed_cer_tau",
+                               "building_only"]
+        _SQ2T_VARIANT_LABEL = {
+            "primary":          "primary  ★\n(partial switching, policy-wt, CBO)",
+            "fully_switching":  "fully switching\n(Hansen's own spec)",
+            "common_intercept": "common intercept\n(only the slope switches)",
+            "unweighted":       "unweighted OLS\n(average tract, not average policy)",
+            "choi_fiar":        "Choi FIAR\n(mean premium / income)",
+            "trim_0.10":        "trim 10%\n(looser grid)",
+            "trim_0.20":        "trim 20%\n(tighter grid)",
+            "imposed_cer_tau":  "CER's τ̂ imposed\n(no own break)",
+            "building_only":    "building only\n(CDI/DII on building cover)",
+        }
+        # One ROW PER VARIANT, identical in all three panels, so a reader compares a
+        # variant across margins by reading straight across. That is why sharey is on
+        # — and why the row set may not be built per panel: shared axes share their
+        # tick labels, so a panel that dropped a row would silently be relabelled by
+        # whichever panel drew last. (It was: CER's rows carried DII's labels.)
+        _f3, _axes3 = plt.subplots(1, 3, figsize=(16.4, 5.4), sharex=True, sharey=True)
+        _n_pos_neg = {}
+        _ys3 = np.arange(len(_SQ2T_VARIANT_ORDER))[::-1]
+        for _ax3, _o3 in zip(_axes3, _SQ2T_OUTCOMES):
+            _sub3 = _sq2t_rob[_sq2t_rob["outcome"] == _o3]
+            _drawn3, _counted3 = 0, []
+            for _y3, _v in zip(_ys3, _SQ2T_VARIANT_ORDER):
+                _hit = _sub3[_sub3["variant"] == _v]
+                if _hit.empty:
+                    continue
+                _h = _hit.iloc[0]
+                if not bool(_h.get("estimation_ok", True)) or not np.isfinite(_h["beta_difference"]):
+                    continue
+                _bd = float(_h["beta_difference"])
+                _cl, _ch = float(_h["beta_difference_ci_low"]), float(_h["beta_difference_ci_high"])
+                _drawn3 += 1
+                # imposed_cer_tau leaves CER's OWN fit untouched (it only imposes CER's
+                # tau on CDI/DII), so CER's row there IS the primary row. Shown greyed
+                # and excluded from the sign tally rather than dropped, which would
+                # break the shared row grid.
+                _dup3 = (_o3 == "CER" and _v == "imposed_cer_tau")
+                _primary3 = _v == "primary"
+                if _dup3:
+                    _ax3.plot([_bd], [_y3], marker="o", ms=6, mfc="none", mec="0.65",
+                              mew=1.2, zorder=3)
+                    _ax3.annotate("= primary by construction", xy=(_bd, _y3), xytext=(9, 0),
+                                  textcoords="offset points", va="center", fontsize=6.3,
+                                  color="0.55")
+                    continue
+                _counted3.append(_bd)
+                _col3 = "#c0392b" if _bd > 0 else "#1f4e79"
+                _xerr = ([[max(_bd - _cl, 0.0)], [max(_ch - _bd, 0.0)]]
+                         if np.isfinite(_cl) and np.isfinite(_ch) else None)
+                _ax3.errorbar(_bd, _y3, xerr=_xerr, fmt=("D" if _primary3 else "o"),
+                              color=_col3, ms=(9 if _primary3 else 6.5), capsize=3.5,
+                              lw=(2.1 if _primary3 else 1.4), zorder=(4 if _primary3 else 3),
+                              markeredgecolor=("black" if _primary3 else "none"),
+                              markeredgewidth=(1.1 if _primary3 else 0))
+                if bool(_h.get("slope_change_supported", False)):
+                    _ax3.annotate("significant", xy=(_bd, _y3), xytext=(0, -13),
+                                  textcoords="offset points", ha="center", fontsize=6.4,
+                                  color=_col3, fontweight="bold")
+            if not _drawn3:
+                _ax3.set_title(f"{_o3} — no estimated variants", fontsize=9)
                 continue
-            _h = _hit.iloc[0]
-            if not bool(_h.get("estimation_ok", True)) or not np.isfinite(_h["beta_difference"]):
-                continue
-            _bd = float(_h["beta_difference"])
-            _cl, _ch = float(_h["beta_difference_ci_low"]), float(_h["beta_difference_ci_high"])
-            _drawn3 += 1
-            # imposed_cer_tau leaves CER's OWN fit untouched (it only imposes CER's
-            # tau on CDI/DII), so CER's row there IS the primary row. Shown greyed
-            # and excluded from the sign tally rather than dropped, which would
-            # break the shared row grid.
-            _dup3 = (_o3 == "CER" and _v == "imposed_cer_tau")
-            _primary3 = _v == "primary"
-            if _dup3:
-                _ax3.plot([_bd], [_y3], marker="o", ms=6, mfc="none", mec="0.65",
-                          mew=1.2, zorder=3)
-                _ax3.annotate("= primary by construction", xy=(_bd, _y3), xytext=(9, 0),
-                              textcoords="offset points", va="center", fontsize=6.3,
-                              color="0.55")
-                continue
-            _counted3.append(_bd)
-            _col3 = "#c0392b" if _bd > 0 else "#1f4e79"
-            _xerr = ([[max(_bd - _cl, 0.0)], [max(_ch - _bd, 0.0)]]
-                     if np.isfinite(_cl) and np.isfinite(_ch) else None)
-            _ax3.errorbar(_bd, _y3, xerr=_xerr, fmt=("D" if _primary3 else "o"),
-                          color=_col3, ms=(9 if _primary3 else 6.5), capsize=3.5,
-                          lw=(2.1 if _primary3 else 1.4), zorder=(4 if _primary3 else 3),
-                          markeredgecolor=("black" if _primary3 else "none"),
-                          markeredgewidth=(1.1 if _primary3 else 0))
-            if bool(_h.get("slope_change_supported", False)):
-                _ax3.annotate("significant", xy=(_bd, _y3), xytext=(0, -13),
-                              textcoords="offset points", ha="center", fontsize=6.4,
-                              color=_col3, fontweight="bold")
-        if not _drawn3:
-            _ax3.set_title(f"{_o3} — no estimated variants", fontsize=9)
-            continue
-        _ax3.axvline(0.0, color="black", lw=1.1, ls="--", zorder=2)
-        _ax3.grid(True, axis="x", alpha=0.24, zorder=0)
-        _pos = sum(1 for _bd in _counted3 if _bd > 0)
-        _n_pos_neg[_o3] = (_pos, len(_counted3) - _pos, len(_counted3))
-        _ax3.set_title(f"{_o3} — {_SQ2T_MARGIN[_o3]}\n"
+            _ax3.axvline(0.0, color="black", lw=1.1, ls="--", zorder=2)
+            _ax3.grid(True, axis="x", alpha=0.24, zorder=0)
+            _pos = sum(1 for _bd in _counted3 if _bd > 0)
+            _n_pos_neg[_o3] = (_pos, len(_counted3) - _pos, len(_counted3))
+            _ax3.set_title(f"{_o3} — {_SQ2T_MARGIN[_o3]}\n"
                        f"H3-favourable sign in {_pos} of {len(_counted3)} specifications",
-                       fontsize=9, color=_SQ2T_COLOUR[_o3])
-        _ax3.set_xlabel("β₂ − β₁   (> 0 ⇒ steeper above τ̂, as H3 predicts)")
-    _axes3[0].set_yticks(_ys3)
-    _axes3[0].set_yticklabels([_SQ2T_VARIANT_LABEL.get(_v, _v) for _v in _SQ2T_VARIANT_ORDER],
-                              fontsize=7.4)
-    _axes3[0].set_ylim(-0.7, len(_SQ2T_VARIANT_ORDER) - 0.3)
-    # Shade the H3-favourable half-plane once the shared x-limits are settled.
-    for _ax3 in _axes3:
-        _x0, _x1 = _ax3.get_xlim()
-        if _x1 > 0:
-            _ax3.axvspan(0, _x1, color="#c0392b", alpha=0.045, zorder=0)
-    _f3.suptitle("The H3-favourable slope sign is a specification artefact, not a result",
-                 fontsize=12.5, fontweight="bold", y=0.99)
-    _f3.text(0.5, 0.925,
-             "β₂ − β₁ under every variant of the 10b robustness battery, with county-block "
+                           fontsize=9, color=_SQ2T_COLOUR[_o3])
+            _ax3.set_xlabel("β₂ − β₁   (> 0 ⇒ steeper above τ̂, as H3 predicts)")
+        _axes3[0].set_yticks(_ys3)
+        _axes3[0].set_yticklabels([_SQ2T_VARIANT_LABEL.get(_v, _v) for _v in _SQ2T_VARIANT_ORDER],
+                                  fontsize=7.4)
+        _axes3[0].set_ylim(-0.7, len(_SQ2T_VARIANT_ORDER) - 0.3)
+        # Shade the H3-favourable half-plane once the shared x-limits are settled.
+        for _ax3 in _axes3:
+            _x0, _x1 = _ax3.get_xlim()
+            if _x1 > 0:
+                _ax3.axvspan(0, _x1, color="#c0392b", alpha=0.045, zorder=0)
+        _f3.suptitle("The H3-favourable slope sign is a specification artefact, not a result",
+                     fontsize=12.5, fontweight="bold", y=0.99)
+        _f3.text(0.5, 0.925,
+                 "β₂ − β₁ under every variant of the 10b robustness battery, with county-block "
              "bootstrap 95% CIs. ★ = the pre-registered primary, fixed before estimation; "
              "every other row is disclosure, not a candidate headline.",
-             ha="center", va="top", fontsize=8.4, color="#4a545d")
-    _f3.tight_layout(rect=(0, 0, 1, 0.90))
-    _sq2t_p3 = os.path.join(FIG_DIR, "sq2t_fig3_h3_sign_specification_artifact.png")
-    _f3.savefig(_sq2t_p3, dpi=150, bbox_inches="tight")
-    plt.close(_f3)
-    print(f"Saved: {_sq2t_p3}")
-    for _o3, (_p, _n, _t) in _n_pos_neg.items():
-        print(f"  {_o3}: beta_above-beta_below > 0 in {_p}/{_t} specs, < 0 in {_n}/{_t}")
+                 ha="center", va="top", fontsize=8.4, color="#4a545d")
+        _f3.tight_layout(rect=(0, 0, 1, 0.90))
+        _sq2t_p3 = os.path.join(FIG_DIR, "sq2t_fig3_h3_sign_specification_artifact.png")
+        _f3.savefig(_sq2t_p3, dpi=150, bbox_inches="tight")
+        plt.close(_f3)
+        print(f"Saved: {_sq2t_p3}")
+        for _o3, (_p, _n, _t) in _n_pos_neg.items():
+            print(f"  {_o3}: beta_above-beta_below > 0 in {_p}/{_t} specs, < 0 in {_n}/{_t}")
 
 
-# %%
-# =============================================================
-# sq2t FIGURE 4: do the three margins break in the same place?
-# =============================================================
-# CER's threshold is the headline, but it is only one of three margins a
-# household under affordability pressure can move on: drop the policy (CER),
-# buy less cover (CDI), or take a bigger deductible (DII). If the same
-# affordability constraint drives all three, their breaks should sit close
-# together; if CER's τ̂ is picking up something specific to exit, they will not.
-#
-# Each outcome is estimated with its OWN threshold — CER's τ̂ is never imposed
-# here — and CER's τ̂ is repeated in every panel as the grey reference line, so
-# the comparison is visible panel by panel. The strip underneath puts the three
-# τ̂ with their county-block CIs on one shared FIAR axis, which is where
-# "consistent" or "not consistent" is actually decided: overlapping intervals,
-# not similar-looking curves.
-#
-# An outcome whose existence test did NOT survive Holm gets a single linear fit
-# and its candidate split drawn faintly and labelled as such. A τ̂ that was never
-# established is not drawn as though it had been.
-_sq2t_panels4 = {}
-for _o4 in _SQ2T_OUTCOMES:
-    _pth4 = os.path.join(_SQ2T_PROC, f"threshold_h3_panel_{_o4}.parquet")
-    if os.path.exists(_pth4):
-        _sq2t_panels4[_o4] = pd.read_parquet(_pth4)
+    # %%
+    # =============================================================
+    # sq2t FIGURE 4: do the three margins break in the same place?
+    # =============================================================
+    # CER's threshold is the headline, but it is only one of three margins a
+    # household under affordability pressure can move on: drop the policy (CER),
+    # buy less cover (CDI), or take a bigger deductible (DII). If the same
+    # affordability constraint drives all three, their breaks should sit close
+    # together; if CER's τ̂ is picking up something specific to exit, they will not.
+    #
+    # Each outcome is estimated with its OWN threshold — CER's τ̂ is never imposed
+    # here — and CER's τ̂ is repeated in every panel as the grey reference line, so
+    # the comparison is visible panel by panel. The strip underneath puts the three
+    # τ̂ with their county-block CIs on one shared FIAR axis, which is where
+    # "consistent" or "not consistent" is actually decided: overlapping intervals,
+    # not similar-looking curves.
+    #
+    # An outcome whose existence test did NOT survive Holm gets a single linear fit
+    # and its candidate split drawn faintly and labelled as such. A τ̂ that was never
+    # established is not drawn as though it had been.
+    _sq2t_panels4 = {}
+    for _o4 in _SQ2T_OUTCOMES:
+        _pth4 = os.path.join(_SQ2T_PROC, f"threshold_h3_panel_{_o4}.parquet")
+        if os.path.exists(_pth4):
+            _sq2t_panels4[_o4] = pd.read_parquet(_pth4)
 
-if _sq2t_sum is None or not _sq2t_panels4:
-    print("  Skipped sq2t Figure 4 (margin consistency): "
+    if _sq2t_sum is None or not _sq2t_panels4:
+        print("  Skipped sq2t Figure 4 (margin consistency): "
           f"need threshold_h3_summary.csv + threshold_h3_panel_*.parquet — {_SQ2T_RERUN}.")
-else:
-    _cer_row4 = _sq2t_summary_row(_sq2t_sum, "CER")
-    _cer_tau4 = float(_cer_row4["tau_hat"]) * 100.0 if _cer_row4 is not None else float("nan")
+    else:
+        _cer_row4 = _sq2t_summary_row(_sq2t_sum, "CER")
+        _cer_tau4 = float(_cer_row4["tau_hat"]) * 100.0 if _cer_row4 is not None else float("nan")
 
-    _f4 = plt.figure(figsize=(15.6, 6.6))
-    _gs4 = _GridSpec(2, 3, figure=_f4, height_ratios=[3.1, 1.0], hspace=0.42, wspace=0.24)
-    _axes4 = [_f4.add_subplot(_gs4[0, i]) for i in range(3)]
-    _ax_strip = _f4.add_subplot(_gs4[1, :])
+        _f4 = plt.figure(figsize=(15.6, 6.6))
+        _gs4 = _GridSpec(2, 3, figure=_f4, height_ratios=[3.1, 1.0], hspace=0.42, wspace=0.24)
+        _axes4 = [_f4.add_subplot(_gs4[0, i]) for i in range(3)]
+        _ax_strip = _f4.add_subplot(_gs4[1, :])
 
-    _tau_rows4 = []
-    for _ax4, _o4 in zip(_axes4, _SQ2T_OUTCOMES):
-        _r4 = _sq2t_summary_row(_sq2t_sum, _o4)
-        if _r4 is None or _o4 not in _sq2t_panels4:
-            _ax4.set_title(f"{_o4} — estimation failed", fontsize=9)
-            _ax4.axis("off")
-            continue
-        _p4 = _sq2t_panels4[_o4]
-        _bx4, _by4, _bw4, _xlo4, _xhi4 = _sq2t_binned(_p4, n_bins=25)
-        _ax4.scatter(_bx4, _by4, s=17, color="#bfc7d1", zorder=1,
-                     label="policy-weighted binned mean")
-        _supported4 = bool(_r4["threshold_supported"])
-        _tau4 = float(_r4["tau_hat"]) * 100.0 if np.isfinite(_r4["tau_hat"]) else float("nan")
-        if _supported4:
-            _lo4, _hi4 = _sq2t_regime_lines(_p4)[:2]
-            _xs_lo = np.linspace(_xlo4, _tau4, 120)
-            _xs_hi = np.linspace(_tau4, _xhi4, 120)
-            _sl = float(_r4.get("beta_below_per_0p1pp_fiar", float("nan")))
-            _sh = float(_r4.get("beta_above_per_0p1pp_fiar", float("nan")))
-            _ax4.plot(_xs_lo, _lo4(_xs_lo), color="#2166ac", lw=2.4, zorder=4,
-                      label=f"below τ̂ ({_sl:+.3f} pp / 0.1pp)")
-            _ax4.plot(_xs_hi, _hi4(_xs_hi), color="#c0392b", lw=2.4, zorder=4,
-                      label=f"above τ̂ ({_sh:+.3f} pp / 0.1pp)")
-            _cl4 = float(_r4["tau_ci_low_cluster"]) * 100.0
-            _ch4 = float(_r4["tau_ci_high_cluster"]) * 100.0
-            if np.isfinite(_cl4) and np.isfinite(_ch4):
-                _ax4.axvspan(_cl4, _ch4, color="#a9c8e8", alpha=0.30, zorder=0,
-                             label=f"95% τ̂ CI [{_cl4:.2f}, {_ch4:.2f}]%")
-                _tau_rows4.append((_o4, _tau4, _cl4, _ch4, True))
+        _tau_rows4 = []
+        for _ax4, _o4 in zip(_axes4, _SQ2T_OUTCOMES):
+            _r4 = _sq2t_summary_row(_sq2t_sum, _o4)
+            if _r4 is None or _o4 not in _sq2t_panels4:
+                _ax4.set_title(f"{_o4} — estimation failed", fontsize=9)
+                _ax4.axis("off")
+                continue
+            _p4 = _sq2t_panels4[_o4]
+            _bx4, _by4, _bw4, _xlo4, _xhi4 = _sq2t_binned(_p4, n_bins=25)
+            _ax4.scatter(_bx4, _by4, s=17, color="#bfc7d1", zorder=1,
+                         label="policy-weighted binned mean")
+            _supported4 = bool(_r4["threshold_supported"])
+            _tau4 = float(_r4["tau_hat"]) * 100.0 if np.isfinite(_r4["tau_hat"]) else float("nan")
+            if _supported4:
+                _lo4, _hi4 = _sq2t_regime_lines(_p4)[:2]
+                _xs_lo = np.linspace(_xlo4, _tau4, 120)
+                _xs_hi = np.linspace(_tau4, _xhi4, 120)
+                _sl = float(_r4.get("beta_below_per_0p1pp_fiar", float("nan")))
+                _sh = float(_r4.get("beta_above_per_0p1pp_fiar", float("nan")))
+                _ax4.plot(_xs_lo, _lo4(_xs_lo), color="#2166ac", lw=2.4, zorder=4,
+                          label=f"below τ̂ ({_sl:+.3f} pp / 0.1pp)")
+                _ax4.plot(_xs_hi, _hi4(_xs_hi), color="#c0392b", lw=2.4, zorder=4,
+                          label=f"above τ̂ ({_sh:+.3f} pp / 0.1pp)")
+                _cl4 = float(_r4["tau_ci_low_cluster"]) * 100.0
+                _ch4 = float(_r4["tau_ci_high_cluster"]) * 100.0
+                if np.isfinite(_cl4) and np.isfinite(_ch4):
+                    _ax4.axvspan(_cl4, _ch4, color="#a9c8e8", alpha=0.30, zorder=0,
+                                 label=f"95% τ̂ CI [{_cl4:.2f}, {_ch4:.2f}]%")
+                    _tau_rows4.append((_o4, _tau4, _cl4, _ch4, True))
+                else:
+                    _tau_rows4.append((_o4, _tau4, float("nan"), float("nan"), True))
+                _ax4.axvline(_tau4, color="#111111", lw=1.4, ls="--", zorder=3,
+                             label=f"τ̂ = {_tau4:.2f}%")
+                _status4 = str(_r4["shape_label"])
             else:
-                _tau_rows4.append((_o4, _tau4, float("nan"), float("nan"), True))
-            _ax4.axvline(_tau4, color="#111111", lw=1.4, ls="--", zorder=3,
-                         label=f"τ̂ = {_tau4:.2f}%")
-            _status4 = str(_r4["shape_label"])
-        else:
-            _fiar4 = _p4["fiar"].to_numpy(dtype=float) * 100.0
-            _val4 = _p4["outcome_value"].to_numpy(dtype=float) * 100.0
-            _coef4 = np.polyfit(_fiar4, _val4, 1)
-            _xs4 = np.linspace(_xlo4, _xhi4, 120)
-            _ax4.plot(_xs4, np.polyval(_coef4, _xs4), color="#555555", lw=2.0, zorder=4,
-                      label="single linear fit")
-            if np.isfinite(_tau4):
-                _ax4.axvline(_tau4, color="#9aa0a6", lw=1.0, ls=":", zorder=2,
-                             label="candidate split (existence not supported)")
-                _tau_rows4.append((_o4, _tau4, float("nan"), float("nan"), False))
-            # shape_label is already "threshold existence not supported" here, and
-            # so is the verdict — printing both just says it twice.
-            _status4 = ""
-        # CER's break, repeated in every panel as the common reference.
-        if np.isfinite(_cer_tau4) and _o4 != "CER":
-            _ax4.axvline(_cer_tau4, color="#8a6d3b", lw=1.3, ls="-.", alpha=0.85, zorder=3,
-                         label=f"CER's τ̂ = {_cer_tau4:.2f}% (reference)")
-        _ax4.set_title(f"{_o4} — {_r4['outcome_h3_verdict']}"
-                       + (f"\n{_status4}" if _status4 else ""), fontsize=8.6)
-        _ax4.set_xlabel("FIAR (% of household income)")
-        _ax4.set_ylabel(f"{_o4} (percentage points)")
-        _ax4.grid(True, alpha=0.2, zorder=0)
-        _ax4.legend(fontsize=6.3, loc="best", framealpha=0.9)
+                _fiar4 = _p4["fiar"].to_numpy(dtype=float) * 100.0
+                _val4 = _p4["outcome_value"].to_numpy(dtype=float) * 100.0
+                _coef4 = np.polyfit(_fiar4, _val4, 1)
+                _xs4 = np.linspace(_xlo4, _xhi4, 120)
+                _ax4.plot(_xs4, np.polyval(_coef4, _xs4), color="#555555", lw=2.0, zorder=4,
+                          label="single linear fit")
+                if np.isfinite(_tau4):
+                    _ax4.axvline(_tau4, color="#9aa0a6", lw=1.0, ls=":", zorder=2,
+                                 label="candidate split (existence not supported)")
+                    _tau_rows4.append((_o4, _tau4, float("nan"), float("nan"), False))
+                # shape_label is already "threshold existence not supported" here, and
+                # so is the verdict — printing both just says it twice.
+                _status4 = ""
+            # CER's break, repeated in every panel as the common reference.
+            if np.isfinite(_cer_tau4) and _o4 != "CER":
+                _ax4.axvline(_cer_tau4, color="#8a6d3b", lw=1.3, ls="-.", alpha=0.85, zorder=3,
+                             label=f"CER's τ̂ = {_cer_tau4:.2f}% (reference)")
+            _ax4.set_title(f"{_o4} — {_r4['outcome_h3_verdict']}"
+                           + (f"\n{_status4}" if _status4 else ""), fontsize=8.6)
+            _ax4.set_xlabel("FIAR (% of household income)")
+            _ax4.set_ylabel(f"{_o4} (percentage points)")
+            _ax4.grid(True, alpha=0.2, zorder=0)
+            _ax4.legend(fontsize=6.3, loc="best", framealpha=0.9)
 
-    # --- the strip: all three τ̂ on ONE axis, which is where consistency is read ---
-    if _tau_rows4:
-        _ys_strip = np.arange(len(_tau_rows4))[::-1]
-        for _y, (_o4, _t4, _cl4, _ch4, _supp4) in zip(_ys_strip, _tau_rows4):
-            _xerr4 = ([[max(_t4 - _cl4, 0.0)], [max(_ch4 - _t4, 0.0)]]
-                      if np.isfinite(_cl4) and np.isfinite(_ch4) else None)
-            _ax_strip.errorbar(_t4, _y, xerr=_xerr4, fmt="o",
-                               color=_SQ2T_COLOUR[_o4], ms=9, capsize=4.5, lw=2.2,
-                               alpha=(1.0 if _supp4 else 0.4), zorder=3)
-            _ax_strip.annotate(f"{_t4:.2f}%", xy=(_t4, _y), xytext=(0, 9),
-                               textcoords="offset points", ha="center", fontsize=8,
-                               color=_SQ2T_COLOUR[_o4], fontweight="bold")
-        if np.isfinite(_cer_tau4):
-            _ax_strip.axvline(_cer_tau4, color="#8a6d3b", lw=1.3, ls="-.", alpha=0.85, zorder=1)
-        _ax_strip.set_yticks(_ys_strip)
-        _ax_strip.set_yticklabels(
-            [f"{_o4}{'' if _supp4 else '  (existence not supported)'}"
-             for _o4, _, _, _, _supp4 in _tau_rows4], fontsize=8.4)
-        _ax_strip.set_ylim(-0.7, len(_tau_rows4) - 0.3)
-        _ax_strip.grid(True, axis="x", alpha=0.25, zorder=0)
-        _ax_strip.set_xlabel("Estimated threshold τ̂ with 95% county-block CI  —  "
+        # --- the strip: all three τ̂ on ONE axis, which is where consistency is read ---
+        if _tau_rows4:
+            _ys_strip = np.arange(len(_tau_rows4))[::-1]
+            for _y, (_o4, _t4, _cl4, _ch4, _supp4) in zip(_ys_strip, _tau_rows4):
+                _xerr4 = ([[max(_t4 - _cl4, 0.0)], [max(_ch4 - _t4, 0.0)]]
+                          if np.isfinite(_cl4) and np.isfinite(_ch4) else None)
+                _ax_strip.errorbar(_t4, _y, xerr=_xerr4, fmt="o",
+                                   color=_SQ2T_COLOUR[_o4], ms=9, capsize=4.5, lw=2.2,
+                                   alpha=(1.0 if _supp4 else 0.4), zorder=3)
+                _ax_strip.annotate(f"{_t4:.2f}%", xy=(_t4, _y), xytext=(0, 9),
+                                   textcoords="offset points", ha="center", fontsize=8,
+                                   color=_SQ2T_COLOUR[_o4], fontweight="bold")
+            if np.isfinite(_cer_tau4):
+                _ax_strip.axvline(_cer_tau4, color="#8a6d3b", lw=1.3, ls="-.", alpha=0.85, zorder=1)
+            _ax_strip.set_yticks(_ys_strip)
+            _ax_strip.set_yticklabels(
+                [f"{_o4}{'' if _supp4 else '  (existence not supported)'}"
+                 for _o4, _, _, _, _supp4 in _tau_rows4], fontsize=8.4)
+            _ax_strip.set_ylim(-0.7, len(_tau_rows4) - 0.3)
+            _ax_strip.grid(True, axis="x", alpha=0.25, zorder=0)
+            _ax_strip.set_xlabel("Estimated threshold τ̂ with 95% county-block CI  —  "
                              "FIAR (% of household income)")
-        _ax_strip.set_title("Overlapping intervals ⇒ the margins break at a common burden level; "
+            _ax_strip.set_title("Overlapping intervals ⇒ the margins break at a common burden level; "
                             "disjoint intervals ⇒ they do not", fontsize=8.6, color="0.35")
 
-    _f4.suptitle("Do the three coverage-erosion margins break at the same burden level?",
-                 fontsize=12.5, fontweight="bold", y=0.985)
-    _sq2t_p4 = os.path.join(FIG_DIR, "sq2t_fig4_margin_consistency_at_cer_break.png")
-    _f4.savefig(_sq2t_p4, dpi=150, bbox_inches="tight")
-    plt.close(_f4)
-    print(f"Saved: {_sq2t_p4}")
+        _f4.suptitle("Do the three coverage-erosion margins break at the same burden level?",
+                     fontsize=12.5, fontweight="bold", y=0.985)
+        _sq2t_p4 = os.path.join(FIG_DIR, "sq2t_fig4_margin_consistency_at_cer_break.png")
+        _f4.savefig(_sq2t_p4, dpi=150, bbox_inches="tight")
+        plt.close(_f4)
+        print(f"Saved: {_sq2t_p4}")
 
 
-# %%
-# =============================================================
-# sq2t FIGURE 5: who is actually at the threshold — the household
-#                burden-share distribution
-# =============================================================
-# τ̂ is a tract-level ratio; it says nothing on its own about how many HOUSEHOLDS
-# it puts under strain. Step E of 10_SQ2_threshold.py translates it: Y* =
-# median premium / τ̂ is the income at which a household's premium reaches the
-# threshold, and HBS(τ̂) is the share of the tract's B19001 households below Y*.
-#
-# LEFT — the full policy-weighted distribution of tract HBS, split by
-# NEIGHBOURHOOD income tercile, as ECDFs. A curve lying to the RIGHT means more
-# of that tercile's tracts have a large burdened share. The distribution is shown
-# rather than three means because the means alone cannot distinguish "uniformly
-# somewhat burdened" from "a burdened tail".
-#
-# RIGHT — the additive split of the SAME burdened households by their OWN B19001
-# income bracket (<35k / 35-100k / ≥100k), stacked so each bar sums to that
-# tercile's policy-weighted mean HBS. This is the distributional claim: the
-# threshold binds on low-income households even in tracts that are not
-# low-income on the whole.
-#
-# The two cuts are DIFFERENT and are labelled as such — left groups whole tracts
-# by neighbourhood median income, right partitions households by their own income.
-_sq2t_hbs = _sq2t_read(_SQ2T_HBS_PATH, "sq2t Figure 5 (household burden share)")
+    # %%
+    # =============================================================
+    # sq2t FIGURE 5: who is actually at the threshold — the household
+    #                burden-share distribution
+    # =============================================================
+    # τ̂ is a tract-level ratio; it says nothing on its own about how many HOUSEHOLDS
+    # it puts under strain. Step E of 10_SQ2_threshold.py translates it: Y* =
+    # median premium / τ̂ is the income at which a household's premium reaches the
+    # threshold, and HBS(τ̂) is the share of the tract's B19001 households below Y*.
+    #
+    # LEFT — the full policy-weighted distribution of tract HBS, split by
+    # NEIGHBOURHOOD income tercile, as ECDFs. A curve lying to the RIGHT means more
+    # of that tercile's tracts have a large burdened share. The distribution is shown
+    # rather than three means because the means alone cannot distinguish "uniformly
+    # somewhat burdened" from "a burdened tail".
+    #
+    # RIGHT — the additive split of the SAME burdened households by their OWN B19001
+    # income bracket (<35k / 35-100k / ≥100k), stacked so each bar sums to that
+    # tercile's policy-weighted mean HBS. This is the distributional claim: the
+    # threshold binds on low-income households even in tracts that are not
+    # low-income on the whole.
+    #
+    # The two cuts are DIFFERENT and are labelled as such — left groups whole tracts
+    # by neighbourhood median income, right partitions households by their own income.
+    _sq2t_hbs = _sq2t_read(_SQ2T_HBS_PATH, "sq2t Figure 5 (household burden share)")
 
-if _sq2t_hbs is None or _sq2t_hbs.empty:
-    print("  Skipped sq2t Figure 5 (household burden share): no threshold_h3_hbs.csv.")
-else:
-    _tau5 = float(_sq2t_hbs["tau_hat"].iloc[0]) * 100.0
-    _f5, (_ax5a, _ax5b) = plt.subplots(1, 2, figsize=(14.0, 5.6),
-                                       gridspec_kw={"width_ratios": [1.25, 1.0]})
+    if _sq2t_hbs is None or _sq2t_hbs.empty:
+        print("  Skipped sq2t Figure 5 (household burden share): no threshold_h3_hbs.csv.")
+    else:
+        _tau5 = float(_sq2t_hbs["tau_hat"].iloc[0]) * 100.0
+        _f5, (_ax5a, _ax5b) = plt.subplots(1, 2, figsize=(14.0, 5.6),
+                                           gridspec_kw={"width_ratios": [1.25, 1.0]})
 
-    # --- LEFT: weighted ECDF of tract HBS by neighbourhood income tercile ---
-    _legend5 = []
-    for _g5 in ("low", "medium", "high"):
-        _sub5 = _sq2t_hbs[_sq2t_hbs["income_tercile"] == _g5]
-        if _sub5.empty:
-            continue
-        _v5, _c5 = _sq2t_weighted_ecdf(_sub5["HBS"].to_numpy(dtype=float),
-                                       _sub5["weight"].to_numpy(dtype=float))
-        if _v5.size == 0:
-            continue
-        _ax5a.step(_v5, _c5, where="post", color=_SQ2T_TERCILE_COLOUR[_g5], lw=2.4, zorder=3)
-        _med5 = float(np.interp(0.5, _c5, _v5))
-        _ax5a.plot([_med5], [0.5], marker="o", ms=7, color=_SQ2T_TERCILE_COLOUR[_g5],
-                   markeredgecolor="white", markeredgewidth=1.1, zorder=5)
-        _legend5.append(_L2D([], [], color=_SQ2T_TERCILE_COLOUR[_g5], lw=2.4,
-                             label=f"{_SQ2T_TERCILE_LABEL[_g5]}  (n={len(_sub5):,} tracts, "
+        # --- LEFT: weighted ECDF of tract HBS by neighbourhood income tercile ---
+        _legend5 = []
+        for _g5 in ("low", "medium", "high"):
+            _sub5 = _sq2t_hbs[_sq2t_hbs["income_tercile"] == _g5]
+            if _sub5.empty:
+                continue
+            _v5, _c5 = _sq2t_weighted_ecdf(_sub5["HBS"].to_numpy(dtype=float),
+                                           _sub5["weight"].to_numpy(dtype=float))
+            if _v5.size == 0:
+                continue
+            _ax5a.step(_v5, _c5, where="post", color=_SQ2T_TERCILE_COLOUR[_g5], lw=2.4, zorder=3)
+            _med5 = float(np.interp(0.5, _c5, _v5))
+            _ax5a.plot([_med5], [0.5], marker="o", ms=7, color=_SQ2T_TERCILE_COLOUR[_g5],
+                       markeredgecolor="white", markeredgewidth=1.1, zorder=5)
+            _legend5.append(_L2D([], [], color=_SQ2T_TERCILE_COLOUR[_g5], lw=2.4,
+                                 label=f"{_SQ2T_TERCILE_LABEL[_g5]}  (n={len(_sub5):,} tracts, "
                                    f"median HBS {_med5:.2f})"))
-    _ax5a.axhline(0.5, color="0.8", lw=0.9, ls=":", zorder=1)
-    _ax5a.set_xlim(0, 1)
-    _ax5a.set_ylim(0, 1)
-    _ax5a.xaxis.set_major_formatter(mticker.PercentFormatter(xmax=1.0, decimals=0))
-    _ax5a.yaxis.set_major_formatter(mticker.PercentFormatter(xmax=1.0, decimals=0))
-    _ax5a.set_xlabel("HBS(τ̂)  —  share of the tract's households whose premium\n"
+        _ax5a.axhline(0.5, color="0.8", lw=0.9, ls=":", zorder=1)
+        _ax5a.set_xlim(0, 1)
+        _ax5a.set_ylim(0, 1)
+        _ax5a.xaxis.set_major_formatter(mticker.PercentFormatter(xmax=1.0, decimals=0))
+        _ax5a.yaxis.set_major_formatter(mticker.PercentFormatter(xmax=1.0, decimals=0))
+        _ax5a.set_xlabel("HBS(τ̂)  —  share of the tract's households whose premium\n"
                      "would reach τ̂ of their income")
-    _ax5a.set_ylabel("cumulative share of policies")
-    _ax5a.grid(True, alpha=0.24, zorder=0)
-    if _legend5:
-        _ax5a.legend(handles=_legend5, loc="lower right", fontsize=8.2, framealpha=0.93)
-    _ax5a.set_title("Distribution across tracts, by NEIGHBOURHOOD income tercile\n"
+        _ax5a.set_ylabel("cumulative share of policies")
+        _ax5a.grid(True, alpha=0.24, zorder=0)
+        if _legend5:
+            _ax5a.legend(handles=_legend5, loc="lower right", fontsize=8.2, framealpha=0.93)
+        _ax5a.set_title("Distribution across tracts, by NEIGHBOURHOOD income tercile\n"
                     "(policy-weighted ECDF; ● = weighted median)", fontsize=9.4)
 
-    # --- RIGHT: additive B19001-bracket split, stacked to the tercile mean HBS ---
-    # Dollar signs are ESCAPED: matplotlib reads a $...$ pair as mathtext, which
-    # silently italicised the middle label's "35k – 100k".
-    _brackets5 = [("HBS_low", r"< \$35k", "#C62828"),
-                  ("HBS_mid", r"\$35k – \$100k", "#EF9A4D"),
-                  ("HBS_high", r"≥ \$100k", "#8fa8bf")]
-    _groups5 = [_g for _g in ("low", "medium", "high")
-                if not _sq2t_hbs[_sq2t_hbs["income_tercile"] == _g].empty]
-    _xs5 = np.arange(len(_groups5))
-    _bottom5 = np.zeros(len(_groups5))
-    _totals5 = np.zeros(len(_groups5))
-    for _col5, _lab5, _c5b in _brackets5:
-        _vals5 = []
-        for _g5 in _groups5:
-            _sub5 = _sq2t_hbs[_sq2t_hbs["income_tercile"] == _g5]
-            _v = _sub5[_col5].to_numpy(dtype=float)
-            _w = _sub5["weight"].to_numpy(dtype=float)
-            _ok = np.isfinite(_v) & np.isfinite(_w) & (_w > 0)
-            _vals5.append(float(np.sum(_v[_ok] * _w[_ok]) / np.sum(_w[_ok])) if _ok.any() else 0.0)
-        _vals5 = np.array(_vals5)
-        _ax5b.bar(_xs5, _vals5, bottom=_bottom5, color=_c5b, edgecolor="white",
-                  linewidth=0.9, zorder=3, label=f"households earning {_lab5}")
-        for _x, _v, _b in zip(_xs5, _vals5, _bottom5):
-            if _v > 0.03:
-                _ax5b.text(_x, _b + _v / 2, f"{_v:.2f}", ha="center", va="center",
-                           fontsize=8.4, color="white", fontweight="bold", zorder=4)
-        _bottom5 = _bottom5 + _vals5
-        _totals5 = _bottom5
-    for _x, _t in zip(_xs5, _totals5):
-        _ax5b.text(_x, _t, f"HBS = {_t:.2f}", ha="center", va="bottom",
-                   fontsize=9, fontweight="bold")
-    _ax5b.set_xticks(_xs5)
-    _ax5b.set_xticklabels([_SQ2T_TERCILE_LABEL[_g] for _g in _groups5], fontsize=9)
-    _ax5b.set_ylim(0, max(float(_totals5.max()) * 1.20, 0.1) if _totals5.size else 1.0)
-    _ax5b.set_ylabel("policy-weighted mean HBS(τ̂)")
-    _ax5b.grid(True, axis="y", alpha=0.24, zorder=0)
-    _ax5b.legend(loc="upper right", fontsize=8.2, framealpha=0.93)
-    _ax5b.set_title("Which households make up that burden, by their OWN income\n"
+        # --- RIGHT: additive B19001-bracket split, stacked to the tercile mean HBS ---
+        # Dollar signs are ESCAPED: matplotlib reads a $...$ pair as mathtext, which
+        # silently italicised the middle label's "35k – 100k".
+        _brackets5 = [("HBS_low", r"< \$35k", "#C62828"),
+                      ("HBS_mid", r"\$35k – \$100k", "#EF9A4D"),
+                      ("HBS_high", r"≥ \$100k", "#8fa8bf")]
+        _groups5 = [_g for _g in ("low", "medium", "high")
+                    if not _sq2t_hbs[_sq2t_hbs["income_tercile"] == _g].empty]
+        _xs5 = np.arange(len(_groups5))
+        _bottom5 = np.zeros(len(_groups5))
+        _totals5 = np.zeros(len(_groups5))
+        for _col5, _lab5, _c5b in _brackets5:
+            _vals5 = []
+            for _g5 in _groups5:
+                _sub5 = _sq2t_hbs[_sq2t_hbs["income_tercile"] == _g5]
+                _v = _sub5[_col5].to_numpy(dtype=float)
+                _w = _sub5["weight"].to_numpy(dtype=float)
+                _ok = np.isfinite(_v) & np.isfinite(_w) & (_w > 0)
+                _vals5.append(float(np.sum(_v[_ok] * _w[_ok]) / np.sum(_w[_ok])) if _ok.any() else 0.0)
+            _vals5 = np.array(_vals5)
+            _ax5b.bar(_xs5, _vals5, bottom=_bottom5, color=_c5b, edgecolor="white",
+                      linewidth=0.9, zorder=3, label=f"households earning {_lab5}")
+            for _x, _v, _b in zip(_xs5, _vals5, _bottom5):
+                if _v > 0.03:
+                    _ax5b.text(_x, _b + _v / 2, f"{_v:.2f}", ha="center", va="center",
+                               fontsize=8.4, color="white", fontweight="bold", zorder=4)
+            _bottom5 = _bottom5 + _vals5
+            _totals5 = _bottom5
+        for _x, _t in zip(_xs5, _totals5):
+            _ax5b.text(_x, _t, f"HBS = {_t:.2f}", ha="center", va="bottom",
+                       fontsize=9, fontweight="bold")
+        _ax5b.set_xticks(_xs5)
+        _ax5b.set_xticklabels([_SQ2T_TERCILE_LABEL[_g] for _g in _groups5], fontsize=9)
+        _ax5b.set_ylim(0, max(float(_totals5.max()) * 1.20, 0.1) if _totals5.size else 1.0)
+        _ax5b.set_ylabel("policy-weighted mean HBS(τ̂)")
+        _ax5b.grid(True, axis="y", alpha=0.24, zorder=0)
+        _ax5b.legend(loc="upper right", fontsize=8.2, framealpha=0.93)
+        _ax5b.set_title("Which households make up that burden, by their OWN income\n"
                     "(additive B19001 split; segments sum to the bar)", fontsize=9.4)
 
-    _f5.suptitle(f"Who sits above the affordability threshold? "
+        _f5.suptitle(f"Who sits above the affordability threshold? "
                  f"Household burden share at τ̂ = {_tau5:.2f}% of income",
-                 fontsize=12.5, fontweight="bold", y=0.99)
-    _f5.text(0.5, 0.905,
-             "Left and right use DIFFERENT cuts: left groups whole tracts by neighbourhood "
+                     fontsize=12.5, fontweight="bold", y=0.99)
+        _f5.text(0.5, 0.905,
+                 "Left and right use DIFFERENT cuts: left groups whole tracts by neighbourhood "
              "median income; right partitions the burdened households by their own B19001 "
              f"bracket. Source: threshold_h3_hbs.csv ({len(_sq2t_hbs):,} tracts, "
              f"{_sq2t_hbs['premium_column'].iloc[0]} / τ̂).",
-             ha="center", va="top", fontsize=7.8, color="#8a8f96")
-    _f5.tight_layout(rect=(0, 0, 1, 0.885))
-    _sq2t_p5 = os.path.join(FIG_DIR, "sq2t_fig5_household_burden_share_distribution.png")
-    _f5.savefig(_sq2t_p5, dpi=150, bbox_inches="tight")
-    plt.close(_f5)
-    print(f"Saved: {_sq2t_p5}")
+                 ha="center", va="top", fontsize=7.8, color="#8a8f96")
+        _f5.tight_layout(rect=(0, 0, 1, 0.885))
+        _sq2t_p5 = os.path.join(FIG_DIR, "sq2t_fig5_household_burden_share_distribution.png")
+        _f5.savefig(_sq2t_p5, dpi=150, bbox_inches="tight")
+        plt.close(_f5)
+        print(f"Saved: {_sq2t_p5}")
 
 
-# %%
-#############################################################
-# FIGURES SQ3 COMPARISON — FL vs AZ / risk-vs-burden / flood-risk geography
-#############################################################
+    # %%
+    #############################################################
+    # FIGURES SQ3 COMPARISON — FL vs AZ / risk-vs-burden / flood-risk geography
+    #############################################################
 
-# %%
-# =============================================================
-# FIGURE: FL vs AZ and IL within the national FIAR distribution (H4)
-# =============================================================
-# Two-panel "where does the case state sit nationally vs each comparison state"
-# figure for H4 (case = FL; comparisons = AZ, IL — SQ3 state-comparison set).
-#   LEFT  — policy-weighted ECDFs of FIAR_median for every compared state in the
-#           latest analysis year, with the national policy-weighted P50/P90 as
-#           vertical reference lines. Reads how each state's whole burden
-#           distribution lines up against the national one.
-#   RIGHT — each state's median national rank (equal-tract-weighted, the
-#           CBO-comparable H4 headline) with its bootstrap 95% CI. An inset plots
-#           the FL-minus-<comparison> gap against zero (one row per comparison
-#           state) so a gap CI touching zero (gap no longer distinguishable from
-#           zero) is visible directly; faint earlier-year markers show the
-#           year-over-year compression.
-#
-# Rank methodology mirrors 07_fiar.py Step H exactly (policy_weighted_rank +
-# equal-tract-weighted median). The gap point estimate and CI are read from
-# fiar_h4_fl_az_il_rank_test.csv so the numbers match the thesis test verbatim (the
-# PRIMARY comparison state keeps unsuffixed columns; additional comparison states
-# carry a "_<STATE>" suffix); only the per-state level CIs (not stored in any CSV)
-# are bootstrapped here.
+    # %%
+    # =============================================================
+    # FIGURE: FL vs AZ and IL within the national FIAR distribution (H4)
+    # =============================================================
+    # Two-panel "where does the case state sit nationally vs each comparison state"
+    # figure for H4 (case = FL; comparisons = AZ, IL — SQ3 state-comparison set).
+    #   LEFT  — policy-weighted ECDFs of FIAR_median for every compared state in the
+    #           latest analysis year, with the national policy-weighted P50/P90 as
+    #           vertical reference lines. Reads how each state's whole burden
+    #           distribution lines up against the national one.
+    #   RIGHT — each state's median national rank (equal-tract-weighted, the
+    #           CBO-comparable H4 headline) with its bootstrap 95% CI. An inset plots
+    #           the FL-minus-<comparison> gap against zero (one row per comparison
+    #           state) so a gap CI touching zero (gap no longer distinguishable from
+    #           zero) is visible directly; faint earlier-year markers show the
+    #           year-over-year compression.
+    #
+    # Rank methodology mirrors 07_fiar.py Step H exactly (policy_weighted_rank +
+    # equal-tract-weighted median). The gap point estimate and CI are read from
+    # fiar_h4_fl_az_il_rank_test.csv so the numbers match the thesis test verbatim (the
+    # PRIMARY comparison state keeps unsuffixed columns; additional comparison states
+    # carry a "_<STATE>" suffix); only the per-state level CIs (not stored in any CSV)
+    # are bootstrapped here.
 
-_FLAZ_LATEST   = max(YEARS)
-_FLAZ_CASE     = "FL"                       # case (high-burden) state
-_FLAZ_CMP      = ["AZ", "IL"]               # comparison states; [0] is primary (unsuffixed cols)
-_FLAZ_STATES   = [_FLAZ_CASE, *_FLAZ_CMP]   # case first, then comparisons (top-to-bottom order)
-_FLAZ_COLORS   = {"FL": "#1f77b4", "AZ": "#d95f02", "IL": "#2ca02c"}  # FL blue / AZ orange / IL green
-_FLAZ_NBOOT    = 5_000
-_FLAZ_SEED     = 42
-_PROC_DIR_FLAZ = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+    _FLAZ_LATEST   = max(YEARS)
+    _FLAZ_CASE     = "FL"                       # case (high-burden) state
+    _FLAZ_CMP      = ["AZ", "IL"]               # comparison states; [0] is primary (unsuffixed cols)
+    _FLAZ_STATES   = [_FLAZ_CASE, *_FLAZ_CMP]   # case first, then comparisons (top-to-bottom order)
+    _FLAZ_COLORS   = {"FL": "#1f77b4", "AZ": "#d95f02", "IL": "#2ca02c"}  # FL blue / AZ orange / IL green
+    _FLAZ_NBOOT    = 5_000
+    _FLAZ_SEED     = 42
+    _PROC_DIR_FLAZ = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
 
 
-def _flaz_gap_cols(cmp_state: str) -> dict:
-    """Gap-CSV column names for FL vs *cmp_state* (primary comparison state is
+    def _flaz_gap_cols(cmp_state: str) -> dict:
+        """Gap-CSV column names for FL vs *cmp_state* (primary comparison state is
     unsuffixed; additional comparison states carry a '_<STATE>' suffix), matching
     11_SQ3_statecomparison.test_fl_az_rank_gap's schema."""
-    sfx = "" if cmp_state == _FLAZ_CMP[0] else f"_{cmp_state}"
-    return {"gap": f"gap_{_FLAZ_CASE}_minus_{cmp_state}",
-            "ci_lo": f"ci_lo{sfx}", "ci_hi": f"ci_hi{sfx}", "p": f"p_value{sfx}"}
+        sfx = "" if cmp_state == _FLAZ_CMP[0] else f"_{cmp_state}"
+        return {"gap": f"gap_{_FLAZ_CASE}_minus_{cmp_state}",
+                "ci_lo": f"ci_lo{sfx}", "ci_hi": f"ci_hi{sfx}", "p": f"p_value{sfx}"}
 
 
-def _policy_weighted_rank(fiar: np.ndarray, weights: np.ndarray) -> np.ndarray:
-    """Per-tract percentile rank (0-100) in the policy-weighted national
+    def _policy_weighted_rank(fiar: np.ndarray, weights: np.ndarray) -> np.ndarray:
+        """Per-tract percentile rank (0-100) in the policy-weighted national
     distribution. Identical construction to 07_fiar.py::policy_weighted_rank."""
-    rank  = np.full(fiar.shape, np.nan, dtype=float)
-    valid = np.isfinite(fiar) & np.isfinite(weights) & (weights > 0)
-    v_fiar, v_w = fiar[valid], weights[valid]
-    sorter   = np.argsort(v_fiar)
-    w_sorted = v_w[sorter]
-    cum      = np.cumsum(w_sorted)
-    cum_mid  = (cum - 0.5 * w_sorted) / cum[-1]
-    valid_ranks = np.empty_like(cum_mid)
-    valid_ranks[sorter] = cum_mid * 100.0
-    rank[valid] = valid_ranks
-    return rank
+        rank  = np.full(fiar.shape, np.nan, dtype=float)
+        valid = np.isfinite(fiar) & np.isfinite(weights) & (weights > 0)
+        v_fiar, v_w = fiar[valid], weights[valid]
+        sorter   = np.argsort(v_fiar)
+        w_sorted = v_w[sorter]
+        cum      = np.cumsum(w_sorted)
+        cum_mid  = (cum - 0.5 * w_sorted) / cum[-1]
+        valid_ranks = np.empty_like(cum_mid)
+        valid_ranks[sorter] = cum_mid * 100.0
+        rank[valid] = valid_ranks
+        return rank
 
 
-def _pw_ecdf(values: np.ndarray, weights: np.ndarray):
-    """Policy-weighted ECDF: sorted values and cumulative policy share."""
-    order = np.argsort(values)
-    xs    = values[order]
-    cw    = np.cumsum(weights[order]) / weights.sum()
-    # Prepend a (xs[0], 0) anchor so the step starts on the axis.
-    return np.concatenate([[xs[0]], xs]), np.concatenate([[0.0], cw])
+    def _pw_ecdf(values: np.ndarray, weights: np.ndarray):
+        """Policy-weighted ECDF: sorted values and cumulative policy share."""
+        order = np.argsort(values)
+        xs    = values[order]
+        cw    = np.cumsum(weights[order]) / weights.sum()
+        # Prepend a (xs[0], 0) anchor so the step starts on the axis.
+        return np.concatenate([[xs[0]], xs]), np.concatenate([[0.0], cw])
 
 
-# --- Load per-year FL/AZ tract ranks + national percentiles + gap CIs --------
-_flaz_ranks: dict[int, dict[str, np.ndarray]] = {}
-_flaz_ecdf:  dict[str, tuple] = {}
-for _yr in YEARS:
-    _dff = pd.read_parquet(
-        os.path.join(_PROC_DIR_FLAZ, f"fiar_tract_B19013_{_yr}.parquet"),
-        columns=["propertyState", "FIAR_median", "n_policies"],
-    )
-    _ranks = _policy_weighted_rank(
-        _dff["FIAR_median"].to_numpy(dtype=float),
-        _dff["n_policies"].to_numpy(dtype=float),
-    )
-    _flaz_ranks[_yr] = {}
-    for _st in _FLAZ_STATES:
-        _m = (_dff["propertyState"] == _st).to_numpy() & np.isfinite(_ranks)
-        _flaz_ranks[_yr][_st] = _ranks[_m]
-        if _yr == _FLAZ_LATEST:
-            _sub = _dff[(_dff["propertyState"] == _st)
-                        & _dff["FIAR_median"].notna()
-                        & (_dff["n_policies"] > 0)]
-            _flaz_ecdf[_st] = _pw_ecdf(
-                _sub["FIAR_median"].to_numpy(dtype=float),
-                _sub["n_policies"].to_numpy(dtype=float),
-            )
-
-_np_df   = pd.read_csv(_require_sq1_primary(_SQ1_PCT_CSV))
-_np_row  = _np_df[_np_df["year"] == _FLAZ_LATEST].iloc[0]
-_nat_p50 = float(_np_row["P50"])
-_nat_p90 = float(_np_row["P90"])
-
-# D-RULE move (2026-08-02): SQ3 canonical tables live under output/tables/sq3/.
-_gap_df = pd.read_csv(os.path.join(BASE_DIR, "output", "tables", "sq3",
-                                   "fl_az_il", "fiar_h4_fl_az_il_rank_test.csv"))
-
-# Bootstrap per-state median-rank 95% CIs (levels; not stored in any CSV).
-# Same resampling design as test_fl_az_rank_gap so the levels are consistent
-# with the gap CI read from the CSV.
-_flaz_ci: dict[int, dict[str, tuple]] = {}
-for _yr in YEARS:
-    _rng = np.random.default_rng(_FLAZ_SEED)
-    _boot = {_st: np.empty(_FLAZ_NBOOT) for _st in _FLAZ_STATES}
-    for _b in range(_FLAZ_NBOOT):
+    # --- Load per-year FL/AZ tract ranks + national percentiles + gap CIs --------
+    _flaz_ranks: dict[int, dict[str, np.ndarray]] = {}
+    _flaz_ecdf:  dict[str, tuple] = {}
+    for _yr in YEARS:
+        _dff = pd.read_parquet(
+            os.path.join(_PROC_DIR_FLAZ, f"fiar_tract_B19013_{_yr}.parquet"),
+            columns=["propertyState", "FIAR_median", "n_policies"],
+        )
+        _ranks = _policy_weighted_rank(
+            _dff["FIAR_median"].to_numpy(dtype=float),
+            _dff["n_policies"].to_numpy(dtype=float),
+        )
+        _flaz_ranks[_yr] = {}
         for _st in _FLAZ_STATES:
-            _r = _flaz_ranks[_yr][_st]
-            _boot[_st][_b] = np.median(_rng.choice(_r, size=len(_r), replace=True))
-    _flaz_ci[_yr] = {
-        _st: (float(np.median(_flaz_ranks[_yr][_st])),
-              *np.percentile(_boot[_st], [2.5, 97.5]))
-        for _st in _FLAZ_STATES
-    }
+            _m = (_dff["propertyState"] == _st).to_numpy() & np.isfinite(_ranks)
+            _flaz_ranks[_yr][_st] = _ranks[_m]
+            if _yr == _FLAZ_LATEST:
+                _sub = _dff[(_dff["propertyState"] == _st)
+                            & _dff["FIAR_median"].notna()
+                            & (_dff["n_policies"] > 0)]
+                _flaz_ecdf[_st] = _pw_ecdf(
+                    _sub["FIAR_median"].to_numpy(dtype=float),
+                    _sub["n_policies"].to_numpy(dtype=float),
+                )
 
-# --- Draw ---------------------------------------------------------------------
-fig, (axL, axR) = plt.subplots(1, 2, figsize=(14, 6))
+    _np_df   = pd.read_csv(_require_sq1_primary(_SQ1_PCT_CSV))
+    _np_row  = _np_df[_np_df["year"] == _FLAZ_LATEST].iloc[0]
+    _nat_p50 = float(_np_row["P50"])
+    _nat_p90 = float(_np_row["P90"])
 
-# LEFT: policy-weighted ECDFs -------------------------------------------------
-for _st in _FLAZ_STATES:
-    _x, _y = _flaz_ecdf[_st]
-    axL.step(_x * 100, _y, where="post", color=_FLAZ_COLORS[_st], lw=2.2,
-             label=f"{_st}  (n = {len(_flaz_ranks[_FLAZ_LATEST][_st]):,} tracts)")
+    # D-RULE move (2026-08-02): SQ3 canonical tables live under output/tables/sq3/.
+    _gap_df = pd.read_csv(os.path.join(BASE_DIR, "output", "tables", "sq3",
+                                       "fl_az_il", "fiar_h4_fl_az_il_rank_test.csv"))
 
-for _pval, _plab in [(_nat_p50, "National P50"), (_nat_p90, "National P90")]:
-    axL.axvline(_pval * 100, color="0.35", ls="--", lw=1.3, zorder=1)
-    axL.text(_pval * 100 - 0.07, 0.55, f"{_plab} = {_pval*100:.2f}%", rotation=90,
-             ha="right", va="center", fontsize=8.5, color="0.35",
-             bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.75))
+    # Bootstrap per-state median-rank 95% CIs (levels; not stored in any CSV).
+    # Same resampling design as test_fl_az_rank_gap so the levels are consistent
+    # with the gap CI read from the CSV.
+    _flaz_ci: dict[int, dict[str, tuple]] = {}
+    for _yr in YEARS:
+        _rng = np.random.default_rng(_FLAZ_SEED)
+        _boot = {_st: np.empty(_FLAZ_NBOOT) for _st in _FLAZ_STATES}
+        for _b in range(_FLAZ_NBOOT):
+            for _st in _FLAZ_STATES:
+                _r = _flaz_ranks[_yr][_st]
+                _boot[_st][_b] = np.median(_rng.choice(_r, size=len(_r), replace=True))
+        _flaz_ci[_yr] = {
+            _st: (float(np.median(_flaz_ranks[_yr][_st])),
+                  *np.percentile(_boot[_st], [2.5, 97.5]))
+            for _st in _FLAZ_STATES
+        }
 
-axL.set_xlim(0, 4.5)
-axL.set_ylim(0, 1.0)
-axL.set_xticks([0, 1, 2, 3, 4])
-axL.set_xlabel("FIAR_median  (annual premium / median household income)")
-axL.set_ylabel("Policy-weighted cumulative share of policies")
-axL.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
-axL.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0%}"))
-axL.grid(True, alpha=0.25)
-axL.legend(loc="lower right", fontsize=9, title=f"Policy-weighted ECDF, {_FLAZ_LATEST}")
-axL.set_title(f"Where the compared states sit in the national burden distribution ({_FLAZ_LATEST})",
-              fontsize=10)
+    # --- Draw ---------------------------------------------------------------------
+    fig, (axL, axR) = plt.subplots(1, 2, figsize=(14, 6))
 
-# RIGHT: median national rank with 95% CI -------------------------------------
-# One row per state, case state on top, comparison states below (in config order);
-# a reserved empty band at the bottom holds the gap inset.
-_n_st   = len(_FLAZ_STATES)
-_ypos   = {_st: (_n_st - _i) for _i, _st in enumerate(_FLAZ_STATES)}  # FL top, then comparisons
-_dy     = 0.16  # vertical offset for the faint earlier-year markers
-_earlier, _latest = min(YEARS), max(YEARS)
+    # LEFT: policy-weighted ECDFs -------------------------------------------------
+    for _st in _FLAZ_STATES:
+        _x, _y = _flaz_ecdf[_st]
+        axL.step(_x * 100, _y, where="post", color=_FLAZ_COLORS[_st], lw=2.2,
+                 label=f"{_st}  (n = {len(_flaz_ranks[_FLAZ_LATEST][_st]):,} tracts)")
 
-for _st in _FLAZ_STATES:
-    # latest year (solid)
-    _pt, _lo, _hi = _flaz_ci[_latest][_st]
-    axR.errorbar(_pt, _ypos[_st], xerr=[[_pt - _lo], [_hi - _pt]], fmt="o",
-                 color=_FLAZ_COLORS[_st], ecolor=_FLAZ_COLORS[_st], elinewidth=2.2,
-                 capsize=5, markersize=9, zorder=4)
-    axR.text(_pt, _ypos[_st] + 0.10, f"{_pt:.1f}", ha="center", va="bottom",
-             fontsize=9, fontweight="bold", color=_FLAZ_COLORS[_st])
-    # earlier year (faint, offset up)
-    _pt0, _lo0, _hi0 = _flaz_ci[_earlier][_st]
-    axR.errorbar(_pt0, _ypos[_st] + _dy, xerr=[[_pt0 - _lo0], [_hi0 - _pt0]],
-                 fmt="o", mfc="white", color=_FLAZ_COLORS[_st],
-                 ecolor=_FLAZ_COLORS[_st], elinewidth=1.2, capsize=3,
-                 markersize=6, alpha=0.5, zorder=3)
+    for _pval, _plab in [(_nat_p50, "National P50"), (_nat_p90, "National P90")]:
+        axL.axvline(_pval * 100, color="0.35", ls="--", lw=1.3, zorder=1)
+        axL.text(_pval * 100 - 0.07, 0.55, f"{_plab} = {_pval*100:.2f}%", rotation=90,
+                 ha="right", va="center", fontsize=8.5, color="0.35",
+                 bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.75))
 
-# x-limits from the actual rank CIs (with padding) so any comparison state fits
-_all_rank = [v for _yr in YEARS for _st in _FLAZ_STATES
-             for v in (_flaz_ci[_yr][_st][1], _flaz_ci[_yr][_st][2])]
-_rpad = max(1.5, 0.10 * (max(_all_rank) - min(_all_rank)))
-axR.set_yticks([_ypos[s] for s in _FLAZ_STATES])
-axR.set_yticklabels(_FLAZ_STATES, fontsize=11)
-axR.set_xlim(min(_all_rank) - _rpad, max(_all_rank) + _rpad)
-axR.set_ylim(-0.6, _n_st + 0.65)
-axR.set_xlabel("Median national rank of a state's tracts\n"
+    axL.set_xlim(0, 4.5)
+    axL.set_ylim(0, 1.0)
+    axL.set_xticks([0, 1, 2, 3, 4])
+    axL.set_xlabel("FIAR_median  (annual premium / median household income)")
+    axL.set_ylabel("Policy-weighted cumulative share of policies")
+    axL.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
+    axL.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0%}"))
+    axL.grid(True, alpha=0.25)
+    axL.legend(loc="lower right", fontsize=9, title=f"Policy-weighted ECDF, {_FLAZ_LATEST}")
+    axL.set_title(f"Where the compared states sit in the national burden distribution ({_FLAZ_LATEST})",
+                  fontsize=10)
+
+    # RIGHT: median national rank with 95% CI -------------------------------------
+    # One row per state, case state on top, comparison states below (in config order);
+    # a reserved empty band at the bottom holds the gap inset.
+    _n_st   = len(_FLAZ_STATES)
+    _ypos   = {_st: (_n_st - _i) for _i, _st in enumerate(_FLAZ_STATES)}  # FL top, then comparisons
+    _dy     = 0.16  # vertical offset for the faint earlier-year markers
+    _earlier, _latest = min(YEARS), max(YEARS)
+
+    for _st in _FLAZ_STATES:
+        # latest year (solid)
+        _pt, _lo, _hi = _flaz_ci[_latest][_st]
+        axR.errorbar(_pt, _ypos[_st], xerr=[[_pt - _lo], [_hi - _pt]], fmt="o",
+                     color=_FLAZ_COLORS[_st], ecolor=_FLAZ_COLORS[_st], elinewidth=2.2,
+                     capsize=5, markersize=9, zorder=4)
+        axR.text(_pt, _ypos[_st] + 0.10, f"{_pt:.1f}", ha="center", va="bottom",
+                 fontsize=9, fontweight="bold", color=_FLAZ_COLORS[_st])
+        # earlier year (faint, offset up)
+        _pt0, _lo0, _hi0 = _flaz_ci[_earlier][_st]
+        axR.errorbar(_pt0, _ypos[_st] + _dy, xerr=[[_pt0 - _lo0], [_hi0 - _pt0]],
+                     fmt="o", mfc="white", color=_FLAZ_COLORS[_st],
+                     ecolor=_FLAZ_COLORS[_st], elinewidth=1.2, capsize=3,
+                     markersize=6, alpha=0.5, zorder=3)
+
+    # x-limits from the actual rank CIs (with padding) so any comparison state fits
+    _all_rank = [v for _yr in YEARS for _st in _FLAZ_STATES
+                 for v in (_flaz_ci[_yr][_st][1], _flaz_ci[_yr][_st][2])]
+    _rpad = max(1.5, 0.10 * (max(_all_rank) - min(_all_rank)))
+    axR.set_yticks([_ypos[s] for s in _FLAZ_STATES])
+    axR.set_yticklabels(_FLAZ_STATES, fontsize=11)
+    axR.set_xlim(min(_all_rank) - _rpad, max(_all_rank) + _rpad)
+    axR.set_ylim(-0.6, _n_st + 0.65)
+    axR.set_xlabel("Median national rank of a state's tracts\n"
                "(equal-tract-weighted; policy-weighted FIAR distribution, 0–100)")
-axR.grid(True, axis="x", alpha=0.25)
-axR.set_title(f"Median national rank, {_FLAZ_CASE} vs {' and '.join(_FLAZ_CMP)}"
+    axR.grid(True, axis="x", alpha=0.25)
+    axR.set_title(f"Median national rank, {_FLAZ_CASE} vs {' and '.join(_FLAZ_CMP)}"
               f"  ·  solid = {_latest}, faint = {_earlier}", fontsize=10)
 
-# proxy legend entries for solid vs faint markers
-from matplotlib.lines import Line2D
-_rank_handles = [
-    Line2D([0], [0], marker="o", color="0.35", lw=0, markersize=9, label=f"{_latest} (95% CI)"),
-    Line2D([0], [0], marker="o", color="0.35", mfc="white", lw=0, markersize=6,
-           alpha=0.6, label=f"{_earlier} (95% CI)"),
-]
-axR.legend(handles=_rank_handles, loc="upper right", fontsize=8.5, framealpha=0.9)
+    # proxy legend entries for solid vs faint markers
+    from matplotlib.lines import Line2D
+    _rank_handles = [
+        Line2D([0], [0], marker="o", color="0.35", lw=0, markersize=9, label=f"{_latest} (95% CI)"),
+        Line2D([0], [0], marker="o", color="0.35", mfc="white", lw=0, markersize=6,
+               alpha=0.6, label=f"{_earlier} (95% CI)"),
+    ]
+    axR.legend(handles=_rank_handles, loc="upper right", fontsize=8.5, framealpha=0.9)
 
-# Inset: FL - <comparison> gap vs zero (gap point + CI read from the thesis test
-# CSV), one row per comparison state. Placed in the reserved empty band below the
-# lowest state row so it never overlaps a marker. Solid = latest year, faint =
-# earlier; a red line at 0 marks "gap indistinguishable from zero".
-ax_gap = axR.inset_axes([0.30, 0.05, 0.55, 0.22], facecolor="white")
-ax_gap.patch.set_alpha(0.94)
-_n_cmp = len(_FLAZ_CMP)
-_giy   = {_c: (_n_cmp - 1 - _i) for _i, _c in enumerate(_FLAZ_CMP)}   # first comparison on top
-_gap_txt, _gap_vals = [], []
-for _c in _FLAZ_CMP:
-    _cols = _flaz_gap_cols(_c)
-    for _yr in YEARS:
-        _g   = _gap_df[_gap_df["year"] == _yr].iloc[0]
-        _sol = (_yr == _latest)
-        _val, _clo, _chi = _g[_cols["gap"]], _g[_cols["ci_lo"]], _g[_cols["ci_hi"]]
-        _gap_vals += [_val, _clo, _chi]
-        ax_gap.errorbar(
-            _val, _giy[_c] + (0.0 if _sol else 0.24),
-            xerr=[[_val - _clo], [_chi - _val]], fmt="o",
-            color=_FLAZ_COLORS[_c], ecolor=_FLAZ_COLORS[_c],
-            mfc=_FLAZ_COLORS[_c] if _sol else "white",
-            elinewidth=2.0 if _sol else 1.1, capsize=4 if _sol else 3,
-            markersize=7 if _sol else 5, alpha=1.0 if _sol else 0.55, zorder=4,
-        )
-    _gL = _gap_df[_gap_df["year"] == _latest].iloc[0]
-    _gap_txt.append((f"{_FLAZ_CASE}−{_c} {_latest}: {_gL[_cols['gap']]:+.1f} "
+    # Inset: FL - <comparison> gap vs zero (gap point + CI read from the thesis test
+    # CSV), one row per comparison state. Placed in the reserved empty band below the
+    # lowest state row so it never overlaps a marker. Solid = latest year, faint =
+    # earlier; a red line at 0 marks "gap indistinguishable from zero".
+    ax_gap = axR.inset_axes([0.30, 0.05, 0.55, 0.22], facecolor="white")
+    ax_gap.patch.set_alpha(0.94)
+    _n_cmp = len(_FLAZ_CMP)
+    _giy   = {_c: (_n_cmp - 1 - _i) for _i, _c in enumerate(_FLAZ_CMP)}   # first comparison on top
+    _gap_txt, _gap_vals = [], []
+    for _c in _FLAZ_CMP:
+        _cols = _flaz_gap_cols(_c)
+        for _yr in YEARS:
+            _g   = _gap_df[_gap_df["year"] == _yr].iloc[0]
+            _sol = (_yr == _latest)
+            _val, _clo, _chi = _g[_cols["gap"]], _g[_cols["ci_lo"]], _g[_cols["ci_hi"]]
+            _gap_vals += [_val, _clo, _chi]
+            ax_gap.errorbar(
+                _val, _giy[_c] + (0.0 if _sol else 0.24),
+                xerr=[[_val - _clo], [_chi - _val]], fmt="o",
+                color=_FLAZ_COLORS[_c], ecolor=_FLAZ_COLORS[_c],
+                mfc=_FLAZ_COLORS[_c] if _sol else "white",
+                elinewidth=2.0 if _sol else 1.1, capsize=4 if _sol else 3,
+                markersize=7 if _sol else 5, alpha=1.0 if _sol else 0.55, zorder=4,
+            )
+        _gL = _gap_df[_gap_df["year"] == _latest].iloc[0]
+        _gap_txt.append((f"{_FLAZ_CASE}−{_c} {_latest}: {_gL[_cols['gap']]:+.1f} "
                      f"[{_gL[_cols['ci_lo']]:+.1f}, {_gL[_cols['ci_hi']]:+.1f}]  p={_gL[_cols['p']]:.3f}",
-                     _FLAZ_COLORS[_c]))
-ax_gap.axvline(0, color="#c0392b", lw=1.4, zorder=2)
-ax_gap.set_yticks([_giy[_c] for _c in _FLAZ_CMP])
-ax_gap.set_yticklabels([f"{_FLAZ_CASE}−{_c}" for _c in _FLAZ_CMP], fontsize=7.5)
-ax_gap.set_ylim(-0.6, _n_cmp - 1 + 0.75)
-_gpad = max(1.0, 0.08 * (max(_gap_vals) - min(_gap_vals)))
-ax_gap.set_xlim(min(0, min(_gap_vals)) - _gpad, max(_gap_vals) + _gpad)
-ax_gap.tick_params(labelsize=7)
-ax_gap.set_title(f"{_FLAZ_CASE} − comparison rank gap vs 0  (solid = {_latest})",
-                 fontsize=7.6, loc="left", fontweight="bold")
-ax_gap.grid(True, axis="x", alpha=0.3)
-ax_gap.spines[["top", "right"]].set_visible(False)
-# stacked value labels anchored top-left inside the inset (no overflow)
-for _i, (_t, _c) in enumerate(_gap_txt):
-    ax_gap.text(0.02, 0.97 - _i * 0.15, _t, transform=ax_gap.transAxes,
-                ha="left", va="top", fontsize=6.6, color=_c)
+                         _FLAZ_COLORS[_c]))
+    ax_gap.axvline(0, color="#c0392b", lw=1.4, zorder=2)
+    ax_gap.set_yticks([_giy[_c] for _c in _FLAZ_CMP])
+    ax_gap.set_yticklabels([f"{_FLAZ_CASE}−{_c}" for _c in _FLAZ_CMP], fontsize=7.5)
+    ax_gap.set_ylim(-0.6, _n_cmp - 1 + 0.75)
+    _gpad = max(1.0, 0.08 * (max(_gap_vals) - min(_gap_vals)))
+    ax_gap.set_xlim(min(0, min(_gap_vals)) - _gpad, max(_gap_vals) + _gpad)
+    ax_gap.tick_params(labelsize=7)
+    ax_gap.set_title(f"{_FLAZ_CASE} − comparison rank gap vs 0  (solid = {_latest})",
+                     fontsize=7.6, loc="left", fontweight="bold")
+    ax_gap.grid(True, axis="x", alpha=0.3)
+    ax_gap.spines[["top", "right"]].set_visible(False)
+    # stacked value labels anchored top-left inside the inset (no overflow)
+    for _i, (_t, _c) in enumerate(_gap_txt):
+        ax_gap.text(0.02, 0.97 - _i * 0.15, _t, transform=ax_gap.transAxes,
+                    ha="left", va="top", fontsize=6.6, color=_c)
 
-_cmp_full = {"AZ": "Arizona", "IL": "Illinois"}
-_cmp_names = " and ".join(_cmp_full.get(_c, _c) for _c in _FLAZ_CMP)
-fig.suptitle(
-    f"Florida vs {_cmp_names} within the national flood-insurance burden distribution ({_FLAZ_LATEST})\n"
+    _cmp_full = {"AZ": "Arizona", "IL": "Illinois"}
+    _cmp_names = " and ".join(_cmp_full.get(_c, _c) for _c in _FLAZ_CMP)
+    fig.suptitle(
+        f"Florida vs {_cmp_names} within the national flood-insurance burden distribution ({_FLAZ_LATEST})\n"
     f"H4 — coastal case state FL vs AZ (inland) and IL (Great-Lakes coastal); gap vs zero shown per comparison state",
-    fontsize=12, fontweight="bold", y=1.02,
-)
-fig.tight_layout()
-_flaz_out = os.path.join(FIG_DIR, "sq3_fl_az_il_national_distribution.png")
-fig.savefig(_flaz_out, dpi=150, bbox_inches="tight")
-fig.savefig(_flaz_out.replace(".png", ".pdf"), bbox_inches="tight")
-plt.close(fig)
-print(f"Saved: {_flaz_out}")
+        fontsize=12, fontweight="bold", y=1.02,
+    )
+    fig.tight_layout()
+    _flaz_out = os.path.join(FIG_DIR, "sq3_fl_az_il_national_distribution.png")
+    fig.savefig(_flaz_out, dpi=150, bbox_inches="tight")
+    fig.savefig(_flaz_out.replace(".png", ".pdf"), bbox_inches="tight")
+    plt.close(fig)
+    print(f"Saved: {_flaz_out}")
 
 
-# %%
-# =============================================================
-# FIGURE: risk vs burden across states — normalisation dependence (H4 pt 2)
-# =============================================================
-# H4 part 2 asks whether a state's median national FIAR rank rises with its
-# FEMA NRI flood EAL. The answer flips with the EAL normalisation, and this
-# figure makes that dependence visible:
-#   MAIN  — median rank vs PER-TRACT flood EAL (log x). Positive, significant
-#           monotonic association (Spearman rho > 0): once exposure is put on a
-#           per-tract basis, higher-risk states do rank higher on burden.
-#   SMALL — median rank vs TOTAL flood EAL (log x). Slope ~ 0 (rho ~ 0): the
-#           unnormalised dollar total is dominated by a few large states and
-#           carries no rank signal.
-# Spearman rho / p are read from fiar_h4_state_rank_eal_corr.csv so the
-# annotations match 07_fiar.py's permutation test verbatim; the drawn line is
-# an OLS-on-log(EAL) visual trend only. FL and AZ are highlighted for continuity
-# with the FL-vs-AZ figure.
+    # %%
+    # =============================================================
+    # FIGURE: risk vs burden across states — normalisation dependence (H4 pt 2)
+    # =============================================================
+    # H4 part 2 asks whether a state's median national FIAR rank rises with its
+    # FEMA NRI flood EAL. The answer flips with the EAL normalisation, and this
+    # figure makes that dependence visible:
+    #   MAIN  — median rank vs PER-TRACT flood EAL (log x). Positive, significant
+    #           monotonic association (Spearman rho > 0): once exposure is put on a
+    #           per-tract basis, higher-risk states do rank higher on burden.
+    #   SMALL — median rank vs TOTAL flood EAL (log x). Slope ~ 0 (rho ~ 0): the
+    #           unnormalised dollar total is dominated by a few large states and
+    #           carries no rank signal.
+    # Spearman rho / p are read from fiar_h4_state_rank_eal_corr.csv so the
+    # annotations match 07_fiar.py's permutation test verbatim; the drawn line is
+    # an OLS-on-log(EAL) visual trend only. FL and AZ are highlighted for continuity
+    # with the FL-vs-AZ figure.
 
-_RB_YEAR     = max(YEARS)
-_RB_COLORS   = {"FL": "#1f77b4", "AZ": "#d95f02"}
-_PROC_DIR_RB = os.path.join(BASE_DIR, "output", "tables", "sq3", "fl_az_il")
+    _RB_YEAR     = max(YEARS)
+    _RB_COLORS   = {"FL": "#1f77b4", "AZ": "#d95f02"}
+    _PROC_DIR_RB = os.path.join(BASE_DIR, "output", "tables", "sq3", "fl_az_il")
 
-_rb = pd.read_csv(os.path.join(_PROC_DIR_RB, "fiar_h4_state_rank_summary.csv"))
-_rb = _rb[_rb["year"] == _RB_YEAR].dropna(
-    subset=["FLOOD_EALT", "FLOOD_EALT_per_tract", "median_rank"]
-).copy()
+    _rb = pd.read_csv(os.path.join(_PROC_DIR_RB, "fiar_h4_state_rank_summary.csv"))
+    _rb = _rb[_rb["year"] == _RB_YEAR].dropna(
+        subset=["FLOOD_EALT", "FLOOD_EALT_per_tract", "median_rank"]
+    ).copy()
 
-_rb_corr = pd.read_csv(os.path.join(_PROC_DIR_RB, "fiar_h4_state_rank_eal_corr.csv"))
-
-
-def _rb_rho_p(col: str) -> tuple[float, float]:
-    _r = _rb_corr[(_rb_corr["year"] == _RB_YEAR) & (_rb_corr["eal_col"] == col)].iloc[0]
-    return float(_r["spearman_rho"]), float(_r["p_value"])
+    _rb_corr = pd.read_csv(os.path.join(_PROC_DIR_RB, "fiar_h4_state_rank_eal_corr.csv"))
 
 
-def _usd_fmt(v: float, _pos=None) -> str:
-    if v >= 1e9:
-        return f"${v/1e9:.0f}B"
-    if v >= 1e6:
-        return f"${v/1e6:.0f}M"
-    if v >= 1e3:
-        return f"${v/1e3:.0f}k"
-    return f"${v:.0f}"
+    def _rb_rho_p(col: str) -> tuple[float, float]:
+        _r = _rb_corr[(_rb_corr["year"] == _RB_YEAR) & (_rb_corr["eal_col"] == col)].iloc[0]
+        return float(_r["spearman_rho"]), float(_r["p_value"])
 
 
-def _rb_panel(ax, xcol, xlabel, rho, p, show_ylabel, ticks):
-    x = _rb[xcol].to_numpy(dtype=float)
-    y = _rb["median_rank"].to_numpy(dtype=float)
-    ax.scatter(x, y, s=34, color="0.62", alpha=0.65, edgecolor="white",
-               linewidth=0.4, zorder=3)
-
-    # OLS trend on log10(EAL) — a visual monotone trend consistent with the
-    # rank-based Spearman test annotated below (not itself the test statistic).
-    lx = np.log10(x)
-    m, b = np.polyfit(lx, y, 1)
-    xs = np.linspace(x.min(), x.max(), 200)
-    ax.plot(xs, m * np.log10(xs) + b, color="#c0392b", lw=2.0, zorder=4)
-
-    for _st in ["FL", "AZ"]:
-        _row = _rb[_rb["state_abbr"] == _st]
-        if _row.empty:
-            continue
-        _xv = float(_row[xcol].iloc[0])
-        _yv = float(_row["median_rank"].iloc[0])
-        ax.scatter([_xv], [_yv], s=95, color=_RB_COLORS[_st], edgecolor="black",
-                   linewidth=0.8, zorder=5)
-        ax.annotate(_st, (_xv, _yv), textcoords="offset points", xytext=(8, 6),
-                    fontsize=11, fontweight="bold", color=_RB_COLORS[_st], zorder=6)
-
-    ax.set_xscale("log")
-    ax.set_xlabel(xlabel)
-    if show_ylabel:
-        ax.set_ylabel("State median national FIAR rank  (0–100)")
-    ax.xaxis.set_major_locator(mticker.FixedLocator(ticks))
-    ax.xaxis.set_major_formatter(mticker.FuncFormatter(_usd_fmt))
-    ax.xaxis.set_minor_formatter(mticker.NullFormatter())
-    ax.grid(True, which="both", alpha=0.22)
-    _sig = "significant" if p < 0.05 else "not significant"
-    ax.text(0.04, 0.97, f"Spearman ρ = {rho:+.2f}\np = {p:.3f}\n({_sig}; n = {len(_rb)})",
-            transform=ax.transAxes, va="top", ha="left", fontsize=9.5,
-            bbox=dict(boxstyle="round", fc="white", ec="0.7", alpha=0.92))
+    def _usd_fmt(v: float, _pos=None) -> str:
+        if v >= 1e9:
+            return f"${v/1e9:.0f}B"
+        if v >= 1e6:
+            return f"${v/1e6:.0f}M"
+        if v >= 1e3:
+            return f"${v/1e3:.0f}k"
+        return f"${v:.0f}"
 
 
-_rho_pt,  _p_pt  = _rb_rho_p("FLOOD_EALT_per_tract")
-_rho_tot, _p_tot = _rb_rho_p("FLOOD_EALT")
+    def _rb_panel(ax, xcol, xlabel, rho, p, show_ylabel, ticks):
+        x = _rb[xcol].to_numpy(dtype=float)
+        y = _rb["median_rank"].to_numpy(dtype=float)
+        ax.scatter(x, y, s=34, color="0.62", alpha=0.65, edgecolor="white",
+                   linewidth=0.4, zorder=3)
 
-fig = plt.figure(figsize=(14, 6.5))
-_gs = fig.add_gridspec(1, 2, width_ratios=[1.7, 1.0], wspace=0.05)
-axM = fig.add_subplot(_gs[0, 0])
-axS = fig.add_subplot(_gs[0, 1], sharey=axM)
+        # OLS trend on log10(EAL) — a visual monotone trend consistent with the
+        # rank-based Spearman test annotated below (not itself the test statistic).
+        lx = np.log10(x)
+        m, b = np.polyfit(lx, y, 1)
+        xs = np.linspace(x.min(), x.max(), 200)
+        ax.plot(xs, m * np.log10(xs) + b, color="#c0392b", lw=2.0, zorder=4)
 
-_rb_panel(axM, "FLOOD_EALT_per_tract",
-          "Per-tract NRI flood EAL  —  USD per tract (log scale)", _rho_pt, _p_pt, True,
-          ticks=[4e5, 6e5, 1e6, 2e6])
-_rb_panel(axS, "FLOOD_EALT",
-          "Total NRI flood EAL  —  USD (log scale)", _rho_tot, _p_tot, False,
-          ticks=[1e8, 1e9, 1e10])
-plt.setp(axS.get_yticklabels(), visible=False)
+        for _st in ["FL", "AZ"]:
+            _row = _rb[_rb["state_abbr"] == _st]
+            if _row.empty:
+                continue
+            _xv = float(_row[xcol].iloc[0])
+            _yv = float(_row["median_rank"].iloc[0])
+            ax.scatter([_xv], [_yv], s=95, color=_RB_COLORS[_st], edgecolor="black",
+                       linewidth=0.8, zorder=5)
+            ax.annotate(_st, (_xv, _yv), textcoords="offset points", xytext=(8, 6),
+                        fontsize=11, fontweight="bold", color=_RB_COLORS[_st], zorder=6)
 
-axM.set_ylim(0, 100)
-axM.set_title("Normalised by exposure (per tract):  burden rank rises with flood risk",
-              fontsize=10)
-axS.set_title("Unnormalised dollar total:  slope ≈ 0",
-              fontsize=10)
+        ax.set_xscale("log")
+        ax.set_xlabel(xlabel)
+        if show_ylabel:
+            ax.set_ylabel("State median national FIAR rank  (0–100)")
+        ax.xaxis.set_major_locator(mticker.FixedLocator(ticks))
+        ax.xaxis.set_major_formatter(mticker.FuncFormatter(_usd_fmt))
+        ax.xaxis.set_minor_formatter(mticker.NullFormatter())
+        ax.grid(True, which="both", alpha=0.22)
+        _sig = "significant" if p < 0.05 else "not significant"
+        ax.text(0.04, 0.97, f"Spearman ρ = {rho:+.2f}\np = {p:.3f}\n({_sig}; n = {len(_rb)})",
+                transform=ax.transAxes, va="top", ha="left", fontsize=9.5,
+                bbox=dict(boxstyle="round", fc="white", ec="0.7", alpha=0.92))
 
-fig.suptitle(
-    f"Risk vs burden across states: H4's flood-risk correlation depends on how EAL is normalised ({_RB_YEAR})\n"
+
+    _rho_pt,  _p_pt  = _rb_rho_p("FLOOD_EALT_per_tract")
+    _rho_tot, _p_tot = _rb_rho_p("FLOOD_EALT")
+
+    fig = plt.figure(figsize=(14, 6.5))
+    _gs = fig.add_gridspec(1, 2, width_ratios=[1.7, 1.0], wspace=0.05)
+    axM = fig.add_subplot(_gs[0, 0])
+    axS = fig.add_subplot(_gs[0, 1], sharey=axM)
+
+    _rb_panel(axM, "FLOOD_EALT_per_tract",
+              "Per-tract NRI flood EAL  —  USD per tract (log scale)", _rho_pt, _p_pt, True,
+              ticks=[4e5, 6e5, 1e6, 2e6])
+    _rb_panel(axS, "FLOOD_EALT",
+              "Total NRI flood EAL  —  USD (log scale)", _rho_tot, _p_tot, False,
+              ticks=[1e8, 1e9, 1e10])
+    plt.setp(axS.get_yticklabels(), visible=False)
+
+    axM.set_ylim(0, 100)
+    axM.set_title("Normalised by exposure (per tract):  burden rank rises with flood risk",
+                  fontsize=10)
+    axS.set_title("Unnormalised dollar total:  slope ≈ 0",
+                  fontsize=10)
+
+    fig.suptitle(
+        f"Risk vs burden across states: H4's flood-risk correlation depends on how EAL is normalised ({_RB_YEAR})\n"
     "50 states + DC · same rank as the FL-vs-AZ figure · red line = OLS-on-log trend",
-    fontsize=12, fontweight="bold", y=1.02,
-)
-_rb_out = os.path.join(FIG_DIR, "sq3_risk_vs_burden_normalisation.png")
-fig.savefig(_rb_out, dpi=150, bbox_inches="tight")
-plt.close(fig)
-print(f"Saved: {_rb_out}")
+        fontsize=12, fontweight="bold", y=1.02,
+    )
+    _rb_out = os.path.join(FIG_DIR, "sq3_risk_vs_burden_normalisation.png")
+    fig.savefig(_rb_out, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    print(f"Saved: {_rb_out}")
 
 
-# %%
-# =============================================================
-# FIGURE: US county choropleth of the NRI flood EAL
-# =============================================================
-# Ported from 16_illustration.py (Block 7). The spatial distribution of flood risk
-# itself: FEMA NRI expected annual loss from coastal + inland flooding (CFLD_EALT +
-# IFLD_EALT, $), aggregated from census tracts to counties (county flood EAL = sum
-# of the county's tract EALs) and drawn as a choropleth. Unlike the SECTION 8
-# poverty choropleths this reads the NRI table DIRECTLY (not the ACS poverty
-# universe), so
-# coverage is the full national set of NRI tracts. County polygons + state outlines
-# + the CONUS window match the SECTION 8 poverty-share choropleth. Flood EAL spans
-# orders of magnitude and is heavily right-skewed (a handful of coastal metros
-# dominate), so the colour scale is LOGARITHMIC; counties with no modelled flood
-# loss (EAL 0 or absent from NRI) are drawn in neutral grey.
+    # %%
+    # =============================================================
+    # FIGURE: US county choropleth of the NRI flood EAL
+    # =============================================================
+    # Ported from 16_illustration.py (Block 7). The spatial distribution of flood risk
+    # itself: FEMA NRI expected annual loss from coastal + inland flooding (CFLD_EALT +
+    # IFLD_EALT, $), aggregated from census tracts to counties (county flood EAL = sum
+    # of the county's tract EALs) and drawn as a choropleth. Unlike the SECTION 8
+    # poverty choropleths this reads the NRI table DIRECTLY (not the ACS poverty
+    # universe), so
+    # coverage is the full national set of NRI tracts. County polygons + state outlines
+    # + the CONUS window match the SECTION 8 poverty-share choropleth. Flood EAL spans
+    # orders of magnitude and is heavily right-skewed (a handful of coastal metros
+    # dominate), so the colour scale is LOGARITHMIC; counties with no modelled flood
+    # loss (EAL 0 or absent from NRI) are drawn in neutral grey.
 
-# County polygons: loaded here because SQ3 runs before the SECTION 8 choropleths
-# that also load _counties (SECTION 8 reloads it identically).
-with open(os.path.join(RAW_DIR, "geojson-counties-fips.json")) as _fh:
-    _counties = json.load(_fh)
+    # County polygons: loaded here because SQ3 runs before the SECTION 8 choropleths
+    # that also load _counties (SECTION 8 reloads it identically).
+    with open(os.path.join(RAW_DIR, "geojson-counties-fips.json")) as _fh:
+        _counties = json.load(_fh)
 
-# county flood EAL = sum of tract (coastal + inland) EAL over the county
-_con = duckdb.connect()
-_cty_fld = _con.execute(f"""
+    # county flood EAL = sum of tract (coastal + inland) EAL over the county
+    _con = duckdb.connect()
+    _cty_fld = _con.execute(f"""
     SELECT substr(lpad(CAST(TRACTFIPS AS VARCHAR), 11, '0'), 1, 5) AS county_fips,
            SUM(COALESCE(CFLD_EALT, 0) + COALESCE(IFLD_EALT, 0))    AS flood_eal
     FROM read_csv_auto('{_NRI_PATH_ILL}', SAMPLE_SIZE=-1)
     GROUP BY 1
 """).df()
-_con.close()
-_cty_fld_map = dict(zip(_cty_fld["county_fips"], _cty_fld["flood_eal"]))
+    _con.close()
+    _cty_fld_map = dict(zip(_cty_fld["county_fips"], _cty_fld["flood_eal"]))
 
-_polys, _vals = [], []
-for _feat in _counties["features"]:
-    _v = _cty_fld_map.get(str(_feat["id"]), np.nan)
-    if _v is not None and _v <= 0:          # zero EAL -> mask as "no modelled loss"
-        _v = np.nan
-    for _ring in _geojson_rings(_feat["geometry"]):
-        _polys.append(_ring)
-        _vals.append(_v)
-
-_pos = np.array([v for v in _cty_fld_map.values() if v > 0], dtype=float)
-_vmin = float(np.percentile(_pos, 2))       # clip the extreme low tail for legibility
-_vmax = float(np.percentile(_pos, 98))      # ...and the extreme high tail (coastal metros)
-_cmap = plt.get_cmap("Blues").copy()
-_cmap.set_bad("#eaeaea")                     # counties with no modelled flood loss / no data
-_norm = mcolors.LogNorm(vmin=_vmin, vmax=_vmax)
-
-fig, ax = plt.subplots(figsize=(14, 8))
-_pc = PolyCollection(_polys, array=np.ma.masked_invalid(_vals), cmap=_cmap, norm=_norm,
-                     edgecolors="white", linewidths=0.04)
-ax.add_collection(_pc)
-
-# state outlines for orientation (same source as the poverty-share map)
-try:
-    with open(os.path.join(RAW_DIR, "us-states.geojson")) as _fh:
-        _states_geo = json.load(_fh)
-    for _feat in _states_geo["features"]:
+    _polys, _vals = [], []
+    for _feat in _counties["features"]:
+        _v = _cty_fld_map.get(str(_feat["id"]), np.nan)
+        if _v is not None and _v <= 0:          # zero EAL -> mask as "no modelled loss"
+            _v = np.nan
         for _ring in _geojson_rings(_feat["geometry"]):
-            ax.plot(_ring[:, 0], _ring[:, 1], color="#4d4d4d", lw=0.4, zorder=3)
-except (FileNotFoundError, KeyError, ValueError):
-    pass
+            _polys.append(_ring)
+            _vals.append(_v)
 
-ax.set_xlim(*_CONUS_LON); ax.set_ylim(*_CONUS_LAT)
-ax.set_aspect(1.0 / np.cos(np.deg2rad(np.mean(_CONUS_LAT))))   # ~conic aspect for CONUS
-ax.axis("off")
-ax.set_title("Flood risk by county — NRI expected annual loss (coastal + inland) — CONUS",
-             fontsize=15, pad=12)
-_cb = fig.colorbar(_pc, ax=ax, fraction=0.026, pad=0.01, extend="both")
-_cb.set_label("Expected annual flood loss ($, log scale)", fontsize=10)
-# human-readable dollar ticks on the log colorbar
-_cb.ax.yaxis.set_major_formatter(mticker.FuncFormatter(
-    lambda v, _: (f"${v/1e9:.0f}B" if v >= 1e9 else f"${v/1e6:.0f}M"
-                  if v >= 1e6 else f"${v/1e3:.0f}k" if v >= 1e3 else f"${v:.0f}")))
-fig.text(0.5, 0.04,
-         "One polygon = one county; county flood EAL = sum over the county's census tracts of "
+    _pos = np.array([v for v in _cty_fld_map.values() if v > 0], dtype=float)
+    _vmin = float(np.percentile(_pos, 2))       # clip the extreme low tail for legibility
+    _vmax = float(np.percentile(_pos, 98))      # ...and the extreme high tail (coastal metros)
+    _cmap = plt.get_cmap("Blues").copy()
+    _cmap.set_bad("#eaeaea")                     # counties with no modelled flood loss / no data
+    _norm = mcolors.LogNorm(vmin=_vmin, vmax=_vmax)
+
+    fig, ax = plt.subplots(figsize=(14, 8))
+    _pc = PolyCollection(_polys, array=np.ma.masked_invalid(_vals), cmap=_cmap, norm=_norm,
+                         edgecolors="white", linewidths=0.04)
+    ax.add_collection(_pc)
+
+    # state outlines for orientation (same source as the poverty-share map)
+    try:
+        with open(os.path.join(RAW_DIR, "us-states.geojson")) as _fh:
+            _states_geo = json.load(_fh)
+        for _feat in _states_geo["features"]:
+            for _ring in _geojson_rings(_feat["geometry"]):
+                ax.plot(_ring[:, 0], _ring[:, 1], color="#4d4d4d", lw=0.4, zorder=3)
+    except (FileNotFoundError, KeyError, ValueError):
+        pass
+
+    ax.set_xlim(*_CONUS_LON); ax.set_ylim(*_CONUS_LAT)
+    ax.set_aspect(1.0 / np.cos(np.deg2rad(np.mean(_CONUS_LAT))))   # ~conic aspect for CONUS
+    ax.axis("off")
+    ax.set_title("Flood risk by county — NRI expected annual loss (coastal + inland) — CONUS",
+                 fontsize=15, pad=12)
+    _cb = fig.colorbar(_pc, ax=ax, fraction=0.026, pad=0.01, extend="both")
+    _cb.set_label("Expected annual flood loss ($, log scale)", fontsize=10)
+    # human-readable dollar ticks on the log colorbar
+    _cb.ax.yaxis.set_major_formatter(mticker.FuncFormatter(
+        lambda v, _: (f"${v/1e9:.0f}B" if v >= 1e9 else f"${v/1e6:.0f}M"
+                      if v >= 1e6 else f"${v/1e3:.0f}k" if v >= 1e3 else f"${v:.0f}")))
+    fig.text(0.5, 0.04,
+             "One polygon = one county; county flood EAL = sum over the county's census tracts of "
          "coastal + inland flood expected annual loss (FEMA NRI CFLD_EALT + IFLD_EALT, $).  "
          f"Logarithmic colour, clipped to the 2nd-98th county percentile (${_vmin:,.0f}-${_vmax:,.0f}).  "
          "Grey = no modelled flood loss.  Alaska, Hawaii and territories fall outside the CONUS window.  "
          "Source: 13_figures.py.",
-         ha="center", va="top", fontsize=8, color="#8a8f96")
-_fld_path = os.path.join(FIG_DIR, "sq3_nri_flood_eal_county_map.png")
-fig.savefig(_fld_path, dpi=170, bbox_inches="tight")
-plt.close(fig)
-print(f"Saved: {_fld_path}")
-print(f"  counties with modelled flood loss: {len(_pos):,}; "
+             ha="center", va="top", fontsize=8, color="#8a8f96")
+    _fld_path = os.path.join(FIG_DIR, "sq3_nri_flood_eal_county_map.png")
+    fig.savefig(_fld_path, dpi=170, bbox_inches="tight")
+    plt.close(fig)
+    print(f"Saved: {_fld_path}")
+    print(f"  counties with modelled flood loss: {len(_pos):,}; "
       f"EAL range ${_pos.min():,.0f}-${_pos.max():,.0f}, "
       f"colour clip ${_vmin:,.0f}-${_vmax:,.0f}.")
 
 
-# %%
-# =============================================================
-# FIGURE: US STATE choropleth of the NRI Flood Risk Indicator
-# =============================================================
-# Companion to the county map above, but STATE-level and using the SQ3 flood
-# indicator: the "NRI Flood Risk Indicator" = coastal + inland expected annual loss
-# (FEMA NRI CFLD_EALT + IFLD_EALT, $), summed from census tracts to states. Tsunami
-# is excluded — it is not part of the NRI Flood Risk Indicator (its modelled losses
-# cover only ten Pacific states, so national zeros elsewhere are a coverage gap).
-# State level is easier to read than the county map for a national overview, and the
-# palette is blue (Blues) to match the recoloured county map. The scale is LOGARITHMIC
-# (state flood EAL spans orders of magnitude); states with no modelled flood loss are grey.
-#
-# The two per-margin maps below reuse the same state geometry and the same
-# blue palette, one panel each for coastal / inland.
-_HAZARDS_SQ3 = [
-    ("cfld", "CFLD_EALT", "NRI Coastal Flood Risk"),
-    ("ifld", "IFLD_EALT", "NRI Inland Flood Risk"),
-]
+    # %%
+    # =============================================================
+    # FIGURE: US STATE choropleth of the NRI Flood Risk Indicator
+    # =============================================================
+    # Companion to the county map above, but STATE-level and using the SQ3 flood
+    # indicator: the "NRI Flood Risk Indicator" = coastal + inland expected annual loss
+    # (FEMA NRI CFLD_EALT + IFLD_EALT, $), summed from census tracts to states. Tsunami
+    # is excluded — it is not part of the NRI Flood Risk Indicator (its modelled losses
+    # cover only ten Pacific states, so national zeros elsewhere are a coverage gap).
+    # State level is easier to read than the county map for a national overview, and the
+    # palette is blue (Blues) to match the recoloured county map. The scale is LOGARITHMIC
+    # (state flood EAL spans orders of magnitude); states with no modelled flood loss are grey.
+    #
+    # The two per-margin maps below reuse the same state geometry and the same
+    # blue palette, one panel each for coastal / inland.
+    _HAZARDS_SQ3 = [
+        ("cfld", "CFLD_EALT", "NRI Coastal Flood Risk"),
+        ("ifld", "IFLD_EALT", "NRI Inland Flood Risk"),
+    ]
 
-# state flood EAL by margin = sum of tract EAL over the state (STATEFIPS matches
-# the us-states.geojson feature id, both 2-digit zero-padded).
-_con = duckdb.connect()
-_st_fld = _con.execute(f"""
+    # state flood EAL by margin = sum of tract EAL over the state (STATEFIPS matches
+    # the us-states.geojson feature id, both 2-digit zero-padded).
+    _con = duckdb.connect()
+    _st_fld = _con.execute(f"""
     SELECT lpad(CAST(STATEFIPS AS VARCHAR), 2, '0')  AS state_fips,
            SUM(COALESCE(CFLD_EALT, 0))               AS cfld,
            SUM(COALESCE(IFLD_EALT, 0))               AS ifld
     FROM read_csv_auto('{_NRI_PATH_ILL}', SAMPLE_SIZE=-1)
     GROUP BY 1
 """).df()
-_con.close()
-_st_fld["combined"] = _st_fld["cfld"] + _st_fld["ifld"]
-_st_eal_maps = {
-    "combined": dict(zip(_st_fld["state_fips"], _st_fld["combined"])),
-    "cfld":     dict(zip(_st_fld["state_fips"], _st_fld["cfld"])),
-    "ifld":     dict(zip(_st_fld["state_fips"], _st_fld["ifld"])),
-}
+    _con.close()
+    _st_fld["combined"] = _st_fld["cfld"] + _st_fld["ifld"]
+    _st_eal_maps = {
+        "combined": dict(zip(_st_fld["state_fips"], _st_fld["combined"])),
+        "cfld":     dict(zip(_st_fld["state_fips"], _st_fld["cfld"])),
+        "ifld":     dict(zip(_st_fld["state_fips"], _st_fld["ifld"])),
+    }
 
-# state polygons (loaded once; reused by the 3-panel figure below)
-with open(os.path.join(RAW_DIR, "us-states.geojson")) as _fh:
-    _states_geo_sq3 = json.load(_fh)
+    # state polygons (loaded once; reused by the 3-panel figure below)
+    with open(os.path.join(RAW_DIR, "us-states.geojson")) as _fh:
+        _states_geo_sq3 = json.load(_fh)
 
-_DOLLAR_FMT = mticker.FuncFormatter(
-    lambda v, _: (f"${v/1e9:.0f}B" if v >= 1e9 else f"${v/1e6:.0f}M"
-                  if v >= 1e6 else f"${v/1e3:.0f}k" if v >= 1e3 else f"${v:.0f}"))
+    _DOLLAR_FMT = mticker.FuncFormatter(
+        lambda v, _: (f"${v/1e9:.0f}B" if v >= 1e9 else f"${v/1e6:.0f}M"
+                      if v >= 1e6 else f"${v/1e3:.0f}k" if v >= 1e3 else f"${v:.0f}"))
 
 
-def _state_flood_choropleth(ax, val_by_fips, cmap, norm):
-    """Draw a CONUS state choropleth: one polygon per state ring, coloured by
+    def _state_flood_choropleth(ax, val_by_fips, cmap, norm):
+        """Draw a CONUS state choropleth: one polygon per state ring, coloured by
     val_by_fips (state FIPS -> $ EAL); non-positive/missing states masked grey.
     Returns the PolyCollection for a colorbar."""
-    _spolys, _svals = [], []
-    for _feat in _states_geo_sq3["features"]:
-        _v = val_by_fips.get(str(_feat["id"]), np.nan)
-        if _v is not None and _v <= 0:      # no modelled loss for this hazard -> grey
-            _v = np.nan
-        for _ring in _geojson_rings(_feat["geometry"]):
-            _spolys.append(_ring)
-            _svals.append(_v)
-    _pc = PolyCollection(_spolys, array=np.ma.masked_invalid(_svals), cmap=cmap,
-                         norm=norm, edgecolors="white", linewidths=0.3)
-    ax.add_collection(_pc)
-    ax.set_xlim(*_CONUS_LON); ax.set_ylim(*_CONUS_LAT)
-    ax.set_aspect(1.0 / np.cos(np.deg2rad(np.mean(_CONUS_LAT))))
-    ax.axis("off")
-    return _pc
+        _spolys, _svals = [], []
+        for _feat in _states_geo_sq3["features"]:
+            _v = val_by_fips.get(str(_feat["id"]), np.nan)
+            if _v is not None and _v <= 0:      # no modelled loss for this hazard -> grey
+                _v = np.nan
+            for _ring in _geojson_rings(_feat["geometry"]):
+                _spolys.append(_ring)
+                _svals.append(_v)
+        _pc = PolyCollection(_spolys, array=np.ma.masked_invalid(_svals), cmap=cmap,
+                             norm=norm, edgecolors="white", linewidths=0.3)
+        ax.add_collection(_pc)
+        ax.set_xlim(*_CONUS_LON); ax.set_ylim(*_CONUS_LAT)
+        ax.set_aspect(1.0 / np.cos(np.deg2rad(np.mean(_CONUS_LAT))))
+        ax.axis("off")
+        return _pc
 
 
-def _log_clip(val_map, lo=2, hi=98):
-    """(vmin, vmax) clipped to the lo-hi percentile of a value map's positives."""
-    _p = np.array([v for v in val_map.values() if v is not None and v > 0], dtype=float)
-    return float(np.percentile(_p, lo)), float(np.percentile(_p, hi)), _p
+    def _log_clip(val_map, lo=2, hi=98):
+        """(vmin, vmax) clipped to the lo-hi percentile of a value map's positives."""
+        _p = np.array([v for v in val_map.values() if v is not None and v > 0], dtype=float)
+        return float(np.percentile(_p, lo)), float(np.percentile(_p, hi)), _p
 
 
-# ---- combined "NRI Flood Risk Indicator" state map -------------------------
-_cmap_st = plt.get_cmap("Blues").copy()
-_cmap_st.set_bad("#eaeaea")
-_cvmin, _cvmax, _cpos = _log_clip(_st_eal_maps["combined"])
-_cnorm = mcolors.LogNorm(vmin=_cvmin, vmax=_cvmax)
+    # ---- combined "NRI Flood Risk Indicator" state map -------------------------
+    _cmap_st = plt.get_cmap("Blues").copy()
+    _cmap_st.set_bad("#eaeaea")
+    _cvmin, _cvmax, _cpos = _log_clip(_st_eal_maps["combined"])
+    _cnorm = mcolors.LogNorm(vmin=_cvmin, vmax=_cvmax)
 
-fig, ax = plt.subplots(figsize=(14, 8))
-_pc = _state_flood_choropleth(ax, _st_eal_maps["combined"], _cmap_st, _cnorm)
+    fig, ax = plt.subplots(figsize=(14, 8))
+    _pc = _state_flood_choropleth(ax, _st_eal_maps["combined"], _cmap_st, _cnorm)
 
-# county-source state outlines aren't needed (state polygons already outlined),
-# but a slightly darker edge keeps small NE states legible — handled via linewidths.
-ax.set_title("NRI Flood Risk Indicator by state — expected annual loss "
+    # county-source state outlines aren't needed (state polygons already outlined),
+    # but a slightly darker edge keeps small NE states legible — handled via linewidths.
+    ax.set_title("NRI Flood Risk Indicator by state — expected annual loss "
              "(coastal + inland) — CONUS", fontsize=15, pad=12)
-_cb = fig.colorbar(_pc, ax=ax, fraction=0.026, pad=0.01, extend="both")
-_cb.set_label("NRI Flood Risk Indicator — expected annual loss ($, log scale)", fontsize=10)
-_cb.ax.yaxis.set_major_formatter(_DOLLAR_FMT)
-fig.text(0.5, 0.04,
-         "One polygon = one state; state flood EAL = sum over the state's census tracts of the "
+    _cb = fig.colorbar(_pc, ax=ax, fraction=0.026, pad=0.01, extend="both")
+    _cb.set_label("NRI Flood Risk Indicator — expected annual loss ($, log scale)", fontsize=10)
+    _cb.ax.yaxis.set_major_formatter(_DOLLAR_FMT)
+    fig.text(0.5, 0.04,
+             "One polygon = one state; state flood EAL = sum over the state's census tracts of the "
          "NRI Flood Risk Indicator = coastal + inland expected annual loss "
          "(FEMA NRI CFLD_EALT + IFLD_EALT, $).  "
          f"Logarithmic colour, clipped to the 2nd-98th state percentile (${_cvmin:,.0f}-${_cvmax:,.0f}).  "
          "Grey = no modelled flood loss.  Alaska, Hawaii and territories fall outside the CONUS window.  "
          "Source: 13_figures.py.",
-         ha="center", va="top", fontsize=8, color="#8a8f96")
-_stfld_path = os.path.join(FIG_DIR, "sq3_nri_flood_risk_indicator_state_map.png")
-fig.savefig(_stfld_path, dpi=170, bbox_inches="tight")
-plt.close(fig)
-print(f"Saved: {_stfld_path}")
-print(f"  states with modelled flood loss: {len(_cpos):,}; "
+             ha="center", va="top", fontsize=8, color="#8a8f96")
+    _stfld_path = os.path.join(FIG_DIR, "sq3_nri_flood_risk_indicator_state_map.png")
+    fig.savefig(_stfld_path, dpi=170, bbox_inches="tight")
+    plt.close(fig)
+    print(f"Saved: {_stfld_path}")
+    print(f"  states with modelled flood loss: {len(_cpos):,}; "
       f"indicator range ${_cpos.min():,.0f}-${_cpos.max():,.0f}, "
       f"colour clip ${_cvmin:,.0f}-${_cvmax:,.0f}.")
 
 
-# %%
-# =============================================================
-# FIGURE: two state maps side by side — coastal / inland EAL
-# =============================================================
-# Decomposition of the NRI Flood Risk Indicator into its two margins, each as its
-# OWN state-level blue choropleth so the geography of each is legible on its own
-# terms. Because the two margins differ by orders of magnitude (inland is broad;
-# coastal concentrates on the Gulf/Atlantic seaboard), each panel gets its OWN
-# logarithmic colour scale and colorbar — so panels show WHERE each margin falls,
-# not cross-margin magnitude. (Tsunami is not part of the indicator; see above.)
-fig, axes = plt.subplots(1, 2, figsize=(15, 7.5))
-for _ax, (_key, _col, _label) in zip(axes, _HAZARDS_SQ3):
-    _cmap_h = plt.get_cmap("Blues").copy()
-    _cmap_h.set_bad("#eaeaea")
-    _vmn, _vmx, _hpos = _log_clip(_st_eal_maps[_key])
-    _pc_h = _state_flood_choropleth(_ax, _st_eal_maps[_key], _cmap_h,
-                                    mcolors.LogNorm(vmin=_vmn, vmax=_vmx))
-    _ax.set_title(f"{_label}\n({_col})", fontsize=13, pad=8)
-    _cb_h = fig.colorbar(_pc_h, ax=_ax, fraction=0.04, pad=0.01,
-                         orientation="horizontal", extend="both")
-    _cb_h.ax.xaxis.set_major_formatter(_DOLLAR_FMT)
-    _cb_h.ax.tick_params(labelsize=7.5)
-    print(f"  {_label}: {len(_hpos):,} states with loss, "
+    # %%
+    # =============================================================
+    # FIGURE: two state maps side by side — coastal / inland EAL
+    # =============================================================
+    # Decomposition of the NRI Flood Risk Indicator into its two margins, each as its
+    # OWN state-level blue choropleth so the geography of each is legible on its own
+    # terms. Because the two margins differ by orders of magnitude (inland is broad;
+    # coastal concentrates on the Gulf/Atlantic seaboard), each panel gets its OWN
+    # logarithmic colour scale and colorbar — so panels show WHERE each margin falls,
+    # not cross-margin magnitude. (Tsunami is not part of the indicator; see above.)
+    fig, axes = plt.subplots(1, 2, figsize=(15, 7.5))
+    for _ax, (_key, _col, _label) in zip(axes, _HAZARDS_SQ3):
+        _cmap_h = plt.get_cmap("Blues").copy()
+        _cmap_h.set_bad("#eaeaea")
+        _vmn, _vmx, _hpos = _log_clip(_st_eal_maps[_key])
+        _pc_h = _state_flood_choropleth(_ax, _st_eal_maps[_key], _cmap_h,
+                                        mcolors.LogNorm(vmin=_vmn, vmax=_vmx))
+        _ax.set_title(f"{_label}\n({_col})", fontsize=13, pad=8)
+        _cb_h = fig.colorbar(_pc_h, ax=_ax, fraction=0.04, pad=0.01,
+                             orientation="horizontal", extend="both")
+        _cb_h.ax.xaxis.set_major_formatter(_DOLLAR_FMT)
+        _cb_h.ax.tick_params(labelsize=7.5)
+        print(f"  {_label}: {len(_hpos):,} states with loss, "
           f"clip ${_vmn:,.0f}-${_vmx:,.0f}.")
 
-fig.suptitle("NRI Flood Risk Indicator by margin, state level — "
+    fig.suptitle("NRI Flood Risk Indicator by margin, state level — "
              "coastal · inland expected annual loss — CONUS",
-             fontsize=15, y=0.99)
-fig.text(0.5, 0.02,
-         "One polygon = one state; per-panel state EAL = sum over the state's census tracts of that margin's "
+                 fontsize=15, y=0.99)
+    fig.text(0.5, 0.02,
+             "One polygon = one state; per-panel state EAL = sum over the state's census tracts of that margin's "
          "expected annual loss (FEMA NRI CFLD_EALT / IFLD_EALT, $).  "
          "Each panel has its OWN logarithmic scale (margins differ by orders of magnitude), clipped to the "
          "2nd-98th state percentile.  Grey = no modelled loss for that margin.  Source: 13_figures.py.",
-         ha="center", va="top", fontsize=8, color="#8a8f96")
-fig.tight_layout(rect=(0, 0.05, 1, 0.96))
-_st3_path = os.path.join(FIG_DIR, "sq3_nri_flood_risk_indicator_by_hazard_state_map.png")
-fig.savefig(_st3_path, dpi=170, bbox_inches="tight")
-plt.close(fig)
-print(f"Saved: {_st3_path}")
+             ha="center", va="top", fontsize=8, color="#8a8f96")
+    fig.tight_layout(rect=(0, 0.05, 1, 0.96))
+    _st3_path = os.path.join(FIG_DIR, "sq3_nri_flood_risk_indicator_by_hazard_state_map.png")
+    fig.savefig(_st3_path, dpi=170, bbox_inches="tight")
+    plt.close(fig)
+    print(f"Saved: {_st3_path}")
 
 
-# %%
-# =============================================================
-# FIGURE: per-state county choropleths of the NRI Flood Risk Indicator
-# =============================================================
-# Zooms the NRI Flood Risk Indicator down to COUNTY level for each SQ3 comparison
-# state — Florida (most flood-exposed), Arizona, and Illinois. Same indicator as
-# the CONUS state map above (coastal + inland expected annual loss,
-# CFLD_EALT + IFLD_EALT, $), but summed from tracts to counties and restricted to
-# one state's counties at a time. Blue palette + logarithmic scale match the other
-# SQ3 flood maps; counties with no modelled flood loss are grey. The colour scale is
-# clipped to the 2nd-98th percentile of that state's own counties, so the shading
-# is comparable within — not across — states.
-#
-# The map window is deliberately zoomed OUT beyond the state's own polygons (padded
-# by _SQ3_ZOOM_PAD of the state extent on each side) so the state is visible in its
-# national context: surrounding land (all other US counties, light grey), water
-# (the axes background wherever no land polygon covers it), and state outlines for
-# orientation. Only the target state's counties carry the coloured NRI indicator;
-# everything else is neutral context.
-#
-# We only have US geometry (counties + state outlines) — no Mexico/Canada polygons —
-# so "no land polygon" cannot by itself tell water apart from foreign land. Hence the
-# per-state background colour (4th field): coastal / lake-adjacent states use the sea
-# tint so surrounding ocean/lake reads as water; Arizona is interior with no coast, so
-# the only uncovered area in its window is Mexican LAND to the south — it uses the land
-# tint to avoid a false "sea" below the US border.
-_SQ3_ZOOM_PAD = 0.55     # window padding as a fraction of the state's extent, each side
-_SQ3_SEA_COLOR  = "#c6d9ec"   # background where the uncovered area is genuinely water
-_SQ3_LAND_COLOR = "#e9e9e9"   # US counties = land; also background for interior states
-_SQ3_COUNTY_STATES = [
-    ("12", "Florida",  "florida",  _SQ3_SEA_COLOR),   # ocean on three sides
-    ("04", "Arizona",  "arizona",  _SQ3_LAND_COLOR),  # no coast; Mexico (land) to the south
-    ("17", "Illinois", "illinois", _SQ3_SEA_COLOR),   # Lake Michigan to the north-east
-]
+    # %%
+    # =============================================================
+    # FIGURE: per-state county choropleths of the NRI Flood Risk Indicator
+    # =============================================================
+    # Zooms the NRI Flood Risk Indicator down to COUNTY level for each SQ3 comparison
+    # state — Florida (most flood-exposed), Arizona, and Illinois. Same indicator as
+    # the CONUS state map above (coastal + inland expected annual loss,
+    # CFLD_EALT + IFLD_EALT, $), but summed from tracts to counties and restricted to
+    # one state's counties at a time. Blue palette + logarithmic scale match the other
+    # SQ3 flood maps; counties with no modelled flood loss are grey. The colour scale is
+    # clipped to the 2nd-98th percentile of that state's own counties, so the shading
+    # is comparable within — not across — states.
+    #
+    # The map window is deliberately zoomed OUT beyond the state's own polygons (padded
+    # by _SQ3_ZOOM_PAD of the state extent on each side) so the state is visible in its
+    # national context: surrounding land (all other US counties, light grey), water
+    # (the axes background wherever no land polygon covers it), and state outlines for
+    # orientation. Only the target state's counties carry the coloured NRI indicator;
+    # everything else is neutral context.
+    #
+    # We only have US geometry (counties + state outlines) — no Mexico/Canada polygons —
+    # so "no land polygon" cannot by itself tell water apart from foreign land. Hence the
+    # per-state background colour (4th field): coastal / lake-adjacent states use the sea
+    # tint so surrounding ocean/lake reads as water; Arizona is interior with no coast, so
+    # the only uncovered area in its window is Mexican LAND to the south — it uses the land
+    # tint to avoid a false "sea" below the US border.
+    _SQ3_ZOOM_PAD = 0.55     # window padding as a fraction of the state's extent, each side
+    _SQ3_SEA_COLOR  = "#c6d9ec"   # background where the uncovered area is genuinely water
+    _SQ3_LAND_COLOR = "#e9e9e9"   # US counties = land; also background for interior states
+    _SQ3_COUNTY_STATES = [
+        ("12", "Florida",  "florida",  _SQ3_SEA_COLOR),   # ocean on three sides
+        ("04", "Arizona",  "arizona",  _SQ3_LAND_COLOR),  # no coast; Mexico (land) to the south
+        ("17", "Illinois", "illinois", _SQ3_SEA_COLOR),   # Lake Michigan to the north-east
+    ]
 
-# Context geometry, built once: every US county ring (land) + state outlines.
-_sq3_land_polys = []
-for _feat in _counties["features"]:
-    for _ring in _geojson_rings(_feat["geometry"]):
-        _sq3_land_polys.append(_ring)
-try:
-    with open(os.path.join(RAW_DIR, "us-states.geojson")) as _fh:
-        _sq3_states_geo = json.load(_fh)
-except (FileNotFoundError, KeyError, ValueError):
-    _sq3_states_geo = None
+    # Context geometry, built once: every US county ring (land) + state outlines.
+    _sq3_land_polys = []
+    for _feat in _counties["features"]:
+        for _ring in _geojson_rings(_feat["geometry"]):
+            _sq3_land_polys.append(_ring)
+    try:
+        with open(os.path.join(RAW_DIR, "us-states.geojson")) as _fh:
+            _sq3_states_geo = json.load(_fh)
+    except (FileNotFoundError, KeyError, ValueError):
+        _sq3_states_geo = None
 
-for _st_fips, _st_name, _st_slug, _st_bg in _SQ3_COUNTY_STATES:
-    _con = duckdb.connect()
-    _st_cty = _con.execute(f"""
+    for _st_fips, _st_name, _st_slug, _st_bg in _SQ3_COUNTY_STATES:
+        _con = duckdb.connect()
+        _st_cty = _con.execute(f"""
         SELECT substr(lpad(CAST(TRACTFIPS AS VARCHAR), 11, '0'), 1, 5) AS county_fips,
                SUM(COALESCE(CFLD_EALT, 0) + COALESCE(IFLD_EALT, 0))    AS flood_ind
         FROM read_csv_auto('{_NRI_PATH_ILL}', SAMPLE_SIZE=-1)
         WHERE lpad(CAST(STATEFIPS AS VARCHAR), 2, '0') = '{_st_fips}'
         GROUP BY 1
     """).df()
-    _con.close()
-    _st_ind_map = dict(zip(_st_cty["county_fips"], _st_cty["flood_ind"]))
+        _con.close()
+        _st_ind_map = dict(zip(_st_cty["county_fips"], _st_cty["flood_ind"]))
 
-    # This state's county polygons only (county FIPS begins with the state FIPS).
-    _st_polys, _st_vals = [], []
-    for _feat in _counties["features"]:
-        if not str(_feat["id"]).startswith(_st_fips):
-            continue
-        _v = _st_ind_map.get(str(_feat["id"]), np.nan)
-        if _v is not None and _v <= 0:          # no modelled loss -> grey
-            _v = np.nan
-        for _ring in _geojson_rings(_feat["geometry"]):
-            _st_polys.append(_ring)
-            _st_vals.append(_v)
-
-    _st_pos = np.array([v for v in _st_ind_map.values() if v is not None and v > 0], dtype=float)
-    _st_vmin = float(np.percentile(_st_pos, 2))
-    _st_vmax = float(np.percentile(_st_pos, 98))
-    _st_cmap = plt.get_cmap("Blues").copy()
-    _st_cmap.set_bad("#eaeaea")
-    _st_norm = mcolors.LogNorm(vmin=_st_vmin, vmax=_st_vmax)
-
-    fig, ax = plt.subplots(figsize=(9, 10))
-    ax.set_facecolor(_st_bg)                               # sea tint (coastal) or land tint (interior)
-
-    # context layer 1: all US counties as flat land, so the state reads in place
-    ax.add_collection(PolyCollection(_sq3_land_polys, facecolors=_SQ3_LAND_COLOR,
-                                     edgecolors="white", linewidths=0.04, zorder=1))
-    # context layer 2: state outlines for orientation
-    if _sq3_states_geo is not None:
-        for _feat in _sq3_states_geo["features"]:
+        # This state's county polygons only (county FIPS begins with the state FIPS).
+        _st_polys, _st_vals = [], []
+        for _feat in _counties["features"]:
+            if not str(_feat["id"]).startswith(_st_fips):
+                continue
+            _v = _st_ind_map.get(str(_feat["id"]), np.nan)
+            if _v is not None and _v <= 0:          # no modelled loss -> grey
+                _v = np.nan
             for _ring in _geojson_rings(_feat["geometry"]):
-                ax.plot(_ring[:, 0], _ring[:, 1], color="#8a8f96", lw=0.5, zorder=2)
+                _st_polys.append(_ring)
+                _st_vals.append(_v)
 
-    # foreground: this state's counties, coloured by the NRI indicator
-    _pc = PolyCollection(_st_polys, array=np.ma.masked_invalid(_st_vals), cmap=_st_cmap,
-                         norm=_st_norm, edgecolors="white", linewidths=0.25, zorder=3)
-    ax.add_collection(_pc)
+        _st_pos = np.array([v for v in _st_ind_map.values() if v is not None and v > 0], dtype=float)
+        _st_vmin = float(np.percentile(_st_pos, 2))
+        _st_vmax = float(np.percentile(_st_pos, 98))
+        _st_cmap = plt.get_cmap("Blues").copy()
+        _st_cmap.set_bad("#eaeaea")
+        _st_norm = mcolors.LogNorm(vmin=_st_vmin, vmax=_st_vmax)
 
-    # window zoomed OUT from this state's polygons so its national context is visible
-    _st_xy = np.vstack(_st_polys)
-    _st_lon = (_st_xy[:, 0].min(), _st_xy[:, 0].max())
-    _st_lat = (_st_xy[:, 1].min(), _st_xy[:, 1].max())
-    _st_mx = _SQ3_ZOOM_PAD * (_st_lon[1] - _st_lon[0])
-    _st_my = _SQ3_ZOOM_PAD * (_st_lat[1] - _st_lat[0])
-    ax.set_xlim(_st_lon[0] - _st_mx, _st_lon[1] + _st_mx)
-    ax.set_ylim(_st_lat[0] - _st_my, _st_lat[1] + _st_my)
-    ax.set_aspect(1.0 / np.cos(np.deg2rad(np.mean(_st_lat))))
-    ax.axis("off")
-    ax.set_title("NRI Flood Risk Indicator by county — expected annual loss "
+        fig, ax = plt.subplots(figsize=(9, 10))
+        ax.set_facecolor(_st_bg)                               # sea tint (coastal) or land tint (interior)
+
+        # context layer 1: all US counties as flat land, so the state reads in place
+        ax.add_collection(PolyCollection(_sq3_land_polys, facecolors=_SQ3_LAND_COLOR,
+                                         edgecolors="white", linewidths=0.04, zorder=1))
+        # context layer 2: state outlines for orientation
+        if _sq3_states_geo is not None:
+            for _feat in _sq3_states_geo["features"]:
+                for _ring in _geojson_rings(_feat["geometry"]):
+                    ax.plot(_ring[:, 0], _ring[:, 1], color="#8a8f96", lw=0.5, zorder=2)
+
+        # foreground: this state's counties, coloured by the NRI indicator
+        _pc = PolyCollection(_st_polys, array=np.ma.masked_invalid(_st_vals), cmap=_st_cmap,
+                             norm=_st_norm, edgecolors="white", linewidths=0.25, zorder=3)
+        ax.add_collection(_pc)
+
+        # window zoomed OUT from this state's polygons so its national context is visible
+        _st_xy = np.vstack(_st_polys)
+        _st_lon = (_st_xy[:, 0].min(), _st_xy[:, 0].max())
+        _st_lat = (_st_xy[:, 1].min(), _st_xy[:, 1].max())
+        _st_mx = _SQ3_ZOOM_PAD * (_st_lon[1] - _st_lon[0])
+        _st_my = _SQ3_ZOOM_PAD * (_st_lat[1] - _st_lat[0])
+        ax.set_xlim(_st_lon[0] - _st_mx, _st_lon[1] + _st_mx)
+        ax.set_ylim(_st_lat[0] - _st_my, _st_lat[1] + _st_my)
+        ax.set_aspect(1.0 / np.cos(np.deg2rad(np.mean(_st_lat))))
+        ax.axis("off")
+        ax.set_title("NRI Flood Risk Indicator by county — expected annual loss "
                  f"(coastal + inland) — {_st_name}", fontsize=14, pad=12)
-    _cb = fig.colorbar(_pc, ax=ax, fraction=0.038, pad=0.01, extend="both")
-    _cb.set_label("NRI Flood Risk Indicator — expected annual loss ($, log scale)", fontsize=10)
-    _cb.ax.yaxis.set_major_formatter(_DOLLAR_FMT)
-    # context wording depends on whether the uncovered background is water or foreign land
-    _ctx = ("surrounding light-grey land / blue water and state outlines are context"
-            if _st_bg == _SQ3_SEA_COLOR else
-            "surrounding light-grey land (incl. Mexico, south of the US border) and state outlines are context")
-    fig.text(0.5, 0.045,
-             f"One polygon = one {_st_name} county; county indicator = sum over the county's census tracts of the "
+        _cb = fig.colorbar(_pc, ax=ax, fraction=0.038, pad=0.01, extend="both")
+        _cb.set_label("NRI Flood Risk Indicator — expected annual loss ($, log scale)", fontsize=10)
+        _cb.ax.yaxis.set_major_formatter(_DOLLAR_FMT)
+        # context wording depends on whether the uncovered background is water or foreign land
+        _ctx = ("surrounding light-grey land / blue water and state outlines are context"
+                if _st_bg == _SQ3_SEA_COLOR else
+                "surrounding light-grey land (incl. Mexico, south of the US border) and state outlines are context")
+        fig.text(0.5, 0.045,
+                 f"One polygon = one {_st_name} county; county indicator = sum over the county's census tracts of the "
              "NRI Flood Risk Indicator = coastal + inland expected annual loss "
              "(FEMA NRI CFLD_EALT + IFLD_EALT, $).  "
              f"Logarithmic colour, clipped to the 2nd-98th county percentile (${_st_vmin:,.0f}-${_st_vmax:,.0f}).  "
              f"Grey = no modelled flood loss.  Only this state is coloured; {_ctx}.  Source: 13_figures.py.",
-             ha="center", va="top", fontsize=8, color="#8a8f96")
-    _stfld_path = os.path.join(FIG_DIR, f"sq3_nri_flood_risk_indicator_{_st_slug}_county_map.png")
-    fig.savefig(_stfld_path, dpi=170, bbox_inches="tight")
-    plt.close(fig)
-    print(f"Saved: {_stfld_path}")
-    print(f"  {_st_name} counties with modelled flood loss: {len(_st_pos):,}; "
+                 ha="center", va="top", fontsize=8, color="#8a8f96")
+        _stfld_path = os.path.join(FIG_DIR, f"sq3_nri_flood_risk_indicator_{_st_slug}_county_map.png")
+        fig.savefig(_stfld_path, dpi=170, bbox_inches="tight")
+        plt.close(fig)
+        print(f"Saved: {_stfld_path}")
+        print(f"  {_st_name} counties with modelled flood loss: {len(_st_pos):,}; "
           f"indicator range ${_st_pos.min():,.0f}-${_st_pos.max():,.0f}, "
           f"colour clip ${_st_vmin:,.0f}-${_st_vmax:,.0f}.")
 
 
-# %%
-#############################################################
-# SECTION 6 — DYNAMIC CER/CDI/DII INDICATORS
-#############################################################
+    # %%
+    #############################################################
+    # SECTION 6 — DYNAMIC CER/CDI/DII INDICATORS
+    #############################################################
 
-# %%
-# =============================================================
-# FIGURE: dynamic indicators across income groups (low/medium/high)
-# =============================================================
-# Small-multiples of the six coverage-erosion indicators (CER, CDI, DII_building,
-# DII_contents, DII_combined, CTU) across the low/medium/high income-tercile groups
-# from 08_CER_CDI_DII_Indicators.py Step I3 (dyn_income_group_{scope}.csv). Each panel
-# shows the group's POLICY-WEIGHTED ratio-of-sums aggregate with its county-cluster
-# bootstrap 95% CI; a low-vs-high Mann-Whitney significance flag (Holm-corrected across
-# the six indicators) is annotated. All indicators are signed "positive = adverse /
-# erosion", so a downward low->high slope = erosion concentrated in low-income tracts.
-# Skips cleanly if 08 has not been run with the income split.
+    # %%
+    # =============================================================
+    # FIGURE: dynamic indicators across income groups (low/medium/high)
+    # =============================================================
+    # Small-multiples of the six coverage-erosion indicators (CER, CDI, DII_building,
+    # DII_contents, DII_combined, CTU) across the low/medium/high income-tercile groups
+    # from 08_CER_CDI_DII_Indicators.py Step I3 (dyn_income_group_{scope}.csv). Each panel
+    # shows the group's POLICY-WEIGHTED ratio-of-sums aggregate with its county-cluster
+    # bootstrap 95% CI; a low-vs-high Mann-Whitney significance flag (Holm-corrected across
+    # the six indicators) is annotated. All indicators are signed "positive = adverse /
+    # erosion", so a downward low->high slope = erosion concentrated in low-income tracts.
+    # Skips cleanly if 08 has not been run with the income split.
 
-_IG_SCOPE     = "national"          # headline scope tag (matches 08's SCOPE=NATIONAL)
-_PROC_DIR_IG  = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
-_ig_path      = os.path.join(_PROC_DIR_IG, f"dyn_income_group_{_IG_SCOPE}.csv")
+    _IG_SCOPE     = "national"          # headline scope tag (matches 08's SCOPE=NATIONAL)
+    _PROC_DIR_IG  = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+    _ig_path      = os.path.join(_PROC_DIR_IG, f"dyn_income_group_{_IG_SCOPE}.csv")
 
-_IG_ORDER   = ["CER", "CDI", "DII_building", "DII_contents", "DII_combined", "CTU"]
-_IG_TITLES  = {
-    "CER":          "CER — policy erosion",
-    "CDI":          "CDI — coverage decline",
-    "DII_building": "DII$_{bldg}$ — building deductible ↑",
-    "DII_contents": "DII$_{cont}$ — contents deductible ↑",
-    "DII_combined": "DII$_{comb}$ — total deductible ↑",
-    "CTU":          "CTU — contents take-up fall",
-}
-_IG_GROUPS  = ["low", "medium", "high"]
-_IG_GLABELS = {"low": "Low", "medium": "Mid", "high": "High"}
-# Sequential: low income = deepest red (most adverse if the gradient is negative-sloped).
-_IG_GCOLORS = {"low": "#b2182b", "medium": "#ef8a62", "high": "#2166ac"}
+    _IG_ORDER   = ["CER", "CDI", "DII_building", "DII_contents", "DII_combined", "CTU"]
+    _IG_TITLES  = {
+        "CER":          "CER — policy erosion",
+        "CDI":          "CDI — coverage decline",
+        "DII_building": "DII$_{bldg}$ — building deductible ↑",
+        "DII_contents": "DII$_{cont}$ — contents deductible ↑",
+        "DII_combined": "DII$_{comb}$ — total deductible ↑",
+        "CTU":          "CTU — contents take-up fall",
+    }
+    _IG_GROUPS  = ["low", "medium", "high"]
+    _IG_GLABELS = {"low": "Low", "medium": "Mid", "high": "High"}
+    # Sequential: low income = deepest red (most adverse if the gradient is negative-sloped).
+    _IG_GCOLORS = {"low": "#b2182b", "medium": "#ef8a62", "high": "#2166ac"}
 
-if not os.path.exists(_ig_path):
-    print(f"  Skipped income-group figure: run 08_CER_CDI_DII_Indicators.py first "
+    if not os.path.exists(_ig_path):
+        print(f"  Skipped income-group figure: run 08_CER_CDI_DII_Indicators.py first "
           f"(need {os.path.basename(_ig_path)}).")
-else:
-    _ig_df = pd.read_csv(_ig_path)
-    _ig_grp = _ig_df[_ig_df["group"].isin(_IG_GROUPS)].copy()
-    _ig_mwu = _ig_df[_ig_df["group"] == "low_vs_high_MWU"].set_index("indicator")
+    else:
+        _ig_df = pd.read_csv(_ig_path)
+        _ig_grp = _ig_df[_ig_df["group"].isin(_IG_GROUPS)].copy()
+        _ig_mwu = _ig_df[_ig_df["group"] == "low_vs_high_MWU"].set_index("indicator")
 
-    # Income band edges (same for every indicator) for the subtitle.
-    _ig_lo_cut = float(_ig_grp.loc[_ig_grp["group"] == "medium", "income_lo"].iloc[0])
-    _ig_hi_cut = float(_ig_grp.loc[_ig_grp["group"] == "high",   "income_lo"].iloc[0])
+        # Income band edges (same for every indicator) for the subtitle.
+        _ig_lo_cut = float(_ig_grp.loc[_ig_grp["group"] == "medium", "income_lo"].iloc[0])
+        _ig_hi_cut = float(_ig_grp.loc[_ig_grp["group"] == "high",   "income_lo"].iloc[0])
 
-    fig_ig, axes_ig = plt.subplots(2, 3, figsize=(13.5, 7.6))
-    axes_ig = axes_ig.flatten()
+        fig_ig, axes_ig = plt.subplots(2, 3, figsize=(13.5, 7.6))
+        axes_ig = axes_ig.flatten()
 
-    for _axi, _ind in zip(axes_ig, _IG_ORDER):
-        _sub = _ig_grp[_ig_grp["indicator"] == _ind].set_index("group")
-        _xs  = list(range(len(_IG_GROUPS)))
-        for _xi, _g in zip(_xs, _IG_GROUPS):
-            if _g not in _sub.index:
-                continue
-            _pt = float(_sub.loc[_g, "pooled_aggregate"])
-            _lo = float(_sub.loc[_g, "agg_ci_lo"])
-            _hi = float(_sub.loc[_g, "agg_ci_hi"])
-            _axi.errorbar(
-                _xi, _pt, yerr=[[_pt - _lo], [_hi - _pt]],
-                fmt="o", ms=8, color=_IG_GCOLORS[_g], ecolor=_IG_GCOLORS[_g],
-                elinewidth=2.0, capsize=4, zorder=4,
-            )
-            _axi.text(_xi, _hi, f"{_pt:+.3f}", ha="center", va="bottom",
-                      fontsize=7.5, color=_IG_GCOLORS[_g])
+        for _axi, _ind in zip(axes_ig, _IG_ORDER):
+            _sub = _ig_grp[_ig_grp["indicator"] == _ind].set_index("group")
+            _xs  = list(range(len(_IG_GROUPS)))
+            for _xi, _g in zip(_xs, _IG_GROUPS):
+                if _g not in _sub.index:
+                    continue
+                _pt = float(_sub.loc[_g, "pooled_aggregate"])
+                _lo = float(_sub.loc[_g, "agg_ci_lo"])
+                _hi = float(_sub.loc[_g, "agg_ci_hi"])
+                _axi.errorbar(
+                    _xi, _pt, yerr=[[_pt - _lo], [_hi - _pt]],
+                    fmt="o", ms=8, color=_IG_GCOLORS[_g], ecolor=_IG_GCOLORS[_g],
+                    elinewidth=2.0, capsize=4, zorder=4,
+                )
+                _axi.text(_xi, _hi, f"{_pt:+.3f}", ha="center", va="bottom",
+                          fontsize=7.5, color=_IG_GCOLORS[_g])
 
-        _axi.axhline(0.0, color="0.6", lw=0.9, ls="--", zorder=1)
-        _axi.set_xticks(_xs)
-        _axi.set_xticklabels([_IG_GLABELS[_g] for _g in _IG_GROUPS], fontsize=9)
-        _axi.set_xlim(-0.45, len(_IG_GROUPS) - 0.55)
-        _axi.set_title(_IG_TITLES[_ind], fontsize=9.5, pad=4)
-        _axi.grid(axis="y", lw=0.4, alpha=0.30, color="gray")
-        _axi.spines[["top", "right"]].set_visible(False)
-        _axi.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:+.3f}"))
+            _axi.axhline(0.0, color="0.6", lw=0.9, ls="--", zorder=1)
+            _axi.set_xticks(_xs)
+            _axi.set_xticklabels([_IG_GLABELS[_g] for _g in _IG_GROUPS], fontsize=9)
+            _axi.set_xlim(-0.45, len(_IG_GROUPS) - 0.55)
+            _axi.set_title(_IG_TITLES[_ind], fontsize=9.5, pad=4)
+            _axi.grid(axis="y", lw=0.4, alpha=0.30, color="gray")
+            _axi.spines[["top", "right"]].set_visible(False)
+            _axi.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:+.3f}"))
 
-        # low-vs-high Mann-Whitney (Holm-adjusted) significance flag, top-left of panel.
-        if _ind in _ig_mwu.index:
-            _pv = float(_ig_mwu.loc[_ind, "mwu_p_holm"])
-            _star = ("***" if _pv < 0.001 else "**" if _pv < 0.01
-                     else "*" if _pv < 0.05 else "n.s.")
-            _plab = "p<0.001" if _pv < 0.001 else f"p={_pv:.3f}"
-            _axi.text(0.97, 0.05, f"low vs high: {_star}\n{_plab}",
-                      transform=_axi.transAxes, ha="right", va="bottom", fontsize=7.5,
-                      color="#222222",
-                      bbox=dict(boxstyle="round,pad=0.28", fc="white",
-                                ec="0.75", alpha=0.9))
+            # low-vs-high Mann-Whitney (Holm-adjusted) significance flag, top-left of panel.
+            if _ind in _ig_mwu.index:
+                _pv = float(_ig_mwu.loc[_ind, "mwu_p_holm"])
+                _star = ("***" if _pv < 0.001 else "**" if _pv < 0.01
+                         else "*" if _pv < 0.05 else "n.s.")
+                _plab = "p<0.001" if _pv < 0.001 else f"p={_pv:.3f}"
+                _axi.text(0.97, 0.05, f"low vs high: {_star}\n{_plab}",
+                          transform=_axi.transAxes, ha="right", va="bottom", fontsize=7.5,
+                          color="#222222",
+                          bbox=dict(boxstyle="round,pad=0.28", fc="white",
+                                    ec="0.75", alpha=0.9))
 
-    fig_ig.suptitle(
-        "Dynamic coverage-erosion indicators across tract income groups "
+        fig_ig.suptitle(
+            "Dynamic coverage-erosion indicators across tract income groups "
         f"(policy-weighted terciles: low ≤ ${_ig_lo_cut:,.0f} < mid ≤ ${_ig_hi_cut:,.0f} < high)\n"
         "Points = policy-weighted ratio-of-sums aggregate · whiskers = county-cluster "
         "bootstrap 95% CI · all indicators signed so positive = erosion",
-        fontsize=10.5, y=1.02,
-    )
-    fig_ig.tight_layout()
-    _ig_out = os.path.join(FIG_DIR, "dyn_indicators_by_income_group.png")
-    fig_ig.savefig(_ig_out, dpi=150, bbox_inches="tight")
-    plt.close(fig_ig)
-    print(f"Saved: {_ig_out}")
-    for _ind in _IG_ORDER:
-        _sub = _ig_grp[_ig_grp["indicator"] == _ind].set_index("group")
-        _vals = "  ".join(
-            f"{_g}={float(_sub.loc[_g, 'pooled_aggregate']):+.4f}"
-            for _g in _IG_GROUPS if _g in _sub.index)
-        _pv = float(_ig_mwu.loc[_ind, "mwu_p_holm"]) if _ind in _ig_mwu.index else float("nan")
-        print(f"  {_ind:<13} {_vals}   low-vs-high Holm p={_pv:.3f}")
+            fontsize=10.5, y=1.02,
+        )
+        fig_ig.tight_layout()
+        _ig_out = os.path.join(FIG_DIR, "dyn_indicators_by_income_group.png")
+        fig_ig.savefig(_ig_out, dpi=150, bbox_inches="tight")
+        plt.close(fig_ig)
+        print(f"Saved: {_ig_out}")
+        for _ind in _IG_ORDER:
+            _sub = _ig_grp[_ig_grp["indicator"] == _ind].set_index("group")
+            _vals = "  ".join(
+                f"{_g}={float(_sub.loc[_g, 'pooled_aggregate']):+.4f}"
+                for _g in _IG_GROUPS if _g in _sub.index)
+            _pv = float(_ig_mwu.loc[_ind, "mwu_p_holm"]) if _ind in _ig_mwu.index else float("nan")
+            print(f"  {_ind:<13} {_vals}   low-vs-high Holm p={_pv:.3f}")
 
 
-# %%
-#############################################################
-# SECTION 7 — INCOME-TERCILE LEVELS & EQUITY
-#############################################################
+    # %%
+    #############################################################
+    # SECTION 7 — INCOME-TERCILE LEVELS & EQUITY
+    #############################################################
 
-# %%
-# =============================================================
-# FIGURE 12: Household Burden Share (HBS) equity decomposition
-# =============================================================
-# Single stacked horizontal bar: the national HBS (= mean across tracts of the
-# household share, ACS B19001, with income below Y* = premium/tau*, i.e. FIAR >
-# tau*) split into the low / middle / high income-tercile contributions. The
-# components are the UNWEIGHTED tract mean of HBS_low/mid/high, which sum to the
-# total HBS.
-#
-# Source: threshold_h3_hbs.csv (10_SQ2_threshold.py Step E). It used to read
-# threshold_hbs.csv, which the H3 rewrite stopped producing — so this figure had
-# been skipping silently rather than being drawn from a stale file. Same columns,
-# now written at CER's own tau_hat on CER's own estimation sample. The sq2t
-# burden-share figure reads the same table; this one is the single-bar national
-# summary of it.
-_h12_path = os.path.join(BASE_DIR, "output", "tables", "sq2",
-                         "threshold_h3_hbs.csv")   # D-RULE move, 2026-08-02
-if not os.path.exists(_h12_path):
-    print("  Skipped fig12 HBS decomposition: threshold_h3_hbs.csv not present "
+    # %%
+    # =============================================================
+    # FIGURE 12: Household Burden Share (HBS) equity decomposition
+    # =============================================================
+    # Single stacked horizontal bar: the national HBS (= mean across tracts of the
+    # household share, ACS B19001, with income below Y* = premium/tau*, i.e. FIAR >
+    # tau*) split into the low / middle / high income-tercile contributions. The
+    # components are the UNWEIGHTED tract mean of HBS_low/mid/high, which sum to the
+    # total HBS.
+    #
+    # Source: threshold_h3_hbs.csv (10_SQ2_threshold.py Step E). It used to read
+    # threshold_hbs.csv, which the H3 rewrite stopped producing — so this figure had
+    # been skipping silently rather than being drawn from a stale file. Same columns,
+    # now written at CER's own tau_hat on CER's own estimation sample. The sq2t
+    # burden-share figure reads the same table; this one is the single-bar national
+    # summary of it.
+    _h12_path = os.path.join(BASE_DIR, "output", "tables", "sq2",
+                             "threshold_h3_hbs.csv")   # D-RULE move, 2026-08-02
+    if not os.path.exists(_h12_path):
+        print("  Skipped fig12 HBS decomposition: threshold_h3_hbs.csv not present "
           "(run `python src/10_SQ2_threshold.py --mode final` first).")
-else:
-    _h12 = pd.read_csv(_h12_path)
-    if "fiar_definition" in _h12:
-        _h12 = _h12[_h12.fiar_definition == "CBO"]
-    _lo12 = float(_h12["HBS_low"].mean())
-    _mi12 = float(_h12["HBS_mid"].mean())
-    _hi12 = float(_h12["HBS_high"].mean())
-    _tot12 = _lo12 + _mi12 + _hi12
+    else:
+        _h12 = pd.read_csv(_h12_path)
+        if "fiar_definition" in _h12:
+            _h12 = _h12[_h12.fiar_definition == "CBO"]
+        _lo12 = float(_h12["HBS_low"].mean())
+        _mi12 = float(_h12["HBS_mid"].mean())
+        _hi12 = float(_h12["HBS_high"].mean())
+        _tot12 = _lo12 + _mi12 + _hi12
 
-    _SEG12 = [
-        ("Low income",    _lo12, "#08519c", "white"),
-        ("Middle income", _mi12, "#6baed6", "white"),
-        ("High income",   _hi12, "#bdd7e7", "#1a3a5c"),
-    ]
+        _SEG12 = [
+            ("Low income",    _lo12, "#08519c", "white"),
+            ("Middle income", _mi12, "#6baed6", "white"),
+            ("High income",   _hi12, "#bdd7e7", "#1a3a5c"),
+        ]
 
-    fig12, ax12 = plt.subplots(figsize=(10.5, 3.0))
-    _BH12 = 0.6
-    _left12 = 0.0
-    for _name, _val, _col12, _txtcol in _SEG12:
-        ax12.barh(0, _val, left=_left12, height=_BH12, color=_col12, edgecolor="white",
-                  linewidth=1.5, zorder=3)
-        _share12 = _val / _tot12 * 100
-        _cx12 = _left12 + _val / 2
-        if _val > 0.05:
-            ax12.text(_cx12, 0, f"{_name}\n{_val:.3f}  ({_share12:.0f}%)", ha="center", va="center",
-                      fontsize=11, color=_txtcol, fontweight="bold", zorder=5, linespacing=1.4)
-        else:
-            ax12.annotate(f"{_name}\n{_val:.3f}  ({_share12:.0f}%)", xy=(_cx12, _BH12 / 2),
-                          xytext=(_cx12, 0.62), ha="center", va="bottom", fontsize=9,
-                          color="#1a3a5c", fontweight="bold", linespacing=1.3,
-                          arrowprops=dict(arrowstyle="-", color="#7a8894", lw=0.9))
-        _left12 += _val
+        fig12, ax12 = plt.subplots(figsize=(10.5, 3.0))
+        _BH12 = 0.6
+        _left12 = 0.0
+        for _name, _val, _col12, _txtcol in _SEG12:
+            ax12.barh(0, _val, left=_left12, height=_BH12, color=_col12, edgecolor="white",
+                      linewidth=1.5, zorder=3)
+            _share12 = _val / _tot12 * 100
+            _cx12 = _left12 + _val / 2
+            if _val > 0.05:
+                ax12.text(_cx12, 0, f"{_name}\n{_val:.3f}  ({_share12:.0f}%)", ha="center", va="center",
+                          fontsize=11, color=_txtcol, fontweight="bold", zorder=5, linespacing=1.4)
+            else:
+                ax12.annotate(f"{_name}\n{_val:.3f}  ({_share12:.0f}%)", xy=(_cx12, _BH12 / 2),
+                              xytext=(_cx12, 0.62), ha="center", va="bottom", fontsize=9,
+                              color="#1a3a5c", fontweight="bold", linespacing=1.3,
+                              arrowprops=dict(arrowstyle="-", color="#7a8894", lw=0.9))
+            _left12 += _val
 
-    ax12.annotate(f"Total HBS = {_tot12:.4f}", xy=(_tot12, 0), xytext=(_tot12 + 0.012, 0),
-                  ha="left", va="center", fontsize=10.5, fontweight="bold", color="#111111")
-    ax12.plot([_tot12, _tot12], [-_BH12 / 2 - 0.05, _BH12 / 2 + 0.05], color="#111111", lw=1.0, zorder=4)
+        ax12.annotate(f"Total HBS = {_tot12:.4f}", xy=(_tot12, 0), xytext=(_tot12 + 0.012, 0),
+                      ha="left", va="center", fontsize=10.5, fontweight="bold", color="#111111")
+        ax12.plot([_tot12, _tot12], [-_BH12 / 2 - 0.05, _BH12 / 2 + 0.05], color="#111111", lw=1.0, zorder=4)
 
-    ax12.set_xlim(0, _tot12 * 1.18)
-    ax12.set_ylim(-0.7, 0.9)
-    ax12.set_yticks([])
-    ax12.set_xlabel("Household Burden Share (HBS) — share of households for whom FIAR exceeds the affordability threshold τ*",
-                    fontsize=9.5)
-    ax12.xaxis.set_major_locator(mticker.MultipleLocator(0.1))
-    ax12.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.1f}"))
-    ax12.spines[["top", "right", "left"]].set_visible(False)
-    ax12.tick_params(axis="x", labelsize=9)
-    ax12.set_title(
-        "Household Burden Share: equity decomposition by income tercile\n"
+        ax12.set_xlim(0, _tot12 * 1.18)
+        ax12.set_ylim(-0.7, 0.9)
+        ax12.set_yticks([])
+        ax12.set_xlabel("Household Burden Share (HBS) — share of households for whom FIAR exceeds the affordability threshold τ*",
+                        fontsize=9.5)
+        ax12.xaxis.set_major_locator(mticker.MultipleLocator(0.1))
+        ax12.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.1f}"))
+        ax12.spines[["top", "right", "left"]].set_visible(False)
+        ax12.tick_params(axis="x", labelsize=9)
+        ax12.set_title(
+            "Household Burden Share: equity decomposition by income tercile\n"
         f"low + middle income bear {(_lo12 + _mi12) / _tot12 * 100:.0f}% of the total burden; "
         f"high income only {_hi12 / _tot12 * 100:.0f}%",
-        fontsize=11, pad=12)
+            fontsize=11, pad=12)
 
-    fig12.tight_layout()
-    _p12 = os.path.join(FIG_DIR, "fig12_hbs_equity_decomposition.png")
-    fig12.savefig(_p12, dpi=150, bbox_inches="tight")
-    plt.close(fig12)
-    print(f"Saved: {_p12}")
+        fig12.tight_layout()
+        _p12 = os.path.join(FIG_DIR, "fig12_hbs_equity_decomposition.png")
+        fig12.savefig(_p12, dpi=150, bbox_inches="tight")
+        plt.close(fig12)
+        print(f"Saved: {_p12}")
 
 
-# %%
-# =============================================================
-# FIGURE: absolute income-tercile levels — 3x6 matrix (group x metric), 2023 vs 2024
-# =============================================================
-# Companion to dyn_income_levels_by_tercile: the SAME six cumulated Step I3b magnitudes,
-# but laid out as a 3 (income group) x 6 (metric) matrix of small bar charts so each
-# metric is shown at its OWN absolute scale -- a policy count, coverage in hundreds of
-# billions, deductible totals in single-digit billions and a take-up share do not share
-# an axis. Every cell shows the two analysis years (2023 vs 2024) as absolute bars with
-# the value labelled; no % rates. Rows = low/medium/high terciles, columns = the six
-# metrics. Depends on 08_ having been run with SCOPE = "NATIONAL".
+    # %%
+    # =============================================================
+    # FIGURE: absolute income-tercile levels — 3x6 matrix (group x metric), 2023 vs 2024
+    # =============================================================
+    # Companion to dyn_income_levels_by_tercile: the SAME six cumulated Step I3b magnitudes,
+    # but laid out as a 3 (income group) x 6 (metric) matrix of small bar charts so each
+    # metric is shown at its OWN absolute scale -- a policy count, coverage in hundreds of
+    # billions, deductible totals in single-digit billions and a take-up share do not share
+    # an axis. Every cell shows the two analysis years (2023 vs 2024) as absolute bars with
+    # the value labelled; no % rates. Rows = low/medium/high terciles, columns = the six
+    # metrics. Depends on 08_ having been run with SCOPE = "NATIONAL".
 
-if not os.path.exists(_inc_lvl_path):
-    print(f"Skipped income-level matrix figure: {_inc_lvl_path} not found "
+    if not os.path.exists(_inc_lvl_path):
+        print(f"Skipped income-level matrix figure: {_inc_lvl_path} not found "
           f"(run 08_CER_CDI_DII_Indicators.py first).")
-else:
-    _lvlm = pd.read_csv(_inc_lvl_path).set_index("group")
-    _Y0, _Y1 = min(YEARS), max(YEARS)
-    _MAT_YEAR_COLORS = {"y0": "steelblue", "y1": "darkorange"}
-    _MAT_GROUPS = ["low", "medium", "high"]
+    else:
+        _lvlm = pd.read_csv(_inc_lvl_path).set_index("group")
+        _Y0, _Y1 = min(YEARS), max(YEARS)
+        _MAT_YEAR_COLORS = {"y0": "steelblue", "y1": "darkorange"}
+        _MAT_GROUPS = ["low", "medium", "high"]
 
-    # (csv key, column title, unit label, absolute-value formatter for the bar label)
-    _MAT_METRICS = [
-        ("n_policies",     "Policies in force",   "count", lambda v: f"{v / 1e6:.2f}M"),
-        ("total_coverage", "Total coverage",      "USD",   lambda v: f"${v / 1e9:.0f}B"),
-        ("building_ded",   "Building deductible", "USD",   lambda v: f"${v / 1e9:.2f}B"),
-        ("contents_ded",   "Contents deductible", "USD",   lambda v: f"${v / 1e9:.2f}B"),
-        ("combined_ded",   "Combined deductible", "USD",   lambda v: f"${v / 1e9:.2f}B"),
-        ("share_contents", "Contents take-up",    "share", lambda v: f"{v * 100:.1f}%"),
-    ]
+        # (csv key, column title, unit label, absolute-value formatter for the bar label)
+        _MAT_METRICS = [
+            ("n_policies",     "Policies in force",   "count", lambda v: f"{v / 1e6:.2f}M"),
+            ("total_coverage", "Total coverage",      "USD",   lambda v: f"${v / 1e9:.0f}B"),
+            ("building_ded",   "Building deductible", "USD",   lambda v: f"${v / 1e9:.2f}B"),
+            ("contents_ded",   "Contents deductible", "USD",   lambda v: f"${v / 1e9:.2f}B"),
+            ("combined_ded",   "Combined deductible", "USD",   lambda v: f"${v / 1e9:.2f}B"),
+            ("share_contents", "Contents take-up",    "share", lambda v: f"{v * 100:.1f}%"),
+        ]
 
-    _nrow, _ncol = len(_MAT_GROUPS), len(_MAT_METRICS)
-    fig, axes = plt.subplots(_nrow, _ncol, figsize=(3.0 * _ncol, 2.5 * _nrow))
+        _nrow, _ncol = len(_MAT_GROUPS), len(_MAT_METRICS)
+        fig, axes = plt.subplots(_nrow, _ncol, figsize=(3.0 * _ncol, 2.5 * _nrow))
 
-    for i, g in enumerate(_MAT_GROUPS):
-        for j, (key, title, unit, vfmt) in enumerate(_MAT_METRICS):
-            ax = axes[i, j]
-            v0 = float(_lvlm.loc[g, f"{key}_y0"])
-            v1 = float(_lvlm.loc[g, f"{key}_y1"])
-            bars = ax.bar([0, 1], [v0, v1], width=0.62,
-                          color=[_MAT_YEAR_COLORS["y0"], _MAT_YEAR_COLORS["y1"]], alpha=0.90)
-            ax.bar_label(bars, labels=[vfmt(v0), vfmt(v1)], padding=2, fontsize=7.5)
-            ax.set_xticks([])
-            ax.set_yticks([])
-            ax.margins(y=0.24)
-            for _sp in ("top", "right", "left"):
-                ax.spines[_sp].set_visible(False)
-            if i == 0:
-                ax.set_title(f"{title}\n({unit})", fontsize=9.5)
-            if j == 0:
-                ax.set_ylabel(f"{g.capitalize()}\nincome", rotation=0, ha="right",
-                              va="center", fontsize=11, fontweight="bold", labelpad=20)
+        for i, g in enumerate(_MAT_GROUPS):
+            for j, (key, title, unit, vfmt) in enumerate(_MAT_METRICS):
+                ax = axes[i, j]
+                v0 = float(_lvlm.loc[g, f"{key}_y0"])
+                v1 = float(_lvlm.loc[g, f"{key}_y1"])
+                bars = ax.bar([0, 1], [v0, v1], width=0.62,
+                              color=[_MAT_YEAR_COLORS["y0"], _MAT_YEAR_COLORS["y1"]], alpha=0.90)
+                ax.bar_label(bars, labels=[vfmt(v0), vfmt(v1)], padding=2, fontsize=7.5)
+                ax.set_xticks([])
+                ax.set_yticks([])
+                ax.margins(y=0.24)
+                for _sp in ("top", "right", "left"):
+                    ax.spines[_sp].set_visible(False)
+                if i == 0:
+                    ax.set_title(f"{title}\n({unit})", fontsize=9.5)
+                if j == 0:
+                    ax.set_ylabel(f"{g.capitalize()}\nincome", rotation=0, ha="right",
+                                  va="center", fontsize=11, fontweight="bold", labelpad=20)
 
-    _mat_handles = [mpatches.Rectangle((0, 0), 1, 1, color=_MAT_YEAR_COLORS[k]) for k in ("y0", "y1")]
-    fig.legend(_mat_handles, [str(_Y0), str(_Y1)], title="Analysis year",
-               loc="upper right", bbox_to_anchor=(0.998, 0.998), frameon=True)
-    fig.suptitle(
-        f"Absolute cumulated levels by income tercile and metric, {_Y0} vs {_Y1}\n"
+        _mat_handles = [mpatches.Rectangle((0, 0), 1, 1, color=_MAT_YEAR_COLORS[k]) for k in ("y0", "y1")]
+        fig.legend(_mat_handles, [str(_Y0), str(_Y1)], title="Analysis year",
+                   loc="upper right", bbox_to_anchor=(0.998, 0.998), frameon=True)
+        fig.suptitle(
+            f"Absolute cumulated levels by income tercile and metric, {_Y0} vs {_Y1}\n"
         "(each cell on its own scale; group-wide sums over the CER/baseline tract sample)",
-        y=1.0,
-    )
-    fig.text(0.5, -0.01,
-             "Source: dyn_income_levels_national.csv (08_CER_CDI_DII_Indicators.py, Step I3b).  "
+            y=1.0,
+        )
+        fig.text(0.5, -0.01,
+                 "Source: dyn_income_levels_national.csv (08_CER_CDI_DII_Indicators.py, Step I3b).  "
              "Income terciles = policy-weighted national cuts of tract median household income (ACS B19013).",
-             ha="center", va="top", fontsize=7.2, color="#8a8f96")
-    fig.tight_layout(rect=[0, 0.02, 1, 0.95])
+                 ha="center", va="top", fontsize=7.2, color="#8a8f96")
+        fig.tight_layout(rect=[0, 0.02, 1, 0.95])
 
-    output_path = os.path.join(FIG_DIR, "dyn_income_levels_matrix.png")
-    fig.savefig(output_path, dpi=150, bbox_inches="tight")
-    plt.close(fig)
+        output_path = os.path.join(FIG_DIR, "dyn_income_levels_matrix.png")
+        fig.savefig(output_path, dpi=150, bbox_inches="tight")
+        plt.close(fig)
 
-    print(f"Saved: {output_path}")
+        print(f"Saved: {output_path}")
 
 
-# %%
-# =============================================================
-# EQUITY SECTION — poverty rate vs. NFIP insurance metrics (2024)
-# =============================================================
-# Graphical companion to 12_SQ4_equity.py (primary models) and
-# 12b_SQ4_robustness.py (diagnostics). The primary script regresses each of the FIVE
-# tract-level 2024 insurance metrics on the tract poverty rate (+ state FE, flood
-# risk, homeownership/mortgage share, log population); the policy COUNT is modelled
-# by the Section 1.3 count model since the 2026-07 refactor (its legacy log1p-OLS
-# lives in 12b as R11), so these figures cover the five continuous/share outcomes.
-# The robustness script writes the diagnostic datasets. Inputs:
-#   output/tables/equity_individual_2024.csv   per-metric poverty slope + fit   (12_)
-#   output/tables/equity_combined_2024.csv     pooled standardised slopes (+ avg) (12_)
-#   output/tables/equity_diagnostic_tests_2024.csv + equity_vif_2024.csv         (12b)
-#   data/processed/equity_diagnostics_2024.parquet          per-tract fitted/resid/leverage/… (12b)
-#   data/processed/equity_combined_diagnostics_2024.parquet pooled-model fitted/resid (TA plot) (12b)
-# Headline figures: E1 coefficient forest, E2 scatter of each metric vs. the poverty
-# share (raw + regression scale, side by side), E3 the combined pooled model's
-# Tukey-Anscombe (residual-vs-fitted) plot, and E4 a normal-QQ grid (one per regression).
-# Additional (per-variable) figures: E5 emits one figure per metric with its
-# partial-regression panel and its residual-vs-fitted panel (the scale-location
-# sqrt|std resid| trend folded onto a secondary axis).  E7 is the appendix diagnostic
-# overview (SE robustness, residual Moran's I, VIF).  The leverage/Cook's panel was
-# dropped — the finding (leverage ~ k/n, max Cook's D << 0.5) is now a printed number in
-# 12b_SQ4_robustness.py.  The whole block is wrapped so a run without the outputs of
-# 12_SQ4_equity.py + 12b_SQ4_robustness.py simply skips it.  It lives in a function so its many code paths stay out of the module scope
-# (pyright otherwise flags the whole script as "too complex to analyze").
+    # %%
+    # =============================================================
+    # EQUITY SECTION — poverty rate vs. NFIP insurance metrics (2024)
+    # =============================================================
+    # Graphical companion to 12_SQ4_equity.py (primary models) and
+    # 12b_SQ4_robustness.py (diagnostics). The primary script regresses each of the FIVE
+    # tract-level 2024 insurance metrics on the tract poverty rate (+ state FE, flood
+    # risk, homeownership/mortgage share, log population); the policy COUNT is modelled
+    # by the Section 1.3 count model since the 2026-07 refactor (its legacy log1p-OLS
+    # lives in 12b as R11), so these figures cover the five continuous/share outcomes.
+    # The robustness script writes the diagnostic datasets. Inputs:
+    #   output/tables/equity_individual_2024.csv   per-metric poverty slope + fit   (12_)
+    #   output/tables/equity_combined_2024.csv     pooled standardised slopes (+ avg) (12_)
+    #   output/tables/equity_diagnostic_tests_2024.csv + equity_vif_2024.csv         (12b)
+    #   data/processed/equity_diagnostics_2024.parquet          per-tract fitted/resid/leverage/… (12b)
+    #   data/processed/equity_combined_diagnostics_2024.parquet pooled-model fitted/resid (TA plot) (12b)
+    # Headline figures: E1 coefficient forest, E2 scatter of each metric vs. the poverty
+    # share (raw + regression scale, side by side), E3 the combined pooled model's
+    # Tukey-Anscombe (residual-vs-fitted) plot, and E4 a normal-QQ grid (one per regression).
+    # Additional (per-variable) figures: E5 emits one figure per metric with its
+    # partial-regression panel and its residual-vs-fitted panel (the scale-location
+    # sqrt|std resid| trend folded onto a secondary axis).  E7 is the appendix diagnostic
+    # overview (SE robustness, residual Moran's I, VIF).  The leverage/Cook's panel was
+    # dropped — the finding (leverage ~ k/n, max Cook's D << 0.5) is now a printed number in
+    # 12b_SQ4_robustness.py.  The whole block is wrapped so a run without the outputs of
+    # 12_SQ4_equity.py + 12b_SQ4_robustness.py simply skips it.  It lives in a function so its many code paths stay out of the module scope
+    # (pyright otherwise flags the whole script as "too complex to analyze").
 
-def _render_equity_figures():
-    _EQ_YEAR = 2024
-    _EQ_TAB  = os.path.join(BASE_DIR, "output", "tables")
-    _EQ_PROC = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
-    _eq_ind   = pd.read_csv(os.path.join(_EQ_TAB, f"equity_individual_{_EQ_YEAR}.csv"))
-    _eq_comb  = pd.read_csv(os.path.join(_EQ_TAB, f"equity_combined_{_EQ_YEAR}.csv"))
-    _eq_tests = pd.read_csv(os.path.join(_EQ_TAB, f"equity_diagnostic_tests_{_EQ_YEAR}.csv"))
-    _eq_vif   = pd.read_csv(os.path.join(_EQ_TAB, f"equity_vif_{_EQ_YEAR}.csv"))
-    _eq_diag  = pd.read_parquet(os.path.join(_EQ_PROC, f"equity_diagnostics_{_EQ_YEAR}.parquet"))
-    _eq_cdiag = pd.read_parquet(os.path.join(_EQ_PROC, f"equity_combined_diagnostics_{_EQ_YEAR}.parquet"))
+    def _render_equity_figures():
+        _EQ_YEAR = 2024
+        _EQ_TAB  = os.path.join(BASE_DIR, "output", "tables")
+        _EQ_PROC = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+        _eq_ind   = pd.read_csv(os.path.join(_EQ_TAB, f"equity_individual_{_EQ_YEAR}.csv"))
+        _eq_comb  = pd.read_csv(os.path.join(_EQ_TAB, f"equity_combined_{_EQ_YEAR}.csv"))
+        _eq_tests = pd.read_csv(os.path.join(_EQ_TAB, f"equity_diagnostic_tests_{_EQ_YEAR}.csv"))
+        _eq_vif   = pd.read_csv(os.path.join(_EQ_TAB, f"equity_vif_{_EQ_YEAR}.csv"))
+        _eq_diag  = pd.read_parquet(os.path.join(_EQ_PROC, f"equity_diagnostics_{_EQ_YEAR}.parquet"))
+        _eq_cdiag = pd.read_parquet(os.path.join(_EQ_PROC, f"equity_combined_diagnostics_{_EQ_YEAR}.parquet"))
 
-    # Five outcomes since the 2026-07 count-model refactor: n_policies moved to
-    # the SQ4 count model (12_SQ4 Section 1.3) and out of the OLS family.
-    _EQ_ORDER = ["total_coverage", "building_ded",
-                 "contents_ded", "combined_ded", "contents_takeup"]
-    _EQ_SHORT = {
-        "total_coverage": "Total coverage ($)",
-        "building_ded": "Building ded. ($)", "contents_ded": "Contents ded. ($)",
-        "combined_ded": "Combined ded. ($)", "contents_takeup": "Contents take-up (share)",
-    }
-    _eq_ind = _eq_ind.set_index("metric").loc[_EQ_ORDER].reset_index()
-    _EQ_ACCENT = "#c0392b"       # poverty-effect accent (all slopes are negative)
-    _EQ_HEX = "Blues"
+        # Five outcomes since the 2026-07 count-model refactor: n_policies moved to
+        # the SQ4 count model (12_SQ4 Section 1.3) and out of the OLS family.
+        _EQ_ORDER = ["total_coverage", "building_ded",
+                     "contents_ded", "combined_ded", "contents_takeup"]
+        _EQ_SHORT = {
+            "total_coverage": "Total coverage ($)",
+            "building_ded": "Building ded. ($)", "contents_ded": "Contents ded. ($)",
+            "combined_ded": "Combined ded. ($)", "contents_takeup": "Contents take-up (share)",
+        }
+        _eq_ind = _eq_ind.set_index("metric").loc[_EQ_ORDER].reset_index()
+        _EQ_ACCENT = "#c0392b"       # poverty-effect accent (all slopes are negative)
+        _EQ_HEX = "Blues"
 
-    def _eq_sub(metric):
-        return _eq_diag[_eq_diag["metric"] == metric]
+        def _eq_sub(metric):
+            return _eq_diag[_eq_diag["metric"] == metric]
 
-    def _eq_trend(x, y, nbin=18):
-        """Mean of y within nbin quantile bins of x (a lightweight lowess stand-in)."""
-        edges = np.unique(np.quantile(x, np.linspace(0, 1, nbin + 1)))
-        if len(edges) < 3:
-            return np.array([]), np.array([])
-        idx = np.clip(np.digitize(x, edges[1:-1]), 0, len(edges) - 2)
-        cx, cy = [], []
-        for b in range(len(edges) - 1):
-            m = idx == b
-            if m.any():
-                cx.append(float(x[m].mean())); cy.append(float(y[m].mean()))
-        return np.array(cx), np.array(cy)
+        def _eq_trend(x, y, nbin=18):
+            """Mean of y within nbin quantile bins of x (a lightweight lowess stand-in)."""
+            edges = np.unique(np.quantile(x, np.linspace(0, 1, nbin + 1)))
+            if len(edges) < 3:
+                return np.array([]), np.array([])
+            idx = np.clip(np.digitize(x, edges[1:-1]), 0, len(edges) - 2)
+            cx, cy = [], []
+            for b in range(len(edges) - 1):
+                m = idx == b
+                if m.any():
+                    cx.append(float(x[m].mean())); cy.append(float(y[m].mean()))
+            return np.array(cx), np.array(cy)
 
-    # ----------------------------------------------------------------
-    # E1  Coefficient forest plot: standardised (pooled) + raw per-+10pp
-    # ----------------------------------------------------------------
-    fig, (axA, axB) = plt.subplots(1, 2, figsize=(14, 6))
-    _yy = np.arange(len(_EQ_ORDER))[::-1]        # first metric at the top
+        # ----------------------------------------------------------------
+        # E1  Coefficient forest plot: standardised (pooled) + raw per-+10pp
+        # ----------------------------------------------------------------
+        fig, (axA, axB) = plt.subplots(1, 2, figsize=(14, 6))
+        _yy = np.arange(len(_EQ_ORDER))[::-1]        # first metric at the top
 
-    # Panel A — pooled standardised slopes (SD per SD) with 95% CI
-    _int = _eq_comb[_eq_comb["model"] == "interaction"].set_index("metric").loc[_EQ_ORDER]
-    _sd, _se = _int["poverty_slope_sd"].to_numpy(float), _int["se"].to_numpy(float)
-    axA.errorbar(_sd, _yy, xerr=1.96 * _se, fmt="o", color=_EQ_ACCENT,
-                 capsize=3, lw=1.5, markersize=7)
-    _avg = _eq_comb[_eq_comb["model"] == "average"].iloc[0]
-    axA.axvline(0, color="0.4", lw=1)
-    axA.axvspan(_avg["poverty_slope_sd"] - 1.96 * _avg["se"],
-                _avg["poverty_slope_sd"] + 1.96 * _avg["se"], color="0.85", alpha=0.5, zorder=0)
-    axA.axvline(_avg["poverty_slope_sd"], color="0.35", ls="--", lw=1.2,
-                label=f"average {_avg['poverty_slope_sd']:+.3f}")
-    for yi, (v, s) in zip(_yy, zip(_sd, _int["stars"].fillna(""))):
-        axA.annotate(f"{v:+.3f}{s}", (v, yi), textcoords="offset points",
-                     xytext=(0, 9), ha="center", fontsize=8)
-    axA.set_yticks(_yy); axA.set_yticklabels([_EQ_SHORT[m] for m in _EQ_ORDER])
-    axA.set_xlabel("Standardised poverty slope  (metric SD per +1 SD poverty)")
-    axA.set_title("A · Pooled model — comparable effect sizes\n(SE clustered by county)", fontsize=10)
-    axA.legend(loc="lower right", fontsize=8, frameon=True)
-    axA.grid(axis="x", alpha=0.25)
+        # Panel A — pooled standardised slopes (SD per SD) with 95% CI
+        _int = _eq_comb[_eq_comb["model"] == "interaction"].set_index("metric").loc[_EQ_ORDER]
+        _sd, _se = _int["poverty_slope_sd"].to_numpy(float), _int["se"].to_numpy(float)
+        axA.errorbar(_sd, _yy, xerr=1.96 * _se, fmt="o", color=_EQ_ACCENT,
+                     capsize=3, lw=1.5, markersize=7)
+        _avg = _eq_comb[_eq_comb["model"] == "average"].iloc[0]
+        axA.axvline(0, color="0.4", lw=1)
+        axA.axvspan(_avg["poverty_slope_sd"] - 1.96 * _avg["se"],
+                    _avg["poverty_slope_sd"] + 1.96 * _avg["se"], color="0.85", alpha=0.5, zorder=0)
+        axA.axvline(_avg["poverty_slope_sd"], color="0.35", ls="--", lw=1.2,
+                    label=f"average {_avg['poverty_slope_sd']:+.3f}")
+        for yi, (v, s) in zip(_yy, zip(_sd, _int["stars"].fillna(""))):
+            axA.annotate(f"{v:+.3f}{s}", (v, yi), textcoords="offset points",
+                         xytext=(0, 9), ha="center", fontsize=8)
+        axA.set_yticks(_yy); axA.set_yticklabels([_EQ_SHORT[m] for m in _EQ_ORDER])
+        axA.set_xlabel("Standardised poverty slope  (metric SD per +1 SD poverty)")
+        axA.set_title("A · Pooled model — comparable effect sizes\n(SE clustered by county)", fontsize=10)
+        axA.legend(loc="lower right", fontsize=8, frameon=True)
+        axA.grid(axis="x", alpha=0.25)
 
-    # Panel B — individual-model effect per +10pp poverty (log→%, share→pp).
-    # County-cluster SE (from the diagnostic tests) — the Moran's I finding makes these
-    # the defensible whiskers; the point estimates are the same as the HC1 table.
-    _trans = _eq_ind.set_index("metric")["transform"]
-    _tst = _eq_tests.set_index("metric")
-    _pt, _lo, _hi, _cols = [], [], [], []
-    for m in _EQ_ORDER:
-        c, se = float(_tst.loc[m, "poverty_coef"]), float(_tst.loc[m, "se_cluster_county"])
-        p10, l10, h10 = 10 * c, 10 * (c - 1.96 * se), 10 * (c + 1.96 * se)
-        if _trans[m] == "log1p":
-            _pt.append(np.expm1(p10) * 100); _lo.append(np.expm1(l10) * 100); _hi.append(np.expm1(h10) * 100)
-            _cols.append(_EQ_ACCENT)
-        else:
-            _pt.append(p10); _lo.append(l10); _hi.append(h10); _cols.append("#2c7fb8")
-    _pt, _lo, _hi = np.array(_pt), np.array(_lo), np.array(_hi)
-    axB.errorbar(_pt, _yy, xerr=[_pt - _lo, _hi - _pt], fmt="none", ecolor="0.5", capsize=3, lw=1.3)
-    axB.scatter(_pt, _yy, c=_cols, s=55, zorder=4)
-    axB.axvline(0, color="0.4", lw=1)
-    for yi, m, v in zip(_yy, _EQ_ORDER, _pt):
-        unit = "%" if _trans[m] == "log1p" else "pp"
-        axB.annotate(f"{v:+.1f}{unit}", (v, yi), textcoords="offset points",
-                     xytext=(0, 9), ha="center", fontsize=8)
-    axB.set_yticks(_yy); axB.set_yticklabels([])
-    axB.set_xlabel("Effect per +10pp poverty  (log-metrics %, take-up pp)")
-    axB.set_title("B · Individual models — interpretable magnitude\n(county-cluster SE; blue = take-up, in pp)", fontsize=10)
-    axB.grid(axis="x", alpha=0.25)
+        # Panel B — individual-model effect per +10pp poverty (log→%, share→pp).
+        # County-cluster SE (from the diagnostic tests) — the Moran's I finding makes these
+        # the defensible whiskers; the point estimates are the same as the HC1 table.
+        _trans = _eq_ind.set_index("metric")["transform"]
+        _tst = _eq_tests.set_index("metric")
+        _pt, _lo, _hi, _cols = [], [], [], []
+        for m in _EQ_ORDER:
+            c, se = float(_tst.loc[m, "poverty_coef"]), float(_tst.loc[m, "se_cluster_county"])
+            p10, l10, h10 = 10 * c, 10 * (c - 1.96 * se), 10 * (c + 1.96 * se)
+            if _trans[m] == "log1p":
+                _pt.append(np.expm1(p10) * 100); _lo.append(np.expm1(l10) * 100); _hi.append(np.expm1(h10) * 100)
+                _cols.append(_EQ_ACCENT)
+            else:
+                _pt.append(p10); _lo.append(l10); _hi.append(h10); _cols.append("#2c7fb8")
+        _pt, _lo, _hi = np.array(_pt), np.array(_lo), np.array(_hi)
+        axB.errorbar(_pt, _yy, xerr=[_pt - _lo, _hi - _pt], fmt="none", ecolor="0.5", capsize=3, lw=1.3)
+        axB.scatter(_pt, _yy, c=_cols, s=55, zorder=4)
+        axB.axvline(0, color="0.4", lw=1)
+        for yi, m, v in zip(_yy, _EQ_ORDER, _pt):
+            unit = "%" if _trans[m] == "log1p" else "pp"
+            axB.annotate(f"{v:+.1f}{unit}", (v, yi), textcoords="offset points",
+                         xytext=(0, 9), ha="center", fontsize=8)
+        axB.set_yticks(_yy); axB.set_yticklabels([])
+        axB.set_xlabel("Effect per +10pp poverty  (log-metrics %, take-up pp)")
+        axB.set_title("B · Individual models — interpretable magnitude\n(county-cluster SE; blue = take-up, in pp)", fontsize=10)
+        axB.grid(axis="x", alpha=0.25)
 
-    fig.suptitle(f"Poverty rate vs. NFIP insurance metrics — coefficient summary ({_EQ_YEAR})",
-                 fontsize=13, y=1.02)
-    fig.text(0.5, -0.02,
-             f"n = {int(_eq_ind['n'].iloc[0]):,} tracts.  Controls: state FE, flood-risk EAL, "
+        fig.suptitle(f"Poverty rate vs. NFIP insurance metrics — coefficient summary ({_EQ_YEAR})",
+                     fontsize=13, y=1.02)
+        fig.text(0.5, -0.02,
+                 f"n = {int(_eq_ind['n'].iloc[0]):,} tracts.  Controls: state FE, flood-risk EAL, "
              "owner-occupied & mortgage share, log population.  Bars/whiskers = 95% CI (county-cluster SE).  "
              "Robustness: zero-inclusive sample, extensive-margin LPM, fractional logit for take-up (Appendix).  "
              "Source: 12_SQ4_equity.py + 12b_SQ4_robustness.py.",
-             ha="center", va="top", fontsize=7.4, color="#8a8f96")
-    fig.tight_layout(rect=[0, 0.02, 1, 0.97])
-    _pE1 = os.path.join(FIG_DIR, "equity_coef_forest.png")
-    fig.savefig(_pE1, dpi=150, bbox_inches="tight")
-    plt.close(fig)
-    print(f"Saved: {_pE1}")
+                 ha="center", va="top", fontsize=7.4, color="#8a8f96")
+        fig.tight_layout(rect=[0, 0.02, 1, 0.97])
+        _pE1 = os.path.join(FIG_DIR, "equity_coef_forest.png")
+        fig.savefig(_pE1, dpi=150, bbox_inches="tight")
+        plt.close(fig)
+        print(f"Saved: {_pE1}")
 
-    # ----------------------------------------------------------------
-    # E2  (headline) Scatter: each metric vs. the poverty share — raw + regression scale
-    # ----------------------------------------------------------------
-    # One metric per column-pair: raw units (left) and the log1p/pp scale actually
-    # regressed (right).  The red line is a *bivariate* OLS fit (poverty only, no
-    # controls) — a descriptive read; the conditional (controlled) slope is each
-    # metric's partial-regression panel in the additional section (E5) below.
-    def _scatter_panel(ax, x, y, color, ylab, title, ylim=None):
-        ax.scatter(x, y, s=3, alpha=0.05, color=color, rasterized=True)
-        r, p = stats.pearsonr(x, y)
-        m_, b_ = np.polyfit(x, y, 1)
-        xr = np.array([x.min(), x.max()])
-        p_lab = "p<0.001" if p < 0.001 else f"p={p:.3f}"
-        ax.plot(xr, m_ * xr + b_, color=_EQ_ACCENT, lw=1.8,
-                label=f"OLS  r={r:.2f}, {p_lab}")
-        if ylim is not None:
-            ax.set_ylim(*ylim)
-        ax.set_xlabel("Poverty rate (pp)")
-        ax.set_ylabel(ylab)
-        ax.set_title(title, fontsize=9)
-        ax.legend(loc="upper right", fontsize=7.5, framealpha=0.85)
-        ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
+        # ----------------------------------------------------------------
+        # E2  (headline) Scatter: each metric vs. the poverty share — raw + regression scale
+        # ----------------------------------------------------------------
+        # One metric per column-pair: raw units (left) and the log1p/pp scale actually
+        # regressed (right).  The red line is a *bivariate* OLS fit (poverty only, no
+        # controls) — a descriptive read; the conditional (controlled) slope is each
+        # metric's partial-regression panel in the additional section (E5) below.
+        def _scatter_panel(ax, x, y, color, ylab, title, ylim=None):
+            ax.scatter(x, y, s=3, alpha=0.05, color=color, rasterized=True)
+            r, p = stats.pearsonr(x, y)
+            m_, b_ = np.polyfit(x, y, 1)
+            xr = np.array([x.min(), x.max()])
+            p_lab = "p<0.001" if p < 0.001 else f"p={p:.3f}"
+            ax.plot(xr, m_ * xr + b_, color=_EQ_ACCENT, lw=1.8,
+                    label=f"OLS  r={r:.2f}, {p_lab}")
+            if ylim is not None:
+                ax.set_ylim(*ylim)
+            ax.set_xlabel("Poverty rate (pp)")
+            ax.set_ylabel(ylab)
+            ax.set_title(title, fontsize=9)
+            ax.legend(loc="upper right", fontsize=7.5, framealpha=0.85)
+            ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
 
-    fig, axes = plt.subplots(3, 4, figsize=(18, 12))
-    for i, m in enumerate(_EQ_ORDER):
-        s = _eq_sub(m)
-        x = s["poverty_pct"].to_numpy(float)
-        y_raw = s["y_raw"].to_numpy(float)
-        y_out = s["y_outcome"].to_numpy(float)
-        kind = str(s["transform"].iloc[0])
-        ax_raw = axes[i // 2, (i % 2) * 2]
-        ax_out = axes[i // 2, (i % 2) * 2 + 1]
-        if kind == "log1p":
-            raw_lab, out_lab = "Raw total ($ / count)", "log1p(metric)"
-            ylim_raw = (0.0, float(np.quantile(y_raw, 0.99)))   # cap p99 for readability
-        else:
-            raw_lab, out_lab = "Take-up share (0–1)", "Take-up (pp)"
-            ylim_raw = None
-        _scatter_panel(ax_raw, x, y_raw, "#2c7fb8", raw_lab,
-                       f"{_EQ_SHORT[m]} — raw", ylim=ylim_raw)
-        _scatter_panel(ax_out, x, y_out, "#4a1486", out_lab,
-                       f"{_EQ_SHORT[m]} — regression scale")
-    for _j in range(len(_EQ_ORDER), 6):        # hide unused axes (5 metrics)
-        axes[_j // 2, (_j % 2) * 2].axis("off")
-        axes[_j // 2, (_j % 2) * 2 + 1].axis("off")
-    fig.suptitle(f"Insurance metric vs. poverty share — raw and regression scale ({_EQ_YEAR})",
-                 fontsize=13, y=1.0)
-    fig.text(0.5, -0.01,
-             "One dot = one insured tract.  Left of each pair: raw units (dollar/count y-axis capped at the 99th "
+        fig, axes = plt.subplots(3, 4, figsize=(18, 12))
+        for i, m in enumerate(_EQ_ORDER):
+            s = _eq_sub(m)
+            x = s["poverty_pct"].to_numpy(float)
+            y_raw = s["y_raw"].to_numpy(float)
+            y_out = s["y_outcome"].to_numpy(float)
+            kind = str(s["transform"].iloc[0])
+            ax_raw = axes[i // 2, (i % 2) * 2]
+            ax_out = axes[i // 2, (i % 2) * 2 + 1]
+            if kind == "log1p":
+                raw_lab, out_lab = "Raw total ($ / count)", "log1p(metric)"
+                ylim_raw = (0.0, float(np.quantile(y_raw, 0.99)))   # cap p99 for readability
+            else:
+                raw_lab, out_lab = "Take-up share (0–1)", "Take-up (pp)"
+                ylim_raw = None
+            _scatter_panel(ax_raw, x, y_raw, "#2c7fb8", raw_lab,
+                           f"{_EQ_SHORT[m]} — raw", ylim=ylim_raw)
+            _scatter_panel(ax_out, x, y_out, "#4a1486", out_lab,
+                           f"{_EQ_SHORT[m]} — regression scale")
+        for _j in range(len(_EQ_ORDER), 6):        # hide unused axes (5 metrics)
+            axes[_j // 2, (_j % 2) * 2].axis("off")
+            axes[_j // 2, (_j % 2) * 2 + 1].axis("off")
+        fig.suptitle(f"Insurance metric vs. poverty share — raw and regression scale ({_EQ_YEAR})",
+                     fontsize=13, y=1.0)
+        fig.text(0.5, -0.01,
+                 "One dot = one insured tract.  Left of each pair: raw units (dollar/count y-axis capped at the 99th "
              "percentile for readability); right: the log1p (or pp) scale entering the regression.  Red = bivariate "
              "OLS (poverty only); the controlled slope is in each metric's additional-diagnostics figure.  "
              "Source: 12_SQ4_equity.py + 12b_SQ4_robustness.py.",
-             ha="center", va="top", fontsize=7.4, color="#8a8f96")
-    fig.tight_layout(rect=[0, 0.02, 1, 0.97])
-    _pE2 = os.path.join(FIG_DIR, "equity_scatter_poverty.png")
-    fig.savefig(_pE2, dpi=150, bbox_inches="tight")
-    plt.close(fig)
-    print(f"Saved: {_pE2}")
+                 ha="center", va="top", fontsize=7.4, color="#8a8f96")
+        fig.tight_layout(rect=[0, 0.02, 1, 0.97])
+        _pE2 = os.path.join(FIG_DIR, "equity_scatter_poverty.png")
+        fig.savefig(_pE2, dpi=150, bbox_inches="tight")
+        plt.close(fig)
+        print(f"Saved: {_pE2}")
 
-    # ----------------------------------------------------------------
-    # E3  (headline) Combined Tukey-Anscombe: residual vs. fitted, pooled model
-    # ----------------------------------------------------------------
-    # The pooled interaction model (z-metric ~ poverty_z x C(metric) + shared controls)
-    # stacks all five standardised metrics; one TA plot summarises its fit.
-    fig, ax = plt.subplots(figsize=(9, 6.5))
-    f = _eq_cdiag["fitted"].to_numpy(float)
-    e = _eq_cdiag["resid"].to_numpy(float)
-    hb = ax.hexbin(f, e, gridsize=55, cmap=_EQ_HEX, bins="log", mincnt=1)
-    ax.axhline(0, color="0.4", lw=1)
-    tx, ty = _eq_trend(f, e)
-    ax.plot(tx, ty, color=_EQ_ACCENT, lw=2.2, label="binned-mean residual")
-    ax.set_xlabel("Fitted value (standardised, SD units)")
-    ax.set_ylabel("Residual (standardised, SD units)")
-    ax.set_title(f"Tukey-Anscombe plot — combined pooled regression ({_EQ_YEAR})", fontsize=12)
-    ax.legend(loc="upper right", fontsize=8, framealpha=0.85)
-    cb = fig.colorbar(hb, ax=ax); cb.set_label("tract-metric count (log)", fontsize=8)
-    fig.text(0.5, -0.02,
-             "Residual vs. fitted for the pooled interaction model (five z-standardised metrics stacked, "
+        # ----------------------------------------------------------------
+        # E3  (headline) Combined Tukey-Anscombe: residual vs. fitted, pooled model
+        # ----------------------------------------------------------------
+        # The pooled interaction model (z-metric ~ poverty_z x C(metric) + shared controls)
+        # stacks all five standardised metrics; one TA plot summarises its fit.
+        fig, ax = plt.subplots(figsize=(9, 6.5))
+        f = _eq_cdiag["fitted"].to_numpy(float)
+        e = _eq_cdiag["resid"].to_numpy(float)
+        hb = ax.hexbin(f, e, gridsize=55, cmap=_EQ_HEX, bins="log", mincnt=1)
+        ax.axhline(0, color="0.4", lw=1)
+        tx, ty = _eq_trend(f, e)
+        ax.plot(tx, ty, color=_EQ_ACCENT, lw=2.2, label="binned-mean residual")
+        ax.set_xlabel("Fitted value (standardised, SD units)")
+        ax.set_ylabel("Residual (standardised, SD units)")
+        ax.set_title(f"Tukey-Anscombe plot — combined pooled regression ({_EQ_YEAR})", fontsize=12)
+        ax.legend(loc="upper right", fontsize=8, framealpha=0.85)
+        cb = fig.colorbar(hb, ax=ax); cb.set_label("tract-metric count (log)", fontsize=8)
+        fig.text(0.5, -0.02,
+                 "Residual vs. fitted for the pooled interaction model (five z-standardised metrics stacked, "
              f"{len(_eq_cdiag):,} tract-metric rows).  A flat red trend at 0 supports linearity; the vertical "
              "spread motivates the county-cluster robust SE.  Source: 12_SQ4_equity.py + 12b_SQ4_robustness.py.",
-             ha="center", va="top", fontsize=7.4, color="#8a8f96")
-    fig.tight_layout(rect=[0, 0.03, 1, 0.98])
-    _pE3 = os.path.join(FIG_DIR, "equity_combined_ta.png")
-    fig.savefig(_pE3, dpi=150, bbox_inches="tight")
-    plt.close(fig)
-    print(f"Saved: {_pE3}")
+                 ha="center", va="top", fontsize=7.4, color="#8a8f96")
+        fig.tight_layout(rect=[0, 0.03, 1, 0.98])
+        _pE3 = os.path.join(FIG_DIR, "equity_combined_ta.png")
+        fig.savefig(_pE3, dpi=150, bbox_inches="tight")
+        plt.close(fig)
+        print(f"Saved: {_pE3}")
 
-    # ----------------------------------------------------------------
-    # E4  (headline) Normal QQ plot of studentised residuals — one per regression
-    # ----------------------------------------------------------------
-    fig, axes = plt.subplots(2, 3, figsize=(15, 9))
-    for ax in axes.flat[len(_EQ_ORDER):]:      # hide unused axes (5 metrics)
-        ax.axis("off")
-    for ax, m in zip(axes.flat, _EQ_ORDER):
-        r = np.sort(_eq_sub(m)["std_resid"].to_numpy(float))
-        nq = len(r)
-        theo = stats.norm.ppf((np.arange(1, nq + 1) - 0.5) / nq)
-        sel = np.linspace(0, nq - 1, 2000).astype(int)      # thin for a light vector plot
-        ax.scatter(theo[sel], r[sel], s=5, color="#2c7fb8", alpha=0.6, rasterized=True)
-        lim = [min(theo[sel].min(), r[sel].min()), max(theo[sel].max(), r[sel].max())]
-        ax.plot(lim, lim, color=_EQ_ACCENT, lw=1.5, ls="--")
-        ax.set_title(_EQ_SHORT[m], fontsize=10)
-        ax.set_xlabel("Theoretical normal quantiles"); ax.set_ylabel("Studentised residual")
-    fig.suptitle(f"Normal QQ plots of studentised residuals — one per regression ({_EQ_YEAR})",
-                 fontsize=13, y=1.0)
-    fig.text(0.5, -0.01,
-             "Points on the dashed 45° line = normally-distributed residuals.  Deviations are confined to the "
+        # ----------------------------------------------------------------
+        # E4  (headline) Normal QQ plot of studentised residuals — one per regression
+        # ----------------------------------------------------------------
+        fig, axes = plt.subplots(2, 3, figsize=(15, 9))
+        for ax in axes.flat[len(_EQ_ORDER):]:      # hide unused axes (5 metrics)
+            ax.axis("off")
+        for ax, m in zip(axes.flat, _EQ_ORDER):
+            r = np.sort(_eq_sub(m)["std_resid"].to_numpy(float))
+            nq = len(r)
+            theo = stats.norm.ppf((np.arange(1, nq + 1) - 0.5) / nq)
+            sel = np.linspace(0, nq - 1, 2000).astype(int)      # thin for a light vector plot
+            ax.scatter(theo[sel], r[sel], s=5, color="#2c7fb8", alpha=0.6, rasterized=True)
+            lim = [min(theo[sel].min(), r[sel].min()), max(theo[sel].max(), r[sel].max())]
+            ax.plot(lim, lim, color=_EQ_ACCENT, lw=1.5, ls="--")
+            ax.set_title(_EQ_SHORT[m], fontsize=10)
+            ax.set_xlabel("Theoretical normal quantiles"); ax.set_ylabel("Studentised residual")
+        fig.suptitle(f"Normal QQ plots of studentised residuals — one per regression ({_EQ_YEAR})",
+                     fontsize=13, y=1.0)
+        fig.text(0.5, -0.01,
+                 "Points on the dashed 45° line = normally-distributed residuals.  Deviations are confined to the "
              "lower tail and reflect point masses at (near-)zero tract totals — a mixture of insured and "
              "minimally-insured tracts rather than a skewed continuous error.  Source: 12_SQ4_equity.py + 12b_SQ4_robustness.py.",
-             ha="center", va="top", fontsize=7.4, color="#8a8f96")
-    fig.tight_layout(rect=[0, 0.02, 1, 0.96])
-    _pE4 = os.path.join(FIG_DIR, "equity_qq_grid.png")
-    fig.savefig(_pE4, dpi=150, bbox_inches="tight")
-    plt.close(fig)
-    print(f"Saved: {_pE4}")
+                 ha="center", va="top", fontsize=7.4, color="#8a8f96")
+        fig.tight_layout(rect=[0, 0.02, 1, 0.96])
+        _pE4 = os.path.join(FIG_DIR, "equity_qq_grid.png")
+        fig.savefig(_pE4, dpi=150, bbox_inches="tight")
+        plt.close(fig)
+        print(f"Saved: {_pE4}")
 
-    # ----------------------------------------------------------------
-    # E5  (additional) Per-variable diagnostics: partial-regression + residual-vs-fitted
-    #     with the scale-location sqrt|std resid| trend folded onto a secondary axis
-    #     (former standalone scale-location grid).  One figure per metric.
-    # ----------------------------------------------------------------
-    _SL_COLOR = "#7b3294"
-    for m in _EQ_ORDER:
-        s = _eq_sub(m)
-        fig, (axP, axR) = plt.subplots(1, 2, figsize=(13, 5.5))
+        # ----------------------------------------------------------------
+        # E5  (additional) Per-variable diagnostics: partial-regression + residual-vs-fitted
+        #     with the scale-location sqrt|std resid| trend folded onto a secondary axis
+        #     (former standalone scale-location grid).  One figure per metric.
+        # ----------------------------------------------------------------
+        _SL_COLOR = "#7b3294"
+        for m in _EQ_ORDER:
+            s = _eq_sub(m)
+            fig, (axP, axR) = plt.subplots(1, 2, figsize=(13, 5.5))
 
-        # Panel 1 — partial-regression (component + residual): the red slope IS the
-        # conditional (controlled) poverty effect.
-        x = s["poverty_pct"].to_numpy(float); yp = s["partial_resid"].to_numpy(float)
-        axP.hexbin(x, yp, gridsize=45, cmap=_EQ_HEX, bins="log", mincnt=1)
-        b = float(s["poverty_beta"].iloc[0])
-        xr = np.array([x.min(), x.max()])
-        axP.plot(xr, yp.mean() + b * (xr - x.mean()), color=_EQ_ACCENT, lw=2,
-                 label=f"conditional slope {b:+.4f}/pp")
-        axP.set_xlabel("Poverty rate (pp)"); axP.set_ylabel("Partial residual")
-        axP.set_title("Partial regression (net of controls)", fontsize=10)
-        axP.legend(loc="upper right", fontsize=8, frameon=True)
+            # Panel 1 — partial-regression (component + residual): the red slope IS the
+            # conditional (controlled) poverty effect.
+            x = s["poverty_pct"].to_numpy(float); yp = s["partial_resid"].to_numpy(float)
+            axP.hexbin(x, yp, gridsize=45, cmap=_EQ_HEX, bins="log", mincnt=1)
+            b = float(s["poverty_beta"].iloc[0])
+            xr = np.array([x.min(), x.max()])
+            axP.plot(xr, yp.mean() + b * (xr - x.mean()), color=_EQ_ACCENT, lw=2,
+                     label=f"conditional slope {b:+.4f}/pp")
+            axP.set_xlabel("Poverty rate (pp)"); axP.set_ylabel("Partial residual")
+            axP.set_title("Partial regression (net of controls)", fontsize=10)
+            axP.legend(loc="upper right", fontsize=8, frameon=True)
 
-        # Panel 2 — residuals vs. fitted (linearity, primary axis) + scale-location
-        # sqrt|std resid| trend (spread, secondary axis) in one graphic.
-        f = s["fitted"].to_numpy(float); e = s["resid"].to_numpy(float)
-        sl = np.sqrt(np.abs(s["std_resid"].to_numpy(float)))
-        axR.hexbin(f, e, gridsize=45, cmap=_EQ_HEX, bins="log", mincnt=1)
-        axR.axhline(0, color="0.4", lw=1)
-        tx, ty = _eq_trend(f, e)
-        ln1, = axR.plot(tx, ty, color=_EQ_ACCENT, lw=2, label="mean residual")
-        axR.set_xlabel("Fitted value"); axR.set_ylabel("Residual")
-        axR.set_title("Residuals vs. fitted  (+ scale-location)", fontsize=10)
-        axR2 = axR.twinx()
-        sx, sy = _eq_trend(f, sl)
-        ln2, = axR2.plot(sx, sy, color=_SL_COLOR, lw=2, ls="--",
-                         label=r"$\sqrt{|\mathrm{std\ resid}|}$ (scale-location)")
-        axR2.set_ylabel(r"$\sqrt{|\mathrm{studentised\ residual}|}$", color=_SL_COLOR)
-        axR2.tick_params(axis="y", labelcolor=_SL_COLOR)
-        axR.legend(handles=[ln1, ln2], loc="upper right", fontsize=8, frameon=True)
+            # Panel 2 — residuals vs. fitted (linearity, primary axis) + scale-location
+            # sqrt|std resid| trend (spread, secondary axis) in one graphic.
+            f = s["fitted"].to_numpy(float); e = s["resid"].to_numpy(float)
+            sl = np.sqrt(np.abs(s["std_resid"].to_numpy(float)))
+            axR.hexbin(f, e, gridsize=45, cmap=_EQ_HEX, bins="log", mincnt=1)
+            axR.axhline(0, color="0.4", lw=1)
+            tx, ty = _eq_trend(f, e)
+            ln1, = axR.plot(tx, ty, color=_EQ_ACCENT, lw=2, label="mean residual")
+            axR.set_xlabel("Fitted value"); axR.set_ylabel("Residual")
+            axR.set_title("Residuals vs. fitted  (+ scale-location)", fontsize=10)
+            axR2 = axR.twinx()
+            sx, sy = _eq_trend(f, sl)
+            ln2, = axR2.plot(sx, sy, color=_SL_COLOR, lw=2, ls="--",
+                             label=r"$\sqrt{|\mathrm{std\ resid}|}$ (scale-location)")
+            axR2.set_ylabel(r"$\sqrt{|\mathrm{studentised\ residual}|}$", color=_SL_COLOR)
+            axR2.tick_params(axis="y", labelcolor=_SL_COLOR)
+            axR.legend(handles=[ln1, ln2], loc="upper right", fontsize=8, frameon=True)
 
-        fig.suptitle(f"{_EQ_SHORT[m]} — additional regression diagnostics ({_EQ_YEAR})",
-                     fontsize=12, y=1.0)
-        fig.text(0.5, -0.02,
-                 "Left: component+residual view — the red line's slope is the conditional poverty effect.  "
+            fig.suptitle(f"{_EQ_SHORT[m]} — additional regression diagnostics ({_EQ_YEAR})",
+                         fontsize=12, y=1.0)
+            fig.text(0.5, -0.02,
+                     "Left: component+residual view — the red line's slope is the conditional poverty effect.  "
                  "Right: a flat red trend at 0 supports linearity; a rising dashed purple trend flags variance "
                  "growing with the fitted level (heteroskedasticity → HC1/cluster robust SE).  Source: 12_SQ4_equity.py + 12b_SQ4_robustness.py.",
-                 ha="center", va="top", fontsize=7.4, color="#8a8f96")
-        fig.tight_layout(rect=[0, 0.03, 1, 0.96])
-        _pEm = os.path.join(FIG_DIR, f"equity_additional_{m}.png")
-        fig.savefig(_pEm, dpi=150, bbox_inches="tight")
-        plt.close(fig)
-        print(f"Saved: {_pEm}")
+                     ha="center", va="top", fontsize=7.4, color="#8a8f96")
+            fig.tight_layout(rect=[0, 0.03, 1, 0.96])
+            _pEm = os.path.join(FIG_DIR, f"equity_additional_{m}.png")
+            fig.savefig(_pEm, dpi=150, bbox_inches="tight")
+            plt.close(fig)
+            print(f"Saved: {_pEm}")
 
-    # ----------------------------------------------------------------
-    # E7  Diagnostic overview (appendix): SE robustness · spatial autocorr. · VIF
-    # ----------------------------------------------------------------
-    _tov = _eq_tests.set_index("metric").loc[_EQ_ORDER]
-    fig, (axT, axM, axV) = plt.subplots(1, 3, figsize=(16, 5.5))
-    _yy = np.arange(len(_EQ_ORDER))[::-1]
+        # ----------------------------------------------------------------
+        # E7  Diagnostic overview (appendix): SE robustness · spatial autocorr. · VIF
+        # ----------------------------------------------------------------
+        _tov = _eq_tests.set_index("metric").loc[_EQ_ORDER]
+        fig, (axT, axM, axV) = plt.subplots(1, 3, figsize=(16, 5.5))
+        _yy = np.arange(len(_EQ_ORDER))[::-1]
 
-    # Panel A — |t| of the poverty slope: HC1 vs county-cluster (dumbbell, linear x)
-    _thc1 = _tov["t_hc1"].abs().to_numpy(float)
-    _tcl  = _tov["t_cluster"].abs().to_numpy(float)
-    for yi, a, b in zip(_yy, _thc1, _tcl):
-        axT.plot([b, a], [yi, yi], color="0.75", lw=2.5, zorder=1)
-    axT.scatter(_thc1, _yy, color="0.45", s=55, zorder=3, label="HC1 robust")
-    axT.scatter(_tcl,  _yy, color=_EQ_ACCENT, s=55, zorder=3, label="county-cluster")
-    axT.axvline(1.96, color="#2c7fb8", ls="--", lw=1.2, label="|t| = 1.96")
-    for yi, b in zip(_yy, _tcl):
-        axT.annotate(f"{b:.1f}", (b, yi), textcoords="offset points", xytext=(0, 9),
-                     ha="center", fontsize=8, color=_EQ_ACCENT)
-    axT.set_xlim(0, max(_thc1.max(), _tcl.max()) * 1.12)
-    axT.set_yticks(_yy); axT.set_yticklabels([_EQ_SHORT[m] for m in _EQ_ORDER])
-    axT.set_xlabel("|t| of the poverty slope")
-    axT.set_title("A · SE robustness — clustering shrinks t\n(all still past |t| = 1.96)", fontsize=10)
-    axT.legend(loc="lower left", fontsize=8, frameon=True)
-    axT.grid(axis="x", alpha=0.25)
+        # Panel A — |t| of the poverty slope: HC1 vs county-cluster (dumbbell, linear x)
+        _thc1 = _tov["t_hc1"].abs().to_numpy(float)
+        _tcl  = _tov["t_cluster"].abs().to_numpy(float)
+        for yi, a, b in zip(_yy, _thc1, _tcl):
+            axT.plot([b, a], [yi, yi], color="0.75", lw=2.5, zorder=1)
+        axT.scatter(_thc1, _yy, color="0.45", s=55, zorder=3, label="HC1 robust")
+        axT.scatter(_tcl,  _yy, color=_EQ_ACCENT, s=55, zorder=3, label="county-cluster")
+        axT.axvline(1.96, color="#2c7fb8", ls="--", lw=1.2, label="|t| = 1.96")
+        for yi, b in zip(_yy, _tcl):
+            axT.annotate(f"{b:.1f}", (b, yi), textcoords="offset points", xytext=(0, 9),
+                         ha="center", fontsize=8, color=_EQ_ACCENT)
+        axT.set_xlim(0, max(_thc1.max(), _tcl.max()) * 1.12)
+        axT.set_yticks(_yy); axT.set_yticklabels([_EQ_SHORT[m] for m in _EQ_ORDER])
+        axT.set_xlabel("|t| of the poverty slope")
+        axT.set_title("A · SE robustness — clustering shrinks t\n(all still past |t| = 1.96)", fontsize=10)
+        axT.legend(loc="lower left", fontsize=8, frameon=True)
+        axT.grid(axis="x", alpha=0.25)
 
-    # Panel B — residual spatial autocorrelation (block Moran's I)
-    _mI = _tov["moran_I"].to_numpy(float)
-    axM.barh(_yy, _mI, color=_EQ_ACCENT, alpha=0.85)
-    for yi, v, zz in zip(_yy, _mI, _tov["moran_z"].to_numpy(float)):
-        axM.annotate(f"{v:+.3f}  (z={zz:,.0f})", (v, yi), textcoords="offset points",
-                     xytext=(5, 0), va="center", fontsize=8)
-    axM.axvline(0, color="0.4", lw=1)
-    axM.set_xlim(0, _mI.max() * 1.45)
-    axM.set_yticks(_yy); axM.set_yticklabels([])
-    axM.set_xlabel("Moran's I of residuals  (county-block)")
-    axM.set_title("B · Residual spatial autocorrelation\n(all p < 0.001 → county-cluster SE)", fontsize=10)
-    axM.grid(axis="x", alpha=0.25)
+        # Panel B — residual spatial autocorrelation (block Moran's I)
+        _mI = _tov["moran_I"].to_numpy(float)
+        axM.barh(_yy, _mI, color=_EQ_ACCENT, alpha=0.85)
+        for yi, v, zz in zip(_yy, _mI, _tov["moran_z"].to_numpy(float)):
+            axM.annotate(f"{v:+.3f}  (z={zz:,.0f})", (v, yi), textcoords="offset points",
+                         xytext=(5, 0), va="center", fontsize=8)
+        axM.axvline(0, color="0.4", lw=1)
+        axM.set_xlim(0, _mI.max() * 1.45)
+        axM.set_yticks(_yy); axM.set_yticklabels([])
+        axM.set_xlabel("Moran's I of residuals  (county-block)")
+        axM.set_title("B · Residual spatial autocorrelation\n(all p < 0.001 → county-cluster SE)", fontsize=10)
+        axM.grid(axis="x", alpha=0.25)
 
-    # Panel C — multicollinearity (VIF of the continuous predictors)
-    _vlab = {"poverty_pct": "Poverty rate", "owner_share": "Owner share",
-             "mortgage_share": "Mortgage share", "flood_eal": "Flood EAL (log)",
-             "log_pop": "Log population"}
-    _vord = _eq_vif.set_index("predictor")
-    _vpred = [p for p in _vlab if p in _vord.index]
-    _vv = np.array([float(_vord.loc[p, "vif"]) for p in _vpred])
-    _vy = np.arange(len(_vpred))[::-1]
-    axV.barh(_vy, _vv, color="#2c7fb8", alpha=0.85)
-    for yi, v in zip(_vy, _vv):
-        axV.annotate(f"{v:.2f}", (v, yi), textcoords="offset points", xytext=(5, 0),
-                     va="center", fontsize=8)
-    axV.axvline(5, color="#e08214", ls="--", lw=1.2, label="VIF = 5")
-    axV.set_xlim(0, max(6.0, _vv.max() * 1.3))
-    axV.set_yticks(_vy); axV.set_yticklabels([_vlab[p] for p in _vpred])
-    axV.set_xlabel("Variance inflation factor")
-    axV.set_title("C · Multicollinearity (VIF)\n(all < 2 → predictors well separated)", fontsize=10)
-    axV.legend(loc="lower right", fontsize=8, frameon=True)
-    axV.grid(axis="x", alpha=0.25)
+        # Panel C — multicollinearity (VIF of the continuous predictors)
+        _vlab = {"poverty_pct": "Poverty rate", "owner_share": "Owner share",
+                 "mortgage_share": "Mortgage share", "flood_eal": "Flood EAL (log)",
+                 "log_pop": "Log population"}
+        _vord = _eq_vif.set_index("predictor")
+        _vpred = [p for p in _vlab if p in _vord.index]
+        _vv = np.array([float(_vord.loc[p, "vif"]) for p in _vpred])
+        _vy = np.arange(len(_vpred))[::-1]
+        axV.barh(_vy, _vv, color="#2c7fb8", alpha=0.85)
+        for yi, v in zip(_vy, _vv):
+            axV.annotate(f"{v:.2f}", (v, yi), textcoords="offset points", xytext=(5, 0),
+                         va="center", fontsize=8)
+        axV.axvline(5, color="#e08214", ls="--", lw=1.2, label="VIF = 5")
+        axV.set_xlim(0, max(6.0, _vv.max() * 1.3))
+        axV.set_yticks(_vy); axV.set_yticklabels([_vlab[p] for p in _vpred])
+        axV.set_xlabel("Variance inflation factor")
+        axV.set_title("C · Multicollinearity (VIF)\n(all < 2 → predictors well separated)", fontsize=10)
+        axV.legend(loc="lower right", fontsize=8, frameon=True)
+        axV.grid(axis="x", alpha=0.25)
 
-    fig.suptitle(f"Equity regressions — diagnostic overview ({_EQ_YEAR})", fontsize=13, y=1.02)
-    fig.text(0.5, -0.02,
-             "Heteroskedasticity is a given on tract data, so SE are robust throughout; with residual spatial "
+        fig.suptitle(f"Equity regressions — diagnostic overview ({_EQ_YEAR})", fontsize=13, y=1.02)
+        fig.text(0.5, -0.02,
+                 "Heteroskedasticity is a given on tract data, so SE are robust throughout; with residual spatial "
              "autocorrelation present (B), the county-cluster SE (A, red) are the headline choice.  All poverty "
              "slopes stay significant under the most conservative SE.  Source: 12_SQ4_equity.py + 12b_SQ4_robustness.py.",
-             ha="center", va="top", fontsize=7.4, color="#8a8f96")
-    fig.tight_layout(rect=[0, 0.03, 1, 0.95])
-    _pE7 = os.path.join(FIG_DIR, "equity_diagnostic_overview.png")
-    fig.savefig(_pE7, dpi=150, bbox_inches="tight")
-    plt.close(fig)
-    print(f"Saved: {_pE7}")
+                 ha="center", va="top", fontsize=7.4, color="#8a8f96")
+        fig.tight_layout(rect=[0, 0.03, 1, 0.95])
+        _pE7 = os.path.join(FIG_DIR, "equity_diagnostic_overview.png")
+        fig.savefig(_pE7, dpi=150, bbox_inches="tight")
+        plt.close(fig)
+        print(f"Saved: {_pE7}")
 
 
-try:
-    _render_equity_figures()
-except FileNotFoundError as _e_eq:
-    print(f"Skipped equity figures: {_e_eq}.  Run 12_SQ4_equity.py and "
+    try:
+        _render_equity_figures()
+    except FileNotFoundError as _e_eq:
+        print(f"Skipped equity figures: {_e_eq}.  Run 12_SQ4_equity.py and "
           "12b_SQ4_robustness.py first.")
-except Exception as _e_eq:
-    print(f"Skipped equity figures: {type(_e_eq).__name__}: {_e_eq}")
+    except Exception as _e_eq:
+        print(f"Skipped equity figures: {type(_e_eq).__name__}: {_e_eq}")
 
 
-# %%
-#############################################################
-# SECTION 8 — CHOROPLETH MAPS
-#############################################################
+    # %%
+    #############################################################
+    # SECTION 8 — CHOROPLETH MAPS
+    #############################################################
 
-# %%
-# =============================================================
-# FIGURE 13 & 14: NFIP premium choropleths (Florida + contiguous US)
-# =============================================================
-# Median NFIP premium (policyCost) per census tract, shaded green (low) -> dark
-# red (high), on a percentile-clipped scale. Tract geometry comes from the Census
-# 2020 cartographic-boundary tract shapefiles (per-state cb_2020_12 for FL, the
-# national cb_2020_us for the country), fetched once into data/raw/geo and read
-# with pyshp. Some NFIP policies are geocoded to RETIRED 2010 tract IDs that have
-# no 2020 polygon; those are rescued onto their 2020 successor tracts via the
-# Census 2020<->2010 crosswalk (same idea as 07_fiar.py's vintage rescue). The
-# whole section is wrapped so an offline run without pyshp/geometry just skips it.
-try:
-    import urllib.request as _ur, ssl as _ssl, zipfile as _zipf
-    import shapefile as _pyshp
-    from matplotlib.collections import PolyCollection as _PolyCol
-    from matplotlib.colors import LinearSegmentedColormap as _LSC, Normalize as _MNorm
+    # %%
+    # =============================================================
+    # FIGURE 13 & 14: NFIP premium choropleths (Florida + contiguous US)
+    # =============================================================
+    # Median NFIP premium (policyCost) per census tract, shaded green (low) -> dark
+    # red (high), on a percentile-clipped scale. Tract geometry comes from the Census
+    # 2020 cartographic-boundary tract shapefiles (per-state cb_2020_12 for FL, the
+    # national cb_2020_us for the country), fetched once into data/raw/geo and read
+    # with pyshp. Some NFIP policies are geocoded to RETIRED 2010 tract IDs that have
+    # no 2020 polygon; those are rescued onto their 2020 successor tracts via the
+    # Census 2020<->2010 crosswalk (same idea as 07_fiar.py's vintage rescue). The
+    # whole section is wrapped so an offline run without pyshp/geometry just skips it.
+    try:
+        import urllib.request as _ur, ssl as _ssl, zipfile as _zipf
+        import shapefile as _pyshp
+        from matplotlib.collections import PolyCollection as _PolyCol
+        from matplotlib.colors import LinearSegmentedColormap as _LSC, Normalize as _MNorm
 
-    _GEO_DIR = os.path.join(RAW_DIR, "geo")
-    os.makedirs(_GEO_DIR, exist_ok=True)
-    _NONCONTIG = ("02", "15", "60", "66", "69", "72", "78")  # AK, HI, territories
+        _GEO_DIR = os.path.join(RAW_DIR, "geo")
+        os.makedirs(_GEO_DIR, exist_ok=True)
+        _NONCONTIG = ("02", "15", "60", "66", "69", "72", "78")  # AK, HI, territories
 
-    def _ensure_census_shp(name: str, subdir: str) -> str:
-        """Download + extract a Census GENZ2020 cartographic-boundary shapefile
+        def _ensure_census_shp(name: str, subdir: str) -> str:
+            """Download + extract a Census GENZ2020 cartographic-boundary shapefile
         (once) and return the path to its .shp."""
-        shp_path = os.path.join(_GEO_DIR, subdir, name + ".shp")
-        if not os.path.exists(shp_path):
-            zpath = os.path.join(_GEO_DIR, name + ".zip")
-            if not os.path.exists(zpath):
-                url = f"https://www2.census.gov/geo/tiger/GENZ2020/shp/{name}.zip"
-                with _ur.urlopen(url, timeout=180, context=_ssl.create_default_context()) as _r:
-                    open(zpath, "wb").write(_r.read())
-            with _zipf.ZipFile(zpath) as _z:
-                _z.extractall(os.path.join(_GEO_DIR, subdir))
-        return shp_path
+            shp_path = os.path.join(_GEO_DIR, subdir, name + ".shp")
+            if not os.path.exists(shp_path):
+                zpath = os.path.join(_GEO_DIR, name + ".zip")
+                if not os.path.exists(zpath):
+                    url = f"https://www2.census.gov/geo/tiger/GENZ2020/shp/{name}.zip"
+                    with _ur.urlopen(url, timeout=180, context=_ssl.create_default_context()) as _r:
+                        open(zpath, "wb").write(_r.read())
+                with _zipf.ZipFile(zpath) as _z:
+                    _z.extractall(os.path.join(_GEO_DIR, subdir))
+            return shp_path
 
-    # green -> dark red gradient (low premium -> highest)
-    _PREM_CMAP = _LSC.from_list("green_darkred", [
-        "#006837", "#31a354", "#78c679", "#c2e699", "#ffffcc",
-        "#fed976", "#fd8d3c", "#f03b20", "#bd0026", "#7f0000"])
-    _PREM_CMAP.set_bad("#ededed")
+        # green -> dark red gradient (low premium -> highest)
+        _PREM_CMAP = _LSC.from_list("green_darkred", [
+            "#006837", "#31a354", "#78c679", "#c2e699", "#ffffcc",
+            "#fed976", "#fd8d3c", "#f03b20", "#bd0026", "#7f0000"])
+        _PREM_CMAP.set_bad("#ededed")
 
-    # national median premium per tract (used by both maps)
-    _mcon = duckdb.connect()
-    _mprem = _mcon.execute(f"""
+        # national median premium per tract (used by both maps)
+        _mcon = duckdb.connect()
+        _mprem = _mcon.execute(f"""
         SELECT censusTract AS geoid, COUNT(*) AS n, median(policyCost) AS med
         FROM read_parquet('{os.path.join(BASE_DIR, PROCESSED_DATA_DIR, "nfip_sfh_analysis.parquet").replace(chr(92), "/")}')
         GROUP BY censusTract
     """).df()
-    _mcon.close()
-    _mprem["geoid"] = _mprem["geoid"].astype(str).str.zfill(11)
-    _pmap_m = dict(zip(_mprem["geoid"], _mprem["med"]))
+        _mcon.close()
+        _mprem["geoid"] = _mprem["geoid"].astype(str).str.zfill(11)
+        _pmap_m = dict(zip(_mprem["geoid"], _mprem["med"]))
 
-    # vintage rescue: 2010-coded premium tract -> 2020 successor (higher-policy parent wins)
-    _relm = pd.read_csv(os.path.join(RAW_DIR, "tab20_tract20_tract10_natl.txt"), sep="|",
-                        dtype=str, usecols=["GEOID_TRACT_10", "GEOID_TRACT_20"])
-    _relm["GEOID_TRACT_10"] = _relm["GEOID_TRACT_10"].str.zfill(11)
-    _relm["GEOID_TRACT_20"] = _relm["GEOID_TRACT_20"].str.zfill(11)
-    _rescm = (_relm.merge(_mprem.rename(columns={"geoid": "GEOID_TRACT_10"}), on="GEOID_TRACT_10")
-              .sort_values("n", ascending=False).drop_duplicates("GEOID_TRACT_20", keep="first"))
-    _succ_m = dict(zip(_rescm["GEOID_TRACT_20"], _rescm["med"]))
-    _nmap_m = dict(zip(_mprem["geoid"], _mprem["n"]))          # policy counts, for the >= floor
-    _succ_n_m = dict(zip(_rescm["GEOID_TRACT_20"], _rescm["n"]))
+        # vintage rescue: 2010-coded premium tract -> 2020 successor (higher-policy parent wins)
+        _relm = pd.read_csv(os.path.join(RAW_DIR, "tab20_tract20_tract10_natl.txt"), sep="|",
+                            dtype=str, usecols=["GEOID_TRACT_10", "GEOID_TRACT_20"])
+        _relm["GEOID_TRACT_10"] = _relm["GEOID_TRACT_10"].str.zfill(11)
+        _relm["GEOID_TRACT_20"] = _relm["GEOID_TRACT_20"].str.zfill(11)
+        _rescm = (_relm.merge(_mprem.rename(columns={"geoid": "GEOID_TRACT_10"}), on="GEOID_TRACT_10")
+                  .sort_values("n", ascending=False).drop_duplicates("GEOID_TRACT_20", keep="first"))
+        _succ_m = dict(zip(_rescm["GEOID_TRACT_20"], _rescm["med"]))
+        _nmap_m = dict(zip(_mprem["geoid"], _mprem["n"]))          # policy counts, for the >= floor
+        _succ_n_m = dict(zip(_rescm["GEOID_TRACT_20"], _rescm["n"]))
 
-    def _albers_m(lon, lat):
-        lon = np.asarray(lon, float); lat = np.asarray(lat, float)
-        _p1, _p2, _p0, _l0 = np.radians([29.5, 45.5, 23.0, -96.0])
-        _phi = np.radians(lat); _lam = np.radians(lon)
-        _n = (np.sin(_p1) + np.sin(_p2)) / 2.0
-        _C = np.cos(_p1) ** 2 + 2 * _n * np.sin(_p1)
-        _rho0 = np.sqrt(_C - 2 * _n * np.sin(_p0)) / _n
-        _rho = np.sqrt(np.clip(_C - 2 * _n * np.sin(_phi), 0, None)) / _n
-        _th = _n * (_lam - _l0)
-        return _rho * np.sin(_th), _rho0 - _rho * np.cos(_th)
+        def _albers_m(lon, lat):
+            lon = np.asarray(lon, float); lat = np.asarray(lat, float)
+            _p1, _p2, _p0, _l0 = np.radians([29.5, 45.5, 23.0, -96.0])
+            _phi = np.radians(lat); _lam = np.radians(lon)
+            _n = (np.sin(_p1) + np.sin(_p2)) / 2.0
+            _C = np.cos(_p1) ** 2 + 2 * _n * np.sin(_p1)
+            _rho0 = np.sqrt(_C - 2 * _n * np.sin(_p0)) / _n
+            _rho = np.sqrt(np.clip(_C - 2 * _n * np.sin(_phi), 0, None)) / _n
+            _th = _n * (_lam - _l0)
+            return _rho * np.sin(_th), _rho0 - _rho * np.cos(_th)
 
-    def _render_premium_map(shp_name, shp_subdir, scope_label, out_name, figsize,
-                            projection="albers", only_prefix=None, exclude_prefixes=None,
-                            edgecolor="none", linewidth=0.0, dpi=150, min_policies=1,
-                            overlay_states=None, overlay_label=""):
-        sf = _pyshp.Reader(_ensure_census_shp(shp_name, shp_subdir))
-        if projection == "latcorr":                       # upright single-state map
-            _bb = sf.bbox                                 # [minlon, minlat, maxlon, maxlat]
-            _lat0 = (_bb[1] + _bb[3]) / 2.0
-            # size the canvas to the state's projected aspect so the vertical colorbar
-            # doesn't tower over a wide/short state (+ margins for colorbar & title/footnote)
-            _pw = (_bb[2] - _bb[0]) * np.cos(np.radians(_lat0)); _ph = _bb[3] - _bb[1]
-            _ar = _pw / _ph
-            _mw, _mh = (8.0, 8.0 / _ar) if _ar >= 1 else (8.0 * _ar, 8.0)
-            figsize = (_mw + 3.0, _mh + 2.2)
-            def project(lon, lat):
-                return np.asarray(lon, float) * np.cos(np.radians(_lat0)), np.asarray(lat, float)
-        else:                                             # multi-latitude -> Albers conic
-            project = _albers_m
-        _gi = [f[0] for f in sf.fields[1:]].index("GEOID")
-        polys, vals, nd, nr = [], [], 0, 0
-        for shp, rec in zip(sf.iterShapes(), sf.iterRecords()):
-            if shp is None or rec is None:
-                continue
-            g = str(rec[_gi]).zfill(11)
-            if exclude_prefixes and g[:2] in exclude_prefixes:
-                continue
-            if only_prefix and g[:2] != only_prefix:
-                continue
-            if g in _pmap_m and _nmap_m.get(g, 0) >= min_policies:
-                v = _pmap_m[g]; nd += 1
-            elif g in _succ_m and _succ_n_m.get(g, 0) >= min_policies:
-                v = _succ_m[g]; nr += 1
-            else:
-                v = np.nan
-            pts = shp.points; parts = list(shp.parts) + [len(pts)]
-            for i in range(len(parts) - 1):
-                ring = pts[parts[i]:parts[i + 1]]
-                if len(ring) >= 3:
-                    xx, yy = project([p[0] for p in ring], [p[1] for p in ring])
-                    polys.append(np.column_stack([xx, yy])); vals.append(v)
-        vals = np.array(vals, float)
-        fin = vals[np.isfinite(vals)]
-        vmin, vmax = float(np.nanpercentile(fin, 2)), float(np.nanpercentile(fin, 98))
-        norm = _MNorm(vmin=vmin, vmax=vmax, clip=True)
-
-        fig, ax = plt.subplots(figsize=figsize)
-        pc = _PolyCol(polys, array=vals, cmap=_PREM_CMAP, norm=norm,
-                      edgecolor=edgecolor, linewidth=linewidth)
-        ax.add_collection(pc); ax.autoscale_view(); ax.set_aspect("equal"); ax.axis("off")
-
-        # optional: outline selected states in blue (Census state boundaries, by FIPS)
-        if overlay_states:
-            _stsf = _pyshp.Reader(_ensure_census_shp("cb_2020_us_state_500k", "us_states"))
-            _sgi = [f[0] for f in _stsf.fields[1:]].index("GEOID")
-            for _sshp, _srec in zip(_stsf.iterShapes(), _stsf.iterRecords()):
-                if _sshp is None or _srec is None:
+        def _render_premium_map(shp_name, shp_subdir, scope_label, out_name, figsize,
+                                projection="albers", only_prefix=None, exclude_prefixes=None,
+                                edgecolor="none", linewidth=0.0, dpi=150, min_policies=1,
+                                overlay_states=None, overlay_label=""):
+            sf = _pyshp.Reader(_ensure_census_shp(shp_name, shp_subdir))
+            if projection == "latcorr":                       # upright single-state map
+                _bb = sf.bbox                                 # [minlon, minlat, maxlon, maxlat]
+                _lat0 = (_bb[1] + _bb[3]) / 2.0
+                # size the canvas to the state's projected aspect so the vertical colorbar
+                # doesn't tower over a wide/short state (+ margins for colorbar & title/footnote)
+                _pw = (_bb[2] - _bb[0]) * np.cos(np.radians(_lat0)); _ph = _bb[3] - _bb[1]
+                _ar = _pw / _ph
+                _mw, _mh = (8.0, 8.0 / _ar) if _ar >= 1 else (8.0 * _ar, 8.0)
+                figsize = (_mw + 3.0, _mh + 2.2)
+                def project(lon, lat):
+                    return np.asarray(lon, float) * np.cos(np.radians(_lat0)), np.asarray(lat, float)
+            else:                                             # multi-latitude -> Albers conic
+                project = _albers_m
+            _gi = [f[0] for f in sf.fields[1:]].index("GEOID")
+            polys, vals, nd, nr = [], [], 0, 0
+            for shp, rec in zip(sf.iterShapes(), sf.iterRecords()):
+                if shp is None or rec is None:
                     continue
-                if str(_srec[_sgi]).zfill(2) not in overlay_states:
+                g = str(rec[_gi]).zfill(11)
+                if exclude_prefixes and g[:2] in exclude_prefixes:
                     continue
-                _spts = _sshp.points; _sparts = list(_sshp.parts) + [len(_spts)]
-                for _j in range(len(_sparts) - 1):
-                    _sring = _spts[_sparts[_j]:_sparts[_j + 1]]
-                    if len(_sring) >= 2:
-                        _sx, _sy = project([p[0] for p in _sring], [p[1] for p in _sring])
-                        ax.plot(_sx, _sy, color="#1565c0", lw=1.8, zorder=6)
+                if only_prefix and g[:2] != only_prefix:
+                    continue
+                if g in _pmap_m and _nmap_m.get(g, 0) >= min_policies:
+                    v = _pmap_m[g]; nd += 1
+                elif g in _succ_m and _succ_n_m.get(g, 0) >= min_policies:
+                    v = _succ_m[g]; nr += 1
+                else:
+                    v = np.nan
+                pts = shp.points; parts = list(shp.parts) + [len(pts)]
+                for i in range(len(parts) - 1):
+                    ring = pts[parts[i]:parts[i + 1]]
+                    if len(ring) >= 3:
+                        xx, yy = project([p[0] for p in ring], [p[1] for p in ring])
+                        polys.append(np.column_stack([xx, yy])); vals.append(v)
+            vals = np.array(vals, float)
+            fin = vals[np.isfinite(vals)]
+            vmin, vmax = float(np.nanpercentile(fin, 2)), float(np.nanpercentile(fin, 98))
+            norm = _MNorm(vmin=vmin, vmax=vmax, clip=True)
 
-        cb = fig.colorbar(pc, ax=ax, orientation="vertical", fraction=0.024, pad=0.01,
-                          shrink=0.6, extend="both")
-        cb.set_label("Median NFIP premium per tract (policyCost, USD)", fontsize=10)
-        cb.ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"\\${v:,.0f}"))
-        _thr = f" (≥{min_policies} policies)" if min_policies > 1 else ""
-        ax.set_title(
-            f"{scope_label} — geographic distribution of NFIP flood-insurance premiums\n"
+            fig, ax = plt.subplots(figsize=figsize)
+            pc = _PolyCol(polys, array=vals, cmap=_PREM_CMAP, norm=norm,
+                          edgecolor=edgecolor, linewidth=linewidth)
+            ax.add_collection(pc); ax.autoscale_view(); ax.set_aspect("equal"); ax.axis("off")
+
+            # optional: outline selected states in blue (Census state boundaries, by FIPS)
+            if overlay_states:
+                _stsf = _pyshp.Reader(_ensure_census_shp("cb_2020_us_state_500k", "us_states"))
+                _sgi = [f[0] for f in _stsf.fields[1:]].index("GEOID")
+                for _sshp, _srec in zip(_stsf.iterShapes(), _stsf.iterRecords()):
+                    if _sshp is None or _srec is None:
+                        continue
+                    if str(_srec[_sgi]).zfill(2) not in overlay_states:
+                        continue
+                    _spts = _sshp.points; _sparts = list(_sshp.parts) + [len(_spts)]
+                    for _j in range(len(_sparts) - 1):
+                        _sring = _spts[_sparts[_j]:_sparts[_j + 1]]
+                        if len(_sring) >= 2:
+                            _sx, _sy = project([p[0] for p in _sring], [p[1] for p in _sring])
+                            ax.plot(_sx, _sy, color="#1565c0", lw=1.8, zorder=6)
+
+            cb = fig.colorbar(pc, ax=ax, orientation="vertical", fraction=0.024, pad=0.01,
+                              shrink=0.6, extend="both")
+            cb.set_label("Median NFIP premium per tract (policyCost, USD)", fontsize=10)
+            cb.ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"\\${v:,.0f}"))
+            _thr = f" (≥{min_policies} policies)" if min_policies > 1 else ""
+            ax.set_title(
+                f"{scope_label} — geographic distribution of NFIP flood-insurance premiums\n"
             f"median policyCost per census tract{_thr}  ·  {nd + nr:,} tracts "
             f"({nd:,} direct + {nr:,} vintage-rescued)  ·  "
             f"colour clipped to \\${vmin:,.0f}–\\${vmax:,.0f} (P2–P98)",
-            fontsize=11.5, pad=10)
-        _capt = "Grey = no NFIP single-family policies.  Green = low premium, dark red = highest."
-        if overlay_label:
-            _capt += f"   Blue outlines: {overlay_label}."
-        fig.text(0.5, 0.035, _capt, ha="center", va="bottom", fontsize=8, color="#555")
-        fig.text(0.5, 0.012,
-                 "Source: NFIP premiums (policyCost), FEMA FIMA NFIP Redacted Policies v2, single-family "
+                fontsize=11.5, pad=10)
+            _capt = "Grey = no NFIP single-family policies.  Green = low premium, dark red = highest."
+            if overlay_label:
+                _capt += f"   Blue outlines: {overlay_label}."
+            fig.text(0.5, 0.035, _capt, ha="center", va="bottom", fontsize=8, color="#555")
+            fig.text(0.5, 0.012,
+                     "Source: NFIP premiums (policyCost), FEMA FIMA NFIP Redacted Policies v2, single-family "
                  "analysis sample (data/processed/nfip_sfh_analysis.parquet).  Census-tract boundaries: "
                  "U.S. Census Bureau 2020 cartographic boundary files (GENZ2020).  "
                  "Retired 2010 tracts rescued onto 2020 successors via the Census 2020–2010 tract relationship file.",
-                 ha="center", va="bottom", fontsize=6.8, color="#8a8f96")
-        fig.tight_layout(rect=[0, 0.055, 1, 1])
-        path = os.path.join(FIG_DIR, out_name)
-        fig.savefig(path, dpi=dpi, bbox_inches="tight")
-        plt.close(fig)
-        print(f"Saved: {path}  ({nd:,} direct + {nr:,} vintage-rescued tracts)")
+                     ha="center", va="bottom", fontsize=6.8, color="#8a8f96")
+            fig.tight_layout(rect=[0, 0.055, 1, 1])
+            path = os.path.join(FIG_DIR, out_name)
+            fig.savefig(path, dpi=dpi, bbox_inches="tight")
+            plt.close(fig)
+            print(f"Saved: {path}  ({nd:,} direct + {nr:,} vintage-rescued tracts)")
 
-    # Figure 13 — contiguous US, all tracts (Albers, no borders: too dense)
-    _render_premium_map("cb_2020_us_tract_500k", "us_tracts", "United States",
-                        "fig13_nfip_premium_map_us.png", (14, 8.6),
-                        projection="albers", exclude_prefixes=_NONCONTIG, dpi=150)
+        # Figure 13 — contiguous US, all tracts (Albers, no borders: too dense)
+        _render_premium_map("cb_2020_us_tract_500k", "us_tracts", "United States",
+                            "fig13_nfip_premium_map_us.png", (14, 8.6),
+                            projection="albers", exclude_prefixes=_NONCONTIG, dpi=150)
 
-    # Figure 14 — contiguous US, tracts with >= 10 policies (drops thin-tract noise:
-    # low-take-up tracts whose median is a single expensive policy)
-    _render_premium_map("cb_2020_us_tract_500k", "us_tracts", "United States",
-                        "fig14_nfip_premium_map_us_min10.png", (14, 8.6),
-                        projection="albers", exclude_prefixes=_NONCONTIG, dpi=150, min_policies=10)
+        # Figure 14 — contiguous US, tracts with >= 10 policies (drops thin-tract noise:
+        # low-take-up tracts whose median is a single expensive policy)
+        _render_premium_map("cb_2020_us_tract_500k", "us_tracts", "United States",
+                            "fig14_nfip_premium_map_us_min10.png", (14, 8.6),
+                            projection="albers", exclude_prefixes=_NONCONTIG, dpi=150, min_policies=10)
 
-    # Figures 15-26 — per state: an all-tracts map then a >= 10 policies map. Each uses
-    # its own Census cartographic-boundary tract file (cb_2020_{fips}_tract_500k) and an
-    # upright latitude-corrected projection (state latitude taken from the shapefile bbox).
-    _STATE_MAPS = [
-        ("12", "Florida",    "fl"),
-        ("34", "New Jersey", "nj"),
-        ("08", "Colorado",   "co"),
-        ("06", "California",  "ca"),
-        ("47", "Tennessee",  "tn"),
-        ("27", "Minnesota",  "mn"),
-    ]
-    _fig_no = 15
-    for _fips, _name, _ab in _STATE_MAPS:
-        _shp = f"cb_2020_{_fips}_tract_500k"
-        _render_premium_map(_shp, f"{_ab}_tracts", _name,
-                            f"fig{_fig_no}_nfip_premium_map_{_ab}.png", (9, 10),
-                            projection="latcorr", only_prefix=_fips,
-                            edgecolor="white", linewidth=0.06, dpi=170)
-        _render_premium_map(_shp, f"{_ab}_tracts", _name,
-                            f"fig{_fig_no + 1}_nfip_premium_map_{_ab}_min10.png", (9, 10),
-                            projection="latcorr", only_prefix=_fips,
-                            edgecolor="white", linewidth=0.06, dpi=170, min_policies=10)
-        _fig_no += 2
+        # Figures 15-26 — per state: an all-tracts map then a >= 10 policies map. Each uses
+        # its own Census cartographic-boundary tract file (cb_2020_{fips}_tract_500k) and an
+        # upright latitude-corrected projection (state latitude taken from the shapefile bbox).
+        _STATE_MAPS = [
+            ("12", "Florida",    "fl"),
+            ("34", "New Jersey", "nj"),
+            ("08", "Colorado",   "co"),
+            ("06", "California",  "ca"),
+            ("47", "Tennessee",  "tn"),
+            ("27", "Minnesota",  "mn"),
+        ]
+        _fig_no = 15
+        for _fips, _name, _ab in _STATE_MAPS:
+            _shp = f"cb_2020_{_fips}_tract_500k"
+            _render_premium_map(_shp, f"{_ab}_tracts", _name,
+                                f"fig{_fig_no}_nfip_premium_map_{_ab}.png", (9, 10),
+                                projection="latcorr", only_prefix=_fips,
+                                edgecolor="white", linewidth=0.06, dpi=170)
+            _render_premium_map(_shp, f"{_ab}_tracts", _name,
+                                f"fig{_fig_no + 1}_nfip_premium_map_{_ab}_min10.png", (9, 10),
+                                projection="latcorr", only_prefix=_fips,
+                                edgecolor="white", linewidth=0.06, dpi=170, min_policies=10)
+            _fig_no += 2
 
-    # Figure 27 — national >= 10 policies map with the six mapped states outlined in blue
-    _render_premium_map("cb_2020_us_tract_500k", "us_tracts", "United States",
-                        "fig27_nfip_premium_map_us_min10_states.png", (14, 8.6),
-                        projection="albers", exclude_prefixes=_NONCONTIG, dpi=150, min_policies=10,
-                        overlay_states={"12", "34", "08", "06", "47", "27"},
-                        overlay_label="FL, NJ, CO, CA, TN, MN")
+        # Figure 27 — national >= 10 policies map with the six mapped states outlined in blue
+        _render_premium_map("cb_2020_us_tract_500k", "us_tracts", "United States",
+                            "fig27_nfip_premium_map_us_min10_states.png", (14, 8.6),
+                            projection="albers", exclude_prefixes=_NONCONTIG, dpi=150, min_policies=10,
+                            overlay_states={"12", "34", "08", "06", "47", "27"},
+                            overlay_label="FL, NJ, CO, CA, TN, MN")
 
-except Exception as _e_map:  # offline / no pyshp / no geometry -> skip the maps
-    print(f"Skipped premium maps (Fig 13-27): {type(_e_map).__name__}: {_e_map}")
+    except Exception as _e_map:  # offline / no pyshp / no geometry -> skip the maps
+        print(f"Skipped premium maps (Fig 13-27): {type(_e_map).__name__}: {_e_map}")
 
 
-# %%
-#############################################################
-# FIGURES SQ4 EQUITY — income-tercile coverage pies / poverty county map / poverty-vs-flood-risk
-#############################################################
+    # %%
+    #############################################################
+    # FIGURES SQ4 EQUITY — income-tercile coverage pies / poverty county map / poverty-vs-flood-risk
+    #############################################################
 
-# %%
-# =============================================================
-# FIGURE: NFIP coverage of census tracts within income terciles (pie per tercile)
-# =============================================================
-# For EACH analysis year, every income-valid census tract is placed in a
-# LOW / MEDIUM / HIGH tercile by ACS median household income (B19013; equal tract counts).
-# Within each tercile one pie shows the share of tracts by NFIP coverage:
-#   no policies (gray)         — tract absent from the in-force SFH file
-#   1-10 policies (light blue) — below the MIN_POLICIES_PER_TRACT analysis threshold
-#   >10 policies (dark blue)   — at/above the threshold
-# The two policy buckets share a hue (blue) at different shades; "no policies" is the gap.
-# One figure per year in YEARS: the latest year keeps the original unsuffixed
-# filename (thesis-stable), earlier years get a _{year} suffix.
+    # %%
+    # =============================================================
+    # FIGURE: NFIP coverage of census tracts within income terciles (pie per tercile)
+    # =============================================================
+    # For EACH analysis year, every income-valid census tract is placed in a
+    # LOW / MEDIUM / HIGH tercile by ACS median household income (B19013; equal tract counts).
+    # Within each tercile one pie shows the share of tracts by NFIP coverage:
+    #   no policies (gray)         — tract absent from the in-force SFH file
+    #   1-10 policies (light blue) — below the MIN_POLICIES_PER_TRACT analysis threshold
+    #   >10 policies (dark blue)   — at/above the threshold
+    # The two policy buckets share a hue (blue) at different shades; "no policies" is the gap.
+    # One figure per year in YEARS: the latest year keeps the original unsuffixed
+    # filename (thesis-stable), earlier years get a _{year} suffix.
 
-_COV_ORDER  = ["No policies", "1-10 policies", ">10 policies"]
-_COV_COLORS = {"No policies": "#bdbdbd", "1-10 policies": "#9ecae1", ">10 policies": "#08519c"}
+    _COV_ORDER  = ["No policies", "1-10 policies", ">10 policies"]
+    _COV_COLORS = {"No policies": "#bdbdbd", "1-10 policies": "#9ecae1", ">10 policies": "#08519c"}
 
-for _pie_year in YEARS:
-    # median household income per tract (ACS B19013)
-    _inc = pd.read_parquet(
-        os.path.join(RAW_DIR, f"acs_B19013_{_pie_year}.parquet"),
-        columns=["fips11", "median_hh_income"],
-    )
-    _inc = _inc.dropna(subset=["fips11", "median_hh_income"])
-    _inc = _inc[_inc["median_hh_income"] > 0].copy()
-    _inc["fips11"] = _inc["fips11"].astype(str).str.zfill(11)
+    for _pie_year in YEARS:
+        # median household income per tract (ACS B19013)
+        _inc = pd.read_parquet(
+            os.path.join(RAW_DIR, f"acs_B19013_{_pie_year}.parquet"),
+            columns=["fips11", "median_hh_income"],
+        )
+        _inc = _inc.dropna(subset=["fips11", "median_hh_income"])
+        _inc = _inc[_inc["median_hh_income"] > 0].copy()
+        _inc["fips11"] = _inc["fips11"].astype(str).str.zfill(11)
 
-    # in-force single-family NFIP policy count per tract (raw, pre-threshold)
-    _nfip_sql = os.path.join(_PROC_DIR, _NFIP_ANALYSIS_FILE).replace("\\", "/")
-    _con = duckdb.connect()
-    _pc = _con.execute(f"""
+        # in-force single-family NFIP policy count per tract (raw, pre-threshold)
+        _nfip_sql = os.path.join(_PROC_DIR, _NFIP_ANALYSIS_FILE).replace("\\", "/")
+        _con = duckdb.connect()
+        _pc = _con.execute(f"""
         SELECT lpad(CAST(censusTract AS VARCHAR), 11, '0') AS fips11, COUNT(*) AS n_policies
         FROM read_parquet('{_nfip_sql}')
         WHERE {_in_force_sql(_pie_year)}
         GROUP BY censusTract
     """).df()
-    _con.close()
+        _con.close()
 
-    _pie = _inc.merge(_pc, on="fips11", how="left")
-    _pie["n_policies"] = _pie["n_policies"].fillna(0).astype(int)
+        _pie = _inc.merge(_pc, on="fips11", how="left")
+        _pie["n_policies"] = _pie["n_policies"].fillna(0).astype(int)
 
-    # income terciles (equal tract counts); rank first so tied incomes never collapse a bin
-    _pie["income_tercile"] = pd.qcut(_pie["median_hh_income"].rank(method="first"), 3,
-                                     labels=["Low", "Medium", "High"])
+        # income terciles (equal tract counts); rank first so tied incomes never collapse a bin
+        _pie["income_tercile"] = pd.qcut(_pie["median_hh_income"].rank(method="first"), 3,
+                                         labels=["Low", "Medium", "High"])
 
-    # coverage bucket
-    _pie["coverage"] = np.where(_pie["n_policies"] == 0, "No policies",
-                       np.where(_pie["n_policies"] <= 10, "1-10 policies", ">10 policies"))
+        # coverage bucket
+        _pie["coverage"] = np.where(_pie["n_policies"] == 0, "No policies",
+                           np.where(_pie["n_policies"] <= 10, "1-10 policies", ">10 policies"))
 
-    fig, axes = plt.subplots(1, 3, figsize=(15, 6))
-    for ax, terc in zip(axes, ["Low", "Medium", "High"]):
-        sub = _pie[_pie["income_tercile"] == terc]
-        counts = sub["coverage"].value_counts().reindex(_COV_ORDER, fill_value=0)
-        total = int(counts.sum())
-        ax.pie(
-            counts.to_numpy(dtype=float),
-            colors=[_COV_COLORS[c] for c in _COV_ORDER],
-            startangle=90, counterclock=False,
-            autopct=lambda p: f"{p:.0f}%" if p >= 3 else "",
-            pctdistance=0.7,
-            wedgeprops=dict(edgecolor="white", linewidth=1.2),
-            textprops=dict(fontsize=10, color="#111111", weight="bold"),
-        )
-        ax.set_title(f"{terc} income\n{total:,} tracts", fontsize=11)
-        ax.set_aspect("equal")
+        fig, axes = plt.subplots(1, 3, figsize=(15, 6))
+        for ax, terc in zip(axes, ["Low", "Medium", "High"]):
+            sub = _pie[_pie["income_tercile"] == terc]
+            counts = sub["coverage"].value_counts().reindex(_COV_ORDER, fill_value=0)
+            total = int(counts.sum())
+            ax.pie(
+                counts.to_numpy(dtype=float),
+                colors=[_COV_COLORS[c] for c in _COV_ORDER],
+                startangle=90, counterclock=False,
+                autopct=lambda p: f"{p:.0f}%" if p >= 3 else "",
+                pctdistance=0.7,
+                wedgeprops=dict(edgecolor="white", linewidth=1.2),
+                textprops=dict(fontsize=10, color="#111111", weight="bold"),
+            )
+            ax.set_title(f"{terc} income\n{total:,} tracts", fontsize=11)
+            ax.set_aspect("equal")
 
-    # shared legend with counts summed across terciles
-    _tot = _pie["coverage"].value_counts().reindex(_COV_ORDER, fill_value=0)
-    _handles = [mpatches.Patch(
-                    color=_COV_COLORS[c],
-                    label=f"{c}  ({int(_tot[c]):,} tracts, {100 * _tot[c] / len(_pie):.0f}%)")
-                for c in _COV_ORDER]
-    fig.legend(handles=_handles, loc="lower center", ncol=3, frameon=False, fontsize=9,
-               bbox_to_anchor=(0.5, -0.02))
-    fig.suptitle(f"NFIP coverage of census tracts within income terciles ({_pie_year})",
-                 fontsize=14, y=1.02)
-    fig.text(0.5, -0.08,
-             f"One tract = one unit.  Income terciles: equal-count thirds of the {len(_pie):,} income-valid tracts "
+        # shared legend with counts summed across terciles
+        _tot = _pie["coverage"].value_counts().reindex(_COV_ORDER, fill_value=0)
+        _handles = [mpatches.Patch(
+                        color=_COV_COLORS[c],
+                        label=f"{c}  ({int(_tot[c]):,} tracts, {100 * _tot[c] / len(_pie):.0f}%)")
+                    for c in _COV_ORDER]
+        fig.legend(handles=_handles, loc="lower center", ncol=3, frameon=False, fontsize=9,
+                   bbox_to_anchor=(0.5, -0.02))
+        fig.suptitle(f"NFIP coverage of census tracts within income terciles ({_pie_year})",
+                     fontsize=14, y=1.02)
+        fig.text(0.5, -0.08,
+                 f"One tract = one unit.  Income terciles: equal-count thirds of the {len(_pie):,} income-valid tracts "
              "by ACS median household income (B19013).  Policy counts = in-force single-family NFIP policies per tract "
              f"(pre-threshold); the {MIN_POLICIES_PER_TRACT}-policy analysis cut separates the two blue shades.  "
              "Source: 13_figures.py.",
-             ha="center", va="top", fontsize=7.6, color="#8a8f96")
-    fig.tight_layout(rect=[0, 0.03, 1, 0.97])
-    _pie_fname = ("nfip_coverage_by_income_tercile.png" if _pie_year == max(YEARS)
-                  else f"nfip_coverage_by_income_tercile_{_pie_year}.png")
-    output_path = os.path.join(FIG_DIR, _pie_fname)
-    fig.savefig(output_path, dpi=150, bbox_inches="tight")
-    plt.close(fig)
-    print(f"Saved: {output_path}")
+                 ha="center", va="top", fontsize=7.6, color="#8a8f96")
+        fig.tight_layout(rect=[0, 0.03, 1, 0.97])
+        _pie_fname = ("nfip_coverage_by_income_tercile.png" if _pie_year == max(YEARS)
+                      else f"nfip_coverage_by_income_tercile_{_pie_year}.png")
+        output_path = os.path.join(FIG_DIR, _pie_fname)
+        fig.savefig(output_path, dpi=150, bbox_inches="tight")
+        plt.close(fig)
+        print(f"Saved: {output_path}")
 
 
-# %%
-# =============================================================
-# SHARED DATA: poverty universe (poverty share + NFIP take-up + NRI flood EAL)
-# =============================================================
-# Ported from 16_illustration.py (Block 4). Feeds the two poverty figures below.
-# One row per ACS-valid census tract (poverty_total > 0, territories dropped):
-# poverty share, NFIP policy count (pooled analysis file, 0 if none observed),
-# and NRI flood EAL (CFLD_EALT + IFLD_EALT). Flood risk is present for every
-# tract, so it is never imputed; a national flood percentile is added for context.
+    # %%
+    # =============================================================
+    # SHARED DATA: poverty universe (poverty share + NFIP take-up + NRI flood EAL)
+    # =============================================================
+    # Ported from 16_illustration.py (Block 4). Feeds the two poverty figures below.
+    # One row per ACS-valid census tract (poverty_total > 0, territories dropped):
+    # poverty share, NFIP policy count (pooled analysis file, 0 if none observed),
+    # and NRI flood EAL (CFLD_EALT + IFLD_EALT). Flood risk is present for every
+    # tract, so it is never imputed; a national flood percentile is added for context.
 
-_PROC_DIR_ILL  = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
-_NFIP_PATH_ILL = os.path.join(_PROC_DIR_ILL, "nfip_sfh_analysis.parquet").replace("\\", "/")
-_ILL_YEAR      = max(YEARS)
-_ACS_PATH_ILL  = os.path.join(_PROC_DIR_ILL, f"acs_analysis_{_ILL_YEAR}.parquet").replace("\\", "/")
-# _NRI_PATH_ILL, _geojson_rings, _CONUS_LON/_CONUS_LAT are hoisted to SETUP (shared
-# with the SQ3 flood-risk map).
-# US territory state FIPS — outside the ACS/NFIP analysis universe (as in 12_SQ4_equity.py).
-_TERRITORY_FIPS = ("60", "66", "69", "72", "78")
+    _PROC_DIR_ILL  = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+    _NFIP_PATH_ILL = os.path.join(_PROC_DIR_ILL, "nfip_sfh_analysis.parquet").replace("\\", "/")
+    _ILL_YEAR      = max(YEARS)
+    _ACS_PATH_ILL  = os.path.join(_PROC_DIR_ILL, f"acs_analysis_{_ILL_YEAR}.parquet").replace("\\", "/")
+    # _NRI_PATH_ILL, _geojson_rings, _CONUS_LON/_CONUS_LAT are hoisted to SETUP (shared
+    # with the SQ3 flood-risk map).
+    # US territory state FIPS — outside the ACS/NFIP analysis universe (as in 12_SQ4_equity.py).
+    _TERRITORY_FIPS = ("60", "66", "69", "72", "78")
 
 
-def load_poverty_universe() -> pd.DataFrame:
-    """One row per ACS-valid census tract (poverty_total > 0, territories dropped):
+    def load_poverty_universe() -> pd.DataFrame:
+        """One row per ACS-valid census tract (poverty_total > 0, territories dropped):
     poverty share, NFIP policy count (pooled analysis file, 0 if none observed),
     and NRI flood EAL. Flood risk is present for every tract, so it is never
     imputed. Adds a national flood percentile for context."""
-    con = duckdb.connect()
-    df = con.execute(f"""
+        con = duckdb.connect()
+        df = con.execute(f"""
         WITH nri AS (
             SELECT lpad(CAST(TRACTFIPS AS VARCHAR), 11, '0') AS fips,
                    COALESCE(CFLD_EALT, 0) + COALESCE(IFLD_EALT, 0) AS flood_eal
@@ -5766,125 +5825,52 @@ def load_poverty_universe() -> pd.DataFrame:
         WHERE a.poverty_total > 0
           AND substr(a.fips11, 1, 2) NOT IN {_TERRITORY_FIPS}
     """).df()
-    con.close()
-    df["flood_pctl"] = df["flood_eal"].rank(pct=True) * 100.0
-    return df
+        con.close()
+        df["flood_pctl"] = df["flood_eal"].rank(pct=True) * 100.0
+        return df
 
 
-_pov = load_poverty_universe()
+    _pov = load_poverty_universe()
 
-with open(os.path.join(RAW_DIR, "geojson-counties-fips.json")) as _fh:
-    _counties = json.load(_fh)
+    with open(os.path.join(RAW_DIR, "geojson-counties-fips.json")) as _fh:
+        _counties = json.load(_fh)
 
 
-# %%
-# =============================================================
-# FIGURE: US county choropleth of the poverty share
-# =============================================================
-# Ported from 16_illustration.py (Block 5). The tract poverty universe aggregated
-# to the county level and drawn as a choropleth: county poverty share = 100 *
-# sum(below_poverty) / sum(poverty_total) over the county's tracts. County polygons
-# come from data/raw/geojson-counties-fips.json (keyed by 5-digit FIPS); no
-# geopandas needed — the GeoJSON rings feed a matplotlib PolyCollection directly.
-# The map is CONUS-only (Alaska, Hawaii and territories fall outside the lon/lat
-# window) with state outlines for orientation.
+    # %%
+    # =============================================================
+    # FIGURE: US county choropleth of the poverty share
+    # =============================================================
+    # Ported from 16_illustration.py (Block 5). The tract poverty universe aggregated
+    # to the county level and drawn as a choropleth: county poverty share = 100 *
+    # sum(below_poverty) / sum(poverty_total) over the county's tracts. County polygons
+    # come from data/raw/geojson-counties-fips.json (keyed by 5-digit FIPS); no
+    # geopandas needed — the GeoJSON rings feed a matplotlib PolyCollection directly.
+    # The map is CONUS-only (Alaska, Hawaii and territories fall outside the lon/lat
+    # window) with state outlines for orientation.
 
-# county poverty share from the tract universe
-_pov["county_fips"] = _pov["censusTract"].str[:5]
-_cagg = _pov.groupby("county_fips")[["below_poverty", "poverty_total"]].sum()
-_cty_pov = (100.0 * _cagg["below_poverty"] / _cagg["poverty_total"]).to_dict()
+    # county poverty share from the tract universe
+    _pov["county_fips"] = _pov["censusTract"].str[:5]
+    _cagg = _pov.groupby("county_fips")[["below_poverty", "poverty_total"]].sum()
+    _cty_pov = (100.0 * _cagg["below_poverty"] / _cagg["poverty_total"]).to_dict()
 
-_polys, _vals = [], []
-for _feat in _counties["features"]:
-    _v = _cty_pov.get(str(_feat["id"]), np.nan)
-    for _ring in _geojson_rings(_feat["geometry"]):
-        _polys.append(_ring)
-        _vals.append(_v)
-
-_cmap = plt.get_cmap("YlOrRd").copy()
-_cmap.set_bad("#eaeaea")                                   # counties with no tract data
-_vmax = float(np.nanpercentile(np.fromiter(_cty_pov.values(), dtype=float), 98))
-_norm = mcolors.Normalize(vmin=0.0, vmax=_vmax)
-
-fig, ax = plt.subplots(figsize=(14, 8))
-_pc = PolyCollection(_polys, array=np.ma.masked_invalid(_vals), cmap=_cmap, norm=_norm,
-                     edgecolors="white", linewidths=0.04)
-ax.add_collection(_pc)
-
-# state outlines for orientation
-try:
-    with open(os.path.join(RAW_DIR, "us-states.geojson")) as _fh:
-        _states_geo = json.load(_fh)
-    for _feat in _states_geo["features"]:
+    _polys, _vals = [], []
+    for _feat in _counties["features"]:
+        _v = _cty_pov.get(str(_feat["id"]), np.nan)
         for _ring in _geojson_rings(_feat["geometry"]):
-            ax.plot(_ring[:, 0], _ring[:, 1], color="#4d4d4d", lw=0.4, zorder=3)
-except (FileNotFoundError, KeyError, ValueError):
-    pass
+            _polys.append(_ring)
+            _vals.append(_v)
 
-ax.set_xlim(*_CONUS_LON); ax.set_ylim(*_CONUS_LAT)
-ax.set_aspect(1.0 / np.cos(np.deg2rad(np.mean(_CONUS_LAT))))   # ~conic aspect for CONUS
-ax.axis("off")
-ax.set_title(f"Poverty share by county ({_ILL_YEAR}) — CONUS", fontsize=15, pad=12)
-_cb = fig.colorbar(_pc, ax=ax, fraction=0.026, pad=0.01,
-                   extend="max" if _pov["poverty_pct"].max() > _vmax else "neither")
-_cb.set_label("Population below the poverty line (%)", fontsize=10)
-fig.text(0.5, 0.04,
-         f"One polygon = one county; poverty share = 100 x below_poverty / poverty_total summed over the county's "
-         f"tracts (ACS B17001, {_ILL_YEAR}).  Colour capped at the 98th county percentile ({_vmax:.0f}%).  "
-         f"{len(_cty_pov):,} counties shown; Alaska, Hawaii and territories fall outside the CONUS window.  "
-         "Source: 13_figures.py.",
-         ha="center", va="top", fontsize=8, color="#8a8f96")
-_map_path = os.path.join(FIG_DIR, "poverty_share_county_map.png")
-fig.savefig(_map_path, dpi=170, bbox_inches="tight")
-plt.close(fig)
-print(f"Saved: {_map_path}")
-
-
-# %%
-# =============================================================
-# FIGURE: US census-tract choropleth of the poverty share
-# =============================================================
-# Tract-level companion to the county map above: identical data (ACS B17001
-# poverty universe), identical palette / CONUS window / colour cap, but one
-# polygon per census TRACT — no county aggregation, so poverty_pct is used
-# directly. Tract polygons come from the Census 2020 cartographic-boundary
-# shapefile (cb_2020_us_tract_500k) that the SECTION 8 premium maps already
-# fetch; reading it needs pyshp, so the block is wrapped and skips cleanly if
-# SECTION 8 was skipped (offline / no pyshp).
-try:
-    _tr_sf = _pyshp.Reader(_ensure_census_shp("cb_2020_us_tract_500k", "us_tracts"))
-    _tr_pov = dict(zip(_pov["censusTract"], _pov["poverty_pct"]))
-    _tr_gi = [f[0] for f in _tr_sf.fields[1:]].index("GEOID")
-
-    _tr_polys, _tr_vals, _tr_nd = [], [], 0
-    for _shp, _rec in zip(_tr_sf.iterShapes(), _tr_sf.iterRecords()):
-        if _shp is None or _rec is None:
-            continue
-        _g = str(_rec[_tr_gi]).zfill(11)
-        if _g[:2] in _NONCONTIG:                 # AK/HI/territories: outside the CONUS window
-            continue
-        _v = _tr_pov.get(_g, np.nan)
-        if np.isfinite(_v):
-            _tr_nd += 1
-        _pts = _shp.points; _parts = list(_shp.parts) + [len(_pts)]
-        for _i in range(len(_parts) - 1):
-            _ring = _pts[_parts[_i]:_parts[_i + 1]]
-            if len(_ring) >= 3:
-                _tr_polys.append(np.asarray(_ring, dtype=float))
-                _tr_vals.append(_v)
-
-    _cmap_t = plt.get_cmap("YlOrRd").copy()
-    _cmap_t.set_bad("#eaeaea")                   # tracts with no ACS poverty data
-    _vmax_t = float(np.nanpercentile(_pov["poverty_pct"].to_numpy(float), 98))
-    _norm_t = mcolors.Normalize(vmin=0.0, vmax=_vmax_t)
+    _cmap = plt.get_cmap("YlOrRd").copy()
+    _cmap.set_bad("#eaeaea")                                   # counties with no tract data
+    _vmax = float(np.nanpercentile(np.fromiter(_cty_pov.values(), dtype=float), 98))
+    _norm = mcolors.Normalize(vmin=0.0, vmax=_vmax)
 
     fig, ax = plt.subplots(figsize=(14, 8))
-    # ~73k CONUS tracts: no polygon borders, they would drown the fill at this scale
-    _pc_t = PolyCollection(_tr_polys, array=np.ma.masked_invalid(_tr_vals),
-                           cmap=_cmap_t, norm=_norm_t, edgecolors="none")
-    ax.add_collection(_pc_t)
+    _pc = PolyCollection(_polys, array=np.ma.masked_invalid(_vals), cmap=_cmap, norm=_norm,
+                         edgecolors="white", linewidths=0.04)
+    ax.add_collection(_pc)
 
-    # state outlines for orientation (same source as the county map)
+    # state outlines for orientation
     try:
         with open(os.path.join(RAW_DIR, "us-states.geojson")) as _fh:
             _states_geo = json.load(_fh)
@@ -5897,143 +5883,220 @@ try:
     ax.set_xlim(*_CONUS_LON); ax.set_ylim(*_CONUS_LAT)
     ax.set_aspect(1.0 / np.cos(np.deg2rad(np.mean(_CONUS_LAT))))   # ~conic aspect for CONUS
     ax.axis("off")
-    ax.set_title(f"Poverty share by census tract ({_ILL_YEAR}) — CONUS", fontsize=15, pad=12)
-    _cb = fig.colorbar(_pc_t, ax=ax, fraction=0.026, pad=0.01,
-                       extend="max" if _pov["poverty_pct"].max() > _vmax_t else "neither")
+    ax.set_title(f"Poverty share by county ({_ILL_YEAR}) — CONUS", fontsize=15, pad=12)
+    _cb = fig.colorbar(_pc, ax=ax, fraction=0.026, pad=0.01,
+                       extend="max" if _pov["poverty_pct"].max() > _vmax else "neither")
     _cb.set_label("Population below the poverty line (%)", fontsize=10)
     fig.text(0.5, 0.04,
-             f"One polygon = one census tract; poverty share = 100 x below_poverty / poverty_total "
+             f"One polygon = one county; poverty share = 100 x below_poverty / poverty_total summed over the county's "
+         f"tracts (ACS B17001, {_ILL_YEAR}).  Colour capped at the 98th county percentile ({_vmax:.0f}%).  "
+         f"{len(_cty_pov):,} counties shown; Alaska, Hawaii and territories fall outside the CONUS window.  "
+         "Source: 13_figures.py.",
+             ha="center", va="top", fontsize=8, color="#8a8f96")
+    _map_path = os.path.join(FIG_DIR, "poverty_share_county_map.png")
+    fig.savefig(_map_path, dpi=170, bbox_inches="tight")
+    plt.close(fig)
+    print(f"Saved: {_map_path}")
+
+
+    # %%
+    # =============================================================
+    # FIGURE: US census-tract choropleth of the poverty share
+    # =============================================================
+    # Tract-level companion to the county map above: identical data (ACS B17001
+    # poverty universe), identical palette / CONUS window / colour cap, but one
+    # polygon per census TRACT — no county aggregation, so poverty_pct is used
+    # directly. Tract polygons come from the Census 2020 cartographic-boundary
+    # shapefile (cb_2020_us_tract_500k) that the SECTION 8 premium maps already
+    # fetch; reading it needs pyshp, so the block is wrapped and skips cleanly if
+    # SECTION 8 was skipped (offline / no pyshp).
+    try:
+        _tr_sf = _pyshp.Reader(_ensure_census_shp("cb_2020_us_tract_500k", "us_tracts"))
+        _tr_pov = dict(zip(_pov["censusTract"], _pov["poverty_pct"]))
+        _tr_gi = [f[0] for f in _tr_sf.fields[1:]].index("GEOID")
+
+        _tr_polys, _tr_vals, _tr_nd = [], [], 0
+        for _shp, _rec in zip(_tr_sf.iterShapes(), _tr_sf.iterRecords()):
+            if _shp is None or _rec is None:
+                continue
+            _g = str(_rec[_tr_gi]).zfill(11)
+            if _g[:2] in _NONCONTIG:                 # AK/HI/territories: outside the CONUS window
+                continue
+            _v = _tr_pov.get(_g, np.nan)
+            if np.isfinite(_v):
+                _tr_nd += 1
+            _pts = _shp.points; _parts = list(_shp.parts) + [len(_pts)]
+            for _i in range(len(_parts) - 1):
+                _ring = _pts[_parts[_i]:_parts[_i + 1]]
+                if len(_ring) >= 3:
+                    _tr_polys.append(np.asarray(_ring, dtype=float))
+                    _tr_vals.append(_v)
+
+        _cmap_t = plt.get_cmap("YlOrRd").copy()
+        _cmap_t.set_bad("#eaeaea")                   # tracts with no ACS poverty data
+        _vmax_t = float(np.nanpercentile(_pov["poverty_pct"].to_numpy(float), 98))
+        _norm_t = mcolors.Normalize(vmin=0.0, vmax=_vmax_t)
+
+        fig, ax = plt.subplots(figsize=(14, 8))
+        # ~73k CONUS tracts: no polygon borders, they would drown the fill at this scale
+        _pc_t = PolyCollection(_tr_polys, array=np.ma.masked_invalid(_tr_vals),
+                               cmap=_cmap_t, norm=_norm_t, edgecolors="none")
+        ax.add_collection(_pc_t)
+
+        # state outlines for orientation (same source as the county map)
+        try:
+            with open(os.path.join(RAW_DIR, "us-states.geojson")) as _fh:
+                _states_geo = json.load(_fh)
+            for _feat in _states_geo["features"]:
+                for _ring in _geojson_rings(_feat["geometry"]):
+                    ax.plot(_ring[:, 0], _ring[:, 1], color="#4d4d4d", lw=0.4, zorder=3)
+        except (FileNotFoundError, KeyError, ValueError):
+            pass
+
+        ax.set_xlim(*_CONUS_LON); ax.set_ylim(*_CONUS_LAT)
+        ax.set_aspect(1.0 / np.cos(np.deg2rad(np.mean(_CONUS_LAT))))   # ~conic aspect for CONUS
+        ax.axis("off")
+        ax.set_title(f"Poverty share by census tract ({_ILL_YEAR}) — CONUS", fontsize=15, pad=12)
+        _cb = fig.colorbar(_pc_t, ax=ax, fraction=0.026, pad=0.01,
+                           extend="max" if _pov["poverty_pct"].max() > _vmax_t else "neither")
+        _cb.set_label("Population below the poverty line (%)", fontsize=10)
+        fig.text(0.5, 0.04,
+                 f"One polygon = one census tract; poverty share = 100 x below_poverty / poverty_total "
              f"(ACS B17001, {_ILL_YEAR}).  Colour capped at the 98th tract percentile ({_vmax_t:.0f}%).  "
              f"{_tr_nd:,} tracts shown; grey = no ACS poverty data.  Alaska, Hawaii and territories "
              "excluded (CONUS window).  Source: 13_figures.py.",
-             ha="center", va="top", fontsize=8, color="#8a8f96")
-    _tmap_path = os.path.join(FIG_DIR, "poverty_share_tract_map.png")
-    fig.savefig(_tmap_path, dpi=170, bbox_inches="tight")
-    plt.close(fig)
-    print(f"Saved: {_tmap_path}  ({_tr_nd:,} tracts with data)")
-except Exception as _e_tr:                       # incl. NameError: SECTION 8 skipped -> no pyshp helpers
-    print(f"Skipped poverty tract map: {type(_e_tr).__name__}: {_e_tr}")
+                 ha="center", va="top", fontsize=8, color="#8a8f96")
+        _tmap_path = os.path.join(FIG_DIR, "poverty_share_tract_map.png")
+        fig.savefig(_tmap_path, dpi=170, bbox_inches="tight")
+        plt.close(fig)
+        print(f"Saved: {_tmap_path}  ({_tr_nd:,} tracts with data)")
+    except Exception as _e_tr:                       # incl. NameError: SECTION 8 skipped -> no pyshp helpers
+        print(f"Skipped poverty tract map: {type(_e_tr).__name__}: {_e_tr}")
 
 
-# %%
-# =============================================================
-# FIGURE: NRI flood-risk indicator vs. poverty share (correlation)
-# =============================================================
-# Ported from 16_illustration.py (Block 6). Every ACS-valid tract's poverty share
-# (x) against its NRI flood-risk indicator (y) = coastal + inland flood expected
-# annual loss (CFLD_EALT + IFLD_EALT, $), the SAME measure the equity regression
-# controls for. Flood EAL is heavily right-skewed and has an exact-zero point mass
-# (no-flood tracts), so it enters as log1p on the y-axis; the reported Spearman rho
-# is rank-based and scale-free. A poverty-decile binned mean makes the (weak)
-# national gradient legible over the ~70k-tract hexbin cloud.
+    # %%
+    # =============================================================
+    # FIGURE: NRI flood-risk indicator vs. poverty share (correlation)
+    # =============================================================
+    # Ported from 16_illustration.py (Block 6). Every ACS-valid tract's poverty share
+    # (x) against its NRI flood-risk indicator (y) = coastal + inland flood expected
+    # annual loss (CFLD_EALT + IFLD_EALT, $), the SAME measure the equity regression
+    # controls for. Flood EAL is heavily right-skewed and has an exact-zero point mass
+    # (no-flood tracts), so it enters as log1p on the y-axis; the reported Spearman rho
+    # is rank-based and scale-free. A poverty-decile binned mean makes the (weak)
+    # national gradient legible over the ~70k-tract hexbin cloud.
 
-_xp = _pov["poverty_pct"].to_numpy(float)
-_fe = _pov["flood_eal"].to_numpy(float)
-_yl = np.log1p(_fe)
+    _xp = _pov["poverty_pct"].to_numpy(float)
+    _fe = _pov["flood_eal"].to_numpy(float)
+    _yl = np.log1p(_fe)
 
-_r_pearson, _p_pearson = stats.pearsonr(_xp, _yl)     # linear assoc. on the log scale
-_rho, _p_spear = stats.spearmanr(_xp, _fe)            # rank assoc. (== on log), scale-free
+    _r_pearson, _p_pearson = stats.pearsonr(_xp, _yl)     # linear assoc. on the log scale
+    _rho, _p_spear = stats.spearmanr(_xp, _fe)            # rank assoc. (== on log), scale-free
 
-# poverty-decile binned mean of log1p(flood EAL)
-_edges = np.unique(np.quantile(_xp, np.linspace(0, 1, 11)))
-_bx, _by = [], []
-for _lo_e, _hi_e in zip(_edges[:-1], _edges[1:]):
-    _sel = (_xp >= _lo_e) & (_xp <= _hi_e)
-    if _sel.any():
-        _bx.append(float(_xp[_sel].mean())); _by.append(float(_yl[_sel].mean()))
+    # poverty-decile binned mean of log1p(flood EAL)
+    _edges = np.unique(np.quantile(_xp, np.linspace(0, 1, 11)))
+    _bx, _by = [], []
+    for _lo_e, _hi_e in zip(_edges[:-1], _edges[1:]):
+        _sel = (_xp >= _lo_e) & (_xp <= _hi_e)
+        if _sel.any():
+            _bx.append(float(_xp[_sel].mean())); _by.append(float(_yl[_sel].mean()))
 
-fig, ax = plt.subplots(figsize=(9.5, 6.5))
-_hb = ax.hexbin(_xp, _yl, gridsize=55, cmap="Blues", bins="log", mincnt=1)
-_m, _b = np.polyfit(_xp, _yl, 1)
-_xr = np.array([_xp.min(), _xp.max()])
-ax.plot(_xr, _m * _xr + _b, color="#c0392b", lw=2.0,
-        label=f"OLS fit  (Pearson r = {_r_pearson:+.2f})")
-ax.plot(_bx, _by, color="#08519c", lw=2.2, marker="o", ms=5,
-        label="poverty-decile mean")
-ax.set_xlabel(f"Poverty share — % population below poverty line (ACS B17001, {_ILL_YEAR})")
-ax.set_ylabel("NRI flood risk — log(1 + coastal+inland flood EAL in $)")
-ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
-ax.set_title("Flood-risk exposure vs. poverty share across census tracts", fontsize=13)
-ax.legend(loc="upper right", fontsize=9, framealpha=0.9)
-ax.annotate(f"Spearman ρ = {_rho:+.2f}  (p {'<0.001' if _p_spear < 1e-3 else f'= {_p_spear:.3f}'})\n"
+    fig, ax = plt.subplots(figsize=(9.5, 6.5))
+    _hb = ax.hexbin(_xp, _yl, gridsize=55, cmap="Blues", bins="log", mincnt=1)
+    _m, _b = np.polyfit(_xp, _yl, 1)
+    _xr = np.array([_xp.min(), _xp.max()])
+    ax.plot(_xr, _m * _xr + _b, color="#c0392b", lw=2.0,
+            label=f"OLS fit  (Pearson r = {_r_pearson:+.2f})")
+    ax.plot(_bx, _by, color="#08519c", lw=2.2, marker="o", ms=5,
+            label="poverty-decile mean")
+    ax.set_xlabel(f"Poverty share — % population below poverty line (ACS B17001, {_ILL_YEAR})")
+    ax.set_ylabel("NRI flood risk — log(1 + coastal+inland flood EAL in $)")
+    ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
+    ax.set_title("Flood-risk exposure vs. poverty share across census tracts", fontsize=13)
+    ax.legend(loc="upper right", fontsize=9, framealpha=0.9)
+    ax.annotate(f"Spearman ρ = {_rho:+.2f}  (p {'<0.001' if _p_spear < 1e-3 else f'= {_p_spear:.3f}'})\n"
             f"n = {len(_pov):,} tracts",
-            xy=(0.03, 0.97), xycoords="axes fraction", va="top", ha="left", fontsize=9,
-            bbox=dict(boxstyle="round,pad=0.4", fc="white", ec="0.7", alpha=0.9))
-_cb = fig.colorbar(_hb, ax=ax); _cb.set_label("tract count (log)", fontsize=9)
-fig.text(0.5, -0.02,
-         "One hexbin = tract density.  NRI flood-risk indicator = coastal + inland flood expected annual loss "
+                xy=(0.03, 0.97), xycoords="axes fraction", va="top", ha="left", fontsize=9,
+                bbox=dict(boxstyle="round,pad=0.4", fc="white", ec="0.7", alpha=0.9))
+    _cb = fig.colorbar(_hb, ax=ax); _cb.set_label("tract count (log)", fontsize=9)
+    fig.text(0.5, -0.02,
+             "One hexbin = tract density.  NRI flood-risk indicator = coastal + inland flood expected annual loss "
          "(FEMA NRI CFLD_EALT + IFLD_EALT), log1p-transformed (exact zeros = no modelled flood exposure).  "
          "Spearman rho is rank-based and unaffected by the transform.  Source: 13_figures.py.",
-         ha="center", va="top", fontsize=8, color="#8a8f96")
-fig.tight_layout(rect=[0, 0.02, 1, 1])
-_corr_path = os.path.join(FIG_DIR, "poverty_vs_nri_flood_risk.png")
-fig.savefig(_corr_path, dpi=150, bbox_inches="tight")
-plt.close(fig)
-print(f"Saved: {_corr_path}")
-print(f"  poverty vs. flood EAL: Pearson r(log) = {_r_pearson:+.3f}, Spearman rho = {_rho:+.3f}")
+             ha="center", va="top", fontsize=8, color="#8a8f96")
+    fig.tight_layout(rect=[0, 0.02, 1, 1])
+    _corr_path = os.path.join(FIG_DIR, "poverty_vs_nri_flood_risk.png")
+    fig.savefig(_corr_path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    print(f"Saved: {_corr_path}")
+    print(f"  poverty vs. flood EAL: Pearson r(log) = {_r_pearson:+.3f}, Spearman rho = {_rho:+.3f}")
 
 
-# %%
-#############################################################
-# SECTION 9 — FIAR DOSE-RESPONSE GRADIENT
-#############################################################
+    # %%
+    #############################################################
+    # SECTION 9 — FIAR DOSE-RESPONSE GRADIENT
+    #############################################################
 
-# %%
-# =============================================================
-# FIGURE: FIAR x coverage-response dose-response gradient
-# =============================================================
-# Moved from 09_SQ1_national.py (Part 2). One figure per (FIAR definition x
-# outcome): the policy-weighted mean response per FIAR decile bin (y, x100)
-# against the bin's policy-weighted median FIAR (x, in %), one line + 95%
-# county-cluster-bootstrap CI-whisker series per scope. Reads the gradient CSV
-# that 09c writes (compute_gradient); skipped with a notice if it is absent.
-# D-RULE move (2026-08-02): 09c's results live under output/tables/sq1/response/.
-# This reader is the one that kept them in data/processed; it moved with them.
-_FIAR_RESPONSE_GRADIENT_CSV = os.path.join(
-    BASE_DIR, "output", "tables", "sq1", "response", "fiar_response_gradient.csv")
-_FIAR_RESPONSE_LABELS = {
-    "CER": "Coverage Erosion Rate",
-    "CDI": "Coverage Decline Index",
-    "DII": "Deductible Increase Index",
-    "CTU": "Contents Take-Up fall",
-}
-_FIAR_RESPONSE_COLORS = {"NATIONAL": "#1f3b6f", "FL": "#c1440e", "AZ": "#2e7d32"}
+    # %%
+    # =============================================================
+    # FIGURE: FIAR x coverage-response dose-response gradient
+    # =============================================================
+    # Moved from 09_SQ1_national.py (Part 2). One figure per (FIAR definition x
+    # outcome): the policy-weighted mean response per FIAR decile bin (y, x100)
+    # against the bin's policy-weighted median FIAR (x, in %), one line + 95%
+    # county-cluster-bootstrap CI-whisker series per scope. Reads the gradient CSV
+    # that 09c writes (compute_gradient); skipped with a notice if it is absent.
+    # D-RULE move (2026-08-02): 09c's results live under output/tables/sq1/response/.
+    # This reader is the one that kept them in data/processed; it moved with them.
+    _FIAR_RESPONSE_GRADIENT_CSV = os.path.join(
+        BASE_DIR, "output", "tables", "sq1", "response", "fiar_response_gradient.csv")
+    _FIAR_RESPONSE_LABELS = {
+        "CER": "Coverage Erosion Rate",
+        "CDI": "Coverage Decline Index",
+        "DII": "Deductible Increase Index",
+        "CTU": "Contents Take-Up fall",
+    }
+    _FIAR_RESPONSE_COLORS = {"NATIONAL": "#1f3b6f", "FL": "#c1440e", "AZ": "#2e7d32"}
 
-if not os.path.exists(_FIAR_RESPONSE_GRADIENT_CSV):
-    print(f"SKIPPED fiar_response gradient figures: "
+    if not os.path.exists(_FIAR_RESPONSE_GRADIENT_CSV):
+        print(f"SKIPPED fiar_response gradient figures: "
           f"{os.path.basename(_FIAR_RESPONSE_GRADIENT_CSV)} not found "
           f"(run 09c_FIAR_response_link.py first).")
-else:
-    _grad_all = pd.read_csv(_FIAR_RESPONSE_GRADIENT_CSV)
-    _yr_lo, _yr_hi = min(YEARS), max(YEARS)
-    for (_fdef, _outcome), _g_all in _grad_all.groupby(["fiar_definition", "outcome"]):
-        _label = _FIAR_RESPONSE_LABELS.get(_outcome, _outcome)
-        fig, ax = plt.subplots(figsize=(8.5, 5.5))
-        for _scope, _g in _g_all.groupby("scope"):
-            _g = _g.sort_values("fiar_pw_median")
-            _x = _g["fiar_pw_median"].to_numpy() * 100.0
-            _y = _g["y_pw_mean"].to_numpy() * 100.0
-            _lo = (_g["y_pw_mean"] - _g["y_pw_ci_lo"]).abs().to_numpy() * 100.0
-            _hi = (_g["y_pw_ci_hi"] - _g["y_pw_mean"]).abs().to_numpy() * 100.0
-            ax.errorbar(_x, _y, yerr=[_lo, _hi], fmt="o-", capsize=3,
-                        color=_FIAR_RESPONSE_COLORS.get(_scope), label=_scope,
-                        markersize=5, linewidth=1.6, alpha=0.9)
-        ax.axhline(0.0, color="grey", linewidth=0.8, linestyle="--", alpha=0.7)
-        ax.set_xlabel("Affordability burden — FIAR bin median (%)")
-        ax.set_ylabel(f"Policy-weighted mean {_outcome} (x100)  — positive = adverse")
-        ax.set_title(f"FIAR x {_outcome} affordability-response gradient — {_label}\n"
+    else:
+        _grad_all = pd.read_csv(_FIAR_RESPONSE_GRADIENT_CSV)
+        _yr_lo, _yr_hi = min(YEARS), max(YEARS)
+        for (_fdef, _outcome), _g_all in _grad_all.groupby(["fiar_definition", "outcome"]):
+            _label = _FIAR_RESPONSE_LABELS.get(_outcome, _outcome)
+            fig, ax = plt.subplots(figsize=(8.5, 5.5))
+            for _scope, _g in _g_all.groupby("scope"):
+                _g = _g.sort_values("fiar_pw_median")
+                _x = _g["fiar_pw_median"].to_numpy() * 100.0
+                _y = _g["y_pw_mean"].to_numpy() * 100.0
+                _lo = (_g["y_pw_mean"] - _g["y_pw_ci_lo"]).abs().to_numpy() * 100.0
+                _hi = (_g["y_pw_ci_hi"] - _g["y_pw_mean"]).abs().to_numpy() * 100.0
+                ax.errorbar(_x, _y, yerr=[_lo, _hi], fmt="o-", capsize=3,
+                            color=_FIAR_RESPONSE_COLORS.get(_scope), label=_scope,
+                            markersize=5, linewidth=1.6, alpha=0.9)
+            ax.axhline(0.0, color="grey", linewidth=0.8, linestyle="--", alpha=0.7)
+            ax.set_xlabel("Affordability burden — FIAR bin median (%)")
+            ax.set_ylabel(f"Policy-weighted mean {_outcome} (x100)  — positive = adverse")
+            ax.set_title(f"FIAR x {_outcome} affordability-response gradient — {_label}\n"
                      f"({_fdef}, {_yr_lo}->{_yr_hi})")
-        ax.legend(title="Scope", frameon=False)
-        ax.grid(True, alpha=0.25)
-        fig.tight_layout()
-        for _ext in ("png", "pdf"):
-            _out = os.path.join(FIG_DIR, f"fiar_response_{_outcome}_{_fdef}.{_ext}")
-            fig.savefig(_out, dpi=150, bbox_inches="tight")
-        plt.close(fig)
-        print(f"Saved: fiar_response_{_outcome}_{_fdef}.png / .pdf")
+            ax.legend(title="Scope", frameon=False)
+            ax.grid(True, alpha=0.25)
+            fig.tight_layout()
+            for _ext in ("png", "pdf"):
+                _out = os.path.join(FIG_DIR, f"fiar_response_{_outcome}_{_fdef}.{_ext}")
+                fig.savefig(_out, dpi=150, bbox_inches="tight")
+            plt.close(fig)
+            print(f"Saved: fiar_response_{_outcome}_{_fdef}.png / .pdf")
 
 
-print("\nScript finished.")
+    print("\nScript finished.")
 
 
-# %%
+    # %%
+
+
+if __name__ == "__main__":
+    main()

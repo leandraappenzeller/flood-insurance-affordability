@@ -151,10 +151,22 @@ def load_sibling(filename: str, alias: str, src_dir: str | None = None):
     *src_dir* defaults to the directory this module lives in, which IS src/, so
     a caller elsewhere in the tree does not have to compute it.
 
-    CALLING this EXECUTES the target module top to bottom. Every stage in this
-    repo guards its pipeline behind `if __name__ == "__main__":`, so a load
-    reads no data, runs no analysis, prints nothing and writes nothing — but
-    that is a property of the callee, not a guarantee this function can make.
+    CALLING this EXECUTES the target module top to bottom, so it is a
+    REQUIREMENT ON THE CALLEE, not a guarantee this function can make: a stage
+    that is loaded this way MUST guard its pipeline behind
+    `if __name__ == "__main__":`, so that a load reads no data, runs no
+    analysis, prints nothing and writes nothing.
+
+    Verified for all current stages as of 2026-08-03. Until that date this
+    docstring asserted the guard as a fact about "every stage in this repo", and
+    it was not one: 13_figures.py ran its whole pipeline at module level, so
+    importing it read the NFIP parquet, downloaded Census shapefiles and wrote
+    ~80 PNGs into output/figures/. Nothing detected that, because nothing
+    imported 13_figures. The guard was added in the same commit as this
+    rewording, and tests/test_figures_import_is_side_effect_free.py now holds it
+    in place for the one stage whose pipeline is large enough to make the
+    difference visible.
+
     Importing core_io itself still does none of those things.
     """
     path = os.path.join(src_dir if src_dir is not None else _SRC_DIR, filename)
