@@ -188,6 +188,15 @@ Output is grouped by THESIS CHAPTER, not written flat:
                                                    -- 70 names, 70 files
     (One name, one file, since the .pdf twins were dropped on 2026-08-03.)
 
+    VERIFIED 2026-08-03, step 2 part 1: a full `python src/13_figures.py` from an
+    EMPTY output/figures produced exactly these counts — 70 files, 70 registry
+    entries, every figure in its registered folder, 0 loose files in the output
+    root, 0 unregistered figures, 0 registered figures unproduced, 0 non-PNG
+    files. No figure skipped, and every annotation assert passed. The run is done
+    from an empty tree deliberately: with the tree left in place a figure that
+    MOVED between chapters leaves its old copy behind, and the counts then look
+    correct for a directory that holds two of it.
+
 FIGURE_GROUPS, at the top of this file, is THE single place deciding which
 folder a figure lands in. MOVING A FIGURE BETWEEN CHAPTERS IS A ONE-LINE EDIT
 THERE. No save site knows about folders: every one goes through fig_path(),
