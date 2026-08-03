@@ -156,48 +156,24 @@ import core_io
 import core_stats
 from core_stats import B19001_MIDPOINTS, B19001_COLS
 
-# --- 07_acs_nfip_match, by file path, for ONE DEFINITION HELPER: the in-force
-#     predicate. Step B aggregates raw NFIP records itself, and every such query
-#     must ask the project's single definition of "in force in year Y" rather
-#     than spell the condition out. This file read 07's tract panel — built under
-#     the snapshot definition — while filtering its own outcome records under the
-#     superseded annual window until 2026-07-28, which is what a second copy of a
-#     definition costs. 07 guards its module-level code, so this loads no data,
-#     runs no analysis, prints nothing and writes nothing. The loader itself is
-#     core_io.load_sibling since 2026-07-29 (it was copied into nine files). ---
+# --- The SQ2 family core. Step B's outcome aggregation lives there since
+#     2026-08-02, together with the in-force wrapper it calls and the deductible
+#     schedule it maps through. 12_SQ4_equity.py imported aggregate_outcome_year
+#     FROM THIS FILE (H6's two risk controls need the project's single SFHA
+#     definition) and reached _in_force_sql, a private symbol, for H9 — an SQ4
+#     stage depending on an SQ2 stage. Both now call the shared address.
+#
+#     The in-force condition itself is still defined in exactly one place,
+#     07_acs_nfip_match.in_force_predicate, and sq2_core is what asks for it.
+#     This file read 07's tract panel — built under the snapshot definition —
+#     while filtering its own outcome records under the superseded annual window
+#     until 2026-07-28, which is what a second copy of a definition costs. ---
 _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
 
-_MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_acsnfip_match_for_sq2_threshold")
-
-
-def _in_force_sql(year: int, alias: str = "") -> str:
-    """07's in-force predicate for *year*, checked against config before use.
-
-    The condition itself is defined once, in 07_acs_nfip_match.in_force_predicate,
-    and is never written out here. This wrapper only ASSERTS that what came back
-    is the condition config.IN_FORCE_MODE declares: under "snapshot" it must name
-    the resolved snapshot date and must not carry the annual window's year-open
-    bound, and under "window" the reverse.
-
-    The check exists because the failure it catches is SILENT. Step B's outcome
-    aggregates are joined to 07's fiar_tract panel; a predicate that drifted back
-    to the window would count policy TERMS on one side of that join and policies
-    in force on the other, and nothing in the numbers would look wrong.
-    """
-    predicate = _MATCH.in_force_predicate(year, alias=alias)
-    window_bound = f">= '{year}-01-01'"
-    if IN_FORCE_MODE == "snapshot":
-        required, forbidden = f"DATE '{_MATCH.in_force_snapshot_date(year)}'", window_bound
-    else:
-        required, forbidden = window_bound, "DATE '"
-    if required not in predicate or forbidden in predicate:
-        raise RuntimeError(
-            f"in-force predicate disagrees with config.IN_FORCE_MODE = "
-            f"{IN_FORCE_MODE!r}: expected it to contain {required!r} and not "
-            f"{forbidden!r}.\n    predicate: {predicate}\n"
-            f"  07_acs_nfip_match.in_force_predicate and config have diverged; this "
-            f"run would mix two counting units.")
-    return predicate
+#     DEDUCTIBLE_USD is deliberately NOT imported back: nothing in this file
+#     references it once aggregate_outcome_year has gone, and an import kept only
+#     to preserve an address is the recycling this pass exists to remove.
+from sq2_core import aggregate_outcome_year
 
 ANALYSIS_NAME: str = ("SQ2 primary H3 — Hansen threshold in the FIAR burden "
                       "distribution, own thresholds for CER / CDI / DII")
@@ -330,17 +306,8 @@ HBS_LOW_COLS:  List[str] = [c for c, m in B19001_MIDPOINTS.items() if m < 35_000
 HBS_MID_COLS:  List[str] = [c for c, m in B19001_MIDPOINTS.items() if 35_000 <= m < 100_000]
 HBS_HIGH_COLS: List[str] = [c for c, m in B19001_MIDPOINTS.items() if m >= 100_000]
 
-# Deductible-code -> USD schedule. Verbatim from 02_nfip_quality_check.py's
-# deductible_map (lines ~376-380); code 'H' (Group Flood only, $200) is
-# excluded upstream by 03_nfip_filters_applied.py's Filter 8 and is verified
-# absent from nfip_sfh_analysis.parquet (2026-06-22 check: 9 distinct codes
-# present, 'H' not among them) -- kept in the dict for documentation parity
-# with the source file, never actually matched in this script's queries.
-DEDUCTIBLE_USD: dict[str, float] = {
-    "0": 500, "1": 1_000, "2": 2_000, "3": 3_000, "4": 4_000,
-    "5": 5_000, "9": 750, "A": 10_000, "B": 15_000, "C": 20_000,
-    "D": 25_000, "E": 50_000, "F": 1_250, "G": 1_500, "H": 200,
-}
+# DEDUCTIBLE_USD (the deductible-code -> USD schedule) moved to sq2_core on
+# 2026-08-02 with aggregate_outcome_year, its only caller in this file.
 
 # SFHA flood-zone classification: ratedFloodZone starting with 'A' or 'V' is
 # High (SFHA); same rule already used in 02_nfip_quality_check.py
@@ -1861,142 +1828,11 @@ def build_base_panel(proc_dir: str) -> Tuple[pd.DataFrame, AttritionLog]:
 # STEP B — outcomes (CER, CDI, DII) straight from nfip_sfh_analysis.parquet
 # =============================================================
 
-def aggregate_outcome_year(
-    con: duckdb.DuckDBPyConnection, nfip_path: str, year: int, include_controls: bool,
-) -> pd.DataFrame:
-    """
-    Step B: tract-level coverage/deductible/(SFHA/pre-FIRM) aggregates for
-    *year*, using the SAME in-force filter as 07_acs_nfip_match.py's
-    aggregate_year(), because it asks the same function for it:
-    07_acs_nfip_match.in_force_predicate, the project's single definition of "in
-    force in year Y" (a point-in-time snapshot under config.IN_FORCE_MODE =
-    "snapshot"), reached through _in_force_sql() so a divergence from config
-    raises instead of quietly counting a different unit. The condition is not
-    restated here.
-
-    Coverage is measured two ways. The HEADLINE mean_coverage is per-policy
-    TOTAL coverage = totalBuildingInsuranceCoverage + contents (NULL contents
-    -> 0), matching 10_SQ2_indicators.py's COVERAGE_SCOPE="total"
-    headline so CDI is the SAME estimand in both scripts; contents is already
-    capped at $100k upstream (03_ Filter 7), so no cap is re-applied here.
-    mean_coverage_building (totalBuildingInsuranceCoverage only -- the real
-    column name, NOT "buildingCoverage") is carried alongside as the CDI
-    building-only sensitivity variant (== 10_SQ2_indicators's COVERAGE_SCOPE="building").
-    The coverage/replacement-cost ratio excludes policies with NULL/non-
-    positive buildingReplacementCost from that ratio only. Re-measured
-    2026-07-29 on nfip_sfh_analysis.parquet, ON THE IN-FORCE POPULATIONS THE
-    QUERY ACTUALLY AGGREGATES (the previous note gave 19.5%, which was the NULL
-    rate over the WHOLE file -- 19.46% -- and counted only NULLs, not the
-    non-positive values the `> 0` test also drops):
-        2023  489,867 NULL (19.61%) + 40,079 non-positive (1.60%) = 21.22%
-        2024  664,645 NULL (26.98%) + 36,182 non-positive (1.47%) = 28.45%
-    This affects the CDI_ratio robustness variant only, never the headline CDI.
-
-    NULL RATE OF THE TWO CONTROLS (measured 2026-07-29). ratedFloodZone and
-    postFIRMConstructionIndicator are NEVER NULL -- 0 of 7,696,049 rows in the
-    file, and 0 in each in-force year -- so sfha_share's ELSE branch and
-    prefirm_share's ELSE branch impute nothing. postFIRMConstructionIndicator
-    is a two-valued boolean (3,910,187 False / 3,785,862 True). The HEADLINE deductible is per-policy
-    TOTAL (combined) deductible = building$ + (contents$ if contents coverage
-    > 0), matching 10_SQ2_indicators's DII_combined/Dk (see the CASE-builder comment below);
-    mean_deductible_building (building code only) is carried alongside as the
-    building-only sensitivity (== 10_SQ2_indicators's DII_building). Deductible codes map
-    through DEDUCTIBLE_USD; a NULL/unmapped BUILDING code drops the policy from
-    both deductible means (AVG-ignores-NULL), a NULL/unmapped CONTENTS code
-    contributes $0 to the combined deductible -- both matching 10_SQ2_indicators.
-
-    Parameters
-    ----------
-    con : duckdb.DuckDBPyConnection
-    nfip_path : str
-        Absolute path to nfip_sfh_analysis.parquet.
-    year : int
-    include_controls : bool
-        If True, also compute sfha_share and prefirm_share (only needed for
-        BASELINE_YEAR -- these are predetermined controls, not outcome-year
-        aggregates).
-
-    Returns
-    -------
-    pd.DataFrame
-        One row per tract with fips11, n_policies, mean_coverage (total),
-        mean_coverage_building, mean_coverage_ratio, mean_deductible_building
-        (building-only), mean_deductible_combined (headline building+contents),
-        and (if include_controls) sfha_share, prefirm_share.
-    """
-    # Deductible-code -> USD CASE expressions, one per code column, built from
-    # the SAME DEDUCTIBLE_USD map (10_SQ2_indicators.py "V9: identical
-    # code universe"). The COMBINED per-policy deductible
-    # replicates 10_SQ2_indicators's Dk exactly (verified against that script and
-    # the real nfip_sfh_analysis.parquet schema, 2026-07-06):
-    #   Dk_i = building$_i + (contents$_i COALESCE'd to 0, ONLY when
-    #          totalContentsInsuranceCoverage > 0)
-    # Dk_i is NULL exactly when the BUILDING code is NULL/unmapped, so AVG(Dk)
-    # equals 10_SQ2_indicators's ded_k_sum / n_ded_b (mean over policies with a known building
-    # code) -- DuckDB's AVG drops the building-NULL rows, matching that script's
-    # "denominator-consistent count". A NULL/unmapped CONTENTS code contributes
-    # $0 to Dk (COALESCE), never a fabricated dollar amount (283 such rows in
-    # the real data). Contents 'H' does not occur; building 'H' removed upstream
-    # (03 Filter 8). mean_deductible_building is the building-only sensitivity
-    # (== 10_SQ2_indicators's DII_building, and == the pre-C1 headline mean_deductible).
-    def _deductible_case(code_col: str) -> str:
-        return "CASE " + " ".join(
-            f"WHEN {code_col} = '{code}' THEN {amt}" for code, amt in DEDUCTIBLE_USD.items()
-        ) + " ELSE NULL END"
-
-    # Escape single quotes in the parquet path before interpolating it into the
-    # SQL string literal below. DuckDB's read_parquet() takes the filename as a
-    # string literal (not a bind parameter), so a path containing an apostrophe
-    # would otherwise terminate the literal early / corrupt the query. `year` is
-    # an int config constant and needs no escaping.
-    nfip_path_sql = nfip_path.replace("'", "''")
-
-    building_ded_case = _deductible_case("buildingDeductibleCode")
-    contents_ded_case = _deductible_case("contentsDeductibleCode")
-    combined_ded_case = (
-        f"{building_ded_case} + CASE WHEN totalContentsInsuranceCoverage > 0 "
-        f"THEN COALESCE({contents_ded_case}, 0) ELSE 0 END"
-    )
-
-    where_sql = _in_force_sql(year)
-
-    extra_cols_sql = ""
-    if include_controls:
-        extra_cols_sql = """,
-        AVG(CASE WHEN ratedFloodZone LIKE 'A%' OR ratedFloodZone LIKE 'V%'
-                 THEN 1.0 ELSE 0.0 END)                          AS sfha_share,
-        AVG(CASE WHEN postFIRMConstructionIndicator THEN 0.0 ELSE 1.0 END) AS prefirm_share"""
-
-    query = f"""
-    SELECT
-        censusTract AS fips11,
-        COUNT(*) AS n_policies,
-        AVG(totalBuildingInsuranceCoverage
-            + COALESCE(totalContentsInsuranceCoverage, 0)) AS mean_coverage,
-        AVG(totalBuildingInsuranceCoverage)               AS mean_coverage_building,
-        AVG(CASE WHEN buildingReplacementCost > 0
-                 THEN totalBuildingInsuranceCoverage * 1.0 / buildingReplacementCost
-                 ELSE NULL END) AS mean_coverage_ratio,
-        AVG({building_ded_case}) AS mean_deductible_building,
-        AVG({combined_ded_case}) AS mean_deductible_combined,
-        -- contents take-up: share of in-force policies that carry contents
-        -- coverage, for the CTU margin (CTU = share_contents_y0 - share_contents_y1).
-        AVG(CASE WHEN totalContentsInsuranceCoverage > 0 THEN 1.0 ELSE 0.0 END) AS share_contents{extra_cols_sql}
-    FROM read_parquet('{nfip_path_sql}')
-    WHERE {where_sql}
-    GROUP BY censusTract
-    """
-    df = con.execute(query).df()
-    # Carry the predicate this aggregate was actually built under, so a caller
-    # that has to name the counting unit in an error message can read it back
-    # instead of asking 07 a second time (the second ask is what
-    # tests/test_in_force_single_definition.py forbids: a call the config check
-    # in the wrapper has not seen).
-    df.attrs["in_force_predicate"] = where_sql
-    df["fips11"] = df["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
-    print(f"  Year {year}: {len(df):,} tracts with >=1 in-force policy "
-          f"({'controls included' if include_controls else 'coverage/deductible only'})")
-    return df
+# aggregate_outcome_year moved to sq2_core on 2026-08-02. 12_SQ4_equity.py
+# already imported it from here (H6's two risk controls carry the project's
+# single SFHA definition), which made an SQ4 stage depend on an SQ2 stage; both
+# now call it at its shared address. It is imported back above, so Step B's
+# call sites in this file are unchanged.
 
 
 def flag_regeocoding_risk(
@@ -2038,7 +1874,7 @@ def flag_regeocoding_risk(
 # Both sides of the comparison are integer COUNTS of the same rows of the same
 # parquet, selected by the same predicate: 07_acs_nfip_match.in_force_predicate
 # built the n_policies column on df_base, and aggregate_outcome_year() reaches
-# the SAME function through _in_force_sql(). There is no rounding step, no
+# the SAME function through sq2_core.in_force_sql(). There is no rounding step, no
 # weighting and no re-keying between them -- fips11 is normalised identically on
 # both sides -- so no legitimate difference of any size exists. Measured on the
 # 2023 panel (2026-07-29): 0 of 26,309 tracts differ, and 0 fail to join.

@@ -13,12 +13,30 @@ it meant importing SQ1.
 
 LAYERING RULE
 -------------
+    core layer   (core_io, core_stats)   the bottom; may be imported by anything
+    family cores (sq1_core, sq2_core)    sit above it
+    stages       (00-13)                 sit above both
+
     stages 00-13 may import core_io and core_stats.
     ONLY SQ1 stages (09, 09b, 09c, 09d, 09e) may import sq1_core.
+    ONLY SQ2/SQ3/SQ4 stages (10, 10b, 11, 11b, 12, 12b) may import sq2_core.
+    Stages never import each other's private symbols.
 
 An SQ2/SQ3/SQ4 stage that imports sq1_core is asserting that SQ2 knows about
 SQ1's benchmarks and verdicts, which is false and would make the SQ1 constants
-reachable — and therefore changeable — from four more places.
+reachable — and therefore changeable — from four more places. The same holds
+in the other direction for sq2_core, and the two family cores may not import
+each other.
+
+THE LAST LINE, added 2026-08-02 with sq2_core.py. The rule above used to
+describe only downward imports, and the violation the repository actually had
+was SIDEWAYS: 11_SQ3_statecomparison.py, 11_SQ3_coastal_inland.py and
+12_SQ4_equity.py reached PRIVATE symbols of 10_SQ2_indicators.py and
+10_SQ2_threshold.py — nineteen objects plus an in-force wrapper and an outcome
+aggregation. Loading a stage to borrow a function also EXECUTES that stage,
+which is the load_sibling caveat two sections below. Those symbols are public
+in sq2_core now; load_sibling remains for what it was for, reaching a
+digit-prefixed STAGE when a stage is genuinely what you need.
 
 The exception that used to exist — 11_SQ3_statecomparison.py importing sq1_core
 for weighted_quantiles — was closed on 2026-07-28 by moving that function to

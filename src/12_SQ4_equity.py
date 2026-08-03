@@ -158,6 +158,12 @@ import core_io
 # national income-tercile cut. H7a reads the bracket column ORDER from here so
 # its edge table cannot drift out of alignment with the published brackets.
 import core_stats
+# The SQ2 family core — the in-force wrapper and the tract-level outcome
+# aggregation that carries the project's single SFHA / pre-FIRM definition.
+# H6's risk controls and H9's policy universe both come from there, so this
+# stage no longer loads the 10_SQ2_threshold STAGE to borrow two symbols (one
+# of which was private). SQ4 stages may import sq2_core; see its layering rule.
+import sq2_core
 
 # NOTE: this script fits ONLY OLS models (Sections 1.3 and 1.4).  The NB2
 # count-model robustness (statsmodels) lives in 12b_SQ4_robustness.py.
@@ -1652,16 +1658,19 @@ def _h6_coverage_per_policy() -> pd.DataFrame:
 def _h6_risk_controls(year: int = YEAR, suffix: str = "") -> pd.DataFrame:
     """sfha_share and prefirm_share per tract, for the *year* in-force book.
 
-    IMPORTED, not re-implemented: 10_SQ2_threshold.aggregate_outcome_year owns
-    these two definitions (sfha_share uses ratedFloodZone LIKE 'A%' OR 'V%' —
-    decision D-zone, the project's single SFHA rule). Copying the SQL here would
-    have created a second definition of SFHA in a project that spent a whole
-    phase establishing there is exactly one.
+    IMPORTED, not re-implemented: sq2_core.aggregate_outcome_year owns these two
+    definitions (sfha_share uses ratedFloodZone LIKE 'A%' OR 'V%' — decision
+    D-zone, the project's single SFHA rule). Copying the SQL here would have
+    created a second definition of SFHA in a project that spent a whole phase
+    establishing there is exactly one.
+
+    It was reached as 10_SQ2_threshold.aggregate_outcome_year until 2026-08-02,
+    which made this SQ4 stage load an SQ2 STAGE to borrow one function. The
+    function moved to the SQ2 family core; the definition it carries is unchanged.
     """
-    thr = core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_for_sq4")
     con = duckdb.connect()
     nfip = os.path.join(PROC_DIR, "nfip_sfh_analysis.parquet")
-    agg = thr.aggregate_outcome_year(con, nfip, year, include_controls=True)
+    agg = sq2_core.aggregate_outcome_year(con, nfip, year, include_controls=True)
     con.close()
     out = agg[["fips11", "sfha_share", "prefirm_share"]].copy()
     out["fips11"] = out["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
@@ -2805,9 +2814,14 @@ def compute_h9_tract_measures() -> pd.DataFrame:
     """Participation share and discount depth per tract, policy-weighted.
 
     Read from nfip_sfh_analysis.parquet — the NFIP source this stage already
-    uses — under 10_SQ2_threshold's in-force predicate, so H9's policy universe
-    is the project's single "in force in year Y" definition rather than a fourth
-    private one. STOPS if crsClassCode is absent rather than reaching elsewhere.
+    uses — under sq2_core.in_force_sql, so H9's policy universe is the project's
+    single "in force in year Y" definition rather than a fourth private one.
+    STOPS if crsClassCode is absent rather than reaching elsewhere.
+
+    Until 2026-08-02 the wrapper was reached as 10_SQ2_threshold._in_force_sql —
+    a PRIVATE symbol of another stage, so the one signal that says "this may
+    change without warning" was being ignored across question families. It is
+    public in the SQ2 family core now; the predicate behind it is unchanged.
     """
     nfip = os.path.join(PROC_DIR, "nfip_sfh_analysis.parquet")
     con = duckdb.connect()
@@ -2821,8 +2835,7 @@ def compute_h9_tract_measures() -> pd.DataFrame:
             "here by design: the field is carried from the 00 extract through "
             "03's SELECT *, so its absence is an upstream change that must be "
             "understood, not worked around by reading another file.")
-    thr = core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_for_sq4")
-    where = thr._in_force_sql(YEAR)
+    where = sq2_core.in_force_sql(YEAR)
     q = f"""
     SELECT censusTract AS fips,
            COUNT(*) AS n_policies_crs,

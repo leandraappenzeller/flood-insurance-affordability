@@ -2065,6 +2065,15 @@ def morans_i_county_block(tract_ind: pd.DataFrame, panel: pd.DataFrame,
     DISCLOSURE that justifies the county cluster bootstrap. It is NOT a test on erosion,
     and (see below) NOT fine geographic autocorrelation.
 
+    NOT core_stats.morans_i_block_residuals, and not a candidate for merging with
+    it. That one takes a REGRESSION RESIDUAL vector and reports a normal-approximation
+    z and p; this one takes an INDICATOR (tract-level CER, a quantity of interest, not
+    an error term) and reports a PERMUTATION p from n_perm global shuffles. Different
+    input, different null, different p-value machinery. It also stayed in this file
+    rather than moving to sq2_core in the 2026-08-02 extraction, because nothing
+    outside this module calls it -- see sq2_core's "WHAT DELIBERATELY DOES NOT LIVE
+    HERE".
+
     The pipeline carries no tract geometry, so k-nearest-centroid / queen-contiguity
     weights are impossible (brief §5). The available proxy is a county-block weight:
     w_ij = 1 if tracts i,j share a county (i != j), row-standardised. Under it Moran's I

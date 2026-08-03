@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import sys
 from typing import Any
 
 import duckdb
@@ -24,13 +25,20 @@ import pytest
 
 from conftest import make_policy, make_df
 
-_MODULE_PATH = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "10_SQ2_threshold.py"
-)
+_SRC_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
+_MODULE_PATH = os.path.join(_SRC_DIR, "10_SQ2_threshold.py")
 _spec = importlib.util.spec_from_file_location("threshold_reg", _MODULE_PATH)
 assert _spec is not None and _spec.loader is not None
 tr = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(tr)
+
+# The SQ2 family core, where aggregate_outcome_year (TEST CLASS 7) has lived
+# since 2026-08-02 — 12_SQ4_equity.py calls it too, so it is not one stage's
+# private machinery. 10_SQ2_threshold imports it back and Step B's call sites
+# are unchanged; these tests are pointed at the definition, not at a re-export.
+sys.path.insert(0, _SRC_DIR)
+import sq2_core
 
 
 # =============================================================
@@ -956,7 +964,7 @@ class TestComputeHBS:
 
 
 # =============================================================
-# TEST CLASS 7 — aggregate_outcome_year (DuckDB, real synthetic policies)
+# TEST CLASS 7 — sq2_core.aggregate_outcome_year (DuckDB, real synthetic policies)
 # =============================================================
 
 class TestAggregateOutcomeYear:
@@ -982,7 +990,7 @@ class TestAggregateOutcomeYear:
         df.to_parquet(path)
 
         con = duckdb.connect()
-        out = tr.aggregate_outcome_year(con, str(path), 2023, include_controls=True)
+        out = sq2_core.aggregate_outcome_year(con, str(path), 2023, include_controls=True)
         con.close()
 
         assert len(out) == 1
@@ -1030,7 +1038,7 @@ class TestAggregateOutcomeYear:
         df.to_parquet(path)
 
         con = duckdb.connect()
-        out = tr.aggregate_outcome_year(con, str(path), 2023, include_controls=False)
+        out = sq2_core.aggregate_outcome_year(con, str(path), 2023, include_controls=False)
         con.close()
 
         row = out.iloc[0]
@@ -1059,7 +1067,7 @@ class TestAggregateOutcomeYear:
         df.to_parquet(path)
 
         con = duckdb.connect()
-        out = tr.aggregate_outcome_year(con, str(path), 2023, include_controls=False)
+        out = sq2_core.aggregate_outcome_year(con, str(path), 2023, include_controls=False)
         con.close()
 
         assert len(out) == 1

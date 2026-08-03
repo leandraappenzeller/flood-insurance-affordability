@@ -909,10 +909,6 @@ RETIRED: tuple[LedgerEntry, ...] = _retire(
 )
 
 
-# Each commit appends its own entries. An entry is a licence to change the named
-# columns of the named artefact — never a blanket exemption for the file. Empty
-# means what it says: the working tree currently matches the frozen baseline in
-# every artefact, and nothing is licensed to differ.
 # The D-RULE path move (cleanup brief, Tranche B): 09c's two result tables
 # left data/processed/ for output/tables/sq1/response/. Contents unchanged —
 # SHA-256 taken before and after the move, identical both times — so these
@@ -955,6 +951,13 @@ RETIRED = RETIRED + _retire(
             "the new paths on 2026-08-02 (author environment, python 3.12.13)"),
 )
 
+# ---------------------------------------------------------------
+# THE LIVE LEDGER
+# ---------------------------------------------------------------
+# Each commit appends its own entries. An entry is a licence to change the named
+# columns of the named artefact — never a blanket exemption for the file. Empty
+# means what it says: the working tree currently matches the frozen baseline in
+# every artefact, and nothing is licensed to differ.
 LEDGER: tuple[LedgerEntry, ...] = ()
 
 

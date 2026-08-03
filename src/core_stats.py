@@ -19,12 +19,32 @@ Its previous address was an accident of which stage happened to need it first.
 
 LAYERING RULE
 -------------
+    core layer   (core_io, core_stats)   the bottom; may be imported by anything
+    family cores (sq1_core, sq2_core)    sit above it
+    stages       (00-13)                 sit above both
+
     stages 00-13 may import core_io and core_stats.
     ONLY SQ1 stages (09, 09b, 09c, 09d, 09e) may import sq1_core.
+    ONLY SQ2/SQ3/SQ4 stages (10, 10b, 11, 11b, 12, 12b) may import sq2_core.
+    Stages never import each other's private symbols.
 
 An SQ2/SQ3/SQ4 stage that imports sq1_core is asserting that SQ2 knows about
 SQ1's benchmarks and verdicts, which is false and would make the SQ1 constants
-reachable — and therefore changeable — from four more places.
+reachable — and therefore changeable — from four more places. The same holds
+in the other direction for sq2_core.
+
+The two family cores may import THIS layer. They may not import each other: a
+family core reaching across would put one question family's vocabulary one
+import away from every stage of the other, which is the coupling both were
+split out to prevent. When SQ1 and SQ2 genuinely need the same algorithm — the
+weighted quantile, block Moran's I, the income-tercile cut — it belongs here,
+which is why this module exists at all.
+
+sq2_core.py was added on 2026-08-02 for the second half of that problem. The
+SQ2 indicator machinery lived as PRIVATE symbols inside 10_SQ2_indicators.py
+and 10_SQ2_threshold.py, and the SQ3 and SQ4 stages reached in and used them —
+a rule broken sideways rather than downwards, and one this layering rule did
+not previously name. It does now, in the last line above.
 
 This module closed the exception it was created for: 11_SQ3_statecomparison.py
 importing sq1_core for weighted_quantiles. It did NOT leave the rule without

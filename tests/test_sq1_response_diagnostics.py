@@ -340,9 +340,26 @@ class TestMoranHelperMove:
             b = _morans_i_block_premove(resid, county)
             assert (a == b) or (np.isnan(a[0]) and np.isnan(b[0]))
 
-    def test_12b_still_reaches_it_under_its_old_private_name(self) -> None:
+    def test_12b_calls_it_at_its_own_address_and_keeps_no_private_alias(self) -> None:
+        """12b calls the neutral layer directly.
+
+        It reached the function through a module-level `_morans_i_block` alias
+        until 2026-08-02 — W6 left that behind so the call sites could keep their
+        old spelling. The alias is retired: a private-looking local name for a
+        core_stats function tells a reader the opposite of where it comes from.
+        """
         rb = _load("12b_SQ4_robustness.py", "sq4_rob_for_move_test")
-        assert rb._morans_i_block is core_stats.morans_i_block_residuals
+        assert not hasattr(rb, "_morans_i_block"), (
+            "12b_SQ4_robustness still binds _morans_i_block. The alias was "
+            "retired; the call sites name core_stats.morans_i_block_residuals.")
+        with open(os.path.join(_SRC, "12b_SQ4_robustness.py"),
+                  encoding="utf-8") as fh:
+            src = fh.read()
+        n_calls = src.count("core_stats.morans_i_block_residuals(")
+        assert n_calls == 2, (
+            f"12b calls core_stats.morans_i_block_residuals at {n_calls} site(s); "
+            f"2 expected (the two residual diagnostics). Either a diagnostic was "
+            f"added or removed, or one reached for a second implementation.")
 
     def test_block_structure_is_detected_and_noise_is_not(self) -> None:
         """Sanity on the statistic itself, independent of either implementation."""

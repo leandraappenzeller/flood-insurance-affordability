@@ -109,6 +109,14 @@ from capture_sq2_baseline import (        # noqa: E402 — path set immediately 
 )
 
 # The exact reason every test carries while the author's capture is outstanding.
+#
+# The capture HAS happened — the baseline is present and this module has been
+# comparing against it since the author froze it, so the skip below is dormant.
+# The mechanism stays because it is not a one-off: a baseline is re-frozen after
+# every accepted numeric change, and between a `--freeze` that is planned and one
+# that is done, this is what stops the suite reporting "no regressions" while
+# checking nothing. Noted on 2026-08-02 so that a reader who finds "Phase 2
+# pending" does not take it for the current state of the repository.
 PENDING_REASON = "sq2 baseline not yet captured by the author (Phase 2 pending)"
 
 BASELINE_PRESENT = os.path.exists(MANIFEST_PATH)

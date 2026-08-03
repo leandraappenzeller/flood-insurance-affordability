@@ -283,11 +283,14 @@ def _vif(X, names, targets):
 
 # Block Moran's I MOVED to core_stats on 2026-07-31 (W6 task 2): 09c and the
 # threshold family became callers, so three question-families now need the same
-# statistic and the alternative was three copies of one formula. The alias keeps
-# every call site in this file spelled as before, and the arithmetic is unchanged
-# — tests/test_sq4_robustness.py compares it against the pre-move implementation
-# bit-for-bit rather than taking "moved verbatim" on trust.
-_morans_i_block = core_stats.morans_i_block_residuals
+# statistic and the alternative was three copies of one formula. The arithmetic
+# is unchanged — tests/test_sq1_response_diagnostics.py compares it against the
+# pre-move implementation bit-for-bit rather than taking "moved verbatim" on trust.
+#
+# The `_morans_i_block = core_stats.morans_i_block_residuals` alias W6 left here
+# to keep the call sites spelled as before was retired on 2026-08-02: it gave a
+# neutral-layer function a private-looking local name, which is the opposite of
+# what a reader needs at the two sites below. They now name the layer they call.
 
 
 # ===========================================================================
@@ -444,7 +447,7 @@ def _battery_for_model(model_id: str, family: str, label: str,
          if (n > k and k > 1 and r2 < 1) else float("nan"))
     pF = float(stats.f.sf(F, k - 1, n - k)) if np.isfinite(F) else float("nan")
 
-    mI, mE, mz, mp = _morans_i_block(resid, county)
+    mI, mE, mz, mp = core_stats.morans_i_block_residuals(resid, county)
     vif = _vif(X, names, [t for t in vif_targets if t in names])
     row = {
         "model_id": model_id, "family": family, "label": label,
@@ -709,7 +712,7 @@ def run_assumption_tests(df: pd.DataFrame, state_dummies: pd.DataFrame):
             se[kk] = (s, b / s if s > 0 else np.nan, 2 * stats.t.sf(abs(b / s), dof))
 
         # --- spatial autocorrelation of residuals ---
-        mI, mE, mz, mp = _morans_i_block(resid, county)
+        mI, mE, mz, mp = core_stats.morans_i_block_residuals(resid, county)
 
         # --- W6 retrofit: RESET + BP, so the Section-1 models carry the SAME
         #     battery as the Phase-4 models and the chapter can state one canon
