@@ -1,10 +1,10 @@
 {
   "analysis": "SQ3 state comparison \u2014 flood risk, FIAR, indicators, threshold",
   "script": "11_SQ3_statecomparison.py",
-  "executed_utc": "2026-08-03T12:25:02+00:00",
-  "runtime_seconds": 63.742,
+  "executed_utc": "2026-08-03T14:35:02+00:00",
+  "runtime_seconds": 73.318,
   "environment": {
-    "python_version": "3.14.6",
+    "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
     "packages": {
       "numpy": "2.5.0",
@@ -16,7 +16,7 @@
     }
   },
   "git": {
-    "commit": "0b4bd924a699456dc7f39fe04a2a86b244c3199d",
+    "commit": "fefdadc4075ba0a882404a08b31a8ce8f7919b0d",
     "branch": "h3-threshold-leveljump",
     "working_tree_dirty": false,
     "dirty_entries": [],
