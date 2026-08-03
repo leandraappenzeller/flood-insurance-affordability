@@ -4284,7 +4284,7 @@ print(f"Saved: {_flaz_out}")
 
 _RB_YEAR     = max(YEARS)
 _RB_COLORS   = {"FL": "#1f77b4", "AZ": "#d95f02"}
-_PROC_DIR_RB = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+_PROC_DIR_RB = os.path.join(BASE_DIR, "output", "tables", "sq3", "fl_az_il")
 
 _rb = pd.read_csv(os.path.join(_PROC_DIR_RB, "fiar_h4_state_rank_summary.csv"))
 _rb = _rb[_rb["year"] == _RB_YEAR].dropna(
