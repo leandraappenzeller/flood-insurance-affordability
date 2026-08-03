@@ -176,14 +176,14 @@ WHERE A FIGURE IS SAVED  (the registry rule, 2026-08-03)
 Output is grouped by THESIS CHAPTER, not written flat:
 
     output/figures/methods_data/                    2 figures
-                   sq1/                            12
+                   sq1/                            11
                    sq2/                            15
                    sq3/                             9
                    sq4/                             8
                    appendix/methods_data/           8
-                   appendix/sq1/                    5
-                   appendix/sq3/                    2
-                   appendix/regression_diagnostics/ 9
+                   appendix/sq1/                     6
+                   appendix/sq3/                     2
+                   appendix/regression_diagnostics/  9
                                                    -- 70 names, 70 files
     (One name, one file, since the .pdf twins were dropped on 2026-08-03.)
 
@@ -417,8 +417,6 @@ FIGURE_GROUPS: dict[str, str] = {
     "h1_fiar_distribution_vs_benchmarks":           "sq1",
     "premium_vs_income_growth":                     "sq1",
     "tract_corr_income_vs_fiar_median":             "sq1",
-    "tract_corr_income_vs_fiar_median_by_contents": "sq1",
-    # png AND pdf route identically: the registry is keyed on the stem.
     "fiar_response_CER_CBO":                        "sq1",
     "fiar_response_CDI_CBO":                        "sq1",
     "fiar_response_DII_CBO":                        "sq1",
@@ -430,6 +428,10 @@ FIGURE_GROUPS: dict[str, str] = {
     "fiar_upper_tail_concentration":                "appendix/sq1",
     "tract_corr_income_vs_fiar_choi":               "appendix/sq1",
     "tract_corr_income_vs_fiar_choi_by_contents":   "appendix/sq1",
+    # The contents-split twin of the SQ1 income-vs-FIAR scatter joins them here
+    # (2026-08-03): the chapter carries the plain scatter, and the split by
+    # contents coverage is the sensitivity behind it, not a second headline.
+    "tract_corr_income_vs_fiar_median_by_contents": "appendix/sq1",
     "nfip_premium_map_us":                          "appendix/sq1",
     "nfip_premium_map_fl":                          "appendix/sq1",
 
@@ -1945,15 +1947,23 @@ def main() -> None:
                 label=f"OLS  r = {r:.2f}, {p_label}")
 
         ax.set_xlabel("Median household income (USD thousands)")
-        ax.set_title(f"ACS {year}  —  n = {len(fiar):,} tracts")
-        ax.legend(loc="upper right", fontsize=9)
+        ax.set_title(f"ACS {year}  —  n = {len(fiar):,} tracts", fontsize=STYLE_PANEL)
+        ax.legend(loc="upper right", fontsize=STYLE_LEGEND)
         ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"${v:.0f}k"))
         ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.1f}%"))
+        # Both axes are pinned to the origin. The data start just above zero on
+        # each — FIAR_median > 0 and median_hh_income > 0 are filter conditions —
+        # so matplotlib's locator opened each axis at the first round number ABOVE
+        # the minimum and neither origin ever got a tick. On a figure whose whole
+        # claim is "burden falls as income rises", axes that do not show where zero
+        # is leave the reader without the anchor the claim is about, and the right
+        # panel (which under sharey carries only its own x ticks) lost it visibly.
+        ax.set_xlim(left=0.0)
+        ax.set_ylim(bottom=0.0)
 
-    axes[0].set_ylabel("FIAR_median (annual premium / median household income)")
+    axes[0].set_ylabel("FIAR")
     fig.suptitle(
-        "Tract-level correlation: median household income vs. FIAR_median\n"
-    "(B19013 × NFIP, one dot = one Census tract)",
+        "Tract-level correlation: Median household income vs FIAR",
         y=1.02,
     )
     fig.tight_layout()
@@ -2374,33 +2384,41 @@ def main() -> None:
                ha="left", va="center", fontsize=7.5, color="#7f0000", fontweight="bold")
 
     # ── italic label inside the shaded upper-tail region ─────────────────────
-    _x_tail   = _p90_h1 + 1.6                       # e.g. ~3.4%
-    _y_tail   = float(_kde_h1(np.array([_x_tail]))[0]) * 0.38
-    ax_h1.text(
-        _x_tail, _y_tail,
+    # REPOSITIONED (2026-08-03): the label sat at 38% of the curve's own height at
+    # its x, which put it ON the density wherever the tail was still thick. It now
+    # sits in the clear band above the curve — 0.30 * peak, well over the tail's
+    # height at this x and well under the P90/P95 callouts to its left — with a
+    # thin leader down to the shaded region so it is still tied to what it names.
+    _x_tail = _p90_h1 + 1.6
+    _y_tail_curve = float(_kde_h1(np.array([_x_tail]))[0])
+    ax_h1.annotate(
         f"upper tail  (> P90 = {_p90_h1:.2f}%)",
+        xy=(_x_tail, _y_tail_curve * 0.55), xytext=(_x_tail, _ym_h1 * 0.30),
         ha="center", va="bottom", fontsize=7.5, color="#c0392b",
         style="italic", alpha=0.88,
+        arrowprops=dict(arrowstyle="-", color="#c0392b", lw=0.7, alpha=0.6,
+                        shrinkA=2, shrinkB=0),
     )
 
     # ── axes formatting ───────────────────────────────────────────────────────
     ax_h1.set_ylim(0, _ym_h1 * 1.30)
     ax_h1.set_xlim(0.0, 6.0)
-    ax_h1.set_xlabel(
-        "FIAR$_{\\mathrm{median}}$ = annual flood premium ÷ median household income (%)",
-        fontsize=9.5,
-    )
-    ax_h1.set_ylabel("Policy-weighted density", fontsize=9)
+    ax_h1.set_xlabel("FIAR", fontsize=STYLE_AXIS_LABEL)
+    # "Density", and no ticks. A kernel density's height is in units of
+    # probability-per-percentage-point; the numbers on that axis are not a
+    # quantity any reader of this thesis has a use for, and printing them invites
+    # the reading that a taller curve means "more policies" rather than "more
+    # policies PER unit of FIAR". The shape is the message, so only the shape is
+    # drawn. (The ticks were already suppressed; the label now says what is left.)
+    ax_h1.set_ylabel("Density", fontsize=STYLE_AXIS_LABEL)
     ax_h1.set_title(
-        f"H1: Policy-weighted FIAR$_{{\\mathrm{{median}}}}$ distribution"
-    f" vs. the pre-reform benchmark  ({_yr_h1})\n"
-    f"{_n_tracts_h1:,} census tracts  ·  {_n_policies_h1:,} in-force NFIP policies",
+        f"Policy-weighted FIAR distribution vs CBO benchmark ({_yr_h1})",
         fontsize=STYLE_TITLE, pad=6,
     )
     ax_h1.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
     ax_h1.xaxis.set_major_locator(mticker.MultipleLocator(1.0))
     ax_h1.xaxis.set_minor_locator(mticker.MultipleLocator(0.5))
-    ax_h1.tick_params(axis="x", labelsize=9, which="both")
+    ax_h1.tick_params(axis="x", labelsize=STYLE_TICK, which="both")
     ax_h1.set_yticks([])
     ax_h1.spines[["top", "right", "left"]].set_visible(False)
 
@@ -2476,7 +2494,7 @@ def main() -> None:
                        ha="left", va="center", fontsize=7.6, color="#333333")
 
     _BC_LABELS = {
-        "CBO": "CBO 2017\nmedian premium / median income\n(primary benchmark; close analog)",
+        "CBO": "CBO 2017\nmedian premium / median income",
     }
     ax_bc.set_yticks([_bc_y[_b] for _b in _bc_df["benchmark_id"]])
     ax_bc.set_yticklabels([_BC_LABELS.get(str(_b), str(_b)) for _b in _bc_df["benchmark_id"]],
@@ -2491,8 +2509,20 @@ def main() -> None:
         _L2D([0], [0], marker="D", color="w", markerfacecolor=_bc_bench_col, ms=8,
              label="published benchmark (fixed; no reported uncertainty)"),
     ], fontsize=7.5, loc="upper left", framealpha=0.9, edgecolor="none")
+    # WEIGHTING LABEL FOLLOWS THE ARTEFACT. This figure computes nothing: it
+    # displays 03_benchmark_comparison_{year}.csv, and the equal weighting is a
+    # property of THAT table — 09_SQ1_national aggregates the CBO analog as the
+    # equally-weighted median across retained tracts, which is the benchmark-
+    # aligned choice under sq1_core.CBO_AGGREGATION_JUSTIFICATION. So the title
+    # says "equally weighted" because the artefact is equally weighted, and it
+    # switches to policy-weighted with the upstream 09 change (the author's
+    # decision (a), a separate SQ1-stage task with its own ledger entry and
+    # re-freeze). It must NOT be relabelled here first: a figure that describes a
+    # weighting its own source does not use is the exact failure this pass exists
+    # to remove.
     fig_bc.suptitle(
-        f"SQ1/H1 - {max(YEARS)} equally-weighted tract median vs the pre-reform benchmark",
+        f"{max(YEARS)} tract-median FIAR vs the pre-reform CBO benchmark "
+        f"(equally weighted)",
         fontsize=STYLE_TITLE, y=1.05)
     _bc_path = fig_path("fiar_benchmark_comparison.png")
     fig_bc.savefig(_bc_path, dpi=150, bbox_inches="tight")
@@ -2702,22 +2732,22 @@ def main() -> None:
     # ── Formatting ────────────────────────────────────────────────────────────
     ax_ds.set_xlim(0.0, 5.5)
     ax_ds.set_ylim(0, 100)
-    ax_ds.set_xlabel(
-        "FIAR$_{\\mathrm{median}}$ = annual flood premium / median household income (%)",
-        fontsize=9.5,
-    )
-    ax_ds.set_ylabel("Cumulative policy share (%)", fontsize=9)
+    # "ECDF" and the ratio's definition are both gone from this figure. The plain
+    # y-label now says what the curve IS — the share of policies sitting below a
+    # given FIAR — which is the whole content of the word ECDF and of the formula
+    # that used to occupy the x-axis, in language a reader does not have to be
+    # taught first. The percentile arrows and the shaded gap say the rest.
+    ax_ds.set_xlabel("FIAR", fontsize=STYLE_AXIS_LABEL)
+    ax_ds.set_ylabel("Share of policies below FIAR value", fontsize=STYLE_AXIS_LABEL)
     ax_ds.set_title(
-        f"Fig. 4: Policy-weighted ECDF of FIAR$_{{\\mathrm{{median}}}}$ "
-    f"  ({_yr0_ds} vs. {_yr1_ds})\n"
-    f"Rightward shift at all percentiles; upper tail widens more than the median",
+        f"Policy-weighted FIAR distribution, {_yr0_ds} vs. {_yr1_ds}",
         fontsize=STYLE_TITLE, pad=6,
     )
     ax_ds.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
     ax_ds.xaxis.set_major_locator(mticker.MultipleLocator(1.0))
     ax_ds.xaxis.set_minor_locator(mticker.MultipleLocator(0.5))
-    ax_ds.tick_params(axis="x", labelsize=9, which="both")
-    ax_ds.tick_params(axis="y", labelsize=8.5)
+    ax_ds.tick_params(axis="x", labelsize=STYLE_TICK, which="both")
+    ax_ds.tick_params(axis="y", labelsize=STYLE_TICK)
     ax_ds.legend(fontsize=9, framealpha=0.88, edgecolor="none", loc="lower right")
     ax_ds.spines[["top", "right"]].set_visible(False)
 
@@ -2835,9 +2865,7 @@ def main() -> None:
     ax_lz.set_xlabel("Cumulative share of NFIP policies\n(least- to most-burdened)", fontsize=9.5)
     ax_lz.set_ylabel("Cumulative share of total FIAR burden", fontsize=9.5)
     ax_lz.set_title(
-        f"H1: Concentration of flood-insurance burden across NFIP policies  ({_yr_lz})\n"
-    f"Policy-weighted Lorenz curve of FIAR$_{{\\mathrm{{median}}}}$  ·  "
-    f"{_n_tracts_lz:,} tracts  ·  {_n_policies_lz:,} policies",
+        "Policy-weighted Lorenz curve of FIAR median",
         fontsize=STYLE_TITLE, pad=6,
     )
     ax_lz.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v*100:.0f}%"))
@@ -2924,7 +2952,14 @@ def main() -> None:
                 wedgeprops=dict(edgecolor="white", linewidth=1.2),
                 textprops=dict(fontsize=10, color="#111111", weight="bold"),
             )
-            ax.set_title(f"{terc} income\n{total:,} tracts", fontsize=STYLE_PANEL)
+            # The tercile WORD carries the tercile colour. These three pies are the
+            # only place in the figure where the grouping appears at all — the
+            # wedge colours encode coverage, not income — so without this the
+            # reader has to hold "left = low" in their head while comparing three
+            # identical-looking charts. Colouring the word ties each panel to the
+            # same low/medium/high palette every other tercile figure uses.
+            ax.set_title(f"{terc} income\n{total:,} tracts", fontsize=STYLE_PANEL,
+                         color=TERCILE_COLORS[terc.lower()], fontweight="bold")
             ax.set_aspect("equal")
 
         # shared legend with counts summed across terciles
@@ -6857,12 +6892,10 @@ def main() -> None:
     # This reader is the one that kept them in data/processed; it moved with them.
     _FIAR_RESPONSE_GRADIENT_CSV = os.path.join(
         BASE_DIR, "output", "tables", "sq1", "response", "fiar_response_gradient.csv")
-    _FIAR_RESPONSE_LABELS = {
-        "CER": "Coverage Erosion Rate",
-        "CDI": "Coverage Decline Index",
-        "DII": "Deductible Increase Index",
-        "CTU": "Contents Take-Up fall",
-    }
+    # The indicator codes are not expanded in the title any more (2026-08-03): the
+    # title names the pairing, the y-axis says what the mean is of and which way is
+    # worse, and CER/CDI/DII are defined once for the whole thesis in the SQ2
+    # chapter rather than re-expanded on every figure that mentions them.
     _FIAR_RESPONSE_COLORS = {"NATIONAL": "#1f3b6f", "FL": "#c1440e", "AZ": "#2e7d32"}
 
     if not os.path.exists(_FIAR_RESPONSE_GRADIENT_CSV):
@@ -6873,7 +6906,6 @@ def main() -> None:
         _grad_all = pd.read_csv(_FIAR_RESPONSE_GRADIENT_CSV)
         _yr_lo, _yr_hi = min(YEARS), max(YEARS)
         for (_fdef, _outcome), _g_all in _grad_all.groupby(["fiar_definition", "outcome"]):
-            _label = _FIAR_RESPONSE_LABELS.get(_outcome, _outcome)
             fig, ax = plt.subplots(figsize=(8.5, 5.5))
             for _scope, _g in _g_all.groupby("scope"):
                 _g = _g.sort_values("fiar_pw_median")
@@ -6885,10 +6917,22 @@ def main() -> None:
                             color=_FIAR_RESPONSE_COLORS.get(_scope), label=_scope,
                             markersize=5, linewidth=1.6, alpha=0.9)
             ax.axhline(0.0, color="grey", linewidth=0.8, linestyle="--", alpha=0.7)
-            ax.set_xlabel("Affordability burden — FIAR bin median (%)")
-            ax.set_ylabel(f"Policy-weighted mean {_outcome} (x100)  — positive = adverse")
-            ax.set_title(f"FIAR x {_outcome} affordability-response gradient — {_label}\n"
-                     f"({_fdef}, {_yr_lo}->{_yr_hi})")
+            # The x-axis says what the reader is looking at — FIAR, in percent.
+            # That each plotted x is its BIN'S policy-weighted median is a fact
+            # about how the series was built, not about what the axis measures,
+            # and it belongs in the caption and in this comment rather than in the
+            # axis label: an axis label naming the estimator instead of the
+            # quantity makes the reader decode before they can read.
+            ax.set_xlabel("FIAR (%)")
+            # DII_SIGN harmonisation, unchanged: all three outcomes are signed in
+            # the artefact so that HIGHER = MORE EROSION, and this wording says so
+            # in words rather than leaving "positive = adverse" to be mapped onto
+            # coverage by the reader. Nothing about the DATA's sign is touched
+            # here; only how the axis describes it.
+            ax.set_ylabel(f"Mean {_outcome} across tracts in bin (policy-weighted)\n"
+                          f"higher values = greater coverage erosion")
+            ax.set_title(f"FIAR × {_outcome} affordability-response gradient "
+                         f"({_yr_lo}→{_yr_hi})")
             ax.legend(title="Scope", frameon=False)
             ax.grid(True, alpha=0.25)
             fig.tight_layout()
