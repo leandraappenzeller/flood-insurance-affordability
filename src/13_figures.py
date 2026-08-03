@@ -130,6 +130,19 @@ Figures:
   = net), each with its published bootstrap CI, non-significant margins muted,
   and the preregistered share-gap statistic quoted beside them. Reads
   04_h8a_rate_gaps_post_hoc_{year}.csv + 04_h8a_low_minus_high_gap_{year}.csv.
+  sq4_zone_contrast — SQ4 CORE, two panels. Left: CER by canonical income
+  tercile and flood zone (H8c E1, pipeline floor), zone encoded by lightness
+  and hatch so it never borrows the tercile palette, with each zone's tercile
+  composition beneath the bars. Right: the four E2 within-tract gaps —
+  CER(outside SFHA) − CER(inside SFHA) compared inside the same tract — at both
+  floors and both weightings, with their bootstrap CIs.
+  sq4_h7b_misclassification_heatmap — SQ4 CORE: income tercile × {actually
+  burdened (HBS), called burdened by the median rule, difference}, cells
+  printed, single-hue shading on magnitude, and one bold outline on the
+  difference column outside the lowest tercile — the burdened households a
+  median-based rule cannot see. Reads H7a's tercile decomposition; the sign
+  reversal across terciles is arithmetic, not a finding, and the caption quotes
+  12_SQ4_equity's H7A_ARITHMETIC_NOTE saying so.
   sq3_fl_az_il_national_distribution — two-panel SQ3 comparison of where FL, AZ and IL
   sit in the national flood-insurance burden distribution: policy-weighted ECDFs
   (left) and median national FIAR rank with bootstrap 95% CI + FL−AZ gap inset
@@ -527,6 +540,8 @@ FIGURE_GROUPS: dict[str, str] = {
     # SQ4 CORE — the four hypothesis figures, off the W4/W5 result tables.
     "sq4_h7a_sensitivity":                          "sq4",
     "sq4_tercile_gap_waterfall":                    "sq4",
+    "sq4_zone_contrast":                            "sq4",
+    "sq4_h7b_misclassification_heatmap":            "sq4",
     # ONE poverty-vs-flood figure (2026-08-03). It replaces
     # poverty_vs_nri_flood_risk AND tract_corr_poverty_vs_flood_risk_by_hazard;
     # both stems are retired, not recycled.
@@ -975,6 +990,23 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
          ("statistic", "point", "ci_lo", "ci_hi", "selection")),
         ("output/tables/sq4/primary/04_h8a_low_minus_high_gap_{equity_year}.csv",
          ("statistic", "point", "ci_lo", "ci_hi", "selection", "hypothesis")),
+    ),
+    "sq4_zone_contrast": (
+        ("output/tables/sq4/primary/04_h8c_e1_zone_x_tercile_{equity_year}.csv",
+         ("zone", "tercile", "tercile_basis", "floor", "CER",
+          "P_y0_cer", "P_y1_cer")),
+        ("output/tables/sq4/primary/04_h8c_e1_composition_{equity_year}.csv",
+         ("zone", "tercile", "tercile_basis", "floor", "share_policies_y0")),
+        ("output/tables/sq4/primary/04_h8c_e2_within_tract_{equity_year}.csv",
+         ("floor", "row", "role", "mean_gap", "ci_lo", "ci_hi", "caption")),
+    ),
+    # H7a's TERCILE decomposition, not H7b's cells: H7b is keyed distance-bin ×
+    # dispersion-tercile and carries no income-tercile × classification table.
+    # See the SOURCE NOTE at the figure.
+    "sq4_h7b_misclassification_heatmap": (
+        ("output/tables/sq4/primary/03_h7a_tercile_decomposition_{equity_year}.csv",
+         ("income_group", "n_tracts", "hbs", "median_implied_share", "delta")),
+        ("src/12_SQ4_equity.py", ("H7A_ARITHMETIC_NOTE",)),
     ),
     "equity_coef_forest_standardised": (
         ("output/tables/equity_combined_{equity_year}.csv",
@@ -6965,6 +6997,292 @@ def main() -> None:
               f"cushion gap {_cush_pt * 100:+.2f} pp "
               f"[{float(_g_cush['ci_lo']) * 100:+.2f}, {float(_g_cush['ci_hi']) * 100:+.2f}]  "
               f"net {_net_pt * 100:+.2f} pp")
+
+
+    # %%
+    # =============================================================
+    # SQ4 F3: erosion by flood zone — and the within-tract check
+    # =============================================================
+    # H8c asks where coverage erosion actually happens once the mandatory-purchase
+    # requirement is taken into account. LEFT: CER by income tercile and zone, from
+    # the E1 matrix. RIGHT: the E2 within-tract contrast, which is what makes the
+    # left panel more than a correlation — it compares the two zones INSIDE the
+    # same tract, so anything place-specific (local flood history, housing stock,
+    # insurer presence, local income) is differenced away.
+    #
+    # E1 SLICE: tercile_basis = "canonical" and floor = "pipeline". The canonical
+    # cut is the project-wide income tercile, the one every other tercile figure
+    # uses; the file's zone_internal rows re-cut income WITHIN each zone, which
+    # answers a different question and would silently redefine "low income" here.
+    # The pipeline floor is the analysis sample. The "unknown" tercile (tracts with
+    # no ACS income) is dropped from the bars and its size reported instead.
+    _e1 = _sq4_read(f"04_h8c_e1_zone_x_tercile_{_SQ4_YEAR}.csv", "SQ4 F3 (zone contrast)")
+    _e1c = _sq4_read(f"04_h8c_e1_composition_{_SQ4_YEAR}.csv", "SQ4 F3 (zone contrast)")
+    _e2 = _sq4_read(f"04_h8c_e2_within_tract_{_SQ4_YEAR}.csv", "SQ4 F3 (zone contrast)")
+    if _e1 is None or _e1c is None or _e2 is None or _e1.empty or _e2.empty:
+        print("  Skipped SQ4 F3 (zone contrast): missing H8c E1/E2 rows.")
+    else:
+        _e1p = _e1[(_e1["tercile_basis"] == "canonical") & (_e1["floor"] == "pipeline")]
+        _e1cp = _e1c[(_e1c["tercile_basis"] == "canonical") & (_e1c["floor"] == "pipeline")]
+        _ZT_ORDER = ["low", "medium", "high"]
+        _ZONES = [("non_SFHA", "Outside SFHA"), ("SFHA", "Inside SFHA")]
+
+        _f_z = plt.figure(figsize=(15.2, 5.8))
+        _gs_z = _f_z.add_gridspec(1, 2, width_ratios=[1.25, 1.0], wspace=0.24)
+        _ax_zl = _f_z.add_subplot(_gs_z[0, 0])
+        _ax_zr = _f_z.add_subplot(_gs_z[0, 1])
+
+        # --- LEFT: CER by tercile x zone -------------------------------------
+        # ZONE is encoded by LIGHTNESS + HATCH on one neutral hue, deliberately
+        # NOT by the tercile palette: the terciles are named by their coloured x
+        # labels, and letting zone borrow those colours would make one figure use
+        # the same three colours for two different variables.
+        _Z_FACE = {"non_SFHA": "#4a6d8c", "SFHA": "#c3d3e0"}
+        _Z_HATCH = {"non_SFHA": "", "SFHA": "//"}
+        _xz = np.arange(len(_ZT_ORDER))
+        _Wz = 0.36
+        for _iz, (_zk, _zlab) in enumerate(_ZONES):
+            _vals_z, _sh_z = [], []
+            for _g in _ZT_ORDER:
+                _row_z = _e1p[(_e1p["zone"] == _zk) & (_e1p["tercile"] == _g)].iloc[0]
+                _vals_z.append(float(_row_z["CER"]))
+                _row_c = _e1cp[(_e1cp["zone"] == _zk) & (_e1cp["tercile"] == _g)]
+                _sh_z.append(float(_row_c["share_policies_y0"].iloc[0]) if len(_row_c) else np.nan)
+            _off_z = (_iz - 0.5) * _Wz
+            _ax_zl.bar(_xz + _off_z, _vals_z, width=_Wz, color=_Z_FACE[_zk],
+                       edgecolor="#2f3b47", linewidth=0.8, hatch=_Z_HATCH[_zk],
+                       label=_zlab, zorder=3)
+            for _xi, (_v, _s) in enumerate(zip(_vals_z, _sh_z)):
+                _ax_zl.text(_xi + _off_z, _v + (0.0018 if _v >= 0 else -0.0018),
+                            f"{_v * 100:+.1f}%",
+                            ha="center", va="bottom" if _v >= 0 else "top",
+                            fontsize=8.4, fontweight="bold", color="#2f3b47", zorder=5)
+                # The zone's composition: what share of THIS zone's baseline
+                # policies sit in this tercile. Without it a reader cannot tell a
+                # big rate in a small group from a big rate in a big one.
+                if np.isfinite(_s):
+                    _ax_zl.text(_xi + _off_z, -0.0075, f"{_s * 100:.0f}%",
+                                ha="center", va="top", fontsize=7.0, color="#6b7680",
+                                zorder=5)
+
+        _ax_zl.axhline(0.0, color="#333333", lw=1.0, zorder=2)
+        _ax_zl.set_xticks(_xz)
+        _ax_zl.set_xticklabels([g.capitalize() for g in _ZT_ORDER], fontsize=11)
+        for _tick_z, _g in zip(_ax_zl.get_xticklabels(), _ZT_ORDER):
+            _tick_z.set_color(TERCILE_COLORS[_g])
+            _tick_z.set_fontweight("bold")
+        _ax_zl.set_ylabel("Coverage Erosion Rate, 2023→2024   (+ = policies lost)",
+                          fontsize=STYLE_AXIS_LABEL)
+        _ax_zl.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v * 100:+.0f}%"))
+        _ax_zl.set_ylim(bottom=-0.012)
+        _ax_zl.grid(axis="y", color="#e6e9ec", lw=0.7, zorder=0)
+        _ax_zl.spines[["top", "right"]].set_visible(False)
+        _ax_zl.legend(fontsize=STYLE_LEGEND, loc="upper right", frameon=True, framealpha=0.92)
+        _ax_zl.set_title("Erosion by income tercile and flood zone", fontsize=STYLE_PANEL)
+        _ax_zl.annotate("grey % = share of that zone's baseline policies in the tercile",
+                        xy=(0.0, -0.16), xycoords="axes fraction", ha="left", va="top",
+                        fontsize=7.0, color="#6b7680")
+
+        # ANNOTATION ASSERT: every CER printed in the left panel is checked against
+        # the policy counts the same row publishes — CER = (P_y0 − P_y1) / P_y0.
+        # The bars and the labels come from the CER column; if that column ever
+        # disagreed with the counts it was computed from, six labelled bars would
+        # state it and nothing else would notice.
+        for _zk, _zlab in _ZONES:
+            for _g in _ZT_ORDER:
+                _rw = _e1p[(_e1p["zone"] == _zk) & (_e1p["tercile"] == _g)].iloc[0]
+                _p0, _p1 = float(_rw["P_y0_cer"]), float(_rw["P_y1_cer"])
+                _assert_drawn("sq4_zone_contrast", f"CER {_zk}/{_g} vs its policy counts",
+                              float(_rw["CER"]), (_p0 - _p1) / _p0, tol=5e-9)
+        _ns_low = float(_e1p[(_e1p["zone"] == "non_SFHA") & (_e1p["tercile"] == "low")]["CER"].iloc[0])
+        _ns_high = float(_e1p[(_e1p["zone"] == "non_SFHA") & (_e1p["tercile"] == "high")]["CER"].iloc[0])
+
+        # --- RIGHT: the four E2 within-tract gaps ----------------------------
+        # Row labels name the floor and the weighting in plain words; the artefact
+        # spells the weighting in its `row` column and the floor in `floor`.
+        _E2_FLOOR_LABEL = {"pipeline": "analysis sample (≥10 policies)",
+                           "floor1": "all tracts (≥1 policy)"}
+        _e2r = _e2.copy()
+        _e2r["_order"] = _e2r["floor"].map({"pipeline": 0, "floor1": 1}) * 2 \
+            + _e2r["row"].str.startswith("policy-weighted").astype(int)
+        _e2r = _e2r.sort_values("_order")
+        _y_e2 = np.arange(len(_e2r))[::-1]
+        _lab_e2 = []
+        for _yy, (_, _r2) in zip(_y_e2, _e2r.iterrows()):
+            _pt2 = float(_r2["mean_gap"])
+            _lo2, _hi2 = float(_r2["ci_lo"]), float(_r2["ci_hi"])
+            _sig2 = not (_lo2 <= 0.0 <= _hi2)
+            _col2 = "#1f4e79" if _sig2 else "#9aa7b4"
+            _is_prim2 = str(_r2["role"]) == "primary"
+            _ax_zr.errorbar(_pt2, _yy, xerr=[[_pt2 - _lo2], [_hi2 - _pt2]],
+                            fmt="D" if _is_prim2 else "o", color=_col2,
+                            ms=9 if _is_prim2 else 7, capsize=4, lw=2.0,
+                            markeredgecolor="black" if _is_prim2 else "none",
+                            markeredgewidth=1.0 if _is_prim2 else 0, zorder=4)
+            _ax_zr.annotate(f"{_pt2 * 100:+.1f} pp", (_pt2, _yy),
+                            textcoords="offset points", xytext=(0, 11), ha="center",
+                            fontsize=STYLE_ANNOT, color=_col2, fontweight="bold")
+            _lab_e2.append(f"{_E2_FLOOR_LABEL.get(str(_r2['floor']), _r2['floor'])}\n"
+                           f"{_r2['row']}")
+
+        _ax_zr.axvline(0.0, color="black", lw=1.1, ls="--", zorder=2)
+        _ax_zr.set_yticks(_y_e2)
+        _ax_zr.set_yticklabels(_lab_e2, fontsize=8.0)
+        _ax_zr.set_ylim(-0.7, len(_e2r) - 0.3)
+        _ax_zr.set_xlabel("CER(outside SFHA) − CER(inside SFHA), within tract")
+        _ax_zr.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v * 100:+.0f} pp"))
+        _ax_zr.grid(True, axis="x", alpha=0.24, zorder=0)
+        _ax_zr.set_title("Within-tract contrast: the same tract, both zones",
+                         fontsize=STYLE_PANEL)
+
+        _f_z.suptitle("Erosion concentrates outside the mandatory-purchase zone",
+                      fontsize=STYLE_TITLE, fontweight="bold", y=1.0)
+        # The E2 caveat is the artefact's own, not a paraphrase: 12_SQ4_equity
+        # writes it into the `caption` column precisely so a figure cannot
+        # overstate what the within-tract design buys.
+        _f_z.text(0.5, -0.03,
+                  "The within-tract contrast compares the two zones inside the same "
+                  "tract, so place-specific confounders cancel.  "
+                  f"{str(_e2r['caption'].iloc[0])}",
+                  ha="center", va="top", fontsize=STYLE_SUBTITLE, color="#4a545d",
+                  wrap=True)
+        _f_z.tight_layout()
+        _p_f3 = fig_path("sq4_zone_contrast.png")
+        _f_z.savefig(_p_f3, dpi=150, bbox_inches="tight")
+        plt.close(_f_z)
+        print(f"Saved: {_p_f3}")
+        print(f"  non-SFHA CER low−high = {(_ns_low - _ns_high) * 100:+.1f} pp;  "
+              f"E2 within-tract gaps: "
+              + ", ".join(f"{r['floor']}/{str(r['row']).split()[0]} "
+                          f"{float(r['mean_gap']) * 100:+.1f} pp "
+                          f"[{float(r['ci_lo']) * 100:+.1f}, {float(r['ci_hi']) * 100:+.1f}]"
+                          for _, r in _e2r.iterrows()))
+
+
+    # %%
+    # =============================================================
+    # SQ4 F4: who the median call misses, by income tercile
+    # =============================================================
+    # H7a's national δ says the median classification understates burden. This is
+    # that δ opened up by income tercile: for each tercile, the share of
+    # households actually burdened (HBS), the share the median rule CALLS burdened,
+    # and the difference between them.
+    #
+    # THE SIGN REVERSES, and it is meant to. In the lowest tercile the median rule
+    # over-calls (δ < 0): most of those tracts are median-burdened, so the rule
+    # sweeps in unburdened households too. Outside it the rule under-calls
+    # (δ > 0): the tracts are median-unburdened, so every burdened household in
+    # them is invisible to the rule. That second case is the policy-relevant one,
+    # and it is the block this figure outlines.
+    #
+    # WHAT THIS IS NOT: a test. The tercile contributions sum to the national gap
+    # by construction, so no inference attaches to them — 12_SQ4_equity says so in
+    # H7A_ARITHMETIC_NOTE and the caption below quotes it rather than paraphrasing.
+    # The national δ's CI and p are on the H7a sensitivity figure, where they
+    # belong.
+    #
+    # SOURCE NOTE (recon, 2026-08-03): this reads H7a's tercile decomposition, not
+    # H7b's. H7b's own cells are keyed distance-bin × dispersion-tercile
+    # (03_h7b_overlooked_by_bin_cv), where "tercile" is a tercile of within-tract
+    # income DISPERSION — no income-tercile × classification-outcome table exists
+    # in the H7b outputs. The income gradient the figure's message describes lives
+    # here.
+    _h7t = _sq4_read(f"03_h7a_tercile_decomposition_{_SQ4_YEAR}.csv",
+                     "SQ4 F4 (misclassification heatmap)")
+    if _h7t is None or _h7t.empty:
+        print("  Skipped SQ4 F4 (misclassification heatmap): no tercile rows.")
+    else:
+        _H7T_ORDER = [g for g in ("low", "medium", "high")
+                      if (_h7t["income_group"] == g).any()]
+        _H7T_COLS = [
+            ("hbs", "Actually burdened\n(HBS)"),
+            ("median_implied_share", "Called burdened\nby the median rule"),
+            ("delta", "Difference\n(HBS − called)"),
+        ]
+        _M_h7 = np.array([[float(_h7t[_h7t["income_group"] == g][c].iloc[0])
+                           for c, _l in _H7T_COLS] for g in _H7T_ORDER])
+
+        # SINGLE HUE, scaled on MAGNITUDE. The three columns are all shares on the
+        # same 0-1 footing, but the difference column is signed; shading on |value|
+        # keeps one legible ramp without pretending −0.19 and +0.23 are the same
+        # thing (the printed sign carries that, and the outline carries the reading).
+        _cmap_h7 = plt.get_cmap("GnBu")
+        _vmax_h7 = float(np.abs(_M_h7).max())
+        _norm_h7 = mcolors.Normalize(vmin=0.0, vmax=_vmax_h7)
+
+        _f_h7t, _ax_h7t = plt.subplots(figsize=(9.4, 5.4))
+        _ax_h7t.imshow(np.abs(_M_h7), cmap=_cmap_h7, norm=_norm_h7, aspect="auto")
+        _ax_h7t.set_xticks(range(len(_H7T_COLS)))
+        _ax_h7t.set_xticklabels([l for _c, l in _H7T_COLS], fontsize=9.5)
+        _ax_h7t.set_yticks(range(len(_H7T_ORDER)))
+        _ax_h7t.set_yticklabels([g.capitalize() for g in _H7T_ORDER], fontsize=12)
+        for _tick_h, _g in zip(_ax_h7t.get_yticklabels(), _H7T_ORDER):
+            _tick_h.set_color(TERCILE_COLORS[_g])
+            _tick_h.set_fontweight("bold")
+        _ax_h7t.set_ylabel("Income tercile", fontsize=STYLE_AXIS_LABEL)
+        _ax_h7t.tick_params(length=0)
+        for _sp in _ax_h7t.spines.values():
+            _sp.set_visible(False)
+
+        for _i_h in range(len(_H7T_ORDER)):
+            for _j_h in range(len(_H7T_COLS)):
+                _v_h = _M_h7[_i_h, _j_h]
+                _txt_h = "white" if abs(_v_h) > 0.55 * _vmax_h7 else "#1a1f24"
+                _ax_h7t.text(_j_h, _i_h, f"{_v_h * 100:+.1f}%" if _j_h == 2
+                             else f"{_v_h * 100:.1f}%",
+                             ha="center", va="center", fontsize=13, color=_txt_h,
+                             fontweight="bold" if _j_h == 2 else "normal", zorder=4)
+        # Tract counts at the right margin: a share means little without the size
+        # of the group it is a share of.
+        for _i_h, _g in enumerate(_H7T_ORDER):
+            _n_h = int(_h7t[_h7t["income_group"] == _g]["n_tracts"].iloc[0])
+            _ax_h7t.text(len(_H7T_COLS) - 0.32, _i_h, f"{_n_h:,} tracts",
+                         ha="left", va="center", fontsize=8.4, color="#4a545d", zorder=4)
+
+        # THE POLICY-RELEVANT BLOCK: the difference column, everywhere OUTSIDE the
+        # lowest tercile — burdened households the median rule cannot see. One
+        # bold outline, the sq2I_fig8 pattern.
+        _rows_out = [i for i, g in enumerate(_H7T_ORDER) if g != "low"]
+        if _rows_out:
+            _r0_h, _r1_h = min(_rows_out), max(_rows_out)
+            _ax_h7t.add_patch(mpatches.Rectangle(
+                (2 - 0.5, _r0_h - 0.5), 1, (_r1_h - _r0_h) + 1, fill=False,
+                edgecolor="#7f0000", lw=2.8, zorder=5))
+        _ax_h7t.set_xlim(-0.5, len(_H7T_COLS) + 0.35)
+        _ax_h7t.set_ylim(len(_H7T_ORDER) - 0.5, -0.5)
+
+        # ANNOTATION ASSERT: the difference column is printed as its own number,
+        # so it is checked against the two shares beside it in every row — a
+        # heatmap whose third column did not equal column one minus column two
+        # would be three plausible numbers telling a false story.
+        for _i_h, _g in enumerate(_H7T_ORDER):
+            _assert_drawn("sq4_h7b_misclassification_heatmap",
+                          f"{_g}: HBS − called = difference",
+                          _M_h7[_i_h, 0] - _M_h7[_i_h, 1], _M_h7[_i_h, 2], tol=5e-12)
+
+        _f_h7t.suptitle("Who the median-based affordability call misses",
+                        fontsize=STYLE_TITLE, fontweight="bold", y=1.0)
+        _f_h7t.text(0.5, 0.945,
+                    "Outlined: burdened households OUTSIDE the lowest tercile, whom "
+                    "a median-based rule does not see.",
+                    ha="center", va="top", fontsize=STYLE_SUBTITLE, color="#4a545d")
+        # The arithmetic-necessity framing, quoted from 12_SQ4_equity's own
+        # H7A_ARITHMETIC_NOTE rather than free-typed.
+        _f_h7t.text(0.5, -0.02,
+                    "Tercile decomposition is an ILLUSTRATION, not a test: the "
+                    "tercile contributions sum to the national gap by construction, "
+                    "so their signs and relative sizes describe where the gap sits, "
+                    "and no inference is attached to them.",
+                    ha="center", va="top", fontsize=STYLE_ANNOT, color="#555555",
+                    wrap=True)
+        _f_h7t.tight_layout(rect=(0, 0, 1, 0.92))
+        _p_f4 = fig_path("sq4_h7b_misclassification_heatmap.png")
+        _f_h7t.savefig(_p_f4, dpi=150, bbox_inches="tight")
+        plt.close(_f_h7t)
+        print(f"Saved: {_p_f4}")
+        for _i_h, _g in enumerate(_H7T_ORDER):
+            print(f"  {_g:<7} HBS={_M_h7[_i_h, 0]:.4f}  called={_M_h7[_i_h, 1]:.4f}  "
+                  f"delta={_M_h7[_i_h, 2]:+.4f}")
 
 
     # %%
