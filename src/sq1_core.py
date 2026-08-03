@@ -362,6 +362,43 @@ def qualitative_summary_position(value: float,
 CBO_INCOME_WEIGHTING_FINDING: str = (
     "on average, NFIP policyholders live in census tracts whose median income is "
     "somewhat higher than median income averaged across all tracts")
+
+# --- Table 5: the published income AGGREGATES (p. 21) ---
+# The per-tract income series behind these numbers is the
+# unreproducible denominator described above; the WEIGHTED AGGREGATES
+# themselves are published in Table 5 and are therefore quotable
+# constants. GEOGRAPHY DIFFERS from the ratio analysis: Table 5
+# covers the 48 contiguous states + DC (AK/HI excluded for lack of
+# damage estimates, Table 5 notes), not the 50 + DC of
+# CBO_BENCHMARK_GEOGRAPHY. Read off the source by the author on
+# 2026-08-03.
+CBO_INCOME_NFIP_WEIGHTED: float = 77_300.0
+#   each tract's median income (households in single-family homes)
+#   weighted by its share of NFIP policies for primary single-family
+#   residences (Table 5, p. 21)
+CBO_INCOME_ALL_SF_WEIGHTED: float = 69_800.0
+#   same medians, weighted by each tract's share of single-family
+#   homes (Table 5, note b, p. 21) — context only
+CBO_INCOME_NFIP_TO_ALL_RATIO: float = 1.11    # Table 5, p. 21
+CBO_INCOME_GEOGRAPHY: str = "48 contiguous states and DC"
+CBO_SOURCE_INCOME_TABLE5: str = (
+    f"{CBO_REPORT}, p. 21, Table 5 (weighted median household income for "
+    f"households in single-family residences; {CBO_INCOME_GEOGRAPHY})")
+
+# The three comparability caveats a 2016-vs-2024 growth comparison against
+# CBO_INCOME_NFIP_WEIGHTED must state. Held here, beside the constants they
+# qualify, so a figure quotes them rather than retyping them: a caveat typed at
+# the point of use is a caveat that can drift from the constant it belongs to.
+CBO_2016_GROWTH_COMPARABILITY: tuple[str, ...] = (
+    "income population: CBO weights tract medians for households in "
+    "single-family residences; this project's series is ACS B19013 median "
+    "household income over all households",
+    f"geography: CBO Table 5 covers the {CBO_INCOME_GEOGRAPHY}, this project's "
+    f"series covers the {CBO_BENCHMARK_GEOGRAPHY}",
+    "premium: CBO reports the median across policies; this project's series is "
+    "the policy-weighted mean of tract median premiums",
+)
+
 CBO_NO_HOUSEHOLD_LEVEL_DATA: str = (
     "CBO lacked the data to compare premiums with income for each individual "
     "NFIP household, so its ratios are tract-level throughout")

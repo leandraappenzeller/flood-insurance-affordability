@@ -76,23 +76,28 @@ OUTPUT
 ------
   Canonical machine-readable files (names carry the comparison slug "flazil"/"fl_az_il",
   built from the FULL comparison set — case + every partner state — and re-slug
-  automatically when CASE_STATE / PARTNER_STATES change):
-    data/processed/sq3_flazil_flood_risk_profile.csv    (section 1)
-    data/processed/fiar_h4_state_rank_summary.csv       (section 2)
-    data/processed/fiar_h4_fl_az_il_rank_test.csv       (section 2)
-    data/processed/fiar_h4_state_rank_eal_corr.csv      (section 2)
-    data/processed/fiar_response_gradient_flazil.csv    (section 3)
-    data/processed/fiar_response_association_flazil.csv (section 3)
-    data/processed/dyn_fl_az_il.csv                     (section 3)
+  automatically when CASE_STATE / PARTNER_STATES change).
+  PATHS CORRECTED 2026-08-03: this block still listed data/processed/ and a
+  private output/sq3/ tree, both retired by the D-RULE move of 2026-08-02. The
+  code has written to output/tables/ since; only this header had not caught up.
+    output/tables/sq3/fl_az_il/sq3_flazil_flood_risk_profile.csv  (section 1)
+    output/tables/sq3/fl_az_il/fiar_h4_state_rank_summary.csv     (section 2)
+    output/tables/sq3/fl_az_il/fiar_h4_fl_az_il_rank_test.csv     (section 2)
+    output/tables/sq3/fl_az_il/fiar_h4_state_rank_levels_ci.csv   (section 2)
+    output/tables/sq3/fl_az_il/fiar_h4_state_rank_eal_corr.csv    (section 2)
+    output/tables/sq3/fl_az_il/dyn_fl_az_il.csv                   (section 3)
+  Written by 09c on this stage's behalf, into 09c's own results directory:
+    output/tables/sq1/response/fiar_response_gradient_flazil.csv     (section 3)
+    output/tables/sq1/response/fiar_response_association_flazil.csv  (section 3)
 
   Organised SQ3 reporting layer (additional, human-oriented; see SQ3_RESULT_SUBDIR):
-    output/sq3/fl_az_il/01_flood_risk_profile.csv
-    output/sq3/fl_az_il/02_fiar_levels.csv
-    output/sq3/fl_az_il/02_fiar_percentile_comparison.csv
-    output/sq3/fl_az_il/02_fiar_risk_correlation.csv
-    output/sq3/fl_az_il/03_indicator_comparison.csv
-    output/sq3/fl_az_il/03_fiar_indicator_association.csv
-    output/sq3/fl_az_il/sq3_fl_az_il_summary.txt
+    output/tables/sq3/fl_az_il/01_flood_risk_profile.csv
+    output/tables/sq3/fl_az_il/02_fiar_levels.csv
+    output/tables/sq3/fl_az_il/02_fiar_percentile_comparison.csv
+    output/tables/sq3/fl_az_il/02_fiar_risk_correlation.csv
+    output/tables/sq3/fl_az_il/03_indicator_comparison.csv
+    output/tables/sq3/fl_az_il/03_fiar_indicator_association.csv
+    output/logs/sq3_fl_az_il_summary.txt
     output/sq3/fl_az_il/sq3_fl_az_il_detailed.log
 
 Run order: 07 → 08_NRI (writes the flood index) → 09 (writes fiar_tract) →
@@ -329,6 +334,12 @@ STATE_FLOOD_PROFILE_FILENAME = f"sq3_{_PAIR_SLUG}_flood_risk_profile.csv"   # se
 FIAR_H4_STATE_RANK_FILENAME = "fiar_h4_state_rank_summary.csv"
 FIAR_H4_FLAZ_TEST_FILENAME = f"fiar_h4_{_PAIR_SLUG_US}_rank_test.csv"
 FIAR_H4_CORR_FILENAME = "fiar_h4_state_rank_eal_corr.csv"
+# Per-state median-rank LEVELS with bootstrap CIs (2026-08-03). The rank_test
+# table above carries the case-minus-comparison GAP; this carries each state's own
+# position. It exists because 13_figures.py was computing these CIs itself — an
+# inferential quantity produced inside a figure script, in no table and under no
+# baseline (legitimacy-audit finding A7).
+FIAR_H4_RANK_LEVELS_CI_FILENAME = "fiar_h4_state_rank_levels_ci.csv"
 # Dynamic coverage-erosion indicator contrast (section 3.2). The harmonised panel is
 # written by 10_SQ2_indicators.py; the contrast re-slices it by geography.
 DYN_PANEL_FILENAME = "dyn_panel_tract.parquet"
@@ -1234,6 +1245,87 @@ def test_state_rank_eal_correlation(
     return pd.DataFrame(rows)
 
 
+def compute_state_rank_levels_ci(
+    df_fiar_by_year: dict[int, pd.DataFrame],
+    years: list[int],
+    states: list[str],
+    n_boot: int = 5_000,
+    seed: int = RANDOM_SEED,
+) -> pd.DataFrame:
+    """
+    Per-state median national FIAR percentile with a bootstrap 95% CI, one row per
+    (year, state). LEVELS, not gaps: test_fl_az_rank_gap above bootstraps the
+    case-minus-comparison DIFFERENCE, which is the hypothesis test; this
+    bootstraps each state's own median rank, which is what a reader needs to see
+    the three states' positions with their uncertainty.
+
+    WHY THIS LIVES HERE. It used to run inside 13_figures.py — a figure script
+    resampling 5,000 times to produce an inferential quantity that existed in no
+    table, could not be checked by any baseline, and would silently change if the
+    figure code were edited. The 2026-08-03 legitimacy audit reported it (finding
+    A7); this is the fix. The figure now reads the CSV.
+
+    THE DESIGN IS THE FIGURE'S DESIGN, DELIBERATELY UNCHANGED, so the artefact
+    reproduces the numbers the figure has been drawing:
+      * ranks come from policy_weighted_rank over the year's whole tract frame,
+        then are masked to the state and to finite values;
+      * the RNG is np.random.default_rng(seed) RESET AT THE START OF EACH YEAR;
+      * the draw order is replicate-major, state-minor — for b in range(n_boot):
+        for st in states — so each state's stream depends on how many states come
+        before it, exactly as the figure's loop did;
+      * the point estimate is the plain (equal-tract) median of the state's ranks,
+        matching median_rank in the gap test.
+    Changing any of those would be a different estimator, not a tidier one.
+
+    The universe filter (US_STATES_AND_DC) is applied for consistency with
+    compute_state_rank_summary and test_fl_az_rank_gap. It is a no-op on the
+    current tract files, which carry no territories — Step D of 07 drops them for
+    want of ACS income — but it is what makes "the same national distribution" a
+    property of the code rather than of today's data.
+    """
+    rows: list[dict] = []
+    for year in years:
+        df = df_fiar_by_year[year]
+        df = df[df["propertyState"].isin(US_STATES_AND_DC)]
+        ranks = policy_weighted_rank(
+            df["FIAR_median"].to_numpy(dtype=float),
+            df["n_policies"].to_numpy(dtype=float),
+        )
+        by_state = {
+            st: ranks[(df["propertyState"] == st).to_numpy() & np.isfinite(ranks)]
+            for st in states
+        }
+        for st, r in by_state.items():
+            if r.size == 0:
+                raise ValueError(
+                    f"[{year}] no valid FIAR-ranked tracts for {st} — cannot "
+                    f"bootstrap its median national rank. Check the FIAR tract "
+                    f"file and the CASE_STATE / PARTNER_STATES config.")
+
+        rng = np.random.default_rng(seed)
+        boot = {st: np.empty(n_boot) for st in states}
+        for b in range(n_boot):
+            for st in states:
+                r = by_state[st]
+                boot[st][b] = np.median(rng.choice(r, size=len(r), replace=True))
+
+        for st in states:
+            lo, hi = np.percentile(boot[st], [2.5, 97.5])
+            rows.append({
+                "year":        year,
+                "state":       st,
+                "median_rank": float(np.median(by_state[st])),
+                "ci_lo":       float(lo),
+                "ci_hi":       float(hi),
+                "n_tracts":    int(by_state[st].size),
+                "n_boot":      int(n_boot),
+                "seed":        int(seed),
+            })
+            log.debug("[%s] %s median national rank %.2f [%.2f, %.2f] (n=%d)",
+                      year, st, rows[-1]["median_rank"], lo, hi, rows[-1]["n_tracts"])
+    return pd.DataFrame(rows)
+
+
 def compute_fiar_results(
     df_fiar_by_year: dict[int, pd.DataFrame],
     years: list[int],
@@ -1247,11 +1339,17 @@ def compute_fiar_results(
     levels       = compute_state_fiar_levels(df_fiar_by_year, years, COMPARED_STATES)
     rank_summary = compute_state_rank_summary(df_fiar_by_year, years, df_nri)
     gap          = test_fl_az_rank_gap(df_fiar_by_year, years)
+    # COMPARED_STATES is (case, *partners) in config order — the same list, in the
+    # same order, that the figure iterated. The order matters: it fixes the
+    # bootstrap draw sequence (see compute_state_rank_levels_ci).
+    rank_levels_ci = compute_state_rank_levels_ci(
+        df_fiar_by_year, years, list(COMPARED_STATES))
     corr = pd.concat([
         test_state_rank_eal_correlation(rank_summary, years, eal_col="FLOOD_EALT"),
         test_state_rank_eal_correlation(rank_summary, years, eal_col="FLOOD_EALT_per_tract"),
     ], ignore_index=True)
-    return {"levels": levels, "rank_summary": rank_summary, "gap": gap, "corr": corr}
+    return {"levels": levels, "rank_summary": rank_summary, "gap": gap,
+            "rank_levels_ci": rank_levels_ci, "corr": corr}
 
 
 def print_fiar_section(results: dict[str, pd.DataFrame]) -> None:
@@ -1898,6 +1996,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                  _save_csv(fiar["rank_summary"], res_dir, FIAR_H4_STATE_RANK_FILENAME))
     manifest.add("FIAR rank-gap test (canonical)",
                  _save_csv(fiar["gap"], res_dir, FIAR_H4_FLAZ_TEST_FILENAME))
+    manifest.add("FIAR state rank levels + bootstrap CI (canonical)",
+                 _save_csv(fiar["rank_levels_ci"], res_dir,
+                           FIAR_H4_RANK_LEVELS_CI_FILENAME))
     manifest.add("FIAR rank-EAL correlation (canonical)",
                  _save_csv(fiar["corr"], res_dir, FIAR_H4_CORR_FILENAME))
 
@@ -1905,10 +2006,20 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     if not indicators["dyn"].empty:
         manifest.add("dynamic-indicator contrast (canonical)",
                      _save_csv(indicators["dyn"], res_dir, DYN_FLAZ_FILENAME))
+    # The two dose-response tables are WRITTEN BY 09c, which moved them to
+    # output/tables/sq1/response/ under the D-RULE (2026-08-02). These two lines
+    # went on recording them at data/processed/, so this stage's provenance
+    # manifest has been naming two paths that hold no file since that move — the
+    # same class of drift the 2026-08-03 legitimacy audit found in 13_figures'
+    # header. Corrected to where 09c actually puts them; nothing about what is
+    # computed or written changes.
+    # _SQ1 IS 09c (see the _load_sibling call in the imports), so its own
+    # directory constant is what decides this — not a path repeated here.
+    _resp_dir = os.path.join(base_dir, _SQ1.RESPONSE_RESULTS_SUBDIR)
     manifest.add("dose-response gradient (canonical)",
-                 os.path.join(proc_dir, _FLAZ_DOSE_REDIRECTS["GRADIENT_FILENAME"]))
+                 os.path.join(_resp_dir, _FLAZ_DOSE_REDIRECTS["GRADIENT_FILENAME"]))
     manifest.add("dose-response association (canonical)",
-                 os.path.join(proc_dir, _FLAZ_DOSE_REDIRECTS["ASSOCIATION_FILENAME"]))
+                 os.path.join(_resp_dir, _FLAZ_DOSE_REDIRECTS["ASSOCIATION_FILENAME"]))
 
     # Organised SQ3 reporting layer.
     _write_sq3_result_dir(sq3_dir, proc_dir, flood, fiar, indicators, manifest)

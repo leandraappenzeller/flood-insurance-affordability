@@ -1,10 +1,10 @@
 {
   "analysis": "SQ3 state comparison \u2014 flood risk, FIAR, indicators, threshold",
   "script": "11_SQ3_statecomparison.py",
-  "executed_utc": "2026-07-30T08:19:47+00:00",
-  "runtime_seconds": 84.78,
+  "executed_utc": "2026-08-03T12:25:02+00:00",
+  "runtime_seconds": 63.742,
   "environment": {
-    "python_version": "3.12.13",
+    "python_version": "3.14.6",
     "platform": "Windows-11-10.0.26200-SP0",
     "packages": {
       "numpy": "2.5.0",
@@ -16,11 +16,11 @@
     }
   },
   "git": {
-    "commit": "e1c6ea443ea5de5c964f80b6f68996da2d307061",
+    "commit": "0b4bd924a699456dc7f39fe04a2a86b244c3199d",
     "branch": "h3-threshold-leveljump",
     "working_tree_dirty": false,
     "dirty_entries": [],
-    "untracked_artefacts_ignored": 1,
+    "untracked_artefacts_ignored": 0,
     "allow_dirty_flag": false,
     "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
   },
@@ -39,7 +39,7 @@
     },
     {
       "path": "data/processed/nri_flood_index_tract.parquet",
-      "sha256": "0af9334695e57f0a28376c248224fef98afcf366bc331f5c2286bc55e002263c"
+      "sha256": "df8dd93518f9726663df6072f36bc1374bd9efbd36ac28187a334c8328aecac2"
     },
     {
       "path": "data/processed/nri_flood_index_state.parquet",
@@ -52,7 +52,7 @@
         "path": "data/processed/dyn_panel_tract.parquet",
         "sha256": "0d80896d796a3abbad11fdcc1218da70506fd9b02f2bbd3cab26698187eea30f",
         "size_bytes": 4622329,
-        "modified_utc": "2026-07-29T15:26:40+00:00",
+        "modified_utc": "2026-07-31T13:19:51+00:00",
         "status": "read"
       },
       {
@@ -71,16 +71,16 @@
       },
       {
         "path": "data/processed/nri_flood_index_tract.parquet",
-        "sha256": "0af9334695e57f0a28376c248224fef98afcf366bc331f5c2286bc55e002263c",
-        "size_bytes": 4880217,
-        "modified_utc": "2026-07-30T08:17:55+00:00",
+        "sha256": "df8dd93518f9726663df6072f36bc1374bd9efbd36ac28187a334c8328aecac2",
+        "size_bytes": 5054745,
+        "modified_utc": "2026-08-02T14:33:25+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/nri_flood_index_state.parquet",
         "sha256": "997ba2a081cd4e4e365b5ee202fa1a2c660505128b66f52dadb01c9427b9d8a5",
         "size_bytes": 13072,
-        "modified_utc": "2026-07-30T08:17:55+00:00",
+        "modified_utc": "2026-08-02T14:33:25+00:00",
         "status": "read"
       }
     ],
@@ -115,21 +115,21 @@
   "warnings": [],
   "stale_inputs_overridden": [],
   "outputs": [
-    "data/processed/sq3_flazil_flood_risk_profile.csv",
-    "data/processed/fiar_h4_state_rank_summary.csv",
-    "data/processed/fiar_h4_fl_az_il_rank_test.csv",
-    "data/processed/fiar_h4_state_rank_eal_corr.csv",
-    "data/processed/dyn_fl_az_il.csv",
-    "data/processed/fiar_response_gradient_flazil.csv",
-    "data/processed/fiar_response_association_flazil.csv",
-    "output/sq3/fl_az_il/01_flood_risk_profile.csv",
-    "output/sq3/fl_az_il/02_fiar_levels.csv",
-    "output/sq3/fl_az_il/02_fiar_percentile_comparison.csv",
-    "output/sq3/fl_az_il/02_fiar_risk_correlation.csv",
-    "output/sq3/fl_az_il/03_indicator_comparison.csv",
-    "output/sq3/fl_az_il/03_fiar_indicator_association.csv",
-    "output/sq3/fl_az_il/sq3_fl_az_il_summary.txt",
-    "output/sq3/fl_az_il/sq3_fl_az_il_detailed.log"
+    "output/tables/sq3/fl_az_il/sq3_flazil_flood_risk_profile.csv",
+    "output/tables/sq3/fl_az_il/fiar_h4_state_rank_summary.csv",
+    "output/tables/sq3/fl_az_il/fiar_h4_fl_az_il_rank_test.csv",
+    "output/tables/sq3/fl_az_il/fiar_h4_state_rank_levels_ci.csv",
+    "output/tables/sq3/fl_az_il/fiar_h4_state_rank_eal_corr.csv",
+    "output/tables/sq3/fl_az_il/dyn_fl_az_il.csv",
+    "output/tables/sq1/response/fiar_response_gradient_flazil.csv",
+    "output/tables/sq1/response/fiar_response_association_flazil.csv",
+    "output/tables/sq3/fl_az_il/01_flood_risk_profile.csv",
+    "output/tables/sq3/fl_az_il/02_fiar_levels.csv",
+    "output/tables/sq3/fl_az_il/02_fiar_percentile_comparison.csv",
+    "output/tables/sq3/fl_az_il/02_fiar_risk_correlation.csv",
+    "output/tables/sq3/fl_az_il/03_indicator_comparison.csv",
+    "output/logs/sq3_fl_az_il_summary.txt",
+    "output/logs/sq3_fl_az_il_detailed.log"
   ],
   "role": "SQ3 state comparison",
   "declared_inputs": [
@@ -172,5 +172,5 @@
       2024
     ]
   },
-  "manifest_path": "output/sq3/fl_az_il/sq3_statecomparison_manifest.json"
+  "manifest_path": "output/tables/sq3/fl_az_il/sq3_statecomparison_manifest.json"
 }
