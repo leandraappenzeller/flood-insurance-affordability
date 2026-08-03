@@ -1,10 +1,19 @@
 """
-Unit tests for pure helpers in src/10_SQ2_indicators.py that the main suite
+Unit tests for pure helpers of the SQ2 dynamic indicators that the main suite
 (tests/test_dynamic_indicators.py) does NOT already cover: safe division, signed
 relative change, the dii_sign parameter of the indicator formulas, trimmed mean,
 central-tendency dispatch, Holm adjustment, sample masks, and cluster row-indexing.
 Weighted quantiles, build_panel margins, and the indicator values themselves are
 covered there and are deliberately not duplicated here.
+
+The helpers live in TWO modules since 2026-08-02, and the split is the point:
+
+  src/sq2_core.py             the shared SQ2 vocabulary — the indicator formulas
+                              and the resampling / rank machinery that SQ3 and SQ4
+                              also call. Reached by a normal import (`core` below).
+  src/10_SQ2_indicators.py    what is genuinely this stage's own — the trimmed
+                              mean, the central-tendency dispatch and the sample
+                              masks. Still loaded by path (numeric filename).
 
 Run standalone (no pytest required):
     python tests/test_pure_helpers.py
@@ -13,43 +22,49 @@ or, if pytest is installed:
 """
 import importlib.util
 import os
+import sys
 
 import numpy as np
 import pandas as pd
 
-_MOD_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                         "src", "10_SQ2_indicators.py")
+_SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
+sys.path.insert(0, _SRC)
+
+# The SQ2 family core: side-effect-free, so importing it runs nothing.
+import sq2_core as core
+
+_MOD_PATH = os.path.join(_SRC, "10_SQ2_indicators.py")
 _spec = importlib.util.spec_from_file_location("sq2_indicators", _MOD_PATH)
 sq2 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sq2)
 
 
 # --------------------------------------------------------------------------- #
-# _safe_ratio / _signed_rel_change
+# core.safe_ratio / core._signed_rel_change
 # --------------------------------------------------------------------------- #
 def test_safe_ratio_guards_zero_and_negative_denominators():
-    assert sq2._safe_ratio(6.0, 3.0) == 2.0
-    assert np.isnan(sq2._safe_ratio(1.0, 0.0))      # zero denom -> NaN, never fabricated
-    assert np.isnan(sq2._safe_ratio(1.0, -1.0))     # negative denom -> NaN
-    out = sq2._safe_ratio([4.0, 6.0, 1.0], [2.0, 0.0, -3.0])
+    assert core.safe_ratio(6.0, 3.0) == 2.0
+    assert np.isnan(core.safe_ratio(1.0, 0.0))      # zero denom -> NaN, never fabricated
+    assert np.isnan(core.safe_ratio(1.0, -1.0))     # negative denom -> NaN
+    out = core.safe_ratio([4.0, 6.0, 1.0], [2.0, 0.0, -3.0])
     assert np.allclose(out, [2.0, np.nan, np.nan], equal_nan=True)
 
 
 def test_safe_ratio_scalar_in_scalar_out():
-    r = sq2._safe_ratio(4.0, 2.0)
+    r = core.safe_ratio(4.0, 2.0)
     assert np.ndim(r) == 0 and float(r) == 2.0
 
 
 def test_signed_rel_change_sign_and_guard():
     # decline reads positive under sign=-1 (CER/CDI convention)
-    assert np.isclose(sq2._signed_rel_change(100.0, 90.0, sign=-1.0), 0.10)
+    assert np.isclose(core._signed_rel_change(100.0, 90.0, sign=-1.0), 0.10)
     # rise reads positive under sign=+1 (DII convention)
-    assert np.isclose(sq2._signed_rel_change(500.0, 600.0, sign=1.0), 0.20)
-    assert np.isnan(sq2._signed_rel_change(0.0, 5.0))   # base <= 0 -> NaN
+    assert np.isclose(core._signed_rel_change(500.0, 600.0, sign=1.0), 0.20)
+    assert np.isnan(core._signed_rel_change(0.0, 5.0))   # base <= 0 -> NaN
 
 
 # --------------------------------------------------------------------------- #
-# _indicators_from_component_sums — the dii_sign parameter (M4) + NaN guard.
+# core.indicators_from_component_sums — the dii_sign parameter (M4) + NaN guard.
 # (The indicator *values* are pinned in test_dynamic_indicators.py via rollup_geo.)
 # --------------------------------------------------------------------------- #
 _SUMS = {
@@ -65,8 +80,8 @@ _SUMS = {
 
 
 def test_indicators_dii_sign_parameter_flips_only_dii():
-    pos = sq2._indicators_from_component_sums(100.0, 90.0, _SUMS, dii_sign=+1)
-    neg = sq2._indicators_from_component_sums(100.0, 90.0, _SUMS, dii_sign=-1)
+    pos = core.indicators_from_component_sums(100.0, 90.0, _SUMS, dii_sign=+1)
+    neg = core.indicators_from_component_sums(100.0, 90.0, _SUMS, dii_sign=-1)
     for k in ("DII_building", "DII_contents", "DII_combined"):
         assert np.isclose(neg[k], -pos[k])
     for k in ("CER", "CDI", "CTU"):
@@ -75,11 +90,11 @@ def test_indicators_dii_sign_parameter_flips_only_dii():
 
 def test_indicators_zero_contents_denominator_is_nan():
     sums = dict(_SUMS, n_ded_c_y1=0.0, ded_c_sum_y1=0.0)
-    assert np.isnan(sq2._indicators_from_component_sums(100.0, 90.0, sums)["DII_contents"])
+    assert np.isnan(core.indicators_from_component_sums(100.0, 90.0, sums)["DII_contents"])
 
 
 # --------------------------------------------------------------------------- #
-# _trimmed_mean / _summ_stat
+# sq2._trimmed_mean / sq2._summ_stat
 # --------------------------------------------------------------------------- #
 def test_trimmed_mean_ignores_tails():
     assert np.isclose(sq2._trimmed_mean(np.arange(1, 11, dtype=float), 0.10), 5.5)
@@ -100,19 +115,19 @@ def test_summ_stat_variants_and_errors():
 
 
 # --------------------------------------------------------------------------- #
-# _holm_pvalues
+# core.holm_pvalues
 # --------------------------------------------------------------------------- #
 def test_holm_monotone_capped_and_nan_passthrough():
-    adj = sq2._holm_pvalues({"a": 0.01, "b": 0.04, "c": 0.03, "d": float("nan")})
+    adj = core.holm_pvalues({"a": 0.01, "b": 0.04, "c": 0.03, "d": float("nan")})
     assert np.isclose(adj["a"], 0.03)   # 3 * 0.01
     assert np.isclose(adj["c"], 0.06)   # max(0.03, 2*0.03)
     assert np.isclose(adj["b"], 0.06)   # max(0.06, 1*0.04) -> stays 0.06 (monotone)
     assert np.isnan(adj["d"])           # non-finite excluded from the family
-    assert sq2._holm_pvalues({"x": 0.9, "y": 0.9})["x"] <= 1.0   # capped at 1.0
+    assert core.holm_pvalues({"x": 0.9, "y": 0.9})["x"] <= 1.0   # capped at 1.0
 
 
 # --------------------------------------------------------------------------- #
-# sample_mask / _rows_by_group
+# sq2.sample_mask / core.rows_by_group
 # --------------------------------------------------------------------------- #
 def test_sample_mask_rules_nest():
     panel = pd.DataFrame({"n_policies_y0": [10, 10, 3, 0],
@@ -133,7 +148,7 @@ def test_sample_mask_rules_nest():
 
 def test_rows_by_group_matches_np_where():
     keys = np.array(["a", "b", "a", "c", "b"])
-    uniq, mapping = sq2._rows_by_group(keys)
+    uniq, mapping = core.rows_by_group(keys)
     assert list(uniq) == ["a", "b", "c"]
     for k in uniq:
         assert mapping[k].tolist() == np.where(keys == k)[0].tolist()

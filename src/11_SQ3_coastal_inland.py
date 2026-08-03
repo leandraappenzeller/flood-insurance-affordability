@@ -153,14 +153,25 @@ _coastal_state_fips_from_nri  = _SQ3._coastal_state_fips_from_nri
 load_fiar_by_year         = _SQ3.load_fiar_by_year
 _load_dyn_panel           = _SQ3._load_dyn_panel
 
-# SQ2 dynamic-indicator primitives (bound in 11_SQ3_statecomparison.py off 10_SQ2_indicators.py).
+# SQ2 dynamic-indicator primitives. Until 2026-08-02 these were re-aliased a SECOND
+# time off 11_SQ3_statecomparison.py, which had itself aliased them off private
+# symbols of 10_SQ2_indicators.py — so a change to an SQ2 internal reached this file
+# through two hops of indirection, and the two 11er files disagreed about which of
+# them owned the binding. They are now public in sq2_core and imported directly; the
+# _ind_* spelling is kept at the call sites below to mark the machinery as shared
+# with the national run.
+import sq2_core
+_ind_rollup_cache       = sq2_core.rollup_cache
+_ind_cluster_boot_ci    = sq2_core.cluster_bootstrap_ci
+_ind_holm_pvalues       = sq2_core.holm_pvalues
+_ind_mwu_normal_approx  = sq2_core.mwu_normal_approx   # NaN-filtering variant the dynamic tests need
+_ind_print_comparison   = sq2_core.print_comparison
+_IND_INDICATORS         = sq2_core.INDICATORS
+
+# The 10_SQ2_indicators MODULE is still needed, for the two public run-configuration
+# constants N_BOOT_GRID and RANDOM_SEED (PART 2C bootstraps at the same replicate
+# count and seed as the national run). Reached through _SQ3, which already loaded it.
 _IND                    = _SQ3._IND
-_ind_rollup_cache       = _SQ3._ind_rollup_cache
-_ind_cluster_boot_ci    = _SQ3._ind_cluster_boot_ci
-_ind_holm_pvalues       = _SQ3._ind_holm_pvalues
-_ind_mwu_normal_approx  = _SQ3._ind_mwu_normal_approx   # NaN-filtering variant the dynamic tests need
-_ind_print_comparison   = _SQ3._ind_print_comparison
-_IND_INDICATORS         = _SQ3._IND_INDICATORS
 
 # =============================================================
 # CONSTANTS (coastal/inland outputs)

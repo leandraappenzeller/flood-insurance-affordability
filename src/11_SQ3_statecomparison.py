@@ -166,16 +166,32 @@ policy_weighted_quantiles = core_stats.weighted_quantiles
 # indicators (section 3.2) is a comparison, so it lives here in SQ3 (SQ2 is national-only);
 # the coastal-vs-inland contrast is in 11_SQ3_coastal_inland.py. We reuse SQ2's own rollup /
 # bootstrap primitives so the numbers match the national machinery exactly (same pattern as
-# policy_weighted_quantiles above). 11b imports these same bindings from this module.
+# policy_weighted_quantiles above).
+#
+# Until 2026-08-02 those primitives were PRIVATE symbols of 10_SQ2_indicators.py and
+# this block aliased eight of them to _ind_* names — an SQ3 stage reaching into an SQ2
+# stage's internals, which meant the underscore said "safe to change" while four files
+# depended on it, and a state contrast could not compute a clustered CI without first
+# executing the entire SQ2 national module. They are now public in sq2_core, the SQ2
+# family core, and reached by a plain import. The _ind_* names are kept as the LOCAL
+# spelling because they mark, at every call site in this file, that the machinery is
+# shared with the national run rather than defined here. 11b imports these same
+# bindings from this module.
+import sq2_core
+_ind_rollup_cache        = sq2_core.rollup_cache
+_ind_state_county_boot   = sq2_core.state_county_bootstrap
+_ind_cluster_boot_ci     = sq2_core.cluster_bootstrap_ci
+_ind_holm_pvalues        = sq2_core.holm_pvalues
+_ind_mwu_normal_approx   = sq2_core.mwu_normal_approx   # NaN-filtering variant the dynamic tests need
+_ind_print_comparison    = sq2_core.print_comparison
+_IND_INDICATORS          = sq2_core.INDICATORS
+_IND_INDICATOR_META      = sq2_core.INDICATOR_META   # (code -> (name, one-line meaning)); + = adverse / erosion
+
+# 10_SQ2_indicators is STILL loaded, for two public run-configuration constants —
+# N_BOOT_GRID and RANDOM_SEED — so the FL/AZ contrast bootstraps with the same
+# replicate count and seed as the national run it is compared against. Those are
+# stage knobs, not shared vocabulary, so they stayed with the stage.
 _IND = _load_sibling("10_SQ2_indicators.py", "_sq2_indicators")
-_ind_rollup_cache        = _IND._rollup_cache
-_ind_state_county_boot   = _IND._state_county_bootstrap
-_ind_cluster_boot_ci     = _IND._cluster_bootstrap_ci
-_ind_holm_pvalues        = _IND._holm_pvalues
-_ind_mwu_normal_approx   = _IND._mwu_normal_approx   # NaN-filtering variant the dynamic tests need
-_ind_print_comparison    = _IND._print_comparison
-_IND_INDICATORS          = _IND._INDICATORS
-_IND_INDICATOR_META      = _IND.INDICATOR_META       # (code -> (name, one-line meaning)); + = adverse / erosion
 
 # =============================================================
 # CONSTANTS

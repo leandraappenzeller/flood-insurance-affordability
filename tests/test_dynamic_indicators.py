@@ -672,7 +672,7 @@ class TestIncomeGroupTests:
     def test_all_six_indicators_have_three_group_rows(self) -> None:
         panel, group, mask, info = self._panel_group_mask()
         res = dyn.income_group_tests(panel, mask, mask, group, info, n_boot=50, seed=0)
-        for ind in dyn._INDICATORS:
+        for ind in dyn.INDICATORS:
             grp_rows = res[(res["indicator"] == ind) & res["group"].isin(dyn.INCOME_GROUPS)]
             assert set(grp_rows["group"]) == set(dyn.INCOME_GROUPS)
 
@@ -980,7 +980,7 @@ class TestW4BaselineNormalisedRates:
         def gap(rl: np.ndarray, rh: np.ndarray) -> float:
             return share(rl) - share(rh)
 
-        uniq, county_to_rows = dyn._rows_by_group(panel["county_fips"].to_numpy())
+        uniq, county_to_rows = dyn.rows_by_group(panel["county_fips"].to_numpy())
         rng = np.random.default_rng(11)
         n_boot = 40
         expected = np.empty(n_boot)
