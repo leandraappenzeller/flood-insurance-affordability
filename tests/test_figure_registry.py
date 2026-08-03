@@ -16,8 +16,12 @@ could, and one test each:
      at run time, but only for the branches that actually execute, and large
      parts of this script are inside `try:`/`except` blocks that skip silently
      when geometry or an upstream table is missing;
-  3. a group nobody has agreed to — a typo like "appendix/sq2" would create a
-     tenth folder that no chapter reads.
+  3. a group nobody has agreed to — a typo like "appendix/sq5" would create an
+     eleventh folder that no chapter reads. (The allowed set is not fixed
+     forever: appendix/sq2 was added on 2026-08-03 when four SQ2 figures moved
+     out of the chapter. What the test holds is that adding a group is a
+     deliberate edit to FIGURE_GROUPS_ALLOWED, not a side effect of a typo in a
+     figure's registry line.)
 
 WHY THIS IS A STATIC SCAN
 -------------------------
@@ -177,7 +181,7 @@ def test_every_fig_path_call_has_a_registry_entry() -> None:
 
 
 def test_registry_values_are_allowed_groups() -> None:
-    """Only the nine agreed folders. A typo would create a tenth nobody reads."""
+    """Only the agreed folders. A typo would create one nobody reads."""
     bad = {k: v for k, v in FIGURE_GROUPS.items() if v not in ALLOWED}
     assert not bad, (
         "Registry entries with an unknown group:\n"

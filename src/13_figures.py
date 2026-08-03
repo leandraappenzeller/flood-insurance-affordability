@@ -177,11 +177,12 @@ Output is grouped by THESIS CHAPTER, not written flat:
 
     output/figures/methods_data/                    2 figures
                    sq1/                            11
-                   sq2/                            15
+                   sq2/                            11
                    sq3/                             9
                    sq4/                             8
                    appendix/methods_data/           8
                    appendix/sq1/                     6
+                   appendix/sq2/                     4
                    appendix/sq3/                     2
                    appendix/regression_diagnostics/  9
                                                    -- 70 names, 70 files
@@ -235,6 +236,8 @@ every figure — which is what core_io.load_sibling's contract had always assume
 #              tercile bars & levels/spec curve/concordance
 #       sq2t_* Hansen LR profile/CER regime fit/spec-artefact/margin
 #              consistency/household burden share
+#       The headline forest, the CER spec curve, the spec-artefact battery and
+#       the margin-consistency check route to appendix/sq2.
 #   GROUP 4/5 — SQ3: geography
 #       FL vs AZ vs IL national distribution; risk-vs-burden; NRI flood-risk
 #       county + state maps; the NFIP premium choropleths
@@ -392,7 +395,7 @@ def year_color(year: int) -> str:
 # four .pdf twins be dropped without touching a single registry line.
 FIGURE_GROUPS_ALLOWED: tuple[str, ...] = (
     "methods_data", "sq1", "sq2", "sq3", "sq4",
-    "appendix/methods_data", "appendix/sq1", "appendix/sq3",
+    "appendix/methods_data", "appendix/sq1", "appendix/sq2", "appendix/sq3",
     "appendix/regression_diagnostics",
 )
 
@@ -436,21 +439,28 @@ FIGURE_GROUPS: dict[str, str] = {
     "nfip_premium_map_fl":                          "appendix/sq1",
 
     # ---------------- SQ2 — dynamic erosion indicators + H3 threshold -------
-    "sq2I_fig1_headline_indicators_forest":         "sq2",
     "sq2I_fig2_extensive_intensive_waterfall":      "sq2",
     "sq2I_fig3_indicator_ridgeline":                "sq2",
     "sq2I_fig4_cer_choropleth_county":              "sq2",
     "sq2I_fig4b_policy_net_change_tract_map":       "sq2",
     "sq2I_fig5_indicators_by_income_tercile":       "sq2",
     "sq2I_dyn_income_levels_by_tercile":            "sq2",
-    "sq2I_fig6_spec_curve_CER":                     "sq2",
     "sq2I_fig7_lowincome_cdi_top10_states_map":     "sq2",
     "sq2I_fig8_bldg_contents_concordance_matrix":   "sq2",
     "sq2t_fig1_hansen_lr_profile":                  "sq2",
     "sq2t_fig2_cer_regime_level_shift":             "sq2",
-    "sq2t_fig3_h3_sign_specification_artifact":     "sq2",
-    "sq2t_fig4_margin_consistency_at_cer_break":    "sq2",
     "sq2t_fig5_household_burden_share_distribution": "sq2",
+
+    # SQ2 appendix (new group, 2026-08-03). Four figures that belong beside the
+    # chapter rather than in it: the headline forest is a table the chapter states
+    # in prose, and the other three are disclosure — the 480-cell specification
+    # curve, the sign-is-a-specification-artefact battery, and the three-margin
+    # consistency check. Each answers "does the chapter's claim survive?", which
+    # is an appendix question, not a chapter one.
+    "sq2I_fig1_headline_indicators_forest":         "appendix/sq2",
+    "sq2I_fig6_spec_curve_CER":                     "appendix/sq2",
+    "sq2t_fig3_h3_sign_specification_artifact":     "appendix/sq2",
+    "sq2t_fig4_margin_consistency_at_cer_break":    "appendix/sq2",
 
     # ---------------- SQ3 — geography: state and coastal/inland contrasts ---
     "sq3_fl_az_il_national_distribution":           "sq3",
@@ -3161,9 +3171,27 @@ def main() -> None:
         _run += _val2
         _cum.append(_run)
 
-        # signed value label ("\$" so matplotlib does not read it as mathtext)
-        _sign = "+" if _val2 >= 0 else "−"
-        _txt2 = f"{_sign}\\${abs(_val2):.1f} bn"
+        # signed value label ("\$" so matplotlib does not read it as mathtext).
+        #
+        # DISPLAYED SIGNS ARE FLIPPED (2026-08-03, author's wish). The artefact's
+        # convention is "+ = coverage FELL", so extensive read +8.4 and the net
+        # read +6.0 — a plus sign on a decline. On the axis label "Change in
+        # aggregate NFIP coverage", a reader takes + to mean coverage went UP, and
+        # this figure was asking them to hold the opposite. The labels now carry
+        # the sign of the CHANGE IN COVERAGE: -8.4 (extensive destroyed coverage),
+        # +2.4 (intensive added some back), -6.0 net.
+        #
+        # DISPLAY ONLY. Nothing about the artefact, the bar geometry, the bridge
+        # or the share annotations changes — the flip is a global multiplication by
+        # -1 of the three printed numbers, which preserves additivity exactly, and
+        # the assert above already fixed extensive + intensive = total against the
+        # source. (-8.4) + (+2.4) = (-6.0) reads true; had it not, the brief's
+        # instruction was to stop rather than draw arithmetic that reads false.
+        # The shares are ratios of same-signed quantities and are sign-invariant,
+        # so they are left exactly as the artefact reports them.
+        _disp2 = -_val2
+        _sign = "+" if _disp2 >= 0 else "−"
+        _txt2 = f"{_sign}\\${abs(_disp2):.1f} bn"
         if _height >= 0.12 * _ylim_top:   # tall enough -> value inside (white)
             ax_wf2.text(_i, _bottom + _height / 2, _txt2, ha="center", va="center",
                         fontsize=11.5, color="white", fontweight="bold", zorder=5)
@@ -3178,10 +3206,18 @@ def main() -> None:
     # net total bar
     _i_net = len(_components)
     ax_wf2.bar(_i_net, _tot, width=_W, color=_C_NET, alpha=0.9, zorder=3)
-    ax_wf2.text(_i_net, _tot + 0.6, f"+\\${_tot:.1f} bn", ha="center", va="bottom",
+    ax_wf2.text(_i_net, _tot + 0.6, f"−\\${_tot:.1f} bn", ha="center", va="bottom",
                 fontsize=11.5, color=_C_NET, fontweight="bold", zorder=5)
     ax_wf2.text(_i_net, _tot / 2, "net\ndecline", ha="center", va="center",
                 fontsize=9, color="white", fontweight="bold", zorder=5)
+
+    # The displayed arithmetic, checked as displayed. The assert near the read
+    # fixed the artefact's own additivity; this one fixes what the three LABELS
+    # say, after the sign flip, so the flip cannot quietly break the bridge the
+    # reader is being asked to follow.
+    _assert_drawn("sq2I_fig2_extensive_intensive_waterfall",
+                  "displayed extensive + displayed intensive (bn)",
+                  round(-_ext, 1) + round(-_int, 1), round(-_tot, 1), tol=0.05)
 
     # connector lines: end level of bar i -> start level of bar i+1
     _levels = [_cum[0], _cum[1]]  # after extensive, after intensive(==net)
@@ -3201,10 +3237,12 @@ def main() -> None:
     ax_wf2.tick_params(labelsize=9)
     ax_wf2.spines[["top", "right"]].set_visible(False)
 
+    # The headline dollar figure stays READ from the artefact rather than typed —
+    # the title says "6.0 bn" because _tot says 6.0, and the assert above is what
+    # makes that a fact rather than a coincidence.
     ax_wf2.set_title(
-        f"Extensive–intensive decomposition of the \\${_tot:.1f} bn national coverage decline\n"
-    f"Fewer policies destroyed \\${_ext:.1f} bn of coverage; thicker surviving policies "
-    f"added back \\${abs(_int):.1f} bn  ·  baseline sample, {_n_dec:,} tracts",
+        f"Extensive–intensive decomposition of the \\${_tot:.1f} bn "
+        f"national coverage decline",
         fontsize=STYLE_TITLE, pad=10,
     )
 
@@ -3296,8 +3334,7 @@ def main() -> None:
     ax3.spines[["top", "right", "left"]].set_visible(False)
 
     ax3.set_title(
-        "Cross-tract distribution of the six erosion indicators\n"
-    f"one density per indicator  ·  common axis clipped to ±40%  ·  {len(_d3):,} tracts",
+        "Cross-tract distribution of the six erosion indicators",
         fontsize=STYLE_TITLE, pad=8)
 
     _leg3 = [mpatches.Patch(color=_C_ERODE, alpha=0.60, label="eroding  (value > 0)"),
@@ -3414,9 +3451,7 @@ def main() -> None:
         _cb4.ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v*100:+.0f}%"))
 
         ax4.set_title(
-            "Geographic distribution of county-level Coverage Erosion Rate (CER)\n"
-        f"{_n_shaded4:,} contiguous-US counties  ·  diverging scale centred at 0, "
-        f"clipped to ±{_LIM4*100:.0f}%  ·  national CER = {_nat_cer*100:+.1f}%",
+            "Geographic distribution of county-level Coverage Erosion Rate (CER)",
             fontsize=STYLE_TITLE, pad=10)
         ax4.text(0.5, -0.02,
                  "Grey = no NFIP single-family sample in county.  "
@@ -3527,7 +3562,11 @@ def main() -> None:
         ax_pc.set_xlim(*_CONUS_LON); ax_pc.set_ylim(*_CONUS_LAT)
         ax_pc.set_aspect(1.0 / np.cos(np.deg2rad(np.mean(_CONUS_LAT))))   # ~conic aspect for CONUS
         ax_pc.axis("off")
-        ax_pc.set_title("Net change in NFIP single-family policies by census tract, 2023 → 2024 — CONUS",
+        # "CONUS" is dropped from the title: the window is what it is, the
+        # exclusion is a mapping constraint rather than a finding, and a title
+        # should name the quantity.
+        ax_pc.set_title(f"Net policy count change by census tract "
+                        f"({min(YEARS)}→{max(YEARS)})",
                         fontsize=STYLE_TITLE, pad=12)
         _cb_pc = fig_pc.colorbar(_pc_pc, ax=ax_pc, fraction=0.026, pad=0.01,
                                  extend="both" if _finite_chg.size and
@@ -3569,16 +3608,20 @@ def main() -> None:
 
     _IND5 = [("CER", "CER"), ("CDI", "CDI"), ("DII_building", "DII (bldg)"),
              ("DII_contents", "DII (cont)"), ("DII_combined", "DII (comb)"), ("CTU", "CTU")]
-    # AUDIT FINDING, 2026-08-03 (legitimacy audit, Task 0.2) — RESULT LITERALS in
-    # the legend. The $75k and $106k band edges are the canonical income-tercile
-    # CUT POINTS, which the artefact carries per group in its income_lo/income_hi
-    # columns (dyn_indicators_by_income_group already reads them from there).
-    # Typed here, they would keep reading "$75-106k" after a tercile recut.
-    # Reported here, fixed in the sq2 content pass (step 2.4), where this figure's
-    # tercile labels and colours are rewritten.
-    _GROUPS5 = [("low",    "Low income  (≤ $75k)", "#08519c"),
-                ("medium", "Medium  ($75–106k)",   "#6baed6"),
-                ("high",   "High  (> $106k)",      "#bdd7e7")]
+    # AUDIT FIX (step 2.0 finding, applied here). The $75k / $106k band edges used
+    # to be typed into these legend labels. They are the canonical income-tercile
+    # CUT POINTS and the artefact carries them per group in income_lo/income_hi, so
+    # the typed version would have kept reading "$75-106k" through a tercile recut.
+    # They are read from the artefact now, and the palette is the repo-wide
+    # TERCILE_COLORS rather than the three blues this figure used to pick alone —
+    # the shade ramp said "more/less" where the variable is a category.
+    _CUT_LO5 = float(_ig.loc[_ig["group"] == "medium", "income_lo"].iloc[0])
+    _CUT_HI5 = float(_ig.loc[_ig["group"] == "high",   "income_lo"].iloc[0])
+    _GROUPS5 = [
+        ("low",    f"Low income  (≤ ${_CUT_LO5/1000:,.0f}k)",                   TERCILE_COLORS["low"]),
+        ("medium", f"Medium  (${_CUT_LO5/1000:,.0f}–{_CUT_HI5/1000:,.0f}k)",    TERCILE_COLORS["medium"]),
+        ("high",   f"High  (> ${_CUT_HI5/1000:,.0f}k)",                         TERCILE_COLORS["high"]),
+    ]
 
     def _stars5(p):
         if not np.isfinite(p):
@@ -3642,9 +3685,7 @@ def main() -> None:
                loc="upper right", frameon=True, framealpha=0.9)
 
     ax5.set_title(
-        "Coverage-erosion indicators across county income terciles\n"
-    "Low-income tracts erode most on the deductible & take-up margins; CDI inverts "
-    "(survivors' coverage grew) — *** = low-vs-high Holm p<0.001",
+        "Coverage erosion indicators across county income terciles",
         fontsize=STYLE_TITLE, pad=10)
 
     fig5.tight_layout()
@@ -3721,6 +3762,13 @@ def main() -> None:
             ax.set_title(title, fontsize=STYLE_PANEL)
             ax.set_xticks(_x)
             ax.set_xticklabels([g.capitalize() for g in _LVL_GROUPS])
+            # The tercile words carry the tercile colours. The BARS here encode the
+            # two years, not the tercile, so without this the grouping the figure
+            # is organised by is the one thing on it with no visual identity — and
+            # the reader has to re-establish "left = low" in each of six panels.
+            for _tick, _g in zip(ax.get_xticklabels(), _LVL_GROUPS):
+                _tick.set_color(TERCILE_COLORS[_g])
+                _tick.set_fontweight("bold")
             ax.set_ylabel(unit)
             ax.margins(y=0.20)
             ax.grid(axis="y", alpha=0.25)
@@ -3729,9 +3777,7 @@ def main() -> None:
         fig.legend(handles, labels, title="Analysis year", loc="upper right",
                    bbox_to_anchor=(0.995, 0.995), frameon=True)
         fig.suptitle(
-            "Cumulated coverage & deductible levels by income tercile, "
-        f"{_Y0} vs {_Y1}\n"
-        "(group-wide sums over the CER/baseline tract sample; % = Y0->Y1 change)",
+            f"Cumulated coverage & deductible levels by income tercile, {_Y0} vs {_Y1}",
             y=1.0,
         )
         fig.tight_layout(rect=[0, 0.02, 1, 0.97])
@@ -3894,9 +3940,17 @@ def main() -> None:
     # states are drawn light grey; the ten are shaded on a sequential green scale
     # (darker green = faster growth = more negative CDI) and labelled with the state
     # code and its CDI. Geometry (state polygons + Albers conic) matches Figure 4.
-    # Values are the pooled low-income (bottom county income-tercile) CDI ranking
-    # produced by 08_CER_CDI_DII_Indicators.py; hard-coded here as the reported
-    # top-10 table so the figure is reproducible without re-running the ranking.
+    # Values are the pooled low-income (bottom county income-tercile) CDI ranking,
+    # READ from dyn_lowinc_cdi_states_national.csv.
+    #
+    # They were hard-coded until 2026-08-03, ten typed rows justified as making the
+    # figure "reproducible without re-running the ranking". The step-2.0 legitimacy
+    # audit found that this had done the opposite: the typed table said NM/ND/OH/
+    # WI/MI/NE/IN/VT/KS/MO with NM at -0.0646, while the artefact ranks NM/VT/OH/
+    # WI/MI/IN/NE/AK/KY/ME with NM at -0.1009. Three of the ten STATES and every
+    # value had moved, and the map had gone on painting the superseded ranking
+    # because nothing connected it to the ranking any more. Reproducibility is
+    # reading the artefact, not copying it.
     try:
         import json as _json7, ssl as _ssl7, urllib.request as _urlreq7
         from matplotlib.collections import PatchCollection as _PatchCollection7
@@ -3928,39 +3982,29 @@ def main() -> None:
                 return [poly[0] for poly in _cs]
             return []
 
-        # AUDIT FINDING, 2026-08-03 (legitimacy audit, Task 0.2) — STALE RESULT
-        # LITERALS. The ten rows below are typed results, and they no longer match
-        # the artefact the ranking is written to: data/processed/
-        # dyn_lowinc_cdi_states_national.csv now ranks NM/VT/OH/WI/MI/IN/NE/AK/KY/ME
-        # with NM at -0.1009, while this table says NM/ND/OH/WI/MI/NE/IN/VT/KS/MO
-        # with NM at -0.0646. Three of the ten STATES differ and every value does,
-        # so this map has been painting a superseded ranking. The header's claim
-        # that hard-coding makes the figure "reproducible without re-running the
-        # ranking" is exactly backwards: it made the figure unable to notice that
-        # the ranking had moved.
-        # Reported here, fixed in the sq2 content pass (step 2.4), which is where
-        # this figure's title — currently quoting the stale -0.065 as its range —
-        # is rewritten anyway.
-        #
-        # (state code, full name, pooled low-income CDI, P_y0, n_tracts) — top 10,
-        # most negative CDI = fastest low-income coverage GROWTH, pooled.
-        _TOP10_CDI = [
-            ("NM", "New Mexico",   -0.0646,  9152.9454, 143),
-            ("ND", "North Dakota", -0.0397,  2717.7474,  44),
-            ("OH", "Ohio",         -0.0373, 14143.0614, 387),
-            ("WI", "Wisconsin",    -0.0368,  3932.9187, 115),
-            ("MI", "Michigan",     -0.0318, 11695.2410, 222),
-            ("NE", "Nebraska",     -0.0315,  3675.9930,  72),
-            ("IN", "Indiana",      -0.0265, 11471.6196, 319),
-            ("VT", "Vermont",      -0.0252,  1120.5158,  49),
-            ("KS", "Kansas",       -0.0249,  4283.5299, 132),
-            ("MO", "Missouri",     -0.0246,  9138.3952, 228),
-        ]
-        _cdi_by_name = {name: cdi for _, name, cdi, _, _ in _TOP10_CDI}
-        _ab_by_name  = {name: ab  for ab, name, _, _, _ in _TOP10_CDI}
+        # The ranking, read. Ten most negative pooled low-income CDI = the ten
+        # states where low-income coverage per policy GREW fastest.
+        _st_cdi7 = pd.read_csv(
+            os.path.join(_IND_PROC, "dyn_lowinc_cdi_states_national.csv"),
+            dtype={"state_fips": str})
+        _top7 = _st_cdi7.sort_values("CDI").head(10)
+        # Matched on FIPS, not on the state's printed name. The artefact carries
+        # state_fips and the GeoJSON's feature id IS the two-digit state FIPS (the
+        # SQ3 state choropleths key on the same thing), so no name table has to be
+        # kept in step between two files that both already know the code.
+        _top7_fips = [str(f).zfill(2) for f in _top7["state_fips"]]
+        _cdi_by_fips = dict(zip(_top7_fips, _top7["CDI"].astype(float)))
+        _ab_by_fips  = dict(zip(_top7_fips, _top7["state"].astype(str)))
 
-        _skip7 = {"Alaska", "Hawaii", "Puerto Rico"}
-        _vals7 = [cdi for _, _, cdi, _, _ in _TOP10_CDI]
+        # CONUS window, as before: Albers with Alaska in frame squashes the lower
+        # 48 to unreadability. The ranking is over ALL states — narrowing it to the
+        # ones the projection can draw would be changing a result to suit a
+        # picture — so a top-10 member outside the window is NAMED in the colour
+        # key rather than silently missing from a map titled "ten states".
+        _SKIP_FIPS7 = {"02", "15", "72"}                   # AK, HI, PR
+        _off_window7 = [_ab_by_fips[f] for f in _top7_fips if f in _SKIP_FIPS7]
+
+        _vals7 = list(_cdi_by_fips.values())
         _vmin7, _vmax7 = min(_vals7), max(_vals7)          # most negative .. least negative
         _norm7 = _Normalize7(vmin=_vmin7, vmax=_vmax7)
         # darker green = MORE negative CDI = faster growth (Greens_r maps 0->dark, 1->light)
@@ -3971,17 +4015,17 @@ def main() -> None:
 
         _hi_patches7, _hi_vals7, _centroids7 = [], [], []
         for _ft in _sgj7["features"]:
-            _nm = _ft["properties"].get("name")
-            if _nm in _skip7:
+            _fips7 = str(_ft["id"]).zfill(2)
+            if _fips7 in _SKIP_FIPS7:
                 continue
-            _is_hi = _nm in _cdi_by_name
+            _is_hi = _fips7 in _cdi_by_fips
             _biggest, _biggest_area = None, -1.0
             for _ring in _rings7(_ft["geometry"]):
                 _xx, _yy = _albers7([c[0] for c in _ring], [c[1] for c in _ring])
                 _poly_xy = np.column_stack([_xx, _yy])
                 if _is_hi:
                     _hi_patches7.append(mpatches.Polygon(_poly_xy, closed=True))
-                    _hi_vals7.append(_cdi_by_name[_nm])
+                    _hi_vals7.append(_cdi_by_fips[_fips7])
                     # shoelace area to pick the largest ring for label placement
                     _a = 0.5 * abs(np.dot(_xx, np.roll(_yy, 1)) - np.dot(_yy, np.roll(_xx, 1)))
                     if _a > _biggest_area:
@@ -3991,7 +4035,7 @@ def main() -> None:
                         _poly_xy, closed=True, facecolor="#ececec",
                         edgecolor="white", linewidth=0.4, zorder=1))
             if _is_hi and _biggest is not None:
-                _centroids7.append((_nm, _biggest[0], _biggest[1]))
+                _centroids7.append((_fips7, _biggest[0], _biggest[1]))
 
         _pc7 = _PatchCollection7(_hi_patches7, cmap=_cmap7, norm=_norm7,
                                  edgecolor="white", linewidth=0.5, zorder=3)
@@ -3999,11 +4043,11 @@ def main() -> None:
         ax7.add_collection(_pc7)
 
         # per-state labels: code above, CDI below, at the largest-ring centroid
-        for _nm, _cx, _cy in _centroids7:
-            _cdi = _cdi_by_name[_nm]
+        for _fips7, _cx, _cy in _centroids7:
+            _cdi = _cdi_by_fips[_fips7]
             _txtcol = "white" if _norm7(_cdi) < 0.45 else "#14532d"   # readable on dark/light green
             ax7.annotate(
-                f"{_ab_by_name[_nm]}\n{_cdi:+.3f}",
+                f"{_ab_by_fips[_fips7]}\n{_cdi:+.3f}",
                 xy=(_cx, _cy), ha="center", va="center", zorder=6,
                 fontsize=8.5, fontweight="bold", color=_txtcol, linespacing=1.05)
 
@@ -4015,15 +4059,24 @@ def main() -> None:
         _cb7.ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:+.3f}"))
         _cb7.ax.invert_yaxis()   # darkest (most negative) at the top
 
+        # The "range −0.065 to …" fragment is gone with the hard-coded table it was
+        # quoting; the colorbar carries the range, and it now carries the artefact's.
         ax7.set_title(
-            "Where low-income NFIP coverage grew fastest\n"
-        "ten states with the most negative pooled low-income CDI  ·  "
-        f"darker green = faster growth  ·  range {_vmin7:+.3f} (NM) to {_vmax7:+.3f} (MO)",
+            "Ten states with the most negative pooled low-income CDI",
             fontsize=STYLE_TITLE, pad=10)
-        ax7.text(0.5, -0.02,
-                 "Grey = not in the top-10.  CDI < 0 means mean $-coverage-per-policy rose Y0→Y1 for "
-             "low-income (bottom county income-tercile) tracts.",
-                 transform=ax7.transAxes, ha="center", va="top", fontsize=8, color="#555555")
+        # Semantic colour key, kept under the footer rule's exception — "grey" and
+        # "darker green" mean something no axis states. The out-of-window sentence
+        # is appended only when a ranked state genuinely cannot be drawn, so the
+        # map never claims to show ten states while showing nine.
+        _key7 = ("Grey = not in the top-10.  Darker green = faster growth.  "
+                 "CDI < 0 means mean $-coverage-per-policy rose Y0→Y1 for "
+                 "low-income (bottom county income-tercile) tracts.")
+        if _off_window7:
+            _key7 += (f"  {' and '.join(_off_window7)} rank in the top-10 but fall "
+                      f"outside this contiguous-US window.")
+        ax7.text(0.5, -0.02, _key7,
+                 transform=ax7.transAxes, ha="center", va="top",
+                 fontsize=STYLE_ANNOT, color="#555555")
 
         fig7.tight_layout()
         _p7 = fig_path("sq2I_fig7_lowincome_cdi_top10_states_map.png")
@@ -4046,11 +4099,12 @@ def main() -> None:
     # CDI < 0 = grew, |CDI| <= eps = flat, CDI > 0 = thinned) and count the joint cells.
     # Building on rows, contents on columns, BOTH axes ordered grew->flat->thinned, so the
     # main diagonal reads "both margins move the same way (concordant)". Colour = share of
-    # all tracts (linear, faithful -- nothing rescaled); every cell is labelled with its raw
-    # count AND %, so the small flat cells never disappear. Marginal bars carry the row/column
-    # totals. The asymmetry the diagonal hides -- building grew while contents thinned (top-
-    # right) vs the reverse (bottom-left) -- is exactly the kind of thinking error a bare
-    # summary invites, so we make all nine cells and both margins simultaneously visible.
+    # all tracts on a single hue (linear, faithful -- nothing rescaled); every cell is
+    # labelled with its raw count AND %, so the small flat cells never disappear, and the
+    # row/column totals sit as plain text at the margins. The asymmetry the diagonal hides
+    # -- building grew while contents thinned (top-right) vs the reverse (bottom-left) --
+    # is exactly the kind of thinking error a bare summary invites, so all nine cells are
+    # visible and the asymmetric one carries the figure's only bold outline.
     try:
         _cm = pd.read_csv(
             os.path.join(_IND_PROC, "dyn_lowinc_cdi_summary_national.csv"), nrows=1
@@ -4093,28 +4147,34 @@ def main() -> None:
                       "sum of the nine cells", float(_M.sum()), float(_n_cm),
                       tol=0.0)
 
-        _C_DIAG = "#333333"    # diagonal (concordant) cell outline
-        _C_BAR  = "#8a97a3"    # marginal bars
-        _cmap_cm = plt.get_cmap("GnBu")
+        # REDESIGN, 2026-08-03 (author reviewed the old figure; this is the agreed
+        # spec). What went, and why:
+        #   * the two marginal BAR panels. A grey bar whose only annotation is the
+        #     number printed at its end is a number drawn twice; the bars carried
+        #     no comparison the three totals do not already make, and they took a
+        #     third of the canvas from the nine cells that are the figure.
+        #   * the COLORBAR. Cell shading here is a reading aid — it says "this cell
+        #     is big" — and every cell already prints its own count and share. A
+        #     colorbar invites the reader to measure a quantity off a swatch when
+        #     the exact number is inside the swatch.
+        #   * the DIAGONAL outline. Outlining all three concordant cells spent the
+        #     figure's one emphasis on its least surprising feature. The bold
+        #     outline now marks the ASYMMETRIC cell — building grew while contents
+        #     thinned — which is the finding the subtitle states.
+        # What stays: the 3x3 joint-direction matrix, every cell labelled with its
+        # count and share, and row/column totals — now as plain text at the margins,
+        # which is what the bars were being used to caption anyway.
+        _C_MARK = "#7f0000"    # the asymmetric cell's outline
+        _cmap_cm = plt.get_cmap("GnBu")   # single hue, share -> depth
         _norm_cm = mcolors.Normalize(vmin=0.0, vmax=_vmax_cm)
 
-        fig_cm = plt.figure(figsize=(8.4, 7.6))
-        _gs_cm = fig_cm.add_gridspec(
-            2, 2, width_ratios=[6.0, 1.25], height_ratios=[1.25, 6.0],
-            wspace=0.05, hspace=0.05,
-        )
-        ax_heat  = fig_cm.add_subplot(_gs_cm[1, 0])
-        ax_top   = fig_cm.add_subplot(_gs_cm[0, 0], sharex=ax_heat)   # contents column margins
-        ax_right = fig_cm.add_subplot(_gs_cm[1, 1], sharey=ax_heat)   # building row margins
-        ax_corn  = fig_cm.add_subplot(_gs_cm[0, 1])
-        ax_corn.axis("off")
+        fig_cm, ax_heat = plt.subplots(figsize=(8.0, 6.6))
 
-        # ---- central heatmap (origin upper: row 0 = grew at the top) ----
-        im_cm = ax_heat.imshow(_share, cmap=_cmap_cm, norm=_norm_cm, aspect="auto")
+        ax_heat.imshow(_share, cmap=_cmap_cm, norm=_norm_cm, aspect="auto")
         ax_heat.set_xticks(range(3)); ax_heat.set_xticklabels(_DIRS_CM, fontsize=10)
         ax_heat.set_yticks(range(3)); ax_heat.set_yticklabels(_DIRS_CM, fontsize=10)
-        ax_heat.set_xlabel("Contents coverage-per-policy, Y0→Y1", fontsize=9.5)
-        ax_heat.set_ylabel("Building coverage-per-policy, Y0→Y1", fontsize=9.5)
+        ax_heat.set_xlabel("Contents coverage per policy, Y0→Y1", fontsize=STYLE_AXIS_LABEL)
+        ax_heat.set_ylabel("Building coverage per policy, Y0→Y1", fontsize=STYLE_AXIS_LABEL)
         ax_heat.tick_params(length=0)
         for _sp in ax_heat.spines.values():
             _sp.set_visible(False)
@@ -4127,68 +4187,54 @@ def main() -> None:
                 ax_heat.text(_j, _i, f"{_cnt:,}\n{_sh:.1%}", ha="center", va="center",
                              fontsize=11, color=_txt_col,
                              fontweight="bold" if _i == _j else "normal", zorder=4)
-        # outline the diagonal: "these tracts' margins move together"
-        for _d in range(3):
-            ax_heat.add_patch(mpatches.Rectangle(
-                (_d - 0.5, _d - 0.5), 1, 1, fill=False,
-                edgecolor=_C_DIAG, lw=2.2, zorder=5))
 
-        # ---- top marginal bars: contents totals (aligned to heatmap columns) ----
-        ax_top.bar(range(3), _col_marg, width=0.72, color=_C_BAR, zorder=3)
-        ax_top.set_ylim(0, _col_marg.max() * 1.28)
+        # BOLD OUTLINE ONLY on the asymmetric cell: building grew (row 0) while
+        # contents thinned (col 2). The subtitle's sentence and this rectangle name
+        # the same nine-hundredths of the figure, so the reader's eye and the
+        # reader's caption arrive at the same place.
+        ax_heat.add_patch(mpatches.Rectangle(
+            (2 - 0.5, 0 - 0.5), 1, 1, fill=False,
+            edgecolor=_C_MARK, lw=2.8, zorder=5))
+
+        # ---- row/column totals as plain text at the margins ----
         for _j in range(3):
-            ax_top.text(_j, _col_marg[_j], f"{int(_col_marg[_j]):,}\n{_col_marg[_j]/_n_cm:.0%}",
-                        ha="center", va="bottom", fontsize=8, color="#4a545d")
-        ax_top.tick_params(labelbottom=False, length=0)
-        ax_top.set_yticks([])
-        for _sp in ax_top.spines.values():
-            _sp.set_visible(False)
-
-        # ---- right marginal bars: building totals (aligned to heatmap rows) ----
-        ax_right.barh(range(3), _row_marg, height=0.72, color=_C_BAR, zorder=3)
-        ax_right.set_xlim(0, _row_marg.max() * 1.34)
+            ax_heat.text(_j, -0.62, f"{int(_col_marg[_j]):,}\n{_col_marg[_j]/_n_cm:.0%}",
+                         ha="center", va="center", fontsize=8.5, color="#4a545d",
+                         zorder=4)
         for _i in range(3):
-            ax_right.text(_row_marg[_i], _i, f"  {int(_row_marg[_i]):,} ({_row_marg[_i]/_n_cm:.0%})",
-                          ha="left", va="center", fontsize=8, color="#4a545d")
-        ax_right.tick_params(labelleft=False, length=0)
-        ax_right.set_xticks([])
-        for _sp in ax_right.spines.values():
-            _sp.set_visible(False)
-
-        # ---- corner: compact colourbar + the diagonal legend ----
-        _cax = ax_corn.inset_axes([0.10, 0.30, 0.80, 0.16])
-        _cbar = fig_cm.colorbar(im_cm, cax=_cax, orientation="horizontal")
-        _cbar.set_label("share of all tracts", fontsize=7.5)
-        _cbar.ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0%}"))
-        _cbar.ax.tick_params(labelsize=7, length=2)
-        ax_corn.plot([], [])  # keep the axis alive for the inset
-        ax_corn.text(0.5, 0.86, "■ diagonal = margins move together", ha="center", va="top",
-                     fontsize=7.5, color=_C_DIAG, transform=ax_corn.transAxes, fontweight="bold")
+            ax_heat.text(2.62, _i, f"{int(_row_marg[_i]):,}\n{_row_marg[_i]/_n_cm:.0%}",
+                         ha="center", va="center", fontsize=8.5, color="#4a545d",
+                         zorder=4)
+        ax_heat.text(2.62, -0.62, "totals", ha="center", va="center",
+                     fontsize=8, color="#8a97a3", style="italic", zorder=4)
+        ax_heat.set_xlim(-0.5, 3.0)
+        ax_heat.set_ylim(2.5, -0.95)     # origin upper: "grew" row at the top
 
         fig_cm.suptitle(
-            "Building vs. contents coverage-per-policy: joint direction across "
-        f"{_n_cm:,} low-income tracts",
-            fontsize=STYLE_TITLE, y=0.985,
+            "Building vs. contents coverage per policy",
+            fontsize=STYLE_TITLE, y=0.98,
         )
+        # The subtitle carries the asymmetry — the one thing the nine cells state
+        # but do not emphasise, and the reason all nine are drawn rather than the
+        # concordant/discordant split alone. Both counts come from the artefact and
+        # are covered by the annotation asserts above.
         fig_cm.text(
-            0.5, 0.928,
-            f"Diagonal (concordant) = {int(_concord):,} tracts ({_concord_sh:.0%}) move the same way  ·  "
-        f"off-diagonal = the two margins diverge",
-            ha="center", va="top", fontsize=9, color="#4a545d",
-        )
-        # spell out the asymmetry the marginals alone would hide
-        fig_cm.text(
-            0.5, 0.045,
-            f"Asymmetry: building GREW while contents THINNED in {_bg_ct:,} tracts, but the reverse "
-        f"(building thinned, contents grew) in only {_bt_cg:,}.",
-            ha="center", va="top", fontsize=STYLE_ANNOT, color="#555555",
+            0.5, 0.925,
+            f"Building GREW while contents THINNED in {_bg_ct:,} tracts (outlined); "
+            f"the reverse in only {_bt_cg:,}",
+            ha="center", va="top", fontsize=STYLE_SUBTITLE, color="#4a545d",
         )
 
-        fig_cm.subplots_adjust(left=0.11, right=0.97, top=0.90, bottom=0.11)
+        fig_cm.subplots_adjust(left=0.13, right=0.93, top=0.86, bottom=0.10)
         _p8 = fig_path("sq2I_fig8_bldg_contents_concordance_matrix.png")
         fig_cm.savefig(_p8, dpi=170, bbox_inches="tight")
         plt.close(fig_cm)
         print(f"Saved: {_p8}")
+        # The concordant share came off the image with the diagonal outline; it is
+        # still a number the author quotes, so it is printed rather than dropped.
+        print(f"  concordant (both margins same direction): {int(_concord):,} of "
+              f"{_n_cm:,} tracts ({_concord_sh:.1%});  asymmetry "
+              f"{_bg_ct:,} bldg-grew/cont-thinned vs {_bt_cg:,} reverse")
     except Exception as _e8:
         print(f"Skipped Figure 8 (building-vs-contents concordance matrix): {type(_e8).__name__}: {_e8}")
 
@@ -4419,8 +4465,7 @@ def main() -> None:
                     "(0 at τ̂; higher = the data prefer τ̂ over γ)")
         _ax1.grid(True, alpha=0.22, zorder=0)
         _ax1.legend(loc="upper right", fontsize=8.0, framealpha=0.93)
-        _f1.suptitle("How sharply is the affordability threshold located? "
-                 "Hansen profile across the three erosion indicators",
+        _f1.suptitle("Hansen profile across the three erosion indicators",
                      fontsize=STYLE_TITLE, fontweight="bold", y=0.98)
         _ax1.set_title("Concentrated objective over the trimmed grid, partial-switching spec, "
                    "policy-weighted, CBO FIAR"
@@ -4864,9 +4909,22 @@ def main() -> None:
         # --- RIGHT: additive B19001-bracket split, stacked to the tercile mean HBS ---
         # Dollar signs are ESCAPED: matplotlib reads a $...$ pair as mathtext, which
         # silently italicised the middle label's "35k – 100k".
-        _brackets5 = [("HBS_low", r"< \$35k", "#C62828"),
-                      ("HBS_mid", r"\$35k – \$100k", "#EF9A4D"),
-                      ("HBS_high", r"≥ \$100k", "#8fa8bf")]
+        #
+        # PALETTE GUARD (2026-08-03). This panel's three colours were #C62828 /
+        # #EF9A4D / #8fa8bf — two of them the tercile red and amber. That made the
+        # figure look as though its two panels split the same variable three ways,
+        # which is the exact misreading the "DIFFERENT cuts" note above exists to
+        # prevent: LEFT groups whole tracts by NEIGHBOURHOOD income tercile, RIGHT
+        # partitions the burdened households by their OWN B19001 bracket. Two
+        # dimensions, not two definitions of one.
+        # The household-BRACKET palette is therefore three shades of ONE hue
+        # (purple), deliberately outside TERCILE_COLORS' red-amber-green: a single
+        # hue reads as "one ordered variable", and a hue no tercile figure uses
+        # says "and it is not that variable". TERCILE_COLORS stays on the tercile
+        # dimension only — the left panel's curves and this panel's x tick labels.
+        _brackets5 = [("HBS_low",  r"< \$35k",          "#4A1486"),   # darkest
+                      ("HBS_mid",  r"\$35k – \$100k",   "#807DBA"),
+                      ("HBS_high", r"≥ \$100k",         "#BCBDDC")]   # lightest
         _groups5 = [_g for _g in ("low", "medium", "high")
                     if not _sq2t_hbs[_sq2t_hbs["income_tercile"] == _g].empty]
         _xs5 = np.arange(len(_groups5))
@@ -4894,6 +4952,14 @@ def main() -> None:
                        fontsize=9, fontweight="bold")
         _ax5b.set_xticks(_xs5)
         _ax5b.set_xticklabels([_SQ2T_TERCILE_LABEL[_g] for _g in _groups5], fontsize=9)
+        # The x labels here ARE the tercile dimension — each bar is one
+        # neighbourhood-income tercile — so they carry TERCILE_COLORS, tying this
+        # panel's bars back to the left panel's curves. The bar SEGMENTS are the
+        # household-bracket dimension and keep the purple ramp above. One figure,
+        # two variables, two palettes, and the labels say which is which.
+        for _tick5, _g in zip(_ax5b.get_xticklabels(), _groups5):
+            _tick5.set_color(_SQ2T_TERCILE_COLOUR[_g])
+            _tick5.set_fontweight("bold")
         _ax5b.set_ylim(0, max(float(_totals5.max()) * 1.20, 0.1) if _totals5.size else 1.0)
         _ax5b.set_ylabel("policy-weighted mean HBS(τ̂)")
         _ax5b.grid(True, axis="y", alpha=0.24, zorder=0)
