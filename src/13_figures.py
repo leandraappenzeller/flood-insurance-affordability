@@ -174,6 +174,14 @@ Figures:
 #   SECTION 8 — Choropleth maps
 #   FIGURES SQ4 EQUITY — income-tercile coverage pies / poverty county map / poverty-vs-flood-risk
 #   SECTION 9 — FIAR dose-response gradient
+
+    # ==========================================================================
+    # GROUP 1/5 — METHODS & DATA
+    # ==========================================================================
+    # Sample construction and the ACS/NFIP descriptives behind the data chapter.
+    # Appendix figures of the same material are marked below and route to
+    # appendix/methods_data through FIGURE_GROUPS; only the registry decides that.
+
 # %%
 # =============================================================
 # SETUP
@@ -225,7 +233,97 @@ FIGURE_GROUPS_ALLOWED: tuple[str, ...] = (
     "appendix/regression_diagnostics",
 )
 
-FIGURE_GROUPS: dict[str, str] = {}   # filled in step 1b
+FIGURE_GROUPS: dict[str, str] = {
+    # ---------------- methods & data (chapter: data and method) -------------
+    "attrition_waterfall":                          "methods_data",
+    "income_distribution_national":                 "methods_data",
+
+    "acs_mismatch_by_state_2023":                   "appendix/methods_data",
+    "acs_mismatch_by_state_2024":                   "appendix/methods_data",
+    "free_and_clear_share_by_state_B25091":         "appendix/methods_data",
+    "nfip_policies_per_tract_distribution":         "appendix/methods_data",
+    "owner_occupied_share_by_state_B25003":         "appendix/methods_data",
+    "poverty_share_by_state_B17001":                "appendix/methods_data",
+    "tract_corr_owner_occupied_vs_free_and_clear":  "appendix/methods_data",
+    "unmatched_tracts_by_cause_and_state":          "appendix/methods_data",
+
+    # ---------------- SQ1 — the static affordability burden (FIAR) ----------
+    "fiar_benchmark_comparison":                    "sq1",
+    "fiar_distribution_shift_2023_2024":            "sq1",
+    "h1_fiar_burden_lorenz":                        "sq1",
+    "h1_fiar_distribution_vs_benchmarks":           "sq1",
+    "premium_vs_income_growth":                     "sq1",
+    "tract_corr_income_vs_fiar_median":             "sq1",
+    "tract_corr_income_vs_fiar_median_by_contents": "sq1",
+    # png AND pdf route identically: the registry is keyed on the stem.
+    "fiar_response_CER_CBO":                        "sq1",
+    "fiar_response_CDI_CBO":                        "sq1",
+    "fiar_response_DII_CBO":                        "sq1",
+    "nfip_coverage_by_income_tercile_2023":         "sq1",
+    "nfip_coverage_by_income_tercile":              "sq1",
+
+    # Choi is the SECONDARY FIAR definition (appendix-only, decision D-Choi),
+    # so its two scatterplots sit beside the CBO ones only in the appendix.
+    "fiar_upper_tail_concentration":                "appendix/sq1",
+    "tract_corr_income_vs_fiar_choi":               "appendix/sq1",
+    "tract_corr_income_vs_fiar_choi_by_contents":   "appendix/sq1",
+    "nfip_premium_map_us":                          "appendix/sq1",
+    "nfip_premium_map_fl":                          "appendix/sq1",
+
+    # ---------------- SQ2 — dynamic erosion indicators + H3 threshold -------
+    "sq2I_fig1_headline_indicators_forest":         "sq2",
+    "sq2I_fig2_extensive_intensive_waterfall":      "sq2",
+    "sq2I_fig3_indicator_ridgeline":                "sq2",
+    "sq2I_fig4_cer_choropleth_county":              "sq2",
+    "sq2I_fig4b_policy_net_change_tract_map":       "sq2",
+    "sq2I_fig5_indicators_by_income_tercile":       "sq2",
+    "sq2I_dyn_income_levels_by_tercile":            "sq2",
+    "sq2I_fig6_spec_curve_CER":                     "sq2",
+    "sq2I_fig7_lowincome_cdi_top10_states_map":     "sq2",
+    "sq2I_fig8_bldg_contents_concordance_matrix":   "sq2",
+    "sq2t_fig1_hansen_lr_profile":                  "sq2",
+    "sq2t_fig2_cer_regime_level_shift":             "sq2",
+    "sq2t_fig3_h3_sign_specification_artifact":     "sq2",
+    "sq2t_fig4_margin_consistency_at_cer_break":    "sq2",
+    "sq2t_fig5_household_burden_share_distribution": "sq2",
+
+    # ---------------- SQ3 — geography: state and coastal/inland contrasts ---
+    "sq3_fl_az_il_national_distribution":           "sq3",
+    "sq3_risk_vs_burden_normalisation":             "sq3",
+    "sq3_nri_flood_risk_indicator_by_hazard_state_map": "sq3",
+    "sq3_nri_flood_risk_indicator_florida_county_map":  "sq3",
+    "sq3_nri_flood_risk_indicator_arizona_county_map":  "sq3",
+    "sq3_nri_flood_risk_indicator_illinois_county_map": "sq3",
+    # The >=10-policy premium maps are the SQ3 geography evidence; their
+    # all-tracts twins are the appendix/sq1 sensitivity above.
+    "nfip_premium_map_us_min10":                    "sq3",
+    "nfip_premium_map_fl_min10":                    "sq3",
+    "nfip_premium_map_us_min10_case_states":        "sq3",
+
+    "sq3_nri_flood_eal_county_map":                 "appendix/sq3",
+    "sq3_nri_flood_risk_indicator_state_map":       "appendix/sq3",
+
+    # ---------------- SQ4 — equity ------------------------------------------
+    "hbs_equity_decomposition":                     "sq4",
+    "dyn_indicators_by_income_group":               "sq4",
+    "dyn_income_levels_matrix":                     "sq4",
+    "equity_coef_forest":                           "sq4",
+    "poverty_share_county_map":                     "sq4",
+    "poverty_share_tract_map":                      "sq4",
+    "poverty_vs_nri_flood_risk":                    "sq4",
+    "tract_corr_poverty_vs_flood_risk_by_hazard":   "sq4",
+
+    # ---------------- regression diagnostics (appendix) ---------------------
+    "equity_additional_total_coverage":             "appendix/regression_diagnostics",
+    "equity_additional_building_ded":               "appendix/regression_diagnostics",
+    "equity_additional_contents_ded":               "appendix/regression_diagnostics",
+    "equity_additional_combined_ded":               "appendix/regression_diagnostics",
+    "equity_additional_contents_takeup":            "appendix/regression_diagnostics",
+    "equity_combined_ta":                           "appendix/regression_diagnostics",
+    "equity_qq_grid":                               "appendix/regression_diagnostics",
+    "equity_diagnostic_overview":                   "appendix/regression_diagnostics",
+    "equity_scatter_poverty":                       "appendix/regression_diagnostics",
+}
 
 
 def fig_path(filename: str) -> str:
@@ -428,7 +526,7 @@ def main() -> None:
     ax.legend(title="Analysis year")
 
     fig.tight_layout()
-    output_path = os.path.join(FIG_DIR, "income_distribution_national.png")
+    output_path = fig_path("income_distribution_national.png")
     fig.savefig(output_path, dpi=150)
     plt.close(fig)
 
@@ -474,7 +572,7 @@ def main() -> None:
     ax.legend(title="Analysis year")
 
     fig.tight_layout()
-    output_path = os.path.join(FIG_DIR, "owner_occupied_share_by_state_B25003.png")
+    output_path = fig_path("owner_occupied_share_by_state_B25003.png")
     fig.savefig(output_path, dpi=150)
     plt.close(fig)
 
@@ -520,7 +618,7 @@ def main() -> None:
     ax.legend(title="Analysis year")
 
     fig.tight_layout()
-    output_path = os.path.join(FIG_DIR, "free_and_clear_share_by_state_B25091.png")
+    output_path = fig_path("free_and_clear_share_by_state_B25091.png")
     fig.savefig(output_path, dpi=150)
     plt.close(fig)
 
@@ -566,7 +664,7 @@ def main() -> None:
     ax.legend(title="Analysis year")
 
     fig.tight_layout()
-    output_path = os.path.join(FIG_DIR, "poverty_share_by_state_B17001.png")
+    output_path = fig_path("poverty_share_by_state_B17001.png")
     fig.savefig(output_path, dpi=150)
     plt.close(fig)
 
@@ -620,7 +718,7 @@ def main() -> None:
         y=1.02,
     )
     fig.tight_layout()
-    output_path = os.path.join(FIG_DIR, "tract_corr_owner_occupied_vs_free_and_clear.png")
+    output_path = fig_path("tract_corr_owner_occupied_vs_free_and_clear.png")
     fig.savefig(output_path, dpi=150, bbox_inches="tight")
     plt.close(fig)
 
@@ -703,7 +801,7 @@ def main() -> None:
         y=1.02,
     )
     fig.tight_layout()
-    output_path = os.path.join(FIG_DIR, "nfip_policies_per_tract_distribution.png")
+    output_path = fig_path("nfip_policies_per_tract_distribution.png")
     fig.savefig(output_path, dpi=150, bbox_inches="tight")
     plt.close(fig)
 
@@ -780,7 +878,7 @@ def main() -> None:
         ax.legend(title="Cause", loc="lower right")
 
         fig.tight_layout()
-        output_path = os.path.join(FIG_DIR, f"acs_mismatch_by_state_{year}.png")
+        output_path = fig_path(f"acs_mismatch_by_state_{year}.png")
         fig.savefig(output_path, dpi=150, bbox_inches="tight")
         plt.close(fig)
 
@@ -980,7 +1078,7 @@ def main() -> None:
                    ha="center", va="bottom", fontsize=7.5, color=_col, fontweight="bold")
     ax_in.set_ylim(0, max(_ib) * 1.20)
 
-    _wf_path = os.path.join(FIG_DIR, "attrition_waterfall.png")
+    _wf_path = fig_path("attrition_waterfall.png")
     fig_wf.savefig(_wf_path, dpi=150, bbox_inches="tight")
     plt.close(fig_wf)
     print(f"Saved: {_wf_path}")
@@ -1174,7 +1272,7 @@ def main() -> None:
         fontsize=9.5, y=1.01,
     )
     fig_uc.tight_layout()
-    _uc_path = os.path.join(FIG_DIR, "unmatched_tracts_by_cause_and_state.png")
+    _uc_path = fig_path("unmatched_tracts_by_cause_and_state.png")
     fig_uc.savefig(_uc_path, dpi=150, bbox_inches="tight")
     plt.close(fig_uc)
     print(f"Saved: {_uc_path}")
@@ -1231,7 +1329,7 @@ def main() -> None:
         y=1.02,
     )
     fig.tight_layout()
-    output_path = os.path.join(FIG_DIR, "tract_corr_income_vs_fiar_median.png")
+    output_path = fig_path("tract_corr_income_vs_fiar_median.png")
     fig.savefig(output_path, dpi=150, bbox_inches="tight")
     plt.close(fig)
 
@@ -1281,7 +1379,7 @@ def main() -> None:
         y=1.02,
     )
     fig.tight_layout()
-    output_path = os.path.join(FIG_DIR, "tract_corr_income_vs_fiar_choi.png")
+    output_path = fig_path("tract_corr_income_vs_fiar_choi.png")
     fig.savefig(output_path, dpi=150, bbox_inches="tight")
     plt.close(fig)
 
@@ -1351,7 +1449,7 @@ def main() -> None:
         y=1.02,
     )
     fig.tight_layout()
-    output_path = os.path.join(FIG_DIR, "tract_corr_income_vs_fiar_median_by_contents.png")
+    output_path = fig_path("tract_corr_income_vs_fiar_median_by_contents.png")
     fig.savefig(output_path, dpi=150, bbox_inches="tight")
     plt.close(fig)
 
@@ -1409,83 +1507,7 @@ def main() -> None:
         y=1.02,
     )
     fig.tight_layout()
-    output_path = os.path.join(FIG_DIR, "tract_corr_income_vs_fiar_choi_by_contents.png")
-    fig.savefig(output_path, dpi=150, bbox_inches="tight")
-    plt.close(fig)
-
-    print(f"Saved: {output_path}")
-
-
-    # %%
-    # =============================================================
-    # FIGURE: tract-level correlation — poverty share vs. flood risk (CFLD/IFLD)
-    # =============================================================
-    # Y-axis: FEMA NRI EAL Score (0–100, normalized across all tracts nationally)
-    #   for each margin of the NRI Flood Risk Indicator: NRI Coastal Flood Risk (CFLD)
-    #   and NRI Inland Flood Risk (IFLD). Tsunami is excluded — it is not part of the
-    #   NRI Flood Risk Indicator (its modelled losses cover only ten Pacific states, so
-    #   national zeros elsewhere are a coverage gap, not absence of hazard).
-    # X-axis: poverty share = below_poverty / poverty_total (ACS B17001, 2024).
-    # One dot = one census tract; one series per flood margin.
-    # Only tracts where the hazard is applicable (non-null EALS) are shown.
-
-    _NRI_PATH  = os.path.join(RAW_DIR, "NRI_Table_CensusTracts.csv")
-    _ACS_YEAR  = max(YEARS)  # most recent ACS year
-
-    _b17001 = pd.read_parquet(
-        os.path.join(RAW_DIR, f"acs_B17001_{_ACS_YEAR}.parquet"),
-        columns=["fips11", "poverty_total", "below_poverty"],
-    )
-    _b17001 = _b17001.dropna(subset=["poverty_total", "below_poverty"])
-    _b17001 = _b17001[_b17001["poverty_total"] > 0]
-    _b17001["poverty_share"] = _b17001["below_poverty"] / _b17001["poverty_total"] * 100
-
-    _nri = pd.read_csv(
-        _NRI_PATH,
-        usecols=["TRACTFIPS", "STATEABBRV", "CFLD_EALS", "IFLD_EALS"],
-    )
-    # Zero-pad TRACTFIPS (integer) to 11 digits to match ACS fips11 format
-    _nri["fips11"] = _nri["TRACTFIPS"].astype(str).str.zfill(11)
-
-    _merged = _b17001.merge(_nri[["fips11", "CFLD_EALS", "IFLD_EALS"]], on="fips11", how="inner")
-
-    # The two margins of the NRI Flood Risk Indicator (tsunami excluded — see header).
-    _HAZARDS = {
-        "CFLD": ("NRI Coastal Flood Risk (CFLD)", "steelblue",  "o", 0.06),
-        "IFLD": ("NRI Inland Flood Risk (IFLD)",  "#2ca02c",    "^", 0.025),
-    }
-
-    fig, ax = plt.subplots(figsize=(9, 6))
-
-    for haz, (label, color, marker, alpha) in _HAZARDS.items():
-        col = f"{haz}_EALS"
-        sub = _merged[["poverty_share", col]].dropna(subset=[col])
-        sub = sub[sub[col] > 0]  # exclude tracts where hazard EAL is effectively zero
-
-        x = sub["poverty_share"].to_numpy(dtype=float)
-        y = sub[col].to_numpy(dtype=float)
-
-        r, p = stats.pearsonr(x, y)
-        p_label = "p<0.001" if p < 0.001 else f"p={p:.3f}"
-
-        ax.scatter(x, y, alpha=alpha, s=4, rasterized=True, color=color, marker=marker)
-
-        m, b_coef = np.polyfit(x, y, 1)
-        x_range = np.linspace(x.min(), x.max(), 200)
-        ax.plot(x_range, m * x_range + b_coef, color=color, linewidth=1.8,
-                label=f"{label}  (n={len(sub):,}, r={r:.2f}, {p_label})")
-
-    ax.set_xlabel(f"Poverty share — % population below poverty line (ACS B17001, {_ACS_YEAR})")
-    ax.set_ylabel("FEMA NRI EAL Score (0–100, normalized nationally per hazard)")
-    ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
-    ax.set_title(
-        "Tract-level correlation: poverty share vs. flood risk\n"
-    "FEMA NRI EAL Score by hazard type (one dot = one Census tract)"
-    )
-    ax.legend(loc="upper right", fontsize=8.5, framealpha=0.85)
-
-    fig.tight_layout()
-    output_path = os.path.join(FIG_DIR, "tract_corr_poverty_vs_flood_risk_by_hazard.png")
+    output_path = fig_path("tract_corr_income_vs_fiar_choi_by_contents.png")
     fig.savefig(output_path, dpi=150, bbox_inches="tight")
     plt.close(fig)
 
@@ -1493,10 +1515,11 @@ def main() -> None:
 
 
 
-    # %%
-    #############################################################
-    # FIGURES SQ1 — NATIONAL FIAR LEVELS & DISPERSION (H1)
-    #############################################################
+    # ==========================================================================
+    # GROUP 2/5 — SQ1: the static affordability burden (FIAR)
+    # ==========================================================================
+    # The FIAR distribution, its benchmarks, and the dose-response link.
+    # Choi-definition and upper-tail figures are the SQ1 appendix (appendix/sq1).
 
     # %%
     # =============================================================
@@ -1615,7 +1638,7 @@ def main() -> None:
     ax_pg.tick_params(axis="y", labelsize=9)
 
     fig_pg.tight_layout()
-    _pg_path = os.path.join(FIG_DIR, "premium_vs_income_growth.png")
+    _pg_path = fig_path("premium_vs_income_growth.png")
     fig_pg.savefig(_pg_path, dpi=150, bbox_inches="tight")
     plt.close(fig_pg)
     print(f"Saved: {_pg_path}")
@@ -1749,7 +1772,7 @@ def main() -> None:
     )
 
     fig_h1.tight_layout()
-    _h1_path = os.path.join(FIG_DIR, "h1_fiar_distribution_vs_benchmarks.png")
+    _h1_path = fig_path("h1_fiar_distribution_vs_benchmarks.png")
     fig_h1.savefig(_h1_path, dpi=150, bbox_inches="tight")
     plt.close(fig_h1)
     print(f"Saved: {_h1_path}")
@@ -1815,7 +1838,7 @@ def main() -> None:
     fig_bc.suptitle(
         f"SQ1/H1 - {max(YEARS)} equally-weighted tract median vs the pre-reform benchmark",
         fontsize=9.5, y=1.05)
-    _bc_path = os.path.join(FIG_DIR, "fiar_benchmark_comparison.png")
+    _bc_path = fig_path("fiar_benchmark_comparison.png")
     fig_bc.savefig(_bc_path, dpi=150, bbox_inches="tight")
     plt.close(fig_bc)
     print(f"Saved: {_bc_path}")
@@ -1911,7 +1934,7 @@ def main() -> None:
         "P90/P50 and P95/P50 reported separately; each interval is a 95% county-block "
         "bootstrap CI. Not part of H1.",
             fontsize=9.5, y=1.04)
-        _ut_path = os.path.join(FIG_DIR, "fiar_upper_tail_concentration.png")
+        _ut_path = fig_path("fiar_upper_tail_concentration.png")
         fig_ut.savefig(_ut_path, dpi=150, bbox_inches="tight")
         plt.close(fig_ut)
         print(f"Saved: {_ut_path}")
@@ -2043,7 +2066,7 @@ def main() -> None:
     ax_ds.spines[["top", "right"]].set_visible(False)
 
     fig_ds.tight_layout()
-    _ds_path = os.path.join(FIG_DIR, "fiar_distribution_shift_2023_2024.png")
+    _ds_path = fig_path("fiar_distribution_shift_2023_2024.png")
     fig_ds.savefig(_ds_path, dpi=150, bbox_inches="tight")
     plt.close(fig_ds)
     print(f"Saved: {_ds_path}")
@@ -2169,7 +2192,7 @@ def main() -> None:
     ax_lz.spines[["top", "right"]].set_visible(False)
 
     fig_lz.tight_layout()
-    _lz_path = os.path.join(FIG_DIR, "h1_fiar_burden_lorenz.png")
+    _lz_path = fig_path("h1_fiar_burden_lorenz.png")
     fig_lz.savefig(_lz_path, dpi=150, bbox_inches="tight")
     plt.close(fig_lz)
     print(f"Saved: {_lz_path}")
@@ -2181,6 +2204,106 @@ def main() -> None:
     #############################################################
     # FIGURES SQ2 INDICATORS
     #############################################################
+
+    # %%
+    # =============================================================
+    # FIGURE: NFIP coverage of census tracts within income terciles (pie per tercile)
+    # =============================================================
+    # For EACH analysis year, every income-valid census tract is placed in a
+    # LOW / MEDIUM / HIGH tercile by ACS median household income (B19013; equal tract counts).
+    # Within each tercile one pie shows the share of tracts by NFIP coverage:
+    #   no policies (gray)         — tract absent from the in-force SFH file
+    #   1-10 policies (light blue) — below the MIN_POLICIES_PER_TRACT analysis threshold
+    #   >10 policies (dark blue)   — at/above the threshold
+    # The two policy buckets share a hue (blue) at different shades; "no policies" is the gap.
+    # One figure per year in YEARS: the latest year keeps the original unsuffixed
+    # filename (thesis-stable), earlier years get a _{year} suffix.
+
+    _COV_ORDER  = ["No policies", "1-10 policies", ">10 policies"]
+    _COV_COLORS = {"No policies": "#bdbdbd", "1-10 policies": "#9ecae1", ">10 policies": "#08519c"}
+
+    for _pie_year in YEARS:
+        # median household income per tract (ACS B19013)
+        _inc = pd.read_parquet(
+            os.path.join(RAW_DIR, f"acs_B19013_{_pie_year}.parquet"),
+            columns=["fips11", "median_hh_income"],
+        )
+        _inc = _inc.dropna(subset=["fips11", "median_hh_income"])
+        _inc = _inc[_inc["median_hh_income"] > 0].copy()
+        _inc["fips11"] = _inc["fips11"].astype(str).str.zfill(11)
+
+        # in-force single-family NFIP policy count per tract (raw, pre-threshold)
+        _nfip_sql = os.path.join(_PROC_DIR, _NFIP_ANALYSIS_FILE).replace("\\", "/")
+        _con = duckdb.connect()
+        _pc = _con.execute(f"""
+        SELECT lpad(CAST(censusTract AS VARCHAR), 11, '0') AS fips11, COUNT(*) AS n_policies
+        FROM read_parquet('{_nfip_sql}')
+        WHERE {_in_force_sql(_pie_year)}
+        GROUP BY censusTract
+    """).df()
+        _con.close()
+
+        _pie = _inc.merge(_pc, on="fips11", how="left")
+        _pie["n_policies"] = _pie["n_policies"].fillna(0).astype(int)
+
+        # income terciles (equal tract counts); rank first so tied incomes never collapse a bin
+        _pie["income_tercile"] = pd.qcut(_pie["median_hh_income"].rank(method="first"), 3,
+                                         labels=["Low", "Medium", "High"])
+
+        # coverage bucket
+        _pie["coverage"] = np.where(_pie["n_policies"] == 0, "No policies",
+                           np.where(_pie["n_policies"] <= 10, "1-10 policies", ">10 policies"))
+
+        fig, axes = plt.subplots(1, 3, figsize=(15, 6))
+        for ax, terc in zip(axes, ["Low", "Medium", "High"]):
+            sub = _pie[_pie["income_tercile"] == terc]
+            counts = sub["coverage"].value_counts().reindex(_COV_ORDER, fill_value=0)
+            total = int(counts.sum())
+            ax.pie(
+                counts.to_numpy(dtype=float),
+                colors=[_COV_COLORS[c] for c in _COV_ORDER],
+                startangle=90, counterclock=False,
+                autopct=lambda p: f"{p:.0f}%" if p >= 3 else "",
+                pctdistance=0.7,
+                wedgeprops=dict(edgecolor="white", linewidth=1.2),
+                textprops=dict(fontsize=10, color="#111111", weight="bold"),
+            )
+            ax.set_title(f"{terc} income\n{total:,} tracts", fontsize=11)
+            ax.set_aspect("equal")
+
+        # shared legend with counts summed across terciles
+        _tot = _pie["coverage"].value_counts().reindex(_COV_ORDER, fill_value=0)
+        _handles = [mpatches.Patch(
+                        color=_COV_COLORS[c],
+                        label=f"{c}  ({int(_tot[c]):,} tracts, {100 * _tot[c] / len(_pie):.0f}%)")
+                    for c in _COV_ORDER]
+        fig.legend(handles=_handles, loc="lower center", ncol=3, frameon=False, fontsize=9,
+                   bbox_to_anchor=(0.5, -0.02))
+        fig.suptitle(f"NFIP coverage of census tracts within income terciles ({_pie_year})",
+                     fontsize=14, y=1.02)
+        fig.text(0.5, -0.08,
+                 f"One tract = one unit.  Income terciles: equal-count thirds of the {len(_pie):,} income-valid tracts "
+             "by ACS median household income (B19013).  Policy counts = in-force single-family NFIP policies per tract "
+             f"(pre-threshold); the {MIN_POLICIES_PER_TRACT}-policy analysis cut separates the two blue shades.  "
+             "Source: 13_figures.py.",
+                 ha="center", va="top", fontsize=7.6, color="#8a8f96")
+        fig.tight_layout(rect=[0, 0.03, 1, 0.97])
+        # The figure NAME is chosen here, at the fig_path() call, rather than via an
+        # intermediate variable: the registry check reads the source, and a name that
+        # reaches fig_path() through a variable is a name it cannot account for.
+        output_path = fig_path("nfip_coverage_by_income_tercile.png"
+                               if _pie_year == max(YEARS)
+                               else f"nfip_coverage_by_income_tercile_{_pie_year}.png")
+        fig.savefig(output_path, dpi=150, bbox_inches="tight")
+        plt.close(fig)
+        print(f"Saved: {output_path}")
+
+
+
+    # ==========================================================================
+    # GROUP 3/5 — SQ2: dynamic erosion indicators and the H3 threshold
+    # ==========================================================================
+    # sq2I_* = the six coverage-erosion indicators; sq2t_* = the Hansen threshold.
 
     # %%
     # =============================================================
@@ -2287,7 +2410,7 @@ def main() -> None:
     ax_fp.legend(handles=_leg_fp, loc="upper left", fontsize=8, frameon=False)
 
     fig_fp.tight_layout()
-    _fp_path = os.path.join(FIG_DIR, "sq2I_fig1_headline_indicators_forest.png")
+    _fp_path = fig_path("sq2I_fig1_headline_indicators_forest.png")
     fig_fp.savefig(_fp_path, dpi=150, bbox_inches="tight")
     plt.close(fig_fp)
     print(f"Saved: {_fp_path}")
@@ -2390,7 +2513,7 @@ def main() -> None:
     )
 
     fig_wf2.tight_layout()
-    _wf2_path = os.path.join(FIG_DIR, "sq2I_fig2_extensive_intensive_waterfall.png")
+    _wf2_path = fig_path("sq2I_fig2_extensive_intensive_waterfall.png")
     fig_wf2.savefig(_wf2_path, dpi=150, bbox_inches="tight")
     plt.close(fig_wf2)
     print(f"Saved: {_wf2_path}")
@@ -2486,7 +2609,7 @@ def main() -> None:
     ax3.legend(handles=_leg3, loc="upper left", fontsize=8, frameon=False)
 
     fig3.tight_layout()
-    _p3 = os.path.join(FIG_DIR, "sq2I_fig3_indicator_ridgeline.png")
+    _p3 = fig_path("sq2I_fig3_indicator_ridgeline.png")
     fig3.savefig(_p3, dpi=150, bbox_inches="tight")
     plt.close(fig3)
     print(f"Saved: {_p3}")
@@ -2610,7 +2733,7 @@ def main() -> None:
                   ha="center", va="bottom", fontsize=6.8, color="#8a8f96")
 
         fig4.tight_layout()
-        _p4 = os.path.join(FIG_DIR, "sq2I_fig4_cer_choropleth_county.png")
+        _p4 = fig_path("sq2I_fig4_cer_choropleth_county.png")
         fig4.savefig(_p4, dpi=170, bbox_inches="tight")
         plt.close(fig4)
         print(f"Saved: {_p4}")
@@ -2731,7 +2854,7 @@ def main() -> None:
                 f"= {_nat_net:+,.0f} policies ({_nat_p0:,.0f} → {_nat_p1:,.0f}).  Alaska, Hawaii and "
                 "territories excluded (CONUS window).  Source: 13_figures.py.",
                     ha="center", va="top", fontsize=8, color="#8a8f96")
-        _pc_path = os.path.join(FIG_DIR, "sq2I_fig4b_policy_net_change_tract_map.png")
+        _pc_path = fig_path("sq2I_fig4b_policy_net_change_tract_map.png")
         fig_pc.savefig(_pc_path, dpi=170, bbox_inches="tight")
         plt.close(fig_pc)
         print(f"Saved: {_pc_path}  ({_nd_pc:,} tracts with data, national net {_nat_net:+,.0f})")
@@ -2829,7 +2952,7 @@ def main() -> None:
         fontsize=10.5, pad=10)
 
     fig5.tight_layout()
-    _p5 = os.path.join(FIG_DIR, "sq2I_fig5_indicators_by_income_tercile.png")
+    _p5 = fig_path("sq2I_fig5_indicators_by_income_tercile.png")
     fig5.savefig(_p5, dpi=150, bbox_inches="tight")
     plt.close(fig5)
     print(f"Saved: {_p5}")
@@ -2922,7 +3045,7 @@ def main() -> None:
                  ha="center", va="top", fontsize=7.2, color="#8a8f96")
         fig.tight_layout(rect=[0, 0.02, 1, 0.97])
 
-        output_path = os.path.join(FIG_DIR, "sq2I_dyn_income_levels_by_tercile.png")
+        output_path = fig_path("sq2I_dyn_income_levels_by_tercile.png")
         fig.savefig(output_path, dpi=150, bbox_inches="tight")
         plt.close(fig)
 
@@ -3055,7 +3178,7 @@ def main() -> None:
     axL6.spines[["top", "right", "left"]].set_visible(False)
     axL6.margins(x=0.01)
 
-    _p6 = os.path.join(FIG_DIR, "sq2I_fig6_spec_curve_CER.png")
+    _p6 = fig_path("sq2I_fig6_spec_curve_CER.png")
     fig6.savefig(_p6, dpi=160, bbox_inches="tight")
     plt.close(fig6)
     print(f"Saved: {_p6}")
@@ -3196,7 +3319,7 @@ def main() -> None:
                   ha="center", va="bottom", fontsize=6.8, color="#8a8f96")
 
         fig7.tight_layout()
-        _p7 = os.path.join(FIG_DIR, "sq2I_fig7_lowincome_cdi_top10_states_map.png")
+        _p7 = fig_path("sq2I_fig7_lowincome_cdi_top10_states_map.png")
         fig7.savefig(_p7, dpi=170, bbox_inches="tight")
         plt.close(fig7)
         print(f"Saved: {_p7}")
@@ -3339,7 +3462,7 @@ def main() -> None:
         )
 
         fig_cm.subplots_adjust(left=0.11, right=0.97, top=0.90, bottom=0.11)
-        _p8 = os.path.join(FIG_DIR, "sq2I_fig8_bldg_contents_concordance_matrix.png")
+        _p8 = fig_path("sq2I_fig8_bldg_contents_concordance_matrix.png")
         fig_cm.savefig(_p8, dpi=170, bbox_inches="tight")
         plt.close(fig_cm)
         print(f"Saved: {_p8}")
@@ -3578,7 +3701,7 @@ def main() -> None:
                           if _lr_clipped else ""),
                        fontsize=8.8, color="0.35")
         _f1.tight_layout()
-        _sq2t_p1 = os.path.join(FIG_DIR, "sq2t_fig1_hansen_lr_profile.png")
+        _sq2t_p1 = fig_path("sq2t_fig1_hansen_lr_profile.png")
         _f1.savefig(_sq2t_p1, dpi=150, bbox_inches="tight")
         plt.close(_f1)
         print(f"Saved: {_sq2t_p1}")
@@ -3684,7 +3807,7 @@ def main() -> None:
                    f"τ̂ = {_tau2:.2f}% of income · n = {int(_r2.get('n_tracts', 0)):,} tracts",
                        fontsize=8.8, color="0.35")
         _f2.tight_layout()
-        _sq2t_p2 = os.path.join(FIG_DIR, "sq2t_fig2_cer_regime_level_shift.png")
+        _sq2t_p2 = fig_path("sq2t_fig2_cer_regime_level_shift.png")
         _f2.savefig(_sq2t_p2, dpi=150, bbox_inches="tight")
         plt.close(_f2)
         # Console lines stay ASCII: this script runs on a cp1252 Windows console,
@@ -3809,7 +3932,7 @@ def main() -> None:
              "every other row is disclosure, not a candidate headline.",
                  ha="center", va="top", fontsize=8.4, color="#4a545d")
         _f3.tight_layout(rect=(0, 0, 1, 0.90))
-        _sq2t_p3 = os.path.join(FIG_DIR, "sq2t_fig3_h3_sign_specification_artifact.png")
+        _sq2t_p3 = fig_path("sq2t_fig3_h3_sign_specification_artifact.png")
         _f3.savefig(_sq2t_p3, dpi=150, bbox_inches="tight")
         plt.close(_f3)
         print(f"Saved: {_sq2t_p3}")
@@ -3941,7 +4064,7 @@ def main() -> None:
 
         _f4.suptitle("Do the three coverage-erosion margins break at the same burden level?",
                      fontsize=12.5, fontweight="bold", y=0.985)
-        _sq2t_p4 = os.path.join(FIG_DIR, "sq2t_fig4_margin_consistency_at_cer_break.png")
+        _sq2t_p4 = fig_path("sq2t_fig4_margin_consistency_at_cer_break.png")
         _f4.savefig(_sq2t_p4, dpi=150, bbox_inches="tight")
         plt.close(_f4)
         print(f"Saved: {_sq2t_p4}")
@@ -4061,7 +4184,7 @@ def main() -> None:
              f"{_sq2t_hbs['premium_column'].iloc[0]} / τ̂).",
                  ha="center", va="top", fontsize=7.8, color="#8a8f96")
         _f5.tight_layout(rect=(0, 0, 1, 0.885))
-        _sq2t_p5 = os.path.join(FIG_DIR, "sq2t_fig5_household_burden_share_distribution.png")
+        _sq2t_p5 = fig_path("sq2t_fig5_household_burden_share_distribution.png")
         _f5.savefig(_sq2t_p5, dpi=150, bbox_inches="tight")
         plt.close(_f5)
         print(f"Saved: {_sq2t_p5}")
@@ -4071,6 +4194,16 @@ def main() -> None:
     #############################################################
     # FIGURES SQ3 COMPARISON — FL vs AZ / risk-vs-burden / flood-risk geography
     #############################################################
+
+
+    # ==========================================================================
+    # GROUP 4/5 — SQ3: geography (state contrasts, flood risk, premium maps)
+    # ==========================================================================
+    # FL / AZ / IL contrasts, the NRI flood-risk maps, and the NFIP premium
+    # choropleths. The state-level and EAL maps are appendix/sq3; the all-tracts
+    # premium maps are appendix/sq1 — the >=10-policy twins beside them are the
+    # SQ3 evidence. Two of these blocks draw into two groups at once, which is why
+    # the registry, not the code order, is what decides where a figure lands.
 
     # %%
     # =============================================================
@@ -4316,7 +4449,7 @@ def main() -> None:
         fontsize=12, fontweight="bold", y=1.02,
     )
     fig.tight_layout()
-    _flaz_out = os.path.join(FIG_DIR, "sq3_fl_az_il_national_distribution.png")
+    _flaz_out = fig_path("sq3_fl_az_il_national_distribution.png")
     fig.savefig(_flaz_out, dpi=150, bbox_inches="tight")
     fig.savefig(_flaz_out.replace(".png", ".pdf"), bbox_inches="tight")
     plt.close(fig)
@@ -4433,7 +4566,11 @@ def main() -> None:
     "50 states + DC · same rank as the FL-vs-AZ figure · red line = OLS-on-log trend",
         fontsize=12, fontweight="bold", y=1.02,
     )
-    _rb_out = os.path.join(FIG_DIR, "sq3_risk_vs_burden_normalisation.png")
+    # TODO(step 2): add IL. This panel contrasts FL and AZ only; the thesis's
+    # third case state is Illinois, and every other SQ3 figure already carries it
+    # (sq3_fl_az_il_national_distribution, the three county maps). Content change,
+    # deliberately not made in the step-1 ordering pass.
+    _rb_out = fig_path("sq3_risk_vs_burden_normalisation.png")
     fig.savefig(_rb_out, dpi=150, bbox_inches="tight")
     plt.close(fig)
     print(f"Saved: {_rb_out}")
@@ -4520,7 +4657,7 @@ def main() -> None:
          "Grey = no modelled flood loss.  Alaska, Hawaii and territories fall outside the CONUS window.  "
          "Source: 13_figures.py.",
              ha="center", va="top", fontsize=8, color="#8a8f96")
-    _fld_path = os.path.join(FIG_DIR, "sq3_nri_flood_eal_county_map.png")
+    _fld_path = fig_path("sq3_nri_flood_eal_county_map.png")
     fig.savefig(_fld_path, dpi=170, bbox_inches="tight")
     plt.close(fig)
     print(f"Saved: {_fld_path}")
@@ -4627,7 +4764,7 @@ def main() -> None:
          "Grey = no modelled flood loss.  Alaska, Hawaii and territories fall outside the CONUS window.  "
          "Source: 13_figures.py.",
              ha="center", va="top", fontsize=8, color="#8a8f96")
-    _stfld_path = os.path.join(FIG_DIR, "sq3_nri_flood_risk_indicator_state_map.png")
+    _stfld_path = fig_path("sq3_nri_flood_risk_indicator_state_map.png")
     fig.savefig(_stfld_path, dpi=170, bbox_inches="tight")
     plt.close(fig)
     print(f"Saved: {_stfld_path}")
@@ -4671,7 +4808,7 @@ def main() -> None:
          "2nd-98th state percentile.  Grey = no modelled loss for that margin.  Source: 13_figures.py.",
              ha="center", va="top", fontsize=8, color="#8a8f96")
     fig.tight_layout(rect=(0, 0.05, 1, 0.96))
-    _st3_path = os.path.join(FIG_DIR, "sq3_nri_flood_risk_indicator_by_hazard_state_map.png")
+    _st3_path = fig_path("sq3_nri_flood_risk_indicator_by_hazard_state_map.png")
     fig.savefig(_st3_path, dpi=170, bbox_inches="tight")
     plt.close(fig)
     print(f"Saved: {_st3_path}")
@@ -4706,6 +4843,19 @@ def main() -> None:
     _SQ3_ZOOM_PAD = 0.55     # window padding as a fraction of the state's extent, each side
     _SQ3_SEA_COLOR  = "#c6d9ec"   # background where the uncovered area is genuinely water
     _SQ3_LAND_COLOR = "#e9e9e9"   # US counties = land; also background for interior states
+    # TODO(step 2): rebuild these three at CENSUS-TRACT level. They are county
+    # choropleths of a tract-level quantity — 08_NRI.py already writes the NRI Flood
+    # Risk Indicator per tract, so the aggregation to counties throws away the
+    # resolution the data has. The tract artefact is ready; only this drawing code
+    # needs to change.
+    #
+    # TODO(step 2 — FOUR NEW FIGURES): tract-level income-tercile maps, national + FL
+    # + AZ + IL, coloured low = red, middle = yellow, high = green, cut with the
+    # CANONICAL national tercile cut points (core_stats.national_income_tercile_cuts —
+    # the same two dollar figures SQ2's tercile extensions, SQ3 and SQ4 already use, so
+    # "low income" means one thing across every figure and table). They belong in the
+    # sq3 group. Registering them in FIGURE_GROUPS is part of drawing them: fig_path()
+    # raises on an unregistered name, so a new figure cannot land in the output root.
     _SQ3_COUNTY_STATES = [
         ("12", "Florida",  "florida",  _SQ3_SEA_COLOR),   # ocean on three sides
         ("04", "Arizona",  "arizona",  _SQ3_LAND_COLOR),  # no coast; Mexico (land) to the south
@@ -4797,7 +4947,7 @@ def main() -> None:
              f"Logarithmic colour, clipped to the 2nd-98th county percentile (${_st_vmin:,.0f}-${_st_vmax:,.0f}).  "
              f"Grey = no modelled flood loss.  Only this state is coloured; {_ctx}.  Source: 13_figures.py.",
                  ha="center", va="top", fontsize=8, color="#8a8f96")
-        _stfld_path = os.path.join(FIG_DIR, f"sq3_nri_flood_risk_indicator_{_st_slug}_county_map.png")
+        _stfld_path = fig_path(f"sq3_nri_flood_risk_indicator_{_st_slug}_county_map.png")
         fig.savefig(_stfld_path, dpi=170, bbox_inches="tight")
         plt.close(fig)
         print(f"Saved: {_stfld_path}")
@@ -4809,6 +4959,233 @@ def main() -> None:
     # %%
     #############################################################
     # SECTION 6 — DYNAMIC CER/CDI/DII INDICATORS
+    #############################################################
+
+    # %%
+    # =============================================================
+    # FIGURE 13 & 14: NFIP premium choropleths (Florida + contiguous US)
+    # =============================================================
+    # Median NFIP premium (policyCost) per census tract, shaded green (low) -> dark
+    # red (high), on a percentile-clipped scale. Tract geometry comes from the Census
+    # 2020 cartographic-boundary tract shapefiles (per-state cb_2020_12 for FL, the
+    # national cb_2020_us for the country), fetched once into data/raw/geo and read
+    # with pyshp. Some NFIP policies are geocoded to RETIRED 2010 tract IDs that have
+    # no 2020 polygon; those are rescued onto their 2020 successor tracts via the
+    # Census 2020<->2010 crosswalk (same idea as 07_fiar.py's vintage rescue). The
+    # whole section is wrapped so an offline run without pyshp/geometry just skips it.
+    try:
+        import urllib.request as _ur, ssl as _ssl, zipfile as _zipf
+        import shapefile as _pyshp
+        from matplotlib.collections import PolyCollection as _PolyCol
+        from matplotlib.colors import LinearSegmentedColormap as _LSC, Normalize as _MNorm
+
+        _GEO_DIR = os.path.join(RAW_DIR, "geo")
+        os.makedirs(_GEO_DIR, exist_ok=True)
+        _NONCONTIG = ("02", "15", "60", "66", "69", "72", "78")  # AK, HI, territories
+
+        def _ensure_census_shp(name: str, subdir: str) -> str:
+            """Download + extract a Census GENZ2020 cartographic-boundary shapefile
+        (once) and return the path to its .shp."""
+            shp_path = os.path.join(_GEO_DIR, subdir, name + ".shp")
+            if not os.path.exists(shp_path):
+                zpath = os.path.join(_GEO_DIR, name + ".zip")
+                if not os.path.exists(zpath):
+                    url = f"https://www2.census.gov/geo/tiger/GENZ2020/shp/{name}.zip"
+                    with _ur.urlopen(url, timeout=180, context=_ssl.create_default_context()) as _r:
+                        open(zpath, "wb").write(_r.read())
+                with _zipf.ZipFile(zpath) as _z:
+                    _z.extractall(os.path.join(_GEO_DIR, subdir))
+            return shp_path
+
+        # green -> dark red gradient (low premium -> highest)
+        _PREM_CMAP = _LSC.from_list("green_darkred", [
+            "#006837", "#31a354", "#78c679", "#c2e699", "#ffffcc",
+            "#fed976", "#fd8d3c", "#f03b20", "#bd0026", "#7f0000"])
+        _PREM_CMAP.set_bad("#ededed")
+
+        # national median premium per tract (used by both maps)
+        _mcon = duckdb.connect()
+        _mprem = _mcon.execute(f"""
+        SELECT censusTract AS geoid, COUNT(*) AS n, median(policyCost) AS med
+        FROM read_parquet('{os.path.join(BASE_DIR, PROCESSED_DATA_DIR, "nfip_sfh_analysis.parquet").replace(chr(92), "/")}')
+        GROUP BY censusTract
+    """).df()
+        _mcon.close()
+        _mprem["geoid"] = _mprem["geoid"].astype(str).str.zfill(11)
+        _pmap_m = dict(zip(_mprem["geoid"], _mprem["med"]))
+
+        # vintage rescue: 2010-coded premium tract -> 2020 successor (higher-policy parent wins)
+        _relm = pd.read_csv(os.path.join(RAW_DIR, "tab20_tract20_tract10_natl.txt"), sep="|",
+                            dtype=str, usecols=["GEOID_TRACT_10", "GEOID_TRACT_20"])
+        _relm["GEOID_TRACT_10"] = _relm["GEOID_TRACT_10"].str.zfill(11)
+        _relm["GEOID_TRACT_20"] = _relm["GEOID_TRACT_20"].str.zfill(11)
+        _rescm = (_relm.merge(_mprem.rename(columns={"geoid": "GEOID_TRACT_10"}), on="GEOID_TRACT_10")
+                  .sort_values("n", ascending=False).drop_duplicates("GEOID_TRACT_20", keep="first"))
+        _succ_m = dict(zip(_rescm["GEOID_TRACT_20"], _rescm["med"]))
+        _nmap_m = dict(zip(_mprem["geoid"], _mprem["n"]))          # policy counts, for the >= floor
+        _succ_n_m = dict(zip(_rescm["GEOID_TRACT_20"], _rescm["n"]))
+
+        def _albers_m(lon, lat):
+            lon = np.asarray(lon, float); lat = np.asarray(lat, float)
+            _p1, _p2, _p0, _l0 = np.radians([29.5, 45.5, 23.0, -96.0])
+            _phi = np.radians(lat); _lam = np.radians(lon)
+            _n = (np.sin(_p1) + np.sin(_p2)) / 2.0
+            _C = np.cos(_p1) ** 2 + 2 * _n * np.sin(_p1)
+            _rho0 = np.sqrt(_C - 2 * _n * np.sin(_p0)) / _n
+            _rho = np.sqrt(np.clip(_C - 2 * _n * np.sin(_phi), 0, None)) / _n
+            _th = _n * (_lam - _l0)
+            return _rho * np.sin(_th), _rho0 - _rho * np.cos(_th)
+
+        def _render_premium_map(shp_name, shp_subdir, scope_label, out_path, figsize,
+                                projection="albers", only_prefix=None, exclude_prefixes=None,
+                                edgecolor="none", linewidth=0.0, dpi=150, min_policies=1,
+                                overlay_states=None, overlay_label=""):
+            sf = _pyshp.Reader(_ensure_census_shp(shp_name, shp_subdir))
+            if projection == "latcorr":                       # upright single-state map
+                _bb = sf.bbox                                 # [minlon, minlat, maxlon, maxlat]
+                _lat0 = (_bb[1] + _bb[3]) / 2.0
+                # size the canvas to the state's projected aspect so the vertical colorbar
+                # doesn't tower over a wide/short state (+ margins for colorbar & title/footnote)
+                _pw = (_bb[2] - _bb[0]) * np.cos(np.radians(_lat0)); _ph = _bb[3] - _bb[1]
+                _ar = _pw / _ph
+                _mw, _mh = (8.0, 8.0 / _ar) if _ar >= 1 else (8.0 * _ar, 8.0)
+                figsize = (_mw + 3.0, _mh + 2.2)
+                def project(lon, lat):
+                    return np.asarray(lon, float) * np.cos(np.radians(_lat0)), np.asarray(lat, float)
+            else:                                             # multi-latitude -> Albers conic
+                project = _albers_m
+            _gi = [f[0] for f in sf.fields[1:]].index("GEOID")
+            polys, vals, nd, nr = [], [], 0, 0
+            for shp, rec in zip(sf.iterShapes(), sf.iterRecords()):
+                if shp is None or rec is None:
+                    continue
+                g = str(rec[_gi]).zfill(11)
+                if exclude_prefixes and g[:2] in exclude_prefixes:
+                    continue
+                if only_prefix and g[:2] != only_prefix:
+                    continue
+                if g in _pmap_m and _nmap_m.get(g, 0) >= min_policies:
+                    v = _pmap_m[g]; nd += 1
+                elif g in _succ_m and _succ_n_m.get(g, 0) >= min_policies:
+                    v = _succ_m[g]; nr += 1
+                else:
+                    v = np.nan
+                pts = shp.points; parts = list(shp.parts) + [len(pts)]
+                for i in range(len(parts) - 1):
+                    ring = pts[parts[i]:parts[i + 1]]
+                    if len(ring) >= 3:
+                        xx, yy = project([p[0] for p in ring], [p[1] for p in ring])
+                        polys.append(np.column_stack([xx, yy])); vals.append(v)
+            vals = np.array(vals, float)
+            fin = vals[np.isfinite(vals)]
+            vmin, vmax = float(np.nanpercentile(fin, 2)), float(np.nanpercentile(fin, 98))
+            norm = _MNorm(vmin=vmin, vmax=vmax, clip=True)
+
+            fig, ax = plt.subplots(figsize=figsize)
+            pc = _PolyCol(polys, array=vals, cmap=_PREM_CMAP, norm=norm,
+                          edgecolor=edgecolor, linewidth=linewidth)
+            ax.add_collection(pc); ax.autoscale_view(); ax.set_aspect("equal"); ax.axis("off")
+
+            # optional: outline selected states in blue (Census state boundaries, by FIPS)
+            if overlay_states:
+                _stsf = _pyshp.Reader(_ensure_census_shp("cb_2020_us_state_500k", "us_states"))
+                _sgi = [f[0] for f in _stsf.fields[1:]].index("GEOID")
+                for _sshp, _srec in zip(_stsf.iterShapes(), _stsf.iterRecords()):
+                    if _sshp is None or _srec is None:
+                        continue
+                    if str(_srec[_sgi]).zfill(2) not in overlay_states:
+                        continue
+                    _spts = _sshp.points; _sparts = list(_sshp.parts) + [len(_spts)]
+                    for _j in range(len(_sparts) - 1):
+                        _sring = _spts[_sparts[_j]:_sparts[_j + 1]]
+                        if len(_sring) >= 2:
+                            _sx, _sy = project([p[0] for p in _sring], [p[1] for p in _sring])
+                            ax.plot(_sx, _sy, color="#1565c0", lw=1.8, zorder=6)
+
+            cb = fig.colorbar(pc, ax=ax, orientation="vertical", fraction=0.024, pad=0.01,
+                              shrink=0.6, extend="both")
+            cb.set_label("Median NFIP premium per tract (policyCost, USD)", fontsize=10)
+            cb.ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"\\${v:,.0f}"))
+            _thr = f" (≥{min_policies} policies)" if min_policies > 1 else ""
+            ax.set_title(
+                f"{scope_label} — geographic distribution of NFIP flood-insurance premiums\n"
+            f"median policyCost per census tract{_thr}  ·  {nd + nr:,} tracts "
+            f"({nd:,} direct + {nr:,} vintage-rescued)  ·  "
+            f"colour clipped to \\${vmin:,.0f}–\\${vmax:,.0f} (P2–P98)",
+                fontsize=11.5, pad=10)
+            _capt = "Grey = no NFIP single-family policies.  Green = low premium, dark red = highest."
+            if overlay_label:
+                _capt += f"   Blue outlines: {overlay_label}."
+            fig.text(0.5, 0.035, _capt, ha="center", va="bottom", fontsize=8, color="#555")
+            fig.text(0.5, 0.012,
+                     "Source: NFIP premiums (policyCost), FEMA FIMA NFIP Redacted Policies v2, single-family "
+                 "analysis sample (data/processed/nfip_sfh_analysis.parquet).  Census-tract boundaries: "
+                 "U.S. Census Bureau 2020 cartographic boundary files (GENZ2020).  "
+                 "Retired 2010 tracts rescued onto 2020 successors via the Census 2020–2010 tract relationship file.",
+                     ha="center", va="bottom", fontsize=6.8, color="#8a8f96")
+            fig.tight_layout(rect=[0, 0.055, 1, 1])
+            # out_path already carries its group folder: the caller resolved the
+            # figure name through fig_path(), so this helper never chooses a location.
+            fig.savefig(out_path, dpi=dpi, bbox_inches="tight")
+            plt.close(fig)
+            print(f"Saved: {out_path}  ({nd:,} direct + {nr:,} vintage-rescued tracts)")
+
+        # Contiguous US, all tracts (Albers, no borders: too dense). Appendix sensitivity.
+        _render_premium_map("cb_2020_us_tract_500k", "us_tracts", "United States",
+                            fig_path("nfip_premium_map_us.png"), (14, 8.6),
+                            projection="albers", exclude_prefixes=_NONCONTIG, dpi=150)
+
+        # Contiguous US, tracts with >= 10 policies (drops thin-tract noise:
+        # low-take-up tracts whose median is a single expensive policy)
+        _render_premium_map("cb_2020_us_tract_500k", "us_tracts", "United States",
+                            fig_path("nfip_premium_map_us_min10.png"), (14, 8.6),
+                            projection="albers", exclude_prefixes=_NONCONTIG, dpi=150, min_policies=10)
+
+        # Florida: an all-tracts map, then a >= 10 policies map. Both use Florida's own
+        # Census cartographic-boundary tract file and an upright latitude-corrected
+        # projection (state latitude taken from the shapefile bbox).
+        #
+        # ONLY FLORIDA, since 2026-08-03. A six-entry loop over FL, NJ, CO, CA, TN and
+        # MN drew twelve maps here. NJ, CO, CA, TN and MN are not case states — the
+        # thesis compares FL, AZ and IL — and no chapter cited them; they were an early
+        # exploratory sweep, and ten unreferenced national-scale choropleths cost the
+        # bulk of this script's runtime. With one state left the loop carried nothing,
+        # so its two calls are written out: the filenames are now literals a reader can
+        # grep and tests/test_figure_registry.py can account for exactly. The rendering
+        # itself is untouched — both calls still go through the shared
+        # _render_premium_map with the arguments the loop passed.
+        _FL_FIPS, _FL_NAME, _FL_SHP = "12", "Florida", "cb_2020_12_tract_500k"
+        _render_premium_map(_FL_SHP, "fl_tracts", _FL_NAME,
+                            fig_path("nfip_premium_map_fl.png"), (9, 10),
+                            projection="latcorr", only_prefix=_FL_FIPS,
+                            edgecolor="white", linewidth=0.06, dpi=170)
+        _render_premium_map(_FL_SHP, "fl_tracts", _FL_NAME,
+                            fig_path("nfip_premium_map_fl_min10.png"), (9, 10),
+                            projection="latcorr", only_prefix=_FL_FIPS,
+                            edgecolor="white", linewidth=0.06, dpi=170, min_policies=10)
+
+        # National >= 10 policies map with the previously-mapped states outlined in blue.
+        #
+        # TODO(step 2 — fig27 successor): outline IL, AZ and FL instead of the current
+        # six. The overlay still names FL/NJ/CO/CA/TN/MN because step 1 changes no
+        # kept figure's CONTENT, only its name and folder — but the new filename
+        # (..._case_states) anticipates that change, and until it is made the
+        # "case states" in the name are not the states in the picture. This is the
+        # one place in the inventory where the step-1 name runs ahead of the step-1
+        # content, and it is deliberate: the author chose the target name.
+        _render_premium_map("cb_2020_us_tract_500k", "us_tracts", "United States",
+                            fig_path("nfip_premium_map_us_min10_case_states.png"), (14, 8.6),
+                            projection="albers", exclude_prefixes=_NONCONTIG, dpi=150, min_policies=10,
+                            overlay_states={"12", "34", "08", "06", "47", "27"},
+                            overlay_label="FL, NJ, CO, CA, TN, MN")
+
+    except Exception as _e_map:  # offline / no pyshp / no geometry -> skip the maps
+        print(f"Skipped NFIP premium maps: {type(_e_map).__name__}: {_e_map}")
+
+
+    # %%
+    #############################################################
+    # FIGURES SQ4 EQUITY — income-tercile coverage pies / poverty county map / poverty-vs-flood-risk
     #############################################################
 
     # %%
@@ -4903,7 +5280,10 @@ def main() -> None:
             fontsize=10.5, y=1.02,
         )
         fig_ig.tight_layout()
-        _ig_out = os.path.join(FIG_DIR, "dyn_indicators_by_income_group.png")
+        # TODO(step 2): recolour blue -> green, in the same tone as the tract-level
+        # income-tercile maps that step 2 adds, so income-tercile figures read as one
+        # family across SQ2 and SQ3.
+        _ig_out = fig_path("dyn_indicators_by_income_group.png")
         fig_ig.savefig(_ig_out, dpi=150, bbox_inches="tight")
         plt.close(fig_ig)
         print(f"Saved: {_ig_out}")
@@ -4995,11 +5375,27 @@ def main() -> None:
             fontsize=11, pad=12)
 
         fig12.tight_layout()
-        _p12 = os.path.join(FIG_DIR, "fig12_hbs_equity_decomposition.png")
+        # TODO(step 2 — SQ4 CORE FIGURES, none of which exist yet):
+        #   * H7a tau-sensitivity fan — HBS across the threshold grid, so the reader
+        #     sees how much of the headline depends on the chosen tau*;
+        #   * H6/H8a decomposition waterfall — extensive vs intensive dollars by
+        #     income tercile (the descriptive input the SQ4 chapter quotes);
+        #   * zone-contrast figure — SFHA vs non-SFHA (H8c), off
+        #     dyn_zone_contrast_national.csv, which 10_SQ2_indicators already writes;
+        #   * H7b heatmap.
+        # Each needs a FIGURE_GROUPS entry ("sq4") in the same edit that draws it.
+        _p12 = fig_path("hbs_equity_decomposition.png")
         fig12.savefig(_p12, dpi=150, bbox_inches="tight")
         plt.close(fig12)
         print(f"Saved: {_p12}")
 
+
+
+    # ==========================================================================
+    # GROUP 5/5 — SQ4: equity
+    # ==========================================================================
+    # Poverty, income-tercile and HBS figures, plus the regression-diagnostic
+    # battery that routes to appendix/regression_diagnostics.
 
     # %%
     # =============================================================
@@ -5068,7 +5464,7 @@ def main() -> None:
                  ha="center", va="top", fontsize=7.2, color="#8a8f96")
         fig.tight_layout(rect=[0, 0.02, 1, 0.95])
 
-        output_path = os.path.join(FIG_DIR, "dyn_income_levels_matrix.png")
+        output_path = fig_path("dyn_income_levels_matrix.png")
         fig.savefig(output_path, dpi=150, bbox_inches="tight")
         plt.close(fig)
 
@@ -5205,7 +5601,7 @@ def main() -> None:
              "Source: 12_SQ4_equity.py + 12b_SQ4_robustness.py.",
                  ha="center", va="top", fontsize=7.4, color="#8a8f96")
         fig.tight_layout(rect=[0, 0.02, 1, 0.97])
-        _pE1 = os.path.join(FIG_DIR, "equity_coef_forest.png")
+        _pE1 = fig_path("equity_coef_forest.png")
         fig.savefig(_pE1, dpi=150, bbox_inches="tight")
         plt.close(fig)
         print(f"Saved: {_pE1}")
@@ -5264,7 +5660,7 @@ def main() -> None:
              "Source: 12_SQ4_equity.py + 12b_SQ4_robustness.py.",
                  ha="center", va="top", fontsize=7.4, color="#8a8f96")
         fig.tight_layout(rect=[0, 0.02, 1, 0.97])
-        _pE2 = os.path.join(FIG_DIR, "equity_scatter_poverty.png")
+        _pE2 = fig_path("equity_scatter_poverty.png")
         fig.savefig(_pE2, dpi=150, bbox_inches="tight")
         plt.close(fig)
         print(f"Saved: {_pE2}")
@@ -5292,7 +5688,7 @@ def main() -> None:
              "spread motivates the county-cluster robust SE.  Source: 12_SQ4_equity.py + 12b_SQ4_robustness.py.",
                  ha="center", va="top", fontsize=7.4, color="#8a8f96")
         fig.tight_layout(rect=[0, 0.03, 1, 0.98])
-        _pE3 = os.path.join(FIG_DIR, "equity_combined_ta.png")
+        _pE3 = fig_path("equity_combined_ta.png")
         fig.savefig(_pE3, dpi=150, bbox_inches="tight")
         plt.close(fig)
         print(f"Saved: {_pE3}")
@@ -5321,7 +5717,7 @@ def main() -> None:
              "minimally-insured tracts rather than a skewed continuous error.  Source: 12_SQ4_equity.py + 12b_SQ4_robustness.py.",
                  ha="center", va="top", fontsize=7.4, color="#8a8f96")
         fig.tight_layout(rect=[0, 0.02, 1, 0.96])
-        _pE4 = os.path.join(FIG_DIR, "equity_qq_grid.png")
+        _pE4 = fig_path("equity_qq_grid.png")
         fig.savefig(_pE4, dpi=150, bbox_inches="tight")
         plt.close(fig)
         print(f"Saved: {_pE4}")
@@ -5374,7 +5770,7 @@ def main() -> None:
                  "growing with the fitted level (heteroskedasticity → HC1/cluster robust SE).  Source: 12_SQ4_equity.py + 12b_SQ4_robustness.py.",
                      ha="center", va="top", fontsize=7.4, color="#8a8f96")
             fig.tight_layout(rect=[0, 0.03, 1, 0.96])
-            _pEm = os.path.join(FIG_DIR, f"equity_additional_{m}.png")
+            _pEm = fig_path(f"equity_additional_{m}.png")
             fig.savefig(_pEm, dpi=150, bbox_inches="tight")
             plt.close(fig)
             print(f"Saved: {_pEm}")
@@ -5444,7 +5840,14 @@ def main() -> None:
              "slopes stay significant under the most conservative SE.  Source: 12_SQ4_equity.py + 12b_SQ4_robustness.py.",
                  ha="center", va="top", fontsize=7.4, color="#8a8f96")
         fig.tight_layout(rect=[0, 0.03, 1, 0.95])
-        _pE7 = os.path.join(FIG_DIR, "equity_diagnostic_overview.png")
+        # TODO(step 2 — W6 DIAGNOSTICS FIGURES, from the W6 parquets):
+        #   * QQ grids / residuals-vs-fitted / scale-location for model families A
+        #     and B, matching the per-model battery 12b already computes;
+        #   * PER-REGIME QQ and residuals-vs-fitted for family C, because a threshold
+        #     model's residuals must be read below and above tau separately — one
+        #     pooled panel averages exactly the difference the model claims exists.
+        # These belong in appendix/regression_diagnostics; register each as it lands.
+        _pE7 = fig_path("equity_diagnostic_overview.png")
         fig.savefig(_pE7, dpi=150, bbox_inches="tight")
         plt.close(fig)
         print(f"Saved: {_pE7}")
@@ -5463,316 +5866,6 @@ def main() -> None:
     #############################################################
     # SECTION 8 — CHOROPLETH MAPS
     #############################################################
-
-    # %%
-    # =============================================================
-    # FIGURE 13 & 14: NFIP premium choropleths (Florida + contiguous US)
-    # =============================================================
-    # Median NFIP premium (policyCost) per census tract, shaded green (low) -> dark
-    # red (high), on a percentile-clipped scale. Tract geometry comes from the Census
-    # 2020 cartographic-boundary tract shapefiles (per-state cb_2020_12 for FL, the
-    # national cb_2020_us for the country), fetched once into data/raw/geo and read
-    # with pyshp. Some NFIP policies are geocoded to RETIRED 2010 tract IDs that have
-    # no 2020 polygon; those are rescued onto their 2020 successor tracts via the
-    # Census 2020<->2010 crosswalk (same idea as 07_fiar.py's vintage rescue). The
-    # whole section is wrapped so an offline run without pyshp/geometry just skips it.
-    try:
-        import urllib.request as _ur, ssl as _ssl, zipfile as _zipf
-        import shapefile as _pyshp
-        from matplotlib.collections import PolyCollection as _PolyCol
-        from matplotlib.colors import LinearSegmentedColormap as _LSC, Normalize as _MNorm
-
-        _GEO_DIR = os.path.join(RAW_DIR, "geo")
-        os.makedirs(_GEO_DIR, exist_ok=True)
-        _NONCONTIG = ("02", "15", "60", "66", "69", "72", "78")  # AK, HI, territories
-
-        def _ensure_census_shp(name: str, subdir: str) -> str:
-            """Download + extract a Census GENZ2020 cartographic-boundary shapefile
-        (once) and return the path to its .shp."""
-            shp_path = os.path.join(_GEO_DIR, subdir, name + ".shp")
-            if not os.path.exists(shp_path):
-                zpath = os.path.join(_GEO_DIR, name + ".zip")
-                if not os.path.exists(zpath):
-                    url = f"https://www2.census.gov/geo/tiger/GENZ2020/shp/{name}.zip"
-                    with _ur.urlopen(url, timeout=180, context=_ssl.create_default_context()) as _r:
-                        open(zpath, "wb").write(_r.read())
-                with _zipf.ZipFile(zpath) as _z:
-                    _z.extractall(os.path.join(_GEO_DIR, subdir))
-            return shp_path
-
-        # green -> dark red gradient (low premium -> highest)
-        _PREM_CMAP = _LSC.from_list("green_darkred", [
-            "#006837", "#31a354", "#78c679", "#c2e699", "#ffffcc",
-            "#fed976", "#fd8d3c", "#f03b20", "#bd0026", "#7f0000"])
-        _PREM_CMAP.set_bad("#ededed")
-
-        # national median premium per tract (used by both maps)
-        _mcon = duckdb.connect()
-        _mprem = _mcon.execute(f"""
-        SELECT censusTract AS geoid, COUNT(*) AS n, median(policyCost) AS med
-        FROM read_parquet('{os.path.join(BASE_DIR, PROCESSED_DATA_DIR, "nfip_sfh_analysis.parquet").replace(chr(92), "/")}')
-        GROUP BY censusTract
-    """).df()
-        _mcon.close()
-        _mprem["geoid"] = _mprem["geoid"].astype(str).str.zfill(11)
-        _pmap_m = dict(zip(_mprem["geoid"], _mprem["med"]))
-
-        # vintage rescue: 2010-coded premium tract -> 2020 successor (higher-policy parent wins)
-        _relm = pd.read_csv(os.path.join(RAW_DIR, "tab20_tract20_tract10_natl.txt"), sep="|",
-                            dtype=str, usecols=["GEOID_TRACT_10", "GEOID_TRACT_20"])
-        _relm["GEOID_TRACT_10"] = _relm["GEOID_TRACT_10"].str.zfill(11)
-        _relm["GEOID_TRACT_20"] = _relm["GEOID_TRACT_20"].str.zfill(11)
-        _rescm = (_relm.merge(_mprem.rename(columns={"geoid": "GEOID_TRACT_10"}), on="GEOID_TRACT_10")
-                  .sort_values("n", ascending=False).drop_duplicates("GEOID_TRACT_20", keep="first"))
-        _succ_m = dict(zip(_rescm["GEOID_TRACT_20"], _rescm["med"]))
-        _nmap_m = dict(zip(_mprem["geoid"], _mprem["n"]))          # policy counts, for the >= floor
-        _succ_n_m = dict(zip(_rescm["GEOID_TRACT_20"], _rescm["n"]))
-
-        def _albers_m(lon, lat):
-            lon = np.asarray(lon, float); lat = np.asarray(lat, float)
-            _p1, _p2, _p0, _l0 = np.radians([29.5, 45.5, 23.0, -96.0])
-            _phi = np.radians(lat); _lam = np.radians(lon)
-            _n = (np.sin(_p1) + np.sin(_p2)) / 2.0
-            _C = np.cos(_p1) ** 2 + 2 * _n * np.sin(_p1)
-            _rho0 = np.sqrt(_C - 2 * _n * np.sin(_p0)) / _n
-            _rho = np.sqrt(np.clip(_C - 2 * _n * np.sin(_phi), 0, None)) / _n
-            _th = _n * (_lam - _l0)
-            return _rho * np.sin(_th), _rho0 - _rho * np.cos(_th)
-
-        def _render_premium_map(shp_name, shp_subdir, scope_label, out_name, figsize,
-                                projection="albers", only_prefix=None, exclude_prefixes=None,
-                                edgecolor="none", linewidth=0.0, dpi=150, min_policies=1,
-                                overlay_states=None, overlay_label=""):
-            sf = _pyshp.Reader(_ensure_census_shp(shp_name, shp_subdir))
-            if projection == "latcorr":                       # upright single-state map
-                _bb = sf.bbox                                 # [minlon, minlat, maxlon, maxlat]
-                _lat0 = (_bb[1] + _bb[3]) / 2.0
-                # size the canvas to the state's projected aspect so the vertical colorbar
-                # doesn't tower over a wide/short state (+ margins for colorbar & title/footnote)
-                _pw = (_bb[2] - _bb[0]) * np.cos(np.radians(_lat0)); _ph = _bb[3] - _bb[1]
-                _ar = _pw / _ph
-                _mw, _mh = (8.0, 8.0 / _ar) if _ar >= 1 else (8.0 * _ar, 8.0)
-                figsize = (_mw + 3.0, _mh + 2.2)
-                def project(lon, lat):
-                    return np.asarray(lon, float) * np.cos(np.radians(_lat0)), np.asarray(lat, float)
-            else:                                             # multi-latitude -> Albers conic
-                project = _albers_m
-            _gi = [f[0] for f in sf.fields[1:]].index("GEOID")
-            polys, vals, nd, nr = [], [], 0, 0
-            for shp, rec in zip(sf.iterShapes(), sf.iterRecords()):
-                if shp is None or rec is None:
-                    continue
-                g = str(rec[_gi]).zfill(11)
-                if exclude_prefixes and g[:2] in exclude_prefixes:
-                    continue
-                if only_prefix and g[:2] != only_prefix:
-                    continue
-                if g in _pmap_m and _nmap_m.get(g, 0) >= min_policies:
-                    v = _pmap_m[g]; nd += 1
-                elif g in _succ_m and _succ_n_m.get(g, 0) >= min_policies:
-                    v = _succ_m[g]; nr += 1
-                else:
-                    v = np.nan
-                pts = shp.points; parts = list(shp.parts) + [len(pts)]
-                for i in range(len(parts) - 1):
-                    ring = pts[parts[i]:parts[i + 1]]
-                    if len(ring) >= 3:
-                        xx, yy = project([p[0] for p in ring], [p[1] for p in ring])
-                        polys.append(np.column_stack([xx, yy])); vals.append(v)
-            vals = np.array(vals, float)
-            fin = vals[np.isfinite(vals)]
-            vmin, vmax = float(np.nanpercentile(fin, 2)), float(np.nanpercentile(fin, 98))
-            norm = _MNorm(vmin=vmin, vmax=vmax, clip=True)
-
-            fig, ax = plt.subplots(figsize=figsize)
-            pc = _PolyCol(polys, array=vals, cmap=_PREM_CMAP, norm=norm,
-                          edgecolor=edgecolor, linewidth=linewidth)
-            ax.add_collection(pc); ax.autoscale_view(); ax.set_aspect("equal"); ax.axis("off")
-
-            # optional: outline selected states in blue (Census state boundaries, by FIPS)
-            if overlay_states:
-                _stsf = _pyshp.Reader(_ensure_census_shp("cb_2020_us_state_500k", "us_states"))
-                _sgi = [f[0] for f in _stsf.fields[1:]].index("GEOID")
-                for _sshp, _srec in zip(_stsf.iterShapes(), _stsf.iterRecords()):
-                    if _sshp is None or _srec is None:
-                        continue
-                    if str(_srec[_sgi]).zfill(2) not in overlay_states:
-                        continue
-                    _spts = _sshp.points; _sparts = list(_sshp.parts) + [len(_spts)]
-                    for _j in range(len(_sparts) - 1):
-                        _sring = _spts[_sparts[_j]:_sparts[_j + 1]]
-                        if len(_sring) >= 2:
-                            _sx, _sy = project([p[0] for p in _sring], [p[1] for p in _sring])
-                            ax.plot(_sx, _sy, color="#1565c0", lw=1.8, zorder=6)
-
-            cb = fig.colorbar(pc, ax=ax, orientation="vertical", fraction=0.024, pad=0.01,
-                              shrink=0.6, extend="both")
-            cb.set_label("Median NFIP premium per tract (policyCost, USD)", fontsize=10)
-            cb.ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"\\${v:,.0f}"))
-            _thr = f" (≥{min_policies} policies)" if min_policies > 1 else ""
-            ax.set_title(
-                f"{scope_label} — geographic distribution of NFIP flood-insurance premiums\n"
-            f"median policyCost per census tract{_thr}  ·  {nd + nr:,} tracts "
-            f"({nd:,} direct + {nr:,} vintage-rescued)  ·  "
-            f"colour clipped to \\${vmin:,.0f}–\\${vmax:,.0f} (P2–P98)",
-                fontsize=11.5, pad=10)
-            _capt = "Grey = no NFIP single-family policies.  Green = low premium, dark red = highest."
-            if overlay_label:
-                _capt += f"   Blue outlines: {overlay_label}."
-            fig.text(0.5, 0.035, _capt, ha="center", va="bottom", fontsize=8, color="#555")
-            fig.text(0.5, 0.012,
-                     "Source: NFIP premiums (policyCost), FEMA FIMA NFIP Redacted Policies v2, single-family "
-                 "analysis sample (data/processed/nfip_sfh_analysis.parquet).  Census-tract boundaries: "
-                 "U.S. Census Bureau 2020 cartographic boundary files (GENZ2020).  "
-                 "Retired 2010 tracts rescued onto 2020 successors via the Census 2020–2010 tract relationship file.",
-                     ha="center", va="bottom", fontsize=6.8, color="#8a8f96")
-            fig.tight_layout(rect=[0, 0.055, 1, 1])
-            path = os.path.join(FIG_DIR, out_name)
-            fig.savefig(path, dpi=dpi, bbox_inches="tight")
-            plt.close(fig)
-            print(f"Saved: {path}  ({nd:,} direct + {nr:,} vintage-rescued tracts)")
-
-        # Figure 13 — contiguous US, all tracts (Albers, no borders: too dense)
-        _render_premium_map("cb_2020_us_tract_500k", "us_tracts", "United States",
-                            "fig13_nfip_premium_map_us.png", (14, 8.6),
-                            projection="albers", exclude_prefixes=_NONCONTIG, dpi=150)
-
-        # Figure 14 — contiguous US, tracts with >= 10 policies (drops thin-tract noise:
-        # low-take-up tracts whose median is a single expensive policy)
-        _render_premium_map("cb_2020_us_tract_500k", "us_tracts", "United States",
-                            "fig14_nfip_premium_map_us_min10.png", (14, 8.6),
-                            projection="albers", exclude_prefixes=_NONCONTIG, dpi=150, min_policies=10)
-
-        # Figures 15-26 — per state: an all-tracts map then a >= 10 policies map. Each uses
-        # its own Census cartographic-boundary tract file (cb_2020_{fips}_tract_500k) and an
-        # upright latitude-corrected projection (state latitude taken from the shapefile bbox).
-        _STATE_MAPS = [
-            ("12", "Florida",    "fl"),
-            ("34", "New Jersey", "nj"),
-            ("08", "Colorado",   "co"),
-            ("06", "California",  "ca"),
-            ("47", "Tennessee",  "tn"),
-            ("27", "Minnesota",  "mn"),
-        ]
-        _fig_no = 15
-        for _fips, _name, _ab in _STATE_MAPS:
-            _shp = f"cb_2020_{_fips}_tract_500k"
-            _render_premium_map(_shp, f"{_ab}_tracts", _name,
-                                f"fig{_fig_no}_nfip_premium_map_{_ab}.png", (9, 10),
-                                projection="latcorr", only_prefix=_fips,
-                                edgecolor="white", linewidth=0.06, dpi=170)
-            _render_premium_map(_shp, f"{_ab}_tracts", _name,
-                                f"fig{_fig_no + 1}_nfip_premium_map_{_ab}_min10.png", (9, 10),
-                                projection="latcorr", only_prefix=_fips,
-                                edgecolor="white", linewidth=0.06, dpi=170, min_policies=10)
-            _fig_no += 2
-
-        # Figure 27 — national >= 10 policies map with the six mapped states outlined in blue
-        _render_premium_map("cb_2020_us_tract_500k", "us_tracts", "United States",
-                            "fig27_nfip_premium_map_us_min10_states.png", (14, 8.6),
-                            projection="albers", exclude_prefixes=_NONCONTIG, dpi=150, min_policies=10,
-                            overlay_states={"12", "34", "08", "06", "47", "27"},
-                            overlay_label="FL, NJ, CO, CA, TN, MN")
-
-    except Exception as _e_map:  # offline / no pyshp / no geometry -> skip the maps
-        print(f"Skipped premium maps (Fig 13-27): {type(_e_map).__name__}: {_e_map}")
-
-
-    # %%
-    #############################################################
-    # FIGURES SQ4 EQUITY — income-tercile coverage pies / poverty county map / poverty-vs-flood-risk
-    #############################################################
-
-    # %%
-    # =============================================================
-    # FIGURE: NFIP coverage of census tracts within income terciles (pie per tercile)
-    # =============================================================
-    # For EACH analysis year, every income-valid census tract is placed in a
-    # LOW / MEDIUM / HIGH tercile by ACS median household income (B19013; equal tract counts).
-    # Within each tercile one pie shows the share of tracts by NFIP coverage:
-    #   no policies (gray)         — tract absent from the in-force SFH file
-    #   1-10 policies (light blue) — below the MIN_POLICIES_PER_TRACT analysis threshold
-    #   >10 policies (dark blue)   — at/above the threshold
-    # The two policy buckets share a hue (blue) at different shades; "no policies" is the gap.
-    # One figure per year in YEARS: the latest year keeps the original unsuffixed
-    # filename (thesis-stable), earlier years get a _{year} suffix.
-
-    _COV_ORDER  = ["No policies", "1-10 policies", ">10 policies"]
-    _COV_COLORS = {"No policies": "#bdbdbd", "1-10 policies": "#9ecae1", ">10 policies": "#08519c"}
-
-    for _pie_year in YEARS:
-        # median household income per tract (ACS B19013)
-        _inc = pd.read_parquet(
-            os.path.join(RAW_DIR, f"acs_B19013_{_pie_year}.parquet"),
-            columns=["fips11", "median_hh_income"],
-        )
-        _inc = _inc.dropna(subset=["fips11", "median_hh_income"])
-        _inc = _inc[_inc["median_hh_income"] > 0].copy()
-        _inc["fips11"] = _inc["fips11"].astype(str).str.zfill(11)
-
-        # in-force single-family NFIP policy count per tract (raw, pre-threshold)
-        _nfip_sql = os.path.join(_PROC_DIR, _NFIP_ANALYSIS_FILE).replace("\\", "/")
-        _con = duckdb.connect()
-        _pc = _con.execute(f"""
-        SELECT lpad(CAST(censusTract AS VARCHAR), 11, '0') AS fips11, COUNT(*) AS n_policies
-        FROM read_parquet('{_nfip_sql}')
-        WHERE {_in_force_sql(_pie_year)}
-        GROUP BY censusTract
-    """).df()
-        _con.close()
-
-        _pie = _inc.merge(_pc, on="fips11", how="left")
-        _pie["n_policies"] = _pie["n_policies"].fillna(0).astype(int)
-
-        # income terciles (equal tract counts); rank first so tied incomes never collapse a bin
-        _pie["income_tercile"] = pd.qcut(_pie["median_hh_income"].rank(method="first"), 3,
-                                         labels=["Low", "Medium", "High"])
-
-        # coverage bucket
-        _pie["coverage"] = np.where(_pie["n_policies"] == 0, "No policies",
-                           np.where(_pie["n_policies"] <= 10, "1-10 policies", ">10 policies"))
-
-        fig, axes = plt.subplots(1, 3, figsize=(15, 6))
-        for ax, terc in zip(axes, ["Low", "Medium", "High"]):
-            sub = _pie[_pie["income_tercile"] == terc]
-            counts = sub["coverage"].value_counts().reindex(_COV_ORDER, fill_value=0)
-            total = int(counts.sum())
-            ax.pie(
-                counts.to_numpy(dtype=float),
-                colors=[_COV_COLORS[c] for c in _COV_ORDER],
-                startangle=90, counterclock=False,
-                autopct=lambda p: f"{p:.0f}%" if p >= 3 else "",
-                pctdistance=0.7,
-                wedgeprops=dict(edgecolor="white", linewidth=1.2),
-                textprops=dict(fontsize=10, color="#111111", weight="bold"),
-            )
-            ax.set_title(f"{terc} income\n{total:,} tracts", fontsize=11)
-            ax.set_aspect("equal")
-
-        # shared legend with counts summed across terciles
-        _tot = _pie["coverage"].value_counts().reindex(_COV_ORDER, fill_value=0)
-        _handles = [mpatches.Patch(
-                        color=_COV_COLORS[c],
-                        label=f"{c}  ({int(_tot[c]):,} tracts, {100 * _tot[c] / len(_pie):.0f}%)")
-                    for c in _COV_ORDER]
-        fig.legend(handles=_handles, loc="lower center", ncol=3, frameon=False, fontsize=9,
-                   bbox_to_anchor=(0.5, -0.02))
-        fig.suptitle(f"NFIP coverage of census tracts within income terciles ({_pie_year})",
-                     fontsize=14, y=1.02)
-        fig.text(0.5, -0.08,
-                 f"One tract = one unit.  Income terciles: equal-count thirds of the {len(_pie):,} income-valid tracts "
-             "by ACS median household income (B19013).  Policy counts = in-force single-family NFIP policies per tract "
-             f"(pre-threshold); the {MIN_POLICIES_PER_TRACT}-policy analysis cut separates the two blue shades.  "
-             "Source: 13_figures.py.",
-                 ha="center", va="top", fontsize=7.6, color="#8a8f96")
-        fig.tight_layout(rect=[0, 0.03, 1, 0.97])
-        _pie_fname = ("nfip_coverage_by_income_tercile.png" if _pie_year == max(YEARS)
-                      else f"nfip_coverage_by_income_tercile_{_pie_year}.png")
-        output_path = os.path.join(FIG_DIR, _pie_fname)
-        fig.savefig(output_path, dpi=150, bbox_inches="tight")
-        plt.close(fig)
-        print(f"Saved: {output_path}")
-
 
     # %%
     # =============================================================
@@ -5838,6 +5931,91 @@ def main() -> None:
 
     # %%
     # =============================================================
+    # FIGURE: tract-level correlation — poverty share vs. flood risk (CFLD/IFLD)
+    # =============================================================
+    # Y-axis: FEMA NRI EAL Score (0–100, normalized across all tracts nationally)
+    #   for each margin of the NRI Flood Risk Indicator: NRI Coastal Flood Risk (CFLD)
+    #   and NRI Inland Flood Risk (IFLD). Tsunami is excluded — it is not part of the
+    #   NRI Flood Risk Indicator (its modelled losses cover only ten Pacific states, so
+    #   national zeros elsewhere are a coverage gap, not absence of hazard).
+    # X-axis: poverty share = below_poverty / poverty_total (ACS B17001, 2024).
+    # One dot = one census tract; one series per flood margin.
+    # Only tracts where the hazard is applicable (non-null EALS) are shown.
+
+    _NRI_PATH  = os.path.join(RAW_DIR, "NRI_Table_CensusTracts.csv")
+    _ACS_YEAR  = max(YEARS)  # most recent ACS year
+
+    _b17001 = pd.read_parquet(
+        os.path.join(RAW_DIR, f"acs_B17001_{_ACS_YEAR}.parquet"),
+        columns=["fips11", "poverty_total", "below_poverty"],
+    )
+    _b17001 = _b17001.dropna(subset=["poverty_total", "below_poverty"])
+    _b17001 = _b17001[_b17001["poverty_total"] > 0]
+    _b17001["poverty_share"] = _b17001["below_poverty"] / _b17001["poverty_total"] * 100
+
+    _nri = pd.read_csv(
+        _NRI_PATH,
+        usecols=["TRACTFIPS", "STATEABBRV", "CFLD_EALS", "IFLD_EALS"],
+    )
+    # Zero-pad TRACTFIPS (integer) to 11 digits to match ACS fips11 format
+    _nri["fips11"] = _nri["TRACTFIPS"].astype(str).str.zfill(11)
+
+    _merged = _b17001.merge(_nri[["fips11", "CFLD_EALS", "IFLD_EALS"]], on="fips11", how="inner")
+
+    # The two margins of the NRI Flood Risk Indicator (tsunami excluded — see header).
+    _HAZARDS = {
+        "CFLD": ("NRI Coastal Flood Risk (CFLD)", "steelblue",  "o", 0.06),
+        "IFLD": ("NRI Inland Flood Risk (IFLD)",  "#2ca02c",    "^", 0.025),
+    }
+
+    fig, ax = plt.subplots(figsize=(9, 6))
+
+    for haz, (label, color, marker, alpha) in _HAZARDS.items():
+        col = f"{haz}_EALS"
+        sub = _merged[["poverty_share", col]].dropna(subset=[col])
+        sub = sub[sub[col] > 0]  # exclude tracts where hazard EAL is effectively zero
+
+        x = sub["poverty_share"].to_numpy(dtype=float)
+        y = sub[col].to_numpy(dtype=float)
+
+        r, p = stats.pearsonr(x, y)
+        p_label = "p<0.001" if p < 0.001 else f"p={p:.3f}"
+
+        ax.scatter(x, y, alpha=alpha, s=4, rasterized=True, color=color, marker=marker)
+
+        m, b_coef = np.polyfit(x, y, 1)
+        x_range = np.linspace(x.min(), x.max(), 200)
+        ax.plot(x_range, m * x_range + b_coef, color=color, linewidth=1.8,
+                label=f"{label}  (n={len(sub):,}, r={r:.2f}, {p_label})")
+
+    ax.set_xlabel(f"Poverty share — % population below poverty line (ACS B17001, {_ACS_YEAR})")
+    ax.set_ylabel("FEMA NRI EAL Score (0–100, normalized nationally per hazard)")
+    ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
+    ax.set_title(
+        "Tract-level correlation: poverty share vs. flood risk\n"
+    "FEMA NRI EAL Score by hazard type (one dot = one Census tract)"
+    )
+    ax.legend(loc="upper right", fontsize=8.5, framealpha=0.85)
+
+    fig.tight_layout()
+    # TODO(step 2): switch to the COMBINED FLOOD_EALT (CFLD + IFLD) metric from
+    # 08_NRI.py's tract artefact — the project's canonical NRI Flood Risk Indicator —
+    # instead of the per-hazard split drawn here. The artefact already carries it.
+    output_path = fig_path("tract_corr_poverty_vs_flood_risk_by_hazard.png")
+    fig.savefig(output_path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+    print(f"Saved: {output_path}")
+
+
+
+    # %%
+    #############################################################
+    # FIGURES SQ1 — NATIONAL FIAR LEVELS & DISPERSION (H1)
+    #############################################################
+
+    # %%
+    # =============================================================
     # FIGURE: US county choropleth of the poverty share
     # =============================================================
     # Ported from 16_illustration.py (Block 5). The tract poverty universe aggregated
@@ -5893,7 +6071,7 @@ def main() -> None:
          f"{len(_cty_pov):,} counties shown; Alaska, Hawaii and territories fall outside the CONUS window.  "
          "Source: 13_figures.py.",
              ha="center", va="top", fontsize=8, color="#8a8f96")
-    _map_path = os.path.join(FIG_DIR, "poverty_share_county_map.png")
+    _map_path = fig_path("poverty_share_county_map.png")
     fig.savefig(_map_path, dpi=170, bbox_inches="tight")
     plt.close(fig)
     print(f"Saved: {_map_path}")
@@ -5966,7 +6144,7 @@ def main() -> None:
              f"{_tr_nd:,} tracts shown; grey = no ACS poverty data.  Alaska, Hawaii and territories "
              "excluded (CONUS window).  Source: 13_figures.py.",
                  ha="center", va="top", fontsize=8, color="#8a8f96")
-        _tmap_path = os.path.join(FIG_DIR, "poverty_share_tract_map.png")
+        _tmap_path = fig_path("poverty_share_tract_map.png")
         fig.savefig(_tmap_path, dpi=170, bbox_inches="tight")
         plt.close(fig)
         print(f"Saved: {_tmap_path}  ({_tr_nd:,} tracts with data)")
@@ -6025,7 +6203,7 @@ def main() -> None:
          "Spearman rho is rank-based and unaffected by the transform.  Source: 13_figures.py.",
              ha="center", va="top", fontsize=8, color="#8a8f96")
     fig.tight_layout(rect=[0, 0.02, 1, 1])
-    _corr_path = os.path.join(FIG_DIR, "poverty_vs_nri_flood_risk.png")
+    _corr_path = fig_path("poverty_vs_nri_flood_risk.png")
     fig.savefig(_corr_path, dpi=150, bbox_inches="tight")
     plt.close(fig)
     print(f"Saved: {_corr_path}")
@@ -6086,7 +6264,7 @@ def main() -> None:
             ax.grid(True, alpha=0.25)
             fig.tight_layout()
             for _ext in ("png", "pdf"):
-                _out = os.path.join(FIG_DIR, f"fiar_response_{_outcome}_{_fdef}.{_ext}")
+                _out = fig_path(f"fiar_response_{_outcome}_{_fdef}.{_ext}")
                 fig.savefig(_out, dpi=150, bbox_inches="tight")
             plt.close(fig)
             print(f"Saved: fiar_response_{_outcome}_{_fdef}.png / .pdf")

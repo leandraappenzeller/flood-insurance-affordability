@@ -92,15 +92,10 @@ def _fig_path_arguments() -> list[tuple[int, str, bool]]:
         tree = ast.parse(fh.read())
 
     out: list[tuple[int, str, bool]] = []
-    for node in ast.walk(tree):
-        if not (isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Name)
-                and node.func.id == "fig_path"
-                and node.args):
-            continue
-        arg = node.args[0]
+
+    def resolve(lineno: int, arg: ast.expr) -> None:
         if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
-            out.append((node.lineno, _stem(arg.value), False))
+            out.append((lineno, _stem(arg.value), False))
         elif isinstance(arg, ast.JoinedStr):
             parts = []
             for piece in arg.values:
@@ -111,9 +106,19 @@ def _fig_path_arguments() -> list[tuple[int, str, bool]]:
             pattern = "".join(parts)
             # strip a trailing extension hole/literal so patterns compare as stems
             pattern = re.sub(r"(?:\\\.(?:png|pdf)|\\\.\.\+|\.\+)$", "", pattern)
-            out.append((node.lineno, pattern, True))
+            out.append((lineno, pattern, True))
+        elif isinstance(arg, ast.IfExp):
+            # `fig_path(a if cond else b)` — a year-suffixed name, for instance.
+            # BOTH branches are real save targets and both must be registered.
+            resolve(lineno, arg.body)
+            resolve(lineno, arg.orelse)
         else:
-            out.append((node.lineno, "<unresolvable>", True))
+            out.append((lineno, "<unresolvable>", True))
+
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id == "fig_path" and node.args):
+            resolve(node.lineno, node.args[0])
     return out
 
 
