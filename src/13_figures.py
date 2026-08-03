@@ -203,18 +203,18 @@ Output is grouped by THESIS CHAPTER, not written flat:
                    sq1/                            12
                    sq2/                            11
                    sq3/                            13
-                   sq4/                             8
+                   sq4/                            12
                    appendix/methods_data/           8
                    appendix/sq1/                     6
                    appendix/sq2/                     4
                    appendix/sq3/                     2
                    appendix/sq4/                     1
                    appendix/regression_diagnostics/  9
-                                                   -- 76 names, 76 files
+                                                   -- 80 names, 80 files
     (One name, one file, since the .pdf twins were dropped on 2026-08-03.)
 
-    VERIFIED 2026-08-03, step 2 part 2: a full `python src/13_figures.py` from an
-    EMPTY output/figures produced exactly these counts — 76 files, 76 registry
+    VERIFIED 2026-08-03, step 2 part 3a: a full `python src/13_figures.py` from an
+    EMPTY output/figures produced exactly these counts — 80 files, 80 registry
     entries, every figure in its registered folder, 0 loose files in the output
     root, 0 unregistered figures, 0 registered figures unproduced, 0 non-PNG
     files. No figure skipped, and every annotation assert passed. The run is done
@@ -225,6 +225,10 @@ Output is grouped by THESIS CHAPTER, not written flat:
     Part 2 arithmetic, from part 1's 70: −1 (the two poverty-vs-flood figures
     became one) +1 tercile poverty pies +4 tract income-tercile maps +1 the 2016
     CBO growth comparison +1 the standardised coefficient forest = 76.
+    Part 3a: +4 SQ4 core figures (H7a sensitivity, tercile-gap waterfall, zone
+    contrast, misclassification heatmap) = 80. The W6 diagnostics figures stay
+    deferred to part 3b — their per-observation parquets do not exist until the
+    author's final full runs — and their TODO sits at the equity-diagnostics block.
 
 FIGURE_GROUPS, at the top of this file, is THE single place deciding which
 folder a figure lands in. MOVING A FIGURE BETWEEN CHAPTERS IS A ONE-LINE EDIT
