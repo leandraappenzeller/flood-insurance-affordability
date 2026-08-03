@@ -1118,15 +1118,20 @@ def main() -> None:
         bin_totals = b19001[bin_cols].sum()
 
         offset = (i - (len(YEARS) - 1) / 2) * bar_width
+        # Bars are drawn in MILLIONS of households. The national B19001 totals run
+        # to ~10^7, so the unscaled axis read "10000000" and made the reader count
+        # zeros to compare two brackets. The scaling is on the drawn value, not on
+        # a tick formatter, so the numbers the bars encode and the numbers the axis
+        # names are the same quantity.
         ax.bar(
-            [xi + offset for xi in x], bin_totals.to_numpy(dtype=float),
+            [xi + offset for xi in x], bin_totals.to_numpy(dtype=float) / 1e6,
             width=bar_width, label=str(year), color=year_color(year),
         )
 
     ax.set_xticks(list(x))
     ax.set_xticklabels(list(B19001_BINS.values()), rotation=45, ha="right")
     ax.set_xlabel("Household income bracket (USD)")
-    ax.set_ylabel("Number of households")
+    ax.set_ylabel("Number of households (millions)")
     ax.set_title("B19001: National household income distribution")
     ax.legend(title="Analysis year")
 
@@ -1655,11 +1660,15 @@ def main() -> None:
     ax_wf.set_yticks(ytick_pos)
     ax_wf.set_yticklabels(ytick_lab, fontsize=9)
     ax_wf.set_xlim(0, 84_000)
-    ax_wf.set_xlabel("Census tracts", fontsize=10)
+    ax_wf.set_xlabel("Number of census tracts", fontsize=STYLE_AXIS_LABEL)
+    ax_wf.set_ylabel("Sample attrition steps", fontsize=STYLE_AXIS_LABEL)
     ax_wf.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{int(v/1000)}k"))
+    # The parenthetical spelling out the sample construction is gone: it named the
+    # policy universe, the ACS vintage, the policy floor and the rescue, all four
+    # of which the reader can read off the STEPS the waterfall draws. A subtitle
+    # that restates the axis is a subtitle that competes with it.
     ax_wf.set_title(
-        "Sample attrition: in-force universe → analysis sample\n"
-    f"(NFIP SFH policies; ACS 5-yr 2020-boundary tracts; min. {MIN_POLICIES_PER_TRACT} policies; crosswalk rescue applied)",
+        "Sample attrition: in-force universe → analysis sample",
         fontsize=STYLE_TITLE, loc="left", pad=8,
     )
     ax_wf.spines[["top", "right"]].set_visible(False)
