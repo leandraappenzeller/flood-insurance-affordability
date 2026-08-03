@@ -16,7 +16,9 @@ INPUT:  data/processed/nfip_sfh_analysis.parquet  (03_nfip_filters_applied.py)
         data/processed/threshold_h3_{summary.csv,panel_*.parquet,
             lr_profile_*.parquet,hbs.csv}            (10_SQ2_threshold.py --mode final)
         data/processed/threshold_h3_robustness.csv   (10b_SQ2_robustness.py)
-OUTPUT: output/figures/*.png  (plus .pdf for the fiar_response_* dose-response figures)
+OUTPUT: output/figures/{group}/*.png  — grouped by thesis chapter; see "WHERE A
+        FIGURE IS SAVED" below (plus .pdf twins for the fiar_response_* and
+        the SQ3 FL/AZ/IL distribution figures)
 
 Figures:
   income_distribution_by_state_B19013 — B19013 median household income
@@ -155,25 +157,79 @@ Figures:
   per FIAR decile bin vs. the bin's median FIAR, with county-cluster bootstrap CI
   whiskers; one figure (PNG + PDF) per outcome x FIAR definition. Reads
   fiar_response_gradient.csv; skipped if that CSV is absent.
+
+WHERE A FIGURE IS SAVED  (the registry rule, 2026-08-03)
+--------------------------------------------------------
+Output is grouped by THESIS CHAPTER, not written flat:
+
+    output/figures/methods_data/                    2 figures
+                   sq1/                            12
+                   sq2/                            15
+                   sq3/                             9
+                   sq4/                             8
+                   appendix/methods_data/           8
+                   appendix/sq1/                    5
+                   appendix/sq3/                    2
+                   appendix/regression_diagnostics/ 9
+                                                   -- 70 names, 74 files
+    (fiar_response_{CER,CDI,DII}_CBO and sq3_fl_az_il_national_distribution
+     each carry a .pdf twin beside the .png — one registry entry, two files.)
+
+FIGURE_GROUPS, at the top of this file, is THE single place deciding which
+folder a figure lands in. MOVING A FIGURE BETWEEN CHAPTERS IS A ONE-LINE EDIT
+THERE. No save site knows about folders: every one goes through fig_path(),
+which looks the name up and raises KeyError rather than guessing, so a new
+figure cannot quietly appear in the output root. Keys are filename STEMS, which
+is what lets a png/pdf pair route from one line.
+
+The CODE below is grouped methods_data -> sq1 -> sq2 -> sq3 -> sq4, one banner
+each. Appendix figures sit inside the chapter they belong to rather than in a
+trailing section, for a measured reason: SQ3's chapter figures reuse helpers
+defined in its appendix blocks (_state_flood_choropleth, _log_clip, _counties),
+and two blocks draw into two groups at once — the premium maps into
+appendix/sq1 AND sq3, the equity battery into sq4 AND
+appendix/regression_diagnostics. No code order can match the folder tree, which
+is exactly why the registry and not the file layout decides where output goes.
+
+STEP-2 BACKLOG
+--------------
+Content changes — colours, added states, tract-level rebuilds and the new SQ4 /
+W6-diagnostics figures — are deliberately NOT made here. They are marked at
+their code sites; `grep "TODO(step 2)" src/13_figures.py` lists all eight.
+
+RUN
+---
+    python src/13_figures.py
+
+Importing this module runs nothing: the pipeline is behind main() and a
+__main__ guard, and tests/test_figures_import_is_side_effect_free.py holds that
+in place. It was NOT true before 2026-08-03 — importing this file used to draw
+every figure — which is what core_io.load_sibling's contract had always assumed.
 """
 
 
-# SECTION MAP (jump to the banners below)
-#   SETUP & SHARED HELPERS
-#   SECTION 1 — ACS socioeconomic descriptives
-#   SECTION 2 — Sample construction & attrition
-#   SECTION 3 — FIAR affordability correlations
-#   FIGURES SQ1 — premium-vs-income growth / H1 headline distribution /
-#                 benchmark comparison (primary) / upper-tail concentration (ROB5 appendix)
-#   SECTION 4 — FIAR distribution shift & concentration
-#   FIGURES SQ2 INDICATORS (sq2I_*) — headline/waterfall/ridgeline/CER map/policy-change tract map/tercile bars & levels/spec curve/concordance
-#   FIGURES SQ2 THRESHOLD  (sq2t_*) — Hansen LR profile / CER regime fit / spec-artefact / margin consistency / household burden share
-#   FIGURES SQ3 COMPARISON — FL vs AZ national distribution / risk-vs-burden / flood-risk county + state maps
-#   SECTION 6 — Dynamic CER/CDI/DII indicators
-#   SECTION 7 — Income-tercile levels & equity
-#   SECTION 8 — Choropleth maps
-#   FIGURES SQ4 EQUITY — income-tercile coverage pies / poverty county map / poverty-vs-flood-risk
-#   SECTION 9 — FIAR dose-response gradient
+# SECTION MAP (jump to the GROUP banners inside main())
+#   SETUP & SHARED HELPERS  — imports, paths, FIGURE_GROUPS, fig_path()
+#   GROUP 1/5 — METHODS & DATA
+#       ACS socioeconomic descriptives; sample construction & attrition;
+#       the unmatched-tract audit (appendix/methods_data)
+#   GROUP 2/5 — SQ1: the static affordability burden
+#       FIAR affordability correlations; premium-vs-income growth; the H1
+#       headline distribution; benchmark comparison; distribution shift &
+#       concentration; income-tercile coverage pies. Choi-definition and
+#       upper-tail figures are appendix/sq1.
+#   GROUP 3/5 — SQ2: dynamic erosion + threshold
+#       sq2I_* headline/waterfall/ridgeline/CER map/policy-change tract map/
+#              tercile bars & levels/spec curve/concordance
+#       sq2t_* Hansen LR profile/CER regime fit/spec-artefact/margin
+#              consistency/household burden share
+#   GROUP 4/5 — SQ3: geography
+#       FL vs AZ vs IL national distribution; risk-vs-burden; NRI flood-risk
+#       county + state maps; the NFIP premium choropleths
+#   GROUP 5/5 — SQ4: equity
+#       HBS decomposition; income-tercile levels; the equity regression
+#       battery (appendix/regression_diagnostics); poverty maps;
+#       poverty-vs-flood-risk; the FIAR dose-response gradient
 
     # ==========================================================================
     # GROUP 1/5 — METHODS & DATA
