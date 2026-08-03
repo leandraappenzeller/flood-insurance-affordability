@@ -136,10 +136,11 @@ Figures:
   sq3_nri_flood_risk_indicator_by_hazard_state_map — two side-by-side STATE
   choropleths (coastal / inland), each its own logarithmic blue scale,
   decomposing the NRI Flood Risk Indicator by margin.
-  sq3_nri_flood_risk_indicator_{state}_county_map — per-STATE (Florida, Arizona,
-  Illinois) county choropleth of the NRI Flood Risk Indicator = coastal + inland
-  expected annual loss (county = sum of tract EALs), logarithmic blue scale;
-  each windowed to its own state's county polygons.
+  sq3_nri_flood_risk_indicator_{state}_tract_map — per-STATE (Florida, Arizona,
+  Illinois) CENSUS-TRACT choropleth of the NRI Flood Risk Indicator = coastal +
+  inland expected annual loss, read from 08_NRI's nri_flood_index_tract.parquet,
+  logarithmic blue scale; each windowed to its own state's tract polygons with
+  the rest of the country as neutral context. County-level until 2026-08-03.
   sq2t_fig1_hansen_lr_profile — SQ2/H3: Hansen (2000)'s concentrated objective
   LR*_n(gamma) over the trimmed threshold grid, one line per coverage-erosion
   indicator (CER/CDI/DII), with the c=7.35 critical line, the LR 95% region and —
@@ -475,9 +476,12 @@ FIGURE_GROUPS: dict[str, str] = {
     "sq3_fl_az_il_national_distribution":           "sq3",
     "sq3_risk_vs_burden_normalisation":             "sq3",
     "sq3_nri_flood_risk_indicator_by_hazard_state_map": "sq3",
-    "sq3_nri_flood_risk_indicator_florida_county_map":  "sq3",
-    "sq3_nri_flood_risk_indicator_arizona_county_map":  "sq3",
-    "sq3_nri_flood_risk_indicator_illinois_county_map": "sq3",
+    # Rebuilt at TRACT level 2026-08-03; the *_county_map stems are retired, not
+    # recycled, so a stale reference fails loudly instead of resolving to a figure
+    # that shows something else.
+    "sq3_nri_flood_risk_indicator_florida_tract_map":  "sq3",
+    "sq3_nri_flood_risk_indicator_arizona_tract_map":  "sq3",
+    "sq3_nri_flood_risk_indicator_illinois_tract_map": "sq3",
     # The >=10-policy premium maps are the SQ3 geography evidence; their
     # all-tracts twins are the appendix/sq1 sensitivity above.
     "nfip_premium_map_us_min10":                    "sq3",
@@ -562,6 +566,10 @@ _S_FIAR_TRACT_H = "data/processed/fiar_tract_B19013_{max_year}.parquet"
 _S_SQ1_PCT      = "output/tables/sq1/primary/06_fiar_percentiles_by_year.csv"
 _S_NFIP         = "data/processed/nfip_sfh_analysis.parquet"
 _S_NRI          = "data/raw/NRI_Table_CensusTracts.csv"
+# 08_NRI's tract artefact: the project's DEFINITION of the flood-risk indicator
+# (FLOOD_EALT = CFLD_EALT + IFLD_EALT), as opposed to the raw table the figures
+# used to recompute it from.
+_S_NRI_TRACT    = "data/processed/nri_flood_index_tract.parquet"
 _S_COUNTY_GJ    = "data/raw/geojson-counties-fips.json"
 _S_STATE_GJ     = "data/raw/us-states.geojson"
 _S_TRACT_SHP    = "data/raw/geo/us_tracts/cb_2020_us_tract_500k.shp"
@@ -754,9 +762,11 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
     "sq3_fl_az_il_national_distribution": (
         (_S_FIAR_TRACT, ("propertyState", "FIAR_median", "n_policies")),
         (_S_SQ1_PCT, ("year", "P50", "P90")),
-        ("output/tables/sq3/fl_az_il/fiar_h4_fl_az_il_rank_test.csv",
-         ("year", "gap_FL_minus_AZ", "gap_FL_minus_IL", "ci_lo", "ci_hi",
-          "p_value")),
+        # The per-state median-rank CIs, computed upstream since 2026-08-03
+        # (audit finding A7). The gap test table this figure used to read went
+        # with the FL-minus-comparison inset.
+        ("output/tables/sq3/fl_az_il/fiar_h4_state_rank_levels_ci.csv",
+         ("year", "state", "median_rank", "ci_lo", "ci_hi")),
     ),
     "sq3_risk_vs_burden_normalisation": (
         ("output/tables/sq3/fl_az_il/fiar_h4_state_rank_summary.csv",
@@ -769,18 +779,24 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
         (_S_NRI, ("STATEFIPS", "CFLD_EALT", "IFLD_EALT")),
         (_S_STATE_GJ, ("id", "geometry")),
     ),
-    "sq3_nri_flood_risk_indicator_florida_county_map": (
-        (_S_NRI, ("TRACTFIPS", "STATEFIPS", "CFLD_EALT", "IFLD_EALT")),
+    # The three per-state flood maps read 08_NRI's TRACT artefact since
+    # 2026-08-03 — the stage that defines the indicator — instead of recomputing
+    # CFLD+IFLD from the raw NRI table.
+    "sq3_nri_flood_risk_indicator_florida_tract_map": (
+        (_S_NRI_TRACT, ("fips11", "state_fips", "FLOOD_EALT")),
+        (_S_TRACT_SHP, ("GEOID",)),
         (_S_COUNTY_GJ, ("id", "geometry")),
         (_S_STATE_GJ, ("name", "geometry")),
     ),
-    "sq3_nri_flood_risk_indicator_arizona_county_map": (
-        (_S_NRI, ("TRACTFIPS", "STATEFIPS", "CFLD_EALT", "IFLD_EALT")),
+    "sq3_nri_flood_risk_indicator_arizona_tract_map": (
+        (_S_NRI_TRACT, ("fips11", "state_fips", "FLOOD_EALT")),
+        (_S_TRACT_SHP, ("GEOID",)),
         (_S_COUNTY_GJ, ("id", "geometry")),
         (_S_STATE_GJ, ("name", "geometry")),
     ),
-    "sq3_nri_flood_risk_indicator_illinois_county_map": (
-        (_S_NRI, ("TRACTFIPS", "STATEFIPS", "CFLD_EALT", "IFLD_EALT")),
+    "sq3_nri_flood_risk_indicator_illinois_tract_map": (
+        (_S_NRI_TRACT, ("fips11", "state_fips", "FLOOD_EALT")),
+        (_S_TRACT_SHP, ("GEOID",)),
         (_S_COUNTY_GJ, ("id", "geometry")),
         (_S_STATE_GJ, ("name", "geometry")),
     ),
@@ -1064,6 +1080,69 @@ def _require_sq1_primary(path: str) -> str:
 #     each consuming cell so a missing file only skips that map, not the run. ---
 _NRI_PATH_ILL = os.path.join(RAW_DIR, "NRI_Table_CensusTracts.csv").replace("\\", "/")
 _CONUS_LON, _CONUS_LAT = (-125.0, -66.5), (24.0, 49.5)
+
+
+_GEO_DIR = os.path.join(RAW_DIR, "geo")
+# AK, HI and the territories: outside every CONUS window in this file.
+_NONCONTIG_FIPS: tuple[str, ...] = ("02", "15", "60", "66", "69", "72", "78")
+
+
+def _ensure_census_shp(name: str, subdir: str) -> str:
+    """Download + extract a Census GENZ2020 cartographic-boundary shapefile once,
+    and return the path to its .shp.
+
+    Hoisted to SETUP on 2026-08-03. Three blocks needed this — the SQ2 tract
+    policy-change map, the SQ3 tract flood maps, and the SECTION 8 premium maps —
+    and each had grown its own private copy because the blocks run in an order
+    that put the definition after the first use. Three copies of a downloader is
+    three places for a URL or a cache path to drift; the callers keep their own
+    try/except, which is what actually makes an offline run skip cleanly.
+    """
+    os.makedirs(_GEO_DIR, exist_ok=True)
+    shp_path = os.path.join(_GEO_DIR, subdir, name + ".shp")
+    if not os.path.exists(shp_path):
+        import ssl as _ssl_c, urllib.request as _ur_c, zipfile as _zip_c
+        zpath = os.path.join(_GEO_DIR, name + ".zip")
+        if not os.path.exists(zpath):
+            url = f"https://www2.census.gov/geo/tiger/GENZ2020/shp/{name}.zip"
+            with _ur_c.urlopen(url, timeout=180,
+                               context=_ssl_c.create_default_context()) as _r:
+                open(zpath, "wb").write(_r.read())
+        with _zip_c.ZipFile(zpath) as _z:
+            _z.extractall(os.path.join(_GEO_DIR, subdir))
+    return shp_path
+
+
+def _tract_rings(shp_path: str, keep_prefix: str | None = None,
+                 drop_prefixes: tuple[str, ...] = ()) -> "tuple[list, list[str]]":
+    """(polygon rings, matching GEOIDs) from a Census tract shapefile.
+
+    One ring per list entry, with its tract GEOID repeated alongside — the shape
+    a PolyCollection wants, since a multi-part tract contributes several polygons
+    that must all carry the same value. *keep_prefix* selects one state by FIPS;
+    *drop_prefixes* removes states from a national read.
+    """
+    import shapefile as _pyshp_t
+    sf = _pyshp_t.Reader(shp_path)
+    gi = [f[0] for f in sf.fields[1:]].index("GEOID")
+    polys: list = []
+    geoids: list[str] = []
+    for shp, rec in zip(sf.iterShapes(), sf.iterRecords()):
+        if shp is None or rec is None:
+            continue
+        g = str(rec[gi]).zfill(11)
+        if keep_prefix is not None and not g.startswith(keep_prefix):
+            continue
+        if drop_prefixes and g[:2] in drop_prefixes:
+            continue
+        pts = shp.points
+        parts = list(shp.parts) + [len(pts)]
+        for i in range(len(parts) - 1):
+            ring = pts[parts[i]:parts[i + 1]]
+            if len(ring) >= 3:
+                polys.append(np.asarray(ring, dtype=float))
+                geoids.append(g)
+    return polys, geoids
 
 
 def _geojson_rings(geom: dict) -> "list[np.ndarray]":
@@ -3492,28 +3571,13 @@ def main() -> None:
     # cartographic-boundary shapefile (cb_2020_us_tract_500k); reading it needs pyshp,
     # so the whole block is wrapped and skips cleanly offline / without pyshp.
     try:
-        import urllib.request as _ur_pc, ssl as _ssl_pc, zipfile as _zipf_pc
         import shapefile as _pyshp_pc
         from matplotlib.colors import TwoSlopeNorm as _TwoSlopeNorm_pc
 
-        _GEO_DIR_pc = os.path.join(RAW_DIR, "geo")
-        os.makedirs(_GEO_DIR_pc, exist_ok=True)
-        _NONCONTIG_pc = ("02", "15", "60", "66", "69", "72", "78")  # AK, HI, territories
-
-        def _ensure_census_shp_pc(name: str, subdir: str) -> str:
-            """Download + extract a Census GENZ2020 cartographic-boundary shapefile
-        (once) and return the path to its .shp. Self-contained copy so this SQ2
-        figure runs before SECTION 8 defines its own helper."""
-            shp_path = os.path.join(_GEO_DIR_pc, subdir, name + ".shp")
-            if not os.path.exists(shp_path):
-                zpath = os.path.join(_GEO_DIR_pc, name + ".zip")
-                if not os.path.exists(zpath):
-                    url = f"https://www2.census.gov/geo/tiger/GENZ2020/shp/{name}.zip"
-                    with _ur_pc.urlopen(url, timeout=180, context=_ssl_pc.create_default_context()) as _r:
-                        open(zpath, "wb").write(_r.read())
-                with _zipf_pc.ZipFile(zpath) as _z:
-                    _z.extractall(os.path.join(_GEO_DIR_pc, subdir))
-            return shp_path
+        # This block carried its own copy of the shapefile downloader, because it
+        # runs before SECTION 8 used to define one. Both copies are gone as of
+        # 2026-08-03: the helper is _ensure_census_shp in SETUP, above main().
+        _NONCONTIG_pc = _NONCONTIG_FIPS
 
         # net policy-count change per tract: P_y1 (2024) - P_y0 (2023)
         _dpc = pd.read_csv(os.path.join(_IND_PROC, "dyn_indicators_tract_national.csv"),
@@ -3524,7 +3588,7 @@ def main() -> None:
         _nat_p0 = float(_dpc["P_y0"].sum()); _nat_p1 = float(_dpc["P_y1"].sum())
         _nat_net = _nat_p1 - _nat_p0
 
-        _sf_pc = _pyshp_pc.Reader(_ensure_census_shp_pc("cb_2020_us_tract_500k", "us_tracts"))
+        _sf_pc = _pyshp_pc.Reader(_ensure_census_shp("cb_2020_us_tract_500k", "us_tracts"))
         _gi_pc = [f[0] for f in _sf_pc.fields[1:]].index("GEOID")
 
         _polys_pc, _vals_pc, _nd_pc = [], [], 0
@@ -5041,13 +5105,11 @@ def main() -> None:
     _PROC_DIR_FLAZ = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
 
 
-    def _flaz_gap_cols(cmp_state: str) -> dict:
-        """Gap-CSV column names for FL vs *cmp_state* (primary comparison state is
-    unsuffixed; additional comparison states carry a '_<STATE>' suffix), matching
-    11_SQ3_statecomparison.test_fl_az_rank_gap's schema."""
-        sfx = "" if cmp_state == _FLAZ_CMP[0] else f"_{cmp_state}"
-        return {"gap": f"gap_{_FLAZ_CASE}_minus_{cmp_state}",
-                "ci_lo": f"ci_lo{sfx}", "ci_hi": f"ci_hi{sfx}", "p": f"p_value{sfx}"}
+    # _flaz_gap_cols() lived here until 2026-08-03: it resolved the suffixed column
+    # names of fiar_h4_fl_az_il_rank_test.csv for the FL-minus-comparison gap
+    # inset. The inset is gone (see the RIGHT panel note below) and nothing else in
+    # this file reads that table, so the helper went with its only caller. The gap
+    # test itself is unaffected — it is a table result the chapter reports in text.
 
 
     def _policy_weighted_rank(fiar: np.ndarray, weights: np.ndarray) -> np.ndarray:
@@ -5105,26 +5167,44 @@ def main() -> None:
     _nat_p50 = float(_np_row["P50"])
     _nat_p90 = float(_np_row["P90"])
 
-    # D-RULE move (2026-08-02): SQ3 canonical tables live under output/tables/sq3/.
-    _gap_df = pd.read_csv(os.path.join(BASE_DIR, "output", "tables", "sq3",
-                                       "fl_az_il", "fiar_h4_fl_az_il_rank_test.csv"))
-
-    # Bootstrap per-state median-rank 95% CIs (levels; not stored in any CSV).
-    # Same resampling design as test_fl_az_rank_gap so the levels are consistent
-    # with the gap CI read from the CSV.
-    _flaz_ci: dict[int, dict[str, tuple]] = {}
-    for _yr in YEARS:
-        _rng = np.random.default_rng(_FLAZ_SEED)
-        _boot = {_st: np.empty(_FLAZ_NBOOT) for _st in _FLAZ_STATES}
-        for _b in range(_FLAZ_NBOOT):
-            for _st in _FLAZ_STATES:
-                _r = _flaz_ranks[_yr][_st]
-                _boot[_st][_b] = np.median(_rng.choice(_r, size=len(_r), replace=True))
-        _flaz_ci[_yr] = {
-            _st: (float(np.median(_flaz_ranks[_yr][_st])),
-                  *np.percentile(_boot[_st], [2.5, 97.5]))
-            for _st in _FLAZ_STATES
+    # A7 FIX (2026-08-03). The per-state median-rank CIs are READ, not resampled
+    # here. This block used to run a 5,000-replicate bootstrap inside the figure —
+    # an inferential quantity produced by a drawing script, present in no table and
+    # under no baseline, which the step-2.0 legitimacy audit reported. It now lives
+    # in 11_SQ3_statecomparison.compute_state_rank_levels_ci and arrives as a CSV.
+    # The estimator did not change: the upstream function reproduces these numbers
+    # bit for bit (checked once against the deleted code).
+    _rank_ci_df = pd.read_csv(os.path.join(BASE_DIR, "output", "tables", "sq3",
+                                           "fl_az_il",
+                                           "fiar_h4_state_rank_levels_ci.csv"))
+    _flaz_ci: dict[int, dict[str, tuple]] = {
+        _yr: {
+            str(_r["state"]): (float(_r["median_rank"]),
+                               float(_r["ci_lo"]), float(_r["ci_hi"]))
+            for _, _r in _rank_ci_df[_rank_ci_df["year"] == _yr].iterrows()
         }
+        for _yr in YEARS
+    }
+    # The artefact must cover every state and year this figure draws; a missing
+    # row would otherwise surface as a KeyError deep in the drawing code, or —
+    # worse — as a silently absent marker.
+    for _yr in YEARS:
+        _missing_ci = [s for s in _FLAZ_STATES if s not in _flaz_ci[_yr]]
+        if _missing_ci:
+            raise KeyError(
+                f"fiar_h4_state_rank_levels_ci.csv has no {_yr} row for "
+                f"{', '.join(_missing_ci)}. Re-run "
+                f"`python src/11_SQ3_statecomparison.py`.")
+    # ANNOTATION ASSERT: the drawn point estimate is a median this figure could
+    # also compute from the tract file it already has open. Checking the artefact
+    # against that recomputation is what stops a stale CSV from being drawn as
+    # though it described this run's data.
+    for _yr in YEARS:
+        for _st in _FLAZ_STATES:
+            _assert_drawn("sq3_fl_az_il_national_distribution",
+                          f"{_st} {_yr} median national rank",
+                          float(np.median(_flaz_ranks[_yr][_st])),
+                          _flaz_ci[_yr][_st][0], tol=5e-4)
 
     # --- Draw ---------------------------------------------------------------------
     fig, (axL, axR) = plt.subplots(1, 2, figsize=(14, 6))
@@ -5144,18 +5224,26 @@ def main() -> None:
     axL.set_xlim(0, 4.5)
     axL.set_ylim(0, 1.0)
     axL.set_xticks([0, 1, 2, 3, 4])
-    axL.set_xlabel("FIAR_median  (annual premium / median household income)")
+    axL.set_xlabel("FIAR")
     axL.set_ylabel("Policy-weighted cumulative share of policies")
     axL.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
     axL.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0%}"))
     axL.grid(True, alpha=0.25)
-    axL.legend(loc="lower right", fontsize=9, title=f"Policy-weighted ECDF, {_FLAZ_LATEST}")
+    # The legend title says what the curves ARE in words rather than naming the
+    # estimator: "Policy-weighted ECDF" told a reader who already knew what an
+    # ECDF is something they could see, and told everyone else nothing.
+    axL.legend(loc="lower right", fontsize=STYLE_LEGEND,
+               title=f"Cumulative share of policies, {_FLAZ_LATEST}")
     axL.set_title(f"Where the compared states sit in the national burden distribution ({_FLAZ_LATEST})",
                   fontsize=STYLE_PANEL)
 
     # RIGHT: median national rank with 95% CI -------------------------------------
-    # One row per state, case state on top, comparison states below (in config order);
-    # a reserved empty band at the bottom holds the gap inset.
+    # One row per state, case state on top, comparison states below (in config
+    # order). The band at the bottom used to hold a FL-minus-comparison gap inset;
+    # it was removed on 2026-08-03 (author). The inset put a second, differently
+    # scaled axis inside the panel to show a difference the three intervals beside
+    # it already show by overlapping or not, and the gap test it drew is a table
+    # result (fiar_h4_fl_az_il_rank_test.csv) that the chapter reports in text.
     _n_st   = len(_FLAZ_STATES)
     _ypos   = {_st: (_n_st - _i) for _i, _st in enumerate(_FLAZ_STATES)}  # FL top, then comparisons
     _dy     = 0.16  # vertical offset for the faint earlier-year markers
@@ -5184,8 +5272,13 @@ def main() -> None:
     axR.set_yticklabels(_FLAZ_STATES, fontsize=11)
     axR.set_xlim(min(_all_rank) - _rpad, max(_all_rank) + _rpad)
     axR.set_ylim(-0.6, _n_st + 0.65)
-    axR.set_xlabel("Median national rank of a state's tracts\n"
-               "(equal-tract-weighted; policy-weighted FIAR distribution, 0–100)")
+    # The axis names the QUANTITY. That the median is equal-tract-weighted while
+    # the national distribution it ranks within is policy-weighted is a fact about
+    # the construction — it is what makes this the CBO-comparable statistic, and it
+    # is documented in _policy_weighted_rank and in 11_SQ3's Section 2.2 — not
+    # something an axis label should make a reader parse before reading the chart.
+    axR.set_xlabel("Median percentile rank of the state's tracts in the national "
+                   "FIAR distribution (0–100)")
     axR.grid(True, axis="x", alpha=0.25)
     axR.set_title(f"Median national rank, {_FLAZ_CASE} vs {' and '.join(_FLAZ_CMP)}"
               f"  ·  solid = {_latest}, faint = {_earlier}", fontsize=STYLE_PANEL)
@@ -5199,55 +5292,16 @@ def main() -> None:
     ]
     axR.legend(handles=_rank_handles, loc="upper right", fontsize=8.5, framealpha=0.9)
 
-    # Inset: FL - <comparison> gap vs zero (gap point + CI read from the thesis test
-    # CSV), one row per comparison state. Placed in the reserved empty band below the
-    # lowest state row so it never overlaps a marker. Solid = latest year, faint =
-    # earlier; a red line at 0 marks "gap indistinguishable from zero".
-    ax_gap = axR.inset_axes([0.30, 0.05, 0.55, 0.22], facecolor="white")
-    ax_gap.patch.set_alpha(0.94)
-    _n_cmp = len(_FLAZ_CMP)
-    _giy   = {_c: (_n_cmp - 1 - _i) for _i, _c in enumerate(_FLAZ_CMP)}   # first comparison on top
-    _gap_txt, _gap_vals = [], []
-    for _c in _FLAZ_CMP:
-        _cols = _flaz_gap_cols(_c)
-        for _yr in YEARS:
-            _g   = _gap_df[_gap_df["year"] == _yr].iloc[0]
-            _sol = (_yr == _latest)
-            _val, _clo, _chi = _g[_cols["gap"]], _g[_cols["ci_lo"]], _g[_cols["ci_hi"]]
-            _gap_vals += [_val, _clo, _chi]
-            ax_gap.errorbar(
-                _val, _giy[_c] + (0.0 if _sol else 0.24),
-                xerr=[[_val - _clo], [_chi - _val]], fmt="o",
-                color=_FLAZ_COLORS[_c], ecolor=_FLAZ_COLORS[_c],
-                mfc=_FLAZ_COLORS[_c] if _sol else "white",
-                elinewidth=2.0 if _sol else 1.1, capsize=4 if _sol else 3,
-                markersize=7 if _sol else 5, alpha=1.0 if _sol else 0.55, zorder=4,
-            )
-        _gL = _gap_df[_gap_df["year"] == _latest].iloc[0]
-        _gap_txt.append((f"{_FLAZ_CASE}−{_c} {_latest}: {_gL[_cols['gap']]:+.1f} "
-                     f"[{_gL[_cols['ci_lo']]:+.1f}, {_gL[_cols['ci_hi']]:+.1f}]  p={_gL[_cols['p']]:.3f}",
-                         _FLAZ_COLORS[_c]))
-    ax_gap.axvline(0, color="#c0392b", lw=1.4, zorder=2)
-    ax_gap.set_yticks([_giy[_c] for _c in _FLAZ_CMP])
-    ax_gap.set_yticklabels([f"{_FLAZ_CASE}−{_c}" for _c in _FLAZ_CMP], fontsize=7.5)
-    ax_gap.set_ylim(-0.6, _n_cmp - 1 + 0.75)
-    _gpad = max(1.0, 0.08 * (max(_gap_vals) - min(_gap_vals)))
-    ax_gap.set_xlim(min(0, min(_gap_vals)) - _gpad, max(_gap_vals) + _gpad)
-    ax_gap.tick_params(labelsize=7)
-    ax_gap.set_title(f"{_FLAZ_CASE} − comparison rank gap vs 0  (solid = {_latest})",
-                     fontsize=7.6, loc="left", fontweight="bold")
-    ax_gap.grid(True, axis="x", alpha=0.3)
-    ax_gap.spines[["top", "right"]].set_visible(False)
-    # stacked value labels anchored top-left inside the inset (no overflow)
-    for _i, (_t, _c) in enumerate(_gap_txt):
-        ax_gap.text(0.02, 0.97 - _i * 0.15, _t, transform=ax_gap.transAxes,
-                    ha="left", va="top", fontsize=6.6, color=_c)
-
-    _cmp_full = {"AZ": "Arizona", "IL": "Illinois"}
-    _cmp_names = " and ".join(_cmp_full.get(_c, _c) for _c in _FLAZ_CMP)
+    # Each state's geographic character is the point of the comparison, so it is
+    # said once, in the title, instead of in an "H4 —" subtitle line that named the
+    # hypothesis rather than the states.
+    _FLAZ_CHARACTER = {"FL": "coastal", "AZ": "inland", "IL": "Great-Lakes coastal"}
+    _cmp_full = {"FL": "Florida", "AZ": "Arizona", "IL": "Illinois"}
+    _flaz_named = [f"{_cmp_full.get(_s, _s)} ({_FLAZ_CHARACTER.get(_s, '')})"
+                   for _s in _FLAZ_STATES]
     fig.suptitle(
-        f"Florida vs {_cmp_names} within the national flood-insurance burden distribution ({_FLAZ_LATEST})\n"
-    f"H4 — coastal case state FL vs AZ (inland) and IL (Great-Lakes coastal); gap vs zero shown per comparison state",
+        f"{', '.join(_flaz_named[:-1])} and {_flaz_named[-1]} within the national "
+        f"flood insurance burden distribution ({_FLAZ_LATEST})",
         fontsize=STYLE_TITLE, fontweight="bold", y=1.02,
     )
     fig.tight_layout()
@@ -5280,7 +5334,13 @@ def main() -> None:
     # with the FL-vs-AZ figure.
 
     _RB_YEAR     = max(YEARS)
-    _RB_COLORS   = {"FL": "#1f77b4", "AZ": "#d95f02"}
+    # THE SAME state colours the FL/AZ/IL distribution figure uses, not a second
+    # mapping — a reader who has just learnt that Illinois is green should not have
+    # to relearn it one figure later. Illinois was missing here entirely until
+    # 2026-08-03: this panel contrasted FL and AZ while every other SQ3 figure
+    # carried all three case states.
+    _RB_CASE_STATES = list(_FLAZ_STATES)
+    _RB_COLORS   = dict(_FLAZ_COLORS)
     _PROC_DIR_RB = os.path.join(BASE_DIR, "output", "tables", "sq3", "fl_az_il")
 
     _rb = pd.read_csv(os.path.join(_PROC_DIR_RB, "fiar_h4_state_rank_summary.csv"))
@@ -5306,10 +5366,19 @@ def main() -> None:
         return f"${v:.0f}"
 
 
-    def _rb_panel(ax, xcol, xlabel, rho, p, show_ylabel, ticks):
+    # REDESIGN, 2026-08-03. The author's verdict on the previous version was that
+    # she could no longer read it, and the reason is visible in what it asked of a
+    # reader: two panels of grey dots, each captioned with a sentence that stated
+    # the conclusion, and the statistic that IS the conclusion tucked into a small
+    # corner box behind "significant / not significant". The rho is the finding.
+    # It is now the largest thing in each panel, the panel titles name the x-axis
+    # rather than pre-announcing the answer, and one caption line says what the
+    # pair means. All three case states are marked (Illinois was missing — every
+    # other SQ3 figure carried it).
+    def _rb_panel(ax, xcol, rho, p, show_ylabel, ticks):
         x = _rb[xcol].to_numpy(dtype=float)
         y = _rb["median_rank"].to_numpy(dtype=float)
-        ax.scatter(x, y, s=34, color="0.62", alpha=0.65, edgecolor="white",
+        ax.scatter(x, y, s=34, color="0.72", alpha=0.75, edgecolor="white",
                    linewidth=0.4, zorder=3)
 
         # OLS trend on log10(EAL) — a visual monotone trend consistent with the
@@ -5319,62 +5388,75 @@ def main() -> None:
         xs = np.linspace(x.min(), x.max(), 200)
         ax.plot(xs, m * np.log10(xs) + b, color="#c0392b", lw=2.0, zorder=4)
 
-        for _st in ["FL", "AZ"]:
+        for _st in _RB_CASE_STATES:
             _row = _rb[_rb["state_abbr"] == _st]
             if _row.empty:
                 continue
             _xv = float(_row[xcol].iloc[0])
             _yv = float(_row["median_rank"].iloc[0])
-            ax.scatter([_xv], [_yv], s=95, color=_RB_COLORS[_st], edgecolor="black",
-                       linewidth=0.8, zorder=5)
-            ax.annotate(_st, (_xv, _yv), textcoords="offset points", xytext=(8, 6),
-                        fontsize=11, fontweight="bold", color=_RB_COLORS[_st], zorder=6)
+            ax.scatter([_xv], [_yv], s=110, color=_RB_COLORS[_st], edgecolor="black",
+                       linewidth=0.9, zorder=5)
+            ax.annotate(_st, (_xv, _yv), textcoords="offset points", xytext=(9, 6),
+                        fontsize=12, fontweight="bold", color=_RB_COLORS[_st], zorder=6)
 
         ax.set_xscale("log")
-        ax.set_xlabel(xlabel)
         if show_ylabel:
             ax.set_ylabel("State median national FIAR rank  (0–100)")
         ax.xaxis.set_major_locator(mticker.FixedLocator(ticks))
         ax.xaxis.set_major_formatter(mticker.FuncFormatter(_usd_fmt))
         ax.xaxis.set_minor_formatter(mticker.NullFormatter())
         ax.grid(True, which="both", alpha=0.22)
-        _sig = "significant" if p < 0.05 else "not significant"
-        ax.text(0.04, 0.97, f"Spearman ρ = {rho:+.2f}\np = {p:.3f}\n({_sig}; n = {len(_rb)})",
-                transform=ax.transAxes, va="top", ha="left", fontsize=9.5,
-                bbox=dict(boxstyle="round", fc="white", ec="0.7", alpha=0.92))
+        # rho, large and plain. p sits beneath it in ordinary words; the old
+        # parenthetical "(significant; n = 51)" made the reader decode a verdict
+        # where the number already says it.
+        ax.text(0.04, 0.96, f"ρ = {rho:+.2f}", transform=ax.transAxes,
+                va="top", ha="left", fontsize=26, fontweight="bold",
+                color="#1f3b6f", zorder=7)
+        ax.text(0.04, 0.80, f"p = {p:.3f}   (n = {len(_rb)} states)",
+                transform=ax.transAxes, va="top", ha="left",
+                fontsize=STYLE_ANNOT, color="#4a545d", zorder=7)
 
 
     _rho_pt,  _p_pt  = _rb_rho_p("FLOOD_EALT_per_tract")
     _rho_tot, _p_tot = _rb_rho_p("FLOOD_EALT")
+    # ANNOTATION ASSERT: both rho values are printed into the image at 26pt, which
+    # makes them the two numbers a reader is most likely to quote. They are read
+    # from fiar_h4_state_rank_eal_corr.csv — 11_SQ3's permutation test — and this
+    # re-reads that file independently to check the pair drawn is the pair stored.
+    _rb_corr_chk = pd.read_csv(os.path.join(_PROC_DIR_RB, "fiar_h4_state_rank_eal_corr.csv"))
+    for _col_chk, _rho_chk in (("FLOOD_EALT_per_tract", _rho_pt), ("FLOOD_EALT", _rho_tot)):
+        _row_chk = _rb_corr_chk[(_rb_corr_chk["year"] == _RB_YEAR)
+                                & (_rb_corr_chk["eal_col"] == _col_chk)].iloc[0]
+        _assert_drawn("sq3_risk_vs_burden_normalisation",
+                      f"Spearman rho ({_col_chk})", _rho_chk,
+                      float(_row_chk["spearman_rho"]), tol=5e-5)
 
     fig = plt.figure(figsize=(14, 6.5))
-    _gs = fig.add_gridspec(1, 2, width_ratios=[1.7, 1.0], wspace=0.05)
+    _gs = fig.add_gridspec(1, 2, width_ratios=[1.0, 1.0], wspace=0.06)
     axM = fig.add_subplot(_gs[0, 0])
     axS = fig.add_subplot(_gs[0, 1], sharey=axM)
 
-    _rb_panel(axM, "FLOOD_EALT_per_tract",
-              "Per-tract NRI flood EAL  —  USD per tract (log scale)", _rho_pt, _p_pt, True,
+    _rb_panel(axM, "FLOOD_EALT_per_tract", _rho_pt, _p_pt, True,
               ticks=[4e5, 6e5, 1e6, 2e6])
-    _rb_panel(axS, "FLOOD_EALT",
-              "Total NRI flood EAL  —  USD (log scale)", _rho_tot, _p_tot, False,
+    _rb_panel(axS, "FLOOD_EALT", _rho_tot, _p_tot, False,
               ticks=[1e8, 1e9, 1e10])
     plt.setp(axS.get_yticklabels(), visible=False)
 
     axM.set_ylim(0, 100)
-    axM.set_title("Normalised by exposure (per tract):  burden rank rises with flood risk",
-                  fontsize=STYLE_PANEL)
-    axS.set_title("Unnormalised dollar total:  slope ≈ 0",
-                  fontsize=STYLE_PANEL)
+    # Panel titles name the QUANTITY on the x-axis. The old ones stated the
+    # conclusion ("burden rank rises with flood risk", "slope = 0"), which left the
+    # reader nothing to find.
+    axM.set_title("Flood risk per tract", fontsize=STYLE_PANEL)
+    axS.set_title("Total state flood risk", fontsize=STYLE_PANEL)
+    axM.set_xlabel("NRI flood EAL per tract  (USD, log scale)")
+    axS.set_xlabel("NRI flood EAL, state total  (USD, log scale)")
 
     fig.suptitle(
-        f"Risk vs burden across states: H4's flood-risk correlation depends on how EAL is normalised ({_RB_YEAR})\n"
-    "50 states + DC · same rank as the FL-vs-AZ figure · red line = OLS-on-log trend",
-        fontsize=STYLE_TITLE, fontweight="bold", y=1.02,
+        f"Risk vs burden across states, changing normalisation of EAL ({_RB_YEAR})",
+        fontsize=STYLE_TITLE, fontweight="bold", y=1.0,
     )
-    # TODO(step 2): add IL. This panel contrasts FL and AZ only; the thesis's
-    # third case state is Illinois, and every other SQ3 figure already carries it
-    # (sq3_fl_az_il_national_distribution, the three county maps). Content change,
-    # deliberately not made in the step-1 ordering pass.
+    fig.text(0.5, -0.02, "Risk predicts burden once state size is removed.",
+             ha="center", va="top", fontsize=STYLE_SUBTITLE, color="#4a545d")
     _rb_out = fig_path("sq3_risk_vs_burden_normalisation.png")
     fig.savefig(_rb_out, dpi=150, bbox_inches="tight")
     plt.close(fig)
@@ -5571,37 +5653,57 @@ def main() -> None:
     # =============================================================
     # FIGURE: two state maps side by side — coastal / inland EAL
     # =============================================================
-    # Decomposition of the NRI Flood Risk Indicator into its two margins, each as its
-    # OWN state-level blue choropleth so the geography of each is legible on its own
-    # terms. Because the two margins differ by orders of magnitude (inland is broad;
-    # coastal concentrates on the Gulf/Atlantic seaboard), each panel gets its OWN
-    # logarithmic colour scale and colorbar — so panels show WHERE each margin falls,
-    # not cross-margin magnitude. (Tsunami is not part of the indicator; see above.)
-    fig, axes = plt.subplots(1, 2, figsize=(15, 7.5))
-    for _ax, (_key, _col, _label) in zip(axes, _HAZARDS_SQ3):
-        _cmap_h = plt.get_cmap("Blues").copy()
-        _cmap_h.set_bad("#eaeaea")
-        _vmn, _vmx, _hpos = _log_clip(_st_eal_maps[_key])
-        _pc_h = _state_flood_choropleth(_ax, _st_eal_maps[_key], _cmap_h,
-                                        mcolors.LogNorm(vmin=_vmn, vmax=_vmx))
-        _ax.set_title(f"{_label}\n({_col})", fontsize=STYLE_PANEL, pad=8)
-        _cb_h = fig.colorbar(_pc_h, ax=_ax, fraction=0.04, pad=0.01,
-                             orientation="horizontal", extend="both")
-        _cb_h.ax.xaxis.set_major_formatter(_DOLLAR_FMT)
-        _cb_h.ax.tick_params(labelsize=7.5)
-        print(f"  {_label}: {len(_hpos):,} states with loss, "
-          f"clip ${_vmn:,.0f}-${_vmx:,.0f}.")
+    # Decomposition of the NRI Flood Risk Indicator into its two margins, coastal
+    # and inland, at state level.
+    #
+    # ONE SHARED LOGARITHMIC SCALE, since 2026-08-03 (author). Each panel used to
+    # carry its own colorbar, on the reasoning that per-panel scaling makes each
+    # margin's GEOGRAPHY legible on its own terms. It does — and in doing so it
+    # made the two panels look like comparable quantities when they are not
+    # remotely comparable in size, which is the one thing this pair exists to show.
+    # On a shared scale the coastal panel goes largely pale. That IS THE MESSAGE:
+    # inland flood risk dominates the national total almost everywhere, which is
+    # the V1b finding, and a reader should be able to see it without doing
+    # arithmetic on two colorbars. Stated in the note under the figure so the
+    # paleness reads as a result rather than as a rendering problem.
+    _cmap_h = plt.get_cmap("Blues").copy()
+    _cmap_h.set_bad("#eaeaea")
+    # The shared range spans BOTH margins' positive values, so neither is clipped
+    # into the other's territory.
+    _shared_pos = np.concatenate([
+        np.array([v for v in _st_eal_maps[_k].values() if v is not None and v > 0],
+                 dtype=float)
+        for _k, _c, _l in _HAZARDS_SQ3])
+    _vmn_sh = float(np.percentile(_shared_pos, 2))
+    _vmx_sh = float(np.percentile(_shared_pos, 98))
+    _norm_sh = mcolors.LogNorm(vmin=_vmn_sh, vmax=_vmx_sh)
 
-    fig.suptitle("NRI Flood Risk Indicator by margin, state level — "
-             "coastal · inland expected annual loss — CONUS",
-                 fontsize=STYLE_TITLE, y=0.99)
-    # The own-scale sentence stays: the two colorbars are NOT comparable, and a
-    # reader who assumes they are reads the wrong story off the pair.
+    fig, axes = plt.subplots(1, 2, figsize=(15, 7.0))
+    _pc_last = None
+    for _ax, (_key, _col, _label) in zip(axes, _HAZARDS_SQ3):
+        _pc_last = _state_flood_choropleth(_ax, _st_eal_maps[_key], _cmap_h, _norm_sh)
+        _ax.set_title(f"{_label}\n({_col})", fontsize=STYLE_PANEL, pad=4)
+        _hpos = [v for v in _st_eal_maps[_key].values() if v is not None and v > 0]
+        print(f"  {_label}: {len(_hpos):,} states with loss, "
+          f"range ${min(_hpos):,.0f}-${max(_hpos):,.0f}.")
+
+    # ONE colorbar for the pair — the visible sign that one scale is in force.
+    _cb_sh = fig.colorbar(_pc_last, ax=list(axes), fraction=0.032, pad=0.02,
+                          orientation="horizontal", extend="both")
+    _cb_sh.set_label("Expected annual loss ($, shared log scale)", fontsize=10)
+    _cb_sh.ax.xaxis.set_major_formatter(_DOLLAR_FMT)
+    _cb_sh.ax.tick_params(labelsize=STYLE_TICK)
+
+    # y is close to the panels: the gap between title and maps was most of the
+    # figure's whitespace and none of its information.
+    fig.suptitle("NRI Flood Risk Indicator by Risk Type, state-level",
+                 fontsize=STYLE_TITLE, y=0.95)
     fig.text(0.5, 0.025,
-             "Each panel has its OWN logarithmic scale — the two are not comparable.  "
-             "Grey = no modelled loss for that margin.",
+             "Both panels share ONE logarithmic scale, so the two are directly "
+             "comparable: the pale coastal panel is the finding — inland flood "
+             "risk dominates the national total.  Grey = no modelled loss for "
+             "that margin.",
              ha="center", va="bottom", fontsize=STYLE_ANNOT, color="#555555")
-    fig.tight_layout(rect=(0, 0.05, 1, 0.96))
     _st3_path = fig_path("sq3_nri_flood_risk_indicator_by_hazard_state_map.png")
     fig.savefig(_st3_path, dpi=170, bbox_inches="tight")
     plt.close(fig)
@@ -5610,16 +5712,25 @@ def main() -> None:
 
     # %%
     # =============================================================
-    # FIGURE: per-state county choropleths of the NRI Flood Risk Indicator
+    # FIGURE: per-state TRACT choropleths of the NRI Flood Risk Indicator
     # =============================================================
-    # Zooms the NRI Flood Risk Indicator down to COUNTY level for each SQ3 comparison
-    # state — Florida (most flood-exposed), Arizona, and Illinois. Same indicator as
-    # the CONUS state map above (coastal + inland expected annual loss,
-    # CFLD_EALT + IFLD_EALT, $), but summed from tracts to counties and restricted to
-    # one state's counties at a time. Blue palette + logarithmic scale match the other
-    # SQ3 flood maps; counties with no modelled flood loss are grey. The colour scale is
-    # clipped to the 2nd-98th percentile of that state's own counties, so the shading
-    # is comparable within — not across — states.
+    # Zooms the NRI Flood Risk Indicator down to CENSUS-TRACT level for each SQ3
+    # comparison state — Florida (most flood-exposed), Arizona, and Illinois. Same
+    # indicator as the CONUS state map above (coastal + inland expected annual
+    # loss, FLOOD_EALT = CFLD_EALT + IFLD_EALT, $).
+    #
+    # TRACT LEVEL SINCE 2026-08-03. These were county choropleths of a quantity the
+    # data carry per tract: 08_NRI.py writes nri_flood_index_tract.parquet, so
+    # summing to counties threw away resolution for nothing. Reading that artefact
+    # also retires one of this file's remaining raw-NRI-CSV reads — the indicator
+    # is now taken from the stage that defines it rather than recomputed from the
+    # raw table, which is what stops this figure and 08_NRI from ever disagreeing
+    # about what "the flood risk indicator" means.
+    #
+    # Blue palette + logarithmic scale match the other SQ3 flood maps; tracts with
+    # no modelled flood loss are grey. The colour scale is clipped to the 2nd-98th
+    # percentile of that state's own tracts, so shading is comparable within — not
+    # across — states.
     #
     # The map window is deliberately zoomed OUT beyond the state's own polygons (padded
     # by _SQ3_ZOOM_PAD of the state extent on each side) so the state is visible in its
@@ -5637,24 +5748,17 @@ def main() -> None:
     _SQ3_ZOOM_PAD = 0.55     # window padding as a fraction of the state's extent, each side
     _SQ3_SEA_COLOR  = "#c6d9ec"   # background where the uncovered area is genuinely water
     _SQ3_LAND_COLOR = "#e9e9e9"   # US counties = land; also background for interior states
-    # TODO(step 2): rebuild these three at CENSUS-TRACT level. They are county
-    # choropleths of a tract-level quantity — 08_NRI.py already writes the NRI Flood
-    # Risk Indicator per tract, so the aggregation to counties throws away the
-    # resolution the data has. The tract artefact is ready; only this drawing code
-    # needs to change.
-    #
-    # TODO(step 2 — FOUR NEW FIGURES): tract-level income-tercile maps, national + FL
-    # + AZ + IL, coloured low = red, middle = yellow, high = green, cut with the
-    # CANONICAL national tercile cut points (core_stats.national_income_tercile_cuts —
-    # the same two dollar figures SQ2's tercile extensions, SQ3 and SQ4 already use, so
-    # "low income" means one thing across every figure and table). They belong in the
-    # sq3 group. Registering them in FIGURE_GROUPS is part of drawing them: fig_path()
-    # raises on an unregistered name, so a new figure cannot land in the output root.
-    _SQ3_COUNTY_STATES = [
+    _SQ3_TRACT_STATES = [
         ("12", "Florida",  "florida",  _SQ3_SEA_COLOR),   # ocean on three sides
         ("04", "Arizona",  "arizona",  _SQ3_LAND_COLOR),  # no coast; Mexico (land) to the south
         ("17", "Illinois", "illinois", _SQ3_SEA_COLOR),   # Lake Michigan to the north-east
     ]
+
+    # The tract-level indicator, from the stage that defines it.
+    _nri_tract = pd.read_parquet(
+        os.path.join(_PROC_DIR, "nri_flood_index_tract.parquet"),
+        columns=["fips11", "state_fips", "FLOOD_EALT"])
+    _nri_tract["fips11"] = _nri_tract["fips11"].astype(str).str.zfill(11)
 
     # Context geometry, built once: every US county ring (land) + state outlines.
     _sq3_land_polys = []
@@ -5667,83 +5771,83 @@ def main() -> None:
     except (FileNotFoundError, KeyError, ValueError):
         _sq3_states_geo = None
 
-    for _st_fips, _st_name, _st_slug, _st_bg in _SQ3_COUNTY_STATES:
-        _con = duckdb.connect()
-        _st_cty = _con.execute(f"""
-        SELECT substr(lpad(CAST(TRACTFIPS AS VARCHAR), 11, '0'), 1, 5) AS county_fips,
-               SUM(COALESCE(CFLD_EALT, 0) + COALESCE(IFLD_EALT, 0))    AS flood_ind
-        FROM read_csv_auto('{_NRI_PATH_ILL}', SAMPLE_SIZE=-1)
-        WHERE lpad(CAST(STATEFIPS AS VARCHAR), 2, '0') = '{_st_fips}'
-        GROUP BY 1
-    """).df()
-        _con.close()
-        _st_ind_map = dict(zip(_st_cty["county_fips"], _st_cty["flood_ind"]))
+    try:
+        _sq3_tract_shp = _ensure_census_shp("cb_2020_us_tract_500k", "us_tracts")
 
-        # This state's county polygons only (county FIPS begins with the state FIPS).
-        _st_polys, _st_vals = [], []
-        for _feat in _counties["features"]:
-            if not str(_feat["id"]).startswith(_st_fips):
-                continue
-            _v = _st_ind_map.get(str(_feat["id"]), np.nan)
-            if _v is not None and _v <= 0:          # no modelled loss -> grey
-                _v = np.nan
-            for _ring in _geojson_rings(_feat["geometry"]):
+        for _st_fips, _st_name, _st_slug, _st_bg in _SQ3_TRACT_STATES:
+            _st_ind_map = dict(zip(
+                _nri_tract.loc[_nri_tract["state_fips"] == _st_fips, "fips11"],
+                _nri_tract.loc[_nri_tract["state_fips"] == _st_fips, "FLOOD_EALT"]))
+
+            _st_rings, _st_geoids = _tract_rings(_sq3_tract_shp, keep_prefix=_st_fips)
+            _st_polys, _st_vals = [], []
+            for _ring, _g in zip(_st_rings, _st_geoids):
+                _v = _st_ind_map.get(_g, np.nan)
+                if _v is not None and np.isfinite(_v) and _v <= 0:   # no modelled loss -> grey
+                    _v = np.nan
                 _st_polys.append(_ring)
                 _st_vals.append(_v)
 
-        _st_pos = np.array([v for v in _st_ind_map.values() if v is not None and v > 0], dtype=float)
-        _st_vmin = float(np.percentile(_st_pos, 2))
-        _st_vmax = float(np.percentile(_st_pos, 98))
-        _st_cmap = plt.get_cmap("Blues").copy()
-        _st_cmap.set_bad("#eaeaea")
-        _st_norm = mcolors.LogNorm(vmin=_st_vmin, vmax=_st_vmax)
+            _st_pos = np.array([v for v in _st_ind_map.values()
+                                if v is not None and np.isfinite(v) and v > 0], dtype=float)
+            _st_vmin = float(np.percentile(_st_pos, 2))
+            _st_vmax = float(np.percentile(_st_pos, 98))
+            _st_cmap = plt.get_cmap("Blues").copy()
+            _st_cmap.set_bad("#eaeaea")
+            _st_norm = mcolors.LogNorm(vmin=_st_vmin, vmax=_st_vmax)
 
-        fig, ax = plt.subplots(figsize=(9, 10))
-        ax.set_facecolor(_st_bg)                               # sea tint (coastal) or land tint (interior)
+            fig, ax = plt.subplots(figsize=(9, 10))
+            ax.set_facecolor(_st_bg)                     # sea tint (coastal) or land tint (interior)
 
-        # context layer 1: all US counties as flat land, so the state reads in place
-        ax.add_collection(PolyCollection(_sq3_land_polys, facecolors=_SQ3_LAND_COLOR,
-                                         edgecolors="white", linewidths=0.04, zorder=1))
-        # context layer 2: state outlines for orientation
-        if _sq3_states_geo is not None:
-            for _feat in _sq3_states_geo["features"]:
-                for _ring in _geojson_rings(_feat["geometry"]):
-                    ax.plot(_ring[:, 0], _ring[:, 1], color="#8a8f96", lw=0.5, zorder=2)
+            # context layer 1: all US counties as flat land, so the state reads in place
+            ax.add_collection(PolyCollection(_sq3_land_polys, facecolors=_SQ3_LAND_COLOR,
+                                             edgecolors="white", linewidths=0.04, zorder=1))
+            # context layer 2: state outlines for orientation
+            if _sq3_states_geo is not None:
+                for _feat in _sq3_states_geo["features"]:
+                    for _ring in _geojson_rings(_feat["geometry"]):
+                        ax.plot(_ring[:, 0], _ring[:, 1], color="#8a8f96", lw=0.5, zorder=2)
 
-        # foreground: this state's counties, coloured by the NRI indicator
-        _pc = PolyCollection(_st_polys, array=np.ma.masked_invalid(_st_vals), cmap=_st_cmap,
-                             norm=_st_norm, edgecolors="white", linewidths=0.25, zorder=3)
-        ax.add_collection(_pc)
+            # foreground: this state's TRACTS, coloured by the NRI indicator. Hairline
+            # edges: a state can carry a few thousand tracts, and the county map's
+            # 0.25 border would have covered the fill it was meant to separate.
+            _pc = PolyCollection(_st_polys, array=np.ma.masked_invalid(_st_vals),
+                                 cmap=_st_cmap, norm=_st_norm,
+                                 edgecolors="white", linewidths=0.04, zorder=3)
+            ax.add_collection(_pc)
 
-        # window zoomed OUT from this state's polygons so its national context is visible
-        _st_xy = np.vstack(_st_polys)
-        _st_lon = (_st_xy[:, 0].min(), _st_xy[:, 0].max())
-        _st_lat = (_st_xy[:, 1].min(), _st_xy[:, 1].max())
-        _st_mx = _SQ3_ZOOM_PAD * (_st_lon[1] - _st_lon[0])
-        _st_my = _SQ3_ZOOM_PAD * (_st_lat[1] - _st_lat[0])
-        ax.set_xlim(_st_lon[0] - _st_mx, _st_lon[1] + _st_mx)
-        ax.set_ylim(_st_lat[0] - _st_my, _st_lat[1] + _st_my)
-        ax.set_aspect(1.0 / np.cos(np.deg2rad(np.mean(_st_lat))))
-        ax.axis("off")
-        ax.set_title("NRI Flood Risk Indicator by county — expected annual loss "
-                 f"(coastal + inland) — {_st_name}", fontsize=STYLE_TITLE, pad=12)
-        _cb = fig.colorbar(_pc, ax=ax, fraction=0.038, pad=0.01, extend="both")
-        _cb.set_label("NRI Flood Risk Indicator — expected annual loss ($, log scale)", fontsize=10)
-        _cb.ax.yaxis.set_major_formatter(_DOLLAR_FMT)
-        # context wording depends on whether the uncovered background is water or foreign land
-        _ctx = ("surrounding light-grey land / blue water and state outlines are context"
-                if _st_bg == _SQ3_SEA_COLOR else
-                "surrounding light-grey land (incl. Mexico, south of the US border) and state outlines are context")
-        fig.text(0.5, 0.05,
-                 f"Grey = no modelled flood loss.  Only {_st_name} is coloured; {_ctx}.",
-                 ha="center", va="bottom", fontsize=STYLE_ANNOT, color="#555555")
-        _stfld_path = fig_path(f"sq3_nri_flood_risk_indicator_{_st_slug}_county_map.png")
-        fig.savefig(_stfld_path, dpi=170, bbox_inches="tight")
-        plt.close(fig)
-        print(f"Saved: {_stfld_path}")
-        print(f"  {_st_name} counties with modelled flood loss: {len(_st_pos):,}; "
-          f"indicator range ${_st_pos.min():,.0f}-${_st_pos.max():,.0f}, "
-          f"colour clip ${_st_vmin:,.0f}-${_st_vmax:,.0f}.")
+            # window zoomed OUT from this state's polygons so its national context is visible
+            _st_xy = np.vstack(_st_polys)
+            _st_lon = (_st_xy[:, 0].min(), _st_xy[:, 0].max())
+            _st_lat = (_st_xy[:, 1].min(), _st_xy[:, 1].max())
+            _st_mx = _SQ3_ZOOM_PAD * (_st_lon[1] - _st_lon[0])
+            _st_my = _SQ3_ZOOM_PAD * (_st_lat[1] - _st_lat[0])
+            ax.set_xlim(_st_lon[0] - _st_mx, _st_lon[1] + _st_mx)
+            ax.set_ylim(_st_lat[0] - _st_my, _st_lat[1] + _st_my)
+            ax.set_aspect(1.0 / np.cos(np.deg2rad(np.mean(_st_lat))))
+            ax.axis("off")
+            ax.set_title("NRI Flood Risk Indicator (expected annual loss) "
+                         f"by census tract in {_st_name}", fontsize=STYLE_TITLE, pad=12)
+            _cb = fig.colorbar(_pc, ax=ax, fraction=0.038, pad=0.01, extend="both")
+            _cb.set_label("Expected annual loss ($, log scale)", fontsize=10)
+            _cb.ax.yaxis.set_major_formatter(_DOLLAR_FMT)
+            # context wording depends on whether the uncovered background is water or foreign land
+            _ctx = ("surrounding light-grey land / blue water and state outlines are context"
+                    if _st_bg == _SQ3_SEA_COLOR else
+                    "surrounding light-grey land (incl. Mexico, south of the US border) and state outlines are context")
+            fig.text(0.5, 0.05,
+                     f"Grey = no modelled flood loss.  Only {_st_name} is coloured; {_ctx}.",
+                     ha="center", va="bottom", fontsize=STYLE_ANNOT, color="#555555")
+            _stfld_path = fig_path(f"sq3_nri_flood_risk_indicator_{_st_slug}_tract_map.png")
+            fig.savefig(_stfld_path, dpi=170, bbox_inches="tight")
+            plt.close(fig)
+            print(f"Saved: {_stfld_path}")
+            print(f"  {_st_name} tracts with modelled flood loss: {len(_st_pos):,}; "
+              f"indicator range ${_st_pos.min():,.0f}-${_st_pos.max():,.0f}, "
+              f"colour clip ${_st_vmin:,.0f}-${_st_vmax:,.0f}.")
+    except Exception as _e_sq3t:   # offline / no pyshp / no cache -> skip these three
+        print(f"Skipped SQ3 per-state tract flood maps: "
+              f"{type(_e_sq3t).__name__}: {_e_sq3t}")
 
 
     # %%
@@ -5764,28 +5868,16 @@ def main() -> None:
     # Census 2020<->2010 crosswalk (same idea as 07_fiar.py's vintage rescue). The
     # whole section is wrapped so an offline run without pyshp/geometry just skips it.
     try:
-        import urllib.request as _ur, ssl as _ssl, zipfile as _zipf
         import shapefile as _pyshp
         from matplotlib.collections import PolyCollection as _PolyCol
         from matplotlib.colors import LinearSegmentedColormap as _LSC, Normalize as _MNorm
 
-        _GEO_DIR = os.path.join(RAW_DIR, "geo")
-        os.makedirs(_GEO_DIR, exist_ok=True)
-        _NONCONTIG = ("02", "15", "60", "66", "69", "72", "78")  # AK, HI, territories
-
-        def _ensure_census_shp(name: str, subdir: str) -> str:
-            """Download + extract a Census GENZ2020 cartographic-boundary shapefile
-        (once) and return the path to its .shp."""
-            shp_path = os.path.join(_GEO_DIR, subdir, name + ".shp")
-            if not os.path.exists(shp_path):
-                zpath = os.path.join(_GEO_DIR, name + ".zip")
-                if not os.path.exists(zpath):
-                    url = f"https://www2.census.gov/geo/tiger/GENZ2020/shp/{name}.zip"
-                    with _ur.urlopen(url, timeout=180, context=_ssl.create_default_context()) as _r:
-                        open(zpath, "wb").write(_r.read())
-                with _zipf.ZipFile(zpath) as _z:
-                    _z.extractall(os.path.join(_GEO_DIR, subdir))
-            return shp_path
+        # _ensure_census_shp is the SETUP helper now (2026-08-03). A local copy
+        # stood here, and because Python makes a name assigned anywhere in a
+        # function local to the whole function, that copy shadowed the shared one
+        # for every earlier block in main() — the SQ3 tract maps hit
+        # UnboundLocalError until it was removed. One definition, at module level.
+        _NONCONTIG = _NONCONTIG_FIPS
 
         # green -> dark red gradient (low premium -> highest)
         _PREM_CMAP = _LSC.from_list("green_darkred", [
@@ -5829,7 +5921,7 @@ def main() -> None:
         def _render_premium_map(shp_name, shp_subdir, scope_label, out_path, figsize,
                                 projection="albers", only_prefix=None, exclude_prefixes=None,
                                 edgecolor="none", linewidth=0.0, dpi=150, min_policies=1,
-                                overlay_states=None, overlay_label=""):
+                                overlay_states=None, overlay_label="", title=None):
             sf = _pyshp.Reader(_ensure_census_shp(shp_name, shp_subdir))
             if projection == "latcorr":                       # upright single-state map
                 _bb = sf.bbox                                 # [minlon, minlat, maxlon, maxlat]
@@ -5894,14 +5986,27 @@ def main() -> None:
 
             cb = fig.colorbar(pc, ax=ax, orientation="vertical", fraction=0.024, pad=0.01,
                               shrink=0.6, extend="both")
-            cb.set_label("Median NFIP premium per tract (policyCost, USD)", fontsize=10)
+            # THE PARENTHETICAL SAYS "per year", NOT "in 2024". policyCost is an
+            # annual premium, so the unit is right — but the median behind every
+            # polygon is taken over the WHOLE analysis file (7.7 M records,
+            # 2022-01-01 to 2024-12-31, no in-force filter and no year filter; see
+            # the _mprem query above). Labelling it "2024" would name a year the
+            # numbers are not from. Reported to the author: making the requested
+            # "in 2024" label true means filtering _mprem to the 2024 in-force
+            # snapshot through _in_force_sql, which changes what the maps show and
+            # is a content decision, not a caption one.
+            cb.set_label("Median NFIP premium per tract (USD, per year)", fontsize=10)
             cb.ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"\\${v:,.0f}"))
             _thr = f" (≥{min_policies} policies)" if min_policies > 1 else ""
+            # A caller that names its own title gets it verbatim; the two all-tracts
+            # appendix twins keep the composed one, whose sample detail is the
+            # reason they exist as a sensitivity pair.
             ax.set_title(
-                f"{scope_label} — geographic distribution of NFIP flood-insurance premiums\n"
-            f"median policyCost per census tract{_thr}  ·  {nd + nr:,} tracts "
-            f"({nd:,} direct + {nr:,} vintage-rescued)  ·  "
-            f"colour clipped to \\${vmin:,.0f}–\\${vmax:,.0f} (P2–P98)",
+                title if title else (
+                    f"{scope_label} — geographic distribution of NFIP flood-insurance premiums\n"
+                    f"median policyCost per census tract{_thr}  ·  {nd + nr:,} tracts "
+                    f"({nd:,} direct + {nr:,} vintage-rescued)  ·  "
+                    f"colour clipped to \\${vmin:,.0f}–\\${vmax:,.0f} (P2–P98)"),
                 fontsize=STYLE_TITLE, pad=10)
             _capt = "Grey = no NFIP single-family policies.  Green = low premium, dark red = highest."
             if overlay_label:
@@ -5923,7 +6028,9 @@ def main() -> None:
         # low-take-up tracts whose median is a single expensive policy)
         _render_premium_map("cb_2020_us_tract_500k", "us_tracts", "United States",
                             fig_path("nfip_premium_map_us_min10.png"), (14, 8.6),
-                            projection="albers", exclude_prefixes=_NONCONTIG, dpi=150, min_policies=10)
+                            projection="albers", exclude_prefixes=_NONCONTIG, dpi=150, min_policies=10,
+                            title="Geographic Distribution of NFIP Flood-Insurance Premiums "
+                                  "in the United States")
 
         # Florida: an all-tracts map, then a >= 10 policies map. Both use Florida's own
         # Census cartographic-boundary tract file and an upright latitude-corrected
@@ -5946,22 +6053,26 @@ def main() -> None:
         _render_premium_map(_FL_SHP, "fl_tracts", _FL_NAME,
                             fig_path("nfip_premium_map_fl_min10.png"), (9, 10),
                             projection="latcorr", only_prefix=_FL_FIPS,
-                            edgecolor="white", linewidth=0.06, dpi=170, min_policies=10)
+                            edgecolor="white", linewidth=0.06, dpi=170, min_policies=10,
+                            title="Geographic Distribution of NFIP Flood-Insurance Premiums "
+                                  "in Florida")
 
-        # National >= 10 policies map with the previously-mapped states outlined in blue.
+        # National >= 10 policies map with the three CASE STATES outlined in blue.
         #
-        # TODO(step 2 — fig27 successor): outline IL, AZ and FL instead of the current
-        # six. The overlay still names FL/NJ/CO/CA/TN/MN because step 1 changes no
-        # kept figure's CONTENT, only its name and folder — but the new filename
-        # (..._case_states) anticipates that change, and until it is made the
-        # "case states" in the name are not the states in the picture. This is the
-        # one place in the inventory where the step-1 name runs ahead of the step-1
-        # content, and it is deliberate: the author chose the target name.
+        # The overlay named FL/NJ/CO/CA/TN/MN until 2026-08-03 — the six states an
+        # early exploratory sweep had mapped — while the filename said
+        # "case_states". Step 1 renamed the file and deliberately left the content,
+        # so for one step the name ran ahead of the picture. It no longer does: the
+        # outline is Arizona, Florida and Illinois, which are the states the thesis
+        # compares and the states this figure is cited for.
+        _CASE_STATE_FIPS = {"04": "Arizona", "12": "Florida", "17": "Illinois"}
         _render_premium_map("cb_2020_us_tract_500k", "us_tracts", "United States",
                             fig_path("nfip_premium_map_us_min10_case_states.png"), (14, 8.6),
                             projection="albers", exclude_prefixes=_NONCONTIG, dpi=150, min_policies=10,
-                            overlay_states={"12", "34", "08", "06", "47", "27"},
-                            overlay_label="FL, NJ, CO, CA, TN, MN")
+                            overlay_states=set(_CASE_STATE_FIPS),
+                            overlay_label="Arizona, Florida, Illinois",
+                            title="Geographic Distribution of NFIP Flood-Insurance Premiums "
+                                  "in Florida, Arizona and Illinois")
 
     except Exception as _e_map:  # offline / no pyshp / no geometry -> skip the maps
         print(f"Skipped NFIP premium maps: {type(_e_map).__name__}: {_e_map}")
