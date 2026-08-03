@@ -63,12 +63,12 @@ Figures:
   (mean premium / median household income). NOTE: the filename slug is
   historical; the figure itself is purely descriptive and carries no
   literature-benchmark framing.
-  tract_corr_poverty_vs_flood_risk_by_hazard — scatter of poverty share
-  (ACS B17001, x-axis, as %) vs. FEMA NRI EAL Score (y-axis, 0–100) for the
-  two margins of the NRI Flood Risk Indicator: NRI Coastal Flood Risk (CFLD)
-  and NRI Inland Flood Risk (IFLD). Tsunami is excluded (not part of the
-  indicator). Different colors and markers per margin; OLS trend line with
-  Pearson r per margin; only tracts where the hazard is applicable.
+  tract_corr_poverty_vs_flood_risk — SQ4: hexbin of every ACS-valid tract's
+  poverty share (x) against the project's flood-risk indicator (y = log1p of
+  FLOOD_EALT, coastal + inland, from 08_NRI's tract artefact), with an OLS fit,
+  a poverty-decile binned mean and Spearman rho. ONE figure since 2026-08-03:
+  it replaces both poverty_vs_nri_flood_risk and the per-hazard EAL-Score
+  scatter tract_corr_poverty_vs_flood_risk_by_hazard, whose stems are retired.
   tract_corr_income_vs_fiar_median_by_contents — same x/y axes as
   tract_corr_income_vs_fiar_median but colour-coded by contents coverage:
   building-only tracts (share_with_contents == 0) vs. tracts with ≥1
@@ -116,10 +116,10 @@ Figures:
   data, palette, window and scale, but one polygon per census tract (no county
   aggregation). Tract polygons from the Census cb_2020_us_tract_500k shapefile
   (fetched by the SECTION 8 premium maps); skipped if pyshp/geometry unavailable.
-  poverty_vs_nri_flood_risk — SQ4: hexbin of every ACS-valid tract's poverty share
-  (x) vs. NRI flood-risk indicator (y = log1p of coastal+inland flood EAL), with
-  OLS fit, poverty-decile binned mean, and Spearman rho. (Ported from
-  16_illustration.py.)
+  equity_coef_forest / equity_coef_forest_standardised — SQ4: the poverty-slope
+  forest, split on 2026-08-03. The chapter figure is the effect per +10 pp
+  poverty in each metric's own units; its standardised companion (SD per SD,
+  comparable across metrics) is appendix/sq4.
   sq3_fl_az_il_national_distribution — two-panel SQ3 comparison of where FL, AZ and IL
   sit in the national flood-insurance burden distribution: policy-weighted ECDFs
   (left) and median national FIAR rank with bootstrap 95% CI + FL−AZ gap inset
@@ -406,7 +406,7 @@ def year_color(year: int) -> str:
 FIGURE_GROUPS_ALLOWED: tuple[str, ...] = (
     "methods_data", "sq1", "sq2", "sq3", "sq4",
     "appendix/methods_data", "appendix/sq1", "appendix/sq2", "appendix/sq3",
-    "appendix/regression_diagnostics",
+    "appendix/sq4", "appendix/regression_diagnostics",
 )
 
 FIGURE_GROUPS: dict[str, str] = {
@@ -498,8 +498,16 @@ FIGURE_GROUPS: dict[str, str] = {
     "equity_coef_forest":                           "sq4",
     "poverty_share_county_map":                     "sq4",
     "poverty_share_tract_map":                      "sq4",
-    "poverty_vs_nri_flood_risk":                    "sq4",
-    "tract_corr_poverty_vs_flood_risk_by_hazard":   "sq4",
+    # ONE poverty-vs-flood figure (2026-08-03). It replaces
+    # poverty_vs_nri_flood_risk AND tract_corr_poverty_vs_flood_risk_by_hazard;
+    # both stems are retired, not recycled.
+    "tract_corr_poverty_vs_flood_risk":             "sq4",
+
+    # ---------------- SQ4 appendix (new group, 2026-08-03) ------------------
+    # The standardised half of the coefficient forest. Comparable across metrics
+    # and for that reason interpretable in none of their units, which is an
+    # appendix property, not a chapter one.
+    "equity_coef_forest_standardised":              "appendix/sq4",
 
     # ---------------- regression diagnostics (appendix) ---------------------
     "equity_additional_total_coverage":             "appendix/regression_diagnostics",
@@ -865,15 +873,14 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
         (_S_TRACT_SHP, ("GEOID",)),
         (_S_STATE_GJ, ("name", "geometry")),
     ),
-    "poverty_vs_nri_flood_risk": (
+    "tract_corr_poverty_vs_flood_risk": (
         ("data/processed/acs_analysis_{max_year}.parquet",
          ("fips11", "below_poverty", "poverty_total")),
-        (_S_NRI, ("TRACTFIPS", "CFLD_EALT", "IFLD_EALT")),
+        (_S_NRI_TRACT, ("fips11", "FLOOD_EALT")),
     ),
-    "tract_corr_poverty_vs_flood_risk_by_hazard": (
-        ("data/raw/acs_B17001_{max_year}.parquet",
-         ("fips11", "poverty_total", "below_poverty")),
-        (_S_NRI, ("TRACTFIPS", "STATEABBRV", "CFLD_EALS", "IFLD_EALS")),
+    "equity_coef_forest_standardised": (
+        ("output/tables/equity_combined_{equity_year}.csv",
+         ("model", "metric", "poverty_slope_sd", "se", "stars")),
     ),
 
     # ---------------- appendix/regression_diagnostics -----------------------
@@ -6101,18 +6108,25 @@ def main() -> None:
     _ig_path      = os.path.join(_PROC_DIR_IG, f"dyn_income_group_{_IG_SCOPE}.csv")
 
     _IG_ORDER   = ["CER", "CDI", "DII_building", "DII_contents", "DII_combined", "CTU"]
+    # Panel titles are the indicator NAMES, nothing else. The one-line glosses
+    # ("policy erosion", "building deductible up") repeated in six panels what the
+    # subtitle says once for all of them, and the arrows encoded a direction the
+    # shared sign convention already fixes.
     _IG_TITLES  = {
-        "CER":          "CER — policy erosion",
-        "CDI":          "CDI — coverage decline",
-        "DII_building": "DII$_{bldg}$ — building deductible ↑",
-        "DII_contents": "DII$_{cont}$ — contents deductible ↑",
-        "DII_combined": "DII$_{comb}$ — total deductible ↑",
-        "CTU":          "CTU — contents take-up fall",
+        "CER":          "CER",
+        "CDI":          "CDI",
+        "DII_building": "DII building",
+        "DII_contents": "DII contents",
+        "DII_combined": "DII combined (contents+building)",
+        "CTU":          "CTU",
     }
     _IG_GROUPS  = ["low", "medium", "high"]
     _IG_GLABELS = {"low": "Low", "medium": "Mid", "high": "High"}
-    # Sequential: low income = deepest red (most adverse if the gradient is negative-sloped).
-    _IG_GCOLORS = {"low": "#b2182b", "medium": "#ef8a62", "high": "#2166ac"}
+    # THE shared tercile palette (2026-08-03), replacing a red/orange/blue ramp
+    # that was this figure's alone. The standing TODO asked for blue -> green so
+    # income-tercile figures read as one family across SQ2, SQ3 and SQ4; pointing
+    # at TERCILE_COLORS does that and cannot drift from the rest of the suite.
+    _IG_GCOLORS = dict(TERCILE_COLORS)
 
     if not os.path.exists(_ig_path):
         print(f"  Skipped income-group figure: run 08_CER_CDI_DII_Indicators.py first "
@@ -6149,6 +6163,9 @@ def main() -> None:
             _axi.axhline(0.0, color="0.6", lw=0.9, ls="--", zorder=1)
             _axi.set_xticks(_xs)
             _axi.set_xticklabels([_IG_GLABELS[_g] for _g in _IG_GROUPS], fontsize=9)
+            for _tick_ig, _g in zip(_axi.get_xticklabels(), _IG_GROUPS):
+                _tick_ig.set_color(TERCILE_COLORS[_g])
+                _tick_ig.set_fontweight("bold")
             _axi.set_xlim(-0.45, len(_IG_GROUPS) - 0.55)
             _axi.set_title(_IG_TITLES[_ind], fontsize=STYLE_PANEL, pad=4)
             _axi.grid(axis="y", lw=0.4, alpha=0.30, color="gray")
@@ -6167,12 +6184,30 @@ def main() -> None:
                           bbox=dict(boxstyle="round,pad=0.28", fc="white",
                                     ec="0.75", alpha=0.9))
 
+        # ONE y-scale across all six panels (2026-08-03). Every panel used to
+        # autoscale to its own indicator, so a CTU move of 0.01 and a DII move of
+        # 0.06 drew whiskers of the same height — six panels that looked like six
+        # comparable effects and were not. All six indicators are dimensionless
+        # signed relative changes on a common convention, so one axis is not only
+        # possible but the only honest choice for a small-multiples grid.
+        _ig_lo_all = float(_ig_grp["agg_ci_lo"].min())
+        _ig_hi_all = float(_ig_grp["agg_ci_hi"].max())
+        _ig_pad = 0.12 * (_ig_hi_all - _ig_lo_all)
+        for _axi in axes_ig:
+            _axi.set_ylim(_ig_lo_all - _ig_pad, _ig_hi_all + _ig_pad)
+
         fig_ig.suptitle(
-            "Dynamic coverage-erosion indicators across tract income groups "
-        f"(policy-weighted terciles: low ≤ ${_ig_lo_cut:,.0f} < mid ≤ ${_ig_hi_cut:,.0f} < high)\n"
-        "Points = policy-weighted ratio-of-sums aggregate · whiskers = county-cluster "
-        "bootstrap 95% CI · all indicators signed so positive = erosion",
-            fontsize=STYLE_TITLE, y=1.02,
+            "Dynamic coverage erosion indicators across tract income terciles",
+            fontsize=STYLE_TITLE, y=1.03,
+        )
+        # SUBTITLE, not title: the reading key belongs under the name of the
+        # figure, not inside it. The tercile dollar cuts stay too — they are read
+        # from the artefact and are what "low income" means here.
+        fig_ig.text(
+            0.5, 0.985,
+            f"Whiskers = 95% bootstrap CI · positive = erosion   ·   terciles: "
+            f"low ≤ ${_ig_lo_cut:,.0f} < mid ≤ ${_ig_hi_cut:,.0f} < high",
+            ha="center", va="top", fontsize=STYLE_SUBTITLE, color="#4a545d",
         )
         fig_ig.tight_layout()
         # TODO(step 2): recolour blue -> green, in the same tone as the tract-level
@@ -6226,10 +6261,13 @@ def main() -> None:
         _hi12 = float(_h12["HBS_high"].mean())
         _tot12 = _lo12 + _mi12 + _hi12
 
+        # TERCILE_COLORS (2026-08-03), replacing three blues. The segments ARE the
+        # income terciles, so they take the palette every other tercile figure
+        # uses; the text colour per segment is chosen for contrast against it.
         _SEG12 = [
-            ("Low income",    _lo12, "#08519c", "white"),
-            ("Middle income", _mi12, "#6baed6", "white"),
-            ("High income",   _hi12, "#bdd7e7", "#1a3a5c"),
+            ("Low income",    _lo12, TERCILE_COLORS["low"],    "white"),
+            ("Middle income", _mi12, TERCILE_COLORS["medium"], "#3a2a10"),
+            ("High income",   _hi12, TERCILE_COLORS["high"],   "white"),
         ]
 
         fig12, ax12 = plt.subplots(figsize=(10.5, 3.0))
@@ -6257,17 +6295,28 @@ def main() -> None:
         ax12.set_xlim(0, _tot12 * 1.18)
         ax12.set_ylim(-0.7, 0.9)
         ax12.set_yticks([])
-        ax12.set_xlabel("Household Burden Share (HBS) — share of households for whom FIAR exceeds the affordability threshold τ*",
-                        fontsize=9.5)
+        ax12.set_xlabel("Household Burden Share (HBS)", fontsize=STYLE_AXIS_LABEL)
         ax12.xaxis.set_major_locator(mticker.MultipleLocator(0.1))
         ax12.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.1f}"))
         ax12.spines[["top", "right", "left"]].set_visible(False)
-        ax12.tick_params(axis="x", labelsize=9)
-        ax12.set_title(
-            "Household Burden Share: equity decomposition by income tercile\n"
-        f"low + middle income bear {(_lo12 + _mi12) / _tot12 * 100:.0f}% of the total burden; "
-        f"high income only {_hi12 / _tot12 * 100:.0f}%",
-            fontsize=STYLE_TITLE, pad=12)
+        ax12.tick_params(axis="x", labelsize=STYLE_TICK)
+        ax12.set_title("Household Burden Share decomposition by Income Tercile",
+                       fontsize=STYLE_TITLE, pad=12)
+
+        # THE DEFINITION LINE, checked against the code rather than paraphrased.
+        # compute_hbs() in 10_SQ2_threshold sets Y* = premium_col / tau_hat and
+        # counts the tract's B19001 households whose bracket midpoint falls below
+        # Y*; FIAR_DEFINITION_COLS maps the CBO definition — the one filtered for
+        # above — to median_premium. So the premium in this sentence is the
+        # tract's MEDIAN premium, not its mean, and Y* is the income at which that
+        # premium REACHES tau-hat of income (households below it exceed it). The
+        # brief's draft wording said "mean premium"; the code's definition wins.
+        fig12.text(
+            0.5, -0.06,
+            "HBS = share of the tract's households whose income falls below the "
+            "level at which the tract's median premium reaches τ̂ of income "
+            "(averaged across tracts).",
+            ha="center", va="top", fontsize=STYLE_ANNOT, color="#555555")
 
         fig12.tight_layout()
         # TODO(step 2 — SQ4 CORE FIGURES, none of which exist yet):
@@ -6326,6 +6375,23 @@ def main() -> None:
         _nrow, _ncol = len(_MAT_GROUPS), len(_MAT_METRICS)
         fig, axes = plt.subplots(_nrow, _ncol, figsize=(3.0 * _ncol, 2.5 * _nrow))
 
+        # SHARED y-SCALE PER COLUMN (2026-08-03). Every cell used to autoscale to
+        # itself, which is what made this figure unable to answer the question it
+        # is organised around: three terciles stacked vertically, and a low-income
+        # bar the same height as a high-income bar four times its value. Within a
+        # COLUMN — one metric, three terciles — the numbers are the same quantity
+        # in the same unit, so one scale is what makes the rows comparable. ACROSS
+        # columns the scales stay independent: a policy count, coverage in hundreds
+        # of billions, deductibles in single-digit billions and a share do not
+        # share an axis, which is the reason this matrix exists beside the
+        # small-multiples figure in the first place.
+        _mat_top = {
+            key: max(float(_lvlm.loc[g, f"{key}_y0"]) for g in _MAT_GROUPS)
+            for key, _t, _u, _f in _MAT_METRICS}
+        for key, _t, _u, _f in _MAT_METRICS:
+            _mat_top[key] = max(_mat_top[key],
+                                max(float(_lvlm.loc[g, f"{key}_y1"]) for g in _MAT_GROUPS))
+
         for i, g in enumerate(_MAT_GROUPS):
             for j, (key, title, unit, vfmt) in enumerate(_MAT_METRICS):
                 ax = axes[i, j]
@@ -6336,23 +6402,30 @@ def main() -> None:
                 ax.bar_label(bars, labels=[vfmt(v0), vfmt(v1)], padding=2, fontsize=7.5)
                 ax.set_xticks([])
                 ax.set_yticks([])
-                ax.margins(y=0.24)
+                # Headroom for the value label, applied to the SHARED column top so
+                # every cell in the column keeps the same axis.
+                ax.set_ylim(0, _mat_top[key] * 1.26)
                 for _sp in ("top", "right", "left"):
                     ax.spines[_sp].set_visible(False)
                 if i == 0:
                     ax.set_title(f"{title}\n({unit})", fontsize=STYLE_PANEL)
                 if j == 0:
+                    # The tercile word carries the tercile colour, as everywhere else.
                     ax.set_ylabel(f"{g.capitalize()}\nincome", rotation=0, ha="right",
-                                  va="center", fontsize=11, fontweight="bold", labelpad=20)
+                                  va="center", fontsize=11, fontweight="bold", labelpad=20,
+                                  color=TERCILE_COLORS[g])
 
         _mat_handles = [mpatches.Rectangle((0, 0), 1, 1, color=_MAT_YEAR_COLORS[k]) for k in ("y0", "y1")]
         fig.legend(_mat_handles, [str(_Y0), str(_Y1)], title="Analysis year",
                    loc="upper right", bbox_to_anchor=(0.998, 0.998), frameon=True)
         fig.suptitle(
-            f"Absolute cumulated levels by income tercile and metric, {_Y0} vs {_Y1}\n"
-        "(each cell on its own scale; group-wide sums over the CER/baseline tract sample)",
+            f"Absolute cumulated levels by income tercile and metric, {_Y0} vs {_Y1}",
             y=1.0,
         )
+        fig.text(0.5, 0.975,
+                 "One shared scale down each column, so the three terciles are "
+                 "comparable; columns keep their own units.",
+                 ha="center", va="top", fontsize=STYLE_SUBTITLE, color="#4a545d")
         fig.tight_layout(rect=[0, 0.02, 1, 0.95])
 
         output_path = fig_path("dyn_income_levels_matrix.png")
@@ -6431,32 +6504,19 @@ def main() -> None:
             return np.array(cx), np.array(cy)
 
         # ----------------------------------------------------------------
-        # E1  Coefficient forest plot: standardised (pooled) + raw per-+10pp
+        # E1  Coefficient forest — SPLIT INTO TWO FIGURES (2026-08-03)
         # ----------------------------------------------------------------
-        fig, (axA, axB) = plt.subplots(1, 2, figsize=(14, 6))
+        # These were panels A and B of one figure, and they answer different
+        # questions on different units: A is standardised (SD per SD, comparable
+        # across metrics, uninterpretable on its own), B is the effect of +10 pp
+        # poverty in each metric's own units (interpretable, not comparable across
+        # metrics). Side by side, a reader compared the two rows of dots as though
+        # the numbers were commensurate. B is the chapter figure and keeps the
+        # equity_coef_forest stem; A is its standardised companion and moves to
+        # appendix/sq4 under its own stem.
         _yy = np.arange(len(_EQ_ORDER))[::-1]        # first metric at the top
 
-        # Panel A — pooled standardised slopes (SD per SD) with 95% CI
-        _int = _eq_comb[_eq_comb["model"] == "interaction"].set_index("metric").loc[_EQ_ORDER]
-        _sd, _se = _int["poverty_slope_sd"].to_numpy(float), _int["se"].to_numpy(float)
-        axA.errorbar(_sd, _yy, xerr=1.96 * _se, fmt="o", color=_EQ_ACCENT,
-                     capsize=3, lw=1.5, markersize=7)
-        _avg = _eq_comb[_eq_comb["model"] == "average"].iloc[0]
-        axA.axvline(0, color="0.4", lw=1)
-        axA.axvspan(_avg["poverty_slope_sd"] - 1.96 * _avg["se"],
-                    _avg["poverty_slope_sd"] + 1.96 * _avg["se"], color="0.85", alpha=0.5, zorder=0)
-        axA.axvline(_avg["poverty_slope_sd"], color="0.35", ls="--", lw=1.2,
-                    label=f"average {_avg['poverty_slope_sd']:+.3f}")
-        for yi, (v, s) in zip(_yy, zip(_sd, _int["stars"].fillna(""))):
-            axA.annotate(f"{v:+.3f}{s}", (v, yi), textcoords="offset points",
-                         xytext=(0, 9), ha="center", fontsize=8)
-        axA.set_yticks(_yy); axA.set_yticklabels([_EQ_SHORT[m] for m in _EQ_ORDER])
-        axA.set_xlabel("Standardised poverty slope  (metric SD per +1 SD poverty)")
-        axA.set_title("A · Pooled model — comparable effect sizes\n(SE clustered by county)", fontsize=STYLE_PANEL)
-        axA.legend(loc="lower right", fontsize=8, frameon=True)
-        axA.grid(axis="x", alpha=0.25)
-
-        # Panel B — individual-model effect per +10pp poverty (log→%, share→pp).
+        # --- MAIN: effect per +10 pp poverty, in each metric's own units --------
         # County-cluster SE (from the diagnostic tests) — the Moran's I finding makes these
         # the defensible whiskers; the point estimates are the same as the HC1 table.
         _trans = _eq_ind.set_index("metric")["transform"]
@@ -6471,6 +6531,8 @@ def main() -> None:
             else:
                 _pt.append(p10); _lo.append(l10); _hi.append(h10); _cols.append("#2c7fb8")
         _pt, _lo, _hi = np.array(_pt), np.array(_lo), np.array(_hi)
+
+        figB, axB = plt.subplots(figsize=(9.5, 5.4))
         axB.errorbar(_pt, _yy, xerr=[_pt - _lo, _hi - _pt], fmt="none", ecolor="0.5", capsize=3, lw=1.3)
         axB.scatter(_pt, _yy, c=_cols, s=55, zorder=4)
         axB.axvline(0, color="0.4", lw=1)
@@ -6478,18 +6540,53 @@ def main() -> None:
             unit = "%" if _trans[m] == "log1p" else "pp"
             axB.annotate(f"{v:+.1f}{unit}", (v, yi), textcoords="offset points",
                          xytext=(0, 9), ha="center", fontsize=8)
-        axB.set_yticks(_yy); axB.set_yticklabels([])
-        axB.set_xlabel("Effect per +10pp poverty  (log-metrics %, take-up pp)")
-        axB.set_title("B · Individual models — interpretable magnitude\n(county-cluster SE; blue = take-up, in pp)", fontsize=STYLE_PANEL)
+        axB.set_yticks(_yy); axB.set_yticklabels([_EQ_SHORT[m] for m in _EQ_ORDER])
+        axB.set_xlabel("Effect per +10 pp poverty  (dollar metrics %, take-up pp)")
         axB.grid(axis="x", alpha=0.25)
-
-        fig.suptitle(f"Poverty rate vs. NFIP insurance metrics — coefficient summary ({_EQ_YEAR})",
-                     fontsize=STYLE_TITLE, y=1.02)
-        fig.tight_layout(rect=[0, 0.02, 1, 0.97])
+        figB.suptitle("Association of poverty with NFIP insurance metrics — "
+                      f"effect per +10 pp poverty ({_EQ_YEAR})",
+                      fontsize=STYLE_TITLE, y=1.02)
+        figB.text(0.5, 0.965,
+                  "Whiskers = 95% CI, county-clustered.  Dollar metrics are read "
+                  "as a percentage change, contents take-up in percentage points.",
+                  ha="center", va="top", fontsize=STYLE_SUBTITLE, color="#4a545d")
+        figB.tight_layout(rect=[0, 0.02, 1, 0.95])
         _pE1 = fig_path("equity_coef_forest.png")
-        fig.savefig(_pE1, dpi=150, bbox_inches="tight")
-        plt.close(fig)
+        figB.savefig(_pE1, dpi=150, bbox_inches="tight")
+        plt.close(figB)
         print(f"Saved: {_pE1}")
+
+        # --- APPENDIX: the standardised companion -------------------------------
+        _int = _eq_comb[_eq_comb["model"] == "interaction"].set_index("metric").loc[_EQ_ORDER]
+        _sd, _se = _int["poverty_slope_sd"].to_numpy(float), _int["se"].to_numpy(float)
+        figA, axA = plt.subplots(figsize=(9.5, 5.4))
+        axA.errorbar(_sd, _yy, xerr=1.96 * _se, fmt="o", color=_EQ_ACCENT,
+                     capsize=3, lw=1.5, markersize=7)
+        _avg = _eq_comb[_eq_comb["model"] == "average"].iloc[0]
+        axA.axvline(0, color="0.4", lw=1)
+        axA.axvspan(_avg["poverty_slope_sd"] - 1.96 * _avg["se"],
+                    _avg["poverty_slope_sd"] + 1.96 * _avg["se"], color="0.85", alpha=0.5, zorder=0)
+        axA.axvline(_avg["poverty_slope_sd"], color="0.35", ls="--", lw=1.2,
+                    label=f"average {_avg['poverty_slope_sd']:+.3f}")
+        for yi, (v, s) in zip(_yy, zip(_sd, _int["stars"].fillna(""))):
+            axA.annotate(f"{v:+.3f}{s}", (v, yi), textcoords="offset points",
+                         xytext=(0, 9), ha="center", fontsize=8)
+        axA.set_yticks(_yy); axA.set_yticklabels([_EQ_SHORT[m] for m in _EQ_ORDER])
+        axA.set_xlabel("Standardised poverty slope  (metric SD per +1 SD poverty)")
+        axA.legend(loc="lower right", fontsize=STYLE_LEGEND, frameon=True)
+        axA.grid(axis="x", alpha=0.25)
+        figA.suptitle("Poverty and NFIP insurance metrics — standardised companion "
+                      f"to the effect-size figure ({_EQ_YEAR})",
+                      fontsize=STYLE_TITLE, y=1.02)
+        figA.text(0.5, 0.965,
+                  "Pooled interaction model, SD per SD: comparable ACROSS metrics, "
+                  "and for that reason not interpretable in any metric's own units.",
+                  ha="center", va="top", fontsize=STYLE_SUBTITLE, color="#4a545d")
+        figA.tight_layout(rect=[0, 0.02, 1, 0.95])
+        _pE1s = fig_path("equity_coef_forest_standardised.png")
+        figA.savefig(_pE1s, dpi=150, bbox_inches="tight")
+        plt.close(figA)
+        print(f"Saved: {_pE1s}")
 
         # ----------------------------------------------------------------
         # E2  (headline) Scatter: each metric vs. the poverty share — raw + regression scale
@@ -6757,12 +6854,18 @@ def main() -> None:
     poverty share, NFIP policy count (pooled analysis file, 0 if none observed),
     and NRI flood EAL. Flood risk is present for every tract, so it is never
     imputed. Adds a national flood percentile for context."""
+        # flood_eal comes from 08_NRI's TRACT ARTEFACT (2026-08-03), not from a
+        # re-addition of CFLD + IFLD off the raw table. FLOOD_EALT is the project's
+        # definition of the flood-risk indicator; recomputing it here made this
+        # figure and 08_NRI two independent authorities on one quantity.
+        _nri_tract_sql = os.path.join(
+            _PROC_DIR_ILL, "nri_flood_index_tract.parquet").replace("\\", "/")
         con = duckdb.connect()
         df = con.execute(f"""
         WITH nri AS (
-            SELECT lpad(CAST(TRACTFIPS AS VARCHAR), 11, '0') AS fips,
-                   COALESCE(CFLD_EALT, 0) + COALESCE(IFLD_EALT, 0) AS flood_eal
-            FROM read_csv_auto('{_NRI_PATH_ILL}', SAMPLE_SIZE=-1)
+            SELECT lpad(CAST(fips11 AS VARCHAR), 11, '0') AS fips,
+                   FLOOD_EALT                             AS flood_eal
+            FROM read_parquet('{_nri_tract_sql}')
         ),
         nfip AS (
             SELECT lpad(CAST(censusTract AS VARCHAR), 11, '0') AS fips,
@@ -6794,83 +6897,18 @@ def main() -> None:
         _counties = json.load(_fh)
 
 
-    # %%
-    # =============================================================
-    # FIGURE: tract-level correlation — poverty share vs. flood risk (CFLD/IFLD)
-    # =============================================================
-    # Y-axis: FEMA NRI EAL Score (0–100, normalized across all tracts nationally)
-    #   for each margin of the NRI Flood Risk Indicator: NRI Coastal Flood Risk (CFLD)
-    #   and NRI Inland Flood Risk (IFLD). Tsunami is excluded — it is not part of the
-    #   NRI Flood Risk Indicator (its modelled losses cover only ten Pacific states, so
-    #   national zeros elsewhere are a coverage gap, not absence of hazard).
-    # X-axis: poverty share = below_poverty / poverty_total (ACS B17001, 2024).
-    # One dot = one census tract; one series per flood margin.
-    # Only tracts where the hazard is applicable (non-null EALS) are shown.
-
-    _NRI_PATH  = os.path.join(RAW_DIR, "NRI_Table_CensusTracts.csv")
-    _ACS_YEAR  = max(YEARS)  # most recent ACS year
-
-    _b17001 = pd.read_parquet(
-        os.path.join(RAW_DIR, f"acs_B17001_{_ACS_YEAR}.parquet"),
-        columns=["fips11", "poverty_total", "below_poverty"],
-    )
-    _b17001 = _b17001.dropna(subset=["poverty_total", "below_poverty"])
-    _b17001 = _b17001[_b17001["poverty_total"] > 0]
-    _b17001["poverty_share"] = _b17001["below_poverty"] / _b17001["poverty_total"] * 100
-
-    _nri = pd.read_csv(
-        _NRI_PATH,
-        usecols=["TRACTFIPS", "STATEABBRV", "CFLD_EALS", "IFLD_EALS"],
-    )
-    # Zero-pad TRACTFIPS (integer) to 11 digits to match ACS fips11 format
-    _nri["fips11"] = _nri["TRACTFIPS"].astype(str).str.zfill(11)
-
-    _merged = _b17001.merge(_nri[["fips11", "CFLD_EALS", "IFLD_EALS"]], on="fips11", how="inner")
-
-    # The two margins of the NRI Flood Risk Indicator (tsunami excluded — see header).
-    _HAZARDS = {
-        "CFLD": ("NRI Coastal Flood Risk (CFLD)", "steelblue",  "o", 0.06),
-        "IFLD": ("NRI Inland Flood Risk (IFLD)",  "#2ca02c",    "^", 0.025),
-    }
-
-    fig, ax = plt.subplots(figsize=(9, 6))
-
-    for haz, (label, color, marker, alpha) in _HAZARDS.items():
-        col = f"{haz}_EALS"
-        sub = _merged[["poverty_share", col]].dropna(subset=[col])
-        sub = sub[sub[col] > 0]  # exclude tracts where hazard EAL is effectively zero
-
-        x = sub["poverty_share"].to_numpy(dtype=float)
-        y = sub[col].to_numpy(dtype=float)
-
-        r, p = stats.pearsonr(x, y)
-        p_label = "p<0.001" if p < 0.001 else f"p={p:.3f}"
-
-        ax.scatter(x, y, alpha=alpha, s=4, rasterized=True, color=color, marker=marker)
-
-        m, b_coef = np.polyfit(x, y, 1)
-        x_range = np.linspace(x.min(), x.max(), 200)
-        ax.plot(x_range, m * x_range + b_coef, color=color, linewidth=1.8,
-                label=f"{label}  (n={len(sub):,}, r={r:.2f}, {p_label})")
-
-    ax.set_xlabel(f"Poverty share — % population below poverty line (ACS B17001, {_ACS_YEAR})")
-    ax.set_ylabel("FEMA NRI EAL Score (0–100, normalized nationally per hazard)")
-    ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
-    ax.set_title(
-        "Tract-level correlation: poverty share vs. flood risk\n"
-    "FEMA NRI EAL Score by hazard type (one dot = one Census tract)"
-    )
-    ax.legend(loc="upper right", fontsize=8.5, framealpha=0.85)
-
-    fig.tight_layout()
-    # TODO(step 2): switch to the COMBINED FLOOD_EALT (CFLD + IFLD) metric from
-    # 08_NRI.py's tract artefact — the project's canonical NRI Flood Risk Indicator —
-    # instead of the per-hazard split drawn here. The artefact already carries it.
-    output_path = fig_path("tract_corr_poverty_vs_flood_risk_by_hazard.png")
-    fig.savefig(output_path, dpi=150, bbox_inches="tight")
-    plt.close(fig)
-
-    print(f"Saved: {output_path}")
+    # ONE POVERTY-VS-FLOOD-RISK FIGURE, since 2026-08-03 (author decision).
+    # Two figures used to answer the same question from two directions and neither
+    # answered it well:
+    #   * tract_corr_poverty_vs_flood_risk_by_hazard — a two-series scatter of the
+    #     NRI EAL SCORE (0-100) split by CFLD and IFLD margin. It read the raw NRI
+    #     table directly, used the per-hazard score rather than the project's own
+    #     combined indicator, and drew ~150k semi-transparent dots in which no
+    #     density was visible.
+    #   * poverty_vs_nri_flood_risk — the hexbin below, on the combined dollar EAL.
+    # The consolidated figure is the hexbin, on the combined FLOOD_EALT that
+    # 08_NRI defines, and BOTH old stems are retired rather than recycled. See the
+    # block further down.
 
 
 
@@ -6926,10 +6964,11 @@ def main() -> None:
     ax.set_xlim(*_CONUS_LON); ax.set_ylim(*_CONUS_LAT)
     ax.set_aspect(1.0 / np.cos(np.deg2rad(np.mean(_CONUS_LAT))))   # ~conic aspect for CONUS
     ax.axis("off")
-    ax.set_title(f"Poverty share by county ({_ILL_YEAR}) — CONUS", fontsize=STYLE_TITLE, pad=12)
+    ax.set_title(f"Poverty share (derived from B17001) by county ({_ILL_YEAR})",
+                 fontsize=STYLE_TITLE, pad=12)
     _cb = fig.colorbar(_pc, ax=ax, fraction=0.026, pad=0.01,
                        extend="max" if _pov["poverty_pct"].max() > _vmax else "neither")
-    _cb.set_label("Population below the poverty line (%)", fontsize=10)
+    _cb.set_label("Share of population in poverty (%)", fontsize=10)
     _map_path = fig_path("poverty_share_county_map.png")
     fig.savefig(_map_path, dpi=170, bbox_inches="tight")
     plt.close(fig)
@@ -6993,10 +7032,11 @@ def main() -> None:
         ax.set_xlim(*_CONUS_LON); ax.set_ylim(*_CONUS_LAT)
         ax.set_aspect(1.0 / np.cos(np.deg2rad(np.mean(_CONUS_LAT))))   # ~conic aspect for CONUS
         ax.axis("off")
-        ax.set_title(f"Poverty share by census tract ({_ILL_YEAR}) — CONUS", fontsize=STYLE_TITLE, pad=12)
+        ax.set_title(f"Poverty share (derived from B17001) by census tract ({_ILL_YEAR})",
+                     fontsize=STYLE_TITLE, pad=12)
         _cb = fig.colorbar(_pc_t, ax=ax, fraction=0.026, pad=0.01,
                            extend="max" if _pov["poverty_pct"].max() > _vmax_t else "neither")
-        _cb.set_label("Population below the poverty line (%)", fontsize=10)
+        _cb.set_label("Share of population in poverty (%)", fontsize=10)
         fig.text(0.5, 0.045, "Grey = no ACS poverty data.",
                  ha="center", va="bottom", fontsize=STYLE_ANNOT, color="#555555")
         _tmap_path = fig_path("poverty_share_tract_map.png")
@@ -7009,15 +7049,21 @@ def main() -> None:
 
     # %%
     # =============================================================
-    # FIGURE: NRI flood-risk indicator vs. poverty share (correlation)
+    # FIGURE: tract-level correlation — poverty share vs flood risk
     # =============================================================
-    # Ported from 16_illustration.py (Block 6). Every ACS-valid tract's poverty share
-    # (x) against its NRI flood-risk indicator (y) = coastal + inland flood expected
-    # annual loss (CFLD_EALT + IFLD_EALT, $), the SAME measure the equity regression
-    # controls for. Flood EAL is heavily right-skewed and has an exact-zero point mass
-    # (no-flood tracts), so it enters as log1p on the y-axis; the reported Spearman rho
-    # is rank-based and scale-free. A poverty-decile binned mean makes the (weak)
-    # national gradient legible over the ~70k-tract hexbin cloud.
+    # THE consolidated poverty-vs-flood figure (2026-08-03), replacing both
+    # poverty_vs_nri_flood_risk and tract_corr_poverty_vs_flood_risk_by_hazard.
+    # Every ACS-valid tract's poverty share (x) against the project's flood-risk
+    # indicator (y) = FLOOD_EALT, coastal + inland expected annual loss, read from
+    # 08_NRI's tract artefact — the same measure the equity regression controls
+    # for, and the same one the SQ3 maps draw.
+    #
+    # Hexbin, not a scatter: ~80k tracts as semi-transparent dots showed no
+    # density, which is what the retired by-hazard figure spent its canvas on.
+    # Flood EAL is heavily right-skewed with an exact-zero point mass (no-flood
+    # tracts), so it enters as log1p; the reported Spearman rho is rank-based and
+    # unaffected by that transform. A poverty-decile binned mean makes the
+    # national gradient legible over the cloud.
 
     _xp = _pov["poverty_pct"].to_numpy(float)
     _fe = _pov["flood_eal"].to_numpy(float)
@@ -7042,18 +7088,42 @@ def main() -> None:
             label=f"OLS fit  (Pearson r = {_r_pearson:+.2f})")
     ax.plot(_bx, _by, color="#08519c", lw=2.2, marker="o", ms=5,
             label="poverty-decile mean")
-    ax.set_xlabel(f"Poverty share — % population below poverty line (ACS B17001, {_ILL_YEAR})")
+    ax.set_xlabel("Share of population in poverty (%)")
     ax.set_ylabel("NRI flood risk — log(1 + coastal+inland flood EAL in $)")
     ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
-    ax.set_title("Flood-risk exposure vs. poverty share across census tracts", fontsize=STYLE_TITLE)
-    ax.legend(loc="upper right", fontsize=9, framealpha=0.9)
-    ax.annotate(f"Spearman ρ = {_rho:+.2f}  (p {'<0.001' if _p_spear < 1e-3 else f'= {_p_spear:.3f}'})\n"
-            f"n = {len(_pov):,} tracts",
-                xy=(0.03, 0.97), xycoords="axes fraction", va="top", ha="left", fontsize=9,
-                bbox=dict(boxstyle="round,pad=0.4", fc="white", ec="0.7", alpha=0.9))
+    ax.set_title("Tract-level correlation: Poverty Share vs Flood Risk",
+                 fontsize=STYLE_TITLE)
+    ax.legend(loc="upper right", fontsize=STYLE_LEGEND, framealpha=0.9)
+    # rho, large and plain — the number this figure exists to report.
+    ax.text(0.03, 0.97, f"ρ = {_rho:+.2f}", transform=ax.transAxes,
+            va="top", ha="left", fontsize=26, fontweight="bold", color="#1f3b6f")
+    ax.text(0.03, 0.855,
+            f"Spearman, p {'< 0.001' if _p_spear < 1e-3 else f'= {_p_spear:.3f}'}"
+            f"   (n = {len(_pov):,} tracts)",
+            transform=ax.transAxes, va="top", ha="left",
+            fontsize=STYLE_ANNOT, color="#4a545d")
+    # ANNOTATION ASSERT: rho is drawn at 26pt and is the figure's headline, so the
+    # drawn value is checked against a recomputation on the same two columns. It
+    # is computed in this file rather than read from a table — there is no SQ4
+    # artefact carrying it — so the check is that the number on the image is the
+    # number the console reports and the caption's sign claim is built on.
+    _rho_chk, _ = stats.spearmanr(_pov["poverty_pct"].to_numpy(float),
+                                  _pov["flood_eal"].to_numpy(float))
+    _assert_drawn("tract_corr_poverty_vs_flood_risk", "Spearman rho",
+                  _rho, float(_rho_chk), tol=1e-12)
     _cb = fig.colorbar(_hb, ax=ax); _cb.set_label("tract count (log)", fontsize=9)
+    # THE SIGN NEEDS SAYING. rho is negative, and read carelessly that says poor
+    # tracts face less flood hazard. What EAL measures is expected annual loss in
+    # DOLLARS, which scales with the value of what is exposed; a high-poverty
+    # tract holds less insurable value, so it books a smaller dollar loss at the
+    # same physical hazard. The figure is about exposure value, not about who
+    # floods.
+    fig.text(0.5, -0.02,
+             "Dollar EAL measures insurable value at risk, so high-poverty tracts "
+             "show lower dollar losses at the same physical hazard.",
+             ha="center", va="top", fontsize=STYLE_SUBTITLE, color="#4a545d")
     fig.tight_layout(rect=[0, 0.02, 1, 1])
-    _corr_path = fig_path("poverty_vs_nri_flood_risk.png")
+    _corr_path = fig_path("tract_corr_poverty_vs_flood_risk.png")
     fig.savefig(_corr_path, dpi=150, bbox_inches="tight")
     plt.close(fig)
     print(f"Saved: {_corr_path}")
