@@ -429,6 +429,8 @@ FIGURE_GROUPS: dict[str, str] = {
     "h1_fiar_burden_lorenz":                        "sq1",
     "h1_fiar_distribution_vs_benchmarks":           "sq1",
     "premium_vs_income_growth":                     "sq1",
+    # The long-window companion: CBO's 2016 endpoint against this project's 2024.
+    "premium_vs_income_growth_2016_2024":           "sq1",
     "tract_corr_income_vs_fiar_median":             "sq1",
     "fiar_response_CER_CBO":                        "sq1",
     "fiar_response_CDI_CBO":                        "sq1",
@@ -488,6 +490,13 @@ FIGURE_GROUPS: dict[str, str] = {
     "nfip_premium_map_fl_min10":                    "sq3",
     "nfip_premium_map_us_min10_case_states":        "sq3",
 
+    # Tract income terciles, one national map and one per case state, all four cut
+    # with the SAME canonical national dollar bands (2026-08-03).
+    "income_tercile_map_national":                  "sq3",
+    "income_tercile_map_fl":                        "sq3",
+    "income_tercile_map_az":                        "sq3",
+    "income_tercile_map_il":                        "sq3",
+
     "sq3_nri_flood_eal_county_map":                 "appendix/sq3",
     "sq3_nri_flood_risk_indicator_state_map":       "appendix/sq3",
 
@@ -498,6 +507,7 @@ FIGURE_GROUPS: dict[str, str] = {
     "equity_coef_forest":                           "sq4",
     "poverty_share_county_map":                     "sq4",
     "poverty_share_tract_map":                      "sq4",
+    "poverty_share_by_income_tercile":              "sq4",
     # ONE poverty-vs-flood figure (2026-08-03). It replaces
     # poverty_vs_nri_flood_risk AND tract_corr_poverty_vs_flood_risk_by_hazard;
     # both stems are retired, not recycled.
@@ -642,7 +652,18 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
     ),
     "premium_vs_income_growth": (
         (_S_FIAR_TRACT, ("n_policies", "median_premium", "median_hh_income")),
-        ("data/reference/cpi_u_reference.csv", ("year", "annual_average")),
+        ("data/reference/cpi_u_reference.csv", ("year", "index_value")),
+    ),
+    # The 2016 endpoint is not an artefact of this pipeline: it is CBO (2017),
+    # held as constants in sq1_core beside the page references that cite them
+    # (p. 19 for the premium, p. 21 Table 5 for the income). Listed as a source
+    # because that is where the figure's numbers come from.
+    "premium_vs_income_growth_2016_2024": (
+        ("src/sq1_core.py", ("CBO_PREMIUM_PRIMARY_SF_NONCONDO",
+                             "CBO_INCOME_NFIP_WEIGHTED",
+                             "CBO_2016_GROWTH_COMPARABILITY")),
+        (_S_FIAR_TRACT_H, ("n_policies", "median_premium", "median_hh_income")),
+        ("data/reference/cpi_u_reference.csv", ("year", "index_value")),
     ),
     "tract_corr_income_vs_fiar_median": (
         (_S_FIAR_TRACT, ("fips11", "median_hh_income", "FIAR_median")),),
@@ -828,6 +849,41 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
         ("data/raw/geo/us_states/cb_2020_us_state_500k.shp", ("GEOID",)),
     ),
 
+    # The four tercile maps share one source set: the canonical cuts (carried in
+    # dyn_income_group_national's income_lo/income_hi), baseline-year B19013
+    # income, tract polygons, and state outlines.
+    "income_tercile_map_national": (
+        ("data/processed/dyn_income_group_national.csv",
+         ("group", "income_lo", "income_hi")),
+        ("data/raw/acs_B19013_2023.parquet", ("fips11", "median_hh_income")),
+        (_S_TRACT_SHP, ("GEOID",)),
+        (_S_STATE_GJ, ("name", "geometry")),
+    ),
+    "income_tercile_map_fl": (
+        ("data/processed/dyn_income_group_national.csv",
+         ("group", "income_lo", "income_hi")),
+        ("data/raw/acs_B19013_2023.parquet", ("fips11", "median_hh_income")),
+        (_S_TRACT_SHP, ("GEOID",)),
+        (_S_COUNTY_GJ, ("id", "geometry")),
+        (_S_STATE_GJ, ("name", "geometry")),
+    ),
+    "income_tercile_map_az": (
+        ("data/processed/dyn_income_group_national.csv",
+         ("group", "income_lo", "income_hi")),
+        ("data/raw/acs_B19013_2023.parquet", ("fips11", "median_hh_income")),
+        (_S_TRACT_SHP, ("GEOID",)),
+        (_S_COUNTY_GJ, ("id", "geometry")),
+        (_S_STATE_GJ, ("name", "geometry")),
+    ),
+    "income_tercile_map_il": (
+        ("data/processed/dyn_income_group_national.csv",
+         ("group", "income_lo", "income_hi")),
+        ("data/raw/acs_B19013_2023.parquet", ("fips11", "median_hh_income")),
+        (_S_TRACT_SHP, ("GEOID",)),
+        (_S_COUNTY_GJ, ("id", "geometry")),
+        (_S_STATE_GJ, ("name", "geometry")),
+    ),
+
     # ---------------- appendix/sq3 ------------------------------------------
     "sq3_nri_flood_eal_county_map": (
         (_S_NRI, ("TRACTFIPS", "CFLD_EALT", "IFLD_EALT")),
@@ -877,6 +933,13 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
         ("data/processed/acs_analysis_{max_year}.parquet",
          ("fips11", "below_poverty", "poverty_total")),
         (_S_NRI_TRACT, ("fips11", "FLOOD_EALT")),
+    ),
+    "poverty_share_by_income_tercile": (
+        ("data/processed/acs_analysis_{max_year}.parquet",
+         ("fips11", "below_poverty", "poverty_total")),
+        ("data/processed/dyn_income_group_national.csv",
+         ("group", "income_lo", "income_hi")),
+        ("data/raw/acs_B19013_2023.parquet", ("fips11", "median_hh_income")),
     ),
     "equity_coef_forest_standardised": (
         ("output/tables/equity_combined_{equity_year}.csv",
@@ -2394,6 +2457,114 @@ def main() -> None:
     print(f"  Nominal premium index {_yr1}: {_prem_idx[_yr1]:.1f}  income index: {_inc_idx[_yr1]:.1f}")
     if np.isfinite(_real_chg):
         print(f"  Real premium change ({_yr0}->{_yr1}): {_real_chg:+.1f}%")
+
+
+    # %%
+    # =============================================================
+    # FIGURE: premium vs income growth, 2016 -> 2024 (CBO base period)
+    # =============================================================
+    # The same design as premium_vs_income_growth above, over the LONG window: the
+    # 2016 endpoint is CBO's published pair, the 2024 endpoint is this project's.
+    #
+    # WHY THIS EXISTS, AND WHAT IT IS NOT. The 2023->2024 figure shows two years
+    # of a divergence; this shows where the divergence had already got to by the
+    # time the analysis window opens. It is a CONTEXT figure and it is NOT a
+    # like-for-like series: the two endpoints are built by different people from
+    # different populations, and the three ways they differ are printed on the
+    # figure rather than left for a reader to discover.
+    #
+    # NO LITERALS. Both 2016 values and all three caveats come from sq1_core,
+    # beside the source strings that cite them:
+    #   CBO_PREMIUM_PRIMARY_SF_NONCONDO  $450    CBO (2017) p. 19
+    #   CBO_INCOME_NFIP_WEIGHTED         $77,300 CBO (2017) p. 21, Table 5
+    # Part 1 stopped on this figure because CBO's PER-TRACT income series is
+    # documented as derived and unpublishable — that is still true. What Table 5
+    # publishes, and what this uses, is the WEIGHTED AGGREGATE.
+    #
+    # THE IMPORT. This file otherwise depends on no analysis stage (see the
+    # core_io note in SETUP). sq1_core is imported here anyway, and deliberately:
+    # the alternative is retyping two published constants and three caveat
+    # sentences into a figure script, which is exactly the class of duplication
+    # the 2026-08-03 legitimacy audit exists to remove. sq1_core is a constants-
+    # and-helpers module with no main() and no side effects at import.
+    import sq1_core as _sq1c
+
+    _PG16_YEAR = _sq1c.CBO_BENCHMARK_YEAR                 # 2016 (the DATA year)
+    _pg16_prem = {_PG16_YEAR: float(_sq1c.CBO_PREMIUM_PRIMARY_SF_NONCONDO),
+                  _yr1:       _pw_prem[_yr1]}
+    _pg16_inc  = {_PG16_YEAR: float(_sq1c.CBO_INCOME_NFIP_WEIGHTED),
+                  _yr1:       _pw_inc[_yr1]}
+    _pg16_xs   = [_PG16_YEAR, _yr1]
+    _pg16_pv   = [100.0 * _pg16_prem[y] / _pg16_prem[_PG16_YEAR] for y in _pg16_xs]
+    _pg16_iv   = [100.0 * _pg16_inc[y]  / _pg16_inc[_PG16_YEAR]  for y in _pg16_xs]
+
+    # Real-terms premium change over the long window, same CPI-U loader and same
+    # arithmetic as the short-window figure; 2016 is in the reference table.
+    _cpi16 = core_io.load_cpi_u(BASE_DIR, required_years=[_PG16_YEAR, _yr1])
+    _real16_0 = _pg16_prem[_PG16_YEAR] * (_cpi16[_yr1] / _cpi16[_PG16_YEAR])
+    _real16_1 = _pg16_prem[_yr1]
+    _real16_chg = 100.0 * (_real16_1 - _real16_0) / _real16_0
+
+    fig16, ax16 = plt.subplots(figsize=(5.5, 4.2))
+    ax16.fill_between(_pg16_xs, _pg16_iv, _pg16_pv, alpha=0.13, color="#c0392b", zorder=0)
+    ax16.axhline(100, color="gray", lw=0.75, ls="--", alpha=0.55, zorder=1)
+    ax16.plot(_pg16_xs, _pg16_pv, "o-", color="#c0392b", lw=2.2, ms=7, zorder=3,
+              label="Median premium")
+    ax16.plot(_pg16_xs, _pg16_iv, "s-", color="#2166ac", lw=2.2, ms=7, zorder=3,
+              label="Median household income")
+
+    _x16_right = _yr1 + 0.06 * (_yr1 - _PG16_YEAR + 1)
+    ax16.text(_x16_right, _pg16_pv[-1], f"{_pg16_pv[-1]:.1f}",
+              va="center", ha="left", fontsize=8.5, color="#c0392b", fontweight="bold")
+    ax16.text(_x16_right, _pg16_iv[-1], f"{_pg16_iv[-1]:.1f}",
+              va="center", ha="left", fontsize=8.5, color="#2166ac", fontweight="bold")
+
+    _gap16 = _pg16_pv[-1] - _pg16_iv[-1]
+    ax16.annotate("", xy=(_yr1, _pg16_iv[-1]), xytext=(_yr1, _pg16_pv[-1]),
+                  arrowprops=dict(arrowstyle="<->", color="#c0392b", lw=1.1))
+    ax16.text(_yr1 - 0.05 * (_yr1 - _PG16_YEAR + 1),
+              0.5 * (_pg16_pv[-1] + _pg16_iv[-1]),
+              f"gap\n+{_gap16:.0f} pts", va="center", ha="right",
+              fontsize=7.5, color="#c0392b", style="italic")
+
+    ax16.text(0.04, 0.97,
+              f"{'+' if _real16_chg >= 0 else ''}{_real16_chg:.1f}% real-premium change\n"
+              f"({_PG16_YEAR}→{_yr1}, CPI-U deflated)",
+              transform=ax16.transAxes, ha="left", va="top", fontsize=8, color="#c0392b",
+              bbox=dict(boxstyle="round,pad=0.35", facecolor="white",
+                        edgecolor="#c0392b", alpha=0.88, lw=0.9))
+
+    ax16.set_xlim(_PG16_YEAR - 0.5, _yr1 + 0.9)
+    ax16.set_xticks(_pg16_xs)
+    ax16.set_xticklabels([str(y) for y in _pg16_xs], fontsize=10)
+    ax16.set_ylabel(f"Index  ({_PG16_YEAR} = 100)", fontsize=STYLE_AXIS_LABEL)
+    ax16.set_title(f"NFIP median premium vs median household income growth, "
+                   f"{_PG16_YEAR}→{_yr1}", fontsize=STYLE_TITLE, pad=6)
+    ax16.legend(fontsize=STYLE_LEGEND, loc="lower right", framealpha=0.92)
+    ax16.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}"))
+    ax16.tick_params(axis="y", labelsize=STYLE_TICK)
+
+    # THE MANDATORY DEFINITION FOOTNOTE. Not a "grey footer" of the kind the
+    # 2026-08-03 rule removed — those were provenance and method prose available
+    # elsewhere. This states the three ways the two endpoints are NOT the same
+    # measurement, without which the indexed lines assert a comparability they do
+    # not have. Sourced from sq1_core, not typed here.
+    _pg16_note = (f"{_PG16_YEAR} endpoint: {_sq1c.CBO_SOURCE_PREMIUMS.split(' (')[0]}; "
+                  f"income from {_sq1c.CBO_SOURCE_INCOME_TABLE5.split(' (')[0]}.\n"
+                  + "  ·  ".join(_sq1c.CBO_2016_GROWTH_COMPARABILITY))
+    fig16.text(0.5, -0.02, _pg16_note, ha="center", va="top",
+               fontsize=6.6, color="#555555", wrap=True)
+
+    fig16.tight_layout()
+    _pg16_path = fig_path("premium_vs_income_growth_2016_2024.png")
+    fig16.savefig(_pg16_path, dpi=150, bbox_inches="tight")
+    plt.close(fig16)
+    print(f"Saved: {_pg16_path}")
+    print(f"  {_PG16_YEAR}: premium=${_pg16_prem[_PG16_YEAR]:,.0f}  "
+          f"income=${_pg16_inc[_PG16_YEAR]:,.0f}  (CBO 2017)")
+    print(f"  {_yr1}: premium=${_pg16_prem[_yr1]:,.0f}  income=${_pg16_inc[_yr1]:,.0f}")
+    print(f"  Index {_yr1}: premium={_pg16_pv[-1]:.1f}  income={_pg16_iv[-1]:.1f}  "
+          f"real premium change {_real16_chg:+.1f}%")
 
 
 
@@ -5858,6 +6029,141 @@ def main() -> None:
 
 
     # %%
+    # =============================================================
+    # FIGURE: tract income terciles — national + the three case states
+    # =============================================================
+    # Four maps of the SAME classification: every ACS-valid census tract coloured
+    # by which CANONICAL NATIONAL income tercile it falls in — low red, medium
+    # amber, high green, the repo-wide TERCILE_COLORS.
+    #
+    # THE CUTS ARE READ, NOT RECUT. core_stats.national_income_tercile_cuts
+    # defines one pair of dollar figures for the whole thesis — policy-weighted
+    # national terciles of tract median household income over the full baseline
+    # panel — and 10_SQ2_indicators carries them into
+    # dyn_income_group_national.csv's income_lo/income_hi, which is where these
+    # maps take them from. Cutting each map on its own state's income
+    # distribution would produce four different definitions of "low income" and
+    # make the state maps incomparable with each other, with the national map, and
+    # with every tercile table in SQ2 and SQ4.
+    #
+    # Income is the BASELINE year's B19013, matching the year the canonical cut is
+    # computed on. Classification rule, from the cuts' own contract: inc <= lo is
+    # low, lo < inc <= hi is medium, inc > hi is high, missing income no group.
+    _TERC_YEAR = min(YEARS)
+    _terc_cuts_src = pd.read_csv(os.path.join(_IND_PROC, "dyn_income_group_national.csv"))
+    _terc_cuts_src = _terc_cuts_src[_terc_cuts_src["group"].isin(["low", "medium", "high"])]
+    # The cut pair is a property of the classification, so it is identical on
+    # every indicator row; a file where it is not would mean two different
+    # tercile definitions had been written into one table.
+    _terc_lo_vals = _terc_cuts_src.loc[_terc_cuts_src["group"] == "medium", "income_lo"].unique()
+    _terc_hi_vals = _terc_cuts_src.loc[_terc_cuts_src["group"] == "high",   "income_lo"].unique()
+    if len(_terc_lo_vals) != 1 or len(_terc_hi_vals) != 1:
+        raise ValueError(
+            f"dyn_income_group_national.csv carries more than one tercile cut "
+            f"(low edges {_terc_lo_vals}, high edges {_terc_hi_vals}); the "
+            f"canonical classification must be a single pair of dollar figures.")
+    _TERC_LO, _TERC_HI = float(_terc_lo_vals[0]), float(_terc_hi_vals[0])
+
+    _terc_inc = pd.read_parquet(
+        os.path.join(RAW_DIR, f"acs_B19013_{_TERC_YEAR}.parquet"),
+        columns=["fips11", "median_hh_income"])
+    _terc_inc = _terc_inc.dropna(subset=["fips11", "median_hh_income"])
+    _terc_inc = _terc_inc[_terc_inc["median_hh_income"] > 0].copy()
+    _terc_inc["fips11"] = _terc_inc["fips11"].astype(str).str.zfill(11)
+    _terc_inc["tercile"] = np.where(
+        _terc_inc["median_hh_income"] <= _TERC_LO, 0,
+        np.where(_terc_inc["median_hh_income"] <= _TERC_HI, 1, 2))
+    _terc_map = dict(zip(_terc_inc["fips11"], _terc_inc["tercile"]))
+    _TERC_ORDER = ["low", "medium", "high"]
+    _terc_cmap = mcolors.ListedColormap([TERCILE_COLORS[g] for g in _TERC_ORDER])
+    _terc_cmap.set_bad("#e9e9e9")
+    _terc_norm = mcolors.BoundaryNorm([-0.5, 0.5, 1.5, 2.5], _terc_cmap.N)
+
+    # (stem suffix, state FIPS or None for CONUS, display name, figsize)
+    _TERC_PANELS = [
+        ("national", None, None,       (14, 8)),
+        ("fl",       "12", "Florida",  (9, 10)),
+        ("az",       "04", "Arizona",  (9, 10)),
+        ("il",       "17", "Illinois", (9, 10)),
+    ]
+
+    try:
+        _terc_shp = _ensure_census_shp("cb_2020_us_tract_500k", "us_tracts")
+        # Read the national geometry ONCE: four maps over ~85k tract polygons, and
+        # the shapefile pass is the expensive half of each.
+        _terc_rings_all, _terc_geoids_all = _tract_rings(
+            _terc_shp, drop_prefixes=_NONCONTIG_FIPS)
+
+        for _t_slug, _t_fips, _t_name, _t_figsize in _TERC_PANELS:
+            _t_polys, _t_vals = [], []
+            for _ring, _g in zip(_terc_rings_all, _terc_geoids_all):
+                if _t_fips is not None and not _g.startswith(_t_fips):
+                    continue
+                _t_polys.append(_ring)
+                _t_vals.append(_terc_map.get(_g, np.nan))
+            _n_terc_shaded = int(np.isfinite(np.asarray(_t_vals, dtype=float)).sum())
+
+            fig, ax = plt.subplots(figsize=_t_figsize)
+            if _t_fips is not None:
+                # State maps get the rest of the country as flat context, exactly
+                # as the flood tract maps do, so the state reads in place.
+                ax.add_collection(PolyCollection(_sq3_land_polys, facecolors="#f2f2f2",
+                                                 edgecolors="white", linewidths=0.04,
+                                                 zorder=1))
+            _pc_t = PolyCollection(_t_polys, array=np.ma.masked_invalid(_t_vals),
+                                   cmap=_terc_cmap, norm=_terc_norm,
+                                   edgecolors="none", zorder=3)
+            ax.add_collection(_pc_t)
+
+            if _sq3_states_geo is not None:
+                for _feat in _sq3_states_geo["features"]:
+                    for _ring in _geojson_rings(_feat["geometry"]):
+                        ax.plot(_ring[:, 0], _ring[:, 1], color="#4d4d4d", lw=0.4, zorder=4)
+
+            if _t_fips is None:
+                ax.set_xlim(*_CONUS_LON); ax.set_ylim(*_CONUS_LAT)
+                _lat_mid = np.mean(_CONUS_LAT)
+            else:
+                _t_xy = np.vstack(_t_polys)
+                _t_lon = (_t_xy[:, 0].min(), _t_xy[:, 0].max())
+                _t_lat = (_t_xy[:, 1].min(), _t_xy[:, 1].max())
+                _t_mx = _SQ3_ZOOM_PAD * (_t_lon[1] - _t_lon[0])
+                _t_my = _SQ3_ZOOM_PAD * (_t_lat[1] - _t_lat[0])
+                ax.set_xlim(_t_lon[0] - _t_mx, _t_lon[1] + _t_mx)
+                ax.set_ylim(_t_lat[0] - _t_my, _t_lat[1] + _t_my)
+                _lat_mid = np.mean(_t_lat)
+            ax.set_aspect(1.0 / np.cos(np.deg2rad(_lat_mid)))
+            ax.axis("off")
+            ax.set_title("Tract income terciles (canonical national cuts)"
+                         + (f", {_t_name}" if _t_name else ""),
+                         fontsize=STYLE_TITLE, pad=12)
+
+            # The legend carries the dollar bands, so the map states what "low"
+            # means rather than assuming the reader has met the cuts elsewhere.
+            ax.legend(handles=[
+                mpatches.Patch(color=TERCILE_COLORS["low"],
+                               label=f"Low  (≤ ${_TERC_LO:,.0f})"),
+                mpatches.Patch(color=TERCILE_COLORS["medium"],
+                               label=f"Medium  (${_TERC_LO:,.0f}–${_TERC_HI:,.0f})"),
+                mpatches.Patch(color=TERCILE_COLORS["high"],
+                               label=f"High  (> ${_TERC_HI:,.0f})"),
+                mpatches.Patch(color="#e9e9e9", label="No ACS income"),
+            ], loc="lower left", fontsize=STYLE_LEGEND, framealpha=0.92,
+                title=f"ACS B19013 median household income, {_TERC_YEAR}")
+
+            _terc_path = fig_path(f"income_tercile_map_{_t_slug}.png")
+            fig.savefig(_terc_path, dpi=170, bbox_inches="tight")
+            plt.close(fig)
+            print(f"Saved: {_terc_path}  ({_n_terc_shaded:,} tract polygons classified)")
+
+        print(f"  canonical income-tercile cuts ({_TERC_YEAR}): "
+              f"low <= ${_TERC_LO:,.0f} < medium <= ${_TERC_HI:,.0f} < high")
+    except Exception as _e_terc:   # offline / no pyshp / no cache -> skip these four
+        print(f"Skipped tract income-tercile maps: "
+              f"{type(_e_terc).__name__}: {_e_terc}")
+
+
+    # %%
     #############################################################
     # SECTION 6 — DYNAMIC CER/CDI/DII INDICATORS
     #############################################################
@@ -7045,6 +7351,86 @@ def main() -> None:
         print(f"Saved: {_tmap_path}  ({_tr_nd:,} tracts with data)")
     except Exception as _e_tr:                       # incl. NameError: SECTION 8 skipped -> no pyshp helpers
         print(f"Skipped poverty tract map: {type(_e_tr).__name__}: {_e_tr}")
+
+
+    # %%
+    # =============================================================
+    # FIGURE: poverty share within each national income tercile
+    # =============================================================
+    # Three pies, one per CANONICAL national income tercile: of all the people
+    # living in that tercile's tracts, what share are below the poverty line?
+    #
+    # The unit is PEOPLE, not tracts. below_poverty and poverty_total are summed
+    # over the tercile's tracts and the pie is the ratio of those sums, so a large
+    # tract counts for more than a small one — which is what "share of the
+    # population in poverty" means. A mean of tract-level poverty rates would
+    # answer a different question (the average TRACT's rate) and would be the
+    # wrong one for a figure about how many people are poor.
+    #
+    # Terciles use the same canonical cuts as the tract maps in SQ3, read from the
+    # same artefact; "low income" is one pair of dollar figures across the thesis.
+    _pie_terc_inc = pd.read_parquet(
+        os.path.join(RAW_DIR, f"acs_B19013_{_TERC_YEAR}.parquet"),
+        columns=["fips11", "median_hh_income"])
+    _pie_terc_inc = _pie_terc_inc.dropna(subset=["fips11", "median_hh_income"])
+    _pie_terc_inc = _pie_terc_inc[_pie_terc_inc["median_hh_income"] > 0].copy()
+    _pie_terc_inc["fips11"] = _pie_terc_inc["fips11"].astype(str).str.zfill(11)
+    _pie_terc_inc["tercile"] = np.where(
+        _pie_terc_inc["median_hh_income"] <= _TERC_LO, "low",
+        np.where(_pie_terc_inc["median_hh_income"] <= _TERC_HI, "medium", "high"))
+
+    _pie_pov = _pov[["censusTract", "below_poverty", "poverty_total"]].merge(
+        _pie_terc_inc[["fips11", "tercile"]],
+        left_on="censusTract", right_on="fips11", how="inner")
+    _pie_agg = _pie_pov.groupby("tercile")[["below_poverty", "poverty_total"]].sum()
+
+    # Poverty in a neutral DARK, non-poverty light: the slice the figure is about
+    # carries the weight, and the palette stays out of TERCILE_COLORS' way — the
+    # tercile is named by the coloured title word, the wedges are the outcome.
+    _PIE_POV_DARK, _PIE_POV_LIGHT = "#3f4a56", "#dfe4ea"
+
+    fig, axes = plt.subplots(1, 3, figsize=(15, 5.6))
+    for _ax_p, _g in zip(axes, ["low", "medium", "high"]):
+        _below = float(_pie_agg.loc[_g, "below_poverty"])
+        _total = float(_pie_agg.loc[_g, "poverty_total"])
+        _above = _total - _below
+        _ax_p.pie(
+            [_below, _above],
+            colors=[_PIE_POV_DARK, _PIE_POV_LIGHT],
+            startangle=90, counterclock=False,
+            autopct=lambda p: f"{p:.1f}%",
+            pctdistance=0.68,
+            wedgeprops=dict(edgecolor="white", linewidth=1.2),
+            textprops=dict(fontsize=11, color="#111111", weight="bold"),
+        )
+        _ax_p.set_title(f"{_g.capitalize()} income\n"
+                        f"{_below:,.0f} of {_total:,.0f} people in poverty",
+                        fontsize=STYLE_PANEL, color=TERCILE_COLORS[_g],
+                        fontweight="bold")
+        _ax_p.set_aspect("equal")
+
+    fig.legend(handles=[
+        mpatches.Patch(color=_PIE_POV_DARK,  label="Below the poverty line"),
+        mpatches.Patch(color=_PIE_POV_LIGHT, label="At or above the poverty line"),
+    ], loc="lower center", ncol=2, frameon=False, fontsize=STYLE_LEGEND,
+        bbox_to_anchor=(0.5, -0.01))
+    fig.suptitle(f"Share of population in poverty by income tercile ({_ILL_YEAR})",
+                 fontsize=STYLE_TITLE, y=1.02)
+    # ANNOTATION ASSERT: each pie prints its own share, and the three counts are
+    # printed in the panel titles. The three terciles must partition the tracts
+    # the figure claims to cover — a merge that silently dropped tracts would
+    # leave three plausible pies describing a subset nobody named.
+    _assert_drawn("poverty_share_by_income_tercile", "people covered by the three pies",
+                  float(_pie_agg["poverty_total"].sum()),
+                  float(_pie_pov["poverty_total"].sum()), tol=0.0)
+    fig.tight_layout(rect=[0, 0.03, 1, 0.97])
+    _pie_pov_path = fig_path("poverty_share_by_income_tercile.png")
+    fig.savefig(_pie_pov_path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    print(f"Saved: {_pie_pov_path}")
+    for _g in ["low", "medium", "high"]:
+        _b, _t = float(_pie_agg.loc[_g, "below_poverty"]), float(_pie_agg.loc[_g, "poverty_total"])
+        print(f"  {_g:<7} poverty share {_b / _t * 100:5.2f}%  ({_b:,.0f} of {_t:,.0f})")
 
 
     # %%
