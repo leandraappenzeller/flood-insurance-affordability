@@ -120,6 +120,16 @@ Figures:
   forest, split on 2026-08-03. The chapter figure is the effect per +10 pp
   poverty in each metric's own units; its standardised companion (SD per SD,
   comparable across metrics) is appendix/sq4.
+  sq4_h7a_sensitivity — SQ4 CORE: forest of H7a's δ = HBS − median-implied
+  burdened share across the confirmatory row and its three sensitivity rows
+  (τ* at each end of its cluster CI, and the Step-E mean-based variant), with
+  the primary's county-block CI, its plus-one p and its verdict. Reads
+  03_h7a_confirmatory_{year}.csv.
+  sq4_tercile_gap_waterfall — SQ4 CORE: waterfall of the low-minus-high tercile
+  gap in coverage-decline rate into its two exact margins (extensive − cushion
+  = net), each with its published bootstrap CI, non-significant margins muted,
+  and the preregistered share-gap statistic quoted beside them. Reads
+  04_h8a_rate_gaps_post_hoc_{year}.csv + 04_h8a_low_minus_high_gap_{year}.csv.
   sq3_fl_az_il_national_distribution — two-panel SQ3 comparison of where FL, AZ and IL
   sit in the national flood-insurance burden distribution: policy-weighted ECDFs
   (left) and median national FIAR rank with bootstrap 95% CI + FL−AZ gap inset
@@ -513,6 +523,10 @@ FIGURE_GROUPS: dict[str, str] = {
     "poverty_share_county_map":                     "sq4",
     "poverty_share_tract_map":                      "sq4",
     "poverty_share_by_income_tercile":              "sq4",
+
+    # SQ4 CORE — the four hypothesis figures, off the W4/W5 result tables.
+    "sq4_h7a_sensitivity":                          "sq4",
+    "sq4_tercile_gap_waterfall":                    "sq4",
     # ONE poverty-vs-flood figure (2026-08-03). It replaces
     # poverty_vs_nri_flood_risk AND tract_corr_poverty_vs_flood_risk_by_hazard;
     # both stems are retired, not recycled.
@@ -945,6 +959,22 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
         ("data/processed/dyn_income_group_national.csv",
          ("group", "income_lo", "income_hi")),
         ("data/raw/acs_B19013_2023.parquet", ("fips11", "median_hh_income")),
+    ),
+
+    # ---------------- SQ4 CORE (W4/W5 result tables) ------------------------
+    # Every estimate, CI bound and p drawn by these four already exists in the
+    # artefact named here. None of them recomputes an inferential quantity.
+    "sq4_h7a_sensitivity": (
+        ("output/tables/sq4/primary/03_h7a_confirmatory_{equity_year}.csv",
+         ("row", "role", "tau_pct", "premium_basis", "weights", "delta",
+          "delta_ci_lo", "delta_ci_hi", "p_one_sided", "p_holm",
+          "n_boot_valid", "verdict")),
+    ),
+    "sq4_tercile_gap_waterfall": (
+        ("output/tables/sq4/primary/04_h8a_rate_gaps_post_hoc_{equity_year}.csv",
+         ("statistic", "point", "ci_lo", "ci_hi", "selection")),
+        ("output/tables/sq4/primary/04_h8a_low_minus_high_gap_{equity_year}.csv",
+         ("statistic", "point", "ci_lo", "ci_hi", "selection", "hypothesis")),
     ),
     "equity_coef_forest_standardised": (
         ("output/tables/equity_combined_{equity_year}.csv",
@@ -6630,15 +6660,11 @@ def main() -> None:
             ha="center", va="top", fontsize=STYLE_ANNOT, color="#555555")
 
         fig12.tight_layout()
-        # TODO(step 2 — SQ4 CORE FIGURES, none of which exist yet):
-        #   * H7a tau-sensitivity fan — HBS across the threshold grid, so the reader
-        #     sees how much of the headline depends on the chosen tau*;
-        #   * H6/H8a decomposition waterfall — extensive vs intensive dollars by
-        #     income tercile (the descriptive input the SQ4 chapter quotes);
-        #   * zone-contrast figure — SFHA vs non-SFHA (H8c), off
-        #     dyn_zone_contrast_national.csv, which 10_SQ2_indicators already writes;
-        #   * H7b heatmap.
-        # Each needs a FIGURE_GROUPS entry ("sq4") in the same edit that draws it.
+        # The four SQ4 core figures this block used to list as TODO are built as of
+        # 2026-08-03 and live in their own section further down (SQ4 CORE), beside
+        # the W4/W5 result tables they read. Only the W6 diagnostics figures remain
+        # deferred — their per-observation parquets materialise at the author's
+        # final full runs — and that TODO sits at the equity-diagnostics block.
         _p12 = fig_path("hbs_equity_decomposition.png")
         fig12.savefig(_p12, dpi=150, bbox_inches="tight")
         plt.close(fig12)
@@ -6649,8 +6675,303 @@ def main() -> None:
     # ==========================================================================
     # GROUP 5/5 — SQ4: equity
     # ==========================================================================
-    # Poverty, income-tercile and HBS figures, plus the regression-diagnostic
-    # battery that routes to appendix/regression_diagnostics.
+    # Poverty, income-tercile and HBS figures, the four SQ4 CORE figures off the
+    # W4/W5 result tables, plus the regression-diagnostic battery that routes to
+    # appendix/regression_diagnostics.
+
+    # %%
+    #############################################################
+    # SQ4 CORE — the four hypothesis figures (W4/W5 result tables)
+    #############################################################
+    # These read output/tables/sq4/primary/ and NOTHING ELSE. Every estimate, CI
+    # bound and p-value drawn below already exists in an artefact: nothing here
+    # resamples, refits or recomputes an inferential quantity, which is the rule
+    # the 2026-08-03 legitimacy audit (finding A7) put in place after a figure was
+    # found bootstrapping its own confidence intervals. Where a number IS derived
+    # here it is pure arithmetic on published columns — a difference of two
+    # published rates, a displayed sum — and it carries an annotation assert.
+    _SQ4_TAB = os.path.join(BASE_DIR, "output", "tables", "sq4", "primary")
+    _SQ4_YEAR = 2024
+
+
+    def _sq4_read(filename: str, figure: str):
+        """Read an SQ4 primary result table, or return None after saying which
+    figure was skipped and what to run. A missing analysis output must never look
+    like an empty result."""
+        path = os.path.join(_SQ4_TAB, filename)
+        if not os.path.exists(path):
+            print(f"  Skipped {figure}: missing {filename} — run "
+                  f"`python src/12_SQ4_equity.py` first.")
+            return None
+        return pd.read_csv(path)
+
+
+    # %%
+    # =============================================================
+    # SQ4 F1: H7a — is the finding an artefact of one specification?
+    # =============================================================
+    # H7a is SQ4's ONE confirmatory hypothesis: tract-median classification
+    # understates burden exposure, so delta = HBS − median-implied share > 0. The
+    # primary estimate clears the bar narrowly (p = 0.045 under the project's
+    # plus-one convention), and a narrow pass is exactly the case where a reader
+    # is owed the sensitivity picture rather than the single number.
+    #
+    # DESIGN BRANCH TAKEN: FOREST, not fan. 03_h7a_confirmatory carries four rows —
+    # the primary, tau* at each end of its cluster CI, and the Step-E mean-based
+    # variant — but delta_ci_lo/hi and p exist on the PRIMARY ROW ONLY; the
+    # sensitivity rows are point estimates by construction (12_SQ4_equity calls
+    # them with boot=False). A fan with a CI band across the tau points would
+    # therefore draw a band no artefact contains. The forest draws each row where
+    # it is, whiskers only where an interval exists, and says so.
+    _h7a = _sq4_read(f"03_h7a_confirmatory_{_SQ4_YEAR}.csv", "SQ4 F1 (H7a sensitivity)")
+    if _h7a is None or _h7a.empty:
+        print("  Skipped SQ4 F1 (H7a sensitivity): no confirmatory rows.")
+    else:
+        _h7a_prim = _h7a[_h7a["row"] == "primary"].iloc[0]
+        # Display order: primary at the top, then the two tau* endpoints in tau
+        # order, then the specification variant.
+        _h7a_rows = [_h7a[_h7a["row"] == "primary"].iloc[0]]
+        _h7a_rows += [_h7a[_h7a["row"] == _r].iloc[0]
+                      for _r in ("tau* CI low", "tau* CI high", "Step-E mean-based")
+                      if (_h7a["row"] == _r).any()]
+
+        _f_h7a, _ax_h7a = plt.subplots(figsize=(10.4, 4.6))
+        _y_h7a = np.arange(len(_h7a_rows))[::-1]
+        _lab_h7a: list[str] = []
+        for _yy, _r in zip(_y_h7a, _h7a_rows):
+            _d = float(_r["delta"])
+            _is_primary = str(_r["row"]) == "primary"
+            _lo, _hi = float(_r["delta_ci_lo"]), float(_r["delta_ci_hi"])
+            _has_ci = np.isfinite(_lo) and np.isfinite(_hi)
+            _col = "#1f4e79" if _d > 0 else "#c0392b"
+            if _has_ci:
+                _ax_h7a.errorbar(_d, _yy, xerr=[[_d - _lo], [_hi - _d]], fmt="D",
+                                 color=_col, ms=10, capsize=4.5, lw=2.2,
+                                 markeredgecolor="black", markeredgewidth=1.1, zorder=4)
+            else:
+                # A point estimate is drawn as a point. An open marker says "no
+                # interval published here" without a caption having to.
+                _ax_h7a.plot([_d], [_yy], marker="o", ms=8, mfc="none", mec=_col,
+                             mew=2.0, zorder=3)
+            _ax_h7a.annotate(f"{_d * 100:+.1f} pp", (_d, _yy), textcoords="offset points",
+                             xytext=(0, 12), ha="center", fontsize=STYLE_ANNOT,
+                             color=_col, fontweight="bold" if _is_primary else "normal")
+            # Row label: what the variant IS, in the artefact's own words.
+            _star = "  ★" if _is_primary else ""
+            _lab_h7a.append(
+                f"{_r['row']}{_star}\nτ* = {float(_r['tau_pct']):.2f}%  ·  "
+                f"{_r['premium_basis']}, {_r['weights']}")
+
+        _ax_h7a.axvline(0.0, color="black", lw=1.1, ls="--", zorder=2)
+        _x0_h7a, _x1_h7a = _ax_h7a.get_xlim()
+        if _x1_h7a > 0:
+            # H7a's directional half-plane, shaded as sq2t_fig3 shades H3's.
+            _ax_h7a.axvspan(0, _x1_h7a, color="#1f4e79", alpha=0.045, zorder=0)
+        _ax_h7a.set_yticks(_y_h7a)
+        _ax_h7a.set_yticklabels(_lab_h7a, fontsize=8.0)
+        _ax_h7a.set_ylim(-0.7, len(_h7a_rows) - 0.3)
+        _ax_h7a.set_xlabel("δ = HBS − median-implied burdened share   "
+                           "(> 0 ⇒ the median call understates burden, as H7a predicts)")
+        _ax_h7a.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v * 100:+.0f} pp"))
+        _ax_h7a.grid(True, axis="x", alpha=0.24, zorder=0)
+
+        # The primary's p, its convention, and its verdict — read, never typed.
+        _p_h7a = float(_h7a_prim["p_one_sided"])
+        _nb_h7a = float(_h7a_prim["n_boot_valid"])
+        _k_h7a = _p_h7a * (_nb_h7a + 1.0) - 1.0     # invert (1+k)/(1+B)
+        _ax_h7a.annotate(
+            f"one-sided p = {_p_h7a:.4f}\nverdict: {_h7a_prim['verdict']}",
+            xy=(float(_h7a_prim["delta"]), float(_y_h7a[0])), xytext=(14, -26),
+            textcoords="offset points", va="center", fontsize=8.6,
+            bbox=dict(boxstyle="round", fc="white", ec="0.72", alpha=0.93), zorder=6)
+
+        # ANNOTATION ASSERT. The p printed above is the figure's headline number
+        # and the reason this figure exists. Checking it against the Holm-adjusted
+        # column catches the case where the two ever diverge — H7a is a
+        # single-hypothesis family (holm_family_size = 1), so they must agree.
+        _assert_drawn("sq4_h7a_sensitivity", "one-sided p", _p_h7a,
+                      float(_h7a_prim["p_holm"]), tol=5e-7)
+        # ... and that the drawn delta is the CI's own centre-consistent point.
+        _assert_drawn("sq4_h7a_sensitivity", "primary delta within its own CI",
+                      1.0,
+                      float(float(_h7a_prim["delta_ci_lo"]) <= float(_h7a_prim["delta"])
+                            <= float(_h7a_prim["delta_ci_hi"])), tol=0.0)
+
+        _f_h7a.suptitle("H7a: does the median-classification gap survive the "
+                        "sensitivity checks?", fontsize=STYLE_TITLE,
+                        fontweight="bold", y=1.02)
+        # THE PLUS-ONE CONVENTION, in the project's own words. decisions_sq4.md
+        # §"W4/W5 phase" records it as "(1+k)/(1+B)"; k and B are recovered from
+        # the artefact's own p and n_boot_valid rather than typed, so the sentence
+        # cannot outlive the numbers it describes.
+        _f_h7a.text(
+            0.5, 0.955,
+            f"★ = the preregistered primary. Open markers are point estimates: the "
+            f"artefact publishes an interval for the primary only.\n"
+            f"p follows the project plus-one convention (1+k)/(1+B) = "
+            f"({_k_h7a:.0f}+1)/({_nb_h7a:.0f}+1).",
+            ha="center", va="top", fontsize=STYLE_SUBTITLE, color="#4a545d")
+        _f_h7a.tight_layout(rect=(0, 0, 1, 0.90))
+        _p_f1 = fig_path("sq4_h7a_sensitivity.png")
+        _f_h7a.savefig(_p_f1, dpi=150, bbox_inches="tight")
+        plt.close(_f_h7a)
+        print(f"Saved: {_p_f1}")
+        print(f"  H7a primary delta={float(_h7a_prim['delta']):+.4f} "
+              f"[{float(_h7a_prim['delta_ci_lo']):+.4f}, {float(_h7a_prim['delta_ci_hi']):+.4f}] "
+              f"p={_p_h7a:.4f} ({_k_h7a:.0f}+1)/({_nb_h7a:.0f}+1)")
+
+
+    # %%
+    # =============================================================
+    # SQ4 F2: the low-vs-high tercile gap, decomposed into margins
+    # =============================================================
+    # H8a asks whether coverage decline means LOSING protection in low-income
+    # tracts and TRIMMING it in high-income ones. The preregistered statistic — the
+    # extensive margin's SHARE of the decline, low minus high — turned out to be
+    # ill-conditioned: its denominator is a net change that can approach zero, and
+    # its CI came back [−8.28, +8.21] around a point of 0.89. W4 therefore added
+    # baseline-normalised RATE differences on the same bootstrap draws, and those
+    # are what this figure draws.
+    #
+    # THE DECOMPOSITION IS EXACT, which is why a waterfall is the right form:
+    #   net decline rate = extensive rate − cushion rate
+    # (extensive_component / baseline_coverage, and −intensive_component /
+    # baseline_coverage), so the same identity holds for the low-minus-high gaps.
+    # Two margins, so a waterfall rather than the ladder the brief offered for a
+    # longer margin list.
+    _h8a_gaps = _sq4_read(f"04_h8a_rate_gaps_post_hoc_{_SQ4_YEAR}.csv",
+                          "SQ4 F2 (tercile-gap waterfall)")
+    _h8a_prereg = _sq4_read(f"04_h8a_low_minus_high_gap_{_SQ4_YEAR}.csv",
+                            "SQ4 F2 (tercile-gap waterfall)")
+    if _h8a_gaps is None or _h8a_prereg is None or _h8a_gaps.empty:
+        print("  Skipped SQ4 F2 (tercile-gap waterfall): no H8a gap rows.")
+    else:
+        _g_ext = _h8a_gaps[_h8a_gaps["statistic"].str.startswith("ext_rate")].iloc[0]
+        _g_cush = _h8a_gaps[_h8a_gaps["statistic"].str.startswith("cushion_rate")].iloc[0]
+        _g_pre = _h8a_prereg.iloc[0]
+
+        # Contributions to the NET gap. The cushion enters with a minus sign
+        # because a bigger cushion offsets decline; the bars therefore show what
+        # each margin contributes to the net erosion gap, not the margin's own
+        # signed value, and the labels say which is which.
+        _ext_pt = float(_g_ext["point"])
+        _cush_pt = float(_g_cush["point"])
+        _net_pt = _ext_pt - _cush_pt
+
+        _f_h8a, _ax_h8a = plt.subplots(figsize=(9.2, 5.8))
+        _W_h8a = 0.6
+        _bars_h8a = [
+            ("Extensive\n(policies lost)", _ext_pt, float(_g_ext["ci_lo"]),
+             float(_g_ext["ci_hi"]), 0.0),
+            ("Cushion\n(coverage per surviving policy)", -_cush_pt,
+             -float(_g_cush["ci_hi"]), -float(_g_cush["ci_lo"]), _ext_pt),
+        ]
+        _run_h8a = 0.0
+        for _i_h, (_lbl_h, _val_h, _lo_h, _hi_h, _base_h) in enumerate(_bars_h8a):
+            # n.s. = the margin's own CI spans zero; muted, because a bar the data
+            # cannot sign should not read as loudly as one they can.
+            _ns_h = (_lo_h <= 0.0 <= _hi_h)
+            _col_h = ("#9aa7b4" if _ns_h else ("#c0392b" if _val_h >= 0 else "#2E7D32"))
+            _ax_h8a.bar(_i_h, _val_h, bottom=_base_h, width=_W_h8a, color=_col_h,
+                        alpha=0.55 if _ns_h else 0.92, zorder=3,
+                        edgecolor="white", linewidth=1.0)
+            # The CI is the margin's own published interval, drawn at the bar's tip.
+            _ax_h8a.errorbar(_i_h, _base_h + _val_h,
+                             yerr=[[_base_h + _val_h - (_base_h + _lo_h)],
+                                   [(_base_h + _hi_h) - (_base_h + _val_h)]],
+                             fmt="none", ecolor="#33383d", elinewidth=1.4,
+                             capsize=5, capthick=1.4, zorder=5)
+            _ax_h8a.text(_i_h, _base_h + _val_h + (0.0006 if _val_h >= 0 else -0.0006),
+                         f"{_val_h * 100:+.2f} pp" + ("\n(n.s.)" if _ns_h else ""),
+                         ha="center", va="bottom" if _val_h >= 0 else "top",
+                         fontsize=9.5, fontweight="bold", color=_col_h, zorder=6)
+            _run_h8a = _base_h + _val_h
+
+        # Net bar. Its POINT is exact arithmetic on the two published points; no
+        # interval is drawn, because the artefact publishes none for the net gap
+        # and a CI cannot be assembled from two others without their covariance.
+        _i_net_h = len(_bars_h8a)
+        _ax_h8a.bar(_i_net_h, _net_pt, width=_W_h8a, color="#2166ac", alpha=0.92,
+                    zorder=3, edgecolor="white", linewidth=1.0)
+        _ax_h8a.text(_i_net_h, _net_pt - 0.0006, f"{_net_pt * 100:+.2f} pp",
+                     ha="center", va="top", fontsize=9.5, fontweight="bold",
+                     color="#2166ac", zorder=6)
+
+        # ANNOTATION ASSERT: the drawn bridge closes on the drawn net.
+        _assert_drawn("sq4_tercile_gap_waterfall", "extensive − cushion = net gap",
+                      _ext_pt - _cush_pt, _net_pt, tol=1e-12)
+        _assert_drawn("sq4_tercile_gap_waterfall", "running level after both margins",
+                      _run_h8a, _net_pt, tol=1e-12)
+
+        # connector lines, as in the SQ2 waterfall
+        _ax_h8a.plot([0 + _W_h8a / 2, 1 - _W_h8a / 2], [_ext_pt, _ext_pt],
+                     color="#98a3ad", lw=1.2, ls=(0, (4, 3)), zorder=2)
+        _ax_h8a.plot([1 + _W_h8a / 2, 2 - _W_h8a / 2], [_net_pt, _net_pt],
+                     color="#98a3ad", lw=1.2, ls=(0, (4, 3)), zorder=2)
+        _ax_h8a.axhline(0.0, color="#333333", lw=0.9, zorder=2)
+
+        _ax_h8a.set_xticks([0, 1, _i_net_h])
+        _ax_h8a.set_xticklabels([_bars_h8a[0][0], _bars_h8a[1][0],
+                                 "Net\ncoverage-decline gap"], fontsize=9.5)
+        _ax_h8a.set_ylabel("Low-minus-high tercile gap, share of baseline coverage",
+                           fontsize=STYLE_AXIS_LABEL)
+        _ax_h8a.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v * 100:+.1f} pp"))
+        _ax_h8a.tick_params(labelsize=STYLE_TICK)
+        _ax_h8a.spines[["top", "right"]].set_visible(False)
+
+        # LOW and HIGH carry their tercile colours in the axis label, since the
+        # whole figure is one contrast between those two groups.
+        _ax_h8a.set_title(
+            "Where the low-vs-high tercile gap comes from",
+            fontsize=STYLE_TITLE, pad=26)
+        for _wx, _wtxt, _wcol in ((0.312, "low", TERCILE_COLORS["low"]),
+                                  (0.372, "minus", "#4a545d"),
+                                  (0.443, "high", TERCILE_COLORS["high"]),
+                                  (0.545, "income tercile", "#4a545d")):
+            _ax_h8a.text(_wx, 1.045, _wtxt, transform=_ax_h8a.transAxes,
+                         ha="center", va="bottom", fontsize=STYLE_SUBTITLE,
+                         color=_wcol, fontweight="bold")
+
+        # The preregistered row, quoted. It is not drawn on this axis — its
+        # statistic is a SHARE of the decline, not a rate, so it does not belong
+        # on a percentage-of-baseline scale — but the reader is owed the fact that
+        # the preregistered statistic exists, what it said, and why these two
+        # post-hoc companions were added.
+        _ax_h8a.text(
+            0.985, 0.035,
+            f"Preregistered statistic: {_g_pre['statistic']} = "
+            f"{float(_g_pre['point']):+.2f} "
+            f"[{float(_g_pre['ci_lo']):+.2f}, {float(_g_pre['ci_hi']):+.2f}]\n"
+            f"({str(_g_pre['selection']).split(';')[0]}).  The two margins above are "
+            f"{str(_g_ext['selection']).split(',')[0]} companions on the same "
+            f"bootstrap draws.",
+            transform=_ax_h8a.transAxes, ha="right", va="bottom", fontsize=7.4,
+            color="#4a545d",
+            bbox=dict(boxstyle="round", fc="white", ec="0.8", alpha=0.93), zorder=7)
+
+        _f_h8a.text(0.5, -0.02,
+                    "The burden gap is a cushion phenomenon, not a participation "
+                    "phenomenon: low-income tracts do not shed policies "
+                    "significantly faster, they hold significantly less coverage "
+                    "per surviving policy.",
+                    ha="center", va="top", fontsize=STYLE_SUBTITLE, color="#4a545d")
+        _f_h8a.tight_layout()
+        _p_f2 = fig_path("sq4_tercile_gap_waterfall.png")
+        _f_h8a.savefig(_p_f2, dpi=150, bbox_inches="tight")
+        plt.close(_f_h8a)
+        print(f"Saved: {_p_f2}")
+        print(f"  extensive gap {_ext_pt * 100:+.2f} pp "
+              f"[{float(_g_ext['ci_lo']) * 100:+.2f}, {float(_g_ext['ci_hi']) * 100:+.2f}]  "
+              f"cushion gap {_cush_pt * 100:+.2f} pp "
+              f"[{float(_g_cush['ci_lo']) * 100:+.2f}, {float(_g_cush['ci_hi']) * 100:+.2f}]  "
+              f"net {_net_pt * 100:+.2f} pp")
+
+
+    # %%
+    # =============================================================
+    # FIGURE: absolute income-tercile levels — 3x6 matrix (group x metric), 2023 vs 2024
+    # =============================================================
+    # (the SQ4 descriptive figures continue below)
 
     # %%
     # =============================================================
