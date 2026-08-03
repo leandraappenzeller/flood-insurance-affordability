@@ -12,10 +12,20 @@ INPUT:  data/processed/nfip_sfh_analysis.parquet  (03_nfip_filters_applied.py)
         data/raw/NRI_Table_CensusTracts.csv          (FEMA NRI flood EAL)
         data/raw/geojson-counties-fips.json          (county polygons, keyed by FIPS)
         data/raw/us-states.geojson                    (state outlines)
-        data/processed/fiar_response_gradient.csv    (09c_FIAR_response_link.py dose-response)
-        data/processed/threshold_h3_{summary.csv,panel_*.parquet,
-            lr_profile_*.parquet,hbs.csv}            (10_SQ2_threshold.py --mode final)
-        data/processed/threshold_h3_robustness.csv   (10b_SQ2_robustness.py)
+        output/tables/sq1/response/fiar_response_gradient.csv
+                                                     (09c_FIAR_response_link.py dose-response)
+        output/tables/sq2/threshold_h3_{summary,hbs}.csv
+                                                     (10_SQ2_threshold.py --mode final)
+        output/tables/sq2/threshold_h3_robustness.csv (10b_SQ2_robustness.py)
+        data/processed/threshold_h3_{panel_*,lr_profile_*}.parquet
+                                                     (10_SQ2_threshold.py --mode final;
+                                                      INTERMEDIATES, which is why these two
+                                                      alone stayed in data/processed)
+        The three threshold summary TABLES and the response gradient moved to
+        output/tables/ under the D-RULE (2026-08-02) and the code has read them there
+        since; this header still named data/processed/ until the 2026-08-03 legitimacy
+        audit. Documentation that contradicts the reads is exactly what the audit
+        exists to catch, so the paths above are now the paths the code opens.
 OUTPUT: output/figures/{group}/*.png  — grouped by thesis chapter; see "WHERE A
         FIGURE IS SAVED" below (plus .pdf twins for the fiar_response_* and
         the SQ3 FL/AZ/IL distribution figures)
@@ -380,6 +390,447 @@ FIGURE_GROUPS: dict[str, str] = {
     "equity_diagnostic_overview":                   "appendix/regression_diagnostics",
     "equity_scatter_poverty":                       "appendix/regression_diagnostics",
 }
+
+
+# =============================================================
+# FIGURE -> SOURCE REGISTRY  (the legitimacy audit, 2026-08-03)
+# =============================================================
+# WHAT EVERY FIGURE'S NUMBERS COME FROM. One entry per FIGURE_GROUPS stem, giving
+# the artefact(s) the figure block actually opens and the columns it reads out of
+# them. FIGURE_GROUPS says WHERE a figure lands; this says WHERE ITS NUMBERS CAME
+# FROM, and the two together are the whole provenance story for output/figures.
+#
+# WHY IT EXISTS. Before this registry, provenance lived in a small grey "Source:"
+# line drawn at the bottom of some images. That has three failure modes at once:
+# it is not machine-checkable, it is absent from most figures, and — being prose
+# typed beside the code rather than derived from it — it can name a file the
+# figure does not read. The audit that produced this table found exactly that
+# class of drift (see the STALE HEADER note in the module docstring, and the
+# hard-coded top-10 CDI table reported with it). Provenance lives here now; the
+# grey footers are removed from the images.
+#
+# THE RULE THIS TABLE ENFORCES, via tests/test_figure_sources.py:
+#   * every registered figure declares its sources — a figure with no entry is a
+#     figure nobody has said where its numbers come from;
+#   * every declared artefact exists where the entry says it does.
+# It does NOT verify that the listed columns are the ones read: that is a
+# statement about the code's meaning, not its text, and a test that pretended to
+# check it would only be checking that two lists were edited together.
+#
+# WHAT COUNTS AS THE SOURCE. A figure whose numbers are computed IN THIS FILE over
+# a loaded artefact lists that artefact — the computation is the figure's own, but
+# the numbers are the artefact's. A figure reading another figure's intermediate
+# would be a finding; there are none. Geometry (Census shapefiles, GeoJSON
+# boundaries) is listed too: it decides which polygon a value is painted onto,
+# which is as much a part of what the reader sees as the value itself.
+#
+# PATH TEMPLATES. `{year}` expands over YEARS, `{max_year}` over the headline year
+# alone, and the rest over the loop each figure runs. Paths are relative to the
+# repo root. Columns are the ones the block reads; "(all)" where a block reads a
+# whole small table row-wise.
+_SOURCE_TEMPLATE_VALUES: dict[str, tuple[str, ...]] = {
+    "year":          tuple(str(y) for y in YEARS),
+    "max_year":      (str(max(YEARS)),),
+    "outcome":       ("CER", "CDI", "DII"),
+    "state_slug":    ("florida", "arizona", "illinois"),
+    "equity_metric": ("total_coverage", "building_ded", "contents_ded",
+                      "combined_ded", "contents_takeup"),
+    "equity_year":   ("2024",),
+}
+
+# Shorthands for the artefacts many figures share.
+_S_FIAR_TRACT   = "data/processed/fiar_tract_B19013_{year}.parquet"
+_S_FIAR_TRACT_H = "data/processed/fiar_tract_B19013_{max_year}.parquet"
+_S_SQ1_PCT      = "output/tables/sq1/primary/06_fiar_percentiles_by_year.csv"
+_S_NFIP         = "data/processed/nfip_sfh_analysis.parquet"
+_S_NRI          = "data/raw/NRI_Table_CensusTracts.csv"
+_S_COUNTY_GJ    = "data/raw/geojson-counties-fips.json"
+_S_STATE_GJ     = "data/raw/us-states.geojson"
+_S_TRACT_SHP    = "data/raw/geo/us_tracts/cb_2020_us_tract_500k.shp"
+_S_IND_TRACT    = "data/processed/dyn_indicators_tract_national.csv"
+_S_UNMATCHED    = "data/processed/fiar_unmatched_tracts_B19013.csv"
+_S_EQ_DIAG      = "data/processed/equity_diagnostics_{equity_year}.parquet"
+
+FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
+    # ---------------- methods & data ----------------------------------------
+    "attrition_waterfall": (
+        ("output/tables/sq1/primary/01_sample_and_rr2_audit.csv",
+         ("year", "n_tracts_in_force_raw", "n_tracts")),
+        (_S_UNMATCHED, ("fips11", "year", "category", "n_policies")),
+    ),
+    # The sixteen B19001 bracket columns; they are named once, in B19001_BINS
+    # further down, and the figure reads exactly that key set.
+    "income_distribution_national": (
+        ("data/raw/acs_B19001_{year}.parquet", ("(B19001_BINS keys)",)),
+    ),
+
+    "acs_mismatch_by_state_2023": (
+        (_S_UNMATCHED, ("year", "propertyState", "category", "fips11")),),
+    "acs_mismatch_by_state_2024": (
+        (_S_UNMATCHED, ("year", "propertyState", "category", "fips11")),),
+    "unmatched_tracts_by_cause_and_state": (
+        (_S_UNMATCHED, ("propertyState", "category", "fips11", "state_fips")),),
+    "free_and_clear_share_by_state_B25091": (
+        ("data/raw/acs_B25091_{year}.parquet",
+         ("state_abbr", "owner_units_total", "without_mortgage")),),
+    "owner_occupied_share_by_state_B25003": (
+        ("data/raw/acs_B25003_{year}.parquet",
+         ("state_abbr", "tenure_total", "owner_occupied")),),
+    "poverty_share_by_state_B17001": (
+        ("data/raw/acs_B17001_{year}.parquet",
+         ("state_abbr", "poverty_total", "below_poverty")),),
+    "tract_corr_owner_occupied_vs_free_and_clear": (
+        ("data/raw/acs_B25003_{year}.parquet",
+         ("fips11", "tenure_total", "owner_occupied")),
+        ("data/raw/acs_B25091_{year}.parquet",
+         ("fips11", "owner_units_total", "without_mortgage")),
+    ),
+    "nfip_policies_per_tract_distribution": (
+        (_S_NFIP, ("censusTract", "policyEffectiveDate", "policyTerminationDate")),),
+
+    # ---------------- SQ1 ---------------------------------------------------
+    "fiar_benchmark_comparison": (
+        ("output/tables/sq1/primary/03_benchmark_comparison_{max_year}.csv",
+         ("benchmark_id", "estimate", "ci_low", "ci_high", "benchmark_value",
+          "difference_percentage_points", "relative_difference_percent",
+          "h1_verdict_this_benchmark")),),
+    "fiar_distribution_shift_2023_2024": (
+        (_S_FIAR_TRACT, ("FIAR_median", "n_policies")),
+        (_S_SQ1_PCT, ("year", "P50", "P90", "P95")),
+    ),
+    "h1_fiar_burden_lorenz": (
+        (_S_FIAR_TRACT_H, ("FIAR_median", "n_policies")),
+        (_S_SQ1_PCT, ("year", "P50", "P90", "P95")),
+    ),
+    "h1_fiar_distribution_vs_benchmarks": (
+        (_S_FIAR_TRACT_H, ("FIAR_median", "n_policies")),
+        (_S_SQ1_PCT, ("year", "P50", "P90", "P95")),
+    ),
+    "premium_vs_income_growth": (
+        (_S_FIAR_TRACT, ("n_policies", "median_premium", "median_hh_income")),
+        ("data/reference/cpi_u_reference.csv", ("year", "annual_average")),
+    ),
+    "tract_corr_income_vs_fiar_median": (
+        (_S_FIAR_TRACT, ("fips11", "median_hh_income", "FIAR_median")),),
+    "tract_corr_income_vs_fiar_median_by_contents": (
+        (_S_FIAR_TRACT,
+         ("fips11", "median_hh_income", "FIAR_median", "share_with_contents")),),
+    "fiar_response_CER_CBO": (
+        ("output/tables/sq1/response/fiar_response_gradient.csv",
+         ("fiar_definition", "outcome", "scope", "fiar_pw_median",
+          "y_pw_mean", "y_pw_ci_lo", "y_pw_ci_hi")),),
+    "fiar_response_CDI_CBO": (
+        ("output/tables/sq1/response/fiar_response_gradient.csv",
+         ("fiar_definition", "outcome", "scope", "fiar_pw_median",
+          "y_pw_mean", "y_pw_ci_lo", "y_pw_ci_hi")),),
+    "fiar_response_DII_CBO": (
+        ("output/tables/sq1/response/fiar_response_gradient.csv",
+         ("fiar_definition", "outcome", "scope", "fiar_pw_median",
+          "y_pw_mean", "y_pw_ci_lo", "y_pw_ci_hi")),),
+    "nfip_coverage_by_income_tercile": (
+        ("data/raw/acs_B19013_{max_year}.parquet", ("fips11", "median_hh_income")),
+        (_S_NFIP, ("censusTract",)),
+    ),
+    "nfip_coverage_by_income_tercile_2023": (
+        ("data/raw/acs_B19013_2023.parquet", ("fips11", "median_hh_income")),
+        (_S_NFIP, ("censusTract",)),
+    ),
+
+    # ---------------- appendix/sq1 ------------------------------------------
+    "fiar_upper_tail_concentration": (
+        ("output/tables/sq1/robustness/r05_upper_tail_concentration.csv",
+         ("kind", "ratio", "year", "estimate", "ci_low", "ci_high",
+          "p_value_holm")),),
+    "tract_corr_income_vs_fiar_choi": (
+        (_S_FIAR_TRACT, ("fips11", "median_hh_income", "FIAR_mean")),),
+    "tract_corr_income_vs_fiar_choi_by_contents": (
+        (_S_FIAR_TRACT,
+         ("fips11", "median_hh_income", "FIAR_mean", "share_with_contents")),),
+    "nfip_premium_map_us": (
+        (_S_NFIP, ("censusTract", "policyCost")),
+        ("data/raw/tab20_tract20_tract10_natl.txt",
+         ("GEOID_TRACT_10", "GEOID_TRACT_20")),
+        (_S_TRACT_SHP, ("GEOID",)),
+    ),
+    "nfip_premium_map_fl": (
+        (_S_NFIP, ("censusTract", "policyCost")),
+        ("data/raw/tab20_tract20_tract10_natl.txt",
+         ("GEOID_TRACT_10", "GEOID_TRACT_20")),
+        ("data/raw/geo/fl_tracts/cb_2020_12_tract_500k.shp", ("GEOID",)),
+    ),
+
+    # ---------------- SQ2 — indicators --------------------------------------
+    "sq2I_fig1_headline_indicators_forest": (
+        (_S_IND_TRACT, ("geo_key", "{indicator}_agg", "{indicator}_ci_lo",
+                        "{indicator}_ci_hi")),),
+    "sq2I_fig2_extensive_intensive_waterfall": (
+        ("data/processed/dyn_distribution_tract_national.csv",
+         ("indicator", "extensive_component", "intensive_component",
+          "total_coverage_change", "extensive_share", "intensive_share", "N")),),
+    "sq2I_fig3_indicator_ridgeline": (
+        (_S_IND_TRACT, ("CER", "CDI", "DII_building", "DII_contents",
+                        "DII_combined", "CTU")),),
+    "sq2I_fig4_cer_choropleth_county": (
+        (_S_IND_TRACT, ("geo_key", "P_y0", "P_y1")),
+        (_S_COUNTY_GJ, ("id", "geometry")),
+        (_S_STATE_GJ, ("name", "geometry")),
+    ),
+    "sq2I_fig4b_policy_net_change_tract_map": (
+        (_S_IND_TRACT, ("geo_key", "P_y0", "P_y1")),
+        (_S_TRACT_SHP, ("GEOID",)),
+        (_S_STATE_GJ, ("name", "geometry")),
+    ),
+    "sq2I_fig5_indicators_by_income_tercile": (
+        ("data/processed/dyn_income_group_national.csv",
+         ("indicator", "group", "income_lo", "income_hi", "pooled_aggregate",
+          "agg_ci_lo", "agg_ci_hi", "mwu_p_holm")),),
+    "sq2I_dyn_income_levels_by_tercile": (
+        ("data/processed/dyn_income_levels_national.csv",
+         ("group", "n_policies_y0", "n_policies_y1", "total_coverage_y0",
+          "total_coverage_y1", "building_ded_y0", "building_ded_y1",
+          "contents_ded_y0", "contents_ded_y1", "combined_ded_y0",
+          "combined_ded_y1", "share_contents_y0", "share_contents_y1")),),
+    "sq2I_fig6_spec_curve_CER": (
+        ("data/processed/dyn_robustness_grid_national.csv",
+         ("CER", "CER_ci_lo", "CER_ci_hi", "coverage_scope", "min_policies",
+          "panel_rule", "vintage", "weighting", "central_stat", "geo_level")),),
+    "sq2I_fig7_lowincome_cdi_top10_states_map": (
+        ("data/processed/dyn_lowinc_cdi_states_national.csv",
+         ("state", "state_fips", "CDI", "P_y0", "n_tracts")),
+        (_S_STATE_GJ, ("name", "geometry")),
+    ),
+    "sq2I_fig8_bldg_contents_concordance_matrix": (
+        ("data/processed/dyn_lowinc_cdi_summary_national.csv",
+         ("bc_n_tracts", "bc_bldg_{dir}", "bc_cont_{dir}",
+          "bc_bldg_{dir}_cont_{dir}")),),
+
+    # ---------------- SQ2 — threshold ---------------------------------------
+    "sq2t_fig1_hansen_lr_profile": (
+        ("data/processed/threshold_h3_lr_profile_{outcome}.parquet",
+         ("gamma", "lr_robust", "tau_hat", "lr_critical_value",
+          "tau_ci_low_lr_robust", "tau_ci_high_lr_robust",
+          "tau_ci_low_cluster", "tau_ci_high_cluster")),),
+    "sq2t_fig2_cer_regime_level_shift": (
+        ("output/tables/sq2/threshold_h3_summary.csv", ("(all)",)),
+        ("data/processed/threshold_h3_panel_CER.parquet",
+         ("fiar", "weight", "fitted", "outcome_value", "regime_below",
+          "alpha_below", "alpha_above", "beta_below", "beta_above", "tau_hat",
+          "tau_ci_low_cluster", "tau_ci_high_cluster")),
+    ),
+    "sq2t_fig3_h3_sign_specification_artifact": (
+        ("output/tables/sq2/threshold_h3_robustness.csv",
+         ("outcome", "variant", "beta_difference", "beta_difference_ci_low",
+          "beta_difference_ci_high", "estimation_ok",
+          "slope_change_supported")),),
+    "sq2t_fig4_margin_consistency_at_cer_break": (
+        ("output/tables/sq2/threshold_h3_summary.csv", ("(all)",)),
+        ("data/processed/threshold_h3_panel_{outcome}.parquet",
+         ("fiar", "weight", "fitted", "outcome_value", "regime_below")),
+    ),
+    "sq2t_fig5_household_burden_share_distribution": (
+        ("output/tables/sq2/threshold_h3_hbs.csv",
+         ("tau_hat", "income_tercile", "HBS", "HBS_low", "HBS_mid", "HBS_high",
+          "weight", "premium_column")),),
+
+    # ---------------- SQ3 ---------------------------------------------------
+    "sq3_fl_az_il_national_distribution": (
+        (_S_FIAR_TRACT, ("propertyState", "FIAR_median", "n_policies")),
+        (_S_SQ1_PCT, ("year", "P50", "P90")),
+        ("output/tables/sq3/fl_az_il/fiar_h4_fl_az_il_rank_test.csv",
+         ("year", "gap_FL_minus_AZ", "gap_FL_minus_IL", "ci_lo", "ci_hi",
+          "p_value")),
+    ),
+    "sq3_risk_vs_burden_normalisation": (
+        ("output/tables/sq3/fl_az_il/fiar_h4_state_rank_summary.csv",
+         ("year", "state_abbr", "median_rank", "FLOOD_EALT",
+          "FLOOD_EALT_per_tract")),
+        ("output/tables/sq3/fl_az_il/fiar_h4_state_rank_eal_corr.csv",
+         ("year", "eal_col", "spearman_rho", "p_value")),
+    ),
+    "sq3_nri_flood_risk_indicator_by_hazard_state_map": (
+        (_S_NRI, ("STATEFIPS", "CFLD_EALT", "IFLD_EALT")),
+        (_S_STATE_GJ, ("id", "geometry")),
+    ),
+    "sq3_nri_flood_risk_indicator_florida_county_map": (
+        (_S_NRI, ("TRACTFIPS", "STATEFIPS", "CFLD_EALT", "IFLD_EALT")),
+        (_S_COUNTY_GJ, ("id", "geometry")),
+        (_S_STATE_GJ, ("name", "geometry")),
+    ),
+    "sq3_nri_flood_risk_indicator_arizona_county_map": (
+        (_S_NRI, ("TRACTFIPS", "STATEFIPS", "CFLD_EALT", "IFLD_EALT")),
+        (_S_COUNTY_GJ, ("id", "geometry")),
+        (_S_STATE_GJ, ("name", "geometry")),
+    ),
+    "sq3_nri_flood_risk_indicator_illinois_county_map": (
+        (_S_NRI, ("TRACTFIPS", "STATEFIPS", "CFLD_EALT", "IFLD_EALT")),
+        (_S_COUNTY_GJ, ("id", "geometry")),
+        (_S_STATE_GJ, ("name", "geometry")),
+    ),
+    "nfip_premium_map_us_min10": (
+        (_S_NFIP, ("censusTract", "policyCost")),
+        ("data/raw/tab20_tract20_tract10_natl.txt",
+         ("GEOID_TRACT_10", "GEOID_TRACT_20")),
+        (_S_TRACT_SHP, ("GEOID",)),
+    ),
+    "nfip_premium_map_fl_min10": (
+        (_S_NFIP, ("censusTract", "policyCost")),
+        ("data/raw/tab20_tract20_tract10_natl.txt",
+         ("GEOID_TRACT_10", "GEOID_TRACT_20")),
+        ("data/raw/geo/fl_tracts/cb_2020_12_tract_500k.shp", ("GEOID",)),
+    ),
+    "nfip_premium_map_us_min10_case_states": (
+        (_S_NFIP, ("censusTract", "policyCost")),
+        ("data/raw/tab20_tract20_tract10_natl.txt",
+         ("GEOID_TRACT_10", "GEOID_TRACT_20")),
+        (_S_TRACT_SHP, ("GEOID",)),
+        ("data/raw/geo/us_states/cb_2020_us_state_500k.shp", ("GEOID",)),
+    ),
+
+    # ---------------- appendix/sq3 ------------------------------------------
+    "sq3_nri_flood_eal_county_map": (
+        (_S_NRI, ("TRACTFIPS", "CFLD_EALT", "IFLD_EALT")),
+        (_S_COUNTY_GJ, ("id", "geometry")),
+        (_S_STATE_GJ, ("name", "geometry")),
+    ),
+    "sq3_nri_flood_risk_indicator_state_map": (
+        (_S_NRI, ("STATEFIPS", "CFLD_EALT", "IFLD_EALT")),
+        (_S_STATE_GJ, ("id", "geometry")),
+    ),
+
+    # ---------------- SQ4 ---------------------------------------------------
+    "hbs_equity_decomposition": (
+        ("output/tables/sq2/threshold_h3_hbs.csv",
+         ("fiar_definition", "HBS_low", "HBS_mid", "HBS_high")),),
+    "dyn_indicators_by_income_group": (
+        ("data/processed/dyn_income_group_national.csv",
+         ("indicator", "group", "income_lo", "pooled_aggregate", "agg_ci_lo",
+          "agg_ci_hi", "mwu_p_holm")),),
+    "dyn_income_levels_matrix": (
+        ("data/processed/dyn_income_levels_national.csv",
+         ("group", "n_policies_y0", "n_policies_y1", "total_coverage_y0",
+          "total_coverage_y1", "building_ded_y0", "building_ded_y1",
+          "contents_ded_y0", "contents_ded_y1", "combined_ded_y0",
+          "combined_ded_y1", "share_contents_y0", "share_contents_y1")),),
+    "equity_coef_forest": (
+        ("output/tables/equity_individual_{equity_year}.csv",
+         ("metric", "transform", "n")),
+        ("output/tables/equity_combined_{equity_year}.csv",
+         ("model", "metric", "poverty_slope_sd", "se", "stars")),
+        ("output/tables/equity_diagnostic_tests_{equity_year}.csv",
+         ("metric", "poverty_coef", "se_cluster_county")),
+    ),
+    "poverty_share_county_map": (
+        ("data/processed/acs_analysis_{max_year}.parquet",
+         ("fips11", "below_poverty", "poverty_total")),
+        (_S_COUNTY_GJ, ("id", "geometry")),
+        (_S_STATE_GJ, ("name", "geometry")),
+    ),
+    "poverty_share_tract_map": (
+        ("data/processed/acs_analysis_{max_year}.parquet",
+         ("fips11", "below_poverty", "poverty_total")),
+        (_S_TRACT_SHP, ("GEOID",)),
+        (_S_STATE_GJ, ("name", "geometry")),
+    ),
+    "poverty_vs_nri_flood_risk": (
+        ("data/processed/acs_analysis_{max_year}.parquet",
+         ("fips11", "below_poverty", "poverty_total")),
+        (_S_NRI, ("TRACTFIPS", "CFLD_EALT", "IFLD_EALT")),
+    ),
+    "tract_corr_poverty_vs_flood_risk_by_hazard": (
+        ("data/raw/acs_B17001_{max_year}.parquet",
+         ("fips11", "poverty_total", "below_poverty")),
+        (_S_NRI, ("TRACTFIPS", "STATEABBRV", "CFLD_EALS", "IFLD_EALS")),
+    ),
+
+    # ---------------- appendix/regression_diagnostics -----------------------
+    "equity_additional_total_coverage": (
+        (_S_EQ_DIAG, ("metric", "poverty_pct", "partial_resid", "poverty_beta",
+                      "fitted", "resid", "std_resid")),),
+    "equity_additional_building_ded": (
+        (_S_EQ_DIAG, ("metric", "poverty_pct", "partial_resid", "poverty_beta",
+                      "fitted", "resid", "std_resid")),),
+    "equity_additional_contents_ded": (
+        (_S_EQ_DIAG, ("metric", "poverty_pct", "partial_resid", "poverty_beta",
+                      "fitted", "resid", "std_resid")),),
+    "equity_additional_combined_ded": (
+        (_S_EQ_DIAG, ("metric", "poverty_pct", "partial_resid", "poverty_beta",
+                      "fitted", "resid", "std_resid")),),
+    "equity_additional_contents_takeup": (
+        (_S_EQ_DIAG, ("metric", "poverty_pct", "partial_resid", "poverty_beta",
+                      "fitted", "resid", "std_resid")),),
+    "equity_combined_ta": (
+        ("data/processed/equity_combined_diagnostics_{equity_year}.parquet",
+         ("fitted", "resid")),),
+    "equity_qq_grid": (
+        (_S_EQ_DIAG, ("metric", "std_resid")),),
+    "equity_diagnostic_overview": (
+        ("output/tables/equity_diagnostic_tests_{equity_year}.csv",
+         ("metric", "t_hc1", "t_cluster", "moran_I", "moran_z")),
+        ("output/tables/equity_vif_{equity_year}.csv", ("predictor", "vif")),
+    ),
+    "equity_scatter_poverty": (
+        (_S_EQ_DIAG, ("metric", "poverty_pct", "y_raw", "y_outcome",
+                      "transform")),),
+}
+
+
+def figure_source_paths(stem: str) -> list[str]:
+    """Every concrete repo-relative artefact path declared for figure *stem*.
+
+    Expands the `{...}` holes in FIGURE_SOURCES' path templates over
+    _SOURCE_TEMPLATE_VALUES, so a per-year or per-outcome figure declares each of
+    the files it actually opens rather than one pattern standing in for several.
+    Raises KeyError for an unregistered stem, for the same reason fig_path() does:
+    a figure whose sources nobody declared is the state this table replaced.
+    """
+    try:
+        entries = FIGURE_SOURCES[stem]
+    except KeyError:
+        raise KeyError(
+            f"{stem!r} has no FIGURE_SOURCES entry, so nothing in this repo "
+            f"records where its numbers come from. Add one beside its "
+            f"FIGURE_GROUPS line."
+        ) from None
+
+    paths: list[str] = []
+    for template, _cols in entries:
+        expanded = [template]
+        for hole, values in _SOURCE_TEMPLATE_VALUES.items():
+            token = "{" + hole + "}"
+            if any(token in p for p in expanded):
+                expanded = [p.replace(token, v) for p in expanded for v in values]
+        for p in expanded:
+            if p not in paths:
+                paths.append(p)
+    return paths
+
+
+def _assert_drawn(figure: str, label: str, drawn: float, artefact: float,
+                  tol: float = 1e-9) -> None:
+    """Fail rather than draw a headline number the artefact does not carry.
+
+    A figure that prints a value INTO the image is making a claim in a place no
+    test reads. Everything else in this file can be checked against its source
+    after the fact; a number rendered into a PNG cannot. So the check happens at
+    draw time: *drawn* is what is about to be written on the image and *artefact*
+    is the value read from the source file, and the figure does not get saved if
+    they disagree.
+
+    *tol* is absolute, and callers pass a tolerance matching the number of
+    decimals the label shows — a label reading "6.0 bn" must agree with the
+    artefact to the tenth of a billion it displays, not to floating-point
+    exactness it never claimed.
+    """
+    if not (np.isfinite(drawn) and np.isfinite(artefact)):
+        raise AssertionError(
+            f"{figure}: {label} is not finite (drawn={drawn!r}, "
+            f"artefact={artefact!r}), so the figure would print a non-number.")
+    if abs(float(drawn) - float(artefact)) > tol:
+        raise AssertionError(
+            f"{figure}: the image would show {label} = {drawn!r}, but its "
+            f"artefact says {artefact!r} (tolerance {tol!r}). The figure and its "
+            f"source have diverged; fix the source of the drawn value rather "
+            f"than the tolerance.")
 
 
 def fig_path(filename: str) -> str:
@@ -1006,6 +1457,21 @@ def main() -> None:
     _steps.append(("+ Crosswalk\nrescue",                     dict(_run), "add"))
     _steps.append(("Final analysis\nsample",                  {y: _att[y]["n_final"] for y in YEARS}, "end"))
 
+    # ANNOTATION ASSERT (legitimacy audit, 2026-08-03). Every bar in this
+    # waterfall is labelled with its count, and the whole point of a waterfall is
+    # that the steps reconcile: raw − (all removals) + (rescue) must land exactly
+    # on the final sample the audit table reports. _n_post_c is derived by working
+    # backwards from that same final count, so an arithmetic slip would make the
+    # chain close on itself while the drawn end bar disagreed with the artefact.
+    # Integer counts, so the tolerance is exact.
+    for _yr_chk in YEARS:
+        _a_chk = _att[_yr_chk]
+        _walk = (_a_chk["n_raw"] - _a_chk["n_c_rem"] - _a_chk["n_terr"]
+                 - _a_chk["n_ct"] - _a_chk["n_supp"] - _a_chk["n_vint"]
+                 + _a_chk["n_resc"])
+        _assert_drawn("attrition_waterfall", f"{_yr_chk} final sample after the "
+                      f"drawn steps", _walk, _a_chk["n_final"], tol=0.0)
+
     # "before" for each step = "after" of the previous step
     _bef = [dict(_steps[max(0, i - 1)][1]) for i in range(len(_steps))]
     _bef[0] = dict(_steps[0][1])  # start: before == after (drawn as full bar)
@@ -1452,6 +1918,10 @@ def main() -> None:
     # FEMA NRI vintage shown in subtitle for reference; NRI data not used here.
     # Update _NRI_VINTAGE below if a newer NRI release is downloaded.
 
+    # DECLARED SOURCE (legitimacy audit, 2026-08-03). A dataset VINTAGE, not a
+    # result: the release label of the FEMA National Risk Index extract held at
+    # data/raw/NRI_Table_CensusTracts.csv. It is printed in the subtitle for
+    # reference and no number in this figure is computed from NRI at all.
     _NRI_VINTAGE = "November 2024"  # FEMA NRI release used in this analysis
 
     _CONTENTS_PALETTE = {
@@ -1725,10 +2195,27 @@ def main() -> None:
     # Exact percentile values from the canonical SQ1 primary table (09_SQ1_national.py)
     _pct_h1_csv = pd.read_csv(_require_sq1_primary(_SQ1_PCT_CSV))
     _pct_h1_row = _pct_h1_csv[_pct_h1_csv["year"] == _yr_h1].iloc[0]
-    _p50_h1 = float(_pct_h1_row["P50"]) * 100   # e.g. 0.9157%
-    _p90_h1 = float(_pct_h1_row["P90"]) * 100   # 1.8401%
-    _p95_h1 = float(_pct_h1_row["P95"]) * 100   # 2.3801%
-    _CBO_H1  = 0.80   # pre-reform benchmark, %
+    _p50_h1 = float(_pct_h1_row["P50"]) * 100
+    _p90_h1 = float(_pct_h1_row["P90"]) * 100
+    _p95_h1 = float(_pct_h1_row["P95"]) * 100
+    # DECLARED SOURCE (legitimacy audit, 2026-08-03). The one result literal in
+    # this figure. It is the published pre-reform benchmark, not a project
+    # quantity, so it cannot come from an artefact of this pipeline:
+    #   CBO (2017), "The National Flood Insurance Program: Financial Soundness
+    #   and Affordability", p. 18 — the median of the tract-level ratios, for
+    #   policies in effect on 2016-08-31. 0.8% of household income.
+    # The same value is held once, canonically, as sq1_core.CBO_BENCHMARK
+    # (= 0.008) and is written into 03_benchmark_comparison_{year}.csv's
+    # benchmark_value column by 09_SQ1_national. It is repeated here rather than
+    # imported because this file deliberately depends on no analysis stage (see
+    # the core_io note in SETUP); the assert below is what keeps the repetition
+    # honest — it fails the run if the two ever disagree.
+    _CBO_H1 = 0.80   # % of household income
+    _assert_drawn("h1_fiar_distribution_vs_benchmarks", "CBO 2017 benchmark (%)",
+                  _CBO_H1, 100 * float(pd.read_csv(_require_sq1_primary(_SQ1_BENCH_CSV))
+                                       .set_index("benchmark_id")
+                                       .loc["CBO", "benchmark_value"]),
+                  tol=0.005)
     _n_tracts_h1   = int(_mask_h1.sum())
     _n_policies_h1 = int(_df_h1.loc[_mask_h1, "n_policies"].sum())
 
@@ -1863,6 +2350,17 @@ def main() -> None:
         _lo = 100 * float(_r["ci_low"])
         _hi = 100 * float(_r["ci_high"])
         _bm = 100 * float(_r["benchmark_value"])
+        # ANNOTATION ASSERT (legitimacy audit, 2026-08-03). Three numbers are
+        # printed onto this image: the estimate, the benchmark, and the gap
+        # between them. The gap is the one that carries the H1 reading, and it is
+        # the one that could silently disagree with the table — it is annotated
+        # from the table's OWN difference column while the marker positions come
+        # from estimate and benchmark_value, so a table whose difference column
+        # did not match its own estimate would draw an arrow-and-label pair that
+        # contradicted itself. Checked at 0.005 pp, half the last displayed digit.
+        _assert_drawn("fiar_benchmark_comparison", "difference (pp)",
+                      _e - _bm, float(_r["difference_percentage_points"]),
+                      tol=0.005)
         ax_bc.plot([_lo, _hi], [_y, _y], color=_bc_est_col, lw=2.6, solid_capstyle="butt", zorder=3)
         ax_bc.plot([_e], [_y], marker="o", ms=8, color=_bc_est_col, zorder=4)
         ax_bc.plot([_bm], [_y], marker="D", ms=8, color=_bc_bench_col, zorder=4)
@@ -2496,6 +2994,17 @@ def main() -> None:
     _int_sh = float(_dec["intensive_share"])
     _n_dec  = int(_dec["N"])
 
+    # ANNOTATION ASSERT (legitimacy audit, 2026-08-03). This figure prints three
+    # dollar totals onto the image and a bridge between them, and the bridge only
+    # means anything if extensive + intensive = total in the artefact itself. The
+    # bars are drawn from a running sum, so they would form a tidy bridge even for
+    # components that do not decompose the total — the picture cannot fail here,
+    # only the numbers can, which is why the numbers are what is checked. Rounded
+    # to the tenth of a billion the labels actually show.
+    _assert_drawn("sq2I_fig2_extensive_intensive_waterfall",
+                  "extensive + intensive (bn)", round(_ext, 1) + round(_int, 1),
+                  round(_tot, 1), tol=0.05)
+
     _C_LOSS   = "#c0392b"  # component adds to the decline
     _C_OFFSET = "#27ae60"  # component offsets the decline (negative)
     _C_NET    = "#2166ac"  # net total
@@ -2936,6 +3445,13 @@ def main() -> None:
 
     _IND5 = [("CER", "CER"), ("CDI", "CDI"), ("DII_building", "DII (bldg)"),
              ("DII_contents", "DII (cont)"), ("DII_combined", "DII (comb)"), ("CTU", "CTU")]
+    # AUDIT FINDING, 2026-08-03 (legitimacy audit, Task 0.2) — RESULT LITERALS in
+    # the legend. The $75k and $106k band edges are the canonical income-tercile
+    # CUT POINTS, which the artefact carries per group in its income_lo/income_hi
+    # columns (dyn_indicators_by_income_group already reads them from there).
+    # Typed here, they would keep reading "$75-106k" after a tercile recut.
+    # Reported here, fixed in the sq2 content pass (step 2.4), where this figure's
+    # tercile labels and colours are rewritten.
     _GROUPS5 = [("low",    "Low income  (≤ $75k)", "#08519c"),
                 ("medium", "Medium  ($75–106k)",   "#6baed6"),
                 ("high",   "High  (> $106k)",      "#bdd7e7")]
@@ -3183,7 +3699,14 @@ def main() -> None:
                   fontsize=8.5, ha="left", va="bottom", color="#222222",
                   arrowprops=dict(arrowstyle="-", color="#555555", lw=0.8))
     if _nart6:
-        axU6.annotate(f"{_nart6} specs off-scale ↓\n(tract, equal-weighted mean; CER ≈ −1200%)",
+        # RESULT LITERAL REMOVED (legitimacy audit, 2026-08-03). This annotation
+        # used to state "CER ≈ −1200%" as a typed constant. It is a result — the
+        # depth of the off-scale tail — and a typed result is a result that stops
+        # tracking its own grid. Read from the clamped estimates instead, so the
+        # label can only ever say what the grid says.
+        _worst6 = float(_est6[_clamp6].min()) * 100.0
+        axU6.annotate(f"{_nart6} specs off-scale ↓\n"
+                      f"(tract, equal-weighted mean; CER down to {_worst6:,.0f}%)",
                       xy=(_x6[_clamp6][_nart6 // 2], _floor6), xytext=(_n6 * 0.62, _floor6 + 0.006),
                       fontsize=7.5, ha="left", va="bottom", color="#7a2f2f")
 
@@ -3286,6 +3809,20 @@ def main() -> None:
                 return [poly[0] for poly in _cs]
             return []
 
+        # AUDIT FINDING, 2026-08-03 (legitimacy audit, Task 0.2) — STALE RESULT
+        # LITERALS. The ten rows below are typed results, and they no longer match
+        # the artefact the ranking is written to: data/processed/
+        # dyn_lowinc_cdi_states_national.csv now ranks NM/VT/OH/WI/MI/IN/NE/AK/KY/ME
+        # with NM at -0.1009, while this table says NM/ND/OH/WI/MI/NE/IN/VT/KS/MO
+        # with NM at -0.0646. Three of the ten STATES differ and every value does,
+        # so this map has been painting a superseded ranking. The header's claim
+        # that hard-coding makes the figure "reproducible without re-running the
+        # ranking" is exactly backwards: it made the figure unable to notice that
+        # the ranking had moved.
+        # Reported here, fixed in the sq2 content pass (step 2.4), which is where
+        # this figure's title — currently quoting the stale -0.065 as its range —
+        # is rewritten anyway.
+        #
         # (state code, full name, pooled low-income CDI, P_y0, n_tracts) — top 10,
         # most negative CDI = fastest low-income coverage GROWTH, pooled.
         _TOP10_CDI = [
@@ -3423,6 +3960,24 @@ def main() -> None:
         _concord_sh = _concord / _n_cm
         _bg_ct = int(_M[0, 2])                         # building grew, contents thinned
         _bt_cg = int(_M[2, 0])                         # building thinned, contents grew
+
+        # ANNOTATION ASSERT (legitimacy audit, 2026-08-03). The asymmetry sentence
+        # printed under this figure quotes two of the nine cells by name. They are
+        # read out of _M by position, and _M is built by position from the CSV's
+        # bc_bldg_<dir>_cont_<dir> columns — so a transposed matrix would swap the
+        # two counts and the sentence would state the asymmetry backwards while
+        # every cell label still read correctly. Checked against the artefact's own
+        # columns by NAME, which is the one thing position cannot get wrong.
+        _assert_drawn("sq2I_fig8_bldg_contents_concordance_matrix",
+                      "building grew x contents thinned",
+                      _bg_ct, float(_cm["bc_bldg_grew_cont_thinned"]), tol=0.0)
+        _assert_drawn("sq2I_fig8_bldg_contents_concordance_matrix",
+                      "building thinned x contents grew",
+                      _bt_cg, float(_cm["bc_bldg_thinned_cont_grew"]), tol=0.0)
+        # ... and that the nine cells are the whole table, not a subset of it.
+        _assert_drawn("sq2I_fig8_bldg_contents_concordance_matrix",
+                      "sum of the nine cells", float(_M.sum()), float(_n_cm),
+                      tol=0.0)
 
         _C_DIAG = "#333333"    # diagonal (concordant) cell outline
         _C_BAR  = "#8a97a3"    # marginal bars
