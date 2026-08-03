@@ -27,8 +27,11 @@ INPUT:  data/processed/nfip_sfh_analysis.parquet  (03_nfip_filters_applied.py)
         audit. Documentation that contradicts the reads is exactly what the audit
         exists to catch, so the paths above are now the paths the code opens.
 OUTPUT: output/figures/{group}/*.png  — grouped by thesis chapter; see "WHERE A
-        FIGURE IS SAVED" below (plus .pdf twins for the fiar_response_* and
-        the SQ3 FL/AZ/IL distribution figures)
+        FIGURE IS SAVED" below. PNG ONLY, on the author's decision of 2026-08-03.
+        Four figures used to be written twice, .png and .pdf —
+        fiar_response_{CER,CDI,DII}_CBO and sq3_fl_az_il_national_distribution.
+        Nothing consumed the vector copies, and they were the sole reason the
+        figure count and the file count differed.
 
 Figures:
   income_distribution_by_state_B19013 — B19013 median household income
@@ -181,9 +184,8 @@ Output is grouped by THESIS CHAPTER, not written flat:
                    appendix/sq1/                    5
                    appendix/sq3/                    2
                    appendix/regression_diagnostics/ 9
-                                                   -- 70 names, 74 files
-    (fiar_response_{CER,CDI,DII}_CBO and sq3_fl_az_il_national_distribution
-     each carry a .pdf twin beside the .png — one registry entry, two files.)
+                                                   -- 70 names, 70 files
+    (One name, one file, since the .pdf twins were dropped on 2026-08-03.)
 
 FIGURE_GROUPS, at the top of this file, is THE single place deciding which
 folder a figure lands in. MOVING A FIGURE BETWEEN CHAPTERS IS A ONE-LINE EDIT
@@ -285,14 +287,109 @@ FIG_DIR  = os.path.join(BASE_DIR, OUTPUT_FIGURES_DIR)
 
 
 # =============================================================
+# GLOBAL STYLE LAYER  (2026-08-03)
+# =============================================================
+# THE suite reads as one set of figures or it does not. Before this block, every
+# figure carried its own font sizes and its own year colours, chosen one at a
+# time: seventeen different title sizes between 9.0 and 15.0, 2023 drawn
+# steelblue here and #2166ac there, 2024 darkorange in one figure and #c0392b in
+# the next. A reader flipping between two chapters had to work out, each time,
+# whether a colour meant anything. These constants are the answer to that; they
+# are the only place a shared size or a shared colour is decided.
+#
+# TYPE SIZES. ONE headline size for every figure in the thesis (the author's
+# rule), and a smaller set beneath it for the parts that are not the headline.
+# The distinction that matters is between a FIGURE's headline and a PANEL's own
+# label: on a single-axes figure the headline is ax.set_title, on a multi-panel
+# figure it is fig.suptitle and ax.set_title is a panel label. Both spellings are
+# in this file, so both constants exist and the save sites pick by role, not by
+# which method they happen to call.
+STYLE_TITLE: float = 13.0        # THE figure headline — one size, every figure
+STYLE_PANEL: float = 10.0        # a panel's own title inside a multi-panel figure
+STYLE_SUBTITLE: float = 9.0      # the grey second line under a headline
+STYLE_AXIS_LABEL: float = 10.0
+STYLE_TICK: float = 9.0
+STYLE_LEGEND: float = 9.0
+STYLE_ANNOT: float = 8.0         # in-plot callouts, value labels, cell text
+
+# YEARS. ONE colour per analysis year, used by every figure that shows both: the
+# bar pairs, the ECDF overlays, the waterfall's twin bars, the response
+# gradients, the tercile level panels. Okabe-Ito blue and orange — a
+# colour-vision-deficiency-safe pair (the Okabe-Ito set is built to stay
+# distinguishable under protanopia, deuteranopia and tritanopia), and one that
+# also separates in greyscale: relative luminance 94 vs 163 out of 255, so the
+# two survive a black-and-white print of the thesis, which a red/green pair would
+# not. Keyed by YEAR so a figure cannot accidentally map the wrong year to the
+# wrong colour by position.
+YEAR_COLORS: dict[int, str] = {
+    2023: "#0072B2",   # Okabe-Ito blue
+    2024: "#E69F00",   # Okabe-Ito orange
+}
+
+# INCOME TERCILES. Red -> amber -> green, low to high, on the author's rule. This
+# is a deliberate exception to the colour-vision guidance above: red and green
+# are the classic confusable pair, and the reason to accept it here is that the
+# tercile is ALWAYS also written out in words — in the tick labels, the legend,
+# or the coloured title word — so hue is never the only channel carrying the
+# grouping. It is a redundant encoding, not the encoding.
+TERCILE_COLORS: dict[str, str] = {
+    "low":    "#C62828",   # deep red
+    "medium": "#EF9A4D",   # amber
+    "high":   "#2E7D32",   # deep green
+}
+
+
+def _apply_style() -> None:
+    """Set the rcParams defaults every figure below inherits.
+
+    Called from main(), not at import: rcParams is process-global state, and a
+    module that rewrites matplotlib's defaults merely by being imported would
+    change the appearance of figures drawn by whatever imported it. Everything
+    this file draws runs inside main(), so main() is where the defaults belong.
+
+    These are DEFAULTS. A save site that passes its own fontsize still wins, and
+    a few deliberately do — see STYLE_ANNOT's users. What the defaults remove is
+    the long tail of sizes nobody chose, which was most of them.
+    """
+    plt.rcParams.update({
+        "figure.titlesize":      STYLE_TITLE,
+        "axes.titlesize":        STYLE_TITLE,
+        "axes.labelsize":        STYLE_AXIS_LABEL,
+        "xtick.labelsize":       STYLE_TICK,
+        "ytick.labelsize":       STYLE_TICK,
+        "legend.fontsize":       STYLE_LEGEND,
+        "legend.title_fontsize": STYLE_LEGEND,
+    })
+
+
+def year_color(year: int) -> str:
+    """YEAR_COLORS[year], failing loudly on a year nobody has assigned a colour.
+
+    Returning a fallback would let a third analysis year appear in some figures
+    as a colour that means nothing and in others as a colour that already means
+    2023.
+    """
+    try:
+        return YEAR_COLORS[int(year)]
+    except KeyError:
+        raise KeyError(
+            f"No colour is assigned to analysis year {year}. Add it to "
+            f"YEAR_COLORS at the top of 13_figures.py; every figure comparing "
+            f"years reads that one mapping."
+        ) from None
+
+
+# =============================================================
 # FIGURE -> GROUP REGISTRY
 # =============================================================
 # THE single place deciding where a figure lives. Moving a figure between
 # chapters = editing one line here. Nothing else in this file knows about
 # folders: every save site goes through fig_path().
 #
-# Keys are filename STEMS (no extension), so a figure saved as both .png and
-# .pdf routes to one folder from one entry.
+# Keys are filename STEMS (no extension). Every figure is a single .png as of
+# 2026-08-03, but the keying stays on the stem: it is what makes the registry
+# independent of the file format a save site chooses, and it is what let the
+# four .pdf twins be dropped without touching a single registry line.
 FIGURE_GROUPS_ALLOWED: tuple[str, ...] = (
     "methods_data", "sq1", "sq2", "sq3", "sq4",
     "appendix/methods_data", "appendix/sq1", "appendix/sq3",
@@ -994,6 +1091,7 @@ def main() -> None:
     this function body's AST against the former module tail's, node for node.
     """
     print("Script started.")
+    _apply_style()
 
 
     # %%
@@ -1022,7 +1120,7 @@ def main() -> None:
         offset = (i - (len(YEARS) - 1) / 2) * bar_width
         ax.bar(
             [xi + offset for xi in x], bin_totals.to_numpy(dtype=float),
-            width=bar_width, label=str(year),
+            width=bar_width, label=str(year), color=year_color(year),
         )
 
     ax.set_xticks(list(x))
@@ -1067,7 +1165,7 @@ def main() -> None:
         offset = (i - (len(YEARS) - 1) / 2) * bar_height
         ax.barh(
             [yi + offset for yi in y], ratio_df[year].to_numpy(dtype=float),
-            height=bar_height, label=str(year),
+            height=bar_height, label=str(year), color=year_color(year),
         )
 
     ax.set_yticks(list(y))
@@ -1113,7 +1211,7 @@ def main() -> None:
         offset = (i - (len(YEARS) - 1) / 2) * bar_height
         ax.barh(
             [yi + offset for yi in y], ratio_df[year].to_numpy(dtype=float),
-            height=bar_height, label=str(year),
+            height=bar_height, label=str(year), color=year_color(year),
         )
 
     ax.set_yticks(list(y))
@@ -1159,7 +1257,7 @@ def main() -> None:
         offset = (i - (len(YEARS) - 1) / 2) * bar_height
         ax.barh(
             [yi + offset for yi in y], ratio_df[year].to_numpy(dtype=float),
-            height=bar_height, label=str(year),
+            height=bar_height, label=str(year), color=year_color(year),
         )
 
     ax.set_yticks(list(y))
@@ -1265,9 +1363,8 @@ def main() -> None:
     if len(YEARS) == 1:
         axes = [axes]
 
-    _BAR_COLORS = ["steelblue", "darkorange"]
-
-    for ax, year, bcolor in zip(axes, YEARS, _BAR_COLORS):
+    for ax, year in zip(axes, YEARS):
+        bcolor = year_color(year)
         n = _counts_by_year[year]
 
         bar_counts  = [int((n == v).sum()) for v in range(1, _INDIVIDUAL_MAX + 1)]
@@ -1481,7 +1578,7 @@ def main() -> None:
     _BH    = 0.34
     _C_REM = "#c0392b"
     _C_ADD = "#27ae60"
-    _C_YR  = {YEARS[0]: "#2166ac", YEARS[1]: "#d6604d"}
+    _C_YR  = {_y: year_color(_y) for _y in YEARS}
 
     fig_wf = plt.figure(figsize=(13, 8))
     # Main axis occupies left ~72 %; inset floats in the lower-right quadrant
@@ -1563,7 +1660,7 @@ def main() -> None:
     ax_wf.set_title(
         "Sample attrition: in-force universe → analysis sample\n"
     f"(NFIP SFH policies; ACS 5-yr 2020-boundary tracts; min. {MIN_POLICIES_PER_TRACT} policies; crosswalk rescue applied)",
-        fontsize=9.5, loc="left", pad=8,
+        fontsize=STYLE_TITLE, loc="left", pad=8,
     )
     ax_wf.spines[["top", "right"]].set_visible(False)
     ax_wf.tick_params(axis="y", length=0)
@@ -1724,7 +1821,7 @@ def main() -> None:
     ax_uc_abs.set_xlabel(
         "Census tracts removed at Step D (2023 + 2024 combined)", fontsize=9
     )
-    ax_uc_abs.set_title("Absolute tract count by cause", fontsize=9, pad=4)
+    ax_uc_abs.set_title("Absolute tract count by cause", fontsize=STYLE_PANEL, pad=4)
     ax_uc_abs.set_yticks(range(_NS_UC))
     ax_uc_abs.set_yticklabels(_states, fontsize=7.5)
 
@@ -1738,7 +1835,7 @@ def main() -> None:
     # Right panel formatting
     ax_uc_pct.set_xlim(0, 115)
     ax_uc_pct.set_xlabel("Share of state's Step D removals (%)", fontsize=9)
-    ax_uc_pct.set_title("Composition within state (%)", fontsize=9, pad=4)
+    ax_uc_pct.set_title("Composition within state (%)", fontsize=STYLE_PANEL, pad=4)
     ax_uc_pct.xaxis.set_major_formatter(
         mticker.FuncFormatter(lambda v, _: f"{v:.0f}%")
     )
@@ -1791,7 +1888,7 @@ def main() -> None:
     "(ACS 5-yr 2020 boundaries · 2023 + 2024 combined)\n"
     "Vintage-rescued tracts were initially unmatched but recovered via the "
     "Census 2020↔2010 tract relationship file",
-        fontsize=9.5, y=1.01,
+        fontsize=STYLE_TITLE, y=1.01,
     )
     fig_uc.tight_layout()
     _uc_path = fig_path("unmatched_tracts_by_cause_and_state.png")
@@ -2157,7 +2254,7 @@ def main() -> None:
     ax_pg.set_title(
         "NFIP median premium vs. median household income growth\n"
     "(policy-weighted medians, indexed to first analysis year)",
-        fontsize=9.5, pad=6,
+        fontsize=STYLE_TITLE, pad=6,
     )
     ax_pg.legend(fontsize=8, loc="lower right", framealpha=0.92)
     ax_pg.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}"))
@@ -2289,7 +2386,7 @@ def main() -> None:
         f"H1: Policy-weighted FIAR$_{{\\mathrm{{median}}}}$ distribution"
     f" vs. the pre-reform benchmark  ({_yr_h1})\n"
     f"{_n_tracts_h1:,} census tracts  ·  {_n_policies_h1:,} in-force NFIP policies",
-        fontsize=9.5, pad=6,
+        fontsize=STYLE_TITLE, pad=6,
     )
     ax_h1.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
     ax_h1.xaxis.set_major_locator(mticker.MultipleLocator(1.0))
@@ -2305,14 +2402,10 @@ def main() -> None:
     # on 2026-07-27 together with that comparison's move to the appendix, because a
     # mean-premium value drawn on a median-premium density invites exactly the
     # definition mix-up the caption then had to talk the reader out of.
-    ax_h1.text(
-        0.5, -0.20,
-        "Reference line only. The CBO benchmark shares this figure's definition "
-    "(median premium ÷ median income).\nThe formal comparison of the benchmark "
-    "against its project analog is in fiar_benchmark_comparison.",
-        transform=ax_h1.transAxes, ha="center", va="top",
-        fontsize=7.2, color="#555555", style="italic",
-    )
+    #
+    # The grey note that said all this ON the image went with the footer rule
+    # (2026-08-03). It was a cross-reference and a provenance statement, not a
+    # colour key, and provenance is FIGURE_SOURCES' job now.
 
     fig_h1.tight_layout()
     _h1_path = fig_path("h1_fiar_distribution_vs_benchmarks.png")
@@ -2391,7 +2484,7 @@ def main() -> None:
     ], fontsize=7.5, loc="upper left", framealpha=0.9, edgecolor="none")
     fig_bc.suptitle(
         f"SQ1/H1 - {max(YEARS)} equally-weighted tract median vs the pre-reform benchmark",
-        fontsize=9.5, y=1.05)
+        fontsize=STYLE_TITLE, y=1.05)
     _bc_path = fig_path("fiar_benchmark_comparison.png")
     fig_bc.savefig(_bc_path, dpi=150, bbox_inches="tight")
     plt.close(fig_bc)
@@ -2487,7 +2580,7 @@ def main() -> None:
             "APPENDIX (robustness, ROB5) - upper-tail concentration of the FIAR distribution\n"
         "P90/P50 and P95/P50 reported separately; each interval is a 95% county-block "
         "bootstrap CI. Not part of H1.",
-            fontsize=9.5, y=1.04)
+            fontsize=STYLE_TITLE, y=1.04)
         _ut_path = fig_path("fiar_upper_tail_concentration.png")
         fig_ut.savefig(_ut_path, dpi=150, bbox_inches="tight")
         plt.close(fig_ut)
@@ -2534,8 +2627,8 @@ def main() -> None:
     _dp90_ds = _pctiles_ds[_yr1_ds]["P90"] - _pctiles_ds[_yr0_ds]["P90"]
     _dp95_ds = _pctiles_ds[_yr1_ds]["P95"] - _pctiles_ds[_yr0_ds]["P95"]
 
-    _col23_ds = "#2166ac"
-    _col24_ds = "#c0392b"
+    _col23_ds = year_color(_yr0_ds)
+    _col24_ds = year_color(_yr1_ds)
 
     fig_ds, ax_ds = plt.subplots(figsize=(8.5, 5.2))
 
@@ -2609,7 +2702,7 @@ def main() -> None:
         f"Fig. 4: Policy-weighted ECDF of FIAR$_{{\\mathrm{{median}}}}$ "
     f"  ({_yr0_ds} vs. {_yr1_ds})\n"
     f"Rightward shift at all percentiles; upper tail widens more than the median",
-        fontsize=9.5, pad=6,
+        fontsize=STYLE_TITLE, pad=6,
     )
     ax_ds.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
     ax_ds.xaxis.set_major_locator(mticker.MultipleLocator(1.0))
@@ -2736,7 +2829,7 @@ def main() -> None:
         f"H1: Concentration of flood-insurance burden across NFIP policies  ({_yr_lz})\n"
     f"Policy-weighted Lorenz curve of FIAR$_{{\\mathrm{{median}}}}$  ·  "
     f"{_n_tracts_lz:,} tracts  ·  {_n_policies_lz:,} policies",
-        fontsize=9.5, pad=6,
+        fontsize=STYLE_TITLE, pad=6,
     )
     ax_lz.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v*100:.0f}%"))
     ax_lz.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v*100:.0f}%"))
@@ -2822,7 +2915,7 @@ def main() -> None:
                 wedgeprops=dict(edgecolor="white", linewidth=1.2),
                 textprops=dict(fontsize=10, color="#111111", weight="bold"),
             )
-            ax.set_title(f"{terc} income\n{total:,} tracts", fontsize=11)
+            ax.set_title(f"{terc} income\n{total:,} tracts", fontsize=STYLE_PANEL)
             ax.set_aspect("equal")
 
         # shared legend with counts summed across terciles
@@ -2834,13 +2927,7 @@ def main() -> None:
         fig.legend(handles=_handles, loc="lower center", ncol=3, frameon=False, fontsize=9,
                    bbox_to_anchor=(0.5, -0.02))
         fig.suptitle(f"NFIP coverage of census tracts within income terciles ({_pie_year})",
-                     fontsize=14, y=1.02)
-        fig.text(0.5, -0.08,
-                 f"One tract = one unit.  Income terciles: equal-count thirds of the {len(_pie):,} income-valid tracts "
-             "by ACS median household income (B19013).  Policy counts = in-force single-family NFIP policies per tract "
-             f"(pre-threshold); the {MIN_POLICIES_PER_TRACT}-policy analysis cut separates the two blue shades.  "
-             "Source: 13_figures.py.",
-                 ha="center", va="top", fontsize=7.6, color="#8a8f96")
+                     fontsize=STYLE_TITLE, y=1.02)
         fig.tight_layout(rect=[0, 0.03, 1, 0.97])
         # The figure NAME is chosen here, at the fig_path() call, rather than via an
         # intermediate variable: the registry check reads the source, and a name that
@@ -2953,7 +3040,7 @@ def main() -> None:
     r"$\it{Point}$ = county-clustered bootstrap estimate  ·  "
     r"$\it{whiskers}$ = 95% CI (2,000 county resamples)  ·  "
     f"{_n_tracts_ind:,} tracts",
-        fontsize=10, pad=8,
+        fontsize=STYLE_TITLE, pad=8,
     )
 
     # legend for the significance colour code
@@ -3074,7 +3161,7 @@ def main() -> None:
         f"Extensive–intensive decomposition of the \\${_tot:.1f} bn national coverage decline\n"
     f"Fewer policies destroyed \\${_ext:.1f} bn of coverage; thicker surviving policies "
     f"added back \\${abs(_int):.1f} bn  ·  baseline sample, {_n_dec:,} tracts",
-        fontsize=10, pad=10,
+        fontsize=STYLE_TITLE, pad=10,
     )
 
     fig_wf2.tight_layout()
@@ -3167,7 +3254,7 @@ def main() -> None:
     ax3.set_title(
         "Cross-tract distribution of the six erosion indicators\n"
     f"one density per indicator  ·  common axis clipped to ±40%  ·  {len(_d3):,} tracts",
-        fontsize=10.5, pad=8)
+        fontsize=STYLE_TITLE, pad=8)
 
     _leg3 = [mpatches.Patch(color=_C_ERODE, alpha=0.60, label="eroding  (value > 0)"),
              mpatches.Patch(color=_C_OK,    alpha=0.55, label="not eroding  (value ≤ 0)")]
@@ -3286,16 +3373,11 @@ def main() -> None:
             "Geographic distribution of county-level Coverage Erosion Rate (CER)\n"
         f"{_n_shaded4:,} contiguous-US counties  ·  diverging scale centred at 0, "
         f"clipped to ±{_LIM4*100:.0f}%  ·  national CER = {_nat_cer*100:+.1f}%",
-            fontsize=11, pad=10)
+            fontsize=STYLE_TITLE, pad=10)
         ax4.text(0.5, -0.02,
                  "Grey = no NFIP single-family sample in county.  "
              "Red counties shed policies; blue counties grew.",
                  transform=ax4.transAxes, ha="center", va="top", fontsize=8, color="#555555")
-        fig4.text(0.5, 0.02,
-                  "Source: CER = net share of NFIP policies lost Y0→Y1, from FEMA FIMA NFIP Redacted Policies v2 "
-              "(single-family analysis sample), aggregated to counties as a ratio of sums.  "
-              "County boundaries: U.S. Census Bureau via plotly/datasets;  state boundaries: PublicaMundi MappingAPI.",
-                  ha="center", va="bottom", fontsize=6.8, color="#8a8f96")
 
         fig4.tight_layout()
         _p4 = fig_path("sq2I_fig4_cer_choropleth_county.png")
@@ -3402,7 +3484,7 @@ def main() -> None:
         ax_pc.set_aspect(1.0 / np.cos(np.deg2rad(np.mean(_CONUS_LAT))))   # ~conic aspect for CONUS
         ax_pc.axis("off")
         ax_pc.set_title("Net change in NFIP single-family policies by census tract, 2023 → 2024 — CONUS",
-                        fontsize=15, pad=12)
+                        fontsize=STYLE_TITLE, pad=12)
         _cb_pc = fig_pc.colorbar(_pc_pc, ax=ax_pc, fraction=0.026, pad=0.01,
                                  extend="both" if _finite_chg.size and
                                  (_finite_chg.max() > _LIM_pc or _finite_chg.min() < -_LIM_pc)
@@ -3411,14 +3493,12 @@ def main() -> None:
                          fontsize=10)
         _cb_pc.set_ticks([-_LIM_pc, -_LIM_pc / 2, 0, _LIM_pc / 2, _LIM_pc])
         _cb_pc.ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:+.0f}"))
-        fig_pc.text(0.5, 0.04,
-                    f"One polygon = one census tract; value = 2024 policies − 2023 policies "
-                f"(FEMA FIMA NFIP Redacted Policies v2, single-family analysis sample).  Diverging scale "
-                f"centred at 0, clipped to ±{_LIM_pc:.0f} policies (98th percentile of |change|).  "
-                f"{_nd_pc:,} tracts shown; grey = no NFIP single-family sample.  National net change "
-                f"= {_nat_net:+,.0f} policies ({_nat_p0:,.0f} → {_nat_p1:,.0f}).  Alaska, Hawaii and "
-                "territories excluded (CONUS window).  Source: 13_figures.py.",
-                    ha="center", va="top", fontsize=8, color="#8a8f96")
+        # Semantic colour key only (footer rule, 2026-08-03). The definition, the
+        # scale clip and the national net change that shared this line were
+        # provenance and method; the national net change is still printed to the
+        # console below, and the definition is in FIGURE_SOURCES.
+        fig_pc.text(0.5, 0.045, "Grey = no NFIP single-family sample in tract.",
+                    ha="center", va="bottom", fontsize=STYLE_ANNOT, color="#555555")
         _pc_path = fig_path("sq2I_fig4b_policy_net_change_tract_map.png")
         fig_pc.savefig(_pc_path, dpi=170, bbox_inches="tight")
         plt.close(fig_pc)
@@ -3521,7 +3601,7 @@ def main() -> None:
         "Coverage-erosion indicators across county income terciles\n"
     "Low-income tracts erode most on the deductible & take-up margins; CDI inverts "
     "(survivors' coverage grew) — *** = low-vs-high Holm p<0.001",
-        fontsize=10.5, pad=10)
+        fontsize=STYLE_TITLE, pad=10)
 
     fig5.tight_layout()
     _p5 = fig_path("sq2I_fig5_indicators_by_income_tercile.png")
@@ -3556,7 +3636,7 @@ def main() -> None:
         _lvl = pd.read_csv(_inc_lvl_path).set_index("group")
 
         _Y0, _Y1 = min(YEARS), max(YEARS)
-        _LVL_YEAR_COLORS = {"y0": "steelblue", "y1": "darkorange"}
+        _LVL_YEAR_COLORS = {"y0": year_color(_Y0), "y1": year_color(_Y1)}
         _LVL_GROUPS = ["low", "medium", "high"]
 
         # (csv key, panel title, divisor, y-axis unit label, per-bar value format)
@@ -3594,7 +3674,7 @@ def main() -> None:
                             fontsize=9, fontweight="bold", color="#333333",
                             transform=ax.transData)
 
-            ax.set_title(title, fontsize=11)
+            ax.set_title(title, fontsize=STYLE_PANEL)
             ax.set_xticks(_x)
             ax.set_xticklabels([g.capitalize() for g in _LVL_GROUPS])
             ax.set_ylabel(unit)
@@ -3610,11 +3690,6 @@ def main() -> None:
         "(group-wide sums over the CER/baseline tract sample; % = Y0->Y1 change)",
             y=1.0,
         )
-        fig.text(0.5, -0.01,
-                 "Source: dyn_income_levels_national.csv (08_CER_CDI_DII_Indicators.py, Step I3b).  "
-             "Income terciles = policy-weighted national cuts of tract median household income (ACS B19013).  "
-             "Dollar/count metrics are cumulated group totals; contents take-up is n_contents / n_policies.",
-                 ha="center", va="top", fontsize=7.2, color="#8a8f96")
         fig.tight_layout(rect=[0, 0.02, 1, 0.97])
 
         output_path = fig_path("sq2I_dyn_income_levels_by_tercile.png")
@@ -3720,7 +3795,7 @@ def main() -> None:
         f"Specification curve of {_F6IND} across the {_n6}-cell robustness grid\n"
     f"{_npos6}/{_n6} specs positive (erosion)  ·  the {_n6 - _npos6} negatives = "
     f"{_nstbl6} ‘stable’-vintage specs + {_nart6} tract-mean artifacts",
-        fontsize=11, pad=10)
+        fontsize=STYLE_TITLE, pad=10)
 
     # ---- lower: dot matrix of active choices ----
     _rows6, _yp_of6, _spans6, _yy6 = [], {}, [], 0.0
@@ -3900,16 +3975,11 @@ def main() -> None:
             "Where low-income NFIP coverage grew fastest\n"
         "ten states with the most negative pooled low-income CDI  ·  "
         f"darker green = faster growth  ·  range {_vmin7:+.3f} (NM) to {_vmax7:+.3f} (MO)",
-            fontsize=11.5, pad=10)
+            fontsize=STYLE_TITLE, pad=10)
         ax7.text(0.5, -0.02,
                  "Grey = not in the top-10.  CDI < 0 means mean $-coverage-per-policy rose Y0→Y1 for "
              "low-income (bottom county income-tercile) tracts.",
                  transform=ax7.transAxes, ha="center", va="top", fontsize=8, color="#555555")
-        fig7.text(0.5, 0.02,
-                  "Source: pooled low-income Coverage Decline Index (CDI) by state, "
-              "src/08_CER_CDI_DII_Indicators.py (FEMA FIMA NFIP Redacted Policies v2, single-family analysis sample).  "
-              "State boundaries: PublicaMundi MappingAPI.",
-                  ha="center", va="bottom", fontsize=6.8, color="#8a8f96")
 
         fig7.tight_layout()
         _p7 = fig_path("sq2I_fig7_lowincome_cdi_top10_states_map.png")
@@ -4054,7 +4124,7 @@ def main() -> None:
         fig_cm.suptitle(
             "Building vs. contents coverage-per-policy: joint direction across "
         f"{_n_cm:,} low-income tracts",
-            fontsize=12, y=0.985,
+            fontsize=STYLE_TITLE, y=0.985,
         )
         fig_cm.text(
             0.5, 0.928,
@@ -4066,10 +4136,8 @@ def main() -> None:
         fig_cm.text(
             0.5, 0.045,
             f"Asymmetry: building GREW while contents THINNED in {_bg_ct:,} tracts, but the reverse "
-        f"(building thinned, contents grew) in only {_bt_cg:,}.\n"
-        "Source: dyn_lowinc_cdi_summary_national.csv (10_SQ2_indicators.py, low-income tercile, "
-        "CDI sign: <0 grew, |·|≤eps flat, >0 thinned).",
-            ha="center", va="top", fontsize=7.2, color="#8a8f96",
+        f"(building thinned, contents grew) in only {_bt_cg:,}.",
+            ha="center", va="top", fontsize=STYLE_ANNOT, color="#555555",
         )
 
         fig_cm.subplots_adjust(left=0.11, right=0.97, top=0.90, bottom=0.11)
@@ -4122,8 +4190,12 @@ def main() -> None:
         "CDI": "intensive margin — coverage per policy",
         "DII": "intensive margin — deductible per policy",
     }
-    # Income terciles: the same three colours the sq2I_ tercile figures use.
-    _SQ2T_TERCILE_COLOUR = {"low": "#C62828", "medium": "#EF9A4D", "high": "#2E7D32"}
+    # Income terciles: THE shared tercile palette, not a local copy of it. These
+    # three colours were spelled out here and matched nothing else in the file
+    # until the global style layer (2026-08-03) made them the repo-wide mapping;
+    # the constant now points at that mapping so the sq2t and sq2I tercile
+    # figures cannot drift apart again.
+    _SQ2T_TERCILE_COLOUR = dict(TERCILE_COLORS)
     _SQ2T_TERCILE_LABEL  = {"low": "Low income", "medium": "Mid income", "high": "High income"}
 
     _SQ2T_RERUN = ("run `python src/10_SQ2_threshold.py --mode final` first")
@@ -4305,12 +4377,12 @@ def main() -> None:
         _ax1.legend(loc="upper right", fontsize=8.0, framealpha=0.93)
         _f1.suptitle("How sharply is the affordability threshold located? "
                  "Hansen profile across the three erosion indicators",
-                     fontsize=12, fontweight="bold", y=0.98)
+                     fontsize=STYLE_TITLE, fontweight="bold", y=0.98)
         _ax1.set_title("Concentrated objective over the trimmed grid, partial-switching spec, "
                    "policy-weighted, CBO FIAR"
                        + (f" · y-axis windowed on the trough (peak LR*ₙ = {_lr_peak:.0f})"
                           if _lr_clipped else ""),
-                       fontsize=8.8, color="0.35")
+                       fontsize=STYLE_SUBTITLE, color="0.35")
         _f1.tight_layout()
         _sq2t_p1 = fig_path("sq2t_fig1_hansen_lr_profile.png")
         _f1.savefig(_sq2t_p1, dpi=150, bbox_inches="tight")
@@ -4412,11 +4484,11 @@ def main() -> None:
         _f2.suptitle("The affordability break in flood-insurance market exit" if _supported2
                      else "Candidate affordability break in flood-insurance market exit "
                       "— existence NOT supported",
-                     fontsize=12.5, fontweight="bold", y=0.98)
+                     fontsize=STYLE_TITLE, fontweight="bold", y=0.98)
         _ax2.set_title(f"Hansen (2000) two-regime fit · {_r2.get('model_specification', '')} · "
                    f"policy-weighted · {_r2.get('fiar_definition', '')} FIAR · "
                    f"τ̂ = {_tau2:.2f}% of income · n = {int(_r2.get('n_tracts', 0)):,} tracts",
-                       fontsize=8.8, color="0.35")
+                       fontsize=STYLE_SUBTITLE, color="0.35")
         _f2.tight_layout()
         _sq2t_p2 = fig_path("sq2t_fig2_cer_regime_level_shift.png")
         _f2.savefig(_sq2t_p2, dpi=150, bbox_inches="tight")
@@ -4516,7 +4588,7 @@ def main() -> None:
                                   textcoords="offset points", ha="center", fontsize=6.4,
                                   color=_col3, fontweight="bold")
             if not _drawn3:
-                _ax3.set_title(f"{_o3} — no estimated variants", fontsize=9)
+                _ax3.set_title(f"{_o3} — no estimated variants", fontsize=STYLE_PANEL)
                 continue
             _ax3.axvline(0.0, color="black", lw=1.1, ls="--", zorder=2)
             _ax3.grid(True, axis="x", alpha=0.24, zorder=0)
@@ -4524,7 +4596,7 @@ def main() -> None:
             _n_pos_neg[_o3] = (_pos, len(_counted3) - _pos, len(_counted3))
             _ax3.set_title(f"{_o3} — {_SQ2T_MARGIN[_o3]}\n"
                        f"H3-favourable sign in {_pos} of {len(_counted3)} specifications",
-                           fontsize=9, color=_SQ2T_COLOUR[_o3])
+                           fontsize=STYLE_PANEL, color=_SQ2T_COLOUR[_o3])
             _ax3.set_xlabel("β₂ − β₁   (> 0 ⇒ steeper above τ̂, as H3 predicts)")
         _axes3[0].set_yticks(_ys3)
         _axes3[0].set_yticklabels([_SQ2T_VARIANT_LABEL.get(_v, _v) for _v in _SQ2T_VARIANT_ORDER],
@@ -4536,7 +4608,7 @@ def main() -> None:
             if _x1 > 0:
                 _ax3.axvspan(0, _x1, color="#c0392b", alpha=0.045, zorder=0)
         _f3.suptitle("The H3-favourable slope sign is a specification artefact, not a result",
-                     fontsize=12.5, fontweight="bold", y=0.99)
+                     fontsize=STYLE_TITLE, fontweight="bold", y=0.99)
         _f3.text(0.5, 0.925,
                  "β₂ − β₁ under every variant of the 10b robustness battery, with county-block "
              "bootstrap 95% CIs. ★ = the pre-registered primary, fixed before estimation; "
@@ -4593,7 +4665,7 @@ def main() -> None:
         for _ax4, _o4 in zip(_axes4, _SQ2T_OUTCOMES):
             _r4 = _sq2t_summary_row(_sq2t_sum, _o4)
             if _r4 is None or _o4 not in _sq2t_panels4:
-                _ax4.set_title(f"{_o4} — estimation failed", fontsize=9)
+                _ax4.set_title(f"{_o4} — estimation failed", fontsize=STYLE_PANEL)
                 _ax4.axis("off")
                 continue
             _p4 = _sq2t_panels4[_o4]
@@ -4642,7 +4714,7 @@ def main() -> None:
                 _ax4.axvline(_cer_tau4, color="#8a6d3b", lw=1.3, ls="-.", alpha=0.85, zorder=3,
                              label=f"CER's τ̂ = {_cer_tau4:.2f}% (reference)")
             _ax4.set_title(f"{_o4} — {_r4['outcome_h3_verdict']}"
-                           + (f"\n{_status4}" if _status4 else ""), fontsize=8.6)
+                           + (f"\n{_status4}" if _status4 else ""), fontsize=STYLE_PANEL)
             _ax4.set_xlabel("FIAR (% of household income)")
             _ax4.set_ylabel(f"{_o4} (percentage points)")
             _ax4.grid(True, alpha=0.2, zorder=0)
@@ -4671,10 +4743,10 @@ def main() -> None:
             _ax_strip.set_xlabel("Estimated threshold τ̂ with 95% county-block CI  —  "
                              "FIAR (% of household income)")
             _ax_strip.set_title("Overlapping intervals ⇒ the margins break at a common burden level; "
-                            "disjoint intervals ⇒ they do not", fontsize=8.6, color="0.35")
+                            "disjoint intervals ⇒ they do not", fontsize=STYLE_SUBTITLE, color="0.35")
 
         _f4.suptitle("Do the three coverage-erosion margins break at the same burden level?",
-                     fontsize=12.5, fontweight="bold", y=0.985)
+                     fontsize=STYLE_TITLE, fontweight="bold", y=0.985)
         _sq2t_p4 = fig_path("sq2t_fig4_margin_consistency_at_cer_break.png")
         _f4.savefig(_sq2t_p4, dpi=150, bbox_inches="tight")
         plt.close(_f4)
@@ -4743,7 +4815,7 @@ def main() -> None:
         if _legend5:
             _ax5a.legend(handles=_legend5, loc="lower right", fontsize=8.2, framealpha=0.93)
         _ax5a.set_title("Distribution across tracts, by NEIGHBOURHOOD income tercile\n"
-                    "(policy-weighted ECDF; ● = weighted median)", fontsize=9.4)
+                    "(policy-weighted ECDF; ● = weighted median)", fontsize=STYLE_PANEL)
 
         # --- RIGHT: additive B19001-bracket split, stacked to the tercile mean HBS ---
         # Dollar signs are ESCAPED: matplotlib reads a $...$ pair as mathtext, which
@@ -4783,11 +4855,11 @@ def main() -> None:
         _ax5b.grid(True, axis="y", alpha=0.24, zorder=0)
         _ax5b.legend(loc="upper right", fontsize=8.2, framealpha=0.93)
         _ax5b.set_title("Which households make up that burden, by their OWN income\n"
-                    "(additive B19001 split; segments sum to the bar)", fontsize=9.4)
+                    "(additive B19001 split; segments sum to the bar)", fontsize=STYLE_PANEL)
 
         _f5.suptitle(f"Who sits above the affordability threshold? "
                  f"Household burden share at τ̂ = {_tau5:.2f}% of income",
-                     fontsize=12.5, fontweight="bold", y=0.99)
+                     fontsize=STYLE_TITLE, fontweight="bold", y=0.99)
         _f5.text(0.5, 0.905,
                  "Left and right use DIFFERENT cuts: left groups whole tracts by neighbourhood "
              "median income; right partitions the burdened households by their own B19001 "
@@ -4960,7 +5032,7 @@ def main() -> None:
     axL.grid(True, alpha=0.25)
     axL.legend(loc="lower right", fontsize=9, title=f"Policy-weighted ECDF, {_FLAZ_LATEST}")
     axL.set_title(f"Where the compared states sit in the national burden distribution ({_FLAZ_LATEST})",
-                  fontsize=10)
+                  fontsize=STYLE_PANEL)
 
     # RIGHT: median national rank with 95% CI -------------------------------------
     # One row per state, case state on top, comparison states below (in config order);
@@ -4997,7 +5069,7 @@ def main() -> None:
                "(equal-tract-weighted; policy-weighted FIAR distribution, 0–100)")
     axR.grid(True, axis="x", alpha=0.25)
     axR.set_title(f"Median national rank, {_FLAZ_CASE} vs {' and '.join(_FLAZ_CMP)}"
-              f"  ·  solid = {_latest}, faint = {_earlier}", fontsize=10)
+              f"  ·  solid = {_latest}, faint = {_earlier}", fontsize=STYLE_PANEL)
 
     # proxy legend entries for solid vs faint markers
     from matplotlib.lines import Line2D
@@ -5057,12 +5129,15 @@ def main() -> None:
     fig.suptitle(
         f"Florida vs {_cmp_names} within the national flood-insurance burden distribution ({_FLAZ_LATEST})\n"
     f"H4 — coastal case state FL vs AZ (inland) and IL (Great-Lakes coastal); gap vs zero shown per comparison state",
-        fontsize=12, fontweight="bold", y=1.02,
+        fontsize=STYLE_TITLE, fontweight="bold", y=1.02,
     )
     fig.tight_layout()
+    # PNG only since 2026-08-03 (author decision). This figure used to be saved a
+    # second time as .pdf beside the .png; nothing consumed the vector copy, and
+    # a second file under the same registry entry meant the folder counts and the
+    # figure counts disagreed by one for no reader-facing gain.
     _flaz_out = fig_path("sq3_fl_az_il_national_distribution.png")
     fig.savefig(_flaz_out, dpi=150, bbox_inches="tight")
-    fig.savefig(_flaz_out.replace(".png", ".pdf"), bbox_inches="tight")
     plt.close(fig)
     print(f"Saved: {_flaz_out}")
 
@@ -5168,14 +5243,14 @@ def main() -> None:
 
     axM.set_ylim(0, 100)
     axM.set_title("Normalised by exposure (per tract):  burden rank rises with flood risk",
-                  fontsize=10)
+                  fontsize=STYLE_PANEL)
     axS.set_title("Unnormalised dollar total:  slope ≈ 0",
-                  fontsize=10)
+                  fontsize=STYLE_PANEL)
 
     fig.suptitle(
         f"Risk vs burden across states: H4's flood-risk correlation depends on how EAL is normalised ({_RB_YEAR})\n"
     "50 states + DC · same rank as the FL-vs-AZ figure · red line = OLS-on-log trend",
-        fontsize=12, fontweight="bold", y=1.02,
+        fontsize=STYLE_TITLE, fontweight="bold", y=1.02,
     )
     # TODO(step 2): add IL. This panel contrasts FL and AZ only; the thesis's
     # third case state is Illinois, and every other SQ3 figure already carries it
@@ -5254,20 +5329,15 @@ def main() -> None:
     ax.set_aspect(1.0 / np.cos(np.deg2rad(np.mean(_CONUS_LAT))))   # ~conic aspect for CONUS
     ax.axis("off")
     ax.set_title("Flood risk by county — NRI expected annual loss (coastal + inland) — CONUS",
-                 fontsize=15, pad=12)
+                 fontsize=STYLE_TITLE, pad=12)
     _cb = fig.colorbar(_pc, ax=ax, fraction=0.026, pad=0.01, extend="both")
     _cb.set_label("Expected annual flood loss ($, log scale)", fontsize=10)
     # human-readable dollar ticks on the log colorbar
     _cb.ax.yaxis.set_major_formatter(mticker.FuncFormatter(
         lambda v, _: (f"${v/1e9:.0f}B" if v >= 1e9 else f"${v/1e6:.0f}M"
                       if v >= 1e6 else f"${v/1e3:.0f}k" if v >= 1e3 else f"${v:.0f}")))
-    fig.text(0.5, 0.04,
-             "One polygon = one county; county flood EAL = sum over the county's census tracts of "
-         "coastal + inland flood expected annual loss (FEMA NRI CFLD_EALT + IFLD_EALT, $).  "
-         f"Logarithmic colour, clipped to the 2nd-98th county percentile (${_vmin:,.0f}-${_vmax:,.0f}).  "
-         "Grey = no modelled flood loss.  Alaska, Hawaii and territories fall outside the CONUS window.  "
-         "Source: 13_figures.py.",
-             ha="center", va="top", fontsize=8, color="#8a8f96")
+    fig.text(0.5, 0.045, "Grey = no modelled flood loss.",
+             ha="center", va="bottom", fontsize=STYLE_ANNOT, color="#555555")
     _fld_path = fig_path("sq3_nri_flood_eal_county_map.png")
     fig.savefig(_fld_path, dpi=170, bbox_inches="tight")
     plt.close(fig)
@@ -5363,18 +5433,12 @@ def main() -> None:
     # county-source state outlines aren't needed (state polygons already outlined),
     # but a slightly darker edge keeps small NE states legible — handled via linewidths.
     ax.set_title("NRI Flood Risk Indicator by state — expected annual loss "
-             "(coastal + inland) — CONUS", fontsize=15, pad=12)
+             "(coastal + inland) — CONUS", fontsize=STYLE_TITLE, pad=12)
     _cb = fig.colorbar(_pc, ax=ax, fraction=0.026, pad=0.01, extend="both")
     _cb.set_label("NRI Flood Risk Indicator — expected annual loss ($, log scale)", fontsize=10)
     _cb.ax.yaxis.set_major_formatter(_DOLLAR_FMT)
-    fig.text(0.5, 0.04,
-             "One polygon = one state; state flood EAL = sum over the state's census tracts of the "
-         "NRI Flood Risk Indicator = coastal + inland expected annual loss "
-         "(FEMA NRI CFLD_EALT + IFLD_EALT, $).  "
-         f"Logarithmic colour, clipped to the 2nd-98th state percentile (${_cvmin:,.0f}-${_cvmax:,.0f}).  "
-         "Grey = no modelled flood loss.  Alaska, Hawaii and territories fall outside the CONUS window.  "
-         "Source: 13_figures.py.",
-             ha="center", va="top", fontsize=8, color="#8a8f96")
+    fig.text(0.5, 0.045, "Grey = no modelled flood loss.",
+             ha="center", va="bottom", fontsize=STYLE_ANNOT, color="#555555")
     _stfld_path = fig_path("sq3_nri_flood_risk_indicator_state_map.png")
     fig.savefig(_stfld_path, dpi=170, bbox_inches="tight")
     plt.close(fig)
@@ -5401,7 +5465,7 @@ def main() -> None:
         _vmn, _vmx, _hpos = _log_clip(_st_eal_maps[_key])
         _pc_h = _state_flood_choropleth(_ax, _st_eal_maps[_key], _cmap_h,
                                         mcolors.LogNorm(vmin=_vmn, vmax=_vmx))
-        _ax.set_title(f"{_label}\n({_col})", fontsize=13, pad=8)
+        _ax.set_title(f"{_label}\n({_col})", fontsize=STYLE_PANEL, pad=8)
         _cb_h = fig.colorbar(_pc_h, ax=_ax, fraction=0.04, pad=0.01,
                              orientation="horizontal", extend="both")
         _cb_h.ax.xaxis.set_major_formatter(_DOLLAR_FMT)
@@ -5411,13 +5475,13 @@ def main() -> None:
 
     fig.suptitle("NRI Flood Risk Indicator by margin, state level — "
              "coastal · inland expected annual loss — CONUS",
-                 fontsize=15, y=0.99)
-    fig.text(0.5, 0.02,
-             "One polygon = one state; per-panel state EAL = sum over the state's census tracts of that margin's "
-         "expected annual loss (FEMA NRI CFLD_EALT / IFLD_EALT, $).  "
-         "Each panel has its OWN logarithmic scale (margins differ by orders of magnitude), clipped to the "
-         "2nd-98th state percentile.  Grey = no modelled loss for that margin.  Source: 13_figures.py.",
-             ha="center", va="top", fontsize=8, color="#8a8f96")
+                 fontsize=STYLE_TITLE, y=0.99)
+    # The own-scale sentence stays: the two colorbars are NOT comparable, and a
+    # reader who assumes they are reads the wrong story off the pair.
+    fig.text(0.5, 0.025,
+             "Each panel has its OWN logarithmic scale — the two are not comparable.  "
+             "Grey = no modelled loss for that margin.",
+             ha="center", va="bottom", fontsize=STYLE_ANNOT, color="#555555")
     fig.tight_layout(rect=(0, 0.05, 1, 0.96))
     _st3_path = fig_path("sq3_nri_flood_risk_indicator_by_hazard_state_map.png")
     fig.savefig(_st3_path, dpi=170, bbox_inches="tight")
@@ -5543,7 +5607,7 @@ def main() -> None:
         ax.set_aspect(1.0 / np.cos(np.deg2rad(np.mean(_st_lat))))
         ax.axis("off")
         ax.set_title("NRI Flood Risk Indicator by county — expected annual loss "
-                 f"(coastal + inland) — {_st_name}", fontsize=14, pad=12)
+                 f"(coastal + inland) — {_st_name}", fontsize=STYLE_TITLE, pad=12)
         _cb = fig.colorbar(_pc, ax=ax, fraction=0.038, pad=0.01, extend="both")
         _cb.set_label("NRI Flood Risk Indicator — expected annual loss ($, log scale)", fontsize=10)
         _cb.ax.yaxis.set_major_formatter(_DOLLAR_FMT)
@@ -5551,13 +5615,9 @@ def main() -> None:
         _ctx = ("surrounding light-grey land / blue water and state outlines are context"
                 if _st_bg == _SQ3_SEA_COLOR else
                 "surrounding light-grey land (incl. Mexico, south of the US border) and state outlines are context")
-        fig.text(0.5, 0.045,
-                 f"One polygon = one {_st_name} county; county indicator = sum over the county's census tracts of the "
-             "NRI Flood Risk Indicator = coastal + inland expected annual loss "
-             "(FEMA NRI CFLD_EALT + IFLD_EALT, $).  "
-             f"Logarithmic colour, clipped to the 2nd-98th county percentile (${_st_vmin:,.0f}-${_st_vmax:,.0f}).  "
-             f"Grey = no modelled flood loss.  Only this state is coloured; {_ctx}.  Source: 13_figures.py.",
-                 ha="center", va="top", fontsize=8, color="#8a8f96")
+        fig.text(0.5, 0.05,
+                 f"Grey = no modelled flood loss.  Only {_st_name} is coloured; {_ctx}.",
+                 ha="center", va="bottom", fontsize=STYLE_ANNOT, color="#555555")
         _stfld_path = fig_path(f"sq3_nri_flood_risk_indicator_{_st_slug}_county_map.png")
         fig.savefig(_stfld_path, dpi=170, bbox_inches="tight")
         plt.close(fig)
@@ -5723,17 +5783,11 @@ def main() -> None:
             f"median policyCost per census tract{_thr}  ·  {nd + nr:,} tracts "
             f"({nd:,} direct + {nr:,} vintage-rescued)  ·  "
             f"colour clipped to \\${vmin:,.0f}–\\${vmax:,.0f} (P2–P98)",
-                fontsize=11.5, pad=10)
+                fontsize=STYLE_TITLE, pad=10)
             _capt = "Grey = no NFIP single-family policies.  Green = low premium, dark red = highest."
             if overlay_label:
                 _capt += f"   Blue outlines: {overlay_label}."
             fig.text(0.5, 0.035, _capt, ha="center", va="bottom", fontsize=8, color="#555")
-            fig.text(0.5, 0.012,
-                     "Source: NFIP premiums (policyCost), FEMA FIMA NFIP Redacted Policies v2, single-family "
-                 "analysis sample (data/processed/nfip_sfh_analysis.parquet).  Census-tract boundaries: "
-                 "U.S. Census Bureau 2020 cartographic boundary files (GENZ2020).  "
-                 "Retired 2010 tracts rescued onto 2020 successors via the Census 2020–2010 tract relationship file.",
-                     ha="center", va="bottom", fontsize=6.8, color="#8a8f96")
             fig.tight_layout(rect=[0, 0.055, 1, 1])
             # out_path already carries its group folder: the caller resolved the
             # figure name through fig_path(), so this helper never chooses a location.
@@ -5866,7 +5920,7 @@ def main() -> None:
             _axi.set_xticks(_xs)
             _axi.set_xticklabels([_IG_GLABELS[_g] for _g in _IG_GROUPS], fontsize=9)
             _axi.set_xlim(-0.45, len(_IG_GROUPS) - 0.55)
-            _axi.set_title(_IG_TITLES[_ind], fontsize=9.5, pad=4)
+            _axi.set_title(_IG_TITLES[_ind], fontsize=STYLE_PANEL, pad=4)
             _axi.grid(axis="y", lw=0.4, alpha=0.30, color="gray")
             _axi.spines[["top", "right"]].set_visible(False)
             _axi.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:+.3f}"))
@@ -5888,7 +5942,7 @@ def main() -> None:
         f"(policy-weighted terciles: low ≤ ${_ig_lo_cut:,.0f} < mid ≤ ${_ig_hi_cut:,.0f} < high)\n"
         "Points = policy-weighted ratio-of-sums aggregate · whiskers = county-cluster "
         "bootstrap 95% CI · all indicators signed so positive = erosion",
-            fontsize=10.5, y=1.02,
+            fontsize=STYLE_TITLE, y=1.02,
         )
         fig_ig.tight_layout()
         # TODO(step 2): recolour blue -> green, in the same tone as the tract-level
@@ -5983,7 +6037,7 @@ def main() -> None:
             "Household Burden Share: equity decomposition by income tercile\n"
         f"low + middle income bear {(_lo12 + _mi12) / _tot12 * 100:.0f}% of the total burden; "
         f"high income only {_hi12 / _tot12 * 100:.0f}%",
-            fontsize=11, pad=12)
+            fontsize=STYLE_TITLE, pad=12)
 
         fig12.tight_layout()
         # TODO(step 2 — SQ4 CORE FIGURES, none of which exist yet):
@@ -6026,7 +6080,7 @@ def main() -> None:
     else:
         _lvlm = pd.read_csv(_inc_lvl_path).set_index("group")
         _Y0, _Y1 = min(YEARS), max(YEARS)
-        _MAT_YEAR_COLORS = {"y0": "steelblue", "y1": "darkorange"}
+        _MAT_YEAR_COLORS = {"y0": year_color(_Y0), "y1": year_color(_Y1)}
         _MAT_GROUPS = ["low", "medium", "high"]
 
         # (csv key, column title, unit label, absolute-value formatter for the bar label)
@@ -6056,7 +6110,7 @@ def main() -> None:
                 for _sp in ("top", "right", "left"):
                     ax.spines[_sp].set_visible(False)
                 if i == 0:
-                    ax.set_title(f"{title}\n({unit})", fontsize=9.5)
+                    ax.set_title(f"{title}\n({unit})", fontsize=STYLE_PANEL)
                 if j == 0:
                     ax.set_ylabel(f"{g.capitalize()}\nincome", rotation=0, ha="right",
                                   va="center", fontsize=11, fontweight="bold", labelpad=20)
@@ -6069,10 +6123,6 @@ def main() -> None:
         "(each cell on its own scale; group-wide sums over the CER/baseline tract sample)",
             y=1.0,
         )
-        fig.text(0.5, -0.01,
-                 "Source: dyn_income_levels_national.csv (08_CER_CDI_DII_Indicators.py, Step I3b).  "
-             "Income terciles = policy-weighted national cuts of tract median household income (ACS B19013).",
-                 ha="center", va="top", fontsize=7.2, color="#8a8f96")
         fig.tight_layout(rect=[0, 0.02, 1, 0.95])
 
         output_path = fig_path("dyn_income_levels_matrix.png")
@@ -6172,7 +6222,7 @@ def main() -> None:
                          xytext=(0, 9), ha="center", fontsize=8)
         axA.set_yticks(_yy); axA.set_yticklabels([_EQ_SHORT[m] for m in _EQ_ORDER])
         axA.set_xlabel("Standardised poverty slope  (metric SD per +1 SD poverty)")
-        axA.set_title("A · Pooled model — comparable effect sizes\n(SE clustered by county)", fontsize=10)
+        axA.set_title("A · Pooled model — comparable effect sizes\n(SE clustered by county)", fontsize=STYLE_PANEL)
         axA.legend(loc="lower right", fontsize=8, frameon=True)
         axA.grid(axis="x", alpha=0.25)
 
@@ -6200,17 +6250,11 @@ def main() -> None:
                          xytext=(0, 9), ha="center", fontsize=8)
         axB.set_yticks(_yy); axB.set_yticklabels([])
         axB.set_xlabel("Effect per +10pp poverty  (log-metrics %, take-up pp)")
-        axB.set_title("B · Individual models — interpretable magnitude\n(county-cluster SE; blue = take-up, in pp)", fontsize=10)
+        axB.set_title("B · Individual models — interpretable magnitude\n(county-cluster SE; blue = take-up, in pp)", fontsize=STYLE_PANEL)
         axB.grid(axis="x", alpha=0.25)
 
         fig.suptitle(f"Poverty rate vs. NFIP insurance metrics — coefficient summary ({_EQ_YEAR})",
-                     fontsize=13, y=1.02)
-        fig.text(0.5, -0.02,
-                 f"n = {int(_eq_ind['n'].iloc[0]):,} tracts.  Controls: state FE, flood-risk EAL, "
-             "owner-occupied & mortgage share, log population.  Bars/whiskers = 95% CI (county-cluster SE).  "
-             "Robustness: zero-inclusive sample, extensive-margin LPM, fractional logit for take-up (Appendix).  "
-             "Source: 12_SQ4_equity.py + 12b_SQ4_robustness.py.",
-                 ha="center", va="top", fontsize=7.4, color="#8a8f96")
+                     fontsize=STYLE_TITLE, y=1.02)
         fig.tight_layout(rect=[0, 0.02, 1, 0.97])
         _pE1 = fig_path("equity_coef_forest.png")
         fig.savefig(_pE1, dpi=150, bbox_inches="tight")
@@ -6236,7 +6280,7 @@ def main() -> None:
                 ax.set_ylim(*ylim)
             ax.set_xlabel("Poverty rate (pp)")
             ax.set_ylabel(ylab)
-            ax.set_title(title, fontsize=9)
+            ax.set_title(title, fontsize=STYLE_PANEL)
             ax.legend(loc="upper right", fontsize=7.5, framealpha=0.85)
             ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
 
@@ -6263,13 +6307,11 @@ def main() -> None:
             axes[_j // 2, (_j % 2) * 2].axis("off")
             axes[_j // 2, (_j % 2) * 2 + 1].axis("off")
         fig.suptitle(f"Insurance metric vs. poverty share — raw and regression scale ({_EQ_YEAR})",
-                     fontsize=13, y=1.0)
+                     fontsize=STYLE_TITLE, y=1.0)
         fig.text(0.5, -0.01,
-                 "One dot = one insured tract.  Left of each pair: raw units (dollar/count y-axis capped at the 99th "
-             "percentile for readability); right: the log1p (or pp) scale entering the regression.  Red = bivariate "
-             "OLS (poverty only); the controlled slope is in each metric's additional-diagnostics figure.  "
-             "Source: 12_SQ4_equity.py + 12b_SQ4_robustness.py.",
-                 ha="center", va="top", fontsize=7.4, color="#8a8f96")
+                 "Red = bivariate OLS on poverty alone; the controlled slope is in each "
+                 "metric's additional-diagnostics figure.",
+                 ha="center", va="top", fontsize=STYLE_ANNOT, color="#555555")
         fig.tight_layout(rect=[0, 0.02, 1, 0.97])
         _pE2 = fig_path("equity_scatter_poverty.png")
         fig.savefig(_pE2, dpi=150, bbox_inches="tight")
@@ -6290,14 +6332,9 @@ def main() -> None:
         ax.plot(tx, ty, color=_EQ_ACCENT, lw=2.2, label="binned-mean residual")
         ax.set_xlabel("Fitted value (standardised, SD units)")
         ax.set_ylabel("Residual (standardised, SD units)")
-        ax.set_title(f"Tukey-Anscombe plot — combined pooled regression ({_EQ_YEAR})", fontsize=12)
+        ax.set_title(f"Tukey-Anscombe plot — combined pooled regression ({_EQ_YEAR})", fontsize=STYLE_TITLE)
         ax.legend(loc="upper right", fontsize=8, framealpha=0.85)
         cb = fig.colorbar(hb, ax=ax); cb.set_label("tract-metric count (log)", fontsize=8)
-        fig.text(0.5, -0.02,
-                 "Residual vs. fitted for the pooled interaction model (five z-standardised metrics stacked, "
-             f"{len(_eq_cdiag):,} tract-metric rows).  A flat red trend at 0 supports linearity; the vertical "
-             "spread motivates the county-cluster robust SE.  Source: 12_SQ4_equity.py + 12b_SQ4_robustness.py.",
-                 ha="center", va="top", fontsize=7.4, color="#8a8f96")
         fig.tight_layout(rect=[0, 0.03, 1, 0.98])
         _pE3 = fig_path("equity_combined_ta.png")
         fig.savefig(_pE3, dpi=150, bbox_inches="tight")
@@ -6318,15 +6355,12 @@ def main() -> None:
             ax.scatter(theo[sel], r[sel], s=5, color="#2c7fb8", alpha=0.6, rasterized=True)
             lim = [min(theo[sel].min(), r[sel].min()), max(theo[sel].max(), r[sel].max())]
             ax.plot(lim, lim, color=_EQ_ACCENT, lw=1.5, ls="--")
-            ax.set_title(_EQ_SHORT[m], fontsize=10)
+            ax.set_title(_EQ_SHORT[m], fontsize=STYLE_PANEL)
             ax.set_xlabel("Theoretical normal quantiles"); ax.set_ylabel("Studentised residual")
         fig.suptitle(f"Normal QQ plots of studentised residuals — one per regression ({_EQ_YEAR})",
-                     fontsize=13, y=1.0)
-        fig.text(0.5, -0.01,
-                 "Points on the dashed 45° line = normally-distributed residuals.  Deviations are confined to the "
-             "lower tail and reflect point masses at (near-)zero tract totals — a mixture of insured and "
-             "minimally-insured tracts rather than a skewed continuous error.  Source: 12_SQ4_equity.py + 12b_SQ4_robustness.py.",
-                 ha="center", va="top", fontsize=7.4, color="#8a8f96")
+                     fontsize=STYLE_TITLE, y=1.0)
+        fig.text(0.5, -0.01, "Dashed 45° line = normally distributed residuals.",
+                 ha="center", va="top", fontsize=STYLE_ANNOT, color="#555555")
         fig.tight_layout(rect=[0, 0.02, 1, 0.96])
         _pE4 = fig_path("equity_qq_grid.png")
         fig.savefig(_pE4, dpi=150, bbox_inches="tight")
@@ -6352,7 +6386,7 @@ def main() -> None:
             axP.plot(xr, yp.mean() + b * (xr - x.mean()), color=_EQ_ACCENT, lw=2,
                      label=f"conditional slope {b:+.4f}/pp")
             axP.set_xlabel("Poverty rate (pp)"); axP.set_ylabel("Partial residual")
-            axP.set_title("Partial regression (net of controls)", fontsize=10)
+            axP.set_title("Partial regression (net of controls)", fontsize=STYLE_PANEL)
             axP.legend(loc="upper right", fontsize=8, frameon=True)
 
             # Panel 2 — residuals vs. fitted (linearity, primary axis) + scale-location
@@ -6364,7 +6398,7 @@ def main() -> None:
             tx, ty = _eq_trend(f, e)
             ln1, = axR.plot(tx, ty, color=_EQ_ACCENT, lw=2, label="mean residual")
             axR.set_xlabel("Fitted value"); axR.set_ylabel("Residual")
-            axR.set_title("Residuals vs. fitted  (+ scale-location)", fontsize=10)
+            axR.set_title("Residuals vs. fitted  (+ scale-location)", fontsize=STYLE_PANEL)
             axR2 = axR.twinx()
             sx, sy = _eq_trend(f, sl)
             ln2, = axR2.plot(sx, sy, color=_SL_COLOR, lw=2, ls="--",
@@ -6374,12 +6408,7 @@ def main() -> None:
             axR.legend(handles=[ln1, ln2], loc="upper right", fontsize=8, frameon=True)
 
             fig.suptitle(f"{_EQ_SHORT[m]} — additional regression diagnostics ({_EQ_YEAR})",
-                         fontsize=12, y=1.0)
-            fig.text(0.5, -0.02,
-                     "Left: component+residual view — the red line's slope is the conditional poverty effect.  "
-                 "Right: a flat red trend at 0 supports linearity; a rising dashed purple trend flags variance "
-                 "growing with the fitted level (heteroskedasticity → HC1/cluster robust SE).  Source: 12_SQ4_equity.py + 12b_SQ4_robustness.py.",
-                     ha="center", va="top", fontsize=7.4, color="#8a8f96")
+                         fontsize=STYLE_TITLE, y=1.0)
             fig.tight_layout(rect=[0, 0.03, 1, 0.96])
             _pEm = fig_path(f"equity_additional_{m}.png")
             fig.savefig(_pEm, dpi=150, bbox_inches="tight")
@@ -6407,7 +6436,7 @@ def main() -> None:
         axT.set_xlim(0, max(_thc1.max(), _tcl.max()) * 1.12)
         axT.set_yticks(_yy); axT.set_yticklabels([_EQ_SHORT[m] for m in _EQ_ORDER])
         axT.set_xlabel("|t| of the poverty slope")
-        axT.set_title("A · SE robustness — clustering shrinks t\n(all still past |t| = 1.96)", fontsize=10)
+        axT.set_title("A · SE robustness — clustering shrinks t\n(all still past |t| = 1.96)", fontsize=STYLE_PANEL)
         axT.legend(loc="lower left", fontsize=8, frameon=True)
         axT.grid(axis="x", alpha=0.25)
 
@@ -6421,7 +6450,7 @@ def main() -> None:
         axM.set_xlim(0, _mI.max() * 1.45)
         axM.set_yticks(_yy); axM.set_yticklabels([])
         axM.set_xlabel("Moran's I of residuals  (county-block)")
-        axM.set_title("B · Residual spatial autocorrelation\n(all p < 0.001 → county-cluster SE)", fontsize=10)
+        axM.set_title("B · Residual spatial autocorrelation\n(all p < 0.001 → county-cluster SE)", fontsize=STYLE_PANEL)
         axM.grid(axis="x", alpha=0.25)
 
         # Panel C — multicollinearity (VIF of the continuous predictors)
@@ -6440,16 +6469,11 @@ def main() -> None:
         axV.set_xlim(0, max(6.0, _vv.max() * 1.3))
         axV.set_yticks(_vy); axV.set_yticklabels([_vlab[p] for p in _vpred])
         axV.set_xlabel("Variance inflation factor")
-        axV.set_title("C · Multicollinearity (VIF)\n(all < 2 → predictors well separated)", fontsize=10)
+        axV.set_title("C · Multicollinearity (VIF)\n(all < 2 → predictors well separated)", fontsize=STYLE_PANEL)
         axV.legend(loc="lower right", fontsize=8, frameon=True)
         axV.grid(axis="x", alpha=0.25)
 
-        fig.suptitle(f"Equity regressions — diagnostic overview ({_EQ_YEAR})", fontsize=13, y=1.02)
-        fig.text(0.5, -0.02,
-                 "Heteroskedasticity is a given on tract data, so SE are robust throughout; with residual spatial "
-             "autocorrelation present (B), the county-cluster SE (A, red) are the headline choice.  All poverty "
-             "slopes stay significant under the most conservative SE.  Source: 12_SQ4_equity.py + 12b_SQ4_robustness.py.",
-                 ha="center", va="top", fontsize=7.4, color="#8a8f96")
+        fig.suptitle(f"Equity regressions — diagnostic overview ({_EQ_YEAR})", fontsize=STYLE_TITLE, y=1.02)
         fig.tight_layout(rect=[0, 0.03, 1, 0.95])
         # TODO(step 2 — W6 DIAGNOSTICS FIGURES, from the W6 parquets):
         #   * QQ grids / residuals-vs-fitted / scale-location for model families A
@@ -6672,16 +6696,10 @@ def main() -> None:
     ax.set_xlim(*_CONUS_LON); ax.set_ylim(*_CONUS_LAT)
     ax.set_aspect(1.0 / np.cos(np.deg2rad(np.mean(_CONUS_LAT))))   # ~conic aspect for CONUS
     ax.axis("off")
-    ax.set_title(f"Poverty share by county ({_ILL_YEAR}) — CONUS", fontsize=15, pad=12)
+    ax.set_title(f"Poverty share by county ({_ILL_YEAR}) — CONUS", fontsize=STYLE_TITLE, pad=12)
     _cb = fig.colorbar(_pc, ax=ax, fraction=0.026, pad=0.01,
                        extend="max" if _pov["poverty_pct"].max() > _vmax else "neither")
     _cb.set_label("Population below the poverty line (%)", fontsize=10)
-    fig.text(0.5, 0.04,
-             f"One polygon = one county; poverty share = 100 x below_poverty / poverty_total summed over the county's "
-         f"tracts (ACS B17001, {_ILL_YEAR}).  Colour capped at the 98th county percentile ({_vmax:.0f}%).  "
-         f"{len(_cty_pov):,} counties shown; Alaska, Hawaii and territories fall outside the CONUS window.  "
-         "Source: 13_figures.py.",
-             ha="center", va="top", fontsize=8, color="#8a8f96")
     _map_path = fig_path("poverty_share_county_map.png")
     fig.savefig(_map_path, dpi=170, bbox_inches="tight")
     plt.close(fig)
@@ -6745,16 +6763,12 @@ def main() -> None:
         ax.set_xlim(*_CONUS_LON); ax.set_ylim(*_CONUS_LAT)
         ax.set_aspect(1.0 / np.cos(np.deg2rad(np.mean(_CONUS_LAT))))   # ~conic aspect for CONUS
         ax.axis("off")
-        ax.set_title(f"Poverty share by census tract ({_ILL_YEAR}) — CONUS", fontsize=15, pad=12)
+        ax.set_title(f"Poverty share by census tract ({_ILL_YEAR}) — CONUS", fontsize=STYLE_TITLE, pad=12)
         _cb = fig.colorbar(_pc_t, ax=ax, fraction=0.026, pad=0.01,
                            extend="max" if _pov["poverty_pct"].max() > _vmax_t else "neither")
         _cb.set_label("Population below the poverty line (%)", fontsize=10)
-        fig.text(0.5, 0.04,
-                 f"One polygon = one census tract; poverty share = 100 x below_poverty / poverty_total "
-             f"(ACS B17001, {_ILL_YEAR}).  Colour capped at the 98th tract percentile ({_vmax_t:.0f}%).  "
-             f"{_tr_nd:,} tracts shown; grey = no ACS poverty data.  Alaska, Hawaii and territories "
-             "excluded (CONUS window).  Source: 13_figures.py.",
-                 ha="center", va="top", fontsize=8, color="#8a8f96")
+        fig.text(0.5, 0.045, "Grey = no ACS poverty data.",
+                 ha="center", va="bottom", fontsize=STYLE_ANNOT, color="#555555")
         _tmap_path = fig_path("poverty_share_tract_map.png")
         fig.savefig(_tmap_path, dpi=170, bbox_inches="tight")
         plt.close(fig)
@@ -6801,18 +6815,13 @@ def main() -> None:
     ax.set_xlabel(f"Poverty share — % population below poverty line (ACS B17001, {_ILL_YEAR})")
     ax.set_ylabel("NRI flood risk — log(1 + coastal+inland flood EAL in $)")
     ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
-    ax.set_title("Flood-risk exposure vs. poverty share across census tracts", fontsize=13)
+    ax.set_title("Flood-risk exposure vs. poverty share across census tracts", fontsize=STYLE_TITLE)
     ax.legend(loc="upper right", fontsize=9, framealpha=0.9)
     ax.annotate(f"Spearman ρ = {_rho:+.2f}  (p {'<0.001' if _p_spear < 1e-3 else f'= {_p_spear:.3f}'})\n"
             f"n = {len(_pov):,} tracts",
                 xy=(0.03, 0.97), xycoords="axes fraction", va="top", ha="left", fontsize=9,
                 bbox=dict(boxstyle="round,pad=0.4", fc="white", ec="0.7", alpha=0.9))
     _cb = fig.colorbar(_hb, ax=ax); _cb.set_label("tract count (log)", fontsize=9)
-    fig.text(0.5, -0.02,
-             "One hexbin = tract density.  NRI flood-risk indicator = coastal + inland flood expected annual loss "
-         "(FEMA NRI CFLD_EALT + IFLD_EALT), log1p-transformed (exact zeros = no modelled flood exposure).  "
-         "Spearman rho is rank-based and unaffected by the transform.  Source: 13_figures.py.",
-             ha="center", va="top", fontsize=8, color="#8a8f96")
     fig.tight_layout(rect=[0, 0.02, 1, 1])
     _corr_path = fig_path("poverty_vs_nri_flood_risk.png")
     fig.savefig(_corr_path, dpi=150, bbox_inches="tight")
@@ -6874,11 +6883,15 @@ def main() -> None:
             ax.legend(title="Scope", frameon=False)
             ax.grid(True, alpha=0.25)
             fig.tight_layout()
-            for _ext in ("png", "pdf"):
-                _out = fig_path(f"fiar_response_{_outcome}_{_fdef}.{_ext}")
-                fig.savefig(_out, dpi=150, bbox_inches="tight")
+            # PNG only since 2026-08-03 (author decision) — see the note at the
+            # SQ3 distribution figure. The loop over ("png", "pdf") that used to
+            # stand here is why the registry is keyed on filename STEMS; the
+            # keying stays, because it is what lets one entry route a name
+            # regardless of extension, but nothing writes a second extension now.
+            _out = fig_path(f"fiar_response_{_outcome}_{_fdef}.png")
+            fig.savefig(_out, dpi=150, bbox_inches="tight")
             plt.close(fig)
-            print(f"Saved: fiar_response_{_outcome}_{_fdef}.png / .pdf")
+            print(f"Saved: {_out}")
 
 
     print("\nScript finished.")
