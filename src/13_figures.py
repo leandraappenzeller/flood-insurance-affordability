@@ -250,7 +250,11 @@ STEP-2 BACKLOG
 --------------
 Content changes — colours, added states, tract-level rebuilds and the new SQ4 /
 W6-diagnostics figures — are deliberately NOT made here. They are marked at
-their code sites; `grep "TODO(step 2)" src/13_figures.py` lists all eight.
+their code sites; `grep "# TODO(step 2" src/13_figures.py` lists the two that
+remain — the SQ2 recolour and the part-3b W6 diagnostics block. This line used
+to say "all eight": the count was never decremented as the backlog was worked
+off, and the pattern it quoted carried a closing paren the W6 marker does not
+have, so the command as printed matched nothing but itself.
 
 RUN
 ---
