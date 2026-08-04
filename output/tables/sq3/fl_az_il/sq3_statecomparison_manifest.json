@@ -1,8 +1,8 @@
 {
   "analysis": "SQ3 state comparison \u2014 flood risk, FIAR, indicators, threshold",
   "script": "11_SQ3_statecomparison.py",
-  "executed_utc": "2026-08-03T14:35:02+00:00",
-  "runtime_seconds": 73.318,
+  "executed_utc": "2026-08-04T06:15:29+00:00",
+  "runtime_seconds": 79.966,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -16,7 +16,7 @@
     }
   },
   "git": {
-    "commit": "fefdadc4075ba0a882404a08b31a8ce8f7919b0d",
+    "commit": "bd0ebcb4f6291729ebf381b8d5d60316988c3fac",
     "branch": "h3-threshold-leveljump",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -128,6 +128,7 @@
     "output/tables/sq3/fl_az_il/02_fiar_percentile_comparison.csv",
     "output/tables/sq3/fl_az_il/02_fiar_risk_correlation.csv",
     "output/tables/sq3/fl_az_il/03_indicator_comparison.csv",
+    "output/tables/sq3/fl_az_il/03_fiar_indicator_association.csv",
     "output/logs/sq3_fl_az_il_summary.txt",
     "output/logs/sq3_fl_az_il_detailed.log"
   ],
