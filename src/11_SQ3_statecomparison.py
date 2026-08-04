@@ -27,8 +27,11 @@ SUBSTANTIVE ORDER (console, result files, and final summary all follow it)
      physical-hazard backdrop that motivates the pairing BEFORE any insurance
      ratio enters.
   2. FIAR (Flood Insurance Affordability Ratio) — state FIAR levels, the two
-     states' positions in the national FIAR distribution, and the 51-unit FIAR-
-     vs-FEMA-flood-risk correlation (H4). Migrated from the old 07_fiar.py.
+     states' positions in the national FIAR distribution, and the FIAR-vs-FEMA-
+     flood-risk correlation (H4). Its denominator is COUNTED FROM THE DATA (the
+     units with tracts in the analysis panel), not the 51-unit classification
+     universe: Connecticut contributes no tracts, so the correlation runs on 50
+     — see section 2.3. Migrated from the old 07_fiar.py.
   3. COVERAGE-RESPONSE INDICATORS — the dynamic coverage-erosion indicators
      (CER/CDI/DII/CTU) in two cuts: (3.2) the direct FL-vs-AZ contrast of the
      indicators themselves (county-as-unit test, reusing 10_SQ2_indicators.py's
@@ -98,7 +101,7 @@ OUTPUT
     output/tables/sq3/fl_az_il/03_indicator_comparison.csv
     output/tables/sq3/fl_az_il/03_fiar_indicator_association.csv
     output/logs/sq3_fl_az_il_summary.txt
-    output/sq3/fl_az_il/sq3_fl_az_il_detailed.log
+    output/logs/sq3_fl_az_il_detailed.log
 
 Run order: 07 → 08_NRI (writes the flood index) → 09 (writes fiar_tract) →
 10_SQ2_indicators (writes dyn panel) → 11_SQ3_statecomparison (state) →
@@ -1566,6 +1569,21 @@ def dyn_fl_az_tests(panel: pd.DataFrame, mask_cer: pd.Series, mask_cdidii: pd.Se
     return pd.DataFrame(rows)
 
 
+def _flaz_dose_response_dir(base_dir: str) -> str:
+    """
+    The directory 09c writes this stage's two dose-response tables into.
+
+    ONE definition for both the section-3.3 READ and the provenance-manifest
+    lines. When each site spelled the path out for itself, the D-RULE move of
+    2026-08-02 was applied to the manifest lines only and the reader was left
+    pointing at data/processed/ — the frame came back empty and 3.3 printed
+    "dose-response association not available" over two tables that existed.
+    _SQ1 IS 09c (see the _load_sibling call in the imports), so its own
+    directory constant decides the location; nothing is repeated here.
+    """
+    return os.path.join(base_dir, _SQ1.RESPONSE_RESULTS_SUBDIR)
+
+
 def run_flaz_dose_response(proc_dir: str, verbose: bool = False) -> None:
     """
     Section 3.3 driver: re-run 09c_FIAR_response_link.py's dose-response link
@@ -1591,13 +1609,18 @@ def run_flaz_dose_response(proc_dir: str, verbose: bool = False) -> None:
 
 
 def compute_indicator_results(dyn_panel: "pd.DataFrame | None", proc_dir: str,
-                              log_path: Path) -> dict[str, pd.DataFrame]:
+                              log_path: Path,
+                              base_dir: str) -> dict[str, pd.DataFrame]:
     """
     Section 3 computation. (3.2) The direct FL-vs-AZ dynamic-indicator contrast from
     the pre-loaded dyn panel (None -> skipped). (3.3) The FIAR dose-response re-run
     on the FL/AZ subsamples; its detailed console output is captured to the log, and
     the resulting association CSV is read back for the compact summary. Returns the
     frames; the canonical dyn_fl_az_il.csv is (re)written here as before.
+
+    proc_dir stays the READ root of the shared inputs; base_dir is only what the
+    association CSV is read back from — 09c writes it under output/tables/ (D-RULE),
+    not beside the intermediates (see _flaz_dose_response_dir).
     """
     out: dict[str, pd.DataFrame] = {}
 
@@ -1615,7 +1638,8 @@ def compute_indicator_results(dyn_panel: "pd.DataFrame | None", proc_dir: str,
         log_path,
         "SECTION 3.3 — FIAR dose-response re-run (09c_FIAR_response_link.run_dose_response)",
     )
-    assoc_path = os.path.join(proc_dir, _FLAZ_DOSE_REDIRECTS["ASSOCIATION_FILENAME"])
+    assoc_path = os.path.join(_flaz_dose_response_dir(base_dir),
+                              _FLAZ_DOSE_REDIRECTS["ASSOCIATION_FILENAME"])
     out["assoc"] = pd.read_csv(assoc_path) if os.path.exists(assoc_path) else pd.DataFrame()
     return out
 
@@ -2002,7 +2026,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     manifest.add("FIAR rank-EAL correlation (canonical)",
                  _save_csv(fiar["corr"], res_dir, FIAR_H4_CORR_FILENAME))
 
-    indicators = compute_indicator_results(dyn_panel, proc_dir, log_path)
+    indicators = compute_indicator_results(dyn_panel, proc_dir, log_path, base_dir)
     if not indicators["dyn"].empty:
         manifest.add("dynamic-indicator contrast (canonical)",
                      _save_csv(indicators["dyn"], res_dir, DYN_FLAZ_FILENAME))
@@ -2013,9 +2037,11 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # same class of drift the 2026-08-03 legitimacy audit found in 13_figures'
     # header. Corrected to where 09c actually puts them; nothing about what is
     # computed or written changes.
-    # _SQ1 IS 09c (see the _load_sibling call in the imports), so its own
-    # directory constant is what decides this — not a path repeated here.
-    _resp_dir = os.path.join(base_dir, _SQ1.RESPONSE_RESULTS_SUBDIR)
+    # The location now comes from _flaz_dose_response_dir(), which section 3.3's
+    # read-back also calls: that read was missed by the correction above and went
+    # on pointing at data/processed/, so 3.3 reported "not available" while these
+    # manifest lines named the two files correctly. One definition, both sites.
+    _resp_dir = _flaz_dose_response_dir(base_dir)
     manifest.add("dose-response gradient (canonical)",
                  os.path.join(_resp_dir, _FLAZ_DOSE_REDIRECTS["GRADIENT_FILENAME"]))
     manifest.add("dose-response association (canonical)",
