@@ -15,15 +15,11 @@ Substantive story, in exactly this order
 2. EXTREME EQUITY CASES       tracts jointly in the top poverty tercile, the top
                               flood-EAL tercile, and without any observed NFIP
                               policy; geographic concentration.
-(The income-specific FIAR threshold analysis that used to be Section 2 was
- removed on 2026-07-24, user-directed: its dynamic 2023->2024 Hansen machinery
- was disproportionately complex relative to what the cross-sectional SQ4
- equity story needs.  The standalone script 12a_SQ4_income_thresholds.py and
- its 12b R17-R25 robustness / 13_figures threshold panels were deleted with
- it.)
-The low-income group is the substantive focus throughout, but it is always
-reported WITHIN the direct low/medium/high comparison rather than in a
-standalone section, so every low-income value has a meaningful reference point.
+3. MECHANISM / CHANNEL BLOCKS (M-1..M-5, printed after Section 2):
+   H6 premium/income gradients on the FIAR panel, H7a household-weighted
+   burden share vs median classification (CONFIRMATORY — the only
+   confirmatory test in SQ4), H7b dispersion and the overlooked share,
+   H8 margins and choice sets, H9 CRS participation and depth.
 
 All robustness checks, sensitivity specifications, model diagnostics and influence
 analyses live in src/12b_SQ4_robustness.py and are NOT executed by this script.
@@ -74,6 +70,8 @@ figure suite (13_figures.py).  HC1 results are retained in the CSV columns
 The pooled standardised model is a supplementary synthesis: it is computed and
 saved (13_figures.py reads it) but only its average slope is reported here; the
 full per-metric pooled table is printed by 12b_SQ4_robustness.py.
+The stage's only CONFIRMATORY test is H7a (M-2, block 3 above); its inference
+is a one-sided county-block bootstrap with a plus-one p, not an analytic SE.
 
 Report modes
 ------------
@@ -165,8 +163,9 @@ import core_stats
 # of which was private). SQ4 stages may import sq2_core; see its layering rule.
 import sq2_core
 
-# NOTE: this script fits ONLY OLS models (Sections 1.3 and 1.4).  The NB2
-# count-model robustness (statsmodels) lives in 12b_SQ4_robustness.py.
+# NOTE: this script fits ONLY OLS models (Sections 1.3 and 1.4 plus the
+# H6 / H7b / H8b / H9 gradient blocks).  The NB2 count-model robustness
+# (statsmodels) lives in 12b_SQ4_robustness.py.
 
 # ---------------------------------------------------------------------------
 # Paths / settings
@@ -193,7 +192,9 @@ ANALYSIS_NAME: str = ("SQ4 equity — income and poverty gradients in flood-"
 OUT_MANIFEST: str = os.path.join("output", "tables", "sq4",
                                  "sq4_equity_manifest.json")
 
-# Set from the CLI in __main__; read by main().
+# Set from the CLI in __main__. main() receives the same values as parameters;
+# the module-level pair exists for the project-wide provenance convention
+# (asserted by tests/test_provenance_rollout.py).
 ALLOW_DIRTY: bool = False
 FORCE_STALE: bool = False
 
@@ -227,10 +228,11 @@ FIAR_PANEL_EXPECTED_N: int = 26_280
 # The run mode is called `run_mode` everywhere in the code for exactly that
 # reason; `mode` continues to mean report verbosity.
 #
-# WHY SMOKE IS NOT "FEWER DRAWS" HERE. 10_SQ2_threshold's smoke mode cuts a
-# bootstrap draw count. This stage has no bootstrap: its inference is analytic
-# (cluster-robust sandwich, _cov_sandwich), so there is no precision dial to
-# turn. Smoke therefore means two things and only two:
+# SMOKE AND DRAWS. The OLS inference in this stage is analytic (cluster-robust
+# sandwich), so there is no global draw dial; the two bootstrap blocks that DO
+# draw — H7a and the H8c E2 contrast — cut their counts in smoke
+# (H7A_SMOKE_N_BOOT / H8C_E2_SMOKE_N_BOOT), as wiring checks only. Beyond
+# that, smoke means two things and only two:
 #
 #   1. TOTAL PATH SEPARATION (D3b). Every write — primary tables, compat copies,
 #      the manifest and the log — is mirrored under data/processed/smoke/ at its
@@ -910,7 +912,7 @@ def compute_income_group_comparison(du: pd.DataFrame) -> pd.DataFrame:
 
 
 def compute_high_flood_income_gap(du: pd.DataFrame) -> pd.DataFrame:
-    """Section 1.4: NFIP presence across income groups within national flood-EAL
+    """Section 1.5: NFIP presence across income groups within national flood-EAL
     terciles.  Tidy grid (income group x flood tercile) with tract counts and the
     share of tracts with / without an observed NFIP policy; the console shows the
     top-tercile rows (the full grid in full mode / the CSV)."""
@@ -1249,13 +1251,6 @@ def compute_income_effects(fit: dict, cs: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-# NOTE: the Poisson/NB2 fitting code, the model-family selection rule and the
-# A/B/C control-specification comparison were REMOVED from this script by the
-# 2026-07-23 simplification (user-approved option A).  The NB2 robustness fit
-# and the alternative-controls comparison now live in 12b_SQ4_robustness.py;
-# no automated model-family selection exists anywhere in the project anymore.
-
-
 def _ols_coefficient_table(fit: dict) -> pd.DataFrame:
     """Machine-readable coefficient table for the primary log-linear OLS —
     the tidy ols() output (term/coef/se/t/p, cluster SE, t(G-1) inference)
@@ -1477,7 +1472,7 @@ def compute_primary_poverty_models(df: pd.DataFrame,
 # OLS is linear, so beta_FIAR = beta_premium - beta_income EXACTLY, in every
 # specification. That identity is reported per specification as a wiring
 # diagnostic: a non-zero value means the join or the sample drifted between the
-# three regressions, not that the world is interesting.
+# three regressions.
 #
 # Reading expectations for the mechanism block are preregistered in
 # docs/preregistration_sq4.md, append A3, and are printed verbatim below.
@@ -1512,7 +1507,7 @@ H6_COVERAGE_CONTROL: str = "log_cov_per_policy"
 # transfer to a cross-section. The 2023 vintage is reported as a named
 # sensitivity beside the primary rather than silently preferred either way.
 # NOTE only sfha_share and prefirm_share carry a year: flood_eal comes from
-# 08's NRI artefact, a single release with no year dimension, so it is
+# 08's NRI artefact, a single release in 2025, so it is
 # identical in the primary and the sensitivity.
 H6_RISK_VINTAGE_SENSITIVITY_YEAR: int = 2023
 H6_RISK_CONTROLS_2023: list[str] = ["sfha_share_2023", "prefirm_share_2023",
@@ -1992,7 +1987,7 @@ def h7a_bootstrap(panel: pd.DataFrame, tau: float, weights: np.ndarray,
     }
 
 
-def _h7a_panel(du: pd.DataFrame) -> pd.DataFrame:
+def _h7a_panel() -> pd.DataFrame:
     """The H7a frame: the FIAR cross-section plus its B19001 bracket counts.
 
     The bracket counts travel inside fiar_tract_B19013_{YEAR}.parquet already
@@ -2014,9 +2009,9 @@ def _h7a_panel(du: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def compute_h7a(du: pd.DataFrame, run_mode: str = "final") -> dict:
+def compute_h7a(run_mode: str = "final") -> dict:
     """H7a: the confirmatory comparison, its sensitivities and its decomposition."""
-    panel = _h7a_panel(du)
+    panel = _h7a_panel()
     tau_info = read_tau_star()
     tau = tau_info["tau_pct"] / 100.0
     hh_w = panel["hh_total"].to_numpy(float)
@@ -2200,10 +2195,10 @@ def assign_distance_bin(distance_pct: np.ndarray) -> np.ndarray:
     return np.where(np.isfinite(distance_pct), out, None)
 
 
-def compute_h7b(du: pd.DataFrame) -> dict:
+def compute_h7b() -> dict:
     """H7b: overlooked share by distance bin x dispersion tercile, plus one
     descriptive regression companion."""
-    panel = _h7a_panel(du)
+    panel = _h7a_panel()
     tau_info = read_tau_star()
     tau = tau_info["tau_pct"] / 100.0
 
@@ -3773,8 +3768,8 @@ def main(mode: str = REPORT_MODE, allow_dirty: bool = False,
     models = compute_primary_poverty_models(df, state_dummies)
     extreme = compute_extreme_cases()
     h6 = compute_h6_gradients(du)
-    h7a = compute_h7a(du, run_mode=run_mode)
-    h7b = compute_h7b(du)
+    h7a = compute_h7a(run_mode=run_mode)
+    h7b = compute_h7b()
     h8a = compute_h8a_report()
     h8b = compute_h8b(du)
     h8c = compute_h8c()
@@ -3812,7 +3807,7 @@ def main(mode: str = REPORT_MODE, allow_dirty: bool = False,
                        for p in paths.values()),
         runtime_seconds=time.time() - _started,
         git=_git,
-        seed=None,          # this stage draws no randomness
+        seed=H7A_SEED,      # the H7a and H8c-E2 county bootstraps (both 42)
         stale_inputs=_stale,
         extra={
             "role": "SQ4 primary equity analysis",

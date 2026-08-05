@@ -10,15 +10,15 @@ does it compare to pre-reform benchmarks?"
 
 HYPOTHESIS (H1)  — DIRECTIONAL, as approved 2026-07-27
 ------------------------------------------------------
-"Fully implemented risk-based pricing is associated with a FIAR ABOVE the
+"Fully implemented risk-based pricing is associated with a FIAR above the
 pre-reform literature benchmark (CBO 2017)."
 
-The earlier non-directional wording ("departs systematically from") was
+(The earlier non-directional wording ("departs systematically from") was
 replaced deliberately: the primary comparison is directional, and a
 non-directional hypothesis must not sit alongside a directional test. The
 verdict logic can still return "contradicted" when the estimate is
 significantly BELOW the benchmark, so a result opposite to H1 is reported as
-such rather than hidden inside "not supported".
+such rather than hidden inside "not supported".)
 
 WHAT THIS FILE ANSWERS
 -----------------------------------------
@@ -32,13 +32,13 @@ WHAT THIS FILE ANSWERS
 
 It does NOT run, print, or conclude anything about robustness. Robustness lives
 in 09b_SQ1_robustness.py and is never imported or executed from here. The
-FIAR x coverage-response dose-response link lives in 09c_FIAR_response_link.py.
+FIAR x coverage-response link lives in 09c_FIAR_response_link.py.
 The supplementary mean-premium appendix comparison (Choi et al. 2024) lives in
-09d_benchmark_appendix.py.
+09d_benchmark_appendix.py *.
 
 BENCHMARK DESIGN  (revised 2026-07-27)
 --------------------------------------
-  CBO (2017) is the SINGLE benchmark of this analysis and the only input to the
+  CBO (2017) is the single benchmark of this analysis and the only input to the
   H1 verdict. Comparability: "close analog". The source is held so its universe, 
   its minimum-policy floor and its income concept are documented facts and are 
   stated in table 03 (see the Box 3 constants in sq1_core). 
@@ -46,7 +46,7 @@ BENCHMARK DESIGN  (revised 2026-07-27)
   unverified source but three residual gaps: the DENOMINATOR POPULATION (CBO's
   is households in single-family residences, derived rather than published), the
   COUNTING UNIT, and the FLOOR. The comparison uses this project's own min-10
-  sample and never claims to replicate CBO's sample construction.
+  sample and the min-25 CBO sample analogy sits in ROB 3.
 
   TWO QUANTITIES, ONE VERDICT. CBO reports both a central value (0.8% of
   household income, p. 18) and a range holding the central two thirds of its
@@ -78,7 +78,7 @@ BENCHMARK DESIGN  (revised 2026-07-27)
   coverage comparison is nominal only: the statutory building limit is a nominal
   cap that has never been indexed. Each carries its limitations as a column.
 
-  A second, mean-premium literature comparison used to sit beside it here as a
+  *A second, mean-premium literature comparison used to sit beside it here as a
   "secondary benchmark" and could downgrade the verdict to "partially
   supported". It was moved to the APPENDIX (09d_benchmark_appendix.py) on
   2026-07-27: correspondence with that study's authors established that their
@@ -326,10 +326,11 @@ FIAR_K_COLS: list[str] = [f"FIAR_{c}" for c in B19001_COLS]       # [-] derived
 # so a calendar-day mismatch would inject roughly 7 percentage points into an
 # eight-year comparison. This date is used ONLY for the premium comparison; it
 # changes no sample, no ratio and no verdict.
-# TODO(author decision): this additional comparison date needs a preregistration
-# entry. docs/preregistration_sq1.md records the primary snapshot (31 December)
-# and the robustness dates; the CBO-aligned premium date is not yet written down
-# there. See the draft entry 3 added on 2026-07-28.
+
+# Preregistered in docs/preregistration_sq1.md A8.4 (resolves the open draft
+# entry A3): §2's 31 December snapshot stands unchanged for the FIAR
+# distribution, the band comparison and the H1 verdict; 31 August applies to
+# the premium comparison alone, which is reported at both dates.
 CBO_ALIGNED_SNAPSHOT_MONTH_DAY: str = "08-31"
 
 # Statutory maximum NFIP building coverage for a single-family dwelling

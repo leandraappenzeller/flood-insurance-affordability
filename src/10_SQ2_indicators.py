@@ -590,11 +590,6 @@ def _round_p_y0(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-# print_comparison — the per-indicator group-comparison table — moved to sq2_core
-# on 2026-08-02: 11_SQ3_statecomparison.py and 11_SQ3_coastal_inland.py both
-# print it, and it was reached through this module's private name.
-
-
 def _deductible_case_sql(code_col: str) -> str:
     """
     Build a DuckDB CASE expression mapping a deductible code column to dollars

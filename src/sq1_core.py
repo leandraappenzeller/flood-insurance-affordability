@@ -41,7 +41,6 @@ used by
 
 WHY THIS FILE CARRIES NO PIPELINE NUMBER
 ----------------------------------------
-It was called 09_SQ1_core.py until 2026-07-28. The number was wrong twice over.
 
 A number in this project means a POSITION IN THE DATA-DEPENDENCY ORDER: 07 runs
 after 06 and before 09 because it consumes what 06 wrote. A shared library has no
@@ -106,20 +105,12 @@ import core_stats
 #   EFFECT ON 31 AUGUST 2016, which is the date the comparison carries
 #   (CBO_BENCHMARK_DATA_DATE).
 #
-#   PAGE REFERENCES ARE PER FACT, NOT PER REPORT. Until 2026-07-28 every CBO
-#   constant here cited "pp. 19-21" because which printed page carried which
-#   figure had not been checked. The author has since read the source and
-#   recorded the printed page for each fact, so a reader can now go to one page
-#   rather than three. The per-fact source strings below (CBO_SOURCE_*) are the
-#   only form in which a page may be quoted; do not reintroduce a range, and do
-#   not attach a page to a fact that has none recorded here.
-#
 #   As recorded in this project, the construction is the tract median premium of
 #   primary single-family policies divided by the tract median household income,
 #   with tracts equally weighted.
 #   PROJECT ANALOG: FIAR_median = median_premium / median_hh_income, aggregated
 #   as the equally-weighted median across retained tracts.
-#   COMPARABILITY: "close analog". The source IS held and HAS been read, so the
+#   COMPARABILITY: "close analog". The source is held and has been read, so the
 #   universe, the floor and the denominator definition are documented facts (see
 #   the Box 3 constants below). The residual gaps that keep this short of a
 #   replication are the DENOMINATOR POPULATION (CBO's is households in
@@ -166,8 +157,7 @@ CHOI_BENCHMARK: float = 0.010     # [*] appendix-only; only change with a new so
 # centre: the central two thirds OF THE RATIOS lie between 0.5% and 1.5% of
 # household income (p. 18).
 #
-# THE UNIT IS TRACTS, NOT HOUSEHOLDS. Until 2026-07-28 this project described the
-# reference share as "about 67% of households". The source says two thirds of the
+# THE UNIT IS TRACTS, NOT HOUSEHOLDS. The source says two thirds of the
 # RATIOS, and a ratio in this analysis is a tract-level quantity — one median
 # premium over one median income, per tract — so the reference share is a share
 # of TRACTS. The two are not interchangeable: a share of tracts and a share of
@@ -344,13 +334,7 @@ def qualitative_summary_position(value: float,
                                  reference: float = CBO_QUALITATIVE_SUMMARY_VALUE) -> str:
     """Where *value* falls relative to CBO's "less than 1 percent" summary.
 
-    Returns "inside", "above" or "at". MEASURED, never asserted: the first
-    version of this comparison was a fixed sentence claiming that both the
-    project estimate and the benchmark fell inside the characterisation, written
-    when the project estimate was assumed to be below 1%. It was not — the
-    measured 2024 equal-weighted median is above one percent — so the sentence
-    would have shipped a false statement into a thesis-facing table. A generated
-    string may state a relation only if it computed it.
+    Returns "inside", "above" or "at". MEASURED, never asserted.
     """
     if not np.isfinite(value):
         return "not measurable"
@@ -757,7 +741,7 @@ def compute_fiar_ratios(
 
     The two headline ratios share a denominator (ACS 5-year B19013 tract median
     household income) and differ only in the premium statistic in the numerator.
-    The bracket ratios are used by SQ4, not by SQ1.
+    The bracket ratios are used by SQ4.
 
     Parameters
     ----------
@@ -1277,13 +1261,6 @@ def h1_overall_verdict(
     The single overall H1 verdict. CBO (2017) is the ONLY benchmark that decides
     it — the verdict is a function of the CBO comparison and of nothing else.
 
-    An earlier design also passed a second, mean-premium comparison in here and
-    let a disagreement downgrade "supported" to "partially supported". That
-    comparison moved to the appendix (09d_benchmark_appendix.py) on 2026-07-27
-    because the study it references is built differently from this project (it
-    focuses on non-SFHA policies and uses a different premium field), so it
-    cannot bear inferential weight. It is now supplementary and, by construction,
-    unable to reach this function.
     """
     if cbo_comparability == COMPARABILITY_APPROX:
         return ("formal conclusion unavailable: benchmark comparability "
@@ -1565,15 +1542,3 @@ def rr2_year_description(audit: dict[str, object], threshold: float = 0.999) -> 
     return f"RR 2.0 transition year ({100 * share:.2f}% of policies RR 2.0-rated)"
 
 
-# =============================================================
-# PROVENANCE HELPERS — MOVED
-# =============================================================
-# sha256_file, project_relative, git_state, ENVIRONMENT_FILES, PROVENANCE_FILE,
-# file_provenance, provenance_block, require_clean_working_tree and
-# environment_info now live in core_io.py, unchanged.
-#
-# None of them mentioned a FIAR, a benchmark or a verdict, so none of them
-# belonged in an SQ1 module — and while they lived here, any stage that wanted a
-# manifest had to import SQ1 to get one. Consumers import core_io DIRECTLY:
-# nothing is re-exported from here, so the dependency is visible at the import
-# line rather than hidden behind this module.

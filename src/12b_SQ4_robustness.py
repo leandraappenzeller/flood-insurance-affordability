@@ -523,7 +523,7 @@ def build_family_a_designs(du: pd.DataFrame) -> list[dict]:
             })
 
     # --- H7b (M-3): mirrors the companion in _EQ.compute_h7b ---------------
-    panel = _EQ._h7a_panel(du)
+    panel = _EQ._h7a_panel()
     tau = _EQ.read_tau_star()["tau_pct"] / 100.0
     counts = panel[_EQ.core_stats.B19001_COLS].to_numpy(float)
     y_star = panel["median_premium"].to_numpy(float) / tau

@@ -107,7 +107,6 @@ that module as a library rather than requiring its national run to have happened
 import argparse
 import sys
 import os
-import math
 import importlib.util
 import time
 
@@ -164,7 +163,7 @@ import sq2_core
 _ind_rollup_cache       = sq2_core.rollup_cache
 _ind_cluster_boot_ci    = sq2_core.cluster_bootstrap_ci
 _ind_holm_pvalues       = sq2_core.holm_pvalues
-_ind_mwu_normal_approx  = sq2_core.mwu_normal_approx   # NaN-filtering variant the dynamic tests need
+_ind_mwu_normal_approx  = sq2_core.mwu_normal_approx   # NaN-filtering; used by 2B (FIAR) and 2C (indicators)
 _ind_print_comparison   = sq2_core.print_comparison
 _IND_INDICATORS         = sq2_core.INDICATORS
 
@@ -298,41 +297,6 @@ def describe_coastal_inland_grouping(proc_dir: str) -> pd.DataFrame:
 # PART 2B — FIAR: coastal vs inland FIAR comparison
 # -------------------------------------------------------------
 
-def _average_ranks(a: np.ndarray) -> np.ndarray:
-    """
-    Fractional ranks 1..n where TIED values share their MEAN rank (scipy rankdata
-    method="average"). Ordinal ranks (argsort().argsort()) give tied values distinct
-    consecutive ranks, which biases the Mann-Whitney U whenever ties are present.
-    """
-    order = a.argsort(kind="stable")
-    sorted_a = a[order]
-    _, inv, counts = np.unique(sorted_a, return_inverse=True, return_counts=True)
-    bounds = np.concatenate([[0], np.cumsum(counts)])
-    group_mean_rank = (bounds[:-1] + bounds[1:] + 1) / 2.0
-    ranks = np.empty(len(a), dtype=float)
-    ranks[order] = group_mean_rank[inv]
-    return ranks
-
-
-def _mwu_normal_approx(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
-    """
-    Two-sided Mann-Whitney U statistic with normal-approximation p-value
-    (tie-corrected). Returns (U, p_value). Valid for large samples. Uses average
-    (mid-)ranks so both U and its variance are tie-consistent.
-    """
-    nx, ny   = len(x), len(y)
-    combined = np.concatenate([x, y])
-    ranks    = _average_ranks(combined)
-    u1       = ranks[:nx].sum() - nx * (nx + 1) / 2.0
-    _, tc    = np.unique(combined, return_counts=True)
-    N        = nx + ny
-    var_u    = (nx * ny / (N * (N - 1))) * ((N ** 3 - N) / 12.0
-               - ((tc ** 3 - tc)).sum() / 12.0)
-    z        = (u1 - nx * ny / 2.0) / math.sqrt(max(var_u, 1e-12))
-    p_val    = 2 * (1 - 0.5 * (1 + math.erf(abs(z) / math.sqrt(2))))
-    return float(u1), float(p_val)
-
-
 def compute_coastal_inland_comparison(
     df_fiar_by_year: dict[int, pd.DataFrame],
     years: list[int],
@@ -349,6 +313,7 @@ def compute_coastal_inland_comparison(
     neither carries a confirmatory verdict, and every row is stamped
     role="descriptive":
       - Mann-Whitney U (tract-level, unweighted, two-sided): overall rank shift
+        (sq2_core.mwu_normal_approx — the same implementation as PART 2C)
       - Nonparametric bootstrap for the policy-weighted P50 gap (coastal minus
         inland), with 95% percentile CI and two-tailed p-value.
 
@@ -394,6 +359,14 @@ def compute_coastal_inland_comparison(
         fi = inl["FIAR_median"].to_numpy(dtype=float)
         wi = inl["n_policies"].to_numpy(dtype=float)
 
+        # The PW quantile drops non-finite values internally, but the bootstrap
+        # index draws, the MWU sample sizes and the reported tract counts do not
+        # — so restrict everything to finite-FIAR tracts once, up front.
+        mc = np.isfinite(fc)
+        mi = np.isfinite(fi)
+        fc, wc = fc[mc], wc[mc]
+        fi, wi = fi[mi], wi[mi]
+
         p50c = policy_weighted_quantiles(fc, wc, [50])[0]
         p50i = policy_weighted_quantiles(fi, wi, [50])[0]
         gap  = p50c - p50i
@@ -411,8 +384,8 @@ def compute_coastal_inland_comparison(
         ci_lo, ci_hi = float(np.percentile(boot, 2.5)), float(np.percentile(boot, 97.5))
         p_boot = min(2 * min((boot <= 0).mean(), (boot >= 0).mean()), 1.0)
 
-        # Mann-Whitney U (tract-level, unweighted)
-        u_stat, p_mw = _mwu_normal_approx(fc, fi)
+        # Mann-Whitney U (tract-level, unweighted; shared sq2_core implementation)
+        u_stat, p_mw = _ind_mwu_normal_approx(fc, fi)
         r_rb = 1.0 - 2.0 * u_stat / (nc * ni)
 
         print(f"\n  {year}: coastal n={nc:,}  inland n={ni:,}")
@@ -623,10 +596,12 @@ def run_coastal_inland_threshold(proc_dir: str, mode: str = "smoke",
     says so explicitly, and so must any prose drawn from it.
 
     Inference caveats carry over from the national run unchanged -- they are
-    properties of the estimator, not of the scope: the Lin (2000) caveat on the
-    threshold CI, weak-identification precedence over the H3 verdict, and the
-    conditional-Wald wording for the slope-change test. Each group's summary rows
-    carry 10_SQ2_threshold's own weak-id flags, which is where those caveats land.
+    properties of the estimator, not of the scope: the threshold CI and the
+    level/slope tests come from the county-block bootstrap that RE-SEARCHES tau
+    in every draw (the as-if-tau-known conditional test is a documented technical
+    value only), and weak identification takes precedence over the H3 verdict.
+    Each group's summary rows carry 10_SQ2_threshold's own weak-id flags, which
+    is where those caveats land.
 
     Parameters
     ----------
@@ -757,12 +732,13 @@ def _print_coastal_inland_threshold_report(combined: pd.DataFrame, mode: str) ->
             print(f"  {str(outcome):<6} {str(r['group']):<8} {tau_s:>10}  {weak_s:<8} {verdict[:58]}")
     print("\n  Caveats (unchanged from the national run — they are properties of the")
     print("  estimator, not of the scope):")
-    print("    - the threshold CI follows Hansen's likelihood-ratio inversion; the")
-    print("      Lin (2000) caveat on its coverage applies here as nationally.")
+    print("    - the threshold CI is the county-block bootstrap interval; each")
+    print("      draw re-searches tau, so location uncertainty is inside it.")
     print("    - a weak-identification flag takes PRECEDENCE over the H3 verdict:")
     print("      read the flag first, and do not quote a tau it qualifies.")
-    print("    - the slope-change test is CONDITIONAL on a threshold having been")
-    print("      located; it is not a joint test of existence and direction.")
+    print("    - the slope-change test is the two-sided bootstrap Delta-beta test;")
+    print("      threshold-estimation uncertainty propagates into it (the as-if-")
+    print("      tau-known conditional test is a documented technical value only).")
     print("    - the coastal group ~reproduces the national sample. The INLAND fit")
     print("      is the informative one; do not present coastal as independent.")
     if mode == "smoke":

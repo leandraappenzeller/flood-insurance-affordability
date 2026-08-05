@@ -1262,29 +1262,13 @@ def compute_state_rank_levels_ci(
     bootstraps each state's own median rank, which is what a reader needs to see
     the three states' positions with their uncertainty.
 
-    WHY THIS LIVES HERE. It used to run inside 13_figures.py — a figure script
-    resampling 5,000 times to produce an inferential quantity that existed in no
-    table, could not be checked by any baseline, and would silently change if the
-    figure code were edited. The 2026-08-03 legitimacy audit reported it (finding
-    A7); this is the fix. The figure now reads the CSV.
-
-    THE DESIGN IS THE FIGURE'S DESIGN, DELIBERATELY UNCHANGED, so the artefact
-    reproduces the numbers the figure has been drawing:
-      * ranks come from policy_weighted_rank over the year's whole tract frame,
-        then are masked to the state and to finite values;
-      * the RNG is np.random.default_rng(seed) RESET AT THE START OF EACH YEAR;
-      * the draw order is replicate-major, state-minor — for b in range(n_boot):
-        for st in states — so each state's stream depends on how many states come
-        before it, exactly as the figure's loop did;
-      * the point estimate is the plain (equal-tract) median of the state's ranks,
-        matching median_rank in the gap test.
-    Changing any of those would be a different estimator, not a tidier one.
-
-    The universe filter (US_STATES_AND_DC) is applied for consistency with
-    compute_state_rank_summary and test_fl_az_rank_gap. It is a no-op on the
-    current tract files, which carry no territories — Step D of 07 drops them for
-    want of ACS income — but it is what makes "the same national distribution" a
-    property of the code rather than of today's data.
+    The bootstrap design is fixed and reproduces 13_figures.py's historical
+    numbers: ranks from policy_weighted_rank over the year's whole tract frame,
+    RNG reset per year, draw order replicate-major/state-minor, point estimate =
+    plain equal-tract median (matching median_rank in the gap test). Changing any
+    of those would be a different estimator, not a tidier one. The
+    US_STATES_AND_DC filter keeps the reference universe identical to
+    compute_state_rank_summary and test_fl_az_rank_gap.
     """
     rows: list[dict] = []
     for year in years:

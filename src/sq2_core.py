@@ -632,16 +632,15 @@ def mwu_normal_approx(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
     variance are tie-consistent (no continuity correction -> matches scipy
     method="asymptotic", use_continuity=False).
 
-    THIS is the NaN-FILTERING variant: it strips non-finite values from each
-    group before ranking and returns (nan, nan) when either group is then empty.
+    This variant FILTERS NaN: it strips non-finite values from each group
+    before ranking and returns (nan, nan) when either group is then empty.
     The dynamic-indicator comparisons need that, because an indicator is NaN
     wherever its denominator was zero.
 
-    NOTE: 11_SQ3_coastal_inland.py carries a sibling copy of this helper (and of
-    average_ranks) for its PART 2B FIAR comparison, where the inputs are already
-    finite; it uses THIS function for its PART 2C dynamic comparison. The two are
-    the same arithmetic and are kept in sync by hand. 13_figures.py only consumes
-    the p-values from the CSVs and computes no MWU of its own.
+    This is the project's ONLY Mann-Whitney implementation: both 11er files
+    (state comparison and coastal/inland, PARTS 2B and 2C alike) call it here.
+    13_figures.py only consumes the p-values from the CSVs and computes no MWU
+    of its own.
     """
     x = x[np.isfinite(x)]; y = y[np.isfinite(y)]
     nx, ny = len(x), len(y)

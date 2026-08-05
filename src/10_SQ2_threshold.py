@@ -38,8 +38,7 @@ HYPOTHESIS H3 (evaluated, NOT assumed): Above the empirically estimated burden
 threshold tau*, the slope of the FIAR -> coverage-outcome relationship shifts
 UPWARD -- most clearly in market exit (CER), confirmatorily in coverage reduction
 (CDI) and deductible increase (DII) -- consistent with a binding affordability
-constraint. The formal analysis does not presume H3; it lets the data support,
-contradict, or fail to identify it.
+constraint. 
 
 For each outcome, in order (run_h3_analysis -> estimate_outcome_h3):
   Step 1  EXISTENCE  -- does a threshold exist at all? County-cluster bootstrap
@@ -75,11 +74,9 @@ the intercept and the FIAR slope switch at tau while the four controls
 (homeownership, poverty, SFHA share, pre-FIRM share) keep ONE common coefficient
 across regimes -- so existence and the slope test concern the FIAR slope
 specifically, not a control-coefficient jump. Each outcome gets its OWN estimated
-threshold (CER's tau is NOT imposed on CDI/DII). Weighting is policy-weighted WLS,
-clustering is county5. A documented one-sided conditional p stays in the summary
-for the pre-registration trail (the one-sided slope test, the CER-imposed-tau
-design and Hansen's fully-switching spec were the pre-registered 2026-07-06
-headline, superseded for the primary on 2026-07-24 with Leandra + Bresch).
+threshold. Weighting is policy-weighted WLS,clustering is county5. 
+A documented one-sided conditional p stays in the summary for the pre-registration 
+trail.
 
 METHOD (Hansen, B.E. (2000), "Sample Splitting and Threshold Estimation",
 Econometrica 68(3), 575-603, and Hansen (1996) for the existence test). Estimation
@@ -235,9 +232,9 @@ RANDOM_SEED: int = 42                         # reuse the pipeline-wide seed
 MIN_SCOPE_TRACTS: int = 50                    # a REPORT_SCOPES entry / CER subgroup below this is skipped
 # Income terciles are cut on ONE national distribution, INDEPENDENT of the active
 # geographic scope, so "low/medium/high income" denotes the SAME national dollar
-# bands in the national run AND in the FL/AZ re-run (11_SQ3_statecomparison.py flips
-# ANALYSIS_STATES/REPORT_SCOPES/PRIMARY_SCOPE to FL/AZ; without this its terciles
-# would be re-cut on the FL/AZ income distribution -- not comparable to the national
+# bands in the national run AND in the FL/AZ/IL re-run (11_SQ3_statecomparison.py flips
+# ANALYSIS_STATES/REPORT_SCOPES/PRIMARY_SCOPE to FL/AZ/IL; without this its terciles
+# would be re-cut on the FL/AZ/IL income distribution -- not comparable to the national
 # rows). The cut is policy-weighted national terciles of tract median_hh_income
 # (B19013, weight = baseline n_policies) over the FULL baseline fiar_tract panel --
 # 10_SQ2_indicators.py's assign_income_groups() definition (~= $75k / $106k).
@@ -295,19 +292,10 @@ REGEOCODE_OFFSET_RATIO: float = 0.50          # county net change below this fra
 MIN_POLICIES_BOTH_YEARS: int = MIN_POLICIES_PER_TRACT
 
 # B19001 income-bracket midpoints (USD) and their column order are imported from
-# core_stats at the top of this file -- ONE copy for the repo. They used to be
-# spelled out here under a comment asserting that "each numbered script in this
-# repo is self-contained (no cross-script imports; digit-prefixed filenames are
-# not valid Python module names)". The FILENAME constraint is real; the
-# conclusion stopped being true when core_io and core_stats were created, and
-# this file already imports core_io. A comment that justifies one copy licenses
-# the next, so both went (2026-07-29).
+# core_stats at the top of this file -- ONE copy for the repo. 
 HBS_LOW_COLS:  List[str] = [c for c, m in B19001_MIDPOINTS.items() if m < 35_000]
 HBS_MID_COLS:  List[str] = [c for c, m in B19001_MIDPOINTS.items() if 35_000 <= m < 100_000]
 HBS_HIGH_COLS: List[str] = [c for c, m in B19001_MIDPOINTS.items() if m >= 100_000]
-
-# DEDUCTIBLE_USD (the deductible-code -> USD schedule) moved to sq2_core on
-# 2026-08-02 with aggregate_outcome_year, its only caller in this file.
 
 # SFHA flood-zone classification: ratedFloodZone starting with 'A' or 'V' is
 # High (SFHA); same rule already used in 02_nfip_quality_check.py
@@ -2197,9 +2185,9 @@ def _income_tercile_masks(
 
     The cut POINTS come from the FULL national baseline panel (_national_income_tercile_
     cuts), NOT from the *inc*/*w* passed in, whenever INCOME_TERCILES_NATIONAL is set and
-    main() has recorded proc_dir. That makes the bands scope-free: the FL/AZ re-run
+    main() has recorded proc_dir. That makes the bands scope-free: the FL/AZ/IL re-run
     (11_SQ3_statecomparison.py) reuses the SAME national dollar cuts instead of re-cutting
-    on its FL/AZ subsample. With the flag off (or before main() sets _PROC_DIR), the cut
+    on its FL/AZ/IL subsample. With the flag off (or before main() sets _PROC_DIR), the cut
     falls back to the terciles of the *inc*/*w* actually passed (the active scope/sample).
     Either way membership uses inc <= lo_cut (low), lo_cut < inc <= hi_cut (medium), inc >
     hi_cut (high); NaN income falls in NO group.
@@ -2897,8 +2885,8 @@ def assign_h3_verdict(
 # =============================================================
 # PRIMARY H3 ORCHESTRATION
 # -------------------------------------------------------------
-# CER/CDI/DII are estimated symmetrically -- each gets its OWN threshold (no
-# imposed CER tau), the partial-switching primary spec (H3_PRIMARY_SPEC =
+# CER/CDI/DII are estimated symmetrically -- each gets its OWN threshold, 
+# the partial-switching primary spec (H3_PRIMARY_SPEC = 
 # "switching_intercept": separate intercepts + FIAR slopes, common controls),
 # and the same three steps. National scope, CBO FIAR only (Choi FIAR, the
 # fully-switching spec, imposed-tau, weighting/pre-FIRM/building-only variants,
@@ -3188,7 +3176,7 @@ def prepare_outcome_sample(
 # distribution enters no inference. The per-observation export exists so the later
 # 13_figures step can draw a PER-REGIME QQ plot as an outlier screen.
 #
-# Diagnostics are REPORTED. Any reaction is the author's later documented decision.
+# Diagnostics are REPORTED. 
 
 def weighted_vif(target: np.ndarray, X: np.ndarray, w: np.ndarray) -> float:
     """VIF of *target* in the weighted design [1, X]: 1/(1 - R2_weighted).
