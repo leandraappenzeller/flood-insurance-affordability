@@ -1159,12 +1159,16 @@ def _cumulative_low_regime_sums(
           U_full      = sum_{ALL obs} w*Z*e, BY CLUSTER (gamma-independent)  (n_clusters,k_Z)
 
     Deviation from Hansen: his thr_het.R accumulates mm()/vv() incrementally in
-    one q-sorted pass (L128-146 quick=1, L176-191 quick=2) over per-observation
-    units; this generalises that pass to (1) a switching subset U of the null
-    design and (2) genuine multi-observation clusters, keeping per-cluster score
-    sums rather than per-observation ones.
+    one q-sorted pass over per-observation units; this generalises that pass to
+    (1) a switching subset U of the null design and (2) genuine
+    multi-observation clusters, keeping per-cluster score sums rather than
+    per-observation ones. The pass followed here is his quick=2 branch
+    (L176-191), which re-runs this accumulation inside every bootstrap
+    replicate. The same accumulation also opens his quick=1 branch (L128-146),
+    but nothing in this file is taken from quick=1 -- see existence_test() for
+    why this implementation is quick=2 end to end.
     """
-    # PROVENANCE: Hansen thr_het.R L128-146, L176-191 — generalised; see "Deviation" above.
+    # PROVENANCE: Hansen thr_het.R L176-191 (quick=2) — generalised; see "Deviation" above.
     k_Z, k_U = Z_sorted.shape[1], U_sorted.shape[1]
     we = w_sorted * e_sorted
     wU = U_sorted * w_sorted[:, None]
@@ -1283,9 +1287,15 @@ def existence_test(
 
       - supF (his thr_test.R): F(gamma) = (SSE_0-SSE(gamma)) / sigma_hat^2,
         sigma_hat^2 = SSE(tau_hat)/n -- valid only under homoskedasticity.
-        Bootstrapped via his own shortcut: since F is scale-invariant under
-        H0, simulating y* ~ iid N(0,1) on the SAME regressors is a valid
-        draw from the asymptotic null distribution -- no residuals needed.
+        Bootstrapped as he does it in both his branches: since F is
+        scale-invariant under H0, simulating y* ~ iid N(0,1) on the SAME
+        regressors is a valid draw from the null -- no residuals needed.
+        REPORTED, NEVER DECISIVE: this data is heteroskedastic and
+        county-correlated, so p_homosk cannot carry the existence claim.
+        Every decision path (Holm Family 1, the H3 verdict, the run summary)
+        reads existence_p_raw = p_robust_cluster; p_homosk is kept as the
+        "what would we have concluded under homoskedasticity" contrast, and
+        as the secondary row in the Hansen replication (sq2_validate_hansen).
       - supLM (his thr_het.R): a heteroskedasticity-robust SANDWICH SCORE
         statistic -- a different formula, not the supF formula with a
         different bootstrap. His per-observation (HC0) sandwich meat is
@@ -1299,6 +1309,28 @@ def existence_test(
             (thr_het.R's quick=2 default), reported alongside
             "robust_cluster" specifically to show how much the cluster
             correction itself moves the p-value.
+
+    QUICK=2 END TO END. thr_het.R ships two bootstrap methods and they are NOT
+    interchangeable: its sandwich meat depends on the residuals, so quick=1
+    freezes the observed-data meat (mmistore, L124/L143) and replays it in every
+    replicate -- simulating the asymptotic null -- while quick=2 rebuilds vi and
+    the meat from each replicate's own residuals (L200, L215-218), the fixed
+    regressor bootstrap with the better finite-sample approximation. BOTH supLM
+    p-values here are quick=2: _sup_lm_cluster() derives VV/VUcross/VI/mmi from
+    whatever residual vector it is handed, and the loop below hands it the
+    refitted bootstrap residual. Nothing residual-dependent is cached across
+    replicates; only fixed-regressor material (Z/U/w/cutoff_idx and
+    mi=(Z'WZ)^-1) is reused, exactly as Hansen reuses his own mi (L115) in both
+    branches -- that reuse is what "fixed REGRESSOR bootstrap" means, not a
+    quick=1 economy.
+
+    thr_test.R's quick switch (its L71, quick=1 vs quick=0) is a different and
+    purely computational thing, so supF mixes nothing in: there the meat is
+    mm - mm*mi*mm, which depends on the regressors ALONE, so caching it (quick=1)
+    versus recomputing it (quick=0) is memoisation that cannot change a number --
+    his own header sells the switch on memory, not on sampling properties. The
+    supF route here reuses the regressor-derived prep and recomputes sigma^2 from
+    each replicate, which agrees with both of his branches by construction.
 
     Returns
     -------
@@ -1342,8 +1374,11 @@ def existence_test(
 
     rng = np.random.default_rng(seed)
 
-    # p_homosk: Hansen's own shortcut (thr_test.R) -- pure iid N(0,1) "data"
-    # on the same regressors, exploiting F's scale invariance under H0.
+    # p_homosk: thr_test.R's draw -- pure iid N(0,1) "data" on the same
+    # regressors, exploiting F's scale invariance under H0. sigma^2 is
+    # recomputed from each replicate (sig2_b below), so only regressor-derived
+    # prep crosses replicates; see the docstring on why thr_test.R's quick
+    # switch has no bearing on this number.
     count_ge_f = 0
     for _ in range(n_boot):
         y_star = rng.standard_normal(n)
