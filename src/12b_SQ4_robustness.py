@@ -49,6 +49,12 @@ R15  Alternative tract-size control specifications (OLS, specs B/C vs A).
  REMOVED by the 2026-07-23 simplification: no Poisson is estimated anywhere
  anymore, and the primary outcome is now itself unrounded.  The former R12
  separate-group models were removed with them; the numbers are retired.)
+(NUMBERING: the retired R12/R14/R16 and R17-R25 above are the OLD battery. The
+ R16 and R17 blocks that run TODAY are different checks that reuse the numbers:
+ live R16 is the HC1-vs-county-cluster SE comparison for the Phase-4 primaries
+ (H6, H8b) and live R17 is the W6 family-A diagnostics battery. A retired number
+ and a live one can therefore share a label; the OUTPUT list below is what
+ actually gets written.)
 (The former R17-R25 income-specific FIAR threshold sensitivities were removed
  on 2026-07-24 together with the whole threshold analysis and its
  12a_SQ4_income_thresholds.py source.)
@@ -65,6 +71,9 @@ r07_extreme_case_thresholds_2024.csv       (extreme-case poverty-floor sensitivi
 r08_diagnostics_2024.csv,  r08_vif_2024.csv
 r09_influence_2024.csv
 r10_pooled_consistency_2024.csv
+r16_new_primary_se_comparison_2024.csv     HC1 vs county-cluster SE for the
+                                           Phase-4 primaries (H6, H8b) — the LIVE
+                                           R16, not the retired one above
 r17_new_model_battery_2024.csv             W6 family-A diagnostics battery (long)
 r17_new_model_vif_2024.csv                 W6 per-predictor VIF, per model
 r_policy_count_log1p_ols_2024.csv          R11 legacy OLS + legacy pooled rows

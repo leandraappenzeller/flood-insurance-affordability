@@ -21,17 +21,37 @@ INPUT
 
 OUTPUT  (national-only; {geo} = GEO_LEVEL, {scope} = "national")
 ------
+All fifteen files the writer produces are listed. Each carries its READ STATUS —
+who consumes it — because an artefact with no reader is a maintenance cost that
+should be visible rather than discovered. "currently no reader in src/" is a
+statement of fact, NOT a deletion proposal: these are analysis products the
+author may cite directly, and nothing here is retired on that basis.
+
   dyn_indicators_{geo}_{scope}.csv       CER, CDI, DII_building, DII_contents,
                                          DII_combined, CTU + county-bootstrap CI
+                                         [read by 12_SQ4_equity, 13_figures]
   dyn_distribution_{geo}_{scope}.csv     Step F indicator distributions + margin
                                          decomposition
+                                         [read by 13_figures]
   dyn_deductible_dist_{geo}_{scope}.csv  Step F deductible levels, both years
+                                         [currently no reader in src/]
   dyn_robustness_grid_{scope}.csv        Step G full parameter grid
+                                         [read by 13_figures]
   dyn_spatial_{geo}_{scope}.csv          Moran's I, effective cluster count
+                                         [currently no reader in src/]
   dyn_income_group_{scope}.csv           Step I3 low/medium/high income-tercile groups:
                                          per indicator x group pooled aggregate + county-
                                          cluster CI, county median, and low-vs-high MWU
                                          (only when the ACS income file is present)
+                                         [read by 12_SQ4_equity, 13_figures, core_stats]
+  dyn_lowinc_cdi_states_{scope}.csv      Step I4 low-income CDI concentration, per state
+                                         [read by 13_figures]
+  dyn_lowinc_cdi_summary_{scope}.csv     Step I4 the same concentration, summarised
+                                         [read by 13_figures]
+  dyn_lowinc_cdi_tracts_{scope}.csv      Step I4 the per-tract rows behind those two
+                                         [currently no reader in src/]
+  dyn_lowinc_cdi_bldgcont_{scope}.csv    Step I4 the building/contents split of it
+                                         [currently no reader in src/]
   dyn_decomposition_tercile_{scope}.csv  Step 5.2 margin decomposition (extensive vs
                                          intensive $) per income tercile + ALL + unknown,
                                          with the W4 baseline-normalised rates beside
@@ -40,28 +60,34 @@ OUTPUT  (national-only; {geo} = GEO_LEVEL, {scope} = "national")
                                          extensive_share(low) - extensive_share(high) and
                                          the two post-hoc rate gaps
                                          — the SQ4 H8a input (descriptive)
+                                         [read by 12_SQ4_equity]
   dyn_income_levels_{scope}.csv          Step I3b absolute LEVELS per income tercile (+ ALL):
                                          policy count, cumulated total coverage $ and
                                          cumulated building/contents/combined deductible $,
                                          and contents take-up share in each year with the
                                          Y0->Y1 change (raw magnitudes behind the Step I3
                                          indicators; same ACS-file condition)
+                                         [read by 13_figures]
   dyn_zone_contrast_{scope}.csv          Step 5.3 CER/CDI/DII/CTU per flood zone
                                          (SFHA vs non-SFHA on ratedFloodZone, D-zone)
                                          — the SQ4 H8c input (descriptive) — plus the
                                          Step 5.4 W5 extension rows beneath it
                                          (row_kind zone_tercile / composition /
                                          premium_drift; EXPLORATORY)
+                                         [read by 12_SQ4_equity]
   dyn_panel_tract_zone.parquet           Step 5.3 tract x zone primitives: the same
                                          counts/sums as dyn_panel_tract, split by zone,
                                          PLUS premium_sum_y0/y1 (W5/E3), with
                                          cell-level in_cer/in_cdidii sample flags
+                                         [read by 12_SQ4_equity]
   dyn_panel_tract.parquet                outer panel: counts/sums both years, margin
                                          class, vintage flag, in_cer/in_cdidii sample
                                          flags, income_group — feeds 13_figures.py, the
                                          FL/AZ contrast in 11_SQ3_statecomparison.py (PART 1C)
                                          and coastal contrast in 11_SQ3_coastal_inland.py
                                          (PART 2C), and the later FIAR x CER work
+                                         [read by 11_SQ3_statecomparison,
+                                         11_SQ3_coastal_inland, 12_SQ4_equity, 13_figures]
 
 INDICATORS  (per unit; baseline Y0 = min(YEARS), comparison Y1 = max(YEARS))
 ----------
