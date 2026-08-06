@@ -11,7 +11,7 @@ FL/AZ/IL re-run are DEFERRED to the sibling scripts named at the bottom.
 INPUT:  data/processed/fiar_tract_B19013_{YEAR}.parquet      (09_SQ1_national.py — FIAR calc)
         data/processed/nfip_sfh_analysis.parquet      (03_nfip_filters_applied.py)
         data/processed/acs_analysis_{BASELINE_YEAR}.parquet (06_acs_filters_applied.py)
-OUTPUT: data/processed/threshold_h3_summary.csv       (one thesis-ready row per
+OUTPUT: output/tables/sq2/threshold_h3_summary.csv    (one thesis-ready row per
             outcome: existence p raw + Holm, tau_hat + 95% county-block CI,
             below/above slopes + two-sided Delta-beta test/CI, level jump +
             two-sided test/CI (Step 4a), shape, H3 verdict, weak-id + bootstrap
@@ -25,7 +25,7 @@ OUTPUT: data/processed/threshold_h3_summary.csv       (one thesis-ready row per
             the het-robust LR*_n, with tau_hat / the LR and cluster intervals /
             c=7.35 carried alongside -- READOUT ONLY, selects nothing and enters
             no verdict; feeds 13_figures.py's LR-profile figure)
-        data/processed/threshold_h3_hbs.csv           (Step E: per-tract
+        output/tables/sq2/threshold_h3_hbs.csv        (Step E: per-tract
             HBS(tau_hat) at CER's threshold on CER's estimation sample, with the
             income-tercile label -- a translation of the estimate, not an
             estimate; feeds 13_figures.py's burden-share figure)

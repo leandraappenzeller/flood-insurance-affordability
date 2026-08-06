@@ -29,7 +29,8 @@ matches exactly.
 
 INPUT
 -----
-  data/processed/fiar_h4_state_rank_summary.csv   (11_SQ3_statecomparison.py) median FIAR ranks
+  output/tables/sq3/fl_az_il/fiar_h4_state_rank_summary.csv   (11_SQ3_statecomparison.py)
+                                                  median FIAR ranks
   data/processed/nri_flood_index_state.parquet    (08_NRI.py) both flood margins —
                                                   FLOOD_EALT (primary) and
                                                   FLOOD_EALT_tsun_robust (+tsunami)
@@ -38,9 +39,14 @@ INPUT
 
 OUTPUT
 ------
-  output/sq3/fl_az_il/sq3_fl_az_il_robustness_summary.txt   the rendered report (teed)
-  output/sq3/fl_az_il/06_tsunami_robustness_ranks.csv       per-state EAL & national rank, primary vs +tsunami
-  output/sq3/fl_az_il/06_tsunami_robustness_correlation.csv FIAR-risk Spearman rho under both definitions
+  output/logs/sq3_fl_az_il_robustness_summary.txt   the rendered report (teed)
+  output/logs/sq3_fl_az_il_robustness.log           the run transcript
+  output/tables/sq3/fl_az_il/06_tsunami_robustness_ranks.csv       per-state EAL & national rank, primary vs +tsunami
+  output/tables/sq3/fl_az_il/06_tsunami_robustness_correlation.csv FIAR-risk Spearman rho under both definitions
+  output/tables/sq3/fl_az_il/sq3_robustness_manifest.json          the run's provenance record
+
+  (The transcript and the rendered summary are LOGS, not tables — P2, 2026-08-02
+  — which is why they sit under output/logs/ and not beside the CSVs.)
 
 Run order: 07 → 09 → 10_SQ2_indicators → 11_SQ3_statecomparison → 11b_SQ3_robustness.
 """

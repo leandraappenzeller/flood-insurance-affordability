@@ -45,7 +45,7 @@ headline -- it defaults to a smaller bootstrap draw count than 10_SQ2 --mode fin
 
 OUTPUT
 ------
-  data/processed/threshold_h3_robustness.csv   one row per (variant, outcome):
+  output/tables/sq2/threshold_h3_robustness.csv   one row per (variant, outcome):
       verdict, existence/slope p-values (raw + Holm), tau_hat and its county-block
       CI, Delta-beta and its two-sided CI, verdict_changed_vs_primary, the
       weak-identification flags behind a downgraded verdict, where an imposed-tau

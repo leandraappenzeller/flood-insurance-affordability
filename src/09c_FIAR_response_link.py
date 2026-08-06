@@ -36,25 +36,20 @@ so a second basis would overwrite the first rather than sit beside it.
 
 OUTPUT
 ------
-  data/processed/fiar_response_gradient.csv     per-outcome FIAR-decile curves
-  data/processed/fiar_response_association.csv  rank / slope / semi-elasticity
-  data/processed/fiar_response_slope_diagnostics.csv   W6: one row per reported
-                                                slope — weighted R2, influence,
-                                                bivariate RESET, block Moran's I
-  data/processed/fiar_response_slope_residuals.parquet W6: per-observation
-                                                fitted / residual / weight /
-                                                leverage / Cook's D (figure input)
+  output/tables/sq1/response/fiar_response_gradient.csv     per-outcome
+                                                FIAR-decile curves
+  output/tables/sq1/response/fiar_response_association.csv  rank / slope /
+                                                semi-elasticity
+  output/tables/sq1/response/fiar_response_slope_diagnostics.csv   W6: one row
+                                                per reported slope — weighted R2,
+                                                influence, bivariate RESET,
+                                                block Moran's I
+  output/tables/sq1/response/fiar_response_slope_residuals.parquet W6:
+                                                per-observation fitted / residual
+                                                / weight / leverage / Cook's D
+                                                (figure input)
   output/tables/sq1/sq1_response_link_manifest.json   the run's provenance record
   output/logs/sq1_response_link.log                   the run transcript
-
-WHY THE TWO CSVs SIT IN data/processed/
----------------------------------------
-They are RESULTS and belong under output/tables/sq1/response/. They are not
-moved, because 13_figures.py reads fiar_response_gradient.csv from
-data/processed/ by a fixed absolute path (13_figures.py:5590) and that file is
-out of scope. Moving the CSV without moving the reader would break the figures
-silently — the figure is skipped when the CSV is absent. See the
-TODO(author decision) at GRADIENT_FILENAME.
 
 RUN ORDER
 ---------
@@ -274,26 +269,18 @@ DEDUCTIBLE_USD: dict[str, float] = {
 # Dose-response filenames
 NFIP_ANALYSIS_FILENAME = "nfip_sfh_analysis.parquet"          # from 03_nfip_filters_applied.py
 
-# TODO(author decision): these two are RESULTS and belong under
-# output/tables/sq1/response/, not in the intermediate directory, where a reader
-# cannot tell them from an input. They are not moved because 13_figures.py reads
-# the gradient CSV from data/processed/ by fixed path (13_figures.py:5590) and is
-# out of scope for the pass that added this manifest. Moving them means moving
-# that read, plus run_sq1.py:137-138 and tests/capture_sq1_baseline.py:82-83, in
-# one commit. Until then their location is documented rather than silent.
-# D-RULE (2026-08-02): these are RESULTS and now live where results live. The
-# docstring block above used to explain why they were stranded in
-# data/processed/ — 13_figures read the gradient by a fixed data/processed
-# path and was out of scope. That reader moved with them in the same commit,
-# so the reason is spent and the TODO(author decision) it carried is closed.
+# D-RULE (2026-08-02): these are RESULTS and now live where results live. They
+# used to sit in data/processed/ because 13_figures read the gradient by a fixed
+# data/processed path and was out of scope; that reader moved with them in the
+# same commit, so the reason is spent.
 RESPONSE_RESULTS_SUBDIR = os.path.join("output", "tables", "sq1", "response")
 GRADIENT_FILENAME = "fiar_response_gradient.csv"
 ASSOCIATION_FILENAME = "fiar_response_association.csv"
 # W6 (2026-07-31): slope diagnostics, one row per reported slope, and the
-# per-observation residual export the later 13_figures step reads. They sit BESIDE
-# the two CSVs above — deliberately at their CURRENT address. The boundary-rule
-# move of 09c's outputs to output/tables/ is a separate, later decision, and
-# pre-empting it here would split this stage's outputs across two directories.
+# per-observation residual export the later 13_figures step reads. They sit
+# BESIDE the two CSVs above, and moved with them under RESPONSE_RESULTS_SUBDIR
+# in the D-RULE commit of 2026-08-02 — this stage's outputs are not split across
+# two directories.
 SLOPE_DIAGNOSTICS_FILENAME = "fiar_response_slope_diagnostics.csv"
 SLOPE_RESIDUALS_FILENAME = "fiar_response_slope_residuals.parquet"
 
@@ -1022,7 +1009,7 @@ def run_dose_response(proc_dir: str, verbose: bool = True) -> None:
     FIAR definition x scope compute the dose-response gradient (Step 6) and the
     rank/slope/semi-elasticity association (Step 7), write the two CSVs, and print
     the SQ1 dose-response summary. The per-outcome dose-response FIGURES are drawn
-    separately by 15_figures.py from fiar_response_gradient.csv.
+    separately by 13_figures.py from fiar_response_gradient.csv.
     National only (RESPONSE_SCOPES); any state-level cut is SQ3 (11_SQ3_statecomparison.py).
 
     *verbose* controls console output ONLY: the computation, the two CSV writes and
