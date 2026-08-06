@@ -793,7 +793,9 @@ def build_threshold_grid(
     # QUANTILE ENGINE (changed 2026-07-29, preregistration entry 3): both calls
     # below take their quantiles from core_stats.weighted_quantiles, the project's
     # canonical implementation, which sorts with a stable mergesort. They used to
-    # call policy_weighted_quantiles, whose np.argsort defaults to an UNSTABLE
+    # call this module's own policy_weighted_quantiles -- DELETED in that same
+    # change, so the name resolves to nothing today -- whose np.argsort defaulted
+    # to an UNSTABLE
     # sort: among tracts sharing a value of q the tie order was undetermined, and
     # np.cumsum(w) — and therefore the trim bounds and the candidate grid —
     # followed it, making the grid a property of the numpy version rather than of
@@ -2162,9 +2164,10 @@ def _income_tercile_masks(
     BOTH branches now cut with core_stats.weighted_quantiles (changed 2026-07-29,
     preregistration entry 3): the canonical branch reaches it through
     _national_income_tercile_cuts, and the fallback calls it directly. It used to
-    call policy_weighted_quantiles, whose unstable sort made the fallback cut
-    depend on tie order -- a different sort from the canonical cut it stands in
-    for, which is the defect the entry retires. The fallback itself STAYS: it is
+    call this module's own policy_weighted_quantiles -- DELETED in that same
+    change, so the name resolves to nothing today -- whose unstable sort made the
+    fallback cut depend on tie order: a different sort from the canonical cut it
+    stands in for, which is the defect the entry retires. The fallback itself STAYS: it is
     the branch taken on a plain import, before main() records _PROC_DIR, which is
     how tests reach this function.
 

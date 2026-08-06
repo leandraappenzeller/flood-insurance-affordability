@@ -635,11 +635,14 @@ def _weighted_quantiles(values: np.ndarray, weights: np.ndarray,
     Weighted quantiles of *values* (weight *weights*) at levels *qs* given as a
     FRACTION in [0, 1] (0.5 is the median, NOT 50), by cumulative-weight interpolation.
 
-    The unit is stated first because the project's other two implementations of this
-    same algorithm — core_stats.weighted_quantiles and
-    10_SQ2_threshold.policy_weighted_quantiles — both take PERCENT. Passing 50 here
-    does not raise: np.interp clamps above its grid, so a caller who confuses the two
+    The unit is stated first because the project's other implementation of this
+    same algorithm — core_stats.weighted_quantiles, which every other caller
+    reaches, directly or through an alias — takes PERCENT. Passing 50 here does
+    not raise: np.interp clamps above its grid, so a caller who confuses the two
     conventions gets the MAXIMUM where they asked for the median, silently.
+    (The contrast used to name 10_SQ2_threshold.policy_weighted_quantiles as a
+    third implementation; that function was deleted on 2026-07-29 when its
+    callers moved to core_stats.weighted_quantiles.)
 
     Used to cut tracts into policy-weighted income terciles (weight = baseline in-force
     policies), so each group carries an equal share of the insured market rather than an
