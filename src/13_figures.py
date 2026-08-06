@@ -248,13 +248,22 @@ is exactly why the registry and not the file layout decides where output goes.
 
 STEP-2 BACKLOG
 --------------
-Content changes — colours, added states, tract-level rebuilds and the new SQ4 /
+Content changes — colours, added states, tract-level rebuilds and the
 W6-diagnostics figures — are deliberately NOT made here. They are marked at
-their code sites; `grep "# TODO(step 2" src/13_figures.py` lists the two that
-remain — the SQ2 recolour and the part-3b W6 diagnostics block. This line used
-to say "all eight": the count was never decremented as the backlog was worked
-off, and the pattern it quoted carried a closing paren the W6 marker does not
-have, so the command as printed matched nothing but itself.
+their code sites; `grep "# TODO(step 2" src/13_figures.py` returns TWO lines,
+of which exactly ONE is a real marker: the part-3b W6 diagnostics block. The
+other match is this line itself, which quotes the pattern.
+
+The SQ2 recolour left the backlog on 2026-08-06: the income-group figure now
+takes its palette from TERCILE_COLORS, so the question the marker asked no
+longer exists and the marker went with it. The SQ4 core figures left it on
+2026-08-03 and are built — see FIGURE_GROUPS and their save sites.
+
+This paragraph twice carried a wrong count. It used to say "all eight", never
+decremented as the backlog was worked off, and the pattern it quoted then
+carried a closing paren the W6 marker does not have, so the command as printed
+matched nothing but itself. Both are fixed above; if the number here and the
+grep ever disagree again, the grep is right.
 
 RUN
 ---
@@ -6583,9 +6592,6 @@ def main() -> None:
             ha="center", va="top", fontsize=STYLE_SUBTITLE, color="#4a545d",
         )
         fig_ig.tight_layout()
-        # TODO(step 2): recolour blue -> green, in the same tone as the tract-level
-        # income-tercile maps that step 2 adds, so income-tercile figures read as one
-        # family across SQ2 and SQ3.
         _ig_out = fig_path("dyn_indicators_by_income_group.png")
         fig_ig.savefig(_ig_out, dpi=150, bbox_inches="tight")
         plt.close(fig_ig)

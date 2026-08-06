@@ -506,19 +506,22 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
             per_outcome[rep] = r
         rows = _finalize_variant(tr, label, {"CER": per_outcome["CER"],
                                              "CDI": per_outcome["CDI"], "DII": per_outcome["DII"]})
-        # TODO(author decision): imposing CER's tau on CDI/DII when CER's OWN
-        # existence test did not reject is a questionable premise, and the case
-        # CAN arise -- nothing gates the imposition on CER's existence result;
-        # `fixed` above is set from tau_hat whenever it is finite. What the code
-        # does now: CDI/DII inherit that unsupported premise and land on
-        # "Threshold existence not supported", so the row is reported rather
-        # than silently treated as a substantive H3 result. No new behaviour is
-        # added for it here.
+        # DECIDED by docs/preregistration_sq2.md section 4 ("The imposed-tau
+        # variant inherits CER's existence result, and is never gated"): NO GATE
+        # is added. Imposing CER's tau on CDI/DII when CER's own existence test
+        # did not reject can arise -- nothing gates the imposition, and `fixed`
+        # above is set from tau_hat whenever it is finite. What the code does,
+        # and what section 4 fixes as the reading rule: CDI/DII inherit that
+        # unsupported premise and land on "Threshold existence not supported",
+        # so the row is reported rather than silently treated as a substantive
+        # H3 result, and it counts as evidence for H3 in NEITHER direction.
+        # Suppressing the cell would make the battery's composition depend on a
+        # result, which is what that preregistration exists to prevent.
         if use_imposed and not _threshold_is_supported(per_outcome["CER"]):
             print(f"      NOTE [{label}]: CER's own threshold is NOT supported "
                   f"(existence p_Holm={per_outcome['CER'].get('existence_p_holm', float('nan')):.4f}), "
                   f"yet its tau is still imposed on CDI/DII. The two inherit the "
-                  f"unsupported premise -- see the TODO in run_robustness().")
+                  f"unsupported premise -- see preregistration_sq2.md section 4.")
         for row in rows:
             row["spec"] = spec_label
             row["variant_description"] = description
