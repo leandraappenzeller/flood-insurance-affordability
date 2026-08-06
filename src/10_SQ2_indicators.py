@@ -185,8 +185,6 @@ from sq2_core import (
 #     costs. 07 guards its module-level code, so this loads no data, runs no
 #     analysis, prints nothing and writes nothing. The loader itself is
 #     core_io.load_sibling since 2026-07-29 (it was copied into nine files). ---
-_SRC_DIR = os.path.dirname(os.path.abspath(__file__))
-
 _MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_acsnfip_match_for_sq2_indicators")
 
 

@@ -138,7 +138,7 @@ from typing import List, Tuple, Optional, Union, Any
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from config import (PROCESSED_DATA_DIR, OUTPUT_FIGURES_DIR, IN_FORCE_MODE,
+from config import (PROCESSED_DATA_DIR, IN_FORCE_MODE,
                     MIN_POLICIES_PER_TRACT)
 
 import numpy as np
@@ -165,7 +165,6 @@ from core_stats import B19001_MIDPOINTS, B19001_COLS
 #     This file read 07's tract panel — built under the snapshot definition —
 #     while filtering its own outcome records under the superseded annual window
 #     until 2026-07-28, which is what a second copy of a definition costs. ---
-_SRC_DIR = os.path.dirname(os.path.abspath(__file__))
 
 #     DEDUCTIBLE_USD is deliberately NOT imported back: nothing in this file
 #     references it once aggregate_outcome_year has gone, and an import kept only
@@ -333,7 +332,6 @@ ACS_ANALYSIS_FILENAME_TMPL = "acs_analysis_{year}.parquet"
 FIAR_NATIONAL_PCT_FILENAME = "06_fiar_percentiles_by_year.csv"
 SQ1_PRIMARY_TABLE_DIR = os.path.join("output", "tables", "sq1", "primary")
 
-THRESHOLD_H2_FILENAME = "threshold_h2_outcome_change.csv"
 THRESHOLD_ESTIMATES_FILENAME = "threshold_estimates.csv"
 THRESHOLD_HBS_FILENAME = "threshold_hbs.csv"
 THRESHOLD_EXTERNAL_COMPARISON_FILENAME = "threshold_external_comparison.csv"
@@ -440,30 +438,6 @@ def _validate_scopes() -> None:
                 f"ANALYSIS_STATES={ANALYSIS_STATES!r} -- add them there so their tracts "
                 "are actually loaded into the panel."
             )
-
-
-def _print_scope_table(scope_rows: dict[str, Any], primary_label: str) -> None:
-    """
-    Aligned, fixed-width table of CER's per-scope Hansen results, sorted by
-    p_robust_cluster ascending (most interesting first). REPORT_SCOPES can
-    hold anywhere from 3 entries (the default FL/AZ/NATIONAL) to 50+ (the
-    "EACH_STATE" sentinel) -- a ragged one-line-per-scope print with
-    variable-width numbers is unreadable at that size, so this is the single
-    place both the per-scope loop and the H3 summary render that data.
-    """
-    header = (f"  {'scope':<10} {'n':>8} {'clust':>6} {'tau_hat':>8} "
-              f"{'beta_diff':>10} {'p_slope':>8} {'p_cluster':>10}  sig")
-    print(header)
-    print("  " + "-" * (len(header) - 2))
-    ordered = sorted(scope_rows.items(), key=lambda kv: kv[1]["p_robust_cluster"])
-    for label, row in ordered:
-        sig = "**" if row["p_robust_cluster"] < 0.05 else ("*" if row["p_robust_cluster"] < 0.10 else "")
-        marker = " <- PRIMARY_SCOPE" if label == primary_label else ""
-        print(f"  {label:<10} {row['n_total']:>8,} {row['n_clusters']:>6} {row['tau_hat']:>8.4f} "
-              f"{row['beta_diff']:>+10.3f} {row['p_one_sided']:>8.3f} {row['p_robust_cluster']:>10.3f}  "
-              f"{sig:<2}{marker}")
-    print(f"  (sig = existence test p_robust_cluster: ** <0.05, * <0.10 -- UNCORRECTED for multiple "
-          f"testing across {len(scope_rows)} scopes shown here)")
 
 
 # =============================================================
@@ -632,13 +606,6 @@ def _null_design(q: np.ndarray, X: np.ndarray) -> np.ndarray:
     between them."""
     ones = np.ones_like(q)
     return np.column_stack([ones, q, X]) if X.size else np.column_stack([ones, q])
-
-
-def _coef_getter(names: List[str], coef: np.ndarray):
-    """Return f(name) -> fitted coefficient by name, for a fit_regime_wls()
-    (names, coef) pair. Replaces the several hand-rolled `_pc/_fc/_sc`
-    closures that indexed `coef[names.index(nm)]` inline."""
-    return lambda nm: float(coef[names.index(nm)])
 
 
 def _design_matrix(q: np.ndarray, X: np.ndarray, gamma: float, spec: str) -> Tuple[np.ndarray, List[str]]:
