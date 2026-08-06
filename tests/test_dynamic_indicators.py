@@ -1121,7 +1121,12 @@ class TestZoneAggregates:
             path = self._nfip_path(tmp)
             con = duckdb.connect()
             dyn._ensure_nfip_view(con, path)
-            assert dyn.assert_no_null_zone(con, 2023, dyn._in_force_sql(2023)) == 0
+            # dyn._in_force_sql was a private byte-identical copy of the SQ2
+            # family wrapper; it was removed on 2026-08-06 and the module now
+            # borrows sq2_core's. Reached through dyn so this still passes the
+            # predicate the module itself uses. Assertion unchanged.
+            assert dyn.assert_no_null_zone(
+                con, 2023, dyn.sq2_core.in_force_sql(2023)) == 0
 
     def test_null_zone_would_otherwise_be_counted_as_non_sfha(self) -> None:
         """Why the assert exists: the CASE ELSE branch silently absorbs NULL.

@@ -164,7 +164,6 @@ from config import (
     RAW_DATA_DIR,
     PROCESSED_DATA_DIR,
     MIN_POLICIES_PER_TRACT,
-    IN_FORCE_MODE,
 )
 
 import numpy as np
@@ -183,6 +182,14 @@ import core_stats
 # 11_SQ3_coastal_inland.py and 11b_SQ3_robustness.py reached in and took them
 # anyway. They are imported back by name so this file's own call sites read
 # exactly as they did; sq2_core is now the address every stage uses.
+#
+# The MODULE is imported as well as its symbols: the in-force wrapper is reached
+# as sq2_core.in_force_sql rather than imported by name, so the module that owns
+# the definition is visible at every SQL site that depends on it. An unqualified
+# call would read like a local function again, which is how a shared definition
+# quietly turns back into a private copy — and tests/test_in_force_single_
+# definition.py requires the qualified spelling at every site.
+import sq2_core
 from sq2_core import (
     SUM_COLS,
     DII_SIGN,
@@ -202,47 +209,21 @@ from sq2_core import (
     print_comparison,
 )
 
-# --- 07_acs_nfip_match, by file path, for ONE DEFINITION HELPER: the in-force
-#     predicate. This script aggregates raw NFIP records itself, and every such
-#     query must ask the project's single definition of "in force in year Y"
+# --- The in-force predicate comes from sq2_core.in_force_sql, which is the SQ2
+#     family's ONE wrapper around 07_acs_nfip_match.in_force_predicate and does
+#     the config check itself. This script aggregates raw NFIP records, and every
+#     such query must ask the project's single definition of "in force in year Y"
 #     rather than spell the condition out. It read tract files built under the
 #     snapshot definition while filtering its own records under the superseded
 #     annual window until 2026-07-28, which is what a second copy of a definition
-#     costs. 07 guards its module-level code, so this loads no data, runs no
-#     analysis, prints nothing and writes nothing. The loader itself is
-#     core_io.load_sibling since 2026-07-29 (it was copied into nine files). ---
-_MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_acsnfip_match_for_sq2_indicators")
-
-
-def _in_force_sql(year: int, alias: str = "") -> str:
-    """07's in-force predicate for *year*, checked against config before use.
-
-    The condition itself is defined once, in 07_acs_nfip_match.in_force_predicate,
-    and is never written out here. This wrapper only ASSERTS that what came back
-    is the condition config.IN_FORCE_MODE declares: under "snapshot" it must name
-    the resolved snapshot date and must not carry the annual window's year-open
-    bound, and under "window" the reverse.
-
-    The check exists because the failure it catches is SILENT. This script's own
-    aggregates feed indicators that are compared against 07's tract panel; a
-    predicate that drifted back to the window would count policy TERMS on one
-    side and policies in force on the other, and nothing in the numbers would
-    look wrong.
-    """
-    predicate = _MATCH.in_force_predicate(year, alias=alias)
-    window_bound = f">= '{year}-01-01'"
-    if IN_FORCE_MODE == "snapshot":
-        required, forbidden = f"DATE '{_MATCH.in_force_snapshot_date(year)}'", window_bound
-    else:
-        required, forbidden = window_bound, "DATE '"
-    if required not in predicate or forbidden in predicate:
-        raise RuntimeError(
-            f"in-force predicate disagrees with config.IN_FORCE_MODE = "
-            f"{IN_FORCE_MODE!r}: expected it to contain {required!r} and not "
-            f"{forbidden!r}.\n    predicate: {predicate}\n"
-            f"  07_acs_nfip_match.in_force_predicate and config have diverged; this "
-            f"run would mix two counting units.")
-    return predicate
+#     costs.
+#
+#     Until 2026-08-06 this file kept a byte-identical private copy of that
+#     wrapper and loaded 07 a second time to feed it, so importing this module
+#     executed 07 twice. Borrowing sq2_core's wrapper removes the copy and the
+#     second load; the config check that makes a drifted predicate raise instead
+#     of silently counting a different unit is unchanged, because it is the same
+#     function. ---
 
 # =============================================================
 # TOP-OF-FILE CONFIGURATION  (brief §2; all logged to the run header
@@ -792,8 +773,8 @@ def assert_no_null_zone(con: duckdb.DuckDBPyConnection, year: int,
     rather than re-derived. Two reasons, and the second is the load-bearing one:
     asserting under a different predicate than the aggregation uses would check a
     different universe than the one being split; and tests/test_in_force_single_
-    definition.py counts the module's _in_force_sql() sites, so deriving it a second
-    time here would add a site that says nothing new about routing.
+    definition.py counts this module's sq2_core.in_force_sql sites, so deriving it
+    a second time here would add a site that says nothing new about routing.
 
     Raises rather than warning. The CASE expression maps NULL to non_SFHA, so a NULL
     that slipped through would not be visible in the output — it would quietly
@@ -834,7 +815,7 @@ def aggregate_year(
 
     "In force in year Y" is defined by 07_acs_nfip_match.in_force_predicate and by
     nothing here — a point-in-time snapshot under config.IN_FORCE_MODE =
-    "snapshot", asked for through _in_force_sql() so a divergence from config
+    "snapshot", asked for through sq2_core.in_force_sql so a divergence from config
     raises instead of quietly counting a different unit. See that function in 07
     for the two modes and for why the superseded annual-window mode counts policy
     TERMS rather than policies.
@@ -864,7 +845,7 @@ def aggregate_year(
 
     # Derived ONCE and reused, so the NULL-zone assert below checks exactly the
     # universe this query aggregates rather than an independently derived one.
-    in_force = _in_force_sql(year)
+    in_force = sq2_core.in_force_sql(year)
 
     zone_select = zone_group = premium_select = ""
     if by_zone:
@@ -1968,7 +1949,7 @@ def deductible_distribution(con: duckdb.DuckDBPyConnection, nfip_path: str) -> p
     for year in (Y0, Y1):
         # In-force from 07's single definition; the state clause is this query's
         # own restriction and is appended to it, never folded into it.
-        base_where = f"{_in_force_sql(year)} {state_clause}"
+        base_where = f"{sq2_core.in_force_sql(year)} {state_clause}"
         # building: value distribution over all policies with a non-null code
         for variant, expr, extra in [
             ("building", ded_b, "AND (" + ded_b + ") IS NOT NULL"),

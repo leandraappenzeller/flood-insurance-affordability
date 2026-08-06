@@ -106,7 +106,6 @@ DIRECT_07_CALL = re.compile(r"_MATCH\.in_force_predicate\(")
 # re-typed one.
 WRAPPER_OWNERS: dict[str, int] = {
     "09c_FIAR_response_link.py": 1,
-    "10_SQ2_indicators.py": 2,
     "13_figures.py": 2,
     "sq2_core.py": 1,
 }
@@ -115,7 +114,8 @@ WRAPPER_OWNERS: dict[str, int] = {
 # point of a shared core — but they may not define one and may not call 07
 # directly, because a second call is a call the owner's config check has not seen.
 WRAPPER_CONSUMERS: dict[str, int] = {
-    "12_SQ4_equity.py": 1,     # sq2_core.in_force_sql, for H9's policy universe
+    "10_SQ2_indicators.py": 2,  # sq2_core.in_force_sql; was an OWNER until 2026-08-06
+    "12_SQ4_equity.py": 1,      # sq2_core.in_force_sql, for H9's policy universe
 }
 
 # The one file that calls 07's predicate directly WITHOUT owning an
