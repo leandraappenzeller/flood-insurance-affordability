@@ -279,13 +279,16 @@ def national_income_tercile_cuts(fiar_tract_path: str) -> tuple[float, float]:
     Reads a file when called (never at import time), and is cached by path
     because the national distribution is fixed within a run.
 
-    QUANTILE ALGORITHM (changed 2026-07-29). This used to call
-    10_SQ2_threshold.policy_weighted_quantiles, whose np.argsort defaults to an
+    QUANTILE ALGORITHM (changed 2026-07-29). THE WORK IS DONE BY
+    weighted_quantiles above — same midpoint-interpolation definition, stable
+    mergesort. It used to be done by a since-deleted private helper in
+    10_SQ2_threshold.py (policy_weighted_quantiles; the name resolves to nothing
+    today, and it went in the same change), whose np.argsort defaulted to an
     UNSTABLE sort: the cut point therefore depended on the tie order numpy
     happened to produce among tracts sharing an income value, which is not a
-    reproducible basis for a project-wide classification. It now uses
-    weighted_quantiles above — same midpoint-interpolation definition, stable
-    mergesort. On the 2023 panel the low cut moves from $75,326.00 to
+    reproducible basis for a project-wide classification. That defect belonged to
+    the deleted helper and NOT to weighted_quantiles, which is why the order here
+    names the current implementation first. On the 2023 panel the low cut moves from $75,326.00 to
     $75,326.36 and the high cut is unchanged at $106,288.30; ACS median incomes
     are whole dollars, so NO tract falls in the gap and NO tract changes
     tercile.

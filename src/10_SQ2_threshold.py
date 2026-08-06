@@ -29,7 +29,7 @@ OUTPUT: output/tables/sq2/threshold_h3_summary.csv    (one thesis-ready row per
             HBS(tau_hat) at CER's threshold on CER's estimation sample, with the
             income-tercile label -- a translation of the estimate, not an
             estimate; feeds 13_figures.py's burden-share figure)
-        data/processed/threshold_h3_manifest.json      (reproducibility manifest)
+        output/tables/sq2/threshold_h3_manifest.json   (reproducibility manifest)
     Smoke mode (--mode smoke) writes the same names under data/processed/smoke/
     and flags them NOT valid for inference; final mode (--mode final) writes the
     canonical outputs. Run: `python src/10_SQ2_threshold.py --mode final`.

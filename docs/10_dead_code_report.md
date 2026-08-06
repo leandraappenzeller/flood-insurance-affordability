@@ -233,6 +233,30 @@ than edited.
 > still reads "This used to call `10_SQ2_threshold.policy_weighted_quantiles`".
 > `core_stats.py` was outside the scope of that commit's brief, so the second
 > half of this item stands. It is history, and it moves no number.
+>
+> **BOTH NAMED SITES NOW FIXED, 2026-08-06 (the commit that also repointed
+> `10_SQ2_threshold`'s `threshold_h3_manifest.json` OUTPUT line) — BUT THE ITEM
+> STAYS PARTLY RESOLVED.** `core_stats.national_income_tercile_cuts`' docstring
+> was rewritten: it now leads with the current implementation and marks the
+> deleted helper as deleted. A literal substitution was NOT possible — writing
+> "This used to call `core_stats.weighted_quantiles`, whose np.argsort defaults
+> to an UNSTABLE sort" would have attributed the retired helper's defect to the
+> stable-mergesort function two lines below it. The paragraph is reordered so
+> the point about sort stability survives and is attributed correctly.
+>
+> **A THIRD SITE, NOT LISTED IN THIS ITEM, IS STILL DANGLING:**
+> `tests/test_dynamic_indicators.py:510-512` says, in the PRESENT tense, that
+> "the project's other two implementations (`core_stats.weighted_quantiles` and
+> `10_SQ2_threshold.policy_weighted_quantiles`) take PERCENT". There is only one
+> other implementation now. It is the exact twin of the `10_SQ2_indicators`
+> docstring fixed in `291d79f`, and it was outside the scope of the pass that
+> found it. The item therefore remains PARTLY RESOLVED rather than closed.
+> A full sweep of `src/` and `tests/` on 2026-08-06 found no other dangling
+> reference: every remaining occurrence is either a live alias of
+> `core_stats.weighted_quantiles` (09c, 11_SQ3_statecomparison,
+> 11_SQ3_coastal_inland, and the tests exercising them), a test's own private
+> helper (`tests/test_fiar.py::_policy_weighted_quantiles`), or history that
+> already says the name is retired.
 ---
 
 ## Appended 2026-07-29 — `test_h2_year_change` deleted; H2 now has a live test
