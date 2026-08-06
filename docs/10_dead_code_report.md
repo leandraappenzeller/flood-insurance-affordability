@@ -128,6 +128,23 @@ Referenced outside the call graph:
   rebase needs (it would write its own names), but the rebase does intend to
   reuse `ANALYSIS_STATES` and the scope machinery.
 
+  > **CORRECTED, 2026-08-06.** The paragraph above is wrong on its central
+  > point, and the error mattered: it is the reason `THRESHOLD_H2_FILENAME` was
+  > kept. There is **no `TODO (SQ3/H3 rebase)` marker** — grep over `src/` and
+  > `docs/` finds the string only in this report, at the line that claims it
+  > exists. And the arms were not DEFERRED pending a rebase: author decision
+  > **D-E3** STRUCK the per-STATE Hansen threshold estimates **entirely**, as
+  > `docs/11_dead_code_report.md` records at its head ("the per-STATE Hansen
+  > threshold estimates are struck entirely, not deferred"; AZ has ~540 tracts
+  > across ≤15 counties, below any defensible floor for a county-cluster
+  > bootstrap). There is no rebase to reserve the constants for.
+  >
+  > Consequence: the only reason to keep `THRESHOLD_H2_FILENAME` was that the
+  > `_FLAZ_OUTPUT_REDIRECTS` / `_COASTAL_INLAND_THRESHOLD_REDIRECTS` dicts named
+  > it. D-E3 deleted those dicts, so the constant became unreferenced and was
+  > deleted on 2026-08-06 in commit `3ce21d2`. See the resolution note on the
+  > `THRESHOLD_H2_FILENAME` item below.
+
 ## Why the deletion is blocked
 
 The brief's own guard is explicit: *"Stop and report if any object you are about
@@ -203,6 +220,19 @@ records that it used to call it. Both now name a function that no longer exists.
 Neither is wrong as history and neither moves a number; both files were out of
 scope for the pass that did the deletion, so the references are recorded rather
 than edited.
+
+> **PARTLY RESOLVED, 2026-08-06 (commit `291d79f`).** The first of the two is
+> fixed: `10_SQ2_indicators._weighted_quantiles`' docstring keeps its
+> fraction-vs-percent contrast but no longer claims a third implementation
+> exists, and records that the name it used to cite was deleted on 2026-07-29.
+> Two further sites in `10_SQ2_threshold.py` (the quantile-engine notes at the
+> trim-bound and fallback-tercile call sites), not listed in this item, were
+> repointed in the same commit.
+>
+> **STILL OPEN: `core_stats.national_income_tercile_cuts`' docstring**, which
+> still reads "This used to call `10_SQ2_threshold.policy_weighted_quantiles`".
+> `core_stats.py` was outside the scope of that commit's brief, so the second
+> half of this item stands. It is history, and it moves no number.
 ---
 
 ## Appended 2026-07-29 — `test_h2_year_change` deleted; H2 now has a live test
@@ -239,6 +269,17 @@ deleted function returned a frame and had no caller to save it. The new H2 table
 uses a different name and directory. Whether to retire the constant and its two
 SQ3 redirect entries, or to repoint them at the new table, is a decision that
 touches two out-of-scope files.
+
+> **RESOLVED, 2026-08-06 (commit `3ce21d2`): the constant is retired.** The
+> question this item posed — retire it, or repoint it — was settled by author
+> decision **D-E3** before it could be answered on its own terms: the per-STATE
+> Hansen arms were struck entirely, and the `_FLAZ_OUTPUT_REDIRECTS` /
+> `_COASTAL_INLAND_THRESHOLD_REDIRECTS` dicts that held the two SQ3 redirect
+> entries went with them. With no redirect entries left there was nothing to
+> repoint, and grep over `src/*.py` and `tests/*.py` found exactly one
+> occurrence of `THRESHOLD_H2_FILENAME` — its own definition — so it was
+> deleted. The only surviving mention of those dicts is a historical comment at
+> `11_SQ3_coastal_inland.py:504-505` describing their removal.
 
 **A dropped feature, recorded rather than lost.** The deleted function also
 reported each year-change by income tercile (low/medium/high). That breakdown is
