@@ -1,5 +1,5 @@
 """
-tests/test_fiar.py — Unit tests for the FIAR calculation (07_fiar.py)
+tests/test_fiar.py — Unit tests for the FIAR calculation (07_acs_nfip_match.py)
 ======================================================================
 FIAR = Flood Insurance Affordability Ratio
      = mean SFH premium (policyCost) / median household income
@@ -55,7 +55,7 @@ def compute_fiar(df_nfip: pd.DataFrame, df_acs: pd.DataFrame,
     """
     Minimal FIAR implementation for testing purposes.
 
-    Mirrors 07_fiar.py: filters NFIP to policies in force during *year*
+    Mirrors 07_acs_nfip_match.py: filters NFIP to policies in force during *year*
     using the standard FEMA in-force condition, then aggregates to tract level
     and joins ACS B19013 median household income.
 
@@ -331,7 +331,8 @@ class TestFiarOnSample:
 # TEST CLASS 5 — FIAR_k formula (hand-computed)
 # =============================================================
 
-# B19001 midpoints mirrored from 07_fiar.py — update here if they change there.
+# B19001 midpoints mirrored from core_stats.B19001_MIDPOINTS — update here if
+# they change there.
 _MIDPOINTS: dict[str, float] = {
     "hh_lt10k":     5_000.0,
     "hh_10k_15k":   12_500.0,
@@ -354,7 +355,7 @@ MIN_POLICIES_PER_TRACT: int = 10   # mirrors config.MIN_POLICIES_PER_TRACT
 
 
 def _compute_fiar_k(mean_premium: float) -> dict[str, float]:
-    """Replicate the FIAR_k computation from 07_fiar.py for testing."""
+    """Replicate the FIAR_k computation from sq1_core.compute_fiar_ratios for testing."""
     return {f"FIAR_{col}": mean_premium / midpoint
             for col, midpoint in _MIDPOINTS.items()}
 
@@ -410,7 +411,7 @@ class TestFiarKFormula:
 # =============================================================
 
 def _apply_min_policies(df: pd.DataFrame, threshold: int) -> pd.DataFrame:
-    """Replicate the Step C filter from 07_fiar.py."""
+    """Replicate the Step C filter from 07_acs_nfip_match.py."""
     return df[df["n_policies"] >= threshold].reset_index(drop=True)
 
 
@@ -531,7 +532,7 @@ def _inner_join_with_log(
     df_acs: pd.DataFrame,
 ) -> tuple[pd.DataFrame, int]:
     """
-    Replicate the Step D join logic from 07_fiar.py.
+    Replicate the Step D join logic from 07_acs_nfip_match.py.
     Returns (merged DataFrame, n_dropped).
     """
     acs_fips = set(df_acs["fips11"].astype(str))

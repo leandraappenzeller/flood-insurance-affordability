@@ -263,8 +263,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # Sentinel codes in 04_acs_data_load.py are replaced with NaN;
         # the reason is preserved in median_hh_income_flag. A NaN in
         # median_hh_income means the tract has no usable income estimate
-        # and will be excluded from FIAR calculations at the join in
-        # 07_fiar.py. This is a structural feature of small-population
+        # and will be excluded from FIAR calculations by Filter 1 in
+        # 06_acs_filters_applied.py, before the join in 07_acs_nfip_match.py.
+        # This is a structural feature of small-population
         # geographies, not a data error.
         #
         # Sentinel -> flag mapping (from SENTINEL_MAP in 04):
@@ -635,9 +636,10 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # Input for HBS(tau*): for each tract, the mean SFH premium is divided by
     # the income-class midpoint of each of the 16 B19001 bins, giving 16
     # premium-to-income ratios per tract. Their spread captures within-tract
-    # burden heterogeneity. The midpoints themselves are defined in 07_fiar.py;
-    # this script only validates the household COUNTS per bin, which serve as
-    # weights when aggregating across the 16 ratios.
+    # burden heterogeneity. The midpoints themselves are defined in
+    # core_stats.py (B19001_MIDPOINTS); this script only validates the
+    # household COUNTS per bin, which serve as weights when aggregating
+    # across the 16 ratios.
     #
     # Unlike B19013, B19001 has no EA/MA annotation columns (none requested in
     # 04_acs_data_load.py — ACS does not publish median-style censoring
@@ -769,9 +771,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # The 16 income bins must sum exactly to hh_total for every tract —
         # this is an internal Census Bureau identity (B19001_002E through
         # B19001_017E sum to B19001_001E by construction) and the structural
-        # guarantee the HBS(tau*) calculation in 07_fiar.py relies on when
-        # using the 16 bin counts as weights for the within-tract premium-to-
-        # income ratios.
+        # guarantee the HBS(tau*) calculation in 10_SQ2_threshold.py (Step E)
+        # relies on when using the 16 bin counts as weights for the
+        # within-tract premium-to-income ratios.
         # ----------------------------------------------------------
         bin_sum = df[BIN_COLS].sum(axis=1)
         diff = bin_sum - df["hh_total"]
@@ -791,7 +793,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
 
         # RESULT: 0 mismatches in both vintages — the 16 bins sum exactly to
         # hh_total for all 84,400 (2023) / 84,401 (2024) tracts. The bin counts
-        # can therefore be used directly as additive weights in 07_fiar.py.
+        # can therefore be used directly as additive weights in
+        # 10_SQ2_threshold.py.
 
         # ----------------------------------------------------------
         # CHECK 4: Negative values
@@ -819,8 +822,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # airport, or park tracts) have an undefined income distribution
         # (each bin share is 0/0). By CHECK 3, all 16 bins are 0 in these
         # tracts too. These tracts must be excluded from the within-tract
-        # heterogeneity calculation (HBS(tau*)) in 07_fiar.py, the same way
-        # NaN tracts are excluded for B19013.
+        # heterogeneity calculation (HBS(tau*)) in 10_SQ2_threshold.py, the
+        # same way NaN tracts are excluded for B19013.
         # ----------------------------------------------------------
         zero_mask = df["hh_total"] == 0
         n_zero = zero_mask.sum()
@@ -914,10 +917,10 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # in B19013 (1,036/1,036 in 2023; 1,042/1,042 in 2024). B19013 additionally
         # suppresses 447 (2023) / 446 (2024) tracts with hh_total > 0, where
         # household counts exist but the sample was too small for a reliable
-        # median income estimate. Implication for 07_fiar.py: filtering on
-        # B19013's median_hh_income == NaN (the FIAR denominator) already
-        # excludes all B19001 zero-population tracts — no separate hh_total == 0
-        # filter is needed for the join.
+        # median income estimate. Implication for 06_acs_filters_applied.py:
+        # Filter 1 on B19013's median_hh_income == NaN (the FIAR denominator)
+        # already excludes all B19001 zero-population tracts — no separate
+        # hh_total == 0 filter is needed for the join in 07_acs_nfip_match.py.
 
         # ----------------------------------------------------------
         # CHECK 6: Empirical distribution (households per tract)
@@ -2705,11 +2708,12 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # zero-household tracts (1,036/1,042) and B19013's suppressed tracts
         # (1,483/1,488) - confirmed empirically, as expected from the
         # universe argument above. No tract has poverty_total == 0 with
-        # hh_total > 0. Implication for 07_fiar.py: B19013's suppression
-        # filter (median_hh_income == NaN), already used to exclude
-        # zero-household tracts for B19001/B25003/B25091, also covers every
-        # B17001 zero-universe tract - no separate poverty_total == 0 filter
-        # is needed for the join.
+        # hh_total > 0. Implication for 06_acs_filters_applied.py: B19013's
+        # suppression filter (median_hh_income == NaN, Filter 1), already used
+        # to exclude zero-household tracts for B19001/B25003/B25091, also
+        # covers every B17001 zero-universe tract - no separate
+        # poverty_total == 0 filter is needed for the join in
+        # 07_acs_nfip_match.py.
 
     print("\nB17001 checks finished.")
     print("\nScript finished.")

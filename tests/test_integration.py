@@ -28,7 +28,7 @@ pytestmark = pytest.mark.integration  # type: ignore[attr-defined]
 
 def compute_fiar(df_nfip: pd.DataFrame, df_acs: pd.DataFrame,
                  year: int) -> pd.DataFrame:
-    """Tract-level FIAR computation (mirrors 07_fiar.py in-force logic)."""
+    """Tract-level FIAR computation (mirrors 07_acs_nfip_match.py in-force logic)."""
     yr_start = pd.Timestamp(f"{year}-01-01")
     yr_end   = pd.Timestamp(f"{year}-12-31")
     nfip_yr = df_nfip[

@@ -89,8 +89,8 @@ Figures:
   policy-weighted median premium and median household income (both from
   tract-level parquets, weighted by n_policies), with the widening gap
   shaded in red and a real-terms premium-change annotation (CPI-U deflated).
-  Premium metric matches the cross-year comparison in 07_fiar.py so the
-  +real-% annotation equals the "Cross-year real-terms premium comparison"
+  Premium metric matches the cross-year comparison in 09_SQ1_national.py so
+  the +real-% annotation equals the "Cross-year real-terms premium comparison"
   block output exactly. Communicates the affordability mechanism in one glance.
   dyn_income_levels_by_tercile — 2x3 small-multiples of the six CUMULATED
   income-tercile levels from 08_CER_CDI_DII_Indicators.py Step I3b
@@ -1655,7 +1655,8 @@ def main() -> None:
     # =============================================================
     # Data: data/processed/fiar_unmatched_tracts_B19013.csv, written by 07's
     # diagnose_unmatched_tracts(). Each unmatched tract is classified into one
-    # of four confirmed causes (see 07_fiar.py for the full explanation):
+    # of four confirmed causes (see 07_acs_nfip_match.py for the full
+    # explanation):
     #   territory   — US territory, no ACS tract-level income data.
     #   ct_reorg    — Connecticut's 8 legacy counties, replaced by 9 planning
     #                 regions in the ACS tract universe.
@@ -1713,7 +1714,7 @@ def main() -> None:
 
         ax.set_yticks(y)
         ax.set_yticklabels(pivot.index.tolist())
-        ax.set_xlabel("Number of tracts with no ACS match (Step D, 07_fiar.py)")
+        ax.set_xlabel("Number of tracts with no ACS match (Step D, 07_acs_nfip_match.py)")
         ax.set_ylabel("State")
         ax.set_title(f"ACS mismatch by state, {year} — {int(pivot['total'].sum()):,} tracts total")
         ax.legend(title="Cause", loc="lower right")
@@ -2427,9 +2428,12 @@ def main() -> None:
             & _df_pg["median_hh_income"].gt(0)
         ]
         _wts_pg = _df_pg["n_policies"].to_numpy(dtype=float)
-        # Use median_premium (matching the cross-year comparison in 07_fiar.py line ~3141:
+        # Use median_premium (matching the cross-year comparison in
+        # 09_SQ1_national.py, where it is pw_mean_of_tract_medians:
         # sum(median_premium * n_policies) / sum(n_policies)), so the +real-% annotation
         # is identical to the "Cross-year real-terms premium comparison" block output.
+        # Named rather than cited by line number: the old citation pointed into a
+        # file that no longer exists, which is how it went stale unnoticed.
         _pw_prem[_yr] = float(np.average(_df_pg["median_premium"],   weights=_wts_pg))
         _pw_inc[_yr]  = float(np.average(_df_pg["median_hh_income"], weights=_wts_pg))
 
@@ -2992,7 +2996,7 @@ def main() -> None:
         _i_ds    = np.argsort(_v_ds)
         _ecdf_data[_yr_ds] = (_v_ds[_i_ds], np.cumsum(_w_ds[_i_ds]) / _w_ds.sum() * 100)
 
-    # Exact percentile values from CSV (already produced by 07_fiar.py)
+    # Exact percentile values from CSV (already produced by 09_SQ1_national.py)
     _pct_ds_csv = pd.read_csv(_require_sq1_primary(_SQ1_PCT_CSV))
     _pctiles_ds: dict[int, dict[str, float]] = {}
     for _yr_ds in YEARS:
@@ -5328,7 +5332,7 @@ def main() -> None:
     #           zero) is visible directly; faint earlier-year markers show the
     #           year-over-year compression.
     #
-    # Rank methodology mirrors 07_fiar.py Step H exactly (policy_weighted_rank +
+    # Rank methodology mirrors 11_SQ3_statecomparison.py Step H exactly (policy_weighted_rank +
     # equal-tract-weighted median). The gap point estimate and CI are read from
     # fiar_h4_fl_az_il_rank_test.csv so the numbers match the thesis test verbatim (the
     # PRIMARY comparison state keeps unsuffixed columns; additional comparison states
@@ -5354,7 +5358,8 @@ def main() -> None:
 
     def _policy_weighted_rank(fiar: np.ndarray, weights: np.ndarray) -> np.ndarray:
         """Per-tract percentile rank (0-100) in the policy-weighted national
-    distribution. Identical construction to 07_fiar.py::policy_weighted_rank."""
+    distribution. Identical construction to
+    11_SQ3_statecomparison.py::policy_weighted_rank."""
         rank  = np.full(fiar.shape, np.nan, dtype=float)
         valid = np.isfinite(fiar) & np.isfinite(weights) & (weights > 0)
         v_fiar, v_w = fiar[valid], weights[valid]
@@ -5569,7 +5574,7 @@ def main() -> None:
     #           unnormalised dollar total is dominated by a few large states and
     #           carries no rank signal.
     # Spearman rho / p are read from fiar_h4_state_rank_eal_corr.csv so the
-    # annotations match 07_fiar.py's permutation test verbatim; the drawn line is
+    # annotations match 11_SQ3_statecomparison.py's permutation test verbatim; the drawn line is
     # an OLS-on-log(EAL) visual trend only. FL and AZ are highlighted for continuity
     # with the FL-vs-AZ figure.
 
@@ -6240,7 +6245,7 @@ def main() -> None:
     # national cb_2020_us for the country), fetched once into data/raw/geo and read
     # with pyshp. Some NFIP policies are geocoded to RETIRED 2010 tract IDs that have
     # no 2020 polygon; those are rescued onto their 2020 successor tracts via the
-    # Census 2020<->2010 crosswalk (same idea as 07_fiar.py's vintage rescue). The
+    # Census 2020<->2010 crosswalk (same idea as 07_acs_nfip_match.py's vintage rescue). The
     # whole section is wrapped so an offline run without pyshp/geometry just skips it.
     try:
         import shapefile as _pyshp
