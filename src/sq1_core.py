@@ -15,7 +15,12 @@ This module is the SINGLE canonical definition of
 
   * the income-basis spec and output tree  (basis_spec, basis_paths,
                                              assert_frame_basis)
-  * the CPI-U deflator ARITHMETIC            (deflate_to; the VALUES are in
+  * the CPI-U deflator's PROVENANCE note     (why the values are a
+                                              version-controlled reference file
+                                              and not a hardcoded dict; the
+                                              ARITHMETIC moved to
+                                              core_stats.deflate_to on
+                                              2026-08-06, the VALUES are in
                                               data/reference/cpi_u_reference.csv
                                               and are read by core_io.load_cpi_u)
 
@@ -1018,31 +1023,12 @@ def county_block_bootstrap(
 # reads and validates that file, and every manifest that deflates records its
 # SHA-256, so a run states which deflator it used and a reader can verify it.
 #
-# deflate_to() stays here and stays PURE: it takes the table rather than reaching
-# for a global, so this module still reads no file when imported.
-
-
-def deflate_to(
-    value: float,
-    from_year: int,
-    to_year: int,
-    cpi_u: "dict[int, float]",
-) -> float:
-    """*value*, expressed in *from_year* dollars, restated in *to_year* dollars.
-
-    Needed because ACS 5-year estimates are published in the dollars of their
-    FINAL survey year: the 2019-2023 vintage is in 2023 dollars and the
-    2020-2024 vintage in 2024 dollars. Comparing a premium-to-income ratio
-    across vintages without restating the denominator would attribute pure price
-    inflation to the change of vintage.
-
-    *cpi_u* is {year: index value}, as returned by core_io.load_cpi_u(). It is a
-    PARAMETER rather than a module global so that this function reads no file and
-    so that a caller cannot deflate with a table it never validated.
-    """
-    if from_year not in cpi_u or to_year not in cpi_u:
-        return float("nan")
-    return float(value) * cpi_u[to_year] / cpi_u[from_year]
+# The deflator ARITHMETIC is not here. deflate_to() moved to core_stats.py on
+# 2026-08-06: 03b_counting_unit_diagnostic.py needed it and was reaching across
+# the layer boundary into this module to get it, and the SQ1 exception is for
+# PUBLISHED SOURCE FACTS, not for computation. Moving the function was the fix,
+# as it was for weighted_quantiles on 2026-07-28. It is still pure and still
+# takes the table as a parameter; the reasoning travelled with it.
 
 
 def spearman_rho(x: np.ndarray, y: np.ndarray) -> float:

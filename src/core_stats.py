@@ -361,3 +361,42 @@ def morans_i_block_residuals(values, blocks):
     zsc = (I - E) / np.sqrt(var) if var > 0 else np.nan
     p = 2 * stats.norm.sf(abs(zsc)) if np.isfinite(zsc) else np.nan
     return I, E, zsc, p
+
+
+# =============================================================
+# CPI-U DEFLATOR ARITHMETIC  (moved from sq1_core.py, 2026-08-06)
+# =============================================================
+# Restating dollars is not an SQ1 concept. It moved here for the reason
+# weighted_quantiles did on 2026-07-28: 03b_counting_unit_diagnostic.py needed
+# it and reached across a layer boundary to get it, and the fix for that is to
+# move the function, not to excuse the import. The SQ1 layering exception is
+# for PUBLISHED SOURCE FACTS — numbers a citable publication printed — and this
+# is arithmetic, which moves a number.
+#
+# It stays PURE here for the same reason it was pure there: it takes the CPI-U
+# table as a PARAMETER rather than reaching for a global or a file, so this
+# module still reads nothing when imported, and a caller cannot deflate with a
+# table it never validated. The VALUES live in
+# data/reference/cpi_u_reference.csv and are read by core_io.load_cpi_u().
+
+def deflate_to(
+    value: float,
+    from_year: int,
+    to_year: int,
+    cpi_u: "dict[int, float]",
+) -> float:
+    """*value*, expressed in *from_year* dollars, restated in *to_year* dollars.
+
+    Needed because ACS 5-year estimates are published in the dollars of their
+    FINAL survey year: the 2019-2023 vintage is in 2023 dollars and the
+    2020-2024 vintage in 2024 dollars. Comparing a premium-to-income ratio
+    across vintages without restating the denominator would attribute pure price
+    inflation to the change of vintage.
+
+    *cpi_u* is {year: index value}, as returned by core_io.load_cpi_u(). It is a
+    PARAMETER rather than a module global so that this function reads no file and
+    so that a caller cannot deflate with a table it never validated.
+    """
+    if from_year not in cpi_u or to_year not in cpi_u:
+        return float("nan")
+    return float(value) * cpi_u[to_year] / cpi_u[from_year]

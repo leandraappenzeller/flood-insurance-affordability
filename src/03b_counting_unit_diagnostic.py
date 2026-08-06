@@ -105,8 +105,10 @@ import pandas as pd
 # printed, which is how the wrong page reference survived in this project for a
 # month.
 from core_io import CPI_U_REFERENCE_PATH, load_cpi_u             # noqa: E402
+# The deflator arithmetic is neutral and lives in the numerical layer, not in
+# sq1_core: it computes, and the SQ1 exception below is for published facts only.
+from core_stats import deflate_to                                # noqa: E402
 from sq1_core import (                                          # noqa: E402
-    deflate_to,
     CBO_FLOOR_MIN_POLICIES,
     CBO_FLOOR_POLICY_LOSS_PHRASE,
     CBO_FLOOR_POLICY_LOSS_SHARE,

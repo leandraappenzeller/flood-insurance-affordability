@@ -730,7 +730,8 @@ def build_cbo_premium_and_coverage_comparison(
     cbo_premium_nominal = core.CBO_PREMIUM_PRIMARY_SF_NONCONDO
     # CBO's 2016 dollars restated in analysis-year dollars. deflate_to takes the
     # validated table; it returns NaN rather than guessing if a year is absent.
-    cbo_premium_real = core.deflate_to(cbo_premium_nominal, deflator_year, year, cpi_u)
+    # It lives in core_stats (the neutral numerical layer) since 2026-08-06.
+    cbo_premium_real = core_stats.deflate_to(cbo_premium_nominal, deflator_year, year, cpi_u)
     deflator = (cpi_u[year] / cpi_u[deflator_year]
                 if year in cpi_u and deflator_year in cpi_u else float("nan"))
 
