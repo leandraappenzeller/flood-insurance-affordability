@@ -148,9 +148,21 @@ def load_sibling(filename: str, alias: str, src_dir: str | None = None):
     The repo convention this exists for: a module name starting with a digit is
     not a valid Python identifier, so `import 07_acs_nfip_match` is a syntax
     error and a stage that needs ONE definition from another stage has to reach
-    it through importlib. Nine files had grown their own near-identical copy of
-    this loader (09b, 09c, 09e, 10_SQ2_indicators, 10_SQ2_threshold, 10b, 11,
-    12b, 13), which is a duplicated mechanism for un-duplicating definitions.
+    it through importlib. Nine files had grown their own byte-identical copy of
+    this loader, which is a duplicated mechanism for un-duplicating definitions.
+    They were removed on 2026-08-06 and every one now calls this function:
+    09_SQ1_national, 09b_SQ1_robustness, 09c_FIAR_response_link,
+    09e_income_basis_comparison, 11_SQ3_coastal_inland, 11_SQ3_statecomparison,
+    11b_SQ3_robustness, 12b_SQ4_robustness, 13_figures.
+
+    Until that date this paragraph listed the nine by an abbreviated name and
+    four of them were wrong: it named 10_SQ2_indicators, 10_SQ2_threshold and
+    10b, which had no shim, and omitted 09, 11_SQ3_coastal_inland and 11b, which
+    did. The list is spelled out in full here so the next reader can check it
+    against the tree rather than against a stem that matches two files.
+
+    THIS FUNCTION IS THE ONLY LOADER. A stage that grows a private copy has
+    reintroduced the thing this docstring is about; import this one instead.
 
     *src_dir* defaults to the directory this module lives in, which IS src/, so
     a caller elsewhere in the tree does not have to compute it.

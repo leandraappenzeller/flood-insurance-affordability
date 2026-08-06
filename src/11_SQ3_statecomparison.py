@@ -120,7 +120,6 @@ import io
 import shutil
 import logging
 import contextlib
-import importlib.util
 import time
 from pathlib import Path
 
@@ -134,24 +133,13 @@ import pandas as pd
 # The neutral provenance layer — files, hashes, git, console; nothing about SQ1.
 import core_io
 
-# --- reuse shared functions from the numbered sibling scripts (importlib, since
-#     "09_SQ1_national" is not a valid import identifier) ---
-_SRC_DIR = os.path.dirname(os.path.abspath(__file__))
-
-
-def _load_sibling(filename: str, alias: str):
-    """Import a numbered sibling module by file path and return the module."""
-    spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC_DIR, filename))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
+# --- reuse shared functions from the numbered sibling scripts (by file path,
+#     since "09_SQ1_national" is not a valid import identifier) ---
 # The SQ1 dose-response estimator moved out of 09_SQ1_national.py into its own
 # file on 2026-07-27 (09c_FIAR_response_link.py); the estimator, its constants and
 # its output schemas are unchanged, so section 3.3 reuses it exactly as before —
 # only the module it is loaded from changed.
-_SQ1 = _load_sibling("09c_FIAR_response_link.py", "_sq1_response_link")
+_SQ1 = core_io.load_sibling("09c_FIAR_response_link.py", "_sq1_response_link")
 
 # The weighted-quantile implementation is the single canonical one in
 # core_stats.py (a plain, side-effect-free module), shared by 09/09b/09c/09d/09e
@@ -199,7 +187,7 @@ _IND_INDICATOR_META      = sq2_core.INDICATOR_META   # (code -> (name, one-line 
 # N_BOOT_GRID and RANDOM_SEED — so the FL/AZ contrast bootstraps with the same
 # replicate count and seed as the national run it is compared against. Those are
 # stage knobs, not shared vocabulary, so they stayed with the stage.
-_IND = _load_sibling("10_SQ2_indicators.py", "_sq2_indicators")
+_IND = core_io.load_sibling("10_SQ2_indicators.py", "_sq2_indicators")
 
 # =============================================================
 # CONSTANTS
@@ -1562,7 +1550,7 @@ def _flaz_dose_response_dir(base_dir: str) -> str:
     2026-08-02 was applied to the manifest lines only and the reader was left
     pointing at data/processed/ — the frame came back empty and 3.3 printed
     "dose-response association not available" over two tables that existed.
-    _SQ1 IS 09c (see the _load_sibling call in the imports), so its own
+    _SQ1 IS 09c (see the load_sibling call in the imports), so its own
     directory constant decides the location; nothing is repeated here.
     """
     return os.path.join(base_dir, _SQ1.RESPONSE_RESULTS_SUBDIR)

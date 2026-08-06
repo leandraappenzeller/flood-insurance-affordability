@@ -78,7 +78,6 @@ THIS FILE MAY NEVER
 # =============================================================
 # IMPORTS
 # =============================================================
-import importlib.util
 import math
 import os
 import sys
@@ -124,18 +123,7 @@ import sq1_core as _core
 #     module-level code, so this executes no analysis, prints nothing and writes
 #     nothing — and this file still builds no sample of its own (see THIS FILE
 #     MAY NEVER, above). ---
-_SRC_DIR = os.path.dirname(os.path.abspath(__file__))
-
-
-def _load_sibling(filename: str, alias: str):
-    """Import a numbered sibling module by file path."""
-    spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC_DIR, filename))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)                                # type: ignore[union-attr]
-    return mod
-
-
-_MATCH = _load_sibling("07_acs_nfip_match.py", "_acsnfip_match")
+_MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_acsnfip_match")
 
 
 def _in_force_sql(year: int, alias: str = "") -> str:

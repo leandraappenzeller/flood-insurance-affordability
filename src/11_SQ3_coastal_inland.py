@@ -107,7 +107,6 @@ that module as a library rather than requiring its national run to have happened
 import argparse
 import sys
 import os
-import importlib.util
 import time
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -121,23 +120,12 @@ import duckdb          # PART 2D rebuilds the SQ2 panel through 10_SQ2_threshold
 # The neutral provenance layer — files, hashes, git, console; nothing about SQ1.
 import core_io
 
-# --- reuse the SQ3 STATE module's shared infrastructure (importlib, since
+# --- reuse the SQ3 STATE module's shared infrastructure (by file path, since
 #     "11_SQ3_statecomparison" is not a valid import identifier). Importing it also
 #     transitively loads 09_SQ1_national + 10_SQ2_indicators exactly ONCE, so this
 #     file's coastal/inland cuts run off the identical primitives as PART 1 and the
 #     national analyses. Nothing here duplicates that machinery. ---
-_SRC_DIR = os.path.dirname(os.path.abspath(__file__))
-
-
-def _load_sibling(filename: str, alias: str):
-    """Import a numbered sibling module by file path and return the module."""
-    spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC_DIR, filename))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-_SQ3 = _load_sibling("11_SQ3_statecomparison.py", "_sq3_comparison")
+_SQ3 = core_io.load_sibling("11_SQ3_statecomparison.py", "_sq3_comparison")
 
 # Shared constants / helpers / loaders pulled from the SQ3 STATE module, so the
 # moved coastal/inland functions below reference the SAME names they did when they
@@ -624,7 +612,7 @@ def run_coastal_inland_threshold(proc_dir: str, mode: str = "smoke",
     import matplotlib
     matplotlib.use("Agg")   # headless: nothing here should try to open a window
 
-    sq2 = _load_sibling("10_SQ2_threshold.py", "_sq2_threshold")
+    sq2 = core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold")
     n_boot = n_boot if n_boot is not None else (
         sq2.SMOKE_N_BOOT if mode == "smoke" else sq2.FINAL_N_BOOT)
 

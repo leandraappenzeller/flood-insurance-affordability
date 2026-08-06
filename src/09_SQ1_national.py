@@ -187,7 +187,6 @@ WHAT THIS FILE MAY NEVER DO
 # =============================================================
 import argparse
 import contextlib
-import importlib.util
 import json
 import os
 import sys
@@ -221,18 +220,7 @@ import sq1_core as core
 #     the ordering and must still be imported BY FILE PATH ("07_acs_nfip_match" is
 #     not a valid import identifier). It guards its module-level code, so this
 #     executes no analysis, prints nothing and writes nothing. ---
-_SRC_DIR = os.path.dirname(os.path.abspath(__file__))
-
-
-def _load_sibling(filename: str, alias: str):
-    """Import a numbered sibling module by file path."""
-    spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC_DIR, filename))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)                                # type: ignore[union-attr]
-    return mod
-
-
-_MATCH = _load_sibling("07_acs_nfip_match.py", "_acsnfip_match")
+_MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_acsnfip_match")
 
 # =============================================================
 # CONSTANTS

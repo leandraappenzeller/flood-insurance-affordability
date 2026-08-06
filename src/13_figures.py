@@ -305,7 +305,6 @@ every figure — which is what core_io.load_sibling's contract had always assume
 # =============================================================
 import sys
 import os
-import importlib.util
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -1149,19 +1148,7 @@ import core_io
 #     policy TERMS while every table beside them counted policies in force. 07
 #     guards its module-level code, so this loads no data, runs no analysis,
 #     prints nothing and writes nothing. ---
-_SRC_DIR = os.path.dirname(os.path.abspath(__file__))
-
-
-def _load_sibling(filename: str, alias: str):
-    """Import a numbered sibling module by file path (the repo convention: a
-    module name starting with a digit is not a valid import identifier)."""
-    spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC_DIR, filename))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)                                # type: ignore[union-attr]
-    return mod
-
-
-_MATCH = _load_sibling("07_acs_nfip_match.py", "_acsnfip_match_for_figures")
+_MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_acsnfip_match_for_figures")
 
 
 def _in_force_sql(year: int, alias: str = "") -> str:

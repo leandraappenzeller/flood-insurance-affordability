@@ -801,12 +801,29 @@ class TestModuleHygiene:
         fails. The shared helper module briefly joined that set while it was
         called 09_SQ1_core.py; renaming it to sq1_core.py made it a normal
         import again, so 07_acs_nfip_match is once more the only file-path entry.
-        It is upstream, and runs no robustness analysis."""
+        It is upstream, and runs no robustness analysis.
+
+        On 2026-08-06 the MECHANISM moved again: 09's private _load_sibling shim
+        was deleted and the call now reads core_io.load_sibling(...). The pin is
+        unchanged in substance and is matched on the AST rather than by a regex
+        over the old private name, which would have found nothing and quietly
+        pinned the empty set."""
         src = _source("09_SQ1_national.py")
-        loaded = re.findall(r'_load_sibling\(\s*["\']([^"\']+)["\']', src)
-        assert sorted(loaded) == ["07_acs_nfip_match.py"], (
-            f"09 loads unexpected sibling module(s) by file path: {loaded}")
         tree = ast.parse(src)
+        # AST, not a regex, and BOTH spellings: 09's private _load_sibling shim
+        # was removed on 2026-08-06 in favour of core_io.load_sibling, which is
+        # an ast.Attribute call. A name-only regex would have matched nothing
+        # here and pinned the empty set — which is not the property.
+        loaded = sorted(
+            node.args[0].value
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and (getattr(node.func, "id", None) in ("_load_sibling", "load_sibling")
+                 or getattr(node.func, "attr", None) in ("_load_sibling", "load_sibling"))
+            and node.args and isinstance(node.args[0], ast.Constant)
+            and isinstance(node.args[0].value, str))
+        assert loaded == ["07_acs_nfip_match.py"], (
+            f"09 loads unexpected sibling module(s) by file path: {loaded}")
         names = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
         names |= {n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
         assert not any("09b" in n or "robust" in n.lower() for n in names)

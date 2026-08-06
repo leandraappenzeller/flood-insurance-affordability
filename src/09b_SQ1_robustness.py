@@ -128,7 +128,6 @@ threshold by placement.
 # =============================================================
 import argparse
 import contextlib
-import importlib.util
 import io
 import json
 import os
@@ -162,19 +161,9 @@ import sq1_core as core
 # --- 07_acs_nfip_match IS a numbered pipeline stage, so it keeps its position in
 #     the ordering and must still be imported BY FILE PATH ("07_acs_nfip_match" is
 #     not a valid import identifier). ---
-_SRC_DIR = os.path.dirname(os.path.abspath(__file__))
-
-
-def _load_sibling(filename: str, alias: str):
-    """Import a numbered sibling module by file path. 07 guards its main() so
-    this executes no analysis, prints nothing and writes nothing."""
-    spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC_DIR, filename))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)                                # type: ignore[union-attr]
-    return mod
-
-
-_MATCH = _load_sibling("07_acs_nfip_match.py", "_acsnfip_match")
+# 07 guards its main(), so this executes no analysis, prints nothing and
+# writes nothing.
+_MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_acsnfip_match")
 
 # =============================================================
 # CONSTANTS

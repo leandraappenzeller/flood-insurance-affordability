@@ -51,7 +51,6 @@ Run order: 07 → 09 → 10_SQ2_indicators → 11_SQ3_statecomparison → 11b_SQ
 import argparse
 import os
 import sys
-import importlib.util
 import time
 from pathlib import Path
 
@@ -65,20 +64,9 @@ import pandas as pd
 # The neutral provenance layer — files, hashes, git, console; nothing about SQ1.
 import core_io
 
-_SRC_DIR = os.path.dirname(os.path.abspath(__file__))
-
-
-def _load_sibling(filename: str, alias: str):
-    """Import a numbered sibling module by file path and return the module."""
-    spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC_DIR, filename))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
 # The SQ3 state module owns the shared config (pair slug, filenames, scopes) and the
 # reporting infrastructure; reuse both so this report matches the SQ3 style exactly.
-_SQ3 = _load_sibling("11_SQ3_statecomparison.py", "_sq3_comparison")
+_SQ3 = core_io.load_sibling("11_SQ3_statecomparison.py", "_sq3_comparison")
 
 # Reporting helpers (single source of truth in 11_SQ3_statecomparison.py).
 REPORT_WIDTH        = _SQ3.REPORT_WIDTH

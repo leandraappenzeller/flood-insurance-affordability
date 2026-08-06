@@ -8,7 +8,7 @@ estimates.  The primary script does NOT execute this file; run it separately:
     python src/12b_SQ4_robustness.py
 
 Shared estimation code (load_sample, design matrices, OLS with sandwich SEs, the
-pooled design) is imported from 12_SQ4_equity.py via importlib (module names that
+pooled design) is imported from 12_SQ4_equity.py by file path (module names that
 start with a digit cannot be imported directly) — the project convention used by
 09b/10b/11b.  Nothing is re-implemented, so the two files cannot drift apart.
 
@@ -84,7 +84,6 @@ Log: output/logs/sq4_equity_robustness_2024.log
 
 from __future__ import annotations
 
-import importlib.util
 import logging
 import os
 
@@ -105,20 +104,9 @@ import core_io
 import core_stats
 
 # ---------------------------------------------------------------------------
-# Import the primary module (module name starts with a digit -> importlib)
+# Import the primary module (module name starts with a digit -> by file path)
 # ---------------------------------------------------------------------------
-_SRC_DIR = os.path.dirname(os.path.abspath(__file__))
-
-
-def _load_sibling(filename: str, alias: str):
-    """Import a numbered sibling module by file path and return the module."""
-    spec = importlib.util.spec_from_file_location(alias, os.path.join(_SRC_DIR, filename))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-_EQ = _load_sibling("12_SQ4_equity.py", "_sq4_equity")
+_EQ = core_io.load_sibling("12_SQ4_equity.py", "_sq4_equity")
 
 YEAR          = _EQ.YEAR
 METRICS       = _EQ.METRICS
