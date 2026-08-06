@@ -359,11 +359,16 @@ class TestIsolationFromUpstream:
         # module": those are 07 and 09b, and pulling either in is what would turn
         # the appendix into a second pipeline. Both the loader and the modules it
         # used to reach are therefore forbidden outright.
+        # BOTH spellings are banned. A bare `_load_sibling(...)` is an ast.Name
+        # call; `core_io.load_sibling(...)` is an ast.Attribute one. Matching only
+        # the first would leave this check passing while blind to the spelling the
+        # rest of the repository actually uses.
         loaded = [node.args[0].value
                   for node in ast.walk(ast.parse(code))
                   if isinstance(node, ast.Call)
-                  and isinstance(node.func, ast.Name)
-                  and node.func.id == "_load_sibling"
+                  and (getattr(node.func, "id", None) == "_load_sibling"
+                       or getattr(node.func, "attr", None) in ("load_sibling",
+                                                               "_load_sibling"))
                   and node.args and isinstance(node.args[0], ast.Constant)]
         assert loaded == [], (
             f"09d loads sibling modules by file path {loaded}; it needs none — "
