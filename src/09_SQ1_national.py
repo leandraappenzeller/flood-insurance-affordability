@@ -754,7 +754,7 @@ def build_cbo_premium_and_coverage_comparison(
     project_0831 = (coverage_cbo_aligned["policy_level_median_premium"]
                     if aligned_available else pd.NA)
 
-    def _pct(project: object, reference: float) -> object:
+    def _pct_diff_vs(project: object, reference: float) -> object:
         if project is pd.NA or not reference:
             return pd.NA if project is pd.NA else float("nan")
         return 100.0 * (float(project) / reference - 1.0)
@@ -798,13 +798,13 @@ def build_cbo_premium_and_coverage_comparison(
             f"can produce"),
 
         "premium_difference_nominal_percent_primary_snapshot":
-            _pct(project_1231, cbo_premium_nominal),
+            _pct_diff_vs(project_1231, cbo_premium_nominal),
         "premium_difference_real_percent_primary_snapshot":
-            _pct(project_1231, cbo_premium_real),
+            _pct_diff_vs(project_1231, cbo_premium_real),
         "premium_difference_nominal_percent_cbo_aligned":
-            _pct(project_0831, cbo_premium_nominal),
+            _pct_diff_vs(project_0831, cbo_premium_nominal),
         "premium_difference_real_percent_cbo_aligned":
-            _pct(project_0831, cbo_premium_real),
+            _pct_diff_vs(project_0831, cbo_premium_real),
 
         "premium_comparison_limitations": (
             "this project additionally excludes manufactured homes, caps contents "
@@ -827,7 +827,7 @@ def build_cbo_premium_and_coverage_comparison(
         "cbo_coverage_benchmark_usd": cbo_coverage,
         "cbo_coverage_benchmark_source": core.CBO_SOURCE_PREMIUMS,
         "project_median_total_coverage_usd": project_coverage,
-        "coverage_difference_nominal_percent": _pct(project_coverage, cbo_coverage),
+        "coverage_difference_nominal_percent": _pct_diff_vs(project_coverage, cbo_coverage),
         "coverage_comparison_deflated": False,
         "coverage_comparison_deflation_reason": (
             f"NOMINAL ONLY. The ${NFIP_BUILDING_COVERAGE_LIMIT:,.0f} statutory "
@@ -1920,10 +1920,6 @@ def build_unstable_ranking(
 # REPORTING  (printing only — never recomputes a statistic)
 # =============================================================
 
-def _pct(x: float, dp: int = 2) -> str:
-    return "n/a" if not np.isfinite(x) else f"{100 * x:.{dp}f}%"
-
-
 def report_header() -> None:
     print("=" * 70)
     print("SQ1 - Post-RR 2.0 flood-insurance affordability burden")
@@ -2204,8 +2200,8 @@ def report_context(df_ctx: pd.DataFrame, mode: str) -> None:
           f"{'Median premium (policy level)':>32}")
     for _, r in df_ctx.iterrows():
         print(f"  {int(r['year']):<6} {100 * float(r['share_policies_rr2']):7.2f}% "
-              f"{_pct(float(r['fiar_cbo_equal_weighted_median'])):>8} "
-              f"{_pct(float(r['fiar_cbo_policy_weighted_p50'])):>8} "
+              f"{core.format_pct(float(r['fiar_cbo_equal_weighted_median'])):>8} "
+              f"{core.format_pct(float(r['fiar_cbo_policy_weighted_p50'])):>8} "
               f"  ${float(r['policy_level_median_premium_nominal']):>8,.0f} nominal / "
               f"${float(r['policy_level_median_premium_real']):>8,.0f} real")
     print(f"\n  {'Year':<6} {'Median building cover':>22} {'At $250k limit':>15} "
@@ -2275,14 +2271,6 @@ def report_debug(df_attrition: pd.DataFrame, input_hashes: dict[str, str], mode:
 # =============================================================
 # OUTPUT  (receives completed result objects; performs no computation)
 # =============================================================
-
-def write_table(df: pd.DataFrame, directory: str, filename: str, written: list[str],
-                base_dir: str) -> None:
-    os.makedirs(directory, exist_ok=True)
-    path = os.path.join(directory, filename)
-    df.to_csv(path, index=False)
-    written.append(core_io.project_relative(path, base_dir))
-
 
 def write_manifest(
     base_dir: str,
@@ -2675,20 +2663,20 @@ def main(report_mode: str = "summary") -> None:
     df_incw      = build_income_weighting_replication(df_fiar_by_year)
 
     # ---- write --------------------------------------------------------
-    write_table(df_audit,  primary_dir, OUT_AUDIT,       written, base_dir)
-    write_table(df_dist,   primary_dir, OUT_DISTRIB,     written, base_dir)
-    write_table(df_bench,  primary_dir, OUT_BENCHMARK,   written, base_dir)
-    write_table(df_h1,     primary_dir, OUT_H1,          written, base_dir)
-    write_table(df_ctx,    primary_dir, OUT_CONTEXT,     written, base_dir)
-    write_table(df_pct,    primary_dir, OUT_PERCENTILES, written, base_dir)
-    write_table(df_band,   primary_dir, OUT_BAND,        written, base_dir)
-    write_table(illustrations["top_fiar"],    illus_dir, OUT_TOP_FIAR,    written, base_dir)
-    write_table(illustrations["top_premium"], illus_dir, OUT_TOP_PREMIUM, written, base_dir)
-    write_table(df_unstable,  diag_dir, OUT_TOP_NOFLOOR, written, base_dir)
-    write_table(df_attrition, diag_dir, OUT_ATTRITION,   written, base_dir)
+    core_io.write_table(df_audit,  primary_dir, OUT_AUDIT,       written, base_dir)
+    core_io.write_table(df_dist,   primary_dir, OUT_DISTRIB,     written, base_dir)
+    core_io.write_table(df_bench,  primary_dir, OUT_BENCHMARK,   written, base_dir)
+    core_io.write_table(df_h1,     primary_dir, OUT_H1,          written, base_dir)
+    core_io.write_table(df_ctx,    primary_dir, OUT_CONTEXT,     written, base_dir)
+    core_io.write_table(df_pct,    primary_dir, OUT_PERCENTILES, written, base_dir)
+    core_io.write_table(df_band,   primary_dir, OUT_BAND,        written, base_dir)
+    core_io.write_table(illustrations["top_fiar"],    illus_dir, OUT_TOP_FIAR,    written, base_dir)
+    core_io.write_table(illustrations["top_premium"], illus_dir, OUT_TOP_PREMIUM, written, base_dir)
+    core_io.write_table(df_unstable,  diag_dir, OUT_TOP_NOFLOOR, written, base_dir)
+    core_io.write_table(df_attrition, diag_dir, OUT_ATTRITION,   written, base_dir)
     if not df_moe.empty:
-        write_table(df_moe, diag_dir, OUT_INCOME_MOE, written, base_dir)
-        write_table(df_incw, diag_dir, OUT_INCOME_WEIGHTING, written, base_dir)
+        core_io.write_table(df_moe, diag_dir, OUT_INCOME_MOE, written, base_dir)
+        core_io.write_table(df_incw, diag_dir, OUT_INCOME_WEIGHTING, written, base_dir)
 
     # AFTER the tables are written, never before: the guard deletes a superseded
     # file only once its canonical replacement exists on disk, and the

@@ -1294,6 +1294,21 @@ def format_p_value(p: float, n_draws: int) -> str:
     return f"{p:.4f}"
 
 
+def format_pct(x: float, dp: int = 2) -> str:
+    """Format a RATIO as a percent string for the console, "n/a" if not finite.
+
+    *x* is a fraction, not an already-scaled percentage: the multiplication by
+    100 happens here, so a caller that has already scaled its value would print
+    a figure a hundred times too large. Non-finite input prints "n/a" rather
+    than "nan%", for the same reason format_p_value refuses to print 0.0000 —
+    a display must not claim a quantity the computation does not have.
+
+    Console formatting only. The returned string reaches print() and f-strings;
+    nothing reads it back, and no artefact column is built from it.
+    """
+    return "n/a" if not np.isfinite(x) else f"{100 * x:.{dp}f}%"
+
+
 # =============================================================
 # NARRATIVE WORDING GUARDS
 # =============================================================

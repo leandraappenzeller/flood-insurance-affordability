@@ -1152,10 +1152,6 @@ def build_appendix_summary(df_bench: pd.DataFrame,
 # REPORTING  (printing only — never recomputes a statistic)
 # =============================================================
 
-def _pct(x: float, dp: int = 2) -> str:
-    return "n/a" if not np.isfinite(x) else f"{100 * x:.{dp}f}%"
-
-
 def _wrap(text: str, width: int) -> list[str]:
     """Minimal greedy word wrap for the console conclusion. Avoids a textwrap
     import for one call site and keeps the output width deterministic."""
@@ -1219,8 +1215,8 @@ def report(
         cbo  = float(sub[sub["definition_id"] == "CBO_analog"]["estimate"].iloc[0])
         choi = float(sub[sub["definition_id"] == "Choi_analog"]["estimate"].iloc[0])
         role = "MAIN   " if int(year) == PRIMARY_YEAR else "context"
-        print(f"   {int(year)} [{role}]  CBO analog : {_pct(cbo)}   "
-              f"Choi analog : {_pct(choi)}   "
+        print(f"   {int(year)} [{role}]  CBO analog : {core.format_pct(cbo)}   "
+              f"Choi analog : {core.format_pct(choi)}   "
               f"difference : {100 * (choi - cbo):+.2f} pp")
     print("   The only difference between the two columns is the premium statistic;")
     print("   sample, denominator, weighting and aggregation are identical.")
@@ -1233,11 +1229,11 @@ def report(
                        & (df_dist["weighting"] == core.WEIGHT_POLICY)]["estimate"].iloc[0])
     p50 = float(df_dist[df_dist["statistic"] == "P50"]["estimate"].iloc[0])
     p90 = float(df_dist[df_dist["statistic"] == "P90"]["estimate"].iloc[0])
-    print(f"   Equal-tract share above {100 * CHOI_REFERENCE:.0f}% : {_pct(eq, 1)}"
+    print(f"   Equal-tract share above {100 * CHOI_REFERENCE:.0f}% : {core.format_pct(eq, 1)}"
           f"   (share of retained TRACTS)")
-    print(f"   Policy-weighted share      : {_pct(pw, 1)}"
+    print(f"   Policy-weighted share      : {core.format_pct(pw, 1)}"
           f"   (share of retained POLICIES in such tracts)")
-    print(f"   Median tract {_pct(p50)}, P90 {_pct(p90)}")
+    print(f"   Median tract {core.format_pct(p50)}, P90 {core.format_pct(p90)}")
     print("   These are two different quantities; neither is a share of individual")
     print("   households, because FIAR_mean has a tract-average numerator and a")
     print("   tract-median denominator.")
@@ -1299,14 +1295,6 @@ def report(
 # =============================================================
 # OUTPUT
 # =============================================================
-
-def write_table(df: pd.DataFrame, directory: str, filename: str,
-                written: list[str], base_dir: str) -> None:
-    os.makedirs(directory, exist_ok=True)
-    path = os.path.join(directory, filename)
-    df.to_csv(path, index=False)
-    written.append(core_io.project_relative(path, base_dir))
-
 
 def write_manifest(
     base_dir: str,
@@ -1491,11 +1479,11 @@ def main(report_mode: str = "summary", output_dir: str | None = None) -> None:
                 core.assert_no_prohibited_wording(value, f"{name}.{col}")
 
     # ---- write ----------------------------------------------------------
-    write_table(df_def,     appendix_dir, OUT_A01, written, base_dir)
-    write_table(df_bench,   appendix_dir, OUT_A02, written, base_dir)
-    write_table(df_dist,    appendix_dir, OUT_A03, written, base_dir)
-    write_table(df_rob,     appendix_dir, OUT_A04, written, base_dir)
-    write_table(df_summary, appendix_dir, OUT_A05, written, base_dir)
+    core_io.write_table(df_def,     appendix_dir, OUT_A01, written, base_dir)
+    core_io.write_table(df_bench,   appendix_dir, OUT_A02, written, base_dir)
+    core_io.write_table(df_dist,    appendix_dir, OUT_A03, written, base_dir)
+    core_io.write_table(df_rob,     appendix_dir, OUT_A04, written, base_dir)
+    core_io.write_table(df_summary, appendix_dir, OUT_A05, written, base_dir)
 
     manifest = write_manifest(base_dir, input_hashes, written, warnings, validation,
                               time.time() - started, df_bench, conclusion, git,

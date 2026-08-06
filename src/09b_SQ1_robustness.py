@@ -2173,6 +2173,9 @@ def remove_stale_robustness_outputs(base_dir: str, warnings: list[str]) -> None:
                             f"(superseded by {PATHS.robustness_dir.replace(os.sep, '/')}/{replacement})")
 
 
+# Deliberately NOT core_io.write_table: this copy skips empty frames, so a
+# robustness check that produced no rows writes no file and appears in no
+# manifest. The shared writer has no such guard and would emit a header-only CSV.
 def write_table(df: pd.DataFrame, directory: str, filename: str,
                 written: list[str], base_dir: str) -> None:
     if df.empty:

@@ -376,23 +376,58 @@ class TestIsolationFromUpstream:
         src = _source("09d_benchmark_appendix.py")
         assert "to_parquet" not in src, "09d must never write a parquet file"
 
-        # Every CSV write must go through the single write_table(), whose target
-        # directory assert_appendix_only() checks. A second to_csv() call site
-        # would be a write the guard does not see.
+        # Every CSV write must go through the single write_table(), which appends
+        # the path it wrote to `written` — the list assert_appendix_only() then
+        # checks against the appendix directory. A direct to_csv() call site would
+        # write a file whose path never enters `written`, so the guard would never
+        # see it. write_table moved to core_io on 2026-08-06; the property is
+        # unchanged and is checked at its new address below.
         tree = ast.parse(src)
         writers = [
             node for node in ast.walk(tree)
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
             and node.func.attr == "to_csv"
         ]
-        assert len(writers) == 1, \
-            f"expected exactly one to_csv() call site, found {len(writers)}"
+        assert not writers, (
+            f"09d writes CSV directly at {len(writers)} site(s). Every write must "
+            f"go through core_io.write_table(), which records the path in `written` "
+            f"where assert_appendix_only() can see it.")
 
-        write_table = next(n for n in ast.walk(tree)
+        assert not [n for n in ast.walk(tree)
+                    if isinstance(n, ast.FunctionDef) and n.name == "write_table"], \
+            "09d has regrown a local write_table(); it must use core_io's."
+
+        # The writes it does make go through the shared writer, and every one of
+        # them targets the directory the guard checks.
+        calls = [n for n in ast.walk(tree)
+                 if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                 and n.func.attr == "write_table"]
+        assert calls, "09d writes no table through core_io.write_table()"
+        for call in calls:
+            assert isinstance(call.func.value, ast.Name) and call.func.value.id == "core_io", \
+                "a write_table() call in 09d does not come from core_io"
+            directory = call.args[1]
+            assert isinstance(directory, ast.Name) and directory.id == "appendix_dir", \
+                (f"core_io.write_table() at line {call.lineno} writes to "
+                 f"{ast.unparse(directory)}, not the appendix_dir that "
+                 f"assert_appendix_only() guards")
+
+        # The single to_csv() still exists in exactly one place, and still sits
+        # inside the writer that records into `written`. Without this the checks
+        # above would pass against a core_io that had stopped writing at all.
+        core_tree = ast.parse(_source("core_io.py"))
+        core_writer = next(n for n in ast.walk(core_tree)
                            if isinstance(n, ast.FunctionDef) and n.name == "write_table")
+        core_csv = [n for n in ast.walk(core_tree)
+                    if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                    and n.func.attr == "to_csv"]
+        assert len(core_csv) == 1, \
+            f"expected exactly one to_csv() call site in core_io, found {len(core_csv)}"
+        assert core_csv[0] in list(ast.walk(core_writer)), \
+            "core_io's single to_csv() call does not live inside write_table()"
         assert any(isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-                   and n.func.attr == "to_csv" for n in ast.walk(write_table)), \
-            "the single to_csv() call does not live inside write_table()"
+                   and n.func.attr == "append" for n in ast.walk(core_writer)), \
+            "core_io.write_table() no longer records the path it wrote into `written`"
 
     def test_the_appendix_only_guard_rejects_a_primary_or_processed_path(self):
         app = _load("09d_benchmark_appendix.py", "_app_paths")

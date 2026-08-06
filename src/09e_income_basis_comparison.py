@@ -533,14 +533,6 @@ def report(df: pd.DataFrame, df_excl: pd.DataFrame, mode: str) -> None:
 # OUTPUT
 # =============================================================
 
-def write_table(df: pd.DataFrame, directory: str, filename: str,
-                written: list[str], base_dir: str) -> None:
-    os.makedirs(directory, exist_ok=True)
-    path = os.path.join(directory, filename)
-    df.to_csv(path, index=False)
-    written.append(core_io.project_relative(path, base_dir))
-
-
 def assert_diagnostics_only(written: list[str]) -> None:
     """Every path this run wrote must sit under the diagnostics directory (plus
     its own manifest and log). A diagnostic that can write a primary table is a
@@ -652,8 +644,8 @@ def main(report_mode: str = "summary") -> None:
     df      = build_comparison_table(joined_by_year)
     df_excl = build_excluded_table(joined_by_year, frames)
 
-    write_table(df,      diag_dir, OUT_COMPARISON, written, base_dir)
-    write_table(df_excl, diag_dir, OUT_EXCLUDED,   written, base_dir)
+    core_io.write_table(df,      diag_dir, OUT_COMPARISON, written, base_dir)
+    core_io.write_table(df_excl, diag_dir, OUT_EXCLUDED,   written, base_dir)
     assert_diagnostics_only(written)
 
     input_paths = [

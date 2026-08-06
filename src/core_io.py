@@ -106,6 +106,10 @@ import sys
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:                    # annotations only; False at runtime, so the
+    import pandas as pd             # IMPORT CONTRACT above is not weakened
 
 _SRC_DIR: str = os.path.dirname(os.path.abspath(__file__))
 
@@ -575,6 +579,28 @@ def stage_manifest(
     if extra:
         manifest.update(extra)
     return manifest
+
+
+def write_table(df: pd.DataFrame, directory: str, filename: str, written: list[str],
+                base_dir: str) -> None:
+    """Write *df* to *directory*/*filename* as CSV and record it in *written*.
+
+    index=False, always: the frames these stages build carry their key columns
+    explicitly, so a written index would add an unnamed column that the frozen
+    baselines do not have and that a reader cannot interpret.
+
+    *written* is the caller's running list of outputs for the run manifest, and
+    it accumulates PROJECT-RELATIVE paths (via project_relative) rather than
+    absolute ones — a thesis-facing manifest must not embed a local user path.
+    The list is mutated in place; nothing is returned.
+
+    The frame is written as received. This function computes, rounds, filters
+    and reorders nothing.
+    """
+    os.makedirs(directory, exist_ok=True)
+    path = os.path.join(directory, filename)
+    df.to_csv(path, index=False)
+    written.append(project_relative(path, base_dir))
 
 
 def write_manifest(path: str, manifest: dict[str, object], base_dir: str) -> str:
