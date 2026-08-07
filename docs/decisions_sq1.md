@@ -345,7 +345,7 @@ against `config.IN_FORCE_MODE` and raises on a divergence.
 | `09c_FIAR_response_link.py:492` | `:530` | the dose-response outcome aggregate |
 | `10_SQ2_indicators.py:685` | `:741` | Step A tract aggregation |
 | `10_SQ2_indicators.py:1171` | `:1228` | Step F deductible distributions (the state clause is kept and appended, not folded in) |
-| `10_SQ2_threshold.py:1778` | `:1835` | Step B outcome aggregation |
+| `10_SQ2_threshold.py:1778` | `:1835` | outcome aggregation (`assemble_outcomes`) |
 | `13_figures.py:507` | `:566` | policies-per-tract threshold-sensitivity figure |
 | `13_figures.py:5193` | `:5260` | NFIP coverage by income tercile (per year in `YEARS`) |
 

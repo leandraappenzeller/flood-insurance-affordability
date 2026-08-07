@@ -771,7 +771,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # The 16 income bins must sum exactly to hh_total for every tract —
         # this is an internal Census Bureau identity (B19001_002E through
         # B19001_017E sum to B19001_001E by construction) and the structural
-        # guarantee the HBS(tau*) calculation in 10_SQ2_threshold.py (Step E)
+        # guarantee the HBS(tau*) calculation in 10_SQ2_threshold.py
         # relies on when using the 16 bin counts as weights for the
         # within-tract premium-to-income ratios.
         # ----------------------------------------------------------
