@@ -1,8 +1,8 @@
 {
   "analysis": "SQ2 primary H3 \u2014 Hansen threshold in the FIAR burden distribution, own thresholds for CER / CDI / DII",
   "script": "10_SQ2_threshold.py",
-  "executed_utc": "2026-07-29T15:36:17+00:00",
-  "runtime_seconds": 477.09,
+  "executed_utc": "2026-08-07T06:34:16+00:00",
+  "runtime_seconds": 558.208,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -16,11 +16,11 @@
     }
   },
   "git": {
-    "commit": "7a49b5eb8e8ef0692b5d9fd65c8eb547b7c1191f",
-    "branch": "h3-threshold-leveljump",
+    "commit": "76172e8404d9401dee9265c5a507315d9d36fcdc",
+    "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
-    "untracked_artefacts_ignored": 1,
+    "untracked_artefacts_ignored": 0,
     "allow_dirty_flag": false,
     "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
   },
@@ -93,7 +93,7 @@
   "warnings": [],
   "stale_inputs_overridden": [],
   "outputs": [
-    "data/processed/threshold_h3_summary.csv",
+    "output/tables/sq2/threshold_h3_summary.csv",
     "data/processed/threshold_h3_panel_CER.parquet",
     "data/processed/threshold_h3_panel_CDI.parquet",
     "data/processed/threshold_h3_panel_DII.parquet",
@@ -103,7 +103,13 @@
     "data/processed/threshold_h3_lr_profile_CER.parquet",
     "data/processed/threshold_h3_lr_profile_CDI.parquet",
     "data/processed/threshold_h3_lr_profile_DII.parquet",
-    "data/processed/threshold_h3_hbs.csv",
+    "data/processed/threshold_h3_residual_diagnostics_CER.parquet",
+    "data/processed/threshold_h3_residual_diagnostics_CDI.parquet",
+    "data/processed/threshold_h3_residual_diagnostics_DII.parquet",
+    "data/processed/threshold_h3_regime_vif_CER.csv",
+    "data/processed/threshold_h3_regime_vif_CDI.csv",
+    "data/processed/threshold_h3_regime_vif_DII.csv",
+    "output/tables/sq2/threshold_h3_hbs.csv",
     "output/logs/sq2_threshold.log"
   ],
   "role": "SQ2 primary H3 threshold analysis",
@@ -128,7 +134,7 @@
     "mode": "final",
     "n_boot": 2000,
     "seed": 42,
-    "spec": "switching_intercept",
+    "spec": "fully_switching",
     "weighting": "policy",
     "fiar_definition": "CBO",
     "q_col": "FIAR_median",
@@ -140,13 +146,8 @@
     "trim_fraction": 0.15,
     "min_regime_frac": 0.1,
     "grid_max_points": 300,
-    "controls": [
-      "homeownership_rate",
-      "poverty_rate",
-      "sfha_share",
-      "prefirm_share"
-    ],
+    "controls": [],
     "alpha": 0.05
   },
-  "manifest_path": "data/processed/threshold_h3_manifest.json"
+  "manifest_path": "output/tables/sq2/threshold_h3_manifest.json"
 }
