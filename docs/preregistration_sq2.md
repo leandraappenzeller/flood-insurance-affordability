@@ -17,7 +17,7 @@ currently holds. Where a later section supersedes an earlier one, the later one 
 
 | # | Item | Currently in force | Fixed in | Where implemented | Status |
 |---|---|---|---|---|---|
-| 1 | `no_controls` variant | a threshold-LOCATION comparison, never a correctness check | §1 | reading rule — no code; variant already exists in `10b_SQ2_robustness.py` | in force |
+| 1 | `no_controls` variant | a threshold-LOCATION comparison, never a correctness check | §1 | reading rule — the variant it names was **deleted** on 2026-08-07, when that specification became the primary | **in force, but its subject no longer exists — see draft Entry 6** |
 | 2 | CDI/DII estimation sample | minimum 10 in-force policies in **both** years | §2 | `10_SQ2_threshold.py` (`MIN_POLICIES_LATER_YEAR`, `apply_outcome_base_filters`) | **preregistered, NOT yet implemented** |
 | 3 | Threshold-grid quantiles | `core_stats.weighted_quantiles` (stable sort) | §3 | `10_SQ2_threshold.build_threshold_grid` | **preregistered, NOT yet implemented** |
 | 4 | `imposed_cer_tau` variant | premise inherited, never gated | §4 | reading rule — no code; behaviour already in `10b_SQ2_robustness._finalize_variant` | in force |
@@ -402,3 +402,65 @@ here does not — so they are not comparable with the numbers this entry governs
 *(The source brief cited a "note N6" for the panel difference. No such note exists
 anywhere in this repository; the panel difference is stated directly above
 instead, and the dangling pointer is not reproduced.)*
+
+---
+
+## Entry 6 — the primary model becomes bivariate (DRAFT, appended 2026-08-07)
+
+> **STATUS: DRAFT. NOT SIGNED, NOT IN FORCE.** This entry is written by the
+> implementing agent at the author's instruction and records a change that is
+> already implemented in code. It supersedes Entry 1 and the specification named
+> in "§5 What this preregistration does not cover" only once the author signs it.
+> Until then, **no estimate produced under the new primary is citable**, on the
+> same rule that governs every other number in this project. The author's
+> supervisor (Bresch) co-fixed the specification this entry replaces
+> (`fully_switching` as the pre-registered spec, 2026-07-06, recorded in
+> `src/10b_SQ2_robustness.py`), so the sign-off is not a formality.
+
+**Decision to be fixed.** The SQ2 primary model is BIVARIATE — each coverage
+outcome on FIAR alone — and fully switching, which is Hansen's own
+specification. No control variable enters the primary regression, and the
+completeness filter drops a tract only for a missing outcome or a missing FIAR.
+The conditioning question moves to two robustness variants, `with_controls` (all
+four) and `risk_controls_only` (SFHA share, pre-FIRM share), each estimated on
+the tracts where the controls it uses are present.
+
+**What this supersedes.** Entry 1 fixed `no_controls` as a location comparison
+and forbade reading it as a check on the primary. That variant no longer exists:
+its specification IS the primary. The prohibition Entry 1 imposed cannot simply
+be transferred — a reading rule written to stop a robustness row being read as a
+result does not apply to the result itself — but the SUBSTANCE behind it does,
+and is restated below.
+
+**The cost, restated and not softened.** FIAR is premium over income and the
+poverty rate is mechanically related to that denominator; the SFHA share raises
+premiums and therefore raises FIAR. The primary estimate is therefore an
+UNCONDITIONAL relationship, and a threshold located in FIAR may be a threshold in
+something correlated with FIAR. Every sentence in the thesis that reports a
+primary SQ2 threshold must be readable alongside the with-controls variants, and
+none may claim that conditioning has been ruled out.
+
+**Contamination note.** Results of the OLD `no_controls` variant had been seen
+when this entry was written; they are listed under "Specifically known to the
+author" above (tau_hat identical to the primary for all three outcomes; CDI's
+existence p 0.881188 -> 0.009901; DII's 0.059406 -> 0.158416). This entry
+therefore **does not claim blindness**. Two things must be said about those
+numbers rather than left to be inferred:
+
+1. They were measured on the OLD sample, which kept the control filter. The new
+   primary drops it. They are therefore **not** predictions of what the new
+   primary will report, and are not to be cited as such.
+2. The CDI movement is the reason a reading rule was written in the first place.
+   It must not be read, now or later, as the bivariate model having "found"
+   something the controlled model missed. If CDI's existence result changes under
+   the new primary, that is a difference between two specifications on two
+   samples, and the with-controls variant is reported beside it.
+
+**What was NOT known when this entry was written.** No estimate of any kind under
+the new primary. The change was implemented and its test suite restored to green;
+no `--mode final` run has been made, and the frozen SQ2 baseline
+(`tests/baseline/sq2_current/`) still holds the artefacts of the old
+specification and must be re-captured by the author under Python 3.12.13 before
+anything is cited.
+
+*(Implementation is recorded in `docs/decisions_sq2.md`, entry D2, 2026-08-07.)*

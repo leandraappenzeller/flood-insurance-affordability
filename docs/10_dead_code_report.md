@@ -1,5 +1,24 @@
 # Dead-code report — `src/10_SQ2_threshold.py`
 
+**PARTLY OVERTAKEN, 2026-08-07 (`docs/decisions_sq2.md`, D2).** The bivariate
+fully-switching change deleted three functions this report tracked or relied on:
+
+- `switching_restriction_wald` — deleted. It tested the zero restrictions the
+  partial-switching spec put on the controls' threshold effect; the model no
+  longer imposes any. Its test class went with it.
+- `chi2_sf` — deleted. Its ONLY caller was that Wald test, so it became dead the
+  moment the Wald test did. Its test class went with it.
+- `_switching_regressors` — deleted. Under fully switching the switching subset U
+  is the whole null design, so `_prepare_incremental_concentration` calls
+  `_null_design` directly.
+
+`_regime_difference` is still reached (via `estimate_eta_hat_sq`) and its entry
+below still stands. The reachability rows for `run_hansen_analysis` and
+`income_tercile_interaction` are unaffected: both lost their `spec` parameter but
+neither gained or lost a caller.
+
+---
+
 **SUPERSEDED IN PART, 2026-07-29 (later same day).** Option 3 of the TODO below
 ("keep, and relabel") was taken for the LR and HBS blocks, and taken by USE
 rather than by comment: `main()` now reaches them, so they are no longer dead and

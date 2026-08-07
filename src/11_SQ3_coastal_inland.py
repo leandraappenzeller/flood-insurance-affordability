@@ -55,9 +55,9 @@ estimator at coastal/inland GROUP scope.
 SCOPE NOTE
 ----------
 PART 2D does NOT re-implement the Hansen estimator: it imports 10_SQ2_threshold.py
-and re-runs that module's pipeline with the scope config flipped to
-REPORT_SCOPES=[coastal_list, inland_list] (the module's scope machinery already
-accepts a list of states as one combined-state group — _scope_mask/_scope_label).
+and re-runs that module's pipeline once per group, with sq2.ANALYSIS_STATES set to
+that group's state list (see _run_group() below, which restores the original value
+afterwards so the reused module is never left re-scoped).
 Every output path is redirected onto a *_coastal_inland name (and figures into an
 output/figures/sq3_coastal_inland/ subfolder) so the national SQ2 (and the FL/AZ)
 artifacts are never overwritten.
@@ -492,10 +492,9 @@ def run_dyn_coastal_inland_tests(panel: pd.DataFrame, proc_dir: str) -> None:
 # PART 2D — Threshold: coastal/inland burden-threshold re-run (Hansen 2000)
 # -------------------------------------------------------------
 # The PART 2 counterpart to PART 1D: the SAME SQ2 Hansen estimator, run on the
-# COASTAL and INLAND state GROUPS instead of on FL/AZ single states. The module's
-# scope machinery already accepts a LIST of states as one combined-state scope
-# (_scope_mask/_scope_label), so REPORT_SCOPES=[coastal_list, inland_list] gives
-# one Hansen fit per group. Every output path is redirected onto a *_coastal_inland
+# COASTAL and INLAND state GROUPS instead of on FL/AZ single states. The module is
+# re-run once per group with sq2.ANALYSIS_STATES set to that group's state list,
+# giving one Hansen fit per group. Every output path is redirected onto a *_coastal_inland
 # name / subfolder so the national SQ2 (and the FL/AZ) artifacts are never touched.
 
 # Isolation is by DIRECTORY, not by filename. The post-2026-07-24 H3 pipeline takes
@@ -667,8 +666,7 @@ def run_coastal_inland_threshold(proc_dir: str, mode: str = "smoke",
             df["weight"] = df["n_policies"].astype(float)
             df["cluster"] = df["county5"]
 
-            results = sq2.run_h3_analysis(df, q_col, sq2.H3_PRIMARY_SPEC,
-                                          n_boot, sq2.RANDOM_SEED, out_dir)
+            results = sq2.run_h3_analysis(df, q_col, n_boot, sq2.RANDOM_SEED, out_dir)
             summary = sq2.build_h3_summary(results, mode, n_boot, sq2.RANDOM_SEED)
             summary.insert(0, "group", group)
             summary.insert(1, "n_states_in_group", len(states))

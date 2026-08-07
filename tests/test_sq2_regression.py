@@ -393,11 +393,123 @@ LEDGER: tuple[LedgerEntry, ...] = ()
 # ---------------------------------------------------------------
 # PENDING — declared here, moved into LEDGER by the AUTHOR's final run
 # ---------------------------------------------------------------
-# Empty: the manifest entry declared here during Phase 3 was moved into LEDGER
-# on 2026-07-31, after the author's final run of 10_SQ2_indicators.py realised
-# the change. Its licence now lives in LEDGER; retirement follows with the
-# baseline re-freeze.
-PENDING_UNTIL_AUTHOR_FINAL_RUN: tuple[LedgerEntry, ...] = ()
+# D2 (2026-08-07): the primary model became BIVARIATE and fully switching, and
+# the completeness filter stopped naming the controls. See docs/decisions_sq2.md
+# entry D2 and the DRAFT preregistration Entry 6.
+#
+# WHY THESE SIT IN PENDING AND NOT IN LEDGER. The code change is done; the
+# artefacts on disk are not, because only the author may produce them. Until she
+# re-runs the chain, every artefact below still MATCHES the frozen baseline, and
+# a LEDGER entry declaring a change that has not happened fails
+# test_ledger_entries_are_live -- correctly, since that test exists to stop the
+# ledger accumulating declarations nobody realised. So they wait here.
+#
+# THE ORDER MATTERS, and it is not the obvious one:
+#   1. author runs   src/10_SQ2_threshold.py --mode final,  then
+#                    src/10b_SQ2_robustness.py
+#   2. MOVE these entries into LEDGER
+#   3. python -m pytest tests/test_sq2_regression.py   <- the actual check: it
+#      proves the run moved exactly these artefacts and nothing else. This step
+#      is the whole point and CANNOT be done after a re-freeze, because a
+#      re-freeze overwrites the evidence it compares against.
+#   4. python tests/capture_sq2_baseline.py            <- only now
+#   5. retire the entries with _retire(), dated, naming the freeze.
+#
+# EVERY ENTRY IS A WHOLE-FILE LICENCE, and each says why below. That is a real
+# loss of precision and is not hidden: this change moves the model, the sample
+# and two artefact schemas at once, so there is no subset of columns that could
+# honestly be named.
+_D2_BIVARIATE: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_summary.csv",
+        columns=("*",),
+        change="restructured",
+        task="D2 — bivariate fully-switching primary (2026-08-07)",
+        reason=(
+            "the estimated model changed (no controls, one specification) AND the "
+            "estimation sample changed (the completeness filter no longer names the "
+            "controls, so tracts missing one are retained), so every estimate in the "
+            "file moves. The SCHEMA also changes, which is why no column-level "
+            "licence is possible: three columns are GONE with the deleted Wald "
+            "diagnostic (switching_restriction_wald_conditional, "
+            "switching_restriction_df, switching_restriction_p_conditional), "
+            "n_before_control_filter is RENAMED n_before_completeness_filter because "
+            "the filter it counted no longer exists, and model_specification changes "
+            "value from switching_intercept to fully_switching. The row count is "
+            "unchanged at three."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_robustness.csv",
+        columns=("*",),
+        change="restructured",
+        task="D2 — bivariate fully-switching primary (2026-08-07)",
+        reason=(
+            "the ROW SET changes, which can only be declared whole-file. Three "
+            "variants collapsed onto the new primary and were deleted "
+            "(fully_switching, common_intercept, no_controls); two were added "
+            "(with_controls, risk_controls_only), so the file goes from 10 variants "
+            "times 3 outcomes to 9 times 3. Every remaining variant is also "
+            "re-estimated under the new model and on its own completeness filter, and "
+            "the four tau-comparison columns are now populated on the with-controls "
+            "rows instead of the deleted no_controls rows."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_hbs.csv",
+        columns=("*",),
+        change="modified",
+        task="D2 — bivariate fully-switching primary (2026-08-07)",
+        reason=(
+            "HBS is evaluated per tract at CER tau_hat on CER estimation sample. "
+            "Both move: tau_hat is re-estimated under the bivariate model, and the "
+            "sample gains the tracts that were previously dropped for a missing "
+            "control. The row count therefore changes as well as the values, so a "
+            "column-level licence could not cover it."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h2_year_change.csv",
+        columns=("*",),
+        change="modified",
+        task="D2 — bivariate fully-switching primary (2026-08-07)",
+        reason=(
+            "H2 is NOT a threshold test and its rule is untouched, but it runs on "
+            "tr.prepare_outcome_sample() by design, so that H2 and H3 describe the "
+            "same tracts. That sample grew when the control filter went, so the "
+            "weighted mean change, its bootstrap CI, both p-values and n move for "
+            "every outcome including the descriptive CTU row. Whole-file because "
+            "every numeric column is affected; the schema is unchanged."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq2/diagnostics/sq2_collinearity_by_regime.csv",
+        columns=("*",),
+        change="modified",
+        task="D2 — bivariate fully-switching primary (2026-08-07)",
+        reason=(
+            "the diagnostic splits each outcome at the PRIMARY tau_hat, which moves, "
+            "and it now runs on the with_controls sample rather than the primary one, "
+            "since it conditions on all four controls and must be computed where all "
+            "four are present. Its method is unchanged and its schema is unchanged; "
+            "what changes is which tracts fall in which regime, and therefore every "
+            "correlation, VIF and standard-error ratio in the file."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq2/sq2_robustness_manifest.json",
+        columns=("*",),
+        change="modified",
+        task="D2 — bivariate fully-switching primary (2026-08-07)",
+        reason=(
+            "the manifest records the spec and the variant set the run used, both of "
+            "which changed. A run manifest is compared as a JSON tree modulo the "
+            "volatile keys, not column by column, so a whole-file licence is the only "
+            "form available for it."),
+    ),
+)
+
+# NOT declared, and deliberately: 10_SQ2_indicators.py was not touched, so
+# sq2_indicators_manifest.json, the four dyn_*_national.csv files and the two
+# dyn_panel_tract parquets must come back byte-identical. So must the two
+# fiar_tract_B19013 parquets, which 09 writes. If any of them moves, that is an
+# undeclared change and this suite is meant to fail on it.
+PENDING_UNTIL_AUTHOR_FINAL_RUN: tuple[LedgerEntry, ...] = _D2_BIVARIATE
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:

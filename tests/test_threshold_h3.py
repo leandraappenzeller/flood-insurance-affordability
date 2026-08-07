@@ -325,7 +325,7 @@ class TestBootstrapThresholdAndSlope:
         # reject and the diff CI should sit above zero.
         y, q, X, w, cid = _synth_threshold(beta1=0.3, beta2=4.0, seed=11)
         res = tr.bootstrap_threshold_and_slope(
-            y, q, X, w, cid, "switching_intercept",
+            y, q, X, w, cid,
             tr.TRIM_FRACTION, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS,
             n_boot=200, seed=3)
         assert res["n_valid"] > 150
@@ -336,7 +336,7 @@ class TestBootstrapThresholdAndSlope:
         # Reverse the change: beta1 large, beta2 small -> downward, diff CI below 0.
         y, q, X, w, cid = _synth_threshold(beta1=4.0, beta2=0.3, seed=13)
         res = tr.bootstrap_threshold_and_slope(
-            y, q, X, w, cid, "switching_intercept",
+            y, q, X, w, cid,
             tr.TRIM_FRACTION, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS,
             n_boot=200, seed=3)
         assert res["beta_diff_p_two_sided"] < 0.05
@@ -345,14 +345,14 @@ class TestBootstrapThresholdAndSlope:
     def test_two_sided_p_never_zero(self):
         y, q, X, w, cid = _synth_threshold(seed=21)
         res = tr.bootstrap_threshold_and_slope(
-            y, q, X, w, cid, "switching_intercept",
+            y, q, X, w, cid,
             tr.TRIM_FRACTION, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS,
             n_boot=200, seed=1)
         assert res["beta_diff_p_two_sided"] > 0.0
 
     def test_reproducible_same_seed(self):
         y, q, X, w, cid = _synth_threshold(seed=31)
-        common = dict(spec="switching_intercept", trim_fraction=tr.TRIM_FRACTION,
+        common = dict(trim_fraction=tr.TRIM_FRACTION,
                       min_regime_frac=tr.MIN_REGIME_FRAC, grid_max_points=tr.GRID_MAX_POINTS,
                       n_boot=100, seed=99)
         r1 = tr.bootstrap_threshold_and_slope(y, q, X, w, cid, **common)
@@ -381,12 +381,12 @@ class TestBootstrapThresholdAndSlope:
 # =============================================================
 # Level jump at the threshold (Task 1 / T1, T2)
 # =============================================================
-def _delta_via_slope_inference(fit, tau, spec):
+def _delta_via_slope_inference(fit, tau):
     """delta = discontinuity from the real slope_inference() path (vcov irrelevant
     to the point estimate; a zero vcov only zeroes the SE)."""
     k = len(fit["coef"])
     vcov = np.zeros((k, k))
-    return tr.slope_inference(fit, vcov, tau, spec)
+    return tr.slope_inference(fit, vcov, tau)
 
 
 class TestLevelJump:
@@ -395,13 +395,12 @@ class TestLevelJump:
         # to the ORIGIN of the threshold variable; alpha2-alpha1 must NOT be.
         y, q, X, w, cid = _synth_threshold(alpha1=0.1, alpha2=0.5, beta1=0.3,
                                            beta2=4.0, noise_sd=0.0, seed=5)
-        spec = "switching_intercept"
         gamma = 0.012  # == gamma_true, so the partition matches the DGP exactly
-        fit1 = tr.fit_regime_wls(y, q, X, w, gamma, spec)
-        cond1 = _delta_via_slope_inference(fit1, gamma, spec)
+        fit1 = tr.fit_regime_wls(y, q, X, w, gamma)
+        cond1 = _delta_via_slope_inference(fit1, gamma)
         c = 0.05
-        fit2 = tr.fit_regime_wls(y, q + c, X, w, gamma + c, spec)
-        cond2 = _delta_via_slope_inference(fit2, gamma + c, spec)
+        fit2 = tr.fit_regime_wls(y, q + c, X, w, gamma + c)
+        cond2 = _delta_via_slope_inference(fit2, gamma + c)
         # delta invariant to within 1e-8 relative
         assert cond2["discontinuity"] == pytest.approx(cond1["discontinuity"], rel=1e-8)
         # alpha2-alpha1 is NOT the jump: it moves with the origin shift
@@ -409,21 +408,10 @@ class TestLevelJump:
         adiff2 = cond2["alpha2"] - cond2["alpha1"]
         assert abs(adiff2 - adiff1) > 1e-6
 
-    def test_common_intercept_delta_is_slope_times_tau(self):
-        # T2: for common_intercept, delta == (beta2-beta1)*tau_hat exactly.
-        y, q, X, w, cid = _synth_threshold(seed=9)
-        spec = "common_intercept"
-        gamma = 0.012
-        fit = tr.fit_regime_wls(y, q, X, w, gamma, spec)
-        cond = _delta_via_slope_inference(fit, gamma, spec)
-        nm, cf = fit["names"], fit["coef"]
-        b1 = cf[nm.index("beta1")]; b2 = cf[nm.index("beta2")]
-        assert cond["discontinuity"] == pytest.approx((b2 - b1) * gamma)
-
     def test_bootstrap_returns_level_jump_fields(self):
         y, q, X, w, cid = _synth_threshold(seed=17)
         res = tr.bootstrap_threshold_and_slope(
-            y, q, X, w, cid, "switching_intercept",
+            y, q, X, w, cid,
             tr.TRIM_FRACTION, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS,
             n_boot=100, seed=2)
         for k in ("level_jump_ci_lo", "level_jump_ci_hi", "level_jump_p_two_sided",
@@ -523,7 +511,7 @@ REQUIRED_H3_SUMMARY_COLUMNS = [
 def _fake_result(outcome, verdict, **over):
     base = dict(
         outcome=outcome, outcome_label=f"{outcome} label", sample_definition="sample",
-        n_tracts=1000, n_counties=100, estimation_ok=True, model_specification="switching_intercept",
+        n_tracts=1000, n_counties=100, estimation_ok=True, model_specification="fully_switching",
         weighting="policy", fiar_definition="CBO", tau_hat=0.012,
         tau_ci_low_cluster=0.010, tau_ci_high_cluster=0.014, existence_p_raw=0.01,
         existence_p_holm=0.02, threshold_supported=True, beta_below=0.3, beta_above=4.0,
@@ -759,26 +747,26 @@ class TestUnsupportedRetentionAndFamilySize:
 class TestSampleDefinition:
     def test_cer_zero_full_exit_reports_partial_only(self):
         s = tr._sample_definition_string("CER", n_tracts=36500,
-                                         n_before_control_filter=40052, n_full_exit_retained=0)
+                                         n_before_completeness_filter=40052, n_full_exit_retained=0)
         assert "36,500" in s and "40,052" in s
         assert "NO full-market-exit" in s and "partial exit only" in s
         assert "retained" not in s.split("NO full-market-exit")[0]  # no false retention claim
 
     def test_cer_positive_full_exit_reports_retained(self):
         s = tr._sample_definition_string("CER", n_tracts=40052,
-                                         n_before_control_filter=40052, n_full_exit_retained=3552)
+                                         n_before_completeness_filter=40052, n_full_exit_retained=3552)
         assert "3,552 full-market-exit tracts (CER=1) retained" in s
 
     def test_intensive_margin_has_no_exit_clause(self):
         s = tr._sample_definition_string("CDI", n_tracts=36500,
-                                         n_before_control_filter=40049, n_full_exit_retained=0)
+                                         n_before_completeness_filter=40049, n_full_exit_retained=0)
         assert "intensive margin" in s and "full-market-exit" not in s
 
     def test_intensive_margin_states_the_floor(self):
         # Task 3: the realised sample description must state the CDI/DII floor,
         # not just "survivor tracts".
         s = tr._sample_definition_string("CDI", n_tracts=100,
-                                         n_before_control_filter=120, n_full_exit_retained=0)
+                                         n_before_completeness_filter=120, n_full_exit_retained=0)
         assert f">= {tr.MIN_POLICIES_BOTH_YEARS} in-force policies" in s
         # Preregistration entry 2: the description must say BOTH years, not just
         # the later one, or it understates the sample rule it is describing.
@@ -908,10 +896,11 @@ class TestOutcomeBaseFilters:
         assert tr._assert_cer_denominator_agrees(df, 2023) is None
         assert tr.CER_DENOMINATOR_TOLERANCE == 0
 
-    def test_no_controls_tau_comparison(self):
-        # 10b's location check: the two containment questions are asymmetric and
-        # neither implies the other, and the columns exist ONLY on no_controls
-        # rows so they cannot be read as a general variant-vs-primary table.
+    def test_control_variant_tau_comparison(self):
+        # 10b's conditioning check: the two containment questions are asymmetric
+        # and neither implies the other, and the columns exist ONLY on the
+        # with-controls rows so they cannot be read as a general
+        # variant-vs-primary table.
         import importlib.util
         import os as _os
         _p = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))),
@@ -924,13 +913,13 @@ class TestOutcomeBaseFilters:
             # primary: tau 0.010, a NARROW CI that excludes the variant's tau
             dict(variant="primary", reported_outcome="CER", tau_hat=0.010,
                  tau_ci_low_cluster=0.0099, tau_ci_high_cluster=0.0101),
-            # no_controls: tau 0.012, a WIDE CI that swallows the primary's tau
-            dict(variant=rob.NO_CONTROLS_VARIANT, reported_outcome="CER", tau_hat=0.012,
+            # with_controls: tau 0.012, a WIDE CI that swallows the primary's tau
+            dict(variant=rob.CONTROL_VARIANTS[0], reported_outcome="CER", tau_hat=0.012,
                  tau_ci_low_cluster=0.008, tau_ci_high_cluster=0.020),
             dict(variant="unweighted", reported_outcome="CER", tau_hat=0.030,
                  tau_ci_low_cluster=0.02, tau_ci_high_cluster=0.04),
         ]
-        rob._add_no_controls_tau_comparison(rows)
+        rob._add_control_variant_tau_comparison(rows)
         nc = rows[1]
         assert nc["tau_hat_diff_vs_primary"] == pytest.approx(0.002)
         assert nc["tau_hat_reldiff_vs_primary"] == pytest.approx(0.2)
@@ -940,18 +929,6 @@ class TestOutcomeBaseFilters:
             assert np.isnan(other["tau_hat_diff_vs_primary"])
             assert other["primary_tau_in_variant_ci"] == ""
             assert other["variant_tau_in_primary_ci"] == ""
-
-    def test_no_controls_spec_label_names_no_specification(self):
-        import importlib.util
-        import os as _os
-        _p = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))),
-                           "src", "10b_SQ2_robustness.py")
-        _s = importlib.util.spec_from_file_location("_rob_for_test2", _p)
-        rob = importlib.util.module_from_spec(_s)
-        _s.loader.exec_module(rob)
-        for spec in ("switching_intercept", "fully_switching", "common_intercept"):
-            assert spec not in rob.NO_CONTROLS_SPEC_LABEL
-        assert "no controls" in rob.NO_CONTROLS_SPEC_LABEL
 
     def test_primary_and_battery_see_the_same_rows(self):
         # The battery calls the same function with the same frame, so the two
@@ -1159,11 +1136,11 @@ class TestCenteredBootstrapP:
             grid = tr.build_threshold_grid(q, w, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
             if len(grid) == 0:
                 continue
-            tau, _, fit = tr.estimate_threshold(y, q, X, w, grid, "switching_intercept")
+            tau, _, fit = tr.estimate_threshold(y, q, X, w, grid)
             vcov, _ = tr.cluster_robust_vcov(fit["Z"], fit["resid"], w, cl)
-            cond = tr.slope_inference(fit, vcov, tau, "switching_intercept")
+            cond = tr.slope_inference(fit, vcov, tau)
             boot = tr.bootstrap_threshold_and_slope(
-                y, q, X, w, cl, "switching_intercept", tr.TRIM_FRACTION,
+                y, q, X, w, cl, tr.TRIM_FRACTION,
                 tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS, N_BOOT,
                 seed=int(rng.integers(1, 2**31 - 1)))
             if boot["n_valid"] == 0:
@@ -1459,7 +1436,7 @@ class TestW6RegimeResidualDiagnostics:
         y = (0.1 + 2.0 * q + (q > tau) * (0.2 + 8.0 * (q - tau))
              + X @ _np.array([0.3, -0.2][:k_controls])
              + rng.normal(scale=0.05, size=n))
-        fit = tr.fit_regime_wls(y, q, X, w, tau, tr.H3_PRIMARY_SPEC)
+        fit = tr.fit_regime_wls(y, q, X, w, tau)
         return fit, q, X, w, (q <= tau), tau
 
     # ---- influence ----
@@ -1579,7 +1556,6 @@ class TestW6RegimeResidualDiagnostics:
             text = fh.read()
         assert "WHY THERE IS NO RESET HERE" in text
         assert "sup-LM existence test" in text
-        assert "switching_restriction_wald" in text
 
 
 class TestW6NoFiguresInTheThresholdStage:

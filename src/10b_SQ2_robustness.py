@@ -7,8 +7,8 @@ the refactor brief):
     Does the substantive H3 conclusion (per-outcome verdict for CER/CDI/DII)
     change under reasonable alternative specifications?
 
-The primary analysis fixes ONE approved specification -- partial-switching
-(spec="switching_intercept": intercept + FIAR slope switch, controls common),
+The primary analysis fixes ONE approved specification -- BIVARIATE (outcome on
+FIAR alone) and fully switching, which is Hansen's own model,
 policy-weighted, CBO FIAR, 15% trim, own threshold per outcome, a two-sided
 Delta-beta test that re-searches tau in every county bootstrap draw, Holm across
 the three outcomes. This script re-runs that exact three-step pipeline under each
@@ -16,10 +16,13 @@ alternative below and prints whether any outcome's verdict flips.
 
 ALTERNATIVES STRESS-TESTED
 --------------------------
-  fully_switching     Hansen's own published spec (all coefficients switch) --
-                      the PRE-REGISTERED spec (Leandra + Bresch, 2026-07-06),
-                      demoted to robustness on 2026-07-24.
-  common_intercept    single shared intercept; only the FIAR slope switches.
+  with_controls       the four controls back in the regression, every
+                      coefficient switching. THE conditioning check: does the
+                      threshold survive holding the confounders fixed? Runs on
+                      fewer tracts -- see CONTROL_VARIANT_CAVEAT.
+  risk_controls_only  SFHA share + pre-FIRM share only: flood exposure held
+                      fixed without holding fixed part of what defines the
+                      burden, which is the objection to the poverty rate.
   unweighted          OLS (equal weight per tract) instead of policy-weighted WLS
                       -- the "average tract" estimand vs the "average policy".
   choi_fiar           Choi et al. (2024) FIAR = mean_premium / income (vs CBO
@@ -30,10 +33,6 @@ ALTERNATIVES STRESS-TESTED
   building_only       CDI_building / DII_building (building-coverage/deductible
                       only) instead of the total-coverage / combined-deductible
                       headline outcomes.
-  no_controls         the four controls dropped from the REGRESSION, on the SAME
-                      sample. A LOCATION CHECK on tau_hat, not a better estimate
-                      and not a check on the primary verdict -- see
-                      NO_CONTROLS_CAVEAT. It estimates a different quantity.
 
 Also reported per outcome: the one-sided (documented, pre-registration-trail)
 slope p-value alongside the two-sided primary.
@@ -74,7 +73,7 @@ import math
 import os
 import sys
 import time
-from typing import Any, List, Optional
+from typing import Any, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -121,40 +120,39 @@ WEAK_ID_BOOL_COLUMNS: tuple[str, ...] = (
 
 
 # =============================================================
-# THE no_controls VARIANT
+# THE with-controls VARIANTS
 # =============================================================
-NO_CONTROLS_VARIANT: str = "no_controls"
+# The primary model is BIVARIATE (10_SQ2_threshold's THEORY section), so the
+# conditioning question lives here: what happens to the threshold, and to the
+# verdict, once the controls are in the regression? These are the variants that
+# ask it, and the ones the tau-comparison columns are computed for.
+CONTROL_VARIANTS: Tuple[str, ...] = ("with_controls", "risk_controls_only")
 
-# With no controls there is nothing left for a spec to restrict:
-# _design_matrix(q, X, gamma, "switching_intercept") and the fully_switching
-# branch build the IDENTICAL design (verified on the real panel -- same shape,
-# same column names ['alpha1','alpha2','beta1','beta2'], same rank), because the
-# only coefficients that exist are the intercept and the FIAR slope and both
-# switch. Naming either spec on this row would claim a specification that
-# carries no meaning here, so the row records this instead.
-NO_CONTROLS_SPEC_LABEL: str = "n/a (no controls to restrict)"
-
-# Printed beside the variant, and carried in its description column, because the
-# number it produces invites exactly the reading it does not support.
-NO_CONTROLS_CAVEAT: str = (
-    "LOCATION CHECK ONLY -- does tau_hat move when the controls leave the "
-    "regression? Dropping them introduces omitted-variable bias in a KNOWN "
-    "direction (FIAR is premium over income and the poverty rate is "
-    "mechanically related to that denominator; the SFHA share raises premiums "
-    "and therefore FIAR), so a threshold found here may be a threshold in "
-    "poverty. This variant estimates a DIFFERENT QUANTITY, not a simpler "
-    "version of the same one, and its verdict is NOT a check on whether the "
-    "primary verdict is correct.")
+# Printed beside those variants, and carried in their description column,
+# because the comparison invites a reading it does not support in EITHER
+# direction.
+CONTROL_VARIANT_CAVEAT: str = (
+    "CONDITIONING CHECK -- does tau_hat move, and does the verdict change, once "
+    "the controls are in the regression? Neither model dominates the other. "
+    "Conditioning removes omitted-variable bias in a KNOWN direction (FIAR is "
+    "premium over income and the poverty rate is mechanically related to that "
+    "denominator; the SFHA share raises premiums and therefore FIAR), so a "
+    "threshold in the bivariate model may be a threshold in something correlated "
+    "with FIAR. It also holds part of the variation that DEFINES the burden "
+    "fixed, and it is estimated on fewer tracts, since a row now needs every "
+    "control present. The two are different quantities on different samples; the "
+    "row reports both movements and draws no conclusion.")
 
 
-def _add_no_controls_tau_comparison(all_rows: List[dict[str, Any]]) -> None:
+def _add_control_variant_tau_comparison(all_rows: List[dict[str, Any]]) -> None:
     """
-    The substantive output of the no_controls variant: how far its tau_hat sits
-    from the primary's, and whether each threshold falls inside the other's
-    county-block confidence interval.
+    The substantive output of the with-controls variants: how far each one's
+    tau_hat sits from the bivariate primary's, and whether each threshold falls
+    inside the other's county-block confidence interval.
 
-    Computed for the no_controls rows ONLY; every other row carries NaN/empty,
-    so the columns cannot be mistaken for a general variant-vs-primary table.
+    Computed for the CONTROL_VARIANTS rows ONLY; every other row carries
+    NaN/empty, so the columns cannot be mistaken for a general variant-vs-primary
+    table.
 
     The two containment checks are asymmetric on purpose and neither implies the
     other: a wide interval can swallow a distant point estimate while a narrow
@@ -167,7 +165,7 @@ def _add_no_controls_tau_comparison(all_rows: List[dict[str, Any]]) -> None:
         row["tau_hat_reldiff_vs_primary"] = float("nan")
         row["primary_tau_in_variant_ci"] = ""
         row["variant_tau_in_primary_ci"] = ""
-        if row["variant"] != NO_CONTROLS_VARIANT:
+        if row["variant"] not in CONTROL_VARIANTS:
             continue
         p = primary.get(row["reported_outcome"])
         if p is None:
@@ -209,7 +207,8 @@ def _build_panel(tr, proc_dir: str, nfip_path: str) -> pd.DataFrame:
     return df
 
 
-def _variant_sample(tr, df: pd.DataFrame, outcome_col: str, q_col: str) -> pd.DataFrame:
+def _variant_sample(tr, df: pd.DataFrame, outcome_col: str, q_col: str,
+                    controls: Optional[List[str]] = None) -> pd.DataFrame:
     """
     THE estimation sample for one outcome in this file: the battery's variants
     and the collinearity diagnostic both take it from here, so a diagnostic can
@@ -223,38 +222,45 @@ def _variant_sample(tr, df: pd.DataFrame, outcome_col: str, q_col: str) -> pd.Da
     battery and the primary stopped describing the same sample the moment either
     rule changed.
 
-    The completeness filter always names tr.CONTROL_COLS, even for the
-    no_controls variant whose REGRESSION has none. Dropping the controls from
-    the filter too would gain 1,730 tracts for CER (measured), and that variant's
-    tau_hat would then differ from the primary's for two reasons at once -- a
-    different regression AND a different sample -- which is exactly the
-    comparison it exists to make cleanly. Sample held fixed, regressors varied.
+    THE COMPLETENESS FILTER NAMES ONLY WHAT THE VARIANT USES, which is the same
+    rule 10_SQ2_threshold.prepare_outcome_sample applies to the primary: a tract
+    is dropped for a missing outcome, a missing FIAR, or a missing control THIS
+    variant conditions on -- and for nothing else. A bivariate variant therefore
+    runs on more tracts than a with-controls one (measured: 1,730 more for CER),
+    and that is deliberate. Every specification is estimated on exactly the
+    tracts it can use, so no row is thinned by a variable it does not contain.
+
+    The price is that a with-controls row differs from the primary in TWO ways
+    at once, regression and sample. CONTROL_VARIANT_CAVEAT says so, and the
+    n_tracts column carries the size difference on every row.
     """
     log: List[Any] = []
+    cols = [outcome_col, q_col] + list(controls or [])
     base = tr.apply_outcome_base_filters(df, outcome_col, log).copy()
-    return tr.drop_incomplete(base, [outcome_col, q_col] + list(tr.CONTROL_COLS), "ROB", log)
+    return tr.drop_incomplete(base, cols, "ROB", log)
 
 
 def _variant_estimate(
-    tr, df: pd.DataFrame, outcome_col: str, q_col: str, spec: str,
+    tr, df: pd.DataFrame, outcome_col: str, q_col: str,
     weighting: str, trim: float, n_boot: int, seed: int,
     fixed_tau: Optional[float] = None,
     control_cols: Optional[List[str]] = None,
 ) -> dict[str, Any]:
     """One outcome under one variant. Mirrors estimate_outcome_h3() but with the
-    knobs (spec / weighting / trim / q_col / fixed_tau / building-only outcome
-    column / control set) the robustness battery varies. Returns the fields the
-    verdict needs. fixed_tau imposes a threshold (no own grid search / existence
-    test).
+    knobs (weighting / trim / q_col / fixed_tau / building-only outcome column /
+    control set) the robustness battery varies. Returns the fields the verdict
+    needs. fixed_tau imposes a threshold (no own grid search / existence test).
 
-    control_cols=None means the primary's four controls, so every variant that
-    does not ask for something else is byte-identical to before this parameter
-    existed. An EMPTY list drops the controls from the REGRESSION only -- see
-    the completeness-filter comment below, which is the whole reason the
-    resulting comparison is interpretable.
+    There is no spec knob: the model is Hansen's fully-switching one throughout,
+    the only one 10_SQ2_threshold implements. What a variant CAN vary is which
+    controls are in the design, and every coefficient in that design switches.
+
+    control_cols=None means NO controls, matching the bivariate primary. A list
+    names the controls this variant conditions on; the completeness filter then
+    covers exactly those (see _variant_sample).
     """
-    controls: List[str] = list(tr.CONTROL_COLS) if control_cols is None else list(control_cols)
-    sub = _variant_sample(tr, df, outcome_col, q_col)
+    controls: List[str] = list(control_cols or [])
+    sub = _variant_sample(tr, df, outcome_col, q_col, controls)
     y = sub[outcome_col].to_numpy(dtype=float)
     q = sub[q_col].to_numpy(dtype=float)
     X = sub[controls].to_numpy(dtype=float) if controls else np.empty((len(sub), 0))
@@ -269,20 +275,20 @@ def _variant_estimate(
         sse_seq = None
         if fixed_tau is not None:
             tau_hat = float(fixed_tau)
-            fit = tr.fit_regime_wls(y, q, X, w, tau_hat, spec)
+            fit = tr.fit_regime_wls(y, q, X, w, tau_hat)
             existence_p_raw = float("nan")   # imposed tau: no own existence test
             boot = tr.bootstrap_threshold_and_slope(
-                y, q, X, w, c, spec, trim, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS, n_boot, seed)
+                y, q, X, w, c, trim, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS, n_boot, seed)
         else:
             grid = tr.build_threshold_grid(q, w, trim, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
             if len(grid) == 0:
                 raise tr.ThresholdSampleTooThin(f"empty grid for {outcome_col}")
-            tau_hat, sse_seq, fit = tr.estimate_threshold(y, q, X, w, grid, spec)
-            existence_p_raw = tr.existence_test(y, q, X, w, grid, spec, c, n_boot, seed)["p_robust_cluster"]
+            tau_hat, sse_seq, fit = tr.estimate_threshold(y, q, X, w, grid)
+            existence_p_raw = tr.existence_test(y, q, X, w, grid, c, n_boot, seed)["p_robust_cluster"]
             boot = tr.bootstrap_threshold_and_slope(
-                y, q, X, w, c, spec, trim, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS, n_boot, seed)
+                y, q, X, w, c, trim, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS, n_boot, seed)
         vcov, _ = tr.cluster_robust_vcov(fit["Z"], fit["resid"], w, c)
-        cond = tr.slope_inference(fit, vcov, tau_hat, spec)
+        cond = tr.slope_inference(fit, vcov, tau_hat)
 
         # --- weak-identification diagnostics (Task 4) -------------------------
         # The battery hardcoded weak_identification_hard=False, so a variant
@@ -307,7 +313,7 @@ def _variant_estimate(
         out.update({
             "estimation_ok": True, "tau_hat": tau_hat,
             # The threshold's own county-block CI. Carried on the row because the
-            # no_controls comparison needs to ask whether the primary tau_hat
+            # with-controls comparison needs to ask whether the primary tau_hat
             # falls inside it (and the reverse).
             "tau_ci_low_cluster": boot["tau_ci_lo"],
             "tau_ci_high_cluster": boot["tau_ci_hi"],
@@ -439,64 +445,63 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
     cbo, _ = tr.FIAR_DEFINITION_COLS["CBO"]
     choi, _ = tr.FIAR_DEFINITION_COLS["Choi"]
 
-    # variant spec: (label, outcome_map, q_col, spec, weighting, trim, use_imposed,
+    # variant spec: (label, outcome_map, q_col, weighting, trim, use_imposed,
     #                control_cols, description)
     # outcome_map maps the reported outcome name -> the actual column to estimate.
-    # control_cols=None means the primary's four controls.
+    # control_cols=None means NO controls, i.e. the bivariate primary model; a list
+    # names the controls that variant conditions on. There is no spec column:
+    # every variant is Hansen's fully-switching model, the only one implemented.
     std = {"CER": "CER", "CDI": "CDI", "DII": "DII"}
+    risk_controls = ["sfha_share", "prefirm_share"]
     variants = [
-        ("primary",          std, cbo,  "switching_intercept", "policy",    tr.TRIM_FRACTION, False, None,
-         "the approved primary specification"),
-        ("fully_switching",  std, cbo,  "fully_switching",     "policy",    tr.TRIM_FRACTION, False, None,
-         "Hansen's own published spec: every coefficient switches"),
-        ("common_intercept", std, cbo,  "common_intercept",    "policy",    tr.TRIM_FRACTION, False, None,
-         "one shared intercept; only the FIAR slope switches"),
-        ("unweighted",       std, cbo,  "switching_intercept", "unweighted", tr.TRIM_FRACTION, False, None,
+        ("primary",            std, cbo,  "policy",     tr.TRIM_FRACTION, False, None,
+         "the approved primary specification: bivariate, fully switching"),
+        # CONDITIONING CHECKS, NOT BETTER ESTIMATES. See CONTROL_VARIANT_CAVEAT.
+        ("with_controls",      std, cbo,  "policy",     tr.TRIM_FRACTION, False, list(tr.CONTROL_COLS),
+         "all four controls in the regression (homeownership, poverty, SFHA share, "
+         "pre-FIRM share), every coefficient switching. Answers the conditioning "
+         "question the bivariate primary does not: does the threshold survive "
+         "holding the confounders fixed? Runs on fewer tracts, since a row now "
+         "needs every control present."),
+        ("risk_controls_only", std, cbo,  "policy",     tr.TRIM_FRACTION, False, risk_controls,
+         "the two PHYSICAL risk controls only (SFHA share, pre-FIRM share). They "
+         "drive the premium in FIAR's numerator without being a function of the "
+         "income in its denominator, so this conditions on flood exposure without "
+         "holding fixed part of what defines the burden -- the objection that "
+         "applies to the poverty rate."),
+        ("unweighted",         std, cbo,  "unweighted", tr.TRIM_FRACTION, False, None,
          "OLS, equal weight per tract: the average TRACT, not the average POLICY"),
-        ("choi_fiar",        std, choi, "switching_intercept", "policy",    tr.TRIM_FRACTION, False, None,
+        ("choi_fiar",          std, choi, "policy",     tr.TRIM_FRACTION, False, None,
          "Choi et al. (2024) FIAR = mean_premium / income"),
-        ("trim_0.10",        std, cbo,  "switching_intercept", "policy",    0.10, False, None,
+        ("trim_0.10",          std, cbo,  "policy",     0.10, False, None,
          "looser Hansen trimming of the threshold grid"),
-        ("trim_0.20",        std, cbo,  "switching_intercept", "policy",    0.20, False, None,
+        ("trim_0.20",          std, cbo,  "policy",     0.20, False, None,
          "tighter Hansen trimming of the threshold grid"),
-        ("imposed_cer_tau",  std, cbo,  "switching_intercept", "policy",    tr.TRIM_FRACTION, True, None,
+        ("imposed_cer_tau",    std, cbo,  "policy",     tr.TRIM_FRACTION, True, None,
          "CDI/DII evaluated at CER's estimated tau instead of their own break"),
-        ("building_only",    {"CER": "CER", "CDI": "CDI_building", "DII": "DII_building"},
-                             cbo, "switching_intercept", "policy", tr.TRIM_FRACTION, False, None,
+        ("building_only",      {"CER": "CER", "CDI": "CDI_building", "DII": "DII_building"},
+                               cbo, "policy", tr.TRIM_FRACTION, False, None,
          "building-coverage / building-deductible outcomes"),
-        # LOCATION CHECK, NOT A BETTER ESTIMATE. See NO_CONTROLS_CAVEAT.
-        (NO_CONTROLS_VARIANT, std, cbo, "switching_intercept", "policy", tr.TRIM_FRACTION, False, [],
-         "controls dropped from the REGRESSION on the SAME sample: a location check on "
-         "tau_hat, NOT a check on the primary verdict. Spec reported as "
-         f"{NO_CONTROLS_SPEC_LABEL!r} because with no controls switching_intercept and "
-         "fully_switching are the same model. Estimates a DIFFERENT quantity (omitted-"
-         "variable bias: poverty is mechanically related to FIAR's denominator, SFHA "
-         "share raises premiums and so FIAR)."),
     ]
 
     all_rows: List[dict[str, Any]] = []
     verdict_by_variant: dict[str, dict[str, str]] = {}
-    for label, omap, q_col, spec, weighting, trim, use_imposed, ctrl, description in variants:
-        print(f"\n  [{label}] spec={spec} weighting={weighting} q={q_col} trim={trim}"
+    for label, omap, q_col, weighting, trim, use_imposed, ctrl, description in variants:
+        print(f"\n  [{label}] weighting={weighting} q={q_col} trim={trim}"
               f"{' imposed=CER tau' if use_imposed else ''}"
-              f"{' controls=NONE' if ctrl == [] else ''} ...")
-        if label == NO_CONTROLS_VARIANT:
-            print(f"      {NO_CONTROLS_CAVEAT}")
-        # The spec RECORDED for the row. With no controls there is nothing left to
-        # restrict -- switching_intercept and fully_switching build the identical
-        # design (verified: same column count, same names, same rank) -- so naming
-        # either would claim a specification that carries no meaning here.
-        spec_label = NO_CONTROLS_SPEC_LABEL if ctrl == [] else spec
+              f" controls={'+'.join(ctrl) if ctrl else 'NONE'} ...")
+        if label in CONTROL_VARIANTS:
+            print(f"      {CONTROL_VARIANT_CAVEAT}")
         # CER first (its own tau may be needed for the imposed variant)
         per_outcome: dict[str, dict[str, Any]] = {}
-        r_cer = _variant_estimate(tr, df, omap["CER"], q_col, spec, weighting, trim, n_boot, seed,
+        r_cer = _variant_estimate(tr, df, omap["CER"], q_col, weighting, trim, n_boot, seed,
                                   control_cols=ctrl)
         r_cer["reported_outcome"] = "CER"
         per_outcome["CER"] = r_cer
         cer_tau = r_cer.get("tau_hat", float("nan"))
         for rep in ("CDI", "DII"):
             fixed = cer_tau if use_imposed and np.isfinite(cer_tau) else None
-            r = _variant_estimate(tr, df, omap[rep], q_col, spec, weighting, trim, n_boot, seed,
+            r = _variant_estimate(tr, df, omap[rep], q_col, weighting, trim, n_boot, seed,
                                   fixed_tau=fixed, control_cols=ctrl)
             r["reported_outcome"] = rep
             # threshold_supported is NOT pre-set here any more. It is settled in
@@ -523,7 +528,7 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
                   f"yet its tau is still imposed on CDI/DII. The two inherit the "
                   f"unsupported premise -- see preregistration_sq2.md section 4.")
         for row in rows:
-            row["spec"] = spec_label
+            row["spec"] = tr.MODEL_SPECIFICATION
             row["variant_description"] = description
         all_rows.extend(rows)
         verdict_by_variant[label] = {row["reported_outcome"]: row["verdict"] for row in rows}
@@ -535,7 +540,7 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
         row["verdict_changed_vs_primary"] = (row["variant"] != "primary"
                                              and row["verdict"] != row["primary_verdict"])
 
-    _add_no_controls_tau_comparison(all_rows)
+    _add_control_variant_tau_comparison(all_rows)
 
     frame = pd.DataFrame([{
         "variant": r["variant"], "outcome": r["reported_outcome"],
@@ -545,7 +550,8 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
         "tau_hat": r["tau_hat"], "tau_hat_pct": tr.fiar_ratio_to_pct(r["tau_hat"]),
         "tau_ci_low_cluster": r.get("tau_ci_low_cluster", float("nan")),
         "tau_ci_high_cluster": r.get("tau_ci_high_cluster", float("nan")),
-        # no_controls only -- the location check on tau_hat. NaN/empty elsewhere.
+        # with-controls variants only -- the conditioning check on tau_hat.
+        # NaN/empty elsewhere.
         "tau_hat_diff_vs_primary": r.get("tau_hat_diff_vs_primary", float("nan")),
         "tau_hat_reldiff_vs_primary": r.get("tau_hat_reldiff_vs_primary", float("nan")),
         "primary_tau_in_variant_ci": r.get("primary_tau_in_variant_ci", ""),
@@ -588,9 +594,14 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
 # Collinearity makes the FIAR slope IMPRECISE, not biased. So the question is
 # not "are the controls distorting the slope" -- they are not -- but how much
 # precision they cost, and whether that cost differs between regimes. It can:
-# switching_intercept estimates a SEPARATE FIAR slope on each side of tau, and a
-# regime with few tracts and strong collinearity yields a slope that is barely
+# the model estimates a SEPARATE FIAR slope on each side of tau, and a regime
+# with few tracts and strong collinearity yields a slope that is barely
 # identified while the pooled fit still looks healthy.
+#
+# WHAT IT IS FOR NOW. The primary model is bivariate, so this table no longer
+# describes a cost the primary pays -- it describes the cost the with_controls
+# and risk_controls_only variants pay, i.e. it is the measured counterpart to
+# the conditioning question. It still selects nothing and drops no control.
 COLLINEARITY_DIR: str = os.path.join("output", "tables", "sq2", "diagnostics")
 COLLINEARITY_FILENAME: str = "sq2_collinearity_by_regime.csv"
 
@@ -646,13 +657,11 @@ def _regime_slope_se(tr, y: np.ndarray, q: np.ndarray, X: np.ndarray,
     """
     (slope, cluster-robust SE) of FIAR in a REGIME-LOCAL WLS of y on [1, q, X].
 
-    Regime-local, not read off the pooled two-regime fit: under
-    switching_intercept the controls carry ONE coefficient across both regimes,
-    so the pooled beta1/beta2 standard errors are not a per-regime quantity and
-    could not be compared with a per-regime no-controls counterpart. These are
-    therefore NOT the primary's beta_below/beta_above; they are the same
-    contrast measured twice within a regime, once with the controls and once
-    without, so that the RATIO of the two is the precision cost.
+    Regime-local, and deliberately not read off the pooled two-regime fit: the
+    point is to measure the SAME contrast twice within a regime, once with the
+    controls and once without, so that the RATIO of the two standard errors is
+    the precision cost of conditioning. These are therefore NOT the primary's
+    beta_below/beta_above.
 
     The covariance is tr.cluster_robust_vcov -- the estimator the rest of the
     analysis uses, clustered on county5 -- not a second one written here.
@@ -685,7 +694,9 @@ def collinearity_by_regime(
     for outcome, tau in tau_by_outcome.items():
         if not np.isfinite(tau):
             continue
-        sub = _variant_sample(tr, df, outcome, q_col)
+        # The with_controls SAMPLE, not the primary's: this table conditions on
+        # all four controls, so it must be computed where all four are present.
+        sub = _variant_sample(tr, df, outcome, q_col, list(tr.CONTROL_COLS))
         y_all = sub[outcome].to_numpy(dtype=float)
         q_all = sub[q_col].to_numpy(dtype=float)
         X_all = sub[list(tr.CONTROL_COLS)].to_numpy(dtype=float)
@@ -801,25 +812,26 @@ def _print_robustness(frame: pd.DataFrame) -> None:
               f"weak-identification flag (Task 4 -- the battery used to skip this check):")
         for _, r in weak_rows.iterrows():
             print(f"     - {r['variant']}/{r['outcome']}: {r['weak_identification_reason']}")
-    nc = frame[frame["variant"] == NO_CONTROLS_VARIANT]
+    nc = frame[frame["variant"].isin(CONTROL_VARIANTS)]
     if len(nc):
-        print(f"\n  no_controls -- LOCATION CHECK on tau_hat (same sample, controls out of the "
-              f"regression)")
-        print(f"  {NO_CONTROLS_CAVEAT}")
-        print(f"\n  {'Outcome':<8} {'primary tau%':>13} {'no_ctrl tau%':>13} {'abs diff':>10} "
-              f"{'rel diff':>9}  {'primary in variant CI':>21}  {'variant in primary CI':>21}")
-        print("  " + "-" * 105)
+        print(f"\n  with-controls variants -- CONDITIONING CHECK on tau_hat")
+        print(f"  {CONTROL_VARIANT_CAVEAT}")
+        print(f"\n  {'Variant':<20} {'Outcome':<8} {'primary tau%':>13} {'variant tau%':>13} "
+              f"{'abs diff':>10} {'rel diff':>9} {'n tracts':>9}  {'primary in variant CI':>21}  "
+              f"{'variant in primary CI':>21}")
+        print("  " + "-" * 136)
         for _, r in nc.iterrows():
             prim = frame[(frame["variant"] == "primary") & (frame["outcome"] == r["outcome"])]
             p_tau = float(prim["tau_hat_pct"].iloc[0]) if len(prim) else float("nan")
             d = r["tau_hat_diff_vs_primary"]
             rd = r["tau_hat_reldiff_vs_primary"]
-            print(f"  {r['outcome']:<8} {p_tau:>12.4f}% {r['tau_hat_pct']:>12.4f}% "
-                  f"{d:>+10.6f} {rd:>+8.2%}  {r['primary_tau_in_variant_ci']:>21}  "
+            print(f"  {r['variant']:<20} {r['outcome']:<8} {p_tau:>12.4f}% {r['tau_hat_pct']:>12.4f}% "
+                  f"{d:>+10.6f} {rd:>+8.2%} {r['n_tracts']:>9,}  {r['primary_tau_in_variant_ci']:>21}  "
                   f"{r['variant_tau_in_primary_ci']:>21}")
         print("  (abs diff is in FIAR ratio units, rel diff is relative to the primary tau_hat.")
-        print("   The two containment checks are asymmetric and neither implies the other.")
-        print("   Reported; no conclusion drawn.)")
+        print("   n tracts differs from the primary by construction: a with-controls row needs")
+        print("   every control present. The two containment checks are asymmetric and neither")
+        print("   implies the other. Reported; no conclusion drawn.)")
 
     n_changed = int(frame["verdict_changed_vs_primary"].sum())
     print(f"\n  {n_changed} of {len(frame) - 3} non-primary (variant, outcome) cells change verdict vs the primary.")

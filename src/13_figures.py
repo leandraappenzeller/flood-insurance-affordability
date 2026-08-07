@@ -4793,7 +4793,7 @@ def main() -> None:
         _ax1.legend(loc="upper right", fontsize=8.0, framealpha=0.93)
         _f1.suptitle("Hansen profile across the three erosion indicators",
                      fontsize=STYLE_TITLE, fontweight="bold", y=0.98)
-        _ax1.set_title("Concentrated objective over the trimmed grid, partial-switching spec, "
+        _ax1.set_title("Concentrated objective over the trimmed grid, bivariate fully-switching model, "
                    "policy-weighted, CBO FIAR"
                        + (f" · y-axis windowed on the trough (peak LR*ₙ = {_lr_peak:.0f})"
                           if _lr_clipped else ""),
@@ -4941,19 +4941,19 @@ def main() -> None:
     if _sq2t_rob is None or _sq2t_rob.empty:
         print("  Skipped sq2t Figure 3 (specification artefact): no robustness rows.")
     else:
-        _SQ2T_VARIANT_ORDER = ["primary", "fully_switching", "common_intercept", "unweighted",
+        _SQ2T_VARIANT_ORDER = ["primary", "with_controls", "risk_controls_only", "unweighted",
                                "choi_fiar", "trim_0.10", "trim_0.20", "imposed_cer_tau",
                                "building_only"]
         _SQ2T_VARIANT_LABEL = {
-            "primary":          "primary  ★\n(partial switching, policy-wt, CBO)",
-            "fully_switching":  "fully switching\n(Hansen's own spec)",
-            "common_intercept": "common intercept\n(only the slope switches)",
-            "unweighted":       "unweighted OLS\n(average tract, not average policy)",
-            "choi_fiar":        "Choi FIAR\n(mean premium / income)",
-            "trim_0.10":        "trim 10%\n(looser grid)",
-            "trim_0.20":        "trim 20%\n(tighter grid)",
-            "imposed_cer_tau":  "CER's τ̂ imposed\n(no own break)",
-            "building_only":    "building only\n(CDI/DII on building cover)",
+            "primary":            "primary  ★\n(bivariate, policy-wt, CBO)",
+            "with_controls":      "with controls\n(all four, fewer tracts)",
+            "risk_controls_only": "risk controls only\n(SFHA + pre-FIRM)",
+            "unweighted":         "unweighted OLS\n(average tract, not average policy)",
+            "choi_fiar":          "Choi FIAR\n(mean premium / income)",
+            "trim_0.10":          "trim 10%\n(looser grid)",
+            "trim_0.20":          "trim 20%\n(tighter grid)",
+            "imposed_cer_tau":    "CER's τ̂ imposed\n(no own break)",
+            "building_only":      "building only\n(CDI/DII on building cover)",
         }
         # One ROW PER VARIANT, identical in all three panels, so a reader compares a
         # variant across margins by reading straight across. That is why sharey is on
@@ -5174,7 +5174,7 @@ def main() -> None:
     #                burden-share distribution
     # =============================================================
     # τ̂ is a tract-level ratio; it says nothing on its own about how many HOUSEHOLDS
-    # it puts under strain. Step E of 10_SQ2_threshold.py translates it: Y* =
+    # it puts under strain. The HBS(tau*) section of 10_SQ2_threshold.py translates it: Y* =
     # median premium / τ̂ is the income at which a household's premium reaches the
     # threshold, and HBS(τ̂) is the share of the tract's B19001 households below Y*.
     #
@@ -6620,7 +6620,7 @@ def main() -> None:
     # components are the UNWEIGHTED tract mean of HBS_low/mid/high, which sum to the
     # total HBS.
     #
-    # Source: threshold_h3_hbs.csv (10_SQ2_threshold.py Step E). It used to read
+    # Source: threshold_h3_hbs.csv (10_SQ2_threshold.py, HBS(tau*) section). It used to read
     # threshold_hbs.csv, which the H3 rewrite stopped producing — so this figure had
     # been skipping silently rather than being drawn from a stale file. Same columns,
     # now written at CER's own tau_hat on CER's own estimation sample. The sq2t

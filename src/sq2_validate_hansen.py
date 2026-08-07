@@ -91,7 +91,6 @@ OUT_CSV = "hansen_replication.csv"
 OUT_MANIFEST = "hansen_replication.manifest.json"
 
 # --- design, fixed in docs/decisions_sq2.md before this ran -------------------
-SPEC: str = "fully_switching"
 HANSEN_N: int = 96
 TEST_TRIM: float = 0.15        # growth.R's thr_het call
 EST_TRIM: float = 0.0          # thr_est takes no trim argument
@@ -246,7 +245,7 @@ def block_existence(tr, d: dict[str, np.ndarray], label: str, sub: np.ndarray,
     rows: list[dict[str, Any]] = []
     p_iid, p_hom = {}, {}
     for seed in SEEDS:
-        res = tr.existence_test(y, q, X, w, grid, SPEC, c, n_boot, seed)
+        res = tr.existence_test(y, q, X, w, grid, c, n_boot, seed)
         p_iid[seed] = float(res["p_robust_iid"])
         p_hom[seed] = float(res["p_homosk"])
     band = _mc_band(target_p, n_boot)
@@ -276,7 +275,7 @@ def block_estimation_split1(tr, d: dict[str, np.ndarray]) -> tuple[list[dict[str
     n = len(y)
     grid = tr.build_threshold_grid(q, w, EST_TRIM, tr.GRID_MAX_POINTS,
                                    _min_regime_frac(n, X.shape[1]))
-    tau, sse_seq, fit = tr.estimate_threshold(y, q, X, w, grid, SPEC)
+    tau, sse_seq, fit = tr.estimate_threshold(y, q, X, w, grid)
     tau_level = _level_of(q, d["q_level"], tau)
     below = q <= tau
     n_low, n_high = int(below.sum()), int((~below).sum())
@@ -297,8 +296,8 @@ def block_estimation_split1(tr, d: dict[str, np.ndarray]) -> tuple[list[dict[str
     # than from a second copy of the regime-coefficient bookkeeping here. The two
     # eta^2 routes then differ in exactly one thing -- how the ratio is smoothed
     # at gamma-hat -- which is what makes the attribution measurable.
-    eta_project = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], w, tau, SPEC)
-    r1 = tr._regime_difference(q, X, fit["coef"], SPEC) ** 2
+    eta_project = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], w, tau)
+    r1 = tr._regime_difference(q, X, fit["coef"]) ** 2
     eta_kernel = hansen_kernel_eta2(q, r1, fit["resid"], tau)
 
     for tag, eta in (("project quadratic eta^2", eta_project),
@@ -354,7 +353,7 @@ def run(mode: str) -> tuple[pd.DataFrame, dict[str, Any]]:
     df = load_reference(BASE_DIR)
     d = hansen_design(df)
     n = len(df)
-    print(f"Hansen (2000) Section 5 replication (mode={mode}, n_boot={n_boot}, spec={SPEC})")
+    print(f"Hansen (2000) Section 5 replication (mode={mode}, n_boot={n_boot}, spec={tr.MODEL_SPECIFICATION})")
     print(f"  sample n = {n}; unique GDP1960 = {len(np.unique(d['q_level']))}; "
           f"grid cap = {tr.GRID_MAX_POINTS} (does not bind)")
 
@@ -391,7 +390,7 @@ def run(mode: str) -> tuple[pd.DataFrame, dict[str, Any]]:
     manifest = {
         "analysis": "Hansen (2000) Section 5 replication of the SQ2 threshold estimator",
         "script": "sq2_validate_hansen.py",
-        "config": {"mode": mode, "n_boot": n_boot, "spec": SPEC, "seeds": list(SEEDS),
+        "config": {"mode": mode, "n_boot": n_boot, "spec": tr.MODEL_SPECIFICATION, "seeds": list(SEEDS),
                    "test_trim": TEST_TRIM, "estimation_trim": EST_TRIM,
                    "min_regime_frac": _min_regime_frac(n, d["X"].shape[1])},
         # Both inputs are hashed, not just the raw file. The reference CSV

@@ -248,3 +248,87 @@ hit — the SQ3 inland CER fit (−35.307). That fit is therefore the entire led
 The author re-runs `11_SQ3_coastal_inland.py --threshold final` to produce the citable
 version of that fit; the numbers in `data/processed/sq3_coastal_inland/` predating that
 re-run carry the degenerate LR CI for inland CER.
+
+---
+
+## D2 — the primary model becomes BIVARIATE and fully switching (2026-08-07)
+
+### Decision
+
+Taken by the author. Two changes, made together because each makes the other
+free:
+
+1. **The `spec` parameter is gone.** `10_SQ2_threshold.py` implements ONE
+   specification, Hansen's own fully-switching model, recorded as
+   `MODEL_SPECIFICATION = "fully_switching"`. The `switching_intercept` and
+   `common_intercept` branches are deleted from `_design_matrix`, and with them
+   `_switching_regressors` (under fully switching the switching subset U is the
+   whole null design), `switching_restriction_wald` (there is no restriction
+   left to test) and `chi2_sf` (whose only caller was that Wald test).
+2. **The primary model carries no controls.** `estimate_outcome_h3` passes an X
+   with zero columns. With nothing but the intercept and the FIAR slope in the
+   design, "which coefficients switch" has only one answer, which is why (1)
+   costs nothing on the primary path.
+
+**X stays in every estimator signature.** `_design_matrix` and everything built
+on it still accept a design of any width and switch its coefficients with the
+rest. Two callers need that and both are load-bearing: `10b_SQ2_robustness.py`'s
+with-controls variants, and `sq2_validate_hansen.py`, which pushes Hansen's three
+growth regressors through these same functions to reproduce his published
+Section 5 numbers. Removing X would have destroyed the project's only external
+validation of the estimator.
+
+**The completeness filter now names only what the model uses.** A tract is
+dropped for a missing outcome or a missing FIAR and for nothing else;
+`n_before_control_filter` is renamed `n_before_completeness_filter` accordingly.
+Each with-controls variant in 10b applies its own filter over the controls it
+actually conditions on, so every specification is estimated on exactly the tracts
+it can use.
+
+### What this changes in the robustness battery
+
+The variants `fully_switching`, `common_intercept` and `no_controls` all
+collapse onto the new primary and are deleted. The ladder inverts: the
+conditioning question is now asked by two NEW variants, `with_controls` (all
+four) and `risk_controls_only` (SFHA share + pre-FIRM share, i.e. flood exposure
+held fixed without holding fixed part of what defines the burden). The tau
+comparison columns that were computed for `no_controls` are computed for these
+two instead (`_add_control_variant_tau_comparison`).
+
+The collinearity diagnostic (`sq2_collinearity_by_regime.csv`) survives
+unchanged in method. Its meaning shifts: it no longer measures a cost the
+primary pays, it measures the cost the with-controls variants pay.
+
+### What it costs, recorded rather than argued
+
+The estimated FIAR-outcome relationship is now UNCONDITIONAL. FIAR is premium
+over income and the poverty rate is mechanically related to that denominator;
+the SFHA share raises premiums and therefore FIAR. A threshold located in FIAR
+may be a threshold in something correlated with FIAR. This is stated in the
+module docstring's THEORY section, in `CONTROL_VARIANT_CAVEAT`, and here.
+
+Two consequences were known before the change, from the smoke-mode
+`no_controls` variant (`docs/preregistration_sq2.md`, "Specifically known to the
+author"): tau_hat did not move at grid resolution for any outcome, and CDI's
+existence p moved 0.881188 -> 0.009901 while DII's moved 0.059406 -> 0.158416.
+Those figures were measured on the primary's OLD sample, which kept the control
+filter. **They therefore do not carry over to the new primary**, which drops that
+filter and runs on more tracts. New numbers are required and the direction of the
+existence movements is not assumed.
+
+### Preregistration status
+
+`docs/preregistration_sq2.md` Entry 1 fixes `no_controls` as "a threshold-LOCATION
+comparison, never a correctness check", and its §1 states that no sentence in the
+project may read that variant as corroborating or refuting the primary. Making
+that specification the primary supersedes the entry. §284 of the same file names
+`switching_intercept` as the fixed specification. **Both require a new,
+author-signed preregistration entry before any estimate produced under this
+change is citable.** The code change is complete; the citability of its output is
+not, and does not become so through this decision record.
+
+### Verification
+
+`tests/test_hansen_replication.py` is the acceptance condition for the estimator
+half of the change and passes unchanged (15/15): the same functions still
+reproduce Hansen's published Section 5 numbers, now with the spec argument gone.

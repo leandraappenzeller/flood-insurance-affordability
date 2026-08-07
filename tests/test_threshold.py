@@ -35,7 +35,7 @@ _spec.loader.exec_module(tr)
 
 # The SQ2 family core, where aggregate_outcome_year (TEST CLASS 7) has lived
 # since 2026-08-02 — 12_SQ4_equity.py calls it too, so it is not one stage's
-# private machinery. 10_SQ2_threshold imports it back and Step B's call sites
+# private machinery. 10_SQ2_threshold imports it back and its outcome call sites
 # are unchanged; these tests are pointed at the definition, not at a re-export.
 sys.path.insert(0, _SRC_DIR)
 import sq2_core
@@ -103,15 +103,14 @@ class TestIncrementalConcentration:
         y = y + rng.normal(0, 0.05, n)
         return y, q, X, w
 
-    @pytest.mark.parametrize("spec", ["switching_intercept", "common_intercept", "fully_switching"])
     @pytest.mark.parametrize("k_x", [0, 1, 4])
     @pytest.mark.parametrize("weighted", [True, False])
-    def test_matches_brute_force_sse_sequence(self, spec: str, k_x: int, weighted: bool) -> None:
+    def test_matches_brute_force_sse_sequence(self, k_x: int, weighted: bool) -> None:
         y, q, X, w = self._synthetic(n=400, k_x=k_x, weighted=weighted, seed=42)
         grid = tr.build_threshold_grid(q, w, 0.15, 50, 0.10)
 
-        brute = np.array([tr.fit_regime_wls(y, q, X, w, g, spec)["sse"] for g in grid])
-        prep = tr._prepare_incremental_concentration(q, X, w, spec, grid)
+        brute = np.array([tr.fit_regime_wls(y, q, X, w, g)["sse"] for g in grid])
+        prep = tr._prepare_incremental_concentration(q, X, w, grid)
         fast, _ = tr._incremental_sse_sequence(prep, y)
 
         assert np.allclose(brute, fast, atol=1e-6, rtol=1e-9)
@@ -120,7 +119,7 @@ class TestIncrementalConcentration:
     def test_sse_null_matches_fit_null_model(self) -> None:
         y, q, X, w = self._synthetic(n=300, k_x=2, weighted=True, seed=7)
         grid = tr.build_threshold_grid(q, w, 0.15, 50, 0.10)
-        prep = tr._prepare_incremental_concentration(q, X, w, "switching_intercept", grid)
+        prep = tr._prepare_incremental_concentration(q, X, w, grid)
         _, sse_null_fast = tr._incremental_sse_sequence(prep, y)
         sse_null_brute = tr.fit_null_model(y, q, X, w)["sse"]
         assert sse_null_fast == pytest.approx(sse_null_brute, rel=1e-9)
@@ -175,8 +174,7 @@ class TestSupLMClusterCorrection:
         n = n_clusters_sim * per_cluster
         cluster_ids_sim = np.repeat(np.arange(n_clusters_sim), per_cluster)
         gamma_test = np.array([0.5])
-        spec = "switching_intercept"
-        k_U = 2  # U=[1,q] under switching_intercept
+        k_U = 2  # U=[1,q]: fully switching with no controls
 
         n_mc = 400
         lm_corrected = np.empty(n_mc)
@@ -193,7 +191,7 @@ class TestSupLMClusterCorrection:
             null_fit = tr.fit_null_model(y, q, X, w)
             e0 = null_fit["resid"]
             order = np.argsort(q)
-            U = tr._switching_regressors(q, X, spec)
+            U = tr._null_design(q, X)
             Z_sorted, U_sorted, w_sorted = null_fit["Z"][order], U[order], w[order]
             sw = np.sqrt(w_sorted)
             mi = np.linalg.inv((Z_sorted * sw[:, None]).T @ (Z_sorted * sw[:, None]))
@@ -245,8 +243,8 @@ class TestLMAgreesWithIndependentWald:
     """
 
     @staticmethod
-    def _wald_at_gamma(y, q, X, w, gamma, spec, cluster_ids):
-        fit = tr.fit_regime_wls(y, q, X, w, gamma, spec)
+    def _wald_at_gamma(y, q, X, w, gamma, cluster_ids):
+        fit = tr.fit_regime_wls(y, q, X, w, gamma)
         vcov, _ = tr.cluster_robust_vcov(fit["Z"], fit["resid"], w, cluster_ids)
         names = fit["names"]
         i_a1, i_a2 = names.index("alpha1"), names.index("alpha2")
@@ -259,10 +257,10 @@ class TestLMAgreesWithIndependentWald:
         return float(delta @ np.linalg.solve(var_delta, delta))
 
     @staticmethod
-    def _lm_at_gamma(y, q, X, w, gamma, spec, cluster_ids):
+    def _lm_at_gamma(y, q, X, w, gamma, cluster_ids):
         e0 = tr.fit_null_model(y, q, X, w)["resid"]
         grid = np.array([gamma])
-        prep = tr._prepare_incremental_concentration(q, X, w, spec, grid)
+        prep = tr._prepare_incremental_concentration(q, X, w, grid)
         order = prep["order"]
         uniq, codes = np.unique(cluster_ids[order], return_inverse=True)
         return float(tr._sup_lm_cluster(
@@ -288,8 +286,8 @@ class TestLMAgreesWithIndependentWald:
         lm = np.empty(n_mc)
         for m in range(n_mc):
             y, q, X, w, cids = self._simulate(rng, beta1=2.0, beta2=2.0)  # true null
-            wald[m] = self._wald_at_gamma(y, q, X, w, 0.5, "switching_intercept", cids)
-            lm[m] = self._lm_at_gamma(y, q, X, w, 0.5, "switching_intercept", cids)
+            wald[m] = self._wald_at_gamma(y, q, X, w, 0.5, cids)
+            lm[m] = self._lm_at_gamma(y, q, X, w, 0.5, cids)
         corr = float(np.corrcoef(wald, lm)[0, 1])
         print(f"\n  null calibration: mean Wald={wald.mean():.2f}  mean LM={lm.mean():.2f}  "
               f"(chi2(2) ref=2)  corr={corr:.3f}")
@@ -303,8 +301,8 @@ class TestLMAgreesWithIndependentWald:
         lm = np.empty(n_mc)
         for m in range(n_mc):
             y, q, X, w, cids = self._simulate(rng, beta1=0.5, beta2=4.0)  # real effect
-            wald[m] = self._wald_at_gamma(y, q, X, w, 0.5, "switching_intercept", cids)
-            lm[m] = self._lm_at_gamma(y, q, X, w, 0.5, "switching_intercept", cids)
+            wald[m] = self._wald_at_gamma(y, q, X, w, 0.5, cids)
+            lm[m] = self._lm_at_gamma(y, q, X, w, 0.5, cids)
         chi2_95 = 5.99
         agree_rate = float(np.mean((wald > chi2_95) == (lm > chi2_95)))
         print(f"\n  power check: Wald rejects {100 * np.mean(wald > chi2_95):.0f}%  "
@@ -312,101 +310,12 @@ class TestLMAgreesWithIndependentWald:
         assert agree_rate > 0.9
 
 
-class TestSwitchingRestrictionWald:
-    """
-    switching_restriction_wald() tests the four zero restrictions the primary
-    spec puts on the controls' threshold effect (Hansen 2000 eq. (3), p. 577:
-    delta = 0 for a subset of parameters). Checked here: the degrees of freedom,
-    the chi-square tail it is read against, agreement with a hand-computed Wald
-    statistic on a small synthetic design, and that it separates a design where
-    the restriction is TRUE from one where it is FALSE.
-
-    Same pattern as TestLMAgreesWithIndependentWald above: the statistic is
-    recomputed from unrelated code paths (fit_regime_wls + cluster_robust_vcov)
-    rather than compared against itself.
-    """
-
-    GAMMA = 0.5
-
-    @staticmethod
-    def _design(rng, n_ctrl: int, delta_ctrl: float, n_clusters: int = 40, per_cluster: int = 30):
-        """(y, q, X, w, cluster_ids). delta_ctrl is the size of the control
-        coefficient's REGIME SHIFT: 0.0 makes the restriction true."""
-        n = n_clusters * per_cluster
-        cluster_ids = np.repeat(np.arange(n_clusters), per_cluster)
-        q = rng.uniform(0.0, 1.0, n)
-        X = rng.normal(0.0, 1.0, (n, n_ctrl))
-        d1 = (q <= TestSwitchingRestrictionWald.GAMMA).astype(float)
-        d2 = 1.0 - d1
-        # control effect: 1.0 in regime 1, 1.0 + delta_ctrl in regime 2
-        ctrl = X.sum(axis=1) * (d1 * 1.0 + d2 * (1.0 + delta_ctrl))
-        y = 0.5 * q * d1 + 2.0 * q * d2 + ctrl + rng.normal(0, 0.2, n)
-        return y, q, X, np.ones(n), cluster_ids
-
-    @staticmethod
-    def _wald_by_hand(y, q, X, w, cluster_ids, gamma):
-        """The same contrast, written out independently of the production code."""
-        fit = tr.fit_regime_wls(y, q, X, w, gamma, "fully_switching")
-        vcov, _ = tr.cluster_robust_vcov(fit["Z"], fit["resid"], w, cluster_ids)
-        names, k, n_ctrl = fit["names"], len(fit["names"]), X.shape[1]
-        C = np.zeros((n_ctrl, k))
-        for i in range(n_ctrl):
-            # fully_switching column order: alpha1, alpha2, beta1, beta2,
-            # then the n_ctrl regime-1 controls, then the n_ctrl regime-2 ones.
-            C[i, 4 + i] = 1.0
-            C[i, 4 + n_ctrl + i] = -1.0
-        delta = C @ fit["coef"]
-        return float(delta @ np.linalg.solve(C @ vcov @ C.T, delta))
-
-    def test_degrees_of_freedom_equals_number_of_controls(self):
-        rng = np.random.default_rng(11)
-        for n_ctrl in (1, 3, 4, 6):
-            y, q, X, w, cids = self._design(rng, n_ctrl, delta_ctrl=0.0)
-            out = tr.switching_restriction_wald(y, q, X, w, cids, self.GAMMA)
-            assert out["switching_restriction_df"] == n_ctrl
-
-    def test_no_controls_returns_nan_and_zero_df(self):
-        rng = np.random.default_rng(12)
-        y, q, _X, w, cids = self._design(rng, 1, delta_ctrl=0.0)
-        out = tr.switching_restriction_wald(y, q, np.empty((len(y), 0)), w, cids, self.GAMMA)
-        assert out["switching_restriction_df"] == 0
-        assert not np.isfinite(out["switching_restriction_wald_conditional"])
-        assert not np.isfinite(out["switching_restriction_p_conditional"])
-
-    def test_matches_hand_computed_wald_restriction_true(self):
-        rng = np.random.default_rng(13)
-        y, q, X, w, cids = self._design(rng, 4, delta_ctrl=0.0)     # restriction TRUE
-        out = tr.switching_restriction_wald(y, q, X, w, cids, self.GAMMA)
-        by_hand = self._wald_by_hand(y, q, X, w, cids, self.GAMMA)
-        assert out["switching_restriction_wald_conditional"] == pytest.approx(by_hand, rel=1e-10)
-        assert out["switching_restriction_df"] == 4
-        assert out["switching_restriction_p_conditional"] == pytest.approx(
-            tr.chi2_sf(by_hand, 4), rel=1e-12)
-        # A true restriction must not be rejected on this well-behaved design.
-        assert out["switching_restriction_p_conditional"] > 0.05
-
-    def test_matches_hand_computed_wald_restriction_false(self):
-        rng = np.random.default_rng(14)
-        y, q, X, w, cids = self._design(rng, 4, delta_ctrl=1.5)     # restriction FALSE
-        out = tr.switching_restriction_wald(y, q, X, w, cids, self.GAMMA)
-        by_hand = self._wald_by_hand(y, q, X, w, cids, self.GAMMA)
-        assert out["switching_restriction_wald_conditional"] == pytest.approx(by_hand, rel=1e-10)
-        assert out["switching_restriction_p_conditional"] < 1e-6
-
-    def test_enters_no_verdict(self):
-        # The test is diagnostic: assign_h3_verdict takes six arguments and none
-        # of them is the Wald statistic. Guard against a future wiring mistake.
-        import inspect
-        params = list(inspect.signature(tr.assign_h3_verdict).parameters)
-        assert params == ["estimation_ok", "existence_supported", "slope_supported",
-                          "level_jump_supported", "beta_diff", "weak_identification_hard"]
-
-
 class TestEmptyControlDesign:
     """
-    The no_controls robustness variant (10b) passes X with zero columns. Nothing
-    in the estimator needed changing for that -- these tests are what says so,
-    and they pin the SPEC DEGENERACY the variant's spec label records.
+    The PRIMARY model passes X with zero columns (10_SQ2_threshold is bivariate),
+    so the whole estimator chain has to run on a design that carries nothing but
+    the two intercepts and the two FIAR slopes. This is the test that says it
+    does. The with-controls variants in 10b exercise the populated-X path.
     """
 
     @staticmethod
@@ -418,17 +327,6 @@ class TestEmptyControlDesign:
         cids = np.array([f"c{i % 25:02d}" for i in range(n)])
         return y, q, np.empty((n, 0)), np.ones(n), cids
 
-    def test_switching_intercept_and_fully_switching_coincide(self):
-        # With no controls there is nothing left to switch beyond the intercept
-        # and the FIAR slope, so the two specs are the SAME model. This is why
-        # 10b records the variant's spec as "n/a (no controls to restrict)"
-        # instead of naming one of them.
-        _y, q, X, _w, _c = self._data()
-        Z_si, nm_si = tr._design_matrix(q, X, 0.012, "switching_intercept")
-        Z_fs, nm_fs = tr._design_matrix(q, X, 0.012, "fully_switching")
-        assert nm_si == nm_fs == ["alpha1", "alpha2", "beta1", "beta2"]
-        assert np.array_equal(Z_si, Z_fs)
-
     def test_estimator_chain_accepts_zero_columns(self):
         y, q, X, w, c = self._data()
         assert X.shape[1] == 0 and X.size == 0
@@ -437,56 +335,16 @@ class TestEmptyControlDesign:
         grid = tr.build_threshold_grid(q, w, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS,
                                        tr.MIN_REGIME_FRAC)
         assert len(grid) > 0
-        tau, sse_seq, fit = tr.estimate_threshold(y, q, X, w, grid, "switching_intercept")
+        tau, sse_seq, fit = tr.estimate_threshold(y, q, X, w, grid)
         assert np.isfinite(tau) and len(sse_seq) == len(grid)
         vcov, n_cl = tr.cluster_robust_vcov(fit["Z"], fit["resid"], w, c)
         assert vcov.shape == (4, 4) and n_cl == 25
-        assert np.isfinite(tr.slope_inference(fit, vcov, tau, "switching_intercept")["beta_diff"])
+        assert np.isfinite(tr.slope_inference(fit, vcov, tau)["beta_diff"])
         boot = tr.bootstrap_threshold_and_slope(
-            y, q, X, w, c, "switching_intercept", tr.TRIM_FRACTION,
+            y, q, X, w, c, tr.TRIM_FRACTION,
             tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS, 10, 42)
         assert boot["n_valid"] > 0
 
-    def test_wald_on_the_restrictions_is_undefined_without_controls(self):
-        # There are no control restrictions to test, so the diagnostic reports
-        # nothing rather than a statistic on zero restrictions.
-        y, q, X, w, c = self._data()
-        out = tr.switching_restriction_wald(y, q, X, w, c, 0.012)
-        assert out["switching_restriction_df"] == 0
-        assert not np.isfinite(out["switching_restriction_wald_conditional"])
-
-
-class TestChi2SurvivalFunction:
-    """chi2_sf() replaces scipy.stats.chi2.sf, which this project does not have."""
-
-    def test_matches_closed_form_for_even_df(self):
-        # For df = 2m the tail has a closed form:
-        #   P(X > x) = exp(-x/2) * sum_{j<m} (x/2)^j / j!
-        import math
-        for df in (2, 4, 6, 8):
-            m = df // 2
-            for x in (0.5, 1.0, 3.7, 9.5, 20.0, 45.0):
-                closed = math.exp(-x / 2) * sum((x / 2) ** j / math.factorial(j) for j in range(m))
-                assert tr.chi2_sf(x, df) == pytest.approx(closed, rel=1e-12)
-
-    def test_matches_published_critical_values(self):
-        # Standard 5% chi-square critical values: the tail there must be 0.05.
-        for df, crit in ((1, 3.841459), (2, 5.991465), (3, 7.814728),
-                         (4, 9.487729), (5, 11.070498)):
-            assert tr.chi2_sf(crit, df) == pytest.approx(0.05, abs=1e-6)
-
-    def test_boundaries_and_invalid_input(self):
-        assert tr.chi2_sf(0.0, 4) == 1.0
-        assert 0.0 <= tr.chi2_sf(1e4, 4) <= 1e-12
-        assert not np.isfinite(tr.chi2_sf(float("nan"), 4))
-        assert not np.isfinite(tr.chi2_sf(-1.0, 4))
-        assert not np.isfinite(tr.chi2_sf(1.0, 0))
-
-    def test_monotone_decreasing_in_the_statistic(self):
-        xs = np.linspace(0.1, 40.0, 200)
-        p = np.array([tr.chi2_sf(float(x), 4) for x in xs])
-        assert np.all(np.diff(p) < 0)
-        assert np.all((p >= 0.0) & (p <= 1.0))
 
 
 class TestClusterRobustVcovAgreesWithLiteralBootstrap:
@@ -500,7 +358,6 @@ class TestClusterRobustVcovAgreesWithLiteralBootstrap:
 
     def test_closed_form_se_matches_literal_cluster_bootstrap(self) -> None:
         rng = np.random.default_rng(777)
-        spec = "switching_intercept"
         gamma = 0.5
         n_clusters_sim, per_cluster = 40, 30
         n = n_clusters_sim * per_cluster
@@ -513,7 +370,7 @@ class TestClusterRobustVcovAgreesWithLiteralBootstrap:
         y = d * (0.3 + 0.5 * q) + (1 - d) * (-0.2 + 4.0 * q) + cluster_effect + rng.normal(0, 0.2, n)
         w = np.ones(n)
 
-        fit = tr.fit_regime_wls(y, q, X, w, gamma, spec)
+        fit = tr.fit_regime_wls(y, q, X, w, gamma)
         vcov, _ = tr.cluster_robust_vcov(fit["Z"], fit["resid"], w, cluster_ids)
         i_b1, i_b2 = fit["names"].index("beta1"), fit["names"].index("beta2")
         se_closed_form = float(np.sqrt(vcov[i_b2, i_b2] + vcov[i_b1, i_b1] - 2 * vcov[i_b1, i_b2]))
@@ -526,7 +383,7 @@ class TestClusterRobustVcovAgreesWithLiteralBootstrap:
             drawn = rng.choice(unique_clusters, size=n_clusters_sim, replace=True)
             idx = np.concatenate([cluster_rows[c] for c in drawn])
             X_b = X[idx] if X.size else np.empty((len(idx), 0))
-            fit_b = tr.fit_regime_wls(y[idx], q[idx], X_b, w[idx], gamma, spec)
+            fit_b = tr.fit_regime_wls(y[idx], q[idx], X_b, w[idx], gamma)
             i1, i2 = fit_b["names"].index("beta1"), fit_b["names"].index("beta2")
             boot_diffs[b] = fit_b["coef"][i2] - fit_b["coef"][i1]
         se_bootstrap = float(np.std(boot_diffs))
@@ -547,13 +404,13 @@ class TestKnownThresholdRecovery:
     def test_tau_hat_recovers_known_gamma(self) -> None:
         y, q, X, w, c = make_synthetic_threshold_data(gamma_true=0.012, beta1=0.3, beta2=4.0)
         grid = tr.build_threshold_grid(q, w, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
-        tau_hat, sse_seq, fit = tr.estimate_threshold(y, q, X, w, grid, "switching_intercept")
+        tau_hat, sse_seq, fit = tr.estimate_threshold(y, q, X, w, grid)
         assert tau_hat == pytest.approx(0.012, abs=0.002)
 
     def test_existence_test_rejects_with_real_threshold(self) -> None:
         y, q, X, w, c = make_synthetic_threshold_data(gamma_true=0.012, beta1=0.3, beta2=4.0)
         grid = tr.build_threshold_grid(q, w, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
-        result = tr.existence_test(y, q, X, w, grid, "switching_intercept", c, n_boot=200, seed=1)
+        result = tr.existence_test(y, q, X, w, grid, c, n_boot=200, seed=1)
         assert result["p_homosk"] < 0.05
         assert result["p_robust_cluster"] < 0.05
         assert result["p_robust_iid"] < 0.05
@@ -563,7 +420,7 @@ class TestKnownThresholdRecovery:
         matching the injected beta1=0.3 < beta2=4.0."""
         y, q, X, w, c = make_synthetic_threshold_data(gamma_true=0.012, beta1=0.3, beta2=4.0)
         grid = tr.build_threshold_grid(q, w, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
-        tau_hat, sse_seq, fit = tr.estimate_threshold(y, q, X, w, grid, "switching_intercept")
+        tau_hat, sse_seq, fit = tr.estimate_threshold(y, q, X, w, grid)
         i_b1, i_b2 = fit["names"].index("beta1"), fit["names"].index("beta2")
         assert fit["coef"][i_b2] > fit["coef"][i_b1]
 
@@ -579,7 +436,7 @@ class TestNoThresholdNull:
     def test_existence_test_does_not_reject_without_threshold(self) -> None:
         y, q, X, w, c = make_no_threshold_data()
         grid = tr.build_threshold_grid(q, w, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
-        result = tr.existence_test(y, q, X, w, grid, "switching_intercept", c, n_boot=200, seed=2)
+        result = tr.existence_test(y, q, X, w, grid, c, n_boot=200, seed=2)
         assert result["p_homosk"] > 0.05
         assert result["p_robust_cluster"] > 0.05
         assert result["p_robust_iid"] > 0.05
@@ -600,8 +457,8 @@ class TestEtaHatSq:
     def test_close_to_sighat_under_homoskedasticity(self) -> None:
         y, q, X, w, c = make_synthetic_threshold_data(gamma_true=0.012, beta1=0.3, beta2=4.0, noise_sd=0.002)
         grid = tr.build_threshold_grid(q, w, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
-        tau_hat, _, fit = tr.estimate_threshold(y, q, X, w, grid, "switching_intercept")
-        eta_sq = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], w, tau_hat, "switching_intercept")
+        tau_hat, _, fit = tr.estimate_threshold(y, q, X, w, grid)
+        eta_sq = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], w, tau_hat)
         sighat = fit["sse"] / len(y)
         assert eta_sq == pytest.approx(sighat, rel=0.5)
 
@@ -636,8 +493,8 @@ class TestEtaHatSq:
         X = np.empty((n, 0))
         w = rng.uniform(50, 500, n)  # heterogeneous weights (policy counts per tract)
         grid = tr.build_threshold_grid(q, w, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
-        tau_hat, _, fit = tr.estimate_threshold(y, q, X, w, grid, "switching_intercept")
-        eta_sq = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], w, tau_hat, "switching_intercept")
+        tau_hat, _, fit = tr.estimate_threshold(y, q, X, w, grid)
+        eta_sq = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], w, tau_hat)
         sighat = fit["sse"] / len(y)  # = SSE_WLS/n ≈ sigma^2 under WLS
         # Before fix: eta_sq ≈ sigma^2/w_bar ≈ sighat/275, ratio far below 0.5.
         # After fix: eta_sq ≈ sigma^2 ≈ sighat (within factor of 2 finite-sample noise).
@@ -657,12 +514,12 @@ class TestEtaHatSq:
         X = np.empty((n, 0))
         w = rng.uniform(50, 500, n)
         grid = tr.build_threshold_grid(q, w, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
-        tau_hat, _, fit = tr.estimate_threshold(y, q, X, w, grid, "switching_intercept")
+        tau_hat, _, fit = tr.estimate_threshold(y, q, X, w, grid)
 
-        eta_fn = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], w, tau_hat, "switching_intercept")
+        eta_fn = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], w, tau_hat)
 
         # Raw-q (pre-C4) computation, inlined:
-        diff = tr._regime_difference(q, X, fit["coef"], "switching_intercept")
+        diff = tr._regime_difference(q, X, fit["coef"])
         r1 = w * (diff ** 2)
         r2 = (w ** 2) * (diff ** 2) * (fit["resid"] ** 2)
         qc = np.column_stack([np.ones_like(q), q, q ** 2])
@@ -675,26 +532,41 @@ class TestEtaHatSq:
         assert eta_fn == pytest.approx(eta_raw, rel=1e-6)
 
     def test_regime_difference_matches_hand_computation(self) -> None:
-        """_regime_difference must equal (alpha1-alpha2)+(beta1-beta2)*q for
-        switching_intercept, with the common-control part cancelling out."""
+        """Fully switching: EVERY coefficient contributes to x'(theta1-theta2),
+        the controls included. Column order is _design_matrix's: alpha1, alpha2,
+        beta1, beta2, then the regime-1 controls, then the regime-2 controls."""
         n = 200
         rng = np.random.default_rng(3)
         q = rng.uniform(0.001, 0.03, n)
         X = rng.normal(size=(n, 2))
-        coef = np.array([1.0, 2.0, 10.0, 20.0, 5.0, -3.0])  # alpha1,alpha2,beta1,beta2,g0,g1
-        diff = tr._regime_difference(q, X, coef, "switching_intercept")
-        expected = (1.0 - 2.0) + (10.0 - 20.0) * q
+        coef = np.array([1.0, 2.0, 10.0, 20.0,   # alpha1, alpha2, beta1, beta2
+                         5.0, -3.0,              # controls, regime 1
+                         0.5, 4.0])              # controls, regime 2
+        diff = tr._regime_difference(q, X, coef)
+        expected = ((1.0 - 2.0) + (10.0 - 20.0) * q
+                    + X @ np.array([5.0 - 0.5, -3.0 - 4.0]))
         assert np.allclose(diff, expected)
+
+    def test_regime_difference_with_no_controls(self) -> None:
+        """The primary model's bivariate case: no control terms to add."""
+        n = 200
+        rng = np.random.default_rng(3)
+        q = rng.uniform(0.001, 0.03, n)
+        X = np.empty((n, 0))
+        coef = np.array([1.0, 2.0, 10.0, 20.0])
+        diff = tr._regime_difference(q, X, coef)
+        assert np.allclose(diff, (1.0 - 2.0) + (10.0 - 20.0) * q)
 
 
 # =============================================================
-# TEST CLASS 2c — fully_switching spec (Hansen's own growth.R specification)
+# TEST CLASS 2c — controls switch too (Hansen's own growth.R specification)
 # =============================================================
 
 class TestFullySwitchingSpec:
-    """spec="fully_switching" must let control coefficients differ between
-    regimes (unlike the switching_intercept default), matching Hansen's own
-    distributed empirical specification."""
+    """When controls ARE passed (10b's with-controls variants, and the Hansen
+    replication), their coefficients must differ between regimes like every
+    other coefficient -- that is what "fully switching" means, and it is
+    Hansen's own distributed empirical specification."""
 
     def test_control_coefficient_differs_by_regime(self) -> None:
         n = 2000
@@ -704,10 +576,10 @@ class TestFullySwitchingSpec:
         gamma = 0.012
         d = (q <= gamma).astype(float)
         # control's coefficient is 1.0 in regime 1, 5.0 in regime 2 -- only
-        # detectable if the spec actually lets it switch.
+        # detectable if the design actually lets it switch.
         y = d * (1.0 * x_ctrl[:, 0]) + (1 - d) * (5.0 * x_ctrl[:, 0])
         w = np.ones(n)
-        fit = tr.fit_regime_wls(y, q, x_ctrl, w, gamma, "fully_switching")
+        fit = tr.fit_regime_wls(y, q, x_ctrl, w, gamma)
         names_1 = [nm for nm in fit["names"] if nm.endswith("_1")][0]
         names_2 = [nm for nm in fit["names"] if nm.endswith("_2")][0]
         c1 = fit["coef"][fit["names"].index(names_1)]
@@ -715,21 +587,6 @@ class TestFullySwitchingSpec:
         assert c1 == pytest.approx(1.0, abs=1e-6)
         assert c2 == pytest.approx(5.0, abs=1e-6)
 
-    def test_switching_intercept_forces_common_control_coefficient(self) -> None:
-        """The default spec must NOT let the control coefficient differ --
-        confirms the documented difference from fully_switching."""
-        n = 2000
-        rng = np.random.default_rng(13)
-        q = rng.uniform(0.001, 0.03, n)
-        x_ctrl = rng.normal(size=(n, 1))
-        gamma = 0.012
-        d = (q <= gamma).astype(float)
-        y = d * (1.0 * x_ctrl[:, 0]) + (1 - d) * (5.0 * x_ctrl[:, 0])
-        w = np.ones(n)
-        fit = tr.fit_regime_wls(y, q, x_ctrl, w, gamma, "switching_intercept")
-        # Exactly one (shared) control coefficient exists under this spec --
-        # no "x0_1"/"x0_2" regime-specific pair as under fully_switching.
-        assert fit["names"].count("x0") == 1
 
 
 # =============================================================
@@ -768,14 +625,13 @@ class TestClusterBootstrapTauCI:
 
     def test_cluster_ci_wider_under_within_cluster_correlation(self) -> None:
         rng = np.random.default_rng(2026)
-        spec = "switching_intercept"
         n = 900
 
         # i.i.d. singleton clusters: each observation is its own cluster, no shock.
         singleton_ids = np.arange(n)
         y_i, q_i, X_i, w_i = self._dgp(rng, singleton_ids, cluster_sd=0.0)
         lo_i, hi_i = tr.cluster_bootstrap_tau_ci(
-            y_i, q_i, X_i, w_i, singleton_ids, spec,
+            y_i, q_i, X_i, w_i, singleton_ids,
             tr.TRIM_FRACTION, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS, n_boot=200, seed=1,
         )
         width_iid = self._width(lo_i, hi_i)
@@ -784,7 +640,7 @@ class TestClusterBootstrapTauCI:
         block_ids = np.repeat(np.arange(30), n // 30)
         y_b, q_b, X_b, w_b = self._dgp(rng, block_ids, cluster_sd=1.5)
         lo_b, hi_b = tr.cluster_bootstrap_tau_ci(
-            y_b, q_b, X_b, w_b, block_ids, spec,
+            y_b, q_b, X_b, w_b, block_ids,
             tr.TRIM_FRACTION, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS, n_boot=200, seed=1,
         )
         width_corr = self._width(lo_b, hi_b)
@@ -804,7 +660,7 @@ class TestClusterBootstrapTauCI:
         singleton_ids = np.arange(n)
         y, q, X, w = self._dgp(rng, singleton_ids, cluster_sd=0.0, noise_sd=0.15)
         lo, hi = tr.cluster_bootstrap_tau_ci(
-            y, q, X, w, singleton_ids, "switching_intercept",
+            y, q, X, w, singleton_ids,
             tr.TRIM_FRACTION, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS, n_boot=200, seed=3,
         )
         assert lo <= 0.5 <= hi
@@ -830,10 +686,10 @@ class TestSlopeInference:
         alpha1, alpha2, beta1, beta2 = 0.0, 1.0, 2.0, 5.0
         y = d * (alpha1 + beta1 * q) + (1 - d) * (alpha2 + beta2 * q)  # exact, no noise
 
-        fit = tr.fit_regime_wls(y, q, X, w, gamma, "switching_intercept")
+        fit = tr.fit_regime_wls(y, q, X, w, gamma)
         cluster_ids = np.array([f"c{i % 20}" for i in range(n)])
         vcov, _ = tr.cluster_robust_vcov(fit["Z"], fit["resid"], w, cluster_ids)
-        result = tr.slope_inference(fit, vcov, gamma, "switching_intercept")
+        result = tr.slope_inference(fit, vcov, gamma)
 
         assert result["beta1"] == pytest.approx(beta1, abs=1e-6)
         assert result["beta2"] == pytest.approx(beta2, abs=1e-6)
@@ -844,9 +700,9 @@ class TestSlopeInference:
     def test_one_sided_p_small_when_beta2_clearly_above_beta1(self) -> None:
         y, q, X, w, c = make_synthetic_threshold_data(gamma_true=0.012, beta1=0.3, beta2=4.0, noise_sd=0.0015)
         grid = tr.build_threshold_grid(q, w, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
-        tau_hat, _, fit = tr.estimate_threshold(y, q, X, w, grid, "switching_intercept")
+        tau_hat, _, fit = tr.estimate_threshold(y, q, X, w, grid)
         vcov, _ = tr.cluster_robust_vcov(fit["Z"], fit["resid"], w, c)
-        result = tr.slope_inference(fit, vcov, tau_hat, "switching_intercept")
+        result = tr.slope_inference(fit, vcov, tau_hat)
         assert result["p_one_sided"] < 0.05
 
 
@@ -1074,103 +930,6 @@ class TestAggregateOutcomeYear:
         assert out.iloc[0]["n_policies"] == 1
 
 
-# =============================================================
-# TEST CLASS 8 — scope helpers (ANALYSIS_STATES / REPORT_SCOPES / PRIMARY_SCOPE)
-# =============================================================
-
-class TestScopeHelpers:
-    """_scope_label()/_scope_mask() resolve a REPORT_SCOPES/PRIMARY_SCOPE
-    entry (single state, list of states, or "NATIONAL") into a label and a
-    row mask; _validate_scopes() catches config mistakes early."""
-
-    def _df(self) -> pd.DataFrame:
-        return pd.DataFrame({"propertyState": ["FL", "AZ", "TX", "FL"]})
-
-    def test_single_state_label_and_mask(self) -> None:
-        assert tr._scope_label("FL") == "FL"
-        mask = tr._scope_mask(self._df(), "FL")
-        assert mask.tolist() == [True, False, False, True]
-
-    def test_combined_states_label_is_order_independent(self) -> None:
-        assert tr._scope_label(["FL", "AZ"]) == "AZ+FL"
-        assert tr._scope_label(["AZ", "FL"]) == "AZ+FL"
-        mask = tr._scope_mask(self._df(), ["FL", "AZ"])
-        assert mask.tolist() == [True, True, False, True]
-
-    def test_national_label_and_mask_is_everything(self) -> None:
-        assert tr._scope_label("NATIONAL") == "NATIONAL"
-        mask = tr._scope_mask(self._df(), "NATIONAL")
-        assert mask.tolist() == [True, True, True, True]
-
-    def test_validate_scopes_rejects_primary_not_in_report_scopes(self, monkeypatch: Any) -> None:
-        monkeypatch.setattr(tr, "REPORT_SCOPES", ["FL", "AZ"])
-        monkeypatch.setattr(tr, "PRIMARY_SCOPE", ["FL", "AZ"])  # label "AZ+FL", not in REPORT_SCOPES labels
-        with pytest.raises(ValueError, match="PRIMARY_SCOPE"):
-            tr._validate_scopes()
-
-    def test_validate_scopes_rejects_state_not_loaded(self, monkeypatch: Any) -> None:
-        monkeypatch.setattr(tr, "ANALYSIS_STATES", ["FL", "AZ"])
-        monkeypatch.setattr(tr, "REPORT_SCOPES", ["FL", "AZ", "TX"])
-        monkeypatch.setattr(tr, "PRIMARY_SCOPE", "TX")
-        with pytest.raises(ValueError, match="TX"):
-            tr._validate_scopes()
-
-    def test_validate_scopes_rejects_national_without_all_states(self, monkeypatch: Any) -> None:
-        monkeypatch.setattr(tr, "ANALYSIS_STATES", ["FL", "AZ"])
-        monkeypatch.setattr(tr, "REPORT_SCOPES", ["FL", "AZ", "NATIONAL"])
-        monkeypatch.setattr(tr, "PRIMARY_SCOPE", "NATIONAL")
-        with pytest.raises(ValueError, match="NATIONAL"):
-            tr._validate_scopes()
-
-    def test_validate_scopes_passes_for_default_config(self, monkeypatch: Any) -> None:
-        monkeypatch.setattr(tr, "ANALYSIS_STATES", ["FL", "AZ"])
-        monkeypatch.setattr(tr, "REPORT_SCOPES", ["FL", "AZ", ["FL", "AZ"]])
-        monkeypatch.setattr(tr, "PRIMARY_SCOPE", ["FL", "AZ"])
-        tr._validate_scopes()  # must not raise
-
-    def test_validate_scopes_passes_for_national_with_all_states(self, monkeypatch: Any) -> None:
-        monkeypatch.setattr(tr, "ANALYSIS_STATES", "ALL")
-        monkeypatch.setattr(tr, "REPORT_SCOPES", ["FL", "AZ", "NATIONAL"])
-        monkeypatch.setattr(tr, "PRIMARY_SCOPE", "NATIONAL")
-        tr._validate_scopes()  # must not raise
-
-    def test_expand_report_scopes_passes_through_without_each_state(self, monkeypatch: Any) -> None:
-        monkeypatch.setattr(tr, "REPORT_SCOPES", ["FL", "AZ", "TX"])
-        assert tr._expand_report_scopes(self._df()) == ["FL", "AZ", "TX"]
-
-    def test_expand_each_state_returns_one_scope_per_present_state(self, monkeypatch: Any) -> None:
-        monkeypatch.setattr(tr, "REPORT_SCOPES", ["EACH_STATE", ["FL", "AZ"]])
-        expanded = tr._expand_report_scopes(self._df())
-        assert expanded == ["AZ", "FL", "TX", ["FL", "AZ"]]
-
-    def test_validate_scopes_allows_each_state_without_analysis_states_all(self, monkeypatch: Any) -> None:
-        """EACH_STATE itself needs ANALYSIS_STATES='ALL' to mean anything
-        useful, but _validate_scopes() does not hard-require that (its
-        membership is only knowable once the panel is loaded) -- it must not
-        raise just because EACH_STATE is present."""
-        monkeypatch.setattr(tr, "ANALYSIS_STATES", ["FL", "AZ"])
-        monkeypatch.setattr(tr, "REPORT_SCOPES", ["EACH_STATE", ["FL", "AZ"]])
-        monkeypatch.setattr(tr, "PRIMARY_SCOPE", ["FL", "AZ"])
-        tr._validate_scopes()  # must not raise
-
-    def test_validate_scopes_allows_single_state_primary_under_each_state(self, monkeypatch: Any) -> None:
-        monkeypatch.setattr(tr, "ANALYSIS_STATES", "ALL")
-        monkeypatch.setattr(tr, "REPORT_SCOPES", ["EACH_STATE"])
-        monkeypatch.setattr(tr, "PRIMARY_SCOPE", "FL")
-        tr._validate_scopes()  # must not raise -- FL is covered by EACH_STATE's expansion
-
-    def test_module_defaults_are_national_only_with_national_primary(self) -> None:
-        """Locks in the script's actual current default config: SQ2 is national
-        by construction (REPORT_SCOPES == ["NATIONAL"], PRIMARY_SCOPE ==
-        "NATIONAL"); the FL/AZ subquestion re-runs the same machinery from
-        11_SQ3_comparison.py rather than adding FL/AZ here (see the module
-        docstring). Catches accidental drift between the CONFIRM block and what
-        the rest of the pipeline assumes is valid."""
-        assert tr.ANALYSIS_STATES == "ALL"
-        assert tr.REPORT_SCOPES == ["NATIONAL"]
-        assert tr.PRIMARY_SCOPE == "NATIONAL"
-        tr._validate_scopes()  # must not raise
-
 
 # =============================================================
 # TEST CLASS — income-tercile cut is a SINGLE source
@@ -1274,7 +1033,7 @@ class TestThresholdSampleTooThin:
         cluster_ids = np.array([f"c{i % 10}" for i in range(n)])
         with pytest.raises(tr.ThresholdSampleTooThin):
             tr.run_hansen_analysis(y, q, X, w, cluster_ids, "CER", "full", "policy",
-                                   spec="switching_intercept")
+                                   )
 
     def test_is_a_valueerror_subclass(self) -> None:
         assert issubclass(tr.ThresholdSampleTooThin, ValueError)
@@ -1329,9 +1088,9 @@ def _g2_negative_fixture() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarr
     q = np.linspace(0.001, 0.101, 201)
     w = np.ones_like(q)
     gamma_hat = float(q[-1])
-    X = np.empty((len(q), 0))          # spec accepts a zero-column design
-    # switching_intercept: diff = (alpha1-alpha2) + (beta1-beta2)*q, controls
-    # cancel. coef = [alpha1, alpha2, beta1, beta2] = [1, 0, 0, 0] -> diff == 1
+    X = np.empty((len(q), 0))          # the primary bivariate design
+    # diff = (alpha1-alpha2) + (beta1-beta2)*q, with no controls to add.
+    # coef = [alpha1, alpha2, beta1, beta2] = [1, 0, 0, 0] -> diff == 1
     # exactly, so with w==1 r1 == 1 everywhere and its quadratic fit is exactly 1.
     coef = np.array([1.0, 0.0, 0.0, 0.0])
     resid = np.sqrt(_G2_A * np.exp(-((q - _G2_C) / _G2_S) ** 2))
@@ -1366,7 +1125,7 @@ class TestEtaHatSqG2Fallback:
 
         # PRECONDITION P0 -- the regime difference is exactly 1 everywhere, so
         # r1 == 1 and the r1-quadratic is exactly 1 (guaranteeing g1 > 0).
-        diff = tr._regime_difference(q, X, coef, "switching_intercept")
+        diff = tr._regime_difference(q, X, coef)
         assert np.allclose(diff, 1.0)
 
         r1 = w * (diff ** 2)
@@ -1379,7 +1138,7 @@ class TestEtaHatSqG2Fallback:
         assert g1 > 0
         assert g2 < 0
 
-        eta_sq = tr.estimate_eta_hat_sq(q, X, coef, resid, w, gamma_hat, "switching_intercept")
+        eta_sq = tr.estimate_eta_hat_sq(q, X, coef, resid, w, gamma_hat)
         captured = capsys.readouterr().out
 
         # The NOTE must name g2 -- not g1 -- as the offending quantity.
