@@ -1,8 +1,8 @@
 {
   "analysis": "SQ4 robustness and diagnostics \u2014 R1-R15 alternative specifications for the equity models",
   "script": "12b_SQ4_robustness.py",
-  "executed_utc": "2026-07-31T13:31:59+00:00",
-  "runtime_seconds": 89.375,
+  "executed_utc": "2026-08-07T07:41:48+00:00",
+  "runtime_seconds": 49.88,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -16,8 +16,8 @@
     }
   },
   "git": {
-    "commit": "2c306cd93b6b6b4d4e7fc1d9e29cdcf647ed0f0e",
-    "branch": "h3-threshold-leveljump",
+    "commit": "c7d2c54e831f07ab565cec774b47bc3ee59a7d4a",
+    "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
     "untracked_artefacts_ignored": 0,
@@ -43,7 +43,7 @@
     },
     {
       "path": "data/processed/nri_flood_index_tract.parquet",
-      "sha256": "0af9334695e57f0a28376c248224fef98afcf366bc331f5c2286bc55e002263c"
+      "sha256": "df8dd93518f9726663df6072f36bc1374bd9efbd36ac28187a334c8328aecac2"
     },
     {
       "path": "data/processed/fiar_tract_B19013_2024.parquet",
@@ -90,9 +90,9 @@
       },
       {
         "path": "data/processed/nri_flood_index_tract.parquet",
-        "sha256": "0af9334695e57f0a28376c248224fef98afcf366bc331f5c2286bc55e002263c",
-        "size_bytes": 4880217,
-        "modified_utc": "2026-07-30T08:17:55+00:00",
+        "sha256": "df8dd93518f9726663df6072f36bc1374bd9efbd36ac28187a334c8328aecac2",
+        "size_bytes": 5054745,
+        "modified_utc": "2026-08-02T14:33:25+00:00",
         "status": "read"
       },
       {
@@ -106,14 +106,14 @@
         "path": "output/tables/sq4/primary/01_policy_count_income_effects_2024.csv",
         "sha256": "e0ebdccdaabdf15721623fd45f01469825c8d8d3f4513e6a30e87d9760d5d158",
         "size_bytes": 1076,
-        "modified_utc": "2026-07-31T13:26:29+00:00",
+        "modified_utc": "2026-08-07T07:40:35+00:00",
         "status": "read"
       },
       {
         "path": "output/tables/sq4/primary/01_primary_poverty_models_2024.csv",
         "sha256": "a7871c27a26a827fd0a9946c9e54dd301b690392455a2722f92d926dcf53561e",
         "size_bytes": 1819,
-        "modified_utc": "2026-07-31T13:26:29+00:00",
+        "modified_utc": "2026-08-07T07:40:35+00:00",
         "status": "read"
       }
     ],
@@ -150,6 +150,7 @@
   "outputs": [
     "data/processed/equity_combined_diagnostics_2024.parquet",
     "data/processed/equity_diagnostics_2024.parquet",
+    "data/processed/sq4_new_model_diagnostics_2024.parquet",
     "output/logs/sq4_equity_robustness_2024.log",
     "output/tables/equity_diagnostic_tests_2024.csv",
     "output/tables/equity_robustness_2024.csv",
@@ -166,6 +167,8 @@
     "output/tables/sq4/robustness/r09_influence_2024.csv",
     "output/tables/sq4/robustness/r10_pooled_consistency_2024.csv",
     "output/tables/sq4/robustness/r16_new_primary_se_comparison_2024.csv",
+    "output/tables/sq4/robustness/r17_new_model_battery_2024.csv",
+    "output/tables/sq4/robustness/r17_new_model_vif_2024.csv",
     "output/tables/sq4/robustness/r_policy_count_alternative_controls_2024.csv",
     "output/tables/sq4/robustness/r_policy_count_log1p_ols_2024.csv",
     "output/tables/sq4/robustness/r_policy_count_nb2_vs_ols_2024.csv",

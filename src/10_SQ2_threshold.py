@@ -86,23 +86,33 @@ then happened to the LETTERS -- the brief's Step D/E/F labelled code banners on 
 different meaning of D/E than main()'s pipeline had -- so both schemes were taken
 out of the code entirely. Sections are named by these four tests and by what they
 do; the brief's letters survive only in the crosswalk below.
-  EXISTENCE  -- does a threshold exist at all? Cluster-robust sup-LM with a
-          county-block wild bootstrap (Davies problem: tau unidentified under H0),
-          plus-one p-value, Holm across CER/CDI/DII (Family 1). This is a JOINT
-          test of the intercept shift AND the FIAR-slope shift; LEVEL JUMP and
-          SLOPE below decompose it.
-  LOCATION   -- tau_hat = argmin SSE(gamma) on a trimmed grid, with a 95%
-          COUNTY-BLOCK bootstrap confidence interval.
-  LEVEL JUMP -- delta = (alpha2-alpha1) + (beta2-beta1)*tau at the threshold;
-          two-sided, Holm within its OWN family (Family 3). 
-  SLOPE      -- two-sided test of Delta-beta = beta_above-beta_below (H0: 0), so
-          an upward OR downward shift can be supported; Holm within its OWN
-          family (Family 2).
+  EXISTENCE  -- does a threshold exist at all? H0 is no threshold, i.e.
+          alpha1=alpha2 AND beta1=beta2, so this is ONE JOINT test of the
+          intercept shift and the FIAR-slope shift, not two. Cluster-robust
+          sup-LM over the same trimmed grid, with a county-block wild bootstrap
+          (per-county Rademacher) because tau is unidentified under H0 (the
+          Davies problem); plus-one p, Holm over the outcomes that estimated
+          (Family 1 -- all three of CER/CDI/DII whenever all three estimate).
+  LOCATION   -- tau_hat = argmin SSE(gamma) on the policy-weighted trimmed grid,
+          with a 95% PERCENTILE interval from the county-block bootstrap that
+          re-searches tau in every draw -- the SAME draws LEVEL JUMP and SLOPE
+          are read off. An interval rather than a test, so no Holm family.
+  LEVEL JUMP -- delta = (alpha2-alpha1) + (beta2-beta1)*tau at the threshold.
+          The POINT estimate is taken at tau_hat; the interval and the two-sided
+          test come from the county bootstrap, each draw evaluating delta at its
+          OWN tau_b. Holm within its OWN family (Family 3), spanning the
+          outcomes that passed Family 1.
+  SLOPE      -- two-sided test of Delta-beta = beta_above-beta_below (H0: 0) on
+          those same county-bootstrap draws, so an upward OR a downward shift
+          can be supported. Holm within its OWN family (Family 2), spanning the
+          outcomes that passed Family 1.
   The county bootstrap RE-SEARCHES tau in every draw, so threshold-estimation
   uncertainty propagates into LEVEL JUMP and SLOPE (slope_inference()'s
-  conditional "as-if tau known" cluster-normal test is kept only as a documented
-  technical value). LEVEL JUMP and SLOPE are each CO-PRIMARY PAIRS: the plus-one
-  percentile p AND the null-recentred p are both Holm-corrected over the family,
+  conditional "as-if tau known" cluster-normal test and its delta-method level-
+  jump SE are kept only as documented technical values). LEVEL JUMP and SLOPE
+  decompose EXISTENCE's joint null -- neither is a second slope test -- and are
+  each CO-PRIMARY PAIRS: the plus-one percentile p AND the null-recentred p are
+  both Holm-corrected over the family,
   and "supported" requires BOTH to reject at H3_ALPHA, with disagreement flagged
   (docs/10_bootstrap_p_calibration.md). Families 1/2/3 are SEPARATE and never
   pooled. The sign is read only AFTER the two-sided test (classify_slope_shape);
