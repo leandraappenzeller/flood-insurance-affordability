@@ -541,7 +541,7 @@ def _assert_group_out_dir_is_isolated(out_dir: str, proc_dir: str, sq2) -> None:
         for f in (sq2.THRESHOLD_H3_SUMMARY_FILENAME, sq2.THRESHOLD_H3_HBS_FILENAME)
     }
     for outcome in sq2.H3_OUTCOMES:
-        for tmpl in (sq2.THRESHOLD_H3_PANEL_TMPL, sq2.THRESHOLD_H3_BOOTSTRAP_TMPL,
+        for tmpl in (sq2.THRESHOLD_H3_PANEL_TMPL,
                      sq2.THRESHOLD_H3_LR_PROFILE_TMPL):
             national_files |= {os.path.realpath(os.path.join(d, tmpl.format(outcome=outcome)))
                                for d in national_dirs}
@@ -663,6 +663,18 @@ def run_coastal_inland_threshold(proc_dir: str, mode: str = "smoke",
             finally:
                 con.close()
 
+            # COMPATIBILITY ONLY -- neither column now enters the H3 estimator.
+            # Since D4 the threshold analysis is equal-tract OLS with HC0 standard
+            # errors, so `weight` reaches no objective and `cluster` reaches no
+            # covariance; run_h3_analysis simply no longer reads them. They are
+            # set because the shared panel builders and the HBS/descriptive code
+            # paths still expect the columns to exist.
+            #
+            # THIS IS A SIGNATURE MIGRATION, NOT AN SQ3 DECISION. The group-level
+            # fits below have therefore CHANGED ESTIMATOR along with the national
+            # ones, and decisions D-E3 and D-2D in docs/decisions_sq3.md still
+            # rest on a county-cluster-bootstrap argument that no longer applies.
+            # Both need re-deciding; nothing here presumes the outcome.
             df["weight"] = df["n_policies"].astype(float)
             df["cluster"] = df["county5"]
 

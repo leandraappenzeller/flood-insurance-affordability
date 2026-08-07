@@ -416,3 +416,115 @@ p-value moves, because a different tail is being read. The frozen smoke values i
 `tests/test_threshold_h3.py` were re-frozen in the same commit for this reason and
 for no other; tau_hat and the existence p-values are unchanged, which is the
 evidence that the estimator and the existence test were not touched.
+
+---
+
+## D4 — H3 becomes a TRACT-LEVEL equal-weight analysis (2026-08-07)
+
+**Decision.** The SQ2/H3 threshold analysis is a tract-level cross-sectional
+analysis. Each census tract contributes exactly one observation `(FIAR_i, Y_i)`
+with `w_i = 1`. The policy-count weight is removed from the H3 regression
+objective, the threshold grid, the regime-support rule, the SSE, the LR scaling,
+the covariance and every H3 test.
+
+**What is NOT changed.** The within-tract construction of FIAR, CER, CDI and DII
+is untouched: FIAR_median is still that tract's median premium over its median
+household income, and the three indicators are still built from that tract's own
+policies by `sq2_core.aggregate_outcome_year` before entering the regression.
+`n_policies` is still used to BUILD CER, to enforce the minimum-policy sample
+rules, for denominator checks, for HBS and descriptive reporting, and by H2. What
+it no longer does is weight one tract against another.
+
+The samples are unchanged and this is asserted, not asserted-to:
+`tests/test_sq2_tract_inputs_frozen.py` pins a SHA-256 over the sorted
+`(fips11, fiar, outcome_value)` triples per outcome (26,309 / 23,690 / 23,690),
+measured before the refactor and verified after each step.
+
+**The architecture, in five stages.**
+
+1. EXISTENCE — Hansen's heteroskedasticity-robust sup-LM (`thr_het.R`, quick=2)
+   at the tract level, on the full admissible observed-value grid, with a
+   per-observation Gaussian wild bootstrap. ONE procedure and ONE p-value; the
+   previous three parallel branches (homoskedastic sup-F, cluster sup-LM, iid
+   sup-LM) are deleted, and with them the bespoke cluster cross-term extension,
+   which Hansen's own formula makes unnecessary once the unit is a single
+   observation.
+2. LOCATION — `tau_hat = argmin SSE(gamma)` over every admissible observed value
+   (no cap). **Threshold-uncertainty methodology is NOT settled**; see D6.
+3. REGIME ESTIMATION — the fully-switching bivariate model at tau_hat, with
+   White HC0 covariance (Hansen's `thr_est.R` h==1 sandwich).
+4A. SLOPE — the only confirmatory test: `H0: delta_beta <= 0` vs `H1: > 0`.
+4B. FITTED-VALUE DISCONTINUITY — `J(tau_hat)` reported as a DESCRIPTIVE quantity
+   with no standard error, p-value, interval, significance label or Holm family.
+5. VERDICT — four categories, decided by existence and slope alone.
+
+**Multiplicity.** Exactly two Holm families, both FIXED over CER/CDI/DII: the
+existence p-values and the one-sided slope p-values. Neither is conditioned on a
+result. Holm is applied to nothing else — not tau_hat, not the threshold
+uncertainty set, not individual coefficients, not the fitted values, not the
+discontinuity.
+
+**Grid.** Candidates are Hansen's own: the observed unique values of q, admissible
+by his count rule `floor(n*trim) <= cqq <= floor(n*(1-trim))` under the exact
+`q <= gamma` split. No interpolated quantile value is ever a candidate. The
+300-point cap is retired from point estimation (measured: the full search costs
+0.21-0.24 s per outcome) and there is no reduced-grid option anywhere.
+
+**Consequence for SQ3, NOT resolved here.** `11_SQ3_coastal_inland.py` calls
+`run_h3_analysis` directly, so its group-level fits change estimator with the
+national ones. Decisions D-E3 and D-2D in `docs/decisions_sq3.md` both rest on a
+county-cluster-bootstrap feasibility argument that no longer applies, and the
+`WEAK_ID_MIN_REGIME_COUNTIES` guard D-E3 cites is deleted. Both need re-deciding.
+Nothing in this entry presumes the outcome, and no SQ3 methodology was changed.
+
+**H2 is out of scope and unchanged.** One latent defect was corrected while
+migrating: `threshold_h2_year_change.csv` set its `weighting` column from
+`tr.WEIGHTING`, which now reads "equal; one tract = one observation" — so H2 would
+have described itself as equal-tract while computing a policy-weighted mean. The
+label is now H2's own. No H2 number changes.
+
+---
+
+## D5 — `imposed_cer_tau` genuinely imposes the threshold (2026-08-07)
+
+**Decision, and it is a BUG FIX, not a consequence of D4.** The robustness variant
+`imposed_cer_tau` evaluates CDI and DII at CER's estimated threshold. It obtained
+its intervals from `bootstrap_threshold_and_slope`, which RE-SEARCHES tau inside
+every bootstrap draw. The point estimate honoured the imposition; the uncertainty
+around it did not, because each draw re-estimated the threshold it was supposed to
+be holding fixed.
+
+**Why it is recorded separately.** The defect predates D4, existed under policy
+weighting, and would have survived the weighting change untouched. It disappears
+because the pairs bootstrap was deleted — a third, distinct decision. **Any
+movement in the `imposed_cer_tau` rows of `threshold_h3_robustness.csv` is
+attributable to THIS fix and must not be read as an effect of the equal-tract
+estimand.**
+
+**Now.** The imposed path fits at the given tau and computes HC0 contrasts there;
+it builds no grid, runs no search and runs no existence test (reporting NaN rather
+than borrowing a p-value). It is deterministic — seed and draw count cannot move
+it. Pinned by `tests/test_sq2_imposed_tau.py`, which asserts this behaviourally
+AND structurally (the `fixed_tau` branch may not mention any searching function),
+plus a guard that imposing and searching actually differ on the test panel, so the
+assertions cannot pass vacuously.
+
+---
+
+## D6 — Stage-2 threshold uncertainty is NOT settled (2026-08-07)
+
+**Status: OPEN.** The pairs-cluster percentile CI is deleted with the bootstrap
+that produced it. Hansen's heteroskedastic LR inversion is computed and exported,
+but the jump/kink-robust choice has not been resolved, so it is **not** the
+approved threshold confidence interval.
+
+**Until it is:** the LR set is exported as `tau_lr_set_*` (never `tau_ci_low/high`),
+every row carries `tau_ci_method` announcing its provisional status, and no
+thesis-facing figure or table presents it as a final 95% interval. It reaches no
+decision: not the verdict, not either Holm family, not the existence test, not the
+slope inference. `tests/test_sq2_stage2_is_quarantined.py` enforces that
+structurally and behaviourally.
+
+**Open obligation.** `docs/10_test_coverage_migration.md` § 4.3 records that
+"tau's uncertainty is reported somewhere" is deliberately uncovered while this is
+open, and must become a coverage obligation when Stage 2 is approved.

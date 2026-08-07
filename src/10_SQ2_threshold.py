@@ -1,272 +1,187 @@
 """
-10_SQ2_threshold.PY — SQ2 / H3: national FIAR burden-threshold estimation
+10_SQ2_threshold.PY — SQ2 / H3: the FIAR burden threshold, at tract level
 ==========================================================================
-Scope: NATIONAL. For EACH coverage outcome (CER / CDI / DII)
-independently, main() estimates whether an empirically identifiable FIAR threshold
-exists, where it sits, whether the FIAR->outcome SLOPE changes across it, and
-whether the outcome LEVEL jumps at it -- the questions of hypothesis H3. This
-docstring describes exactly what main() runs; every robustness re-run and the SQ3
-FL/AZ/IL re-run are DEFERRED to the sibling scripts named at the bottom.
+THE QUESTION. Above some level of insurance burden, does the relationship between
+FIAR and coverage erosion get STEEPER? That is hypothesis H3, and this file is the
+whole of the primary analysis that answers it.
 
-INPUT:  data/processed/fiar_tract_B19013_{YEAR}.parquet      (09_SQ1_national.py — FIAR calc)
-        data/processed/nfip_sfh_analysis.parquet      (03_nfip_filters_applied.py)
+UNIT OF ANALYSIS: THE CENSUS TRACT. Each tract contributes EXACTLY ONE observation
+
+    (FIAR_i, Y_i),   Y_i in {CER_i, CDI_i, DII_i}
+
+and enters the regression with EQUAL WEIGHT: w_i = 1 for every tract. There is no
+policy-count weighting anywhere in the estimation.
+
+That is a statement about the ESTIMAND, not a simplification. FIAR, CER, CDI and
+DII are each built FROM a tract's own policies -- FIAR_median is its median premium
+over its median household income, CER its own policy-count change, CDI and DII its
+own relative changes in mean coverage and mean deductible -- and the tract then
+enters once. Weighting tracts by n_policies would ask how the average POLICY's
+neighbourhood behaves, which is a different question. n_policies is still used to
+BUILD CER, to enforce the minimum-policy sample rules, for denominator checks, and
+for descriptive and household-level reporting; it reaches no estimating equation.
+
+THREE EQUALLY RANKED CONFIRMATORY OUTCOMES. CER, CDI and DII are not a primary and
+two secondaries. Each is estimated independently, each gets its OWN threshold, and
+each of the two confirmatory questions is corrected across all three.
+
+THE FIVE STAGES, in the order main() runs them
+-----------------------------------------------------------------
+STAGE 1 -- DOES A THRESHOLD EXIST?
+    A heteroskedasticity-robust sup-LM test of the joint no-threshold null
+    (alpha1 = alpha2 AND beta1 = beta2). gamma is unidentified under that null, so
+    the statistic has no standard null distribution and a bootstrap supplies one:
+    a per-OBSERVATION (per-tract) Gaussian wild bootstrap that refits the null
+    model and recomputes the covariance in every replicate.
+
+    The supremum is taken over the FULL admissible observed-value grid -- no cap.
+    The statistic IS a supremum over the candidate set, so reducing that set would
+    change the statistic rather than merely compute it faster; there is no reduced
+    grid and no constant offering one.
+
+    Corrected by Holm across the FIXED family {CER, CDI, DII}.
+
+STAGE 2a -- WHERE IS IT?
+        tau_hat = argmin_{gamma in Gamma} SSE(gamma)
+    with SSE(gamma) = sum_i e_i(gamma)^2 over the tracts. Gamma is the set of
+    admissible OBSERVED values of FIAR: candidates are actual data values, never
+    interpolated quantiles, because SSE is a step function that changes only where
+    the partition changes. Admissibility is a COUNT under the exact `q <= gamma`
+    split rule, so tied values can never be split across regimes. Deterministic --
+    no bootstrap is involved in the point estimate.
+
+STAGE 2b -- HOW UNCERTAIN IS IT?  *** UNRESOLVED. ***
+    THE THRESHOLD-UNCERTAINTY METHOD IS NOT SETTLED AND NOTHING HERE SHOULD BE
+    READ AS ANSWERING IT. A likelihood-ratio profile and the interval its inversion
+    implies are computed and exported as `tau_lr_set_*`, for replication and
+    validation only. They are PROVISIONAL: every row carries `tau_ci_method` saying
+    so, no column is named `tau_ci_low/high`, and no thesis-facing figure or table
+    presents them as a 95% interval.
+
+    The provisional set reaches NO decision -- not the verdict, not either Holm
+    family, not the existence test, not the slope inference. That quarantine is
+    enforced by tests, not by convention (tests/test_sq2_stage2_is_quarantined.py).
+
+STAGE 3 -- WHAT IS THE RELATIONSHIP ON EACH SIDE?
+    At tau_hat, an UNRESTRICTED FULLY-SWITCHING OLS fit -- every coefficient
+    differs across regimes -- giving the two fitted lines that are the substantive
+    description of what happens around the threshold:
+
+        f_below(q) = alpha_below + beta_below * q      for q <= tau_hat
+        f_above(q) = alpha_above + beta_above * q      for q >  tau_hat
+
+    Reported as all four coefficients. Inference uses White HC0 covariance.
+
+STAGE 4A -- THE CONFIRMATORY TEST, and the only one H3 rests on.
+        Delta-beta = beta_above - beta_below
+        H0: Delta-beta <= 0    vs    H1: Delta-beta > 0
+    One-sided, because H3 is one-sided: it claims the response STEEPENS. The null
+    is an inequality, so only a steepening can reject it and a flattening can only
+    fail to reject -- it licenses no claim about the opposite direction, and none
+    is made anywhere in this file. Var(Delta-beta) is read off the HC0 covariance.
+    Corrected by Holm across its OWN FIXED family {CER, CDI, DII}, separate from
+    Stage 1's and never pooled with it. Neither family's membership depends on any
+    result.
+
+STAGE 4B -- THE FITTED-VALUE DISCONTINUITY, DESCRIPTIVE ONLY.
+        fitted_below_at_tau = f_below(tau_hat)
+        fitted_above_at_tau = f_above(tau_hat)
+        estimated_level_discontinuity = fitted_above_at_tau - fitted_below_at_tau
+    NO standard error, NO p-value, NO confidence interval, NO significance label
+    and NO Holm family are attached to it. Inference for this quantity has not been
+    approved, and an unapproved test would read as evidence. A non-zero value is an
+    ESTIMATED fitted-value difference and must be described as nothing more.
+
+    Note this is the difference of the two FITTED VALUES at tau_hat, which is not
+    the bare intercept difference alpha_above - alpha_below: each intercept is its
+    own line's fitted value at q = 0, so the two coincide only if tau_hat = 0.
+
+    Computed and reported ALWAYS, whether or not Stage 4A rejects.
+
+STAGE 5 -- THE VERDICT. Four mutually exclusive categories, decided by EXACTLY TWO
+    inputs: the Holm-adjusted existence result and the Holm-adjusted one-sided
+    slope result.
+
+        H3 supported
+        H3 not supported - no threshold evidence
+        H3 not supported - no evidence of slope steepening
+        Threshold estimate not interpretable / estimation failed
+
+    The estimated discontinuity CANNOT enter the verdict: it carries no p-value, so
+    there is nothing for a verdict to read. A negative Delta-beta yields "no
+    evidence of slope steepening", not a category of its own.
+
+WHAT THIS FILE DOES NOT DO
+-----------------------------------------------------------------
+  * NO COUNTY-CLUSTERED H3 INFERENCE. The primary analysis treats tracts as
+    independent cross-sectional observations while allowing heteroskedasticity.
+    county5 remains on the frame for non-inferential uses (the re-geocoding
+    safeguard, descriptive sample structure) and defines no covariance here.
+    A residual spatial diagnostic is reported AS a diagnostic: it never selects
+    the estimator, and there is no data-dependent method switching anywhere.
+  * NO PAIRS-BOOTSTRAP H3 INFERENCE. The threshold-and-slope pairs bootstrap is
+    gone, with the per-draw artefact it wrote. The existence bootstrap of Stage 1
+    is the only bootstrap left in H3.
+  * NO INFERENTIAL TEST FOR THE FITTED-VALUE DISCONTINUITY (Stage 4B).
+  * NO FORCED KINK-VERSUS-JUMP CLASSIFICATION. There is no significance-gated
+    shape label and no jump/kink categorical. The two fitted equations, Delta-beta
+    with its one-sided test, and the two fitted values at tau_hat are the output;
+    the reader sees the estimated function rather than a label asserting which of
+    two stories it tells.
+
+PROVENANCE
+-----------------------------------------------------------------
+The estimator follows the R that Bruce Hansen distributes with "Sample Splitting
+and Threshold Estimation", vendored under hansen/. Three correspondences are
+asserted by tests against transcriptions of that code rather than described here:
+
+    grid rule            thr_test.R L83-91 / thr_het.R L105-113
+                         -> tests/test_sq2_threshold_grid.py
+    sup-LM (quick=2)     thr_het.R L176-190
+                         -> tests/test_sq2_existence.py
+    HC0 covariance       thr_est.R L107-110 (his h == 1 branch)
+                         -> tests/test_threshold.py
+
+Two conventions are this project's own and are NOT his:
+  * the plus-one Monte-Carlo p-value (1 + #{stat* >= stat}) / (1 + B), in place of
+    his raw proportion, which can return exactly 0;
+  * the Holm corrections, and the trim / minimum-regime-share restrictions on the
+    candidate set.
+
+INPUT:  data/processed/fiar_tract_B19013_{YEAR}.parquet   (09_SQ1_national.py)
+        data/processed/nfip_sfh_analysis.parquet          (03_nfip_filters_applied.py)
         data/processed/acs_analysis_{BASELINE_YEAR}.parquet (06_acs_filters_applied.py)
-OUTPUT: output/tables/sq2/threshold_h3_summary.csv    (one thesis-ready row per
-            outcome: existence p raw + Holm, tau_hat + 95% county-block CI,
-            below/above slopes + ONE-SIDED Delta-beta test/CI (plus its
-            exploratory downward mirror), level jump + two-sided test/CI, shape,
-            H3 verdict, weak-id + bootstrap diagnostics; plus human-readable
-            %/pp companion columns)
-        data/processed/threshold_h3_panel_{CER,CDI,DII}.parquet  (per-tract FIAR /
-            outcome / fitted + regime coefficients -- feeds 13_figures.py)
-        data/processed/threshold_h3_bootstrap_{CER,CDI,DII}.parquet  (per-draw
-            tau / beta_diff / level_jump distribution -- feeds 13_figures.py)
-        data/processed/threshold_h3_lr_profile_{CER,CDI,DII}.parquet  (Hansen's
-            concentrated objective over the trimmed grid: SSE(gamma), LR_n and
-            the het-robust LR*_n, with tau_hat / the LR and cluster intervals /
-            c=7.35 carried alongside -- READOUT ONLY, selects nothing and enters
-            no verdict; feeds 13_figures.py's LR-profile figure)
-        output/tables/sq2/threshold_h3_hbs.csv        (per-tract
-            HBS(tau_hat) at CER's threshold on CER's estimation sample, with the
-            income-tercile label -- a translation of the estimate, not an
-            estimate; feeds 13_figures.py's burden-share figure)
-        output/tables/sq2/threshold_h3_manifest.json   (reproducibility manifest)
-    Smoke mode (--mode smoke) writes the same names under data/processed/smoke/
-    and flags them NOT valid for inference; final mode (--mode final) writes the
-    canonical outputs. Run: `python src/10_SQ2_threshold.py --mode final`.
 
-HYPOTHESIS H3 (evaluated, NOT assumed): Above the empirically estimated burden
-threshold tau*, the slope of the FIAR -> coverage-outcome relationship shifts
-UPWARD -- most clearly in market exit (CER), confirmatorily in coverage reduction
-(CDI) and deductible increase (DII) -- consistent with a binding affordability
-constraint. 
-
-THEORY -- the two-regime model. Everything in this file is one equation.
-Tracts below the threshold tau follow one line, tracts above it follow another:
-
-    y_i = alpha1 + beta1*q_i + e_i     for q_i <= tau   (low regime)
-    y_i = alpha2 + beta2*q_i + e_i     for q_i >  tau   (high regime)
-
-q = FIAR is both the burden measure and the variable the split is searched
-over; y is the coverage outcome. H3 is a claim about the two differences this
-creates -- the SLOPE change Delta-beta = beta2 - beta1, and the LEVEL JUMP
-delta = (alpha2 - alpha1) + Delta-beta*tau at the threshold. tau is ESTIMATED,
-not assumed, and each outcome gets its own.
-
-BIVARIATE, AND FULLY SWITCHING. The primary model carries NO control
-variables: outcome on FIAR alone. That makes the specification question moot --
-with nothing but the intercept and the FIAR slope in the design, "which
-coefficients switch" has only one answer, and it is Hansen's own (thr_est.R /
-growth.R): all of them. This file therefore implements exactly ONE
-specification, MODEL_SPECIFICATION = "fully_switching", and carries no spec
-parameter to choose between.
-
-Weighting is policy-weighted WLS, clustering is county.
-
-For each outcome, in order (run_h3_analysis -> estimate_outcome_h3). These four
-are named, not numbered: the LETTERS A-E below label main()'s pipeline stages.
-  EXISTENCE  -- does a threshold exist at all? Three steps:
-          1. Hansen (1996) existence test, heteroskedasticity- AND cluster-robust
-             (the sup-LM score statistic of his thr_het.R), maximised over 
-             a trimmed grid ({0.15,0.85} and 300 candidate values).
-          2. Its p-value from a county-block wild bootstrap. There is no table to
-             read it from: tau does not appear in the model under H0, so the
-             statistic has no standard null distribution and the bootstrap has to
-             supply one. Plus-one convention, (1 + #{draw >= observed}) / (1 + B).
-          3. Holm across CER/CDI/DII (Family 1) -- over ALL outcomes that
-             estimated, and significance is read AFTER the correction, never
-             before it.
-          H0 is no threshold, i.e. alpha1=alpha2 AND beta1=beta2, so this is ONE
-          JOINT test of the intercept shift and the FIAR-slope shift, not two.
-
-          THREE existence p-values are computed and only the first decides
-          anything. The other two are held alongside it as reference points, and
-          the columns are named so that they cannot be mistaken for the verdict:
-            p_robust_cluster  sup-LM, cluster-robust | Rademacher PER COUNTY
-                              -> PRIMARY, the only one that reaches a verdict
-            p_robust_iid      sup-LM, cluster-robust | Gaussian PER TRACT
-                              -> the SAME statistic, resampled as if tracts were
-                                 independent. The statistic is held fixed on
-                                 purpose, so the gap to the primary measures one
-                                 thing: what ignoring county dependence in the
-                                 RESAMPLING costs.
-            p_homosk          sup-F, homoskedastic   | iid N(0,1) pseudo-data
-                              -> Hansen's published thr_test.R version, which
-                                 assumes away both heteroskedasticity and
-                                 clustering. Reference only.
-  LOCATION   -- tau_hat = argmin SSE(gamma) on the policy-weighted trimmed grid,
-          with a 95% PERCENTILE interval from the county-block bootstrap that
-          re-searches tau in every draw -- the SAME draws LEVEL JUMP and SLOPE
-          are read off. An interval rather than a test, so no Holm family.
-  LEVEL JUMP -- delta = (alpha2-alpha1) + (beta2-beta1)*tau at the threshold.
-          The POINT estimate is taken at tau_hat; the interval and the two-sided
-          test come from the county bootstrap, each draw evaluating delta at its
-          OWN tau_b. Holm within its OWN family (Family 3), spanning the
-          outcomes that passed Family 1. This test stays TWO-SIDED: H3 makes no
-          directional claim about the level, only about the slope.
-  SLOPE      -- ONE-SIDED, DIRECTIONAL test of Delta-beta = beta_above-beta_below
-          on those same county-bootstrap draws:
-              H0: Delta-beta <= 0   vs   H1: Delta-beta > 0
-          (SLOPE_HYPOTHESIS). This is H3's own claim -- that the FIAR->outcome
-          response STEEPENS above the burden threshold -- so the null is an
-          INEQUALITY and only a steepening can reject it. A downward shift
-          therefore cannot be "supported" here, it can only fail to reject.
-          Holm within its OWN family (Family 2), spanning the outcomes that
-          passed Family 1.
-          Family 2E, the EXPLORATORY mirror (H0: Delta-beta >= 0), runs the same
-          machinery on the same draws over the same membership and is corrected
-          in a SEPARATE Holm family. Its only job is to let a clearly downward
-          shift be REPORTED as contradicting H3 instead of disappearing into
-          "not supported"; it never contributes support, and every place that
-          prints it says so. Pooling it with Family 2 would double-count the same
-          Delta-beta and quietly rebuild the two-sided test this design replaced.
-          Nothing is lost by storing the two one-sided p-values: the two-sided p
-          is exactly min(1, 2*min(p_increase, p_decrease)).
-  The county bootstrap RE-SEARCHES tau in every draw, so threshold-estimation
-  uncertainty propagates into LEVEL JUMP and SLOPE (slope_inference()'s
-  conditional "as-if tau known" cluster-normal test and its delta-method level-
-  jump SE are kept only as documented technical values). LEVEL JUMP and SLOPE
-  decompose EXISTENCE's joint null -- neither is a second slope test -- and are
-  each CO-PRIMARY PAIRS: the plus-one percentile p AND the null-recentred p are
-  both Holm-corrected over the family,
-  and "supported" requires BOTH to reject at H3_ALPHA, with disagreement flagged
-  (docs/10_bootstrap_p_calibration.md). Families 1/2/2E/3 are SEPARATE and never
-  pooled. Each slope DIRECTION is licensed by its own test rather than by reading
-  the sign of a two-sided rejection (classify_slope_shape); the verdict is one of
-  SEVEN fixed categories (assign_h3_verdict), with weak-identification and
-  bootstrap-multimodality diagnostics.
-
-
-METHOD (Hansen, B.E. (2000), "Sample Splitting and Threshold Estimation",
-Econometrica 68(3), 575-603, and Hansen (1996) for the existence test). Estimation
-is by concentration (Section 2): for each candidate gamma on a trimmed grid, fit
-the two-regime WLS and record SSE; tau_hat = argmin SSE(gamma). EXISTENCE is
-decided by a CLUSTER-ROBUST SUP-LM statistic with a county-block wild bootstrap
-(existence_test()'s p_robust_cluster -- the only existence p that reaches a
-verdict); his homoskedastic sup-F and his own per-observation wild bootstrap are
-computed alongside as p_homosk / p_robust_iid and decide nothing. The LOCATION CI
-and the level/slope tests come from a COUNTY-BLOCK bootstrap; slope_inference()'s
-as-if-gamma-known cluster-normal test (Lemma A.12) is retained only as a
-documented conditional value. Hansen's own LR-inversion CI and its eta_hat^2
-scaling ARE computed once per outcome and written to
-threshold_h3_lr_profile_*.parquet, but they select nothing and enter no verdict:
-his c=7.35 is derived under independence, which this data violates.
-
-DEVIATIONS FROM HANSEN'S DISTRIBUTED CODE (the R source is in hansen/). Two
-systematic departures run through everything: POLICY-WEIGHTED WLS (he is using
-unweighted OLS) and CLUSTER-ROBUST inference for the county-level spatial
-correlation his cross-country application does not have. Function by function:
-
-  _design_matrix          thr_est.R L146-157, growth.R L72 -- his fully-switching
-                          design, the only one implemented here. Written as ONE
-                          stacked design rather than his two row-subsets, and it
-                          accepts an X of zero width (the primary bivariate model).
-  _regime_difference      thr_est.R L185 -- the same x'(beta1-beta2), obtained by
-                          evaluating the stacked coefficient vector at gamma=+-inf
-                          rather than by subtracting his two per-regime vectors.
-  fit_regime_wls          thr_est.R L146-176 -- ONE stacked regime design by WLS,
-                          not two separate unweighted per-regime OLS fits.
-  fit_null_model          thr_est.R L102-106 -- his global no-threshold fit, WLS.
-  build_threshold_grid    thr_test.R L88, thr_het.R L110 -- three departures:
-                          (1) trim on the POLICY-WEIGHTED q distribution, not his
-                          unweighted observation count; (2) the trimmed grid is
-                          used for ESTIMATION too (his thr_est.R does not trim,
-                          but his Assumption 1.8 wants the restriction); (3) the
-                          grid is capped at GRID_MAX_POINTS weighted quantiles --
-                          an approximation he never makes, since he searches every
-                          unique q.
-  _prepare_incremental_concentration, _incremental_sse_sequence
-                          thr_est.R L122-139, thr_test.R L104-118 -- his single
-                          q-sorted pass, split so the y-independent pieces are
-                          computed once and reused by every bootstrap replicate.
-                          Written through FWL in terms of a switching subset U,
-                          which here is the whole null design -- so it is his
-                          one-term formula, spelled out.
-  _cumulative_low_regime_sums
-                          thr_het.R L176-191 (quick=2) -- his accumulation pass,
-                          generalised to a switching subset U and to genuine
-                          multi-observation clusters.
-  _sup_lm_cluster         thr_het.R L138 -- his per-observation HC0 sandwich meat
-                          generalised to CLUSTERS. The true cross term
-                          sum_g v_g(gamma)*u_g' replaces his VV(gamma), which is
-                          exact only when each unit lies entirely on one side of
-                          gamma (true per observation, false for a county that
-                          straddles it).
-  existence_test          thr_test.R L122-128 (supF, as published), thr_het.R
-                          L138-201 -- the supLM PRIMARY bootstrap is swapped from
-                          his per-observation Gaussian wild draw (kept as
-                          p_robust_iid) to a per-county Rademacher multiplier.
-                          Both are his quick=2 fixed-regressor scheme.
-  estimate_eta_hat_sq     thr_est.R L185-207 -- his nonpar=1 quadratic (nonpar=2
-                          kernel as fallback), applied in sqrt(w)-scaled space so
-                          it lands on the WLS SSE scale.
-  _plus_one_bootstrap_p   thr_test.R L196, thr_het.R L227 -- (1+count)/(1+n)
-                          instead of his mean(boot>=obs), which can return 0,
-                          and generalised with a `side` argument so the same
-                          estimator serves the two-sided LEVEL JUMP test and the
-                          one-sided SLOPE test.
-
-IMPLEMENTED AS PUBLISHED, no deviation: estimate_threshold (thr_est.R L141-143),
-lr_sequence_and_ci (thr_est.R L183, L209, L211-221).
-
-NO HANSEN ANALOGUE -- own additions: holm_correction,
-SLOPE_HYPOTHESIS / SLOPE_HYPOTHESIS_MIRROR (the directional Family 2 / 2E nulls),
-cluster_robust_vcov, slope_inference, compute_hbs, hbs_by_income_tercile,
-_centered_bootstrap_p,
-bootstrap_threshold_and_slope, classify_slope_shape, describe_slope_pattern,
-compute_weak_id_flags, assign_h3_verdict.
-
-Every statistical function carries a one-line "# PROVENANCE:" comment naming its
-Hansen source and pointing back to this table.
-
-WHAT main() RUNS, in order:
-  build_base_panel()   -- fiar_tract_{BASELINE_YEAR} tracts (national); supplies
-        the threshold variable q = FIAR_median and the regression weight
-        w = n_policies. Attrition logged; the both-years intersection is reported
-        as a diagnostic only (not a filter).
-  assemble_outcomes()  -- CER (extensive margin; a full-exit tract with zero
-        later-year policies gets CER=1 and is KEPT), CDI/DII (intensive margin,
-        conditional on survival) built straight from nfip_sfh_analysis.parquet on
-        07's raw censusTract keys (not 10_SQ2_indicators's area allocation, which would desync the
-        outcome denominators from the FIAR weight). flag_regeocoding_risk() marks
-        CER swings a county absorbs internally.
-  build_controls()     -- homeownership + poverty from acs_analysis_{BASELINE_
-        YEAR}; SFHA + pre-FIRM shares from assemble_outcomes()'s NFIP aggregate.
-        The PRIMARY model uses none of them: they are attached to the panel for
-        the diagnostics and for 10b's with-controls variants, and they filter
-        nothing here.
-  run_h3_analysis() -> estimate_outcome_h3() per outcome: the four named tests
-        above, Families 1/2/3 (Holm), shape + verdict, weak-id/bootstrap
-        diagnostics. Writes the per-outcome panel and bootstrap parquets.
-  build_h3_summary() writes threshold_h3_summary.csv; print_h3_summary() prints
-        the report; write_run_manifest() writes the manifest.
-
-WHERE THE BRIEF'S STEPS LANDED. The brief letters its own sections, and those
-letters are used NOWHERE ELSE in this file -- the code is organised by the four
-test names above and by what each section does. This table is the whole bridge
-between the two, so a "Step D" in the written work can still be found here:
-  brief Step D (Sections 4.4-4.5)  -> HANSEN CORE      (the estimator)
-  brief Step E (Section 3.3)       -> HBS(tau*)        (household translation)
-  brief Step F (Section 6)         -> nothing here -- every extension it lists
-                                      is deferred to 10b_SQ2_robustness.py
-Steps A-C of the brief coincide with the first three functions above and need no
-row. NOTE 07_acs_nfip_match.py letters ITS pipeline too, and references to that
-scheme always name the file (e.g. "07_acs_nfip_match.py Step D").
+OUTPUT: output/tables/sq2/threshold_h3_summary.csv
+            One thesis-ready row per outcome, laid out in stage order: existence
+            p (raw + Holm), tau_hat, the PROVISIONAL LR set with its method
+            string, the four regime coefficients, Delta-beta with its HC0 SE and
+            one-sided p (raw + Holm), the two fitted values at tau_hat and their
+            estimated difference, the verdict, and the identification diagnostics.
+        output/tables/sq2/threshold_h3_hbs.csv
+        data/processed/threshold_h3_panel_{CER,CDI,DII}.parquet
+        data/processed/threshold_h3_lr_profile_{CER,CDI,DII}.parquet
+        data/processed/threshold_h3_residual_diagnostics_{outcome}.parquet
+        data/processed/threshold_h3_regime_vif_{outcome}.csv
 
 DEFERRED to sibling scripts (NOT run here):
-  10b_SQ2_robustness.py -- every robustness re-run: Choi FIAR, the WITH-CONTROLS
-      variants (the conditioning question this file does not answer),
-      CER-imposed-tau, unweighted OLS, pre-FIRM and building-only variants, the
-      HBS translation, the income-tercile interaction, the external-percentile
-      comparison, and the H2 year-change test. The unreached copies of the last
-      three that this file still carried were DELETED on 2026-08-07 -- 10b is
-      the only implementation (docs/10_dead_code_report.md).
-  11_SQ3_statecomparison.py -- the FL/AZ/IL per-state re-run (SQ3).
+  10b_SQ2_robustness.py -- every robustness re-run (with-controls, Choi FIAR, trim
+      variants, imposed-CER-tau, building-only outcomes), the HBS translation, and
+      the H2 year-change test. Every H3 specification there is equal-tract OLS too;
+      H2 keeps its own policy weighting and is out of scope of this design.
+  11_SQ3_coastal_inland.py -- the coastal/inland group re-run, which imports this
+      file's machinery and has therefore inherited this estimator.
+
+STATUS. The architecture above is implemented and tested. Stage 2b is open by
+design. No canonical run has been produced under it: the artefacts on disk predate
+this design, and the frozen smoke guard detects that and skips rather than compare
+against values this estimator cannot produce. Decisions and their dates are in
+docs/decisions_sq2.md (D4, D5, D6).
 
 Limitation carried over from 07_acs_nfip_match.py: the redacted NFIP data carry no
 stable property identifier (mid-year renewals/cancellations create the same
-in/out-of-force counting biases described there). CER, CDI, and DII inherit
-this limitation since they are built from the same transactional structure.
+in/out-of-force counting biases described there). CER, CDI and DII inherit this
+limitation since they are built from the same transactional structure.
 """
 
 # =============================================================
@@ -310,8 +225,47 @@ BASELINE_YEAR: int = 2023
 OUTCOME_YEARS: Tuple[int, int] = (2023, 2024) # (earlier, later) for the change-based outcomes
 TRIM_FRACTION: float = 0.15                   # trim 15% from each tail (Hansen Assumption 1.8)
 MIN_REGIME_FRAC: float = 0.10                 # every candidate split must leave >= this weighted share/regime
-GRID_MAX_POINTS: int = 300                    # quantile grid cap if more unique FIAR values than this
-WEIGHTING: str = "policy"                     # "policy" = primary
+# THE POINT ESTIMATOR SEARCHES EVERY ADMISSIBLE OBSERVED VALUE -- Hansen's own
+# `qs <- unique(q)`, uncapped. None means "no cap".
+#
+# MEASURED, not assumed (2026-08-07, real samples, Python 3.14.6). The full
+# search costs 0.21-0.24 s per outcome against 0.005-0.007 s at the old 300-point
+# cap, on 16,528-18,357 admissible candidates. The cap was a genuine
+# approximation, not an equivalent: it moved tau_hat for ALL THREE outcomes and
+# always to a strictly worse SSE (relative penalty 6e-7 to 1.3e-5). At a fifth of
+# a second per outcome there is no reason to keep approximating.
+GRID_MAX_POINTS: Optional[int] = None
+
+# The EXISTENCE test's grid. THIS IS NOT A RUNTIME KNOB. The statistic is a
+# SUPREMUM over the candidate set, so reducing that set changes the statistic
+# itself -- both the observed sup-LM and every bootstrap draw's -- and a reduced
+# grid is therefore a computational APPROXIMATION TO THE TEST, not merely a
+# faster way of computing it. It can only lower the observed supremum, and it
+# lowers the null draws too, so the direction of the net effect on the p-value is
+# not signable a priori.
+#
+# The PRIMARY confirmatory CER/CDI/DII existence tests therefore run on the FULL
+# admissible grid (None = no cap), at a measured ~26 minutes for three outcomes
+# at 2,000 draws (261 ms per replicate on ~18k candidates against 4.3 ms at 300).
+# That is affordable for a result that is stated once in a thesis.
+#
+# NO REDUCED-GRID OPTION EXISTS. The vectorised sweep costs ~14 ms per replicate,
+# so 2,000 draws for all three outcomes is 84 seconds and the nine-variant
+# robustness battery is ~13 minutes. A dormant approximation with no live use case
+# is an invitation to reach for it under time pressure, so there is none to reach
+# for: any future reduction has to be added deliberately and justified then.
+EXISTENCE_GRID_MAX_POINTS: Optional[int] = None
+# --- H3 unit of analysis and inference assumptions (D4) ------------------
+# Written into every artefact so a reader never has to infer them from a column
+# name. ANALYSIS_UNIT is the estimand; REGRESSION_WEIGHTING states that
+# n_policies has no role in the objective (it still BUILDS the indicators and
+# enforces the sample floors); the last two state the assumptions the primary
+# inference is computed under.
+ANALYSIS_UNIT: str = "census tract"
+REGRESSION_WEIGHTING: str = "equal; one tract = one observation"
+DEPENDENCE_ASSUMPTION: str = "independent tracts for primary inference"
+HETEROSKEDASTICITY: str = "allowed"
+WEIGHTING: str = REGRESSION_WEIGHTING         # legacy column name, equal-tract since D4
 RANDOM_SEED: int = 42                         # reuse the pipeline-wide seed
 INCOME_TERCILES_NATIONAL: bool = True         # take the national income terciles used by the other files
 MODEL_SPECIFICATION: str = "fully_switching"  # Hansen's own spec, the only one implemented; recorded in every output
@@ -557,102 +511,157 @@ def _regime_difference(q: np.ndarray, X: np.ndarray, coef: np.ndarray) -> np.nda
     return Z1 @ coef - Z2 @ coef
 
 
-def fit_regime_wls(
-    y: np.ndarray, q: np.ndarray, X: np.ndarray, w: np.ndarray,
-    gamma: float,
+def fit_regime_ols(
+    y: np.ndarray, q: np.ndarray, X: np.ndarray, gamma: float,
 ) -> dict[str, Any]:
     """
-    Fit the two-regime model at threshold *gamma* by weighted least squares
-    (closed-form normal equations -- not lstsq/SVD -- for speed: this is
-    called inside the grid search and the existence-test bootstrap, so it
-    runs O(grid_size x n_boot) times).
+    Fit the two-regime model at threshold *gamma* by ORDINARY least squares --
+    one census tract, one observation, equal weight (closed-form normal
+    equations, not lstsq/SVD, for speed: this is called inside the grid search
+    and the existence-test bootstrap, so it runs O(grid_size x n_boot) times).
 
     Regime 1 (q <= gamma): y = alpha1 + beta1*q + X'g1 + e
     Regime 2 (q >  gamma): y = alpha2 + beta2*q + X'g2 + e
     Fully switching throughout, so the two regimes share no coefficient; with
     the primary model's empty X the g terms are simply absent.
 
+    EQUAL WEIGHTS ARE THE ESTIMAND, not a simplification (D4). The unit of
+    analysis is the tract: FIAR, CER, CDI and DII are each built FROM that
+    tract's own policies and then enter here once. A policy-count weight would
+    ask a different question -- how the average POLICY's neighbourhood behaves --
+    and n_policies has no role in this regression. It is still used to BUILD
+    CER, to enforce the minimum-policy sample rules and for descriptive
+    reporting; it simply never reaches the objective. This function is now
+    Hansen's own algebra (thr_est.R L102-106, L146-176), which is unweighted.
+
     Returns
     -------
     dict with keys: coef (np.ndarray), names (list[str]), Z (design matrix),
-    fitted, resid, sse (weighted SSE = sum w_i*resid_i^2), d (regime-1 mask).
+    fitted, resid, sse (= sum resid_i^2), d (regime-1 mask).
 
     """
-    # PROVENANCE: Hansen thr_est.R L146-176 — generalised; see the header's deviation table.
+    # PROVENANCE: Hansen thr_est.R L146-176 — implemented as published (unweighted OLS).
     Z, names = _design_matrix(q, X, gamma)
-    sw = np.sqrt(w)
-    Zw = Z * sw[:, None]
-    yw = y * sw
-    ZtWZ = Zw.T @ Zw
-    ZtWy = Zw.T @ yw
-    coef = np.linalg.solve(ZtWZ, ZtWy)
+    coef = np.linalg.solve(Z.T @ Z, Z.T @ y)
     fitted = Z @ coef
     resid = y - fitted
-    sse = float(np.sum(w * resid ** 2))
+    sse = float(resid @ resid)
     d = (q <= gamma).astype(float)
     return {"coef": coef, "names": names, "Z": Z, "fitted": fitted,
             "resid": resid, "sse": sse, "d": d}
 
 
-def fit_null_model(y: np.ndarray, q: np.ndarray, X: np.ndarray, w: np.ndarray) -> dict[str, Any]:
-    """Fit the no-threshold null model y = alpha + beta*q + X'g + e by WLS.
+def fit_null_model(y: np.ndarray, q: np.ndarray, X: np.ndarray) -> dict[str, Any]:
+    """Fit the no-threshold null model y = alpha + beta*q + X'g + e by OLS.
 
     """
-    # PROVENANCE: Hansen thr_est.R L102-106 — generalised; see the header's deviation table.
+    # PROVENANCE: Hansen thr_est.R L102-106 — implemented as published (unweighted OLS).
     Z = _null_design(q, X)
-    sw = np.sqrt(w)
-    Zw = Z * sw[:, None]
-    yw = y * sw
-    coef = np.linalg.solve(Zw.T @ Zw, Zw.T @ yw)
+    coef = np.linalg.solve(Z.T @ Z, Z.T @ y)
     fitted = Z @ coef
     resid = y - fitted
-    sse = float(np.sum(w * resid ** 2))
-    return {"coef": coef, "Z": Z, "fitted": fitted, "resid": resid, "sse": sse}
+    return {"coef": coef, "Z": Z, "fitted": fitted, "resid": resid,
+            "sse": float(resid @ resid)}
+
+
+def low_regime_counts(q: np.ndarray, candidates: np.ndarray) -> np.ndarray:
+    """#{i : q_i <= gamma} for each gamma in *candidates* -- Hansen's `cqq`.
+
+    He builds it as cumsum over the tie multiplicities of the sorted unique
+    values (thr_test.R L86-87, thr_het.R L108-109); a right-side searchsorted on
+    the sorted q is the same number in one vectorised call. It counts under the
+    EXACT split rule the estimator uses, `q <= gamma`, which is what makes the
+    trim, the regime floor and the regime sizes all refer to the same partition.
+    """
+    return np.searchsorted(np.sort(q), candidates, side="right")
 
 
 def build_threshold_grid(
-    q: np.ndarray, w: np.ndarray,
-    trim_fraction: float, max_points: int, min_regime_frac: float,
+    q: np.ndarray,
+    trim_fraction: float, max_points: Optional[int], min_regime_frac: float,
 ) -> np.ndarray:
     """
-    Grid construction: candidate gamma values are the unique q values
-    in the policy-weighted central [trim_fraction, 1-trim_fraction] interval
-    (Hansen Assumption 1.8 needs gamma restricted to a proper subset of the
-    support); if more than *max_points* unique values fall in that interval,
-    fall back to an evenly-spaced policy-weighted quantile grid of that size.
-    Candidates violating MIN_REGIME_FRAC in either regime are dropped.
+    Candidate thresholds, built the way Hansen builds them.
+
+    THE RULE, AND WHERE IT COMES FROM. thr_test.R (L83-91) and thr_het.R
+    (L105-113) are byte-identical on this point:
+
+        qs  <- unique(q)                              # observed values only
+        for (r in 1:qn) qq[r] <- colSums(q==qs[r])    # tie multiplicities
+        cqq <- cumsum(qq)                             # COUNT of obs with q <= qs[r]
+        sq  <- (cqq >= floor(n*trim_per)) * (cqq <= floor(n*(1-trim_per)))
+        qs  <- qs[sq>0]
+
+    and thr_est.R (L113, L136) searches the same `unique(q)` under a
+    parameter-count guard instead of a percentage trim. Three properties follow,
+    and this function reproduces all three:
+
+      1. EVERY CANDIDATE IS AN OBSERVED VALUE. SSE(gamma) is a STEP function --
+         it changes only when the partition changes, and the partition changes
+         only at observed values. An interpolated gamma between two observed
+         values induces exactly the same split as the lower of the two, so it
+         adds a duplicate column to the search while reporting a threshold no
+         tract sits at. This is why the grid must not be built from quantile
+         VALUES: an interpolating quantile rule (numpy's default, or the Hazen
+         rule the project uses elsewhere for reporting) returns numbers that are
+         generally not observed.
+      2. ADMISSIBILITY IS A COUNT, under the exact `q <= gamma` split rule --
+         his cqq, computed here by low_regime_counts(). The bounds are his:
+         floor(n*trim_fraction) and floor(n*(1-trim_fraction)), inclusive.
+      3. TIES CANNOT BE SPLIT. All observations sharing a value share one
+         candidate and land on the same side of it, in his code and here,
+         because the candidate set is the unique values and the rule is `<=`.
+
+    WHAT THIS PROJECT ADDS, and why each is not Hansen:
+
+      * min_regime_frac -- a second floor requiring at least this share of the
+        TRACTS on each side. Hansen has no such rule (thr_est.R guards on
+        k+1 < ci < n-k-1, a parameter-count guard). At the approved
+        TRIM_FRACTION = 0.15 it is implied by the trim and never binds; it is
+        kept because 10b runs trim variants down to 0.10, where the two bounds
+        nearly coincide, and a floor that is documented and inert is preferable
+        to one that silently is not there.
+      * max_points -- a COMPUTATIONAL CAP, and `None` means there is none.
+        Hansen never caps: he searches every unique value, and so does the POINT
+        ESTIMATOR here (GRID_MAX_POINTS is None). The cap survives only for the
+        EXISTENCE BOOTSTRAP (EXISTENCE_GRID_MAX_POINTS), which re-sweeps the
+        objective once per replicate and would otherwise cost 26 minutes per
+        three outcomes instead of 25 seconds. When it does bind, a deterministic
+        evenly-spaced subset is taken BY RANK from the admissible OBSERVED values
+        -- never by generating interpolated quantile values -- so the retained
+        set is a subset of Hansen's and every element of it is still an observed
+        FIAR. That is an approximation of his SEARCH, never of his RULE.
 
     Returns
     -------
     np.ndarray
-        Sorted, unique candidate gamma values.
+        Sorted candidate gamma values, each an observed element of *q*.
     """
-    # PROVENANCE: Hansen thr_test.R L88, thr_het.R L110 — generalised; see the header's deviation table.
-    # QUANTILE ENGINE (changed 2026-07-29, preregistration entry 3): both calls
-    # below take their quantiles from core_stats.weighted_quantiles, the project's
-    # canonical implementation, which sorts with a stable mergesort. Stability
-    # matters here: under an unstable sort the tie order among tracts sharing a
-    # value of q is undetermined, and np.cumsum(w) -- hence the trim bounds and
-    # the candidate grid -- follows it, making the grid a property of the numpy
-    # version rather than of the data. Levels are IN PERCENT, midpoint interp.
-    lo, hi = core_stats.weighted_quantiles(q, w, [100 * trim_fraction, 100 * (1 - trim_fraction)])
-    in_range = (q >= lo) & (q <= hi)
-    candidates = np.unique(q[in_range])
-    if len(candidates) > max_points:
-        levels = np.linspace(100 * trim_fraction, 100 * (1 - trim_fraction), max_points)
-        candidates = np.unique(np.array(core_stats.weighted_quantiles(q, w, list(levels))))
+    # PROVENANCE: Hansen thr_test.R L83-91 / thr_het.R L105-113 — implemented as
+    # published (observed unique values; count-based trim under `q <= gamma`);
+    # min_regime_frac and max_points are this project's additions, see above.
+    n = len(q)
+    qs = np.unique(q)                       # his `unique(q)`, already sorted
+    cqq = low_regime_counts(q, qs)          # his `cqq`
 
-    total_w = w.sum()
-    keep = []
-    for g in candidates:
-        share_low = w[q <= g].sum() / total_w
-        if min_regime_frac <= share_low <= 1.0 - min_regime_frac:
-            keep.append(g)
-    return np.array(sorted(keep))
+    # His trim, with his flooring and his inclusive bounds.
+    admissible = (cqq >= math.floor(n * trim_fraction)) & (cqq <= math.floor(n * (1.0 - trim_fraction)))
+    # This project's additional regime floor, expressed in the same counts so
+    # both rules describe the same partition.
+    admissible &= (cqq >= min_regime_frac * n) & ((n - cqq) >= min_regime_frac * n)
+    candidates = qs[admissible]
+
+    # Computational cap: an evenly spaced subset BY RANK of the admissible
+    # observed values. np.unique guards the degenerate case where rounding maps
+    # two ranks onto one index. max_points=None -> full Hansen search.
+    if max_points is not None and len(candidates) > max_points:
+        idx = np.unique(np.round(np.linspace(0, len(candidates) - 1, max_points)).astype(int))
+        candidates = candidates[idx]
+    return candidates
 
 
 def _prepare_incremental_concentration(
-    q: np.ndarray, X: np.ndarray, w: np.ndarray, grid: np.ndarray,
+    q: np.ndarray, X: np.ndarray, grid: np.ndarray,
 ) -> dict[str, Any]:
     """
     Precompute everything _incremental_sse_sequence() needs that does NOT
@@ -672,13 +681,10 @@ def _prepare_incremental_concentration(
     Z_common = _null_design(q, X)
     U = Z_common
     order = np.argsort(q)
-    Z_sorted, U_sorted, w_sorted = Z_common[order], U[order], w[order]
-    sw_sorted = np.sqrt(w_sorted)
-    Zw_sorted = Z_sorted * sw_sorted[:, None]
-    mi = np.linalg.inv(Zw_sorted.T @ Zw_sorted)
+    Z_sorted, U_sorted = Z_common[order], U[order]
+    mi = np.linalg.inv(Z_sorted.T @ Z_sorted)
     return {
-        "Z_sorted": Z_sorted, "U_sorted": U_sorted, "w_sorted": w_sorted,
-        "sw_sorted": sw_sorted, "Zw_sorted": Zw_sorted, "mi": mi, "order": order,
+        "Z_sorted": Z_sorted, "U_sorted": U_sorted, "mi": mi, "order": order,
         "cutoff_idx": np.searchsorted(q[order], grid, side="right"),
     }
 
@@ -695,21 +701,21 @@ def _incremental_sse_sequence(prep: dict[str, Any], y: np.ndarray) -> Tuple[np.n
     switching-coefficient subset of Z_common=[1,q,X], here all of it) has
         SSE(gamma) = SSE_null - sume_U(gamma)' @ mmi(gamma)^-1 @ sume_U(gamma)
         mmi(gamma) = mm_U(gamma) - mm_ZU(gamma)' @ mi @ mm_ZU(gamma)
-    where mi = (Z_common'WZ_common)^-1 (global) and, cumulatively over the
+    where mi = (Z_common'Z_common)^-1 (global) and, cumulatively over the
     LOW regime (q_i<=gamma):
-        sume_U(gamma) = sum w_i*U_i*e_null_i
-        mm_U(gamma)   = sum w_i*U_i*U_i'
-        mm_ZU(gamma)  = sum w_i*Z_common_i*U_i'
+        sume_U(gamma) = sum U_i*e_null_i
+        mm_U(gamma)   = sum U_i*U_i'
+        mm_ZU(gamma)  = sum Z_common_i*U_i'
     Swept ONCE through q-sorted data (each row's contribution added exactly
     once, as gamma increases through the grid) -- O(n + grid), not
-    O(grid x n) like looping fit_regime_wls() over the grid. Verified to
+    O(grid x n) like looping fit_regime_ols() over the grid. Verified to
     match that brute-force loop exactly (see test_threshold.py).
 
     Parameters
     ----------
     prep : dict
-        Output of _prepare_incremental_concentration() for this q, X, w,
-        grid (y-independent, reusable across replicates).
+        Output of _prepare_incremental_concentration() for this q, X, grid
+        (y-independent, reusable across replicates).
     y : np.ndarray
         Outcome vector, in the SAME row order prep was built from (i.e. not
         pre-sorted by the caller -- this function sorts it internally using
@@ -724,17 +730,16 @@ def _incremental_sse_sequence(prep: dict[str, Any], y: np.ndarray) -> Tuple[np.n
         would otherwise have to refit the null model separately).
     """
     # PROVENANCE: Hansen thr_est.R L122-139, thr_test.R L104-118 — generalised; see the header's deviation table.
-    Z_sorted, U_sorted, w_sorted = prep["Z_sorted"], prep["U_sorted"], prep["w_sorted"]
-    sw_sorted, Zw_sorted, mi = prep["sw_sorted"], prep["Zw_sorted"], prep["mi"]
+    Z_sorted, U_sorted, mi = prep["Z_sorted"], prep["U_sorted"], prep["mi"]
     cutoff_idx, order = prep["cutoff_idx"], prep["order"]
 
     y_sorted = y[order]
-    null_coef = mi @ (Zw_sorted.T @ (y_sorted * sw_sorted))
+    null_coef = mi @ (Z_sorted.T @ y_sorted)
     e_sorted = y_sorted - Z_sorted @ null_coef
-    sse_null = float(np.sum(w_sorted * e_sorted ** 2))
+    sse_null = float(e_sorted @ e_sorted)
 
-    we = w_sorted * e_sorted
-    wU = U_sorted * w_sorted[:, None]
+    we = e_sorted            # equal weights: the "weighted" score IS the residual
+    wU = U_sorted
     k_U = U_sorted.shape[1]
     acc_sume = np.zeros(k_U)
     acc_mmU = np.zeros((k_U, k_U))
@@ -758,32 +763,72 @@ def _incremental_sse_sequence(prep: dict[str, Any], y: np.ndarray) -> Tuple[np.n
 
 # --- LOCATION (point estimate) -------------------------------
 def estimate_threshold(
-    y: np.ndarray, q: np.ndarray, X: np.ndarray, w: np.ndarray,
-    grid: np.ndarray,
+    y: np.ndarray, q: np.ndarray, X: np.ndarray, grid: np.ndarray,
 ) -> Tuple[float, np.ndarray, dict[str, Any]]:
     """
-    tau_hat = argmin SSE(gamma) over *grid* (Hansen 2000, Section 2 --
-    concentration), via the fast incremental formula
-    (_incremental_sse_sequence()) -- then ONE final fit_regime_wls() call at
-    tau_hat for the actual coefficients/residuals (the grid sweep itself
-    never needs them). Returns (tau_hat, sse_sequence, fit_at_tau_hat).
+    tau_hat = argmin SSE(gamma) over *grid*, with SSE(gamma) = sum_i e_i(gamma)^2
+    over the TRACTS (Hansen 2000, Section 2 -- concentration), via the fast
+    incremental formula (_incremental_sse_sequence()) -- then ONE final
+    fit_regime_ols() call at tau_hat for the actual coefficients/residuals (the
+    grid sweep itself never needs them). No bootstrap is involved: the point
+    estimate is a deterministic minimisation.
+    Returns (tau_hat, sse_sequence, fit_at_tau_hat).
     """
     # PROVENANCE: Hansen thr_est.R L141-143 — implemented as published (argmin SSE over the grid).
-    prep = _prepare_incremental_concentration(q, X, w, grid)
+    prep = _prepare_incremental_concentration(q, X, grid)
     sse_seq, _ = _incremental_sse_sequence(prep, y)
     i_star = int(np.argmin(sse_seq))
     tau_hat = float(grid[i_star])
-    fit_at_tau = fit_regime_wls(y, q, X, w, tau_hat)
+    fit_at_tau = fit_regime_ols(y, q, X, tau_hat)
     return tau_hat, sse_seq, fit_at_tau
 
 
-# --- shared inference machinery (serves SLOPE and the Wald diagnostic) ---
-def cluster_robust_vcov(Z: np.ndarray, resid: np.ndarray, w: np.ndarray, cluster_ids: np.ndarray) -> Tuple[np.ndarray, int]:
+# --- STAGE 3: regime estimation, heteroskedasticity-consistent covariance ---
+def hc0_vcov(Z: np.ndarray, resid: np.ndarray) -> np.ndarray:
     """
-    CR1 cluster-robust sandwich covariance for a WLS fit:
-        V = c * (Z'WZ)^-1 [sum_g s_g s_g'] (Z'WZ)^-1
-    with s_g = sum over obs in cluster g of w_i * Z_i * resid_i, and the
-    standard small-sample correction c = (G/(G-1)) * ((n-1)/(n-k)).
+    White heteroskedasticity-consistent (HC0) covariance for an OLS fit:
+
+        V = (Z'Z)^-1 Z' diag(e_i^2) Z (Z'Z)^-1
+
+    THIS IS HANSEN'S OWN FORMULA. thr_est.R computes, with h==1 (his
+    heteroskedastic branch):
+
+        mi <- solve(t(x)%*%x)
+        xe <- x*(e%*%matrix(c(1),1,k))
+        se <- sqrt(diag(mi%*%t(xe)%*%xe%*%mi))
+
+    and `t(xe)%*%xe` is exactly Z' diag(e^2) Z. No small-sample correction is
+    applied, because he applies none.
+
+    WHY THIS AND NOT THE CLUSTER SANDWICH. The primary H3 inference treats
+    census tracts as independent cross-sectional observations while allowing
+    heteroskedasticity (DEPENDENCE_ASSUMPTION / HETEROSKEDASTICITY). Residual
+    spatial dependence is reported as a DIAGNOSTIC and never switches the
+    estimator: there is no data-dependent method selection anywhere in this file.
+
+    Computed with a solve rather than an explicit inverse of the meat, and the
+    result is symmetrised, so a caller reading V[i,j] and V[j,i] cannot see two
+    different numbers from floating-point asymmetry.
+    """
+    # PROVENANCE: Hansen thr_est.R L107-110 (h==1 White sandwich) — implemented as published.
+    ZtZ = Z.T @ Z
+    Ze = Z * resid[:, None]
+    meat = Ze.T @ Ze
+    bread_meat = np.linalg.solve(ZtZ, meat)
+    V = np.linalg.solve(ZtZ, bread_meat.T).T
+    return 0.5 * (V + V.T)
+
+
+# --- shared inference machinery (retained for 10b until it is migrated) ---
+def cluster_robust_vcov(Z: np.ndarray, resid: np.ndarray, cluster_ids: np.ndarray) -> Tuple[np.ndarray, int]:
+    """
+    CR1 cluster-robust sandwich covariance for an OLS fit:
+        V = c * (Z'Z)^-1 [sum_g s_g s_g'] (Z'Z)^-1
+    with s_g = sum over obs in cluster g of Z_i * resid_i, and the standard
+    small-sample correction c = (G/(G-1)) * ((n-1)/(n-k)).
+
+    UNWEIGHTED since D4: one tract, one observation. The clustering itself is a
+    separate question from the weighting and is removed in its own later step.
 
     Returns
     -------
@@ -792,13 +837,11 @@ def cluster_robust_vcov(Z: np.ndarray, resid: np.ndarray, w: np.ndarray, cluster
 
     """
     # PROVENANCE: no Hansen analogue — own addition (see the header).
-    sw = np.sqrt(w)
-    Zw = Z * sw[:, None]
-    bread = np.linalg.inv(Zw.T @ Zw)
-    score = Z * (w * resid)[:, None]
+    bread = np.linalg.inv(Z.T @ Z)
+    score = Z * resid[:, None]
     k = Z.shape[1]
     n = Z.shape[0]
-    # Cluster score sums s_g = sum_{i in g} w_i Z_i resid_i, accumulated in ONE
+    # Cluster score sums s_g = sum_{i in g} Z_i resid_i, accumulated in ONE
     # pass via integer cluster codes (np.add.at), then meat = sum_g s_g s_g' =
     # S'S. Equivalent to the per-cluster boolean-scan loop but O(n k) not
     # O(G n k) -- matters for NATIONAL (~36.5k tracts x thousands of counties).
@@ -812,285 +855,215 @@ def cluster_robust_vcov(Z: np.ndarray, resid: np.ndarray, w: np.ndarray, cluster
     return vcov, G
 
 
-# --- SLOPE, Family 2 (CONDITIONAL variant only) --------------
-# As-if-tau-known. The PRIMARY one-sided slope test re-searches tau in every
-# bootstrap draw and is bootstrap_threshold_and_slope, under H3 ANALYTICAL CORE.
-def slope_inference(fit: dict[str, Any], vcov: np.ndarray, tau_hat: float) -> dict[str, Any]:
+# --- STAGES 3, 4A and 4B: the two fitted regime lines, the confirmatory ------
+#     slope test, and the DESCRIPTIVE fitted-value discontinuity.
+def regime_relationship(fit: dict[str, Any], vcov: np.ndarray, tau_hat: float) -> dict[str, Any]:
     """
-    Section 4.5 of the brief: the one-sided regime-difference test (H0: beta2 <=
-    beta1, i.e. the SAME null as the primary Family-2 test but as-if-tau-known),
-    a two-sided companion kept as a documented reference, and the implied level
-    discontinuity at tau_hat with its delta-method SE, using cluster-robust
-    covariance. Treating tau_hat as known is justified by Hansen's Lemma A.12
-    (slopes are asymptotically normal "as if gamma were known") -- this slightly
-    under-represents threshold uncertainty; the LR confidence interval
-    (lr_sequence_and_ci) is the honest accounting of where tau* actually sits.
-    Neither p here reaches a verdict: the bootstrap that re-searches tau does.
+    Everything Stages 3, 4A and 4B report about the fitted function at tau_hat.
 
+    STAGE 3 -- the two fitted regime equations, which ARE the structural
+    description of what happens around the threshold:
+        f_below(q) = alpha_below + beta_below * q      for q <= tau_hat
+        f_above(q) = alpha_above + beta_above * q      for q >  tau_hat
+
+    STAGE 4A -- the CONFIRMATORY H3 test, and the only directional test in this
+    file:
+        Delta-beta = beta_above - beta_below
+        H0: Delta-beta <= 0   vs   H1: Delta-beta > 0
+    Var(Delta-beta) is read off the HC0 covariance as
+    V[b2,b2] + V[b1,b1] - 2 V[b1,b2], and the p-value is the upper-tail normal
+    probability. Treating tau_hat as known is justified by Hansen's Lemma A.12
+    (the slopes are asymptotically normal "as if gamma were known"); the
+    threshold's own uncertainty is reported separately, by the LR confidence set
+    of Stage 2, rather than folded into this standard error.
+
+    STAGE 4B -- the fitted-value discontinuity, DESCRIPTIVE ONLY:
+        fitted_below_at_tau = f_below(tau_hat)
+        fitted_above_at_tau = f_above(tau_hat)
+        J(tau_hat)          = fitted_above_at_tau - fitted_below_at_tau
+                            = (alpha_above - alpha_below) + Delta-beta * tau_hat
+    NO STANDARD ERROR, NO P-VALUE, NO INTERVAL, NO SIGNIFICANCE LABEL AND NO
+    HOLM FAMILY are attached to it, by explicit decision: inference for this
+    quantity has not been approved, and an unapproved delta-method test would
+    read as evidence. A non-zero value is an ESTIMATED fitted-value
+    discontinuity and must be described as nothing more.
+
+    The bare intercept difference alpha_above - alpha_below is NOT the
+    fitted-value discontinuity and is not reported as one. Each intercept is the
+    fitted value of its own regime line at q = 0; their difference therefore
+    equals J(tau_hat) only in the special case tau_hat = 0. The discontinuity is
+    defined at the threshold, so it is evaluated at tau_hat.
     """
     # PROVENANCE: no Hansen analogue — own addition (see the header).
-    names = fit["names"]
-    coef = fit["coef"]
-    i_b1, i_b2 = names.index("beta1"), names.index("beta2")
-    beta1, beta2 = float(coef[i_b1]), float(coef[i_b2])
-    diff = beta2 - beta1
-    var_diff = vcov[i_b2, i_b2] + vcov[i_b1, i_b1] - 2 * vcov[i_b1, i_b2]
-    se_diff = float(np.sqrt(max(var_diff, 0.0)))
-    z = diff / se_diff if se_diff > 0 else np.nan
-    p_one_sided = float(stats.norm.sf(z)) if np.isfinite(z) else np.nan
-    p_two_sided = 2.0 * float(stats.norm.sf(abs(z))) if np.isfinite(z) else np.nan
-
-    # Both intercepts are always free (fully switching), so the level jump is
-    # (alpha2-alpha1) + Delta-beta*tau and its SE comes from the contrast c.
-    k = len(coef)
-    c = np.zeros(k)
+    names, coef = fit["names"], fit["coef"]
     i_a1, i_a2 = names.index("alpha1"), names.index("alpha2")
-    alpha1, alpha2 = float(coef[i_a1]), float(coef[i_a2])
-    discontinuity = (alpha2 - alpha1) + diff * tau_hat
-    c[i_a1], c[i_a2], c[i_b1], c[i_b2] = -1.0, 1.0, -tau_hat, tau_hat
-    se_discontinuity = float(np.sqrt(max(c @ vcov @ c, 0.0)))
+    i_b1, i_b2 = names.index("beta1"), names.index("beta2")
+    alpha_below, alpha_above = float(coef[i_a1]), float(coef[i_a2])
+    beta_below, beta_above = float(coef[i_b1]), float(coef[i_b2])
+
+    delta_beta = beta_above - beta_below
+    var_diff = vcov[i_b2, i_b2] + vcov[i_b1, i_b1] - 2 * vcov[i_b1, i_b2]
+    se_delta_beta = float(np.sqrt(max(var_diff, 0.0)))
+    z = delta_beta / se_delta_beta if se_delta_beta > 0 else np.nan
+    p_one_sided = float(stats.norm.sf(z)) if np.isfinite(z) else np.nan
+
+    fitted_below_at_tau = alpha_below + beta_below * tau_hat
+    fitted_above_at_tau = alpha_above + beta_above * tau_hat
+    discontinuity = fitted_above_at_tau - fitted_below_at_tau
 
     return {
-        "alpha1": alpha1, "alpha2": alpha2,
-        "beta1": beta1, "beta2": beta2, "beta_diff": diff, "beta_diff_se": se_diff,
-        "p_one_sided": p_one_sided, "p_two_sided": p_two_sided,
-        "discontinuity": discontinuity, "discontinuity_se": se_discontinuity,
+        # Stage 3
+        "alpha_below": alpha_below, "alpha_above": alpha_above,
+        "beta_below": beta_below, "beta_above": beta_above,
+        # Stage 4A (confirmatory)
+        "delta_beta": delta_beta, "delta_beta_se": se_delta_beta,
+        "delta_beta_z": float(z) if np.isfinite(z) else float("nan"),
+        "slope_p_one_sided": p_one_sided,
+        # Stage 4B (descriptive only -- no SE, no p, deliberately)
+        "fitted_below_at_tau": fitted_below_at_tau,
+        "fitted_above_at_tau": fitted_above_at_tau,
+        "estimated_level_discontinuity": discontinuity,
     }
 
 
-# --- EXISTENCE, Family 1 -------------------------------------
-def _cumulative_low_regime_sums(
-    Z_sorted: np.ndarray, U_sorted: np.ndarray, w_sorted: np.ndarray, e_sorted: np.ndarray,
-    cluster_codes_sorted: np.ndarray, n_clusters: int, cutoff_idx: np.ndarray,
-) -> Tuple[List[np.ndarray], List[np.ndarray], np.ndarray]:
-    """
-    Single sorted-by-q pass accumulating the running sums _sup_lm_cluster()
-    needs at every grid cutoff -- the incremental-update pattern Hansen's
-    own code uses for mm()/mmi() (thr_test.R/thr_het.R), generalised here
-    to (1) a switching-regressor subset U of the full null design
-    Z=[1,q,X] -- not just his own implicit fully_switching case, where
-    U=Z -- and (2) genuine multi-observation CLUSTERS (his per-observation
-    "unit" is always entirely on one side of gamma; a cluster generally is
-    not, see _sup_lm_cluster()'s docstring for why that distinction matters).
-
-    Returns
-    -------
-    tuple[list[np.ndarray], list[np.ndarray], np.ndarray]
-        (MMZU_seq, V_seq, U_full):
-          MMZU_seq[i] = sum_{q<=gamma_i} w*Z*U'                              (k_Z,k_U)
-          V_seq[i]    = sum_{q<=gamma_i} w*U*e, BY CLUSTER                   (n_clusters,k_U)
-          U_full      = sum_{ALL obs} w*Z*e, BY CLUSTER (gamma-independent)  (n_clusters,k_Z)
-
-    """
-    # PROVENANCE: Hansen thr_het.R L176-191 (quick=2) — generalised; see the header's deviation table.
-    k_Z, k_U = Z_sorted.shape[1], U_sorted.shape[1]
-    we = w_sorted * e_sorted
-    wU = U_sorted * w_sorted[:, None]
-
-    acc_cluster_U = np.zeros((n_clusters, k_U))
-    acc_mmZU = np.zeros((k_Z, k_U))
-    MMZU_seq: List[np.ndarray] = []
-    V_seq: List[np.ndarray] = []
-    pos = 0
-    for cutoff in cutoff_idx:
-        if cutoff > pos:
-            chunk = slice(pos, cutoff)
-            np.add.at(acc_cluster_U, cluster_codes_sorted[chunk], (U_sorted[chunk] * we[chunk, None]))
-            acc_mmZU = acc_mmZU + Z_sorted[chunk].T @ wU[chunk]
-            pos = cutoff
-        MMZU_seq.append(acc_mmZU.copy())
-        V_seq.append(acc_cluster_U.copy())
-
-    # Full-sample (gamma-independent) cluster sums of w*Z*e -- computed
-    # directly over all rows at once, not incrementally (nothing here
-    # depends on gamma, unlike MMZU_seq/V_seq above).
-    U_full = np.zeros((n_clusters, k_Z))
-    np.add.at(U_full, cluster_codes_sorted, Z_sorted * we[:, None])
-    return MMZU_seq, V_seq, U_full
+# --- STAGE 1: threshold existence ----------------------------
+# Hansen's heteroskedasticity-robust sup-LM test (thr_het.R), quick=2, at the
+# TRACT level. ONE procedure and ONE p-value: the three parallel branches this
+# file used to carry (homoskedastic sup-F, cluster sup-LM, iid sup-LM) are gone.
+#
+# HIS STATISTIC. With x the null design [1, q, X], e the null-model residuals,
+# xe = x*e, mi = (x'x)^-1 and vi = xe'xe, at each candidate gamma he accumulates
+# over the LOW regime (q <= gamma):
+#     mm(gamma)   = sum x_i x_i'          vv(gamma)  = sum xe_i xe_i'
+#     sume(gamma) = sum x_i e_i
+# and forms (thr_het.R L186-190, L216-220)
+#     mmi(gamma) = vv - mm mi vv - vv mi mm + mm mi vi mi mm
+#     sn(gamma)  = sume' mmi^-1 sume        [0 if mmi is rank-deficient]
+#     supLM      = max_gamma sn(gamma)
+#
+# WHY THE CLUSTER GENERALISATION IS GONE, AND WHY THAT IS NOW EXACT RATHER THAN
+# A SIMPLIFICATION. His mmi substitutes vv(gamma) for the cross term
+# sum_g v_g(gamma) u_g'. That substitution is EXACT when each unit lies entirely
+# on one side of gamma. The unit is now the tract, and a tract is a single
+# observation with a single value of q, so it always does. The previous code
+# carried a cluster extension precisely because a COUNTY can straddle gamma;
+# with county structure out of the primary inference (D4) the extension has
+# nothing left to correct and Hansen's own formula applies without modification.
+#
+# HIS BOOTSTRAP (quick=2, L195-223). Per replicate: y* = rnorm(n)*e, REFIT the
+# null model on x, take the new residuals, and recompute BOTH vi and vv from
+# them -- that recomputation is what quick=2 means, and it is why he calls it
+# "a better bootstrap procedure ... more time consuming" than quick=1, which
+# freezes mmi at its observed value. The multiplier is Gaussian and per
+# OBSERVATION, i.e. per tract.
+#
+# TWO DOCUMENTED PROJECT CHOICES, layered on top and not part of his code:
+#   1. the PLUS-ONE Monte-Carlo p-value (1 + #{sup* >= sup}) / (1 + B) in place
+#      of his mean(fboot >= ftest), which can return exactly 0 -- not a valid
+#      probability, and it overstates significance at any finite B;
+#   2. the fixed CER/CDI/DII HOLM family, applied by the caller.
+#
+# VECTORISATION, and why it changes no number. His inner loop walks the
+# candidates accumulating mm and vv row block by row block. The same quantities
+# are cumulative sums over the q-sorted rows, so they are computed here with
+# np.cumsum and indexed at his cqq cutoffs, and the per-candidate k-by-k algebra
+# is batched with einsum. Identical arithmetic in a different order; asserted
+# against a literal transcription of his loop in tests/test_sq2_existence.py.
 
 
-def _sup_lm_cluster(
-    Z_sorted: np.ndarray, U_sorted: np.ndarray, w_sorted: np.ndarray, e_sorted: np.ndarray,
-    cluster_codes_sorted: np.ndarray, n_clusters: int, mi: np.ndarray, cutoff_idx: np.ndarray,
-) -> np.ndarray:
-    """
-    Cluster-robust generalisation of thr_het.R's heteroskedasticity-robust
-    sup-LM (score) statistic, along two axes his per-observation code does not
-    need to handle.
+def _existence_prepare(q: np.ndarray, X: np.ndarray, grid: np.ndarray) -> dict[str, Any]:
+    """The y-independent half of the sup-LM sweep: the q-sorted null design, its
+    Gram inverse, the cumulative x'x at each candidate, and Hansen's cqq cutoffs.
 
-    (1) Design: the score uses U, the switching-coefficient block. Under fully
-    switching that is the whole null design Z=[1,q,X], so the statistic asks
-    "does anything switch at gamma" over every coefficient in the model --
-    which is the joint null the existence test is meant to have.
+    Recomputed never -- it is the same for every bootstrap replicate, which is
+    the whole reason the replicate loop is affordable."""
+    # PROVENANCE: Hansen thr_het.R L100-113, L176-185 — implemented as published.
+    Z = _null_design(q, X)
+    order = np.argsort(q, kind="mergesort")
+    Zs = Z[order]
+    mi = np.linalg.inv(Zs.T @ Zs)
+    cqq = low_regime_counts(q, grid)                       # his cqq, 1-based counts
+    outer_Z = Zs[:, :, None] * Zs[:, None, :]              # (n, k, k)
+    MM = np.cumsum(outer_Z, axis=0)[cqq - 1]               # his mm(gamma), stacked
+    return {"Zs": Zs, "order": order, "mi": mi, "cqq": cqq, "MM": MM,
+            "k": Zs.shape[1], "n": len(q)}
 
-    (2) Clusters: score(gamma) = sum_{q_i<=gamma} w_i*U_i*e_i, the low-regime
-    score. Its variance, allowing e_i to come from theta_hat fitted on the FULL
-    null design Z, follows by the same Frisch-Waugh-Lovell argument as
-    _incremental_sse_sequence() applied to a sandwich variance. Per cluster g,
-    with u_g the full-sample Z-score and v_g(gamma) the low-regime U-score:
-        Var(score(gamma)) = VV(gamma) - VUcross(gamma)' mi MMZU(gamma)
-            - MMZU(gamma)' mi VUcross(gamma) + MMZU(gamma)' mi VI mi MMZU(gamma)
-        VV(gamma)      = sum_g v_g(gamma) v_g(gamma)'
-        VUcross(gamma) = sum_g v_g(gamma) u_g'
-        VI             = sum_g u_g u_g'
-    Hansen substitutes VV(gamma) for VUcross(gamma). That is EXACT for his
-    per-observation units: u_g = v_g(gamma) + v_g_complement(gamma) with
-    exactly one term zero, so v_g*u_g' collapses to v_g*v_g'. It fails for a
-    genuine multi-observation cluster straddling gamma, where both terms are
-    nonzero and the dropped cross term is precisely the within-county
-    covariance between low- and high-regime tracts -- the entire reason to
-    cluster. The true VUcross(gamma) is used throughout; see
-    test_threshold.py::TestSupLMClusterCorrection for the Monte-Carlo
-    calibration that pins the difference.
 
-    LM(gamma) = score(gamma)' Var(score(gamma))^-1 score(gamma).
-    """
-    # PROVENANCE: Hansen thr_het.R L138 — generalised; see the header's deviation table.
-    MMZU_seq, V_seq, U_full = _cumulative_low_regime_sums(
-        Z_sorted, U_sorted, w_sorted, e_sorted, cluster_codes_sorted, n_clusters, cutoff_idx,
-    )
-    VI = U_full.T @ U_full
-    lm_seq = np.empty(len(cutoff_idx))
-    for i in range(len(cutoff_idx)):
-        mmZU, V = MMZU_seq[i], V_seq[i]
-        VV = V.T @ V
-        VUcross = V.T @ U_full
-        sume = V.sum(axis=0)
-        mmi = VV - VUcross @ mi @ mmZU - mmZU.T @ mi @ VUcross.T + mmZU.T @ mi @ VI @ mi @ mmZU
-        try:
-            lm_seq[i] = float(sume @ np.linalg.solve(mmi, sume))
-        except np.linalg.LinAlgError:
-            lm_seq[i] = 0.0
-    return lm_seq
+def _sup_lm_het(prep: dict[str, Any], resid_sorted: np.ndarray) -> np.ndarray:
+    """sn(gamma) for every candidate, from Hansen's mmi. Returns the sequence;
+    the statistic is its maximum.
+
+    *resid_sorted* are the NULL-model residuals in q-sorted order -- the observed
+    ones for the test statistic, the refitted bootstrap ones for a replicate."""
+    # PROVENANCE: Hansen thr_het.R L186-190 (quick=2) — implemented as published.
+    Zs, mi, cqq, MM, k = prep["Zs"], prep["mi"], prep["cqq"], prep["MM"], prep["k"]
+    xe = Zs * resid_sorted[:, None]                        # his xe
+    vi = xe.T @ xe                                         # his vi, FULL sample
+    SUME = np.cumsum(xe, axis=0)[cqq - 1]                  # his sume(gamma)
+    outer_xe = xe[:, :, None] * xe[:, None, :]
+    VV = np.cumsum(outer_xe, axis=0)[cqq - 1]              # his vv(gamma)
+
+    # mmi = vv - mm mi vv - vv mi mm + mm mi vi mi mm
+    C = mi @ vi @ mi
+    mmi = VV - MM @ (mi @ VV) - VV @ (mi @ MM) + MM @ C @ MM
+
+    sn = np.zeros(len(cqq))
+    ok = np.linalg.matrix_rank(mmi) == k                   # his qr(mmi)$rank test
+    if np.any(ok):
+        sol = np.linalg.solve(mmi[ok], SUME[ok][:, :, None])[:, :, 0]
+        sn[ok] = np.einsum("ri,ri->r", SUME[ok], sol)
+    return sn
 
 
 def existence_test(
-    y: np.ndarray, q: np.ndarray, X: np.ndarray, w: np.ndarray,
-    grid: np.ndarray, cluster_ids: np.ndarray,
-    n_boot: int, seed: int,
+    y: np.ndarray, q: np.ndarray, X: np.ndarray,
+    grid: np.ndarray, n_boot: int, seed: int,
 ) -> dict[str, Any]:
     """
-    Threshold-EXISTENCE test (Hansen 1996). H0: no threshold (alpha1=alpha2 and
-    beta1=beta2). Under H0 gamma has dropped out of the model, so it is not
-    identified and the statistic has no standard null distribution -- the
-    critical values come from a bootstrap, not a chi2/F table.
+    STAGE 1. H0: no threshold (alpha1=alpha2 AND beta1=beta2, jointly).
 
-    Two genuinely different statistics, one per Hansen file:
-      - supF (thr_test.R): F(gamma) = (SSE_0-SSE(gamma))/sigma_hat^2,
-        sigma_hat^2 = SSE(tau_hat)/n. Valid only under homoskedasticity. F is
-        scale-invariant under H0, so y* ~ iid N(0,1) on the same regressors is
-        a valid null draw and no residuals are needed. REPORTED, NEVER
-        DECISIVE -- p_homosk reaches no verdict.
-      - supLM (thr_het.R): a heteroskedasticity-robust sandwich SCORE
-        statistic (a different formula, not supF with another bootstrap),
-        here cluster-robust -- see _sup_lm_cluster(). Bootstrapped two ways:
-        "robust_cluster" (PRIMARY, per-county Rademacher) and "robust_iid"
-        (his per-observation Gaussian draw). Both use the SAME cluster-robust
-        statistic, so the pair isolates the RESAMPLING SCHEME only; what the
-        cluster sandwich itself is worth is measured by
-        test_threshold.py::TestSupLMClusterCorrection.
-
-    QUICK=2 END TO END. thr_het.R's two bootstrap methods are not
-    interchangeable: its meat depends on the residuals, so quick=1 freezes the
-    observed-data meat and replays it, while quick=2 rebuilds it from each
-    replicate's residuals. Both supLM p-values here are quick=2 -- nothing
-    residual-dependent is cached across replicates, only fixed-regressor
-    material (Z/U/w/cutoff_idx, mi=(Z'WZ)^-1), exactly as Hansen reuses his own
-    mi in both branches. thr_test.R's quick switch is unrelated: its meat
-    (mm - mm*mi*mm) depends on the regressors alone, so caching it is pure
-    memoisation and cannot change supF.
+    gamma is unidentified under H0, so the statistic has no standard null
+    distribution and the bootstrap has to supply one. Hansen's quick=2 scheme
+    does exactly that; see the banner above for the formula and for the two
+    project conventions layered on it.
 
     Returns
     -------
-    dict with keys: supF, p_homosk, supLM, tau_hat_existence,
-    p_robust_cluster, p_robust_iid.
+    dict with keys: supLM (the observed statistic), tau_at_sup (where it is
+    attained), existence_p (plus-one Monte-Carlo p-value), n_boot, n_candidates.
     """
-    # PROVENANCE: Hansen thr_test.R L122-128 (supF, as published), thr_het.R L138-201 (supLM) — generalised; see the header's deviation table.
-    n = len(y)
-    e0 = fit_null_model(y, q, X, w)["resid"]
+    # PROVENANCE: Hansen thr_het.R L176-226 (quick=2) — implemented as published,
+    # with the plus-one p-value convention noted in the banner.
+    prep = _existence_prepare(q, X, grid)
+    Zs, mi, order = prep["Zs"], prep["mi"], prep["order"]
+    y_sorted = y[order]
 
-    # supF and its bootstrap both use the fast incremental concentration
-    # (_prepare_incremental_concentration()/_incremental_sse_sequence()) --
-    # mathematically identical to looping fit_regime_wls() over the grid
-    # (verified by test_incremental_matches_brute_force), but O(n + grid)
-    # per call instead of O(grid x n), which matters here since this runs
-    # once for the observed statistic and once per bootstrap replicate.
-    # _sup_lm_cluster() below needs the SAME q-sorted null design [1,q,X]
-    # and its global Gram inverse -- prep already has both (Z_sorted, mi),
-    # so they are reused rather than re-derived a second time.
-    prep = _prepare_incremental_concentration(q, X, w, grid)
-    sse_seq, sse0 = _incremental_sse_sequence(prep, y)
-    i_star = int(np.argmin(sse_seq))
-    sigma2 = sse_seq[i_star] / n
-    supF = float((-(sse_seq - sse0) / sigma2).max())  # = (sse0-sse_seq)/sigma2; written ndarray-minus-float for numpy-stub typing
-    tau_existence = float(grid[i_star])
+    # Observed statistic, from the null-model residuals.
+    e = y_sorted - Zs @ (mi @ (Zs.T @ y_sorted))
+    sn = _sup_lm_het(prep, e)
+    i_star = int(np.argmax(sn))
+    supLM = float(sn[i_star])
+    tau_at_sup = float(grid[i_star])
 
-    order, Z_sorted, U_sorted, w_sorted, mi, cutoff_idx = (
-        prep["order"], prep["Z_sorted"], prep["U_sorted"], prep["w_sorted"], prep["mi"], prep["cutoff_idx"],
-    )
-    uniq_clusters, cluster_codes_sorted = np.unique(cluster_ids[order], return_inverse=True)
-    n_clusters = len(uniq_clusters)
-
-    supLM = float(_sup_lm_cluster(Z_sorted, U_sorted, w_sorted, e0[order], cluster_codes_sorted, n_clusters, mi, cutoff_idx).max())
-
+    # His bootstrap: y* = rnorm(n)*e, refit on x, recompute from the new residual.
     rng = np.random.default_rng(seed)
-
-    # p_homosk: thr_test.R's draw -- pure iid N(0,1) "data" on the same
-    # regressors, exploiting F's scale invariance under H0. sigma^2 is
-    # recomputed from each replicate (sig2_b below), so only regressor-derived
-    # prep crosses replicates; see the docstring on why thr_test.R's quick
-    # switch has no bearing on this number.
-    count_ge_f = 0
+    n = prep["n"]
+    count_ge = 0
     for _ in range(n_boot):
-        y_star = rng.standard_normal(n)
-        seq, sse0_b = _incremental_sse_sequence(prep, y_star)
-        sig2_b = seq.min() / n
-        if float((-(seq - sse0_b) / sig2_b).max()) >= supF:  # = (sse0_b-seq)/sig2_b
-            count_ge_f += 1
-    # Plus-one Monte-Carlo p-value: (1 + #{stat* >= stat}) / (1 + n_boot). A raw
-    # count/n_boot can return exactly 0, which is not a valid probability and
-    # overstates significance -- the +1 counts the observed statistic itself as
-    # one draw of its own null distribution (Davison & Hinkley 1997, Phipson &
-    # Smyth 2010). Applied identically to all three existence p-values below.
-    p_homosk = (1 + count_ge_f) / (1 + n_boot)
+        y_star = rng.standard_normal(n) * e
+        e_star = y_star - Zs @ (mi @ (Zs.T @ y_star))
+        if float(_sup_lm_het(prep, e_star).max()) >= supLM:
+            count_ge += 1
+    p = (1 + count_ge) / (1 + n_boot)          # plus-one convention (project choice)
 
-    # p_robust_cluster (PRIMARY) and p_robust_iid: wild bootstrap of the
-    # null-model residuals (thr_het.R: y*=rnorm(n)*e, REFIT on q,X, and use
-    # the new residual -- not e0*mult directly; refitting matters because
-    # e0*mult is not orthogonal to the regressors for a given draw).
-    # Row -> cluster code (sorted-unique order); mult = v[codes] broadcasts one
-    # Rademacher draw per cluster to its member rows in a single indexing op.
-    codes = np.unique(cluster_ids, return_inverse=True)[1]
-    n_clusters_boot = int(codes.max()) + 1
-    count_ge_cluster = 0
-    count_ge_iid = 0
-    for _ in range(n_boot):
-        v = rng.choice([-1.0, 1.0], size=n_clusters_boot)
-        mult = v[codes]
-        e_star = fit_null_model(e0 * mult, q, X, w)["resid"]
-        lm_b = _sup_lm_cluster(Z_sorted, U_sorted, w_sorted, e_star[order], cluster_codes_sorted, n_clusters, mi, cutoff_idx)
-        if float(lm_b.max()) >= supLM:
-            count_ge_cluster += 1
-
-        z = rng.standard_normal(n)
-        e_star_iid = fit_null_model(e0 * z, q, X, w)["resid"]
-        lm_b_iid = _sup_lm_cluster(Z_sorted, U_sorted, w_sorted, e_star_iid[order], cluster_codes_sorted, n_clusters, mi, cutoff_idx)
-        if float(lm_b_iid.max()) >= supLM:
-            count_ge_iid += 1
-    p_robust_cluster = (1 + count_ge_cluster) / (1 + n_boot)
-    p_robust_iid = (1 + count_ge_iid) / (1 + n_boot)
-
-    return {
-        "supF": supF, "p_homosk": p_homosk,
-        "supLM": supLM, "tau_hat_existence": tau_existence,
-        "p_robust_cluster": p_robust_cluster, "p_robust_iid": p_robust_iid,
-    }
+    return {"supLM": supLM, "tau_at_sup": tau_at_sup, "existence_p": float(p),
+            "n_boot": int(n_boot), "n_candidates": int(len(grid))}
 
 
 # --- LOCATION (intervals): Hansen's LR region, then the primary
 #     county-block bootstrap CI ------------------------------------
 def estimate_eta_hat_sq(
-    q: np.ndarray, X: np.ndarray, coef: np.ndarray, resid: np.ndarray, w: np.ndarray,
+    q: np.ndarray, X: np.ndarray, coef: np.ndarray, resid: np.ndarray,
     gamma_hat: float,
 ) -> float:
     """
@@ -1112,12 +1085,9 @@ def estimate_eta_hat_sq(
     LR_n/eta_hat^2). Under homoskedasticity it should land near sighat, not
     near 1.
 
-    WLS adaptation of his unweighted formula: with Var(e_i)=sigma^2/w_i the
-    model is OLS-equivalent under the sqrt(w) transform, so his r1, r2 are
-    formed in that tilde space -- r1*_i = w_i*diff_i^2 and
-    r2*_i = w_i^2*diff_i^2*resid_i^2 -- and regressed by UNWEIGHTED OLS
-    (the weights are already inside r1*, r2*). This puts eta_hat^2 on the same
-    scale as SSE_WLS/n.
+    UNWEIGHTED since D4, which is Hansen's own formula with no adaptation:
+    r1_i = [x_i'(theta1-theta2)]^2 and r2_i = r1_i * e_i^2. The WLS tilde-space
+    correction this function used to carry went with the weighting.
 
     His nonpar=1 quadratic is PRIMARY here; his nonpar=2 Epanechnikov-kernel
     method is the FALLBACK when the global quadratic gives g1<=0 or g2<=0 at
@@ -1133,18 +1103,9 @@ def estimate_eta_hat_sq(
     """
     # PROVENANCE: Hansen thr_est.R L185-207 (nonpar=1 quadratic primary, nonpar=2 kernel fallback) — generalised; see the header's deviation table.
     diff = _regime_difference(q, X, coef)
-    # WLS correction: apply Hansen's thr_het.R h==1 formula in the sqrt(w)-scaled
-    # "tilde" space where the WLS model is OLS-equivalent (y* = sqrt(w)*y,
-    # Z* = sqrt(w)*Z, resid* = sqrt(w)*resid, diff* = sqrt(w)*diff).
-    #   r1*_i = (diff*_i)^2 = w_i * diff_i^2
-    #   r2*_i = r1*_i * (resid*_i)^2 = w_i^2 * diff_i^2 * resid_i^2
-    # The quadratic regression of these tilde quantities uses UNWEIGHTED OLS
-    # (weights are already embedded in r1*, r2*), ensuring eta_hat^2 is on the
-    # same scale as sighat = SSE_WLS/n under homoskedasticity.
-    # With uniform weights (w=1 everywhere, as in all current tests) this
-    # reduces identically to Hansen's original formula.
-    r1 = w * (diff ** 2)
-    r2 = (w ** 2) * (diff ** 2) * (resid ** 2)
+    # Hansen's own r1, r2 (thr_est.R L185-190), unweighted.
+    r1 = diff ** 2
+    r2 = r1 * (resid ** 2)
 
     # Center/scale q before the quadratic. q is a FIAR ratio (~0.01-0.2), so a
     # raw [1, q, q^2] design has q^4 Gram entries ~1e-6 and is badly conditioned.
@@ -1195,17 +1156,17 @@ def estimate_eta_hat_sq(
                   "nonpar=2) instead, which stays heteroskedasticity-robust.")
         else:
             # Even the local window is empty of regime-difference signal -- only
-            # now retreat to the homoskedastic sighat=SSE_WLS/n, which is on
+            # now retreat to the homoskedastic sighat=SSE/n, which is on
             # the same scale as the corrected formula above.
             print("  WARNING: estimate_eta_hat_sq() degenerate quadratic AND empty "
-                  "kernel window (g1<=0 both ways) -- falling back to sighat = SSE_WLS/n.")
-            eta_sq = float(np.sum(w * resid ** 2) / len(resid))
+                  "kernel window (g1<=0 both ways) -- falling back to sighat = SSE/n.")
+            eta_sq = float((resid @ resid) / len(resid))
 
     # Sanity ratio: eta_hat^2 should be ~sighat under near-homoskedasticity
     # (both estimate the same error variance). A value <<1 means eta undershoots
     # sighat by roughly E[w], which inflates LR*_n and collapses the robust CI --
     # flag it loudly.
-    sighat = float(np.sum(w * resid ** 2) / len(resid))
+    sighat = float((resid @ resid) / len(resid))
     ratio = eta_sq / sighat if sighat > 0 else float("nan")
     if np.isfinite(ratio) and (ratio < 0.1 or ratio > 10.0):
         print(f"  DIAGNOSTIC: eta_hat_sq/sighat = {ratio:.3f} (expect ~1 under near-homoskedasticity) "
@@ -1214,45 +1175,109 @@ def estimate_eta_hat_sq(
     return max(eta_sq, 1e-6)
 
 
+def _format_components(comps: List[Tuple[float, float, int]], max_shown: int = 8) -> str:
+    """Compact, lossless-enough rendering of the components for one CSV cell.
+
+    The AUTHORITATIVE representation is the per-candidate acceptance flag in
+    threshold_h3_lr_profile_{outcome}.parquet; this string exists so a reader of
+    the summary sees immediately that the set has structure, rather than a pair
+    of numbers implying an interval. Truncated beyond *max_shown* components,
+    with the omission stated -- never silently.
+    """
+    if not comps:
+        return "(empty)"
+    shown = "; ".join(f"[{lo:.6g},{hi:.6g}]" for lo, hi, _ in comps[:max_shown])
+    if len(comps) > max_shown:
+        shown += f"; ... +{len(comps) - max_shown} more component(s)"
+    return shown
+
+
+def accepted_set_components(
+    grid: np.ndarray, lr: np.ndarray, crit: float = LR_CRITICAL_VALUE,
+) -> List[Tuple[float, float, int]]:
+    """The accepted set {gamma : LR(gamma) <= crit}, as CONNECTED COMPONENTS over
+    the candidate grid: a list of (lo, hi, n_candidates), in ascending order.
+
+    WHY COMPONENTS AND NOT AN INTERVAL. The accepted set of an LR inversion has no
+    reason to be an interval -- the profile can rise above the critical value and
+    fall back -- and on a fine candidate grid it frequently is not. Reporting
+    (min, max) would replace the set by its convex HULL, silently asserting
+    coverage of every gamma in between, including gammas the criterion rejected.
+
+    The component COUNT is not a substantive quantity. It depends on the grid
+    resolution: on a grid of ~18,000 candidates, small ripples in the profile
+    fragment the set, and the count changes with the grid rather than with the
+    data. Read the components; do not interpret how many there are.
+    """
+    ok = np.asarray(lr) <= crit
+    comps: List[Tuple[float, float, int]] = []
+    start: Optional[int] = None
+    for i, flag in enumerate(ok):
+        if flag and start is None:
+            start = i
+        elif not flag and start is not None:
+            comps.append((float(grid[start]), float(grid[i - 1]), i - start))
+            start = None
+    if start is not None:
+        comps.append((float(grid[start]), float(grid[len(ok) - 1]), len(ok) - start))
+    return comps
+
+
 def lr_sequence_and_ci(
     sse_seq: np.ndarray, grid: np.ndarray, sse_tau: float, n: int, eta_hat_sq: float,
 ) -> dict[str, Any]:
     """
-    Section 4.4 of the brief: homoskedastic LR_n(gamma) and the heteroskedasticity-
-    robust LR*_n(gamma), with the 95% CI read off as
-    {gamma : LR*_n(gamma) <= LR_CRITICAL_VALUE} (Hansen 2000 Table I, c=7.35).
-    Both the homoskedastic and robust CIs are returned (robust is primary).
+    The homoskedastic LR_n(gamma) and heteroskedasticity-robust LR*_n(gamma)
+    profiles, and the accepted set {gamma : LR*_n(gamma) <= LR_CRITICAL_VALUE}.
 
     Per Hansen's thr_est.R (verified directly against the source):
         LR_n(gamma)  = (SSE(gamma)-SSE(tau_hat)) / sighat,   sighat=SSE(tau_hat)/n
         LR*_n(gamma) = (SSE(gamma)-SSE(tau_hat)) / eta_hat_sq
-    eta_hat_sq REPLACES sighat outright -- it is NOT a multiplicative
-    correction applied on top of LR_n(gamma).
+    eta_hat_sq REPLACES sighat outright -- it is NOT a multiplicative correction
+    applied on top of LR_n(gamma).
 
-    Returns
-    -------
-    dict with keys: lr_homosk (np.ndarray), lr_robust (np.ndarray),
-    ci_lo_homosk, ci_hi_homosk, ci_lo_robust, ci_hi_robust.
+    THE SET IS RETURNED AS A SET, NOT AS AN INTERVAL. Callers get the boolean
+    acceptance mask over the candidates, the connected components, and the LR
+    value of EVERY candidate. There is deliberately no (lo, hi) pair: an LR
+    accepted set need not be connected, and collapsing it to its hull would
+    assert coverage the criterion did not grant. See accepted_set_components().
+
+    FULL-SUPPORT ACCEPTANCE IS FLAGGED, NOT DISGUISED. When every admissible
+    candidate is accepted, `covers_full_support` is True. That is a statement
+    that the criterion FAILED TO LOCALISE the threshold -- it is emphatically not
+    a narrow or informative confidence interval, and the hull of such a set (the
+    whole trimmed support) must never be reported as one.
+
+    STAGE 2 IS NOT SETTLED. Everything here is computed for replication and
+    diagnostics under the provisional status recorded in TAU_CI_METHOD; nothing
+    returned by this function reaches a verdict or a Holm family.
     """
-    # PROVENANCE: Hansen thr_est.R L183, L209, L211-221 — implemented as published (LR_n, LR*_n, c, CI inversion).
+    # PROVENANCE: Hansen thr_est.R L183, L209, L211-221 — LR_n, LR*_n and the
+    # critical value as published; the SET representation is this project's, and
+    # is a refusal to collapse rather than a change of criterion.
     lr_homosk = n * (sse_seq - sse_tau) / sse_tau
     # NOTE: "robust" here = HETEROSKEDASTICITY-robust only (eta_hat_sq scaling).
-    # It is NOT cluster-robust. The cluster-valid interval is the county-block
-    # one from bootstrap_threshold_and_slope; c=7.35 assumes independence.
+    # c = 7.35 assumes independent observations, which is the primary model's
+    # stated dependence assumption (DEPENDENCE_ASSUMPTION).
     lr_robust = (sse_seq - sse_tau) / eta_hat_sq
 
-    def _ci(lr: np.ndarray) -> Tuple[float, float]:
-        below = grid[lr <= LR_CRITICAL_VALUE]
-        if len(below) == 0:
-            return float("nan"), float("nan")
-        return float(below.min()), float(below.max())
-
-    ci_lo_h, ci_hi_h = _ci(lr_homosk)
-    ci_lo_r, ci_hi_r = _ci(lr_robust)
+    accepted_robust = np.asarray(lr_robust) <= LR_CRITICAL_VALUE
+    accepted_homosk = np.asarray(lr_homosk) <= LR_CRITICAL_VALUE
+    comps_r = accepted_set_components(grid, lr_robust)
+    comps_h = accepted_set_components(grid, lr_homosk)
+    n_grid = int(len(grid))
     return {
         "lr_homosk": lr_homosk, "lr_robust": lr_robust,
-        "ci_lo_homosk": ci_lo_h, "ci_hi_homosk": ci_hi_h,
-        "ci_lo_robust": ci_lo_r, "ci_hi_robust": ci_hi_r,
+        # the exact set, kept exactly
+        "accepted_robust": accepted_robust, "accepted_homosk": accepted_homosk,
+        "components_robust": comps_r, "components_homosk": comps_h,
+        "n_accepted_robust": int(accepted_robust.sum()),
+        "n_accepted_homosk": int(accepted_homosk.sum()),
+        "n_components_robust": len(comps_r), "n_components_homosk": len(comps_h),
+        "n_candidates": n_grid,
+        # localisation failure, named as such
+        "covers_full_support_robust": bool(accepted_robust.all()),
+        "covers_full_support_homosk": bool(accepted_homosk.all()),
     }
 
 
@@ -1935,7 +1960,13 @@ H3_ALPHA: float = 0.05                 # significance level for the primary H3 v
 # nothing else. Its exploratory mirror is SLOPE_HYPOTHESIS_MIRROR, which can only
 # ever produce H3_VERDICT_CONTRADICTED.
 SLOPE_HYPOTHESIS: str = "H0: delta_beta <= 0  vs  H1: delta_beta > 0 (one-sided, upper tail)"
-SLOPE_HYPOTHESIS_MIRROR: str = "H0: delta_beta >= 0  vs  H1: delta_beta < 0 (one-sided, exploratory)"
+# STAGE 2 IS NOT FINALISED. The Hansen LR inversion is computed and exported for
+# replication and validation, but it is NOT yet the approved threshold confidence
+# interval: the jump/kink-robust choice has not been resolved. This string says so
+# in the artefact, so no reader can take the exported LR set for a settled CI.
+TAU_CI_METHOD: str = ("PROVISIONAL - Hansen heteroskedastic LR inversion, exported for "
+                      "replication/validation only; the primary threshold-uncertainty "
+                      "method is not yet approved")
 
 WEAK_ID_MIN_REGIME_COUNTIES: int = 10  # a regime with fewer distinct counties -> too_few_counties flag
 WEAK_ID_MIN_REGIME_TRACTS: int = 30    # a regime with fewer tracts -> insufficient_common_support
@@ -2059,159 +2090,17 @@ def _centered_bootstrap_p(boot_draws: np.ndarray, estimate_hat: float,
     return float((1 + hits) / (1 + n))
 
 
-def bootstrap_threshold_and_slope(
-    y: np.ndarray, q: np.ndarray, X: np.ndarray, w: np.ndarray, cluster_ids: np.ndarray,
-    trim_fraction: float, min_regime_frac: float, grid_max_points: int,
-    n_boot: int, seed: int,
-) -> dict[str, Any]:
-    """
-    LOCATION (tau CI) and SLOPE (ONE-SIDED Delta-beta test) in ONE county-block
-    bootstrap. Each draw resamples whole counties (county5) with replacement,
-    rebuilds the sample, and repeats the COMPLETE threshold search (grid +
-    concentration) AND the regime WLS -- so both the tau_hat CI and the
-    Delta-beta = beta_above - beta_below inference propagate threshold-estimation
-    uncertainty (unlike slope_inference()'s as-if-tau-known cluster-normal test,
-    which is retained separately as the "conditional on the estimated threshold"
-    technical value).
-
-    The CONFIRMATORY slope test is DIRECTIONAL and its null is an INEQUALITY:
-        H0: Delta-beta <= 0   vs   H1: Delta-beta > 0
-    i.e. H3's own claim, that the FIAR->outcome response STEEPENS above the
-    threshold. Its plus-one p is beta_diff_p_increase (side="greater"). The
-    mirror beta_diff_p_decrease (side="less") tests H0: Delta-beta >= 0 and is
-    EXPLORATORY ONLY -- it exists so that a clearly downward shift can still be
-    reported as contradicting H3, and it never contributes support. Neither is a
-    two-sided test; the two-sided p, if wanted, is min(1, 2*min(increase, decrease)).
-
-    Returns a dict with tau_ci_(lo|hi), beta_diff_(ci_lo|ci_hi),
-    beta_diff_p_increase, beta_diff_p_decrease, beta_below_boot_mean,
-    beta_above_boot_mean, the level-jump percentile CI / plus-one p / boot mean
-    (level_jump_ci_lo/hi, level_jump_p_two_sided, level_jump_boot_mean -- the
-    level jump stays TWO-SIDED, see the header), n_valid, n_requested, and the
-    raw taus/diffs/deltas arrays (for diagnostics/figures).
-
-    """
-    # PROVENANCE: no Hansen analogue — own addition (see the header).
-    rng = np.random.default_rng(seed)
-    clusters = np.unique(cluster_ids)
-    idx_by_cluster = {c: np.flatnonzero(cluster_ids == c) for c in clusters}
-    taus = np.empty(n_boot)
-    diffs = np.empty(n_boot)
-    b1s = np.empty(n_boot)
-    b2s = np.empty(n_boot)
-    deltas = np.empty(n_boot)   # level jump at each draw's OWN tau_b (Task 1)
-    n_ok = 0
-    for _ in range(n_boot):
-        drawn = rng.choice(clusters, size=len(clusters), replace=True)
-        rows = np.concatenate([idx_by_cluster[c] for c in drawn])
-        yb, qb, Xb, wb = y[rows], q[rows], X[rows], w[rows]
-        try:
-            grid_b = build_threshold_grid(qb, wb, trim_fraction, grid_max_points, min_regime_frac)
-            if len(grid_b) == 0:
-                continue
-            tau_b, _, fit_b = estimate_threshold(yb, qb, Xb, wb, grid_b)
-        except np.linalg.LinAlgError:
-            continue
-        nm, cf = fit_b["names"], fit_b["coef"]
-        b1 = float(cf[nm.index("beta1")])
-        b2 = float(cf[nm.index("beta2")])
-        # Level jump at the threshold, from THIS draw's own coefficients and tau_b
-        # (not tau_hat): delta = (alpha2-alpha1) + (beta2-beta1)*tau_b. Reads only
-        # coefficients the draw has already produced -- adds NO rng call (rule 0.2).
-        a1 = float(cf[nm.index("alpha1")]); a2 = float(cf[nm.index("alpha2")])
-        delta_b = (a2 - a1) + (b2 - b1) * tau_b
-        taus[n_ok], diffs[n_ok], b1s[n_ok], b2s[n_ok] = tau_b, b2 - b1, b1, b2
-        deltas[n_ok] = delta_b
-        n_ok += 1
-    taus, diffs = taus[:n_ok], diffs[:n_ok]
-    b1s, b2s, deltas = b1s[:n_ok], b2s[:n_ok], deltas[:n_ok]
-    if n_ok == 0:
-        nan = float("nan")
-        return {"tau_ci_lo": nan, "tau_ci_hi": nan, "beta_diff_ci_lo": nan,
-                "beta_diff_ci_hi": nan, "beta_diff_p_increase": nan,
-                "beta_diff_p_decrease": nan,
-                "beta_below_boot_mean": nan, "beta_above_boot_mean": nan,
-                "level_jump_ci_lo": nan, "level_jump_ci_hi": nan,
-                "level_jump_p_two_sided": nan, "level_jump_boot_mean": nan,
-                "n_valid": 0, "n_requested": n_boot,
-                "taus": taus, "diffs": diffs, "deltas": deltas}
-    return {
-        "tau_ci_lo": float(np.percentile(taus, 2.5)),
-        "tau_ci_hi": float(np.percentile(taus, 97.5)),
-        "beta_diff_ci_lo": float(np.percentile(diffs, 2.5)),
-        "beta_diff_ci_hi": float(np.percentile(diffs, 97.5)),
-        # CONFIRMATORY (H0: Delta-beta <= 0) and its EXPLORATORY mirror.
-        "beta_diff_p_increase": _plus_one_bootstrap_p(diffs, 0.0, side="greater"),
-        "beta_diff_p_decrease": _plus_one_bootstrap_p(diffs, 0.0, side="less"),
-        "beta_below_boot_mean": float(np.mean(b1s)),
-        "beta_above_boot_mean": float(np.mean(b2s)),
-        "level_jump_ci_lo": float(np.percentile(deltas, 2.5)),
-        "level_jump_ci_hi": float(np.percentile(deltas, 97.5)),
-        "level_jump_p_two_sided": _plus_one_bootstrap_p(deltas, 0.0),   # LEVEL JUMP stays two-sided
-        "level_jump_boot_mean": float(np.mean(deltas)),
-        "n_valid": n_ok, "n_requested": n_boot,
-        "taus": taus, "diffs": diffs, "deltas": deltas,
-    }
-
-
-def classify_slope_shape(beta_below: float, beta_above: float,
-                         adjusted_p_increase: float,
-                         adjusted_p_decrease: float = float("nan"),
-                         alpha: float = H3_ALPHA) -> str:
-    """
-    Programmatic shape label from the two slopes and the ADJUSTED ONE-SIDED
-    slope-change p-values (Section 3). The curve is never called steeper or
-    flatter on the point estimate alone.
-
-    Each direction has its OWN test and its own gate, because the confirmatory
-    hypothesis is directional (H0: Delta-beta <= 0 vs H1: Delta-beta > 0):
-      adjusted_p_increase  CONFIRMATORY (Family 2). Rejecting it licenses an
-                           "Upward slope shift ..." label.
-      adjusted_p_decrease  EXPLORATORY mirror (Family 2E). Rejecting it licenses
-                           a "Downward slope shift ..." label, which is a
-                           CONTRADICTION of H3, never support for it.
-    If neither rejects, the label is "No statistically clear slope change". Both
-    cannot reject at alpha < 0.5 (their plus-one p-values sum to > 1), so the
-    branches are mutually exclusive in practice; the increase branch is checked
-    first regardless. Within a licensed direction the signs of the two slopes
-    distinguish steepening / flattening / reversal.
-
-    """
-    # PROVENANCE: no Hansen analogue — own addition (see the header).
-    rej_up = bool(np.isfinite(adjusted_p_increase) and adjusted_p_increase < alpha)
-    rej_down = bool(np.isfinite(adjusted_p_decrease) and adjusted_p_decrease < alpha)
-    if not (rej_up or rej_down):
-        return "No statistically clear slope change"
-    diff = beta_above - beta_below
-    if rej_up and diff > 0:  # upward slope shift -- the CONFIRMATORY direction
-        if beta_below > 0 and beta_above > 0:
-            return "Upward slope shift: positive relationship becomes steeper"
-        if beta_below < 0 and beta_above < 0:
-            return "Upward slope shift: negative relationship flattens upward"
-        if beta_below < 0 and beta_above > 0:
-            return "Upward slope shift: relationship reverses from negative to positive"
-        return "Upward slope shift"
-    if rej_down and diff < 0:  # downward slope shift -- EXPLORATORY, contradicts H3
-        if beta_below > 0 and beta_above > 0:
-            return "Downward slope shift: positive relationship becomes flatter"
-        if beta_below < 0 and beta_above < 0:
-            return "Downward slope shift: negative relationship becomes steeper downward"
-        if beta_below > 0 and beta_above < 0:
-            return "Downward slope shift: relationship reverses from positive to negative"
-        return "Downward slope shift"
-    # diff == 0 exactly, or a rejection whose sign disagrees with its own test
-    # (only reachable if a caller passes mismatched p-values).
-    return "No statistically clear slope change"
-
-
 def describe_slope_pattern(beta_below: float, beta_above: float) -> str:
     """
-    PURELY DESCRIPTIVE point-estimate pattern (Item 4) -- reports what the two
-    fitted slopes LOOK like, with NO significance gate. This is deliberately
-    separate from classify_slope_shape(), which requires the adjusted test to
-    reject: the console reports the estimated pattern AND the (separate) statistical
-    evidence, so a visible below->above shape is never hidden just because the
-    difference is not statistically supported.
+    PURELY DESCRIPTIVE point-estimate pattern -- reports what the two fitted
+    slopes LOOK like, with NO significance gate and NO inferential category. It
+    is a plain-language reading of beta_below and beta_above and nothing more;
+    the statistical evidence is carried solely by the Stage-4A p-values, which
+    are reported beside it and never merged into it.
+
+    The significance-gated shape classifier this used to sit beside was deleted:
+    a label that encodes a test result reads as a finding, and the fitted
+    equations plus Delta-beta already say what it said.
 
     """
     # PROVENANCE: no Hansen analogue — own addition (see the header).
@@ -2226,145 +2115,103 @@ def describe_slope_pattern(beta_below: float, beta_above: float) -> str:
     return f"below-threshold slope {sign(beta_below)} -> above-threshold slope {above}"
 
 
-# H3 verdict category strings (Section 4) -- the ONLY values outcome_h3_verdict takes.
-H3_VERDICT_SUPPORTED = "H3 supported for this outcome"
-# Reached from the EXPLORATORY downward family (2E), never from the confirmatory
-# one. The confirmatory test is directional (H0: Delta-beta <= 0), so it can only
-# ever say "supported" or "not supported" -- it cannot license a claim about the
-# opposite direction. Recording a clearly downward shift is still worth doing, so
-# it is recorded here, and every place that prints it says which family it came
-# from and that it is not a confirmatory result.
-H3_VERDICT_CONTRADICTED = "Threshold exists, but H3 direction is contradicted"
-# Item 5: the joint existence test rejected, but NEITHER component test (level
-# jump 4a, slope change 4b) does -- so a structural break is supported while its
-# decomposition into a level vs a slope shift is not resolved.
-H3_VERDICT_NO_SLOPE_CHANGE = "Joint structural break supported; decomposition inconclusive"
-H3_VERDICT_NO_THRESHOLD = "Threshold existence not supported"
-H3_VERDICT_WEAK = "Threshold estimate weakly identified"
-H3_VERDICT_INSUFFICIENT = "Insufficient data or estimation failed"
-# A level shift at the threshold WITHOUT a supported slope change. Descriptive
-# only: H3 is a statement about the FIAR->outcome SLOPE, so this is reported as
-# what was found and is NEVER counted as support for H3 (see
-# _overall_h3_conclusion() and assign_h3_verdict()).
-H3_VERDICT_LEVEL_ONLY = "Threshold exists as a level shift; no slope change"
+# H3 VERDICT -- the four mutually exclusive categories, and the ONLY values
+# outcome_h3_verdict takes. It depends on EXACTLY TWO inputs: the threshold-
+# existence criterion and the one-sided positive slope-change criterion, both
+# Holm-adjusted within their own fixed CER/CDI/DII family. Nothing else may
+# enter it -- in particular the estimated fitted-value discontinuity never can,
+# because it carries no inference at all.
+H3_VERDICT_SUPPORTED = "H3 supported"
+H3_VERDICT_NO_THRESHOLD = "H3 not supported - no threshold evidence"
+H3_VERDICT_NO_SLOPE_INCREASE = "H3 not supported - no evidence of slope steepening"
+H3_VERDICT_INSUFFICIENT = "Threshold estimate not interpretable / estimation failed"
+
+H3_VERDICTS: Tuple[str, str, str, str] = (
+    H3_VERDICT_SUPPORTED, H3_VERDICT_NO_THRESHOLD,
+    H3_VERDICT_NO_SLOPE_INCREASE, H3_VERDICT_INSUFFICIENT)
 
 
 def compute_weak_id_flags(
     tau_hat: float, grid: Optional[np.ndarray], sse_seq: Optional[np.ndarray],
-    sse_null: Optional[float], tau_ci_lo: float, tau_ci_hi: float,
-    n_low: int, n_high: int, counties_below: int, counties_above: int,
-    boot_valid: int, boot_requested: int, tau_boot_modal_share: float = 0.0,
+    sse_null: Optional[float], n_low: int, n_high: int,
 ) -> dict[str, Any]:
     """
-    Separate, non-vague weak-identification diagnostics (Section 11). Each is an
-    independent boolean; the human-readable *reason* is assembled from whichever
-    fire. Location precision, slope direction and existence are kept distinct --
-    a threshold is NOT flagged weak merely because its slope contradicts H3.
+    Identification diagnostics read off the THRESHOLD OBJECTIVE itself.
+
+    These are DIAGNOSTICS, not hypothesis tests, and only the two "hard" ones
+    reach the verdict (as the fourth category, "not interpretable"). Everything
+    that depended on the retired pairs bootstrap is gone: the percentile-CI
+    width, the bootstrap tau SD/IQR/modal share, the multimodality flag, the
+    bootstrap-failure rate, and the counts of counties per regime -- the last
+    because county structure no longer defines this file's inference at all.
+
+    A CI-width diagnostic is deliberately ABSENT rather than reinstated on the LR
+    set: the Stage-2 threshold-uncertainty method is not yet resolved, and a
+    diagnostic computed from a provisional interval would have to be re-derived
+    the moment it is.
 
     Flags:
-      threshold_at_grid_boundary   -- tau_hat sits at the first/last grid point
-      confidence_interval_wide     -- cluster CI spans > WEAK_ID_WIDE_CI_FRAC of the grid
+      threshold_at_grid_boundary   -- tau_hat sits at the first/last candidate
       objective_profile_flat       -- SSE barely improves at tau_hat vs the null
-      too_few_counties_below/above -- a regime has < WEAK_ID_MIN_REGIME_COUNTIES counties
-      excessive_bootstrap_failures -- < BOOT_MIN_VALID_FRAC of draws completed
       insufficient_common_support  -- a regime has < WEAK_ID_MIN_REGIME_TRACTS tracts
-      bootstrap_threshold_multimodal -- tau_boot_modal_share > 0.5 AND the cluster
-          CI is already wide: a dominant modal grid point with a wide CI signals a
-          bimodal objective and therefore a poorly calibrated percentile interval
-
     """
     # PROVENANCE: no Hansen analogue — own addition (see the header).
     flags: dict[str, Any] = {
         "threshold_at_grid_boundary": False,
-        "confidence_interval_wide": False,
         "objective_profile_flat": False,
-        "bootstrap_threshold_multimodal": False,   # set below (needs confidence_interval_wide)
-        "too_few_counties_below": counties_below < WEAK_ID_MIN_REGIME_COUNTIES,
-        "too_few_counties_above": counties_above < WEAK_ID_MIN_REGIME_COUNTIES,
-        "excessive_bootstrap_failures": (boot_requested > 0
-                                         and boot_valid < BOOT_MIN_VALID_FRAC * boot_requested),
         "insufficient_common_support": min(n_low, n_high) < WEAK_ID_MIN_REGIME_TRACTS,
     }
     if grid is not None and len(grid) > 0:
         flags["threshold_at_grid_boundary"] = bool(tau_hat <= grid[0] or tau_hat >= grid[-1])
-        span = float(grid[-1] - grid[0])
-        if span > 0 and np.isfinite(tau_ci_lo) and np.isfinite(tau_ci_hi):
-            flags["confidence_interval_wide"] = bool((tau_ci_hi - tau_ci_lo) > WEAK_ID_WIDE_CI_FRAC * span)
     if sse_seq is not None and sse_null is not None and sse_null > 0:
         rel_drop = (sse_null - float(np.min(sse_seq))) / sse_null
         flags["objective_profile_flat"] = bool(rel_drop < WEAK_ID_FLAT_SSE_FRAC)
-    # SOFT flag: a modal grid point dominating a wide CI is the fingerprint of a
-    # bimodal objective -> the percentile CI is poorly calibrated. Gated on the
-    # already-set wide-CI flag so it only fires where the CI is genuinely wide.
-    flags["bootstrap_threshold_multimodal"] = bool(
-        np.isfinite(tau_boot_modal_share) and tau_boot_modal_share > 0.5
-        and flags["confidence_interval_wide"])
 
     reasons = {
-        "threshold_at_grid_boundary": "located at the grid boundary",
+        "threshold_at_grid_boundary": "located at the candidate-support boundary",
         "objective_profile_flat": "objective profile is flat (threshold barely improves fit)",
-        "confidence_interval_wide": "location is imprecise (wide cluster CI)",
-        "bootstrap_threshold_multimodal": "bootstrap tau distribution is multimodal (modal grid point dominates a wide CI)",
-        "too_few_counties_below": "few counties below the threshold",
-        "too_few_counties_above": "few counties above the threshold",
         "insufficient_common_support": "a regime has few tracts (insufficient common support)",
-        "excessive_bootstrap_failures": "many bootstrap draws failed",
     }
     fired = [reasons[k] for k in reasons if flags.get(k)]
     flags["weak_identification_flag"] = bool(fired)
     flags["weak_identification_reason"] = "; ".join(fired) if fired else ""
-    # "Hard" location problems that make the regime split itself untrustworthy ->
-    # drive the verdict to category 5. Softer flags (wide CI, few counties, boot
-    # failures) are recorded but do not override the substantive slope verdict,
-    # per Section 11 ("existence, location precision, and slope direction are
-    # separate issues").
+    # Problems that make the regime split itself untrustworthy -> verdict D.
     flags["weak_identification_hard"] = bool(
         flags["threshold_at_grid_boundary"] or flags["objective_profile_flat"]
-        or flags["insufficient_common_support"]
-    )
+        or flags["insufficient_common_support"])
     return flags
 
 
 def assign_h3_verdict(
-    estimation_ok: bool, existence_supported: bool, slope_supported: bool,
-    level_jump_supported: bool, slope_contradicted: bool, weak_identification_hard: bool,
+    estimation_ok: bool, identification_ok: bool,
+    existence_supported: bool, slope_increase_supported: bool,
 ) -> str:
     """
-    The six mutually exclusive H3 verdict BRANCHES (Section 4), in precedence
-    order: estimation failure > existence not supported > weak location > slope
-    increase supported (CONFIRMATORY) > slope decrease supported (EXPLORATORY,
-    = contradicted) > level jump only > neither. Direction alone is never a
-    weak-identification downgrade.
+    The FOUR mutually exclusive H3 verdicts (Stage 5), in precedence order.
 
-    slope_supported     the CONFIRMATORY Family-2 result: H0: Delta-beta <= 0 was
-                        rejected in favour of H1: Delta-beta > 0. Because the test
-                        is directional, this ALREADY implies the H3 direction --
-                        the verdict no longer re-reads the sign of Delta-beta to
-                        decide between "supported" and "contradicted", and a
-                        negative point estimate can never reach this branch.
-    slope_contradicted  the EXPLORATORY Family-2E result (H0: Delta-beta >= 0
-                        rejected). It can only ever produce H3_VERDICT_CONTRADICTED
-                        and is never counted as support for H3.
+      D  estimation failed, or a hard identification problem  -> INSUFFICIENT
+      B  the existence test does not reject                   -> NO_THRESHOLD
+      C  existence supported, slope test does not reject      -> NO_SLOPE_INCREASE
+      A  both supported                                       -> SUPPORTED
 
-    A supported level jump WITHOUT either slope result yields
-    H3_VERDICT_LEVEL_ONLY -- descriptive, NOT support for H3 (H3 is a slope
-    statement). It has lower precedence than either slope result.
+    TWO INPUTS DECIDE H3, AND ONLY TWO: the Holm-adjusted existence result and
+    the Holm-adjusted one-sided positive slope-change result. In particular:
 
+      * the estimated fitted-value discontinuity CANNOT appear here. It carries
+        no p-value by decision, so there is nothing for a verdict to read;
+      * a NEGATIVE Delta-beta produces C, not a category of its own. The
+        confirmatory test is directional, so failing it means "not supported" --
+        it licenses no claim about the opposite direction, and no verdict here
+        makes one.
     """
     # PROVENANCE: no Hansen analogue — own addition (see the header).
-    if not estimation_ok:
+    if not estimation_ok or not identification_ok:
         return H3_VERDICT_INSUFFICIENT
     if not existence_supported:
         return H3_VERDICT_NO_THRESHOLD
-    if weak_identification_hard:
-        return H3_VERDICT_WEAK
-    if slope_supported:
-        return H3_VERDICT_SUPPORTED
-    if slope_contradicted:
-        return H3_VERDICT_CONTRADICTED
-    if level_jump_supported:
-        return H3_VERDICT_LEVEL_ONLY
-    return H3_VERDICT_NO_SLOPE_CHANGE
+    if not slope_increase_supported:
+        return H3_VERDICT_NO_SLOPE_INCREASE
+    return H3_VERDICT_SUPPORTED
 
 
 # =============================================================
@@ -2497,9 +2344,6 @@ THRESHOLD_H3_PANEL_TMPL = "threshold_h3_panel_{outcome}.parquet"
 # 13_figures step reads these for the per-regime QQ / Tukey-Anscombe panels.
 THRESHOLD_H3_RESID_DIAG_TMPL = "threshold_h3_residual_diagnostics_{outcome}.parquet"
 THRESHOLD_H3_REGIME_VIF_TMPL = "threshold_h3_regime_vif_{outcome}.csv"
-# Per-draw bootstrap distribution (Task 2.1) -- one row per valid draw, feeds
-# 13_figures.py's bootstrap-distribution panel. Named h3 from the outset (new file).
-THRESHOLD_H3_BOOTSTRAP_TMPL = "threshold_h3_bootstrap_{outcome}.parquet"
 # Hansen (2000) concentrated objective over the SAME trimmed grid the argmin was
 # taken on: SSE(gamma), LR_n(gamma) and the heteroskedasticity-robust LR*_n(gamma).
 # READOUT ONLY -- every quantity in it is already computed inside
@@ -2658,7 +2502,7 @@ def prepare_outcome_sample(
 #
 # Diagnostics are REPORTED. 
 
-def weighted_vif(target: np.ndarray, X: np.ndarray, w: np.ndarray) -> float:
+def vif(target: np.ndarray, X: np.ndarray) -> float:
     """VIF of *target* in the weighted design [1, X]: 1/(1 - R2_weighted).
 
     The SAME definition as 10b_SQ2_robustness._weighted_vif, which produces the
@@ -2675,25 +2519,23 @@ def weighted_vif(target: np.ndarray, X: np.ndarray, w: np.ndarray) -> float:
     if X.size == 0 or X.shape[1] == 0:
         return 1.0
     Z = np.column_stack([np.ones_like(target), X])
-    sw = np.sqrt(w)
     try:
-        coef = np.linalg.solve((Z * sw[:, None]).T @ (Z * sw[:, None]),
-                               (Z * sw[:, None]).T @ (target * sw))
+        coef = np.linalg.solve(Z.T @ Z, Z.T @ target)
     except np.linalg.LinAlgError:
         return float("nan")
     resid = target - Z @ coef
-    sse = float(np.sum(w * resid ** 2))
-    wbar = float(np.sum(w * target) / np.sum(w))
-    sst = float(np.sum(w * (target - wbar) ** 2))
+    sse = float(resid @ resid)
+    tbar = float(np.mean(target))
+    sst = float(np.sum((target - tbar) ** 2))
     if not (sst > 0):
         return float("nan")
     r2 = 1.0 - sse / sst
     return float("inf") if r2 >= 1.0 else float(1.0 / (1.0 - r2))
 
 
-def regime_residual_diagnostics(fit: dict, w: np.ndarray, below: np.ndarray,
+def regime_residual_diagnostics(fit: dict, below: np.ndarray,
                                 ) -> dict[str, np.ndarray]:
-    """Weighted leverage, studentised residual and Cook's D for the fitted model.
+    """Leverage, studentised residual and Cook's D for the fitted OLS model.
 
     The two-regime fit is WLS on the stacked design Z, so the hat matrix is
     H = W^(1/2) Z (Z'WZ)^-1 Z' W^(1/2) and its diagonal is
@@ -2714,23 +2556,23 @@ def regime_residual_diagnostics(fit: dict, w: np.ndarray, below: np.ndarray,
     """
     Z, resid = fit["Z"], fit["resid"]
     n, k = Z.shape
-    ZtWZ = (Z * w[:, None]).T @ Z
+    ZtWZ = Z.T @ Z
     try:
         ZtWZ_inv = np.linalg.inv(ZtWZ)
     except np.linalg.LinAlgError:
         ZtWZ_inv = np.linalg.pinv(ZtWZ)
-    h = w * np.einsum("ij,ij->i", Z @ ZtWZ_inv, Z)
+    h = np.einsum("ij,ij->i", Z @ ZtWZ_inv, Z)
     one_minus_h = np.clip(1.0 - h, 1e-12, None)
-    sse_w = float(np.sum(w * resid ** 2))
+    sse_w = float(resid @ resid)
     sigma2 = sse_w / max(n - k, 1)
-    std_resid = (np.sqrt(w) * resid / (np.sqrt(sigma2) * np.sqrt(one_minus_h))
+    std_resid = (resid / (np.sqrt(sigma2) * np.sqrt(one_minus_h))
                  if sigma2 > 0 else np.zeros_like(resid))
     cooks = (std_resid ** 2 / k) * (h / one_minus_h)
     return {"leverage": h, "std_resid": std_resid, "cooks_d": cooks,
             "regime_below": below.astype(int), "k_params": k, "sigma2": sigma2}
 
 
-def regime_vif_table(q: np.ndarray, X: np.ndarray, w: np.ndarray,
+def regime_vif_table(q: np.ndarray, X: np.ndarray,
                      below: np.ndarray, outcome: str, tau_hat: float,
                      ) -> pd.DataFrame:
     """Per-regime VIF for FIAR **and for every control**, one row per predictor.
@@ -2745,12 +2587,12 @@ def regime_vif_table(q: np.ndarray, X: np.ndarray, w: np.ndarray,
 
     That gap is what this table fills, in a NEW file. The watched CSV is never
     edited: its numbers stay exactly what the frozen baseline holds, and the
-    FIAR rows here are computed with the identical weighted_vif definition, so the
+    FIAR rows here are computed with the identical unweighted vif() definition, so the
     two can be read against each other.
     """
     rows: list[dict[str, Any]] = []
     for regime, m in (("below", below), ("above", ~below)):
-        qq, XX, ww = q[m], X[m], w[m]
+        qq, XX = q[m], X[m]
         if len(qq) == 0:
             continue
         design = np.column_stack([qq, XX]) if XX.size else qq[:, None]
@@ -2760,9 +2602,9 @@ def regime_vif_table(q: np.ndarray, X: np.ndarray, w: np.ndarray,
             rows.append({
                 "outcome": outcome, "regime": regime, "tau_hat": float(tau_hat),
                 "predictor": name,
-                "vif_weighted": weighted_vif(design[:, j], others, ww),
+                "vif": vif(design[:, j], others),
                 "n_tracts": int(m.sum()),
-                "weighting": "policy (w = baseline in-force policies), as the primary",
+                "weighting": REGRESSION_WEIGHTING,
                 "extends": ("sq2_collinearity_by_regime.csv, which carries FIAR's "
                             "VIF only; the control rows are the new part"),
             })
@@ -2795,7 +2637,6 @@ def estimate_outcome_h3(
     # still takes one -- 10b's with-controls variants and the Hansen replication
     # pass a populated X through the same code path.
     X = np.empty((len(sub), 0), dtype=float)
-    w = sub["weight"].to_numpy(dtype=float)          # policy weighting (primary)
     c = sub["cluster"].to_numpy()
     n = len(y)
     meta = sample_meta or {"n_before_completeness_filter": n, "n_full_exit_retained": 0}
@@ -2812,101 +2653,83 @@ def estimate_outcome_h3(
         "bootstrap_draws_requested": n_boot, "seed": seed,
     }
     try:
-        grid = build_threshold_grid(q, w, TRIM_FRACTION, GRID_MAX_POINTS, MIN_REGIME_FRAC)
+        # STAGE 2 (location) and the LR profile run on the FULL admissible
+        # observed-value support -- Hansen's own uncapped search.
+        grid = build_threshold_grid(q, TRIM_FRACTION, GRID_MAX_POINTS, MIN_REGIME_FRAC)
         if len(grid) == 0:
             raise ThresholdSampleTooThin(f"empty grid for {outcome} (n={n})")
-        tau_hat, sse_seq, fit = estimate_threshold(y, q, X, w, grid)
-        sse_null = fit_null_model(y, q, X, w)["sse"]
+        # STAGE 1 (existence) takes its supremum over the SAME admissible
+        # observed-value support. Reducing it would change the statistic, so the
+        # confirmatory test does not reduce it.
+        grid_existence = build_threshold_grid(
+            q, TRIM_FRACTION, EXISTENCE_GRID_MAX_POINTS, MIN_REGIME_FRAC)
+        tau_hat, sse_seq, fit = estimate_threshold(y, q, X, grid)
+        sse_null = fit_null_model(y, q, X)["sse"]
         # --- Hansen's concentrated LR readout over the SAME grid (no re-fitting,
         #     no re-search): SSE(gamma) is already in hand, so LR_n and LR*_n cost
         #     one eta_hat_sq estimate. Written out for the LR-profile figure; the
         #     interval it implies assumes INDEPENDENCE and is reported ALONGSIDE
         #     (never instead of) the county-block CI that stays primary. ---
-        eta_sq = estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], w, tau_hat)
+        eta_sq = estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat)
         lr = lr_sequence_and_ci(sse_seq, grid, fit["sse"], n, eta_sq)
-        exist = existence_test(y, q, X, w, grid, c, n_boot, seed)
-        vcov, _ = cluster_robust_vcov(fit["Z"], fit["resid"], w, c)
-        cond = slope_inference(fit, vcov, tau_hat)   # conditional, as-if-tau-known
-        boot = bootstrap_threshold_and_slope(
-            y, q, X, w, c, TRIM_FRACTION, MIN_REGIME_FRAC, GRID_MAX_POINTS, n_boot, seed)
+        exist = existence_test(y, q, X, grid_existence, n_boot, seed)
+        # STAGES 3, 4A, 4B: HC0 (White) covariance on the final two-regime OLS
+        # fit, then the two fitted regime lines, the confirmatory one-sided slope
+        # test, and the DESCRIPTIVE fitted-value discontinuity.
+        vcov = hc0_vcov(fit["Z"], fit["resid"])
+        rel = regime_relationship(fit, vcov, tau_hat)
         below = q <= tau_hat
         # W6: influence/leverage of the FINAL fitted model, computed once here and
         # consumed both by the exported frame and by the summary scalars below.
-        _resid_diag = regime_residual_diagnostics(fit, w, below)
+        _resid_diag = regime_residual_diagnostics(fit, below)
         n_low, n_high = int(below.sum()), int((~below).sum())
-        counties_below = int(len(np.unique(c[below])))
-        counties_above = int(len(np.unique(c[~below])))
-        # --- bootstrap tau-distribution diagnostics (Task 2) ---
-        taus_b = boot["taus"]
-        if len(taus_b) > 0:
-            _uniq, _counts = np.unique(taus_b, return_counts=True)
-            tau_boot_sd = float(np.std(taus_b))
-            tau_boot_iqr = float(np.percentile(taus_b, 75) - np.percentile(taus_b, 25))
-            tau_boot_n_distinct = int(len(_uniq))
-            tau_boot_modal_share = float(_counts.max() / len(taus_b))
-        else:
-            tau_boot_sd = tau_boot_iqr = tau_boot_modal_share = float("nan")
-            tau_boot_n_distinct = 0
-        # Point estimates come from cond (conditional on tau_hat); intervals from
-        # the bootstrap. They can disagree -- flag it, never swap one for the other.
-        beta_diff_outside = bool(np.isfinite(boot["beta_diff_ci_lo"]) and np.isfinite(boot["beta_diff_ci_hi"])
-                                 and (cond["beta_diff"] < boot["beta_diff_ci_lo"]
-                                      or cond["beta_diff"] > boot["beta_diff_ci_hi"]))
-        level_jump_outside = bool(np.isfinite(boot["level_jump_ci_lo"]) and np.isfinite(boot["level_jump_ci_hi"])
-                                  and (cond["discontinuity"] < boot["level_jump_ci_lo"]
-                                       or cond["discontinuity"] > boot["level_jump_ci_hi"]))
-        weak = compute_weak_id_flags(
-            tau_hat, grid, sse_seq, sse_null, boot["tau_ci_lo"], boot["tau_ci_hi"],
-            n_low, n_high, counties_below, counties_above, boot["n_valid"], boot["n_requested"],
-            tau_boot_modal_share=tau_boot_modal_share)
+        weak = compute_weak_id_flags(tau_hat, grid, sse_seq, sse_null, n_low, n_high)
         res.update({
             "estimation_ok": True,
+            # --- STAGE 1: threshold existence -----------------------------
+            "existence_p_raw": exist["existence_p"],
+            "existence_supLM": exist["supLM"],
+            "existence_tau_at_sup": exist["tau_at_sup"],
+            # --- STAGE 2: threshold location ------------------------------
+            #     tau_hat is final. Its UNCERTAINTY measure is NOT: the Hansen LR
+            #     inversion below is computed and exported for replication and
+            #     validation, and is deliberately NOT labelled the primary CI
+            #     until the jump/kink-robust choice is resolved. No column here
+            #     claims to be "the" threshold confidence interval.
             "tau_hat": float(tau_hat),
-            "tau_ci_low_cluster": boot["tau_ci_lo"], "tau_ci_high_cluster": boot["tau_ci_hi"],
-            "existence_p_raw": exist["p_robust_cluster"],   # PRIMARY existence statistic
-            "supLM": exist["supLM"], "supF": exist["supF"],
-            "p_homosk": exist["p_homosk"], "p_robust_iid": exist["p_robust_iid"],
-            "beta_below": cond["beta1"], "beta_above": cond["beta2"],
-            "beta_difference": cond["beta_diff"],
-            "beta_difference_ci_low": boot["beta_diff_ci_lo"],
-            "beta_difference_ci_high": boot["beta_diff_ci_hi"],
-            # --- SLOPE, Family 2: CONFIRMATORY, H0: Delta-beta <= 0 vs H1: > 0 ---
+            "eta_hat_sq": eta_sq,
+            # The accepted set, kept AS A SET. No (lo, hi) pair is stored: see
+            # lr_sequence_and_ci() on why the hull must not stand in for it.
+            "tau_lr_n_candidates": lr["n_candidates"],
+            "tau_lr_n_accepted_robust": lr["n_accepted_robust"],
+            "tau_lr_n_components_robust": lr["n_components_robust"],
+            "tau_lr_components_robust": _format_components(lr["components_robust"]),
+            "tau_lr_covers_full_support": lr["covers_full_support_robust"],
+            "tau_ci_method": TAU_CI_METHOD,
+            # --- STAGE 3: the two fitted regime equations -----------------
+            "alpha_below": rel["alpha_below"], "beta_below": rel["beta_below"],
+            "alpha_above": rel["alpha_above"], "beta_above": rel["beta_above"],
+            # --- STAGE 4A: CONFIRMATORY one-sided slope test --------------
             "slope_hypothesis": SLOPE_HYPOTHESIS,
-            "slope_change_p_raw_one_sided": boot["beta_diff_p_increase"],   # PRIMARY slope test
-            "slope_change_p_centered_one_sided": _centered_bootstrap_p(
-                boot["diffs"], cond["beta_diff"], side="greater"),          # Item 3 (co-primary)
-            # --- SLOPE, Family 2E: EXPLORATORY mirror, H0: Delta-beta >= 0 ------
-            #     Decides ONLY the "contradicted" reading; never support for H3.
-            "slope_decrease_p_raw_one_sided": boot["beta_diff_p_decrease"],
-            "slope_decrease_p_centered_one_sided": _centered_bootstrap_p(
-                boot["diffs"], cond["beta_diff"], side="less"),
-            "slope_change_p_conditional_one_sided": cond["p_one_sided"],    # technical (tau known), SAME null as Family 2
-            "slope_change_p_conditional_two_sided": cond["p_two_sided"],    # documented reference only
-            "alpha_below": cond["alpha1"], "alpha_above": cond["alpha2"],
-            "discontinuity": cond["discontinuity"],
-            # --- level jump at the threshold (Test 2a, Task 1) ---
-            "level_jump": cond["discontinuity"],                     # point est. (conditional on tau_hat)
-            "level_jump_se_conditional": cond["discontinuity_se"],   # delta-method SE (as-if tau known)
-            "level_jump_ci_low": boot["level_jump_ci_lo"],           # county-block bootstrap CI
-            "level_jump_ci_high": boot["level_jump_ci_hi"],
-            "level_jump_p_raw_two_sided": boot["level_jump_p_two_sided"],  # PRIMARY level-jump test
-            "level_jump_p_centered_two_sided": _centered_bootstrap_p(boot["deltas"], cond["discontinuity"]),  # Item 3 (secondary)
-            # --- retained bootstrap diagnostics (Task 2) ---
-            "beta_below_boot_mean": boot["beta_below_boot_mean"],
-            "beta_above_boot_mean": boot["beta_above_boot_mean"],
-            "level_jump_boot_mean": boot["level_jump_boot_mean"],
-            "tau_boot_sd": tau_boot_sd, "tau_boot_iqr": tau_boot_iqr,
-            "tau_boot_n_distinct": tau_boot_n_distinct,
-            "tau_boot_modal_share": tau_boot_modal_share,
-            "beta_difference_outside_bootstrap_ci": beta_diff_outside,
-            "level_jump_outside_bootstrap_ci": level_jump_outside,
+            "delta_beta": rel["delta_beta"],
+            "delta_beta_se": rel["delta_beta_se"],
+            "delta_beta_z": rel["delta_beta_z"],
+            "slope_p_one_sided": rel["slope_p_one_sided"],
+            # --- STAGE 4B: DESCRIPTIVE fitted-value discontinuity ---------
+            #     No SE, no p, no interval, no Holm family, by decision.
+            "fitted_below_at_tau": rel["fitted_below_at_tau"],
+            "fitted_above_at_tau": rel["fitted_above_at_tau"],
+            "estimated_level_discontinuity": rel["estimated_level_discontinuity"],
             "n_below": n_low, "n_above": n_high,
-            "counties_below": counties_below, "counties_above": counties_above,
-            "bootstrap_draws_valid": boot["n_valid"],
+            "n_grid_candidates": int(len(grid)),
+            "n_grid_candidates_existence": int(len(grid_existence)),
             "grid_min": float(grid[0]), "grid_max": float(grid[-1]),
+            # The panel carries the fitted value AND the regime line each tract
+            # sits on, so 13_figures can draw the two fitted equations directly
+            # rather than re-deriving them from coefficients.
             "_panel": pd.DataFrame({
                 "fips11": sub["fips11"].to_numpy(), "fiar": q, "outcome_value": y,
-                "weight": w, "fitted": fit["fitted"], "regime_below": below.astype(int),
+                "fitted": fit["fitted"], "regime_below": below.astype(int),
             }),
             # --- W6 residual diagnostics. A NEW frame, not a widening of
             #     _panel above: threshold_h3_panel_{outcome}.parquet already has
@@ -2916,12 +2739,12 @@ def estimate_outcome_h3(
             "_residual_diagnostics": pd.DataFrame({
                 "fips11": sub["fips11"].to_numpy(),
                 "county5": c,
-                "fiar": q, "outcome_value": y, "weight": w,
+                "fiar": q, "outcome_value": y,
                 "fitted": fit["fitted"], "resid": fit["resid"],
                 **{k_: v_ for k_, v_ in _resid_diag.items()
                    if k_ in ("leverage", "std_resid", "cooks_d", "regime_below")},
             }),
-            "_regime_vif": regime_vif_table(q, X, w, below, outcome, tau_hat),
+            "_regime_vif": regime_vif_table(q, X, below, outcome, tau_hat),
             # Block Moran's I of the residuals: the MEASURED motivation for the
             # county-clustered inference this file uses throughout, reported as a
             # diagnostic rather than assumed. Same statistic as family A and B.
@@ -2936,21 +2759,17 @@ def estimate_outcome_h3(
                            "where the model is right. Specification is carried by "
                            "the sup-LM existence test and the switching-restriction "
                            "Wald test."),
-            # Per-draw bootstrap distribution (Task 2.1): written to
-            # threshold_h3_bootstrap_{outcome}.parquet by run_h3_analysis().
-            "_bootstrap": pd.DataFrame({
-                "draw": np.arange(boot["n_valid"]),
-                "tau": boot["taus"], "beta_diff": boot["diffs"], "level_jump": boot["deltas"],
-            }),
             # Hansen objective profile (readout only): written to
             # threshold_h3_lr_profile_{outcome}.parquet by run_h3_analysis().
             "_lr_profile": pd.DataFrame({
                 "gamma": grid, "sse": sse_seq,
                 "lr_homosk": lr["lr_homosk"], "lr_robust": lr["lr_robust"],
+                # THE AUTHORITATIVE FORM OF THE ACCEPTED SET: one flag per
+                # candidate. Every consumer that needs the set reads this, not a
+                # pair of bounds, so the set can never be silently convexified.
+                "accepted_robust": lr["accepted_robust"],
+                "accepted_homosk": lr["accepted_homosk"],
             }),
-            "eta_hat_sq": eta_sq,
-            "tau_ci_low_lr_robust": lr["ci_lo_robust"], "tau_ci_high_lr_robust": lr["ci_hi_robust"],
-            "tau_ci_low_lr_homosk": lr["ci_lo_homosk"], "tau_ci_high_lr_homosk": lr["ci_hi_homosk"],
             **{k: weak[k] for k in weak},
         })
     except (np.linalg.LinAlgError, ThresholdSampleTooThin) as exc:
@@ -2963,48 +2782,20 @@ def estimate_outcome_h3(
             "weak_identification_reason": f"estimation failed ({type(exc).__name__})",
             "weak_identification_hard": True,
         })
-        for k in ("tau_hat", "tau_ci_low_cluster", "tau_ci_high_cluster", "existence_p_raw",
-                  "beta_below", "beta_above", "beta_difference", "beta_difference_ci_low",
-                  "beta_difference_ci_high", "slope_change_p_raw_one_sided",
-                  "slope_change_p_centered_one_sided", "slope_decrease_p_raw_one_sided",
-                  "slope_decrease_p_centered_one_sided", "level_jump_p_centered_two_sided",
-                  "level_jump", "level_jump_se_conditional", "level_jump_ci_low",
-                  "level_jump_ci_high", "level_jump_p_raw_two_sided", "level_jump_boot_mean",
-                  "beta_below_boot_mean", "beta_above_boot_mean",
-                  "tau_boot_sd", "tau_boot_iqr", "tau_boot_modal_share"):
+        for k in ("tau_hat", "existence_p_raw", "eta_hat_sq",
+                  "alpha_below", "beta_below", "alpha_above", "beta_above",
+                  "delta_beta", "delta_beta_se", "delta_beta_z", "slope_p_one_sided",
+                  "fitted_below_at_tau", "fitted_above_at_tau",
+                  "estimated_level_discontinuity"):
             res[k] = float("nan")
-        for k in ("n_below", "n_above", "counties_below", "counties_above", "tau_boot_n_distinct"):
+        for k in ("n_below", "n_above", "n_grid_candidates", "n_grid_candidates_existence",
+                  "tau_lr_n_candidates", "tau_lr_n_accepted_robust",
+                  "tau_lr_n_components_robust"):
             res[k] = 0
-        res["beta_difference_outside_bootstrap_ci"] = False
-        res["level_jump_outside_bootstrap_ci"] = False
+        res["tau_ci_method"] = TAU_CI_METHOD
+        res["tau_lr_components_robust"] = ""
+        res["tau_lr_covers_full_support"] = False
     return res
-
-
-def _assign_level_jump_family(results: dict[str, dict[str, Any]]) -> None:
-    """
-    Family 3 (Task 1): Holm across the level-jump p-values of the outcomes that
-    passed Family 1 (threshold_supported), mutating each result in place with
-    level_jump_p_holm_two_sided and level_jump_supported.
-
-    This is a SEPARATE family from the slope-change tests (Family 2): the six
-    tests are never pooled. The level-jump test decomposes the existence test's
-    joint null; it is not a second slope test. Outcomes that failed Family 1
-    carry NaN for level_jump_p_holm_two_sided and level_jump_supported=False.
-
-    CO-PRIMARY (Item 3): both the plus-one and the null-recentred (centered) p are
-    Holm-corrected over the family; "supported" requires BOTH to reject at
-    H3_ALPHA (agreement), and a disagreement is flagged.
-    """
-    supp = [o for o, r in results.items() if r["threshold_supported"]]
-    lj_holm = holm_correction({o: results[o]["level_jump_p_raw_two_sided"] for o in supp}) if supp else {}
-    lj_holm_cent = holm_correction({o: results[o]["level_jump_p_centered_two_sided"] for o in supp}) if supp else {}
-    for o, r in results.items():
-        r["level_jump_p_holm_two_sided"] = lj_holm.get(o, float("nan"))
-        r["level_jump_p_centered_holm_two_sided"] = lj_holm_cent.get(o, float("nan"))
-        rej_plus = np.isfinite(r["level_jump_p_holm_two_sided"]) and r["level_jump_p_holm_two_sided"] < H3_ALPHA
-        rej_cent = np.isfinite(r["level_jump_p_centered_holm_two_sided"]) and r["level_jump_p_centered_holm_two_sided"] < H3_ALPHA
-        r["level_jump_methods_agree"] = bool(r["threshold_supported"] and (rej_plus == rej_cent))
-        r["level_jump_supported"] = bool(r["threshold_supported"] and rej_plus and rej_cent)
 
 
 def run_h3_analysis(
@@ -3029,26 +2820,21 @@ def run_h3_analysis(
             print(f"      n={r['n_tracts']:,} counties={r['n_counties']:,} "
                   f"tau={fiar_ratio_to_pct(r['tau_hat']):.2f}%  "
                   f"existence p_raw={r['existence_p_raw']:.4f}  "
-                  f"Delta-beta p(1s, up)={r['slope_change_p_raw_one_sided']:.4f}")
+                  f"Delta-beta p(1s)={r['slope_p_one_sided']:.4f}")
             panel = r.pop("_panel")
-            for col in ("tau_hat", "tau_ci_low_cluster", "tau_ci_high_cluster",
-                        "alpha_below", "alpha_above", "beta_below", "beta_above"):
+            for col in ("tau_hat", "alpha_below", "alpha_above",
+                        "beta_below", "beta_above"):
                 panel[col] = r[col]
             panel["outcome"], panel["spec"] = outcome, MODEL_SPECIFICATION
             panel.to_parquet(os.path.join(out_dir, THRESHOLD_H3_PANEL_TMPL.format(outcome=outcome)), index=False)
-            # Per-draw bootstrap distribution (Task 2.1)
-            boot_df = r.pop("_bootstrap")
-            boot_df["outcome"], boot_df["spec"] = outcome, MODEL_SPECIFICATION
-            boot_df.to_parquet(os.path.join(out_dir, THRESHOLD_H3_BOOTSTRAP_TMPL.format(outcome=outcome)), index=False)
             # Hansen objective profile over the trimmed grid (readout only). The
             # per-outcome scalars travel WITH the curve so the figure never has to
             # re-join it against the summary to know where tau_hat and the two
             # intervals sit, or which critical value the region was cut at.
             lr_df = r.pop("_lr_profile")
             lr_df["outcome"], lr_df["spec"] = outcome, MODEL_SPECIFICATION
-            for col in ("tau_hat", "eta_hat_sq", "tau_ci_low_cluster", "tau_ci_high_cluster",
-                        "tau_ci_low_lr_robust", "tau_ci_high_lr_robust",
-                        "tau_ci_low_lr_homosk", "tau_ci_high_lr_homosk"):
+            for col in ("tau_hat", "eta_hat_sq", "tau_lr_n_accepted_robust",
+                        "tau_lr_n_components_robust", "tau_lr_covers_full_support"):
                 lr_df[col] = r[col]
             lr_df["lr_critical_value"] = LR_CRITICAL_VALUE
             lr_df.to_parquet(os.path.join(out_dir, THRESHOLD_H3_LR_PROFILE_TMPL.format(outcome=outcome)), index=False)
@@ -3067,25 +2853,28 @@ def run_h3_analysis(
                   f"{r['resid_moran_I']:+.4f} (p={r['resid_moran_p']:.1e}), "
                   f"max leverage {r['resid_leverage_max']:.4f}, "
                   f"max Cook's D {r['resid_cooks_d_max']:.4f}; no RESET by design")
-            # Point-vs-bootstrap disagreement (Task 2.3): report, never "fix" by
-            # swapping the point estimate for the bootstrap mean.
-            if r.get("beta_difference_outside_bootstrap_ci"):
-                print(f"      WARNING [{outcome}]: conditional beta_difference "
-                      f"({r['beta_difference']:+.4f}) lies OUTSIDE its bootstrap 95% CI "
-                      f"[{r['beta_difference_ci_low']:+.4f},{r['beta_difference_ci_high']:+.4f}].")
-            if r.get("level_jump_outside_bootstrap_ci"):
-                print(f"      WARNING [{outcome}]: conditional level_jump "
-                      f"({r['level_jump']:+.4f}) lies OUTSIDE its bootstrap 95% CI "
-                      f"[{r['level_jump_ci_low']:+.4f},{r['level_jump_ci_high']:+.4f}].")
-            if r.get("bootstrap_threshold_multimodal"):
-                print(f"      WARNING [{outcome}]: bootstrap tau distribution multimodal "
-                      f"(modal share {r['tau_boot_modal_share']:.2f} at a wide CI) -- "
-                      f"percentile interval poorly calibrated.")
         else:
             print(f"      SKIPPED: {r['estimation_error']}")
 
-    # --- Family 1 (existence): Holm-adjusted across all estimation-ok outcomes ---
-    exist_p = {o: r["existence_p_raw"] for o, r in results.items() if r["estimation_ok"]}
+    # === THE TWO HOLM FAMILIES, AND THERE ARE ONLY TWO ======================
+    # CER, CDI and DII are three EQUALLY RANKED confirmatory outcomes, so each
+    # confirmatory question is corrected across all three. Both families are
+    # FIXED: membership is the outcome set, never a subset chosen by looking at
+    # results. In particular the slope family is NOT conditioned on the existence
+    # test -- that would make the second-stage family data-dependent.
+    #
+    # Holm is applied to NOTHING ELSE. Not to tau_hat, not to the threshold
+    # uncertainty set, not to individual regime coefficients, not to the fitted
+    # values at tau_hat, and not to the estimated fitted-value discontinuity --
+    # the last of which carries no p-value at all.
+    #
+    # An outcome whose estimation failed contributes no p-value and is absent
+    # from both families; that is a structural fact about the data, not a
+    # results-dependent choice.
+    estimable = [o for o in H3_OUTCOMES if results[o]["estimation_ok"]]
+
+    # --- FAMILY 1: threshold existence, over CER/CDI/DII --------------------
+    exist_p = {o: results[o]["existence_p_raw"] for o in estimable}
     exist_holm = holm_correction(exist_p) if exist_p else {}
     for o, r in results.items():
         r["existence_p_holm"] = exist_holm.get(o, float("nan"))
@@ -3093,199 +2882,140 @@ def run_h3_analysis(
                                         and np.isfinite(r["existence_p_holm"])
                                         and r["existence_p_holm"] < H3_ALPHA)
 
-    # --- Family 2 (slope change, CONFIRMATORY): the null is the INEQUALITY
-    #     H0: Delta-beta <= 0, so only a STEEPENING can reject it. CO-PRIMARY --
-    #     Holm the plus-one p AND the null-recentred (centered) p over the same
-    #     family; "supported" requires BOTH to reject at H3_ALPHA (agreement),
-    #     and a disagreement is flagged (Item 3, per Leandra's "report both,
-    #     require agreement" decision).
-    #
-    #     Family 2E (EXPLORATORY) is the same machinery on the mirror null
-    #     H0: Delta-beta >= 0. It runs over the SAME membership and is Holm-
-    #     corrected SEPARATELY -- pooling the two would double-count the same
-    #     Delta-beta and quietly rebuild a two-sided test. It decides ONLY the
-    #     "contradicted" reading and can never make H3 supported. ---
-    supp = [o for o, r in results.items() if r["threshold_supported"]]
-
-    def _holm_pair(raw_key: str, cent_key: str) -> Tuple[dict[str, float], dict[str, float]]:
-        if not supp:
-            return {}, {}
-        return (holm_correction({o: results[o][raw_key] for o in supp}),
-                holm_correction({o: results[o][cent_key] for o in supp}))
-
-    slope_holm, slope_holm_cent = _holm_pair(
-        "slope_change_p_raw_one_sided", "slope_change_p_centered_one_sided")
-    down_holm, down_holm_cent = _holm_pair(
-        "slope_decrease_p_raw_one_sided", "slope_decrease_p_centered_one_sided")
+    # --- FAMILY 2: one-sided positive Delta-beta, over CER/CDI/DII ----------
+    slope_p = {o: results[o]["slope_p_one_sided"] for o in estimable}
+    slope_holm = holm_correction(slope_p) if slope_p else {}
     for o, r in results.items():
         r["slope_hypothesis"] = SLOPE_HYPOTHESIS
-        r["slope_change_p_holm_one_sided"] = slope_holm.get(o, float("nan"))
-        r["slope_change_p_centered_holm_one_sided"] = slope_holm_cent.get(o, float("nan"))
-        rej_plus = np.isfinite(r["slope_change_p_holm_one_sided"]) and r["slope_change_p_holm_one_sided"] < H3_ALPHA
-        rej_cent = np.isfinite(r["slope_change_p_centered_holm_one_sided"]) and r["slope_change_p_centered_holm_one_sided"] < H3_ALPHA
-        r["slope_change_methods_agree"] = bool(r["threshold_supported"] and (rej_plus == rej_cent))
-        r["slope_change_supported"] = bool(r["threshold_supported"] and rej_plus and rej_cent)
-        # Family 2E -- exploratory, same agreement rule, never support for H3.
-        r["slope_decrease_p_holm_one_sided"] = down_holm.get(o, float("nan"))
-        r["slope_decrease_p_centered_holm_one_sided"] = down_holm_cent.get(o, float("nan"))
-        dn_plus = np.isfinite(r["slope_decrease_p_holm_one_sided"]) and r["slope_decrease_p_holm_one_sided"] < H3_ALPHA
-        dn_cent = np.isfinite(r["slope_decrease_p_centered_holm_one_sided"]) and r["slope_decrease_p_centered_holm_one_sided"] < H3_ALPHA
-        r["slope_decrease_methods_agree"] = bool(r["threshold_supported"] and (dn_plus == dn_cent))
-        r["slope_change_contradicted"] = bool(r["threshold_supported"] and dn_plus and dn_cent
-                                              and not r["slope_change_supported"])
+        r["slope_p_one_sided_holm"] = slope_holm.get(o, float("nan"))
+        r["slope_increase_supported"] = bool(r["estimation_ok"]
+                                             and np.isfinite(r["slope_p_one_sided_holm"])
+                                             and r["slope_p_one_sided_holm"] < H3_ALPHA)
 
-    # --- Family 3 (level jump): Holm across the outcomes with a supported threshold ---
-    _assign_level_jump_family(results)
-
-    # Actual family sizes (Item 8): how many tests each Holm correction spanned.
-    # Recorded so the CSV reader can reconstruct the adjustment; the existence
-    # family spans the estimation-ok outcomes, the slope/level families span the
-    # outcomes with a supported threshold.
-    existence_family_size = len(exist_p)
-    component_family_size = len(supp)   # families 2, 2E and 3 share membership
+    family_size = len(estimable)
     for o, r in results.items():
-        r["existence_family_size"] = existence_family_size
-        r["slope_family_size"] = component_family_size   # also the size of Family 2E
-        r["level_jump_family_size"] = component_family_size
+        r["existence_family_size"] = family_size
+        r["slope_family_size"] = family_size
 
-    # --- shape + descriptive pattern + verdict ---
+    # --- descriptive pattern + the four-branch verdict ---
     for o, r in results.items():
-        if r["estimation_ok"]:
-            # shape_label: gated on significance (the statistical EVIDENCE).
-            # Each direction is gated on its OWN adjusted p -- the upward label on
-            # the confirmatory family, the downward label on the exploratory one.
-            r["shape_label"] = classify_slope_shape(
-                r["beta_below"], r["beta_above"],
-                r["slope_change_p_holm_one_sided"], r["slope_decrease_p_holm_one_sided"])
-            # pattern_label: the point-estimate PATTERN, no significance gate (Item 4).
-            r["pattern_label"] = describe_slope_pattern(r["beta_below"], r["beta_above"])
-        else:
-            r["shape_label"] = "Insufficient data or estimation failed"
-            r["pattern_label"] = "n/a"
+        # Purely descriptive, no significance gate and no inferential category.
+        r["pattern_label"] = (describe_slope_pattern(r["beta_below"], r["beta_above"])
+                              if r["estimation_ok"] else "n/a")
         r["outcome_h3_verdict"] = assign_h3_verdict(
-            r["estimation_ok"], r["threshold_supported"], r["slope_change_supported"],
-            r.get("level_jump_supported", False),
-            r.get("slope_change_contradicted", False), r.get("weak_identification_hard", False))
+            estimation_ok=r["estimation_ok"],
+            identification_ok=not r.get("weak_identification_hard", False),
+            existence_supported=r["threshold_supported"],
+            slope_increase_supported=r["slope_increase_supported"])
     return results
 
 
 def build_h3_summary(results: dict[str, dict[str, Any]], mode: str, n_boot: int, seed: int) -> pd.DataFrame:
-    """One canonical thesis-ready row per outcome (Section 9). Full-precision raw
-    values are kept; human-readable companions (percent / percentage-point /
-    per-0.1pp-FIAR) are appended so the reader never has to convert units.
+    """
+    One thesis-ready row per outcome, laid out in the FIVE-STAGE order the
+    analysis actually runs in, so the sequence is visible in the artefact:
 
-    Slope columns are named for the SIDE of their test: the confirmatory family is
-    one-sided (slope_change_p_*_one_sided, H0 in slope_hypothesis), its exploratory
-    downward mirror is slope_decrease_p_*_one_sided, and only LEVEL JUMP keeps
-    *_two_sided. A two-sided Delta-beta p, if ever wanted, is recoverable as
-    min(1, 2*min(slope_change_p_raw_one_sided, slope_decrease_p_raw_one_sided))."""
+      Stage 1  existence_p_raw, existence_p_holm, threshold_supported
+      Stage 2  tau_hat, and the PROVISIONAL LR set (tau_ci_method says so)
+      Stage 3  alpha_below, beta_below, alpha_above, beta_above
+      Stage 4A delta_beta, delta_beta_se, slope_p_one_sided(+_holm),
+               slope_increase_supported
+      Stage 4B fitted_below_at_tau, fitted_above_at_tau,
+               estimated_level_discontinuity -- DESCRIPTIVE, no inference
+      Stage 5  outcome_h3_verdict
+
+    WHAT IS DELIBERATELY ABSENT. No p-value, standard error, interval or
+    significance flag for the fitted-value discontinuity; no threshold_pattern
+    categorical; no significance-gated shape label. Each was removed by explicit
+    decision rather than omitted, and re-adding any of them is a methodological
+    change, not a reporting one.
+
+    Full-precision values are kept; human-readable companions (percent /
+    percentage-point / per-0.1pp-FIAR) are appended so the reader never has to
+    convert units.
+    """
     rows: List[dict[str, Any]] = []
     for outcome in H3_OUTCOMES:
         r = results[outcome]
+        nan = float("nan")
         row = {
             "outcome": outcome,
             "outcome_label": r["outcome_label"],
             "sample_definition": r["sample_definition"],
             "realised_estimand": r.get("realised_estimand", ""),
             "n_tracts": r["n_tracts"],
-            "n_counties": r["n_counties"],
-            "n_before_completeness_filter": r.get("n_before_completeness_filter", 0),
-            "n_full_exit_retained": r.get("n_full_exit_retained", 0),
-            "tau_hat": r.get("tau_hat", float("nan")),
-            "tau_ci_low_cluster": r.get("tau_ci_low_cluster", float("nan")),
-            "tau_ci_high_cluster": r.get("tau_ci_high_cluster", float("nan")),
-            "existence_p_raw": r.get("existence_p_raw", float("nan")),
-            "existence_p_holm": r.get("existence_p_holm", float("nan")),
-            "threshold_supported": r.get("threshold_supported", False),
-            "beta_below": r.get("beta_below", float("nan")),
-            "beta_above": r.get("beta_above", float("nan")),
-            "beta_difference": r.get("beta_difference", float("nan")),
-            "beta_difference_ci_low": r.get("beta_difference_ci_low", float("nan")),
-            "beta_difference_ci_high": r.get("beta_difference_ci_high", float("nan")),
-            # --- SLOPE, Family 2 (CONFIRMATORY, one-sided): the null the column
-            #     names refer to is spelled out in slope_hypothesis, so no reader
-            #     has to infer the side.
-            "slope_hypothesis": r.get("slope_hypothesis", SLOPE_HYPOTHESIS),
-            "slope_change_p_raw_one_sided": r.get("slope_change_p_raw_one_sided", float("nan")),
-            "slope_change_p_holm_one_sided": r.get("slope_change_p_holm_one_sided", float("nan")),
-            # Item 3 (co-primary): the plus-one and null-recentred p are reported
-            # TOGETHER (raw + Holm); "supported" requires BOTH to reject.
-            "slope_change_p_centered_one_sided": r.get("slope_change_p_centered_one_sided", float("nan")),
-            "slope_change_p_centered_holm_one_sided": r.get("slope_change_p_centered_holm_one_sided", float("nan")),
-            "slope_change_methods_agree": r.get("slope_change_methods_agree", False),
-            "slope_change_supported": r.get("slope_change_supported", False),
-            # --- SLOPE, Family 2E (EXPLORATORY mirror, H0: delta_beta >= 0) ------
-            #     Reported so that a clearly DOWNWARD shift can be stated as
-            #     contradicting H3. Never support for H3, and corrected in its own
-            #     Holm family (same membership, hence the same slope_family_size).
-            "slope_hypothesis_mirror": SLOPE_HYPOTHESIS_MIRROR,
-            "slope_decrease_p_raw_one_sided": r.get("slope_decrease_p_raw_one_sided", float("nan")),
-            "slope_decrease_p_holm_one_sided": r.get("slope_decrease_p_holm_one_sided", float("nan")),
-            "slope_decrease_p_centered_one_sided": r.get("slope_decrease_p_centered_one_sided", float("nan")),
-            "slope_decrease_p_centered_holm_one_sided": r.get("slope_decrease_p_centered_holm_one_sided", float("nan")),
-            "slope_decrease_methods_agree": r.get("slope_decrease_methods_agree", False),
-            "slope_change_contradicted": r.get("slope_change_contradicted", False),
-            # --- level jump at the threshold (Test 2a, Task 1) ---
-            "level_jump": r.get("level_jump", float("nan")),
-            "level_jump_ci_low": r.get("level_jump_ci_low", float("nan")),
-            "level_jump_ci_high": r.get("level_jump_ci_high", float("nan")),
-            "level_jump_p_raw_two_sided": r.get("level_jump_p_raw_two_sided", float("nan")),
-            "level_jump_p_holm_two_sided": r.get("level_jump_p_holm_two_sided", float("nan")),
-            "level_jump_p_centered_two_sided": r.get("level_jump_p_centered_two_sided", float("nan")),  # Item 3 (co-primary)
-            "level_jump_p_centered_holm_two_sided": r.get("level_jump_p_centered_holm_two_sided", float("nan")),
-            "level_jump_methods_agree": r.get("level_jump_methods_agree", False),
-            "level_jump_supported": r.get("level_jump_supported", False),
-            "level_jump_se_conditional": r.get("level_jump_se_conditional", float("nan")),
-            # --- estimated pattern (point est.) vs statistical evidence (Item 4) ---
-            "pattern_label": r.get("pattern_label", "n/a"),          # descriptive, no significance gate
-            "shape_label": r["shape_label"],                          # significance-gated
-            "slope_evidence": ("statistically supported" if r.get("slope_change_supported")
-                               else ("contradicted (exploratory downward test)"
-                                     if r.get("slope_change_contradicted")
-                                     else "not statistically supported")),
-            # --- Holm family sizes (Item 8) ---
+            # Sample STRUCTURE, reported descriptively. County structure no longer
+            # defines any H3 covariance (D4); the count is kept because a reader
+            # of the table should still be able to see how the sample is spread.
+            "n_counties": r.get("n_counties", 0),
+            "analysis_unit": ANALYSIS_UNIT,
+            "regression_weighting": REGRESSION_WEIGHTING,
+            "dependence_assumption": DEPENDENCE_ASSUMPTION,
+            "heteroskedasticity": HETEROSKEDASTICITY,
+            # --- STAGE 1: threshold existence -----------------------------
+            "existence_p_raw": r.get("existence_p_raw", nan),
+            "existence_p_holm": r.get("existence_p_holm", nan),
             "existence_family_size": r.get("existence_family_size", 0),
+            "threshold_supported": r.get("threshold_supported", False),
+            # --- STAGE 2: threshold location ------------------------------
+            "tau_hat": r.get("tau_hat", nan),
+            "tau_hat_pct": fiar_ratio_to_pct(r.get("tau_hat", nan)),
+            "tau_ci_method": r.get("tau_ci_method", TAU_CI_METHOD),
+            # The accepted set AS A SET. There is deliberately no (lo, hi) pair:
+            # an LR accepted set need not be connected, and its hull would assert
+            # coverage the criterion did not grant. The authoritative, per-candidate
+            # form is in threshold_h3_lr_profile_{outcome}.parquet.
+            "tau_lr_n_candidates": r.get("tau_lr_n_candidates", 0),
+            "tau_lr_n_accepted_robust": r.get("tau_lr_n_accepted_robust", 0),
+            "tau_lr_n_components_robust": r.get("tau_lr_n_components_robust", 0),
+            "tau_lr_components_robust": r.get("tau_lr_components_robust", ""),
+            # True == the criterion accepted EVERY admissible candidate, i.e. it
+            # FAILED TO LOCALISE the threshold. Not a narrow interval.
+            "tau_lr_covers_full_support": r.get("tau_lr_covers_full_support", False),
+            "eta_hat_sq": r.get("eta_hat_sq", nan),
+            # --- STAGE 3: the two fitted regime equations -----------------
+            "alpha_below": r.get("alpha_below", nan),
+            "beta_below": r.get("beta_below", nan),
+            "alpha_above": r.get("alpha_above", nan),
+            "beta_above": r.get("beta_above", nan),
+            # --- STAGE 4A: CONFIRMATORY one-sided slope test --------------
+            "slope_hypothesis": r.get("slope_hypothesis", SLOPE_HYPOTHESIS),
+            "delta_beta": r.get("delta_beta", nan),
+            "delta_beta_se": r.get("delta_beta_se", nan),
+            "delta_beta_z": r.get("delta_beta_z", nan),
+            "slope_p_one_sided": r.get("slope_p_one_sided", nan),
+            "slope_p_one_sided_holm": r.get("slope_p_one_sided_holm", nan),
             "slope_family_size": r.get("slope_family_size", 0),
-            "level_jump_family_size": r.get("level_jump_family_size", 0),
+            "slope_increase_supported": r.get("slope_increase_supported", False),
+            # --- STAGE 4B: DESCRIPTIVE fitted-value discontinuity ---------
+            #     No p-value, SE, interval or significance flag, by decision.
+            "fitted_below_at_tau": r.get("fitted_below_at_tau", nan),
+            "fitted_above_at_tau": r.get("fitted_above_at_tau", nan),
+            "estimated_level_discontinuity": r.get("estimated_level_discontinuity", nan),
+            "level_discontinuity_inference": "none - descriptive estimate only",
+            # --- STAGE 5: verdict + descriptive pattern -------------------
             "outcome_h3_verdict": r["outcome_h3_verdict"],
+            "pattern_label": r.get("pattern_label", "n/a"),
+            # --- support / identification diagnostics ---------------------
             "n_below": r.get("n_below", 0),
             "n_above": r.get("n_above", 0),
-            "counties_below": r.get("counties_below", 0),
-            "counties_above": r.get("counties_above", 0),
+            "n_grid_candidates": r.get("n_grid_candidates", 0),
+            "n_grid_candidates_existence": r.get("n_grid_candidates_existence", 0),
             "weak_identification_flag": r.get("weak_identification_flag", False),
             "weak_identification_reason": r.get("weak_identification_reason", ""),
-            # --- retained bootstrap diagnostics (Task 2) ---
-            "beta_below_boot_mean": r.get("beta_below_boot_mean", float("nan")),
-            "beta_above_boot_mean": r.get("beta_above_boot_mean", float("nan")),
-            "level_jump_boot_mean": r.get("level_jump_boot_mean", float("nan")),
-            "tau_boot_sd": r.get("tau_boot_sd", float("nan")),
-            "tau_boot_iqr": r.get("tau_boot_iqr", float("nan")),
-            "tau_boot_n_distinct": r.get("tau_boot_n_distinct", 0),
-            "tau_boot_modal_share": r.get("tau_boot_modal_share", float("nan")),
-            "beta_difference_outside_bootstrap_ci": r.get("beta_difference_outside_bootstrap_ci", False),
-            "level_jump_outside_bootstrap_ci": r.get("level_jump_outside_bootstrap_ci", False),
-            "bootstrap_draws_requested": n_boot,
-            "bootstrap_draws_valid": r.get("bootstrap_draws_valid", 0),
-            "seed": seed,
+            # --- human-readable companions --------------------------------
+            "beta_below_per_0p1pp_fiar": slope_per_tenth_pp(r.get("beta_below", nan)),
+            "beta_above_per_0p1pp_fiar": slope_per_tenth_pp(r.get("beta_above", nan)),
+            "delta_beta_per_0p1pp_fiar": slope_per_tenth_pp(r.get("delta_beta", nan)),
+            "fitted_below_at_tau_pp": outcome_ratio_to_pp(r.get("fitted_below_at_tau", nan)),
+            "fitted_above_at_tau_pp": outcome_ratio_to_pp(r.get("fitted_above_at_tau", nan)),
+            "estimated_level_discontinuity_pp": outcome_ratio_to_pp(
+                r.get("estimated_level_discontinuity", nan)),
+            # --- provenance ------------------------------------------------
             "model_specification": r["model_specification"],
-            "weighting": r["weighting"],
             "fiar_definition": r["fiar_definition"],
-            # --- human-readable companions (Section 6) ---
-            "tau_hat_pct": fiar_ratio_to_pct(r["tau_hat"]) if r.get("estimation_ok") else float("nan"),
-            "tau_ci_low_pct": fiar_ratio_to_pct(r.get("tau_ci_low_cluster", float("nan"))),
-            "tau_ci_high_pct": fiar_ratio_to_pct(r.get("tau_ci_high_cluster", float("nan"))),
-            "beta_below_per_0p1pp_fiar": slope_per_tenth_pp(r.get("beta_below", float("nan"))),
-            "beta_above_per_0p1pp_fiar": slope_per_tenth_pp(r.get("beta_above", float("nan"))),
-            "beta_difference_per_0p1pp_fiar": slope_per_tenth_pp(r.get("beta_difference", float("nan"))),
-            # level jump as an outcome percentage-point discontinuity at tau_hat
-            "level_jump_pp": outcome_ratio_to_pp(r.get("level_jump", float("nan"))),
-            "level_jump_ci_low_pp": outcome_ratio_to_pp(r.get("level_jump_ci_low", float("nan"))),
-            "level_jump_ci_high_pp": outcome_ratio_to_pp(r.get("level_jump_ci_high", float("nan"))),
-            # --- provenance / conditional (documented) values ---
-            # The one-sided conditional p tests the SAME null as Family 2, as-if
-            # tau were known; the two-sided one is kept as a reference only.
-            "slope_change_p_conditional_one_sided": r.get("slope_change_p_conditional_one_sided", float("nan")),
-            "slope_change_p_conditional_two_sided": r.get("slope_change_p_conditional_two_sided", float("nan")),
+            "existence_bootstrap_draws": n_boot,
+            "seed": seed,
             "run_mode": mode,
             "valid_for_inference": (mode == "final"),
         }
@@ -3294,202 +3024,135 @@ def build_h3_summary(results: dict[str, dict[str, Any]], mode: str, n_boot: int,
 
 
 def _overall_h3_conclusion(results: dict[str, dict[str, Any]]) -> str:
-    """One-sentence overall verdict, generated from the per-outcome verdicts --
-    never the original 'most clearly in CER, confirmatorily in CDI/DII' wording
-    unless the estimates actually support it (Section 4)."""
-    supported = [o for o in H3_OUTCOMES if results[o]["outcome_h3_verdict"] == H3_VERDICT_SUPPORTED]
-    contradicted = [o for o in H3_OUTCOMES if results[o]["outcome_h3_verdict"] == H3_VERDICT_CONTRADICTED]
-    # Level-shift-only outcomes: a jump at the threshold WITHOUT a supported slope
-    # change. Reported as found; NEVER counted as H3 support (H3 is a slope claim).
-    level_only = [o for o in H3_OUTCOMES if results[o]["outcome_h3_verdict"] == H3_VERDICT_LEVEL_ONLY]
-    exists = [o for o in H3_OUTCOMES if results[o].get("threshold_supported")]
+    """One sentence, generated from the four-branch verdicts only.
 
-    # Item 6: count-aware noun/verb -- NEVER "Thresholds exist" when only one
-    # outcome passes the existence test.
-    def _thr(names: List[str]) -> str:
-        noun = "A threshold exists" if len(names) == 1 else "Thresholds exist"
-        return f"{noun} ({', '.join(names)})"
-    level_note = (f" {', '.join(level_only)} show a level shift at the threshold but no slope change."
-                  if level_only else "")
+    It reports H3 and nothing else: the estimated fitted-value discontinuity
+    carries no inference, so it can support no sentence of this kind and is not
+    mentioned here.
+    """
+    supported = [o for o in H3_OUTCOMES
+                 if results[o]["outcome_h3_verdict"] == H3_VERDICT_SUPPORTED]
+    no_threshold = [o for o in H3_OUTCOMES
+                    if results[o]["outcome_h3_verdict"] == H3_VERDICT_NO_THRESHOLD]
+    no_slope = [o for o in H3_OUTCOMES
+                if results[o]["outcome_h3_verdict"] == H3_VERDICT_NO_SLOPE_INCREASE]
+    failed = [o for o in H3_OUTCOMES
+              if results[o]["outcome_h3_verdict"] == H3_VERDICT_INSUFFICIENT]
+
+    parts: List[str] = []
     if len(supported) == 3:
-        return "H3 supported across all three outcomes (CER, CDI, DII)."
-    if supported:
-        extra = (f" One or more relationships flatten/reverse above the threshold "
-                 f"({', '.join(contradicted)}, exploratory downward test)." if contradicted else "")
-        return f"H3 supported only for {', '.join(supported)}.{extra}{level_note}"
-    if contradicted:
-        # The confirmatory test is one-sided, so it can never produce this reading:
-        # it comes from the EXPLORATORY mirror and the sentence has to say so.
-        if len(contradicted) == 1:
-            tail = ("but its slope change contradicts H3 -- the relationship flattens or reverses "
-                    "above the threshold (exploratory downward test; the confirmatory one-sided "
-                    "test can only fail to support H3, never contradict it).")
-        else:
-            tail = ("but the slope changes contradict H3 -- the relationships flatten or reverse "
-                    "above the threshold (exploratory downward test; the confirmatory one-sided "
-                    "test can only fail to support H3, never contradict it).")
-        return f"{_thr(contradicted)}, {tail}{level_note}"
-    if level_only:
-        return (f"{_thr(level_only)} and show a level shift at the threshold, but no supported "
-                f"slope change; H3 (a slope claim) is not supported.")
-    if exists:
-        return f"{_thr(exists)}, but the slope change(s) do not support H3."
-    return "No reliable thresholds identified; H3 not supported."
+        parts.append("H3 supported for all three outcomes (CER, CDI, DII).")
+    elif supported:
+        parts.append(f"H3 supported for {', '.join(supported)}.")
+    else:
+        parts.append("H3 not supported for any outcome.")
+    if no_slope:
+        verb = "has" if len(no_slope) == 1 else "have"
+        parts.append(f"{', '.join(no_slope)} {verb} a supported threshold but no "
+                     f"evidence of slope steepening above it.")
+    if no_threshold:
+        verb = "does" if len(no_threshold) == 1 else "do"
+        parts.append(f"{', '.join(no_threshold)} {verb} not support a threshold.")
+    if failed:
+        parts.append(f"{', '.join(failed)} could not be interpreted "
+                     f"(estimation or identification failure).")
+    return " ".join(parts)
 
 
 def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, n_boot: int) -> None:
-    """The primary H3 console report (Section 8), in the exact required order.
-    Reporting only -- reads the stored, already-computed statistics; never
-    recalculates. FIAR shown as %, slopes as outcome pp per 0.1pp FIAR."""
+    """The primary H3 console report, in the five-stage order. Reporting only --
+    reads the stored, already-computed statistics and never recalculates."""
     def pct(x: float) -> str:
-        return f"{fiar_ratio_to_pct(x):.2f}%" if np.isfinite(x) else "  n/a"
+        return f"{fiar_ratio_to_pct(x):.3f}%" if np.isfinite(x) else "   n/a"
+
+    def pp(x: float) -> str:
+        return f"{outcome_ratio_to_pp(x):+.3f}" if np.isfinite(x) else "   n/a"
 
     print(f"\n{'=' * 78}\nH3 -- FIAR thresholds and changes in coverage responses"
           f"{'  [SMOKE -- NOT VALID FOR INFERENCE]' if mode == 'smoke' else ''}\n{'=' * 78}")
 
-    print("\n1. Definitions and samples")
+    print("\n0. Design")
+    print(f"   Unit of analysis   : {ANALYSIS_UNIT}")
+    print(f"   Regression weight  : {REGRESSION_WEIGHTING}")
+    print(f"   Dependence         : {DEPENDENCE_ASSUMPTION}")
+    print(f"   Heteroskedasticity : {HETEROSKEDASTICITY}")
     print(f"   Baseline FIAR year : {BASELINE_YEAR}   Outcome period: {OUTCOME_YEARS[0]}->{OUTCOME_YEARS[1]}")
-    print(f"   FIAR definition    : CBO ({q_col} = median_premium / median_hh_income), decimal ratio")
-    print(f"   Weighting          : {WEIGHTING} (w = baseline in-force policies)")
-    print( "   Controls           : none -- the primary model is bivariate "
-           "(outcome on FIAR); conditioning is answered in 10b_SQ2_robustness.py)")
-    print(f"   Clustering         : county5 (county-cluster bootstrap, {n_boot} draws)")
-    print(f"   Model              : fully switching (spec={MODEL_SPECIFICATION}); every coefficient differs across regimes")
-    # Realised full-exit contribution (Item 2/Task 3): report the realised estimand,
-    # never the constructed "extensive margin" claim. Only CER can carry full exits.
-    cer_full_exit = results["CER"].get("n_full_exit_retained", 0) if "CER" in results else 0
-    cer_estimand = results["CER"].get("realised_estimand", "") if "CER" in results else ""
-    print(f"   CDI/DII sample     : intensive margin (survivor tracts with >= "
-          f"{MIN_POLICIES_BOTH_YEARS} in-force policies in BOTH "
-          f"{OUTCOME_YEARS[0]} and {OUTCOME_YEARS[1]})")
-    print(f"   CER realised       : {cer_estimand}")
-    print(f"   CER full-exit      : {cer_full_exit:,} complete tract-level exits (CER=1) survive the control filter")
-    if cer_full_exit == 0:
-        print("                        NOTE: no complete exit is represented, so CER is NOT an")
-        print("                        extensive-margin (exit) model here -- it captures proportional")
-        print("                        policy-count decline only (a thesis limitation, not a bug).")
-    print("   Note               : the existence test (Test 1) is a JOINT test of the intercept shift AND the")
-    print("                        FIAR-slope shift at tau. Steps 4a (level jump) and 4b (slope change) decompose it.")
+    print(f"   FIAR definition    : CBO ({q_col} = median_premium / median_hh_income)")
+    print(f"   Model              : fully switching (spec={MODEL_SPECIFICATION})")
     print(f"   Slope hypothesis   : {SLOPE_HYPOTHESIS}")
-    print( "                        DIRECTIONAL and CONFIRMATORY -- only a steepening can reject it. The opposite")
-    print(f"                        direction is read from the EXPLORATORY mirror ({SLOPE_HYPOTHESIS_MIRROR}),")
-    print( "                        which is Holm-corrected separately and never counts as support for H3.")
 
-    exist_fam = next((results[o].get("existence_family_size", 0) for o in H3_OUTCOMES), 0)
-    print(f"\n2. Test 1: Does a threshold exist?  (county-bootstrap existence test; p Holm-adjusted "
-          f"across the {exist_fam} estimable outcome(s))")
-    print(f"   {'Outcome':<8} {'n':>7} {'Counties':>9} {'p raw':>9} {'p Holm':>9}  Conclusion")
-    print("   " + "-" * 62)
+    fam = next((results[o].get("existence_family_size", 0) for o in H3_OUTCOMES), 0)
+    print(f"\n1. STAGE 1 -- Does a threshold exist?  (Holm across the fixed "
+          f"CER/CDI/DII family; {fam} estimable)")
+    print(f"   {'Outcome':<8} {'n':>8} {'p raw':>9} {'p Holm':>9}  Conclusion")
+    print("   " + "-" * 52)
     for o in H3_OUTCOMES:
         r = results[o]
-        concl = ("supported" if r.get("threshold_supported")
-                 else ("not supported" if r["estimation_ok"] else "estimation failed"))
         pr = f"{r.get('existence_p_raw', float('nan')):.4f}" if r["estimation_ok"] else "   n/a"
         ph = f"{r.get('existence_p_holm', float('nan')):.4f}" if np.isfinite(r.get("existence_p_holm", float("nan"))) else "   n/a"
-        print(f"   {o:<8} {r['n_tracts']:>7,} {r['n_counties']:>9,} {pr:>9} {ph:>9}  {concl}")
+        concl = ("supported" if r.get("threshold_supported")
+                 else ("not supported" if r["estimation_ok"] else "estimation failed"))
+        print(f"   {o:<8} {r['n_tracts']:>8,} {pr:>9} {ph:>9}  {concl}")
 
-    # Item 7: for a supported threshold, show tau_hat and its cluster CI. For an
-    # UNsupported outcome, show only "candidate split" -- do NOT foreground the
-    # bootstrap CI of a location whose existence the data does not support. (The
-    # full CI/tau values are still written to the summary CSV.)
-    print("\n3. Threshold location  (supported thresholds only; tau_hat as % of income, 95% county-cluster CI)")
-    print(f"   {'Outcome':<8} {'tau_hat':>9} {'95% cluster CI':>20} {'Below n':>9} {'Above n':>9}  Status")
+    print("\n2. STAGE 2 -- Where is it?  (tau_hat = argmin SSE over the admissible "
+          "observed values)")
+    print(f"   NOTE: {TAU_CI_METHOD}")
+    print(f"   {'Outcome':<8} {'tau_hat':>10} {'candidates':>11} {'below n':>9} {'above n':>9}  Identification")
+    print("   " + "-" * 68)
+    for o in H3_OUTCOMES:
+        r = results[o]
+        if not r["estimation_ok"]:
+            print(f"   {o:<8} {'n/a':>10} {'--':>11} {0:>9} {0:>9}  estimation failed")
+            continue
+        note = r["weak_identification_reason"] or "no flags"
+        print(f"   {o:<8} {pct(r['tau_hat']):>10} {r.get('n_grid_candidates', 0):>11,} "
+              f"{r.get('n_below', 0):>9,} {r.get('n_above', 0):>9,}  {note}")
+
+    print("\n3. STAGE 3 -- The two fitted regime equations  (outcome ratio on FIAR ratio)")
+    print(f"   {'Outcome':<8}  below tau                            above tau")
+    print("   " + "-" * 74)
+    for o in H3_OUTCOMES:
+        r = results[o]
+        if not r["estimation_ok"]:
+            print(f"   {o:<8}  n/a")
+            continue
+        lo = f"y = {r['alpha_below']:+.5f} {r['beta_below']:+.5f}*q"
+        hi = f"y = {r['alpha_above']:+.5f} {r['beta_above']:+.5f}*q"
+        print(f"   {o:<8}  {lo:<36} {hi}")
+
+    slope_fam = next((results[o].get("slope_family_size", 0) for o in H3_OUTCOMES), 0)
+    print(f"\n4A. STAGE 4A -- CONFIRMATORY: does the slope steepen?  "
+          f"({SLOPE_HYPOTHESIS};")
+    print(f"    HC0 standard errors, Holm across the fixed CER/CDI/DII family; {slope_fam} estimable)")
+    print(f"   {'Outcome':<8} {'d.beta':>11} {'SE':>10} {'z':>7} {'p 1s':>8} {'p Holm':>8}  Conclusion")
     print("   " + "-" * 70)
     for o in H3_OUTCOMES:
         r = results[o]
         if not r["estimation_ok"]:
-            print(f"   {o:<8} {'n/a':>9} {'n/a':>20} {0:>9} {0:>9}  estimation failed")
+            print(f"   {o:<8} {'n/a':>11}")
             continue
-        if not r["threshold_supported"]:
-            print(f"   {o:<8} {'--':>9} {'--':>20} {'--':>9} {'--':>9}  candidate split (existence not supported)")
-            continue
-        ci = f"[{pct(r['tau_ci_low_cluster'])}, {pct(r['tau_ci_high_cluster'])}]"
-        status = "supported threshold"
-        if r.get("weak_identification_flag"):
-            status = f"supported, but {r['weak_identification_reason']}"
-        print(f"   {o:<8} {pct(r['tau_hat']):>9} {ci:>20} {r['n_below']:>9,} {r['n_above']:>9,}  {status}")
+        ph = f"{r.get('slope_p_one_sided_holm', float('nan')):.4f}" if np.isfinite(r.get("slope_p_one_sided_holm", float("nan"))) else "   n/a"
+        print(f"   {o:<8} {r['delta_beta']:>+11.5f} {r['delta_beta_se']:>10.5f} "
+              f"{r['delta_beta_z']:>7.2f} {r['slope_p_one_sided']:>8.4f} {ph:>8}  "
+              f"{'supported' if r.get('slope_increase_supported') else 'not supported'}")
 
-    comp_fam = next((results[o].get("slope_family_size", 0) for o in H3_OUTCOMES), 0)
-
-    def _evidence(r: dict[str, Any], support_key: str, agree_key: str) -> str:
-        # CO-PRIMARY (Item 3): report both p-methods' verdict; support requires both.
-        if r.get(support_key):
-            return "supported (both p-methods reject)"
-        if not r.get(agree_key, True):
-            return "p-methods DISAGREE -> not supported"
-        return "not supported (both p-methods)"
-
-    print(f"\n4a. Test 2a: Is there a level shift at the threshold?  (outcome pp jump at tau; two-sided; "
-          f"CO-PRIMARY plus-one & centered p, Holm across the {comp_fam} supported-threshold outcome(s))")
-    print(f"   {'Outcome':<8} {'jump pp':>9} {'95% CI (pp)':>22} {'pH +1':>7} {'pH ctr':>7}  Reading")
-    print("   " + "-" * 82)
+    print("\n4B. STAGE 4B -- DESCRIPTIVE: fitted values at tau_hat  (outcome pp)")
+    print("    NO inference is attached to these numbers. The discontinuity below is an")
+    print("    ESTIMATED fitted-value difference, NOT a tested or significant jump.")
+    print(f"   {'Outcome':<8} {'fitted below':>14} {'fitted above':>14} {'discontinuity':>15}")
+    print("   " + "-" * 56)
     for o in H3_OUTCOMES:
         r = results[o]
-        if not r["threshold_supported"]:
-            print(f"   {o:<8} {'--':>9} {'--':>22} {'--':>7} {'--':>7}  (threshold not supported)")
+        if not r["estimation_ok"]:
+            print(f"   {o:<8} {'n/a':>14}")
             continue
-        jump = outcome_ratio_to_pp(r.get("level_jump", float("nan")))
-        ci = (f"[{outcome_ratio_to_pp(r['level_jump_ci_low']):+.3f},"
-              f"{outcome_ratio_to_pp(r['level_jump_ci_high']):+.3f}]")
-        ph = f"{r.get('level_jump_p_holm_two_sided', float('nan')):.4f}"
-        pc = f"{r.get('level_jump_p_centered_holm_two_sided', float('nan')):.4f}"
-        reading = _evidence(r, "level_jump_supported", "level_jump_methods_agree")
-        if r.get("level_jump_supported"):
-            reading = f"level {'rises' if jump > 0 else 'falls'} {abs(jump):.3f}pp at tau ({reading})"
-        print(f"   {o:<8} {jump:>+9.3f} {ci:>22} {ph:>7} {pc:>7}  {reading}")
+        print(f"   {o:<8} {pp(r['fitted_below_at_tau']):>14} {pp(r['fitted_above_at_tau']):>14} "
+              f"{pp(r['estimated_level_discontinuity']):>15}")
 
-    # Item 4: the ESTIMATED pattern (point estimates, always shown) is reported
-    # separately from the statistical EVIDENCE. A visible below->above shape is
-    # never hidden just because the adjusted test does not reject.
-    print(f"\n4b. Test 2b: Does the slope STEEPEN above the threshold?  (outcome pp per +0.1pp FIAR; "
-          f"CONFIRMATORY one-sided Delta-beta,")
-    print(f"    {SLOPE_HYPOTHESIS}; CO-PRIMARY plus-one & centered p, "
-          f"Holm across the {comp_fam} supported-threshold outcome(s))")
-    print(f"   {'Outcome':<8} {'below':>8} {'above':>8} {'diff':>8} {'95% CI diff':>20} {'pH +1':>7} {'pH ctr':>7}  "
-          f"Pattern (point est.)  |  Evidence")
-    print("   " + "-" * 104)
-    for o in H3_OUTCOMES:
-        r = results[o]
-        if not r["threshold_supported"]:
-            print(f"   {o:<8} {'--':>8} {'--':>8} {'--':>8} {'--':>20} {'--':>7} {'--':>7}  (threshold not supported)")
-            continue
-        b_lo = slope_per_tenth_pp(r["beta_below"]); b_hi = slope_per_tenth_pp(r["beta_above"])
-        d = slope_per_tenth_pp(r["beta_difference"])
-        ci = f"[{slope_per_tenth_pp(r['beta_difference_ci_low']):+.3f},{slope_per_tenth_pp(r['beta_difference_ci_high']):+.3f}]"
-        ph = f"{r['slope_change_p_holm_one_sided']:.4f}"
-        pc = f"{r.get('slope_change_p_centered_holm_one_sided', float('nan')):.4f}"
-        evidence = _evidence(r, "slope_change_supported", "slope_change_methods_agree")
-        print(f"   {o:<8} {b_lo:>+8.3f} {b_hi:>+8.3f} {d:>+8.3f} {ci:>20} {ph:>7} {pc:>7}  "
-              f"{r.get('pattern_label', 'n/a')}  |  {evidence}")
-
-    # 4c: the EXPLORATORY mirror. Printed separately, under its own heading, so it
-    # can never be read as a second confirmatory result -- it exists only so that a
-    # clearly downward shift is stated rather than silently filed under "not
-    # supported", and it can never make H3 supported.
-    print(f"\n4c. EXPLORATORY (not confirmatory): does the slope FLATTEN or reverse?  "
-          f"({SLOPE_HYPOTHESIS_MIRROR};")
-    print(f"    same CO-PRIMARY rule, Holm across the same {comp_fam} outcome(s) but a SEPARATE family)")
-    print(f"   {'Outcome':<8} {'diff':>8} {'pH +1':>7} {'pH ctr':>7}  Reading")
-    print("   " + "-" * 62)
-    for o in H3_OUTCOMES:
-        r = results[o]
-        if not r["threshold_supported"]:
-            print(f"   {o:<8} {'--':>8} {'--':>7} {'--':>7}  (threshold not supported)")
-            continue
-        d = slope_per_tenth_pp(r["beta_difference"])
-        ph = f"{r.get('slope_decrease_p_holm_one_sided', float('nan')):.4f}"
-        pc = f"{r.get('slope_decrease_p_centered_holm_one_sided', float('nan')):.4f}"
-        if r.get("slope_change_contradicted"):
-            reading = "downward shift supported -> H3 CONTRADICTED (exploratory)"
-        elif not r.get("slope_decrease_methods_agree", True):
-            reading = "p-methods DISAGREE -> not read"
-        else:
-            reading = "no clear downward shift"
-        print(f"   {o:<8} {d:>+8.3f} {ph:>7} {pc:>7}  {reading}")
-
-    print("\n5. H3 conclusion")
+    print("\n5. STAGE 5 -- H3 verdict  (threshold existence + one-sided slope increase ONLY)")
     for o in H3_OUTCOMES:
         print(f"   {o:<8}: {results[o]['outcome_h3_verdict']}")
+        print(f"   {'':<8}  pattern (descriptive): {results[o].get('pattern_label', 'n/a')}")
     print(f"   OVERALL : {_overall_h3_conclusion(results)}")
 
     if mode == "smoke":
@@ -3642,8 +3305,6 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
 
     outputs = ([summary_path]
                + [os.path.join(out_dir, THRESHOLD_H3_PANEL_TMPL.format(outcome=o))
-                  for o in H3_OUTCOMES if results[o]["estimation_ok"]]
-               + [os.path.join(out_dir, THRESHOLD_H3_BOOTSTRAP_TMPL.format(outcome=o))
                   for o in H3_OUTCOMES if results[o]["estimation_ok"]]
                + [os.path.join(out_dir, THRESHOLD_H3_LR_PROFILE_TMPL.format(outcome=o))
                   for o in H3_OUTCOMES if results[o]["estimation_ok"]]

@@ -97,76 +97,6 @@ class TestLRCriticalValue:
 # =============================================================
 # Shape classification (Section 17.3, 17.4, 17.5, 17.6)
 # =============================================================
-class TestClassifySlopeShape:
-    # Signature since the one-sided switch:
-    #   (beta_below, beta_above, adjusted_p_increase, adjusted_p_decrease, alpha)
-    # The UPWARD labels are gated on the CONFIRMATORY p, the DOWNWARD labels on
-    # the EXPLORATORY mirror. Neither direction can be licensed by the other.
-    def test_no_change_when_not_significant(self):
-        # Point estimate looks steeper but the adjusted test does not reject:
-        # must NOT be called steeper/flatter.
-        label = tr.classify_slope_shape(beta_below=0.3, beta_above=4.0,
-                                        adjusted_p_increase=0.40)
-        assert label == "No statistically clear slope change"
-
-    def test_no_change_when_p_nan(self):
-        assert tr.classify_slope_shape(0.3, 4.0, float("nan")) == "No statistically clear slope change"
-
-    def test_upward_both_positive_steeper(self):
-        label = tr.classify_slope_shape(0.3, 4.0, adjusted_p_increase=0.001)
-        assert label.startswith("Upward slope shift")
-        assert "steeper" in label
-
-    def test_upward_negative_flattens(self):
-        label = tr.classify_slope_shape(-4.0, -0.3, adjusted_p_increase=0.001)
-        assert label.startswith("Upward slope shift")
-        assert "flattens" in label
-
-    def test_upward_reversal_negative_to_positive(self):
-        label = tr.classify_slope_shape(-2.0, 3.0, adjusted_p_increase=0.001)
-        assert "reverses from negative to positive" in label
-
-    def test_downward_both_positive_flatter(self):
-        label = tr.classify_slope_shape(4.0, 0.3, float("nan"), adjusted_p_decrease=0.001)
-        assert label.startswith("Downward slope shift")
-        assert "flatter" in label
-
-    def test_downward_both_negative_steeper_down(self):
-        label = tr.classify_slope_shape(-0.3, -4.0, float("nan"), adjusted_p_decrease=0.001)
-        assert label.startswith("Downward slope shift")
-        assert "steeper downward" in label
-
-    def test_downward_reversal_positive_to_negative(self):
-        # Distinguish a reversal from simple flattening (Section 17.6).
-        label = tr.classify_slope_shape(3.0, -2.0, float("nan"), adjusted_p_decrease=0.001)
-        assert "reverses from positive to negative" in label
-
-    def test_flattening_is_about_magnitude_not_sign(self):
-        # Negative diff with both slopes positive is FLATTENING, not "steeper".
-        label = tr.classify_slope_shape(4.0, 0.3, float("nan"), adjusted_p_decrease=0.001)
-        assert "flatter" in label and "steeper" not in label
-
-    # --- the directional gate itself ---------------------------------------
-    def test_confirmatory_p_never_licenses_a_downward_label(self):
-        # A rejecting CONFIRMATORY p on a downward point estimate is the one
-        # combination the one-sided design must never produce a label for: the
-        # upper-tail test cannot reject when the draws sit below zero, and if a
-        # caller passes that pair anyway the classifier must stay silent.
-        assert tr.classify_slope_shape(4.0, 0.3, adjusted_p_increase=0.001) == \
-            "No statistically clear slope change"
-
-    def test_exploratory_p_never_licenses_an_upward_label(self):
-        assert tr.classify_slope_shape(0.3, 4.0, float("nan"), adjusted_p_decrease=0.001) == \
-            "No statistically clear slope change"
-
-    def test_downward_needs_the_exploratory_p_not_the_confirmatory_one(self):
-        # Before the switch a two-sided rejection plus a negative diff was enough
-        # for a "Downward" label. It is not enough any more.
-        assert tr.classify_slope_shape(4.0, 0.3, adjusted_p_increase=0.001,
-                                       adjusted_p_decrease=0.40) == \
-            "No statistically clear slope change"
-
-
 # =============================================================
 # Verdict logic (Section 4)
 # =============================================================
@@ -179,101 +109,32 @@ class TestAssignVerdict:
     # slope_supported already carries the direction, and the opposite reading
     # arrives as its own boolean from the EXPLORATORY family.
     def test_supported_requires_existence_and_the_confirmatory_slope_result(self):
-        v = tr.assign_h3_verdict(estimation_ok=True, existence_supported=True,
-                                 slope_supported=True, level_jump_supported=False,
-                                 slope_contradicted=False, weak_identification_hard=False)
+        v = tr.assign_h3_verdict(estimation_ok=True, identification_ok=True,
+                                 existence_supported=True, slope_increase_supported=True)
         assert v == tr.H3_VERDICT_SUPPORTED
-
-    def test_contradicted_comes_from_the_exploratory_flag(self):
-        v = tr.assign_h3_verdict(True, True, False, False, slope_contradicted=True,
-                                 weak_identification_hard=False)
-        assert v == tr.H3_VERDICT_CONTRADICTED
 
     def test_negative_point_estimate_alone_is_not_a_contradiction(self):
         # THE behavioural change. Under the two-sided design a rejecting slope
         # test with beta_diff < 0 produced CONTRADICTED. Now a downward shift has
         # to be established by its own test; without it the verdict is the
         # honest "decomposition inconclusive", not a claim about direction.
-        v = tr.assign_h3_verdict(True, True, slope_supported=False,
-                                 level_jump_supported=False, slope_contradicted=False,
-                                 weak_identification_hard=False)
-        assert v == tr.H3_VERDICT_NO_SLOPE_CHANGE
-
-    def test_confirmatory_support_outranks_the_exploratory_mirror(self):
-        # Both cannot fire at alpha < 0.5, but precedence is fixed regardless so
-        # that no ordering accident can turn support into a contradiction.
-        v = tr.assign_h3_verdict(True, True, slope_supported=True, level_jump_supported=False,
-                                 slope_contradicted=True, weak_identification_hard=False)
-        assert v == tr.H3_VERDICT_SUPPORTED
-
-    def test_no_slope_change_when_neither_supported(self):
-        v = tr.assign_h3_verdict(True, True, slope_supported=False, level_jump_supported=False,
-                                 slope_contradicted=False, weak_identification_hard=False)
-        assert v == tr.H3_VERDICT_NO_SLOPE_CHANGE
+        v = tr.assign_h3_verdict(True, True, existence_supported=True, slope_increase_supported=False)
+        assert v == tr.H3_VERDICT_NO_SLOPE_INCREASE
 
     def test_no_threshold_when_existence_fails(self):
-        v = tr.assign_h3_verdict(True, existence_supported=False, slope_supported=True,
-                                 level_jump_supported=True, slope_contradicted=False,
-                                 weak_identification_hard=False)
+        v = tr.assign_h3_verdict(True, True, existence_supported=False, slope_increase_supported=True)
         assert v == tr.H3_VERDICT_NO_THRESHOLD
-
-    def test_weak_overrides_slope_but_not_existence(self):
-        v = tr.assign_h3_verdict(True, True, True, True, slope_contradicted=False,
-                                 weak_identification_hard=True)
-        assert v == tr.H3_VERDICT_WEAK
 
     def test_insufficient_when_estimation_failed(self):
-        v = tr.assign_h3_verdict(estimation_ok=False, existence_supported=True,
-                                 slope_supported=True, level_jump_supported=True,
-                                 slope_contradicted=False, weak_identification_hard=True)
+        v = tr.assign_h3_verdict(estimation_ok=False, identification_ok=True,
+                                 existence_supported=True, slope_increase_supported=True)
         assert v == tr.H3_VERDICT_INSUFFICIENT
 
-    def test_direction_never_triggers_weak_downgrade(self):
-        # A contradicted direction is category 2, NOT weak-id (Section 11).
-        v = tr.assign_h3_verdict(True, True, False, False, slope_contradicted=True,
-                                 weak_identification_hard=False)
-        assert v == tr.H3_VERDICT_CONTRADICTED
-
     # --- T5: level-only branch, and all six precedence branches ---
-    def test_level_only_when_slope_not_supported_but_jump_is(self):
-        v = tr.assign_h3_verdict(True, True, slope_supported=False, level_jump_supported=True,
-                                 slope_contradicted=False, weak_identification_hard=False)
-        assert v == tr.H3_VERDICT_LEVEL_ONLY
-
-    def test_slope_supported_beats_level_jump(self):
-        # When both slope and level are supported, the slope verdict wins (precedence).
-        v = tr.assign_h3_verdict(True, True, slope_supported=True, level_jump_supported=True,
-                                 slope_contradicted=False, weak_identification_hard=False)
-        assert v == tr.H3_VERDICT_SUPPORTED
-
-    def test_contradicted_beats_level_jump(self):
-        v = tr.assign_h3_verdict(True, True, slope_supported=False, level_jump_supported=True,
-                                 slope_contradicted=True, weak_identification_hard=False)
-        assert v == tr.H3_VERDICT_CONTRADICTED
-
     def test_level_only_requires_existence(self):
         # A level jump alone with existence NOT supported -> NO_THRESHOLD, never LEVEL_ONLY.
-        v = tr.assign_h3_verdict(True, existence_supported=False, slope_supported=False,
-                                 level_jump_supported=True, slope_contradicted=False,
-                                 weak_identification_hard=False)
+        v = tr.assign_h3_verdict(True, True, existence_supported=False, slope_increase_supported=False)
         assert v == tr.H3_VERDICT_NO_THRESHOLD
-
-    def test_level_only_requires_not_weak_hard(self):
-        # Hard weak-id outranks a supported level jump.
-        v = tr.assign_h3_verdict(True, True, slope_supported=False, level_jump_supported=True,
-                                 slope_contradicted=False, weak_identification_hard=True)
-        assert v == tr.H3_VERDICT_WEAK
-
-    def test_all_six_precedence_branches(self):
-        # 1 insufficient, 2 no-threshold, 3 weak, 4 slope(up/down), 5 level-only, 6 neither.
-        assert tr.assign_h3_verdict(False, True, True, True, False, True) == tr.H3_VERDICT_INSUFFICIENT
-        assert tr.assign_h3_verdict(True, False, True, True, False, True) == tr.H3_VERDICT_NO_THRESHOLD
-        assert tr.assign_h3_verdict(True, True, True, True, False, True) == tr.H3_VERDICT_WEAK
-        assert tr.assign_h3_verdict(True, True, True, False, False, False) == tr.H3_VERDICT_SUPPORTED
-        assert tr.assign_h3_verdict(True, True, False, False, True, False) == tr.H3_VERDICT_CONTRADICTED
-        assert tr.assign_h3_verdict(True, True, False, True, False, False) == tr.H3_VERDICT_LEVEL_ONLY
-        assert tr.assign_h3_verdict(True, True, False, False, False, False) == tr.H3_VERDICT_NO_SLOPE_CHANGE
-
 
 # =============================================================
 # Plus-one bootstrap p-value (Section 17.9)
@@ -327,21 +188,6 @@ class TestPlusOneOneSided:
         diffs = np.full(999, -5.0)
         assert tr._plus_one_bootstrap_p(diffs, 0.0, side="greater") == pytest.approx(1.0)
 
-    def test_mirror_is_the_opposite_tail(self):
-        diffs = np.full(999, -5.0)
-        assert tr._plus_one_bootstrap_p(diffs, 0.0, side="less") == pytest.approx(1.0 / 1000)
-
-    def test_two_sided_is_recoverable_from_the_two_one_sided_values(self):
-        # The claim the docstring and the CSV note both make: nothing is lost by
-        # storing the two one-sided p-values instead of a two-sided one.
-        rng = np.random.default_rng(7)
-        for diffs in (rng.normal(0.7, 1.0, 800), rng.normal(-0.7, 1.0, 800),
-                      rng.normal(0.0, 1.0, 800)):
-            up = tr._plus_one_bootstrap_p(diffs, 0.0, side="greater")
-            dn = tr._plus_one_bootstrap_p(diffs, 0.0, side="less")
-            two = tr._plus_one_bootstrap_p(diffs, 0.0)
-            assert two == pytest.approx(min(1.0, 2.0 * min(up, dn)))
-
     def test_unknown_side_raises(self):
         with pytest.raises(ValueError, match="side must be one of"):
             tr._plus_one_bootstrap_p(np.array([1.0, 2.0]), 0.0, side="upper")
@@ -359,8 +205,7 @@ class TestWeakIdFlags:
         grid = np.linspace(0.005, 0.02, 50)
         sse_seq = np.linspace(2.0, 1.0, 50)  # clear improvement (min well below null)
         return dict(tau_hat=0.012, grid=grid, sse_seq=sse_seq, sse_null=2.0,
-                    tau_ci_lo=0.011, tau_ci_hi=0.013, n_low=800, n_high=1200,
-                    counties_below=40, counties_above=45, boot_valid=1950, boot_requested=2000)
+                    n_low=800, n_high=1200)
 
     def test_clean_case_no_flags(self):
         f = tr.compute_weak_id_flags(**self._clean())
@@ -373,7 +218,7 @@ class TestWeakIdFlags:
         f = tr.compute_weak_id_flags(**kw)
         assert f["threshold_at_grid_boundary"] is True
         assert f["weak_identification_hard"] is True
-        assert "grid boundary" in f["weak_identification_reason"]
+        assert "candidate-support boundary" in f["weak_identification_reason"]
 
     def test_flat_profile_flag_is_hard(self):
         kw = self._clean(); kw["sse_seq"] = np.full(50, 2.0)  # no improvement
@@ -381,122 +226,19 @@ class TestWeakIdFlags:
         assert f["objective_profile_flat"] is True
         assert f["weak_identification_hard"] is True
 
-    def test_wide_ci_is_soft(self):
-        kw = self._clean(); kw["tau_ci_lo"] = 0.005; kw["tau_ci_hi"] = 0.02
-        f = tr.compute_weak_id_flags(**kw)
-        assert f["confidence_interval_wide"] is True
-        assert f["weak_identification_flag"] is True
-        assert f["weak_identification_hard"] is False  # imprecision alone is not "hard"
-
-    def test_few_counties_is_soft(self):
-        kw = self._clean(); kw["counties_above"] = 3
-        f = tr.compute_weak_id_flags(**kw)
-        assert f["too_few_counties_above"] is True
-        assert f["weak_identification_hard"] is False
-
-    def test_excessive_bootstrap_failures(self):
-        kw = self._clean(); kw["boot_valid"] = 100
-        f = tr.compute_weak_id_flags(**kw)
-        assert f["excessive_bootstrap_failures"] is True
-
-    def test_multimodal_flag_requires_wide_ci_and_is_soft(self):
-        # T (Task 2.4): fires only when modal share > 0.5 AND the CI is already wide;
-        # it is a SOFT flag (never drives weak_identification_hard).
-        kw = self._clean(); kw["tau_ci_lo"] = 0.005; kw["tau_ci_hi"] = 0.02  # wide
-        kw["tau_boot_modal_share"] = 0.7
-        f = tr.compute_weak_id_flags(**kw)
-        assert f["bootstrap_threshold_multimodal"] is True
-        assert f["weak_identification_flag"] is True
-        assert f["weak_identification_hard"] is False
-
-    def test_multimodal_not_fired_when_ci_narrow(self):
-        kw = self._clean(); kw["tau_boot_modal_share"] = 0.9  # narrow CI in _clean()
-        f = tr.compute_weak_id_flags(**kw)
-        assert f["bootstrap_threshold_multimodal"] is False
-
-    def test_multimodal_default_share_zero_no_flag(self):
-        # Existing callers omit tau_boot_modal_share -> default 0.0 -> never fires.
-        f = tr.compute_weak_id_flags(**self._clean())
-        assert f["bootstrap_threshold_multimodal"] is False
-
-
 # =============================================================
 # Bootstrap slope-change: cluster resampling + power/calibration
 # =============================================================
-class TestBootstrapThresholdAndSlope:
-    def test_detects_positive_slope_change(self):
-        # Known upward change (beta1=0.3 -> beta2=4.0): the CONFIRMATORY one-sided
-        # test should reject and the diff CI should sit above zero.
-        y, q, X, w, cid = _synth_threshold(beta1=0.3, beta2=4.0, seed=11)
-        res = tr.bootstrap_threshold_and_slope(
-            y, q, X, w, cid,
-            tr.TRIM_FRACTION, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS,
-            n_boot=200, seed=3)
-        assert res["n_valid"] > 150
-        assert res["beta_diff_p_increase"] < 0.05
-        assert res["beta_diff_p_decrease"] > 0.05   # the mirror must NOT fire
-        assert res["beta_diff_ci_lo"] > 0  # whole CI above zero -> upward
-
-    def test_detects_negative_slope_change(self):
-        # Reverse the change: beta1 large, beta2 small -> downward. The
-        # CONFIRMATORY test must NOT reject (a flattening is not evidence for
-        # H3); only the EXPLORATORY mirror may.
-        y, q, X, w, cid = _synth_threshold(beta1=4.0, beta2=0.3, seed=13)
-        res = tr.bootstrap_threshold_and_slope(
-            y, q, X, w, cid,
-            tr.TRIM_FRACTION, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS,
-            n_boot=200, seed=3)
-        assert res["beta_diff_p_increase"] > 0.05
-        assert res["beta_diff_p_decrease"] < 0.05
-        assert res["beta_diff_ci_hi"] < 0  # whole CI below zero -> downward
-
-    def test_one_sided_p_never_zero(self):
-        y, q, X, w, cid = _synth_threshold(seed=21)
-        res = tr.bootstrap_threshold_and_slope(
-            y, q, X, w, cid,
-            tr.TRIM_FRACTION, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS,
-            n_boot=200, seed=1)
-        assert res["beta_diff_p_increase"] > 0.0
-        assert res["beta_diff_p_decrease"] > 0.0
-
-    def test_reproducible_same_seed(self):
-        y, q, X, w, cid = _synth_threshold(seed=31)
-        common = dict(trim_fraction=tr.TRIM_FRACTION,
-                      min_regime_frac=tr.MIN_REGIME_FRAC, grid_max_points=tr.GRID_MAX_POINTS,
-                      n_boot=100, seed=99)
-        r1 = tr.bootstrap_threshold_and_slope(y, q, X, w, cid, **common)
-        r2 = tr.bootstrap_threshold_and_slope(y, q, X, w, cid, **common)
-        assert r1["beta_diff_ci_lo"] == r2["beta_diff_ci_lo"]
-        assert r1["beta_diff_p_increase"] == r2["beta_diff_p_increase"]
-        assert r1["beta_diff_p_decrease"] == r2["beta_diff_p_decrease"]
-
-    def test_cluster_rows_stay_together(self):
-        # White-box: whatever counties a draw selects, every row of a selected
-        # county must appear together. We can't see inside the function, so verify
-        # the invariant on the resampling primitive it uses (same construction).
-        cid = np.array([f"c{i % 10:02d}" for i in range(500)])
-        idx_by_cluster = {c: np.flatnonzero(cid == c) for c in np.unique(cid)}
-        rng = np.random.default_rng(7)
-        clusters = np.unique(cid)
-        drawn = rng.choice(clusters, size=len(clusters), replace=True)
-        rows = np.concatenate([idx_by_cluster[c] for c in drawn])
-        # Every appearance of a drawn county contributes its FULL membership.
-        from collections import Counter
-        cnt = Counter(cid[rows])
-        for c in np.unique(drawn):
-            times = int(np.sum(drawn == c))
-            assert cnt[c] == times * len(idx_by_cluster[c])
-
-
 # =============================================================
 # Level jump at the threshold (Task 1 / T1, T2)
 # =============================================================
 def _delta_via_slope_inference(fit, tau):
-    """delta = discontinuity from the real slope_inference() path (vcov irrelevant
-    to the point estimate; a zero vcov only zeroes the SE)."""
+    """J(tau) from the real regime_relationship() path. The covariance is
+    irrelevant to this POINT estimate -- a zero vcov only zeroes the slope SE --
+    so a zero matrix isolates the arithmetic under test."""
     k = len(fit["coef"])
     vcov = np.zeros((k, k))
-    return tr.slope_inference(fit, vcov, tau)
+    return tr.regime_relationship(fit, vcov, tau)
 
 
 class TestLevelJump:
@@ -506,90 +248,22 @@ class TestLevelJump:
         y, q, X, w, cid = _synth_threshold(alpha1=0.1, alpha2=0.5, beta1=0.3,
                                            beta2=4.0, noise_sd=0.0, seed=5)
         gamma = 0.012  # == gamma_true, so the partition matches the DGP exactly
-        fit1 = tr.fit_regime_wls(y, q, X, w, gamma)
+        fit1 = tr.fit_regime_ols(y, q, X, gamma)
         cond1 = _delta_via_slope_inference(fit1, gamma)
         c = 0.05
-        fit2 = tr.fit_regime_wls(y, q + c, X, w, gamma + c)
+        fit2 = tr.fit_regime_ols(y, q + c, X, gamma + c)
         cond2 = _delta_via_slope_inference(fit2, gamma + c)
         # delta invariant to within 1e-8 relative
-        assert cond2["discontinuity"] == pytest.approx(cond1["discontinuity"], rel=1e-8)
-        # alpha2-alpha1 is NOT the jump: it moves with the origin shift
-        adiff1 = cond1["alpha2"] - cond1["alpha1"]
-        adiff2 = cond2["alpha2"] - cond2["alpha1"]
+        assert cond2["estimated_level_discontinuity"] == pytest.approx(
+            cond1["estimated_level_discontinuity"], rel=1e-8)
+        # alpha_above - alpha_below is NOT the jump: it moves with the origin shift
+        adiff1 = cond1["alpha_above"] - cond1["alpha_below"]
+        adiff2 = cond2["alpha_above"] - cond2["alpha_below"]
         assert abs(adiff2 - adiff1) > 1e-6
-
-    def test_bootstrap_returns_level_jump_fields(self):
-        y, q, X, w, cid = _synth_threshold(seed=17)
-        res = tr.bootstrap_threshold_and_slope(
-            y, q, X, w, cid,
-            tr.TRIM_FRACTION, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS,
-            n_boot=100, seed=2)
-        for k in ("level_jump_ci_lo", "level_jump_ci_hi", "level_jump_p_two_sided",
-                  "level_jump_boot_mean"):
-            assert k in res
-        assert res["deltas"].shape[0] == res["n_valid"]
-        assert 0.0 < res["level_jump_p_two_sided"] <= 1.0
-
 
 # =============================================================
 # Family 3 membership (Task 1 / T3)
 # =============================================================
-class TestLevelJumpFamily:
-    def _results(self):
-        # CER/DII pass Family 1 (threshold_supported); CDI does not. Co-primary:
-        # both plus-one and centered p are provided.
-        return {
-            "CER": dict(threshold_supported=True, level_jump_p_raw_two_sided=0.001,
-                        level_jump_p_centered_two_sided=0.002),
-            "CDI": dict(threshold_supported=False, level_jump_p_raw_two_sided=0.30,
-                        level_jump_p_centered_two_sided=0.30),
-            "DII": dict(threshold_supported=True, level_jump_p_raw_two_sided=0.20,
-                        level_jump_p_centered_two_sided=0.20),
-        }
-
-    def test_family3_contains_exactly_supported_outcomes(self):
-        results = self._results()
-        tr._assign_level_jump_family(results)
-        # Failing-Family-1 outcome carries NaN for the Holm p, others are finite.
-        assert np.isnan(results["CDI"]["level_jump_p_holm_two_sided"])
-        assert np.isfinite(results["CER"]["level_jump_p_holm_two_sided"])
-        assert np.isfinite(results["DII"]["level_jump_p_holm_two_sided"])
-        # Holm over exactly the two supported outcomes: 0.001*2=0.002, 0.20*1=0.20.
-        assert results["CER"]["level_jump_p_holm_two_sided"] == pytest.approx(0.002)
-        assert results["DII"]["level_jump_p_holm_two_sided"] == pytest.approx(0.20)
-        # Co-primary: CER rejects on BOTH -> supported & agree; DII rejects on
-        # neither -> not supported but methods still agree.
-        assert results["CER"]["level_jump_supported"] is True
-        assert results["CER"]["level_jump_methods_agree"] is True
-        assert results["DII"]["level_jump_supported"] is False
-        assert results["DII"]["level_jump_methods_agree"] is True
-        assert results["CDI"]["level_jump_supported"] is False
-
-    def test_disagreement_blocks_support_and_is_flagged(self):
-        # Only CER in the family; plus-one rejects but centered does not -> the two
-        # methods DISAGREE, so support is withheld and the disagreement is flagged.
-        results = {
-            "CER": dict(threshold_supported=True, level_jump_p_raw_two_sided=0.001,
-                        level_jump_p_centered_two_sided=0.20),
-            "CDI": dict(threshold_supported=False, level_jump_p_raw_two_sided=0.5,
-                        level_jump_p_centered_two_sided=0.5),
-            "DII": dict(threshold_supported=False, level_jump_p_raw_two_sided=0.5,
-                        level_jump_p_centered_two_sided=0.5),
-        }
-        tr._assign_level_jump_family(results)
-        assert results["CER"]["level_jump_supported"] is False
-        assert results["CER"]["level_jump_methods_agree"] is False
-
-    def test_empty_family_all_nan(self):
-        results = {o: dict(threshold_supported=False, level_jump_p_raw_two_sided=0.01,
-                           level_jump_p_centered_two_sided=0.01)
-                   for o in ("CER", "CDI", "DII")}
-        tr._assign_level_jump_family(results)
-        for o in results:
-            assert np.isnan(results[o]["level_jump_p_holm_two_sided"])
-            assert results[o]["level_jump_supported"] is False
-
-
 # =============================================================
 # Plus-one p across sign regimes (Task 1 / T4)
 # =============================================================
@@ -605,20 +279,32 @@ class TestPlusOnePSignRegimes:
 # =============================================================
 # Summary schema (Section 9) + narrative consistency (Section 17.12)
 # =============================================================
+# The Stage-5 thesis-ready row, in stage order. A column named here is one the
+# thesis is entitled to read; a column NOT here (level_jump*, shape_label,
+# tau_ci_low/high) was removed by an explicit D4 decision, and
+# test_sq2_stage2_is_quarantined.py asserts the retired CI names stay absent.
 REQUIRED_H3_SUMMARY_COLUMNS = [
     "outcome", "outcome_label", "sample_definition", "n_tracts", "n_counties",
-    "tau_hat", "tau_ci_low_cluster", "tau_ci_high_cluster",
-    "existence_p_raw", "existence_p_holm", "threshold_supported",
-    "beta_below", "beta_above", "beta_difference",
-    "beta_difference_ci_low", "beta_difference_ci_high",
-    "slope_hypothesis",
-    "slope_change_p_raw_one_sided", "slope_change_p_holm_one_sided", "slope_change_supported",
-    "slope_decrease_p_raw_one_sided", "slope_decrease_p_holm_one_sided",
-    "slope_change_contradicted",
-    "shape_label", "outcome_h3_verdict", "n_below", "n_above",
-    "counties_below", "counties_above", "weak_identification_flag", "weak_identification_reason",
-    "bootstrap_draws_requested", "bootstrap_draws_valid", "seed",
-    "model_specification", "weighting", "fiar_definition",
+    "analysis_unit", "regression_weighting", "dependence_assumption", "heteroskedasticity",
+    # Stage 1
+    "existence_p_raw", "existence_p_holm", "existence_family_size", "threshold_supported",
+    # Stage 2 (PROVISIONAL -- the set is exported, never as a final CI)
+    "tau_hat", "tau_hat_pct", "tau_ci_method",
+    "tau_lr_n_accepted_robust", "tau_lr_n_components_robust",
+    "tau_lr_components_robust", "tau_lr_covers_full_support",
+    # Stage 3
+    "alpha_below", "beta_below", "alpha_above", "beta_above",
+    # Stage 4A
+    "slope_hypothesis", "delta_beta", "delta_beta_se", "slope_p_one_sided",
+    "slope_p_one_sided_holm", "slope_family_size", "slope_increase_supported",
+    # Stage 4B (descriptive)
+    "fitted_below_at_tau", "fitted_above_at_tau",
+    "estimated_level_discontinuity", "level_discontinuity_inference",
+    # Stage 5 + diagnostics + provenance
+    "outcome_h3_verdict", "pattern_label", "n_below", "n_above",
+    "weak_identification_flag", "weak_identification_reason",
+    "existence_bootstrap_draws", "seed",
+    "model_specification", "fiar_definition",
 ]
 
 
@@ -646,7 +332,7 @@ class TestSummarySchema:
         results = {
             "CER": _fake_result("CER", tr.H3_VERDICT_SUPPORTED),
             "CDI": _fake_result("CDI", tr.H3_VERDICT_NO_THRESHOLD, threshold_supported=False),
-            "DII": _fake_result("DII", tr.H3_VERDICT_NO_SLOPE_CHANGE, slope_change_supported=False),
+            "DII": _fake_result("DII", tr.H3_VERDICT_NO_SLOPE_INCREASE, slope_change_supported=False),
         }
         df = tr.build_h3_summary(results, mode="final", n_boot=2000, seed=42)
         for col in REQUIRED_H3_SUMMARY_COLUMNS:
@@ -659,7 +345,7 @@ class TestSummarySchema:
     def test_bootstrap_draws_recorded(self):
         results = {o: _fake_result(o, tr.H3_VERDICT_SUPPORTED) for o in ("CER", "CDI", "DII")}
         df = tr.build_h3_summary(results, mode="final", n_boot=2000, seed=7)
-        assert (df["bootstrap_draws_requested"] == 2000).all()
+        assert (df["existence_bootstrap_draws"] == 2000).all()
         assert (df["seed"] == 7).all()
         assert (df["valid_for_inference"]).all()
 
@@ -668,53 +354,6 @@ class TestSummarySchema:
         df = tr.build_h3_summary(results, mode="smoke", n_boot=100, seed=7)
         assert (~df["valid_for_inference"]).all()
         assert (df["run_mode"] == "smoke").all()
-
-
-class TestNarrativeConsistency:
-    def test_verdict_and_shape_never_contradict(self):
-        # For every combination of slopes and the TWO adjusted p-values, the
-        # (verdict, shape) pair the pipeline would produce must not contradict
-        # each other -- the Section-17.12 regression guard against "both tests
-        # reject" when a displayed p does not reject. Since the switch to the
-        # one-sided confirmatory test each direction has its own p, so the guard
-        # walks the product of the two.
-        import itertools
-        slopes = [-3.0, -0.5, 0.5, 3.0]     # exclude 0 (measure-zero corner)
-        ps = [0.001, 0.20, float("nan")]
-        for bb, ba in itertools.product(slopes, repeat=2):
-            if bb == ba:
-                continue
-            for p_up, p_dn in itertools.product(ps, repeat=2):
-                if p_up < 0.5 and p_dn < 0.5 and np.isfinite(p_up) and np.isfinite(p_dn):
-                    continue   # unreachable: the two plus-one p-values sum to > 1
-                shape = tr.classify_slope_shape(bb, ba, p_up, p_dn)
-                up_ok = bool(np.isfinite(p_up) and p_up < tr.H3_ALPHA and (ba - bb) > 0)
-                dn_ok = bool(np.isfinite(p_dn) and p_dn < tr.H3_ALPHA and (ba - bb) < 0
-                             and not up_ok)
-                verdict = tr.assign_h3_verdict(True, True, up_ok, False, dn_ok, False)
-                if verdict == tr.H3_VERDICT_SUPPORTED:
-                    assert (ba - bb) > 0 and shape.startswith("Upward")
-                elif verdict == tr.H3_VERDICT_CONTRADICTED:
-                    assert (ba - bb) < 0 and shape.startswith("Downward")
-                elif verdict == tr.H3_VERDICT_NO_SLOPE_CHANGE:
-                    assert shape == "No statistically clear slope change"
-
-    def test_a_flattening_is_never_reported_as_supported(self):
-        # The point of the directional null: no combination of a DOWNWARD point
-        # estimate and a rejecting exploratory p can produce H3 support.
-        for p_dn in (0.001, 0.02, 0.049):
-            shape = tr.classify_slope_shape(4.0, 0.3, float("nan"), p_dn)
-            v = tr.assign_h3_verdict(True, True, False, False, True, False)
-            assert v == tr.H3_VERDICT_CONTRADICTED
-            assert shape.startswith("Downward")
-
-    def test_unsupported_threshold_never_shows_supported_verdict(self):
-        # If existence is not supported the verdict is NO_THRESHOLD regardless of
-        # how large the slope difference looks (Section 11: separate issues).
-        v = tr.assign_h3_verdict(True, existence_supported=False, slope_supported=True,
-                                 level_jump_supported=True, slope_contradicted=False,
-                                 weak_identification_hard=False)
-        assert v == tr.H3_VERDICT_NO_THRESHOLD
 
 
 # =============================================================
@@ -791,14 +430,6 @@ class TestSlopePattern:
         assert "below-threshold slope positive" in p
         assert "near-zero" in p and "negative" in p
 
-    def test_pattern_shown_even_when_shape_says_no_change(self):
-        # The descriptive pattern is NOT gated on significance; shape_label is.
-        shape = tr.classify_slope_shape(2.57, -0.35, adjusted_p_increase=0.53,
-                                        adjusted_p_decrease=0.47)
-        pattern = tr.describe_slope_pattern(2.57, -0.35)
-        assert shape == "No statistically clear slope change"
-        assert pattern != shape and pattern.startswith("below-threshold slope")
-
     def test_nan_pattern(self):
         assert tr.describe_slope_pattern(float("nan"), 1.0) == "n/a"
 
@@ -806,15 +437,6 @@ class TestSlopePattern:
 # =============================================================
 # Joint-break verdict + singular/plural narrative (Items 5, 6)
 # =============================================================
-class TestJointBreakVerdict:
-    def test_neither_component_is_joint_inconclusive(self):
-        v = tr.assign_h3_verdict(True, True, slope_supported=False, level_jump_supported=False,
-                                 slope_contradicted=False, weak_identification_hard=False)
-        assert v == tr.H3_VERDICT_NO_SLOPE_CHANGE
-        assert "Joint structural break supported" in v
-        assert "decomposition inconclusive" in v
-
-
 class TestSingularPlural:
     @staticmethod
     def _res(verdicts, supported):
@@ -822,28 +444,22 @@ class TestSingularPlural:
                 for o in ("CER", "CDI", "DII")}
 
     def test_one_threshold_is_singular(self):
-        r = self._res({"CER": tr.H3_VERDICT_NO_SLOPE_CHANGE,
+        r = self._res({"CER": tr.H3_VERDICT_NO_SLOPE_INCREASE,
                        "CDI": tr.H3_VERDICT_NO_THRESHOLD, "DII": tr.H3_VERDICT_NO_THRESHOLD},
                       {"CER": True, "CDI": False, "DII": False})
         s = tr._overall_h3_conclusion(r)
-        assert "A threshold exists (CER)" in s
-        assert "Thresholds exist" not in s
+        # Singular subject-verb agreement for ONE outcome.
+        assert "CER has a supported threshold" in s
+        assert "have a supported threshold" not in s
 
     def test_two_thresholds_is_plural(self):
-        r = self._res({"CER": tr.H3_VERDICT_NO_SLOPE_CHANGE, "CDI": tr.H3_VERDICT_NO_SLOPE_CHANGE,
+        r = self._res({"CER": tr.H3_VERDICT_NO_SLOPE_INCREASE, "CDI": tr.H3_VERDICT_NO_SLOPE_INCREASE,
                        "DII": tr.H3_VERDICT_NO_THRESHOLD},
                       {"CER": True, "CDI": True, "DII": False})
         s = tr._overall_h3_conclusion(r)
-        assert "Thresholds exist (CER, CDI)" in s
-
-    def test_single_contradiction_is_singular(self):
-        r = self._res({"CER": tr.H3_VERDICT_CONTRADICTED,
-                       "CDI": tr.H3_VERDICT_NO_THRESHOLD, "DII": tr.H3_VERDICT_NO_THRESHOLD},
-                      {"CER": True, "CDI": False, "DII": False})
-        s = tr._overall_h3_conclusion(r)
-        assert "A threshold exists (CER)" in s and "contradicts H3" in s
-        assert "Thresholds exist" not in s
-
+        # Plural agreement for TWO outcomes.
+        assert "CER, CDI have a supported threshold" in s
+        assert "has a supported threshold" not in s
 
 # =============================================================
 # Unsupported splits retained in CSV; family sizes (Items 7, 8)
@@ -855,23 +471,29 @@ class TestUnsupportedRetentionAndFamilySize:
         results = {
             "CER": _fake_result("CER", tr.H3_VERDICT_SUPPORTED),
             "CDI": _fake_result("CDI", tr.H3_VERDICT_NO_THRESHOLD, threshold_supported=False,
-                                tau_hat=0.009, tau_ci_low_cluster=0.006, tau_ci_high_cluster=0.013),
+                                tau_hat=0.009, tau_lr_n_accepted_robust=412,
+                                tau_lr_n_components_robust=3),
             "DII": _fake_result("DII", tr.H3_VERDICT_NO_THRESHOLD, threshold_supported=False),
         }
         df = tr.build_h3_summary(results, mode="final", n_boot=2000, seed=1).set_index("outcome")
         assert not df.loc["CDI", "threshold_supported"]
         assert df.loc["CDI", "tau_hat"] == pytest.approx(0.009)      # retained
-        assert df.loc["CDI", "tau_ci_low_cluster"] == pytest.approx(0.006)
+        # The PROVISIONAL Stage-2 set is retained in the machine-readable file
+        # too -- as a SET, not as bounds; tau_ci_method says it is not a final CI.
+        assert df.loc["CDI", "tau_lr_n_accepted_robust"] == 412
+        assert df.loc["CDI", "tau_lr_n_components_robust"] == 3
+        assert "PROVISIONAL" in df.loc["CDI", "tau_ci_method"]
 
     def test_family_sizes_surface_in_csv(self):
         # Item 8: the actual Holm family sizes are saved.
         results = {o: _fake_result(o, tr.H3_VERDICT_SUPPORTED,
-                                   existence_family_size=3, slope_family_size=2,
-                                   level_jump_family_size=2) for o in ("CER", "CDI", "DII")}
+                                   existence_family_size=3, slope_family_size=3)
+                   for o in ("CER", "CDI", "DII")}
         df = tr.build_h3_summary(results, mode="final", n_boot=2000, seed=1).set_index("outcome")
+        # TWO fixed families since D4, both spanning CER/CDI/DII.
         assert (df["existence_family_size"] == 3).all()
-        assert (df["slope_family_size"] == 2).all()
-        assert (df["level_jump_family_size"] == 2).all()
+        assert (df["slope_family_size"] == 3).all()
+        assert "level_jump_family_size" not in df.columns
 
 
 # =============================================================
@@ -1044,20 +666,19 @@ class TestOutcomeBaseFilters:
 
         rows = [
             # primary: tau 0.010, a NARROW CI that excludes the variant's tau
-            dict(variant="primary", reported_outcome="CER", tau_hat=0.010,
-                 tau_ci_low_cluster=0.0099, tau_ci_high_cluster=0.0101),
-            # with_controls: tau 0.012, a WIDE CI that swallows the primary's tau
-            dict(variant=rob.CONTROL_VARIANTS[0], reported_outcome="CER", tau_hat=0.012,
-                 tau_ci_low_cluster=0.008, tau_ci_high_cluster=0.020),
-            dict(variant="unweighted", reported_outcome="CER", tau_hat=0.030,
-                 tau_ci_low_cluster=0.02, tau_ci_high_cluster=0.04),
+            dict(variant="primary", reported_outcome="CER", tau_hat=0.010),
+            dict(variant=rob.CONTROL_VARIANTS[0], reported_outcome="CER", tau_hat=0.012),
+            dict(variant="choi_fiar", reported_outcome="CER", tau_hat=0.030),
         ]
         rob._add_control_variant_tau_comparison(rows)
         nc = rows[1]
         assert nc["tau_hat_diff_vs_primary"] == pytest.approx(0.002)
         assert nc["tau_hat_reldiff_vs_primary"] == pytest.approx(0.2)
-        assert nc["primary_tau_in_variant_ci"] == "yes"   # wide interval swallows it
-        assert nc["variant_tau_in_primary_ci"] == "no"    # narrow interval rejects it
+        # Set membership is NOT computed: the battery runs no LR profile, and
+        # Stage 2 no longer exports an interval to test membership against. The
+        # substantive comparison is the tau LOCATION difference asserted above.
+        assert nc["primary_tau_in_variant_ci"] == rob._SET_MEMBERSHIP_NOT_COMPUTED
+        assert nc["variant_tau_in_primary_ci"] == rob._SET_MEMBERSHIP_NOT_COMPUTED
         for other in (rows[0], rows[2]):
             assert np.isnan(other["tau_hat_diff_vs_primary"])
             assert other["primary_tau_in_variant_ci"] == ""
@@ -1119,21 +740,12 @@ class TestCollinearityDiagnostic:
         # A constant has no variance to correlate with.
         assert not np.isfinite(self.rob._weighted_corr(x, np.ones(4), w))
 
-    def test_weights_actually_change_the_correlation(self):
-        # Guard against the weights being ignored: one heavily weighted point
-        # must move the answer.
-        x = np.array([0.0, 1.0, 2.0, 3.0])
-        y = np.array([0.0, 1.0, 2.0, -9.0])
-        flat = self.rob._weighted_corr(x, y, np.ones(4))
-        tilted = self.rob._weighted_corr(x, y, np.array([1.0, 1.0, 1.0, 50.0]))
-        assert abs(flat - tilted) > 0.1
-
     def test_vif_is_one_for_orthogonal_controls(self):
         rng = np.random.default_rng(5)
         n = 2000
         q = rng.normal(size=n)
         X = rng.normal(size=(n, 3))          # independent of q
-        vif = self.rob._weighted_vif(q, X, np.ones(n))
+        vif = self.rob._vif(q, X)
         assert vif == pytest.approx(1.0, abs=0.02)
 
     def test_vif_matches_closed_form_for_one_control(self):
@@ -1144,18 +756,18 @@ class TestCollinearityDiagnostic:
         q = 0.8 * z + rng.normal(scale=0.6, size=n)
         w = np.ones(n)
         r = float(np.corrcoef(q, z)[0, 1])
-        assert self.rob._weighted_vif(q, z[:, None], w) == pytest.approx(
+        assert self.rob._vif(q, z[:, None]) == pytest.approx(
             1.0 / (1.0 - r ** 2), rel=1e-9)
 
     def test_vif_is_infinite_when_a_control_reproduces_fiar(self):
         rng = np.random.default_rng(7)
         q = rng.normal(size=200)
         X = np.column_stack([q, rng.normal(size=200)])   # exact copy of q
-        assert self.rob._weighted_vif(q, X, np.ones(200)) == float("inf")
+        assert self.rob._vif(q, X) == float("inf")
 
     def test_vif_without_controls_is_one(self):
         q = np.linspace(0, 1, 50)
-        assert self.rob._weighted_vif(q, np.empty((50, 0)), np.ones(50)) == 1.0
+        assert self.rob._vif(q, np.empty((50, 0))) == 1.0
 
     def test_regime_slope_recovers_a_known_coefficient(self):
         rng = np.random.default_rng(8)
@@ -1164,7 +776,7 @@ class TestCollinearityDiagnostic:
         X = rng.normal(size=(n, 2))
         y = 1.5 + 2.5 * q + X @ np.array([0.4, -0.7]) + rng.normal(scale=0.1, size=n)
         cids = np.array([f"c{i % 40:02d}" for i in range(n)])
-        slope, se = self.rob._regime_slope_se(tr, y, q, X, np.ones(n), cids)
+        slope, se = self.rob._regime_slope_se(tr, y, q, X)
         assert slope == pytest.approx(2.5, abs=0.02)
         assert np.isfinite(se) and se > 0
 
@@ -1177,42 +789,9 @@ class TestCollinearityDiagnostic:
         X = (q + rng.normal(scale=0.25, size=n))[:, None]     # highly collinear
         y = 2.0 * q + 0.5 * X[:, 0] + rng.normal(scale=1.0, size=n)
         cids = np.array([f"c{i % 40:02d}" for i in range(n)])
-        _b1, se_with = self.rob._regime_slope_se(tr, y, q, X, np.ones(n), cids)
-        _b0, se_without = self.rob._regime_slope_se(
-            tr, y, q, np.empty((n, 0)), np.ones(n), cids)
+        _b1, se_with = self.rob._regime_slope_se(tr, y, q, X)
+        _b0, se_without = self.rob._regime_slope_se(tr, y, q, np.empty((n, 0)))
         assert se_with / se_without > 1.5
-
-    def test_table_is_regime_specific_and_states_its_weighting(self):
-        import pandas as pd
-        rng = np.random.default_rng(10)
-        n = 900
-        q = rng.uniform(0.001, 0.03, n)
-        panel = pd.DataFrame({
-            "fips11": [f"{i:011d}" for i in range(n)],
-            "FIAR_median": q,
-            "CER": 0.5 * q + rng.normal(scale=0.01, size=n),
-            "n_policies": np.full(n, 50.0),
-            "n_policies_y1": np.full(n, 50.0),
-            "intensive_margin_sample": np.ones(n, dtype=bool),
-            "weight": np.full(n, 50.0),
-            "cluster": np.array([f"c{i % 30:02d}" for i in range(n)]),
-        })
-        for col in tr.CONTROL_COLS:
-            panel[col] = rng.uniform(0.1, 0.9, n)
-        out = self.rob.collinearity_by_regime(
-            tr, panel, {"CER": 0.015}, "FIAR_median", mode="smoke")
-        assert list(out["regime"]) == ["below", "above"]           # per regime, both sides
-        assert (out["tau_hat"] == 0.015).all()
-        assert out["n_tracts"].sum() == n                          # the split partitions
-        assert (out["weighting"].str.contains("policy")).all()     # weighting stated in the table
-        assert (out["run_mode"] == "smoke").all()
-        assert (~out["valid_for_inference"]).all()
-        for col in tr.CONTROL_COLS:
-            assert f"corr_fiar_{col}" in out.columns
-        for col in ("vif_fiar_in_control_design", "se_beta_fiar_with_controls",
-                    "se_beta_fiar_no_controls", "se_ratio_with_over_without",
-                    "n_counties"):
-            assert col in out.columns
 
     def test_diagnostic_selects_no_model(self):
         # It must not be able to change the control set: the only place a control
@@ -1222,105 +801,6 @@ class TestCollinearityDiagnostic:
         src = inspect.getsource(self.rob.collinearity_by_regime)
         assert "CONTROL_COLS" in src            # it reads the fixed set
         assert "control_cols=" not in src       # and never passes a different one
-
-
-class TestCenteredBootstrapP:
-    def test_formula_no_spread_is_significant(self):
-        # All draws equal the estimate (no resampling spread): the estimate is very
-        # unlikely under the recentred null -> smallest possible p.
-        draws = np.full(200, 2.0)
-        p = tr._centered_bootstrap_p(draws, estimate_hat=2.0)
-        assert p == pytest.approx(1.0 / (1 + 200))
-
-    def test_formula_estimate_zero_is_p_one(self):
-        # est_hat == 0: |draw - 0| >= 0 is always true -> p == 1 (cannot reject a
-        # null-valued estimate).
-        rng = np.random.default_rng(0)
-        draws = rng.normal(0.0, 1.0, 500)
-        assert tr._centered_bootstrap_p(draws, 0.0) == pytest.approx(1.0)
-
-    def test_formula_valid_probability(self):
-        rng = np.random.default_rng(1)
-        for est in (-3.0, 0.5, 4.0):
-            draws = rng.normal(est, 1.0, 400)     # bootstrap centred on est
-            p = tr._centered_bootstrap_p(draws, est)
-            assert 0.0 < p <= 1.0
-
-    def test_empty_or_nan_estimate_is_nan(self):
-        assert np.isnan(tr._centered_bootstrap_p(np.array([]), 1.0))
-        assert np.isnan(tr._centered_bootstrap_p(np.array([1.0, 2.0]), float("nan")))
-
-    # --- one-sided forms (the confirmatory slope test and its mirror) -------
-    def test_one_sided_formulae(self):
-        rng = np.random.default_rng(2)
-        est = 1.5
-        draws = rng.normal(est, 1.0, 600)
-        centered = draws - est
-        n = len(draws)
-        assert tr._centered_bootstrap_p(draws, est, side="greater") == pytest.approx(
-            (1 + int(np.sum(centered >= est))) / (1 + n))
-        assert tr._centered_bootstrap_p(draws, est, side="less") == pytest.approx(
-            (1 + int(np.sum(centered <= est))) / (1 + n))
-
-    def test_wrong_sign_estimate_can_never_reject_upward(self):
-        # A DOWNWARD Delta-beta must not be able to reject H0: Delta-beta <= 0,
-        # however tight the bootstrap spread. p >= 0.5 by construction.
-        rng = np.random.default_rng(3)
-        for est in (-0.2, -2.0, -20.0):
-            draws = rng.normal(est, 0.05, 400)
-            assert tr._centered_bootstrap_p(draws, est, side="greater") >= 0.5
-
-    def test_wrong_sign_estimate_can_never_reject_downward(self):
-        rng = np.random.default_rng(4)
-        for est in (0.2, 2.0, 20.0):
-            draws = rng.normal(est, 0.05, 400)
-            assert tr._centered_bootstrap_p(draws, est, side="less") >= 0.5
-
-    def test_unknown_side_raises(self):
-        with pytest.raises(ValueError, match="side must be one of"):
-            tr._centered_bootstrap_p(np.array([1.0, 2.0]), 1.0, side="upper")
-
-    def test_null_calibration_neither_method_over_rejects(self):
-        # Small, deterministic null (no-threshold DGP with county-correlated errors).
-        # A well-calibrated test rejects ~0.05; the full study
-        # (docs/10_bootstrap_p_calibration.md) finds BOTH methods conservative in
-        # their two-sided form. Since the confirmatory slope test became ONE-sided
-        # this guard runs on the one-sided p-values that now reach the verdict --
-        # it only guards against gross OVER-rejection (a broken null test), which
-        # is the property the switch could plausibly have broken.
-        rng = np.random.default_rng(4242)
-        N, N_CL, N_BOOT, SIMS = 400, 20, 40, 15
-        rej_plusone = rej_centered = 0
-        valid = 0
-        for _ in range(SIMS):
-            q = rng.uniform(0.001, 0.03, N)
-            cl = np.array([f"c{i % N_CL:02d}" for i in range(N)])
-            _, inv = np.unique(cl, return_inverse=True)
-            u = rng.normal(0, 0.7, inv.max() + 1)[inv]
-            y = 0.5 * q + u + rng.normal(0, 1.0, N)   # NO threshold
-            X = np.empty((N, 0)); w = np.ones(N)
-            grid = tr.build_threshold_grid(q, w, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
-            if len(grid) == 0:
-                continue
-            tau, _, fit = tr.estimate_threshold(y, q, X, w, grid)
-            vcov, _ = tr.cluster_robust_vcov(fit["Z"], fit["resid"], w, cl)
-            cond = tr.slope_inference(fit, vcov, tau)
-            boot = tr.bootstrap_threshold_and_slope(
-                y, q, X, w, cl, tr.TRIM_FRACTION,
-                tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS, N_BOOT,
-                seed=int(rng.integers(1, 2**31 - 1)))
-            if boot["n_valid"] == 0:
-                continue
-            valid += 1
-            p_plus = boot["beta_diff_p_increase"]
-            p_cent = tr._centered_bootstrap_p(boot["diffs"], cond["beta_diff"], side="greater")
-            assert 0.0 < p_plus <= 1.0 and 0.0 < p_cent <= 1.0
-            rej_plusone += int(p_plus < 0.05)
-            rej_centered += int(p_cent < 0.05)
-        assert valid >= 10
-        # Guard: neither method grossly over-rejects under the null (nominal 0.05).
-        assert rej_plusone / valid <= 0.25
-        assert rej_centered / valid <= 0.25
 
 
 # =============================================================
@@ -1462,6 +942,23 @@ _TAU_HAT_UNCHANGED_BY_THE_ONE_SIDED_SWITCH = {
 }
 
 
+def _smoke_artefact_is_post_d4(df) -> bool:
+    """Is this smoke summary from the CURRENT (equal-tract) estimator?
+
+    `regression_weighting` is written by build_h3_summary only since D4, so its
+    absence identifies a PRE-refactor artefact. The values frozen below describe
+    the retired policy-weighted estimator -- tau_hat 0.0100366 is the WEIGHTED
+    argmin -- so comparing them against a stale file would pass vacuously while
+    asserting numbers the current code cannot produce. That is exactly how this
+    guard rotted once before, against an abandoned path; it is not going to rot
+    the same way twice, so the comparison now refuses rather than trusts.
+
+    Cleared by the author's canonical run, which is also the only run that may
+    supply the replacement values (docs/decisions_sq2.md D4).
+    """
+    return "regression_weighting" in df.columns
+
+
 def _smoke_summary_path() -> str:
     """The path the SCRIPT writes, asked of the script -- never re-spelled here.
     The previous hardcoded flat path silently stopped matching the writer and the
@@ -1484,7 +981,12 @@ class TestSmokeRegression:
         smoke_csv = _smoke_summary_path()
         if not os.path.exists(smoke_csv):
             pytest.skip("smoke summary not built (run: python src/10_SQ2_threshold.py --mode smoke)")
-        df = pd.read_csv(smoke_csv).set_index("outcome")
+        df = pd.read_csv(smoke_csv)
+        if not _smoke_artefact_is_post_d4(df):
+            pytest.skip("smoke artefact predates the D4 equal-tract refactor; these "
+                        "frozen values describe the retired policy-weighted estimator "
+                        "and must be re-frozen from the author's canonical run")
+        df = df.set_index("outcome")
         for o, frozen in _FROZEN_SMOKE.items():
             for col, expected in frozen.items():
                 assert df.loc[o, col] == pytest.approx(expected, rel=0, abs=1e-9), \
@@ -1516,7 +1018,12 @@ class TestSmokeRegression:
         smoke_csv = _smoke_summary_path()
         if not os.path.exists(smoke_csv):
             pytest.skip("smoke summary not built (run: python src/10_SQ2_threshold.py --mode smoke)")
-        df = pd.read_csv(smoke_csv).set_index("outcome")
+        df = pd.read_csv(smoke_csv)
+        if not _smoke_artefact_is_post_d4(df):
+            pytest.skip("smoke artefact predates D4; tau_hat MUST differ under the "
+                        "equal-tract estimator, so this pre-D4 comparison no longer "
+                        "applies and must be re-frozen from the canonical run")
+        df = df.set_index("outcome")
         for o, expected in _TAU_HAT_UNCHANGED_BY_THE_ONE_SIDED_SWITCH.items():
             assert df.loc[o, "tau_hat"] == pytest.approx(expected, rel=0, abs=1e-12), \
                 f"{o}.tau_hat moved; the one-sided switch must not touch the estimator"
@@ -1681,7 +1188,7 @@ class TestW6RegimeResidualDiagnostics:
     """Weighted influence, the regime split, and the per-regime VIF extension.
 
     The fixture is a genuine two-regime DGP fitted with the module's own
-    fit_regime_wls, so the diagnostics are computed on the object they describe.
+    fit_regime_ols, so the diagnostics are computed on the object they describe.
     """
 
     def _fit(self, n=600, seed=101, k_controls=2):
@@ -1694,7 +1201,7 @@ class TestW6RegimeResidualDiagnostics:
         y = (0.1 + 2.0 * q + (q > tau) * (0.2 + 8.0 * (q - tau))
              + X @ _np.array([0.3, -0.2][:k_controls])
              + rng.normal(scale=0.05, size=n))
-        fit = tr.fit_regime_wls(y, q, X, w, tau)
+        fit = tr.fit_regime_ols(y, q, X, tau)
         return fit, q, X, w, (q <= tau), tau
 
     # ---- influence ----
@@ -1702,28 +1209,18 @@ class TestW6RegimeResidualDiagnostics:
     def test_leverages_sum_to_the_number_of_parameters(self) -> None:
         import numpy as _np
         fit, _q, _X, w, below, _tau = self._fit()
-        d = tr.regime_residual_diagnostics(fit, w, below)
+        d = tr.regime_residual_diagnostics(fit, below)
         assert d["leverage"].sum() == pytest.approx(fit["Z"].shape[1], rel=1e-9)
         assert d["k_params"] == fit["Z"].shape[1]
 
-    def test_leverage_matches_an_explicit_weighted_hat_matrix(self) -> None:
-        import numpy as _np
-        fit, _q, _X, w, below, _tau = self._fit(n=120, seed=102)
-        Z = fit["Z"]
-        sw = _np.sqrt(w)
-        Zw = Z * sw[:, None]
-        H = Zw @ _np.linalg.inv(Zw.T @ Zw) @ Zw.T
-        got = tr.regime_residual_diagnostics(fit, w, below)["leverage"]
-        assert _np.allclose(got, _np.diag(H), rtol=1e-9)
-
     def test_leverage_lies_in_the_unit_interval(self) -> None:
         fit, _q, _X, w, below, _tau = self._fit()
-        lev = tr.regime_residual_diagnostics(fit, w, below)["leverage"]
+        lev = tr.regime_residual_diagnostics(fit, below)["leverage"]
         assert lev.min() >= 0.0 and lev.max() <= 1.0
 
     def test_export_row_count_equals_the_estimation_n(self) -> None:
         fit, q, _X, w, below, _tau = self._fit(n=350, seed=103)
-        d = tr.regime_residual_diagnostics(fit, w, below)
+        d = tr.regime_residual_diagnostics(fit, below)
         for key in ("leverage", "std_resid", "cooks_d", "regime_below"):
             assert len(d[key]) == len(q), key
 
@@ -1732,7 +1229,7 @@ class TestW6RegimeResidualDiagnostics:
     def test_every_observation_is_in_exactly_one_regime(self) -> None:
         import numpy as _np
         fit, q, _X, w, below, tau = self._fit()
-        d = tr.regime_residual_diagnostics(fit, w, below)
+        d = tr.regime_residual_diagnostics(fit, below)
         ind = d["regime_below"]
         assert set(_np.unique(ind)) <= {0, 1}
         assert int((ind == 1).sum()) + int((ind == 0).sum()) == len(q)
@@ -1742,14 +1239,14 @@ class TestW6RegimeResidualDiagnostics:
     def test_studentised_residuals_average_about_zero_in_each_regime(self) -> None:
         import numpy as _np
         fit, _q, _X, w, below, _tau = self._fit(n=4_000, seed=104)
-        sr = tr.regime_residual_diagnostics(fit, w, below)["std_resid"]
+        sr = tr.regime_residual_diagnostics(fit, below)["std_resid"]
         assert abs(float(sr[below].mean())) < 0.05
         assert abs(float(sr[~below].mean())) < 0.05
 
     def test_cooks_d_uses_the_project_wide_definition(self) -> None:
         import numpy as _np
         fit, _q, _X, w, below, _tau = self._fit(n=300, seed=105)
-        d = tr.regime_residual_diagnostics(fit, w, below)
+        d = tr.regime_residual_diagnostics(fit, below)
         expected = (d["std_resid"] ** 2 / d["k_params"]) * (
             d["leverage"] / (1.0 - d["leverage"]))
         assert _np.allclose(d["cooks_d"], expected, rtol=1e-9)
@@ -1760,7 +1257,7 @@ class TestW6RegimeResidualDiagnostics:
         _fit, q, X, w, below, tau = self._fit()
         # the table names the module's CONTROL_COLS, so build X at that width
         X4 = np.column_stack([X, X[:, :1] * 0.5, X[:, :1] * -0.25])
-        vf = tr.regime_vif_table(q, X4, w, below, "CER", tau)
+        vf = tr.regime_vif_table(q, X4, below, "CER", tau)
         assert set(vf["regime"]) == {"below", "above"}
         assert set(vf["predictor"]) == {"fiar", *tr.CONTROL_COLS}
         assert len(vf) == 2 * (1 + len(tr.CONTROL_COLS))
@@ -1769,38 +1266,9 @@ class TestW6RegimeResidualDiagnostics:
         """It must not read as a replacement for the watched collinearity table."""
         _fit, q, X, w, below, tau = self._fit()
         X4 = np.column_stack([X, X[:, :1] * 0.5, X[:, :1] * -0.25])
-        vf = tr.regime_vif_table(q, X4, w, below, "CER", tau)
+        vf = tr.regime_vif_table(q, X4, below, "CER", tau)
         assert "sq2_collinearity_by_regime.csv" in vf["extends"].iloc[0]
         assert "FIAR" in vf["extends"].iloc[0]
-
-    def test_weighted_vif_is_one_when_there_is_nothing_to_inflate(self) -> None:
-        rng = np.random.default_rng(106)
-        t = rng.normal(size=200)
-        assert tr.weighted_vif(t, np.empty((200, 0)), np.ones(200)) == 1.0
-
-    def test_weighted_vif_rises_with_collinearity(self) -> None:
-        rng = np.random.default_rng(107)
-        n = 2_000
-        a = rng.normal(size=n)
-        w = np.ones(n)
-        independent = rng.normal(size=n)
-        collinear = a + rng.normal(scale=0.05, size=n)
-        vif_indep = tr.weighted_vif(a, independent[:, None], w)
-        vif_coll = tr.weighted_vif(a, collinear[:, None], w)
-        assert vif_indep < 1.1
-        assert vif_coll > 50.0
-
-    def test_weighted_vif_matches_the_unweighted_formula_at_unit_weights(self) -> None:
-        """With w = 1 it must reduce to 1/(1-R2) of the ordinary regression."""
-        rng = np.random.default_rng(108)
-        n = 500
-        z = rng.normal(size=(n, 2))
-        t = z @ np.array([0.7, -0.4]) + rng.normal(scale=0.6, size=n)
-        Z = np.column_stack([np.ones(n), z])
-        resid = t - Z @ np.linalg.lstsq(Z, t, rcond=None)[0]
-        r2 = 1.0 - float(resid @ resid) / float(((t - t.mean()) ** 2).sum())
-        assert tr.weighted_vif(t, z, np.ones(n)) == pytest.approx(1.0 / (1.0 - r2),
-                                                                  rel=1e-9)
 
     # ---- the no-RESET decision, asserted ----
 

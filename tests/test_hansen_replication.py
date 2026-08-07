@@ -105,8 +105,12 @@ class TestReferenceSample:
         i = int(np.flatnonzero(u == 863.0)[0])
         assert (u[i - 1], u[i], u[i + 1]) == (846.0, 863.0, 879.0)
 
-    def test_grid_cap_does_not_bind(self, tr, design):
-        assert len(np.unique(design["q_model"])) < tr.GRID_MAX_POINTS
+    def test_no_grid_cap_binds(self, tr, design):
+        """Since D4 the point estimator searches every admissible observed value
+        (GRID_MAX_POINTS is None), so nothing can truncate Hansen's candidate set
+        here. Kept as an assertion rather than deleted: if a cap is ever
+        reintroduced, this replication must be the first thing to notice."""
+        assert tr.GRID_MAX_POINTS is None or             len(np.unique(design["q_model"])) < tr.GRID_MAX_POINTS
 
 
 # =============================================================

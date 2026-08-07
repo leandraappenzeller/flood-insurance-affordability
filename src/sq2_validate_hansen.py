@@ -239,43 +239,40 @@ def _row(target: str, target_value: Any, realised: Any, tol_class: str,
 def block_existence(tr, d: dict[str, np.ndarray], label: str, sub: np.ndarray,
                     n_boot: int, target_p: float) -> list[dict[str, Any]]:
     """Existence test on `sub`, under every declared seed. Hansen's thr_het trim."""
-    y, q, X, w, c = (d["y"][sub], d["q_model"][sub], d["X"][sub], d["w"][sub], d["clusters"][sub])
-    grid = tr.build_threshold_grid(q, w, TEST_TRIM, tr.GRID_MAX_POINTS,
+    y, q, X = d["y"][sub], d["q_model"][sub], d["X"][sub]
+    grid = tr.build_threshold_grid(q, TEST_TRIM, tr.GRID_MAX_POINTS,
                                    _min_regime_frac(len(y), X.shape[1]))
     rows: list[dict[str, Any]] = []
-    p_iid, p_hom = {}, {}
+    # ONE existence procedure since D4: Hansen's heteroskedastic sup-LM
+    # (thr_het.R, quick=2) with a per-OBSERVATION Gaussian multiplier -- which is
+    # his own bootstrap unit, so this validator now compares like with like. The
+    # homoskedastic thr_test.R route it used to report alongside is gone with the
+    # branch that computed it.
+    p_het = {}
     for seed in SEEDS:
-        res = tr.existence_test(y, q, X, w, grid, c, n_boot, seed)
-        p_iid[seed] = float(res["p_robust_iid"])
-        p_hom[seed] = float(res["p_homosk"])
+        p_het[seed] = float(tr.existence_test(y, q, X, grid, n_boot, seed)["existence_p"])
     band = _mc_band(target_p, n_boot)
-    same_decision = all((p < T_ALPHA) == (target_p < T_ALPHA) for p in p_iid.values())
-    in_band = all(abs(p - target_p) <= band for p in p_iid.values())
+    same_decision = all((p < T_ALPHA) == (target_p < T_ALPHA) for p in p_het.values())
+    in_band = all(abs(p - target_p) <= band for p in p_het.values())
     rows.append(_row(
-        f"existence p ({label}), p_robust_iid", target_p,
-        {str(s): round(v, 6) for s, v in p_iid.items()},
+        f"existence p ({label}), heteroskedastic sup-LM", target_p,
+        {str(s): round(v, 6) for s, v in p_het.items()},
         f"same decision at alpha={T_ALPHA}",
         "a" if in_band else "b",
         "pass" if same_decision else "FINDING",
         note=(f"MC band +-{band:.4f} (attribution boundary, not a pass criterion); "
               f"grid={len(grid)} points, trim={TEST_TRIM}"),
         n_boot=n_boot))
-    rows.append(_row(
-        f"existence p ({label}), p_homosk (secondary)", target_p,
-        {str(s): round(v, 6) for s, v in p_hom.items()},
-        "reported, not decisive", "b", "reported",
-        note="Hansen's thr_test.R homoskedastic F route; his Section 5 uses the robust test",
-        n_boot=n_boot))
     return rows
 
 
 def block_estimation_split1(tr, d: dict[str, np.ndarray]) -> tuple[list[dict[str, Any]], float]:
     """gamma-hat, regime counts, LR interval, countries inside. Deterministic."""
-    y, q, X, w = d["y"], d["q_model"], d["X"], d["w"]
+    y, q, X = d["y"], d["q_model"], d["X"]
     n = len(y)
-    grid = tr.build_threshold_grid(q, w, EST_TRIM, tr.GRID_MAX_POINTS,
+    grid = tr.build_threshold_grid(q, EST_TRIM, tr.GRID_MAX_POINTS,
                                    _min_regime_frac(n, X.shape[1]))
-    tau, sse_seq, fit = tr.estimate_threshold(y, q, X, w, grid)
+    tau, sse_seq, fit = tr.estimate_threshold(y, q, X, grid)
     tau_level = _level_of(q, d["q_level"], tau)
     below = q <= tau
     n_low, n_high = int(below.sum()), int((~below).sum())
@@ -296,7 +293,7 @@ def block_estimation_split1(tr, d: dict[str, np.ndarray]) -> tuple[list[dict[str
     # than from a second copy of the regime-coefficient bookkeeping here. The two
     # eta^2 routes then differ in exactly one thing -- how the ratio is smoothed
     # at gamma-hat -- which is what makes the attribution measurable.
-    eta_project = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], w, tau)
+    eta_project = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau)
     r1 = tr._regime_difference(q, X, fit["coef"]) ** 2
     eta_kernel = hansen_kernel_eta2(q, r1, fit["resid"], tau)
 
@@ -308,7 +305,16 @@ def block_estimation_split1(tr, d: dict[str, np.ndarray]) -> tuple[list[dict[str
                              note="eta^2 non-finite"))
             continue
         lr = tr.lr_sequence_and_ci(sse_seq, grid, fit["sse"], n, eta)
-        lo, hi = lr["ci_lo_robust"], lr["ci_hi_robust"]
+        # REPLICATION ONLY. Hansen publishes an INTERVAL, so the comparable
+        # object is the hull of the accepted set -- taken here, deliberately and
+        # locally, purely to compare like with like against his printed numbers.
+        # The analysis pipeline does NOT collapse the set this way; it keeps the
+        # components (10_SQ2_threshold.accepted_set_components).
+        comps = lr["components_robust"]
+        if not comps:
+            lo = hi = float("nan")
+        else:
+            lo, hi = comps[0][0], comps[-1][1]
         lo_l, hi_l = _level_of(q, d["q_level"], lo), _level_of(q, d["q_level"], hi)
         inside = int(((q >= lo) & (q <= hi)).sum())
         ok = (lo_l == T_CI_LO and hi_l == T_CI_HI)
@@ -323,7 +329,10 @@ def block_estimation_split1(tr, d: dict[str, np.ndarray]) -> tuple[list[dict[str
     # Hansen's h=0 branch, reported because it is the same LR machinery with the
     # only difference being the scale -- it isolates eta^2 as the sole divergence.
     lr0 = tr.lr_sequence_and_ci(sse_seq, grid, fit["sse"], n, 1.0)
-    lo0, hi0 = lr0["ci_lo_homosk"], lr0["ci_hi_homosk"]
+    # Hull, for replication against his printed interval only -- see the note in
+    # block_estimation_split1 on why the pipeline itself keeps the components.
+    comps0 = lr0["components_homosk"]
+    lo0, hi0 = (comps0[0][0], comps0[-1][1]) if comps0 else (float("nan"), float("nan"))
     rows.append(_row("95% LR interval, split 1 [homoskedastic, Hansen h=0 formula]",
                      f"[{T_CI_LO}, {T_CI_HI}] (his h=1 figure)",
                      f"[{_level_of(q, d['q_level'], lo0)}, {_level_of(q, d['q_level'], hi0)}]",

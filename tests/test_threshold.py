@@ -78,14 +78,14 @@ def make_no_threshold_data(
 
 
 # =============================================================
-# TEST CLASS 0 — incremental concentration vs. brute-force fit_regime_wls
+# TEST CLASS 0 — incremental concentration vs. brute-force fit_regime_ols
 # =============================================================
 
 class TestIncrementalConcentration:
     """
     estimate_threshold() and existence_test() use _prepare_incremental_
     concentration()/_incremental_sse_sequence() (Hansen's FWL-generalised
-    concentration trick) instead of looping fit_regime_wls() over the grid,
+    concentration trick) instead of looping fit_regime_ols() over the grid,
     for speed. The two must agree exactly (up to floating point) -- this is
     the test that licenses that swap; if it ever fails, the swap is unsafe.
     """
@@ -107,10 +107,10 @@ class TestIncrementalConcentration:
     @pytest.mark.parametrize("weighted", [True, False])
     def test_matches_brute_force_sse_sequence(self, k_x: int, weighted: bool) -> None:
         y, q, X, w = self._synthetic(n=400, k_x=k_x, weighted=weighted, seed=42)
-        grid = tr.build_threshold_grid(q, w, 0.15, 50, 0.10)
+        grid = tr.build_threshold_grid(q, 0.15, 50, 0.10)
 
-        brute = np.array([tr.fit_regime_wls(y, q, X, w, g)["sse"] for g in grid])
-        prep = tr._prepare_incremental_concentration(q, X, w, grid)
+        brute = np.array([tr.fit_regime_ols(y, q, X, g)["sse"] for g in grid])
+        prep = tr._prepare_incremental_concentration(q, X, grid)
         fast, _ = tr._incremental_sse_sequence(prep, y)
 
         assert np.allclose(brute, fast, atol=1e-6, rtol=1e-9)
@@ -118,108 +118,16 @@ class TestIncrementalConcentration:
 
     def test_sse_null_matches_fit_null_model(self) -> None:
         y, q, X, w = self._synthetic(n=300, k_x=2, weighted=True, seed=7)
-        grid = tr.build_threshold_grid(q, w, 0.15, 50, 0.10)
-        prep = tr._prepare_incremental_concentration(q, X, w, grid)
+        grid = tr.build_threshold_grid(q, 0.15, 50, 0.10)
+        prep = tr._prepare_incremental_concentration(q, X, grid)
         _, sse_null_fast = tr._incremental_sse_sequence(prep, y)
-        sse_null_brute = tr.fit_null_model(y, q, X, w)["sse"]
+        sse_null_brute = tr.fit_null_model(y, q, X)["sse"]
         assert sse_null_fast == pytest.approx(sse_null_brute, rel=1e-9)
 
 
 # =============================================================
 # TEST CLASS 0b — sup-LM cluster correction (Monte-Carlo calibration)
 # =============================================================
-
-class TestSupLMClusterCorrection:
-    """
-    _sup_lm_cluster() must use the TRUE cluster cross-term VUcross =
-    sum_g v_g(gamma)*u_g' (v_g=low-regime-restricted U-score for cluster g,
-    u_g=full-sample Z-score for cluster g), not Hansen's per-observation
-    shortcut of substituting VV (=sum_g v_g*v_g') for VUcross -- that
-    substitution is only valid when every "unit" is entirely on one side of
-    gamma (true for his per-observation HC0 case, false for a genuine
-    multi-observation cluster straddling gamma).
-
-    There is no simpler "brute force" reference to check this against (the
-    bug is in the formula itself, not in how it's evaluated), so this is
-    verified by Monte-Carlo calibration instead: simulate a TRUE null (no
-    threshold at all) with within-cluster-correlated errors and clusters
-    whose members straddle the test gamma, then check that the corrected
-    LM statistic's mean matches its asymptotic chi2(k_U) reference while
-    the uncorrected (VV-substituted) formula is materially inflated.
-    """
-
-    @staticmethod
-    def _old_uncorrected_lm(Z_sorted, U_sorted, w_sorted, e_sorted, cluster_codes_sorted, n_clusters, mi, cutoff_idx):
-        """Same construction as _sup_lm_cluster(), but with VV substituted
-        for VUcross -- i.e. an earlier (buggy) version of that function."""
-        MMZU_seq, V_seq, U_full = tr._cumulative_low_regime_sums(
-            Z_sorted, U_sorted, w_sorted, e_sorted, cluster_codes_sorted, n_clusters, cutoff_idx,
-        )
-        VI = U_full.T @ U_full
-        lm_seq = np.empty(len(cutoff_idx))
-        for i in range(len(cutoff_idx)):
-            mmZU, V = MMZU_seq[i], V_seq[i]
-            VV = V.T @ V
-            sume = V.sum(axis=0)
-            mmi = VV - VV @ mi @ mmZU - mmZU.T @ mi @ VV + mmZU.T @ mi @ VI @ mi @ mmZU
-            try:
-                lm_seq[i] = float(sume @ np.linalg.solve(mmi, sume))
-            except np.linalg.LinAlgError:
-                lm_seq[i] = 0.0
-        return lm_seq
-
-    def test_corrected_formula_calibrated_uncorrected_inflated(self) -> None:
-        rng = np.random.default_rng(99)
-        n_clusters_sim, per_cluster = 40, 30
-        n = n_clusters_sim * per_cluster
-        cluster_ids_sim = np.repeat(np.arange(n_clusters_sim), per_cluster)
-        gamma_test = np.array([0.5])
-        k_U = 2  # U=[1,q]: fully switching with no controls
-
-        n_mc = 400
-        lm_corrected = np.empty(n_mc)
-        lm_old = np.empty(n_mc)
-        for m in range(n_mc):
-            # q spread independently of cluster -- most clusters end up with
-            # members on BOTH sides of gamma_test=0.5.
-            q = rng.uniform(0.0, 1.0, n)
-            X = np.empty((n, 0))
-            cluster_effect = rng.normal(0, 1.0, n_clusters_sim)[cluster_ids_sim]  # strong common shock
-            y = 1.0 + 0.5 * q + cluster_effect + rng.normal(0, 0.3, n)  # TRUE null: no threshold
-            w = np.ones(n)
-
-            null_fit = tr.fit_null_model(y, q, X, w)
-            e0 = null_fit["resid"]
-            order = np.argsort(q)
-            U = tr._null_design(q, X)
-            Z_sorted, U_sorted, w_sorted = null_fit["Z"][order], U[order], w[order]
-            sw = np.sqrt(w_sorted)
-            mi = np.linalg.inv((Z_sorted * sw[:, None]).T @ (Z_sorted * sw[:, None]))
-            cluster_codes_sorted = cluster_ids_sim[order]
-            cutoff_idx = np.searchsorted(q[order], gamma_test, side="right")
-
-            lm_corrected[m] = tr._sup_lm_cluster(
-                Z_sorted, U_sorted, w_sorted, e0[order], cluster_codes_sorted, n_clusters_sim, mi, cutoff_idx,
-            )[0]
-            lm_old[m] = self._old_uncorrected_lm(
-                Z_sorted, U_sorted, w_sorted, e0[order], cluster_codes_sorted, n_clusters_sim, mi, cutoff_idx,
-            )[0]
-
-        mean_corrected, mean_old = lm_corrected.mean(), lm_old.mean()
-        frac_negative_old = float((lm_old < 0).mean())
-        print(f"\n  mean LM corrected={mean_corrected:.2f} (chi2({k_U}) reference: {k_U})  "
-              f"mean LM uncorrected={mean_old:.2f}  (negative in {100 * frac_negative_old:.0f}% of reps)")
-        assert abs(mean_corrected - k_U) < 1.0, "corrected LM should be calibrated to its chi2(k_U) mean"
-        # The uncorrected (VV-substituted) formula isn't just inflated -- with
-        # VUcross replaced by VV, the resulting "variance" matrix is not
-        # guaranteed PSD, so the quadratic form can go NEGATIVE (impossible
-        # for a genuine chi2-type statistic). That happening often is itself
-        # the clearest possible evidence the substitution is wrong, so this
-        # checks for substantial miscalibration in EITHER direction rather
-        # than assuming inflation specifically.
-        assert abs(mean_old - k_U) > 1.5, "uncorrected (VV-substituted) LM should be materially miscalibrated"
-        assert frac_negative_old > 0.05, "uncorrected formula should produce nonsensical negative LM values often"
-
 
 # =============================================================
 # TEST CLASS 0c — independent cross-checks of the cluster-robust machinery
@@ -233,7 +141,7 @@ class TestLMAgreesWithIndependentWald:
     """
     _sup_lm_cluster()'s score test (null-model-based, via the FWL trick) is
     asymptotically equivalent to a cluster-robust WALD test computed from
-    the FULL alternative-model fit (fit_regime_wls + cluster_robust_vcov --
+    the FULL alternative-model fit (fit_regime_ols + cluster_robust_vcov --
     unrelated code paths, already used and validated throughout
     slope_inference()). They are not expected to match exactly (LM and Wald
     differ in finite samples, more so away from the null), but should be
@@ -244,8 +152,11 @@ class TestLMAgreesWithIndependentWald:
 
     @staticmethod
     def _wald_at_gamma(y, q, X, w, gamma, cluster_ids):
-        fit = tr.fit_regime_wls(y, q, X, w, gamma)
-        vcov, _ = tr.cluster_robust_vcov(fit["Z"], fit["resid"], w, cluster_ids)
+        # w / cluster_ids are accepted and IGNORED: since D4 both the sup-LM and
+        # this independent Wald use equal-tract OLS with HC0, which is the point
+        # of the comparison -- two routes to the same covariance.
+        fit = tr.fit_regime_ols(y, q, X, gamma)
+        vcov = tr.hc0_vcov(fit["Z"], fit["resid"])
         names = fit["names"]
         i_a1, i_a2 = names.index("alpha1"), names.index("alpha2")
         i_b1, i_b2 = names.index("beta1"), names.index("beta2")
@@ -258,15 +169,16 @@ class TestLMAgreesWithIndependentWald:
 
     @staticmethod
     def _lm_at_gamma(y, q, X, w, gamma, cluster_ids):
-        e0 = tr.fit_null_model(y, q, X, w)["resid"]
-        grid = np.array([gamma])
-        prep = tr._prepare_incremental_concentration(q, X, w, grid)
-        order = prep["order"]
-        uniq, codes = np.unique(cluster_ids[order], return_inverse=True)
-        return float(tr._sup_lm_cluster(
-            prep["Z_sorted"], prep["U_sorted"], prep["w_sorted"], e0[order],
-            codes, len(uniq), prep["mi"], prep["cutoff_idx"],
-        )[0])
+        # Since D4 this is Hansen's per-observation heteroskedastic sup-LM
+        # (_sup_lm_het) evaluated at a single candidate. w / cluster_ids are
+        # accepted and ignored, exactly as in _wald_at_gamma: the whole point of
+        # this class is that the score statistic and an independently written
+        # Wald agree, and both are now HC0 at the tract level.
+        prep = tr._existence_prepare(q, X, np.array([gamma]))
+        Zs, mi, order = prep["Zs"], prep["mi"], prep["order"]
+        ys = y[order]
+        e0 = ys - Zs @ (mi @ (Zs.T @ ys))
+        return float(tr._sup_lm_het(prep, e0)[0])
 
     def _simulate(self, rng, beta1: float, beta2: float) -> tuple:
         n_clusters_sim, per_cluster = 40, 30
@@ -331,71 +243,101 @@ class TestEmptyControlDesign:
         y, q, X, w, c = self._data()
         assert X.shape[1] == 0 and X.size == 0
         assert tr._null_design(q, X).shape == (len(y), 2)
-        assert np.isfinite(tr.fit_null_model(y, q, X, w)["sse"])
-        grid = tr.build_threshold_grid(q, w, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS,
+        assert np.isfinite(tr.fit_null_model(y, q, X)["sse"])
+        grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS,
                                        tr.MIN_REGIME_FRAC)
         assert len(grid) > 0
-        tau, sse_seq, fit = tr.estimate_threshold(y, q, X, w, grid)
+        tau, sse_seq, fit = tr.estimate_threshold(y, q, X, grid)
         assert np.isfinite(tau) and len(sse_seq) == len(grid)
-        vcov, n_cl = tr.cluster_robust_vcov(fit["Z"], fit["resid"], w, c)
-        assert vcov.shape == (4, 4) and n_cl == 25
-        assert np.isfinite(tr.slope_inference(fit, vcov, tau)["beta_diff"])
-        boot = tr.bootstrap_threshold_and_slope(
-            y, q, X, w, c, tr.TRIM_FRACTION,
-            tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS, 10, 42)
-        assert boot["n_valid"] > 0
+        vcov = tr.hc0_vcov(fit["Z"], fit["resid"])
+        assert vcov.shape == (4, 4)
+        rel = tr.regime_relationship(fit, vcov, tau)
+        assert np.isfinite(rel["delta_beta"])
+        assert np.isfinite(rel["slope_p_one_sided"])
+        assert np.isfinite(rel["estimated_level_discontinuity"])
+        assert np.isfinite(tr.existence_test(y, q, X, grid, 10, 42)["existence_p"])
 
-
-
-class TestClusterRobustVcovAgreesWithLiteralBootstrap:
-    """
-    cluster_robust_vcov()'s closed-form CR1 sandwich SE (the building block
-    behind every slope_inference() p-value, including the CDI Holm-
-    significant finding) vs. a literal CLUSTER-RESAMPLING bootstrap (resample
-    whole clusters with replacement, refit, take the empirical std of
-    beta_diff) -- no sandwich formula at all on the bootstrap side.
-    """
-
-    def test_closed_form_se_matches_literal_cluster_bootstrap(self) -> None:
-        rng = np.random.default_rng(777)
-        gamma = 0.5
-        n_clusters_sim, per_cluster = 40, 30
-        n = n_clusters_sim * per_cluster
-        cluster_ids = np.repeat(np.arange(n_clusters_sim), per_cluster)
-
-        q = rng.uniform(0.0, 1.0, n)
-        X = np.empty((n, 0))
-        d = (q <= gamma).astype(float)
-        cluster_effect = rng.normal(0, 1.0, n_clusters_sim)[cluster_ids]
-        y = d * (0.3 + 0.5 * q) + (1 - d) * (-0.2 + 4.0 * q) + cluster_effect + rng.normal(0, 0.2, n)
-        w = np.ones(n)
-
-        fit = tr.fit_regime_wls(y, q, X, w, gamma)
-        vcov, _ = tr.cluster_robust_vcov(fit["Z"], fit["resid"], w, cluster_ids)
-        i_b1, i_b2 = fit["names"].index("beta1"), fit["names"].index("beta2")
-        se_closed_form = float(np.sqrt(vcov[i_b2, i_b2] + vcov[i_b1, i_b1] - 2 * vcov[i_b1, i_b2]))
-
-        n_boot = 300
-        unique_clusters = np.arange(n_clusters_sim)
-        cluster_rows = {c: np.flatnonzero(cluster_ids == c) for c in unique_clusters}
-        boot_diffs = np.empty(n_boot)
-        for b in range(n_boot):
-            drawn = rng.choice(unique_clusters, size=n_clusters_sim, replace=True)
-            idx = np.concatenate([cluster_rows[c] for c in drawn])
-            X_b = X[idx] if X.size else np.empty((len(idx), 0))
-            fit_b = tr.fit_regime_wls(y[idx], q[idx], X_b, w[idx], gamma)
-            i1, i2 = fit_b["names"].index("beta1"), fit_b["names"].index("beta2")
-            boot_diffs[b] = fit_b["coef"][i2] - fit_b["coef"][i1]
-        se_bootstrap = float(np.std(boot_diffs))
-
-        ratio = se_closed_form / se_bootstrap
-        print(f"\n  se_closed_form={se_closed_form:.4f}  se_bootstrap={se_bootstrap:.4f}  ratio={ratio:.3f}")
-        assert 0.6 < ratio < 1.6, "closed-form cluster-robust SE should track a literal cluster bootstrap"
 
 
 # =============================================================
 # TEST CLASS 1 — known-threshold recovery (Section 8, required test 1)
 # =============================================================
+
+class TestHC0MatchesHansensWhiteSandwich:
+    """STAGE 3. The regime covariance is Hansen's own, not a lookalike.
+
+    thr_est.R computes, in its heteroskedastic branch (h == 1, L107-110):
+
+        mi <- solve(t(x)%*%x)
+        xe <- x*(e%*%matrix(c(1),1,k))
+        se <- sqrt(diag(mi%*%t(xe)%*%xe%*%mi))
+
+    `t(xe)%*%xe` is Z' diag(e^2) Z, so his `se` is the HC0 sandwich with no
+    small-sample correction. The oracle below is that line transcribed directly;
+    testing hc0_vcov against a second copy of its own formula would prove
+    nothing about fidelity to the published code.
+    """
+
+    @staticmethod
+    def _hansen_white(Z, e):
+        """thr_est.R L107-110, transcribed."""
+        mi = np.linalg.inv(Z.T @ Z)
+        xe = Z * e[:, None]
+        return mi @ (xe.T @ xe) @ mi
+
+    @pytest.mark.parametrize("seed", [0, 1, 2])
+    @pytest.mark.parametrize("k", [2, 4, 6])
+    def test_matches_the_r_formula_under_heteroskedasticity(self, seed: int, k: int) -> None:
+        rng = np.random.default_rng(seed)
+        n = 500
+        Z = np.column_stack([np.ones(n), rng.normal(size=(n, k - 1))])
+        # deliberately heteroskedastic: a homoskedastic draw would not
+        # distinguish HC0 from the classical covariance
+        e = rng.normal(0, 1.0 + 2.0 * np.abs(Z[:, 1]), n)
+        got = tr.hc0_vcov(Z, e)
+        want = self._hansen_white(Z, e)
+        assert np.allclose(got, want, rtol=0, atol=1e-13),             f"max |diff| = {np.abs(got - want).max():.3e}"
+        assert np.allclose(np.sqrt(np.diag(got)), np.sqrt(np.diag(want)))
+
+    def test_no_small_sample_correction_is_applied(self):
+        """Hansen applies none, so neither may this. A G/(G-1) or (n-1)/(n-k)
+        factor would inflate every standard error by a constant."""
+        rng = np.random.default_rng(9)
+        n, k = 80, 4
+        Z = np.column_stack([np.ones(n), rng.normal(size=(n, k - 1))])
+        e = rng.normal(0, 1.0 + np.abs(Z[:, 2]), n)
+        ratio = tr.hc0_vcov(Z, e) / self._hansen_white(Z, e)
+        assert np.allclose(ratio, 1.0, rtol=0, atol=1e-12)
+
+    def test_result_is_symmetric(self):
+        rng = np.random.default_rng(3)
+        n = 300
+        Z = np.column_stack([np.ones(n), rng.normal(size=(n, 3))])
+        V = tr.hc0_vcov(Z, rng.normal(0, 1 + np.abs(Z[:, 1]), n))
+        assert np.array_equal(V, V.T), "V[i,j] and V[j,i] differ; a reader could see two numbers"
+
+    def test_differs_from_the_classical_covariance_under_heteroskedasticity(self):
+        """Guard the guard: if HC0 and sigma^2 (Z'Z)^-1 coincided on this fixture,
+        the tests above could not tell the two apart."""
+        rng = np.random.default_rng(4)
+        n = 400
+        Z = np.column_stack([np.ones(n), rng.normal(size=n)])
+        e = rng.normal(0, 1.0 + 3.0 * np.abs(Z[:, 1]), n)
+        classical = float(e @ e) / (n - Z.shape[1]) * np.linalg.inv(Z.T @ Z)
+        assert not np.allclose(tr.hc0_vcov(Z, e), classical, rtol=0.05)
+
+    def test_regime_slope_se_comes_from_this_covariance(self):
+        """STAGE 4A reads Var(delta_beta) off exactly this matrix."""
+        y, q, X, w, c = make_synthetic_threshold_data(gamma_true=0.012, beta1=0.3, beta2=4.0)
+        grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
+        tau, _, fit = tr.estimate_threshold(y, q, X, grid)
+        V = tr.hc0_vcov(fit["Z"], fit["resid"])
+        rel = tr.regime_relationship(fit, V, tau)
+        names = fit["names"]
+        i1, i2 = names.index("beta1"), names.index("beta2")
+        expected = float(np.sqrt(V[i2, i2] + V[i1, i1] - 2 * V[i1, i2]))
+        assert rel["delta_beta_se"] == pytest.approx(expected, rel=0, abs=1e-15)
+
 
 class TestKnownThresholdRecovery:
     """tau_hat must recover a known, synthetically-injected threshold within
@@ -403,24 +345,24 @@ class TestKnownThresholdRecovery:
 
     def test_tau_hat_recovers_known_gamma(self) -> None:
         y, q, X, w, c = make_synthetic_threshold_data(gamma_true=0.012, beta1=0.3, beta2=4.0)
-        grid = tr.build_threshold_grid(q, w, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
-        tau_hat, sse_seq, fit = tr.estimate_threshold(y, q, X, w, grid)
+        grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
+        tau_hat, sse_seq, fit = tr.estimate_threshold(y, q, X, grid)
         assert tau_hat == pytest.approx(0.012, abs=0.002)
 
     def test_existence_test_rejects_with_real_threshold(self) -> None:
         y, q, X, w, c = make_synthetic_threshold_data(gamma_true=0.012, beta1=0.3, beta2=4.0)
-        grid = tr.build_threshold_grid(q, w, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
-        result = tr.existence_test(y, q, X, w, grid, c, n_boot=200, seed=1)
-        assert result["p_homosk"] < 0.05
-        assert result["p_robust_cluster"] < 0.05
-        assert result["p_robust_iid"] < 0.05
+        grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
+        result = tr.existence_test(y, q, X, grid, n_boot=200, seed=1)
+        assert result["existence_p"] < 0.05
+        assert result["existence_p"] < 0.05
+        assert result["existence_p"] < 0.05
 
     def test_recovered_slopes_are_ordered_correctly(self) -> None:
         """The fitted beta2 must exceed beta1 at the recovered threshold,
         matching the injected beta1=0.3 < beta2=4.0."""
         y, q, X, w, c = make_synthetic_threshold_data(gamma_true=0.012, beta1=0.3, beta2=4.0)
-        grid = tr.build_threshold_grid(q, w, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
-        tau_hat, sse_seq, fit = tr.estimate_threshold(y, q, X, w, grid)
+        grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
+        tau_hat, sse_seq, fit = tr.estimate_threshold(y, q, X, grid)
         i_b1, i_b2 = fit["names"].index("beta1"), fit["names"].index("beta2")
         assert fit["coef"][i_b2] > fit["coef"][i_b1]
 
@@ -435,11 +377,11 @@ class TestNoThresholdNull:
 
     def test_existence_test_does_not_reject_without_threshold(self) -> None:
         y, q, X, w, c = make_no_threshold_data()
-        grid = tr.build_threshold_grid(q, w, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
-        result = tr.existence_test(y, q, X, w, grid, c, n_boot=200, seed=2)
-        assert result["p_homosk"] > 0.05
-        assert result["p_robust_cluster"] > 0.05
-        assert result["p_robust_iid"] > 0.05
+        grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
+        result = tr.existence_test(y, q, X, grid, n_boot=200, seed=2)
+        assert result["existence_p"] > 0.05
+        assert result["existence_p"] > 0.05
+        assert result["existence_p"] > 0.05
 
 
 # =============================================================
@@ -456,9 +398,9 @@ class TestEtaHatSq:
 
     def test_close_to_sighat_under_homoskedasticity(self) -> None:
         y, q, X, w, c = make_synthetic_threshold_data(gamma_true=0.012, beta1=0.3, beta2=4.0, noise_sd=0.002)
-        grid = tr.build_threshold_grid(q, w, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
-        tau_hat, _, fit = tr.estimate_threshold(y, q, X, w, grid)
-        eta_sq = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], w, tau_hat)
+        grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
+        tau_hat, _, fit = tr.estimate_threshold(y, q, X, grid)
+        eta_sq = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat)
         sighat = fit["sse"] / len(y)
         assert eta_sq == pytest.approx(sighat, rel=0.5)
 
@@ -474,32 +416,6 @@ class TestEtaHatSq:
         out = tr.lr_sequence_and_ci(sse_seq, grid, sse_tau, n, eta_hat_sq=sighat)
         assert np.allclose(out["lr_robust"], out["lr_homosk"])
 
-    def test_close_to_sighat_under_homoskedasticity_wls(self) -> None:
-        """With heterogeneous policy weights (WLS, w!=1), eta_hat_sq must be
-        within an order of magnitude of sighat=SSE_WLS/n -- the WLS tilde-space
-        correction ensures the scaling is O(1) relative to sighat, not O(1/w_bar).
-        Before the fix, eta_hat_sq undershot sighat by a factor of w_bar (~275
-        nationally), making LR*_n=ΔSSE/eta_hat_sq inflate by w_bar and collapsing
-        every robust CI to a degenerate point. The finite-sample ratio between
-        eta_hat_sq and sighat can exceed 1 (due to the E[w^2]/E[w]^2 factor in
-        the WLS-tilde formula), but should stay within a factor of 2."""
-        rng = np.random.default_rng(42)
-        n = 3000
-        q = rng.uniform(0.001, 0.03, n)
-        gamma_true = 0.012
-        d = (q <= gamma_true).astype(float)
-        noise_sd = 0.002
-        y = d * (0.3 * q) + (1 - d) * (4.0 * q) + rng.normal(0, noise_sd, n)
-        X = np.empty((n, 0))
-        w = rng.uniform(50, 500, n)  # heterogeneous weights (policy counts per tract)
-        grid = tr.build_threshold_grid(q, w, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
-        tau_hat, _, fit = tr.estimate_threshold(y, q, X, w, grid)
-        eta_sq = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], w, tau_hat)
-        sighat = fit["sse"] / len(y)  # = SSE_WLS/n ≈ sigma^2 under WLS
-        # Before fix: eta_sq ≈ sigma^2/w_bar ≈ sighat/275, ratio far below 0.5.
-        # After fix: eta_sq ≈ sigma^2 ≈ sighat (within factor of 2 finite-sample noise).
-        assert eta_sq == pytest.approx(sighat, rel=1.0)
-
     def test_centered_scaled_quadratic_matches_raw_q(self) -> None:
         """C4: centering/scaling q inside estimate_eta_hat_sq() is a pure
         reparameterisation -- eta_hat^2 must equal the raw-q computation to
@@ -513,15 +429,19 @@ class TestEtaHatSq:
         y = d * (0.3 * q) + (1 - d) * (4.0 * q) + rng.normal(0, 0.002, n)
         X = np.empty((n, 0))
         w = rng.uniform(50, 500, n)
-        grid = tr.build_threshold_grid(q, w, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
-        tau_hat, _, fit = tr.estimate_threshold(y, q, X, w, grid)
+        grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
+        tau_hat, _, fit = tr.estimate_threshold(y, q, X, grid)
 
-        eta_fn = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], w, tau_hat)
+        eta_fn = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat)
 
-        # Raw-q (pre-C4) computation, inlined:
+        # Raw-q computation, inlined. Hansen's UNWEIGHTED r1/r2 since D4 -- this
+        # reference was previously the retired WLS tilde-space pair, so it is the
+        # REFERENCE that moved here, not the assertion: the claim under test is
+        # still that centring/scaling q is a pure reparameterisation, checked at
+        # the same rel=1e-6.
         diff = tr._regime_difference(q, X, fit["coef"])
-        r1 = w * (diff ** 2)
-        r2 = (w ** 2) * (diff ** 2) * (fit["resid"] ** 2)
+        r1 = diff ** 2
+        r2 = r1 * (fit["resid"] ** 2)
         qc = np.column_stack([np.ones_like(q), q, q ** 2])
         gram = qc.T @ qc
         cr1 = np.linalg.solve(gram, qc.T @ r1)
@@ -579,7 +499,7 @@ class TestFullySwitchingSpec:
         # detectable if the design actually lets it switch.
         y = d * (1.0 * x_ctrl[:, 0]) + (1 - d) * (5.0 * x_ctrl[:, 0])
         w = np.ones(n)
-        fit = tr.fit_regime_wls(y, q, x_ctrl, w, gamma)
+        fit = tr.fit_regime_ols(y, q, x_ctrl, gamma)
         names_1 = [nm for nm in fit["names"] if nm.endswith("_1")][0]
         names_2 = [nm for nm in fit["names"] if nm.endswith("_2")][0]
         c1 = fit["coef"][fit["names"].index(names_1)]
@@ -613,70 +533,6 @@ def _tau_ci(y, q, X, w, cluster_ids, *, n_boot: int, seed: int):
     return res["tau_ci_lo"], res["tau_ci_hi"]
 
 
-class TestClusterTauCIFromJointBootstrap:
-    """
-    The county-block bootstrap resamples whole clusters with replacement and
-    reads the [2.5,97.5] percentile interval of the bootstrap tau_hat
-    distribution. Its whole reason to exist is that the LR ("het-robust") CI
-    assumes independence and is anti-conservative under within-cluster
-    correlation. So the defining property is: under STRONG within-cluster
-    correlation (few clusters, shared shock) the cluster CI must be WIDER than
-    under i.i.d. singleton clusters at the same n -- and if it is not wider,
-    the block bootstrap is not doing its job (brief C2 verify)."""
-
-    @staticmethod
-    def _dgp(rng, cluster_ids, cluster_sd: float, noise_sd: float = 0.25):
-        """Real threshold at gamma=0.5; a shared per-cluster shock of size
-        cluster_sd injects within-cluster correlation (0 => i.i.d.)."""
-        n = len(cluster_ids)
-        q = rng.uniform(0.0, 1.0, n)
-        d = (q <= 0.5).astype(float)
-        uniq = np.unique(cluster_ids)
-        shock_by_cluster = {c: rng.normal(0, cluster_sd) for c in uniq}
-        shock = np.array([shock_by_cluster[c] for c in cluster_ids])
-        y = d * (0.5 * q) + (1 - d) * (3.0 * q) + shock + rng.normal(0, noise_sd, n)
-        X = np.empty((n, 0))
-        w = np.ones(n)
-        return y, q, X, w
-
-    @staticmethod
-    def _width(lo: float, hi: float) -> float:
-        return hi - lo
-
-    def test_cluster_ci_wider_under_within_cluster_correlation(self) -> None:
-        rng = np.random.default_rng(2026)
-        n = 900
-
-        # i.i.d. singleton clusters: each observation is its own cluster, no shock.
-        singleton_ids = np.arange(n)
-        y_i, q_i, X_i, w_i = self._dgp(rng, singleton_ids, cluster_sd=0.0)
-        lo_i, hi_i = _tau_ci(y_i, q_i, X_i, w_i, singleton_ids, n_boot=200, seed=1)
-        width_iid = self._width(lo_i, hi_i)
-
-        # Few clusters, strong shared shock -> heavy within-cluster correlation.
-        block_ids = np.repeat(np.arange(30), n // 30)
-        y_b, q_b, X_b, w_b = self._dgp(rng, block_ids, cluster_sd=1.5)
-        lo_b, hi_b = _tau_ci(y_b, q_b, X_b, w_b, block_ids, n_boot=200, seed=1)
-        width_corr = self._width(lo_b, hi_b)
-
-        print(f"\n  cluster tau CI width: iid-singleton={width_iid:.4f}  "
-              f"strong-within-cluster={width_corr:.4f}")
-        assert np.isfinite(width_iid) and np.isfinite(width_corr)
-        assert width_corr > width_iid, (
-            "county-block bootstrap CI must widen under within-cluster correlation"
-        )
-
-    def test_cluster_ci_brackets_true_threshold_under_iid(self) -> None:
-        """Sanity: with a clean, strongly-identified threshold and i.i.d.
-        errors, the cluster CI should contain the true gamma=0.5."""
-        rng = np.random.default_rng(7)
-        n = 900
-        singleton_ids = np.arange(n)
-        y, q, X, w = self._dgp(rng, singleton_ids, cluster_sd=0.0, noise_sd=0.15)
-        lo, hi = _tau_ci(y, q, X, w, singleton_ids, n_boot=200, seed=3)
-        assert lo <= 0.5 <= hi
-
-
 # =============================================================
 # TEST CLASS 3 — slope inference / discontinuity arithmetic
 # =============================================================
@@ -697,24 +553,29 @@ class TestSlopeInference:
         alpha1, alpha2, beta1, beta2 = 0.0, 1.0, 2.0, 5.0
         y = d * (alpha1 + beta1 * q) + (1 - d) * (alpha2 + beta2 * q)  # exact, no noise
 
-        fit = tr.fit_regime_wls(y, q, X, w, gamma)
+        fit = tr.fit_regime_ols(y, q, X, gamma)
         cluster_ids = np.array([f"c{i % 20}" for i in range(n)])
-        vcov, _ = tr.cluster_robust_vcov(fit["Z"], fit["resid"], w, cluster_ids)
-        result = tr.slope_inference(fit, vcov, gamma)
+        vcov = tr.hc0_vcov(fit["Z"], fit["resid"])
+        result = tr.regime_relationship(fit, vcov, gamma)
 
-        assert result["beta1"] == pytest.approx(beta1, abs=1e-6)
-        assert result["beta2"] == pytest.approx(beta2, abs=1e-6)
+        assert result["beta_below"] == pytest.approx(beta1, abs=1e-6)
+        assert result["beta_above"] == pytest.approx(beta2, abs=1e-6)
+        # J(tau) is the FITTED-VALUE difference at tau, not the intercept gap.
         expected_discontinuity = (alpha2 - alpha1) + (beta2 - beta1) * gamma
-        assert result["discontinuity"] == pytest.approx(expected_discontinuity, abs=1e-6)
-        assert result["discontinuity_se"] < 1e-6
+        assert result["estimated_level_discontinuity"] == pytest.approx(
+            expected_discontinuity, abs=1e-6)
+        assert (result["fitted_above_at_tau"] - result["fitted_below_at_tau"]
+                == pytest.approx(expected_discontinuity, abs=1e-6))
+        # No SE is reported for the discontinuity, by decision (D4 Stage 4B).
+        assert "discontinuity_se" not in result
 
     def test_one_sided_p_small_when_beta2_clearly_above_beta1(self) -> None:
         y, q, X, w, c = make_synthetic_threshold_data(gamma_true=0.012, beta1=0.3, beta2=4.0, noise_sd=0.0015)
-        grid = tr.build_threshold_grid(q, w, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
-        tau_hat, _, fit = tr.estimate_threshold(y, q, X, w, grid)
-        vcov, _ = tr.cluster_robust_vcov(fit["Z"], fit["resid"], w, c)
-        result = tr.slope_inference(fit, vcov, tau_hat)
-        assert result["p_one_sided"] < 0.05
+        grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
+        tau_hat, _, fit = tr.estimate_threshold(y, q, X, grid)
+        vcov = tr.hc0_vcov(fit["Z"], fit["resid"])
+        result = tr.regime_relationship(fit, vcov, tau_hat)
+        assert result["slope_p_one_sided"] < 0.05
 
 
 # =============================================================
@@ -1058,7 +919,7 @@ class TestThresholdSampleTooThin:
         assert res["estimation_ok"] is False
         assert "ThresholdSampleTooThin" in res["estimation_error"]
         # and the row is still usable downstream: the verdict says so in words
-        assert tr.assign_h3_verdict(False, False, False, False, False, True) ==             tr.H3_VERDICT_INSUFFICIENT
+        assert tr.assign_h3_verdict(False, False, False, False) ==             tr.H3_VERDICT_INSUFFICIENT
 
     def test_plain_valueerror_still_propagates(self, monkeypatch) -> None:
         """The whole point of the dedicated subclass: estimate_outcome_h3 catches
@@ -1078,35 +939,6 @@ class TestThresholdSampleTooThin:
 # =============================================================
 # TEST CLASS — cluster_robust_vcov vectorisation matches the scan formula
 # =============================================================
-
-class TestClusterRobustVcovVectorised:
-    """The np.add.at accumulation of cluster score sums must equal the explicit
-    per-cluster boolean-scan meat it replaced (M-4), for any weighting."""
-
-    def test_meat_matches_explicit_cluster_loop(self) -> None:
-        rng = np.random.default_rng(11)
-        n, k = 300, 4
-        Z = rng.normal(0, 1, (n, k))
-        resid = rng.normal(0, 1, n)
-        w = rng.uniform(0.5, 20.0, n)
-        cluster_ids = np.array([f"c{i % 37:02d}" for i in range(n)])
-
-        vcov, G = tr.cluster_robust_vcov(Z, resid, w, cluster_ids)
-
-        # Reference: literal per-cluster scan (the pre-M-4 formula).
-        sw = np.sqrt(w)
-        bread = np.linalg.inv((Z * sw[:, None]).T @ (Z * sw[:, None]))
-        score = Z * (w * resid)[:, None]
-        meat = np.zeros((k, k))
-        clusters = np.unique(cluster_ids)
-        for cid in clusters:
-            s = score[cluster_ids == cid].sum(axis=0)
-            meat += np.outer(s, s)
-        dof = (len(clusters) / (len(clusters) - 1)) * ((n - 1) / (n - k))
-        ref = dof * bread @ meat @ bread
-        assert G == len(clusters)
-        assert np.allclose(vcov, ref, rtol=1e-10, atol=1e-12)
-
 
 # =============================================================
 # TEST CLASS — eta^2 kernel fallback also covers quadratic g2<=0 (D1)
@@ -1174,7 +1006,7 @@ class TestEtaHatSqG2Fallback:
         assert g1 > 0
         assert g2 < 0
 
-        eta_sq = tr.estimate_eta_hat_sq(q, X, coef, resid, w, gamma_hat)
+        eta_sq = tr.estimate_eta_hat_sq(q, X, coef, resid, gamma_hat)
         captured = capsys.readouterr().out
 
         # The NOTE must name g2 -- not g1 -- as the offending quantity.

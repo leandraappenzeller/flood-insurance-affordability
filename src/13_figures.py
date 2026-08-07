@@ -813,20 +813,17 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
     "sq2t_fig1_hansen_lr_profile": (
         ("data/processed/threshold_h3_lr_profile_{outcome}.parquet",
          ("gamma", "lr_robust", "tau_hat", "lr_critical_value",
-          "tau_ci_low_lr_robust", "tau_ci_high_lr_robust",
-          "tau_ci_low_cluster", "tau_ci_high_cluster")),),
+          "accepted_robust", "tau_lr_covers_full_support")),),
     "sq2t_fig2_cer_regime_level_shift": (
         ("output/tables/sq2/threshold_h3_summary.csv", ("(all)",)),
         ("data/processed/threshold_h3_panel_CER.parquet",
-         ("fiar", "weight", "fitted", "outcome_value", "regime_below",
-          "alpha_below", "alpha_above", "beta_below", "beta_above", "tau_hat",
-          "tau_ci_low_cluster", "tau_ci_high_cluster")),
+         ("fiar", "fitted", "outcome_value", "regime_below",
+          "alpha_below", "alpha_above", "beta_below", "beta_above", "tau_hat")),
     ),
     "sq2t_fig3_h3_sign_specification_artifact": (
         ("output/tables/sq2/threshold_h3_robustness.csv",
-         ("outcome", "variant", "beta_difference", "beta_difference_ci_low",
-          "beta_difference_ci_high", "estimation_ok",
-          "slope_change_supported")),),
+         ("outcome", "variant", "delta_beta", "delta_beta_se", "estimation_ok",
+          "slope_increase_supported")),),
     "sq2t_fig4_margin_consistency_at_cer_break": (
         ("output/tables/sq2/threshold_h3_summary.csv", ("(all)",)),
         ("data/processed/threshold_h3_panel_{outcome}.parquet",
@@ -4638,6 +4635,23 @@ def main() -> None:
         return row
 
 
+    def _stage2_hook_draw_uncertainty(ax, row) -> None:
+        """THE ONE PLACE Stage-2 threshold uncertainty will be drawn.
+
+        It is deliberately a no-op. The county-block band was deleted with the
+        estimator that produced it, and the Hansen LR region is PROVISIONAL
+        (docs/decisions_sq2.md, D6): showing it would present an unapproved
+        object as a 95% interval, which is exactly what must not happen in a
+        thesis-facing figure.
+
+        WHEN STAGE 2 IS APPROVED, implement it here and nowhere else. Every
+        threshold panel already calls this with its axis and its summary row, so
+        the figures do not need redesigning to gain an uncertainty object --
+        only this function does.
+        """
+        return None
+
+
     def _sq2t_regime_lines(panel: pd.DataFrame):
         """The two fitted regime lines of one H3 panel, as functions of FIAR-in-percent
     returning outcome-in-percentage-points.
@@ -4759,29 +4773,20 @@ def main() -> None:
             if _near.size:
                 _ymax_target = max(_ymax_target, float(np.nanpercentile(_near, 95)))
 
-        # Hansen's 95% LR band for CER, and the county-block CI underneath it.
+        # STAGE-2 UNCERTAINTY IS NOT DRAWN (D6). The county-block band went with
+        # the estimator that produced it, and the Hansen LR region is provisional,
+        # so neither is shaded here. The LR PROFILE itself is still plotted --
+        # that is the objective function, not an interval claim.
         _cer_lr = _sq2t_lr.get("CER")
         _ymax = max(_ymax_target, 3.0 * _crit)
         _lr_peak = max(float(np.nanmax(_d["lr_robust"].to_numpy())) for _d in _sq2t_lr.values())
         _lr_clipped = _lr_peak > _ymax
         _ax1.set_ylim(0.0, _ymax)
         if _cer_lr is not None:
-            _lo_lr, _hi_lr = (float(_cer_lr["tau_ci_low_lr_robust"].iloc[0]) * 100.0,
-                              float(_cer_lr["tau_ci_high_lr_robust"].iloc[0]) * 100.0)
-            _lo_cl, _hi_cl = (float(_cer_lr["tau_ci_low_cluster"].iloc[0]) * 100.0,
-                              float(_cer_lr["tau_ci_high_cluster"].iloc[0]) * 100.0)
-            if np.isfinite(_lo_lr) and np.isfinite(_hi_lr):
-                _ax1.axvspan(_lo_lr, _hi_lr, color=_SQ2T_COLOUR["CER"], alpha=0.09, zorder=0,
-                             label=f"CER Hansen LR region (95%, independence) "
-                               f"[{_lo_lr:.2f}%, {_hi_lr:.2f}%]")
-            if np.isfinite(_lo_cl) and np.isfinite(_hi_cl):
-                _ybar = 0.045 * _ymax
-                _ax1.plot([_lo_cl, _hi_cl], [_ybar, _ybar], color="black", lw=3.2,
-                          solid_capstyle="butt", zorder=7,
-                          label=f"CER county-block bootstrap 95% CI (PRIMARY) "
-                            f"[{_lo_cl:.2f}%, {_hi_cl:.2f}%]")
+            _stage2_hook_draw_uncertainty(_ax1, _cer_lr)
         _ax1.axhline(_crit, color="0.35", ls=":", lw=1.4, zorder=1)
-        _ax1.annotate(f"Hansen (2000) Table I  c = {_crit:.2f}   (95% LR region below this line)",
+        _ax1.annotate(f"Hansen (2000) Table I  c = {_crit:.2f}   "
+                      f"(inversion threshold - PROVISIONAL, see D6)",
                       xy=(0.995, _crit), xycoords=("axes fraction", "data"),
                       xytext=(0, 4), textcoords="offset points", ha="right", va="bottom",
                       fontsize=8, color="0.35", zorder=6)
@@ -4810,16 +4815,15 @@ def main() -> None:
     # sq2t FIGURE 2: the CER regime fit — where the break is, and what
     #                kind of break it is
     # =============================================================
-    # The headline threshold picture for the extensive margin. Policy-weighted binned
-    # CER against FIAR, with the two fitted regime lines from the primary
-    # partial-switching fit overlaid and the estimated τ̂ marked with its county-block
-    # 95% CI.
+    # The headline threshold picture for the extensive margin. Binned CER against
+    # FIAR, with the two fitted regime lines from the primary fully-switching fit
+    # overlaid and τ̂ marked as a bare point estimate (no uncertainty band: D6).
     #
-    # The figure's job is to show WHICH of the two things H3 could have meant actually
-    # happened: a steeper FIAR→exit slope above the threshold (H3's claim), or a level
-    # jump at it with no slope change (a discontinuity, not an accelerating response).
-    # Both the level jump and the slope contrast are annotated with their own
-    # Holm-adjusted two-sided p — from separate test families, never pooled — so the
+    # The figure's job is to SHOW THE ESTIMATED FUNCTION -- f_below(q) and
+    # f_above(q) -- and let the reader see both the change in slope and the gap
+    # between the fitted values at τ̂. It is deliberately NOT a jump-versus-kink
+    # classifier. Exactly one p-value appears on it, the confirmatory one-sided
+    # slope test; the fitted-value difference is labelled as an estimate and
     # reader is not left to infer significance from the picture.
     _sq2t_sum = _sq2t_read(_SQ2T_SUMMARY_PATH, "sq2t Figure 2 (CER regime fit)")
     _sq2t_cer_panel = _sq2t_read(os.path.join(_SQ2T_PROC, "threshold_h3_panel_CER.parquet"),
@@ -4831,17 +4835,15 @@ def main() -> None:
         _r2 = _sq2t_summary_row(_sq2t_sum, "CER")
         _p2panel = _sq2t_cer_panel
         _tau2 = float(_p2panel["tau_hat"].iloc[0]) * 100.0
-        _lo2 = float(_p2panel["tau_ci_low_cluster"].iloc[0]) * 100.0
-        _hi2 = float(_p2panel["tau_ci_high_cluster"].iloc[0]) * 100.0
         _line_lo, _line_hi, (_a1_2, _a2_2, _b1_2, _b2_2) = _sq2t_regime_lines(_p2panel)
         _bx2, _by2, _bw2, _xlo2, _xhi2 = _sq2t_binned(_p2panel)
 
         _f2, _ax2 = plt.subplots(figsize=(10.0, 6.0))
         _ax2.axhline(0.0, color="0.82", lw=0.9, zorder=0)
-        if np.isfinite(_lo2) and np.isfinite(_hi2):
-            _ax2.axvspan(_lo2, _hi2, color="0.5", alpha=0.13, zorder=1,
-                         label=f"τ̂ 95% CI, county-block bootstrap  [{_lo2:.2f}%, {_hi2:.2f}%]")
-        _ax2.axvline(_tau2, color="black", ls="--", lw=1.4, zorder=3)
+        # tau_hat as a BARE marker -- point estimate only, no uncertainty (D6).
+        _stage2_hook_draw_uncertainty(_ax2, _r2)
+        _ax2.axvline(_tau2, color="black", ls="--", lw=1.4, zorder=3,
+                     label=f"τ̂ = {_tau2:.2f}% of income  (point estimate)")
 
         if _bw2.size:
             _ax2.scatter(_bx2, _by2, s=25 + 200 * (_bw2 / _bw2.max()), color="#5B8FB9",
@@ -4856,19 +4858,24 @@ def main() -> None:
         _ax2.plot(_g_hi, _line_hi(_g_hi), color="#c0392b", lw=2.8, zorder=5,
                   label=f"above τ̂:  {_s_hi:+.3f} pp CER per 0.1pp FIAR")
 
-        # The level jump, drawn as the gap between the two lines AT τ̂.
-        _y_lo2, _y_hi2 = float(_line_lo(_tau2)), float(_line_hi(_tau2))
+        # STAGE 4B, DESCRIPTIVE ONLY. The two fitted values at tau_hat are marked
+        # and their difference is stated as an ESTIMATE. No CI, no p-value, no
+        # Holm result, no significance star and no significance wording -- the
+        # discontinuity carries no inference by decision (D4, Stage 4B). The
+        # figure's job is to show f_below(q) and f_above(q), not to classify.
+        _y_lo2 = float(_r2.get("fitted_below_at_tau_pp", _line_lo(_tau2)))
+        _y_hi2 = float(_r2.get("fitted_above_at_tau_pp", _line_hi(_tau2)))
+        _ax2.scatter([_tau2, _tau2], [_y_lo2, _y_hi2], s=66, zorder=7,
+                     facecolor="white", edgecolor="black", linewidth=1.6,
+                     label="fitted value on each side at τ̂")
         _ax2.annotate("", xy=(_tau2, _y_hi2), xytext=(_tau2, _y_lo2),
                       arrowprops=dict(arrowstyle="<->", color="black", lw=1.7), zorder=6)
-        _jump_pp = float(_r2.get("level_jump_pp", (_y_hi2 - _y_lo2)))
-        _jump_lo = float(_r2.get("level_jump_ci_low_pp", float("nan")))
-        _jump_hi = float(_r2.get("level_jump_ci_high_pp", float("nan")))
-        _jump_ci = (f"\n95% CI [{_jump_lo:+.2f}, {_jump_hi:+.2f}]"
-                    if np.isfinite(_jump_lo) and np.isfinite(_jump_hi) else "")
-        _ax2.annotate(f"level jump\nΔ = {_jump_pp:+.2f} pp{_jump_ci}",
+        _gap = float(_r2.get("estimated_level_discontinuity_pp", _y_hi2 - _y_lo2))
+        _ax2.annotate(f"fitted above τ̂ = {_y_hi2:+.2f} pp\n"
+                      f"fitted below τ̂ = {_y_lo2:+.2f} pp\n"
+                      f"estimated difference = {_gap:+.2f} pp",
                       xy=(_tau2, (_y_lo2 + _y_hi2) / 2), xytext=(14, 0),
-                      textcoords="offset points", va="center", fontsize=9,
-                      fontweight="bold", zorder=7)
+                      textcoords="offset points", va="center", fontsize=9, zorder=7)
 
 
         def _sq2t_p_phrase(p, label):
@@ -4878,22 +4885,17 @@ def main() -> None:
                 return f"{label}: not tested"
             return f"{label}: Holm p = {p:.3f} ({'supported' if p < 0.05 else 'not supported'})"
 
-        # The confirmatory slope test is ONE-SIDED (H0: Δβ ≤ 0 vs H1: Δβ > 0), so
-        # the caption names that null rather than a generic "slope change". When
-        # the exploratory downward mirror is what fired, say so instead of
-        # printing a non-rejecting confirmatory p next to a "contradicted" verdict.
-        if bool(_r2.get("slope_change_contradicted", False)):
-            _slope_txt = _sq2t_p_phrase(
-                float(_r2.get("slope_decrease_p_holm_one_sided", float("nan"))),
-                "slope flattens: Δβ < 0 (one-sided, EXPLORATORY)")
-        else:
-            _slope_txt = _sq2t_p_phrase(
-                float(_r2.get("slope_change_p_holm_one_sided", float("nan"))),
-                "slope steepens: H₀ Δβ ≤ 0 (one-sided)")
-        _jump_txt = _sq2t_p_phrase(float(_r2.get("level_jump_p_holm_two_sided", float("nan"))),
-                                   "level jump at τ̂ (two-sided)")
+        # EXACTLY ONE p-value appears on this figure: the confirmatory one-sided
+        # slope test. Delta-beta is quoted as a magnitude beside it. Nothing here
+        # may attach a p to the fitted-value difference above.
+        _slope_txt = _sq2t_p_phrase(
+            float(_r2.get("slope_p_one_sided_holm", float("nan"))),
+            "slope steepens: H₀ Δβ ≤ 0 (one-sided, Holm)")
+        _dbeta = float(_r2.get("delta_beta_per_0p1pp_fiar", float("nan")))
+        _dbeta_txt = (f"Δβ = {_dbeta:+.3f} pp per 0.1pp FIAR"
+                      if np.isfinite(_dbeta) else "Δβ = n/a")
         _ax2.text(0.985, 0.035,
-                  f"{_slope_txt}\n{_jump_txt}\nverdict: {_r2.get('outcome_h3_verdict', 'n/a')}",
+                  f"{_slope_txt}\n{_dbeta_txt}\nverdict: {_r2.get('outcome_h3_verdict', 'n/a')}",
                   transform=_ax2.transAxes, ha="right", va="bottom", fontsize=8.4,
                   bbox=dict(boxstyle="round", fc="white", ec="0.72", alpha=0.93), zorder=8)
 
@@ -4922,7 +4924,7 @@ def main() -> None:
         # where a stray tau-hat or beta-subscript raises UnicodeEncodeError and kills
         # the run. The figures themselves carry the proper glyphs.
         print(f"Saved: {_sq2t_p2}  (tau_hat={_tau2:.2f}%  beta_below={_b1_2:+.3f}  "
-          f"beta_above={_b2_2:+.3f}  level_jump={_jump_pp:+.2f}pp)")
+          f"beta_above={_b2_2:+.3f}  fitted_gap={_gap:+.2f}pp [descriptive])")
 
 
     # %%
@@ -4981,10 +4983,16 @@ def main() -> None:
                 if _hit.empty:
                     continue
                 _h = _hit.iloc[0]
-                if not bool(_h.get("estimation_ok", True)) or not np.isfinite(_h["beta_difference"]):
+                if not bool(_h.get("estimation_ok", True)) or not np.isfinite(_h["delta_beta"]):
                     continue
-                _bd = float(_h["beta_difference"])
-                _cl, _ch = float(_h["beta_difference_ci_low"]), float(_h["beta_difference_ci_high"])
+                # Delta-beta with a +-1.96 HC0 interval. The pairs-bootstrap
+                # percentile CI it replaces is gone with that bootstrap; this is a
+                # normal-theory interval on the SAME contrast the one-sided test
+                # uses, drawn to show magnitude and precision, not to add a second
+                # test. The confirmatory decision is slope_increase_supported.
+                _bd = float(_h["delta_beta"])
+                _se = float(_h.get("delta_beta_se", float("nan")))
+                _cl, _ch = (_bd - 1.96 * _se, _bd + 1.96 * _se)
                 _drawn3 += 1
                 # imposed_cer_tau leaves CER's OWN fit untouched (it only imposes CER's
                 # tau on CDI/DII), so CER's row there IS the primary row. Shown greyed
@@ -5109,17 +5117,15 @@ def main() -> None:
                           label=f"below τ̂ ({_sl:+.3f} pp / 0.1pp)")
                 _ax4.plot(_xs_hi, _hi4(_xs_hi), color="#c0392b", lw=2.4, zorder=4,
                           label=f"above τ̂ ({_sh:+.3f} pp / 0.1pp)")
-                _cl4 = float(_r4["tau_ci_low_cluster"]) * 100.0
-                _ch4 = float(_r4["tau_ci_high_cluster"]) * 100.0
-                if np.isfinite(_cl4) and np.isfinite(_ch4):
-                    _ax4.axvspan(_cl4, _ch4, color="#a9c8e8", alpha=0.30, zorder=0,
-                                 label=f"95% τ̂ CI [{_cl4:.2f}, {_ch4:.2f}]%")
-                    _tau_rows4.append((_o4, _tau4, _cl4, _ch4, True))
-                else:
-                    _tau_rows4.append((_o4, _tau4, float("nan"), float("nan"), True))
+                # No uncertainty band (D6): tau_hat is a bare point estimate here
+                # too, and the hook is the single place an approved Stage-2 object
+                # would be drawn.
+                _stage2_hook_draw_uncertainty(_ax4, _r4)
+                _tau_rows4.append((_o4, _tau4, float("nan"), float("nan"), True))
                 _ax4.axvline(_tau4, color="#111111", lw=1.4, ls="--", zorder=3,
-                             label=f"τ̂ = {_tau4:.2f}%")
-                _status4 = str(_r4["shape_label"])
+                             label=f"τ̂ = {_tau4:.2f}% (point estimate)")
+                # Descriptive point-estimate pattern -- no significance gate.
+                _status4 = str(_r4.get("pattern_label", ""))
             else:
                 _fiar4 = _p4["fiar"].to_numpy(dtype=float) * 100.0
                 _val4 = _p4["outcome_value"].to_numpy(dtype=float) * 100.0
@@ -5131,8 +5137,8 @@ def main() -> None:
                     _ax4.axvline(_tau4, color="#9aa0a6", lw=1.0, ls=":", zorder=2,
                                  label="candidate split (existence not supported)")
                     _tau_rows4.append((_o4, _tau4, float("nan"), float("nan"), False))
-                # shape_label is already "threshold existence not supported" here, and
-                # so is the verdict — printing both just says it twice.
+                # The verdict already says "no threshold evidence" here; repeating
+                # a descriptive pattern beside it would just say it twice.
                 _status4 = ""
             # CER's break, repeated in every panel as the common reference.
             if np.isfinite(_cer_tau4) and _o4 != "CER":

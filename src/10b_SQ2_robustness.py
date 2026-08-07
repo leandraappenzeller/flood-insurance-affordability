@@ -9,10 +9,14 @@ the refactor brief):
 
 The primary analysis fixes ONE approved specification -- BIVARIATE (outcome on
 FIAR alone) and fully switching, which is Hansen's own model,
-policy-weighted, CBO FIAR, 15% trim, own threshold per outcome, a one-sided
+equal-tract OLS, CBO FIAR, 15% trim, own threshold per outcome, a one-sided
 Delta-beta test that re-searches tau in every county bootstrap draw, Holm across
 the three outcomes. This script re-runs that exact three-step pipeline under each
 alternative below and prints whether any outcome's verdict flips.
+
+EVERY VARIANT BELOW IS EQUAL-TRACT OLS (D4). Weighting is not a dimension of
+this battery: the "unweighted" variant was deleted with the policy-weighted
+primary it used to contrast against, and no policy-weighted variant replaces it.
 
 ALTERNATIVES STRESS-TESTED
 --------------------------
@@ -23,8 +27,6 @@ ALTERNATIVES STRESS-TESTED
   risk_controls_only  SFHA share + pre-FIRM share only: flood exposure held
                       fixed without holding fixed part of what defines the
                       burden, which is the objection to the poverty rate.
-  unweighted          OLS (equal weight per tract) instead of policy-weighted WLS
-                      -- the "average tract" estimand vs the "average policy".
   choi_fiar           Choi et al. (2024) FIAR = mean_premium / income (vs CBO
                       median_premium / income).
   trim_0.10 / 0.20    tighter / looser Hansen trimming of the threshold grid.
@@ -50,8 +52,10 @@ OUTPUT
 ------
   output/tables/sq2/threshold_h3_robustness.csv   one row per (variant, outcome):
       verdict, existence/slope p-values (raw + Holm, confirmatory AND exploratory
-      mirror), tau_hat and its county-block CI, Delta-beta and its two-sided
-      percentile CI, verdict_changed_vs_primary, the
+      mirror), tau_hat and its PROVISIONAL LR set (tau_ci_method names it as
+      provisional -- it is NOT a final 95% CI), Delta-beta and its HC0 standard
+      error, the descriptive fitted values at tau_hat and their difference,
+      verdict_changed_vs_primary, the
       weak-identification flags behind a downgraded verdict, where an imposed-tau
       outcome inherited its threshold support from, and -- for no_controls only --
       the tau_hat location comparison against the primary.
@@ -149,6 +153,12 @@ CONTROL_VARIANT_CAVEAT: str = (
     "row reports both movements and draws no conclusion.")
 
 
+# Stage 2 exports no interval, so "is tau inside the CI" has nothing to read.
+# Recorded as an explicit string rather than NaN or "undetermined", so a reader
+# can tell "not computed" from "computed and inconclusive".
+_SET_MEMBERSHIP_NOT_COMPUTED = "not computed (Stage 2 unresolved; no interval exported)"
+
+
 def _add_control_variant_tau_comparison(all_rows: List[dict[str, Any]]) -> None:
     """
     The substantive output of the with-controls variants: how far each one's
@@ -188,12 +198,14 @@ def _add_control_variant_tau_comparison(all_rows: List[dict[str, Any]]) -> None:
                 return "undetermined"
             return "yes" if lo <= x <= hi else "no"
 
-        row["primary_tau_in_variant_ci"] = _inside(
-            t_p, row.get("tau_ci_low_cluster", float("nan")),
-            row.get("tau_ci_high_cluster", float("nan")))
-        row["variant_tau_in_primary_ci"] = _inside(
-            t_v, p.get("tau_ci_low_cluster", float("nan")),
-            p.get("tau_ci_high_cluster", float("nan")))
+        # SET MEMBERSHIP IS NOT COMPUTED HERE. The battery runs no LR profile,
+        # and since Stage 2 stopped exporting a (lo, hi) hull there is no interval
+        # to test membership against -- which is the point: an accepted set need
+        # not be connected, so "inside [lo, hi]" was never the right question.
+        # The tau LOCATION comparison above (absolute and relative difference) is
+        # unaffected and remains the substantive check.
+        row["primary_tau_in_variant_ci"] = _SET_MEMBERSHIP_NOT_COMPUTED
+        row["variant_tau_in_primary_ci"] = _SET_MEMBERSHIP_NOT_COMPUTED
 
 
 def _build_panel(tr, proc_dir: str, nfip_path: str) -> pd.DataFrame:
@@ -247,14 +259,20 @@ def _variant_sample(tr, df: pd.DataFrame, outcome_col: str, q_col: str,
 
 def _variant_estimate(
     tr, df: pd.DataFrame, outcome_col: str, q_col: str,
-    weighting: str, trim: float, n_boot: int, seed: int,
+    trim: float, n_boot: int, seed: int,
     fixed_tau: Optional[float] = None,
     control_cols: Optional[List[str]] = None,
 ) -> dict[str, Any]:
     """One outcome under one variant. Mirrors estimate_outcome_h3() but with the
-    knobs (weighting / trim / q_col / fixed_tau / building-only outcome column /
-    control set) the robustness battery varies. Returns the fields the verdict
-    needs. fixed_tau imposes a threshold (no own grid search / existence test).
+    knobs (trim / q_col / fixed_tau / building-only outcome column / control set)
+    the robustness battery varies. Returns the fields the verdict needs.
+    fixed_tau imposes a threshold (no own grid search / existence test).
+
+    THERE IS NO WEIGHTING KNOB. Every H3 specification -- primary and every
+    variant -- is equal-tract OLS (D4). The knob existed to support an
+    "unweighted" variant against a policy-weighted primary; that contrast no
+    longer exists in either direction, and a dormant knob would let a variant
+    silently answer a different question from the primary it is compared to.
 
     There is no spec knob: the model is Hansen's fully-switching one throughout,
     the only one 10_SQ2_threshold implements. What a variant CAN vary is which
@@ -269,7 +287,6 @@ def _variant_estimate(
     y = sub[outcome_col].to_numpy(dtype=float)
     q = sub[q_col].to_numpy(dtype=float)
     X = sub[controls].to_numpy(dtype=float) if controls else np.empty((len(sub), 0))
-    w = sub["weight"].to_numpy(dtype=float) if weighting == "policy" else np.ones(len(y))
     c = sub["cluster"].to_numpy()
     out: dict[str, Any] = {"outcome": outcome_col, "n_tracts": len(y),
                            "n_counties": int(len(np.unique(c))),
@@ -279,21 +296,21 @@ def _variant_estimate(
         grid = None
         sse_seq = None
         if fixed_tau is not None:
+            # IMPOSED TAU: fit AT the given threshold and nowhere else. No grid is
+            # built and no search is run, so nothing here can re-estimate the
+            # threshold behind the label -- which is what the retired pairs
+            # bootstrap used to do, since it re-searched tau in every draw.
             tau_hat = float(fixed_tau)
-            fit = tr.fit_regime_wls(y, q, X, w, tau_hat)
+            fit = tr.fit_regime_ols(y, q, X, tau_hat)
             existence_p_raw = float("nan")   # imposed tau: no own existence test
-            boot = tr.bootstrap_threshold_and_slope(
-                y, q, X, w, c, trim, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS, n_boot, seed)
         else:
-            grid = tr.build_threshold_grid(q, w, trim, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
+            grid = tr.build_threshold_grid(q, trim, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
             if len(grid) == 0:
                 raise tr.ThresholdSampleTooThin(f"empty grid for {outcome_col}")
-            tau_hat, sse_seq, fit = tr.estimate_threshold(y, q, X, w, grid)
-            existence_p_raw = tr.existence_test(y, q, X, w, grid, c, n_boot, seed)["p_robust_cluster"]
-            boot = tr.bootstrap_threshold_and_slope(
-                y, q, X, w, c, trim, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS, n_boot, seed)
-        vcov, _ = tr.cluster_robust_vcov(fit["Z"], fit["resid"], w, c)
-        cond = tr.slope_inference(fit, vcov, tau_hat)
+            tau_hat, sse_seq, fit = tr.estimate_threshold(y, q, X, grid)
+            existence_p_raw = tr.existence_test(y, q, X, grid, n_boot, seed)["existence_p"]
+        vcov = tr.hc0_vcov(fit["Z"], fit["resid"])
+        rel = tr.regime_relationship(fit, vcov, tau_hat)
 
         # --- weak-identification diagnostics (Task 4) -------------------------
         # The battery hardcoded weak_identification_hard=False, so a variant
@@ -304,48 +321,38 @@ def _variant_estimate(
         # Costs one extra fit_null_model per (variant, outcome); no new
         # bootstrap and no new rng draw.
         below = q <= tau_hat
-        taus_b = boot["taus"]
-        modal_share = (float(np.unique(taus_b, return_counts=True)[1].max() / len(taus_b))
-                       if len(taus_b) > 0 else float("nan"))
         weak = tr.compute_weak_id_flags(
             tau_hat, grid, sse_seq,
-            tr.fit_null_model(y, q, X, w)["sse"] if sse_seq is not None else None,
-            boot["tau_ci_lo"], boot["tau_ci_hi"],
-            int(below.sum()), int((~below).sum()),
-            int(len(np.unique(c[below]))), int(len(np.unique(c[~below]))),
-            boot["n_valid"], boot["n_requested"], tau_boot_modal_share=modal_share)
+            tr.fit_null_model(y, q, X)["sse"] if sse_seq is not None else None,
+            int(below.sum()), int((~below).sum()))
 
         out.update({
             "estimation_ok": True, "tau_hat": tau_hat,
             # The threshold's own county-block CI. Carried on the row because the
             # with-controls comparison needs to ask whether the primary tau_hat
             # falls inside it (and the reverse).
-            "tau_ci_low_cluster": boot["tau_ci_lo"],
-            "tau_ci_high_cluster": boot["tau_ci_hi"],
             "existence_p_raw": existence_p_raw,
-            "beta_below": cond["beta1"], "beta_above": cond["beta2"],
-            "beta_difference": cond["beta_diff"],
-            "beta_difference_ci_low": boot["beta_diff_ci_lo"],
-            "beta_difference_ci_high": boot["beta_diff_ci_hi"],
-            # CONFIRMATORY (H0: delta_beta <= 0) and its EXPLORATORY mirror --
-            # the same two statistics, from the same draws, as the primary.
-            "slope_change_p_raw_one_sided": boot["beta_diff_p_increase"],
-            "slope_decrease_p_raw_one_sided": boot["beta_diff_p_decrease"],
-            "slope_change_p_one_sided_conditional": cond["p_one_sided"],
+            "alpha_below": rel["alpha_below"], "beta_below": rel["beta_below"],
+            "alpha_above": rel["alpha_above"], "beta_above": rel["beta_above"],
+            "delta_beta": rel["delta_beta"], "delta_beta_se": rel["delta_beta_se"],
+            "slope_p_one_sided": rel["slope_p_one_sided"],
+            # DESCRIPTIVE only, exactly as in the primary: no SE, no p, no Holm.
+            "fitted_below_at_tau": rel["fitted_below_at_tau"],
+            "fitted_above_at_tau": rel["fitted_above_at_tau"],
+            "estimated_level_discontinuity": rel["estimated_level_discontinuity"],
             "imposed_tau": fixed_tau is not None,
-            "bootstrap_draws_valid": boot["n_valid"],
             **weak,
         })
     except (np.linalg.LinAlgError, tr.ThresholdSampleTooThin) as exc:
         out.update({"estimation_ok": False, "estimation_error": f"{type(exc).__name__}: {exc}",
                     "tau_hat": float("nan"), "existence_p_raw": float("nan"),
-                    "tau_ci_low_cluster": float("nan"), "tau_ci_high_cluster": float("nan"),
-                    "beta_below": float("nan"), "beta_above": float("nan"),
-                    "beta_difference": float("nan"), "beta_difference_ci_low": float("nan"),
-                    "beta_difference_ci_high": float("nan"),
-                    "slope_change_p_raw_one_sided": float("nan"),
-                    "slope_decrease_p_raw_one_sided": float("nan"),
-                    "slope_change_p_one_sided_conditional": float("nan"),
+                    "alpha_below": float("nan"), "beta_below": float("nan"),
+                    "alpha_above": float("nan"), "beta_above": float("nan"),
+                    "delta_beta": float("nan"), "delta_beta_se": float("nan"),
+                    "slope_p_one_sided": float("nan"),
+                    "fitted_below_at_tau": float("nan"),
+                    "fitted_above_at_tau": float("nan"),
+                    "estimated_level_discontinuity": float("nan"),
                     # imposed_tau records what was ASKED for, not whether it
                     # worked: a failed imposed-tau outcome that claimed
                     # imposed_tau=False would be handed an existence p from the
@@ -417,30 +424,26 @@ def _finalize_variant(tr, variant: str, per_outcome: dict[str, dict[str, Any]]) 
     #     CONFIRMATORY and one-sided (tr.SLOPE_HYPOTHESIS). Family 2E is its
     #     EXPLORATORY downward mirror: same membership, SEPARATE Holm correction,
     #     and it can only produce the "contradicted" verdict.
-    supported = {o for o, r in per_outcome.items() if _threshold_is_supported(r)}
+    # FIXED families: both corrections span the outcomes that produced a
+    # p-value, never a subset selected by looking at results. The slope family is
+    # NOT conditioned on the existence test.
+    estimable = {o for o, r in per_outcome.items() if r["estimation_ok"]}
 
     def _holm(key: str) -> dict[str, float]:
-        p = {o: per_outcome[o][key] for o in supported}
+        p = {o: per_outcome[o][key] for o in estimable
+             if np.isfinite(per_outcome[o].get(key, float("nan")))}
         return tr.holm_correction(p) if p else {}
 
-    slope_holm = _holm("slope_change_p_raw_one_sided")
-    down_holm = _holm("slope_decrease_p_raw_one_sided")
+    slope_holm = _holm("slope_p_one_sided")
     rows: List[dict[str, Any]] = []
     for o, r in per_outcome.items():
         r["slope_hypothesis"] = tr.SLOPE_HYPOTHESIS
-        r["slope_change_p_holm_one_sided"] = slope_holm.get(o, float("nan"))
-        r["slope_change_supported"] = bool(_threshold_is_supported(r)
-                                           and np.isfinite(r["slope_change_p_holm_one_sided"])
-                                           and r["slope_change_p_holm_one_sided"] < tr.H3_ALPHA)
-        r["slope_decrease_p_holm_one_sided"] = down_holm.get(o, float("nan"))
-        r["slope_change_contradicted"] = bool(_threshold_is_supported(r)
-                                              and np.isfinite(r["slope_decrease_p_holm_one_sided"])
-                                              and r["slope_decrease_p_holm_one_sided"] < tr.H3_ALPHA
-                                              and not r["slope_change_supported"])
-        r["shape_label"] = (tr.classify_slope_shape(r["beta_below"], r["beta_above"],
-                                                    r["slope_change_p_holm_one_sided"],
-                                                    r["slope_decrease_p_holm_one_sided"])
-                            if r["estimation_ok"] else "estimation failed")
+        r["slope_p_one_sided_holm"] = slope_holm.get(o, float("nan"))
+        r["slope_increase_supported"] = bool(r["estimation_ok"]
+                                             and np.isfinite(r["slope_p_one_sided_holm"])
+                                             and r["slope_p_one_sided_holm"] < tr.H3_ALPHA)
+        r["pattern_label"] = (tr.describe_slope_pattern(r["beta_below"], r["beta_above"])
+                              if r["estimation_ok"] else "n/a")
         # assign_h3_verdict is 10_SQ2_threshold's, unchanged, with the SAME six
         # branches the primary uses:
         #   arg 1 estimation_ok -- also False when threshold support could not be
@@ -449,20 +452,14 @@ def _finalize_variant(tr, variant: str, per_outcome: dict[str, dict[str, Any]]) 
         #   arg 4 level_jump_supported=False -- the battery does not run the
         #         level-jump family (Family 3), so no outcome here can reach the
         #         level-shift-only branch;
-        #   arg 5 slope_contradicted -- the EXPLORATORY Family-2E result. Since
-        #         the confirmatory test is one-sided, the verdict no longer reads
-        #         the SIGN of beta_difference to tell "supported" from
-        #         "contradicted"; each direction carries its own test;
-        #   arg 6 weak_identification_hard -- computed per variant since Task 4;
-        #         it used to be hardcoded False, which let a variant report H3
-        #         supported on a badly identified threshold.
+        #   arg 2 identification_ok -- computed per variant since Task 4; it used
+        #         to be hardcoded True, which let a variant report H3 supported on
+        #         a badly identified threshold.
         r["verdict"] = tr.assign_h3_verdict(
-            bool(r["estimation_ok"]) and _threshold_support_is_determined(r),
-            _threshold_is_supported(r),
-            r["slope_change_supported"],
-            False,
-            r["slope_change_contradicted"],
-            bool(r.get("weak_identification_hard", False)))
+            estimation_ok=bool(r["estimation_ok"]) and _threshold_support_is_determined(r),
+            identification_ok=not bool(r.get("weak_identification_hard", False)),
+            existence_supported=_threshold_is_supported(r),
+            slope_increase_supported=r["slope_increase_supported"])
         rows.append({"variant": variant, **r})
     return rows
 
@@ -473,8 +470,10 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
     cbo, _ = tr.FIAR_DEFINITION_COLS["CBO"]
     choi, _ = tr.FIAR_DEFINITION_COLS["Choi"]
 
-    # variant spec: (label, outcome_map, q_col, weighting, trim, use_imposed,
+    # variant spec: (label, outcome_map, q_col, trim, use_imposed,
     #                control_cols, description)
+    # THERE IS NO WEIGHTING COLUMN. Every variant is equal-tract OLS (D4), so a
+    # weighting knob could only encode a difference that no longer exists.
     # outcome_map maps the reported outcome name -> the actual column to estimate.
     # control_cols=None means NO controls, i.e. the bivariate primary model; a list
     # names the controls that variant conditions on. There is no spec column:
@@ -482,54 +481,52 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
     std = {"CER": "CER", "CDI": "CDI", "DII": "DII"}
     risk_controls = ["sfha_share", "prefirm_share"]
     variants = [
-        ("primary",            std, cbo,  "policy",     tr.TRIM_FRACTION, False, None,
+        ("primary",            std, cbo,  tr.TRIM_FRACTION, False, None,
          "the approved primary specification: bivariate, fully switching"),
         # CONDITIONING CHECKS, NOT BETTER ESTIMATES. See CONTROL_VARIANT_CAVEAT.
-        ("with_controls",      std, cbo,  "policy",     tr.TRIM_FRACTION, False, list(tr.CONTROL_COLS),
+        ("with_controls",      std, cbo,  tr.TRIM_FRACTION, False, list(tr.CONTROL_COLS),
          "all four controls in the regression (homeownership, poverty, SFHA share, "
          "pre-FIRM share), every coefficient switching. Answers the conditioning "
          "question the bivariate primary does not: does the threshold survive "
          "holding the confounders fixed? Runs on fewer tracts, since a row now "
          "needs every control present."),
-        ("risk_controls_only", std, cbo,  "policy",     tr.TRIM_FRACTION, False, risk_controls,
+        ("risk_controls_only", std, cbo,  tr.TRIM_FRACTION, False, risk_controls,
          "the two PHYSICAL risk controls only (SFHA share, pre-FIRM share). They "
          "drive the premium in FIAR's numerator without being a function of the "
          "income in its denominator, so this conditions on flood exposure without "
          "holding fixed part of what defines the burden -- the objection that "
          "applies to the poverty rate."),
-        ("unweighted",         std, cbo,  "unweighted", tr.TRIM_FRACTION, False, None,
-         "OLS, equal weight per tract: the average TRACT, not the average POLICY"),
-        ("choi_fiar",          std, choi, "policy",     tr.TRIM_FRACTION, False, None,
+        ("choi_fiar",          std, choi, tr.TRIM_FRACTION, False, None,
          "Choi et al. (2024) FIAR = mean_premium / income"),
-        ("trim_0.10",          std, cbo,  "policy",     0.10, False, None,
+        ("trim_0.10",          std, cbo,  0.10, False, None,
          "looser Hansen trimming of the threshold grid"),
-        ("trim_0.20",          std, cbo,  "policy",     0.20, False, None,
+        ("trim_0.20",          std, cbo,  0.20, False, None,
          "tighter Hansen trimming of the threshold grid"),
-        ("imposed_cer_tau",    std, cbo,  "policy",     tr.TRIM_FRACTION, True, None,
+        ("imposed_cer_tau",    std, cbo,  tr.TRIM_FRACTION, True, None,
          "CDI/DII evaluated at CER's estimated tau instead of their own break"),
         ("building_only",      {"CER": "CER", "CDI": "CDI_building", "DII": "DII_building"},
-                               cbo, "policy", tr.TRIM_FRACTION, False, None,
+                               cbo, tr.TRIM_FRACTION, False, None,
          "building-coverage / building-deductible outcomes"),
     ]
 
     all_rows: List[dict[str, Any]] = []
     verdict_by_variant: dict[str, dict[str, str]] = {}
-    for label, omap, q_col, weighting, trim, use_imposed, ctrl, description in variants:
-        print(f"\n  [{label}] weighting={weighting} q={q_col} trim={trim}"
+    for label, omap, q_col, trim, use_imposed, ctrl, description in variants:
+        print(f"\n  [{label}] q={q_col} trim={trim}"
               f"{' imposed=CER tau' if use_imposed else ''}"
               f" controls={'+'.join(ctrl) if ctrl else 'NONE'} ...")
         if label in CONTROL_VARIANTS:
             print(f"      {CONTROL_VARIANT_CAVEAT}")
         # CER first (its own tau may be needed for the imposed variant)
         per_outcome: dict[str, dict[str, Any]] = {}
-        r_cer = _variant_estimate(tr, df, omap["CER"], q_col, weighting, trim, n_boot, seed,
+        r_cer = _variant_estimate(tr, df, omap["CER"], q_col, trim, n_boot, seed,
                                   control_cols=ctrl)
         r_cer["reported_outcome"] = "CER"
         per_outcome["CER"] = r_cer
         cer_tau = r_cer.get("tau_hat", float("nan"))
         for rep in ("CDI", "DII"):
             fixed = cer_tau if use_imposed and np.isfinite(cer_tau) else None
-            r = _variant_estimate(tr, df, omap[rep], q_col, weighting, trim, n_boot, seed,
+            r = _variant_estimate(tr, df, omap[rep], q_col, trim, n_boot, seed,
                                   fixed_tau=fixed, control_cols=ctrl)
             r["reported_outcome"] = rep
             # threshold_supported is NOT pre-set here any more. It is settled in
@@ -576,8 +573,11 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
         "estimated_column": r["outcome"], "n_tracts": r["n_tracts"], "n_counties": r["n_counties"],
         "n_controls": r.get("n_controls", 0), "control_set": r.get("control_set", ""),
         "tau_hat": r["tau_hat"], "tau_hat_pct": tr.fiar_ratio_to_pct(r["tau_hat"]),
-        "tau_ci_low_cluster": r.get("tau_ci_low_cluster", float("nan")),
-        "tau_ci_high_cluster": r.get("tau_ci_high_cluster", float("nan")),
+        # PROVISIONAL threshold-uncertainty set -- see tr.TAU_CI_METHOD. NOT a
+        # final 95% CI, and named so that it cannot be read as one.
+        "tau_ci_method": tr.TAU_CI_METHOD,
+        "tau_lr_n_components_robust": r.get("tau_lr_n_components_robust", 0),
+        "tau_lr_covers_full_support": r.get("tau_lr_covers_full_support", False),
         # with-controls variants only -- the conditioning check on tau_hat.
         # NaN/empty elsewhere.
         "tau_hat_diff_vs_primary": r.get("tau_hat_diff_vs_primary", float("nan")),
@@ -593,19 +593,19 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
         "threshold_support_inherited_from": r.get("threshold_support_inherited_from", ""),
         "inherited_existence_p_holm": r.get("inherited_existence_p_holm", float("nan")),
         "beta_below": r["beta_below"], "beta_above": r["beta_above"],
-        "beta_difference": r["beta_difference"],
-        "beta_difference_ci_low": r["beta_difference_ci_low"],
-        "beta_difference_ci_high": r["beta_difference_ci_high"],
+        "alpha_below": r["alpha_below"], "alpha_above": r["alpha_above"],
         "slope_hypothesis": r.get("slope_hypothesis", tr.SLOPE_HYPOTHESIS),
-        "slope_change_p_raw_one_sided": r["slope_change_p_raw_one_sided"],
-        "slope_change_p_holm_one_sided": r.get("slope_change_p_holm_one_sided", float("nan")),
-        "slope_change_p_one_sided_conditional": r["slope_change_p_one_sided_conditional"],
-        "slope_change_supported": r.get("slope_change_supported", False),
-        # EXPLORATORY mirror (H0: delta_beta >= 0): decides only "contradicted".
-        "slope_decrease_p_raw_one_sided": r["slope_decrease_p_raw_one_sided"],
-        "slope_decrease_p_holm_one_sided": r.get("slope_decrease_p_holm_one_sided", float("nan")),
-        "slope_change_contradicted": r.get("slope_change_contradicted", False),
-        "shape_label": r["shape_label"], "verdict": r["verdict"],
+        "delta_beta": r["delta_beta"],
+        "delta_beta_se": r["delta_beta_se"],
+        "slope_p_one_sided": r["slope_p_one_sided"],
+        "slope_p_one_sided_holm": r.get("slope_p_one_sided_holm", float("nan")),
+        "slope_increase_supported": r.get("slope_increase_supported", False),
+        # DESCRIPTIVE, no inference attached -- as in the primary.
+        "fitted_below_at_tau": r["fitted_below_at_tau"],
+        "fitted_above_at_tau": r["fitted_above_at_tau"],
+        "estimated_level_discontinuity": r["estimated_level_discontinuity"],
+        "level_discontinuity_inference": "none - descriptive estimate only",
+        "pattern_label": r.get("pattern_label", "n/a"), "verdict": r["verdict"],
         "primary_verdict": r["primary_verdict"],
         "verdict_changed_vs_primary": r["verdict_changed_vs_primary"],
         # Weak identification (Task 4): the reason a variant was downgraded to
@@ -658,27 +658,25 @@ def _weighted_corr(x: np.ndarray, y: np.ndarray, w: np.ndarray) -> float:
     return float(np.sum(w * dx * dy) / math.sqrt(vx * vy))
 
 
-def _weighted_vif(target: np.ndarray, X: np.ndarray, w: np.ndarray) -> float:
+def _vif(target: np.ndarray, X: np.ndarray) -> float:
     """
     Variance inflation factor of *target* in the design [1, X]: 1 / (1 - R2),
-    with R2 from the WEIGHTED regression of target on the controls, because the
-    variance being inflated is the WLS one.
+    with R2 from the ORDINARY regression of target on the controls -- the
+    variance being inflated is the equal-tract OLS one (D4).
 
     Returns inf when the controls explain the target exactly, NaN when the
-    target has no weighted variance to explain.
+    target has no variance to explain.
     """
     if X.size == 0 or X.shape[1] == 0:
         return 1.0                      # nothing to be collinear with
     Z = np.column_stack([np.ones_like(target), X])
-    sw = np.sqrt(w)
     try:
-        coef = np.linalg.solve((Z * sw[:, None]).T @ (Z * sw[:, None]),
-                               (Z * sw[:, None]).T @ (target * sw))
+        coef = np.linalg.solve(Z.T @ Z, Z.T @ target)
     except np.linalg.LinAlgError:
         return float("nan")
     resid = target - Z @ coef
-    sse = float(np.sum(w * resid ** 2))
-    sst = float(np.sum(w * (target - _weighted_mean(target, w)) ** 2))
+    sse = float(resid @ resid)
+    sst = float(np.sum((target - float(np.mean(target))) ** 2))
     if not (sst > 0):
         return float("nan")
     r2 = 1.0 - sse / sst
@@ -686,9 +684,9 @@ def _weighted_vif(target: np.ndarray, X: np.ndarray, w: np.ndarray) -> float:
 
 
 def _regime_slope_se(tr, y: np.ndarray, q: np.ndarray, X: np.ndarray,
-                     w: np.ndarray, cluster_ids: np.ndarray) -> tuple:
+                     ) -> tuple[float, float]:
     """
-    (slope, cluster-robust SE) of FIAR in a REGIME-LOCAL WLS of y on [1, q, X].
+    (slope, HC0 SE) of FIAR in a REGIME-LOCAL OLS of y on [1, q, X].
 
     Regime-local, and deliberately not read off the pooled two-regime fit: the
     point is to measure the SAME contrast twice within a regime, once with the
@@ -696,15 +694,13 @@ def _regime_slope_se(tr, y: np.ndarray, q: np.ndarray, X: np.ndarray,
     the precision cost of conditioning. These are therefore NOT the primary's
     beta_below/beta_above.
 
-    The covariance is tr.cluster_robust_vcov -- the estimator the rest of the
-    analysis uses, clustered on county5 -- not a second one written here.
+    The covariance is tr.hc0_vcov -- the estimator the rest of the analysis uses
+    since D4 -- not a second one written here.
     """
     Z = np.column_stack([np.ones_like(q), q, X]) if X.size else np.column_stack([np.ones_like(q), q])
-    sw = np.sqrt(w)
     try:
-        coef = np.linalg.solve((Z * sw[:, None]).T @ (Z * sw[:, None]),
-                               (Z * sw[:, None]).T @ (y * sw))
-        vcov, _ = tr.cluster_robust_vcov(Z, y - Z @ coef, w, cluster_ids)
+        coef = np.linalg.solve(Z.T @ Z, Z.T @ y)
+        vcov = tr.hc0_vcov(Z, y - Z @ coef)
     except np.linalg.LinAlgError:
         return float("nan"), float("nan")
     return float(coef[1]), float(math.sqrt(max(vcov[1, 1], 0.0)))
@@ -715,13 +711,17 @@ def collinearity_by_regime(
 ) -> pd.DataFrame:
     """
     Per outcome, at the PRIMARY tau_hat, split at the threshold, and for each
-    regime separately: the weighted correlation between FIAR and each control,
+    regime separately: the correlation between FIAR and each control,
     FIAR's VIF in that regime's control design, the regime's size in tracts and
     counties, and the regime's FIAR-slope standard error with and without the
     controls -- whose ratio is the precision cost, measured rather than argued.
 
-    Weighting is the primary's: policy weights, w = baseline in-force policies.
+    Weighting is the primary's: equal per tract.
     The weighting is a column of the table, not a fact a reader has to look up.
+    Since D4 that column reads "equal; one tract = one observation" for every
+    row: the diagnostic describes the estimator that is actually run, and running
+    it policy-weighted would quantify the precision cost of a regression this
+    project no longer estimates.
     """
     rows: List[dict[str, Any]] = []
     for outcome, tau in tau_by_outcome.items():
@@ -733,15 +733,15 @@ def collinearity_by_regime(
         y_all = sub[outcome].to_numpy(dtype=float)
         q_all = sub[q_col].to_numpy(dtype=float)
         X_all = sub[list(tr.CONTROL_COLS)].to_numpy(dtype=float)
-        w_all = sub["weight"].to_numpy(dtype=float)      # policy weighting (primary)
-        c_all = sub["cluster"].to_numpy()
+        c_all = sub["cluster"].to_numpy()      # reported as sample structure only
         below = q_all <= tau
         for regime, m in (("below", below), ("above", ~below)):
-            y, q, X, w, c = y_all[m], q_all[m], X_all[m], w_all[m], c_all[m]
+            y, q, X, c = y_all[m], q_all[m], X_all[m], c_all[m]
+            w = np.ones(len(y))                # equal per tract (D4)
             n_tracts, n_counties = int(m.sum()), int(len(np.unique(c)))
-            b_with, se_with = _regime_slope_se(tr, y, q, X, w, c)
-            b_without, se_without = _regime_slope_se(tr, y, q, np.empty((len(y), 0)), w, c)
-            vif = _weighted_vif(q, X, w)
+            b_with, se_with = _regime_slope_se(tr, y, q, X)
+            b_without, se_without = _regime_slope_se(tr, y, q, np.empty((len(y), 0)))
+            vif = _vif(q, X)
             corrs = {f"corr_fiar_{col}": _weighted_corr(q, X[:, i], w)
                      for i, col in enumerate(tr.CONTROL_COLS)}
             ratio = (se_with / se_without) if (np.isfinite(se_with) and np.isfinite(se_without)
@@ -752,7 +752,7 @@ def collinearity_by_regime(
                 "regime": regime,
                 "tau_hat": tau,
                 "tau_hat_pct": tr.fiar_ratio_to_pct(tau),
-                "weighting": "policy (w = baseline in-force policies), as the primary analysis",
+                "weighting": tr.REGRESSION_WEIGHTING,
                 "n_tracts": n_tracts,
                 "n_counties": n_counties,
                 **corrs,
@@ -834,7 +834,7 @@ def _print_robustness(frame: pd.DataFrame) -> None:
         changed = "CHANGED" if r["verdict_changed_vs_primary"] else ""
         tau = f"{r['tau_hat_pct']:.2f}" if np.isfinite(r["tau_hat_pct"]) else " n/a"
         eph = f"{r['existence_p_holm']:.4f}" if np.isfinite(r["existence_p_holm"]) else "  n/a"
-        sph = f"{r['slope_change_p_holm_one_sided']:.4f}" if np.isfinite(r["slope_change_p_holm_one_sided"]) else "  n/a"
+        sph = f"{r['slope_p_one_sided_holm']:.4f}" if np.isfinite(r["slope_p_one_sided_holm"]) else "  n/a"
         weak = "HARD" if r["weak_identification_hard"] else ("soft" if r["weak_identification_flag"] else "")
         inherit = "  (threshold support inherited from CER)" if r["threshold_support_inherited_from"] else ""
         print(f"  {r['variant']:<18} {r['outcome']:<6} {tau:>6} {eph:>12} {sph:>12} {weak:>6} {changed:>9}  "
@@ -1047,7 +1047,10 @@ def h2_year_change(
             "alpha": alpha,
             "bootstrap_draws": n_boot,
             "seed": seed,
-            "weighting": tr.WEIGHTING,
+            # H2 IS POLICY-WEIGHTED AND IS OUT OF SCOPE OF D4. It must never
+            # inherit tr.WEIGHTING, which now reads "equal; one tract = one
+            # observation" and would silently mislabel this table as equal-tract.
+            "weighting": "policy (w = baseline in-force policies) -- H2's own, unchanged by D4",
             "weight_variable": "n_policies (baseline in-force policies)",
             "run_mode": mode,
             "valid_for_inference": (mode == "final"),
