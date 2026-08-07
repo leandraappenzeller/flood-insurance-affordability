@@ -1,8 +1,8 @@
 {
   "analysis": "SQ2 H3 robustness battery \u2014 alternative specifications",
   "script": "10b_SQ2_robustness.py",
-  "executed_utc": "2026-07-30T05:57:04+00:00",
-  "runtime_seconds": 1542.878,
+  "executed_utc": "2026-08-07T06:56:47+00:00",
+  "runtime_seconds": 1247.524,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -16,11 +16,11 @@
     }
   },
   "git": {
-    "commit": "7a49b5eb8e8ef0692b5d9fd65c8eb547b7c1191f",
-    "branch": "h3-threshold-leveljump",
+    "commit": "e100b5c936254cf0c2be706e77d5615cd8dcdb0d",
+    "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
-    "untracked_artefacts_ignored": 1,
+    "untracked_artefacts_ignored": 0,
     "allow_dirty_flag": false,
     "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
   },
@@ -91,18 +91,21 @@
   },
   "seed": 42,
   "warnings": [
-    "fully_switching/CDI: verdict changed vs primary",
-    "fully_switching/DII: verdict changed vs primary",
-    "common_intercept/CER: verdict changed vs primary",
-    "unweighted/DII: verdict changed vs primary",
+    "with_controls/DII: verdict changed vs primary",
+    "risk_controls_only/CDI: verdict changed vs primary",
+    "risk_controls_only/DII: verdict changed vs primary",
+    "unweighted/CER: verdict changed vs primary",
+    "unweighted/CDI: verdict changed vs primary",
+    "choi_fiar/CDI: verdict changed vs primary",
+    "trim_0.10/CDI: verdict changed vs primary",
+    "trim_0.20/CDI: verdict changed vs primary",
     "imposed_cer_tau/CDI: verdict changed vs primary",
     "imposed_cer_tau/DII: verdict changed vs primary",
-    "building_only/CDI: verdict changed vs primary",
-    "no_controls/CDI: verdict changed vs primary"
+    "building_only/CDI: verdict changed vs primary"
   ],
   "stale_inputs_overridden": [],
   "outputs": [
-    "data/processed/threshold_h3_robustness.csv",
+    "output/tables/sq2/threshold_h3_robustness.csv",
     "output/tables/sq2/diagnostics/sq2_collinearity_by_regime.csv",
     "output/tables/sq2/threshold_h2_year_change.csv",
     "output/logs/sq2_robustness.log"
@@ -134,7 +137,7 @@
     "mode": "final",
     "n_boot": 500,
     "primary_script": "10_SQ2_threshold.py",
-    "n_variants": 10
+    "n_variants": 9
   },
   "manifest_path": "output/tables/sq2/sq2_robustness_manifest.json"
 }

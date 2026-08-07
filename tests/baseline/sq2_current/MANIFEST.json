@@ -1,17 +1,17 @@
 {
   "baseline": "sq2_current",
   "purpose": "frozen SQ2 final artefacts; the change ledger that reads them is tests/test_sq2_regression.py",
-  "captured_utc": "2026-08-02T13:10:32+00:00",
+  "captured_utc": "2026-08-07T07:25:08+00:00",
   "git": {
-    "commit": "196dd8473d40944933c75261dd2a841c12232da0",
-    "branch": "h3-threshold-leveljump",
+    "commit": "b821a2b861788254d690f71fe22801d2f8548679",
+    "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      "M tests/baseline/sq1_current/MANIFEST.sha256",
-      " D tests/baseline/sq1_current/artefacts/data/processed/fiar_response_association.csv",
-      " D tests/baseline/sq1_current/artefacts/data/processed/fiar_response_gradient.csv",
-      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/sq1_primary_manifest.json",
-      "?? tests/baseline/sq1_current/artefacts/output/tables/sq1/response/"
+      "M docs/decisions_sq2.md",
+      " M docs/preregistration_sq2.md",
+      " M tests/capture_sq2_baseline.py",
+      " M tests/test_sq2_regression.py",
+      "?? python"
     ],
     "excluded_from_dirty_check": "tests/baseline/sq2_current"
   },
@@ -35,8 +35,8 @@
   "artefacts": {
     "output/tables/sq2/threshold_h2_year_change.csv": {
       "strategy": "copy",
-      "sha256": "23429845ba77d1492d4fbda6447e2546d5ec7c1b6a009dbf6a4a3f4450a29dd1",
-      "bytes": 2394
+      "sha256": "e4c3648742f1225fa7b1d166eb58a75556db17cd0d05150055a257c8e971c39e",
+      "bytes": 2401
     },
     "output/tables/sq2/sq2_indicators_manifest.json": {
       "strategy": "copy",
@@ -45,28 +45,28 @@
     },
     "output/tables/sq2/sq2_robustness_manifest.json": {
       "strategy": "copy",
-      "sha256": "10fdd04186fcb6bb17c5a5e8f2318f37771bf833bd3f631a24c55c22cdbc5461",
-      "bytes": 5170
+      "sha256": "66cae4a4c1cd9ee3ed621d934cd22748242908ae493aae8914dcc51ee2bd0b90",
+      "bytes": 5313
     },
     "output/tables/sq2/diagnostics/sq2_collinearity_by_regime.csv": {
       "strategy": "copy",
-      "sha256": "c504583f91af0737b653385ec0a175aae847e100beeab3dcc6b957992b5c1c1a",
-      "bytes": 2664
+      "sha256": "5a99c6ccd2f8c9b4a266c23daa00f8751237dbc0ed422c889a4805a744429fbf",
+      "bytes": 2665
     },
     "output/tables/sq2/threshold_h3_summary.csv": {
       "strategy": "copy",
-      "sha256": "9a434a079d76b1f3156aaefc4ea7bceda1eb16492800fe41a2e8a2bb0ce3e8dc",
-      "bytes": 5923
+      "sha256": "c83962183413b4e4445c56258dc22fab70f32f89d0140f172b150ba0d0114a77",
+      "bytes": 5897
     },
     "output/tables/sq2/threshold_h3_hbs.csv": {
       "strategy": "copy",
-      "sha256": "2d08ba1c42cb6968dfcc7dcb9d9715b0e5e4bd27b538a4c067d6ef56437d125e",
-      "bytes": 5977430
+      "sha256": "706a5e38f2e1f604cf294a07b63c14c26a4875b2aa6fbda15e8c2dc1ed58c9ad",
+      "bytes": 6410372
     },
     "output/tables/sq2/threshold_h3_robustness.csv": {
       "strategy": "copy",
-      "sha256": "70168ccdc7284a8e7bbe3c867ee2e5b85e48248b2df71ca80a7355bcfffb00c7",
-      "bytes": 22342
+      "sha256": "585df82ea30da6d0ad30b18c1274e9fafd90dc99575576105e07bcaa86f0a46b",
+      "bytes": 20295
     },
     "data/processed/dyn_income_group_national.csv": {
       "strategy": "copy",

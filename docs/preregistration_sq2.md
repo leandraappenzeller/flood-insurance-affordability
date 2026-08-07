@@ -17,11 +17,12 @@ currently holds. Where a later section supersedes an earlier one, the later one 
 
 | # | Item | Currently in force | Fixed in | Where implemented | Status |
 |---|---|---|---|---|---|
-| 1 | `no_controls` variant | a threshold-LOCATION comparison, never a correctness check | §1 | reading rule — the variant it names was **deleted** on 2026-08-07, when that specification became the primary | **in force, but its subject no longer exists — see draft Entry 6** |
+| 1 | `no_controls` variant | a threshold-LOCATION comparison, never a correctness check | §1 | reading rule — the variant it names was **deleted** on 2026-08-07, when that specification became the primary | **superseded by Entry 6** |
 | 2 | CDI/DII estimation sample | minimum 10 in-force policies in **both** years | §2 | `10_SQ2_threshold.py` (`MIN_POLICIES_LATER_YEAR`, `apply_outcome_base_filters`) | **preregistered, NOT yet implemented** |
 | 3 | Threshold-grid quantiles | `core_stats.weighted_quantiles` (stable sort) | §3 | `10_SQ2_threshold.build_threshold_grid` | **preregistered, NOT yet implemented** |
 | 4 | `imposed_cer_tau` variant | premise inherited, never gated | §4 | reading rule — no code; behaviour already in `10b_SQ2_robustness._finalize_variant` | in force |
 | 5 | H2 decision rule | per-outcome verdicts on CER/CDI/DII; CTU descriptive; effect size co-reported | Entry 5 | `10b_SQ2_robustness.py` | in force |
+| 6 | SQ2 primary model | BIVARIATE (outcome on FIAR alone), fully switching; controls only in robustness | Entry 6 | `10_SQ2_threshold.py` (`MODEL_SPECIFICATION`), `10b_SQ2_robustness.py` | in force |
 
 **§2 and §3 describe the specification that WILL hold.** They are deliberately
 ahead of the code: the whole purpose of this file is that they are committed with
@@ -405,19 +406,20 @@ instead, and the dangling pointer is not reproduced.)*
 
 ---
 
-## Entry 6 — the primary model becomes bivariate (DRAFT, appended 2026-08-07)
+## Entry 6 — the primary model becomes bivariate (appended 2026-08-07)
 
-> **STATUS: DRAFT. NOT SIGNED, NOT IN FORCE.** This entry is written by the
-> implementing agent at the author's instruction and records a change that is
-> already implemented in code. It supersedes Entry 1 and the specification named
-> in "§5 What this preregistration does not cover" only once the author signs it.
-> Until then, **no estimate produced under the new primary is citable**, on the
-> same rule that governs every other number in this project. The author's
-> supervisor (Bresch) co-fixed the specification this entry replaces
-> (`fully_switching` as the pre-registered spec, 2026-07-06, recorded in
-> `src/10b_SQ2_robustness.py`), so the sign-off is not a formality.
+**Decision taken by the author, 2026-08-07.** Drafted by the implementing agent
+at her instruction and ratified by her here, in the same form as the scoping
+decision in §1. It supersedes Entry 1 and the specification named in §5.
 
-**Decision to be fixed.** The SQ2 primary model is BIVARIATE — each coverage
+*(Correction to the draft of this entry: it stated that the specification being
+replaced had been co-fixed with the author's supervisor, on the strength of a
+comment in `src/10b_SQ2_robustness.py` reading "the PRE-REGISTERED spec (Leandra
++ Bresch, 2026-07-06)". The author records that no such joint decision took
+place. The comment was removed by the refactor this entry governs, and the claim
+is withdrawn rather than carried forward.)*
+
+**Decision.** The SQ2 primary model is BIVARIATE — each coverage
 outcome on FIAR alone — and fully switching, which is Hansen's own
 specification. No control variable enters the primary regression, and the
 completeness filter drops a tract only for a missing outcome or a missing FIAR.
@@ -456,11 +458,26 @@ numbers rather than left to be inferred:
    the new primary, that is a difference between two specifications on two
    samples, and the with-controls variant is reported beside it.
 
-**What was NOT known when this entry was written.** No estimate of any kind under
-the new primary. The change was implemented and its test suite restored to green;
-no `--mode final` run has been made, and the frozen SQ2 baseline
-(`tests/baseline/sq2_current/`) still holds the artefacts of the old
-specification and must be re-captured by the author under Python 3.12.13 before
-anything is cited.
+**WHAT WAS KNOWN WHEN — drafted blind, ratified sighted.** This entry has two
+timestamps and they matter, so both are recorded rather than collapsed into one.
+
+It was DRAFTED before any estimate under the new primary existed: the change was
+implemented, the test suite was green, and no `--mode final` run had been made.
+The reading rules above were fixed at that point.
+
+It was RATIFIED afterwards, on the same day, and by then the author HAD seen the
+first final-mode results. In particular she had seen that CDI's existence p moved
+0.897 -> 0.0040 and that its verdict became `Threshold estimate weakly identified`
+(tau_hat at the grid boundary; 1,700 distinct bootstrap tau out of 2,000; modal
+share 2.4%), and that DII's threshold is supported under both with-controls
+variants but not under the primary. **This entry therefore does not claim
+blindness at ratification, only at drafting.** The distinction is the honest one
+and is left visible rather than argued away: the decision to make the model
+bivariate was taken and written down before those numbers existed; the signature
+under it was given after.
+
+Still outstanding at ratification: the SQ2 baseline
+(`tests/baseline/sq2_current/`) had not yet been re-captured, so it still held the
+artefacts of the old specification.
 
 *(Implementation is recorded in `docs/decisions_sq2.md`, entry D2, 2026-08-07.)*

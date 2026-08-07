@@ -322,10 +322,17 @@ existence movements is not assumed.
 comparison, never a correctness check", and its §1 states that no sentence in the
 project may read that variant as corroborating or refuting the primary. Making
 that specification the primary supersedes the entry. §284 of the same file names
-`switching_intercept` as the fixed specification. **Both require a new,
-author-signed preregistration entry before any estimate produced under this
-change is citable.** The code change is complete; the citability of its output is
-not, and does not become so through this decision record.
+`switching_intercept` as the fixed specification. Both are superseded by
+**Entry 6**, which the author ratified on 2026-08-07.
+
+Two corrections belong here rather than in a quiet edit. First, the draft of
+Entry 6 stated that the replaced specification had been co-fixed with the
+author's supervisor; that claim came from a comment in
+`src/10b_SQ2_robustness.py` ("the PRE-REGISTERED spec (Leandra + Bresch,
+2026-07-06)") which the refactor deleted, the author records that no such joint
+decision took place, and the claim is withdrawn. Second, Entry 6 was drafted
+before any final-mode estimate existed but ratified after the first one had been
+seen; Entry 6 says so itself under "WHAT WAS KNOWN WHEN".
 
 ### Verification
 

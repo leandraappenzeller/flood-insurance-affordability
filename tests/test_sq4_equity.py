@@ -722,10 +722,16 @@ class TestH7aConfiguration:
     def test_tau_is_read_not_hardcoded(self) -> None:
         info = eq.read_tau_star()
         assert info["source"] == "threshold_h3_summary.csv"
-        # the committed SQ2 CER value, to the precision the brief quotes
-        assert info["tau_pct"] == pytest.approx(0.98, abs=0.01)
-        assert info["tau_ci_low_pct"] == pytest.approx(0.62, abs=0.01)
-        assert info["tau_ci_high_pct"] == pytest.approx(1.48, abs=0.01)
+        # The committed SQ2 CER value. These literals track threshold_h3_summary.csv
+        # and MUST be re-read from it whenever SQ2 is re-estimated -- they were last
+        # updated on 2026-08-07, when the bivariate primary moved tau* from 0.98% to
+        # 1.00% and widened nothing (the CI narrowed). A stale literal here does not
+        # make H7a wrong -- 12_SQ4_equity.py reads the file, which is what the test
+        # name is about -- it makes THIS TEST wrong, which is why it is pinned at
+        # all: it fails loudly when SQ2 moves and SQ4 has not been re-run.
+        assert info["tau_pct"] == pytest.approx(1.00, abs=0.01)
+        assert info["tau_ci_low_pct"] == pytest.approx(0.55, abs=0.01)
+        assert info["tau_ci_high_pct"] == pytest.approx(1.33, abs=0.01)
 
     def test_holm_family_of_one(self) -> None:
         assert eq.H7A_HOLM_FAMILY_SIZE == 1

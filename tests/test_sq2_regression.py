@@ -395,7 +395,7 @@ LEDGER: tuple[LedgerEntry, ...] = ()
 # ---------------------------------------------------------------
 # D2 (2026-08-07): the primary model became BIVARIATE and fully switching, and
 # the completeness filter stopped naming the controls. See docs/decisions_sq2.md
-# entry D2 and the DRAFT preregistration Entry 6.
+# entry D2 and preregistration Entry 6 (ratified 2026-08-07).
 #
 # WHY THESE SIT IN PENDING AND NOT IN LEDGER. The code change is done; the
 # artefacts on disk are not, because only the author may produce them. Until she
@@ -509,7 +509,18 @@ _D2_BIVARIATE: tuple[LedgerEntry, ...] = (
 # dyn_panel_tract parquets must come back byte-identical. So must the two
 # fiar_tract_B19013 parquets, which 09 writes. If any of them moves, that is an
 # undeclared change and this suite is meant to fail on it.
-PENDING_UNTIL_AUTHOR_FINAL_RUN: tuple[LedgerEntry, ...] = _D2_BIVARIATE
+RETIRED = RETIRED + _retire(
+    _D2_BIVARIATE,
+    on="2026-08-07",
+    reason=("spent: realised by the author's final runs of 10_SQ2_threshold.py "
+            "(commit e100b5c) and 10b_SQ2_robustness.py (commit b821a2b), verified "
+            "against the OLD baseline on the same day -- the nine undeclared "
+            "artefacts came back byte-identical and the six declared ones all moved "
+            "-- and then frozen into the SQ2 baseline re-captured in the author's "
+            "environment (python 3.12.13)"),
+)
+PENDING_UNTIL_AUTHOR_FINAL_RUN: tuple[LedgerEntry, ...] = ()
+
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:

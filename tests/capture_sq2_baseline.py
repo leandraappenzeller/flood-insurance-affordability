@@ -78,6 +78,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -230,6 +231,60 @@ def describe(path: str) -> dict[str, object]:
     return record
 
 
+def clear_artefact_dir() -> None:
+    """Empty `artefacts/` of FILES, tolerating a directory Windows will not unlink.
+
+    WHY THIS IS NOT `shutil.rmtree`. This repository lives inside a OneDrive
+    folder, and the sync client holds transient handles on DIRECTORIES. rmtree
+    deletes the files first and only then calls os.rmdir, so when that handle is
+    held it raises PermissionError [WinError 5] having ALREADY removed the
+    contents -- leaving the baseline HALF DELETED. That is a worse state than a
+    stale baseline: the artefacts still present look authoritative, and nothing
+    on disk says the rest were lost. It happened twice on 2026-08-07 and was
+    recovered from git both times; this function is the fix.
+
+    What actually has to go is the FILES. A leftover empty directory carries no
+    stale artefact, git does not track one, and `capture()` writes straight into
+    it. So: unlink every file, retrying briefly because the handle is transient,
+    then try to remove the directories and shrug if one refuses.
+
+    Raises only if a FILE survives every attempt -- that, and only that, would
+    make the next capture describe a mixture of two runs.
+    """
+    if not os.path.exists(ARTEFACT_DIR):
+        return
+    stubborn: list[str] = []
+    for root, dirs, files in os.walk(ARTEFACT_DIR, topdown=False):
+        for name in files:
+            target = os.path.join(root, name)
+            for attempt in range(4):
+                try:
+                    os.chmod(target, 0o666)      # a read-only flag is the other cause
+                    os.remove(target)
+                    break
+                except PermissionError:
+                    if attempt == 3:
+                        stubborn.append(target)
+                    else:
+                        time.sleep(0.25)
+        for name in dirs:
+            try:
+                os.rmdir(os.path.join(root, name))
+            except OSError:
+                pass                             # empty and harmless -- see the docstring
+    try:
+        os.rmdir(ARTEFACT_DIR)
+    except OSError:
+        pass
+    if stubborn:
+        raise PermissionError(
+            "Could not delete these frozen artefact file(s), so the baseline would "
+            "end up a mixture of two runs:\n"
+            + "\n".join(f"    {os.path.relpath(f, REPO_ROOT)}" for f in stubborn)
+            + "\nClose anything holding them (OneDrive sync, an editor, "
+              "Explorer) and re-run. Nothing has been written.")
+
+
 def capture() -> int:
     """Freeze the baseline: copy what is copied, describe what is hashed."""
     verify_present()
@@ -237,8 +292,7 @@ def capture() -> int:
     # dirtiness describe the tree the artefacts came from rather than the tree
     # as this function has just left it.
     git = git_info()
-    if os.path.exists(ARTEFACT_DIR):
-        shutil.rmtree(ARTEFACT_DIR)
+    clear_artefact_dir()
 
     records: dict[str, object] = {}
     for path, how in ARTEFACTS:
