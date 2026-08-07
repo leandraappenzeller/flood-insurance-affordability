@@ -13,9 +13,10 @@ INPUT:  data/processed/fiar_tract_B19013_{YEAR}.parquet      (09_SQ1_national.py
         data/processed/acs_analysis_{BASELINE_YEAR}.parquet (06_acs_filters_applied.py)
 OUTPUT: output/tables/sq2/threshold_h3_summary.csv    (one thesis-ready row per
             outcome: existence p raw + Holm, tau_hat + 95% county-block CI,
-            below/above slopes + two-sided Delta-beta test/CI, level jump +
-            two-sided test/CI, shape, H3 verdict, weak-id + bootstrap
-            diagnostics; plus human-readable %/pp companion columns)
+            below/above slopes + ONE-SIDED Delta-beta test/CI (plus its
+            exploratory downward mirror), level jump + two-sided test/CI, shape,
+            H3 verdict, weak-id + bootstrap diagnostics; plus human-readable
+            %/pp companion columns)
         data/processed/threshold_h3_panel_{CER,CDI,DII}.parquet  (per-tract FIAR /
             outcome / fitted + regime coefficients -- feeds 13_figures.py)
         data/processed/threshold_h3_bootstrap_{CER,CDI,DII}.parquet  (per-draw
@@ -101,11 +102,26 @@ are named, not numbered: the LETTERS A-E below label main()'s pipeline stages.
           The POINT estimate is taken at tau_hat; the interval and the two-sided
           test come from the county bootstrap, each draw evaluating delta at its
           OWN tau_b. Holm within its OWN family (Family 3), spanning the
-          outcomes that passed Family 1.
-  SLOPE      -- two-sided test of Delta-beta = beta_above-beta_below (H0: 0) on
-          those same county-bootstrap draws, so an upward OR a downward shift
-          can be supported. Holm within its OWN family (Family 2), spanning the
-          outcomes that passed Family 1.
+          outcomes that passed Family 1. This test stays TWO-SIDED: H3 makes no
+          directional claim about the level, only about the slope.
+  SLOPE      -- ONE-SIDED, DIRECTIONAL test of Delta-beta = beta_above-beta_below
+          on those same county-bootstrap draws:
+              H0: Delta-beta <= 0   vs   H1: Delta-beta > 0
+          (SLOPE_HYPOTHESIS). This is H3's own claim -- that the FIAR->outcome
+          response STEEPENS above the burden threshold -- so the null is an
+          INEQUALITY and only a steepening can reject it. A downward shift
+          therefore cannot be "supported" here, it can only fail to reject.
+          Holm within its OWN family (Family 2), spanning the outcomes that
+          passed Family 1.
+          Family 2E, the EXPLORATORY mirror (H0: Delta-beta >= 0), runs the same
+          machinery on the same draws over the same membership and is corrected
+          in a SEPARATE Holm family. Its only job is to let a clearly downward
+          shift be REPORTED as contradicting H3 instead of disappearing into
+          "not supported"; it never contributes support, and every place that
+          prints it says so. Pooling it with Family 2 would double-count the same
+          Delta-beta and quietly rebuild the two-sided test this design replaced.
+          Nothing is lost by storing the two one-sided p-values: the two-sided p
+          is exactly min(1, 2*min(p_increase, p_decrease)).
   The county bootstrap RE-SEARCHES tau in every draw, so threshold-estimation
   uncertainty propagates into LEVEL JUMP and SLOPE (slope_inference()'s
   conditional "as-if tau known" cluster-normal test and its delta-method level-
@@ -114,10 +130,11 @@ are named, not numbered: the LETTERS A-E below label main()'s pipeline stages.
   each CO-PRIMARY PAIRS: the plus-one percentile p AND the null-recentred p are
   both Holm-corrected over the family,
   and "supported" requires BOTH to reject at H3_ALPHA, with disagreement flagged
-  (docs/10_bootstrap_p_calibration.md). Families 1/2/3 are SEPARATE and never
-  pooled. The sign is read only AFTER the two-sided test (classify_slope_shape);
-  the verdict is one of SEVEN fixed categories (assign_h3_verdict), with
-  weak-identification and bootstrap-multimodality diagnostics.
+  (docs/10_bootstrap_p_calibration.md). Families 1/2/2E/3 are SEPARATE and never
+  pooled. Each slope DIRECTION is licensed by its own test rather than by reading
+  the sign of a two-sided rejection (classify_slope_shape); the verdict is one of
+  SEVEN fixed categories (assign_h3_verdict), with weak-identification and
+  bootstrap-multimodality diagnostics.
 
 
 METHOD (Hansen, B.E. (2000), "Sample Splitting and Threshold Estimation",
@@ -183,13 +200,17 @@ correlation his cross-country application does not have. Function by function:
   estimate_eta_hat_sq     thr_est.R L185-207 -- his nonpar=1 quadratic (nonpar=2
                           kernel as fallback), applied in sqrt(w)-scaled space so
                           it lands on the WLS SSE scale.
-  _plus_one_two_sided_p   thr_test.R L196, thr_het.R L227 -- (1+count)/(1+n)
-                          instead of his mean(boot>=obs), which can return 0.
+  _plus_one_bootstrap_p   thr_test.R L196, thr_het.R L227 -- (1+count)/(1+n)
+                          instead of his mean(boot>=obs), which can return 0,
+                          and generalised with a `side` argument so the same
+                          estimator serves the two-sided LEVEL JUMP test and the
+                          one-sided SLOPE test.
 
 IMPLEMENTED AS PUBLISHED, no deviation: estimate_threshold (thr_est.R L141-143),
 lr_sequence_and_ci (thr_est.R L183, L209, L211-221).
 
 NO HANSEN ANALOGUE -- own additions: holm_correction,
+SLOPE_HYPOTHESIS / SLOPE_HYPOTHESIS_MIRROR (the directional Family 2 / 2E nulls),
 cluster_robust_vcov, slope_inference, compute_hbs, hbs_by_income_tercile,
 _centered_bootstrap_p,
 bootstrap_threshold_and_slope, classify_slope_shape, describe_slope_pattern,
@@ -432,7 +453,7 @@ def holm_correction(pvalues: dict[str, float]) -> dict[str, float]:
 #              also live here, but are READOUT ONLY -- see the header.
 #   SLOPE      slope_inference               (Family 2 -- CONDITIONAL variant
 #              only, kept as a documented technical value; the primary
-#              two-sided test is bootstrap_threshold_and_slope below)
+#              ONE-SIDED test is bootstrap_threshold_and_slope below)
 #   EXISTENCE  _cumulative_low_regime_sums, _sup_lm_cluster, existence_test
 #                                            (Family 1)
 #
@@ -792,17 +813,19 @@ def cluster_robust_vcov(Z: np.ndarray, resid: np.ndarray, w: np.ndarray, cluster
 
 
 # --- SLOPE, Family 2 (CONDITIONAL variant only) --------------
-# As-if-tau-known. The PRIMARY two-sided slope test re-searches tau in every
+# As-if-tau-known. The PRIMARY one-sided slope test re-searches tau in every
 # bootstrap draw and is bootstrap_threshold_and_slope, under H3 ANALYTICAL CORE.
 def slope_inference(fit: dict[str, Any], vcov: np.ndarray, tau_hat: float) -> dict[str, Any]:
     """
-    Section 4.5 of the brief: one-sided test (beta2 > beta1) plus the primary two-sided
-    regime-difference test, and the implied level discontinuity at tau_hat
-    with its delta-method SE, using cluster-robust covariance. Treating
-    tau_hat as known is justified by Hansen's Lemma A.12 (slopes are
-    asymptotically normal "as if gamma were known") -- this slightly
+    Section 4.5 of the brief: the one-sided regime-difference test (H0: beta2 <=
+    beta1, i.e. the SAME null as the primary Family-2 test but as-if-tau-known),
+    a two-sided companion kept as a documented reference, and the implied level
+    discontinuity at tau_hat with its delta-method SE, using cluster-robust
+    covariance. Treating tau_hat as known is justified by Hansen's Lemma A.12
+    (slopes are asymptotically normal "as if gamma were known") -- this slightly
     under-represents threshold uncertainty; the LR confidence interval
     (lr_sequence_and_ci) is the honest accounting of where tau* actually sits.
+    Neither p here reaches a verdict: the bootstrap that re-searches tau does.
 
     """
     # PROVENANCE: no Hansen analogue — own addition (see the header).
@@ -1894,15 +1917,26 @@ def print_hbs_report(hbs: pd.DataFrame, tercile_summary: pd.DataFrame) -> None:
 #   LOCATION   -> estimate_threshold() + county-block bootstrap CI (no family)
 #   LEVEL JUMP -> delta at the threshold, from that same county bootstrap
 #                 (here: bootstrap_threshold_and_slope)            (Family 3)
-#   SLOPE      -> two-sided Delta-beta test that RE-SEARCHES tau inside every
-#                 county bootstrap draw
-#                 (here: bootstrap_threshold_and_slope)            (Family 2)
+#   SLOPE      -> ONE-SIDED Delta-beta test (H0: Delta-beta <= 0) that
+#                 RE-SEARCHES tau inside every county bootstrap draw, plus its
+#                 exploratory downward mirror
+#                 (here: bootstrap_threshold_and_slope)       (Families 2 / 2E)
 # plus the shape classifier, the weak-identification diagnostics, and the H3
 # verdict logic. Every function here is a pure calculation -- it never prints and
 # never writes files (reporting/IO live in the orchestration + writer layer).
 # =============================================================
 
 H3_ALPHA: float = 0.05                 # significance level for the primary H3 verdict
+
+# The CONFIRMATORY slope null, written out once and carried into every artefact
+# (threshold_h3_summary.csv's slope_hypothesis column, the console report, and
+# 10b's robustness rows) so that no reader has to infer the side from a column
+# name. It is an INEQUALITY null: rejecting it licenses the H3 direction and
+# nothing else. Its exploratory mirror is SLOPE_HYPOTHESIS_MIRROR, which can only
+# ever produce H3_VERDICT_CONTRADICTED.
+SLOPE_HYPOTHESIS: str = "H0: delta_beta <= 0  vs  H1: delta_beta > 0 (one-sided, upper tail)"
+SLOPE_HYPOTHESIS_MIRROR: str = "H0: delta_beta >= 0  vs  H1: delta_beta < 0 (one-sided, exploratory)"
+
 WEAK_ID_MIN_REGIME_COUNTIES: int = 10  # a regime with fewer distinct counties -> too_few_counties flag
 WEAK_ID_MIN_REGIME_TRACTS: int = 30    # a regime with fewer tracts -> insufficient_common_support
 WEAK_ID_FLAT_SSE_FRAC: float = 1e-4    # relative SSE drop below this -> objective_profile_flat
@@ -1939,48 +1973,90 @@ def slope_per_tenth_pp(beta: float) -> float:
     return beta * FIAR_TENTH_PP_IN_RATIO * OUTCOME_RATIO_TO_PP
 
 
-def _plus_one_two_sided_p(diffs: np.ndarray, null_value: float = 0.0) -> float:
-    """Two-sided plus-one bootstrap p-value for H0: parameter = null_value, from a
-    bootstrap distribution *diffs* of the parameter. p = 2*min(F_le, F_ge) capped
-    at 1, with each tail using the plus-one estimator (1+count)/(1+n). Never
-    returns exactly 0 and never exceeds 1 (Davison & Hinkley 1997).
+PLUS_ONE_SIDES: Tuple[str, str, str] = ("two_sided", "greater", "less")
+
+
+def _plus_one_bootstrap_p(diffs: np.ndarray, null_value: float = 0.0,
+                          side: str = "two_sided") -> float:
+    """Plus-one bootstrap p-value against *null_value*, from a bootstrap
+    distribution *diffs* of the parameter. Every tail uses the plus-one estimator
+    (1+count)/(1+n), so the p is never exactly 0 and never exceeds 1 (Davison &
+    Hinkley 1997).
+
+    side
+      "two_sided"  H0: parameter = null_value. p = 2*min(F_le, F_ge), capped at 1.
+                   Used by LEVEL JUMP (Family 3) and by the H2 year-change test.
+      "greater"    H0: parameter <= null_value  vs  H1: parameter > null_value.
+                   p = (1 + #{draw <= null_value}) / (1 + n) -- the mass the
+                   resampling distribution leaves on the null side of the
+                   boundary. This is the CONFIRMATORY SLOPE test (Family 2).
+      "less"       H0: parameter >= null_value  vs  H1: parameter < null_value.
+                   p = (1 + #{draw >= null_value}) / (1 + n) -- the mirror, used
+                   ONLY by the EXPLORATORY downward slope reading (Family 2E).
+
+    The two-sided p is exactly min(1, 2*min(p_greater, p_less)), so storing the
+    two one-sided values loses nothing: the two-sided value stays recoverable
+    from the CSV without being reported as if it decided anything.
 
     """
     # PROVENANCE: Hansen thr_test.R L196, thr_het.R L227 — generalised; see the header's deviation table.
+    if side not in PLUS_ONE_SIDES:
+        raise ValueError(f"side must be one of {PLUS_ONE_SIDES}, got {side!r}")
     d = diffs[np.isfinite(diffs)]
     n = len(d)
     if n == 0:
         return float("nan")
-    n_le = int(np.sum(d <= null_value))
-    n_ge = int(np.sum(d >= null_value))
-    p = 2.0 * min((1 + n_le) / (1 + n), (1 + n_ge) / (1 + n))
-    return float(min(p, 1.0))
+    p_greater = (1 + int(np.sum(d <= null_value))) / (1 + n)   # H1: parameter > null
+    p_less = (1 + int(np.sum(d >= null_value))) / (1 + n)      # H1: parameter < null
+    if side == "greater":
+        return float(p_greater)
+    if side == "less":
+        return float(p_less)
+    return float(min(2.0 * min(p_greater, p_less), 1.0))
 
 
-def _centered_bootstrap_p(boot_draws: np.ndarray, estimate_hat: float) -> float:
+def _centered_bootstrap_p(boot_draws: np.ndarray, estimate_hat: float,
+                          side: str = "two_sided") -> float:
     """
-    Null-recentred ("basic"-bootstrap) two-sided p (Item 3), reported ALONGSIDE
-    the primary plus-one percentile p -- NOT replacing it.
+    Null-recentred ("basic"-bootstrap) p (Item 3), reported ALONGSIDE the primary
+    plus-one percentile p -- NOT replacing it. *side* takes the same three values
+    as _plus_one_bootstrap_p and MUST be set to the same side as its partner.
 
     The ordinary bootstrap distribution of the estimate is centred on the observed
     estimate, not on the null. This recentres it to the null:
         centered = boot_draw - estimate_hat
-        p = (1 + #{|centered| >= |estimate_hat|}) / (1 + n_valid)
+        two_sided  p = (1 + #{|centered| >= |estimate_hat|}) / (1 + n_valid)
+        greater    p = (1 + #{ centered  >=  estimate_hat }) / (1 + n_valid)
+        less       p = (1 + #{ centered  <=  estimate_hat }) / (1 + n_valid)
     i.e. how often resampling noise around the null would produce a departure as
-    large as the observed estimate. A calibration study under a no-threshold DGP
-    with county-correlated errors (docs/10_bootstrap_p_calibration.md) found BOTH
-    this and the plus-one p CONSERVATIVE (neither over-rejects). Per Leandra's
-    decision the two are CO-PRIMARY: both are Holm-corrected and reported, and a
+    large as the observed estimate -- in either direction, or in the ONE direction
+    the alternative names. The one-sided forms are self-correcting about sign: an
+    estimate on the wrong side of the null returns p >= 0.5 by construction, so a
+    DOWNWARD Delta-beta can never reject "the slope steepens".
+
+    A calibration study under a no-threshold DGP with county-correlated errors
+    (docs/10_bootstrap_p_calibration.md) found BOTH this and the plus-one p
+    CONSERVATIVE in their TWO-SIDED form; the one-sided rejection rate has not
+    been re-measured, and that document says so. Per Leandra's decision the two
+    methods are CO-PRIMARY: both are Holm-corrected and reported, and a
     slope/level shift is "supported" only when BOTH reject (a disagreement is
     flagged, never silently resolved).
     """
     # PROVENANCE: no Hansen analogue — own addition (see the header).
+    if side not in PLUS_ONE_SIDES:
+        raise ValueError(f"side must be one of {PLUS_ONE_SIDES}, got {side!r}")
     d = boot_draws[np.isfinite(boot_draws)]
     n = len(d)
     if n == 0 or not np.isfinite(estimate_hat):
         return float("nan")
     centered = d - estimate_hat
-    return float((1 + int(np.sum(np.abs(centered) >= abs(estimate_hat)))) / (1 + n))
+    if side == "greater":
+        hits = int(np.sum(centered >= estimate_hat))
+    elif side == "less":
+        hits = int(np.sum(centered <= estimate_hat))
+    else:
+        hits = int(np.sum(np.abs(centered) >= abs(estimate_hat)))
+    return float((1 + hits) / (1 + n))
 
 
 def bootstrap_threshold_and_slope(
@@ -1989,24 +2065,30 @@ def bootstrap_threshold_and_slope(
     n_boot: int, seed: int,
 ) -> dict[str, Any]:
     """
-    LOCATION (tau CI) and SLOPE (two-sided Delta-beta test) in ONE
-    county-block bootstrap. Each draw resamples whole counties (county5) with
-    replacement, rebuilds the sample, and repeats the COMPLETE threshold search
-    (grid + concentration) AND the regime WLS -- so both the tau_hat CI and the
+    LOCATION (tau CI) and SLOPE (ONE-SIDED Delta-beta test) in ONE county-block
+    bootstrap. Each draw resamples whole counties (county5) with replacement,
+    rebuilds the sample, and repeats the COMPLETE threshold search (grid +
+    concentration) AND the regime WLS -- so both the tau_hat CI and the
     Delta-beta = beta_above - beta_below inference propagate threshold-estimation
     uncertainty (unlike slope_inference()'s as-if-tau-known cluster-normal test,
     which is retained separately as the "conditional on the estimated threshold"
     technical value).
 
-    The primary slope-change test is the TWO-SIDED plus-one p-value of the
-    bootstrap Delta-beta distribution against 0 -- it supports an upward OR a
-    downward shift, never only "steepening" (H3 requirement).
+    The CONFIRMATORY slope test is DIRECTIONAL and its null is an INEQUALITY:
+        H0: Delta-beta <= 0   vs   H1: Delta-beta > 0
+    i.e. H3's own claim, that the FIAR->outcome response STEEPENS above the
+    threshold. Its plus-one p is beta_diff_p_increase (side="greater"). The
+    mirror beta_diff_p_decrease (side="less") tests H0: Delta-beta >= 0 and is
+    EXPLORATORY ONLY -- it exists so that a clearly downward shift can still be
+    reported as contradicting H3, and it never contributes support. Neither is a
+    two-sided test; the two-sided p, if wanted, is min(1, 2*min(increase, decrease)).
 
-    Returns a dict with tau_ci_(lo|hi), beta_diff_(ci_lo|ci_hi), beta_diff_p_two_sided,
-    beta_below_boot_mean, beta_above_boot_mean, the level-jump percentile CI /
-    plus-one p / boot mean (level_jump_ci_lo/hi, level_jump_p_two_sided,
-    level_jump_boot_mean), n_valid, n_requested, and the raw taus/diffs/deltas
-    arrays (for diagnostics/figures).
+    Returns a dict with tau_ci_(lo|hi), beta_diff_(ci_lo|ci_hi),
+    beta_diff_p_increase, beta_diff_p_decrease, beta_below_boot_mean,
+    beta_above_boot_mean, the level-jump percentile CI / plus-one p / boot mean
+    (level_jump_ci_lo/hi, level_jump_p_two_sided, level_jump_boot_mean -- the
+    level jump stays TWO-SIDED, see the header), n_valid, n_requested, and the
+    raw taus/diffs/deltas arrays (for diagnostics/figures).
 
     """
     # PROVENANCE: no Hansen analogue — own addition (see the header).
@@ -2046,7 +2128,8 @@ def bootstrap_threshold_and_slope(
     if n_ok == 0:
         nan = float("nan")
         return {"tau_ci_lo": nan, "tau_ci_hi": nan, "beta_diff_ci_lo": nan,
-                "beta_diff_ci_hi": nan, "beta_diff_p_two_sided": nan,
+                "beta_diff_ci_hi": nan, "beta_diff_p_increase": nan,
+                "beta_diff_p_decrease": nan,
                 "beta_below_boot_mean": nan, "beta_above_boot_mean": nan,
                 "level_jump_ci_lo": nan, "level_jump_ci_hi": nan,
                 "level_jump_p_two_sided": nan, "level_jump_boot_mean": nan,
@@ -2057,12 +2140,14 @@ def bootstrap_threshold_and_slope(
         "tau_ci_hi": float(np.percentile(taus, 97.5)),
         "beta_diff_ci_lo": float(np.percentile(diffs, 2.5)),
         "beta_diff_ci_hi": float(np.percentile(diffs, 97.5)),
-        "beta_diff_p_two_sided": _plus_one_two_sided_p(diffs, 0.0),
+        # CONFIRMATORY (H0: Delta-beta <= 0) and its EXPLORATORY mirror.
+        "beta_diff_p_increase": _plus_one_bootstrap_p(diffs, 0.0, side="greater"),
+        "beta_diff_p_decrease": _plus_one_bootstrap_p(diffs, 0.0, side="less"),
         "beta_below_boot_mean": float(np.mean(b1s)),
         "beta_above_boot_mean": float(np.mean(b2s)),
         "level_jump_ci_lo": float(np.percentile(deltas, 2.5)),
         "level_jump_ci_hi": float(np.percentile(deltas, 97.5)),
-        "level_jump_p_two_sided": _plus_one_two_sided_p(deltas, 0.0),
+        "level_jump_p_two_sided": _plus_one_bootstrap_p(deltas, 0.0),   # LEVEL JUMP stays two-sided
         "level_jump_boot_mean": float(np.mean(deltas)),
         "n_valid": n_ok, "n_requested": n_boot,
         "taus": taus, "diffs": diffs, "deltas": deltas,
@@ -2070,21 +2155,35 @@ def bootstrap_threshold_and_slope(
 
 
 def classify_slope_shape(beta_below: float, beta_above: float,
-                         adjusted_p: float, alpha: float = H3_ALPHA) -> str:
+                         adjusted_p_increase: float,
+                         adjusted_p_decrease: float = float("nan"),
+                         alpha: float = H3_ALPHA) -> str:
     """
-    Programmatic shape label from the two slopes and the ADJUSTED two-sided
-    slope-change p-value (Section 3). The curve is never called steeper or
-    flatter on the point estimate alone -- if the adjusted two-sided test does
-    not reject, the label is "No statistically clear slope change". Otherwise the
-    sign of Delta-beta = beta_above - beta_below gives upward vs downward, and the
-    signs of the two slopes distinguish steepening / flattening / reversal.
+    Programmatic shape label from the two slopes and the ADJUSTED ONE-SIDED
+    slope-change p-values (Section 3). The curve is never called steeper or
+    flatter on the point estimate alone.
+
+    Each direction has its OWN test and its own gate, because the confirmatory
+    hypothesis is directional (H0: Delta-beta <= 0 vs H1: Delta-beta > 0):
+      adjusted_p_increase  CONFIRMATORY (Family 2). Rejecting it licenses an
+                           "Upward slope shift ..." label.
+      adjusted_p_decrease  EXPLORATORY mirror (Family 2E). Rejecting it licenses
+                           a "Downward slope shift ..." label, which is a
+                           CONTRADICTION of H3, never support for it.
+    If neither rejects, the label is "No statistically clear slope change". Both
+    cannot reject at alpha < 0.5 (their plus-one p-values sum to > 1), so the
+    branches are mutually exclusive in practice; the increase branch is checked
+    first regardless. Within a licensed direction the signs of the two slopes
+    distinguish steepening / flattening / reversal.
 
     """
     # PROVENANCE: no Hansen analogue — own addition (see the header).
-    if not (np.isfinite(adjusted_p) and adjusted_p < alpha):
+    rej_up = bool(np.isfinite(adjusted_p_increase) and adjusted_p_increase < alpha)
+    rej_down = bool(np.isfinite(adjusted_p_decrease) and adjusted_p_decrease < alpha)
+    if not (rej_up or rej_down):
         return "No statistically clear slope change"
     diff = beta_above - beta_below
-    if diff > 0:  # upward slope shift
+    if rej_up and diff > 0:  # upward slope shift -- the CONFIRMATORY direction
         if beta_below > 0 and beta_above > 0:
             return "Upward slope shift: positive relationship becomes steeper"
         if beta_below < 0 and beta_above < 0:
@@ -2092,7 +2191,7 @@ def classify_slope_shape(beta_below: float, beta_above: float,
         if beta_below < 0 and beta_above > 0:
             return "Upward slope shift: relationship reverses from negative to positive"
         return "Upward slope shift"
-    if diff < 0:  # downward slope shift
+    if rej_down and diff < 0:  # downward slope shift -- EXPLORATORY, contradicts H3
         if beta_below > 0 and beta_above > 0:
             return "Downward slope shift: positive relationship becomes flatter"
         if beta_below < 0 and beta_above < 0:
@@ -2100,7 +2199,9 @@ def classify_slope_shape(beta_below: float, beta_above: float,
         if beta_below > 0 and beta_above < 0:
             return "Downward slope shift: relationship reverses from positive to negative"
         return "Downward slope shift"
-    return "No statistically clear slope change"  # diff == 0 exactly
+    # diff == 0 exactly, or a rejection whose sign disagrees with its own test
+    # (only reachable if a caller passes mismatched p-values).
+    return "No statistically clear slope change"
 
 
 def describe_slope_pattern(beta_below: float, beta_above: float) -> str:
@@ -2127,6 +2228,12 @@ def describe_slope_pattern(beta_below: float, beta_above: float) -> str:
 
 # H3 verdict category strings (Section 4) -- the ONLY values outcome_h3_verdict takes.
 H3_VERDICT_SUPPORTED = "H3 supported for this outcome"
+# Reached from the EXPLORATORY downward family (2E), never from the confirmatory
+# one. The confirmatory test is directional (H0: Delta-beta <= 0), so it can only
+# ever say "supported" or "not supported" -- it cannot license a claim about the
+# opposite direction. Recording a clearly downward shift is still worth doing, so
+# it is recorded here, and every place that prints it says which family it came
+# from and that it is not a confirmatory result.
 H3_VERDICT_CONTRADICTED = "Threshold exists, but H3 direction is contradicted"
 # Item 5: the joint existence test rejected, but NEITHER component test (level
 # jump 4a, slope change 4b) does -- so a structural break is supported while its
@@ -2220,17 +2327,28 @@ def compute_weak_id_flags(
 
 def assign_h3_verdict(
     estimation_ok: bool, existence_supported: bool, slope_supported: bool,
-    level_jump_supported: bool, beta_diff: float, weak_identification_hard: bool,
+    level_jump_supported: bool, slope_contradicted: bool, weak_identification_hard: bool,
 ) -> str:
     """
     The six mutually exclusive H3 verdict BRANCHES (Section 4), in precedence
     order: estimation failure > existence not supported > weak location > slope
-    supported (upward = supported / downward = contradicted) > level jump only >
-    neither. Direction alone is never a weak-identification downgrade.
+    increase supported (CONFIRMATORY) > slope decrease supported (EXPLORATORY,
+    = contradicted) > level jump only > neither. Direction alone is never a
+    weak-identification downgrade.
 
-    A supported level jump WITHOUT a supported slope change yields
+    slope_supported     the CONFIRMATORY Family-2 result: H0: Delta-beta <= 0 was
+                        rejected in favour of H1: Delta-beta > 0. Because the test
+                        is directional, this ALREADY implies the H3 direction --
+                        the verdict no longer re-reads the sign of Delta-beta to
+                        decide between "supported" and "contradicted", and a
+                        negative point estimate can never reach this branch.
+    slope_contradicted  the EXPLORATORY Family-2E result (H0: Delta-beta >= 0
+                        rejected). It can only ever produce H3_VERDICT_CONTRADICTED
+                        and is never counted as support for H3.
+
+    A supported level jump WITHOUT either slope result yields
     H3_VERDICT_LEVEL_ONLY -- descriptive, NOT support for H3 (H3 is a slope
-    statement). It has lower precedence than a supported slope change.
+    statement). It has lower precedence than either slope result.
 
     """
     # PROVENANCE: no Hansen analogue — own addition (see the header).
@@ -2241,7 +2359,9 @@ def assign_h3_verdict(
     if weak_identification_hard:
         return H3_VERDICT_WEAK
     if slope_supported:
-        return H3_VERDICT_SUPPORTED if beta_diff > 0 else H3_VERDICT_CONTRADICTED
+        return H3_VERDICT_SUPPORTED
+    if slope_contradicted:
+        return H3_VERDICT_CONTRADICTED
     if level_jump_supported:
         return H3_VERDICT_LEVEL_ONLY
     return H3_VERDICT_NO_SLOPE_CHANGE
@@ -2658,7 +2778,8 @@ def estimate_outcome_h3(
       EXISTENCE  -> existence_test() county-cluster bootstrap p (plus-one)
       LOCATION   -> estimate_threshold() tau_hat + county-block bootstrap CI
       LEVEL JUMP -> delta at tau, from the same bootstrap
-      SLOPE      -> two-sided Delta-beta test that re-searches tau per draw
+      SLOPE      -> ONE-SIDED Delta-beta test (H0: Delta-beta <= 0) that
+                    re-searches tau per draw, plus its exploratory downward mirror
     plus the conditional (as-if-tau-known) slope test as a technical value, the
     weak-identification diagnostics, and everything build_h3_summary() needs.
     Never writes, and prints nothing of its own -- the only line it can emit
@@ -2749,10 +2870,18 @@ def estimate_outcome_h3(
             "beta_difference": cond["beta_diff"],
             "beta_difference_ci_low": boot["beta_diff_ci_lo"],
             "beta_difference_ci_high": boot["beta_diff_ci_hi"],
-            "slope_change_p_raw_two_sided": boot["beta_diff_p_two_sided"],  # PRIMARY slope test
-            "slope_change_p_centered_two_sided": _centered_bootstrap_p(boot["diffs"], cond["beta_diff"]),  # Item 3 (secondary)
-            "slope_change_p_conditional_two_sided": cond["p_two_sided"],    # technical (tau known)
-            "slope_change_p_conditional_one_sided": cond["p_one_sided"],    # documented (pre-reg trail)
+            # --- SLOPE, Family 2: CONFIRMATORY, H0: Delta-beta <= 0 vs H1: > 0 ---
+            "slope_hypothesis": SLOPE_HYPOTHESIS,
+            "slope_change_p_raw_one_sided": boot["beta_diff_p_increase"],   # PRIMARY slope test
+            "slope_change_p_centered_one_sided": _centered_bootstrap_p(
+                boot["diffs"], cond["beta_diff"], side="greater"),          # Item 3 (co-primary)
+            # --- SLOPE, Family 2E: EXPLORATORY mirror, H0: Delta-beta >= 0 ------
+            #     Decides ONLY the "contradicted" reading; never support for H3.
+            "slope_decrease_p_raw_one_sided": boot["beta_diff_p_decrease"],
+            "slope_decrease_p_centered_one_sided": _centered_bootstrap_p(
+                boot["diffs"], cond["beta_diff"], side="less"),
+            "slope_change_p_conditional_one_sided": cond["p_one_sided"],    # technical (tau known), SAME null as Family 2
+            "slope_change_p_conditional_two_sided": cond["p_two_sided"],    # documented reference only
             "alpha_below": cond["alpha1"], "alpha_above": cond["alpha2"],
             "discontinuity": cond["discontinuity"],
             # --- level jump at the threshold (Test 2a, Task 1) ---
@@ -2828,6 +2957,7 @@ def estimate_outcome_h3(
         res.update({
             "estimation_ok": False,
             "estimation_error": f"{type(exc).__name__}: {exc}",
+            "slope_hypothesis": SLOPE_HYPOTHESIS,
             "bootstrap_draws_valid": 0,
             "weak_identification_flag": True,
             "weak_identification_reason": f"estimation failed ({type(exc).__name__})",
@@ -2835,8 +2965,9 @@ def estimate_outcome_h3(
         })
         for k in ("tau_hat", "tau_ci_low_cluster", "tau_ci_high_cluster", "existence_p_raw",
                   "beta_below", "beta_above", "beta_difference", "beta_difference_ci_low",
-                  "beta_difference_ci_high", "slope_change_p_raw_two_sided",
-                  "slope_change_p_centered_two_sided", "level_jump_p_centered_two_sided",
+                  "beta_difference_ci_high", "slope_change_p_raw_one_sided",
+                  "slope_change_p_centered_one_sided", "slope_decrease_p_raw_one_sided",
+                  "slope_decrease_p_centered_one_sided", "level_jump_p_centered_two_sided",
                   "level_jump", "level_jump_se_conditional", "level_jump_ci_low",
                   "level_jump_ci_high", "level_jump_p_raw_two_sided", "level_jump_boot_mean",
                   "beta_below_boot_mean", "beta_above_boot_mean",
@@ -2880,11 +3011,13 @@ def run_h3_analysis(
     df: pd.DataFrame, q_col: str, n_boot: int, seed: int, out_dir: str,
 ) -> dict[str, dict[str, Any]]:
     """
-    Estimate all three outcomes, apply the two Holm families, classify each
-    shape, and assign each H3 verdict. Family 1 = the three existence tests;
-    Family 2 = the two-sided slope-change tests of the outcomes that pass
-    Family 1 (Section 12). Writes one per-outcome regime panel parquet for the
-    figure. Returns {outcome: result-dict}.
+    Estimate all three outcomes, apply the Holm families, classify each shape,
+    and assign each H3 verdict. Family 1 = the three existence tests; Family 2 =
+    the CONFIRMATORY one-sided slope-change tests (H0: Delta-beta <= 0) of the
+    outcomes that pass Family 1; Family 2E = their EXPLORATORY downward mirror,
+    corrected separately and never counted as support; Family 3 = the two-sided
+    level-jump tests (Section 12). Writes one per-outcome regime panel parquet
+    for the figure. Returns {outcome: result-dict}.
     """
     results: dict[str, dict[str, Any]] = {}
     for outcome in H3_OUTCOMES:
@@ -2896,7 +3029,7 @@ def run_h3_analysis(
             print(f"      n={r['n_tracts']:,} counties={r['n_counties']:,} "
                   f"tau={fiar_ratio_to_pct(r['tau_hat']):.2f}%  "
                   f"existence p_raw={r['existence_p_raw']:.4f}  "
-                  f"Delta-beta p(2s)={r['slope_change_p_raw_two_sided']:.4f}")
+                  f"Delta-beta p(1s, up)={r['slope_change_p_raw_one_sided']:.4f}")
             panel = r.pop("_panel")
             for col in ("tau_hat", "tau_ci_low_cluster", "tau_ci_high_cluster",
                         "alpha_below", "alpha_above", "beta_below", "beta_above"):
@@ -2960,20 +3093,46 @@ def run_h3_analysis(
                                         and np.isfinite(r["existence_p_holm"])
                                         and r["existence_p_holm"] < H3_ALPHA)
 
-    # --- Family 2 (slope change): CO-PRIMARY -- Holm the plus-one p AND the
-    #     null-recentred (centered) p over the same family; "supported" requires
-    #     BOTH to reject at H3_ALPHA (agreement), and a disagreement is flagged
-    #     (Item 3, per Leandra's "report both, require agreement" decision). ---
+    # --- Family 2 (slope change, CONFIRMATORY): the null is the INEQUALITY
+    #     H0: Delta-beta <= 0, so only a STEEPENING can reject it. CO-PRIMARY --
+    #     Holm the plus-one p AND the null-recentred (centered) p over the same
+    #     family; "supported" requires BOTH to reject at H3_ALPHA (agreement),
+    #     and a disagreement is flagged (Item 3, per Leandra's "report both,
+    #     require agreement" decision).
+    #
+    #     Family 2E (EXPLORATORY) is the same machinery on the mirror null
+    #     H0: Delta-beta >= 0. It runs over the SAME membership and is Holm-
+    #     corrected SEPARATELY -- pooling the two would double-count the same
+    #     Delta-beta and quietly rebuild a two-sided test. It decides ONLY the
+    #     "contradicted" reading and can never make H3 supported. ---
     supp = [o for o, r in results.items() if r["threshold_supported"]]
-    slope_holm = holm_correction({o: results[o]["slope_change_p_raw_two_sided"] for o in supp}) if supp else {}
-    slope_holm_cent = holm_correction({o: results[o]["slope_change_p_centered_two_sided"] for o in supp}) if supp else {}
+
+    def _holm_pair(raw_key: str, cent_key: str) -> Tuple[dict[str, float], dict[str, float]]:
+        if not supp:
+            return {}, {}
+        return (holm_correction({o: results[o][raw_key] for o in supp}),
+                holm_correction({o: results[o][cent_key] for o in supp}))
+
+    slope_holm, slope_holm_cent = _holm_pair(
+        "slope_change_p_raw_one_sided", "slope_change_p_centered_one_sided")
+    down_holm, down_holm_cent = _holm_pair(
+        "slope_decrease_p_raw_one_sided", "slope_decrease_p_centered_one_sided")
     for o, r in results.items():
-        r["slope_change_p_holm_two_sided"] = slope_holm.get(o, float("nan"))
-        r["slope_change_p_centered_holm_two_sided"] = slope_holm_cent.get(o, float("nan"))
-        rej_plus = np.isfinite(r["slope_change_p_holm_two_sided"]) and r["slope_change_p_holm_two_sided"] < H3_ALPHA
-        rej_cent = np.isfinite(r["slope_change_p_centered_holm_two_sided"]) and r["slope_change_p_centered_holm_two_sided"] < H3_ALPHA
+        r["slope_hypothesis"] = SLOPE_HYPOTHESIS
+        r["slope_change_p_holm_one_sided"] = slope_holm.get(o, float("nan"))
+        r["slope_change_p_centered_holm_one_sided"] = slope_holm_cent.get(o, float("nan"))
+        rej_plus = np.isfinite(r["slope_change_p_holm_one_sided"]) and r["slope_change_p_holm_one_sided"] < H3_ALPHA
+        rej_cent = np.isfinite(r["slope_change_p_centered_holm_one_sided"]) and r["slope_change_p_centered_holm_one_sided"] < H3_ALPHA
         r["slope_change_methods_agree"] = bool(r["threshold_supported"] and (rej_plus == rej_cent))
         r["slope_change_supported"] = bool(r["threshold_supported"] and rej_plus and rej_cent)
+        # Family 2E -- exploratory, same agreement rule, never support for H3.
+        r["slope_decrease_p_holm_one_sided"] = down_holm.get(o, float("nan"))
+        r["slope_decrease_p_centered_holm_one_sided"] = down_holm_cent.get(o, float("nan"))
+        dn_plus = np.isfinite(r["slope_decrease_p_holm_one_sided"]) and r["slope_decrease_p_holm_one_sided"] < H3_ALPHA
+        dn_cent = np.isfinite(r["slope_decrease_p_centered_holm_one_sided"]) and r["slope_decrease_p_centered_holm_one_sided"] < H3_ALPHA
+        r["slope_decrease_methods_agree"] = bool(r["threshold_supported"] and (dn_plus == dn_cent))
+        r["slope_change_contradicted"] = bool(r["threshold_supported"] and dn_plus and dn_cent
+                                              and not r["slope_change_supported"])
 
     # --- Family 3 (level jump): Holm across the outcomes with a supported threshold ---
     _assign_level_jump_family(results)
@@ -2983,18 +3142,21 @@ def run_h3_analysis(
     # family spans the estimation-ok outcomes, the slope/level families span the
     # outcomes with a supported threshold.
     existence_family_size = len(exist_p)
-    component_family_size = len(supp)   # slope and level families share membership
+    component_family_size = len(supp)   # families 2, 2E and 3 share membership
     for o, r in results.items():
         r["existence_family_size"] = existence_family_size
-        r["slope_family_size"] = component_family_size
+        r["slope_family_size"] = component_family_size   # also the size of Family 2E
         r["level_jump_family_size"] = component_family_size
 
     # --- shape + descriptive pattern + verdict ---
     for o, r in results.items():
         if r["estimation_ok"]:
             # shape_label: gated on significance (the statistical EVIDENCE).
+            # Each direction is gated on its OWN adjusted p -- the upward label on
+            # the confirmatory family, the downward label on the exploratory one.
             r["shape_label"] = classify_slope_shape(
-                r["beta_below"], r["beta_above"], r["slope_change_p_holm_two_sided"])
+                r["beta_below"], r["beta_above"],
+                r["slope_change_p_holm_one_sided"], r["slope_decrease_p_holm_one_sided"])
             # pattern_label: the point-estimate PATTERN, no significance gate (Item 4).
             r["pattern_label"] = describe_slope_pattern(r["beta_below"], r["beta_above"])
         else:
@@ -3003,14 +3165,20 @@ def run_h3_analysis(
         r["outcome_h3_verdict"] = assign_h3_verdict(
             r["estimation_ok"], r["threshold_supported"], r["slope_change_supported"],
             r.get("level_jump_supported", False),
-            r.get("beta_difference", float("nan")), r.get("weak_identification_hard", False))
+            r.get("slope_change_contradicted", False), r.get("weak_identification_hard", False))
     return results
 
 
 def build_h3_summary(results: dict[str, dict[str, Any]], mode: str, n_boot: int, seed: int) -> pd.DataFrame:
     """One canonical thesis-ready row per outcome (Section 9). Full-precision raw
     values are kept; human-readable companions (percent / percentage-point /
-    per-0.1pp-FIAR) are appended so the reader never has to convert units."""
+    per-0.1pp-FIAR) are appended so the reader never has to convert units.
+
+    Slope columns are named for the SIDE of their test: the confirmatory family is
+    one-sided (slope_change_p_*_one_sided, H0 in slope_hypothesis), its exploratory
+    downward mirror is slope_decrease_p_*_one_sided, and only LEVEL JUMP keeps
+    *_two_sided. A two-sided Delta-beta p, if ever wanted, is recoverable as
+    min(1, 2*min(slope_change_p_raw_one_sided, slope_decrease_p_raw_one_sided))."""
     rows: List[dict[str, Any]] = []
     for outcome in H3_OUTCOMES:
         r = results[outcome]
@@ -3034,14 +3202,29 @@ def build_h3_summary(results: dict[str, dict[str, Any]], mode: str, n_boot: int,
             "beta_difference": r.get("beta_difference", float("nan")),
             "beta_difference_ci_low": r.get("beta_difference_ci_low", float("nan")),
             "beta_difference_ci_high": r.get("beta_difference_ci_high", float("nan")),
-            "slope_change_p_raw_two_sided": r.get("slope_change_p_raw_two_sided", float("nan")),
-            "slope_change_p_holm_two_sided": r.get("slope_change_p_holm_two_sided", float("nan")),
+            # --- SLOPE, Family 2 (CONFIRMATORY, one-sided): the null the column
+            #     names refer to is spelled out in slope_hypothesis, so no reader
+            #     has to infer the side.
+            "slope_hypothesis": r.get("slope_hypothesis", SLOPE_HYPOTHESIS),
+            "slope_change_p_raw_one_sided": r.get("slope_change_p_raw_one_sided", float("nan")),
+            "slope_change_p_holm_one_sided": r.get("slope_change_p_holm_one_sided", float("nan")),
             # Item 3 (co-primary): the plus-one and null-recentred p are reported
             # TOGETHER (raw + Holm); "supported" requires BOTH to reject.
-            "slope_change_p_centered_two_sided": r.get("slope_change_p_centered_two_sided", float("nan")),
-            "slope_change_p_centered_holm_two_sided": r.get("slope_change_p_centered_holm_two_sided", float("nan")),
+            "slope_change_p_centered_one_sided": r.get("slope_change_p_centered_one_sided", float("nan")),
+            "slope_change_p_centered_holm_one_sided": r.get("slope_change_p_centered_holm_one_sided", float("nan")),
             "slope_change_methods_agree": r.get("slope_change_methods_agree", False),
             "slope_change_supported": r.get("slope_change_supported", False),
+            # --- SLOPE, Family 2E (EXPLORATORY mirror, H0: delta_beta >= 0) ------
+            #     Reported so that a clearly DOWNWARD shift can be stated as
+            #     contradicting H3. Never support for H3, and corrected in its own
+            #     Holm family (same membership, hence the same slope_family_size).
+            "slope_hypothesis_mirror": SLOPE_HYPOTHESIS_MIRROR,
+            "slope_decrease_p_raw_one_sided": r.get("slope_decrease_p_raw_one_sided", float("nan")),
+            "slope_decrease_p_holm_one_sided": r.get("slope_decrease_p_holm_one_sided", float("nan")),
+            "slope_decrease_p_centered_one_sided": r.get("slope_decrease_p_centered_one_sided", float("nan")),
+            "slope_decrease_p_centered_holm_one_sided": r.get("slope_decrease_p_centered_holm_one_sided", float("nan")),
+            "slope_decrease_methods_agree": r.get("slope_decrease_methods_agree", False),
+            "slope_change_contradicted": r.get("slope_change_contradicted", False),
             # --- level jump at the threshold (Test 2a, Task 1) ---
             "level_jump": r.get("level_jump", float("nan")),
             "level_jump_ci_low": r.get("level_jump_ci_low", float("nan")),
@@ -3057,7 +3240,9 @@ def build_h3_summary(results: dict[str, dict[str, Any]], mode: str, n_boot: int,
             "pattern_label": r.get("pattern_label", "n/a"),          # descriptive, no significance gate
             "shape_label": r["shape_label"],                          # significance-gated
             "slope_evidence": ("statistically supported" if r.get("slope_change_supported")
-                               else "not statistically supported"),
+                               else ("contradicted (exploratory downward test)"
+                                     if r.get("slope_change_contradicted")
+                                     else "not statistically supported")),
             # --- Holm family sizes (Item 8) ---
             "existence_family_size": r.get("existence_family_size", 0),
             "slope_family_size": r.get("slope_family_size", 0),
@@ -3097,8 +3282,10 @@ def build_h3_summary(results: dict[str, dict[str, Any]], mode: str, n_boot: int,
             "level_jump_ci_low_pp": outcome_ratio_to_pp(r.get("level_jump_ci_low", float("nan"))),
             "level_jump_ci_high_pp": outcome_ratio_to_pp(r.get("level_jump_ci_high", float("nan"))),
             # --- provenance / conditional (documented) values ---
-            "slope_change_p_conditional_two_sided": r.get("slope_change_p_conditional_two_sided", float("nan")),
+            # The one-sided conditional p tests the SAME null as Family 2, as-if
+            # tau were known; the two-sided one is kept as a reference only.
             "slope_change_p_conditional_one_sided": r.get("slope_change_p_conditional_one_sided", float("nan")),
+            "slope_change_p_conditional_two_sided": r.get("slope_change_p_conditional_two_sided", float("nan")),
             "run_mode": mode,
             "valid_for_inference": (mode == "final"),
         }
@@ -3128,13 +3315,19 @@ def _overall_h3_conclusion(results: dict[str, dict[str, Any]]) -> str:
         return "H3 supported across all three outcomes (CER, CDI, DII)."
     if supported:
         extra = (f" One or more relationships flatten/reverse above the threshold "
-                 f"({', '.join(contradicted)})." if contradicted else "")
+                 f"({', '.join(contradicted)}, exploratory downward test)." if contradicted else "")
         return f"H3 supported only for {', '.join(supported)}.{extra}{level_note}"
     if contradicted:
+        # The confirmatory test is one-sided, so it can never produce this reading:
+        # it comes from the EXPLORATORY mirror and the sentence has to say so.
         if len(contradicted) == 1:
-            tail = "but its slope change contradicts H3 -- the relationship flattens or reverses above the threshold."
+            tail = ("but its slope change contradicts H3 -- the relationship flattens or reverses "
+                    "above the threshold (exploratory downward test; the confirmatory one-sided "
+                    "test can only fail to support H3, never contradict it).")
         else:
-            tail = "but the slope changes contradict H3 -- the relationships flatten or reverse above the threshold."
+            tail = ("but the slope changes contradict H3 -- the relationships flatten or reverse "
+                    "above the threshold (exploratory downward test; the confirmatory one-sided "
+                    "test can only fail to support H3, never contradict it).")
         return f"{_thr(contradicted)}, {tail}{level_note}"
     if level_only:
         return (f"{_thr(level_only)} and show a level shift at the threshold, but no supported "
@@ -3177,6 +3370,10 @@ def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
         print("                        policy-count decline only (a thesis limitation, not a bug).")
     print("   Note               : the existence test (Test 1) is a JOINT test of the intercept shift AND the")
     print("                        FIAR-slope shift at tau. Steps 4a (level jump) and 4b (slope change) decompose it.")
+    print(f"   Slope hypothesis   : {SLOPE_HYPOTHESIS}")
+    print( "                        DIRECTIONAL and CONFIRMATORY -- only a steepening can reject it. The opposite")
+    print(f"                        direction is read from the EXPLORATORY mirror ({SLOPE_HYPOTHESIS_MIRROR}),")
+    print( "                        which is Holm-corrected separately and never counts as support for H3.")
 
     exist_fam = next((results[o].get("existence_family_size", 0) for o in H3_OUTCOMES), 0)
     print(f"\n2. Test 1: Does a threshold exist?  (county-bootstrap existence test; p Holm-adjusted "
@@ -3244,8 +3441,10 @@ def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
     # Item 4: the ESTIMATED pattern (point estimates, always shown) is reported
     # separately from the statistical EVIDENCE. A visible below->above shape is
     # never hidden just because the adjusted test does not reject.
-    print(f"\n4b. Test 2b: How does the slope change?  (outcome pp per +0.1pp FIAR; two-sided Delta-beta; "
-          f"CO-PRIMARY plus-one & centered p, Holm across the {comp_fam} supported-threshold outcome(s))")
+    print(f"\n4b. Test 2b: Does the slope STEEPEN above the threshold?  (outcome pp per +0.1pp FIAR; "
+          f"CONFIRMATORY one-sided Delta-beta,")
+    print(f"    {SLOPE_HYPOTHESIS}; CO-PRIMARY plus-one & centered p, "
+          f"Holm across the {comp_fam} supported-threshold outcome(s))")
     print(f"   {'Outcome':<8} {'below':>8} {'above':>8} {'diff':>8} {'95% CI diff':>20} {'pH +1':>7} {'pH ctr':>7}  "
           f"Pattern (point est.)  |  Evidence")
     print("   " + "-" * 104)
@@ -3257,11 +3456,36 @@ def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
         b_lo = slope_per_tenth_pp(r["beta_below"]); b_hi = slope_per_tenth_pp(r["beta_above"])
         d = slope_per_tenth_pp(r["beta_difference"])
         ci = f"[{slope_per_tenth_pp(r['beta_difference_ci_low']):+.3f},{slope_per_tenth_pp(r['beta_difference_ci_high']):+.3f}]"
-        ph = f"{r['slope_change_p_holm_two_sided']:.4f}"
-        pc = f"{r.get('slope_change_p_centered_holm_two_sided', float('nan')):.4f}"
+        ph = f"{r['slope_change_p_holm_one_sided']:.4f}"
+        pc = f"{r.get('slope_change_p_centered_holm_one_sided', float('nan')):.4f}"
         evidence = _evidence(r, "slope_change_supported", "slope_change_methods_agree")
         print(f"   {o:<8} {b_lo:>+8.3f} {b_hi:>+8.3f} {d:>+8.3f} {ci:>20} {ph:>7} {pc:>7}  "
               f"{r.get('pattern_label', 'n/a')}  |  {evidence}")
+
+    # 4c: the EXPLORATORY mirror. Printed separately, under its own heading, so it
+    # can never be read as a second confirmatory result -- it exists only so that a
+    # clearly downward shift is stated rather than silently filed under "not
+    # supported", and it can never make H3 supported.
+    print(f"\n4c. EXPLORATORY (not confirmatory): does the slope FLATTEN or reverse?  "
+          f"({SLOPE_HYPOTHESIS_MIRROR};")
+    print(f"    same CO-PRIMARY rule, Holm across the same {comp_fam} outcome(s) but a SEPARATE family)")
+    print(f"   {'Outcome':<8} {'diff':>8} {'pH +1':>7} {'pH ctr':>7}  Reading")
+    print("   " + "-" * 62)
+    for o in H3_OUTCOMES:
+        r = results[o]
+        if not r["threshold_supported"]:
+            print(f"   {o:<8} {'--':>8} {'--':>7} {'--':>7}  (threshold not supported)")
+            continue
+        d = slope_per_tenth_pp(r["beta_difference"])
+        ph = f"{r.get('slope_decrease_p_holm_one_sided', float('nan')):.4f}"
+        pc = f"{r.get('slope_decrease_p_centered_holm_one_sided', float('nan')):.4f}"
+        if r.get("slope_change_contradicted"):
+            reading = "downward shift supported -> H3 CONTRADICTED (exploratory)"
+        elif not r.get("slope_decrease_methods_agree", True):
+            reading = "p-methods DISAGREE -> not read"
+        else:
+            reading = "no clear downward shift"
+        print(f"   {o:<8} {d:>+8.3f} {ph:>7} {pc:>7}  {reading}")
 
     print("\n5. H3 conclusion")
     for o in H3_OUTCOMES:

@@ -519,7 +519,108 @@ RETIRED = RETIRED + _retire(
             "-- and then frozen into the SQ2 baseline re-captured in the author's "
             "environment (python 3.12.13)"),
 )
-PENDING_UNTIL_AUTHOR_FINAL_RUN: tuple[LedgerEntry, ...] = ()
+# ---------------------------------------------------------------
+# PENDING — D3, the one-sided confirmatory slope test (2026-08-07)
+# ---------------------------------------------------------------
+# The confirmatory slope null became the INEQUALITY H0: delta_beta <= 0 (H1:
+# delta_beta > 0), replacing the two-sided H0: delta_beta = 0. See
+# docs/decisions_sq2.md entry D3.
+#
+# SAME PLACE, SAME REASON AS D2 BEFORE IT: the code change is done, the artefacts
+# are not, because only the author may produce them. Until she re-runs, both files
+# below still MATCH the frozen baseline and a LEDGER entry would fail
+# test_ledger_entries_are_live. The procedure is the one D2 used, unchanged:
+#   1. author runs  src/10_SQ2_threshold.py --mode final,  then
+#                   src/10b_SQ2_robustness.py
+#   2. MOVE this block into LEDGER  (LEDGER = _D3_ONE_SIDED_SLOPE)
+#   3. python -m pytest tests/test_sq2_regression.py   <- the actual check
+#   4. python tests/capture_sq2_baseline.py            <- only now
+#   5. retire with _retire(), dated, naming the freeze.
+#
+# THESE ARE COLUMN-LEVEL LICENCES, NOT WHOLE-FILE ONES, and that is the point.
+# D2 moved the model and the sample, so nothing narrower than ("*",) was honest.
+# D3 moves neither: the estimator, the grid, the sample, the seeds and the draw
+# generation are untouched, and a different TAIL of the same bootstrap
+# distribution is read. So tau_hat, both cluster CI bounds, both regime slopes,
+# beta_difference and its CI, every existence column and every level-jump column
+# must come back IDENTICAL, and naming only the slope columns is what asserts it.
+# Measured in smoke mode before this was written: tau_hat is bit-identical to the
+# baseline for all three outcomes.
+#
+# EXPECTED NOT TO MOVE, and therefore deliberately NOT declared:
+#   shape_label, slope_evidence, outcome_h3_verdict (summary) and shape_label,
+#   verdict (robustness). In the frozen baseline no outcome of the summary has a
+#   supported slope change and every shape_label reads "No statistically clear
+#   slope change"; the one-sided p-values are near the corresponding two-sided
+#   half and stay far above H3_ALPHA, so no verdict should flip. If one does, this
+#   entry is INCOMPLETE rather than wrong -- extend it with the column and the
+#   reason instead of widening it to ("*",).
+_D3_ONE_SIDED_SLOPE: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_summary.csv",
+        columns=(
+            # renamed by side: two-sided out, one-sided in (Family 2)
+            "slope_change_p_raw_two_sided", "slope_change_p_holm_two_sided",
+            "slope_change_p_centered_two_sided", "slope_change_p_centered_holm_two_sided",
+            "slope_change_p_raw_one_sided", "slope_change_p_holm_one_sided",
+            "slope_change_p_centered_one_sided", "slope_change_p_centered_holm_one_sided",
+            # new: the null in words, and the exploratory mirror (Family 2E)
+            "slope_hypothesis", "slope_hypothesis_mirror",
+            "slope_decrease_p_raw_one_sided", "slope_decrease_p_holm_one_sided",
+            "slope_decrease_p_centered_one_sided", "slope_decrease_p_centered_holm_one_sided",
+            "slope_decrease_methods_agree", "slope_change_contradicted",
+        ),
+        change="restructured",
+        task="D3 — one-sided confirmatory slope test (2026-08-07)",
+        reason=(
+            "the four two-sided slope p-value columns are GONE and their one-sided "
+            "replacements take their place, because the confirmatory null is now "
+            "H0: delta_beta <= 0 and a column named _two_sided would misstate which "
+            "test reached the verdict. Eight columns are ADDED: slope_hypothesis and "
+            "slope_hypothesis_mirror write the two nulls out in words so the side is "
+            "readable off the row, and the six slope_decrease_* / "
+            "slope_change_contradicted columns carry the EXPLORATORY mirror family "
+            "(H0: delta_beta >= 0), which exists so a clearly downward shift can still "
+            "be reported as contradicting H3 and which never counts as support. "
+            "Nothing else in the file may move: the two-sided p is recoverable as "
+            "min(1, 2*min(raw_one_sided, decrease_raw_one_sided)), so this is a change "
+            "of which tail is read, not of what was estimated."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_robustness.csv",
+        columns=(
+            "slope_change_p_raw_two_sided", "slope_change_p_holm_two_sided",
+            "slope_change_p_raw_one_sided", "slope_change_p_holm_one_sided",
+            "slope_hypothesis",
+            "slope_decrease_p_raw_one_sided", "slope_decrease_p_holm_one_sided",
+            "slope_change_contradicted",
+        ),
+        change="restructured",
+        task="D3 — one-sided confirmatory slope test (2026-08-07)",
+        reason=(
+            "the battery runs the SAME confirmatory test as the primary, so its two "
+            "slope p-value columns are renamed by side for the same reason, and it "
+            "gains the mirror family's two Holm-corrected columns plus "
+            "slope_change_contradicted and slope_hypothesis. The battery does not "
+            "carry the centered co-primary p, so it gains four columns where the "
+            "summary gains eight. The variant set, the row count, every tau_hat and "
+            "every existence column are untouched."),
+    ),
+)
+
+# NOT declared, and deliberately: threshold_h3_hbs.csv depends on CER's tau_hat,
+# which does not move, so it must come back byte-identical. So must
+# threshold_h2_year_change.csv and diagnostics/sq2_collinearity_by_regime.csv --
+# H2 is two-sided and untouched by D3, and the collinearity diagnostic reads no
+# slope p-value at all. So must sq2_robustness_manifest.json: 10b writes the same
+# outputs from the same inputs. If any of them moves, that is an undeclared change
+# and this suite is meant to fail on it.
+PENDING_UNTIL_AUTHOR_FINAL_RUN: tuple[LedgerEntry, ...] = _D3_ONE_SIDED_SLOPE
+
+# STEP 2 OF THE PROCEDURE ABOVE: after the two final runs, uncomment the next
+# line. It has to sit HERE and not at the LEDGER assignment further up, because
+# _D3_ONE_SIDED_SLOPE is not defined yet at that point.
+# LEDGER = LEDGER + _D3_ONE_SIDED_SLOPE
 
 
 

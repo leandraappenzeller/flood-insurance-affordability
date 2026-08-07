@@ -1938,7 +1938,7 @@ def plus_one_one_sided_p(draws: np.ndarray) -> float:
     k = #{draw <= 0} among the B finite draws — how often resampling fails to
     reproduce the predicted direction. The plus-one (Davison & Hinkley 1997)
     estimator is the project's Monte-Carlo p convention: 10_SQ2_threshold uses
-    it for every Hansen test (`_plus_one_two_sided_p`, deviating from Hansen's
+    it for every Hansen test (`_plus_one_bootstrap_p`, deviating from Hansen's
     own mean(boot >= obs) for exactly this reason) and 09b_SQ1_robustness for
     its null-centred paired p. It never returns exactly 0, because B draws
     cannot license a claim finer than 1/(B+1).

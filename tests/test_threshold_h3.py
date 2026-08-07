@@ -98,129 +98,181 @@ class TestLRCriticalValue:
 # Shape classification (Section 17.3, 17.4, 17.5, 17.6)
 # =============================================================
 class TestClassifySlopeShape:
+    # Signature since the one-sided switch:
+    #   (beta_below, beta_above, adjusted_p_increase, adjusted_p_decrease, alpha)
+    # The UPWARD labels are gated on the CONFIRMATORY p, the DOWNWARD labels on
+    # the EXPLORATORY mirror. Neither direction can be licensed by the other.
     def test_no_change_when_not_significant(self):
         # Point estimate looks steeper but the adjusted test does not reject:
         # must NOT be called steeper/flatter.
-        label = tr.classify_slope_shape(beta_below=0.3, beta_above=4.0, adjusted_p=0.40)
+        label = tr.classify_slope_shape(beta_below=0.3, beta_above=4.0,
+                                        adjusted_p_increase=0.40)
         assert label == "No statistically clear slope change"
 
     def test_no_change_when_p_nan(self):
         assert tr.classify_slope_shape(0.3, 4.0, float("nan")) == "No statistically clear slope change"
 
     def test_upward_both_positive_steeper(self):
-        label = tr.classify_slope_shape(0.3, 4.0, adjusted_p=0.001)
+        label = tr.classify_slope_shape(0.3, 4.0, adjusted_p_increase=0.001)
         assert label.startswith("Upward slope shift")
         assert "steeper" in label
 
     def test_upward_negative_flattens(self):
-        label = tr.classify_slope_shape(-4.0, -0.3, adjusted_p=0.001)
+        label = tr.classify_slope_shape(-4.0, -0.3, adjusted_p_increase=0.001)
         assert label.startswith("Upward slope shift")
         assert "flattens" in label
 
     def test_upward_reversal_negative_to_positive(self):
-        label = tr.classify_slope_shape(-2.0, 3.0, adjusted_p=0.001)
+        label = tr.classify_slope_shape(-2.0, 3.0, adjusted_p_increase=0.001)
         assert "reverses from negative to positive" in label
 
     def test_downward_both_positive_flatter(self):
-        label = tr.classify_slope_shape(4.0, 0.3, adjusted_p=0.001)
+        label = tr.classify_slope_shape(4.0, 0.3, float("nan"), adjusted_p_decrease=0.001)
         assert label.startswith("Downward slope shift")
         assert "flatter" in label
 
     def test_downward_both_negative_steeper_down(self):
-        label = tr.classify_slope_shape(-0.3, -4.0, adjusted_p=0.001)
+        label = tr.classify_slope_shape(-0.3, -4.0, float("nan"), adjusted_p_decrease=0.001)
         assert label.startswith("Downward slope shift")
         assert "steeper downward" in label
 
     def test_downward_reversal_positive_to_negative(self):
         # Distinguish a reversal from simple flattening (Section 17.6).
-        label = tr.classify_slope_shape(3.0, -2.0, adjusted_p=0.001)
+        label = tr.classify_slope_shape(3.0, -2.0, float("nan"), adjusted_p_decrease=0.001)
         assert "reverses from positive to negative" in label
 
     def test_flattening_is_about_magnitude_not_sign(self):
         # Negative diff with both slopes positive is FLATTENING, not "steeper".
-        label = tr.classify_slope_shape(4.0, 0.3, adjusted_p=0.001)
+        label = tr.classify_slope_shape(4.0, 0.3, float("nan"), adjusted_p_decrease=0.001)
         assert "flatter" in label and "steeper" not in label
+
+    # --- the directional gate itself ---------------------------------------
+    def test_confirmatory_p_never_licenses_a_downward_label(self):
+        # A rejecting CONFIRMATORY p on a downward point estimate is the one
+        # combination the one-sided design must never produce a label for: the
+        # upper-tail test cannot reject when the draws sit below zero, and if a
+        # caller passes that pair anyway the classifier must stay silent.
+        assert tr.classify_slope_shape(4.0, 0.3, adjusted_p_increase=0.001) == \
+            "No statistically clear slope change"
+
+    def test_exploratory_p_never_licenses_an_upward_label(self):
+        assert tr.classify_slope_shape(0.3, 4.0, float("nan"), adjusted_p_decrease=0.001) == \
+            "No statistically clear slope change"
+
+    def test_downward_needs_the_exploratory_p_not_the_confirmatory_one(self):
+        # Before the switch a two-sided rejection plus a negative diff was enough
+        # for a "Downward" label. It is not enough any more.
+        assert tr.classify_slope_shape(4.0, 0.3, adjusted_p_increase=0.001,
+                                       adjusted_p_decrease=0.40) == \
+            "No statistically clear slope change"
 
 
 # =============================================================
 # Verdict logic (Section 4)
 # =============================================================
 class TestAssignVerdict:
-    # New signature (Task 1): (estimation_ok, existence_supported, slope_supported,
-    #                          level_jump_supported, beta_diff, weak_identification_hard)
-    def test_supported_requires_existence_slope_and_positive_diff(self):
+    # Signature since the one-sided switch:
+    #   (estimation_ok, existence_supported, slope_supported, level_jump_supported,
+    #    slope_contradicted, weak_identification_hard)
+    # The 5th argument used to be beta_diff, whose SIGN decided supported vs
+    # contradicted. It no longer does: the confirmatory test is directional, so
+    # slope_supported already carries the direction, and the opposite reading
+    # arrives as its own boolean from the EXPLORATORY family.
+    def test_supported_requires_existence_and_the_confirmatory_slope_result(self):
         v = tr.assign_h3_verdict(estimation_ok=True, existence_supported=True,
                                  slope_supported=True, level_jump_supported=False,
-                                 beta_diff=0.5, weak_identification_hard=False)
+                                 slope_contradicted=False, weak_identification_hard=False)
         assert v == tr.H3_VERDICT_SUPPORTED
 
-    def test_contradicted_when_diff_negative(self):
-        v = tr.assign_h3_verdict(True, True, True, False, beta_diff=-0.5,
+    def test_contradicted_comes_from_the_exploratory_flag(self):
+        v = tr.assign_h3_verdict(True, True, False, False, slope_contradicted=True,
                                  weak_identification_hard=False)
         assert v == tr.H3_VERDICT_CONTRADICTED
 
+    def test_negative_point_estimate_alone_is_not_a_contradiction(self):
+        # THE behavioural change. Under the two-sided design a rejecting slope
+        # test with beta_diff < 0 produced CONTRADICTED. Now a downward shift has
+        # to be established by its own test; without it the verdict is the
+        # honest "decomposition inconclusive", not a claim about direction.
+        v = tr.assign_h3_verdict(True, True, slope_supported=False,
+                                 level_jump_supported=False, slope_contradicted=False,
+                                 weak_identification_hard=False)
+        assert v == tr.H3_VERDICT_NO_SLOPE_CHANGE
+
+    def test_confirmatory_support_outranks_the_exploratory_mirror(self):
+        # Both cannot fire at alpha < 0.5, but precedence is fixed regardless so
+        # that no ordering accident can turn support into a contradiction.
+        v = tr.assign_h3_verdict(True, True, slope_supported=True, level_jump_supported=False,
+                                 slope_contradicted=True, weak_identification_hard=False)
+        assert v == tr.H3_VERDICT_SUPPORTED
+
     def test_no_slope_change_when_neither_supported(self):
         v = tr.assign_h3_verdict(True, True, slope_supported=False, level_jump_supported=False,
-                                 beta_diff=0.9, weak_identification_hard=False)
+                                 slope_contradicted=False, weak_identification_hard=False)
         assert v == tr.H3_VERDICT_NO_SLOPE_CHANGE
 
     def test_no_threshold_when_existence_fails(self):
         v = tr.assign_h3_verdict(True, existence_supported=False, slope_supported=True,
-                                 level_jump_supported=True, beta_diff=0.9,
+                                 level_jump_supported=True, slope_contradicted=False,
                                  weak_identification_hard=False)
         assert v == tr.H3_VERDICT_NO_THRESHOLD
 
     def test_weak_overrides_slope_but_not_existence(self):
-        v = tr.assign_h3_verdict(True, True, True, True, beta_diff=0.9,
+        v = tr.assign_h3_verdict(True, True, True, True, slope_contradicted=False,
                                  weak_identification_hard=True)
         assert v == tr.H3_VERDICT_WEAK
 
     def test_insufficient_when_estimation_failed(self):
         v = tr.assign_h3_verdict(estimation_ok=False, existence_supported=True,
                                  slope_supported=True, level_jump_supported=True,
-                                 beta_diff=0.9, weak_identification_hard=True)
+                                 slope_contradicted=False, weak_identification_hard=True)
         assert v == tr.H3_VERDICT_INSUFFICIENT
 
     def test_direction_never_triggers_weak_downgrade(self):
-        # A contradicted direction (diff<0) is category 2, NOT weak-id (Section 11).
-        v = tr.assign_h3_verdict(True, True, True, False, beta_diff=-2.0,
+        # A contradicted direction is category 2, NOT weak-id (Section 11).
+        v = tr.assign_h3_verdict(True, True, False, False, slope_contradicted=True,
                                  weak_identification_hard=False)
         assert v == tr.H3_VERDICT_CONTRADICTED
 
     # --- T5: level-only branch, and all six precedence branches ---
     def test_level_only_when_slope_not_supported_but_jump_is(self):
         v = tr.assign_h3_verdict(True, True, slope_supported=False, level_jump_supported=True,
-                                 beta_diff=0.9, weak_identification_hard=False)
+                                 slope_contradicted=False, weak_identification_hard=False)
         assert v == tr.H3_VERDICT_LEVEL_ONLY
 
     def test_slope_supported_beats_level_jump(self):
         # When both slope and level are supported, the slope verdict wins (precedence).
         v = tr.assign_h3_verdict(True, True, slope_supported=True, level_jump_supported=True,
-                                 beta_diff=0.9, weak_identification_hard=False)
+                                 slope_contradicted=False, weak_identification_hard=False)
         assert v == tr.H3_VERDICT_SUPPORTED
+
+    def test_contradicted_beats_level_jump(self):
+        v = tr.assign_h3_verdict(True, True, slope_supported=False, level_jump_supported=True,
+                                 slope_contradicted=True, weak_identification_hard=False)
+        assert v == tr.H3_VERDICT_CONTRADICTED
 
     def test_level_only_requires_existence(self):
         # A level jump alone with existence NOT supported -> NO_THRESHOLD, never LEVEL_ONLY.
         v = tr.assign_h3_verdict(True, existence_supported=False, slope_supported=False,
-                                 level_jump_supported=True, beta_diff=0.9,
+                                 level_jump_supported=True, slope_contradicted=False,
                                  weak_identification_hard=False)
         assert v == tr.H3_VERDICT_NO_THRESHOLD
 
     def test_level_only_requires_not_weak_hard(self):
         # Hard weak-id outranks a supported level jump.
         v = tr.assign_h3_verdict(True, True, slope_supported=False, level_jump_supported=True,
-                                 beta_diff=0.9, weak_identification_hard=True)
+                                 slope_contradicted=False, weak_identification_hard=True)
         assert v == tr.H3_VERDICT_WEAK
 
     def test_all_six_precedence_branches(self):
         # 1 insufficient, 2 no-threshold, 3 weak, 4 slope(up/down), 5 level-only, 6 neither.
-        assert tr.assign_h3_verdict(False, True, True, True, 1.0, True) == tr.H3_VERDICT_INSUFFICIENT
-        assert tr.assign_h3_verdict(True, False, True, True, 1.0, True) == tr.H3_VERDICT_NO_THRESHOLD
-        assert tr.assign_h3_verdict(True, True, True, True, 1.0, True) == tr.H3_VERDICT_WEAK
-        assert tr.assign_h3_verdict(True, True, True, False, 1.0, False) == tr.H3_VERDICT_SUPPORTED
-        assert tr.assign_h3_verdict(True, True, True, False, -1.0, False) == tr.H3_VERDICT_CONTRADICTED
-        assert tr.assign_h3_verdict(True, True, False, True, 1.0, False) == tr.H3_VERDICT_LEVEL_ONLY
-        assert tr.assign_h3_verdict(True, True, False, False, 1.0, False) == tr.H3_VERDICT_NO_SLOPE_CHANGE
+        assert tr.assign_h3_verdict(False, True, True, True, False, True) == tr.H3_VERDICT_INSUFFICIENT
+        assert tr.assign_h3_verdict(True, False, True, True, False, True) == tr.H3_VERDICT_NO_THRESHOLD
+        assert tr.assign_h3_verdict(True, True, True, True, False, True) == tr.H3_VERDICT_WEAK
+        assert tr.assign_h3_verdict(True, True, True, False, False, False) == tr.H3_VERDICT_SUPPORTED
+        assert tr.assign_h3_verdict(True, True, False, False, True, False) == tr.H3_VERDICT_CONTRADICTED
+        assert tr.assign_h3_verdict(True, True, False, True, False, False) == tr.H3_VERDICT_LEVEL_ONLY
+        assert tr.assign_h3_verdict(True, True, False, False, False, False) == tr.H3_VERDICT_NO_SLOPE_CHANGE
 
 
 # =============================================================
@@ -229,22 +281,74 @@ class TestAssignVerdict:
 class TestPlusOneP:
     def test_never_exactly_zero(self):
         diffs = np.full(2000, 5.0)  # every draw strictly positive
-        p = tr._plus_one_two_sided_p(diffs, null_value=0.0)
+        p = tr._plus_one_bootstrap_p(diffs, null_value=0.0)
         assert p > 0.0
         assert p == pytest.approx(2.0 / (1 + 2000))
 
     def test_symmetric_distribution_near_one(self):
         rng = np.random.default_rng(0)
         diffs = rng.normal(0.0, 1.0, 4000)
-        p = tr._plus_one_two_sided_p(diffs, 0.0)
+        p = tr._plus_one_bootstrap_p(diffs, 0.0)
         assert p > 0.5  # centered on the null -> large p
 
     def test_capped_at_one(self):
         diffs = np.array([-1.0, 1.0, -1.0, 1.0])  # perfectly balanced
-        assert tr._plus_one_two_sided_p(diffs, 0.0) <= 1.0
+        assert tr._plus_one_bootstrap_p(diffs, 0.0) <= 1.0
 
     def test_empty_is_nan(self):
-        assert np.isnan(tr._plus_one_two_sided_p(np.array([]), 0.0))
+        assert np.isnan(tr._plus_one_bootstrap_p(np.array([]), 0.0))
+
+    def test_two_sided_default_is_unchanged(self):
+        # The level-jump family still calls this with no side argument, so the
+        # default must remain the old two-sided estimator exactly.
+        rng = np.random.default_rng(11)
+        diffs = rng.normal(0.4, 1.0, 1500)
+        n = len(diffs)
+        n_le, n_ge = int(np.sum(diffs <= 0)), int(np.sum(diffs >= 0))
+        expected = min(2.0 * min((1 + n_le) / (1 + n), (1 + n_ge) / (1 + n)), 1.0)
+        assert tr._plus_one_bootstrap_p(diffs, 0.0) == pytest.approx(expected)
+
+
+class TestPlusOneOneSided:
+    """H0: Delta-beta <= 0 vs H1: Delta-beta > 0 -- the confirmatory slope test."""
+
+    def test_greater_is_the_lower_tail_mass(self):
+        rng = np.random.default_rng(5)
+        diffs = rng.normal(1.0, 1.0, 3000)
+        n = len(diffs)
+        expected = (1 + int(np.sum(diffs <= 0.0))) / (1 + n)
+        assert tr._plus_one_bootstrap_p(diffs, 0.0, side="greater") == pytest.approx(expected)
+
+    def test_all_positive_draws_reject_upward(self):
+        diffs = np.full(999, 5.0)
+        assert tr._plus_one_bootstrap_p(diffs, 0.0, side="greater") == pytest.approx(1.0 / 1000)
+
+    def test_all_negative_draws_can_never_reject_upward(self):
+        diffs = np.full(999, -5.0)
+        assert tr._plus_one_bootstrap_p(diffs, 0.0, side="greater") == pytest.approx(1.0)
+
+    def test_mirror_is_the_opposite_tail(self):
+        diffs = np.full(999, -5.0)
+        assert tr._plus_one_bootstrap_p(diffs, 0.0, side="less") == pytest.approx(1.0 / 1000)
+
+    def test_two_sided_is_recoverable_from_the_two_one_sided_values(self):
+        # The claim the docstring and the CSV note both make: nothing is lost by
+        # storing the two one-sided p-values instead of a two-sided one.
+        rng = np.random.default_rng(7)
+        for diffs in (rng.normal(0.7, 1.0, 800), rng.normal(-0.7, 1.0, 800),
+                      rng.normal(0.0, 1.0, 800)):
+            up = tr._plus_one_bootstrap_p(diffs, 0.0, side="greater")
+            dn = tr._plus_one_bootstrap_p(diffs, 0.0, side="less")
+            two = tr._plus_one_bootstrap_p(diffs, 0.0)
+            assert two == pytest.approx(min(1.0, 2.0 * min(up, dn)))
+
+    def test_unknown_side_raises(self):
+        with pytest.raises(ValueError, match="side must be one of"):
+            tr._plus_one_bootstrap_p(np.array([1.0, 2.0]), 0.0, side="upper")
+
+    def test_empty_is_nan_on_every_side(self):
+        for side in tr.PLUS_ONE_SIDES:
+            assert np.isnan(tr._plus_one_bootstrap_p(np.array([]), 0.0, side=side))
 
 
 # =============================================================
@@ -321,34 +425,39 @@ class TestWeakIdFlags:
 # =============================================================
 class TestBootstrapThresholdAndSlope:
     def test_detects_positive_slope_change(self):
-        # Known upward change (beta1=0.3 -> beta2=4.0); two-sided test should
-        # reject and the diff CI should sit above zero.
+        # Known upward change (beta1=0.3 -> beta2=4.0): the CONFIRMATORY one-sided
+        # test should reject and the diff CI should sit above zero.
         y, q, X, w, cid = _synth_threshold(beta1=0.3, beta2=4.0, seed=11)
         res = tr.bootstrap_threshold_and_slope(
             y, q, X, w, cid,
             tr.TRIM_FRACTION, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS,
             n_boot=200, seed=3)
         assert res["n_valid"] > 150
-        assert res["beta_diff_p_two_sided"] < 0.05
+        assert res["beta_diff_p_increase"] < 0.05
+        assert res["beta_diff_p_decrease"] > 0.05   # the mirror must NOT fire
         assert res["beta_diff_ci_lo"] > 0  # whole CI above zero -> upward
 
     def test_detects_negative_slope_change(self):
-        # Reverse the change: beta1 large, beta2 small -> downward, diff CI below 0.
+        # Reverse the change: beta1 large, beta2 small -> downward. The
+        # CONFIRMATORY test must NOT reject (a flattening is not evidence for
+        # H3); only the EXPLORATORY mirror may.
         y, q, X, w, cid = _synth_threshold(beta1=4.0, beta2=0.3, seed=13)
         res = tr.bootstrap_threshold_and_slope(
             y, q, X, w, cid,
             tr.TRIM_FRACTION, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS,
             n_boot=200, seed=3)
-        assert res["beta_diff_p_two_sided"] < 0.05
+        assert res["beta_diff_p_increase"] > 0.05
+        assert res["beta_diff_p_decrease"] < 0.05
         assert res["beta_diff_ci_hi"] < 0  # whole CI below zero -> downward
 
-    def test_two_sided_p_never_zero(self):
+    def test_one_sided_p_never_zero(self):
         y, q, X, w, cid = _synth_threshold(seed=21)
         res = tr.bootstrap_threshold_and_slope(
             y, q, X, w, cid,
             tr.TRIM_FRACTION, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS,
             n_boot=200, seed=1)
-        assert res["beta_diff_p_two_sided"] > 0.0
+        assert res["beta_diff_p_increase"] > 0.0
+        assert res["beta_diff_p_decrease"] > 0.0
 
     def test_reproducible_same_seed(self):
         y, q, X, w, cid = _synth_threshold(seed=31)
@@ -358,7 +467,8 @@ class TestBootstrapThresholdAndSlope:
         r1 = tr.bootstrap_threshold_and_slope(y, q, X, w, cid, **common)
         r2 = tr.bootstrap_threshold_and_slope(y, q, X, w, cid, **common)
         assert r1["beta_diff_ci_lo"] == r2["beta_diff_ci_lo"]
-        assert r1["beta_diff_p_two_sided"] == r2["beta_diff_p_two_sided"]
+        assert r1["beta_diff_p_increase"] == r2["beta_diff_p_increase"]
+        assert r1["beta_diff_p_decrease"] == r2["beta_diff_p_decrease"]
 
     def test_cluster_rows_stay_together(self):
         # White-box: whatever counties a draw selects, every row of a selected
@@ -487,8 +597,9 @@ class TestPlusOnePSignRegimes:
     def test_all_positive_negative_symmetric_in_unit_interval(self):
         rng = np.random.default_rng(3)
         for diffs in (np.full(1000, 5.0), np.full(1000, -5.0), rng.normal(0, 1, 4000)):
-            p = tr._plus_one_two_sided_p(diffs, 0.0)
-            assert 0.0 < p <= 1.0
+            for side in tr.PLUS_ONE_SIDES:
+                p = tr._plus_one_bootstrap_p(diffs, 0.0, side=side)
+                assert 0.0 < p <= 1.0
 
 
 # =============================================================
@@ -500,7 +611,10 @@ REQUIRED_H3_SUMMARY_COLUMNS = [
     "existence_p_raw", "existence_p_holm", "threshold_supported",
     "beta_below", "beta_above", "beta_difference",
     "beta_difference_ci_low", "beta_difference_ci_high",
-    "slope_change_p_raw_two_sided", "slope_change_p_holm_two_sided", "slope_change_supported",
+    "slope_hypothesis",
+    "slope_change_p_raw_one_sided", "slope_change_p_holm_one_sided", "slope_change_supported",
+    "slope_decrease_p_raw_one_sided", "slope_decrease_p_holm_one_sided",
+    "slope_change_contradicted",
     "shape_label", "outcome_h3_verdict", "n_below", "n_above",
     "counties_below", "counties_above", "weak_identification_flag", "weak_identification_reason",
     "bootstrap_draws_requested", "bootstrap_draws_valid", "seed",
@@ -516,7 +630,9 @@ def _fake_result(outcome, verdict, **over):
         tau_ci_low_cluster=0.010, tau_ci_high_cluster=0.014, existence_p_raw=0.01,
         existence_p_holm=0.02, threshold_supported=True, beta_below=0.3, beta_above=4.0,
         beta_difference=3.7, beta_difference_ci_low=1.0, beta_difference_ci_high=6.0,
-        slope_change_p_raw_two_sided=0.001, slope_change_p_holm_two_sided=0.002,
+        slope_change_p_raw_one_sided=0.001, slope_change_p_holm_one_sided=0.002,
+        slope_decrease_p_raw_one_sided=0.999, slope_decrease_p_holm_one_sided=0.999,
+        slope_change_contradicted=False,
         slope_change_supported=True, shape_label="Upward slope shift: positive relationship becomes steeper",
         outcome_h3_verdict=verdict, n_below=400, n_above=600, counties_below=50, counties_above=60,
         weak_identification_flag=False, weak_identification_reason="", bootstrap_draws_valid=2000,
@@ -556,31 +672,47 @@ class TestSummarySchema:
 
 class TestNarrativeConsistency:
     def test_verdict_and_shape_never_contradict(self):
-        # For every combination of slopes and adjusted p, the (verdict, shape)
-        # pair the pipeline would produce must not contradict each other -- the
-        # Section-17.12 regression guard against "both tests reject" when a
-        # displayed p does not reject.
+        # For every combination of slopes and the TWO adjusted p-values, the
+        # (verdict, shape) pair the pipeline would produce must not contradict
+        # each other -- the Section-17.12 regression guard against "both tests
+        # reject" when a displayed p does not reject. Since the switch to the
+        # one-sided confirmatory test each direction has its own p, so the guard
+        # walks the product of the two.
         import itertools
         slopes = [-3.0, -0.5, 0.5, 3.0]     # exclude 0 (measure-zero corner)
+        ps = [0.001, 0.20, float("nan")]
         for bb, ba in itertools.product(slopes, repeat=2):
             if bb == ba:
                 continue
-            for p in [0.001, 0.20, float("nan")]:
-                shape = tr.classify_slope_shape(bb, ba, p)
-                slope_ok = np.isfinite(p) and p < tr.H3_ALPHA
-                verdict = tr.assign_h3_verdict(True, True, slope_ok, False, ba - bb, False)
+            for p_up, p_dn in itertools.product(ps, repeat=2):
+                if p_up < 0.5 and p_dn < 0.5 and np.isfinite(p_up) and np.isfinite(p_dn):
+                    continue   # unreachable: the two plus-one p-values sum to > 1
+                shape = tr.classify_slope_shape(bb, ba, p_up, p_dn)
+                up_ok = bool(np.isfinite(p_up) and p_up < tr.H3_ALPHA and (ba - bb) > 0)
+                dn_ok = bool(np.isfinite(p_dn) and p_dn < tr.H3_ALPHA and (ba - bb) < 0
+                             and not up_ok)
+                verdict = tr.assign_h3_verdict(True, True, up_ok, False, dn_ok, False)
                 if verdict == tr.H3_VERDICT_SUPPORTED:
-                    assert (ba - bb) > 0 and slope_ok and shape.startswith("Upward")
+                    assert (ba - bb) > 0 and shape.startswith("Upward")
                 elif verdict == tr.H3_VERDICT_CONTRADICTED:
-                    assert (ba - bb) < 0 and slope_ok and shape.startswith("Downward")
+                    assert (ba - bb) < 0 and shape.startswith("Downward")
                 elif verdict == tr.H3_VERDICT_NO_SLOPE_CHANGE:
-                    assert (not slope_ok) and shape == "No statistically clear slope change"
+                    assert shape == "No statistically clear slope change"
+
+    def test_a_flattening_is_never_reported_as_supported(self):
+        # The point of the directional null: no combination of a DOWNWARD point
+        # estimate and a rejecting exploratory p can produce H3 support.
+        for p_dn in (0.001, 0.02, 0.049):
+            shape = tr.classify_slope_shape(4.0, 0.3, float("nan"), p_dn)
+            v = tr.assign_h3_verdict(True, True, False, False, True, False)
+            assert v == tr.H3_VERDICT_CONTRADICTED
+            assert shape.startswith("Downward")
 
     def test_unsupported_threshold_never_shows_supported_verdict(self):
         # If existence is not supported the verdict is NO_THRESHOLD regardless of
         # how large the slope difference looks (Section 11: separate issues).
         v = tr.assign_h3_verdict(True, existence_supported=False, slope_supported=True,
-                                 level_jump_supported=True, beta_diff=10.0,
+                                 level_jump_supported=True, slope_contradicted=False,
                                  weak_identification_hard=False)
         assert v == tr.H3_VERDICT_NO_THRESHOLD
 
@@ -661,7 +793,8 @@ class TestSlopePattern:
 
     def test_pattern_shown_even_when_shape_says_no_change(self):
         # The descriptive pattern is NOT gated on significance; shape_label is.
-        shape = tr.classify_slope_shape(2.57, -0.35, adjusted_p=0.53)
+        shape = tr.classify_slope_shape(2.57, -0.35, adjusted_p_increase=0.53,
+                                        adjusted_p_decrease=0.47)
         pattern = tr.describe_slope_pattern(2.57, -0.35)
         assert shape == "No statistically clear slope change"
         assert pattern != shape and pattern.startswith("below-threshold slope")
@@ -676,7 +809,7 @@ class TestSlopePattern:
 class TestJointBreakVerdict:
     def test_neither_component_is_joint_inconclusive(self):
         v = tr.assign_h3_verdict(True, True, slope_supported=False, level_jump_supported=False,
-                                 beta_diff=0.9, weak_identification_hard=False)
+                                 slope_contradicted=False, weak_identification_hard=False)
         assert v == tr.H3_VERDICT_NO_SLOPE_CHANGE
         assert "Joint structural break supported" in v
         assert "decomposition inconclusive" in v
@@ -1117,11 +1250,44 @@ class TestCenteredBootstrapP:
         assert np.isnan(tr._centered_bootstrap_p(np.array([]), 1.0))
         assert np.isnan(tr._centered_bootstrap_p(np.array([1.0, 2.0]), float("nan")))
 
+    # --- one-sided forms (the confirmatory slope test and its mirror) -------
+    def test_one_sided_formulae(self):
+        rng = np.random.default_rng(2)
+        est = 1.5
+        draws = rng.normal(est, 1.0, 600)
+        centered = draws - est
+        n = len(draws)
+        assert tr._centered_bootstrap_p(draws, est, side="greater") == pytest.approx(
+            (1 + int(np.sum(centered >= est))) / (1 + n))
+        assert tr._centered_bootstrap_p(draws, est, side="less") == pytest.approx(
+            (1 + int(np.sum(centered <= est))) / (1 + n))
+
+    def test_wrong_sign_estimate_can_never_reject_upward(self):
+        # A DOWNWARD Delta-beta must not be able to reject H0: Delta-beta <= 0,
+        # however tight the bootstrap spread. p >= 0.5 by construction.
+        rng = np.random.default_rng(3)
+        for est in (-0.2, -2.0, -20.0):
+            draws = rng.normal(est, 0.05, 400)
+            assert tr._centered_bootstrap_p(draws, est, side="greater") >= 0.5
+
+    def test_wrong_sign_estimate_can_never_reject_downward(self):
+        rng = np.random.default_rng(4)
+        for est in (0.2, 2.0, 20.0):
+            draws = rng.normal(est, 0.05, 400)
+            assert tr._centered_bootstrap_p(draws, est, side="less") >= 0.5
+
+    def test_unknown_side_raises(self):
+        with pytest.raises(ValueError, match="side must be one of"):
+            tr._centered_bootstrap_p(np.array([1.0, 2.0]), 1.0, side="upper")
+
     def test_null_calibration_neither_method_over_rejects(self):
         # Small, deterministic null (no-threshold DGP with county-correlated errors).
-        # A well-calibrated two-sided test rejects ~0.05; the full study
-        # (docs/10_bootstrap_p_calibration.md) finds BOTH methods conservative.
-        # Here we only guard against gross OVER-rejection (a broken null test).
+        # A well-calibrated test rejects ~0.05; the full study
+        # (docs/10_bootstrap_p_calibration.md) finds BOTH methods conservative in
+        # their two-sided form. Since the confirmatory slope test became ONE-sided
+        # this guard runs on the one-sided p-values that now reach the verdict --
+        # it only guards against gross OVER-rejection (a broken null test), which
+        # is the property the switch could plausibly have broken.
         rng = np.random.default_rng(4242)
         N, N_CL, N_BOOT, SIMS = 400, 20, 40, 15
         rej_plusone = rej_centered = 0
@@ -1146,8 +1312,8 @@ class TestCenteredBootstrapP:
             if boot["n_valid"] == 0:
                 continue
             valid += 1
-            p_plus = boot["beta_diff_p_two_sided"]
-            p_cent = tr._centered_bootstrap_p(boot["diffs"], cond["beta_diff"])
+            p_plus = boot["beta_diff_p_increase"]
+            p_cent = tr._centered_bootstrap_p(boot["diffs"], cond["beta_diff"], side="greater")
             assert 0.0 < p_plus <= 1.0 and 0.0 < p_cent <= 1.0
             rej_plusone += int(p_plus < 0.05)
             rej_centered += int(p_cent < 0.05)
@@ -1160,9 +1326,10 @@ class TestCenteredBootstrapP:
 # =============================================================
 # Regression guard (Task 1 / T6)
 # -------------------------------------------------------------
-# Freezes the smoke-mode tau_hat, existence_p_raw and slope_change_p_raw_two_sided
-# for all three outcomes. These MUST NOT change unless a commit deliberately
-# changes an estimate or a sample, and every re-freeze has to say which.
+# Freezes the smoke-mode tau_hat, existence_p_raw and BOTH one-sided slope
+# p-values (confirmatory + exploratory mirror) for all three outcomes. These MUST
+# NOT change unless a commit deliberately changes an estimate or a sample, and
+# every re-freeze has to say which.
 # Reads the smoke summary artifact if present; skipped when it has not been built.
 #
 # RE-FROZEN 2026-07-29 (values below are from a --mode smoke run, n_boot=100, on
@@ -1229,29 +1396,92 @@ class TestCenteredBootstrapP:
 #
 # NOT asserted here, and deliberately: no claim is made about final mode
 # (n_boot=2,000). Every value below is a smoke value and none is citable.
+#
+# ---------------------------------------------------------------------------
+# RE-FROZEN 2026-08-07 — the confirmatory slope test became ONE-SIDED
+# (docs/decisions_sq2.md, entry D3), AND the guard's path was repaired
+# ---------------------------------------------------------------------------
+# TWO things happened in this re-freeze and they must not be confused.
+#
+#   A  THE GUARD HAD STOPPED READING THE SCRIPT'S OUTPUT. It looked for
+#      data/processed/smoke/threshold_h3_summary.csv, a FLAT path the script no
+#      longer writes -- smoke artefacts now land under the mirrored tree that
+#      resolve_out_dirs("smoke", ...) returns. The flat file was last written on
+#      2026-08-02 and every run since went somewhere else, so the guard was
+#      comparing against a frozen artefact of a panel that no longer existed and
+#      passing vacuously. It now asks resolve_out_dirs() for the path, so the two
+#      cannot drift apart again. THIS is why tau_hat and the existence p-values
+#      below differ from the previous freeze: those moved with the commits
+#      between 2026-08-02 and today (the bivariate/fully-switching primary of
+#      entry D2 among them), and the guard simply never saw it. NONE of that
+#      movement is attributable to the one-sided switch.
+#
+#   B  THE SLOPE COLUMN CHANGED NAME AND SIDE. slope_change_p_raw_two_sided ->
+#      slope_change_p_raw_one_sided (H0: delta_beta <= 0), with the exploratory
+#      mirror slope_decrease_p_raw_one_sided added beside it.
+#
+# EVIDENCE that B moved no estimate, only which tail is read:
+#
+#   * tau_hat is BIT-IDENTICAL, for all three outcomes, to the committed
+#     pre-change baseline at tests/baseline/sq2_current/artefacts/output/tables/
+#     sq2/threshold_h3_summary.csv (a final-mode run of the code as it stood
+#     BEFORE this change): CER 0.0100366311969309, CDI 0.0152448402215341,
+#     DII 0.0094244229490352. Same for n_tracts (26,309 / 23,690 / 23,690). The
+#     estimator, the grid, the sample and the seeds are untouched.
+#
+#   * the two one-sided p-values below reproduce the two-sided p the previous
+#     code would have written FROM THE SAME DRAWS, via the identity
+#     min(1, 2*min(up, down)) -- verified against the per-draw parquet:
+#         CER  up 0.8218 / down 0.1881  ->  two-sided 0.3762
+#         CDI  up 0.1089 / down 0.9010  ->  two-sided 0.2178
+#         DII  up 0.6139 / down 0.3960  ->  two-sided 0.7921
+#     So no information was lost in the switch; a different tail is being read.
+#
+# Measured on --mode smoke --allow-dirty, n_boot=100, seed 42, Python 3.14.6.
+# Provisional, like every smoke artefact.
 _FROZEN_SMOKE = {
-    "CER": dict(tau_hat=0.0098365362964067, existence_p_raw=0.0099009900990099,
-                slope_change_p_raw_two_sided=0.7128712871287128),
-    "CDI": dict(tau_hat=0.0152660702460307, existence_p_raw=0.9405940594059404,
-                slope_change_p_raw_two_sided=0.6534653465346535),
-    "DII": dict(tau_hat=0.0056802413069776, existence_p_raw=0.1683168316831683,
-                slope_change_p_raw_two_sided=0.5346534653465347),
+    "CER": dict(tau_hat=0.0100366311969309, existence_p_raw=0.0099009900990099,
+                slope_change_p_raw_one_sided=0.8217821782178217,
+                slope_decrease_p_raw_one_sided=0.1881188118811881),
+    "CDI": dict(tau_hat=0.0152448402215341, existence_p_raw=0.0099009900990099,
+                slope_change_p_raw_one_sided=0.1089108910891089,
+                slope_decrease_p_raw_one_sided=0.900990099009901),
+    "DII": dict(tau_hat=0.0094244229490352, existence_p_raw=0.2079207920792079,
+                slope_change_p_raw_one_sided=0.6138613861386139,
+                slope_decrease_p_raw_one_sided=0.396039603960396),
 }
 
-# CER's row is asserted UNCHANGED across entries 2 and 3, not merely re-frozen:
-# these are the same three numbers the previous freeze carried. A future change
-# that moves CER while claiming to touch only the CDI/DII sample fails here.
-_CER_UNCHANGED_BY_ENTRIES_2_AND_3 = dict(
-    tau_hat=0.0098365362964067, existence_p_raw=0.0099009900990099,
-    slope_change_p_raw_two_sided=0.7128712871287128)
+# tau_hat asserted EQUAL to the committed pre-change baseline, not merely
+# re-frozen: this is the claim that the one-sided switch moved no estimate. A
+# future change that touches the estimator while claiming to touch only the
+# hypothesis fails here.
+_TAU_HAT_UNCHANGED_BY_THE_ONE_SIDED_SWITCH = {
+    "CER": 0.0100366311969309,
+    "CDI": 0.0152448402215341,
+    "DII": 0.0094244229490352,
+}
+
+
+def _smoke_summary_path() -> str:
+    """The path the SCRIPT writes, asked of the script -- never re-spelled here.
+    The previous hardcoded flat path silently stopped matching the writer and the
+    guard passed against a stale artefact for five days (see the ledger above)."""
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(tr.resolve_out_dirs("smoke", repo)["results_dir"],
+                        tr.THRESHOLD_H3_SUMMARY_FILENAME)
 
 
 class TestSmokeRegression:
+    def test_guard_reads_the_path_the_script_writes(self):
+        # Regression test for the guard itself: resolve_out_dirs is the single
+        # definition of where a smoke run lands, so the frozen comparison cannot
+        # drift onto an abandoned path again.
+        assert _smoke_summary_path().endswith(
+            os.path.join("smoke", "output", "tables", "sq2", "threshold_h3_summary.csv"))
+
     def test_frozen_smoke_estimates_unchanged(self):
         import pandas as pd
-        smoke_csv = os.path.join(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-            "data", "processed", "smoke", "threshold_h3_summary.csv")
+        smoke_csv = _smoke_summary_path()
         if not os.path.exists(smoke_csv):
             pytest.skip("smoke summary not built (run: python src/10_SQ2_threshold.py --mode smoke)")
         df = pd.read_csv(smoke_csv).set_index("outcome")
@@ -1260,22 +1490,50 @@ class TestSmokeRegression:
                 assert df.loc[o, col] == pytest.approx(expected, rel=0, abs=1e-9), \
                     f"{o}.{col} changed from frozen smoke value {expected}"
 
-    def test_cer_unchanged_across_preregistration_entries_2_and_3(self):
-        # The ledger's central claim, asserted rather than annotated: CER is
-        # exempt from both legs of the both-year floor, and the quantile-engine
-        # substitution left its point estimates alone. These three values are
-        # the ones the PREVIOUS freeze carried, so this fails if a change that
-        # claims to touch only the CDI/DII sample moves CER.
+    def test_two_sided_p_is_recoverable_from_the_frozen_one_sided_pair(self):
+        # The switch's "nothing is lost" claim, asserted on the frozen numbers
+        # themselves rather than only in a docstring.
+        expected_two_sided = {"CER": 0.3762376237623762,
+                              "CDI": 0.2178217821782178,
+                              "DII": 0.7920792079207920}
+        for o, frozen in _FROZEN_SMOKE.items():
+            up = frozen["slope_change_p_raw_one_sided"]
+            dn = frozen["slope_decrease_p_raw_one_sided"]
+            assert min(1.0, 2.0 * min(up, dn)) == pytest.approx(expected_two_sided[o], abs=1e-9)
+
+    def test_tau_hat_unchanged_by_the_one_sided_switch(self):
+        # The D3 ledger's central claim, asserted rather than annotated: changing
+        # the SIDE of the slope hypothesis moves no estimate. These three values
+        # are read off the committed PRE-change baseline
+        # (tests/baseline/sq2_current/.../threshold_h3_summary.csv, a final-mode
+        # run of the old code), so this fails if a change that claims to touch
+        # only the hypothesis touches the estimator.
+        #
+        # It replaces test_cer_unchanged_across_preregistration_entries_2_and_3,
+        # whose three numbers described the pre-2026-08-02 panel and could only
+        # keep passing because the guard was reading an abandoned path.
         import pandas as pd
-        smoke_csv = os.path.join(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-            "data", "processed", "smoke", "threshold_h3_summary.csv")
+        smoke_csv = _smoke_summary_path()
         if not os.path.exists(smoke_csv):
             pytest.skip("smoke summary not built (run: python src/10_SQ2_threshold.py --mode smoke)")
         df = pd.read_csv(smoke_csv).set_index("outcome")
-        for col, expected in _CER_UNCHANGED_BY_ENTRIES_2_AND_3.items():
-            assert df.loc["CER", col] == pytest.approx(expected, rel=0, abs=1e-9), \
-                f"CER.{col} moved; entries 2 and 3 must not touch CER"
+        for o, expected in _TAU_HAT_UNCHANGED_BY_THE_ONE_SIDED_SWITCH.items():
+            assert df.loc[o, "tau_hat"] == pytest.approx(expected, rel=0, abs=1e-12), \
+                f"{o}.tau_hat moved; the one-sided switch must not touch the estimator"
+
+    def test_tau_hat_matches_the_committed_pre_change_baseline(self):
+        # Same claim, read from the baseline artefact itself rather than from a
+        # transcribed constant -- so the constants above cannot quietly drift
+        # away from the file they were taken from.
+        import pandas as pd
+        repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        base_csv = os.path.join(repo, "tests", "baseline", "sq2_current", "artefacts",
+                                "output", "tables", "sq2", "threshold_h3_summary.csv")
+        if not os.path.exists(base_csv):
+            pytest.skip("SQ2 baseline artefact not present")
+        base = pd.read_csv(base_csv).set_index("outcome")
+        for o, expected in _TAU_HAT_UNCHANGED_BY_THE_ONE_SIDED_SWITCH.items():
+            assert base.loc[o, "tau_hat"] == pytest.approx(expected, rel=0, abs=1e-12)
 
 
 # =============================================================

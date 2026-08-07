@@ -339,3 +339,80 @@ seen; Entry 6 says so itself under "WHAT WAS KNOWN WHEN".
 `tests/test_hansen_replication.py` is the acceptance condition for the estimator
 half of the change and passes unchanged (15/15): the same functions still
 reproduce Hansen's published Section 5 numbers, now with the spec argument gone.
+
+---
+
+## D3 — the confirmatory slope test becomes ONE-SIDED (2026-08-07)
+
+**Decision.** The confirmatory slope hypothesis of H3 is now directional:
+
+    H0: delta_beta <= 0   vs   H1: delta_beta > 0        (delta_beta = beta_above - beta_below)
+
+replacing the two-sided `H0: delta_beta = 0`. It is implemented as
+`10_SQ2_threshold.SLOPE_HYPOTHESIS` and carried into every artefact in a
+`slope_hypothesis` column, so the null is readable off the row rather than
+inferred from a column name.
+
+**Why.** H3 is itself directional — it claims the FIAR to outcome response
+*steepens* above the burden threshold. A two-sided null tested something the
+hypothesis does not say, and then recovered the direction by reading the sign of
+delta_beta *after* the rejection. The one-sided null tests the claim as stated and
+spends its whole alpha on the side that can support it.
+
+**What follows from it, and is implemented.**
+
+1. **Family 2 is one-sided.** Both co-primary p-values (plus-one percentile and
+   null-recentred) take `side="greater"`; both are Holm-corrected over the
+   supported-threshold outcomes; "supported" still requires BOTH to reject, and a
+   disagreement is still flagged. Columns: `slope_change_p_raw_one_sided`,
+   `slope_change_p_holm_one_sided`, `slope_change_p_centered_one_sided`,
+   `slope_change_p_centered_holm_one_sided`.
+
+2. **A flattening can no longer be "supported".** A directional test can only
+   fail to reject in the other direction. To keep that from silently deleting a
+   finding, a **Family 2E** was added: the same two statistics on the mirror null
+   `H0: delta_beta >= 0`, over the same membership, Holm-corrected **separately**
+   (`slope_decrease_p_*_one_sided`). It is **EXPLORATORY** and labelled as such in
+   the CSV, the console and the figure caption. It decides only
+   `H3_VERDICT_CONTRADICTED` and can never make H3 supported. Pooling it with
+   Family 2 would double-count the same delta_beta and quietly rebuild the
+   two-sided test this entry replaces.
+
+3. **`assign_h3_verdict` no longer reads the sign of delta_beta.** Its 5th
+   argument was `beta_diff`, whose sign chose between SUPPORTED and CONTRADICTED;
+   it is now `slope_contradicted`, the Family-2E boolean. Precedence is unchanged
+   except that the single "slope supported" branch became two, confirmatory first.
+   The seven verdict categories are unchanged.
+
+4. **`classify_slope_shape` gates each direction on its own adjusted p.** The
+   upward labels on Family 2, the downward labels on Family 2E. A rejection in one
+   direction can no longer license a label in the other.
+
+5. **The level-jump test (Family 3) stays TWO-SIDED**, and so does the H2
+   year-change test in `10b`. H3 makes no directional claim about the level jump,
+   only about the slope, and neither test was in scope here.
+
+**Nothing is lost.** The two-sided Delta-beta p is exactly
+`min(1, 2*min(p_increase, p_decrease))`, so it stays recoverable from the two
+one-sided columns without being reported as if it decided anything. The
+as-if-tau-known conditional p-values are retained on the row as before; the
+one-sided one now tests the same null as Family 2 and the two-sided one is a
+documented reference.
+
+**Calibration is inherited, not re-measured.** `docs/10_bootstrap_p_calibration.md`
+measured the TWO-SIDED forms. Its mechanism (the county-block bootstrap's spread
+makes both methods conservative) is a property of the resampling and carries over,
+but the one-sided rejection rate under the null has **not** been measured and the
+recorded table must not be cited for it. That document now says so, and carries the
+re-measurement as an open item.
+
+**Not covered by the preregistration.** `docs/preregistration_sq2.md` §5 puts the
+Holm families and the H3 verdict logic explicitly out of scope, so this entry adds
+a decision rather than amending a preregistered one.
+
+**Artefact impact.** `threshold_h3_summary.csv` and `threshold_h3_robustness.csv`
+change schema (slope columns renamed by side, six columns added). Every slope
+p-value moves, because a different tail is being read. The frozen smoke values in
+`tests/test_threshold_h3.py` were re-frozen in the same commit for this reason and
+for no other; tau_hat and the existence p-values are unchanged, which is the
+evidence that the estimator and the existence test were not touched.

@@ -9,7 +9,7 @@ the refactor brief):
 
 The primary analysis fixes ONE approved specification -- BIVARIATE (outcome on
 FIAR alone) and fully switching, which is Hansen's own model,
-policy-weighted, CBO FIAR, 15% trim, own threshold per outcome, a two-sided
+policy-weighted, CBO FIAR, 15% trim, own threshold per outcome, a one-sided
 Delta-beta test that re-searches tau in every county bootstrap draw, Holm across
 the three outcomes. This script re-runs that exact three-step pipeline under each
 alternative below and prints whether any outcome's verdict flips.
@@ -34,8 +34,12 @@ ALTERNATIVES STRESS-TESTED
                       only) instead of the total-coverage / combined-deductible
                       headline outcomes.
 
-Also reported per outcome: the one-sided (documented, pre-registration-trail)
-slope p-value alongside the two-sided primary.
+The slope test here is the SAME confirmatory one as the primary
+(10_SQ2_threshold.SLOPE_HYPOTHESIS: H0: delta_beta <= 0 vs H1: delta_beta > 0), so
+a variant can only ever fail to support H3, never "support" a flattening. Its
+exploratory downward mirror runs alongside it in a separate Holm family and, as in
+the primary, decides only the "contradicted" verdict. Also reported per outcome:
+the as-if-tau-known conditional one-sided p, as a documented technical value.
 
 Reuses the Hansen machinery + the H3 classifier/verdict from 10_SQ2_threshold.py
 through core_io.load_sibling (its module name starts with a digit, so a plain
@@ -45,8 +49,9 @@ headline -- it defaults to a smaller bootstrap draw count than 10_SQ2 --mode fin
 OUTPUT
 ------
   output/tables/sq2/threshold_h3_robustness.csv   one row per (variant, outcome):
-      verdict, existence/slope p-values (raw + Holm), tau_hat and its county-block
-      CI, Delta-beta and its two-sided CI, verdict_changed_vs_primary, the
+      verdict, existence/slope p-values (raw + Holm, confirmatory AND exploratory
+      mirror), tau_hat and its county-block CI, Delta-beta and its two-sided
+      percentile CI, verdict_changed_vs_primary, the
       weak-identification flags behind a downgraded verdict, where an imposed-tau
       outcome inherited its threshold support from, and -- for no_controls only --
       the tau_hat location comparison against the primary.
@@ -322,7 +327,10 @@ def _variant_estimate(
             "beta_difference": cond["beta_diff"],
             "beta_difference_ci_low": boot["beta_diff_ci_lo"],
             "beta_difference_ci_high": boot["beta_diff_ci_hi"],
-            "slope_change_p_raw_two_sided": boot["beta_diff_p_two_sided"],
+            # CONFIRMATORY (H0: delta_beta <= 0) and its EXPLORATORY mirror --
+            # the same two statistics, from the same draws, as the primary.
+            "slope_change_p_raw_one_sided": boot["beta_diff_p_increase"],
+            "slope_decrease_p_raw_one_sided": boot["beta_diff_p_decrease"],
             "slope_change_p_one_sided_conditional": cond["p_one_sided"],
             "imposed_tau": fixed_tau is not None,
             "bootstrap_draws_valid": boot["n_valid"],
@@ -335,7 +343,8 @@ def _variant_estimate(
                     "beta_below": float("nan"), "beta_above": float("nan"),
                     "beta_difference": float("nan"), "beta_difference_ci_low": float("nan"),
                     "beta_difference_ci_high": float("nan"),
-                    "slope_change_p_raw_two_sided": float("nan"),
+                    "slope_change_p_raw_one_sided": float("nan"),
+                    "slope_decrease_p_raw_one_sided": float("nan"),
                     "slope_change_p_one_sided_conditional": float("nan"),
                     # imposed_tau records what was ASKED for, not whether it
                     # worked: a failed imposed-tau outcome that claimed
@@ -405,17 +414,32 @@ def _finalize_variant(tr, variant: str, per_outcome: dict[str, dict[str, Any]]) 
         r["inherited_existence_p_holm"] = inherited_p
 
     # --- Family 2: slope, over outcomes with a supported threshold -----------
-    slope_p = {o: r["slope_change_p_raw_two_sided"] for o, r in per_outcome.items()
-               if _threshold_is_supported(r)}
-    slope_holm = tr.holm_correction(slope_p) if slope_p else {}
+    #     CONFIRMATORY and one-sided (tr.SLOPE_HYPOTHESIS). Family 2E is its
+    #     EXPLORATORY downward mirror: same membership, SEPARATE Holm correction,
+    #     and it can only produce the "contradicted" verdict.
+    supported = {o for o, r in per_outcome.items() if _threshold_is_supported(r)}
+
+    def _holm(key: str) -> dict[str, float]:
+        p = {o: per_outcome[o][key] for o in supported}
+        return tr.holm_correction(p) if p else {}
+
+    slope_holm = _holm("slope_change_p_raw_one_sided")
+    down_holm = _holm("slope_decrease_p_raw_one_sided")
     rows: List[dict[str, Any]] = []
     for o, r in per_outcome.items():
-        r["slope_change_p_holm_two_sided"] = slope_holm.get(o, float("nan"))
+        r["slope_hypothesis"] = tr.SLOPE_HYPOTHESIS
+        r["slope_change_p_holm_one_sided"] = slope_holm.get(o, float("nan"))
         r["slope_change_supported"] = bool(_threshold_is_supported(r)
-                                           and np.isfinite(r["slope_change_p_holm_two_sided"])
-                                           and r["slope_change_p_holm_two_sided"] < tr.H3_ALPHA)
+                                           and np.isfinite(r["slope_change_p_holm_one_sided"])
+                                           and r["slope_change_p_holm_one_sided"] < tr.H3_ALPHA)
+        r["slope_decrease_p_holm_one_sided"] = down_holm.get(o, float("nan"))
+        r["slope_change_contradicted"] = bool(_threshold_is_supported(r)
+                                              and np.isfinite(r["slope_decrease_p_holm_one_sided"])
+                                              and r["slope_decrease_p_holm_one_sided"] < tr.H3_ALPHA
+                                              and not r["slope_change_supported"])
         r["shape_label"] = (tr.classify_slope_shape(r["beta_below"], r["beta_above"],
-                                                    r["slope_change_p_holm_two_sided"])
+                                                    r["slope_change_p_holm_one_sided"],
+                                                    r["slope_decrease_p_holm_one_sided"])
                             if r["estimation_ok"] else "estimation failed")
         # assign_h3_verdict is 10_SQ2_threshold's, unchanged, with the SAME six
         # branches the primary uses:
@@ -425,6 +449,10 @@ def _finalize_variant(tr, variant: str, per_outcome: dict[str, dict[str, Any]]) 
         #   arg 4 level_jump_supported=False -- the battery does not run the
         #         level-jump family (Family 3), so no outcome here can reach the
         #         level-shift-only branch;
+        #   arg 5 slope_contradicted -- the EXPLORATORY Family-2E result. Since
+        #         the confirmatory test is one-sided, the verdict no longer reads
+        #         the SIGN of beta_difference to tell "supported" from
+        #         "contradicted"; each direction carries its own test;
         #   arg 6 weak_identification_hard -- computed per variant since Task 4;
         #         it used to be hardcoded False, which let a variant report H3
         #         supported on a badly identified threshold.
@@ -433,7 +461,7 @@ def _finalize_variant(tr, variant: str, per_outcome: dict[str, dict[str, Any]]) 
             _threshold_is_supported(r),
             r["slope_change_supported"],
             False,
-            r["beta_difference"],
+            r["slope_change_contradicted"],
             bool(r.get("weak_identification_hard", False)))
         rows.append({"variant": variant, **r})
     return rows
@@ -568,10 +596,15 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
         "beta_difference": r["beta_difference"],
         "beta_difference_ci_low": r["beta_difference_ci_low"],
         "beta_difference_ci_high": r["beta_difference_ci_high"],
-        "slope_change_p_raw_two_sided": r["slope_change_p_raw_two_sided"],
-        "slope_change_p_holm_two_sided": r.get("slope_change_p_holm_two_sided", float("nan")),
+        "slope_hypothesis": r.get("slope_hypothesis", tr.SLOPE_HYPOTHESIS),
+        "slope_change_p_raw_one_sided": r["slope_change_p_raw_one_sided"],
+        "slope_change_p_holm_one_sided": r.get("slope_change_p_holm_one_sided", float("nan")),
         "slope_change_p_one_sided_conditional": r["slope_change_p_one_sided_conditional"],
         "slope_change_supported": r.get("slope_change_supported", False),
+        # EXPLORATORY mirror (H0: delta_beta >= 0): decides only "contradicted".
+        "slope_decrease_p_raw_one_sided": r["slope_decrease_p_raw_one_sided"],
+        "slope_decrease_p_holm_one_sided": r.get("slope_decrease_p_holm_one_sided", float("nan")),
+        "slope_change_contradicted": r.get("slope_change_contradicted", False),
         "shape_label": r["shape_label"], "verdict": r["verdict"],
         "primary_verdict": r["primary_verdict"],
         "verdict_changed_vs_primary": r["verdict_changed_vs_primary"],
@@ -801,7 +834,7 @@ def _print_robustness(frame: pd.DataFrame) -> None:
         changed = "CHANGED" if r["verdict_changed_vs_primary"] else ""
         tau = f"{r['tau_hat_pct']:.2f}" if np.isfinite(r["tau_hat_pct"]) else " n/a"
         eph = f"{r['existence_p_holm']:.4f}" if np.isfinite(r["existence_p_holm"]) else "  n/a"
-        sph = f"{r['slope_change_p_holm_two_sided']:.4f}" if np.isfinite(r["slope_change_p_holm_two_sided"]) else "  n/a"
+        sph = f"{r['slope_change_p_holm_one_sided']:.4f}" if np.isfinite(r["slope_change_p_holm_one_sided"]) else "  n/a"
         weak = "HARD" if r["weak_identification_hard"] else ("soft" if r["weak_identification_flag"] else "")
         inherit = "  (threshold support inherited from CER)" if r["threshold_support_inherited_from"] else ""
         print(f"  {r['variant']:<18} {r['outcome']:<6} {tau:>6} {eph:>12} {sph:>12} {weak:>6} {changed:>9}  "
@@ -957,10 +990,15 @@ def h2_year_change(
     tracts by construction.
 
     Test. County-block bootstrap of the weighted mean; the TWO-SIDED plus-one p
-    (tr._plus_one_two_sided_p, the estimator used everywhere else in this project)
-    is the headline; the one-sided adverse p is reported and is never decisive.
-    Holm across the three CONFIRMATORY two-sided p-values only -- CTU is outside
-    the family and carries no Holm value and no verdict.
+    (tr._plus_one_bootstrap_p at its default side, the estimator used everywhere
+    else in this project) is the headline; the one-sided adverse p is reported and
+    is never decisive. Holm across the three CONFIRMATORY two-sided p-values only
+    -- CTU is outside the family and carries no Holm value and no verdict.
+
+    H2 is NOT affected by the H3 slope hypothesis becoming one-sided
+    (docs/decisions_sq2.md, entry D3): that entry changed the confirmatory test of
+    delta_beta and nothing else. H2 asks whether the mean year-on-year change is
+    zero, in either direction, and stays two-sided.
 
     Returns one row per outcome. Writes nothing.
     """
@@ -983,7 +1021,7 @@ def h2_year_change(
         finite = boot[np.isfinite(boot)]
         ci_lo = float(np.percentile(finite, 2.5)) if len(finite) else float("nan")
         ci_hi = float(np.percentile(finite, 97.5)) if len(finite) else float("nan")
-        p_two = tr._plus_one_two_sided_p(boot, 0.0)
+        p_two = tr._plus_one_bootstrap_p(boot, 0.0)   # default side: two_sided
         # One-sided, adverse (H1: mean change > 0), same plus-one estimator.
         p_one = (float((1 + int(np.sum(finite <= 0.0))) / (1 + len(finite)))
                  if len(finite) else float("nan"))

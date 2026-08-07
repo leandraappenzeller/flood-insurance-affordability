@@ -4878,8 +4878,18 @@ def main() -> None:
                 return f"{label}: not tested"
             return f"{label}: Holm p = {p:.3f} ({'supported' if p < 0.05 else 'not supported'})"
 
-        _slope_txt = _sq2t_p_phrase(float(_r2.get("slope_change_p_holm_two_sided", float("nan"))),
-                                    "slope change β₂−β₁ (two-sided)")
+        # The confirmatory slope test is ONE-SIDED (H0: Δβ ≤ 0 vs H1: Δβ > 0), so
+        # the caption names that null rather than a generic "slope change". When
+        # the exploratory downward mirror is what fired, say so instead of
+        # printing a non-rejecting confirmatory p next to a "contradicted" verdict.
+        if bool(_r2.get("slope_change_contradicted", False)):
+            _slope_txt = _sq2t_p_phrase(
+                float(_r2.get("slope_decrease_p_holm_one_sided", float("nan"))),
+                "slope flattens: Δβ < 0 (one-sided, EXPLORATORY)")
+        else:
+            _slope_txt = _sq2t_p_phrase(
+                float(_r2.get("slope_change_p_holm_one_sided", float("nan"))),
+                "slope steepens: H₀ Δβ ≤ 0 (one-sided)")
         _jump_txt = _sq2t_p_phrase(float(_r2.get("level_jump_p_holm_two_sided", float("nan"))),
                                    "level jump at τ̂ (two-sided)")
         _ax2.text(0.985, 0.035,
