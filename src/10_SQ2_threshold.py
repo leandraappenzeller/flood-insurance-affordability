@@ -64,13 +64,35 @@ Weighting is policy-weighted WLS, clustering is county.
 
 For each outcome, in order (run_h3_analysis -> estimate_outcome_h3). These four
 are named, not numbered: the LETTERS A-E below label main()'s pipeline stages.
-  EXISTENCE  -- does a threshold exist at all? H0 is no threshold, i.e.
-          alpha1=alpha2 AND beta1=beta2, so this is ONE JOINT test of the
-          intercept shift and the FIAR-slope shift, not two. Cluster-robust
-          sup-LM over the same trimmed grid, with a county-block wild bootstrap
-          (per-county Rademacher) because tau is unidentified under H0 (the
-          Davies problem); plus-one p, Holm over the outcomes that estimated
-          (Family 1 -- all three of CER/CDI/DII whenever all three estimate).
+  EXISTENCE  -- does a threshold exist at all? Three steps:
+          1. Hansen (1996) existence test, heteroskedasticity- AND cluster-robust
+             (the sup-LM score statistic of his thr_het.R), maximised over the
+             same trimmed grid.
+          2. Its p-value from a county-block wild bootstrap. There is no table to
+             read it from: tau does not appear in the model under H0, so the
+             statistic has no standard null distribution and the bootstrap has to
+             supply one. Plus-one convention, (1 + #{draw >= observed}) / (1 + B).
+          3. Holm across CER/CDI/DII (Family 1) -- over ALL outcomes that
+             estimated, and significance is read AFTER the correction, never
+             before it.
+          H0 is no threshold, i.e. alpha1=alpha2 AND beta1=beta2, so this is ONE
+          JOINT test of the intercept shift and the FIAR-slope shift, not two.
+
+          THREE existence p-values are computed and only the first decides
+          anything. The other two are held alongside it as reference points, and
+          the columns are named so that they cannot be mistaken for the verdict:
+            p_robust_cluster  sup-LM, cluster-robust | Rademacher PER COUNTY
+                              -> PRIMARY, the only one that reaches a verdict
+            p_robust_iid      sup-LM, cluster-robust | Gaussian PER TRACT
+                              -> the SAME statistic, resampled as if tracts were
+                                 independent. The statistic is held fixed on
+                                 purpose, so the gap to the primary measures one
+                                 thing: what ignoring county dependence in the
+                                 RESAMPLING costs.
+            p_homosk          sup-F, homoskedastic   | iid N(0,1) pseudo-data
+                              -> Hansen's published thr_test.R version, which
+                                 assumes away both heteroskedasticity and
+                                 clustering. Reference only.
   LOCATION   -- tau_hat = argmin SSE(gamma) on the policy-weighted trimmed grid,
           with a 95% PERCENTILE interval from the county-block bootstrap that
           re-searches tau in every draw -- the SAME draws LEVEL JUMP and SLOPE
@@ -937,7 +959,8 @@ def existence_test(
 ) -> dict[str, Any]:
     """
     Threshold-EXISTENCE test (Hansen 1996). H0: no threshold (alpha1=alpha2 and
-    beta1=beta2). gamma is unidentified under H0 (the Davies problem), so the
+    beta1=beta2). Under H0 gamma has dropped out of the model, so it is not
+    identified and the statistic has no standard null distribution -- the
     critical values come from a bootstrap, not a chi2/F table.
 
     Two genuinely different statistics, one per Hansen file:
@@ -2626,9 +2649,8 @@ def prepare_outcome_sample(
 # from "the break is misplaced". Reporting it would invite exactly that
 # misreading.
 #
-# Specification here is carried by the sup-LM existence test (Hansen's
-# Davies-problem statistic), which asks whether a threshold exists at all
-# against the no-threshold null. There is no second restriction to test: the
+# Specification here is carried by the sup-LM existence test, which asks whether
+# a threshold exists at all against the no-threshold null. There is no second restriction to test: the
 # model is bivariate and fully switching, so it imposes none.
 #
 # What IS computed below is the part of the canon that transfers unchanged:
