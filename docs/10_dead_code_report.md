@@ -1,5 +1,53 @@
 # Dead-code report — `src/10_SQ2_threshold.py`
 
+**EXECUTED, 2026-08-07.** The deletion decision this report left open since
+2026-07-29 was taken by the author. Reachability was recomputed from `main()` on
+the current file (same method as below, AST call/reference graph seeded from
+`main()` plus module-level statements): **141 objects, 125 reachable, 16
+unreached** — and all 16 were deleted. The file is now **125 of 125 reachable,
+0 unreached**.
+
+Before deleting, every one of the 16 was checked against the sibling modules that
+load this one via `core_io.load_sibling` (`10b_SQ2_robustness`,
+`11_SQ3_coastal_inland`, `11_SQ3_statecomparison`, `11b_SQ3_robustness`,
+`13_figures`). Their full `tr.*` / `sq2.*` attribute set is 59 names; none of the
+16 appears in it, so nothing downstream lost a symbol.
+
+| Deleted | Kind | Why it was safe |
+|---|---|---|
+| `external_threshold_comparison` | function | no caller, **no test**; only ever named in `docs/provenance_inventory.md` |
+| `income_tercile_interaction` | function | no caller; test-covered only — see the test note below |
+| `EXTERNAL_PCTLS`, `SQ1_PRIMARY_TABLE_DIR`, `FIAR_NATIONAL_PCT_FILENAME` | consts | read **only** by `external_threshold_comparison`, so they died with it |
+| `MULTIPLE_TESTING` | const | never read; its own comment asked why it existed |
+| `N_BOOT_EXISTENCE` | const | never read — bootstrap draws come from `SMOKE_N_BOOT` / `FINAL_N_BOOT` |
+| `FIAR_DEFINITIONS` | const | only surviving mention was a docstring. The `FIAR_DEFINITIONS` in `09c` is that file's own; `11_SQ3_statecomparison` reads `_SQ1.FIAR_DEFINITIONS`. `FIAR_DEFINITION_COLS` **stays** — four siblings use it |
+| `H3_OUTCOME_POSITIVE_MEANS` | const | never read |
+| `THRESHOLD_HBS_FILENAME`, `THRESHOLD_EXTERNAL_COMPARISON_FILENAME`, `THRESHOLD_INCOME_TERCILE_FILENAME`, `THRESHOLD_REGIME_PANEL_FILENAME`, `THRESHOLD_REGIME_PANEL_FS_FILENAME`, `THRESHOLD_REGIME_PANEL_OUTCOME_TMPL`, `THRESHOLD_REGIME_PANEL_OUTCOME_FS_TMPL` | consts | pre-`_h3`-rename filenames; confirmed **not** consumed by `11*` (their redirect dicts are their own string literals) |
+
+The `EXTENSIONS — Section 6` banner went with its two functions; the module
+docstring's brief-crosswalk row for Step F now says the extensions are deferred
+to `10b_SQ2_robustness.py` rather than pointing at a section that no longer
+exists.
+
+**The one test that had to go.** `income_tercile_interaction` was the single
+deletion candidate with a live test reference, which is the stop-and-report
+condition — hence the author decision. Of the five tests in
+`tests/test_threshold.py::TestIncomeTercileSingleSource`, exactly one
+(`test_interaction_terms_present_and_finite`) tested the deleted function and was
+removed with it, and `test_nan_income_excluded_from_all_bands` lost a two-line
+tail that called it. That tail was replaced by a stronger assertion on the
+surviving contract (the three masks must partition every tract with finite
+income). The other four tests target `_income_tercile_masks`, which is **not**
+dead — `hbs_by_income_tercile` reaches it from `main()`, and `10b` reaches it
+directly after setting `tr._PROC_DIR` — so the boundary-tie, NaN and
+quantile-engine contracts are all still pinned.
+
+**No estimate changes.** Nothing deleted was reachable from `main()`, so no
+number in `threshold_h3_summary.csv` or any downstream artefact moves.
+`tests/test_threshold.py` + `tests/test_threshold_h3.py`: 177 passed.
+
+---
+
 **PARTLY OVERTAKEN, 2026-08-07 (`docs/decisions_sq2.md`, D2).** The bivariate
 fully-switching change deleted three functions this report tracked or relied on:
 

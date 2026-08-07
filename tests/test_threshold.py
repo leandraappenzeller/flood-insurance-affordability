@@ -947,10 +947,16 @@ class TestAggregateOutcomeYear:
 # =============================================================
 
 class TestIncomeTercileSingleSource:
-    """income_tercile_interaction() must cut terciles through the SAME
-    _income_tercile_masks() single source as HBS / Extension 8 / the H2 test --
-    not its own np.digitize, which disagreed at exact boundary ties and mis-
-    placed NaN income into the top band.
+    """_income_tercile_masks() is the SINGLE source every tercile cut goes
+    through -- not a per-consumer np.digitize, which disagreed at exact boundary
+    ties and mis-placed NaN income into the top band.
+
+    The class was written when income_tercile_interaction() was this file's
+    second consumer; that function was deleted on 2026-08-07 as unreached
+    (docs/10_dead_code_report.md) and its one test with it. The masks themselves
+    are very much live -- hbs_by_income_tercile() reaches them from main(), and
+    10b_SQ2_robustness sets tr._PROC_DIR to reach them directly -- so the
+    boundary, NaN and quantile-engine contracts below still hold the line.
 
     These tests reach _income_tercile_masks() on a plain import, so _PROC_DIR is
     None and the LOCAL-CUT FALLBACK is the branch under test. That branch is a
@@ -968,14 +974,6 @@ class TestIncomeTercileSingleSource:
         cluster_ids = np.array([f"c{i % 40:03d}" for i in range(n)])
         income = rng.uniform(20_000, 200_000, n)
         return y, q, X, w, cluster_ids, income
-
-    def test_interaction_terms_present_and_finite(self) -> None:
-        y, q, X, w, c, inc = self._fixture()
-        tbl, meta = tr.income_tercile_interaction(y, q, X, w, c, inc, gamma_hat=0.012)
-        terms = set(tbl["term"])
-        assert {"above_x_mid_tercile", "above_x_high_tercile"} <= terms
-        assert meta["n"] == len(y) and meta["n_clusters"] == 40
-        assert np.isfinite(tbl["coef"].to_numpy()).all()
 
     def test_masks_use_inclusive_lower_boundary_unlike_digitize(self) -> None:
         # The single-source rule is inclusive-lower: inc <= lo_cut -> low,
@@ -999,9 +997,11 @@ class TestIncomeTercileSingleSource:
         inc[5] = np.nan
         masks, _lo, _hi = tr._income_tercile_masks(inc, w)
         assert not (masks["low"][5] or masks["medium"][5] or masks["high"][5])
-        # And the interaction still runs (NaN row simply carries 0 in both dummies).
-        tbl, _meta = tr.income_tercile_interaction(y, q, X, w, c, inc, gamma_hat=0.012)
-        assert len(tbl) >= 2
+        # ... and it is excluded by being NaN, not by silently landing in a band:
+        # the three masks must still partition every tract that DOES have income.
+        has_inc = np.isfinite(inc)
+        covered = masks["low"] | masks["medium"] | masks["high"]
+        assert np.array_equal(covered, has_inc)
 
     def test_the_fallback_branch_is_the_one_under_test(self) -> None:
         # Pins the premise the tests above rest on. If main() ever set _PROC_DIR

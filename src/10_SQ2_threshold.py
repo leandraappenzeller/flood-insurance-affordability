@@ -191,7 +191,7 @@ lr_sequence_and_ci (thr_est.R L183, L209, L211-221).
 
 NO HANSEN ANALOGUE -- own additions: holm_correction,
 cluster_robust_vcov, slope_inference, compute_hbs, hbs_by_income_tercile,
-income_tercile_interaction, _centered_bootstrap_p,
+_centered_bootstrap_p,
 bootstrap_threshold_and_slope, classify_slope_shape, describe_slope_pattern,
 compute_weak_id_flags, assign_h3_verdict.
 
@@ -226,8 +226,8 @@ test names above and by what each section does. This table is the whole bridge
 between the two, so a "Step D" in the written work can still be found here:
   brief Step D (Sections 4.4-4.5)  -> HANSEN CORE      (the estimator)
   brief Step E (Section 3.3)       -> HBS(tau*)        (household translation)
-  brief Step F (Section 6)         -> EXTENSIONS       (the re-runs it lists
-                                      are deferred to 10b_SQ2_robustness.py)
+  brief Step F (Section 6)         -> nothing here -- every extension it lists
+                                      is deferred to 10b_SQ2_robustness.py
 Steps A-C of the brief coincide with the first three functions above and need no
 row. NOTE 07_acs_nfip_match.py letters ITS pipeline too, and references to that
 scheme always name the file (e.g. "07_acs_nfip_match.py Step D").
@@ -237,7 +237,9 @@ DEFERRED to sibling scripts (NOT run here):
       variants (the conditioning question this file does not answer),
       CER-imposed-tau, unweighted OLS, pre-FIRM and building-only variants, the
       HBS translation, the income-tercile interaction, the external-percentile
-      comparison, and the H2 year-change test.
+      comparison, and the H2 year-change test. The unreached copies of the last
+      three that this file still carried were DELETED on 2026-08-07 -- 10b is
+      the only implementation (docs/10_dead_code_report.md).
   11_SQ3_statecomparison.py -- the FL/AZ/IL per-state re-run (SQ3).
 
 Limitation carried over from 07_acs_nfip_match.py: the redacted NFIP data carry no
@@ -289,11 +291,8 @@ TRIM_FRACTION: float = 0.15                   # trim 15% from each tail (Hansen 
 MIN_REGIME_FRAC: float = 0.10                 # every candidate split must leave >= this weighted share/regime
 GRID_MAX_POINTS: int = 300                    # quantile grid cap if more unique FIAR values than this
 WEIGHTING: str = "policy"                     # "policy" = primary
-N_BOOT_EXISTENCE: int = 1000                  # Hansen (1996) bootstrap replicates
 RANDOM_SEED: int = 42                         # reuse the pipeline-wide seed
 INCOME_TERCILES_NATIONAL: bool = True         # take the national income terciles used by the other files
-MULTIPLE_TESTING: str = "holm"                # why does this need a constant?
-EXTERNAL_PCTLS: List[int] = [75, 90, 95]      # national policy-weighted FIAR percentiles, external comparison only
 MODEL_SPECIFICATION: str = "fully_switching"  # Hansen's own spec, the only one implemented; recorded in every output
 LR_CONF_LEVEL: float = 0.95                   # Hansen (2000) confidence level for the LR region
 LR_CRITICAL_VALUE: float = -2.0 * math.log(1.0 - math.sqrt(LR_CONF_LEVEL)) #At conf=0.95 this is 7.3522767, i.e. his Table I value 7.35.
@@ -320,7 +319,6 @@ CONTROL_COLS: List[str] = ["homeownership_rate", "poverty_rate", "sfha_share", "
 #             analog; this project's main indicator, the default below).
 #   "Choi" -> FIAR_mean   = mean_premium   / median_hh_income (Choi et al.
 #             2024 analog).
-FIAR_DEFINITIONS: List[str] = ["CBO"]
 FIAR_DEFINITION_COLS: dict[str, Tuple[str, str]] = {
     "CBO":  ("FIAR_median", "median_premium"),
     "Choi": ("FIAR_mean",   "mean_premium"),
@@ -330,15 +328,6 @@ FIAR_DEFINITION_COLS: dict[str, Tuple[str, str]] = {
 FIAR_TRACT_FILENAME_TMPL = "fiar_tract_B19013_{year}.parquet"
 NFIP_ANALYSIS_FILENAME = "nfip_sfh_analysis.parquet"
 ACS_ANALYSIS_FILENAME_TMPL = "acs_analysis_{year}.parquet"
-FIAR_NATIONAL_PCT_FILENAME = "06_fiar_percentiles_by_year.csv"
-SQ1_PRIMARY_TABLE_DIR = os.path.join("output", "tables", "sq1", "primary")
-THRESHOLD_HBS_FILENAME = "threshold_hbs.csv"
-THRESHOLD_EXTERNAL_COMPARISON_FILENAME = "threshold_external_comparison.csv"
-THRESHOLD_INCOME_TERCILE_FILENAME = "threshold_income_tercile_interaction.csv"
-THRESHOLD_REGIME_PANEL_FILENAME = "threshold_regime_panel.parquet"
-THRESHOLD_REGIME_PANEL_FS_FILENAME = "threshold_regime_panel_fully_switching.parquet"
-THRESHOLD_REGIME_PANEL_OUTCOME_TMPL = "threshold_regime_panel_{outcome}.parquet"
-THRESHOLD_REGIME_PANEL_OUTCOME_FS_TMPL = "threshold_regime_panel_{outcome}_fully_switching.parquet"
 
 AttritionLog = List[Tuple[str, str, int, int]]
 
@@ -1677,12 +1666,11 @@ def _income_tercile_masks(
     """
     Policy-weighted terciles of tract median household income (B19013), cut EXACTLY as
     10_SQ2_indicators.py's assign_income_groups() does (weight = baseline
-    in-force policies). SINGLE source for EVERY tercile cut in this script -- the
-    HBS-by-tercile decomposition, the above-threshold x tercile interaction
-    (Extension 4 / Extension 9's own-outcome analogue, via income_tercile_interaction()),
-    and the H2 year-change
-    test -- so a tract can never land in a different low/medium/high band depending on
-    which consumer asked.
+    in-force policies). SINGLE source for EVERY tercile cut in this script -- which
+    since 2026-08-07 means the HBS-by-tercile decomposition alone, the other
+    consumers having moved to 10b_SQ2_robustness.py. It stays a shared helper
+    because 10b reaches it directly (setting tr._PROC_DIR first), so a tract
+    cannot land in a different low/medium/high band depending on which file asked.
 
     The cut POINTS come from the FULL national baseline panel (_national_income_tercile_
     cuts), NOT from the *inc*/*w* passed in, whenever INCOME_TERCILES_NATIONAL is set and
@@ -1725,7 +1713,7 @@ def compute_hbs(df: pd.DataFrame, tau_hat: float, premium_col: str = "median_pre
     definition (FIAR_median = median_premium/income) or "mean_premium" for
     the Choi definition (FIAR_mean = mean_premium/income), per
     FIAR_DEFINITION_COLS. Mixing premium definitions here (e.g. always using
-    median_premium regardless of which FIAR_DEFINITIONS entry tau_hat came
+    median_premium regardless of which FIAR_DEFINITION_COLS entry tau_hat came
     from) would silently bias Y* and therefore HBS.
 
     HBS(tau*) = share of households in B19001 classes whose midpoint < Y*,
@@ -1892,115 +1880,6 @@ def print_hbs_report(hbs: pd.DataFrame, tercile_summary: pd.DataFrame) -> None:
     print("   (Conditional means by NEIGHBOURHOOD income tercile -- these do NOT sum to "
           "the overall HBS; the additive split is HBS_low/mid/high, which partitions the "
           "burdened households by their OWN B19001 bracket.)")
-
-
-# =============================================================
-# EXTENSIONS — Section 6 of the brief
-# -------------------------------------------------------------
-# The brief's "Step F"; see the crosswalk in the module docstring. Not lettered
-# here because main()'s pipeline has no F at all, and because the ROBUSTNESS
-# RE-RUNS the brief puts in this section are deferred to 10b_SQ2_robustness.py.
-# What remains here is the two extensions this script computes itself: the
-# income-tercile interaction and the external-percentile comparison.
-# =============================================================
-
-def income_tercile_interaction(
-    y: np.ndarray, q: np.ndarray, X: np.ndarray, w: np.ndarray, cluster_ids: np.ndarray,
-    income: np.ndarray, gamma_hat: float,
-) -> Tuple[pd.DataFrame, dict[str, Any]]:
-    """
-    Section 6, extension 4: at the FIXED gamma_hat (no per-tercile
-    re-estimation -- too few tracts per regime within a tercile), augment the
-    regime design with above-threshold x income-tercile interaction terms,
-    to see whether the slope shift further varies by tract income tercile.
-    Income terciles are cut through _income_tercile_masks() -- the SAME single
-    source as HBS and the H2 test -- so a tract lands in
-    the same low/medium/high band everywhere.
-
-    Returns
-    -------
-    tuple[pd.DataFrame, dict]
-        (coefficient table for the two interaction terms, {"n", "n_clusters"}).
-    """
-    # PROVENANCE: no Hansen analogue — own addition (above-threshold x income-tercile interaction extension).
-    masks, _lo_cut, _hi_cut = _income_tercile_masks(income, w)
-    above = (q > gamma_hat).astype(float)
-    is_mid = masks["medium"].astype(float)
-    is_high = masks["high"].astype(float)
-
-    Z_base, names_base = _design_matrix(q, X, gamma_hat)
-    Z = np.column_stack([Z_base, above * is_mid, above * is_high])
-    names = names_base + ["above_x_mid_tercile", "above_x_high_tercile"]
-
-    sw = np.sqrt(w)
-    Zw, yw = Z * sw[:, None], y * sw
-    coef = np.linalg.solve(Zw.T @ Zw, Zw.T @ yw)
-    resid = y - Z @ coef
-    vcov, G = cluster_robust_vcov(Z, resid, w, cluster_ids)
-    se = np.sqrt(np.diag(vcov))
-
-    rows = []
-    for nm, c_, s_ in zip(names, coef, se):
-        z = c_ / s_ if s_ > 0 else np.nan
-        p = 2 * float(stats.norm.sf(abs(z))) if np.isfinite(z) else np.nan
-        rows.append({"term": nm, "coef": float(c_), "se": float(s_), "p_two_sided": float(p)})
-    return pd.DataFrame(rows), {"n": len(y), "n_clusters": G}
-
-
-def external_threshold_comparison(tau_hat: float, proc_dir: str, fiar_definition: str) -> Optional[pd.DataFrame]:
-    """
-    Section 6, extension 2: descriptive-only comparison of tau_hat against
-    the national policy-weighted FIAR_median percentiles for BASELINE_YEAR,
-    read from the canonical SQ1 PRIMARY table
-    (output/tables/sq1/primary/06_fiar_percentiles_by_year.csv, produced by
-    09_SQ1_national.py) -- NOT a re-estimation, just validation against where
-    tau_hat sits relative to the national P75/P90/P95.
-
-    That table's P-columns are POLICY-WEIGHTED percentiles of the CBO definition
-    (FIAR_median) only; for the Choi definition it carries the equally-weighted
-    median alone (a single number, not a P75/P90/P95 spread). For
-    fiar_definition="Choi" this comparison is therefore skipped (returns None)
-    rather than silently comparing against the wrong definition's percentiles.
-
-    NOTE ON PATHS: the SQ1 tables moved out of data/processed/ on 2026-07-27, so
-    this reads from the project root rather than from *proc_dir*. Missing input
-    fails loudly -- there is deliberately no fallback to the retired location.
-    """
-    if fiar_definition != "CBO":
-        print(f"    Skipped: {FIAR_NATIONAL_PCT_FILENAME} has no policy-weighted percentile "
-              f"spread for the '{fiar_definition}' definition (only FIAR_median/CBO).")
-        return None
-    _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    _pct_path = os.path.join(_base, SQ1_PRIMARY_TABLE_DIR, FIAR_NATIONAL_PCT_FILENAME)
-    if not os.path.exists(_pct_path):
-        raise FileNotFoundError(
-            f"Missing {SQ1_PRIMARY_TABLE_DIR}/{FIAR_NATIONAL_PCT_FILENAME}. "
-            "Run `python src/09_SQ1_national.py` first. (This table moved out of "
-            "data/processed/ in the 2026-07-27 SQ1 refactor.)")
-    df = pd.read_csv(_pct_path)
-    row = df[df["year"] == BASELINE_YEAR].iloc[0]
-    # Guard: the primary table's percentile set is driven by sq1_core's
-    # DISTRIBUTION_PERCENTILES and is not guaranteed to include every
-    # EXTERNAL_PCTLS entry. Compare only the percentiles actually present, and
-    # warn about any that are missing, rather than raising a bare KeyError.
-    present = [p for p in EXTERNAL_PCTLS if f"P{p}" in df.columns]
-    missing = [p for p in EXTERNAL_PCTLS if f"P{p}" not in df.columns]
-    if missing:
-        print(f"    WARNING: {FIAR_NATIONAL_PCT_FILENAME} has no column(s) "
-              f"{[f'P{p}' for p in missing]} -- skipping those percentiles in the "
-              f"external comparison (available: {sorted(c for c in df.columns if c.startswith('P'))}).")
-    if not present:
-        print("    Skipped external comparison entirely: none of "
-              f"{[f'P{p}' for p in EXTERNAL_PCTLS]} present in {FIAR_NATIONAL_PCT_FILENAME}.")
-        return None
-    out = pd.DataFrame({
-        "percentile": [f"P{p}" for p in present],
-        "national_value": [row[f"P{p}"] for p in present],
-        "tau_hat": tau_hat,
-        "tau_hat_minus_national": [tau_hat - row[f"P{p}"] for p in present],
-    })
-    return out
-
 
 
 # =============================================================
@@ -2440,12 +2319,6 @@ def _realised_outcome_label(outcome: str, n_full_exit_retained: int) -> str:
         return "Coverage Erosion Rate (proportional policy-count decline; no complete exits)"
     return H3_OUTCOME_LABEL[outcome]
 
-
-H3_OUTCOME_POSITIVE_MEANS: dict[str, str] = {
-    "CER": "policy count fell / market exit rose",
-    "CDI": "mean per-policy coverage fell",
-    "DII": "mean per-policy deductible rose",
-}
 
 # =============================================================
 # WHERE THIS STAGE WRITES  (D-RULE, 2026-08-02)

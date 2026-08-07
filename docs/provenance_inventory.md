@@ -16,7 +16,7 @@ The brief calls these "seven files" and then lists eight. There are eight.
 | Stage | Reads | Writes | Log | Manifest | argparse | Seed | Imports SQ1 core |
 |---|---|---|---|---|---|---|---|
 | `10_SQ2_indicators.py` | `nfip_sfh_analysis.parquet` (03); `data/raw/tab20_tract20_tract10_natl.txt` (manual Census download); `fiar_tract_B19013_2023.parquet` (09, for the canonical tercile cuts); `acs_analysis_{year}.parquet` (06) | 10 CSVs + `dyn_panel_tract.parquet`, all to `data/processed/` | **no** | **no** | **no** | `RANDOM_SEED` | no — loads `10_SQ2_threshold.py` by path for `_national_income_tercile_cuts` |
-| `10_SQ2_threshold.py` | `fiar_tract_B19013_{year}.parquet` (09); `nfip_sfh_analysis.parquet` (03); `acs_analysis_{year}.parquet` (06); `06_fiar_percentiles_by_year.csv` | `threshold_h3_summary.csv`, `threshold_estimates.csv`, `threshold_h2_outcome_change.csv`, `threshold_hbs.csv`, `threshold_income_tercile_interaction.csv`, `threshold_external_comparison.csv`, per-outcome panel + bootstrap parquets — all to `data/processed/` | **no** | **yes** — `data/processed/threshold_h3_manifest.json` | yes | `RANDOM_SEED` | yes |
+| `10_SQ2_threshold.py` | `fiar_tract_B19013_{year}.parquet` (09); `nfip_sfh_analysis.parquet` (03); `acs_analysis_{year}.parquet` (06) | `threshold_h3_summary.csv`, `threshold_h3_hbs.csv`, `threshold_h3_manifest.json` → `output/tables/sq2/`; per-outcome panel / bootstrap / LR-profile / residual-diagnostic parquets + regime-VIF csv → `data/processed/` | **no** | **yes** — `data/processed/threshold_h3_manifest.json` | yes | `RANDOM_SEED` | yes |
 | `10b_SQ2_robustness.py` | via `10_SQ2_threshold` (loaded by path); no direct reads | `threshold_h3_robustness.csv`, `data/processed/robustness/threshold_h3_panel_*.parquet` | **no** | **no** | yes | **none declared** (inherits 10's) | no |
 | `11_SQ3_coastal_inland.py` | `fiar_tract_B19013_{year}.parquet` (09); `dyn_panel_tract.parquet` (10_SQ2_indicators); `data/raw/NRI_Table_CensusTracts.csv` | 3 CSVs + 5 redirected `*_coastal_inland` threshold artefacts, all to `data/processed/` | **no** | **no** | **no** | `RANDOM_SEED` | no — loads `11_SQ3_statecomparison.py` by path |
 | `11_SQ3_statecomparison.py` | `fiar_tract_B19013_{year}.parquet` (09); `dyn_panel_tract.parquet` (10); `NRI_Table_CensusTracts.csv`; the redirected `*_flazil` threshold CSVs it causes to be written | 9 numbered CSVs to `output/sq3/fl_az_il/`; figures to `output/figures/sq3_flazil/`; `*_flazil` threshold artefacts to `data/processed/` | **yes** — `output/sq3/fl_az_il/sq3_fl_az_il_detailed.log` | **no** — `OutputManifest` is a printed list of paths, not a provenance record | **no** | `RANDOM_SEED` | **no** (was yes — see 4.5) |
@@ -47,7 +47,7 @@ cannot tell these results from an input to them.
 | `10_SQ2_indicators` | `dyn_panel_tract.parquet` | `data/processed/` | `11_SQ3_coastal_inland`, `11_SQ3_statecomparison`, `12_SQ4_equity`, `13_figures` |
 | `10_SQ2_indicators` | `dyn_income_group_national.csv` | `data/processed/` | `12_SQ4_equity` |
 | `10_SQ2_indicators` | `dyn_indicators_*`, `dyn_distribution_*`, `dyn_deductible_dist_*`, `dyn_robustness_grid_*`, `dyn_spatial_*`, `dyn_income_levels_*`, `dyn_lowinc_cdi_*` (9 CSVs) | `data/processed/` | `13_figures` (out of scope); no in-scope reader |
-| `10_SQ2_threshold` | `threshold_h3_summary.csv`, `threshold_estimates.csv`, `threshold_h2_outcome_change.csv`, `threshold_hbs.csv`, `threshold_income_tercile_interaction.csv`, `threshold_external_comparison.csv` | `data/processed/` | `10b_SQ2_robustness`, `11_SQ3_statecomparison`, `11b_SQ3_robustness`, `13_figures` |
+| `10_SQ2_threshold` | `threshold_h3_summary.csv`, `threshold_h3_hbs.csv` | `output/tables/sq2/` | `10b_SQ2_robustness`, `11_SQ3_statecomparison`, `11b_SQ3_robustness`, `13_figures` |
 | `10_SQ2_threshold` | `threshold_h3_panel_{outcome}.parquet`, `threshold_h3_bootstrap_{outcome}.parquet`, `threshold_regime_panel*.parquet` | `data/processed/` | `10b_SQ2_robustness`, `13_figures` |
 | `10_SQ2_threshold` | `threshold_h3_manifest.json` | `data/processed/` | nothing — a provenance record filed with the intermediates |
 | `10b_SQ2_robustness` | `threshold_h3_robustness.csv` | `data/processed/` | `11b_SQ3_robustness`, `13_figures` |
@@ -110,7 +110,7 @@ known to have a reader on the other.
 
 | Consumer | Depends on | Enforced by |
 |---|---|---|
-| `10_SQ2_threshold.py:2280` | the `P{q}` columns of `output/tables/sq1/primary/06_fiar_percentiles_by_year.csv`, whose set is driven by `sq1_core.DISTRIBUTION_PERCENTILES`. SQ2 wants `EXTERNAL_PCTLS = [75, 90, 95]` | nothing — the code compares only the percentiles actually present and prints a warning naming the missing ones. **No import**, so SQ2 does not reach into SQ1 to learn them |
+| ~~`10_SQ2_threshold.py`~~ | ~~the `P{q}` columns of `output/tables/sq1/primary/06_fiar_percentiles_by_year.csv`~~ | **COUPLING REMOVED 2026-08-07.** Its only consumer was `external_threshold_comparison` / `EXTERNAL_PCTLS`, deleted as unreached (`docs/10_dead_code_report.md`). `10_SQ2_threshold.py` no longer reads any SQ1 table |
 
 This is the right shape for a stage that must not import `sq1_core`: SQ2 reads a
 file SQ1 wrote and degrades legibly if a column it wanted is absent, rather than
