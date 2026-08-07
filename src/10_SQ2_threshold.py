@@ -66,8 +66,8 @@ For each outcome, in order (run_h3_analysis -> estimate_outcome_h3). These four
 are named, not numbered: the LETTERS A-E below label main()'s pipeline stages.
   EXISTENCE  -- does a threshold exist at all? Three steps:
           1. Hansen (1996) existence test, heteroskedasticity- AND cluster-robust
-             (the sup-LM score statistic of his thr_het.R), maximised over the
-             same trimmed grid.
+             (the sup-LM score statistic of his thr_het.R), maximised over 
+             a trimmed grid ({0.15,0.85} and 300 candidate values).
           2. Its p-value from a county-block wild bootstrap. There is no table to
              read it from: tau does not appear in the model under H0, so the
              statistic has no standard null distribution and the bootstrap has to
