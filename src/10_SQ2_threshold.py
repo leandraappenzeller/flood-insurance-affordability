@@ -60,32 +60,10 @@ growth.R): all of them. This file therefore implements exactly ONE
 specification, MODEL_SPECIFICATION = "fully_switching", and carries no spec
 parameter to choose between.
 
-Controls have not disappeared from the estimator, only from the primary model.
-_design_matrix and everything built on it still accept an X of any width and
-switch its coefficients across regimes with the rest, because two other users
-need that: the robustness variants in 10b_SQ2_robustness.py, which re-run this
-model WITH controls, and sq2_validate_hansen.py, which pushes Hansen's own
-three growth regressors through these same functions to reproduce his
-published Section 5 numbers. The primary path simply passes an X with zero
-columns.
-
-WHAT THAT COSTS, stated plainly: the FIAR-outcome relationship this file
-estimates is UNCONDITIONAL. FIAR is premium over income and the poverty rate is
-mechanically related to that denominator; the SFHA share raises premiums and so
-raises FIAR. A threshold located in FIAR may therefore be a threshold in
-something correlated with FIAR. The conditioning question is answered by the
-with-controls variants in 10b, not here.
-
-Weighting is policy-weighted WLS, clustering is county5, and a documented
-one-sided conditional p stays in the summary for the pre-registration trail.
+Weighting is policy-weighted WLS, clustering is county.
 
 For each outcome, in order (run_h3_analysis -> estimate_outcome_h3). These four
-are named, not numbered: the LETTERS A-E below label main()'s pipeline stages, and
-a parallel number scheme drifted out of sync with the code once already. The same
-then happened to the LETTERS -- the brief's Step D/E/F labelled code banners on a
-different meaning of D/E than main()'s pipeline had -- so both schemes were taken
-out of the code entirely. Sections are named by these four tests and by what they
-do; the brief's letters survive only in the crosswalk below.
+are named, not numbered: the LETTERS A-E below label main()'s pipeline stages.
   EXISTENCE  -- does a threshold exist at all? H0 is no threshold, i.e.
           alpha1=alpha2 AND beta1=beta2, so this is ONE JOINT test of the
           intercept shift and the FIAR-slope shift, not two. Cluster-robust
@@ -190,8 +168,8 @@ IMPLEMENTED AS PUBLISHED, no deviation: estimate_threshold (thr_est.R L141-143),
 lr_sequence_and_ci (thr_est.R L183, L209, L211-221).
 
 NO HANSEN ANALOGUE -- own additions: holm_correction,
-cluster_robust_vcov, slope_inference, cluster_bootstrap_tau_ci, compute_hbs,
-hbs_by_income_tercile, income_tercile_interaction, _centered_bootstrap_p,
+cluster_robust_vcov, slope_inference, compute_hbs, hbs_by_income_tercile,
+income_tercile_interaction, _centered_bootstrap_p,
 bootstrap_threshold_and_slope, classify_slope_shape, describe_slope_pattern,
 compute_weak_id_flags, assign_h3_verdict.
 
@@ -290,7 +268,6 @@ MIN_REGIME_FRAC: float = 0.10                 # every candidate split must leave
 GRID_MAX_POINTS: int = 300                    # quantile grid cap if more unique FIAR values than this
 WEIGHTING: str = "policy"                     # "policy" = primary
 N_BOOT_EXISTENCE: int = 1000                  # Hansen (1996) bootstrap replicates
-N_BOOT_TAU_CI: int = 1000                     # county-block bootstrap replicates for the cluster-robust tau CI
 RANDOM_SEED: int = 42                         # reuse the pipeline-wide seed
 INCOME_TERCILES_NATIONAL: bool = True         # take the national income terciles used by the other files
 MULTIPLE_TESTING: str = "holm"                # why does this need a constant?
@@ -333,7 +310,6 @@ NFIP_ANALYSIS_FILENAME = "nfip_sfh_analysis.parquet"
 ACS_ANALYSIS_FILENAME_TMPL = "acs_analysis_{year}.parquet"
 FIAR_NATIONAL_PCT_FILENAME = "06_fiar_percentiles_by_year.csv"
 SQ1_PRIMARY_TABLE_DIR = os.path.join("output", "tables", "sq1", "primary")
-THRESHOLD_ESTIMATES_FILENAME = "threshold_estimates.csv"
 THRESHOLD_HBS_FILENAME = "threshold_hbs.csv"
 THRESHOLD_EXTERNAL_COMPARISON_FILENAME = "threshold_external_comparison.csv"
 THRESHOLD_INCOME_TERCILE_FILENAME = "threshold_income_tercile_interaction.csv"
@@ -439,8 +415,10 @@ def holm_correction(pvalues: dict[str, float]) -> dict[str, float]:
 # Three of the FOUR NAMED TESTS are implemented here (the fourth, LEVEL JUMP,
 # and the primary SLOPE test share one bootstrap and live under H3 ANALYTICAL
 # CORE below, beside the verdict logic they feed):
-#   LOCATION   estimate_threshold, estimate_eta_hat_sq, lr_sequence_and_ci,
-#              cluster_bootstrap_tau_ci      (an interval, so no Holm family)
+#   LOCATION   estimate_threshold             (an interval, so no Holm family;
+#              the 95% interval itself comes from bootstrap_threshold_and_slope
+#              below, NOT from here). estimate_eta_hat_sq + lr_sequence_and_ci
+#              also live here, but are READOUT ONLY -- see the header.
 #   SLOPE      slope_inference               (Family 2 -- CONDITIONAL variant
 #              only, kept as a documented technical value; the primary
 #              two-sided test is bootstrap_threshold_and_slope below)
@@ -1224,8 +1202,8 @@ def lr_sequence_and_ci(
     # PROVENANCE: Hansen thr_est.R L183, L209, L211-221 — implemented as published (LR_n, LR*_n, c, CI inversion).
     lr_homosk = n * (sse_seq - sse_tau) / sse_tau
     # NOTE: "robust" here = HETEROSKEDASTICITY-robust only (eta_hat_sq scaling).
-    # It is NOT cluster-robust. The cluster-valid interval is ci_lo/hi_cluster
-    # (cluster_bootstrap_tau_ci); c=7.35 assumes independence.
+    # It is NOT cluster-robust. The cluster-valid interval is the county-block
+    # one from bootstrap_threshold_and_slope; c=7.35 assumes independence.
     lr_robust = (sse_seq - sse_tau) / eta_hat_sq
 
     def _ci(lr: np.ndarray) -> Tuple[float, float]:
@@ -1241,142 +1219,6 @@ def lr_sequence_and_ci(
         "ci_lo_homosk": ci_lo_h, "ci_hi_homosk": ci_hi_h,
         "ci_lo_robust": ci_lo_r, "ci_hi_robust": ci_hi_r,
     }
-
-
-def cluster_bootstrap_tau_ci(
-    y: np.ndarray, q: np.ndarray, X: np.ndarray, w: np.ndarray, cluster_ids: np.ndarray,
-    trim_fraction: float, min_regime_frac: float, grid_max_points: int,
-    n_boot: int, seed: int,
-) -> Tuple[float, float]:
-    """
-    Cluster-robust 95% CI for tau_hat by a COUNTY-BLOCK (nonparametric cluster)
-    bootstrap: resample whole counties (county5) with replacement, rebuild the
-    sample from the resampled blocks, re-estimate tau_hat via the same grid +
-    concentration used for the point estimate, and take the [2.5, 97.5]
-    percentile interval of the bootstrap tau_hat distribution.
-
-    This is the cluster-valid complement to lr_sequence_and_ci()'s LR interval,
-    whose c=7.35 (Hansen 2000 Table I) is derived under independence and is
-    anti-conservative under the county-level spatial correlation this data has
-    (see module docstring's clustering note). Reported alongside, NOT replacing,
-    the LR interval.
-
-    """
-    # PROVENANCE: no Hansen analogue — own addition (see the header).
-    rng = np.random.default_rng(seed)
-    clusters = np.unique(cluster_ids)
-    idx_by_cluster = {c: np.flatnonzero(cluster_ids == c) for c in clusters}
-    taus = np.empty(n_boot)
-    n_ok = 0
-    for _ in range(n_boot):
-        drawn = rng.choice(clusters, size=len(clusters), replace=True)
-        rows = np.concatenate([idx_by_cluster[c] for c in drawn])
-        yb, qb, Xb, wb = y[rows], q[rows], X[rows], w[rows]
-        try:
-            grid_b = build_threshold_grid(qb, wb, trim_fraction, grid_max_points, min_regime_frac)
-            if len(grid_b) == 0:
-                continue
-            tau_b, _, _ = estimate_threshold(yb, qb, Xb, wb, grid_b)
-            taus[n_ok] = tau_b
-            n_ok += 1
-        except np.linalg.LinAlgError:
-            continue
-    if n_ok < 0.5 * n_boot:
-        print(f"  WARNING: cluster_bootstrap_tau_ci() only completed {n_ok}/{n_boot} "
-              f"replicates -- CI may be unreliable.")
-    taus = taus[:n_ok]
-    if len(taus) == 0:
-        return float("nan"), float("nan")
-    return float(np.percentile(taus, 2.5)), float(np.percentile(taus, 97.5))
-
-
-# --- orchestrator: runs LOCATION + EXISTENCE + the conditional SLOPE
-#     for ONE sample and returns one row's worth of fields ---------
-def run_hansen_analysis(
-    y: np.ndarray, q: np.ndarray, X: np.ndarray, w: np.ndarray, cluster_ids: np.ndarray,
-    outcome: str, sample: str, weighting: str,
-    trim_fraction: float = TRIM_FRACTION, min_regime_frac: float = MIN_REGIME_FRAC,
-    grid_max_points: int = GRID_MAX_POINTS, n_boot_existence: int = N_BOOT_EXISTENCE,
-    seed: int = RANDOM_SEED, fixed_gamma: Optional[float] = None,
-    run_existence_test: bool = True,
-) -> dict[str, Any]:
-    """
-    Orchestrator: run the full Hansen (2000)/(1996) pipeline for one
-    (outcome, sample) cell of threshold_estimates.csv.
-
-    If *fixed_gamma* is given (the section 4.6 "impose CER's tau_hat on
-    CDI/DII" case), the grid search / existence test / LR CI are skipped
-    (those statistics describe THIS outcome's own SSE(gamma) profile, which
-    is not what an imposed-gamma row is testing) -- only the regime
-    regression and slope inference are run, at the fixed point.
-
-    Returns
-    -------
-    dict
-        One row's worth of fields (tau_hat, CIs, existence-test and slope
-        statistics).
-    """
-    n = len(y)
-    w_eff = w if weighting == "policy" else np.ones_like(w)
-    row: dict[str, Any] = {
-        "outcome": outcome, "sample": sample, "weighting": weighting,
-        "spec": MODEL_SPECIFICATION,
-        "tau_source": "CER" if fixed_gamma is not None else "own",
-        "n_total": n, "n_clusters": len(np.unique(cluster_ids)),
-    }
-
-    if fixed_gamma is not None:
-        tau_hat = fixed_gamma
-        fit = fit_regime_wls(y, q, X, w_eff, tau_hat)
-        for field in ["tau_hat", "ci_lo_robust", "ci_hi_robust", "ci_lo_homosk", "ci_hi_homosk",
-                      "ci_lo_cluster", "ci_hi_cluster",
-                      "eta_hat_sq", "supF", "p_homosk", "supLM", "p_robust_cluster", "p_robust_iid"]:
-            row[field] = float("nan")
-        row["tau_hat"] = tau_hat
-    else:
-        grid = build_threshold_grid(q, w_eff, trim_fraction, grid_max_points, min_regime_frac)
-        if len(grid) == 0:
-            raise ThresholdSampleTooThin(
-                f"Empty threshold grid for outcome={outcome} sample={sample} "
-                f"-- MIN_REGIME_FRAC/TRIM_FRACTION too strict for this sample size.")
-        tau_hat, sse_seq, fit = estimate_threshold(y, q, X, w_eff, grid)
-        eta_sq = estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], w_eff, tau_hat)
-        lr_out = lr_sequence_and_ci(sse_seq, grid, fit["sse"], n, eta_sq)
-        row["tau_hat"] = tau_hat
-        row["eta_hat_sq"] = eta_sq
-        row["ci_lo_robust"], row["ci_hi_robust"] = lr_out["ci_lo_robust"], lr_out["ci_hi_robust"]
-        row["ci_lo_homosk"], row["ci_hi_homosk"] = lr_out["ci_lo_homosk"], lr_out["ci_hi_homosk"]
-        if run_existence_test:
-            exist = existence_test(y, q, X, w_eff, grid, cluster_ids, n_boot_existence, seed)
-            row["supF"] = exist["supF"]
-            row["p_homosk"] = exist["p_homosk"]
-            row["supLM"] = exist["supLM"]
-            row["p_robust_cluster"] = exist["p_robust_cluster"]
-            row["p_robust_iid"] = exist["p_robust_iid"]
-            # Cluster-valid tau CI -- only on first-class (existence-tested) rows,
-            # never on imposed-tau rows (there is no own tau to bootstrap there).
-            row["ci_lo_cluster"], row["ci_hi_cluster"] = cluster_bootstrap_tau_ci(
-                y, q, X, w_eff, cluster_ids,
-                trim_fraction, min_regime_frac, grid_max_points, N_BOOT_TAU_CI, seed,
-            )
-        else:
-            row["supF"] = row["p_homosk"] = row["supLM"] = row["p_robust_cluster"] = row["p_robust_iid"] = float("nan")
-            row["ci_lo_cluster"] = row["ci_hi_cluster"] = float("nan")
-
-    row["n_low"] = int(fit["d"].sum())
-    row["n_high"] = n - row["n_low"]
-    # w_low_share: policy-WEIGHTED low-regime share -- the mass that trimming and
-    # the grid (MIN_REGIME_FRAC) actually operate on. n_low/n_high are UNWEIGHTED
-    # tract counts; a reader could otherwise misread n_low as the weighted mass.
-    _w_sum = float(w_eff.sum())
-    row["w_low_share"] = (float(w_eff[fit["d"].astype(bool)].sum() / _w_sum)
-                          if _w_sum > 0 else float("nan"))
-
-    vcov, _ = cluster_robust_vcov(fit["Z"], fit["resid"], w_eff, cluster_ids)
-    slopes = slope_inference(fit, vcov, tau_hat)
-    row.update(slopes)
-
-    return row
 
 
 # =============================================================

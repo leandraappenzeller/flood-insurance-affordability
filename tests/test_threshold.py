@@ -592,10 +592,30 @@ class TestFullySwitchingSpec:
 # =============================================================
 # TEST CLASS 2d — cluster-robust tau CI (county-block bootstrap, C2)
 # =============================================================
+# RE-POINTED 2026-08-07: these two properties used to be asserted against
+# cluster_bootstrap_tau_ci(), a tau-ONLY county bootstrap that was deleted with
+# run_hansen_analysis, its only caller. The primary path never reached it --
+# estimate_outcome_h3 takes tau_ci_lo/hi from bootstrap_threshold_and_slope,
+# whose tau branch is the same computation (same clusters, same rng.choice,
+# same grid rebuild, same estimate_threshold, same [2.5,97.5] percentiles) and
+# which additionally keeps the coefficients each draw already produced. So the
+# C2 verification is kept and pointed at the interval the thesis actually
+# reports; nothing here was weakened to survive the deletion.
 
-class TestClusterBootstrapTauCI:
+def _tau_ci(y, q, X, w, cluster_ids, *, n_boot: int, seed: int):
+    """The tau interval as the PRIMARY path reads it: the county-block
+    percentile CI out of the joint bootstrap."""
+    res = tr.bootstrap_threshold_and_slope(
+        y, q, X, w, cluster_ids,
+        tr.TRIM_FRACTION, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS,
+        n_boot=n_boot, seed=seed,
+    )
+    return res["tau_ci_lo"], res["tau_ci_hi"]
+
+
+class TestClusterTauCIFromJointBootstrap:
     """
-    cluster_bootstrap_tau_ci() resamples whole clusters with replacement and
+    The county-block bootstrap resamples whole clusters with replacement and
     reads the [2.5,97.5] percentile interval of the bootstrap tau_hat
     distribution. Its whole reason to exist is that the LR ("het-robust") CI
     assumes independence and is anti-conservative under within-cluster
@@ -630,19 +650,13 @@ class TestClusterBootstrapTauCI:
         # i.i.d. singleton clusters: each observation is its own cluster, no shock.
         singleton_ids = np.arange(n)
         y_i, q_i, X_i, w_i = self._dgp(rng, singleton_ids, cluster_sd=0.0)
-        lo_i, hi_i = tr.cluster_bootstrap_tau_ci(
-            y_i, q_i, X_i, w_i, singleton_ids,
-            tr.TRIM_FRACTION, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS, n_boot=200, seed=1,
-        )
+        lo_i, hi_i = _tau_ci(y_i, q_i, X_i, w_i, singleton_ids, n_boot=200, seed=1)
         width_iid = self._width(lo_i, hi_i)
 
         # Few clusters, strong shared shock -> heavy within-cluster correlation.
         block_ids = np.repeat(np.arange(30), n // 30)
         y_b, q_b, X_b, w_b = self._dgp(rng, block_ids, cluster_sd=1.5)
-        lo_b, hi_b = tr.cluster_bootstrap_tau_ci(
-            y_b, q_b, X_b, w_b, block_ids,
-            tr.TRIM_FRACTION, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS, n_boot=200, seed=1,
-        )
+        lo_b, hi_b = _tau_ci(y_b, q_b, X_b, w_b, block_ids, n_boot=200, seed=1)
         width_corr = self._width(lo_b, hi_b)
 
         print(f"\n  cluster tau CI width: iid-singleton={width_iid:.4f}  "
@@ -659,10 +673,7 @@ class TestClusterBootstrapTauCI:
         n = 900
         singleton_ids = np.arange(n)
         y, q, X, w = self._dgp(rng, singleton_ids, cluster_sd=0.0, noise_sd=0.15)
-        lo, hi = tr.cluster_bootstrap_tau_ci(
-            y, q, X, w, singleton_ids,
-            tr.TRIM_FRACTION, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS, n_boot=200, seed=3,
-        )
+        lo, hi = _tau_ci(y, q, X, w, singleton_ids, n_boot=200, seed=3)
         assert lo <= 0.5 <= hi
 
 
@@ -1016,24 +1027,49 @@ class TestIncomeTercileSingleSource:
 # =============================================================
 
 class TestThresholdSampleTooThin:
-    """run_hansen_analysis() must raise the dedicated ThresholdSampleTooThin
-    (a ValueError subclass) when the trimmed grid is empty, so the per-scope
-    loops can catch ONLY that and let a genuine coding-error ValueError
-    propagate instead of masquerading as 'scope too thin'."""
+    """The dedicated ThresholdSampleTooThin (a ValueError subclass) exists so a
+    thin sample is REPORTED as a data limitation while a genuine coding-error
+    ValueError still propagates. Both halves of that contract are asserted here.
 
-    def test_empty_grid_raises_dedicated_subclass(self) -> None:
-        # A degenerate q (all but a couple of points identical) leaves no
-        # candidate split satisfying MIN_REGIME_FRAC -> empty grid.
-        n = 200
+    RE-POINTED 2026-08-07: these assertions used to run through
+    run_hansen_analysis(), which nothing outside the tests reached. The live
+    path is estimate_outcome_h3(), which RAISES the exception internally
+    (build_threshold_grid returns an empty grid) and CATCHES it, turning it into
+    an estimation_ok=False row rather than propagating -- that conversion is the
+    behaviour the primary run depends on, so it is what is tested now."""
+
+    @staticmethod
+    def _degenerate_sub(n: int = 200) -> pd.DataFrame:
+        """A sample whose q is all but two points identical: no candidate split
+        satisfies MIN_REGIME_FRAC, so the trimmed grid comes out empty."""
         q = np.full(n, 0.01)
         q[:2] = [0.001, 0.05]
-        y = np.arange(n, dtype=float)
-        X = np.empty((n, 0))
-        w = np.ones(n)
-        cluster_ids = np.array([f"c{i % 10}" for i in range(n)])
-        with pytest.raises(tr.ThresholdSampleTooThin):
-            tr.run_hansen_analysis(y, q, X, w, cluster_ids, "CER", "full", "policy",
-                                   )
+        return pd.DataFrame({
+            "fips11": [f"{i:011d}" for i in range(n)],
+            "FIAR_median": q,
+            "CER": np.arange(n, dtype=float),
+            "weight": np.ones(n),
+            "cluster": np.array([f"c{i % 10}" for i in range(n)]),
+        })
+
+    def test_empty_grid_becomes_estimation_not_ok(self) -> None:
+        res = tr.estimate_outcome_h3("CER", self._degenerate_sub(), "FIAR_median",
+                                     n_boot=10, seed=1)
+        assert res["estimation_ok"] is False
+        assert "ThresholdSampleTooThin" in res["estimation_error"]
+        # and the row is still usable downstream: the verdict says so in words
+        assert tr.assign_h3_verdict(False, False, False, False, float("nan"), True) ==             tr.H3_VERDICT_INSUFFICIENT
+
+    def test_plain_valueerror_still_propagates(self, monkeypatch) -> None:
+        """The whole point of the dedicated subclass: estimate_outcome_h3 catches
+        ONLY (LinAlgError, ThresholdSampleTooThin), so a coding-error ValueError
+        must NOT be absorbed into an estimation_ok=False row."""
+        def _boom(*_a, **_k):
+            raise ValueError("a genuine bug, not a thin sample")
+        monkeypatch.setattr(tr, "build_threshold_grid", _boom)
+        with pytest.raises(ValueError, match="a genuine bug"):
+            tr.estimate_outcome_h3("CER", self._degenerate_sub(), "FIAR_median",
+                                   n_boot=10, seed=1)
 
     def test_is_a_valueerror_subclass(self) -> None:
         assert issubclass(tr.ThresholdSampleTooThin, ValueError)

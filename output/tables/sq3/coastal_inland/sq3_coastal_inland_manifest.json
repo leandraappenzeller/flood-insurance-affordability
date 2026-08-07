@@ -1,8 +1,8 @@
 {
   "analysis": "SQ3 coastal vs inland \u2014 flood risk, FIAR, dynamic indicators and burden threshold by state group",
   "script": "11_SQ3_coastal_inland.py",
-  "executed_utc": "2026-08-07T07:39:31+00:00",
-  "runtime_seconds": 20.074,
+  "executed_utc": "2026-08-07T07:59:30+00:00",
+  "runtime_seconds": 724.177,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -16,7 +16,7 @@
     }
   },
   "git": {
-    "commit": "8cd33ae37fc068c3d72319ac524c9d19dd374d53",
+    "commit": "cf4eecf43a92562ade5181143717b4e5b06471db",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
