@@ -815,7 +815,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     if threshold_mode is None:
         print(f"\n{'=' * 70}")
         print("PART 2D — coastal/inland burden threshold SKIPPED (not requested).")
-        print("  Re-run with --threshold smoke (wiring check) or --threshold final")
+        print("  Re-run with --mode smoke (wiring check) or --mode final")
         print("  (thesis-grade, author-run) to produce it.")
         print(f"{'=' * 70}")
     else:
