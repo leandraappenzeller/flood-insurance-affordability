@@ -37,11 +37,12 @@ ALTERNATIVES STRESS-TESTED
                       headline outcomes.
 
 The slope test here is the SAME confirmatory one as the primary
-(10_SQ2_threshold.SLOPE_HYPOTHESIS: H0: delta_beta <= 0 vs H1: delta_beta > 0), so
-a variant can only ever fail to support H3, never "support" a flattening. Its
-exploratory downward mirror runs alongside it in a separate Holm family and, as in
-the primary, decides only the "contradicted" verdict. Also reported per outcome:
-the as-if-tau-known conditional one-sided p, as a documented technical value.
+(10_SQ2_threshold.SLOPE_HYPOTHESIS: H0: delta_beta <= 0 vs H1: delta_beta > 0), on
+HC0 standard errors at tau_hat. It is one-sided, so a variant can only fail to
+support H3, never "support" a flattening; there is no downward mirror and no
+second slope family. Stage 2b (the Hansen LR confidence set) is computed here too,
+by the primary module's own functions -- except for the imposed-tau variant, which
+did not estimate a threshold and therefore reports none.
 
 Reuses the Hansen machinery + the H3 classifier/verdict from 10_SQ2_threshold.py
 through core_io.load_sibling (its module name starts with a digit, so a plain
@@ -52,10 +53,10 @@ OUTPUT
 ------
   output/tables/sq2/threshold_h3_robustness.csv   one row per (variant, outcome):
       verdict, existence/slope p-values (raw + Holm, confirmatory AND exploratory
-      mirror), tau_hat and its PROVISIONAL LR set (tau_ci_method names it as
-      provisional -- it is NOT a final 95% CI), Delta-beta and its HC0 standard
-      error, the descriptive fitted values at tau_hat and their difference,
-      verdict_changed_vs_primary, the
+      mirror), tau_hat and its Hansen heteroskedastic LR 95% confidence set
+      (outer bounds, component count and the disconnected / full-support flags),
+      Delta-beta and its HC0 standard error, the descriptive fitted values at
+      tau_hat and their difference, verdict_changed_vs_primary, the
       weak-identification flags behind a downgraded verdict, where an imposed-tau
       outcome inherited its threshold support from, and -- for no_controls only --
       the tau_hat location comparison against the primary.
@@ -114,17 +115,19 @@ FORCE_STALE: bool = False
 # returns, in the order they are written to threshold_h3_robustness.csv. Listed
 # here (rather than read off a returned dict) so a variant whose ESTIMATION
 # FAILED still emits every column, and the CSV has one fixed schema.
+# The five below are the WHOLE set compute_weak_id_flags() now returns. The five
+# that used to follow them -- confidence_interval_wide,
+# bootstrap_threshold_multimodal, too_few_counties_below/above and
+# excessive_bootstrap_failures -- were produced ONLY by the retired pairs
+# bootstrap and the retired county-count guards. Nothing has computed them since
+# D4, so they were emitting a constant False column; they are removed rather than
+# resurrected, and the bootstrap that produced them is not coming back.
 WEAK_ID_BOOL_COLUMNS: tuple[str, ...] = (
     "weak_identification_flag",
     "weak_identification_hard",
     "threshold_at_grid_boundary",
     "objective_profile_flat",
     "insufficient_common_support",
-    "confidence_interval_wide",
-    "bootstrap_threshold_multimodal",
-    "too_few_counties_below",
-    "too_few_counties_above",
-    "excessive_bootstrap_failures",
 )
 
 
@@ -312,6 +315,49 @@ def _variant_estimate(
         vcov = tr.hc0_vcov(fit["Z"], fit["resid"])
         rel = tr.regime_relationship(fit, vcov, tau_hat)
 
+        # STAGE 2b, by the SAME primary-module functions. Cheap: the SSE profile
+        # already exists, so this is one quadratic fit plus a comparison.
+        #
+        # An IMPOSED threshold gets NO location interval. It was not estimated
+        # here, so it has no sampling distribution of its own to invert, and
+        # reporting CER's interval beside CDI/DII's imposed tau would attribute
+        # CER's uncertainty to a number that was handed to them.
+        if fixed_tau is not None or sse_seq is None:
+            stage2 = {"tau_ci_method": tr.TAU_CI_METHOD_NOT_APPLICABLE_IMPOSED
+                                       if fixed_tau is not None else tr.TAU_CI_METHOD,
+                      "tau_ci_ok": False,
+                      "tau_ci_failure_reason": ("threshold imposed, not estimated"
+                                                if fixed_tau is not None
+                                                else "no SSE profile"),
+                      "eta_hat_sq": float("nan"),
+                      "tau_ci_low": float("nan"), "tau_ci_high": float("nan"),
+                      "tau_ci_n_accepted": 0, "tau_ci_n_components": 0,
+                      "tau_ci_disconnected": False,
+                      "tau_ci_covers_full_support": False}
+        else:
+            _eta = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat)
+            if not _eta["ok"]:
+                # A Stage-2b failure changes NO verdict -- see the H3 verdict call
+                # below, which does not read any tau_ci_* field.
+                stage2 = {"tau_ci_method": tr.TAU_CI_METHOD, "tau_ci_ok": False,
+                          "tau_ci_failure_reason": _eta["failure_reason"],
+                          "eta_hat_sq": float("nan"),
+                          "tau_ci_low": float("nan"), "tau_ci_high": float("nan"),
+                          "tau_ci_n_accepted": 0, "tau_ci_n_components": 0,
+                          "tau_ci_disconnected": False,
+                          "tau_ci_covers_full_support": False}
+            else:
+                _lr = tr.lr_sequence_and_ci(sse_seq, grid, fit["sse"], len(y),
+                                            _eta["eta_hat_sq"])
+                stage2 = {"tau_ci_method": tr.TAU_CI_METHOD, "tau_ci_ok": True,
+                          "tau_ci_failure_reason": "",
+                          "eta_hat_sq": _eta["eta_hat_sq"],
+                          "tau_ci_low": _lr["tau_ci_low"], "tau_ci_high": _lr["tau_ci_high"],
+                          "tau_ci_n_accepted": _lr["n_accepted_robust"],
+                          "tau_ci_n_components": _lr["n_components_robust"],
+                          "tau_ci_disconnected": _lr["disconnected_robust"],
+                          "tau_ci_covers_full_support": _lr["covers_full_support_robust"]}
+
         # --- weak-identification diagnostics (Task 4) -------------------------
         # The battery hardcoded weak_identification_hard=False, so a variant
         # could report "H3 supported" on a threshold sitting at the grid
@@ -341,6 +387,7 @@ def _variant_estimate(
             "fitted_above_at_tau": rel["fitted_above_at_tau"],
             "estimated_level_discontinuity": rel["estimated_level_discontinuity"],
             "imposed_tau": fixed_tau is not None,
+            **stage2,
             **weak,
         })
     except (np.linalg.LinAlgError, tr.ThresholdSampleTooThin) as exc:
@@ -358,6 +405,12 @@ def _variant_estimate(
                     # imposed_tau=False would be handed an existence p from the
                     # own-threshold family it never joined.
                     "imposed_tau": fixed_tau is not None,
+                    "tau_ci_method": tr.TAU_CI_METHOD, "tau_ci_ok": False,
+                    "tau_ci_failure_reason": "estimation failed before Stage 2b",
+                    "eta_hat_sq": float("nan"),
+                    "tau_ci_low": float("nan"), "tau_ci_high": float("nan"),
+                    "tau_ci_n_accepted": 0, "tau_ci_n_components": 0,
+                    "tau_ci_disconnected": False, "tau_ci_covers_full_support": False,
                     "bootstrap_draws_valid": 0,
                     **{k: (True if k in ("weak_identification_flag", "weak_identification_hard")
                            else False) for k in WEAK_ID_BOOL_COLUMNS},
@@ -573,11 +626,21 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
         "estimated_column": r["outcome"], "n_tracts": r["n_tracts"], "n_counties": r["n_counties"],
         "n_controls": r.get("n_controls", 0), "control_set": r.get("control_set", ""),
         "tau_hat": r["tau_hat"], "tau_hat_pct": tr.fiar_ratio_to_pct(r["tau_hat"]),
-        # PROVISIONAL threshold-uncertainty set -- see tr.TAU_CI_METHOD. NOT a
-        # final 95% CI, and named so that it cannot be read as one.
-        "tau_ci_method": tr.TAU_CI_METHOD,
-        "tau_lr_n_components_robust": r.get("tau_lr_n_components_robust", 0),
-        "tau_lr_covers_full_support": r.get("tau_lr_covers_full_support", False),
+        # STAGE 2b, computed here by the primary module's own functions.
+        "tau_ci_method": r.get("tau_ci_method", tr.TAU_CI_METHOD),
+        "tau_ci_confidence_level": tr.TAU_CI_CONFIDENCE_LEVEL,
+        "tau_ci_ok": r.get("tau_ci_ok", False),
+        "tau_ci_failure_reason": r.get("tau_ci_failure_reason", ""),
+        "tau_ci_low": r.get("tau_ci_low", float("nan")),
+        "tau_ci_high": r.get("tau_ci_high", float("nan")),
+        "tau_ci_low_pct": tr.fiar_ratio_to_pct(r.get("tau_ci_low", float("nan"))),
+        "tau_ci_high_pct": tr.fiar_ratio_to_pct(r.get("tau_ci_high", float("nan"))),
+        "tau_ci_n_accepted": r.get("tau_ci_n_accepted", 0),
+        "tau_ci_n_components": r.get("tau_ci_n_components", 0),
+        "tau_ci_disconnected": r.get("tau_ci_disconnected", False),
+        "tau_ci_covers_full_support": r.get("tau_ci_covers_full_support", False),
+        "eta_hat_sq": r.get("eta_hat_sq", float("nan")),
+        "lr_critical_value": tr.LR_CRITICAL_VALUE,
         # with-controls variants only -- the conditioning check on tau_hat.
         # NaN/empty elsewhere.
         "tau_hat_diff_vs_primary": r.get("tau_hat_diff_vs_primary", float("nan")),

@@ -1,25 +1,29 @@
 """
-tests/test_sq2_stage2_is_quarantined.py — the provisional Stage-2 set decides nothing
+tests/test_sq2_stage2_is_quarantined.py — the Stage-2b confidence set decides nothing
 =====================================================================================
-WHAT THIS PROVES. That the Hansen LR confidence set — computed and exported while
-the Stage-2 threshold-uncertainty method is still awaiting approval — cannot reach
-any decision. Specifically it must not enter:
+WHAT THIS PROVES. That the Hansen heteroskedastic LR confidence set — now the
+REPORTED threshold-location uncertainty measure — describes where the threshold is
+and reaches NO decision. Specifically it must not enter:
 
     * h3_verdict
     * either Holm correction
     * the threshold-existence decision
     * Stage-4A slope inference
 
-WHY A TEST AND NOT A COMMENT. A provisional quantity that is computed, stored and
-printed beside decisive ones is exactly the kind of thing that gets wired into a
-decision later by someone who no longer remembers it was provisional. The
-quarantine has to be checkable, and it has to fail loudly the moment it is
-breached — including by a future edit that looks harmless.
+APPROVING THE METHOD DID NOT CHANGE THAT. Stage 2b answers "how sharply is tau
+located?", which is a different question from "is there a threshold?" (Stage 1)
+and "does the slope steepen?" (Stage 4A). Nothing about a confidence set for a
+location licenses either of those, and a narrow set is not evidence for H3.
+
+WHY A TEST AND NOT A COMMENT. A quantity that is computed, stored and printed
+beside decisive ones is exactly the kind of thing that gets wired into a decision
+later. The quarantine has to be checkable, and it has to fail loudly the moment it
+is breached — including by a future edit that looks harmless.
 
 WHAT IS DELIBERATELY ALLOWED. tau_hat itself feeds Stages 3, 4A and 4B: the
 regime split, the fitted values and the discontinuity are all evaluated at the
-POINT estimate. That is not Stage-2 uncertainty and is not quarantined. Only the
-interval/set is.
+POINT estimate. That is not Stage-2b uncertainty and is not quarantined. Only the
+confidence set is.
 
 This test WRITES NOTHING.
 """
@@ -27,6 +31,7 @@ This test WRITES NOTHING.
 from __future__ import annotations
 
 import inspect
+import math
 import os
 import sys
 
@@ -41,12 +46,18 @@ import core_io  # noqa: E402
 
 tr = core_io.load_sibling("10_SQ2_threshold.py", "_threshold_for_stage2_quarantine")
 
-# Every name by which the provisional Stage-2 set is known.
+# Every name by which the Stage-2b confidence set is known -- the current
+# tau_ci_* schema, the retired tau_lr_* one (a deciding function must not reach
+# for either), and the internal names lr_sequence_and_ci returns.
 _STAGE2_SET_NAMES = (
+    "tau_ci_low", "tau_ci_high", "tau_ci_n_accepted", "tau_ci_n_candidates",
+    "tau_ci_n_components", "tau_ci_disconnected", "tau_ci_covers_full_support",
+    "tau_ci_ok", "eta_hat_sq",
     "tau_lr_n_accepted_robust", "tau_lr_n_components_robust",
     "tau_lr_components_robust", "tau_lr_covers_full_support",
     "components_robust", "components_homosk",
     "accepted_robust", "accepted_homosk",
+    "lr_robust", "lr_homosk",
 )
 
 # The functions that reach a decision. None of them may mention the set.
@@ -167,30 +178,70 @@ class TestFullSupportAcceptanceIsFlagged:
         assert out["n_accepted_robust"] == 40       # NOT 50, which a hull would imply
 
 
-class TestNoFinalCiLabelInThesisFacingOutput:
-    def test_tau_ci_method_announces_provisional_status(self) -> None:
-        assert "PROVISIONAL" in tr.TAU_CI_METHOD
-        assert "not yet approved" in tr.TAU_CI_METHOD
+class TestTheReportedMethodIsNamedExactly:
+    """A confidence set is interpretable only if the reader knows which procedure
+    produced it. The method string is the artefact that carries that, so it is
+    pinned here rather than left to prose."""
 
-    def test_no_column_is_named_like_a_settled_confidence_interval(self) -> None:
-        """`tau_ci_low` / `tau_ci_high` would read as a final CI. The exported
-        names say `lr_set`, and `tau_ci_method` is the one `tau_ci_*` key —
-        it carries the disclaimer rather than a number."""
+    def test_method_string_names_hansen_the_scaling_and_the_option(self) -> None:
+        m = tr.TAU_CI_METHOD
+        assert "Hansen" in m
+        assert "heteroskedastic" in m
+        assert "LR" in m and "confidence set" in m
+        assert "quadratic" in m and "nonpar=1" in m
+
+    def test_method_string_claims_nothing_it_does_not_do(self) -> None:
+        """Not clustered, not bootstrapped, not kernel-based — and no longer
+        labelled provisional, now that it is the reported measure."""
+        m = tr.TAU_CI_METHOD.lower()
+        for overclaim in ("cluster", "bootstrap", "provisional",
+                          "kernel", "bandwidth", "silverman"):
+            assert overclaim not in m, f"TAU_CI_METHOD claims {overclaim!r}"
+
+    def test_confidence_level_matches_the_critical_value(self) -> None:
+        assert tr.TAU_CI_CONFIDENCE_LEVEL == 0.95
+        assert tr.LR_CRITICAL_VALUE == pytest.approx(
+            -2.0 * math.log(1.0 - math.sqrt(0.95)), rel=0, abs=1e-12)
+
+    def test_an_imposed_threshold_has_its_own_method_string(self) -> None:
+        """An imposed tau was not estimated here, so it gets no interval — and it
+        says so in the same field a reader looks at for the method."""
+        m = tr.TAU_CI_METHOD_NOT_APPLICABLE_IMPOSED
+        assert "not applicable" in m and "imposed" in m
+        assert m != tr.TAU_CI_METHOD
+
+
+class TestBoundsAreExportedWithWhatQualifiesThem:
+    def test_summary_carries_the_bounds_and_every_qualifier(self) -> None:
+        """tau_ci_low/tau_ci_high are Hansen-style OUTER BOUNDS and are reported.
+        What keeps that honest is that they never travel alone: the component
+        count and the two flags say when the bounds are not an interval, and when
+        they are simply the whole admissible support."""
         results = {o: dict(
             outcome=o, outcome_label=o, sample_definition="s", n_tracts=10,
             estimation_ok=True, model_specification="fully_switching",
             fiar_definition="CBO", outcome_h3_verdict=tr.H3_VERDICT_NO_THRESHOLD,
         ) for o in tr.H3_OUTCOMES}
         cols = set(tr.build_h3_summary(results, "smoke", 100, 42).columns)
-        assert "tau_ci_low" not in cols and "tau_ci_high" not in cols
-        assert "tau_ci_method" in cols
-        # The accepted set is exported AS A SET.
-        assert {"tau_lr_n_accepted_robust", "tau_lr_n_components_robust",
-                "tau_lr_components_robust", "tau_lr_covers_full_support"} <= cols
-        # And NO bound-pair column may exist: a (lo, hi) pair IS the convex hull,
-        # whatever it is called, and the hull asserts coverage the criterion did
-        # not grant when the set is disconnected.
-        for c in cols:
-            assert not c.endswith("_95ci"), f"{c} claims a 95% interval"
-            assert not (c.startswith("tau_lr_set_low") or c.startswith("tau_lr_set_high")), \
-                f"{c} is a hull bound; the accepted set must not be convexified"
+        required = {"tau_ci_method", "tau_ci_confidence_level", "tau_ci_ok",
+                    "tau_ci_failure_reason", "tau_ci_low", "tau_ci_high",
+                    "tau_ci_n_accepted", "tau_ci_n_components",
+                    "tau_ci_disconnected", "tau_ci_covers_full_support"}
+        missing = required - cols
+        assert not missing, f"the summary drops Stage-2b qualifiers: {sorted(missing)}"
+
+    def test_the_set_itself_is_still_exported_as_a_set(self) -> None:
+        """The bounds SUMMARISE the set; they never replace it. The per-candidate
+        flags stay in the LR profile, so a disconnected set is recoverable
+        exactly and is never silently convexified."""
+        src = inspect.getsource(tr.estimate_outcome_h3)
+        assert "accepted_robust" in src, \
+            "the per-candidate accepted flags no longer reach the LR profile"
+        out = tr.lr_sequence_and_ci(np.array([10.0, 10.0, 60.0, 10.0, 10.0]),
+                                    np.arange(5, dtype=float), 10.0, 1000, 1.0)
+        # the bounds span the gap, and the flags say the gap is there
+        assert (out["tau_ci_low"], out["tau_ci_high"]) == (0.0, 4.0)
+        assert out["n_components_robust"] == 2
+        assert out["disconnected_robust"] is True
+        assert out["n_accepted_robust"] == 4        # NOT 5, which the bounds imply
+        assert int(out["accepted_robust"][2]) == 0

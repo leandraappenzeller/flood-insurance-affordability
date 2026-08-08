@@ -280,18 +280,26 @@ class TestPlusOnePSignRegimes:
 # Summary schema (Section 9) + narrative consistency (Section 17.12)
 # =============================================================
 # The Stage-5 thesis-ready row, in stage order. A column named here is one the
-# thesis is entitled to read; a column NOT here (level_jump*, shape_label,
-# tau_ci_low/high) was removed by an explicit D4 decision, and
-# test_sq2_stage2_is_quarantined.py asserts the retired CI names stay absent.
+# thesis is entitled to read; a column NOT here (level_jump*, shape_label) was
+# removed by an explicit D4 decision. The Stage-2b block below is the Hansen
+# heteroskedastic LR confidence set, and every bound in it is required to travel
+# with the flags that qualify it -- test_sq2_stage2_is_quarantined.py pins that
+# contract, and pins that the set still decides nothing.
 REQUIRED_H3_SUMMARY_COLUMNS = [
     "outcome", "outcome_label", "sample_definition", "n_tracts", "n_counties",
     "analysis_unit", "regression_weighting", "dependence_assumption", "heteroskedasticity",
     # Stage 1
     "existence_p_raw", "existence_p_holm", "existence_family_size", "threshold_supported",
-    # Stage 2 (PROVISIONAL -- the set is exported, never as a final CI)
-    "tau_hat", "tau_hat_pct", "tau_ci_method",
-    "tau_lr_n_accepted_robust", "tau_lr_n_components_robust",
-    "tau_lr_components_robust", "tau_lr_covers_full_support",
+    # Stage 2 -- tau_hat, then the Hansen heteroskedastic LR confidence set.
+    # The bounds are REQUIRED to appear together with n_components, the
+    # disconnected flag and the full-support flag: bounds alone would read as an
+    # interval the criterion did not grant.
+    "tau_hat", "tau_hat_pct",
+    "tau_ci_method", "tau_ci_confidence_level", "tau_ci_ok",
+    "tau_ci_failure_reason", "tau_ci_low", "tau_ci_high",
+    "tau_ci_low_pct", "tau_ci_high_pct",
+    "tau_ci_n_accepted", "tau_ci_n_candidates", "tau_ci_n_components",
+    "tau_ci_disconnected", "tau_ci_covers_full_support",
     # Stage 3
     "alpha_below", "beta_below", "alpha_above", "beta_above",
     # Stage 4A
@@ -467,22 +475,29 @@ class TestSingularPlural:
 class TestUnsupportedRetentionAndFamilySize:
     def test_unsupported_outcome_keeps_technical_estimates_in_csv(self):
         # Item 7: an unsupported outcome shows only "candidate split" in the console
-        # but its tau/CI must still be written to the machine-readable summary.
+        # but its tau and its Stage-2b set must still reach the machine-readable
+        # summary. A verdict is not a reason to withhold an estimate.
         results = {
             "CER": _fake_result("CER", tr.H3_VERDICT_SUPPORTED),
             "CDI": _fake_result("CDI", tr.H3_VERDICT_NO_THRESHOLD, threshold_supported=False,
-                                tau_hat=0.009, tau_lr_n_accepted_robust=412,
-                                tau_lr_n_components_robust=3),
+                                tau_hat=0.009, tau_ci_ok=True,
+                                tau_ci_low=0.007, tau_ci_high=0.013,
+                                tau_ci_n_accepted=412, tau_ci_n_components=3,
+                                tau_ci_disconnected=True),
             "DII": _fake_result("DII", tr.H3_VERDICT_NO_THRESHOLD, threshold_supported=False),
         }
         df = tr.build_h3_summary(results, mode="final", n_boot=2000, seed=1).set_index("outcome")
         assert not df.loc["CDI", "threshold_supported"]
         assert df.loc["CDI", "tau_hat"] == pytest.approx(0.009)      # retained
-        # The PROVISIONAL Stage-2 set is retained in the machine-readable file
-        # too -- as a SET, not as bounds; tau_ci_method says it is not a final CI.
-        assert df.loc["CDI", "tau_lr_n_accepted_robust"] == 412
-        assert df.loc["CDI", "tau_lr_n_components_robust"] == 3
-        assert "PROVISIONAL" in df.loc["CDI", "tau_ci_method"]
+        # The Stage-2b set is retained too, WITH the qualifiers: the bounds say
+        # 0.7%-1.3%, and the component/disconnected columns say that span is not
+        # a single interval.
+        assert df.loc["CDI", "tau_ci_low"] == pytest.approx(0.007)
+        assert df.loc["CDI", "tau_ci_high"] == pytest.approx(0.013)
+        assert df.loc["CDI", "tau_ci_n_accepted"] == 412
+        assert df.loc["CDI", "tau_ci_n_components"] == 3
+        assert bool(df.loc["CDI", "tau_ci_disconnected"]) is True
+        assert df.loc["CDI", "tau_ci_method"] == tr.TAU_CI_METHOD
 
     def test_family_sizes_surface_in_csv(self):
         # Item 8: the actual Holm family sizes are saved.

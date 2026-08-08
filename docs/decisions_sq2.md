@@ -511,20 +511,75 @@ assertions cannot pass vacuously.
 
 ---
 
-## D6 — Stage-2 threshold uncertainty is NOT settled (2026-08-07)
+## D6 — Stage-2b threshold uncertainty: Hansen's heteroskedastic LR confidence set (opened 2026-08-07, RESOLVED 2026-08-08)
 
-**Status: OPEN.** The pairs-cluster percentile CI is deleted with the bootstrap
-that produced it. Hansen's heteroskedastic LR inversion is computed and exported,
-but the jump/kink-robust choice has not been resolved, so it is **not** the
-approved threshold confidence interval.
+**Decision.** The reported threshold-location uncertainty measure is **Hansen's
+heteroskedastic likelihood-ratio confidence set**, with his **quadratic**
+nuisance-scale estimator (`thr_est.R`, `nonpar=1`). A candidate gamma is accepted
+iff
 
-**Until it is:** the LR set is exported as `tau_lr_set_*` (never `tau_ci_low/high`),
-every row carries `tau_ci_method` announcing its provisional status, and no
-thesis-facing figure or table presents it as a final 95% interval. It reaches no
-decision: not the verdict, not either Holm family, not the existence test, not the
-slope inference. `tests/test_sq2_stage2_is_quarantined.py` enforces that
-structurally and behaviourally.
+```
+LR*_n(gamma) = [SSE(gamma) - SSE(tau_hat)] / eta_hat^2  <=  c_0.95 = -2 log(1 - sqrt(0.95)) = 7.352277
+eta_hat^2 = g2_hat(tau_hat) / g1_hat(tau_hat)
+```
 
-**Open obligation.** `docs/10_test_coverage_migration.md` § 4.3 records that
-"tau's uncertainty is reported somewhere" is deliberately uncovered while this is
-open, and must become a coverage obligation when Stage 2 is approved.
+with each `g` a quadratic in `[1, q, q^2]` fitted to `r1_i = [x_i'(theta1-theta2)]^2`
+and `r2_i = r1_i * e_i^2`, evaluated at `tau_hat`.
+
+**What "heteroskedastic" names, and what it does not.** It names the `eta_hat^2`
+scaling that replaces the homoskedastic `sigma_hat^2` in Hansen's `LR_n`, and
+nothing else. The set is **not** cluster-robust, **not** a bootstrap interval, and
+**not** robust to a misspecified jump or kink. Its critical value assumes this
+file's own framework: independent tracts (`DEPENDENCE_ASSUMPTION`).
+
+**Hansen's kernel option (`nonpar=2`) is NOT implemented, and no bandwidth of any
+kind appears anywhere in `src/10_SQ2_threshold.py`.** The Silverman-style
+`1.06 * sd(q) * n^(-0.2)` fallback that used to sit behind the quadratic is
+deleted and replaced by nothing. The reason is measured rather than asserted: on
+all three real samples Hansen's own two-stage second bandwidth collapses to
+~1e-37, leaving one observation inside the window — an effectively degenerate
+local estimator. That is a finding about these samples; it is **not** a claim
+about the asymptotic rate of his bandwidth rule, whose pilot quantities are
+themselves sample-size dependent. The HLS grid bootstrap is likewise not
+implemented; no procedure was invented or combined.
+
+**Failure is clean and local.** If the quadratic scale comes out invalid
+(`g1 <= 0`, `g2 <= 0`, or non-finite), Stage 2b **alone** fails for that outcome:
+`tau_ci_ok` goes False with a stated reason, and `tau_hat`, Stage 1, Stage 3,
+Stage 4A, Stage 4B and the verdict are computed exactly as they otherwise would
+be. `estimation_ok` stays True.
+
+**The accepted set is kept as a SET, never a hull.** `accepted_robust` in
+`threshold_h3_lr_profile_{outcome}.parquet` is one flag per candidate and is the
+authoritative object. The summary row adds Hansen-style **outer bounds**
+`tau_ci_low` / `tau_ci_high`, which are required to travel with
+`tau_ci_n_components`, `tau_ci_disconnected` and `tau_ci_covers_full_support`.
+When the set is disconnected the bounds are **not** an interval — values between
+them were rejected. When every candidate is accepted, the criterion did not
+localise the threshold, and the full-support flag says exactly that.
+
+**An imposed threshold gets no interval.** In `10b_SQ2_robustness.py` the
+`imposed_cer_tau` variant carries
+`tau_ci_method = "not applicable - threshold imposed from CER"` and
+`tau_ci_ok = False`. It was not estimated there, so it has no sampling
+distribution of its own to invert, and reporting CER's interval beside CDI/DII's
+imposed tau would attribute CER's uncertainty to a number handed to them.
+
+**Stage 2b still reaches NO decision.** Approving the method changed what is
+reported, not what decides. Stage 2b answers "how sharply is tau located?", which
+is a different question from Stage 1's "is there a threshold?" and Stage 4A's
+"does the slope steepen?". It enters neither Holm family, neither support flag,
+nor `outcome_h3_verdict`. `tests/test_sq2_stage2_is_quarantined.py` enforces that
+structurally and behaviourally, and
+`tests/test_sq2_imposed_tau.py::TestStage2bIsTheSameProcedureInBothFiles` pins
+that 10b calls the primary module's functions rather than owning a second copy.
+
+**What this decision did NOT change.** Not the threshold grid, not the trim, not
+the bootstrap draw counts, not the dependence assumption, not H2, not SQ3
+methodology, and no H3 point estimate or p-value. Stage 2b is additive.
+
+**Closed obligation.** `docs/10_test_coverage_migration.md` § 4.3 recorded "tau's
+uncertainty is reported somewhere" as deliberately uncovered while D6 was open.
+It is now covered — see requirements A–L in
+`tests/test_threshold.py::TestStage2bHansenLrConfidenceSet` and
+`tests/test_sq2_imposed_tau.py::TestStage2bIsTheSameProcedureInBothFiles`.

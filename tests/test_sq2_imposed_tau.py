@@ -172,3 +172,123 @@ class TestImposingIsDifferentFromSearching:
                                      n_boot=5, seed=1, fixed_tau=None)
         assert imposed["tau_hat"] != free["tau_hat"]
         assert imposed["delta_beta"] != free["delta_beta"]
+
+
+# =============================================================
+# STAGE 2b in 10b — requirement L of the Stage-2b brief
+# =============================================================
+
+class TestStage2bIsTheSameProcedureInBothFiles:
+    """10b must not grow a second threshold-uncertainty implementation. Every
+    robustness variant that ESTIMATES its threshold gets the LR confidence set
+    from 10_SQ2_threshold's own functions, so a change to the method changes
+    both files at once or neither."""
+
+    @staticmethod
+    def _stage2_frame(n: int = 1500, seed: int = 2) -> pd.DataFrame:
+        """A panel on which STAGE 2b actually SUCCEEDS, so the comparison is
+        between two computed sets rather than two identical failures. _frame()'s
+        evenly-spaced q with homoskedastic noise sends the r2 quadratic negative
+        at tau_hat; drawing q at random and letting the noise scale with q keeps
+        the nuisance-scale fit well posed. The seed is one on which the set comes
+        out NON-DEGENERATE (many candidates accepted, one component), so the
+        comparison below is between two computed sets, not two empty ones."""
+        rng = np.random.default_rng(seed)
+        q = rng.uniform(0.001, 0.03, n)
+        below = q <= 0.012
+        y = np.where(below, 0.3 * q, -0.0444 + 4.0 * q) +             rng.normal(0.0, 0.002 * (1.0 + 8.0 * q), n)
+        return pd.DataFrame({
+            "fips11": [f"{i:011d}" for i in range(n)],
+            "FIAR_median": q,
+            "CER": y,
+            "n_policies": np.full(n, 50.0),
+            "n_policies_y1": np.full(n, 50.0),
+            "weight": np.full(n, 50.0),
+            "cluster": [f"c{i % 30:03d}" for i in range(n)],
+            "intensive_margin_sample": np.ones(n, dtype=bool),
+        })
+
+    def test_a_free_variant_reproduces_the_primary_stage_2_set(self) -> None:
+        """Requirement L. On the same data and the same settings, 10b's free
+        (non-imposed, bivariate, no-controls) variant must return EXACTLY the
+        Stage-2b set the primary path computes — same eta, same bounds, same
+        component count, same flags. Bit-identical, because it is the same
+        code on the same inputs, not a parallel derivation."""
+        df = self._stage2_frame()
+
+        # --- the primary path, spelled out (this IS 10_SQ2_threshold's Stage 2)
+        sub = tr.drop_incomplete(
+            tr.apply_outcome_base_filters(df, "CER", []).copy(),
+            ["CER", "FIAR_median"], "REF", [])
+        y = sub["CER"].to_numpy(float)
+        q = sub["FIAR_median"].to_numpy(float)
+        X = np.empty((len(y), 0))
+        grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS,
+                                       tr.MIN_REGIME_FRAC)
+        tau_hat, sse_seq, fit = tr.estimate_threshold(y, q, X, grid)
+        eta = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat)
+        assert eta["ok"], eta["failure_reason"]
+        lr = tr.lr_sequence_and_ci(sse_seq, grid, fit["sse"], len(y),
+                                   eta["eta_hat_sq"])
+        # anti-vacuity: a set that accepted one candidate, or every candidate,
+        # would let a broken 10b agree with the primary by accident.
+        assert 1 < lr["n_accepted_robust"] < lr["n_candidates"]
+
+        # --- 10b's free variant
+        got = rob._variant_estimate(tr, df, "CER", "FIAR_median",
+                                    tr.TRIM_FRACTION, n_boot=5, seed=1,
+                                    fixed_tau=None)
+        assert got["estimation_ok"], got.get("estimation_error")
+        assert got["tau_hat"] == pytest.approx(tau_hat, rel=0, abs=0)
+        assert got["tau_ci_ok"] is True, got.get("tau_ci_failure_reason")
+        assert got["tau_ci_method"] == tr.TAU_CI_METHOD
+        assert got["eta_hat_sq"] == pytest.approx(eta["eta_hat_sq"], rel=0, abs=0)
+        assert got["tau_ci_low"] == pytest.approx(lr["tau_ci_low"], rel=0, abs=0)
+        assert got["tau_ci_high"] == pytest.approx(lr["tau_ci_high"], rel=0, abs=0)
+        assert got["tau_ci_n_accepted"] == lr["n_accepted_robust"]
+        assert got["tau_ci_n_components"] == lr["n_components_robust"]
+        assert got["tau_ci_disconnected"] == lr["disconnected_robust"]
+        assert got["tau_ci_covers_full_support"] == lr["covers_full_support_robust"]
+
+    def test_10b_owns_no_second_implementation(self) -> None:
+        """Structural. 10b may CALL the primary module's Stage-2b functions; it
+        may not contain the arithmetic itself, or the two files could drift."""
+        src = inspect.getsource(rob)
+        for own_arithmetic in ("def estimate_eta_hat_sq", "def lr_sequence_and_ci",
+                               "def accepted_set_components",
+                               "-2.0 * math.log", "-2 * math.log", "1.06"):
+            assert own_arithmetic not in src, (
+                f"10b re-implements Stage 2b ({own_arithmetic!r}); it must call "
+                "10_SQ2_threshold's functions instead")
+
+    def test_an_imposed_variant_gets_no_location_interval(self) -> None:
+        """An imposed threshold was not estimated here, so it has no sampling
+        distribution of its own to invert. Reporting CER's interval beside
+        CDI/DII's imposed tau would attribute CER's uncertainty to a number that
+        was handed to them."""
+        df = _frame()
+        got = rob._variant_estimate(tr, df, "CER", "FIAR_median",
+                                    tr.TRIM_FRACTION, n_boot=5, seed=1,
+                                    fixed_tau=IMPOSED_TAU)
+        assert got["tau_ci_ok"] is False
+        assert got["tau_ci_method"] == tr.TAU_CI_METHOD_NOT_APPLICABLE_IMPOSED
+        assert "imposed" in got["tau_ci_failure_reason"]
+        assert not np.isfinite(got["tau_ci_low"])
+        assert not np.isfinite(got["tau_ci_high"])
+        assert got["tau_ci_n_components"] == 0
+        assert got["tau_ci_covers_full_support"] is False
+
+    def test_a_stage_2b_failure_does_not_fail_the_variant(self) -> None:
+        """Stage 2b is quarantined in 10b too: an imposed variant has no
+        confidence set at all, and still returns a complete, usable row."""
+        df = _frame()
+        got = rob._variant_estimate(tr, df, "CER", "FIAR_median",
+                                    tr.TRIM_FRACTION, n_boot=5, seed=1,
+                                    fixed_tau=IMPOSED_TAU)
+        assert got["tau_ci_ok"] is False
+        assert got["estimation_ok"] is True
+        for key in ("tau_hat", "beta_below", "beta_above", "delta_beta",
+                    "delta_beta_se", "slope_p_one_sided",
+                    "fitted_below_at_tau", "fitted_above_at_tau",
+                    "estimated_level_discontinuity"):
+            assert np.isfinite(got[key]), key

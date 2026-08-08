@@ -14,6 +14,8 @@ file imports it directly instead.
 from __future__ import annotations
 
 import importlib.util
+import inspect
+import math
 import os
 import sys
 from typing import Any
@@ -126,28 +128,24 @@ class TestIncrementalConcentration:
 
 
 # =============================================================
-# TEST CLASS 0b — sup-LM cluster correction (Monte-Carlo calibration)
+# TEST CLASS 0b — independent cross-check of the sup-LM statistic
 # =============================================================
-
-# =============================================================
-# TEST CLASS 0c — independent cross-checks of the cluster-robust machinery
-# =============================================================
-# Two checks using COMPLETELY DIFFERENT computational routes from the
-# production code, specifically because TestSupLMClusterCorrection only
-# proves the new formula is self-consistent (matches its own derivation) --
-# these prove it agrees with something else entirely.
+# A check that uses a COMPLETELY DIFFERENT computational route from the
+# production code. Self-consistency (a formula matching its own derivation) is
+# not evidence; agreement with an unrelated route is.
+#
+# The Monte-Carlo cluster-correction calibration that used to sit here went with
+# the cluster-corrected sup-LM: since D4 Stage 1 is Hansen's per-observation
+# heteroskedastic sup-LM with a per-observation wild bootstrap.
 
 class TestLMAgreesWithIndependentWald:
     """
-    _sup_lm_cluster()'s score test (null-model-based, via the FWL trick) is
-    asymptotically equivalent to a cluster-robust WALD test computed from
-    the FULL alternative-model fit (fit_regime_ols + cluster_robust_vcov --
-    unrelated code paths, already used and validated throughout
-    slope_inference()). They are not expected to match exactly (LM and Wald
-    differ in finite samples, more so away from the null), but should be
-    strongly correlated and agree on reject/fail-to-reject under both H0 and
-    H1, with the SAME cluster-straddling-gamma setup that breaks the
-    uncorrected LM formula in TestSupLMClusterCorrection.
+    _sup_lm_het()'s score test (null-model-based, via the FWL trick) is
+    asymptotically equivalent to an HC0 WALD test computed from the FULL
+    alternative-model fit (fit_regime_ols + hc0_vcov) -- unrelated code paths
+    reaching the same covariance. They are not expected to match exactly (LM and
+    Wald differ in finite samples, more so away from the null), but should be
+    strongly correlated and agree on reject/fail-to-reject under both H0 and H1.
     """
 
     @staticmethod
@@ -262,6 +260,146 @@ class TestEmptyControlDesign:
 # =============================================================
 # TEST CLASS 1 — known-threshold recovery (Section 8, required test 1)
 # =============================================================
+
+class TestStage2bHansenLrConfidenceSet:
+    """STAGE 2b: the Hansen heteroskedastic LR confidence set, quadratic
+    nuisance scale (nonpar=1). Requirements A-K of the Stage-2b brief."""
+
+    @staticmethod
+    def _fit(seed: int = 4, n: int = 2000, hetero: bool = False):
+        rng = np.random.default_rng(seed)
+        q = rng.uniform(0.001, 0.03, n)
+        d = (q <= 0.012).astype(float)
+        scale = 0.002 * (1 + 8 * q) if hetero else 0.002
+        y = d * (0.3 * q) + (1 - d) * (4.0 * q) + rng.normal(0, scale, n)
+        X = np.empty((n, 0))
+        grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS,
+                                       tr.MIN_REGIME_FRAC)
+        tau, sse_seq, fit = tr.estimate_threshold(y, q, X, grid)
+        return q, X, y, grid, tau, sse_seq, fit
+
+    # --- A: literal [1,q,q^2] vs the centred/scaled implementation ----------
+    def test_A_literal_quadratic_matches_centred_scaled(self) -> None:
+        q, X, y, grid, tau, sse_seq, fit = self._fit()
+        got = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau)
+        assert got["ok"], got["failure_reason"]
+        # literal Hansen form, thr_est.R L186-191
+        diff = tr._regime_difference(q, X, fit["coef"])
+        r1 = diff ** 2
+        r2 = r1 * fit["resid"] ** 2
+        qx = np.column_stack([np.ones_like(q), q, q ** 2])
+        qh = np.array([1.0, tau, tau ** 2])
+        m1, *_ = np.linalg.lstsq(qx, r1, rcond=None)
+        m2, *_ = np.linalg.lstsq(qx, r2, rcond=None)
+        assert got["g1"] == pytest.approx(float(qh @ m1), rel=1e-6)
+        assert got["g2"] == pytest.approx(float(qh @ m2), rel=1e-6)
+
+    # --- B: eta == g2/g1 ----------------------------------------------------
+    def test_B_eta_is_exactly_g2_over_g1(self) -> None:
+        q, X, y, grid, tau, sse_seq, fit = self._fit(hetero=True)
+        got = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau)
+        assert got["ok"]
+        assert got["eta_hat_sq"] == pytest.approx(got["g2"] / got["g1"], rel=0, abs=1e-15)
+
+    # --- C: the LR algebra --------------------------------------------------
+    def test_C_lr_robust_is_sse_gap_over_eta(self) -> None:
+        q, X, y, grid, tau, sse_seq, fit = self._fit()
+        eta = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau)["eta_hat_sq"]
+        out = tr.lr_sequence_and_ci(sse_seq, grid, fit["sse"], len(q), eta)
+        assert np.allclose(out["lr_robust"], (sse_seq - fit["sse"]) / eta, rtol=0, atol=1e-12)
+
+    # --- D: the critical value ---------------------------------------------
+    def test_D_critical_value(self) -> None:
+        assert tr.LR_CRITICAL_VALUE == pytest.approx(
+            -2.0 * math.log(1.0 - math.sqrt(0.95)), rel=0, abs=1e-12)
+        assert tr.TAU_CI_CONFIDENCE_LEVEL == 0.95
+
+    # --- E: tau_hat is always accepted (LR* at tau_hat is 0) ---------------
+    def test_E_tau_hat_is_in_its_own_accepted_set(self) -> None:
+        q, X, y, grid, tau, sse_seq, fit = self._fit()
+        eta = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau)["eta_hat_sq"]
+        out = tr.lr_sequence_and_ci(sse_seq, grid, fit["sse"], len(q), eta)
+        i_tau = int(np.argmin(np.abs(grid - tau)))
+        # LR*(tau_hat) is (SSE(tau_hat) - SSE(tau_hat))/eta = 0 in exact
+        # arithmetic. The two SSEs come from different routes -- the incremental
+        # concentration sweep and the final refit -- so they differ in the last
+        # bits; the tolerance is scaled to eta because the gap is divided by it.
+        assert out["lr_robust"][i_tau] == pytest.approx(0.0, abs=1e-6)
+        assert bool(out["accepted_robust"][i_tau]),             "tau_hat must lie in its own confidence set"
+        assert out["lr_robust"][i_tau] <= tr.LR_CRITICAL_VALUE
+
+    # --- F: Hansen-style bounds are min/max of the accepted candidates -----
+    def test_F_bounds_are_min_and_max_accepted(self) -> None:
+        q, X, y, grid, tau, sse_seq, fit = self._fit()
+        eta = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau)["eta_hat_sq"]
+        out = tr.lr_sequence_and_ci(sse_seq, grid, fit["sse"], len(q), eta)
+        acc = grid[out["accepted_robust"]]
+        assert out["tau_ci_low"] == pytest.approx(float(acc.min()))
+        assert out["tau_ci_high"] == pytest.approx(float(acc.max()))
+
+    # --- G: a disconnected set keeps its components ------------------------
+    def test_G_disconnected_set_is_flagged_and_preserved(self) -> None:
+        grid = np.arange(60, dtype=float)
+        sse = np.full(60, 10.0)
+        sse[25:35] = 10.0 + 50.0             # rejected middle band
+        out = tr.lr_sequence_and_ci(sse, grid, 10.0, 1000, 1.0)
+        assert out["n_components_robust"] == 2
+        assert out["disconnected_robust"] is True
+        assert out["n_accepted_robust"] == 50          # NOT 60, which the hull implies
+        assert out["tau_ci_low"] == 0.0 and out["tau_ci_high"] == 59.0
+
+    # --- H: full support is flagged, never called precise ------------------
+    def test_H_full_support_flag(self) -> None:
+        grid = np.linspace(0.005, 0.02, 40)
+        out = tr.lr_sequence_and_ci(np.full(40, 10.0), grid, 10.0, 1000, 1.0)
+        assert out["covers_full_support_robust"] is True
+        assert out["disconnected_robust"] is False
+        assert out["n_accepted_robust"] == 40
+
+    # --- I: an invalid quadratic scale disables Stage 2b ONLY --------------
+    def test_I_invalid_scale_fails_only_stage_2b(self) -> None:
+        """A degenerate nuisance-scale fit must not take the analysis with it."""
+        q, X, y, grid, tau, sse_seq, fit = self._fit()
+        # coef equal across regimes -> theta1 - theta2 = 0 -> r1 == 0 -> g1 == 0
+        flat = fit["coef"].copy()
+        names = fit["names"]
+        flat[names.index("alpha2")] = flat[names.index("alpha1")]
+        flat[names.index("beta2")] = flat[names.index("beta1")]
+        bad = tr.estimate_eta_hat_sq(q, X, flat, fit["resid"], tau)
+        assert bad["ok"] is False
+        assert "quadratic nuisance-scale estimate invalid" in bad["failure_reason"]
+        assert not np.isfinite(bad["eta_hat_sq"])
+        # tau_hat, the regime fit and the slope test are all still computable
+        vcov = tr.hc0_vcov(fit["Z"], fit["resid"])
+        rel = tr.regime_relationship(fit, vcov, tau)
+        assert np.isfinite(tau)
+        assert np.isfinite(rel["delta_beta"]) and np.isfinite(rel["slope_p_one_sided"])
+        assert tr.assign_h3_verdict(True, True, True, True) == tr.H3_VERDICT_SUPPORTED
+
+    # --- J: no kernel bandwidth anywhere in the Stage-2 scale --------------
+    def test_J_no_silverman_or_kernel_fallback(self) -> None:
+        """No kernel bandwidth may be COMPUTED. The docstring is allowed to say
+        that the old fallback was removed -- that is the record of the decision --
+        so the check strips the docstring and inspects executable lines only."""
+        src = inspect.getsource(tr.estimate_eta_hat_sq)
+        body = src.replace(tr.estimate_eta_hat_sq.__doc__ or "", "")
+        code = " ".join(ln for ln in body.splitlines()
+                        if not ln.strip().startswith("#"))
+        for banned in ("1.06", "-0.2", "0.75 * (1.0 -", "hband", "np.abs(u)"):
+            assert banned not in code, f"a kernel/bandwidth artefact survives: {banned}"
+        # and the retired Silverman expression is nowhere in the module at all
+        whole = open(os.path.join(_SRC_DIR, "10_SQ2_threshold.py"), encoding="utf-8").read()
+        for banned in ("1.06 * sd", "1.06 * np.std", "Silverman rule"):
+            assert banned not in whole, f"{banned} survives in the module"
+
+    # --- K: Stage 2b reaches no H3 decision --------------------------------
+    def test_K_stage2b_fields_do_not_touch_the_verdict(self) -> None:
+        for fname in ("assign_h3_verdict", "regime_relationship", "existence_test",
+                      "holm_correction", "compute_weak_id_flags"):
+            src = inspect.getsource(getattr(tr, fname))
+            for banned in ("tau_ci_", "eta_hat_sq", "lr_robust", "accepted_robust"):
+                assert banned not in src, f"{fname}() reads Stage-2b field {banned}"
+
 
 class TestHC0MatchesHansensWhiteSandwich:
     """STAGE 3. The regime covariance is Hansen's own, not a lookalike.
@@ -400,9 +538,10 @@ class TestEtaHatSq:
         y, q, X, w, c = make_synthetic_threshold_data(gamma_true=0.012, beta1=0.3, beta2=4.0, noise_sd=0.002)
         grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
         tau_hat, _, fit = tr.estimate_threshold(y, q, X, grid)
-        eta_sq = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat)
+        eta = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat)
+        assert eta["ok"], eta["failure_reason"]
         sighat = fit["sse"] / len(y)
-        assert eta_sq == pytest.approx(sighat, rel=0.5)
+        assert eta["eta_hat_sq"] == pytest.approx(sighat, rel=0.5)
 
     def test_lr_robust_equals_homoskedastic_when_eta_equals_sighat(self) -> None:
         """When eta_hat_sq == sighat exactly, LR*_n must equal LR_n exactly --
@@ -432,7 +571,7 @@ class TestEtaHatSq:
         grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
         tau_hat, _, fit = tr.estimate_threshold(y, q, X, grid)
 
-        eta_fn = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat)
+        eta_fn = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat)["eta_hat_sq"]
 
         # Raw-q computation, inlined. Hansen's UNWEIGHTED r1/r2 since D4 -- this
         # reference was previously the retired WLS tilde-space pair, so it is the
@@ -509,29 +648,10 @@ class TestFullySwitchingSpec:
 
 
 
-# =============================================================
-# TEST CLASS 2d — cluster-robust tau CI (county-block bootstrap, C2)
-# =============================================================
-# RE-POINTED 2026-08-07: these two properties used to be asserted against
-# cluster_bootstrap_tau_ci(), a tau-ONLY county bootstrap that was deleted with
-# run_hansen_analysis, its only caller. The primary path never reached it --
-# estimate_outcome_h3 takes tau_ci_lo/hi from bootstrap_threshold_and_slope,
-# whose tau branch is the same computation (same clusters, same rng.choice,
-# same grid rebuild, same estimate_threshold, same [2.5,97.5] percentiles) and
-# which additionally keeps the coefficients each draw already produced. So the
-# C2 verification is kept and pointed at the interval the thesis actually
-# reports; nothing here was weakened to survive the deletion.
-
-def _tau_ci(y, q, X, w, cluster_ids, *, n_boot: int, seed: int):
-    """The tau interval as the PRIMARY path reads it: the county-block
-    percentile CI out of the joint bootstrap."""
-    res = tr.bootstrap_threshold_and_slope(
-        y, q, X, w, cluster_ids,
-        tr.TRIM_FRACTION, tr.MIN_REGIME_FRAC, tr.GRID_MAX_POINTS,
-        n_boot=n_boot, seed=seed,
-    )
-    return res["tau_ci_lo"], res["tau_ci_hi"]
-
+# TEST CLASS 2d — REMOVED. It verified the county-block percentile tau CI, and
+# its helper called tr.bootstrap_threshold_and_slope(), which no longer exists:
+# since D4 the threshold's location uncertainty is Hansen's heteroskedastic LR
+# confidence set, covered by TestStage2bHansenLrConfidenceSet below.
 
 # =============================================================
 # TEST CLASS 3 — slope inference / discontinuity arithmetic
@@ -934,92 +1054,3 @@ class TestThresholdSampleTooThin:
 
     def test_is_a_valueerror_subclass(self) -> None:
         assert issubclass(tr.ThresholdSampleTooThin, ValueError)
-
-
-# =============================================================
-# TEST CLASS — cluster_robust_vcov vectorisation matches the scan formula
-# =============================================================
-
-# =============================================================
-# TEST CLASS — eta^2 kernel fallback also covers quadratic g2<=0 (D1)
-# =============================================================
-
-# Deterministic fixture constants for the g2<=0 case (no RNG anywhere). q spans
-# [0.001, 0.101] with gamma_hat on the RIGHT EDGE but inside the support; the r2
-# hump sits far to the left, so the global quadratic through r2 extrapolates
-# below zero at gamma_hat while the quadratic through the constant r1 stays 1.
-_G2_A, _G2_C, _G2_S = 1.0, 0.03, 0.025
-
-
-def _g2_negative_fixture() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, float]:
-    """(q, X, coef, resid, w, gamma_hat) engineered so the quadratic gives g1>0, g2<0."""
-    q = np.linspace(0.001, 0.101, 201)
-    w = np.ones_like(q)
-    gamma_hat = float(q[-1])
-    X = np.empty((len(q), 0))          # the primary bivariate design
-    # diff = (alpha1-alpha2) + (beta1-beta2)*q, with no controls to add.
-    # coef = [alpha1, alpha2, beta1, beta2] = [1, 0, 0, 0] -> diff == 1
-    # exactly, so with w==1 r1 == 1 everywhere and its quadratic fit is exactly 1.
-    coef = np.array([1.0, 0.0, 0.0, 0.0])
-    resid = np.sqrt(_G2_A * np.exp(-((q - _G2_C) / _G2_S) ** 2))
-    return q, X, coef, resid, w, gamma_hat
-
-
-def _quad_fit_at(vec: np.ndarray, q: np.ndarray, gamma_hat: float) -> float:
-    """EXACTLY estimate_eta_hat_sq's quadratic: mean/std centering, [1, qs, qs^2]
-    design, np.linalg.solve, evaluated at gamma_hat."""
-    q_mean, q_sd = float(np.mean(q)), float(np.std(q))
-    q_sd = q_sd if q_sd > 0 else 1.0
-    qs = (q - q_mean) / q_sd
-    qc = np.column_stack([np.ones_like(qs), qs, qs ** 2])
-    gram = qc.T @ qc
-    coef = np.linalg.solve(gram, qc.T @ vec)
-    gh = (gamma_hat - q_mean) / q_sd
-    return float(np.array([1.0, gh, gh ** 2]) @ coef)
-
-
-class TestEtaHatSqG2Fallback:
-    """D1 (2026-07-30): the nonpar=2 kernel fallback used to trigger on g1<=0
-    ONLY. In the SQ3 inland CER fit the global quadratic returned g1>0 but g2<0,
-    so eta_hat^2 = g2/g1 went NEGATIVE, tripped the sanity DIAGNOSTIC and was
-    silently floored to 1e-6 -- degenerating that fit's robust LR CI. g1 and g2
-    are quadratic fits of non-negative arrays (r1, r2 >= 0 by construction), so
-    EITHER can dip below zero by extrapolation and either must route to the
-    kernel estimator, whose g1_k, g2_k are kernel-weighted sums of those same
-    non-negative arrays and therefore cannot go negative."""
-
-    def test_kernel_fallback_fires_when_quadratic_g2_is_negative(self, capsys: Any) -> None:
-        q, X, coef, resid, w, gamma_hat = _g2_negative_fixture()
-
-        # PRECONDITION P0 -- the regime difference is exactly 1 everywhere, so
-        # r1 == 1 and the r1-quadratic is exactly 1 (guaranteeing g1 > 0).
-        diff = tr._regime_difference(q, X, coef)
-        assert np.allclose(diff, 1.0)
-
-        r1 = w * (diff ** 2)
-        r2 = (w ** 2) * (diff ** 2) * (resid ** 2)
-        g1 = _quad_fit_at(r1, q, gamma_hat)
-        g2 = _quad_fit_at(r2, q, gamma_hat)
-
-        # PRECONDITION P2 -- g1 > 0 but the fitted r2-quadratic at gamma_hat is
-        # NEGATIVE: exactly the shape that slipped past the old g1-only condition.
-        assert g1 > 0
-        assert g2 < 0
-
-        eta_sq = tr.estimate_eta_hat_sq(q, X, coef, resid, gamma_hat)
-        captured = capsys.readouterr().out
-
-        # The NOTE must name g2 -- not g1 -- as the offending quantity.
-        assert "NOTE: estimate_eta_hat_sq() global quadratic gave g2<=0" in captured
-
-        # The returned value must be the Nadaraya-Watson ratio, recomputed here
-        # independently (Silverman bandwidth, Epanechnikov kernel).
-        sd = float(np.std(q))
-        h = 1.06 * sd * len(q) ** (-0.2)
-        u = (q - gamma_hat) / h
-        k = np.where(np.abs(u) <= 1.0, 0.75 * (1.0 - u ** 2), 0.0)
-        expected = float(np.sum(k * r2)) / float(np.sum(k * r1))
-
-        assert eta_sq == pytest.approx(expected, rel=1e-12)
-        # ... and NOT the 1e-6 floor that the negative quadratic collapsed to.
-        assert eta_sq > 1e-5

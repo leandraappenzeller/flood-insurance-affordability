@@ -293,7 +293,9 @@ def block_estimation_split1(tr, d: dict[str, np.ndarray]) -> tuple[list[dict[str
     # than from a second copy of the regime-coefficient bookkeeping here. The two
     # eta^2 routes then differ in exactly one thing -- how the ratio is smoothed
     # at gamma-hat -- which is what makes the attribution measurable.
-    eta_project = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau)
+    # estimate_eta_hat_sq now returns a status dict; Stage 2b can fail cleanly.
+    _eta = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau)
+    eta_project = _eta["eta_hat_sq"] if _eta["ok"] else float("nan")
     r1 = tr._regime_difference(q, X, fit["coef"]) ** 2
     eta_kernel = hansen_kernel_eta2(q, r1, fit["resid"], tau)
 

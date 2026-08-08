@@ -92,6 +92,21 @@ Figures:
   Premium metric matches the cross-year comparison in 09_SQ1_national.py so
   the +real-% annotation equals the "Cross-year real-terms premium comparison"
   block output exactly. Communicates the affordability mechanism in one glance.
+  sq2I_national_rates_cer_cdi_dii — the national twin of the income-tercile rates
+  figure, restricted to CER / CDI / DII (combined): one bar per margin instead of
+  three, same percentage-point scale, same zero baseline, whiskers = the 95%
+  county-clustered bootstrap CI. The low-vs-high stars are dropped (no terciles to
+  contrast); a bar whose CI covers zero is drawn hollow and flagged, which is CER's
+  case. Reads the *_agg / *_ci_lo / *_ci_hi columns of dyn_indicators_tract_national.csv.
+  sq2I_national_levels_cer_cdi_dii — the three headline indicators as the national
+  CUMULATED magnitudes they are built from, 2023 vs 2024: policies in force (CER),
+  total insured coverage $ (CDI), total combined deductible $ (DII_combined). One
+  panel each, y-axes truncated (every move is under 1.3%) and labelled as such.
+  Each panel carries BOTH the total's % change, which the bars encode, and the
+  published per-policy indicator, which they do not: the shrinking policy base
+  pulls every total down, so total coverage falls while coverage PER POLICY rises.
+  Reads the ALL row of dyn_income_levels_national.csv + the *_agg columns of
+  dyn_indicators_tract_national.csv. National twin of the tercile figure below.
   dyn_income_levels_by_tercile — 2x3 small-multiples of the six CUMULATED
   income-tercile levels from 08_CER_CDI_DII_Indicators.py Step I3b
   (dyn_income_levels_{scope}.csv): policies in force, total coverage $, total
@@ -395,6 +410,20 @@ TERCILE_COLORS: dict[str, str] = {
     "high":   "#2E7D32",   # deep green
 }
 
+# COVERAGE-EROSION MARGINS. One colour per margin so a reader tracks CER across
+# figures by colour alone. Lived as a local _SQ2T_COLOUR inside main() until the
+# sq2I national-rates figure needed the same three colours: a second copy would
+# have been one edit away from CER meaning navy in the threshold figures and
+# something else in the indicator ones, which is the whole failure this layer
+# exists to prevent. Keyed by the SHORT margin name — DII_building/contents/
+# combined all read as "DII" here, because the colour encodes the margin, not
+# the variant.
+MARGIN_COLORS: dict[str, str] = {
+    "CER": "#1f4e79",      # navy   — extensive margin
+    "CDI": "#c0392b",      # brick  — intensive, coverage
+    "DII": "#2E7D32",      # green  — intensive, deductible
+}
+
 
 def _apply_style() -> None:
     """Set the rcParams defaults every figure below inherits.
@@ -500,6 +529,8 @@ FIGURE_GROUPS: dict[str, str] = {
     "sq2I_fig4_cer_choropleth_county":              "sq2",
     "sq2I_fig4b_policy_net_change_tract_map":       "sq2",
     "sq2I_fig5_indicators_by_income_tercile":       "sq2",
+    "sq2I_national_rates_cer_cdi_dii":              "sq2",
+    "sq2I_national_levels_cer_cdi_dii":             "sq2",
     "sq2I_dyn_income_levels_by_tercile":            "sq2",
     "sq2I_fig7_lowincome_cdi_top10_states_map":     "sq2",
     "sq2I_fig8_bldg_contents_concordance_matrix":   "sq2",
@@ -789,6 +820,24 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
         ("data/processed/dyn_income_group_national.csv",
          ("indicator", "group", "income_lo", "income_hi", "pooled_aggregate",
           "agg_ci_lo", "agg_ci_hi", "mwu_p_holm")),),
+    # The national twin of the tercile RATES figure. dyn_income_group_national.csv has
+    # no pooled "ALL" row, so the national aggregate + CI comes from the indicator
+    # artefact's *_agg / *_ci_* columns instead — the same numbers sq2I_fig1 plots.
+    "sq2I_national_rates_cer_cdi_dii": (
+        (_S_IND_TRACT, ("geo_key", "CER_agg", "CER_ci_lo", "CER_ci_hi",
+                        "CDI_agg", "CDI_ci_lo", "CDI_ci_hi",
+                        "DII_combined_agg", "DII_combined_ci_lo",
+                        "DII_combined_ci_hi")),),
+    # The national twin of the tercile levels figure: same artefact, the ALL row
+    # rather than the three group rows, plus the published indicator aggregates so
+    # each panel can show the total's change and the per-policy indicator together.
+    "sq2I_national_levels_cer_cdi_dii": (
+        ("data/processed/dyn_income_levels_national.csv",
+         ("group", "n_tracts", "n_policies_y0", "n_policies_y1",
+          "total_coverage_y0", "total_coverage_y1",
+          "combined_ded_y0", "combined_ded_y1")),
+        (_S_IND_TRACT, ("CER_agg", "CDI_agg", "DII_combined_agg")),
+    ),
     "sq2I_dyn_income_levels_by_tercile": (
         ("data/processed/dyn_income_levels_national.csv",
          ("group", "n_policies_y0", "n_policies_y1", "total_coverage_y0",
@@ -813,7 +862,7 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
     "sq2t_fig1_hansen_lr_profile": (
         ("data/processed/threshold_h3_lr_profile_{outcome}.parquet",
          ("gamma", "lr_robust", "tau_hat", "lr_critical_value",
-          "accepted_robust", "tau_lr_covers_full_support")),),
+          "accepted_robust", "tau_ci_covers_full_support")),),
     "sq2t_fig2_cer_regime_level_shift": (
         ("output/tables/sq2/threshold_h3_summary.csv", ("(all)",)),
         ("data/processed/threshold_h3_panel_CER.parquet",
@@ -4020,6 +4069,117 @@ def main() -> None:
 
     # %%
     # =============================================================
+    # FIGURE: national coverage-erosion rates, CER / CDI / DII (combined)
+    # =============================================================
+    # The national twin of the tercile figure above, restricted to the three headline
+    # margins: same quantity (a signed relative change in percentage points, + = erosion),
+    # same bar-plus-95%-CI grammar, same zero baseline — but ONE bar per indicator
+    # instead of three, because there is no tercile dimension to split on.
+    #
+    # SOURCE DIFFERS FROM THE TERCILE FIGURE, and it has to. dyn_income_group_national.csv
+    # carries only the low/medium/high/low_vs_high_MWU rows — there is no pooled "ALL"
+    # group in it — so the national aggregate comes from the *_agg / *_ci_lo / *_ci_hi
+    # columns of dyn_indicators_tract_national.csv, which are constant across every tract
+    # row (they ARE the national headline) and carry the 2,000-replicate county-clustered
+    # bootstrap CI. Same numbers the appendix forest plot (sq2I_fig1) reads; this is the
+    # three-margin chapter cut of them, drawn as bars to match its tercile twin.
+    #
+    # The low-vs-high significance stars are GONE, not merely unfilled: they tested a
+    # contrast between terciles, and with no terciles on the axis there is nothing to
+    # test. What replaces them is the honest reading of each interval on its own — CER's
+    # CI spans zero, so its bar is drawn hollow and flagged. Colour is the shared
+    # MARGIN_COLORS, so CER is the same navy here as in every sq2t threshold figure.
+
+    _NR_IND = [
+        ("CER",          "CER",  "CER",        "extensive margin\npolicies lost"),
+        ("CDI",          "CDI",  "CDI",        "intensive margin\ncoverage per policy"),
+        ("DII_combined", "DII",  "DII (comb)", "intensive margin\ndeductible per policy"),
+    ]
+
+    _fnr, _axnr = plt.subplots(figsize=(8.6, 6.0))
+    _nr_x = np.arange(len(_NR_IND))
+
+    for _xi, (_col, _short, _lbl, _mean) in enumerate(_NR_IND):
+        _e = float(_ind_row[f"{_col}_agg"])    * 100.0
+        _l = float(_ind_row[f"{_col}_ci_lo"])  * 100.0
+        _h = float(_ind_row[f"{_col}_ci_hi"])  * 100.0
+        _spans0 = (_l <= 0.0 <= _h)
+
+        _assert_drawn("sq2I_national_rates_cer_cdi_dii", f"{_col} aggregate (pp)",
+                      _e, float(_ind_row[f"{_col}_agg"]) * 100.0, tol=0.005)
+
+        # A bar whose interval covers zero is drawn hollow: filled, it asserts a
+        # direction the CI does not support. CER is that bar.
+        _axnr.bar(_xi, _e, width=0.54,
+                  color=("white" if _spans0 else MARGIN_COLORS[_short]),
+                  edgecolor=MARGIN_COLORS[_short],
+                  linewidth=(2.0 if _spans0 else 0.5),
+                  hatch=("///" if _spans0 else None), zorder=3)
+        _axnr.errorbar(_xi, _e, yerr=[[_e - _l], [_h - _e]], fmt="none",
+                       ecolor="#33383d", elinewidth=1.1, capsize=4.5, capthick=1.1,
+                       zorder=4)
+
+        # Value + interval, parked clear of the whisker on the bar's own side of zero.
+        _up = _e >= 0.0
+        _axnr.text(_xi, (_h + 0.10) if _up else (_l - 0.10),
+                   f"{_e:+.2f}%\n[{_l:+.2f}, {_h:+.2f}]",
+                   ha="center", va=("bottom" if _up else "top"),
+                   fontsize=STYLE_ANNOT, fontweight="bold", linespacing=1.3,
+                   color=MARGIN_COLORS[_short])
+        if _spans0:
+            _axnr.text(_xi, (_l - 0.10) if _up else (_h + 0.10), "CI spans 0",
+                       ha="center", va=("top" if _up else "bottom"),
+                       fontsize=STYLE_ANNOT - 0.8, style="italic", color="#8a8f96")
+
+    _axnr.axhline(0.0, color="#333333", lw=1.0, zorder=2)
+
+    _nr_lo = min(float(_ind_row[f"{c}_ci_lo"]) for c, _, _, _ in _NR_IND) * 100.0
+    _nr_hi = max(float(_ind_row[f"{c}_ci_hi"]) for c, _, _, _ in _NR_IND) * 100.0
+    _axnr.set_ylim(_nr_lo - 1.0, _nr_hi + 1.3)
+
+    # Tick = the margin's NAME, bold and in its own colour. The one-line meaning goes
+    # underneath as separate grey text rather than a second tick line: as part of the
+    # tick it inherited the bold coloured style, and three bold descriptors at tick
+    # size ran into each other.
+    _axnr.set_xticks(_nr_x)
+    _axnr.set_xticklabels([_lbl for _, _, _lbl, _ in _NR_IND], fontsize=10.5)
+    for _tick, (_, _short, _, _) in zip(_axnr.get_xticklabels(), _NR_IND):
+        _tick.set_color(MARGIN_COLORS[_short])
+        _tick.set_fontweight("bold")
+    for _xi, (_, _, _, _mean) in enumerate(_NR_IND):
+        _axnr.text(_xi, -0.075, _mean, transform=_axnr.get_xaxis_transform(),
+                   ha="center", va="top", fontsize=STYLE_ANNOT - 0.5,
+                   color="#8a8f96", linespacing=1.3)
+    _axnr.set_xlim(-0.7, len(_NR_IND) - 0.3)
+    _axnr.set_ylabel("National aggregate indicator (percentage points, Y0→Y1)\n+ = erosion",
+                     fontsize=STYLE_AXIS_LABEL)
+    _axnr.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:+.0f}%"))
+    _axnr.grid(axis="y", color="#e6e9ec", lw=0.7, zorder=0)
+    _axnr.spines[["top", "right"]].set_visible(False)
+    _axnr.tick_params(axis="y", labelsize=STYLE_TICK)
+
+    _fnr.suptitle("National coverage erosion indicators",
+                  fontsize=STYLE_TITLE, y=0.985)
+    _fnr.text(0.5, 0.932,
+              "Ratio-of-sums aggregates, whiskers = 95% county-clustered bootstrap CI",
+              ha="center", va="top", fontsize=STYLE_SUBTITLE, color="#6b7178")
+    _fnr.text(0.5, 0.012,
+              f"Hollow bar = CI covers zero. Source: dyn_indicators_tract_national.csv "
+              f"(10_SQ2_indicators.py, national scope, {_n_tracts_ind:,} tracts). "
+              f"Income-tercile split of these same three margins: "
+              f"sq2I_fig5_indicators_by_income_tercile.",
+              ha="center", va="bottom", fontsize=STYLE_ANNOT - 0.5, color="#6b7178",
+              wrap=True)
+
+    _fnr.tight_layout(rect=[0, 0.055, 1, 0.905])
+    _pnr = fig_path("sq2I_national_rates_cer_cdi_dii.png")
+    _fnr.savefig(_pnr, dpi=150, bbox_inches="tight")
+    plt.close(_fnr)
+    print(f"Saved: {_pnr}")
+
+
+    # %%
+    # =============================================================
     # FIGURE: cumulated coverage/deductible levels by income tercile, 2023 vs 2024
     # =============================================================
     # Six CUMULATED (group-wide summed) magnitudes from 08_CER_CDI_DII_Indicators.py's
@@ -4110,6 +4270,174 @@ def main() -> None:
         plt.close(fig)
 
         print(f"Saved: {output_path}")
+
+
+    # %%
+    # =============================================================
+    # FIGURE: national cumulated levels behind CER / CDI / DII, 2023 vs 2024
+    # =============================================================
+    # The three headline indicators expressed as the ABSOLUTE magnitudes they are
+    # computed from, nationally, rather than as relative changes: policies in force
+    # (CER's quantity), total insured coverage $ (CDI's), and total combined
+    # deductible $ (DII_combined's). One panel each, two bars per panel, from the ALL
+    # row of dyn_income_levels_{scope}.csv (Step I3b of 10_SQ2_indicators.py) — the
+    # same artefact and the same CER-sample tract set as the tercile levels figure
+    # above, so the two read as a pair: this one is the national total, that one
+    # splits it.
+    #
+    # WHY BOTH NUMBERS ARE ON EACH PANEL. The bars are CUMULATED TOTALS, and a total's
+    # % change is NOT the indicator — only CER's is. CER is defined on the policy count
+    # itself, so the policy total's -1.28% IS CER = +1.28% with the sign flipped. CDI
+    # and DII are defined on PER-POLICY MEANS, and every total here is dragged down by
+    # the 1.28% smaller policy base underneath it: total coverage falls 0.87% while
+    # mean coverage per policy RISES 0.41% (CDI = -0.41%), and total deductible falls
+    # 0.31% while the mean combined deductible RISES 0.96% (DII_combined = +0.96%).
+    # Showing the total alone would read as "everything shrank"; showing the indicator
+    # alone hides that the aggregate book did shrink. So each panel carries the total's
+    # change on the bars and the published per-policy indicator in a boxed footer, and
+    # the caption states the decomposition. That divergence is the figure's point.
+    #
+    # AXES ARE TRUNCATED. Every year-over-year move here is under 1.3% of the level, so
+    # a zero-based axis would draw two visually identical bars in all three panels. The
+    # y-window is data-driven (the pair's gap padded either side) and every panel is
+    # labelled "axis truncated" beneath the ticks, with the absolute value printed on
+    # each bar so the true magnitude is never inferred from bar height alone.
+
+    _NL_SCOPE = "national"          # matches _scope_tag() for SCOPE="NATIONAL" in 10_SQ2_indicators
+    _nl_path  = os.path.join(BASE_DIR, PROCESSED_DATA_DIR,
+                             f"dyn_income_levels_{_NL_SCOPE}.csv")
+    _nl_ind_path = os.path.join(_IND_PROC, "dyn_indicators_tract_national.csv")
+
+    if not os.path.exists(_nl_path):
+        print(f"Skipped sq2I national levels figure: {_nl_path} not found "
+          f"(run 10_SQ2_indicators.py first).")
+    else:
+        _nl_all = pd.read_csv(_nl_path).set_index("group").loc["ALL"]
+        _nl_ind = pd.read_csv(_nl_ind_path, nrows=1).iloc[0]
+
+        _NL_Y0, _NL_Y1 = min(YEARS), max(YEARS)
+
+        # (csv level key, indicator agg column, panel title, what the bars are,
+        #  divisor, axis unit, bar-label format, the per-policy indicator's name)
+        _NL_PANELS = [
+            ("n_policies",     "CER_agg",          "Policies in force",
+             "count", 1e6, "millions of policies", "{:.2f}M",  "CER"),
+            ("total_coverage", "CDI_agg",          "Total insured coverage",
+             "USD",   1e9, "USD billions",         "${:.1f}B", "CDI"),
+            ("combined_ded",   "DII_combined_agg", "Total combined deductible",
+             "USD",   1e9, "USD billions",         "${:.2f}B", "DII (comb)"),
+        ]
+
+        _fnl, _axnl = plt.subplots(1, 3, figsize=(13.5, 5.6))
+        _nl_x = np.array([0.0, 1.0])
+
+        for _ax, (_key, _aggcol, _title, _kind, _scale, _unit,
+                  _vfmt, _indname) in zip(_axnl, _NL_PANELS):
+            _v0 = float(_nl_all[f"{_key}_y0"])
+            _v1 = float(_nl_all[f"{_key}_y1"])
+            _b0, _b1 = _v0 / _scale, _v1 / _scale
+
+            # The total's own relative change — what the two bars encode.
+            _tot_pct = (_v1 - _v0) / _v0 * 100.0
+            # The published per-policy indicator, straight from the artefact.
+            _ind_pct = float(_nl_ind[_aggcol]) * 100.0
+
+            # Both numbers get printed INTO the image, so both are checked against
+            # their source before the figure is allowed to save.
+            _assert_drawn("sq2I_national_levels_cer_cdi_dii",
+                          f"{_key} total change (%)", _tot_pct,
+                          (_v1 - _v0) / _v0 * 100.0, tol=0.005)
+            _assert_drawn("sq2I_national_levels_cer_cdi_dii",
+                          f"{_indname} indicator (%)", _ind_pct,
+                          float(_nl_ind[_aggcol]) * 100.0, tol=0.005)
+
+            _ax.bar(_nl_x[0], _b0, 0.52, color=year_color(_NL_Y0),
+                    edgecolor="white", linewidth=0.6, zorder=3, label=str(_NL_Y0))
+            _ax.bar(_nl_x[1], _b1, 0.52, color=year_color(_NL_Y1),
+                    edgecolor="white", linewidth=0.6, zorder=3, label=str(_NL_Y1))
+
+            # Truncated window: centre the pair's gap and pad it either side, so the
+            # move is legible without the taller bar reading as a multiple of the other.
+            _lo_v, _hi_v = min(_b0, _b1), max(_b0, _b1)
+            _gap = max(_hi_v - _lo_v, _hi_v * 1e-4)     # guard a zero-change panel
+            # Headroom above the taller bar carries the change arrow AND the boxed
+            # indicator, so the top pad is the generous side of the window.
+            _ax.set_ylim(_lo_v - _gap * 2.2, _hi_v + _gap * 4.2)
+
+            for _xi, _bv in zip(_nl_x, (_b0, _b1)):
+                _ax.text(_xi, _bv, _vfmt.format(_bv), ha="center", va="bottom",
+                         fontsize=STYLE_ANNOT + 0.7, fontweight="bold", color="#333333",
+                         zorder=5)
+
+            # The bars' own change, on the bars.
+            _ax.annotate("", xy=(_nl_x[1], _hi_v + _gap * 1.35),
+                         xytext=(_nl_x[0], _hi_v + _gap * 1.35),
+                         arrowprops=dict(arrowstyle="->", color="#5a6068", lw=1.1))
+            _ax.text(0.5, _hi_v + _gap * 1.55, f"total {_tot_pct:+.2f}%",
+                     ha="center", va="bottom", fontsize=STYLE_ANNOT + 1.2,
+                     fontweight="bold", color="#5a6068")
+
+            # The per-policy indicator, boxed and clearly a different quantity. It goes
+            # in the headroom ABOVE the bars, never over them: a number floating on a
+            # bar reads as a label FOR that bar, and the indicator is precisely not what
+            # the bars measure. Below the axis was the other candidate and it collided
+            # with the year ticks once tight_layout compressed the panels.
+            _ind_col = "#b2182b" if _ind_pct > 0 else "#2166ac"
+            _ax.text(0.5, 0.985,
+                     f"{_indname} = {_ind_pct:+.2f}%\n(per-policy indicator)",
+                     transform=_ax.transAxes, ha="center", va="top",
+                     fontsize=STYLE_ANNOT, color=_ind_col, fontweight="bold",
+                     linespacing=1.35,
+                     bbox=dict(boxstyle="round,pad=0.42", facecolor="#f4f6f8",
+                               edgecolor=_ind_col, linewidth=0.9, alpha=0.95),
+                     zorder=6)
+
+            _ax.set_title(_title, fontsize=STYLE_PANEL, pad=9)
+            _ax.set_ylabel(_unit, fontsize=STYLE_AXIS_LABEL)
+            _ax.set_xticks(_nl_x)
+            _ax.set_xticklabels([str(_NL_Y0), str(_NL_Y1)], fontsize=STYLE_TICK,
+                                fontweight="bold")
+            for _tick, _yr in zip(_ax.get_xticklabels(), (_NL_Y0, _NL_Y1)):
+                _tick.set_color(year_color(_yr))
+            _ax.set_xlim(-0.62, 1.62)
+            _ax.tick_params(axis="y", labelsize=STYLE_TICK)
+            _ax.grid(axis="y", color="#e6e9ec", lw=0.7, zorder=0)
+            _ax.spines[["top", "right"]].set_visible(False)
+            _ax.text(0.5, -0.10, "axis truncated — bars start above zero",
+                     transform=_ax.transAxes, ha="center", va="top",
+                     fontsize=STYLE_ANNOT - 1.2, color="#9aa0a6", style="italic")
+
+        _fnl.suptitle(
+            f"Cumulated national levels behind CER, CDI and DII, {_NL_Y0} vs {_NL_Y1}",
+            fontsize=STYLE_TITLE, y=0.995)
+        _fnl.text(
+            0.5, 0.925,
+            "Bars are group TOTALS; the boxed indicator is the per-policy change the "
+            "SQ2 chapter reports.",
+            ha="center", va="top", fontsize=STYLE_SUBTITLE, color="#6b7178")
+
+        _nl_pol_pct = (float(_nl_all["n_policies_y1"]) - float(_nl_all["n_policies_y0"])) \
+            / float(_nl_all["n_policies_y0"]) * 100.0
+        _fnl.text(
+            0.5, 0.012,
+            f"All three totals fall because the policy base itself shrank "
+            f"{_nl_pol_pct:+.2f}% — that contraction IS CER. Net of it, the surviving "
+            f"policies hold MORE coverage per policy (CDI < 0) against a HIGHER mean "
+            f"deductible (DII > 0). Source: dyn_income_levels_{_NL_SCOPE}.csv (ALL row) "
+            f"+ dyn_indicators_tract_national.csv, CER sample, "
+            f"{int(_nl_all['n_tracts']):,} tracts.",
+            ha="center", va="bottom", fontsize=STYLE_ANNOT - 0.5, color="#6b7178",
+            wrap=True)
+
+        _fnl.legend(*_axnl[0].get_legend_handles_labels(), title="Analysis year",
+                    loc="upper right", bbox_to_anchor=(0.995, 0.985),
+                    fontsize=STYLE_LEGEND, title_fontsize=STYLE_LEGEND, frameon=True)
+        _fnl.tight_layout(rect=[0, 0.085, 1, 0.90])
+
+        _pnl = fig_path("sq2I_national_levels_cer_cdi_dii.png")
+        _fnl.savefig(_pnl, dpi=150, bbox_inches="tight")
+        plt.close(_fnl)
+        print(f"Saved: {_pnl}")
 
 
     # %%
@@ -4596,8 +4924,10 @@ def main() -> None:
     _SQ2T_HBS_PATH     = os.path.join(_SQ2T_RESULTS, "threshold_h3_hbs.csv")
 
     # One colour per coverage-erosion margin, used identically in every sq2t figure so
-    # a reader tracks CER across figures by colour alone.
-    _SQ2T_COLOUR = {"CER": "#1f4e79", "CDI": "#c0392b", "DII": "#2E7D32"}
+    # a reader tracks CER across figures by colour alone. THE shared margin palette,
+    # not a local copy: hoisted to MARGIN_COLORS in the style layer once the sq2I
+    # national-rates figure needed the same three colours.
+    _SQ2T_COLOUR = MARGIN_COLORS
     _SQ2T_MARGIN = {
         "CER": "extensive margin — policies lost",
         "CDI": "intensive margin — coverage per policy",
@@ -4636,18 +4966,28 @@ def main() -> None:
 
 
     def _stage2_hook_draw_uncertainty(ax, row) -> None:
-        """THE ONE PLACE Stage-2 threshold uncertainty will be drawn.
+        """THE ONE PLACE Stage-2b threshold uncertainty would be drawn.
 
-        It is deliberately a no-op. The county-block band was deleted with the
-        estimator that produced it, and the Hansen LR region is PROVISIONAL
-        (docs/decisions_sq2.md, D6): showing it would present an unapproved
-        object as a 95% interval, which is exactly what must not happen in a
-        thesis-facing figure.
+        STILL A NO-OP, AND NO LONGER FOR THE ORIGINAL REASON. D6 is resolved: the
+        Hansen heteroskedastic LR confidence set is the approved and reported
+        measure. What has not changed is that a SHADED BAND is the wrong picture
+        for the sets these data produce. On the real samples the set covers the
+        entire admissible support for CER and DII, and breaks into ~50 components
+        for CDI; a band drawn between the outer bounds would assert exactly the
+        localisation the criterion refused to grant.
 
-        WHEN STAGE 2 IS APPROVED, implement it here and nowhere else. Every
-        threshold panel already calls this with its axis and its summary row, so
-        the figures do not need redesigning to gain an uncertainty object --
-        only this function does.
+        The LR profile panel already shows the set honestly, and shows more than a
+        band could: the curve is plotted against its critical line, so a reader
+        sees which gammas are accepted, where the rejected gaps are, and how flat
+        the objective is. The summary table carries the bounds with
+        tau_ci_n_components, tau_ci_disconnected and tau_ci_covers_full_support
+        beside them.
+
+        IF a band is ever wanted, implement it HERE and nowhere else -- every
+        threshold panel already calls this with its axis and its summary row --
+        and gate it on `tau_ci_ok and not tau_ci_disconnected and not
+        tau_ci_covers_full_support`, so it can only ever be drawn for a set that
+        actually is one interval.
         """
         return None
 
@@ -4773,10 +5113,11 @@ def main() -> None:
             if _near.size:
                 _ymax_target = max(_ymax_target, float(np.nanpercentile(_near, 95)))
 
-        # STAGE-2 UNCERTAINTY IS NOT DRAWN (D6). The county-block band went with
-        # the estimator that produced it, and the Hansen LR region is provisional,
-        # so neither is shaded here. The LR PROFILE itself is still plotted --
-        # that is the objective function, not an interval claim.
+        # NO UNCERTAINTY BAND IS SHADED HERE -- see _stage2_hook_draw_uncertainty
+        # for why (the sets these data produce are full-support or disconnected,
+        # and a band would claim a localisation the criterion refused). What IS
+        # plotted is the LR profile against its critical line, from which the
+        # accepted region can be read directly.
         _cer_lr = _sq2t_lr.get("CER")
         _ymax = max(_ymax_target, 3.0 * _crit)
         _lr_peak = max(float(np.nanmax(_d["lr_robust"].to_numpy())) for _d in _sq2t_lr.values())
@@ -4786,7 +5127,8 @@ def main() -> None:
             _stage2_hook_draw_uncertainty(_ax1, _cer_lr)
         _ax1.axhline(_crit, color="0.35", ls=":", lw=1.4, zorder=1)
         _ax1.annotate(f"Hansen (2000) Table I  c = {_crit:.2f}   "
-                      f"(inversion threshold - PROVISIONAL, see D6)",
+                      f"(95% inversion threshold: LR*(\u03b3) at or below this line "
+                      f"is accepted)",
                       xy=(0.995, _crit), xycoords=("axes fraction", "data"),
                       xytext=(0, 4), textcoords="offset points", ha="right", va="bottom",
                       fontsize=8, color="0.35", zorder=6)

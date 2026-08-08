@@ -27,7 +27,7 @@ Each line names the removed machinery and the decision that removed it.
 | `TestBootstrapThresholdAndSlope` (5) | `bootstrap_threshold_and_slope` | pairs bootstrap deleted |
 | `TestLevelJump::test_bootstrap_returns_level_jump_fields` (1) | bootstrap level-jump fields | Stage 4B — discontinuity is descriptive, no bootstrap |
 | `TestLevelJumpFamily` (3) | level-jump Holm family | Stage 4B — no Holm family for the discontinuity |
-| `TestCenteredBootstrapP` (9) | co-primary null-recentred p | Stage 4A — one analytic HC0 p, no co-primary pair; `_centered_bootstrap_p` now dead |
+| `TestCenteredBootstrapP` (9) | co-primary null-recentred p | Stage 4A — one analytic HC0 p, no co-primary pair; `_centered_bootstrap_p` deleted 2026-08-08 |
 | `TestClassifySlopeShape` (12) | significance-gated shape classifier | Stage 5 — no inferential categoricals |
 | `TestNarrativeConsistency` (3) | verdict↔shape-label consistency | same — the shape label no longer exists |
 | `TestJointBreakVerdict` (1) | `H3_VERDICT_NO_SLOPE_CHANGE` ("decomposition inconclusive") | Stage 5 — four verdicts |
@@ -93,11 +93,20 @@ protected still exists. Each is explicitly re-covered:
 2. **"the existence statistic must not be zero / must be a proper p."** Was carried
    by the three-branch tests → `test_sq2_existence.py::test_plus_one_convention_and_its_floor`.
 3. **"tau's uncertainty is reported somewhere."** Was `TestClusterTauCIFromJointBootstrap`.
-   Deliberately NOT re-covered by an equivalent assertion: Stage 2 is unresolved,
-   and a test asserting properties of the provisional LR set would entrench it.
-   What IS covered is the quarantine — `test_sq2_stage2_is_quarantined.py` — i.e.
-   that the provisional set reaches no decision. When Stage 2 is approved this
-   line becomes a real coverage obligation and must be revisited.
+   **NOW COVERED (2026-08-08), obligation closed.** Decision D6 approved Hansen's
+   heteroskedastic LR confidence set with the quadratic nuisance scale, so this is
+   a real coverage obligation again and is met by:
+   - `tests/test_threshold.py::TestStage2bHansenLrConfidenceSet` — requirements
+     A–K: the literal `[1, q, q^2]` fits, `eta = g2/g1`, the LR algebra, the
+     critical value, `tau_hat` always accepted, bounds = min/max of the accepted
+     candidates, a disconnected set kept disconnected, the full-support flag, a
+     clean Stage-2b-only failure, no kernel/bandwidth artefact anywhere in the
+     scale, and that no deciding function reads a Stage-2b field.
+   - `tests/test_sq2_imposed_tau.py::TestStage2bIsTheSameProcedureInBothFiles` —
+     requirement L: 10b's free variant reproduces the primary set bit-for-bit,
+     10b owns no second implementation, and an imposed tau gets no interval.
+   - `tests/test_sq2_stage2_is_quarantined.py` — unchanged in purpose: the set is
+     now reported, and still decides nothing.
 4. **`TestSmokeRegression` frozen values (5).** The frozen tau_hat / existence p /
    slope p describe the pre-D4 estimator and cannot survive. They are NOT deleted
    silently: the guard stays and is **re-frozen from the author's canonical run**,
@@ -108,6 +117,18 @@ protected still exists. Each is explicitly re-covered:
 
 ## 5. Not a coverage question, recorded here to avoid confusion
 
-`cluster_robust_vcov` and `_centered_bootstrap_p` are now dead code — no caller in
-`src/`. They are deleted with their tests. `_plus_one_bootstrap_p`,
-`describe_slope_pattern` and `_weighted_corr` remain live and keep their tests.
+`cluster_robust_vcov` and `_centered_bootstrap_p` both lost their last caller in
+`src/`, and both lost their tests.
+
+- **`_centered_bootstrap_p` is DELETED** (2026-08-08). It was the null-recentred
+  half of a co-primary pair with the plus-one percentile p; the confirmatory
+  slope test is now the analytic one-sided HC0 test of Stage 4A, which has no
+  bootstrap distribution to recentre, so the pair has no second member left.
+- **`cluster_robust_vcov` is RETAINED** (2026-08-08), with a banner saying
+  outright that nothing in the primary H3 path calls it and that its presence is
+  not evidence the analysis clusters anything. It is kept only because the SQ3
+  dependence decision (D-E3 / D-2D) is still open and would need exactly this
+  estimator if it lands on clustering. Delete it once that decision is recorded.
+
+`_plus_one_bootstrap_p`, `describe_slope_pattern` and `_weighted_corr` remain
+live and keep their tests.
