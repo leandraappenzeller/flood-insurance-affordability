@@ -13,13 +13,6 @@ HYPOTHESIS (H1)  — DIRECTIONAL, as approved 2026-07-27
 "Fully implemented risk-based pricing is associated with a FIAR above the
 pre-reform literature benchmark (CBO 2017)."
 
-(The earlier non-directional wording ("departs systematically from") was
-replaced deliberately: the primary comparison is directional, and a
-non-directional hypothesis must not sit alongside a directional test. The
-verdict logic can still return "contradicted" when the estimate is
-significantly BELOW the benchmark, so a result opposite to H1 is reported as
-such rather than hidden inside "not supported".)
-
 WHAT THIS FILE ANSWERS
 -----------------------------------------
   1. Which FIAR measure and analysis sample are used.
@@ -27,8 +20,7 @@ WHAT THIS FILE ANSWERS
   3. How the 2024 aggregate compares with the CBO (2017) benchmark, and what
      amount of insurance the compared sample actually buys (median coverage).
   4. Where the bulk of the 2024 distribution sits, against CBO's 0.5%-1.5%
-     range — DESCRIPTIVE, and outside the H1 verdict.
-  5. One explicit H1 verdict.
+     range.
 
 It does NOT run, print, or conclude anything about robustness. Robustness lives
 in 09b_SQ1_robustness.py and is never imported or executed from here. The
@@ -43,14 +35,13 @@ BENCHMARK DESIGN  (revised 2026-07-27)
   its minimum-policy floor and its income concept are documented facts and are 
   stated in table 03 (see the Box 3 constants in sq1_core). 
   What keeps this short of a replication is not an
-  unverified source but three residual gaps: the DENOMINATOR POPULATION (CBO's
-  is households in single-family residences, derived rather than published), the
-  COUNTING UNIT, and the FLOOR. The comparison uses this project's own min-10
+  unverified source but two residual gaps: the DENOMINATOR POPULATION (CBO's
+  is households in single-family residences, derived rather than published) 
+  and the FLOOR. The comparison uses this project's own min-10
   sample and the min-25 CBO sample analogy sits in ROB 3.
 
-  TWO QUANTITIES, ONE VERDICT. CBO reports both a central value (0.8% of
-  household income, p. 18) and a range holding the central two thirds of its
-  RATIOS, i.e. of tracts (0.5%-1.5%, p. 18). Only the FIRST decides H1, which is
+  CBO reports both a central value (0.8% of household income, p. 18) and a range 
+  holding the central two thirds of its RATIOS, i.e. of tracts (0.5%-1.5%, p. 18). Only the FIRST decides H1, which is
   a hypothesis about a central tendency. The band comparison (table 07) is
   DESCRIPTIVE: it says where the bulk of the distribution sits and how that
   compares with CBO's range, and it is computed, printed and stored entirely
