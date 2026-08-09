@@ -4,8 +4,8 @@
   "research_question": "What is the post-RR 2.0 distribution of household flood-insurance burden across U.S. census tracts under fully implemented risk-based pricing, and how does it compare to pre-reform benchmarks?",
   "hypothesis": "H1 (directional): fully implemented risk-based pricing is associated with a FIAR above the pre-reform literature benchmark (CBO 2017).",
   "hypothesis_direction": "one-sided (above benchmark), approved 2026-07-27",
-  "executed_utc": "2026-07-28T13:14:43+00:00",
-  "runtime_seconds": 42.84858465194702,
+  "executed_utc": "2026-08-09T07:18:53+00:00",
+  "runtime_seconds": 39.57199287414551,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,8 +19,8 @@
     }
   },
   "git": {
-    "commit": "cc293f79988c3f297bcf0230ef7e03a58a78f2a1",
-    "branch": "h3-threshold-leveljump",
+    "commit": "4cff93df1e3c523268eb27fa8b8c27228c6a97b1",
+    "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
     "untracked_artefacts_ignored": 0,
@@ -30,19 +30,19 @@
   "inputs": [
     {
       "path": "data/processed/matched_tract_B19013_2023.parquet",
-      "sha256": "fc4eaf5ab554389ecb06e811924dfb68c96ba972fce55e854b067a5884837c01"
+      "sha256": "2c8531ccbe3daddfa97836f200d8ffc2848b338c5d4602cfe1c659dcd3d3424f"
     },
     {
       "path": "data/processed/matched_tract_B19013_2024.parquet",
-      "sha256": "9e301ff1059a8342500ed6e893fb7447493faddef5f318df9697ba487c3b478b"
+      "sha256": "2636335e023eb40ca4fc519f77ed6f60a1965cee3a25aeee0c0d7d7ed438998b"
     },
     {
       "path": "data/processed/fiar_sample_counts_B19013.csv",
-      "sha256": "c61aeb60630f77552739b84efc125dd24be07e704dfb19547a58bc74fc2d8cc8"
+      "sha256": "1c16d4338a6fd92e0a7ddf11705ac6c2e425f215b2a0616ea7897377d82da3c4"
     },
     {
       "path": "data/processed/fiar_unmatched_tracts_B19013.csv",
-      "sha256": "8e7f45393bb1b35809742fd0d20c2e6e2a9b15c9bd080114ccf900877892556e"
+      "sha256": "6d04936be7ba17d58b6ec75093a63098437b2cc37dec3797f8519a77681d557f"
     },
     {
       "path": "data/processed/nfip_sfh_analysis.parquet",
@@ -57,30 +57,30 @@
     "inputs": [
       {
         "path": "data/processed/matched_tract_B19013_2023.parquet",
-        "sha256": "fc4eaf5ab554389ecb06e811924dfb68c96ba972fce55e854b067a5884837c01",
-        "size_bytes": 1450800,
-        "modified_utc": "2026-07-28T12:42:58+00:00",
+        "sha256": "2c8531ccbe3daddfa97836f200d8ffc2848b338c5d4602cfe1c659dcd3d3424f",
+        "size_bytes": 1400647,
+        "modified_utc": "2026-08-09T07:13:12+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/matched_tract_B19013_2024.parquet",
-        "sha256": "9e301ff1059a8342500ed6e893fb7447493faddef5f318df9697ba487c3b478b",
-        "size_bytes": 1456352,
-        "modified_utc": "2026-07-28T12:43:00+00:00",
+        "sha256": "2636335e023eb40ca4fc519f77ed6f60a1965cee3a25aeee0c0d7d7ed438998b",
+        "size_bytes": 1407114,
+        "modified_utc": "2026-08-09T07:13:16+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/fiar_sample_counts_B19013.csv",
-        "sha256": "c61aeb60630f77552739b84efc125dd24be07e704dfb19547a58bc74fc2d8cc8",
+        "sha256": "1c16d4338a6fd92e0a7ddf11705ac6c2e425f215b2a0616ea7897377d82da3c4",
         "size_bytes": 134,
-        "modified_utc": "2026-07-28T12:43:01+00:00",
+        "modified_utc": "2026-08-09T07:13:17+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/fiar_unmatched_tracts_B19013.csv",
-        "sha256": "8e7f45393bb1b35809742fd0d20c2e6e2a9b15c9bd080114ccf900877892556e",
-        "size_bytes": 178108,
-        "modified_utc": "2026-07-28T12:43:01+00:00",
+        "sha256": "6d04936be7ba17d58b6ec75093a63098437b2cc37dec3797f8519a77681d557f",
+        "size_bytes": 243933,
+        "modified_utc": "2026-08-09T07:13:17+00:00",
         "status": "read"
       },
       {
@@ -134,13 +134,13 @@
     "acs_table": "B19013",
     "acs_variable": "B19013_001E",
     "acs_column": "median_hh_income",
-    "universe": "households (all occupied housing units)",
+    "universe": "Households",
     "description": "median household income, all households",
     "fiar_denominator_phrase": "tract median household income",
     "raw_filename": "acs_B19013_{year}.parquet",
     "vintage_rescue_from_brackets": true,
     "income_basis_column_value": "B19013 (B19013_001E)",
-    "defined_in": "07_ACSNFIPMatch.INCOME_DEFINITIONS"
+    "defined_in": "07_acs_nfip_match.INCOME_DEFINITIONS"
   },
   "counting_unit": {
     "in_force_mode": "snapshot",
@@ -158,7 +158,7 @@
       "2023": "policies in force at 2023-12-31, excluding records cancelled on or before that date",
       "2024": "policies in force at 2024-12-31, excluding records cancelled on or before that date"
     },
-    "defined_in": "07_ACSNFIPMatch.in_force_predicate",
+    "defined_in": "07_acs_nfip_match.in_force_predicate",
     "note": "window mode counts policy TERMS, not policies, and exists only to reproduce pre-correction results; it must not be used for thesis outputs"
   },
   "fiar_definitions": {
@@ -172,22 +172,22 @@
   "sample": {
     "definition": "US census tracts with >= 10 in-force NFIP single-family policies (cross-year rescue: retained if the floor is cleared in any analysis year), matched to ACS 5-year B19013 tract median household income, with retired 2010-vintage tract codes rescued via the Census 2020<->2010 relationship file. Counting unit: policies in force at 12-31 of the analysis year (point-in-time snapshot, excluding records cancelled on or before that date), so the policy floor is a floor on policies in force, not on policy terms",
     "min_policies_floor": 10,
-    "cross_year_rescue": "a tract is retained for year Y if it clears the policy floor in ANY analysis year (applied in 07_ACSNFIPMatch.py)",
-    "vintage_rescue": "retired 2010-vintage tract codes receive income imputed from their 2020 successors via the Census 2020<->2010 relationship file (applied in 07_ACSNFIPMatch.py)",
+    "cross_year_rescue": "a tract is retained for year Y if it clears the policy floor in ANY analysis year (applied in 07_acs_nfip_match.py)",
+    "vintage_rescue": "retired 2010-vintage tract codes receive income imputed from their 2020 successors via the Census 2020<->2010 relationship file (applied in 07_acs_nfip_match.py)",
     "per_year": [
       {
         "year": 2023,
-        "n_tracts": 26309,
-        "n_policies": 2330318,
-        "share_policies_rr2": 0.9999939922362527,
+        "n_tracts": 25505,
+        "n_policies": 2280321,
+        "share_policies_rr2": 0.9999938605134979,
         "n_policies_not_rr2": 14,
         "year_description": "post-RR 2.0 (fully implemented: 99.9994% of policies RR 2.0-rated)"
       },
       {
         "year": 2024,
-        "n_tracts": 26280,
-        "n_policies": 2307468,
-        "share_policies_rr2": 0.9999965329963406,
+        "n_tracts": 25486,
+        "n_policies": 2304728,
+        "share_policies_rr2": 0.999996528874557,
         "n_policies_not_rr2": 8,
         "year_description": "post-RR 2.0 (fully implemented: 99.9997% of policies RR 2.0-rated)"
       }
@@ -202,9 +202,9 @@
       "project_fiar_definition": "FIAR_median",
       "project_aggregation": "equally-weighted median across retained tracts",
       "comparability_status": "close analog",
-      "estimate": 0.010208377483005572,
-      "ci_low": 0.009884498753558449,
-      "ci_high": 0.010592612516864471,
+      "estimate": 0.010219397978430423,
+      "ci_low": 0.009884761187865302,
+      "ci_high": 0.010584569789442699,
       "benchmark_inside_ci": false,
       "verdict": "supported"
     }
@@ -215,10 +215,10 @@
     "primary_year": {
       "year": 2024,
       "median_building_coverage": 250000.0,
-      "mean_building_coverage": 227159.8592049814,
+      "mean_building_coverage": 227148.35942106918,
       "median_total_coverage": 350000.0,
-      "share_policies_at_building_limit": 0.7538596418238519,
-      "share_policies_with_contents": 0.8371323025931454
+      "share_policies_at_building_limit": 0.7538230270736007,
+      "share_policies_with_contents": 0.8365475059263194
     }
   },
   "distributional_comparison": {
@@ -233,27 +233,27 @@
     "per_weighting": [
       {
         "weighting": "equal_tract",
-        "share_inside_reference_band": 0.6556697108066971,
-        "share_inside_reference_band_ci_low": 0.6371013685822999,
-        "share_inside_reference_band_ci_high": 0.671973828439759,
-        "share_difference_percentage_points": -1.0996955859969515,
-        "central_band_low": 0.005945026225480871,
-        "central_band_high": 0.01723452213753738,
-        "band_width_ratio": 1.128949591205651,
-        "band_midpoint_shift_pp": 0.1589774181509124,
-        "band_overlap_coefficient": 0.7401166692679471
+        "share_inside_reference_band": 0.6506317193753434,
+        "share_inside_reference_band_ci_low": 0.6336451045849422,
+        "share_inside_reference_band_ci_high": 0.6671698640543258,
+        "share_difference_percentage_points": -1.6034947291323265,
+        "central_band_low": 0.005906508541731392,
+        "central_band_high": 0.017347219435892004,
+        "band_width_ratio": 1.1440710894160613,
+        "band_midpoint_shift_pp": 0.16268639888116967,
+        "band_overlap_coefficient": 0.7364809142238804
       },
       {
         "weighting": "policy_count",
-        "share_inside_reference_band": 0.7132718633584518,
-        "share_inside_reference_band_ci_low": 0.6825479176119016,
-        "share_inside_reference_band_ci_high": 0.739655777642944,
+        "share_inside_reference_band": 0.7121512820601824,
+        "share_inside_reference_band_ci_low": 0.6798832748558611,
+        "share_inside_reference_band_ci_high": 0.738615288755744,
         "share_difference_percentage_points": null,
-        "central_band_low": 0.0060106143425299645,
-        "central_band_high": 0.016006298000634966,
-        "band_width_ratio": 0.9995683658105005,
-        "band_midpoint_shift_pp": 0.10084561715824648,
-        "band_overlap_coefficient": 0.8167492518330349
+        "central_band_low": 0.0060102628274492365,
+        "central_band_high": 0.01603900974816807,
+        "band_width_ratio": 1.0028746920718834,
+        "band_midpoint_shift_pp": 0.10246362878086526,
+        "band_overlap_coefficient": 0.8143608328675148
       }
     ]
   },
