@@ -15,12 +15,16 @@ pre-reform literature benchmark (CBO 2017)."
 
 WHAT THIS FILE ANSWERS
 -----------------------------------------
-  1. Which FIAR measure and analysis sample are used.
-  2. What the national 2024 FIAR distribution looks like.
-  3. How the 2024 aggregate compares with the CBO (2017) benchmark, and what
-     amount of insurance the compared sample actually buys (median coverage).
-  4. Where the bulk of the 2024 distribution sits, against CBO's 0.5%-1.5%
-     range.
+  1.  Which FIAR measure and analysis sample are used.
+  2.  What the national 2024 FIAR distribution looks like.
+  3.  How the 2024 aggregate compares with the CBO (2017) benchmark, and what
+      amount of insurance the compared sample actually buys (median coverage).
+      This is the only input to the H1 verdict.
+  3a. How premium and coverage compare with CBO WITHOUT an income denominator
+      (supplementary).
+  3b. Where the bulk of the 2024 distribution sits, against CBO's 0.5%-1.5%
+      range (descriptive, and outside the verdict path).
+  4.  The H1 conclusion.
 
 It does NOT run, print, or conclude anything about robustness. Robustness lives
 in 09b_SQ1_robustness.py and is never imported or executed from here. The
@@ -28,17 +32,31 @@ FIAR x coverage-response link lives in 09c_FIAR_response_link.py.
 The supplementary mean-premium appendix comparison (Choi et al. 2024) lives in
 09d_benchmark_appendix.py *.
 
-BENCHMARK DESIGN  (revised 2026-07-27)
---------------------------------------
+BENCHMARK DESIGN
+----------------
   CBO (2017) is the single benchmark of this analysis and the only input to the
-  H1 verdict. Comparability: "close analog". The source is held so its universe, 
-  its minimum-policy floor and its income concept are documented facts and are 
-  stated in table 03 (see the Box 3 constants in sq1_core). 
-  What keeps this short of a replication is not an
-  unverified source but two residual gaps: the DENOMINATOR POPULATION (CBO's
-  is households in single-family residences, derived rather than published) 
-  and the FLOOR. The comparison uses this project's own min-10
-  sample and the min-25 CBO sample analogy sits in ROB 3.
+  H1 verdict. Comparability is a "close analog", and what that phrase covers is
+  held in three separate categories so that no item appears in two of them:
+
+  DOCUMENTED FROM THE SOURCE. The report has been read, so CBO's universe, its
+    minimum-policy floor of 25, its income concept, its denominator population
+    and its counting unit (policies in effect on 2016-08-31, a point-in-time
+    snapshot) are all recorded facts. They are held once as the Box 3 constants
+    in sq1_core and stated in table 03.
+  DIFFERENT HERE, AND KNOWN TO BE. Two, both documented on each side rather than
+    unknown. (i) The DENOMINATOR POPULATION: CBO divides by the median income of
+    households in single-family residences, DERIVED from the 2010-2014 ACS
+    rather than taken from a published table, so it cannot be reconstructed and
+    this analysis divides by the all-household ACS median instead. The direction
+    is known — this project's ratio is inflated relative to CBO's — so a reported
+    difference reads as an upper bound on the true one. This is the single
+    difference that cannot be closed. (ii) The FLOOR: min-10 here against CBO's
+    25, a deliberate choice, with the CBO-aligned floor carried as a sensitivity
+    in ROB 3. The COUNTING UNIT is NOT on this list: CBO counts policies in
+    effect on one date and so does this analysis, and only the date differs.
+  UNKNOWN ABOUT THE SOURCE. CBO publishes no sampling uncertainty for the 0.8%,
+    so the benchmark enters as a fixed constant and every interval reported here
+    covers this study's estimate alone.
 
   CBO reports both a central value (0.8% of household income, p. 18) and a range 
   holding the central two thirds of its RATIOS, i.e. of tracts (0.5%-1.5%, p. 18). Only the FIRST decides H1, which is
@@ -398,8 +416,10 @@ def _sample_definition(spec: core.BasisSpec) -> str:
         f"US census tracts with >= {MIN_POLICIES_PER_TRACT} in-force NFIP single-family "
         "policies (cross-year rescue: retained if the floor is cleared in any analysis "
         f"year), matched to ACS 5-year {spec.acs_table} {spec.fiar_denominator_phrase}, "
-        "with retired 2010-vintage tract codes rescued via the Census 2020<->2010 "
-        "relationship file")
+        "with retired 2010-vintage tracts reconstructed only where the Census "
+        "2020<->2010 relationship file defines a complete exact partition into "
+        "available 2020 successors; tracts requiring geographic allocation, or "
+        "lacking complete successor data, are excluded")
     if IN_FORCE_MODE == "window":
         return base
     cancelled = ("excluding records cancelled on or before that date"
@@ -1062,13 +1082,22 @@ def build_h1_summary(df_benchmark: pd.DataFrame, year: int) -> pd.DataFrame:
         "causal_claim_permitted": False,
         "main_limitation": (
             "Benchmark comparability is a close analog, not a replication. The "
-            "source has been read, so the universe, the floor and the income "
-            "concept are documented (see the Box 3 constants in sq1_core); the "
-            "residual gaps are the DENOMINATOR POPULATION (CBO's is households in "
-            "single-family residences, derived rather than published), the "
-            "COUNTING UNIT and the FLOOR. The benchmark is treated as a "
-            "fixed constant because the source publishes no sampling "
-            "uncertainty, so the interval covers only this study's estimate."),
+            "source has been read, so CBO's universe, its floor of 25 policies "
+            "per tract, its income concept, its denominator population and its "
+            "counting unit (policies in effect 2016-08-31) are documented facts "
+            "(see the Box 3 constants in sq1_core). Two things DIFFER here, both "
+            "known rather than unknown: this analysis divides by the "
+            "all-household ACS median because CBO's denominator population - "
+            "households in single-family residences - is derived rather than "
+            "published and cannot be reconstructed, which inflates this ratio "
+            "relative to CBO's and makes any reported difference an upper bound "
+            "on the true one; and the floor is 10 here against CBO's 25, with "
+            "the CBO-aligned floor carried as a sensitivity in ROB 3. The "
+            "counting unit is not one of them: both count policies in force on a "
+            "single date. What remains unknown about the source is its sampling "
+            "uncertainty, which CBO does not publish, so the benchmark is treated "
+            "as a fixed constant and the interval covers only this study's "
+            "estimate."),
         # CBO's own words about its result, so a reader who knows the source does
         # not have to ask whether this project's estimate differs from CBO's
         # characterisation at all. A quoted characterisation, never a computed
@@ -2026,7 +2055,7 @@ def report_premium_and_coverage_benchmarks(df_bench: pd.DataFrame) -> None:
     quantity behind that burden comparable at all".
     """
     r = df_bench.iloc[0]
-    print(f"\n{'-' * 70}\n3c. Premium and coverage against CBO (no income denominator)"
+    print(f"\n{'-' * 70}\n3a. Premium and coverage against CBO (no income denominator)"
           f"\n{'-' * 70}")
     print(f"  These comparisons do not use the income denominator, so they are free of")
     print(f"  the gap that keeps the ratio comparison a close analog rather than a")
@@ -2328,9 +2357,12 @@ def write_manifest(
                 "a tract is retained for year Y if it clears the policy floor in ANY "
                 "analysis year (applied in 07_acs_nfip_match.py)"),
             "vintage_rescue": (
-                "retired 2010-vintage tract codes receive income imputed from their "
-                "2020 successors via the Census 2020<->2010 relationship file "
-                "(applied in 07_acs_nfip_match.py)"),
+                "a retired 2010-vintage tract receives an income reconstructed from "
+                "its 2020 successors only where the Census 2020<->2010 relationship "
+                "file defines a complete exact partition into available 2020 "
+                "successors; tracts requiring geographic allocation, or lacking "
+                "complete successor data, are excluded (applied in "
+                "07_acs_nfip_match.py)"),
             "per_year": df_audit[[
                 "year", "n_tracts", "n_policies", "share_policies_rr2",
                 "n_policies_not_rr2", "year_description",
