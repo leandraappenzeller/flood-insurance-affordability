@@ -1,8 +1,8 @@
 {
   "analysis": "SQ3 state comparison \u2014 flood risk, FIAR, indicators, threshold",
   "script": "11_SQ3_statecomparison.py",
-  "executed_utc": "2026-08-04T06:15:29+00:00",
-  "runtime_seconds": 79.966,
+  "executed_utc": "2026-08-09T15:44:38+00:00",
+  "runtime_seconds": 115.259,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -16,8 +16,8 @@
     }
   },
   "git": {
-    "commit": "bd0ebcb4f6291729ebf381b8d5d60316988c3fac",
-    "branch": "h3-threshold-leveljump",
+    "commit": "8c78bf4bfa032f3470c2e4a0a892bf434d9416d4",
+    "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
     "untracked_artefacts_ignored": 0,
@@ -31,11 +31,11 @@
     },
     {
       "path": "data/processed/fiar_tract_B19013_2023.parquet",
-      "sha256": "e019d05e5c0c93e61d8fb3566e6b460d618862b478ebc983b02e33c2adccfc11"
+      "sha256": "7c634490075842e0e410bb4f6d0f34c8f2228f29afb28dcbb43da0739ba0dc2c"
     },
     {
       "path": "data/processed/fiar_tract_B19013_2024.parquet",
-      "sha256": "e97b01e27e9f2c2e0f91d514745ae01bc66f00d7ffc03f37162afcd70b28a41c"
+      "sha256": "5c0b63d09b4c60988ae680f941b04b5ffcd6db572232e3241edde27989959e8e"
     },
     {
       "path": "data/processed/nri_flood_index_tract.parquet",
@@ -57,16 +57,16 @@
       },
       {
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
-        "sha256": "e019d05e5c0c93e61d8fb3566e6b460d618862b478ebc983b02e33c2adccfc11",
-        "size_bytes": 5951564,
-        "modified_utc": "2026-07-28T13:14:01+00:00",
+        "sha256": "7c634490075842e0e410bb4f6d0f34c8f2228f29afb28dcbb43da0739ba0dc2c",
+        "size_bytes": 5772061,
+        "modified_utc": "2026-08-09T07:18:14+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/fiar_tract_B19013_2024.parquet",
-        "sha256": "e97b01e27e9f2c2e0f91d514745ae01bc66f00d7ffc03f37162afcd70b28a41c",
-        "size_bytes": 5934381,
-        "modified_utc": "2026-07-28T13:14:01+00:00",
+        "sha256": "5c0b63d09b4c60988ae680f941b04b5ffcd6db572232e3241edde27989959e8e",
+        "size_bytes": 5781322,
+        "modified_utc": "2026-08-09T07:18:14+00:00",
         "status": "read"
       },
       {
