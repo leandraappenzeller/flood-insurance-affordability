@@ -1120,13 +1120,24 @@ class TestWindowModeReproducesBaseline:
 
         elif rel.endswith("r04_vintage_crosswalk_audit.csv"):
             # The dead filter is gone: the audit covers the vintage-classified
-            # tracts, which number in the thousands, not one.
-            assert (df["n_vintage_classified"] > 1).all()
-            assert df["resolution_rate"].between(0.0, 1.0).all()
+            # tracts, which number in the thousands, not one. UPDATED for the
+            # Stage-07 alignment repair, which made ROB4 an audit of the THREE
+            # final vintage outcomes rather than a crosswalk-presence check: the
+            # counts and the consistency share carry their outcome-aware names,
+            # and the outcomes must partition the candidate set.
+            assert (df["n_vintage_candidates"] > 1).all()
+            assert df["share_consistent"].between(0.0, 1.0).all()
+            assert df["accounting_balanced"].all(), (
+                "the vintage outcomes must partition the candidate set")
+            assert (df["n_rescued"] + df["n_requires_allocation"] + df["n_unrescued"]
+                    + df["n_unresolved_vintage_label"] == df["n_vintage_candidates"]).all()
 
         elif rel.endswith("r04_vintage_crosswalk_tract_diagnostic.csv"):
-            assert "unmatched_category" in df.columns
-            assert set(df["unmatched_category"]) <= set(core_vintage_categories())
+            # Same repair: the per-tract diagnostic names the outcome in
+            # `category` and carries the topology that decided it.
+            assert "category" in df.columns
+            assert set(df["category"]) <= set(core_vintage_categories())
+            assert "vintage_topology_relationship_file" in df.columns
             assert len(df) > 1
 
         elif rel.endswith("r06_robustness_summary.csv"):
