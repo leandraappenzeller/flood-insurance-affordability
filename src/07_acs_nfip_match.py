@@ -1,64 +1,74 @@
 """
 07_acs_nfip_match.PY — NFIP ↔ ACS tract matching (SHARED upstream input)
 ======================================================================
-Produces the matched tract-level file that the SQ1 FIAR calculation reads. This
-is the *matching* stage only: in-force aggregation, the minimum-policies filter
-with its explicit CROSS-YEAR RESCUE, the ACS income join, the unmatched-tract
-diagnosis, and the 2010↔2020 tract-vintage CROSSWALK RESCUE. It stops at the
-matched premium+income tract file; the FIAR ratios are NOT computed here.
+Builds the matched tract-level panel that the SQ1 FIAR calculation reads. This
+stage owns the MATCHING and nothing beyond it: in-force aggregation, the
+minimum-policies filter with its cross-year retention, the ACS income join, the
+classification of every tract that fails that join, and the reconstruction of
+retired 2010-vintage tracts from their 2020 successors. No FIAR ratio is
+computed anywhere in this file.
 
-Split out of the old monolithic 07_fiar.py during the SQ1–SQ4 restructure. What
-moved on:
-  * the FIAR CALCULATION (FIAR_median/FIAR_mean/FIAR_k) + national distribution /
-    dispersion / H1 benchmark                          → 09_SQ1_national.py
-    (09 reads this file, computes the ratios, and writes the SHARED
-    fiar_tract_{YEAR}.parquet that the other subquestions consume)
-  * SQ1 robustness (income vintage, building-only, min-policies) → 09b_SQ1_robustness.py
-  * FL/AZ rank tests (H2)                              → the FL/AZ subquestion
-  * the FEMA NRI flood index                           → 08_NRI.py
+WHAT THE DOWNSTREAM STAGES OWN
+  09_SQ1_national.py     the FIAR calculation (FIAR_median / FIAR_mean /
+                         FIAR_k), the national distribution and the H1
+                         benchmark. It reads the files written here and writes
+                         the shared fiar_tract_{basis}_{year}.parquet that the
+                         other subquestions consume.
+  09b_SQ1_robustness.py  SQ1 robustness (income vintage, building-only,
+                         minimum-policies).
+  08_NRI.py              the FEMA NRI flood index.
 
 INPUT
 -----
   data/processed/nfip_sfh_analysis.parquet      (03_nfip_filters_applied.py)
   data/processed/acs_analysis_{YEAR}.parquet    (06_acs_filters_applied.py)
-  data/raw/acs_B19013_{YEAR}.parquet            raw pre-06-filter income, used
-                                                only to split "suppressed income"
+  data/raw/tab20_tract20_tract10_natl.txt       Census 2020↔2010 tract
+                                                relationship file
+  data/raw/acs22_cousub22_tract22_st09.txt      Census 2022 Connecticut
+                                                relationship file — the second
+                                                half of the CT legacy-county →
+                                                planning-region tract rename
+                                                (see core_geo)
+  data/raw/acs_{TABLE}_{YEAR}.parquet           (04_acs_data_load.py) the RAW
+                                                pre-06-filter income extract of
+                                                each income basis, read only to
+                                                separate "suppressed income"
                                                 from "tract-vintage mismatch"
-  data/raw/tab20_tract20_tract10_natl.txt       Census 2020↔2010 tract crosswalk
-                                                (optional; rescue is skipped if absent)
-  data/raw/acs22_cousub22_tract22_st09.txt      Census 2022 Connecticut relationship
-                                                file — the second half of the CT
-                                                legacy-county → planning-region tract
-                                                rename (see core_geo)
+
+Every one of them is declared in stage_inputs() and checked by
+core_io.validate_inputs() before any work begins: a missing input raises and
+names its producer, and all of them are hashed into the manifest and tested for
+staleness. Nothing this stage reads is optional.
 
 OUTPUT  (one complete set per INCOME BASIS — see INCOME DEFINITIONS below)
 --------------------------------------------------------------------------
   data/processed/matched_tract_{BASIS}_{YEAR}.parquet
-                                                the matched tract file, one row
-                                                per matched/rescued tract: NFIP
-                                                premium stats (mean/median), ACS
-                                                median_hh_income, the 16 B19001
-                                                brackets, and four PROVENANCE
-                                                columns — NO FIAR ratios:
-                                                  income_basis  which ACS variable
-                                                    median_hh_income IS
-                                                  income_vintage_rescued  whether
-                                                    that income was IMPUTED by the
-                                                    vintage crosswalk rescue rather
-                                                    than read from ACS
-                                                  income_moe / income_moe_source_column
-                                                    the ACS 90% margin of error for
-                                                    the denominator, and the column
-                                                    it came from
-                                                  counting_unit  what one counted
-                                                    record is
-                                                (09_SQ1_national.py adds those)
+      One row per tract in the analysis sample, directly matched or
+      vintage-reconstructed: NFIP premium statistics, ACS median_hh_income, the
+      16 B19001 bracket counts, and the provenance a downstream reader needs in
+      order to know what the denominator IS —
+        income_basis             which ACS variable median_hh_income holds
+        income_moe /             the ACS 90% margin of error for that variable,
+        income_moe_source_column and the column it was read from
+        income_vintage_rescued   True where the income was reconstructed from
+                                 2020 successors instead of read from ACS
+        vintage_topology         "direct_match", or the official Census
+                                 relationship class of the reconstruction
+        income_rescue_method     in words, how the income was obtained
+        counting_unit            what one counted record is
+      No FIAR ratios; 09_SQ1_national.py adds those.
   data/processed/fiar_unmatched_tracts_{BASIS}.csv
-                                                every dropped tract, labelled by
-                                                cause (territory / CT reorg /
-                                                suppressed income / vintage[_rescued])
-  data/processed/fiar_sample_counts_{BASIS}.csv per-year raw (A+B) vs. final (C+D)
-                                                tract/policy counts (attrition)
+      One row per tract-YEAR that failed the DIRECT ACS match, labelled by
+      cause: territory, ct_reorg, suppressed, other, and the three vintage
+      outcomes (vintage_rescued, vintage_requires_allocation,
+      vintage_unrescued). Not a list of dropped tracts: vintage_rescued rows
+      were reconstructed afterwards and DO appear in the matched file. Columns
+      written: year, fips11, state_fips, propertyState, n_policies, category,
+      vintage_topology, n_successors, max_predecessors_per_successor,
+      vintage_unrescued_reason — the last four empty outside the vintage
+      categories, so an exclusion can be read off the file itself.
+  data/processed/fiar_sample_counts_{BASIS}.csv
+      per-year raw (Steps A+B) vs. final (Steps C+D) tract and policy counts.
 
 INCOME DEFINITIONS
 ------------------
@@ -74,10 +84,11 @@ entry. The files are named after the ACS table the denominator comes from:
                 housing units — owner occupied") — carried for inspection
 
 The B25119_owner set is produced so the owner-occupied denominator can be
-examined; it does NOT feed the primary SQ1 analysis. B25119_001 (all occupied
-units) is deliberately NOT among the definitions: 05_acs_quality_check.py
-CHECK 8 measured it as an EXACT duplicate of B19013_001 in every tract, so a
-FIAR built on it would reproduce the B19013 numbers to the dollar.
+examined; it does NOT feed the primary SQ1 analysis, and it receives no vintage
+reconstruction (see VINTAGE_RESCUE_BASES). B25119_001 (all occupied units) is
+deliberately NOT among the definitions: 05_acs_quality_check.py CHECK 8 measured
+it as an EXACT duplicate of B19013_001 in every tract, so a FIAR built on it
+would reproduce the B19013 numbers to the dollar.
 
 FIAR INDICATORS (computed downstream in 09_SQ1_national.py from these files)
 ----------------------------------------------------------------------------
@@ -101,23 +112,56 @@ share_with_contents documents the contents-coverage rate per tract.
 STEPS
 -----
   A+B  aggregate_year()                     in-force filter + tract aggregation
-  C    compute_per_year_passing_tracts()    min-policies, with an explicit
-       + cross-year rescue applied in main() cross-year rescue (a tract kept in
-                                             year Y can depend on year Y+1's count)
+  C    compute_per_year_passing_tracts()    minimum-policies threshold, with the
+       + cross-year retention in main()     cross-year retention applied as a
+                                            separate, explicitly printed step
   D    match_acs()                          ACS inner join (no FIAR ratios);
-       diagnose_unmatched_tracts()          classify every dropped tract;
-       rescue_vintage_tracts()              impute income for retired 2010 tracts
-       + verify_vintage_orphan_hypothesis()  via the 2020↔2010 crosswalk
+       diagnose_unmatched_tracts()          classify every unmatched tract;
+       rescue_vintage_tracts()              reconstruct income for retired 2010
+                                            tracts from exact-partition
+                                            successors;
+       verify_vintage_orphan_hypothesis()   re-geocoding consistency diagnostic
+
+  "Rescue" appears in this file for two unrelated mechanisms, and they are not
+  statistically related: CROSS-YEAR RETENTION (Step C) keeps a tract that fails
+  the policy threshold in one year because it clears it in another, while
+  VINTAGE RECONSTRUCTION (Step D) rebuilds an ACS income for a retired 2010
+  GEOID from its 2020 successors.
+
+VINTAGE OUTCOME CONTRACT
+------------------------
+  Every tract that fails the ACS match on a 2010-vs-2020 boundary mismatch ends
+  in exactly one of three outcomes, and none of them is silent:
+
+    vintage_rescued              exact-partition topology (one_to_one or
+                                 pure_split), EVERY official 2020 successor
+                                 present with usable ACS data, and a usable
+                                 grouped-data median estimated from their summed
+                                 B19001 counts.
+    vintage_requires_allocation  merge or many_to_many topology: a successor is
+                                 shared with another legacy tract, so any
+                                 reconstruction would need an allocation rule.
+                                 A methodological exclusion, not a failure.
+    vintage_unrescued            exact-partition topology but a required
+                                 successor is missing or unusable, or the summed
+                                 B19001 distribution yields no usable median, or
+                                 the GEOID has no official relationship, or the
+                                 income basis is not vintage-reconstructed at
+                                 all. vintage_unrescued_reason says which.
+
+  A partial partition is never reconstructed and a failed grouped-data median is
+  never replaced by another estimator: both are refusals.
 
 AUDIT TRAIL
 -----------
   apply_filter() + print_attrition_report() give a consistent, auditable record
   of what each filter removed. The unmatched "why" (Step D) and the raw-vs-final
-  reconciliation are computed fresh on every run — never hardcoded — because a
-  hardcoded narrative went stale once when the upstream extracts were regenerated.
+  reconciliation are computed fresh on every run rather than hardcoded, because
+  a hardcoded narrative went stale once when the upstream extracts were
+  regenerated.
 
-COUNTING UNIT  (corrected 2026-07-27; see docs/preregistration_sq1.md)
-----------------------------------------------------------------------
+COUNTING UNIT  (see docs/preregistration_sq1.md)
+------------------------------------------------
   What one counted record IS depends on config.IN_FORCE_MODE, and every query in
   this project asks in_force_predicate() rather than spelling the condition out:
 
@@ -143,7 +187,7 @@ LIMITATION
   be linked into household histories: the snapshot counts policies in force, not
   distinct insured households, and a household that switches carrier or rewrites
   its policy mid-term cannot be traced across the change. The analysis is framed
-  as policies-in-force at tract level, consistent with the proposal.
+  as policies in force at tract level, consistent with the proposal.
 """
 
 # =============================================================
@@ -205,7 +249,7 @@ FIPS_TO_STATE_ABBR: dict[str, str] = {
 
 # B19001 income-bracket column names (from 04_acs_data_load.py labels). These 16
 # household-count columns accompany each matched tract for two downstream uses:
-# the vintage crosswalk rescue re-derives a combined median from the bracket
+# the vintage reconstruction estimates a combined median from the summed bracket
 # distribution (here), and the FIAR calculation builds FIAR_k from them
 # (09_SQ1_national.py). The bracket->dollar midpoints and the FIAR_k columns
 # themselves live WITH the FIAR calculation in 09_SQ1_national.py, not here.
@@ -232,15 +276,14 @@ B19001_COLS: list[str] = [
 #                  it is per-basis so the file is self-consistent, not because
 #                  the two would disagree.
 # rescue_from_brackets
-#                  may the vintage crosswalk rescue re-derive this median by
-#                  interpolating the combined B19001 bracket distribution?
-#                  TRUE only for B19013: B19001 is the all-household income
-#                  distribution, so its interpolated median estimates B19013's
-#                  quantity and nothing else. No owner-occupied income bracket
-#                  table is pulled, so B25119_owner has to fall back to the
-#                  area-weighted average of its successors' medians — a biased
-#                  estimator (the median is not linear), which is why the
-#                  rescued tracts are counted and printed separately.
+#                  may a retired 2010 tract's median for this basis be estimated
+#                  from the summed B19001 bracket distribution of its 2020
+#                  successors? TRUE only for B19013: B19001 is the all-household
+#                  income distribution, so a median estimated from it estimates
+#                  B19013's quantity and nothing else. No owner-occupied bracket
+#                  table is pulled, so B25119_owner has no such distribution and
+#                  receives no vintage reconstruction at all — see
+#                  VINTAGE_RESCUE_BASES, which is the rule match_acs() enforces.
 # acs_table        the ACS table id the variable belongs to
 # moe_column       the ACS 90% margin of error for acs_column, carried into the
 #                  matched frame so the SAMPLING UNCERTAINTY of the FIAR
@@ -252,12 +295,13 @@ B19001_COLS: list[str] = [
 #                  Written verbatim into the fiar_formula / project_fiar_formula
 #                  columns of every SQ1 table and into the run manifest, so it
 #                  must describe the denominator that was actually divided by.
-# universe         WHOSE income the median describes. Carried because the FIAR
-#                  denominator's universe is what a reader needs in order to
-#                  know what a ratio built on it means: an owner-occupied median
-#                  is a median over a different (and richer) population than an
-#                  all-household median, so the two ratios are not two estimates
-#                  of one quantity.
+# universe         WHOSE income the median describes, written verbatim into the
+#                  SQ1 manifests. A reader needs it to know what a ratio built
+#                  on this denominator means: an owner-occupied median describes
+#                  a different (and richer) population than the all-household
+#                  median, so the two ratios are not two estimates of one
+#                  quantity. The value is the ACS universe label of the
+#                  variable itself, not a project gloss.
 #
 # This dict is the SINGLE SOURCE OF TRUTH for what an income basis is.
 # 09_SQ1_national.py and 09b_SQ1_robustness.py read it through
@@ -268,7 +312,7 @@ INCOME_DEFINITIONS: dict[str, dict[str, object]] = {
         "moe_column":           "median_hh_income_moe",
         "acs_variable":         "B19013_001E",
         "acs_table":            "B19013",
-        "universe":             "households (all occupied housing units)",
+        "universe":             "Households",
         "description":          "median household income, all households",
         "fiar_denominator_phrase": "tract median household income",
         "raw_filename":         "acs_B19013_{year}.parquet",
@@ -289,41 +333,39 @@ INCOME_DEFINITIONS: dict[str, dict[str, object]] = {
 }
 
 # The basis every SQ1-SQ4 result is built on. Used for the console sections that
-# would otherwise be printed once per basis (the vintage-orphan hypothesis
-# verification, the raw-vs-final reconciliation), and by downstream scripts as
-# the default file to read.
+# would otherwise be printed once per basis (the re-geocoding diagnostic, the
+# raw-vs-final reconciliation), and by downstream scripts as the default file to
+# read.
 PRIMARY_INCOME_BASIS = "B19013"
 
 # Parquet / CSV filenames (relative to PROCESSED_DATA_DIR)
 NFIP_ANALYSIS_FILENAME = "nfip_sfh_analysis.parquet"
 ACS_ANALYSIS_FILENAME_TMPL = "acs_analysis_{year}.parquet"
-# The matched tract file this stage produces, one per income basis per year:
-# NFIP premium stats + ACS income + B19001 brackets, but NO FIAR ratios (those
-# are computed in 09_SQ1_national.py, which reads these files and writes the
-# shared fiar_tract_{basis}_{year}.parquet).
 MATCHED_TRACT_FILENAME_TMPL = "matched_tract_{basis}_{year}.parquet"
 FIAR_UNMATCHED_FILENAME_TMPL = "fiar_unmatched_tracts_{basis}.csv"
-# Per-year raw (Steps A+B) vs. final (Steps C+D) sample counts. This is
-# matching/attrition accounting, so it is owned here; downstream scripts (the
-# SQ1 distribution, the attrition-flow figure) read it instead of recomputing
-# the raw in-force totals. Steps A+B are income-independent, so the raw columns
-# are identical across bases; the final columns are not.
+# Per-year raw (Steps A+B) vs. final (Steps C+D) sample counts. Attrition
+# accounting is owned here, so downstream scripts (the SQ1 distribution, the
+# attrition-flow figure) read this file instead of recomputing the raw in-force
+# totals. Steps A+B are income-independent, so the raw columns are identical
+# across bases; the final columns are not.
 FIAR_SAMPLE_COUNTS_FILENAME_TMPL = "fiar_sample_counts_{basis}.csv"
 
-# Census 2020↔2010 tract relationship file (relative to RAW_DATA_DIR).
-# Download from https://www2.census.gov/geo/docs/maps-data/data/rel2020/tract/
-# tab20_tract20_tract10_natl.txt and place it at raw_dir/<filename>.
-# If absent the crosswalk rescue is silently skipped.
+# Census 2020↔2010 tract relationship file (relative to RAW_DATA_DIR). Download
+# from https://www2.census.gov/geo/docs/maps-data/data/rel2020/tract/
+# tab20_tract20_tract10_natl.txt and place it at raw_dir/<filename>. Declared in
+# stage_inputs() as a required input: core_io.validate_inputs() raises if it is
+# absent, so the vintage reconstruction is never silently skipped. The
+# os.path.exists() guards further down are for direct callers (tests, ad-hoc
+# runs) that bypass main().
 CROSSWALK_FILENAME = "tab20_tract20_tract10_natl.txt"
 
 # Census 2022 Connecticut relationship file (relative to RAW_DATA_DIR), the
 # second input to the CT tract rename. Download from
 # https://www2.census.gov/geo/docs/maps-data/data/rel2022/ and place it at
 # raw_dir/<filename>. See core_geo for what the rename is and why it is a rename.
-# Unlike the vintage crosswalk this is NOT optional: without it every Connecticut
-# tract fails the ACS match, which is the state the pipeline was in before
-# 2026-08-08, and a silently skipped geography fix is exactly the failure mode
-# that produced 867 apparent zero-policy CT tracts in SQ4.
+# Also required: without it every Connecticut tract fails the ACS match, and a
+# geography fix that fails quietly is what produced 867 apparent zero-policy CT
+# tracts in SQ4.
 CT_RELATIONSHIP_FILENAME = core_geo.CT_RELATIONSHIP_FILENAME
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -342,7 +384,15 @@ FORCE_STALE: bool = False
 
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
-    """The NFIP analysis extract, the ACS analysis tables, and the crosswalk."""
+    """Every file this stage reads: the NFIP extract, the ACS analysis tables,
+    the RAW per-basis ACS income extracts, and the two Census relationship files.
+
+    All are declared non-optional, so core_io.validate_inputs() raises on a
+    missing one before the stage runs, and all are hashed into the manifest and
+    checked for staleness. The raw extracts belong here because Step D's
+    classification depends on them: they are what separates a suppressed income
+    from a tract-vintage mismatch, so a stale one silently moves tracts between
+    two categories."""
     proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
     raw = os.path.join(base_dir, RAW_DATA_DIR)
     nfip = os.path.join(proc, NFIP_ANALYSIS_FILENAME)
@@ -352,6 +402,10 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
         inputs.append(core_io.StageInput(
             path=os.path.join(proc, ACS_ANALYSIS_FILENAME_TMPL.format(year=year)),
             produced_by="06_acs_filters_applied.py"))
+        for spec in INCOME_DEFINITIONS.values():
+            inputs.append(core_io.StageInput(
+                path=os.path.join(raw, str(spec["raw_filename"]).format(year=year)),
+                produced_by="04_acs_data_load.py"))
     inputs.append(core_io.StageInput(
         path=os.path.join(raw, CROSSWALK_FILENAME),
         produced_by="(downloaded from the Census tract relationship files)"))
@@ -361,11 +415,11 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     return inputs
 
 # The RAW (pre-06-filter) ACS income parquet is named per income basis in
-# INCOME_DEFINITIONS["<basis>"]["raw_filename"]. It is used only by
-# diagnose_unmatched_tracts() to tell apart "tract genuinely doesn't exist in
-# this ACS vintage" (true 2010-vs-2020 boundary mismatch) from "tract exists in
-# raw ACS but was dropped for a suppressed/missing median" — two different
-# causes that both look the same from inside acs_analysis_{year}.parquet alone.
+# INCOME_DEFINITIONS["<basis>"]["raw_filename"] and read only by
+# diagnose_unmatched_tracts(). It separates "the tract does not exist in this ACS
+# vintage" (a 2010-vs-2020 boundary mismatch) from "the tract exists but was
+# dropped for a suppressed median" — two causes that look identical from inside
+# acs_analysis_{year}.parquet alone.
 
 # --- Step D unmatched-tract classification (see diagnose_unmatched_tracts) ---
 # Territory state FIPS codes: ACS 5-year publishes no tract-level income
@@ -381,27 +435,28 @@ TERRITORY_STATE_FIPS: set[str] = {"60", "66", "69", "72", "78"}   # [-] Census d
 # county FIPS cannot match the ACS tract universe used here — a county-level
 # vintage break, distinct from the tract-level 2010-vs-2020 mismatch.
 #
-# SINCE 2026-08-08 THE RENAME IS APPLIED (core_geo, and match_acs below), so
-# this set no longer describes tracts that are lost. It survives for two live
-# purposes: diagnose_unmatched_tracts still classifies anything that reaches it
-# with a legacy prefix as ct_reorg — which after the rename should be only the
-# four empty water tracts and any 2010-vintage CT code the rescue could not
-# resolve — and that classification is what would surface a regression in the
-# rename. Imported from core_geo rather than redefined: one definition of which
-# eight codes these are, shared with 10_SQ2_indicators.
+# The rename is applied (core_geo, called from match_acs below), so this set no
+# longer describes tracts that are lost. It stays live for the classification:
+# diagnose_unmatched_tracts labels anything that still reaches it with a legacy
+# prefix as ct_reorg, which is where a regression in the rename would show up.
+# Imported from core_geo rather than redefined, so 07 and 10_SQ2_indicators
+# cannot drift apart on which eight codes these are.
 CT_LEGACY_COUNTY_FIPS: set[str] = set(core_geo.CT_LEGACY_COUNTY_FIPS)
 
-# --- Step D vintage outcomes (2026-08-08 repair) ---------------------------
-# A retired 2010 tract is reconstructed from its 2020 successors. Whether that
-# reconstruction is EXACT is a property of the official Census relationship, and
-# core_geo.classify_vintage_topology() decides it. The three outcomes below are
-# what a reader of fiar_unmatched_tracts.csv sees; the underlying topology
-# travels beside them so nobody has to re-derive it.
+# --- Step D vintage outcomes ------------------------------------------------
+# A retired 2010 tract can be reconstructed from its 2020 successors only where
+# the official Census relationship makes those successors an exact partition of
+# it; core_geo.classify_vintage_topology() decides that from the relationship
+# file alone. The three outcomes below are what a reader of
+# fiar_unmatched_tracts_{basis}.csv sees.
 #
 #   vintage_rescued               one_to_one or pure_split, reconstructed. The
-#                                 successors partition the legacy tract exactly,
-#                                 so summing their whole B19001 counts is the
-#                                 legacy tract's own distribution.
+#                                 successors partition the legacy tract with no
+#                                 gap and no overlap, so their summed B19001
+#                                 counts describe the legacy tract's own
+#                                 geography — the median is then ESTIMATED from
+#                                 those grouped counts (see
+#                                 _interpolate_median_from_b19001).
 #   vintage_requires_allocation   merge or many_to_many. NOT a failed rescue and
 #                                 must never be described as one: at least one
 #                                 successor also contains another legacy tract,
@@ -416,27 +471,41 @@ VINTAGE_RESCUED = "vintage_rescued"
 VINTAGE_REQUIRES_ALLOCATION = "vintage_requires_allocation"
 VINTAGE_UNRESCUED = "vintage_unrescued"
 
-# What the reconstruction did, stamped on every rescued row so a downstream
-# consumer can tell an exact-partition income from a directly measured one.
+# Every retired-2010 tract ends in exactly one of the three outcomes above, so
+# the diagnostic that pivots them across years reads all of them. "vintage" is
+# the transient label diagnose_unmatched_tracts() assigns before the outcome is
+# decided; it reaches the CSV only if no vintage routing ran at all.
+VINTAGE_DIAGNOSTIC_CATEGORIES: tuple[str, ...] = (
+    "vintage", VINTAGE_RESCUED, VINTAGE_REQUIRES_ALLOCATION, VINTAGE_UNRESCUED)
+
+# WHY a tract was left unrescued, carried per row into
+# fiar_unmatched_tracts_{basis}.csv so the exclusion never has to be re-derived.
+# A VINTAGE_REQUIRES_ALLOCATION row carries none of these: it is a
+# methodological decision about geography, not a gap in the data.
+UNRESCUED_MISSING_SUCCESSOR_ACS: str = "missing_successor_acs"
+UNRESCUED_DEGENERATE_BRACKETS: str = "degenerate_b19001_distribution"
+UNRESCUED_NO_RELATIONSHIP: str = "no_official_relationship"
+UNRESCUED_BASIS_WITHHELD: str = "income_basis_not_vintage_rescued"
+
+# How the income on a row was obtained, stamped per row so a downstream consumer
+# can tell a reconstructed denominator from a directly measured one without
+# re-deriving the geography. INCOME_RESCUE_METHOD_EXACT is stamped ONLY on a row
+# whose grouped-data reconstruction actually ran and returned a usable median.
 INCOME_RESCUE_METHOD_EXACT: str = (
     "B19001 successor brackets summed over exact partition; grouped-data "
     "median interpolated")
 INCOME_RESCUE_METHOD_NONE: str = "not rescued - ACS median read directly"
-# The owner-occupied basis has no bracket table, so its pre-repair rescue was an
-# area-weighted average of successor MEDIANS -- an estimator, not a
-# reconstruction. See VINTAGE_RESCUE_BASES.
-INCOME_RESCUE_METHOD_WITHHELD: str = (
-    "no vintage rescue for this income basis - see VINTAGE_RESCUE_BASES")
 
-# WHICH INCOME BASES MAY BE VINTAGE-RESCUED AT ALL (2026-08-08).
-# Only B19013, and only because B19001 gives it a bracket DISTRIBUTION that can
-# be summed over an exact partition and re-interpolated. B25119_owner has no
-# owner-occupied bracket table, so its former rescue took an AREA-WEIGHTED
-# AVERAGE OF SUCCESSOR MEDIANS. A median is not linear, so that is an estimator
-# with an allocation assumption baked in, not a reconstruction -- and it is
-# exactly what this repair exists to stop. It is withheld rather than
-# relabelled: B25119_owner is an inspection basis that feeds no SQ1-SQ4 result,
-# so nothing downstream loses a number it was using.
+# WHICH INCOME BASES MAY BE VINTAGE-RECONSTRUCTED AT ALL.
+# Only B19013, because only it has a bracket DISTRIBUTION (B19001) that can be
+# summed over an exact partition. B25119_owner has no owner-occupied bracket
+# table; its former reconstruction took an AREA-WEIGHTED AVERAGE OF SUCCESSOR
+# MEDIANS, and because a median is not a linear operator that is an estimator
+# carrying an allocation assumption rather than a reconstruction. It was
+# withdrawn rather than relabelled, and B25119_owner now receives no vintage
+# rescue at all: it is an inspection basis feeding no SQ1-SQ4 result, so nothing
+# downstream loses a number it was using. This is the one place that history is
+# recorded; elsewhere the file documents the current rule only.
 VINTAGE_RESCUE_BASES: frozenset[str] = frozenset({"B19013"})
 
 # Type alias for the attrition log: (filter_id, description, n_removed, n_remaining)
@@ -522,12 +591,12 @@ def print_attrition_report(
 
 
 # =============================================================
-# THE IN-FORCE DEFINITION  (one function, three call sites)
+# THE IN-FORCE DEFINITION  (one function, every call site in the project)
 # =============================================================
-# Before this existed the condition was spelled out by hand here and twice more
-# in 09_SQ1_national.py. Three copies of a definition are three things that can
-# drift apart, and the counting-unit correction had to change all of them at
-# once. Everything that asks "is this record in force in year Y" now asks here.
+# Everything that asks "is this record in force in year Y" asks here. The
+# condition is written once because it was previously spelled out in three
+# places that had to be changed together, and tests/test_in_force_single_
+# definition.py keeps it that way.
 
 def in_force_snapshot_date(year: int) -> str:
     """The resolved snapshot date for *year*, e.g. '2024-12-31'. Meaningful in
@@ -588,8 +657,8 @@ def counting_unit_label(year: int) -> str:
     """A short, self-describing statement of what ONE retained record is, carried
     into every artefact as the `counting_unit` column and into every manifest.
 
-    n_policies keeps its name because five downstream scripts read it; this
-    string is what stops the name from being read as a fact about the data."""
+    n_policies keeps its name because downstream scripts read it; this string is
+    what stops the name from being read as a fact about the data."""
     if IN_FORCE_MODE == "window":
         return (f"policy terms overlapping calendar year {year} "
                 f"(effective <= {year}-12-31 and termination >= {year}-01-01); "
@@ -614,14 +683,13 @@ def aggregate_year(
     building_only: bool = False,
 ) -> pd.DataFrame:
     """
-    Steps A and B: filter to policies in force during *year* and aggregate
+    Steps A and B: filter to the records in force in *year* and aggregate them
     to census-tract level.
 
-    "In force in year Y" is defined by in_force_predicate() and by nothing
-    here — see that function for the two modes and for why the annual-window
-    mode counts policy terms rather than policies. The resulting frame carries a
-    `counting_unit` column stating, in words, what one counted record is, so a
-    tract aggregate can never be read under the wrong definition.
+    "In force in year Y" is defined by in_force_predicate() and by nothing here.
+    The returned frame carries a `counting_unit` column stating in words what
+    one counted record is, so a tract aggregate cannot be read under the wrong
+    definition.
 
     Parameters
     ----------
@@ -649,16 +717,13 @@ def aggregate_year(
     query = f"""
     SELECT
         censusTract                                          AS fips11,
-        -- propertyState is NOT derived here; it is mapped deterministically
-        -- from the normalised fips11 FIPS prefix via FIPS_TO_STATE_ABBR in
-        -- match_acs() (Step D). This avoids MODE() fragility on the 71
-        -- tracts that carry mixed source-data state labels.
+        -- state_fips here is PROVISIONAL: if censusTract is stored numerically,
+        -- LEFT() casts to VARCHAR without zero-padding and returns '60' instead
+        -- of '06' for CA. Both state_fips and propertyState are therefore
+        -- re-derived in match_acs() (Step D) from the zero-padded fips11, via
+        -- FIPS_TO_STATE_ABBR rather than MODE(propertyState), which was fragile
+        -- for the 71 tracts carrying mixed source-data state labels.
         LEFT(censusTract, 2)                                 AS state_fips,
-        -- NOTE: if censusTract is stored as a numeric type (int64/float64) in
-        -- the NFIP parquet file, LEFT() casts to VARCHAR without zero-padding,
-        -- so LEFT(6037204500, 2) = '60' instead of the correct '06' for CA.
-        -- state_fips is therefore re-derived from the normalised fips11 column
-        -- in match_acs() (Step D) after zero-padding is applied.
         COUNT(*)                                             AS n_policies,
         AVG(policyCost)                                      AS mean_premium,
         MEDIAN(policyCost)                                   AS median_premium,
@@ -678,19 +743,18 @@ def aggregate_year(
     ORDER BY censusTract
     """
     df = con.execute(query).df()
-    # What one counted record IS, carried with the counts rather than left to a
-    # docstring. n_policies is NOT renamed (10/11/12/13/09b read that name); this
-    # column is what carries the meaning downstream.
+    # n_policies keeps its name (10/11/12/13/09b read it), so this column is what
+    # carries the meaning of the count downstream.
     df["counting_unit"] = counting_unit_label(year)
     label = " (building-only)" if building_only else ""
     print(f"  Year {year}{label}: {len(df):,} tracts, "
-          f"{int(df['n_policies'].sum()):,} in-force records "
+          f"{int(df['n_policies'].sum()):,} counted "
           f"[{counting_unit_label(year)}]")
     return df
 
 
 # =============================================================
-# STEP C — minimum-policies filter, with an explicit cross-year rescue
+# STEP C — minimum-policies filter, with explicit cross-year retention
 # =============================================================
 
 def compute_per_year_passing_tracts(
@@ -701,14 +765,12 @@ def compute_per_year_passing_tracts(
     Step C support: for each year, which tracts clear the minimum-policies
     threshold ON THEIR OWN (no cross-year information involved yet).
 
-    This is deliberately split from the "cross-year rescue" applied in
-    main(): a tract that fails its OWN year's threshold is still retained
-    if it clears the threshold in a DIFFERENT analysis year — i.e. a
-    tract's presence in year Y's analysis sample can depend on year Y+1's
-    data. That is easy to miss if it is folded silently into one filter, so
-    main() applies it as a clearly separate, explicitly-labelled step
-    ("Cross-year rescue") printed right after Filter C, never merged into
-    Filter C's own removed/remaining count.
+    Deliberately split from the CROSS-YEAR RETENTION applied in main(): a tract
+    that fails its own year's threshold is retained anyway if it clears the
+    threshold in a different analysis year, so a tract's presence in year Y's
+    sample can depend on year Y+1's data. That is easy to miss if it is folded
+    into one filter, so main() prints it as a separate labelled step right after
+    Filter C and never merges it into Filter C's removed/remaining count.
 
     Parameters
     ----------
@@ -733,7 +795,7 @@ def compute_per_year_passing_tracts(
 
 
 # =============================================================
-# STEP D — ACS join and FIAR computation
+# STEP D — ACS matching and vintage-income reconstruction
 # =============================================================
 
 def diagnose_unmatched_tracts(
@@ -751,15 +813,15 @@ def diagnose_unmatched_tracts(
     can be BOTH a Connecticut identifier problem AND a 2010-vs-2020 vintage
     problem; four of them are. Deriving the properties first and assigning the
     category afterwards is what stops the first matching label from erasing the
-    information the rescue needs. The user-facing category names are unchanged.
+    information the reconstruction needs.
 
-    Four confirmed causes (see TERRITORY_STATE_FIPS / CT_LEGACY_COUNTY_FIPS
-    for details), tested in this order so each tract is counted once:
+    Four causes (see TERRITORY_STATE_FIPS / CT_LEGACY_COUNTY_FIPS), tested in
+    this order so each tract is counted once:
       1. territory   — state FIPS is a US territory (no ACS tract income data).
       2. ct_reorg    — county FIPS is one of CT's 8 legacy counties, replaced
                         in the ACS tract universe by 9 planning regions, AND the
                         tract is not also a retired 2010 code (if it is, it is
-                        a vintage mismatch that the rescue can resolve, and it
+                        a vintage mismatch the reconstruction can reach, and it
                         is classified "vintage" — see the CONNECTICUT note).
       3. suppressed  — the 11-digit tract DOES exist in the RAW (pre-06-filter)
                         ACS extract (raw_acs_fips), but 06_acs_filters_applied.py
@@ -770,6 +832,8 @@ def diagnose_unmatched_tracts(
                         5-digit county prefix IS present there: a genuine
                         2010-vs-2020 Census tract boundary mismatch (the tract
                         ID itself was never published under this ACS vintage).
+    Anything left over is "other" and is printed as a warning rather than
+    silently absorbed.
 
     CONNECTICUT, AND WHY THE COUNTY PROXY NEEDED A SECOND ROUTE. The vintage
     test asks whether the tract's COUNTY still exists in this ACS vintage, as a
@@ -777,21 +841,11 @@ def diagnose_unmatched_tracts(
     That proxy is sound everywhere except Connecticut, where the county
     equivalents themselves were replaced: a retired CT 2010 tract has county
     prefix 09001-09015, none of which appears in the ACS universe, so the proxy
-    answers "no" for a tract whose only real problem is its vintage.
-
-    Where *crosswalk_2010_fips* is supplied, Connecticut gets a second route
-    into "vintage": direct evidence from the same official Census relationship
-    file the rescue itself uses. The rescue then maps the tract to its 2020
-    successors and core_geo renames those to their planning-region GEOIDs — the
-    order the identifiers force (a 2010-only CT code is not in core_geo's
-    bijection, so applying the rename first is a no-op).
-
-    NOTHING OUTSIDE CONNECTICUT CHANGES. The second route is gated on the CT
-    legacy prefix, so every non-CT tract takes exactly the branch it took
-    before.
-    Any remainder ("other") is a tract whose non-match is not explained by
-    the above; printed as a warning rather than silently absorbed — the
-    2026-06-19 production run found zero of these.
+    answers "no" for a tract whose only real problem is its vintage. Where
+    *crosswalk_2010_fips* is supplied, such a tract reaches "vintage" through a
+    second route — direct evidence from the official relationship file. The
+    route is gated on the CT legacy prefix, so no tract outside Connecticut can
+    take it.
 
     Parameters
     ----------
@@ -800,39 +854,43 @@ def diagnose_unmatched_tracts(
         (fips11, n_policies columns required).
     crosswalk_2010_fips : set[str] | None
         Every GEOID_TRACT_10 in the Census 2020<->2010 relationship file. Used
-        ONLY for Connecticut, where the county-equivalent replacement breaks the
-        county-prefix proxy the vintage test uses everywhere else (see the
-        CONNECTICUT note in the body). None (the default) reproduces the
-        pre-2026-08-08 classification exactly.
+        ONLY for Connecticut (see the CONNECTICUT note above). None, the
+        default, disables the second route and classifies by the county proxy
+        alone.
     topology : pd.DataFrame | None
         core_geo.classify_vintage_topology() output. When given, every vintage
         row gains vintage_topology, n_successors and
-        max_predecessors_per_successor, so the caller can route the tract
-        without re-deriving the relationship and a reader of the unmatched CSV
-        can see why a tract was excluded.
+        max_predecessors_per_successor IN THE RETURNED FRAME, so the caller can
+        route the tract without re-deriving the relationship. main() does not
+        write these three columns to the unmatched CSV.
     raw_acs_fips : set[str]
-        The set of ACS fips11 codes in the RAW acs_B19013_{year}.parquet —
-        i.e. BEFORE 06_acs_filters_applied.py's median_hh_income filter.
-        Distinguishes "tract never existed in this ACS vintage" (vintage)
-        from "tract existed but was filtered out downstream" (suppressed) —
-        a plain ACS-analysis fips11 set alone cannot tell these apart, since
-        both look identical (just absent) from inside acs_analysis_{year}.parquet.
+        The ACS fips11 codes in the RAW per-basis income parquet, i.e. BEFORE
+        06_acs_filters_applied.py's median_hh_income filter. Distinguishes
+        "tract never existed in this ACS vintage" (vintage) from "tract existed
+        but was filtered out downstream" (suppressed); both look identical —
+        simply absent — from inside acs_analysis_{year}.parquet.
     year : int
         Analysis year (for the printed label, and an added "year" column).
 
     Returns
     -------
     pd.DataFrame
-        A copy of df_unmatched with two columns added: "category" (one of
-        "territory", "ct_reorg", "suppressed", "vintage", "other") and
-        "year". Persisted by main() to fiar_unmatched_tracts.csv — e.g. for
-        the by-state mismatch figures in the figures script — so this
-        classification doesn't live only in console output.
+        A copy of df_unmatched with "category" (one of "territory", "ct_reorg",
+        "suppressed", "vintage", "other"), "year", and the three topology
+        columns above. match_acs() relabels the vintage rows afterwards with the
+        outcome each one received; main() persists the result to
+        fiar_unmatched_tracts_{basis}.csv, which the by-state mismatch figures
+        read.
     """
     if df_unmatched.empty:
         df_empty = df_unmatched.copy()
         df_empty["category"] = pd.Series(dtype="object")
         df_empty["year"]     = pd.Series(dtype="int64")
+        # Same columns as the populated path, so a caller concatenating an empty
+        # year with a populated one still gets the full schema.
+        for col in ("vintage_topology", "n_successors",
+                    "max_predecessors_per_successor", "vintage_unrescued_reason"):
+            df_empty[col] = pd.Series(dtype="object")
         return df_empty
 
     state_fips       = df_unmatched["fips11"].str[:2]
@@ -852,12 +910,12 @@ def diagnose_unmatched_tracts(
     else:
         is_ct_vintage = pd.Series(False, index=df_unmatched.index)
 
-    # --- categories, unchanged in name and unchanged for every non-CT tract --
+    # --- categories ---------------------------------------------------------
     is_suppressed = (~is_territory) & (~is_ct_legacy) & df_unmatched["fips11"].isin(raw_acs_fips)
     is_vintage    = ((~is_territory) & (~is_ct_legacy) & (~is_suppressed)
                      & county5.isin(raw_acs_counties)) | is_ct_vintage
     # ct_reorg keeps its meaning: a Connecticut identifier that the planning-region
-    # rename could not resolve AND that the vintage rescue cannot reach either.
+    # rename could not resolve AND that the vintage route cannot reach either.
     is_ct_reorg   = is_ct_legacy & (~is_ct_vintage)
     is_other      = ~(is_territory | is_ct_reorg | is_suppressed | is_vintage)
 
@@ -876,13 +934,16 @@ def diagnose_unmatched_tracts(
     )
     df_classified["year"] = year
 
-    # --- PHASE 2: attach the topology to every vintage row -----------------
+    # --- attach the topology to every vintage row --------------------------
     # The category says WHY the tract failed the ACS match; the topology says
-    # whether the failure is repairable without an allocation assumption. They
-    # are different questions and both travel.
+    # whether it can be reconstructed without an allocation assumption. Two
+    # different questions, so both travel.
     df_classified["vintage_topology"] = pd.NA
     df_classified["n_successors"] = pd.NA
     df_classified["max_predecessors_per_successor"] = pd.NA
+    # Filled by match_acs() once the reconstruction has decided each tract's
+    # outcome; NA for every category that is not an unrescued vintage tract.
+    df_classified["vintage_unrescued_reason"] = pd.NA
     if topology is not None and len(df_classified):
         look = topology.set_index("legacy_fips11")
         is_v = df_classified["category"] == "vintage"
@@ -911,33 +972,57 @@ def diagnose_unmatched_tracts(
 
 def verify_vintage_orphan_hypothesis(df_unmatched_all: pd.DataFrame) -> None:
     """
-    Diagnostic: verify the re-geocoding (vintage-mismatch) hypothesis by pivoting
-    the combined unmatched-tract table across both analysis years.
+    Re-geocoding CONSISTENCY diagnostic: pivot the combined unmatched-tract table
+    across the analysis years and report whether the retired-2010 tracts behave
+    as a stable set whose policies in force drain away over time.
 
-    Two conditions together confirm that "vintage" orphans arise from FEMA
-    re-geocoding policies from 2010 to 2020 Census tract boundaries (rather
-    than random churn):
-      1. The same tract-IDs appear as vintage-category orphans in BOTH years
-         (>= 99% overlap expected if the cause is a fixed boundary mismatch).
-      2. Per-tract policy counts in the stable overlap collapse from the earlier
-         to the later year — consistent with policies migrating to new 2020-
-         boundary GEOIDs as FEMA re-geocodes them on renewal/re-write.
+    Two observations are reported:
+      1. whether the same GEOIDs appear in both years, i.e. whether the set is
+         stable rather than churning;
+      2. whether policies in force within that stable set decline from the
+         earlier year to the later one.
 
-    Prints a structured diagnostic to stdout; no return value (the underlying
-    df_unmatched_all CSV is already saved by main() for follow-up analysis).
+    Persistence of retired GEOIDs combined with declining policies in force is
+    CONSISTENT WITH progressive FEMA re-geocoding of 2010-GEOID policies onto
+    2020 tract identifiers. The diagnostic does not establish that mechanism
+    causally: it observes a pattern, and rules out neither lapsing coverage in
+    those tracts nor any other cause of the same two observations.
+
+    SCOPE. The pivot reads EVERY vintage outcome — reconstructed,
+    allocation-required and unrescued alike (VINTAGE_DIAGNOSTIC_CATEGORIES) —
+    because the question is about tract GEOGRAPHY, which is prior to whether a
+    given tract turned out to be reconstructible. Restricting it to the
+    reconstructed subset would answer a different question, and would make the
+    overlap partly mechanical: the same exact-partition tracts qualify in both
+    years. The per-year breakdown printed first shows how the population
+    divides, so reconstruction eligibility stays visible without being mixed
+    into the geography question.
+
+    Prints to stdout; no return value. main() has already written the underlying
+    table to fiar_unmatched_tracts_{basis}.csv.
     """
-    print("\n--- VINTAGE-ORPHAN TRACT HYPOTHESIS VERIFICATION ---")
-    # Include both "vintage" (still unrescued) and "vintage_rescued" (recovered via
-    # crosswalk rescue in Step D) so the hypothesis test sees the full set of retired
-    # 2010-boundary tracts, not just the residual that rescue couldn't recover.
+    print("\n--- RE-GEOCODING CONSISTENCY DIAGNOSTIC ---\n"
+          "  Scope: all identified retired-2010 tract-year observations, in "
+          "every vintage outcome.")
     vintage = df_unmatched_all[
-        df_unmatched_all["category"].isin(["vintage", "vintage_rescued"])
+        df_unmatched_all["category"].isin(VINTAGE_DIAGNOSTIC_CATEGORIES)
     ].copy()
 
     years_present = sorted(vintage["year"].unique())
     if len(years_present) < 2:
-        print(f"  Only {len(years_present)} year(s) of vintage orphans — cannot pivot.")
+        print(f"  Only {len(years_present)} year(s) of vintage tracts — cannot pivot.")
         return
+
+    # How the population divides, so the geography question and the
+    # reconstruction-eligibility question stay separable.
+    print("  Vintage outcomes per year (tract-year observations):")
+    for y in years_present:
+        vy = vintage[vintage["year"] == y]
+        parts = ", ".join(
+            f"{cat}={int((vy['category'] == cat).sum()):,}"
+            for cat in VINTAGE_DIAGNOSTIC_CATEGORIES
+            if int((vy["category"] == cat).sum()))
+        print(f"    {y}: {len(vy):,} total ({parts})")
 
     y0, y1 = years_present[0], years_present[-1]
     tracts_y0 = set(vintage[vintage["year"] == y0]["fips11"])
@@ -948,54 +1033,60 @@ def verify_vintage_orphan_hypothesis(df_unmatched_all: pd.DataFrame) -> None:
     only_y1  = tracts_y1 - tracts_y0
     pct_overlap = 100 * len(overlap) / max(len(tracts_y0), 1)
 
-    print(f"  Vintage-orphan tracts {y0}:          {len(tracts_y0):>6,}")
-    print(f"  Vintage-orphan tracts {y1}:          {len(tracts_y1):>6,}")
+    print(f"\n  Retired-2010 tracts {y0}:              {len(tracts_y0):>6,}")
+    print(f"  Retired-2010 tracts {y1}:              {len(tracts_y1):>6,}")
     print(f"  In BOTH years (stable overlap):       {len(overlap):>6,}  ({pct_overlap:.1f}% of {y0})")
     print(f"  Only in {y0}:                        {len(only_y0):>6,}")
     print(f"  Only in {y1}:                        {len(only_y1):>6,}")
 
-    # Policy collapse in the stable overlap set
+    # Change in policies in force within the stable overlap set
     v0 = vintage[(vintage["year"] == y0) & vintage["fips11"].isin(overlap)]
     v1 = vintage[(vintage["year"] == y1) & vintage["fips11"].isin(overlap)]
     pol0, pol1 = int(v0["n_policies"].sum()), int(v1["n_policies"].sum())
     med0, med1 = float(v0["n_policies"].median()), float(v1["n_policies"].median())
     pct_change = 100 * (pol1 - pol0) / pol0 if pol0 else float("nan")
 
-    print(f"\n  Per-tract policy counts — stable overlap ({len(overlap):,} tracts):")
+    print(f"\n  Policies in force per tract — stable overlap ({len(overlap):,} tracts):")
     print(f"    {y0}: total = {pol0:>9,}  median per-tract = {med0:.0f}")
     print(f"    {y1}: total = {pol1:>9,}  median per-tract = {med1:.0f}")
     print(f"    Change: {pol1 - pol0:>+9,}  ({pct_change:+.1f}%)")
 
-    cond1 = len(overlap) > len(only_y0)   # majority of y0 orphans are stable
-    cond2 = pol1 < pol0                   # any policy-count decline
-    cond3 = len(only_y1) == 0            # no new orphans appeared in y1
+    cond1 = len(overlap) > len(only_y0)   # majority of y0 tracts are stable
+    cond2 = pol1 < pol0                   # any decline in policies in force
+    cond3 = len(only_y1) == 0            # no tracts entered the set in y1
     if cond1 and cond2:
-        stability = "CONFIRMED" if cond3 else "PARTIALLY CONFIRMED"
-        print(f"\n  CONCLUSION: Re-geocoding hypothesis {stability}.")
-        print(f"    {len(overlap):,} of {len(tracts_y0):,} y0 orphans ({pct_overlap:.1f}%) are stable "
-              f"across both years (condition 1 ✓).")
-        print(f"    Policy counts declined by {abs(pct_change):.1f}% in the stable set (condition 2 ✓).")
+        stability = ("no tracts entered the set in the later year"
+                     if cond3 else "some tracts entered the set in the later year")
+        print(f"\n  RESULT: evidence consistent with the re-geocoding hypothesis, "
+              f"and {stability}.")
+        print(f"    {len(overlap):,} of {len(tracts_y0):,} {y0} tracts ({pct_overlap:.1f}%) are present "
+              f"in both years (observation 1 ✓).")
+        print(f"    Policies in force in the stable set fell by {abs(pct_change):.1f}% "
+              f"(observation 2 ✓).")
         if not cond3:
-            print(f"    WARNING: {len(only_y1):,} new orphan tracts appeared in {y1} (condition 3 ✗).")
-            print(f"    New orphans are unexpected under pure re-geocoding — investigate only_y1.")
-        print(f"    Consistent with FEMA re-geocoding 2010-GEOID policies to 2020 boundaries.")
+            print(f"    NOTE: {len(only_y1):,} tracts appear in {y1} that were absent in {y0} "
+                  f"(observation 3 ✗).")
+            print(f"    Entrants are not expected under simple progressive re-geocoding — inspect only_y1.")
+        print(f"    The pattern is consistent with FEMA re-geocoding 2010-GEOID policies onto 2020 "
+              f"boundaries; it does not establish that mechanism.")
         n_rescued_shown = int((df_unmatched_all["category"] == "vintage_rescued").sum())
         if n_rescued_shown:
-            print(f"    Crosswalk rescue (Step D) already applied: {n_rescued_shown:,} vintage tracts "
-                  f"recovered via the 2020<->2010 Census Tract Relationship File.")
+            print(f"    Vintage reconstruction (Step D) already applied: {n_rescued_shown:,} vintage "
+                  f"tract-year observations reconstructed via the 2020<->2010 Census Tract "
+                  f"Relationship File.")
         else:
-            print(f"    Remedy: crosswalk via the 2020<->2010 Census Tract Relationship File before drop.")
+            print(f"    No reconstruction applied for this basis; retired-2010 tracts leave at Step D.")
     else:
-        print(f"\n  CONCLUSION: Pattern does not clearly confirm re-geocoding hypothesis.")
-        print(f"    Stable overlap: {len(overlap):,}/{len(tracts_y0):,} (cond1={'✓' if cond1 else '✗'}),  "
-              f"policy change={pct_change:+.1f}% (cond2={'✓' if cond2 else '✗'}),  "
-              f"new orphans in {y1}={len(only_y1):,} (cond3={'✓' if cond3 else '✗'})")
+        print(f"\n  RESULT: the two observations do not jointly support the re-geocoding hypothesis.")
+        print(f"    Stable overlap: {len(overlap):,}/{len(tracts_y0):,} (obs 1 {'✓' if cond1 else '✗'}),  "
+              f"change in policies in force={pct_change:+.1f}% (obs 2 {'✓' if cond2 else '✗'}),  "
+              f"entrants in {y1}={len(only_y1):,} (obs 3 {'✓' if cond3 else '✗'})")
 
 
 def _interpolate_median_from_b19001(counts: dict[str, float]) -> float:
     """
-    Interpolate median household income from B19001 income-bracket counts
-    using the standard grouped-data median formula:
+    ESTIMATE median household income from B19001 income-bracket counts, using
+    the standard grouped-data median formula:
 
         median = L + ((n/2 − F) / f) × w
 
@@ -1003,18 +1094,22 @@ def _interpolate_median_from_b19001(counts: dict[str, float]) -> float:
     count below the median bracket, f = count in the median bracket,
     w = bracket width.
 
-    Used in rescue_vintage_tracts() to derive the median of the *combined*
-    income distribution of a retired 2010 tract's 2020 successors. This
-    avoids the bias inherent in a weighted average of successor-tract medians:
-    weighted_avg(medians) ≠ median(combined distribution) because the median
-    is not a linear operator. Summing the B19001 bracket counts across
-    successors gives the exact grouped distribution of the combined geography,
-    and interpolating from that sum gives the correct combined median.
+    Used by rescue_vintage_tracts() on the summed bracket counts of a retired
+    2010 tract's 2020 successors. Two distinct claims are involved and only the
+    first is exact: summing whole successor bracket COUNTS over a verified exact
+    partition reconstructs the legacy tract's grouped income distribution
+    without any spatial allocation, whereas recovering a continuous median from
+    grouped brackets is an INTERPOLATION under the within-bracket uniformity
+    assumption, not an observed median.
+
+    The estimate is nevertheless preferable to a weighted average of the
+    successors' published medians, which is biased because the median is not a
+    linear operator: weighted_avg(medians) ≠ median(combined distribution).
 
     The open upper bracket ($200k+) uses $300,000 as the implied upper bound
     (consistent with the $200k+ bracket midpoint of $250,000 used for FIAR_k in
     09_SQ1_national.py).
-    Returns NaN if total count ≤ 0 or the median bracket has zero count.
+    Returns NaN if the total count ≤ 0 or the median bracket has zero count.
     """
     brackets: list[tuple[str, float, float]] = [
         ("hh_lt10k",        0,        10_000),
@@ -1062,47 +1157,58 @@ def rescue_vintage_tracts(
     using the Census 2020↔2010 tract relationship file
     (tab20_tract20_tract10_natl.txt).
 
-    ONLY EXACT-PARTITION GEOGRAPHY IS ACCEPTED (repair of 2026-08-08). A tract
-    is reconstructed only where core_geo classifies it one_to_one or pure_split:
-    its 2020 successors then partition it with no gap and no overlap, so summing
-    their WHOLE B19001 bracket counts yields the legacy tract's own household
-    income distribution and nothing else.
+    ONLY EXACT-PARTITION GEOGRAPHY IS ACCEPTED. A tract is reconstructed only
+    where core_geo classifies it one_to_one or pure_split: its 2020 successors
+    then partition it with no gap and no overlap, so summing their WHOLE B19001
+    bracket counts describes the legacy tract's own geography and no other. What
+    is deterministic here is the GEOGRAPHY — the official relationship topology
+    and the bracket-count sum over it. The median is then ESTIMATED from those
+    grouped counts by _interpolate_median_from_b19001(); a grouped-data median
+    is an interpolation, not an observed value.
 
     A merge or many_to_many tract is REFUSED, not approximated. There at least
     one successor also contains another 2010 tract, so its bracket counts
     describe a larger geography; attributing them to the legacy tract inflated
-    it by a median factor of about 1.5 and by up to 147x on the live data. The
-    only way to use such a successor would be to split it between its
-    predecessors, which is an allocation assumption this project does not make.
-    Those tracts come back in the second return value carrying
+    its median by a factor of about 1.5 at the median and by up to 147x on the
+    live data. Using such a successor would require splitting it between its
+    predecessors — an allocation assumption this project does not make. Those
+    tracts come back in the second return value carrying
     VINTAGE_REQUIRES_ALLOCATION, and the caller reports them as a deliberate
     exclusion rather than a failure.
 
+    THE PARTITION MUST BE COMPLETE. Summing an exact partition reconstructs the
+    legacy tract only if EVERY official successor is there: with one missing, the
+    sum covers a sub-area of the tract while claiming to describe the whole of
+    it. So the successor set required by the relationship file is compared, as a
+    SET of GEOIDs rather than a count, against the successors that carry every
+    ACS field the reconstruction reads. Any difference and the tract is refused
+    with UNRESCUED_MISSING_SUCCESSOR_ACS — never reconstructed from whichever
+    successors happen to be available.
+
+    A FAILED RECONSTRUCTION IS NOT A LICENCE TO CHANGE ESTIMATOR. If the summed
+    distribution cannot yield a usable grouped-data median (non-finite or
+    non-positive), the tract is refused with UNRESCUED_DEGENERATE_BRACKETS. There
+    is no fallback: no area weighting, no averaging of successor medians, no
+    dominant-successor choice. INCOME_RESCUE_METHOD_EXACT is therefore stamped
+    only where the grouped-data method actually produced the number.
+
     For each accepted tract this locates its 2020 successors, fetches their ACS
-    data from df_acs (already loaded in match_acs), sums the B19001 counts and
-    hh_total across them (counts, never rates), and interpolates the median from
-    the summed distribution. A tract whose successors are all absent from ACS is
-    returned unrescued.
+    rows from df_acs (already loaded in match_acs), sums the B19001 counts and
+    hh_total across them (counts, never rates), and estimates the median from
+    the summed distribution.
 
-    *rescue_from_brackets* must be True. It selects interpolation from the
-    summed B19001 bracket distribution, which is exact within the grouped-data
-    assumption and valid only for the all-household median (B19013), because
-    B19001 is the all-household income distribution.
-
-    False selected the pre-repair fallback: an area-weighted average of the
-    successors' medians, used for a subpopulation median (B25119's
-    owner-occupied) for which no bracket table exists. A median is not a linear
-    operator, so that was an ESTIMATOR WITH AN ALLOCATION ASSUMPTION, not a
-    reconstruction — the same class of thing this repair removes for merge and
-    many_to_many. It is no longer reachable: match_acs only rescues bases in
-    VINTAGE_RESCUE_BASES, and the argument is kept solely so the refusal below
-    is explicit rather than implied by a missing branch.
+    *rescue_from_brackets* must be True: the bracket sum is defined only for the
+    all-household median (B19013), because B19001 is the all-household income
+    distribution. False selected the withdrawn area-weighted average of
+    successor medians and now raises — see VINTAGE_RESCUE_BASES for why that
+    estimator was withdrawn and why B25119_owner receives no reconstruction at
+    all. The argument is kept so the refusal is explicit rather than implied by
+    a missing branch.
 
     The known outlier 36103146105 (Suffolk County, NY — boundary unchanged
-    2010→2020 but absent from ACS for an unrelated reason) is handled
-    automatically: it appears in both crosswalk columns, its "successor" is
-    itself, and it still fails the ACS join — so it falls into df_unrescued
-    without any special-case logic needed here.
+    2010→2020 but absent from ACS for an unrelated reason) needs no special
+    case: it appears in both crosswalk columns, its "successor" is itself, and
+    it still fails the ACS join, so it falls into df_unrescued on its own.
 
     Parameters
     ----------
@@ -1115,74 +1221,75 @@ def rescue_vintage_tracts(
     crosswalk_path : str
         Absolute path to tab20_tract20_tract10_natl.txt.
     topology : pd.DataFrame | None
-        core_geo.classify_vintage_topology() output. Required in practice:
-        without it this function cannot tell an exact partition from a shared
-        successor, and it refuses to guess rather than falling back to the
-        pre-repair behaviour.
+        core_geo.classify_vintage_topology() output. Required: without it an
+        exact partition cannot be told from a shared successor, and this
+        function raises rather than guessing.
 
     Returns
     -------
     tuple[pd.DataFrame, pd.DataFrame]
         (df_rescued, df_not_rescued). df_rescued carries the columns of a
-        normally matched tract row plus the provenance triple
-        income_vintage_rescued / vintage_topology / income_rescue_method.
-        df_not_rescued carries a vintage_outcome column separating
+        normally matched tract row plus vintage_topology and
+        income_rescue_method (match_acs sets income_vintage_rescued).
+        df_not_rescued carries vintage_outcome, separating
         VINTAGE_REQUIRES_ALLOCATION (a deliberate exclusion) from
-        VINTAGE_UNRESCUED (an exact partition whose ACS data is unavailable, or
-        an unmapped GEOID).
+        VINTAGE_UNRESCUED, and vintage_unrescued_reason, which says which of the
+        three unrescued conditions applied. Every input row comes back in
+        exactly one of the two frames.
     """
     if not rescue_from_brackets:
         raise ValueError(
             "rescue_vintage_tracts was called with rescue_from_brackets=False, "
-            "which selected the pre-2026-08-08 area-weighted average of "
-            "successor medians. That estimator carries an allocation assumption "
-            "and is withdrawn; only bases in VINTAGE_RESCUE_BASES may be "
-            "vintage-rescued, and they all use the B19001 bracket sum.")
+            "which selected the withdrawn area-weighted average of successor "
+            "medians. That estimator carries an allocation assumption; only "
+            "bases in VINTAGE_RESCUE_BASES may be vintage-rescued, and they "
+            "all use the B19001 bracket sum.")
     empty = df_vintage.iloc[0:0].copy()
     if df_vintage.empty:
         out = df_vintage.copy()
         out["vintage_outcome"] = pd.Series(dtype="object")
+        out["vintage_unrescued_reason"] = pd.Series(dtype="object")
         return empty, out
     if topology is None:
         raise ValueError(
             "rescue_vintage_tracts requires the topology table: without it an "
-            "exact partition cannot be told from a shared successor, and "
-            "guessing is what this repair removed.")
+            "exact partition cannot be told from a shared successor, and this "
+            "function does not guess.")
 
+    # Only the two GEOID columns are read. The reconstruction needs the
+    # relationship and nothing else; no quantity here is weighted by area.
     rel = pd.read_csv(
         crosswalk_path, sep="|", dtype=str,
-        usecols=["GEOID_TRACT_10", "GEOID_TRACT_20", "AREALAND_PART"],
+        usecols=["GEOID_TRACT_10", "GEOID_TRACT_20"],
     )
     rel["GEOID_TRACT_10"] = rel["GEOID_TRACT_10"].str.zfill(11)
     rel["GEOID_TRACT_20"] = rel["GEOID_TRACT_20"].str.zfill(11)
-    rel["AREALAND_PART"]  = rel["AREALAND_PART"].astype(float)
 
-    # CONNECTICUT GEOGRAPHY, on the SUCCESSOR side. This relationship file
+    # CONNECTICUT GEOGRAPHY, on the SUCCESSOR side. The relationship file
     # predates the county-equivalent change, so its 2020 column carries
     # Connecticut under the LEGACY county codes; without the rename the df_acs
-    # merge below would find nothing for any CT successor.
+    # merge below would find nothing for any CT successor. This branch IS
+    # REACHED BY CONNECTICUT, because a tract can carry a CT identifier problem
+    # and a 2010->2020 vintage problem at once, and diagnose_unmatched_tracts
+    # routes such a tract to "vintage" like any other.
     #
-    # THIS IS REACHED BY CONNECTICUT SINCE 2026-08-08. It could not be before:
-    # diagnose_unmatched_tracts classified every legacy-prefixed CT GEOID as
-    # ct_reorg, so a CT tract that was ALSO a retired 2010 code never arrived
-    # here. That classifier now derives the two properties separately, and a CT
-    # tract with a 2010-vintage code is routed to "vintage" like any other.
-    #
-    # THE ORDER IS FORCED BY THE IDENTIFIERS, not chosen: a 2010-only CT code is
+    # THE ORDER IS FORCED BY THE IDENTIFIERS, not chosen. A 2010-only CT code is
     # not in core_geo's bijection (which covers the 879 legacy-2020 tracts), so
-    # renaming first is a no-op. The vintage relationship has to run first; its
-    # 2020 successors are legacy-coded CT GEOIDs, and those are what the rename
-    # resolves. Verified per tract in ctr03_transformation_order.csv.
+    # renaming it first would be a no-op. The required order is
+    #     vintage relationship -> legacy-coded 2020 successor -> CT
+    #     harmonisation -> ACS GEOID
+    # and the harmonisation is a rename of identifiers, never an allocation.
+    # Verified per tract in ctr03_transformation_order.csv.
     #
     # GEOID_TRACT_10 is deliberately NOT renamed: a retired CT code has no
-    # planning-region identity, and the rescued row keeps its own GEOID as its
-    # key, exactly as a rescued tract does in every other state.
+    # planning-region identity, and a reconstructed row keeps its own GEOID as
+    # its key, exactly as in every other state.
 
     if ct_relationship_path and os.path.exists(ct_relationship_path):
         rel["GEOID_TRACT_20"], _ = core_geo.harmonize_ct_tracts(
             rel["GEOID_TRACT_20"], crosswalk_path, ct_relationship_path)
 
-    # --- PHASE 3 GATE: only exact-partition geography proceeds -------------
+    # --- THE GATE: only exact-partition geography proceeds ------------------
     look = topology.set_index("legacy_fips11")
     topo_of = (df_vintage["fips11"].map(look["vintage_topology"])
                .fillna(core_geo.TOPOLOGY_UNMAPPED))
@@ -1191,7 +1298,9 @@ def rescue_vintage_tracts(
     df_unmapped = df_vintage[topo_of == core_geo.TOPOLOGY_UNMAPPED].copy()
     df_eligible = df_vintage[is_exact].copy()
     df_alloc["vintage_outcome"] = VINTAGE_REQUIRES_ALLOCATION
+    df_alloc["vintage_unrescued_reason"] = pd.NA
     df_unmapped["vintage_outcome"] = VINTAGE_UNRESCUED
+    df_unmapped["vintage_unrescued_reason"] = UNRESCUED_NO_RELATIONSHIP
     for frame in (df_alloc, df_unmapped, df_eligible):
         frame["vintage_topology"] = frame["fips11"].map(
             look["vintage_topology"]).fillna(core_geo.TOPOLOGY_UNMAPPED)
@@ -1200,10 +1309,10 @@ def rescue_vintage_tracts(
         rest = pd.concat([df_alloc, df_unmapped], ignore_index=True)
         return empty, rest
 
-    # PHASE 10: everything below is reached only by an exact partition, and that
-    # is re-asserted here rather than trusted from the caller. A tract that got
-    # this far while sharing a successor would silently sum another tract's
-    # households into it, which is the whole defect being repaired.
+    # Everything below is reached only by an exact partition; re-asserted here
+    # rather than trusted from the caller, because a tract that got this far
+    # while sharing a successor would silently sum another tract's households
+    # into its own.
     bad = df_eligible.loc[
         df_eligible["fips11"].map(look["max_predecessors_per_successor"]).fillna(0) > 1,
         "fips11"].tolist()
@@ -1224,53 +1333,69 @@ def rescue_vintage_tracts(
         how="left",
     )
 
-    sub_with_acs = sub[sub["median_hh_income"].notna()].copy()
+    # --- COMPLETENESS GUARD: the whole partition, or nothing ---------------
+    # A successor is USABLE only if it carries every field the reconstruction
+    # reads: the median that proves the ACS row exists, all 16 bracket counts,
+    # and hh_total. Compared as SETS of GEOIDs rather than as counts, so a
+    # duplicated successor id cannot make an incomplete partition look complete.
+    required_cols = [c for c in acs_rescue_cols if c != "fips11"]
+    sub_with_acs = sub[sub[required_cols].notna().all(axis=1)].copy()
+    expected_successors = sub.groupby("GEOID_TRACT_10")["GEOID_TRACT_20"].apply(
+        lambda g: frozenset(g))
+    usable_successors = sub_with_acs.groupby("GEOID_TRACT_10")["GEOID_TRACT_20"].apply(
+        lambda g: frozenset(g))
+    complete = {f for f, exp in expected_successors.items()
+                if usable_successors.get(f, frozenset()) == exp}
+    # WHY each refused tract was refused, keyed by legacy GEOID, so the caller
+    # can persist the reason instead of leaving it to be re-derived.
+    reasons: dict[str, str] = {
+        f: UNRESCUED_MISSING_SUCCESSOR_ACS
+        for f in set(expected_successors.index) - complete}
+    sub_with_acs = sub_with_acs[sub_with_acs["GEOID_TRACT_10"].isin(complete)]
 
     imputed_rows: list[dict[str, object]] = []
     for old_fips, grp in sub_with_acs.groupby("GEOID_TRACT_10"):
         row: dict[str, object] = {"fips11": old_fips}
 
-        # Sum B19001 bracket counts across all matched successors.
+        # Sum B19001 bracket counts across the successors — all of them.
         #
-        # VALID ONLY BECAUSE OF THE GATE ABOVE. The successors of a one_to_one or
-        # pure_split tract form an EXACT PARTITION of the legacy tract: they
-        # exhaust its land (checked per tract by core_geo) and none of them
-        # contains any other 2010 tract (checked by the predecessor count). Under
-        # those two conditions, and only those, the summed bracket counts ARE the
-        # legacy tract's own household income distribution.
-        #
-        # For a merge or many_to_many tract the same sum would describe a LARGER
-        # geography than the tract it is attributed to — measured median inflation
-        # about 1.5x, up to 147x — which is why those tracts never reach here.
+        # VALID ONLY BECAUSE OF THE TWO GATES ABOVE. The successors of a
+        # one_to_one or pure_split tract form an EXACT PARTITION of the legacy
+        # tract: they exhaust its land (checked per tract by core_geo) and none
+        # of them contains any other 2010 tract (checked by the predecessor
+        # count). The completeness guard has then established that every one of
+        # them is present with usable data. Under those conditions the summed
+        # counts describe the legacy tract's own geography, no larger and no
+        # smaller. For a merge or many_to_many tract the same sum would describe
+        # a LARGER geography than the tract it is attributed to — measured
+        # median inflation about 1.5x, up to 147x — which is why those tracts
+        # never reach here.
         b19001_counts = {col: float(grp[col].sum()) for col in B19001_COLS if col in grp.columns}
         for col, val in b19001_counts.items():
             row[col] = val
         if "hh_total" in grp.columns:
             row["hh_total"] = float(grp["hh_total"].sum())
 
-        # Interpolate the median from the combined B19001 distribution. The
-        # FORMULA IS UNCHANGED by the 2026-08-08 repair — this is the standard
-        # grouped-data median, exact within the grouped-data assumption, and it
-        # avoids the bias of averaging medians (a median is not linear).
+        # Estimate the median from the combined B19001 distribution: the
+        # standard grouped-data median, which avoids the bias of averaging
+        # medians (a median is not linear) but is an interpolation rather than
+        # an observed value.
         #
-        # The area-weighted fallback below is now reached only when the summed
-        # bracket distribution is itself degenerate (all-zero or non-finite
-        # interpolation). rescue_from_brackets=False no longer reaches this
-        # function at all; it raises at the top.
-        median_interp = (_interpolate_median_from_b19001(b19001_counts)
-                         if rescue_from_brackets else float("nan"))
-        if np.isfinite(median_interp) and median_interp > 0:
-            row["median_hh_income"] = median_interp
-        else:
-            total_area = grp["AREALAND_PART"].sum()
-            w = (grp["AREALAND_PART"].to_numpy(dtype=float) / total_area
-                 if total_area > 0 else np.ones(len(grp)) / len(grp))
-            row["median_hh_income"] = float(np.dot(w, grp["median_hh_income"].to_numpy(dtype=float)))
+        # A degenerate distribution is a DATA INSUFFICIENCY, not permission to
+        # reach for another estimator. The tract is refused and routed to
+        # VINTAGE_UNRESCUED, which is also what keeps
+        # INCOME_RESCUE_METHOD_EXACT truthful: no row can carry it without the
+        # grouped-data method having produced its median.
+        median_interp = _interpolate_median_from_b19001(b19001_counts)
+        if not (np.isfinite(median_interp) and median_interp > 0):
+            reasons[old_fips] = UNRESCUED_DEGENERATE_BRACKETS
+            continue
+        row["median_hh_income"] = median_interp
 
         imputed_rows.append(row)
 
     def _rest(unrescued_eligible):
-        """The three non-rescued groups, each carrying WHY it was not rescued.
+        """The three non-reconstructed groups, each carrying WHY it was not.
 
         Kept distinct on purpose: an allocation-requiring tract is a deliberate
         methodological exclusion, an unrescued one is a data gap, and an
@@ -1279,6 +1404,8 @@ def rescue_vintage_tracts(
         u = unrescued_eligible.copy()
         if len(u):
             u["vintage_outcome"] = VINTAGE_UNRESCUED
+            u["vintage_unrescued_reason"] = (
+                u["fips11"].map(reasons).fillna(UNRESCUED_NO_RELATIONSHIP))
         return pd.concat([u, df_alloc, df_unmapped], ignore_index=True)
 
     if not imputed_rows:
@@ -1291,10 +1418,9 @@ def rescue_vintage_tracts(
         .copy()
         .merge(df_imputed, on="fips11", how="inner")
     )
-    # PHASE 8 provenance: what happened to this row, and by which method.
-    # income_vintage_rescued alone cannot distinguish an exact-partition
-    # reconstruction from anything else, and a downstream stage should not have
-    # to re-derive the topology to find out.
+    # Provenance: by which method this row's income was obtained.
+    # income_vintage_rescued is a bool and cannot say that much, and a
+    # downstream stage should not have to re-derive the topology to find out.
     df_rescued["income_rescue_method"] = INCOME_RESCUE_METHOD_EXACT
     return df_rescued, _rest(df_eligible[~df_eligible["fips11"].isin(rescuable)])
 
@@ -1313,17 +1439,16 @@ def match_acs(
     rescue_from_brackets: bool = True,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
-    Step D: inner-join the tract aggregate with the ACS analysis file, applying
-    the vintage crosswalk rescue. Returns the MATCHED tract file (NFIP premium
-    stats + ACS median income + B19001 brackets); the FIAR ratios are NOT
-    computed here — 09_SQ1_national.py reads this file and computes them.
+    Step D: inner-join the tract aggregate with the ACS analysis file, then
+    append the vintage-reconstructed tracts. Returns the matched tract frame
+    (NFIP premium statistics + ACS median income + B19001 brackets).
 
     *income_col* names the ACS column to use as the FIAR denominator. It is
     RENAMED to median_hh_income immediately after loading, so everything below
-    this point — the suppression drop, the crosswalk rescue, the merge, the
-    output column order, and 09's sq1_core.compute_fiar_ratios — is written once
-    and works for every income basis. The caller records which variable it
-    actually was in the income_basis column.
+    this point — the suppression drop, the reconstruction, the merge, the output
+    column order, and 09's sq1_core.compute_fiar_ratios — is written once and
+    works for every income basis. The caller records which variable it actually
+    was in the income_basis column.
 
     Tracts whose *income_col* is NaN are dropped from the ACS side BEFORE the
     match, so they leave through Step D's normal route and are classified by
@@ -1339,11 +1464,19 @@ def match_acs(
       year 2023 → acs_analysis_2023 (ACS 2019–2023, 2023 USD)
       year 2024 → acs_analysis_2024 (ACS 2020–2024, 2024 USD)
 
-    Inner join: tracts with no ACS match are dropped. WHY a given tract is
-    unmatched is classified live by diagnose_unmatched_tracts() below — see
-    its docstring for the four confirmed causes — rather than asserted here,
-    since a hardcoded count went stale once already when the upstream
-    NFIP/ACS extracts were regenerated.
+    Inner join: tracts with no ACS match leave here. WHY each one is unmatched is
+    classified live by diagnose_unmatched_tracts() rather than asserted, and
+    retired-2010 tracts on exact-partition geography are then reconstructed and
+    appended, so a row in df_unmatched is not necessarily a row lost from the
+    sample.
+
+    The caller's frame is NEVER modified: df_tract is copied on entry, so the
+    fips11 normalisation, the Connecticut rename and the two state columns all
+    happen on this function's own copy. That is what makes the per-basis runs
+    independent — each one starts from the same Step C frame and performs its
+    own geography harmonisation, so the console report of that harmonisation
+    describes this basis rather than what an earlier basis left behind, and the
+    order of INCOME_DEFINITIONS cannot influence any output.
 
     Parameters
     ----------
@@ -1352,24 +1485,25 @@ def match_acs(
     acs_path : str
         Absolute path to acs_analysis_{year}.parquet.
     raw_acs_income_path : str
-        Absolute path to the RAW acs_B19013_{year}.parquet (before
-        06_acs_filters_applied.py's median_hh_income filter) — passed
-        through to diagnose_unmatched_tracts() to tell a genuine
-        2010-vs-2020 tract-vintage mismatch apart from a tract that exists
-        in this ACS vintage but was dropped for suppressed income.
+        Absolute path to this basis's RAW income parquet (before
+        06_acs_filters_applied.py's median_hh_income filter) — passed through to
+        diagnose_unmatched_tracts() to tell a genuine 2010-vs-2020 tract-vintage
+        mismatch apart from a tract that exists in this ACS vintage but was
+        dropped for suppressed income.
     year : int
         Analysis year (for the attrition-log description).
     attrition_log : AttritionLog
-        Mutable attrition log; one entry is appended.
+        Mutable attrition log; one or two entries are appended.
 
     Returns
     -------
     tuple[pd.DataFrame, pd.DataFrame]
-        (df_matched, df_unmatched) — df_matched is the tract-level DataFrame
-        with ACS income + B19001 brackets joined on (one row per matched or
-        vintage-rescued tract, NO FIAR columns); df_unmatched is the classified
-        output of diagnose_unmatched_tracts() (one row per dropped tract, with
-        its "category" and "year").
+        (df_matched, df_unmatched). df_matched has one row per directly matched
+        or vintage-reconstructed tract, with ACS income + B19001 brackets joined
+        on and no FIAR columns. df_unmatched is the classified output of
+        diagnose_unmatched_tracts(), with the vintage rows relabelled by the
+        outcome each received — so it includes the reconstructed tracts, which
+        are also present in df_matched.
     """
     # Load only the columns needed from ACS (all 50 states + DC), plus the
     # denominator's 90% MARGIN OF ERROR where the basis names one. The MOE is
@@ -1378,6 +1512,10 @@ def match_acs(
     # tract it is not. It is renamed to a FIXED schema position (income_moe) and
     # the ACS column it came from is recorded beside it, so the column order is
     # basis-independent while the provenance stays unambiguous.
+    # Copy on entry: see the docstring. Every assignment below writes to this
+    # copy, so the caller's Step C frame reaches the next income basis untouched.
+    df_tract = df_tract.copy()
+
     acs_cols = ["fips11", income_col] + B19001_COLS + ["hh_total"]
     if moe_col:
         acs_cols.append(moe_col)
@@ -1400,30 +1538,26 @@ def match_acs(
               f"({n_income_suppressed / n_acs_before:.2%}). These leave via Step D "
               f"and are classified below.")
 
-    # Defensive normalisation: zero-pad both FIPS columns to 11 characters.
-    # In the FEMA NFIP parquet file censusTract is stored as a string and is
-    # already 11 digits, so this is a no-op in practice.  The two steps below
-    # guard against edge cases where the column might be int64 (drops the
-    # leading zero for states 01–09) or float64 (appends ".0"):
+    # Defensive normalisation: zero-pad both FIPS columns to 11 characters. In
+    # the FEMA NFIP parquet censusTract is a string of 11 digits, so this is a
+    # no-op on the current data; it guards against the column arriving as int64
+    # (drops the leading zero for states 01–09) or float64 (appends ".0"):
     #   int64   6037204500   → str() → "6037204500"   → zfill(11) → "06037204500"
     #   float64 6037204500.0 → str() → "6037204500.0" → split(".")[0] → zfill(11) → "06037204500"
-    # Verified 2026-06-16: diagnostic confirmed len=11 for all NFIP tracts; the
-    # normalisation made no change to Filter D counts.
     df_tract["fips11"] = df_tract["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
     df_acs["fips11"]   = df_acs["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
 
     # CONNECTICUT GEOGRAPHY, applied here and nowhere else on this side of the
-    # join. The ACS file carries the 2022 planning-region tract GEOIDs; the NFIP
-    # records carry the legacy county-based ones, so before 2026-08-08 every
-    # Connecticut tract failed the match below and left through Step D as
-    # "ct_reorg". core_geo renames the key — a forced bijection over the two
-    # official Census tract universes, no allocation and no imputation — so the
-    # same tracts now join normally.
+    # join. The ACS file carries the 2022 planning-region tract GEOIDs while
+    # NFIP records can still carry the legacy county-based ones, which match
+    # nothing in the ACS universe. core_geo renames the key — a bijection over
+    # the two official Census tract universes, so a rename, not an allocation
+    # and not an imputation.
     #
     # It runs AFTER the zero-padding (the mapping is keyed on 11-digit strings)
-    # and BEFORE the match, which is the only position where it changes what
-    # matches. Rows outside Connecticut are returned unchanged, so this is a
-    # no-op for 49 states and DC — pinned by tests/test_ct_geography.py.
+    # and BEFORE the match, the only position where it changes what matches.
+    # Rows outside Connecticut are returned unchanged, so this is a no-op for 49
+    # states and DC — pinned by tests/test_ct_geography.py.
     if ct_relationship_path and os.path.exists(ct_relationship_path):
         df_tract["fips11"], _ct_report = core_geo.harmonize_ct_tracts(
             df_tract["fips11"], crosswalk_path, ct_relationship_path)
@@ -1436,20 +1570,16 @@ def match_acs(
             "download URL. Pass ct_relationship_path='' to run without the "
             "rename deliberately.")
 
-    # Re-derive state_fips from the normalised fips11 (the DuckDB query computed
-    # state_fips as LEFT(censusTract, 2) on a numeric column, which gives wrong
-    # results for states 01–09; re-deriving here corrects the output parquet).
+    # Both state columns are derived from the normalised (and CT-harmonised)
+    # fips11, replacing the provisional LEFT(censusTract, 2) and the fragile
+    # MODE(propertyState) the SQL could have used. See aggregate_year().
     df_tract["state_fips"]    = df_tract["fips11"].str[:2]
-    # Derive propertyState deterministically from state_fips via the lookup
-    # table (replaces the fragile MODE(propertyState) that was in the SQL).
     df_tract["propertyState"] = df_tract["state_fips"].map(FIPS_TO_STATE_ABBR)
 
     # Capture the unmatched rows BEFORE filtering (apply_filter discards them),
     # apply the drop, then explain it: the action ("removed N") prints first,
-    # immediately followed by the indented "why" breakdown for that N — so the
-    # console reads cause-and-effect in order, not the reverse. The FIPS format
-    # itself is correct (all len=11 after the normalisation above);
-    # diagnose_unmatched_tracts classifies what's left.
+    # immediately followed by the indented "why" breakdown for that N, so the
+    # console reads cause and effect in that order.
     acs_fips     = set(df_acs["fips11"])
     is_matched   = df_tract["fips11"].isin(acs_fips)
     df_unmatched = df_tract.loc[~is_matched]
@@ -1461,34 +1591,29 @@ def match_acs(
     )
     raw_income = pd.read_parquet(raw_acs_income_path, columns=["fips11"])
     raw_acs_fips = set(raw_income["fips11"].astype(str).str.split(".").str[0].str.zfill(11))
-    # The retired-2010 GEOIDs, from the same official file the rescue itself
-    # reads. Only Connecticut consults them (see diagnose_unmatched_tracts);
-    # without the crosswalk the classification is exactly what it was before.
+    # The retired-2010 GEOIDs, from the same official file the reconstruction
+    # reads. Only Connecticut consults them (see diagnose_unmatched_tracts).
     crosswalk_2010_fips: set[str] = set()
     vintage_topology: "pd.DataFrame | None" = None
     if crosswalk_path and os.path.exists(crosswalk_path):
         crosswalk_2010_fips = set(
             pd.read_csv(crosswalk_path, sep="|", dtype=str,
                         usecols=["GEOID_TRACT_10"])["GEOID_TRACT_10"].str.zfill(11))
-        # ONE classification, shared by the diagnosis and the rescue. Deriving it
-        # twice is how the label in the unmatched CSV and the decision in the
-        # rescue would come to disagree about the same tract.
+        # ONE classification, shared by the diagnosis and the reconstruction.
+        # Deriving it twice is how the label in the unmatched CSV and the
+        # decision in the rescue would come to disagree about the same tract.
         vintage_topology = core_geo.classify_vintage_topology(
             crosswalk_path, ct_relationship_path or None)
     df_unmatched = diagnose_unmatched_tracts(df_unmatched, raw_acs_fips, year,
                                              crosswalk_2010_fips,
                                              topology=vintage_topology)
 
-    # VINTAGE RESCUE, restricted to exact-partition geography (2026-08-08).
-    # A retired 2010 tract is reconstructed from its 2020 successors only where
-    # those successors partition it exactly; a merge or many_to_many tract is
-    # excluded deliberately, because using it would need an allocation rule.
-    #
-    # THE BASIS IS GATED TOO. Only B19013 may be rescued at all, because only it
-    # has a bracket distribution (B19001) that can be summed over a partition and
-    # re-interpolated. B25119_owner's former rescue averaged successor MEDIANS by
-    # area, which is an estimator with an allocation assumption, so it is
-    # withheld rather than relabelled — see VINTAGE_RESCUE_BASES.
+    # VINTAGE RECONSTRUCTION, gated twice. The GEOGRAPHY must be an exact
+    # partition: a retired 2010 tract is reconstructed from its 2020 successors
+    # only where those successors partition it, and a merge or many_to_many
+    # tract is excluded deliberately because using it would need an allocation
+    # rule. The BASIS must be in VINTAGE_RESCUE_BASES, which is B19013 alone —
+    # see that constant for why B25119_owner receives no reconstruction.
     df_rescued_vintage = pd.DataFrame()
     n_rescued = 0
     basis_may_rescue = income_basis in VINTAGE_RESCUE_BASES
@@ -1496,7 +1621,8 @@ def match_acs(
         df_vintage_rows = (
             df_unmatched[df_unmatched["category"] == "vintage"]
             .drop(columns=["category", "year", "vintage_topology", "n_successors",
-                           "max_predecessors_per_successor"], errors="ignore")
+                           "max_predecessors_per_successor",
+                           "vintage_unrescued_reason"], errors="ignore")
         )
         df_rescued_vintage, df_not_rescued = rescue_vintage_tracts(
             df_vintage_rows, df_acs, crosswalk_path, rescue_from_brackets,
@@ -1514,20 +1640,21 @@ def match_acs(
                                               "n_policies"].sum())
                      if len(df_not_rescued) else 0.0)
         unit = counting_unit_label(year)
-        print(f"    Vintage rescue (exact-partition geography only), {year}:")
+        print(f"    Vintage rescue (exact-partition geography only), {year}. "
+              f"Counts in brackets are {unit}:")
         print(f"      {n_rescued:,} of {n_vintage:,} retired-2010 tracts reconstructed "
-              f"({pol_rescued:,} records; unit: {unit}).")
+              f"({pol_rescued:,}).")
         print(f"      {n_alloc:,} excluded as {VINTAGE_REQUIRES_ALLOCATION} "
-              f"({pol_alloc:,.0f} records) — a successor is shared with another "
+              f"({pol_alloc:,.0f}) — a successor is shared with another "
               f"2010 tract, so reconstruction would need an allocation rule.")
         print(f"      {n_unresc:,} {VINTAGE_UNRESCUED} (ACS successors unavailable, "
               f"or no official relationship).")
         if n_rescued:
             print("      Method: B19001 successor brackets summed over the exact "
-                  "partition, grouped-data median interpolated.")
-        # Relabel in df_unmatched. verify_vintage_orphan_hypothesis needs the full
-        # vintage set, and the figures script reads these categories, so the rows
-        # stay — only their category changes.
+                  "partition; median estimated from the summed grouped counts.")
+        # Relabel in df_unmatched: the rows stay so the outcome of every vintage
+        # tract remains visible to the figures script and the diagnostic below —
+        # only their category changes.
         df_unmatched = df_unmatched.copy()
         if n_rescued:
             rescued_fips = set(df_rescued_vintage["fips11"])
@@ -1539,22 +1666,32 @@ def match_acs(
                 if ids:
                     df_unmatched.loc[df_unmatched["fips11"].isin(ids),
                                      "category"] = label
+            # WHY each refused tract was refused, carried into the unmatched CSV
+            # rather than left for a reader to reconstruct from the topology.
+            reason_of = df_not_rescued.set_index("fips11")["vintage_unrescued_reason"]
+            df_unmatched["vintage_unrescued_reason"] = (
+                df_unmatched["fips11"].map(reason_of))
+            for reason, n_reason in (df_not_rescued["vintage_unrescued_reason"]
+                                     .value_counts().items()):
+                print(f"        {VINTAGE_UNRESCUED} — {reason}: {n_reason:,} tracts.")
     elif crosswalk_path and os.path.exists(crosswalk_path):
         n_vintage = int((df_unmatched["category"] == "vintage").sum())
         if n_vintage:
-            print(f"    Vintage rescue SKIPPED for income basis {income_basis}: "
+            print(f"    Vintage rescue WITHHELD for income basis {income_basis}: "
                   f"{n_vintage:,} retired-2010 tracts left unrescued. Only "
                   f"{sorted(VINTAGE_RESCUE_BASES)} have a bracket distribution "
                   f"that can be summed over an exact partition; averaging "
                   f"successor medians for this basis would be an estimator, not "
                   f"a reconstruction.")
             df_unmatched = df_unmatched.copy()
-            df_unmatched.loc[df_unmatched["category"] == "vintage",
-                             "category"] = VINTAGE_UNRESCUED
-    # Log the rescue as a negative-removal entry so the attrition report's
-    # per-filter rows and its Total line stay arithmetically consistent. Outside
-    # the if/elif because a basis that rescues nothing still has to reach it
-    # with n_rescued == 0.
+            is_vintage_row = df_unmatched["category"] == "vintage"
+            df_unmatched.loc[is_vintage_row, "vintage_unrescued_reason"] = (
+                UNRESCUED_BASIS_WITHHELD)
+            df_unmatched.loc[is_vintage_row, "category"] = VINTAGE_UNRESCUED
+    # Log the reconstruction as a negative-removal entry so the attrition
+    # report's per-filter rows and its Total line stay arithmetically
+    # consistent. Outside the if/elif because a basis that reconstructs nothing
+    # still has to reach it with n_rescued == 0.
     if crosswalk_path and os.path.exists(crosswalk_path):
         if n_rescued:
             n_after_rescue = len(df_tract) + n_rescued
@@ -1574,22 +1711,20 @@ def match_acs(
     df = df_tract.merge(df_acs, on="fips11", how="inner")
 
     # PROVENANCE OF THE DENOMINATOR, carried per tract rather than reconstructed
-    # downstream from the unmatched CSV. A rescued tract's income is IMPUTED, not
-    # read from ACS, and the imputation differs by basis: interpolated from the
-    # combined B19001 brackets where a bracket table for the subpopulation exists,
-    # and otherwise an area-weighted average of successor medians, which is biased
-    # because the median is not linear. A cross-basis comparison that ignores this
-    # measures the estimator as well as the denominator, so the flag has to travel
-    # with the data (09e restricts to income_vintage_rescued == False to isolate
-    # the denominator).
+    # downstream from the unmatched CSV. A reconstructed tract's median is
+    # estimated from its successors' summed B19001 brackets, not read from ACS,
+    # and an analysis that ignores the difference measures the estimator as well
+    # as the denominator — so the flag travels with the data (09e restricts to
+    # income_vintage_rescued == False to isolate the denominator). The two
+    # string columns say WHAT the row is without a downstream stage having to
+    # infer it from a bool.
     df["income_vintage_rescued"] = False
-    # PHASE 8/12: a direct match is a MEASURED income, and the two provenance
-    # columns say so without a downstream stage having to infer it from a bool.
     df["vintage_topology"] = "direct_match"
     df["income_rescue_method"] = INCOME_RESCUE_METHOD_NONE
 
-    # Append rescued vintage tracts — they already carry imputed ACS columns
-    # from rescue_vintage_tracts(), so they slot in alongside matched rows.
+    # Append the reconstructed vintage tracts — they already carry their ACS
+    # columns from rescue_vintage_tracts(), so they slot in alongside the
+    # directly matched rows.
     if not df_rescued_vintage.empty:
         df_rescued_vintage = df_rescued_vintage.copy()
         df_rescued_vintage["income_vintage_rescued"] = True
@@ -1599,10 +1734,6 @@ def match_acs(
     df["income_rescue_method"] = df["income_rescue_method"].fillna(
         INCOME_RESCUE_METHOD_NONE)
 
-    # NOTE: the FIAR ratios (FIAR_median, FIAR_mean, the 16 FIAR_k) are NOT
-    # computed here. df now carries median/mean premium and median_hh_income +
-    # B19001 brackets; 09_SQ1_national.py reads this matched file and computes
-    # the ratios there (that is the SQ1 FIAR calculation).
     return df, df_unmatched
 
 
@@ -1611,8 +1742,8 @@ def match_acs(
 # =============================================================
 
 def _reorder_output(df: pd.DataFrame) -> pd.DataFrame:
-    """Enforce canonical column order for the matched tract output parquet.
-    No FIAR columns here — those are added downstream by 09_SQ1_national.py."""
+    """Enforce the canonical column order of the matched tract parquet. Columns
+    not listed (provenance, counting unit, MOE) keep their order at the end."""
     static_cols = [
         "fips11", "state_fips", "propertyState", "analysis_year",
         "n_policies", "mean_premium", "median_premium", "share_with_contents",
@@ -1620,7 +1751,6 @@ def _reorder_output(df: pd.DataFrame) -> pd.DataFrame:
     ]
     bracket_cols = B19001_COLS + ["hh_total"]
     ordered = static_cols + bracket_cols
-    # Keep any extra columns at the end (e.g. ACS flag columns)
     extra = [c for c in df.columns if c not in ordered]
     return df[ordered + extra]
 
@@ -1633,8 +1763,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     """
     Entry point: run Steps A–D for all years and write one output set per income
     basis — matched_tract_{BASIS}_{YEAR}.parquet plus the unmatched-tract
-    classification and per-year sample counts. 09_SQ1_national.py reads the
-    matched files and computes FIAR; no FIAR happens here.
+    classification and the per-year sample counts.
 
     Steps A+B (in-force aggregation) and Step C (minimum-policies filter) are
     income-independent and therefore run ONCE per year; only Step D repeats per
@@ -1679,9 +1808,9 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
 
     # ------------------------------------------------------------------
     # Step C support: which tracts pass the threshold in each year ON
-    # THEIR OWN. The actual filter (own-pass OR rescued-by-another-year)
-    # is applied per year below, with the rescue printed as its own
-    # clearly-labelled line — see compute_per_year_passing_tracts().
+    # THEIR OWN. The filter itself (own-pass OR retained via another year)
+    # is applied per year below, with the retention printed on its own
+    # labelled line — see compute_per_year_passing_tracts().
     # ------------------------------------------------------------------
     print(f"\nStep C — minimum-policies filter (threshold {MIN_POLICIES_PER_TRACT})...")
     passing_by_year = compute_per_year_passing_tracts(df_tracts_by_year, MIN_POLICIES_PER_TRACT)
@@ -1706,10 +1835,10 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         df_tract = df_tract_year
 
         # ------------------------------------------------------------------
-        # Step C: keep a tract if it passes the threshold THIS year, OR if
-        # it passes in ANY OTHER analysis year ("cross-year rescue" — kept
-        # despite failing on its own, printed separately and explicitly so
-        # this never hides inside Filter C's removed/remaining count).
+        # Step C: keep a tract if it passes the threshold THIS year, OR if it
+        # passes in ANY OTHER analysis year (CROSS-YEAR RETENTION — kept
+        # despite failing on its own, printed separately so it never hides
+        # inside Filter C's removed/remaining count).
         # ------------------------------------------------------------------
         own_pass     = df_tract["fips11"].isin(passing_by_year[year])
         other_pass   = set().union(*(s for y, s in passing_by_year.items() if y != year))
@@ -1722,17 +1851,18 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             attrition_log,
         )
         if len(df_rescued):
-            print(f"    Cross-year rescue ({year}): {len(df_rescued):,} of the tracts just kept have")
-            print(f"      < {MIN_POLICIES_PER_TRACT} policies in {year} alone "
-                  f"({int(df_rescued['n_policies'].sum()):,} policies) — retained only")
+            print(f"    Cross-year retention ({year}): {len(df_rescued):,} of the tracts just kept have")
+            print(f"      < {MIN_POLICIES_PER_TRACT} policies in force in {year} alone "
+                  f"({int(df_rescued['n_policies'].sum()):,} in total) — retained only")
             print(f"      because they passed the threshold in another analysis year.")
 
         # ------------------------------------------------------------------
-        # Step D: ACS inner join (match), ONCE PER INCOME BASIS. Steps A-C
-        # above are income-independent, so every basis starts from the same
-        # df_tract and the same Step C attrition entry — copied per basis so
-        # the reports do not accumulate across bases. FIAR ratios are computed
-        # downstream in 09_SQ1_national.py from the files written here.
+        # Step D: ACS match, ONCE PER INCOME BASIS. Steps A-C are
+        # income-independent, so every basis starts from the same Step C frame
+        # and the same Step C attrition entry (both copied per basis, so neither
+        # the reports nor the tract keys accumulate across bases). match_acs
+        # copies df_tract on entry, which is what makes the result independent
+        # of the order INCOME_DEFINITIONS happens to be written in.
         # ------------------------------------------------------------------
         acs_path       = os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=year))
         crosswalk_path = os.path.join(raw_dir, CROSSWALK_FILENAME)
@@ -1742,7 +1872,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         for basis, spec in INCOME_DEFINITIONS.items():
             income_col = str(spec["acs_column"])
             print(f"\n{'-' * 70}")
-            print(f"Step D — ACS join (match) | income basis {basis} "
+            print(f"Step D — ACS matching | income basis {basis} "
                   f"({spec['acs_variable']}, {spec['description']})")
             print(f"{'-' * 70}")
 
@@ -1793,10 +1923,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                 print(line)
             print(f"    {'Total':<4} {state_counts['n_tracts'].sum():>5,}")
 
-            # --------------------------------------------------------------
-            # Save the matched tract file (shared upstream artifact; FIAR
-            # ratios are added by 09_SQ1_national.py).
-            # --------------------------------------------------------------
+            # Save the matched tract file: the shared upstream artefact that
+            # 09_SQ1_national.py reads to compute the FIAR ratios.
             filename    = MATCHED_TRACT_FILENAME_TMPL.format(basis=basis, year=year)
             df_out      = _reorder_output(df_matched)
             df_out.to_parquet(os.path.join(proc_dir, filename), index=False)
@@ -1811,11 +1939,16 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             }
 
     # ------------------------------------------------------------------
-    # Save unmatched-tract classification (Step D) and per-year raw-vs-final
-    # sample counts, one file per income basis — persisted so the by-state
-    # mismatch breakdown doesn't live only in console output.
+    # Save the Step D classification and the per-year raw-vs-final sample
+    # counts, one file per income basis. The classification carries its own
+    # provenance: the topology that decided a vintage tract's outcome and, where
+    # the outcome was VINTAGE_UNRESCUED, which of the three unrescued conditions
+    # applied — so an exclusion never has to be re-derived from the relationship
+    # file. Non-vintage categories leave these fields empty.
     # ------------------------------------------------------------------
-    unmatched_cols = ["year", "fips11", "state_fips", "propertyState", "n_policies", "category"]
+    unmatched_cols = ["year", "fips11", "state_fips", "propertyState", "n_policies",
+                      "category", "vintage_topology", "n_successors",
+                      "max_predecessors_per_successor", "vintage_unrescued_reason"]
     unmatched_by_basis: dict[str, pd.DataFrame] = {}
     for basis in INCOME_DEFINITIONS:
         df_unmatched_all = pd.concat(unmatched_rows[basis], ignore_index=True)
@@ -1823,17 +1956,18 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         unmatched_name = FIAR_UNMATCHED_FILENAME_TMPL.format(basis=basis)
         df_unmatched_all[unmatched_cols].to_csv(
             os.path.join(proc_dir, unmatched_name), index=False)
-        print(f"\nSaved {len(df_unmatched_all):,} unmatched-tract rows to {unmatched_name}")
+        print(f"\nSaved {len(df_unmatched_all):,} tract-year rows that failed the direct "
+              f"ACS match to {unmatched_name}")
 
         counts_name = FIAR_SAMPLE_COUNTS_FILENAME_TMPL.format(basis=basis)
         pd.DataFrame([sample_counts[basis][y] for y in YEARS]).to_csv(
             os.path.join(proc_dir, counts_name), index=False)
         print(f"Saved per-year sample counts to {counts_name}")
 
-    # Verify whether vintage-mismatch orphans confirm the re-geocoding
-    # hypothesis. Run for the PRIMARY basis only: the vintage category is about
-    # tract geography, which is identical across bases, so repeating this long
-    # printout per basis would add noise rather than information.
+    # Re-geocoding consistency diagnostic, for the PRIMARY basis only: the
+    # vintage category is a property of tract geography, which is identical
+    # across bases, so repeating the printout per basis would add noise rather
+    # than information.
     verify_vintage_orphan_hypothesis(unmatched_by_basis[PRIMARY_INCOME_BASIS])
 
     # Cross-basis summary: what the choice of denominator costs in sample size.
@@ -1853,12 +1987,10 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                   f"{rec['n_policies_final']:>14,} {delta:>18}")
 
     # ------------------------------------------------------------------
-    # Reconciliation: does a year-over-year change in the FIAR analysis
-    # sample (final policies, post Steps C+D) reflect the underlying NFIP
-    # book of business (raw policies, Steps A+B only), or is it introduced
-    # by the Step C/D filters? Computed fresh every run — see the per-year
-    # Step D unmatched-tract breakdown above for the mechanism if the sign
-    # flips between raw and final.
+    # Reconciliation: does a year-over-year change in the analysis sample
+    # (post Steps C+D) reflect the underlying NFIP book of business (Steps
+    # A+B only), or is it introduced by the Step C/D filters? Computed fresh
+    # every run.
     # ------------------------------------------------------------------
     if len(YEARS) > 1:
         counts = sample_counts[PRIMARY_INCOME_BASIS]
@@ -1868,16 +2000,16 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         raw_delta, fin_delta = raw1 - raw0, fin1 - fin0
         print(f"\n  Reconciliation — raw (Steps A+B) vs. final analysis sample "
               f"({y0}->{y1}, income basis {PRIMARY_INCOME_BASIS}):")
-        print(f"    Raw in-force policies: {raw0:>10,} -> {raw1:>10,}  "
+        print(f"    Raw policies in force: {raw0:>10,} -> {raw1:>10,}  "
               f"({raw_delta:+,}, {100 * raw_delta / raw0:+.2f}%)")
         print(f"    Final analysis sample: {fin0:>10,} -> {fin1:>10,}  "
               f"({fin_delta:+,}, {100 * fin_delta / fin0:+.2f}%)")
         if (raw_delta > 0) != (fin_delta > 0):
-            print(f"    NOTE: sign flips between raw and final samples. This is a Step C/D")
-            print(f"    filtering effect, not a change in underlying flood-insurance uptake —")
-            print(f"    see the per-year Step D unmatched-tract breakdown printed above: the")
-            print(f"    same set of tract-vintage-mismatched tracts carries far fewer policies")
-            print(f"    in {y1} than in {y0}, and Step D excludes them from the final sample.")
+            print(f"    NOTE: the sign flips between the raw and the final sample, so the change")
+            print(f"    is a Step C/D effect rather than a change in underlying flood-insurance")
+            print(f"    uptake. See the per-year Step D breakdown above: retired-2010 tracts")
+            print(f"    carry far fewer policies in force in {y1} than in {y0}, and those not")
+            print(f"    reconstructed leave the sample at Step D.")
 
     print("\nScript finished.")
 
