@@ -1326,18 +1326,44 @@ class TestRobustnessOutputContract:
                 f"stale {name} still in data/processed/"
 
     def test_rob4_emits_a_tract_level_diagnostic_with_reason_codes(self):
+        """UPDATED for the approved ROB4 rebuild (Stage-07 geography repair,
+        2026-08-09). ROB4 no longer asks whether a GEOID appears in the 2010 or
+        2020 column of the relationship file; it audits the THREE final vintage
+        outcomes against the authoritative topology and 07's reason vocabulary.
+        The per-tract diagnostic therefore names the outcome and carries the
+        evidence that decided it, and the assertions below are the same
+        guarantee restated on that contract - plus one the old schema could not
+        express: an unrescued tract must carry a reason 07 itself defines."""
         path = os.path.join(ROBUSTNESS_DIR, "r04_vintage_crosswalk_tract_diagnostic.csv")
         if not os.path.exists(path):
             pytest.skip("ROB4 skipped (crosswalk file absent)")
+        match = _load("07_acs_nfip_match.py", "_rob4_vocab")
         d = pd.read_csv(path, dtype={"fips11": str})
-        for col in ("fips11", "year", "current_classification", "present_in_2010_geography",
-                    "present_in_2020_geography", "relationship_file_status",
-                    "successor_count", "acs_match_status", "reason_code", "resolved"):
+        for col in ("fips11", "year", "category", "vintage_topology_recorded",
+                    "vintage_topology_relationship_file", "n_successors",
+                    "max_predecessors_per_successor", "vintage_unrescued_reason",
+                    "income_rescue_method", "in_retained_sample", "audit_ok",
+                    "violations"):
             assert col in d.columns, f"r04 tract diagnostic missing {col}"
-        assert d["reason_code"].notna().all()
-        # "real cause unidentified" may no longer be the final word: every
-        # unresolved tract must carry a reason code and a resolution note.
-        assert d.loc[~d["resolved"], "resolution_note"].notna().all()
+        # Every audited tract carries an outcome and a verdict.
+        assert d["category"].notna().all()
+        assert d["audit_ok"].notna().all()
+        # A tract that FAILED the audit must say what it contradicted - the
+        # analogue of the old "every unresolved tract carries a resolution note".
+        failed = d[~d["audit_ok"].astype(bool)]
+        assert failed["violations"].notna().all()
+        assert (failed["violations"].astype(str).str.len() > 0).all()
+        # And an unrescued tract must carry one of 07's OWN reasons, never a
+        # reason this file invented for it.
+        allowed = {match.UNRESCUED_MISSING_SUCCESSOR_ACS,
+                   match.UNRESCUED_DEGENERATE_BRACKETS,
+                   match.UNRESCUED_NO_RELATIONSHIP,
+                   match.UNRESCUED_BASIS_WITHHELD}
+        unresc = d[d["category"] == match.VINTAGE_UNRESCUED]
+        assert unresc["vintage_unrescued_reason"].notna().all(), (
+            "every vintage_unrescued tract must carry Stage-07's explicit "
+            "unrescued reason")
+        assert set(unresc["vintage_unrescued_reason"]) <= allowed
 
 
 @needs_outputs

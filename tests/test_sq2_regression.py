@@ -387,7 +387,46 @@ RETIRED = RETIRED + _retire(
             "the new paths on 2026-08-02 (author environment, python 3.12.13)"),
 )
 
-LEDGER: tuple[LedgerEntry, ...] = ()
+# ---------------------------------------------------------------
+# UPSTREAM ONLY — the Stage-07 geography repair (2026-08-09)
+# ---------------------------------------------------------------
+# 09 writes the two fiar_tract_B19013 parquets and SQ2 reads them. They moved
+# because STAGE 07 changed, not because anything in the SQ2 family did:
+# Connecticut is now harmonised through core_geo, and a retired 2010 tract is
+# reconstructed only where the official relationship makes its 2020 successors a
+# COMPLETE exact partition — merge/many_to_many cases require an allocation rule
+# and are refused, an incomplete successor set is refused, and the withdrawn
+# area-weighted successor-median fallback is gone. The sample is therefore
+# 25,505 tracts in 2023 and 25,486 in 2024, and each row carries two new
+# provenance columns (vintage_topology, income_rescue_method).
+#
+# THIS DECLARES THE UPSTREAM INPUT AND NOTHING ELSE. No SQ2 result is licensed
+# by it and no SQ2 baseline is re-frozen here: 10_SQ2_indicators.py and
+# 10_SQ2_threshold.py have NOT been re-run against the repaired tract files, so
+# every SQ2 artefact must still come back byte-identical to its frozen baseline
+# and this suite is meant to fail if one does not. When SQ2 is recomputed, its
+# own results are declared then — not now, and not by this entry.
+_STAGE07_GEOGRAPHY_UPSTREAM: tuple[LedgerEntry, ...] = tuple(
+    LedgerEntry(
+        artefact=f"data/processed/fiar_tract_B19013_{year}.parquet",
+        columns=("*",),
+        change="modified",
+        task="Stage-07 final geography repair (approved 2026-08-09)",
+        reason=(
+            "UPSTREAM INPUT, not an SQ2 result. 07 now harmonises Connecticut "
+            "through core_geo and reconstructs a retired 2010 tract only from a "
+            "complete exact partition of available 2020 successors, refusing "
+            "merge/many_to_many geography and incomplete successor sets; the "
+            "area-weighted successor-median fallback was withdrawn. The retained "
+            "sample and two provenance columns therefore changed. A whole-file "
+            "licence is the only form available: this artefact is frozen as "
+            "SHA-256 + shape, so a change cannot be attributed to a column. SQ2 "
+            "itself has not been re-run and no SQ2 output is licensed here."),
+    )
+    for year in (2023, 2024)
+)
+
+LEDGER: tuple[LedgerEntry, ...] = _STAGE07_GEOGRAPHY_UPSTREAM
 
 
 # ---------------------------------------------------------------
