@@ -247,10 +247,22 @@ def set_income_basis(basis: str) -> None:
 NFIP_ANALYSIS_FILENAME     = "nfip_sfh_analysis.parquet"
 ACS_ANALYSIS_FILENAME_TMPL = "acs_analysis_{year}.parquet"
 # The categories 07 assigns to a tract whose ACS join failed because its code is
-# a retired 2010-vintage one. "vintage_rescued" is the SAME classification after
-# the crosswalk recovered the tract's income; both are audited, because ROB4
-# validates the CLASSIFICATION, not the outcome of the rescue.
-VINTAGE_CATEGORIES: tuple[str, ...] = ("vintage", "vintage_rescued")
+# a retired 2010-vintage one. ROB4 validates the CLASSIFICATION, not the outcome
+# of the rescue, so EVERY vintage outcome is audited.
+#
+# EXTENDED 2026-08-08 with the two outcomes the exact-partition repair
+# introduced. Before that repair every vintage tract was rescued and the pair
+# below covered the whole population; now a tract can also end as
+# "vintage_requires_allocation" (a deliberate methodological exclusion: one of
+# its 2020 successors is shared with another 2010 tract) or "vintage_unrescued"
+# (an exact partition whose ACS successors are unavailable, or an unmapped
+# GEOID). Leaving them out would silently narrow ROB4 to the rescued subset —
+# the same failure mode the comment this replaces was written to record.
+# "vintage" itself is retained so ROB4 still reads an unmatched CSV written
+# before the repair.
+VINTAGE_CATEGORIES: tuple[str, ...] = (
+    "vintage", "vintage_rescued", "vintage_requires_allocation",
+    "vintage_unrescued")
 
 CROSSWALK_FILENAME         = "tab20_tract20_tract10_natl.txt"
 CROSSWALK_SOURCE_URL       = ("https://www2.census.gov/geo/docs/maps-data/data/rel2020/"

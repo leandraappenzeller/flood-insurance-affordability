@@ -109,6 +109,12 @@ INPUT_FILES: tuple[str, ...] = (
     "data/raw/acs_B25119_2023.parquet",
     "data/raw/acs_B25119_2024.parquet",
     "data/raw/tab20_tract20_tract10_natl.txt",
+    # The Census 2022 Connecticut relationship file: the second half of the CT
+    # legacy-county -> planning-region tract rename (core_geo). 07 declares it a
+    # REQUIRED input and refuses to start without it, deliberately - a silently
+    # skipped geography fix is what left every CT tract unmatched before
+    # 2026-08-08 - so a reproduction run needs it exactly as the real run does.
+    "data/raw/acs22_cousub22_tract22_st09.txt",
     "data/reference/acs_income_reference.csv",
     # The CPI-U annual averages. 09 and 09b read them through
     # core_io.load_cpi_u() and refuse to start without them: the deflator is a
@@ -116,6 +122,132 @@ INPUT_FILES: tuple[str, ...] = (
     # deliberately no fallback. A reproduction run needs the same table.
     "data/reference/cpi_u_reference.csv",
 )
+
+# =============================================================
+# CONNECTICUT RESTORATION — the baseline predates it (2026-08-08)
+# =============================================================
+# 07 now renames Connecticut's legacy county-based tract GEOIDs to the 2022
+# planning-region GEOIDs (core_geo), so CT tracts join the ACS universe instead
+# of leaving through Step D as "ct_reorg". The SQ1 sample grew, and every frozen
+# artefact computed over that sample legitimately moved.
+#
+# MEASURED, by running 07 in this test's own window mode with and without the
+# rename on the live inputs (2026-08-08):
+#
+#     matched tracts 2023      40,052 -> 40,475   (+423, all Connecticut)
+#     matched tracts 2024      40,039 -> 40,462   (+423, all Connecticut)
+#     policy terms 2023     5,012,607 -> 5,043,009  (+30,402)
+#     policy terms 2024     4,881,114 -> 4,910,960  (+29,846)
+#     unmatched "ct_reorg"        866 -> 20       (both years combined)
+#
+#     unmatched "suppressed"      125 -> 125      unchanged
+#     unmatched "territory"       330 -> 330      unchanged
+#     unmatched "vintage"           3 -> 3        unchanged
+#     unmatched "vintage_rescued" 7,100 -> 7,100  unchanged
+#
+# The four unchanged rows are the point: outside Connecticut the pipeline is
+# bit-identical, which is why only the tables below are declared and the rest of
+# the freeze still has to reproduce exactly.
+#
+# The 20 residual "ct_reorg" tracts (10 per year, 519 policy terms) are CT tracts
+# whose NFIP records carry a 2010-VINTAGE tract code. Those have no
+# planning-region identity, so the rename does not apply to them and they are
+# left where they were; see core_geo and the diagnostic report.
+#
+# WHY xfail(strict) AND NOT skip OR A RE-FREEZE. A skip would hide a genuine
+# regression in these tables forever. A re-freeze is the author's to perform,
+# from a canonical run in her own environment — the same rule the SQ2 smoke guard
+# follows. strict=True means that the moment the baseline IS re-frozen these
+# tests XPASS, the suite fails, and this whole block has to be deleted. It cannot
+# be left behind by accident.
+CT_RESTORATION_REASON: str = (
+    "frozen before the Connecticut geography fix (2026-08-08): 07 now renames "
+    "legacy CT tract GEOIDs to their planning-region GEOIDs, adding 423 CT "
+    "tracts per year to the SQ1 sample. Re-freeze from a canonical run and "
+    "delete CT_RESTORATION_* from this file."
+)
+
+# Frozen tables computed over the national tract sample, which now includes
+# Connecticut. Every OTHER table in BASELINE_TABLES still reproduces exactly and
+# is deliberately not listed.
+CT_RESTORATION_TABLES: frozenset[str] = frozenset({
+    "tables/sq1/primary/01_sample_and_rr2_audit.csv",
+    "tables/sq1/primary/02_fiar_distribution_2024.csv",
+    "tables/sq1/primary/03_benchmark_comparison_2024.csv",
+    "tables/sq1/primary/05_context_change_2023_2024.csv",
+    "tables/sq1/primary/06_fiar_percentiles_by_year.csv",
+    "tables/sq1/primary/07_burden_band_comparison_2024.csv",
+    "tables/sq1/illustrative/top_fiar_tracts_2024.csv",
+    "tables/sq1/diagnostics/sample_attrition_reconciliation.csv",
+    "tables/sq1/robustness/r01_income_vintage.csv",
+    "tables/sq1/robustness/r03_minimum_policy_floor.csv",
+    "tables/sq1/robustness/r05_upper_tail_concentration.csv",
+})
+
+# The tract files themselves: 423 more rows per year.
+CT_RESTORATION_PARQUETS: frozenset[str] = frozenset({
+    "fiar_tract_2023.parquet",
+    "fiar_tract_2024.parquet",
+})
+
+
+# =============================================================
+# VINTAGE-RESCUE REPAIR — the baseline predates it too (2026-08-08)
+# =============================================================
+# 07 now reconstructs a retired 2010 tract's ACS income ONLY where the official
+# Census relationship makes the reconstruction exact: one_to_one or pure_split,
+# where the 2020 successors partition the legacy tract with no gap and no
+# overlap. A merge or many_to_many tract — where a successor also contains
+# another 2010 tract — is excluded as "vintage_requires_allocation", because
+# using it would mean splitting that successor between its predecessors and this
+# project has no allocation rule.
+#
+# MEASURED on the live inputs in canonical snapshot mode (2026-08-08), so the
+# counts below are POLICIES IN FORCE:
+#
+#                                   2023       2024
+#   vintage candidates             1,734      1,713
+#     one_to_one                       2          2
+#     pure_split                     656        647
+#     merge                           61         61
+#     many_to_many                 1,015      1,003
+#     unmapped                         0          0
+#   reconstructed (exact)            658        649    (31,980 / 8,275)
+#   excluded, requires allocation  1,076      1,064    (63,416 / 16,279)
+#
+#   matched tract file            26,591 -> 25,519   (2023)
+#                                 26,560 -> 25,502   (2024)
+#
+# The shrinkage is the exclusion, not a loss of NFIP records: every excluded
+# tract is still in fiar_unmatched_tracts_B19013.csv with its topology, and the
+# Step-D ENTRY total of policies in force is unchanged to the record
+# (2,349,037 in 2023, 2,326,351 in 2024, difference exactly 0).
+#
+# Directly matched rows are bit-identical before and after: 24,861 rows in 2023
+# and 24,853 in 2024, same row set, same row order, maximum absolute numeric
+# difference 0.0 across n_policies, mean_premium, median_premium,
+# share_with_contents, share_RR2, median_hh_income and hh_total. That is why
+# only the table below is declared and the rest of the freeze still has to
+# reproduce exactly.
+#
+# Same reasoning as CT_RESTORATION_* above for why this is xfail(strict) and not
+# a skip or a re-freeze: a skip would hide a real regression here forever, and
+# re-freezing is the author's after a canonical run.
+VINTAGE_REPAIR_REASON: str = (
+    "frozen before the vintage-rescue repair (2026-08-08): 07 now reconstructs "
+    "a retired 2010 tract only where the Census relationship is an exact "
+    "partition, excluding 1,076 (2023) / 1,064 (2024) merge and many_to_many "
+    "tracts that would need an allocation rule. Re-freeze from a canonical run "
+    "and delete VINTAGE_REPAIR_* from this file."
+)
+
+# Frozen tables whose numbers move because the SQ1 sample no longer contains the
+# allocation-requiring tracts. Every OTHER table not already listed under
+# CT_RESTORATION_TABLES still reproduces exactly and is deliberately not here.
+VINTAGE_REPAIR_TABLES: frozenset[str] = frozenset({
+    "tables/sq1/illustrative/top_premium_tracts_2024.csv",
+})
+
 
 # The artefacts frozen by tests/baseline/ (see its README).
 BASELINE_TABLES: tuple[str, ...] = (
@@ -870,7 +1002,14 @@ class TestWindowModeReproducesBaseline:
     """
 
     @pytest.mark.parametrize("rel", BASELINE_TABLES)
-    def test_table_reproduced_exactly(self, window_run: str, rel: str) -> None:
+    def test_table_reproduced_exactly(self, request, window_run: str,
+                                      rel: str) -> None:
+        if rel in CT_RESTORATION_TABLES:
+            request.node.add_marker(
+                pytest.mark.xfail(strict=True, reason=CT_RESTORATION_REASON))
+        if rel in VINTAGE_REPAIR_TABLES:
+            request.node.add_marker(
+                pytest.mark.xfail(strict=True, reason=VINTAGE_REPAIR_REASON))
         if rel in SUPERSEDED_TABLES:
             pytest.skip(f"superseded after the freeze: {SUPERSEDED_TABLES[rel]}")
         expected = pd.read_csv(os.path.join(BASELINE_DIR, rel))
@@ -1025,7 +1164,11 @@ class TestWindowModeReproducesBaseline:
         assert str(ctx.loc[2024, "role"]) == "primary H1 year"
 
     @pytest.mark.parametrize("name", BASELINE_PARQUETS)
-    def test_fiar_tract_reproduced_exactly(self, window_run: str, name: str) -> None:
+    def test_fiar_tract_reproduced_exactly(self, request, window_run: str,
+                                           name: str) -> None:
+        if name in CT_RESTORATION_PARQUETS:
+            request.node.add_marker(
+                pytest.mark.xfail(strict=True, reason=CT_RESTORATION_REASON))
         expected = pd.read_parquet(os.path.join(BASELINE_DIR, "data", name))
         actual = pd.read_parquet(os.path.join(
             window_run, "data", "processed", produced_parquet_name(name)))

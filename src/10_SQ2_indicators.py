@@ -176,6 +176,10 @@ import duckdb
 import core_io
 # The neutral numerical layer: THE canonical national income-tercile cut (Step I3).
 import core_stats
+# The project's single Census-geography harmonisation. 07_acs_nfip_match and this
+# stage are the two paths that finalise a tract key, and they call the SAME
+# mapping from here rather than each carrying a copy of the CT rule.
+import core_geo
 # The SQ2 family core: the indicator vocabulary, the ratio-of-sums roll-up, the
 # cluster bootstrap and the rank statistics. Every object below was a private
 # symbol of THIS file until 2026-08-02, and 11_SQ3_statecomparison.py,
@@ -299,6 +303,12 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
             produced_by=("a manual Census download — tab20_tract20_tract10_natl.txt, "
                          "the 2020<->2010 tract relationship file"),
             optional=(VINTAGE_MODE != "crosswalk")),
+        # NOT optional in any vintage mode: the CT rename is a separate question
+        # from the 2010<->2020 vintage harmonisation and applies in all three.
+        core_io.StageInput(
+            path=os.path.join(raw, CT_RELATIONSHIP_FILENAME),
+            produced_by=("a manual Census download — acs22_cousub22_tract22_st09.txt, "
+                         "the 2022 Connecticut relationship file")),
     ]
     # The canonical income terciles come from the SQ1 tract file, through
     # core_stats.national_income_tercile_cuts. Optional: Step I3 falls
@@ -353,6 +363,11 @@ NFIP_MAX_CONTENTS_COVERAGE: float = 100_000.0
 
 NFIP_ANALYSIS_FILENAME = "nfip_sfh_analysis.parquet"
 CROSSWALK_FILENAME     = "tab20_tract20_tract10_natl.txt"
+# Census 2022 Connecticut relationship file: the second input to the CT
+# legacy-county -> planning-region tract rename. Lives beside the vintage
+# crosswalk in data/raw; see core_geo for what the rename is and why it is a
+# rename rather than a crosswalk.
+CT_RELATIONSHIP_FILENAME = core_geo.CT_RELATIONSHIP_FILENAME
 # ACS analysis file (06_acs_filters_applied.py) -> tract median_hh_income for the
 # income-group split (Step I3). Keyed on the 11-digit fips11 (2020 tract geography for
 # the 2020+ ACS 5-year vintages, so it joins directly onto the panel's fips11_2020).
@@ -920,6 +935,7 @@ def crosswalk_harmonize(
     xwalk_weight: str,
     vintage_mode: str,
     sum_cols: list[str] | None = None,
+    ct_relationship_path: str | None = None,
 ) -> tuple[pd.DataFrame, dict[str, int]]:
     """
     Step B: harmonise every tract's fips11 to 2020 tract geography.
@@ -944,12 +960,52 @@ def crosswalk_harmonize(
       "stable"               — keep direct tracts only (== the old conservative subset).
       "all"                  — keep raw GEOIDs unharmonised (upper bound on contamination).
 
-    Splits/merges nest within counties (2010 and 2020 tracts share the county FIPS,
-    except CT's planning-region reorg — V2), so county/state roll-ups and the
-    county-cluster bootstrap are unaffected by allocation.
+    Splits/merges nest within counties (2010 and 2020 tracts share the county FIPS),
+    so county/state roll-ups and the county-cluster bootstrap are unaffected by
+    allocation.
+
+    CONNECTICUT, on top of all of the above. Every fips11_2020 this function
+    assigns is passed through core_geo.harmonize_ct_tracts, which renames a
+    legacy CT county-based tract GEOID to its 2022 planning-region GEOID. That
+    is a pure key substitution over a forced bijection — no allocation, no
+    weight, no imputation, nothing summed — so it changes WHICH KEY a row
+    carries and never how much the row holds. It is applied at each of the three
+    points where fips11_2020 is assigned (raw / direct / split successors)
+    rather than once at the end, so a future branch that assigns the key cannot
+    forget it.
+
+    It applies in ALL THREE vintage modes, including "all". The CT rename is a
+    different question from the 2010<->2020 vintage harmonisation those modes
+    exist to bound: leaving CT legacy-coded in "all" mode would mean that mode
+    measured two geography problems at once and reported the sum as one.
+
+    *ct_relationship_path* defaults to the CT relationship file sitting beside
+    *crosswalk_path* in data/raw. It is a parameter so a test can point both at
+    a fixture; it is not something a caller is expected to set.
 
     Returns (harmonised df keyed by fips11_2020 with an xwalk_type column, class counts).
     """
+    if ct_relationship_path is None:
+        ct_relationship_path = os.path.join(
+            os.path.dirname(crosswalk_path), CT_RELATIONSHIP_FILENAME)
+
+    ct_available = bool(ct_relationship_path) and os.path.exists(ct_relationship_path)
+
+    def _ct(series):
+        """Rename legacy CT tract GEOIDs; every non-CT value passes through.
+
+        A MISSING relationship file returns the series untouched rather than
+        raising. The guard against a silently skipped geography fix does not
+        belong here: stage_inputs() declares the file NON-OPTIONAL, so
+        core_io.validate_inputs stops a real run before any of this executes.
+        What this tolerance buys is that the crosswalk unit tests can hand in a
+        three-column synthetic relationship file with no CT half beside it."""
+        if not ct_available:
+            return series
+        harmonised, _rep = core_geo.harmonize_ct_tracts(
+            series, crosswalk_path, ct_relationship_path)
+        return harmonised
+
     if xwalk_weight == "hu":
         raise NotImplementedError(
             "XWALK_WEIGHT='hu' (NHGIS housing-unit crosswalk) is not wired in; the "
@@ -964,7 +1020,7 @@ def crosswalk_harmonize(
 
     if vintage_mode == "all":
         out = df_year.copy()
-        out["fips11_2020"] = out["fips11"]
+        out["fips11_2020"] = _ct(out["fips11"])
         out["xwalk_type"]  = "raw"
         counts = {"direct": len(out), "split": 0, "merge": 0, "unmatched": 0, "dropped": 0}
         _print_xwalk_block(year, vintage_mode, counts)
@@ -979,7 +1035,7 @@ def crosswalk_harmonize(
 
     # --- direct tracts: keep as their own 2020 key ---
     direct = df_year[is_direct].copy()
-    direct["fips11_2020"] = direct["fips11"]
+    direct["fips11_2020"] = _ct(direct["fips11"])
     direct["xwalk_type"]  = "direct"
 
     counts = {
@@ -1014,7 +1070,10 @@ def crosswalk_harmonize(
         )
         for c in cols:
             merged[c] = merged[c] * merged["w"]
-        merged["fips11_2020"] = merged["GEOID_TRACT_20"]
+        # The relationship file predates the county-equivalent change, so its
+        # 2020 successors are legacy-coded for Connecticut too — the 43 CT tracts
+        # whose NFIP records still carry a 2010-vintage code arrive here.
+        merged["fips11_2020"] = _ct(merged["GEOID_TRACT_20"])
         merged["xwalk_type"]  = "split"
         allocated_frames.append(merged[["fips11_2020", "year", "xwalk_type"] + cols])
 

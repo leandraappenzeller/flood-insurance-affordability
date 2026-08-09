@@ -216,7 +216,7 @@ Output is grouped by THESIS CHAPTER, not written flat:
 
     output/figures/methods_data/                    2 figures
                    sq1/                            12
-                   sq2/                            11
+                   sq2/                            14
                    sq3/                            13
                    sq4/                            12
                    appendix/methods_data/           8
@@ -225,10 +225,11 @@ Output is grouped by THESIS CHAPTER, not written flat:
                    appendix/sq3/                     2
                    appendix/sq4/                     1
                    appendix/regression_diagnostics/  9
-                                                   -- 80 names, 80 files
+                                                   -- 83 names, 83 files
     (One name, one file, since the .pdf twins were dropped on 2026-08-03.)
 
-    VERIFIED 2026-08-03, step 2 part 3a: a full `python src/13_figures.py` from an
+    VERIFIED 2026-08-03, step 2 part 3a, AT THE 80-FIGURE REGISTRY OF THAT DATE:
+    a full `python src/13_figures.py` from an
     EMPTY output/figures produced exactly these counts — 80 files, 80 registry
     entries, every figure in its registered folder, 0 loose files in the output
     root, 0 unregistered figures, 0 registered figures unproduced, 0 non-PNG
@@ -244,6 +245,12 @@ Output is grouped by THESIS CHAPTER, not written flat:
     contrast, misclassification heatmap) = 80. The W6 diagnostics figures stay
     deferred to part 3b — their per-observation parquets do not exist until the
     author's final full runs — and their TODO sits at the equity-diagnostics block.
+
+    SINCE THAT RUN the sq2 chapter has grown by three and NOT been re-verified from
+    an empty tree: two figures added before 2026-08-08 that never reached this block
+    (which is why it read 11 against a registry of 13), plus
+    sq2I_fig5b_cer_cdi_dii_by_income_tercile on 2026-08-08. The table above now
+    counts the registry, 83, but only the 80 above carry the empty-tree guarantee.
 
 FIGURE_GROUPS, at the top of this file, is THE single place deciding which
 folder a figure lands in. MOVING A FIGURE BETWEEN CHAPTERS IS A ONE-LINE EDIT
@@ -529,6 +536,7 @@ FIGURE_GROUPS: dict[str, str] = {
     "sq2I_fig4_cer_choropleth_county":              "sq2",
     "sq2I_fig4b_policy_net_change_tract_map":       "sq2",
     "sq2I_fig5_indicators_by_income_tercile":       "sq2",
+    "sq2I_fig5b_cer_cdi_dii_by_income_tercile":     "sq2",
     "sq2I_national_rates_cer_cdi_dii":              "sq2",
     "sq2I_national_levels_cer_cdi_dii":             "sq2",
     "sq2I_dyn_income_levels_by_tercile":            "sq2",
@@ -817,6 +825,12 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
         (_S_STATE_GJ, ("name", "geometry")),
     ),
     "sq2I_fig5_indicators_by_income_tercile": (
+        ("data/processed/dyn_income_group_national.csv",
+         ("indicator", "group", "income_lo", "income_hi", "pooled_aggregate",
+          "agg_ci_lo", "agg_ci_hi", "mwu_p_holm")),),
+    # Same artefact, same columns: fig5b is fig5 restricted to three indicators,
+    # so it can only ever go stale in lockstep with it.
+    "sq2I_fig5b_cer_cdi_dii_by_income_tercile": (
         ("data/processed/dyn_income_group_national.csv",
          ("indicator", "group", "income_lo", "income_hi", "pooled_aggregate",
           "agg_ci_lo", "agg_ci_hi", "mwu_p_holm")),),
@@ -1729,12 +1743,23 @@ def main() -> None:
 
     df_unmatched = pd.read_csv(_unmatched_path)
 
-    _CATEGORY_ORDER  = ["territory", "ct_reorg", "suppressed", "vintage", "other"]
+    # EXTENDED 2026-08-08. The reindex below drops any category not named here
+    # and the title sums what survives, so a missing label would quietly shrink
+    # the figure AND its stated total. Since the exact-partition repair a vintage
+    # tract ends in one of three states rather than one; "vintage" is kept so an
+    # unmatched CSV written before the repair still renders.
+    _CATEGORY_ORDER  = ["territory", "ct_reorg", "suppressed", "vintage",
+                        "vintage_rescued", "vintage_requires_allocation",
+                        "vintage_unrescued", "other"]
     _CATEGORY_LABELS = {
         "territory":  "Territory (AS/GU/MP/PR/VI)",
         "ct_reorg":   "CT county reorg (8 -> 9 regions)",
         "suppressed": "ACS income suppressed (exists in raw ACS)",
         "vintage":    "Tract-vintage mismatch (2010 vs 2020)",
+        "vintage_rescued": "Vintage mismatch — reconstructed (exact partition)",
+        "vintage_requires_allocation":
+            "Vintage mismatch — excluded (successor shared, would need allocation)",
+        "vintage_unrescued": "Vintage mismatch — ACS successors unavailable",
         "other":      "Other/unexplained",
     }
     _CATEGORY_COLORS = {
@@ -1742,6 +1767,9 @@ def main() -> None:
         "ct_reorg":   "#ff7f0e",
         "suppressed": "#2ca02c",
         "vintage":    "#1f77b4",
+        "vintage_rescued": "#6baed6",
+        "vintage_requires_allocation": "#9e9ac8",
+        "vintage_unrescued": "#c6dbef",
         "other":      "#d62728",
     }
 
@@ -2012,10 +2040,16 @@ def main() -> None:
     # vintage_rescued is included as a lighter-blue band separate from unrescued
     # vintage, showing how much the crosswalk rescue recovered.
 
-    _UC_ORDER  = ["vintage", "vintage_rescued", "suppressed", "ct_reorg", "territory", "other"]
+    # EXTENDED 2026-08-08, same reason as the list above.
+    _UC_ORDER  = ["vintage", "vintage_rescued", "vintage_requires_allocation",
+                  "vintage_unrescued", "suppressed", "ct_reorg", "territory",
+                  "other"]
     _UC_LABELS = {
         "vintage":         "Vintage mismatch — unrescued (2010 vs 2020 boundary)",
-        "vintage_rescued": "Vintage mismatch — rescued via crosswalk",
+        "vintage_rescued": "Vintage mismatch — reconstructed (exact partition)",
+        "vintage_requires_allocation":
+            "Vintage mismatch — excluded (would need allocation)",
+        "vintage_unrescued": "Vintage mismatch — ACS successors unavailable",
         "suppressed":      "ACS income suppressed (exists in raw ACS)",
         "ct_reorg":        "CT county reorg (8 → 9 planning regions)",
         "territory":       "US territory (no ACS tract income data)",
@@ -4000,71 +4034,95 @@ def main() -> None:
             return ""
         return "***" if p < 0.001 else "**" if p < 0.01 else "*" if p < 0.05 else ""
 
-    fig5, ax5 = plt.subplots(figsize=(11, 6.2))
-    _W5 = 0.26
-    _xc5 = np.arange(len(_IND5))
+    for _v5 in _SQ2I_TERCILE_VARIANTS:
+        _ind5 = _v5["indicators"]
 
-    for _gi, (_gkey, _glbl, _gcol) in enumerate(_GROUPS5):
-        _off = (_gi - 1) * _W5
-        _est, _lo, _hi = [], [], []
-        for _col, _ in _IND5:
-            _row = _ig[(_ig["indicator"] == _col) & (_ig["group"] == _gkey)].iloc[0]
-            _est.append(_row["pooled_aggregate"] * 100)
-            _lo.append(_row["agg_ci_lo"] * 100)
-            _hi.append(_row["agg_ci_hi"] * 100)
-        _est = np.array(_est)
-        _yerr = np.vstack([_est - np.array(_lo), np.array(_hi) - _est])
-        ax5.bar(_xc5 + _off, _est, width=_W5, color=_gcol, edgecolor="white",
-                linewidth=0.5, label=_glbl, zorder=3)
-        ax5.errorbar(_xc5 + _off, _est, yerr=_yerr, fmt="none", ecolor="#33383d",
-                     elinewidth=0.9, capsize=2.5, capthick=0.9, zorder=4)
+        fig5, ax5 = plt.subplots(figsize=_v5["figsize"])
+        _W5 = 0.26
+        _xc5 = np.arange(len(_ind5))
 
-    ax5.axhline(0.0, color="#333333", lw=1.0, zorder=2)
+        for _gi, (_gkey, _glbl, _gcol) in enumerate(_GROUPS5):
+            _off = (_gi - 1) * _W5
+            _est, _lo, _hi = [], [], []
+            for _col, _ in _ind5:
+                _row = _ig[(_ig["indicator"] == _col) & (_ig["group"] == _gkey)].iloc[0]
+                _est.append(_row["pooled_aggregate"] * 100)
+                _lo.append(_row["agg_ci_lo"] * 100)
+                _hi.append(_row["agg_ci_hi"] * 100)
+            _est = np.array(_est)
+            _yerr = np.vstack([_est - np.array(_lo), np.array(_hi) - _est])
+            ax5.bar(_xc5 + _off, _est, width=_W5, color=_gcol, edgecolor="white",
+                    linewidth=0.5, label=_glbl, zorder=3)
+            ax5.errorbar(_xc5 + _off, _est, yerr=_yerr, fmt="none", ecolor="#33383d",
+                         elinewidth=0.9, capsize=2.5, capthick=0.9, zorder=4)
 
-    # low-vs-high significance stars, local to each group and sign-aware
-    _data_hi5 = _ig[_ig["group"].isin(["low", "medium", "high"])]["agg_ci_hi"].max() * 100
-    _data_lo5 = _ig[_ig["group"].isin(["low", "medium", "high"])]["agg_ci_lo"].min() * 100
-    for _xi, (_col, _) in enumerate(_IND5):
-        _sub5 = _ig[(_ig["indicator"] == _col) & (_ig["group"].isin(["low", "medium", "high"]))]
-        _gtop = _sub5["agg_ci_hi"].max() * 100
-        _gbot = _sub5["agg_ci_lo"].min() * 100
-        _mwu5 = _ig[(_ig["indicator"] == _col) & (_ig["group"] == "low_vs_high_MWU")]
-        _s5 = _stars5(float(_mwu5["mwu_p_holm"].iloc[0])) if len(_mwu5) else ""
-        if not _s5:
-            continue
-        if abs(_gtop) >= abs(_gbot):     # bars mostly above zero -> annotate on top
-            ax5.text(_xi, _gtop + 0.22, _s5, ha="center", va="bottom", fontsize=13,
-                     color="#b2182b", fontweight="bold")
-            ax5.text(_xi, _gtop + 0.78, "low vs high", ha="center", va="bottom",
-                     fontsize=6.8, color="#8a8f96")
-        else:                            # bars mostly below zero -> annotate underneath
-            ax5.text(_xi, _gbot - 0.22, _s5, ha="center", va="top", fontsize=13,
-                     color="#b2182b", fontweight="bold")
-            ax5.text(_xi, _gbot - 0.78, "low vs high", ha="center", va="top",
-                     fontsize=6.8, color="#8a8f96")
+        ax5.axhline(0.0, color="#333333", lw=1.0, zorder=2)
 
-    ax5.set_xticks(_xc5)
-    ax5.set_xticklabels([lbl for _, lbl in _IND5], fontsize=10, fontweight="bold")
-    ax5.set_ylabel("Group aggregate indicator (percentage points, Y0→Y1)\n+ = erosion",
-                   fontsize=9.5)
-    ax5.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:+.0f}%"))
-    ax5.set_ylim(_data_lo5 - 1.3, _data_hi5 + 0.7)
-    ax5.grid(axis="y", color="#e6e9ec", lw=0.7, zorder=0)
-    ax5.spines[["top", "right"]].set_visible(False)
-    ax5.tick_params(labelsize=9)
+        # low-vs-high significance stars, local to each group and sign-aware.
+        # The y-limits span THIS VARIANT'S indicators only: scanning all of _ig would
+        # let CTU and the DII sub-margins stretch fig5b's axis around bars it does
+        # not draw, leaving the three it does draw squashed into a corner.
+        _drawn5 = _ig[_ig["indicator"].isin([c for c, _ in _ind5])
+                      & _ig["group"].isin(["low", "medium", "high"])]
+        _data_hi5 = _drawn5["agg_ci_hi"].max() * 100
+        _data_lo5 = _drawn5["agg_ci_lo"].min() * 100
+        for _xi, (_col, _) in enumerate(_ind5):
+            _sub5 = _ig[(_ig["indicator"] == _col) & (_ig["group"].isin(["low", "medium", "high"]))]
+            _gtop = _sub5["agg_ci_hi"].max() * 100
+            _gbot = _sub5["agg_ci_lo"].min() * 100
+            _mwu5 = _ig[(_ig["indicator"] == _col) & (_ig["group"] == "low_vs_high_MWU")]
+            _s5 = _stars5(float(_mwu5["mwu_p_holm"].iloc[0])) if len(_mwu5) else ""
+            if not _s5:
+                continue
+            if abs(_gtop) >= abs(_gbot):     # bars mostly above zero -> annotate on top
+                ax5.text(_xi, _gtop + 0.22, _s5, ha="center", va="bottom", fontsize=13,
+                         color="#b2182b", fontweight="bold")
+                ax5.text(_xi, _gtop + 0.78, "low vs high", ha="center", va="bottom",
+                         fontsize=6.8, color="#8a8f96")
+            else:                            # bars mostly below zero -> annotate underneath
+                ax5.text(_xi, _gbot - 0.22, _s5, ha="center", va="top", fontsize=13,
+                         color="#b2182b", fontweight="bold")
+                ax5.text(_xi, _gbot - 0.78, "low vs high", ha="center", va="top",
+                         fontsize=6.8, color="#8a8f96")
 
-    ax5.legend(title="County income tercile", fontsize=8.5, title_fontsize=9,
-               loc="upper right", frameon=True, framealpha=0.9)
+        ax5.set_xticks(_xc5)
+        ax5.set_xticklabels([lbl for _, lbl in _ind5], fontsize=10, fontweight="bold")
+        ax5.set_ylabel("Group aggregate indicator (percentage points, Y0→Y1)\n+ = erosion",
+                       fontsize=9.5)
+        ax5.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:+.0f}%"))
+        ax5.set_ylim(_data_lo5 - 1.3, _data_hi5 + 0.7)
+        ax5.grid(axis="y", color="#e6e9ec", lw=0.7, zorder=0)
+        ax5.spines[["top", "right"]].set_visible(False)
+        ax5.tick_params(labelsize=9)
 
-    ax5.set_title(
-        "Coverage erosion indicators across county income terciles",
-        fontsize=STYLE_TITLE, pad=10)
+        # "Census tract", not "County". The tercile is assigned to each TRACT from its own
+        # ACS B19013 median household income against the canonical national cut points —
+        # 61% of sampled counties hold tracts in more than one tercile, so a county has no
+        # single tercile to be in. The old label named the wrong geography.
+        ax5.legend(title="Census tract income tercile", fontsize=8.5, title_fontsize=9,
+                   loc="upper right", frameon=True, framealpha=0.9)
 
-    fig5.tight_layout()
-    _p5 = fig_path("sq2I_fig5_indicators_by_income_tercile.png")
-    fig5.savefig(_p5, dpi=150, bbox_inches="tight")
-    plt.close(fig5)
-    print(f"Saved: {_p5}")
+        ax5.set_title(_v5["title"], fontsize=STYLE_TITLE, pad=10)
+
+        # TWO GEOGRAPHIES, both named. The grouping is per tract; the inference is per
+        # county. The figure used to state neither, which is how the title came to claim
+        # county terciles: with no note, the CI's clustering was the only geography a
+        # reader could infer, and it is not the one the bars are grouped by.
+        fig5.text(
+            0.5, 0.005,
+            "Terciles are assigned per CENSUS TRACT (ACS B19013 median household income, "
+            "canonical national cut points).  Whiskers = 95% county-cluster bootstrap CI; "
+            "***/**/* = low-vs-high Mann-Whitney with the COUNTY as unit of observation "
+            "(Holm-adjusted across the six indicators of the full panel, whether or not "
+            "all six are drawn here).",
+            ha="center", va="bottom", fontsize=STYLE_ANNOT - 0.5, color="#6b7178",
+            wrap=True)
+
+        fig5.tight_layout(rect=[0, 0.055, 1, 1])
+        _p5 = fig_path(f'{_v5["name"]}.png')
+        fig5.savefig(_p5, dpi=150, bbox_inches="tight")
+        plt.close(fig5)
+        print(f"Saved: {_p5}")
 
 
     # %%
@@ -4161,13 +4219,15 @@ def main() -> None:
     _fnr.suptitle("National coverage erosion indicators",
                   fontsize=STYLE_TITLE, y=0.985)
     _fnr.text(0.5, 0.932,
-              "Ratio-of-sums aggregates, whiskers = 95% county-clustered bootstrap CI",
+              "Ratio-of-sums aggregates over census tracts  ·  "
+              "whiskers = 95% county-clustered bootstrap CI",
               ha="center", va="top", fontsize=STYLE_SUBTITLE, color="#6b7178")
     _fnr.text(0.5, 0.012,
               f"Hollow bar = CI covers zero. Source: dyn_indicators_tract_national.csv "
               f"(10_SQ2_indicators.py, national scope, {_n_tracts_ind:,} tracts). "
               f"Income-tercile split of these same three margins: "
-              f"sq2I_fig5_indicators_by_income_tercile.",
+              f"sq2I_fig5b_cer_cdi_dii_by_income_tercile "
+              f"(all six indicators: sq2I_fig5_indicators_by_income_tercile).",
               ha="center", va="bottom", fontsize=STYLE_ANNOT - 0.5, color="#6b7178",
               wrap=True)
 
@@ -4591,7 +4651,7 @@ def main() -> None:
     # states are drawn light grey; the ten are shaded on a sequential green scale
     # (darker green = faster growth = more negative CDI) and labelled with the state
     # code and its CDI. Geometry (state polygons + Albers conic) matches Figure 4.
-    # Values are the pooled low-income (bottom county income-tercile) CDI ranking,
+    # Values are the pooled low-income (bottom CENSUS-TRACT income-tercile) CDI ranking,
     # READ from dyn_lowinc_cdi_states_national.csv.
     #
     # They were hard-coded until 2026-08-03, ten typed rows justified as making the
@@ -4721,7 +4781,7 @@ def main() -> None:
         # map never claims to show ten states while showing nine.
         _key7 = ("Grey = not in the top-10.  Darker green = faster growth.  "
                  "CDI < 0 means mean $-coverage-per-policy rose Y0→Y1 for "
-                 "low-income (bottom county income-tercile) tracts.")
+                 "low-income (bottom census-tract income-tercile) tracts.")
         if _off_window7:
             _key7 += (f"  {' and '.join(_off_window7)} rank in the top-10 but fall "
                       f"outside this contiguous-US window.")
