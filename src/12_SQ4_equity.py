@@ -17,7 +17,7 @@ Substantive story, in exactly this order
                               policy; geographic concentration.
 3. MECHANISM / CHANNEL BLOCKS (M-1..M-5, printed after Section 2):
    H6 premium/income gradients on the FIAR panel, H7a household-weighted
-   burden share vs median classification (CONFIRMATORY — the only
+   above-reference share vs tract classification (CONFIRMATORY — the only
    confirmatory test in SQ4), H7b dispersion and the overlooked share,
    H8 margins and choice sets, H9 CRS participation and depth.
 
@@ -90,6 +90,10 @@ data/processed/dyn_panel_tract.parquet        per-tract metrics, _y1 = 2024 (10_
 data/processed/acs_analysis_2024.parquet      poverty universe + tenure/income (ACS)
 data/processed/dyn_income_group_national.csv  income-tercile cut points (10_SQ2)
 data/raw/NRI_Table_CensusTracts.csv           FEMA NRI: population, flood EAL, county
+data/processed/fiar_tract_B19013_2024.parquet the FIAR cross-section (H6, H7a, H7b)
+output/tables/sq1/primary/02_fiar_distribution_2024.csv
+                                              the H7 reference: the national 2024
+                                              policy-weighted median FIAR (09_SQ1)
 (the extreme-case screen counts 2024 in-force policies via the tract panel's
  n_policies_y1 — the same definition used everywhere else in this script)
 
@@ -175,9 +179,10 @@ PROC_DIR = os.path.join(BASE_DIR, "data", "processed")
 RAW_DIR  = os.path.join(BASE_DIR, "data", "raw")
 TAB_DIR  = os.path.join(BASE_DIR, "output", "tables")
 PRIM_DIR = os.path.join(TAB_DIR, "sq4", "primary")
-# Where SQ2's citable threshold tables live since the D-RULE move (2026-08-02).
-# This stage READS one of them (tau* for H7a) and writes nothing there.
-SQ2_RESULTS_DIR = os.path.join(TAB_DIR, "sq2")
+# Where SQ1's citable primary tables live. This stage READS one of them — the
+# 2024 FIAR distribution, which carries the H7 reference (AUTHOR DECISION
+# 2026-08-09) — and writes nothing there.
+SQ1_PRIMARY_DIR = os.path.join(TAB_DIR, "sq1", "primary")
 LOG_DIR  = os.path.join(BASE_DIR, "output", "logs")
 
 YEAR = 2024
@@ -206,10 +211,15 @@ NRI_ARTEFACT: str = os.path.join(PROC_DIR, "nri_flood_index_tract.parquet")
 
 # The FIAR cross-section H6 runs on (NOT 12's full ACS universe).
 FIAR_PANEL: str = os.path.join(PROC_DIR, f"fiar_tract_B19013_{YEAR}.parquet")
-# Measured on this tree at commit 55e2633: 26,280 rows, all with non-null
-# FIAR_median. Asserted at runtime — a silent change of the H6 denominator is
-# exactly the kind of drift a hypothesis-bearing sample must not absorb.
-FIAR_PANEL_EXPECTED_N: int = 26_280
+# FINAL GEOGRAPHY (verified 2026-08-09, after the Stage-07 geography repair):
+# 25,486 rows, all with non-null FIAR_median. Cross-checked against the
+# canonical SQ1 distribution table, whose n_tracts for 2024 is the same 25,486,
+# so the H6/H7 denominator and the published SQ1 denominator are one sample.
+# The previous locked value was 26,280 (pre-repair, commit 55e2633).
+# Asserted at runtime and deliberately STATIC — a silent change of the
+# denominator is exactly the kind of drift a hypothesis-bearing sample must not
+# absorb, so future movement must fail here and be re-verified, never absorbed.
+FIAR_PANEL_EXPECTED_N: int = 25_486
 
 
 # =============================================================
@@ -325,7 +335,9 @@ def stage_inputs(base_dir: str) -> list:
     """
     proc = os.path.join(base_dir, "data", "processed")
     raw = os.path.join(base_dir, "data", "raw")
+    tab = os.path.join(base_dir, "output", "tables")
     nfip = os.path.join(proc, "nfip_sfh_analysis.parquet")
+    fiar_panel = os.path.join(proc, f"fiar_tract_B19013_{YEAR}.parquet")
     return [
         core_io.StageInput(
             path=os.path.join(proc, f"acs_analysis_{YEAR}.parquet"),
@@ -351,8 +363,18 @@ def stage_inputs(base_dir: str) -> list:
             produced_by="08_NRI.py",
             depends_on=(os.path.join(raw, "NRI_Table_CensusTracts.csv"),)),
         core_io.StageInput(
-            path=os.path.join(proc, f"fiar_tract_B19013_{YEAR}.parquet"),
+            path=fiar_panel,
             produced_by="09_SQ1_national.py"),
+        # M-2/M-3: the H7 reference (AUTHOR DECISION 2026-08-09) is the national
+        # 2024 policy-weighted median FIAR, read from SQ1's citable distribution
+        # table rather than re-estimated here. Declared as an input BECAUSE H7
+        # now reads it: the staleness guard must refuse a reference table that
+        # predates the FIAR panel it was computed from.
+        core_io.StageInput(
+            path=os.path.join(tab, "sq1", "primary",
+                              f"02_fiar_distribution_{YEAR}.csv"),
+            produced_by="09_SQ1_national.py",
+            depends_on=(fiar_panel,)),
     ]
 
 # "summary" | "full" | "debug"  (see module docstring)
@@ -1811,24 +1833,54 @@ def _wrap(text: str, width: int) -> list[str]:
 # ===========================================================================
 # THE ONLY CONFIRMATORY TEST IN SQ4 (docs/preregistration_sq4.md §4).
 #
-# H7a: the share of HOUSEHOLDS whose premium would exceed tau* of their own
-# income (HBS) is larger than the share implied by classifying whole TRACTS on
-# their median. Both sides use the same household weights and the same premium
-# basis (median_premium) — the G1 resolution — so the difference is about the
-# unit of classification and nothing else.
+# THE REFERENCE (AUTHOR DECISION, 2026-08-09; docs/decisions_sq4.md D-H7-REF).
+# H7 no longer uses the SQ2 estimated threshold tau*. Its reference is
 #
-# A household in tract t is burdened iff premium_t / income > tau*, i.e. iff
-# income < Y*_t = median_premium_t / tau*. So the burdened count is the B19001
-# bracket mass BELOW Y*_t, and HBS is that mass summed over tracts divided by
-# total households. The median-implied share applies 1{FIAR_median > tau*} to
-# the SAME weights.
+#     b_2024^PW = the NATIONAL 2024 POLICY-WEIGHTED MEDIAN FIAR,
+#
+# read dynamically from SQ1's canonical distribution table (read_h7_reference).
+# It is an EMPIRICAL RELATIVE reference — where the typical insured policy's
+# tract sits in the national burden distribution — and NOT a normative
+# affordability threshold. Nothing here calls a tract "unaffordable"; the
+# language throughout is above-reference / at or below the reference.
+#
+# H7a: the share of HOUSEHOLDS whose premium would exceed b_2024^PW of their
+# own income (HBS) is larger than the share implied by classifying whole TRACTS
+# on their median FIAR. Both sides use the same household weights and the same
+# premium basis (median_premium) — the G1 resolution — and the SAME fixed
+# reference, so the difference is about the unit of classification and nothing
+# else.
+#
+# A household in tract t is above the reference iff
+# premium_t / income > b_2024^PW, i.e. iff income < Y*_t = median_premium_t /
+# b_2024^PW. So the above-reference count is the B19001 bracket mass BELOW
+# Y*_t, and HBS is that mass summed over tracts divided by total households.
+# The tract-classification share applies 1{FIAR_median > b_2024^PW} to the SAME
+# weights.
 #
 # INTERPOLATION WITHIN THE CUTOFF BRACKET IS LINEAR: households are assumed
 # uniformly distributed inside the bracket Y* falls in. That is an assumption,
 # not a measurement — B19001 publishes counts per bracket and nothing about the
 # shape inside one — and it is stated in the output as well as here.
 
-H7A_TAU_OUTCOME: str = "CER"          # the SQ2 threshold H7a's tau* comes from
+# The canonical SQ1 row the reference is read from, selected by VALUE.
+H7_REFERENCE_TABLE: str = os.path.join(SQ1_PRIMARY_DIR,
+                                       f"02_fiar_distribution_{YEAR}.csv")
+H7_REFERENCE_YEAR: int = YEAR              # 2024
+H7_REFERENCE_WEIGHTING: str = "policy_count"
+H7_REFERENCE_STATISTIC: str = "P50"
+H7_REFERENCE_LABEL: str = "national 2024 policy-weighted median FIAR"
+
+# Printed with the H7a block, written into the H7a table, and recorded here so
+# the console, the artefact and the test cannot disagree about what the
+# bootstrap does and does not resample.
+H7A_FIXED_REFERENCE_NOTE: str = (
+    "The national 2024 policy-weighted median FIAR is treated as a fixed "
+    "upstream reference in the H7a county-block bootstrap; it is not "
+    "re-estimated within bootstrap draws. The interval and the p therefore "
+    "describe uncertainty in delta CONDITIONAL on the canonical SQ1 reference "
+    "value.")
+
 H7A_N_BOOT: int = 2_000               # county-cluster bootstrap draws (final)
 H7A_SMOKE_N_BOOT: int = 100           # smoke: wiring only, never inference
 H7A_SEED: int = 42                    # project convention (10/10b/11 all use 42)
@@ -1851,7 +1903,8 @@ B19001_EDGE_HI: tuple[float, ...] = (
 # Every quantity the masking hook withholds in smoke (D1c). Listed once so the
 # console, the artefact and the unit test cannot disagree about the coverage.
 H7A_MASKED_FIELDS: tuple[str, ...] = (
-    "hbs", "median_implied_share", "delta", "p_one_sided", "p_holm", "verdict")
+    "hbs", "tract_classification_share", "delta", "p_one_sided", "p_holm",
+    "verdict")
 
 H7A_ARITHMETIC_NOTE: str = (
     "Tercile decomposition is an ILLUSTRATION, not a test: the tercile "
@@ -1860,29 +1913,72 @@ H7A_ARITHMETIC_NOTE: str = (
     "to them.")
 
 
-def read_tau_star() -> dict[str, float]:
-    """tau* and its cluster CI, read from the committed SQ2 threshold artefact.
+def read_h7_reference(path: str | None = None) -> dict:
+    """The H7 reference: the national 2024 policy-weighted median FIAR.
 
-    Never hardcoded: tau* is an SQ2 RESULT, and a copy of it here would silently
-    stop tracking the run that produced it. The CER row is the one H7a uses —
-    the burden threshold on the extensive margin, which is the SQ2 outcome whose
-    threshold the preregistration names.
+    AUTHOR DECISION 2026-08-09. Read from SQ1's canonical distribution table,
+    never hardcoded: the reference is an SQ1 RESULT, and a copy of it here would
+    silently stop tracking the run that produced it.
+
+    The row is selected by column VALUES — year / weighting / statistic — and
+    never by position, so a re-ordered or extended SQ1 table cannot hand this
+    stage a different quantity under the same code. Exactly one row must match;
+    zero or several is a hard failure, not a first()/last() choice.
+
+    Returns the ratio-scale reference used in every calculation, the
+    percent-scale one used only for reporting, and the provenance a reader needs
+    to check which SQ1 run it came from.
     """
-    # D-RULE (2026-08-02): the SQ2 threshold tables are canonical RESULTS and
-    # moved to output/tables/sq2/. This is a read of a citable table, not of an
-    # intermediate, so it follows them.
-    path = os.path.join(SQ2_RESULTS_DIR, "threshold_h3_summary.csv")
+    path = path or H7_REFERENCE_TABLE
+    if not os.path.exists(path):
+        raise FileNotFoundError(
+            f"{os.path.relpath(path, BASE_DIR)} is missing — run "
+            f"`python src/09_SQ1_national.py`; H7's reference lives there.")
     df = pd.read_csv(path)
-    row = df.loc[df["outcome"] == H7A_TAU_OUTCOME]
-    if len(row) != 1:
+    for col in ("year", "weighting", "statistic", "estimate"):
+        if col not in df.columns:
+            raise AssertionError(
+                f"{os.path.basename(path)} has no {col!r} column; the H7 "
+                f"reference is selected by column VALUES and cannot be read.")
+    sel = df.loc[(df["year"].astype(int) == H7_REFERENCE_YEAR)
+                 & (df["weighting"].astype(str) == H7_REFERENCE_WEIGHTING)
+                 & (df["statistic"].astype(str) == H7_REFERENCE_STATISTIC)]
+    if len(sel) != 1:
         raise AssertionError(
-            f"{os.path.basename(path)} has {len(row)} rows for outcome "
-            f"{H7A_TAU_OUTCOME!r}; exactly 1 expected.")
-    r = row.iloc[0]
-    return {"tau_pct": float(r["tau_hat_pct"]),
-            "tau_ci_low_pct": float(r["tau_ci_low_pct"]),
-            "tau_ci_high_pct": float(r["tau_ci_high_pct"]),
-            "source": os.path.basename(path)}
+            f"{os.path.basename(path)} has {len(sel)} rows for "
+            f"year={H7_REFERENCE_YEAR} / weighting={H7_REFERENCE_WEIGHTING!r} / "
+            f"statistic={H7_REFERENCE_STATISTIC!r}; exactly 1 expected. H7's "
+            f"reference must be unambiguous.")
+    r = sel.iloc[0]
+    ref = float(r["estimate"])
+    if not np.isfinite(ref) or ref <= 0:
+        raise AssertionError(
+            f"H7 reference read from {os.path.basename(path)} is {ref!r}; a "
+            f"finite strictly positive FIAR ratio is required.")
+    # Where SQ1 still publishes the prose gloss, check it has not stopped
+    # describing policy weighting — the column values alone would not catch a
+    # relabelled weighting scheme.
+    interp = str(r.get("weighting_interpretation", ""))
+    if interp and "polic" not in interp.lower():
+        raise AssertionError(
+            f"{os.path.basename(path)} row {H7_REFERENCE_WEIGHTING!r} is glossed "
+            f"as {interp!r}, which no longer describes policy weighting.")
+    return {
+        "reference_fiar": ref,                    # ratio scale — all arithmetic
+        "reference_fiar_pct": ref * 100.0,        # percent scale — reporting only
+        "label": H7_REFERENCE_LABEL,
+        "year": int(r["year"]),
+        "weighting": str(r["weighting"]),
+        "statistic": str(r["statistic"]),
+        "weighting_interpretation": interp,
+        "fiar_definition": str(r.get("fiar_definition", "")),
+        "n_tracts": (int(r["n_tracts"]) if "n_tracts" in df.columns
+                     and pd.notna(r["n_tracts"]) else None),
+        "n_policies": (int(r["n_policies"]) if "n_policies" in df.columns
+                       and pd.notna(r["n_policies"]) else None),
+        "source": os.path.basename(path),
+        "source_path": core_io.project_relative(path, BASE_DIR),
+    }
 
 
 def bracket_mass_below(counts: np.ndarray, y_star: np.ndarray) -> np.ndarray:
@@ -1903,33 +1999,36 @@ def bracket_mass_below(counts: np.ndarray, y_star: np.ndarray) -> np.ndarray:
     return np.sum(np.asarray(counts, dtype=float) * frac, axis=1)
 
 
-def _h7a_shares(panel: pd.DataFrame, tau: float,
+def _h7a_shares(panel: pd.DataFrame, reference_fiar: float,
                 weights: np.ndarray, premium_col: str) -> tuple[float, float]:
-    """(household-weighted burdened share, median-implied share) at threshold *tau*.
+    """(household-weighted above-reference share, tract-classification share).
 
-    *tau* is a RATIO (0.0098), not a percentage. Both shares use the SAME
-    weights — that is what makes their difference a statement about the unit of
-    classification rather than about weighting.
+    *reference_fiar* is b_2024^PW on the RATIO scale (0.0096), not a percentage.
+    Both shares use the SAME weights and the SAME reference — that is what makes
+    their difference a statement about the unit of classification rather than
+    about weighting or about where the reference sits.
     """
     counts = panel[core_stats.B19001_COLS].to_numpy(float)
-    y_star = panel[premium_col].to_numpy(float) / tau
-    burdened = bracket_mass_below(counts, y_star)
+    y_star = panel[premium_col].to_numpy(float) / reference_fiar
+    above = bracket_mass_below(counts, y_star)
     total_w = float(weights.sum())
     if total_w <= 0:
         return float("nan"), float("nan")
-    # HBS: burdened households as a share of all households. When the weights
-    # ARE the household totals this is exactly sum(burdened)/sum(households).
-    hbs = float((burdened * (weights / panel["hh_total"].to_numpy(float))).sum()
+    # HBS: above-reference households as a share of all households. When the
+    # weights ARE the household totals this is exactly
+    # sum(above_reference)/sum(households).
+    hbs = float((above * (weights / panel["hh_total"].to_numpy(float))).sum()
                 / total_w)
-    implied = float((weights * (panel["FIAR_median"].to_numpy(float) > tau)).sum()
-                    / total_w)
-    return hbs, implied
+    classified = float(
+        (weights * (panel["FIAR_median"].to_numpy(float) > reference_fiar)).sum()
+        / total_w)
+    return hbs, classified
 
 
-def _h7a_delta(panel: pd.DataFrame, tau: float, weights: np.ndarray,
+def _h7a_delta(panel: pd.DataFrame, reference_fiar: float, weights: np.ndarray,
                premium_col: str) -> float:
-    hbs, implied = _h7a_shares(panel, tau, weights, premium_col)
-    return hbs - implied
+    hbs, classified = _h7a_shares(panel, reference_fiar, weights, premium_col)
+    return hbs - classified
 
 
 def plus_one_one_sided_p(draws: np.ndarray) -> float:
@@ -1954,14 +2053,23 @@ def plus_one_one_sided_p(draws: np.ndarray) -> float:
     return float((1 + int(np.sum(finite <= 0.0))) / (1 + len(finite)))
 
 
-def h7a_bootstrap(panel: pd.DataFrame, tau: float, weights: np.ndarray,
+def h7a_bootstrap(panel: pd.DataFrame, reference_fiar: float, weights: np.ndarray,
                   premium_col: str, n_boot: int, seed: int) -> dict[str, float]:
-    """One-sided county-cluster bootstrap for Delta = HBS - median-implied share.
+    """One-sided county-cluster bootstrap for Delta = HBS - classification share.
 
     Counties are resampled with replacement as COMPLETE BLOCKS, matching every
     other interval in this project: tract-level burden is spatially correlated,
     so the effective sample size is the county count. The generator is seeded
     once and drawn from in one place — no new draws inside the loop.
+
+    THE REFERENCE IS FIXED (AUTHOR DECISION 2026-08-09). *reference_fiar* enters
+    the loop as a scalar bound once, before the first draw, and is never
+    re-derived from the resampled panel: the national 2024 policy-weighted
+    median FIAR is a fixed upstream SQ1 quantity, not something this bootstrap
+    re-estimates. What is resampled is the tract composition; what is held is
+    the reference the tracts are compared to. The interval and the p are
+    therefore CONDITIONAL on the canonical SQ1 reference value, and no
+    uncertainty around that value is claimed anywhere.
 
     H7a is DIRECTIONAL (Delta > 0), so the one-sided p counts the draws at or
     below zero: the probability, under resampling, of not seeing the predicted
@@ -1976,7 +2084,10 @@ def h7a_bootstrap(panel: pd.DataFrame, tau: float, weights: np.ndarray,
     for b in range(n_boot):
         drawn = uniq[rng.integers(len(uniq), size=len(uniq))]
         idx = np.concatenate([rows_by_county[c] for c in drawn])
-        draws[b] = _h7a_delta(panel.iloc[idx], tau, weights[idx], premium_col)
+        # reference_fiar is the loop-invariant scalar bound above; nothing in
+        # this body reads the SQ1 table or recomputes a national median.
+        draws[b] = _h7a_delta(panel.iloc[idx], reference_fiar, weights[idx],
+                              premium_col)
     finite = draws[np.isfinite(draws)]
     return {
         "p_one_sided": plus_one_one_sided_p(finite),
@@ -2012,26 +2123,34 @@ def _h7a_panel() -> pd.DataFrame:
 def compute_h7a(run_mode: str = "final") -> dict:
     """H7a: the confirmatory comparison, its sensitivities and its decomposition."""
     panel = _h7a_panel()
-    tau_info = read_tau_star()
-    tau = tau_info["tau_pct"] / 100.0
+    ref_info = read_h7_reference()
+    # ONE scalar, bound ONCE, for every row and every bootstrap draw below.
+    reference_fiar = ref_info["reference_fiar"]
     hh_w = panel["hh_total"].to_numpy(float)
     pol_w = panel["n_policies"].to_numpy(float)
     n_boot = H7A_SMOKE_N_BOOT if run_mode == "smoke" else H7A_N_BOOT
 
     rows: list[dict] = []
 
-    def _row(label: str, role: str, tau_pct: float, weights: np.ndarray,
+    def _row(label: str, role: str, weights: np.ndarray,
              premium_col: str, weight_label: str, boot: bool) -> dict:
-        t = tau_pct / 100.0
-        hbs, implied = _h7a_shares(panel, t, weights, premium_col)
-        delta = hbs - implied
-        out = {"row": label, "role": role, "tau_pct": tau_pct,
+        hbs, classified = _h7a_shares(panel, reference_fiar, weights, premium_col)
+        delta = hbs - classified
+        out = {"row": label, "role": role,
+               "reference_fiar": reference_fiar,
+               "reference_fiar_pct": ref_info["reference_fiar_pct"],
+               "reference_label": ref_info["label"],
+               "reference_source": ref_info["source"],
                "premium_basis": premium_col, "weights": weight_label,
-               "hbs": hbs, "median_implied_share": implied, "delta": delta,
+               "hbs": hbs, "tract_classification_share": classified,
+               "delta": delta,
                "n_tracts": int(len(panel)),
-               "interpolation": "linear within the cutoff bracket"}
+               "interpolation": "linear within the cutoff bracket",
+               "reference_treatment": "fixed upstream SQ1 value; "
+                                      "not re-estimated in bootstrap draws"}
         if boot:
-            b = h7a_bootstrap(panel, t, weights, premium_col, n_boot, H7A_SEED)
+            b = h7a_bootstrap(panel, reference_fiar, weights, premium_col,
+                              n_boot, H7A_SEED)
             p_raw = b["p_one_sided"]
             out.update({
                 "p_one_sided": p_raw,
@@ -2047,15 +2166,24 @@ def compute_h7a(run_mode: str = "final") -> dict:
             })
         return out
 
-    rows.append(_row("primary", "confirmatory", tau_info["tau_pct"], hh_w,
+    rows.append(_row("primary", "confirmatory", hh_w,
                      "median_premium", "B19001 household totals", boot=True))
-    for lbl, tp in (("tau* CI low", tau_info["tau_ci_low_pct"]),
-                    ("tau* CI high", tau_info["tau_ci_high_pct"])):
-        rows.append(_row(lbl, "sensitivity: tau*", tp, hh_w, "median_premium",
-                         "B19001 household totals", boot=False))
-    rows.append(_row("Step-E mean-based", "sensitivity: Step E",
-                     tau_info["tau_pct"], pol_w, "mean_premium",
-                     "policy counts", boot=False))
+    # The old tau*-CI sensitivity rows are GONE (AUTHOR DECISION 2026-08-09):
+    # the new reference is a fixed SQ1 quantity with no estimated confidence
+    # interval, and inventing one would be fabricating uncertainty.
+    #
+    # Step E survives unchanged in construction and is NON-CONFIRMATORY: it
+    # varies the premium basis (mean instead of median) and the weights (policy
+    # counts instead of households) at the SAME fixed reference, so it remains a
+    # statement about measurement choices and never about where the reference
+    # sits. Read with one property in mind: because b_2024^PW IS the
+    # policy-weighted median of FIAR_median over this same panel, the
+    # policy-weighted tract-classification share is ~0.5 by construction — a
+    # coherence check on the reference, not a finding.
+    rows.append(_row("Step-E mean-based",
+                     "sensitivity (non-confirmatory): Step E, mean premium x "
+                     "policy weights",
+                     pol_w, "mean_premium", "policy counts", boot=False))
 
     result = pd.DataFrame(rows)
 
@@ -2066,39 +2194,50 @@ def compute_h7a(run_mode: str = "final") -> dict:
         if not len(sub):
             continue
         w = sub["hh_total"].to_numpy(float)
-        hbs_g, imp_g = _h7a_shares(sub, tau, w, "median_premium")
+        hbs_g, cls_g = _h7a_shares(sub, reference_fiar, w, "median_premium")
         terc.append({"income_group": g, "n_tracts": int(len(sub)),
                      "household_share_of_national": float(w.sum() / hh_w.sum()),
-                     "hbs": hbs_g, "median_implied_share": imp_g,
-                     "delta": hbs_g - imp_g})
+                     "hbs": hbs_g, "tract_classification_share": cls_g,
+                     "delta": hbs_g - cls_g})
 
     masked = apply_smoke_mask(result, H7A_MASKED_FIELDS, run_mode)
     masked_terc = apply_smoke_mask(pd.DataFrame(terc),
-                                   ("hbs", "median_implied_share", "delta"),
+                                   ("hbs", "tract_classification_share", "delta"),
                                    run_mode)
-    return {"result": masked, "tercile": masked_terc, "tau": tau_info,
+    return {"result": masked, "tercile": masked_terc, "reference": ref_info,
             "n_boot": n_boot, "run_mode": run_mode,
             "n_masked_fields": len(H7A_MASKED_FIELDS) if run_mode == "smoke" else 0}
 
 
 def print_h7a_section(res: dict) -> None:
     """H7a section. In smoke NO quantity is printed — only the masking receipt."""
-    tau = res["tau"]
+    ref = res["reference"]
     print()
     print("=" * 78)
-    print("  H7a — HOUSEHOLD-WEIGHTED BURDEN SHARE vs MEDIAN CLASSIFICATION")
+    print("  H7a — HOUSEHOLD-WEIGHTED ABOVE-REFERENCE SHARE vs TRACT "
+          "CLASSIFICATION")
     print("        (CONFIRMATORY — the only confirmatory test in SQ4)")
     print("=" * 78)
-    print(f"  tau* = {tau['tau_pct']:.4f}%  (CI {tau['tau_ci_low_pct']:.4f}% - "
-          f"{tau['tau_ci_high_pct']:.4f}%), read from {tau['source']} "
-          f"[outcome {H7A_TAU_OUTCOME}]")
-    print(f"  one-sided county-cluster bootstrap, B = {res['n_boot']:,}, "
+    print(f"  reference b = {ref['reference_fiar_pct']:.4f}%  "
+          f"({ref['label']}),")
+    print(f"    read from {ref['source_path']} — row year={ref['year']}, "
+          f"weighting={ref['weighting']}, statistic={ref['statistic']}"
+          + (f", n_tracts = {ref['n_tracts']:,}" if ref["n_tracts"] else "")
+          + (f", n_policies = {ref['n_policies']:,}" if ref["n_policies"] else "")
+          + ".")
+    print("    It is an EMPIRICAL RELATIVE reference, not a normative "
+          "affordability threshold.")
+    print(f"  one-sided county-block bootstrap, B = {res['n_boot']:,}, "
           f"seed = {H7A_SEED}, alpha = {H7A_ALPHA}, Holm family size "
           f"= {H7A_HOLM_FAMILY_SIZE}")
     print("  p = (1 + #{draw <= 0}) / (1 + B), the project's plus-one "
           "Monte-Carlo convention.")
-    print("  burdened households = B19001 bracket mass below Y* = "
-          "median_premium / tau*;")
+    for line in _wrap(H7A_FIXED_REFERENCE_NOTE, 72):
+        print(f"  {line}")
+    print("  above-reference households = B19001 bracket mass below Y* = "
+          "median_premium / b;")
+    print("  tract classified above reference iff FIAR_median > b, on the SAME "
+          "household weights.")
     print("  INTERPOLATION WITHIN THE CUTOFF BRACKET IS LINEAR (households "
           "assumed uniform inside it).")
     for line in _wrap(H7A_ARITHMETIC_NOTE, 72):
@@ -2119,23 +2258,35 @@ def print_h7a_section(res: dict) -> None:
 # ===========================================================================
 # SECTION H7b — dispersion and the overlooked share  (M-3, descriptive)
 # ===========================================================================
-# H7b: the median classification overlooks burdened households mainly in
-# mixed-income tracts NEAR tau*. Two quantities per median-unburdened tract:
+# H7b uses EXACTLY the same fixed reference b_2024^PW as H7a (AUTHOR DECISION
+# 2026-08-09) — the national 2024 policy-weighted median FIAR, from the same
+# read_h7_reference() call site. It asks where households above that reference
+# are overlooked INSIDE tracts whose tract-median FIAR is at or below it.
 #
-#   overlooked share  the households the median call misses — bracket mass
-#                     below Y*, over the tract's households. Computed with M-2's
-#                     G1 machinery (bracket_mass_below, the same Y*, the same
-#                     household weights). ONE definition; the Step-E mean-based
-#                     variant does not enter H7b anywhere.
+# Those tracts are "classified at or below the reference". They are NOT called
+# affordable and NOT called unburdened: the reference is empirical and relative,
+# and the whole point of the block is that the tract-level call hides
+# above-reference households inside them.
+#
+# The sample is the tracts with FIAR_median <= b. Two quantities per tract:
+#
+#   overlooked share  the households the tract-level call misses — bracket mass
+#                     below Y* = median_premium / b, over the tract's
+#                     households. Computed with M-2's G1 machinery
+#                     (bracket_mass_below, the same Y*, the same household
+#                     weights). ONE definition; the Step-E mean-based variant
+#                     does not enter H7b anywhere.
 #   distance          how far the tract sits from the cutoff, per append A1:
 #                     100 * (median_hh_income - Y*) / Y*, in INCOME space.
 #
 # WHY INCOME SPACE, AND WHY IT MATTERS (A1). The FIAR-space transformation
-# 100*(tau* - FIAR_median)/tau* is monotone-equivalent — it orders tracts the
-# same way — but it does NOT bin them the same way. Writing r = FIAR/tau*, the
+# 100*(b - FIAR_median)/b is monotone-equivalent — it orders tracts the same way
+# — but it does NOT bin them the same way. Writing r = FIAR_median/b, the
 # income-space distance is 100*(1/r - 1) and the FIAR-space one is 100*(1 - r);
 # at r = 0.6 those are 66.7% and 40%, which fall in different preregistered
-# bins. A1 chose income space and a unit test pins that choice.
+# bins. A1 chose income space and a unit test pins that choice. The choice is
+# about the TRANSFORMATION, not about the reference, so it is unaffected by the
+# 2026-08-09 change of reference and is kept exactly as it was.
 #
 # H7b is DESCRIPTIVE: nothing here is masked in smoke (masking is scoped to
 # H7a's confirmatory block), and the regression companion carries no verdict.
@@ -2199,11 +2350,11 @@ def compute_h7b() -> dict:
     """H7b: overlooked share by distance bin x dispersion tercile, plus one
     descriptive regression companion."""
     panel = _h7a_panel()
-    tau_info = read_tau_star()
-    tau = tau_info["tau_pct"] / 100.0
+    ref_info = read_h7_reference()
+    reference_fiar = ref_info["reference_fiar"]
 
     counts = panel[core_stats.B19001_COLS].to_numpy(float)
-    y_star = panel["median_premium"].to_numpy(float) / tau
+    y_star = panel["median_premium"].to_numpy(float) / reference_fiar
     panel = panel.assign(
         y_star=y_star,
         overlooked_share=bracket_mass_below(counts, y_star)
@@ -2213,8 +2364,9 @@ def compute_h7b() -> dict:
         distance_pct=100.0 * (panel["median_hh_income"].to_numpy(float) - y_star)
         / y_star,
     )
-    # H7b is about tracts the MEDIAN call declares unburdened.
-    un = panel[panel["FIAR_median"].to_numpy(float) <= tau].copy()
+    # H7b is about the tracts CLASSIFIED AT OR BELOW THE REFERENCE by their
+    # own median — not about tracts called affordable, which nothing here does.
+    un = panel[panel["FIAR_median"].to_numpy(float) <= reference_fiar].copy()
     un["distance_bin"] = assign_distance_bin(un["distance_pct"].to_numpy(float))
     cv_ok = un["bracket_cv"].notna()
     un.loc[cv_ok, "cv_tercile"] = pd.qcut(
@@ -2247,28 +2399,33 @@ def compute_h7b() -> dict:
     companion.insert(0, "model", "overlooked ~ bracket_cv + distance_pct")
 
     return {"cells": pd.DataFrame(cells), "companion": companion,
-            "tau": tau_info,
+            "reference": ref_info,
             "info": {"n_panel": int(len(panel)),
-                     "n_median_unburdened": int(len(un)),
+                     "n_at_or_below_reference": int(len(un)),
                      "n_regression": int(len(reg)),
                      "n_counties": int(pd.unique(county).size)}}
 
 
 def print_h7b_section(res: dict) -> None:
     """H7b section header and provenance. Tables go to CSV (tail restriction)."""
-    info, tau = res["info"], res["tau"]
+    info, ref = res["info"], res["reference"]
     print()
     print("=" * 78)
     print("  H7b — DISPERSION AND THE OVERLOOKED SHARE  (descriptive)")
     print("=" * 78)
-    print(f"  median-unburdened tracts (FIAR_median <= tau* = "
-          f"{tau['tau_pct']:.4f}%): {info['n_median_unburdened']:,} "
-          f"of {info['n_panel']:,}")
-    print("  overlooked share: B19001 bracket mass below Y* / households — the "
-          "SAME G1")
-    print("    machinery as H7a (linear within the cutoff bracket); the Step-E "
-          "mean-based")
-    print("    variant is not used anywhere in H7b.")
+    print(f"  reference b = {ref['reference_fiar_pct']:.4f}% ({ref['label']}), "
+          f"the SAME fixed value H7a uses,")
+    print(f"    read from {ref['source_path']}.")
+    print(f"  tracts classified AT OR BELOW the reference (FIAR_median <= b): "
+          f"{info['n_at_or_below_reference']:,} of {info['n_panel']:,}")
+    print("    (that classification is empirical and relative — these tracts "
+          "are not called")
+    print("     affordable or unburdened anywhere in this block.)")
+    print("  overlooked share: B19001 bracket mass below Y* = median_premium / "
+          "b, over")
+    print("    households — the SAME G1 machinery as H7a (linear within the "
+          "cutoff bracket);")
+    print("    the Step-E mean-based variant is not used anywhere in H7b.")
     print("  distance (append A1): 100 * (median_hh_income - Y*) / Y*, income "
           "space;")
     print(f"    preregistered bins {', '.join(H7B_BIN_LABELS)}, closed on the left.")
@@ -3649,7 +3806,7 @@ def save_primary_outputs(income_groups: pd.DataFrame, high_flood_gap: pd.DataFra
     # smoke_masked=True, so the CSV on disk is self-describing.
     if h7a is not None:
         _save(h7a["result"], f"03_h7a_confirmatory_{YEAR}.csv",
-              "H7a confirmatory + tau*/Step-E sensitivities")
+              "H7a confirmatory + Step-E sensitivity (fixed SQ1 reference)")
         _save(h7a["tercile"], f"03_h7a_tercile_decomposition_{YEAR}.csv",
               "H7a tercile decomposition (illustration only)")
 

@@ -173,6 +173,16 @@ Figures:
   estimand by construction; descriptive, with no confirmatory verdict and no
   p-value. Refuses to draw on a coastal/inland artefact that predates the FIAR
   input on disk.
+  sq3_fl_az_il_fiar_level_comparison — the SQ3 case-state presentation dot plot:
+  headline-year EQUAL-TRACT median FIAR for Florida, Arizona and Illinois
+  (11_SQ3_statecomparison.py's 02_fiar_levels.csv) with the national equal-tract
+  median beneath them as a neutral reference. All four markers are the SAME
+  estimand, selected by name from the `weighting` column rather than by row.
+  Levels, not ranks — the companion to sq3_fl_az_il_national_distribution, which
+  plots the same three states on the national percentile scale. Points only: no
+  interval exists for these state medians (the fl_az_il CI table is for RANKS),
+  no benchmark line, no p-values. Refuses to draw on a state comparison that
+  predates the FIAR input on disk.
   sq3_nri_flood_eal_county_map — CONUS county choropleth of FEMA NRI flood EAL
   (coastal + inland, county = sum of tract EALs) on a logarithmic (blue) colour
   scale; read directly from the NRI table. (Ported from 16_illustration.py.)
@@ -572,6 +582,11 @@ FIGURE_GROUPS: dict[str, str] = {
     # a re-cut of either figure above, and recycling one of their names would
     # have made every existing reference to them ambiguous.
     "sq3_coastal_inland_fiar_comparison":           "sq3",
+    # Its FL/AZ/IL twin (2026-08-09): the same equal-tract level estimand and the
+    # same dot-plot grammar, for the three case states instead of the two coastal
+    # groups. Distinct from sq3_fl_az_il_national_distribution, which plots the
+    # states' national percentile RANKS, not their FIAR levels.
+    "sq3_fl_az_il_fiar_level_comparison":           "sq3",
     "sq3_nri_flood_risk_indicator_by_hazard_state_map": "sq3",
     # Rebuilt at TRACT level 2026-08-03; the *_county_map stems are retired, not
     # recycled, so a stale reference fails loudly instead of resolving to a figure
@@ -947,6 +962,24 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
         ("output/tables/sq3/coastal_inland/sq3_coastal_inland_manifest.json",
          ("inputs[].path", "inputs[].sha256")),
     ),
+    # The FL/AZ/IL twin. Same two-stage provenance and the same reason for it:
+    # 11_SQ3_statecomparison supplies the three state medians, 09_SQ1's
+    # distribution table the national one — its equal_tract row, which is why
+    # `weighting` is listed as a column read: the figure SELECTS on it rather than
+    # taking a row by position. The manifest is listed because the staleness guard
+    # reads it to decide whether the comparison may be drawn at all, which makes it
+    # a source of the figure's existence even though none of its numbers are
+    # plotted. fiar_h4_state_rank_levels_ci.csv is deliberately NOT a source: its
+    # intervals are for percentile RANKS, not for the levels this figure draws.
+    "sq3_fl_az_il_fiar_level_comparison": (
+        ("output/tables/sq3/fl_az_il/02_fiar_levels.csv",
+         ("year", "state_abbr", "fiar_median_equal_tract", "n_tracts")),
+        ("output/tables/sq1/primary/02_fiar_distribution_{max_year}.csv",
+         ("year", "weighting", "weighting_interpretation", "statistic",
+          "estimate", "n_tracts", "n_policies")),
+        ("output/tables/sq3/fl_az_il/sq3_statecomparison_manifest.json",
+         ("inputs[].path", "inputs[].sha256")),
+    ),
     "sq3_nri_flood_risk_indicator_by_hazard_state_map": (
         (_S_NRI, ("STATEFIPS", "CFLD_EALT", "IFLD_EALT")),
         (_S_STATE_GJ, ("id", "geometry")),
@@ -1090,7 +1123,7 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
     # artefact named here. None of them recomputes an inferential quantity.
     "sq4_h7a_sensitivity": (
         ("output/tables/sq4/primary/03_h7a_confirmatory_{equity_year}.csv",
-         ("row", "role", "tau_pct", "premium_basis", "weights", "delta",
+         ("row", "role", "reference_fiar_pct", "premium_basis", "weights", "delta",
           "delta_ci_lo", "delta_ci_hi", "p_one_sided", "p_holm",
           "n_boot_valid", "verdict")),
     ),
@@ -1114,7 +1147,8 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
     # See the SOURCE NOTE at the figure.
     "sq4_h7b_misclassification_heatmap": (
         ("output/tables/sq4/primary/03_h7a_tercile_decomposition_{equity_year}.csv",
-         ("income_group", "n_tracts", "hbs", "median_implied_share", "delta")),
+         ("income_group", "n_tracts", "hbs", "tract_classification_share",
+          "delta")),
         ("src/12_SQ4_equity.py", ("H7A_ARITHMETIC_NOTE",)),
     ),
     "equity_coef_forest_standardised": (
@@ -1310,31 +1344,42 @@ def _require_sq1_primary(path: str) -> str:
     return path
 
 
-# --- the SQ3 coastal/inland currency guard -----------------------------------
-# 11_SQ3_coastal_inland.py PART 2B computes nothing of its own from raw policies:
-# it re-slices the SHARED FIAR tract file that 09_SQ1_national.py writes. Its
-# output is therefore exactly as current as that parquet, and no more. Re-run 09
-# without re-running 11 and fiar_coastal_inland_comparison.csv stays on disk
-# describing a sample that no longer exists — the file parses, the columns are
-# right, the medians are plausible, and nothing at read time says otherwise. That
-# is the failure core_io.assert_inputs_not_stale exists to refuse everywhere else
-# in this pipeline, and a figure is the worst possible place to meet it: a PNG on
-# a slide carries no manifest, and the number a reader quotes off it is quoted for
-# good.
-def _sq3_coastal_inland_stale_reason(csv_path: str, manifest_path: str,
-                                     fiar_path: str) -> str | None:
-    """Why the coastal/inland comparison must not be drawn, or None when current.
+# --- the SQ3 currency guards --------------------------------------------------
+# Neither SQ3 comparison computes anything of its own from raw policies: both
+# re-slice the SHARED FIAR tract file that 09_SQ1_national.py writes.
+# 11_SQ3_coastal_inland.py PART 2B does it by coastal/inland state group,
+# 11_SQ3_statecomparison.py does it by state. Their outputs are therefore exactly
+# as current as that parquet, and no more. Re-run 09 without re-running 11 and
+# the CSV stays on disk describing a sample that no longer exists — the file
+# parses, the columns are right, the medians are plausible, and nothing at read
+# time says otherwise. That is the failure core_io.assert_inputs_not_stale exists
+# to refuse everywhere else in this pipeline, and a figure is the worst possible
+# place to meet it: a PNG on a slide carries no manifest, and the number a reader
+# quotes off it is quoted for good.
+#
+# ONE implementation, two callers (2026-08-09). The coastal/inland guard came
+# first; the state-comparison figure needs the identical decision procedure
+# against a different manifest. The only thing that differs is the wording that
+# names PART 2B, pw_p50_coastal and the re-run command, so that wording is passed
+# in and the procedure is not copied. A second copy would be a second place for
+# the digest-first rule to be weakened by accident, and that rule is the one
+# property both callers depend on.
+def _sq3_manifest_currency_reason(csv_path: str, manifest_path: str,
+                                  fiar_path: str, *, subject: str,
+                                  computed_by: str, carries: str, rerun: str,
+                                  refresh_input: str) -> str | None:
+    """Why an SQ3 re-slice of the FIAR tract file must not be drawn, or None.
 
     ONE check decides. Which one depends on what the manifest can establish:
 
       * DIGEST, authoritative and FINAL. The SQ3 manifest records the sha256 of
-        the FIAR tract file PART 2B actually read. Comparing it against the file
-        on disk answers the only question that matters — were these numbers
+        the FIAR tract file the stage actually read. Comparing it against the
+        file on disk answers the only question that matters — were these numbers
         computed from the input that is here NOW? — and answers it exactly. When
         it MATCHES, the question is settled and nothing may overrule it. The clock
         in particular may not: a parquet rewritten with byte-identical contents,
-        or merely touched, moves its mtime without changing a single number PART
-        2B read, so a second opinion from mtime could only turn a correct pass
+        or merely touched, moves its mtime without changing a single number the
+        stage read, so a second opinion from mtime could only turn a correct pass
         into a false stale.
       * MTIME, fallback ONLY where there is no manifest. The rule the rest of the
         pipeline runs on: an artefact older than something it derives from has
@@ -1346,19 +1391,22 @@ def _sq3_coastal_inland_stale_reason(csv_path: str, manifest_path: str,
         file behind the comparison has not established currency, and reaching for
         mtime there would dress a gap in the record up as an answer.
 
-    Both clear THEMSELVES the moment `python src/11_SQ3_coastal_inland.py` is
-    re-run, because that run rewrites the CSV and the manifest together. Nothing
-    in this file needs editing when it happens — which is the point. A guard that
-    has to be switched off by hand is a guard that gets switched off and left off.
+    All three clear THEMSELVES the moment the producing stage is re-run, because
+    that run rewrites the CSV and the manifest together. Nothing in this file
+    needs editing when it happens — which is the point. A guard that has to be
+    switched off by hand is a guard that gets switched off and left off.
+
+    *subject* names the artefact in prose ("the coastal/inland comparison"),
+    *computed_by* names the code that read the parquet, *carries* names the
+    columns staleness would corrupt, *rerun* is the command that fixes it and
+    *refresh_input* the longer command pair for a missing parquet. They are
+    message text only: no branch of the decision depends on them.
 
     Returns a sentence naming the problem and the command that fixes it, or None.
     """
     def _rel(p: str) -> str:
         return core_io.project_relative(p, BASE_DIR)
 
-    rerun = ("Re-run `python src/11_SQ3_coastal_inland.py` WITHOUT --mode, "
-             "since PART 2D (the group burden threshold) is not used by this "
-             "figure and is the expensive half of that stage.")
     want = os.path.basename(fiar_path)
 
     if not os.path.exists(csv_path):
@@ -1369,10 +1417,8 @@ def _sq3_coastal_inland_stale_reason(csv_path: str, manifest_path: str,
         # parquet; it is the yardstick the comparison is measured against, and
         # without it "current" is not a claim anything in this checkout can
         # support.
-        return (f"{_rel(fiar_path)} is absent, so whether the coastal/inland "
-                f"comparison matches the current FIAR input cannot be "
-                f"established. Run `python src/09_SQ1_national.py`, then re-run "
-                f"`python src/11_SQ3_coastal_inland.py`.")
+        return (f"{_rel(fiar_path)} is absent, so whether {subject} matches the "
+                f"current FIAR input cannot be established. {refresh_input}")
 
     if os.path.exists(manifest_path):
         try:
@@ -1380,8 +1426,8 @@ def _sq3_coastal_inland_stale_reason(csv_path: str, manifest_path: str,
                 manifest = json.load(fh)
         except (OSError, ValueError) as exc:
             return (f"{_rel(manifest_path)} could not be read "
-                    f"({type(exc).__name__}), so the input PART 2B ran on cannot "
-                    f"be identified. {rerun}")
+                    f"({type(exc).__name__}), so the input {computed_by} ran on "
+                    f"cannot be identified. {rerun}")
 
         recorded: str | None = None
         for entry in manifest.get("inputs", []):
@@ -1397,19 +1443,17 @@ def _sq3_coastal_inland_stale_reason(csv_path: str, manifest_path: str,
             # finding. A provenance record missing the one input that decides
             # currency has not established currency.
             return (f"{_rel(manifest_path)} is present but records no sha256 "
-                    f"for {want}, so which FIAR input produced the "
-                    f"coastal/inland comparison cannot be established and its "
-                    f"currency cannot be checked. {rerun}")
+                    f"for {want}, so which FIAR input produced {subject} cannot "
+                    f"be established and its currency cannot be checked. {rerun}")
 
         current = core_io.sha256_file(fiar_path)
         if current != recorded:
             return (
-                f"the coastal/inland comparison is STALE. "
-                f"{_rel(manifest_path)} records that PART 2B read {want} at "
-                f"sha256 {recorded[:12]}..., but the file on disk now hashes to "
-                f"{current[:12]}...: 09_SQ1_national.py has rewritten the FIAR "
-                f"input since, so pw_p50_coastal and pw_p50_inland describe a "
-                f"sample that no longer exists. {rerun}")
+                f"{subject} is STALE. {_rel(manifest_path)} records that "
+                f"{computed_by} read {want} at sha256 {recorded[:12]}..., but "
+                f"the file on disk now hashes to {current[:12]}...: "
+                f"09_SQ1_national.py has rewritten the FIAR input since, so "
+                f"{carries} a sample that no longer exists. {rerun}")
 
         # Digest matched: the comparison WAS computed from the file on disk.
         # Returning here rather than falling through is the whole point — the
@@ -1420,12 +1464,52 @@ def _sq3_coastal_inland_stale_reason(csv_path: str, manifest_path: str,
 
     # No manifest at all: mtime is the only signal left.
     if os.path.getmtime(csv_path) < os.path.getmtime(fiar_path):
-        return (f"the coastal/inland comparison is STALE: {_rel(csv_path)} is "
-                f"older than {_rel(fiar_path)}, which PART 2B derives it from. "
+        return (f"{subject} is STALE: {_rel(csv_path)} is older than "
+                f"{_rel(fiar_path)}, which {computed_by} derives it from. "
                 f"That is the same rule core_io.assert_inputs_not_stale applies "
                 f"to every other stage in this pipeline. {rerun}")
 
     return None
+
+
+def _sq3_coastal_inland_stale_reason(csv_path: str, manifest_path: str,
+                                     fiar_path: str) -> str | None:
+    """Why the coastal/inland comparison must not be drawn, or None when current.
+
+    The decision procedure is _sq3_manifest_currency_reason's, unchanged; this
+    supplies the wording for PART 2B of 11_SQ3_coastal_inland.py.
+    """
+    return _sq3_manifest_currency_reason(
+        csv_path, manifest_path, fiar_path,
+        subject="the coastal/inland comparison",
+        computed_by="PART 2B",
+        carries="pw_p50_coastal and pw_p50_inland describe",
+        rerun=("Re-run `python src/11_SQ3_coastal_inland.py` WITHOUT --mode, "
+               "since PART 2D (the group burden threshold) is not used by this "
+               "figure and is the expensive half of that stage."),
+        refresh_input=("Run `python src/09_SQ1_national.py`, then re-run "
+                       "`python src/11_SQ3_coastal_inland.py`."),
+    )
+
+
+def _sq3_statecomparison_stale_reason(csv_path: str, manifest_path: str,
+                                      fiar_path: str) -> str | None:
+    """Why the FL/AZ/IL state comparison must not be drawn, or None when current.
+
+    The same decision procedure, against 11_SQ3_statecomparison.py's own
+    manifest. That stage writes 02_fiar_levels.csv by grouping the SAME FIAR
+    tract parquet by state, so its currency question is identical in kind to the
+    coastal/inland one and is answered by identical code.
+    """
+    return _sq3_manifest_currency_reason(
+        csv_path, manifest_path, fiar_path,
+        subject="the FL/AZ/IL state comparison",
+        computed_by="11_SQ3_statecomparison.py",
+        carries="fiar_median_equal_tract describes",
+        rerun="Re-run `python src/11_SQ3_statecomparison.py`.",
+        refresh_input=("Run `python src/09_SQ1_national.py`, then re-run "
+                       "`python src/11_SQ3_statecomparison.py`."),
+    )
 
 # --- shared choropleth helpers (hoisted: used by the SQ3 flood-risk map AND the
 #     SECTION 8 poverty/flood choropleths). The county geojson is loaded inside
@@ -6551,6 +6635,260 @@ def main() -> None:
 
     # %%
     # =============================================================
+    # FIGURE: SQ3 — FL / AZ / IL FIAR levels, against the national reference
+    # =============================================================
+    # The presentation twin of the coastal/inland dot plot above, for the three
+    # SQ3 CASE STATES. Four markers on one axis: the headline-year equal-tract
+    # median FIAR of Florida, Arizona and Illinois, and of the nation.
+    #
+    # ONE ESTIMAND, FOUR ROWS — the whole design constraint, and the reason this
+    # figure exists separately from sq3_fl_az_il_national_distribution. That one
+    # plots each state's national PERCENTILE RANK; this one plots the LEVEL, in
+    # per cent of household income, which is the quantity the chapter states in
+    # prose and the only one a reader can compare against the national number
+    # without a rank scale in front of them. The state values are
+    # 11_SQ3_statecomparison.py's fiar_median_equal_tract — the median of tract
+    # FIAR_median over the state's retained tracts, each tract counting once.
+    # 09_SQ1_national writes BOTH weightings into 02_fiar_distribution_{year}.csv,
+    # distinguished only by the `weighting` column: equal_tract, the CBO-analog
+    # construction, and policy_count. The two differ by more than the entire
+    # spread of the three state markers, so picking the wrong one would not look
+    # wrong; it would look like a finding. The national row is therefore selected
+    # on `weighting == "equal_tract"` AND `statistic == "P50"` BY NAME, the
+    # selection is asserted unique, and the artefact's own interpretation string
+    # is checked to still describe tract weighting rather than policy weighting.
+    #
+    # POINTS ONLY, DELIBERATELY. 11_SQ3_statecomparison.py publishes no interval
+    # for fiar_median_equal_tract: 02_fiar_levels.csv carries the medians and
+    # n_tracts and nothing else. The one interval that exists in the fl_az_il
+    # folder — fiar_h4_state_rank_levels_ci.csv — is for the states' median
+    # national PERCENTILE RANK, a 0–100 rank scale, not for a FIAR level in per
+    # cent of income. Drawing it here would put a rank-scale interval on a
+    # level-scale axis: numerically it would render, and it would be wrong by a
+    # factor nobody could see. The national row does carry ci_low/ci_high, but a
+    # figure where one of four markers has whiskers reads as "that one is
+    # uncertain and the others are not", which is the opposite of the truth. So
+    # no marker gets an interval, and the footnote says why. Nothing is
+    # bootstrapped here — this file draws published numbers, it does not produce
+    # them.
+    #
+    # NO BENCHMARK, NO TEST. No CBO line (that comparison is SQ1's, and
+    # fiar_benchmark_comparison is where it is drawn), no p-value, no stars, no
+    # percentile ranks. The FL-minus-comparison rank test exists in
+    # fiar_h4_fl_az_il_rank_test.csv and is a table result the chapter reports in
+    # text; a starred contrast here is how a descriptive level comparison starts
+    # being read as a test of something.
+    _fl3_year     = max(YEARS)
+    _fl3_dir      = os.path.join(BASE_DIR, "output", "tables", "sq3", "fl_az_il")
+    _fl3_csv      = os.path.join(_fl3_dir, "02_fiar_levels.csv")
+    _fl3_manifest = os.path.join(_fl3_dir, "sq3_statecomparison_manifest.json")
+    _fl3_fiar_in  = os.path.join(_PROC_DIR, f"fiar_tract_B19013_{_fl3_year}.parquet")
+    _fl3_dist_csv = os.path.join(_SQ1_PRIMARY_DIR,
+                                 f"02_fiar_distribution_{_fl3_year}.csv")
+
+    # The guard runs BEFORE anything is read for plotting, and it is the SAME
+    # guard the coastal/inland figure uses — digest first and final, mtime only
+    # where there is no manifest, fail closed on a manifest that cannot name the
+    # FIAR input. Skipping rather than raising is this file's convention for an
+    # upstream artefact it cannot use: one stale stage must not cost the other
+    # ~90 figures their run. The message carries the diagnosis and the command,
+    # so a skip cannot be mistaken for a success.
+    _fl3_reason = _sq3_statecomparison_stale_reason(
+        _fl3_csv, _fl3_manifest, _fl3_fiar_in)
+    if _fl3_reason:
+        print(f"SKIPPED sq3_fl_az_il_fiar_level_comparison: {_fl3_reason}")
+    else:
+        _fl3_states = list(_FLAZ_STATES)          # FL, AZ, IL — the SQ3 case set
+        _fl3_names  = {"FL": "Florida", "AZ": "Arizona", "IL": "Illinois"}
+
+        _fl3_all = pd.read_csv(_fl3_csv)
+        _fl3_yr  = _fl3_all[_fl3_all["year"] == _fl3_year]
+
+        # One row per state, selected by state_abbr and asserted unique. A state
+        # that appeared twice (two vintages of the same year, say) would
+        # otherwise be plotted from whichever came first in the file.
+        _fl3_rows_src: dict[str, "pd.Series"] = {}
+        for _st3 in _fl3_states:
+            _hit3 = _fl3_yr[_fl3_yr["state_abbr"] == _st3]
+            if len(_hit3) != 1:
+                raise RuntimeError(
+                    f"{os.path.basename(_fl3_csv)} gives {len(_hit3)} rows for "
+                    f"year={_fl3_year}, state_abbr={_st3!r}, and this figure "
+                    f"needs exactly one. It plots one marker per case state and "
+                    f"must not choose between candidate rows. States present for "
+                    f"{_fl3_year}: "
+                    f"{sorted(_fl3_yr['state_abbr'].astype(str).unique())}.")
+            _fl3_rows_src[_st3] = _hit3.iloc[0]
+
+        # --- national: the SAME estimand, selected by name, asserted unique ----
+        _fl3_dist = pd.read_csv(_require_sq1_primary(_fl3_dist_csv))
+        _fl3_nat_hit = _fl3_dist[(_fl3_dist["year"] == _fl3_year)
+                                 & (_fl3_dist["weighting"] == "equal_tract")
+                                 & (_fl3_dist["statistic"] == "P50")]
+        if len(_fl3_nat_hit) != 1:
+            raise RuntimeError(
+                f"{os.path.basename(_fl3_dist_csv)} gives {len(_fl3_nat_hit)} "
+                f"rows for year={_fl3_year}, weighting='equal_tract', "
+                f"statistic='P50', and this figure needs exactly one. Without an "
+                f"unambiguous equal-tract national median there is no national "
+                f"marker that is the same estimand as the three state markers, "
+                f"and the figure must not guess one. Weightings present: "
+                f"{sorted(_fl3_dist['weighting'].astype(str).unique())}; "
+                f"statistics present: "
+                f"{sorted(_fl3_dist['statistic'].astype(str).unique())}.")
+        _fl3_nat_r = _fl3_nat_hit.iloc[0]
+
+        # The `weighting` value is a label; this checks the artefact's own prose
+        # still describes what that label is supposed to mean, so a renamed or
+        # repurposed category cannot slip through the selection above. Both
+        # halves matter: equal-tract weighting is the one that counts TRACTS, and
+        # the failure worth catching is the `equal_tract` label having drifted
+        # onto the policy-weighted construction.
+        _fl3_interp = str(_fl3_nat_r["weighting_interpretation"]).lower()
+        if "tract" not in _fl3_interp or "polic" in _fl3_interp:
+            raise RuntimeError(
+                f"the row selected as the national equal-tract median describes "
+                f"itself as {_fl3_nat_r['weighting_interpretation']!r}, which "
+                f"does not read as equal-tract weighting. The three state medians "
+                f"ARE equal-tract, so drawing this beside them would put two "
+                f"different estimands on one axis.")
+
+        _fl3_vals = {_st3: float(_r3["fiar_median_equal_tract"])
+                     for _st3, _r3 in _fl3_rows_src.items()}
+        _fl3_nat  = float(_fl3_nat_r["estimate"])
+
+        # Percentage units for display only; every value above is the ratio the
+        # artefacts store.
+        _fl3_pct = {_st3: 100.0 * _v3 for _st3, _v3 in _fl3_vals.items()}
+        _fl3_natp = 100.0 * _fl3_nat
+
+        # ANNOTATION ASSERT. Every number on this image is a marker's own
+        # position, so what can go wrong is not arithmetic but PLUMBING: a value
+        # overwritten between selection and draw, or the policy-weighted column
+        # read where the equal-tract one was meant. Both are caught by re-reading
+        # the two artefacts independently, re-selecting by name, and comparing
+        # what is about to be printed against what came back. Checked at 0.005 pp
+        # — half the last digit each label shows. The state check names the
+        # COLUMN explicitly, which is the half of the plumbing a re-read of the
+        # same DataFrame would not have caught.
+        _fl3_chk = pd.read_csv(_fl3_csv)
+        for _st3 in _fl3_states:
+            _crow3 = _fl3_chk[(_fl3_chk["year"] == _fl3_year)
+                              & (_fl3_chk["state_abbr"] == _st3)].iloc[0]
+            _assert_drawn("sq3_fl_az_il_fiar_level_comparison",
+                          f"{_st3} equal-tract median FIAR (%)",
+                          _fl3_pct[_st3],
+                          100.0 * float(_crow3["fiar_median_equal_tract"]),
+                          tol=0.005)
+        _fl3_natchk = pd.read_csv(_fl3_dist_csv)
+        _fl3_natchk = _fl3_natchk[(_fl3_natchk["year"] == _fl3_year)
+                                  & (_fl3_natchk["weighting"] == "equal_tract")
+                                  & (_fl3_natchk["statistic"] == "P50")].iloc[0]
+        _assert_drawn("sq3_fl_az_il_fiar_level_comparison",
+                      "national equal-tract median FIAR (%)",
+                      _fl3_natp, 100.0 * float(_fl3_natchk["estimate"]),
+                      tol=0.005)
+
+        fig_fl3, ax_fl3 = plt.subplots(figsize=(9.8, 4.9))
+
+        # THE STATE COLOURS THIS CHAPTER ALREADY USES — _FLAZ_COLORS, the same
+        # mapping sq3_fl_az_il_national_distribution and
+        # sq3_risk_vs_burden_normalisation draw from. A reader who has learnt
+        # that Illinois is green should not have to relearn it one figure later.
+        # The national row is deliberately grey and diamond-shaped: a neutral
+        # reference, not a target and not a threshold.
+        _FL3_NAT_COL = "#6b7280"
+        # Case state first, then the comparisons, then the reference — reading
+        # order matches how the chapter introduces them. The national row sits a
+        # little below the state block rather than one full step down, so the eye
+        # sees "three states, plus a reference" without a rule being drawn to say
+        # so.
+        _fl3_top = float(len(_fl3_states))            # FL at the top, one step each
+        _fl3_plot = [(_fl3_top - _i3, _fl3_names[_st3], _fl3_pct[_st3], "o",
+                      _FLAZ_COLORS[_st3], 17.0)
+                     for _i3, _st3 in enumerate(_fl3_states)]
+        _fl3_plot += [(-0.35, f"National {_fl3_year}", _fl3_natp, "D",
+                       _FL3_NAT_COL, 14.0)]
+
+        # NO VERTICAL GUIDE AT THE NATIONAL VALUE, for the same reason the
+        # coastal/inland figure has none: a full-height rule through a burden
+        # axis reads as a threshold whatever its colour, and the national level
+        # is the one marker here that must not look like one. It also lands on
+        # top of Arizona's marker, which sits 0.01 pp away in this year. The grey
+        # diamond carries the "reference, not target" job on its own.
+        for _y3f, _lbl3f, _val3f, _mk3f, _col3f, _ms3f in _fl3_plot:
+            ax_fl3.plot([_val3f], [_y3f], marker=_mk3f, ms=_ms3f, color=_col3f,
+                        markeredgecolor="white", markeredgewidth=1.2, zorder=4)
+            ax_fl3.annotate(f"{_val3f:.2f}%", (_val3f, _y3f),
+                            textcoords="offset points", xytext=(0, 19),
+                            ha="center", fontsize=13.5, fontweight="bold",
+                            color=_col3f)
+
+        ax_fl3.set_yticks([_r3f[0] for _r3f in _fl3_plot])
+        ax_fl3.set_yticklabels([_r3f[1] for _r3f in _fl3_plot], fontsize=12.5)
+        ax_fl3.set_ylim(-1.05, 3.75)
+        ax_fl3.set_xlabel(
+            "Flood-insurance affordability ratio (% of household income)",
+            fontsize=11.0)
+        # Whitespace either side of the four points, scaled to their own spread so
+        # the value labels never collide with the frame whatever the numbers
+        # become.
+        _fl3_allp = [_r3f[2] for _r3f in _fl3_plot]
+        _fl3_lo_x, _fl3_hi_x = min(_fl3_allp), max(_fl3_allp)
+        _fl3_pad = max(0.12, 0.60 * (_fl3_hi_x - _fl3_lo_x))
+        ax_fl3.set_xlim(_fl3_lo_x - _fl3_pad, _fl3_hi_x + _fl3_pad)
+        # The axis is NEVER coarser than the point labels: each marker prints its
+        # value to two decimals, so a reader has to be able to locate "0.99%"
+        # between two ticks. Two decimals is the floor and the tick STEP decides
+        # whether even that is enough — the same rule, and the same failure it
+        # was written for (two adjacent ticks carrying the same label), as the
+        # coastal/inland axis above.
+        ax_fl3.xaxis.set_major_locator(mticker.MaxNLocator(nbins=5))
+        _fl3_ticks = np.asarray(ax_fl3.get_xticks(), dtype=float)
+        _fl3_step = (float(np.min(np.diff(_fl3_ticks)))
+                     if _fl3_ticks.size > 1 else 1.0)
+        _fl3_dec = 2 if _fl3_step >= 0.01 else 3
+        ax_fl3.xaxis.set_major_formatter(
+            mticker.FuncFormatter(lambda v, _: f"{v:.{_fl3_dec}f}%"))
+        ax_fl3.tick_params(axis="x", labelsize=10.5)
+        ax_fl3.tick_params(axis="y", length=0)
+        ax_fl3.grid(axis="x", color="#e8e8e8", lw=0.6, zorder=0)
+        ax_fl3.spines[["top", "right", "left"]].set_visible(False)
+
+        fig_fl3.suptitle(
+            "Flood-insurance burden in the three case states, against the "
+            "national level",
+            fontsize=STYLE_TITLE, fontweight="bold", y=1.055)
+        fig_fl3.text(
+            0.5, 0.985,
+            f"{_fl3_year} equal-tract median FIAR; national level shown for "
+            f"reference · descriptive comparison",
+            ha="center", va="top", fontsize=10.5, color="#4a545d")
+        fig_fl3.text(
+            0.5, -0.055,
+            "Equal-tract weighting: each retained tract counts once, so a state's "
+            "value is the burden of its typical insured tract. Points only — "
+            "the analysis publishes no confidence interval for these state "
+            "medians.",
+            ha="center", va="top", fontsize=8.5, color="#6b7280")
+
+        _fl3_out = fig_path("sq3_fl_az_il_fiar_level_comparison.png")
+        fig_fl3.savefig(_fl3_out, dpi=150, bbox_inches="tight")
+        plt.close(fig_fl3)
+        print(f"Saved: {_fl3_out}")
+        for _st3 in _fl3_states:
+            print(f"  {_st3} P50 (equal tract) = {_fl3_vals[_st3]:.6f}  "
+                  f"({_fl3_pct[_st3]:.2f}%, "
+                  f"n_tracts={int(_fl3_rows_src[_st3]['n_tracts']):,})")
+        print(f"  National P50 (equal tract) = {_fl3_nat:.6f}  ({_fl3_natp:.2f}%)")
+        print(f"  estimand = equal-tract median FIAR (P50), identical for all "
+              f"four markers; year = {_fl3_year}; no intervals drawn")
+        print(f"  national row: weighting={_fl3_nat_r['weighting']!r} "
+              f"(n_tracts={int(_fl3_nat_r['n_tracts']):,}, "
+              f"n_policies={int(_fl3_nat_r['n_policies']):,})")
+
+    # %%
+    # =============================================================
     # FIGURE: US county choropleth of the NRI flood EAL
     # =============================================================
     # Ported from 16_illustration.py (Block 7). The spatial distribution of flood risk
@@ -7587,22 +7925,22 @@ def main() -> None:
     # is owed the sensitivity picture rather than the single number.
     #
     # DESIGN BRANCH TAKEN: FOREST, not fan. 03_h7a_confirmatory carries four rows —
-    # the primary, tau* at each end of its cluster CI, and the Step-E mean-based
-    # variant — but delta_ci_lo/hi and p exist on the PRIMARY ROW ONLY; the
-    # sensitivity rows are point estimates by construction (12_SQ4_equity calls
-    # them with boot=False). A fan with a CI band across the tau points would
-    # therefore draw a band no artefact contains. The forest draws each row where
-    # it is, whiskers only where an interval exists, and says so.
+    # the primary and the Step-E mean-based variant — but delta_ci_lo/hi and p
+    # exist on the PRIMARY ROW ONLY; the sensitivity row is a point estimate by
+    # construction (12_SQ4_equity calls it with boot=False). The forest draws
+    # each row where it is, whiskers only where an interval exists, and says so.
+    # Since the 2026-08-09 reference change every row shares ONE fixed reference
+    # (the national 2024 policy-weighted median FIAR), so the rows differ only in
+    # premium basis and weights; the old tau*-CI endpoint rows no longer exist.
     _h7a = _sq4_read(f"03_h7a_confirmatory_{_SQ4_YEAR}.csv", "SQ4 F1 (H7a sensitivity)")
     if _h7a is None or _h7a.empty:
         print("  Skipped SQ4 F1 (H7a sensitivity): no confirmatory rows.")
     else:
         _h7a_prim = _h7a[_h7a["row"] == "primary"].iloc[0]
-        # Display order: primary at the top, then the two tau* endpoints in tau
-        # order, then the specification variant.
+        # Display order: primary at the top, then the specification variant.
         _h7a_rows = [_h7a[_h7a["row"] == "primary"].iloc[0]]
         _h7a_rows += [_h7a[_h7a["row"] == _r].iloc[0]
-                      for _r in ("tau* CI low", "tau* CI high", "Step-E mean-based")
+                      for _r in ("Step-E mean-based",)
                       if (_h7a["row"] == _r).any()]
 
         _f_h7a, _ax_h7a = plt.subplots(figsize=(10.4, 4.6))
@@ -7629,8 +7967,8 @@ def main() -> None:
             # Row label: what the variant IS, in the artefact's own words.
             _star = "  ★" if _is_primary else ""
             _lab_h7a.append(
-                f"{_r['row']}{_star}\nτ* = {float(_r['tau_pct']):.2f}%  ·  "
-                f"{_r['premium_basis']}, {_r['weights']}")
+                f"{_r['row']}{_star}\nb = {float(_r['reference_fiar_pct']):.2f}%"
+                f"  ·  {_r['premium_basis']}, {_r['weights']}")
 
         _ax_h7a.axvline(0.0, color="black", lw=1.1, ls="--", zorder=2)
         _x0_h7a, _x1_h7a = _ax_h7a.get_xlim()
@@ -8034,7 +8372,7 @@ def main() -> None:
                       if (_h7t["income_group"] == g).any()]
         _H7T_COLS = [
             ("hbs", "Actually burdened\n(HBS)"),
-            ("median_implied_share", "Called burdened\nby the median rule"),
+            ("tract_classification_share", "Called burdened\nby the median rule"),
             ("delta", "Difference\n(HBS − called)"),
         ]
         _M_h7 = np.array([[float(_h7t[_h7t["income_group"] == g][c].iloc[0])

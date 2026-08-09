@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import contextlib
 import importlib.util
+import inspect
 import io
 import os
 
@@ -525,7 +526,12 @@ class TestH6Configuration:
         assert "non-occurrence is itself a reportable finding" in joined
 
     def test_expected_panel_size_is_pinned(self) -> None:
-        assert eq.FIAR_PANEL_EXPECTED_N == 26_280
+        """FINAL GEOGRAPHY (verified 2026-08-09, post Stage-07 repair). Pinned,
+        not derived: the guard exists so denominator drift fails loudly, and a
+        test that recomputed the number from the parquet would agree with any
+        drift by construction. The companion check that this literal matches the
+        live artefacts is test_final_geography_sample_size_agrees_with_sq1."""
+        assert eq.FIAR_PANEL_EXPECTED_N == 25_486
 
 
 # =============================================================
@@ -624,12 +630,42 @@ class TestH7aWeights:
         b = eq._h7a_shares(p2, 0.0098, w, "median_premium")
         assert a == pytest.approx(b)
 
-    def test_median_implied_share_uses_the_same_weights(self) -> None:
+    def test_tract_classification_share_uses_the_same_weights(self) -> None:
         p = self._panel()
         w = p["hh_total"].to_numpy(float)
-        _hbs, implied = eq._h7a_shares(p, 0.0098, w, "median_premium")
-        # half the tracts have FIAR_median above tau*, all with equal hh_total
-        assert implied == pytest.approx(0.5)
+        _hbs, classified = eq._h7a_shares(p, 0.0098, w, "median_premium")
+        # half the tracts have FIAR_median above the reference, all with equal
+        # hh_total
+        assert classified == pytest.approx(0.5)
+
+    def test_tract_classification_is_strictly_above_the_reference(self) -> None:
+        """H7a classifies a tract above reference iff FIAR_median > b — strict,
+        so a tract sitting exactly ON the reference is NOT classified above it
+        (and is therefore in H7b's at-or-below sample). The two blocks partition
+        the panel; a >= here would double-count the boundary."""
+        p = self._panel()
+        b = 0.0098
+        p.loc[:, "FIAR_median"] = np.array([b, b, b, b * 1.001, b * 0.999, b])
+        w = p["hh_total"].to_numpy(float)
+        _hbs, classified = eq._h7a_shares(p, b, w, "median_premium")
+        assert classified == pytest.approx(1.0 / 6.0)
+
+    def test_hbs_cutoff_is_median_premium_over_the_reference(self) -> None:
+        """Y*_j = median_premium_j / b, and nothing else. The fixture puts every
+        bracket at 100 households, so the bracket mass below a cutoff is a
+        hand-computable number and HBS is that number over hh_total."""
+        p = self._panel()
+        b = 500.0 / 55_000.0                    # -> Y* = $55,000 exactly
+        w = p["hh_total"].to_numpy(float)
+        hbs, _classified = eq._h7a_shares(p, b, w, "median_premium")
+        # $55,000 is the midpoint of the [50k, 60k) bracket: 9 full brackets
+        # (900) + half of the 10th (50) = 950 of 1,600 households.
+        assert hbs == pytest.approx(950.0 / 1600.0)
+        # and the same quantity read straight off the interpolation machinery
+        counts = p[core_stats_cols()].to_numpy(float)
+        y_star = p["median_premium"].to_numpy(float) / b
+        assert y_star[0] == pytest.approx(55_000.0)
+        assert eq.bracket_mass_below(counts, y_star)[0] == pytest.approx(950.0)
 
     def test_delta_is_hbs_minus_implied(self) -> None:
         p = self._panel()
@@ -643,7 +679,7 @@ class TestH7aMasking:
 
     def _frame(self) -> pd.DataFrame:
         return pd.DataFrame([{
-            "row": "primary", "hbs": 0.31, "median_implied_share": 0.19,
+            "row": "primary", "hbs": 0.31, "tract_classification_share": 0.19,
             "delta": 0.12, "p_one_sided": 0.001, "p_holm": 0.001,
             "verdict": "supported", "n_tracts": 26280,
         }])
@@ -662,8 +698,8 @@ class TestH7aMasking:
         assert bool(out[eq.SMOKE_MASK_FLAG].iloc[0]) is False
 
     def test_the_masked_list_covers_the_verdict_and_both_shares(self) -> None:
-        for required in ("hbs", "median_implied_share", "delta", "p_one_sided",
-                         "verdict"):
+        for required in ("hbs", "tract_classification_share", "delta",
+                         "p_one_sided", "verdict"):
             assert required in eq.H7A_MASKED_FIELDS
 
     def test_non_confirmatory_columns_survive_smoke(self) -> None:
@@ -719,26 +755,231 @@ class TestH7aPlusOneConvention:
 
 
 class TestH7aConfiguration:
-    def test_tau_is_read_not_hardcoded(self) -> None:
-        info = eq.read_tau_star()
-        assert info["source"] == "threshold_h3_summary.csv"
-        # The committed SQ2 CER value. These literals track threshold_h3_summary.csv
-        # and MUST be re-read from it whenever SQ2 is re-estimated -- they were last
-        # updated on 2026-08-07, when the bivariate primary moved tau* from 0.98% to
-        # 1.00% and widened nothing (the CI narrowed). A stale literal here does not
-        # make H7a wrong -- 12_SQ4_equity.py reads the file, which is what the test
-        # name is about -- it makes THIS TEST wrong, which is why it is pinned at
-        # all: it fails loudly when SQ2 moves and SQ4 has not been re-run.
-        assert info["tau_pct"] == pytest.approx(1.00, abs=0.01)
-        assert info["tau_ci_low_pct"] == pytest.approx(0.55, abs=0.01)
-        assert info["tau_ci_high_pct"] == pytest.approx(1.33, abs=0.01)
-
     def test_holm_family_of_one(self) -> None:
         assert eq.H7A_HOLM_FAMILY_SIZE == 1
 
     def test_smoke_uses_fewer_draws_than_final(self) -> None:
         assert eq.H7A_SMOKE_N_BOOT < eq.H7A_N_BOOT
         assert eq.H7A_SEED == 42
+
+
+# =============================================================
+# H7 REFERENCE - the national 2024 policy-weighted median FIAR
+# (AUTHOR DECISION 2026-08-09; replaces the SQ2 tau* H7 used before)
+# =============================================================
+
+_REF_COLS = ["year", "fiar_definition", "weighting", "weighting_interpretation",
+             "statistic", "estimate", "n_tracts", "n_policies"]
+
+
+def _ref_table(rows: list[dict]) -> pd.DataFrame:
+    """A minimal stand-in for SQ1's 02_fiar_distribution_2024.csv."""
+    return pd.DataFrame(rows, columns=_REF_COLS)
+
+
+def _ref_row(**over) -> dict:
+    row = {"year": 2024, "fiar_definition": "FIAR_median",
+           "weighting": "policy_count",
+           "weighting_interpretation": ("each tract counts in proportion to its "
+                                        "in-force policy count"),
+           "statistic": "P50", "estimate": 0.009617377997823633,
+           "n_tracts": 25_486, "n_policies": 2_304_728}
+    row.update(over)
+    return row
+
+
+class TestH7ReferenceReader:
+    """The reference is SELECTED BY VALUE from a canonical SQ1 row, never
+    hardcoded here and never taken by row position."""
+
+    def _write(self, tmp_path, rows) -> str:
+        path = os.path.join(str(tmp_path), "02_fiar_distribution_2024.csv")
+        _ref_table(rows).to_csv(path, index=False)
+        return path
+
+    def test_selection_is_by_value_not_position(self, tmp_path) -> None:
+        """The wanted row is put LAST, behind decoys that differ in exactly one
+        selector each. A positional read (iloc[0]) would return a decoy."""
+        rows = [
+            _ref_row(weighting="equal_tract", estimate=0.010219397978430423),
+            _ref_row(statistic="P75", estimate=0.02),
+            _ref_row(year=2023, estimate=0.03),
+            _ref_row(),                                    # <- the one row wanted
+        ]
+        info = eq.read_h7_reference(self._write(tmp_path, rows))
+        assert info["reference_fiar"] == pytest.approx(0.009617377997823633)
+        assert (info["year"], info["weighting"], info["statistic"]) == (
+            2024, "policy_count", "P50")
+
+    def test_percent_scale_is_the_ratio_times_one_hundred(self, tmp_path) -> None:
+        info = eq.read_h7_reference(self._write(tmp_path, [_ref_row()]))
+        assert info["reference_fiar_pct"] == pytest.approx(
+            info["reference_fiar"] * 100.0)
+        assert info["reference_fiar_pct"] == pytest.approx(0.9617, abs=1e-4)
+
+    def test_duplicate_matching_rows_fail_loudly(self, tmp_path) -> None:
+        path = self._write(tmp_path, [_ref_row(), _ref_row(estimate=0.02)])
+        with pytest.raises(AssertionError, match="exactly 1 expected"):
+            eq.read_h7_reference(path)
+
+    def test_missing_matching_row_fails_loudly(self, tmp_path) -> None:
+        path = self._write(tmp_path, [_ref_row(weighting="equal_tract")])
+        with pytest.raises(AssertionError, match="exactly 1 expected"):
+            eq.read_h7_reference(path)
+
+    def test_missing_file_names_the_producing_script(self, tmp_path) -> None:
+        with pytest.raises(FileNotFoundError, match="09_SQ1_national.py"):
+            eq.read_h7_reference(os.path.join(str(tmp_path), "absent.csv"))
+
+    def test_non_finite_or_non_positive_estimate_fails(self, tmp_path) -> None:
+        for bad in (0.0, -0.01, float("nan")):
+            path = self._write(tmp_path, [_ref_row(estimate=bad)])
+            with pytest.raises(AssertionError,
+                               match="finite strictly positive"):
+                eq.read_h7_reference(path)
+
+    def test_a_relabelled_weighting_gloss_fails(self, tmp_path) -> None:
+        path = self._write(tmp_path, [_ref_row(
+            weighting_interpretation="each retained tract counts once")])
+        with pytest.raises(AssertionError,
+                           match="no longer describes policy weighting"):
+            eq.read_h7_reference(path)
+
+    def test_provenance_is_returned_with_the_value(self, tmp_path) -> None:
+        info = eq.read_h7_reference(self._write(tmp_path, [_ref_row()]))
+        assert info["source"] == "02_fiar_distribution_2024.csv"
+        assert info["n_tracts"] == 25_486
+        assert info["n_policies"] == 2_304_728
+        assert "policy-weighted median FIAR" in info["label"]
+
+    def test_the_module_constants_name_the_canonical_row(self) -> None:
+        assert eq.H7_REFERENCE_YEAR == 2024
+        assert eq.H7_REFERENCE_WEIGHTING == "policy_count"
+        assert eq.H7_REFERENCE_STATISTIC == "P50"
+        assert eq.H7_REFERENCE_TABLE.replace(os.sep, "/").endswith(
+            "output/tables/sq1/primary/02_fiar_distribution_2024.csv")
+
+    def test_the_reference_value_is_not_hardcoded_in_the_source(self) -> None:
+        """Nothing in 12_SQ4_equity.py may carry a copy of the number. A literal
+        would keep working after SQ1 moved, which is the whole failure mode the
+        dynamic read exists to prevent."""
+        for literal in ("0.009617", "0.9617", "0.0096173"):
+            assert literal not in _SOURCE
+
+
+class TestH7ReferenceIsFixedAcrossBootstrapDraws:
+    """AUTHOR DECISION A: the county-block bootstrap resamples TRACTS, never the
+    reference. Nothing inside the draw loop may re-derive a national median."""
+
+    def _panel(self) -> pd.DataFrame:
+        p = TestH7aWeights()._panel()
+        # _h7a_panel assigns this downstream of the read; the stub stands in for
+        # the whole function, so it carries the column the decomposition needs.
+        p["income_group"] = np.array(["low", "medium", "high"] * 2)
+        return p
+
+    def test_the_bootstrap_body_never_calls_the_reference_reader(self) -> None:
+        """The DRAW LOOP only — the percentile call that builds the interval
+        sits after it and is the bootstrap's own output, not a re-estimation of
+        the reference."""
+        src = inspect.getsource(eq.h7a_bootstrap)
+        body = src[src.index("for b in range(n_boot):"):
+                   src.index("finite = draws[np.isfinite(draws)]")]
+        for forbidden in ("read_h7_reference", "read_tau_star", "np.median",
+                          "quantile", "percentile("):
+            assert forbidden not in body, (
+                f"{forbidden} appears inside the H7a bootstrap loop; the "
+                f"reference must be fixed across draws.")
+
+    def test_the_reference_reader_is_called_once_per_compute(self, monkeypatch) -> None:
+        """compute_h7a resolves the reference ONCE. Any per-row or per-draw call
+        would make the confirmatory delta conditional on a moving target."""
+        calls = {"n": 0}
+        real = eq.read_h7_reference
+
+        def counting(*a, **k):
+            calls["n"] += 1
+            return real(*a, **k)
+
+        monkeypatch.setattr(eq, "read_h7_reference", counting)
+        monkeypatch.setattr(eq, "_h7a_panel", self._panel)
+        monkeypatch.setattr(eq, "H7A_N_BOOT", 5)
+        eq.compute_h7a(run_mode="final")
+        assert calls["n"] == 1
+
+    def test_every_draw_uses_the_scalar_it_was_handed(self, monkeypatch) -> None:
+        """Instrument _h7a_delta: every call the loop makes must receive the
+        SAME reference scalar that was passed into h7a_bootstrap."""
+        seen: list[float] = []
+        real = eq._h7a_delta
+
+        def spy(panel, reference_fiar, weights, premium_col):
+            seen.append(reference_fiar)
+            return real(panel, reference_fiar, weights, premium_col)
+
+        monkeypatch.setattr(eq, "_h7a_delta", spy)
+        p = self._panel()
+        w = p["hh_total"].to_numpy(float)
+        eq.h7a_bootstrap(p, 0.0098, w, "median_premium", n_boot=25, seed=1)
+        assert len(seen) == 25
+        assert set(seen) == {0.0098}
+
+    def test_the_output_row_records_the_fixed_reference_treatment(self) -> None:
+        assert "not re-estimated" in eq.H7A_FIXED_REFERENCE_NOTE
+        assert "fixed" in eq.H7A_FIXED_REFERENCE_NOTE
+        assert "reference_treatment" in _SOURCE
+
+
+class TestH7HasNoSq2TauDependence:
+    """No ACTIVE H7 path may read the SQ2 threshold artefact."""
+
+    def test_the_old_reader_is_gone(self) -> None:
+        assert not hasattr(eq, "read_tau_star")
+        assert not hasattr(eq, "H7A_TAU_OUTCOME")
+
+    def test_the_source_no_longer_reads_the_sq2_threshold_table(self) -> None:
+        assert "threshold_h3_summary" not in _SOURCE
+        assert "SQ2_RESULTS_DIR" not in _SOURCE
+        assert "tau_hat_pct" not in _SOURCE
+
+    def test_no_tau_ci_sensitivity_rows_remain(self) -> None:
+        for gone in ("tau* CI low", "tau* CI high", "sensitivity: tau*",
+                     "tau_ci_low_pct", "tau_ci_high_pct", "tau_pct"):
+            assert gone not in _SOURCE
+
+    def test_the_sq1_reference_table_is_a_declared_stage_input(self) -> None:
+        paths = [os.path.normpath(i.path)
+                 for i in eq.stage_inputs(eq.BASE_DIR)]
+        want = os.path.normpath(os.path.join(
+            eq.BASE_DIR, "output", "tables", "sq1", "primary",
+            "02_fiar_distribution_2024.csv"))
+        assert want in paths
+        # and no SQ2 threshold artefact is declared
+        assert not any("threshold_h3_summary" in p for p in paths)
+
+    def test_the_reference_input_depends_on_the_fiar_panel(self) -> None:
+        """So the staleness guard refuses a reference table older than the FIAR
+        panel it was computed from."""
+        entry = next(i for i in eq.stage_inputs(eq.BASE_DIR)
+                     if i.path.endswith("02_fiar_distribution_2024.csv"))
+        assert entry.produced_by == "09_SQ1_national.py"
+        assert any(d.endswith("fiar_tract_B19013_2024.parquet")
+                   for d in entry.depends_on)
+
+
+class TestFinalGeographyAgreement:
+    """The locked sample count, the live FIAR parquet and SQ1's published
+    n_tracts must be one number. Skips (never passes) where an artefact is
+    absent, e.g. in a fresh clone."""
+
+    def test_final_geography_sample_size_agrees_with_sq1(self) -> None:
+        if not (os.path.exists(eq.FIAR_PANEL)
+                and os.path.exists(eq.H7_REFERENCE_TABLE)):
+            pytest.skip("FIAR panel or SQ1 reference table absent on this tree.")
+        n_panel = len(pd.read_parquet(eq.FIAR_PANEL, columns=["fips11"]))
+        n_sq1 = eq.read_h7_reference()["n_tracts"]
+        assert n_panel == eq.FIAR_PANEL_EXPECTED_N
+        assert n_sq1 == eq.FIAR_PANEL_EXPECTED_N
 
 
 # =============================================================
@@ -863,10 +1104,12 @@ class TestH7bDistanceBins:
                              "25-50%", ">50%", ">50%"]
 
     def test_income_space_and_fiar_space_bin_differently(self) -> None:
-        """A1's guard. With r = FIAR/tau* = 0.6 the income-space distance is
-        100*(1/r - 1) = 66.7% (bin >50%) while the FIAR-space distance is
-        100*(1 - r) = 40% (bin 25-50%). Choosing the wrong space silently moves
-        tracts between preregistered bins."""
+        """A1's guard, unchanged by the 2026-08-09 reference change (it is about
+        the TRANSFORMATION, not about which reference b is). With
+        r = FIAR_median/b = 0.6 the income-space distance is 100*(1/r - 1) =
+        66.7% (bin >50%) while the FIAR-space distance is 100*(1 - r) = 40%
+        (bin 25-50%). Choosing the wrong space silently moves tracts between
+        preregistered bins."""
         r = 0.6
         income_space = 100.0 * (1.0 / r - 1.0)
         fiar_space = 100.0 * (1.0 - r)
@@ -875,15 +1118,108 @@ class TestH7bDistanceBins:
         assert eq.assign_distance_bin(np.array([income_space]))[0] == ">50%"
         assert eq.assign_distance_bin(np.array([fiar_space]))[0] == "25-50%"
 
-    def test_distance_is_nonnegative_for_median_unburdened_tracts(self) -> None:
-        """Unburdened means FIAR_median <= tau*, i.e. income >= Y*, so the A1
+    def test_distance_is_nonnegative_at_or_below_the_reference(self) -> None:
+        """H7b's sample is FIAR_median <= b, i.e. income >= Y*, so the A1
         distance cannot be negative there — the bins need no negative branch."""
-        tau, premium = 0.0098, 1000.0
-        y_star = premium / tau
+        reference_fiar, premium = 0.0098, 1000.0
+        y_star = premium / reference_fiar
         for income in (y_star, y_star * 1.05, y_star * 3.0):
             d = 100.0 * (income - y_star) / y_star
             assert d >= 0.0
             assert eq.assign_distance_bin(np.array([d]))[0] in eq.H7B_BIN_LABELS
+
+
+class TestH7bUsesTheSameFixedReference:
+    """H7b restricts to FIAR_median <= b and measures distance against the SAME
+    b_2024^PW H7a uses (AUTHOR DECISION 2026-08-09)."""
+
+    # FIAR_median per tract. Six sit strictly above a reference of 0.0098, one
+    # sits exactly ON it, five below; at 0.0120 nine of the twelve are at or
+    # below. Both counts are read off this list by hand, not from the code.
+    _FIAR = (0.0200, 0.0150, 0.0130, 0.0110, 0.0105, 0.0099,
+             0.0098, 0.0090, 0.0080, 0.0060, 0.0050, 0.0020)
+
+    def _panel(self) -> pd.DataFrame:
+        """Twelve tracts, one county each, straddling a reference of 0.0098.
+
+        Every tract holds 1,600 households (so weights are uniform and only the
+        classification varies) but a DIFFERENT bracket profile, so the
+        dispersion terciles are cuttable. Incomes differ a little so the
+        descriptive companion has a non-degenerate design; they stay inside a
+        band that keeps every retained tract in one distance bin, which is what
+        test_distance_uses_y_star_from_the_same_reference reads.
+        """
+        cols = core_stats_cols()
+        n = len(self._FIAR)
+        profiles = np.array([np.linspace(1.0, 1.0 + 0.45 * i, len(cols))
+                             for i in range(n)])
+        counts = 1600.0 * profiles / profiles.sum(axis=1, keepdims=True)
+        data = {c: counts[:, j] for j, c in enumerate(cols)}
+        data.update({
+            # one tract per county: the companion's cluster count is 12, not 1
+            "fips": [f"010{i:02d}000000" for i in range(n)],
+            "hh_total": counts.sum(axis=1),
+            "n_policies": np.full(n, 50.0),
+            "median_premium": np.full(n, 500.0),
+            "mean_premium": np.full(n, 700.0),
+            "median_hh_income": np.linspace(57_000.0, 63_000.0, n),
+            "income_group": np.array(["low", "medium", "high"] * (n // 3)),
+            "FIAR_median": np.array(self._FIAR),
+        })
+        return pd.DataFrame(data)
+
+    def _run(self, monkeypatch, reference_fiar: float = 0.0098):
+        monkeypatch.setattr(eq, "_h7a_panel", self._panel)
+        monkeypatch.setattr(
+            eq, "read_h7_reference",
+            lambda *a, **k: {"reference_fiar": reference_fiar,
+                             "reference_fiar_pct": reference_fiar * 100.0,
+                             "label": eq.H7_REFERENCE_LABEL,
+                             "source": "02_fiar_distribution_2024.csv",
+                             "source_path": "output/tables/sq1/primary/"
+                                            "02_fiar_distribution_2024.csv",
+                             "year": 2024, "weighting": "policy_count",
+                             "statistic": "P50", "n_tracts": 6,
+                             "n_policies": 300})
+        return eq.compute_h7b()
+
+    def test_the_sample_is_at_or_below_the_reference(self, monkeypatch) -> None:
+        """<=, so the tract sitting exactly ON the reference is IN: 6 of 12."""
+        res = self._run(monkeypatch)
+        assert res["info"]["n_panel"] == 12
+        assert res["info"]["n_at_or_below_reference"] == 6
+        assert sum(f <= 0.0098 for f in self._FIAR) == 6
+
+    def test_moving_the_reference_moves_the_sample(self, monkeypatch) -> None:
+        """Nothing else changes between the two calls, so the sample size is
+        responding to the reference and to nothing else."""
+        assert self._run(monkeypatch, 0.0098)["info"][
+            "n_at_or_below_reference"] == 6
+        assert self._run(monkeypatch, 0.0120)["info"][
+            "n_at_or_below_reference"] == 9
+        assert sum(f <= 0.0120 for f in self._FIAR) == 9
+
+    def test_the_result_carries_the_reference_it_used(self, monkeypatch) -> None:
+        res = self._run(monkeypatch)
+        assert "tau" not in res
+        assert res["reference"]["reference_fiar"] == pytest.approx(0.0098)
+
+    def test_distance_uses_y_star_from_the_same_reference(self, monkeypatch) -> None:
+        """Y* = median_premium / b, so with premium 500 and b 0.0098 the cutoff
+        is $51,020.41; the fixture's $57,000-$63,000 incomes sit 11.7%-23.5%
+        above it in income space, all inside the 10-25% bin. Recomputed here
+        from the definition, not from the code."""
+        reference_fiar, premium = 0.0098, 500.0
+        y_star = premium / reference_fiar
+        assert y_star == pytest.approx(51_020.408, abs=1e-2)
+        for income, want in ((57_000.0, 11.72), (63_000.0, 23.48)):
+            d = 100.0 * (income - y_star) / y_star
+            assert d == pytest.approx(want, abs=0.02)
+            assert eq.assign_distance_bin(np.array([d]))[0] == "10-25%"
+        res = self._run(monkeypatch)
+        cells = res["cells"]
+        occupied = sorted(cells[cells["n_tracts"] > 0]["distance_bin"].unique())
+        assert occupied == ["10-25%"]
 
     def test_non_finite_distance_gets_no_bin(self) -> None:
         assert eq.assign_distance_bin(np.array([np.nan]))[0] is None

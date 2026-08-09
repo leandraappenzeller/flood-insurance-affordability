@@ -274,3 +274,117 @@ E2 uses 100 smoke / 2,000 final draws mirroring H7A_SMOKE_N_BOOT. R12
 association is reported as model-dependent/inconclusive (OLS joint p 0.16
 vs NB2 p 0.00023, identical ordering); neither model receives verdict
 authority; no model switch.
+
+---
+
+## D-H7-REF — the H7 reference is the national 2024 policy-weighted median FIAR (AUTHOR DECISION, 2026-08-09)
+
+**This entry REPLACES the earlier H7 use of the SQ2 estimated threshold
+τ\*.** It is a change of the reference quantity taken after the SQ2 threshold
+results had been read, and it is **not** part of the original preregistration:
+`docs/preregistration_sq4.md` §4/§5 and the D-SPEC hypothesis texts above still
+state H7a and H7b in terms of τ\*, and are deliberately left as written. This
+file is the record of the departure; the preregistration is not edited to
+match it.
+
+**Decision, in the author's words:**
+
+> H7 must no longer use the SQ2 estimated threshold τ\*. The H7 reference is
+> the **national policy-weighted median FIAR in 2024**, read dynamically from
+> the canonical SQ1 table
+> `output/tables/sq1/primary/02_fiar_distribution_2024.csv`, selecting exactly
+> the unique row with `year == 2024`, `weighting == "policy_count"`,
+> `statistic == "P50"`, and using its exact `estimate` value. This is an
+> **empirical relative reference, not a normative affordability threshold**.
+
+Write b²⁰²⁴_PW for that value. On the tree of 2026-08-09 it is
+0.009617377997823633 (0.9617 %), over 25,486 tracts and 2,304,728 in-force
+policies — recorded here for the reader, and **not** copied into the source:
+`read_h7_reference()` reads it, `tests/test_sq4_equity.py` asserts no such
+literal appears in `src/12_SQ4_equity.py`.
+
+### What the estimand now is
+
+H7a, confirmatory and directional, on the same FIAR cross-section as before:
+
+* a tract *j* is **classified above reference** iff `FIAR_median_j` > b²⁰²⁴_PW;
+* a household in tract *j* is **above reference** iff
+  `median_premium_j` / household income > b²⁰²⁴_PW, i.e. iff its income is
+  below the tract-specific cutoff Y\*_j = `median_premium_j` / b²⁰²⁴_PW;
+* **HBS** = household-weighted share of households above reference, estimated
+  from the B19001 16-bracket counts with the existing linear within-bracket
+  interpolation (unchanged);
+* **tract_classification_share** = household-weighted share of households
+  living in tracts classified above reference;
+* **δ** = HBS − tract_classification_share, with H1: δ > 0.
+
+Both sides keep the same household weights, the same `median_premium` basis
+(the G1 resolution) and the same fixed reference, so δ remains a statement
+about the unit of classification and nothing else.
+
+H7b uses **exactly the same** b²⁰²⁴_PW, restricted to tracts with
+`FIAR_median` ≤ b²⁰²⁴_PW, with the overlooked share and the income-space
+distance 100·(median_hh_income − Y\*)/Y\* both unchanged in construction. Those
+tracts are described as **classified at or below the reference** — never as
+affordable or unburdened.
+
+### Bootstrap (author decision A)
+
+The county-block bootstrap is unchanged in structure: counties resampled as
+complete blocks, B = 2,000 final, seed 42, one-sided plus-one p, Holm family
+size 1. **The national reference is FIXED across all bootstrap draws** and is
+not re-estimated inside them; the interval and the p therefore describe
+uncertainty in δ *conditional on* the canonical SQ1 reference value. This is
+stated in `h7a_bootstrap`'s docstring, printed with the H7a console block
+(`H7A_FIXED_REFERENCE_NOTE`), and carried in the H7a table as
+`reference_treatment`.
+
+### What was removed
+
+The τ\*-CI sensitivity rows (`"tau* CI low"` / `"tau* CI high"`, role
+`"sensitivity: tau*"`) are **deleted**. The new reference is a fixed upstream
+quantity with no estimated confidence interval, and no interval around it is
+invented to replace them. `read_tau_star()`, `H7A_TAU_OUTCOME`, the read of
+`output/tables/sq2/threshold_h3_summary.csv` and the `tau_pct` output column
+are gone from the H7 path; the output column is now `reference_fiar_pct`
+(with `reference_fiar` on the ratio scale beside it), and
+`median_implied_share` is now `tract_classification_share`.
+
+The **Step-E** row is RETAINED and relabelled
+`"sensitivity (non-confirmatory): Step E, mean premium x policy weights"`. It
+never depended on τ\*: it varies the premium basis (mean) and the weights
+(policy counts) at whatever the reference is, so it remains a statement about
+measurement choices. One property to read it with: because b²⁰²⁴_PW *is* the
+policy-weighted median of `FIAR_median` over this same panel, the
+policy-weighted tract-classification share is ≈ 0.5 by construction — a
+coherence check on the reference, not a finding.
+
+### Provenance
+
+`stage_inputs()` now declares
+`output/tables/sq1/primary/02_fiar_distribution_2024.csv` as a StageInput of
+12_SQ4_equity.py, produced by `09_SQ1_national.py` and **depending on**
+`data/processed/fiar_tract_B19013_2024.parquet`, so the existing staleness
+guard refuses a reference table that predates its own FIAR panel. The SQ2
+threshold table is no longer an H7 input.
+
+---
+
+## D-GEO-25486 — final-geography sample count (verified 2026-08-09)
+
+`FIAR_PANEL_EXPECTED_N` moves from 26,280 to **25,486**. This is a
+compatibility repair, not a methodological change: 26,280 was measured before
+the final Stage-07 geography repair and no longer describes any artefact on
+the tree.
+
+Verified before the constant was touched, and re-verified by
+`TestFinalGeographyAgreement`:
+
+| artefact | value |
+|---|---|
+| `data/processed/fiar_tract_B19013_2024.parquet` rows | 25,486 (all with non-null `FIAR_median`) |
+| `02_fiar_distribution_2024.csv` → `n_tracts` (2024) | 25,486 |
+
+The guard stays **static**. Its purpose is to make future denominator drift
+fail loudly, so the number is pinned rather than derived from the parquet at
+run time; a derived guard would agree with any drift by construction.

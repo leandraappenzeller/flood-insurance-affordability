@@ -521,16 +521,19 @@ def build_family_a_designs(du: pd.DataFrame) -> list[dict]:
 
     # --- H7b (M-3): mirrors the companion in _EQ.compute_h7b ---------------
     panel = _EQ._h7a_panel()
-    tau = _EQ.read_tau_star()["tau_pct"] / 100.0
+    # The SAME fixed reference 12 uses (AUTHOR DECISION 2026-08-09): the
+    # national 2024 policy-weighted median FIAR, read from SQ1's canonical
+    # table through 12's own reader so the two can never diverge.
+    reference_fiar = _EQ.read_h7_reference()["reference_fiar"]
     counts = panel[_EQ.core_stats.B19001_COLS].to_numpy(float)
-    y_star = panel["median_premium"].to_numpy(float) / tau
+    y_star = panel["median_premium"].to_numpy(float) / reference_fiar
     panel = panel.assign(
         overlooked_share=_EQ.bracket_mass_below(counts, y_star)
         / panel["hh_total"].to_numpy(float),
         bracket_cv=_EQ.bracket_cv(counts),
         distance_pct=100.0 * (panel["median_hh_income"].to_numpy(float) - y_star)
         / y_star)
-    un = panel[panel["FIAR_median"].to_numpy(float) <= tau]
+    un = panel[panel["FIAR_median"].to_numpy(float) <= reference_fiar]
     reg = un.dropna(subset=["overlooked_share", "bracket_cv", "distance_pct"]).copy()
     if len(reg):
         # No state FE — the companion is descriptive, exactly as 12 fits it.
