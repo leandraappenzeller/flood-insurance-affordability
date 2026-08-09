@@ -1,8 +1,8 @@
 {
   "analysis": "SQ1 robustness \u2014 stability of the national FIAR results",
   "role": "robustness",
-  "executed_utc": "2026-07-28T12:44:40+00:00",
-  "runtime_seconds": 57.623374223709106,
+  "executed_utc": "2026-08-09T14:11:09+00:00",
+  "runtime_seconds": 85.71685528755188,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -16,11 +16,11 @@
     }
   },
   "git": {
-    "commit": "93f77fd8a81545b1daf47c4e99f890a53095abf8",
-    "branch": "h3-threshold-leveljump",
+    "commit": "1b5ef820c67bf517f90de5c0a58a796560026390",
+    "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
-    "untracked_artefacts_ignored": 1,
+    "untracked_artefacts_ignored": 0,
     "allow_dirty_flag": false,
     "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
   },
@@ -29,24 +29,24 @@
     "acs_table": "B19013",
     "acs_variable": "B19013_001E",
     "acs_column": "median_hh_income",
-    "universe": "households (all occupied housing units)",
+    "universe": "Households",
     "description": "median household income, all households",
     "fiar_denominator_phrase": "tract median household income",
     "raw_filename": "acs_B19013_{year}.parquet",
     "vintage_rescue_from_brackets": true,
     "income_basis_column_value": "B19013 (B19013_001E)",
-    "defined_in": "07_ACSNFIPMatch.INCOME_DEFINITIONS"
+    "defined_in": "07_acs_nfip_match.INCOME_DEFINITIONS"
   },
   "depends_on_primary": {
     "directory": "output/tables/sq1/primary",
     "sha256": {
-      "01_sample_and_rr2_audit.csv": "0c1df0bccc2aacaf748466dc305fd2961c252e72f0268bd981d7424c3ea498f0",
-      "02_fiar_distribution_2024.csv": "c585164fd18d05b10b1f86efdbf95eb68101538ded7e1856b8ce5a9592b08b5a",
-      "03_benchmark_comparison_2024.csv": "56627e207955947e52bd2f7d5cd211efe4e29e582727b3084e2028b80eeab2e4",
-      "04_h1_summary_2024.csv": "3da33ed41b02e6443450bde172dd51598af85acebf374bff512904532fa988f1",
-      "05_context_change_2023_2024.csv": "bbb560169fd35ce94d05e150bd8c8cc7d1f6e13e3f948da13d8d1581eba0ae1d",
-      "06_fiar_percentiles_by_year.csv": "e42dff52899adf44db3f9bb3aec5a38484b89d128189ce0cf960ace23625a2af",
-      "07_burden_band_comparison_2024.csv": "2ce5c58c47d6956fa40be6fde9a00dbec7c7f3ad3eb52f6ea1bff1c4cfff7d74"
+      "01_sample_and_rr2_audit.csv": "af71b9f856d7543e4ea5eda99d8dadc8be5ce11e36f88c0b6bbf642e7b44f05b",
+      "02_fiar_distribution_2024.csv": "7fdc622b9d1b87a7b10a3369686ca869e6fe9d3ef545d278339eaee0e65bbe45",
+      "03_benchmark_comparison_2024.csv": "887a47a9bff89744a2af1af7059eefaf5a2f7bfe9b35f1537936427240553407",
+      "04_h1_summary_2024.csv": "c77771d947b4045d370dd8d69427bd1049fbd3c8bf9ca2f18ef8b98828d1427d",
+      "05_context_change_2023_2024.csv": "35142d89fb9b9ced5b84a73f46233d90067a7cd65c9b9b53e401560b96201a12",
+      "06_fiar_percentiles_by_year.csv": "fd13b618417bfeaaf4050beea2759a84b6f8bfebd872f87cbad00a4e4222ef0d",
+      "07_burden_band_comparison_2024.csv": "e3ac4279713af71054b9c10811a5c2d2dcda20992ebd3598837de2ddfd6b4c76"
     },
     "primary_h1_verdict": "H1 supported",
     "note": "read-only. This run states no H1 verdict of its own and writes no primary output."
@@ -66,15 +66,39 @@
     },
     {
       "path": "data/processed/fiar_unmatched_tracts_B19013.csv",
-      "sha256": "8e7f45393bb1b35809742fd0d20c2e6e2a9b15c9bd080114ccf900877892556e"
+      "sha256": "6d04936be7ba17d58b6ec75093a63098437b2cc37dec3797f8519a77681d557f"
+    },
+    {
+      "path": "data/raw/tab20_tract20_tract10_natl.txt",
+      "sha256": "3c2ea8e13bf359349cc6ee042980e539d0a8032328ce8c5ae10679b9000e3d17"
+    },
+    {
+      "path": "data/raw/acs22_cousub22_tract22_st09.txt",
+      "sha256": "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591"
     },
     {
       "path": "data/processed/fiar_tract_B19013_2023.parquet",
-      "sha256": "e019d05e5c0c93e61d8fb3566e6b460d618862b478ebc983b02e33c2adccfc11"
+      "sha256": "7c634490075842e0e410bb4f6d0f34c8f2228f29afb28dcbb43da0739ba0dc2c"
     },
     {
       "path": "data/processed/fiar_tract_B19013_2024.parquet",
-      "sha256": "e97b01e27e9f2c2e0f91d514745ae01bc66f00d7ffc03f37162afcd70b28a41c"
+      "sha256": "5c0b63d09b4c60988ae680f941b04b5ffcd6db572232e3241edde27989959e8e"
+    },
+    {
+      "path": "data/processed/acs_analysis_2023.parquet",
+      "sha256": "45a92e96896ca09e54beb40b12fac677f69961e1a146ea31d0f1760e1277f0b4"
+    },
+    {
+      "path": "data/processed/acs_analysis_2024.parquet",
+      "sha256": "8e40a8592f440801e18b7a941773050afe8259eb2229ed51009bb7ffe397a0c1"
+    },
+    {
+      "path": "data/raw/acs_B19013_2023.parquet",
+      "sha256": "de329df96d0eb6916a47bbf34e89137502d9af6b69d0d077132aaf608cc52b7b"
+    },
+    {
+      "path": "data/raw/acs_B19013_2024.parquet",
+      "sha256": "cc9054715cd88ed8ceeae318b361aefa40fea37801fa00083ad6e451d6ef59db"
     }
   ],
   "counting_unit": {
@@ -90,7 +114,7 @@
       "2024": "policies in force at 2024-12-31, excluding records cancelled on or before that date"
     },
     "verified_against_primary": "fiar_tract_{year}.parquet checked against this config at load; a mismatch aborts the run",
-    "defined_in": "07_ACSNFIPMatch.in_force_predicate"
+    "defined_in": "07_acs_nfip_match.in_force_predicate"
   },
   "provenance": {
     "inputs": [
@@ -117,23 +141,65 @@
       },
       {
         "path": "data/processed/fiar_unmatched_tracts_B19013.csv",
-        "sha256": "8e7f45393bb1b35809742fd0d20c2e6e2a9b15c9bd080114ccf900877892556e",
-        "size_bytes": 178108,
-        "modified_utc": "2026-07-28T12:43:01+00:00",
+        "sha256": "6d04936be7ba17d58b6ec75093a63098437b2cc37dec3797f8519a77681d557f",
+        "size_bytes": 243933,
+        "modified_utc": "2026-08-09T07:13:17+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/tab20_tract20_tract10_natl.txt",
+        "sha256": "3c2ea8e13bf359349cc6ee042980e539d0a8032328ce8c5ae10679b9000e3d17",
+        "size_bytes": 18686287,
+        "modified_utc": "2026-06-19T11:31:32+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/acs22_cousub22_tract22_st09.txt",
+        "sha256": "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591",
+        "size_bytes": 136368,
+        "modified_utc": "2026-08-08T16:45:10+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
-        "sha256": "e019d05e5c0c93e61d8fb3566e6b460d618862b478ebc983b02e33c2adccfc11",
-        "size_bytes": 5951564,
-        "modified_utc": "2026-07-28T12:43:02+00:00",
+        "sha256": "7c634490075842e0e410bb4f6d0f34c8f2228f29afb28dcbb43da0739ba0dc2c",
+        "size_bytes": 5772061,
+        "modified_utc": "2026-08-09T07:18:14+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/fiar_tract_B19013_2024.parquet",
-        "sha256": "e97b01e27e9f2c2e0f91d514745ae01bc66f00d7ffc03f37162afcd70b28a41c",
-        "size_bytes": 5934381,
-        "modified_utc": "2026-07-28T12:43:02+00:00",
+        "sha256": "5c0b63d09b4c60988ae680f941b04b5ffcd6db572232e3241edde27989959e8e",
+        "size_bytes": 5781322,
+        "modified_utc": "2026-08-09T07:18:14+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/acs_analysis_2023.parquet",
+        "sha256": "45a92e96896ca09e54beb40b12fac677f69961e1a146ea31d0f1760e1277f0b4",
+        "size_bytes": 6943443,
+        "modified_utc": "2026-07-27T12:51:36+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/acs_analysis_2024.parquet",
+        "sha256": "8e40a8592f440801e18b7a941773050afe8259eb2229ed51009bb7ffe397a0c1",
+        "size_bytes": 6919820,
+        "modified_utc": "2026-07-27T12:51:36+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/acs_B19013_2023.parquet",
+        "sha256": "de329df96d0eb6916a47bbf34e89137502d9af6b69d0d077132aaf608cc52b7b",
+        "size_bytes": 2645477,
+        "modified_utc": "2026-07-27T12:36:45+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/acs_B19013_2024.parquet",
+        "sha256": "cc9054715cd88ed8ceeae318b361aefa40fea37801fa00083ad6e451d6ef59db",
+        "size_bytes": 2514797,
+        "modified_utc": "2026-07-27T12:42:07+00:00",
         "status": "read"
       }
     ],
@@ -192,45 +258,45 @@
       "grid_rows": [
         {
           "cv_threshold": null,
-          "n_tracts_excluded": 2041,
-          "robustness_estimate": 0.010324039968042167,
-          "relative_difference_percent": 1.1330153614435248
+          "n_tracts_excluded": 992,
+          "robustness_estimate": 0.010315174457333195,
+          "relative_difference_percent": 0.9372027501514553
         },
         {
           "cv_threshold": 0.15,
-          "n_tracts_excluded": 10637,
-          "robustness_estimate": 0.009549871035139457,
-          "relative_difference_percent": -6.450647509482932
+          "n_tracts_excluded": 9655,
+          "robustness_estimate": 0.009548973253604043,
+          "relative_difference_percent": -6.560315257722743
         },
         {
           "cv_threshold": 0.2,
-          "n_tracts_excluded": 6202,
-          "robustness_estimate": 0.009859608887533816,
-          "relative_difference_percent": -3.4164939144577073
+          "n_tracts_excluded": 5179,
+          "robustness_estimate": 0.009855968213674743,
+          "relative_difference_percent": -3.5562737210426096
         },
         {
           "cv_threshold": 0.25,
-          "n_tracts_excluded": 4006,
-          "robustness_estimate": 0.010074720791042394,
-          "relative_difference_percent": -1.3092843812416244
+          "n_tracts_excluded": 2963,
+          "robustness_estimate": 0.0100713976633492,
+          "relative_difference_percent": -1.4482292928957337
         },
         {
           "cv_threshold": 0.3,
-          "n_tracts_excluded": 3014,
-          "robustness_estimate": 0.010166113738410804,
-          "relative_difference_percent": -0.4140104014093053
+          "n_tracts_excluded": 1966,
+          "robustness_estimate": 0.010159014830164759,
+          "relative_difference_percent": -0.5908679590824432
         },
         {
           "cv_threshold": 0.4,
-          "n_tracts_excluded": 2304,
-          "robustness_estimate": 0.010259350045563376,
-          "relative_difference_percent": 0.49932090229481335
+          "n_tracts_excluded": 1255,
+          "robustness_estimate": 0.010253839493232466,
+          "relative_difference_percent": 0.3370209759394501
         },
         {
           "cv_threshold": 0.5,
-          "n_tracts_excluded": 2108,
-          "robustness_estimate": 0.010311727279133787,
-          "relative_difference_percent": 1.0124017876520184
+          "n_tracts_excluded": 1059,
+          "robustness_estimate": 0.010300832259289232,
+          "relative_difference_percent": 0.7968598642570507
         }
       ]
     }
@@ -243,8 +309,8 @@
       "comparison_target": "internal reference within check",
       "assumption_changed": "income denominator: ACS 5-year -> ACS 1-year",
       "assumptions_held_constant": "sample, premium definition, policy floor, rescue rules, FIAR formulas",
-      "primary_estimate": 0.01360934162306113,
-      "robustness_estimate": 0.013464249137250835,
+      "primary_estimate": 0.013680097975995183,
+      "robustness_estimate": 0.013534251139576431,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -258,11 +324,11 @@
       "robustness_id": "ROB1b",
       "label": "Previous ACS 5-year vintage as the income denominator",
       "row_kind": "estimate",
-      "comparison_target": "primary analysis estimate",
-      "assumption_changed": "income denominator: ACS 5-year 2024 vintage -> ACS 5-year 2023 vintage, restated in 2024 dollars",
-      "assumptions_held_constant": "sample, premium definition, policy floor, FIAR formulas, aggregation",
-      "primary_estimate": 0.010214190889456895,
-      "robustness_estimate": 0.010187922483449787,
+      "comparison_target": "internal reference within check",
+      "assumption_changed": "income denominator: ACS 5-year 2024 vintage -> ACS 5-year 2023 vintage, restated in 2024 dollars, on a common-support subset of 25,449 of the 25,486 primary tracts (99.855%)",
+      "assumptions_held_constant": "premium definition, policy floor, FIAR formulas, aggregation, and the tract set itself (both estimates share one common-support subset)",
+      "primary_estimate": 0.010212361153856915,
+      "robustness_estimate": 0.010187730682278932,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance AND the benchmark reading unchanged",
       "benchmark_reading_primary": "supported",
@@ -270,7 +336,7 @@
       "reading_unchanged": true,
       "audit_metric": null,
       "audit_value": null,
-      "limitation": "a change of ACS vintage moves both the dollar year and the survey window. The dollar year is corrected with CPI-U; the survey window is a real difference in the population surveyed and is not corrected for, because it cannot be"
+      "limitation": "a change of ACS vintage moves both the dollar year and the survey window. The dollar year is corrected with CPI-U; the survey window is a real difference in the population surveyed and is not corrected for, because it cannot be. The comparison also rests on 25,449 of 25,486 primary tracts: the remainder have no usable previous-vintage denominator even after exact-partition reconstruction, and missing previous-vintage ACS data are not a denominator-vintage effect"
     },
     {
       "robustness_id": "ROB2a",
@@ -279,8 +345,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "policies: no-contents only, on the fixed tract set T",
       "assumptions_held_constant": "tract set (T), income definition, FIAR formulas, aggregation",
-      "primary_estimate": 0.0102083774830055,
-      "robustness_estimate": 0.012069851052901901,
+      "primary_estimate": 0.0102193979784304,
+      "robustness_estimate": 0.012130248261202271,
       "conclusion_stable": false,
       "stability_criterion": "within the relative tolerance AND the benchmark reading unchanged",
       "benchmark_reading_primary": "supported",
@@ -297,8 +363,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "tract set: T instead of the full sample",
       "assumptions_held_constant": "policies (all), income definition, FIAR formulas, aggregation",
-      "primary_estimate": 0.0102083774830055,
-      "robustness_estimate": 0.012206069960468083,
+      "primary_estimate": 0.0102193979784304,
+      "robustness_estimate": 0.012205346068263125,
       "conclusion_stable": false,
       "stability_criterion": "within the relative tolerance AND the benchmark reading unchanged",
       "benchmark_reading_primary": "supported",
@@ -316,7 +382,7 @@
       "assumption_changed": "POLICY COMPOSITION (within T)",
       "assumptions_held_constant": "the tract set, which is identical on both sides",
       "primary_estimate": null,
-      "robustness_estimate": -0.00013621890756618238,
+      "robustness_estimate": -7.509780706085357e-05,
       "conclusion_stable": null,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -334,7 +400,7 @@
       "assumption_changed": "TRACT SELECTION (T vs the full sample)",
       "assumptions_held_constant": "the policies, which are all policies on both sides",
       "primary_estimate": null,
-      "robustness_estimate": 0.001997692477462511,
+      "robustness_estimate": 0.0019859480898327016,
       "conclusion_stable": null,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -350,9 +416,9 @@
       "row_kind": "estimate",
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "minimum-policy floor 10 -> 25",
-      "assumptions_held_constant": "matching, ACS vintage, cross-year rescue, vintage crosswalk rescue, FIAR definitions, aggregation",
-      "primary_estimate": 0.010208377483005572,
-      "robustness_estimate": 0.010360147833608556,
+      "assumptions_held_constant": "Stage-07 geography (Connecticut harmonisation, exact-partition vintage reconstruction), matching, ACS vintage, cross-year retention, FIAR definitions, aggregation",
+      "primary_estimate": 0.010219397978430423,
+      "robustness_estimate": 0.010408113209559255,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance AND the benchmark reading unchanged",
       "benchmark_reading_primary": "supported",
@@ -367,10 +433,10 @@
       "label": "Rescue rules removed (floor unchanged)",
       "row_kind": "estimate",
       "comparison_target": "primary analysis estimate",
-      "assumption_changed": "rescue rules removed (no cross-year rescue, no vintage rescue)",
-      "assumptions_held_constant": "minimum-policy floor (unchanged at 10), matching, ACS vintage, FIAR definitions, aggregation",
-      "primary_estimate": 0.010208377483005572,
-      "robustness_estimate": 0.010254908225121814,
+      "assumption_changed": "rescue rules removed (no cross-year retention, no vintage income reconstruction)",
+      "assumptions_held_constant": "minimum-policy floor (unchanged at 10), Connecticut harmonisation, matching, ACS vintage, FIAR definitions, aggregation",
+      "primary_estimate": 0.010219397978430423,
+      "robustness_estimate": 0.010242591957475924,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance AND the benchmark reading unchanged",
       "benchmark_reading_primary": "supported",
@@ -382,11 +448,11 @@
     },
     {
       "robustness_id": "ROB4",
-      "label": "Vintage-crosswalk classification audit",
+      "label": "Vintage classification audit",
       "row_kind": "audit",
       "comparison_target": "internal reference within check",
-      "assumption_changed": "07_ACSNFIPMatch.py's FIPS-code-only 'vintage' classification, against the Census 2020<->2010 tract relationship file",
-      "assumptions_held_constant": "the entire analysis sample (the audited tracts are unmatched tracts)",
+      "assumption_changed": "07_acs_nfip_match.py's vintage classification, against the Census 2020<->2010 relationship topology (core_geo) and 07's exact-partition reconstruction contract",
+      "assumptions_held_constant": "the entire analysis sample (this row measures a classification, not a sample)",
       "primary_estimate": null,
       "robustness_estimate": null,
       "conclusion_stable": null,
@@ -394,9 +460,9 @@
       "benchmark_reading_primary": null,
       "benchmark_reading_robust": null,
       "reading_unchanged": null,
-      "audit_metric": "share of 'vintage' labels confirmed by the Census crosswalk",
+      "audit_metric": "share of vintage candidates consistent with the Census relationship topology and 07's reconstruction contract",
       "audit_value": 1.0,
-      "limitation": "classification audit, not an estimate; unresolved tracts are already outside the analysis sample, so the exclusion sensitivity is exact"
+      "limitation": "classification audit, not an estimate; a violation is an upstream defect in 07 to be corrected, never a new sensitivity model"
     },
     {
       "robustness_id": "ROB5",
@@ -405,8 +471,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "reporting sample: full cross-section -> balanced panel (composition fixed)",
       "assumptions_held_constant": "FIAR definition, policy weighting, policy floor, rescue rules, year",
-      "primary_estimate": 2.032021674537788,
-      "robustness_estimate": 2.031158858410895,
+      "primary_estimate": 2.0319796148090163,
+      "robustness_estimate": 2.0335744876554562,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -423,8 +489,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "reporting sample: full cross-section -> balanced panel (composition fixed)",
       "assumptions_held_constant": "FIAR definition, policy weighting, policy floor, rescue rules, year",
-      "primary_estimate": 2.60918182901761,
-      "robustness_estimate": 2.6069543347113413,
+      "primary_estimate": 2.607619098668624,
+      "robustness_estimate": 2.606213996644987,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -441,8 +507,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: stricter minimum-policy floor",
       "assumptions_held_constant": "FIAR definition, income definition, aggregation, reference band",
-      "primary_estimate": 0.6556697108066971,
-      "robustness_estimate": 0.6877050897158417,
+      "primary_estimate": 0.6506317193753434,
+      "robustness_estimate": 0.6808279655496852,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -459,8 +525,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: stricter minimum-policy floor",
       "assumptions_held_constant": "FIAR definition, income definition, aggregation, reference band",
-      "primary_estimate": 0.005945026225480871,
-      "robustness_estimate": 0.00631276507178553,
+      "primary_estimate": 0.005906508541731392,
+      "robustness_estimate": 0.006292929908999216,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -477,8 +543,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: stricter minimum-policy floor",
       "assumptions_held_constant": "FIAR definition, income definition, aggregation, reference band",
-      "primary_estimate": 0.01723452213753738,
-      "robustness_estimate": 0.017229512554379933,
+      "primary_estimate": 0.017347219435892004,
+      "robustness_estimate": 0.017383078776787214,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -495,8 +561,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: stricter minimum-policy floor",
       "assumptions_held_constant": "FIAR definition, income definition, aggregation, reference band",
-      "primary_estimate": 0.7132718633584518,
-      "robustness_estimate": 0.7209658912478762,
+      "primary_estimate": 0.7121512820601824,
+      "robustness_estimate": 0.7197947229151925,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -513,8 +579,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: stricter minimum-policy floor",
       "assumptions_held_constant": "FIAR definition, income definition, aggregation, reference band",
-      "primary_estimate": 0.0060106143425299645,
-      "robustness_estimate": 0.006039694726116628,
+      "primary_estimate": 0.0060102628274492365,
+      "robustness_estimate": 0.006037881656973186,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -531,8 +597,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: stricter minimum-policy floor",
       "assumptions_held_constant": "FIAR definition, income definition, aggregation, reference band",
-      "primary_estimate": 0.016006298000634966,
-      "robustness_estimate": 0.01586814954409089,
+      "primary_estimate": 0.01603900974816807,
+      "robustness_estimate": 0.01589395413855012,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -549,8 +615,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: no cross-year and no vintage rescue",
       "assumptions_held_constant": "FIAR definition, income definition, aggregation, reference band",
-      "primary_estimate": 0.6556697108066971,
-      "robustness_estimate": 0.6483265720081136,
+      "primary_estimate": 0.6506317193753434,
+      "robustness_estimate": 0.6483957219251337,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -567,8 +633,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: no cross-year and no vintage rescue",
       "assumptions_held_constant": "FIAR definition, income definition, aggregation, reference band",
-      "primary_estimate": 0.005945026225480871,
-      "robustness_estimate": 0.005911902839541591,
+      "primary_estimate": 0.005906508541731392,
+      "robustness_estimate": 0.00590618852789824,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -585,8 +651,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: no cross-year and no vintage rescue",
       "assumptions_held_constant": "FIAR definition, income definition, aggregation, reference band",
-      "primary_estimate": 0.01723452213753738,
-      "robustness_estimate": 0.0174067453706005,
+      "primary_estimate": 0.017347219435892004,
+      "robustness_estimate": 0.01741007147308247,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -603,8 +669,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: no cross-year and no vintage rescue",
       "assumptions_held_constant": "FIAR definition, income definition, aggregation, reference band",
-      "primary_estimate": 0.7132718633584518,
-      "robustness_estimate": 0.7122361563811362,
+      "primary_estimate": 0.7121512820601824,
+      "robustness_estimate": 0.7120809561669448,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -621,8 +687,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: no cross-year and no vintage rescue",
       "assumptions_held_constant": "FIAR definition, income definition, aggregation, reference band",
-      "primary_estimate": 0.0060106143425299645,
-      "robustness_estimate": 0.006010258490574864,
+      "primary_estimate": 0.0060102628274492365,
+      "robustness_estimate": 0.006010063858139378,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -639,8 +705,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: no cross-year and no vintage rescue",
       "assumptions_held_constant": "FIAR definition, income definition, aggregation, reference band",
-      "primary_estimate": 0.016006298000634966,
-      "robustness_estimate": 0.016039660418738652,
+      "primary_estimate": 0.01603900974816807,
+      "robustness_estimate": 0.01604035679614808,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -670,6 +736,8 @@
     "output/tables/sq1/robustness/r08_income_denominator_precision.csv",
     "output/tables/sq1/robustness/r06_robustness_summary.csv"
   ],
-  "warnings": [],
+  "warnings": [
+    "ROB1b: the previous ACS vintage covers 25,449 of 25,486 primary tracts (99.855%). 24,821 matched directly, 628 were reconstructed from their 2020 successors under the exact-partition rule, and 37 have no usable previous-vintage denominator. Both estimates are computed on that common-support subset, so the comparison isolates the denominator vintage; it is NOT a statement about the full primary sample."
+  ],
   "manifest_path": "output/tables/sq1/sq1_robustness_manifest.json"
 }
