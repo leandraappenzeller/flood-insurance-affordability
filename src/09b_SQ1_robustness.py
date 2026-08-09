@@ -28,6 +28,16 @@ ROBUSTNESS CHECKS
         income values live in data/reference/acs_income_reference.csv, not in
         this source file.
 
+  ROB1b tract-level income vintage
+        CHANGES: the ACS 5-year VINTAGE of the tract income denominator, in the
+        form the primary estimand actually takes. Legacy-key tracts (retired 2010
+        GEOIDs reconstructed by 07) get their previous-vintage denominator from
+        07's OWN exact-partition function rather than being silently dropped by a
+        merge on the modern key. Where the previous vintage still cannot cover a
+        tract, BOTH estimates are computed on the same COMMON-SUPPORT subset and
+        its size is reported, so the difference isolates the denominator vintage
+        instead of absorbing a change of sample composition.
+
   ROB2  no-contents-coverage subsample
         CHANGES: the sample, restricted to policies that did not purchase
         contents coverage (totalContentsInsuranceCoverage == 0).
@@ -38,21 +48,37 @@ ROBUSTNESS CHECKS
 
   ROB3  minimum-policy floor  (one factor at a time)
         CHANGES: the minimum-policy floor only, 10 -> 25.
-        Everything else is held constant by re-running 07_acs_nfip_match.py's OWN
-        Step C and Step D functions: the same cross-year rescue, the same ACS
-        join, the same vintage crosswalk rescue, the same ACS vintage.
-        The previous implementation silently dropped both rescues as well, so
-        its estimate mixed three changed assumptions under a one-factor label.
+        The FINAL Stage-07 geography is held constant, because the sample is
+        rebuilt through 07's OWN Step C and Step D functions with every geography
+        input supplied: the same in-force definition, the same cross-year
+        retention, the same Connecticut harmonisation, the same ACS vintage and
+        join, the same exact-partition vintage reconstruction with its
+        all-successors-present requirement and its refusal to reconstruct
+        merge/many_to_many geography, the same grouped-data median, the same
+        income basis and the same FIAR formulas. At the PRIMARY floor the rebuild
+        reproduces the primary sample exactly, which is what makes the min-25 run
+        a one-factor check rather than a second pipeline.
 
   ROB3b strict no-rescue sample  (reported separately, never as ROB3)
-        CHANGES: the rescue rules (no cross-year rescue, no vintage rescue),
-        at the PRIMARY floor of 10. Isolates the rescue rules on their own.
+        CHANGES: two rescue rules — no cross-year retention, no vintage income
+        reconstruction — at the PRIMARY floor of 10. A MULTI-RULE sensitivity,
+        which is why it is never labelled ROB3.
+        The CONNECTICUT harmonisation stays ON: it is identifier harmonisation
+        and part of the canonical geography, not a rescue, and disabling it would
+        drop every legacy CT-coded tract from the comparison. So does the current
+        ACS join. ROB3b changes only the two rules it declares.
 
-  ROB4  vintage-crosswalk audit
-        Validates 07's "vintage" classification against the Census 2020<->2010
-        tract relationship file, and emits a TRACT-LEVEL diagnostic table with
-        a reason code and resolution status per tract. Any tract that cannot be
-        resolved triggers a manifest warning AND an exclusion sensitivity.
+  ROB4  vintage classification audit
+        Audits 07's THREE final vintage outcomes — vintage_rescued,
+        vintage_requires_allocation, vintage_unrescued — against the
+        authoritative Census relationship topology (core_geo) and 07's own
+        reconstruction contract: a rescued tract must be an exact partition with
+        no shared successor, an allocation-required tract must have merge or
+        many_to_many topology and must NOT carry a data-gap reason, and an
+        unrescued tract must carry one of 07's allowed reasons. Per year the
+        three outcomes must partition the candidate set exactly. It computes NO
+        income and produces NO estimate; a contradiction is an audit failure to
+        be corrected upstream in 07, never a new sensitivity model.
 
   ROB5  upper-tail concentration
         P90/P50 and P95/P50, reported SEPARATELY, each with its own county-block
@@ -66,13 +92,29 @@ ROBUSTNESS CHECKS
 
 INPUT
 -----
-  output/tables/sq1/primary/*.csv               (09_SQ1_national.py) — required
+  output/tables/sq1/primary/*.csv               (09_SQ1_national.py)
   data/processed/fiar_tract_B19013_{YEAR}.parquet      (09_SQ1_national.py)
   data/processed/nfip_sfh_analysis.parquet      (03_nfip_filters_applied.py)
   data/processed/acs_analysis_{YEAR}.parquet    (06_acs_filters_applied.py)
+  data/raw/acs_B19013_{YEAR}.parquet            (04_acs_data_load.py) the raw
+                                                per-basis income extract 07's
+                                                Step D reads
   data/processed/fiar_unmatched_tracts_B19013.csv      (07_acs_nfip_match.py)
   data/reference/acs_income_reference.csv       version-controlled ACS values
-  data/raw/tab20_tract20_tract10_natl.txt       Census relationship file (optional)
+  data/reference/cpi_u.csv                      CPI-U, for ROB1b's dollar year
+  data/raw/tab20_tract20_tract10_natl.txt       Census 2020<->2010 tract
+                                                relationship file
+  data/raw/<CT relationship file>               the Connecticut file core_geo
+                                                names (CT_RELATIONSHIP_FILENAME)
+
+  EVERY input above is REQUIRED. The two Census geography files in particular
+  are not optional: ROB3 and ROB3b rebuild the sample through 07's own
+  match_acs(), which needs them for the Connecticut harmonisation and the
+  exact-partition vintage reconstruction, ROB1b needs them to reconstruct a
+  previous-vintage denominator for a legacy-key tract, and ROB4 audits the
+  classification against them. Without them the rebuilt samples would not
+  reproduce the primary geography, so the run stops instead of quietly
+  producing a robustness claim about a different sample.
 
 OUTPUT  (robustness directory ONLY)
 -----------------------------------
@@ -154,6 +196,7 @@ import duckdb
 
 # --- the shared SQ1 library is a NORMAL import: it carries no pipeline number,
 #     because a library has no position in the stage ordering. ---
+import core_geo
 import core_io
 import core_stats
 import sq1_core as core
@@ -264,9 +307,17 @@ VINTAGE_CATEGORIES: tuple[str, ...] = (
     "vintage", "vintage_rescued", "vintage_requires_allocation",
     "vintage_unrescued")
 
+# The two Census geography files. Both are REQUIRED, not optional: ROB3 and
+# ROB3b rebuild the sample through 07's own match_acs(), which needs the
+# relationship file for the vintage reconstruction AND the Connecticut
+# harmonisation, and ROB4 audits the classification against it. A run without
+# them would not reproduce the primary geography, so it must not proceed
+# quietly. The CT filename is taken from core_geo rather than restated here, so
+# 07, 10 and this battery cannot drift apart on which file that is.
 CROSSWALK_FILENAME         = "tab20_tract20_tract10_natl.txt"
 CROSSWALK_SOURCE_URL       = ("https://www2.census.gov/geo/docs/maps-data/data/rel2020/"
                               "tract/tab20_tract20_tract10_natl.txt")
+CT_RELATIONSHIP_FILENAME   = core_geo.CT_RELATIONSHIP_FILENAME
 ACS_REFERENCE_PATH         = os.path.join("data", "reference", "acs_income_reference.csv")
 
 
@@ -332,6 +383,34 @@ _Tee = core_io.Tee
 # =============================================================
 # PRIMARY-INPUT VALIDATION AND PROTECTION
 # =============================================================
+
+def require_geography_inputs(base_dir: str) -> list[core_io.StageInput]:
+    """The Census geography files ROB3/ROB3b/ROB1b/ROB4 need, validated up front.
+
+    Declared through the project's own StageInput/validate_inputs pair rather
+    than a private check, so a missing file raises here — before a rebuilt sample
+    can silently differ from the primary one — and names what produces it.
+    """
+    raw = os.path.join(base_dir, RAW_DATA_DIR)
+    inputs = [
+        core_io.StageInput(
+            path=os.path.join(raw, CROSSWALK_FILENAME),
+            produced_by=f"(downloaded from {CROSSWALK_SOURCE_URL})"),
+        core_io.StageInput(
+            path=os.path.join(raw, CT_RELATIONSHIP_FILENAME),
+            produced_by="(downloaded from the Census 2022 Connecticut relationship files)"),
+    ]
+    for year in YEARS:
+        inputs.append(core_io.StageInput(
+            path=os.path.join(base_dir, PROCESSED_DATA_DIR,
+                              ACS_ANALYSIS_FILENAME_TMPL.format(year=year)),
+            produced_by="06_acs_filters_applied.py"))
+        inputs.append(core_io.StageInput(
+            path=os.path.join(raw, acs_raw_income_filename(year)),
+            produced_by="04_acs_data_load.py"))
+    core_io.validate_inputs(inputs, base_dir)
+    return inputs
+
 
 def load_and_validate_primary(base_dir: str) -> dict[str, object]:
     """
@@ -670,6 +749,7 @@ def run_rob1_income_vintage(
 
 def run_rob1b_income_vintage_tract_level(
     proc_dir: str,
+    raw_dir: str,
     df_fiar_by_year: dict[int, pd.DataFrame],
     warnings: list[str],
     cpi_u: dict[int, float],
@@ -677,8 +757,8 @@ def run_rob1b_income_vintage_tract_level(
     """
     ROB1b — CHANGES: the ACS 5-year VINTAGE of the income denominator, at TRACT
             LEVEL, for the primary analysis year.
-            HOLDS CONSTANT: the sample, the premium definition, the policy floor,
-            the FIAR formulas, the aggregation.
+            HOLDS CONSTANT: the tract set, the premium definition, the policy
+            floor, the FIAR formulas, the aggregation.
 
     WHY THIS EXISTS. ROB1 is the income-vintage check, but it cannot be a
     tract-level one: the ACS 1-year product publishes estimates only for
@@ -686,8 +766,32 @@ def run_rob1b_income_vintage_tract_level(
     is necessarily a national aggregate and is not comparable to the tract
     distribution the primary analysis reports. ROB1b asks the vintage question in
     the form the primary estimand actually takes, using data already in the
-    repository: the SAME tracts, the SAME premiums, with the PREVIOUS ACS 5-year
+    repository: the same tracts, the same premiums, with the PREVIOUS ACS 5-year
     vintage's income in the denominator.
+
+    THE GEOGRAPHY PROBLEM, and why a plain merge is not enough. The primary
+    sample contains tracts whose analysis key is a retired 2010 GEOID —
+    reconstructed by 07 from their 2020 successors — and the previous ACS vintage
+    is published on the current geography. Merging the two on fips11 alone would
+    drop every one of those tracts silently, and the drop would be reported as
+    though the previous vintage simply had no income for them. Their denominator
+    is therefore reconstructed with 07's OWN exact-partition function, run
+    against the previous vintage's ACS frame: same topology gate, same
+    all-successors-present requirement, same grouped-data median, same refusal to
+    allocate. NO new estimator, NO averaging of successor medians, NO duplication
+    of a legacy value across successors, and NO reallocation of NFIP policies —
+    the NFIP tract stays the observation and only its alternative denominator is
+    reconstructed.
+
+    COMMON SUPPORT, stated rather than assumed. Some tracts have no usable
+    previous-vintage denominator even after that: the reconstruction refuses an
+    incomplete successor set, and some directly matched tracts have a suppressed
+    income in the earlier vintage. Those tracts cannot be part of a
+    vintage comparison at all. Both estimates are therefore computed on exactly
+    the same COMMON-SUPPORT subset, so the difference between them isolates the
+    denominator vintage and cannot absorb a change of sample composition. The
+    row reports the full primary N, the common-support N and the share covered;
+    the "same primary tracts" claim is made only when that share is 1.
 
     THE DOLLAR-YEAR CORRECTION, stated because ignoring it would manufacture a
     result. ACS 5-year estimates are published in the dollars of their FINAL
@@ -722,43 +826,132 @@ def run_rob1b_income_vintage_tract_level(
             f"earlier vintage's income cannot be restated in {PRIMARY_YEAR} dollars.")
         return pd.DataFrame()
 
-    prior = pd.read_parquet(acs_path, columns=["fips11", BASIS.acs_column])
-    prior = prior.rename(columns={BASIS.acs_column: "income_prior_vintage"})
-    prior = prior[prior["income_prior_vintage"].notna()]
+    # The bracket columns come too: they are what 07's exact-partition
+    # reconstruction sums for a legacy-key tract, and reading them here means the
+    # previous vintage is handled by the same function as the primary one.
+    prior_cols = (["fips11", BASIS.acs_column] + list(_MATCH.B19001_COLS) + ["hh_total"])
+    prior = pd.read_parquet(acs_path, columns=prior_cols)
+    prior = prior.rename(columns={BASIS.acs_column: "median_hh_income"})
+    prior = prior[prior["median_hh_income"].notna()].copy()
     prior["fips11"] = prior["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
 
     full = df_fiar_by_year[PRIMARY_YEAR]
-    joined = full.merge(prior, on="fips11", how="inner")
+    n_primary_full = int(len(full))
+
+    # (1) DIRECT MATCHES: the tract's own key exists in the previous vintage.
+    direct = full.merge(
+        prior[["fips11", "median_hh_income"]].rename(
+            columns={"median_hh_income": "income_prior_vintage"}),
+        on="fips11", how="inner")
+    n_direct = int(len(direct))
+
+    # (2) LEGACY-KEY RECOVERY, through 07's own gate. Every primary tract the
+    # previous vintage does not publish under its own key is offered to
+    # rescue_vintage_tracts: a retired 2010 code with a complete exact partition
+    # is reconstructed, anything else is refused by the same rules that govern
+    # the primary pipeline. A non-vintage GEOID is unmapped in the relationship
+    # file and is refused too, so no pre-filter is needed here.
+    crosswalk_path = os.path.join(raw_dir, CROSSWALK_FILENAME)
+    ct_path = os.path.join(raw_dir, CT_RELATIONSHIP_FILENAME)
+    missing = full[~full["fips11"].isin(set(prior["fips11"]))]
+    recovered = pd.DataFrame()
+    n_refused_by_gate = 0
+    if len(missing) and os.path.exists(crosswalk_path) and os.path.exists(ct_path):
+        topo = core_geo.classify_vintage_topology(crosswalk_path, ct_path)
+        with contextlib.redirect_stdout(io.StringIO()):
+            rec, refused = _MATCH.rescue_vintage_tracts(
+                missing[["fips11", "n_policies"]].copy(), prior, crosswalk_path,
+                rescue_from_brackets=BASIS.rescue_from_brackets,
+                ct_relationship_path=ct_path, topology=topo)
+        n_refused_by_gate = int(len(refused))
+        if len(rec):
+            recovered = full[full["fips11"].isin(set(rec["fips11"]))].merge(
+                rec[["fips11", "median_hh_income"]].rename(
+                    columns={"median_hh_income": "income_prior_vintage"}),
+                on="fips11", how="inner")
+    elif len(missing):
+        warnings.append(
+            f"ROB1b: {CROSSWALK_FILENAME} or {CT_RELATIONSHIP_FILENAME} is absent, so "
+            f"{len(missing):,} primary tract(s) whose key the previous ACS vintage does "
+            "not publish could not be offered to the exact-partition reconstruction. "
+            "The common support is narrower than it would otherwise be.")
+    n_recovered = int(len(recovered))
+
+    joined = (pd.concat([direct, recovered], ignore_index=True)
+              if n_recovered else direct)
     if joined.empty:
         warnings.append("ROB1b SKIPPED: no tract matched the previous ACS vintage.")
         return pd.DataFrame()
+
+    n_common = int(len(joined))
+    n_unavailable = n_primary_full - n_common
+    share_covered = n_common / n_primary_full if n_primary_full else float("nan")
+    coverage_complete = n_common == n_primary_full
+    if not coverage_complete:
+        warnings.append(
+            f"ROB1b: the previous ACS vintage covers {n_common:,} of {n_primary_full:,} "
+            f"primary tracts ({100 * share_covered:.3f}%). {n_direct:,} matched directly, "
+            f"{n_recovered:,} were reconstructed from their 2020 successors under the "
+            f"exact-partition rule, and {n_unavailable:,} have no usable previous-vintage "
+            "denominator. Both estimates are computed on that common-support subset, so "
+            "the comparison isolates the denominator vintage; it is NOT a statement "
+            "about the full primary sample.")
 
     med_prem = joined["median_premium"].to_numpy(dtype=float)
     inc_now = joined["median_hh_income"].to_numpy(dtype=float)
     inc_prior_nominal = joined["income_prior_vintage"].to_numpy(dtype=float)
     inc_prior_real = inc_prior_nominal * cpi_u[PRIMARY_YEAR] / cpi_u[prior_year]
 
-    est_primary = equal_weighted_median(med_prem / inc_now)
+    # BOTH estimates on the SAME rows: the reference is the current vintage on
+    # the common support, not the published full-sample primary estimate, so a
+    # composition difference can never be read as a vintage effect.
+    est_common_current = equal_weighted_median(med_prem / inc_now)
     est_prior_real = equal_weighted_median(med_prem / inc_prior_real)
     est_prior_nominal = equal_weighted_median(med_prem / inc_prior_nominal)
-    abs_d, rel_d, within = compare_to_primary(est_primary, est_prior_real)
+    abs_d, rel_d, within = compare_to_primary(est_common_current, est_prior_real)
+
+    same_tracts_claim = (
+        "the SAME primary tracts" if coverage_complete else
+        f"a common-support subset of {n_common:,} of the {n_primary_full:,} primary "
+        f"tracts ({100 * share_covered:.3f}%)")
 
     return pd.DataFrame([{
         "robustness_id": "ROB1b",
         "year": PRIMARY_YEAR,
         "assumption_changed": (
             f"income denominator: ACS 5-year {PRIMARY_YEAR} vintage -> "
-            f"ACS 5-year {prior_year} vintage, restated in {PRIMARY_YEAR} dollars"),
+            f"ACS 5-year {prior_year} vintage, restated in {PRIMARY_YEAR} dollars, "
+            f"on {same_tracts_claim}"),
         "acs_vintage_primary": PRIMARY_YEAR,
         "acs_vintage_robust": prior_year,
-        "n_tracts_robust": int(len(joined)),
-        "n_tracts_primary": int(len(full)),
+        # Coverage accounting: what the comparison actually rests on.
+        "n_tracts_primary_full": n_primary_full,
+        "n_tracts_common_support": n_common,
+        "share_primary_covered": share_covered,
+        "coverage_complete": coverage_complete,
+        "n_tracts_direct_prior_match": n_direct,
+        "n_tracts_recovered_exact_partition": n_recovered,
+        "n_tracts_prior_income_unavailable": n_unavailable,
+        "n_tracts_refused_by_vintage_gate": n_refused_by_gate,
+        "vintage_recovery_method": (
+            "07_acs_nfip_match.rescue_vintage_tracts on the previous ACS vintage: "
+            "exact-partition topology only, all successors required, grouped-data "
+            "median from the summed B19001 counts; no allocation and no averaging "
+            "of successor medians"),
+        # Kept under their established names so the summary row and any consumer
+        # of r01b keep working; both now describe the common-support subset.
+        "n_tracts_robust": n_common,
+        "n_tracts_primary": n_primary_full,
         "n_policies_robust": int(joined["n_policies"].sum()),
         "n_policies_primary": int(full["n_policies"].sum()),
-        "tract_match_rate": len(joined) / len(full) if len(full) else float("nan"),
-        "cbo_analog_primary": est_primary,
+        "tract_match_rate": share_covered,
+        "cbo_analog_primary": est_common_current,
         "cbo_analog_robust": est_prior_real,
         "cbo_analog_robust_undeflated": est_prior_nominal,
+        "reference_estimate_scope": (
+            "current ACS vintage on the same common-support subset"
+            if not coverage_complete else
+            "current ACS vintage on the full primary sample"),
         "deflator_applied": cpi_u[PRIMARY_YEAR] / cpi_u[prior_year],
         "cpi_u_primary_year": cpi_u[PRIMARY_YEAR],
         "cpi_u_prior_year": cpi_u[prior_year],
@@ -768,8 +961,10 @@ def run_rob1b_income_vintage_tract_level(
         "absolute_difference": abs_d,
         "relative_difference_percent": rel_d,
         "within_tolerance": within,
-        "estimand": ("tract-level CBO analog: equally-weighted median across the "
-                     "matched tracts of median premium / median household income"),
+        "estimand": (
+            "tract-level CBO analog: equally-weighted median across the "
+            "common-support tracts of median premium / median household income, "
+            "computed on the same rows under both ACS vintages"),
         "dollar_year_note": (
             f"ACS 5-year estimates are published in their final survey year's "
             f"dollars, so the {prior_year} vintage is in {prior_year} dollars. It is "
@@ -780,7 +975,12 @@ def run_rob1b_income_vintage_tract_level(
             "a change of ACS vintage moves both the dollar year and the survey "
             "window. The dollar year is corrected with CPI-U; the survey window is "
             "a real difference in the population surveyed and is not corrected for, "
-            "because it cannot be"),
+            "because it cannot be"
+            + ("" if coverage_complete else
+               f". The comparison also rests on {n_common:,} of {n_primary_full:,} "
+               f"primary tracts: the remainder have no usable previous-vintage "
+               f"denominator even after exact-partition reconstruction, and missing "
+               f"previous-vintage ACS data are not a denominator-vintage effect")),
     }])
 
 
@@ -791,7 +991,7 @@ def run_rob1b_income_vintage_tract_level(
 def run_rob2_no_contents(
     con: duckdb.DuckDBPyConnection,
     nfip_path: str,
-    proc_dir: str,
+    raw_dir: str,
     df_fiar_by_year: dict[int, pd.DataFrame],
 ) -> pd.DataFrame:
     """
@@ -828,6 +1028,25 @@ def run_rob2_no_contents(
 
     (The check was once labelled "building-only premium", which asserted exactly
     the decomposition the data cannot support.)
+
+    THE GEOGRAPHY IS THE PRIMARY ONE, and T is only a tract SELECTION within it.
+    Two things previously made that untrue. The subsample was joined to the raw
+    ACS table on the NFIP key with no Connecticut harmonisation, so every legacy
+    CT-coded tract failed that join and Connecticut was mechanically absent from
+    T; and a tract whose key is a retired 2010 GEOID has no row in the ACS table
+    at all, so the tracts 07 reconstructed were dropped for the same mechanical
+    reason. Neither absence had anything to do with contents coverage.
+
+    Both are fixed at their source rather than patched afterwards. The CT rename
+    is applied through core_geo, exactly as 07 applies it and in the same
+    position — after the floor, before the join — and the DENOMINATOR is then
+    taken from the primary frame instead of from a second, independent ACS join.
+    That is what makes the geography identical by construction rather than by
+    coincidence: for a directly matched tract the primary frame carries the same
+    ACS value (verified bit-identical), and for a reconstructed tract it carries
+    the approved exact-partition income, so no vintage rule is re-implemented
+    here and none can drift from 07's. A tract still enters T only by clearing
+    the floor in the no-contents subsample AND being in the primary sample.
     """
     rows: list[dict[str, object]] = []
     for year in YEARS:
@@ -838,17 +1057,32 @@ def run_rob2_no_contents(
         df_sub["fips11"] = df_sub["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
         df_sub = df_sub[df_sub["n_policies"] >= MIN_POLICIES_PER_TRACT].copy()
 
-        # The denominator column is read under its ACS name and renamed, so the
-        # FIAR formula below is the one canonical implementation for every basis.
-        acs = pd.read_parquet(os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=year)),
-                              columns=["fips11", BASIS.acs_column])
-        acs = acs.rename(columns={BASIS.acs_column: "median_hh_income"})
-        acs = acs[acs["median_hh_income"].notna()]
-        acs["fips11"] = acs["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
-        df_sub = df_sub.merge(acs, on="fips11", how="inner")
-        df_sub = core.compute_fiar_ratios(df_sub)
+        # CONNECTICUT, in the same position 07 puts it: after the floor is
+        # applied to the raw keys and before anything is joined on them. It is a
+        # rename over the two official tract universes — injective, so no tract
+        # merges into another and the floor's verdict cannot change.
+        df_sub["fips11"], _ct_report = core_geo.harmonize_ct_tracts(
+            df_sub["fips11"],
+            os.path.join(raw_dir, CROSSWALK_FILENAME),
+            os.path.join(raw_dir, CT_RELATIONSHIP_FILENAME))
+        dup = int(df_sub["fips11"].duplicated().sum())
+        if dup:
+            raise ValueError(
+                f"ROB2 {year}: the Connecticut rename produced {dup} duplicate tract "
+                "key(s); the mapping is meant to be injective and a duplicate would "
+                "silently multiply rows through the merge below.")
 
         full = df_fiar_by_year[year]
+
+        # THE DENOMINATOR comes from the primary frame, not from a second ACS
+        # join. It is the same tract income under either route — bit-identical
+        # for a directly matched tract — but this route also carries the
+        # exact-partition income of a tract whose key is a retired 2010 GEOID,
+        # which an ACS join on the modern geography cannot see at all. The inner
+        # join is therefore the T intersection itself, made explicit below.
+        df_sub = df_sub.merge(full[["fips11", "median_hh_income"]],
+                              on="fips11", how="inner")
+        df_sub = core.compute_fiar_ratios(df_sub)
 
         # T — THE FIXED REFERENCE TRACT SET: the tracts clearing the floor in the
         # no-contents subsample. Both ROB2a and ROB2b are computed on T, so the
@@ -1004,12 +1238,29 @@ def _rebuild_sample(
     Rebuild the analysis sample from the raw policy rows using 07's OWN Step C
     and Step D functions, with exactly the requested rules.
 
-    This is what makes ROB3 a genuine one-factor check: the ONLY thing that
-    differs from the primary sample is the value of *min_policies*. The cross-
-    year rescue, the ACS join, the vintage crosswalk rescue, the ACS vintage and
-    the FIAR formulas are all the primary pipeline's own code, not a
-    re-implementation. Setting the two rescue flags to False produces the
-    separate strict-no-rescue sensitivity (ROB3b), never labelled as ROB3.
+    This is what makes ROB3 a genuine one-factor check: with cross_year_rescue
+    and vintage_rescue both True the ONLY thing that differs from the primary
+    sample is the value of *min_policies*. Every rule reaching the frame is the
+    primary pipeline's own code rather than a re-implementation — the in-force
+    definition, Step C, the Connecticut harmonisation, the ACS vintage and join,
+    the exact-partition vintage reconstruction with its all-successors-present
+    requirement, the refusal to reconstruct merge/many_to_many geography, the
+    grouped-data median, the income basis and the FIAR formulas.
+
+    BOTH GEOGRAPHY FILES ARE ALWAYS PASSED. The Connecticut rename is part of the
+    canonical geography, not a rescue: without ct_relationship_path every legacy
+    CT-coded tract fails the ACS join and silently leaves the rebuilt sample, and
+    core_geo needs the relationship file to build that rename at all. Passing
+    income_basis is what keeps the vintage gate honest for a non-primary basis,
+    which may not be reconstructed at all (07.VINTAGE_RESCUE_BASES).
+
+    *vintage_rescue* = False therefore does NOT withhold the crosswalk. It runs
+    the identical Step D and then drops the rows 07 marked
+    income_vintage_rescued. That is exactly the sample the reconstruction would
+    have produced had it not run, because match_acs APPENDS reconstructed rows to
+    the directly matched frame and never alters a directly matched row — and it
+    leaves the Connecticut harmonisation, the classification and the ACS join
+    untouched, which withholding the file would not.
     """
     with contextlib.redirect_stdout(io.StringIO()):
         raw_by_year = {}
@@ -1019,6 +1270,9 @@ def _rebuild_sample(
             raw_by_year[year] = df_raw
 
         passing = _MATCH.compute_per_year_passing_tracts(raw_by_year, min_policies)
+
+        crosswalk_path = os.path.join(raw_dir, CROSSWALK_FILENAME)
+        ct_relationship_path = os.path.join(raw_dir, CT_RELATIONSHIP_FILENAME)
 
         out: dict[int, pd.DataFrame] = {}
         for year in YEARS:
@@ -1031,16 +1285,20 @@ def _rebuild_sample(
                 keep = own
             df_tract = df_tract.loc[keep].copy()
 
-            crosswalk = (os.path.join(raw_dir, CROSSWALK_FILENAME) if vintage_rescue else "")
             attrition: list = []
             df_matched, _ = _MATCH.match_acs(
                 df_tract,
                 os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=year)),
                 os.path.join(raw_dir, acs_raw_income_filename(year)),
-                year, attrition, crosswalk,
+                year, attrition, crosswalk_path,
+                ct_relationship_path=ct_relationship_path,
+                income_basis=BASIS.basis,
                 income_col=BASIS.acs_column,
+                moe_col=BASIS.moe_column,
                 rescue_from_brackets=BASIS.rescue_from_brackets,
             )
+            if not vintage_rescue:
+                df_matched = df_matched[~df_matched["income_vintage_rescued"]].copy()
             out[year] = core.compute_fiar_ratios(df_matched)
     return out
 
@@ -1071,17 +1329,23 @@ def run_rob3_policy_floor(
 ) -> pd.DataFrame:
     """
     ROB3  — CHANGES: the minimum-policy floor only (10 -> 25).
-            HOLDS CONSTANT: matching, ACS vintage, cross-year rescue, vintage
-            crosswalk rescue, FIAR definitions, aggregation.
+            HOLDS CONSTANT: the FINAL Stage-07 geography and everything else —
+            the in-force definition, cross-year retention, Connecticut
+            harmonisation, the ACS vintage and join, the exact-partition vintage
+            reconstruction, the income basis, the FIAR definitions and the
+            aggregation. At the primary floor the rebuild reproduces the primary
+            sample exactly, which is what licenses the one-factor reading.
 
     Returns (the ROB3/ROB3b rows, the rebuilt samples per variant). The samples
     are handed back rather than discarded so the band-comparison coverage can be
     computed on exactly these frames.
 
-    ROB3b — CHANGES: the rescue rules only (cross-year rescue OFF, vintage
-            crosswalk rescue OFF) at the PRIMARY floor of 10.
+    ROB3b — CHANGES: the two rescue rules (cross-year retention OFF, vintage
+            income reconstruction OFF) at the PRIMARY floor of 10. The
+            Connecticut harmonisation and the current ACS join stay ON: they are
+            canonical geography, not rescues.
             Reported as a SEPARATE row and never labelled a minimum-threshold
-            check, because it changes a different assumption.
+            check, because it changes different assumptions.
 
     Reporting the two separately is the point: the previous single "min-25"
     check silently dropped both rescues as well, so its whole difference from
@@ -1090,12 +1354,14 @@ def run_rob3_policy_floor(
     variants = [
         ("ROB3", "minimum-policy floor 10 -> 25",
          dict(min_policies=ROB3_MIN_POLICIES, cross_year_rescue=True, vintage_rescue=True),
-         "matching, ACS vintage, cross-year rescue, vintage crosswalk rescue, "
+         "Stage-07 geography (Connecticut harmonisation, exact-partition vintage "
+         "reconstruction), matching, ACS vintage, cross-year retention, "
          "FIAR definitions, aggregation"),
-        ("ROB3b", "rescue rules removed (no cross-year rescue, no vintage rescue)",
+        ("ROB3b", "rescue rules removed (no cross-year retention, no vintage "
+                   "income reconstruction)",
          dict(min_policies=MIN_POLICIES_PER_TRACT, cross_year_rescue=False, vintage_rescue=False),
-         "minimum-policy floor (unchanged at 10), matching, ACS vintage, "
-         "FIAR definitions, aggregation"),
+         "minimum-policy floor (unchanged at 10), Connecticut harmonisation, "
+         "matching, ACS vintage, FIAR definitions, aggregation"),
     ]
 
     rows: list[dict[str, object]] = []
@@ -1376,167 +1642,230 @@ def run_rob4_vintage_crosswalk(
     df_fiar_by_year: dict[int, pd.DataFrame],
 ) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
     """
-    ROB4 — validate 07_acs_nfip_match.py's "vintage" classification against the
-    Census 2020<->2010 tract relationship file (ground truth) and, for every
-    tract, record a REASON CODE and a RESOLUTION STATUS.
+    ROB4 — audit 07's VINTAGE CLASSIFICATION against the authoritative Census
+    relationship topology and 07's own reconstruction contract.
 
-    07 infers "vintage" from the FIPS code alone (valid county prefix, tract
-    suffix absent from the ACS universe). The crosswalk can contradict that:
+    THIS IS A DATA-INTEGRITY AUDIT, NOT A SECOND RECONSTRUCTION. It computes no
+    income, proposes no alternative estimator and produces no FIAR estimate. It
+    asks one question: did 07 route every retired-2010 candidate into an outcome
+    that the official relationship file and the approved rules actually support?
 
-      GEOID_TRACT_10 only  -> confirmed_retired_2010_code   (resolved)
-      GEOID_TRACT_20 only  -> misclassified_current_2020_tract (RED FLAG)
-      both columns         -> boundary_unchanged_2010_2020  (UNRESOLVED: the
-                              boundary did not change, so "vintage" cannot be
-                              the reason it failed the ACS join)
-      neither column       -> absent_from_crosswalk         (UNRESOLVED)
+    THE THREE OUTCOMES IT AUDITS (07's own constants, never restated here):
 
-    Any unresolved tract produces a manifest warning AND an exclusion
-    sensitivity, so "real cause unidentified" is never the pipeline's last word.
+      vintage_rescued              must have one_to_one or pure_split topology,
+                                   no successor shared with another legacy tract,
+                                   and - where the FIAR frame carries it - the
+                                   exact-partition rescue method. A rescued tract
+                                   must be IN the analysis sample.
+      vintage_requires_allocation  must have merge or many_to_many topology. It
+                                   is a methodological exclusion, so it must NOT
+                                   carry a data-gap reason: saying "the ACS data
+                                   were missing" about a decision misreports why
+                                   the tract is out.
+      vintage_unrescued            must carry one of 07's allowed reasons, and
+                                   must be OUT of the analysis sample.
+
+    THE ACCOUNTING IDENTITY. Per year the three outcomes must partition the
+    candidate set exactly: every candidate accounted for once, none twice, none
+    lost. A silently vanishing vintage tract is the failure this exists to catch.
+
+    A contradiction is an AUDIT FAILURE - a warning and audit_pass=False - never
+    a new sensitivity model.
 
     Returns (per-year summary, per-tract diagnostic, warnings).
     """
     warnings: list[str] = []
     unmatched_path = os.path.join(proc_dir, unmatched_tracts_filename())
     crosswalk_path = os.path.join(raw_dir, CROSSWALK_FILENAME)
+    ct_path = os.path.join(raw_dir, CT_RELATIONSHIP_FILENAME)
 
     if not os.path.exists(unmatched_path):
         warnings.append(f"ROB4 SKIPPED: {unmatched_tracts_filename()} absent (run 07 first).")
         return pd.DataFrame(), pd.DataFrame(), warnings
-    if not os.path.exists(crosswalk_path):
-        warnings.append(
-            f"ROB4 SKIPPED: {CROSSWALK_FILENAME} absent from data/raw (optional manual "
-            f"download from {CROSSWALK_SOURCE_URL}); the vintage classification is "
-            "therefore UNVALIDATED this run.")
-        return pd.DataFrame(), pd.DataFrame(), warnings
+    for path, label in ((crosswalk_path, CROSSWALK_FILENAME),
+                        (ct_path, CT_RELATIONSHIP_FILENAME)):
+        if not os.path.exists(path):
+            warnings.append(
+                f"ROB4 SKIPPED: {label} absent from data/raw. It is a REQUIRED input "
+                f"(the relationship file from {CROSSWALK_SOURCE_URL}, and the Census "
+                "2022 Connecticut relationship file named by core_geo), so the vintage "
+                "classification is UNVALIDATED this run.")
+            return pd.DataFrame(), pd.DataFrame(), warnings
 
     df_unmatched = pd.read_csv(unmatched_path, dtype={"fips11": str})
     df_unmatched["fips11"] = df_unmatched["fips11"].str.zfill(11)
 
-    rel = pd.read_csv(crosswalk_path, sep="|", dtype=str)
-    rel["GEOID_TRACT_10"] = rel["GEOID_TRACT_10"].str.zfill(11)
-    rel["GEOID_TRACT_20"] = rel["GEOID_TRACT_20"].str.zfill(11)
-    rel["AREALAND_PART"]  = rel["AREALAND_PART"].astype(float)
-    in_2010 = set(rel["GEOID_TRACT_10"])
-    in_2020 = set(rel["GEOID_TRACT_20"])
+    # THE AUTHORITATIVE TOPOLOGY, from core_geo rather than re-derived here. The
+    # Connecticut relationship file is passed for the same reason 07 passes it:
+    # the successors of a retired CT tract are legacy-coded in the relationship
+    # file, and only the rename makes them comparable to the ACS universe.
+    topo = core_geo.classify_vintage_topology(
+        crosswalk_path, ct_path).set_index("legacy_fips11")
 
-    successor_count = rel.groupby("GEOID_TRACT_10")["GEOID_TRACT_20"].nunique().to_dict()
+    # 07's vocabulary, imported rather than re-invented: a reason code this file
+    # made up for itself would be an audit of nothing.
+    allowed_reasons = {
+        _MATCH.UNRESCUED_MISSING_SUCCESSOR_ACS,
+        _MATCH.UNRESCUED_DEGENERATE_BRACKETS,
+        _MATCH.UNRESCUED_NO_RELATIONSHIP,
+        _MATCH.UNRESCUED_BASIS_WITHHELD,
+    }
+    exact_topologies = set(core_geo.EXACT_PARTITION_TOPOLOGIES)
+    allocation_topologies = {core_geo.TOPOLOGY_MERGE, core_geo.TOPOLOGY_MANY_TO_MANY}
+
+    def _txt(value: object) -> str:
+        """A cell as text, with every flavour of missing collapsing to ''."""
+        if value is None:
+            return ""
+        try:
+            if pd.isna(value):
+                return ""
+        except (TypeError, ValueError):
+            pass
+        return str(value)
 
     tract_rows: list[dict[str, object]] = []
     summary_rows: list[dict[str, object]] = []
 
-    for year in sorted(df_unmatched["year"].unique()):
-        year = int(year)
-        # BOTH vintage categories. 07 relabels a tract "vintage_rescued" once the
-        # crosswalk recovers its income, and every vintage tract is now rescued,
-        # so matching only "vintage" silently selected nothing: ROB4 produced an
-        # empty frame, write_table skipped it, and an r04 file from an older run
-        # stayed on disk making a claim about a check that had not run.
-        vintage = df_unmatched[
-            (df_unmatched["year"] == year)
-            & (df_unmatched["category"].isin(VINTAGE_CATEGORIES))]
+    for year in sorted(int(y) for y in df_unmatched["year"].unique()):
+        vintage = df_unmatched[(df_unmatched["year"] == year)
+                               & (df_unmatched["category"].isin(VINTAGE_CATEGORIES))]
         if vintage.empty:
             continue
-        retained_fips = set(df_fiar_by_year[year]["fips11"]) if year in df_fiar_by_year else set()
 
-        n_resolved = 0
+        retained = df_fiar_by_year.get(year)
+        retained_fips = set(retained["fips11"]) if retained is not None else set()
+        # The rescue METHOD 07 stamps per row, where the FIAR frame carries it.
+        # It is what proves the grouped-data reconstruction actually ran, rather
+        # than the row having acquired its income some other way.
+        method_of: dict[str, str] = {}
+        if retained is not None and "income_rescue_method" in retained.columns:
+            method_of = dict(zip(retained["fips11"], retained["income_rescue_method"]))
+
+        n_by_outcome: dict[str, int] = {}
+        year_violations: list[str] = []
+
         for _, r in vintage.iterrows():
             code = str(r["fips11"])
-            present10, present20 = code in in_2010, code in in_2020
-            if present10 and not present20:
-                reason, resolved = "confirmed_retired_2010_code", True
-            elif present20 and not present10:
-                reason, resolved = "misclassified_current_2020_tract", False
-            elif present10 and present20:
-                reason, resolved = "boundary_unchanged_2010_2020", False
-            else:
-                reason, resolved = "absent_from_crosswalk", False
-            n_resolved += int(resolved)
+            category = str(r["category"])
+            n_by_outcome[category] = n_by_outcome.get(category, 0) + 1
 
+            recorded_topology = _txt(r.get("vintage_topology"))
+            true_topology = (str(topo.loc[code, "vintage_topology"])
+                             if code in topo.index else core_geo.TOPOLOGY_UNMAPPED)
+            max_preds = (float(topo.loc[code, "max_predecessors_per_successor"])
+                         if code in topo.index else 0.0)
+            n_succ = float(topo.loc[code, "n_successors"]) if code in topo.index else 0.0
+            reason = _txt(r.get("vintage_unrescued_reason"))
+            method = _txt(method_of.get(code, ""))
+            in_sample = code in retained_fips
+
+            v: list[str] = []
+            if recorded_topology and recorded_topology != true_topology:
+                v.append("topology_disagrees_with_relationship_file")
+
+            if category == _MATCH.VINTAGE_RESCUED:
+                if true_topology not in exact_topologies:
+                    v.append("rescued_topology_not_exact_partition")
+                if max_preds > 1:
+                    v.append("rescued_shared_successor")
+                if method and method != _MATCH.INCOME_RESCUE_METHOD_EXACT:
+                    v.append("rescued_without_exact_method")
+                if not in_sample:
+                    v.append("rescued_absent_from_analysis_sample")
+            elif category == _MATCH.VINTAGE_REQUIRES_ALLOCATION:
+                if true_topology not in allocation_topologies:
+                    v.append("allocation_topology_does_not_require_allocation")
+                if reason:
+                    v.append("allocation_carries_data_gap_reason")
+                if in_sample:
+                    v.append("excluded_tract_present_in_analysis_sample")
+            elif category == _MATCH.VINTAGE_UNRESCUED:
+                if reason not in allowed_reasons:
+                    v.append("unrescued_without_allowed_reason")
+                if in_sample:
+                    v.append("excluded_tract_present_in_analysis_sample")
+            else:
+                # The transient label 07 assigns before an outcome is decided.
+                # Reaching the CSV means no vintage routing ran for this basis.
+                v.append("unresolved_vintage_label")
+
+            year_violations.extend(v)
             tract_rows.append({
                 "robustness_id": "ROB4",
                 "fips11": code,
                 "year": year,
                 "propertyState": r.get("propertyState", ""),
                 "n_policies": int(r["n_policies"]),
-                "current_classification": "vintage",
-                "present_in_2010_geography": present10,
-                "present_in_2020_geography": present20,
-                "relationship_file_status": (
-                    "GEOID_TRACT_10 only" if present10 and not present20 else
-                    "GEOID_TRACT_20 only" if present20 and not present10 else
-                    "both columns" if present10 else "absent"),
-                "successor_count": int(successor_count.get(code, 0)),
-                "unmatched_category": str(r["category"]),
-                "acs_match_status": (
-                    "rescued by the vintage crosswalk and PRESENT in the analysis sample"
-                    if str(r["category"]) == "vintage_rescued" else
-                    "unmatched (dropped from the analysis sample)"),
-                "in_retained_sample": code in retained_fips,
-                "reason_code": reason,
-                "resolved": resolved,
-                "resolution_note": (
-                    "genuinely retired 2010 code; the 'vintage' label is correct"
-                    if reason == "confirmed_retired_2010_code" else
-                    "CONTRADICTS the label: this is a current 2020 tract"
-                    if reason == "misclassified_current_2020_tract" else
-                    "boundary did not change between 2010 and 2020, so a vintage "
-                    "mismatch cannot explain the failed ACS join; cause unidentified"
-                    if reason == "boundary_unchanged_2010_2020" else
-                    "not present in the relationship file in either vintage"),
+                "category": category,
+                "vintage_topology_recorded": recorded_topology,
+                "vintage_topology_relationship_file": true_topology,
+                "n_successors": int(n_succ),
+                "max_predecessors_per_successor": int(max_preds),
+                "vintage_unrescued_reason": reason,
+                "income_rescue_method": method,
+                "in_retained_sample": in_sample,
+                "audit_ok": not v,
+                "violations": ";".join(v),
             })
 
-        n_vintage = len(vintage)
-        pol_unresolved = int(
-            sum(t["n_policies"] for t in tract_rows                      # type: ignore[misc]
-                if t["year"] == year and not t["resolved"]))
+        rows_year = [t for t in tract_rows if t["year"] == year]
+        n_candidates = len(vintage)
+        n_rescued = n_by_outcome.get(_MATCH.VINTAGE_RESCUED, 0)
+        n_alloc = n_by_outcome.get(_MATCH.VINTAGE_REQUIRES_ALLOCATION, 0)
+        n_unresc = n_by_outcome.get(_MATCH.VINTAGE_UNRESCUED, 0)
+        n_bare = n_by_outcome.get("vintage", 0)
+        n_bad = sum(1 for t in rows_year if not t["audit_ok"])
+        # EXHAUSTIVE and MUTUALLY EXCLUSIVE: the outcomes must sum to the
+        # candidate set, and no GEOID may appear twice within one year.
+        balanced = (n_rescued + n_alloc + n_unresc + n_bare == n_candidates
+                    and len({t["fips11"] for t in rows_year}) == n_candidates)
+
         summary_rows.append({
             "robustness_id": "ROB4",
             "year": year,
-            "n_vintage_classified": n_vintage,
-            "n_resolved": n_resolved,
-            "n_unresolved": n_vintage - n_resolved,
-            "resolution_rate": n_resolved / n_vintage if n_vintage else float("nan"),
-            "n_policies_unresolved": pol_unresolved,
-            "n_red_flag_current_2020": int(sum(
-                1 for t in tract_rows
-                if t["year"] == year and t["reason_code"] == "misclassified_current_2020_tract")),
-            "assumption_checked": ("07_acs_nfip_match.py's FIPS-code-only 'vintage' "
-                                   "classification, against the Census 2020<->2010 "
-                                   "tract relationship file"),
+            "n_vintage_candidates": n_candidates,
+            "n_rescued": n_rescued,
+            "n_requires_allocation": n_alloc,
+            "n_unrescued": n_unresc,
+            "n_unresolved_vintage_label": n_bare,
+            "accounting_balanced": balanced,
+            "n_tracts_with_violations": n_bad,
+            "n_policies_in_violation": int(sum(t["n_policies"] for t in rows_year
+                                               if not t["audit_ok"])),
+            "share_consistent": ((n_candidates - n_bad) / n_candidates
+                                 if n_candidates else float("nan")),
+            "audit_pass": bool(balanced and n_bad == 0),
+            "violation_kinds": ";".join(sorted(set(year_violations))),
+            "n_rescued_in_analysis_sample": int(sum(
+                1 for t in rows_year
+                if t["category"] == _MATCH.VINTAGE_RESCUED and t["in_retained_sample"])),
+            "assumption_checked": (
+                "07_acs_nfip_match.py's vintage classification, against the Census "
+                "2020<->2010 relationship topology (core_geo) and 07's "
+                "exact-partition reconstruction contract"),
+            "effect_on_sq1_results": (
+                "none: every vintage candidate is classified consistently with the "
+                "relationship file and the approved reconstruction rules"
+                if balanced and n_bad == 0 else
+                f"AUDIT FAILED: {n_bad} tract(s) contradict the classification rules"
+                + ("" if balanced else "; the per-outcome counts do not sum to the "
+                                       "candidate set")),
         })
 
-        if n_vintage - n_resolved:
+        if not balanced:
             warnings.append(
-                f"ROB4 {year}: {n_vintage - n_resolved} of {n_vintage} tract(s) classified "
-                f"'vintage' could NOT be confirmed against the Census relationship file "
-                f"({pol_unresolved} policies). See {OUT_R04_TRACT} for the per-tract reason "
-                "codes. These tracts are already OUTSIDE the analysis sample (they failed "
-                "the ACS join), so the exclusion sensitivity below is exact.")
-
-    df_tract = pd.DataFrame(tract_rows)
-    df_summary = pd.DataFrame(summary_rows)
-
-    # Exclusion sensitivity. Whether an unresolved tract affects the SQ1 results
-    # depends on whether it is IN the analysis sample, which is measured per tract
-    # rather than assumed. A rescued vintage tract IS in the sample — the earlier
-    # blanket claim that every audited tract "failed the ACS join and is absent
-    # from the analysis sample" stopped being true once the crosswalk rescue was
-    # added, and is now derived from the data instead of asserted.
-    if not df_tract.empty:
-        unresolved = df_tract[~df_tract["resolved"]]
-        leaked = unresolved[unresolved["in_retained_sample"]]
-        if len(leaked):
+                f"ROB4 {year}: the vintage outcomes do not partition the candidate set "
+                f"({n_rescued} + {n_alloc} + {n_unresc} + {n_bare} against "
+                f"{n_candidates} candidates). A vintage tract is unaccounted for.")
+        if n_bad:
             warnings.append(
-                f"ROB4: {len(leaked)} unresolved vintage tract(s) ARE in the retained "
-                "sample — an exclusion sensitivity is required and the primary results "
-                "are affected.")
-        df_summary["unresolved_tracts_in_analysis_sample"] = int(len(leaked))
-        df_summary["effect_on_sq1_results"] = (
-            "none: no unresolved tract is present in the analysis sample"
-            if not len(leaked) else
-            f"NON-ZERO: {len(leaked)} unresolved tract(s) are present in the analysis "
-            "sample, so an exclusion sensitivity is required")
-    return df_summary, df_tract, warnings
+                f"ROB4 {year}: {n_bad} of {n_candidates} vintage tract(s) contradict the "
+                f"classification rules ({';'.join(sorted(set(year_violations)))}). See "
+                f"{OUT_R04_TRACT} for the per-tract verdicts. This is an AUDIT FAILURE, "
+                "not a sensitivity: the classification is corrected upstream in 07.")
+
+    return pd.DataFrame(summary_rows), pd.DataFrame(tract_rows), warnings
 
 
 # =============================================================
@@ -1848,9 +2177,18 @@ def build_summary(
         sub = r01b[r01b["year"] == PRIMARY_YEAR]
         if not sub.empty:
             r = sub.iloc[0]
+            # The reference is the CURRENT vintage on the SAME rows, so when the
+            # previous vintage does not cover every primary tract the comparison
+            # is internal to the check and must not be read against the published
+            # primary estimate: that difference would be sample composition, not
+            # denominator vintage.
+            complete = bool(r.get("coverage_complete", False))
             _row("ROB1b", "Previous ACS 5-year vintage as the income denominator",
                  str(r["assumption_changed"]),
-                 "sample, premium definition, policy floor, FIAR formulas, aggregation",
+                 ("tract set, premium definition, policy floor, FIAR formulas, "
+                  "aggregation" if complete else
+                  "premium definition, policy floor, FIAR formulas, aggregation, and "
+                  "the tract set itself (both estimates share one common-support subset)"),
                  PRIMARY_YEAR, "CBO analog (equally-weighted tract median)",
                  float(r["cbo_analog_primary"]), float(r["cbo_analog_robust"]),
                  int(r["n_tracts_primary"]), int(r["n_tracts_robust"]),
@@ -1859,6 +2197,7 @@ def build_summary(
                  "CBO benchmark conclusion stable" if r["within_tolerance"]
                  else "result sensitive to this assumption",
                  str(r["limitation"]),
+                 comparison_target=(COMPARE_PRIMARY if complete else COMPARE_INTERNAL),
                  benchmark_comparable=True)
 
     # ROB2
@@ -1921,34 +2260,36 @@ def build_summary(
              "one factor changed; the other rescue/floor variant is reported separately",
              benchmark_comparable=True)
 
-    # ROB4 — an AUDIT, not an estimate. Its resolution rate used to be written
-    # into robustness_estimate, the same column that holds FIAR ratios elsewhere,
-    # and the row was reported as "stable" on a criterion no other row used. It
-    # now declares row_kind="audit", leaves both estimate columns pd.NA, and puts
-    # its number in audit_value beside the criterion that actually judges it.
+    # ROB4 — an AUDIT, not an estimate. Both estimate columns stay pd.NA and the
+    # number goes to audit_value beside the criterion that actually judges it, so
+    # a classification measure can never be read as a FIAR ratio.
     if not r04.empty:
         r = r04[r04["year"] == PRIMARY_YEAR].iloc[0] if (r04["year"] == PRIMARY_YEAR).any() \
             else r04.iloc[-1]
-        _row("ROB4", "Vintage-crosswalk classification audit",
+        _row("ROB4", "Vintage classification audit",
              str(r["assumption_checked"]),
-             "the entire analysis sample (the audited tracts are unmatched tracts)",
-             int(r["year"]), "share of 'vintage' labels confirmed by the Census crosswalk",
+             "the entire analysis sample (this row measures a classification, not a sample)",
+             int(r["year"]),
+             "share of vintage candidates classified consistently with the "
+             "relationship topology and the reconstruction contract",
              pd.NA, pd.NA,
-             cbo["n_tracts"], int(r["n_vintage_classified"]),
-             cbo["n_policies"], int(r["n_policies_unresolved"]),
+             cbo["n_tracts"], int(r["n_vintage_candidates"]),
+             cbo["n_policies"], int(r["n_policies_in_violation"]),
              pd.NA,
              str(r.get("effect_on_sq1_results", "")),
-             "classification audit, not an estimate; unresolved tracts are already "
-             "outside the analysis sample, so the exclusion sensitivity is exact",
+             "classification audit, not an estimate; a violation is an upstream "
+             "defect in 07 to be corrected, never a new sensitivity model",
              row_kind="audit",
              comparison_target=COMPARE_INTERNAL,
-             audit_metric="share of 'vintage' labels confirmed by the Census crosswalk",
-             audit_value=float(r["resolution_rate"]),
+             audit_metric=("share of vintage candidates consistent with the Census "
+                           "relationship topology and 07's reconstruction contract"),
+             audit_value=float(r["share_consistent"]),
              audit_criterion=(
-                 "PASSES when no unresolved tract is in the analysis sample; measured "
-                 f"{int(r.get('unresolved_tracts_in_analysis_sample', 0))} in sample. "
-                 "This is NOT the stability tolerance, and the word 'stable' does not "
-                 "apply to this row."))
+                 "PASSES when the three vintage outcomes partition the candidate set "
+                 "exactly and no tract contradicts the rules; measured "
+                 f"{int(r['n_tracts_with_violations'])} contradiction(s), accounting "
+                 f"balanced={bool(r['accounting_balanced'])}. This is NOT the stability "
+                 "tolerance, and the word 'stable' does not apply to this row."))
 
     # ROB5 — one row per ratio, never a combined p-value. The contrast is the
     # composition one: the primary estimate is the full-cross-section level read
@@ -2353,6 +2694,8 @@ def main(report_mode: str = "summary") -> None:
     git = core_io.require_clean_working_tree(base_dir, ALLOW_DIRTY, "09b_SQ1_robustness.py")
 
     primary = load_and_validate_primary(base_dir)
+    # The geography this battery must reproduce, checked before any check runs.
+    require_geography_inputs(base_dir)
 
     df_fiar_by_year: dict[int, pd.DataFrame] = {}
     for year in YEARS:
@@ -2382,10 +2725,10 @@ def main(report_mode: str = "summary") -> None:
     con.execute("SET threads=2")
     try:
         r01 = run_rob1_income_vintage(df_fiar_by_year, df_reference)
-        r01b = run_rob1b_income_vintage_tract_level(proc_dir, df_fiar_by_year, warnings,
-                                                    cpi_u)
+        r01b = run_rob1b_income_vintage_tract_level(proc_dir, raw_dir, df_fiar_by_year,
+                                                    warnings, cpi_u)
         r08 = run_rob7_income_precision(df_fiar_by_year, warnings)
-        r02 = run_rob2_no_contents(con, nfip_path, proc_dir, df_fiar_by_year)
+        r02 = run_rob2_no_contents(con, nfip_path, raw_dir, df_fiar_by_year)
         r03, rebuilt_by_variant = run_rob3_policy_floor(
             con, nfip_path, proc_dir, raw_dir, df_fiar_by_year)
         r07 = build_band_robustness(rebuilt_by_variant, df_fiar_by_year)
@@ -2410,10 +2753,19 @@ def main(report_mode: str = "summary") -> None:
     write_table(r06, rob_dir, OUT_R06, written, base_dir)
     assert_robustness_only(written)
 
+    # EVERY file the battery reads, so the manifest hashes what the run actually
+    # depended on. The geography files and the per-year ACS inputs entered this
+    # list when ROB3/ROB3b/ROB1b/ROB4 started reproducing 07's geography: a
+    # robustness claim built on an unrecorded relationship file cannot be
+    # attributed to the sample it describes.
     input_paths = [nfip_path, os.path.join(base_dir, ACS_REFERENCE_PATH),
                    os.path.join(base_dir, core_io.CPI_U_REFERENCE_PATH),
-                   os.path.join(proc_dir, unmatched_tracts_filename())] + [
-        os.path.join(proc_dir, fiar_tract_filename(y)) for y in YEARS]
+                   os.path.join(proc_dir, unmatched_tracts_filename()),
+                   os.path.join(raw_dir, CROSSWALK_FILENAME),
+                   os.path.join(raw_dir, CT_RELATIONSHIP_FILENAME)] + [
+        os.path.join(proc_dir, fiar_tract_filename(y)) for y in YEARS] + [
+        os.path.join(proc_dir, ACS_ANALYSIS_FILENAME_TMPL.format(year=y)) for y in YEARS] + [
+        os.path.join(raw_dir, acs_raw_income_filename(y)) for y in YEARS]
     inputs = {core_io.project_relative(p, base_dir): core_io.sha256_file(p)
               for p in input_paths if os.path.exists(p)}
     manifest_path = write_manifest(base_dir, primary, inputs, written, warnings,
