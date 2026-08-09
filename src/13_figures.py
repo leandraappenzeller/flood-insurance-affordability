@@ -165,6 +165,14 @@ Figures:
   sq3_risk_vs_burden_normalisation — two-panel SQ3 scatter of each state's median
   national FIAR rank against its FEMA NRI flood EAL, per-tract (left) vs total
   (right), showing the correlation's dependence on EAL normalisation.
+  sq3_coastal_inland_fiar_comparison — the SQ3 presentation dot plot: headline-year
+  policy-weighted median FIAR for the coastal and inland state groups (PART 2B of
+  11_SQ3_coastal_inland.py) with the national policy-weighted median between them
+  as the reference point, and the coastal-minus-inland gap drawn as a connector
+  carrying the analysis's own bootstrap 95% CI. All three markers are the SAME
+  estimand by construction; descriptive, with no confirmatory verdict and no
+  p-value. Refuses to draw on a coastal/inland artefact that predates the FIAR
+  input on disk.
   sq3_nri_flood_eal_county_map — CONUS county choropleth of FEMA NRI flood EAL
   (coastal + inland, county = sum of tract EALs) on a logarithmic (blue) colour
   scale; read directly from the NRI table. (Ported from 16_illustration.py.)
@@ -560,6 +568,10 @@ FIGURE_GROUPS: dict[str, str] = {
     # ---------------- SQ3 — geography: state and coastal/inland contrasts ---
     "sq3_fl_az_il_national_distribution":           "sq3",
     "sq3_risk_vs_burden_normalisation":             "sq3",
+    # The coastal/inland presentation figure (2026-08-09). A NEW stem: it is not
+    # a re-cut of either figure above, and recycling one of their names would
+    # have made every existing reference to them ambiguous.
+    "sq3_coastal_inland_fiar_comparison":           "sq3",
     "sq3_nri_flood_risk_indicator_by_hazard_state_map": "sq3",
     # Rebuilt at TRACT level 2026-08-03; the *_county_map stems are retired, not
     # recycled, so a stale reference fails loudly instead of resolving to a figure
@@ -913,6 +925,27 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
           "FLOOD_EALT_per_tract")),
         ("output/tables/sq3/fl_az_il/fiar_h4_state_rank_eal_corr.csv",
          ("year", "eal_col", "spearman_rho", "p_value")),
+    ),
+    # TWO artefacts, because the figure puts two stages' numbers on one axis and
+    # the reader is entitled to know that. 11_SQ3's PART 2B supplies the coastal
+    # and inland medians and the gap with its bootstrap interval; 09_SQ1's
+    # distribution table supplies the national median — and specifically its
+    # policy_count row, which is why `weighting` is listed as a column read: the
+    # figure SELECTS on it rather than taking a row by position. The third path is
+    # the manifest, listed because the staleness guard reads it to decide whether
+    # the comparison may be drawn at all, which makes it a source of the figure's
+    # existence even though none of its numbers are plotted.
+    "sq3_coastal_inland_fiar_comparison": (
+        ("data/processed/fiar_coastal_inland_comparison.csv",
+         ("year", "role", "n_tracts_coastal", "n_tracts_inland",
+          "pw_p50_coastal", "pw_p50_inland",
+          "pw_p50_gap_coastal_minus_inland",
+          "pw_p50_gap_ci_lo", "pw_p50_gap_ci_hi")),
+        ("output/tables/sq1/primary/02_fiar_distribution_{max_year}.csv",
+         ("year", "weighting", "weighting_interpretation", "statistic",
+          "estimate", "n_tracts", "n_policies")),
+        ("output/tables/sq3/coastal_inland/sq3_coastal_inland_manifest.json",
+         ("inputs[].path", "inputs[].sha256")),
     ),
     "sq3_nri_flood_risk_indicator_by_hazard_state_map": (
         (_S_NRI, ("STATEFIPS", "CFLD_EALT", "IFLD_EALT")),
@@ -1275,6 +1308,124 @@ def _require_sq1_primary(path: str) -> str:
             f"Missing canonical SQ1 primary table {path}. Run "
             "`python src/09_SQ1_national.py` before the figure script.")
     return path
+
+
+# --- the SQ3 coastal/inland currency guard -----------------------------------
+# 11_SQ3_coastal_inland.py PART 2B computes nothing of its own from raw policies:
+# it re-slices the SHARED FIAR tract file that 09_SQ1_national.py writes. Its
+# output is therefore exactly as current as that parquet, and no more. Re-run 09
+# without re-running 11 and fiar_coastal_inland_comparison.csv stays on disk
+# describing a sample that no longer exists — the file parses, the columns are
+# right, the medians are plausible, and nothing at read time says otherwise. That
+# is the failure core_io.assert_inputs_not_stale exists to refuse everywhere else
+# in this pipeline, and a figure is the worst possible place to meet it: a PNG on
+# a slide carries no manifest, and the number a reader quotes off it is quoted for
+# good.
+def _sq3_coastal_inland_stale_reason(csv_path: str, manifest_path: str,
+                                     fiar_path: str) -> str | None:
+    """Why the coastal/inland comparison must not be drawn, or None when current.
+
+    ONE check decides. Which one depends on what the manifest can establish:
+
+      * DIGEST, authoritative and FINAL. The SQ3 manifest records the sha256 of
+        the FIAR tract file PART 2B actually read. Comparing it against the file
+        on disk answers the only question that matters — were these numbers
+        computed from the input that is here NOW? — and answers it exactly. When
+        it MATCHES, the question is settled and nothing may overrule it. The clock
+        in particular may not: a parquet rewritten with byte-identical contents,
+        or merely touched, moves its mtime without changing a single number PART
+        2B read, so a second opinion from mtime could only turn a correct pass
+        into a false stale.
+      * MTIME, fallback ONLY where there is no manifest. The rule the rest of the
+        pipeline runs on: an artefact older than something it derives from has
+        been superseded. It is a proxy — it compares when two files were
+        written, never what is in them — so it stands in exactly where the
+        digest is unavailable, and nowhere else.
+      * NEITHER, when the manifest is present but records no digest for this
+        input. That fails closed. A provenance record that cannot name the FIAR
+        file behind the comparison has not established currency, and reaching for
+        mtime there would dress a gap in the record up as an answer.
+
+    Both clear THEMSELVES the moment `python src/11_SQ3_coastal_inland.py` is
+    re-run, because that run rewrites the CSV and the manifest together. Nothing
+    in this file needs editing when it happens — which is the point. A guard that
+    has to be switched off by hand is a guard that gets switched off and left off.
+
+    Returns a sentence naming the problem and the command that fixes it, or None.
+    """
+    def _rel(p: str) -> str:
+        return core_io.project_relative(p, BASE_DIR)
+
+    rerun = ("Re-run `python src/11_SQ3_coastal_inland.py` WITHOUT --mode, "
+             "since PART 2D (the group burden threshold) is not used by this "
+             "figure and is the expensive half of that stage.")
+    want = os.path.basename(fiar_path)
+
+    if not os.path.exists(csv_path):
+        return f"{_rel(csv_path)} not found. {rerun}"
+
+    if not os.path.exists(fiar_path):
+        # Refusing here is the safe direction. The figure never opens this
+        # parquet; it is the yardstick the comparison is measured against, and
+        # without it "current" is not a claim anything in this checkout can
+        # support.
+        return (f"{_rel(fiar_path)} is absent, so whether the coastal/inland "
+                f"comparison matches the current FIAR input cannot be "
+                f"established. Run `python src/09_SQ1_national.py`, then re-run "
+                f"`python src/11_SQ3_coastal_inland.py`.")
+
+    if os.path.exists(manifest_path):
+        try:
+            with open(manifest_path, encoding="utf-8") as fh:
+                manifest = json.load(fh)
+        except (OSError, ValueError) as exc:
+            return (f"{_rel(manifest_path)} could not be read "
+                    f"({type(exc).__name__}), so the input PART 2B ran on cannot "
+                    f"be identified. {rerun}")
+
+        recorded: str | None = None
+        for entry in manifest.get("inputs", []):
+            if str(entry.get("path", "")).replace("\\", "/").endswith(want):
+                recorded = str(entry.get("sha256", "")).strip() or None
+                break
+
+        if recorded is None:
+            # FAIL CLOSED. mtime is not "the best this checkout can do" here:
+            # it is a DIFFERENT and weaker question, worth asking only because
+            # the better one is unavailable. It IS available — the manifest is
+            # right there — and it came back blank, which is itself the
+            # finding. A provenance record missing the one input that decides
+            # currency has not established currency.
+            return (f"{_rel(manifest_path)} is present but records no sha256 "
+                    f"for {want}, so which FIAR input produced the "
+                    f"coastal/inland comparison cannot be established and its "
+                    f"currency cannot be checked. {rerun}")
+
+        current = core_io.sha256_file(fiar_path)
+        if current != recorded:
+            return (
+                f"the coastal/inland comparison is STALE. "
+                f"{_rel(manifest_path)} records that PART 2B read {want} at "
+                f"sha256 {recorded[:12]}..., but the file on disk now hashes to "
+                f"{current[:12]}...: 09_SQ1_national.py has rewritten the FIAR "
+                f"input since, so pw_p50_coastal and pw_p50_inland describe a "
+                f"sample that no longer exists. {rerun}")
+
+        # Digest matched: the comparison WAS computed from the file on disk.
+        # Returning here rather than falling through is the whole point — the
+        # mtime rule below would re-open a question this has already answered,
+        # and would answer it wrongly for a parquet rewritten byte-identically
+        # or simply touched.
+        return None
+
+    # No manifest at all: mtime is the only signal left.
+    if os.path.getmtime(csv_path) < os.path.getmtime(fiar_path):
+        return (f"the coastal/inland comparison is STALE: {_rel(csv_path)} is "
+                f"older than {_rel(fiar_path)}, which PART 2B derives it from. "
+                f"That is the same rule core_io.assert_inputs_not_stale applies "
+                f"to every other stage in this pipeline. {rerun}")
+
+    return None
 
 # --- shared choropleth helpers (hoisted: used by the SQ3 flood-risk map AND the
 #     SECTION 8 poverty/flood choropleths). The county geojson is loaded inside
@@ -6133,6 +6284,269 @@ def main() -> None:
     fig.savefig(_rb_out, dpi=150, bbox_inches="tight")
     plt.close(fig)
     print(f"Saved: {_rb_out}")
+
+
+    # %%
+    # =============================================================
+    # FIGURE: SQ3 — coastal vs inland FIAR, against the national reference
+    # =============================================================
+    # The presentation figure for PART 2B of 11_SQ3_coastal_inland.py. Three
+    # markers on one axis: the headline-year policy-weighted median FIAR of the
+    # coastal state group, of the nation, and of the inland state group.
+    #
+    # ONE ESTIMAND, THREE ROWS — the whole design constraint. The coastal and
+    # inland numbers are policy-weighted medians of tract FIAR
+    # (11_SQ3_coastal_inland.compute_coastal_inland_comparison, which is
+    # policy_weighted_quantiles(FIAR_median, n_policies, [50]) per group). The
+    # national marker sits on the same axis, so it has to be that same estimand or
+    # the three points are not comparable and the distance between the outer two
+    # means nothing. 09_SQ1_national writes BOTH weightings into
+    # 02_fiar_distribution_{year}.csv, distinguished only by the `weighting`
+    # column: equal_tract, the CBO-analog construction that fiar_benchmark_comparison
+    # draws, and policy_count. They differ by roughly a fifth of a percentage point
+    # — which is the size of the geographic gap this figure is ABOUT. Picking the
+    # wrong row would not look wrong; it would look like a finding. So the row is
+    # selected on `weighting == "policy_count"` BY NAME, the selection is asserted
+    # unique, and the artefact's own interpretation string is checked to still
+    # describe policy weighting.
+    #
+    # DESCRIPTIVE, AND SAYS SO. Every row of the source carries role="descriptive"
+    # (11_SQ3's COASTAL_INLAND_ROLE, decision D-E2): H5 gets no confirmatory
+    # verdict here. The subtitle says that on the image, no p-value is drawn even
+    # though the source carries two, and the block refuses to draw at all if the
+    # artefact ever stops saying "descriptive" — a figure whose framing outlived
+    # its source's is the drift this file's asserts exist to stop.
+    #
+    # NO PER-GROUP INTERVALS. PART 2B bootstraps the GAP, not the two levels: the
+    # source has pw_p50_gap_ci_{lo,hi} and nothing else. Whiskers around the
+    # coastal and inland markers would be two intervals the analysis never
+    # computed, so the only uncertainty drawn is the gap's, on the gap's own
+    # connector, where it belongs.
+    #
+    # WHAT IS BORROWED FROM fiar_benchmark_comparison, AND WHAT IS NOT. Borrowed:
+    # the horizontal one-row-per-thing layout, plain markers, the light x-only
+    # grid, three hidden spines, values annotated straight onto the points, and the
+    # save convention. Not borrowed: its CI bars (there are no per-group intervals
+    # to draw), its second orange "published benchmark" marker and the legend that
+    # explains the pair (nothing here is a benchmark, and with every value printed
+    # beside its own point a legend would only restate the y tick labels). Type is
+    # a step larger throughout — this one is built to be read off a projector.
+    _ci3_year = max(YEARS)
+    _ci3_csv  = os.path.join(_PROC_DIR, "fiar_coastal_inland_comparison.csv")
+    _ci3_manifest = os.path.join(BASE_DIR, "output", "tables", "sq3",
+                                 "coastal_inland", "sq3_coastal_inland_manifest.json")
+    _ci3_fiar_in = os.path.join(_PROC_DIR, f"fiar_tract_B19013_{_ci3_year}.parquet")
+    _ci3_dist_csv = os.path.join(_SQ1_PRIMARY_DIR,
+                                 f"02_fiar_distribution_{_ci3_year}.csv")
+
+    # The guard runs BEFORE anything is read for plotting. Skipping rather than
+    # raising is this file's convention for an upstream artefact it cannot use
+    # (see the fiar_response gradient block): one stale stage must not cost the
+    # other ~90 figures their run. The message carries the diagnosis and the
+    # command, so a skip cannot be mistaken for a success.
+    _ci3_reason = _sq3_coastal_inland_stale_reason(
+        _ci3_csv, _ci3_manifest, _ci3_fiar_in)
+    if _ci3_reason:
+        print(f"SKIPPED sq3_coastal_inland_fiar_comparison: {_ci3_reason}")
+    else:
+        _ci3_all = pd.read_csv(_ci3_csv)
+        _ci3_hit = _ci3_all[_ci3_all["year"] == _ci3_year]
+        if len(_ci3_hit) != 1:
+            raise RuntimeError(
+                f"{os.path.basename(_ci3_csv)} holds {len(_ci3_hit)} rows for "
+                f"{_ci3_year}; this figure plots exactly one year and needs "
+                f"exactly one row to plot it from.")
+        _ci3_r = _ci3_hit.iloc[0]
+
+        _ci3_role = str(_ci3_r["role"]).strip().lower()
+        if _ci3_role != "descriptive":
+            raise RuntimeError(
+                f"sq3_coastal_inland_fiar_comparison is framed as a DESCRIPTIVE "
+                f"comparison, on the image itself, but "
+                f"{os.path.basename(_ci3_csv)} now stamps {_ci3_year} with "
+                f"role={_ci3_r['role']!r}. Read what changed in 11_SQ3 before "
+                f"re-labelling the figure — the label follows the artefact, never "
+                f"the other way round.")
+
+        # --- national: the SAME estimand, selected by name, asserted unique ----
+        _ci3_dist = pd.read_csv(_require_sq1_primary(_ci3_dist_csv))
+        _ci3_nat_hit = _ci3_dist[(_ci3_dist["year"] == _ci3_year)
+                                 & (_ci3_dist["weighting"] == "policy_count")
+                                 & (_ci3_dist["statistic"] == "P50")]
+        if len(_ci3_nat_hit) != 1:
+            raise RuntimeError(
+                f"{os.path.basename(_ci3_dist_csv)} gives {len(_ci3_nat_hit)} rows "
+                f"for year={_ci3_year}, weighting='policy_count', statistic='P50', "
+                f"and this figure needs exactly one. Without an unambiguous "
+                f"policy-weighted national median there is no national marker that "
+                f"is the same estimand as the two group markers, and the figure "
+                f"must not guess one. Weightings present: "
+                f"{sorted(_ci3_dist['weighting'].astype(str).unique())}.")
+        _ci3_nat_r = _ci3_nat_hit.iloc[0]
+
+        # The `weighting` value is a label; this checks the artefact's own prose
+        # still describes what that label is supposed to mean, so a renamed or
+        # repurposed category cannot slip through the selection above.
+        _ci3_interp = str(_ci3_nat_r["weighting_interpretation"]).lower()
+        if "policy" not in _ci3_interp:
+            raise RuntimeError(
+                f"the row selected as the national policy-weighted median "
+                f"describes itself as {_ci3_nat_r['weighting_interpretation']!r}, "
+                f"which does not read as policy weighting. The coastal and inland "
+                f"medians ARE policy-weighted, so drawing this beside them would "
+                f"put two different estimands on one axis.")
+
+        _ci3_c   = float(_ci3_r["pw_p50_coastal"])
+        _ci3_i   = float(_ci3_r["pw_p50_inland"])
+        _ci3_n   = float(_ci3_nat_r["estimate"])
+        _ci3_g   = float(_ci3_r["pw_p50_gap_coastal_minus_inland"])
+        _ci3_glo = float(_ci3_r["pw_p50_gap_ci_lo"])
+        _ci3_ghi = float(_ci3_r["pw_p50_gap_ci_hi"])
+
+        # Percentage units for display only; every value above is the ratio the
+        # artefacts store.
+        _ci3_cp, _ci3_ip, _ci3_np = 100.0 * _ci3_c, 100.0 * _ci3_i, 100.0 * _ci3_n
+        _ci3_gp = 100.0 * _ci3_g
+        _ci3_glop, _ci3_ghip = 100.0 * _ci3_glo, 100.0 * _ci3_ghi
+
+        # ANNOTATION ASSERT. The gap label is the one number on this image that is
+        # not simply a marker's own position, so it is the one that could silently
+        # contradict the picture. It is annotated from the source's OWN gap column
+        # while the two markers are placed from pw_p50_coastal and pw_p50_inland —
+        # so a source whose gap column disagreed with its own two medians would
+        # draw an arrow labelled with a distance it does not span. Checked at
+        # 0.005 pp, half the last digit the label prints.
+        _assert_drawn("sq3_coastal_inland_fiar_comparison",
+                      "coastal - inland gap (pp)",
+                      _ci3_cp - _ci3_ip, _ci3_gp, tol=0.005)
+
+        fig_ci3, ax_ci3 = plt.subplots(figsize=(9.8, 4.9))
+
+        # Coastal on top, inland at the bottom, national between them: reading
+        # order matches the sentence the figure makes. Colour separates the two
+        # GROUPS; the national row is deliberately grey and diamond-shaped — a
+        # neutral reference, not a target. Nothing on this axis is a threshold, so
+        # nothing is drawn as one.
+        _CI3_COASTAL, _CI3_INLAND, _CI3_NAT = "#1d4e89", "#c1440e", "#6b7280"
+        _ci3_rows = (
+            (2.0, "Coastal states",         _ci3_cp, "o", _CI3_COASTAL, 17.0),
+            (1.0, f"National {_ci3_year}",  _ci3_np, "D", _CI3_NAT,     14.0),
+            (0.0, "Inland states",          _ci3_ip, "o", _CI3_INLAND,  17.0),
+        )
+
+        # NO VERTICAL GUIDE AT THE NATIONAL VALUE. One was drawn here and removed:
+        # a full-height rule through a burden axis reads as a threshold whatever
+        # its colour, which is the one thing this reference point must not look
+        # like. It also lands on top of the coastal dropline whenever the national
+        # and coastal medians are close, which is exactly the case in 2024 and
+        # exactly where the figure can least afford a muddy patch. The grey
+        # diamond carries the "reference, not target" job on its own.
+
+        for _y3, _lbl3, _val3, _mk3, _col3, _ms3 in _ci3_rows:
+            ax_ci3.plot([_val3], [_y3], marker=_mk3, ms=_ms3, color=_col3,
+                        markeredgecolor="white", markeredgewidth=1.2, zorder=4)
+            ax_ci3.annotate(f"{_val3:.2f}%", (_val3, _y3),
+                            textcoords="offset points", xytext=(0, 19),
+                            ha="center", fontsize=13.5, fontweight="bold",
+                            color=_col3)
+
+        # --- the coastal-minus-inland gap, drawn where it can be measured ------
+        # A connector spanning the two group markers' x positions, dropped onto its
+        # own row below the plot so it crosses nothing. The droplines are what make
+        # it a MEASUREMENT of the two points rather than a caption floating near
+        # them.
+        _ci3_gy = -0.95
+        for _v3, _y03 in ((_ci3_cp, 2.0), (_ci3_ip, 0.0)):
+            ax_ci3.plot([_v3, _v3], [_ci3_gy, _y03], color="#b6bcc4", lw=0.9,
+                        ls=(0, (2, 2.6)), zorder=1)
+        ax_ci3.annotate("", xy=(_ci3_cp, _ci3_gy), xytext=(_ci3_ip, _ci3_gy),
+                        arrowprops=dict(arrowstyle="<->", color="#43505c",
+                                        lw=1.5, shrinkA=0, shrinkB=0))
+        _ci3_gmid = 0.5 * (_ci3_cp + _ci3_ip)
+        # A real minus sign for the NUMBERS too, not the hyphen "%+.2f" emits.
+        # "Coastal - inland: -0.20 pp" otherwise puts two different dashes a word
+        # apart, and the eye reads the second one as a stray hyphen.
+        _ci3_gap_txt = f"{_ci3_gp:+.2f}".replace("-", "\u2212")
+        _ci3_lo_txt  = f"{_ci3_glop:.2f}".replace("-", "\u2212")
+        _ci3_hi_txt  = f"{_ci3_ghip:.2f}".replace("-", "\u2212")
+        ax_ci3.annotate(f"Coastal \u2212 inland: {_ci3_gap_txt} pp",
+                        (_ci3_gmid, _ci3_gy), textcoords="offset points",
+                        xytext=(0, 10), ha="center", fontsize=12.0,
+                        fontweight="bold", color="#2f3640")
+        # The interval the analysis actually produced, kept small and kept next to
+        # the quantity it belongs to. No p-value: this comparison is descriptive,
+        # and a starred p-value is how a descriptive contrast starts being read as
+        # a test.
+        ax_ci3.annotate(f"gap 95% CI: [{_ci3_lo_txt}, {_ci3_hi_txt}] pp",
+                        (_ci3_gmid, _ci3_gy), textcoords="offset points",
+                        xytext=(0, -17), ha="center", fontsize=9.5,
+                        color="#6b7280")
+
+        ax_ci3.set_yticks([_r3[0] for _r3 in _ci3_rows])
+        ax_ci3.set_yticklabels([_r3[1] for _r3 in _ci3_rows], fontsize=12.5)
+        ax_ci3.set_ylim(-1.55, 2.85)
+        ax_ci3.set_xlabel(
+            "Flood-insurance affordability ratio (% of household income)",
+            fontsize=11.0)
+        # Whitespace either side of the three points, scaled to their own spread so
+        # the value labels never collide with the frame whatever the numbers become.
+        _ci3_lo_x = min(_ci3_cp, _ci3_ip, _ci3_np)
+        _ci3_hi_x = max(_ci3_cp, _ci3_ip, _ci3_np)
+        _ci3_pad = max(0.12, 0.60 * (_ci3_hi_x - _ci3_lo_x))
+        ax_ci3.set_xlim(_ci3_lo_x - _ci3_pad, _ci3_hi_x + _ci3_pad)
+        # The axis is NEVER coarser than the point labels. Each marker prints
+        # its value to two decimals, so a reader has to be able to locate
+        # "0.95%" between two ticks; an axis reading 0.9%, 1.0%, 1.1% cannot
+        # support that. Two decimals is therefore the floor, and the tick STEP
+        # decides whether even that is enough. (At one decimal a 0.05-wide step
+        # also printed "1.0%" twice in a row, which is how the first draft of
+        # this figure came out: two adjacent ticks carrying the same label, on
+        # the axis whose whole job is to separate three values a fifth of a
+        # point apart.)
+        ax_ci3.xaxis.set_major_locator(mticker.MaxNLocator(nbins=5))
+        _ci3_ticks = np.asarray(ax_ci3.get_xticks(), dtype=float)
+        _ci3_step = (float(np.min(np.diff(_ci3_ticks)))
+                     if _ci3_ticks.size > 1 else 1.0)
+        _ci3_dec = 2 if _ci3_step >= 0.01 else 3
+        ax_ci3.xaxis.set_major_formatter(
+            mticker.FuncFormatter(lambda v, _: f"{v:.{_ci3_dec}f}%"))
+        ax_ci3.tick_params(axis="x", labelsize=10.5)
+        ax_ci3.tick_params(axis="y", length=0)
+        ax_ci3.grid(axis="x", color="#e8e8e8", lw=0.6, zorder=0)
+        ax_ci3.spines[["top", "right", "left"]].set_visible(False)
+
+        fig_ci3.suptitle(
+            "Flood-insurance burden differs across coastal and inland state groups",
+            fontsize=STYLE_TITLE, fontweight="bold", y=1.055)
+        fig_ci3.text(
+            0.5, 0.985,
+            f"{_ci3_year} policy-weighted median FIAR; national level shown for "
+            f"reference \u00b7 descriptive comparison",
+            ha="center", va="top", fontsize=10.5, color="#4a545d")
+        fig_ci3.text(
+            0.5, -0.055,
+            "Coastal = state with positive FEMA NRI coastal-flood EAL in at least "
+            "one tract. The 95% CI shown is for the difference; the analysis "
+            "reports none for the group medians.",
+            ha="center", va="top", fontsize=8.5, color="#6b7280")
+
+        _ci3_out = fig_path("sq3_coastal_inland_fiar_comparison.png")
+        fig_ci3.savefig(_ci3_out, dpi=150, bbox_inches="tight")
+        plt.close(fig_ci3)
+        print(f"Saved: {_ci3_out}")
+        print(f"  Coastal P50  = {_ci3_c:.6f}  ({_ci3_cp:.2f}%)")
+        print(f"  National P50 = {_ci3_n:.6f}  ({_ci3_np:.2f}%)")
+        print(f"  Inland P50   = {_ci3_i:.6f}  ({_ci3_ip:.2f}%)")
+        print(f"  Coastal - inland gap = {_ci3_g:+.6f}  ({_ci3_gp:+.2f} pp)")
+        print(f"  gap 95% CI = [{_ci3_glo:.6f}, {_ci3_ghi:.6f}]  "
+              f"([{_ci3_glop:.2f}, {_ci3_ghip:.2f}] pp)")
+        print(f"  estimand = policy-weighted median FIAR (P50), identical for all "
+              f"three markers; year = {_ci3_year}; role = {_ci3_r['role']}")
+        print(f"  national row: weighting={_ci3_nat_r['weighting']!r} "
+              f"(n_tracts={int(_ci3_nat_r['n_tracts']):,}, "
+              f"n_policies={int(_ci3_nat_r['n_policies']):,}); "
+              f"coastal/inland tracts = {int(_ci3_r['n_tracts_coastal']):,} / "
+              f"{int(_ci3_r['n_tracts_inland']):,}")
 
 
     # %%
