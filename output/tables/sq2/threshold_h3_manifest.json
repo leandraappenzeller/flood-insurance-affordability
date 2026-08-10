@@ -1,10 +1,10 @@
 {
   "analysis": "SQ2 primary H3 \u2014 Hansen threshold in the FIAR burden distribution, own thresholds for CER / CDI / DII",
   "script": "10_SQ2_threshold.py",
-  "executed_utc": "2026-08-07T06:34:16+00:00",
-  "runtime_seconds": 558.208,
+  "executed_utc": "2026-08-10T15:38:54+00:00",
+  "runtime_seconds": 77.776,
   "environment": {
-    "python_version": "3.12.13",
+    "python_version": "3.14.6",
     "platform": "Windows-11-10.0.26200-SP0",
     "packages": {
       "numpy": "2.5.0",
@@ -16,7 +16,7 @@
     }
   },
   "git": {
-    "commit": "76172e8404d9401dee9265c5a507315d9d36fcdc",
+    "commit": "6478707e933e4dc0e2ba5e96f751a55530300ab6",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -27,7 +27,7 @@
   "inputs": [
     {
       "path": "data/processed/fiar_tract_B19013_2023.parquet",
-      "sha256": "e019d05e5c0c93e61d8fb3566e6b460d618862b478ebc983b02e33c2adccfc11"
+      "sha256": "7c634490075842e0e410bb4f6d0f34c8f2228f29afb28dcbb43da0739ba0dc2c"
     },
     {
       "path": "data/processed/nfip_sfh_analysis.parquet",
@@ -42,9 +42,9 @@
     "inputs": [
       {
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
-        "sha256": "e019d05e5c0c93e61d8fb3566e6b460d618862b478ebc983b02e33c2adccfc11",
-        "size_bytes": 5951564,
-        "modified_utc": "2026-07-28T13:14:01+00:00",
+        "sha256": "7c634490075842e0e410bb4f6d0f34c8f2228f29afb28dcbb43da0739ba0dc2c",
+        "size_bytes": 5772061,
+        "modified_utc": "2026-08-09T07:18:14+00:00",
         "status": "read"
       },
       {
@@ -97,9 +97,6 @@
     "data/processed/threshold_h3_panel_CER.parquet",
     "data/processed/threshold_h3_panel_CDI.parquet",
     "data/processed/threshold_h3_panel_DII.parquet",
-    "data/processed/threshold_h3_bootstrap_CER.parquet",
-    "data/processed/threshold_h3_bootstrap_CDI.parquet",
-    "data/processed/threshold_h3_bootstrap_DII.parquet",
     "data/processed/threshold_h3_lr_profile_CER.parquet",
     "data/processed/threshold_h3_lr_profile_CDI.parquet",
     "data/processed/threshold_h3_lr_profile_DII.parquet",
@@ -128,6 +125,16 @@
       "path": "data/processed/acs_analysis_2023.parquet",
       "produced_by": "06_acs_filters_applied.py",
       "status": "present"
+    },
+    {
+      "path": "data/raw/tab20_tract20_tract10_natl.txt",
+      "produced_by": "a manual Census download \u2014 tab20_tract20_tract10_natl.txt, the 2020<->2010 tract relationship file",
+      "status": "present"
+    },
+    {
+      "path": "data/raw/acs22_cousub22_tract22_st09.txt",
+      "produced_by": "a manual Census download \u2014 acs22_cousub22_tract22_st09.txt, the 2022 Connecticut relationship file",
+      "status": "present"
     }
   ],
   "config": {
@@ -135,7 +142,7 @@
     "n_boot": 2000,
     "seed": 42,
     "spec": "fully_switching",
-    "weighting": "policy",
+    "weighting": "equal; one tract = one observation",
     "fiar_definition": "CBO",
     "q_col": "FIAR_median",
     "baseline_year": 2023,
@@ -145,7 +152,7 @@
     ],
     "trim_fraction": 0.15,
     "min_regime_frac": 0.1,
-    "grid_max_points": 300,
+    "grid_max_points": null,
     "controls": [],
     "alpha": 0.05
   },
