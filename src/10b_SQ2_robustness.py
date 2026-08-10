@@ -178,9 +178,11 @@ def _variant_sample(tr, df: pd.DataFrame, outcome_col: str, q_col: str,
     and that is deliberate. Every specification is estimated on exactly the
     tracts it can use, so no row is thinned by a variable it does not contain.
 
-    The price is that a with-controls row differs from the primary in TWO ways
-    at once, regression and sample. CONTROL_VARIANT_CAVEAT says so, and the
-    n_tracts column carries the size difference on every row.
+    The controlled variants this paragraph was written for were removed on
+    2026-08-10 (controls change the estimand rather than checking the bivariate
+    result), so the completeness filter now only ever sees the outcome and the
+    threshold variable. The rule is kept as written because it is the reason a
+    future controlled variant would still be estimated on its own tracts.
     """
     log: List[Any] = []
     cols = [outcome_col, q_col] + list(controls or [])
@@ -627,26 +629,13 @@ def _print_robustness(frame: pd.DataFrame) -> None:
               f"weak-identification flag (Task 4 -- the battery used to skip this check):")
         for _, r in weak_rows.iterrows():
             print(f"     - {r['variant']}/{r['outcome']}: {r['weak_identification_reason']}")
-    nc = frame[frame["variant"].isin(CONTROL_VARIANTS)]
-    if len(nc):
-        print(f"\n  with-controls variants -- CONDITIONING CHECK on tau_hat")
-        print(f"  {CONTROL_VARIANT_CAVEAT}")
-        print(f"\n  {'Variant':<20} {'Outcome':<8} {'primary tau%':>13} {'variant tau%':>13} "
-              f"{'abs diff':>10} {'rel diff':>9} {'n tracts':>9}  {'primary in variant CI':>21}  "
-              f"{'variant in primary CI':>21}")
-        print("  " + "-" * 136)
-        for _, r in nc.iterrows():
-            prim = frame[(frame["variant"] == "primary") & (frame["outcome"] == r["outcome"])]
-            p_tau = float(prim["tau_hat_pct"].iloc[0]) if len(prim) else float("nan")
-            d = r["tau_hat_diff_vs_primary"]
-            rd = r["tau_hat_reldiff_vs_primary"]
-            print(f"  {r['variant']:<20} {r['outcome']:<8} {p_tau:>12.4f}% {r['tau_hat_pct']:>12.4f}% "
-                  f"{d:>+10.6f} {rd:>+8.2%} {r['n_tracts']:>9,}  {r['primary_tau_in_variant_ci']:>21}  "
-                  f"{r['variant_tau_in_primary_ci']:>21}")
-        print("  (abs diff is in FIAR ratio units, rel diff is relative to the primary tau_hat.")
-        print("   n tracts differs from the primary by construction: a with-controls row needs")
-        print("   every control present. The two containment checks are asymmetric and neither")
-        print("   implies the other. Reported; no conclusion drawn.)")
+    # The with-controls tau-comparison table used to print here. It went with
+    # the control-conditioning variants themselves (author decision, 2026-08-10:
+    # controls change the estimand rather than checking the bivariate result),
+    # and with CONTROL_VARIANTS / CONTROL_VARIANT_CAVEAT. The block survived that
+    # cleanup as dead code -- `nc` could only ever be empty -- and raised
+    # NameError on the first FINAL run, because nothing imports-and-calls this
+    # function in the test suite. tests/test_sq2_robustness_reporting.py now does.
 
     n_changed = int(frame["verdict_changed_vs_primary"].sum())
     print(f"\n  {n_changed} of {len(frame) - 3} non-primary (variant, outcome) cells change verdict vs the primary.")
