@@ -1,10 +1,10 @@
 {
   "analysis": "SQ2 H3 robustness battery \u2014 alternative specifications",
   "script": "10b_SQ2_robustness.py",
-  "executed_utc": "2026-08-07T06:56:47+00:00",
-  "runtime_seconds": 1247.524,
+  "executed_utc": "2026-08-10T19:10:34+00:00",
+  "runtime_seconds": 108.082,
   "environment": {
-    "python_version": "3.12.13",
+    "python_version": "3.14.6",
     "platform": "Windows-11-10.0.26200-SP0",
     "packages": {
       "numpy": "2.5.0",
@@ -16,7 +16,7 @@
     }
   },
   "git": {
-    "commit": "e100b5c936254cf0c2be706e77d5615cd8dcdb0d",
+    "commit": "d9634bd81cede87140e278f6bff767e271622f92",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -31,11 +31,19 @@
     },
     {
       "path": "data/processed/fiar_tract_B19013_2023.parquet",
-      "sha256": "e019d05e5c0c93e61d8fb3566e6b460d618862b478ebc983b02e33c2adccfc11"
+      "sha256": "7c634490075842e0e410bb4f6d0f34c8f2228f29afb28dcbb43da0739ba0dc2c"
     },
     {
       "path": "data/processed/acs_analysis_2023.parquet",
       "sha256": "45a92e96896ca09e54beb40b12fac677f69961e1a146ea31d0f1760e1277f0b4"
+    },
+    {
+      "path": "data/raw/tab20_tract20_tract10_natl.txt",
+      "sha256": "3c2ea8e13bf359349cc6ee042980e539d0a8032328ce8c5ae10679b9000e3d17"
+    },
+    {
+      "path": "data/raw/acs22_cousub22_tract22_st09.txt",
+      "sha256": "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591"
     }
   ],
   "provenance": {
@@ -49,9 +57,9 @@
       },
       {
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
-        "sha256": "e019d05e5c0c93e61d8fb3566e6b460d618862b478ebc983b02e33c2adccfc11",
-        "size_bytes": 5951564,
-        "modified_utc": "2026-07-28T13:14:01+00:00",
+        "sha256": "7c634490075842e0e410bb4f6d0f34c8f2228f29afb28dcbb43da0739ba0dc2c",
+        "size_bytes": 5772061,
+        "modified_utc": "2026-08-09T07:18:14+00:00",
         "status": "read"
       },
       {
@@ -59,6 +67,20 @@
         "sha256": "45a92e96896ca09e54beb40b12fac677f69961e1a146ea31d0f1760e1277f0b4",
         "size_bytes": 6943443,
         "modified_utc": "2026-07-27T12:51:36+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/tab20_tract20_tract10_natl.txt",
+        "sha256": "3c2ea8e13bf359349cc6ee042980e539d0a8032328ce8c5ae10679b9000e3d17",
+        "size_bytes": 18686287,
+        "modified_utc": "2026-06-19T11:31:32+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/acs22_cousub22_tract22_st09.txt",
+        "sha256": "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591",
+        "size_bytes": 136368,
+        "modified_utc": "2026-08-08T16:45:10+00:00",
         "status": "read"
       }
     ],
@@ -91,22 +113,16 @@
   },
   "seed": 42,
   "warnings": [
-    "with_controls/DII: verdict changed vs primary",
-    "risk_controls_only/CDI: verdict changed vs primary",
-    "risk_controls_only/DII: verdict changed vs primary",
-    "unweighted/CER: verdict changed vs primary",
-    "unweighted/CDI: verdict changed vs primary",
-    "choi_fiar/CDI: verdict changed vs primary",
-    "trim_0.10/CDI: verdict changed vs primary",
-    "trim_0.20/CDI: verdict changed vs primary",
-    "imposed_cer_tau/CDI: verdict changed vs primary",
+    "choi_fiar/CER: verdict changed vs primary",
+    "trim_0.10/CER: verdict changed vs primary",
+    "imposed_cer_tau/CER: verdict changed vs primary",
     "imposed_cer_tau/DII: verdict changed vs primary",
-    "building_only/CDI: verdict changed vs primary"
+    "building_only/CER: verdict changed vs primary",
+    "building_only/DII: verdict changed vs primary"
   ],
   "stale_inputs_overridden": [],
   "outputs": [
     "output/tables/sq2/threshold_h3_robustness.csv",
-    "output/tables/sq2/diagnostics/sq2_collinearity_by_regime.csv",
     "output/tables/sq2/threshold_h2_year_change.csv",
     "output/logs/sq2_robustness.log"
   ],
@@ -131,13 +147,23 @@
       "path": "data/processed/acs_analysis_2023.parquet",
       "produced_by": "06_acs_filters_applied.py",
       "status": "present"
+    },
+    {
+      "path": "data/raw/tab20_tract20_tract10_natl.txt",
+      "produced_by": "a manual Census download \u2014 tab20_tract20_tract10_natl.txt, the 2020<->2010 tract relationship file",
+      "status": "present"
+    },
+    {
+      "path": "data/raw/acs22_cousub22_tract22_st09.txt",
+      "produced_by": "a manual Census download \u2014 acs22_cousub22_tract22_st09.txt, the 2022 Connecticut relationship file",
+      "status": "present"
     }
   ],
   "config": {
     "mode": "final",
     "n_boot": 500,
     "primary_script": "10_SQ2_threshold.py",
-    "n_variants": 9
+    "n_variants": 6
   },
   "manifest_path": "output/tables/sq2/sq2_robustness_manifest.json"
 }
