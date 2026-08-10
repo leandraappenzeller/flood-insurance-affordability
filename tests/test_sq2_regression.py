@@ -1058,10 +1058,200 @@ PENDING_UNTIL_AUTHOR_FINAL_RUN: tuple[LedgerEntry, ...] = (
     _D3_ONE_SIDED_SLOPE + _D4_EQUAL_TRACT + _D6_HANSEN_LR_SET
     + _D7_D8_METHOD_LOCK + _D9_SEMANTIC_SAFEGUARD)
 
-# STEP 2 OF THE PROCEDURE ABOVE: after the two final runs, uncomment the next
-# line. It has to sit HERE and not at the LEDGER assignment further up, because
-# the pending blocks are not defined yet at that point.
-# LEDGER = LEDGER + PENDING_UNTIL_AUTHOR_FINAL_RUN
+# STEP 2 OF THE PROCEDURE, EXECUTED 2026-08-10. The author's final runs are done
+# -- 10_SQ2_threshold.py --mode final at commit 6478707 and 10b_SQ2_robustness.py
+# at d9634bd, both against a clean tree -- so the pending declarations are now
+# LIVE and test_ledger_entries_are_live checks them for real. It sits HERE and
+# not at the LEDGER assignment further up because the pending blocks are not
+# defined yet at that point.
+
+# ===============================================================
+# POST-FINAL-RUN RECONCILIATION (2026-08-10)
+# ===============================================================
+# The pending blocks above were PREDICTIONS, derived from build_h3_summary()'s
+# source before the final run existed. They were right about the schema and
+# incomplete about everything the schema does not capture: values that move
+# because an upstream sample moved, artefacts other than the summary, and the
+# robustness file's own copy of the same schema changes.
+#
+# These entries close that gap against the artefacts that now exist. Each names
+# its causal chain, and each distinguishes a DIRECT change (the decision changes
+# this field) from a DOWNSTREAM one (the decision moved an upstream quantity and
+# this is derived from it).
+#
+# THE TWO UPSTREAM FACTS THAT DRIVE MOST OF IT, both already licensed above:
+#
+#   (1) THE SAMPLE MOVED. fiar_tract_B19013_2023.parquet changed in the Stage-07
+#       geography repair, and 10_SQ2_threshold's CT harmonisation put the SQ2
+#       threshold path on the same tract keys. CER: 26,309 -> 25,505 tracts and
+#       2,002 -> 2,014 counties; CDI/DII: 23,690 -> 23,462 and 1,916 -> 1,924.
+#       The county gain is Connecticut's planning regions joining; the tract loss
+#       is the repair's exact-partition restriction on vintage rescue.
+#
+#   (2) THE ESTIMATOR MOVED. D4 replaced policy weighting with equal-tract
+#       weighting, so every estimate computed on that sample moves with it.
+#
+# Anything derived from either moves as a matter of arithmetic. That is stated
+# per entry rather than waved at.
+_FINAL_RUN_RECONCILIATION: tuple[LedgerEntry, ...] = (
+
+    # ---- threshold_h3_summary.csv: the 15 the predictions missed ----------
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_summary.csv",
+        columns=("existence_p_raw", "existence_p_holm", "threshold_supported",
+                 "outcome_h3_verdict", "pattern_label", "slope_family_size",
+                 "beta_below_per_0p1pp_fiar", "beta_above_per_0p1pp_fiar",
+                 "n_counties", "n_before_completeness_filter",
+                 "n_full_exit_retained", "sample_definition", "realised_estimand",
+                 "weak_identification_flag", "weak_identification_reason"),
+        change="modified",
+        task="D4 + Stage-07 geography, downstream of the summary schema entries",
+        reason=(
+            "VALUES, not schema -- every column here exists in both the baseline "
+            "and the final file, and the schema-level moves are declared by the "
+            "D3/D4/D6/D7-D8/D9 entries above. They move for three traceable "
+            "reasons. DOWNSTREAM OF THE SAMPLE (fact 1): n_counties, "
+            "n_before_completeness_filter and n_full_exit_retained are counts of "
+            "it, and sample_definition and realised_estimand are prose that "
+            "embeds those counts. DOWNSTREAM OF THE ESTIMATOR (fact 2): "
+            "existence_p_raw and existence_p_holm come from a sup-LM statistic "
+            "computed under equal-tract weighting on the new sample, so "
+            "threshold_supported follows from the Holm-adjusted p and "
+            "outcome_h3_verdict from that plus the slope result; "
+            "beta_*_per_0p1pp_fiar are the regime slopes rescaled, and the slopes "
+            "are declared under D4; pattern_label describes those slopes' signs. "
+            "slope_family_size counts the outcomes that produced a p-value, which "
+            "the estimation set determines. DIRECT UNDER D6: "
+            "weak_identification_flag and _reason are the redesigned flag set -- "
+            "the retired CI-width flag is gone and the boundary / flat-profile / "
+            "insufficient-support triple replaces it, so the strings differ even "
+            "where the boolean does not."),
+    ),
+
+    # ---- threshold_h3_robustness.csv: row set + its own schema ------------
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_robustness.csv",
+        columns=("*",),
+        change="restructured",
+        task="approved six-variant robustness cleanup + D4 + D6 + D7/D8",
+        reason=(
+            "WHOLE-FILE BECAUSE THE ROW SET CHANGED, which the ledger's own "
+            "semantics say cannot be declared column-wise. Nine rows are gone: "
+            "with_controls and risk_controls_only were removed by author decision "
+            "(controls change the estimand rather than checking the bivariate "
+            "result), and unweighted went with D4, having existed only to "
+            "contrast against the policy-weighted primary that no longer exists. "
+            "27 rows (9 variants x 3 outcomes) become 18 (6 x 3), and the six "
+            "survivors are primary, choi_fiar, trim_0.10, trim_0.20, "
+            "imposed_cer_tau and building_only. "
+            "ON TOP OF THE ROW CHANGE the file carries the SAME schema moves the "
+            "summary does, because 10b runs the primary module's own estimator: "
+            "the slope columns renamed one-sided (D3), beta_difference* -> "
+            "delta_beta* with alpha_below/alpha_above added (D3 and D7/D8), the "
+            "cluster CI columns replaced by the Hansen LR set with eta_hat_sq and "
+            "lr_critical_value (D6), the fitted regime values and the descriptive "
+            "level discontinuity (D7/D8), and shape_label / pattern_label / the "
+            "retired bootstrap-diagnostic flags going with them. Every VALUE also "
+            "moves under facts (1) and (2). A column-level licence would have to "
+            "name essentially the whole file while still not covering the row "
+            "change, so it would be less honest, not more precise."),
+    ),
+
+    # ---- threshold_h3_hbs.csv: row set -------------------------------------
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_hbs.csv",
+        columns=("*",),
+        change="restructured",
+        task="Stage-07 final geography repair, downstream (approved 2026-08-09)",
+        reason=(
+            "WHOLE-FILE BECAUSE THE ROW SET CHANGED: 26,309 -> 25,505 rows, with "
+            "285 tract keys added and 1,089 removed. This file is one row per "
+            "tract of CER's estimation sample, so its row set IS that sample, and "
+            "the sample is fact (1) -- the Stage-07 repair's exact-partition "
+            "restriction on vintage rescue removes more retired-2010 tracts than "
+            "it restores, and the net -804 is exactly the change in CER's "
+            "n_tracts. The per-tract HBS values then move because tau_hat moved "
+            "under D4 and Y* = median_premium / tau_hat is computed at it. The "
+            "measure, the B19001 bracket interpolation and the premium basis are "
+            "unchanged."),
+    ),
+
+    # ---- threshold_h2_year_change.csv --------------------------------------
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h2_year_change.csv",
+        columns=("n_tracts", "n_counties", "total_weight", "weighting",
+                 "mean_change", "mean_change_pp", "ci_low_pp", "ci_high_pp",
+                 "p_two_raw", "p_one_adverse", "p_holm"),
+        change="modified",
+        task="Stage-07 geography, downstream of H2's shared estimation sample",
+        reason=(
+            "H2 IS NOT AN H3 TEST AND ITS RULE IS UNTOUCHED -- two-sided, policy-"
+            "weighted, Holm over CER/CDI/DII, exactly as preregistration entry 5 "
+            "fixes it. It moves because it runs on tr.prepare_outcome_sample() BY "
+            "DESIGN, so that H2 and H3 describe the same tracts, and that sample "
+            "is fact (1): 26,309 -> 25,505 tracts and 2,002 -> 2,014 counties for "
+            "CER, 23,690 -> 23,462 and 1,916 -> 1,924 for CDI/DII. A different "
+            "tract set gives a different total_weight, a different policy-weighted "
+            "mean_change and its pp twin, different county-block bootstrap bounds "
+            "and therefore different p-values at every stage of the Holm family. "
+            "`weighting` is the one DIRECT change: the string now reads "
+            "\"policy (w = baseline in-force policies) -- H2's own, unchanged by "
+            "D4\", which records in the artefact that H2 keeps policy weighting "
+            "where H3 does not. H2's weighting itself did NOT change."),
+    ),
+
+    # ---- sq2_robustness_manifest.json --------------------------------------
+    LedgerEntry(
+        artefact="output/tables/sq2/sq2_robustness_manifest.json",
+        columns=(
+            "/config/n_variants",
+            "/declared_inputs[3]/path", "/declared_inputs[3]/produced_by",
+            "/declared_inputs[3]/status",
+            "/declared_inputs[4]/path", "/declared_inputs[4]/produced_by",
+            "/declared_inputs[4]/status",
+            "/inputs[1]/sha256",
+            "/inputs[3]/path", "/inputs[3]/sha256",
+            "/inputs[4]/path", "/inputs[4]/sha256",
+            "/outputs[1]", "/outputs[2]", "/outputs[3]",
+            "/provenance/inputs[1]/modified_utc", "/provenance/inputs[1]/sha256",
+            "/provenance/inputs[1]/size_bytes",
+            "/provenance/inputs[3]/modified_utc", "/provenance/inputs[3]/path",
+            "/provenance/inputs[3]/sha256", "/provenance/inputs[3]/size_bytes",
+            "/provenance/inputs[3]/status",
+            "/provenance/inputs[4]/modified_utc", "/provenance/inputs[4]/path",
+            "/provenance/inputs[4]/sha256", "/provenance/inputs[4]/size_bytes",
+            "/provenance/inputs[4]/status",
+            "/warnings[0]", "/warnings[1]", "/warnings[2]", "/warnings[3]",
+            "/warnings[4]", "/warnings[5]", "/warnings[6]", "/warnings[7]",
+            "/warnings[8]", "/warnings[9]", "/warnings[10]",
+        ),
+        change="modified",
+        task="approved six-variant robustness cleanup + Stage-07 geography",
+        reason=(
+            "Four groups, no volatile-key exemption invented -- /executed_utc, "
+            "/runtime_seconds, /git and /environment are already in "
+            "VOLATILE_MANIFEST_KEYS and are not listed here; every key below is "
+            "genuinely compared and genuinely moved. "
+            "(a) /config/n_variants 9 -> 6, the approved cleanup, and the same "
+            "cleanup rewrites /warnings, which lists one entry per (variant, "
+            "outcome) whose verdict differs from the primary -- eleven baseline "
+            "entries become six, and the six that remain name different cells "
+            "because the estimator moved. "
+            "(b) /outputs[1..3]: sq2_collinearity_by_regime.csv is no longer "
+            "written, so the list shortens and the surviving paths shift index. "
+            "(c) /declared_inputs[3..4] and /inputs[3..4] and their /provenance "
+            "twins: the input LIST changed shape when the stage stopped declaring "
+            "the collinearity inputs, so later entries shift position; the paths "
+            "and digests at those indices are the shift, not new files. "
+            "(d) /inputs[1]/sha256 and /provenance/inputs[1]/*: that entry is "
+            "fiar_tract_B19013_2023.parquet, whose digest changed in the Stage-07 "
+            "repair licensed at the top of this ledger. "
+            "No key is licensed because it is inconvenient: each is one of these "
+            "four, and the manifest's job is to record exactly this."),
+    ),
+)
+
+LEDGER = LEDGER + PENDING_UNTIL_AUTHOR_FINAL_RUN + _FINAL_RUN_RECONCILIATION
 
 
 
