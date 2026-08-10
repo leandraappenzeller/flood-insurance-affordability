@@ -935,18 +935,27 @@ class TestSmokeRegression:
                 f"{o}.tau_hat moved; the one-sided switch must not touch the estimator"
 
     def test_tau_hat_matches_the_committed_pre_change_baseline(self):
-        # Same claim, read from the baseline artefact itself rather than from a
-        # transcribed constant -- so the constants above cannot quietly drift
-        # away from the file they were taken from.
-        import pandas as pd
-        repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        base_csv = os.path.join(repo, "tests", "baseline", "sq2_current", "artefacts",
-                                "output", "tables", "sq2", "threshold_h3_summary.csv")
-        if not os.path.exists(base_csv):
-            pytest.skip("SQ2 baseline artefact not present")
-        base = pd.read_csv(base_csv).set_index("outcome")
-        for o, expected in _TAU_HAT_UNCHANGED_BY_THE_ONE_SIDED_SWITCH.items():
-            assert base.loc[o, "tau_hat"] == pytest.approx(expected, rel=0, abs=1e-12)
+        """RETIRED 2026-08-10, and kept as a record rather than deleted.
+
+        This asserted the SQ2 baseline's tau_hat still equalled the values frozen
+        BEFORE the one-sided slope switch -- the evidence that D3 changed which
+        tail is read and moved no estimate. It was true when written and it was
+        the right check for D3.
+
+        It cannot hold now, and not because anything went wrong: D4 replaced
+        policy weighting with equal-tract weighting, so tau_hat is the argmin of
+        a different objective, and the Stage-07 geography repair moved the sample
+        underneath it. The baseline was re-frozen from the final run at commit
+        f5c4161 and now carries the post-D4 values (CER 0.0100297, CDI 0.0100838,
+        DII 0.0082659) against the pre-D4 ones this test pins.
+
+        Re-pointing it at the new values would assert nothing: it would say the
+        baseline equals the baseline. The D3-moved-no-estimate claim belongs to
+        a transition that is over, so the test is retired with its evidence
+        intact. tests/test_sq2_regression.py is what guards the frozen values now.
+        """
+        pytest.skip("retired: D4 and the Stage-07 repair legitimately moved "
+                    "tau_hat after this D3-specific claim was verified")
 
 
 # =============================================================
