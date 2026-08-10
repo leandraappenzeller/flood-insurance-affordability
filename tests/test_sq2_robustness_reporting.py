@@ -185,3 +185,79 @@ class TestNoStaleControlVariantReference:
         for gone in ("with_controls", "risk_controls_only"):
             code = "\n".join(ln.split("#")[0] for ln in src.splitlines())
             assert f'("{gone}"' not in code, f"{gone} was reintroduced as a variant"
+
+
+class TestNoDanglingNamesAnywhereInTheModule:
+    """The general form of the defect, so cycle three cannot happen.
+
+    Two dangling references survived the control-variant cleanup and each cost a
+    failed final run: CONTROL_VARIANTS in _print_robustness, then collin_path in
+    main()'s manifest outputs. Both were invisible to import and to every
+    source-grep, because a grep for a name you have already deleted finds only
+    the comments recording that you deleted it.
+
+    This walks every function and reports any name LOADED without being bound as
+    a parameter, a local, an import, a module-level definition or a builtin. It
+    is a static approximation -- nested-scope closures can read an enclosing
+    function's locals, which is why those are collected too -- and it is allowed
+    to be approximate in the safe direction: a false positive is a line to read,
+    a false negative is another 26-minute run.
+    """
+
+    def test_every_loaded_name_resolves(self):
+        import ast
+        import builtins
+
+        path = os.path.join(_SRC, "10b_SQ2_robustness.py")
+        tree = ast.parse(open(path, encoding="utf-8").read())
+
+        module_names = set(dir(builtins))
+        for n in ast.walk(tree):
+            if isinstance(n, (ast.Import, ast.ImportFrom)):
+                for a in n.names:
+                    module_names.add((a.asname or a.name).split(".")[0])
+            elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                module_names.add(n.name)
+            elif isinstance(n, ast.Assign):
+                for t in ast.walk(n):
+                    if isinstance(t, ast.Name) and isinstance(t.ctx, ast.Store):
+                        module_names.add(t.id)
+            elif isinstance(n, ast.AnnAssign) and isinstance(n.target, ast.Name):
+                module_names.add(n.target.id)
+
+        def _bound(fn) -> set[str]:
+            """Every name this function body binds, including nested defs."""
+            b = {a.arg for a in fn.args.args + fn.args.kwonlyargs + fn.args.posonlyargs}
+            if fn.args.vararg:
+                b.add(fn.args.vararg.arg)
+            if fn.args.kwarg:
+                b.add(fn.args.kwarg.arg)
+            for n in ast.walk(fn):
+                if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
+                    b.add(n.id)
+                elif isinstance(n, (ast.Import, ast.ImportFrom)):
+                    for a in n.names:
+                        b.add((a.asname or a.name).split(".")[0])
+                elif isinstance(n, ast.ExceptHandler) and n.name:
+                    b.add(n.name)
+                elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    b.add(n.name)
+                    # a nested def's parameters are bound inside it
+                    if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        b |= {a.arg for a in
+                              n.args.args + n.args.kwonlyargs + n.args.posonlyargs}
+            return b
+
+        dangling: list[str] = []
+        for fn in [x for x in ast.walk(tree)
+                   if isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef))]:
+            local = _bound(fn)
+            for n in ast.walk(fn):
+                if (isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)
+                        and n.id not in local and n.id not in module_names):
+                    dangling.append(f"{fn.name}() line {n.lineno}: {n.id}")
+
+        assert not dangling, (
+            "names loaded but never bound — these raise NameError at call time, "
+            "not at import, so nothing else in the suite would catch them:\n"
+            + "\n".join(f"    {d}" for d in dict.fromkeys(dangling)))

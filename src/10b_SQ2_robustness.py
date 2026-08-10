@@ -946,8 +946,11 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
         script="10b_SQ2_robustness.py",
         base_dir=BASE_DIR,
         input_paths=[i.path for i in inputs if os.path.exists(i.path)],
+        # sq2_collinearity_by_regime.csv is NOT listed: this stage stopped
+        # writing it when the collinearity diagnostic went with the control
+        # variants (2026-08-10). A manifest naming an output the run did not
+        # produce is worse than one that omits it.
         outputs=[core_io.project_relative(path, BASE_DIR),
-                 core_io.project_relative(collin_path, BASE_DIR),
                  core_io.project_relative(h2_path, BASE_DIR),
                  LOG_PATH.replace(os.sep, "/")],
         runtime_seconds=time.time() - started,
