@@ -281,7 +281,8 @@ class TestStage2bHansenLrConfidenceSet:
     # --- A: literal [1,q,q^2] vs the centred/scaled implementation ----------
     def test_A_literal_quadratic_matches_centred_scaled(self) -> None:
         q, X, y, grid, tau, sse_seq, fit = self._fit()
-        got = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau)
+        got = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau,
+                                     nonpar=tr.ETA_NONPAR_QUADRATIC)
         assert got["ok"], got["failure_reason"]
         # literal Hansen form, thr_est.R L186-191
         diff = tr._regime_difference(q, X, fit["coef"])
@@ -297,14 +298,16 @@ class TestStage2bHansenLrConfidenceSet:
     # --- B: eta == g2/g1 ----------------------------------------------------
     def test_B_eta_is_exactly_g2_over_g1(self) -> None:
         q, X, y, grid, tau, sse_seq, fit = self._fit(hetero=True)
-        got = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau)
+        got = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau,
+                                     nonpar=tr.ETA_NONPAR_QUADRATIC)
         assert got["ok"]
         assert got["eta_hat_sq"] == pytest.approx(got["g2"] / got["g1"], rel=0, abs=1e-15)
 
     # --- C: the LR algebra --------------------------------------------------
     def test_C_lr_robust_is_sse_gap_over_eta(self) -> None:
         q, X, y, grid, tau, sse_seq, fit = self._fit()
-        eta = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau)["eta_hat_sq"]
+        eta = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau,
+                                     nonpar=tr.ETA_NONPAR_QUADRATIC)["eta_hat_sq"]
         out = tr.lr_sequence_and_ci(sse_seq, grid, fit["sse"], len(q), eta)
         assert np.allclose(out["lr_robust"], (sse_seq - fit["sse"]) / eta, rtol=0, atol=1e-12)
 
@@ -317,7 +320,8 @@ class TestStage2bHansenLrConfidenceSet:
     # --- E: tau_hat is always accepted (LR* at tau_hat is 0) ---------------
     def test_E_tau_hat_is_in_its_own_accepted_set(self) -> None:
         q, X, y, grid, tau, sse_seq, fit = self._fit()
-        eta = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau)["eta_hat_sq"]
+        eta = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau,
+                                     nonpar=tr.ETA_NONPAR_QUADRATIC)["eta_hat_sq"]
         out = tr.lr_sequence_and_ci(sse_seq, grid, fit["sse"], len(q), eta)
         i_tau = int(np.argmin(np.abs(grid - tau)))
         # LR*(tau_hat) is (SSE(tau_hat) - SSE(tau_hat))/eta = 0 in exact
@@ -331,7 +335,8 @@ class TestStage2bHansenLrConfidenceSet:
     # --- F: Hansen-style bounds are min/max of the accepted candidates -----
     def test_F_bounds_are_min_and_max_accepted(self) -> None:
         q, X, y, grid, tau, sse_seq, fit = self._fit()
-        eta = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau)["eta_hat_sq"]
+        eta = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau,
+                                     nonpar=tr.ETA_NONPAR_QUADRATIC)["eta_hat_sq"]
         out = tr.lr_sequence_and_ci(sse_seq, grid, fit["sse"], len(q), eta)
         acc = grid[out["accepted_robust"]]
         assert out["tau_ci_low"] == pytest.approx(float(acc.min()))
@@ -365,7 +370,8 @@ class TestStage2bHansenLrConfidenceSet:
         names = fit["names"]
         flat[names.index("alpha2")] = flat[names.index("alpha1")]
         flat[names.index("beta2")] = flat[names.index("beta1")]
-        bad = tr.estimate_eta_hat_sq(q, X, flat, fit["resid"], tau)
+        bad = tr.estimate_eta_hat_sq(q, X, flat, fit["resid"], tau,
+                                     nonpar=tr.ETA_NONPAR_QUADRATIC)
         assert bad["ok"] is False
         assert "quadratic nuisance-scale estimate invalid" in bad["failure_reason"]
         assert not np.isfinite(bad["eta_hat_sq"])
@@ -527,7 +533,12 @@ class TestNoThresholdNull:
 # =============================================================
 
 class TestEtaHatSq:
-    """estimate_eta_hat_sq() must reproduce Hansen's thr_est.R h==1 formula:
+    """EVERY CALL IN THIS CLASS PINS nonpar=1 EXPLICITLY. Since 2026-08-10 the
+    function DEFAULTS to nonpar=2 (Hansen's kernel, the new primary), and this
+    class is about the QUADRATIC option, so the argument is passed rather than
+    assumed.
+
+    estimate_eta_hat_sq() must reproduce Hansen's thr_est.R h==1 formula:
     r1=(x'(theta1-theta2))^2, r2=r1*e^2, both regressed on a quadratic in q
     and evaluated at gamma_hat; eta_hat^2=g2/g1. eta_hat^2 is a DIRECT
     estimate of the error variance at gamma_hat (replacing sighat outright
@@ -538,7 +549,8 @@ class TestEtaHatSq:
         y, q, X, w, c = make_synthetic_threshold_data(gamma_true=0.012, beta1=0.3, beta2=4.0, noise_sd=0.002)
         grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
         tau_hat, _, fit = tr.estimate_threshold(y, q, X, grid)
-        eta = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat)
+        eta = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat,
+                                     nonpar=tr.ETA_NONPAR_QUADRATIC)
         assert eta["ok"], eta["failure_reason"]
         sighat = fit["sse"] / len(y)
         assert eta["eta_hat_sq"] == pytest.approx(sighat, rel=0.5)
@@ -571,7 +583,8 @@ class TestEtaHatSq:
         grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
         tau_hat, _, fit = tr.estimate_threshold(y, q, X, grid)
 
-        eta_fn = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat)["eta_hat_sq"]
+        eta_fn = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat,
+                                     nonpar=tr.ETA_NONPAR_QUADRATIC)["eta_hat_sq"]
 
         # Raw-q computation, inlined. Hansen's UNWEIGHTED r1/r2 since D4 -- this
         # reference was previously the retired WLS tilde-space pair, so it is the

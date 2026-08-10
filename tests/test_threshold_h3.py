@@ -666,38 +666,6 @@ class TestOutcomeBaseFilters:
         assert tr._assert_cer_denominator_agrees(df, 2023) is None
         assert tr.CER_DENOMINATOR_TOLERANCE == 0
 
-    def test_control_variant_tau_comparison(self):
-        # 10b's conditioning check: the two containment questions are asymmetric
-        # and neither implies the other, and the columns exist ONLY on the
-        # with-controls rows so they cannot be read as a general
-        # variant-vs-primary table.
-        import importlib.util
-        import os as _os
-        _p = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))),
-                           "src", "10b_SQ2_robustness.py")
-        _s = importlib.util.spec_from_file_location("_rob_for_test", _p)
-        rob = importlib.util.module_from_spec(_s)
-        _s.loader.exec_module(rob)
-
-        rows = [
-            # primary: tau 0.010, a NARROW CI that excludes the variant's tau
-            dict(variant="primary", reported_outcome="CER", tau_hat=0.010),
-            dict(variant=rob.CONTROL_VARIANTS[0], reported_outcome="CER", tau_hat=0.012),
-            dict(variant="choi_fiar", reported_outcome="CER", tau_hat=0.030),
-        ]
-        rob._add_control_variant_tau_comparison(rows)
-        nc = rows[1]
-        assert nc["tau_hat_diff_vs_primary"] == pytest.approx(0.002)
-        assert nc["tau_hat_reldiff_vs_primary"] == pytest.approx(0.2)
-        # Set membership is NOT computed: the battery runs no LR profile, and
-        # Stage 2 no longer exports an interval to test membership against. The
-        # substantive comparison is the tau LOCATION difference asserted above.
-        assert nc["primary_tau_in_variant_ci"] == rob._SET_MEMBERSHIP_NOT_COMPUTED
-        assert nc["variant_tau_in_primary_ci"] == rob._SET_MEMBERSHIP_NOT_COMPUTED
-        for other in (rows[0], rows[2]):
-            assert np.isnan(other["tau_hat_diff_vs_primary"])
-            assert other["primary_tau_in_variant_ci"] == ""
-            assert other["variant_tau_in_primary_ci"] == ""
 
     def test_primary_and_battery_see_the_same_rows(self):
         # The battery calls the same function with the same frame, so the two
@@ -732,90 +700,14 @@ def _load_robustness_module(alias: str):
 # themselves: a diagnostic that quantifies a precision cost is only worth
 # reporting if its numbers are right.
 # =============================================================
-class TestCollinearityDiagnostic:
-    rob = None
-
-    @classmethod
-    def setup_class(cls):
-        cls.rob = _load_robustness_module("_rob_collin")
-
-    def test_weighted_corr_matches_numpy_under_unit_weights(self):
-        rng = np.random.default_rng(4)
-        x = rng.normal(size=300)
-        y = 0.6 * x + rng.normal(size=300)
-        w = np.ones(300)
-        assert self.rob._weighted_corr(x, y, w) == pytest.approx(
-            float(np.corrcoef(x, y)[0, 1]), rel=1e-12)
-
-    def test_weighted_corr_bounds_and_exact_cases(self):
-        x = np.array([1.0, 2.0, 3.0, 4.0])
-        w = np.array([1.0, 2.0, 3.0, 4.0])
-        assert self.rob._weighted_corr(x, x, w) == pytest.approx(1.0)
-        assert self.rob._weighted_corr(x, -x, w) == pytest.approx(-1.0)
-        # A constant has no variance to correlate with.
-        assert not np.isfinite(self.rob._weighted_corr(x, np.ones(4), w))
-
-    def test_vif_is_one_for_orthogonal_controls(self):
-        rng = np.random.default_rng(5)
-        n = 2000
-        q = rng.normal(size=n)
-        X = rng.normal(size=(n, 3))          # independent of q
-        vif = self.rob._vif(q, X)
-        assert vif == pytest.approx(1.0, abs=0.02)
-
-    def test_vif_matches_closed_form_for_one_control(self):
-        # With a single control, R2 is the squared correlation, so VIF = 1/(1-r^2).
-        rng = np.random.default_rng(6)
-        n = 4000
-        z = rng.normal(size=n)
-        q = 0.8 * z + rng.normal(scale=0.6, size=n)
-        w = np.ones(n)
-        r = float(np.corrcoef(q, z)[0, 1])
-        assert self.rob._vif(q, z[:, None]) == pytest.approx(
-            1.0 / (1.0 - r ** 2), rel=1e-9)
-
-    def test_vif_is_infinite_when_a_control_reproduces_fiar(self):
-        rng = np.random.default_rng(7)
-        q = rng.normal(size=200)
-        X = np.column_stack([q, rng.normal(size=200)])   # exact copy of q
-        assert self.rob._vif(q, X) == float("inf")
-
-    def test_vif_without_controls_is_one(self):
-        q = np.linspace(0, 1, 50)
-        assert self.rob._vif(q, np.empty((50, 0))) == 1.0
-
-    def test_regime_slope_recovers_a_known_coefficient(self):
-        rng = np.random.default_rng(8)
-        n = 3000
-        q = rng.normal(size=n)
-        X = rng.normal(size=(n, 2))
-        y = 1.5 + 2.5 * q + X @ np.array([0.4, -0.7]) + rng.normal(scale=0.1, size=n)
-        cids = np.array([f"c{i % 40:02d}" for i in range(n)])
-        slope, se = self.rob._regime_slope_se(tr, y, q, X)
-        assert slope == pytest.approx(2.5, abs=0.02)
-        assert np.isfinite(se) and se > 0
-
-    def test_se_ratio_exceeds_one_when_controls_are_collinear_with_fiar(self):
-        # A control strongly correlated with FIAR must cost precision: the SE of
-        # the FIAR slope with it in must exceed the SE without it.
-        rng = np.random.default_rng(9)
-        n = 2000
-        q = rng.normal(size=n)
-        X = (q + rng.normal(scale=0.25, size=n))[:, None]     # highly collinear
-        y = 2.0 * q + 0.5 * X[:, 0] + rng.normal(scale=1.0, size=n)
-        cids = np.array([f"c{i % 40:02d}" for i in range(n)])
-        _b1, se_with = self.rob._regime_slope_se(tr, y, q, X)
-        _b0, se_without = self.rob._regime_slope_se(tr, y, q, np.empty((n, 0)))
-        assert se_with / se_without > 1.5
-
-    def test_diagnostic_selects_no_model(self):
-        # It must not be able to change the control set: the only place a control
-        # list is built for an estimate is _variant_estimate's `controls`, and the
-        # diagnostic never returns one.
-        import inspect
-        src = inspect.getsource(self.rob.collinearity_by_regime)
-        assert "CONTROL_COLS" in src            # it reads the fixed set
-        assert "control_cols=" not in src       # and never passes a different one
+# TestCollinearityDiagnostic was DELETED on 2026-08-10, with the by-regime
+# collinearity diagnostic it tested. That diagnostic reported FIAR-vs-control
+# correlation and control VIFs inside each regime; it existed to defend the
+# with_controls / risk_controls_only variants, and those were removed by author
+# decision (controls change the estimand rather than checking the bivariate
+# result's robustness). The behaviour is intentionally gone, so its tests go
+# with it rather than being kept green against dead code — the same treatment
+# docs/10_test_coverage_migration.md § 1 records for earlier removals.
 
 
 # =============================================================
@@ -981,7 +873,6 @@ def _smoke_summary_path() -> str:
     repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     return os.path.join(tr.resolve_out_dirs("smoke", repo)["results_dir"],
                         tr.THRESHOLD_H3_SUMMARY_FILENAME)
-
 
 class TestSmokeRegression:
     def test_guard_reads_the_path_the_script_writes(self):

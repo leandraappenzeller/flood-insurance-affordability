@@ -583,3 +583,233 @@ uncertainty is reported somewhere" as deliberately uncovered while D6 was open.
 It is now covered — see requirements A–L in
 `tests/test_threshold.py::TestStage2bHansenLrConfidenceSet` and
 `tests/test_sq2_imposed_tau.py::TestStage2bIsTheSameProcedureInBothFiles`.
+
+---
+
+## D7 — the Hansen method lock: nonpar=2 primary, no bespoke clustering (2026-08-10)
+
+### The decision
+
+Primary SQ2/H3 inference follows **Hansen's published and distributed
+heteroskedastic threshold methodology** for the tract-level bivariate model, as
+closely as practicable. Census tracts are treated as **independent observations**
+for primary threshold inference. The within-county residual dependence measured
+in `docs/SQ2_RESIDUAL_DEPENDENCE_DIAGNOSTIC.md` is documented as a **limitation**
+and does **not** trigger a bespoke cluster-robust extension of his tests.
+
+### What is now locked
+
+| Stage | Method |
+|---|---|
+| model | two-regime threshold regression with **regime-specific intercepts and FIAR slopes**; one equally-weighted observation per tract; no controls, no fixed effects, own τ per outcome |
+| 1 existence | heteroskedastic sup-LM, `thr_het.R`; **per-observation N(0,1) multipliers**, never Rademacher, never county-blocked; plus-one MC p (a project convention, not Hansen's raw proportion); Holm over {CER, CDI, DII} |
+| 2a location | argmin SSE over the full admissible observed-value grid; trim 0.15, min regime share 0.10; no cap |
+| 2b uncertainty | **PRIMARY: Hansen `nonpar=2`**, Epanechnikov kernel with his plug-in bandwidth — the default his `thr_est.R` ships. **`nonpar=1` quadratic retained as a labelled sensitivity.** No fallback in either direction |
+| 3/4 | White HC0; one-sided Δβ test; fitted-value discontinuity descriptive, unchanged in this pass |
+
+`switching_intercept` / `common_intercept` no longer appear anywhere in the SQ2
+sources. The thesis-facing description is "two-regime threshold regression with
+regime-specific intercepts and FIAR slopes".
+
+### The dependence posture, stated exactly
+
+The reason for independent-observation inference is **not** that dependence is
+absent. It is present and measured: residual Moran's I = **+0.187994** (CER),
+**+0.062689** (CDI), **+0.020745** (DII), permutation p ≤ 0.001 for all three
+under the county-block neighbourhood definition, on the full national sample.
+
+The reason is that **Hansen's distributed procedures supply no county-cluster
+version of the unidentified-threshold inference**, and constructing one would be
+a bespoke extension rather than a published method. Accordingly:
+
+* no county-clustered SE reaches Stage 3 or Stage 4;
+* no county multiplier reaches Stage 1;
+* no county block bootstrap reaches τ;
+* the Moran statistic selects no estimator and is labelled
+  **ASSUMPTION / LIMITATION DIAGNOSTIC — NOT AN ESTIMATOR-SELECTION TEST**;
+* independence is **not** described as empirically established, Moran's I is
+  **not** described as a test of independence, and the dependence issue is **not**
+  described as solved.
+
+**Limitation, for the Methods chapter:** *residual within-county dependence
+remains detectable after fitting the threshold model. Primary threshold inference
+nevertheless follows Hansen's independent-observation heteroskedastic framework;
+the reported inferential uncertainty may therefore be understated if this
+dependence is material.*
+
+### The methodological precedent, stated without overstatement
+
+Hansen's own growth application (`growth.R`, Hansen 2000 §5) is **cross-sectional**,
+uses **heteroskedasticity-consistent** inference, uses the **Hansen (1996)
+heteroskedastic LM** threshold-existence test, uses **bootstrap p-values** because
+τ is unidentified under H0, estimates the nuisance scale with an **Epanechnikov
+kernel and a plug-in bandwidth**, and introduces **no cluster-robust threshold
+procedure**.
+
+That is a **published precedent for the independent-observation heteroskedastic
+implementation**. It is *not* evidence that clustering is unnecessary in the NFIP
+application. The detected within-county dependence remains an additional
+limitation of this application, which his data did not face and his method does
+not address.
+
+### FINDING — Hansen's distributed nonpar=2 degenerates on this data
+
+Reported, **not repaired**. His second bandwidth line
+
+    hband <- sige/(4*f*((m1[3]+(m1[2]+2*m1[3]*qhat)*df/f)^2))
+
+carries no `n^(-1/5)` and no fifth root, so it is not dimensionless in q. On the
+FIAR ratio scale (q ≈ 0.01) it collapses:
+
+| outcome | plug-in bandwidth | observations inside the kernel |
+|---|---|---|
+| CER | 3.84 × 10⁻³⁷ | **1 of 25,505** |
+| CDI | 2.68 × 10⁻³⁹ | **1 of 23,462** |
+| DII | 1.73 × 10⁻³⁴ | **1 of 23,462** |
+
+With one observation inside the bandwidth, `eta² = g2/g1` reduces algebraically
+to that single observation's squared residual — no local averaging occurs at all.
+A degeneracy **check** was added; the **formula was not touched**. No bandwidth
+floor, no Silverman rule, no `dpill`, no cross-validation, no fifth root, and no
+fallback to `nonpar=1`. Stage 2b's primary status is *failed, reason stated*, and
+`nonpar=1` stays labelled a sensitivity.
+
+Confirmed cause: the procedure is **not scale-equivariant**. Re-expressing q from
+a ratio to percentage points moves the bandwidth by a factor of **≈ 7.1 × 10³**
+away from equivariance, while the *pilot* bandwidth `2.344·sd(q)/n^0.2` rescales
+exactly. The non-equivariance enters at the second bandwidth line and nowhere
+else. This is why his growth application (q in hundreds) is unaffected and this
+one is. Measured in `tests/test_sq2_nonpar2.py::TestScaleDiagnostic`.
+
+**Open for the author:** whether to report Stage 2b as unavailable under the
+distributed method, to report the `nonpar=1` set as primary under its own name,
+or to adopt a q rescaling — a choice with consequences that has not been made here.
+
+### Robustness battery
+
+`with_controls` and `risk_controls_only` are **removed** (controls change the
+estimand rather than checking robustness), together with the by-regime
+collinearity diagnostic that existed only to defend them and the control-variant
+τ-comparison block. Six variants remain: `primary`, `choi_fiar`, `trim_0.10`,
+`trim_0.20`, `imposed_cer_tau`, `building_only`.
+
+### STILL OPEN — not resolved by this pass
+
+**The formal H3 integration of an adverse level shift and/or slope steepening
+remains an AUTHOR DECISION.** Stage 3/4 are untouched here: the fitted-value
+discontinuity still carries no inference, no OR rule exists, and the verdict
+architecture is unchanged. No H3 verdict produced under this code is a final
+thesis verdict until that decision is made.
+
+---
+
+## D8 — final SQ2 method lock before the final run (AUTHOR DECISION, 2026-08-10)
+
+**Supersedes D7 on Stage 2b only.** D7 set the primary nuisance scale to Hansen's
+distributed default `nonpar=2`; the diagnostic implementation it mandated then
+established that that default degenerates here. Everything else in D7 — the
+model, Stage 1, Stage 2a, HC0, the dependence posture, the robustness cleanup —
+stands unchanged.
+
+### 1. Stage 2b: `nonpar=1` is PRIMARY
+
+> Hansen's distributed `nonpar=2` kernel estimator was reproduced literally but
+> yielded a numerically degenerate plug-in bandwidth in all three thesis
+> outcomes, leaving effectively one observation with positive kernel weight. The
+> `nonpar=1` quadratic-regression option, which is also explicitly provided in
+> Hansen's distributed code, is therefore used for the primary nuisance-scale
+> estimate and LR confidence set rather than modifying the kernel bandwidth rule.
+
+| | bandwidth | obs with positive kernel weight |
+|---|---|---|
+| CER | 3.84 × 10⁻³⁷ | 1 of 25,505 |
+| CDI | 2.68 × 10⁻³⁹ | 1 of 23,462 |
+| DII | 1.73 × 10⁻³⁴ | 1 of 23,462 |
+
+`nonpar=2` remains implemented, literal and unchanged, and is reported as a
+diagnostic/reproduction. **This is not a claim that `nonpar=2` is generally
+invalid** — it is a finding about this data at this q scale. Nothing was
+repaired: no bandwidth floor, no rescaling of q, no fifth root, no fallback.
+
+### 2. H3 architecture — component-wise, no composite rule
+
+| component | status |
+|---|---|
+| **A. existence** | Hansen heteroskedastic sup-LM. INFERENTIAL, Holm over {CER, CDI, DII} |
+| **B. slope** | Δβ = β_above − β_below, one-sided `H0: Δβ ≤ 0`. INFERENTIAL, unchanged implementation |
+| **C. level** | J = Ŷ(τ̂⁺) − Ŷ(τ̂⁻): magnitude, sign, outcome units. **DESCRIPTIVE.** No p-value, no SE-based significance claim, no continuity test, no jump test |
+| **D. composite** | **NONE.** No "slope OR level" rule, no omnibus p-value, no combined significance rule |
+
+The threshold pattern is *described* by four labels
+(`describe_threshold_pattern`), which carry no p-value and reach no verdict:
+
+1. positive level shift + supported slope increase → *adverse level shift accompanied by post-threshold steepening*
+2. little/no level shift + supported slope increase → *adverse intensification primarily through slope steepening*
+3. positive level shift + no supported slope increase → *fitted relationship changes mainly through an immediate level shift; no formal evidence that the post-threshold gradient steepens*
+4. neither → *threshold existence may be detected, but the estimated regime pattern does not show the adverse form anticipated by H3*
+
+`assign_h3_verdict` still reads exactly two inferential inputs (existence, slope)
+and cannot see the level shift — asserted by test.
+
+### 3. The LR confidence SET is reported as a set
+
+Per outcome the artefact carries τ̂, candidate count, accepted count, connected
+component count, disconnected flag, full-support flag and the exact component
+boundaries, plus a fixed-wording `tau_ci_readout`. A disconnected set is called a
+**"95% Hansen LR confidence set"**, never a confidence interval, and
+`[min, max]` is labelled a convenience envelope whose interior values were
+rejected. Where the set spans the whole admissible support the readout says so
+and adds that *the threshold location is therefore not localised by this
+confidence-set procedure* — a result, not a software failure.
+
+Measured under `nonpar=1` on the full national sample:
+
+| | τ̂ | accepted / candidates | components | readout |
+|---|---|---|---|---|
+| CER | 0.01002974 | 8,091 / 17,794 | **14, disconnected** | envelope [0.009183, 0.016598] |
+| CDI | 0.01008380 | 1,159 / 16,367 | **39, disconnected** | envelope [0.009827, 0.016672] |
+| DII | 0.00826592 | 16,367 / 16,367 | 1, **full support** | not localised |
+
+### 4. Dependence posture — unchanged
+
+Observation-level, heteroskedasticity-robust, no county-cluster extension.
+Residual within-county dependence remains an explicit limitation diagnostic
+(D7 §"dependence posture"). Not revisited here.
+
+### 5. Not yet run
+
+`--mode final` has NOT been run and no canonical H3 artefact has been
+overwritten. The code is ready for it on author approval.
+
+---
+
+## D9 — semantic safeguard on the fitted level shift (AUTHOR DECISION, 2026-08-10)
+
+Refines D8 §2 wording only. **No estimator, test, p-value, confidence set,
+threshold estimate or bootstrap procedure was changed.**
+
+The fitted level shift `J = Ŷ(τ̂⁺) − Ŷ(τ̂⁻)` is descriptive **because no formal
+continuity/jump test is conducted for it**. It must therefore never contribute to
+an inferential H3 support or rejection, and no output may let it appear to.
+
+* Formal H3 inference rests on **two** things only: the Hansen heteroskedastic
+  sup-LM existence result and the pre-specified one-sided slope-change test.
+  `assign_h3_verdict` takes exactly those (plus estimation/identification status)
+  and cannot see `J` — already true before this pass, now asserted exhaustively.
+* Every `H3_PATTERN_*` string opens with `H3_PATTERN_PREFIX` =
+  **"DESCRIPTIVE (not an H3 verdict): "**, and every pattern that mentions a
+  level shift carries `LEVEL_SHIFT_DESCRIPTIVE_CLAUSE`.
+* New `describe_level_shift()` produces the thesis-facing sentence with the
+  magnitude in percentage points and the caveat in the same breath. For CER:
+
+  > No formal evidence of post-threshold slope steepening is detected. The fitted
+  > model nevertheless displays a positive level shift of approximately 3.33
+  > percentage points at the estimated threshold; this level shift is descriptive
+  > because no separate formal continuity test is conducted.
+
+* `h3_threshold_pattern` → **`fitted_pattern_descriptive`**: an `h3_` prefix on a
+  column that reads `J` implies `J` is part of the H3 decision.
+* New `level_shift_inferential_status` in every row: *"DESCRIPTIVE ONLY — no
+  formal continuity/jump test is conducted; the fitted level shift carries no
+  p-value, no standard error, no confidence interval and no Holm family, and it
+  reaches no H3 verdict."*

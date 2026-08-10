@@ -68,11 +68,20 @@ STAGE 2b -- HOW UNCERTAIN IS IT?
     kink. Its critical value assumes this file's own inference framework
     (DEPENDENCE_ASSUMPTION: independent tracts).
 
-    Hansen's `nonpar=2` KERNEL option is NOT implemented, and no bandwidth of any
-    kind appears anywhere in this file. If the quadratic scale comes out invalid
-    (g1 <= 0, g2 <= 0, or non-finite), STAGE 2b ALONE fails for that outcome:
-    tau_ci_ok goes False with a stated reason, and tau_hat, Stage 1, Stage 3,
-    Stage 4 and the verdict are computed exactly as they otherwise would be.
+    Hansen's `nonpar=2` KERNEL option IS implemented, literally, in
+    hansen_kernel_eta_hat_sq() — but as a DIAGNOSTIC/REPRODUCTION, not as the
+    primary. On all three thesis outcomes its plug-in bandwidth degenerates
+    (3.84e-37 / 2.68e-39 / 1.73e-34), leaving exactly one observation with
+    positive kernel weight, so it performs no local smoothing at all. Author
+    decision D8 therefore makes the quadratic option primary RATHER THAN
+    MODIFYING HIS BANDWIDTH RULE, which is left exactly as distributed. That is a
+    finding about this data at this q scale, not a claim that nonpar=2 is
+    generally invalid.
+
+    If the quadratic scale comes out invalid (g1 <= 0, g2 <= 0, or non-finite),
+    STAGE 2b ALONE fails for that outcome: tau_ci_ok goes False with a stated
+    reason, and tau_hat, Stage 1, Stage 3, Stage 4 and the verdict are computed
+    exactly as they otherwise would be. There is no fallback to the kernel.
 
     THE ACCEPTED SET IS KEPT AS A SET, NEVER A HULL. `accepted_robust` in the
     LR-profile parquet is one flag per candidate and is the authoritative object.
@@ -108,6 +117,11 @@ STAGE 4A -- THE CONFIRMATORY TEST, and the only one H3 rests on.
     result.
 
 STAGE 4B -- THE FITTED-VALUE DISCONTINUITY, DESCRIPTIVE ONLY.
+    Reported component-wise beside Stage 4A and NEVER combined with it: there is
+    no "slope OR level" rule, no omnibus p-value and no combined significance
+    rule anywhere in this file (D8). The four `H3_PATTERN_*` labels DESCRIBE which
+    of the two components the fitted model shows; they carry no p-value and reach
+    no verdict.
         fitted_below_at_tau = f_below(tau_hat)
         fitted_above_at_tau = f_above(tau_hat)
         estimated_level_discontinuity = fitted_above_at_tau - fitted_below_at_tau
@@ -221,7 +235,7 @@ from typing import List, Tuple, Optional, Union, Any
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from config import (PROCESSED_DATA_DIR, IN_FORCE_MODE,
+from config import (PROCESSED_DATA_DIR, RAW_DATA_DIR, IN_FORCE_MODE,
                     MIN_POLICIES_PER_TRACT)
 
 import numpy as np
@@ -231,7 +245,8 @@ from scipy import stats
 import core_io
 import core_stats
 from core_stats import B19001_MIDPOINTS, B19001_COLS
-from sq2_core import aggregate_outcome_year
+from sq2_core import aggregate_outcome_year_ct_harmonised
+import core_geo
 
 ANALYSIS_NAME: str = ("SQ2 primary H3 — Hansen threshold in the FIAR burden "
                       "distribution, own thresholds for CER / CDI / DII")
@@ -296,6 +311,45 @@ INCOME_TERCILES_NATIONAL: bool = True         # take the national income tercile
 MODEL_SPECIFICATION: str = "fully_switching"  # Hansen's own spec, the only one implemented; recorded in every output
 LR_CONF_LEVEL: float = 0.95                   # Hansen (2000) confidence level for the LR region
 LR_CRITICAL_VALUE: float = -2.0 * math.log(1.0 - math.sqrt(LR_CONF_LEVEL)) #At conf=0.95 this is 7.3522767, i.e. his Table I value 7.35.
+# --- STAGE 2b NUISANCE-SCALE METHOD (Hansen thr_est.R `nonpar`) -------------
+# Hansen's thr_est.R offers BOTH, and this project uses both -- but not in the
+# roles his file's own default suggests. AUTHOR DECISION, 2026-08-10 (D8):
+#
+#   1 = his QUADRATIC-REGRESSION option.   *** PRIMARY ***
+#   2 = his Epanechnikov KERNEL with the plug-in bandwidth, the default his
+#       distributed file ships with (`nonpar <- 2`, L67).  DIAGNOSTIC ONLY.
+#
+# WHY THE DISTRIBUTED DEFAULT IS NOT THE PRIMARY HERE. nonpar=2 was reproduced
+# literally and is kept literal. On all three thesis outcomes its plug-in
+# bandwidth degenerates -- 3.84e-37 (CER), 2.68e-39 (CDI), 1.73e-34 (DII) --
+# leaving exactly ONE observation of 25,505 / 23,462 / 23,462 with positive
+# kernel weight, so g2/g1 performs no local smoothing at all. The quadratic
+# option, which Hansen's distributed code also explicitly provides, is therefore
+# used for the primary nuisance scale and LR confidence set RATHER THAN
+# MODIFYING HIS KERNEL BANDWIDTH RULE. No bandwidth was repaired, floored,
+# rescaled or given a fifth root, and nothing falls back between the two.
+#
+# This is a statement about THIS data at THIS q scale. It is NOT a claim that
+# nonpar=2 is generally invalid.
+ETA_NONPAR_QUADRATIC: int = 1
+ETA_NONPAR_KERNEL: int = 2
+ETA_NONPAR_PRIMARY: int = ETA_NONPAR_QUADRATIC
+ETA_NONPAR_DIAGNOSTIC: int = ETA_NONPAR_KERNEL
+# Retained name, redirected: every existing reference to "the other one" now
+# means the kernel. Kept so no call site silently changes meaning.
+ETA_NONPAR_SENSITIVITY: int = ETA_NONPAR_DIAGNOSTIC
+# Below this many observations inside the plug-in bandwidth, g2/g1 is not a
+# local average at all — see the degeneracy note in hansen_kernel_eta_hat_sq().
+# 2 is the forced value (one point cannot be averaged), not a tuned one.
+ETA_KERNEL_MIN_IN_BANDWIDTH: int = 2
+
+ETA_METHOD_LABEL: dict[int, str] = {
+    ETA_NONPAR_QUADRATIC: ("Hansen nonpar=1 quadratic-regression nuisance scale "
+                           "(PRIMARY; thr_est.R's other published option)"),
+    ETA_NONPAR_KERNEL: ("Hansen nonpar=2 Epanechnikov kernel with plug-in bandwidth "
+                        "(DIAGNOSTIC/REPRODUCTION ONLY - degenerate on this data)"),
+}
+
 REGEOCODE_CER_THRESHOLD: float = 0.80         # |CER| at/above this is "near 1" (S3.5 safeguard)
 REGEOCODE_OFFSET_RATIO: float = 0.50          # county net change below this fraction of the tract's own swing -> flagged
 
@@ -328,6 +382,16 @@ FIAR_DEFINITION_COLS: dict[str, Tuple[str, str]] = {
 FIAR_TRACT_FILENAME_TMPL = "fiar_tract_B19013_{year}.parquet"
 NFIP_ANALYSIS_FILENAME = "nfip_sfh_analysis.parquet"
 ACS_ANALYSIS_FILENAME_TMPL = "acs_analysis_{year}.parquet"
+
+# --- CONNECTICUT IDENTIFIER HARMONISATION (raw data, not produced by a stage) ---
+# The outcome aggregates below are built from raw NFIP, which carries CT's LEGACY
+# county-based GEOIDs, while the FIAR panel they join to carries the 2022
+# PLANNING-REGION GEOIDs. core_geo owns the one mapping that closes that gap and
+# needs both files to build it. Names taken FROM core_geo where it publishes one,
+# so a renamed Census file is a one-line change in the module that owns the
+# geography rather than a second literal here.
+CROSSWALK_FILENAME = "tab20_tract20_tract10_natl.txt"
+CT_RELATIONSHIP_FILENAME = core_geo.CT_RELATIONSHIP_FILENAME
 
 AttritionLog = List[Tuple[str, str, int, int]]
 
@@ -1096,13 +1160,203 @@ def existence_test(
 
 
 # --- STAGE 2b: Hansen's heteroskedastic LR confidence SET ---------
-def estimate_eta_hat_sq(
-    q: np.ndarray, X: np.ndarray, coef: np.ndarray, resid: np.ndarray,
-    gamma_hat: float,
+def hansen_kernel_eta_hat_sq(
+    q: np.ndarray, r1: np.ndarray, resid: np.ndarray, gamma_hat: float,
 ) -> dict[str, Any]:
     """
-    Hansen's heteroskedastic nuisance scale eta_hat^2, by his QUADRATIC option
-    (thr_est.R `nonpar=1`). This is the only option implemented.
+    Hansen's heteroskedastic nuisance scale by his KERNEL option, `nonpar=2` —
+    "an Epanechnikov kernel with automatic bandwidth", and the DEFAULT his
+    distributed thr_est.R ships with (`nonpar <- 2`, thr_est.R L67).
+
+    LITERAL TRANSLATION OF thr_est.R L193-207. Line for line, R on the left:
+
+        sigq  <- sqrt(mean((q-mean(q))^2))          sigq
+        hband <- 2.344*sigq/(n^(.2))                pilot bandwidth
+        u     <- (qhat-q)/hband ;  u2 <- u^2
+        f     <- mean((1-u2)*(u2<=1))*(.75/hband)   density at qhat
+        df    <- -mean(-u*(u2<=1))*(1.5/(hband^2))  its derivative
+        eps   <- r1 - qx%*%m1
+        sige  <- (t(eps)%*%eps)/(n-3)
+        hband <- sige/(4*f*((m1[3]+(m1[2]+2*m1[3]*qhat)*df/f)^2))   <- SECOND bandwidth
+        u2    <- ((qhat-q)/hband)^2
+        kh    <- ((1-u2)*.75/hband)*(u2<=1)
+        g1    <- mean(kh*r1) ;  g2 <- mean(kh*r2)
+        eta2  <- g2/g1
+
+    R's m1[3] is Python's m1[2] and R's m1[2] is Python's m1[1]: R indexes from 1.
+
+    WHAT IS DELIBERATELY *NOT* DONE TO THIS FORMULA
+    ------------------------------------------------
+    The second `hband` is a plug-in expression carrying NO n^(-1/5) factor and NO
+    fifth root, unlike the textbook MSE-optimal plug-in it resembles. That is
+    what the distributed code computes, and it is reproduced as distributed. This
+    function does not add a fifth root, does not substitute Silverman's rule,
+    does not call a bandwidth selector, does not impose a floor on the bandwidth
+    and has no adaptive fallback. If the expression behaves badly on a dataset,
+    that is a FINDING about the distributed method and is reported as one — it is
+    not repaired here and then still labelled Hansen.
+
+    A CONSEQUENCE, MEASURED NOT ASSUMED: because that second bandwidth is not
+    dimensionless in q, the procedure is NOT scale-equivariant. Re-expressing q
+    from a ratio to percentage points changes eta_hat^2 and can change the
+    accepted set. `tests/test_sq2_nonpar2.py::TestScaleEquivariance` measures it.
+    This is a property of the published implementation, recorded so a reader
+    knows the units the result is conditional on.
+
+    PROVENANCE: transcribed 2026-07-29 into sq2_validate_hansen.hansen_kernel_eta2,
+    where it was validated against Hansen (2000) Section 5 — his published 95% LR
+    interval [594, 1794] and 40 countries inside it, both reproduced (rows 6-7 of
+    output/tables/validation/hansen_replication.csv). Moved HERE on 2026-08-10 so
+    the estimator owns its own primary method and the validator imports it rather
+    than keeping a second copy.
+
+    Parameters
+    ----------
+    r1 : np.ndarray
+        (x_i'(theta1-theta2))^2, from _regime_difference() — NOT recomputed here.
+    resid : np.ndarray
+        The two-regime fit's residuals, in the SAME row order as q and r1. In
+        Hansen's code this is `ej <- rbind(e1,e2)`, which lines up with x and q
+        only because he sorts the whole dataset by q first (thr_est.R L93-96).
+        Pairing each observation with its own residual is that same object,
+        without depending on the caller having sorted anything.
+
+    Returns
+    -------
+    dict: eta_hat_sq, g1, g2, ok, failure_reason, plus every intermediate the
+    R-correspondence tests compare (hband_pilot, f, df, sige, hband, m1).
+    """
+    # PROVENANCE: Hansen thr_est.R L193-207 — his nonpar=2 kernel option,
+    # implemented as distributed. See the docstring on what is NOT "fixed".
+    def _fail(reason: str, **extra: Any) -> dict[str, Any]:
+        out = {"eta_hat_sq": float("nan"), "g1": float("nan"), "g2": float("nan"),
+               "ok": False, "failure_reason": reason, "nonpar": 2}
+        out.update(extra)
+        return out
+
+    q = np.asarray(q, dtype=float)
+    n = len(q)
+    if n < 4:
+        return _fail("kernel nuisance-scale estimate invalid (n < 4, sige needs n-3)")
+    r2 = r1 * (resid ** 2)                                   # thr_est.R L186
+
+    # The LITERAL [1, q, q^2] design. estimate_eta_hat_sq()'s nonpar=1 branch
+    # standardises q first for conditioning; this branch must NOT, because
+    # m1[1] and m1[2] enter the bandwidth expression in the RAW q scale and a
+    # reparameterised coefficient is a different number there.
+    qx = np.column_stack([np.ones_like(q), q, q ** 2])       # thr_est.R L187
+    try:
+        m1, *_ = np.linalg.lstsq(qx, r1, rcond=None)         # R: qr.solve(qx,r1)
+    except np.linalg.LinAlgError:
+        return _fail("kernel nuisance-scale estimate invalid (singular [1,q,q^2] design)")
+
+    sigq = float(np.sqrt(np.mean((q - q.mean()) ** 2)))       # thr_est.R L194
+    if not np.isfinite(sigq) or sigq <= 0:
+        return _fail("kernel nuisance-scale estimate invalid (q has zero variance)")
+    hband_pilot = 2.344 * sigq / (n ** 0.2)                   # thr_est.R L195
+    u = (gamma_hat - q) / hband_pilot                         # thr_est.R L196
+    u2 = u ** 2                                               # thr_est.R L197
+    f = float(np.mean((1 - u2) * (u2 <= 1)) * (0.75 / hband_pilot))    # L198
+    dfd = float(-np.mean(-u * (u2 <= 1)) * (1.5 / hband_pilot ** 2))   # L199
+    eps = r1 - qx @ m1                                        # thr_est.R L200
+    sige = float(eps @ eps / (n - 3))                         # thr_est.R L201
+
+    if not np.isfinite(f) or f == 0.0:
+        return _fail("kernel nuisance-scale estimate invalid (pilot density f = 0 "
+                     "at tau_hat: no observation inside the pilot bandwidth)",
+                     hband_pilot=hband_pilot, f=f, df=dfd, sige=sige)
+    denom = 4.0 * f * ((m1[2] + (m1[1] + 2 * m1[2] * gamma_hat) * dfd / f) ** 2)  # L202
+    if not np.isfinite(denom) or denom == 0.0:
+        return _fail("kernel nuisance-scale estimate invalid (plug-in bandwidth "
+                     "denominator is zero or non-finite)",
+                     hband_pilot=hband_pilot, f=f, df=dfd, sige=sige)
+    hband = float(sige / denom)                               # thr_est.R L202
+    if not np.isfinite(hband) or hband <= 0:
+        return _fail(f"kernel nuisance-scale estimate invalid (plug-in bandwidth "
+                     f"{hband!r} is not positive finite)",
+                     hband_pilot=hband_pilot, f=f, df=dfd, sige=sige, hband=hband)
+
+    u2 = ((gamma_hat - q) / hband) ** 2                       # thr_est.R L203
+    kh = ((1 - u2) * 0.75 / hband) * (u2 <= 1)                # thr_est.R L204
+    g1 = float(np.mean(kh * r1))                              # thr_est.R L205
+    g2 = float(np.mean(kh * r2))                              # thr_est.R L206
+
+    n_in_band = int(np.sum(u2 <= 1))
+    common = {"hband_pilot": hband_pilot, "f": f, "df": dfd, "sige": sige,
+              "hband": hband, "m1": m1, "n_in_band": n_in_band}
+
+    # DEGENERACY CHECK — reports, never repairs.
+    #
+    # The formula above is Hansen's, untouched. What is checked here is whether
+    # its OUTPUT can bear the meaning "a locally smoothed ratio at tau_hat".
+    # tau_hat is itself an observed value of q, so the point tau_hat always sits
+    # inside its own bandwidth; with n_in_band == 1 it is the ONLY one, every
+    # other kernel weight is exactly zero, and
+    #     eta_hat^2 = g2/g1 = (r1_i * e_i^2)/r1_i = e_i^2
+    # collapses to ONE observation's squared residual. No averaging of any kind
+    # has taken place. That is not a tolerance judgement or a tuning threshold:
+    # below two observations there is arithmetically nothing to average, so the
+    # quantity is not the estimator it is named after.
+    #
+    # This does NOT alter the bandwidth, add a floor, or fall back to nonpar=1.
+    # It marks Stage 2b's PRIMARY status failed with the reason stated, and every
+    # intermediate is returned so the failure can be read rather than guessed at.
+    if n_in_band < ETA_KERNEL_MIN_IN_BANDWIDTH:
+        return _fail(
+            f"kernel nuisance-scale estimate degenerate: Hansen's plug-in "
+            f"bandwidth is {hband:.3e}, which leaves {n_in_band} of {n:,} "
+            f"observations inside the kernel, so g2/g1 reduces to a single "
+            f"observation's squared residual rather than a local average. "
+            f"Reported as a property of the distributed nonpar=2 formula on this "
+            f"data, NOT repaired (no bandwidth floor, no rule substitution, no "
+            f"fallback to nonpar=1).",
+            g1=float(np.mean(kh * r1)), g2=float(np.mean(kh * r2)), **common)
+    if not (np.isfinite(g1) and np.isfinite(g2)) or g1 <= 0 or g2 <= 0:
+        which = []
+        if not (np.isfinite(g1) and np.isfinite(g2)):
+            which.append("non-finite g1/g2")
+        if np.isfinite(g1) and g1 <= 0:
+            which.append("g1 <= 0")
+        if np.isfinite(g2) and g2 <= 0:
+            which.append("g2 <= 0")
+        return _fail("kernel nuisance-scale estimate invalid ("
+                     + ", ".join(which) + ")", g1=g1, g2=g2, **common)
+    eta_sq = g2 / g1                                          # thr_est.R L208
+    if not np.isfinite(eta_sq) or eta_sq <= 0:
+        return _fail("kernel nuisance-scale estimate invalid "
+                     "(eta_hat_sq <= 0 or non-finite)", g1=g1, g2=g2, **common)
+    return {"eta_hat_sq": float(eta_sq), "g1": g1, "g2": g2, "ok": True,
+            "failure_reason": "", "nonpar": 2, **common}
+
+
+def estimate_eta_hat_sq(
+    q: np.ndarray, X: np.ndarray, coef: np.ndarray, resid: np.ndarray,
+    gamma_hat: float, nonpar: int = ETA_NONPAR_PRIMARY,
+) -> dict[str, Any]:
+    """
+    Hansen's heteroskedastic nuisance scale eta_hat^2, by either of the two
+    options his thr_est.R offers. `nonpar` selects, and NOTHING ELSE DOES:
+
+      nonpar=1  PRIMARY (author decision D8, 2026-08-10). His quadratic-
+                regression option, implemented below. It is the DEFAULT of this
+                function, so a caller that omits the argument gets the primary
+                method.
+      nonpar=2  DIAGNOSTIC / REPRODUCTION ONLY. Epanechnikov kernel with his
+                plug-in bandwidth — the default his distributed code ships with.
+                Delegates to hansen_kernel_eta_hat_sq(); read that docstring for
+                the literal line-by-line correspondence and for what is
+                deliberately not "corrected" in it. It is not primary here
+                because its plug-in bandwidth degenerates on all three thesis
+                outcomes, leaving one observation with positive kernel weight.
+
+    THERE IS NO FALLBACK BETWEEN THEM, in either direction. A caller that asks
+    for one and gets a failure gets the failure. estimate_outcome_h3() computes
+    BOTH and reports both: the primary confidence set is built from nonpar=1
+    alone, and the nonpar=2 quantities live only under `*_diagnostic_nonpar2`
+    column names. Silently promoting either would publish a set under a method
+    string that did not produce it.
+
+    Below this line is the nonpar=1 QUADRATIC option (thr_est.R L187-192, L208).
 
         r1_i = [x_i'(theta1 - theta2)]^2
         r2_i = r1_i * e_i^2
@@ -1122,11 +1376,17 @@ def estimate_eta_hat_sq(
     failure_reason (str, empty when ok). A failure here disables STAGE 2b ONLY --
     see the note at the guard below.
     """
-    # PROVENANCE: Hansen thr_est.R L184-191, L206 — his nonpar=1 quadratic option,
-    # implemented as published. His nonpar=2 kernel option is NOT implemented.
+    # PROVENANCE: Hansen thr_est.R L185-192, L208 — his nonpar=1 quadratic option,
+    # implemented as published. nonpar=2 is his kernel option, above.
     diff = _regime_difference(q, X, coef)
-    r1 = diff ** 2                      # thr_est.R L184
-    r2 = r1 * (resid ** 2)              # thr_est.R L185
+    r1 = diff ** 2                      # thr_est.R L185
+    if nonpar == ETA_NONPAR_KERNEL:
+        return hansen_kernel_eta_hat_sq(q, r1, resid, gamma_hat)
+    if nonpar != ETA_NONPAR_QUADRATIC:
+        raise ValueError(
+            f"nonpar must be {ETA_NONPAR_QUADRATIC} (quadratic) or "
+            f"{ETA_NONPAR_KERNEL} (Epanechnikov kernel), got {nonpar!r}")
+    r2 = r1 * (resid ** 2)              # thr_est.R L186
 
     # Centre and scale q before the quadratic. q is a FIAR ratio (~0.01), so a raw
     # [1, q, q^2] design has q^4 Gram entries ~1e-8 and is badly conditioned.
@@ -1145,7 +1405,7 @@ def estimate_eta_hat_sq(
         return {"eta_hat_sq": float("nan"), "g1": float("nan"), "g2": float("nan"),
                 "ok": False,
                 "failure_reason": "quadratic nuisance-scale estimate invalid "
-                                  "(singular quadratic design)"}
+                                  "(singular quadratic design)", "nonpar": ETA_NONPAR_QUADRATIC}
 
     gh = (gamma_hat - q_mean) / q_sd
     qh = np.array([1.0, gh, gh ** 2])
@@ -1169,15 +1429,15 @@ def estimate_eta_hat_sq(
             which.append("g2 <= 0")
         return {"eta_hat_sq": float("nan"), "g1": g1, "g2": g2, "ok": False,
                 "failure_reason": "quadratic nuisance-scale estimate invalid ("
-                                  + ", ".join(which) + ")"}
+                                  + ", ".join(which) + ")", "nonpar": ETA_NONPAR_QUADRATIC}
 
     eta_sq = g2 / g1                    # thr_est.R L206
     if not np.isfinite(eta_sq) or eta_sq <= 0:
         return {"eta_hat_sq": float("nan"), "g1": g1, "g2": g2, "ok": False,
                 "failure_reason": "quadratic nuisance-scale estimate invalid "
-                                  "(eta_hat_sq <= 0 or non-finite)"}
+                                  "(eta_hat_sq <= 0 or non-finite)", "nonpar": ETA_NONPAR_QUADRATIC}
     return {"eta_hat_sq": float(eta_sq), "g1": g1, "g2": g2,
-            "ok": True, "failure_reason": ""}
+            "ok": True, "failure_reason": "", "nonpar": ETA_NONPAR_QUADRATIC}
 
 
 def _format_components(comps: List[Tuple[float, float, int]], max_shown: int = 8) -> str:
@@ -1473,8 +1733,26 @@ def _assert_cer_denominator_agrees(df: pd.DataFrame, year: int, predicate: str =
         f"in-force definition.")
 
 
+def _geo_paths(crosswalk_path: Optional[str],
+               ct_relationship_path: Optional[str]) -> Tuple[str, str]:
+    """Resolve the two Census geography files, defaulting to data/raw/.
+
+    Defaulted rather than required so that assemble_outcomes()'s three existing
+    callers — main() here, 10b_SQ2_robustness.py:221 and
+    11_SQ3_coastal_inland.py:661 — inherit the Connecticut fix without a
+    call-site edit. All three join the same FIAR panel and all three hit the same
+    guard, so all three need it; a required argument would have been three edits
+    to make one repair. Overridable so the unit tests can hand in a synthetic
+    relationship pair."""
+    raw = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                       RAW_DATA_DIR)
+    return (crosswalk_path or os.path.join(raw, CROSSWALK_FILENAME),
+            ct_relationship_path or os.path.join(raw, CT_RELATIONSHIP_FILENAME))
+
+
 def assemble_outcomes(
     df_base: pd.DataFrame, con: duckdb.DuckDBPyConnection, nfip_path: str,
+    crosswalk_path: Optional[str] = None, ct_relationship_path: Optional[str] = None,
 ) -> Tuple[pd.DataFrame, AttritionLog]:
     """
     Build CER (extensive margin, full-exit tracts retained), CDI
@@ -1527,8 +1805,20 @@ def assemble_outcomes(
     # by regeocode_flag below -- this script's targeted substitute for
     # 10_SQ2_indicators's blanket
     # allocation.
-    agg_base = aggregate_outcome_year(con, nfip_path, y0, include_controls=True)
-    agg_later = aggregate_outcome_year(con, nfip_path, y1, include_controls=False)
+    #
+    # CONNECTICUT, and ONLY Connecticut. Raw NFIP carries CT's legacy county
+    # GEOIDs; df_base carries the planning-region GEOIDs 07 renamed them to. Both
+    # years go through the SAME harmonisation, so a tract's baseline count, its
+    # later-year count and its FIAR weight stay the same tract. This is a rename
+    # of a key, asserted injective in sq2_core; it allocates nothing and changes
+    # no count, and every non-CT row passes through untouched.
+    _xw, _ctrel = _geo_paths(crosswalk_path, ct_relationship_path)
+    agg_base, _ct_base = aggregate_outcome_year_ct_harmonised(
+        con, nfip_path, y0, True, _xw, _ctrel)
+    agg_later, _ct_later = aggregate_outcome_year_ct_harmonised(
+        con, nfip_path, y1, False, _xw, _ctrel)
+    print(core_geo.format_ct_report(_ct_base, f"NFIP outcome aggregate {y0}"))
+    print(core_geo.format_ct_report(_ct_later, f"NFIP outcome aggregate {y1}"))
 
     df = df_base.merge(agg_base, on="fips11", how="left", suffixes=("", "_basecheck"))
     _assert_cer_denominator_agrees(df, y0, agg_base.attrs.get("in_force_predicate", ""))
@@ -1991,8 +2281,30 @@ SLOPE_HYPOTHESIS: str = "H0: delta_beta <= 0  vs  H1: delta_beta > 0 (one-sided,
 # the set is not a bootstrap interval, a jump/kink-robust interval, or anything
 # model-robust. The critical value assumes the primary analysis's independent-tract
 # inference framework (DEPENDENCE_ASSUMPTION).
+# The method string describes THE METHOD THAT RAN and nothing else. The kernel's
+# status is a separate constant on purpose: a method string that also narrates
+# the option that did NOT run is a string a reader can misattribute.
 TAU_CI_METHOD: str = ("Hansen heteroskedastic LR confidence set, "
-                      "quadratic nuisance-scale estimator (nonpar=1)")
+                      "quadratic-regression nuisance-scale estimator (nonpar=1)")
+
+# Carried beside it in every artefact, so the reason nonpar=1 is primary travels
+# with the result rather than living only in the decision record.
+TAU_CI_DIAGNOSTIC_NOTE: str = (
+    "Hansen's nonpar=2 Epanechnikov-kernel option is reproduced literally and "
+    "reported as a DIAGNOSTIC only: on this data its plug-in bandwidth is "
+    "degenerate, leaving one observation with positive kernel weight, so it "
+    "performs no local smoothing. The quadratic option his distributed code also "
+    "provides is used for the primary nuisance scale and confidence set rather "
+    "than modifying his bandwidth rule. Neither option substitutes for the other. "
+    "This is a finding about this data at this q scale, not a claim that "
+    "nonpar=2 is generally invalid.")
+
+# A disconnected accepted set is a SET. The outer bounds are a convenience
+# envelope and are never described as the confidence region itself.
+TAU_CI_SET_SEMANTICS: str = (
+    "accepted-candidate SET; outer bounds are a convenience envelope only and "
+    "interior candidates may be rejected")
+
 TAU_CI_CONFIDENCE_LEVEL: float = LR_CONF_LEVEL
 TAU_CI_METHOD_NOT_APPLICABLE_IMPOSED: str = "not applicable - threshold imposed from CER"
 
@@ -2093,6 +2405,117 @@ def _plus_one_bootstrap_p(diffs: np.ndarray, null_value: float = 0.0,
 # design and is kept as a record of it, not as a description of this file.
 
 
+# --- THE THRESHOLD PATTERN, COMPONENT-WISE (author decision D8, 2026-08-10) ---
+# H3's evidence is reported as TWO SEPARATE COMPONENTS and never combined into a
+# single test:
+#
+#   SLOPE  Delta-beta > 0, the one-sided HC0 test of Stage 4A. INFERENTIAL.
+#   LEVEL  J = Yhat(tau+) - Yhat(tau-), the fitted level change at tau_hat.
+#          DESCRIPTIVE: magnitude, sign and units only. No p-value, no SE-based
+#          significance claim, no continuity test, no jump test.
+#
+# THERE IS NO COMPOSITE RULE. H3 is NOT "supported if slope OR level is
+# significant", there is no omnibus p-value, and no combined significance rule
+# exists anywhere in this file. The four labels below DESCRIBE the shape the
+# fitted model took; they are not tests, they carry no p-value, and nothing reads
+# them to decide a verdict.
+# EVERY ONE OF THESE STRINGS OPENS WITH THE SAME MARKER. A reader who meets one
+# of them in a table cell, a console line or a figure caption, with no
+# surrounding context, must be able to tell immediately that it is not a verdict.
+# The marker is a constant rather than four typed copies so it cannot drift.
+H3_PATTERN_PREFIX: str = "DESCRIPTIVE (not an H3 verdict): "
+
+# WHY THE LEVEL SHIFT IS DESCRIPTIVE, in the words that must travel with it.
+# No separate formal continuity/jump test is conducted anywhere in this file, so
+# the fitted discontinuity has no inferential status of any kind. This clause is
+# appended to every pattern that mentions a level shift.
+LEVEL_SHIFT_DESCRIPTIVE_CLAUSE: str = (
+    "this level shift is descriptive because no separate formal continuity test "
+    "is conducted")
+
+H3_PATTERN_LEVEL_AND_SLOPE: str = (
+    H3_PATTERN_PREFIX
+    + "adverse level shift accompanied by post-threshold steepening; "
+    + LEVEL_SHIFT_DESCRIPTIVE_CLAUSE
+    + ", and only the slope steepening carries formal evidence")
+H3_PATTERN_SLOPE_ONLY: str = (
+    H3_PATTERN_PREFIX
+    + "adverse intensification primarily through slope steepening")
+H3_PATTERN_LEVEL_ONLY: str = (
+    H3_PATTERN_PREFIX
+    + "no formal evidence of post-threshold slope steepening is detected; the "
+      "fitted model nevertheless displays a positive level shift at the "
+      "estimated threshold; "
+    + LEVEL_SHIFT_DESCRIPTIVE_CLAUSE)
+H3_PATTERN_NEITHER: str = (
+    H3_PATTERN_PREFIX
+    + "threshold existence may be detected, but the estimated regime pattern "
+      "does not show the adverse form anticipated by H3")
+
+H3_PATTERNS = (H3_PATTERN_LEVEL_AND_SLOPE, H3_PATTERN_SLOPE_ONLY,
+               H3_PATTERN_LEVEL_ONLY, H3_PATTERN_NEITHER)
+
+# What counts as "little/no fitted level shift" for the DESCRIPTIVE label only.
+# It gates no test and enters no verdict; it exists so the label does not call a
+# numerically negligible fitted difference an "adverse level shift". Expressed in
+# the outcome's own ratio units.
+H3_LEVEL_SHIFT_NEGLIGIBLE: float = 1e-4
+
+
+def describe_level_shift(level_shift: float,
+                        slope_increase_supported: bool) -> str:
+    """The thesis-facing sentence about the fitted level shift, with magnitude.
+
+    DESCRIPTIVE. This is the only place the fitted discontinuity is turned into
+    prose, so the caveat cannot be lost by a caller writing its own sentence. The
+    magnitude is stated in PERCENTAGE POINTS, the unit every outcome is reported
+    in, and the reason the quantity is descriptive is stated in the same breath
+    rather than in a footnote a reader may not reach.
+
+    It states no p-value, no significance, and no support for H3 -- there is no
+    formal continuity/jump test in this file for it to report.
+    """
+    if not np.isfinite(level_shift):
+        return "Fitted level shift at the estimated threshold: not available."
+    pp = outcome_ratio_to_pp(level_shift)
+    direction = "positive" if level_shift > 0 else (
+        "negative" if level_shift < 0 else "zero")
+    slope_clause = ("Formal evidence of post-threshold slope steepening is "
+                    "detected." if slope_increase_supported else
+                    "No formal evidence of post-threshold slope steepening is "
+                    "detected.")
+    return (f"{slope_clause} The fitted model "
+            f"{'nevertheless ' if not slope_increase_supported else ''}displays a "
+            f"{direction} level shift of approximately {abs(pp):.2f} percentage "
+            f"points at the estimated threshold; "
+            f"{LEVEL_SHIFT_DESCRIPTIVE_CLAUSE}.")
+
+
+def describe_threshold_pattern(level_shift: float,
+                               slope_increase_supported: bool) -> str:
+    """The component-wise description of the fitted threshold pattern.
+
+    DESCRIPTIVE ONLY. *level_shift* is the fitted-value difference at tau_hat and
+    contributes its SIGN and MAGNITUDE, never a significance claim -- Stage 4B
+    attaches no inference to it and this function invents none.
+    *slope_increase_supported* is Stage 4A's Holm-adjusted one-sided result,
+    already computed; it is read, not recomputed.
+
+    "Adverse" for the level component means a POSITIVE fitted shift, because
+    every outcome is oriented so that positive = erosion (INDICATOR_META).
+    """
+    if not np.isfinite(level_shift):
+        return H3_PATTERN_NEITHER if not slope_increase_supported else H3_PATTERN_SLOPE_ONLY
+    adverse_level = level_shift > H3_LEVEL_SHIFT_NEGLIGIBLE
+    if adverse_level and slope_increase_supported:
+        return H3_PATTERN_LEVEL_AND_SLOPE
+    if slope_increase_supported:
+        return H3_PATTERN_SLOPE_ONLY
+    if adverse_level:
+        return H3_PATTERN_LEVEL_ONLY
+    return H3_PATTERN_NEITHER
+
+
 def describe_slope_pattern(beta_below: float, beta_above: float) -> str:
     """
     PURELY DESCRIPTIVE point-estimate pattern -- reports what the two fitted
@@ -2124,6 +2547,13 @@ def describe_slope_pattern(beta_below: float, beta_above: float) -> str:
 # Holm-adjusted within their own fixed CER/CDI/DII family. Nothing else may
 # enter it -- in particular the estimated fitted-value discontinuity never can,
 # because it carries no inference at all.
+# Carried in every summary row beside the fitted discontinuity, so the artefact
+# states the quantity's status rather than relying on the reader knowing it.
+LEVEL_SHIFT_INFERENTIAL_STATUS: str = (
+    "DESCRIPTIVE ONLY - no formal continuity/jump test is conducted; the fitted "
+    "level shift carries no p-value, no standard error, no confidence interval "
+    "and no Holm family, and it reaches no H3 verdict")
+
 H3_VERDICT_SUPPORTED = "H3 supported"
 H3_VERDICT_NO_THRESHOLD = "H3 not supported - no threshold evidence"
 H3_VERDICT_NO_SLOPE_INCREASE = "H3 not supported - no evidence of slope steepening"
@@ -2681,10 +3111,21 @@ def estimate_outcome_h3(
         #     CONFIDENCE SET ONLY: tau_hat,
         # Stage 1, Stage 3, Stage 4 and the verdict are all computed regardless,
         # and estimation_ok stays True.
-        eta = estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat)
+        #     BOTH nuisance-scale methods are computed, every run. The PRIMARY
+        #     set is Hansen's nonpar=1 QUADRATIC option (D8); his nonpar=2 kernel
+        #     is carried beside it as a DIAGNOSTIC/REPRODUCTION, because its
+        #     plug-in bandwidth degenerates on this data. There is no fallback in
+        #     either direction: each reports its own status under its own name.
+        eta = estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat,
+                                  nonpar=ETA_NONPAR_PRIMARY)
         eta_sq = eta["eta_hat_sq"]
         lr = (lr_sequence_and_ci(sse_seq, grid, fit["sse"], n, eta_sq)
               if eta["ok"] else None)
+        eta_diag = estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat,
+                                       nonpar=ETA_NONPAR_DIAGNOSTIC)
+        lr_diag = (lr_sequence_and_ci(sse_seq, grid, fit["sse"], n,
+                                      eta_diag["eta_hat_sq"])
+                   if eta_diag["ok"] else None)
         exist = existence_test(y, q, X, grid_existence, n_boot, seed)
         # STAGES 3, 4A, 4B: HC0 (White) covariance on the final two-regime OLS
         # fit, then the two fitted regime lines, the confirmatory one-sided slope
@@ -2726,6 +3167,30 @@ def estimate_outcome_h3(
             "tau_ci_components": _format_components(lr["components_robust"]) if lr else "",
             "tau_ci_disconnected": lr["disconnected_robust"] if lr else False,
             "tau_ci_covers_full_support": lr["covers_full_support_robust"] if lr else False,
+            # --- Stage 2b provenance: which method produced the PRIMARY set ---
+            "tau_ci_nonpar": ETA_NONPAR_PRIMARY,
+            "tau_ci_eta_method": ETA_METHOD_LABEL[ETA_NONPAR_PRIMARY],
+            "eta_hat_sq": eta_sq,
+            "eta_bandwidth": eta.get("hband", float("nan")),
+            "eta_bandwidth_pilot": eta.get("hband_pilot", float("nan")),
+            "eta_n_in_bandwidth": eta.get("n_in_band", -1),
+            # --- Hansen's nonpar=2 kernel: DIAGNOSTIC/REPRODUCTION ONLY ------
+            # Never the primary, never a fallback. Carried so a reader can see
+            # what his distributed default does on this data rather than take
+            # the degeneracy on trust.
+            "eta_hat_sq_diagnostic_nonpar2": eta_diag["eta_hat_sq"],
+            "eta_diagnostic_nonpar2_ok": bool(eta_diag["ok"]),
+            "eta_diagnostic_nonpar2_failure_reason": eta_diag["failure_reason"],
+            "eta_diagnostic_nonpar2_bandwidth": eta_diag.get("hband", float("nan")),
+            "eta_diagnostic_nonpar2_bandwidth_pilot": eta_diag.get("hband_pilot", float("nan")),
+            "eta_diagnostic_nonpar2_n_in_bandwidth": eta_diag.get("n_in_band", -1),
+            "tau_ci_low_diagnostic_nonpar2": lr_diag["tau_ci_low"] if lr_diag else float("nan"),
+            "tau_ci_high_diagnostic_nonpar2": lr_diag["tau_ci_high"] if lr_diag else float("nan"),
+            "tau_ci_n_accepted_diagnostic_nonpar2": lr_diag["n_accepted_robust"] if lr_diag else 0,
+            "tau_ci_n_components_diagnostic_nonpar2": lr_diag["n_components_robust"] if lr_diag else 0,
+            "tau_ci_disconnected_diagnostic_nonpar2": lr_diag["disconnected_robust"] if lr_diag else False,
+            "tau_ci_covers_full_support_diagnostic_nonpar2": (
+                lr_diag["covers_full_support_robust"] if lr_diag else False),
             # --- STAGE 3: the two fitted regime equations -----------------
             "alpha_below": rel["alpha_below"], "beta_below": rel["beta_below"],
             "alpha_above": rel["alpha_above"], "beta_above": rel["beta_above"],
@@ -2942,12 +3407,60 @@ def run_h3_analysis(
         # Purely descriptive, no significance gate and no inferential category.
         r["pattern_label"] = (describe_slope_pattern(r["beta_below"], r["beta_above"])
                               if r["estimation_ok"] else "n/a")
+        # D8: the component-wise threshold pattern. Reads the DESCRIPTIVE level
+        # shift and the INFERENTIAL slope result and combines them into a
+        # description -- never into a test, a p-value or a verdict input.
+        # NAMED fitted_pattern_descriptive, NOT h3_*: an "h3_" prefix on a column
+        # that reads the level shift would imply the level shift is part of the
+        # H3 decision. It is not, and the name must not suggest it.
+        r["fitted_pattern_descriptive"] = (
+            describe_threshold_pattern(r.get("estimated_level_discontinuity", float("nan")),
+                                       bool(r["slope_increase_supported"]))
+            if r["estimation_ok"] else "n/a")
+        r["level_shift_descriptive_note"] = (
+            describe_level_shift(r.get("estimated_level_discontinuity", float("nan")),
+                                 bool(r["slope_increase_supported"]))
+            if r["estimation_ok"] else "n/a")
         r["outcome_h3_verdict"] = assign_h3_verdict(
             estimation_ok=r["estimation_ok"],
             identification_ok=not r.get("weak_identification_hard", False),
             existence_supported=r["threshold_supported"],
             slope_increase_supported=r["slope_increase_supported"])
     return results
+
+
+def _describe_tau_ci(r: dict[str, Any]) -> str:
+    """One thesis-safe sentence about the Stage-2b confidence SET (D8, section 3).
+
+    Exists so the phrase a reader meets is decided HERE, once, rather than in
+    whatever prose happens to be written around the table. Three cases, and the
+    wording of each is fixed:
+
+      * full admissible support accepted -> say so outright, and say that the
+        location is therefore NOT localised. That is a result, not a failure.
+      * disconnected -> "95% Hansen LR confidence set", component count given,
+        and the outer bounds explicitly named a convenience envelope.
+      * connected -> still a SET; the bounds happen to be contiguous.
+    """
+    if not r.get("estimation_ok", False) or not r.get("tau_ci_ok", True):
+        return ("95% Hansen LR confidence set not available: "
+                + str(r.get("tau_ci_failure_reason", "Stage 2b did not complete")))
+    n_acc = int(r.get("tau_ci_n_accepted", 0) or 0)
+    n_cand = int(r.get("tau_ci_n_candidates", 0) or 0)
+    n_comp = int(r.get("tau_ci_n_components", 0) or 0)
+    lo, hi = r.get("tau_ci_low", float("nan")), r.get("tau_ci_high", float("nan"))
+    if r.get("tau_ci_covers_full_support", False):
+        return ("The Hansen LR confidence set spans the full admissible threshold "
+                f"support ({n_acc:,} of {n_cand:,} candidates accepted); the "
+                "threshold location is therefore not localised by this "
+                "confidence-set procedure.")
+    if r.get("tau_ci_disconnected", False):
+        return (f"95% Hansen LR confidence set: {n_acc:,} of {n_cand:,} candidates "
+                f"accepted in {n_comp} DISCONNECTED components. "
+                f"[{lo:.6f}, {hi:.6f}] is an outer envelope for convenience only "
+                f"-- interior values were REJECTED and it is not an interval.")
+    return (f"95% Hansen LR confidence set: {n_acc:,} of {n_cand:,} candidates "
+            f"accepted, forming 1 connected component [{lo:.6f}, {hi:.6f}].")
 
 
 def build_h3_summary(results: dict[str, dict[str, Any]], mode: str, n_boot: int, seed: int) -> pd.DataFrame:
@@ -2986,6 +3499,20 @@ def build_h3_summary(results: dict[str, dict[str, Any]], mode: str, n_boot: int,
             "sample_definition": r["sample_definition"],
             "realised_estimand": r.get("realised_estimand", ""),
             "n_tracts": r["n_tracts"],
+            # SAMPLE-AUDIT COUNTS, restored 2026-08-10. Both are computed by
+            # estimate_outcome_h3() and were emitted here until bbf7c5a dropped
+            # them from the summary; no decision approved that, and both were in
+            # the frozen baseline. Restoring the two lines returns the file to
+            # the baseline schema, so nothing about them needs a ledger licence.
+            #
+            # They are the only machine-readable record of two facts the prose
+            # sample_definition states but a reader cannot compute from the other
+            # columns: how many rows entered drop_incomplete(), and how many
+            # full-market-exit tracts (CER = 1, no later-year policies) survived
+            # into the estimation sample. NEITHER is recomputed here — both are
+            # read straight off the result dict.
+            "n_before_completeness_filter": r.get("n_before_completeness_filter", 0),
+            "n_full_exit_retained": r.get("n_full_exit_retained", 0),
             # Sample STRUCTURE, reported descriptively. County structure no longer
             # defines any H3 covariance (D4); the count is kept because a reader
             # of the table should still be able to see how the sample is spread.
@@ -3045,6 +3572,13 @@ def build_h3_summary(results: dict[str, dict[str, Any]], mode: str, n_boot: int,
             # --- STAGE 5: verdict + descriptive pattern -------------------
             "outcome_h3_verdict": r["outcome_h3_verdict"],
             "pattern_label": r.get("pattern_label", "n/a"),
+            "fitted_pattern_descriptive": r.get("fitted_pattern_descriptive", "n/a"),
+            "level_shift_descriptive_note": r.get("level_shift_descriptive_note", "n/a"),
+            "level_shift_inferential_status": LEVEL_SHIFT_INFERENTIAL_STATUS,
+            # D8 / section 3: the Stage-2b set, described as a SET. Present so a
+            # reader never has to infer structure from a pair of bounds.
+            "tau_ci_is_set_not_interval": True,
+            "tau_ci_readout": _describe_tau_ci(r),
             # --- support / identification diagnostics ---------------------
             "n_below": r.get("n_below", 0),
             "n_above": r.get("n_above", 0),
@@ -3231,7 +3765,10 @@ def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
     print("\n5. STAGE 5 -- H3 verdict  (threshold existence + one-sided slope increase ONLY)")
     for o in H3_OUTCOMES:
         print(f"   {o:<8}: {results[o]['outcome_h3_verdict']}")
-        print(f"   {'':<8}  pattern (descriptive): {results[o].get('pattern_label', 'n/a')}")
+        print(f"   {'':<8}  slope pattern (descriptive): "
+              f"{results[o].get('pattern_label', 'n/a')}")
+        print(f"   {'':<8}  {results[o].get('fitted_pattern_descriptive', 'n/a')}")
+        print(f"   {'':<8}  {results[o].get('level_shift_descriptive_note', 'n/a')}")
     print(f"   OVERALL : {_overall_h3_conclusion(results)}")
 
     if mode == "smoke":
@@ -3276,6 +3813,7 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     """Every file this stage declares it reads, the script that produces it, and
     the files it is derived FROM (which the staleness guard compares against)."""
     proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
+    raw = os.path.join(base_dir, RAW_DATA_DIR)
     nfip = os.path.join(proc, NFIP_ANALYSIS_FILENAME)
     return [
         core_io.StageInput(path=nfip, produced_by="03_nfip_filters_applied.py"),
@@ -3286,6 +3824,19 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
         core_io.StageInput(
             path=os.path.join(proc, ACS_ANALYSIS_FILENAME_TMPL.format(year=BASELINE_YEAR)),
             produced_by="06_acs_filters_applied.py"),
+        # The two Census files core_geo needs to build the Connecticut mapping the
+        # outcome aggregates are harmonised through. Declared NON-OPTIONAL and for
+        # the same reason 10_SQ2_indicators.py declares them: without the rename
+        # every Connecticut join fails, and the staleness guard must see a file
+        # this stage's sample depends on.
+        core_io.StageInput(
+            path=os.path.join(raw, CROSSWALK_FILENAME),
+            produced_by=("a manual Census download — tab20_tract20_tract10_natl.txt, "
+                         "the 2020<->2010 tract relationship file")),
+        core_io.StageInput(
+            path=os.path.join(raw, CT_RELATIONSHIP_FILENAME),
+            produced_by=("a manual Census download — acs22_cousub22_tract22_st09.txt, "
+                         "the 2022 Connecticut relationship file")),
     ]
 
 

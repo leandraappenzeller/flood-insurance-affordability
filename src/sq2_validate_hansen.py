@@ -185,48 +185,14 @@ def _level_of(q_model: np.ndarray, q_level: np.ndarray, value: float) -> float:
     return float(q_level[m][0]) if m.any() else float("nan")
 
 
-def hansen_kernel_eta2(
-    q: np.ndarray, r1: np.ndarray, resid_regime: np.ndarray, gamma_hat: float,
-) -> float:
-    """
-    Hansen's nonpar=2 eta^2 -- the Epanechnikov kernel with his plug-in bandwidth
-    -- transcribed from `thr_est.R` L185-208.
-
-    This lives HERE, in the validation runner, not in the estimator: it exists
-    only to MEASURE the divergence the project's quadratic-polynomial eta^2
-    produces, converting a declared attribution into a demonstrated one. The
-    estimator is untouched.
-
-        r1 = (x'(beta1-beta2))^2 ;  r2 = r1 * ej^2
-        qx = [1, q, q^2] ; m1 = qx \\ r1 ; m2 = qx \\ r2
-        sigq  = sd(q) ; hband = 2.344*sigq/n^0.2
-        f     = mean((1-u^2)(|u|<=1)) * 0.75/hband      with u = (gamma-q)/hband
-        df    = -mean(-u (|u|<=1)) * 1.5/hband^2
-        sige  = eps'eps/(n-3)                            eps = r1 - qx m1
-        hband = sige / (4 f (m1[3] + (m1[2]+2 m1[3] gamma) df/f)^2)
-        kh    = (1-u^2) 0.75/hband (|u|<=1)              u recomputed at new hband
-        eta2  = mean(kh*r2) / mean(kh*r1)
-    """
-    n = len(q)
-    r2 = r1 * (resid_regime ** 2)
-    qx = np.column_stack([np.ones_like(q), q, q ** 2])
-    m1, *_ = np.linalg.lstsq(qx, r1, rcond=None)
-    sigq = float(np.sqrt(np.mean((q - q.mean()) ** 2)))
-    hband = 2.344 * sigq / (n ** 0.2)
-    u = (gamma_hat - q) / hband
-    u2 = u ** 2
-    f = float(np.mean((1 - u2) * (u2 <= 1)) * (0.75 / hband))
-    dfd = float(-np.mean(-u * (u2 <= 1)) * (1.5 / hband ** 2))
-    eps = r1 - qx @ m1
-    sige = float(eps @ eps / (n - 3))
-    denom = 4.0 * f * ((m1[2] + (m1[1] + 2 * m1[2] * gamma_hat) * dfd / f) ** 2)
-    if not np.isfinite(denom) or denom == 0.0:
-        return float("nan")
-    hband = sige / denom
-    u2 = ((gamma_hat - q) / hband) ** 2
-    kh = ((1 - u2) * 0.75 / hband) * (u2 <= 1)
-    g1, g2 = float(np.mean(kh * r1)), float(np.mean(kh * r2))
-    return g2 / g1 if g1 != 0 else float("nan")
+# hansen_kernel_eta2() USED TO LIVE HERE. It was moved on 2026-08-10 into
+# 10_SQ2_threshold.hansen_kernel_eta_hat_sq(), because nonpar=2 stopped being a
+# thing this validator measured against the estimator and became the estimator's
+# own PRIMARY Stage-2b method. Keeping the transcription here as well would have
+# left the project with two copies of Hansen's kernel block, which is the exact
+# failure mode the shared-core architecture exists to prevent. This module now
+# validates the SAME function the analysis runs — which is what a replication is
+# for. See tr.hansen_kernel_eta_hat_sq for the line-by-line R correspondence.
 
 
 def _row(target: str, target_value: Any, realised: Any, tol_class: str,
@@ -294,10 +260,16 @@ def block_estimation_split1(tr, d: dict[str, np.ndarray]) -> tuple[list[dict[str
     # eta^2 routes then differ in exactly one thing -- how the ratio is smoothed
     # at gamma-hat -- which is what makes the attribution measurable.
     # estimate_eta_hat_sq now returns a status dict; Stage 2b can fail cleanly.
-    _eta = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau)
+    # EXPLICIT nonpar=1: this row is the QUADRATIC contrast to Hansen's kernel.
+    # Since 2026-08-10 the estimator's DEFAULT is nonpar=2, so omitting the
+    # argument here would silently make both rows the same statistic and the
+    # declared divergence would vanish for the wrong reason.
+    _eta = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau,
+                                  nonpar=tr.ETA_NONPAR_QUADRATIC)
     eta_project = _eta["eta_hat_sq"] if _eta["ok"] else float("nan")
     r1 = tr._regime_difference(q, X, fit["coef"]) ** 2
-    eta_kernel = hansen_kernel_eta2(q, r1, fit["resid"], tau)
+    _eta_k = tr.hansen_kernel_eta_hat_sq(q, r1, fit["resid"], tau)
+    eta_kernel = _eta_k["eta_hat_sq"] if _eta_k["ok"] else float("nan")
 
     for tag, eta in (("project quadratic eta^2", eta_project),
                      ("Hansen nonpar=2 kernel eta^2", eta_kernel)):

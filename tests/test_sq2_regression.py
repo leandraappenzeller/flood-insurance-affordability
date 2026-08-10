@@ -426,7 +426,168 @@ _STAGE07_GEOGRAPHY_UPSTREAM: tuple[LedgerEntry, ...] = tuple(
     for year in (2023, 2024)
 )
 
-LEDGER: tuple[LedgerEntry, ...] = _STAGE07_GEOGRAPHY_UPSTREAM
+
+# ---------------------------------------------------------------
+# LIVE — the Stage-07 repair's DOWNSTREAM consequences in 10_SQ2_indicators
+# ---------------------------------------------------------------
+# These seven artefacts already differ from the baseline, so unlike the D3-D9
+# blocks below they satisfy test_ledger_entries_are_live TODAY and belong in
+# LEDGER rather than in PENDING.
+#
+# THE CAUSAL CHAIN, MEASURED RATHER THAN ASSERTED. The repair changed
+# fiar_tract_B19013_2023.parquet (already licensed above). 10_SQ2_indicators
+# reads that file through core_stats.national_income_tercile_cuts to place every
+# tract in an income tercile, and `income_group == "unknown"` means exactly
+# "absent from that panel" -- verified on the live panel: 314 unknown tracts, of
+# which 314 are absent from fiar_tract and 0 are present. So a tract that the
+# repair added to the FIAR panel stops being "unknown" and joins a tercile.
+#
+# THE DECISIVE EVIDENCE THAT NOTHING ELSE MOVED. In
+# dyn_decomposition_tercile_national.csv the tercile counts move by
+# +26 / +86 / +165 with unknown at -277 -- and 26 + 86 + 165 - 277 = 0. The
+# CER sample is 24,528 tracts before and after. The "ALL" row, which is computed
+# over that whole sample and is INDEPENDENT of the income grouping, is identical
+# to 1e-12 in every one of its nine numeric fields (n_tracts,
+# total_coverage_change, extensive_component, intensive_component,
+# extensive_share, intensive_share, baseline_coverage, ext_rate, cushion_rate).
+#
+# That is what rules out the nine commits between the baseline's indicator run
+# (bf1d471, 2026-07-31) and the current one (097c736, 2026-08-09) -- the sq2_core
+# extractions, the dead-name deletions, the mode rename. An indicator formula, a
+# roll-up, a sample rule or a deductible map that had moved would have moved the
+# ALL row too. None did. The ONLY thing that changed is which income group each
+# of an unchanged set of tracts belongs to.
+#
+# The tercile cut points moved accordingly, from (75330, 106300) to
+# (75313.0, 106391.81), which is the same repair reaching the same function.
+_STAGE07_GEOGRAPHY_DOWNSTREAM: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="data/processed/dyn_income_group_national.csv",
+        columns=("income_lo", "income_hi", "n_tracts", "n_counties",
+                 "county_median", "county_mean", "pooled_aggregate",
+                 "agg_ci_lo", "agg_ci_hi", "mwu_U", "mwu_p", "mwu_p_holm"),
+        change="modified",
+        task="Stage-07 final geography repair, downstream (approved 2026-08-09)",
+        reason=(
+            "the income-tercile CUT POINTS come from fiar_tract_B19013_2023.parquet "
+            "through core_stats.national_income_tercile_cuts, and that file is "
+            "licensed above as the repair itself. 277 tracts move out of the "
+            "'unknown' group into low/medium/high, so every per-group count, "
+            "aggregate, bootstrap CI and Mann-Whitney statistic moves with the "
+            "membership. The tract SET is unchanged (24,528 before and after), "
+            "which is why no sample column outside the grouping is declared."),
+    ),
+    LedgerEntry(
+        artefact="data/processed/dyn_decomposition_tercile_national.csv",
+        columns=("n_tracts", "total_coverage_change", "extensive_component",
+                 "intensive_component", "extensive_share", "intensive_share",
+                 "baseline_coverage", "ext_rate", "cushion_rate",
+                 "point", "ci_lo", "ci_hi", "boot_se",
+                 "n_counties_total", "eff_clusters"),
+        change="modified",
+        task="Stage-07 final geography repair, downstream (approved 2026-08-09)",
+        reason=(
+            "the per-tercile decomposition rows move with the same 277-tract "
+            "regrouping, and the low-minus-high gap rows move because they are "
+            "differences of those rows. The 'ALL' row is IDENTICAL to 1e-12 in "
+            "every field, which is the evidence that only the grouping changed "
+            "and no indicator formula did."),
+    ),
+    LedgerEntry(
+        artefact="data/processed/dyn_income_levels_national.csv",
+        columns=("n_tracts",
+                 "n_policies_y0", "n_policies_y1", "n_policies_change",
+                 "total_coverage_y0", "total_coverage_y1", "total_coverage_change",
+                 "building_ded_y0", "building_ded_y1", "building_ded_change",
+                 "contents_ded_y0", "contents_ded_y1", "contents_ded_change",
+                 "combined_ded_y0", "combined_ded_y1", "combined_ded_change",
+                 "share_contents_y0", "share_contents_y1", "share_contents_change"),
+        change="modified",
+        task="Stage-07 final geography repair, downstream (approved 2026-08-09)",
+        reason=(
+            "this table is the same tracts summed BY INCOME GROUP, so every level "
+            "and every year-change moves with the 277-tract regrouping. The "
+            "quantities themselves are unchanged sums over an unchanged tract set."),
+    ),
+    LedgerEntry(
+        artefact="data/processed/dyn_zone_contrast_national.csv",
+        columns=("tercile_cut_lo", "tercile_cut_hi",
+                 "n_cells_cer", "n_cells_cdidii", "share_cells",
+                 "P_y0", "P_y1", "P_y0_cer", "P_y1_cer", "share_policies_y0",
+                 "CER", "CDI", "CTU",
+                 "DII_building", "DII_contents", "DII_combined",
+                 "share_contents_y0", "share_contents_y1",
+                 "mean_premium_y0", "mean_premium_y1",
+                 "premium_sum_y0", "premium_sum_y1", "premium_drift"),
+        change="modified",
+        task="Stage-07 final geography repair, downstream (approved 2026-08-09)",
+        reason=(
+            "the zone x tercile cells are cut by the tercile boundaries this "
+            "repair moved -- tercile_cut_lo/hi are literally those cut points -- "
+            "so every cell's membership, count and ratio-of-sums indicator moves. "
+            "The SFHA/non-SFHA zone rule is untouched and no zone definition is "
+            "declared."),
+    ),
+    LedgerEntry(
+        artefact="data/processed/dyn_panel_tract.parquet",
+        columns=("*",),
+        change="modified",
+        task="Stage-07 final geography repair, downstream (approved 2026-08-09)",
+        reason=(
+            "WHOLE-FILE BECAUSE THE ARCHITECTURE ALLOWS NOTHING NARROWER: this "
+            "artefact is frozen as SHA-256 + shape (hash_shape), which "
+            "test_ledger_is_well_formed requires to be declared ('*',) precisely "
+            "because it is never compared column by column. The substantive change "
+            "is the income_group column, which carries the 277-tract regrouping."),
+    ),
+    LedgerEntry(
+        artefact="data/processed/dyn_panel_tract_zone.parquet",
+        columns=("*",),
+        change="modified",
+        task="Stage-07 final geography repair, downstream (approved 2026-08-09)",
+        reason=(
+            "same hash_shape constraint as dyn_panel_tract.parquet above, and the "
+            "same cause: the per-tract income_group the zone panel carries moves "
+            "with the repaired tercile cut."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq2/sq2_indicators_manifest.json",
+        columns=(
+            "/declared_inputs[2]/path", "/declared_inputs[2]/produced_by",
+            "/declared_inputs[3]/path", "/declared_inputs[3]/produced_by",
+            "/declared_inputs[4]/path",
+            "/declared_inputs[5]/path", "/declared_inputs[5]/produced_by",
+            "/declared_inputs[5]/status",
+            "/inputs[2]/path", "/inputs[2]/sha256",
+            "/inputs[3]/path", "/inputs[3]/sha256",
+            "/inputs[4]/path", "/inputs[4]/sha256",
+            "/inputs[5]/path", "/inputs[5]/sha256",
+            "/provenance/inputs[2]/path", "/provenance/inputs[2]/sha256",
+            "/provenance/inputs[2]/size_bytes", "/provenance/inputs[2]/modified_utc",
+            "/provenance/inputs[3]/path", "/provenance/inputs[3]/sha256",
+            "/provenance/inputs[3]/size_bytes", "/provenance/inputs[3]/modified_utc",
+            "/provenance/inputs[4]/path", "/provenance/inputs[4]/sha256",
+            "/provenance/inputs[4]/size_bytes",
+            "/provenance/inputs[5]/path", "/provenance/inputs[5]/sha256",
+            "/provenance/inputs[5]/size_bytes", "/provenance/inputs[5]/modified_utc",
+            "/provenance/inputs[5]/status",
+        ),
+        change="modified",
+        task="Stage-07 final geography repair, downstream (approved 2026-08-09)",
+        reason=(
+            "10_SQ2_indicators now DECLARES the Connecticut relationship file "
+            "data/raw/acs22_cousub22_tract22_st09.txt as a stage input, inserted at "
+            "index 2. Every listed key is that ONE insertion shifting the later "
+            "entries by one position, plus the digest of fiar_tract_B19013_2023 "
+            "which the repair changed and which this ledger licenses above. No "
+            "input was dropped and no unrelated input was added: the baseline "
+            "declares five inputs and the current run six, and the five are the "
+            "same five files."),
+    ),
+)
+
+LEDGER: tuple[LedgerEntry, ...] = (
+    _STAGE07_GEOGRAPHY_UPSTREAM + _STAGE07_GEOGRAPHY_DOWNSTREAM)
 
 
 # ---------------------------------------------------------------
@@ -598,51 +759,71 @@ _D3_ONE_SIDED_SLOPE: tuple[LedgerEntry, ...] = (
     LedgerEntry(
         artefact="output/tables/sq2/threshold_h3_summary.csv",
         columns=(
-            # renamed by side: two-sided out, one-sided in (Family 2)
+            # GONE — the two-sided confirmatory test and everything that served it
             "slope_change_p_raw_two_sided", "slope_change_p_holm_two_sided",
             "slope_change_p_centered_two_sided", "slope_change_p_centered_holm_two_sided",
-            "slope_change_p_raw_one_sided", "slope_change_p_holm_one_sided",
-            "slope_change_p_centered_one_sided", "slope_change_p_centered_holm_one_sided",
-            # new: the null in words, and the exploratory mirror (Family 2E)
-            "slope_hypothesis", "slope_hypothesis_mirror",
-            "slope_decrease_p_raw_one_sided", "slope_decrease_p_holm_one_sided",
-            "slope_decrease_p_centered_one_sided", "slope_decrease_p_centered_holm_one_sided",
-            "slope_decrease_methods_agree", "slope_change_contradicted",
+            "slope_change_methods_agree", "slope_change_supported",
+            "slope_change_p_conditional_two_sided", "slope_change_p_conditional_one_sided",
+            # GONE — the Stage-4A quantity under its old name and its old interval
+            "beta_difference", "beta_difference_ci_low", "beta_difference_ci_high",
+            "beta_difference_per_0p1pp_fiar",
+            # NEW — the one-sided test, and the quantity renamed to match its null
+            "slope_hypothesis",
+            "slope_p_one_sided", "slope_p_one_sided_holm", "slope_increase_supported",
+            "delta_beta", "delta_beta_se", "delta_beta_z", "delta_beta_per_0p1pp_fiar",
         ),
         change="restructured",
-        task="D3 — one-sided confirmatory slope test (2026-08-07)",
+        task="D3 - one-sided confirmatory slope test (2026-08-07)",
         reason=(
-            "the four two-sided slope p-value columns are GONE and their one-sided "
-            "replacements take their place, because the confirmatory null is now "
-            "H0: delta_beta <= 0 and a column named _two_sided would misstate which "
-            "test reached the verdict. Eight columns are ADDED: slope_hypothesis and "
-            "slope_hypothesis_mirror write the two nulls out in words so the side is "
-            "readable off the row, and the six slope_decrease_* / "
-            "slope_change_contradicted columns carry the EXPLORATORY mirror family "
-            "(H0: delta_beta >= 0), which exists so a clearly downward shift can still "
-            "be reported as contradicting H3 and which never counts as support. "
-            "Nothing else in the file may move: the two-sided p is recoverable as "
-            "min(1, 2*min(raw_one_sided, decrease_raw_one_sided)), so this is a change "
-            "of which tail is read, not of what was estimated."),
+            "the confirmatory null becomes the INEQUALITY H0: delta_beta <= 0 against "
+            "H1: delta_beta > 0, so every two-sided slope column goes: the four "
+            "raw/Holm/centered p-values, the methods-agree flag, the supported flag "
+            "and the two conditional p-values. Four columns replace them -- "
+            "slope_hypothesis writes the null out in words so the side is readable "
+            "off the row, slope_p_one_sided and slope_p_one_sided_holm carry the "
+            "test, and slope_increase_supported carries its Holm-adjusted verdict. "
+            "The Stage-4A QUANTITY is renamed beta_difference -> delta_beta to match "
+            "the hypothesis it is tested under, taking its per-0.1pp twin with it, "
+            "and gains delta_beta_se and delta_beta_z because the test is now an "
+            "analytic HC0 z rather than a bootstrap percentile; the two "
+            "beta_difference_ci_* bounds go with the interval that is no longer "
+            "reported. "
+            "CORRECTED 2026-08-10. The version of this entry written on 2026-08-07 "
+            "was drafted against an intermediate implementation that carried an "
+            "EXPLORATORY MIRROR/DECREASE family (slope_decrease_*, "
+            "slope_hypothesis_mirror, slope_change_contradicted) and columns named "
+            "slope_change_p_*_one_sided. The method lock did not keep any of them: "
+            "grep over 10_SQ2_threshold.py and 10b_SQ2_robustness.py returns ZERO "
+            "matches for every one of those eleven names. Declaring columns the code "
+            "cannot produce would have failed test_ledger_entries_are_live at the "
+            "final run while leaving the ten columns that DO change undeclared, so "
+            "the tuple above is the transition verified against the frozen baseline "
+            "and the live build_h3_summary() schema. "
+            "NOT CLAIMED HERE, and owned elsewhere: alpha_below/alpha_above and the "
+            "fitted-value columns belong to D7/D8's Stage-3/4B reporting; "
+            "slope_evidence and shape_label are D7/D8's significance-gated labels; "
+            "beta_difference_outside_bootstrap_ci is D6's, dying with the pairs "
+            "bootstrap. slope_family_size is in both schemas and does not move."),
     ),
     LedgerEntry(
         artefact="output/tables/sq2/threshold_h3_robustness.csv",
         columns=(
             "slope_change_p_raw_two_sided", "slope_change_p_holm_two_sided",
-            "slope_change_p_raw_one_sided", "slope_change_p_holm_one_sided",
+            "slope_change_supported",
             "slope_hypothesis",
-            "slope_decrease_p_raw_one_sided", "slope_decrease_p_holm_one_sided",
-            "slope_change_contradicted",
+            "slope_p_one_sided", "slope_p_one_sided_holm", "slope_increase_supported",
+            "delta_beta", "delta_beta_se",
         ),
         change="restructured",
-        task="D3 — one-sided confirmatory slope test (2026-08-07)",
+        task="D3 - one-sided confirmatory slope test (2026-08-07)",
         reason=(
-            "the battery runs the SAME confirmatory test as the primary, so its two "
-            "slope p-value columns are renamed by side for the same reason, and it "
-            "gains the mirror family's two Holm-corrected columns plus "
-            "slope_change_contradicted and slope_hypothesis. The battery does not "
-            "carry the centered co-primary p, so it gains four columns where the "
-            "summary gains eight. The variant set, the row count, every tau_hat and "
+            "the battery runs the SAME confirmatory test as the primary through the "
+            "primary module's own functions, so its slope columns move the same way: "
+            "the two-sided p-values and the supported flag out, the one-sided test, "
+            "its Holm-adjusted verdict, the null in words and the renamed Delta-beta "
+            "in. Corrected on 2026-08-10 with the summary entry above and for the "
+            "same reason -- the mirror-family columns it used to declare do not exist "
+            "in the live code. The variant set, the row count, every tau_hat and "
             "every existence column are untouched."),
     ),
 )
@@ -654,12 +835,233 @@ _D3_ONE_SIDED_SLOPE: tuple[LedgerEntry, ...] = (
 # slope p-value at all. So must sq2_robustness_manifest.json: 10b writes the same
 # outputs from the same inputs. If any of them moves, that is an undeclared change
 # and this suite is meant to fail on it.
-PENDING_UNTIL_AUTHOR_FINAL_RUN: tuple[LedgerEntry, ...] = _D3_ONE_SIDED_SLOPE
+# ---------------------------------------------------------------
+# PENDING — D9, the H3 semantic safeguard (2026-08-10)
+# ---------------------------------------------------------------
+# The fitted level shift J = Yhat(tau+) - Yhat(tau-) is DESCRIPTIVE, because no
+# formal continuity/jump test is conducted for it. It therefore contributes
+# nothing to the H3 verdict, and three columns were added to the summary so that
+# an artefact says so rather than relying on a reader knowing it. See
+# docs/decisions_sq2.md entry D9.
+#
+# SAME PLACE AND SAME REASON AS D2 AND D3 BEFORE IT: the code change is done, the
+# artefact is not, because only the author may produce it. Until she re-runs,
+# threshold_h3_summary.csv still MATCHES the frozen baseline and a LEDGER entry
+# would fail test_ledger_entries_are_live. Procedure unchanged:
+#   1. author runs  src/10_SQ2_threshold.py --mode final,  then
+#                   src/10b_SQ2_robustness.py
+#   2. MOVE this block into LEDGER  (with the D3 block; see step 2 note below)
+#   3. python -m pytest tests/test_sq2_regression.py   <- the actual check
+#   4. python tests/capture_sq2_baseline.py            <- only now
+#   5. retire with _retire(), dated, naming the freeze.
+#
+# THIS IS A SEMANTIC / PROVENANCE CHANGE, NOT A RESULT CHANGE. Not one estimate
+# moves because of it: no estimator, test, p-value, threshold estimate,
+# confidence set, bootstrap or decision rule was touched by D9. The three columns
+# are prose ABOUT quantities that were already in the file.
+#
+# THREE COLUMNS, NOT TWO. The author's instruction named
+# fitted_pattern_descriptive and level_shift_inferential_status. The live code
+# writes a third beside them, level_shift_descriptive_note, which carries the
+# per-outcome sentence with the level shift's MAGNITUDE in percentage points.
+# It is declared here because the ledger must describe what the code does, not
+# what the instruction anticipated; leaving it undeclared would make the final
+# run fail on an undeclared column.
+#
+# NO RENAME IS DECLARED, and that is deliberate. An intermediate working-tree
+# column named h3_threshold_pattern existed between the D8 and D9 edits of
+# 2026-08-10 and was renamed to fitted_pattern_descriptive before anything was
+# run. It never reached this baseline, any committed artefact or any thesis
+# output (verified: `git log -S h3_threshold_pattern -- tests/baseline/
+# output/tables/sq2/` is empty, and the frozen summary does not contain the
+# string). Declaring a removal of a column the baseline never held would be a
+# declaration of a change that did not happen, which is exactly what
+# test_ledger_entries_are_live exists to catch. So this is an ADDITION of three
+# columns and nothing else.
+_D9_SEMANTIC_SAFEGUARD: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_summary.csv",
+        columns=(
+            "fitted_pattern_descriptive",
+            "level_shift_descriptive_note",
+            "level_shift_inferential_status",
+        ),
+        change="added",
+        task="D9 - H3 semantic safeguard (2026-08-10)",
+        reason=(
+            "Separates descriptive fitted threshold-pattern information from formal "
+            "H3 inference. The fitted level shift does not enter the H3 verdict and "
+            "is reported without a formal continuity/jump test. "
+            "fitted_pattern_descriptive carries the four-category description of the "
+            "fitted pattern, every value prefixed 'DESCRIPTIVE (not an H3 verdict)'; "
+            "level_shift_descriptive_note carries the per-outcome sentence stating "
+            "the shift's magnitude in percentage points together with the reason it "
+            "is descriptive; level_shift_inferential_status carries the standing "
+            "statement that the quantity has no p-value, no standard error, no "
+            "confidence interval and no Holm family and reaches no verdict. "
+            "SEMANTIC/PROVENANCE ONLY: no estimator, test, p-value, threshold "
+            "estimate, confidence set, bootstrap or decision rule changed, so every "
+            "OTHER column of this file must come back exactly as the D3/D4/D5/D6 "
+            "entries predict and this entry licenses nothing beyond the three names "
+            "above."),
+    ),
+)
+
+# NOT declared, and deliberately: threshold_h3_robustness.csv gains NONE of these
+# three columns -- 10b builds its own frame and does not call build_h3_summary,
+# verified by AST over its dict literals. Nor do threshold_h3_hbs.csv,
+# threshold_h2_year_change.csv or sq2_robustness_manifest.json, which D9 does not
+# touch at all. If any of them moves, that is an undeclared change and this suite
+# is meant to fail on it.
+
+# ---------------------------------------------------------------
+# PENDING — D4, D5, D6 and D7/D8 (2026-08-07 .. 2026-08-10)
+# ---------------------------------------------------------------
+# ALL FOUR ARE CODE-COMPLETE AND ARTEFACT-PENDING, exactly like D3 and D9. The
+# threshold artefacts on disk are byte-identical to this baseline in every one of
+# the six files the SQ2 baseline freezes for them, so a LEDGER entry for any of
+# them would fail test_ledger_entries_are_live today. Measured, not assumed: of
+# the fifteen frozen artefacts only nine differ, and not one of the nine is a
+# threshold artefact.
+#
+# The column lists below are therefore PREDICTIONS of the schema the author's
+# final run will produce. They were derived from the live source rather than
+# guessed: an AST walk of build_h3_summary()'s dict literals gives the exact
+# column set the current code emits (75 columns), compared against this
+# baseline's 76. build_h3_summary uses no ** spread and no loop pass-through, so
+# that column set is complete.
+#
+# 87 columns differ in total (44 removed, 43 added), and EVERY ONE is attributed:
+# D3=20, D4=7, D6=30, D7/D8=27, D9=3. UNEXPLAINED = 0. Verified against the
+# frozen baseline and the live build_h3_summary() schema on 2026-08-10.
+_D4_EQUAL_TRACT: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_summary.csv",
+        columns=("weighting", "regression_weighting", "analysis_unit",
+                 "dependence_assumption", "heteroskedasticity",
+                 "counties_below", "counties_above",
+                 "tau_hat", "tau_hat_pct", "beta_below", "beta_above",
+                 "n_tracts", "n_below", "n_above"),
+        change="restructured",
+        task="D4 - H3 becomes a TRACT-LEVEL equal-weight analysis (2026-08-07)",
+        reason=(
+            "the single column `weighting` (value 'policy') is replaced by four "
+            "that state the estimand outright: analysis_unit, regression_weighting "
+            "('equal; one tract = one observation'), dependence_assumption and "
+            "heteroskedasticity. counties_below/counties_above go because county "
+            "structure stopped defining this file's inference at D4 and a count of "
+            "clusters per regime would imply it still does. The ESTIMATES move too "
+            "-- tau_hat is the argmin of an unweighted SSE where it was a weighted "
+            "one, so tau_hat, both regime slopes and the regime sizes move with it. "
+            "Declared column-level rather than ('*',) because the row count is "
+            "unchanged at three and every other column has its own decision."),
+    ),
+)
+
+# D5 - `imposed_cer_tau` genuinely imposes the threshold (2026-08-07).
+# NO ENTRY IS MANUFACTURED FOR IT HERE. D5 changes only the imposed-tau ROWS of
+# threshold_h3_robustness.csv, and that file is currently byte-identical to the
+# baseline, so there is nothing live to declare. When the author re-runs, D5's
+# movement lands in columns this ledger already declares for D3 and D4 on that
+# same file; the ledger has no row-level scope, so a separate D5 entry naming the
+# same columns would license nothing extra and would read as a second, competing
+# declaration of the same cells. Recorded here so the absence is a decision
+# rather than an oversight.
+
+_D6_HANSEN_LR_SET: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_summary.csv",
+        columns=("tau_ci_low_cluster", "tau_ci_high_cluster",
+                 "tau_ci_low_pct", "tau_ci_high_pct",
+                 "tau_ci_method", "tau_ci_confidence_level", "tau_ci_ok",
+                 "tau_ci_failure_reason", "tau_ci_low", "tau_ci_high",
+                 "tau_ci_n_candidates", "tau_ci_n_accepted", "tau_ci_n_components",
+                 "tau_ci_components", "tau_ci_disconnected",
+                 "tau_ci_covers_full_support", "eta_hat_sq", "lr_critical_value",
+                 "beta_below_boot_mean", "beta_above_boot_mean", "level_jump_boot_mean",
+                 "tau_boot_sd", "tau_boot_iqr", "tau_boot_n_distinct",
+                 "tau_boot_modal_share", "beta_difference_outside_bootstrap_ci",
+                 "level_jump_outside_bootstrap_ci",
+                 "bootstrap_draws_requested", "bootstrap_draws_valid",
+                 "existence_bootstrap_draws",
+                 "n_grid_candidates", "n_grid_candidates_existence"),
+        change="restructured",
+        task="D6 - Stage-2b is Hansen's heteroskedastic LR confidence SET (2026-08-08)",
+        reason=(
+            "the county-block bootstrap INTERVAL is replaced by Hansen's LR "
+            "acceptance SET, so tau_ci_low_cluster/high_cluster and their _pct "
+            "twins go and sixteen set-describing columns arrive: the method string, "
+            "the confidence level, an ok flag with a failure reason, the outer "
+            "bounds, the candidate and accepted counts, the connected-component "
+            "count and boundaries, the disconnected and full-support flags, the "
+            "nuisance scale and the critical value. The whole PAIRS BOOTSTRAP goes "
+            "with the interval it produced -- the nine boot_mean / tau_boot_* / "
+            "outside_bootstrap_ci columns -- and the two remaining bootstrap-draw "
+            "counters are renamed to say which bootstrap they count, since only the "
+            "existence wild bootstrap survives. The two grid-size columns are added "
+            "because a SET is only interpretable against the candidate set it was "
+            "selected from."),
+    ),
+)
+
+_D7_D8_METHOD_LOCK: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_summary.csv",
+        columns=("shape_label", "slope_evidence",
+                 # Stage 3 now reports BOTH regime intercepts beside both slopes,
+                 # which is the same "show the two fitted lines" change as the
+                 # fitted_*_at_tau columns below. Moved here from D3 on 2026-08-10:
+                 # they are not part of the slope HYPOTHESIS, they are part of the
+                 # fitted-model REPORTING.
+                 "alpha_below", "alpha_above",
+                 "level_jump", "level_jump_ci_low", "level_jump_ci_high",
+                 "level_jump_p_raw_two_sided", "level_jump_p_holm_two_sided",
+                 "level_jump_p_centered_two_sided", "level_jump_p_centered_holm_two_sided",
+                 "level_jump_methods_agree", "level_jump_supported",
+                 "level_jump_se_conditional", "level_jump_family_size",
+                 "level_jump_pp", "level_jump_ci_low_pp", "level_jump_ci_high_pp",
+                 "fitted_below_at_tau", "fitted_above_at_tau",
+                 "fitted_below_at_tau_pp", "fitted_above_at_tau_pp",
+                 "estimated_level_discontinuity", "estimated_level_discontinuity_pp",
+                 "level_discontinuity_inference",
+                 "tau_ci_is_set_not_interval", "tau_ci_readout"),
+        change="restructured",
+        task="D7/D8 - Hansen method lock; Stage 4B carries no inference (2026-08-10)",
+        reason=(
+            "D7/D8 are declared JOINTLY because docs/decisions_sq2.md treats them "
+            "as one lock, D8 superseding D7 only on which nonpar option is primary. "
+            "Stage 4B loses every inferential column it had -- eleven level_jump_* "
+            "p-values, CIs, SEs, flags and its Holm family size -- because no formal "
+            "continuity/jump test is conducted, and the significance-gated "
+            "shape_label and slope_evidence go with them. In their place the file "
+            "reports the two fitted regime values at tau_hat, their difference in "
+            "both ratio and percentage-point units, and a standing string naming "
+            "that difference's inferential status. tau_ci_is_set_not_interval and "
+            "tau_ci_readout state, in the artefact, that the Stage-2b object is a "
+            "SET whose outer bounds are a convenience envelope. NOTE the nuisance-"
+            "scale METHOD columns (eta_hat_sq, tau_ci_method) are declared under D6, "
+            "which created them; D8 changes their VALUES, not their existence."),
+    ),
+)
+
+# RESOLVED 2026-08-10 — n_before_completeness_filter and n_full_exit_retained.
+# Both were in this baseline, both are computed by estimate_outcome_h3, and both
+# stopped being EMITTED as summary columns in bbf7c5a "WIP: SQ2 refactor through
+# Stage 2 diagnostics" (2026-08-07) with no decision approving it. Rather than
+# ledger a schema regression nobody approved, the two lines were RESTORED to
+# build_h3_summary. The file is back on the baseline schema for those two
+# columns, so they need no licence here and none is given: after the final run
+# they must come back with values, not vanish. If either disappears again this
+# suite is meant to fail on it.
+
+PENDING_UNTIL_AUTHOR_FINAL_RUN: tuple[LedgerEntry, ...] = (
+    _D3_ONE_SIDED_SLOPE + _D4_EQUAL_TRACT + _D6_HANSEN_LR_SET
+    + _D7_D8_METHOD_LOCK + _D9_SEMANTIC_SAFEGUARD)
 
 # STEP 2 OF THE PROCEDURE ABOVE: after the two final runs, uncomment the next
 # line. It has to sit HERE and not at the LEDGER assignment further up, because
-# _D3_ONE_SIDED_SLOPE is not defined yet at that point.
-# LEDGER = LEDGER + _D3_ONE_SIDED_SLOPE
+# the pending blocks are not defined yet at that point.
+# LEDGER = LEDGER + PENDING_UNTIL_AUTHOR_FINAL_RUN
 
 
 

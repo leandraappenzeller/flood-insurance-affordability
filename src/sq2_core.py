@@ -128,6 +128,13 @@ from config import IN_FORCE_MODE
 # hashes, git and the console and nothing about any question family.
 import core_io
 
+# The neutral geography layer. core_geo declares itself "the CORE layer, beside
+# core_io and core_stats: importable by anything, importing nothing from the
+# project", so this is the same layering relationship as core_io above. It is
+# needed by aggregate_outcome_year_ct_harmonised() below, and by nothing else
+# here: this module knows what a policy is, not what a planning region is.
+import core_geo
+
 # --- 07_acs_nfip_match, by file path, for ONE DEFINITION HELPER: the in-force
 #     predicate. Every query below aggregates raw NFIP records, and each must ask
 #     the project's single definition of "in force in year Y" rather than spell
@@ -327,6 +334,99 @@ def aggregate_outcome_year(
     print(f"  Year {year}: {len(df):,} tracts with >=1 in-force policy "
           f"({'controls included' if include_controls else 'coverage/deductible only'})")
     return df
+
+
+def aggregate_outcome_year_ct_harmonised(
+    con: duckdb.DuckDBPyConnection, nfip_path: str, year: int, include_controls: bool,
+    crosswalk_path: str, ct_relationship_path: str, context: str = "",
+) -> "tuple[pd.DataFrame, dict[str, Any]]":
+    """aggregate_outcome_year(), with the tract key on the SAME Connecticut
+    identifier vintage as 07_acs_nfip_match.py's fiar_tract panel.
+
+    THE PROBLEM THIS EXISTS TO FIX
+    ------------------------------
+    Raw NFIP `censusTract` carries Connecticut's LEGACY county-based GEOIDs
+    (09001-09015). 07_acs_nfip_match.py renames its tract key through
+    core_geo.harmonize_ct_tracts, so fiar_tract carries the 2022 PLANNING-REGION
+    GEOIDs (09110-09190). aggregate_outcome_year() above re-aggregates raw NFIP
+    and does not rename, so the two sides of every Connecticut join miss each
+    other completely: measured on the 2026-08-10 tree, 282 of 25,505 baseline
+    tracts, all Connecticut, all NaN on the fresh side, zero elsewhere.
+    10_SQ2_threshold.py's _assert_cer_denominator_agrees() raises on exactly
+    that, which is why the stage could not run at all.
+
+    WHAT THIS IS, AND WHAT IT DELIBERATELY IS NOT
+    ---------------------------------------------
+    It is a RENAME of a key column and nothing else. core_geo's mapping is a
+    BIJECTION on the 879 non-water Connecticut tracts, asserted on every build,
+    so the relabel cannot collide and cannot merge two tracts into one. No row is
+    created, no row is dropped, no numeric column is read, recomputed, weighted
+    or allocated. Every additive quantity — n_policies above all — and every
+    per-policy mean is carried through untouched, and every non-Connecticut row
+    passes through bit-identically.
+
+    It is NOT the 2010->2020 vintage crosswalk. It does not area-weight, does not
+    fractionally allocate, and does not touch tract vintage. 10_SQ2_threshold.py's
+    assemble_outcomes() documents at length why the threshold family stays on
+    07's raw-code tract basis rather than adopting 10_SQ2_indicators.py's area
+    allocation; that decision is untouched here. The Connecticut question is a
+    different question with a different Census file, and this answers only it.
+
+    WHY IT IS A SEPARATE FUNCTION AND NOT A CHANGE TO aggregate_outcome_year()
+    --------------------------------------------------------------------------
+    aggregate_outcome_year() has a second caller, 12_SQ4_equity._h6_risk_controls,
+    which left-merges sfha_share/prefirm_share onto the FIAR panel and therefore
+    ALSO loses the same 282 Connecticut tracts — silently, as NaN, rather than by
+    raising. Harmonising inside the shared function would repair SQ4's H6 as a
+    side effect and move every coefficient in its risk-controlled specifications.
+    That is a change to an approved caller's output and belongs to the author,
+    not to a Connecticut patch, so the harmonisation is offered HERE as a
+    separate entry point that a caller opts into. 10_SQ2_threshold.py opts in;
+    12_SQ4_equity.py is untouched and keeps its current behaviour.
+
+    Returns
+    -------
+    tuple[pd.DataFrame, dict]
+        (aggregate with harmonised fips11, the core_geo harmonisation report).
+        The report is returned rather than printed so the caller decides what its
+        console shows; core_geo.format_ct_report() renders it in house style.
+
+    Raises
+    ------
+    AssertionError
+        If the rename produces a duplicate tract key. That cannot happen for a
+        bijection, so it is checked rather than assumed: a duplicate would mean
+        two aggregates silently claiming one tract, which is the one way a pure
+        relabel could corrupt a count.
+    """
+    df = aggregate_outcome_year(con, nfip_path, year, include_controls)
+    predicate = df.attrs.get("in_force_predicate", "")
+
+    harmonised, report = core_geo.harmonize_ct_tracts(
+        df["fips11"], crosswalk_path, ct_relationship_path)
+    out = df.copy()
+    # .astype(df["fips11"].dtype) keeps the column's ORIGINAL dtype. Without it
+    # pandas 3.0 hands back the new `str` dtype where the aggregate had `object`,
+    # and the only difference between before and after would no longer be the
+    # Connecticut values — it would also be a dtype, silently, on a join key.
+    out["fips11"] = pd.Series(harmonised.to_numpy(), index=out.index).astype(
+        df["fips11"].dtype)
+
+    dup = out["fips11"].duplicated()
+    if bool(dup.any()):
+        offenders = sorted(out.loc[dup, "fips11"].unique().tolist())[:8]
+        raise AssertionError(
+            f"Connecticut harmonisation produced {int(dup.sum())} duplicate tract "
+            f"key(s) in the {year} aggregate: {offenders}. core_geo's mapping is a "
+            f"bijection, so this cannot happen unless the relationship files "
+            f"changed shape; the aggregate is NOT summed here, so a duplicate "
+            f"would mean two rows claiming one tract.")
+
+    # attrs do not survive .copy() in every pandas version; restore explicitly so
+    # the caller can still read back the predicate this aggregate was built under.
+    out.attrs["in_force_predicate"] = predicate
+    out.attrs["ct_harmonisation"] = report
+    return out, report
 
 
 # =============================================================

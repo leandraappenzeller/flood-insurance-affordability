@@ -148,12 +148,34 @@ class TestNoPooledAggregateReachesH3:
         """`aggregate_outcome_year` builds each TRACT's mean coverage / mean
         deductible from its own policies — the within-tract aggregation that the
         refactor keeps. It is the only thing H3 may take from sq2_core; the
-        pooled roll-up lives in the same module and must stay unimported."""
+        pooled roll-up lives in the same module and must stay unimported.
+
+        TWO NAMES ARE PERMITTED, and both are the same tract-level aggregation.
+        `aggregate_outcome_year_ct_harmonised` (2026-08-10) wraps
+        `aggregate_outcome_year` and renames Connecticut's legacy tract GEOIDs to
+        the planning-region GEOIDs 07_acs_nfip_match.py puts on the FIAR panel.
+        It aggregates nothing extra: it is a value substitution on the key
+        column, asserted injective, so the WITHIN-TRACT property this class
+        exists to protect is untouched by it.
+
+        The assertion is a SUBSET check against that permitted pair rather than
+        an equality against one literal line, so a future legitimate entry point
+        does not require editing a string here — but importing anything else,
+        and the pooled roll-up above all, still fails."""
         path = os.path.join(_SRC, "10_SQ2_threshold.py")
         with open(path, encoding="utf-8") as fh:
             imports = [ln.strip() for ln in fh if ln.startswith("from sq2_core import")]
-        assert imports == ["from sq2_core import aggregate_outcome_year"], (
-            f"the sq2_core import line changed: {imports}")
+        permitted = {"aggregate_outcome_year", "aggregate_outcome_year_ct_harmonised"}
+        imported: set[str] = set()
+        for line in imports:
+            imported |= {n.strip() for n in
+                         line.removeprefix("from sq2_core import").split(",")}
+        assert imported, "10_SQ2_threshold no longer imports the tract aggregator at all"
+        assert imported <= permitted, (
+            f"10_SQ2_threshold imports {sorted(imported - permitted)} from sq2_core; "
+            f"only the tract-level aggregator may be taken from there.")
+        assert not (imported & set(_POOLED_HELPERS)), (
+            "a pooled roll-up helper is imported into the tract-level H3 estimator")
 
 
 # =============================================================
