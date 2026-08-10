@@ -1,8 +1,8 @@
 {
   "analysis": "SQ2 dynamic coverage-erosion indicators (CER / CDI / DII / CTU), national",
   "script": "10_SQ2_indicators.py",
-  "executed_utc": "2026-07-31T13:19:51+00:00",
-  "runtime_seconds": 261.475,
+  "executed_utc": "2026-08-09T15:53:57+00:00",
+  "runtime_seconds": 277.093,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -16,8 +16,8 @@
     }
   },
   "git": {
-    "commit": "bf1d47154d63513a22b94a6fee1e6195b025f84e",
-    "branch": "h3-threshold-leveljump",
+    "commit": "097c736bbb3c618b081d31bce07d3a004b06b241",
+    "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
     "untracked_artefacts_ignored": 0,
@@ -34,8 +34,12 @@
       "sha256": "3c2ea8e13bf359349cc6ee042980e539d0a8032328ce8c5ae10679b9000e3d17"
     },
     {
+      "path": "data/raw/acs22_cousub22_tract22_st09.txt",
+      "sha256": "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591"
+    },
+    {
       "path": "data/processed/fiar_tract_B19013_2023.parquet",
-      "sha256": "e019d05e5c0c93e61d8fb3566e6b460d618862b478ebc983b02e33c2adccfc11"
+      "sha256": "7c634490075842e0e410bb4f6d0f34c8f2228f29afb28dcbb43da0739ba0dc2c"
     },
     {
       "path": "data/processed/acs_analysis_2023.parquet",
@@ -63,10 +67,17 @@
         "status": "read"
       },
       {
+        "path": "data/raw/acs22_cousub22_tract22_st09.txt",
+        "sha256": "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591",
+        "size_bytes": 136368,
+        "modified_utc": "2026-08-08T16:45:10+00:00",
+        "status": "read"
+      },
+      {
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
-        "sha256": "e019d05e5c0c93e61d8fb3566e6b460d618862b478ebc983b02e33c2adccfc11",
-        "size_bytes": 5951564,
-        "modified_utc": "2026-07-28T13:14:01+00:00",
+        "sha256": "7c634490075842e0e410bb4f6d0f34c8f2228f29afb28dcbb43da0739ba0dc2c",
+        "size_bytes": 5772061,
+        "modified_utc": "2026-08-09T07:18:14+00:00",
         "status": "read"
       },
       {
@@ -143,6 +154,11 @@
     {
       "path": "data/raw/tab20_tract20_tract10_natl.txt",
       "produced_by": "a manual Census download \u2014 tab20_tract20_tract10_natl.txt, the 2020<->2010 tract relationship file",
+      "status": "present"
+    },
+    {
+      "path": "data/raw/acs22_cousub22_tract22_st09.txt",
+      "produced_by": "a manual Census download \u2014 acs22_cousub22_tract22_st09.txt, the 2022 Connecticut relationship file",
       "status": "present"
     },
     {

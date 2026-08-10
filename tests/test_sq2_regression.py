@@ -1251,7 +1251,26 @@ _FINAL_RUN_RECONCILIATION: tuple[LedgerEntry, ...] = (
     ),
 )
 
-LEDGER = LEDGER + PENDING_UNTIL_AUTHOR_FINAL_RUN + _FINAL_RUN_RECONCILIATION
+# STEP 5 OF THE PROCEDURE, EXECUTED 2026-08-10: every licence above is SPENT.
+# The baseline was re-captured from the final artefacts (commit f5c4161), so the
+# declared differences no longer exist to be licensed and test_ledger_entries_are_live
+# would fail on all twenty -- correctly, because that test exists to stop the
+# ledger accumulating exemptions nobody realised. They are retired rather than
+# deleted, so the record of what moved and why survives in this file.
+RETIRED = RETIRED + _retire(
+    _STAGE07_GEOGRAPHY_UPSTREAM + _STAGE07_GEOGRAPHY_DOWNSTREAM
+    + PENDING_UNTIL_AUTHOR_FINAL_RUN + _FINAL_RUN_RECONCILIATION,
+    on="2026-08-10",
+    reason=("spent: realised by the author's final runs of 10_SQ2_threshold.py "
+            "--mode final (commit 6478707) and 10b_SQ2_robustness.py (commit "
+            "d9634bd), both against a clean working tree; verified against the OLD "
+            "baseline on the same day with UNEXPLAINED = 0 and DUPLICATE "
+            "ATTRIBUTION = 0 over 310 differences; then frozen into the SQ2 "
+            "baseline re-captured at commit f5c4161."))
+
+# NOTHING IS LIVE. The next change to any SQ2 artefact is undeclared by
+# definition and this suite is meant to fail on it.
+LEDGER = ()
 
 
 

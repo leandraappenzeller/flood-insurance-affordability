@@ -1,22 +1,16 @@
 {
   "baseline": "sq2_current",
   "purpose": "frozen SQ2 final artefacts; the change ledger that reads them is tests/test_sq2_regression.py",
-  "captured_utc": "2026-08-07T07:25:08+00:00",
+  "captured_utc": "2026-08-10T20:11:13+00:00",
   "git": {
-    "commit": "b821a2b861788254d690f71fe22801d2f8548679",
+    "commit": "f5c4161c1c5768ad03337403a083420dc2956b44",
     "branch": "sq-analysis",
-    "working_tree_dirty": true,
-    "dirty_entries": [
-      "M docs/decisions_sq2.md",
-      " M docs/preregistration_sq2.md",
-      " M tests/capture_sq2_baseline.py",
-      " M tests/test_sq2_regression.py",
-      "?? python"
-    ],
+    "working_tree_dirty": false,
+    "dirty_entries": [],
     "excluded_from_dirty_check": "tests/baseline/sq2_current"
   },
   "environment": {
-    "python_version": "3.12.13",
+    "python_version": "3.14.6",
     "platform": "Windows-11-10.0.26200-SP0",
     "packages": {
       "numpy": "2.5.0",
@@ -35,18 +29,18 @@
   "artefacts": {
     "output/tables/sq2/threshold_h2_year_change.csv": {
       "strategy": "copy",
-      "sha256": "e4c3648742f1225fa7b1d166eb58a75556db17cd0d05150055a257c8e971c39e",
-      "bytes": 2401
+      "sha256": "cc04994278ad1302d0b0a27e8d8057f84742e71203c7f08be22eee435b9e22f1",
+      "bytes": 2665
     },
     "output/tables/sq2/sq2_indicators_manifest.json": {
       "strategy": "copy",
-      "sha256": "ce9d08cd104f71e115cf5833673ae11871b567ce3c24ce5d62e0788a88d83d2e",
-      "bytes": 6797
+      "sha256": "4b4efe8fc92d0e469c61238bd1525e80a86b2fddb8bcd6b94e3486bf4903c279",
+      "bytes": 7452
     },
     "output/tables/sq2/sq2_robustness_manifest.json": {
       "strategy": "copy",
-      "sha256": "66cae4a4c1cd9ee3ed621d934cd22748242908ae493aae8914dcc51ee2bd0b90",
-      "bytes": 5313
+      "sha256": "71f7f6dd3f82663c15b1bf1b81fdbd1ada7f80a5aac81f8edfb323fc27d65825",
+      "bytes": 6303
     },
     "output/tables/sq2/diagnostics/sq2_collinearity_by_regime.csv": {
       "strategy": "copy",
@@ -55,42 +49,42 @@
     },
     "output/tables/sq2/threshold_h3_summary.csv": {
       "strategy": "copy",
-      "sha256": "c83962183413b4e4445c56258dc22fab70f32f89d0140f172b150ba0d0114a77",
-      "bytes": 5897
+      "sha256": "7af84fb25a9ef0230d88a78fdad662a254267b1355dcd8b4f44dd5b9c3a72474",
+      "bytes": 8868
     },
     "output/tables/sq2/threshold_h3_hbs.csv": {
       "strategy": "copy",
-      "sha256": "706a5e38f2e1f604cf294a07b63c14c26a4875b2aa6fbda15e8c2dc1ed58c9ad",
-      "bytes": 6410372
+      "sha256": "7f80c94593e384ff2c82f2147ebd116688952bfeba4e8495fd11580df937b57c",
+      "bytes": 5950128
     },
     "output/tables/sq2/threshold_h3_robustness.csv": {
       "strategy": "copy",
-      "sha256": "585df82ea30da6d0ad30b18c1274e9fafd90dc99575576105e07bcaa86f0a46b",
-      "bytes": 20295
+      "sha256": "d5bd399c40e3c381874eb2b3e6a3b926f04c7409d784182addcefb9ddcddd45a",
+      "bytes": 18158
     },
     "data/processed/dyn_income_group_national.csv": {
       "strategy": "copy",
-      "sha256": "c485ba244bdfa2c0c22e746eab1a4a10867c9cba248aaac8efdebf4585d5b4dd",
-      "bytes": 3546
+      "sha256": "70a05846509a1e5642fe21781f09a508a0360f5ed952541b4745d501ed7a6951",
+      "bytes": 3441
     },
     "data/processed/dyn_income_levels_national.csv": {
       "strategy": "copy",
-      "sha256": "ec470a4044910e39c17d7a8c35f6025c1cdb6e79a6259fdbf38c8a0917ab18c1",
-      "bytes": 1738
+      "sha256": "9c3127530636ec7be5382935bc97f0924342eacb4bfbdbf1a82ee40fd8e702b9",
+      "bytes": 1739
     },
     "data/processed/dyn_decomposition_tercile_national.csv": {
       "strategy": "copy",
-      "sha256": "330a86a5357b2940c9826be9d60e34a03ea2651e2d796600e789ed06c5e9b24a",
-      "bytes": 2227
+      "sha256": "215c4b318955f03f253333ab4bf64030d518f524fb9894e1d00cbff940bdb58f",
+      "bytes": 2231
     },
     "data/processed/dyn_zone_contrast_national.csv": {
       "strategy": "copy",
-      "sha256": "2d87fab0460ec95fd991afe0b1484b4766ede41da16665df6a1058363dceecef",
-      "bytes": 26726
+      "sha256": "577e9d00e31034cf12bafa2aed84df87d61084d8da0ac4747e446306513b516b",
+      "bytes": 26548
     },
     "data/processed/dyn_panel_tract.parquet": {
       "strategy": "hash_shape",
-      "sha256": "0d80896d796a3abbad11fdcc1218da70506fd9b02f2bbd3cab26698187eea30f",
+      "sha256": "7256f2e5df0eba4f86ea2d34120f14e1476b4a924faac4810feda611a8d4e7a6",
       "n_rows": 66616,
       "n_columns": 28,
       "columns": [
@@ -126,7 +120,7 @@
     },
     "data/processed/dyn_panel_tract_zone.parquet": {
       "strategy": "hash_shape",
-      "sha256": "a405bf55833ebd8a58fbd3510931472b7bad72717873eec733d358518f0d3619",
+      "sha256": "602c8932728fb175af541e4ee492d33e424cccfe449d56e2e600d4368a6c83d4",
       "n_rows": 102768,
       "n_columns": 31,
       "columns": [
@@ -165,9 +159,9 @@
     },
     "data/processed/fiar_tract_B19013_2023.parquet": {
       "strategy": "hash_shape",
-      "sha256": "e019d05e5c0c93e61d8fb3566e6b460d618862b478ebc983b02e33c2adccfc11",
-      "n_rows": 26309,
-      "n_columns": 50,
+      "sha256": "7c634490075842e0e410bb4f6d0f34c8f2228f29afb28dcbb43da0739ba0dc2c",
+      "n_rows": 25505,
+      "n_columns": 52,
       "columns": [
         "fips11",
         "state_fips",
@@ -218,14 +212,16 @@
         "income_moe",
         "income_moe_source_column",
         "income_vintage_rescued",
+        "vintage_topology",
+        "income_rescue_method",
         "income_basis"
       ]
     },
     "data/processed/fiar_tract_B19013_2024.parquet": {
       "strategy": "hash_shape",
-      "sha256": "e97b01e27e9f2c2e0f91d514745ae01bc66f00d7ffc03f37162afcd70b28a41c",
-      "n_rows": 26280,
-      "n_columns": 50,
+      "sha256": "5c0b63d09b4c60988ae680f941b04b5ffcd6db572232e3241edde27989959e8e",
+      "n_rows": 25486,
+      "n_columns": 52,
       "columns": [
         "fips11",
         "state_fips",
@@ -276,6 +272,8 @@
         "income_moe",
         "income_moe_source_column",
         "income_vintage_rescued",
+        "vintage_topology",
+        "income_rescue_method",
         "income_basis"
       ]
     }
