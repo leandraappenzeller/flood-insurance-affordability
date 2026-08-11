@@ -129,10 +129,18 @@ import core_io
 #     national analyses. Nothing here duplicates that machinery. ---
 _SQ3 = core_io.load_sibling("11_SQ3_statecomparison.py", "_sq3_comparison")
 
-# 07_acs_nfip_match owns the ONE definition of "in force in year Y" for the whole
-# project. The Phase 2 policy-level blocks must use it rather than re-spelling the
-# predicate, or a State premium median would silently describe a different policy
-# universe from every other number in the thesis.
+# 07_acs_nfip_match owns the ONE definition of "in force in year Y" and the
+# canonical name of the policy file. The Phase 2 policy-level blocks must use that
+# definition rather than re-spelling the predicate, or a State premium median would
+# silently describe a different policy universe from every other number in the
+# thesis.
+#
+# They reach it through sq2_core.in_force_sql(), NOT by calling 07 directly. That
+# wrapper asserts the returned predicate matches config.IN_FORCE_MODE before any
+# query runs -- the failure it catches is silent, because a predicate that drifted
+# back to the annual window would count policy TERMS here and policies-in-force
+# everywhere else, and no number would look wrong.
+# tests/test_in_force_single_definition.py enforces this routing.
 _MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_sq3_nfip_match")
 
 # Shared constants / helpers / loaders pulled from the SQ3 STATE module, so the
@@ -922,7 +930,7 @@ def _policy_state_aggregates(proc_dir: str, year: int) -> pd.DataFrame:
             f"  produced by : 03_nfip_filters_applied.py\n"
             f"  needed for  : the 2024 market-structure and premium blocks")
     states = ",".join("'" + s + "'" for s in US_STATES_AND_DC)
-    predicate = _MATCH.in_force_predicate(year, alias="p")
+    predicate = sq2_core.in_force_sql(year, alias="p")
     con = duckdb.connect()
     try:
         con.execute("SET memory_limit='4GB'")
@@ -1102,7 +1110,7 @@ def state_premium_summaries(proc_dir: str, years: "list[int]") -> pd.DataFrame:
     try:
         con.execute("SET memory_limit='4GB'")
         for year in years:
-            predicate = _MATCH.in_force_predicate(year, alias="p")
+            predicate = sq2_core.in_force_sql(year, alias="p")
             frames.append(con.execute(f"""
                 SELECT p.propertyState                    AS state_abbr,
                        {year}                             AS year,
@@ -1141,7 +1149,7 @@ def _pooled_premium(proc_dir: str, years: "list[int]") -> pd.DataFrame:
     try:
         con.execute("SET memory_limit='4GB'")
         for year in years:
-            predicate = _MATCH.in_force_predicate(year, alias="p")
+            predicate = sq2_core.in_force_sql(year, alias="p")
             for label in GROUP_ORDER:
                 sts = ",".join("'" + s + "'" for s, g in grp.items() if g == label)
                 r = con.execute(f"""
