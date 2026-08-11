@@ -566,10 +566,20 @@ class TestPremiumIsNotAMedianOfMedians:
 
 
 # =============================================================
-# D-E28 / D-E31 — premium design and the deliberately-absent test
+# D-E28 / D-E37 — premium design and the deliberately-absent test
 # =============================================================
+# D-E31 left the Mann-Whitney / rank-biserial comparison for premium growth to a
+# later author decision. D-E37 took it, and took it AGAINST the test: SQ3-D's
+# inference is the direct difference and its bootstrap interval, and nothing
+# else. The stage's status string was updated accordingly; the assertions below
+# followed on 2026-08-11.
+#
+# The guard is unchanged in strength and is the same guard: the point was never
+# that the decision was open, it was that the absence is DELIBERATE and stated in
+# the artefact rather than a gap nobody noticed. What changed is which sentence
+# the artefact is required to carry.
 
-class TestPremiumDesignAndOpenDecision:
+class TestPremiumDesignAndOmittedGroupTest:
 
     def test_the_design_is_repeated_cross_section(self):
         assert ci.PREMIUM_DESIGN == "repeated_cross_section"
@@ -584,7 +594,8 @@ class TestPremiumDesignAndOpenDecision:
         for token in ("matched_polic", "policy_match", "same_policy", "merge(.*on=.*id"):
             assert token not in code, f"matched-policy logic found: {token}"
 
-    def test_the_group_test_is_explicitly_pending_not_silently_absent(self):
+    def test_the_group_test_is_explicitly_omitted_by_author_decision(self):
+        """D-E37: no MWU, no rank-biserial, and the artefact says so itself."""
         sp = pd.DataFrame({
             "state_abbr": ["FL", "FL", "CT", "CT", "AZ", "AZ"],
             "year": [2023, 2024] * 3,
@@ -605,11 +616,30 @@ class TestPremiumDesignAndOpenDecision:
                 "pooled_median_premium": [950.0, 1050.0, 500.0, 600.0]})
             dev = ci.premium_development(sp, pooled, d, [2023, 2024])
         diff = dev[dev.row_kind == "group_difference"].iloc[0]
-        assert "author decision pending" in str(diff["group_test_status"]).lower()
-        assert not np.isfinite(diff["mwu_p_raw"]), (
-            "a premium group test was implemented; D-E31 leaves that open")
+
+        # 1. the omission is deliberate, and the artefact says so on its own
+        status = str(diff["group_test_status"]).lower()
+        assert "omitted" in status and "author decision" in status, (
+            f"group_test_status reads {diff['group_test_status']!r}; a reader of "
+            f"the CSV alone must be able to tell a deliberate omission from a gap")
+        # 2. and names the decision that made it
+        assert "d-e37" in status, (
+            f"group_test_status reads {diff['group_test_status']!r} without naming "
+            f"D-E37, so the reason for the absence is not traceable from the "
+            f"artefact")
+        assert "pending" not in status, (
+            "D-E37 settled this against adding the test; nothing here is pending")
+
+        # 3. no rank test has silently appeared. All three columns stay NaN —
+        #    D-E37 rules out the U statistic, its p-value AND the effect size.
+        for col in ("mwu_U", "mwu_p_raw", "rank_biserial_r"):
+            assert not np.isfinite(diff[col]), (
+                f"{col} is populated: a premium rank test was implemented, which "
+                f"D-E37 excludes (it would be a fourth confirmatory test outside "
+                f"the Holm family of three fixed by D-E24/D-E26)")
+
         assert np.isfinite(diff["diff_ci_lo"]) and np.isfinite(diff["diff_ci_hi"]), (
-            "the bootstrap CI, which IS approved, is missing")
+            "the bootstrap CI, which IS the approved inference, is missing")
 
 
 # =============================================================
