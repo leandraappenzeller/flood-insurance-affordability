@@ -302,6 +302,90 @@ def test_the_titles_describe_the_comparison_and_never_assert_it():
                 idx = i + 1
 
 
+# --------------------------------------------------------------------------- #
+# D-E41 — the superseded pooled figure is retired
+# --------------------------------------------------------------------------- #
+
+_RETIRED_STEM = "sq3_coastal_inland_fiar_comparison"
+
+
+class TestPooledFigureIsRetired:
+    """D-E41: the pooled FIAR figure is gone from the active pipeline.
+
+    The point of these is asymmetric and worth stating. Removing a figure is easy
+    to do ALMOST completely — a registry line left behind is a stale entry that
+    reads like a live decision, and a save site left behind writes a PNG nobody
+    registered. So each half is checked separately. The last test is the other
+    half of the decision: the pooled ESTIMAND is untouched, and a future cleanup
+    that mistook "retire the figure" for "delete the result" would fail it.
+    """
+
+    def test_the_retired_stem_is_not_in_figure_groups(self):
+        assert _RETIRED_STEM not in FIG.FIGURE_GROUPS, (
+            "a registry entry for a figure nothing draws reads like a live "
+            "decision (D-E41)")
+
+    def test_the_retired_stem_is_not_in_figure_sources(self):
+        assert _RETIRED_STEM not in dict(FIG.FIGURE_SOURCES)
+
+    def test_the_retired_stem_has_no_save_site(self):
+        assert f'fig_path("{_RETIRED_STEM}.png")' not in _SOURCE
+        assert f"{_RETIRED_STEM}.png" not in _SOURCE, (
+            "a save site would write a PNG that fig_path() can no longer place, "
+            "because the stem is unregistered")
+
+    def test_its_drawing_block_and_private_helpers_are_gone(self):
+        for symbol in ("_ci3_", "_CI3_", "_sq3_coastal_inland_stale_reason"):
+            assert symbol not in _SOURCE, (
+                f"{symbol} survived the retirement; it existed only for the "
+                f"pooled figure")
+
+    def test_the_shared_currency_guard_and_its_other_callers_survive(self):
+        """Removing the wrapper must not take the procedure or its siblings."""
+        for kept in ("_sq3_manifest_currency_reason",
+                     "_sq3_statecomparison_stale_reason",
+                     "_sq3_state_fiar_stale_reason"):
+            assert kept in _SOURCE, f"{kept} is still in use and must survive"
+
+    def test_the_replacement_is_registered_and_sourced(self):
+        assert FIG.FIGURE_GROUPS[_STEM] == "sq3"
+        srcs = dict(FIG.FIGURE_SOURCES)[_STEM]
+        paths = [p for p, _c in srcs]
+        assert "output/tables/sq3/coastal_inland/sq3_state_fiar.csv" in paths
+        assert ("output/tables/sq3/coastal_inland/sq3_fiar_group_comparison.csv"
+                in paths)
+
+    def test_only_historical_references_to_the_retired_stem_remain(self):
+        """A name may be mentioned; it may not be wired to anything."""
+        for i, line in enumerate(_SOURCE.splitlines(), 1):
+            if _RETIRED_STEM not in line:
+                continue
+            assert line.lstrip().startswith("#"), (
+                f"13_figures.py:{i} references the retired stem outside a "
+                f"comment: {line.strip()}")
+
+    @_needs_artefacts
+    def test_the_pooled_estimand_itself_was_not_deleted(self):
+        """D-E41 retires a FIGURE. D-E19 keeps the quantity it drew."""
+        pooled_csv = os.path.join(
+            _RESULT_DIR, "fiar_coastal_inland_comparison.csv")
+        assert os.path.exists(pooled_csv), (
+            "the pooled result table is gone; D-E41 retires the figure only")
+        d = pd.read_csv(pooled_csv)
+        for col in ("pw_p50_coastal", "pw_p50_inland",
+                    "pw_p50_gap_coastal_minus_inland"):
+            assert col in d.columns
+
+        # and the pooled rows in the state-level comparison table, which D-E19
+        # keeps beside the inferential ones under their own role
+        cmp_df = pd.read_csv(_CMP_CSV)
+        pooled_rows = cmp_df[cmp_df["role"].astype(str)
+                             == "pooled_policy_weighted_fiar_descriptive"]
+        assert len(pooled_rows) >= 1, (
+            "the descriptive pooled rows are gone from "
+            "sq3_fiar_group_comparison.csv; D-E19 retains them")
+
+
 def test_11_no_literature_benchmark_line():
     b = _block()
     for banned in ("CBO", "Choi", "0.8%", "1.0%", "benchmark"):

@@ -278,11 +278,34 @@ class TestCanonicalResultPaths:
                 f"{ci.SQ3_RESULT_SUBDIR}")
 
     def test_the_figure_module_reads_the_canonical_path(self):
+        """D-E10: SQ3 results are read from output/tables/, never data/processed/.
+
+        The positive half used to name fiar_coastal_inland_comparison.csv, whose
+        only consumer was the pooled dot plot sq3_coastal_inland_fiar_comparison.
+        D-E41 retired that figure on 2026-08-11, so 13_figures legitimately stopped
+        reading the file — and an assertion that a retired figure's input is still
+        opened would fail for the one reason that is not a defect. It now names the
+        SQ3 result tables the module DOES read, which is the same property about
+        the figures that currently exist.
+
+        The negative half is unchanged and is the half that enforces D-E10: no SQ3
+        result may be resolved against _PROC_DIR, whichever figure reads it.
+        """
         fig = open(os.path.join(_SRC, "13_figures.py"), encoding="utf-8").read()
-        assert "output/tables/sq3/coastal_inland/fiar_coastal_inland_comparison.csv" in fig
+        for canonical in (
+            "output/tables/sq3/coastal_inland/sq3_state_fiar.csv",
+            "output/tables/sq3/coastal_inland/sq3_fiar_group_comparison.csv",
+        ):
+            assert canonical in fig, f"13_figures no longer reads {canonical}"
+
         code = "\n".join(ln.split("#")[0] for ln in fig.splitlines())
-        assert '_PROC_DIR, "fiar_coastal_inland_comparison.csv"' not in code, (
-            "13_figures still resolves the PART 2B result against data/processed")
+        for result_csv in ("fiar_coastal_inland_comparison.csv",
+                           "sq3_state_fiar.csv",
+                           "sq3_fiar_group_comparison.csv",
+                           "dyn_coastal_inland_national.csv"):
+            assert f'_PROC_DIR, "{result_csv}"' not in code, (
+                f"13_figures resolves {result_csv} against data/processed; SQ3 "
+                f"results live under output/tables/ (D-E10)")
 
 
 # =============================================================
