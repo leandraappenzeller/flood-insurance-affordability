@@ -710,3 +710,231 @@ class TestNothingProhibitedWasImplemented:
     def test_group_labels_do_not_imply_physically_coastal_tracts(self):
         assert ci.GROUP_COASTAL == "coastal_exposure"
         assert ci.GROUP_INLAND == "no_coastal_exposure"
+
+
+# =============================================================
+# D-E42 — the per-state CER / CDI / DII_combined artefact
+# =============================================================
+# Two kinds of test, deliberately.
+#
+#   * SOURCE tests run always. They pin the two properties that make the artefact
+#     trustworthy independently of any particular run: that the ordering is
+#     chosen rather than inherited, and that the sort happens strictly AFTER the
+#     statistics are taken.
+#   * ARTEFACT tests skip when the stage has not been run in this checkout, which
+#     is this repository's convention for a test whose subject is a real output
+#     (see test_sq3_phase1_cleanup.TestConnecticutIsNoLongerAssumedAbsent).
+#
+# What is NOT tested here: replaying the bootstrap CI from this artefact.
+# group_median_difference_bootstrap draws integer POSITIONS into its input, so a
+# CI is reproducible only from the vector order the production run used, and this
+# file is written in canonical sorted order. The interval is published in
+# sq3_state_indicator_comparison.csv and read from there. The order-invariant
+# statistics — medians, means, U, p, Holm p, rank-biserial — are all reconstructed
+# below, and the point estimate of the difference is too.
+
+_SQ3_RESULT_DIR = os.path.join(_ROOT, "output", "tables", "sq3", "coastal_inland")
+_VALUES_CSV = os.path.join(_SQ3_RESULT_DIR, ci.STATE_INDICATOR_VALUES_FILENAME)
+_SUMMARY_CSV = os.path.join(_SQ3_RESULT_DIR, ci.STATE_INDICATOR_FILENAME)
+
+_needs_artefacts = pytest.mark.skipif(
+    not (os.path.exists(_VALUES_CSV) and os.path.exists(_SUMMARY_CSV)),
+    reason="SQ3 coastal/inland stage not run in this checkout")
+
+
+def _values() -> pd.DataFrame:
+    return pd.read_csv(_VALUES_CSV)
+
+
+def _summary() -> pd.DataFrame:
+    return pd.read_csv(_SUMMARY_CSV)
+
+
+class TestStateIndicatorValuesArtefact:
+    """D-E42: the values the focused family is computed from, persisted."""
+
+    # ---- source-level: ordering is a decision, and it is taken last ----------
+
+    def test_the_sort_is_explicit_not_incidental(self):
+        """A documented order must be imposed, not inherited from a groupby."""
+        code = _code_only(_CI_PATH)
+        start = code.find("def focused_indicator_comparison")
+        assert start != -1
+        body = code[start:]
+        body = body[:body.find("\ndef ", 1)] if "\ndef " in body[1:] else body
+        assert "sort_values" in body, (
+            "the state-value frame is written in whatever order the rollup "
+            "returned; a re-run cannot be held to that")
+        assert "'state_abbr'" in body and "'outcome'" in body
+
+    def test_the_sort_happens_after_the_statistics(self):
+        """The sort must not reach the vectors the bootstrap indexes into.
+
+        group_median_difference_bootstrap draws POSITIONS, so permuting x or y
+        before it hands the same RNG stream a different sample and moves a
+        published CI. Nothing about that failure is visible in the output, which
+        is exactly why it is pinned here.
+        """
+        code = _code_only(_CI_PATH)
+        start = code.find("def focused_indicator_comparison")
+        body = code[start:]
+        i_boot = body.find("group_median_difference_bootstrap")
+        i_mwu = body.find("_mwu_with_effect")
+        i_sort = body.find("sort_values")
+        assert -1 not in (i_boot, i_mwu, i_sort)
+        assert i_sort > i_boot, (
+            "sort_values runs before the bootstrap: the CI would be resampled "
+            "from a reordered vector and every published interval would move")
+        assert i_sort > i_mwu
+
+    def test_the_guard_is_called_before_the_frame_is_returned(self):
+        code = _code_only(_CI_PATH)
+        start = code.find("def focused_indicator_comparison")
+        body = code[start:]
+        assert "_assert_state_indicator_values" in body
+
+    def test_the_expected_group_split_is_not_hardcoded(self):
+        """D-E4/V1: counts are read out of the grouping, never carried as 31/20."""
+        code = _code_only(_CI_PATH)
+        start = code.find("def _assert_state_indicator_values")
+        body = code[start:code.find("def focused_indicator_comparison")]
+        assert "group_by_abbr" in body
+        for literal in ("31", "20"):
+            assert literal not in body, (
+                f"the expected group split carries the literal {literal}; that is "
+                f"the hardcoded-denominator mistake V1 removed (D-E4)")
+
+    # ---- artefact-level ------------------------------------------------------
+
+    @_needs_artefacts
+    def test_1_the_canonical_file_is_written(self):
+        assert os.path.exists(_VALUES_CSV)
+
+    @_needs_artefacts
+    def test_2_schema(self):
+        got = list(_values().columns)
+        for col in ("state_abbr", "group", "outcome", "value"):
+            assert col in got, f"{col} missing from {got}"
+
+    @_needs_artefacts
+    def test_3_row_count_is_51_times_3(self):
+        assert len(_values()) == len(ci.US_STATES_AND_DC) * len(ci.FOCUSED_OUTCOMES)
+        assert len(_values()) == 153
+
+    @_needs_artefacts
+    def test_4_state_by_outcome_is_a_unique_key(self):
+        d = _values()
+        assert not d.duplicated(subset=["state_abbr", "outcome"]).any()
+        assert d["state_abbr"].nunique() == 51
+        assert set(d["state_abbr"]) == set(ci.US_STATES_AND_DC), (
+            "the artefact's state set is not the 50 states + DC universe")
+
+    @_needs_artefacts
+    def test_5_the_outcome_family_is_exactly_three(self):
+        assert set(_values()["outcome"]) == set(ci.FOCUSED_OUTCOMES)
+        for demoted in ("DII_building", "DII_contents", "CTU"):
+            assert demoted not in set(_values()["outcome"]), (
+                f"{demoted} belongs to the historical six-outcome PART 2C output "
+                f"(D-E26/D-E27), not to the focused family")
+
+    @_needs_artefacts
+    def test_6_group_counts_per_outcome_match_the_grouping(self):
+        d = _values()
+        for outcome in ci.FOCUSED_OUTCOMES:
+            block = d[d["outcome"] == outcome]
+            assert len(block) == 51
+            counts = block["group"].value_counts().to_dict()
+            assert counts.get(ci.GROUP_COASTAL) == 31
+            assert counts.get(ci.GROUP_INLAND) == 20
+        assert set(d["group"]) == {ci.GROUP_COASTAL, ci.GROUP_INLAND}, (
+            "D-E39's thesis labels belong on figures, not in the analysis CSV")
+
+    @_needs_artefacts
+    def test_7_group_medians_reconstruct_the_summary(self):
+        d, s = _values(), _summary()
+        for outcome in ci.FOCUSED_OUTCOMES:
+            b = d[d["outcome"] == outcome]
+            pub = s[s["outcome"] == outcome].iloc[0]
+            x = b.loc[b["group"] == ci.GROUP_COASTAL, "value"].to_numpy(float)
+            y = b.loc[b["group"] == ci.GROUP_INLAND, "value"].to_numpy(float)
+            assert np.isclose(np.median(x), pub["coastal_state_median"], rtol=1e-12)
+            assert np.isclose(np.median(y), pub["inland_state_median"], rtol=1e-12)
+            # The means are published too (D-E42's verification requirement).
+            assert np.isclose(np.mean(x), pub["coastal_state_mean"], rtol=1e-12)
+            assert np.isclose(np.mean(y), pub["inland_state_mean"], rtol=1e-12)
+
+    @_needs_artefacts
+    def test_8_direct_differences_reconstruct_the_summary(self):
+        d, s = _values(), _summary()
+        for outcome in ci.FOCUSED_OUTCOMES:
+            b = d[d["outcome"] == outcome]
+            pub = s[s["outcome"] == outcome].iloc[0]
+            x = b.loc[b["group"] == ci.GROUP_COASTAL, "value"].to_numpy(float)
+            y = b.loc[b["group"] == ci.GROUP_INLAND, "value"].to_numpy(float)
+            assert np.isclose(np.median(x) - np.median(y),
+                              pub["diff_state_median_coastal_minus_inland"],
+                              rtol=1e-12)
+
+    @_needs_artefacts
+    def test_9_mwu_rank_biserial_and_holm_reconstruct(self):
+        """Uses the production helper, not a second copy of the formulas."""
+        d, s = _values(), _summary()
+        praw = {}
+        for outcome in ci.FOCUSED_OUTCOMES:
+            b = d[d["outcome"] == outcome]
+            pub = s[s["outcome"] == outcome].iloc[0]
+            x = b.loc[b["group"] == ci.GROUP_COASTAL, "value"].to_numpy(float)
+            y = b.loc[b["group"] == ci.GROUP_INLAND, "value"].to_numpy(float)
+            t = ci._mwu_with_effect(x, y)
+            praw[outcome] = t["mwu_p_raw"]
+            assert np.isclose(t["mwu_U"], pub["mwu_U"], rtol=1e-12)
+            assert np.isclose(t["mwu_p_raw"], pub["mwu_p_raw"], rtol=1e-12)
+            assert np.isclose(t["rank_biserial_r"], pub["rank_biserial_r"],
+                              rtol=1e-12)
+        holm = ci._ind_holm_pvalues(praw)
+        assert set(holm) == set(ci.FOCUSED_OUTCOMES), "the Holm family is three"
+        for outcome in ci.FOCUSED_OUTCOMES:
+            pub = s[s["outcome"] == outcome].iloc[0]
+            assert np.isclose(holm[outcome], pub["mwu_p_holm"], rtol=1e-12)
+
+    @_needs_artefacts
+    def test_9b_the_rank_biserial_sign_convention_is_unchanged(self):
+        """D-E38: positive r means coastal-exposure states tend to be LOWER."""
+        d, s = _values(), _summary()
+        for outcome in ci.FOCUSED_OUTCOMES:
+            b = d[d["outcome"] == outcome]
+            pub = s[s["outcome"] == outcome].iloc[0]
+            x = b.loc[b["group"] == ci.GROUP_COASTAL, "value"].to_numpy(float)
+            y = b.loc[b["group"] == ci.GROUP_INLAND, "value"].to_numpy(float)
+            if float(pub["rank_biserial_r"]) > 0:
+                assert np.median(x) < np.median(y), (
+                    f"{outcome}: r > 0 must read as coastal LOWER (D-E38)")
+            elif float(pub["rank_biserial_r"]) < 0:
+                assert np.median(x) > np.median(y), (
+                    f"{outcome}: r < 0 must read as coastal HIGHER (D-E38)")
+
+    @_needs_artefacts
+    def test_10_rows_are_in_the_documented_canonical_order(self):
+        """Outcome in FOCUSED_OUTCOMES order, then state_abbr alphabetically."""
+        d = _values()
+        expected = (d.assign(_o=pd.Categorical(d["outcome"],
+                                               categories=list(ci.FOCUSED_OUTCOMES),
+                                               ordered=True))
+                     .sort_values(["_o", "state_abbr"], kind="mergesort")
+                     .drop(columns="_o")
+                     .reset_index(drop=True))
+        pd.testing.assert_frame_equal(d, expected)
+        # and the outcome blocks are contiguous in family order, not interleaved
+        assert list(d["outcome"].drop_duplicates()) == list(ci.FOCUSED_OUTCOMES)
+
+    @_needs_artefacts
+    def test_the_manifest_claims_the_new_artefact(self):
+        """D-E11: a manifest may claim only what its own run wrote."""
+        path = os.path.join(_SQ3_RESULT_DIR, "sq3_coastal_inland_manifest.json")
+        if not os.path.exists(path):
+            pytest.skip("manifest absent")
+        import json
+        outputs = json.load(open(path, encoding="utf-8"))["outputs"]
+        assert any(o.endswith(ci.STATE_INDICATOR_VALUES_FILENAME) for o in outputs), (
+            "the stage wrote the state-value artefact but the manifest does not "
+            "record it")

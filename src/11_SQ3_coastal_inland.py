@@ -221,6 +221,13 @@ FIAR_GROUP_COMPARISON_FILENAME   = "sq3_fiar_group_comparison.csv"
 INCOME_CONTEXT_FILENAME          = "sq3_income_context_2024.csv"
 MARKET_STRUCTURE_FILENAME        = "sq3_market_structure_2024.csv"
 STATE_INDICATOR_FILENAME         = "sq3_state_indicator_comparison.csv"
+# D-E42: the per-state INPUTS to the focused comparison above, persisted. The
+# comparison file holds three summary rows; this holds the 153 state values those
+# rows are computed from. Two files rather than one because they are different
+# shapes and answer different questions -- "what did the family conclude?" and
+# "what did each state contribute?" -- and because the summary's schema is
+# published and should not change to accommodate a long-format companion.
+STATE_INDICATOR_VALUES_FILENAME  = "sq3_state_indicator_values.csv"
 STATE_PREMIUM_FILENAME           = "sq3_state_premium_2023_2024.csv"
 PREMIUM_DEVELOPMENT_FILENAME     = "sq3_premium_development.csv"
 
@@ -1014,8 +1021,72 @@ def market_structure(proc_dir: str, year: int) -> pd.DataFrame:
 # PART 2H — focused CER / CDI / DII_combined direct differences (D-E24 .. D-E27)
 # -------------------------------------------------------------
 
+def _assert_state_indicator_values(values: pd.DataFrame,
+                                   group_by_abbr: "dict[str, str]") -> None:
+    """Refuse to publish a per-state indicator artefact that is not what it claims.
+
+    D-E42 persists the values the focused family is ALREADY computed from, so the
+    artefact's whole worth is that it is exactly that set — nothing added, nothing
+    dropped. These checks are what make that a verified statement rather than an
+    intention. They fail loudly and are never relaxed: a missing state or a stray
+    outcome means the frame is not the one the published medians came from, and a
+    figure drawn from it would show a different population than the numbers beside
+    it. Diagnose rather than weaken.
+
+    The expected group split is READ OUT OF *group_by_abbr* — the same
+    state_group_map() the values were labelled from — never carried as the literal
+    "31 / 20". A hardcoded denominator is how the section-2.3 count came to be wrong
+    before the V1 fix of 2026-08-02 (D-E4), and a check that asserts a constant
+    stops testing the thing it was written for the moment the data legitimately
+    move. What is pinned here is AGREEMENT between the artefact and the grouping.
+    """
+    n_coastal_expected = sum(1 for g in group_by_abbr.values() if g == GROUP_COASTAL)
+    n_inland_expected = sum(1 for g in group_by_abbr.values() if g == GROUP_INLAND)
+    got_outcomes = set(values["outcome"])
+    if got_outcomes != set(FOCUSED_OUTCOMES):
+        raise RuntimeError(
+            f"the state-value artefact carries outcomes {sorted(got_outcomes)}, but "
+            f"the focused family is exactly {list(FOCUSED_OUTCOMES)} (D-E24/D-E26). "
+            f"DII_building, DII_contents and CTU belong to the historical "
+            f"six-outcome PART 2C output, not here.")
+
+    dup = values.duplicated(subset=["state_abbr", "outcome"])
+    if bool(dup.any()):
+        raise RuntimeError(
+            f"{int(dup.sum())} duplicate state x outcome rows in the state-value "
+            f"artefact: {values.loc[dup, ['state_abbr', 'outcome']].to_dict('records')}. "
+            f"One state contributes exactly one observation per outcome (D-E14).")
+
+    n_expected = len(US_STATES_AND_DC)
+    for outcome, block in values.groupby("outcome", sort=False):
+        if len(block) != n_expected:
+            missing = sorted(set(US_STATES_AND_DC) - set(block["state_abbr"]))
+            raise RuntimeError(
+                f"{outcome} has {len(block)} states, expected {n_expected}. "
+                f"Missing: {missing}. A state absent here is a state absent from the "
+                f"published comparison; find out why before changing this check.")
+        counts = block["group"].value_counts().to_dict()
+        got = (counts.get(GROUP_COASTAL, 0), counts.get(GROUP_INLAND, 0))
+        if got != (n_coastal_expected, n_inland_expected):
+            raise RuntimeError(
+                f"{outcome} splits {got[0]} coastal / {got[1]} no-coastal-exposure, "
+                f"but state_group_map gives {n_coastal_expected} / "
+                f"{n_inland_expected}. The grouping is D-E1's and is not changed by "
+                f"this artefact; the two disagreeing means the labels were not taken "
+                f"from it.")
+
+    v = values["value"].to_numpy(dtype=float)
+    if not bool(np.isfinite(v).all()):
+        bad = values.loc[~np.isfinite(v), ["state_abbr", "outcome", "value"]]
+        raise RuntimeError(
+            f"non-finite values in the state-value artefact:\n{bad.to_string(index=False)}\n"
+            f"The comparison drops non-finite values before testing, so a row here "
+            f"that the comparison never saw would make the two disagree.")
+
+
 def focused_indicator_comparison(panel: pd.DataFrame, mask_cer: pd.Series,
-                                 mask_cdidii: pd.Series, proc_dir: str) -> pd.DataFrame:
+                                 mask_cdidii: pd.Series, proc_dir: str,
+                                 ) -> "tuple[pd.DataFrame, pd.DataFrame]":
     """The NEW confirmatory family: CER, CDI, DII_combined at STATE level.
 
     Distinct from, and additional to, the historical six-outcome PART 2C output,
@@ -1033,12 +1104,26 @@ def focused_indicator_comparison(panel: pd.DataFrame, mask_cer: pd.Series,
     The bootstrap CI and the MWU are complementary and are never conflated: the
     interval is a magnitude for the median difference, the test is about rank
     separation (D-E20, D-E24).
+
+    RETURNS TWO FRAMES (D-E42): the summary above, and the per-state values it is
+    computed from, long by state x outcome. The second is a persistence of what the
+    first already consumed -- the SAME `v` frame, per outcome, that supplies `x` and
+    `y` -- so there is one source of truth and no second aggregation of the tract
+    panel. Nothing about the computation changed when this was added.
     """
+    group_by_abbr = state_group_map(proc_dir)
     grp_fips = {STATE_ABBR_TO_FIPS[s]: g
-                for s, g in state_group_map(proc_dir).items()
+                for s, g in group_by_abbr.items()
                 if s in STATE_ABBR_TO_FIPS}
+    # The inverse of the SAME mapping the groups were built from, so the abbr a row
+    # is published under and the group it is labelled with come from one dict. The
+    # rollup keys on state FIPS; the abbreviation is not re-derived from anywhere
+    # else and no second name table is introduced.
+    abbr_by_fips = {STATE_ABBR_TO_FIPS[s]: s
+                    for s in group_by_abbr
+                    if s in STATE_ABBR_TO_FIPS}
     roll = _ind_rollup_cache(panel)
-    rows, praw = [], {}
+    rows, praw, value_frames = [], {}, []
     for name in FOCUSED_OUTCOMES:
         stag = "cer" if name == "CER" else "cdidii"
         samp = mask_cer if name == "CER" else mask_cdidii
@@ -1050,6 +1135,20 @@ def focused_indicator_comparison(panel: pd.DataFrame, mask_cer: pd.Series,
         test = _mwu_with_effect(x, y)
         boot = group_median_difference_bootstrap(x, y)
         praw[name] = test["mwu_p_raw"]
+
+        # D-E42: the exact rows `x` and `y` were just taken from, recorded for
+        # publication. `v` ITSELF IS NOT REORDERED HERE, and that is not a style
+        # preference: group_median_difference_bootstrap draws integer POSITIONS into
+        # x and y, so permuting either vector before the bootstrap would hand the
+        # same RNG stream a different sample and move a published CI. The frame is
+        # copied and the copy is sorted for output, downstream of every statistic.
+        value_frames.append(pd.DataFrame({
+            "role": ROLE_CONFIRMATORY_FOCUSED,
+            "state_abbr": v["geo_key"].map(abbr_by_fips).to_numpy(),
+            "group": v["group"].to_numpy(),
+            "outcome": name,
+            "value": v[name].to_numpy(dtype=float),
+        }))
         rows.append({
             "role": ROLE_CONFIRMATORY_FOCUSED,
             "outcome": name,
@@ -1074,7 +1173,21 @@ def focused_indicator_comparison(panel: pd.DataFrame, mask_cer: pd.Series,
     holm = _ind_holm_pvalues(praw)
     for r in rows:
         r["mwu_p_holm"] = holm[r["outcome"]]
-    return pd.DataFrame(rows)
+
+    # CANONICAL ORDER, stated once and tested: outcome in FOCUSED_OUTCOMES order
+    # (CER, CDI, DII_combined -- the family's own order, not alphabetical), then
+    # state_abbr alphabetically within outcome. Made explicit rather than inherited
+    # from the rollup's groupby, because "whatever pandas returned" is not an order
+    # a re-run can be held to and this file's bit-stability tests need one that is.
+    values = pd.concat(value_frames, ignore_index=True)
+    values["outcome"] = pd.Categorical(values["outcome"],
+                                       categories=list(FOCUSED_OUTCOMES),
+                                       ordered=True)
+    values = (values.sort_values(["outcome", "state_abbr"], kind="mergesort")
+                    .reset_index(drop=True))
+    values["outcome"] = values["outcome"].astype(str)
+    _assert_state_indicator_values(values, group_by_abbr)
+    return pd.DataFrame(rows), values
 
 
 # %%
@@ -1505,12 +1618,18 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         print(f"\n{'-' * 70}")
         print("PART 2H — focused confirmatory family: CER, CDI, DII_combined")
         print(f"{'-' * 70}")
-        focused = focused_indicator_comparison(
+        focused, focused_values = focused_indicator_comparison(
             dyn_panel, dyn_panel["in_cer_sample"], dyn_panel["in_cdidii_sample"],
             proc_dir)
         _print_focused(focused)
         rel = written.save(focused, os.path.join(out_dir, STATE_INDICATOR_FILENAME))
         print(f"  saved -> {rel}")
+        # D-E42: the per-state values the three rows above were computed from.
+        rel = written.save(focused_values,
+                           os.path.join(out_dir, STATE_INDICATOR_VALUES_FILENAME))
+        print(f"  {len(focused_values)} state x outcome rows "
+              f"({focused_values['state_abbr'].nunique()} states x "
+              f"{focused_values['outcome'].nunique()} outcomes) -> {rel}")
 
     # ---- 2I: premium development -------------------------------------
     print(f"\n{'-' * 70}")
