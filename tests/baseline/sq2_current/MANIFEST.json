@@ -1,16 +1,16 @@
 {
   "baseline": "sq2_current",
   "purpose": "frozen SQ2 final artefacts; the change ledger that reads them is tests/test_sq2_regression.py",
-  "captured_utc": "2026-08-10T20:11:13+00:00",
+  "captured_utc": "2026-08-11T06:08:56+00:00",
   "git": {
-    "commit": "f5c4161c1c5768ad03337403a083420dc2956b44",
+    "commit": "2c6ce41f8b0ae343d43b5757290a1aa3256fe73c",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
     "excluded_from_dirty_check": "tests/baseline/sq2_current"
   },
   "environment": {
-    "python_version": "3.14.6",
+    "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
     "packages": {
       "numpy": "2.5.0",
@@ -39,8 +39,8 @@
     },
     "output/tables/sq2/sq2_robustness_manifest.json": {
       "strategy": "copy",
-      "sha256": "71f7f6dd3f82663c15b1bf1b81fdbd1ada7f80a5aac81f8edfb323fc27d65825",
-      "bytes": 6303
+      "sha256": "8c15307fe7997d2e68f62135e5bf9fba09cded0dc3197e5dd93ace2003a74269",
+      "bytes": 6304
     },
     "output/tables/sq2/diagnostics/sq2_collinearity_by_regime.csv": {
       "strategy": "copy",
@@ -49,8 +49,8 @@
     },
     "output/tables/sq2/threshold_h3_summary.csv": {
       "strategy": "copy",
-      "sha256": "7af84fb25a9ef0230d88a78fdad662a254267b1355dcd8b4f44dd5b9c3a72474",
-      "bytes": 8868
+      "sha256": "ec658c320397a457be63a4c11b734f57bd7f4fd813bed6df73fcb59b63b0770a",
+      "bytes": 8866
     },
     "output/tables/sq2/threshold_h3_hbs.csv": {
       "strategy": "copy",
@@ -59,8 +59,8 @@
     },
     "output/tables/sq2/threshold_h3_robustness.csv": {
       "strategy": "copy",
-      "sha256": "d5bd399c40e3c381874eb2b3e6a3b926f04c7409d784182addcefb9ddcddd45a",
-      "bytes": 18158
+      "sha256": "2a183d691d8a8184c35e02692ec1905e69cf61e5bb2853d2a0f54e0c7df9044f",
+      "bytes": 18162
     },
     "data/processed/dyn_income_group_national.csv": {
       "strategy": "copy",

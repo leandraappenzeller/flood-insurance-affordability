@@ -1361,7 +1361,25 @@ _D10_ENVIRONMENT_MIGRATION: tuple[LedgerEntry, ...] = (
     ),
 )
 
-LEDGER: tuple[LedgerEntry, ...] = _D10_ENVIRONMENT_MIGRATION
+# RETIRED the same day it was declared, which is correct rather than hasty: D10
+# licensed a difference between two FROZEN states, and the moment the 3.12.13
+# artefacts became the baseline that difference stopped existing. Left in the file
+# so the migration stays readable -- this is the only record that the canonical
+# SQ2 numbers once came from a different interpreter, and what exactly that cost.
+RETIRED = RETIRED + _retire(
+    _D10_ENVIRONMENT_MIGRATION,
+    on="2026-08-11",
+    reason=("spent: the author's re-runs of 10_SQ2_threshold.py --mode final "
+            "(commit b40aaff, executed 2026-08-11T05:46Z) and 10b_SQ2_robustness.py "
+            "--mode final (commit 254b717, executed 2026-08-11T05:55Z) under "
+            "python_course / CPython 3.12.13, both against a clean working tree; "
+            "reconciled against the 3.14.6 baseline with 8 differences, 8 declared, "
+            "UNEXPLAINED = 0, DUPLICATE ATTRIBUTION = 0 and MATERIAL = 0; then "
+            "frozen into the SQ2 baseline re-captured at commit 2c6ce41."))
+
+# NOTHING IS LIVE. The next change to any SQ2 artefact is undeclared by
+# definition and this suite is meant to fail on it.
+LEDGER = ()
 
 
 
