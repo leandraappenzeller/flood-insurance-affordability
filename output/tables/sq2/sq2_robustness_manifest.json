@@ -1,10 +1,10 @@
 {
   "analysis": "SQ2 H3 robustness battery \u2014 alternative specifications",
   "script": "10b_SQ2_robustness.py",
-  "executed_utc": "2026-08-10T19:10:34+00:00",
-  "runtime_seconds": 108.082,
+  "executed_utc": "2026-08-11T05:55:40+00:00",
+  "runtime_seconds": 190.687,
   "environment": {
-    "python_version": "3.14.6",
+    "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
     "packages": {
       "numpy": "2.5.0",
@@ -16,7 +16,7 @@
     }
   },
   "git": {
-    "commit": "d9634bd81cede87140e278f6bff767e271622f92",
+    "commit": "254b717a486bfd904909142d196816ca18f03d85",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],

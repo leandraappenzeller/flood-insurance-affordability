@@ -1268,9 +1268,100 @@ RETIRED = RETIRED + _retire(
             "ATTRIBUTION = 0 over 310 differences; then frozen into the SQ2 "
             "baseline re-captured at commit f5c4161."))
 
-# NOTHING IS LIVE. The next change to any SQ2 artefact is undeclared by
-# definition and this suite is meant to fail on it.
-LEDGER = ()
+# ===============================================================
+# LIVE — D10: canonical environment migration 3.14.6 -> 3.12.13 (2026-08-11)
+# ===============================================================
+# WHAT HAPPENED, AND WHAT DID NOT
+#
+# The SQ2 chain was re-run, unchanged, under the author's actual thesis
+# environment: miniforge3/envs/python_course, CPython 3.12.13 conda-forge win-64.
+# The previous freeze had been produced under a standalone CPython 3.14.6 that no
+# other stage in this repository has ever used. NO METHOD, NO SPECIFICATION AND
+# NO INPUT MOVED, and that is verified rather than asserted: both manifests record
+# an IDENTICAL config block (seed 42, n_boot 2000 primary / 500 robustness,
+# mode=final, alpha 0.05, trim 0.15, min_regime_frac 0.10, spec fully_switching,
+# equal-tract weighting, CBO FIAR, q_col FIAR_median) and IDENTICAL input sha256
+# digests. Only /environment, /executed_utc, /git and /runtime_seconds differ, and
+# all four are already in VOLATILE_MANIFEST_KEYS, so no manifest key is declared
+# below and none needs to be.
+#
+# WHY THERE IS ANYTHING TO DECLARE AT ALL
+#
+# Of the fifteen frozen artefacts, TWELVE are byte-identical across the two
+# interpreters — including threshold_h3_hbs.csv, all 5,950,128 bytes and 25,505
+# per-tract rows of it, and threshold_h2_year_change.csv with its county-block
+# bootstrap p-values. Byte-identity there pins the estimation sample, the regime
+# split and tau_hat exactly.
+#
+# In the two summary artefacts every DECISION field is likewise bit-identical:
+# tau_hat and tau_hat_pct to the last digit for all three outcomes, n_tracts /
+# n_below / n_above / n_counties, existence_p_raw and existence_p_holm,
+# threshold_supported, slope_increase_supported, outcome_h3_verdict, and the whole
+# Hansen LR set — n_candidates, n_accepted, n_components (14 / 39 / 1) and the
+# exact component boundary strings.
+#
+# What moves is last-bit arithmetic noise in continuous estimates, and the ledger
+# already tolerates that: RTOL is 1e-12 and absorbs all but EIGHT column-instances,
+# which land between 1.2e-12 and 3.3e-12 — one to three parts in a trillion, just
+# over a threshold chosen for CSV round-tripping rather than for cross-interpreter
+# arithmetic. Those eight are declared here individually.
+#
+# THE DECLARATION IS DELIBERATELY THIS SMALL. A ('*',) whole-file licence would
+# have been easier to write and would have licensed the two artefacts that carry
+# every H3 conclusion in the thesis, permanently, on the strength of a rounding
+# difference. Each column below is named because each one, measurably, moved.
+_D10_ENVIRONMENT_MIGRATION: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_summary.csv",
+        columns=("beta_above", "beta_above_per_0p1pp_fiar",
+                 "slope_p_one_sided", "slope_p_one_sided_holm"),
+        change="modified",
+        task="D10 - re-run under the author's Python 3.12.13 python_course env",
+        reason=(
+            "FLOATING-POINT ONLY, above RTOL only marginally. 57 of this file's "
+            "225 cells differ and 53 of them are inside 1e-12; these four are the "
+            "exceptions. DII beta_above moves 1.35e-14 in absolute terms "
+            "(-0.006686192098350507 -> -0.006686192098336989), which is 2.02e-12 "
+            "RELATIVE only because the coefficient is itself near zero -- the "
+            "relative measure is inflated by a small denominator, not by a large "
+            "movement, and beta_above_per_0p1pp_fiar is that same number times "
+            "0.1. CDI slope_p_one_sided moves 4.09e-15 absolute "
+            "(0.003535129738470745 -> 0.003535129738466656), 1.16e-12 relative, "
+            "and its Holm twin is that p multiplied by 3. "
+            "NOTHING DOWNSTREAM OF THESE FOUR CHANGES ITS VALUE: "
+            "slope_increase_supported is still False/True/False and "
+            "outcome_h3_verdict is still 'H3 not supported - no threshold "
+            "evidence' / 'H3 supported' / 'H3 not supported - no threshold "
+            "evidence'. CDI's Holm-adjusted slope p is 0.0106 against alpha 0.05 "
+            "-- the decision has four orders of magnitude of headroom over a "
+            "perturbation in its twelfth significant figure."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_robustness.csv",
+        columns=("beta_above", "delta_beta",
+                 "slope_p_one_sided", "slope_p_one_sided_holm"),
+        change="modified",
+        task="D10 - re-run under the author's Python 3.12.13 python_course env",
+        reason=(
+            "THE SAME ARITHMETIC NOISE, through the same estimator: 10b calls the "
+            "primary module's own functions, so its slope columns move the way the "
+            "summary's do. 213 of 1,062 cells differ across 12 of 59 columns; "
+            "these four exceed RTOL, at a maximum of 3.26e-12 relative "
+            "(delta_beta). "
+            "THE ROW SET, THE VARIANT SET AND EVERY CONCLUSION ARE BIT-IDENTICAL: "
+            "18 rows, the six approved variants, and not one non-numeric cell in "
+            "the file differs -- every verdict string, threshold_supported, "
+            "slope_increase_supported, verdict_changed_vs_primary, "
+            "weak_identification_flag and weak_identification_reason is unchanged, "
+            "as are tau_hat, tau_hat_pct, existence_p_raw, existence_p_holm and "
+            "n_tracts in all 18 rows. The substantive finding is therefore "
+            "preserved exactly: CDI is H3-supported in all six variants, CER and "
+            "DII in none, and each non-supporting row still fails for the SAME "
+            "stated reason it failed for under 3.14.6."),
+    ),
+)
+
+LEDGER: tuple[LedgerEntry, ...] = _D10_ENVIRONMENT_MIGRATION
 
 
 
