@@ -1,10 +1,10 @@
 {
   "analysis": "SQ2 primary H3 \u2014 Hansen threshold in the FIAR burden distribution, own thresholds for CER / CDI / DII",
   "script": "10_SQ2_threshold.py",
-  "executed_utc": "2026-08-10T15:38:54+00:00",
-  "runtime_seconds": 77.776,
+  "executed_utc": "2026-08-11T05:46:04+00:00",
+  "runtime_seconds": 183.177,
   "environment": {
-    "python_version": "3.14.6",
+    "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
     "packages": {
       "numpy": "2.5.0",
@@ -16,7 +16,7 @@
     }
   },
   "git": {
-    "commit": "6478707e933e4dc0e2ba5e96f751a55530300ab6",
+    "commit": "b40aaff3ba667b22028aa221de2a088295baa034",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
