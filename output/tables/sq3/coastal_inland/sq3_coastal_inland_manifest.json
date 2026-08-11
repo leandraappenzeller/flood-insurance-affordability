@@ -1,8 +1,8 @@
 {
   "analysis": "SQ3 coastal vs inland \u2014 flood risk, FIAR, dynamic indicators and burden threshold by state group",
   "script": "11_SQ3_coastal_inland.py",
-  "executed_utc": "2026-08-11T08:54:14+00:00",
-  "runtime_seconds": 27.17,
+  "executed_utc": "2026-08-11T14:11:58+00:00",
+  "runtime_seconds": 29.694,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -16,7 +16,7 @@
     }
   },
   "git": {
-    "commit": "f8d491e37ece16976a60b6e732c88e22956efec7",
+    "commit": "791573bdc3c871fa533cffd904b97e0186b3d950",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -134,6 +134,7 @@
     "output/tables/sq3/coastal_inland/sq3_income_context_2024.csv",
     "output/tables/sq3/coastal_inland/sq3_market_structure_2024.csv",
     "output/tables/sq3/coastal_inland/sq3_state_indicator_comparison.csv",
+    "output/tables/sq3/coastal_inland/sq3_state_indicator_values.csv",
     "output/tables/sq3/coastal_inland/sq3_state_premium_2023_2024.csv",
     "output/tables/sq3/coastal_inland/sq3_premium_development.csv",
     "output/logs/sq3_coastal_inland.log"
@@ -206,7 +207,7 @@
     "premium_variable": "policyCost",
     "premium_design": "repeated_cross_section",
     "premium_primary_statistic": "g_median (percentage change in the true policy-level state median)",
-    "premium_group_test": "not implemented - author decision pending (D-E31)",
+    "premium_group_test": "not implemented - omitted by author decision D-E37",
     "market_structure_denominator": "final analytical NFIP sample, 50 states + DC; territories excluded. NOT national NFIP market share",
     "eal_dominance_sensitivity": "retired (D-E32)"
   },
