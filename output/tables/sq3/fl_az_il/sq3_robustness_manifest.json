@@ -1,8 +1,8 @@
 {
   "analysis": "SQ3 robustness \u2014 the NRI tsunami-inclusion check",
   "script": "11b_SQ3_robustness.py",
-  "executed_utc": "2026-07-30T09:55:18+00:00",
-  "runtime_seconds": 0.867,
+  "executed_utc": "2026-08-11T07:27:05+00:00",
+  "runtime_seconds": 1.016,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -16,82 +16,82 @@
     }
   },
   "git": {
-    "commit": "3582d6fdbfa0bccb473ee305191a4a2714cc345c",
-    "branch": "h3-threshold-leveljump",
+    "commit": "82f73a3e87097895129fbcd6e5c49d15f362a0b5",
+    "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
-    "untracked_artefacts_ignored": 1,
+    "untracked_artefacts_ignored": 0,
     "allow_dirty_flag": false,
     "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
   },
   "inputs": [
     {
       "path": "data/processed/dyn_panel_tract.parquet",
-      "sha256": "0d80896d796a3abbad11fdcc1218da70506fd9b02f2bbd3cab26698187eea30f"
+      "sha256": "7256f2e5df0eba4f86ea2d34120f14e1476b4a924faac4810feda611a8d4e7a6"
     },
     {
       "path": "data/processed/fiar_tract_B19013_2023.parquet",
-      "sha256": "e019d05e5c0c93e61d8fb3566e6b460d618862b478ebc983b02e33c2adccfc11"
+      "sha256": "7c634490075842e0e410bb4f6d0f34c8f2228f29afb28dcbb43da0739ba0dc2c"
     },
     {
       "path": "data/processed/fiar_tract_B19013_2024.parquet",
-      "sha256": "e97b01e27e9f2c2e0f91d514745ae01bc66f00d7ffc03f37162afcd70b28a41c"
+      "sha256": "5c0b63d09b4c60988ae680f941b04b5ffcd6db572232e3241edde27989959e8e"
     },
     {
       "path": "data/processed/nri_flood_index_tract.parquet",
-      "sha256": "0af9334695e57f0a28376c248224fef98afcf366bc331f5c2286bc55e002263c"
+      "sha256": "df8dd93518f9726663df6072f36bc1374bd9efbd36ac28187a334c8328aecac2"
     },
     {
       "path": "data/processed/nri_flood_index_state.parquet",
       "sha256": "997ba2a081cd4e4e365b5ee202fa1a2c660505128b66f52dadb01c9427b9d8a5"
     },
     {
-      "path": "data/processed/fiar_h4_state_rank_summary.csv",
-      "sha256": "f509f061ab35c4fafb40eb0c2a546398f5b303310cf81478218c073f1a896b47"
+      "path": "output/tables/sq3/fl_az_il/fiar_h4_state_rank_summary.csv",
+      "sha256": "6aa9087a24e5a6ae6b19efed4bde52c04e44afdc1672f4daa801203d478c6990"
     }
   ],
   "provenance": {
     "inputs": [
       {
         "path": "data/processed/dyn_panel_tract.parquet",
-        "sha256": "0d80896d796a3abbad11fdcc1218da70506fd9b02f2bbd3cab26698187eea30f",
-        "size_bytes": 4622329,
-        "modified_utc": "2026-07-29T15:26:40+00:00",
+        "sha256": "7256f2e5df0eba4f86ea2d34120f14e1476b4a924faac4810feda611a8d4e7a6",
+        "size_bytes": 4622959,
+        "modified_utc": "2026-08-09T15:53:57+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
-        "sha256": "e019d05e5c0c93e61d8fb3566e6b460d618862b478ebc983b02e33c2adccfc11",
-        "size_bytes": 5951564,
-        "modified_utc": "2026-07-28T13:14:01+00:00",
+        "sha256": "7c634490075842e0e410bb4f6d0f34c8f2228f29afb28dcbb43da0739ba0dc2c",
+        "size_bytes": 5772061,
+        "modified_utc": "2026-08-09T07:18:14+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/fiar_tract_B19013_2024.parquet",
-        "sha256": "e97b01e27e9f2c2e0f91d514745ae01bc66f00d7ffc03f37162afcd70b28a41c",
-        "size_bytes": 5934381,
-        "modified_utc": "2026-07-28T13:14:01+00:00",
+        "sha256": "5c0b63d09b4c60988ae680f941b04b5ffcd6db572232e3241edde27989959e8e",
+        "size_bytes": 5781322,
+        "modified_utc": "2026-08-09T07:18:14+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/nri_flood_index_tract.parquet",
-        "sha256": "0af9334695e57f0a28376c248224fef98afcf366bc331f5c2286bc55e002263c",
-        "size_bytes": 4880217,
-        "modified_utc": "2026-07-30T08:17:55+00:00",
+        "sha256": "df8dd93518f9726663df6072f36bc1374bd9efbd36ac28187a334c8328aecac2",
+        "size_bytes": 5054745,
+        "modified_utc": "2026-08-02T14:33:25+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/nri_flood_index_state.parquet",
         "sha256": "997ba2a081cd4e4e365b5ee202fa1a2c660505128b66f52dadb01c9427b9d8a5",
         "size_bytes": 13072,
-        "modified_utc": "2026-07-30T08:17:55+00:00",
+        "modified_utc": "2026-08-02T14:33:25+00:00",
         "status": "read"
       },
       {
-        "path": "data/processed/fiar_h4_state_rank_summary.csv",
-        "sha256": "f509f061ab35c4fafb40eb0c2a546398f5b303310cf81478218c073f1a896b47",
-        "size_bytes": 7283,
-        "modified_utc": "2026-07-30T08:18:33+00:00",
+        "path": "output/tables/sq3/fl_az_il/fiar_h4_state_rank_summary.csv",
+        "sha256": "6aa9087a24e5a6ae6b19efed4bde52c04e44afdc1672f4daa801203d478c6990",
+        "size_bytes": 7427,
+        "modified_utc": "2026-08-11T07:19:22+00:00",
         "status": "read"
       }
     ],
@@ -126,10 +126,10 @@
   "warnings": [],
   "stale_inputs_overridden": [],
   "outputs": [
-    "output/sq3/fl_az_il/06_tsunami_robustness_ranks.csv",
-    "output/sq3/fl_az_il/06_tsunami_robustness_correlation.csv",
-    "output/sq3/fl_az_il/sq3_fl_az_il_robustness_summary.txt",
-    "output/sq3/fl_az_il/sq3_fl_az_il_robustness.log"
+    "output/tables/sq3/fl_az_il/06_tsunami_robustness_ranks.csv",
+    "output/tables/sq3/fl_az_il/06_tsunami_robustness_correlation.csv",
+    "output/logs/sq3_fl_az_il_robustness_summary.txt",
+    "output/logs/sq3_fl_az_il_robustness.log"
   ],
   "role": "SQ3 robustness",
   "states_hypothesis_verdict": false,
@@ -160,7 +160,7 @@
       "status": "present"
     },
     {
-      "path": "data/processed/fiar_h4_state_rank_summary.csv",
+      "path": "output/tables/sq3/fl_az_il/fiar_h4_state_rank_summary.csv",
       "produced_by": "11_SQ3_statecomparison.py",
       "status": "present"
     }
@@ -169,5 +169,5 @@
     "comparison": "Florida vs Arizona, Illinois",
     "report_mode": "summary"
   },
-  "manifest_path": "output/sq3/fl_az_il/sq3_robustness_manifest.json"
+  "manifest_path": "output/tables/sq3/fl_az_il/sq3_robustness_manifest.json"
 }
