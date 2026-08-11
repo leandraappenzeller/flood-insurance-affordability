@@ -864,3 +864,328 @@ class TestFigureSQ32:
                     seg = b[i:b.find(")", i) + 1].lower()
                     assert phrase not in seg, f"causal/conclusive title: {seg}"
                     idx = i + 1
+
+
+# =========================================================================== #
+# FIGURE SQ3-3 — state premium growth
+# =========================================================================== #
+# The slice uses _slice_block, so this block ends at the next structural cell
+# marker and adding a fourth SQ3 figure later cannot widen it (the defect that
+# once let SQ3-1's guards scan SQ3-2's code).
+#
+# The heaviest guards are about estimand confusion, which is where this figure is
+# most exposed: the SAME artefact holds the pooled premium change (+13.96% /
+# +12.78%) and the secondary mean-growth statistic beside the primary median of
+# per-state median-premium growth (+11.67% / +10.95%). Drawing the wrong one would
+# look entirely plausible.
+
+_STEM3 = "sq3_coastal_inland_premium_growth"
+_PREMIUM_CSV = os.path.join(_RESULT_DIR, "sq3_premium_development.csv")
+
+_needs_premium = pytest.mark.skipif(
+    not os.path.exists(_PREMIUM_CSV),
+    reason="SQ3 coastal/inland stage not run in this checkout")
+
+
+def _block3() -> str:
+    src = "if True:\n" + _slice_block(f'_SQ3C_STEM = "{_STEM3}"', "SQ3-3")
+    toks = [t for t in tokenize.generate_tokens(io.StringIO(src).readline)
+            if t.type != tokenize.COMMENT]
+    return tokenize.untokenize(
+        [(t.type, t.string, t.start, t.end, t.line) for t in toks])
+
+
+def _has3(needle: str) -> bool:
+    return _squash(needle) in _squash(_block3())
+
+
+def _prem() -> pd.DataFrame:
+    return pd.read_csv(_PREMIUM_CSV)
+
+
+def _prem_states() -> pd.DataFrame:
+    d = _prem()
+    return d[d["row_kind"].astype(str) == "state"]
+
+
+def _prem_diff() -> pd.Series:
+    d = _prem()
+    hit = d[(d["row_kind"].astype(str) == "group_difference")
+            & (d["metric"].astype(str) == "g_median")
+            & (d["metric_role"].astype(str) == "primary")]
+    assert len(hit) == 1
+    return hit.iloc[0]
+
+
+class TestFigureSQ33:
+
+    # ---- 1-2 registry ----------------------------------------------------
+    def test_1_stem_registered_exactly_once(self):
+        assert FIG.FIGURE_GROUPS[_STEM3] == "sq3"
+        assert _SOURCE.count(f'fig_path("{_STEM3}.png")') == 1
+        assert 'fig_path(f"{_SQ3C_STEM}.png")' not in _SOURCE, (
+            "a dynamic save site becomes `.+` in test_figure_registry and matches "
+            "every figure in the file")
+
+    def test_2_source_registry_is_the_premium_table_and_the_manifest(self):
+        paths = [p for p, _c in dict(FIG.FIGURE_SOURCES)[_STEM3]]
+        assert "output/tables/sq3/coastal_inland/sq3_premium_development.csv" in paths
+        assert any(p.endswith("sq3_coastal_inland_manifest.json") for p in paths)
+        assert len(paths) == 2, f"unexpected extra sources: {paths}"
+        for banned in ("nfip_sfh_analysis", "fiar_tract_B19013", "acs_analysis",
+                       "nri_flood_index", "dyn_panel_tract"):
+            assert not any(banned in p for p in paths), (
+                f"{banned} is declared but never opened: the premium analysis "
+                f"already ran and this figure only renders it")
+
+    # ---- 3-5 the sample --------------------------------------------------
+    @_needs_premium
+    def test_3_4_5_fifty_one_states_split_31_20_no_duplicates(self):
+        st = _prem_states()
+        assert len(st) == 51
+        assert st["state_abbr"].nunique() == 51
+        assert not st["state_abbr"].duplicated().any()
+        c = st["group"].value_counts().to_dict()
+        assert c["coastal_exposure"] == 31
+        assert c["no_coastal_exposure"] == 20
+        assert set(st["group"]) == {"coastal_exposure", "no_coastal_exposure"}
+        assert bool(np.isfinite(st["g_median"].to_numpy(float)).all())
+
+    # ---- 6-8 the right estimand ------------------------------------------
+    def test_6_g_median_is_the_plotted_metric(self):
+        assert _has3('_SQ3C_METRIC = "g_median"')
+        assert _has3('_SQ3C_METRIC in _sq3c_st.columns') or _has3("_SQ3C_METRIC")
+
+    def test_7_g_mean_is_not_plotted(self):
+        """D-E30 keeps the mean descriptive; the audit found it can even reverse
+        the group ordering, so it must not appear beside the median.
+
+        The block NAMES g_mean once, in the console line that records what was
+        excluded — that is the point of the line. What must be absent is any use
+        of it as a column, a metric or a drawn series.
+        """
+        b = _block3()
+        for use in ('_SQ3C_METRIC = "g_mean"', '["g_mean"]', "['g_mean']",
+                    '== "g_mean"', "== 'g_mean'", 'metric"] == "g_mean"',
+                    '"g_mean").to_numpy', 'st["g_mean"]'):
+            assert use not in b, (
+                f"{use!r}: the primary estimand is g_median and the two must "
+                f"never be combined or overlaid")
+        # and the metric constant is the median one
+        assert _has3('_SQ3C_METRIC = "g_median"')
+        # every scatter/median/annotation flows from _SQ3C_METRIC, not a literal
+        assert b.count('"g_mean"') <= 1, (
+            "g_mean appears more than once; the single permitted occurrence is "
+            "the console line recording its exclusion")
+
+    def test_8_pooled_rows_are_never_selected(self):
+        """The pooled change (+13.96% / +12.78%) is a different estimand from the
+        median of per-state growth (+11.67% / +10.95%) — about 2 pp apart."""
+        b = _block3()
+        for banned in ("pooled_descriptive", "pooled_median_premium_2023",
+                       "pooled_median_premium_2024", "pooled_median_pct_change",
+                       "pooled_mean_pct_change", "median_premium_2023",
+                       "median_premium_2024"):
+            assert banned not in b, (
+                f"{banned!r} is read by the SQ3-3 block; pooled premium levels and "
+                f"growth are a separate descriptive estimand and are not plotted")
+
+    # ---- 9-11 the inference is read, not made ----------------------------
+    def test_9_the_group_difference_row_is_selected_uniquely(self):
+        assert _has3('_sq3c_all["row_kind"].astype(str) == "group_difference"')
+        assert _has3('_sq3c_all["metric"].astype(str) == _SQ3C_METRIC')
+        assert _has3('_sq3c_all["metric_role"].astype(str) == "primary"')
+        assert _has3("len(_sq3c_diff_all) != 1")
+
+    def test_10_difference_and_ci_are_read_from_the_table(self):
+        assert _has3('_sq3c_d = 100.0 * float(_sq3c_r["diff_state_median_coastal_minus_inland"])')
+        assert _has3('_sq3c_lo = 100.0 * float(_sq3c_r["diff_ci_lo"])')
+        assert _has3('_sq3c_hi = 100.0 * float(_sq3c_r["diff_ci_hi"])')
+
+    def test_11_no_bootstrap_code(self):
+        for banned in ("default_rng", "RandomState", "np.random", "bootstrap(",
+                       "n_boot", "rng.integers", "resample", "percentile(boot"):
+            assert banned not in _block3(), (
+                f"{banned!r} in the SQ3-3 block: the stored CI is the only CI")
+
+    # ---- 12-14 D-E37: no rank test, no correction ------------------------
+    def test_12_13_no_mwu_or_rank_biserial_is_computed(self):
+        b = _block3()
+        for banned in ("mannwhitneyu", "mwu_normal_approx", "_mwu_with_effect",
+                       "rankdata", "1 - 2 * u", "rank_biserial_r ="):
+            assert banned not in b, f"{banned!r}: D-E37 omits the premium rank test"
+        # the columns may be READ, but only to check they are still empty
+        if "mwu_U" in b:
+            assert _has3("np.isfinite(float(_sq3c_r[_c3]))"), (
+                "mwu columns are touched for something other than the D-E37 guard")
+
+    def test_12b_holm_is_not_applied_to_premium(self):
+        """The word appears once, in the console line stating Holm was NOT applied.
+
+        Premium is not a fourth member of the CER/CDI/DII family (D-E24/D-E26),
+        and D-E37 settled that no further premium test is run. What is banned is
+        the machinery and the column, not the sentence saying neither is used.
+        """
+        b = _block3()
+        for banned in ("_ind_holm", "holm_pvalues", "multipletests", "mwu_p_holm",
+                       "fdr_", "bonferroni"):
+            assert banned not in b, (
+                f"{banned!r}: premium is not a fourth member of the CER/CDI/DII "
+                f"Holm family (D-E24/D-E26/D-E37)")
+
+    def test_14_no_pvalue_or_star_is_drawn(self):
+        b = _block3()
+        for line in b.splitlines():
+            s = line.strip()
+            if any(k in s for k in ("annotate(", "set_title(", "suptitle(",
+                                    "set_xlabel(", "fig_sq3c.text(")):
+                for banned in ("mwu_p", "p_raw", "rank_biserial", "p =", "p<", "p >"):
+                    assert banned not in s, f"{banned!r} would be drawn: {s}"
+            assert not re.search(r'["\']\s*\*{1,3}\s*["\']', s), f"star: {s}"
+
+    # ---- 15-16 labels and colours ----------------------------------------
+    def test_15_group_labels_are_exactly_the_decided_ones(self):
+        b = _block3()
+        assert '"Coastal-exposure states"' in b
+        assert '"No coastal exposure"' in b
+        for banned in ("Inland states", "Inland flood", "riverine", "Riverine",
+                       "fluvial", "Fluvial"):
+            assert banned not in b, f"D-E39 forbids {banned!r}"
+
+    def test_16_group_colours_are_exactly_the_decided_ones(self):
+        b = _block3()
+        assert '"#5D3A9B"' in b and '"#0B7A75"' in b
+        for banned in ("#0072B2", "#E69F00"):
+            assert banned not in b, (
+                f"{banned} is the YEAR palette — and this outcome IS a 2023-vs-2024 "
+                f"comparison, so reusing it for groups is the worst possible place")
+
+    # ---- 17-18 units ------------------------------------------------------
+    def test_17_panel_a_is_percent(self):
+        assert _has3('"Change in state median policy premium, 2023–2024 (%)"')
+
+    def test_18_panel_b_is_percentage_points(self):
+        assert _has3('"Coastal-exposure − no coastal exposure (percentage points)"')
+        b = _block3()
+        # the difference annotation says pp, never %
+        assert _has3('f"{_c_d_txt} pp"')
+        assert 'f"{_c_d_txt}%"' not in b, (
+            "a difference between two growth rates is in percentage points")
+
+    # ---- 19-20 zero lines --------------------------------------------------
+    def test_19_20_zero_lines_in_both_panels(self):
+        assert _has3("ax_cA.axvline(0.0")
+        assert _has3("ax_cB.axvline(0.0")
+        assert _block3().count("axvline") == 2
+
+    # ---- 21-23 the mandatory warning and neutral wording -------------------
+    def test_21_22_repeated_cross_section_subtitle_is_on_the_image(self):
+        assert _has3('"Repeated cross-section — 2023 and 2024 in-force policy '
+                     'snapshots, "')
+        assert _has3('"not the same policies"')
+
+    def test_23_no_causal_or_rr20_wording_in_any_drawn_string(self):
+        b = _block3()
+        for line in b.splitlines():
+            s = line.strip()
+            if any(k in s for k in ("annotate(", "set_title(", "suptitle(",
+                                    "set_xlabel(", "fig_sq3c.text(")):
+                low = s.lower()
+                for banned in ("risk rating", "rr2", "repricing", "caused",
+                               "because", "reform", "effect of", "no difference",
+                               "similar premium", "significant"):
+                    assert banned not in low, f"{banned!r} in a drawn string: {s}"
+
+    # ---- 24-26 the drawn numbers ------------------------------------------
+    @_needs_premium
+    def test_24_group_medians_reconstruct_the_canonical_rows(self):
+        st, r = _prem_states(), _prem_diff()
+        x = st.loc[st["group"] == "coastal_exposure", "g_median"].to_numpy(float)
+        y = st.loc[st["group"] == "no_coastal_exposure", "g_median"].to_numpy(float)
+        assert np.isclose(np.median(x), float(r["coastal_state_median"]), rtol=1e-12)
+        assert np.isclose(np.median(y), float(r["inland_state_median"]), rtol=1e-12)
+        # and against the group_state_distribution summaries, a third source
+        d = _prem()
+        dist = d[(d["row_kind"].astype(str) == "group_state_distribution")
+                 & (d["metric"].astype(str) == "g_median")]
+        for g, m in (("coastal_exposure", np.median(x)),
+                     ("no_coastal_exposure", np.median(y))):
+            hit = dist[dist["group"].astype(str) == g]
+            assert len(hit) == 1
+            assert np.isclose(float(hit.iloc[0]["median"]), m, rtol=1e-12)
+
+    @_needs_premium
+    def test_25_difference_reconstructs_from_the_group_medians(self):
+        st, r = _prem_states(), _prem_diff()
+        x = st.loc[st["group"] == "coastal_exposure", "g_median"].to_numpy(float)
+        y = st.loc[st["group"] == "no_coastal_exposure", "g_median"].to_numpy(float)
+        assert np.isclose(np.median(x) - np.median(y),
+                          float(r["diff_state_median_coastal_minus_inland"]),
+                          rtol=1e-9, atol=1e-15)
+
+    @_needs_premium
+    def test_26_ci_is_ordered_finite_and_contains_the_estimate(self):
+        r = _prem_diff()
+        lo, hi = float(r["diff_ci_lo"]), float(r["diff_ci_hi"])
+        pt = float(r["diff_state_median_coastal_minus_inland"])
+        assert np.isfinite(lo) and np.isfinite(hi)
+        assert lo < hi
+        assert lo <= pt <= hi
+        # and the D-E37 columns are still empty
+        for c in ("mwu_U", "mwu_p_raw", "rank_biserial_r"):
+            assert not np.isfinite(float(r[c])), (
+                f"{c} is populated; D-E37 omits the premium rank test")
+
+    # ---- 27-28 the label rule ---------------------------------------------
+    @_needs_premium
+    def test_27_28_the_iqr_rule_is_applied_and_yields_no_labels(self):
+        st = _prem_states()
+        got = set()
+        for g in ("coastal_exposure", "no_coastal_exposure"):
+            v = 100.0 * st.loc[st["group"] == g, "g_median"].to_numpy(float)
+            q1, q3 = np.percentile(v, [25.0, 75.0])
+            iqr = q3 - q1
+            lo, hi = q1 - 1.5 * iqr, q3 + 1.5 * iqr
+            blk = st[st["group"] == g]
+            for ab, vv in zip(blk["state_abbr"],
+                              100.0 * blk["g_median"].to_numpy(float)):
+                if vv < lo or vv > hi:
+                    got.add(str(ab))
+        assert got == set(), (
+            f"the fence rule now yields {sorted(got)}; the figure currently draws "
+            f"no labels, so a change here is a figure change")
+        # and no state abbreviation is hardcoded as a label
+        b = _block3()
+        for ad_hoc in ('"AK"', '"HI"', '"CO"', '"VT"', '"FL"', '"TX"'):
+            assert ad_hoc not in b, f"{ad_hoc} is labelled ad hoc"
+        assert _has3("np.percentile(_v3, [25.0, 75.0])")
+        assert _has3("1.5 * _iqr3")
+
+    # ---- 30 determinism ----------------------------------------------------
+    def test_30_layout_is_deterministic_and_seedless(self):
+        b = _block3()
+        assert "_SQ3C_JITTER" in b and _has3("def _sq3c_offsets")
+        assert "np.argsort" in b
+        for banned in ("seed", "default_rng", "np.random"):
+            assert banned not in b
+
+    def test_the_title_describes_and_never_asserts(self):
+        assert _has3('"State premium growth by coastal-flood exposure, 2023–2024"')
+        b = _block3().lower()
+        for banned in ("higher premium growth", "did not differ", "no difference",
+                       "similar premium growth", "equivalent"):
+            assert banned not in b, (
+                f"{banned!r}: the interval is wide and proves neither a difference "
+                f"nor equivalence")
+
+
+class TestSQ3BlockSlicesStayIsolated:
+    """Inserting a figure must never widen an earlier figure's test slice."""
+
+    def test_each_block_contains_only_its_own_figure(self):
+        b1, b2, b3 = _block(), _block2(), _block3()
+        assert "_SQ3B_" not in b1 and "_SQ3C_" not in b1
+        assert "_SF_STEM" not in b2 and "_SQ3C_" not in b2
+        assert "_SF_STEM" not in b3 and "_SQ3B_" not in b3
+        for b in (b1, b2, b3):
+            assert b.count("savefig") == 1
