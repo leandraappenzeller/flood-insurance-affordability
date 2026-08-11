@@ -521,6 +521,24 @@ class TestPremiumIsNotAMedianOfMedians:
         assert "NFIP_ANALYSIS_FILENAME" in w, "it does not read the policy file"
         assert "fiar_tract" not in w, "a tract-level premium source leaked in"
 
+    @pytest.mark.skipif(
+        not os.path.exists(os.path.join(
+            _ROOT, "data", "processed", "nfip_sfh_analysis.parquet")),
+        reason="policy file not built in this checkout")
+    def test_the_state_premium_table_is_bit_stable_across_runs(self):
+        """Two identical runs must produce identical bytes.
+
+        DuckDB aggregates in parallel and floating-point addition is not
+        associative, so a sum over ~700k policy rows can land one ULP apart between
+        runs. Measured on 2026-08-11: stddev_samp gave ...608 and ...607 for DE on
+        consecutive runs. An artefact that changes between identical runs cannot be
+        cited, so the production path rounds; this asserts the rounding is enough.
+        """
+        proc = os.path.join(_ROOT, "data", "processed")
+        a = ci.state_premium_summaries(proc, [2024])
+        b = ci.state_premium_summaries(proc, [2024])
+        pd.testing.assert_frame_equal(a, b, check_exact=True)
+
     def test_percentage_median_growth_is_exact(self):
         sp = pd.DataFrame({
             "state_abbr": ["FL", "FL", "AZ", "AZ"],

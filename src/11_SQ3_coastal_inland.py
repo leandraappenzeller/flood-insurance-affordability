@@ -1131,6 +1131,23 @@ def state_premium_summaries(proc_dir: str, years: "list[int]") -> pd.DataFrame:
     out.insert(1, "group", out["state_abbr"].map(grp))
     out["premium_variable"] = "policyCost"
     out["premium_basis"] = "true policy-level (individual policy records)"
+    # BIT-STABILITY. DuckDB's aggregates are parallel, and floating-point addition
+    # is not associative, so a sum over ~700k rows can differ in its last ULP
+    # between two runs of identical code on identical data. Measured here on
+    # 2026-08-11: stddev_samp returned 548.9996718307608 and 548.9996718307607 on
+    # consecutive runs for DE, and the same one-ULP flutter for FL and LA. Nothing
+    # else moved -- but an artefact that changes between identical runs cannot be
+    # cited, which is the same standard 11_SQ3_statecomparison applies to the NRI
+    # state rollup for exactly this reason.
+    #
+    # Rounding to 6 decimals is far below any meaningful precision for a dollar
+    # premium (a millionth of a cent) and far above the jitter, so it costs nothing
+    # and makes the file reproducible. It is applied to every float column rather
+    # than only the one observed to move, because which aggregate flutters is an
+    # accident of row count and thread scheduling, not a property worth tracking.
+    for col in ("mean_premium", "median_premium", "q25_premium", "q75_premium",
+                "p90_premium", "sd_premium"):
+        out[col] = out[col].round(6)
     return out
 
 
