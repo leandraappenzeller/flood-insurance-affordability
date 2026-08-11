@@ -2,13 +2,13 @@ level,name,n_tracts
 state,CA,486
 state,AZ,81
 state,PA,79
-state,CT,77
 state,IL,77
 state,OH,53
 state,MO,52
 state,NY,48
 state,KY,40
 state,TX,35
+state,CT,33
 state,WA,30
 state,IN,29
 state,NJ,28
@@ -53,7 +53,6 @@ county,"Cook, IL",51
 county,"Maricopa, AZ",50
 county,"Riverside, CA",48
 county,"Philadelphia, PA",30
-county,"Capitol, CT",23
 county,"Allegheny, PA",20
 county,"Pima, AZ",17
 county,"Jefferson, KY",17
@@ -63,23 +62,20 @@ county,"San Diego, CA",16
 county,"Clark, NV",16
 county,"San Francisco, CA",15
 county,"Orange, CA",14
-county,"Naugatuck Valley, CT",14
 county,"Alameda, CA",13
 county,"Santa Clara, CA",11
+county,"Capitol, CT",10
 county,"Marion, IN",10
 county,"New York, NY",10
 county,"Bexar, TX",10
 county,"Fresno, CA",8
 county,"Imperial, CA",8
 county,"Tulare, CA",8
-county,"Greater Bridgeport, CT",8
-county,"South Central Connecticut, CT",8
-county,"Southeastern Connecticut, CT",8
 county,"Harris, TX",8
+county,"Naugatuck Valley, CT",7
 county,"Honolulu, HI",7
 county,"Essex, NJ",7
 county,"Franklin, OH",7
-county,"Western Connecticut, CT",6
 county,"Sedgwick, KS",6
 county,"Essex, MA",6
 county,"Butler, OH",6
@@ -88,7 +84,6 @@ county,"Davidson, TN",6
 county,"Dallas, TX",6
 county,"Jefferson, AL",5
 county,"Ventura, CA",5
-county,"Northwest Hills, CT",5
 county,"District of Columbia, DC",5
 county,"Daviess, KY",5
 county,"Hampden, MA",5
@@ -125,7 +120,10 @@ county,"Scott, AR",3
 county,"Pinal, AZ",3
 county,"Stanislaus, CA",3
 county,"Denver, CO",3
-county,"Lower Connecticut River Valley, CT",3
+county,"Greater Bridgeport, CT",3
+county,"Northwest Hills, CT",3
+county,"South Central Connecticut, CT",3
+county,"Southeastern Connecticut, CT",3
 county,"Champaign, IL",3
 county,"Stephenson, IL",3
 county,"Winnebago, IL",3
@@ -159,7 +157,8 @@ county,"Lassen, CA",2
 county,"Monterey, CA",2
 county,"San Joaquin, CA",2
 county,"Boulder, CO",2
-county,"Northeastern Connecticut, CT",2
+county,"Lower Connecticut River Valley, CT",2
+county,"Western Connecticut, CT",2
 county,"DeKalb, GA",2
 county,"Hawaii, HI",2
 county,"Johnson, IA",2

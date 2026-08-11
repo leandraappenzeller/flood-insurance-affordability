@@ -158,6 +158,95 @@ Figures:
   median-based rule cannot see. Reads H7a's tercile decomposition; the sign
   reversal across terciles is arithmetic, not a finding, and the caption quotes
   12_SQ4_equity's H7A_ARITHMETIC_NOTE saying so.
+  sq4_h6_poverty_fiar_deciles — SQ4 PRESENTATION, the simplest slide in the SQ4
+  deck and the entry point to H6: tract poverty rate against FIAR, the sample
+  split into ten equal-count poverty deciles, each drawn at its median poverty
+  rate and its median FIAR, ten points joined by a guide line. Deliberately poor
+  in information — no flood risk, no premium/income components, no correlation
+  statistic, no model number, no annotation band — because it carries one
+  message and the qualifications belong to the figures after it. No interval is
+  drawn: none is published for a decile median. Its sample is 12_SQ4_equity's
+  own build_h6_sample(), row-count-checked against the published base H6 n so
+  the slide cannot stand on a pre-geography-repair universe.
+  sq4_h6_poverty_fiar_relationship — SQ4 PRESENTATION, drawn BEFORE the gradient
+  figure below: the descriptive, unadjusted tract-level relationship between the
+  poverty rate and FIAR, as a binned scatter over the base H6 estimation sample.
+  Twenty equal-count poverty bins, each point the within-bin median of BOTH
+  variables (median, not mean, because tract FIAR is right-skewed), a light
+  within-bin interquartile band for dispersion and a thin connector as a guide
+  for the eye. No smoother, no fitted line and no threshold: the binning is the
+  only smoothing, and the adjusted estimate is quoted as a labelled forward
+  reference rather than drawn over the points. Its sample is 12_SQ4_equity's own
+  build_h6_sample(), and the row count is asserted against the base model's
+  published n so the two H6 slides describe one population.
+  sq4_h6_premium_income_fiar_gradient — SQ4 PRESENTATION: the H6 poverty gradient
+  on median premium, median household income and FIAR, three panels, drawn for
+  all three rungs of the nested primary ladder (raw / + flood risk / + coverage)
+  because H6 has no headline rung and the attenuation ALONG the ladder is what
+  the preregistered A3 expectations are about. One hue light->dark, because the
+  rungs are ordered. Points only: no SQ4 artefact publishes a CI for these
+  coefficients, so none is drawn. Log points, not percent — exp(b)-1 would be a
+  nonlinear transform of a published estimate. beta_FIAR = beta_premium -
+  beta_income is re-checked on the values the figure places, and the canonical
+  diagnostic's own worst gap is quoted on the image.
+  sq4_h6_fiar_gradient_presentation — SQ4 PRESENTATION, the same H6 result as
+  the figure above with the decomposition removed: the FIAR outcome ALONE, one
+  lollipop per nested specification, labelled as a percent difference per +10 pp
+  of tract poverty rather than in log points. 100 x (exp(beta) - 1) is a DISPLAY
+  transform of the published coefficient — nothing is refitted, and the
+  analytical figure keeps log points because the identity beta_FIAR =
+  beta_premium - beta_income is additive there and not under exp(). All three
+  preregistered rungs are drawn, selected by the artefact's own spec_label. No
+  intervals: none are published, and transforming +/-1.96*se would invent one in
+  a unit no artefact carries. Each drawn coefficient is checked against the
+  canonical identity diagnostic's beta_fiar, and each printed percentage against
+  its own transform, before the figure is saved.
+  sq4_h7a_household_vs_tract_classification — SQ4 PRESENTATION: SQ4's one
+  confirmatory test on one slide. The household above-reference share (HBS) and
+  the tract-classification share as two markers on a zoomed axis, with delta,
+  its 95% county-block bootstrap CI and its one-sided p beneath them. The CI is
+  DRAWN, not only annotated: HBS = tract share + delta, so the interval is in the
+  axis's own units, and drawn it is ~14x the gap it contains. Primary row only;
+  the Step-E variant is non-confirmatory and is not put beside it. The reference
+  is the national policy-weighted median FIAR, printed from the artefact and
+  cross-checked against SQ1's own published row — an empirical relative
+  reference, never called an affordability threshold.
+  sq4_h8a_adjustment_by_income_tercile — SQ4 PRESENTATION, the companion slide to
+  sq4_h8c_sfha_income_cer and built to the same grammar so the two sit side by
+  side: grouped bars over the three income terciles, values on the bar ends,
+  strong zero rule, tercile-coloured tick labels, two-line footer. Draws the W4
+  BASELINE-NORMALISED companion rates, not the preregistered share
+  decomposition. SIMPLIFIED for the oral presentation (2026-08-10) to carry ONE
+  message, and DIVERGING about zero because the two components move in opposite
+  directions: the loss is drawn below the zero rule at -ext_rate, the cushion
+  above it exactly as published, so the partial offset is seen rather than
+  explained. That display sign flip is the only change to the encoding — no
+  estimate and no sample moves. A black net marker sits in the gap between each
+  tercile's two bars; it is -(total_coverage_change / baseline_coverage), both
+  published columns, and is ASSERTED to equal the sum of the two bars, so it is a
+  checked restatement and not a third estimate. The bars are named in plain words
+  rather than as "extensive" and "intensive", and one line gives the
+  low-minus-high CUSHION gap with its interval. The loss gap and the share gap are in the tables and the console
+  line, not on the image. "Coverage per policy", never "surviving policies": the
+  arithmetic compares each year's aggregate average coverage per policy and does
+  not follow the same policies across years. Every drawn value is checked against
+  the upstream factory artefact the tables are rendered from, so a stale
+  published table stops the figure. Post hoc and exploratory; no p-value drawn.
+  sq4_h8c_sfha_income_cer — SQ4 PRESENTATION: CER inside vs outside the SFHA for
+  each canonical income tercile, grouped bars about a zero line (CER > 0 = policies
+  lost, CER < 0 = gained), zones direct-labelled rather than legended. Canonical
+  national cuts at the pipeline cell floor ONLY; the floor-1 sensitivity is a
+  different sample and is never mixed in, and 'unknown' tercile is dropped. The
+  within-tract E2 companion (same floor, policy-weighted, with its CI) is quoted
+  beneath, because a between-cell zone contrast invites the geography question
+  and E2 is the answer to it. Exploratory, per W5; no p-value drawn.
+  sq4_h9_crs_participation_depth — SQ4 PRESENTATION, two panels: share of policies
+  in a CRS community by income tercile (bars from zero — it is a share), and mean
+  CRS class among PARTICIPANTS by income tercile (dots on a zoomed axis, which
+  carries no baseline claim, and says it is zoomed). Different denominators, so
+  never one axis. Class 1 is the deepest discount and 10 none, so the direction is
+  drawn as an arrow; classes are never translated into premium discounts, because
+  that mapping is outside this project's data.
   sq3_fl_az_il_national_distribution — two-panel SQ3 comparison of where FL, AZ and IL
   sit in the national flood-insurance burden distribution: policy-weighted ECDFs
   (left) and median national FIAR rank with bootstrap 95% CI + FL−AZ gap inset
@@ -624,6 +713,22 @@ FIGURE_GROUPS: dict[str, str] = {
     "sq4_tercile_gap_waterfall":                    "sq4",
     "sq4_zone_contrast":                            "sq4",
     "sq4_h7b_misclassification_heatmap":            "sq4",
+
+    # SQ4 PRESENTATION (2026-08-09) — the slide figures off the same canonical
+    # tables the SQ4 CORE block reads. NEW stems, not replacements: the analysis
+    # figures above keep their names and their place, because retiring one is a
+    # decision and not a side effect of adding a slide.
+    # The two H6 stems are ORDERED: the descriptive relationship establishes the
+    # pattern, the gradient figure then decomposes it. They are drawn in that
+    # order and listed in that order (2026-08-10).
+    "sq4_h6_poverty_fiar_deciles":                  "sq4",
+    "sq4_h6_poverty_fiar_relationship":             "sq4",
+    "sq4_h6_premium_income_fiar_gradient":          "sq4",
+    "sq4_h6_fiar_gradient_presentation":            "sq4",
+    "sq4_h7a_household_vs_tract_classification":    "sq4",
+    "sq4_h8a_adjustment_by_income_tercile":         "sq4",
+    "sq4_h8c_sfha_income_cer":                      "sq4",
+    "sq4_h9_crs_participation_depth":               "sq4",
     # ONE poverty-vs-flood figure (2026-08-03). It replaces
     # poverty_vs_nri_flood_risk AND tract_corr_poverty_vs_flood_risk_by_hazard;
     # both stems are retired, not recycled.
@@ -1152,6 +1257,125 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
          ("income_group", "n_tracts", "hbs", "tract_classification_share",
           "delta")),
         ("src/12_SQ4_equity.py", ("H7A_ARITHMETIC_NOTE",)),
+    ),
+
+    # ---------------- SQ4 PRESENTATION (2026-08-09) -------------------------
+    # The slide figures. Same rule as the SQ4 CORE block above: every
+    # estimate on these images already exists in the artefact named here. The
+    # only arithmetic performed is a unit change (ratio -> percent) and one
+    # difference of two published shares, and that difference carries an
+    # annotation assert against the artefact's own delta column.
+    # The descriptive slide is the one figure in this block whose numbers are
+    # NOT read out of an SQ4 result table: bin medians of the H6 estimation
+    # sample do not exist in any artefact, so the inputs the sample is built
+    # from are the sources. It builds that sample by CALLING 12_SQ4_equity's own
+    # load_sample()/build_h6_sample(), which is why the stage file is listed
+    # too — the poverty and FIAR definitions on the image are its definitions,
+    # not a copy made here. The gradient CSV is a source because the figure
+    # quotes the base coefficient as a labelled forward reference and checks its
+    # own row count against that model's published n.
+    # The simplest slide, and like its binned sibling its numbers are decile
+    # medians that exist in no result table — so the inputs the H6 sample is
+    # built from are the sources, and 12_SQ4_equity is listed because the
+    # poverty and FIAR definitions on the image are its definitions. The
+    # gradient CSV is a source because the figure verifies its own row count
+    # against the published base model's n (the geography/vintage check).
+    "sq4_h6_poverty_fiar_deciles": (
+        (_S_FIAR_TRACT_H, ("fips11", "median_premium", "mean_premium",
+                           "FIAR_median", "median_hh_income")),
+        ("data/processed/acs_analysis_{equity_year}.parquet",
+         ("fips11", "below_poverty", "poverty_total", "owner_occupied",
+          "tenure_total", "with_mortgage", "owner_units_total")),
+        (_S_NRI_TRACT, ("fips11", "FLOOD_EALT", "POPULATION")),
+        ("data/processed/dyn_panel_tract.parquet",
+         ("fips11_2020", "n_policies_y1", "cov_sum_y1", "income_group")),
+        (_S_NFIP, ("(sq2_core.aggregate_outcome_year risk controls)",)),
+        ("src/12_SQ4_equity.py",
+         ("load_sample", "build_h6_sample", "H6_BASE_CONTROLS")),
+        ("output/tables/sq4/primary/03_h6_premium_income_gradients_{equity_year}.csv",
+         ("spec", "outcome", "n")),
+    ),
+    "sq4_h6_poverty_fiar_relationship": (
+        (_S_FIAR_TRACT_H, ("fips11", "median_premium", "mean_premium",
+                           "FIAR_median", "median_hh_income")),
+        ("data/processed/acs_analysis_{equity_year}.parquet",
+         ("fips11", "below_poverty", "poverty_total", "owner_occupied",
+          "tenure_total", "with_mortgage", "owner_units_total")),
+        (_S_NRI_TRACT, ("fips11", "FLOOD_EALT", "POPULATION")),
+        ("data/processed/dyn_panel_tract.parquet",
+         ("fips11_2020", "n_policies_y1", "cov_sum_y1", "income_group")),
+        (_S_NFIP, ("(sq2_core.aggregate_outcome_year risk controls)",)),
+        ("src/12_SQ4_equity.py",
+         ("load_sample", "build_h6_sample", "H6_BASE_CONTROLS")),
+        ("output/tables/sq4/primary/03_h6_premium_income_gradients_{equity_year}.csv",
+         ("spec", "outcome", "poverty_coef_per_10pp", "n")),
+    ),
+    "sq4_h6_premium_income_fiar_gradient": (
+        ("output/tables/sq4/primary/03_h6_premium_income_gradients_{equity_year}.csv",
+         ("spec", "spec_label", "outcome", "role", "poverty_coef_per_10pp",
+          "n", "n_counties")),
+        # The identity note is a claim ABOUT a diagnostic, so the diagnostic is a
+        # source: its worst gap is quoted on the image, and the identity is
+        # re-checked on the values the figure places.
+        ("output/tables/sq4/primary/03_h6_identity_diagnostic_{equity_year}.csv",
+         ("spec", "max_abs_identity_gap")),
+    ),
+    # The percent-scale FIAR slide reads the SAME two rows the analytical H6
+    # figure reads. It publishes no new quantity: 100 * (exp(beta) - 1) is
+    # applied to the gradient table's own coefficient at draw time, and the
+    # identity diagnostic is a source because the coefficient being transformed
+    # is checked against its beta_fiar for the same specification first.
+    "sq4_h6_fiar_gradient_presentation": (
+        ("output/tables/sq4/primary/03_h6_premium_income_gradients_{equity_year}.csv",
+         ("spec", "spec_label", "outcome", "role", "poverty_coef_per_pp",
+          "poverty_coef_per_10pp", "n", "n_counties")),
+        ("output/tables/sq4/primary/03_h6_identity_diagnostic_{equity_year}.csv",
+         ("spec", "beta_fiar", "max_abs_identity_gap")),
+    ),
+    "sq4_h7a_household_vs_tract_classification": (
+        ("output/tables/sq4/primary/03_h7a_confirmatory_{equity_year}.csv",
+         ("row", "role", "reference_fiar", "reference_fiar_pct",
+          "reference_label", "hbs", "tract_classification_share", "delta",
+          "delta_ci_lo", "delta_ci_hi", "p_one_sided", "n_boot_valid",
+          "n_counties", "n_tracts", "verdict")),
+        # Listed because the figure CROSS-CHECKS the reference it prints against
+        # SQ1's own published row rather than trusting the copy carried in the
+        # SQ4 table — so this file is a source of the number's authority.
+        ("output/tables/sq1/primary/02_fiar_distribution_{max_year}.csv",
+         ("year", "weighting", "statistic", "estimate")),
+    ),
+    # H8a's two canonical tables, plus the upstream factory file they are
+    # RENDERED from. The factory file is a source because this figure does not
+    # merely read the published tables — it checks every value it draws against
+    # that file, so a published table that has fallen behind data/processed
+    # stops the figure instead of reaching a slide.
+    # 04_h8a_low_minus_high_gap is NOT listed: the simplified figure states in
+    # words that the preregistered share decomposition was unstable and puts no
+    # number from it on the image, so it no longer opens that table. This
+    # registry records what a figure READS, not what its subject touches.
+    "sq4_h8a_adjustment_by_income_tercile": (
+        ("output/tables/sq4/primary/04_h8a_decomposition_by_tercile_{equity_year}.csv",
+         ("row_kind", "group", "n_tracts", "ext_rate", "cushion_rate",
+          "total_coverage_change", "baseline_coverage")),
+        ("output/tables/sq4/primary/04_h8a_rate_gaps_post_hoc_{equity_year}.csv",
+         ("statistic", "point", "ci_lo", "ci_hi")),
+        ("data/processed/dyn_decomposition_tercile_national.csv",
+         ("row_kind", "group", "statistic", "ext_rate", "cushion_rate",
+          "total_coverage_change", "baseline_coverage",
+          "point", "ci_lo", "ci_hi")),
+    ),
+    "sq4_h8c_sfha_income_cer": (
+        ("output/tables/sq4/primary/04_h8c_e1_zone_x_tercile_{equity_year}.csv",
+         ("zone", "tercile", "tercile_basis", "floor", "CER", "n_cells_cer")),
+        ("output/tables/sq4/primary/04_h8c_e2_within_tract_{equity_year}.csv",
+         ("floor", "row", "mean_gap", "ci_lo", "ci_hi", "n_tracts",
+          "n_counties")),
+    ),
+    "sq4_h9_crs_participation_depth": (
+        ("output/tables/sq4/primary/05_h9_crs_terciles_{equity_year}.csv",
+         ("income_group", "n_tracts", "policies",
+          "participation_share_policy_weighted",
+          "depth_mean_class_policy_weighted")),
     ),
     "equity_coef_forest_standardised": (
         ("output/tables/equity_combined_{equity_year}.csv",
@@ -8464,6 +8688,1693 @@ def main() -> None:
         for _i_h, _g in enumerate(_H7T_ORDER):
             print(f"  {_g:<7} HBS={_M_h7[_i_h, 0]:.4f}  called={_M_h7[_i_h, 1]:.4f}  "
                   f"delta={_M_h7[_i_h, 2]:+.4f}")
+
+
+
+    # %%
+    #############################################################
+    # SQ4 PRESENTATION — slide figures off the 2026-08-09 rerun
+    #############################################################
+    # Built to the grammar of the SQ3 presentation dot plots (see
+    # sq3_coastal_inland_fiar_comparison): one row per thing, plain markers,
+    # values annotated straight onto the points, a light axis-only grid, hidden
+    # spines, type a step larger than the analysis figures. They read off a
+    # projector, and they read the SAME canonical CSVs the analysis figures do —
+    # nothing below refits, resamples or re-derives an inferential quantity.
+    #
+    # SEPARATE STEMS, NOT REPLACEMENTS. The SQ4 CORE block above keeps its four
+    # analysis figures. These are additional stems for the deck; retiring an
+    # analysis figure is a decision, not a side effect of adding a slide.
+    #
+    # COLOUR. Every palette below was checked for colour-vision separation
+    # (OKLab dE under deuter-/prot-/tritanopia) before it was written in:
+    # the H6 ladder is ONE hue light->dark because the ladder is ORDERED, and
+    # the descriptive H6 slide reuses that hue's dark end so the two H6 figures
+    # read as one argument; H7a and H8c use validated categorical pairs; H9 uses
+    # the project's own TERCILE_COLORS, which passes on all three pairwise
+    # comparisons. Identity is never colour-alone anywhere here — every mark is
+    # direct-labelled.
+    _SQ4P_INK = "#2f3640"          # primary text
+    _SQ4P_MUTED = "#6b7280"        # secondary text / footnotes
+    _SQ4P_GRID = "#e8e8e8"
+    _SQ4P_ZERO = "#43505c"
+
+    def _sq4p_minus(text: str) -> str:
+        """Real minus signs in DISPLAYED numbers.
+
+        "-0.09 pp" beside the word "delta -" otherwise puts two different dashes
+        a word apart and the eye reads the second as a stray hyphen. Same fix the
+        SQ3 presentation cells make, hoisted because four figures need it.
+        """
+        return text.replace("-", "−")
+
+
+    # %%
+    # =============================================================
+    # FIGURE: SQ4 — poverty deciles vs FIAR (simple presentation)
+    # =============================================================
+    # ONE MESSAGE, ONE PICTURE: higher tract poverty goes with a higher FIAR.
+    # This is the simplest slide in the SQ4 deck and it is deliberately poorer in
+    # information than everything after it. Ten points, a line, two axis labels.
+    # Nothing else is on the image — no flood risk, no premium or income
+    # component, no correlation coefficient, no model number, no annotation band
+    # across the top. Anything added here would be a second message, and this
+    # figure exists to carry the first one alone.
+    #
+    # WHERE IT SITS. It is the entry point to H6, not a replacement for it: the
+    # decomposition into the premium numerator and the income denominator, and
+    # the question of whether the pattern survives controls, are the figures that
+    # follow. Those figures are where the qualifications belong.
+    #
+    # DECILES, NOT A SMOOTHER. The tracts are split into ten EQUAL-COUNT groups
+    # of the poverty rate and each group is drawn at its own median. Equal count
+    # rather than equal width because the poverty distribution is right-skewed
+    # and equal-width groups would put a handful of tracts in the top bins; ten
+    # rather than more because this is a slide and the eye should read a shape,
+    # not a scatter. The connecting line is a guide for the eye — the x axis is a
+    # distribution, not time, and no curve is fitted to anything.
+    #
+    # MEDIAN, ON BOTH AXES. The central value per group is the MEDIAN, the same
+    # choice the other SQ4 descriptive figure makes and for the same reason:
+    # tract FIAR is right-skewed, so its mean sits above its median in every
+    # decile. The same rule is applied to the poverty coordinate so both
+    # coordinates of a point are summaries of one kind.
+    #
+    # NO UNCERTAINTY IS DRAWN. No SQ4 artefact publishes an interval for a decile
+    # median, and inventing one for the sake of a nicer slide is the failure mode
+    # this project's figure rules exist to prevent.
+    #
+    # THE SAMPLE IS THE CANONICAL ONE, NOT A LOOKALIKE. Poverty
+    # (100 * below_poverty / poverty_total) and FIAR_median come from
+    # 12_SQ4_equity's own load_sample()/build_h6_sample(), so the definitions and
+    # the tract universe are its definitions and its universe. load_fiar_panel()
+    # hard-asserts the post-geography-repair panel size on the way through, and
+    # the row count reached here is checked against the published H6 model's own
+    # n below — together those two make "this is the current geography, not an
+    # old artefact" a checked statement rather than an assumption.
+    _h6s_needs = [
+        os.path.join(_PROC_DIR, f"fiar_tract_B19013_{_SQ4_YEAR}.parquet"),
+        os.path.join(_PROC_DIR, f"acs_analysis_{_SQ4_YEAR}.parquet"),
+        os.path.join(_PROC_DIR, "nri_flood_index_tract.parquet"),
+        os.path.join(_PROC_DIR, "dyn_panel_tract.parquet"),
+        os.path.join(_PROC_DIR, "nfip_sfh_analysis.parquet"),
+    ]
+    _h6s_missing = [os.path.basename(_p) for _p in _h6s_needs
+                    if not os.path.exists(_p)]
+    _h6s_grad = _sq4_read(f"03_h6_premium_income_gradients_{_SQ4_YEAR}.csv",
+                          "SQ4 P0a (poverty deciles vs FIAR)")
+    if _h6s_missing:
+        print(f"  Skipped sq4_h6_poverty_fiar_deciles: missing "
+              f"{', '.join(_h6s_missing)} under data/processed/ — run the "
+              f"upstream stages first.")
+    elif _h6s_grad is None or _h6s_grad.empty:
+        print("  Skipped sq4_h6_poverty_fiar_deciles: no H6 rows to check the "
+              "sample against.")
+    else:
+        _EQ4S = core_io.load_sibling("12_SQ4_equity.py", "_sq4_equity_for_figures")
+        _h6s_frame, _h6s_info = _EQ4S.build_h6_sample(
+            _EQ4S.load_sample(include_zeros=True))
+        _h6s = _h6s_frame.dropna(
+            subset=["poverty_pct"] + _EQ4S.H6_BASE_CONTROLS).reset_index(drop=True)
+
+        # GEOGRAPHY / VINTAGE CHECK. The published base H6 model's n is the
+        # authority on how many tracts this cross-section has after the repair;
+        # a frame of a different size means the figure is standing on a different
+        # (older, or newly moved) universe than the analysis it introduces.
+        _h6s_pub = _h6s_grad[(_h6s_grad["spec"].astype(str) == "1_raw")
+                             & (_h6s_grad["outcome"].astype(str)
+                                == "log_fiar_median")]
+        if len(_h6s_pub) != 1:
+            raise RuntimeError(
+                f"03_h6_premium_income_gradients_{_SQ4_YEAR}.csv gives "
+                f"{len(_h6s_pub)} rows for the base FIAR model; exactly one is "
+                f"needed to verify this figure's sample.")
+        if len(_h6s) != int(_h6s_pub["n"].iloc[0]):
+            raise RuntimeError(
+                f"sq4_h6_poverty_fiar_deciles would plot {len(_h6s):,} tracts, "
+                f"but the published base H6 model is estimated on "
+                f"{int(_h6s_pub['n'].iloc[0]):,}. The slide and the analysis "
+                f"would describe different populations; re-run "
+                f"`python src/12_SQ4_equity.py` rather than relaxing this check.")
+
+        # ---- the groups -----------------------------------------------------
+        # HOW THE GROUPS ARE FORMED: ten equal-count groups (deciles) of
+        # poverty_pct over the H6 sample, via pd.qcut. A collapse on ties would
+        # silently change the rule the caption states, so it raises instead.
+        # WHAT IS PLOTTED PER GROUP: the MEDIAN poverty rate (x) and the MEDIAN
+        # FIAR (y) of the tracts in that group. Nothing else is aggregated.
+        _H6S_N_GROUPS = 10
+        _h6s_dec = pd.qcut(_h6s["poverty_pct"], _H6S_N_GROUPS, labels=False,
+                           duplicates="drop")
+        if int(pd.Series(_h6s_dec).nunique()) != _H6S_N_GROUPS:
+            raise RuntimeError(
+                f"{_H6S_N_GROUPS} equal-count poverty groups collapsed to "
+                f"{int(pd.Series(_h6s_dec).nunique())} on ties; the caption "
+                f"states the grouping, so change it deliberately.")
+        _h6s["fiar_pct"] = 100.0 * _h6s["FIAR_median"].astype(float)
+        _h6s_g = (_h6s.groupby(_h6s_dec)
+                  .agg(n=("fiar_pct", "size"),
+                       pov=("poverty_pct", "median"),
+                       fiar=("fiar_pct", "median"))
+                  .sort_index())
+        _h6s_x = _h6s_g["pov"].to_numpy(float)
+        _h6s_y = _h6s_g["fiar"].to_numpy(float)
+
+        # ---- draw -----------------------------------------------------------
+        _H6S_COL = "#12406f"
+        _f_h6s, _ax_h6s = plt.subplots(figsize=(11.0, 6.2))
+        _ax_h6s.plot(_h6s_x, _h6s_y, color=_H6S_COL, lw=1.8, alpha=0.9, zorder=2)
+        _ax_h6s.plot(_h6s_x, _h6s_y, ls="none", marker="o", ms=11.0,
+                     color=_H6S_COL, markeredgecolor="white", markeredgewidth=1.5,
+                     zorder=3)
+        # Two numbers, at the two ends. They state the size of the difference
+        # without turning the picture into a table of ten values.
+        for _i6s, _dy6s in ((0, -24), (len(_h6s_x) - 1, 16)):
+            _ax_h6s.annotate(f"{_h6s_y[_i6s]:.2f}%", (_h6s_x[_i6s], _h6s_y[_i6s]),
+                             textcoords="offset points", xytext=(0, _dy6s),
+                             ha="center", fontsize=14.0, fontweight="bold",
+                             color=_H6S_COL)
+
+        _ax_h6s.set_xlim(0.0, float(_h6s_x.max()) * 1.08)
+        _ax_h6s.set_ylim(0.0, float(_h6s_y.max()) * 1.20)
+        _ax_h6s.set_xlabel("Tract poverty rate (%)", fontsize=13.0,
+                           color=_SQ4P_INK, labelpad=10)
+        _ax_h6s.set_ylabel("FIAR (% of median household income)", fontsize=13.0,
+                           color=_SQ4P_INK, labelpad=10)
+        _ax_h6s.xaxis.set_major_formatter(
+            mticker.FuncFormatter(lambda _v, _: f"{_v:.0f}%"))
+        _ax_h6s.yaxis.set_major_formatter(
+            mticker.FuncFormatter(lambda _v, _: f"{_v:.1f}%"))
+        _ax_h6s.tick_params(axis="both", labelsize=12.0, colors=_SQ4P_MUTED)
+        _ax_h6s.grid(axis="y", color=_SQ4P_GRID, lw=0.6, zorder=0)
+        _ax_h6s.spines[["top", "right"]].set_visible(False)
+        _ax_h6s.spines[["left", "bottom"]].set_color("#d5d9de")
+
+        _f_h6s.suptitle(
+            "Higher tract poverty is associated with a higher FIAR",
+            fontsize=STYLE_TITLE, fontweight="bold", y=1.035)
+        _f_h6s.text(0.5, 0.972, "Descriptive tract-level relationship, 2024",
+                    ha="center", va="top", fontsize=11.5, color="#4a545d")
+        # ONE caption line. It says what a reader needs to know to interpret the
+        # ten points — the sample, the grouping, and the statistic — and stops.
+        _f_h6s.text(
+            0.5, -0.085,
+            f"{len(_h6s):,} census tracts · {_H6S_N_GROUPS} equal-sized poverty "
+            f"deciles · each point is the median FIAR within a decile",
+            ha="center", va="top", fontsize=10.0, color=_SQ4P_MUTED)
+
+        _p_h6s = fig_path("sq4_h6_poverty_fiar_deciles.png")
+        _f_h6s.savefig(_p_h6s, dpi=150, bbox_inches="tight")
+        plt.close(_f_h6s)
+        print(f"Saved: {_p_h6s}")
+        print(f"  sample: {len(_h6s):,} tracts (published base H6 n = "
+              f"{int(_h6s_pub['n'].iloc[0]):,}); FIAR panel = "
+              f"{_h6s_info['n_fiar_panel']:,}")
+        print(f"  grouping: {_H6S_N_GROUPS} equal-count poverty deciles "
+              f"({int(_h6s_g['n'].min()):,}–{int(_h6s_g['n'].max()):,} tracts "
+              f"each); plotted statistic: median poverty x median FIAR")
+        for _d6s in range(len(_h6s_x)):
+            print(f"    decile {_d6s + 1:>2}  poverty {_h6s_x[_d6s]:>6.2f}%   "
+                  f"median FIAR {_h6s_y[_d6s]:.3f}%   "
+                  f"n={int(_h6s_g['n'].iloc[_d6s]):,}")
+
+
+    # %%
+    # =============================================================
+    # FIGURE: SQ4 — H6 descriptive poverty-to-FIAR relationship (binned)
+    # =============================================================
+    # THE SLIDE BEFORE THE MECHANISM. sq4_h6_premium_income_fiar_gradient asks
+    # which SIDE of the ratio the poverty gradient sits on, and whether it
+    # survives flood-risk and coverage controls. That question presumes a pattern
+    # the audience has not been shown: that FIAR is higher where poverty is
+    # higher at all. This figure is that premise and nothing else, which is why
+    # it comes first.
+    #
+    # DESCRIPTIVE AND UNADJUSTED, SAID ON THE IMAGE. No controls, no state fixed
+    # effects, no clustering, no fitted line — the raw tract-level pattern. The
+    # adjusted estimate lives on the NEXT slide and appears here only as a
+    # labelled forward reference, never as a line over these points: a regression
+    # line drawn through a raw binned scatter is how "the model" and "the data"
+    # become one claim in a reader's memory.
+    #
+    # NO SMOOTHER, BY DECISION. LOWESS, a spline, a quadratic or a threshold
+    # would each put a SHAPE on the slide that no artefact in this project
+    # estimates. The binning IS the smoothing, and it is the crudest kind on
+    # purpose. The connector between the bins is a guide for the eye only: the x
+    # axis is a poverty distribution, not time, and the line asserts no path.
+    #
+    # BINNED, NOT A 24k-POINT CLOUD. Overplotting at this n hides the very
+    # relationship the slide is about. Twenty equal-count bins, fixed before
+    # looking at the picture, and ONE aggregation rule stated in the footnote:
+    # the within-bin MEDIAN of both variables. Median rather than mean on the y
+    # axis because tract FIAR is right-skewed, and the same rule on x so the two
+    # coordinates of a point are summaries of the same kind.
+    #
+    # THE BAND IS DISPERSION, NOT PRECISION. Twenty medians alone would read as
+    # if tracts sat on a curve; the within-bin interquartile range of FIAR says
+    # how wide each bin really is, and is direct-labelled as such so it cannot be
+    # mistaken for a confidence interval — none is published for a bin median and
+    # none is drawn. It also stands in for the faint raw cloud: the cloud would
+    # need a y axis running to ~9.4% to avoid clipping tracts, and at that scale
+    # the twenty medians collapse into the bottom fifth of the panel. Nothing
+    # DRAWN here is clipped, and the share of tracts lying above the axis is
+    # printed on the image rather than left for the reader to wonder about.
+    #
+    # ONE DEFINITION, IMPORTED — NOT REBUILT. The poverty rate
+    # (100 * below_poverty / poverty_total), FIAR_median and the estimation
+    # universe are 12_SQ4_equity's own, reached through its load_sample() and
+    # build_h6_sample() rather than re-derived here. A second copy of the H6
+    # sample construction living in the figure script is exactly how a slide ends
+    # up describing a different population from the table beside it. Nothing
+    # inferential is computed below — a bin median is a description of the
+    # analysis sample — and the one MODEL number on the image is read from the
+    # canonical artefact and asserted against it before it is drawn.
+    _h6d_needs = [
+        os.path.join(_PROC_DIR, f"fiar_tract_B19013_{_SQ4_YEAR}.parquet"),
+        os.path.join(_PROC_DIR, f"acs_analysis_{_SQ4_YEAR}.parquet"),
+        os.path.join(_PROC_DIR, "nri_flood_index_tract.parquet"),
+        os.path.join(_PROC_DIR, "dyn_panel_tract.parquet"),
+        os.path.join(_PROC_DIR, "nfip_sfh_analysis.parquet"),
+    ]
+    _h6d_missing = [os.path.basename(_p) for _p in _h6d_needs
+                    if not os.path.exists(_p)]
+    _h6d_grad = _sq4_read(f"03_h6_premium_income_gradients_{_SQ4_YEAR}.csv",
+                          "SQ4 P0 (H6 descriptive poverty-FIAR relationship)")
+    if _h6d_missing:
+        print(f"  Skipped sq4_h6_poverty_fiar_relationship: missing "
+              f"{', '.join(_h6d_missing)} under data/processed/ — run the "
+              f"upstream stages first.")
+    elif _h6d_grad is None or _h6d_grad.empty:
+        print("  Skipped sq4_h6_poverty_fiar_relationship: no H6 rows.")
+    else:
+        # 12_SQ4_equity guards its pipeline behind __main__, so loading it reads
+        # no data and writes nothing beyond the frames asked for here.
+        _EQ4 = core_io.load_sibling("12_SQ4_equity.py", "_sq4_equity_for_figures")
+        _h6d_frame, _h6d_info = _EQ4.build_h6_sample(
+            _EQ4.load_sample(include_zeros=True))
+        # The BASE rung's estimation sample: the same dropna 12 performs for
+        # spec 1_raw, using 12's own control list rather than one typed here.
+        _h6d = _h6d_frame.dropna(
+            subset=["poverty_pct"] + _EQ4.H6_BASE_CONTROLS).reset_index(drop=True)
+
+        # SAMPLE ASSERT. The point of importing the construction above is that
+        # this figure and the next describe ONE population. That is only true if
+        # the frame built here is the frame the published base model was fitted
+        # on, so the row count is checked against the artefact's own n rather
+        # than against a number typed into this file.
+        _h6d_pub = _h6d_grad[(_h6d_grad["spec"].astype(str) == "1_raw")
+                             & (_h6d_grad["outcome"].astype(str)
+                                == "log_fiar_median")]
+        if len(_h6d_pub) != 1:
+            raise RuntimeError(
+                f"03_h6_premium_income_gradients_{_SQ4_YEAR}.csv gives "
+                f"{len(_h6d_pub)} rows for the base FIAR model (spec='1_raw', "
+                f"outcome='log_fiar_median'); exactly one is needed to state "
+                f"this figure's sample and its forward reference.")
+        _h6d_n_pub = int(_h6d_pub["n"].iloc[0])
+        if len(_h6d) != _h6d_n_pub:
+            raise RuntimeError(
+                f"sq4_h6_poverty_fiar_relationship would plot {len(_h6d):,} "
+                f"tracts, but the base H6 model in "
+                f"03_h6_premium_income_gradients_{_SQ4_YEAR}.csv is estimated on "
+                f"{_h6d_n_pub:,}. The descriptive slide and the decomposition "
+                f"slide would be about different populations; re-run "
+                f"`python src/12_SQ4_equity.py` rather than relaxing this check.")
+
+        # ---- the bins -------------------------------------------------------
+        # Equal COUNT, not equal width: equal-width bins over a right-skewed
+        # poverty distribution put a handful of tracts in the top bins and let
+        # them swing the picture. 20 is a round number fixed before drawing; the
+        # count is asserted rather than silently reduced, because qcut collapsing
+        # bins on ties would change the rule the footnote states.
+        _H6D_N_BINS = 20
+        _h6d_bin = pd.qcut(_h6d["poverty_pct"], _H6D_N_BINS, labels=False,
+                           duplicates="drop")
+        if int(pd.Series(_h6d_bin).nunique()) != _H6D_N_BINS:
+            raise RuntimeError(
+                f"{_H6D_N_BINS} equal-count poverty bins collapsed to "
+                f"{int(pd.Series(_h6d_bin).nunique())} on ties. The footnote "
+                f"states the binning rule; change the rule deliberately rather "
+                f"than letting the figure draw a different one.")
+        _h6d["fiar_pct"] = 100.0 * _h6d["FIAR_median"].astype(float)
+        _h6d_g = (_h6d.groupby(_h6d_bin)
+                  .agg(n=("fiar_pct", "size"),
+                       pov=("poverty_pct", "median"),
+                       fiar=("fiar_pct", "median"),
+                       q25=("fiar_pct", lambda _v: _v.quantile(0.25)),
+                       q75=("fiar_pct", lambda _v: _v.quantile(0.75)),
+                       pov_lo=("poverty_pct", "min"),
+                       pov_hi=("poverty_pct", "max"))
+                  .sort_index())
+        _h6d_x = _h6d_g["pov"].to_numpy(float)
+        _h6d_y = _h6d_g["fiar"].to_numpy(float)
+
+        # MONOTONIC OR MERELY TRENDING — the headline is decided by the data, not
+        # by the author's memory of it. If a future vintage puts one bin below
+        # its neighbour, "rises across" stops being a true sentence about the
+        # picture and the neutral headline is used instead.
+        _h6d_mono = bool((np.diff(_h6d_y) > 0).all())
+        _h6d_title = ("Flood-insurance burden rises across the tract poverty "
+                      "distribution" if _h6d_mono else
+                      "FIAR varies systematically across the tract poverty "
+                      "distribution")
+
+        # The base-model coefficient, READ from the artefact and checked against
+        # it at the four decimals the image prints. It is quoted as a forward
+        # reference and never drawn as a line; see the header note.
+        _h6d_beta = float(_h6d_pub["poverty_coef_per_10pp"].iloc[0])
+        _assert_drawn("sq4_h6_poverty_fiar_relationship",
+                      "base H6 poverty gradient on log FIAR, per +10 pp",
+                      round(_h6d_beta, 4), _h6d_beta, tol=5e-5)
+
+        # ---- draw -----------------------------------------------------------
+        # ONE HUE, and the same blue as the next slide's darkest rung, so the two
+        # figures read as one argument. The band is that hue at a fraction of the
+        # weight; nothing here is identified by colour alone.
+        _H6D_DARK, _H6D_BAND = "#12406f", "#cfe1f0"
+        _f_h6d, _ax_h6d = plt.subplots(figsize=(12.2, 6.4))
+        _ax_h6d.fill_between(_h6d_x, _h6d_g["q25"].to_numpy(float),
+                             _h6d_g["q75"].to_numpy(float),
+                             color=_H6D_BAND, alpha=0.75, lw=0, zorder=1)
+        _ax_h6d.plot(_h6d_x, _h6d_y, color=_H6D_DARK, lw=1.3, alpha=0.85,
+                     zorder=3)
+        _ax_h6d.plot(_h6d_x, _h6d_y, ls="none", marker="o", ms=9.0,
+                     color=_H6D_DARK, markeredgecolor="white",
+                     markeredgewidth=1.3, zorder=4)
+
+        # Direct labels on the two ENDS only. Twenty printed values would be a
+        # table; the ends are what the sentence in the title is about.
+        for _i6d in (0, len(_h6d_x) - 1):
+            _ax_h6d.annotate(f"{_h6d_y[_i6d]:.2f}%",
+                             (_h6d_x[_i6d], _h6d_y[_i6d]),
+                             textcoords="offset points", xytext=(0, 15),
+                             ha="center", fontsize=13.0, fontweight="bold",
+                             color=_H6D_DARK)
+        _ax_h6d.annotate("lowest-poverty bin", (_h6d_x[0], _h6d_y[0]),
+                         textcoords="offset points", xytext=(4, -21),
+                         ha="left", fontsize=10.0, color=_SQ4P_MUTED)
+        # Dropped well below the last marker rather than just under it: at the
+        # right-hand end the band is at its widest, and a label placed a line
+        # under the point lands exactly on the band's upper edge, where the rule
+        # reads as a strikethrough. Inside the band it sits on flat colour.
+        _ax_h6d.annotate("highest-poverty bin", (_h6d_x[-1], _h6d_y[-1]),
+                         textcoords="offset points", xytext=(-6, -34),
+                         ha="right", fontsize=10.0, color=_SQ4P_MUTED)
+
+        # The band, named where it is, so it is never read as an interval.
+        _h6d_lab_i = int(len(_h6d_x) * 0.7)
+        _ax_h6d.annotate("middle 50% of tracts in each bin",
+                         (_h6d_x[_h6d_lab_i],
+                          float(_h6d_g["q75"].to_numpy(float)[_h6d_lab_i])),
+                         textcoords="offset points", xytext=(0, 11),
+                         ha="center", fontsize=10.0, color="#7d8b99")
+
+        # WHAT THIS FIGURE IS, top left, where the panel is empty. Read before
+        # the points, which is the order the claim has to be made in.
+        _ax_h6d.text(0.015, 0.975, "Descriptive, unadjusted relationship",
+                     transform=_ax_h6d.transAxes, ha="left", va="top",
+                     fontsize=12.0, fontweight="bold", color=_SQ4P_INK)
+        _ax_h6d.text(0.015, 0.912,
+                     "Adjusted poverty–FIAR gradient and decomposition "
+                     "shown next",
+                     transform=_ax_h6d.transAxes, ha="left", va="top",
+                     fontsize=10.5, color=_SQ4P_MUTED)
+        # The one MODEL number on the image. Boxed, three lines, and the third
+        # line says where it comes from — it belongs to the next slide's adjusted
+        # regression, not to the points beneath it.
+        _ax_h6d.text(0.015, 0.842,
+                     f"Base H6 model:\n"
+                     f"+10 pp poverty → {_h6d_beta:+.4f} log points in FIAR\n"
+                     f"adjusted estimate shown on next slide",
+                     transform=_ax_h6d.transAxes, ha="left", va="top",
+                     fontsize=10.5, color=_SQ4P_INK, linespacing=1.5,
+                     bbox=dict(boxstyle="round,pad=0.55", facecolor="#f4f7fa",
+                               edgecolor="#cfd8e0", linewidth=0.8))
+
+        # The axis top sits just above the widest band, so every DRAWN element is
+        # inside the frame. Individual tracts run higher; the share that does is
+        # stated in the footnote rather than hidden by the choice of limits.
+        _h6d_ytop = float(_h6d_g["q75"].max()) * 1.10
+        _h6d_above = float((_h6d["fiar_pct"] > _h6d_ytop).mean())
+        _h6d_xpad = 0.05 * (float(_h6d_x.max()) - float(_h6d_x.min()))
+        _ax_h6d.set_xlim(float(_h6d_x.min()) - _h6d_xpad,
+                         float(_h6d_x.max()) + _h6d_xpad)
+        _ax_h6d.set_ylim(0.0, _h6d_ytop)
+        _ax_h6d.set_xlabel("Tract poverty rate (%)", fontsize=12.0,
+                           color=_SQ4P_INK, labelpad=8)
+        _ax_h6d.set_ylabel("FIAR (% of median household income)", fontsize=12.0,
+                           color=_SQ4P_INK, labelpad=8)
+        _ax_h6d.xaxis.set_major_formatter(
+            mticker.FuncFormatter(lambda _v, _: f"{_v:.0f}%"))
+        _ax_h6d.yaxis.set_major_formatter(
+            mticker.FuncFormatter(lambda _v, _: f"{_v:.1f}%"))
+        _ax_h6d.tick_params(axis="both", labelsize=11.0, colors=_SQ4P_MUTED)
+        _ax_h6d.grid(axis="y", color=_SQ4P_GRID, lw=0.6, zorder=0)
+        _ax_h6d.spines[["top", "right"]].set_visible(False)
+        _ax_h6d.spines[["left", "bottom"]].set_color("#d5d9de")
+
+        _f_h6d.suptitle(_h6d_title, fontsize=STYLE_TITLE, fontweight="bold",
+                        y=1.035)
+        _f_h6d.text(
+            0.5, 0.972,
+            f"{_SQ4_YEAR} census tracts · FIAR = median premium / median "
+            f"household income · descriptive, unadjusted relationship",
+            ha="center", va="top", fontsize=10.5, color="#4a545d")
+        _f_h6d.text(
+            0.5, -0.075,
+            f"n = {len(_h6d):,} census tracts — the base H6 estimation "
+            f"sample: the {_SQ4_YEAR} FIAR panel ({_h6d_info['n_fiar_panel']:,} "
+            f"tracts) joined to ACS poverty and the base controls. Poverty rate "
+            f"= 100 × below_poverty / poverty_total (ACS B17001).\n"
+            f"{_H6D_N_BINS} equal-count bins of the tract poverty rate "
+            f"({int(_h6d_g['n'].min()):,}–{int(_h6d_g['n'].max()):,} tracts "
+            f"per bin); each point is the WITHIN-BIN MEDIAN of both variables, "
+            f"the band the within-bin interquartile range of FIAR. The "
+            f"connecting line guides the eye only.\n"
+            f"No curve is fitted and no tract is dropped; "
+            f"{100.0 * _h6d_above:.1f}% of tracts have a FIAR above the top of "
+            f"this axis, and no plotted point or band is clipped. Tract-level "
+            f"association — not a statement about any individual household, "
+            f"and not causal.",
+            ha="center", va="top", fontsize=9.0, color=_SQ4P_MUTED,
+            linespacing=1.55)
+
+        _p_h6d = fig_path("sq4_h6_poverty_fiar_relationship.png")
+        _f_h6d.savefig(_p_h6d, dpi=150, bbox_inches="tight")
+        plt.close(_f_h6d)
+        print(f"Saved: {_p_h6d}")
+        print(f"  sample: {len(_h6d):,} tracts (base H6 model n = "
+              f"{_h6d_n_pub:,}); FIAR panel = {_h6d_info['n_fiar_panel']:,}")
+        print(f"  binning: {_H6D_N_BINS} equal-count poverty bins, within-bin "
+              f"median on both axes "
+              f"({int(_h6d_g['n'].min()):,}–{int(_h6d_g['n'].max()):,} "
+              f"tracts per bin)")
+        print(f"  poverty {_h6d['poverty_pct'].min():.2f}%–"
+              f"{_h6d['poverty_pct'].max():.2f}%  (bin medians "
+              f"{_h6d_x.min():.2f}%–{_h6d_x.max():.2f}%)")
+        print(f"  FIAR    {_h6d['fiar_pct'].min():.3f}%–"
+              f"{_h6d['fiar_pct'].max():.3f}%  (bin medians "
+              f"{_h6d_y.min():.3f}%–{_h6d_y.max():.3f}%)")
+        print(f"  bin medians strictly increasing: {_h6d_mono} "
+              f"(headline: {_h6d_title!r})")
+        print(f"  tracts above the drawn axis top ({_h6d_ytop:.2f}%): "
+              f"{100.0 * _h6d_above:.1f}%")
+        print(f"  forward reference (artefact, not drawn as a line): base H6 "
+              f"+10 pp poverty -> {_h6d_beta:+.4f} log points in FIAR")
+
+
+    # %%
+    # =============================================================
+    # FIGURE: SQ4 — H6 poverty gradients on premium, income and FIAR
+    # =============================================================
+    # THE QUESTION. Poorer tracts: do they pay MORE, or does the burden ratio rise
+    # because incomes fall faster than premiums? H6 answers it by running the same
+    # poverty gradient on all three quantities off ONE panel, so the three answers
+    # are arithmetically tied to each other.
+    #
+    # THE LADDER IS THE FIGURE. 12_SQ4_equity's H6_PRIMARY_SPEC_IDS is a NESTED
+    # ladder — raw, + flood risk, + coverage per policy — with no headline rung;
+    # the preregistered A3 expectations are written about movement ALONG it
+    # (attenuation toward zero as risk and then coverage are controlled). Drawing
+    # one rung would answer a question the design does not ask, so all three are
+    # drawn and the attenuation is the thing on the slide. The R3 vintage row
+    # (2s_risk_2023) is a SIBLING of rung 2, not a fourth rung, and is excluded
+    # here exactly as H6_PRIMARY_SPEC_IDS excludes it — selected by the artefact's
+    # OWN spec_label prefix rather than by a name typed here.
+    #
+    # NO INTERVALS, BY DECISION (author, 2026-08-09). 03_h6_premium_income_
+    # gradients carries se_cluster and NO ci columns; no SQ4 artefact anywhere
+    # publishes a CI for these coefficients. Drawing +/-1.96*se would put a number
+    # on the slide that exists in no artefact, so the points are drawn bare and
+    # the footnote states the clustering and the sample instead. A figure that
+    # shows no interval is honest about precision; one that invents an interval
+    # is not.
+    #
+    # LOG POINTS, NOT PERCENT. The artefact stores poverty_coef_per_10pp in log
+    # units. 100*(exp(b)-1) would be a nicer slide number and a NONLINEAR
+    # transform of a published estimate, so it is not drawn; the axis says log
+    # points and means it.
+    #
+    # THREE PANELS, THREE SCALES. The income gradient is an order of magnitude
+    # larger than the premium gradient. One shared axis would flatten the premium
+    # panel into a dot on the zero line, and a second y-axis is never the answer,
+    # so each outcome gets its own panel and its own x range with a zero line in
+    # each.
+    _h6p = _sq4_read(f"03_h6_premium_income_gradients_{_SQ4_YEAR}.csv",
+                     "SQ4 P1 (H6 gradient ladder)")
+    _h6p_id = _sq4_read(f"03_h6_identity_diagnostic_{_SQ4_YEAR}.csv",
+                        "SQ4 P1 (H6 gradient ladder)")
+    if _h6p is None or _h6p_id is None or _h6p.empty:
+        print("  Skipped sq4_h6_premium_income_fiar_gradient: no H6 rows.")
+    else:
+        # The ladder, read off the artefact: primary rungs are the specs whose own
+        # label does not open with "sensitivity:". File order IS ladder order.
+        _h6p_lad = [s for s in _h6p["spec"].drop_duplicates().tolist()
+                    if not str(_h6p.loc[_h6p["spec"] == s, "spec_label"].iloc[0])
+                    .strip().lower().startswith("sensitivity")]
+        # Display names for the rungs. Keyed on the spec id so a RENAMED rung
+        # fails here loudly instead of arriving on a slide under a label that no
+        # longer describes it.
+        _H6P_RUNG = {"1_raw": "Base\n(poverty + controls + state FE)",
+                     "2_risk": "+ flood risk\n(SFHA, pre-FIRM, NRI EAL)",
+                     "3_coverage": "+ coverage per policy"}
+        if [s for s in _h6p_lad if s not in _H6P_RUNG]:
+            raise RuntimeError(
+                f"sq4_h6_premium_income_fiar_gradient knows display names for "
+                f"{sorted(_H6P_RUNG)} but the artefact's primary ladder is "
+                f"{_h6p_lad}. A specification was renamed or added: decide what "
+                f"the new rung is called on a slide, do not let it draw unlabelled.")
+        if len(_h6p_lad) != 3:
+            raise RuntimeError(
+                f"the H6 primary ladder has {len(_h6p_lad)} rungs ({_h6p_lad}); "
+                f"this figure is laid out for the preregistered three.")
+
+        # Outcomes: the three PRIMARY ones. log_mean_premium carries
+        # role='sensitivity' in the artefact and is excluded by that, not by name.
+        # SINGLE-LINE panel titles. A two-line title on the third panel
+        # grows upward into the subtitle band and collides with it; the
+        # axis label and the footnote carry what the extra line said.
+        _H6P_OUT = (("log_median_premium", "Median premium"),
+                    ("log_median_hh_income", "Median household income"),
+                    ("log_fiar_median", "FIAR (premium / income)"))
+        _h6p_prim = _h6p[_h6p["role"].astype(str).str.strip().str.lower() == "primary"]
+        for _o6, _ in _H6P_OUT:
+            if _o6 not in set(_h6p_prim["outcome"]):
+                raise RuntimeError(
+                    f"{_o6!r} is not a primary H6 outcome in "
+                    f"03_h6_premium_income_gradients_{_SQ4_YEAR}.csv; this figure "
+                    f"draws the three the mechanism block is built on.")
+
+        def _h6p_val(spec: str, outcome: str) -> float:
+            hit = _h6p_prim[(_h6p_prim["spec"] == spec)
+                            & (_h6p_prim["outcome"] == outcome)]
+            if len(hit) != 1:
+                raise RuntimeError(
+                    f"03_h6_premium_income_gradients_{_SQ4_YEAR}.csv gives "
+                    f"{len(hit)} rows for spec={spec!r}, outcome={outcome!r}; "
+                    f"exactly one is needed to place one marker.")
+            return float(hit["poverty_coef_per_10pp"].iloc[0])
+
+        # ANNOTATION ASSERT. beta_FIAR = beta_premium - beta_income holds by
+        # construction (all three logs come from one file, OLS is linear), and
+        # 12_SQ4_equity verifies it numerically per specification. Re-checking it
+        # on the values THIS FIGURE PLACES is what makes the footnote's claim a
+        # statement about the picture rather than about a file the reader cannot
+        # see. Tolerance 1e-9: the diagnostic's own gaps are ~1e-14.
+        for _s6 in _h6p_lad:
+            _assert_drawn(
+                "sq4_h6_premium_income_fiar_gradient",
+                f"identity beta_FIAR = beta_premium - beta_income ({_s6})",
+                _h6p_val(_s6, "log_median_premium")
+                - _h6p_val(_s6, "log_median_hh_income"),
+                _h6p_val(_s6, "log_fiar_median"), tol=1e-9)
+
+        # The published diagnostic's own worst gap, quoted in the footnote. Read,
+        # never recomputed — the point of the note is that 12 checked it.
+        _h6p_gap = float(_h6p_id["max_abs_identity_gap"].abs().max())
+
+        # ONE HUE, LIGHT -> DARK, because the rungs are ORDERED. A categorical
+        # palette here would say the three specifications are three unrelated
+        # things; they are one specification with controls added.
+        _H6P_COL = ("#7fb0d6", "#3d7ab0", "#12406f")
+
+        _f_h6p, _ax_h6p = plt.subplots(1, 3, figsize=(14.6, 5.0))
+        for _j6, (_out6, _lbl6) in enumerate(_H6P_OUT):
+            _a6 = _ax_h6p[_j6]
+            _vals6 = [_h6p_val(_s6, _out6) for _s6 in _h6p_lad]
+            _ys6 = list(range(len(_h6p_lad) - 1, -1, -1))   # first rung on top
+            _a6.axvline(0.0, color=_SQ4P_ZERO, lw=1.4, zorder=2)
+            for _y6, _v6, _c6 in zip(_ys6, _vals6, _H6P_COL):
+                _a6.plot([0.0, _v6], [_y6, _y6], color=_c6, lw=2.0, alpha=0.55,
+                         zorder=3, solid_capstyle="butt")
+                _a6.plot([_v6], [_y6], marker="o", ms=13.0, color=_c6,
+                         markeredgecolor="white", markeredgewidth=1.4, zorder=4)
+                # Value labels sit on the far side of the marker from zero, so
+                # they never land on the connector or on the zero rule.
+                _a6.annotate(_sq4p_minus(f"{_v6:+.4f}"), (_v6, _y6),
+                             textcoords="offset points",
+                             xytext=(0, 17), ha="center",
+                             fontsize=12.0, fontweight="bold", color=_c6)
+            _pad6 = max(0.10 * max(abs(min(_vals6)), abs(max(_vals6))), 1e-4)
+            _lo6, _hi6 = min(_vals6 + [0.0]), max(_vals6 + [0.0])
+            _a6.set_xlim(_lo6 - 3.2 * _pad6, _hi6 + 3.2 * _pad6)
+            _a6.set_ylim(-0.75, len(_h6p_lad) - 0.15)
+            _a6.set_title(_lbl6, fontsize=12.5, fontweight="bold",
+                          color=_SQ4P_INK, pad=13)
+            _a6.set_yticks(_ys6)
+            _a6.set_yticklabels([_H6P_RUNG[_s6] for _s6 in _h6p_lad]
+                                if _j6 == 0 else [], fontsize=10.0,
+                                color=_SQ4P_INK)
+            _a6.tick_params(axis="y", length=0)
+            _a6.tick_params(axis="x", labelsize=9.5, colors=_SQ4P_MUTED)
+            _a6.xaxis.set_major_locator(mticker.MaxNLocator(nbins=4))
+            _a6.xaxis.set_major_formatter(
+                mticker.FuncFormatter(lambda v, _: _sq4p_minus(f"{v:+.2f}")))
+            _a6.grid(axis="x", color=_SQ4P_GRID, lw=0.6, zorder=0)
+            _a6.spines[["top", "right", "left"]].set_visible(False)
+            _a6.spines["bottom"].set_color("#d5d9de")
+
+        _f_h6p.suptitle(
+            "Higher-poverty tracts pay slightly less, but earn far less — "
+            "so their insurance burden is higher",
+            fontsize=STYLE_TITLE, fontweight="bold", y=1.10)
+        _f_h6p.text(
+            0.5, 1.035,
+            f"Difference per +10 percentage points of tract poverty, {_SQ4_YEAR} "
+            f"· three nested specifications · descriptive / associational",
+            ha="center", va="top", fontsize=10.5, color="#4a545d")
+        _f_h6p.supxlabel(
+            "Difference in log outcome per +10 pp poverty rate (log points)",
+            fontsize=10.5, color=_SQ4P_MUTED, y=-0.055)
+        # Wrapped: one 2,900-pixel line is a paragraph pretending to be a
+        # caption, and the eye loses the line before it reaches the end.
+        _f_h6p.text(
+            0.5, -0.145,
+            _sq4p_minus(
+                f"beta_FIAR = beta_premium - beta_income by construction, and is "
+                f"verified numerically in the canonical diagnostic\n"
+                f"(03_h6_identity_diagnostic_{_SQ4_YEAR}.csv, max |gap| = "
+                f"{_h6p_gap:.1e}). County-clustered OLS with state fixed "
+                f"effects. No confidence intervals are published for these\n"
+                f"coefficients, so none are drawn. Associational, not causal."),
+            ha="center", va="top", fontsize=9.0, color=_SQ4P_MUTED,
+            linespacing=1.55)
+
+        _p_h6p = fig_path("sq4_h6_premium_income_fiar_gradient.png")
+        _f_h6p.savefig(_p_h6p, dpi=150, bbox_inches="tight")
+        plt.close(_f_h6p)
+        print(f"Saved: {_p_h6p}")
+        for _s6 in _h6p_lad:
+            _n6 = int(_h6p_prim[_h6p_prim["spec"] == _s6]["n"].iloc[0])
+            _nc6 = int(_h6p_prim[_h6p_prim["spec"] == _s6]["n_counties"].iloc[0])
+            print(f"  {_s6:<12} premium={_h6p_val(_s6, 'log_median_premium'):+.6f}  "
+                  f"income={_h6p_val(_s6, 'log_median_hh_income'):+.6f}  "
+                  f"FIAR={_h6p_val(_s6, 'log_fiar_median'):+.6f}  "
+                  f"n={_n6:,}  counties={_nc6:,}")
+        print(f"  identity max |gap| (canonical diagnostic) = {_h6p_gap:.3e}")
+
+
+    # %%
+    # =============================================================
+    # FIGURE: SQ4 — H6 FIAR gradient in percent (presentation)
+    # =============================================================
+    # THE SAME RESULT, IN THE UNIT A ROOM CAN HEAR. The analytical figure above
+    # draws all three H6 outcomes in LOG POINTS, because log points are what the
+    # identity beta_FIAR = beta_premium - beta_income is additive in and the
+    # decomposition is the point of that figure. Log points are also a unit no
+    # audience converts in its head. This figure drops the decomposition, keeps
+    # the FIAR panel alone, and states it as a percent difference.
+    #
+    # DISPLAY TRANSFORM, NOT AN ESTIMATE. 100 * (exp(b) - 1) is applied to the
+    # PUBLISHED coefficient at the moment of drawing. Nothing is refitted,
+    # resampled or re-derived: the estimate is the artefact's, and this cell
+    # changes only how it is written down. It is a nonlinear transform, which is
+    # exactly why the analytical figure does NOT use it — a nonlinear function of
+    # a point estimate cannot be carried back into the additive identity, and it
+    # is not the quantity any interval or test in this project is about. Keeping
+    # the two figures separate is what lets the slide be readable without the
+    # thesis figure becoming wrong.
+    #
+    # WHY NO INTERVALS, AGAIN. 03_h6_premium_income_gradients carries se_cluster
+    # and no ci columns, so the analytical figure draws bare points. Transforming
+    # +/-1.96*se through exp() here would manufacture an interval in a unit no
+    # artefact publishes, twice over. Bare marks, and the footnote says why.
+    #
+    # THE LADDER STAYS WHOLE. All three preregistered rungs are drawn, chosen by
+    # the artefact's OWN spec_label exactly as the analytical figure chooses
+    # them, so the R3 vintage sibling stays out without being named here. A slide
+    # showing only the base rung would be the more comfortable slide and would
+    # hide the attenuation the A3 expectations are written about.
+    #
+    # TIED BACK TO THE SOURCE. Two asserts run before anything is drawn: the
+    # coefficient this figure transforms is checked against the canonical
+    # identity diagnostic's own beta_fiar for the same rung, and each displayed
+    # percentage is checked against the transform of that coefficient at the one
+    # decimal the label shows. So the transformed slide provably rests on the
+    # same rows the analytical figure and the identity check rest on.
+    _h6f = _sq4_read(f"03_h6_premium_income_gradients_{_SQ4_YEAR}.csv",
+                     "SQ4 P2 (H6 FIAR gradient in percent)")
+    _h6f_id = _sq4_read(f"03_h6_identity_diagnostic_{_SQ4_YEAR}.csv",
+                        "SQ4 P2 (H6 FIAR gradient in percent)")
+    if _h6f is None or _h6f_id is None or _h6f.empty:
+        print("  Skipped sq4_h6_fiar_gradient_presentation: no H6 rows.")
+    else:
+        # The primary ladder, read off the artefact: rungs whose own label does
+        # not open with "sensitivity". File order IS ladder order. Same rule as
+        # the analytical figure, so the two cannot come to disagree about which
+        # specifications are the preregistered three.
+        _h6f_lad = [_s for _s in _h6f["spec"].drop_duplicates().tolist()
+                    if not str(_h6f.loc[_h6f["spec"] == _s, "spec_label"].iloc[0])
+                    .strip().lower().startswith("sensitivity")]
+        if len(_h6f_lad) != 3:
+            raise RuntimeError(
+                f"the H6 primary ladder has {len(_h6f_lad)} rungs ({_h6f_lad}); "
+                f"this slide is laid out for the preregistered three.")
+        # SHORT display names — a slide, not a table. Deliberately terser than
+        # the analytical figure's two-line rung labels, which is why the map is
+        # its own and not shared: they are different display decisions about the
+        # same specifications. Keyed on the spec id, so a RENAMED rung fails here
+        # loudly rather than reaching a slide under a stale label.
+        _H6F_RUNG = {"1_raw": "Base",
+                     "2_risk": "+ flood risk",
+                     "3_coverage": "+ coverage per policy"}
+        if [_s for _s in _h6f_lad if _s not in _H6F_RUNG]:
+            raise RuntimeError(
+                f"sq4_h6_fiar_gradient_presentation knows short names for "
+                f"{sorted(_H6F_RUNG)} but the artefact's primary ladder is "
+                f"{_h6f_lad}. A specification was renamed or added: decide what "
+                f"it is called on a slide, do not let it draw unlabelled.")
+
+        # ONE OUTCOME. This figure is the FIAR result alone; premium and income
+        # live on the analytical figure. Selected by the artefact's own outcome
+        # name and role, never by row position.
+        _H6F_OUTCOME = "log_fiar_median"
+        _h6f_rows = []
+        for _sf in _h6f_lad:
+            _hit = _h6f[(_h6f["spec"].astype(str) == _sf)
+                        & (_h6f["outcome"].astype(str) == _H6F_OUTCOME)
+                        & (_h6f["role"].astype(str).str.strip().str.lower()
+                           == "primary")]
+            if len(_hit) != 1:
+                raise RuntimeError(
+                    f"03_h6_premium_income_gradients_{_SQ4_YEAR}.csv gives "
+                    f"{len(_hit)} primary rows for spec={_sf!r}, "
+                    f"outcome={_H6F_OUTCOME!r}; exactly one is needed to place "
+                    f"one mark.")
+            _r_f = _hit.iloc[0]
+
+            # HOOK BACK TO THE IDENTITY DIAGNOSTIC. The coefficient about to be
+            # transformed must be the same beta_fiar the canonical diagnostic
+            # verified the premium/income identity on. Checked per rung, at
+            # full precision, before any transform is applied — so "this slide
+            # is the same result in another unit" is a checked statement rather
+            # than a claim in a comment.
+            _id_f = _h6f_id[_h6f_id["spec"].astype(str) == _sf]
+            if len(_id_f) != 1:
+                raise RuntimeError(
+                    f"03_h6_identity_diagnostic_{_SQ4_YEAR}.csv gives "
+                    f"{len(_id_f)} rows for spec={_sf!r}; the transformed slide "
+                    f"cannot be tied back to the identity check without it.")
+            _assert_drawn(
+                "sq4_h6_fiar_gradient_presentation",
+                f"beta_FIAR ({_sf}) matches the canonical identity diagnostic",
+                float(_r_f["poverty_coef_per_pp"]),
+                float(_id_f["beta_fiar"].iloc[0]), tol=1e-12)
+
+            _b10_f = float(_r_f["poverty_coef_per_10pp"])
+            _pct_f = 100.0 * (np.exp(_b10_f) - 1.0)
+            # The label is the drawn number, so it is checked against the
+            # transform at the precision it shows.
+            _assert_drawn(
+                "sq4_h6_fiar_gradient_presentation",
+                f"percent difference in FIAR ({_sf})",
+                round(_pct_f, 1), 100.0 * (np.exp(_b10_f) - 1.0), tol=5e-2)
+            _h6f_rows.append({"spec": _sf, "label": _H6F_RUNG[_sf],
+                              "beta10": _b10_f, "pct": _pct_f,
+                              "n": int(_r_f["n"]),
+                              "n_counties": int(_r_f["n_counties"])})
+
+        # The diagnostic's own worst gap, quoted in the footnote. Read, never
+        # recomputed — the note's point is that 12_SQ4_equity checked it.
+        _h6f_gap = float(_h6f_id["max_abs_identity_gap"].abs().max())
+
+        # ---- draw -----------------------------------------------------------
+        # ONE HUE, LIGHT -> DARK, the same three tints the analytical figure uses
+        # for the same three rungs, so a reader moving between the two slides
+        # keeps the mapping. The rungs are ORDERED; a categorical palette would
+        # say they are three unrelated specifications.
+        _H6F_COL = ("#7fb0d6", "#3d7ab0", "#12406f")
+        _f_h6f, _ax_h6f = plt.subplots(figsize=(11.8, 4.9))
+        _ys_f = list(range(len(_h6f_rows) - 1, -1, -1))     # first rung on top
+        _ax_h6f.axvline(0.0, color=_SQ4P_ZERO, lw=1.4, zorder=2)
+        for _y_f, _row_f, _c_f in zip(_ys_f, _h6f_rows, _H6F_COL):
+            _ax_h6f.plot([0.0, _row_f["pct"]], [_y_f, _y_f], color=_c_f, lw=3.4,
+                         alpha=0.55, zorder=3, solid_capstyle="butt")
+            _ax_h6f.plot([_row_f["pct"]], [_y_f], marker="o", ms=16.0,
+                         color=_c_f, markeredgecolor="white", markeredgewidth=1.6,
+                         zorder=4)
+            # Value to the RIGHT of the marker, never on the stem: at slide size
+            # a label centred over a lollipop head sits on the row above it.
+            _ax_h6f.annotate(_sq4p_minus(f"{_row_f['pct']:+.1f}%"),
+                             (_row_f["pct"], _y_f), textcoords="offset points",
+                             xytext=(16, 5), ha="left", va="center",
+                             fontsize=17.0, fontweight="bold", color=_c_f)
+            # The sample beside its own mark, because the rungs do not share one
+            # n and a single footnote figure would be wrong for two of the three.
+            _ax_h6f.annotate(f"n = {_row_f['n']:,} tracts",
+                             (_row_f["pct"], _y_f), textcoords="offset points",
+                             xytext=(17, -13), ha="left", va="center",
+                             fontsize=9.5, color=_SQ4P_MUTED)
+
+        _h6f_max = max(_r["pct"] for _r in _h6f_rows)
+        # Head-room for the value label and the n beneath it, in DATA units.
+        _ax_h6f.set_xlim(0.0, _h6f_max * 1.42)
+        _ax_h6f.set_ylim(-0.62, len(_h6f_rows) - 0.38)
+        _ax_h6f.set_yticks(_ys_f)
+        _ax_h6f.set_yticklabels([_r["label"] for _r in _h6f_rows],
+                                fontsize=13.0, color=_SQ4P_INK)
+        _ax_h6f.tick_params(axis="y", length=0)
+        _ax_h6f.tick_params(axis="x", labelsize=10.5, colors=_SQ4P_MUTED)
+        _ax_h6f.xaxis.set_major_locator(mticker.MaxNLocator(nbins=6))
+        _ax_h6f.xaxis.set_major_formatter(
+            mticker.FuncFormatter(lambda _v, _: _sq4p_minus(f"{_v:.0f}%")))
+        _ax_h6f.set_xlabel(
+            "Percent difference in FIAR per +10 percentage points of tract "
+            "poverty", fontsize=12.0, color=_SQ4P_INK, labelpad=10)
+        _ax_h6f.grid(axis="x", color=_SQ4P_GRID, lw=0.6, zorder=0)
+        _ax_h6f.spines[["top", "right", "left"]].set_visible(False)
+        _ax_h6f.spines["bottom"].set_color("#d5d9de")
+
+        _f_h6f.suptitle(
+            "Higher-poverty tracts have a higher flood-insurance burden",
+            fontsize=STYLE_TITLE, fontweight="bold", y=1.075)
+        _f_h6f.text(
+            0.5, 1.005,
+            f"{_SQ4_YEAR} census tracts · FIAR = median premium / median "
+            f"household income · three nested H6 specifications · "
+            f"associational, not causal",
+            ha="center", va="top", fontsize=10.5, color="#4a545d")
+        # NOT wrapped in _sq4p_minus. That helper replaces EVERY hyphen, which
+        # is right for a string that is only a number and wrong for a sentence:
+        # "log-model" and "County-clustered" come back with a minus sign inside
+        # the word. The real minus signs this note does need are the two
+        # arithmetic ones and the exponent, so those are written in directly and
+        # the word hyphens are left alone.
+        _f_h6f.text(
+            0.5, -0.155,
+            f"Presentation unit only: the published log-model coefficients are "
+            f"shown as percent differences via 100 × (exp(beta) − 1). The "
+            f"estimation is unchanged, and the full\n"
+            f"premium / income decomposition behind this ratio is on the "
+            f"analytical H6 figure (beta_FIAR = beta_premium − beta_income; "
+            f"canonical diagnostic max |gap| = "
+            f"{_sq4p_minus(format(_h6f_gap, '.1e'))}).\n"
+            f"County-clustered OLS with state fixed effects. No confidence "
+            f"intervals are published for these coefficients, so none are drawn "
+            f"or transformed.",
+            ha="center", va="top", fontsize=9.0, color=_SQ4P_MUTED,
+            linespacing=1.55)
+
+        _p_h6f = fig_path("sq4_h6_fiar_gradient_presentation.png")
+        _f_h6f.savefig(_p_h6f, dpi=150, bbox_inches="tight")
+        plt.close(_f_h6f)
+        print(f"Saved: {_p_h6f}")
+        print(f"  outcome drawn: {_H6F_OUTCOME} only "
+              f"({len(_h6f_rows)} specification rows)")
+        for _row_f in _h6f_rows:
+            print(f"  {_row_f['spec']:<12} {_row_f['label']:<22} "
+                  f"beta/+10pp={_row_f['beta10']:+.6f} log points  ->  "
+                  f"{_row_f['pct']:+.4f}%  (label {_row_f['pct']:+.1f}%)  "
+                  f"n={_row_f['n']:,}  counties={_row_f['n_counties']:,}")
+        print(f"  identity max |gap| (canonical diagnostic) = {_h6f_gap:.3e}")
+
+
+    # %%
+    # =============================================================
+    # FIGURE: SQ4 — H7a households above the reference vs tract classification
+    # =============================================================
+    # SQ4's ONE confirmatory test, on one slide. Two shares of the SAME
+    # households, under the same weights and the same fixed reference, differing
+    # only in the UNIT the classification is applied to: the household, or the
+    # whole tract via its median FIAR.
+    #
+    # THE PRIMARY ROW ONLY. 03_h7a_confirmatory also carries the Step-E
+    # mean-premium / policy-weight sensitivity, which is explicitly
+    # non-confirmatory and has no interval and no p (12 calls it with boot=False).
+    # A slide that put both rows on one axis would invite the reader to compare a
+    # confirmatory estimate with a measurement-choice variant as if they were two
+    # findings. Selected on row == "primary", asserted unique, and the artefact's
+    # own role string is checked to still say confirmatory.
+    #
+    # THE REFERENCE IS EMPIRICAL AND RELATIVE. b = the national {year}
+    # policy-weighted median FIAR — where the typical insured policy's tract sits
+    # in the national burden distribution. It is NOT an affordability threshold
+    # and nothing on this image may call it one: no "burden line", no shaded
+    # "unaffordable" region, no target. The value is read from the artefact's own
+    # reference_fiar_pct and CROSS-CHECKED against the SQ1 table the artefact
+    # names as its source, so the number on the slide is provably the published
+    # SQ1 quantity rather than a copy that stopped tracking it.
+    #
+    # THE ZOOM IS THE POINT, AND IS DECLARED. The two shares differ by under a
+    # tenth of a percentage point. Bars from zero would render them identical and
+    # the figure would say nothing; a zoomed axis renders the difference and must
+    # therefore say, on the image, that it does not start at zero.
+    _h7p = _sq4_read(f"03_h7a_confirmatory_{_SQ4_YEAR}.csv",
+                     "SQ4 P2 (H7a household vs tract)")
+    if _h7p is None or _h7p.empty:
+        print("  Skipped sq4_h7a_household_vs_tract_classification: no rows.")
+    else:
+        _h7p_hit = _h7p[_h7p["row"].astype(str) == "primary"]
+        if len(_h7p_hit) != 1:
+            raise RuntimeError(
+                f"03_h7a_confirmatory_{_SQ4_YEAR}.csv holds {len(_h7p_hit)} rows "
+                f"named 'primary'; this figure draws the confirmatory estimate and "
+                f"needs exactly one row to draw it from.")
+        _r7 = _h7p_hit.iloc[0]
+        if not str(_r7["role"]).strip().lower().startswith("confirmatory"):
+            raise RuntimeError(
+                f"the H7a primary row now carries role={_r7['role']!r}. This "
+                f"slide is framed as SQ4's confirmatory test on the image itself; "
+                f"the label follows the artefact, never the other way round.")
+
+        # --- the reference, and the proof it is SQ1's ------------------------
+        _ref7 = float(_r7["reference_fiar"])
+        _ref7_pct = float(_r7["reference_fiar_pct"])
+        _ref7_lbl = str(_r7["reference_label"])
+        _sq1_7 = pd.read_csv(_require_sq1_primary(
+            os.path.join(_SQ1_PRIMARY_DIR, f"02_fiar_distribution_{_SQ4_YEAR}.csv")))
+        _sq1_7_hit = _sq1_7[(_sq1_7["year"] == _SQ4_YEAR)
+                            & (_sq1_7["weighting"] == "policy_count")
+                            & (_sq1_7["statistic"] == "P50")]
+        if len(_sq1_7_hit) != 1:
+            raise RuntimeError(
+                f"02_fiar_distribution_{_SQ4_YEAR}.csv gives {len(_sq1_7_hit)} rows "
+                f"for year={_SQ4_YEAR}, weighting='policy_count', statistic='P50'. "
+                f"The H7a reference cannot be confirmed against its own source, and "
+                f"an unverifiable reference must not be printed as a fact.")
+        _assert_drawn("sq4_h7a_household_vs_tract_classification",
+                      "H7a reference == SQ1 policy-weighted median FIAR",
+                      _ref7, float(_sq1_7_hit.iloc[0]["estimate"]), tol=1e-12)
+
+        _hbs7 = float(_r7["hbs"]) * 100.0
+        _tcs7 = float(_r7["tract_classification_share"]) * 100.0
+        _d7 = float(_r7["delta"]) * 100.0
+        _d7_lo = float(_r7["delta_ci_lo"]) * 100.0
+        _d7_hi = float(_r7["delta_ci_hi"]) * 100.0
+        _p7 = float(_r7["p_one_sided"])
+        _b7 = int(_r7["n_boot_valid"])
+        _cn7 = int(_r7["n_counties"])
+        _nt7 = int(_r7["n_tracts"])
+
+        # ANNOTATION ASSERT. delta is annotated from the artefact's OWN delta
+        # column while the two markers are placed from hbs and
+        # tract_classification_share, so a source whose delta disagreed with its
+        # own two shares would draw an arrow labelled with a distance it does not
+        # span. 0.0005 pp is half the last digit the label prints.
+        _assert_drawn("sq4_h7a_household_vs_tract_classification",
+                      "delta = HBS - tract classification (pp)",
+                      _hbs7 - _tcs7, _d7, tol=0.0005)
+
+        # Two entities, two validated hues (OKLab dE 24.3 normal, >=15.6 under all
+        # three CVD simulations). Both are real quantities, so both carry chroma —
+        # neither is a neutral reference marker.
+        _C7_HH, _C7_TR = "#0f7d75", "#a13670"
+
+        _f_h7p, _ax_h7p = plt.subplots(figsize=(10.4, 5.1))
+        _rows7 = (
+            (1.0, "Households above\nthe reference", _hbs7, _C7_HH),
+            (0.0, "Households in tracts\nclassified above it", _tcs7, _C7_TR),
+        )
+        for _y7, _l7, _v7, _c7 in _rows7:
+            _ax_h7p.plot([_v7], [_y7], marker="o", ms=19.0, color=_c7,
+                         markeredgecolor="white", markeredgewidth=1.6, zorder=4)
+            _ax_h7p.annotate(f"{_v7:.2f}%", (_v7, _y7), textcoords="offset points",
+                             xytext=(0, 22), ha="center", fontsize=14.5,
+                             fontweight="bold", color=_c7)
+
+        # --- delta, drawn where it can be measured, ON its own interval ------
+        # THE BAND IS THE POINT. delta = HBS - tract share, so HBS could have
+        # landed anywhere in tract_share + CI; that interval is in the SAME units
+        # as this axis and is therefore drawable on it. Drawn, the band is ~14x
+        # the gap it contains and the reader sees in one look what the p-value
+        # says in words. Left as text it would be a caption arguing with a
+        # picture, and the picture wins that argument every time.
+        _gy7 = -0.92
+        _ci7_lo_x, _ci7_hi_x = _tcs7 + _d7_lo, _tcs7 + _d7_hi
+        _ax_h7p.plot([_ci7_lo_x, _ci7_hi_x], [_gy7, _gy7], color="#cdd2d8",
+                     lw=11.0, solid_capstyle="butt", zorder=2)
+        for _v7, _y07 in ((_hbs7, 1.0), (_tcs7, 0.0)):
+            _ax_h7p.plot([_v7, _v7], [_gy7, _y07], color="#b6bcc4", lw=0.9,
+                         ls=(0, (2, 2.6)), zorder=1)
+        _ax_h7p.annotate("", xy=(_hbs7, _gy7), xytext=(_tcs7, _gy7),
+                         arrowprops=dict(arrowstyle="<->", color=_SQ4P_ZERO,
+                                         lw=1.6, shrinkA=0, shrinkB=0))
+        _mid7 = 0.5 * (_hbs7 + _tcs7)
+        _ax_h7p.annotate(
+            _sq4p_minus(f"δ = {_d7:+.2f} pp"),
+            (_mid7, _gy7), textcoords="offset points", xytext=(0, 13),
+            ha="center", fontsize=12.5, fontweight="bold", color=_SQ4P_INK)
+        _ax_h7p.annotate(
+            _sq4p_minus(f"95% bootstrap CI for δ  [{_d7_lo:+.2f}, {_d7_hi:+.2f}] pp"
+                        f"   ·   one-sided p = {_p7:.3f}"),
+            (0.5 * (_ci7_lo_x + _ci7_hi_x), _gy7), textcoords="offset points",
+            xytext=(0, -20), ha="center", fontsize=10.0, color=_SQ4P_MUTED)
+
+        _ax_h7p.set_yticks([_r[0] for _r in _rows7])
+        _ax_h7p.set_yticklabels([_r[1] for _r in _rows7], fontsize=12.0,
+                                color=_SQ4P_INK)
+        _ax_h7p.set_ylim(-1.55, 1.95)
+        # The band, not the markers, sets the frame: an interval drawn past the
+        # edge of its own axis would be an interval the figure hides.
+        _lo7 = min(_hbs7, _tcs7, _ci7_lo_x)
+        _hi7 = max(_hbs7, _tcs7, _ci7_hi_x)
+        _pad7 = max(0.06, 0.14 * (_hi7 - _lo7))
+        _ax_h7p.set_xlim(_lo7 - _pad7, _hi7 + _pad7)
+        _ax_h7p.set_xlabel("Share of households (axis does not start at zero)",
+                           fontsize=10.5, color=_SQ4P_MUTED)
+        _ax_h7p.xaxis.set_major_locator(mticker.MaxNLocator(nbins=5))
+        _ax_h7p.xaxis.set_major_formatter(
+            mticker.FuncFormatter(lambda v, _: f"{v:.2f}%"))
+        _ax_h7p.tick_params(axis="x", labelsize=10.0, colors=_SQ4P_MUTED)
+        _ax_h7p.tick_params(axis="y", length=0)
+        _ax_h7p.grid(axis="x", color=_SQ4P_GRID, lw=0.6, zorder=0)
+        _ax_h7p.spines[["top", "right", "left"]].set_visible(False)
+        _ax_h7p.spines["bottom"].set_color("#d5d9de")
+
+        _f_h7p.suptitle(
+            "Household-level and tract-level classification put nearly the "
+            "same share above the reference",
+            fontsize=STYLE_TITLE, fontweight="bold", y=1.06)
+        _f_h7p.text(
+            0.5, 0.985,
+            _sq4p_minus(
+                f"Reference b = {_ref7_pct:.4f}% — the {_ref7_lbl}. "
+                f"An empirical relative reference, not an affordability threshold."),
+            ha="center", va="top", fontsize=10.5, color="#4a545d")
+        _f_h7p.text(
+            0.5, -0.105,
+            _sq4p_minus(
+                f"A household is above the reference when its tract's median "
+                f"premium exceeds b of its own income; a tract is classified\n"
+                f"above it when its median FIAR does. Both shares use the same "
+                f"B19001 household weights and the same fixed reference.\n"
+                f"δ from a county-block bootstrap, B = {_b7:,} draws over "
+                f"{_cn7:,} counties, {_nt7:,} tracts; b is held fixed across "
+                f"draws.\nVerdict as published: {str(_r7['verdict'])}."),
+            ha="center", va="top", fontsize=9.0, color=_SQ4P_MUTED,
+            linespacing=1.55)
+
+        _p_h7p = fig_path("sq4_h7a_household_vs_tract_classification.png")
+        _f_h7p.savefig(_p_h7p, dpi=150, bbox_inches="tight")
+        plt.close(_f_h7p)
+        print(f"Saved: {_p_h7p}")
+        print(f"  reference b = {_ref7:.9f}  ({_ref7_pct:.6f}%)  [{_ref7_lbl}]")
+        print(f"  HBS                        = {float(_r7['hbs']):.6f}  ({_hbs7:.4f}%)")
+        print(f"  tract_classification_share = "
+              f"{float(_r7['tract_classification_share']):.6f}  ({_tcs7:.4f}%)")
+        print(f"  delta = {float(_r7['delta']):+.6f}  ({_d7:+.4f} pp), "
+              f"95% CI [{_d7_lo:+.4f}, {_d7_hi:+.4f}] pp, "
+              f"one-sided p = {_p7:.6f}, verdict = {_r7['verdict']}")
+
+
+    # %%
+    # =============================================================
+    # FIGURE: SQ4 — H8a adjustment margins by income tercile
+    # =============================================================
+    # The companion slide to sq4_h8c_sfha_income_cer, built to the same grammar
+    # so the two sit side by side: bars over the three income terciles, values on
+    # the bar ends, a strong zero rule, tercile-coloured tick labels, a two-line
+    # footer.
+    #
+    # DIVERGING, BECAUSE THE TWO COMPONENTS MOVE IN OPPOSITE DIRECTIONS
+    # (2026-08-10). Both were drawn upward until now, which is what the canonical
+    # columns publish but not what they mean: one takes coverage off the book,
+    # the other puts coverage back on. Two upward bars asked the audience to hold
+    # that inversion in their head while reading. Below/above zero says it in the
+    # geometry, and the offsetting becomes something you see rather than
+    # something you are told.
+    #
+    # THE SIGN FLIP IS A DISPLAY CHOICE AND IS THE ONLY ONE. ext_rate is
+    # published POSITIVE and means coverage lost, so it is drawn at -ext_rate;
+    # cushion_rate is published positive and means coverage gained, so it is
+    # drawn exactly as published. No estimate changes, no sample changes, and the
+    # y axis says "change", which is the frame in which those two signs are the
+    # correct ones.
+    #
+    # THE NET MARKER IS A PUBLISHED QUANTITY, NOT A THIRD ESTIMATE. It is
+    # -(total_coverage_change / baseline_coverage), both columns of the same
+    # canonical row, and the factory's own identity (total = extensive +
+    # intensive) makes it equal to the sum of the two bars. That equality is
+    # ASSERTED per tercile before anything is drawn, so the dot is a checked
+    # restatement of the bars above and below it rather than a new number.
+    #
+    # PLAIN WORDS, NOT THE VOCABULARY OF THE DECOMPOSITION. The bars say
+    # "coverage lost from fewer policies" and "coverage cushion from higher
+    # coverage per policy". COVERAGE PER POLICY, never "surviving policies": the
+    # arithmetic compares each year's aggregate average coverage per policy, it
+    # does not follow the same policies across the two years, and the label must
+    # not claim that it does.
+    #
+    # NOTHING IS RECOMPUTED, AND STALENESS IS CHECKED. 12_SQ4_equity RENDERS H8a
+    # from the frozen factory file (dyn_decomposition_tercile_national.csv) and
+    # recomputes nothing; this figure reads 12's published tables and then checks
+    # every value it is about to draw against that same upstream file. If the
+    # published tables have fallen behind the factory the figure raises instead
+    # of drawing stale numbers next to a current H8c.
+    _h8a = _sq4_read(f"04_h8a_decomposition_by_tercile_{_SQ4_YEAR}.csv",
+                     "SQ4 P4 (H8a coverage adjustment)")
+    _h8a_rg = _sq4_read(f"04_h8a_rate_gaps_post_hoc_{_SQ4_YEAR}.csv",
+                        "SQ4 P4 (H8a coverage adjustment)")
+    _h8a_src = os.path.join(_PROC_DIR, "dyn_decomposition_tercile_national.csv")
+    _H8A_BASE_YEAR = _SQ4_YEAR - 1          # the panel's y0; the rates' denominator
+    if _h8a is None or _h8a_rg is None or _h8a.empty:
+        print("  Skipped sq4_h8a_adjustment_by_income_tercile: no H8a rows.")
+    elif not os.path.exists(_h8a_src):
+        print(f"  Skipped sq4_h8a_adjustment_by_income_tercile: missing "
+              f"{os.path.basename(_h8a_src)} — the upstream factory artefact "
+              f"H8a is rendered from, needed to verify the tables are current.")
+    else:
+        _h8a_fac = pd.read_csv(_h8a_src)
+
+        # x axis = the income gradient, so 'ALL' and 'unknown' are not points on
+        # it and are excluded — the same rule the H8c figure applies.
+        _H8A_TERC = ("low", "medium", "high")
+        # (column, display sign, two-line bar label, bar colour, label size).
+        # The sign is the DISPLAY orientation described in the header note; the
+        # values themselves are the published ones. The cushion is the finding
+        # and carries the saturated hue and the larger label.
+        _H8A_MARGINS = (
+            ("ext_rate", -1.0, "Coverage lost\nfrom fewer policies",
+             "#b08974", 11.5),
+            ("cushion_rate", +1.0,
+             "Coverage cushion from\nhigher coverage per policy",
+             "#1b7f79", 13.0),
+        )
+
+        _h8a_g = _h8a[(_h8a["row_kind"].astype(str) == "group_decomposition")
+                      & (_h8a["group"].astype(str).isin(_H8A_TERC))]
+        if len(_h8a_g) != len(_H8A_TERC):
+            raise RuntimeError(
+                f"04_h8a_decomposition_by_tercile_{_SQ4_YEAR}.csv holds "
+                f"{len(_h8a_g)} of the three income-tercile rows this figure "
+                f"draws. A partial grid would show absence as a value.")
+
+        def _h8a_row(terc: str):
+            hit = _h8a_g[_h8a_g["group"].astype(str) == terc]
+            if len(hit) != 1:
+                raise RuntimeError(
+                    f"{len(hit)} rows for group={terc!r}; exactly one is needed "
+                    f"per bar pair.")
+            return hit.iloc[0]
+
+        # STALENESS GUARD + THE NET IDENTITY, both before anything is drawn.
+        # Every published number this figure touches is checked against the
+        # factory file 12_SQ4_equity rendered it from; then the net marker is
+        # checked to equal the sum of the two bars it will sit between.
+        _h8a_net = {}
+        for _t8 in _H8A_TERC:
+            _fac_hit = _h8a_fac[
+                (_h8a_fac["row_kind"].astype(str) == "group_decomposition")
+                & (_h8a_fac["group"].astype(str) == _t8)]
+            if len(_fac_hit) != 1:
+                raise RuntimeError(
+                    f"{os.path.basename(_h8a_src)} holds {len(_fac_hit)} rows "
+                    f"for group={_t8!r}; the published H8a table cannot be "
+                    f"checked against its own upstream source.")
+            for _c8 in ("ext_rate", "cushion_rate", "total_coverage_change",
+                        "baseline_coverage"):
+                _assert_drawn(
+                    "sq4_h8a_adjustment_by_income_tercile",
+                    f"{_c8} ({_t8}) is current against "
+                    f"{os.path.basename(_h8a_src)}",
+                    float(_h8a_row(_t8)[_c8]),
+                    float(_fac_hit[_c8].iloc[0]), tol=1e-12)
+            _r8 = _h8a_row(_t8)
+            # The net as PUBLISHED: total_coverage_change is a coverage DECLINE,
+            # so the change on this figure's axis is its negative.
+            _net8 = -float(_r8["total_coverage_change"]) / float(
+                _r8["baseline_coverage"])
+            _assert_drawn(
+                "sq4_h8a_adjustment_by_income_tercile",
+                f"net marker ({_t8}) equals the two bars it sits between",
+                (-float(_r8["ext_rate"])) + float(_r8["cushion_rate"]),
+                _net8, tol=1e-12)
+            _h8a_net[_t8] = _net8 * 100.0
+
+        # The post-hoc low-minus-high CUSHION gap, selected by the statistic
+        # string the factory wrote rather than by row position. Only this gap
+        # reaches the image; the loss gap is read, verified and logged.
+        def _h8a_gap(stat: str):
+            hit = _h8a_rg[_h8a_rg["statistic"].astype(str) == stat]
+            if len(hit) != 1:
+                raise RuntimeError(
+                    f"04_h8a_rate_gaps_post_hoc_{_SQ4_YEAR}.csv gives "
+                    f"{len(hit)} rows for statistic={stat!r}; exactly one is "
+                    f"needed.")
+            fac = _h8a_fac[_h8a_fac["statistic"].astype(str) == stat]
+            if len(fac) != 1:
+                raise RuntimeError(
+                    f"{os.path.basename(_h8a_src)} gives {len(fac)} rows for "
+                    f"statistic={stat!r}; the gap cannot be verified against "
+                    f"its upstream source.")
+            for _f8 in ("point", "ci_lo", "ci_hi"):
+                _assert_drawn(
+                    "sq4_h8a_adjustment_by_income_tercile",
+                    f"{stat} {_f8} is current against "
+                    f"{os.path.basename(_h8a_src)}",
+                    float(hit[_f8].iloc[0]), float(fac[_f8].iloc[0]), tol=1e-12)
+            return hit.iloc[0]
+
+        _g8_cus = _h8a_gap("cushion_rate(low) - cushion_rate(high)")
+        _g8_ext = _h8a_gap("ext_rate(low) - ext_rate(high)")
+
+        # ---- draw -----------------------------------------------------------
+        # Slightly narrower bars and a wider intra-group gap than H8c's, so the
+        # net marker has clear air between the two bars it summarises. Everything
+        # else — canvas, type sizes, zero rule, tick styling — is H8c's.
+        _f_h8a, _ax_h8a = plt.subplots(figsize=(11.0, 5.6))
+        _xs_8a = np.arange(len(_H8A_TERC), dtype=float)
+        _w_8a, _gap8 = 0.30, 0.22
+        _all_8a = []
+        for _k8, (_col8, _sgn8, _lbl8, _c8, _ls8) in enumerate(_H8A_MARGINS):
+            _off8 = (_k8 - 0.5) * 2.0 * _gap8
+            for _i8, _t8 in enumerate(_H8A_TERC):
+                _v8 = _sgn8 * float(_h8a_row(_t8)[_col8]) * 100.0
+                _all_8a.append(_v8)
+                _ax_h8a.bar(_xs_8a[_i8] + _off8, _v8, width=_w_8a, color=_c8,
+                            edgecolor="white", linewidth=1.6, zorder=3)
+                # TWO decimals: the smallest bar is 0.04% and one decimal would
+                # render a real value as "+0.0%". Signed, because the axis is now
+                # signed and the sign is the point of the redraw.
+                _ax_h8a.annotate(
+                    _sq4p_minus(f"{_v8:+.2f}%"), (_xs_8a[_i8] + _off8, _v8),
+                    textcoords="offset points",
+                    xytext=(0, 9 if _v8 >= 0 else -20), ha="center",
+                    fontsize=_ls8, fontweight="bold", color=_c8, zorder=5)
+
+        # THE NET MARKER, in the gap between each tercile's two bars: what the
+        # cushion leaves once the loss is taken off. Asserted above to equal the
+        # sum of the two bars.
+        # DOTS, AND ONE KEY — NO THREE VALUES. Printing each net put a wide text
+        # block in the gap between groups and it ran straight into the next
+        # tercile's bar label. The dots are read against the zero rule, which is
+        # the only thing this marker has to say on a slide: still below it
+        # everywhere. The numbers are in the canonical table and in the console
+        # line below.
+        _NET8 = "#2f3640"
+        for _i8, _t8 in enumerate(_H8A_TERC):
+            _n8 = _h8a_net[_t8]
+            _all_8a.append(_n8)
+            _ax_h8a.plot([_xs_8a[_i8]], [_n8], marker="o", ms=9.0, color=_NET8,
+                         markeredgecolor="white", markeredgewidth=1.4, zorder=6)
+        _ax_h8a.annotate(
+            "Net change", (_xs_8a[0], _h8a_net[_H8A_TERC[0]]),
+            textcoords="offset points", xytext=(14, 0), ha="left", va="center",
+            fontsize=10.5, color=_NET8, zorder=6)
+
+        # DIRECT LABELS IN PLAIN WORDS, NOT A LEGEND. Each is anchored on ITS OWN
+        # bar — the cushion above the Low one, because that is the bar the title
+        # is about, and the loss below the High one, where the remaining width
+        # fits it. Anchoring on the series' own bar rather than on the axis
+        # extreme is what keeps the loss label clear of the tercile tick labels:
+        # hung off the deepest bar it landed among them.
+        _hi8, _lo8 = max(_all_8a), min(_all_8a)
+        for _k8, _i8 in ((1, 0), (0, len(_H8A_TERC) - 1)):
+            _col8, _sgn8, _lbl8, _c8, _ls8 = _H8A_MARGINS[_k8]
+            _off8 = (_k8 - 0.5) * 2.0 * _gap8
+            _anch8 = _sgn8 * float(_h8a_row(_H8A_TERC[_i8])[_col8]) * 100.0
+            _ax_h8a.annotate(
+                _lbl8, (_xs_8a[_i8] + _off8, _anch8),
+                textcoords="offset points",
+                xytext=(0, 32 if _sgn8 > 0 else -36),
+                ha="center", va="bottom" if _sgn8 > 0 else "top",
+                fontsize=12.0, fontweight="bold", color=_c8,
+                linespacing=1.45, zorder=5)
+
+        _ax_h8a.axhline(0.0, color=_SQ4P_ZERO, lw=1.8, zorder=4)
+        _sp8 = _hi8 - _lo8
+        _ax_h8a.set_ylim(_lo8 - 0.26 * _sp8, _hi8 + 0.44 * _sp8)
+        _ax_h8a.yaxis.set_major_locator(mticker.MultipleLocator(0.5))
+        _ax_h8a.set_xticks(_xs_8a)
+        _ax_h8a.set_xticklabels([_t.capitalize() for _t in _H8A_TERC],
+                                fontsize=13.0, color=_SQ4P_INK)
+        for _tk8, _t8 in zip(_ax_h8a.get_xticklabels(), _H8A_TERC):
+            _tk8.set_color(TERCILE_COLORS[_t8])
+            _tk8.set_fontweight("bold")
+        # The tercile names belong under the bars, not under the lowest label.
+        _ax_h8a.tick_params(axis="x", pad=10)
+        _ax_h8a.set_ylabel(f"Change as % of {_H8A_BASE_YEAR} baseline coverage",
+                           fontsize=11.0, color=_SQ4P_MUTED)
+        _ax_h8a.yaxis.set_major_formatter(mticker.FuncFormatter(
+            lambda v, _: "0%" if abs(v) < 1e-9 else _sq4p_minus(f"{v:+.1f}%")))
+        _ax_h8a.tick_params(axis="y", labelsize=10.0, colors=_SQ4P_MUTED)
+        _ax_h8a.tick_params(axis="x", length=0)
+        _ax_h8a.grid(axis="y", color=_SQ4P_GRID, lw=0.6, zorder=0)
+        _ax_h8a.spines[["top", "right", "left"]].set_visible(False)
+        _ax_h8a.spines["bottom"].set_visible(False)
+        _ax_h8a.set_xlim(-0.72, len(_H8A_TERC) - 0.28)
+
+        _f_h8a.suptitle(
+            "Lower-income tracts show the largest coverage cushion, but not "
+            "enough to offset policy loss",
+            fontsize=STYLE_TITLE, fontweight="bold", y=1.035)
+        _f_h8a.text(
+            0.5, 0.975,
+            f"Coverage adjustment by income tercile, {_H8A_BASE_YEAR}–"
+            f"{_SQ4_YEAR} · descriptive / exploratory",
+            ha="center", va="top", fontsize=10.5, color="#4a545d")
+        # The one inferential line, kept to a single line and set in the cushion's
+        # own colour so its referent is unambiguous without a box around it.
+        _f_h8a.text(
+            0.5, 0.925,
+            _sq4p_minus(
+                f"Low - high cushion gap: "
+                f"{float(_g8_cus['point']) * 100:+.2f} pp "
+                f"[95% CI {float(_g8_cus['ci_lo']) * 100:+.2f}, "
+                f"{float(_g8_cus['ci_hi']) * 100:+.2f}]"),
+            ha="center", va="top", fontsize=10.0, color=_H8A_MARGINS[1][3])
+        _f_h8a.text(
+            0.5, -0.075,
+            f"Post-hoc descriptive companion: both components are normalised by "
+            f"each tercile's {_H8A_BASE_YEAR} baseline coverage.\n"
+            f"The preregistered share decomposition was unstable.",
+            ha="center", va="top", fontsize=9.0, color=_SQ4P_MUTED,
+            linespacing=1.55)
+
+        _p_h8a = fig_path("sq4_h8a_adjustment_by_income_tercile.png")
+        _f_h8a.savefig(_p_h8a, dpi=150, bbox_inches="tight")
+        plt.close(_f_h8a)
+        print(f"Saved: {_p_h8a}")
+        for _t8 in _H8A_TERC:
+            _r8 = _h8a_row(_t8)
+            print(f"  {_t8:<7} loss={-float(_r8['ext_rate']) * 100:+.2f}%  "
+                  f"cushion={float(_r8['cushion_rate']) * 100:+.2f}%  "
+                  f"net={_h8a_net[_t8]:+.2f}%  "
+                  f"tracts={int(_r8['n_tracts']):,}")
+        print(f"  DRAWN callout - cushion gap (low-high) = "
+              f"{float(_g8_cus['point']) * 100:+.4f} pp "
+              f"[{float(_g8_cus['ci_lo']) * 100:+.4f}, "
+              f"{float(_g8_cus['ci_hi']) * 100:+.4f}]")
+        print(f"  not drawn (log only) - loss gap (low-high) = "
+              f"{float(_g8_ext['point']) * 100:+.4f} pp "
+              f"[{float(_g8_ext['ci_lo']) * 100:+.4f}, "
+              f"{float(_g8_ext['ci_hi']) * 100:+.4f}]")
+        print(f"  net marker = -(total_coverage_change / baseline_coverage), "
+              f"asserted equal to the sum of the two bars")
+        print(f"  staleness guard: all drawn values verified against "
+              f"{os.path.basename(_h8a_src)}")
+
+    # %%
+    # =============================================================
+    # FIGURE: SQ4 — H8c coverage erosion by flood zone and income tercile
+    # =============================================================
+    # Where policies were lost between the two analysis years, split two ways at
+    # once: by whether the cell sits inside the Special Flood Hazard Area, and by
+    # the tract's national income tercile. CER > 0 is erosion (policies in force
+    # fell), CER < 0 is growth.
+    #
+    # ONE SLICE OF E1, CHOSEN BEFORE ANYTHING WAS READ, AND NOT MIXED. The
+    # artefact carries two tercile-cut bases and two cell floors — four versions of
+    # every number. This figure draws the CANONICAL national income cuts (the
+    # project-wide cut, so "low income" means the same dollars here as in SQ2 and
+    # SQ3) at the PIPELINE floor (the floor at which the cells sum to the reported
+    # H8c row). The floor-1 sensitivity is a different sample and is deliberately
+    # absent: two floors on one axis would be two populations wearing one label.
+    # The 'unknown' tercile is dropped because the figure's x axis is the income
+    # gradient and 'unknown' is not a point on it.
+    #
+    # EXPLORATORY, AND SAYS SO. The zone dimension is a W5 exploratory extension
+    # (docs/decisions_sq4.md), motivated by an observed contrast and carrying no
+    # confirmatory weight. The subtitle says exploratory, no p-value is drawn, and
+    # the E2 note below is labelled as the within-tract companion rather than as a
+    # test of the bars above it.
+    #
+    # WHY THE E2 NOTE EARNS ITS SPACE. The bars are a BETWEEN-cell comparison:
+    # SFHA and non-SFHA cells sit in different places, so the contrast could be
+    # geography rather than zone. E2 holds the TRACT constant and asks the same
+    # question inside it. It is the first thing a careful reader asks, so it is on
+    # the slide — at the same pipeline floor, in its policy-weighted form.
+    _e1p = _sq4_read(f"04_h8c_e1_zone_x_tercile_{_SQ4_YEAR}.csv",
+                     "SQ4 P3 (H8c zone x income)")
+    _e2p = _sq4_read(f"04_h8c_e2_within_tract_{_SQ4_YEAR}.csv",
+                     "SQ4 P3 (H8c zone x income)")
+    if _e1p is None or _e1p.empty:
+        print("  Skipped sq4_h8c_sfha_income_cer: no E1 rows.")
+    else:
+        _E1P_TERC = ("low", "medium", "high")
+        _E1P_ZONES = (("SFHA", "In the SFHA", "#1d4e89"),
+                      ("non_SFHA", "Outside the SFHA", "#c1440e"))
+        _e1p_sel = _e1p[(_e1p["tercile_basis"].astype(str) == "canonical")
+                        & (_e1p["floor"].astype(str) == "pipeline")
+                        & (_e1p["tercile"].astype(str).isin(_E1P_TERC))]
+        if len(_e1p_sel) != len(_E1P_TERC) * len(_E1P_ZONES):
+            raise RuntimeError(
+                f"the canonical-cuts / pipeline-floor slice of "
+                f"04_h8c_e1_zone_x_tercile_{_SQ4_YEAR}.csv has {len(_e1p_sel)} rows; "
+                f"this figure draws a {len(_E1P_ZONES)} x {len(_E1P_TERC)} grid and "
+                f"needs exactly {len(_E1P_ZONES) * len(_E1P_TERC)}. Drawing a "
+                f"partial grid would show absence as a value.")
+
+        def _e1p_cell(zone: str, terc: str):
+            hit = _e1p_sel[(_e1p_sel["zone"].astype(str) == zone)
+                           & (_e1p_sel["tercile"].astype(str) == terc)]
+            if len(hit) != 1:
+                raise RuntimeError(
+                    f"{len(hit)} rows for zone={zone!r}, tercile={terc!r} in the "
+                    f"canonical/pipeline slice; exactly one is needed per bar.")
+            return hit.iloc[0]
+
+        _f_e1p, _ax_e1p = plt.subplots(figsize=(11.0, 5.6))
+        _xs_e1 = np.arange(len(_E1P_TERC), dtype=float)
+        _w_e1 = 0.33
+        _all_e1 = []
+        for _k1, (_z1, _zl1, _zc1) in enumerate(_E1P_ZONES):
+            _off1 = (_k1 - 0.5) * (_w_e1 + 0.035)
+            for _i1, _t1 in enumerate(_E1P_TERC):
+                _row1 = _e1p_cell(_z1, _t1)
+                _v1 = float(_row1["CER"]) * 100.0
+                _all_e1.append(_v1)
+                _ax_e1p.bar(_xs_e1[_i1] + _off1, _v1, width=_w_e1, color=_zc1,
+                            edgecolor="white", linewidth=1.6, zorder=3)
+                # Value outside the bar end, on the side the bar points.
+                _ax_e1p.annotate(
+                    _sq4p_minus(f"{_v1:+.1f}%"),
+                    (_xs_e1[_i1] + _off1, _v1), textcoords="offset points",
+                    xytext=(0, 9 if _v1 >= 0 else -19), ha="center",
+                    fontsize=12.0, fontweight="bold", color=_zc1, zorder=5)
+            # DIRECT LABEL instead of a legend box: the zone name sits on its own
+            # first bar, so identity never depends on matching a swatch.
+            _first1 = float(_e1p_cell(_z1, _E1P_TERC[0])["CER"]) * 100.0
+            _ax_e1p.annotate(
+                _zl1, (_xs_e1[0] + _off1, _first1), textcoords="offset points",
+                xytext=(0, 30 if _first1 >= 0 else -38), ha="center",
+                fontsize=11.5, fontweight="bold", color=_zc1, zorder=5)
+
+        _ax_e1p.axhline(0.0, color=_SQ4P_ZERO, lw=1.6, zorder=4)
+        _sp_e1 = max(_all_e1) - min(_all_e1)
+        _ax_e1p.set_ylim(min(_all_e1) - 0.22 * _sp_e1, max(_all_e1) + 0.34 * _sp_e1)
+        # Even steps. An axis whose gridlines are 2 pp apart in one place and 3 pp
+        # apart in the next is an axis a reader has to decode before they can
+        # compare two bars against it.
+        _ax_e1p.yaxis.set_major_locator(mticker.MultipleLocator(2.0))
+        _ax_e1p.set_xticks(_xs_e1)
+        _ax_e1p.set_xticklabels([_t.capitalize() for _t in _E1P_TERC],
+                                fontsize=13.0, color=_SQ4P_INK)
+        for _tk1, _t1 in zip(_ax_e1p.get_xticklabels(), _E1P_TERC):
+            _tk1.set_color(TERCILE_COLORS[_t1])
+            _tk1.set_fontweight("bold")
+        _ax_e1p.set_xlabel("Tract income tercile (canonical national cuts)",
+                           fontsize=11.0, color=_SQ4P_MUTED, labelpad=10)
+        _ax_e1p.set_ylabel("Coverage-erosion rate (CER)", fontsize=11.0,
+                           color=_SQ4P_MUTED)
+        _ax_e1p.yaxis.set_major_formatter(
+            mticker.FuncFormatter(lambda v, _: _sq4p_minus(f"{v:+.0f}%")))
+        _ax_e1p.tick_params(axis="y", labelsize=10.0, colors=_SQ4P_MUTED)
+        _ax_e1p.tick_params(axis="x", length=0)
+        _ax_e1p.grid(axis="y", color=_SQ4P_GRID, lw=0.6, zorder=0)
+        _ax_e1p.spines[["top", "right", "left"]].set_visible(False)
+        _ax_e1p.spines["bottom"].set_visible(False)
+
+        # The sign convention, stated on the axis where the sign is read, not
+        # left to a caption.
+        _ax_e1p.text(-0.74, max(_all_e1) * 0.62, "policies lost\n(erosion)",
+                     fontsize=9.5, color=_SQ4P_MUTED, ha="center", va="center")
+        _ax_e1p.text(-0.74, min(_all_e1) * 1.05, "policies gained\n(growth)",
+                     fontsize=9.5, color=_SQ4P_MUTED, ha="center", va="center")
+        _ax_e1p.set_xlim(-1.05, len(_E1P_TERC) - 0.40)
+
+        # --- the within-tract companion, at the SAME floor -------------------
+        _e2_txt = ""
+        if _e2p is not None and not _e2p.empty:
+            _e2_hit = _e2p[(_e2p["floor"].astype(str) == "pipeline")
+                           & (_e2p["row"].astype(str) == "policy-weighted mean")]
+            if len(_e2_hit) != 1:
+                raise RuntimeError(
+                    f"04_h8c_e2_within_tract_{_SQ4_YEAR}.csv gives {len(_e2_hit)} "
+                    f"rows for floor='pipeline', row='policy-weighted mean'. The "
+                    f"note names one number and needs exactly one row for it; the "
+                    f"floor1 rows are a different sample and must not substitute.")
+            _r2 = _e2_hit.iloc[0]
+            _e2_txt = _sq4p_minus(
+                f"Within-tract companion (same pipeline floor, policy-weighted): "
+                f"in the {int(_r2['n_tracts']):,} tracts that contain BOTH zones, "
+                f"CER outside the SFHA\nexceeds CER inside it by "
+                f"{float(_r2['mean_gap']) * 100:+.1f} pp "
+                f"[95% CI {float(_r2['ci_lo']) * 100:+.1f}, "
+                f"{float(_r2['ci_hi']) * 100:+.1f}].")
+
+        _f_e1p.suptitle(
+            "Policies eroded outside the flood zone and grew inside it, "
+            "in every income tercile",
+            fontsize=STYLE_TITLE, fontweight="bold", y=1.035)
+        _f_e1p.text(
+            0.5, 0.975,
+            f"Coverage-erosion rate by SFHA status and income tercile, "
+            f"{_SQ4_YEAR} · exploratory / descriptive, not causal",
+            ha="center", va="top", fontsize=10.5, color="#4a545d")
+        _f_e1p.text(
+            0.5, -0.10,
+            (_e2_txt + "\n" if _e2_txt else "")
+            + "Canonical national income cuts and the pipeline cell floor; the "
+              "floor-1 sensitivity is a different sample and is not shown." + "\n"
+            + "Tracts of unknown income tercile are excluded.",
+            ha="center", va="top", fontsize=9.0, color=_SQ4P_MUTED,
+            linespacing=1.55)
+
+        _p_e1p = fig_path("sq4_h8c_sfha_income_cer.png")
+        _f_e1p.savefig(_p_e1p, dpi=150, bbox_inches="tight")
+        plt.close(_f_e1p)
+        print(f"Saved: {_p_e1p}")
+        for _z1, _zl1, _ in _E1P_ZONES:
+            for _t1 in _E1P_TERC:
+                _row1 = _e1p_cell(_z1, _t1)
+                print(f"  {_z1:<9} {_t1:<7} CER={float(_row1['CER']):+.6f}  "
+                      f"({float(_row1['CER']) * 100:+.2f}%)  "
+                      f"cells={int(_row1['n_cells_cer']):,}")
+        if _e2_txt:
+            print(f"  E2 (pipeline, policy-weighted): "
+                  f"mean_gap={float(_r2['mean_gap']):+.6f} "
+                  f"[{float(_r2['ci_lo']):+.6f}, {float(_r2['ci_hi']):+.6f}], "
+                  f"n_tracts={int(_r2['n_tracts']):,}, "
+                  f"n_counties={int(_r2['n_counties']):,}")
+
+
+    # %%
+    # =============================================================
+    # FIGURE: SQ4 — H9 CRS participation and discount depth by income
+    # =============================================================
+    # Two questions about the Community Rating System, side by side: how many
+    # policies sit in a community that participates at all (panel A), and among
+    # those that do, how deep the community's rating goes (panel B).
+    #
+    # TWO PANELS BECAUSE THEY ARE TWO SCALES AND TWO UNIVERSES. Participation is a
+    # share of all policies; depth is a mean CRS class among PARTICIPANTS only.
+    # They are not two series of one measure and never share an axis.
+    #
+    # PANEL B IS A DOT PLOT, ON PURPOSE. The three class means differ by about a
+    # quarter of a class on a 1-10 scale. Bars would have to start at zero and
+    # render the differences invisible, or start elsewhere and lie about their own
+    # baseline. Dots carry no baseline claim, so the axis can be zoomed — and the
+    # panel says it is zoomed.
+    #
+    # NO DISCOUNT PERCENTAGES. crsClassCode maps to a premium discount, and that
+    # mapping is not in this project's data. The panel shows classes and labels
+    # the direction (lower = deeper); translating to "x% off" would be a number
+    # from outside the analysis.
+    #
+    # DESCRIPTIVE. These are three group means, not a model: 05_h9_crs_gradient
+    # holds the fitted poverty gradient and this figure deliberately does not
+    # draw it, because a slide with a coefficient on it is read as a test.
+    _h9p = _sq4_read(f"05_h9_crs_terciles_{_SQ4_YEAR}.csv",
+                     "SQ4 P4 (H9 CRS participation and depth)")
+    if _h9p is None or _h9p.empty:
+        print("  Skipped sq4_h9_crs_participation_depth: no H9 tercile rows.")
+    else:
+        _H9P_ORDER = ("low", "medium", "high")
+        _h9p_idx = {str(r["income_group"]): r for _, r in _h9p.iterrows()}
+        _missing9 = [g for g in _H9P_ORDER if g not in _h9p_idx]
+        if _missing9:
+            raise RuntimeError(
+                f"05_h9_crs_terciles_{_SQ4_YEAR}.csv is missing income "
+                f"group(s) {_missing9}; this figure compares all three and must "
+                f"not draw a gap as if it were a group.")
+
+        _part9 = [float(_h9p_idx[g]["participation_share_policy_weighted"]) * 100.0
+                  for g in _H9P_ORDER]
+        _dep9 = [float(_h9p_idx[g]["depth_mean_class_policy_weighted"])
+                 for g in _H9P_ORDER]
+        _col9 = [TERCILE_COLORS[g] for g in _H9P_ORDER]
+        _x9 = np.arange(len(_H9P_ORDER), dtype=float)
+
+        _f_h9p, _ax9 = plt.subplots(1, 2, figsize=(13.0, 5.3))
+
+        # --- Panel A: participation, a share, so bars from zero --------------
+        _a9 = _ax9[0]
+        _a9.bar(_x9, _part9, width=0.56, color=_col9, edgecolor="white",
+                linewidth=1.6, zorder=3)
+        for _xx9, _vv9, _cc9 in zip(_x9, _part9, _col9):
+            _a9.annotate(f"{_vv9:.1f}%", (_xx9, _vv9), textcoords="offset points",
+                         xytext=(0, 9), ha="center", fontsize=13.5,
+                         fontweight="bold", color=_cc9)
+        _a9.set_ylim(0.0, max(_part9) * 1.28)
+        _a9.set_title("A  Policies in a CRS community", fontsize=12.5,
+                      fontweight="bold", color=_SQ4P_INK, pad=14, loc="left")
+        _a9.set_ylabel("Share of policies", fontsize=10.5, color=_SQ4P_MUTED)
+        _a9.yaxis.set_major_formatter(
+            mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
+        _a9.grid(axis="y", color=_SQ4P_GRID, lw=0.6, zorder=0)
+
+        # --- Panel B: depth, a class on a 1-10 scale, so dots on a zoom ------
+        _b9 = _ax9[1]
+        _b9.plot(_x9, _dep9, color="#c9ced4", lw=1.4, zorder=2)
+        for _xx9, _vv9, _cc9 in zip(_x9, _dep9, _col9):
+            _b9.plot([_xx9], [_vv9], marker="o", ms=17.0, color=_cc9,
+                     markeredgecolor="white", markeredgewidth=1.6, zorder=4)
+            _b9.annotate(f"{_vv9:.2f}", (_xx9, _vv9), textcoords="offset points",
+                         xytext=(0, 21), ha="center", fontsize=13.5,
+                         fontweight="bold", color=_cc9)
+        _sp9 = max(_dep9) - min(_dep9)
+        _b9.set_ylim(min(_dep9) - 1.75 * _sp9, max(_dep9) + 1.35 * _sp9)
+        _b9.set_title("B  Mean CRS class among participants", fontsize=12.5,
+                      fontweight="bold", color=_SQ4P_INK, pad=14, loc="left")
+        _b9.set_ylabel("CRS class (axis does not start at zero)", fontsize=10.5,
+                       color=_SQ4P_MUTED)
+        _b9.yaxis.set_major_formatter(
+            mticker.FuncFormatter(lambda v, _: f"{v:.1f}"))
+        _b9.grid(axis="y", color=_SQ4P_GRID, lw=0.6, zorder=0)
+        # The direction of the scale, on the panel where it is read. Class 1 is
+        # the deepest discount and class 10 none, so DOWN is better and no reader
+        # should have to remember that from a caption.
+        _b9.annotate("", xy=(-0.70, min(_dep9) - 1.02 * _sp9),
+                     xytext=(-0.70, max(_dep9) + 1.02 * _sp9),
+                     arrowprops=dict(arrowstyle="->", color="#9aa1a9", lw=1.4))
+        _b9.text(-0.70, min(_dep9) - 1.42 * _sp9, "deeper\ndiscount",
+                 ha="center", va="center", fontsize=9.0, color=_SQ4P_MUTED)
+
+        for _a in (_a9, _b9):
+            _a.set_xticks(_x9)
+            _a.set_xticklabels([g.capitalize() for g in _H9P_ORDER], fontsize=12.5)
+            for _tk9, _g9 in zip(_a.get_xticklabels(), _H9P_ORDER):
+                _tk9.set_color(TERCILE_COLORS[_g9])
+                _tk9.set_fontweight("bold")
+            _a.set_xlim(-1.10, len(_H9P_ORDER) - 0.35)
+            _a.set_xlabel("Tract income tercile", fontsize=10.5,
+                          color=_SQ4P_MUTED, labelpad=10)
+            _a.tick_params(axis="x", length=0)
+            _a.tick_params(axis="y", labelsize=10.0, colors=_SQ4P_MUTED)
+            _a.spines[["top", "right", "left"]].set_visible(False)
+            _a.spines["bottom"].set_color("#d5d9de")
+
+        _f_h9p.suptitle(
+            "CRS coverage and depth vary little across the income distribution",
+            fontsize=STYLE_TITLE, fontweight="bold", y=1.045)
+        _f_h9p.text(
+            0.5, 0.975,
+            f"Policy-weighted tract means by national income tercile, "
+            f"{_SQ4_YEAR} · descriptive",
+            ha="center", va="top", fontsize=10.5, color="#4a545d")
+        _f_h9p.text(
+            0.5, -0.105,
+            "CRS class runs 1 (deepest community discount) to 10 (none); panel B "
+            "averages classes among participating communities only, so the "
+            "two panels have\n"
+            "different denominators. Classes are not translated into premium "
+            "discounts — that mapping is outside this project's data.",
+            ha="center", va="top", fontsize=9.0, color=_SQ4P_MUTED,
+            linespacing=1.55)
+
+        _p_h9p = fig_path("sq4_h9_crs_participation_depth.png")
+        _f_h9p.savefig(_p_h9p, dpi=150, bbox_inches="tight")
+        plt.close(_f_h9p)
+        print(f"Saved: {_p_h9p}")
+        for _g9 in _H9P_ORDER:
+            _r9 = _h9p_idx[_g9]
+            print(f"  {_g9:<7} participation="
+                  f"{float(_r9['participation_share_policy_weighted']):.6f}  "
+                  f"({float(_r9['participation_share_policy_weighted']) * 100:.2f}%)  "
+                  f"mean_class={float(_r9['depth_mean_class_policy_weighted']):.6f}  "
+                  f"tracts={int(_r9['n_tracts']):,}  "
+                  f"policies={int(_r9['policies']):,}")
 
 
     # %%

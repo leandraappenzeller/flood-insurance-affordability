@@ -1,8 +1,8 @@
 {
   "analysis": "SQ4 equity \u2014 income and poverty gradients in flood-insurance uptake and burden",
   "script": "12_SQ4_equity.py",
-  "executed_utc": "2026-08-07T07:40:35+00:00",
-  "runtime_seconds": 42.01,
+  "executed_utc": "2026-08-09T16:24:15+00:00",
+  "runtime_seconds": 84.1,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -16,7 +16,7 @@
     }
   },
   "git": {
-    "commit": "91c691021f04c87ed22117a2f5d8d108b10ab239",
+    "commit": "a0b5c828e149cdebfb4cb1539a5dfdab0cc2eedb",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -31,11 +31,11 @@
     },
     {
       "path": "data/processed/dyn_panel_tract.parquet",
-      "sha256": "0d80896d796a3abbad11fdcc1218da70506fd9b02f2bbd3cab26698187eea30f"
+      "sha256": "7256f2e5df0eba4f86ea2d34120f14e1476b4a924faac4810feda611a8d4e7a6"
     },
     {
       "path": "data/processed/dyn_income_group_national.csv",
-      "sha256": "c485ba244bdfa2c0c22e746eab1a4a10867c9cba248aaac8efdebf4585d5b4dd"
+      "sha256": "70a05846509a1e5642fe21781f09a508a0360f5ed952541b4745d501ed7a6951"
     },
     {
       "path": "data/raw/NRI_Table_CensusTracts.csv",
@@ -47,7 +47,11 @@
     },
     {
       "path": "data/processed/fiar_tract_B19013_2024.parquet",
-      "sha256": "e97b01e27e9f2c2e0f91d514745ae01bc66f00d7ffc03f37162afcd70b28a41c"
+      "sha256": "5c0b63d09b4c60988ae680f941b04b5ffcd6db572232e3241edde27989959e8e"
+    },
+    {
+      "path": "output/tables/sq1/primary/02_fiar_distribution_2024.csv",
+      "sha256": "7fdc622b9d1b87a7b10a3369686ca869e6fe9d3ef545d278339eaee0e65bbe45"
     }
   ],
   "provenance": {
@@ -61,16 +65,16 @@
       },
       {
         "path": "data/processed/dyn_panel_tract.parquet",
-        "sha256": "0d80896d796a3abbad11fdcc1218da70506fd9b02f2bbd3cab26698187eea30f",
-        "size_bytes": 4622329,
-        "modified_utc": "2026-07-31T13:19:51+00:00",
+        "sha256": "7256f2e5df0eba4f86ea2d34120f14e1476b4a924faac4810feda611a8d4e7a6",
+        "size_bytes": 4622959,
+        "modified_utc": "2026-08-09T15:53:57+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/dyn_income_group_national.csv",
-        "sha256": "c485ba244bdfa2c0c22e746eab1a4a10867c9cba248aaac8efdebf4585d5b4dd",
-        "size_bytes": 3546,
-        "modified_utc": "2026-07-31T13:19:50+00:00",
+        "sha256": "70a05846509a1e5642fe21781f09a508a0360f5ed952541b4745d501ed7a6951",
+        "size_bytes": 3441,
+        "modified_utc": "2026-08-09T15:53:56+00:00",
         "status": "read"
       },
       {
@@ -89,9 +93,16 @@
       },
       {
         "path": "data/processed/fiar_tract_B19013_2024.parquet",
-        "sha256": "e97b01e27e9f2c2e0f91d514745ae01bc66f00d7ffc03f37162afcd70b28a41c",
-        "size_bytes": 5934381,
-        "modified_utc": "2026-07-28T13:14:01+00:00",
+        "sha256": "5c0b63d09b4c60988ae680f941b04b5ffcd6db572232e3241edde27989959e8e",
+        "size_bytes": 5781322,
+        "modified_utc": "2026-08-09T07:18:14+00:00",
+        "status": "read"
+      },
+      {
+        "path": "output/tables/sq1/primary/02_fiar_distribution_2024.csv",
+        "sha256": "7fdc622b9d1b87a7b10a3369686ca869e6fe9d3ef545d278339eaee0e65bbe45",
+        "size_bytes": 25174,
+        "modified_utc": "2026-08-09T07:18:53+00:00",
         "status": "read"
       }
     ],
@@ -190,6 +201,11 @@
     },
     {
       "path": "data/processed/fiar_tract_B19013_2024.parquet",
+      "produced_by": "09_SQ1_national.py",
+      "status": "present"
+    },
+    {
+      "path": "output/tables/sq1/primary/02_fiar_distribution_2024.csv",
       "produced_by": "09_SQ1_national.py",
       "status": "present"
     }

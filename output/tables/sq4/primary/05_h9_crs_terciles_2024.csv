@@ -1,4 +1,4 @@
 income_group,n_tracts,policies,participation_share_policy_weighted,depth_mean_class_policy_weighted,n_tracts_without_participants,sign_note
-low,28142,814799.0,0.7176984753294985,6.9216896177703795,16618,"LOWER CLASS = DEEPER DISCOUNT. crsClassCode runs 1 (deepest) to 10 (none), so a NEGATIVE gradient on depth means better-off tracts hold policies in BETTER-rated communities."
-medium,18234,799386.0,0.7916113116817157,6.6886062693923405,10229,"LOWER CLASS = DEEPER DISCOUNT. crsClassCode runs 1 (deepest) to 10 (none), so a NEGATIVE gradient on depth means better-off tracts hold policies in BETTER-rated communities."
-high,16351,799022.0,0.7446253044346713,6.764979618755363,8460,"LOWER CLASS = DEEPER DISCOUNT. crsClassCode runs 1 (deepest) to 10 (none), so a NEGATIVE gradient on depth means better-off tracts hold policies in BETTER-rated communities."
+low,28135,813433.0,0.718703322830522,6.9227727793590565,16615,"LOWER CLASS = DEEPER DISCOUNT. crsClassCode runs 1 (deepest) to 10 (none), so a NEGATIVE gradient on depth means better-off tracts hold policies in BETTER-rated communities."
+medium,18290,804618.0,0.7912512521469816,6.684267648408352,10254,"LOWER CLASS = DEEPER DISCOUNT. crsClassCode runs 1 (deepest) to 10 (none), so a NEGATIVE gradient on depth means better-off tracts hold policies in BETTER-rated communities."
+high,16302,795156.0,0.7436062860621061,6.769346872948685,8438,"LOWER CLASS = DEEPER DISCOUNT. crsClassCode runs 1 (deepest) to 10 (none), so a NEGATIVE gradient on depth means better-off tracts hold policies in BETTER-rated communities."
