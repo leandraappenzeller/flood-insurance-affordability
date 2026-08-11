@@ -527,6 +527,18 @@ stale docstring sentence was corrected.
 
 # Approved DIRECTIONS — specified but NOT implemented (2026-08-11)
 
+> **⚠ SUPERSEDED the same day by the Phase-2 lock below (D-E14 … D-E36).**
+> This section recorded the Phase-1 intentions: the topics the author had approved
+> in principle, with no estimand, unit or statistic fixed. The Phase-2 substantive
+> design audit then measured what the data could support, and the decisions at the
+> end of this file settle each topic as a specification. Read those, not this.
+>
+> It is kept because it is the honest record of what was decided when, and because
+> two of its intentions did **not** survive contact with the data — the
+> EAL-dominance sensitivity is empirically degenerate (D-E32) and matched-policy
+> premium analysis is impossible (D-E28). A directions list that quietly lost two
+> entries would hide exactly the kind of change this file exists to track.
+
 Approved by the author in principle and deliberately left unbuilt in Phase 1. Each
 needs its own specification before code is written. **Nothing in this section is in
 the codebase.**
@@ -593,3 +605,473 @@ not in code, comments, documentation or output names. There is currently no clai
 about it to audit and no quantity designated for comparison with it. External
 source review is required before any such comparison can be interpreted, and the
 coastal/inland grouping above must not be equated with a hazard-type contrast.
+
+---
+
+# Phase 2 substantive design — DECISIONS LOCKED (2026-08-11)
+
+These are the author's final decisions following the Phase-2 substantive design
+audit. They **supersede the "Approved DIRECTIONS" section above**, which recorded
+the same topics as intentions rather than as fixed specifications.
+
+They are locked **before** the corresponding results exist. That is the point of
+this section: every specification below fixes an estimand, a unit and a statistic
+in advance of seeing the number it produces. Where the Phase-2 diagnostic audit
+computed candidate values, those values are recorded in the audit and are **not**
+the basis of any choice here — see **D-E34**.
+
+Nothing in this section is implemented. The next task implements it.
+
+## D-E14 — PRIMARY State FIAR summary: the policy-weighted tract median (2026-08-11)
+
+**Decision.** For each State `s`, the primary FIAR summary is the **policy-weighted
+median of tract-level FIAR within that State**:
+
+```
+FIAR_pw50[s] = weightedMedian( FIAR[i,s] , nPolicies[i,s] )
+
+  i         indexes eligible census tracts within State s
+  FIAR[i,s] the tract-level headline FIAR (FIAR_median, the CBO-convention
+            median-premium / median-income ratio)
+  weights   the eligible tract-level NFIP policy count (n_policies)
+```
+
+The weighted median is computed **within the State**. The resulting dataset holds
+**one FIAR value per State**.
+
+**Inferential unit: the STATE.** Not the tract, and not the individual policy.
+After the State summaries are constructed, each coastal-exposure State contributes
+exactly one observation and each no-coastal-exposure State contributes exactly one
+observation. **Florida does not receive more inferential weight than Rhode Island**
+because it contains more policies.
+
+Policy weighting enters at one point only: constructing the within-State summary.
+It does not enter the comparison between States.
+
+**Column name.** `state_fiar_pw_median`, or an equally explicit name. **Not**
+`state_fiar` — an unqualified label invites exactly the misreadings D-E15 lists.
+
+## D-E15 — what the primary State FIAR does and does not represent (2026-08-11)
+
+**Decision.** The interpretation is fixed as follows and must be carried wherever
+the quantity is reported.
+
+`FIAR_pw50[s]` represents, approximately:
+
+> the tract-level affordability burden associated with the **typical insured-policy
+> location** within a State.
+
+It does **NOT** represent any of:
+
+* a household-level FIAR;
+* an individual-policy FIAR;
+* the true median affordability ratio of all households in the State;
+* a State aggregate premium divided by a State aggregate income.
+
+It is a **policy-weighted summary of tract-level FIAR** — an aggregate of ratios,
+not a ratio of aggregates. The distinction matters because the two are not equal
+and the second is a different quantity that the tract panel cannot produce.
+
+## D-E16 — why policy weighting is PRIMARY (2026-08-11)
+
+**Decision, and the rationale on record.**
+
+The thesis studies NFIP affordability **among the insured policy population**.
+Within a State, census tracts differ substantially in how many eligible NFIP
+policies they contain. Weighting tract FIAR by that count therefore gives greater
+representation to the affordability conditions where insured policies are actually
+located.
+
+The two weightings answer different questions:
+
+| Within-State aggregation | Question it answers |
+|---|---|
+| **Policy-weighted median** (primary) | What tract-level affordability environment characterises the **typical insured-policy location** in this State? |
+| **Equal-tract median** (robustness, D-E17) | What tract-level affordability environment characterises the **typical census tract** in this State? |
+
+The author chooses the first as primary because **the insured-policy geography is
+the substantive population of interest for an NFIP affordability analysis**.
+
+**This choice rests on the estimand, not on statistical significance.** The
+Phase-2 audit evaluated five candidate State summaries and computed a diagnostic
+p-value for each. Those values are recorded in the audit and played **no part** in
+this decision; see **D-E34**.
+
+## D-E17 — FIAR robustness: the equal-tract State median (2026-08-11)
+
+**Decision.** An approved robustness analysis, run alongside the primary:
+
+```
+FIAR_ew50[s] = median( FIAR[i,s] )      every eligible tract weighted equally
+```
+
+**Label:** *Robustness to within-State weighting* (equivalently, *equal-tract
+State-FIAR robustness*).
+
+**Purpose:** determine whether the coastal-versus-inland conclusion depends on
+weighting State FIAR toward the tracts that contain more NFIP policies.
+
+The robustness changes **only the within-State aggregation**:
+
+* primary — policy-weighted tract median within State;
+* robustness — equal-tract median within State.
+
+**The inferential unit remains the STATE in both.** This robustness must **not**
+be implemented by reverting to a tract-level Mann-Whitney test: that would change
+the unit as well as the weighting and would answer neither question.
+
+## D-E18 — PRIMARY FIAR year: 2024 (2026-08-11)
+
+**Decision.** **2024** is the primary coastal-versus-inland FIAR comparison,
+because it is the principal post-/advanced-Risk-Rating-2.0 status year used for the
+geographic status comparison. **2023** is reported as a stability and context
+comparison.
+
+2023 is **not** a second co-primary test unless separately approved. This keeps
+the confirmatory family at one FIAR test rather than creating a two-year family
+that nothing in the research question requires.
+
+## D-E19 — the pooled FIAR quantity stays, and stays SEPARATE (2026-08-11)
+
+**Decision.** The pooled policy-weighted coastal/inland FIAR summary is retained as
+a **descriptive insured-population quantity**.
+
+**But it and the State-level inference estimate different objects**, and the record
+fixes that explicitly:
+
+| | Estimand |
+|---|---|
+| **Descriptive pooled quantity** | insured-population-weighted burden of the group, every policy counting once |
+| **Inferential State quantity** | the distribution of one policy-weighted median FIAR per State, every State counting once |
+
+They must **not** occupy the same result column, and the State-level test must
+**not** be described as testing the pooled gap. Both are substantively useful; they
+are not the same estimand and can legitimately differ in magnitude.
+
+This supersedes the arrangement PART 2B currently ships, in which a policy-weighted
+pooled gap and an unweighted tract-level rank test sit in one row under one label.
+
+## D-E20 — the State-level FIAR comparison and how to describe it (2026-08-11)
+
+**Decision.** The coastal-versus-inland State comparison uses:
+
+* one State FIAR value per State (D-E14 primary, D-E17 robustness);
+* **Mann-Whitney U** for the distributional/rank comparison;
+* **rank-biserial correlation** as the effect size.
+
+The existing tract-level MWU in PART 2B is superseded at implementation.
+
+**Interpretation, fixed here so the prose cannot drift.** Mann-Whitney U tests
+**rank / distributional separation — probabilistic dominance**. It is the
+probability that a randomly drawn coastal-exposure State exceeds a randomly drawn
+comparison State, against the null of no such tendency. It is **not** a formal test
+of equality of medians, and must not be documented as one unless the required
+distributional assumptions (in particular equal shapes across groups) are
+separately justified.
+
+A **direct difference in State medians with a bootstrap CI** may be reported as a
+magnitude estimate. It is conceptually distinct from the MWU: one is a rank test,
+the other a location contrast, and they can disagree.
+
+## D-E21 — 2024 income context (2026-08-11)
+
+**Decision, DESCRIPTIVE ONLY.** For each primary geographic group, report the
+**equal-tract median of tract-level ACS median household income**:
+
+```
+Income_tract50[g] = median( median_hh_income[i] )
+
+  i   eligible 2024 census tracts within geographic group g
+      median_hh_income is ACS B19013, the tract median household income
+```
+
+**Terminology:** *median tract median household income*, or an equally explicit
+formulation.
+
+**Do NOT call this "median household income of Coastal States".** The inputs are
+tract-level medians; a median of tract medians cannot recover the pooled
+household-level median, and naming it as though it could would assert a quantity
+the data do not contain.
+
+A policy-weighted version may be reported additionally if useful, but the headline
+contextual number is the **equal-tract** median.
+
+## D-E22 — 2024 market structure (2026-08-11)
+
+**Decision, approved for implementation.** For States with modelled coastal-flood
+exposure versus States without, report for 2024:
+
+* number of eligible NFIP policies;
+* **share of policies in the final 51-unit analytical NFIP sample**;
+* total combined insurance coverage (building + contents, the P3 convention);
+* **share of combined coverage in the 51-unit analytical sample**;
+* coverage per policy.
+
+**Denominator universe: 50 States + the District of Columbia.**
+
+**Do NOT call these "national NFIP market shares".** The analytical sample is the
+filtered owner-occupied single-family, one-year-term, in-force-at-12-31 universe;
+condominiums, rentals, tenant policies, non-residential and multi-year policies are
+excluded upstream. Preferred wording: *share of policies / coverage in the final
+analytical NFIP sample*.
+
+## D-E23 — market totals AND State distributions, always paired (2026-08-11)
+
+**Decision.** For policy counts and coverage, **both** are reported:
+
+* **pooled / group quantities**, which describe market size;
+* **State-level summaries**, which describe geographic differences independently of
+  the very unequal group sizes.
+
+State summaries include at minimum the **median** and the **IQR**. Means may be
+added where useful but must not be the sole State summary for strongly skewed
+totals.
+
+**Why the rule exists.** The primary classification produces highly unequal groups,
+and pooled market totals are dominated by the coastal-exposure group. A pooled
+total alone would present a group-size artefact as a geographic finding.
+
+## D-E24 — direct coastal-minus-inland differences for CER / CDI / DII (2026-08-11)
+
+**Decision.** PART 2C is retained. The new direct-difference analysis is added, and
+its **confirmatory outcomes are fixed prospectively, before implementation**, as:
+
+* **CER**
+* **CDI**
+* **DII_combined**
+
+For each outcome `m`:
+
+```
+Delta[m] = median( m[s] | coastal-exposure States )
+         - median( m[s] | no-coastal-exposure States )
+```
+
+**The State remains the independent unit.** Reported per outcome:
+
+* coastal State median;
+* inland State median;
+* the direct coastal-minus-inland median difference;
+* a State-level bootstrap confidence interval for that median difference (D-E25);
+* Mann-Whitney U;
+* rank-biserial effect size.
+
+**The MWU and the median-difference bootstrap describe related but not identical
+objects** (D-E20). Do not claim the MWU formally tests the median difference.
+
+**Sign convention.** The six indicators are constructed upstream so that positive
+is adverse. A **positive** `Delta[m]` therefore means the adverse movement is
+larger in coastal-exposure States, uniformly across CER, CDI and DII.
+
+## D-E25 — bootstrap design for the direct differences (2026-08-11)
+
+**Decision.** Per bootstrap draw:
+
+1. resample coastal-exposure States with replacement;
+2. resample no-coastal-exposure States with replacement;
+3. **preserve each group's original State sample size**;
+4. recompute the State median within each group;
+5. take coastal minus inland;
+6. repeat.
+
+**B = 5,000**, **percentile 95% confidence interval** — consistent with existing
+SQ3 bootstrap precedent, which is percentile at 2.5/97.5 at every site.
+
+**Do NOT bootstrap tracts independently for this State-level comparison.** The
+group label varies only across States; resampling tracts would produce an interval
+far narrower than the design supports.
+
+## D-E26 — multiplicity: the historical family is NOT rewritten (2026-08-11)
+
+**Decision.** A deliberate temporal distinction.
+
+**The existing PART 2C six-outcome MWU analysis has already been observed.** Its
+Holm family spans all six indicators, and that treatment is **retained wherever
+that analysis is reproduced**. It is not retroactively narrowed to three merely
+because the later thesis structure prioritises three outcomes — narrowing a
+correction after seeing the results is precisely the manoeuvre multiplicity control
+exists to prevent.
+
+**The NEW direct-difference analysis is a prospectively fixed confirmatory family
+of three**: CER, CDI, DII_combined. **Holm** is applied across those three where
+p-values are generated.
+
+`DII_building`, `DII_contents` and `CTU` are **secondary / descriptive / appendix**
+quantities for the new analysis.
+
+## D-E27 — DII hierarchy (2026-08-11)
+
+**Decision.**
+
+* **Main text / confirmatory:** `DII_combined`
+* **Secondary / appendix:** `DII_building`, `DII_contents`
+
+**Reason.** This aligns SQ3 with the already-final SQ2 headline outcome — SQ2 uses
+the combined building+contents deductible as its DII — and with the total-coverage
+concept CDI already uses. One headline deductible construct across both chapters.
+
+**The building and contents information is not deleted**, only demoted.
+
+## D-E28 — premium development is a REPEATED CROSS-SECTION (2026-08-11)
+
+**Decision.** State premium development is a **repeated cross-sectional** analysis:
+the 2023 State premium distribution compared against the 2024 State premium
+distribution.
+
+**Matched-policy analysis is impossible with the available data.** No persistent
+policy identifier links the two snapshots — the `id` field is regenerated per
+record, and the 2023 and 2024 in-force sets share **zero** values. No other
+candidate key exists in the analysis file.
+
+**Therefore the analysis must NEVER be described as:**
+
+* a within-policy premium change;
+* same-policy repricing;
+* an individual policy transition.
+
+A difference between the 2023 and 2024 State medians is a difference between two
+independently-drawn cross-sections of whoever held a policy on each 31 December.
+Policies enter and leave between those dates, and exit is not random — it is what
+CER measures.
+
+## D-E29 — PRIMARY premium metric: true policy-level State median growth (2026-08-11)
+
+**Decision.** For each State × year, compute the **true policy-level median
+`policyCost` directly from the eligible policy records**. Then:
+
+```
+g_median[s] = ( MedianPremium[s,2024] - MedianPremium[s,2023] )
+              / MedianPremium[s,2023]
+```
+
+This percentage median-premium growth is the **PRIMARY State premium-development
+statistic**.
+
+**The State median must NOT be approximated** by a median of tract medians, a
+weighted median of tract medians, or a weighted mean of tract medians. A median of
+medians is not a median: the tract medians have already discarded the within-tract
+distribution, and re-weighting them yields a quantity with no policy-level
+interpretation. The underlying policy records are the source.
+
+`policyCost` is the final policy-level premium variable — total household
+out-of-pocket cost, fees included, filtered to strictly positive values upstream.
+
+## D-E30 — premium descriptive robustness: the mean (2026-08-11)
+
+**Decision.** Also compute the true policy-level State **mean** premium and its
+percentage change. **SECONDARY / DESCRIPTIVE.**
+
+**Reason.** Premium distributions are right-skewed, so the median is the primary
+location statistic; the mean remains informative about the full expenditure
+distribution and provides transparency if the two point in different directions.
+
+**The choice between mean and median is not to be made on significance** (D-E34).
+It is fixed here, before the tests are run, and if the two diverge in sign that
+divergence is reported rather than resolved by selection.
+
+## D-E31 — premium inference (2026-08-11)
+
+**Decision.** Compare the State-level median-premium growth values between the two
+geographic groups. **Inferential unit: the STATE.**
+
+Planned outputs: coastal State growth summary; inland State growth summary;
+coastal-minus-inland difference; State bootstrap CI (D-E25 design); MWU and
+rank-biserial if retained in the implementation specification.
+
+**A State median-premium change must NOT be described as a pure Risk Rating 2.0
+price effect.** Composition change between repeated cross-sections remains possible
+and cannot be separated out in this design. **This limitation is preserved in every
+reporting of the result.**
+
+## D-E32 — the EAL-dominance sensitivity is RETIRED as a grouping analysis (2026-08-11)
+
+**Decision.** The proposed alternative State classification —
+`CFLD_EALT > IFLD_EALT` versus `IFLD_EALT > CFLD_EALT` — is **empirically
+unusable**: measured at State level over the NRI tract index, **all 51 units fall
+into `IFLD_EALT > CFLD_EALT`**. The coastal-EAL-dominant group is empty, so the
+contrast has one group of 51 and one of 0 and cannot be estimated.
+
+There are no ties and no both-zero States, so the tie-handling rule anticipated
+during design has nothing to apply to.
+
+> **No coastal-EAL-dominant versus inland-EAL-dominant State robustness comparison
+> will be implemented.**
+
+**Do NOT invent an arbitrary top-versus-bottom threshold to rescue the analysis.**
+A cut chosen so that a comparison exists is a cut chosen by the analyst, not by the
+data. **Do NOT substitute a tract-level contrast** without a new author decision:
+that would change the inferential unit and reintroduce the dependence problem the
+State-as-unit design removes.
+
+## D-E33 — the EAL-dominance FINDING is retained descriptively (2026-08-11)
+
+**Decision.** The diagnostic fact may be retained as an appendix / methodological
+observation, in careful terms:
+
+> According to the NRI EAL components used in this thesis, inland-flood expected
+> annual loss exceeds coastal-flood expected annual loss at the State aggregate
+> level for every State and DC unit in the current sample.
+
+**Terminology discipline.** This is **not** proof that inland physical flood risk
+is objectively greater in every State. The project already records that CFLD and
+IFLD EAL are **not constructed on perfectly identical underlying methodologies**,
+so their relative magnitudes cannot be read as a pure physical risk-dominance
+measure. Any literature interpretation requires separate source verification.
+
+## D-E34 — no specification is selected on its p-value (2026-08-11)
+
+**Methodological safeguard, recorded as a standing rule for this section.**
+
+> Statistical specifications in this section are selected on the basis of the
+> target estimand, the unit of analysis and the substantive research question —
+> **not** on which candidate specification produced the smallest p-value during
+> diagnostic exploration.
+
+This is recorded explicitly because the Phase-2 diagnostic audit **did** evaluate
+multiple candidate State-FIAR summaries and did compute a p-value for each. That
+makes the safeguard load-bearing rather than decorative. Specifically:
+
+* the **policy-weighted State median is primary** because the insured-policy
+  population is the substantive estimand (D-E16);
+* the **equal-tract State median is robustness** because it targets the typical
+  tract, a different and also meaningful question (D-E17);
+* **their diagnostic p-values played no role in the choice.** The candidate values
+  live in the Phase-2 audit; they are deliberately not reproduced in this rationale,
+  so that no future reader can mistake them for the reason.
+
+The same rule governs D-E29 / D-E30 (median primary, mean descriptive, fixed before
+testing) and D-E24 (the three confirmatory outcomes fixed before implementation).
+
+## D-E35 — the final SQ3 block structure (2026-08-11)
+
+**Decision.** SQ3 consists of five blocks. **There is no coastal/inland Hansen
+threshold arm** (D-E9).
+
+| Block | Content |
+|---|---|
+| **SQ3-A** — State heterogeneity | the existing FL / AZ / IL comparison, unchanged |
+| **SQ3-B** — 2024 geographic status and market structure | FIAR (D-E14, D-E17, D-E18); 2024 income context (D-E21); policy counts and shares, total coverage and shares, coverage per policy (D-E22, D-E23) |
+| **SQ3-C** — 2023→2024 insurance-response development | CER, CDI, DII_combined, and the direct coastal-minus-inland State differences (D-E24, D-E25, D-E26, D-E27) |
+| **SQ3-D** — premium development | true policy-level State median premiums, repeated cross-sectional percentage changes, State-level geographic comparison (D-E28 … D-E31) |
+| **SQ3-E** — literature interpretation and sensitivity discussion | no EAL-dominance grouping analysis (D-E32); the descriptive NRI dominance result (D-E33); the de Ruig conceptual comparison after external source review (D-E36) |
+
+## D-E36 — the de Ruig linkage is a CONCEPTUAL comparison (2026-08-11)
+
+**Decision.** The later de Ruig comparison is recorded as:
+
+> a literature-motivated **conceptual** comparison — **not** an empirical validation
+> benchmark for Risk Rating 2.0.
+
+The closest future empirical quantities are CER and the coastal-minus-inland CER
+difference; State premium growth; and the State FIAR difference. **Raw policy
+totals and coverage totals are contextual market-structure statistics, not direct
+analogues of insurance penetration** — they are levels, not responses.
+
+**Do not equate a no-coastal-exposure State with a fluvial-risk area.** The primary
+grouping is a State membership flag derived from whether any tract carries modelled
+coastal-flood EAL; it is not a hazard-type classification, and the EAL-dominance
+route that might have supplied one is retired (D-E32).
+
+The paper is not held in this repository and nothing recorded here verifies any
+claim in it. External source review remains required before the comparison can be
+interpreted.
