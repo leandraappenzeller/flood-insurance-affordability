@@ -1238,3 +1238,279 @@ and the de Ruig classification all stand exactly as recorded.
 decision:** whether and how the de Ruig coastal–riverine comparison can be used,
 pending source and author clarification (D-E36). It does not block the figure and
 reporting phase.
+
+---
+
+# Figure-design decisions — Phase 2E (2026-08-11)
+
+Five author decisions taken after the SQ3 Figure Design Audit. They are the
+**AD-1 … AD-5** items that audit isolated as genuinely requiring an author call,
+recorded here as `D-E39` … `D-E43`.
+
+**These are presentation, encoding and provenance decisions.** Not one of them
+changes a computed value, a sample, a weighting, an estimand, a test or a
+multiplicity rule. **Nothing in D-E14 … D-E38 is reopened**: the FIAR primary
+policy weighting and its equal-tract robustness, the State as inferential unit,
+2024 as the primary FIAR year, the Mann-Whitney interpretation as rank /
+distributional separation, the rank-biserial computation and its direction
+convention, the focused CER/CDI/DII_combined Holm family of three, the historical
+six-outcome PART 2C family, the DII hierarchy, the repeated cross-sectional
+premium design, premium inference as the bootstrap interval alone, and the
+unresolved de Ruig status all stand exactly as recorded.
+
+**D-E34 applies to all five.** None of AD-1 … AD-5 was selected because it makes a
+result look stronger, and no p-value entered any of them. They concern
+terminology, visual encoding, estimand clarity, provenance and robustness
+presentation — categories in which a p-value has nothing to say. This is recorded
+explicitly, in the same spirit as D-E34 itself, because the decision at D-E41
+*retires a figure whose published interval excludes zero* in favour of one whose
+interval does not, and a reader is entitled to see the reasoning that governs
+that. The reason is the estimand (D-E19), and it is the only reason.
+
+## D-E39 — thesis-visible group labels for the SQ3 figures (2026-08-11)
+
+**Decision (AD-1), AUTHOR-APPROVED.** The two geographic groups are labelled, on
+every thesis-visible surface of the new Phase-2 SQ3 figures:
+
+| Group | Label |
+|---|---|
+| States with modelled coastal-flood exposure | **`Coastal-exposure states`** |
+| States without | **`No coastal exposure`** |
+
+These **replace** the shorter forms — `Coastal`, `Inland`, `Coastal States`,
+`Inland States` — on the new figures.
+
+**Scope.** Axis labels, legends, panel labels and figure captions. It does **not**
+reach into internal filenames or legacy code identifiers: `coastal_inland` stays
+in the figure stems, in the result directory `output/tables/sq3/coastal_inland/`,
+in the stage module `11_SQ3_coastal_inland.py`, in the manifest and in the test
+module, for repository consistency. Internal naming and thesis-visible labelling
+are allowed to differ, and here they do.
+
+**Rationale.** The classification is a **State-level membership flag** — a State
+joins the coastal-exposure group if at least one of its tracts carries
+`CFLD_EALT > 0` in the FEMA NRI (D-E1). It is **not** a mutually exclusive
+coastal-versus-riverine hazard classification, and the route that might have
+supplied one is retired (D-E32). A two-word label carries the group into the
+reader's head; `Inland` carries a hazard-type claim the design does not make.
+
+**Therefore the second group must NOT be labelled** *riverine*, *fluvial*, or
+*inland flood States*, on any figure. The terminology must stay compatible with
+**D-E36** and with the pending de Ruig clarification, and these labels are chosen
+so that it does: neither of them asserts anything about which hazard dominates.
+
+`inland` survives as prose shorthand in the chapter text, where D-E1 put it. Each
+figure caption bridges the two once, so a reader moving between the prose and the
+figures is never left to infer that they are different groupings.
+
+## D-E40 — group colour strategy for the SQ3 figures (2026-08-11)
+
+**Decision (AD-2), AUTHOR-APPROVED.** The new SQ3 coastal-exposure comparison
+figures use one hue pair, and only one, across all of them:
+
+| Group | Colour |
+|---|---|
+| `Coastal-exposure states` | **`#5D3A9B`** — violet |
+| `No coastal exposure` | **`#0B7A75`** — teal |
+
+**Rationale — the pair had to be chosen out of, not into, existing semantics.**
+`13_figures.py` already assigns meaning to three palettes: `YEAR_COLORS`
+(`#0072B2` blue = 2023, `#E69F00` orange = 2024), `TERCILE_COLORS` (red / amber /
+green = income terciles) and `MARGIN_COLORS` (navy / brick / green = CER / CDI /
+DII). The blue-orange pair the *previous* coastal/inland figure used is therefore
+already spoken for, and the collision is not hypothetical: **SQ3-3 is a 2023→2024
+figure**, so drawing its two geographic groups in the two year colours would put
+year-coded hues on group membership in the one figure where a reader is most
+likely to read them as years. Violet and teal collide with none of the three.
+
+**Accessibility rule — colour is never the sole group identifier.** Group identity
+is carried, independently and redundantly, by:
+
+* **row position** — coastal-exposure first / top in every panel of every figure;
+* **direct group labels** on the rows themselves;
+* **consistent ordering** across SQ3-1, SQ3-2, SQ3-3 and the appendix figures.
+
+The figures therefore remain readable in greyscale and under protanopia,
+deuteranopia and tritanopia. Colour is redundant encoding, not the encoding — the
+same standard `TERCILE_COLORS` is held to.
+
+**No outcome-specific colours in the CER/CDI/DII figure.** `MARGIN_COLORS` is
+**not** imported into it. Outcome identity there is carried by panel position and
+panel title. A figure whose colour means *group* on one axis and *outcome* on
+another is a figure with two colour semantics, and two is one too many.
+
+## D-E41 — the pooled FIAR figure is RETIRED once its replacement exists (2026-08-11)
+
+**Decision (AD-3), AUTHOR-APPROVED.** `sq3_coastal_inland_fiar_comparison` is
+retired from the final thesis figure set — **conditionally and prospectively**:
+the retirement takes effect only once the new primary State-level FIAR figure is
+implemented and verified.
+
+**Why.** The old figure visualises the **pooled policy-weighted** geographic FIAR
+estimand, which **D-E19** classifies as descriptive. The locked primary Phase-2
+comparison is a different object: **one policy-weighted tract-FIAR median per
+State, with the State as the inferential unit** (D-E14).
+
+The figure also draws an **uncertainty interval belonging to the pooled
+estimand**. Two figures of near-identical construction, one carrying the pooled
+interval and one the State-level interval, is a standing invitation to read the
+first as evidence for the second. D-E19 already forbids the two estimands sharing
+a result column; keeping both as figures would reproduce exactly that conflation
+in visual form, where it is harder to catch.
+
+**What is NOT retired.** The pooled FIAR result itself. It remains valid as a
+descriptive insured-population quantity under D-E19 and stays in the result
+tables, in the chapter text and in archived outputs. **Only its use as a thesis
+figure ends.**
+
+**Sequencing, and what this entry does not authorise.** Nothing is deleted by this
+decision. The figure file, the `FIGURE_GROUPS` entry, the `FIGURE_SOURCES` entry
+and the drawing block all stay exactly as they are until the replacement exists
+and has been verified against its own artefacts. Retirement is an implementation
+step taken **after** the replacement, not before — an interval in which SQ3 has
+neither figure is a worse state than the one this decision is fixing.
+
+## D-E42 — the State-level CER / CDI / DII_combined values are PERSISTED (2026-08-11)
+
+**Decision (AD-4), AUTHOR-APPROVED.** The per-State values underlying the focused
+SQ3-C comparison are persisted as a canonical output artefact, for exactly:
+
+* **CER**
+* **CDI**
+* **DII_combined**
+
+**Why this is not a new analysis.** `focused_indicator_comparison()` already
+builds these values — one State observation per outcome — and already uses them to
+produce every published number in `sq3_state_indicator_comparison.csv`. It then
+writes only the three summary rows and discards the 153 inputs. The Figure Design
+Audit established that **no per-State CER / CDI / DII artefact exists anywhere in
+the repository**: `dyn_indicators_tract_national.csv` is a single national row,
+and `dyn_lowinc_cdi_states_national.csv` is CDI on the low-income subset only. The
+figure that shows the State distributions behind the three published differences
+therefore has no source to read.
+
+**This decision persists what is already computed. It authorises NONE of:**
+
+* a new statistical model;
+* a new sample;
+* a new outcome;
+* a new hypothesis test;
+* a new bootstrap;
+* a new weighting rule;
+* recomputation inside the figure script.
+
+**Required conceptual structure.** One row per **State × outcome**, carrying at
+minimum a State identifier, the geographic group, the outcome name and the State
+value. Expected logical size **51 × 3 = 153** rows when all States are present for
+all three outcomes. The exact output filename and column spelling are chosen at
+implementation time according to repository convention.
+
+**Critical requirement.** `src/13_figures.py` **must consume the persisted analysis
+artefact**. It must **not** reconstruct State-level CER / CDI / DII values
+independently from `dyn_panel_tract.parquet` or any other tract-level source. A
+figure that re-derives an inferential quantity is a second implementation of that
+quantity, and two implementations are one drift away from disagreeing — which is
+the failure the artefact-plus-assert convention in that file exists to prevent.
+
+**Verification requirement.** When this is implemented, every previously reported
+quantity must be **numerically unchanged**: the coastal and inland State medians
+and means, the direct median differences, the bootstrap confidence intervals, the
+Mann-Whitney U statistics, the rank-biserial values and the Holm-adjusted
+p-values. Persisting the State values is an **output and provenance improvement
+only**. If any published number moves, the change was not the one this decision
+authorised, and it must be diagnosed rather than adopted.
+
+## D-E43 — the FIAR robustness appendix figure has TWO panels (2026-08-11)
+
+**Decision (AD-5), AUTHOR-APPROVED.** The FIAR robustness appendix figure carries
+two panels, each a State-by-State comparison against a 45-degree identity line.
+
+**Panel A — robustness to within-State weighting, 2024.** Plot, one point per
+State:
+
+```
+FIAR_pw50[s, 2024]     against     FIAR_ew50[s, 2024]
+
+  pw50   policy-weighted median of tract FIAR within State (D-E14, primary)
+  ew50   equal-tract median of tract FIAR within State     (D-E17, robustness)
+```
+
+**Purpose:** show whether the State-level FIAR values materially depend on the
+within-State weighting rule.
+
+**Panel B — stability across years.** Plot, one point per State:
+
+```
+FIAR_pw50[s, 2023]     against     FIAR_pw50[s, 2024]
+```
+
+**Purpose:** show whether the geographic State pattern is broadly stable across
+2023 and 2024.
+
+**Interpretation, fixed here so the figure cannot drift into a promotion.** This
+is a **robustness and stability visual**. It must **NOT** visually promote:
+
+* the **equal-tract estimator** to co-primary status — it is robustness because it
+  targets the typical *tract* rather than the typical *insured-policy location*
+  (D-E16, D-E17), and for no other reason;
+* **2023** to a second confirmatory analysis — D-E18 fixes the confirmatory family
+  at one FIAR test, and a stability comparison is not a second one.
+
+**The primary remains the 2024 policy-weighted State FIAR.** The identity line is
+the whole argument of both panels: points on the line mean the choice did not move
+the States, which is a statement about robustness, not a ranking of specifications.
+
+---
+
+## Phase-2E main-text figure architecture (2026-08-11)
+
+Recorded as **design architecture**, not as a new statistical decision. Nothing
+below fixes an estimand, a unit or a statistic — each of those is already fixed by
+D-E14 … D-E38, and each figure displays what those entries specify.
+
+| Figure | Content |
+|---|---|
+| **SQ3-1** — State-level FIAR by coastal-flood exposure | State distributions; group medians; a **separate** direct median-difference panel with its bootstrap CI |
+| **SQ3-2** — CER / CDI / DII_combined | State distributions; group medians; the direct Coastal-minus-No-Coastal median difference with its bootstrap CI, **per outcome** |
+| **SQ3-3** — State median premium growth | State distributions; group medians; the direct median-growth difference with its bootstrap CI. **No Mann-Whitney U. No rank-biserial** (D-E37) |
+
+Three properties of this architecture are load-bearing and are recorded as such.
+
+**1. The distribution and the difference are separate panels in all three.** They
+are different objects — a location contrast is not a rank test (D-E20), and an
+interval is not a p-value — and separating them by panel, axis and unit (levels in
+`%`, differences in percentage points) is what stops a reader fusing them. It is
+also what makes the FIAR result legible: substantial group overlap in the
+distribution panel and an interval that includes zero in the difference panel are
+the *same* fact seen twice, not a contradiction, and the figure must let a reader
+see that rather than assert it in a caption.
+
+**2. SQ3-3 carries no rank test, and that absence is deliberate.** D-E37 settled
+it: the SQ3-D estimand is a magnitude, the interval estimates it, and a
+Mann-Whitney test would answer a question nobody set out to ask while adding a
+fourth confirmatory test outside the Holm family of three. The figure must not
+reintroduce by decoration what the decision removed by design.
+
+**3. Group medians carry no confidence intervals, in any panel of any of the
+three.** No SQ3 artefact publishes a per-group median interval — only the
+*difference* interval — and `dyn_coastal_inland_national.csv`'s `agg_ci_lo` /
+`agg_ci_hi` belong to the **pooled ratio-of-sums** aggregate, a different estimand
+that must never be drawn onto a State median. The uncertainty the analysis
+computed is drawn where the analysis computed it, and nowhere else.
+
+---
+
+## Specification status after D-E43
+
+The SQ3 **statistical** specification closed at D-E38 and is unchanged. The
+**figure-design** specification now closes with it. What remains before figures
+can be drawn is one implementation step, already authorised: the State-level
+CER / CDI / DII_combined artefact of **D-E42**.
+
+**One substantive item remains open, and it is not a figure decision and not a
+statistical implementation decision:** whether and how the de Ruig
+coastal–riverine comparison can be used, pending source and author clarification
+(**D-E36**). It does not block the figure phase. D-E39's labelling is chosen so
+that it cannot be pre-empted either way: no SQ3 figure asserts a hazard-type
+classification, so whatever that clarification settles, no figure will have to be
+redrawn to accommodate it.
