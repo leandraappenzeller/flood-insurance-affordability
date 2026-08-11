@@ -68,13 +68,28 @@ FIG = _figures_module()
 _SOURCE = open(_FIGURES_PATH, encoding="utf-8").read()
 
 
-def _block_raw() -> str:
-    """The SQ3-1 drawing block: from its stem constant to the next figure banner."""
-    start = _SOURCE.find(f'_SF_STEM = "{_STEM}"')
-    assert start != -1, "the SQ3-1 block's sentinel constant is gone"
-    nxt = _SOURCE.find("# FIGURE: SQ3 — FL / AZ / IL FIAR levels", start)
-    assert nxt != -1, "could not find the block's end marker"
+_CELL = "\n    # %%\n"
+
+
+def _slice_block(sentinel: str, what: str) -> str:
+    """From *sentinel* to the next cell marker.
+
+    The end marker is the NEXT CELL, never a named later figure. An earlier draft
+    ended SQ3-1's slice at the FL/AZ/IL banner; inserting SQ3-2 between the two
+    silently widened the slice to cover it, and SQ3-1's "must not contain" guards
+    began scanning a figure they were never written about. A slice bounded by
+    structure survives insertion; one bounded by a neighbour's name does not.
+    """
+    start = _SOURCE.find(sentinel)
+    assert start != -1, f"the {what} block's sentinel constant is gone"
+    nxt = _SOURCE.find(_CELL, start)
+    assert nxt != -1, f"could not find the end of the {what} block"
     return _SOURCE[start:nxt]
+
+
+def _block_raw() -> str:
+    """The SQ3-1 drawing block."""
+    return _slice_block(f'_SF_STEM = "{_STEM}"', "SQ3-1")
 
 
 def _block() -> str:
@@ -511,3 +526,341 @@ def test_the_png_exists_where_the_registry_says():
         pytest.skip("figure not rendered in this checkout")
     assert FIG.FIGURE_GROUPS[_STEM] == "sq3"
     assert os.path.getsize(png) > 10_000
+
+
+# =========================================================================== #
+# FIGURE SQ3-2 — insurance-response indicators (CER / CDI / DII_combined)
+# =========================================================================== #
+# Same two-kind split as the SQ3-1 tests above: SOURCE tests read the drawing
+# block (comments stripped, whitespace-insensitive) and ARTEFACT tests recompute
+# what the figure must display from the canonical CSVs.
+#
+# The heaviest guards here are the ones about what is NOT done: no bootstrap, no
+# Holm, no sign reversal. Each of those would be invisible in the rendered PNG and
+# would produce a figure that looks entirely correct while contradicting the
+# published tables.
+
+_STEM2 = "sq3_coastal_inland_insurance_response"
+_VALUES_CSV = os.path.join(_RESULT_DIR, "sq3_state_indicator_values.csv")
+_IND_CMP_CSV = os.path.join(_RESULT_DIR, "sq3_state_indicator_comparison.csv")
+_OUTCOMES = ("CER", "CDI", "DII_combined")
+
+_needs_indicators = pytest.mark.skipif(
+    not (os.path.exists(_VALUES_CSV) and os.path.exists(_IND_CMP_CSV)),
+    reason="SQ3 coastal/inland stage not run in this checkout")
+
+
+def _block2_raw() -> str:
+    """The SQ3-2 drawing block."""
+    return _slice_block(f'_SQ3B_STEM = "{_STEM2}"', "SQ3-2")
+
+
+def _block2() -> str:
+    """Comments stripped — see _block()'s docstring for why that is necessary."""
+    src = "if True:\n" + _block2_raw()
+    toks = [t for t in tokenize.generate_tokens(io.StringIO(src).readline)
+            if t.type != tokenize.COMMENT]
+    return tokenize.untokenize(
+        [(t.type, t.string, t.start, t.end, t.line) for t in toks])
+
+
+def _has2(needle: str) -> bool:
+    return _squash(needle) in _squash(_block2())
+
+
+def _ind_values() -> pd.DataFrame:
+    return pd.read_csv(_VALUES_CSV)
+
+
+def _ind_cmp() -> pd.DataFrame:
+    d = pd.read_csv(_IND_CMP_CSV)
+    return d[d["role"].astype(str) == "confirmatory_focused_family"]
+
+
+class TestFigureSQ32:
+
+    # ---- registry --------------------------------------------------------
+    def test_1_stem_registered_exactly_once(self):
+        assert FIG.FIGURE_GROUPS[_STEM2] == "sq3"
+        assert _SOURCE.count(f'fig_path("{_STEM2}.png")') == 1
+        # literal, never f"{stem}.png": a dynamic hole becomes `.+` in
+        # test_figure_registry and matches every figure in the file.
+        assert 'fig_path(f"{_SQ3B_STEM}.png")' not in _SOURCE
+
+    def test_2_sources_are_only_the_canonical_state_indicator_inputs(self):
+        paths = [p for p, _c in dict(FIG.FIGURE_SOURCES)[_STEM2]]
+        assert "output/tables/sq3/coastal_inland/sq3_state_indicator_values.csv" in paths
+        assert ("output/tables/sq3/coastal_inland/sq3_state_indicator_comparison.csv"
+                in paths)
+        assert any(p.endswith("sq3_coastal_inland_manifest.json") for p in paths)
+        for banned in ("fiar_tract_B19013", "dyn_panel_tract", "nfip_sfh_analysis",
+                       "acs_analysis", "nri_flood_index", "NRI_Table"):
+            assert not any(banned in p for p in paths), (
+                f"{banned} is declared but never opened: the figure aggregates "
+                f"nothing")
+
+    # ---- the family ------------------------------------------------------
+    @_needs_indicators
+    def test_3_exactly_three_outcomes(self):
+        assert set(_ind_values()["outcome"]) == set(_OUTCOMES)
+        assert set(_ind_cmp()["outcome"]) == set(_OUTCOMES)
+        assert _has2('_SQ3B_OUTCOMES = ("CER", "CDI", "DII_combined")')
+
+    @_needs_indicators
+    def test_4_fifty_one_states_per_outcome(self):
+        d = _ind_values()
+        for o in _OUTCOMES:
+            assert len(d[d["outcome"] == o]) == 51
+        assert len(d) == 153
+
+    @_needs_indicators
+    def test_5_group_split_is_31_20_for_every_outcome(self):
+        d = _ind_values()
+        for o in _OUTCOMES:
+            c = d[d["outcome"] == o]["group"].value_counts().to_dict()
+            assert c["coastal_exposure"] == 31
+            assert c["no_coastal_exposure"] == 20
+
+    @_needs_indicators
+    def test_6_no_duplicate_state_outcome_rows(self):
+        assert not _ind_values().duplicated(subset=["state_abbr", "outcome"]).any()
+
+    # ---- what the figure must NOT compute --------------------------------
+    def test_7_no_bootstrap_in_the_figure_block(self):
+        """D-E25's bootstrap belongs to the stage; see also test_9's note."""
+        for banned in ("default_rng", "np.random", "RandomState", "bootstrap(",
+                       "n_boot", "rng.integers", "resample"):
+            assert banned not in _block2(), (
+                f"{banned!r} in the SQ3-2 block: the published interval would have "
+                f"a second implementation")
+
+    def test_8_no_holm_recomputation(self):
+        """The word may appear — it is printed for the caption. The MACHINERY may not."""
+        b = _block2()
+        for banned in ("holm_pvalues", "_ind_holm", "multipletests", "fdr_",
+                       "bonferroni", "argsort(p", "sort(pvals"):
+            assert banned not in b, (
+                f"{banned!r} suggests the correction is recomputed; it is read "
+                f"from the comparison table")
+        # the adjusted value is READ from its column
+        assert _has2("_r['mwu_p_holm']") or _has2('_r["mwu_p_holm"]')
+
+    def test_9_ci_comes_from_the_comparison_table(self):
+        """And it MUST, for a reason specific to this artefact.
+
+        group_median_difference_bootstrap draws integer POSITIONS into its inputs,
+        and sq3_state_indicator_values.csv is stored in canonical sorted order —
+        not the order the analysis held in memory. Resampling it would hand the
+        same seed a different sample and yield an interval that is not the
+        published one, while looking perfectly correct.
+        """
+        assert _has2('_lo = 100.0 * float(_r["diff_ci_lo"])')
+        assert _has2('_hi = 100.0 * float(_r["diff_ci_hi"])')
+        assert _has2('_d = 100.0 * float(_r["diff_state_median_coastal_minus_inland"])')
+
+    @_needs_indicators
+    def test_10_dii_combined_not_building_or_contents(self):
+        d = _ind_values()
+        assert "DII_combined" in set(d["outcome"])
+        b = _block2()
+        for demoted in ("DII_building", "DII_contents", "CTU"):
+            assert demoted not in set(d["outcome"])
+            # a MENTION in an error message explaining the exclusion is fine; a
+            # USE as an outcome is not
+            for use in (f'"{demoted}",', f"'{demoted}',", f'== "{demoted}"',
+                        f'_SQ3B_LABEL["{demoted}"]'):
+                assert use not in b, (
+                    f"{demoted} is used as an outcome; it is an appendix quantity "
+                    f"(D-E27), not a member of this family")
+
+    # ---- sign conventions ------------------------------------------------
+    def test_11_12_13_no_sign_is_reversed(self):
+        """No outcome may be negated for presentation (D-E24: positive = adverse)."""
+        b = _block2()
+        for pattern in ("-1 *", "* -1", "-1.0 *", "* -1.0", "neg(", "np.negative"):
+            assert pattern not in b, f"a sign reversal ({pattern!r}) is present"
+        # the only arithmetic applied to a stored value is the ratio->percent
+        # conversion, and it is positive
+        assert _has2("100.0 * _gv")
+        assert "-100.0" not in b
+
+    @_needs_indicators
+    def test_11b_cdi_negative_medians_are_plotted_as_negative(self):
+        """Both CDI group medians are negative and must stay negative."""
+        d, c = _ind_values(), _ind_cmp()
+        r = c[c["outcome"] == "CDI"].iloc[0]
+        assert float(r["coastal_state_median"]) < 0
+        assert float(r["inland_state_median"]) < 0
+        b = d[d["outcome"] == "CDI"]
+        for g, col in (("coastal_exposure", "coastal_state_median"),
+                       ("no_coastal_exposure", "inland_state_median")):
+            m = float(np.median(b.loc[b["group"] == g, "value"].to_numpy(float)))
+            assert m < 0
+            assert np.isclose(m, float(r[col]), rtol=1e-12)
+        # and the axis must not be inverted to make increases look positive
+        assert "invert_xaxis" not in _block2()
+
+    # ---- reference lines --------------------------------------------------
+    def test_14_15_zero_lines_in_both_columns(self):
+        b = _block2()
+        assert _has2("axL.axvline(0.0"), "left panels need a zero reference"
+        assert _has2("axR.axvline(0.0"), "right panels need a zero reference"
+        # both are inside the per-outcome loop, so all three rows get them
+        assert b.count("axvline") == 2
+
+    # ---- what must not be drawn ------------------------------------------
+    def test_16_17_no_pvalues_stars_or_effect_sizes_on_the_image(self):
+        b = _block2()
+        for line in b.splitlines():
+            s = line.strip()
+            if any(k in s for k in ("annotate(", "set_title(", "suptitle(",
+                                    "set_xlabel(", "fig_sq3b.text(")):
+                for banned in ("mwu_p", "p_holm", "rank_biserial", "p =", "p="):
+                    assert banned not in s, f"{banned!r} would be drawn: {s}"
+            assert not re.search(r'["\']\s*\*{1,3}\s*["\']', s), f"star: {s}"
+        # they are still printed to the console, for the caption
+        assert _has2("caption only, not drawn")
+
+    # ---- labels and colours ----------------------------------------------
+    def test_18_group_labels_are_exactly_the_decided_ones(self):
+        b = _block2()
+        assert '"Coastal-exposure states"' in b
+        assert '"No coastal exposure"' in b
+        for banned in ("Inland states", "Inland flood", "riverine", "Riverine",
+                       "fluvial", "Fluvial"):
+            assert banned not in b, f"D-E39 forbids {banned!r}"
+
+    def test_19_group_colours_are_exactly_the_decided_ones(self):
+        b = _block2()
+        assert '"#5D3A9B"' in b and '"#0B7A75"' in b
+        for banned in ("#0072B2", "#E69F00"):
+            assert banned not in b, f"{banned} is the YEAR palette (D-E40)"
+
+    def test_19b_the_internal_identifier_and_the_visible_label_differ(self):
+        """Nomenclature only: DII_combined selects, DII displays."""
+        b = _block2()
+        # internal selection keeps the canonical suffix
+        assert _has2('_SQ3B_OUTCOMES = ("CER", "CDI", "DII_combined")')
+        # the visible label drops it
+        assert _has2('"DII_combined": "Deductible increase (DII)"')
+        assert '"Combined deductible increase (DII)"' not in b, (
+            "the visible label must not expose the combined construction")
+        # and `_combined` never reaches a drawn string
+        for line in b.splitlines():
+            s = line.strip()
+            if any(k in s for k in ("set_title(", "annotate(", "suptitle(",
+                                    "set_xlabel(", "set_yticklabels(",
+                                    "fig_sq3b.text(")):
+                assert "_combined" not in s, (
+                    f"the internal suffix would be rendered: {s}")
+
+    # ---- the drawn numbers -------------------------------------------------
+    @_needs_indicators
+    def test_20_group_medians_reconstruct_the_comparison_table(self):
+        d, c = _ind_values(), _ind_cmp()
+        for o in _OUTCOMES:
+            b = d[d["outcome"] == o]
+            r = c[c["outcome"] == o].iloc[0]
+            for g, col in (("coastal_exposure", "coastal_state_median"),
+                           ("no_coastal_exposure", "inland_state_median")):
+                m = np.median(b.loc[b["group"] == g, "value"].to_numpy(float))
+                assert np.isclose(m, float(r[col]), rtol=1e-12), o
+
+    @_needs_indicators
+    def test_21_differences_reconstruct_the_comparison_table(self):
+        d, c = _ind_values(), _ind_cmp()
+        for o in _OUTCOMES:
+            b = d[d["outcome"] == o]
+            r = c[c["outcome"] == o].iloc[0]
+            x = b.loc[b["group"] == "coastal_exposure", "value"].to_numpy(float)
+            y = b.loc[b["group"] == "no_coastal_exposure", "value"].to_numpy(float)
+            assert np.isclose(np.median(x) - np.median(y),
+                              float(r["diff_state_median_coastal_minus_inland"]),
+                              rtol=1e-9, atol=1e-15), o
+
+    @_needs_indicators
+    def test_22_stored_ci_contains_its_point_estimate(self):
+        c = _ind_cmp()
+        for o in _OUTCOMES:
+            r = c[c["outcome"] == o].iloc[0]
+            lo, hi = float(r["diff_ci_lo"]), float(r["diff_ci_hi"])
+            pt = float(r["diff_state_median_coastal_minus_inland"])
+            assert lo <= pt <= hi, o
+
+    def test_23_24_no_tract_source_and_no_reaggregation(self):
+        """No re-aggregation. The FIAR parquet is named, but only as a yardstick.
+
+        _sq3_manifest_currency_reason compares the manifest's recorded digest for
+        fiar_tract_B19013_2024.parquet against the file on disk; the figure never
+        opens it. That is the established SQ3 guard convention, so the filename
+        appearing here is correct — what must be absent is any READ or any
+        aggregation.
+        """
+        b = _block2()
+        for banned in ("read_parquet", "read_csv(_PROC", "groupby", "rollup",
+                       "duckdb", "pivot", "agg(", "dyn_panel", "nfip_sfh",
+                       "acs_analysis"):
+            assert banned not in b, (
+                f"{banned!r} in the figure block: the state values are read from "
+                f"the canonical artefact, never rebuilt")
+        # the only parquet reference is the guard argument, and it is passed
+        # straight into the staleness helper
+        assert _has2("_sq3b_fiar_in = os.path.join(_PROC_DIR, "
+                     '"fiar_tract_B19013_2024.parquet")')
+        assert _has2("_sq3_state_indicator_stale_reason(")
+
+    def test_25_layout_is_deterministic_and_seedless(self):
+        b = _block2()
+        assert "_SQ3B_JITTER" in b and _has2("def _sq3b_offsets")
+        assert "np.argsort" in b
+        for banned in ("seed", "default_rng", "np.random"):
+            assert banned not in b
+
+    def test_the_visible_wording_is_the_approved_wording(self):
+        """The exact strings a reader sees, pinned (author wording pass).
+
+        Text on a figure is the part that gets quoted without the figure, and it
+        is the part no numeric assert can reach. Each string below was chosen for
+        a reason the test records, so that a later edit has to disagree with the
+        reason rather than merely with the words.
+        """
+        b = _block2()
+        # The subtitle must not claim the RIGHT panels differ in scale: they
+        # deliberately share one difference axis so the three contrasts can be
+        # compared. Only the left column is outcome-specific.
+        assert _has2('"One state-level outcome value per state · state = unit of "'
+                     '"inference · left panels use outcome-specific x-scales"')
+        assert "panels do not share an x-scale" not in b, (
+            "the superseded subtitle is back; it was false of the right column")
+
+        # The right header names the QUANTITY, not only the contrast — the panel
+        # shows a difference in medians, not a difference in anything.
+        assert _has2('"Median difference: coastal-exposure "'
+                     '"− no coastal exposure"')
+
+        # One sign clause per outcome, parallel in construction. CDI carries both
+        # directions because every state median it holds is negative.
+        assert _has2('"% change 2023–2024  ·  positive = policy count fell"')
+        assert _has2('"% change 2023–2024  ·  positive = coverage fell  ·  "'
+                     '"negative = coverage rose"')
+        assert _has2('"% change 2023–2024  ·  positive = deductible rose"')
+        for superseded in ("positive = fewer policies",
+                           "positive = lower mean coverage",
+                           "positive = higher mean deductible"):
+            assert superseded not in b, f"superseded clause {superseded!r} is back"
+
+    def test_titles_describe_and_never_assert_or_imply_cause(self):
+        b = _block2()
+        assert _has2('"Insurance-response indicators by coastal-flood exposure, '
+                     '2023–2024"')
+        for phrase in ("caused", "because", "reduced", "protected", "improved",
+                       "significant", "led to", "drove"):
+            for call in ("suptitle(", "set_title("):
+                idx = 0
+                while True:
+                    i = b.find(call, idx)
+                    if i == -1:
+                        break
+                    seg = b[i:b.find(")", i) + 1].lower()
+                    assert phrase not in seg, f"causal/conclusive title: {seg}"
+                    idx = i + 1
