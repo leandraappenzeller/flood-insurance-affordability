@@ -29,9 +29,14 @@ SUBSTANTIVE ORDER (console, result files, and final summary all follow it)
   2. FIAR (Flood Insurance Affordability Ratio) — state FIAR levels, the two
      states' positions in the national FIAR distribution, and the FIAR-vs-FEMA-
      flood-risk correlation (H4). Its denominator is COUNTED FROM THE DATA (the
-     units with tracts in the analysis panel), not the 51-unit classification
-     universe: Connecticut contributes no tracts, so the correlation runs on 50
-     — see section 2.3. Migrated from the old 07_fiar.py.
+     units with tracts in the analysis panel) rather than carried as a literal —
+     see section 2.3. That count is now the FULL 51: Connecticut contributed no
+     tracts until the Stage-07 geography repair of 2026-08-09, which restored its
+     285 tracts by harmonising the 2022 legacy-county -> planning-region recoding,
+     so the correlation that used to run on 50 units runs on 51. Because the
+     denominator is read out of the data, no code changed when that happened;
+     this paragraph is what was stale (D-E4, marked SUPERSEDED 2026-08-11).
+     Migrated from the old 07_fiar.py.
   3. COVERAGE-RESPONSE INDICATORS — the dynamic coverage-erosion indicators
      (CER/CDI/DII/CTU) in two cuts: (3.2) the direct FL-vs-AZ contrast of the
      indicators themselves (county-as-unit test, reusing 10_SQ2_indicators.py's
@@ -510,13 +515,6 @@ def print_key_result(text: str) -> None:
 def print_note(text: str) -> None:
     """Level-3: a short clarifying note."""
     print(f"  Note: {text}")
-
-
-def print_plain_block(title: str, lines: list[str]) -> None:
-    """A small labelled block of plain-language conclusion lines (level 3)."""
-    print(f"\n  {title}")
-    for ln in lines:
-        print(f"    {ln}")
 
 
 # ---- value formatting ------------------------------------------------------
@@ -1890,6 +1888,20 @@ def _write_sq3_result_dir(
 # =============================================================
 # MAIN
 # =============================================================
+
+def state_rank_summary_path(base_dir: str) -> str:
+    """Absolute path to the canonical H4 state-rank summary this stage writes.
+
+    ONE definition, for the writer here and for every reader elsewhere. It exists
+    because there were two: the D-RULE move of 2026-08-02 relocated this file from
+    data/processed/ to output/tables/sq3/<pair>/, the writer followed, and
+    11b_SQ3_robustness.py's reader did not. 11b kept joining the filename onto
+    proc_dir, found nothing, and silently dropped half its report — for nine days,
+    without an error, because a missing optional input looked like "SQ3 has not run
+    yet". A path spelled in two places is a path that can rot in one of them.
+    """
+    return os.path.join(base_dir, SQ3_CANONICAL_SUBDIR, FIAR_H4_STATE_RANK_FILENAME)
+
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     """Every file this stage declares it reads, the script that produces it, and

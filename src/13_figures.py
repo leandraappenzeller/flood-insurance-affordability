@@ -951,7 +951,9 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
     # the comparison may be drawn at all, which makes it a source of the figure's
     # existence even though none of its numbers are plotted.
     "sq3_coastal_inland_fiar_comparison": (
-        ("data/processed/fiar_coastal_inland_comparison.csv",
+        # Moved out of data/processed/ on 2026-08-11 (D-E10): it is a RESULT and
+        # now sits with every other SQ3 result table.
+        ("output/tables/sq3/coastal_inland/fiar_coastal_inland_comparison.csv",
          ("year", "role", "n_tracts_coastal", "n_tracts_inland",
           "pw_p50_coastal", "pw_p50_inland",
           "pw_p50_gap_coastal_minus_inland",
@@ -1484,9 +1486,10 @@ def _sq3_coastal_inland_stale_reason(csv_path: str, manifest_path: str,
         subject="the coastal/inland comparison",
         computed_by="PART 2B",
         carries="pw_p50_coastal and pw_p50_inland describe",
-        rerun=("Re-run `python src/11_SQ3_coastal_inland.py` WITHOUT --mode, "
-               "since PART 2D (the group burden threshold) is not used by this "
-               "figure and is the expensive half of that stage."),
+        # --mode is gone: it selected PART 2D, retired 2026-08-11 (D-E9). The stage
+        # now takes no mode and passing one is a hard argparse error, so telling a
+        # reader to omit a flag that no longer exists would send them looking for it.
+        rerun="Re-run `python src/11_SQ3_coastal_inland.py`.",
         refresh_input=("Run `python src/09_SQ1_national.py`, then re-run "
                        "`python src/11_SQ3_coastal_inland.py`."),
     )
@@ -6416,9 +6419,11 @@ def main() -> None:
     # beside its own point a legend would only restate the y tick labels). Type is
     # a step larger throughout — this one is built to be read off a projector.
     _ci3_year = max(YEARS)
-    _ci3_csv  = os.path.join(_PROC_DIR, "fiar_coastal_inland_comparison.csv")
-    _ci3_manifest = os.path.join(BASE_DIR, "output", "tables", "sq3",
-                                 "coastal_inland", "sq3_coastal_inland_manifest.json")
+    # D-E10 (2026-08-11): the PART 2B result moved out of data/processed/ into the
+    # SQ3 result tree, beside the manifest that already lived there.
+    _ci3_dir  = os.path.join(BASE_DIR, "output", "tables", "sq3", "coastal_inland")
+    _ci3_csv  = os.path.join(_ci3_dir, "fiar_coastal_inland_comparison.csv")
+    _ci3_manifest = os.path.join(_ci3_dir, "sq3_coastal_inland_manifest.json")
     _ci3_fiar_in = os.path.join(_PROC_DIR, f"fiar_tract_B19013_{_ci3_year}.parquet")
     _ci3_dist_csv = os.path.join(_SQ1_PRIMARY_DIR,
                                  f"02_fiar_distribution_{_ci3_year}.csv")

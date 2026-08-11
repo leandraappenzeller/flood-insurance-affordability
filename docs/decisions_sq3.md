@@ -93,6 +93,15 @@ Line-by-line removal record: `docs/11_dead_code_report.md`.
 
 ## D-2D — the GROUP-level Hansen re-run is RETAINED (2026-07-30)
 
+> **⚠ SUPERSEDED 2026-08-11 by [D-E9](#d-e9--the-coastalinland-hansen-threshold-arm-is-retired-2026-08-11).**
+> PART 2D is retired. The entry below is kept unedited because it records what was
+> decided on 2026-07-30 and why, and because the reason it stopped holding is
+> itself part of the record: its central argument — that each group spans enough
+> counties for the cluster bootstrap to be defensible — was about an estimator SQ2
+> no longer uses. D4 replaced the county-cluster bootstrap with equal-tract OLS and
+> HC0 standard errors, which removed the footing this decision was made on. Nothing
+> below was wrong when written; it was answering a question that changed.
+
 **Decision.** The coastal-vs-inland group threshold (PART 2D) is kept and
 rebased onto the post-2026-07-24 own-threshold H3 pipeline. Unlike the per-state
 fits, each group spans enough counties for the cluster bootstrap to be defensible.
@@ -195,6 +204,30 @@ chat). They continue the `D-E` numbering; nothing above is amended.
 ---
 
 ## D-E4 — Connecticut's absence is INHERITED, not an SQ3 choice (2026-07-30)
+
+> **⚠ SUPERSEDED 2026-08-11 — the condition it documents no longer exists.**
+> Connecticut is back. The **Stage-07 geography repair of 2026-08-09** harmonised
+> the 2022 legacy-county → planning-region recoding that broke the NFIP–ACS county
+> join, and CT now contributes **285 tracts in each of 2023 and 2024**. All 51
+> units are present in the FIAR panel, and SQ3's correlation runs on **51**, not
+> 50: `fiar_h4_state_rank_eal_corr.csv` from the 2026-08-09 run reports
+> `n_states = 51` in every row.
+>
+> **No SQ3 number changed as a result of this entry being superseded, and none was
+> changed to make it so.** The denominator had already been made a measured
+> quantity by fix V1 below — the code reads `corr["n_states"]` out of the data
+> instead of carrying "50" as a literal — so the repair simply flowed through. What
+> was stale was prose: the module docstring of `11_SQ3_statecomparison.py` still
+> asserted "Connecticut contributes no tracts, so the correlation runs on 50". That
+> sentence was corrected on 2026-08-11. `tests/test_sq3_phase1_cleanup.py`
+> (`TestConnecticutIsNoLongerAssumedAbsent`) pins both halves: no hardcoded 50-unit
+> denominator anywhere in the three SQ3 modules, and CT actually present in the
+> panel.
+>
+> The entry is kept in full because the *cause* it identifies — that SQ3 inherited
+> a geography problem rather than creating one — remains the correct account of
+> what happened between 2026-07-30 and 2026-08-09, and because V1/V1b below record
+> reporting fixes that are still live.
 
 **Decision.** Documentation only. Connecticut contributes **zero tracts** to the
 analysis panel, and SQ3 records where that happens rather than working around it.
@@ -328,3 +361,235 @@ section.
 > **4.** The tsunami margin is excluded from the primary flood-risk indicator
 > (ten-state coverage gap); a CFLD+IFLD+TSUN robustness variant leaves the
 > compared states' ranks unchanged.
+
+---
+
+# Phase 1 technical cleanup (2026-08-11)
+
+These follow the SQ3 diagnostic audit of 2026-08-11. They are **technical and
+provenance decisions only**. No estimator, weighting, test, multiple-testing rule
+or hypothesis changed in this pass, deliberately: mixing a path migration with an
+inferential redesign produces a diff in which neither can be reviewed. The
+statistical questions the audit raised are recorded at the end as approved
+DIRECTIONS, not as implemented changes.
+
+## D-E9 — the coastal/inland Hansen threshold arm is RETIRED (2026-08-11)
+
+**Decision.** PART 2D of `11_SQ3_coastal_inland.py` — the SQ2 Hansen (2000)
+estimator re-run once per state group — is **retired**. It supersedes **D-2D**.
+It is NOT re-run under the locked SQ2 estimator; it is removed.
+
+**Why.** Four reasons, in the order they matter:
+
+1. **The artefacts were a method generation out of date.** They were written
+   2026-08-07, before the D3 one-sided slope test, the D4 equal-tract migration,
+   the D6 Hansen LR set and the D7/D8 method lock. Measured against the frozen SQ2
+   summary: **44 columns present in the PART 2D artefact no longer exist**
+   (`beta_difference*`, the eleven `level_jump_*` inference columns,
+   `tau_ci_*_cluster`, the nine pairs-bootstrap columns, `shape_label`,
+   `weighting`) and **43 current SQ2 columns were absent** (`delta_beta*`,
+   `slope_p_one_sided*`, `eta_hat_sq`, the sixteen `tau_ci_*` set columns,
+   `alpha_below`/`alpha_above`, the fitted-value columns). Two of its six verdict
+   strings — "Joint structural break supported; decomposition inconclusive" and
+   "Threshold estimate weakly identified" — cannot be produced by the current code
+   at all.
+2. **The sample was the pre-repair one.** coastal 22,994 + inland 3,315 = **26,309**
+   tracts, against the frozen SQ2 CER sample of **25,505**. The Stage-07 geography
+   repair had not been applied.
+3. **D-2D's justification had expired.** It rested on each group spanning enough
+   counties for a county-cluster bootstrap. D4 removed that bootstrap. The code
+   itself said so: the retired lines 666-677 of `11_SQ3_coastal_inland.py` recorded
+   that "D-E3 and D-2D still rest on a county-cluster-bootstrap argument that no
+   longer applies. Both need re-deciding."
+4. **It bought at most one number.** The coastal group is 31 of 51 states and
+   reproduced the national sample rather than testing it independently — the
+   module's own docstring said the inland fit was "the informative half" — while
+   being by far the heaviest step in SQ3.
+
+The burden threshold is reported **nationally** by `10_SQ2_threshold.py`, which is
+final and frozen. **Nothing in `10_SQ2_threshold.py` was modified by this
+retirement.**
+
+**What was removed** (`11_SQ3_coastal_inland.py`, 256 lines):
+`run_coastal_inland_threshold()`, `_assert_group_out_dir_is_isolated()`,
+`_print_coastal_inland_threshold_report()`, the `_H3_VERDICT_COL` /
+`_H3_WEAK_FLAG_COL` constants, `THRESHOLD_COASTAL_INLAND_FILENAME`,
+`COASTAL_INLAND_THRESHOLD_SUBDIR`, the `load_sibling("10_SQ2_threshold.py")` call,
+the `import duckdb` that existed only to rebuild the SQ2 panel, the
+`df["weight"]` / `df["cluster"]` compatibility columns, the `SMOKE_SUBDIR` mirror
+and `resolve_mode_paths()` (both existed only to keep a reduced-bootstrap threshold
+run from overwriting a citable one), the `main(threshold_mode=...)` parameter, and
+the `--mode` / `--threshold` CLI flags. `premium_col`, flagged as dead by the
+audit, was inside the removed block and went with it.
+
+`--mode` and `--threshold` are **rejected explicitly** rather than dropped: a flag
+that simply vanishes produces "unrecognized arguments", which reads like a typo and
+sends the reader looking for the right spelling of something that no longer exists.
+Both now error with a message naming this decision.
+
+**Artefacts removed.** The whole `data/processed/sq3_coastal_inland/` tree — **54
+files, 12 MB**: per-group `threshold_h3_{summary,panel,bootstrap,lr_profile,
+regime_vif,residual_diagnostics}_*` for coastal and inland, the stacked
+`threshold_h3_summary_coastal_inland.csv`, and the parallel `smoke/` mirror of all
+of it. Nothing under `data/` is version-controlled (`.gitignore:8`, `data/*`), so
+these are regenerable generated artefacts and deletion is the repository's own
+convention for obsolete ones. They were removed rather than archived because the
+specific risk is citation: a stale group-scope threshold number left in a live
+result path contradicts the frozen SQ2 chapter on both estimator and sample, and
+an archived copy that anyone can still open does not remove that risk.
+
+`tests/test_sq3_phase1_cleanup.py::TestPart2DIsRetired` pins the retirement,
+including that the artefact tree does not reappear.
+
+## D-E10 — coastal/inland RESULTS move under `output/tables/` (2026-08-11)
+
+**Decision.** The three PART 2A-2C result tables move from `data/processed/` to
+**`output/tables/sq3/coastal_inland/`**.
+
+| artefact | old | new |
+|---|---|---|
+| `sq3_coastal_inland_grouping.csv` | `data/processed/` | `output/tables/sq3/coastal_inland/` |
+| `fiar_coastal_inland_comparison.csv` | `data/processed/` | `output/tables/sq3/coastal_inland/` |
+| `dyn_coastal_inland_national.csv` | `data/processed/` | `output/tables/sq3/coastal_inland/` |
+
+**Why.** The D-RULE of 2026-08-02 moved SQ3 results out of `data/processed/`
+because they are results, not intermediates. It was applied to
+`11_SQ3_statecomparison.py` and not to `11_SQ3_coastal_inland.py`, which left
+`output/tables/sq3/coastal_inland/` holding a manifest and **no tables** while the
+tables it described sat among the intermediates.
+
+Only results moved. The inputs this stage READS — `fiar_tract_B19013_{year}`,
+`dyn_panel_tract`, `nri_flood_index_tract` — are genuine processed-data artefacts
+and stay in `data/processed/`. The stage now takes `proc_dir` (read) and `out_dir`
+(write) as separate paths so the distinction is structural rather than a
+convention someone has to remember.
+
+`13_figures.py` was updated in the same pass — both its `FIGURE_SOURCES` entry and
+the `_ci3_csv` reader for `sq3_coastal_inland_fiar_comparison`.
+
+## D-E11 — a manifest may claim only what its own run wrote (2026-08-11)
+
+**Decision.** `11_SQ3_coastal_inland.py` builds its manifest output list by
+**recording writes**, never by testing whether a file exists.
+
+**The defect.** The output list was
+`[... for f in OUTPUT_FILENAMES if os.path.exists(...)]`. That conflates two
+different claims — *this run produced X* and *X is on disk* — and the difference
+is not academic. The manifest of **2026-08-09T15:40**, a run of **34.6 seconds**
+whose config records no threshold mode and which therefore never executed PART 2D,
+listed `data/processed/sq3_coastal_inland/threshold_h3_summary_coastal_inland.csv`
+among its own outputs. That file had been written two days earlier by a different
+estimator generation. A provenance record that adopts whatever it finds cannot
+support the reproducibility claim it exists to support.
+
+**The fix.** A small `WrittenArtefacts` recorder. `save()` is the only way an
+artefact enters the list, and it enters only after the write returns; a section
+that is skipped, or that raises, contributes nothing. The manifest also now records
+`sections` and `threshold_arm: retired (D-E9)` in its config block, so a reader can
+see what a given run was.
+
+`tests/test_sq3_phase1_cleanup.py::TestManifestClaimsOnlyWhatWasWritten`
+reproduces the original failure directly: a stale file is planted, a section that
+does not write it runs, and the manifest must not claim it.
+
+## D-E12 — 11b resolves its input canonically, and fails loudly without it (2026-08-11)
+
+**Decision.** Two changes to `11b_SQ3_robustness.py`:
+
+1. **The path comes from one shared resolver.** New
+   `11_SQ3_statecomparison.state_rank_summary_path(base_dir)` is the single
+   definition of where the H4 state-rank summary lives, used by the writer and by
+   every reader.
+2. **A missing state-rank summary raises.** New `MissingUpstreamArtefact`, named so
+   a caller can distinguish "the pipeline was run out of order" from an ordinary
+   missing file. The message names the missing path, the producing script
+   (`11_SQ3_statecomparison.py`), what it is needed for, and the full execution
+   order. The `StageInput` declaration is changed from `optional=True` to
+   `optional=False` to match.
+
+**Why.** 11b resolved the file against `proc_dir`:
+`data/processed/fiar_h4_state_rank_summary.csv`. The D-RULE moved it to
+`output/tables/sq3/fl_az_il/` on 2026-08-02 and the reader was not updated. The
+loader then degraded silently — `rank_summary = None`, a warning suggesting SQ3 had
+not been run, and **section 2.2 of the robustness report simply absent**. The file
+existed the entire time, in the right place. A canonical robustness run that
+produces a partial answer without saying so is worse than one that refuses to run,
+because only the second gets noticed. It went unnoticed for nine days.
+
+## D-E13 — Connecticut: D-E4 is superseded (2026-08-11)
+
+Recorded at **D-E4** above rather than restated here. In short: the Stage-07 repair
+of 2026-08-09 restored CT's 285 tracts, SQ3 now covers all 51 units, no number
+changed because the denominator was already measured rather than hardcoded, and the
+stale docstring sentence was corrected.
+
+---
+
+# Approved DIRECTIONS — specified but NOT implemented (2026-08-11)
+
+Approved by the author in principle and deliberately left unbuilt in Phase 1. Each
+needs its own specification before code is written. **Nothing in this section is in
+the codebase.**
+
+## Coastal grouping — unchanged for now
+
+The state-level rule **stands**: a state joins the coastal-exposure group if at
+least one of its tracts has `CFLD_EALT > 0`. Terminology and any statistical
+redesign are Phase 2. The audit's caution stands with it — the grouping measures
+*presence of modelled coastal-flood exposure somewhere in the state*, applied to
+every tract in that state, and 31 of 51 units qualify.
+
+## FIAR inference — state as the independent unit
+
+**Direction.** The coastal-exposure FIAR comparison will treat the **state** as the
+independent inferential unit, as PART 2C already does for the indicators. Pooled
+and policy-weighted FIAR quantities remain, as **descriptives**.
+
+## PART 2C — retained, with direct differences to be added
+
+**Direction.** PART 2C stays as it is. To be added: **direct coastal-minus-inland
+differences for CER / CDI / DII with bootstrap confidence intervals**. The existing
+Mann-Whitney contrasts and the Holm correction over the six indicators are
+unchanged by this and were not touched in Phase 1.
+
+## Market structure — 2024 levels
+
+**Direction.** To be added: 2024 policy counts, coastal/inland **shares**, total
+coverage, national coverage share, and **coverage per policy** — each reported as
+both a **pooled value** and a **state-level distribution summary**. The audit's
+distinction applies: "coastal tracts hold X% of all policies" and "the median
+coastal tract holds X policies" answer different questions, and with an 87/13 tract
+split they diverge sharply.
+
+## Premium development 2023 to 2024
+
+**Direction.** To be added.
+
+> **CRITICAL — the state median premium must be computed from the underlying
+> policy-level NFIP records.** It must **NOT** be approximated by a weighted median
+> of tract-level medians. A median of medians is not a median: the tract medians in
+> `fiar_tract_B19013_{year}.parquet` have already discarded the within-tract
+> distribution, and re-weighting them recovers a quantity with no policy-level
+> interpretation. The policy-level source is `nfip_sfh_analysis.parquet`.
+
+Keep **premium level**, **premium change** and **FIAR change** distinct — they are
+not interchangeable, and FIAR change moves with income as well as with price.
+
+## Literature sensitivity — CFLD vs IFLD dominant hazard
+
+**Direction, conditional on methodological review.** A dominant-hazard
+classification (coastal-flood versus inland-flood EAL per tract) may be added as a
+literature-aligned sensitivity. Not implemented, and not to be implemented without
+that review.
+
+> **Methodological caveat, already recorded in `08_NRI.py`.** CFLD and IFLD expected
+> annual losses are **not constructed on identical underlying methodologies**. Their
+> relative magnitudes therefore **cannot** be read as a pure physical
+> coastal-versus-fluvial risk-dominance measure. Any sensitivity built on their
+> ratio inherits this and must say so.
+
+Separately: **de Ruig et al. (2022) is not referenced anywhere in this repository** —
+not in code, comments, documentation or output names. There is currently no claim
+about it to audit and no quantity designated for comparison with it. External
+source review is required before any such comparison can be interpreted, and the
+coastal/inland grouping above must not be equated with a hazard-type contrast.

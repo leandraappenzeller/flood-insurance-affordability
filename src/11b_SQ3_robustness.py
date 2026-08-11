@@ -107,6 +107,10 @@ SQ3_LOG_SUBDIR         = _SQ3.SQ3_LOG_SUBDIR
 NRI_FLOOD_PRIMARY_PREFIXES       = _SQ3.NRI_FLOOD_HAZARD_PREFIXES         # CFLD+IFLD (primary indicator)
 NRI_FLOOD_TSUN_ROBUST_PREFIXES   = _SQ3.NRI_FLOOD_TSUN_ROBUST_PREFIXES    # CFLD+IFLD+TSUN (robustness variant)
 FIAR_H4_STATE_RANK_FILENAME      = _SQ3.FIAR_H4_STATE_RANK_FILENAME
+# The canonical resolver, not a locally-rebuilt path — see the docstring on
+# 11_SQ3_statecomparison.state_rank_summary_path for why this file in particular
+# is not allowed to spell that path for itself.
+state_rank_summary_path          = _SQ3.state_rank_summary_path
 load_fema_nri_state_eal          = _SQ3.load_fema_nri_state_eal
 describe_state_flood_risk_profile = _SQ3.describe_state_flood_risk_profile
 test_state_rank_eal_correlation  = _SQ3.test_state_rank_eal_correlation
@@ -132,7 +136,44 @@ FORCE_STALE: bool = False
 # NRI FLOOD RISK INDICATOR — TSUNAMI ROBUSTNESS  (Section B, recomputed here)
 # =============================================================
 
-def compute_tsunami_robustness(proc_dir: str) -> "dict | None":
+class MissingUpstreamArtefact(FileNotFoundError):
+    """A REQUIRED input produced by an earlier stage is not on disk.
+
+    Its own class so a caller can tell "the pipeline was run out of order" apart
+    from an ordinary missing file, and so the message can name the producing
+    script and the execution order rather than just a path.
+    """
+
+
+def _require_state_rank_summary(base_dir: str) -> pd.DataFrame:
+    """Load the H4 state-rank summary, or fail with an error that says what to run.
+
+    THIS USED TO DEGRADE SILENTLY, and that is the defect being fixed. The old code
+    set `rank_summary = None` on a miss and carried on, so section 2.2 — half the
+    robustness check — simply did not appear in the report, and the only trace was a
+    log line suggesting the state comparison had never been run. Combined with the
+    path rot fixed above, that is exactly what happened between 2026-08-02 and
+    2026-08-11: the file existed the whole time, in the right place, and the report
+    quietly omitted the correlation it was written to provide.
+
+    A canonical robustness run that produces a partial answer without saying so is
+    worse than one that refuses to run, because only the second gets noticed.
+    """
+    path = state_rank_summary_path(base_dir)
+    if not os.path.exists(path):
+        raise MissingUpstreamArtefact(
+            f"required input not found: {core_io.project_relative(path, base_dir)}\n"
+            f"  produced by : 11_SQ3_statecomparison.py\n"
+            f"  needed for  : the FIAR-vs-flood-risk correlation under both NRI "
+            f"margins (section 2.2 of this report)\n"
+            f"  run order   : 08_NRI.py -> 09_SQ1_national.py -> 10_SQ2_indicators.py "
+            f"-> 11_SQ3_statecomparison.py -> 11b_SQ3_robustness.py\n"
+            f"This stage will not emit a partial robustness report. Run "
+            f"11_SQ3_statecomparison.py first, then re-run this one.")
+    return pd.read_csv(path)
+
+
+def compute_tsunami_robustness(proc_dir: str, base_dir: str) -> "dict | None":
     """
     Re-run the state flood-risk ranking with the NRI Flood Risk Indicator Tsunami
     Robustness variant (CFLD+IFLD+TSUN) in place of the primary indicator
@@ -143,20 +184,18 @@ def compute_tsunami_robustness(proc_dir: str) -> "dict | None":
     hazard components from the raw CSV. Reuses 11_SQ3_statecomparison.py's
     load_fema_nri_state_eal (called once per hazard-margin set),
     describe_state_flood_risk_profile (for the compared states' ranks) and
-    test_state_rank_eal_correlation (for the FIAR-risk rho under both). Returns
-    None (with a logged note) if 08's artefacts are absent.
+    test_state_rank_eal_correlation (for the FIAR-risk rho under both).
+
+    Returns None (with a logged note) if 08_NRI.py's artefacts are absent — that
+    stage is genuinely optional here, because without it there is no ranking to
+    check at all and nothing partial is produced. The state-rank summary is NOT
+    optional and RAISES; see _require_state_rank_summary.
     """
-    rank_path = os.path.join(proc_dir, FIAR_H4_STATE_RANK_FILENAME)
     if not os.path.exists(os.path.join(proc_dir, _SQ3.NRI_STATE_INDEX_FILENAME)):
         log.warning("08_NRI.py's state index not found in %s — tsunami-robustness "
                     "section skipped (run 08_NRI.py).", proc_dir)
         return None
-    if not os.path.exists(rank_path):
-        log.warning("%s not found — tsunami-robustness correlation skipped (run 11_SQ3 first).",
-                    FIAR_H4_STATE_RANK_FILENAME)
-        rank_summary = None
-    else:
-        rank_summary = pd.read_csv(rank_path)
+    rank_summary = _require_state_rank_summary(base_dir)
 
     coastal  = _coastal_states_from_nri(proc_dir)
     nri_prim = load_fema_nri_state_eal(proc_dir, NRI_FLOOD_PRIMARY_PREFIXES)       # CFLD+IFLD
@@ -197,17 +236,17 @@ def compute_tsunami_robustness(proc_dir: str) -> "dict | None":
     # exact SQ3 Spearman machinery). Only the median FIAR ranks come from the SQ3
     # rank summary; BOTH flood-EAL margins are recomputed here from the raw NRI so
     # the comparison never depends on which definition happened to be in the CSV.
-    corr_compare = None
-    if rank_summary is not None:
-        base = rank_summary.drop(
-            columns=["FLOOD_EALT", "FLOOD_EALT_per_tract", "n_tracts_nri"], errors="ignore")
-        rs_prim = base.merge(nri_prim[["state_abbr", "FLOOD_EALT"]], on="state_abbr", how="left")
-        rs_robu = base.merge(nri_robu[["state_abbr", "FLOOD_EALT"]], on="state_abbr", how="left")
-        corr_prim = test_state_rank_eal_correlation(rs_prim, list(YEARS), eal_col="FLOOD_EALT")
-        corr_robu = test_state_rank_eal_correlation(rs_robu, list(YEARS), eal_col="FLOOD_EALT")
-        corr_prim.insert(0, "definition", "primary (CFLD+IFLD)")
-        corr_robu.insert(0, "definition", "tsunami-robust (CFLD+IFLD+TSUN)")
-        corr_compare = pd.concat([corr_prim, corr_robu], ignore_index=True)
+    # rank_summary is guaranteed present — _require_state_rank_summary raised
+    # otherwise — so this section is no longer conditional and cannot be skipped.
+    base = rank_summary.drop(
+        columns=["FLOOD_EALT", "FLOOD_EALT_per_tract", "n_tracts_nri"], errors="ignore")
+    rs_prim = base.merge(nri_prim[["state_abbr", "FLOOD_EALT"]], on="state_abbr", how="left")
+    rs_robu = base.merge(nri_robu[["state_abbr", "FLOOD_EALT"]], on="state_abbr", how="left")
+    corr_prim = test_state_rank_eal_correlation(rs_prim, list(YEARS), eal_col="FLOOD_EALT")
+    corr_robu = test_state_rank_eal_correlation(rs_robu, list(YEARS), eal_col="FLOOD_EALT")
+    corr_prim.insert(0, "definition", "primary (CFLD+IFLD)")
+    corr_robu.insert(0, "definition", "tsunami-robust (CFLD+IFLD+TSUN)")
+    corr_compare = pd.concat([corr_prim, corr_robu], ignore_index=True)
 
     return {
         "state_table":  state_table,
@@ -222,9 +261,10 @@ def print_tsunami_robustness_section(res: "dict | None") -> None:
     """Section 2: render the NRI Flood Risk Indicator tsunami-robustness check."""
     print_section(2, "NRI Flood Risk Indicator — tsunami robustness")
     if res is None:
-        print_note("NRI Census-tract CSV (or the FIAR rank summary) not available — "
-                   "tsunami-robustness check skipped. Run 08_NRI.py's input download and "
-                   "11_SQ3_statecomparison.py first.")
+        print_note("08_NRI.py's state index not available — tsunami-robustness check "
+                   "skipped. Run 08_NRI.py first. (A missing FIAR rank summary no "
+                   "longer lands here: it raises, rather than yielding a partial "
+                   "report.)")
         return
     print("  Swaps the primary NRI Flood Risk Indicator (coastal + inland, CFLD+IFLD) for the")
     print("  NRI Flood Risk Indicator Tsunami Robustness variant (coastal + inland + tsunami,")
@@ -289,8 +329,12 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     """
     Recompute the NRI Flood Risk Indicator tsunami-robustness check and render it as a
     focused robustness report. Reads the FIAR state-rank summary written by
-    11_SQ3_statecomparison.py (for the FIAR-risk correlation) and the raw FEMA NRI
-    (for both flood-EAL margins); skips gracefully if either is absent.
+    11_SQ3_statecomparison.py (for the FIAR-risk correlation) and 08_NRI.py's
+    prepared state rollup (for both flood-EAL margins).
+
+    A missing 08_NRI.py artefact skips the whole section, which produces nothing and
+    says so. A missing state-rank summary RAISES MissingUpstreamArtefact — it would
+    otherwise produce a report that silently omits half of itself.
     """
     _validate_report_mode()
     _SQ3._force_utf8_stdout()
@@ -312,10 +356,13 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     _derived_from = tuple(i.path for i in _upstream)
     _inputs = _upstream + [
         core_io.StageInput(
-            path=os.path.join(proc_dir, FIAR_H4_STATE_RANK_FILENAME),
+            # Canonical resolver, and NOT optional: this report cannot be produced
+            # without it, and declaring it optional is what let the missing file
+            # pass unnoticed through the provenance layer as well as the loader.
+            path=state_rank_summary_path(base_dir),
             produced_by="11_SQ3_statecomparison.py",
             depends_on=_derived_from,
-            optional=True),
+            optional=False),
     ]
     _declared = core_io.validate_inputs(_inputs, base_dir)
     _stale = core_io.assert_inputs_not_stale(_inputs, base_dir, force,
@@ -332,7 +379,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
 
     log.info("SQ3 robustness report started (%s)", _SQ3._comparison_label())
 
-    tsun = compute_tsunami_robustness(proc_dir)
+    tsun = compute_tsunami_robustness(proc_dir, base_dir)
 
     with _tee_stdout_to(summary_path):
         print_report_title(
