@@ -1318,10 +1318,21 @@ def premium_development(state_premium: pd.DataFrame, pooled: pd.DataFrame,
     policy identifier links them. Every row carries PREMIUM_DESIGN_NOTE so the
     forbidden readings cannot be attached to the numbers downstream.
 
-    THE GROUP TEST IS DELIBERATELY ABSENT. D-E31 leaves the choice of a
-    Mann-Whitney / rank-biserial test for premium growth to the author, so the
-    bootstrap CI for the direct difference is reported and the test columns say
-    `not implemented - author decision pending` rather than being quietly filled in.
+    THE GROUP TEST IS DELIBERATELY ABSENT (D-E37). No Mann-Whitney U, no
+    rank-biserial effect size, no further rank-based coastal-vs-no-coastal test on
+    premium growth. The PRIMARY inferential quantity is the coastal-exposure minus
+    no-coastal-exposure difference in state median premium growth, with its
+    state-level bootstrap interval (the D-E25 design), and that interval is the
+    complete inference rather than a first instalment of one: the estimand is a
+    magnitude, and an interval is the instrument for it. A rank test would answer a
+    different question -- whether the full distribution of state growth rates
+    separates -- which the research question never asked, and would add a fourth
+    confirmatory test outside the Holm family of three fixed by D-E24/D-E26.
+
+    The omitted `mwu_U`, `mwu_p_raw` and `rank_biserial_r` columns are written as
+    NaN and stamped with PREMIUM_TEST_STATUS, so the artefact records the omission
+    explicitly instead of leaving a silent gap. An absent column and a column that
+    says why it is empty read very differently to someone holding only the CSV.
     """
     y0, y1 = min(years), max(years)
     w = state_premium.pivot(index="state_abbr", columns="year",
