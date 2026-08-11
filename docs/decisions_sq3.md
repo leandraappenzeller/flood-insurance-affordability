@@ -971,6 +971,17 @@ divergence is reported rather than resolved by selection.
 
 ## D-E31 — premium inference (2026-08-11)
 
+> **RESOLVED by [D-E37](#d-e37--premium-growth-inference-is-the-bootstrap-interval-alone-2026-08-11).**
+> This entry left the Mann-Whitney / rank-biserial comparison for premium growth
+> conditional on later approval. It is **not retained**. SQ3-D inference is limited
+> to the locked State-median growth difference and its State-level bootstrap CI.
+> The sentence below reading "MWU and rank-biserial if retained in the
+> implementation specification" is answered: they are not.
+>
+> The entry is preserved unedited. Its other content -- the State as inferential
+> unit, and the standing prohibition on describing a State median-premium change as
+> a pure Risk Rating 2.0 price effect -- remains **live and unchanged**.
+
 **Decision.** Compare the State-level median-premium growth values between the two
 geographic groups. **Inferential unit: the STATE.**
 
@@ -1075,3 +1086,155 @@ route that might have supplied one is retired (D-E32).
 The paper is not held in this repository and nothing recorded here verifies any
 claim in it. External source review remains required before the comparison can be
 interpreted.
+
+---
+
+# Post-result decisions — the specification closes (2026-08-11)
+
+Two decisions taken after the Phase-2 Results Audit. They are the last
+methodological entries for SQ3: with them the specification is closed and the
+remaining work is figures and reporting.
+
+Both are **presentation and inference-scope** decisions. Neither changes a computed
+value, a sample, a weighting or an estimand. Nothing in D-E14 … D-E36 is reopened.
+
+## D-E37 — premium-growth inference is the bootstrap interval ALONE (2026-08-11)
+
+**Decision.** SQ3-D's inference is the direct difference and its interval. No
+Mann-Whitney U, no rank-biserial, no further hypothesis test for premium growth.
+
+The primary estimand is unchanged:
+
+```
+Delta_premium = median( g_median[s] | coastal-exposure )
+              - median( g_median[s] | no-coastal-exposure )
+
+  g_median[s] = ( MedianPremium[s,2024] - MedianPremium[s,2023] )
+                / MedianPremium[s,2023]
+
+  MedianPremium[s,y]  the TRUE policy-level median policyCost for state s in year y
+  inferential unit    the STATE
+```
+
+**Primary inference.** The direct coastal-minus-inland median difference, with a
+State-level bootstrap: states resampled with replacement independently within each
+group, each group keeping its own state count, **B = 5,000**, **percentile 95%
+interval** — the D-E25 design, unchanged.
+
+**Explicitly NOT used.** Mann-Whitney U; rank-biserial effect size; any further
+hypothesis test on premium growth.
+
+**Rationale.** Three reasons, in order.
+
+1. **The estimand is a magnitude, and the interval estimates it directly.** D-E29
+   fixed the target as the difference in median State premium-growth rates. A
+   confidence interval is the instrument for that question. Nothing further is
+   required to answer it.
+2. **A Mann-Whitney test answers a different question** — whether the full rank
+   distribution of State growth rates separates between the groups. That
+   distributional question is not the SQ3-D estimand and was not asked by the
+   approved research question. Reporting it would answer something nobody set out
+   to test.
+3. **It would add a fourth confirmatory test** to an architecture whose confirmatory
+   count is otherwise settled, sitting outside the Holm family of three fixed by
+   D-E24 and D-E26. That forces either an uncorrected extra test or a re-planning of
+   the multiplicity structure — a real cost, for no gain against reason 1.
+
+**The absence is deliberate and must be described as such.** SQ3-D is not an
+incomplete analysis and the missing test is not a gap. Text reporting the premium
+result should present the group summaries, the direct difference and the interval as
+the complete inference, and may state that no rank test was run because the quantity
+of interest is the difference in growth rather than rank separation.
+
+**Consequence for the artefact.** `sq3_premium_development.csv` already carries
+`group_test_status = "not implemented - author decision pending (D-E31)"` with NaN in
+its `mwu_U`, `mwu_p_raw` and `rank_biserial_r` columns. That string is now out of
+date in one word only: the decision is no longer pending, it is settled against
+adding the test. Whether the wording is refreshed at some future re-run is an
+implementation detail, not a methodological change — the columns stay NaN either way.
+
+**This decision was not made on a p-value.** None was ever computed for premium
+growth, in the design audit or the results audit. D-E34 applies.
+
+## D-E38 — rank-biserial: computation unchanged, direction always stated (2026-08-11)
+
+**Decision, in two halves.**
+
+**(a) The computation stays exactly as implemented.** For every State-level
+comparison where rank-biserial is part of the locked design — FIAR, CER, CDI,
+DII_combined — retain the existing statistic and the existing group ordering. Do
+**not** reverse the sign, redefine the statistic, publish `1 - r` instead, replace it
+with a probability-of-superiority measure, or alter any historical result.
+
+**(b) The direction is stated wherever the number appears.** No bare rank-biserial
+value may be published without its direction beside it.
+
+**The convention, written out so it cannot be inferred wrongly.** The implementation
+is
+
+```
+r = 1 - 2U / (n_x * n_y)     with x = COASTAL-EXPOSURE states
+                             U = #{x > y} + 0.5 * #{ties}
+```
+
+so that
+
+* **positive r** → coastal-exposure states tend to have **LOWER** values;
+* **negative r** → coastal-exposure states tend to have **HIGHER** values.
+
+This is the **opposite** of the common-language convention, under which a positive
+effect size normally means the first group is larger. A reader who applies the usual
+reading to a bare `r` will invert the conclusion. That is why (b) exists.
+
+**Reading the sign, per outcome** — included to make the convention unambiguous, not
+as evidence for the decision:
+
+| Outcome | Sign of r | Reads as |
+|---|---|---|
+| FIAR | positive | coastal-exposure states tend to have **lower** FIAR |
+| CER | positive | coastal-exposure states tend to have **lower** coverage erosion |
+| CDI | negative | coastal-exposure states tend to have **higher** CDI |
+| DII_combined | positive | coastal-exposure states tend to have **lower** deductible increase |
+
+**Reporting convention.** Acceptable forms include `r = +0.36 (coastal lower)` and
+`rank-biserial r = +0.52; coastal-exposure states tend to have lower CER`. The exact
+prose may be refined during the reporting phase; the requirement that the direction
+accompanies the value may not be dropped. A single methods-section footnote does
+**not** satisfy this — the direction belongs with every reported value, because a
+table read out of context is exactly where the inversion does its damage.
+
+**Rationale for retaining the computation.**
+
+* The implementation is internally consistent, and every published value reproduces
+  exactly from its own U.
+* The same convention is already used throughout the existing SQ3 outputs, including
+  PART 2B, which has reported it since before Phase 2.
+* Reversing the sign now would put the new tables in direct contradiction with the
+  historical ones and with archived results, for no gain in correctness.
+* **The issue is one of interpretation and reporting, not a computational error.**
+  Nothing here is statistically wrong, and this entry should not be read as saying
+  otherwise.
+
+> **Retain the computation; improve the presentation.**
+
+**Not a p-value selection.** The observed magnitudes and significance of the
+rank-biserial values played no part in this decision, which is about how a statistic
+is labelled rather than which statistic is used. D-E34 applies.
+
+---
+
+## Specification status after D-E38
+
+Every methodological question raised by the Phase-2 design audit and the Phase-2
+results audit is now settled. Nothing in D-E14 … D-E36 was reopened by these two
+entries: the FIAR primary weighting and equal-tract robustness, the State as
+inferential unit, 2024 as the primary FIAR year, the historical six-outcome PART 2C
+family, the focused CER/CDI/DII_combined Holm family, the DII hierarchy, the premium
+median as primary, the repeated cross-sectional premium design, the market-share
+denominator, the income-context definition, the retired EAL-dominance sensitivity
+and the de Ruig classification all stand exactly as recorded.
+
+**One substantive item remains open, and it is not a statistical implementation
+decision:** whether and how the de Ruig coastal–riverine comparison can be used,
+pending source and author clarification (D-E36). It does not block the figure and
+reporting phase.
