@@ -114,6 +114,10 @@ from config import YEARS, PROCESSED_DATA_DIR
 
 import numpy as np
 import pandas as pd
+# Phase 2 (D-E22, D-E29) reads POLICY-level records for the market-structure and
+# premium blocks. Those are exact group-wise aggregations over ~7.7M rows, so they
+# run in DuckDB against the parquet rather than loading it into pandas.
+import duckdb
 
 # The neutral provenance layer — files, hashes, git, console; nothing about SQ1.
 import core_io
@@ -125,12 +129,21 @@ import core_io
 #     national analyses. Nothing here duplicates that machinery. ---
 _SQ3 = core_io.load_sibling("11_SQ3_statecomparison.py", "_sq3_comparison")
 
+# 07_acs_nfip_match owns the ONE definition of "in force in year Y" for the whole
+# project. The Phase 2 policy-level blocks must use it rather than re-spelling the
+# predicate, or a State premium median would silently describe a different policy
+# universe from every other number in the thesis.
+_MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_sq3_nfip_match")
+
 # Shared constants / helpers / loaders pulled from the SQ3 STATE module, so the
 # moved coastal/inland functions below reference the SAME names they did when they
 # lived in 11_SQ3_statecomparison.py.
 US_STATES_AND_DC          = _SQ3.US_STATES_AND_DC
 REFERENCE_UNIVERSE_LABEL  = _SQ3.REFERENCE_UNIVERSE_LABEL
 TERRITORY_STATE_FIPS      = _SQ3.TERRITORY_STATE_FIPS
+# Phase 2 PART 2H keys the dyn panel's state rollup on FIPS, while the coastal
+# grouping is keyed on the abbreviation; this is the shared crosswalk between them.
+STATE_ABBR_TO_FIPS        = _SQ3.STATE_ABBR_TO_FIPS
 RANDOM_SEED               = _SQ3.RANDOM_SEED
 policy_weighted_quantiles = _SQ3.policy_weighted_quantiles
 _coastal_states_from_nri      = _SQ3._coastal_states_from_nri
@@ -183,6 +196,73 @@ def result_dir(base_dir: str) -> str:
 # D-E2: H5 is descriptive. Every comparison CSV carries this constant so a reader
 # of the artefact alone cannot mistake it for a confirmatory test result.
 COASTAL_INLAND_ROLE: str = "descriptive"
+
+# =============================================================
+# PHASE 2 (D-E14 .. D-E36) — constants
+# =============================================================
+# GROUP LABELS. The classification varies at STATE level and is broadcast to the
+# tracts and policies inside each state; it does NOT say that a given tract or
+# property is physically coastal. The labels say so.
+GROUP_COASTAL: str = "coastal_exposure"
+GROUP_INLAND: str = "no_coastal_exposure"
+GROUP_ORDER: tuple[str, str] = (GROUP_COASTAL, GROUP_INLAND)
+
+# Phase 2 output tables, all under SQ3_RESULT_SUBDIR (D-E10).
+STATE_FIAR_FILENAME              = "sq3_state_fiar.csv"
+FIAR_GROUP_COMPARISON_FILENAME   = "sq3_fiar_group_comparison.csv"
+INCOME_CONTEXT_FILENAME          = "sq3_income_context_2024.csv"
+MARKET_STRUCTURE_FILENAME        = "sq3_market_structure_2024.csv"
+STATE_INDICATOR_FILENAME         = "sq3_state_indicator_comparison.csv"
+STATE_PREMIUM_FILENAME           = "sq3_state_premium_2023_2024.csv"
+PREMIUM_DEVELOPMENT_FILENAME     = "sq3_premium_development.csv"
+
+# The policy-level source for the market-structure (D-E22) and premium (D-E29)
+# blocks. Named from 07's own constant so one rename reaches every reader.
+NFIP_ANALYSIS_FILENAME: str = _MATCH.NFIP_ANALYSIS_FILENAME
+
+# D-E18: 2024 is the primary FIAR year; 2023 is a stability comparison.
+PRIMARY_FIAR_YEAR: int = 2024
+
+# D-E25: the locked bootstrap for every Phase 2 group difference.
+GROUP_DIFF_N_BOOT: int = 5_000
+GROUP_DIFF_CI_PCT: tuple[float, float] = (2.5, 97.5)
+
+# Role strings, written into every Phase 2 artefact so a reader of the CSV alone
+# can tell a locked confirmatory test from a robustness or descriptive line.
+ROLE_PRIMARY_2024: str = "confirmatory_primary_2024"
+ROLE_STABILITY_2023: str = "stability_2023"
+ROLE_ROBUSTNESS_WEIGHTING: str = "robustness_to_within_state_weighting"
+ROLE_POOLED_DESCRIPTIVE: str = "pooled_policy_weighted_fiar_descriptive"
+ROLE_DESCRIPTIVE_MARKET: str = "descriptive_market_level"
+ROLE_CONFIRMATORY_FOCUSED: str = "confirmatory_focused_family"
+
+# D-E24 / D-E26: the NEW confirmatory family, fixed prospectively. DII_building,
+# DII_contents and CTU are NOT members -- they stay in the historical six-outcome
+# PART 2C output (D-E26) and in the appendix (D-E27).
+FOCUSED_OUTCOMES: tuple[str, str, str] = ("CER", "CDI", "DII_combined")
+
+# D-E24: what a POSITIVE coastal-minus-inland difference means, per outcome. The
+# six indicators are built upstream so that positive is adverse, so the reading is
+# uniform -- but it is written out per outcome because a sign convention that lives
+# only in a docstring is a sign convention that gets misquoted.
+FOCUSED_SIGN_MEANING: dict[str, str] = {
+    "CER":          "positive = greater policy erosion in coastal-exposure states",
+    "CDI":          "positive = greater coverage decline in coastal-exposure states",
+    "DII_combined": "positive = greater deductible increase in coastal-exposure states",
+}
+
+# D-E28: the premium design. Written into the artefacts and the manifest so the
+# forbidden readings cannot be attached to the numbers later.
+PREMIUM_DESIGN: str = "repeated_cross_section"
+PREMIUM_DESIGN_NOTE: str = (
+    "repeated cross-section: the 2023 and 2024 in-force snapshots are compared as "
+    "distributions. NOT a within-policy change, NOT same-policy repricing, NOT an "
+    "individual premium transition -- no persistent policy identifier links the two "
+    "snapshots (D-E28).")
+
+# D-E31: the premium group test is deliberately not implemented; the decision
+# record leaves it open. The artefact says so rather than leaving a silent gap.
+PREMIUM_TEST_STATUS: str = "not implemented - author decision pending (D-E31)"
 
 # =============================================================
 # PROVENANCE
@@ -511,6 +591,757 @@ def run_dyn_coastal_inland_tests(panel: pd.DataFrame, out_dir: str, proc_dir: st
 
 # %%
 # =============================================================
+# =============================================================
+# PHASE 2 — the substantive blocks locked in D-E14 .. D-E36
+#   2E. State FIAR       — primary (policy-weighted) + robustness (equal-tract)
+#   2F. Income context   — 2024, descriptive
+#   2G. Market structure — 2024, policy-level
+#   2H. Focused CER / CDI / DII_combined direct differences
+#   2I. Premium          — true policy-level State medians, 2023 -> 2024
+# =============================================================
+# =============================================================
+# EVERY block below shares one design, and it is the whole point of Phase 2:
+# the geographic classification varies at STATE level, so the STATE is the
+# independent inferential unit. Tracts and policies are used to BUILD a state's
+# value; they are never counted as independent observations of a state-level
+# label. See D-E14.
+
+
+def state_group_map(proc_dir: str) -> dict[str, str]:
+    """{state_abbr -> coastal_exposure | no_coastal_exposure} for the 51 units.
+
+    The primary classification is unchanged (D-E1, reaffirmed by the Phase 2 lock):
+    a state joins the coastal-exposure group if at least one of its tracts carries
+    CFLD_EALT > 0 in the FEMA NRI. Derived here from the same helper the rest of
+    SQ3 uses, so there is one rule and not two.
+    """
+    coastal = set(_coastal_states_from_nri(proc_dir)) & set(US_STATES_AND_DC)
+    return {s: (GROUP_COASTAL if s in coastal else GROUP_INLAND)
+            for s in US_STATES_AND_DC}
+
+
+def _mwu_with_effect(x: np.ndarray, y: np.ndarray) -> dict[str, float]:
+    """Mann-Whitney U, its two-sided p, and the rank-biserial effect size.
+
+    Shared by every Phase 2 group comparison so the statistic and the effect size
+    are computed identically everywhere. The implementation is the project's only
+    MWU (sq2_core.mwu_normal_approx); the effect size is the same rank-biserial
+    transform PART 2B has always used, r = 1 - 2U/(n_x n_y).
+
+    WHAT THE TEST IS (D-E20). Mann-Whitney U tests RANK / DISTRIBUTIONAL SEPARATION
+    -- probabilistic dominance, the tendency of a draw from one group to exceed a
+    draw from the other. It is NOT a test of equality of medians, and nothing that
+    consumes this function may describe it as one.
+    """
+    x = np.asarray(x, dtype=float); y = np.asarray(y, dtype=float)
+    x = x[np.isfinite(x)]; y = y[np.isfinite(y)]
+    u, p = _ind_mwu_normal_approx(x, y)
+    n_x, n_y = len(x), len(y)
+    r = (1.0 - 2.0 * u / (n_x * n_y)) if (n_x and n_y) else float("nan")
+    return {"n_coastal": n_x, "n_inland": n_y, "mwu_U": float(u),
+            "mwu_p_raw": float(p), "rank_biserial_r": float(r)}
+
+
+def group_median_difference_bootstrap(
+    x: np.ndarray, y: np.ndarray, n_boot: int = GROUP_DIFF_N_BOOT,
+    seed: int = RANDOM_SEED,
+) -> dict[str, float]:
+    """Percentile CI for median(x) - median(y), resampling STATES within each group.
+
+    THE LOCKED DESIGN (D-E25). Per draw: resample the coastal states with
+    replacement, resample the inland states with replacement, PRESERVE each group's
+    original state count, recompute each group's median, take the difference.
+    B = 5,000, percentile 95% interval.
+
+    The resampling unit is the STATE because the group label varies at state level
+    and nowhere else. Resampling the ~22,000 coastal tracts instead would treat one
+    label as if it had been drawn 22,000 times and would return an interval roughly
+    sqrt(22229/31) ~ 27 times too narrow. The docstring says this because the
+    mistake is easy, invisible in the output, and fatal to the inference.
+
+    Percentile, not BCa or basic: percentile at 2.5/97.5 is the only interval type
+    anywhere in this repository, and Phase 2 introduces no new method (D-E25).
+    """
+    x = np.asarray(x, dtype=float); y = np.asarray(y, dtype=float)
+    x = x[np.isfinite(x)]; y = y[np.isfinite(y)]
+    n_x, n_y = len(x), len(y)
+    point = float(np.median(x) - np.median(y)) if (n_x and n_y) else float("nan")
+    if n_x == 0 or n_y == 0:
+        return {"diff_median": point, "ci_lo": float("nan"), "ci_hi": float("nan"),
+                "n_boot": 0, "boot_seed": seed}
+    rng = np.random.default_rng(seed)
+    boot = np.empty(n_boot, dtype=float)
+    for b in range(n_boot):
+        bx = x[rng.integers(n_x, size=n_x)]      # size preserved, by design
+        by = y[rng.integers(n_y, size=n_y)]
+        boot[b] = np.median(bx) - np.median(by)
+    lo, hi = np.percentile(boot, GROUP_DIFF_CI_PCT)
+    return {"diff_median": point, "ci_lo": float(lo), "ci_hi": float(hi),
+            "n_boot": int(n_boot), "boot_seed": int(seed)}
+
+
+def _group_values(frame: pd.DataFrame, col: str,
+                  group_col: str = "group") -> tuple[np.ndarray, np.ndarray]:
+    """The coastal and inland vectors of *col*, one entry per state."""
+    return (frame.loc[frame[group_col] == GROUP_COASTAL, col].to_numpy(dtype=float),
+            frame.loc[frame[group_col] == GROUP_INLAND, col].to_numpy(dtype=float))
+
+
+# %%
+# -------------------------------------------------------------
+# PART 2E — State FIAR: primary (policy-weighted) and robustness (equal-tract)
+# -------------------------------------------------------------
+
+def state_fiar_summaries(df_fiar_by_year: "dict[int, pd.DataFrame]",
+                         years: "list[int]", proc_dir: str) -> pd.DataFrame:
+    """One FIAR value per State per year, in BOTH locked weightings.
+
+    PRIMARY (D-E14)   state_fiar_pw_median = weightedMedian(FIAR_median, n_policies)
+                      over the eligible tracts of the state -- the tract-level
+                      affordability burden at the typical INSURED-POLICY location.
+    ROBUSTNESS (D-E17) state_fiar_ew_median = median(FIAR_median), one vote per
+                      tract -- the typical TRACT.
+
+    The two differ only in the within-state aggregation. Both produce exactly one
+    row per (state, year), which is what makes the state the inferential unit: the
+    comparison downstream never sees a tract again.
+
+    The weighted median comes from core_stats.weighted_quantiles via the module's
+    existing `policy_weighted_quantiles` binding -- the project's single
+    implementation, shared with SQ1. No new quantile code is written here.
+    """
+    grp = state_group_map(proc_dir)
+    rows = []
+    for year in years:
+        df = df_fiar_by_year[year]
+        df = df[df["propertyState"].isin(US_STATES_AND_DC)]
+        for st, sub in df.groupby("propertyState", sort=True):
+            f = sub["FIAR_median"].to_numpy(dtype=float)
+            w = sub["n_policies"].to_numpy(dtype=float)
+            # One finite-FIAR restriction for both summaries, so the primary and the
+            # robustness describe the SAME tract set and any difference between them
+            # is the weighting alone -- which is the only thing D-E17 varies.
+            m = np.isfinite(f)
+            f, w = f[m], w[m]
+            if f.size == 0:
+                continue
+            rows.append({
+                "state_abbr": st,
+                "group": grp[st],
+                "year": year,
+                "n_tracts": int(f.size),
+                "n_policies": float(np.nansum(w)),
+                "state_fiar_pw_median": float(policy_weighted_quantiles(f, w, [50])[0]),
+                "state_fiar_ew_median": float(np.median(f)),
+            })
+    out = pd.DataFrame(rows).sort_values(["year", "state_abbr"], ignore_index=True)
+    return out
+
+
+def _fiar_comparison_row(state_fiar: pd.DataFrame, year: int, col: str,
+                         role: str, weighting: str) -> dict:
+    """One comparison row: group summaries, MWU, effect size, median difference.
+
+    The MWU and the median-difference bootstrap are BOTH reported because they
+    answer different questions (D-E20): the first is a rank/dominance test, the
+    second a location magnitude with an interval. They are complementary, and the
+    row keeps them in separate, differently-named columns so no reader can take the
+    p-value as a test of the difference.
+    """
+    sub = state_fiar[state_fiar["year"] == year]
+    x, y = _group_values(sub, col)
+    test = _mwu_with_effect(x, y)
+    boot = group_median_difference_bootstrap(x, y)
+    return {
+        "role": role,
+        "year": year,
+        "fiar_statistic": col,
+        "within_state_weighting": weighting,
+        "inferential_unit": "state",
+        "n_coastal_states": test["n_coastal"],
+        "n_inland_states": test["n_inland"],
+        "coastal_state_median": float(np.median(x)) if len(x) else np.nan,
+        "inland_state_median": float(np.median(y)) if len(y) else np.nan,
+        "coastal_state_mean": float(np.mean(x)) if len(x) else np.nan,
+        "inland_state_mean": float(np.mean(y)) if len(y) else np.nan,
+        "diff_state_median_coastal_minus_inland": boot["diff_median"],
+        "diff_ci_lo": boot["ci_lo"],
+        "diff_ci_hi": boot["ci_hi"],
+        "diff_n_boot": boot["n_boot"],
+        "diff_boot_seed": boot["boot_seed"],
+        "mwu_U": test["mwu_U"],
+        "mwu_p_raw": test["mwu_p_raw"],
+        "rank_biserial_r": test["rank_biserial_r"],
+        "mwu_interpretation": ("rank / distributional separation (probabilistic "
+                               "dominance); NOT a test of equality of medians"),
+    }
+
+
+def compare_state_fiar(state_fiar: pd.DataFrame,
+                       df_fiar_by_year: "dict[int, pd.DataFrame]",
+                       proc_dir: str) -> pd.DataFrame:
+    """The three locked FIAR comparisons plus the pooled descriptive quantity.
+
+    Rows, in the order the decision record fixes them:
+      1. PRIMARY 2024, policy-weighted state median               (D-E14, D-E18)
+      2. STABILITY 2023, policy-weighted state median             (D-E18)
+      3. ROBUSTNESS 2024, equal-tract state median                (D-E17)
+      4. ROBUSTNESS 2023, equal-tract -- stored for completeness, NOT promoted
+      5-6. POOLED policy-weighted descriptive, per year           (D-E19)
+
+    Rows 1-4 are STATE-level: n = 31 vs 20, one observation per state, Florida and
+    Rhode Island weighted identically. Rows 5-6 are a different estimand entirely --
+    an insured-population quantity over all tracts -- and carry `inferential_unit =
+    none (descriptive)` plus NaN in every test column, so the file cannot be read as
+    though the state test were testing the pooled gap (D-E19).
+
+    NO Holm correction is applied across these rows. There is exactly ONE
+    confirmatory FIAR test (row 1); the stability, robustness and descriptive rows
+    are not members of a confirmatory family (D-E18).
+    """
+    rows = [
+        _fiar_comparison_row(state_fiar, PRIMARY_FIAR_YEAR, "state_fiar_pw_median",
+                             ROLE_PRIMARY_2024, "policy-weighted (n_policies)"),
+        _fiar_comparison_row(state_fiar, 2023, "state_fiar_pw_median",
+                             ROLE_STABILITY_2023, "policy-weighted (n_policies)"),
+        _fiar_comparison_row(state_fiar, PRIMARY_FIAR_YEAR, "state_fiar_ew_median",
+                             ROLE_ROBUSTNESS_WEIGHTING, "equal-tract"),
+        _fiar_comparison_row(state_fiar, 2023, "state_fiar_ew_median",
+                             f"{ROLE_ROBUSTNESS_WEIGHTING}_2023_stored_not_promoted",
+                             "equal-tract"),
+    ]
+    # The pooled insured-population quantity (D-E19). Same numbers PART 2B has
+    # always reported, carried here so the two estimands sit side by side and
+    # visibly differ -- but never in the same columns as the state test.
+    grp = state_group_map(proc_dir)
+    for year in sorted(df_fiar_by_year):
+        df = df_fiar_by_year[year]
+        df = df[df["propertyState"].isin(US_STATES_AND_DC)].copy()
+        g = df["propertyState"].map(grp)
+        pooled = {}
+        for label in GROUP_ORDER:
+            sel = (g == label).to_numpy()
+            f = df.loc[sel, "FIAR_median"].to_numpy(dtype=float)
+            w = df.loc[sel, "n_policies"].to_numpy(dtype=float)
+            m = np.isfinite(f)
+            pooled[label] = (float(policy_weighted_quantiles(f[m], w[m], [50])[0])
+                             if m.any() else np.nan)
+            pooled[f"{label}_n_tracts"] = int(m.sum())
+        rows.append({
+            "role": ROLE_POOLED_DESCRIPTIVE,
+            "year": year,
+            "fiar_statistic": "pooled_policy_weighted_p50",
+            "within_state_weighting": "n/a - pooled across all tracts in the group",
+            "inferential_unit": "none (descriptive)",
+            "n_coastal_states": np.nan, "n_inland_states": np.nan,
+            "coastal_state_median": pooled[GROUP_COASTAL],
+            "inland_state_median": pooled[GROUP_INLAND],
+            "coastal_state_mean": np.nan, "inland_state_mean": np.nan,
+            "diff_state_median_coastal_minus_inland":
+                pooled[GROUP_COASTAL] - pooled[GROUP_INLAND],
+            "diff_ci_lo": np.nan, "diff_ci_hi": np.nan,
+            "diff_n_boot": np.nan, "diff_boot_seed": np.nan,
+            "mwu_U": np.nan, "mwu_p_raw": np.nan, "rank_biserial_r": np.nan,
+            "mwu_interpretation": ("not tested here - this is the insured-population "
+                                   "descriptive estimand, not the state comparison"),
+            "n_tracts_coastal": pooled[f"{GROUP_COASTAL}_n_tracts"],
+            "n_tracts_inland": pooled[f"{GROUP_INLAND}_n_tracts"],
+        })
+    return pd.DataFrame(rows)
+
+
+# %%
+# -------------------------------------------------------------
+# PART 2F — 2024 income context (D-E21, DESCRIPTIVE ONLY)
+# -------------------------------------------------------------
+
+def income_context(df_fiar_by_year: "dict[int, pd.DataFrame]", year: int,
+                   proc_dir: str) -> pd.DataFrame:
+    """Equal-tract median of tract median household income, per geographic group.
+
+        Income_tract50[g] = median( median_hh_income[i] )   over eligible tracts i in g
+
+    DESCRIPTIVE ONLY -- no test is run, and none may be added without a separate
+    decision (D-E21).
+
+    TERMINOLOGY, which the artefact carries in its own `quantity` column: this is
+    the MEDIAN TRACT MEDIAN HOUSEHOLD INCOME. It is NOT the median household income
+    of coastal states. The inputs are ACS B19013 tract medians, and a median of
+    tract medians cannot recover the pooled household-level median -- the
+    within-tract distribution was discarded before this stage ever sees the data.
+    """
+    grp = state_group_map(proc_dir)
+    df = df_fiar_by_year[year]
+    df = df[df["propertyState"].isin(US_STATES_AND_DC)].copy()
+    df["group"] = df["propertyState"].map(grp)
+    rows = []
+    for label in GROUP_ORDER:
+        v = df.loc[df["group"] == label, "median_hh_income"].to_numpy(dtype=float)
+        v = v[np.isfinite(v)]
+        rows.append({
+            "group": label,
+            "year": year,
+            "quantity": "median_tract_median_household_income",
+            "source": "ACS B19013 tract median household income (median_hh_income)",
+            "weighting": "equal-tract",
+            "role": "descriptive",
+            "n_tracts": int(v.size),
+            "median_tract_median_household_income": float(np.median(v)) if v.size else np.nan,
+            "q25": float(np.percentile(v, 25)) if v.size else np.nan,
+            "q75": float(np.percentile(v, 75)) if v.size else np.nan,
+            "note": ("median of TRACT medians; not the household-level median income "
+                     "of the group (D-E21)"),
+        })
+    return pd.DataFrame(rows)
+
+
+# %%
+# -------------------------------------------------------------
+# PART 2G — 2024 market structure (D-E22, D-E23)
+# -------------------------------------------------------------
+
+def _policy_state_aggregates(proc_dir: str, year: int) -> pd.DataFrame:
+    """Per-state policy count and coverage sums, straight from the policy records.
+
+    Reads nfip_sfh_analysis.parquet through DuckDB under 07's in-force predicate,
+    restricted to the 51 analysis units. Territories (PR, VI, GU, MP) are excluded
+    from the numerator AND the denominator, which is what makes every share in this
+    block a share of the 51-unit analytical sample (D-E22).
+
+    COVERAGE CONVENTION. Combined = building + COALESCE(contents, 0), the project's
+    P3 headline (10_SQ2_indicators.COVERAGE_SCOPE = "total", _coverage_expr). A
+    policy with no contents cover contributes ZERO contents dollars, not a missing
+    value: not buying contents cover is a fact about the policy, not absent data.
+    This is the same convention that underlies CDI, so coverage-per-policy here and
+    CDI's mean coverage are the same construct.
+    """
+    nfip = os.path.join(proc_dir, NFIP_ANALYSIS_FILENAME).replace(os.sep, "/")
+    if not os.path.exists(nfip):
+        raise FileNotFoundError(
+            f"required input not found: {NFIP_ANALYSIS_FILENAME}\n"
+            f"  produced by : 03_nfip_filters_applied.py\n"
+            f"  needed for  : the 2024 market-structure and premium blocks")
+    states = ",".join("'" + s + "'" for s in US_STATES_AND_DC)
+    predicate = _MATCH.in_force_predicate(year, alias="p")
+    con = duckdb.connect()
+    try:
+        con.execute("SET memory_limit='4GB'")
+        return con.execute(f"""
+            SELECT p.propertyState                                   AS state_abbr,
+                   COUNT(*)                                          AS n_policies,
+                   SUM(p.totalBuildingInsuranceCoverage)             AS building_coverage,
+                   SUM(COALESCE(p.totalContentsInsuranceCoverage,0)) AS contents_coverage,
+                   SUM(p.totalBuildingInsuranceCoverage
+                       + COALESCE(p.totalContentsInsuranceCoverage,0))
+                                                                     AS combined_coverage
+            FROM read_parquet('{nfip}') p
+            WHERE {predicate} AND p.propertyState IN ({states})
+            GROUP BY 1 ORDER BY 1""").df()
+    finally:
+        con.close()
+
+
+def market_structure(proc_dir: str, year: int) -> pd.DataFrame:
+    """2024 market structure: state rows, then pooled and distribution group rows.
+
+    THREE ROW KINDS, distinguished by `row_kind`, deliberately not merged (D-E23):
+
+      state    one per state -- count, coverage, coverage per policy, shares
+      pooled   one per group -- the group's TOTALS and its share of the 51-unit
+               sample; this describes MARKET SIZE
+      state_distribution
+               one per group -- n states, median, Q25, Q75 (and mean) of the STATE
+               values; this describes geographic differences independently of the
+               very unequal group sizes
+
+    Both group kinds are required because the classification produces a ~95/5 split
+    by policy: a pooled total alone would present a group-size artefact as a
+    geographic finding. Median and IQR lead for the count and coverage totals
+    because those are strongly right-skewed; the mean is carried beside them but
+    does not replace them.
+    """
+    agg = _policy_state_aggregates(proc_dir, year)
+    grp = state_group_map(proc_dir)
+    agg["group"] = agg["state_abbr"].map(grp)
+    tot_pol = float(agg["n_policies"].sum())
+    tot_cov = float(agg["combined_coverage"].sum())
+    agg["coverage_per_policy"] = agg["combined_coverage"] / agg["n_policies"]
+    agg["policy_share_pct"] = 100.0 * agg["n_policies"] / tot_pol
+    agg["combined_coverage_share_pct"] = 100.0 * agg["combined_coverage"] / tot_cov
+
+    rows = [{"row_kind": "state", "year": year, **r}
+            for r in agg.to_dict("records")]
+
+    for label in GROUP_ORDER:
+        sub = agg[agg["group"] == label]
+        n_pol = float(sub["n_policies"].sum())
+        c_comb = float(sub["combined_coverage"].sum())
+        rows.append({
+            "row_kind": "pooled", "year": year, "state_abbr": "", "group": label,
+            "n_states": int(len(sub)),
+            "n_policies": n_pol,
+            "building_coverage": float(sub["building_coverage"].sum()),
+            "contents_coverage": float(sub["contents_coverage"].sum()),
+            "combined_coverage": c_comb,
+            "coverage_per_policy": c_comb / n_pol if n_pol else np.nan,
+            "policy_share_pct": 100.0 * n_pol / tot_pol,
+            "combined_coverage_share_pct": 100.0 * c_comb / tot_cov,
+            "denominator": ("final analytical NFIP sample, 50 states + DC "
+                            "(territories excluded)"),
+        })
+        for metric in ("n_policies", "combined_coverage", "coverage_per_policy"):
+            v = sub[metric].to_numpy(dtype=float)
+            rows.append({
+                "row_kind": "state_distribution", "year": year, "state_abbr": "",
+                "group": label, "metric": metric, "n_states": int(len(v)),
+                "median": float(np.median(v)), "q25": float(np.percentile(v, 25)),
+                "q75": float(np.percentile(v, 75)), "mean": float(np.mean(v)),
+                "min": float(np.min(v)), "max": float(np.max(v)),
+            })
+    return pd.DataFrame(rows)
+
+
+# %%
+# -------------------------------------------------------------
+# PART 2H — focused CER / CDI / DII_combined direct differences (D-E24 .. D-E27)
+# -------------------------------------------------------------
+
+def focused_indicator_comparison(panel: pd.DataFrame, mask_cer: pd.Series,
+                                 mask_cdidii: pd.Series, proc_dir: str) -> pd.DataFrame:
+    """The NEW confirmatory family: CER, CDI, DII_combined at STATE level.
+
+    Distinct from, and additional to, the historical six-outcome PART 2C output,
+    which is retained unchanged with its own six-outcome Holm family (D-E26). This
+    function does NOT rewrite that; it adds the prospectively locked family of
+    three.
+
+    Per outcome, using ONE ratio-of-sums value per state from SQ2's own rollup:
+      * coastal and inland state medians;
+      * the direct difference median(coastal) - median(inland), with a state
+        resampling bootstrap CI (D-E25);
+      * Mann-Whitney U with rank-biserial r;
+      * Holm-adjusted p across EXACTLY {CER, CDI, DII_combined}.
+
+    The bootstrap CI and the MWU are complementary and are never conflated: the
+    interval is a magnitude for the median difference, the test is about rank
+    separation (D-E20, D-E24).
+    """
+    grp_fips = {STATE_ABBR_TO_FIPS[s]: g
+                for s, g in state_group_map(proc_dir).items()
+                if s in STATE_ABBR_TO_FIPS}
+    roll = _ind_rollup_cache(panel)
+    rows, praw = [], {}
+    for name in FOCUSED_OUTCOMES:
+        stag = "cer" if name == "CER" else "cdidii"
+        samp = mask_cer if name == "CER" else mask_cdidii
+        by_state = roll(f"{stag}:state", samp, "state")
+        v = by_state[["geo_key", name]].copy()
+        v["group"] = v["geo_key"].map(grp_fips)
+        v = v[v["group"].notna() & np.isfinite(v[name].to_numpy(dtype=float))]
+        x, y = _group_values(v, name)
+        test = _mwu_with_effect(x, y)
+        boot = group_median_difference_bootstrap(x, y)
+        praw[name] = test["mwu_p_raw"]
+        rows.append({
+            "role": ROLE_CONFIRMATORY_FOCUSED,
+            "outcome": name,
+            "inferential_unit": "state",
+            "n_coastal_states": test["n_coastal"],
+            "n_inland_states": test["n_inland"],
+            "coastal_state_median": float(np.median(x)) if len(x) else np.nan,
+            "inland_state_median": float(np.median(y)) if len(y) else np.nan,
+            "coastal_state_mean": float(np.mean(x)) if len(x) else np.nan,
+            "inland_state_mean": float(np.mean(y)) if len(y) else np.nan,
+            "diff_state_median_coastal_minus_inland": boot["diff_median"],
+            "diff_ci_lo": boot["ci_lo"], "diff_ci_hi": boot["ci_hi"],
+            "diff_n_boot": boot["n_boot"], "diff_boot_seed": boot["boot_seed"],
+            "mwu_U": test["mwu_U"], "mwu_p_raw": test["mwu_p_raw"],
+            "rank_biserial_r": test["rank_biserial_r"],
+            "sign_interpretation": FOCUSED_SIGN_MEANING[name],
+            "holm_family": " + ".join(FOCUSED_OUTCOMES),
+            "mwu_interpretation": ("rank / distributional separation; the bootstrap "
+                                   "CI is the magnitude for the median difference "
+                                   "and the two are complementary, not the same test"),
+        })
+    holm = _ind_holm_pvalues(praw)
+    for r in rows:
+        r["mwu_p_holm"] = holm[r["outcome"]]
+    return pd.DataFrame(rows)
+
+
+# %%
+# -------------------------------------------------------------
+# PART 2I — premium: true policy-level State medians, 2023 -> 2024 (D-E28 .. D-E31)
+# -------------------------------------------------------------
+
+def state_premium_summaries(proc_dir: str, years: "list[int]") -> pd.DataFrame:
+    """TRUE policy-level premium statistics per state and year.
+
+    Computed directly over individual `policyCost` values with DuckDB's exact
+    group-wise aggregates. `policyCost` is the project's final policy-level premium
+    variable -- total household out-of-pocket cost, fees included, filtered to
+    strictly positive upstream (03_nfip_filters_applied, Filter 5).
+
+    THE PROHIBITED SHORTCUTS (D-E29), stated because the tract panel makes them
+    easy: this is NOT a median of tract medians, NOT a weighted median of tract
+    medians, and NOT a weighted mean of tract medians. A median of medians is not a
+    median -- the tract medians have already discarded the within-tract distribution
+    and no re-weighting recovers it. The policy records are the source, and
+    tests/test_sq3_phase2.py constructs a skewed case where the two differ and
+    asserts this function returns the true one.
+    """
+    nfip = os.path.join(proc_dir, NFIP_ANALYSIS_FILENAME).replace(os.sep, "/")
+    if not os.path.exists(nfip):
+        raise FileNotFoundError(
+            f"required input not found: {NFIP_ANALYSIS_FILENAME}\n"
+            f"  produced by : 03_nfip_filters_applied.py\n"
+            f"  needed for  : true policy-level state premium statistics (D-E29)")
+    states = ",".join("'" + s + "'" for s in US_STATES_AND_DC)
+    con = duckdb.connect()
+    frames = []
+    try:
+        con.execute("SET memory_limit='4GB'")
+        for year in years:
+            predicate = _MATCH.in_force_predicate(year, alias="p")
+            frames.append(con.execute(f"""
+                SELECT p.propertyState                    AS state_abbr,
+                       {year}                             AS year,
+                       COUNT(*)                           AS n_policies,
+                       avg(p.policyCost)                  AS mean_premium,
+                       median(p.policyCost)               AS median_premium,
+                       quantile_cont(p.policyCost, 0.25)  AS q25_premium,
+                       quantile_cont(p.policyCost, 0.75)  AS q75_premium,
+                       quantile_cont(p.policyCost, 0.90)  AS p90_premium,
+                       stddev_samp(p.policyCost)          AS sd_premium
+                FROM read_parquet('{nfip}') p
+                WHERE {predicate} AND p.propertyState IN ({states})
+                GROUP BY 1,2 ORDER BY 1""").df())
+    finally:
+        con.close()
+    out = pd.concat(frames, ignore_index=True)
+    grp = state_group_map(proc_dir)
+    out.insert(1, "group", out["state_abbr"].map(grp))
+    out["premium_variable"] = "policyCost"
+    out["premium_basis"] = "true policy-level (individual policy records)"
+    return out
+
+
+def _pooled_premium(proc_dir: str, years: "list[int]") -> pd.DataFrame:
+    """Pooled policy median and mean per GROUP and year (D-E22 descriptive).
+
+    A pooled median over every policy in the group -- valid because the policy
+    observations exist -- and explicitly NOT a summary of the state values. It is
+    labelled `descriptive_market_level` and must never be used as a state-level
+    inferential observation.
+    """
+    nfip = os.path.join(proc_dir, NFIP_ANALYSIS_FILENAME).replace(os.sep, "/")
+    grp = state_group_map(proc_dir)
+    con = duckdb.connect()
+    rows = []
+    try:
+        con.execute("SET memory_limit='4GB'")
+        for year in years:
+            predicate = _MATCH.in_force_predicate(year, alias="p")
+            for label in GROUP_ORDER:
+                sts = ",".join("'" + s + "'" for s, g in grp.items() if g == label)
+                r = con.execute(f"""
+                    SELECT COUNT(*) AS n_policies,
+                           avg(p.policyCost) AS pooled_mean_premium,
+                           median(p.policyCost) AS pooled_median_premium
+                    FROM read_parquet('{nfip}') p
+                    WHERE {predicate} AND p.propertyState IN ({sts})""").df().iloc[0]
+                rows.append({"group": label, "year": year,
+                             "n_policies": int(r["n_policies"]),
+                             "pooled_mean_premium": float(r["pooled_mean_premium"]),
+                             "pooled_median_premium": float(r["pooled_median_premium"])})
+    finally:
+        con.close()
+    return pd.DataFrame(rows)
+
+
+def premium_development(state_premium: pd.DataFrame, pooled: pd.DataFrame,
+                        proc_dir: str, years: "list[int]") -> pd.DataFrame:
+    """2023 -> 2024 premium development: state growth, group summaries, difference.
+
+    *pooled* is passed in rather than read here (it comes from _pooled_premium),
+    so this function performs NO I/O beyond the grouping lookup. That keeps the
+    growth arithmetic and the group difference testable on synthetic frames without
+    a 7.7M-row policy file, which is how the percentage-growth definition gets a
+    closed-form test at all.
+
+    PRIMARY statistic (D-E29): the percentage change in the state's TRUE
+    policy-level MEDIAN premium,
+        g_median[s] = (median[s,2024] - median[s,2023]) / median[s,2023].
+    The mean version is computed beside it as SECONDARY / DESCRIPTIVE (D-E30), and
+    the choice between them was fixed before the numbers existed (D-E34).
+
+    DESIGN: repeated cross-section (D-E28). The 2023 and 2024 snapshots are
+    independent draws of whoever held a policy on each 31 December; no persistent
+    policy identifier links them. Every row carries PREMIUM_DESIGN_NOTE so the
+    forbidden readings cannot be attached to the numbers downstream.
+
+    THE GROUP TEST IS DELIBERATELY ABSENT. D-E31 leaves the choice of a
+    Mann-Whitney / rank-biserial test for premium growth to the author, so the
+    bootstrap CI for the direct difference is reported and the test columns say
+    `not implemented - author decision pending` rather than being quietly filled in.
+    """
+    y0, y1 = min(years), max(years)
+    w = state_premium.pivot(index="state_abbr", columns="year",
+                            values=["median_premium", "mean_premium", "n_policies"])
+    w.columns = [f"{a}_{b}" for a, b in w.columns]
+    w = w.reset_index()
+    grp = state_group_map(proc_dir)
+    w["group"] = w["state_abbr"].map(grp)
+    w["g_median"] = ((w[f"median_premium_{y1}"] - w[f"median_premium_{y0}"])
+                     / w[f"median_premium_{y0}"])
+    w["g_mean"] = ((w[f"mean_premium_{y1}"] - w[f"mean_premium_{y0}"])
+                   / w[f"mean_premium_{y0}"])
+    w["row_kind"] = "state"
+    w["design"] = PREMIUM_DESIGN
+    w["design_note"] = PREMIUM_DESIGN_NOTE
+    w["primary_statistic"] = "g_median"
+    rows = w.to_dict("records")
+
+    # Group summaries of the STATE growth values -- state is the unit (D-E31).
+    for label in GROUP_ORDER:
+        sub = w[w["group"] == label]
+        for metric, role in (("g_median", "primary"), ("g_mean", "secondary_descriptive")):
+            v = sub[metric].to_numpy(dtype=float)
+            v = v[np.isfinite(v)]
+            rows.append({
+                "row_kind": "group_state_distribution", "group": label,
+                "metric": metric, "metric_role": role, "n_states": int(v.size),
+                "median": float(np.median(v)), "mean": float(np.mean(v)),
+                "q25": float(np.percentile(v, 25)), "q75": float(np.percentile(v, 75)),
+                "design": PREMIUM_DESIGN,
+            })
+
+    # The direct coastal-minus-inland difference, primary statistic only.
+    x, y = _group_values(w, "g_median")
+    boot = group_median_difference_bootstrap(x, y)
+    rows.append({
+        "row_kind": "group_difference", "metric": "g_median", "metric_role": "primary",
+        "n_coastal_states": int(len(x)), "n_inland_states": int(len(y)),
+        "coastal_state_median": float(np.median(x)) if len(x) else np.nan,
+        "inland_state_median": float(np.median(y)) if len(y) else np.nan,
+        "diff_state_median_coastal_minus_inland": boot["diff_median"],
+        "diff_ci_lo": boot["ci_lo"], "diff_ci_hi": boot["ci_hi"],
+        "diff_n_boot": boot["n_boot"], "diff_boot_seed": boot["boot_seed"],
+        "sign_interpretation": ("positive = premiums grew faster in coastal-exposure "
+                                "states"),
+        "mwu_U": np.nan, "mwu_p_raw": np.nan, "rank_biserial_r": np.nan,
+        "group_test_status": PREMIUM_TEST_STATUS,
+        "design": PREMIUM_DESIGN, "design_note": PREMIUM_DESIGN_NOTE,
+    })
+
+    # Pooled market-level descriptives and their repeated-cross-sectional change.
+    for label in GROUP_ORDER:
+        p0 = pooled[(pooled.group == label) & (pooled.year == y0)].iloc[0]
+        p1 = pooled[(pooled.group == label) & (pooled.year == y1)].iloc[0]
+        rows.append({
+            "row_kind": "pooled_descriptive", "group": label,
+            "metric_role": ROLE_DESCRIPTIVE_MARKET,
+            "n_policies_2023": int(p0["n_policies"]),
+            "n_policies_2024": int(p1["n_policies"]),
+            "pooled_median_premium_2023": p0["pooled_median_premium"],
+            "pooled_median_premium_2024": p1["pooled_median_premium"],
+            "pooled_mean_premium_2023": p0["pooled_mean_premium"],
+            "pooled_mean_premium_2024": p1["pooled_mean_premium"],
+            "pooled_median_pct_change": (p1["pooled_median_premium"]
+                                         / p0["pooled_median_premium"] - 1.0),
+            "pooled_mean_pct_change": (p1["pooled_mean_premium"]
+                                       / p0["pooled_mean_premium"] - 1.0),
+            "design": PREMIUM_DESIGN, "design_note": PREMIUM_DESIGN_NOTE,
+            "note": ("pooled over policies; NOT a state-level inferential "
+                     "observation (D-E22)"),
+        })
+    return pd.DataFrame(rows)
+
+
+# %%
+# -------------------------------------------------------------
+# PHASE 2 — console reporting
+# -------------------------------------------------------------
+# Rendering only. Every number shown here is already in a CSV; these exist so a
+# run is readable without opening the artefacts, and so the ROLE of each line is
+# visible in the transcript.
+
+def _print_fiar_comparison(cmp_df: pd.DataFrame) -> None:
+    print(f"\n  {'role':46s} {'stat':22s} {'coastal':>10s} {'inland':>10s} "
+          f"{'diff':>10s} {'p':>8s} {'r':>7s}")
+    print("  " + "-" * 118)
+    for _, r in cmp_df.iterrows():
+        p = f"{r['mwu_p_raw']:8.4f}" if np.isfinite(r.get("mwu_p_raw", np.nan)) else "     n/a"
+        rr = f"{r['rank_biserial_r']:+7.3f}" if np.isfinite(r.get("rank_biserial_r", np.nan)) else "    n/a"
+        print(f"  {str(r['role'])[:46]:46s} {str(r['fiar_statistic'])[:22]:22s} "
+              f"{r['coastal_state_median']:10.6f} {r['inland_state_median']:10.6f} "
+              f"{r['diff_state_median_coastal_minus_inland']:+10.6f} {p} {rr}")
+    print("\n  The pooled rows are a DIFFERENT ESTIMAND from the state rows (D-E19):")
+    print("  an insured-population quantity over all tracts, not a state comparison.")
+    print("  MWU tests rank separation, not equality of medians (D-E20).")
+
+
+def _print_market_structure(m: pd.DataFrame) -> None:
+    pooled = m[m["row_kind"] == "pooled"]
+    print(f"\n  {'group':22s} {'states':>7s} {'policies':>11s} {'share%':>8s} "
+          f"{'combined coverage':>20s} {'cov share%':>11s} {'cov/policy':>12s}")
+    print("  " + "-" * 96)
+    for _, r in pooled.iterrows():
+        print(f"  {r['group']:22s} {int(r['n_states']):>7d} {int(r['n_policies']):>11,} "
+              f"{r['policy_share_pct']:>8.2f} {r['combined_coverage']:>20,.0f} "
+              f"{r['combined_coverage_share_pct']:>11.2f} {r['coverage_per_policy']:>12,.0f}")
+    print("\n  Shares are of the FINAL ANALYTICAL NFIP SAMPLE (50 states + DC),")
+    print("  not national NFIP market shares (D-E22).")
+    dist = m[m["row_kind"] == "state_distribution"]
+    print(f"\n  {'group':22s} {'metric':22s} {'median':>16s} {'Q25':>16s} {'Q75':>16s}")
+    print("  " + "-" * 96)
+    for _, r in dist.iterrows():
+        print(f"  {r['group']:22s} {r['metric']:22s} {r['median']:>16,.2f} "
+              f"{r['q25']:>16,.2f} {r['q75']:>16,.2f}")
+
+
+def _print_focused(f: pd.DataFrame) -> None:
+    print(f"\n  {'outcome':14s} {'coastal':>10s} {'inland':>10s} {'diff':>10s} "
+          f"{'95% CI':>24s} {'p raw':>8s} {'p Holm':>8s} {'r':>7s}")
+    print("  " + "-" * 106)
+    for _, r in f.iterrows():
+        ci = f"[{r['diff_ci_lo']:+.5f}, {r['diff_ci_hi']:+.5f}]"
+        print(f"  {r['outcome']:14s} {r['coastal_state_median']:10.5f} "
+              f"{r['inland_state_median']:10.5f} "
+              f"{r['diff_state_median_coastal_minus_inland']:+10.5f} {ci:>24s} "
+              f"{r['mwu_p_raw']:8.4f} {r['mwu_p_holm']:8.4f} "
+              f"{r['rank_biserial_r']:+7.3f}")
+    print(f"\n  Holm family: {' + '.join(FOCUSED_OUTCOMES)} (D-E24/D-E26).")
+    print("  Positive difference = the ADVERSE movement is larger in "
+          "coastal-exposure states.")
+    print("  Unit = STATE; the bootstrap resamples states, never tracts (D-E25).")
+
+
+def _print_premium(p: pd.DataFrame) -> None:
+    dist = p[p["row_kind"] == "group_state_distribution"]
+    print(f"\n  {'group':22s} {'metric':10s} {'role':22s} {'states':>7s} "
+          f"{'median':>9s} {'mean':>9s}")
+    print("  " + "-" * 86)
+    for _, r in dist.iterrows():
+        print(f"  {r['group']:22s} {r['metric']:10s} {r['metric_role']:22s} "
+              f"{int(r['n_states']):>7d} {100*r['median']:>8.2f}% {100*r['mean']:>8.2f}%")
+    diff = p[p["row_kind"] == "group_difference"]
+    for _, r in diff.iterrows():
+        print(f"\n  coastal - inland, median state g_median: "
+              f"{100*r['diff_state_median_coastal_minus_inland']:+.3f} pp  "
+              f"95% CI [{100*r['diff_ci_lo']:+.3f}, {100*r['diff_ci_hi']:+.3f}] pp")
+        print(f"  group test: {r['group_test_status']}")
+    pool = p[p["row_kind"] == "pooled_descriptive"]
+    for _, r in pool.iterrows():
+        print(f"  pooled {r['group']:20s} median ${r['pooled_median_premium_2023']:,.0f}"
+              f" -> ${r['pooled_median_premium_2024']:,.0f} "
+              f"({100*r['pooled_median_pct_change']:+.2f}%)   [descriptive]")
+    print("\n  DESIGN: repeated cross-section. NOT a within-policy premium change "
+          "(D-E28).")
+
+
+# %%
+# =============================================================
 # MAIN
 # =============================================================
 
@@ -543,7 +1374,17 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # reads exactly those three through that module's loaders.
     git = core_io.require_clean_working_tree(base_dir, allow_dirty,
                                              "11_SQ3_coastal_inland.py")
-    inputs = _SQ3.stage_inputs(base_dir)
+    # The state module's three shared inputs, PLUS the policy-level file that the
+    # Phase 2 market-structure and premium blocks read directly. Declared here
+    # rather than in _SQ3.stage_inputs() because 11_SQ3_statecomparison.py and 11b
+    # do not read it, and a stage should declare what it actually opens.
+    inputs = _SQ3.stage_inputs(base_dir) + [
+        core_io.StageInput(
+            path=os.path.join(proc_dir, NFIP_ANALYSIS_FILENAME),
+            produced_by="03_nfip_filters_applied.py",
+            depends_on=(),
+            optional=False),
+    ]
     declared = core_io.validate_inputs(inputs, base_dir)
     stale = core_io.assert_inputs_not_stale(inputs, base_dir, force,
                                             "11_SQ3_coastal_inland.py")
@@ -593,6 +1434,72 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     if dyn_panel is not None:
         run_dyn_coastal_inland_tests(dyn_panel, out_dir, proc_dir, written)
 
+    # ==================================================================
+    # PHASE 2 — the blocks locked in D-E14 .. D-E36
+    # ==================================================================
+    print(f"\n{'=' * 70}")
+    print("PHASE 2 — state-level substantive blocks (D-E14 .. D-E36)")
+    print(f"{'=' * 70}")
+
+    # ---- 2E: State FIAR, primary + robustness ------------------------
+    print(f"\n{'-' * 70}")
+    print("PART 2E — state FIAR: policy-weighted (primary) and equal-tract "
+          "(robustness)")
+    print(f"{'-' * 70}")
+    state_fiar = state_fiar_summaries(df_fiar_by_year, YEARS, proc_dir)
+    rel = written.save(state_fiar, os.path.join(out_dir, STATE_FIAR_FILENAME))
+    print(f"  {len(state_fiar)} state-year rows -> {rel}")
+    fiar_cmp = compare_state_fiar(state_fiar, df_fiar_by_year, proc_dir)
+    rel = written.save(fiar_cmp, os.path.join(out_dir, FIAR_GROUP_COMPARISON_FILENAME))
+    _print_fiar_comparison(fiar_cmp)
+    print(f"  saved -> {rel}")
+
+    # ---- 2F: 2024 income context (descriptive) -----------------------
+    print(f"\n{'-' * 70}")
+    print("PART 2F — 2024 income context (descriptive)")
+    print(f"{'-' * 70}")
+    income = income_context(df_fiar_by_year, PRIMARY_FIAR_YEAR, proc_dir)
+    for _, r in income.iterrows():
+        print(f"  {r['group']:20s} n={int(r['n_tracts']):>6,}  median tract median "
+              f"hh income ${r['median_tract_median_household_income']:>9,.0f}  "
+              f"[Q25 ${r['q25']:,.0f} - Q75 ${r['q75']:,.0f}]")
+    rel = written.save(income, os.path.join(out_dir, INCOME_CONTEXT_FILENAME))
+    print(f"  saved -> {rel}")
+
+    # ---- 2G: 2024 market structure -----------------------------------
+    print(f"\n{'-' * 70}")
+    print("PART 2G — 2024 market structure (policy-level, 51-unit sample)")
+    print(f"{'-' * 70}")
+    market = market_structure(proc_dir, PRIMARY_FIAR_YEAR)
+    _print_market_structure(market)
+    rel = written.save(market, os.path.join(out_dir, MARKET_STRUCTURE_FILENAME))
+    print(f"  saved -> {rel}")
+
+    # ---- 2H: focused CER / CDI / DII_combined ------------------------
+    if dyn_panel is not None:
+        print(f"\n{'-' * 70}")
+        print("PART 2H — focused confirmatory family: CER, CDI, DII_combined")
+        print(f"{'-' * 70}")
+        focused = focused_indicator_comparison(
+            dyn_panel, dyn_panel["in_cer_sample"], dyn_panel["in_cdidii_sample"],
+            proc_dir)
+        _print_focused(focused)
+        rel = written.save(focused, os.path.join(out_dir, STATE_INDICATOR_FILENAME))
+        print(f"  saved -> {rel}")
+
+    # ---- 2I: premium development -------------------------------------
+    print(f"\n{'-' * 70}")
+    print("PART 2I — premium: true policy-level state medians, 2023 -> 2024")
+    print(f"{'-' * 70}")
+    state_prem = state_premium_summaries(proc_dir, list(YEARS))
+    rel = written.save(state_prem, os.path.join(out_dir, STATE_PREMIUM_FILENAME))
+    print(f"  {len(state_prem)} state-year rows -> {rel}")
+    pooled_prem = _pooled_premium(proc_dir, list(YEARS))
+    prem_dev = premium_development(state_prem, pooled_prem, proc_dir, list(YEARS))
+    _print_premium(prem_dev)
+    rel = written.save(prem_dev, os.path.join(out_dir, PREMIUM_DEVELOPMENT_FILENAME))
+    print(f"  saved -> {rel}")
+
     manifest = core_io.stage_manifest(
         analysis=ANALYSIS_NAME,
         script="11_SQ3_coastal_inland.py",
@@ -608,10 +1515,43 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         extra={
             "role": "SQ3 coastal vs inland comparison",
             "declared_inputs": declared,
-            "config": {"years": list(YEARS),
-                       "grouping": "coastal / inland state groups from the NRI table",
-                       "sections": ["2A grouping", "2B FIAR", "2C indicators"],
-                       "threshold_arm": "retired (D-E9, 2026-08-11)"},
+            "config": {
+                "years": list(YEARS),
+                "grouping": "coastal / inland state groups from the NRI table",
+                "sections": ["2A grouping", "2B FIAR", "2C indicators",
+                             "2E state FIAR", "2F income context",
+                             "2G market structure", "2H focused CER/CDI/DII",
+                             "2I premium development"],
+                "threshold_arm": "retired (D-E9, 2026-08-11)",
+                # Phase 2: everything a reader needs to know what these numbers are
+                # without opening the decision record (D-E14 .. D-E36).
+                "primary_classification": (
+                    "state-level: a state joins the coastal-exposure group if at "
+                    "least one of its tracts has CFLD_EALT > 0 in the FEMA NRI"),
+                "inferential_unit": "state",
+                "fiar_primary_weighting": (
+                    "policy-weighted median of tract FIAR_median within state "
+                    "(state_fiar_pw_median, D-E14)"),
+                "fiar_robustness_weighting": (
+                    "equal-tract median of tract FIAR_median within state "
+                    "(state_fiar_ew_median, D-E17)"),
+                "fiar_primary_year": PRIMARY_FIAR_YEAR,
+                "focused_confirmatory_family": list(FOCUSED_OUTCOMES),
+                "focused_family_correction": "Holm",
+                "group_difference_n_boot": GROUP_DIFF_N_BOOT,
+                "group_difference_ci": "percentile 95% (2.5, 97.5)",
+                "group_difference_resampling_unit": "state",
+                "seed": RANDOM_SEED,
+                "premium_variable": "policyCost",
+                "premium_design": PREMIUM_DESIGN,
+                "premium_primary_statistic": "g_median (percentage change in the "
+                                             "true policy-level state median)",
+                "premium_group_test": PREMIUM_TEST_STATUS,
+                "market_structure_denominator": (
+                    "final analytical NFIP sample, 50 states + DC; territories "
+                    "excluded. NOT national NFIP market share"),
+                "eal_dominance_sensitivity": "retired (D-E32)",
+            },
         },
     )
     manifest_rel = core_io.write_manifest(

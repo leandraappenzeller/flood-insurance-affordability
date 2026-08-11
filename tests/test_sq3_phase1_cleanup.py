@@ -128,8 +128,15 @@ class TestPart2DIsRetired:
             "11_SQ3_coastal_inland still loads the SQ2 threshold module")
         assert "sq2.run_h3_analysis" not in code and "sq2.build_h3_summary" not in code, (
             "the H3 estimator is still called from SQ3")
-        assert "duckdb" not in code, (
-            "duckdb was imported only to rebuild the SQ2 panel for PART 2D")
+        # NOTE (2026-08-11, Phase 2): this test used to assert `duckdb` was absent,
+        # on the grounds that it had been imported only to rebuild the SQ2 panel for
+        # PART 2D. That proxy is now obsolete -- Phase 2's market-structure and
+        # premium blocks read the policy-level parquet through DuckDB for an
+        # unrelated and approved reason (D-E22, D-E29). The assertions above test
+        # the actual property directly, so nothing is lost by dropping the proxy;
+        # keeping it would have forced a real analysis to route around a test.
+        assert "build_base_panel" not in code and "assemble_outcomes" not in code, (
+            "the SQ2 threshold panel builders are reachable from SQ3 again")
 
     def test_main_takes_no_threshold_mode(self):
         import inspect
