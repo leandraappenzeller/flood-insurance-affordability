@@ -275,9 +275,9 @@ PREMIUM_DESIGN_NOTE: str = (
     "individual premium transition -- no persistent policy identifier links the two "
     "snapshots (D-E28).")
 
-# D-E31: the premium group test is deliberately not implemented; the decision
-# record leaves it open. The artefact says so rather than leaving a silent gap.
-PREMIUM_TEST_STATUS: str = "not implemented - author decision pending (D-E31)"
+# D-E37: the premium group test is deliberately omitted by author decision.
+# The artefact states this explicitly rather than leaving a silent gap.
+PREMIUM_TEST_STATUS: str = "not implemented - omitted by author decision D-E37"
 
 # =============================================================
 # PROVENANCE
