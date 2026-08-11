@@ -416,3 +416,336 @@ class TestTheStageDeclaresTheGeographyInputs:
                     "tab20_tract20_tract10_natl.txt",
                     core_geo.CT_RELATIONSHIP_FILENAME):
                 assert not si.optional, f"{si.path} must not be optional"
+
+
+# ===========================================================================
+# SECTION H6 — the SQ4 H6 / H8b risk-control path joins Connecticut correctly
+# ===========================================================================
+# D-SQ4-CT (author-approved 2026-08-11). The same defect, in a second caller.
+#
+# 12_SQ4_equity._h6_risk_controls() left-merges sfha_share/prefirm_share onto the
+# FIAR panel. Against the UNHARMONISED aggregate the Connecticut side of that
+# merge missed completely: raw NFIP carries legacy CT GEOIDs, the panel carries
+# planning-region GEOIDs, so 282 tracts arrived as NaN and the per-specification
+# dropna() then removed them. Every H6 specification carrying a risk control
+# (2_risk, 3_coverage, 2s_risk_2023) therefore excluded the WHOLE of Connecticut,
+# and so did H8b — measured 2026-08-11: 282 unmatched, ALL Connecticut
+# planning-region, ZERO elsewhere.
+#
+# Unlike the SQ2 case there was no guard to raise, which is why it survived: a
+# left merge that finds nothing produces NaN, and NaN is indistinguishable from
+# "this tract genuinely has no risk data" unless something asks. These tests ask.
+#
+# WHAT IS PINNED HERE, and why each one is needed:
+#   H1  source     the caller opts in, and cannot silently opt back out
+#   H2  geography  CT planning-region panel keys actually join the aggregate
+#   H3  scientific adding risk controls removes NO tract for a GEOID reason
+#   H4  ladder     the three primary specifications share ONE tract set
+#   H5  vintage    the 2023 sensitivity path is verified separately, not assumed
+#
+# H3 is the one that matters. It states the SCIENTIFIC requirement rather than
+# the implementation: a test that only checked the function name would pass
+# against any future re-implementation that reintroduced the loss by another
+# route. The source checks (H1) are kept as a cheap second line, never the only
+# line.
+
+_EQ_PATH = os.path.join(_SRC, "12_SQ4_equity.py")
+_NFIP_REAL = os.path.join(_ROOT, "data", "processed", "nfip_sfh_analysis.parquet")
+
+
+def _load_equity():
+    spec = importlib.util.spec_from_file_location("_sq4_equity_ct_test", _EQ_PATH)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["_sq4_equity_ct_test"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+eq = _load_equity()
+
+_FIAR_REAL = os.path.join(_ROOT, "data", "processed",
+                          f"fiar_tract_B19013_{eq.YEAR}.parquet")
+
+needs_real_pipeline = pytest.mark.skipif(
+    not (os.path.exists(_NFIP_REAL) and os.path.exists(_FIAR_REAL)
+         and os.path.exists(XWALK) and os.path.exists(CTREL)),
+    reason="real NFIP / FIAR / Census files not present")
+
+
+@pytest.fixture(scope="module")
+def real_aggregates():
+    """(unharmonised, harmonised) real 2024 aggregates, built ONCE.
+
+    Real data rather than a synthetic fixture because the property under test is
+    that the LIVE panel's Connecticut keys join the LIVE aggregate. A synthetic
+    pair proves the rename works — TEST A already does that — not that the two
+    real files agree on a convention."""
+    con = duckdb.connect()
+    try:
+        raw = sq2_core.aggregate_outcome_year(con, _NFIP_REAL, eq.YEAR, True)
+        fixed, _rep = sq2_core.aggregate_outcome_year_ct_harmonised(
+            con, _NFIP_REAL, eq.YEAR, True, XWALK, CTREL)
+    finally:
+        con.close()
+    return raw, fixed
+
+
+@pytest.fixture(scope="module")
+def fiar_keys():
+    s = pd.read_parquet(_FIAR_REAL, columns=["fips11"])["fips11"]
+    return set(s.astype(str).str.zfill(11))
+
+
+@pytest.fixture(scope="module")
+def h6_frame():
+    """The repaired H6 estimation frame, built ONCE for the whole module.
+
+    prepare_analysis_universe() + build_h6_sample() is the expensive part of this
+    file; H3 and H4 both need it and neither mutates it."""
+    du, _info = eq.prepare_analysis_universe()
+    frame, _i = eq.build_h6_sample(du)
+    return frame
+
+
+def _spec_tract_set(frame, spec_id):
+    """The tract set one H6 specification actually estimates on."""
+    controls = {s[0]: s[2] for s in eq.H6_SPECS}[spec_id]
+    return set(frame.dropna(subset=["poverty_pct"] + controls)["fips"])
+
+
+def _ct_split(keys):
+    """(planning-region CT keys, legacy CT keys) out of *keys*."""
+    ct = {k for k in keys if k.startswith(core_geo.CT_STATE_FIPS)}
+    pr = {k for k in ct if k[:5] in core_geo.CT_PLANNING_REGION_FIPS}
+    return pr, ct - pr
+
+
+# ---------------------------------------------------------------------------
+# H1 — the caller opts in (source level; a second line, not the only line)
+# ---------------------------------------------------------------------------
+class TestH1TheH6CallerOptsIn:
+    def test_h6_risk_controls_uses_the_harmonised_entry_point(self):
+        import inspect
+        src = inspect.getsource(eq._h6_risk_controls)
+        assert "aggregate_outcome_year_ct_harmonised(" in src, (
+            "12_SQ4_equity._h6_risk_controls must reach the CT-harmonised "
+            "aggregate; without it every Connecticut join silently returns NaN")
+
+    def test_h6_risk_controls_does_not_reach_the_unharmonised_aggregate(self):
+        import inspect
+        src = inspect.getsource(eq._h6_risk_controls)
+        stripped = src.replace("aggregate_outcome_year_ct_harmonised(", "")
+        assert "aggregate_outcome_year(" not in stripped, (
+            "a surviving un-harmonised call would reintroduce the 282-tract "
+            "Connecticut loss")
+
+    def test_the_stage_declares_both_geography_files(self):
+        names = [os.path.basename(si.path) for si in eq.stage_inputs(_ROOT)]
+        assert "tab20_tract20_tract10_natl.txt" in names
+        assert core_geo.CT_RELATIONSHIP_FILENAME in names, (
+            "the H6 sample now depends on the Connecticut relationship file, so "
+            "the staleness guard must be able to see it")
+
+    def test_neither_geography_input_is_optional(self):
+        for si in eq.stage_inputs(_ROOT):
+            if os.path.basename(si.path) in (
+                    "tab20_tract20_tract10_natl.txt",
+                    core_geo.CT_RELATIONSHIP_FILENAME):
+                assert not si.optional, f"{si.path} must not be optional"
+
+    def test_no_second_ct_recoder_was_added_to_the_sq4_stage(self):
+        """The repair is an opt-in to the ONE mapping, not a local copy of it.
+
+        core_geo owns the legacy -> planning-region mapping. A second recoder in
+        12_SQ4_equity — a dict, a str.replace on county codes, a hardcoded tract
+        list — would be a second place for the convention to drift."""
+        with open(_EQ_PATH, encoding="utf-8") as fh:
+            src = fh.read()
+        for banned in ("harmonize_ct_tracts(", "ct_tract_map(", "build_ct_tract_map("):
+            assert banned not in src, (
+                f"12_SQ4_equity must not call {banned} itself — it opts into "
+                f"sq2_core's harmonised aggregate, which owns that call")
+        for legacy_prefix in sorted(core_geo.CT_LEGACY_COUNTY_FIPS):
+            for quote in ('"', "'"):
+                literal = quote + legacy_prefix + "0"
+                assert literal not in src, (
+                    f"12_SQ4_equity appears to hardcode a legacy CT tract GEOID "
+                    f"({legacy_prefix}...); the mapping belongs to core_geo")
+
+
+# ---------------------------------------------------------------------------
+# H2 — the live panel's Connecticut keys join the live aggregate
+# ---------------------------------------------------------------------------
+@needs_real_pipeline
+@pytest.mark.integration
+class TestH2TheConnecticutJoinOnRealData:
+    def test_without_the_repair_exactly_the_ct_planning_region_tracts_miss(
+            self, real_aggregates, fiar_keys):
+        """Anti-vacuity: the defect is real, and it is Connecticut-only.
+
+        If this ever stops failing on the raw aggregate, the premise of the
+        repair has changed and the tests below are measuring nothing."""
+        raw, _fixed = real_aggregates
+        missing = fiar_keys - set(raw["fips11"])
+        pr, _legacy = _ct_split(missing)
+        assert missing, "the un-harmonised aggregate no longer loses any panel tract"
+        assert missing == pr, (
+            f"the un-harmonised loss is not purely CT planning-region: "
+            f"{len(missing - pr)} other tract(s), e.g. {sorted(missing - pr)[:5]}")
+
+    def test_after_the_repair_no_panel_tract_lacks_risk_controls_for_geography(
+            self, real_aggregates, fiar_keys):
+        _raw, fixed = real_aggregates
+        missing = fiar_keys - set(fixed["fips11"])
+        assert not missing, (
+            f"{len(missing)} FIAR-panel tract(s) still have no row in the "
+            f"harmonised risk-control aggregate: {sorted(missing)[:8]}")
+
+    def test_no_non_ct_tract_was_ever_the_problem(self, real_aggregates, fiar_keys):
+        raw, _fixed = real_aggregates
+        missing = fiar_keys - set(raw["fips11"])
+        non_ct = {m for m in missing if not m.startswith(core_geo.CT_STATE_FIPS)}
+        assert not non_ct, (
+            f"{len(non_ct)} non-Connecticut tract(s) also miss, so the repair "
+            f"does not fully explain the loss: {sorted(non_ct)[:5]}")
+
+    def test_the_rename_changes_no_non_ct_key(self, real_aggregates):
+        raw, fixed = real_aggregates
+        r = raw[~raw["fips11"].str.startswith(core_geo.CT_STATE_FIPS)]
+        f = fixed[~fixed["fips11"].str.startswith(core_geo.CT_STATE_FIPS)]
+        assert set(r["fips11"]) == set(f["fips11"])
+        assert len(r) == len(f)
+
+    def test_the_rename_introduces_no_duplicate_tract_row(self, real_aggregates):
+        _raw, fixed = real_aggregates
+        dup = fixed["fips11"].duplicated()
+        assert not bool(dup.any()), (
+            f"{int(dup.sum())} duplicate tract key(s) after the rename: "
+            f"{sorted(fixed.loc[dup, 'fips11'].unique())[:8]} — two aggregates "
+            f"would be claiming one tract")
+
+    def test_connecticut_state_totals_are_conserved_by_the_rename(self, real_aggregates):
+        """A key rename must move identifiers, never quantities.
+
+        Checked on the POLICY-WEIGHTED NUMERATORS of the two share controls, not
+        on the shares themselves: a share is a mean, and the informative question
+        is whether the underlying policy counts survived."""
+        raw, fixed = real_aggregates
+        r = raw[raw["fips11"].str.startswith(core_geo.CT_STATE_FIPS)]
+        f = fixed[fixed["fips11"].str.startswith(core_geo.CT_STATE_FIPS)]
+        assert len(r) == len(f), "the rename created or dropped a Connecticut row"
+        assert float(r["n_policies"].sum()) == float(f["n_policies"].sum())
+        for share in ("sfha_share", "prefirm_share"):
+            num_r = float((r[share] * r["n_policies"]).sum())
+            num_f = float((f[share] * f["n_policies"]).sum())
+            assert abs(num_r - num_f) < 1e-6, (
+                f"Connecticut {share} policy numerator moved under a pure "
+                f"rename: {num_r} -> {num_f}")
+
+    def test_the_returned_schema_matches_the_h6_contract(self, real_aggregates):
+        _raw, fixed = real_aggregates
+        for col in ("fips11", "sfha_share", "prefirm_share"):
+            assert col in fixed.columns, f"H6 reads {col} off this frame"
+
+
+# ---------------------------------------------------------------------------
+# H3 — THE SCIENTIFIC GUARD
+# ---------------------------------------------------------------------------
+@needs_real_pipeline
+@pytest.mark.integration
+class TestH3RiskControlsRemoveNoTractForAGeographyReason:
+    """Adding H6 risk controls must not remove a tract SOLELY because its
+    Connecticut GEOID uses the planning-region convention.
+
+    This is the requirement, stated independently of how it is met. It would
+    catch the original defect, and it would also catch a future re-implementation
+    that reintroduced the loss by a different route — which a function-name check
+    would not."""
+
+    def test_connecticut_planning_region_tracts_survive_every_risk_spec(
+            self, h6_frame, fiar_keys):
+        pr, _legacy = _ct_split(fiar_keys)
+        base = _spec_tract_set(h6_frame, "1_raw")
+        in_base = pr & base
+        assert in_base, "no CT planning-region tract reaches even the base spec"
+        for spec_id in ("2_risk", "3_coverage", "2s_risk_2023"):
+            lost = in_base - _spec_tract_set(h6_frame, spec_id)
+            assert not lost, (
+                f"{len(lost)} Connecticut planning-region tract(s) dropped out of "
+                f"H6 spec '{spec_id}' relative to the base specification: "
+                f"{sorted(lost)[:8]}. Adding risk controls must not remove a "
+                f"tract for a GEOID-convention reason.")
+
+    def test_every_risk_control_is_observed_for_connecticut(self, h6_frame, fiar_keys):
+        """The complement of the test above: not merely 'not dropped', but
+        actually carrying a value rather than a silently imputed one."""
+        pr, _legacy = _ct_split(fiar_keys)
+        ct = h6_frame[h6_frame["fips"].isin(pr)]
+        assert len(ct) > 0
+        for col in eq.H6_RISK_CONTROLS + eq.H6_RISK_CONTROLS_2023:
+            n_missing = int(ct[col].isna().sum())
+            assert n_missing == 0, (
+                f"{n_missing} of {len(ct)} Connecticut planning-region tracts "
+                f"have no {col}")
+
+
+# ---------------------------------------------------------------------------
+# H4 — the primary ladder shares one tract set
+# ---------------------------------------------------------------------------
+@needs_real_pipeline
+@pytest.mark.integration
+class TestH4ThePrimaryLadderIsOneSample:
+    """The figure reads the three primary specifications SEQUENTIALLY, as an
+    attenuation. That reading is only sound if the samples are the same.
+
+    Nothing forces this: no dropna is taken over the union of all controls. It
+    is an OBSERVED consequence of the repair — before it, spec 1 held 24,852
+    tracts and specs 2/3 held 24,570, so the first step of the ladder mixed three
+    added controls with the removal of an entire state. If a future change makes
+    the ladder ragged again, that is a real finding about the attenuation and
+    this test should fail rather than be relaxed."""
+
+    def test_the_three_primary_specifications_use_the_same_tracts(self, h6_frame):
+        sets = {s: _spec_tract_set(h6_frame, s) for s in eq.H6_PRIMARY_SPEC_IDS}
+        base = sets[eq.H6_PRIMARY_SPEC_IDS[0]]
+        for spec_id in eq.H6_PRIMARY_SPEC_IDS[1:]:
+            only_base = base - sets[spec_id]
+            only_spec = sets[spec_id] - base
+            assert not only_base and not only_spec, (
+                f"the H6 ladder is not a common sample at '{spec_id}': "
+                f"{len(only_base)} tract(s) only in the base spec "
+                f"(e.g. {sorted(only_base)[:5]}), {len(only_spec)} only here. "
+                f"The sequential attenuation would then mix a specification "
+                f"change with a sample change.")
+
+
+# ---------------------------------------------------------------------------
+# H5 — the 2023 vintage path, verified separately
+# ---------------------------------------------------------------------------
+@needs_real_pipeline
+@pytest.mark.integration
+class TestH5TheVintageSensitivityPathIsAlsoHarmonised:
+    """The 2023 risk controls are a SECOND call with its own year argument. That
+    the 2024 call is harmonised is not evidence about the 2023 one, so it is
+    asked directly rather than inferred."""
+
+    def test_the_2023_aggregate_also_covers_every_panel_tract(self, fiar_keys):
+        con = duckdb.connect()
+        try:
+            fixed, _rep = sq2_core.aggregate_outcome_year_ct_harmonised(
+                con, _NFIP_REAL, eq.H6_RISK_VINTAGE_SENSITIVITY_YEAR, True,
+                XWALK, CTREL)
+        finally:
+            con.close()
+        missing = fiar_keys - set(fixed["fips11"])
+        assert not missing, (
+            f"{len(missing)} FIAR-panel tract(s) absent from the "
+            f"{eq.H6_RISK_VINTAGE_SENSITIVITY_YEAR}-vintage risk-control "
+            f"aggregate: {sorted(missing)[:8]}")
+
+    def test_the_vintage_call_passes_its_own_year_through(self):
+        """The suffix path must not silently re-read the primary year."""
+        import inspect
+        src = inspect.getsource(eq.build_h6_sample)
+        assert "H6_RISK_VINTAGE_SENSITIVITY_YEAR" in src, (
+            "the 2023 sensitivity must ask _h6_risk_controls for its own year")

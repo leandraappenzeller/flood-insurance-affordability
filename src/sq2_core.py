@@ -374,15 +374,28 @@ def aggregate_outcome_year_ct_harmonised(
 
     WHY IT IS A SEPARATE FUNCTION AND NOT A CHANGE TO aggregate_outcome_year()
     --------------------------------------------------------------------------
-    aggregate_outcome_year() has a second caller, 12_SQ4_equity._h6_risk_controls,
-    which left-merges sfha_share/prefirm_share onto the FIAR panel and therefore
-    ALSO loses the same 282 Connecticut tracts — silently, as NaN, rather than by
-    raising. Harmonising inside the shared function would repair SQ4's H6 as a
-    side effect and move every coefficient in its risk-controlled specifications.
-    That is a change to an approved caller's output and belongs to the author,
-    not to a Connecticut patch, so the harmonisation is offered HERE as a
-    separate entry point that a caller opts into. 10_SQ2_threshold.py opts in;
-    12_SQ4_equity.py is untouched and keeps its current behaviour.
+    The harmonisation is a SEPARATE ENTRY POINT that a caller opts into, rather
+    than a change to aggregate_outcome_year() itself, because harmonising inside
+    the shared function would silently move every caller's output. A caller's
+    sample is that caller's decision, so each one opts in explicitly and the
+    change is visible at the call site. That reason stands and this function is
+    not to be folded into the base aggregate.
+
+    WHO OPTS IN
+    -----------
+    * 10_SQ2_threshold.assemble_outcomes — both outcome years (2026-08-10).
+    * 12_SQ4_equity._h6_risk_controls — AUTHOR-APPROVED 2026-08-11 (D-SQ4-CT in
+      docs/decisions_sq4.md). That caller left-merges sfha_share/prefirm_share
+      onto the FIAR panel and was losing the same 282 Connecticut tracts —
+      silently, as NaN, rather than by raising — which removed the whole of
+      Connecticut from every risk-controlled H6 specification and from H8b. The
+      author ruled the loss a GEOID-convention mismatch rather than a sample
+      criterion, and authorised the opt-in. Its coefficients move accordingly;
+      the canonical SQ4 re-run is deferred until the remaining SQ4 universe
+      decision is locked.
+
+    aggregate_outcome_year() itself remains UNHARMONISED and is the right thing
+    to call wherever the raw NFIP tract key is the intended key.
 
     Returns
     -------

@@ -388,3 +388,135 @@ Verified before the constant was touched, and re-verified by
 The guard stays **static**. Its purpose is to make future denominator drift
 fail loudly, so the number is pinned rather than derived from the parquet at
 run time; a derived guard would agree with any drift by construction.
+
+---
+
+## D-SQ4-CT — H6 risk controls join Connecticut (AUTHOR DECISION, 2026-08-11)
+
+**Post-diagnostic implementation decision.** Nothing here was preregistered: the
+defect was found by the readiness diagnostic of 2026-08-11, and this entry
+records what the author decided once it was found.
+
+### Problem
+
+`12_SQ4_equity._h6_risk_controls()` built `sfha_share` / `prefirm_share` from
+`sq2_core.aggregate_outcome_year`, the **unharmonised** aggregate, and
+left-merged the result onto the FIAR panel.
+
+Raw NFIP `censusTract` carries Connecticut's **legacy county** GEOIDs
+(09001–09015). `07_acs_nfip_match.py` renames its tract key through
+`core_geo.harmonize_ct_tracts`, so `fiar_tract_B19013_{year}.parquet` carries the
+2022 **planning-region** GEOIDs (09110–09190). The two sides of the merge
+therefore never met in Connecticut: the risk controls arrived as `NaN`, and the
+per-specification `dropna()` in `compute_h6_gradients` then removed those tracts
+from every specification that contains a risk control.
+
+Unlike the SQ2 occurrence of the same mismatch, nothing raised.
+`10_SQ2_threshold._assert_cer_denominator_agrees` caught it there and the stage
+could not run; here a left merge that finds nothing simply produces `NaN`, which
+is indistinguishable from "this tract has no risk data" unless something asks.
+
+**Affected:** H6 specifications `2_risk`, `3_coverage` and `2s_risk_2023` — and
+H8b, which reads the same helper by design (one D-zone SFHA rule, never a second
+derivation). H6 `1_raw` and every other SQ4 block were unaffected.
+
+### Diagnostic evidence (measured 2026-08-11, tree `cde8a01`)
+
+| Quantity | Value |
+|---|---|
+| FIAR-panel tracts with no row in the unharmonised aggregate | **282** |
+| …of which Connecticut planning-region | **282** (100 %) |
+| …of which anywhere else | **0** |
+| Their county prefixes | 09190 ×76, 09170 ×56, 09120 ×43, 09110 ×36, 09180 ×25, 09130 ×21, 09140 ×18, 09160 ×6, 09150 ×1 |
+| H6 `1_raw` n | 24,852 |
+| H6 `2_risk` / `3_coverage` / `2s_risk_2023` n | 24,570 = 24,852 − 282 |
+
+The gap between the base specification and the risk-controlled ones was
+therefore **exactly** the Connecticut planning-region set, and nothing else.
+
+### Author decision
+
+> **Use `sq2_core.aggregate_outcome_year_ct_harmonised()` in H6 risk-control
+> construction.** Repair the geography mismatch; do not accept the smaller
+> sample as the primary design.
+
+### Rationale
+
+The exclusion is a **technical key mismatch, not an intended scientific sample
+criterion**. Connecticut tracts have flood-zone and pre-FIRM information; they
+were dropped because two files spell the same tract differently, and a
+specification ladder that silently omits one entire state cannot support the
+sequential attenuation reading the H6 figure asks a reader to make.
+
+The harmonised entry point already existed, was already used by
+`10_SQ2_threshold.assemble_outcomes`, and is a **rename of the key column over a
+mapping `core_geo` asserts is a bijection** on the 879 non-water Connecticut
+tracts. It creates no row, drops no row, allocates nothing and reads no numeric
+column, so it cannot be a route by which a quantity changes.
+
+### What was NOT changed
+
+No statistical choice moves: outcomes, the poverty coefficient, the control
+sets, state fixed effects, county-clustered SEs, the log transformations, the
+coverage control, specification order and names, the coefficient transformation
+and the output schema are all untouched. `aggregate_outcome_year` itself is
+**not** harmonised — the opt-in stays per-caller so that no caller's sample can
+move without a decision, which is the property that made this repair auditable.
+
+### Rejected alternative
+
+*Restrict `1_raw` to the 24,570 tracts common to the risk-controlled
+specifications.*
+
+Rejected because it makes the ladder mechanically common-sample while
+**preserving a preventable, geography-induced exclusion of Connecticut**. It
+would have removed the confound from the comparison by removing the state from
+the analysis, which is the wrong direction: the tracts are eligible and their
+data exist.
+
+### Verified consequence
+
+After the repair, all four H6 specifications estimate on the **same 24,852
+tracts** — spec 1 minus spec 2 and spec 2 minus spec 1 are both **empty**, as
+tract sets and not merely as counts. The primary ladder is a common sample
+without any `dropna` being forced over the union of the controls; it became one
+because the missingness was never real. Connecticut contributes all 282
+planning-region tracts to every specification, and all six risk / coverage
+controls are observed for all of them in both vintages. Non-Connecticut rows are
+bit-identical before and after, and Connecticut's state-level policy count and
+the policy-weighted SFHA and pre-FIRM numerators are conserved exactly.
+
+The three residual **legacy**-GEOID Connecticut tracts (`09001050300`,
+`09007680100`, `09009194100`) are a separate, pre-existing matter: they are in
+the FIAR panel but absent from `acs_analysis_{year}`, so they never reached any
+H6 specification, including `1_raw`. This decision does not change them.
+
+### Status
+
+**Implementation authorised and complete; canonical SQ4 re-run DEFERRED.**
+
+H6's risk-controlled coefficients will move when the stage is next run — that is
+the intended effect, since they are currently estimated without Connecticut.
+H8b's sample will move for the same reason. No canonical output was regenerated
+here: the remaining SQ4 **primary-universe** decision (§1.3's 82,386 vs §1.4's
+64,015) is still open, and `12_SQ4_equity.py`, `12b_SQ4_robustness.py` and
+`13_figures.py` are to be re-run **once**, after it is locked.
+
+Until that re-run, `output/tables/sq4/` still holds the pre-repair H6 and H8b
+numbers, and the figures still draw them.
+
+### Guards
+
+`tests/test_sq2_ct_harmonisation.py` gains an H6 section. The load-bearing test
+is the scientific one — *adding H6 risk controls must not remove a tract solely
+because its Connecticut GEOID uses the planning-region convention* — stated
+independently of how it is met, so a future re-implementation that reintroduced
+the loss by another route would still fail it. Source-level checks that the
+caller opts in are kept as a second line, never the only line. An anti-vacuity
+test asserts the unharmonised aggregate still loses exactly the 282, so the
+suite cannot quietly stop measuring anything.
+
+`stage_inputs()` now declares both Census relationship files, non-optional, as
+`10_SQ2_threshold.py` does — the H6 sample genuinely depends on them, so the
+staleness guard must be able to see them. The declaration is shared with
+`12b_SQ4_robustness.py`, which reads `stage_inputs()` from this module.

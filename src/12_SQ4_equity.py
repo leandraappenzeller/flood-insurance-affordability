@@ -156,6 +156,10 @@ from scipy import stats
 
 # The neutral provenance layer — files, hashes, git, console; nothing about SQ1.
 import core_io
+# The neutral geography layer. Imported for ONE reason: the canonical name of the
+# 2022 Connecticut relationship file, so this stage cannot spell it differently
+# from the stage that builds the mapping (D-SQ4-CT, 2026-08-11).
+import core_geo
 # The neutral numerical layer — B19001 bracket columns/midpoints and the one
 # national income-tercile cut. H7a reads the bracket column ORDER from here so
 # its edge table cannot drift out of alignment with the published brackets.
@@ -184,6 +188,14 @@ PRIM_DIR = os.path.join(TAB_DIR, "sq4", "primary")
 # 2026-08-09) — and writes nothing there.
 SQ1_PRIMARY_DIR = os.path.join(TAB_DIR, "sq1", "primary")
 LOG_DIR  = os.path.join(BASE_DIR, "output", "logs")
+
+# The two Census relationship files core_geo needs to build the Connecticut
+# legacy -> planning-region tract mapping. This stage does not build the mapping
+# itself; it names the files so it can hand their paths to the harmonised
+# aggregate and so stage_inputs() can declare them (D-SQ4-CT, 2026-08-11). Same
+# two constants, same spelling, as 10_SQ2_threshold.py.
+CROSSWALK_FILENAME: str = "tab20_tract20_tract10_natl.txt"
+CT_RELATIONSHIP_FILENAME: str = core_geo.CT_RELATIONSHIP_FILENAME
 
 YEAR = 2024
 
@@ -375,6 +387,20 @@ def stage_inputs(base_dir: str) -> list:
                               f"02_fiar_distribution_{YEAR}.csv"),
             produced_by="09_SQ1_national.py",
             depends_on=(fiar_panel,)),
+        # D-SQ4-CT (2026-08-11): the two Census files core_geo needs to build the
+        # Connecticut mapping the H6/H8b risk-control aggregate is harmonised
+        # through. Declared NON-OPTIONAL for the same reason 10_SQ2_threshold.py
+        # declares them: without the rename every Connecticut join fails, so this
+        # stage's sample genuinely depends on these files and the staleness guard
+        # must be able to see them.
+        core_io.StageInput(
+            path=os.path.join(raw, CROSSWALK_FILENAME),
+            produced_by=("a manual Census download — tab20_tract20_tract10_natl.txt, "
+                         "the 2020<->2010 tract relationship file")),
+        core_io.StageInput(
+            path=os.path.join(raw, CT_RELATIONSHIP_FILENAME),
+            produced_by=("a manual Census download — acs22_cousub22_tract22_st09.txt, "
+                         "the 2022 Connecticut relationship file")),
     ]
 
 # "summary" | "full" | "debug"  (see module docstring)
@@ -1684,11 +1710,37 @@ def _h6_risk_controls(year: int = YEAR, suffix: str = "") -> pd.DataFrame:
     It was reached as 10_SQ2_threshold.aggregate_outcome_year until 2026-08-02,
     which made this SQ4 stage load an SQ2 STAGE to borrow one function. The
     function moved to the SQ2 family core; the definition it carries is unchanged.
+
+    CONNECTICUT (D-SQ4-CT, author-approved 2026-08-11)
+    --------------------------------------------------
+    The aggregate is taken through `aggregate_outcome_year_ct_harmonised`, NOT
+    the bare `aggregate_outcome_year`. Raw NFIP `censusTract` carries
+    Connecticut's LEGACY county GEOIDs (09001-09015); the FIAR panel this frame
+    is left-merged onto carries the 2022 PLANNING-REGION GEOIDs (09110-09190),
+    because 07_acs_nfip_match.py renamed them. Against the bare aggregate the two
+    sides of every Connecticut join miss each other, so sfha_share/prefirm_share
+    arrived as NaN for 282 tracts and the per-specification dropna() then removed
+    them — measured on the 2026-08-11 tree: 282 unmatched, ALL Connecticut
+    planning-region, ZERO elsewhere. Every H6 specification carrying a risk
+    control (2_risk, 3_coverage, 2s_risk_2023) therefore excluded the whole of
+    Connecticut, and so did H8b.
+
+    That is a GEOID-convention mismatch, not a sample-eligibility rule, so it is
+    repaired rather than documented: the wrapper is a RENAME of the key column
+    over a mapping core_geo asserts is a bijection on the 879 non-water CT
+    tracts. It creates no row, drops no row, and reads no numeric column, so
+    every quantity — n_policies above all — and every non-Connecticut row pass
+    through unchanged. The bare aggregate keeps its own callers and is NOT
+    changed; this stage opts in, exactly as 10_SQ2_threshold.py does.
     """
     con = duckdb.connect()
     nfip = os.path.join(PROC_DIR, "nfip_sfh_analysis.parquet")
-    agg = sq2_core.aggregate_outcome_year(con, nfip, year, include_controls=True)
+    agg, _ct_report = sq2_core.aggregate_outcome_year_ct_harmonised(
+        con, nfip, year, True,
+        os.path.join(RAW_DIR, CROSSWALK_FILENAME),
+        os.path.join(RAW_DIR, CT_RELATIONSHIP_FILENAME))
     con.close()
+    print(core_geo.format_ct_report(_ct_report, f"H6/H8b risk controls {year}"))
     out = agg[["fips11", "sfha_share", "prefirm_share"]].copy()
     out["fips11"] = out["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
     out = out.rename(columns={"fips11": "fips"})
