@@ -924,3 +924,157 @@ width are read together, and a null or opposite finding is reportable.
           Interpretation:          [which channel carries the gradient; ladder
                                     behaviour vs the A3 expectations; non-occurrence
                                     is itself reportable]
+
+---
+
+## D-H6C-APPENDIX — the former H6c leaves the primary hypothesis structure (AUTHOR DECISION, 2026-08-13)
+
+**Append-only, as this file requires.** `D-H6-SPLIT` above is left exactly as
+written: it recorded a real decision, taken earlier the same day, and editing it
+would destroy the analysis trail. This entry supersedes the H6c row of that
+entry's hypothesis-status table, its H6c methods-ready paragraph and its H6c
+decision-template block; nothing else in it is affected.
+
+### The decision
+
+> The former H6c premium/income/FIAR gradient analysis is removed from the final
+> primary SQ4 hypothesis structure and retained only as a supplementary appendix
+> decomposition. It does not affect H6a, H6b, or any SQ4 hypothesis verdict.
+
+### The final thesis-facing H6 block
+
+| Hypothesis | Claim | Status |
+|---|---|---|
+| **H6a** NFIP market presence | Higher tract-level poverty is associated with a lower probability of observing any NFIP policy in the census tract, conditional on owner-occupied housing-stock size, modeled flood risk, and State FE. | **PRIMARY · ASSOCIATIONAL · NOT CONFIRMATORY** |
+| **H6b** Insurance protection | Among census tracts with positive observed NFIP coverage, higher tract-level poverty is associated with lower total observed NFIP coverage, conditional on owner-occupied housing-stock size, modeled flood risk, and State FE. | **PRIMARY · ASSOCIATIONAL · NOT CONFIRMATORY** |
+
+**There is no H6c.** The final H6 block has exactly two members. H7, H8 and H9
+are untouched by this entry, and **H7a remains the single confirmatory test in
+SQ4** (one-sided, alpha = 0.05, county-block bootstrap, Holm family of size 1).
+Removing an analysis from the H6 block creates and dissolves no multiplicity
+family, because none of H6a-H6c was confirmatory in the first place.
+
+The label `H6c` is retired and is **not** reused. In particular it is not
+assigned to the contract-term / per-policy block; that architecture remains a
+later author decision.
+
+### Why, stated neutrally
+
+- the income component is closely tied to the socioeconomic regressor and is
+  partly **definitional** in FIAR, because income is FIAR's denominator;
+- the decomposition remains useful for transparency about the FIAR
+  numerator/denominator structure;
+- it is therefore **supplementary** rather than a primary equity hypothesis.
+
+No claim is made here about *when* any estimate was read. The preregistered H6
+text (`docs/preregistration_sq4.md` section 1) and the A3 reading expectations
+were recorded 2026-07-31, before any estimate was read, and remain on record
+unchanged; append **A6** of the preregistration records this removal and makes no
+timing claim either. Nothing in this entry says or implies that H6 / H6c was
+formulated after seeing results, was result-driven, or was not preregistered —
+none of those statements would be true.
+
+### Where the analysis now lives
+
+`src/12c_SQ4_appendix_fiar_decomposition.py` -> `output/tables/sq4/appendix/`
+
+    a01_fiar_decomposition_sample_2024.csv        sample and per-specification n
+    a02_fiar_decomposition_gradients_2024.csv     poverty gradients, all outcomes
+    a03_fiar_decomposition_identity_2024.csv      the identity diagnostic
+    a04_fiar_decomposition_sensitivity_2024.csv   non-core rows vs the core row
+    sq4_fiar_decomposition_manifest.json          provenance
+    output/logs/sq4_appendix_fiar_decomposition.log
+
+The appendix question is narrower than the retired hypothesis:
+
+> Is the observed socioeconomic gradient in FIAR associated primarily with
+> variation in its premium numerator or its income denominator?
+
+It is a decomposition / interpretation exercise. It is **not** a causal mechanism
+test, not a test of insurance take-up, not a test that poverty causes income or
+that premiums cause NFIP participation, not a robustness check of H6a/H6b, not a
+new hypothesis and not confirmatory. The identity
+
+    log FIAR = log premium - log income   =>   beta_FIAR = beta_premium - beta_income
+
+remains a **wiring diagnostic** on identical samples and designs — it shows the
+three regressions ran on one sample and one join — not a decomposition of a
+causal effect. The added risk and coverage covariates are adjustment sets, not
+mediators; the analysis identifies no mechanism. The manifest records
+`states_hypothesis_verdict: false` and `affects_primary_hypothesis: false`, and
+the stage refuses to write outside its own directory.
+
+Because the tract poverty rate and median household income are closely related
+socioeconomic measures, and income is FIAR's denominator by construction, the
+income-side association is primarily interpretive rather than evidence of an
+independent behavioural channel.
+
+### What moved, what was retained, what was retired
+
+**Estimator, sample and specifications are unchanged.** 12c reaches
+`12_SQ4_equity` for `prepare_analysis_universe()`, `_design()`, `ols()` and the
+CT-harmonised risk controls, so no estimate moves because of the move. Every
+former specification and outcome is preserved and computed; each is *labelled*
+rather than silently kept or silently dropped:
+
+| component | appendix classification |
+|---|---|
+| spec `1_raw` x {log median premium, log median household income, log FIAR} + the identity | **CORE DECOMPOSITION** |
+| spec `2_risk` (+ `sfha_share`, `prefirm_share`, NRI `FLOOD_EALT`) | **APPENDIX SENSITIVITY** — does the premium-side association change after conditioning on modeled flood risk? |
+| spec `3_coverage` (+ log coverage per policy) | **REQUIRES AUTHOR DECISION** |
+| spec `2s_risk_2023` (2023 risk-control vintage) | **REQUIRES AUTHOR DECISION** |
+| outcome `log_mean_premium` (mean-premium numerator) | **REQUIRES AUTHOR DECISION** |
+
+**RETIRED — framing and scaffolding, not numbers:**
+
+- the "mechanism block" / "gradient ladder" language and the sequential
+  1 -> 2 -> 3 attenuation reading. The appendix reports one core specification
+  and labelled sensitivities beside it;
+- the A3 expectations as *live* expectations. They are reproduced verbatim in
+  12c under an explicit HISTORICAL heading, because they were written before any
+  estimate was read and deleting them would erase that fact — but no appendix
+  output is read against them;
+- the 16 H6 rows of the W6 family-A diagnostic battery (R17 in
+  `12b_SQ4_robustness.py`). Family A is the uniform sweep over the Phase-4
+  **primary** models and is now H7b + H8b + H9 (6 models, was 22);
+- the 4 H6 rows of R16 (`r16_new_primary_se_comparison_2024.csv`). That table
+  says "primary" in its own filename; rows for an analysis that is no longer
+  primary would misstate their status. The appendix reports the county-clustered
+  SE the project uses everywhere.
+
+Neither retirement changes an estimate: no H8b, H7b, H9, H7a, D1 or Section 1.3
+number depends on the removed rows. If diagnostics for the appendix
+decomposition are wanted later they belong in 12c, not in 12b.
+
+### Primary-output cleanup
+
+`12_SQ4_equity.py` no longer computes, prints or saves the block, and no longer
+writes
+
+    output/tables/sq4/primary/03_h6_premium_income_gradients_2024.csv
+    output/tables/sq4/primary/03_h6_identity_diagnostic_2024.csv
+
+Copies written by earlier runs are still on disk and are indistinguishable from
+current results by name or location, so both filenames were added to the
+stale-output list that `save_primary_outputs()` already clears on every final
+write — beside the superseded `03_extreme_*` and orphaned `02_threshold_*`
+entries. 12 does not touch `output/tables/sq4/appendix/`, which it does not own.
+
+### Figure consumers
+
+Four figures read the moved artefacts: `sq4_h6_poverty_fiar_deciles`,
+`sq4_h6_poverty_fiar_relationship`, `sq4_h6_premium_income_fiar_gradient`,
+`sq4_h6_fiar_gradient_presentation`. `13_figures.py` gained a separate
+`_sq4_appendix_read()` reader; the four now read `output/tables/sq4/appendix/`
+and **never** fall back to the stale primary copies — a missing appendix file is
+an explicit skip naming 12c, not a silent plot of an old artefact. Their figure
+keys, on-image captions and ladder framing are deliberately unchanged and are
+deferred to the figure task, together with the question of which of the four
+survive as appendix figures. No number is affected either way.
+
+### Not changed
+
+H6a, H6b and every D1 quantity; Section 1.3; H7a's confirmatory status and every
+H7/H8/H9 estimate; samples, transformations, controls, county clustering and
+bootstrap settings anywhere; the contract-term / per-policy Step-0 work, which is
+out of scope of this entry and keeps its own status.

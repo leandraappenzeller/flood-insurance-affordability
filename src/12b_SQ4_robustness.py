@@ -34,6 +34,17 @@ estimands, and contents take-up is pending. They are therefore [PENDING
 DIAGNOSTIC] / [LEGACY] evidence — they are NOT robustness of D1, which has its
 own R18, and they do not validate the D1 specification.
 
+THE CONSOLE AND THE SAVED TABLES SAY SO (2026-08-13, reporting cleanup). Until
+then this classification lived only here, while R8 announced "the primary
+adjusted specification, per metric" and R1 announced "primary tables use
+county-cluster" — wording that invited a reader to take tract-total coverage,
+the tract-total deductibles and the legacy policy-count model for active primary
+estimands. R1/R2-R6/R8/R9 now print their block status and a per-metric
+[LEGACY] / [SUPERSEDED] / [PENDING] tag, and every row they save carries
+`architecture_status` and `architecture_note` from the single mapping in
+metric_architecture_status(). No estimator, sample, control, transform,
+coefficient, standard error or output filename changed with it.
+
 R1   [LEGACY/PENDING] SE comparison: poverty t/p under HC1 vs county-cluster SE
      per outcome, over the legacy/pending Section-1.4 outcomes.
 R2   [LEGACY/PENDING] County fixed effects (within-county demeaning) vs state FE.
@@ -91,12 +102,40 @@ R18  [PRIMARY ROBUSTNESS] Section D1 Part 1 as a linear probability model
 (NUMBERING: the retired R12/R14/R16 and R17-R25 above are the OLD battery. The
  R16 and R17 blocks that run TODAY are different checks that reuse the numbers:
  live R16 is the HC1-vs-county-cluster SE comparison for the Phase-4 primaries
- (H6, H8b) and live R17 is the W6 family-A diagnostics battery. A retired number
+ (H8b; the H6 rows left with the 2026-08-13 appendix move — see below) and live
+ R17 is the W6 family-A diagnostics battery. A retired number
  and a live one can therefore share a label; the OUTPUT list below is what
  actually gets written.)
 (The former R17-R25 income-specific FIAR threshold sensitivities were removed
  on 2026-07-24 together with the whole threshold analysis and its
  12a_SQ4_income_thresholds.py source.)
+
+WHAT THIS STAGE IS ROBUSTNESS *OF*  (AUTHOR DECISION, 2026-08-13)
+-----------------------------------------------------------------
+This file holds robustness and diagnostics of the CURRENT PRIMARY SQ4 analyses.
+On 2026-08-13 the premium / income / FIAR poverty-gradient block — the
+preregistered H6, briefly relabelled H6c — stopped being a primary SQ4
+hypothesis and became a supplementary appendix decomposition in
+src/12c_SQ4_appendix_fiar_decomposition.py.
+
+Two blocks here existed ONLY to service that analysis as a PRIMARY one, and both
+were RETIRED with it rather than relabelled:
+
+  * the 16 H6 rows of the W6 family-A battery (R17). The battery is the uniform
+    diagnostic sweep over the Phase-4 PRIMARY models; a full RESET / BP / VIF /
+    Moran sweep over an algebraic numerator-versus-denominator decomposition
+    adds machinery without clarifying which side of FIAR the gradient sits with.
+    Family A is now H7b + H8b + H9 (6 models, was 22).
+  * the 4 H6 rows of R16. That table is called new_primary_se_comparison and
+    says so in its filename; leaving rows for an analysis that is no longer
+    primary in it would misstate their status. The appendix reports the
+    county-clustered SE that the project uses everywhere, and an HC1 companion
+    for a descriptive appendix table was judged to add nothing.
+
+Neither retirement changes an estimate: no H8b, H7b, H9, H7a, D1 or Section 1.3
+number depends on the removed rows, and 12c re-runs the decomposition itself
+with 12's own estimator. If the author later wants diagnostics for the appendix
+decomposition, they belong in 12c, not here.
 
 OUTPUT (output/tables/sq4/robustness/)
 --------------------------------------
@@ -112,8 +151,8 @@ r08_diagnostics_2024.csv,  r08_vif_2024.csv
 r09_influence_2024.csv
 r10_pooled_consistency_2024.csv            NOT WRITTEN since D1 (see R10)
 r16_new_primary_se_comparison_2024.csv     HC1 vs county-cluster SE for the
-                                           Phase-4 primaries (H6, H8b) — the LIVE
-                                           R16, not the retired one above
+                                           Phase-4 primary H8b — the LIVE R16,
+                                           not the retired one above
 r18_d1_part1_lpm_2024.csv                  R18 D1 Part-1 LPM vs the logit APE
 r17_new_model_battery_2024.csv             W6 family-A diagnostics battery (long)
 r17_new_model_vif_2024.csv                 W6 per-predictor VIF, per model
@@ -167,8 +206,13 @@ TAB_DIR       = _EQ.TAB_DIR
 LOG_DIR       = _EQ.LOG_DIR
 ROB_DIR       = os.path.join(TAB_DIR, "sq4", "robustness")
 
-ANALYSIS_NAME: str = ("SQ4 robustness and diagnostics — R1-R15 alternative "
-                      "specifications for the equity models")
+# Updated 2026-08-13: the old name ("R1-R15 alternative specifications for the
+# equity models") described a file whose blocks all served current primary
+# models. Since D1 they do not — see BLOCK CLASSIFICATION in the module header —
+# and the manifest's `analysis` field is the one line a reader of the artefact
+# alone sees. The FILE and the MANIFEST FILENAME are unchanged.
+ANALYSIS_NAME: str = ("SQ4 robustness and diagnostics — current-primary "
+                      "robustness plus legacy/pending specification diagnostics")
 
 # The provenance record, beside the robustness tables this stage already writes.
 OUT_MANIFEST: str = os.path.join("output", "tables", "sq4",
@@ -207,6 +251,128 @@ SMOKE_SUBDIR      = _EQ.SMOKE_SUBDIR
 PRIM_READ_DIR: str = os.path.join(_EQ.resolve_run_paths("final", BASE_DIR)["prim_dir"])
 
 log = logging.getLogger("sq4.robustness")
+
+# 12's console wrapper, borrowed rather than re-implemented: this module prints
+# fixed-width blocks in exactly the same style and had no wrapper of its own.
+_wrap = _EQ._wrap
+
+
+# ---------------------------------------------------------------------------
+# ARCHITECTURE STATUS  (reporting only — 2026-08-13)
+# ---------------------------------------------------------------------------
+# ONE mapping, used by R1, R2-R6, R8 and R9. It exists because those four blocks
+# all iterate METRICS, and since D1 that list contains NO current primary SQ4
+# outcome — so every console line and every saved row they produce needs to say
+# what it is. Before this, R8 called its fits "the primary adjusted
+# specification, per metric" and R1 said "primary tables use county-cluster",
+# which invited a reader to take tract-total coverage, the tract-total
+# deductibles and the legacy policy-count model for active primary estimands.
+#
+# NOTHING NUMERICAL DEPENDS ON THIS. It adds two columns and changes printed
+# words; no coefficient, SE, sample, control, transform or estimator moves.
+#
+# WHY NOT _EQ._metric_status(). 12's vocabulary is 12's, and it disagrees here
+# on one metric: it still returns "PRIMARY" for n_policies, because in 12 that
+# name refers to the Section 1.3 count model. In THIS file `n_policies` is the
+# R11 legacy log1p-OLS comparison, which is a different model. Mapping one to
+# the other would hide exactly the distinction this block exists to make.
+ARCH_LEGACY: str = "legacy"
+ARCH_SUPERSEDED: str = "superseded"
+ARCH_PENDING: str = "pending"
+
+_ARCH_TAG: dict[str, str] = {
+    ARCH_LEGACY: "[LEGACY]",
+    ARCH_SUPERSEDED: "[SUPERSEDED]",
+    ARCH_PENDING: "[PENDING]",
+}
+
+# metric -> (status, note). Deterministic from the metric name alone.
+_METRIC_ARCHITECTURE: dict[str, tuple[str, str]] = {
+    "n_policies": (
+        ARCH_LEGACY,
+        "legacy log1p policy-count OLS, the R11 functional-form comparison; the "
+        "current primary count result is the Section 1.3 log-linear OLS in "
+        "12_SQ4_equity.py"),
+    "total_coverage": (
+        ARCH_SUPERSEDED,
+        "superseded by the D1 Part 2 total-coverage model (log-OLS on "
+        "positive-coverage tracts, 12_SQ4_equity.py)"),
+    "building_ded": (
+        ARCH_SUPERSEDED,
+        "tract-total deductible is not the current contract-term estimand; the "
+        "per-policy estimands are named and unfitted"),
+    "contents_ded": (
+        ARCH_SUPERSEDED,
+        "tract-total deductible is not the current contract-term estimand; the "
+        "per-policy estimands are named and unfitted"),
+    "combined_ded": (
+        ARCH_SUPERSEDED,
+        "tract-total deductible is not the current contract-term estimand; the "
+        "per-policy estimands are named and unfitted"),
+    "contents_takeup": (
+        ARCH_PENDING,
+        "PENDING MODEL-SPECIFICATION REVIEW: the model family for a bounded "
+        "share is not author-approved, so this is evidence for that decision "
+        "rather than a result"),
+}
+
+# (metric, spec) -> (status, note), for the two rows whose status is decided by
+# the SPECIFICATION rather than by the outcome name.
+_SPEC_ARCHITECTURE: dict[tuple[str, str], tuple[str, str]] = {
+    ("any_nfip_policy", "extensive_lpm"): (
+        ARCH_SUPERSEDED,
+        "legacy-control LPM kept for continuity with the pre-D1 tables; the "
+        "current extensive margin is D1 Part 1 (logit) and its estimator-form "
+        "robustness is R18, on the D1 covariate set"),
+    ("contents_takeup", "frac_logit"): (
+        ARCH_PENDING,
+        "candidate model family only, NOT a selected estimator; evidence for "
+        "the pending contents-takeup specification review"),
+}
+
+_ARCH_UNKNOWN: tuple[str, str] = (
+    ARCH_LEGACY,
+    "not a current primary SQ4 estimand; see BLOCK CLASSIFICATION in the module "
+    "header")
+
+
+def metric_architecture_status(metric: str, spec: str | None = None) -> dict[str, str]:
+    """Where one (metric, specification) row sits in the CURRENT SQ4 architecture.
+
+    Returns {"architecture_status", "architecture_note"}. The (metric, spec) pair
+    wins over the metric alone, which is what distinguishes the two rows whose
+    status comes from the design rather than from the outcome: `extensive_lpm`
+    on any_nfip_policy is SUPERSEDED by D1 Part 1, and `frac_logit` on the
+    contents share is a PENDING candidate family.
+
+    Deterministic and total: an unmapped name falls back to legacy rather than
+    raising, because this is reporting metadata and a KeyError here would abort a
+    battery over a label.
+    """
+    st, note = _SPEC_ARCHITECTURE.get(
+        (metric, spec or ""), _METRIC_ARCHITECTURE.get(metric, _ARCH_UNKNOWN))
+    return {"architecture_status": st, "architecture_note": note}
+
+
+def architecture_tag(metric: str, spec: str | None = None) -> str:
+    """The compact console label, e.g. "[SUPERSEDED]"."""
+    return _ARCH_TAG[metric_architecture_status(metric, spec)["architecture_status"]]
+
+
+def print_architecture_status_map(indent: str = "  ") -> None:
+    """The status of every METRICS row, printed by each block that iterates them.
+
+    Printed rather than left to the CSV on purpose: the console is where the
+    misreading happened, and a status that only exists in a column is a status a
+    reader of the transcript never sees.
+    """
+    print(f"{indent}STATUS OF EVERY METRIC BELOW — none is a current primary "
+          f"SQ4 estimand:")
+    for name, _c, _k, _label in METRICS:
+        st = metric_architecture_status(name)
+        print(f"{indent}  {name:<16s} {_ARCH_TAG[st['architecture_status']]}")
+        for line in _wrap(st["architecture_note"], 66):
+            print(f"{indent}      {line}")
 
 
 def _setup_logging() -> str:
@@ -539,34 +705,23 @@ def build_family_a_designs(du: pd.DataFrame) -> list[dict]:
     """Every family-A model as (model_id, family, label, y, X, names, county, fips).
 
     Each block REBUILDS the design with the primary module's own helpers
-    (_EQ.build_h6_sample, _EQ._design, _EQ.H6_SPECS, …) rather than re-deriving a
-    sample here, so a specification change in 12 propagates instead of silently
-    diverging. The design is the one 12 fits; only the diagnostics are new.
+    (_EQ._design, _EQ._h8_tract_indicators, _EQ.H8B_OUTCOMES, …) rather than
+    re-deriving a sample here, so a specification change in 12 propagates instead
+    of silently diverging. The design is the one 12 fits; only the diagnostics
+    are new.
 
-    Inventory (verified on the live tree, W6 task 0):
-      H6   4 outcomes x 4 specs = 16      H8b  3 outcomes
-      H7b  1 descriptive companion        H9   2 measures
+    Inventory (verified on the live tree, W6 task 0; H6 rows removed 2026-08-13):
+      H8b  3 outcomes                     H9   2 measures
+      H7b  1 descriptive companion
+
+    THE 16 H6 ROWS ARE GONE, NOT MOVED. Family A is the uniform battery over the
+    Phase-4 PRIMARY models. The premium/income/FIAR block left the primary
+    hypothesis structure on 2026-08-13 for the appendix stage
+    12c_SQ4_appendix_fiar_decomposition.py, and its battery rows were retired
+    with it (see the module header). Nothing here reads or writes an appendix
+    artefact.
     """
     out: list[dict] = []
-
-    # --- H6 (M-1): mirrors _EQ.compute_h6_gradients ------------------------
-    h6, _info = _EQ.build_h6_sample(du)
-    for spec_id, spec_label, controls in _EQ.H6_SPECS:
-        need = ["poverty_pct"] + list(controls)
-        sub = h6.dropna(subset=need).reset_index(drop=True)
-        if not len(sub):
-            continue
-        sd = pd.get_dummies(sub["state_fips"], prefix="state", drop_first=True)
-        X, names = _EQ._design(sub, need, sd)
-        county = sub["fips"].str[:5].to_numpy()
-        for _src, outcome, _role, out_label in _EQ.H6_OUTCOMES:
-            out.append({
-                "model_id": f"H6/{spec_id}/{outcome}", "family": "H6 (M-1)",
-                "label": f"{out_label} — {spec_label}",
-                "y": sub[outcome].to_numpy(float), "X": X, "names": names,
-                "county": county, "fips": sub["fips"].to_numpy(),
-                "vif_targets": need,
-            })
 
     # --- H7b (M-3): mirrors the companion in _EQ.compute_h7b ---------------
     panel = _EQ._h7a_panel()
@@ -731,11 +886,16 @@ def run_assumption_tests(df: pd.DataFrame, state_dummies: pd.DataFrame):
     vif_df = pd.DataFrame({"predictor": list(vif), "vif": list(vif.values())})
 
     print("\n" + "=" * 78)
-    print(f"R8  ASSUMPTION & RELEVANCE TESTS  ({YEAR})   n={n:,}  k={k}  "
+    print(f"R8  LEGACY / PENDING DIAGNOSTICS  ({YEAR})   n={n:,}  k={k}  "
           f"clusters(county)={pd.unique(county).size:,}")
     print("-" * 78)
-    print("Tested model (the primary adjusted specification, per metric):")
+    print("Diagnostic fits for the historical Section-1.4 metric family.")
+    print("These rows are NOT current primary D1 models: they do not validate the")
+    print("D1 specification and are not robustness of it. D1 Part 1's robustness")
+    print("is R18; Section 1.3's is R12/R13/R15.")
     print("    transform(metric_i) = b0 + b_pov*poverty_i + controls_i + stateFE_i + e_i")
+    print("-" * 78)
+    print_architecture_status_map()
     print("=" * 78)
 
     rows = []
@@ -769,7 +929,8 @@ def run_assumption_tests(df: pd.DataFrame, state_dummies: pd.DataFrame):
         reset = reset_test(y, X, X @ beta)
         bp = breusch_pagan(resid, X)
 
-        print(f"\n{label}")
+        _arch = metric_architecture_status(name)
+        print(f"\n{label}  {_ARCH_TAG[_arch['architecture_status']]}")
         print(f"  Overall F({k-1},{n-k}) = {F:,.1f}, p={pF:.1e}   R2={r2:.3f}  adjR2={adj:.3f}")
         print(f"  Poverty slope {b:+.4f}:  t/p  HC1 {se['HC1'][1]:6.2f}/{se['HC1'][2]:.1e}"
               f" | county-cluster {se['cluster'][1]:6.2f}/{se['cluster'][2]:.1e}")
@@ -788,6 +949,10 @@ def run_assumption_tests(df: pd.DataFrame, state_dummies: pd.DataFrame):
             "moran_I": mI, "moran_E": mE, "moran_z": mz, "moran_p": mp,
             **reset, "reset_variance_estimator": RESET_LABEL,
             **bp, "bp_note": BP_LABEL,
+            # Reporting metadata, appended AFTER every numeric column so the
+            # existing consumers (13_figures reads this frame back as
+            # equity_diagnostic_tests_{YEAR}.csv, by column NAME) are unaffected.
+            **_arch,
         })
 
     print("\nVariance inflation factors (continuous predictors):")
@@ -852,7 +1017,9 @@ def _frac_logit(y, X, cluster):
 def run_robustness(df: pd.DataFrame, state_dummies: pd.DataFrame,
                    du: pd.DataFrame) -> pd.DataFrame:
     """Robustness battery, all with county-cluster SE:
-      baseline        state FE, tracts with observed policies (= primary spec)
+      baseline        state FE, tracts with observed policies. The machine
+                      identifier is unchanged; it is the HISTORICAL Section-1.4
+                      baseline, not a current primary specification
       county_fe       county FE (within) instead of state FE — absorbs spatial structure
       pop_weighted    population-weighted WLS — guards against ACS small-tract attenuation
       zero_inclusive  full tract universe with zeros where no policy is observed
@@ -865,23 +1032,36 @@ def run_robustness(df: pd.DataFrame, state_dummies: pd.DataFrame,
 
     def _row(spec, metric, kind, res, note=""):
         b, se, t, p, nn = res
+        # `spec` stays the machine identifier it has always been — "baseline"
+        # included — because consumers slice on it (main() writes r02-r06 by
+        # `spec` value). The row's STATUS travels in its own two columns instead
+        # of being encoded in a renamed identifier.
         return {"spec": spec, "metric": metric, "transform": kind, "poverty_coef": b,
-                "se": se, "t": t, "p": p, "n": nn, "note": note}
+                "se": se, "t": t, "p": p, "n": nn, "note": note,
+                **metric_architecture_status(metric, spec)}
 
     rows = []
     print("\n" + "=" * 78)
-    print(f"R2-R6  ROBUSTNESS ({YEAR}) - poverty slope across specifications, "
-          "county-cluster SE")
+    print(f"R2-R6  LEGACY / PENDING SPECIFICATION DIAGNOSTICS ({YEAR}) — poverty "
+          f"slope across")
+    print("       specifications, county-cluster SE")
     print("-" * 78)
-    print("    baseline       transform(metric) ~ poverty + controls + stateFE   (observed-policy tracts)")
-    print("    zero_inclusive same equation on ALL ACS tracts (metric = 0 where no policy observed)")
-    print("    county_fe      within-county demeaned (county FE instead of state FE)")
-    print("    pop_weighted   baseline, WLS with weights = sqrt(population)")
-    print("    extensive_lpm  1[any observed policy] ~ poverty + controls + stateFE   (universe)")
-    print("    frac_logit     contents share ~ logistic( poverty + controls + stateFE )")
-    print("  NOTE: the n_policies (npol) rows are part of the LEGACY log1p-OLS")
-    print("  functional-form comparison (R11); the primary count result is the")
-    print("  Section 1.3 count model in 12_SQ4_equity.py.")
+    print("These rows are NOT robustness of a current primary SQ4 model. D1 Part 1's")
+    print("robustness is R18; Section 1.3's is R12/R13/R15.")
+    print("    historical baseline  transform(metric) ~ poverty + controls + stateFE  (observed-policy tracts)")
+    print("    zero_inclusive       the same equation on ALL ACS tracts (metric = 0 where no policy observed)")
+    print("    county_fe            within-county demeaned (county FE instead of state FE)")
+    print("    pop_weighted         the historical baseline, WLS with weights = sqrt(population)")
+    print("    extensive_lpm        [SUPERSEDED] 1[any observed policy] ~ poverty + LEGACY controls + stateFE")
+    print("                         (universe). The current extensive margin is D1 Part 1 (logit) and its")
+    print("                         estimator-form robustness is R18, on the D1 covariate set.")
+    print("    frac_logit           [PENDING DIAGNOSTIC] contents share ~ logistic( poverty + controls +")
+    print("                         stateFE ). NOT A SELECTED ESTIMATOR — one candidate family for the")
+    print("                         pending contents-takeup specification review.")
+    print("  (`baseline` remains the machine identifier in the `spec` column; each")
+    print("   row's status travels in architecture_status / architecture_note.)")
+    print("-" * 78)
+    print_architecture_status_map()
     print("=" * 78)
 
     # --- conditional-sample specifications (tracts with observed policies) ---
@@ -926,17 +1106,25 @@ def run_robustness(df: pd.DataFrame, state_dummies: pd.DataFrame,
     out = pd.DataFrame(rows)
     _sh = {"n_policies": "npol", "total_coverage": "cover", "building_ded": "bded",
            "contents_ded": "cded", "combined_ded": "kded", "contents_takeup": "take"}
+    _spec_label = {"baseline": "historical baseline"}
     for spec in ["baseline", "county_fe", "pop_weighted", "zero_inclusive"]:
         sub = out[out["spec"] == spec]
         vals = "  ".join(f"{_sh.get(mm, mm)}:{cc:+.4f}"
                          for mm, cc in zip(sub["metric"], sub["poverty_coef"]))
-        print(f"  {spec:15s} {vals}")
+        print(f"  {_spec_label.get(spec, spec):20s} {vals}")
     _lpm = out[out["spec"] == "extensive_lpm"].iloc[0]
     _fl = out[out["spec"] == "frac_logit"].iloc[0]
-    print(f"  extensive_lpm   prob(any observed policy): {float(_lpm['poverty_coef']):+.4f} pp/pp "
+    print(f"  extensive_lpm {architecture_tag('any_nfip_policy', 'extensive_lpm')}   "
+          f"prob(any observed policy): {float(_lpm['poverty_coef']):+.4f} pp/pp "
           f"(p={float(_lpm['p']):.1e}){_stars(float(_lpm['p']))}")
-    print(f"  frac_logit      contents share: logit beta {float(_fl['poverty_coef']):+.4f} "
+    print(f"      R5 is the SUPERSEDED LEGACY-CONTROL LPM. Current D1 Part-1")
+    print(f"      robustness is R18, which uses the D1 covariate set.")
+    print(f"  frac_logit {architecture_tag('contents_takeup', 'frac_logit')}   "
+          f"contents share: logit beta {float(_fl['poverty_coef']):+.4f} "
           f"(p={float(_fl['p']):.1e}){_stars(float(_fl['p']))}, {_fl['note']}")
+    print(f"      R6 is a PENDING DIAGNOSTIC and NOT A SELECTED ESTIMATOR: it is")
+    print(f"      evidence for the contents-takeup specification review, not")
+    print(f"      robustness of a current primary contents model.")
     return out
 
 
@@ -984,17 +1172,26 @@ def summarize_influence(diagnostics: pd.DataFrame) -> pd.DataFrame:
     leverage/Cook's figure was dropped in favour of this table."""
     kn = float(diagnostics["k_params"].iloc[0]) / float(diagnostics["n_obs"].iloc[0])
     print("\n" + "=" * 78)
-    print(f"R9  INFLUENCE  (leverage ~ k/n = {kn:.5f}; max Cook's D per metric)")
+    print(f"R9  INFLUENCE — LEGACY / PENDING  (leverage ~ k/n = {kn:.5f}; "
+          f"max Cook's D per metric)")
+    print("-" * 78)
+    print("  Influence diagnostics for the historical Section-1.4 metric family;")
+    print("  none of these outcomes is a current primary SQ4 estimand.")
     print("=" * 78)
     rows = []
     for nm, g in diagnostics.groupby("metric", sort=False):
         n_hi = int((g["cooks_d"] > 4.0 / g["n_obs"].iloc[0]).sum())
-        print(f"  {nm:16s} max Cook's D = {g['cooks_d'].max():.4f}   "
+        _arch = metric_architecture_status(nm)
+        print(f"  {nm:16s} {_ARCH_TAG[_arch['architecture_status']]:<13s} "
+              f"max Cook's D = {g['cooks_d'].max():.4f}   "
               f"(mean leverage {g['leverage'].mean():.5f}, tracts > 4/n: {n_hi:,})")
         rows.append({"metric": nm, "max_cooks_d": float(g["cooks_d"].max()),
                      "mean_leverage": float(g["leverage"].mean()),
                      "n_cooks_gt_4_over_n": n_hi,
-                     "k_over_n": kn})
+                     "k_over_n": kn,
+                     # reporting metadata only; every numeric column above is
+                     # unchanged and unmoved.
+                     **_arch})
     return pd.DataFrame(rows)
 
 
@@ -1285,12 +1482,18 @@ def run_count_model_robustness() -> dict[str, pd.DataFrame]:
 # Main
 # ---------------------------------------------------------------------------
 def run_new_primary_se_comparison(du: pd.DataFrame) -> pd.DataFrame:
-    """R16 — HC1 vs county-cluster SE for the M-1/M-4 primaries (H6 and H8b).
+    """R16 — HC1 vs county-cluster SE for the M-4 primary (H8b).
 
-    The SAME question R1 asks of the Section 1.4 outcomes, extended to the two
-    model families added in Phase 4, and nothing more: no new specification, no
-    new estimand, NO NEW INFERENCE FAMILY. Every row is a comparison of two
-    standard errors around a coefficient the primary stage already reports.
+    The SAME question R1 asks of the Section 1.4 outcomes, extended to the model
+    family added in Phase 4, and nothing more: no new specification, no new
+    estimand, NO NEW INFERENCE FAMILY. Every row is a comparison of two standard
+    errors around a coefficient the primary stage already reports.
+
+    THE FOUR H6 ROWS WERE REMOVED ON 2026-08-13, not relabelled. This table is
+    called new_primary_se_comparison; the premium/income/FIAR gradient is no
+    longer a primary SQ4 analysis, so a row for it here would misstate its
+    status. The analysis now lives in 12c_SQ4_appendix_fiar_decomposition.py and
+    reports the county-clustered SE the project uses throughout.
 
     H7a is deliberately ABSENT. It is SQ4's only confirmatory test, its interval
     is a one-sided cluster bootstrap rather than a sandwich SE, and a robustness
@@ -1299,28 +1502,6 @@ def run_new_primary_se_comparison(du: pd.DataFrame) -> pd.DataFrame:
     H7a, so no masking is required on this path.
     """
     rows: list[dict] = []
-
-    # --- H6: the three primary gradient outcomes, raw specification ---
-    h6, _info = _EQ.build_h6_sample(du)
-    cols = ["poverty_pct"] + _EQ.H6_BASE_CONTROLS
-    sub = h6.dropna(subset=cols).reset_index(drop=True)
-    if len(sub):
-        sd = pd.get_dummies(sub["state_fips"], prefix="state", drop_first=True)
-        X, names = _design(sub, cols, sd)
-        p_idx = names.index("poverty_pct")
-        county = sub["fips"].str[:5].to_numpy()
-        for _src, outcome, role, label in _EQ.H6_OUTCOMES:
-            y = sub[outcome].to_numpy(float)
-            h1 = _EQ.ols(y, X, names)
-            cl = _EQ.ols(y, X, names, cluster=county)
-            rows.append({
-                "family": "H6 (M-1)", "model": "poverty gradient, spec 1_raw",
-                "outcome": outcome, "label": label, "role": role,
-                "coef": float(h1.iloc[p_idx]["coef"]),
-                "se_hc1": float(h1.iloc[p_idx]["se"]),
-                "se_cluster_county": float(cl.iloc[p_idx]["se"]),
-                "n": int(h1.attrs["n"]), "n_counties": int(pd.unique(county).size),
-            })
 
     # --- H8b: the interaction term of each outcome gradient ---
     ind = _EQ._h8_tract_indicators()
@@ -1473,34 +1654,55 @@ def main(allow_dirty: bool = False, force: bool = False,
     state_dummies = pd.get_dummies(df["state_fips"], prefix="state", drop_first=True)
     log.info("Universe: %d tracts; conditional sample: %d tracts.", len(du), len(df))
 
-    # R8 — assumption & relevance tests (incl. the HC1-vs-cluster comparison, R1)
+    # R8 — assumption & relevance tests (incl. the HC1-vs-cluster comparison, R1).
+    # [LEGACY / PENDING] — over the historical Section-1.4 metric family; not
+    # robustness of D1 (that is R18) or of Section 1.3 (R12/R13/R15).
     tests, vif = run_assumption_tests(df, state_dummies)
 
-    # R16 — the same SE comparison for the Phase-4 primaries (H6, H8b). No new
-    # inference family; H7a is not touched here (see the function docstring).
+    # R16 — the same SE comparison for the Phase-4 primary H8b. No new inference
+    # family; H7a is not touched here (see the function docstring). The H6 rows
+    # were retired on 2026-08-13 with the appendix move.
     new_se = run_new_primary_se_comparison(du)
     if len(new_se):
         print()
-        print("R16 STANDARD-ERROR COMPARISON, Phase-4 primaries "
+        print("R16 STANDARD-ERROR COMPARISON, Phase-4 primary H8b "
               "(HC1 vs county-cluster):")
         for _, r in new_se.iterrows():
             print(f"  {r['family']:<10} {r['outcome']:<22} "
                   f"se HC1 {r['se_hc1']:.5f} vs cluster "
                   f"{r['se_cluster_county']:.5f}   "
                   f"(ratio {r['se_ratio_cluster_over_hc1']:.2f})")
+    # The r01 CSV is this column subset of R8's frame. architecture_status /
+    # architecture_note travel with it, so the saved table says the same thing
+    # the console does; every numeric column is the same column, unchanged.
     se_cmp = tests[["metric", "label", "poverty_coef",
                     "se_hc1", "t_hc1", "p_hc1",
-                    "se_cluster_county", "t_cluster", "p_cluster"]].copy()
-    print("\nR1  STANDARD-ERROR COMPARISON (HC1 vs county-cluster; primary tables use "
-          "county-cluster):")
+                    "se_cluster_county", "t_cluster", "p_cluster",
+                    "architecture_status", "architecture_note"]].copy()
+    print("\nR1  LEGACY / PENDING SE COMPARISON")
+    print("  HC1 vs county-cluster for the historical Section-1.4 metric family.")
+    print("  These rows are NOT D1 primary robustness. County clustering remains the")
+    print("  project convention wherever a CURRENT primary table reports an SE; that")
+    print("  is not what is being demonstrated here.")
     for _, r in se_cmp.iterrows():
-        print(f"  {r['metric']:16s} coef {r['poverty_coef']:+.4f}   "
+        print(f"  {r['metric']:16s} {_ARCH_TAG[r['architecture_status']]:<13s} "
+              f"coef {r['poverty_coef']:+.4f}   "
               f"se HC1 {r['se_hc1']:.4f} vs cluster {r['se_cluster_county']:.4f}   "
               f"(ratio {r['se_cluster_county'] / r['se_hc1']:.2f})")
 
-    # Cross-check against the primary run's saved estimates (if present): the
-    # baseline coefficients and cluster SEs recomputed here must match
-    # 01_primary_poverty_models_2024.csv to numerical precision.
+    # COMPATIBILITY CONTINUITY CHECK (not a primacy claim).
+    #
+    # The historical-baseline coefficients and cluster SEs recomputed here must
+    # match 01_primary_poverty_models_2024.csv to numerical precision. That file
+    # keeps its name for continuity — 12 writes it, 12b declares it as an input,
+    # 13_figures reads its compat copy — but since D1 its `status` column is what
+    # states primacy, and today none of its rows is a current primary result:
+    # total coverage is superseded by D1 Part 2, the tract-total deductibles are
+    # not contract-term estimands, and the contents share is pending review.
+    #
+    # So this check verifies NUMERICAL CONTINUITY between the two modules and
+    # nothing else. It does not confer primary status on any metric, and the
+    # console below says so. The upstream CSV is NOT renamed in this task.
     prim_path = os.path.join(PRIM_READ_DIR,
                              f"01_primary_poverty_models_{YEAR}.csv")
     if os.path.exists(prim_path):
@@ -1515,15 +1717,21 @@ def main(allow_dirty: bool = False, force: bool = False,
         d_se = float((prim.loc[shared, "se_cluster"]
                       - chk.loc[shared, "se_cluster_county"]).abs().max())
         assert d_coef < 1e-8 and d_se < 1e-8, (
-            f"Robustness recomputation diverges from the primary CSV "
+            f"Robustness recomputation diverges from the retained Section-1.4 CSV "
             f"(max coef diff {d_coef:.2e}, max cluster-SE diff {d_se:.2e}) — "
             "did the sample or specification change in only one of the two scripts?")
-        print(f"\n  Consistency check vs primary CSV ({len(shared)} shared metrics): OK "
-              f"(max coef diff {d_coef:.1e}, max cluster-SE diff {d_se:.1e}).")
-        log.info("Primary-CSV consistency check passed.")
+        print(f"\n  Compatibility consistency check vs the retained Section-1.4 CSV "
+              f"({len(shared)} shared metrics): OK")
+        print(f"  (max coef diff {d_coef:.1e}, max cluster-SE diff {d_se:.1e}). This "
+              f"verifies numerical")
+        print("  continuity between 12 and 12b only; it does NOT confer primary "
+              "status on")
+        print("  these metrics — see the R8 status map above.")
+        log.info("Section-1.4 compatibility continuity check passed.")
     else:
-        log.warning("Primary CSV %s not found — consistency check skipped; "
-                    "run 12_SQ4_equity.py first.", prim_path)
+        log.warning("Retained Section-1.4 CSV %s not found — compatibility "
+                    "continuity check skipped; run 12_SQ4_equity.py first.",
+                    prim_path)
 
     # R2-R6 — specification battery
     robustness = run_robustness(df, state_dummies, du)

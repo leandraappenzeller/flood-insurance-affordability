@@ -450,18 +450,27 @@ class TestTheStageDeclaresTheGeographyInputs:
 # line.
 
 _EQ_PATH = os.path.join(_SRC, "12_SQ4_equity.py")
+# The FIAR-decomposition estimation frame moved out of 12 on 2026-08-13, when the
+# premium/income/FIAR analysis stopped being a primary SQ4 hypothesis and became
+# a supplementary appendix (docs/decisions_sq4.md, D-H6C-APPENDIX). The FRAME is
+# what these tests need — it is where the risk-control merge lands — so they
+# follow it to 12c. The RISK CONTROLS themselves did not move: `_h6_risk_controls`
+# is still 12's, because H8b calls it there, and the H1 source checks below still
+# read it out of 12. Nothing about the Connecticut defect or its repair changed.
+_AP_PATH = os.path.join(_SRC, "12c_SQ4_appendix_fiar_decomposition.py")
 _NFIP_REAL = os.path.join(_ROOT, "data", "processed", "nfip_sfh_analysis.parquet")
 
 
-def _load_equity():
-    spec = importlib.util.spec_from_file_location("_sq4_equity_ct_test", _EQ_PATH)
+def _load_module(path: str, alias: str):
+    spec = importlib.util.spec_from_file_location(alias, path)
     mod = importlib.util.module_from_spec(spec)
-    sys.modules["_sq4_equity_ct_test"] = mod
+    sys.modules[alias] = mod
     spec.loader.exec_module(mod)
     return mod
 
 
-eq = _load_equity()
+eq = _load_module(_EQ_PATH, "_sq4_equity_ct_test")
+ap = _load_module(_AP_PATH, "_sq4_appendix_ct_test")
 
 _FIAR_REAL = os.path.join(_ROOT, "data", "processed",
                           f"fiar_tract_B19013_{eq.YEAR}.parquet")
@@ -500,16 +509,16 @@ def fiar_keys():
 def h6_frame():
     """The repaired H6 estimation frame, built ONCE for the whole module.
 
-    prepare_analysis_universe() + build_h6_sample() is the expensive part of this
-    file; H3 and H4 both need it and neither mutates it."""
+    prepare_analysis_universe() + build_decomposition_sample() is the expensive
+    part of this file; H3 and H4 both need it and neither mutates it."""
     du, _info = eq.prepare_analysis_universe()
-    frame, _i = eq.build_h6_sample(du)
+    frame, _i = ap.build_decomposition_sample(du)
     return frame
 
 
 def _spec_tract_set(frame, spec_id):
-    """The tract set one H6 specification actually estimates on."""
-    controls = {s[0]: s[2] for s in eq.H6_SPECS}[spec_id]
+    """The tract set one specification actually estimates on."""
+    controls = {s[0]: s[2] for s in ap.DECOMP_SPECS}[spec_id]
     return set(frame.dropna(subset=["poverty_pct"] + controls)["fips"])
 
 
@@ -682,7 +691,7 @@ class TestH3RiskControlsRemoveNoTractForAGeographyReason:
         pr, _legacy = _ct_split(fiar_keys)
         ct = h6_frame[h6_frame["fips"].isin(pr)]
         assert len(ct) > 0
-        for col in eq.H6_RISK_CONTROLS + eq.H6_RISK_CONTROLS_2023:
+        for col in ap.DECOMP_RISK_CONTROLS + ap.DECOMP_RISK_CONTROLS_2023:
             n_missing = int(ct[col].isna().sum())
             assert n_missing == 0, (
                 f"{n_missing} of {len(ct)} Connecticut planning-region tracts "
@@ -706,9 +715,10 @@ class TestH4ThePrimaryLadderIsOneSample:
     this test should fail rather than be relaxed."""
 
     def test_the_three_primary_specifications_use_the_same_tracts(self, h6_frame):
-        sets = {s: _spec_tract_set(h6_frame, s) for s in eq.H6_PRIMARY_SPEC_IDS}
-        base = sets[eq.H6_PRIMARY_SPEC_IDS[0]]
-        for spec_id in eq.H6_PRIMARY_SPEC_IDS[1:]:
+        _ladder = ("1_raw", "2_risk", "3_coverage")
+        sets = {s: _spec_tract_set(h6_frame, s) for s in _ladder}
+        base = sets[_ladder[0]]
+        for spec_id in _ladder[1:]:
             only_base = base - sets[spec_id]
             only_spec = sets[spec_id] - base
             assert not only_base and not only_spec, (
@@ -733,19 +743,19 @@ class TestH5TheVintageSensitivityPathIsAlsoHarmonised:
         con = duckdb.connect()
         try:
             fixed, _rep = sq2_core.aggregate_outcome_year_ct_harmonised(
-                con, _NFIP_REAL, eq.H6_RISK_VINTAGE_SENSITIVITY_YEAR, True,
+                con, _NFIP_REAL, ap.DECOMP_RISK_VINTAGE_SENSITIVITY_YEAR, True,
                 XWALK, CTREL)
         finally:
             con.close()
         missing = fiar_keys - set(fixed["fips11"])
         assert not missing, (
             f"{len(missing)} FIAR-panel tract(s) absent from the "
-            f"{eq.H6_RISK_VINTAGE_SENSITIVITY_YEAR}-vintage risk-control "
+            f"{ap.DECOMP_RISK_VINTAGE_SENSITIVITY_YEAR}-vintage risk-control "
             f"aggregate: {sorted(missing)[:8]}")
 
     def test_the_vintage_call_passes_its_own_year_through(self):
         """The suffix path must not silently re-read the primary year."""
         import inspect
-        src = inspect.getsource(eq.build_h6_sample)
-        assert "H6_RISK_VINTAGE_SENSITIVITY_YEAR" in src, (
+        src = inspect.getsource(ap.build_decomposition_sample)
+        assert "DECOMP_RISK_VINTAGE_SENSITIVITY_YEAR" in src, (
             "the 2023 sensitivity must ask _h6_risk_controls for its own year")

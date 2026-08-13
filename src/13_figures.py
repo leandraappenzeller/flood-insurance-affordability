@@ -158,16 +158,30 @@ Figures:
   median-based rule cannot see. Reads H7a's tercile decomposition; the sign
   reversal across terciles is arithmetic, not a finding, and the caption quotes
   12_SQ4_equity's H7A_ARITHMETIC_NOTE saying so.
+  THE FOUR sq4_h6_* FIGURES BELOW ARE APPENDIX CONSUMERS SINCE 2026-08-13.
+  The premium / income / FIAR decomposition they draw — the preregistered H6,
+  briefly relabelled H6c — is no longer a primary SQ4 hypothesis. It moved to
+  src/12c_SQ4_appendix_fiar_decomposition.py and now writes only under
+  output/tables/sq4/appendix/; these four read there, through the separate
+  _sq4_appendix_read() reader, and never fall back to the stale sq4/primary/
+  03_h6_* copies (which 12 deletes on every final write). The final primary H6
+  block is H6a and H6b, both Section D1, and neither is drawn by these four.
+  DEFERRED to the figure task, by decision, because it is figure-suite work and
+  not a hypothesis-architecture move: the figure KEYS, the on-image captions
+  (which still say "H6" and "base H6 model") and the "nested primary ladder" /
+  mechanism framing below are unchanged, and whether all four survive as
+  appendix figures is an author decision. No number changes either way.
   sq4_h6_poverty_fiar_deciles — SQ4 PRESENTATION, the simplest slide in the SQ4
-  deck and the entry point to H6: tract poverty rate against FIAR, the sample
+  deck and the entry point to the decomposition: tract poverty rate against FIAR, the sample
   split into ten equal-count poverty deciles, each drawn at its median poverty
   rate and its median FIAR, ten points joined by a guide line. Deliberately poor
   in information — no flood risk, no premium/income components, no correlation
   statistic, no model number, no annotation band — because it carries one
   message and the qualifications belong to the figures after it. No interval is
-  drawn: none is published for a decile median. Its sample is 12_SQ4_equity's
-  own build_h6_sample(), row-count-checked against the published base H6 n so
-  the slide cannot stand on a pre-geography-repair universe.
+  drawn: none is published for a decile median. Its sample is the appendix
+  stage's own build_decomposition_sample() over 12's universe, row-count-checked
+  against the published core-specification n so the slide cannot stand on a
+  pre-geography-repair universe.
   sq4_h6_poverty_fiar_relationship — SQ4 PRESENTATION, drawn BEFORE the gradient
   figure below: the descriptive, unadjusted tract-level relationship between the
   poverty rate and FIAR, as a binned scatter over the base H6 estimation sample.
@@ -176,9 +190,10 @@ Figures:
   within-bin interquartile band for dispersion and a thin connector as a guide
   for the eye. No smoother, no fitted line and no threshold: the binning is the
   only smoothing, and the adjusted estimate is quoted as a labelled forward
-  reference rather than drawn over the points. Its sample is 12_SQ4_equity's own
-  build_h6_sample(), and the row count is asserted against the base model's
-  published n so the two H6 slides describe one population.
+  reference rather than drawn over the points. Its sample is the appendix
+  stage's own build_decomposition_sample(), and the row count is asserted
+  against the core specification's published n so the two slides describe one
+  population.
   sq4_h6_premium_income_fiar_gradient — SQ4 PRESENTATION: the H6 poverty gradient
   on median premium, median household income and FIAR, three panels, drawn for
   all three rungs of the nested primary ladder (raw / + flood risk / + coverage)
@@ -1345,18 +1360,19 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
     # difference of two published shares, and that difference carries an
     # annotation assert against the artefact's own delta column.
     # The descriptive slide is the one figure in this block whose numbers are
-    # NOT read out of an SQ4 result table: bin medians of the H6 estimation
+    # NOT read out of an SQ4 result table: bin medians of the decomposition
     # sample do not exist in any artefact, so the inputs the sample is built
     # from are the sources. It builds that sample by CALLING 12_SQ4_equity's own
-    # load_sample()/build_h6_sample(), which is why the stage file is listed
-    # too — the poverty and FIAR definitions on the image are its definitions,
-    # not a copy made here. The gradient CSV is a source because the figure
+    # load_sample() and 12c's build_decomposition_sample(), which is why both
+    # stage files are listed too — the poverty and FIAR definitions on the image
+    # are theirs, not a copy made here. (The estimation frame moved from 12 to
+    # 12c on 2026-08-13 with the FIAR decomposition; it is APPENDIX-only now.) The gradient CSV is a source because the figure
     # quotes the base coefficient as a labelled forward reference and checks its
     # own row count against that model's published n.
     # The simplest slide, and like its binned sibling its numbers are decile
-    # medians that exist in no result table — so the inputs the H6 sample is
-    # built from are the sources, and 12_SQ4_equity is listed because the
-    # poverty and FIAR definitions on the image are its definitions. The
+    # medians that exist in no result table — so the inputs the decomposition
+    # sample is built from are the sources, and 12_SQ4_equity / 12c are listed
+    # because the poverty and FIAR definitions on the image are theirs. The
     # gradient CSV is a source because the figure verifies its own row count
     # against the published base model's n (the geography/vintage check).
     "sq4_h6_poverty_fiar_deciles": (
@@ -1369,9 +1385,10 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
         ("data/processed/dyn_panel_tract.parquet",
          ("fips11_2020", "n_policies_y1", "cov_sum_y1", "income_group")),
         (_S_NFIP, ("(sq2_core.aggregate_outcome_year risk controls)",)),
-        ("src/12_SQ4_equity.py",
-         ("load_sample", "build_h6_sample", "H6_BASE_CONTROLS")),
-        ("output/tables/sq4/primary/03_h6_premium_income_gradients_{equity_year}.csv",
+        ("src/12_SQ4_equity.py", ("load_sample",)),
+        ("src/12c_SQ4_appendix_fiar_decomposition.py",
+         ("build_decomposition_sample", "DECOMP_BASE_CONTROLS")),
+        ("output/tables/sq4/appendix/a02_fiar_decomposition_gradients_{equity_year}.csv",
          ("spec", "outcome", "n")),
     ),
     "sq4_h6_poverty_fiar_relationship": (
@@ -1384,19 +1401,20 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
         ("data/processed/dyn_panel_tract.parquet",
          ("fips11_2020", "n_policies_y1", "cov_sum_y1", "income_group")),
         (_S_NFIP, ("(sq2_core.aggregate_outcome_year risk controls)",)),
-        ("src/12_SQ4_equity.py",
-         ("load_sample", "build_h6_sample", "H6_BASE_CONTROLS")),
-        ("output/tables/sq4/primary/03_h6_premium_income_gradients_{equity_year}.csv",
+        ("src/12_SQ4_equity.py", ("load_sample",)),
+        ("src/12c_SQ4_appendix_fiar_decomposition.py",
+         ("build_decomposition_sample", "DECOMP_BASE_CONTROLS")),
+        ("output/tables/sq4/appendix/a02_fiar_decomposition_gradients_{equity_year}.csv",
          ("spec", "outcome", "poverty_coef_per_10pp", "n")),
     ),
     "sq4_h6_premium_income_fiar_gradient": (
-        ("output/tables/sq4/primary/03_h6_premium_income_gradients_{equity_year}.csv",
+        ("output/tables/sq4/appendix/a02_fiar_decomposition_gradients_{equity_year}.csv",
          ("spec", "spec_label", "outcome", "role", "poverty_coef_per_10pp",
           "n", "n_counties")),
         # The identity note is a claim ABOUT a diagnostic, so the diagnostic is a
         # source: its worst gap is quoted on the image, and the identity is
         # re-checked on the values the figure places.
-        ("output/tables/sq4/primary/03_h6_identity_diagnostic_{equity_year}.csv",
+        ("output/tables/sq4/appendix/a03_fiar_decomposition_identity_{equity_year}.csv",
          ("spec", "max_abs_identity_gap")),
     ),
     # The percent-scale FIAR slide reads the SAME two rows the analytical H6
@@ -1405,10 +1423,10 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
     # identity diagnostic is a source because the coefficient being transformed
     # is checked against its beta_fiar for the same specification first.
     "sq4_h6_fiar_gradient_presentation": (
-        ("output/tables/sq4/primary/03_h6_premium_income_gradients_{equity_year}.csv",
+        ("output/tables/sq4/appendix/a02_fiar_decomposition_gradients_{equity_year}.csv",
          ("spec", "spec_label", "outcome", "role", "poverty_coef_per_pp",
           "poverty_coef_per_10pp", "n", "n_counties")),
-        ("output/tables/sq4/primary/03_h6_identity_diagnostic_{equity_year}.csv",
+        ("output/tables/sq4/appendix/a03_fiar_decomposition_identity_{equity_year}.csv",
          ("spec", "beta_fiar", "max_abs_identity_gap")),
     ),
     "sq4_h7a_household_vs_tract_classification": (
@@ -9064,6 +9082,51 @@ def main() -> None:
         return pd.read_csv(path)
 
 
+    # THE APPENDIX TREE (added 2026-08-13). The premium / income / FIAR
+    # decomposition — the preregistered H6, briefly H6c — stopped being a primary
+    # SQ4 hypothesis on 2026-08-13 and moved to
+    # src/12c_SQ4_appendix_fiar_decomposition.py, which writes only under
+    # output/tables/sq4/appendix/. The four sq4_h6_* figures below now read
+    # THERE.
+    #
+    # A SEPARATE READER, not a path parameter on _sq4_read, for one reason: the
+    # two readers name DIFFERENT SCRIPTS in their skip message, and a figure that
+    # tells the reader to run 12_SQ4_equity.py for a file 12 no longer produces
+    # is worse than one that says nothing. 12 also DELETES the two stale
+    # 03_h6_* files from sq4/primary/ on every final write, so the old path can
+    # neither be read here nor mistaken for a current result there.
+    #
+    # DEFERRED TO THE FIGURE TASK (not done here, by decision — this is a
+    # hypothesis-architecture move, not a figure redesign):
+    #   * the four figure KEYS still read sq4_h6_*, which now names an appendix
+    #     analysis rather than hypothesis H6. Renaming keys moves output files
+    #     and touches FIGURE_GROUPS, the registry tests and the thesis's figure
+    #     references;
+    #   * the on-image captions still say "H6" and "base H6 model" and still
+    #     describe specs 1->2->3 as a mechanism ladder. That framing was retired
+    #     with the move;
+    #   * whether all four survive as APPENDIX figures, and which belong in the
+    #     appendix rather than the main text, is an author decision.
+    # None of that changes a number, and none of it is done here.
+    _SQ4_APPENDIX_TAB = os.path.join(BASE_DIR, "output", "tables", "sq4",
+                                     "appendix")
+
+
+    def _sq4_appendix_read(filename: str, figure: str):
+        """Read an SQ4 APPENDIX result table, or return None after saying which
+    figure was skipped and what to run. Never falls back to sq4/primary/: the
+    former primary copies are stale by construction, and silently plotting them
+    is exactly the failure this reader exists to prevent."""
+        path = os.path.join(_SQ4_APPENDIX_TAB, filename)
+        if not os.path.exists(path):
+            print(f"  Skipped {figure}: missing {filename} — run "
+                  f"`python src/12c_SQ4_appendix_fiar_decomposition.py` first "
+                  f"(APPENDIX stage; the former sq4/primary/03_h6_* copies are "
+                  f"stale and are deliberately not read).")
+            return None
+        return pd.read_csv(path)
+
+
     # %%
     # =============================================================
     # SQ4 F1: H7a — is the finding an artefact of one specification?
@@ -9687,11 +9750,11 @@ def main() -> None:
     #
     # THE SAMPLE IS THE CANONICAL ONE, NOT A LOOKALIKE. Poverty
     # (100 * below_poverty / poverty_total) and FIAR_median come from
-    # 12_SQ4_equity's own load_sample()/build_h6_sample(), so the definitions and
-    # the tract universe are its definitions and its universe. load_fiar_panel()
-    # hard-asserts the post-geography-repair panel size on the way through, and
-    # the row count reached here is checked against the published H6 model's own
-    # n below — together those two make "this is the current geography, not an
+    # 12_SQ4_equity's load_sample() and 12c's build_decomposition_sample(), so
+    # the definitions and the tract universe are theirs. 12c's
+    # load_fiar_panel() hard-asserts the post-geography-repair panel size on the
+    # way through, and the row count reached here is checked against the
+    # published core-specification n below — together those two make "this is the current geography, not an
     # old artefact" a checked statement rather than an assumption.
     _h6s_needs = [
         os.path.join(_PROC_DIR, f"fiar_tract_B19013_{_SQ4_YEAR}.parquet"),
@@ -9702,8 +9765,9 @@ def main() -> None:
     ]
     _h6s_missing = [os.path.basename(_p) for _p in _h6s_needs
                     if not os.path.exists(_p)]
-    _h6s_grad = _sq4_read(f"03_h6_premium_income_gradients_{_SQ4_YEAR}.csv",
-                          "SQ4 P0a (poverty deciles vs FIAR)")
+    _h6s_grad = _sq4_appendix_read(
+        f"a02_fiar_decomposition_gradients_{_SQ4_YEAR}.csv",
+        "SQ4 P0a (poverty deciles vs FIAR)")
     if _h6s_missing:
         print(f"  Skipped sq4_h6_poverty_fiar_deciles: missing "
               f"{', '.join(_h6s_missing)} under data/processed/ — run the "
@@ -9712,11 +9776,17 @@ def main() -> None:
         print("  Skipped sq4_h6_poverty_fiar_deciles: no H6 rows to check the "
               "sample against.")
     else:
+        # The estimation frame moved to the APPENDIX stage on 2026-08-13 with
+        # the analysis; 12c reaches 12 for the universe and the risk controls, so
+        # the definitions on this image are still 12's. Both guard their pipeline
+        # behind __main__, so loading them reads no data and writes nothing.
         _EQ4S = core_io.load_sibling("12_SQ4_equity.py", "_sq4_equity_for_figures")
-        _h6s_frame, _h6s_info = _EQ4S.build_h6_sample(
+        _AP4S = core_io.load_sibling("12c_SQ4_appendix_fiar_decomposition.py",
+                                     "_sq4_appendix_for_figures")
+        _h6s_frame, _h6s_info = _AP4S.build_decomposition_sample(
             _EQ4S.load_sample(include_zeros=True))
         _h6s = _h6s_frame.dropna(
-            subset=["poverty_pct"] + _EQ4S.H6_BASE_CONTROLS).reset_index(drop=True)
+            subset=["poverty_pct"] + _AP4S.DECOMP_BASE_CONTROLS).reset_index(drop=True)
 
         # GEOGRAPHY / VINTAGE CHECK. The published base H6 model's n is the
         # authority on how many tracts this cross-section has after the repair;
@@ -9727,7 +9797,7 @@ def main() -> None:
                                 == "log_fiar_median")]
         if len(_h6s_pub) != 1:
             raise RuntimeError(
-                f"03_h6_premium_income_gradients_{_SQ4_YEAR}.csv gives "
+                f"a02_fiar_decomposition_gradients_{_SQ4_YEAR}.csv gives "
                 f"{len(_h6s_pub)} rows for the base FIAR model; exactly one is "
                 f"needed to verify this figure's sample.")
         if len(_h6s) != int(_h6s_pub["n"].iloc[0]):
@@ -9863,10 +9933,11 @@ def main() -> None:
     #
     # ONE DEFINITION, IMPORTED — NOT REBUILT. The poverty rate
     # (100 * below_poverty / poverty_total), FIAR_median and the estimation
-    # universe are 12_SQ4_equity's own, reached through its load_sample() and
-    # build_h6_sample() rather than re-derived here. A second copy of the H6
-    # sample construction living in the figure script is exactly how a slide ends
-    # up describing a different population from the table beside it. Nothing
+    # universe are reached through 12_SQ4_equity's load_sample() and the
+    # appendix stage's build_decomposition_sample() rather than re-derived here.
+    # A second copy of the sample construction living in the figure script is
+    # exactly how a slide ends up describing a different population from the
+    # table beside it. Nothing
     # inferential is computed below — a bin median is a description of the
     # analysis sample — and the one MODEL number on the image is read from the
     # canonical artefact and asserted against it before it is drawn.
@@ -9879,8 +9950,9 @@ def main() -> None:
     ]
     _h6d_missing = [os.path.basename(_p) for _p in _h6d_needs
                     if not os.path.exists(_p)]
-    _h6d_grad = _sq4_read(f"03_h6_premium_income_gradients_{_SQ4_YEAR}.csv",
-                          "SQ4 P0 (H6 descriptive poverty-FIAR relationship)")
+    _h6d_grad = _sq4_appendix_read(
+        f"a02_fiar_decomposition_gradients_{_SQ4_YEAR}.csv",
+        "SQ4 P0 (descriptive poverty-FIAR relationship)")
     if _h6d_missing:
         print(f"  Skipped sq4_h6_poverty_fiar_relationship: missing "
               f"{', '.join(_h6d_missing)} under data/processed/ — run the "
@@ -9888,15 +9960,19 @@ def main() -> None:
     elif _h6d_grad is None or _h6d_grad.empty:
         print("  Skipped sq4_h6_poverty_fiar_relationship: no H6 rows.")
     else:
-        # 12_SQ4_equity guards its pipeline behind __main__, so loading it reads
-        # no data and writes nothing beyond the frames asked for here.
+        # Both stages guard their pipeline behind __main__, so loading them
+        # reads no data and writes nothing beyond the frames asked for here. The
+        # estimation frame moved to 12c with the analysis on 2026-08-13.
         _EQ4 = core_io.load_sibling("12_SQ4_equity.py", "_sq4_equity_for_figures")
-        _h6d_frame, _h6d_info = _EQ4.build_h6_sample(
+        _AP4 = core_io.load_sibling("12c_SQ4_appendix_fiar_decomposition.py",
+                                    "_sq4_appendix_for_figures")
+        _h6d_frame, _h6d_info = _AP4.build_decomposition_sample(
             _EQ4.load_sample(include_zeros=True))
-        # The BASE rung's estimation sample: the same dropna 12 performs for
-        # spec 1_raw, using 12's own control list rather than one typed here.
+        # The CORE specification's estimation sample: the same dropna 12c
+        # performs for spec 1_raw, using its own control list rather than one
+        # typed here.
         _h6d = _h6d_frame.dropna(
-            subset=["poverty_pct"] + _EQ4.H6_BASE_CONTROLS).reset_index(drop=True)
+            subset=["poverty_pct"] + _AP4.DECOMP_BASE_CONTROLS).reset_index(drop=True)
 
         # SAMPLE ASSERT. The point of importing the construction above is that
         # this figure and the next describe ONE population. That is only true if
@@ -9908,7 +9984,7 @@ def main() -> None:
                                 == "log_fiar_median")]
         if len(_h6d_pub) != 1:
             raise RuntimeError(
-                f"03_h6_premium_income_gradients_{_SQ4_YEAR}.csv gives "
+                f"a02_fiar_decomposition_gradients_{_SQ4_YEAR}.csv gives "
                 f"{len(_h6d_pub)} rows for the base FIAR model (spec='1_raw', "
                 f"outcome='log_fiar_median'); exactly one is needed to state "
                 f"this figure's sample and its forward reference.")
@@ -9917,7 +9993,7 @@ def main() -> None:
             raise RuntimeError(
                 f"sq4_h6_poverty_fiar_relationship would plot {len(_h6d):,} "
                 f"tracts, but the base H6 model in "
-                f"03_h6_premium_income_gradients_{_SQ4_YEAR}.csv is estimated on "
+                f"a02_fiar_decomposition_gradients_{_SQ4_YEAR}.csv is estimated on "
                 f"{_h6d_n_pub:,}. The descriptive slide and the decomposition "
                 f"slide would be about different populations; re-run "
                 f"`python src/12_SQ4_equity.py` rather than relaxing this check.")
@@ -10123,7 +10199,7 @@ def main() -> None:
     # here exactly as H6_PRIMARY_SPEC_IDS excludes it — selected by the artefact's
     # OWN spec_label prefix rather than by a name typed here.
     #
-    # NO INTERVALS, BY DECISION (author, 2026-08-09). 03_h6_premium_income_
+    # NO INTERVALS, BY DECISION (author, 2026-08-09). a02_fiar_decomposition_
     # gradients carries se_cluster and NO ci columns; no SQ4 artefact anywhere
     # publishes a CI for these coefficients. Drawing +/-1.96*se would put a number
     # on the slide that exists in no artefact, so the points are drawn bare and
@@ -10141,10 +10217,12 @@ def main() -> None:
     # panel into a dot on the zero line, and a second y-axis is never the answer,
     # so each outcome gets its own panel and its own x range with a zero line in
     # each.
-    _h6p = _sq4_read(f"03_h6_premium_income_gradients_{_SQ4_YEAR}.csv",
-                     "SQ4 P1 (H6 gradient ladder)")
-    _h6p_id = _sq4_read(f"03_h6_identity_diagnostic_{_SQ4_YEAR}.csv",
-                        "SQ4 P1 (H6 gradient ladder)")
+    _h6p = _sq4_appendix_read(
+        f"a02_fiar_decomposition_gradients_{_SQ4_YEAR}.csv",
+        "SQ4 P1 (FIAR decomposition, appendix)")
+    _h6p_id = _sq4_appendix_read(
+        f"a03_fiar_decomposition_identity_{_SQ4_YEAR}.csv",
+        "SQ4 P1 (FIAR decomposition, appendix)")
     if _h6p is None or _h6p_id is None or _h6p.empty:
         print("  Skipped sq4_h6_premium_income_fiar_gradient: no H6 rows.")
     else:
@@ -10183,7 +10261,7 @@ def main() -> None:
             if _o6 not in set(_h6p_prim["outcome"]):
                 raise RuntimeError(
                     f"{_o6!r} is not a primary H6 outcome in "
-                    f"03_h6_premium_income_gradients_{_SQ4_YEAR}.csv; this figure "
+                    f"a02_fiar_decomposition_gradients_{_SQ4_YEAR}.csv; this figure "
                     f"draws the three the mechanism block is built on.")
 
         def _h6p_val(spec: str, outcome: str) -> float:
@@ -10191,7 +10269,7 @@ def main() -> None:
                             & (_h6p_prim["outcome"] == outcome)]
             if len(hit) != 1:
                 raise RuntimeError(
-                    f"03_h6_premium_income_gradients_{_SQ4_YEAR}.csv gives "
+                    f"a02_fiar_decomposition_gradients_{_SQ4_YEAR}.csv gives "
                     f"{len(hit)} rows for spec={spec!r}, outcome={outcome!r}; "
                     f"exactly one is needed to place one marker.")
             return float(hit["poverty_coef_per_10pp"].iloc[0])
@@ -10274,7 +10352,7 @@ def main() -> None:
             _sq4p_minus(
                 f"beta_FIAR = beta_premium - beta_income by construction, and is "
                 f"verified numerically in the canonical diagnostic\n"
-                f"(03_h6_identity_diagnostic_{_SQ4_YEAR}.csv, max |gap| = "
+                f"(a03_fiar_decomposition_identity_{_SQ4_YEAR}.csv, max |gap| = "
                 f"{_h6p_gap:.1e}). County-clustered OLS with state fixed "
                 f"effects. No confidence intervals are published for these\n"
                 f"coefficients, so none are drawn. Associational, not causal."),
@@ -10316,7 +10394,7 @@ def main() -> None:
     # the two figures separate is what lets the slide be readable without the
     # thesis figure becoming wrong.
     #
-    # WHY NO INTERVALS, AGAIN. 03_h6_premium_income_gradients carries se_cluster
+    # WHY NO INTERVALS, AGAIN. a02_fiar_decomposition_gradients carries se_cluster
     # and no ci columns, so the analytical figure draws bare points. Transforming
     # +/-1.96*se through exp() here would manufacture an interval in a unit no
     # artefact publishes, twice over. Bare marks, and the footnote says why.
@@ -10333,10 +10411,12 @@ def main() -> None:
     # percentage is checked against the transform of that coefficient at the one
     # decimal the label shows. So the transformed slide provably rests on the
     # same rows the analytical figure and the identity check rest on.
-    _h6f = _sq4_read(f"03_h6_premium_income_gradients_{_SQ4_YEAR}.csv",
-                     "SQ4 P2 (H6 FIAR gradient in percent)")
-    _h6f_id = _sq4_read(f"03_h6_identity_diagnostic_{_SQ4_YEAR}.csv",
-                        "SQ4 P2 (H6 FIAR gradient in percent)")
+    _h6f = _sq4_appendix_read(
+        f"a02_fiar_decomposition_gradients_{_SQ4_YEAR}.csv",
+        "SQ4 P2 (FIAR gradient in percent, appendix)")
+    _h6f_id = _sq4_appendix_read(
+        f"a03_fiar_decomposition_identity_{_SQ4_YEAR}.csv",
+        "SQ4 P2 (FIAR gradient in percent, appendix)")
     if _h6f is None or _h6f_id is None or _h6f.empty:
         print("  Skipped sq4_h6_fiar_gradient_presentation: no H6 rows.")
     else:
@@ -10378,7 +10458,7 @@ def main() -> None:
                            == "primary")]
             if len(_hit) != 1:
                 raise RuntimeError(
-                    f"03_h6_premium_income_gradients_{_SQ4_YEAR}.csv gives "
+                    f"a02_fiar_decomposition_gradients_{_SQ4_YEAR}.csv gives "
                     f"{len(_hit)} primary rows for spec={_sf!r}, "
                     f"outcome={_H6F_OUTCOME!r}; exactly one is needed to place "
                     f"one mark.")
@@ -10393,7 +10473,7 @@ def main() -> None:
             _id_f = _h6f_id[_h6f_id["spec"].astype(str) == _sf]
             if len(_id_f) != 1:
                 raise RuntimeError(
-                    f"03_h6_identity_diagnostic_{_SQ4_YEAR}.csv gives "
+                    f"a03_fiar_decomposition_identity_{_SQ4_YEAR}.csv gives "
                     f"{len(_id_f)} rows for spec={_sf!r}; the transformed slide "
                     f"cannot be tied back to the identity check without it.")
             _assert_drawn(

@@ -420,3 +420,111 @@ create a multiplicity family: index row 9 above is untouched.
 Row 2 of the "Current specification" table (H6 inferential character:
 descriptive, directional) continues to describe **H6c**. H6a and H6b are
 additions recorded by this append and carry the labels above.
+
+---
+
+# Append — 2026-08-13 (second append of the day)
+
+| | |
+|---|---|
+| Written | 2026-08-13 |
+| Git commit at time of writing | `cf2182d` (`cf2182dc`, branch `sq-analysis`) — the tip after "Align SQ4 robustness with finalized D1 architecture" |
+| Working tree at time of writing | dirty: the H6c-to-appendix refactor is staged for the author's review and is not yet committed |
+| Status | A6 records an AUTHOR DECISION about the **status** of an analysis. Like A5, it makes **no timing claim**: it neither asserts nor implies anything about when any estimate was read, and it does not say or imply that H6 / H6c was formulated after seeing results, was result-driven, or was not preregistered. Section 1 and section 2 above are untouched, A1-A5 are untouched, and H7a's confirmatory status is unchanged. |
+
+## A6 — the former H6c is removed from the primary SQ4 hypothesis structure
+
+**Status: FINAL THESIS STRUCTURE — author decision, 2026-08-13.**
+
+### The decision
+
+> The former H6c premium/income/FIAR gradient analysis is removed from the final
+> primary SQ4 hypothesis structure and retained only as a supplementary appendix
+> decomposition. It does not affect H6a, H6b, or any SQ4 hypothesis verdict.
+
+### The final thesis-facing H6 block
+
+**H6a — NFIP market presence  (PRIMARY, ASSOCIATIONAL, NOT CONFIRMATORY)**
+
+> Higher tract-level poverty is associated with a lower probability of observing
+> any NFIP policy in the census tract, conditional on owner-occupied
+> housing-stock size, modeled flood risk, and State fixed effects.
+
+**H6b — Insurance protection  (PRIMARY, ASSOCIATIONAL, NOT CONFIRMATORY)**
+
+> Among census tracts with positive observed NFIP coverage, higher tract-level
+> poverty is associated with lower total observed NFIP coverage, conditional on
+> owner-occupied housing-stock size, modeled flood risk, and State fixed
+> effects.
+
+**There is no H6c.** The final H6 block has exactly two members. The label is
+retired and is not reused — in particular it is not assigned to the contract-term
+/ per-policy block, whose hypothesis architecture remains a later author
+decision.
+
+### How this relates to section 1 and to A5 — nothing is rewritten
+
+Section 1's preregistered H6 text stands exactly as recorded on 2026-07-31, and
+A3's reading expectations stand exactly as recorded on the same date, **before
+any estimate was read**. A5, which relabelled that preregistered H6 as the
+thesis-facing H6c, also stands as written. None of them is edited, deleted or
+re-dated.
+
+What changes is a STATUS, and only a status: an analysis that section 1
+preregistered and A5 relabelled is no longer part of the **primary** hypothesis
+structure the thesis reports. Preregistering an analysis is a commitment about
+how it would be conducted and read, not a commitment that it must be presented as
+a primary hypothesis; moving it to a supplementary appendix narrows what is
+claimed from it and claims nothing new.
+
+A reader comparing section 1 with the thesis therefore finds three entries rather
+than an unexplained gap: section 1 (what was preregistered), A5 (the thesis-facing
+relabelling to H6c) and A6 (its removal from the primary structure).
+
+### Where it now lives, and what it may be read as
+
+The analysis is retained, unchanged in estimator, sample and specifications, as a
+supplementary appendix decomposition in
+`src/12c_SQ4_appendix_fiar_decomposition.py`, writing only to
+`output/tables/sq4/appendix/`. Its narrower question is:
+
+> Is the observed socioeconomic gradient in FIAR associated primarily with
+> variation in its premium numerator or its income denominator?
+
+That is a decomposition / interpretation exercise. It is not a causal mechanism
+test, not a test of insurance take-up, not a test that poverty causes income or
+that premiums cause NFIP participation, not a robustness check of H6a/H6b, not a
+new hypothesis and not confirmatory. The A3 expectations continue to be recorded
+as historical context in that file, verbatim, but no appendix output is read
+against them: the appendix states no expectation and no verdict.
+
+Because FIAR is premium divided by income, the three coefficients satisfy
+`beta_FIAR = beta_premium - beta_income` exactly on identical samples and
+designs. That identity is reported as a **wiring diagnostic** — evidence that the
+regressions ran on one sample and one join — and not as a decomposition of a
+causal effect. Because the tract poverty rate and median household income are
+closely related socioeconomic measures, and income is FIAR's denominator by
+construction, the income-side association is primarily interpretive.
+
+### Reason, stated neutrally
+
+- the income component is closely tied to the socioeconomic regressor and is
+  partly definitional in FIAR, because income is the denominator;
+- the decomposition remains useful for transparency about the FIAR
+  numerator/denominator structure;
+- it is therefore supplementary rather than a primary equity hypothesis.
+
+### Inferential character — unchanged where it matters
+
+**H7a remains the single confirmatory test in SQ4, with a Holm family of size 1.**
+Neither H6a nor H6b is confirmatory, and removing an analysis from the H6 block
+neither creates nor dissolves a multiplicity family: index row 9 above is
+untouched, as are H7, H8 and H9.
+
+### Index-table effect
+
+Row 2 of the "Current specification" table (H6 inferential character:
+descriptive, directional) described the preregistered H6 and, after A5, H6c.
+After this append it describes an analysis that is **appendix / supplementary**
+rather than a primary SQ4 hypothesis. H6a and H6b, recorded by A5, are unchanged
+and remain the primary H6 block.

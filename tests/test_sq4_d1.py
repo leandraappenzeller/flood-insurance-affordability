@@ -629,6 +629,23 @@ def _doc(name: str) -> str:
         return fh.read()
 
 
+def _entry(text: str, heading: str) -> str:
+    """One documentation entry: from *heading* to the next same-level heading.
+
+    WHY BOUNDED, since 2026-08-13. These blocks used to be sliced open-ended
+    (`text[text.index(heading):]`), which meant every later entry appended to the
+    file was silently pulled into a test written about ONE entry. That went wrong
+    the moment D-H6C-APPENDIX / append A6 were added: those entries have to
+    DENY, in words, that the H6 work was result-driven or unpreregistered, and a
+    naive substring scan over the concatenation reads a denial as the claim.
+    Bounding the slice keeps each test asking about the entry it names.
+    """
+    start = text.index(heading)
+    level = heading.split(" ", 1)[0]            # "##" or "#"
+    nxt = text.find("\n" + level + " ", start + len(heading))
+    return text[start:] if nxt == -1 else text[start:nxt]
+
+
 class TestHypothesisDocumentation:
     """The written hypotheses must match the models actually estimated, and the
     preregistered wording must survive verbatim."""
@@ -659,8 +676,8 @@ class TestHypothesisDocumentation:
         pre = _doc("preregistration_sq4.md")
         dec = _doc("decisions_sq4.md")
         blocks = {
-            "preregistration A5": pre[pre.index("# Appends — 2026-08-13"):],
-            "decisions D-H6-SPLIT": dec[dec.index("## D-H6-SPLIT"):],
+            "preregistration A5": _entry(pre, "# Appends — 2026-08-13"),
+            "decisions D-H6-SPLIT": _entry(dec, "## D-H6-SPLIT"),
         }
         banned = ("after estimates were read", "after seeing results",
                   "after the d1 estimates", "formulated after results",
@@ -683,8 +700,18 @@ class TestHypothesisDocumentation:
         assert "post-hoc" in readiness                       # H8a-4 / H8a-8 audit rows
 
     def test_h6_split_into_three_with_explicit_status(self):
+        """The HISTORICAL D-H6-SPLIT entry, preserved verbatim.
+
+        It recorded a three-way split, and it must keep recording one: the
+        2026-08-13 removal of H6c from the primary structure is a LATER entry
+        (D-H6C-APPENDIX), not an edit to this one. `decisions_sq4.md` is
+        append-only, and rewriting this entry to look as though H6c never
+        existed would destroy the analysis trail. The FINAL thesis-facing
+        structure — H6a and H6b only — is asserted in
+        tests/test_sq4_appendix_fiar_decomposition.py.
+        """
         dec = _doc("decisions_sq4.md")
-        blk = dec[dec.index("## D-H6-SPLIT"):]
+        blk = _entry(dec, "## D-H6-SPLIT")
         for h in ("H6a", "H6b", "H6c"):
             assert h in blk, h
         assert blk.count("NOT CONFIRMATORY") >= 3
@@ -707,7 +734,7 @@ class TestHypothesisDocumentation:
         are stripped before scanning.
         """
         dec = _doc("decisions_sq4.md")
-        blk = dec[dec.index("## D-H6-SPLIT"):].lower()
+        blk = _entry(dec, "## D-H6-SPLIT").lower()
         for denial in ("not mediators", "not a mediator", "identifies no mechanism",
                        "not causal effects", "not a decomposition of\na causal effect"):
             blk = blk.replace(denial, " ")
@@ -715,20 +742,20 @@ class TestHypothesisDocumentation:
                        "identifies the mechanism", "reduces coverage",
                        "leads to lower", "because of poverty"):
             assert banned not in blk, banned
-        full = dec[dec.index("## D-H6-SPLIT"):].lower()
+        full = _entry(dec, "## D-H6-SPLIT").lower()
         assert "associational" in full
         assert "not mediators" in full and "identifies no mechanism" in full
 
     def test_both_sq4_lead_formulations_are_recorded(self):
         dec = _doc("decisions_sq4.md")
-        blk = dec[dec.index("## D-H6-SPLIT"):]
+        blk = _entry(dec, "## D-H6-SPLIT")
         assert "PREREGISTERED" in blk and "FINAL THESIS FORMULATION" in blk
         assert "post-RR2.0 premium burden" in blk          # historical
         assert "observed NFIP market presence, insurance protection" in blk  # final
 
     def test_ape_units_documented_in_percentage_points(self):
         dec = _doc("decisions_sq4.md")
-        blk = dec[dec.index("## D-H6-SPLIT"):]
+        blk = _entry(dec, "## D-H6-SPLIT")
         assert "−0.378" in blk or "-0.378" in blk
         assert "−3.783" in blk or "-3.783" in blk
         assert "percentage points" in blk
@@ -737,7 +764,7 @@ class TestHypothesisDocumentation:
 
     def test_d1_method_decisions_are_recorded(self):
         dec = _doc("decisions_sq4.md")
-        blk = dec[dec.index("## D-H6-SPLIT"):]
+        blk = _entry(dec, "## D-H6-SPLIT")
         for token in ("poverty functional form", "linear", "log_owner_occ",
                       "log1p(FLOOD_EALT)", "State FE", "county-clustered",
                       "statsmodels", "binomial logit", "average partial effect",
@@ -806,7 +833,7 @@ class TestContractTermStillPending:
 
     def test_documented_as_pending_in_the_decision_record(self):
         dec = _doc("decisions_sq4.md")
-        blk = dec[dec.index("## D-H6-SPLIT"):]
+        blk = _entry(dec, "## D-H6-SPLIT")
         assert "per-policy" in blk.lower()
         assert "not fitted" in blk.lower()
 

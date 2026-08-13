@@ -437,115 +437,25 @@ class TestRunModeCli:
 
 
 # =============================================================
-# H6 — the identity decomposition (M-1)
+# The FIAR cross-section this stage still reads (H7a / H7b)
 # =============================================================
+# WHAT USED TO BE HERE. Until 2026-08-13 this position held TestH6Identity and
+# TestH6Configuration — the identity beta_FIAR = beta_premium - beta_income, the
+# specification ladder, the A3 expectations and the mean-premium sensitivity
+# label. The author removed that analysis from the PRIMARY SQ4 hypothesis
+# structure on 2026-08-13; it is now the supplementary appendix decomposition in
+# src/12c_SQ4_appendix_fiar_decomposition.py, and its tests moved with it to
+#
+#     tests/test_sq4_appendix_fiar_decomposition.py
+#
+# together with a source-level tie-out proving the moved functions are the
+# pre-refactor functions. The one test that stayed is below: the panel size is
+# 12's OWN constant, and H7a and H7b still read that panel.
+# (The R3 2023-vintage risk-control tests moved to the same file; the CT
+#  geography tests for the same covariates live in
+#  tests/test_sq2_ct_harmonisation.py and were retargeted, not deleted.)
 
-class TestH6Identity:
-    """beta_FIAR = beta_premium - beta_income, exactly.
-
-    Not a coincidence to be checked empirically but an algebraic consequence of
-    two facts: FIAR_median = median_premium / median_hh_income per tract, so
-    log FIAR = log premium - log income pointwise; and OLS is linear in the
-    outcome, so the same difference carries to the coefficients. If this ever
-    fails, the three regressions were not run on the same rows.
-    """
-
-    def _fixture(self, n: int = 400, seed: int = 11) -> pd.DataFrame:
-        rng = np.random.default_rng(seed)
-        premium = np.exp(rng.normal(6.5, 0.4, n))
-        income = np.exp(rng.normal(10.9, 0.35, n))
-        return pd.DataFrame({
-            "log_median_premium": np.log(premium),
-            "log_median_hh_income": np.log(income),
-            # formed as the ratio, exactly as the FIAR panel forms it
-            "log_fiar_median": np.log(premium / income),
-            "poverty_pct": rng.uniform(0, 45, n),
-            "owner_share": rng.uniform(0.2, 0.95, n),
-            "mortgage_share": rng.uniform(0.1, 0.9, n),
-            "log_pop": rng.normal(8.0, 0.5, n),
-            "fips": [f"{rng.integers(1, 56):02d}{rng.integers(1, 999):03d}"
-                     f"{i:06d}" for i in range(n)],
-        })
-
-    def _betas(self, df: pd.DataFrame, controls: list[str]) -> dict[str, float]:
-        cols = ["poverty_pct"] + controls
-        sd = pd.DataFrame(index=df.index)          # no state FE in the fixture
-        X, names = eq._design(df, cols, sd)
-        p = names.index("poverty_pct")
-        county = df["fips"].str[:5].to_numpy()
-        return {out: float(eq.ols(df[out].to_numpy(float), X, names,
-                                  cluster=county).iloc[p]["coef"])
-                for out in ("log_median_premium", "log_median_hh_income",
-                            "log_fiar_median")}
-
-    def test_identity_holds_without_controls(self) -> None:
-        b = self._betas(self._fixture(), [])
-        gap = abs(b["log_fiar_median"]
-                  - (b["log_median_premium"] - b["log_median_hh_income"]))
-        assert gap < 1e-10, f"identity gap {gap:.3e}"
-
-    def test_identity_holds_with_the_base_controls(self) -> None:
-        b = self._betas(self._fixture(), eq.H6_BASE_CONTROLS)
-        gap = abs(b["log_fiar_median"]
-                  - (b["log_median_premium"] - b["log_median_hh_income"]))
-        assert gap < 1e-10, f"identity gap {gap:.3e}"
-
-    def test_identity_is_not_vacuous(self) -> None:
-        """The premium and income gradients must actually differ, otherwise the
-        identity would hold trivially and prove nothing."""
-        b = self._betas(self._fixture(), eq.H6_BASE_CONTROLS)
-        assert abs(b["log_median_premium"] - b["log_median_hh_income"]) > 1e-6
-
-
-class TestH6Configuration:
-    """The spec ladder and the A3 text are part of the preregistered design."""
-
-    def test_three_specifications_in_the_preregistered_order(self) -> None:
-        """The preregistered LADDER is three nested specs, in this order. The R3
-        vintage row (M-2b) is a sibling of spec 2, not a fourth rung."""
-        assert list(eq.H6_PRIMARY_SPEC_IDS) == ["1_raw", "2_risk", "3_coverage"]
-        ids = [s[0] for s in eq.H6_SPECS]
-        assert ids[:3] == ["1_raw", "2_risk", "3_coverage"]
-        assert set(ids) - set(eq.H6_PRIMARY_SPEC_IDS) == set(eq.H6_SENSITIVITY_SPEC_IDS)
-
-    def test_flood_eal_enters_only_at_the_risk_specification(self) -> None:
-        """H6 watches the gradient move as risk is added, so the flood term must
-        NOT sit in the raw spec even though it is a standing control elsewhere."""
-        raw = eq.H6_SPECS[0][2]
-        risk = eq.H6_SPECS[1][2]
-        assert "flood_eal" not in raw
-        assert "flood_eal" in risk
-        assert "flood_eal" in eq._CONTROL_COLS      # standing control elsewhere
-
-    def test_specs_are_nested(self) -> None:
-        """Nesting is a property of the LADDER only — the sensitivity spec swaps
-        the covariate vintage rather than adding to spec 3, so including it here
-        would make the assertion false for the wrong reason."""
-        ladder = [s for s in eq.H6_SPECS if s[0] in eq.H6_PRIMARY_SPEC_IDS]
-        for earlier, later in zip(ladder, ladder[1:]):
-            assert set(earlier[2]).issubset(set(later[2]))
-
-    def test_coverage_control_only_in_spec_three(self) -> None:
-        assert eq.H6_COVERAGE_CONTROL in eq.H6_SPECS[2][2]
-        assert eq.H6_COVERAGE_CONTROL not in eq.H6_SPECS[1][2]
-
-    def test_mean_premium_is_labelled_a_sensitivity(self) -> None:
-        roles = {name: role for _s, name, role, _l in eq.H6_OUTCOMES}
-        labels = {name: lbl for _s, name, _r, lbl in eq.H6_OUTCOMES}
-        assert roles["log_mean_premium"] == "sensitivity"
-        assert labels["log_mean_premium"] == "sensitivity: mean-premium numerator"
-        assert roles["log_median_premium"] == "primary"
-
-    def test_income_outcome_reads_the_fiar_panels_own_denominator(self) -> None:
-        src = {name: s for s, name, _r, _l in eq.H6_OUTCOMES}
-        assert src["log_median_hh_income"] == "fiar_median_hh_income"
-
-    def test_a3_expectations_are_present_verbatim(self) -> None:
-        joined = " ".join(eq.H6_A3_EXPECTATIONS)
-        assert "expected to attenuate toward zero if the raw gradient mainly " \
-               "reflects risk sorting" in joined
-        assert "non-occurrence is itself a reportable finding" in joined
-
+class TestFiarPanelConstant:
     def test_expected_panel_size_is_pinned(self) -> None:
         """FINAL GEOGRAPHY (verified 2026-08-09, post Stage-07 repair). Pinned,
         not derived: the guard exists so denominator drift fails loudly, and a
@@ -553,6 +463,20 @@ class TestH6Configuration:
         drift by construction. The companion check that this literal matches the
         live artefacts is test_final_geography_sample_size_agrees_with_sq1."""
         assert eq.FIAR_PANEL_EXPECTED_N == 25_486
+
+    def test_the_moved_analysis_is_no_longer_defined_here(self) -> None:
+        """A retained-but-dead definition is how a removed analysis comes back."""
+        for name in ("H6_SPECS", "H6_OUTCOMES", "H6_BASE_CONTROLS",
+                     "H6_A3_EXPECTATIONS", "H6_PRIMARY_SPEC_IDS",
+                     "H6_RISK_VINTAGE_SENSITIVITY_YEAR", "build_h6_sample",
+                     "compute_h6_gradients", "print_h6_section",
+                     "load_fiar_panel", "_h6_coverage_per_policy"):
+            assert not hasattr(eq, name), (
+                f"12_SQ4_equity still defines {name!r}; it moved to "
+                f"src/12c_SQ4_appendix_fiar_decomposition.py on 2026-08-13")
+        # the shared CT-harmonised risk aggregate is NOT part of the move: H8b
+        # and the D1 diagnostic scripts call it here, by this name.
+        assert hasattr(eq, "_h6_risk_controls")
 
 
 # =============================================================
@@ -1001,71 +925,6 @@ class TestFinalGeographyAgreement:
         n_sq1 = eq.read_h7_reference()["n_tracts"]
         assert n_panel == eq.FIAR_PANEL_EXPECTED_N
         assert n_sq1 == eq.FIAR_PANEL_EXPECTED_N
-
-
-# =============================================================
-# R3 — the 2023-vintage risk-control sensitivity row (M-2b)
-# =============================================================
-
-class TestH6VintageSensitivity:
-    def test_the_sensitivity_row_exists_with_its_label(self) -> None:
-        by_id = {s[0]: s[1] for s in eq.H6_SPECS}
-        assert "2s_risk_2023" in by_id
-        assert by_id["2s_risk_2023"] == "sensitivity: spec 2, 2023-vintage risk controls"
-
-    def test_it_uses_the_2023_covariates(self) -> None:
-        controls = {s[0]: s[2] for s in eq.H6_SPECS}["2s_risk_2023"]
-        assert "sfha_share_2023" in controls
-        assert "prefirm_share_2023" in controls
-        assert "sfha_share" not in controls          # not the 2024 vintage
-        assert "prefirm_share" not in controls
-
-    def test_flood_eal_is_shared_because_the_nri_artefact_has_no_year(self) -> None:
-        """Only sfha_share/prefirm_share carry a vintage; 08's NRI artefact is a
-        single release, so flood_eal is identical in both rows."""
-        primary = {s[0]: s[2] for s in eq.H6_SPECS}["2_risk"]
-        sens = {s[0]: s[2] for s in eq.H6_SPECS}["2s_risk_2023"]
-        assert "flood_eal" in primary and "flood_eal" in sens
-
-    def test_the_primary_specs_are_untouched(self) -> None:
-        """M-2b adds a row; it must not move specs 1/2/3 or their labels."""
-        by_id = {s[0]: (s[1], s[2]) for s in eq.H6_SPECS}
-        assert by_id["1_raw"][1] == eq.H6_BASE_CONTROLS
-        assert by_id["2_risk"][1] == eq.H6_BASE_CONTROLS + eq.H6_RISK_CONTROLS
-        assert by_id["2_risk"][0] == "+ risk: sfha_share, prefirm_share, NRI FLOOD_EALT"
-        assert by_id["3_coverage"][1] == (eq.H6_BASE_CONTROLS + eq.H6_RISK_CONTROLS
-                                          + [eq.H6_COVERAGE_CONTROL])
-
-    def test_spec2_estimates_are_unchanged_by_the_extra_columns(self) -> None:
-        """Adding the 2023 columns to the frame must not perturb spec 2: they are
-        merged in, not folded into the primary design."""
-        rng = np.random.default_rng(5)
-        n = 300
-        df = pd.DataFrame({
-            "y": rng.normal(size=n),
-            "poverty_pct": rng.uniform(0, 40, n),
-            "owner_share": rng.uniform(0.2, 0.9, n),
-            "mortgage_share": rng.uniform(0.1, 0.9, n),
-            "log_pop": rng.normal(8, 0.4, n),
-            "sfha_share": rng.uniform(0, 1, n),
-            "prefirm_share": rng.uniform(0, 1, n),
-            "flood_eal": rng.normal(10, 2, n),
-            # many counties: the cluster adjustment G/(G-1) is undefined at G=1
-            "fips": [f"{1 + i % 40:02d}{1 + i % 25:03d}{i:06d}" for i in range(n)],
-        })
-        cols = eq.H6_BASE_CONTROLS + eq.H6_RISK_CONTROLS
-        sd = pd.DataFrame(index=df.index)
-        county = df["fips"].str[:5].to_numpy()
-
-        def beta(frame: pd.DataFrame) -> float:
-            X, names = eq._design(frame, ["poverty_pct"] + cols, sd)
-            r = eq.ols(frame["y"].to_numpy(float), X, names, cluster=county)
-            return float(r.iloc[names.index("poverty_pct")]["coef"])
-
-        before = beta(df)
-        after = beta(df.assign(sfha_share_2023=rng.uniform(0, 1, n),
-                               prefirm_share_2023=rng.uniform(0, 1, n)))
-        assert before == pytest.approx(after, rel=0, abs=0)
 
 
 # =============================================================
