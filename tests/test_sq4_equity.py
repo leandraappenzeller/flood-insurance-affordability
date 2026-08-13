@@ -205,8 +205,29 @@ class TestEstimation:
 # =============================================================
 
 class TestNoCountFamilies:
-    def test_no_statsmodels_import(self):
-        assert "import statsmodels" not in _SOURCE
+    # The former blanket assertion "import statsmodels not in _SOURCE" was
+    # RETIRED on 2026-08-12 by author decision: statsmodels is now permitted for
+    # canonical SQ4 estimators, and D1 Part 1 uses GLM Binomial. It was never
+    # the point of this class — what this class protects is that NO COUNT-MODEL
+    # FAMILY SELECTION happens in the primary stage, which the tests below still
+    # assert directly. The D1 logit is guarded substantively in
+    # tests/test_sq4_d1.py (estimator, sample, design, clustering, APE,
+    # convergence, probability support, numerical tie-out).
+
+    def test_statsmodels_use_is_confined_to_the_d1_logit(self):
+        """statsmodels may be imported, but only the D1 Part-1 logit may use it.
+
+        `\\bsm\\.` rather than a bare "sm." substring, so prose ending in a word
+        like "mechanism." cannot trip the scan.
+        """
+        import re as _re
+        assert "import statsmodels.api as sm" in _SOURCE
+        used = [ln.strip() for ln in _SOURCE.splitlines()
+                if _re.search(r"\bsm\.", ln) and not ln.strip().startswith("#")]
+        assert used, "expected at least one statsmodels call site (the D1 logit)"
+        allowed = ("sm.GLM(", "sm.families.Binomial()")
+        for ln in used:
+            assert any(a in ln for a in allowed), f"unexpected statsmodels use: {ln}"
 
     def test_no_family_estimation_or_selection(self):
         for banned in ("NegativeBinomial(", "families.Poisson",

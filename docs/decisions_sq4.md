@@ -505,6 +505,15 @@ here: the remaining SQ4 **primary-universe** decision (§1.3's 82,386 vs §1.4's
 Until that re-run, `output/tables/sq4/` still holds the pre-repair H6 and H8b
 numbers, and the figures still draw them.
 
+> **Superseded 2026-08-12 (see the D1 entry below).** The "primary-universe
+> decision (82,386 vs 64,015) is still open" sentence above is no longer
+> accurate. Those two counts are the two estimand-specific D1 populations —
+> all eligible tracts for the extensive margin, positive-coverage tracts for the
+> conditional-amount margin — and the split is **intentional and settled**, not
+> an open sample-selection question. The re-run-once-together sequencing for
+> `12_`, `12b_` and `13_figures.py` still stands; only the "still open"
+> characterisation is withdrawn.
+
 ### Guards
 
 `tests/test_sq2_ct_harmonisation.py` gains an H6 section. The load-bearing test
@@ -520,3 +529,398 @@ suite cannot quietly stop measuring anything.
 `10_SQ2_threshold.py` does — the H6 sample genuinely depends on them, so the
 staleness guard must be able to see them. The declaration is shared with
 `12b_SQ4_robustness.py`, which reads `stage_inputs()` from this module.
+
+---
+
+## D1 — poverty x observed NFIP coverage: two separate margins (AUTHOR DECISION, 2026-08-12)
+
+### The decision
+
+D1 was the open model-family decision for *tract poverty rate x tract-total
+observed NFIP coverage*. It is now closed. The final D1 analysis is **two
+separate margin analyses, reported side by side and never recombined**:
+
+| | Part 1 — extensive / market presence | Part 2 — conditional positive coverage |
+|---|---|---|
+| population | all eligible tracts (**82,386**, 3,142 counties) | tracts with positive observed coverage (**64,015**, 2,927 counties) |
+| outcome | `any_nfip` = 1 if observed NFIP policy count > 0 | `log(total observed building + contents coverage)` |
+| estimator | binomial logit | OLS |
+| reported estimand | average partial effect, probability points | exact semi-elasticity `100*(exp(10*beta) - 1)` |
+| inference | county-clustered | county-clustered |
+
+Covariates in both parts, poverty entering **linearly** (author locked):
+
+    poverty_pct + log_owner_occ + flood_eal + State FE
+        log_owner_occ = log1p(ACS B25003_002E owner-occupied units)
+        flood_eal     = log1p(FLOOD_EALT), FLOOD_EALT = CFLD_EALT + IFLD_EALT
+
+`B0` (poverty + `log_owner_occ` + State FE) is retained as the nested reference;
+`B1` is the primary.
+
+### No retransformation — the load-bearing part
+
+> The final D1 analysis does not retransmit log-linear Part-2 predictions to
+> dollar-scale conditional means. Part 1 and Part 2 are therefore reported as
+> separate extensive- and conditional-positive-coverage margins. Duan smearing
+> and the associated combined dollar-scale two-part prediction were evaluated
+> during model development but explicitly rejected by the author and are not
+> part of the final specification.
+
+This is a **post-diagnostic author decision, not a preregistered choice.**
+
+Concretely, canonical D1 does not compute: `exp(Xb) * smearing_factor`,
+`exp(Xb + sigma^2/2)`, any dollar-scale fitted value or conditional mean from
+the Part-2 model, `E[Y|X] = P(Y>0|X) * E[Y|Y>0,X]`, a combined dollar poverty
+association, an extensive/intensive decomposition, or a bootstrap of any of
+those. `tests/test_sq4_d1.py::TestNoRetransformation` enforces this against the
+executable source (comments and docstrings are stripped first, so recording the
+rejection in prose stays legal).
+
+The exact semi-elasticity `100*(exp(10*beta) - 1)` is **not** a retransformation:
+it is the interpretation of a log-linear coefficient and involves no prediction.
+The linear approximation `100*10*beta` is carried in a separate, explicitly named
+column and is never the headline.
+
+### What is excluded from the primary, and why it stays excluded
+
+`owner_share`, `mortgage_share`, `log_pop`, `sfha_share`, `prefirm_share` and the
+observed policy count are **not** primary D1 regressors. `sfha_share`
+additionally must not constrain the **sample**: requiring it dropped 583
+positive-coverage tracts, and Part 2 is now built without it (63,432 -> 64,015).
+Earlier control-selection and curvature diagnostics under
+`output/tables/sq4/diagnostics/` are **provenance only**.
+
+### Interpretation discipline
+
+Part 1 measures tract-level **observed NFIP market presence** — not household
+take-up, not total flood-insurance participation, and not the probability that a
+household is insured; private flood insurance is unobserved. The unit is the
+census tract and both parts are **associational**. Permitted phrasing: *"Among
+NFIP-positive tracts, a 10-percentage-point higher poverty rate is associated
+with approximately X% lower observed NFIP coverage, conditional on the included
+covariates and State fixed effects."* Not permitted: *"poverty reduces
+coverage"*, *"poorer households buy less insurance"*, or any combined statement
+of the form *"total expected coverage falls by $X"*.
+
+### Inference
+
+County-clustered standard errors remain primary in both parts: they allow
+arbitrary residual dependence among tracts in the same county. They are **not**
+claimed to account for all geographic dependence. The project's block Moran
+statistic uses **county co-membership** weights, so it is described as
+*county-block residual dependence* / *within-county residual association*, never
+as a tract-neighbour spatial autocorrelation test.
+
+The completed Part-2 spatial-HAC diagnostic
+(`scripts/sq4_d1_spatial_inference.py`) is retained as a **separate diagnostic**
+outside the canonical path — see "Spatial-HAC" below. The point estimate is
+identical across covariance estimators by construction; only estimated
+uncertainty moves, and no bandwidth is preferred. Part-1 spatial HAC is **not**
+implemented, and no spatial error or spatial lag model is introduced.
+
+### Intentionally different populations — NOT an open decision
+
+The Part-1 sample (82,386 tracts) and the Part-2 sample (64,015) differ because
+the two estimands are different:
+
+> The difference between the Part-1 and Part-2 samples is intentional and
+> follows from the two distinct estimands; it is not an unresolved sample
+> selection decision.
+
+Part 1 asks whether any NFIP policy is observed, which is only answerable on the
+full eligible universe — restricting it to positive-coverage tracts would delete
+the outcome's entire zero class. Part 2 asks how much coverage there is, which
+is undefined where none is observed. Part 1's positive class is exactly Part 2's
+population, and `build_d1_samples` raises if that ever stops being true.
+
+### Estimator implementation (2026-08-12)
+
+**statsmodels is explicitly permitted for canonical SQ4 estimators.** The earlier
+blanket prohibition in `tests/test_sq4_equity.py::TestNoCountFamilies` is
+retired; what that class protects — no count-model *family selection* in the
+primary stage — is unchanged and still asserted.
+
+Part 1 is therefore fitted with **statsmodels `GLM`, `Binomial` family (canonical
+logit link), `cov_type='cluster'` on county**. statsmodels applies the same
+finite-sample factor `G/(G-1) * (n-1)/(n-k)` that this module's `ols` uses, so
+both D1 parts share one clustering convention. The reported APE comes from
+`GLMResults.get_margeff(at='overall', method='dydx')` — the mean over tracts of
+`dP/d(poverty_pct)`, in probability points. `get_margeff` omits the detected
+constant column, so the poverty position is shifted by `k_constant` rather than
+assumed, and the length is asserted. `tests/test_sq4_d1.py` pins that definition
+against the explicit delta-method formula `mean(mu(1-mu)) * beta`, which it
+reproduces to ~1e-18.
+
+The interim hand-rolled `_logit_irls` / `_cluster_cov` pair existed only to keep
+the old prohibition true. Both are **removed**; a test asserts they stay removed.
+
+### Where it lives
+
+Primary: `src/12_SQ4_equity.py`, "SECTION D1" — `build_d1_samples`,
+`compute_d1_part1`, `compute_d1_part2`, `compute_d1_section`, `print_d1_section`;
+outputs `output/tables/sq4/primary/03_d1_*_2024.csv`.
+Robustness: `src/12b_SQ4_robustness.py` — **R18** (Part-1 LPM, estimator form
+only). Guards: `tests/test_sq4_d1.py`.
+
+### Spatial-HAC: diagnostic, outside the canonical path
+
+The Part-2 spatial-HAC grid (`scripts/sq4_d1_spatial_inference.py`, 25/50/100/
+200/500 km) stays a **separate diagnostic / provenance analysis**. It is
+deliberately **not** wired into `12b_SQ4_robustness.py`: canonical robustness
+must not depend on an untracked artefact, nor on a tract-geometry stack the
+canonical stages do not carry. It may be promoted to an official appendix
+robustness block later, if the author chooses to formalise and track its
+pipeline. Either way the point estimate is identical across covariance
+estimators and **county clustering remains primary**.
+
+The canonical residual diagnostic is the **county-block Moran's I** (county
+co-membership weights) — a *within-county residual association* statistic. It is
+not a tract-neighbour or geographic-contiguity Moran's I and is not evidence of
+cross-county spatial dependence; the separate spatial diagnostic carries that
+evidence.
+
+### Status
+
+**Code complete and ready for the AUTHOR-RUN. No canonical table has been
+written.**
+
+Final execution is reserved for the author's activated `(python_course)`
+terminal (Python 3.12.13). Nothing was frozen under any other interpreter;
+development checks were run only to confirm the refactor is numerically
+equivalent, and wrote nothing.
+
+Expected tie-outs when the author runs it — Part 1: n = 82,386 / 3,142 clusters,
++10 pp APE = -0.037833 [-0.043445, -0.032222], Brier = 0.130300. Part 2:
+n = 64,015 / 2,927 clusters, beta = -0.019647, cluster SE = 0.001736,
++10 pp = -17.84%, R^2 = 0.372719. These are asserted by
+`tests/test_sq4_d1.py::TestNumericalReproduction`, not hard-coded into any
+estimator.
+
+---
+
+## D-1.4-ALIGN — Section 1.4 realigned to the D1 outcome architecture (2026-08-12)
+
+### Problem
+
+The author-run smoke test showed legacy Section 1.4 still fitting a **tract-total
+coverage** model in parallel with canonical D1, so SQ4 reported two competing
+primary poverty-coverage associations:
+
+| | model | sample | +10 pp poverty |
+|---|---|---|---|
+| legacy Section 1.4 | `log1p(cov_sum_y1)` ~ poverty + owner_share + mortgage_share + flood_eal + log_pop + State FE | tracts with observed policies | **-15.4%** |
+| **canonical D1 Part 2** | `log(cov_sum_y1)` ~ poverty + log_owner_occ + flood_eal + State FE | positive-coverage tracts | **-17.84%** |
+
+Section 1.4 also reported three **tract-total dollar deductible** models, which
+are not contract-term estimands: a tract total moves with how many policies a
+tract has, i.e. with the extensive margin D1 Part 1 owns.
+
+### Locked outcome architecture
+
+    extensive / market presence  ->  D1 Part 1 logit    (all eligible tracts)
+    community-level coverage     ->  D1 Part 2 log-OLS  (positive-coverage tracts)
+    contract-term intensive      ->  PER-POLICY estimands:
+                                       coverage per policy
+                                       building deductible per policy
+                                       contents deductible per contents policy
+                                       combined deductible per policy
+
+### Decision
+
+Section 1.4 keeps only outcomes that neither D1 nor the contract-term definition
+claims. Of its five legacy outcomes:
+
+| outcome | status |
+|---|---|
+| `total_coverage` | **SUPERSEDED_BY_D1** — removed from the primary path |
+| `building_ded`, `contents_ded`, `combined_ded` | **NOT_CONTRACT_TERM_ESTIMAND** — removed from primary equity interpretation |
+| `contents_takeup` | **PRIMARY** — a per-policy composition share, neither a tract total nor superseded |
+
+The four superseded models are still fitted but written ONLY to
+`01_superseded_tract_total_models_2024.csv`, every row carrying `status` and
+`superseded_by`. They are absent from the narrative, from
+`01_primary_poverty_models_2024.csv`, and from the FINAL SUMMARY.
+
+**No replacement contract-term model was invented.** The four per-policy
+estimands are printed under `PENDING MODEL-SPECIFICATION REVIEW` with their
+existing descriptive companion columns named; none is fitted, because none has
+an author-approved specification.
+
+### Consequences
+
+- FINAL SUMMARY item 3 now reports **D1** (presence APE and Part-2
+  semi-elasticity) and no longer quotes the legacy -15.4%.
+- The pooled cross-outcome synthesis is skipped when fewer than two outcomes
+  remain — averaging across one outcome would be a synthesis in name only.
+- `_gradient_direction()` had no call sites left and was removed.
+- **Part-1 APE reporting units.** The APE is stored on the probability (0-1)
+  scale (`poverty_ape_per_pp` = -0.003783) and REPORTED in percentage points
+  (`poverty_ape_pp_per_pp` = **-0.378 pp**, `poverty_ape_pp_per_10pp` =
+  **-3.783 pp**), with CI columns converted the same way. The ambiguous single
+  `ape_unit` label is replaced by `ape_unit_stored` / `ape_unit_reported`. The
+  estimand is unchanged — this is a units/reporting fix only.
+
+### Transitional dependency, to retire in the figure task
+
+`13_figures.py` SECTION 12 indexes `equity_individual_2024.csv` by a hard-coded
+five-metric `_EQ_ORDER` and would raise if a metric disappeared. The two compat
+copies (`equity_individual_*`, `equity_combined_*`) therefore still carry the
+tract-total rows, now with the `status` column so a superseded model cannot be
+read as primary. **The figure panels that draw the superseded tract-total
+coefficients must be updated or dropped when the figure suite is rebuilt.**
+
+### Not changed
+
+D1 samples, covariates, estimators, poverty functional form, State FE, county
+clustering, the statsmodels implementation, the Duan/smearing rejection and the
+spatial-robustness status are all untouched. `12b_SQ4_robustness.py` is
+unaffected: its batteries iterate `METRICS` (all six) and its primary-CSV
+consistency check intersects on shared metrics.
+
+---
+
+## D-H6-SPLIT — H6 organised into H6a / H6b / H6c (AUTHOR DECISION, 2026-08-13)
+
+Documentation and status alignment only. No estimator, sample, specification or
+number changed. The preregistered texts are untouched; the final thesis-facing
+formulations are recorded in `docs/preregistration_sq4.md` **append A5**, which
+makes no timing claim about when any estimate was read.
+
+### SQ4 lead question — both formulations on record
+
+| status | wording |
+|---|---|
+| **PREREGISTERED** (2026-07-30, D-SPEC §1) | *SQ4 (Equity). How is the post-RR2.0 premium burden distributed across the tract income gradient — and how well do we even see it? Specifically: is the burden regressive, and through which margin (H6); does tract-median measurement understate who is exposed (H7); who can adjust, and through which channel (H8); and who receives community-level premium relief (H9)?* |
+| **FINAL THESIS FORMULATION** (2026-08-13) | *SQ4 — Equity: How does socioeconomic disadvantage relate to observed NFIP market presence, insurance protection, and affordability burden across U.S. census tracts under fully implemented Risk Rating 2.0, and through which measurement and adjustment channels do these inequalities arise?* |
+
+The preregistered lead is not replaced or edited. The final formulation widens
+the frame from premium burden alone to presence + protection + burden, which is
+what the implemented analyses actually cover.
+
+### Hypothesis status table
+
+| Hypothesis | Claim | Population | Outcome | Estimator | Status |
+|---|---|---|---|---|---|
+| **H6a** NFIP presence | higher tract poverty ↔ lower probability of observing any NFIP policy, given housing-stock size, modeled flood risk, State FE | all eligible tracts (82,386 / 3,142 counties) | `any_nfip` (policy count > 0) | binomial logit (statsmodels GLM), county-clustered; APE in percentage points | **PRIMARY · ASSOCIATIONAL · NOT CONFIRMATORY** |
+| **H6b** Insurance protection | among positive-coverage tracts, higher tract poverty ↔ lower total observed NFIP coverage, same conditioning | positive observed NFIP coverage (64,015 / 2,927 counties) | `log(building + contents coverage)` | OLS, county-clustered; exact `100·[exp(10β)−1]` | **PRIMARY · ASSOCIATIONAL · NOT CONFIRMATORY** |
+| **H6c** Affordability gradient | higher FIAR in disadvantaged tracts arises primarily from the income gradient, not from higher median premiums | FIAR panel tracts | log median premium, log median household income, log FIAR | OLS ladder (raw → + risk → + coverage), county-clustered | **DESCRIPTIVE / DIRECTIONAL · ASSOCIATIONAL · NOT CONFIRMATORY** |
+
+**None of H6a–H6c is confirmatory.** H7a remains the single confirmatory test in
+SQ4 (one-sided, α = 0.05, county-block bootstrap, Holm family of size 1) — that
+status is unchanged by this entry. Splitting H6 into three creates no
+multiplicity family.
+
+H6c maps to the existing H6 premium/income/FIAR block in `12_SQ4_equity.py`
+(`H6_SPECS`, `compute_h6_gradients`) — the project's own terminology for it is the
+**mechanism block / gradient ladder**, retained. Its `log FIAR = log premium −
+log income` identity check stays a **wiring diagnostic**, not a decomposition of
+a causal effect: risk and coverage controls are NOT mediators, and the analysis
+identifies no mechanism.
+
+### D1 method decisions (confirmed, unchanged)
+
+| decision | value |
+|---|---|
+| poverty functional form | linear |
+| housing-stock control | `log_owner_occ` = log1p(B25003_002E) |
+| flood-risk control | `flood_eal` = log1p(FLOOD_EALT), FLOOD_EALT = CFLD_EALT + IFLD_EALT |
+| State FE | yes |
+| primary inference | county-clustered |
+| statsmodels | allowed |
+| Part-1 estimator / estimand | binomial logit / average partial effect |
+| Part-2 estimator / estimand | log-OLS / exact multiplicative association |
+| Duan · smearing · retransformation | no · no · no |
+| combined P×M model | no |
+| spatial-HAC | separate diagnostic; possible later appendix robustness |
+
+### Sample definitions — CLOSED
+
+Part 1: all eligible tracts. Part 2: positive observed NFIP coverage tracts.
+
+> The difference between the Part-1 and Part-2 samples is intentional and
+> follows from the two distinct estimands; it is not an unresolved sample
+> selection decision.
+
+### APE reporting units
+
+Thesis-facing reporting is in **percentage points**: +1 pp poverty ≈ **−0.378
+percentage points**, +10 pp poverty ≈ **−3.783 percentage points**
+(95% CI ≈ [−4.344, −3.222] pp). The probability-scale value (−0.03783 for a
++10 pp shift) is retained as internal storage only — `ape_unit_stored` vs
+`ape_unit_reported` — and is never quoted as "percentage points".
+
+### Section 1.4 status — nothing there is a final primary result
+
+| outcome | status |
+|---|---|
+| `contents_takeup` (contents-coverage share) | **PENDING MODEL-SPECIFICATION REVIEW** |
+| `total_coverage` | SUPERSEDED_BY_D1 (D1 Part 2) |
+| `building_ded`, `contents_ded`, `combined_ded` | NOT_CONTRACT_TERM_ESTIMAND |
+| coverage / building ded / contents ded / combined ded **per policy** | **PENDING MODEL-SPECIFICATION REVIEW** — not fitted |
+
+`contents_takeup` was the sole survivor of the 2026-08-12 Section 1.4 realignment
+and was briefly labelled PRIMARY. It is **not** a final primary result: the model
+family for a bounded share (OLS on a percentage-point share vs fractional logit
+vs beta regression vs something else) has not been author-approved. It is
+therefore retained as a **diagnostic** — still fitted, still written, printed
+under a PENDING heading, and removed from the FINAL SUMMARY's primary claims. No
+estimator was selected for it in this entry.
+
+The four **per-policy** contract-term estimands are named and left unfitted: no
+transformation, no denominator change, no hypothesis. They are the next
+analytical block.
+
+Superseded tract-total models remain as labelled provenance in
+`01_superseded_tract_total_models_2024.csv` and in the transitional
+`equity_individual_*` figure copy; nothing was deleted.
+
+### Methods-ready text
+
+**H6a.** For all eligible census tracts we estimate a binomial logit for whether
+any NFIP policy is observed in the tract, on the tract poverty rate entering
+linearly, the log of owner-occupied housing units, log flood expected annual
+loss, and State fixed effects, with standard errors clustered by county. The
+reported quantity is the average partial effect of poverty, in percentage points
+of the probability of observed presence. The outcome measures observed NFIP
+market presence at tract level, not household take-up; estimates are
+associational.
+
+**H6b.** Among tracts with positive observed NFIP coverage we regress the log of
+total observed building plus contents coverage on the same covariates, with
+county-clustered standard errors. The poverty association is reported as the
+exact multiplicative association 100·[exp(10β) − 1] for a 10-percentage-point
+difference in the tract poverty rate. Predictions are not retransformed to
+dollar-scale conditional means, and the two margins are reported separately
+rather than combined. Estimates are associational.
+
+**H6c.** On the FIAR panel we regress log median premium, log median household
+income and log FIAR on the tract poverty rate and State fixed effects, in a
+three-step ladder that adds modeled flood risk and then insured coverage per
+policy, with county-clustered standard errors. Because FIAR is premium divided
+by income, the three coefficients satisfy log FIAR = log premium − log income
+exactly; that identity is reported as a wiring diagnostic. The added controls are
+adjustment sets, not mediators: the analysis is descriptive and identifies no
+mechanism.
+
+### Results-ready hypothesis decision template  (TEMPLATE — no results here)
+
+Support is not decided by significance alone: direction, magnitude and interval
+width are read together, and a null or opposite finding is reportable.
+
+    H6a   Direction predicted:    negative (lower presence probability)
+          Point estimate:         [APE per +10 pp poverty, percentage points]
+          CI:                     [95% CI, percentage points]
+          Hypothesis assessment:  [supported / not supported / inconclusive + reasoning]
+
+    H6b   Direction predicted:    negative (lower conditional coverage)
+          Point estimate:         [exact % per +10 pp poverty]
+          CI:                     [95% CI, %]
+          Hypothesis assessment:  [supported / not supported / inconclusive + reasoning]
+
+    H6c   Directional expectation: FIAR gradient driven by income, not premiums
+          Premium gradient:        [beta on log median premium]
+          Income gradient:         [beta on log median household income]
+          FIAR identity:           [beta_FIAR - (beta_premium - beta_income), expect ~0]
+          Interpretation:          [which channel carries the gradient; ladder
+                                    behaviour vs the A3 expectations; non-occurrence
+                                    is itself reportable]

@@ -354,3 +354,69 @@ ecological. The free_clear_share association with CER is expected to be
 strongest within high-sfha_share tracts, where the mandatory-purchase
 requirement separates constrained (mortgaged) from unconstrained
 (free-and-clear) owners; a flat interaction is itself a reportable finding.
+
+---
+
+# Appends — 2026-08-13
+
+| | |
+|---|---|
+| Written | 2026-08-13 |
+| Git commit at time of writing | `37609a548649b40e89c9272ee0486a63ac1c2848` (`37609a5`, branch `sq-analysis`) |
+| Working tree at time of writing | dirty: the SQ4 D1 implementation is staged for the author's review and is not yet committed |
+| Status | A5 records the **final thesis-facing formulations** of the SQ4 D1 hypotheses and the H6 → H6c relabelling. Unlike A1–A4, this append makes **no timing claim**: it neither asserts nor implies anything about when any estimate was read. §1 and §2 above are untouched, and H7a's confirmatory status is unchanged. |
+
+## A5 — SQ4 D1: final thesis formulations H6a / H6b / H6c
+
+**Status: FINAL THESIS FORMULATION — author decision, 2026-08-13.**
+
+### How these relate to §1
+
+The H6 text in §1 above is a hypothesis about **premiums, income and FIAR**. It
+is unchanged in substance and is relabelled **H6c**.
+
+**H6a and H6b do not appear in §1.** They are the final thesis-facing
+formulations of the two SQ4 **D1** margins — presence and conditional coverage
+(poverty × observed NFIP coverage; the model-family decision was closed
+2026-08-12, see `docs/decisions_sq4.md`). §1 fixed the hypothesis texts that
+existed when it was written and is left exactly as written; this append records
+the wording the thesis uses, so a reader comparing §1 with the thesis finds the
+difference explained here rather than unaccounted for.
+
+### H6a — NFIP presence  (PRIMARY, ASSOCIATIONAL, NOT CONFIRMATORY)
+
+> Higher tract-level poverty is associated with a lower probability of observing
+> any NFIP policy in the census tract, conditional on owner-occupied
+> housing-stock size, modeled flood risk, and State fixed effects.
+
+### H6b — Insurance protection  (PRIMARY, ASSOCIATIONAL, NOT CONFIRMATORY)
+
+> Among census tracts with positive observed NFIP coverage, higher tract-level
+> poverty is associated with lower total observed NFIP coverage, conditional on
+> owner-occupied housing-stock size, modeled flood risk, and State fixed
+> effects.
+
+### H6c — Affordability gradient  (DESCRIPTIVE / DIRECTIONAL, NOT CONFIRMATORY)
+
+> The higher FIAR observed in more economically disadvantaged tracts is expected
+> to arise primarily from the income gradient rather than from higher median
+> premiums; conditioning on modeled flood risk and insured coverage is used to
+> assess whether risk and insurance value account for part of the observed
+> premium gradient.
+
+H6c is the preregistered H6, restated in thesis-facing terms. The preregistered
+wording in §1 governs where the two differ; the mechanism-block reading
+expectations in **A3** continue to apply unchanged, including that non-occurrence
+is itself a reportable finding.
+
+### Inferential character — unchanged where it matters
+
+**H7a remains the single confirmatory test in SQ4, with a Holm family of size 1.**
+None of H6a, H6b or H6c is confirmatory, and splitting H6 into three does not
+create a multiplicity family: index row 9 above is untouched.
+
+### Index-table effect
+
+Row 2 of the "Current specification" table (H6 inferential character:
+descriptive, directional) continues to describe **H6c**. H6a and H6b are
+additions recorded by this append and carry the labels above.

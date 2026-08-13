@@ -45,6 +45,14 @@ R12  NB2 count model (ROUNDED counts, headline spec) — the pre-simplification
 R13  Owner-occupied-stock OFFSET specification (NB2; coefficient fixed at 1;
      only tracts with owner_occupied > 0; size-standardised robustness).
 R15  Alternative tract-size control specifications (OLS, specs B/C vs A).
+R18  Section D1 Part 1 as a linear probability model (identical covariates,
+     county-clustered) — estimator-form robustness for the presence logit.
+(No R19. The Part-2 spatial-HAC covariance grid is a SEPARATE DIAGNOSTIC under
+ scripts/sq4_d1_spatial_inference.py, deliberately OUTSIDE this canonical path:
+ canonical robustness must not depend on an untracked artefact or on a geometry
+ stack this stage does not carry. It may be promoted to an official appendix
+ robustness block later, if its pipeline is formalised and tracked. County
+ clustering remains primary either way.)
 (Former R14 Poisson-vs-NB2 comparison and R16 unrounded-QMLE/HC1 checks were
  REMOVED by the 2026-07-23 simplification: no Poisson is estimated anywhere
  anymore, and the primary outcome is now itself unrounded.  The former R12
@@ -74,6 +82,7 @@ r10_pooled_consistency_2024.csv
 r16_new_primary_se_comparison_2024.csv     HC1 vs county-cluster SE for the
                                            Phase-4 primaries (H6, H8b) — the LIVE
                                            R16, not the retired one above
+r18_d1_part1_lpm_2024.csv                  R18 D1 Part-1 LPM vs the logit APE
 r17_new_model_battery_2024.csv             W6 family-A diagnostics battery (long)
 r17_new_model_vif_2024.csv                 W6 per-predictor VIF, per model
 r_policy_count_log1p_ols_2024.csv          R11 legacy OLS + legacy pooled rows
@@ -1289,6 +1298,53 @@ def run_new_primary_se_comparison(du: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+# ---------------------------------------------------------------------------
+# R18 — Section D1 robustness
+# ---------------------------------------------------------------------------
+# The D1 PRIMARIES (Part-1 logit, Part-2 log-OLS) live in 12_SQ4_equity.py.
+# R18 may not become primary. There is no R19 here — see the header.
+
+def run_d1_part1_lpm(du: pd.DataFrame) -> pd.DataFrame:
+    """R18: the D1 Part-1 covariates fitted as a linear probability model.
+
+    Estimator-form robustness only — the primary Part-1 estimator is the logit.
+    R5's LPM is a different check (different control set), so this one is
+    reported separately rather than folded into it."""
+    p1, _p2, _val = _EQ.build_d1_samples(du)
+    y = p1["any_nfip"].to_numpy(float)
+    county = p1["county"].to_numpy()
+    logit = _EQ.compute_d1_part1(p1)["table"]
+    rows = []
+    for spec, cols in _EQ.D1_SPECS.items():
+        X, names = _EQ._d1_design(p1, cols)
+        tidy = _EQ.ols(y, X, names, cluster=county)
+        i = names.index("poverty_pct")
+        r = tidy.iloc[i]
+        fitted = X @ np.asarray(tidy.attrs["beta"], float)
+        lg = logit[logit["spec"] == spec].iloc[0]
+        tcrit = float(stats.t.ppf(0.975, tidy.attrs["df_t"]))
+        rows.append({
+            "spec": spec, "estimator": "LPM (OLS on 0/1)", "role": "ROBUSTNESS ONLY",
+            "n": int(tidy.attrs["n"]), "n_counties": int(pd.unique(county).size),
+            "poverty_coef_per_pp": float(r["coef"]), "se_cluster": float(r["se"]),
+            "poverty_effect_per_10pp": 10.0 * float(r["coef"]),
+            "ci_10pp_lo": 10.0 * (float(r["coef"]) - tcrit * float(r["se"])),
+            "ci_10pp_hi": 10.0 * (float(r["coef"]) + tcrit * float(r["se"])),
+            "unit": "probability points per percentage point of poverty",
+            "logit_ape_per_pp": float(lg["poverty_ape_per_pp"]),
+            "logit_ape_per_10pp": float(lg["poverty_ape_per_10pp"]),
+            "lpm_minus_logit_ape_10pp": 10.0 * float(r["coef"]) - float(lg["poverty_ape_per_10pp"]),
+            "n_fitted_outside_unit_interval": int(((fitted < 0) | (fitted > 1)).sum()),
+            "share_fitted_outside_unit_interval": float(((fitted < 0) | (fitted > 1)).mean()),
+            "fitted_min": float(fitted.min()), "fitted_max": float(fitted.max()),
+            "r2": float(tidy.attrs["r2"]),
+        })
+    out = pd.DataFrame(rows)
+    out["note"] = ("estimator-form robustness for D1 Part 1; the LPM is NOT "
+                   "promoted to primary")
+    return out
+
+
 def main(allow_dirty: bool = False, force: bool = False,
          run_mode: str = "final") -> None:
     _started = time.time()
@@ -1428,6 +1484,9 @@ def main(allow_dirty: bool = False, force: bool = False,
     # this stage exports data only (W6 figures prohibition).
     family_a = run_family_a_battery(du)
 
+    # R18 — Section D1 robustness (primaries live in 12_SQ4_equity.py)
+    d1_lpm = run_d1_part1_lpm(du)
+
     # ---- save --------------------------------------------------------------
     def _rsave(df_, fname):
         p = os.path.join(ROB_DIR, fname)
@@ -1456,6 +1515,7 @@ def main(allow_dirty: bool = False, force: bool = False,
         _rsave(family_a["battery"], f"r17_new_model_battery_{YEAR}.csv"),
         _rsave(family_a["vif"], f"r17_new_model_vif_{YEAR}.csv"),
         _rsave(legacy, f"r_policy_count_log1p_ols_{YEAR}.csv"),
+        _rsave(d1_lpm, f"r18_d1_part1_lpm_{YEAR}.csv"),
     ] + [_rsave(df_, f"{stub}_{YEAR}.csv") for stub, df_ in count_rob.items()]
 
     # Deprecated pre-simplification robustness outputs: the former R12 separate-
