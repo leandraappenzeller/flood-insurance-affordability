@@ -22,7 +22,8 @@ Substantive story, in exactly this order
                               policy; geographic concentration.
 D1. POVERTY AND OBSERVED NFIP COVERAGE — two SEPARATE margins, never combined:
     Part 1  P(any observed NFIP policy), all eligible tracts, binomial logit,
-            reported as an average partial effect in probability points;
+            reported as an average partial effect in PERCENTAGE POINTS
+            (stored internally on the probability 0-1 scale);
     Part 2  log(total observed coverage) among positive-coverage tracts, OLS,
             reported as the exact semi-elasticity 100*(exp(10*beta) - 1).
     Both county-clustered.  Part 2 is NOT retransformed to a dollar conditional
@@ -66,17 +67,19 @@ approximate scaling with that limitation stated.
 
 Primary inference (documented decision)
 ---------------------------------------
-Two primary inferential blocks since the 2026-07 Section 1.3 refactor
-(simplified to ONE log-linear OLS on 2026-07-23, user-approved option A):
+Two primary inferential blocks (since D1 was committed, 2026-08-13):
 (a) Section 1.3 — the log-linear OLS model of tract-level policy counts:
     log1p of the UNROUNDED crosswalk-adjusted observed policy count per
     tract, including zero-policy tracts, on flood exposure x income group +
     housing-stock control + state FE.  The NB2 count model (rounded outcome)
     is the robustness check in 12b; no model-family selection exists anymore.
-(b) Section 1.4 — retained DIAGNOSTIC models (metric ~ poverty rate + controls
-    + state FE) for the contract-term / composition outcomes that remain after
-    SECTION D1 took presence and total coverage. None is a final primary result
-    (PENDING MODEL-SPECIFICATION REVIEW, 2026-08-13).
+(b) Section D1 — the poverty gradient on NFIP presence (Part 1 logit, H6a) and
+    on conditional observed coverage (Part 2 log-OLS, H6b).  Part 1's
+    robustness is R18 in 12b; the two margins are never combined.
+Section 1.4 is NOT a primary inferential block: it holds retained DIAGNOSTIC
+models (metric ~ poverty rate + controls + state FE) for the contract-term /
+composition outcomes left after D1 took presence and total coverage, all under
+PENDING MODEL-SPECIFICATION REVIEW (2026-08-13).
 Headline standard errors are COUNTY-CLUSTERED,
 consistent with the strong within-county residual dependence documented in
 12b_SQ4_robustness.py and with the confidence intervals already used by the
@@ -479,6 +482,13 @@ PRIMARY_OLS_METRICS = [m for m in METRICS if m[0] not in _NOT_IN_1_4]
 # Fitted, reported, but NOT a final primary result until the author fixes the
 # model family (OLS / fractional logit / beta / other) for a bounded share.
 PENDING_SPEC_REVIEW_METRICS: tuple[str, ...] = ("contents_takeup",)
+
+# LEGACY / FIGURE COMPATIBILITY ONLY. The five-outcome set PRIMARY_OLS_METRICS
+# held before D1. 13_figures.py's equity panels are built on it, so the stacked
+# diagnostics artefact keeps using it EXPLICITLY rather than inheriting a default
+# whose meaning changed when D1 took presence and coverage. No primary
+# interpretation may rest on anything derived from this list.
+LEGACY_FIGURE_METRICS = [m for m in METRICS if m[0] != "n_policies"]
 # Retained ONLY as labelled provenance and as the transitional figure input; the
 # primary narrative and 01_primary_poverty_models_*.csv no longer carry them.
 LEGACY_TRACT_TOTAL_METRICS = [m for m in METRICS
@@ -1439,9 +1449,12 @@ def _combined_design(df: pd.DataFrame, state_dummies: pd.DataFrame,
     by county.  Returning the pieces from a single builder keeps the coefficient model
     and its residual diagnostics from ever drifting apart.
 
-    metrics defaults to PRIMARY_OLS_METRICS (five outcomes; the policy count has
-    its own Section 1.3 model).  12b passes the full six-metric METRICS for the
-    legacy comparison."""
+    metrics defaults to PRIMARY_OLS_METRICS, which since D1 holds only the
+    PENDING contents-takeup diagnostic — so the default is a ONE-outcome stack
+    and no pooled synthesis is meaningful on it.  Callers that want the historic
+    multi-outcome stack must pass it explicitly (LEGACY_FIGURE_METRICS for the
+    figure-compatibility artefact, METRICS for the legacy six-outcome
+    comparison)."""
     metrics = PRIMARY_OLS_METRICS if metrics is None else metrics
     n = len(df)
     m = len(metrics)
@@ -1487,10 +1500,11 @@ def compute_pooled_model(df: pd.DataFrame, state_dummies: pd.DataFrame,
                          metrics: list | None = None) -> pd.DataFrame:
     """Supplementary pooled synthesis over the z-standardised metrics: metric FE +
     a per-metric poverty interaction, ONE shared control/state-FE vector, SE clustered
-    by county; plus a reduced single-slope 'average' model.  Since the 2026-07 count-
-    model refactor the primary pooled model covers the FIVE continuous/share outcomes
-    (PRIMARY_OLS_METRICS); the legacy six-outcome pooled model is reproduced in
-    12b_SQ4_robustness.py.  Each interaction row carries std_slope_individual
+    by county; plus a reduced single-slope 'average' model.  There is NO current
+    primary pooled family: PRIMARY_OLS_METRICS holds one pending diagnostic since
+    D1, so compute_primary_poverty_models returns an EMPTY pooled frame and callers
+    must handle that.  The legacy six-outcome pooled model is reproduced, labelled
+    as legacy, in 12b_SQ4_robustness.py.  Each interaction row carries std_slope_individual
     (= individual coef_per_pp * sd_pov/sd_metric) as a shared-controls consistency
     check — discussed in 12b_SQ4_robustness.py, saved here because 13_figures.py
     reads this table.  The outcomes are substantively different constructs; the
@@ -1708,7 +1722,8 @@ def compute_d1_part1(p1: pd.DataFrame) -> dict:
                `ols` uses, so both parts of D1 share one clustering convention.
     ESTIMAND   the poverty AVERAGE PARTIAL EFFECT from
                GLMResults.get_margeff(at='overall', method='dydx') — the mean
-               over tracts of dP/d(poverty_pct), in probability points.  The
+               over tracts of dP/d(poverty_pct).  Stored on the probability
+               (0-1) scale; REPORTED in percentage points (the *_pp columns).  The
                log-odds coefficient is technical output only.
                tests/test_sq4_d1.py pins that definition against the explicit
                delta-method formula mean(mu(1-mu)) * beta.
@@ -4407,8 +4422,9 @@ def main(mode: str = REPORT_MODE, allow_dirty: bool = False,
     os.makedirs(TAB_DIR, exist_ok=True)
 
     # ---- shared samples ----------------------------------------------------
-    # Full ACS universe (Sections 1.1, 1.2, 1.4); its subset with observed
-    # policies is exactly the conditional sample of the Section 1.3 models.
+    # Full ACS universe (Sections 1.1, 1.2, D1) — Section 1.3 also models THIS
+    # universe, zero-policy tracts included.  `df` below is the observed-policy
+    # subset, used by the Section 1.4 retained diagnostics only.
     du, universe_info = prepare_analysis_universe()
     df = du[du["any_nfip_policy"] == 1].reset_index(drop=True)
     log.info("Universe: %d tracts; conditional sample: %d tracts.", len(du), len(df))

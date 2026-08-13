@@ -968,3 +968,223 @@ class TestSavePrimaryOutputs:
                          / f"03_d1_part1_presence_logit_{eq.YEAR}.csv")
         assert "poverty_ape_pp_per_10pp" in p1.columns
         assert "ape_unit_reported" in p1.columns
+
+
+# =============================================================
+# Post-D1 primary/robustness architecture alignment (2026-08-13)
+# =============================================================
+# The robustness layer predates D1. These tests hold the two files to the
+# committed architecture: Section 1.3 and Section D1 are primary, Section 1.4 is
+# a pending diagnostic, and nothing in 12b may present a superseded or pending
+# model as robustness of a current primary.
+
+_RB_SRC_PATH = os.path.join(_SRC, "12b_SQ4_robustness.py")
+with open(_RB_SRC_PATH, encoding="utf-8") as _fh:
+    _RB_SOURCE = _fh.read()
+
+
+@pytest.fixture(scope="module")
+def rb():
+    spec = importlib.util.spec_from_file_location(
+        "sq4_robustness_arch", _RB_SRC_PATH)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["sq4_robustness_arch"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _synth_1_4(n: int = 240, seed: int = 7) -> pd.DataFrame:
+    """Frame carrying every METRICS outcome plus the legacy control set."""
+    rng = np.random.default_rng(seed)
+    states = np.array(["01", "12", "48"])[np.arange(n) % 3]
+    county = np.char.add(states, np.char.zfill(
+        ((np.arange(n) // 3) % 6 * 2 + 1).astype(str), 3))
+    du = pd.DataFrame({
+        "fips": np.char.add(county, np.char.zfill((np.arange(n) + 1).astype(str), 6)),
+        "state_fips": states,
+        "poverty_pct": rng.uniform(1, 55, n),
+        "owner_share": rng.uniform(.2, .9, n),
+        "mortgage_share": rng.uniform(.3, .9, n),
+        "flood_eal": np.log1p(rng.gamma(2.0, 3e5, n)),
+        "log_pop": np.log1p(rng.uniform(500, 8000, n)),
+        "n_policies_y1": rng.gamma(2.0, 15.0, n),
+        "cov_sum_y1": rng.gamma(2.0, 4e5, n),
+        "ded_b_sum_y1": rng.gamma(2.0, 4e3, n),
+        "ded_c_sum_y1": rng.gamma(2.0, 2e3, n),
+        "ded_k_sum_y1": rng.gamma(2.0, 6e3, n),
+        "share_contents_y1": rng.uniform(0, 1, n),
+        "population": rng.uniform(500, 8000, n),
+    })
+    for name, col, kind, _lbl in eq.METRICS:
+        du[name] = np.log1p(du[col]) if kind == "log1p" else du[col] * 100.0
+    return du
+
+
+class TestNoCurrentPrimarySection14:
+    def test_no_section_1_4_outcome_is_current_primary(self):
+        for name, *_ in eq.PRIMARY_OLS_METRICS:
+            assert eq._metric_status(name) != "PRIMARY", name
+
+    def test_module_docstring_does_not_call_section_1_4_primary(self):
+        head = _SOURCE[:_SOURCE.index('"""', 3)]
+        assert "Section 1.4 is NOT a primary inferential block" in head
+        assert "(b) Section D1" in head, "D1 must be named as a primary block"
+        for stale in ("five primary outcomes", "five continuous/share outcomes",
+                      "the primary pooled model covers the FIVE"):
+            assert stale not in _SOURCE, stale
+
+    def test_pooled_docstrings_do_not_claim_a_five_outcome_primary_family(self):
+        import inspect
+        for fn in (eq.compute_pooled_model, eq._combined_design):
+            doc = inspect.getdoc(fn) or ""
+            assert "five outcomes" not in doc, fn.__name__
+            assert "FIVE continuous" not in doc, fn.__name__
+
+
+class TestApeUnitsDocumented:
+    def test_module_header_reports_percentage_points(self):
+        head = _SOURCE[:_SOURCE.index('"""', 3)]
+        assert "PERCENTAGE POINTS" in head
+        assert "average partial effect in probability points" not in head
+
+    def test_part1_docstring_names_both_scales(self):
+        import inspect
+        doc = inspect.getdoc(eq.compute_d1_part1) or ""
+        assert "probability\n               (0-1) scale" in doc or "(0-1)" in doc
+        assert "percentage points" in doc
+
+
+class TestSection13UniverseDocumented:
+    def test_section_1_3_is_documented_as_including_zero_policy_tracts(self):
+        assert "including zero-policy tracts" in _SOURCE
+        # and main() must not call the observed-policy subset Section 1.3's sample
+        assert "exactly the conditional sample of the Section 1.3 models" not in _SOURCE
+        assert "Section 1.3 also models THIS" in _SOURCE
+
+    def test_policy_count_sample_really_keeps_zero_policy_tracts(self):
+        du = _synth_1_4()
+        du.loc[du.index[:20], "n_policies_y1"] = 0.0
+        du["income_group"] = np.array(["low", "medium", "high"])[np.arange(len(du)) % 3]
+        du["nri_missing"] = 0.0
+        du["owner_occupied"] = 500.0
+        du["flood_eal_raw"] = np.expm1(du["flood_eal"])
+        cs, excl = eq.prepare_policy_count_sample(du)
+        assert excl["n_zero"] == 20
+        assert (cs["n_policies_y1"] == 0).sum() == 20
+
+
+class TestPooledPathHandlesEmpty:
+    def test_primary_pooled_is_empty_under_the_current_architecture(self):
+        du = _synth_1_4()
+        sd = pd.get_dummies(du["state_fips"], prefix="state", drop_first=True)
+        res = eq.compute_primary_poverty_models(du, sd)
+        assert len(eq.PRIMARY_OLS_METRICS) == 1
+        assert res["pooled"].empty
+
+    def test_print_pooled_detail_does_not_crash_on_the_empty_frame(self, rb, capsys):
+        """The exact 12b call that raised IndexError before this alignment."""
+        du = _synth_1_4()
+        sd = pd.get_dummies(du["state_fips"], prefix="state", drop_first=True)
+        res = eq.compute_primary_poverty_models(du, sd)
+        rb.print_pooled_detail(res["pooled"])          # must not raise
+        out = capsys.readouterr().out
+        assert "NOT APPLICABLE" in out
+
+    def test_no_fake_one_outcome_pooled_synthesis_is_created(self, rb, capsys):
+        du = _synth_1_4()
+        sd = pd.get_dummies(du["state_fips"], prefix="state", drop_first=True)
+        res = eq.compute_primary_poverty_models(du, sd)
+        assert "average" not in set(res["pooled"].get("model", pd.Series(dtype=str)))
+        rb.print_pooled_detail(res["pooled"])
+        out = capsys.readouterr().out
+        assert "AVERAGE effect" not in out, "an average across one outcome is not a synthesis"
+
+    def test_r10_artefact_is_not_written_when_no_synthesis_exists(self):
+        """12b must guard the r10 save, not write an empty results file."""
+        blk = _RB_SOURCE[_RB_SOURCE.index("    paths = ["):]
+        assert 'if not models["pooled"].empty:' in blk
+        assert 'r10_pooled_consistency' in blk
+
+
+class TestLegacyBlocksAreLabelled:
+    def test_block_classification_exists(self):
+        assert "BLOCK CLASSIFICATION" in _RB_SOURCE
+        for tag in ("[PRIMARY ROBUSTNESS]", "[PENDING DIAGNOSTIC]",
+                    "[LEGACY / SUPERSEDED]"):
+            assert tag in _RB_SOURCE, tag
+
+    def test_current_primary_robustness_blocks_are_marked(self):
+        for blk in ("R12", "R13", "R15", "R18"):
+            i = _RB_SOURCE.index(f"\n{blk}  ")
+            assert "[PRIMARY ROBUSTNESS]" in _RB_SOURCE[i:i + 120], blk
+
+    def test_legacy_section_1_4_batteries_are_not_called_primary_robustness(self):
+        for blk in ("R1 ", "R2 ", "R3 ", "R4 ", "R8 ", "R9 "):
+            i = _RB_SOURCE.index(f"\n{blk[:2]}   ")
+            window = _RB_SOURCE[i:i + 140]
+            assert "[LEGACY/PENDING]" in window, blk
+            assert "[PRIMARY ROBUSTNESS]" not in window, blk
+
+    def test_r5_is_not_presented_as_d1_evidence(self):
+        i = _RB_SOURCE.index("\nR5   ")
+        window = _RB_SOURCE[i:i + 400]
+        assert "[SUPERSEDED]" in window
+        assert "R18" in window, "must point at D1's actual robustness block"
+
+    def test_legacy_pooled_model_still_labelled_legacy(self):
+        assert "Legacy six-outcome pooled model" in _RB_SOURCE
+
+    def test_d1_is_not_validated_by_the_old_section_1_4_specification(self):
+        i = _RB_SOURCE.index("R1-R9 iterate the full METRICS list")
+        window = _RB_SOURCE[i:i + 600]
+        assert "NOT robustness of D1" in window
+        assert "own R18" in window
+
+
+class TestContentsTakeupFracLogitPending:
+    def test_frac_logit_is_labelled_pending_not_selected(self, rb):
+        import inspect
+        doc = inspect.getdoc(rb._frac_logit) or ""
+        assert "PENDING-REVIEW DIAGNOSTIC" in doc
+        assert "not a selected estimator" in doc.lower()
+
+    def test_contents_takeup_status_is_still_pending(self):
+        assert eq._metric_status("contents_takeup") == "PENDING_MODEL_SPECIFICATION_REVIEW"
+
+    def test_no_estimator_was_selected_for_the_bounded_share(self):
+        """12_ must still fit no share-specific estimator."""
+        code = TestNoRetransformation._code_only(_SOURCE)
+        for banned in ("_frac_logit", "betareg", "beta_regression", "fracreg"):
+            assert banned not in code, banned
+
+
+class TestFigureContractPreserved:
+    def test_legacy_figure_metric_set_is_named_and_five_outcomes(self):
+        names = [m[0] for m in eq.LEGACY_FIGURE_METRICS]
+        assert names == ["total_coverage", "building_ded", "contents_ded",
+                         "combined_ded", "contents_takeup"]
+        assert "n_policies" not in names
+
+    def test_combined_diagnostics_passes_the_metric_set_explicitly(self, rb):
+        import inspect
+        src = inspect.getsource(rb.collect_combined_diagnostics)
+        assert "_EQ.LEGACY_FIGURE_METRICS" in src, (
+            "must not inherit the _combined_design default, whose meaning changed")
+        assert "LEGACY / FIGURE COMPATIBILITY ONLY" in src
+
+    def test_combined_diagnostics_still_stacks_five_metrics(self, rb):
+        du = _synth_1_4()
+        sd = pd.get_dummies(du["state_fips"], prefix="state", drop_first=True)
+        cd = rb.collect_combined_diagnostics(du, sd)
+        assert set(cd["metric"]) == {m[0] for m in eq.LEGACY_FIGURE_METRICS}
+        assert len(cd) == 5 * len(du)
+
+    def test_the_figure_metric_order_is_still_satisfiable(self):
+        """13_figures indexes equity_individual by this hard-coded order."""
+        fig = os.path.join(_SRC, "13_figures.py")
+        with open(fig, encoding="utf-8") as fh:
+            src = fh.read()
+        assert '_EQ_ORDER = ["total_coverage", "building_ded",' in src
+        needed = {"total_coverage", "building_ded", "contents_ded",
+                  "combined_ded", "contents_takeup"}
+        assert needed == {m[0] for m in eq.LEGACY_FIGURE_METRICS}

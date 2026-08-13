@@ -14,39 +14,70 @@ start with a digit cannot be imported directly) — the project convention used 
 
 Blocks
 ------
-R1   Standard-error comparison: poverty t/p under HC1 vs county-cluster SE per
-     outcome (the primary tables use county-cluster; documented in 12_SQ4).
-R2   County fixed effects (within-county demeaning) instead of state FE.
-R3   Population-weighted WLS (guards against ACS small-tract attenuation).
-R4   Zero-inclusive sample: all ACS tracts, metrics = 0 where no policy observed
-     ($/count metrics only; the contents share is undefined without policies).
-R5   Extensive margin: any-observed-policy (0/1) LPM on the full universe.
-R6   Fractional logit (Papke-Wooldridge QMLE) for the contents-coverage share.
+BLOCK CLASSIFICATION (since D1 was committed, 2026-08-13)
+---------------------------------------------------------
+Three kinds of block live here, and they must not be read as one kind:
+
+  [PRIMARY ROBUSTNESS]  robustness OF a current primary model —
+                        R12/R13/R15 (Section 1.3) and R18 (Section D1 Part 1).
+  [PENDING DIAGNOSTIC]  evidence FOR the upcoming contract-term
+                        model-specification review — R6, and the
+                        contents_takeup rows of R1-R4/R8/R9.
+  [LEGACY / SUPERSEDED] diagnostics of models that are no longer a current
+                        primary estimand — R11, and the tract-total coverage
+                        and deductible rows of R1-R4/R8/R9.
+
+R1-R9 iterate the full METRICS list, which since D1 contains NO current primary
+outcome: the policy count is R11's legacy comparison, total coverage is
+superseded by D1 Part 2, the three tract-total deductibles are not contract-term
+estimands, and contents take-up is pending. They are therefore [PENDING
+DIAGNOSTIC] / [LEGACY] evidence — they are NOT robustness of D1, which has its
+own R18, and they do not validate the D1 specification.
+
+R1   [LEGACY/PENDING] SE comparison: poverty t/p under HC1 vs county-cluster SE
+     per outcome, over the legacy/pending Section-1.4 outcomes.
+R2   [LEGACY/PENDING] County fixed effects (within-county demeaning) vs state FE.
+R3   [LEGACY/PENDING] Population-weighted WLS (ACS small-tract attenuation).
+R4   [LEGACY/PENDING] Zero-inclusive sample: all ACS tracts, metrics = 0 where no
+     policy observed ($/count metrics only; the contents share is undefined
+     without policies).
+R5   [SUPERSEDED] Extensive margin: any-observed-policy (0/1) LPM on the full
+     universe, under the LEGACY control set. The current extensive-margin model
+     is D1 Part 1 (logit) and its estimator-form robustness is R18; this row is
+     kept for continuity with the pre-D1 tables, not as D1 evidence.
+R6   [PENDING DIAGNOSTIC] Fractional logit (Papke-Wooldridge QMLE) for the
+     contents-coverage share. NOT a selected estimator: it is one candidate
+     model family for the pending contents-takeup specification review, kept as
+     evidence for that decision. See §7 of the alignment brief.
 R7   Extreme-case screen sensitivity: alternative poverty_total floors
      (0 / 250 / 500 / 1000) for the joint high-poverty x high-flood x
      no-observed-policy count.
-R8   Assumption & relevance tests: overall F, VIF, within-county block Moran's I
-     of the residuals (the spatial-dependence finding that motivates the
-     county-cluster convention).
-R9   Influence: leverage and Cook's distance summaries; per-tract diagnostic
-     datasets for the figure suite.
-R10  Pooled model detail: per-metric standardised slopes and the shared-controls
-     consistency check (pooled vs individually-fit standardised slopes).
+R8   [LEGACY/PENDING] Assumption & relevance tests: overall F, VIF, within-county
+     block Moran's I of the residuals (the spatial-dependence finding that
+     motivates the county-cluster convention).
+R9   [LEGACY/PENDING] Influence: leverage and Cook's distance summaries;
+     per-tract diagnostic datasets for the figure suite.
+R10  NOT APPLICABLE since D1. A pooled synthesis averages ACROSS outcomes and
+     Section 1.4 has one pending outcome, so the primary module returns an empty
+     frame, nothing is printed beyond that statement, and no r10 artefact is
+     written. The legacy multi-outcome pooled model is R11's.
 R11  Legacy log1p(n_policies)-on-POVERTY OLS + the legacy six-outcome pooled
      model, reproduced and clearly labelled (the primary policy-count result
      is the Section 1.3 log-linear OLS on flood x income in 12_SQ4_equity.py).
      The n_policies rows of R1-R6/R8/R9 are part of this legacy comparison.
-R12  NB2 count model (ROUNDED counts, headline spec) — the pre-simplification
+R12  [PRIMARY ROBUSTNESS] NB2 count model (ROUNDED counts, headline spec) — the pre-simplification
      primary, now THE robustness check for Section 1.3: does the substantive
      conclusion (direction of the three group associations, joint-test
      conclusion, income-group ordering) survive the NB2 specification?
      Compares against the primary log-linear OLS; a material divergence is
      flagged loudly (stop-and-consult rule, simplification §7).
-R13  Owner-occupied-stock OFFSET specification (NB2; coefficient fixed at 1;
+R13  [PRIMARY ROBUSTNESS] Owner-occupied-stock OFFSET specification (NB2; coefficient fixed at 1;
      only tracts with owner_occupied > 0; size-standardised robustness).
-R15  Alternative tract-size control specifications (OLS, specs B/C vs A).
-R18  Section D1 Part 1 as a linear probability model (identical covariates,
-     county-clustered) — estimator-form robustness for the presence logit.
+R15  [PRIMARY ROBUSTNESS] Alternative tract-size control specifications
+     (OLS, specs B/C vs A).
+R18  [PRIMARY ROBUSTNESS] Section D1 Part 1 as a linear probability model
+     (identical covariates, county-clustered) — estimator-form robustness
+     for the presence logit. This is D1's ONLY robustness block here.
 (No R19. The Part-2 spatial-HAC covariance grid is a SEPARATE DIAGNOSTIC under
  scripts/sq4_d1_spatial_inference.py, deliberately OUTSIDE this canonical path:
  canonical robustness must not depend on an untracked artefact or on a geometry
@@ -74,11 +105,12 @@ r02_county_fixed_effects_2024.csv
 r03_population_weighting_2024.csv
 r04_zero_inclusive_2024.csv
 r05_extensive_margin_2024.csv
-r06_fractional_logit_2024.csv
+r06_fractional_logit_2024.csv              PENDING-review evidence, not a
+                                           selected estimator
 r07_extreme_case_thresholds_2024.csv       (extreme-case poverty-floor sensitivity)
 r08_diagnostics_2024.csv,  r08_vif_2024.csv
 r09_influence_2024.csv
-r10_pooled_consistency_2024.csv
+r10_pooled_consistency_2024.csv            NOT WRITTEN since D1 (see R10)
 r16_new_primary_se_comparison_2024.csv     HC1 vs county-cluster SE for the
                                            Phase-4 primaries (H6, H8b) — the LIVE
                                            R16, not the retired one above
@@ -247,13 +279,21 @@ def collect_diagnostics(df: pd.DataFrame, state_dummies: pd.DataFrame) -> pd.Dat
 
 
 def collect_combined_diagnostics(df: pd.DataFrame, state_dummies: pd.DataFrame) -> pd.DataFrame:
-    """Per-row fitted values and residuals of the pooled interaction model, for the
+    """LEGACY / FIGURE COMPATIBILITY ONLY.
+
+    Per-row fitted values and residuals of the pooled interaction model, for the
     combined Tukey-Anscombe (residual-vs-fitted) figure in 13_figures.py.  The model
-    stacks the six z-standardised metrics (n x 6 rows), so both fitted and residuals are
-    on the standardised (SD) scale and are directly comparable across metrics.  std_resid
-    divides by the pooled residual SD (a cheap standardisation; a TA plot needs the raw
-    residual scale, the leverage-based studentisation is unnecessary here)."""
-    D = _combined_design(df, state_dummies)
+    stacks the LEGACY_FIGURE_METRICS z-standardised outcomes, so both fitted and
+    residuals are on the standardised (SD) scale and are directly comparable across
+    metrics.  std_resid divides by the pooled residual SD (a cheap standardisation;
+    a TA plot needs the raw residual scale, the leverage-based studentisation is
+    unnecessary here).
+
+    The metric set is passed EXPLICITLY. Since D1 the _combined_design default
+    (PRIMARY_OLS_METRICS) is a single pending diagnostic, which would silently turn
+    this artefact into a one-metric plot. No primary interpretation rests on it:
+    every outcome stacked here is superseded or pending."""
+    D = _combined_design(df, state_dummies, _EQ.LEGACY_FIGURE_METRICS)
     beta, resid, _ = _fit_ols(D["y"], D["X"])
     fitted = D["X"] @ beta
     n_rows, k = D["X"].shape
@@ -777,7 +817,14 @@ def _demean_by_group(mat: np.ndarray, group: np.ndarray) -> np.ndarray:
 
 
 def _frac_logit(y, X, cluster):
-    """Papke-Wooldridge fractional logit (Bernoulli QMLE, logit mean) via IRLS.
+    """PENDING-REVIEW DIAGNOSTIC — not a selected estimator.
+
+    Papke-Wooldridge fractional logit (Bernoulli QMLE, logit mean) via IRLS.
+
+    Kept as ONE candidate model family for the contents-takeup specification
+    review that is still open (OLS on a pp share vs fractional logit vs beta vs
+    other). Running it here does NOT choose it, and nothing downstream may treat
+    its output as the contents-takeup primary result.
     Returns (beta, cluster-robust cov, fitted mu)."""
     k = X.shape[1]
     beta = np.zeros(k)
@@ -958,11 +1005,23 @@ def print_pooled_detail(pooled: pd.DataFrame) -> None:
     """Full per-metric pooled slopes (computed by the primary module, printed here) and
     the consistency check: std_slope_individual = individual coef * sd_pov/sd_metric.
     Close values => the shared-control simplification of the pooled model is harmless;
-    a gap signals the controls would need to be interacted with the metric too."""
+    a gap signals the controls would need to be interacted with the metric too.
+
+    NOT APPLICABLE under the current architecture: a pooled synthesis averages
+    ACROSS outcomes, and Section 1.4 holds a single PENDING diagnostic since D1,
+    so the primary module returns an empty frame. This prints that fact rather
+    than fabricating a one-outcome 'average'."""
     print("\n" + "=" * 78)
     print(f"R10  POOLED MODEL DETAIL ({YEAR}) - z(metric) ~ poverty_z x C(metric) + "
           "shared controls")
     print("-" * 78)
+    if pooled.empty:
+        print("  NOT APPLICABLE — no current Section-1.4 pooled synthesis exists.")
+        print("  Section 1.4 holds one PENDING MODEL-SPECIFICATION REVIEW outcome")
+        print("  (contents take-up) since Section D1 took presence and coverage, and")
+        print("  an average across one outcome is not a synthesis. The legacy")
+        print("  six-outcome pooled model is reported under R11, labelled legacy.")
+        return
     print("  Slopes in metric-SD per +1 SD poverty; SE clustered by county.")
     print("  'indiv' = individually-fit standardised slope (consistency check).")
     for _, r in pooled[pooled["model"] == "interaction"].iterrows():
@@ -1327,13 +1386,23 @@ def run_d1_part1_lpm(du: pd.DataFrame) -> pd.DataFrame:
             "spec": spec, "estimator": "LPM (OLS on 0/1)", "role": "ROBUSTNESS ONLY",
             "n": int(tidy.attrs["n"]), "n_counties": int(pd.unique(county).size),
             "poverty_coef_per_pp": float(r["coef"]), "se_cluster": float(r["se"]),
+            # STORED on the probability (0-1) scale, as D1 Part 1 stores its APE;
+            # REPORTED in percentage points via the *_pp columns.
             "poverty_effect_per_10pp": 10.0 * float(r["coef"]),
             "ci_10pp_lo": 10.0 * (float(r["coef"]) - tcrit * float(r["se"])),
             "ci_10pp_hi": 10.0 * (float(r["coef"]) + tcrit * float(r["se"])),
-            "unit": "probability points per percentage point of poverty",
+            "unit_stored": "probability (0-1) per +1 pp of poverty",
+            "poverty_effect_pp_per_10pp": 1000.0 * float(r["coef"]),
+            "ci_10pp_lo_pp": 1000.0 * (float(r["coef"]) - tcrit * float(r["se"])),
+            "ci_10pp_hi_pp": 1000.0 * (float(r["coef"]) + tcrit * float(r["se"])),
+            "unit_reported": "percentage points of NFIP-presence probability "
+                             "per +1 pp of poverty",
             "logit_ape_per_pp": float(lg["poverty_ape_per_pp"]),
             "logit_ape_per_10pp": float(lg["poverty_ape_per_10pp"]),
             "lpm_minus_logit_ape_10pp": 10.0 * float(r["coef"]) - float(lg["poverty_ape_per_10pp"]),
+            "logit_ape_pp_per_10pp": float(lg["poverty_ape_pp_per_10pp"]),
+            "lpm_minus_logit_ape_10pp_pp": (1000.0 * float(r["coef"])
+                                            - float(lg["poverty_ape_pp_per_10pp"])),
             "n_fitted_outside_unit_interval": int(((fitted < 0) | (fitted > 1)).sum()),
             "share_fitted_outside_unit_interval": float(((fitted < 0) | (fitted > 1)).mean()),
             "fitted_min": float(fitted.min()), "fitted_max": float(fitted.max()),
@@ -1467,8 +1536,10 @@ def main(allow_dirty: bool = False, force: bool = False,
     combined_diag = collect_combined_diagnostics(df, state_dummies)
     influence = summarize_influence(diagnostics)
 
-    # R10 — pooled model detail (recomputed via the primary module's estimator;
-    # five primary outcomes since the count-model refactor)
+    # R10 — pooled model detail. NOT APPLICABLE since D1: PRIMARY_OLS_METRICS
+    # holds one PENDING diagnostic, so `pooled` comes back empty and there is no
+    # cross-outcome synthesis to report. The legacy multi-outcome pooled model is
+    # R11's, labelled legacy there.
     models = _EQ.compute_primary_poverty_models(df, state_dummies)
     print_pooled_detail(models["pooled"])
 
@@ -1511,12 +1582,21 @@ def main(allow_dirty: bool = False, force: bool = False,
         _rsave(tests, f"r08_diagnostics_{YEAR}.csv"),
         _rsave(vif, f"r08_vif_{YEAR}.csv"),
         _rsave(influence, f"r09_influence_{YEAR}.csv"),
-        _rsave(models["pooled"], f"r10_pooled_consistency_{YEAR}.csv"),
         _rsave(family_a["battery"], f"r17_new_model_battery_{YEAR}.csv"),
         _rsave(family_a["vif"], f"r17_new_model_vif_{YEAR}.csv"),
         _rsave(legacy, f"r_policy_count_log1p_ols_{YEAR}.csv"),
         _rsave(d1_lpm, f"r18_d1_part1_lpm_{YEAR}.csv"),
     ] + [_rsave(df_, f"{stub}_{YEAR}.csv") for stub, df_ in count_rob.items()]
+    # R10 is written ONLY when a cross-outcome synthesis exists. Since D1 it does
+    # not, and an empty r10_pooled_consistency file would read as a result.
+    if not models["pooled"].empty:
+        paths.append(_rsave(models["pooled"], f"r10_pooled_consistency_{YEAR}.csv"))
+    else:
+        _stale_r10 = os.path.join(ROB_DIR, f"r10_pooled_consistency_{YEAR}.csv")
+        if os.path.exists(_stale_r10):
+            os.remove(_stale_r10)
+            log.info("Removed superseded %s (no current pooled synthesis).",
+                     os.path.basename(_stale_r10))
 
     # Deprecated pre-simplification robustness outputs: the former R12 separate-
     # group models, R14 Poisson-vs-NB2, R16 unrounded/HC1 (2026-07-23), and the
