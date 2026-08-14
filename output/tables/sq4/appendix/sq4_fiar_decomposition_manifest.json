@@ -1,0 +1,325 @@
+{
+  "analysis": "SQ4 appendix \u2014 socioeconomic decomposition of the FIAR gradient",
+  "script": "12c_SQ4_appendix_fiar_decomposition.py",
+  "executed_utc": "2026-08-14T08:22:16+00:00",
+  "runtime_seconds": 21.566,
+  "environment": {
+    "python_version": "3.12.13",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "packages": {
+      "numpy": "2.5.0",
+      "pandas": "3.0.3",
+      "duckdb": "1.5.4",
+      "pyarrow": "24.0.0",
+      "scipy": "1.18.0",
+      "matplotlib": "3.11.0"
+    }
+  },
+  "git": {
+    "commit": "f48a29a75a0dbe24eea41d8261ae276d46da5b25",
+    "branch": "sq-analysis",
+    "working_tree_dirty": true,
+    "dirty_entries": [
+      "M docs/decisions_sq4.md",
+      " M docs/preregistration_sq4.md",
+      " M output/tables/equity_combined_2024.csv",
+      " M output/tables/equity_diagnostic_tests_2024.csv",
+      " M output/tables/equity_individual_2024.csv",
+      " M output/tables/equity_robustness_2024.csv",
+      " M output/tables/equity_vif_2024.csv",
+      " M output/tables/sq4/primary/01_primary_poverty_models_2024.csv",
+      " M output/tables/sq4/primary/01_primary_poverty_models_coeffs_2024.csv",
+      " D output/tables/sq4/primary/03_h6_identity_diagnostic_2024.csv",
+      " D output/tables/sq4/primary/03_h6_premium_income_gradients_2024.csv",
+      " M output/tables/sq4/primary/04_h8b_free_clear_sfha_2024.csv",
+      " M output/tables/sq4/robustness/r01_standard_error_comparison_2024.csv",
+      " M output/tables/sq4/robustness/r02_county_fixed_effects_2024.csv",
+      " M output/tables/sq4/robustness/r03_population_weighting_2024.csv",
+      " M output/tables/sq4/robustness/r04_zero_inclusive_2024.csv",
+      " M output/tables/sq4/robustness/r05_extensive_margin_2024.csv",
+      " M output/tables/sq4/robustness/r06_fractional_logit_2024.csv",
+      " M output/tables/sq4/robustness/r07_extreme_case_thresholds_2024.csv",
+      " M output/tables/sq4/robustness/r08_diagnostics_2024.csv",
+      " M output/tables/sq4/robustness/r08_vif_2024.csv",
+      " M output/tables/sq4/robustness/r09_influence_2024.csv",
+      " D output/tables/sq4/robustness/r10_pooled_consistency_2024.csv",
+      " M output/tables/sq4/robustness/r16_new_primary_se_comparison_2024.csv",
+      " M output/tables/sq4/robustness/r17_new_model_battery_2024.csv",
+      " M output/tables/sq4/robustness/r17_new_model_vif_2024.csv",
+      " M output/tables/sq4/robustness/r_policy_count_alternative_controls_2024.csv",
+      " M output/tables/sq4/robustness/r_policy_count_log1p_ols_2024.csv",
+      " M output/tables/sq4/robustness/r_policy_count_nb2_vs_ols_2024.csv",
+      " M output/tables/sq4/robustness/r_policy_count_offset_2024.csv",
+      " M output/tables/sq4/sq4_equity_manifest.json",
+      " M output/tables/sq4/sq4_robustness_manifest.json",
+      " M src/12_SQ4_equity.py",
+      " M src/12b_SQ4_robustness.py",
+      " M tests/test_sq4_d1.py",
+      " M tests/test_sq4_robustness_status.py",
+      "?? scripts/sq4_building_deductible_final_diagnostic.py",
+      "?? scripts/sq4_contents_composition_diagnostic.py",
+      "?? scripts/sq4_contents_takeup_final_diagnostic.py",
+      "?? scripts/sq4_contract_terms_step0.py",
+      "?? scripts/sq4_coverage_per_policy_final_diagnostic.py",
+      "?? scripts/sq4_d1_final_parsimonious.py",
+      "?? scripts/sq4_d1_part2_form_and_controls.py",
+      "?? scripts/sq4_d1_part2_risk_increments.py",
+      "?? scripts/sq4_d1_part2_sfha_five_bin.py",
+      "?? scripts/sq4_d1_revised_specification.py",
+      "?? scripts/sq4_d1_spatial_inference.py",
+      "?? scripts/sq4_d1_specification_diagnostic.py",
+      "?? scripts/sq4_d1_two_part_diagnostic.py",
+      "?? scripts/sq4_final_deductibles_diagnostic.py",
+      "?? tests/test_sq4_building_deductible.py",
+      "?? tests/test_sq4_building_deductible_diagnostic.py",
+      "?? tests/test_sq4_contents_composition_diagnostic.py",
+      "?? tests/test_sq4_contents_coverage_share.py",
+      "?? tests/test_sq4_contents_takeup_diagnostic.py",
+      "?? tests/test_sq4_contract_terms_step0.py",
+      "?? tests/test_sq4_coverage_per_policy.py",
+      "?? tests/test_sq4_coverage_per_policy_diagnostic.py",
+      "?? tests/test_sq4_final_deductibles_diagnostic.py",
+      "?? tests/test_sq4_protection_margins.py"
+    ],
+    "untracked_artefacts_ignored": 34,
+    "allow_dirty_flag": true,
+    "reproducibility_status": "DIRTY working tree, permitted by --allow-dirty: the outputs correspond to the recorded commit PLUS uncommitted changes and must not be cited as reproducible from that commit"
+  },
+  "inputs": [
+    {
+      "path": "data/processed/acs_analysis_2024.parquet",
+      "sha256": "8e40a8592f440801e18b7a941773050afe8259eb2229ed51009bb7ffe397a0c1"
+    },
+    {
+      "path": "data/processed/nfip_sfh_analysis.parquet",
+      "sha256": "7b1a7e06737c8ce92793979ecdb3ca9f2529db08fb0f9e20d718f0c1d1b82550"
+    },
+    {
+      "path": "data/processed/dyn_panel_tract.parquet",
+      "sha256": "7256f2e5df0eba4f86ea2d34120f14e1476b4a924faac4810feda611a8d4e7a6"
+    },
+    {
+      "path": "data/processed/dyn_income_group_national.csv",
+      "sha256": "70a05846509a1e5642fe21781f09a508a0360f5ed952541b4745d501ed7a6951"
+    },
+    {
+      "path": "data/raw/NRI_Table_CensusTracts.csv",
+      "sha256": "b9ba20ec2aaa9586d1d214e202d276c4320d237feb8311c02fed26581111e65d"
+    },
+    {
+      "path": "data/processed/nri_flood_index_tract.parquet",
+      "sha256": "df8dd93518f9726663df6072f36bc1374bd9efbd36ac28187a334c8328aecac2"
+    },
+    {
+      "path": "data/processed/fiar_tract_B19013_2024.parquet",
+      "sha256": "5c0b63d09b4c60988ae680f941b04b5ffcd6db572232e3241edde27989959e8e"
+    },
+    {
+      "path": "data/raw/tab20_tract20_tract10_natl.txt",
+      "sha256": "3c2ea8e13bf359349cc6ee042980e539d0a8032328ce8c5ae10679b9000e3d17"
+    },
+    {
+      "path": "data/raw/acs22_cousub22_tract22_st09.txt",
+      "sha256": "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591"
+    }
+  ],
+  "provenance": {
+    "inputs": [
+      {
+        "path": "data/processed/acs_analysis_2024.parquet",
+        "sha256": "8e40a8592f440801e18b7a941773050afe8259eb2229ed51009bb7ffe397a0c1",
+        "size_bytes": 6919820,
+        "modified_utc": "2026-07-27T12:51:36+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/nfip_sfh_analysis.parquet",
+        "sha256": "7b1a7e06737c8ce92793979ecdb3ca9f2529db08fb0f9e20d718f0c1d1b82550",
+        "size_bytes": 271787062,
+        "modified_utc": "2026-06-29T11:44:29+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/dyn_panel_tract.parquet",
+        "sha256": "7256f2e5df0eba4f86ea2d34120f14e1476b4a924faac4810feda611a8d4e7a6",
+        "size_bytes": 4622959,
+        "modified_utc": "2026-08-09T15:53:57+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/dyn_income_group_national.csv",
+        "sha256": "70a05846509a1e5642fe21781f09a508a0360f5ed952541b4745d501ed7a6951",
+        "size_bytes": 3441,
+        "modified_utc": "2026-08-09T15:53:56+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/NRI_Table_CensusTracts.csv",
+        "sha256": "b9ba20ec2aaa9586d1d214e202d276c4320d237feb8311c02fed26581111e65d",
+        "size_bytes": 634219534,
+        "modified_utc": "2026-06-18T11:38:55+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/nri_flood_index_tract.parquet",
+        "sha256": "df8dd93518f9726663df6072f36bc1374bd9efbd36ac28187a334c8328aecac2",
+        "size_bytes": 5054745,
+        "modified_utc": "2026-08-02T14:33:25+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/processed/fiar_tract_B19013_2024.parquet",
+        "sha256": "5c0b63d09b4c60988ae680f941b04b5ffcd6db572232e3241edde27989959e8e",
+        "size_bytes": 5781322,
+        "modified_utc": "2026-08-09T07:18:14+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/tab20_tract20_tract10_natl.txt",
+        "sha256": "3c2ea8e13bf359349cc6ee042980e539d0a8032328ce8c5ae10679b9000e3d17",
+        "size_bytes": 18686287,
+        "modified_utc": "2026-06-19T11:31:32+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/acs22_cousub22_tract22_st09.txt",
+        "sha256": "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591",
+        "size_bytes": 136368,
+        "modified_utc": "2026-08-08T16:45:10+00:00",
+        "status": "read"
+      }
+    ],
+    "environment_files": [
+      {
+        "path": "environment.yml",
+        "sha256": "a29d66a4ef02c0c563269b074a7991ddb8fa777b7e40eb5048e99b5d71af0c86",
+        "size_bytes": 4898,
+        "modified_utc": "2026-07-28T12:00:36+00:00",
+        "status": "read"
+      },
+      {
+        "path": "requirements.lock.txt",
+        "sha256": "3f3376cebeb20a4359849a86c0245e5586d99898fbe5ee88356182907cb8bfd0",
+        "size_bytes": 15968,
+        "modified_utc": "2026-07-28T12:00:52+00:00",
+        "status": "read"
+      }
+    ],
+    "upstream_acquisition": {
+      "status": "absent",
+      "path": "data/provenance.json",
+      "unrecorded_acquisition_facts": [
+        "the OpenFEMA NFIP download date and dataset version (established by 00_nfip_data_load.py, not written down)",
+        "the ACS API call date (established by 04_acs_data_load.py, not written down)",
+        "the Census 2020<->2010 tract relationship file's date and download source (a manual download)"
+      ],
+      "note": "capturing these is a change to 00 and 04, which are outside the scope of the SQ1 pass that added this block. Until then this manifest can identify the FILES its numbers came from, by digest, but not WHEN those files were obtained."
+    }
+  },
+  "seed": null,
+  "warnings": [],
+  "stale_inputs_overridden": [],
+  "outputs": [
+    "output/logs/sq4_appendix_fiar_decomposition.log",
+    "output/tables/sq4/appendix/a01_fiar_decomposition_sample_2024.csv",
+    "output/tables/sq4/appendix/a02_fiar_decomposition_gradients_2024.csv",
+    "output/tables/sq4/appendix/a03_fiar_decomposition_identity_2024.csv",
+    "output/tables/sq4/appendix/a04_fiar_decomposition_sensitivity_2024.csv"
+  ],
+  "role": "appendix (supplementary)",
+  "purpose": "Decompose the observed tract-level socioeconomic gradient in FIAR into the corresponding associations with its premium numerator and its income denominator, on one sample and one design, so the numerator/denominator structure of FIAR is transparent to a reader.",
+  "analysis_role": "appendix (supplementary)",
+  "states_hypothesis_verdict": false,
+  "affects_primary_hypothesis": false,
+  "confirmatory": false,
+  "causal_claim_permitted": false,
+  "prohibitions": [
+    "This appendix states no SQ4 hypothesis verdict.",
+    "It does not affect H6a (NFIP market presence) or H6b (insurance protection), and it is not a robustness check of either.",
+    "It does not test NFIP take-up: the FIAR panel measures premium relative to income, not whether a household bought a policy.",
+    "It claims no causal mechanism and identifies no mediation. Poverty is not claimed to cause income or premiums, and neither premium nor FIAR is claimed to cause participation.",
+    "Because the tract poverty rate and median household income are closely related socioeconomic measures, and income is FIAR's denominator by construction, the income-side association is primarily interpretive."
+  ],
+  "declared_inputs": [
+    {
+      "path": "data/processed/acs_analysis_2024.parquet",
+      "produced_by": "06_acs_filters_applied.py",
+      "status": "present"
+    },
+    {
+      "path": "data/processed/nfip_sfh_analysis.parquet",
+      "produced_by": "03_nfip_filters_applied.py",
+      "status": "present"
+    },
+    {
+      "path": "data/processed/dyn_panel_tract.parquet",
+      "produced_by": "10_SQ2_indicators.py",
+      "status": "present"
+    },
+    {
+      "path": "data/processed/dyn_income_group_national.csv",
+      "produced_by": "10_SQ2_indicators.py",
+      "status": "present"
+    },
+    {
+      "path": "data/raw/NRI_Table_CensusTracts.csv",
+      "produced_by": "a manual FEMA download \u2014 NRI_Table_CensusTracts.csv; see 08_NRI.py for the source URL",
+      "status": "present"
+    },
+    {
+      "path": "data/processed/nri_flood_index_tract.parquet",
+      "produced_by": "08_NRI.py",
+      "status": "present"
+    },
+    {
+      "path": "data/processed/fiar_tract_B19013_2024.parquet",
+      "produced_by": "09_SQ1_national.py",
+      "status": "present"
+    },
+    {
+      "path": "data/raw/tab20_tract20_tract10_natl.txt",
+      "produced_by": "a manual Census download \u2014 tab20_tract20_tract10_natl.txt, the 2020<->2010 tract relationship file",
+      "status": "present"
+    },
+    {
+      "path": "data/raw/acs22_cousub22_tract22_st09.txt",
+      "produced_by": "a manual Census download \u2014 acs22_cousub22_tract22_st09.txt, the 2022 Connecticut relationship file",
+      "status": "present"
+    }
+  ],
+  "config": {
+    "year": 2024,
+    "run_mode": "final",
+    "core_spec": "1_raw",
+    "spec_roles": {
+      "1_raw": "CORE",
+      "2_risk": "SENSITIVITY",
+      "3_coverage": "REQUIRES_AUTHOR_DECISION",
+      "2s_risk_2023": "REQUIRES_AUTHOR_DECISION"
+    },
+    "outcome_roles": {
+      "log_median_premium": "CORE",
+      "log_median_hh_income": "CORE",
+      "log_fiar_median": "CORE",
+      "log_mean_premium": "REQUIRES_AUTHOR_DECISION"
+    }
+  },
+  "identity_diagnostic": {
+    "expression": "beta_FIAR = beta_premium - beta_income",
+    "tolerance": 1e-09,
+    "core_spec_max_abs_gap": 6.084369119641053e-14,
+    "holds_for_every_specification": true,
+    "interpretation": "algebraic wiring check that the three regressions ran on one sample and one join; not a substantive finding"
+  },
+  "nri_equivalence": {
+    "n_joined": 84093,
+    "max_abs_diff": 0.0
+  },
+  "nri_population_equivalence": {
+    "n_joined": 84093,
+    "max_abs_diff": 0.0,
+    "n_null_disagreements": 0
+  },
+  "history": "This analysis was the preregistered SQ4 H6 and, from 2026-08-13, the thesis-facing H6c. The author removed it from the primary SQ4 hypothesis structure on 2026-08-13 (docs/decisions_sq4.md, D-H6C-APPENDIX; docs/preregistration_sq4.md, A6) and retained it here as a supplementary decomposition. There is no H6c.",
+  "manifest_path": "output/tables/sq4/appendix/sq4_fiar_decomposition_manifest.json"
+}

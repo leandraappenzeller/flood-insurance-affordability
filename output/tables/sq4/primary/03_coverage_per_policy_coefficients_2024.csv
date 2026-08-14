@@ -1,0 +1,5 @@
+outcome,term,coef,se,t,p,analysis_role,confirmatory
+coverage_per_policy,const,386587.5908097774,16079.916109038642,24.041642269046015,1.050248709812546e-116,additional associational intensive-margin equity outcome (no hypothesis number; NOT confirmatory),False
+coverage_per_policy,poverty_pct,-1879.0514847687082,60.30918612853785,-31.15696969884253,2.694788788665606e-184,additional associational intensive-margin equity outcome (no hypothesis number; NOT confirmatory),False
+coverage_per_policy,log_owner_occ,8359.631517328322,1485.3231329492767,5.6281568177890895,1.9938489464767326e-08,additional associational intensive-margin equity outcome (no hypothesis number; NOT confirmatory),False
+coverage_per_policy,flood_eal,-12320.620654776692,1380.6763480552681,-8.923612454237176,7.787424792767293e-19,additional associational intensive-margin equity outcome (no hypothesis number; NOT confirmatory),False

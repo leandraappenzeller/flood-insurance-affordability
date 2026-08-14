@@ -1,2 +1,2 @@
-spec,metric,transform,poverty_coef,se,t,p,n,note
-frac_logit,contents_takeup,logit,-0.026738669494052066,0.0017515103452903082,-15.266064266163498,1.287105964077031e-52,63307,APE -0.397 pp/pp
+spec,metric,transform,poverty_coef,se,t,p,n,note,architecture_status,architecture_note
+frac_logit,contents_takeup,logit,-0.026739300191732648,0.0017417529211744382,-15.351947952355225,3.4370870843476e-53,64015,APE -0.398 pp/pp,,

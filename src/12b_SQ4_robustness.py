@@ -30,8 +30,9 @@ Three kinds of block live here, and they must not be read as one kind:
 R1-R9 iterate the full METRICS list, which since D1 contains NO current primary
 outcome: the policy count is R11's legacy comparison, total coverage is
 superseded by D1 Part 2, the three tract-total deductibles are not contract-term
-estimands, and contents take-up is pending. They are therefore [PENDING
-DIAGNOSTIC] / [LEGACY] evidence — they are NOT robustness of D1, which has its
+estimands, and the contents-share row is a SUPERSEDED historical candidate — its
+outcome is current, this legacy-control fit of it is not. They are therefore
+[SUPERSEDED] / [LEGACY] evidence — they are NOT robustness of D1, which has its
 own R18, and they do not validate the D1 specification.
 
 THE CONSOLE AND THE SAVED TABLES SAY SO (2026-08-13, reporting cleanup). Until
@@ -88,7 +89,19 @@ R15  [PRIMARY ROBUSTNESS] Alternative tract-size control specifications
      (OLS, specs B/C vs A).
 R18  [PRIMARY ROBUSTNESS] Section D1 Part 1 as a linear probability model
      (identical covariates, county-clustered) — estimator-form robustness
-     for the presence logit. This is D1's ONLY robustness block here.
+     for the presence logit.
+$350k STATUTORY-CEILING ROBUSTNESS  [PRIMARY ROBUSTNESS]  (author-approved
+     2026-08-13) — TWO standalone blocks, deliberately outside the legacy
+     R1-R9 metric battery and deliberately WITHOUT an R number (R19/R20 belong
+     to the retired R17-R25 threshold sensitivities):
+       A. coverage per policy, refitted without the tracts whose average
+          observed coverage per policy equals $350,000 exactly;
+       B. H6b (D1 Part 2), the UNCHANGED log-total-coverage model refitted on
+          the same cap-excluded sample.
+     $350,000 is the combined statutory maximum for a single-family NFIP
+     policy. Cap tracts are NOT errors and this is NOT a censoring correction:
+     no Tobit, censored or bounded model is fitted. Both primaries retain them.
+     -> r_coverage_per_policy_cap_exclusion_{YEAR}.csv, r_h6b_cap_exclusion_{YEAR}.csv
 (No R19. The Part-2 spatial-HAC covariance grid is a SEPARATE DIAGNOSTIC under
  scripts/sq4_d1_spatial_inference.py, deliberately OUTSIDE this canonical path:
  canonical robustness must not depend on an untracked artefact or on a geometry
@@ -154,6 +167,9 @@ r16_new_primary_se_comparison_2024.csv     HC1 vs county-cluster SE for the
                                            Phase-4 primary H8b — the LIVE R16,
                                            not the retired one above
 r18_d1_part1_lpm_2024.csv                  R18 D1 Part-1 LPM vs the logit APE
+r_coverage_per_policy_cap_exclusion_2024.csv   $350k ceiling robustness for the
+                                           coverage-per-policy primary outcome
+r_h6b_cap_exclusion_2024.csv               H6b targeted $350k sample robustness
 r17_new_model_battery_2024.csv             W6 family-A diagnostics battery (long)
 r17_new_model_vif_2024.csv                 W6 per-predictor VIF, per model
 r_policy_count_log1p_ols_2024.csv          R11 legacy OLS + legacy pooled rows
@@ -228,6 +244,9 @@ _combined_design  = _EQ._combined_design
 _fit_ols          = _EQ._fit_ols
 _cov_sandwich     = _EQ._cov_sandwich
 _stars            = _EQ._stars
+# The Papke-Wooldridge fractional logit, 12's since 2026-08-13 (see the note at
+# R6's former definition site). Same function, same numbers, one definition.
+_frac_logit       = _EQ._frac_logit
 load_poverty_universe = _EQ.load_poverty_universe
 MIN_POV_UNIVERSE  = _EQ.MIN_POV_UNIVERSE
 INCOME_GROUPS     = _EQ.INCOME_GROUPS
@@ -279,11 +298,17 @@ _wrap = _EQ._wrap
 ARCH_LEGACY: str = "legacy"
 ARCH_SUPERSEDED: str = "superseded"
 ARCH_PENDING: str = "pending"
+#: A model whose OUTCOME is now a current primary SQ4 result, but whose own
+#: SPECIFICATION was superseded when the author approved a different one. This
+#: is the contents-coverage-share case since 2026-08-13 and the distinction is
+#: the whole point of the label: the outcome is live, this fit of it is not.
+ARCH_SUPERSEDED_DIAGNOSTIC: str = "superseded_diagnostic"
 
 _ARCH_TAG: dict[str, str] = {
     ARCH_LEGACY: "[LEGACY]",
     ARCH_SUPERSEDED: "[SUPERSEDED]",
     ARCH_PENDING: "[PENDING]",
+    ARCH_SUPERSEDED_DIAGNOSTIC: "[SUPERSEDED DIAG]",
 }
 
 # metric -> (status, note). Deterministic from the metric name alone.
@@ -299,21 +324,37 @@ _METRIC_ARCHITECTURE: dict[str, tuple[str, str]] = {
         "positive-coverage tracts, 12_SQ4_equity.py)"),
     "building_ded": (
         ARCH_SUPERSEDED,
-        "tract-total deductible is not the current contract-term estimand; the "
-        "per-policy estimands are named and unfitted"),
+        "TRACT-TOTAL building deductible. Still SUPERSEDED, and for the "
+        "unchanged reason: a tract total is not a contract term, it moves with "
+        "how many policies a tract has. Since 2026-08-13 the contract term "
+        "HAS a current model - the BUILDING DEDUCTIBLE PER POLICY block in "
+        "12_SQ4_equity.py, ded_b_sum_y1 / n_ded_b_y1 on D1's B1 controls. That "
+        "is a DIFFERENT QUANTITY, not a newer fit of this one, so this row is "
+        "not promoted and its coefficient is never reused or quoted"),
     "contents_ded": (
         ARCH_SUPERSEDED,
-        "tract-total deductible is not the current contract-term estimand; the "
-        "per-policy estimands are named and unfitted"),
+        "TRACT-TOTAL contents deductible: not a contract-term estimand. The "
+        "PER-CONTENTS-POLICY estimand was reviewed on 2026-08-14 and retained "
+        "as APPENDIX DESCRIPTIVE evidence with NO fitted coefficient — "
+        "reviewed and deliberately unfitted, which is neither pending nor "
+        "dropped"),
     "combined_ded": (
         ARCH_SUPERSEDED,
-        "tract-total deductible is not the current contract-term estimand; the "
-        "per-policy estimands are named and unfitted"),
+        "TRACT-TOTAL combined deductible. Still SUPERSEDED, and for the "
+        "unchanged reason: a tract total moves with how many policies a tract "
+        "has. Since 2026-08-14 the contract term HAS a current model — the "
+        "COMBINED DEDUCTIBLE block in 12_SQ4_equity.py, on the STRICT "
+        "valid-code SQ4 equity estimand. That is a DIFFERENT QUANTITY on a "
+        "DIFFERENT CONVENTION, not a newer fit of this one, so this row is not "
+        "promoted and its coefficient is never reused or quoted"),
     "contents_takeup": (
-        ARCH_PENDING,
-        "PENDING MODEL-SPECIFICATION REVIEW: the model family for a bounded "
-        "share is not author-approved, so this is evidence for that decision "
-        "rather than a result"),
+        ARCH_SUPERSEDED_DIAGNOSTIC,
+        "NO LONGER PENDING (author approval 2026-08-13). The OUTCOME is now a "
+        "current SQ4 result — the Contents coverage share, a fractional logit "
+        "on D1's B1 controls in 12_SQ4_equity.py. THIS Section-1.4 fit is a "
+        "superseded historical candidate: it is an OLS on the LEGACY control "
+        "set (owner_share, mortgage_share, log_pop, flood_eal), which is not "
+        "the approved specification"),
 }
 
 # (metric, spec) -> (status, note), for the two rows whose status is decided by
@@ -325,9 +366,13 @@ _SPEC_ARCHITECTURE: dict[tuple[str, str], tuple[str, str]] = {
         "current extensive margin is D1 Part 1 (logit) and its estimator-form "
         "robustness is R18, on the D1 covariate set"),
     ("contents_takeup", "frac_logit"): (
-        ARCH_PENDING,
-        "candidate model family only, NOT a selected estimator; evidence for "
-        "the pending contents-takeup specification review"),
+        ARCH_SUPERSEDED_DIAGNOSTIC,
+        "R6, the historical fractional-logit candidate. The FAMILY was approved "
+        "on 2026-08-13 and is now the Contents coverage share PRIMARY in "
+        "12_SQ4_equity.py — but on D1's B1 controls, not R6's LEGACY control "
+        "set, so this row is a superseded historical candidate and NOT the "
+        "approved model. Its estimator is literally the same function "
+        "(_EQ._frac_logit); only the conditioning set differs"),
 }
 
 _ARCH_UNKNOWN: tuple[str, str] = (
@@ -338,6 +383,14 @@ _ARCH_UNKNOWN: tuple[str, str] = (
 
 def metric_architecture_status(metric: str, spec: str | None = None) -> dict[str, str]:
     """Where one (metric, specification) row sits in the CURRENT SQ4 architecture.
+
+    NOTE THE TWO KINDS OF "SUPERSEDED". `superseded` means the OUTCOME is no
+    longer a current estimand (tract-total coverage, the tract-total
+    deductibles). `superseded_diagnostic` means the outcome IS current but THIS
+    fit of it is not the approved specification — contents take-up since the
+    2026-08-13 approval of the Contents coverage share. Collapsing the two would
+    say the contents outcome had been dropped, which is the opposite of what
+    happened.
 
     Returns {"architecture_status", "architecture_note"}. The (metric, spec) pair
     wins over the metric alone, which is what distinguishes the two rows whose
@@ -366,8 +419,12 @@ def print_architecture_status_map(indent: str = "  ") -> None:
     misreading happened, and a status that only exists in a column is a status a
     reader of the transcript never sees.
     """
-    print(f"{indent}STATUS OF EVERY METRIC BELOW — none is a current primary "
-          f"SQ4 estimand:")
+    print(f"{indent}STATUS OF EVERY METRIC BELOW — none of these FITS is a "
+          f"current primary SQ4 model.")
+    print(f"{indent}(contents_takeup's OUTCOME is current since 2026-08-13 — see "
+          f"the Contents")
+    print(f"{indent} coverage share block in 12_SQ4_equity.py; this Section-1.4 "
+          f"fit is not.)")
     for name, _c, _k, _label in METRICS:
         st = metric_architecture_status(name)
         print(f"{indent}  {name:<16s} {_ARCH_TAG[st['architecture_status']]}")
@@ -981,37 +1038,13 @@ def _demean_by_group(mat: np.ndarray, group: np.ndarray) -> np.ndarray:
     return (d - d.groupby(group).transform("mean")).to_numpy(float)
 
 
-def _frac_logit(y, X, cluster):
-    """PENDING-REVIEW DIAGNOSTIC — not a selected estimator.
-
-    Papke-Wooldridge fractional logit (Bernoulli QMLE, logit mean) via IRLS.
-
-    Kept as ONE candidate model family for the contents-takeup specification
-    review that is still open (OLS on a pp share vs fractional logit vs beta vs
-    other). Running it here does NOT choose it, and nothing downstream may treat
-    its output as the contents-takeup primary result.
-    Returns (beta, cluster-robust cov, fitted mu)."""
-    k = X.shape[1]
-    beta = np.zeros(k)
-    for _ in range(100):
-        eta = np.clip(X @ beta, -30, 30)
-        mu = 1.0 / (1.0 + np.exp(-eta))
-        W = np.clip(mu * (1 - mu), 1e-9, None)
-        A = X.T @ (X * W[:, None])
-        rhs = X.T @ (W * eta + (y - mu))          # X'W z, with z = eta + (y-mu)/W
-        beta_new = np.linalg.solve(A, rhs)
-        if np.max(np.abs(beta_new - beta)) < 1e-9:
-            beta = beta_new
-            break
-        beta = beta_new
-    eta = np.clip(X @ beta, -30, 30); mu = 1.0 / (1.0 + np.exp(-eta))
-    W = np.clip(mu * (1 - mu), 1e-9, None)
-    bread = np.linalg.inv(X.T @ (X * W[:, None]))
-    sdf = pd.DataFrame(X * (y - mu)[:, None]); sdf["_g"] = cluster
-    S = sdf.groupby("_g", sort=False).sum().to_numpy()
-    G = S.shape[0]
-    cov = bread @ (S.T @ S) @ bread * (G / (G - 1))
-    return beta, cov, mu
+# _frac_logit MOVED to 12_SQ4_equity.py on 2026-08-13, when the author approved
+# the fractional logit as the PRIMARY estimator for the contents coverage share.
+# It is aliased below beside the other borrowed estimators, so R6 keeps calling
+# exactly the same function it always called and the two stages cannot grow two
+# fractional logits. The estimator body did not change; only its address did.
+# 12 cannot import 12b (12b imports 12), so the shared definition has to live in
+# 12 — the same reason `ols`, `_design` and `_cov_sandwich` live there.
 
 
 def run_robustness(df: pd.DataFrame, state_dummies: pd.DataFrame,
@@ -1214,10 +1247,12 @@ def print_pooled_detail(pooled: pd.DataFrame) -> None:
     print("-" * 78)
     if pooled.empty:
         print("  NOT APPLICABLE — no current Section-1.4 pooled synthesis exists.")
-        print("  Section 1.4 holds one PENDING MODEL-SPECIFICATION REVIEW outcome")
-        print("  (contents take-up) since Section D1 took presence and coverage, and")
-        print("  an average across one outcome is not a synthesis. The legacy")
-        print("  six-outcome pooled model is reported under R11, labelled legacy.")
+        print("  Since Section D1 took presence and coverage, Section 1.4 holds a")
+        print("  SINGLE retained diagnostic — the contents coverage share on the")
+        print("  LEGACY control set, superseded by the approved fractional-logit")
+        print("  primary in 12_SQ4_equity.py — and an average across one outcome")
+        print("  is not a synthesis. The legacy six-outcome pooled model is")
+        print("  reported under R11, labelled legacy.")
         return
     print("  Slopes in metric-SD per +1 SD poverty; SE clustered by county.")
     print("  'indiv' = individually-fit standardised slope (consistency check).")
@@ -1476,6 +1511,871 @@ def run_count_model_robustness() -> dict[str, pd.DataFrame]:
               f"{r['slope_medium']:+.3f}/{r['slope_high']:+.3f}  "
               f"joint p {r['joint_interaction_p']:.2g}  R2 {r['r2']:.3f}")
     return out
+
+
+# ---------------------------------------------------------------------------
+# $350,000 STATUTORY-CEILING ROBUSTNESS  (author-approved 2026-08-13)
+# ---------------------------------------------------------------------------
+# TWO STANDALONE BLOCKS, deliberately outside the R1-R9 metric battery.
+#
+# Both are [PRIMARY ROBUSTNESS] of a CURRENT primary SQ4 outcome — one of
+# coverage per policy, one of H6b — and the R1-R9 battery is the legacy/pending
+# Section-1.4 family. Putting them there would file current-primary robustness
+# under a heading that says the opposite, which is exactly what the 2026-08-13
+# reporting cleanup existed to stop. They also carry no R number: R19 and R20
+# were used by the retired R17-R25 income-specific threshold sensitivities, and
+# main() still globs r1[7-9]_threshold_* / r2[0-5]_threshold_* to delete their
+# leftovers, so reusing those numbers would be actively confusing. Descriptive
+# filenames instead, in the `r_<name>` form r_policy_count_log1p_ols already
+# uses.
+#
+# WHAT THE $350,000 CEILING IS. The combined statutory maximum for a
+# single-family NFIP policy (building + contents). A tract's average coverage
+# per policy equals it exactly when every policy in its book is written at the
+# maximum — a contractual fact about an observed book of business. THESE ARE NOT
+# ERRORS, and excluding them is NOT a censoring correction: no Tobit, no
+# censored or bounded model is fitted anywhere, here or in 12. Both blocks are
+# TARGETED SAMPLE ROBUSTNESS and are labelled that way in their own output.
+
+#: The exclusion rule, one definition for both blocks: exact equality with 12's
+#: statutory-ceiling constant. Never ">=", never a band.
+CAP_EXCLUSION_LABEL: str = (
+    "TARGETED SAMPLE ROBUSTNESS TO THE $350,000 STATUTORY COVERAGE CEILING")
+
+
+def _cap_excluded_frame(p2: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(full D1 Part-2 frame with the outcome and flag, cap-excluded subset).
+
+    Built through 12's own build_coverage_per_policy_sample, so the outcome, the
+    ceiling constant and the exact-equality rule are the primary stage's and not
+    a second copy. Both blocks below start here, which is what makes "the same
+    tracts are excluded from both" true by construction rather than by care.
+    """
+    full = _EQ.build_coverage_per_policy_sample(p2)
+    return full, full[~full["at_cap"]].reset_index(drop=True)
+
+
+def run_coverage_per_policy_cap_exclusion(du: pd.DataFrame) -> pd.DataFrame:
+    """[PRIMARY ROBUSTNESS] Coverage per policy, refitted without the exact-cap
+    tracts.
+
+    Identical in every other respect to the primary in 12_SQ4_equity.py: same
+    outcome and formula, same raw dollar scale, same linear poverty term, same
+    D1 B1 controls, same State FE, same county clustering. Only the sample
+    changes, and only by the exact-equality rule.
+
+    The question is "does the poverty gradient persist among tracts whose
+    average observed NFIP coverage per policy lies below the combined statutory
+    maximum?" — not "what is the estimate after correcting for censoring".
+    """
+    _p1, p2, _val = _EQ.build_d1_samples(du)
+    full, sub = _cap_excluded_frame(p2)
+
+    rows = []
+    for label, frame, spec in (("primary (cap tracts retained)", full, "primary"),
+                               ("exclude coverage_per_policy == $350,000", sub,
+                                "exclude_cap")):
+        y = frame[_EQ.CPP_OUTCOME].to_numpy(float)
+        county = frame["county"].to_numpy()
+        X, names = _EQ._d1_design(frame, _EQ.D1_PRIMARY)
+        tidy = _EQ.ols(y, X, names, cluster=county)
+        i = names.index("poverty_pct")
+        r = tidy.iloc[i]
+        dof = int(tidy.attrs["df_t"])
+        tcrit = float(stats.t.ppf(0.975, dof))
+        b, se = float(r["coef"]), float(r["se"])
+        n, k = X.shape
+        r2 = float(tidy.attrs["r2"])
+        rows.append({
+            "block": "coverage_per_policy_cap_exclusion",
+            "label": CAP_EXCLUSION_LABEL,
+            "spec": spec, "spec_label": label,
+            "outcome": _EQ.CPP_OUTCOME,
+            "outcome_formula": _EQ.CPP_OUTCOME_FORMULA,
+            "scale": "raw dollars (no transformation)",
+            "poverty_form": "linear",
+            "controls": " + ".join(_EQ.D1_PRIMARY[1:]) + " + State FE",
+            "inference": "county-clustered",
+            "n": n, "n_counties": int(pd.unique(county).size),
+            "poverty_coef_dollars_per_pp": b, "se_cluster": se,
+            "t_cluster": float(r["t"]), "p_cluster": float(r["p"]),
+            "dof_cluster": dof,
+            "ci_lo_per_pp": b - tcrit * se, "ci_hi_per_pp": b + tcrit * se,
+            "dollars_per_10pp": 10.0 * b,
+            "ci_lo_per_10pp": 10.0 * (b - tcrit * se),
+            "ci_hi_per_10pp": 10.0 * (b + tcrit * se),
+            "r2": r2, "adj_r2": 1.0 - (1.0 - r2) * (n - 1) / (n - k),
+            "architecture_status": "current_primary_outcome_robustness",
+            "architecture_note": (
+                "robustness OF the coverage-per-policy primary in "
+                "12_SQ4_equity.py; NOT part of the legacy R1-R9 Section-1.4 "
+                "battery"),
+            "confirmatory": False,
+        })
+    out = pd.DataFrame(rows)
+    a, b_ = out.iloc[0], out.iloc[1]
+    ba = float(a["poverty_coef_dollars_per_pp"])
+    bb = float(b_["poverty_coef_dollars_per_pp"])
+    out["n_excluded"] = int(full["at_cap"].sum())
+    out["share_excluded"] = float(full["at_cap"].mean())
+    out["abs_beta_difference"] = abs(bb - ba)
+    out["pct_beta_difference"] = 100.0 * (bb - ba) / abs(ba)
+    out["same_sign"] = bool(np.sign(ba) == np.sign(bb))
+    out["ci_overlap"] = bool(not (a["ci_hi_per_pp"] < b_["ci_lo_per_pp"]
+                                  or b_["ci_hi_per_pp"] < a["ci_lo_per_pp"]))
+    out["both_significant_at_5pct"] = bool(a["p_cluster"] < 0.05
+                                           and b_["p_cluster"] < 0.05)
+    out["same_substantive_conclusion"] = bool(
+        out["same_sign"].iloc[0] and out["both_significant_at_5pct"].iloc[0])
+    out["question"] = ("does the poverty gradient persist among tracts whose "
+                       "average observed NFIP coverage per policy lies below "
+                       "the combined statutory maximum?")
+    out["not_a_censoring_correction"] = True
+    return out
+
+
+def run_h6b_cap_exclusion(du: pd.DataFrame) -> pd.DataFrame:
+    """[PRIMARY ROBUSTNESS] H6b targeted $350k sample robustness.
+
+    The UNCHANGED D1 Part-2 model — log(total observed coverage) on poverty,
+    log_owner_occ, flood_eal and State FE, county-clustered — refitted on the
+    Part-2 sample minus the tracts whose coverage PER POLICY equals the
+    statutory maximum. Outcome, transformation, covariates, estimator and
+    inference are all H6b's; only the sample changes.
+
+    THE CAVEAT TRAVELS WITH THE NUMBER. The exclusion is defined on coverage per
+    POLICY while H6b explains the tract TOTAL, so the rule is not a function of
+    H6b's outcome alone: it removes tracts whose whole book is written at the
+    maximum, which are also, mechanically, tracts whose total scales exactly
+    with policy count. This is a targeted SAMPLE robustness answering "does the
+    H6b gradient persist among tracts not writing every policy at the cap?" —
+    never a correction to the H6b primary estimate, which is unchanged.
+    """
+    _p1, p2, _val = _EQ.build_d1_samples(du)
+    full, sub = _cap_excluded_frame(p2)
+
+    rows = []
+    for label, frame, spec in (("H6b primary (D1 Part 2, unchanged)", full,
+                                "primary"),
+                               ("exclude coverage_per_policy == $350,000", sub,
+                                "exclude_cap")):
+        y = frame["log_total_coverage"].to_numpy(float)
+        county = frame["county"].to_numpy()
+        X, names = _EQ._d1_design(frame, _EQ.D1_PRIMARY)
+        tidy = _EQ.ols(y, X, names, cluster=county)
+        i = names.index("poverty_pct")
+        r = tidy.iloc[i]
+        dof = int(tidy.attrs["df_t"])
+        tcrit = float(stats.t.ppf(0.975, dof))
+        b, se = float(r["coef"]), float(r["se"])
+        lo, hi = b - tcrit * se, b + tcrit * se
+        n, k = X.shape
+        r2 = float(tidy.attrs["r2"])
+        rows.append({
+            "block": "h6b_cap_exclusion",
+            "label": "H6b targeted $350k sample robustness",
+            "spec": spec, "spec_label": label,
+            "outcome": _EQ.D1_PART2_OUTCOME_LABEL,
+            "scale": "log outcome scale only - no dollar retransformation",
+            "poverty_form": "linear",
+            "controls": " + ".join(_EQ.D1_PRIMARY[1:]) + " + State FE",
+            "inference": "county-clustered",
+            "n": n, "n_counties": int(pd.unique(county).size),
+            "poverty_coef_per_pp": b, "se_cluster": se,
+            "t_cluster": float(r["t"]), "p_cluster": float(r["p"]),
+            "dof_cluster": dof, "ci_lo_log": lo, "ci_hi_log": hi,
+            # EXACT semi-elasticity, the same convention 12 reports for H6b.
+            "pct_per_1pp": _EQ._pct_from_log(b),
+            "pct_per_10pp": _EQ._pct_from_log(10.0 * b),
+            "pct_per_10pp_ci_lo": _EQ._pct_from_log(10.0 * lo),
+            "pct_per_10pp_ci_hi": _EQ._pct_from_log(10.0 * hi),
+            "r2": r2, "adj_r2": 1.0 - (1.0 - r2) * (n - 1) / (n - k),
+            "architecture_status": "current_primary_robustness",
+            "architecture_note": (
+                "robustness OF H6b (Section D1 Part 2) in 12_SQ4_equity.py; "
+                "NOT part of the legacy R1-R9 Section-1.4 battery"),
+            "confirmatory": False,
+        })
+    out = pd.DataFrame(rows)
+    a, b_ = out.iloc[0], out.iloc[1]
+    ba, bb = float(a["poverty_coef_per_pp"]), float(b_["poverty_coef_per_pp"])
+    out["n_excluded"] = int(full["at_cap"].sum())
+    out["share_excluded"] = float(full["at_cap"].mean())
+    out["exclusion_rule"] = "coverage_per_policy == 350000 (exact)"
+    out["abs_beta_difference"] = abs(bb - ba)
+    out["pct_beta_difference"] = 100.0 * (bb - ba) / abs(ba)
+    out["same_sign"] = bool(np.sign(ba) == np.sign(bb))
+    out["ci_overlap"] = bool(not (a["ci_hi_log"] < b_["ci_lo_log"]
+                                  or b_["ci_hi_log"] < a["ci_lo_log"]))
+    out["both_significant_at_5pct"] = bool(a["p_cluster"] < 0.05
+                                           and b_["p_cluster"] < 0.05)
+    out["same_substantive_conclusion"] = bool(
+        out["same_sign"].iloc[0] and out["both_significant_at_5pct"].iloc[0])
+    out["question"] = ("does the H6b poverty gradient persist among tracts "
+                       "whose average observed NFIP coverage per policy is "
+                       "below the combined statutory maximum?")
+    out["caveat"] = (
+        "the exclusion is defined using coverage per policy, while H6b explains "
+        "tract-total coverage; therefore this is a targeted sample robustness, "
+        "not a correction to the H6b primary model")
+    out["h6b_primary_changed"] = False
+    out["not_a_censoring_correction"] = True
+    return out
+
+
+# ---------------------------------------------------------------------------
+# CONTENTS COVERAGE SHARE ROBUSTNESS  (author-approved 2026-08-13)
+# ---------------------------------------------------------------------------
+# [PRIMARY ROBUSTNESS] of the contents coverage share primary in
+# 12_SQ4_equity.py. Standalone, deliberately outside the legacy R1-R9 metric
+# battery and deliberately without an R number (R19/R20 belong to the retired
+# R17-R25 threshold sensitivities).
+#
+# TWO CHECKS, PLUS ONE OPTIONAL STRONGER SENSITIVITY:
+#   1. RAW-SHARE OLS       estimator-form robustness. Same sample, same
+#                          controls, same clustering; the share regressed
+#                          directly. NOT an equally preferred primary — it puts
+#                          a small share of fitted values above 1, which is why
+#                          the fractional logit is the approved model.
+#   2. >= 5 POLICIES       TARGETED SMALL-DENOMINATOR SAMPLE ROBUSTNESS. The
+#                          SAME fractional logit on tracts with at least five
+#                          observed policies. This is a DIFFERENT POPULATION —
+#                          larger NFIP books — not a cleaned version of the
+#                          primary one, and it is neither a correction nor a
+#                          preferred sample.
+#   3. >= 10 POLICIES      RETIRED 2026-08-14. It was reported
+#                          beneath the >= 5 check and never beside it as an
+#                          equal. It retains only ~37% of tracts (though ~94% of
+#                          policies), so it restates the question at a much
+#                          larger book size.
+#
+# NO binomial likelihood, NO count rounding, NO policy weighting anywhere here:
+# the counts are crosswalk-adjusted and fractional for about one tract in six.
+
+CCS_ROBUSTNESS_LABEL: str = (
+    "TARGETED SMALL-DENOMINATOR SAMPLE ROBUSTNESS — >=5 OBSERVED POLICIES")
+#: The floor examined. ONE, not a ladder.
+#:
+#: A >= 10 view existed here between the 2026-08-13 CCS approval and the
+#: 2026-08-14 freeze. It was retired for the same reason its
+#: contents-composition twin was: it repeated what >= 5 says on a smaller share
+#: of the book, so it added a number without adding a fact. The historical
+#: evidence remains in the pre-approval diagnostics; it simply no longer
+#: appears as part of the final analysis. NEITHER floor is imposed on the
+#: primary.
+CCS_FLOORS: tuple[int, ...] = (5,)
+
+
+def run_contents_coverage_share_robustness(du: pd.DataFrame) -> pd.DataFrame:
+    """[PRIMARY ROBUSTNESS] Contents coverage share: OLS form + policy floors.
+
+    Every row is built from 12's own `build_ccs_sample` and, for the fractional
+    logit rows, 12's own `compute_contents_coverage_share` — so the robustness
+    cannot drift from the primary specification, and the >= 5 rows differ from
+    the primary in the SAMPLE and in nothing else.
+    """
+    _p1, p2, _val = _EQ.build_d1_samples(du)
+    full = _EQ.build_ccs_sample(p2)
+    rows = []
+
+    def _fl_row(frame, spec, spec_label, role, note):
+        r = _EQ.compute_contents_coverage_share(
+            p2, sub=frame, spec=spec, spec_label=spec_label)["table"].iloc[0]
+        return {
+            "block": "contents_coverage_share_robustness",
+            "spec": spec, "spec_label": spec_label,
+            "model": _EQ.CCS_MODEL_LABEL, "estimator_form": "fractional logit",
+            "outcome": _EQ.CCS_OUTCOME, "outcome_label": _EQ.CCS_OUTCOME_LABEL,
+            "scale": r["scale"], "poverty_form": "linear",
+            "weighting": "equal tract (no policy weighting)",
+            "controls": r["controls"], "inference": r["inference"],
+            "n": int(r["n"]), "n_counties": int(r["n_counties"]),
+            "n_states": int(r["n_states"]),
+            "n_policies_represented": float(r["n_policies_represented"]),
+            "share_at_zero": float(r["share_at_zero"]),
+            "share_at_one": float(r["share_at_one"]),
+            "poverty_logit_coef": float(r["poverty_logit_coef"]),
+            "se_cluster": float(r["se_cluster"]),
+            "p_cluster": float(r["p_cluster"]),
+            "poverty_ape_pp_per_pp": float(r["poverty_ape_pp_per_pp"]),
+            "poverty_ape_pp_per_10pp": float(r["poverty_ape_pp_per_10pp"]),
+            "ape_ci_lo_pp_per_10pp": float(r["ape_ci_lo_pp_per_10pp"]),
+            "ape_ci_hi_pp_per_10pp": float(r["ape_ci_hi_pp_per_10pp"]),
+            "fitted_min": float(r["fitted_min"]), "fitted_max": float(r["fitted_max"]),
+            "n_fitted_outside_unit": 0,
+            "r2": np.nan, "adj_r2": np.nan,
+            "architecture_status": role, "architecture_note": note,
+            "binomial_likelihood_used": False, "counts_rounded": False,
+            "policy_weighted": False, "confirmatory": False,
+        }
+
+    rows.append(_fl_row(
+        full, "primary", "primary (all NFIP-positive tracts, no floor)",
+        "current_primary", "the approved primary, reproduced here for comparison"))
+
+    # --- 1. raw-share OLS, the estimator-form robustness ------------------
+    y = full[_EQ.CCS_OUTCOME].to_numpy(float)
+    county = full["county"].to_numpy()
+    X, names = _EQ._d1_design(full, _EQ.D1_PRIMARY)
+    tidy = _EQ.ols(y, X, names, cluster=county)
+    i = names.index("poverty_pct")
+    r = tidy.iloc[i]
+    dof = int(tidy.attrs["df_t"])
+    tcrit = float(stats.t.ppf(0.975, dof))
+    b, se = float(r["coef"]), float(r["se"])
+    fitted = X @ np.asarray(tidy.attrs["beta"], float)
+    n, k = X.shape
+    r2 = float(tidy.attrs["r2"])
+    rows.append({
+        "block": "contents_coverage_share_robustness",
+        "spec": "ols", "spec_label": "raw-share OLS (estimator-form robustness)",
+        "model": "OLS on the raw share in [0, 1]", "estimator_form": "OLS",
+        "outcome": _EQ.CCS_OUTCOME, "outcome_label": _EQ.CCS_OUTCOME_LABEL,
+        "scale": "raw fraction in [0, 1] (no transformation)",
+        "poverty_form": "linear",
+        "weighting": "equal tract (no policy weighting)",
+        "controls": " + ".join(_EQ.D1_PRIMARY[1:]) + " + State FE",
+        "inference": "county-clustered",
+        "n": n, "n_counties": int(pd.unique(county).size),
+        "n_states": int(full["state_fips"].nunique()),
+        "n_policies_represented": float(full["n_policies_y1"].sum()),
+        "share_at_zero": float(full["ccs_at_zero"].mean()),
+        "share_at_one": float(full["ccs_at_one"].mean()),
+        "poverty_logit_coef": np.nan,
+        "se_cluster": se, "p_cluster": float(r["p"]),
+        # reported on the SAME scale as the primary's APE, in share points
+        "poverty_ape_pp_per_pp": 100.0 * b,
+        "poverty_ape_pp_per_10pp": 100.0 * 10.0 * b,
+        "ape_ci_lo_pp_per_10pp": 100.0 * 10.0 * (b - tcrit * se),
+        "ape_ci_hi_pp_per_10pp": 100.0 * 10.0 * (b + tcrit * se),
+        "fitted_min": float(fitted.min()), "fitted_max": float(fitted.max()),
+        "n_fitted_outside_unit": int(((fitted < 0) | (fitted > 1)).sum()),
+        "r2": r2, "adj_r2": 1.0 - (1.0 - r2) * (n - 1) / (n - k),
+        "architecture_status": "current_primary_outcome_robustness",
+        "architecture_note": (
+            "estimator-form robustness to the fractional-logit primary. NOT an "
+            "equally preferred model: it does not constrain fitted values to "
+            "[0, 1]"),
+        "binomial_likelihood_used": False, "counts_rounded": False,
+        "policy_weighted": False, "confirmatory": False,
+    })
+
+    # --- 2/3. the two floors ----------------------------------------------
+    for floor in CCS_FLOORS:
+        sub_ = full[full["n_policies_y1"] >= floor].reset_index(drop=True)
+        label = (CCS_ROBUSTNESS_LABEL if floor == 5 else CCS_SENSITIVITY_LABEL)
+        note = (
+            f"a DIFFERENT POPULATION — tracts with at least {floor} observed "
+            f"policies, i.e. larger NFIP books. NOT cleaning, NOT a correction "
+            f"and NOT a preferred sample. "
+            + ("Named targeted robustness." if floor == 5 else
+               "Stronger sensitivity, reported beneath the >=5 check and not "
+               "as an equal to it."))
+        rows.append(_fl_row(sub_, f"floor{floor}", label,
+                            "current_primary_outcome_robustness" if floor == 5
+                            else "secondary_sensitivity", note))
+
+    out = pd.DataFrame(rows)
+    prim = out[out["spec"] == "primary"].iloc[0]
+    out["primary_n"] = int(prim["n"])
+    out["primary_ape_pp_per_10pp"] = float(prim["poverty_ape_pp_per_10pp"])
+    out["primary_policies"] = float(prim["n_policies_represented"])
+    out["share_tracts_retained"] = out["n"] / float(prim["n"])
+    out["share_policies_retained"] = (out["n_policies_represented"]
+                                      / float(prim["n_policies_represented"]))
+    out["ape_difference_pp_per_10pp"] = (out["poverty_ape_pp_per_10pp"]
+                                         - float(prim["poverty_ape_pp_per_10pp"]))
+    out["ape_pct_difference"] = 100.0 * (
+        out["ape_difference_pp_per_10pp"] / abs(float(prim["poverty_ape_pp_per_10pp"])))
+    out["same_sign_as_primary"] = (np.sign(out["poverty_ape_pp_per_10pp"])
+                                   == np.sign(prim["poverty_ape_pp_per_10pp"]))
+    out["significant_at_5pct"] = out["p_cluster"] < 0.05
+    out["same_substantive_conclusion"] = (out["same_sign_as_primary"]
+                                          & out["significant_at_5pct"])
+    return out
+
+
+def print_ccs_robustness_block(t: pd.DataFrame) -> None:
+    print("\n" + "=" * 78)
+    print(f"CONTENTS COVERAGE SHARE — PRIMARY ROBUSTNESS   {YEAR}")
+    print("-" * 78)
+    print("  Robustness OF the contents coverage share primary in")
+    print("  12_SQ4_equity.py (fractional logit, D1 B1 controls, county-")
+    print("  clustered, equal tract, no floor). NOT part of the legacy R1-R9")
+    print("  battery, and NOT the historical R6 row — see the status map above.")
+    print("  All effects are the poverty APE in percentage points of the share.")
+    print(f"  {'spec':<14} {'n':>8} {'tracts':>8} {'policies':>9} "
+          f"{'pp/+10pp':>10} {'95% CI':>20} {'p':>10}")
+    for _, r in t.iterrows():
+        ci = (f"[{r['ape_ci_lo_pp_per_10pp']:+.2f}, "
+              f"{r['ape_ci_hi_pp_per_10pp']:+.2f}]")
+        print(f"  {r['spec']:<14} {int(r['n']):>8,} "
+              f"{100*r['share_tracts_retained']:>7.1f}% "
+              f"{100*r['share_policies_retained']:>8.1f}% "
+              f"{r['poverty_ape_pp_per_10pp']:>+10.3f} {ci:>20} "
+              f"{r['p_cluster']:>10.2e}")
+    o = t[t["spec"] == "ols"].iloc[0]
+    print(f"  OLS fitted support [{o['fitted_min']:.4f}, {o['fitted_max']:.4f}]; "
+          f"{int(o['n_fitted_outside_unit']):,} fitted values outside [0,1] — "
+          f"which")
+    print("  is why the fractional logit is the approved primary and OLS is the")
+    print("  estimator-form robustness, not an equally preferred model.")
+    for spec, lab in (("floor5", CCS_ROBUSTNESS_LABEL),):
+        r = t[t["spec"] == spec].iloc[0]
+        print(f"  {lab}")
+        print(f"    keeps {100*r['share_tracts_retained']:.1f}% of tracts and "
+              f"{100*r['share_policies_retained']:.1f}% of policies — a "
+              f"DIFFERENT POPULATION")
+        print(f"    (larger NFIP books), not a cleaned primary. APE "
+              f"{r['poverty_ape_pp_per_10pp']:+.3f} pp/+10pp "
+              f"({r['ape_pct_difference']:+.1f}% vs primary); same sign "
+              f"{bool(r['same_sign_as_primary'])}; same substantive conclusion "
+              f"{bool(r['same_substantive_conclusion'])}")
+    print("  No binomial likelihood, no count rounding, no policy weighting.")
+
+
+# ---------------------------------------------------------------------------
+# BUILDING DEDUCTIBLE — ESTIMATOR-FORM ROBUSTNESS  [PRIMARY ROBUSTNESS]
+# ---------------------------------------------------------------------------
+# The NAMED robustness of the building-deductible primary in 12_SQ4_equity.py:
+# the same association refitted on log(bd_per_policy).
+#
+# log(), NOT log1p(). The outcome's minimum is $1,000, so no offset is needed
+# and log1p would quietly change the quantity for no reason.
+#
+# THE SAMPLE IS BUILT ONCE AND HANDED TO BOTH FITS, so "same sample, same
+# poverty term, same controls, same State FE, same clustering, same equal-tract
+# weighting — only the scale differs" is true by construction rather than by
+# care. Both rows come out of 12's own compute_building_deductible, so this
+# block cannot drift from the primary specification either.
+#
+# THE LOG FIT IS NOT AN EQUALLY PREFERRED MODEL. Raw dollars is the approved
+# primary; this row exists to show whether the substantive reading survives a
+# different functional form of the same association. NO segmented regression,
+# threshold search, spline or quadratic term is fitted here.
+BD_ROBUSTNESS_LABEL: str = (
+    "ESTIMATOR-FORM ROBUSTNESS TO THE RAW-DOLLAR BUILDING-DEDUCTIBLE PRIMARY")
+
+
+def run_building_deductible_log_robustness(du: pd.DataFrame) -> pd.DataFrame:
+    """[PRIMARY ROBUSTNESS] Building deductible per policy: raw vs log dollars.
+
+    Two rows — the primary as 12 fits it, and the log-dollar refit — plus the
+    explicit comparison the author asked to be stated rather than left to the
+    reader: does the SIGN agree, and does the SUBSTANTIVE CONCLUSION agree.
+    """
+    _p1, p2, _val = _EQ.build_d1_samples(du)
+    sample = _EQ.build_bd_sample(p2)
+
+    raw = _EQ.compute_building_deductible(
+        p2, sub=sample, spec="primary",
+        spec_label="primary (raw dollars, as fitted in 12_SQ4_equity.py)")
+    log_ = _EQ.compute_building_deductible(
+        p2, sub=sample, spec="log_dollars",
+        spec_label="estimator-form robustness (log dollars)", log_scale=True)
+    out = pd.concat([raw["table"], log_["table"]], ignore_index=True)
+
+    r0, r1 = out.iloc[0], out.iloc[1]
+    b_raw = float(r0["dollars_per_10pp"])
+    b_log = float(r1["pct_per_10pp"])
+    approx = float(r1["approx_dollars_per_10pp_at_sample_mean"])
+    out["block"] = "building_deductible_scale_robustness"
+    out["label"] = BD_ROBUSTNESS_LABEL
+    out["same_sample"] = bool(int(r0["n"]) == int(r1["n"]))
+    out["same_sign"] = bool(np.sign(b_raw) == np.sign(b_log))
+    out["both_significant_at_5pct"] = bool(float(r0["p_cluster"]) < 0.05
+                                           and float(r1["p_cluster"]) < 0.05)
+    out["same_substantive_conclusion"] = bool(out["same_sign"].iloc[0]
+                                              and out["both_significant_at_5pct"].iloc[0])
+    # The two scales are compared IN DOLLARS at the sample mean. That is a
+    # comparison aid, not a retransformation: no smearing or Duan factor is
+    # applied and no dollar prediction is claimed for the log model.
+    out["raw_dollars_per_10pp"] = b_raw
+    out["log_implied_dollars_per_10pp_at_sample_mean"] = approx
+    out["dollar_gap_between_scales"] = abs(approx - b_raw)
+    out["pct_gap_between_scales"] = 100.0 * (approx - b_raw) / abs(b_raw)
+    out["architecture_status"] = "current_primary_outcome_robustness"
+    out["architecture_note"] = (
+        "robustness OF the building-deductible primary in 12_SQ4_equity.py; NOT "
+        "part of the legacy R1-R9 Section-1.4 battery, and NOT the superseded "
+        "tract-total building-deductible row in it")
+    out["log_is_equally_preferred"] = False
+    out["question"] = ("does the poverty association survive a log-dollar "
+                       "functional form of the same outcome, sample and "
+                       "conditioning set?")
+    out["confirmatory"] = False
+    return out
+
+
+def print_bd_robustness_block(t: pd.DataFrame) -> None:
+    print("\n" + "=" * 78)
+    print(f"BUILDING DEDUCTIBLE — ESTIMATOR-FORM ROBUSTNESS   "
+          f"[PRIMARY ROBUSTNESS]   {YEAR}")
+    print("-" * 78)
+    r0, r1 = t.iloc[0], t.iloc[1]
+    print("  Robustness OF the building-deductible primary in 12_SQ4_equity.py")
+    print("  (raw-dollar OLS, ded_b_sum_y1 / n_ded_b_y1, D1 B1 controls,")
+    print("  county-clustered, equal tract, no policy floor). NOT the legacy")
+    print("  tract-total building-deductible row — see the status map above.")
+    print(f"  outcome        {r0['outcome_formula']}")
+    print(f"  same sample    n={int(r0['n']):,} both fits "
+          f"({int(r0['n_counties']):,} county clusters); log() not log1p()")
+    print()
+    print(f"  {'':<22} {'RAW DOLLARS (primary)':>24} {'LOG DOLLARS':>22}")
+    print(f"  {'poverty beta':<22} {r0['poverty_coef']:>24,.4f} "
+          f"{r1['poverty_coef']:>22.6f}")
+    print(f"  {'cluster SE':<22} {r0['se_cluster']:>24,.4f} "
+          f"{r1['se_cluster']:>22.6f}")
+    print(f"  {'p':<22} {r0['p_cluster']:>24.2e} {r1['p_cluster']:>22.2e}")
+    print(f"  {'effect per +10 pp':<22} "
+          f"{'$' + format(r0['dollars_per_10pp'], '+,.1f'):>24} "
+          f"{format(r1['pct_per_10pp'], '+.3f') + '%':>22}")
+    print(f"  {'95% CI (+10 pp)':<22} "
+          f"{'[' + format(r0['ci_lo_per_10pp'], '+,.0f') + ', ' + format(r0['ci_hi_per_10pp'], '+,.0f') + ']':>24} "
+          f"{'[' + format(r1['pct_per_10pp_ci_lo'], '+.2f') + ', ' + format(r1['pct_per_10pp_ci_hi'], '+.2f') + ']%':>22}")
+    print(f"  {'R2':<22} {r0['r2']:>24.4f} {r1['r2']:>22.4f}")
+    print(f"  {'fitted below $0':<22} "
+          f"{int(r0['n_fitted_below_zero_dollars']):>24,} "
+          f"{'impossible':>22}")
+    print()
+    print(f"  At the sample mean of ${r0['mean_outcome_dollars']:,.0f}, the log "
+          f"estimate implies about")
+    print(f"  ${t['log_implied_dollars_per_10pp_at_sample_mean'].iloc[0]:+,.0f} "
+          f"per +10 pp poverty against the raw model's "
+          f"${t['raw_dollars_per_10pp'].iloc[0]:+,.0f} — a gap of "
+          f"{t['pct_gap_between_scales'].iloc[0]:+.1f}%.")
+    print("  (A comparison aid only: no smearing or Duan retransformation is")
+    print("  applied and the log model makes no dollar prediction.)")
+    print(f"  SIGN AGREES: {bool(t['same_sign'].iloc[0])}.  SAME SUBSTANTIVE "
+          f"CONCLUSION: "
+          f"{bool(t['same_substantive_conclusion'].iloc[0])}.")
+    print("  The log fit is the NAMED estimator-form robustness, not an equally")
+    print("  preferred model: the approved primary is raw dollars, because the")
+    print("  estimand is a contracted dollar amount and is directly comparable")
+    print("  with the coverage-per-policy outcome on the same sample.")
+    print("  No segmented regression, threshold search, spline or quadratic term")
+    print("  is fitted for this outcome anywhere.")
+
+
+# ---------------------------------------------------------------------------
+# FINAL PROTECTION-MARGIN ROBUSTNESS  [PRIMARY ROBUSTNESS]
+# (author approval 2026-08-14)
+# ---------------------------------------------------------------------------
+# Three standalone blocks, none of them part of the legacy R1-R9 battery:
+#
+#   * the COMBINED DEDUCTIBLE scale robustness (log dollars), the named
+#     estimator-form check on the primary retained-risk metric;
+#   * the CONTENTS COMPOSITION policy-floor sensitivities, which describe a
+#     DIFFERENT POPULATION rather than a cleaned one; and
+#   * the LEAVE-ONE-STATE-OUT sweep over the APPROVED contents-coverage-share
+#     specification, which exists because the NFIP book is geographically
+#     concentrated enough that one State could otherwise carry the result.
+#
+# Every fit goes through 12's own functions, so none of these can drift from the
+# specification it is supposed to be checking, and none can overwrite a primary.
+CD_ROBUSTNESS_LABEL: str = (
+    "ESTIMATOR-FORM ROBUSTNESS TO THE RAW-DOLLAR COMBINED-DEDUCTIBLE PRIMARY")
+CCP_FLOOR_LABEL: str = (
+    "TARGETED SAMPLE SENSITIVITY — CONTENTS COMPOSITION AT A MINIMUM BOOK SIZE")
+CCP_LOO_LABEL: str = (
+    "LEAVE-ONE-STATE-OUT SWEEP OF THE APPROVED CONTENTS-COVERAGE-SHARE MODEL")
+#: The floor examined. ONE targeted small-denominator sensitivity, not a
+#: ladder of them.
+#:
+#: A >= 10 view was fitted during the pre-approval work and RETIRED from the
+#: final architecture on 2026-08-14. It said the same thing >= 5 says while
+#: keeping only 94% of policies against 98%, so it added a second number and no
+#: second fact. The historical evidence stays in
+#: scripts/sq4_contents_composition_diagnostic.py and its diagnostics tables;
+#: what it must not do is appear in the final analysis as though it were part
+#: of it.
+CCP_FLOORS: tuple[int, ...] = (5,)
+#: Retired on 2026-08-14. main() deletes any canonical copy left behind by an
+#: earlier run, because an artefact that is no longer produced must not stay
+#: where a reader looks for current robustness.
+RETIRED_ROBUSTNESS_OUTPUTS: tuple[str, ...] = (
+    "r_contents_composition_floor10",
+    "r_contents_coverage_share_floor10",
+)
+
+
+def run_combined_deductible_log_robustness(du: pd.DataFrame) -> pd.DataFrame:
+    """[PRIMARY ROBUSTNESS] Combined deductible: raw vs log dollars.
+
+    log(), NOT log1p() — the outcome's minimum is a real contract amount well
+    above zero. The SAMPLE IS BUILT ONCE and handed to both fits, so "same
+    sample, same poverty term, same controls, same State FE, same clustering,
+    same equal-tract weighting — only the scale differs" is true by construction
+    rather than by care.
+
+    The log fit is the NAMED estimator-form robustness and is NOT an equally
+    preferred model. NO segmented regression, threshold search, spline or
+    quadratic term is fitted for this outcome anywhere.
+    """
+    _p1, p2, _val = _EQ.build_d1_samples(du)
+    sample = _EQ.build_cd_sample(p2)
+    raw = _EQ.compute_combined_deductible(
+        p2, sub=sample, spec="primary",
+        spec_label="primary (raw dollars, strict valid-code, as fitted in 12)")
+    log_ = _EQ.compute_combined_deductible(
+        p2, sub=sample, spec="log_dollars",
+        spec_label="estimator-form robustness (log dollars)", log_scale=True)
+    out = pd.concat([raw["table"], log_["table"]], ignore_index=True)
+    r0, r1 = out.iloc[0], out.iloc[1]
+    b_raw = float(r0["dollars_per_10pp"])
+    b_log = float(r1["pct_per_10pp"])
+    approx = float(r1["approx_dollars_per_10pp_at_sample_mean"])
+    out["block"] = "combined_deductible_scale_robustness"
+    out["label"] = CD_ROBUSTNESS_LABEL
+    out["same_sample"] = bool(int(r0["n"]) == int(r1["n"]))
+    out["same_sign"] = bool(np.sign(b_raw) == np.sign(b_log))
+    out["both_significant_at_5pct"] = bool(float(r0["p_cluster"]) < 0.05
+                                           and float(r1["p_cluster"]) < 0.05)
+    out["same_substantive_conclusion"] = bool(
+        out["same_sign"].iloc[0] and out["both_significant_at_5pct"].iloc[0])
+    # Compared IN DOLLARS at the sample mean as a reading aid only: no smearing
+    # or Duan retransformation is applied and the log model claims no dollar
+    # prediction.
+    out["raw_dollars_per_10pp"] = b_raw
+    out["log_implied_dollars_per_10pp_at_sample_mean"] = approx
+    out["pct_gap_between_scales"] = 100.0 * (approx - b_raw) / abs(b_raw)
+    out["log_is_equally_preferred"] = False
+    out["architecture_status"] = "current_primary_outcome_robustness"
+    out["architecture_note"] = (
+        "robustness OF the combined-deductible primary in 12_SQ4_equity.py — "
+        "the STRICT valid-code SQ4 equity estimand, NOT SQ2's ded_k_sum "
+        "convention, and NOT part of the legacy R1-R9 battery")
+    out["confirmatory"] = False
+    return out
+
+
+def run_contents_composition_floors(du: pd.DataFrame) -> pd.DataFrame:
+    """[PRIMARY ROBUSTNESS] Contents composition at minimum book sizes.
+
+    A TARGETED SAMPLE SENSITIVITY. It describes a DIFFERENT POPULATION — tracts
+    holding larger NFIP books — and is neither a cleaned sample, a corrected
+    sample nor a preferred population. It exists because the composition
+    BOUNDARY states (every policy with contents, or none) are dominated by
+    one- and two-policy tracts, while the policy-weighted composition gradient
+    is not; separating those two facts is the whole point.
+
+    Built from 12's own composition helper, so the columns and the weighting
+    conventions are the primary block's.
+    """
+    _p1, p2, _val = _EQ.build_d1_samples(du)
+    full = _EQ.build_ccs_sample(p2).merge(
+        _EQ.sq4_contract_term_aggregate(), on="fips", how="left",
+        validate="1:1")
+    rows = []
+    for floor in (0,) + CCP_FLOORS:
+        sub = full[full["n_policies_y1"] >= floor] if floor else full
+        g = sub.assign(poverty_decile=_EQ._bd_deciles(sub["poverty_pct"]))
+        c = _EQ._ccp_rows(g, "poverty_decile", "poverty_decile")
+        c.insert(0, "floor", floor)
+        c.insert(1, "spec", "primary_full_sample" if not floor
+                 else f"floor{floor}")
+        c["share_tracts_retained"] = float(len(sub) / len(full))
+        c["share_policies_retained"] = float(
+            sub["n_policies_y1"].sum() / full["n_policies_y1"].sum())
+        pw = c["policy_weighted_building_only_share"].to_numpy(float)
+        c["building_only_gap_d1_to_d10"] = float(pw[-1] - pw[0])
+        rows.append(c)
+    out = pd.concat(rows, ignore_index=True)
+    out["label"] = CCP_FLOOR_LABEL
+    out["is_a_cleaning_step"] = False
+    out["is_a_corrected_sample"] = False
+    out["is_the_preferred_population"] = False
+    out["replaces_approved_primary"] = False
+    out["note"] = (
+        "a minimum-book-size view describes a DIFFERENT POPULATION, not a "
+        "cleaned version of the primary one")
+    out["is_the_only_small_denominator_sensitivity"] = True
+    out["architecture_status"] = "current_primary_outcome_robustness"
+    out["confirmatory"] = False
+    return out
+
+
+def run_contents_composition_leave_one_state_out(du: pd.DataFrame) -> pd.DataFrame:
+    """[PRIMARY ROBUSTNESS] The APPROVED CCS poverty APE, one State at a time.
+
+    Every fit is 12's own `compute_contents_coverage_share` on a subsample, so
+    this is the approved specification and cannot be a different model. It can
+    never overwrite the primary: the full-sample row travels with it, labelled,
+    and the summary columns say so.
+
+    Stored rather than printed in full — 51 estimates belong in a table, and the
+    main text needs one sentence about the range, not the list.
+    """
+    _p1, p2, _val = _EQ.build_d1_samples(du)
+    d = _EQ.build_ccs_sample(p2)
+    full = _EQ.compute_contents_coverage_share(
+        None, sub=d.reset_index(drop=True), spec="full_sample",
+        spec_label="approved CCS primary, full sample")
+    base = float(full["table"].iloc[0]["poverty_ape_pp_per_10pp"])
+    tot = float(d["n_policies_y1"].sum())
+    shares = d.groupby("state_fips")["n_policies_y1"].sum() / tot
+    rows = [{"omitted_state": "(none)", "spec": "full_sample_reference",
+             "n": int(full["table"].iloc[0]["n"]),
+             "state_policy_share": np.nan,
+             "poverty_ape_pp_per_10pp": base, "pct_change_vs_full": 0.0,
+             "sign_reversed": False,
+             "p_cluster": float(full["table"].iloc[0]["p_cluster"])}]
+    for st in sorted(shares.index):
+        sub = d[d["state_fips"] != st].reset_index(drop=True)
+        if sub["state_fips"].nunique() < 2:
+            continue
+        t = _EQ.compute_contents_coverage_share(
+            None, sub=sub, spec=f"omit_{st}",
+            spec_label=f"approved CCS specification, State {st} omitted"
+        )["table"].iloc[0]
+        ape = float(t["poverty_ape_pp_per_10pp"])
+        rows.append({
+            "omitted_state": st, "spec": f"omit_{st}", "n": int(t["n"]),
+            "state_policy_share": float(shares[st]),
+            "poverty_ape_pp_per_10pp": ape,
+            "pct_change_vs_full": 100.0 * (ape - base) / abs(base),
+            "sign_reversed": bool(np.sign(ape) != np.sign(base)),
+            "p_cluster": float(t["p_cluster"])})
+    out = pd.DataFrame(rows)
+    loo = out[out["omitted_state"] != "(none)"]
+    out["label"] = CCP_LOO_LABEL
+    out["full_sample_ape"] = base
+    out["loo_min_ape"] = float(loo["poverty_ape_pp_per_10pp"].min())
+    out["loo_max_ape"] = float(loo["poverty_ape_pp_per_10pp"].max())
+    out["loo_median_ape"] = float(loo["poverty_ape_pp_per_10pp"].median())
+    out["n_states_omitted"] = int(len(loo))
+    out["n_sign_reversals"] = int(loo["sign_reversed"].sum())
+    out["all_significant_at_5pct"] = bool((loo["p_cluster"] < 0.05).all())
+    out["can_overwrite_primary"] = False
+    out["replaces_approved_ccs"] = False
+    out["architecture_status"] = "current_primary_outcome_robustness"
+    out["confirmatory"] = False
+    return out
+
+
+def print_protection_margin_robustness(cd_rob: pd.DataFrame,
+                                       floors: pd.DataFrame,
+                                       loo: pd.DataFrame) -> None:
+    print("\n" + "=" * 78)
+    print(f"FINAL PROTECTION-MARGIN ROBUSTNESS   [PRIMARY ROBUSTNESS]   {YEAR}")
+    print("-" * 78)
+    r0, r1 = cd_rob.iloc[0], cd_rob.iloc[1]
+    print("  A. COMBINED DEDUCTIBLE — estimator form (raw vs log dollars)")
+    print(f"     strict valid-code SQ4 equity estimand, NOT SQ2's convention")
+    print(f"     same sample n={int(r0['n']):,} both fits; log() not log1p()")
+    print(f"     {'':<18} {'RAW (primary)':>18} {'LOG':>18}")
+    print(f"     {'poverty beta':<18} {r0['poverty_coef']:>18,.4f} "
+          f"{r1['poverty_coef']:>18.6f}")
+    print(f"     {'cluster SE':<18} {r0['se_cluster']:>18,.4f} "
+          f"{r1['se_cluster']:>18.6f}")
+    print(f"     {'p':<18} {r0['p_cluster']:>18.2e} {r1['p_cluster']:>18.2e}")
+    print(f"     {'per +10 pp':<18} "
+          f"{'$' + format(r0['dollars_per_10pp'], '+,.1f'):>18} "
+          f"{format(r1['pct_per_10pp'], '+.3f') + '%':>18}")
+    print(f"     {'R2':<18} {r0['r2']:>18.4f} {r1['r2']:>18.4f}")
+    print(f"     sign agrees {bool(cd_rob['same_sign'].iloc[0])}; same "
+          f"substantive conclusion "
+          f"{bool(cd_rob['same_substantive_conclusion'].iloc[0])}; log is NOT "
+          f"equally preferred")
+
+    print("\n  B. CONTENTS COMPOSITION — minimum book size (DIFFERENT population)")
+    print(f"     {'spec':<20} {'tracts kept':>12} {'policies kept':>14} "
+          f"{'bldg-only d1':>13} {'d10':>8} {'gap':>8}")
+    for spec in ("primary_full_sample", "floor5"):
+        f = floors[floors["spec"] == spec]
+        if not len(f):
+            continue
+        a, b = f.iloc[0], f.iloc[-1]
+        print(f"     {spec:<20} "
+              f"{100*float(a['share_tracts_retained']):>11.1f}% "
+              f"{100*float(a['share_policies_retained']):>13.1f}% "
+              f"{100*a['policy_weighted_building_only_share']:>12.2f}% "
+              f"{100*b['policy_weighted_building_only_share']:>7.2f}% "
+              f"{100*float(a['building_only_gap_d1_to_d10']):>+7.2f}")
+    print("     Boundary states are small-book sensitive; the policy-weighted")
+    print("     composition gradient is not. NOT cleaning, NOT a corrected "
+          "sample.")
+
+    print("\n  C. APPROVED CCS MODEL — leave-one-State-out")
+    print(f"     full sample APE {float(loo['full_sample_ape'].iloc[0]):+.4f} pp "
+          f"per +10 pp poverty")
+    print(f"     across {int(loo['n_states_omitted'].iloc[0])} omissions: range "
+          f"[{float(loo['loo_min_ape'].iloc[0]):+.4f}, "
+          f"{float(loo['loo_max_ape'].iloc[0]):+.4f}], median "
+          f"{float(loo['loo_median_ape'].iloc[0]):+.4f}")
+    print(f"     sign reversals {int(loo['n_sign_reversals'].iloc[0])}; all "
+          f"significant at 5%: "
+          f"{bool(loo['all_significant_at_5pct'].iloc[0])}")
+    big = loo[loo["omitted_state"] != "(none)"].reindex(
+        loo[loo["omitted_state"] != "(none)"]["pct_change_vs_full"]
+        .abs().sort_values(ascending=False).index).head(3)
+    for _, r in big.iterrows():
+        print(f"       omit {r['omitted_state']} ("
+              f"{100*r['state_policy_share']:.1f}% of policies): "
+              f"{r['poverty_ape_pp_per_10pp']:+.4f} "
+              f"({r['pct_change_vs_full']:+.2f}%)")
+    print("     The full 51-estimate table is the CSV; this is the summary.")
+
+
+def print_cap_exclusion_blocks(cpp_cap: pd.DataFrame,
+                               h6b_cap: pd.DataFrame) -> None:
+    """One console block for both, printed as CURRENT PRIMARY robustness."""
+    print("\n" + "=" * 78)
+    print(f"{CAP_EXCLUSION_LABEL}   [PRIMARY ROBUSTNESS]   {YEAR}")
+    print("-" * 78)
+    print("  $350,000 is the combined statutory maximum for a single-family NFIP")
+    print("  policy. Tracts sitting exactly there write every policy at the")
+    print("  maximum — a contractual fact, NOT an error and NOT censoring. They")
+    print("  are RETAINED in both primaries; these two blocks refit without them.")
+    print("  No Tobit, censored or bounded model is fitted.")
+
+    c0, c1 = cpp_cap.iloc[0], cpp_cap.iloc[1]
+    print("\n  A. COVERAGE PER POLICY (raw dollars) — the additional "
+          "associational")
+    print("     equity outcome; not a numbered H6 hypothesis.")
+    print(f"     {'':<18} {'PRIMARY':>18} {'EXCLUDE $350K':>18}")
+    for lbl, key, fmt in (("n", "n", "{:,.0f}"),
+                          ("counties", "n_counties", "{:,.0f}"),
+                          ("$ per +1 pp", "poverty_coef_dollars_per_pp", "{:+,.2f}"),
+                          ("cluster SE", "se_cluster", "{:,.2f}"),
+                          ("p", "p_cluster", "{:.2e}"),
+                          ("$ per +10 pp", "dollars_per_10pp", "{:+,.0f}"),
+                          ("R2", "r2", "{:.4f}"),
+                          ("adj R2", "adj_r2", "{:.4f}")):
+        print(f"     {lbl:<18} {fmt.format(c0[key]):>18} {fmt.format(c1[key]):>18}")
+    print(f"     95% CI (+1 pp)     [{c0['ci_lo_per_pp']:+,.2f}, "
+          f"{c0['ci_hi_per_pp']:+,.2f}]   [{c1['ci_lo_per_pp']:+,.2f}, "
+          f"{c1['ci_hi_per_pp']:+,.2f}]")
+    print(f"     excluded {int(c0['n_excluded']):,} tracts "
+          f"({100*c0['share_excluded']:.2f}%);  beta moves "
+          f"{c0['abs_beta_difference']:,.2f} ({c0['pct_beta_difference']:+.2f}%);"
+          f"  same sign {bool(c0['same_sign'])};  CI overlap "
+          f"{bool(c0['ci_overlap'])}")
+    print(f"     same substantive conclusion: "
+          f"{bool(c0['same_substantive_conclusion'])}")
+
+    h0, h1 = h6b_cap.iloc[0], h6b_cap.iloc[1]
+    print("\n  B. H6b — log total observed coverage (D1 Part 2), UNCHANGED model")
+    print(f"     {'':<18} {'PRIMARY':>18} {'EXCLUDE $350K':>18}")
+    for lbl, key, fmt in (("n", "n", "{:,.0f}"),
+                          ("counties", "n_counties", "{:,.0f}"),
+                          ("beta (log)", "poverty_coef_per_pp", "{:+.6f}"),
+                          ("cluster SE", "se_cluster", "{:.6f}"),
+                          ("p", "p_cluster", "{:.2e}"),
+                          ("% per +10 pp", "pct_per_10pp", "{:+.2f}"),
+                          ("R2", "r2", "{:.4f}"),
+                          ("adj R2", "adj_r2", "{:.4f}")):
+        print(f"     {lbl:<18} {fmt.format(h0[key]):>18} {fmt.format(h1[key]):>18}")
+    print(f"     excluded {int(h0['n_excluded']):,} tracts "
+          f"({100*h0['share_excluded']:.2f}%);  beta moves "
+          f"{h0['pct_beta_difference']:+.2f}%;  same sign "
+          f"{bool(h0['same_sign'])};  CI overlap {bool(h0['ci_overlap'])}")
+    print(f"     same substantive conclusion: "
+          f"{bool(h0['same_substantive_conclusion'])}")
+    print("     CAVEAT: the exclusion is defined using coverage per policy while")
+    print("     H6b explains tract-total coverage, so this is a targeted SAMPLE")
+    print("     robustness, not a correction to the H6b primary model. The H6b")
+    print("     primary is unchanged.")
 
 
 # ---------------------------------------------------------------------------
@@ -1766,6 +2666,31 @@ def main(allow_dirty: bool = False, force: bool = False,
     # R18 — Section D1 robustness (primaries live in 12_SQ4_equity.py)
     d1_lpm = run_d1_part1_lpm(du)
 
+    # $350k statutory-ceiling robustness (author-approved 2026-08-13):
+    # [PRIMARY ROBUSTNESS] of the coverage-per-policy outcome and of H6b.
+    # Standalone blocks — deliberately NOT inside the legacy R1-R9 battery.
+    cpp_cap = run_coverage_per_policy_cap_exclusion(du)
+    h6b_cap = run_h6b_cap_exclusion(du)
+    print_cap_exclusion_blocks(cpp_cap, h6b_cap)
+
+    # Contents coverage share robustness (author-approved 2026-08-13):
+    # [PRIMARY ROBUSTNESS] of the CCS primary. Standalone, not in R1-R9.
+    ccs_rob = run_contents_coverage_share_robustness(du)
+    print_ccs_robustness_block(ccs_rob)
+
+    # Building-deductible scale robustness (author-approved 2026-08-13):
+    # [PRIMARY ROBUSTNESS] of the building-deductible primary. Standalone.
+    bd_rob = run_building_deductible_log_robustness(du)
+    print_bd_robustness_block(bd_rob)
+
+    # Final protection-margin architecture (author-approved 2026-08-14):
+    # [PRIMARY ROBUSTNESS] of the combined-deductible primary and of the
+    # contents-composition core interpretation. All standalone, none in R1-R9.
+    cd_rob = run_combined_deductible_log_robustness(du)
+    ccp_floors = run_contents_composition_floors(du)
+    ccp_loo = run_contents_composition_leave_one_state_out(du)
+    print_protection_margin_robustness(cd_rob, ccp_floors, ccp_loo)
+
     # ---- save --------------------------------------------------------------
     def _rsave(df_, fname):
         p = os.path.join(ROB_DIR, fname)
@@ -1794,6 +2719,20 @@ def main(allow_dirty: bool = False, force: bool = False,
         _rsave(family_a["vif"], f"r17_new_model_vif_{YEAR}.csv"),
         _rsave(legacy, f"r_policy_count_log1p_ols_{YEAR}.csv"),
         _rsave(d1_lpm, f"r18_d1_part1_lpm_{YEAR}.csv"),
+        # Descriptive names, no R number: R19/R20 belong to the retired
+        # R17-R25 threshold sensitivities whose leftovers main() still deletes.
+        _rsave(cpp_cap, f"r_coverage_per_policy_cap_exclusion_{YEAR}.csv"),
+        _rsave(h6b_cap, f"r_h6b_cap_exclusion_{YEAR}.csv"),
+        _rsave(ccs_rob[ccs_rob["spec"].isin(["primary", "ols"])],
+               f"r_contents_coverage_share_ols_{YEAR}.csv"),
+        _rsave(ccs_rob[ccs_rob["spec"].isin(["primary", "floor5"])],
+               f"r_contents_coverage_share_floor5_{YEAR}.csv"),
+        _rsave(bd_rob, f"r_building_deductible_log_{YEAR}.csv"),
+        _rsave(cd_rob, f"r_combined_deductible_log_{YEAR}.csv"),
+        _rsave(ccp_floors[ccp_floors["spec"].isin(
+                   ["primary_full_sample", "floor5"])],
+               f"r_contents_composition_floor5_{YEAR}.csv"),
+        _rsave(ccp_loo, f"r_contents_composition_leave_one_state_out_{YEAR}.csv"),
     ] + [_rsave(df_, f"{stub}_{YEAR}.csv") for stub, df_ in count_rob.items()]
     # R10 is written ONLY when a cross-outcome synthesis exists. Since D1 it does
     # not, and an empty r10_pooled_consistency file would read as a result.
@@ -1815,6 +2754,10 @@ def main(allow_dirty: bool = False, force: bool = False,
         f"r_policy_count_separate_income_models_{YEAR}.csv",
         f"r_policy_count_poisson_nb_comparison_{YEAR}.csv",
         f"r_policy_count_unrounded_hc1_{YEAR}.csv",
+        # RETIRED 2026-08-14 with the final freeze: the >= 10 contents
+        # sensitivity left the architecture, so any copy an earlier run wrote
+        # must leave the robustness tree with it.
+        *(f"{stem}_{YEAR}.csv" for stem in RETIRED_ROBUSTNESS_OUTPUTS),
     )] + _glob.glob(os.path.join(ROB_DIR, "r1[7-9]_threshold_*")) \
        + _glob.glob(os.path.join(ROB_DIR, "r2[0-5]_threshold_*"))
     for sp in stale:

@@ -196,6 +196,14 @@ def _fill_empty_blocks(tree):
 
 
 def _head_source() -> str:
+    """src/12b_SQ4_robustness.py as of HEAD — the PRE-CLEANUP version.
+
+    Skips rather than fails once the cleanup is committed. At that point HEAD IS
+    the cleaned file, the comparison compares it with itself, and a green result
+    would mean nothing. The wording tests above are the permanent guard; this
+    one exists to prove the cleanup moved no number AT THE TIME IT WAS MADE, and
+    it retires itself honestly instead of silently passing.
+    """
     try:
         out = subprocess.run(["git", "show", f"HEAD:src/{_RB_FILE}"], cwd=_ROOT,
                              capture_output=True, text=True, encoding="utf-8",
@@ -204,6 +212,9 @@ def _head_source() -> str:
         pytest.skip("git unavailable; the invariance check needs HEAD")
     if "def run_assumption_tests" not in out:
         pytest.skip("HEAD does not carry the pre-cleanup file")
+    if "def metric_architecture_status" in out:
+        pytest.skip("the reporting cleanup is committed: HEAD is the cleaned "
+                    "file, so a HEAD comparison is vacuous")
     return out
 
 
@@ -270,7 +281,10 @@ class TestStatusMapping:
         ("building_ded", "superseded"),
         ("contents_ded", "superseded"),
         ("combined_ded", "superseded"),
-        ("contents_takeup", "pending"),
+        # No longer PENDING since the 2026-08-13 approval: the OUTCOME is
+        # current (the Contents coverage share in 12), while THIS Section-1.4
+        # OLS of it, on the legacy control set, is a superseded diagnostic.
+        ("contents_takeup", "superseded_diagnostic"),
     ])
     def test_metric_status(self, metric, expected):
         assert rb.metric_architecture_status(metric)["architecture_status"] == expected
@@ -278,8 +292,9 @@ class TestStatusMapping:
     def test_every_metric_the_batteries_iterate_is_mapped(self):
         for name, _c, _k, _l in rb.METRICS:
             st = rb.metric_architecture_status(name)
-            assert st["architecture_status"] in (rb.ARCH_LEGACY, rb.ARCH_SUPERSEDED,
-                                                 rb.ARCH_PENDING)
+            assert st["architecture_status"] in (
+                rb.ARCH_LEGACY, rb.ARCH_SUPERSEDED, rb.ARCH_PENDING,
+                rb.ARCH_SUPERSEDED_DIAGNOSTIC)
             assert st["architecture_note"].strip()
 
     def test_r5_extensive_lpm_is_superseded_and_points_at_r18(self):
@@ -288,15 +303,25 @@ class TestStatusMapping:
         assert "R18" in st["architecture_note"]
         assert "D1 Part 1" in st["architecture_note"]
 
-    def test_r6_frac_logit_is_pending_and_not_a_selected_estimator(self):
+    def test_r6_frac_logit_is_a_superseded_historical_candidate(self):
+        """The FAMILY was approved on 2026-08-13; R6's FIT of it was not.
+
+        R6 runs the identical estimator function on the LEGACY control set, so
+        it is a historical candidate rather than the approved model — and
+        crucially not a dropped outcome either. The note has to say both.
+        """
         st = rb.metric_architecture_status("contents_takeup", "frac_logit")
-        assert st["architecture_status"] == "pending"
-        assert "NOT a selected estimator" in st["architecture_note"]
+        assert st["architecture_status"] == "superseded_diagnostic"
+        note = st["architecture_note"]
+        assert "R6" in note
+        assert "approved" in note.lower()
+        assert "LEGACY control set" in note
+        assert "NOT the approved model" in note
 
     def test_the_spec_overrides_beat_the_metric_default(self):
-        """contents_takeup is pending either way, but any_nfip_policy has no
-        metric-level entry at all: without the (metric, spec) override it would
-        fall back, so the override is doing real work."""
+        """any_nfip_policy has no metric-level entry at all: without the
+        (metric, spec) override it would fall back, so the override is doing
+        real work."""
         assert rb.metric_architecture_status(
             "any_nfip_policy", "extensive_lpm")["architecture_status"] == "superseded"
         assert "R18" not in rb.metric_architecture_status(
@@ -306,8 +331,9 @@ class TestStatusMapping:
         a = rb.metric_architecture_status("something_unmapped")
         b = rb.metric_architecture_status("something_unmapped")
         assert a == b
-        assert a["architecture_status"] in (rb.ARCH_LEGACY, rb.ARCH_SUPERSEDED,
-                                            rb.ARCH_PENDING)
+        assert a["architecture_status"] in (
+            rb.ARCH_LEGACY, rb.ARCH_SUPERSEDED, rb.ARCH_PENDING,
+            rb.ARCH_SUPERSEDED_DIAGNOSTIC)
 
     def test_there_is_exactly_one_status_mapping(self):
         """The brief's rule: no large status map duplicated at call sites."""
@@ -322,7 +348,7 @@ class TestStatusMapping:
     def test_the_tags_are_the_compact_console_labels(self):
         assert rb.architecture_tag("n_policies") == "[LEGACY]"
         assert rb.architecture_tag("total_coverage") == "[SUPERSEDED]"
-        assert rb.architecture_tag("contents_takeup") == "[PENDING]"
+        assert rb.architecture_tag("contents_takeup") == "[SUPERSEDED DIAG]"
 
 
 # =============================================================
@@ -392,7 +418,7 @@ class TestNumericalInvariance:
     }
 
     def test_no_function_body_changed_beyond_reporting(self):
-        head = _head_source()
+        head = _head_source()          # skips once the cleanup is committed
         old = {n.name for n in ast.walk(ast.parse(head))
                if isinstance(n, ast.FunctionDef)}
         new = {n.name for n in ast.walk(_RB_TREE) if isinstance(n, ast.FunctionDef)}
@@ -456,6 +482,7 @@ class TestNumericalInvariance:
         being rebound to a different definition.
         """
         head, now = _module_aliases(_head_source()), _module_aliases(_RB_SRC)
+        # (_head_source skips once the cleanup is committed)
         for name, target in head.items():
             assert name in now, f"alias {name} disappeared"
             assert now[name] == target, (

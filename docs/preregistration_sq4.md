@@ -528,3 +528,404 @@ descriptive, directional) described the preregistered H6 and, after A5, H6c.
 After this append it describes an analysis that is **appendix / supplementary**
 rather than a primary SQ4 hypothesis. H6a and H6b, recorded by A5, are unchanged
 and remain the primary H6 block.
+
+---
+
+# Append — 2026-08-13 (third append of the day)
+
+| | |
+|---|---|
+| Written | 2026-08-13 |
+| Git commit at time of writing | `f48a29a` ("Refactor SQ4 H6 decomposition to appendix"), branch `sq-analysis` |
+| Working tree at time of writing | dirty: the coverage-per-policy implementation is staged for the author's review and is not yet committed |
+| Status | A7 records an analysis that is **NOT preregistered** and says so plainly. It is an additional associational outcome approved on 2026-08-13, after the D1 architecture closed. It makes no timing claim about any other analysis, section 1 and section 2 above are untouched, A1-A6 are untouched, the H6 block is unchanged at H6a + H6b, H7/H8/H9 are not renumbered, and H7a's confirmatory status is unchanged. |
+
+## A7 — coverage per policy: an additional, NOT preregistered, associational equity outcome
+
+**Status: APPROVED ADDITIONAL OUTCOME — author decision, 2026-08-13. NOT
+PREREGISTERED. NOT CONFIRMATORY. NO HYPOTHESIS NUMBER.**
+
+### Why this append exists
+
+The preregistration exists so a reader can tell what was fixed in advance from
+what was not. This outcome was **not** fixed in advance: it was specified,
+diagnosed and approved on 2026-08-13, after Section D1 was closed. Recording it
+here — under its own append, labelled as not preregistered — is how that
+distinction survives into the thesis. It is not being smuggled into section 1,
+and no claim is made that it was foreseen.
+
+### The outcome and what is claimed about it
+
+> Among census tracts with an observed NFIP policy, the association between the
+> tract poverty rate and the **average observed NFIP coverage carried per
+> policy**, conditional on owner-occupied housing-stock size, modeled flood
+> expected annual loss and State fixed effects.
+
+    coverage_per_policy = total observed building + contents coverage
+                          / observed NFIP policies in the tract
+
+It is an **intensive-margin** quantity that neither D1 margin measures: D1 Part 1
+asks whether a tract has an NFIP market at all, D1 Part 2 asks how much coverage
+the tract holds in total, and a total moves with how many policies a tract has.
+This asks what a **typical policy** carries.
+
+**The claim is associational.** No causal effect, impact or mechanism is
+asserted. The approved reporting sentence is:
+
+> *A 10-percentage-point higher tract poverty rate is associated with
+> approximately $X lower average observed NFIP coverage per policy, conditional
+> on owner-occupied housing-stock size, modeled flood expected annual loss and
+> State fixed effects.*
+
+### Where it sits in the hypothesis structure — nowhere
+
+**It carries no hypothesis number.** It is **not H6c**: that label is retired
+(append A6; `docs/decisions_sq4.md`, D-H6C-APPENDIX) and is not reused. The
+thesis-facing H6 block remains exactly:
+
+- **H6a** — NFIP market presence
+- **H6b** — total observed NFIP coverage
+
+**H7, H8 and H9 are not renumbered.** **H7a remains the single confirmatory test
+in SQ4, with a Holm family of size 1** — an additional associational outcome
+neither joins that family nor creates a second one.
+
+### Specification, fixed by the author on 2026-08-13
+
+Raw-dollar OLS; linear poverty term; D1's B1 controls (`log_owner_occ`,
+`flood_eal`) plus State fixed effects; county-clustered standard errors; all
+NFIP-positive eligible tracts; no minimum-policy floor; tracts at the $350,000
+combined statutory maximum retained in the primary. Full rationale, including
+why the poverty term is linear and why no numeric functional-form cutoff was
+used, is in `docs/decisions_sq4.md`, entry **D-CPP**.
+
+### Limitations recorded with the result
+
+About 19% of tracts sit exactly at the $350,000 combined statutory maximum; the
+ceiling compresses the upper outcome distribution and occurs somewhat more often
+in lower-poverty and higher-income tracts; the linear model can predict slightly
+above the maximum for a very small share of tracts; cap membership is also
+strongly associated with very small policy books, so it is not simply a
+socioeconomic phenomenon. A targeted cap-exclusion robustness is reported and
+preserves the substantive conclusion. Heteroskedasticity is present and is
+handled by county-clustered inference.
+
+### Effect on section 1, section 2 and the index table
+
+**None.** No preregistered hypothesis text is edited, added to or reinterpreted.
+The index table's rows continue to describe the hypotheses they always described.
+This append adds an outcome beside them and records, in the same breath, that it
+was not part of the preregistered plan.
+
+---
+
+# Append — 2026-08-13 (fourth append of the day)
+
+| | |
+|---|---|
+| Written | 2026-08-13 |
+| Git commit at time of writing | `f48a29a` ("Refactor SQ4 H6 decomposition to appendix"), branch `sq-analysis` |
+| Working tree at time of writing | dirty: the contents coverage share implementation is staged for the author's review and is not yet committed |
+| Status | A8 records an analysis that is **NOT preregistered** and says so plainly. It closes the contents specification review that append A5 / entry D-H6-SPLIT left open, and it does so with a model chosen on 2026-08-13. It makes no timing claim about any other analysis; section 1 and section 2 above are untouched, A1-A7 are untouched, the H6 block is unchanged at H6a + H6b, H7/H8/H9 are not renumbered, and H7a's confirmatory status is unchanged. |
+
+## A8 — contents coverage share: an additional, NOT preregistered, associational equity outcome
+
+**Status: APPROVED ADDITIONAL OUTCOME — author decision, 2026-08-13. NOT
+PREREGISTERED. NOT CONFIRMATORY. NO HYPOTHESIS NUMBER.**
+
+### Why this append exists
+
+The contents outcome was carried through the SQ4 work as a **pending
+model-specification review**: the quantity was measured and reported, but no
+model family for a bounded share had been approved, so nothing was presented as
+a result. That review closed on 2026-08-13. This append records the closure, the
+model chosen, and — plainly — that neither the model nor the outcome's role was
+fixed in advance.
+
+### The outcome and what is claimed about it
+
+> Among census tracts with an observed NFIP policy, the association between the
+> tract poverty rate and the **share of that tract's observed NFIP policies
+> carrying contents coverage**, conditional on owner-occupied housing-stock
+> size, modeled flood expected annual loss and State fixed effects.
+
+    CCS = n_contents_y1 / n_policies_y1
+
+**Thesis-facing name: Contents coverage share.**
+
+**This is not household take-up.** Contents coverage is a **coverage component
+within an observed NFIP policy**, so the population at risk is **policies, not
+households**; private-market contents cover is unobserved; and what is seen is
+which policies carry the component, not the decision that produced it. The
+thesis does not write "the probability a household buys contents insurance",
+"household take-up", "household insurance adoption", or "contents coverage is
+chosen by policyholders".
+
+**The claim is associational.** No causal effect, impact or mechanism is
+asserted. The approved reporting sentence is:
+
+> *A 10-percentage-point higher tract poverty rate is associated with
+> approximately X percentage points lower contents coverage share among observed
+> NFIP policies, conditional on owner-occupied housing-stock size, modeled flood
+> expected annual loss and State fixed effects.*
+
+### Where it sits in the hypothesis structure — nowhere
+
+**No hypothesis number.** **Not H6c** — that label is retired (append A6) and is
+not reused. The thesis-facing H6 block remains **H6a** (market presence) and
+**H6b** (total observed coverage). **H7, H8 and H9 are not renumbered.** **H7a
+remains the single confirmatory test in SQ4, with a Holm family of size 1** — an
+additional associational outcome neither joins that family nor creates another.
+
+It sits alongside coverage per policy (append A7) as an *additional equity
+outcome*.
+
+### Specification, fixed by the author on 2026-08-13
+
+Papke-Wooldridge fractional logit; the raw share in [0,1] with exact 0 and exact
+1 retained; linear poverty; D1's B1 controls plus State fixed effects;
+county-clustered inference; all NFIP-positive tracts; equal-tract weighting; no
+minimum-policy floor; the **average partial effect** as the headline quantity.
+Raw-share OLS is the estimator-form robustness and a >= 5 observed-policy sample
+the targeted small-denominator robustness, with >= 10 as a stronger sensitivity.
+Full rationale is in `docs/decisions_sq4.md`, entry **D-CCS**.
+
+### A measurement fact recorded here because it constrains the method
+
+The NFIP policy counts in the SQ2 tract panel are **crosswalk-adjusted** and are
+therefore **fractional for roughly one tract in six** — about 16% of the
+denominator and 14% of the numerator. They are expected counts under a
+geographic allocation rule, not numbers of Bernoulli trials, so **no binomial
+likelihood is used anywhere for this outcome** and no count is rounded to make
+one available. This is a property of the data, not a modelling preference.
+
+### Limitations recorded with the result
+
+About 45% of tracts sit at exactly 1 and about 3% at exactly 0, overwhelmingly
+in very small books — tracts at the boundaries hold a median of one and two
+policies respectively — so tract-level shares are imprecise at the low end. The
+>= 5 sample robustness assesses this without redefining the primary population,
+and is reported as a **different population** rather than as a correction.
+
+### Effect on section 1, section 2 and the index table
+
+**None.** No preregistered hypothesis text is edited, added to or reinterpreted.
+This append adds an outcome beside them and records, in the same breath, that it
+was not part of the preregistered plan.
+
+
+---
+
+## A9 — building deductible per policy: an additional, NOT preregistered, associational equity outcome
+
+**Appended 2026-08-13. Append-only: no preregistered hypothesis text above this
+line is edited, renumbered or reinterpreted.**
+
+### What was added
+
+A **supporting main-text associational equity outcome**, the *average observed
+building deductible per policy with valid building-deductible information*:
+
+    bd_per_policy = ded_b_sum_y1 / n_ded_b_y1
+
+It carries **no hypothesis number**. There is **no H6c**, H7/H8/H9 are **not
+renumbered**, and this outcome is **not confirmatory**. SQ4's only confirmatory
+test remains **H7a**. The H6 block remains H6a (NFIP market presence) and H6b
+(total observed NFIP coverage).
+
+### This was not preregistered
+
+The preregistered SQ4 plan does not contain this outcome, this estimand or this
+model. It is reported as an **additional associational result**, decided after
+the data were seen, and it is labelled that way in every artefact it produces:
+`analysis_role` says *supporting main-text associational equity outcome (no
+hypothesis number; NOT confirmatory)*, `confirmatory` is `False`, and
+`hypothesis_label` says there is none.
+
+### The approved specification
+
+Raw-dollar OLS; linear poverty term; D1's B1 controls
+(`log_owner_occ`, `flood_eal`) plus State fixed effects; county-clustered
+inference; equal-tract weighting; every eligible NFIP-positive tract whose
+denominator exists; **no minimum-policy floor**; no observation removed for
+outcome magnitude, residual or influence. A **log-dollar OLS** on the same
+sample is the named estimator-form robustness, using `log()` and not `log1p()`
+because the outcome's minimum is $1,000. Full rationale is in
+`docs/decisions_sq4.md`, entry **D-BD**.
+
+### A measurement fact recorded here because it defines the estimand
+
+`ded_b_sum_y1` sums the building deductible over **only** those policies that
+carry a valid building-deductible code — about **0.12%** of policies do not. The
+denominator is therefore `n_ded_b_y1`, the count of the contributing policies,
+and **not** the full policy count.
+
+Where **no** policy in a tract carries a valid code, the average is
+**UNDEFINED**. Those **59 tracts** are excluded. They are **not coded $0**: a $0
+building deductible is not a contract that exists, and dividing by the full
+policy count would have manufactured exactly that value for them. This is a
+property of the data and of what the quantity means, not a modelling preference.
+
+### The relationship is not claimed to be monotonic
+
+The descriptive poverty profile rises across most of the distribution
+(decile 1 ≈ $1,988 to decile 9 ≈ $2,364), **plateaus in the upper deciles and
+declines slightly in the highest** (≈ $2,323); the within-State profile behaves
+the same way, and the tract median is pinned at exactly $2,000 across the upper
+half of the distribution because deductibles are written at a small number of
+standard amounts.
+
+The linear estimate is reported as a **parsimonious summary of the broad average
+gradient**, and the qualification travels with the number in the console, in the
+result table and in the final summary. No segmented regression, threshold
+search, spline or polynomial primary is fitted, and no monotonic claim is made.
+
+### Limitations recorded with the result
+
+* The raw-dollar model produces **15 negative fitted values (0.023%)**, which are
+  inadmissible as contract amounts. The model fits a conditional mean; it does
+  not predict individual contract deductibles.
+* The **59 excluded tracts** are somewhat poorer and hold much smaller policy
+  books than average, so the excluded population is not random with respect to
+  poverty — though the tract-level valid-code share varies by only ~0.2
+  percentage points across poverty deciles.
+* The data record the **contracted amount only**. They do not identify who
+  selected the deductible, whether it was freely chosen, what premium trade-off
+  accompanied it, whether program or insurer rules constrained it, or any
+  household motive. **No behavioural or causal claim is made.**
+
+### Effect on section 1, section 2 and the index table
+
+**None.** This append adds an outcome beside the preregistered hypotheses and
+records, in the same breath, that it was not part of the preregistered plan.
+
+---
+
+## A10 — the final protection-margin architecture: NOT preregistered
+
+**Appended 2026-08-14. Append-only: no preregistered hypothesis text above this
+line is edited, renumbered or reinterpreted.**
+
+### What was added
+
+A consolidated **multi-margin protection architecture** over the additional SQ4
+financial-protection outcomes:
+
+| question | outcome | role |
+|---|---|---|
+| how much protection? | coverage per policy | core |
+| what is protected? | contents coverage share + protection composition | core |
+| how much risk remains? | **combined deductible (strict valid-code)** | **primary retained-risk metric** |
+| what drives retained risk? | building deductible | decomposition |
+| — | contents deductible | appendix descriptive only |
+
+**None of this was preregistered.** No hypothesis number is created, there is no
+H6c, H7/H8/H9 are not renumbered, none of these outcomes is confirmatory, and
+SQ4's only confirmatory test remains **H7a**. Every artefact carries
+`confirmatory = False` and a `hypothesis_label` that says there is none.
+
+### The one genuinely new quantity
+
+    combined_deductible_per_policy = ded_k_strict_sum / n_ded_k_strict
+
+A policy is **strict-eligible** when its building deductible code is valid and,
+if it carries contents coverage, its contents deductible code is valid too. A
+policy with **no contents coverage** is eligible with a contents component of
+zero — no contents contract exists. A policy **with** contents coverage but an
+unreadable contents deductible code is **excluded from numerator and denominator
+alike**: its contents deductible is unknown, and unknown is not zero.
+
+Raw-dollar OLS on D1's B1 controls with State fixed effects, county-clustered
+inference, equal-tract weighting, no minimum-policy floor. A log-dollar fit on
+the same sample is the named estimator-form robustness, using `log()` and not
+`log1p()`. Full rationale: `docs/decisions_sq4.md`, entry **D-PROTECTION-MARGINS**.
+
+### A measurement fact recorded here because it defines the estimand
+
+The upstream SQ2 aggregation records an **unknown** contents deductible as **$0**
+whenever the policy carries contents coverage. That convention is preserved
+upstream and is **not** used as the SQ4 equity primary. The strict rule affects
+about **80 policies nationwide — roughly 33 per million** of the relevant book —
+and moves the poverty coefficient by about **0.05%**. It was adopted for
+**measurement validity**, not because it changes the answer.
+
+### The relationship is not claimed to be monotonic
+
+The combined-deductible poverty profile rises across most of the distribution,
+**plateaus in the upper deciles and reverses slightly in the highest**. The
+linear estimate is reported as a parsimonious summary of the average gradient,
+and the qualification travels with the number in the console, the result table
+and the final summary. No segmented model, threshold search, spline or quadratic
+primary is fitted.
+
+### Limitations recorded with the results
+
+* **Contract terms, not motives.** No claim is made that poverty causes
+  deductible increases, that poorer households choose higher deductibles, or
+  that anyone optimises premiums through deductible choice.
+* **Composition, not households.** The building-only share is a statement about
+  tracts and observed policy composition. Nothing says anyone chose
+  building-only coverage or dropped contents coverage.
+* **CCS means "carrying contents coverage", not "carrying both".** About 0.12%
+  of observed policies carry contents coverage and no building coverage. Its
+  *complement* is unambiguously the building-only share.
+* **Contents deductible selection.** The outcome exists only where a
+  contents-covered policy exists, and that availability is itself patterned by
+  poverty — which is why no coefficient is promoted for it.
+* **Arithmetic, not mediation.** The combined-versus-building decomposition
+  describes how the sum is constructed. It is not a mediation analysis, an
+  indirect effect or a causal pathway.
+
+### Effect on section 1, section 2 and the index table
+
+**None.** This append records an architecture placed beside the preregistered
+hypotheses, and states in the same breath that it was not part of the
+preregistered plan.
+
+---
+
+## A11 — SQ4 equity analysis frozen (2026-08-14)
+
+**Appended 2026-08-14. Append-only: no preregistered hypothesis text above this
+line is edited, renumbered or reinterpreted.**
+
+This append records a **freeze**, not a new analysis. No model, estimand,
+sample, control set or inference rule changed at the freeze.
+
+### Current architecture
+
+Preregistered and unchanged: **H6a**, **H6b**, **H7**, **H8**, **H9**. H7a
+remains SQ4's only confirmatory test.
+
+Not preregistered, recorded in appends **A7**–**A10** and unchanged here:
+coverage per policy; contents coverage share and its protection-composition
+interpretation; the strict valid-code combined deductible as the primary
+retained-risk metric; the building deductible as its decomposition; and the
+contents deductible as appendix descriptive evidence only.
+
+### What the freeze changed
+
+* The **≥10-policy sensitivities were retired** — both the contents-composition
+  one and the contents-coverage-share one. **≥5 is the single targeted
+  small-denominator sensitivity.** Historical evidence that ≥10 was examined
+  remains in the pre-approval diagnostics.
+* The **CCS boundary decomposition** moved from the primary tree to the
+  descriptive tree. **Its fitted values are unchanged**; it is supporting
+  evidence about the approved CCS result and is now filed as such.
+* Five stale present-tense status claims that still described contract-term
+  estimands as pending were corrected. **No contract-term estimand awaits a
+  model decision.**
+
+### Confirmed unchanged at the freeze
+
+Every approved value was re-verified against the canonical artefacts: H6a
+(n = 82,386; −3.783 pp), H6b (n = 64,015; −17.84%), coverage per policy
+(−$18,791), contents coverage share (−3.678 pp APE), the building-only
+composition gradient (10.89% → 22.64%), the combined deductible (n = 63,955;
++$38.82), the building deductible (n = 63,956; +$86.97), and H7 / H8 / H9 /
+Section 1.3. None drifted. The verification table is in
+`docs/sq4_results_manifest.md`.
+
+### Effect on section 1, section 2 and the index table
+
+**None.**

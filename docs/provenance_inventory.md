@@ -134,3 +134,36 @@ The H3 set is the successor and is strictly richer — it additionally carries
 
 Nothing in `archive/` is reproducible from current code, and nothing in the
 pipeline may read it. See `archive/README.md`.
+
+---
+
+## 4.8 — SQ4 stages, re-read 2026-08-14 at the equity freeze
+
+Sections 4.1–4.7 above are a **2026-07-28 snapshot** and are left as written.
+The three SQ4 rows in the 4.1 table are now out of date in five specific ways,
+recorded here rather than by editing history.
+
+| Stage | Now reads | Now writes | Log | Manifest | argparse | Run modes |
+|---|---|---|---|---|---|---|
+| `12_SQ4_equity.py` | as in 4.1, **plus** `nfip_sfh_analysis.parquet` (03 — declared as a stage input on 2026-08-14; it was already read directly by the H8b risk controls and H9's CRS classes), `fiar_tract_B19013_2024.parquet` (09), `output/tables/sq1/primary/02_fiar_distribution_2024.csv` (09), `nri_flood_index_tract.parquet` (08), and the two Census relationship files | **52** CSVs to `output/tables/sq4/primary/`; **8** to `output/tables/sq4/descriptive/` (new tree, 2026-08-13); the two `equity_*_2024.csv` compat copies | yes | **yes** — `output/tables/sq4/sq4_equity_manifest.json` | **yes** | `--mode {smoke,final} --allow-dirty --force` |
+| `12b_SQ4_robustness.py` | 12's declared inputs via the module, plus two of 12's own primary tables | **26** CSVs to `output/tables/sq4/robustness/`; 3 parquets to `data/processed/`; 3 compat copies | yes | **yes** — `sq4_robustness_manifest.json` | **yes** | same |
+| `12c_SQ4_appendix_fiar_decomposition.py` | **NEW STAGE (2026-08-13)** — 12's samples via the module | **5** CSVs to `output/tables/sq4/appendix/` | yes | **yes** — `appendix/sq4_fiar_decomposition_manifest.json` | **yes** | same |
+
+**What changed since 4.1 was written.**
+
+1. All three stages now write a real **provenance manifest** (digest, git state,
+   environment), not only a printed file list. The 4.1 row saying `12` and `12b`
+   record no manifest is superseded.
+2. All three carry **argparse** and a `smoke` / `final` run mode; `smoke`
+   mirrors every write under `data/processed/smoke/`.
+3. `12` gained a **`descriptive/`** output tree for tables that are neither
+   primary results nor robustness, and `12c` gained an **`appendix/`** tree.
+4. `12` loads `10_SQ2_indicators.py` **by path and lazily**, for the crosswalk
+   harmoniser and the deductible code map used by the SQ4 contract-term pass
+   that builds the strict valid-code combined deductible. It reads that module;
+   it does not modify it, and SQ2's own definitions are untouched.
+5. The protection-margin outputs — combined deductible, contents composition,
+   multi-margin summary, and the descriptive decomposition tables — are listed
+   with their estimands and headline values in
+   **`docs/sq4_results_manifest.md`**, which is the current index of what SQ4
+   produces.

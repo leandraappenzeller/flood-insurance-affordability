@@ -1,2 +1,2 @@
-spec,metric,transform,poverty_coef,se,t,p,n,note
-extensive_lpm,any_nfip_policy,pp,-0.38221575884936954,0.03818352669086481,-10.0099648192217,3.061104602356629e-23,82386,"prob(any observed policy), pp per +1pp poverty"
+spec,metric,transform,poverty_coef,se,t,p,n,note,architecture_status,architecture_note
+extensive_lpm,any_nfip_policy,pp,-0.39340185954953455,0.03796863599852995,-10.361232348846192,9.278988187054163e-25,82386,"prob(any observed policy), pp per +1pp poverty",superseded,"legacy-control LPM kept for continuity with the pre-D1 tables; the current extensive margin is D1 Part 1 (logit) and its estimator-form robustness is R18, on the D1 covariate set"

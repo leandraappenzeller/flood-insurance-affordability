@@ -1,0 +1,11 @@
+res_decile,n,mean_residualised_poverty,mean_residualised_deductible,median_residualised_deductible,mean_raw_poverty,descriptive_only,note
+1,6396,1.114468546248896,1992.453185904903,1737.7416521261557,3.2380618860866197,True,State means removed from both variables; no slope from this view is reported as a model result
+2,6396,4.237590355104754,2075.7391240990746,1772.1959826498878,4.269242812801268,True,State means removed from both variables; no slope from this view is reported as a model result
+3,6395,5.880577146602426,2152.716362468963,1850.5783346842186,5.294227099676392,True,State means removed from both variables; no slope from this view is reported as a model result
+4,6396,7.3723602786404845,2218.197399994316,1858.1392111547639,6.666658803737349,True,State means removed from both variables; no slope from this view is reported as a model result
+5,6395,8.948523648786145,2242.2275065369495,1895.5277772805257,8.330790441793306,True,State means removed from both variables; no slope from this view is reported as a model result
+6,6396,10.729373391635002,2308.3946076582783,1939.8570668197929,10.193365402716422,True,State means removed from both variables; no slope from this view is reported as a model result
+7,6395,12.897874923821217,2334.8826192232577,1951.3310058754241,12.468776535619128,True,State means removed from both variables; no slope from this view is reported as a model result
+8,6396,15.782771938121584,2336.194277221716,1951.3310058754241,15.59720898868144,True,State means removed from both variables; no slope from this view is reported as a model result
+9,6395,20.179366363839105,2409.0395542456818,1988.2206768378733,20.31691270534607,True,State means removed from both variables; no slope from this view is reported as a model result
+10,6396,31.745812166396387,2355.6626647781754,1965.562734696657,32.51324024357281,True,State means removed from both variables; no slope from this view is reported as a model result

@@ -1078,3 +1078,1037 @@ H6a, H6b and every D1 quantity; Section 1.3; H7a's confirmatory status and every
 H7/H8/H9 estimate; samples, transformations, controls, county clustering and
 bootstrap settings anywhere; the contract-term / per-policy Step-0 work, which is
 out of scope of this entry and keeps its own status.
+
+---
+
+## D-CPP — coverage per policy: approved primary model and $350k robustnesses (AUTHOR DECISION, 2026-08-13)
+
+**Append-only, as this file requires.** No entry above is edited. This entry
+adds a THIRD tract-level equity outcome beside the two D1 margins and two
+targeted robustness blocks. It changes nothing about H6a, H6b, H7, H8 or H9.
+
+### The decision
+
+> The coverage-per-policy model is approved as a raw-dollar OLS with a linear
+> poverty term, D1's B1 controls, State fixed effects and county-clustered
+> standard errors, on all NFIP-positive eligible tracts, with tracts at the
+> $350,000 statutory ceiling RETAINED in the primary sample. Excluding those
+> tracts is approved as a targeted robustness, and the analogous targeted
+> sample robustness is approved for H6b.
+
+### Status — and what it is NOT
+
+| | |
+|---|---|
+| role | **additional associational intensive-margin equity outcome** |
+| hypothesis number | **none** |
+| confirmatory | **no** — H7a remains SQ4's single confirmatory test |
+| H6c | **not created.** The label is retired (D-H6C-APPENDIX) and is not reused here |
+| H7 / H8 / H9 | **not renumbered** |
+
+The thesis-facing H6 block remains exactly two members:
+
+- **H6a** — NFIP market presence (Section D1 Part 1)
+- **H6b** — total observed NFIP coverage (Section D1 Part 2)
+
+Coverage per policy is a supplementary primary SQ4 equity outcome, not a
+numbered H6 hypothesis, unless the author later decides otherwise.
+
+**This model was not preregistered.** It was specified, diagnosed and approved
+on 2026-08-13, after the D1 architecture closed. Nothing in this entry claims or
+implies otherwise. Its status is exactly what is written above: an approved,
+associational, non-confirmatory additional outcome.
+
+### The approved primary specification
+
+    coverage_per_policy_i = b0 + b1*poverty_pct_i + b2*log_owner_occ_i
+                            + b3*flood_eal_i + State FE + e_i
+
+| element | value |
+|---|---|
+| outcome | `coverage_per_policy = cov_sum_y1 / n_policies_y1` — the audited Step-0 construction |
+| scale | **raw dollars**; no log, no other transformation |
+| population | all eligible tracts with an observed NFIP policy |
+| minimum-policy floor | **none** |
+| observation | the census tract; no weighting by policy count |
+| focal variable | `poverty_pct`, **linear** |
+| controls | `log_owner_occ` = log1p(owner_occupied), `flood_eal` = log1p(FLOOD_EALT), State FE — **D1's B1 set exactly** |
+| excluded controls | `owner_share`, `mortgage_share`, `log_pop`, `sfha_share`, `prefirm_share`, policy count, FIAR, median income, premium, total coverage |
+| inference | county-clustered SE |
+| $350,000 tracts | **retained in the primary** |
+
+The sample is D1 Part 2's frame, reached through `compute_d1_section`'s
+`part2_frame` rather than rebuilt, so the three equity outcomes describe one set
+of tracts by construction. The design comes from `_d1_design(df, D1_PRIMARY)`,
+and `compute_coverage_per_policy` refuses to run if the non-FE design columns are
+anything other than `const + D1_PRIMARY` or if any name in
+`D1_EXCLUDED_FROM_PRIMARY` appears.
+
+### Why a linear poverty term — and what did NOT decide it
+
+Retained on the full diagnostic evidence
+(`scripts/sq4_coverage_per_policy_final_diagnostic.py`):
+
+- raw poverty-decile **means** decline monotonically;
+- raw poverty-decile **medians** decline monotonically;
+- **within-State** means and medians decline monotonically;
+- **no kink and no slope reversal** in any view — zero sign flips across decile
+  segments, raw and within-State;
+- flexible specifications (quadratic; poverty-decile factor) show only smooth,
+  moderate curvature, and the poverty-decile factor — which is free to bend
+  anywhere — produces no turning point;
+- the fitted quadratic's vertex sits at ≈41% poverty with ≈1.5% of tracts beyond
+  it, i.e. **no turning point where the data are**;
+- **no substantively interpretable breakpoint**: none is preregistered, none is
+  theorised, and the apparent shape tracks the ceiling share across deciles;
+- the cap-exclusion robustness **preserves the substantive conclusion**.
+
+> **NO numeric functional-form cutoff was used as a scientific decision rule.**
+> An earlier draft of the diagnostic compared the flexible-form departure to 15%
+> of the decile spread and branched on it. That comparison has been removed from
+> the decision logic: there is no established academic basis for such a cutoff,
+> and the observed value sat within a rounding error of it. The departure is
+> still measured and reported — in dollars and as a share of the decile spread —
+> as a **description of the size of the curvature**, never as a criterion.
+
+**No segmented regression, no breakpoint estimation and no spline** is
+implemented. Graphical and flexible-form diagnostics showed mild smooth
+curvature but no stable or substantively interpretable poverty threshold, so the
+linear term remains the parsimonious primary specification.
+
+**No Tobit, censored or bounded model** is fitted, here or anywhere in SQ4.
+
+### The $350,000 statutory ceiling — limitation, recorded with the result
+
+$350,000 is the combined statutory maximum for a single-family NFIP policy
+(building + contents). A tract's average coverage per policy equals it exactly
+when every policy in its book is written at the maximum: a **contractual fact
+about an observed book of business**, not a measurement instrument truncating a
+latent variable. Cap tracts are **not errors**.
+
+- approximately **19%** of tracts lie exactly at $350,000 average coverage per
+  policy;
+- the ceiling **compresses the upper outcome distribution** and occurs somewhat
+  **more often in lower-poverty / higher-income tracts**;
+- the linear model can predict **slightly above the statutory maximum** for a
+  very small share of tracts;
+- the **targeted cap-exclusion robustness preserves the substantive
+  conclusion**.
+
+Not to be overstated: cap membership is also **strongly associated with very
+small policy books** — capped tracts hold a much lower median policy count — so
+it is not simply a socioeconomic phenomenon.
+
+### Heteroskedasticity and influence
+
+Heteroskedasticity is present; primary inference uses **county-clustered
+standard errors**, which address it. Residual non-normality is **not** treated as
+a model-selection criterion at this sample size. Influence diagnostics showed
+**no small set of tracts driving the poverty coefficient**. **No observation is
+removed**, and the estimator was not changed because a Breusch-Pagan or RESET
+test rejects.
+
+### The two approved robustness blocks
+
+Both live in `12b_SQ4_robustness.py` as **standalone [PRIMARY ROBUSTNESS]
+blocks**, deliberately outside the legacy R1-R9 metric battery, and both are
+labelled **TARGETED SAMPLE ROBUSTNESS TO THE $350,000 STATUTORY COVERAGE
+CEILING**. Neither is a censoring correction.
+
+**A. Coverage per policy.** The identical model refitted after excluding only
+tracts with `coverage_per_policy == 350000` (exact equality). Outcome, raw dollar
+scale, poverty term, controls, State FE and county clustering all unchanged.
+
+**B. H6b.** The **unchanged** D1 Part-2 model — log(total observed coverage) on
+poverty, `log_owner_occ`, `flood_eal` and State FE, county-clustered — refitted
+on the Part-2 sample minus the same exact-cap tracts.
+
+> *Does the H6b poverty gradient persist among tracts whose average observed NFIP
+> coverage per policy is below the combined statutory maximum?*
+
+**Caveat, which must travel with the H6b number:** the exclusion is defined
+using coverage **per policy**, while H6b explains tract-**total** coverage.
+It is therefore a targeted **sample** robustness, **not a correction to the H6b
+primary model**, and the H6b primary is unchanged.
+
+### R-number namespace
+
+Neither block takes an R number. R19 and R20 belong to the retired R17-R25
+income-specific threshold sensitivities, whose leftovers 12b's `main()` still
+deletes by glob; reusing them would be actively confusing. Descriptive filenames
+are used instead, in the `r_<name>` form `r_policy_count_log1p_ols` already uses.
+
+### Outputs
+
+    output/tables/sq4/primary/03_coverage_per_policy_equity_2024.csv
+    output/tables/sq4/primary/03_coverage_per_policy_coefficients_2024.csv
+    output/tables/sq4/robustness/r_coverage_per_policy_cap_exclusion_2024.csv
+    output/tables/sq4/robustness/r_h6b_cap_exclusion_2024.csv
+
+Every row of all four carries `confirmatory = False`; the primary rows also carry
+`analysis_role` and `hypothesis_label = "none (not a numbered H6 hypothesis;
+there is no H6c)"`.
+
+### Final summary
+
+The SQ4 final summary reports the result on its **own labelled line**, outside
+the numbered H6a/H6b sentences, as *"Additional intensive-margin equity result
+(NOT a numbered H6 hypothesis)"*. Everything printed is recomputed; nothing is
+hard-coded.
+
+### Not changed
+
+H6a and every D1 Part-1 quantity; the H6b primary model, outcome,
+transformation, controls, sample and estimate; Section 1.3; H7a's confirmatory
+status; H7, H8 and H9; the R12 NB2-vs-OLS divergence warning; the legacy R1-R9
+battery and its LEGACY / SUPERSEDED / PENDING labelling; the FIAR appendix in
+`12c_SQ4_appendix_fiar_decomposition.py`.
+
+---
+
+## D-CCS — contents coverage share: approved primary model and robustness (AUTHOR DECISION, 2026-08-13)
+
+**Append-only.** No entry above is edited. This entry adds a FOURTH tract-level
+equity outcome beside the two D1 margins and coverage per policy, closes the
+contents specification review that D-H6-SPLIT left open, and changes nothing
+about H6a, H6b, coverage per policy, H7, H8 or H9.
+
+### The decision
+
+> The contents coverage share is approved as a Papke-Wooldridge fractional
+> logit with a linear poverty term, D1's B1 controls, State fixed effects and
+> county-clustered standard errors, on all NFIP-positive eligible tracts, with
+> exact 0 and exact 1 retained, equal-tract weighting and no minimum-policy
+> floor. Raw-share OLS is the estimator-form robustness; a >= 5 observed-policy
+> sample is the targeted small-denominator robustness, with >= 10 as a stronger
+> sensitivity.
+
+### Name and terminology — load-bearing
+
+**Thesis-facing name: Contents coverage share** (abbreviation **CCS** where one
+is useful). Internal column keeps the legacy name `contents_takeup`; renaming it
+across the SQ2 panel and `METRICS` would be churn for no gain.
+
+    CCS_i = n_contents_y1 / n_policies_y1
+
+**Do NOT describe this as household take-up.** Not "the probability a household
+buys contents insurance", not "household take-up", not "household insurance
+adoption". Contents coverage is a **coverage component within an observed NFIP
+policy**, so the population at risk is **policies, not households**, and
+private-market contents cover is unobserved.
+
+Approved wording: *"share of observed NFIP policies carrying contents coverage"*
+or *"contents coverage share among observed NFIP policies"*.
+
+Also avoid *"contents coverage is chosen by policyholders"* — behaviour is not
+observed. Safer: *"contents coverage is a coverage component within an observed
+NFIP policy"*.
+
+### Status
+
+| | |
+|---|---|
+| role | **additional associational intensive-margin equity outcome** |
+| hypothesis number | **none** |
+| H6c | **not created** — the label is retired and is not reused |
+| confirmatory | **no** — H7a remains SQ4's single confirmatory test |
+| H7 / H8 / H9 | **not renumbered** |
+| preregistered | **no** — specified, diagnosed and approved 2026-08-13 |
+
+Thesis-facing structure:
+
+- **H6a** — NFIP market presence
+- **H6b** — total observed NFIP coverage
+- *Additional equity outcomes*: coverage per policy; **contents coverage
+  share**; later deductible outcomes
+
+### The approved primary specification
+
+    E[CCS_i | X_i] = Lambda( b0 + b1*poverty_pct_i + b2*log_owner_occ_i
+                             + b3*flood_eal_i + State FE )
+
+| element | value |
+|---|---|
+| model | fractional logit, Bernoulli quasi-MLE with a logit mean |
+| basis | Papke, L. E. and Wooldridge, J. M. (1996), *Journal of Applied Econometrics* 11(6), 619-632 |
+| response | the raw fraction in [0,1]; **exact 0 and exact 1 retained** — no clipping, no squeezing, no epsilon |
+| population | all eligible tracts with an observed NFIP policy; zero-policy tracts are UNDEFINED, never coded 0 |
+| minimum-policy floor | **none** |
+| weighting | **equal tract** — no policy weighting, no denominator weights |
+| controls | `log_owner_occ`, `flood_eal`, State FE — **D1's B1 set exactly** |
+| excluded | policy count as a covariate, `owner_share`, `mortgage_share`, `log_pop`, `sfha_share`, `prefirm_share`, FIAR, median household income, premium, total coverage, coverage per policy |
+| inference | county-clustered sandwich |
+| **headline quantity** | the **average partial effect (APE)** of poverty, in percentage points of the share. The raw logit coefficient is technical output and is never the substantive number |
+
+The sample is D1 Part 2's frame, so the four equity outcomes describe one set of
+tracts by construction. `compute_contents_coverage_share` refuses to run if the
+non-FE design columns are anything other than `const + D1_PRIMARY` or if a
+forbidden name appears.
+
+**Estimator location.** `_frac_logit` moved from `12b_SQ4_robustness.py` to
+`12_SQ4_equity.py` on this date, unchanged, because 12b imports 12 and not the
+reverse. 12b now aliases it, so R6 calls the identical function and the project
+holds exactly one fractional logit.
+
+### Why a fractional logit
+
+The response is a proportion bounded in [0,1] with enormous boundary mass —
+about 45% of tracts at exactly 1 and about 3% at exactly 0. A quasi-likelihood
+admits those as ordinary observations, needs only the conditional mean to be
+correctly specified, and keeps every fitted value inside the unit interval. Raw
+OLS agrees on the substance but places a small share of fitted values above 1.
+
+### The denominator, and why there is no binomial likelihood
+
+The policy counts are **crosswalk-adjusted**: a 2010-vintage tract split across
+2020 boundaries has its policies allocated fractionally between successor tracts.
+Measured on this tree, **15.95% of `n_policies_y1` and 14.33% of
+`n_contents_y1` are non-integer**, up to 0.5 from the nearest integer. They are
+expected counts under an allocation rule, **not numbers of Bernoulli trials**.
+
+Therefore **no binomial likelihood is implemented**: not a binomial GLM
+pretending the counts are trials, not a successes/trials likelihood, not
+deviance-based binomial inference. **Counts are never rounded** to manufacture
+one. The diagnostic's variance-weighted quasi-binomial (Candidate C) remains
+**diagnostic-only** and is not promoted to primary or robustness.
+
+### Weighting
+
+The primary estimand is the **equal-tract** association. Policy weighting —
+`n_policies`, `sqrt(n_policies)`, policy exposure — answers a **different,
+policy-weighted question**, and SQ4's equity architecture is tract-focused
+throughout. No denominator weights appear in the primary.
+
+### Why no minimum-policy floor in the primary
+
+43.4% of tracts hold fewer than 5 policies and 62.5% fewer than 10. Small
+denominators do increase noise and produce many exact 0/1 outcomes — but
+excluding them **changes the estimand** and disproportionately removes smaller,
+somewhat poorer tracts. A >= 10 floor keeps only 37.5% of tracts. The answer to
+noise in a correctly specified mean model is robust inference, not deletion, and
+the county-clustered sandwich already provides it.
+
+### Functional form
+
+Poverty is **linear**. No quadratic, decile, spline or segmented primary, and no
+threshold search. The diagnostic evidence: mean CCS declines monotonically across
+poverty deciles; the within-State mean does the same; flexible forms show only
+smooth, modest curvature; the top-decile median / share-at-one reversal coincides
+with the very smallest denominators in the data; and no substantive breakpoint
+exists. **No arbitrary numeric cutoff was used.**
+
+### Boundary interpretation — descriptive, not a new hypothesis
+
+Higher poverty is associated with a lower probability that CCS == 1, a higher
+probability that CCS == 0, and a lower CCS among interior tracts. **The most
+important reading: the negative poverty gradient is not solely produced by the
+large exact 0/1 masses** — the interior tracts alone, which hold 91% of all
+policies, show a strong negative gradient. This is retained as descriptive
+supporting evidence in the diagnostic provenance; it creates no new hypothesis
+and no new primary regression.
+
+### The approved robustness blocks
+
+All three live in `12b_SQ4_robustness.py` as one standalone **[PRIMARY
+ROBUSTNESS]** block, deliberately outside the legacy R1-R9 metric battery and
+without an R number (R19/R20 belong to the retired R17-R25 threshold
+sensitivities).
+
+1. **Raw-share OLS** — estimator-form robustness. Same sample, same controls,
+   same clustering, share regressed directly. **Not an equally preferred model.**
+2. **>= 5 observed policies** — *TARGETED SMALL-DENOMINATOR SAMPLE ROBUSTNESS*.
+   The same fractional logit on a **different population** (larger NFIP books).
+   Not cleaning, not a correction, not a preferred sample.
+3. **>= 10 observed policies** — *STRONGER SMALL-DENOMINATOR SENSITIVITY*,
+   reported beneath the >= 5 check and never as its equal.
+
+### R6 and the old PENDING status
+
+`contents_takeup` is **no longer PENDING**. The distinction now recorded
+everywhere:
+
+| | |
+|---|---|
+| the OUTCOME | **CURRENT ADDITIONAL ASSOCIATIONAL OUTCOME** — the approved Contents coverage share block in 12 |
+| Section 1.4's OLS fit of it | **SUPERSEDED** (`SUPERSEDED_BY_CONTENTS_COVERAGE_SHARE`) — an OLS on the LEGACY control set, retained as labelled provenance and as the transitional 13_figures input |
+| 12b's R6 fractional-logit row | **SUPERSEDED DIAGNOSTIC / historical candidate** (`superseded_diagnostic`) — the family was approved, but R6 fits it on the LEGACY control set, so R6 is not the approved model |
+
+12b gained a fourth status value, `ARCH_SUPERSEDED_DIAGNOSTIC`, precisely so
+"the outcome was dropped" and "this fit of it was superseded" cannot be confused.
+`PENDING_SPEC_REVIEW_METRICS` is now empty; `PENDING_LABEL` still describes the
+**per-policy** contract-term estimands, which genuinely remain unfitted.
+
+### Outputs
+
+    output/tables/sq4/primary/03_contents_coverage_share_2024.csv
+    output/tables/sq4/primary/03_contents_coverage_share_coefficients_2024.csv
+    output/tables/sq4/robustness/r_contents_coverage_share_ols_2024.csv
+    output/tables/sq4/robustness/r_contents_coverage_share_floor5_2024.csv
+    output/tables/sq4/robustness/r_contents_coverage_share_floor10_2024.csv
+
+`03_` because the outcome shares D1 Part 2's sample and conditioning set, as
+coverage per policy does; `04_` is H8's and `05_` is H9's.
+
+### Limitation, recorded with the result
+
+Many exact 0 and exact 1 observations occur in very small NFIP books — tracts at
+the boundaries hold a median of one and two policies respectively — so
+tract-level shares are imprecise at the low end. The >= 5 sample robustness
+assesses that without redefining the primary population.
+
+### Not changed
+
+H6a and every D1 Part-1 quantity; the H6b primary; the coverage-per-policy
+primary and its cap robustnesses; Section 1.3; H7a's confirmatory status; H7, H8
+and H9; the R12 NB2-vs-OLS divergence warning; the legacy R1-R9 battery; the
+tract-total deductible models, which stay superseded and are not reactivated;
+the FIAR appendix in `12c_SQ4_appendix_fiar_decomposition.py`.
+
+
+---
+
+## D-BD — building deductible per policy: approved primary model, log robustness and tier descriptives (AUTHOR DECISION, 2026-08-13)
+
+**Status:** implemented. Append-only entry; nothing above it is edited.
+
+### The thesis-facing outcome
+
+**Building deductible per policy** — more fully, *average observed building
+deductible per policy with valid building-deductible information*:
+
+    bd_per_policy = ded_b_sum_y1 / n_ded_b_y1
+
+`ded_b_sum_y1` sums the observed building deductible over the policies carrying
+a valid building-deductible code. `n_ded_b_y1` is the crosswalk-adjusted count
+of exactly those contributing policies.
+
+### The denominator, and why the argument is definitional
+
+The primary denominator is `n_ded_b_y1`, **never** `n_policies_y1`.
+
+The numerator covers only validly coded policies, so the denominator must cover
+the same policies. Using the full policy count would:
+
+* attenuate the affected tract averages;
+* create **59 artificial observations with a deductible of exactly $0**, in
+  tracts where no valid deductible was observed at all;
+* change the estimand from *average among contributing policies* to a
+  numerator/denominator mismatch.
+
+**The reason is estimand validity, not coefficient bias.** The pre-approval
+diagnostic measured the coefficient difference at −0.99% across all tracts and
+−0.07% once the fabricated zeros are removed. That is small, and it is not the
+argument. A $0 building deductible is not a contract that exists.
+
+### Undefined tracts
+
+Where `n_ded_b_y1 == 0` the outcome is **UNDEFINED**, not 0. Those **59 tracts**
+are absent from the estimation sample. They are not imputed, not retained by an
+epsilon, not coded zero and not carried by a missing-indicator control.
+
+They are somewhat poorer (mean poverty 16.5% vs 11.9%) and hold much smaller
+policy books (median 1 policy vs 6), and they are about **0.09%** of the
+NFIP-positive tract sample. No separate primary sensitivity is built for them.
+
+### Primary model
+
+    bd_per_policy = b0 + b1*poverty_pct + b2*log_owner_occ + b3*flood_eal
+                    + State FE + e
+
+* **raw-dollar OLS**, poverty **linear**;
+* D1's **B1** conditioning set exactly — `log_owner_occ = log1p(owner_occupied)`,
+  `flood_eal = log1p(FLOOD_EALT)` — and nothing else;
+* **county-clustered** standard errors;
+* **equal-tract** weighting;
+* population: eligible NFIP-positive tracts with `n_ded_b_y1 > 0` and complete
+  approved covariates. **No minimum-policy floor.** No observation removed for
+  outcome magnitude, residual or influence.
+
+Sample: **n = 63,956**, 2,927 county clusters, 51 States.
+
+Result: **+$8.697 per +1 pp poverty** (cluster SE 0.998, p 4.8e-18), i.e.
+**+$87 per +10 pp** [+$67, +$107]; R² 0.0691, adj R² 0.0683.
+
+### Why the poverty term stays linear
+
+Not because of any numeric cutoff, and explicitly not because a departure
+statistic fell below some threshold:
+
+* the raw decile mean rises across most of the poverty distribution;
+* the within-State view shows the same broad positive gradient;
+* the highest-poverty reversal is modest relative to the broader movement
+  between deductible tiers;
+* quadratic and decile-factor fits change neither direction nor the broad
+  substantive reading;
+* **no substantive or theoretically motivated poverty breakpoint exists**, so a
+  segmented model would add complexity without a defensible threshold estimand.
+
+No segmented regression, threshold search, spline or polynomial primary is
+fitted for this outcome, in `12_SQ4_equity.py` or in `12b_SQ4_robustness.py`.
+
+### The relationship is NOT strictly monotonic, and the code says so
+
+The decile mean rises from ≈$1,988 (decile 1) to ≈$2,364 (decile 9) and then
+**declines to ≈$2,323 in decile 10**; the within-State profile turns down the
+same way. The tract **median pins at exactly $2,000 from decile 6 onward**,
+because deductibles are written at a small number of standard amounts.
+
+The linear estimate is therefore a **parsimonious summary of the average
+gradient**, never a claim of monotonicity. `_bd_shape_statement()` generates the
+shape sentence from the decile profile on every run and can only print a
+monotonic claim when the profile is actually monotone.
+
+### Raw-dollar limitation, recorded rather than used to reject the model
+
+The raw model produces **15 negative fitted values (0.023%)**, which are
+inadmissible as contract amounts. Raw dollars is retained because the estimand
+is a contracted dollar amount, because it is directly comparable with coverage
+per policy on the same sample and conditioning set, and because the raw and log
+specifications give effectively the same substantive association. The model
+fits a conditional mean; it does not predict individual contract deductibles.
+
+### Named robustness
+
+**Log-dollar OLS** — `log(bd_per_policy)`, using **`log()` not `log1p()`**
+because the outcome's minimum is $1,000. Same sample, poverty term, controls,
+State FE, clustering and weighting; only the scale differs, which the code makes
+true by construction by building the sample once and handing it to both fits.
+
+    beta +0.003739 (SE 0.000383, p 3.5e-22)
+    +10 pp poverty: +3.810%  [+3.033%, +4.592%]   — exact 100*(exp(10b) - 1)
+    ≈ +$85 at the sample mean, against the raw model's +$87 (a gap of -1.8%)
+
+**Sign agrees. Substantive conclusion agrees.** The log fit is the named
+estimator-form robustness and is **not** an equally preferred model.
+
+### Descriptive support
+
+Deductible-tier shares by poverty decile — `<=1000`, `1000-1999`, `2000-2499`,
+`2500-4999`, `>=5000` — plus the poverty-decile and within-State profiles.
+**Descriptive only: no ordinal, multinomial or categorical model is fitted.**
+
+The tier table carries the shape information the coefficient cannot: the
+`1000-1999` share falls from 64.8% (decile 1) to 45.5% (decile 9) into the
+middle and upper tiers, and at decile 10 the `2500-4999` share falls back
+(27.5% → 24.2%) while `2000-2499` rises (22.4% → 24.4%) — which is what produces
+the top-decile mean reversal.
+
+The `<=1000` bin is effectively empty (the outcome's minimum is $1,000); it is
+retained for continuity with the diagnostic provenance and as an explicit record
+that nothing lies below.
+
+### Role in SQ4
+
+**Supporting main-text equity outcome.** No hypothesis number, **no H6c**, no
+renumbering of H7/H8/H9, **not confirmatory**, and not equally prominent to
+H6a/H6b. The H6 block remains H6a (presence) and H6b (total observed coverage);
+H7a remains SQ4's only confirmatory test.
+
+Architecture:
+
+    H6a  NFIP market presence
+    H6b  total observed NFIP coverage
+    additional equity / financial-protection outcomes:
+        coverage per policy
+        contents coverage share
+        building deductible per policy
+
+It is the only one of the three additional outcomes that represents **retained
+financial exposure**.
+
+### Interpretation, and the limit on it
+
+A higher deductible implies that a larger portion of an insured loss must be
+borne before insurance coverage begins to pay, conditional on policy terms —
+greater **retained financial exposure under the observed contract**.
+
+The data do **not** identify who selected the deductible, whether it was freely
+chosen, what premium trade-off accompanied it, whether program or insurer rules
+constrained it, or any household motive. **No behavioural claim is made** — in
+particular, nothing here says poorer households choose higher deductibles to
+save premium.
+
+Everything reported is **associational**.
+
+### Missing-code selection — documented, not overbuilt
+
+Missing building-deductible codes are **0.12% of policies**; the tract-level
+valid-code share spans only **0.215 pp** across poverty deciles (99.615%–99.830%)
+and is not monotone. The 59 fully excluded tracts are the patterned part, and
+they are described above.
+
+This is a **Methods/limitation note**. No missingness weight, imputation,
+missingness model or dedicated robustness is built.
+
+### Legacy tract-total building deductible
+
+The Section 1.4 metric `building_ded` — the **tract total** — remains
+`NOT_CONTRACT_TERM_ESTIMAND` in `12_SQ4_equity.py` and `ARCH_SUPERSEDED` in
+`12b_SQ4_robustness.py`, for the unchanged reason that a tract total moves with
+how many policies a tract has.
+
+What changed is only the **note** beside it: the contract term now HAS a current
+model, and the map `REPLACED_TRACT_TOTAL_METRICS` names it. The tract total is a
+**different quantity**, not an earlier version of the per-policy one, so it is
+not promoted and **its coefficient is never reused or quoted**.
+
+The four contract-term estimands now carry per-estimand status in
+`CONTRACT_TERM_ESTIMANDS`: coverage per policy and the building deductible per
+policy are `AUTHOR-APPROVED AND FITTED`; the contents deductible per contents
+policy and the combined deductible per policy remain `PENDING MODEL-SPECIFICATION
+REVIEW`. `PENDING_CONTRACT_TERM_ESTIMANDS` is now derived from that map instead
+of being maintained separately, so the console and the CSV metadata cannot say
+that an outcome printed forty lines earlier is unfitted.
+
+### Outputs
+
+    output/tables/sq4/primary/03_building_deductible_per_policy_2024.csv
+    output/tables/sq4/primary/03_building_deductible_per_policy_coefficients_2024.csv
+    output/tables/sq4/primary/03_building_deductible_sample_2024.csv
+    output/tables/sq4/robustness/r_building_deductible_log_2024.csv
+    output/tables/sq4/descriptive/building_deductible_tiers_by_poverty_2024.csv
+    output/tables/sq4/descriptive/building_deductible_poverty_profile_2024.csv
+    output/tables/sq4/descriptive/building_deductible_within_state_profile_2024.csv
+
+`03_` because the outcome shares D1 Part 2's sample and conditioning set, as the
+other two additional outcomes do. `output/tables/sq4/descriptive/` is new: the
+three descriptive tables are neither primary results nor robustness, and putting
+them in either of the other trees would misrepresent what they are. No R number
+is assigned to the log robustness — it is named descriptively, as the
+cap-exclusion and contents-share robustnesses are.
+
+### Preregistration
+
+**Not preregistered.** Recorded in `docs/preregistration_sq4.md`, append **A9**.
+
+### Not changed
+
+H6a and every D1 Part-1 quantity; the H6b primary and its cap robustness; the
+coverage-per-policy primary and robustness; the contents coverage share primary
+and its robustnesses; Section 1.3; H7a's confirmatory status; H7, H8 and H9; the
+legacy R1-R9 battery; the R12 NB2-vs-OLS divergence warning; the tract-total
+deductible fits, which stay superseded; the FIAR appendix in
+`12c_SQ4_appendix_fiar_decomposition.py`.
+
+
+---
+
+## D-PROTECTION-MARGINS — the final SQ4 protection-margin architecture (AUTHOR DECISION, 2026-08-14)
+
+**Status:** implemented. Append-only entry; nothing above it is edited.
+
+This entry consolidates the additional SQ4 financial-protection outcomes into
+one architecture. It is **not** a redesign of H6a, H6b, H7, H8 or H9, none of
+which is touched.
+
+### The architecture
+
+| question | outcome | role |
+|---|---|---|
+| **How much protection?** | coverage per policy | CORE protection-depth result |
+| **What is protected?** | contents coverage share + protection composition | CORE protection-composition result |
+| **How much risk remains?** | **combined deductible (strict valid-code)** | **PRIMARY RETAINED-RISK METRIC** |
+| **What drives retained risk?** | building deductible | DECOMPOSITION |
+| — | contents deductible | APPENDIX DESCRIPTIVE ONLY |
+
+`H6a` (market presence) and `H6b` (total observed coverage) are unchanged. **No
+hypothesis number is created, there is no H6c, H7/H8/H9 are not renumbered, none
+of these outcomes is confirmatory, and H7a remains SQ4's only confirmatory
+test.** No composite index is constructed.
+
+---
+
+### 1. Combined deductible — the estimand
+
+**The SQ4 equity estimand is the STRICT VALID-CODE definition:**
+
+> A policy is strict-eligible when its **building** deductible code is valid
+> **and**, if it carries contents coverage, its **contents** deductible code is
+> valid too. A policy with **no contents coverage** is eligible and contributes a
+> contents component of **zero**, because no contents contract exists. A policy
+> **with** contents coverage but an unreadable contents deductible code is
+> **excluded from numerator and denominator alike**, because its contents
+> deductible is unknown and unknown is not zero.
+
+    combined_deductible_per_policy = ded_k_strict_sum / n_ded_k_strict
+
+**Why not SQ2's convention.** `10_SQ2_indicators.aggregate_year` builds
+
+    ded_k_sum = SUM(ded_b + CASE WHEN has_contents
+                                 THEN COALESCE(ded_c, 0) ELSE 0 END)
+
+so two different situations reach the same "+ 0": a policy with **no contents
+contract** (where zero is correct) and a policy with a contents contract whose
+deductible **cannot be read** (where the value is unknown). The equity estimand
+keeps the first and refuses the second.
+
+**The reason is MEASUREMENT / ESTIMAND VALIDITY, not material coefficient bias.**
+The strict rule removes about **80 policies nationwide — roughly 33 per million**
+of the relevant book, across **80 tracts**, and moves the poverty coefficient by
+about **0.05%**. Adopting the correct convention is therefore essentially free.
+That is why it costs nothing to be right; it is **not** why the legacy convention
+would have been right.
+
+### 2. SQ2 is protected
+
+`10_SQ2_indicators.py`, `sq2_core.py`, the DII definitions, the SQ2 output
+artefacts and the SQ2 tests are **unmodified**. SQ2 keeps the legacy convention
+deliberately: its own internal comparability rests on it.
+
+The strict quantity is built **inside the SQ4 path**, by
+`sq4_contract_term_aggregate()` in `12_SQ4_equity.py` — one policy-level DuckDB
+pass over `nfip_sfh_analysis.parquet`, harmonised through
+`10_SQ2_indicators.crosswalk_harmonize` so the project's crosswalk allocation is
+respected exactly. Its recomputed policy, contents and valid-building-code counts
+are **tied out against the SQ2 panel per tract on every run**, and a mismatch
+raises rather than warns.
+
+The two are **different estimands**, documented as such. Neither overwrites the
+other.
+
+### 3. Combined deductible — model
+
+    combined_deductible_per_policy = b0 + b1*poverty_pct + b2*log_owner_occ
+                                     + b3*flood_eal + State FE + e
+
+Raw-dollar OLS; poverty linear; D1's B1 controls exactly; county-clustered SE;
+equal-tract weighting; no minimum-policy floor; no outlier deletion; no rounding
+of the crosswalk-adjusted denominator; `n_policies` is never the denominator.
+
+Sample **n = 63,955**, 2,927 county clusters, 51 States, 2,453,084
+strict-eligible policies.
+
+Result: **+$3.882 per +1 pp poverty** (cluster SE 1.108, p 4.7e-04), i.e.
+**+$38.8 per +10 pp** [+$17.1, +$60.5]; R² 0.0324.
+
+**Named robustness:** log-dollar OLS on the same sample, using `log()` and not
+`log1p()` — β +0.001024, **+1.029% per +10 pp**, exact `100·(exp(10β) − 1)`.
+Sign and substantive conclusion agree. It is **not** an equally preferred model.
+
+### 4. Combined deductible — shape
+
+The decile mean rises from ≈$3,124 to ≈$3,407 (decile 9) and then **declines to
+≈$3,335 in decile 10**; the median pins near $3,000 across the upper poverty
+distribution. The thesis wording is therefore:
+
+> *Combined deductibles are generally higher in higher-poverty tracts, although
+> the relationship plateaus in the upper poverty distribution and slightly
+> reverses in the highest decile.*
+
+The linear term is a **parsimonious average association**, never a monotonic
+claim. `_bd_shape_statement()` generates the sentence from the profile on every
+run and can only print a monotonic claim when the data are monotone. **No
+segmented model, no threshold, no quadratic primary, no spline.**
+
+### 5. Interpretation limits
+
+Allowed: *a higher combined deductible represents greater retained financial
+exposure under the observed policy contract.*
+
+**Not** claimed anywhere: that poverty causes deductible increases, that poorer
+households choose higher deductibles, or that anyone optimises premiums through
+deductible choice. The data record contracted terms, not motives.
+
+### 6. Building deductible — role changed, model unchanged
+
+**Not one coefficient, standard error, sample rule, control, denominator or
+transformation moved.** Same `ded_b_sum_y1 / n_ded_b_y1`, same n = 63,956, same
+linear poverty term, same D1 B1 controls, same State FE, same county clustering,
+same raw-dollar primary, same log robustness — **+$87.0 per +10 pp** as approved
+on 2026-08-13.
+
+What changed is the **analytical role**: from standalone supporting outcome to
+**DECOMPOSITION of the combined retained-risk result**. `BD_ROLE_CHANGE_NOTE`
+records exactly that.
+
+**The finding it carries:** the retained-risk gradient is concentrated in the
+**building** component. Building is +$335 across the poverty deciles while
+combined is +$211, because the contents component *falls* by $124 as contents
+coverage becomes less prevalent.
+
+This is an **arithmetic / compositional** decomposition — the combined amount is
+the building amount plus a contents component that exists only where contents
+coverage does. It is **not mediation, not an indirect effect and not a causal
+pathway**, and no such model is fitted.
+
+### 7. Contents coverage — the approved model is untouched
+
+The approved CCS primary (Papke–Wooldridge fractional logit, D1 B1 controls,
+county-clustered, equal tract, no floor, exact 0 and 1 retained) is unchanged:
+**−3.678 pp of share per +10 pp poverty**.
+
+What is **promoted to CORE interpretation** is the contents-composition block
+that decomposes it.
+
+**The building-only identity, VERIFIED not assumed.** From the policy-level file:
+no observed policy carries **neither** coverage, so every policy without contents
+coverage necessarily carries building coverage, and `n_policies − n_contents` is
+**exactly** the building-only count. The identity is re-asserted **per tract on
+every run** and raises if it fails.
+
+**The caveat that travels with it.** About 0.12% of observed policies carry
+contents coverage and **no** building coverage. They sit inside CCS's numerator,
+so **CCS means "share carrying contents coverage", not "share carrying both"**.
+Its *complement* is unambiguous. Numerically tiny; conceptually worth stating.
+
+**Policy composition across poverty** (policy-weighted, from counts): the share
+of observed policies that are building-only rises **10.89% → 22.64%** from the
+lowest to the highest poverty decile — **+11.75 pp**.
+
+**Income terciles** (the project's existing policy-weighted national bands,
+$75,313 / $106,392, reused unchanged — no new method): building-only share
+**22.40% (low) / 15.87% (medium) / 11.55% (high)**.
+
+**Two estimands, never conflated.** Equal-tract answers "what does the average
+tract look like"; policy-weighted answers "what does the average observed policy
+look like". Both are reported in separately named columns, and the
+policy-weighted share is always built from policy **counts**, never from a mean
+of tract shares.
+
+**Supporting boundary decomposition** (labelled supporting; not hypotheses, not
+confirmatory, no inference family declared): Pr(CCS = 0) **+0.83 pp**,
+Pr(CCS = 1) **−2.67 pp**, and the level among strictly interior tracts
+**−4.50 pp**, all per +10 pp poverty.
+
+**Within-State support:** CCS 87.4% → 74.1% across residual-poverty deciles —
+about **93%** of the national decile range survives State demeaning, so the
+gradient is not a between-State artefact.
+
+**≥5-policy sensitivity** (a **targeted sample sensitivity** describing a
+**different population**, not cleaning, not a corrected sample, not a preferred
+population): retains **97.6% of policies**, building-only share still
+**10.72% → 22.59%**. The ≥10 view is secondary only. The boundary *states* are
+small-book sensitive; the policy-weighted composition gradient is not.
+
+**Leave-one-State-out** over the approved CCS specification: APE range
+**[−3.834, −3.516]**, median −3.679, **zero sign reversals**, all 51 fits
+significant. Stored as a robustness table, not printed into the main text.
+
+### 8. Contents deductible — appendix descriptive only
+
+Status: **AUTHOR-REVIEWED — APPENDIX DESCRIPTIVE ONLY.** Not pending: the review
+is closed. Not dropped: the outcome keeps descriptive value.
+
+    contents deductible = ded_c_sum_y1 / n_ded_c_y1
+
+**No regression coefficient is promoted.** About **48.5%** of tracts sit at
+exactly $1,000 and that share does not move across the poverty distribution, so
+the tract median is effectively immovable and any mean gradient describes the
+upper tail alone; a linear coefficient would report a tail movement as a shift in
+the typical contract.
+
+**Selection caveat, recorded with the result:** the outcome is undefined wherever
+no contents-covered policy exists (**2,183 tracts**, absent and never coded $0),
+and that absence is patterned by poverty through exactly the quantity the
+approved contents coverage share measures directly.
+
+Retained: the poverty-decile profile with availability, and the deductible-tier
+table. No ordinal model.
+
+### 9. CTU — not promoted
+
+The static contents-composition evidence is strong; the dynamic
+`share_contents_2023 − share_contents_2024` pattern is weak and non-monotone
+across poverty deciles. CTU stays a **descriptive dynamic diagnostic**. No
+regression, no hypothesis, not in the core block.
+
+### 10. FIAR / premium — not promoted
+
+The diagnostic correlations are descriptive and the FIAR join covers only part of
+the sample. They are **not** in the main equity result and **no affordability
+mechanism is claimed**.
+
+### 11. Flood EAL
+
+The approved D1 control architecture is kept for every model:
+`poverty_pct + log_owner_occ + flood_eal + State FE`, county-clustered.
+`FLOOD_EALT` is described as **modelled flood expected annual loss** — never as
+pure flood hazard, a flood probability, or physical exposure. The nested
+with/without comparisons remain **methods support only**; EAL is not removed.
+
+### 12. Status map
+
+| | |
+|---|---|
+| **CURRENT / FITTED** | coverage per policy · contents coverage share · combined deductible (strict) · building deductible |
+| **CURRENT DESCRIPTIVE** | contents protection composition · contents deductible (appendix) |
+| **NOT CURRENT** | legacy tract-total deductible metrics · SQ2's legacy combined convention as an SQ4 equity primary |
+| **PENDING** | **none** |
+
+`CONTRACT_TERM_ESTIMANDS` now carries three `AUTHOR-APPROVED AND FITTED` entries
+and one `AUTHOR-REVIEWED — APPENDIX DESCRIPTIVE ONLY`.
+`PENDING_CONTRACT_TERM_ESTIMANDS` is derived from that map and is **empty**; the
+new `DESCRIPTIVE_LABEL` exists precisely so "not decided yet" and "decided, and
+the decision was not to fit a coefficient" cannot collapse into each other.
+
+The tract-total `combined_ded` and `contents_ded` rows in 12b stay
+`ARCH_SUPERSEDED`, with notes naming what replaced each and stating that neither
+legacy coefficient is reused or quoted.
+
+### Outputs
+
+    output/tables/sq4/primary/03_combined_deductible_per_policy_2024.csv
+    output/tables/sq4/primary/03_combined_deductible_coefficients_2024.csv
+    output/tables/sq4/primary/03_combined_deductible_strict_rule_2024.csv
+    output/tables/sq4/primary/03_contents_composition_by_poverty_2024.csv
+    output/tables/sq4/primary/03_contents_composition_income_terciles_2024.csv
+    output/tables/sq4/primary/03_contents_composition_identity_audit_2024.csv
+    output/tables/sq4/primary/03_contents_composition_boundary_2024.csv
+    output/tables/sq4/primary/03_contents_composition_within_state_2024.csv
+    output/tables/sq4/primary/03_multi_margin_equity_summary_2024.csv
+    output/tables/sq4/primary/03_multi_margin_by_poverty_2024.csv
+    output/tables/sq4/descriptive/building_deductible_decomposition_2024.csv
+    output/tables/sq4/descriptive/contents_deductible_descriptive_2024.csv
+    output/tables/sq4/descriptive/contents_deductible_poverty_profile_2024.csv
+    output/tables/sq4/descriptive/contents_deductible_tiers_2024.csv
+    output/tables/sq4/robustness/r_combined_deductible_log_2024.csv
+    output/tables/sq4/robustness/r_contents_composition_floor5_2024.csv
+    output/tables/sq4/robustness/r_contents_composition_floor10_2024.csv
+    output/tables/sq4/robustness/r_contents_composition_leave_one_state_out_2024.csv
+
+Descriptive filenames throughout; **no R number is invented**.
+`03_multi_margin_by_poverty_2024.csv` is prepared as a **table input** for the
+later multi-margin, contents-composition and deductible-decomposition figures;
+`13_figures.py` is not redesigned in this task.
+
+### Preregistration
+
+**Not preregistered.** Recorded in `docs/preregistration_sq4.md`, append **A10**.
+
+### Not changed
+
+H6a and every D1 Part-1 quantity; H6b; the coverage-per-policy primary and its
+cap robustness; the contents-coverage-share primary and its robustnesses; the
+building-deductible model in every respect except its stated role; Section 1.3;
+H7a's confirmatory status; H7, H8, H9; the legacy R1-R9 battery; the tract-total
+deductible fits; the FIAR appendix in `12c_SQ4_appendix_fiar_decomposition.py`;
+and the whole of SQ2.
+
+
+---
+
+## D-SQ4-FREEZE — final SQ4 equity architecture frozen (AUTHOR DECISION, 2026-08-14)
+
+**Status:** frozen. Append-only entry; nothing above it is edited. This entry
+closes the SQ4 equity analysis. It records no new model.
+
+### What is frozen
+
+| block | outcome | role | headline |
+|---|---|---|---|
+| H6a | observed NFIP market presence | confirmatory-adjacent primary, unchanged | −3.783 pp per +10 pp poverty |
+| H6b | total observed NFIP coverage | primary, unchanged | −17.84% per +10 pp |
+| A | coverage per policy | CORE protection-depth | −$18,791 per +10 pp |
+| B | contents coverage share | CORE protection-composition | −3.678 pp APE per +10 pp |
+| B | policy-weighted building-only share | CORE interpretation of B | 10.89% → 22.64% across poverty deciles |
+| C | combined deductible (strict valid-code) | **PRIMARY RETAINED-RISK METRIC** | +$38.82 per +10 pp |
+| D | building deductible | DECOMPOSITION of C | +$86.97 per +10 pp |
+| E | contents deductible | APPENDIX DESCRIPTIVE ONLY | no coefficient promoted |
+| F | CTU | diagnostic bridge only | not promoted |
+
+H7, H8 and H9 are unchanged. H7a remains SQ4's only confirmatory test. There is
+no H6c and nothing is renumbered.
+
+### Changes made at the freeze
+
+**1. The ≥ 10-policy sensitivities were retired.** BOTH of them: the
+contents-composition floor added on 2026-08-14 and the contents-coverage-share
+floor added on 2026-08-13. Each restated what its ≥ 5 twin says on a smaller
+share of the book — ~94% of policies against ~98% — so each added a number
+without adding a fact.
+
+**≥ 5 is now the single targeted small-denominator sensitivity** for the
+contents outcomes. `CCS_FLOORS` and `CCP_FLOORS` are both `(5,)`, and
+`RETIRED_ROBUSTNESS_OUTPUTS` in `12b_SQ4_robustness.py` names the two retired
+files so any canonical copy an earlier run wrote is deleted on the next run
+through the project's existing stale-output mechanism.
+
+The historical evidence remains in the pre-approval diagnostic scripts and their
+`output/tables/sq4/diagnostics/` tables. It is allowed to show that ≥ 10 was
+examined; what it may not do is appear as part of the final analysis.
+
+**2. The CCS boundary decomposition moved out of the primary tree.**
+Pr(CCS = 0), Pr(CCS = 1) and the level among strictly interior tracts are
+supporting evidence about the approved CCS result, and leaving the file beside
+the primaries invited a reader to weigh it against them. **The fitted values are
+unchanged**; only the destination changed, from
+`primary/03_contents_composition_boundary_2024.csv` to
+`descriptive/contents_composition_boundary_2024.csv`. The stale primary copy is
+removed on every write path.
+
+**3. Stale current-architecture status claims were corrected.** Five present-
+tense statements still said contract-term estimands were pending, or that the
+Section-1.4 contents fit was "pending" rather than superseded:
+
+* `12_SQ4_equity.py` module docstring (Section 1.4 under "PENDING MODEL-SPECIFICATION REVIEW");
+* the `PENDING_LABEL` comment ("still describes the per-policy estimands, which genuinely remain unfitted");
+* `compute_pooled_models`' docstring ("one pending diagnostic");
+* `12b_SQ4_robustness.py`'s header ("contents take-up is pending");
+* R10's console block ("Section 1.4 holds one PENDING MODEL-SPECIFICATION REVIEW outcome (contents take-up)").
+
+Each was corrected to say what is true: the Section-1.4 contents fit is
+SUPERSEDED by the approved fractional-logit primary, and **no contract-term
+estimand awaits a model decision**. Historical entries — anything phrased "until
+then", "was", "since" — were left exactly as they are.
+
+`PENDING_LABEL` and `PENDING_CONTRACT_TERM_ESTIMANDS` are retained but now
+describe nothing, so the three-way status vocabulary stays expressible and 12b's
+re-export keeps working.
+
+### The final reporting hierarchy for contents protection
+
+1. **Policy-weighted building-only interpretation.** The share of observed NFIP
+   policies carrying building coverage but no contents coverage rises from
+   ≈10.9% in the lowest-poverty decile to ≈22.6% in the highest.
+2. **Adjusted CCS primary.** +10 pp poverty is associated with ≈3.68 percentage
+   points lower contents coverage share.
+3. **Income-tercile descriptive comparison.** ≈22.4% building-only in the
+   low-income tercile against ≈11.6% in the high-income tercile.
+4. **Supporting:** within-State persistence, the ≥ 5 sensitivity,
+   leave-one-State-out, and the boundary decomposition.
+
+Equal-tract and policy-weighted estimands stay explicitly separate throughout.
+
+### Terminology preserved
+
+`1 − CCS` **is** the building-only share: the policy-level identity — no
+observed policy carries neither coverage — is verified from the analysis file and
+re-asserted per tract on every run. The caveat travels with it: a small number of
+contents-only policies exist, so **CCS is the share carrying contents coverage,
+not the share carrying both components**. This is not silently simplified.
+
+`FLOOD_EALT` is described as **modelled flood expected annual loss** everywhere;
+never as pure flood hazard, a flood probability, or physical exposure alone.
+Coefficients are read as socioeconomic associations *conditional on* modelled
+flood expected annual loss. The nested M0/M1 comparisons stay diagnostic /
+methodological support and are not a robustness family.
+
+### Canonical run
+
+All three stages were run in FINAL mode in the canonical environment
+(`miniforge3/envs/python_course`, Python 3.12.13):
+
+    python src/12_SQ4_equity.py --mode final --allow-dirty --force
+    python src/12b_SQ4_robustness.py --mode final --allow-dirty --force
+    python src/12c_SQ4_appendix_fiar_decomposition.py --mode final --allow-dirty --force
+
+`--allow-dirty` was necessary because the canonical outputs are themselves
+version-controlled: the code and the artefacts it produces are committed
+together in one commit, so the tree cannot be clean at the moment of the run.
+The manifests therefore record `working_tree_dirty: true` for this run. The
+outputs and the code that produced them are nonetheless in the same commit, which
+is what the reproducibility claim rests on.
+
+### Numerical freeze
+
+Every approved value was re-verified against the canonical artefacts and none
+drifted. The full table is in `docs/sq4_results_manifest.md`.
+
+### Not changed
+
+`10_SQ2_indicators.py`, `sq2_core.py`, every SQ2 definition and artefact, the SQ3
+files, and the SQ1 files. `13_figures.py` was not redesigned.
+
+### Commit
+
+Recorded in `docs/sq4_results_manifest.md` once created.

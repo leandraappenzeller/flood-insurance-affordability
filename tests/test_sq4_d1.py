@@ -23,6 +23,7 @@ tie-outs need data/processed/*, and skip when it is absent.
 from __future__ import annotations
 
 import importlib.util
+import io
 import os
 import sys
 
@@ -41,6 +42,7 @@ eq = importlib.util.module_from_spec(_spec)
 sys.modules["sq4_equity_d1"] = eq
 _spec.loader.exec_module(eq)
 
+_SRC_12B = os.path.join(_SRC, "12b_SQ4_robustness.py")
 with open(os.path.join(_SRC, "12_SQ4_equity.py"), encoding="utf-8") as _f:
     _SOURCE = _f.read()
 
@@ -539,20 +541,62 @@ class TestSection14Alignment:
         assert eq._metric_status("total_coverage") == "SUPERSEDED_BY_D1"
         assert eq._metric_status("building_ded") == "NOT_CONTRACT_TERM_ESTIMAND"
 
-    def test_contract_term_estimands_are_declared_pending_not_fitted(self):
-        """The four per-policy estimands must be NAMED but not modelled."""
+    def test_all_four_contract_term_estimands_are_named_with_a_status(self):
+        """The four per-policy estimands must all be NAMED, each with its own
+        current status.
+
+        UPDATED 2026-08-14, when the last of them was decided. Three now carry
+        an approved specification and are fitted; the fourth was reviewed and
+        deliberately left unfitted, which is a THIRD status and not a synonym
+        for either of the others. The list they used to share was called
+        PENDING and held all four; keeping a decided outcome in it is how a
+        reader ends up being told a result printed forty lines earlier does not
+        exist."""
         assert eq.PENDING_LABEL == "PENDING MODEL-SPECIFICATION REVIEW"
-        labels = [lab for lab, _col in eq.PENDING_CONTRACT_TERM_ESTIMANDS]
-        assert len(labels) == 4
-        joined = " ".join(labels).lower()
+        assert eq.APPROVED_LABEL == "AUTHOR-APPROVED AND FITTED"
+        assert eq.DESCRIPTIVE_LABEL.startswith("AUTHOR-REVIEWED")
+        assert len(eq.CONTRACT_TERM_ESTIMANDS) == 4
+        joined = " ".join(lab for lab, *_ in eq.CONTRACT_TERM_ESTIMANDS).lower()
         for token in ("coverage per policy", "building deductible per policy",
                       "contents deductible per contents policy",
                       "combined deductible per policy"):
             assert token in joined, token
-        # none of them is an estimated outcome anywhere in this stage
-        fitted = {m[0] for m in eq.METRICS}
-        for _lab, col in eq.PENDING_CONTRACT_TERM_ESTIMANDS:
-            assert col not in fitted
+        for _lab, _col, status, _where in eq.CONTRACT_TERM_ESTIMANDS:
+            assert status in (eq.PENDING_LABEL, eq.APPROVED_LABEL,
+                              eq.DESCRIPTIVE_LABEL), status
+        # the three derived views must partition the map, never disagree with it
+        assert (len(eq.PENDING_CONTRACT_TERM_ESTIMANDS)
+                + len(eq.FITTED_CONTRACT_TERM_ESTIMANDS)
+                + len(eq.DESCRIPTIVE_CONTRACT_TERM_ESTIMANDS)) == 4
+
+    def test_nothing_remains_pending_a_model_decision(self):
+        """Since 2026-08-14 every contract-term estimand has been decided."""
+        assert len(eq.PENDING_CONTRACT_TERM_ESTIMANDS) == 0
+
+    def test_the_reviewed_but_unfitted_estimand_is_the_contents_deductible(self):
+        d = {lab: where
+             for lab, _col, where in eq.DESCRIPTIVE_CONTRACT_TERM_ESTIMANDS}
+        assert len(d) == 1
+        assert "contents deductible per contents policy" in d
+        assert "NO coefficient is promoted" in d[
+            "contents deductible per contents policy"]
+        # reviewed and unfitted is NOT the same as dropped
+        assert "dropped" not in eq.DESCRIPTIVE_LABEL.lower()
+
+    def test_the_approved_three_name_where_each_is_fitted(self):
+        approved = {lab: where
+                    for lab, _col, where in eq.FITTED_CONTRACT_TERM_ESTIMANDS}
+        assert len(approved) == 3
+        assert "coverage per policy" in approved
+        assert "building deductible per policy" in approved
+        assert "combined deductible per policy" in approved
+        assert "ded_b_sum_y1 / n_ded_b_y1" in approved[
+            "building deductible per policy"]
+        assert "STRICT" in approved["combined deductible per policy"]
+        # and all three really are fitted in this module
+        assert callable(eq.compute_coverage_per_policy)
+        assert callable(eq.compute_building_deductible)
+        assert callable(eq.compute_combined_deductible)
 
     def test_final_summary_does_not_quote_the_superseded_coverage_model(self):
         """FINAL SUMMARY item 3 must read D1, not the legacy 1.4 total-coverage row."""
@@ -780,11 +824,23 @@ class TestHypothesisDocumentation:
 
 
 class TestContentsTakeupIsPending:
-    """contents_takeup must not read as a finished primary thesis result."""
+    """The Section-1.4 contents fit must not read as a finished primary result.
 
-    def test_status_is_pending_not_primary(self):
-        assert "contents_takeup" in eq.PENDING_SPEC_REVIEW_METRICS
-        assert eq._metric_status("contents_takeup") == "PENDING_MODEL_SPECIFICATION_REVIEW"
+    RENAMED IN SPIRIT ON 2026-08-13, not in name: the specification review
+    CLOSED that day and the outcome now has an approved model — the Contents
+    coverage share block in 12 (fractional logit, D1 B1 controls). What these
+    tests still guard is the thing they always guarded: the Section-1.4 OLS on
+    the LEGACY control set must never be presented as that result. Its status
+    moved from PENDING to SUPERSEDED, which is a stronger statement, not a
+    weaker one. The class name is left alone to keep the history greppable.
+    """
+
+    def test_status_is_superseded_not_primary_and_no_longer_pending(self):
+        assert eq.PENDING_SPEC_REVIEW_METRICS == (), (
+            "nothing is pending a model-family decision since 2026-08-13")
+        assert eq._metric_status("contents_takeup") == \
+            "SUPERSEDED_BY_CONTENTS_COVERAGE_SHARE"
+        assert "contents_takeup" in eq.SUPERSEDED_BY_CCS
 
     def test_no_section_1_4_outcome_is_primary(self):
         for name, *_ in eq.PRIMARY_OLS_METRICS:
@@ -799,8 +855,11 @@ class TestContentsTakeupIsPending:
         du["contents_takeup"] = np.clip(du["poverty_pct"] / 2.0, 0, 100)
         sd = pd.get_dummies(du["state_fips"], prefix="state", drop_first=True)
         res = eq.compute_primary_poverty_models(du, sd, eq.PRIMARY_OLS_METRICS)
+        # PENDING until 2026-08-13, SUPERSEDED since: the outcome gained an
+        # approved model (the Contents coverage share block) and this
+        # legacy-control OLS of it is not that model.
         assert (res["individual"]["status"]
-                == "PENDING_MODEL_SPECIFICATION_REVIEW").all()
+                == "SUPERSEDED_BY_CONTENTS_COVERAGE_SHARE").all()
 
     def test_console_marks_section_1_4_pending(self):
         src = _SOURCE[_SOURCE.index("def _print_poverty_gradient"):]
@@ -808,28 +867,48 @@ class TestContentsTakeupIsPending:
         assert "PENDING_LABEL" in src
         assert "NOT a final primary result" in src
 
-    def test_final_summary_does_not_present_it_as_a_primary_finding(self):
+    def test_final_summary_reports_the_contract_term_status_explicitly(self):
+        """UPDATED 2026-08-14. The summary used to name PENDING_LABEL because
+        contract-term estimands were awaiting a decision. All four have now
+        been decided, so it counts the three status buckets instead — the same
+        guarantee (the reader is told where each estimand stands) expressed
+        against the architecture that actually exists."""
         src = _SOURCE[_SOURCE.index("def print_final_summary"):]
         src = src[:src.index("\ndef ")]
-        assert "PENDING_LABEL" in src
-        assert "Contract-term / composition:" not in src, (
-            "the contract-term effect must not be listed among the summary's "
-            "primary claims while its specification is pending")
+        for name in ("FITTED_CONTRACT_TERM_ESTIMANDS",
+                     "DESCRIPTIVE_CONTRACT_TERM_ESTIMANDS",
+                     "PENDING_CONTRACT_TERM_ESTIMANDS"):
+            assert name in src, name
+        assert "Contract-term / composition:" not in src
 
-    def test_no_estimator_was_selected_for_the_bounded_share(self):
-        """This task must not have introduced a share-specific estimator."""
+    def test_only_the_approved_share_estimator_exists(self):
+        """SUPERSEDED ASSERTION, kept as a record of what changed.
+
+        Until 2026-08-13 no share-specific estimator was allowed in 12, because
+        none was approved. The author then selected the Papke-Wooldridge
+        fractional logit for the contents coverage share, and 12 owns it (12b
+        imports 12, so the shared definition has to live here). The OTHER
+        candidate families were not selected and must still be absent.
+        """
         code = TestNoRetransformation._code_only(_SOURCE)
-        for banned in ("betareg", "beta_regression", "fracreg",
-                       "fractional_logit", "_frac_logit"):
+        assert "_frac_logit" in code
+        for banned in ("betareg", "beta_regression", "fracreg"):
             assert banned not in code, banned
 
 
 class TestContractTermStillPending:
-    def test_four_per_policy_estimands_named_and_unfitted(self):
-        assert len(eq.PENDING_CONTRACT_TERM_ESTIMANDS) == 4
+    def test_no_contract_term_estimand_is_pending_any_more(self):
+        """RENAMED IN SPIRIT, kept in place: the class asserts the state of the
+        contract-term map, and since 2026-08-14 that state is 'all decided'.
+
+        The Section-1.4 tract-total METRICS are still not the contract terms —
+        that part has not changed and is asserted below."""
+        assert len(eq.CONTRACT_TERM_ESTIMANDS) == 4
+        assert len(eq.PENDING_CONTRACT_TERM_ESTIMANDS) == 0
+        # no contract-term estimand is a Section-1.4 METRICS outcome
         fitted = {m[0] for m in eq.METRICS}
-        for _label, col in eq.PENDING_CONTRACT_TERM_ESTIMANDS:
-            assert col not in fitted, f"{col} must not be an estimated outcome"
+        for _label, col, _status, _where in eq.CONTRACT_TERM_ESTIMANDS:
+            assert col not in fitted, f"{col} must not be a Section-1.4 metric"
 
     def test_documented_as_pending_in_the_decision_record(self):
         dec = _doc("decisions_sq4.md")
@@ -949,7 +1028,7 @@ class TestSavePrimaryOutputs:
         prim = pd.read_csv(redirected_outputs / f"01_primary_poverty_models_{eq.YEAR}.csv")
         sup = pd.read_csv(redirected_outputs
                           / f"01_superseded_tract_total_models_{eq.YEAR}.csv")
-        assert (prim["status"] == "PENDING_MODEL_SPECIFICATION_REVIEW").all()
+        assert (prim["status"] == "SUPERSEDED_BY_CONTENTS_COVERAGE_SHARE").all()
         assert set(sup["status"]) == {"SUPERSEDED_BY_D1", "NOT_CONTRACT_TERM_ESTIMAND"}
         assert (sup.loc[sup["metric"] == "total_coverage", "superseded_by"]
                 .str.contains("D1 Part 2").all())
@@ -1169,19 +1248,57 @@ class TestLegacyBlocksAreLabelled:
 
 
 class TestContentsTakeupFracLogitPending:
-    def test_frac_logit_is_labelled_pending_not_selected(self, rb):
+    """The fractional logit's status, before and after 2026-08-13.
+
+    It was R6's pending-review diagnostic; it is now the APPROVED estimator for
+    the contents coverage share, and it moved from 12b to 12 unchanged so both
+    stages call one function. What must still be true is that R6's own row —
+    the same estimator on the LEGACY control set — is not mistaken for the
+    approved model. The class name is left alone to keep the history greppable.
+    """
+
+    def test_frac_logit_is_the_approved_estimator_and_lives_in_12(self, rb):
         import inspect
-        doc = inspect.getdoc(rb._frac_logit) or ""
-        assert "PENDING-REVIEW DIAGNOSTIC" in doc
-        assert "not a selected estimator" in doc.lower()
+        doc = inspect.getdoc(eq._frac_logit) or ""
+        assert "Papke" in doc and "Wooldridge" in doc
+        assert "quasi" in doc.lower()
+        # exact 0/1 are admitted, and the docstring says nothing may change that
+        assert "EXACT 0 and EXACT 1" in doc
+        assert "clips" in doc or "clip" in doc.lower()
+        # 12b calls the identical function rather than keeping a second copy.
+        # Compared by SOURCE, not by identity: the two test modules load 12
+        # separately, so `rb._frac_logit is eq._frac_logit` is False for a
+        # reason that has nothing to do with the code under test.
+        assert inspect.getsource(rb._frac_logit) == inspect.getsource(eq._frac_logit)
+        with io.open(_SRC_12B, encoding="utf-8") as fh:
+            rb_text = fh.read()
+        assert "_frac_logit       = _EQ._frac_logit" in rb_text
+        assert rb_text.count("def _frac_logit(") == 0, (
+            "12b must not keep a second fractional logit")
 
-    def test_contents_takeup_status_is_still_pending(self):
-        assert eq._metric_status("contents_takeup") == "PENDING_MODEL_SPECIFICATION_REVIEW"
+    def test_r6s_row_is_not_the_approved_model(self, rb):
+        st = rb.metric_architecture_status("contents_takeup", "frac_logit")
+        assert st["architecture_status"] == "superseded_diagnostic"
+        assert "NOT the approved model" in st["architecture_note"]
 
-    def test_no_estimator_was_selected_for_the_bounded_share(self):
-        """12_ must still fit no share-specific estimator."""
+    def test_contents_takeup_status_is_superseded_not_pending(self):
+        assert eq._metric_status("contents_takeup") == \
+            "SUPERSEDED_BY_CONTENTS_COVERAGE_SHARE"
+
+    def test_the_selected_estimator_is_the_fractional_logit(self):
+        """SUPERSEDED ASSERTION, kept as a record of what changed.
+
+        Until 2026-08-13 this test asserted that 12 fit NO share-specific
+        estimator, because none was approved. One now is: the author selected
+        the Papke-Wooldridge fractional logit for the contents coverage share,
+        and 12 owns the estimator (12b imports 12, so the shared definition has
+        to live here). Beta regression and the other candidate families were NOT
+        selected and must still be absent.
+        """
         code = TestNoRetransformation._code_only(_SOURCE)
-        for banned in ("_frac_logit", "betareg", "beta_regression", "fracreg"):
+        assert "_frac_logit" in code, (
+            "the approved fractional logit must be implemented in 12")
+        for banned in ("betareg", "beta_regression", "fracreg"):
             assert banned not in code, banned
 
 

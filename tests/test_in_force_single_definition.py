@@ -115,7 +115,11 @@ WRAPPER_OWNERS: dict[str, int] = {
 # directly, because a second call is a call the owner's config check has not seen.
 WRAPPER_CONSUMERS: dict[str, int] = {
     "10_SQ2_indicators.py": 2,  # sq2_core.in_force_sql; was an OWNER until 2026-08-06
-    "12_SQ4_equity.py": 1,      # sq2_core.in_force_sql, for H9's policy universe
+    # sq2_core.in_force_sql, twice: H9's policy universe, and (since the
+    # 2026-08-14 equity freeze) the SQ4 contract-term pass that builds the
+    # strict valid-code combined deductible from the policy file. Both borrow
+    # the same wrapper; neither defines one.
+    "12_SQ4_equity.py": 2,
 }
 
 # The one file that calls 07's predicate directly WITHOUT owning an

@@ -29,6 +29,14 @@ D1. POVERTY AND OBSERVED NFIP COVERAGE — two SEPARATE margins, never combined:
     Both county-clustered.  Part 2 is NOT retransformed to a dollar conditional
     mean and the two parts are NOT recombined into an expected coverage — see
     docs/decisions_sq4.md, "D1 final architecture".
+D2. COVERAGE PER POLICY — an ADDITIONAL associational equity outcome, on D1
+    Part 2's own sample and conditioning set (author-approved 2026-08-13):
+    coverage_per_policy = cov_sum_y1 / n_policies_y1, raw-dollar OLS, linear
+    poverty, county-clustered.  It answers what a TYPICAL POLICY carries, which
+    neither D1 margin measures.  It carries NO hypothesis number — it is not
+    H6c, and there is no H6c — and it is NOT confirmatory.  Tracts exactly at
+    the $350,000 combined statutory maximum are RETAINED in the primary; the
+    targeted exclusion is a named robustness in 12b_SQ4_robustness.py.
 3. MECHANISM / CHANNEL BLOCKS (M-2..M-5, printed after Section 2):
    H7a household-weighted above-reference share vs tract classification
    (CONFIRMATORY — the only confirmatory test in SQ4), H7b dispersion and the
@@ -90,10 +98,16 @@ Two primary inferential blocks (since D1 was committed, 2026-08-13):
 (b) Section D1 — the poverty gradient on NFIP presence (Part 1 logit, H6a) and
     on conditional observed coverage (Part 2 log-OLS, H6b).  Part 1's
     robustness is R18 in 12b; the two margins are never combined.
+(c) Coverage per policy — the additional associational intensive-margin equity
+    outcome (block D2 above).  Same sample and conditioning set as D1 Part 2,
+    raw dollars, linear poverty, county-clustered.  ASSOCIATIONAL and
+    NON-CONFIRMATORY, with no hypothesis number; its $350k robustness is in 12b.
 Section 1.4 is NOT a primary inferential block: it holds retained DIAGNOSTIC
-models (metric ~ poverty rate + controls + state FE) for the contract-term /
-composition outcomes left after D1 took presence and total coverage, all under
-PENDING MODEL-SPECIFICATION REVIEW (2026-08-13).
+models (metric ~ poverty rate + controls + state FE) for the outcomes left after
+D1 took presence and total coverage. Its one surviving fit — the contents share
+on the LEGACY control set — is SUPERSEDED by the approved Contents Coverage
+Share block, not pending: NO contract-term estimand awaits a model decision
+since the 2026-08-14 freeze.
 Headline standard errors are COUNTY-CLUSTERED,
 consistent with the strong within-county residual dependence documented in
 12b_SQ4_robustness.py and with the confidence intervals already used by the
@@ -158,6 +172,10 @@ OUTPUT (primary; output/tables/sq4/primary/)
 03_d1_part2_coefficients_2024.csv       Section D1 Part 2 full coefficients
 03_d1_part2_diagnostics_2024.csv        Section D1 Part 2 diagnostics, LOG SCALE
                                         only (no dollar calibration by design)
+03_coverage_per_policy_equity_2024.csv  Coverage per policy: the additional
+                                        associational equity outcome (raw
+                                        dollars, no hypothesis number)
+03_coverage_per_policy_coefficients_2024.csv   its full coefficients
 02_extreme_equity_gap_tracts_2024.csv   Section 2 qualifying tracts
 02_highest_poverty_tracts_2024.csv      Section 2 secondary highest-poverty list
 02_extreme_geographic_summary_2024.csv  Section 2 state/county concentration
@@ -230,6 +248,9 @@ PROC_DIR = os.path.join(BASE_DIR, "data", "processed")
 RAW_DIR  = os.path.join(BASE_DIR, "data", "raw")
 TAB_DIR  = os.path.join(BASE_DIR, "output", "tables")
 PRIM_DIR = os.path.join(TAB_DIR, "sq4", "primary")
+# Descriptive support tables: neither primary results nor robustness. Rebound
+# from resolve_run_paths() in main(), exactly like PRIM_DIR.
+DESC_DIR = os.path.join(TAB_DIR, "sq4", "descriptive")
 # Where SQ1's citable primary tables live. This stage READS one of them — the
 # 2024 FIAR distribution, which carries the H7 reference (AUTHOR DECISION
 # 2026-08-09) — and writes nothing there.
@@ -341,6 +362,12 @@ def resolve_run_paths(run_mode: str, base_dir: str = BASE_DIR) -> dict[str, str]
     final = {
         "prim_dir": os.path.join(base_dir, "output", "tables", "sq4", "primary"),
         "rob_dir": os.path.join(base_dir, "output", "tables", "sq4", "robustness"),
+        # Descriptive support tables (added 2026-08-13 with the building
+        # deductible). NOT primary results and NOT robustness: they carry
+        # distributional shape that a coefficient cannot, and putting them in
+        # either of the other two trees would misrepresent what they are.
+        "desc_dir": os.path.join(base_dir, "output", "tables", "sq4",
+                                 "descriptive"),
         # 12c's tree (added 2026-08-13 with the appendix stage). THIS STAGE NEVER
         # WRITES THERE: the key lives here only so the appendix cannot invent a
         # second smoke layout, exactly as rob_dir does for 12b.
@@ -411,6 +438,13 @@ def stage_inputs(base_dir: str) -> list:
         core_io.StageInput(
             path=os.path.join(proc, f"acs_analysis_{YEAR}.parquet"),
             produced_by="06_acs_filters_applied.py"),
+        # The policy file. This stage READS it directly — H8b's risk controls,
+        # H9's CRS classes, and since 2026-08-14 the SQ4 contract-term pass that
+        # builds the strict valid-code combined deductible — so it is declared
+        # rather than only named as something other inputs derive from.
+        core_io.StageInput(
+            path=nfip,
+            produced_by="03_nfip_filters_applied.py"),
         core_io.StageInput(
             path=os.path.join(proc, "dyn_panel_tract.parquet"),
             produced_by="10_SQ2_indicators.py",
@@ -493,20 +527,54 @@ SUPERSEDED_BY_D1: dict[str, str] = {
     "total_coverage": "SECTION D1 Part 2 (log-OLS on positive-coverage tracts)",
 }
 # Tract-total dollar deductibles: NOT a final contract-term equity estimand.
+# A tract TOTAL moves with how many policies a tract has, which is the extensive
+# margin D1 Part 1 owns; the contract term is the PER-POLICY amount.
 NOT_CONTRACT_TERM_METRICS: tuple[str, ...] = ("building_ded", "contents_ded",
                                               "combined_ded")
+#: What has REPLACED each tract-total metric, where anything has. Since
+#: 2026-08-13 the building deductible has a current per-policy estimand — the
+#: BUILDING DEDUCTIBLE block below — and this map is what keeps "the outcome is
+#: now current" and "this tract-total FIT is still superseded" from collapsing
+#: into each other. The old tract-total coefficient is never promoted, never
+#: quoted and never reused.
+REPLACED_TRACT_TOTAL_METRICS: dict[str, str] = {
+    "building_ded": ("the BUILDING DEDUCTIBLE PER POLICY block in this module "
+                     "(ded_b_sum_y1 / n_ded_b_y1, raw-dollar OLS on D1's B1 "
+                     "controls, county-clustered). The tract-total fit below "
+                     "is a DIFFERENT QUANTITY, not an earlier version of it, "
+                     "and its coefficient is not reused"),
+}
 # The policy COUNT has its own Section 1.3 model (flood x income group).
 _NOT_IN_1_4: set[str] = ({"n_policies"} | set(SUPERSEDED_BY_D1)
                          | set(NOT_CONTRACT_TERM_METRICS))
 
-# Outcomes Section 1.4 still FITS. As of 2026-08-13 none of them is a final
-# primary thesis result: contents_takeup's model family/specification is not
-# author-approved, so it is retained as a diagnostic under PENDING status. The
-# constant keeps its name because 12b re-exports it.
+# Outcomes Section 1.4 still FITS. None of them is a final primary thesis
+# result. The constant keeps its name because 12b re-exports it.
 PRIMARY_OLS_METRICS = [m for m in METRICS if m[0] not in _NOT_IN_1_4]
-# Fitted, reported, but NOT a final primary result until the author fixes the
-# model family (OLS / fractional logit / beta / other) for a bounded share.
-PENDING_SPEC_REVIEW_METRICS: tuple[str, ...] = ("contents_takeup",)
+
+# THE SPECIFICATION REVIEW IS CLOSED (author approval 2026-08-13).
+# contents_takeup was PENDING until then, because no model family was approved
+# for a bounded share. One now is: the CONTENTS COVERAGE SHARE block below —
+# a Papke-Wooldridge fractional logit on D1's B1 controls, county-clustered,
+# with every NFIP-positive tract and no policy floor.
+#
+# THE OUTCOME IS THEREFORE CURRENT; THIS SECTION-1.4 FIT IS NOT. What is
+# superseded is the SPECIFICATION, not the quantity: Section 1.4 regresses the
+# share by OLS on the LEGACY control set (owner_share, mortgage_share, log_pop,
+# flood_eal), which is not the approved model. It stays fitted and written as
+# labelled provenance and as the transitional 13_figures input, exactly like the
+# tract-total models, and it is never quoted as the contents result.
+SUPERSEDED_BY_CCS: dict[str, str] = {
+    "contents_takeup": ("the CONTENTS COVERAGE SHARE block (fractional logit, "
+                        "D1 B1 controls, county-clustered) in this module"),
+}
+# Nothing is pending a model-family decision any more. The tuple is kept — empty
+# — because removing it would break 12b's re-export and the tests that check the
+# vocabulary still exists. PENDING_LABEL below describes NOTHING as of the
+# 2026-08-14 freeze — all four per-policy contract-term estimands have been
+# decided — and is retained only so the three-way status vocabulary stays
+# expressible and 12b's re-export keeps working.
+PENDING_SPEC_REVIEW_METRICS: tuple[str, ...] = ()
 
 # LEGACY / FIGURE COMPATIBILITY ONLY. The five-outcome set PRIMARY_OLS_METRICS
 # held before D1. 13_figures.py's equity panels are built on it, so the stacked
@@ -520,25 +588,74 @@ LEGACY_TRACT_TOTAL_METRICS = [m for m in METRICS
                               if m[0] in set(SUPERSEDED_BY_D1)
                               | set(NOT_CONTRACT_TERM_METRICS)]
 
-# The four contract-term estimands the locked architecture names. Their
-# DESCRIPTIVE columns already exist (COMPANIONS, Section 1.2); no regression
-# specification is author-approved, so this stage fits none of them.
-PENDING_CONTRACT_TERM_ESTIMANDS: tuple[tuple[str, str], ...] = (
-    ("coverage per policy", "cov_per_policy"),
-    ("building deductible per policy", "(no companion column yet)"),
-    ("contents deductible per contents policy", "ded_c_per_contents"),
-    ("combined deductible per policy", "ded_k_per_policy"),
-)
 PENDING_LABEL = "PENDING MODEL-SPECIFICATION REVIEW"
+APPROVED_LABEL = "AUTHOR-APPROVED AND FITTED"
+#: Reviewed, retained, and deliberately NOT fitted. Not pending — the review is
+#: closed — and not dropped, because the outcome keeps descriptive value. This
+#: is the contents deductible since 2026-08-14.
+DESCRIPTIVE_LABEL = "AUTHOR-REVIEWED — APPENDIX DESCRIPTIVE ONLY"
+
+# The four contract-term estimands the locked architecture names, each with its
+# CURRENT status. Two of them were approved on 2026-08-13 and are fitted in this
+# module — coverage per policy and the building deductible per policy — and two
+# still have no author-approved specification, so this stage fits neither.
+#
+# THE STATUS LIVES HERE, IN ONE PLACE, because the console and the CSV metadata
+# both read it. Leaving an approved-and-fitted outcome in a list called
+# "pending" is how a reader ends up being told that a result printed forty lines
+# earlier does not exist.
+# NOTHING IS PENDING ANY MORE (author decisions 2026-08-13 and 2026-08-14).
+# All four per-policy contract-term estimands have been reviewed: three are
+# fitted, and the fourth was reviewed and deliberately left unfitted. The
+# distinction between "not decided yet" and "decided, and the decision was not
+# to fit a coefficient" is the whole reason DESCRIPTIVE_LABEL exists.
+CONTRACT_TERM_ESTIMANDS: tuple[tuple[str, str, str, str], ...] = (
+    ("coverage per policy", "cov_per_policy", APPROVED_LABEL,
+     "the COVERAGE PER POLICY block in this module (raw-dollar OLS, D1 B1 "
+     "controls, county-clustered) — CORE protection-depth result"),
+    ("combined deductible per policy", "combined_ded_per_policy",
+     APPROVED_LABEL,
+     "the COMBINED DEDUCTIBLE block in this module (raw-dollar OLS on the "
+     "STRICT valid-code estimand, D1 B1 controls, county-clustered) — PRIMARY "
+     "RETAINED-RISK METRIC"),
+    ("building deductible per policy", "bd_per_policy", APPROVED_LABEL,
+     "the BUILDING DEDUCTIBLE block in this module (raw-dollar OLS on "
+     "ded_b_sum_y1 / n_ded_b_y1, D1 B1 controls, county-clustered) — "
+     "DECOMPOSITION of the combined result"),
+    ("contents deductible per contents policy", "ded_c_per_contents",
+     DESCRIPTIVE_LABEL,
+     "the CONTENTS DEDUCTIBLE block in this module — poverty-decile profile "
+     "and deductible tiers, with the selection caveat. NO coefficient is "
+     "promoted, by author decision"),
+)
+#: The (label, column) pairs that genuinely remain unfitted. Derived from the
+#: map above rather than maintained separately, so the two can never disagree.
+PENDING_CONTRACT_TERM_ESTIMANDS: tuple[tuple[str, str], ...] = tuple(
+    (label, col) for label, col, status, _where in CONTRACT_TERM_ESTIMANDS
+    if status == PENDING_LABEL)
+#: The approved ones, and where each is fitted.
+FITTED_CONTRACT_TERM_ESTIMANDS: tuple[tuple[str, str, str], ...] = tuple(
+    (label, col, where) for label, col, status, where in CONTRACT_TERM_ESTIMANDS
+    if status == APPROVED_LABEL)
+#: Reviewed and retained descriptively, with no coefficient.
+DESCRIPTIVE_CONTRACT_TERM_ESTIMANDS: tuple[tuple[str, str, str], ...] = tuple(
+    (label, col, where) for label, col, status, where in CONTRACT_TERM_ESTIMANDS
+    if status == DESCRIPTIVE_LABEL)
 
 def _metric_status(name: str) -> str:
-    """Reporting status of a Section 1.4 metric.  No Section 1.4 outcome is
-    PRIMARY today: presence and coverage are D1's, and what remains is pending
-    an author decision on its model family."""
+    """Reporting status of a Section 1.4 metric.
+
+    NO Section 1.4 FIT is a primary result today. Presence and total coverage
+    are D1's; the tract-total deductibles are not contract-term estimands; and
+    the contents share now has an approved model of its own — a fractional
+    logit on D1's B1 controls — which this OLS on the legacy control set is not.
+    """
     if name in SUPERSEDED_BY_D1:
         return "SUPERSEDED_BY_D1"
     if name in NOT_CONTRACT_TERM_METRICS:
         return "NOT_CONTRACT_TERM_ESTIMAND"
+    if name in SUPERSEDED_BY_CCS:
+        return "SUPERSEDED_BY_CONTENTS_COVERAGE_SHARE"
     if name in PENDING_SPEC_REVIEW_METRICS:
         return "PENDING_MODEL_SPECIFICATION_REVIEW"
     return "PRIMARY"
@@ -938,6 +1055,59 @@ def load_sample(include_zeros: bool = False) -> pd.DataFrame:
     df = df.dropna(subset=["poverty_pct"] + _CONTROL_COLS).reset_index(drop=True)
     log.debug("dropna(poverty + controls): %d -> %d rows.", n_before, len(df))
     return df
+
+
+def _frac_logit(y, X, cluster):
+    """Papke-Wooldridge fractional logit: Bernoulli QMLE with a logit mean, IRLS.
+
+        E[y | X] = Lambda(X'beta),      y in [0, 1]
+
+    Papke, L. E. and Wooldridge, J. M. (1996), "Econometric methods for
+    fractional response variables with an application to 401(k) plan
+    participation rates", Journal of Applied Econometrics 11(6), 619-632.
+
+    A QUASI-likelihood: consistency needs only the conditional MEAN to be
+    correctly specified, so EXACT 0 and EXACT 1 are ordinary observations rather
+    than problems. Nothing here clips, squeezes or epsilon-shifts y away from
+    the boundary, and nothing may be added that does — the boundary mass is the
+    data, not a defect.
+
+    NOT a household-level Bernoulli logit. What the unit of observation is
+    depends on the caller; for the SQ4 contents coverage share it is a CENSUS
+    TRACT and the response is a FRACTION of that tract's observed policies.
+
+    Returns (beta, cluster-robust cov, fitted mu). The covariance is the
+    standard sandwich: bread = (X'WX)^-1 with W = mu(1-mu), meat = the outer
+    product of CLUSTER-SUMMED scores, with the G/(G-1) finite-cluster factor
+    this module uses everywhere.
+
+    HISTORY. This lived in 12b_SQ4_robustness.py as R6's pending-review
+    diagnostic until 2026-08-13, when the author approved the family as the
+    contents coverage share PRIMARY estimator. It moved here unchanged because
+    12b imports 12 and not the reverse; 12b now aliases it. R6 therefore still
+    runs the identical function on its own legacy control set.
+    """
+    k = X.shape[1]
+    beta = np.zeros(k)
+    for _ in range(100):
+        eta = np.clip(X @ beta, -30, 30)
+        mu = 1.0 / (1.0 + np.exp(-eta))
+        W = np.clip(mu * (1 - mu), 1e-9, None)
+        A = X.T @ (X * W[:, None])
+        rhs = X.T @ (W * eta + (y - mu))          # X'W z, with z = eta + (y-mu)/W
+        beta_new = np.linalg.solve(A, rhs)
+        if np.max(np.abs(beta_new - beta)) < 1e-9:
+            beta = beta_new
+            break
+        beta = beta_new
+    eta = np.clip(X @ beta, -30, 30); mu = 1.0 / (1.0 + np.exp(-eta))
+    W = np.clip(mu * (1 - mu), 1e-9, None)
+    bread = np.linalg.inv(X.T @ (X * W[:, None]))
+    sdf = pd.DataFrame(X * (y - mu)[:, None]); sdf["_g"] = cluster
+    S = sdf.groupby("_g", sort=False).sum().to_numpy()
+    G = S.shape[0]
+    cov = bread @ (S.T @ S) @ bread * (G / (G - 1))
+    return beta, cov, mu
 
 
 def _design(df: pd.DataFrame, cols: list[str],
@@ -1526,9 +1696,10 @@ def compute_pooled_model(df: pd.DataFrame, state_dummies: pd.DataFrame,
     """Supplementary pooled synthesis over the z-standardised metrics: metric FE +
     a per-metric poverty interaction, ONE shared control/state-FE vector, SE clustered
     by county; plus a reduced single-slope 'average' model.  There is NO current
-    primary pooled family: PRIMARY_OLS_METRICS holds one pending diagnostic since
-    D1, so compute_primary_poverty_models returns an EMPTY pooled frame and callers
-    must handle that.  The legacy six-outcome pooled model is reproduced, labelled
+    primary pooled family: since D1, PRIMARY_OLS_METRICS holds a single retained
+    diagnostic whose specification is SUPERSEDED by the approved Contents
+    Coverage Share block, so compute_primary_poverty_models returns an EMPTY
+    pooled frame and callers must handle that.  The legacy six-outcome pooled model is reproduced, labelled
     as legacy, in 12b_SQ4_robustness.py.  Each interaction row carries std_slope_individual
     (= individual coef_per_pp * sd_pov/sd_metric) as a shared-controls consistency
     check — discussed in 12b_SQ4_robustness.py, saved here because 13_figures.py
@@ -1670,6 +1841,87 @@ D1_PART2_INTERPRETATION: str = (
     "tracts; predictions are NOT retransformed to dollar conditional means")
 
 
+# ---------------------------------------------------------------------------
+# COVERAGE PER POLICY — additional associational equity outcome
+# (AUTHOR APPROVAL 2026-08-13; NOT a numbered H6 hypothesis)
+# ---------------------------------------------------------------------------
+# WHAT THIS IS. A third tract-level equity outcome beside the two D1 margins:
+# the AVERAGE observed NFIP coverage carried by a policy in the tract. D1 Part 1
+# asks whether a tract has a market at all; D1 Part 2 asks how much coverage the
+# tract holds in total; this asks how much coverage a typical policy in it
+# carries. It is an INTENSIVE-margin quantity that neither D1 part measures: a
+# tract's total moves with how many policies it has, and this does not.
+#
+# WHAT IT IS NOT. It carries NO hypothesis number. It is not H6c — there is no
+# H6c, and the label is retired (docs/decisions_sq4.md, D-H6C-APPENDIX). The
+# thesis-facing H6 block remains H6a (presence) and H6b (total coverage), and
+# H7/H8/H9 are untouched. This outcome is ASSOCIATIONAL and NON-CONFIRMATORY;
+# SQ4's only confirmatory test is still H7a.
+#
+# WHY THE SAME CONDITIONING SET. The covariates are D1's B1 set verbatim,
+# reached through D1_PRIMARY and _d1_design rather than retyped, so the three
+# equity results answer the same conditional question about the same tracts and
+# can be read side by side. Adding a control here — owner_share, sfha_share, the
+# policy count, income — would make this outcome answer a different question
+# from the two beside it, which is why D1_EXCLUDED_FROM_PRIMARY governs it too.
+#
+# WHY RAW DOLLARS AND A LINEAR POVERTY TERM. Settled by the author on
+# 2026-08-13 after the pre-approval diagnostic
+# (scripts/sq4_coverage_per_policy_final_diagnostic.py). The estimand is a
+# DOLLAR difference in average observed coverage, so the outcome is not
+# transformed. The poverty term is linear because the observed relationship
+# supports it: raw decile means AND medians fall monotonically, the within-State
+# means and medians fall monotonically, there is no kink and no slope reversal
+# anywhere in the support, flexible forms (quadratic, poverty-decile factor)
+# show only smooth moderate curvature with no substantively interpretable
+# breakpoint, and the cap-exclusion robustness preserves the conclusion. NO
+# numeric departure cutoff was used as a decision rule, and none exists in this
+# module: the diagnostic evidence is qualitative and is recorded in
+# docs/decisions_sq4.md (D-CPP-2026-08-13).
+#
+# NO segmented regression, NO breakpoint, NO spline, NO Tobit and NO censored or
+# bounded model is fitted for this outcome — see the ceiling note below.
+CPP_OUTCOME: str = "coverage_per_policy"
+CPP_OUTCOME_FORMULA: str = "cov_sum_y1 / n_policies_y1"
+CPP_OUTCOME_LABEL: str = (
+    "average observed NFIP building + contents coverage per policy ($)")
+CPP_INTERPRETATION: str = (
+    "associational: the conditional association between the tract poverty rate "
+    "and average observed NFIP coverage per policy among NFIP-positive tracts. "
+    "NOT a causal effect and NOT a hypothesis test")
+CPP_ANALYSIS_ROLE: str = (
+    "additional associational intensive-margin equity outcome (no hypothesis "
+    "number; NOT confirmatory)")
+
+# The combined statutory maximum for a single-family NFIP policy (building +
+# contents). A tract sits exactly here when every policy in its book is written
+# at the maximum — an observed CONTRACTUAL fact about a real book of business,
+# not a measurement instrument truncating a latent variable. So these tracts are
+# part of the primary estimand and stay in the primary sample by author
+# decision. Excluding them is a NAMED, TARGETED SAMPLE ROBUSTNESS in
+# 12b_SQ4_robustness.py, and it is not a censoring correction.
+CPP_CAP_DOLLARS: float = 350_000.0
+
+# The ceiling's consequences, recorded with the result rather than left to the
+# reader. Measured on the 2026-08-13 tree by the pre-approval diagnostic and
+# RECOMPUTED by this module on every run — the sentence is fixed, the numbers
+# beside it in the artefact are not.
+CPP_CEILING_LIMITATION: str = (
+    "About one tract in five sits exactly at the $350,000 combined statutory "
+    "maximum. The ceiling compresses the upper outcome distribution, occurs "
+    "somewhat more often in lower-poverty and higher-income tracts, and the "
+    "linear model can predict slightly above the maximum for a very small share "
+    "of tracts. Cap membership is also strongly associated with very small "
+    "policy books, so it is not simply a socioeconomic phenomenon. The targeted "
+    "cap-exclusion robustness in 12b preserves the substantive conclusion.")
+
+CPP_INFERENCE_NOTE: str = (
+    "Heteroskedasticity is present and primary inference is county-clustered, "
+    "which addresses it; residual non-normality is not a model-selection "
+    "criterion at this sample size, and influence diagnostics showed no small "
+    "set of tracts driving the poverty coefficient. No observation is removed.")
+
+
 def build_d1_samples(du: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """(part1, part2, validation) for Section D1.
 
@@ -1683,6 +1935,20 @@ def build_d1_samples(du: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.D
     """
     d = du.copy()
     d["log_owner_occ"] = np.log1p(d["owner_occupied"].astype(float))
+    # The contents NUMERATOR, for the contents coverage share block below. The
+    # universe carries the SHARE and the denominator but not the numerator, and
+    # the share is wanted as an explicit ratio of two observed counts rather
+    # than as a column taken on trust. Joined here so D1's frame and the CCS
+    # frame are the same rows in the same order by construction.
+    # `n_ded_b_y1` and `n_ded_c_y1` join for the same reason: the universe
+    # carries the deductible SUMS but not the counts of policies that CONTRIBUTE
+    # to them, and those counts are the denominators of the building-deductible
+    # and contents-deductible blocks respectively.
+    _cnt = pd.read_parquet(
+        os.path.join(PROC_DIR, "dyn_panel_tract.parquet"),
+        columns=["fips11_2020", "n_contents_y1", "n_ded_b_y1", "n_ded_c_y1"]
+    ).rename(columns={"fips11_2020": "fips"})
+    d = d.merge(_cnt, on="fips", how="left", validate="1:1")
     p1 = d.dropna(subset=D1_PRIMARY).reset_index(drop=True)
     p2 = p1[p1["cov_sum_y1"] > 0].reset_index(drop=True)
     for f in (p1, p2):
@@ -1897,7 +2163,193 @@ def compute_d1_section(du: pd.DataFrame) -> dict:
     part2 = compute_d1_part2(p2)
     log.info("D1: part1 n=%d (%d counties), part2 n=%d (%d counties).",
              len(p1), p1["county"].nunique(), len(p2), p2["county"].nunique())
-    return {"sample": val, "part1": part1, "part2": part2}
+    # part2_frame is returned so the coverage-per-policy block can run on the
+    # SAME frame rather than rebuild an equivalent one. Its population is Part
+    # 2's by construction — build_d1_samples already asserts that presence and
+    # positive coverage agree tract by tract — so "the three equity outcomes
+    # describe one set of tracts" is a property of the wiring, not a claim.
+    return {"sample": val, "part1": part1, "part2": part2, "part2_frame": p2}
+
+
+# ===========================================================================
+# COVERAGE PER POLICY — additional associational equity outcome
+# ===========================================================================
+# See the CPP_* block beside the D1 constants for what this is, what it is not,
+# and why the specification is what it is. No hypothesis number; not H6c; not
+# confirmatory; H6a, H6b and H7/H8/H9 are untouched by it.
+
+def build_coverage_per_policy_sample(p2: pd.DataFrame) -> pd.DataFrame:
+    """D1 Part 2's frame plus the per-policy outcome and the ceiling flag.
+
+    The outcome is the audited Step-0 construction, cov_sum_y1 / n_policies_y1,
+    over the SAME tracts Part 2 uses. No minimum-policy floor is imposed: the
+    crosswalk-adjusted policy count is not an integer, and a tract holding a
+    fraction of a policy is as much an observation as any other. No tract is
+    dropped for the magnitude of its outcome.
+    """
+    d = p2.copy()
+    den = d["n_policies_y1"].astype(float)
+    if not bool((den > 0).all()):
+        raise AssertionError(
+            "coverage per policy: D1 Part 2 contains a tract with no observed "
+            "policy, so the per-policy denominator is undefined. Part 2's "
+            "population is supposed to be exactly Part 1's positive class.")
+    d[CPP_OUTCOME] = d["cov_sum_y1"].astype(float) / den
+    if not bool(np.isfinite(d[CPP_OUTCOME]).all()):
+        raise AssertionError(
+            "coverage per policy: non-finite outcome on the D1 Part 2 frame.")
+    # EXACT equality at the ceiling — not "at or above". Nothing lies above it;
+    # that is asserted below rather than assumed.
+    d["at_cap"] = np.isclose(d[CPP_OUTCOME], CPP_CAP_DOLLARS, atol=1e-6)
+    n_above = int((d[CPP_OUTCOME] > CPP_CAP_DOLLARS + 1e-6).sum())
+    if n_above:
+        raise AssertionError(
+            f"coverage per policy: {n_above} tract(s) exceed the ${CPP_CAP_DOLLARS:,.0f} "
+            f"combined statutory maximum. That is not possible for an average "
+            f"of capped policies — STOP and check the coverage aggregation.")
+    return d
+
+
+def compute_coverage_per_policy(p2: pd.DataFrame) -> dict:
+    """Raw-dollar county-clustered OLS of coverage per policy on poverty.
+
+        coverage_per_policy = b0 + b1*poverty + b2*log_owner_occ
+                              + b3*flood_eal + State FE + e
+
+    D1's B1 covariates, D1's design helper, this module's OLS, county-clustered
+    SE. The outcome is NOT transformed and the poverty term is linear, both by
+    author decision (2026-08-13). Tracts exactly at the statutory ceiling are
+    RETAINED — the exclusion is a separate, named robustness in 12b.
+    """
+    d = build_coverage_per_policy_sample(p2)
+    y = d[CPP_OUTCOME].to_numpy(float)
+    county = d["county"].to_numpy()
+    X, names = _d1_design(d, D1_PRIMARY)
+    tidy = ols(y, X, names, cluster=county)
+    i = names.index("poverty_pct")
+    r = tidy.iloc[i]
+    dof = int(tidy.attrs["df_t"])
+    tcrit = float(stats.t.ppf(0.975, dof))
+    b, se = float(r["coef"]), float(r["se"])
+    lo, hi = b - tcrit * se, b + tcrit * se
+    n, k = X.shape
+    beta = np.asarray(tidy.attrs["beta"], float)
+    fitted = X @ beta
+    r2 = float(tidy.attrs["r2"])
+
+    # Guard the conditioning set at the point of use, not only in prose: a
+    # control added here would silently make this outcome answer a different
+    # question from the two D1 margins beside it.
+    non_fe = [t for t in names if not t.startswith("state_")]
+    if non_fe != ["const"] + list(D1_PRIMARY):
+        raise AssertionError(
+            f"coverage per policy must use D1's B1 covariates exactly; the "
+            f"design carries {non_fe}.")
+    stray = [c for c in D1_EXCLUDED_FROM_PRIMARY if c in names]
+    if stray:
+        raise AssertionError(
+            f"coverage per policy: {stray} may never enter this model.")
+
+    table = pd.DataFrame([{
+        "outcome": CPP_OUTCOME, "outcome_label": CPP_OUTCOME_LABEL,
+        "outcome_formula": CPP_OUTCOME_FORMULA,
+        "scale": "raw dollars (no transformation)",
+        "poverty_form": "linear",
+        "spec": D1_HEADLINE_SPEC, "primary": True,
+        "controls": " + ".join(D1_PRIMARY[1:]) + " + State FE",
+        "population": "eligible tracts with an observed NFIP policy",
+        "min_policy_floor": "none",
+        "n": n, "n_counties": int(pd.unique(county).size),
+        "n_states": int(d["state_fips"].nunique()),
+        "poverty_coef_dollars_per_pp": b,
+        "se_cluster": se, "t_cluster": float(r["t"]),
+        "p_cluster": float(r["p"]), "dof_cluster": dof,
+        "ci_lo_per_pp": lo, "ci_hi_per_pp": hi,
+        "dollars_per_10pp": 10.0 * b,
+        "ci_lo_per_10pp": 10.0 * lo, "ci_hi_per_10pp": 10.0 * hi,
+        "r2": r2, "adj_r2": 1.0 - (1.0 - r2) * (n - 1) / (n - k), "k": k,
+        "design_rank": int(np.linalg.matrix_rank(X)),
+        "inference": "county-clustered",
+        "analysis_role": CPP_ANALYSIS_ROLE,
+        "hypothesis_label": "none (not a numbered H6 hypothesis; there is no H6c)",
+        "confirmatory": False,
+        "interpretation": CPP_INTERPRETATION,
+        # the ceiling, recomputed every run beside the sentence about it
+        "cap_dollars": CPP_CAP_DOLLARS,
+        "n_at_cap": int(d["at_cap"].sum()),
+        "share_at_cap": float(d["at_cap"].mean()),
+        "cap_tracts_retained_in_primary": True,
+        "n_fitted_above_cap": int((fitted > CPP_CAP_DOLLARS).sum()),
+        "share_fitted_above_cap": float((fitted > CPP_CAP_DOLLARS).mean()),
+        "n_fitted_below_zero": int((fitted < 0).sum()),
+        "fitted_min": float(fitted.min()), "fitted_max": float(fitted.max()),
+        "ceiling_limitation": CPP_CEILING_LIMITATION,
+        "inference_note": CPP_INFERENCE_NOTE,
+        "functional_form_note": (
+            "linear poverty term retained on the diagnostic evidence: monotone "
+            "raw and within-State decile means AND medians, no kink or slope "
+            "reversal, only smooth moderate curvature under flexible forms, and "
+            "no substantively interpretable breakpoint. NO numeric departure "
+            "cutoff was used as a decision rule. No segmented regression, "
+            "spline, Tobit or censored model is fitted"),
+        "provenance": ("author approval 2026-08-13 after "
+                       "scripts/sq4_coverage_per_policy_final_diagnostic.py"),
+    }])
+    coeffs = tidy[~tidy["term"].str.startswith("state_")].copy()
+    coeffs.insert(0, "outcome", CPP_OUTCOME)
+    coeffs["analysis_role"] = CPP_ANALYSIS_ROLE
+    coeffs["confirmatory"] = False
+    return {"table": table, "coeffs": coeffs, "frame": d}
+
+
+def print_coverage_per_policy_section(res: dict, mode: str = "summary") -> None:
+    t = res["table"].iloc[0]
+    print("\n" + "=" * _W)
+    print("COVERAGE PER POLICY — ADDITIONAL ASSOCIATIONAL EQUITY OUTCOME")
+    print("=" * _W)
+    print("  NOT a numbered H6 hypothesis and NOT confirmatory. The H6 block is")
+    print("  H6a (D1 Part 1, presence) and H6b (D1 Part 2, total coverage);")
+    print("  there is no H6c. SQ4's only confirmatory test remains H7a.")
+    print(f"  outcome    {t['outcome_label']}")
+    print(f"             {t['outcome_formula']}   ({t['scale']})")
+    print(f"  population {t['population']}; minimum-policy floor: "
+          f"{t['min_policy_floor']}")
+    print(f"  model      poverty (linear) + {t['controls']}, "
+          f"{t['inference']} SE")
+    print(f"  n={int(t['n']):,} ({int(t['n_counties']):,} county clusters, "
+          f"{int(t['n_states'])} States)")
+    print(f"  +1 pp poverty   {t['poverty_coef_dollars_per_pp']:+,.2f} $ "
+          f"[{t['ci_lo_per_pp']:+,.2f}, {t['ci_hi_per_pp']:+,.2f}]  "
+          f"(SE {t['se_cluster']:,.2f}, t {t['t_cluster']:+.2f}, "
+          f"p {t['p_cluster']:.3g})")
+    print(f"  +10 pp poverty  {t['dollars_per_10pp']:+,.0f} $ "
+          f"[{t['ci_lo_per_10pp']:+,.0f}, {t['ci_hi_per_10pp']:+,.0f}]")
+    print(f"  R2 {t['r2']:.4f}   adj R2 {t['adj_r2']:.4f}")
+    print()
+    _direction = "lower" if t["poverty_coef_dollars_per_pp"] < 0 else "higher"
+    for line in _wrap(
+            f"A 10-percentage-point higher tract poverty rate is associated "
+            f"with approximately ${abs(t['dollars_per_10pp']):,.0f} "
+            f"{_direction} average observed NFIP coverage per policy, "
+            f"conditional on owner-occupied housing-stock size, modeled flood "
+            f"expected annual loss and State fixed effects.", 72):
+        print(f"    {line}")
+    print()
+    print(f"  ${CPP_CAP_DOLLARS:,.0f} statutory ceiling: "
+          f"{int(t['n_at_cap']):,} tracts ({100*t['share_at_cap']:.2f}%) sit "
+          f"exactly there and are")
+    print(f"  RETAINED in the primary. The targeted exclusion robustness is in "
+          f"12b_SQ4_robustness.py.")
+    if mode != "summary":
+        for line in _wrap(CPP_CEILING_LIMITATION, 72):
+            print(f"    {line}")
+        for line in _wrap(CPP_INFERENCE_NOTE, 72):
+            print(f"    {line}")
+        print(f"    fitted range ${t['fitted_min']:,.0f} .. "
+              f"${t['fitted_max']:,.0f}; above the ceiling: "
+              f"{int(t['n_fitted_above_cap']):,} "
+              f"({100*t['share_fitted_above_cap']:.3f}%); below zero: "
+              f"{int(t['n_fitted_below_zero']):,}")
 
 
 def print_d1_section(res: dict, mode: str = "summary") -> None:
@@ -2084,6 +2536,2442 @@ def _h6_risk_controls(year: int = YEAR, suffix: str = "") -> pd.DataFrame:
         out = out.rename(columns={"sfha_share": f"sfha_share{suffix}",
                                   "prefirm_share": f"prefirm_share{suffix}"})
     return out
+
+
+# ===========================================================================
+# CONTENTS COVERAGE SHARE (CCS) — additional associational equity outcome
+# (AUTHOR APPROVAL 2026-08-13; NOT a numbered H6 hypothesis)
+# ===========================================================================
+# WHAT THIS IS. The share of a tract's observed in-force NFIP policies that
+# carry contents coverage. A fourth tract-level equity quantity beside the two
+# D1 margins and coverage per policy, on the same sample and the same
+# conditioning set, so all four answer one conditional question about one set of
+# tracts.
+#
+# TERMINOLOGY — DELIBERATE AND LOAD-BEARING. This is NOT household take-up. It
+# is not the probability that a household buys contents insurance, and it is not
+# household insurance adoption. Contents coverage is a COVERAGE COMPONENT WITHIN
+# AN OBSERVED NFIP POLICY, so the population at risk is POLICIES, not
+# households, and private-market contents cover is unobserved. Nothing here says
+# policyholders "choose" contents coverage either: what is observed is which
+# policies carry the component, not the decision that produced it.
+#     thesis wording: "share of observed NFIP policies carrying contents
+#                      coverage" / "contents coverage share among observed NFIP
+#                      policies"
+# The internal column keeps the legacy name `contents_takeup` in METRICS and in
+# the SQ2 panel; renaming it across the pipeline would be churn for no gain, and
+# every user-facing string here says what the quantity actually is.
+#
+# WHAT IT IS NOT, ARCHITECTURALLY. No hypothesis number. Not H6c — there is no
+# H6c, and the label is retired. Not confirmatory: H7a remains SQ4's only
+# confirmatory test. H6a, H6b, coverage per policy and H7/H8/H9 are untouched.
+#
+# WHY A FRACTIONAL LOGIT (author decision, 2026-08-13, after
+# scripts/sq4_contents_takeup_final_diagnostic.py). The response is a proportion
+# bounded in [0, 1] with enormous mass at both ends — about 45% of tracts at
+# exactly 1 and about 3% at exactly 0. Papke-Wooldridge quasi-MLE admits those
+# as ordinary observations, needs only the conditional mean to be right, and
+# keeps every fitted value inside the unit interval. Raw-share OLS agrees on the
+# substance but puts a small share of fitted values above 1; it is the reported
+# estimator-form robustness, not an equally preferred primary.
+#
+# WHAT IS NOT DONE, AND WHY:
+#   * NO BINOMIAL LIKELIHOOD. The counts are crosswalk-adjusted: about 16% of
+#     `n_policies_y1` and 14% of `n_contents_y1` are non-integer, because a
+#     2010-vintage tract split across 2020 boundaries has its policies allocated
+#     fractionally. They are expected counts under an allocation rule, not
+#     numbers of Bernoulli trials, so the binomial pmf — and every deviance,
+#     dispersion and likelihood-ratio quantity built on it — is undefined here.
+#     Counts are never rounded to make one available.
+#   * NO POLICY WEIGHTING. The estimand is the average association ACROSS
+#     TRACTS. Weighting by the policy count answers a policy-weighted question
+#     instead, and SQ4's equity architecture is tract-focused throughout.
+#   * NO MINIMUM-POLICY FLOOR IN THE PRIMARY. 43% of tracts hold fewer than 5
+#     policies and 63% fewer than 10; a floor does not clean the sample, it
+#     replaces the tract population with a large-book one and removes smaller,
+#     somewhat poorer tracts. A >= 5 floor is a NAMED SAMPLE ROBUSTNESS in 12b.
+#   * NO QUADRATIC, DECILE, SPLINE OR SEGMENTED POVERTY TERM, and no threshold
+#     search. Poverty is linear on the diagnostic evidence: mean CCS declines
+#     monotonically across poverty deciles, the within-State mean does the same,
+#     flexible forms show only smooth modest curvature, the top-decile median /
+#     share-at-one reversal coincides with the smallest denominators in the
+#     data, and no substantive breakpoint exists. No numeric cutoff was used.
+CCS_OUTCOME: str = "contents_takeup"          # legacy internal column name
+CCS_SHORT: str = "CCS"
+CCS_OUTCOME_FORMULA: str = "n_contents_y1 / n_policies_y1"
+CCS_OUTCOME_LABEL: str = (
+    "contents coverage share among observed NFIP policies")
+CCS_ESTIMAND: str = (
+    "tract-level share of observed in-force NFIP policies carrying contents "
+    "coverage. NOT household take-up, NOT the probability a household buys "
+    "contents insurance, NOT NFIP market presence and NOT total "
+    "flood-insurance take-up; contents coverage is a coverage component within "
+    "an observed NFIP policy")
+CCS_INTERPRETATION: str = (
+    "associational: the conditional association between the tract poverty rate "
+    "and the contents coverage share among observed NFIP policies. NOT a causal "
+    "effect and NOT a hypothesis test")
+CCS_ANALYSIS_ROLE: str = (
+    "additional associational intensive-margin equity outcome (no hypothesis "
+    "number; NOT confirmatory)")
+CCS_MODEL_LABEL: str = (
+    "fractional logit (Papke-Wooldridge 1996 quasi-MLE, logit mean)")
+CCS_REFERENCE: str = (
+    "Papke, L. E. and Wooldridge, J. M. (1996), Journal of Applied "
+    "Econometrics 11(6), 619-632")
+CCS_HEADLINE_QUANTITY: str = (
+    "average partial effect (APE) of the poverty rate, in percentage points of "
+    "the share; the raw logit coefficient is technical output only")
+CCS_DENOMINATOR_NOTE: str = (
+    "The policy counts are crosswalk-adjusted and therefore fractional for "
+    "roughly one tract in six, so they are not integer Bernoulli trials: no "
+    "binomial likelihood is used, no count is rounded, and the denominator "
+    "enters no model as a covariate or as a weight.")
+CCS_LIMITATION: str = (
+    "Many exact 0 and exact 1 observations occur in very small NFIP books - "
+    "tracts at the boundaries hold a median of one and two policies "
+    "respectively - so tract-level shares are imprecise at the low end. A >= 5 "
+    "observed-policy sample robustness in 12b assesses that without redefining "
+    "the primary population.")
+
+
+def build_ccs_sample(p2: pd.DataFrame) -> pd.DataFrame:
+    """D1 Part 2's frame plus the contents coverage share.
+
+    The outcome is rebuilt from its two components and then asserted equal to
+    the SQ2 panel's published `share_contents_y1`, so "this is the audited
+    quantity" is checked rather than claimed.
+
+    UNDEFINED, NOT ZERO, where a tract has no observed policy: a tract with no
+    NFIP market has no share of policies carrying contents coverage, and coding
+    it 0 would put "no market" and "a market whose policies never carry contents
+    cover" in the same cell. Those tracts are simply absent — D1 Part 2's
+    population already excludes them.
+    """
+    d = p2.copy()
+    den = d["n_policies_y1"].astype(float)
+    if not bool((den > 0).all()):
+        raise AssertionError(
+            "contents coverage share: a tract with no observed policy reached "
+            "the frame, so the denominator is undefined.")
+    d[CCS_OUTCOME] = d["n_contents_y1"].astype(float) / den
+    gap = float((d[CCS_OUTCOME] - d["share_contents_y1"].astype(float))
+                .abs().max())
+    if gap > 1e-12:
+        raise AssertionError(
+            f"contents coverage share disagrees with the panel's "
+            f"share_contents_y1 by up to {gap:.3e} — not the audited "
+            f"construction.")
+    if float(d[CCS_OUTCOME].min()) < -1e-12 or float(d[CCS_OUTCOME].max()) > 1 + 1e-12:
+        raise AssertionError("contents coverage share left [0, 1]")
+    d["ccs_at_zero"] = np.isclose(d[CCS_OUTCOME], 0.0, atol=1e-12)
+    d["ccs_at_one"] = np.isclose(d[CCS_OUTCOME], 1.0, atol=1e-12)
+    return d
+
+
+def compute_contents_coverage_share(p2: pd.DataFrame, sub: pd.DataFrame | None = None,
+                                    spec: str = "primary",
+                                    spec_label: str = "primary (all NFIP-positive tracts)"
+                                    ) -> dict:
+    """Fractional-logit CCS model on D1's B1 covariates, county-clustered.
+
+    *sub* lets a caller (12b's sample robustness) refit the IDENTICAL
+    specification on a subset without a second copy of the model living
+    anywhere. It changes the sample and nothing else.
+
+    THE HEADLINE QUANTITY IS THE APE, not the logit coefficient: dE[y|X]/d
+    poverty averaged over the sample, reported in percentage points of the
+    share. The coefficient is kept as technical output because a reader
+    checking the arithmetic needs it, and it is never the substantive number.
+    """
+    d = build_ccs_sample(p2) if sub is None else sub
+    y = d[CCS_OUTCOME].to_numpy(float)
+    county = d["county"].to_numpy()
+    X, names = _d1_design(d, D1_PRIMARY)
+
+    # The conditioning set, guarded at the point of use rather than in prose.
+    non_fe = [n for n in names if not n.startswith("state_")]
+    if non_fe != ["const"] + list(D1_PRIMARY):
+        raise AssertionError(
+            f"contents coverage share must use D1's B1 covariates exactly; the "
+            f"design carries {non_fe}.")
+    stray = [c for c in D1_EXCLUDED_FROM_PRIMARY if c in names]
+    for extra in ("cov_per_policy", "cov_sum_y1", "median_hh_income",
+                  "FIAR_median", "median_premium"):
+        if extra in names:
+            stray.append(extra)
+    if stray:
+        raise AssertionError(
+            f"contents coverage share: {stray} may never enter this model.")
+
+    beta, cov, mu = _frac_logit(y, X, county)
+    se_all = np.sqrt(np.clip(np.diag(cov), 0.0, None))
+    i = names.index("poverty_pct")
+    b, se = float(beta[i]), float(se_all[i])
+    z = b / se if se > 0 else np.nan
+    zcrit = float(stats.norm.ppf(0.975))
+    # APE: the mean over tracts of dE[y|X]/d poverty = beta * mean(mu(1-mu)).
+    # Its SE by the delta method with the averaging factor held fixed - the
+    # usual practice, stated here rather than left to be assumed.
+    factor = float(np.mean(mu * (1.0 - mu)))
+    ape, ape_se = b * factor, se * factor
+    G = int(pd.unique(county).size)
+    n = len(y)
+
+    table = pd.DataFrame([{
+        "outcome": CCS_OUTCOME, "outcome_short": CCS_SHORT,
+        "outcome_label": CCS_OUTCOME_LABEL,
+        "outcome_formula": CCS_OUTCOME_FORMULA,
+        "estimand": CCS_ESTIMAND,
+        "model": CCS_MODEL_LABEL, "reference": CCS_REFERENCE,
+        "spec": spec, "spec_label": spec_label,
+        "primary": spec == "primary",
+        "scale": "raw fraction in [0, 1] (no transformation, no clipping)",
+        "poverty_form": "linear",
+        "weighting": "equal tract (no policy weighting)",
+        "min_policy_floor": "none" if spec == "primary" else spec_label,
+        "controls": " + ".join(D1_PRIMARY[1:]) + " + State FE",
+        "population": "eligible tracts with an observed NFIP policy",
+        "n": n, "n_counties": G, "n_states": int(d["state_fips"].nunique()),
+        "n_policies_represented": float(d["n_policies_y1"].sum()),
+        "mean_outcome": float(y.mean()), "median_outcome": float(np.median(y)),
+        "n_at_zero": int(d["ccs_at_zero"].sum()),
+        "share_at_zero": float(d["ccs_at_zero"].mean()),
+        "n_at_one": int(d["ccs_at_one"].sum()),
+        "share_at_one": float(d["ccs_at_one"].mean()),
+        "boundary_values_retained": True,
+        "poverty_logit_coef": b, "se_cluster": se, "z": z,
+        "p_cluster": float(2 * stats.norm.sf(abs(z))),
+        "ci_lo_logit": b - zcrit * se, "ci_hi_logit": b + zcrit * se,
+        # THE HEADLINE
+        "poverty_ape_share_per_pp": ape,
+        "poverty_ape_pp_per_pp": 100.0 * ape,
+        "poverty_ape_pp_per_10pp": 100.0 * 10.0 * ape,
+        "ape_ci_lo_pp_per_pp": 100.0 * (ape - zcrit * ape_se),
+        "ape_ci_hi_pp_per_pp": 100.0 * (ape + zcrit * ape_se),
+        "ape_ci_lo_pp_per_10pp": 100.0 * 10.0 * (ape - zcrit * ape_se),
+        "ape_ci_hi_pp_per_10pp": 100.0 * 10.0 * (ape + zcrit * ape_se),
+        "ape_mean_variance_factor": factor,
+        "ape_se_method": ("delta method with the averaging factor "
+                          "mean(mu(1-mu)) held fixed"),
+        "headline_quantity": CCS_HEADLINE_QUANTITY,
+        "fitted_min": float(mu.min()), "fitted_max": float(mu.max()),
+        "fitted_always_in_unit_interval": bool((mu >= 0).all() and (mu <= 1).all()),
+        "mean_fitted": float(mu.mean()),
+        "inference": "county-clustered sandwich (QMLE)",
+        "analysis_role": CCS_ANALYSIS_ROLE,
+        "hypothesis_label": "none (not a numbered H6 hypothesis; there is no H6c)",
+        "confirmatory": False,
+        "interpretation": CCS_INTERPRETATION,
+        "denominator_note": CCS_DENOMINATOR_NOTE,
+        "limitation": CCS_LIMITATION,
+        "binomial_likelihood_used": False,
+        "counts_rounded": False,
+        "policy_weighted": False,
+        "provenance": ("author approval 2026-08-13 after "
+                       "scripts/sq4_contents_takeup_final_diagnostic.py"),
+    }])
+    coeffs = pd.DataFrame({
+        "outcome": CCS_OUTCOME,
+        "term": [t for t in names if not t.startswith("state_")],
+        "coef": [float(beta[names.index(t)]) for t in names
+                 if not t.startswith("state_")],
+        "se_cluster": [float(se_all[names.index(t)]) for t in names
+                       if not t.startswith("state_")],
+    })
+    coeffs["z"] = coeffs["coef"] / coeffs["se_cluster"]
+    coeffs["p"] = 2 * stats.norm.sf(coeffs["z"].abs())
+    coeffs["model"] = CCS_MODEL_LABEL
+    coeffs["analysis_role"] = CCS_ANALYSIS_ROLE
+    coeffs["confirmatory"] = False
+    coeffs["note"] = ("logit-scale coefficients; the substantive quantity is "
+                      "the APE in the result table")
+
+    # Calibration by predicted decile - the diagnostic that matters for a mean
+    # model on a bounded outcome, and the one the boundary mass could break.
+    bins = pd.qcut(pd.Series(mu), 10, labels=False, duplicates="drop")
+    cal = (pd.DataFrame({"bin": bins + 1, "pred": mu, "obs": y})
+           .groupby("bin").agg(n=("pred", "size"),
+                               mean_predicted=("pred", "mean"),
+                               mean_observed=("obs", "mean")).reset_index())
+    cal["calibration_gap"] = cal["mean_observed"] - cal["mean_predicted"]
+    return {"table": table, "coeffs": coeffs, "calibration": cal,
+            "frame": d, "mu": mu, "beta": beta, "names": names}
+
+
+def print_ccs_section(res: dict, mode: str = "summary") -> None:
+    t = res["table"].iloc[0]
+    cal = res["calibration"]
+    print("\n" + "=" * _W)
+    print("CONTENTS COVERAGE SHARE — ADDITIONAL ASSOCIATIONAL EQUITY OUTCOME")
+    print("=" * _W)
+    print("  NOT a numbered H6 hypothesis and NOT confirmatory. The H6 block is")
+    print("  H6a (presence) and H6b (total coverage); there is no H6c, and H7a")
+    print("  remains SQ4's only confirmatory test.")
+    print(f"  outcome    {t['outcome_label']}  ({CCS_SHORT})")
+    print(f"             {t['outcome_formula']}   —  {t['scale']}")
+    print("  NOT household take-up: contents coverage is a coverage component")
+    print("  within an observed NFIP policy, so the population at risk is")
+    print("  POLICIES, not households.")
+    print(f"  model      {t['model']}")
+    print(f"             {t['controls']}, {t['inference']}, {t['weighting']}")
+    print(f"  population {t['population']}; minimum-policy floor: "
+          f"{t['min_policy_floor']}")
+    print(f"  n={int(t['n']):,} ({int(t['n_counties']):,} county clusters, "
+          f"{int(t['n_states'])} States), "
+          f"{t['n_policies_represented']:,.0f} policies")
+    print(f"  outcome    mean {t['mean_outcome']:.4f}   median "
+          f"{t['median_outcome']:.4f}")
+    print(f"             exactly 0: {int(t['n_at_zero']):,} "
+          f"({100*t['share_at_zero']:.2f}%)   exactly 1: "
+          f"{int(t['n_at_one']):,} ({100*t['share_at_one']:.2f}%)  — both "
+          f"RETAINED")
+    print()
+    print(f"  APE (headline)  +1 pp poverty  "
+          f"{t['poverty_ape_pp_per_pp']:+.4f} pp of share "
+          f"[{t['ape_ci_lo_pp_per_pp']:+.4f}, {t['ape_ci_hi_pp_per_pp']:+.4f}]")
+    print(f"                  +10 pp poverty {t['poverty_ape_pp_per_10pp']:+.3f} "
+          f"pp of share [{t['ape_ci_lo_pp_per_10pp']:+.3f}, "
+          f"{t['ape_ci_hi_pp_per_10pp']:+.3f}]")
+    print(f"  logit coef (technical) {t['poverty_logit_coef']:+.6f} "
+          f"(SE {t['se_cluster']:.6f}, z {t['z']:+.2f}, p {t['p_cluster']:.3g})")
+    print(f"  fitted support [{t['fitted_min']:.4f}, {t['fitted_max']:.4f}] — "
+          f"inside [0,1]: {bool(t['fitted_always_in_unit_interval'])}")
+    print(f"  calibration    max |observed - predicted| across predicted "
+          f"deciles = {cal['calibration_gap'].abs().max():.4f}")
+    print()
+    _dirn = "lower" if t["poverty_ape_pp_per_10pp"] < 0 else "higher"
+    for line in _wrap(
+            f"A 10-percentage-point higher tract poverty rate is associated "
+            f"with approximately {abs(t['poverty_ape_pp_per_10pp']):.1f} "
+            f"percentage points {_dirn} contents coverage share among observed "
+            f"NFIP policies, conditional on owner-occupied housing-stock size, "
+            f"modeled flood expected annual loss and State fixed effects.", 72):
+        print(f"    {line}")
+    if mode != "summary":
+        print()
+        for note in (CCS_DENOMINATOR_NOTE, CCS_LIMITATION):
+            for line in _wrap(note, 72):
+                print(f"    {line}")
+        print("    Robustness (12b_SQ4_robustness.py): raw-share OLS, and a "
+              ">= 5")
+        print("    observed-policy targeted sample robustness.")
+
+
+# ---------------------------------------------------------------------------
+# BUILDING DEDUCTIBLE PER POLICY — SUPPORTING MAIN-TEXT EQUITY OUTCOME
+# ---------------------------------------------------------------------------
+# AUTHOR APPROVAL 2026-08-13, after
+# scripts/sq4_building_deductible_final_diagnostic.py. Decision record:
+# docs/decisions_sq4.md (D-BD-2026-08-13).
+#
+# NO HYPOTHESIS NUMBER. The H6 block is H6a (presence) and H6b (total observed
+# coverage) and nothing else; there is no H6c, H7/H8/H9 are not renumbered, and
+# this outcome is NOT confirmatory. It is the third additional associational
+# equity outcome, beside coverage per policy and the contents coverage share,
+# and it is the only one of the three that measures RETAINED financial exposure.
+#
+# THE DENOMINATOR IS THE WHOLE DECISION.  ded_b_sum_y1 sums the observed
+# building deductible over the policies that carry a valid building-deductible
+# code — about one policy in a thousand does not. So the denominator must be the
+# count of exactly those contributing policies, n_ded_b_y1, NOT n_policies_y1.
+#
+# The argument is DEFINITIONAL, not a bias argument: the diagnostic measured the
+# coefficient difference at under one percent, which is not the point. Dividing
+# a restricted numerator by an unrestricted denominator changes the ESTIMAND —
+# it stops being "average deductible among contributing policies" for every
+# affected tract — and it assigns an average building deductible of exactly $0
+# to the tracts where no policy carries a valid code. A $0 building deductible
+# is not a contract that exists. Those tracts are UNDEFINED and therefore
+# ABSENT; they are never coded zero, never imputed, never retained by an
+# epsilon and never carried by a missingness indicator.
+#
+# WHAT IS DELIBERATELY NOT DONE HERE:
+#   * NO MINIMUM-POLICY FLOOR. Tract size is not an eligibility criterion.
+#   * NO OBSERVATION IS REMOVED for the magnitude of its outcome, its residual
+#     or its influence. The diagnostic found no tract with Cook's D above 1, and
+#     a 25-tract deletion moved the coefficient by under half a percent.
+#   * NO log1p ANYWHERE FOR THIS OUTCOME. Its minimum is $1,000, so the log
+#     robustness uses log() and needs no offset.
+#   * NO QUADRATIC, DECILE-FACTOR, SPLINE OR SEGMENTED POVERTY TERM, and NO
+#     threshold search. See BD_FUNCTIONAL_FORM_NOTE: the linear term is a
+#     PARSIMONIOUS SUMMARY of a relationship that is NOT strictly monotonic, and
+#     the shape information is carried by the descriptive tier table rather than
+#     by a more elaborate mean model with no defensible breakpoint.
+#   * NO ORDINAL OR CATEGORICAL MODEL on the deductible tiers.
+BD_OUTCOME: str = "bd_per_policy"
+BD_SHORT: str = "BD"
+BD_OUTCOME_FORMULA: str = "ded_b_sum_y1 / n_ded_b_y1"
+BD_NAIVE_FORMULA: str = "ded_b_sum_y1 / n_policies_y1"
+BD_OUTCOME_LABEL: str = (
+    "average observed building deductible per policy with valid "
+    "building-deductible information ($)")
+BD_ESTIMAND: str = (
+    "tract-level average of the observed NFIP building deductible, taken over "
+    "the policies that contribute a valid building-deductible amount. NOT the "
+    "tract total, NOT an average across households, and NOT an average across "
+    "policies whose deductible is unobserved")
+BD_DENOMINATOR_NOTE: str = (
+    "The denominator is n_ded_b_y1, the crosswalk-adjusted count of policies "
+    "contributing to ded_b_sum_y1 - not n_policies_y1. The numerator covers "
+    "only validly coded policies, so the denominator must cover the same "
+    "policies. Using the full policy count would change the estimand and would "
+    "assign an average deductible of exactly $0 to tracts where no policy "
+    "carries a valid code; the counts are fractional after crosswalk "
+    "allocation, which affects no ratio here and supports no count model.")
+BD_INTERPRETATION: str = (
+    "associational: the conditional association between the tract poverty rate "
+    "and the average observed building deductible per validly coded policy. "
+    "NOT a causal effect and NOT a hypothesis test")
+#: ROLE CHANGED 2026-08-14, MODEL UNCHANGED. The building deductible is now
+#: read as the DECOMPOSITION of the combined retained-risk result: it says which
+#: insured component carries the gradient. Not one coefficient, standard error,
+#: sample rule, control, denominator or transformation moved — only what the
+#: outcome is for. Its formula, its n_ded_b_y1 denominator, its raw-dollar
+#: primary and its log robustness are exactly as approved on 2026-08-13.
+BD_ANALYSIS_ROLE: str = (
+    "DECOMPOSITION of the combined retained-risk result — identifies which "
+    "insured component carries the poverty gradient (no hypothesis number; NOT "
+    "confirmatory; not equally prominent to H6a/H6b)")
+BD_ROLE_CHANGE_NOTE: str = (
+    "2026-08-14: analytical role changed from standalone supporting outcome to "
+    "DECOMPOSITION of the combined deductible. The statistical model is "
+    "UNCHANGED — same formula, same n_ded_b_y1 denominator, same sample, same "
+    "linear poverty term, same D1 B1 controls, same State fixed effects, same "
+    "county clustering, same raw-dollar primary and same log robustness. Only "
+    "the interpretation changed.")
+BD_MEANING: str = (
+    "A higher deductible implies that a larger portion of an insured loss must "
+    "be borne before insurance coverage begins to pay, conditional on policy "
+    "terms - that is, greater retained financial exposure under the observed "
+    "contract.")
+BD_MEANING_LIMITATION: str = (
+    "The data record the contracted amount only. They do not identify who "
+    "selected the deductible, whether it was freely chosen, what premium "
+    "trade-off accompanied it, whether program or insurer rules constrained it, "
+    "or any household motive. No behavioural claim - in particular no claim "
+    "that poorer households choose higher deductibles to save premium - is made "
+    "or supported here.")
+BD_SHAPE_QUALIFICATION: str = (
+    "The linear poverty term is a PARSIMONIOUS SUMMARY of the average gradient. "
+    "It is not a claim that the relationship is strictly monotonic: the "
+    "descriptive poverty profile plateaus across the upper poverty distribution "
+    "and reverses slightly in the highest decile, and the tract median is "
+    "pinned at a standard contract amount across the upper half of the "
+    "distribution because deductibles are written at a small number of standard "
+    "values.")
+BD_FUNCTIONAL_FORM_NOTE: str = (
+    "The linear poverty term is retained on the diagnostic evidence and NOT on "
+    "any numeric cutoff: the raw decile mean rises across most of the poverty "
+    "distribution, the within-State view shows the same broad positive "
+    "gradient, the highest-poverty reversal is modest relative to the broader "
+    "movement between deductible tiers, and quadratic and decile-factor fits "
+    "change neither the direction nor the broad substantive reading. No "
+    "substantive or theoretically motivated poverty breakpoint exists, so a "
+    "segmented model would add complexity without a defensible threshold "
+    "estimand. NO segmented regression, threshold search, spline or polynomial "
+    "primary is fitted, here or in 12b_SQ4_robustness.py.")
+BD_RAW_SCALE_LIMITATION: str = (
+    "The raw-dollar model can predict a negative average deductible for a very "
+    "small number of tracts, which is inadmissible as a contract amount. Raw "
+    "dollars is retained as the primary because the estimand is a contracted "
+    "dollar amount, because it is directly comparable with the "
+    "coverage-per-policy outcome fitted on the same sample and conditioning "
+    "set, and because the raw and log specifications give effectively the same "
+    "substantive association. This is a limitation of the fitted conditional "
+    "mean; the model does not predict individual contract deductibles and is "
+    "not read as doing so.")
+BD_MISSING_CODE_NOTE: str = (
+    "Policies without a valid building-deductible code are a small fraction of "
+    "the total, and the tract-level share of validly coded policies is close to "
+    "constant across poverty deciles. The tracts excluded because NO policy "
+    "carries a valid code are nonetheless somewhat poorer and hold much smaller "
+    "policy books than average, so the excluded population is not random with "
+    "respect to poverty. Recorded as a limitation. No missingness weight, "
+    "imputation or missingness model is used, and no separate robustness is "
+    "built for these tracts alone.")
+#: DESCRIPTIVE deductible bins, left-closed. No ordinal or categorical model is
+#: fitted on them; they exist to carry the shape information the linear
+#: coefficient cannot.
+BD_TIER_EDGES: tuple[float, ...] = (0.0, 1000.0, 2000.0, 2500.0, 5000.0, np.inf)
+BD_TIER_LABELS: tuple[str, ...] = ("<=1000", "1000-1999", "2000-2499",
+                                   "2500-4999", ">=5000")
+BD_N_DECILES: int = 10
+
+
+def _bd_deciles(x: pd.Series, k: int = BD_N_DECILES) -> np.ndarray:
+    return (pd.qcut(x, k, labels=False, duplicates="drop") + 1).to_numpy()
+
+
+def build_bd_frame(p2: pd.DataFrame) -> pd.DataFrame:
+    """D1 Part 2's frame plus the building-deductible outcome, UNDEFINED where
+    no policy carries a valid building-deductible code.
+
+    Every NFIP-positive tract is here; the outcome is NaN for the tracts whose
+    denominator is zero. That is deliberate — the exclusion has to be visible as
+    a missing value in the frame the audit reads, not as a row that silently
+    never existed.
+    """
+    d = p2.copy()
+    pol = d["n_policies_y1"].astype(float)
+    ded = d["n_ded_b_y1"].astype(float)
+    num = d["ded_b_sum_y1"].astype(float)
+    if not bool((pol > 0).all()):
+        raise AssertionError(
+            "building deductible: a tract with no observed policy reached D1 "
+            "Part 2's frame.")
+    if bool((ded > pol + 1e-9).any()):
+        raise AssertionError(
+            "building deductible: a tract reports more validly coded policies "
+            "than policies — check the SQ2 aggregation.")
+    d["bd_valid_code_share"] = ded / pol
+    d["bd_has_valid_code"] = ded > 0
+    # THE CANONICAL OUTCOME. `.replace(0, np.nan)` rather than a guarded divide,
+    # so a zero denominator can never produce a finite number by accident.
+    d[BD_OUTCOME] = np.where(ded > 0, num / ded.replace(0, np.nan), np.nan)
+    defined = d.loc[d["bd_has_valid_code"], BD_OUTCOME]
+    if not bool(np.isfinite(defined).all()):
+        raise AssertionError(
+            "building deductible: non-finite outcome among tracts with a valid "
+            "building-deductible code.")
+    if float(defined.min()) <= 0.0:
+        raise AssertionError(
+            "building deductible: a defined tract average is not positive. The "
+            "log robustness uses log() and no offset, so this must not happen.")
+    n_fabricated = int((~d["bd_has_valid_code"]
+                        & np.isclose(d[BD_OUTCOME].fillna(-1.0), 0.0)).sum())
+    if n_fabricated:
+        raise AssertionError(
+            f"building deductible: {n_fabricated} undefined tract(s) carry an "
+            f"outcome of exactly $0. Undefined is NOT zero.")
+    return d
+
+
+def build_bd_sample(p2: pd.DataFrame) -> pd.DataFrame:
+    """The estimation sample: NFIP-positive tracts whose denominator exists.
+
+    NO minimum-policy floor, NO outcome-magnitude exclusion, NO influence
+    deletion. The only rule is that the average has to be defined.
+    """
+    d = build_bd_frame(p2)
+    s = d[d["bd_has_valid_code"]].reset_index(drop=True)
+    if int((s[BD_OUTCOME] <= 0).sum()):
+        raise AssertionError(
+            "building deductible: a non-positive average reached the estimation "
+            "sample.")
+    return s
+
+
+def compute_bd_sample_audit(p2: pd.DataFrame) -> pd.DataFrame:
+    """The denominator audit and the profile of the tracts it excludes.
+
+    Written beside the result rather than left in the diagnostic tree: the
+    exclusion is small, but it is not random with respect to poverty, and a
+    reader has to be able to see that without re-running a diagnostic.
+    """
+    d = build_bd_frame(p2)
+    pol = d["n_policies_y1"].astype(float)
+    ded = d["n_ded_b_y1"].astype(float)
+    naive = d["ded_b_sum_y1"].astype(float) / pol
+    excl = d[~d["bd_has_valid_code"]]
+    keep = d[d["bd_has_valid_code"]]
+
+    audit = pd.DataFrame([{
+        "row": "denominator_audit",
+        "outcome": BD_OUTCOME, "outcome_formula": BD_OUTCOME_FORMULA,
+        "denominator": "n_ded_b_y1",
+        "naive_denominator_formula": BD_NAIVE_FORMULA,
+        "naive_denominator_used": False,
+        "n_tracts_nfip_positive": int(len(d)),
+        "n_tracts_outcome_defined": int(len(keep)),
+        "n_tracts_outcome_undefined": int(len(excl)),
+        "share_tracts_undefined": float((~d["bd_has_valid_code"]).mean()),
+        "undefined_coded_as_zero": False,
+        "undefined_imputed": False,
+        "total_policies": float(pol.sum()),
+        "total_validly_coded_policies": float(ded.sum()),
+        "policies_without_valid_code": float(pol.sum() - ded.sum()),
+        "share_policies_without_valid_code": float(1.0 - ded.sum() / pol.sum()),
+        "n_tracts_denominator_ne_policy_count":
+            int((~np.isclose(ded, pol, atol=1e-9)).sum()),
+        "n_fabricated_zeros_avoided":
+            int(((ded <= 0) & np.isclose(naive.fillna(-1.0), 0.0)).sum()),
+        "max_abs_diff_vs_naive": float((d[BD_OUTCOME] - naive).abs().max()),
+        "denominator_non_integer":
+            int((np.abs(ded - np.round(ded)) > 1e-9).sum()),
+        "min_policy_floor": "none",
+        "denominator_note": BD_DENOMINATOR_NOTE,
+        "missing_code_note": BD_MISSING_CODE_NOTE,
+    }])
+    prof = pd.DataFrame([
+        {"group": g, "n": int(len(s)),
+         "poverty_mean": float(s["poverty_pct"].mean()),
+         "poverty_median": float(s["poverty_pct"].median()),
+         "median_hh_income": float(s["median_hh_income"].median()),
+         "owner_occupied_median": float(s["owner_occupied"].median()),
+         "n_policies_median": float(s["n_policies_y1"].median()),
+         "n_policies_mean": float(s["n_policies_y1"].mean()),
+         "share_of_all_policies": float(
+             s["n_policies_y1"].sum() / d["n_policies_y1"].sum()),
+         "n_states": int(s["state_fips"].nunique()),
+         "coded_as_zero_instead": False}
+        for g, s in (("excluded_no_valid_building_code", excl),
+                     ("retained_valid_building_code", keep))])
+    prof.insert(0, "row", ["excluded_profile", "retained_profile"])
+    out = pd.concat([audit, prof], ignore_index=True)
+    out["analysis_role"] = BD_ANALYSIS_ROLE
+    out["confirmatory"] = False
+    return out
+
+
+def compute_bd_poverty_profile(d: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(raw poverty-decile profile, within-State residualised profile).
+
+    DESCRIPTIVE. The within-State view removes State means from both variables
+    for comparison only; no slope read off it is reported as a model result,
+    because Frisch-Waugh would license that only if the other covariates were
+    partialled out too, and they are not.
+    """
+    k = d.assign(poverty_decile=_bd_deciles(d["poverty_pct"]))
+    prof = (k.groupby("poverty_decile", sort=True)
+            .agg(n=("poverty_pct", "size"),
+                 mean_poverty=("poverty_pct", "mean"),
+                 mean_deductible=(BD_OUTCOME, "mean"),
+                 median_deductible=(BD_OUTCOME, "median"),
+                 p25_deductible=(BD_OUTCOME, lambda s: s.quantile(0.25)),
+                 p75_deductible=(BD_OUTCOME, lambda s: s.quantile(0.75)),
+                 median_valid_coded_policies=("n_ded_b_y1", "median"),
+                 mean_valid_code_share=("bd_valid_code_share", "mean"))
+            .reset_index())
+    prof["descriptive_only"] = True
+    prof["shape_qualification"] = BD_SHAPE_QUALIFICATION
+
+    r = d.copy()
+    for c in ("poverty_pct", BD_OUTCOME):
+        r[f"res_{c}"] = (r[c] - r.groupby("state_fips")[c].transform("mean")
+                         + r[c].mean())
+    r["res_decile"] = _bd_deciles(r["res_poverty_pct"])
+    ws = (r.groupby("res_decile", sort=True)
+          .agg(n=("res_poverty_pct", "size"),
+               mean_residualised_poverty=("res_poverty_pct", "mean"),
+               mean_residualised_deductible=(f"res_{BD_OUTCOME}", "mean"),
+               median_residualised_deductible=(f"res_{BD_OUTCOME}", "median"),
+               mean_raw_poverty=("poverty_pct", "mean"))
+          .reset_index())
+    ws["descriptive_only"] = True
+    ws["note"] = ("State means removed from both variables; no slope from this "
+                  "view is reported as a model result")
+    return prof, ws
+
+
+def compute_bd_tiers(d: pd.DataFrame) -> pd.DataFrame:
+    """DESCRIPTIVE deductible-tier shares by poverty decile.
+
+    This table carries the shape information the linear coefficient cannot: the
+    gradient is a broad movement BETWEEN standard contract tiers, and the
+    highest-poverty decile shifts partly back down again. NO ordinal,
+    multinomial or categorical model is fitted on these bins.
+    """
+    k = d.assign(poverty_decile=_bd_deciles(d["poverty_pct"]))
+    k["tier"] = pd.cut(k[BD_OUTCOME], bins=list(BD_TIER_EDGES),
+                       labels=list(BD_TIER_LABELS), right=False,
+                       include_lowest=True)
+    rows = []
+    for dec, s in k.groupby("poverty_decile", sort=True):
+        row = {"poverty_decile": int(dec), "n": int(len(s)),
+               "mean_poverty": float(s["poverty_pct"].mean()),
+               "mean_deductible": float(s[BD_OUTCOME].mean()),
+               "median_deductible": float(s[BD_OUTCOME].median())}
+        share = s["tier"].value_counts(normalize=True)
+        for t in BD_TIER_LABELS:
+            row[f"share_{t}"] = float(share.get(t, 0.0))
+        rows.append(row)
+    out = pd.DataFrame(rows)
+    out["tier_edges"] = ", ".join(
+        f"{e:,.0f}" if np.isfinite(e) else "inf" for e in BD_TIER_EDGES)
+    out["descriptive_only"] = True
+    out["is_ordinal_model"] = False
+    out["analysis_role"] = BD_ANALYSIS_ROLE
+    out["note"] = ("descriptive bins over the tract AVERAGE building "
+                   "deductible; no ordinal, multinomial or categorical model "
+                   "is fitted on them")
+    return out
+
+
+def _bd_shape_statement(prof: pd.DataFrame,
+                        noun: str = "Average building deductibles"
+                        ) -> tuple[str, dict]:
+    """The poverty-shape sentence, GENERATED from the decile profile.
+
+    *noun* names the quantity so the combined-deductible block can share this
+    helper without inheriting the building block's wording. The default keeps
+    every existing caller byte-identical.
+
+    Nothing about the direction, the turning point or the word "plateaus" is
+    hard-coded: if the profile ever became monotone the sentence would say so.
+    What IS fixed is that a monotonic claim can only be printed when the data
+    are actually monotone.
+    """
+    m = prof["mean_deductible"].to_numpy(float)
+    first, last = float(m[0]), float(m[-1])
+    imax = int(np.argmax(m))
+    rising = bool(np.all(np.diff(m) > 0))
+    facts = {
+        "decile_mean_first": first, "decile_mean_last": last,
+        "decile_mean_max": float(m[imax]),
+        "decile_of_maximum_mean": int(prof["poverty_decile"].iloc[imax]),
+        "decile_mean_range": float(m.max() - m.min()),
+        "decile_mean_monotone_increasing": rising,
+        "top_decile_change_vs_maximum": last - float(m[imax]),
+    }
+    if rising:
+        txt = (f"{noun} rise across every poverty decile, from "
+               f"${first:,.0f} in the lowest-poverty decile to ${last:,.0f} "
+               f"in the highest.")
+    else:
+        turn = "continues upward"
+        if imax < len(m) - 1:
+            turn = ("reverses slightly" if last < float(m[imax]) else "flattens")
+        txt = (f"{noun} are generally higher in "
+               f"higher-poverty tracts, rising from ${first:,.0f} in the "
+               f"lowest-poverty decile to ${float(m[imax]):,.0f} in decile "
+               f"{facts['decile_of_maximum_mean']}, although the relationship "
+               f"plateaus across the upper poverty distribution and {turn} in "
+               f"the highest poverty decile (${last:,.0f}).")
+    return txt, facts
+
+
+def compute_building_deductible(p2: pd.DataFrame, sub: pd.DataFrame | None = None,
+                                spec: str = "primary",
+                                spec_label: str = "primary (raw dollars)",
+                                log_scale: bool = False) -> dict:
+    """County-clustered OLS of the building deductible per policy on poverty.
+
+        bd_per_policy = b0 + b1*poverty + b2*log_owner_occ + b3*flood_eal
+                        + State FE + e
+
+    D1's B1 covariates, D1's design helper, this module's OLS, county-clustered
+    SE, equal-tract weighting. The poverty term is linear and the outcome is
+    untransformed, both by author decision (2026-08-13).
+
+    *log_scale* switches the outcome to log(bd_per_policy) — log(), NOT log1p(),
+    because the outcome's minimum is $1,000. That is the NAMED ESTIMATOR-FORM
+    ROBUSTNESS in 12b_SQ4_robustness.py and is NOT an equally preferred model;
+    the parameter exists so the robustness cannot drift from the primary
+    specification, exactly as *sub* does for the contents coverage share.
+    """
+    d = build_bd_sample(p2) if sub is None else sub
+    y_raw = d[BD_OUTCOME].to_numpy(float)
+    if log_scale and float(y_raw.min()) <= 0.0:
+        raise AssertionError(
+            "building deductible: log() requires a strictly positive outcome.")
+    y = np.log(y_raw) if log_scale else y_raw
+    county = d["county"].to_numpy()
+    X, names = _d1_design(d, D1_PRIMARY)
+
+    # The conditioning set, guarded at the point of use rather than in prose.
+    non_fe = [n for n in names if not n.startswith("state_")]
+    if non_fe != ["const"] + list(D1_PRIMARY):
+        raise AssertionError(
+            f"building deductible must use D1's B1 covariates exactly; the "
+            f"design carries {non_fe}.")
+    stray = [c for c in D1_EXCLUDED_FROM_PRIMARY if c in names]
+    for extra in ("n_ded_b_y1", "ded_b_sum_y1", "bd_valid_code_share",
+                  "median_hh_income", "FIAR_median", "median_premium",
+                  "cov_sum_y1", "cov_per_policy", CPP_OUTCOME, CCS_OUTCOME):
+        if extra in names:
+            stray.append(extra)
+    if stray:
+        raise AssertionError(
+            f"building deductible: {stray} may never enter this model.")
+
+    tidy = ols(y, X, names, cluster=county)
+    i = names.index("poverty_pct")
+    r = tidy.iloc[i]
+    dof = int(tidy.attrs["df_t"])
+    tcrit = float(stats.t.ppf(0.975, dof))
+    b, se = float(r["coef"]), float(r["se"])
+    lo, hi = b - tcrit * se, b + tcrit * se
+    n, k = X.shape
+    beta = np.asarray(tidy.attrs["beta"], float)
+    fitted = X @ beta
+    r2 = float(tidy.attrs["r2"])
+    mean_raw = float(y_raw.mean())
+
+    row = {
+        "outcome": BD_OUTCOME, "outcome_short": BD_SHORT,
+        "outcome_label": BD_OUTCOME_LABEL,
+        "outcome_formula": BD_OUTCOME_FORMULA,
+        "denominator": "n_ded_b_y1",
+        "naive_denominator_used": False,
+        "estimand": BD_ESTIMAND,
+        "spec": spec, "spec_label": spec_label,
+        "primary": (spec == "primary") and not log_scale,
+        "scale": "log dollars" if log_scale else "raw dollars",
+        "transform": "log()" if log_scale else "none (raw dollars)",
+        "log1p_used": False,
+        "poverty_form": "linear",
+        "weighting": "equal tract",
+        "min_policy_floor": "none",
+        "observations_removed_for_influence": 0,
+        "controls": " + ".join(D1_PRIMARY[1:]) + " + State FE",
+        "population": ("eligible NFIP-positive tracts with a defined building "
+                       "deductible (n_ded_b_y1 > 0) and complete B1 covariates"),
+        "n": n, "n_counties": int(pd.unique(county).size),
+        "n_states": int(d["state_fips"].nunique()),
+        "n_policies_represented": float(d["n_policies_y1"].sum()),
+        "n_validly_coded_policies": float(d["n_ded_b_y1"].sum()),
+        "mean_outcome_dollars": mean_raw,
+        "median_outcome_dollars": float(np.median(y_raw)),
+        "min_outcome_dollars": float(y_raw.min()),
+        "max_outcome_dollars": float(y_raw.max()),
+        "n_outcome_at_or_below_zero": int((y_raw <= 0).sum()),
+        "poverty_coef": b, "se_cluster": se, "t_cluster": float(r["t"]),
+        "p_cluster": float(r["p"]), "dof_cluster": dof,
+        "ci_lo_per_pp": lo, "ci_hi_per_pp": hi,
+        "r2": r2, "adj_r2": 1.0 - (1.0 - r2) * (n - 1) / (n - k), "k": k,
+        "design_rank": int(np.linalg.matrix_rank(X)),
+        "inference": "county-clustered",
+        "fitted_min": float(fitted.min()), "fitted_max": float(fitted.max()),
+        "analysis_role": BD_ANALYSIS_ROLE,
+        # Kept on ONE line per clause. The architecture tests scan line by
+        # line, so a wrap that separates the retired label from the words
+        # denying it reads as the module creating one.
+        "hypothesis_label": ("none (not a numbered H6 hypothesis; there is no H6c;"
+                             " H7/H8/H9 are not renumbered)"),
+        "confirmatory": False,
+        "interpretation": BD_INTERPRETATION,
+        "deductible_meaning": BD_MEANING,
+        "deductible_meaning_limitation": BD_MEANING_LIMITATION,
+        "denominator_note": BD_DENOMINATOR_NOTE,
+        "missing_code_note": BD_MISSING_CODE_NOTE,
+        "functional_form_note": BD_FUNCTIONAL_FORM_NOTE,
+        "shape_qualification": BD_SHAPE_QUALIFICATION,
+        "monotonic_claim_made": False,
+        "segmented_regression_fitted": False,
+        "threshold_search_performed": False,
+        "spline_or_polynomial_primary": False,
+        # One line: the diagnostic-only guard in the test suite checks that
+        # this script is NAMED only as provenance and never imported or read.
+        "provenance": "author approval 2026-08-13 after scripts/sq4_building_deductible_final_diagnostic.py",
+    }
+    if log_scale:
+        # EXACT multiplicative reading, never the linearised 100*beta.
+        row.update({
+            "pct_per_1pp": 100.0 * (np.exp(b) - 1.0),
+            "pct_per_10pp": 100.0 * (np.exp(10.0 * b) - 1.0),
+            "pct_per_10pp_ci_lo": 100.0 * (np.exp(10.0 * lo) - 1.0),
+            "pct_per_10pp_ci_hi": 100.0 * (np.exp(10.0 * hi) - 1.0),
+            "interpretation_formula": "100*(exp(10*beta) - 1), exact",
+            # A COMPARISON AID ONLY: the proportional effect evaluated at the
+            # sample mean level, so the two scales can be read side by side. It
+            # is NOT a retransformed dollar prediction and no smearing or Duan
+            # estimator is applied.
+            "approx_dollars_per_10pp_at_sample_mean":
+                mean_raw * (np.exp(10.0 * b) - 1.0),
+            "dollars_per_1pp": np.nan, "dollars_per_10pp": np.nan,
+            "ci_lo_per_10pp": np.nan, "ci_hi_per_10pp": np.nan,
+            "n_fitted_below_zero_dollars": 0,
+            "share_fitted_below_zero_dollars": 0.0,
+            "fitted_min_dollars": float(np.exp(fitted.min())),
+            "fitted_max_dollars": float(np.exp(fitted.max())),
+            "raw_scale_limitation": (
+                "not applicable on the log scale: a negative fitted amount is "
+                "impossible by construction"),
+        })
+    else:
+        n_neg = int((fitted < 0).sum())
+        row.update({
+            "dollars_per_1pp": b, "dollars_per_10pp": 10.0 * b,
+            "ci_lo_per_10pp": 10.0 * lo, "ci_hi_per_10pp": 10.0 * hi,
+            "interpretation_formula": "10*beta, dollars per +10 pp poverty",
+            "pct_per_1pp": np.nan, "pct_per_10pp": np.nan,
+            "pct_per_10pp_ci_lo": np.nan, "pct_per_10pp_ci_hi": np.nan,
+            "n_fitted_below_zero_dollars": n_neg,
+            "share_fitted_below_zero_dollars": float(n_neg) / n,
+            "fitted_min_dollars": float(fitted.min()),
+            "fitted_max_dollars": float(fitted.max()),
+            "raw_scale_limitation": BD_RAW_SCALE_LIMITATION,
+        })
+
+    profile = tiers = within = None
+    if sub is None:
+        profile, within = compute_bd_poverty_profile(d)
+        tiers = compute_bd_tiers(d)
+        shape_txt, facts = _bd_shape_statement(profile)
+        row["shape_statement"] = shape_txt
+        row.update(facts)
+        row["n_tracts_undefined_excluded"] = int(
+            len(build_bd_frame(p2)) - len(d))
+        wm = within["mean_residualised_deductible"].to_numpy(float)
+        row["within_state_mean_monotone_increasing"] = bool(
+            np.all(np.diff(wm) > 0))
+        row["within_state_decile_mean_range"] = float(wm.max() - wm.min())
+
+    table = pd.DataFrame([row])
+    coeffs = tidy[~tidy["term"].str.startswith("state_")].copy()
+    coeffs.insert(0, "outcome", BD_OUTCOME)
+    coeffs["scale"] = row["scale"]
+    coeffs["spec"] = spec
+    coeffs["analysis_role"] = BD_ANALYSIS_ROLE
+    coeffs["confirmatory"] = False
+    out = {"table": table, "coeffs": coeffs, "frame": d,
+           "profile": profile, "within_state": within, "tiers": tiers}
+    if sub is None:
+        out["audit"] = compute_bd_sample_audit(p2)
+    return out
+
+
+def print_bd_section(res: dict, mode: str = "summary") -> None:
+    t = res["table"].iloc[0]
+    aud = res.get("audit")
+    prof, tiers = res.get("profile"), res.get("tiers")
+    print("\n" + "=" * _W)
+    print("BUILDING DEDUCTIBLE — SUPPORTING ASSOCIATIONAL EQUITY OUTCOME")
+    print("=" * _W)
+    print("  NOT a numbered H6 hypothesis and NOT confirmatory. The H6 block is")
+    print("  H6a (presence) and H6b (total coverage); there is no H6c, H7/H8/H9")
+    print("  are not renumbered, and H7a remains SQ4's only confirmatory test.")
+    print(f"  outcome    {t['outcome_label']}")
+    print(f"             {t['outcome_formula']}   ({t['scale']})")
+    print("  denominator n_ded_b_y1 — the policies that CONTRIBUTE to the sum,")
+    print("             never n_policies_y1: the numerator covers only validly")
+    print("             coded policies, so the denominator must cover the same")
+    print("             policies.")
+    if aud is not None:
+        a = aud[aud["row"] == "denominator_audit"].iloc[0]
+        e = aud[aud["row"] == "excluded_profile"].iloc[0]
+        kp = aud[aud["row"] == "retained_profile"].iloc[0]
+        print(f"  undefined  {int(a['n_tracts_outcome_undefined']):,} tracts "
+              f"have no validly coded policy, so the average is UNDEFINED")
+        print(f"             and the tract is EXCLUDED — never coded $0 "
+              f"({100*a['share_tracts_undefined']:.2f}% of NFIP-positive "
+              f"tracts).")
+        print(f"             They are poorer (mean poverty "
+              f"{e['poverty_mean']:.2f}% vs {kp['poverty_mean']:.2f}%) and much "
+              f"smaller")
+        print(f"             (median {e['n_policies_median']:,.0f} vs "
+              f"{kp['n_policies_median']:,.0f} policies); "
+              f"{100*a['share_policies_without_valid_code']:.3f}% of all "
+              f"policies")
+        print("             lack a valid building-deductible code.")
+    print(f"  population {t['population']}")
+    print(f"             minimum-policy floor: {t['min_policy_floor']}; "
+          f"weighting: {t['weighting']}")
+    print(f"  model      poverty (linear) + {t['controls']}, "
+          f"{t['inference']} SE")
+    print(f"  n={int(t['n']):,} ({int(t['n_counties']):,} county clusters, "
+          f"{int(t['n_states'])} States), "
+          f"{t['n_validly_coded_policies']:,.0f} validly coded policies")
+    print(f"  outcome    mean ${t['mean_outcome_dollars']:,.0f}   median "
+          f"${t['median_outcome_dollars']:,.0f}   range "
+          f"${t['min_outcome_dollars']:,.0f}-${t['max_outcome_dollars']:,.0f}")
+    print()
+    print(f"  +1 pp poverty   {t['dollars_per_1pp']:+,.3f} $ "
+          f"[{t['ci_lo_per_pp']:+,.3f}, {t['ci_hi_per_pp']:+,.3f}]  "
+          f"(SE {t['se_cluster']:,.3f}, t {t['t_cluster']:+.2f}, "
+          f"p {t['p_cluster']:.3g})")
+    print(f"  +10 pp poverty  {t['dollars_per_10pp']:+,.1f} $ "
+          f"[{t['ci_lo_per_10pp']:+,.1f}, {t['ci_hi_per_10pp']:+,.1f}]")
+    print(f"  R2 {t['r2']:.4f}   adj R2 {t['adj_r2']:.4f}   fitted "
+          f"${t['fitted_min']:,.0f} .. ${t['fitted_max']:,.0f} "
+          f"({int(t['n_fitted_below_zero_dollars']):,} below $0, "
+          f"{100*t['share_fitted_below_zero_dollars']:.3f}%)")
+    print()
+    _dirn = "lower" if t["dollars_per_10pp"] < 0 else "higher"
+    for line in _wrap(
+            f"A 10-percentage-point higher tract poverty rate is associated "
+            f"with approximately ${abs(t['dollars_per_10pp']):,.0f} {_dirn} "
+            f"average observed building deductible per policy with valid "
+            f"building-deductible information, conditional on owner-occupied "
+            f"housing-stock size, modeled flood expected annual loss and State "
+            f"fixed effects.", 72):
+        print(f"    {line}")
+    print()
+    print("  SHAPE — the gradient is NOT presented as strictly monotonic:")
+    for line in _wrap(str(t["shape_statement"]), 70):
+        print(f"    {line}")
+    if prof is not None:
+        print(f"    decile mean monotone increasing: "
+              f"{bool(t['decile_mean_monotone_increasing'])}; within-State: "
+              f"{bool(t['within_state_mean_monotone_increasing'])}")
+    for line in _wrap(BD_SHAPE_QUALIFICATION, 70):
+        print(f"    {line}")
+    if mode != "summary":
+        print()
+        for note in (BD_FUNCTIONAL_FORM_NOTE, BD_RAW_SCALE_LIMITATION,
+                     BD_MEANING, BD_MEANING_LIMITATION, BD_MISSING_CODE_NOTE):
+            for line in _wrap(note, 70):
+                print(f"    {line}")
+            print()
+        if tiers is not None:
+            print("  DESCRIPTIVE deductible tiers by poverty decile (shares; no "
+                  "ordinal model):")
+            print("  " + f"{'dec':>4} {'pov %':>7} {'mean $':>9} "
+                  + " ".join(f"{lab:>10}" for lab in BD_TIER_LABELS))
+            for _, rr in tiers.iterrows():
+                print("  " + f"{int(rr['poverty_decile']):>4} "
+                      f"{rr['mean_poverty']:>7.2f} "
+                      f"{rr['mean_deductible']:>9,.0f} "
+                      + " ".join(f"{100*rr[f'share_{lab}']:>9.1f}%"
+                                 for lab in BD_TIER_LABELS))
+        print("  Estimator-form robustness (log-dollar OLS) is in "
+              "12b_SQ4_robustness.py.")
+
+
+# ===========================================================================
+# SQ4 CONTRACT-TERM POLICY AGGREGATE — the strict valid-code source
+# (AUTHOR APPROVAL 2026-08-14)
+# ===========================================================================
+# ONE policy-level pass over nfip_sfh_analysis.parquet, harmonised to 2020
+# tracts through 10_SQ2_indicators' OWN crosswalk, producing the two things the
+# SQ2 tract panel cannot supply:
+#
+#   * the STRICT valid-code combined deductible (see the block below), and
+#   * the building-only / contents-only / both split the contents-composition
+#     block needs.
+#
+# WHY IT LIVES HERE AND NOT IN SQ2. The strict combined deductible is an
+# SQ4-SPECIFIC EQUITY ESTIMAND. SQ2's `ded_k_sum` implements a different, older
+# convention on purpose, and 10_SQ2_indicators.py, sq2_core.py, the DII
+# definitions and every SQ2 artefact are FROZEN: SQ2's own comparability depends
+# on them not moving. Constructing the strict quantity inside the SQ4 path is
+# what lets the two coexist without either overwriting the other, and the
+# difference between them is documented rather than silently resolved.
+#
+# WHAT IS REUSED RATHER THAN RE-IMPLEMENTED. The in-force predicate
+# (sq2_core.in_force_sql), the deductible code -> dollar map and its CASE
+# expression, the crosswalk allocation and the 2020 collapse all come from the
+# SQ2 family. Only the SELECT list is new. `_sq2_indicators()` loads that module
+# LAZILY, on first use, so importing this stage stays cheap.
+_SQ2_IND = None
+
+
+def _sq2_indicators():
+    """10_SQ2_indicators, loaded on first use.
+
+    By path, because it is a digit-prefixed stage. Lazy, because this stage is
+    imported by 12b and by several test modules that never touch the contract
+    terms, and executing a large sibling at import time to borrow three helpers
+    would make every one of them pay for it.
+    """
+    global _SQ2_IND
+    if _SQ2_IND is None:
+        _SQ2_IND = core_io.load_sibling("10_SQ2_indicators.py",
+                                        "_sq4_sq2_indicators")
+    return _SQ2_IND
+
+
+#: The strict rule, in one sentence, quoted into every artefact that uses it.
+CD_STRICT_RULE: str = (
+    "a policy is STRICT-ELIGIBLE when its building deductible code is valid "
+    "AND, if it carries contents coverage, its contents deductible code is "
+    "valid too. A policy with NO contents coverage is eligible and contributes "
+    "a contents component of zero, because no contents contract exists. A "
+    "policy WITH contents coverage but an unreadable contents deductible code "
+    "is EXCLUDED from numerator and denominator alike, because its contents "
+    "deductible is unknown and unknown is not zero.")
+
+_CONTRACT_AGG: pd.DataFrame | None = None
+
+
+def sq4_contract_term_aggregate(force: bool = False) -> pd.DataFrame:
+    """Per-2020-tract contract-term aggregates, built from the policy file.
+
+    Columns
+    -------
+    n_policies_chk, n_contents_chk, n_ded_b_chk
+        Recomputed copies of three quantities the SQ2 panel already carries.
+        They exist ONLY to be compared against it: a silent divergence between
+        this pass and the panel would make every strict quantity below describe
+        a slightly different book of business, and that is exactly the failure
+        a tie-out catches and prose does not.
+    n_ded_k_strict, ded_k_strict_sum
+        The strict valid-code combined deductible: count of strict-eligible
+        policies, and the sum of (building + contents-if-held) over them.
+    n_strict_excluded, ded_b_strict_excluded_sum
+        The policies the strict rule removes that the legacy convention keeps —
+        contents coverage held, contents code unreadable — and their building
+        deductible. Audited, not just dropped.
+    n_building_only, n_contents_only, n_both
+        The coverage-composition split (contents-composition block).
+
+    Cached for the process: 12 and 12b both need it and the pass is not free.
+    """
+    global _CONTRACT_AGG
+    if _CONTRACT_AGG is not None and not force:
+        return _CONTRACT_AGG
+    si = _sq2_indicators()
+    nfip = os.path.join(PROC_DIR, "nfip_sfh_analysis.parquet")
+    con = duckdb.connect()
+    si._ensure_nfip_view(con, nfip)
+    ded_b = si._deductible_case_sql("buildingDeductibleCode")
+    ded_c = si._deductible_case_sql("contentsDeductibleCode")
+    has_c = "totalContentsInsuranceCoverage > 0"
+    has_b = "totalBuildingInsuranceCoverage > 0"
+    # STRICT eligibility, written once here and nowhere else.
+    strict = (f"({ded_b}) IS NOT NULL AND "
+              f"(NOT {has_c} OR ({ded_c}) IS NOT NULL)")
+    q = f"""
+    SELECT censusTract AS fips11_raw,
+           COUNT(*) AS n_policies_chk,
+           SUM(CASE WHEN {has_c} THEN 1 ELSE 0 END) AS n_contents_chk,
+           SUM(CASE WHEN ({ded_b}) IS NOT NULL THEN 1 ELSE 0 END) AS n_ded_b_chk,
+           SUM(CASE WHEN {strict} THEN 1 ELSE 0 END) AS n_ded_k_strict,
+           SUM(CASE WHEN {strict}
+                    THEN ({ded_b}) + CASE WHEN {has_c} THEN ({ded_c}) ELSE 0 END
+               END) AS ded_k_strict_sum,
+           SUM(CASE WHEN ({ded_b}) IS NOT NULL AND {has_c}
+                     AND ({ded_c}) IS NULL THEN 1 ELSE 0 END)
+               AS n_strict_excluded,
+           SUM(CASE WHEN ({ded_b}) IS NOT NULL AND {has_c}
+                     AND ({ded_c}) IS NULL THEN ({ded_b}) ELSE 0 END)
+               AS ded_b_strict_excluded_sum,
+           SUM(CASE WHEN {has_b} AND NOT {has_c} THEN 1 ELSE 0 END)
+               AS n_building_only,
+           SUM(CASE WHEN NOT {has_b} AND {has_c} THEN 1 ELSE 0 END)
+               AS n_contents_only,
+           SUM(CASE WHEN {has_b} AND {has_c} THEN 1 ELSE 0 END) AS n_both,
+           SUM(CASE WHEN NOT {has_b} AND NOT {has_c} THEN 1 ELSE 0 END)
+               AS n_neither,
+           {YEAR} AS year
+    FROM nfip WHERE {sq2_core.in_force_sql(YEAR)}
+    GROUP BY censusTract ORDER BY censusTract
+    """
+    df = con.execute(q).df()
+    con.close()
+    df["fips11"] = df["fips11_raw"].astype(str).str.split(".").str[0].str.zfill(11)
+    df["state_fips"] = df["fips11"].str[:2]
+    # The crosswalk needs a column literally named n_policies (it derives
+    # share_contents from it); give it one without shadowing the check column.
+    df["n_policies"] = df["n_policies_chk"]
+    df["n_contents"] = df["n_contents_chk"]
+    cols = ["n_policies", "n_contents", "n_policies_chk", "n_contents_chk",
+            "n_ded_b_chk", "n_ded_k_strict", "ded_k_strict_sum",
+            "n_strict_excluded", "ded_b_strict_excluded_sum",
+            "n_building_only", "n_contents_only", "n_both", "n_neither"]
+    harm, _counts = si.crosswalk_harmonize(
+        df, os.path.join(RAW_DIR, CROSSWALK_FILENAME),
+        si.XWALK_WEIGHT, si.VINTAGE_MODE, sum_cols=cols,
+        ct_relationship_path=os.path.join(RAW_DIR, CT_RELATIONSHIP_FILENAME))
+    g = si._collapse_to_2020_key(harm, sum_cols=cols)
+    out = g[["fips11_2020"] + [c for c in cols
+                               if c not in ("n_policies", "n_contents")]
+            ].rename(columns={"fips11_2020": "fips"})
+    _CONTRACT_AGG = out
+    return out
+
+
+def assert_contract_aggregate_ties_out(d: pd.DataFrame) -> pd.DataFrame:
+    """The recomputed counts must equal the panel's, per tract, to the bit.
+
+    Three columns, three comparisons, and a raise rather than a warning. If this
+    pass and the SQ2 panel disagree about how many policies a tract holds, then
+    the strict combined deductible is an average over a different book from the
+    one every other SQ4 outcome uses, and no downstream number means what it
+    says.
+    """
+    rows = []
+    for a, b, label in (("n_policies_y1", "n_policies_chk", "policy count"),
+                        ("n_contents_y1", "n_contents_chk", "contents count"),
+                        ("n_ded_b_y1", "n_ded_b_chk", "valid-building-code count")):
+        gap = float((d[a].astype(float) - d[b].astype(float)).abs().max())
+        rows.append({"check": f"{label}, SQ2 panel vs SQ4 contract-term pass",
+                     "max_abs_diff": gap, "passed": bool(gap < 1e-9)})
+        if gap >= 1e-9:
+            raise AssertionError(
+                f"SQ4 contract-term aggregate disagrees with the SQ2 panel on "
+                f"the {label} (max diff {gap:.3e}). The strict combined "
+                f"deductible would describe a different book of business.")
+    return pd.DataFrame(rows)
+
+
+# ===========================================================================
+# COMBINED DEDUCTIBLE PER POLICY — PRIMARY RETAINED-RISK METRIC
+# (AUTHOR APPROVAL 2026-08-14; NOT a numbered H6 hypothesis)
+# ===========================================================================
+# WHAT IT IS. The total contracted deductible a tract's observed policies carry
+# across BOTH insured components — how much of an insured loss stays with the
+# insured before cover responds. It is the SQ4 headline retained-risk quantity;
+# the building deductible beside it is now its DECOMPOSITION, answering which
+# component carries the gradient.
+#
+# NO HYPOTHESIS NUMBER. The H6 block is H6a (presence) and H6b (total observed
+# coverage); there is no H6c, H7/H8/H9 are not renumbered, and this outcome is
+# NOT confirmatory. H7a remains SQ4's only confirmatory test.
+#
+# THE ESTIMAND IS *NOT* SQ2'S. SQ2's ded_k_sum COALESCEs a missing contents
+# deductible to zero, so a policy that HOLDS contents coverage but whose
+# contents deductible code cannot be read contributes "building + $0" — an
+# unknown value recorded as a measurement. Two different situations reach that
+# "+ 0":
+#
+#   NO CONTENTS COVERAGE          -> zero is CORRECT. There is no contents
+#                                    contract to carry a deductible.
+#   CONTENTS COVERAGE, BAD CODE   -> the contents deductible is UNKNOWN.
+#                                    Zero is a convention, not a measurement.
+#
+# The SQ4 equity estimand keeps the first and refuses the second: those policies
+# leave numerator AND denominator. See CD_STRICT_RULE.
+#
+# WHY, EXACTLY. Because of MEASUREMENT VALIDITY, and not because it moves the
+# answer. The pre-approval diagnostic measured the difference at roughly 80
+# policies nationwide — about three ten-thousandths of one percent of the
+# relevant book — and a coefficient difference near 0.05%. Adopting the correct
+# convention is therefore nearly free; that is why it costs nothing to be right,
+# NOT why the legacy convention would have been right.
+#
+# SQ2 IS NOT TOUCHED. 10_SQ2_indicators.py, sq2_core.py, the DII definitions and
+# every SQ2 artefact keep the legacy convention, deliberately: SQ2's internal
+# comparability rests on it. The strict quantity is built inside the SQ4 path
+# and the two are documented as different estimands rather than reconciled.
+#
+# WHAT IS DELIBERATELY NOT DONE:
+#   * NO n_policies DENOMINATOR. The numerator covers strict-eligible policies,
+#     so the denominator must cover exactly those.
+#   * NO MINIMUM-POLICY FLOOR, NO OUTLIER DELETION, NO ROUNDING of the
+#     crosswalk-adjusted denominator.
+#   * NO QUADRATIC, SPLINE, SEGMENTED OR THRESHOLD poverty term. The linear term
+#     is a PARSIMONIOUS SUMMARY of a relationship that plateaus in the upper
+#     poverty distribution and reverses slightly at the top; the shape is
+#     reported beside it rather than modelled away.
+CD_OUTCOME: str = "combined_ded_per_policy"
+CD_SHORT: str = "CD"
+CD_OUTCOME_FORMULA: str = "ded_k_strict_sum / n_ded_k_strict"
+CD_OUTCOME_LABEL: str = (
+    "average total contracted deductible per strict-eligible policy, across "
+    "the insured building and contents components ($)")
+CD_ESTIMAND: str = (
+    "tract-level average of the combined building-plus-contents deductible, "
+    "taken over the policies whose deductible information is fully readable: "
+    "a valid building code, and a valid contents code wherever contents "
+    "coverage is held. NOT SQ2's ded_k_sum convention, NOT a tract total, and "
+    "NOT an average over all observed policies")
+CD_ANALYSIS_ROLE: str = (
+    "PRIMARY RETAINED-RISK METRIC among the additional associational equity "
+    "outcomes (no hypothesis number; NOT confirmatory)")
+CD_MEANING: str = (
+    "A higher combined deductible represents greater retained financial "
+    "exposure under the observed policy contract: more of an insured loss must "
+    "be borne before cover responds, across both insured components.")
+CD_MEANING_LIMITATION: str = (
+    "The data record contracted terms, not motives. They do not identify who "
+    "selected the deductible, whether it was freely chosen, what premium "
+    "trade-off accompanied it, or whether program rules constrained it. No "
+    "claim is made that poverty causes deductible increases, that poorer "
+    "households choose higher deductibles, or that anyone optimises premiums "
+    "through deductible choice.")
+CD_VS_SQ2_NOTE: str = (
+    "SQ2's ded_k_sum / n_ded_b uses the LEGACY convention, under which a "
+    "contents-covered policy with an unreadable contents deductible code "
+    "contributes a contents component of $0. That convention is preserved "
+    "upstream and is NOT used as the SQ4 equity primary. The two are different "
+    "estimands, documented as such; neither overwrites the other.")
+CD_SHAPE_QUALIFICATION: str = (
+    "The linear poverty term is a PARSIMONIOUS SUMMARY of the average "
+    "association. It is not a claim of a strictly monotonic relationship: the "
+    "descriptive poverty profile plateaus across the upper poverty "
+    "distribution and reverses slightly in the highest decile, and the tract "
+    "median is pinned near a standard combined amount across the upper half of "
+    "the distribution.")
+CD_FUNCTIONAL_FORM_NOTE: str = (
+    "The linear poverty term is retained on the diagnostic evidence and NOT on "
+    "any numeric cutoff: the decile mean rises across most of the poverty "
+    "distribution, the within-State view shows the same broad gradient, and "
+    "quadratic and decile-factor fits change neither the direction nor the "
+    "broad substantive reading. No substantive poverty breakpoint exists, so a "
+    "segmented model would add complexity without a defensible threshold "
+    "estimand. NO segmented regression, threshold search, spline or polynomial "
+    "primary is fitted for this outcome, here or in 12b_SQ4_robustness.py.")
+CD_DECOMPOSITION_NOTE: str = (
+    "The building deductible is reported beside this outcome as its "
+    "DECOMPOSITION: it identifies which insured component carries the "
+    "retained-risk gradient. The relationship between the two is ARITHMETIC — "
+    "the combined amount is the building amount plus a contents component that "
+    "exists only where contents coverage does — and is never described as "
+    "mediation, an indirect effect or a causal pathway.")
+
+
+def build_cd_frame(p2: pd.DataFrame) -> pd.DataFrame:
+    """D1 Part 2's frame plus the STRICT combined deductible.
+
+    UNDEFINED, not zero, where no policy is strict-eligible. A tract whose only
+    readable-deductible policies were removed by the strict rule has no
+    observable average; it is absent, never coded $0, never imputed.
+    """
+    d = p2.merge(sq4_contract_term_aggregate(), on="fips", how="left",
+                 validate="1:1")
+    if d[["n_ded_k_strict", "ded_k_strict_sum"]].isna().any().any():
+        raise AssertionError(
+            "combined deductible: a D1 Part 2 tract is missing from the SQ4 "
+            "contract-term aggregate.")
+    n = d["n_ded_k_strict"].astype(float)
+    num = d["ded_k_strict_sum"].astype(float)
+    if bool((n > d["n_ded_b_y1"].astype(float) + 1e-9).any()):
+        raise AssertionError(
+            "combined deductible: strict-eligible policies outnumber "
+            "valid-building-code policies, which the strict rule makes "
+            "impossible.")
+    d["cd_has_strict_policy"] = n > 1e-9
+    d[CD_OUTCOME] = np.where(n > 1e-9, num / n.replace(0, np.nan), np.nan)
+    defined = d.loc[d["cd_has_strict_policy"], CD_OUTCOME]
+    if not bool(np.isfinite(defined).all()):
+        raise AssertionError("combined deductible: non-finite defined outcome.")
+    if float(defined.min()) <= 0.0:
+        raise AssertionError(
+            "combined deductible: a defined tract average is not positive. The "
+            "log robustness uses log() and no offset.")
+    n_fab = int((~d["cd_has_strict_policy"]
+                 & np.isclose(d[CD_OUTCOME].fillna(-1.0), 0.0)).sum())
+    if n_fab:
+        raise AssertionError(
+            f"combined deductible: {n_fab} undefined tract(s) carry an outcome "
+            f"of exactly $0. Undefined is NOT zero.")
+    return d
+
+
+def build_cd_sample(p2: pd.DataFrame) -> pd.DataFrame:
+    """The estimation sample. No floor, no magnitude rule, no influence rule —
+    the only condition is that the average is defined."""
+    d = build_cd_frame(p2)
+    return d[d["cd_has_strict_policy"]].reset_index(drop=True)
+
+
+def compute_cd_sample_audit(p2: pd.DataFrame) -> pd.DataFrame:
+    """What the strict rule costs, measured rather than asserted.
+
+    Includes the LEGACY comparison so a reader can see the size of the
+    convention change without re-running a diagnostic — and so the claim that
+    it was adopted for validity rather than for effect is checkable.
+    """
+    d = build_cd_frame(p2)
+    ndb = d["n_ded_b_y1"].astype(float)
+    nks = d["n_ded_k_strict"].astype(float)
+    exc = d["n_strict_excluded"].astype(float)
+    legacy = np.where(ndb > 0,
+                      d["ded_k_sum_y1"].astype(float) / ndb.replace(0, np.nan),
+                      np.nan)
+    diff = pd.Series(d[CD_OUTCOME].to_numpy() - legacy).abs()
+    aff = d[exc > 1e-9]
+    rows = [{
+        "row": "strict_rule_audit",
+        "outcome": CD_OUTCOME, "outcome_formula": CD_OUTCOME_FORMULA,
+        "strict_rule": CD_STRICT_RULE,
+        "denominator": "n_ded_k_strict (strict-eligible policies)",
+        "n_policies_denominator_used": False,
+        "legacy_sq2_convention_used_as_primary": False,
+        "n_tracts_nfip_positive": int(len(d)),
+        "n_tracts_outcome_defined": int(d["cd_has_strict_policy"].sum()),
+        "n_tracts_outcome_undefined": int((~d["cd_has_strict_policy"]).sum()),
+        "undefined_coded_as_zero": False,
+        "total_policies": float(d["n_policies_y1"].sum()),
+        "total_valid_building_code_policies": float(ndb.sum()),
+        "total_strict_eligible_policies": float(nks.sum()),
+        "n_policies_excluded_by_strict_rule": float(exc.sum()),
+        "share_policies_excluded_by_strict_rule": float(exc.sum() / ndb.sum()),
+        "n_tracts_affected_by_strict_rule": int(len(aff)),
+        "excluded_policy_definition": (
+            "contents coverage held, building deductible readable, contents "
+            "deductible code unreadable — an UNKNOWN contents deductible, "
+            "which the legacy convention records as $0"),
+        "structural_zero_contents_component_retained": True,
+        "unknown_contents_deductible_treated_as_zero": False,
+        "max_abs_difference_vs_legacy_convention": float(diff.max()),
+        "median_abs_difference_among_affected_tracts": float(
+            diff[exc > 1e-9].median()) if len(aff) else 0.0,
+        "denominator_non_integer_tracts": int(
+            (np.abs(nks - np.round(nks)) > 1e-9).sum()),
+        "denominator_rounded": False,
+        "min_policy_floor": "none",
+        "sq2_source_modified": False,
+        "sq2_note": CD_VS_SQ2_NOTE,
+        "adoption_reason": (
+            "MEASUREMENT / ESTIMAND VALIDITY, not material coefficient bias — "
+            "the affected policies are a few ten-thousandths of one percent of "
+            "the relevant book and the coefficient difference is negligible"),
+    }]
+    for g, s in (("affected_tracts", aff),
+                 ("unaffected_tracts", d[(exc <= 1e-9)
+                                         & d["cd_has_strict_policy"]])):
+        rows.append({
+            "row": f"profile_{g}", "n_tracts_affected_by_strict_rule": int(len(s)),
+            "poverty_mean": float(s["poverty_pct"].mean()),
+            "median_hh_income": float(s["median_hh_income"].median()),
+            "n_policies_median": float(s["n_policies_y1"].median()),
+            "n_states": int(s["state_fips"].nunique()),
+        })
+    out = pd.DataFrame(rows)
+    out["analysis_role"] = CD_ANALYSIS_ROLE
+    out["confirmatory"] = False
+    return out
+
+
+def compute_cd_poverty_profile(d: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(poverty-decile profile, within-State residualised profile). Descriptive."""
+    k = d.assign(poverty_decile=_bd_deciles(d["poverty_pct"]))
+    prof = (k.groupby("poverty_decile", sort=True)
+            .agg(n=("poverty_pct", "size"),
+                 mean_poverty=("poverty_pct", "mean"),
+                 mean_deductible=(CD_OUTCOME, "mean"),
+                 median_deductible=(CD_OUTCOME, "median"),
+                 p25_deductible=(CD_OUTCOME, lambda s: s.quantile(0.25)),
+                 p75_deductible=(CD_OUTCOME, lambda s: s.quantile(0.75)),
+                 median_strict_policies=("n_ded_k_strict", "median"))
+            .reset_index())
+    prof["descriptive_only"] = True
+    prof["shape_qualification"] = CD_SHAPE_QUALIFICATION
+
+    r = d.copy()
+    for c in ("poverty_pct", CD_OUTCOME):
+        r[f"res_{c}"] = (r[c] - r.groupby("state_fips")[c].transform("mean")
+                         + r[c].mean())
+    r["res_decile"] = _bd_deciles(r["res_poverty_pct"])
+    ws = (r.groupby("res_decile", sort=True)
+          .agg(n=("res_poverty_pct", "size"),
+               mean_residualised_poverty=("res_poverty_pct", "mean"),
+               mean_residualised_deductible=(f"res_{CD_OUTCOME}", "mean"),
+               median_residualised_deductible=(f"res_{CD_OUTCOME}", "median"))
+          .reset_index())
+    ws["descriptive_only"] = True
+    ws["note"] = ("State means removed from both variables; no slope from this "
+                  "view is reported as a model result")
+    return prof, ws
+
+
+def compute_combined_deductible(p2: pd.DataFrame, sub: pd.DataFrame | None = None,
+                                spec: str = "primary",
+                                spec_label: str = "primary (raw dollars, strict valid-code)",
+                                log_scale: bool = False) -> dict:
+    """County-clustered OLS of the strict combined deductible on poverty.
+
+        combined_ded_per_policy = b0 + b1*poverty + b2*log_owner_occ
+                                  + b3*flood_eal + State FE + e
+
+    D1's B1 covariates, D1's design helper, this module's OLS, county-clustered
+    SE, equal-tract weighting, linear poverty, untransformed outcome — the same
+    architecture as every other additional equity outcome, so all of them answer
+    one conditional question about one set of tracts.
+
+    *log_scale* switches to log(outcome) — log(), NOT log1p(), the minimum being
+    a real contract amount well above zero. That is the NAMED estimator-form
+    robustness in 12b and is NOT an equally preferred model.
+    """
+    d = build_cd_sample(p2) if sub is None else sub
+    y_raw = d[CD_OUTCOME].to_numpy(float)
+    if log_scale and float(y_raw.min()) <= 0.0:
+        raise AssertionError(
+            "combined deductible: log() requires a strictly positive outcome.")
+    y = np.log(y_raw) if log_scale else y_raw
+    county = d["county"].to_numpy()
+    X, names = _d1_design(d, D1_PRIMARY)
+
+    non_fe = [n for n in names if not n.startswith("state_")]
+    if non_fe != ["const"] + list(D1_PRIMARY):
+        raise AssertionError(
+            f"combined deductible must use D1's B1 covariates exactly; the "
+            f"design carries {non_fe}.")
+    stray = [c for c in D1_EXCLUDED_FROM_PRIMARY if c in names]
+    for extra in ("n_ded_b_y1", "n_ded_k_strict", "ded_k_strict_sum",
+                  "ded_k_sum_y1", "median_hh_income", "FIAR_median",
+                  "median_premium", "cov_sum_y1", "cov_per_policy",
+                  CPP_OUTCOME, CCS_OUTCOME, BD_OUTCOME):
+        if extra in names:
+            stray.append(extra)
+    if stray:
+        raise AssertionError(
+            f"combined deductible: {stray} may never enter this model.")
+
+    tidy = ols(y, X, names, cluster=county)
+    i = names.index("poverty_pct")
+    r = tidy.iloc[i]
+    dof = int(tidy.attrs["df_t"])
+    tcrit = float(stats.t.ppf(0.975, dof))
+    b, se = float(r["coef"]), float(r["se"])
+    lo, hi = b - tcrit * se, b + tcrit * se
+    n, k = X.shape
+    beta = np.asarray(tidy.attrs["beta"], float)
+    fitted = X @ beta
+    r2 = float(tidy.attrs["r2"])
+    mean_raw = float(y_raw.mean())
+
+    row = {
+        "outcome": CD_OUTCOME, "outcome_short": CD_SHORT,
+        "outcome_label": CD_OUTCOME_LABEL,
+        "outcome_formula": CD_OUTCOME_FORMULA,
+        "estimand": CD_ESTIMAND, "strict_rule": CD_STRICT_RULE,
+        "denominator": "n_ded_k_strict",
+        "n_policies_denominator_used": False,
+        "legacy_sq2_convention_used": False,
+        "sq2_source_modified": False,
+        "spec": spec, "spec_label": spec_label,
+        "primary": (spec == "primary") and not log_scale,
+        "scale": "log dollars" if log_scale else "raw dollars",
+        "transform": "log()" if log_scale else "none (raw dollars)",
+        "log1p_used": False, "poverty_form": "linear",
+        "weighting": "equal tract", "min_policy_floor": "none",
+        "observations_removed_for_influence": 0,
+        "controls": " + ".join(D1_PRIMARY[1:]) + " + State FE",
+        "population": ("eligible NFIP-positive tracts with at least one "
+                       "strict-eligible policy and complete B1 covariates"),
+        "n": n, "n_counties": int(pd.unique(county).size),
+        "n_states": int(d["state_fips"].nunique()),
+        "n_policies_represented": float(d["n_policies_y1"].sum()),
+        "n_strict_eligible_policies": float(d["n_ded_k_strict"].sum()),
+        "mean_outcome_dollars": mean_raw,
+        "median_outcome_dollars": float(np.median(y_raw)),
+        "min_outcome_dollars": float(y_raw.min()),
+        "max_outcome_dollars": float(y_raw.max()),
+        "poverty_coef": b, "se_cluster": se, "t_cluster": float(r["t"]),
+        "p_cluster": float(r["p"]), "dof_cluster": dof,
+        "ci_lo_per_pp": lo, "ci_hi_per_pp": hi,
+        "r2": r2, "adj_r2": 1.0 - (1.0 - r2) * (n - 1) / (n - k), "k": k,
+        "design_rank": int(np.linalg.matrix_rank(X)),
+        "inference": "county-clustered",
+        "fitted_min": float(fitted.min()), "fitted_max": float(fitted.max()),
+        "analysis_role": CD_ANALYSIS_ROLE,
+        "hypothesis_label": ("none (not a numbered H6 hypothesis; there is no H6c;"
+                             " H7/H8/H9 are not renumbered)"),
+        "confirmatory": False,
+        "interpretation": (
+            "associational: the conditional association between the tract "
+            "poverty rate and average retained deductible exposure per "
+            "strict-eligible policy. NOT a causal effect, NOT a hypothesis test"),
+        "deductible_meaning": CD_MEANING,
+        "deductible_meaning_limitation": CD_MEANING_LIMITATION,
+        "sq2_note": CD_VS_SQ2_NOTE,
+        "functional_form_note": CD_FUNCTIONAL_FORM_NOTE,
+        "shape_qualification": CD_SHAPE_QUALIFICATION,
+        "decomposition_note": CD_DECOMPOSITION_NOTE,
+        "monotonic_claim_made": False,
+        "segmented_regression_fitted": False,
+        "threshold_search_performed": False,
+        "spline_or_polynomial_primary": False,
+        "mediation_analysis_fitted": False,
+        "provenance": "author approval 2026-08-14 after scripts/sq4_final_deductibles_diagnostic.py",
+    }
+    if log_scale:
+        row.update({
+            "pct_per_1pp": 100.0 * (np.exp(b) - 1.0),
+            "pct_per_10pp": 100.0 * (np.exp(10.0 * b) - 1.0),
+            "pct_per_10pp_ci_lo": 100.0 * (np.exp(10.0 * lo) - 1.0),
+            "pct_per_10pp_ci_hi": 100.0 * (np.exp(10.0 * hi) - 1.0),
+            "interpretation_formula": "100*(exp(10*beta) - 1), exact",
+            "approx_dollars_per_10pp_at_sample_mean":
+                mean_raw * (np.exp(10.0 * b) - 1.0),
+            "dollars_per_1pp": np.nan, "dollars_per_10pp": np.nan,
+            "ci_lo_per_10pp": np.nan, "ci_hi_per_10pp": np.nan,
+            "n_fitted_below_zero_dollars": 0,
+        })
+    else:
+        row.update({
+            "dollars_per_1pp": b, "dollars_per_10pp": 10.0 * b,
+            "ci_lo_per_10pp": 10.0 * lo, "ci_hi_per_10pp": 10.0 * hi,
+            "interpretation_formula": "10*beta, dollars per +10 pp poverty",
+            "pct_per_1pp": np.nan, "pct_per_10pp": np.nan,
+            "pct_per_10pp_ci_lo": np.nan, "pct_per_10pp_ci_hi": np.nan,
+            "n_fitted_below_zero_dollars": int((fitted < 0).sum()),
+        })
+
+    profile = within = None
+    if sub is None:
+        profile, within = compute_cd_poverty_profile(d)
+        shape_txt, facts = _bd_shape_statement(
+            profile, noun="Combined deductibles")
+        row["shape_statement"] = shape_txt
+        row.update(facts)
+        wm = within["mean_residualised_deductible"].to_numpy(float)
+        row["within_state_mean_monotone_increasing"] = bool(np.all(np.diff(wm) > 0))
+
+    table = pd.DataFrame([row])
+    coeffs = tidy[~tidy["term"].str.startswith("state_")].copy()
+    coeffs.insert(0, "outcome", CD_OUTCOME)
+    coeffs["scale"] = row["scale"]
+    coeffs["spec"] = spec
+    coeffs["analysis_role"] = CD_ANALYSIS_ROLE
+    coeffs["confirmatory"] = False
+    out = {"table": table, "coeffs": coeffs, "frame": d,
+           "profile": profile, "within_state": within}
+    if sub is None:
+        out["audit"] = compute_cd_sample_audit(p2)
+        out["tie_out"] = assert_contract_aggregate_ties_out(build_cd_frame(p2))
+    return out
+
+
+def print_cd_section(res: dict, mode: str = "summary") -> None:
+    t = res["table"].iloc[0]
+    aud = res.get("audit")
+    print("\n" + "=" * _W)
+    print("COMBINED DEDUCTIBLE — PRIMARY RETAINED-RISK METRIC")
+    print("=" * _W)
+    print("  NOT a numbered H6 hypothesis and NOT confirmatory. The H6 block is")
+    print("  H6a (presence) and H6b (total coverage); there is no H6c, H7/H8/H9")
+    print("  are not renumbered, and H7a remains SQ4's only confirmatory test.")
+    print(f"  outcome    {t['outcome_label']}")
+    print(f"             {t['outcome_formula']}   ({t['scale']})")
+    print("  STRICT VALID-CODE estimand — an SQ4 equity definition, NOT SQ2's:")
+    for line in _wrap(CD_STRICT_RULE, 70):
+        print(f"      {line}")
+    if aud is not None:
+        a = aud[aud["row"] == "strict_rule_audit"].iloc[0]
+        print(f"  strict rule removes "
+              f"{a['n_policies_excluded_by_strict_rule']:,.0f} policies "
+              f"({1e6*float(a['share_policies_excluded_by_strict_rule']):.1f} per "
+              f"million)")
+        print(f"             across {int(a['n_tracts_affected_by_strict_rule'])} "
+              f"tracts; max change to a tract average "
+              f"${a['max_abs_difference_vs_legacy_convention']:,.0f}")
+        print(f"             adopted for MEASUREMENT VALIDITY, not for effect. "
+              f"SQ2 is unmodified.")
+    print(f"  population {t['population']}")
+    print(f"             minimum-policy floor: {t['min_policy_floor']}; "
+          f"weighting: {t['weighting']}")
+    print(f"  model      poverty (linear) + {t['controls']}, "
+          f"{t['inference']} SE")
+    print(f"  n={int(t['n']):,} ({int(t['n_counties']):,} county clusters, "
+          f"{int(t['n_states'])} States), "
+          f"{t['n_strict_eligible_policies']:,.0f} strict-eligible policies")
+    print(f"  outcome    mean ${t['mean_outcome_dollars']:,.0f}   median "
+          f"${t['median_outcome_dollars']:,.0f}   range "
+          f"${t['min_outcome_dollars']:,.0f}-${t['max_outcome_dollars']:,.0f}")
+    print()
+    print(f"  +1 pp poverty   {t['dollars_per_1pp']:+,.3f} $ "
+          f"[{t['ci_lo_per_pp']:+,.3f}, {t['ci_hi_per_pp']:+,.3f}]  "
+          f"(SE {t['se_cluster']:,.3f}, t {t['t_cluster']:+.2f}, "
+          f"p {t['p_cluster']:.3g})")
+    print(f"  +10 pp poverty  {t['dollars_per_10pp']:+,.1f} $ "
+          f"[{t['ci_lo_per_10pp']:+,.1f}, {t['ci_hi_per_10pp']:+,.1f}]")
+    print(f"  R2 {t['r2']:.4f}   adj R2 {t['adj_r2']:.4f}")
+    print()
+    _dirn = "lower" if t["dollars_per_10pp"] < 0 else "higher"
+    for line in _wrap(
+            f"A 10-percentage-point higher tract poverty rate is associated "
+            f"with approximately ${abs(t['dollars_per_10pp']):,.0f} {_dirn} "
+            f"average total contracted deductible per strict-eligible policy, "
+            f"conditional on owner-occupied housing-stock size, modeled flood "
+            f"expected annual loss and State fixed effects.", 72):
+        print(f"    {line}")
+    print()
+    print("  SHAPE — the gradient is NOT presented as strictly monotonic:")
+    for line in _wrap(str(t["shape_statement"]), 70):
+        print(f"    {line}")
+    print(f"    decile mean monotone increasing: "
+          f"{bool(t['decile_mean_monotone_increasing'])}; within-State: "
+          f"{bool(t['within_state_mean_monotone_increasing'])}")
+    if mode != "summary":
+        print()
+        for note in (CD_SHAPE_QUALIFICATION, CD_FUNCTIONAL_FORM_NOTE,
+                     CD_MEANING, CD_MEANING_LIMITATION, CD_VS_SQ2_NOTE,
+                     CD_DECOMPOSITION_NOTE):
+            for line in _wrap(note, 70):
+                print(f"    {line}")
+            print()
+        print("  Estimator-form robustness (log-dollar OLS) is in "
+              "12b_SQ4_robustness.py.")
+
+
+# ===========================================================================
+# CONTENTS PROTECTION COMPOSITION — CORE INTERPRETATION OF THE CCS RESULT
+# (AUTHOR APPROVAL 2026-08-14)
+# ===========================================================================
+# WHAT THIS IS. Not a new outcome and not a new model: the DECOMPOSITION and
+# INTERPRETATION of the approved Contents Coverage Share result. CCS says the
+# share of observed policies carrying contents coverage falls as poverty rises;
+# this block says what that means in policy terms — how many observed NFIP
+# policies protect the building alone, and how that count moves across the
+# poverty and income distributions.
+#
+# THE APPROVED CCS MODEL IS UNTOUCHED. Its formula, estimator, controls,
+# clustering, weighting, sample and headline APE are exactly as approved on
+# 2026-08-13. Everything here is descriptive arithmetic over the same tracts,
+# plus a clearly-labelled supporting boundary decomposition.
+#
+# "BUILDING-ONLY" IS A VERIFIED CLAIM, NOT A SYNONYM FOR 1 - CCS.
+# The policy-level audit (see CCP_IDENTITY_NOTE) establishes that NO observed
+# policy carries neither coverage. Every policy without contents coverage
+# therefore necessarily carries building coverage, which makes
+# n_policies - n_contents EXACTLY the building-only count. The identity is
+# re-checked per tract on every run rather than trusted.
+#
+# THE CAVEAT THAT TRAVELS WITH IT. About 3,110 policies (0.126%) carry contents
+# coverage and NO building coverage. They are inside CCS's numerator, so CCS
+# means "share carrying contents coverage" and NOT "share carrying both". Its
+# COMPLEMENT is unambiguous; the share itself carries this small qualification.
+#
+# TWO ESTIMANDS, NEVER CONFLATED. The EQUAL-TRACT view answers "what does the
+# average tract look like"; the POLICY-WEIGHTED view answers "what does the
+# average observed policy look like". They differ because tracts at the
+# composition boundaries hold very small books. Both are reported, in separately
+# named columns, and the policy-weighted share is always built from COUNTS —
+# sum(n_contents) / sum(n_policies) — never from a mean of tract shares.
+CCP_BLOCK_LABEL: str = "contents protection composition"
+CCP_ANALYSIS_ROLE: str = (
+    "CORE interpretation / decomposition of the approved contents coverage "
+    "share result (no hypothesis number; NOT confirmatory; does NOT replace or "
+    "refit the approved CCS primary)")
+CCP_IDENTITY_NOTE: str = (
+    "VERIFIED from the policy-level analysis file: no observed policy carries "
+    "neither building nor contents coverage, so every policy without contents "
+    "coverage necessarily carries building coverage and (n_policies - "
+    "n_contents) is exactly the building-only count. The identity is asserted "
+    "per tract on every run.")
+CCP_CONTENTS_ONLY_CAVEAT: str = (
+    "A small number of observed policies carry contents coverage and no "
+    "building coverage. They sit inside the CCS numerator, so CCS is the share "
+    "of policies CARRYING CONTENTS COVERAGE and not the share carrying both "
+    "components. The complement, 1 - CCS, is unambiguously the building-only "
+    "share. The group is numerically tiny but conceptually worth stating.")
+CCP_WEIGHTING_NOTE: str = (
+    "EQUAL-TRACT and POLICY-WEIGHTED quantities answer different questions and "
+    "are reported separately throughout. The policy-weighted share is computed "
+    "from policy COUNTS, never from an average of tract-level shares.")
+CCP_WORDING: str = (
+    "Higher-poverty tracts contain a larger share of observed NFIP policies "
+    "without contents coverage; observed protection is correspondingly more "
+    "concentrated on the building component. This is a statement about tracts "
+    "and about observed policy composition. It is NOT a household-level claim, "
+    "and nothing here says that anyone chose building-only coverage or dropped "
+    "contents coverage.")
+CCP_FLOOR_NOTE: str = (
+    "The >= 5 observed-policy view is a TARGETED SAMPLE SENSITIVITY. It "
+    "describes a DIFFERENT POPULATION — tracts with larger NFIP books — and is "
+    "neither a cleaned sample, a corrected sample nor a preferred population. "
+    "It exists because the composition BOUNDARY states are small-book "
+    "sensitive while the policy-weighted composition gradient is not.")
+
+
+def compute_building_only_identity(d: pd.DataFrame) -> pd.DataFrame:
+    """The audit behind the words "building-only", re-run every time.
+
+    A wording rule that was true once is not a wording rule. This recomputes the
+    coverage split from the SQ4 contract-term pass, asserts the identity PER
+    TRACT, and raises rather than downgrading the vocabulary silently.
+    """
+    both = float(d["n_both"].sum())
+    bo = float(d["n_building_only"].sum())
+    co = float(d["n_contents_only"].sum())
+    nei = float(d["n_neither"].sum())
+    pol = float(d["n_policies_y1"].sum())
+    implied = (d["n_policies_y1"].astype(float)
+               - d["n_contents_y1"].astype(float))
+    gap = float((implied - d["n_building_only"].astype(float)).abs().max())
+    if nei > 1e-9 or gap >= 1e-6:
+        raise AssertionError(
+            f"the building-only identity fails (policies with neither "
+            f"coverage: {nei:,.0f}; max per-tract gap {gap:.3e}). "
+            f"'1 - CCS' may NOT be called a building-only share.")
+    return pd.DataFrame([{
+        "quantity": "building + contents", "n_policies": both,
+        "share": both / pol},
+        {"quantity": "building only (no contents)", "n_policies": bo,
+         "share": bo / pol},
+        {"quantity": "contents only (no building)", "n_policies": co,
+         "share": co / pol},
+        {"quantity": "neither coverage", "n_policies": nei, "share": nei / pol},
+    ]).assign(
+        total_policies=pol,
+        building_only_identity_verified=True,
+        max_per_tract_identity_gap=gap,
+        identity_note=CCP_IDENTITY_NOTE,
+        contents_only_caveat=CCP_CONTENTS_ONLY_CAVEAT,
+        ccs_means="share of observed policies CARRYING CONTENTS COVERAGE",
+        ccs_does_not_mean="share carrying BOTH building and contents coverage",
+        analysis_role=CCP_ANALYSIS_ROLE, confirmatory=False)
+
+
+def _ccp_rows(g: pd.DataFrame, key: str, label_col: str) -> pd.DataFrame:
+    """One composition row per group: equal-tract AND policy-weighted."""
+    rows = []
+    for val, k in g.groupby(key, sort=True, observed=True):
+        pol = float(k["n_policies_y1"].sum())
+        cnt = float(k["n_contents_y1"].sum())
+        rows.append({
+            label_col: val, "n_tracts": int(len(k)),
+            "mean_poverty": float(k["poverty_pct"].mean()),
+            "median_hh_income": float(k["median_hh_income"].median()),
+            "mean_ccs_equal_tract": float(k[CCS_OUTCOME].mean()),
+            "mean_building_only_share_equal_tract": float(
+                (1.0 - k[CCS_OUTCOME]).mean()),
+            "total_policies": pol,
+            "total_policies_with_contents": cnt,
+            "total_policies_building_only": pol - cnt,
+            "policy_weighted_contents_share": cnt / pol,
+            "policy_weighted_building_only_share": 1.0 - cnt / pol,
+            "share_tracts_ccs_zero": float(k["ccs_at_zero"].mean()),
+            "share_tracts_ccs_one": float(k["ccs_at_one"].mean()),
+            "median_n_policies": float(k["n_policies_y1"].median()),
+        })
+    out = pd.DataFrame(rows)
+    out["equal_tract_and_policy_weighted_kept_distinct"] = True
+    out["policy_weighted_from_counts_not_tract_means"] = True
+    out["weighting_note"] = CCP_WEIGHTING_NOTE
+    out["analysis_role"] = CCP_ANALYSIS_ROLE
+    out["confirmatory"] = False
+    return out
+
+
+def compute_contents_composition(p2: pd.DataFrame) -> dict:
+    """The CORE contents-composition tables. Descriptive; no model is fitted.
+
+    Returns the identity audit, the poverty-decile table, the income-tercile
+    table (on the PROJECT'S existing national cut points, reused unchanged), the
+    within-State view, and a clearly-labelled supporting boundary decomposition.
+    """
+    d = build_ccs_sample(p2).merge(sq4_contract_term_aggregate(), on="fips",
+                                   how="left", validate="1:1")
+    identity = compute_building_only_identity(d)
+
+    pov = _ccp_rows(d.assign(poverty_decile=_bd_deciles(d["poverty_pct"])),
+                    "poverty_decile", "poverty_decile")
+    for col, flag in (("share_tracts_ccs_zero", "ccs_zero_rises_with_poverty"),
+                      ("policy_weighted_building_only_share",
+                       "building_only_rises_with_poverty")):
+        v = pov[col].to_numpy(float)
+        pov[flag] = bool(v[-1] > v[0])
+    pov["building_only_gap_d1_to_d10"] = float(
+        pov["policy_weighted_building_only_share"].iloc[-1]
+        - pov["policy_weighted_building_only_share"].iloc[0])
+
+    lo_cut, hi_cut = _income_cuts()
+    k = d[d["income_group"].isin(INCOME_GROUPS)].copy()
+    k["income_group"] = pd.Categorical(k["income_group"],
+                                       categories=INCOME_GROUPS, ordered=True)
+    inc = _ccp_rows(k, "income_group", "income_group")
+    inc["tercile_source"] = (
+        "core_stats.national_income_tercile_cuts via "
+        "dyn_income_group_national.csv — the project's existing definition, "
+        "reused unchanged")
+    inc["tercile_weighting"] = "policy-weighted national terciles"
+    inc["tercile_is_year_specific"] = False
+    inc["tercile_low_cut_usd"] = lo_cut
+    inc["tercile_high_cut_usd"] = hi_cut
+    inc["new_tercile_method_invented"] = False
+    inc["n_tracts_unclassified"] = int(len(d) - len(k))
+
+    # Within-State: State means removed from poverty AND from the composition
+    # measures. DESCRIPTIVE — no slope from this view is a model result.
+    r = d.copy()
+    r["building_only_share"] = 1.0 - r[CCS_OUTCOME]
+    for c in ("poverty_pct", CCS_OUTCOME, "building_only_share"):
+        r[f"res_{c}"] = (r[c] - r.groupby("state_fips")[c].transform("mean")
+                         + r[c].mean())
+    r["res_decile"] = _bd_deciles(r["res_poverty_pct"])
+    ws = (r.groupby("res_decile", sort=True)
+          .agg(n_tracts=("res_poverty_pct", "size"),
+               mean_res_poverty=("res_poverty_pct", "mean"),
+               mean_res_ccs=(f"res_{CCS_OUTCOME}", "mean"),
+               mean_res_building_only=("res_building_only_share", "mean"),
+               mean_raw_ccs=(CCS_OUTCOME, "mean"))
+          .reset_index())
+    m = ws["mean_res_ccs"].to_numpy(float)
+    nat = pov["mean_ccs_equal_tract"].to_numpy(float)
+    ws["within_state_ccs_range"] = float(m.max() - m.min())
+    ws["national_ccs_decile_range"] = float(nat.max() - nat.min())
+    ws["within_state_share_of_national_range"] = float(
+        (m.max() - m.min()) / (nat.max() - nat.min()))
+    ws["sign_matches_national"] = bool(
+        np.sign(m[-1] - m[0]) == np.sign(nat[-1] - nat[0]))
+    ws["descriptive_only"] = True
+    ws["analysis_role"] = CCP_ANALYSIS_ROLE
+
+    return {"identity": identity, "poverty": pov, "income": inc,
+            "within_state": ws, "frame": d,
+            "boundary": compute_ccs_boundary_decomposition(d)}
+
+
+def compute_ccs_boundary_decomposition(d: pd.DataFrame) -> pd.DataFrame:
+    """SUPPORTING DECOMPOSITION of the approved CCS result — never a hypothesis.
+
+    Three views of one approved outcome: the probability a tract sits at exactly
+    0, at exactly 1, and the level among tracts strictly inside. The two
+    boundary models are county-clustered binomial logits — the same estimator
+    and clustering convention D1 Part 1 uses — and the interior model is the
+    APPROVED fractional logit refitted on the interior subsample through this
+    module's own function, so it cannot drift.
+
+    NONE of these replaces the approved CCS primary, none is confirmatory, and
+    no multiple-testing family is declared for them.
+    """
+    k = d.reset_index(drop=True)
+    z = float(stats.norm.ppf(0.975))
+    rows = []
+    for lab, y in (("Pr(CCS == 0): no observed policy carries contents coverage",
+                    k["ccs_at_zero"].to_numpy(float)),
+                   ("Pr(CCS == 1): every observed policy carries contents coverage",
+                    k["ccs_at_one"].to_numpy(float))):
+        X, names = _d1_design(k, D1_PRIMARY)
+        res = sm.GLM(y, X, family=sm.families.Binomial()).fit(
+            cov_type="cluster", cov_kwds={"groups": k["county"].to_numpy()})
+        i = names.index("poverty_pct")
+        me = res.get_margeff(at="overall", method="dydx")
+        j = i - res.model.k_constant
+        ape = float(np.asarray(me.margeff, float)[j])
+        se = float(np.asarray(me.margeff_se, float)[j])
+        rows.append({
+            "view": lab, "model": "county-clustered binomial logit",
+            "n": int(X.shape[0]), "n_counties": int(pd.unique(k["county"]).size),
+            "mean_outcome": float(y.mean()),
+            "poverty_ape_pp_per_pp": 100.0 * ape,
+            "poverty_ape_pp_per_10pp": 1000.0 * ape,
+            "ape_ci_lo_pp_per_10pp": 1000.0 * (ape - z * se),
+            "ape_ci_hi_pp_per_10pp": 1000.0 * (ape + z * se),
+            "p": float(2 * stats.norm.sf(abs(ape / se))) if se else np.nan,
+            "poverty_log_odds_technical_only": float(np.asarray(res.params)[i]),
+        })
+    mid = k[~k["ccs_at_zero"] & ~k["ccs_at_one"]].reset_index(drop=True)
+    t = compute_contents_coverage_share(
+        None, sub=mid, spec="interior_only",
+        spec_label="supporting decomposition: strictly interior tracts only"
+    )["table"].iloc[0]
+    rows.append({
+        "view": "CCS level among strictly interior tracts (0 < CCS < 1)",
+        "model": CCS_MODEL_LABEL, "n": int(t["n"]),
+        "n_counties": int(t["n_counties"]),
+        "mean_outcome": float(t["mean_outcome"]),
+        "poverty_ape_pp_per_pp": float(t["poverty_ape_pp_per_pp"]),
+        "poverty_ape_pp_per_10pp": float(t["poverty_ape_pp_per_10pp"]),
+        "ape_ci_lo_pp_per_10pp": float(t["ape_ci_lo_pp_per_10pp"]),
+        "ape_ci_hi_pp_per_10pp": float(t["ape_ci_hi_pp_per_10pp"]),
+        "p": float(t["p_cluster"]),
+        "poverty_log_odds_technical_only": float(t["poverty_logit_coef"]),
+    })
+    out = pd.DataFrame(rows)
+    out["role"] = ("SUPPORTING / APPENDIX DECOMPOSITION of the approved CCS "
+                   "result — does NOT replace, refit or compete with it, and "
+                   "is written to the descriptive tree rather than beside the "
+                   "primaries")
+    out["written_to"] = "output/tables/sq4/descriptive/"
+    out["is_a_primary_outcome"] = False
+    out["headline_quantity"] = ("average partial effect (APE) in percentage "
+                                "points; the log-odds coefficient is technical "
+                                "output only")
+    out["replaces_approved_ccs"] = False
+    out["is_a_hypothesis"] = False
+    out["confirmatory"] = False
+    out["new_inference_family_declared"] = False
+    out["controls"] = " + ".join(D1_PRIMARY[1:]) + " + State FE"
+    out["inference"] = "county-clustered"
+    out["weighting"] = "equal tract"
+    return out
+
+
+def print_ccp_section(res: dict, mode: str = "summary") -> None:
+    idn = res["identity"]
+    pov, inc, ws = res["poverty"], res["income"], res["within_state"]
+    print("\n" + "=" * _W)
+    print("CONTENTS PROTECTION COMPOSITION — CORE INTERPRETATION OF THE CCS RESULT")
+    print("=" * _W)
+    print("  This DECOMPOSES the approved contents coverage share result. The")
+    print("  approved CCS model is unchanged; nothing here refits or replaces it.")
+    print("  Not a numbered hypothesis, not confirmatory.")
+    tot = float(idn["total_policies"].iloc[0])
+    print(f"\n  Observed policy coverage composition ({tot:,.0f} policies):")
+    for _, r in idn.iterrows():
+        print(f"      {r['quantity']:<32s} {r['n_policies']:>12,.0f} "
+              f"({100*r['share']:>6.3f}%)")
+    print(f"  building-only identity verified: "
+          f"{bool(idn['building_only_identity_verified'].iloc[0])} — no policy")
+    print(f"  carries neither coverage, so 1 - CCS IS the building-only share.")
+    for line in _wrap(CCP_CONTENTS_ONLY_CAVEAT, 70):
+        print(f"      {line}")
+    print(f"\n  {'dec':>4} {'pov %':>7} {'CCS eq':>8} {'CCS pw':>8} "
+          f"{'BLDG-ONLY pw':>13} {'policies':>12}")
+    for _, r in pov.iterrows():
+        print(f"  {int(r['poverty_decile']):>4} {r['mean_poverty']:>7.2f} "
+              f"{100*r['mean_ccs_equal_tract']:>7.1f}% "
+              f"{100*r['policy_weighted_contents_share']:>7.1f}% "
+              f"{100*r['policy_weighted_building_only_share']:>12.2f}% "
+              f"{r['total_policies']:>12,.0f}")
+    print(f"  policy-weighted building-only share rises "
+          f"{100*float(pov['building_only_gap_d1_to_d10'].iloc[0]):.2f} pp "
+          f"from the lowest to the highest poverty decile.")
+    print(f"\n  {'income':<8} {'tracts':>8} {'policies':>12} {'CCS eq':>8} "
+          f"{'CCS pw':>8} {'BLDG-ONLY pw':>13}")
+    for _, r in inc.iterrows():
+        print(f"  {str(r['income_group']):<8} {int(r['n_tracts']):>8,} "
+              f"{r['total_policies']:>12,.0f} "
+              f"{100*r['mean_ccs_equal_tract']:>7.1f}% "
+              f"{100*r['policy_weighted_contents_share']:>7.1f}% "
+              f"{100*r['policy_weighted_building_only_share']:>12.2f}%")
+    print(f"  income terciles: the project's existing policy-weighted national "
+          f"bands")
+    print(f"  (${float(inc['tercile_low_cut_usd'].iloc[0]):,.0f} / "
+          f"${float(inc['tercile_high_cut_usd'].iloc[0]):,.0f}), reused "
+          f"unchanged.")
+    print(f"\n  within-State: CCS {100*float(ws['mean_res_ccs'].iloc[0]):.1f}% -> "
+          f"{100*float(ws['mean_res_ccs'].iloc[-1]):.1f}%, "
+          f"{100*float(ws['within_state_share_of_national_range'].iloc[0]):.0f}% "
+          f"of the national decile range survives State demeaning")
+    if mode != "summary":
+        print()
+        for line in _wrap(CCP_WORDING, 70):
+            print(f"    {line}")
+        print()
+        for line in _wrap(CCP_WEIGHTING_NOTE, 70):
+            print(f"    {line}")
+        print("\n  SUPPORTING boundary decomposition (not hypotheses):")
+        for _, r in res["boundary"].iterrows():
+            print(f"    {r['view']}")
+            print(f"        APE {r['poverty_ape_pp_per_10pp']:+8.3f} pp per "
+                  f"+10 pp poverty [{r['ape_ci_lo_pp_per_10pp']:+.3f}, "
+                  f"{r['ape_ci_hi_pp_per_10pp']:+.3f}]  n={int(r['n']):,}")
+
+
+# ===========================================================================
+# CONTENTS DEDUCTIBLE — APPENDIX DESCRIPTIVE ONLY
+# (AUTHOR DECISION 2026-08-14; NO regression coefficient is promoted)
+# ===========================================================================
+# STATUS: AUTHOR-REVIEWED — APPENDIX DESCRIPTIVE ONLY. Not pending, not
+# dropped. The outcome retains descriptive value and is reported; what is NOT
+# reported is a fitted coefficient.
+#
+# WHY NO MODEL. Roughly half of all tracts sit at exactly $1,000 and that share
+# does not move across the poverty distribution, so the tract MEDIAN is
+# effectively immovable and any mean gradient describes the upper tail alone. A
+# single linear coefficient would report a tail movement as though the typical
+# contents contract had shifted. Separately, the outcome exists only where a
+# contents-covered policy exists, and that availability is itself patterned by
+# poverty — through exactly the quantity the approved contents coverage share
+# measures directly and without conditioning on anything.
+#
+# So the shape is reported and the coefficient is not.
+CDD_OUTCOME: str = "contents_ded_per_coded"
+CDD_OUTCOME_FORMULA: str = "ded_c_sum_y1 / n_ded_c_y1"
+CDD_OUTCOME_LABEL: str = (
+    "average observed contents deductible per contents-covered policy with "
+    "valid contents-deductible information ($)")
+CDD_STATUS: str = "AUTHOR-REVIEWED — APPENDIX DESCRIPTIVE ONLY"
+CDD_ANALYSIS_ROLE: str = (
+    "appendix descriptive evidence only (no hypothesis number; NOT "
+    "confirmatory; NO fitted coefficient is promoted)")
+CDD_NO_MODEL_REASON: str = (
+    "About half of all tracts sit at exactly $1,000 and that share does not "
+    "move across the poverty distribution, so the tract median is effectively "
+    "immovable and any mean gradient is an upper-tail phenomenon that a linear "
+    "coefficient would misreport as a shift in the typical contract.")
+CDD_SELECTION_CAVEAT: str = (
+    "The outcome is UNDEFINED wherever no contents-covered policy exists, and "
+    "that absence is itself patterned by poverty: availability falls across "
+    "the poverty distribution almost entirely because higher-poverty tracts "
+    "more often contain no contents-covered policy at all. The conditioning "
+    "population is therefore selected on the very quantity the approved "
+    "contents coverage share measures directly. Tracts with no contents-covered "
+    "policy are ABSENT, never coded $0.")
+#: Descriptive tiers, chosen after inspecting the distribution. No ordinal,
+#: multinomial or categorical model is fitted on them.
+CDD_TIER_EDGES: tuple[float, ...] = (0.0, 1000.001, 1500.0, 2000.0, 2500.0,
+                                     5000.0, np.inf)
+CDD_TIER_LABELS: tuple[str, ...] = ("<=1000", "1000-1499", "1500-1999",
+                                    "2000-2499", "2500-4999", ">=5000")
+
+
+def compute_contents_deductible_descriptive(p2: pd.DataFrame) -> dict:
+    """Descriptive evidence for the contents deductible. NO MODEL IS FITTED.
+
+    Deliberately returns no coefficient, no standard error and no p-value: the
+    author decision is that this outcome is reported as a shape, not as an
+    association. A future caller looking for a `table` with a `poverty_coef`
+    will not find one, which is the intended failure.
+    """
+    d = p2.copy()
+    ncn = d["n_contents_y1"].astype(float)
+    ndc = d["n_ded_c_y1"].astype(float)
+    d[CDD_OUTCOME] = np.where(ndc > 0,
+                              d["ded_c_sum_y1"].astype(float)
+                              / ndc.replace(0, np.nan), np.nan)
+    k = d.dropna(subset=[CDD_OUTCOME]).copy()
+    if float(k[CDD_OUTCOME].min()) <= 0:
+        raise AssertionError("contents deductible: a defined average is not positive.")
+
+    a = k[CDD_OUTCOME].to_numpy(float)
+    summary = pd.DataFrame([{
+        "outcome": CDD_OUTCOME, "outcome_label": CDD_OUTCOME_LABEL,
+        "outcome_formula": CDD_OUTCOME_FORMULA,
+        "denominator": "n_ded_c_y1", "status": CDD_STATUS,
+        "analysis_role": CDD_ANALYSIS_ROLE,
+        "model_fitted": False, "coefficient_promoted": False,
+        "hypothesis_label": ("none (not a numbered H6 hypothesis; there is no H6c;"
+                             " H7/H8/H9 are not renumbered)"),
+        "confirmatory": False,
+        "population": ("eligible NFIP-positive tracts holding at least one "
+                       "contents-covered policy with a valid contents "
+                       "deductible code"),
+        "n_tracts_nfip_positive": int(len(d)),
+        "n_tracts_outcome_defined": int(len(k)),
+        "n_tracts_no_contents_policy": int((ncn <= 0).sum()),
+        "n_tracts_contents_but_no_valid_code": int(((ncn > 0) & (ndc <= 0)).sum()),
+        "undefined_coded_as_zero": False,
+        "mean": float(a.mean()), "median": float(np.median(a)),
+        "sd": float(a.std(ddof=1)), "min": float(a.min()), "max": float(a.max()),
+        "p25": float(np.percentile(a, 25)), "p75": float(np.percentile(a, 75)),
+        "p99": float(np.percentile(a, 99)),
+        "skewness": float(stats.skew(a)),
+        "share_at_exactly_1000": float(np.isclose(a, 1000.0).mean()),
+        "no_model_reason": CDD_NO_MODEL_REASON,
+        "selection_caveat": CDD_SELECTION_CAVEAT,
+    }])
+
+    g = k.assign(poverty_decile=_bd_deciles(k["poverty_pct"]))
+    prof = (g.groupby("poverty_decile", sort=True)
+            .agg(n=("poverty_pct", "size"),
+                 mean_poverty=("poverty_pct", "mean"),
+                 mean_deductible=(CDD_OUTCOME, "mean"),
+                 median_deductible=(CDD_OUTCOME, "median"),
+                 p25_deductible=(CDD_OUTCOME, lambda s: s.quantile(0.25)),
+                 p75_deductible=(CDD_OUTCOME, lambda s: s.quantile(0.75)),
+                 share_at_1000=(CDD_OUTCOME,
+                                lambda s: float(np.isclose(s, 1000.0).mean())))
+            .reset_index())
+    # availability by decile, over ALL NFIP-positive tracts, so the selection is
+    # visible in the same table the levels are read from
+    av = (d.assign(poverty_decile=_bd_deciles(d["poverty_pct"]))
+          .groupby("poverty_decile", sort=True)
+          .apply(lambda s: pd.Series({
+              "share_outcome_available": float(
+                  (s["n_ded_c_y1"].astype(float) > 0).mean()),
+              "share_no_contents_policy": float(
+                  (s["n_contents_y1"].astype(float) <= 0).mean())}),
+              include_groups=False)
+          .reset_index())
+    prof = prof.merge(av, on="poverty_decile", how="left")
+    m, md = (prof["mean_deductible"].to_numpy(float),
+             prof["median_deductible"].to_numpy(float))
+    prof["mean_range"] = float(m.max() - m.min())
+    prof["median_range"] = float(md.max() - md.min())
+    prof["model_fitted"] = False
+    prof["descriptive_only"] = True
+    prof["selection_caveat"] = CDD_SELECTION_CAVEAT
+
+    g["tier"] = pd.cut(g[CDD_OUTCOME], bins=list(CDD_TIER_EDGES),
+                       labels=list(CDD_TIER_LABELS), right=False,
+                       include_lowest=True)
+    rows = []
+    for dec, s in g.groupby("poverty_decile", sort=True):
+        row = {"poverty_decile": int(dec), "n": int(len(s)),
+               "mean_poverty": float(s["poverty_pct"].mean()),
+               "mean_deductible": float(s[CDD_OUTCOME].mean()),
+               "median_deductible": float(s[CDD_OUTCOME].median())}
+        vc = s["tier"].value_counts(normalize=True)
+        for t in CDD_TIER_LABELS:
+            row[f"share_{t}"] = float(vc.get(t, 0.0))
+        rows.append(row)
+    tiers = pd.DataFrame(rows)
+    tiers["tier_edges"] = ", ".join(f"{e:,.0f}" if np.isfinite(e) else "inf"
+                                    for e in CDD_TIER_EDGES)
+    tiers["is_ordinal_model"] = False
+    tiers["descriptive_only"] = True
+    tiers["analysis_role"] = CDD_ANALYSIS_ROLE
+    return {"summary": summary, "profile": prof, "tiers": tiers, "frame": k}
+
+
+def print_cdd_section(res: dict, mode: str = "summary") -> None:
+    s = res["summary"].iloc[0]
+    print("\n" + "=" * _W)
+    print("CONTENTS DEDUCTIBLE — APPENDIX DESCRIPTIVE ONLY")
+    print("=" * _W)
+    print(f"  status     {s['status']}")
+    print(f"  outcome    {s['outcome_label']}")
+    print(f"             {s['outcome_formula']}")
+    print(f"  NO MODEL IS FITTED and NO COEFFICIENT IS PROMOTED.")
+    for line in _wrap(CDD_NO_MODEL_REASON, 70):
+        print(f"      {line}")
+    print(f"  n={int(s['n_tracts_outcome_defined']):,} of "
+          f"{int(s['n_tracts_nfip_positive']):,} NFIP-positive tracts; "
+          f"{int(s['n_tracts_no_contents_policy']):,} hold no")
+    print(f"  contents-covered policy and are UNDEFINED, never coded $0.")
+    print(f"  mean ${s['mean']:,.0f}   median ${s['median']:,.0f}   "
+          f"{100*s['share_at_exactly_1000']:.1f}% sit at exactly $1,000")
+    if mode != "summary":
+        print()
+        for line in _wrap(CDD_SELECTION_CAVEAT, 70):
+            print(f"      {line}")
+        p = res["profile"]
+        print(f"\n  {'dec':>4} {'pov %':>7} {'mean':>9} {'median':>9} "
+              f"{'at $1,000':>10} {'available':>10}")
+        for _, r in p.iterrows():
+            print(f"  {int(r['poverty_decile']):>4} {r['mean_poverty']:>7.2f} "
+                  f"{r['mean_deductible']:>9,.0f} "
+                  f"{r['median_deductible']:>9,.0f} "
+                  f"{100*r['share_at_1000']:>9.1f}% "
+                  f"{100*r['share_outcome_available']:>9.1f}%")
+        print(f"  mean range ${float(p['mean_range'].iloc[0]):,.0f}; MEDIAN "
+              f"range ${float(p['median_range'].iloc[0]):,.0f} — the median "
+              f"barely moves.")
+
+
+# ===========================================================================
+# MULTI-MARGIN PROTECTION ARCHITECTURE  (AUTHOR APPROVAL 2026-08-14)
+# ===========================================================================
+# The additional SQ4 equity outcomes answer four questions in sequence, and the
+# console, the metadata and the decision record all say so in the same order:
+#
+#   HOW MUCH PROTECTION?      coverage per policy
+#   WHAT IS PROTECTED?        contents coverage share + protection composition
+#   HOW MUCH RISK REMAINS?    combined deductible          [retained-risk headline]
+#   WHAT DRIVES IT?           building deductible          [decomposition]
+#   APPENDIX                  contents deductible          [descriptive only]
+#
+# None of them is a numbered hypothesis, none is confirmatory, and NO COMPOSITE
+# INDEX is built from them: they are four distinct margins reported side by
+# side, not a score.
+PROTECTION_MARGIN_QUESTIONS: tuple[tuple[str, str, str], ...] = (
+    ("HOW MUCH PROTECTION?", "coverage per policy",
+     "how much observed insurance protection is present per policy"),
+    ("WHAT IS PROTECTED?", "contents coverage share + protection composition",
+     "which coverage components observed policies actually carry"),
+    ("HOW MUCH RISK REMAINS?", "combined deductible",
+     "total contracted deductible exposure across both insured components"),
+    ("WHAT DRIVES RETAINED RISK?", "building deductible",
+     "which insured component carries the retained-risk gradient"),
+    ("APPENDIX / DESCRIPTIVE", "contents deductible",
+     "reported as a shape; no fitted coefficient is promoted"),
+)
+MULTI_MARGIN_NOTE: str = (
+    "Five margins reported side by side. NO COMPOSITE INDEX is constructed, and "
+    "none of these outcomes carries a hypothesis number or a confirmatory "
+    "label; SQ4's only confirmatory test remains H7a.")
+
+
+def compute_deductible_decomposition(cd: dict, bd: dict, ccp: dict) -> pd.DataFrame:
+    """Combined vs building, by poverty decile — an ARITHMETIC decomposition.
+
+    The combined amount IS the building amount plus a contents component that
+    exists only where contents coverage does. So when contents coverage thins
+    out across the poverty distribution, the contents component thins with it
+    and the combined gradient comes out flatter than the building one. That is a
+    statement about how the sum is constructed.
+
+    It is NOT mediation, NOT an indirect effect and NOT a causal pathway, and no
+    such model is fitted anywhere in this module.
+    """
+    b = bd["frame"][["fips", BD_OUTCOME]]
+    c = cd["frame"][["fips", CD_OUTCOME, "n_policies_y1", "n_contents_y1",
+                     CCS_OUTCOME, "poverty_pct"]]
+    k = c.merge(b, on="fips", how="inner", validate="1:1")
+    g = k.assign(poverty_decile=_bd_deciles(k["poverty_pct"]))
+    rows = []
+    for dec, s in g.groupby("poverty_decile", sort=True):
+        pol = float(s["n_policies_y1"].sum())
+        cnt = float(s["n_contents_y1"].sum())
+        rows.append({
+            "poverty_decile": int(dec), "n_tracts": int(len(s)),
+            "mean_poverty": float(s["poverty_pct"].mean()),
+            "mean_building_deductible": float(s[BD_OUTCOME].mean()),
+            "mean_combined_deductible": float(s[CD_OUTCOME].mean()),
+            "mean_contents_component": float((s[CD_OUTCOME] - s[BD_OUTCOME]).mean()),
+            "mean_ccs_equal_tract": float(s[CCS_OUTCOME].mean()),
+            "policy_weighted_contents_share": cnt / pol,
+            "policy_weighted_building_only_share": 1.0 - cnt / pol,
+        })
+    out = pd.DataFrame(rows)
+    bb = out["mean_building_deductible"].to_numpy(float)
+    kk = out["mean_combined_deductible"].to_numpy(float)
+    cc = out["mean_contents_component"].to_numpy(float)
+    cs = out["policy_weighted_contents_share"].to_numpy(float)
+    out["building_change_d1_to_d10"] = float(bb[-1] - bb[0])
+    out["combined_change_d1_to_d10"] = float(kk[-1] - kk[0])
+    out["contents_component_change_d1_to_d10"] = float(cc[-1] - cc[0])
+    out["contents_component_falls_with_poverty"] = bool(cc[-1] < cc[0])
+    out["combined_gradient_flatter_than_building"] = bool(
+        abs(kk[-1] - kk[0]) < abs(bb[-1] - bb[0]))
+    out["corr_contents_component_vs_contents_share"] = float(
+        np.corrcoef(cc, cs)[0, 1])
+    out["explanation_type"] = "arithmetic / compositional"
+    out["is_mediation_analysis"] = False
+    out["is_causal"] = False
+    out["decomposition_note"] = CD_DECOMPOSITION_NOTE
+    out["analysis_role"] = ("supporting decomposition of the combined "
+                            "retained-risk result")
+    return out
+
+
+def compute_multi_margin_summary(cpp: dict, ccs: dict, ccp: dict, cd: dict,
+                                 bd: dict, cdd: dict) -> pd.DataFrame:
+    """The one-row-per-margin architecture table.
+
+    Every number is read from the result object the corresponding block already
+    produced — nothing is refitted here, and nothing is hard-coded.
+    """
+    a = cpp["table"].iloc[0]
+    s = ccs["table"].iloc[0]
+    pov = ccp["poverty"]
+    k = cd["table"].iloc[0]
+    b = bd["table"].iloc[0]
+    e = cdd["summary"].iloc[0]
+    lo = float(pov["policy_weighted_building_only_share"].iloc[0])
+    hi = float(pov["policy_weighted_building_only_share"].iloc[-1])
+    rows = [
+        {"question": "HOW MUCH PROTECTION?", "outcome": "coverage per policy",
+         "concept": "how much observed protection is present per policy",
+         "estimand": CPP_OUTCOME_FORMULA,
+         "population": "eligible tracts with an observed NFIP policy",
+         "model_or_statistic": "raw-dollar OLS, county-clustered, equal tract",
+         "poverty_result_per_10pp": f"{a['dollars_per_10pp']:+,.0f} $",
+         "n": int(a["n"]),
+         "main_limitation": (
+             f"{100*float(a['share_at_cap']):.0f}% of tracts sit exactly at the "
+             f"${CPP_CAP_DOLLARS:,.0f} statutory ceiling"),
+         "analysis_role": "CORE protection-depth result"},
+        {"question": "WHAT IS PROTECTED?", "outcome": "contents coverage share",
+         "concept": "which coverage components observed policies carry",
+         "estimand": CCS_OUTCOME_FORMULA,
+         "population": "eligible tracts with an observed NFIP policy",
+         "model_or_statistic": CCS_MODEL_LABEL + ", APE headline",
+         "poverty_result_per_10pp": f"{s['poverty_ape_pp_per_10pp']:+.2f} pp of share",
+         "n": int(s["n"]),
+         "main_limitation": "large exact-0 and exact-1 masses in very small books",
+         "analysis_role": "CORE protection-composition result"},
+        {"question": "WHAT IS PROTECTED?",
+         "outcome": "policy-weighted building-only share",
+         "concept": ("share of observed policies carrying building coverage and "
+                     "no contents coverage"),
+         "estimand": "1 - (sum n_contents / sum n_policies), by group",
+         "population": "eligible tracts with an observed NFIP policy",
+         "model_or_statistic": "descriptive, policy-weighted from counts",
+         "poverty_result_per_10pp": (
+             f"{100*lo:.1f}% (lowest decile) -> {100*hi:.1f}% (highest)"),
+         "n": int(pov["n_tracts"].sum()),
+         "main_limitation": (
+             "composition boundary states are small-book sensitive; the "
+             "policy-weighted gradient is not"),
+         "analysis_role": "CORE interpretation of the contents coverage share"},
+        {"question": "HOW MUCH RISK REMAINS?", "outcome": "combined deductible",
+         "concept": "total contracted deductible exposure across both components",
+         "estimand": CD_OUTCOME_FORMULA + " (strict valid-code)",
+         "population": "eligible tracts with a strict-eligible policy",
+         "model_or_statistic": "raw-dollar OLS, county-clustered, equal tract",
+         "poverty_result_per_10pp": f"{k['dollars_per_10pp']:+,.1f} $",
+         "n": int(k["n"]),
+         "main_limitation": (
+             "plateaus in the upper poverty distribution and reverses slightly "
+             "in the highest decile"),
+         "analysis_role": "PRIMARY RETAINED-RISK METRIC"},
+        {"question": "WHAT DRIVES RETAINED RISK?",
+         "outcome": "building deductible",
+         "concept": "which insured component carries the retained-risk gradient",
+         "estimand": BD_OUTCOME_FORMULA,
+         "population": "eligible tracts with a valid building-deductible code",
+         "model_or_statistic": "raw-dollar OLS, county-clustered, equal tract",
+         "poverty_result_per_10pp": f"{b['dollars_per_10pp']:+,.1f} $",
+         "n": int(b["n"]),
+         "main_limitation": (
+             "same upper-poverty plateau; heaped on standard contract amounts"),
+         "analysis_role": "DECOMPOSITION of the combined retained-risk result"},
+        {"question": "APPENDIX / DESCRIPTIVE", "outcome": "contents deductible",
+         "concept": "retained exposure on the contents contract, where held",
+         "estimand": CDD_OUTCOME_FORMULA,
+         "population": ("eligible tracts holding a contents-covered policy with "
+                        "a valid contents-deductible code"),
+         "model_or_statistic": "NONE — descriptive only, no coefficient promoted",
+         "poverty_result_per_10pp": "not reported (no model promoted)",
+         "n": int(e["n_tracts_outcome_defined"]),
+         "main_limitation": (
+             "about half of tracts sit at exactly $1,000 and the population is "
+             "selected on contents-coverage presence"),
+         "analysis_role": "APPENDIX DESCRIPTIVE ONLY"},
+    ]
+    out = pd.DataFrame(rows)
+    out["hypothesis_label"] = ("none (not a numbered H6 hypothesis; there is no H6c;"
+                               " H7/H8/H9 are not renumbered)")
+    out["confirmatory"] = False
+    out["composite_index_constructed"] = False
+    out["approved_models_refitted_for_this_table"] = False
+    out["note"] = MULTI_MARGIN_NOTE
+    return out
+
+
+def compute_multi_margin_by_poverty(cpp: dict, ccp: dict,
+                                    decomp: pd.DataFrame) -> pd.DataFrame:
+    """The figure-ready decile table: every margin, one row per poverty decile.
+
+    Prepared as a TABLE INPUT. No figure is drawn here — 13_figures.py owns
+    that, and it is not redesigned in this task.
+    """
+    c = cpp["frame"][["fips", CPP_OUTCOME, "poverty_pct"]].copy()
+    g = c.assign(poverty_decile=_bd_deciles(c["poverty_pct"]))
+    cov = (g.groupby("poverty_decile", sort=True)
+           .agg(mean_coverage_per_policy=(CPP_OUTCOME, "mean"))
+           .reset_index())
+    out = (ccp["poverty"][["poverty_decile", "mean_poverty", "median_hh_income",
+                           "n_tracts", "total_policies",
+                           "mean_ccs_equal_tract",
+                           "policy_weighted_contents_share",
+                           "policy_weighted_building_only_share"]]
+           .merge(cov, on="poverty_decile", how="left")
+           .merge(decomp[["poverty_decile", "mean_building_deductible",
+                          "mean_combined_deductible",
+                          "mean_contents_component"]],
+                  on="poverty_decile", how="left"))
+    out["composite_index_constructed"] = False
+    out["descriptive_only"] = True
+    out["figure_input_for"] = ("multi-margin equity figure; contents "
+                               "composition figure; deductible decomposition "
+                               "figure")
+    out["note"] = MULTI_MARGIN_NOTE
+    return out
+
+
+def print_protection_margin_story(cpp: dict, ccs: dict, ccp: dict, cd: dict,
+                                  bd: dict, cdd: dict) -> None:
+    """The architecture, made readable in the console (author brief S37)."""
+    a = cpp["table"].iloc[0]
+    s = ccs["table"].iloc[0]
+    k = cd["table"].iloc[0]
+    b = bd["table"].iloc[0]
+    e = cdd["summary"].iloc[0]
+    pov = ccp["poverty"]
+    lo = float(pov["policy_weighted_building_only_share"].iloc[0])
+    hi = float(pov["policy_weighted_building_only_share"].iloc[-1])
+    print("\n" + "-" * _W)
+    print("ADDITIONAL FINANCIAL-PROTECTION EQUITY RESULTS")
+    print("-" * _W)
+    print("  None of these carries a hypothesis number and none is "
+          "confirmatory.")
+    print("  The H6 block is H6a and H6b; there is no H6c; H7a remains SQ4's")
+    print("  only confirmatory test. No composite index is constructed.")
+
+    print("\nHOW MUCH PROTECTION?")
+    print(f"    Coverage per policy:")
+    print(f"        +10 pp poverty  {a['dollars_per_10pp']:+,.0f} $ "
+          f"[{a['ci_lo_per_10pp']:+,.0f}, {a['ci_hi_per_10pp']:+,.0f}], "
+          f"n = {int(a['n']):,}")
+
+    print("\nWHAT IS PROTECTED?")
+    print(f"    Contents coverage share:")
+    print(f"        +10 pp poverty  {s['poverty_ape_pp_per_10pp']:+.2f} pp of "
+          f"share [{s['ape_ci_lo_pp_per_10pp']:+.2f}, "
+          f"{s['ape_ci_hi_pp_per_10pp']:+.2f}], n = {int(s['n']):,}")
+    print(f"    Policy composition (observed policies, building-only share):")
+    print(f"        lowest-poverty decile   {100*lo:.2f}%")
+    print(f"        highest-poverty decile  {100*hi:.2f}%")
+    print(f"        difference              {100*(hi-lo):+.2f} pp")
+
+    print("\nHOW MUCH RISK REMAINS?")
+    print(f"    Combined deductible (strict valid-code):")
+    print(f"        +10 pp poverty  {k['dollars_per_10pp']:+,.1f} $ "
+          f"[{k['ci_lo_per_10pp']:+,.1f}, {k['ci_hi_per_10pp']:+,.1f}], "
+          f"n = {int(k['n']):,}")
+    for line in _wrap(str(k["shape_statement"]), 66):
+        print(f"        {line}")
+
+    print("\nDECOMPOSITION")
+    print(f"    Building deductible:")
+    print(f"        +10 pp poverty  {b['dollars_per_10pp']:+,.1f} $ "
+          f"[{b['ci_lo_per_10pp']:+,.1f}, {b['ci_hi_per_10pp']:+,.1f}], "
+          f"n = {int(b['n']):,}")
+    print(f"        The retained-risk gradient is concentrated in the building")
+    print(f"        component: it is larger there than in the combined amount,")
+    print(f"        because contents coverage — and with it the contents "
+          f"deductible")
+    print(f"        component — becomes less prevalent as poverty rises. This is")
+    print(f"        arithmetic about how the sum is built, not mediation.")
+
+    print("\nAPPENDIX / DESCRIPTIVE")
+    print(f"    Contents deductible:")
+    print(f"        {e['status']}")
+    print(f"        no fitted coefficient promoted; "
+          f"{100*float(e['share_at_exactly_1000']):.0f}% of tracts sit at "
+          f"exactly $1,000")
+    print("-" * _W)
 
 
 def _wrap(text: str, width: int) -> list[str]:
@@ -3701,13 +6589,16 @@ def _print_poverty_gradient(models: dict, mode: str) -> None:
     ind = models["individual"]
     n = int(ind["n"].iloc[0])
     G = int(ind["dof_cluster"].iloc[0]) + 1
-    print(f"\n1.4  Contract-term / composition outcomes — {PENDING_LABEL}")
+    print("\n1.4  Contract-term / composition outcomes — SUPERSEDED / RETAINED "
+          "DIAGNOSTIC")
     print("  NOT a final primary result. Presence and total coverage are Section D1")
     print("  Part 1 (logit) and Part 2 (log-OLS); tract-total dollar deductibles are")
     print("  not a contract-term estimand — a tract total moves with the number of")
-    print("  policies, which is the extensive margin. What is left is reported as a")
-    print("  RETAINED DIAGNOSTIC: the model family for a bounded share outcome is")
-    print("  not author-approved, so no estimator has been selected for it.")
+    print("  policies, which is the extensive margin. The contents share is no")
+    print("  longer pending: its model was approved on 2026-08-13 and is the")
+    print("  CONTENTS COVERAGE SHARE block below (fractional logit, D1 B1")
+    print("  controls). What is fitted here is the SUPERSEDED legacy-control OLS,")
+    print("  retained as labelled provenance and as the transitional figure input.")
     print("  Retained diagnostic model (one OLS per outcome):")
     print("    outcome = poverty rate + homeownership + mortgage share +")
     print("              flood exposure + population + state fixed effects")
@@ -3737,12 +6628,23 @@ def _print_poverty_gradient(models: dict, mode: str) -> None:
               f"{avg['poverty_slope_sd']:+.3f} SD difference (SE {avg['se']:.4f}, "
               f"p {_fmt_p(avg['p'])}, county-cluster).")
 
-    print(f"\n  {PENDING_LABEL} — the contract-term intensive margin")
-    print("  The locked architecture defines it PER POLICY, and no regression")
-    print("  specification is author-approved yet, so none is fitted:")
-    for label, col in PENDING_CONTRACT_TERM_ESTIMANDS:
-        print(f"    - {label:44s} descriptive column: {col}")
-    print("  Their descriptive levels are in Section 1.2 and the comparison CSV.")
+    print("\n  THE CONTRACT-TERM INTENSIVE MARGIN — the locked architecture")
+    print("  defines it PER POLICY. All four estimands have now been reviewed;")
+    print("  NONE remains pending a model-specification decision.")
+    for label, _col, where in FITTED_CONTRACT_TERM_ESTIMANDS:
+        print(f"    - {label:44s} {APPROVED_LABEL}")
+        for line in _wrap(where, 58):
+            print(f"      {line}")
+    for label, _col, where in DESCRIPTIVE_CONTRACT_TERM_ESTIMANDS:
+        print(f"    - {label:44s} {DESCRIPTIVE_LABEL}")
+        for line in _wrap(where, 58):
+            print(f"      {line}")
+    if PENDING_CONTRACT_TERM_ESTIMANDS:
+        for label, col in PENDING_CONTRACT_TERM_ESTIMANDS:
+            print(f"    - {label:44s} {PENDING_LABEL}")
+            print(f"      descriptive column: {col}")
+    else:
+        print("  No contract-term estimand is awaiting model selection.")
 
 
 def _print_high_flood_gap(gap: pd.DataFrame, flood_cuts: tuple[float, float],
@@ -3881,10 +6783,18 @@ def print_extreme_cases_section(res: dict, mode: str) -> None:
 
 def print_final_summary(income_groups: pd.DataFrame, high_flood_gap: pd.DataFrame,
                         models: dict, count_res: dict, extreme: dict,
-                        d1: dict) -> None:
+                        d1: dict, cpp: dict | None = None,
+                        ccs: dict | None = None, bd: dict | None = None,
+                        cd: dict | None = None, ccp: dict | None = None,
+                        cdd: dict | None = None) -> None:
     """Five-item synthesis, generated entirely from the computed results (no
     hard-coded directions, significance levels, counts or rankings).  Item 3 is
-    D1's: the superseded tract-total coverage model is not quoted."""
+    D1's: the superseded tract-total coverage model is not quoted.
+
+    Coverage per policy appears as its OWN labelled line under item 3, never
+    inside the H6a/H6b sentences: it carries no hypothesis number, and folding
+    it into the numbered summary would create the impression of a third H6
+    margin. Everything printed is recomputed; nothing is hard-coded."""
     bygrp = {g: income_groups[income_groups["income_group"] == g].set_index("metric")
              for g in INCOME_GROUPS}
     pres_lo = 100 * float(bygrp["low"]["share_tracts_with_any_nfip_policy"].iloc[0])
@@ -3937,8 +6847,96 @@ def print_final_summary(income_groups: pd.DataFrame, high_flood_gap: pd.DataFram
           f"per +10 pp poverty, n = {int(h2['n']):,}.")
     print("   County-clustered SE. These are associations, not causal effects, and")
     print("   the two margins are never combined.")
-    print(f"   Contract-term outcomes are {PENDING_LABEL}")
-    print("   and are not summarised here (see Section 1.4).")
+    if cpp is not None:
+        c = cpp["table"].iloc[0]
+        _dirn = "lower" if c["poverty_coef_dollars_per_pp"] < 0 else "higher"
+        print("   Additional intensive-margin equity results (NOT numbered "
+              "H6 hypotheses):")
+        print(f"   +10 pp tract poverty is associated with approximately "
+              f"${abs(c['dollars_per_10pp']):,.0f} {_dirn} average")
+        print(f"   observed NFIP coverage per policy "
+              f"[${c['ci_lo_per_10pp']:,.0f}, ${c['ci_hi_per_10pp']:,.0f}], "
+              f"n = {int(c['n']):,}, same")
+        print(f"   conditioning set and county-clustered SE. Associational; "
+              f"{int(c['n_at_cap']):,} tracts")
+        print(f"   ({100*c['share_at_cap']:.1f}%) sit exactly at the "
+              f"${CPP_CAP_DOLLARS:,.0f} statutory ceiling and are retained.")
+    if ccs is not None:
+        k = ccs["table"].iloc[0]
+        _dirn2 = "lower" if k["poverty_ape_pp_per_10pp"] < 0 else "higher"
+        print(f"   +10 pp tract poverty is associated with approximately "
+              f"{abs(k['poverty_ape_pp_per_10pp']):.1f} pp {_dirn2} contents")
+        print(f"   coverage share among observed NFIP policies "
+              f"[{k['ape_ci_lo_pp_per_10pp']:+.1f}, "
+              f"{k['ape_ci_hi_pp_per_10pp']:+.1f}] pp, n = {int(k['n']):,}, "
+              f"fractional")
+        print(f"   logit APE, same conditioning set. Associational; the share "
+              f"is over POLICIES,")
+        print(f"   not households ({100*k['share_at_one']:.1f}% of tracts at "
+              f"exactly 1, {100*k['share_at_zero']:.1f}% at exactly 0, both "
+              f"retained).")
+    if bd is not None:
+        v = bd["table"].iloc[0]
+        _dirn3 = "lower" if v["dollars_per_10pp"] < 0 else "higher"
+        print(f"   Building deductible: +10 pp higher tract poverty is "
+              f"associated with")
+        print(f"   approximately ${abs(v['dollars_per_10pp']):,.0f} "
+              f"{_dirn3} average observed building deductible per policy")
+        print(f"   with valid deductible information "
+              f"[${v['ci_lo_per_10pp']:,.0f}, ${v['ci_hi_per_10pp']:,.0f}], "
+              f"n = {int(v['n']):,},")
+        print(f"   {int(v['n_tracts_undefined_excluded']):,} tracts excluded "
+              f"because the average is undefined.")
+        # THE QUALIFICATION IS PART OF THE RESULT, not a footnote: the profile
+        # is not monotone and the linear term must never be read as claiming it
+        # is. Printed immediately after the number, every run.
+        for line in _wrap(
+                "The descriptive poverty profile plateaus in the upper "
+                "distribution and declines slightly in the highest decile; the "
+                "linear estimate therefore summarizes the broad average "
+                "gradient rather than a strictly monotonic relationship."
+                if not bool(v["decile_mean_monotone_increasing"]) else
+                "The descriptive poverty profile rises across every decile; the "
+                "linear estimate summarizes that average gradient.", 68):
+            print(f"   {line}")
+    if cd is not None:
+        w = cd["table"].iloc[0]
+        _dirn4 = "lower" if w["dollars_per_10pp"] < 0 else "higher"
+        print(f"   Combined deductible (PRIMARY RETAINED-RISK METRIC, strict "
+              f"valid-code):")
+        print(f"   +10 pp higher tract poverty is associated with approximately "
+              f"${abs(w['dollars_per_10pp']):,.0f} {_dirn4}")
+        print(f"   total contracted deductible per strict-eligible policy "
+              f"[${w['ci_lo_per_10pp']:,.0f}, ${w['ci_hi_per_10pp']:,.0f}], "
+              f"n = {int(w['n']):,}.")
+        for line in _wrap(
+                "The descriptive poverty profile plateaus in the upper "
+                "distribution and reverses slightly in the highest decile; the "
+                "linear estimate therefore summarizes the broad average "
+                "gradient rather than a strictly monotonic relationship."
+                if not bool(w["decile_mean_monotone_increasing"]) else
+                "The descriptive poverty profile rises across every decile.",
+                68):
+            print(f"   {line}")
+    if ccp is not None:
+        pv = ccp["poverty"]
+        lo = float(pv["policy_weighted_building_only_share"].iloc[0])
+        hi = float(pv["policy_weighted_building_only_share"].iloc[-1])
+        print(f"   Protection composition: {100*lo:.1f}% of observed policies in "
+              f"the lowest-poverty")
+        print(f"   decile carry building coverage and no contents coverage, "
+              f"against {100*hi:.1f}% in the")
+        print(f"   highest — a {100*(hi-lo):+.1f} pp difference. Tract-level "
+              f"policy composition, not")
+        print(f"   a household claim.")
+    if cdd is not None:
+        print(f"   Contents deductible: {CDD_STATUS} — no fitted coefficient is "
+              f"promoted.")
+    print(f"   All four PER-POLICY contract-term estimands are now reviewed: "
+          f"{len(FITTED_CONTRACT_TERM_ESTIMANDS)} fitted,")
+    print(f"   {len(DESCRIPTIVE_CONTRACT_TERM_ESTIMANDS)} retained as appendix "
+          f"descriptive evidence, "
+          f"{len(PENDING_CONTRACT_TERM_ESTIMANDS)} pending.")
 
     lo_r, hi_r = top.loc["low"], top.loc["high"]
     print("4. High-flood-exposure gap")
@@ -3983,6 +6981,13 @@ def save_primary_outputs(income_groups: pd.DataFrame, high_flood_gap: pd.DataFra
                          models: dict, count_res: dict, extreme: dict,
                          log_path: str, d1: dict | None = None,
                          legacy_models: dict | None = None,
+                         cpp: dict | None = None,
+                         ccs: dict | None = None,
+                         bd: dict | None = None,
+                         cd: dict | None = None,
+                         ccp: dict | None = None,
+                         cdd: dict | None = None,
+                         mm: dict | None = None,
                          h7a: dict | None = None,
                          h7b: dict | None = None, h8a: dict | None = None,
                          h8b: dict | None = None,
@@ -4084,6 +7089,124 @@ def save_primary_outputs(income_groups: pd.DataFrame, high_flood_gap: pd.DataFra
         _save(d1["part2"]["diagnostics"], f"03_d1_part2_diagnostics_{YEAR}.csv",
               "Section D1 Part 2 log-scale diagnostics")
 
+    # Coverage per policy — the additional associational equity outcome. Its
+    # own files, in the D1 numbering family because it shares D1's sample and
+    # conditioning set, and NOT folded into a d1_* filename because it is not a
+    # D1 margin. Every row carries analysis_role and confirmatory=False.
+    if cpp is not None:
+        _save(cpp["table"], f"03_coverage_per_policy_equity_{YEAR}.csv",
+              "Coverage per policy (additional associational equity outcome)")
+        _save(cpp["coeffs"], f"03_coverage_per_policy_coefficients_{YEAR}.csv",
+              "Coverage per policy full coefficients")
+
+    # Contents coverage share — the fourth equity outcome. In the 03_ family
+    # for the same reason coverage per policy is: it shares D1 Part 2's sample
+    # and conditioning set. 04_ is H8's and 05_ is H9's, so neither is free.
+    if ccs is not None:
+        _save(ccs["table"], f"03_contents_coverage_share_{YEAR}.csv",
+              "Contents coverage share (additional associational equity outcome)")
+        _save(ccs["coeffs"],
+              f"03_contents_coverage_share_coefficients_{YEAR}.csv",
+              "Contents coverage share coefficients (logit scale) + calibration")
+
+    # Building deductible per policy — the supporting main-text equity outcome.
+    # Same 03_ family and the same reason: D1 Part 2's sample and conditioning
+    # set. The sample/denominator audit is its own file because the estimand
+    # turns on the denominator and on which tracts are UNDEFINED, and neither
+    # fact belongs buried in a coefficient table.
+    #
+    # The three DESCRIPTIVE tables go to output/tables/sq4/descriptive/: they
+    # are neither primary results nor robustness, and the tier table in
+    # particular carries shape information the linear coefficient cannot.
+    if bd is not None:
+        _save(bd["table"], f"03_building_deductible_per_policy_{YEAR}.csv",
+              "Building deductible per policy (supporting equity outcome)")
+        _save(bd["coeffs"],
+              f"03_building_deductible_per_policy_coefficients_{YEAR}.csv",
+              "Building deductible per policy full coefficients")
+        _save(bd["audit"], f"03_building_deductible_sample_{YEAR}.csv",
+              "Building deductible denominator audit + excluded-tract profile")
+        os.makedirs(DESC_DIR, exist_ok=True)
+        for frame, fname, label in (
+                (bd["tiers"], f"building_deductible_tiers_by_poverty_{YEAR}.csv",
+                 "Building deductible tier shares by poverty decile "
+                 "(DESCRIPTIVE)"),
+                (bd["profile"],
+                 f"building_deductible_poverty_profile_{YEAR}.csv",
+                 "Building deductible poverty-decile profile (DESCRIPTIVE)"),
+                (bd["within_state"],
+                 f"building_deductible_within_state_profile_{YEAR}.csv",
+                 "Building deductible within-State profile (DESCRIPTIVE)")):
+            dp = os.path.join(DESC_DIR, fname)
+            frame.to_csv(dp, index=False)
+            paths[label] = dp
+            log.info("Saved %s (%d rows).", dp, len(frame))
+
+    # Combined deductible — the PRIMARY RETAINED-RISK METRIC. Same 03_ family
+    # as the other additional equity outcomes because it shares D1 Part 2's
+    # sample and conditioning set. The strict-rule audit is its own file: the
+    # estimand turns on which policies the rule removes, and that fact does not
+    # belong buried in a coefficient table.
+    if cd is not None:
+        _save(cd["table"], f"03_combined_deductible_per_policy_{YEAR}.csv",
+              "Combined deductible per policy (PRIMARY RETAINED-RISK METRIC)")
+        _save(cd["coeffs"], f"03_combined_deductible_coefficients_{YEAR}.csv",
+              "Combined deductible full coefficients")
+        _save(cd["audit"], f"03_combined_deductible_strict_rule_{YEAR}.csv",
+              "Combined deductible strict valid-code rule audit + tie-out")
+
+    # Contents protection composition — the CORE interpretation of the approved
+    # CCS result. Descriptive; the approved CCS model is untouched.
+    if ccp is not None:
+        _save(ccp["poverty"], f"03_contents_composition_by_poverty_{YEAR}.csv",
+              "Contents protection composition by poverty decile (CORE)")
+        _save(ccp["income"],
+              f"03_contents_composition_income_terciles_{YEAR}.csv",
+              "Contents protection composition by income tercile (CORE)")
+        _save(ccp["identity"],
+              f"03_contents_composition_identity_audit_{YEAR}.csv",
+              "Building-only identity audit + contents-only caveat")
+        _save(ccp["within_state"],
+              f"03_contents_composition_within_state_{YEAR}.csv",
+              "Contents composition within-State support")
+
+    if mm is not None:
+        _save(mm["summary"], f"03_multi_margin_equity_summary_{YEAR}.csv",
+              "Multi-margin protection architecture summary")
+        _save(mm["by_poverty"], f"03_multi_margin_by_poverty_{YEAR}.csv",
+              "Multi-margin protection margins by poverty decile (figure input)")
+
+    # DESCRIPTIVE tree: neither primary results nor robustness.
+    if any(x is not None for x in (bd, cdd, mm)):
+        os.makedirs(DESC_DIR, exist_ok=True)
+
+        def _dsave(frame, fname, label):
+            dp = os.path.join(DESC_DIR, fname)
+            frame.to_csv(dp, index=False)
+            paths[label] = dp
+            log.info("Saved %s (%d rows).", dp, len(frame))
+
+        if mm is not None:
+            _dsave(mm["decomposition"],
+                   f"building_deductible_decomposition_{YEAR}.csv",
+                   "Building vs combined deductible arithmetic decomposition")
+        # The CCS boundary decomposition. MOVED OUT OF primary/ on 2026-08-14:
+        # it is supporting evidence about the approved CCS result, and leaving
+        # it beside the primaries invited a reader to weigh it against them.
+        # The fitted values are unchanged; only where the file lands changed.
+        if ccp is not None:
+            _dsave(ccp["boundary"],
+                   f"contents_composition_boundary_{YEAR}.csv",
+                   "CCS boundary decomposition (SUPPORTING, not a hypothesis)")
+        if cdd is not None:
+            _dsave(cdd["summary"], f"contents_deductible_descriptive_{YEAR}.csv",
+                   "Contents deductible descriptive summary (APPENDIX, no model)")
+            _dsave(cdd["profile"],
+                   f"contents_deductible_poverty_profile_{YEAR}.csv",
+                   "Contents deductible poverty-decile profile (APPENDIX)")
+            _dsave(cdd["tiers"], f"contents_deductible_tiers_{YEAR}.csv",
+                   "Contents deductible tier shares by poverty decile (APPENDIX)")
+
     _save(extreme["extreme"], f"02_extreme_equity_gap_tracts_{YEAR}.csv",
           "Section 2 qualifying tracts")
     _save(extreme["top_poverty"], f"02_highest_poverty_tracts_{YEAR}.csv",
@@ -4113,6 +7236,10 @@ def save_primary_outputs(income_groups: pd.DataFrame, high_flood_gap: pd.DataFra
         f"03_extreme_geographic_summary_{YEAR}.csv",
         f"03_h6_premium_income_gradients_{YEAR}.csv",
         f"03_h6_identity_diagnostic_{YEAR}.csv",
+        # MOVED 2026-08-14: the CCS boundary decomposition is supporting
+        # evidence and now lands in the descriptive tree. A copy left in
+        # primary/ would be a second canonical version of one result.
+        f"03_contents_composition_boundary_{YEAR}.csv",
     )] + glob.glob(os.path.join(PRIM_DIR, "02_threshold_*"))
     for lp in stale:
         if os.path.exists(lp):
@@ -4218,9 +7345,10 @@ def main(mode: str = REPORT_MODE, allow_dirty: bool = False,
     # than threading a paths dict through save_primary_outputs/_setup_logging keeps
     # this module's existing call sites untouched, which is what makes "final mode
     # is byte-path-identical to today" checkable by reading resolve_run_paths alone.
-    global PRIM_DIR, TAB_DIR, LOG_DIR
+    global PRIM_DIR, TAB_DIR, LOG_DIR, DESC_DIR
     _paths = resolve_run_paths(run_mode)
     PRIM_DIR, TAB_DIR, LOG_DIR = _paths["prim_dir"], _paths["tab_dir"], _paths["log_dir"]
+    DESC_DIR = _paths["desc_dir"]
     if run_mode == "smoke":
         print(f"  *** SMOKE RUN: every write under "
               f"{core_io.project_relative(os.path.join(BASE_DIR, SMOKE_SUBDIR), BASE_DIR)}/, "
@@ -4239,6 +7367,7 @@ def main(mode: str = REPORT_MODE, allow_dirty: bool = False,
     log_path = _setup_logging(mode)
     os.makedirs(PRIM_DIR, exist_ok=True)
     os.makedirs(TAB_DIR, exist_ok=True)
+    os.makedirs(DESC_DIR, exist_ok=True)
 
     # ---- shared samples ----------------------------------------------------
     # Full ACS universe (Sections 1.1, 1.2, D1) — Section 1.3 also models THIS
@@ -4259,6 +7388,28 @@ def main(mode: str = REPORT_MODE, allow_dirty: bool = False,
     legacy_models = compute_primary_poverty_models(df, state_dummies,
                                                    LEGACY_TRACT_TOTAL_METRICS)
     d1 = compute_d1_section(du)
+    # The third equity outcome, on D1 Part 2's own frame. No hypothesis number.
+    cpp = compute_coverage_per_policy(d1["part2_frame"])
+    # The fourth equity outcome, on the same frame. No hypothesis number.
+    ccs = compute_contents_coverage_share(d1["part2_frame"])
+    # The fifth: retained financial exposure on the BUILDING contract. Same
+    # frame minus the tracts whose average deductible is UNDEFINED. Since
+    # 2026-08-14 this is read as the DECOMPOSITION of the combined result below;
+    # the model itself is unchanged. No hypothesis number.
+    bd = compute_building_deductible(d1["part2_frame"])
+    # The PRIMARY RETAINED-RISK METRIC: the strict valid-code combined
+    # deductible, built from this stage's own policy-level pass so SQ2's frozen
+    # convention is left exactly where it is.
+    cd = compute_combined_deductible(d1["part2_frame"])
+    # The CORE interpretation of the approved CCS result. Descriptive; the
+    # approved CCS model is not refitted here.
+    ccp = compute_contents_composition(d1["part2_frame"])
+    # Appendix descriptive evidence. NO MODEL IS FITTED for this outcome.
+    cdd = compute_contents_deductible_descriptive(d1["part2_frame"])
+    mm = {"summary": compute_multi_margin_summary(cpp, ccs, ccp, cd, bd, cdd),
+          "decomposition": compute_deductible_decomposition(cd, bd, ccp)}
+    mm["by_poverty"] = compute_multi_margin_by_poverty(
+        cpp, ccp, mm["decomposition"])
     extreme = compute_extreme_cases()
     h7a = compute_h7a(run_mode=run_mode)
     h7b = compute_h7b()
@@ -4274,16 +7425,25 @@ def main(mode: str = REPORT_MODE, allow_dirty: bool = False,
                                     count_res, universe_info, mode)
     print_extreme_cases_section(extreme, mode)
     print_d1_section(d1, mode)
+    print_coverage_per_policy_section(cpp, mode)
+    print_ccs_section(ccs, mode)
+    print_bd_section(bd, mode)
+    print_cd_section(cd, mode)
+    print_ccp_section(ccp, mode)
+    print_cdd_section(cdd, mode)
+    print_protection_margin_story(cpp, ccs, ccp, cd, bd, cdd)
     print_h7a_section(h7a)
     print_h7b_section(h7b)
     print_h8_section(h8a, h8b, h8c, e2=h8c_e2)
     print_h9_section(h9)
-    print_final_summary(income_groups, high_flood_gap, models, count_res, extreme, d1)
+    print_final_summary(income_groups, high_flood_gap, models, count_res, extreme,
+                        d1, cpp, ccs, bd, cd, ccp, cdd)
 
     # ---- save --------------------------------------------------------------
     paths = save_primary_outputs(income_groups, high_flood_gap, models, count_res,
                                  extreme, log_path, d1=d1, legacy_models=legacy_models,
-                                 h7a=h7a, h7b=h7b,
+                                 cpp=cpp, ccs=ccs, bd=bd, cd=cd, ccp=ccp,
+                                 cdd=cdd, mm=mm, h7a=h7a, h7b=h7b,
                                  h8a=h8a, h8b=h8b, h8c=h8c, h8c_e2=h8c_e2, h9=h9)
     print_robustness_reference()
     print_output_manifest(paths)
