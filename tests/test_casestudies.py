@@ -1,6 +1,6 @@
 """
-Unit tests for the pure helpers in src/11_SQ3_statecomparison.py (SQ3 state
-comparison) that no other suite covers:
+Unit tests for the pure helpers in src/14_casestudies.py (appendix case studies:
+state comparison) that no other suite covers:
 
   * policy_weighted_rank   — the per-tract percentile-rank inverse of
     policy_weighted_quantiles, including its invalid-input and empty-input guards.
@@ -24,7 +24,7 @@ import numpy as np
 import pandas as pd
 
 _MOD_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                         "src", "11_SQ3_statecomparison.py")
+                         "src", "14_casestudies.py")
 _spec = importlib.util.spec_from_file_location("sq3_statecomparison", _MOD_PATH)
 sq3 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(sq3)

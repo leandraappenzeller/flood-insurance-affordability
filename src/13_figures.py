@@ -269,45 +269,13 @@ Figures:
   sq3_risk_vs_burden_normalisation — two-panel SQ3 scatter of each state's median
   national FIAR rank against its FEMA NRI flood EAL, per-tract (left) vs total
   (right), showing the correlation's dependence on EAL normalisation.
-  sq3_coastal_inland_state_fiar — FIGURE SQ3-1, the PRIMARY 2024 state-level FIAR
-  comparison. Panel A: all 51 states as individual points on two rows, one
-  policy-weighted tract-FIAR median per state (PART 2E of 11_SQ3_coastal_inland.py,
-  D-E14), with each group's median as a diamond; deterministic index-based jitter,
-  no density estimate, no boxplot. Panel B: the direct coastal-minus-no-coastal
-  median difference with its state-bootstrap 95% CI against a zero line. The two
-  panels are deliberately different quantities on different axes — a level in %
-  and a difference in pp — because the Mann-Whitney rank result and the median
-  difference answer different questions (D-E20). No p-value, no stars and no
-  literature benchmark line on the image. The primary column is resolved from the
-  comparison table's own `fiar_statistic` field rather than hardcoded. Refuses to
-  draw on a state comparison that predates the FIAR input on disk.
-  sq3_coastal_inland_insurance_response — FIGURE SQ3-2, the 2023->2024
-  insurance-response comparison. Three rows, one per outcome of the locked
-  confirmatory family (CER, CDI, DII_combined — displayed as CER, CDI and DII);
-  left column all 51 states as points with each group's median as a diamond and a
-  zero reference line, right column the direct coastal-minus-no-coastal median
-  difference with its stored state-bootstrap 95% CI against zero. Outcome-specific
-  x-scales on the left because state CER spans ~80 percentage points while CDI
-  spans ~8; ONE shared scale on the right, where three differences in percentage
-  points are directly comparable. The bootstrap is never re-run and Holm is never
-  recomputed here — both are read from the comparison table, and the state-value
-  file is stored in sorted order that would not reproduce the published interval.
-  No p-values, no stars, no rank-biserial and no group-median intervals on the
-  image. Refuses to draw on state indicator values that predate the FIAR input.
-  sq3_coastal_inland_premium_growth — FIGURE SQ3-3, state premium growth
-  2023->2024. Panel A: all 51 states' own median-premium growth rates as points
-  with each group's median as a diamond and a zero reference line; Panel B: the
-  direct coastal-minus-no-coastal difference in MEDIAN STATE GROWTH with its
-  stored state-bootstrap 95% CI. The plotted quantity is the median ACROSS
-  per-state growth rates, not a pooled premium change — the same artefact carries
-  pooled medians moving $795->$906 and $798->$900, roughly 2 pp away from the
-  state-median growth, and those rows are deliberately never read here. Repeated
-  cross-section (D-E28): the warning is on the image, not only in the caption. No
-  Mann-Whitney, no rank-biserial, no Holm — D-E37 omits the premium rank test by
-  decision, and the block refuses to draw if those columns stop being empty.
+  FIGURES SQ3-1, SQ3-2 and SQ3-3 (sq3_coastal_inland_*) were RETIRED on
+  2026-08-14 with the coastal/inland analysis. The thesis's SQ3 is now the
+  EQUITY analysis; the decision history stays in docs/decisions_sq3.md.
+
   sq3_fl_az_il_fiar_level_comparison — the SQ3 case-state presentation dot plot:
   headline-year EQUAL-TRACT median FIAR for Florida, Arizona and Illinois
-  (11_SQ3_statecomparison.py's 02_fiar_levels.csv) with the national equal-tract
+  (14_casestudies.py's 02_fiar_levels.csv) with the national equal-tract
   median beneath them as a neutral reference. All four markers are the SAME
   estimand, selected by name from the `weighting` column rather than by row.
   Levels, not ranks — the companion to sq3_fl_az_il_national_distribution, which
@@ -717,18 +685,15 @@ FIGURE_GROUPS: dict[str, str] = {
     # under D-E19, and one whose interval belongs to that estimand rather than to
     # this comparison. That figure was retired here on 2026-08-11 under D-E41; the
     # pooled quantity itself is untouched and stays in the result tables and text.
-    "sq3_coastal_inland_state_fiar":                "sq3",
     # FIGURE SQ3-2 (2026-08-11). The 2023->2024 insurance-response companion:
     # the locked confirmatory family of three (CER, CDI, DII_combined) at state
     # level, one row per outcome, same grammar as SQ3-1. Chapter placement is
     # deliberately NOT decided here — the registry only says which folder it is
     # written to, and "sq3" is where every SQ3 chapter figure is written.
-    "sq3_coastal_inland_insurance_response":        "sq3",
     # FIGURE SQ3-3 (2026-08-11). State premium growth 2023->2024, SQ3-1's two-panel
     # grammar. Reads the state rows and the single primary group_difference row of
     # the premium artefact; the pooled premium rows in that same file are a
     # different estimand and are deliberately not drawn.
-    "sq3_coastal_inland_premium_growth":            "sq3",
     # Its FL/AZ/IL twin (2026-08-09): the same equal-tract level estimand and the
     # same dot-plot grammar, for the three case states instead of the two coastal
     # groups. Distinct from sq3_fl_az_il_national_distribution, which plots the
@@ -1094,14 +1059,14 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
         # The per-state median-rank CIs, computed upstream since 2026-08-03
         # (audit finding A7). The gap test table this figure used to read went
         # with the FL-minus-comparison inset.
-        ("output/tables/sq3/fl_az_il/fiar_h4_state_rank_levels_ci.csv",
+        ("output/tables/casestudies/fl_az_il/fiar_h4_state_rank_levels_ci.csv",
          ("year", "state", "median_rank", "ci_lo", "ci_hi")),
     ),
     "sq3_risk_vs_burden_normalisation": (
-        ("output/tables/sq3/fl_az_il/fiar_h4_state_rank_summary.csv",
+        ("output/tables/casestudies/fl_az_il/fiar_h4_state_rank_summary.csv",
          ("year", "state_abbr", "median_rank", "FLOOD_EALT",
           "FLOOD_EALT_per_tract")),
-        ("output/tables/sq3/fl_az_il/fiar_h4_state_rank_eal_corr.csv",
+        ("output/tables/casestudies/fl_az_il/fiar_h4_state_rank_eal_corr.csv",
          ("year", "eal_col", "spearman_rho", "p_value")),
     ),
     # FIGURE SQ3-1. Two result tables and the manifest, and nothing else. The state
@@ -1112,19 +1077,6 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
     # gets plotted. The difference and its interval are read from that same row and
     # never recomputed here (D-E25's bootstrap belongs to the stage). No tract-level
     # source is listed because none is opened: the figure aggregates nothing.
-    "sq3_coastal_inland_state_fiar": (
-        ("output/tables/sq3/coastal_inland/sq3_state_fiar.csv",
-         ("state_abbr", "group", "year", "n_tracts", "n_policies",
-          "state_fiar_pw_median")),
-        ("output/tables/sq3/coastal_inland/sq3_fiar_group_comparison.csv",
-         ("role", "year", "fiar_statistic", "within_state_weighting",
-          "inferential_unit", "n_coastal_states", "n_inland_states",
-          "coastal_state_median", "inland_state_median",
-          "diff_state_median_coastal_minus_inland", "diff_ci_lo", "diff_ci_hi",
-          "mwu_p_raw", "rank_biserial_r")),
-        ("output/tables/sq3/coastal_inland/sq3_coastal_inland_manifest.json",
-         ("inputs[].path", "inputs[].sha256")),
-    ),
     # FIGURE SQ3-2. Two result tables and the manifest. The value file supplies the
     # 153 plotted state observations; the comparison file supplies every published
     # quantity — the group medians, the three differences and their state-bootstrap
@@ -1134,17 +1086,6 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
     # them for the console line that feeds the caption, though neither is drawn.
     # No tract-, policy-, ACS- or NRI-level source is listed: the figure opens none
     # of them and aggregates nothing.
-    "sq3_coastal_inland_insurance_response": (
-        ("output/tables/sq3/coastal_inland/sq3_state_indicator_values.csv",
-         ("role", "state_abbr", "group", "outcome", "value")),
-        ("output/tables/sq3/coastal_inland/sq3_state_indicator_comparison.csv",
-         ("role", "outcome", "n_coastal_states", "n_inland_states",
-          "coastal_state_median", "inland_state_median",
-          "diff_state_median_coastal_minus_inland", "diff_ci_lo", "diff_ci_hi",
-          "mwu_p_holm", "rank_biserial_r")),
-        ("output/tables/sq3/coastal_inland/sq3_coastal_inland_manifest.json",
-         ("inputs[].path", "inputs[].sha256")),
-    ),
     # FIGURE SQ3-3. ONE result table and the manifest. row_kind, metric and
     # metric_role are listed as columns READ because the figure selects on them —
     # the state rows, and the single group_difference row whose metric is g_median
@@ -1153,18 +1094,8 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
     # them. The pooled_* columns are deliberately absent from this list: the figure
     # never reads them. No policy-, tract-, ACS- or NRI-level source appears,
     # because the premium analysis already ran and this figure only renders it.
-    "sq3_coastal_inland_premium_growth": (
-        ("output/tables/sq3/coastal_inland/sq3_premium_development.csv",
-         ("row_kind", "state_abbr", "group", "g_median", "metric", "metric_role",
-          "n_coastal_states", "n_inland_states", "coastal_state_median",
-          "inland_state_median", "diff_state_median_coastal_minus_inland",
-          "diff_ci_lo", "diff_ci_hi", "median", "mwu_U", "mwu_p_raw",
-          "rank_biserial_r", "group_test_status")),
-        ("output/tables/sq3/coastal_inland/sq3_coastal_inland_manifest.json",
-         ("inputs[].path", "inputs[].sha256")),
-    ),
     # The FL/AZ/IL twin. Same two-stage provenance and the same reason for it:
-    # 11_SQ3_statecomparison supplies the three state medians, 09_SQ1's
+    # 14_casestudies supplies the three state medians, 09_SQ1's
     # distribution table the national one — its equal_tract row, which is why
     # `weighting` is listed as a column read: the figure SELECTS on it rather than
     # taking a row by position. The manifest is listed because the staleness guard
@@ -1173,12 +1104,12 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
     # plotted. fiar_h4_state_rank_levels_ci.csv is deliberately NOT a source: its
     # intervals are for percentile RANKS, not for the levels this figure draws.
     "sq3_fl_az_il_fiar_level_comparison": (
-        ("output/tables/sq3/fl_az_il/02_fiar_levels.csv",
+        ("output/tables/casestudies/fl_az_il/02_fiar_levels.csv",
          ("year", "state_abbr", "fiar_median_equal_tract", "n_tracts")),
         ("output/tables/sq1/primary/02_fiar_distribution_{max_year}.csv",
          ("year", "weighting", "weighting_interpretation", "statistic",
           "estimate", "n_tracts", "n_policies")),
-        ("output/tables/sq3/fl_az_il/sq3_statecomparison_manifest.json",
+        ("output/tables/casestudies/fl_az_il/casestudies_manifest.json",
          ("inputs[].path", "inputs[].sha256")),
     ),
     "sq3_nri_flood_risk_indicator_by_hazard_state_map": (
@@ -1670,8 +1601,8 @@ def _require_sq1_primary(path: str) -> str:
 # --- the SQ3 currency guards --------------------------------------------------
 # Neither SQ3 comparison computes anything of its own from raw policies: both
 # re-slice the SHARED FIAR tract file that 09_SQ1_national.py writes.
-# 11_SQ3_coastal_inland.py PART 2B does it by coastal/inland state group,
-# 11_SQ3_statecomparison.py does it by state. Their outputs are therefore exactly
+# The retired 11_SQ3_coastal_inland.py PART 2B did it by coastal/inland state
+# group; 14_casestudies.py does it by state. Their outputs were therefore exactly
 # as current as that parquet, and no more. Re-run 09 without re-running 11 and
 # the CSV stays on disk describing a sample that no longer exists — the file
 # parses, the columns are right, the medians are plausible, and nothing at read
@@ -1796,73 +1727,14 @@ def _sq3_manifest_currency_reason(csv_path: str, manifest_path: str,
     return None
 
 
-def _sq3_state_fiar_stale_reason(csv_path: str, manifest_path: str,
-                                 fiar_path: str) -> str | None:
-    """Why the STATE-level FIAR comparison must not be drawn, or None when current.
 
-    The third caller of the one decision procedure, and a separate wrapper for the
-    same reason the second one exists: the wording names the section, the columns
-    and the re-run command, and PART 2E's are not PART 2B's. The two sections read
-    the same FIAR parquet and are written by the same stage, so they go stale
-    together — but a message that told a reader to look at pw_p50_coastal when the
-    figure draws state_fiar_pw_median would send them to the wrong table.
-    """
-    return _sq3_manifest_currency_reason(
-        csv_path, manifest_path, fiar_path,
-        subject="the state-level FIAR comparison",
-        computed_by="PART 2E",
-        carries="the per-state FIAR summaries describe",
-        rerun="Re-run `python src/11_SQ3_coastal_inland.py`.",
-        refresh_input=("Run `python src/09_SQ1_national.py`, then re-run "
-                       "`python src/11_SQ3_coastal_inland.py`."),
-    )
-
-
-def _sq3_state_indicator_stale_reason(csv_path: str, manifest_path: str,
-                                      fiar_path: str) -> str | None:
-    """Why the state CER/CDI/DII values must not be drawn, or None when current.
-
-    The same decision procedure again, worded for PART 2H. The FIAR parquet is the
-    yardstick here as everywhere else in this family — not because these indicators
-    are computed from it, but because one stage writes all of these artefacts in
-    one run, so the digest that identifies that run identifies these too.
-    """
-    return _sq3_manifest_currency_reason(
-        csv_path, manifest_path, fiar_path,
-        subject="the state-level CER/CDI/DII comparison",
-        computed_by="PART 2H",
-        carries="the per-state indicator values describe",
-        rerun="Re-run `python src/11_SQ3_coastal_inland.py`.",
-        refresh_input=("Run `python src/09_SQ1_national.py`, then re-run "
-                       "`python src/11_SQ3_coastal_inland.py`."),
-    )
-
-
-def _sq3_premium_stale_reason(csv_path: str, manifest_path: str,
-                              fiar_path: str) -> str | None:
-    """Why the state premium-growth result must not be drawn, or None if current.
-
-    The same decision procedure, worded for PART 2I. The FIAR parquet is the
-    yardstick as it is for every SQ3 figure: the premium block is not computed
-    from it, but one stage writes every SQ3 artefact in one run, so the digest
-    that identifies that run identifies this table too.
-    """
-    return _sq3_manifest_currency_reason(
-        csv_path, manifest_path, fiar_path,
-        subject="the state premium-growth comparison",
-        computed_by="PART 2I",
-        carries="the per-state premium growth rates describe",
-        rerun="Re-run `python src/11_SQ3_coastal_inland.py`.",
-        refresh_input=("Run `python src/09_SQ1_national.py`, then re-run "
-                       "`python src/11_SQ3_coastal_inland.py`."),
-    )
 
 
 def _sq3_statecomparison_stale_reason(csv_path: str, manifest_path: str,
                                       fiar_path: str) -> str | None:
     """Why the FL/AZ/IL state comparison must not be drawn, or None when current.
 
-    The same decision procedure, against 11_SQ3_statecomparison.py's own
+    The same decision procedure, against 14_casestudies.py's own
     manifest. That stage writes 02_fiar_levels.csv by grouping the SAME FIAR
     tract parquet by state, so its currency question is identical in kind to the
     coastal/inland one and is answered by identical code.
@@ -1870,11 +1742,11 @@ def _sq3_statecomparison_stale_reason(csv_path: str, manifest_path: str,
     return _sq3_manifest_currency_reason(
         csv_path, manifest_path, fiar_path,
         subject="the FL/AZ/IL state comparison",
-        computed_by="11_SQ3_statecomparison.py",
+        computed_by="14_casestudies.py",
         carries="fiar_median_equal_tract describes",
-        rerun="Re-run `python src/11_SQ3_statecomparison.py`.",
+        rerun="Re-run `python src/14_casestudies.py`.",
         refresh_input=("Run `python src/09_SQ1_national.py`, then re-run "
-                       "`python src/11_SQ3_statecomparison.py`."),
+                       "`python src/14_casestudies.py`."),
     )
 
 # --- shared choropleth helpers (hoisted: used by the SQ3 flood-risk map AND the
@@ -6360,7 +6232,7 @@ def main() -> None:
     #           zero) is visible directly; faint earlier-year markers show the
     #           year-over-year compression.
     #
-    # Rank methodology mirrors 11_SQ3_statecomparison.py Step H exactly (policy_weighted_rank +
+    # Rank methodology mirrors 14_casestudies.py Step H exactly (policy_weighted_rank +
     # equal-tract-weighted median). The gap point estimate and CI are read from
     # fiar_h4_fl_az_il_rank_test.csv so the numbers match the thesis test verbatim (the
     # PRIMARY comparison state keeps unsuffixed columns; additional comparison states
@@ -6387,7 +6259,7 @@ def main() -> None:
     def _policy_weighted_rank(fiar: np.ndarray, weights: np.ndarray) -> np.ndarray:
         """Per-tract percentile rank (0-100) in the policy-weighted national
     distribution. Identical construction to
-    11_SQ3_statecomparison.py::policy_weighted_rank."""
+    14_casestudies.py::policy_weighted_rank."""
         rank  = np.full(fiar.shape, np.nan, dtype=float)
         valid = np.isfinite(fiar) & np.isfinite(weights) & (weights > 0)
         v_fiar, v_w = fiar[valid], weights[valid]
@@ -6444,7 +6316,7 @@ def main() -> None:
     # here. This block used to run a 5,000-replicate bootstrap inside the figure —
     # an inferential quantity produced by a drawing script, present in no table and
     # under no baseline, which the step-2.0 legitimacy audit reported. It now lives
-    # in 11_SQ3_statecomparison.compute_state_rank_levels_ci and arrives as a CSV.
+    # in 14_casestudies.compute_state_rank_levels_ci and arrives as a CSV.
     # The estimator did not change: the upstream function reproduces these numbers
     # bit for bit (checked once against the deleted code).
     _rank_ci_df = pd.read_csv(os.path.join(BASE_DIR, "output", "tables", "sq3",
@@ -6467,7 +6339,7 @@ def main() -> None:
             raise KeyError(
                 f"fiar_h4_state_rank_levels_ci.csv has no {_yr} row for "
                 f"{', '.join(_missing_ci)}. Re-run "
-                f"`python src/11_SQ3_statecomparison.py`.")
+                f"`python src/14_casestudies.py`.")
     # ANNOTATION ASSERT: the drawn point estimate is a median this figure could
     # also compute from the tract file it already has open. Checking the artefact
     # against that recomputation is what stops a stale CSV from being drawn as
@@ -6602,7 +6474,7 @@ def main() -> None:
     #           unnormalised dollar total is dominated by a few large states and
     #           carries no rank signal.
     # Spearman rho / p are read from fiar_h4_state_rank_eal_corr.csv so the
-    # annotations match 11_SQ3_statecomparison.py's permutation test verbatim; the drawn line is
+    # annotations match 14_casestudies.py's permutation test verbatim; the drawn line is
     # an OLS-on-log(EAL) visual trend only. FL and AZ are highlighted for continuity
     # with the FL-vs-AZ figure.
 
@@ -6738,1068 +6610,16 @@ def main() -> None:
 
     # %%
     # =============================================================
-    # FIGURE SQ3-1: state-level FIAR by coastal-flood exposure (2024)
+    # FIGURES SQ3-1, SQ3-2 and SQ3-3 — RETIRED 2026-08-14
     # =============================================================
-    # THE PRIMARY geographic FIAR comparison, and the successor to the pooled dot
-    # plot that stood here until D-E41 retired it (2026-08-11). The difference
-    # between them is the whole reason this figure exists: that one drew ONE
-    # policy-weighted median per GROUP, pooled over every tract in it; this one
-    # draws one policy-weighted median per STATE and then compares 31 numbers
-    # against 20. D-E14 makes the second the primary
-    # estimand and D-E19 keeps the first as a descriptive insured-population
-    # quantity, "and they must not occupy the same result column". Two figures that
-    # look alike are the same collision in a place no column name can prevent, so
-    # this one is built to look different: a cloud of states, not three markers.
+    # The coastal-vs-inland cut was retired with the SQ3 restructure: the
+    # thesis's SQ3 is now the EQUITY analysis. `11_SQ3_coastal_inland.py`
+    # and its twelve canonical tables were deleted in the same change, so
+    # these three figures have no source and no chapter to belong to.
     #
-    # TWO PANELS, TWO QUANTITIES, TWO AXES. Panel A is a LEVEL in percent; Panel B
-    # is a DIFFERENCE in percentage points. They are not stacked on a shared axis
-    # and they are not meant to be read as one scale. The reason is D-E20: the
-    # Mann-Whitney result concerns rank / distributional separation and the
-    # bootstrap interval is a magnitude for the median difference. They answer
-    # different questions and can disagree — here MWU p = 0.032 while the median
-    # difference's interval contains zero — and a reader has to be able to see WHY
-    # rather than be told it is not a contradiction. Panel A shows the answer: the
-    # coastal cloud sits systematically left (the rank tendency), and the two
-    # clouds overlap heavily (the wide interval). One picture, both facts.
-    #
-    # WHAT IS NOT ON THIS IMAGE, each for a recorded reason:
-    #   * NO p-value and NO significance star. The interval in Panel B already
-    #     carries magnitude and uncertainty; a p beside it double-encodes, and a
-    #     star would collapse a rank test and a location contrast into one mark.
-    #     The MWU belongs in the caption, with its interpretation attached.
-    #   * NO confidence interval on either group median. No SQ3 artefact publishes
-    #     one — sq3_fiar_group_comparison bootstraps the DIFFERENCE and nothing
-    #     else — and drawing two intervals the analysis never computed is the
-    #     failure the retired pooled dot plot also refused.
-    #   * NO literature benchmark line (CBO 0.8%, Choi 1.0%). Those are SQ1's
-    #     comparators for a NATIONAL FIAR distribution. Drawn across a spread of
-    #     state medians they would invite a count of states above and below, which
-    #     is a benchmark test SQ3 never ran.
-    #   * NO violin, KDE, raincloud or lone boxplot. n = 31 and n = 20; a smoothed
-    #     shape at those counts is bandwidth, not data.
-    #
-    # COLOUR IS REDUNDANT (D-E40). Group identity is carried by row position, by
-    # the row's own text label and by fixed ordering; violet/teal is a fourth,
-    # dispensable channel. The pair is deliberately outside YEAR_COLORS' blue and
-    # orange — this chapter's other figures are 2023-vs-2024 comparisons and the
-    # hues are spoken for — and outside TERCILE_COLORS and MARGIN_COLORS.
-    _SF_STEM = "sq3_coastal_inland_state_fiar"
-    _SF_ROLE = "confirmatory_primary_2024"      # D-E18: 2024 is the primary year
-    _SF_YEAR = 2024
-    _SF_GROUPS = ("coastal_exposure", "no_coastal_exposure")   # machine values
-    # D-E39. The analysis CSVs keep the machine-readable values above; these two
-    # strings are the thesis-visible labels and appear nowhere else.
-    _SF_LABEL = {"coastal_exposure": "Coastal-exposure states",
-                 "no_coastal_exposure": "No coastal exposure"}
-    _SF_COLOUR = {"coastal_exposure": "#5D3A9B",        # violet   (D-E40)
-                  "no_coastal_exposure": "#0B7A75"}     # teal     (D-E40)
-    _SF_INK, _SF_MUTED, _SF_ZERO = "#2f3640", "#6b7280", "#43505c"
-
-    _sf_dir = os.path.join(BASE_DIR, "output", "tables", "sq3", "coastal_inland")
-    _sf_states_csv = os.path.join(_sf_dir, "sq3_state_fiar.csv")
-    _sf_cmp_csv = os.path.join(_sf_dir, "sq3_fiar_group_comparison.csv")
-    _sf_manifest = os.path.join(_sf_dir, "sq3_coastal_inland_manifest.json")
-    _sf_fiar_in = os.path.join(_PROC_DIR, f"fiar_tract_B19013_{_SF_YEAR}.parquet")
-
-    _sf_reason = _sq3_state_fiar_stale_reason(
-        _sf_states_csv, _sf_manifest, _sf_fiar_in)
-    if _sf_reason:
-        print(f"SKIPPED {_SF_STEM}: {_sf_reason}")
-    else:
-        # --- the primary column is RESOLVED, never assumed --------------------
-        # state_fiar_pw_median and state_fiar_ew_median sit side by side in the
-        # state file with nothing in the file itself saying which is primary. The
-        # answer lives in the comparison table, which stamps one row
-        # confirmatory_primary_2024 and names the column in `fiar_statistic`. So
-        # that row is selected by role, asserted unique, and the column it names is
-        # asserted to exist. Hardcoding "state_fiar_pw_median" would work today and
-        # would silently keep working if D-E17's robustness weighting were ever
-        # promoted — drawing the wrong one under the right title.
-        _sf_cmp_all = pd.read_csv(_sf_cmp_csv)
-        _sf_hit = _sf_cmp_all[_sf_cmp_all["role"].astype(str) == _SF_ROLE]
-        if len(_sf_hit) != 1:
-            raise RuntimeError(
-                f"{os.path.basename(_sf_cmp_csv)} holds {len(_sf_hit)} rows with "
-                f"role={_SF_ROLE!r}; this figure needs exactly one to know which "
-                f"comparison is primary. Roles present: "
-                f"{sorted(_sf_cmp_all['role'].astype(str).unique())}.")
-        _sf_r = _sf_hit.iloc[0]
-
-        if int(_sf_r["year"]) != _SF_YEAR:
-            raise RuntimeError(
-                f"the primary comparison row is stamped year={int(_sf_r['year'])}, "
-                f"but D-E18 fixes {_SF_YEAR} as the primary FIAR year and this "
-                f"figure's title says so. Read what changed in 11_SQ3 before "
-                f"re-labelling the figure.")
-        if str(_sf_r["inferential_unit"]).strip().lower() != "state":
-            raise RuntimeError(
-                f"the primary comparison row reports "
-                f"inferential_unit={_sf_r['inferential_unit']!r}, not 'state'. "
-                f"This figure plots one observation per state (D-E14); on any "
-                f"other unit the points would not be the inferential data.")
-        # The weighting is a label; this checks the artefact's own prose still
-        # describes what the primary is supposed to BE, so a column renamed or
-        # repurposed upstream cannot pass the selection above.
-        _sf_weighting = str(_sf_r["within_state_weighting"])
-        if "policy" not in _sf_weighting.lower():
-            raise RuntimeError(
-                f"the row selected as primary describes its within-state weighting "
-                f"as {_sf_weighting!r}, which does not read as policy weighting. "
-                f"D-E14/D-E16 make the POLICY-weighted median primary; the "
-                f"equal-tract median is robustness (D-E17) and is not this figure.")
-
-        _sf_col = str(_sf_r["fiar_statistic"]).strip()
-        _sf_all = pd.read_csv(_sf_states_csv)
-        if _sf_col not in _sf_all.columns:
-            raise RuntimeError(
-                f"the primary comparison names {_sf_col!r} as its statistic, but "
-                f"{os.path.basename(_sf_states_csv)} has no such column. Columns "
-                f"present: {list(_sf_all.columns)}.")
-
-        _sf = _sf_all[_sf_all["year"] == _SF_YEAR].copy()
-
-        # --- the sample this figure claims to draw ---------------------------
-        _sf_n_c = int(_sf_r["n_coastal_states"])
-        _sf_n_i = int(_sf_r["n_inland_states"])
-        if len(_sf) != _sf_n_c + _sf_n_i:
-            raise RuntimeError(
-                f"{len(_sf)} state rows for {_SF_YEAR}, but the primary comparison "
-                f"was computed on {_sf_n_c + _sf_n_i}. The figure and the test "
-                f"would describe different samples.")
-        if bool(_sf["state_abbr"].duplicated().any()):
-            raise RuntimeError(
-                f"duplicate states in {os.path.basename(_sf_states_csv)} for "
-                f"{_SF_YEAR}: one state contributes exactly one observation "
-                f"(D-E14).")
-        _sf_seen = set(_sf["group"].astype(str))
-        if _sf_seen != set(_SF_GROUPS):
-            raise RuntimeError(
-                f"unexpected group values {sorted(_sf_seen)}; this figure encodes "
-                f"exactly {list(_SF_GROUPS)}. D-E39's thesis labels are applied at "
-                f"draw time and must not appear in the analysis CSV.")
-        if not bool(np.isfinite(_sf[_sf_col].to_numpy(dtype=float)).all()):
-            raise RuntimeError(
-                f"non-finite {_sf_col} values would be dropped silently by the "
-                f"scatter, leaving fewer points than the caption claims.")
-
-        _sf_vals = {g: _sf.loc[_sf["group"] == g, _sf_col].to_numpy(dtype=float)
-                    for g in _SF_GROUPS}
-        for _g_sf, _want_sf in zip(_SF_GROUPS, (_sf_n_c, _sf_n_i)):
-            if len(_sf_vals[_g_sf]) != _want_sf:
-                raise RuntimeError(
-                    f"{_g_sf}: {len(_sf_vals[_g_sf])} states plotted, "
-                    f"{_want_sf} in the comparison.")
-
-        # --- ANNOTATION ASSERTS ----------------------------------------------
-        # Every number printed onto this image is checked against the artefact
-        # BEFORE the figure is built, in raw ratio space so the check does not
-        # inherit the rounding the labels apply. The two group medians are the
-        # interesting case: they are recomputed from the 51 plotted POINTS and
-        # compared against the published summary, so a state file and a comparison
-        # file that had drifted apart would stop the figure instead of producing a
-        # diamond that sits somewhere its own caption does not claim.
-        _sf_med = {g: float(np.median(v)) for g, v in _sf_vals.items()}
-        _assert_drawn(_SF_STEM, "coastal-exposure group median (ratio)",
-                      _sf_med["coastal_exposure"],
-                      float(_sf_r["coastal_state_median"]), tol=1e-12)
-        _assert_drawn(_SF_STEM, "no-coastal-exposure group median (ratio)",
-                      _sf_med["no_coastal_exposure"],
-                      float(_sf_r["inland_state_median"]), tol=1e-12)
-        # Panel B against Panel A: the difference drawn must be the difference of
-        # the two medians drawn, and both must be the stage's.
-        _assert_drawn(_SF_STEM, "coastal - no-coastal median difference (ratio)",
-                      _sf_med["coastal_exposure"] - _sf_med["no_coastal_exposure"],
-                      float(_sf_r["diff_state_median_coastal_minus_inland"]),
-                      tol=1e-12)
-
-        # READ, never recomputed. D-E25's bootstrap resamples states inside the
-        # stage; re-running it here would be a second implementation of a published
-        # interval, free to disagree with it.
-        _sf_diff = float(_sf_r["diff_state_median_coastal_minus_inland"])
-        _sf_lo = float(_sf_r["diff_ci_lo"])
-        _sf_hi = float(_sf_r["diff_ci_hi"])
-        if not (_sf_lo <= _sf_diff <= _sf_hi):
-            raise RuntimeError(
-                f"the published interval [{_sf_lo}, {_sf_hi}] does not contain its "
-                f"own point estimate {_sf_diff}; the figure would draw a marker "
-                f"outside its whiskers.")
-
-        # Percent for the level axis, percentage points for the difference axis.
-        # Applied ONCE, here, to values that are ratios everywhere above.
-        _sf_pct = {g: 100.0 * v for g, v in _sf_vals.items()}
-        _sf_med_pct = {g: 100.0 * m for g, m in _sf_med.items()}
-        _sf_diff_pp = 100.0 * _sf_diff
-        _sf_lo_pp, _sf_hi_pp = 100.0 * _sf_lo, 100.0 * _sf_hi
-
-        # --- outlier labels, by RULE ------------------------------------------
-        # The rule is Tukey's 1.5xIQR fence computed WITHIN each group, so it is
-        # symmetric across the two and cannot be tuned to pick a state. It is
-        # stated in the caption. Nothing is labelled for being large, well known,
-        # or convenient: FL, TX and LA sit inside their fence and stay unlabelled.
-        _sf_labels: list[tuple[str, float, str]] = []
-        for _g_sf in _SF_GROUPS:
-            _v_sf = _sf_pct[_g_sf]
-            _q1_sf, _q3_sf = np.percentile(_v_sf, [25.0, 75.0])
-            _iqr_sf = _q3_sf - _q1_sf
-            _fence_lo, _fence_hi = _q1_sf - 1.5 * _iqr_sf, _q3_sf + 1.5 * _iqr_sf
-            _blk_sf = _sf[_sf["group"] == _g_sf]
-            for _abbr_sf, _val_sf in zip(_blk_sf["state_abbr"],
-                                         100.0 * _blk_sf[_sf_col].to_numpy(float)):
-                if _val_sf < _fence_lo or _val_sf > _fence_hi:
-                    _sf_labels.append((str(_abbr_sf), float(_val_sf), _g_sf))
-        print(f"  {_SF_STEM}: 1.5xIQR-fence labels = "
-              f"{sorted(l[0] for l in _sf_labels)}")
-
-        # --- deterministic vertical jitter, with NO random state --------------
-        # Points are ranked by value within their row and given an offset from a
-        # fixed five-step pattern, so neighbours in value are separated
-        # vertically — which is the only place a strip plot collides. There is no
-        # seed here at all, deliberately: a drawing seed sitting near this file's
-        # bootstrap figures is a seed somebody eventually mistakes for a
-        # statistical one. Same input, same picture, forever, with nothing to set.
-        _SF_JITTER = (0.0, 0.58, -0.58, 0.29, -0.29)
-
-        def _sf_offsets(values: np.ndarray, amp: float) -> np.ndarray:
-            order = np.argsort(values, kind="mergesort")     # stable: ties keep file order
-            out = np.empty(len(values), dtype=float)
-            for _rank, _idx in enumerate(order):
-                out[_idx] = amp * _SF_JITTER[_rank % len(_SF_JITTER)]
-            return out
-
-        # ---------------------------------------------------------------------
-        fig_sf = plt.figure(figsize=(10.4, 6.5))
-        # 3.05 : 0.78. Panel B was 1.0 and carried more empty vertical space than
-        # a single point estimate and its interval need; trimming ~22% leaves the
-        # marker, both annotations and the ticks intact while making Panel A's
-        # dominance unambiguous. Panel B is a compact inferential summary, not a
-        # second distribution.
-        # hspace is a fraction of the AVERAGE axes height, so shrinking Panel B
-        # shrinks the gap's reference and a value tuned for the taller panel opens
-        # a white band instead of closing one. 0.42 keeps Panel A's x-label clear
-        # of Panel B's title with nothing left over.
-        _gs_sf = fig_sf.add_gridspec(2, 1, height_ratios=[3.05, 0.78], hspace=0.42)
-        ax_sfA = fig_sf.add_subplot(_gs_sf[0, 0])
-        ax_sfB = fig_sf.add_subplot(_gs_sf[1, 0])
-
-        # --- PANEL A: one point per state -------------------------------------
-        _SF_ROW_Y = {"coastal_exposure": 1.0, "no_coastal_exposure": 0.0}
-        _SF_AMP = 0.30
-        for _g_sf in _SF_GROUPS:
-            _y0_sf = _SF_ROW_Y[_g_sf]
-            _v_sf = _sf_pct[_g_sf]
-            _ys_sf = _y0_sf + _sf_offsets(_v_sf, _SF_AMP)
-            ax_sfA.scatter(_v_sf, _ys_sf, s=52, color=_SF_COLOUR[_g_sf],
-                           alpha=0.75, edgecolor="white", linewidth=0.8, zorder=4)
-            # The group median: a rule to place it on the axis, a diamond to make
-            # it unmistakably not a state. Different shape AND different size, so
-            # the distinction survives greyscale.
-            _m_sf = _sf_med_pct[_g_sf]
-            ax_sfA.vlines(_m_sf, _y0_sf - 0.46, _y0_sf + 0.46,
-                          color=_SF_COLOUR[_g_sf], lw=2.0, zorder=5)
-            ax_sfA.plot([_m_sf], [_y0_sf], marker="D", ms=13.0,
-                        color=_SF_COLOUR[_g_sf], markeredgecolor="white",
-                        markeredgewidth=1.5, zorder=6)
-            ax_sfA.annotate(f"{_m_sf:.2f}%", (_m_sf, _y0_sf + 0.46),
-                            textcoords="offset points", xytext=(0, 7),
-                            ha="center", fontsize=11.5, fontweight="bold",
-                            color=_SF_COLOUR[_g_sf], zorder=7)
-
-        # Outlier labels, CENTRED DIRECTLY UNDER THEIR OWN POINT. The first draft
-        # offset them sideways, toward the bulk of the data — which put DC's label
-        # nearer AK's point than DC's, and the pair read as one caption for two
-        # states. A fenced outlier is by construction far from its neighbours in x,
-        # so a centred label under it cannot be misattributed and needs no leader
-        # line. The offset is measured from the point itself, not from the row
-        # centre, so a jittered point carries its label with it.
-        for _abbr_sf, _val_sf, _g_sf in _sf_labels:
-            _y0_sf = _SF_ROW_Y[_g_sf]
-            _blk_lbl = _sf[_sf["group"] == _g_sf]
-            _row_lbl = _blk_lbl.index[_blk_lbl["state_abbr"] == _abbr_sf][0]
-            _yoff_sf = _sf_offsets(_sf_pct[_g_sf], _SF_AMP)[
-                int(np.flatnonzero(_blk_lbl.index == _row_lbl)[0])]
-            ax_sfA.annotate(
-                _abbr_sf, (_val_sf, _y0_sf + _yoff_sf),
-                textcoords="offset points", xytext=(0, -15),
-                ha="center", va="top",
-                fontsize=9.0, fontweight="bold", color=_SF_COLOUR[_g_sf],
-                zorder=7)
-
-        ax_sfA.set_yticks([_SF_ROW_Y[g] for g in _SF_GROUPS])
-        ax_sfA.set_yticklabels(
-            [f"{_SF_LABEL[g]}\n(n = {len(_sf_vals[g])})" for g in _SF_GROUPS],
-            fontsize=10.5)
-        ax_sfA.set_ylim(-0.72, 1.78)
-        ax_sfA.set_xlabel(
-            "Policy-weighted median tract FIAR within state "
-            "(% of median household income)", fontsize=STYLE_AXIS_LABEL)
-        _sf_lo_x = float(min(v.min() for v in _sf_pct.values()))
-        _sf_hi_x = float(max(v.max() for v in _sf_pct.values()))
-        _sf_pad = 0.09 * (_sf_hi_x - _sf_lo_x)
-        ax_sfA.set_xlim(_sf_lo_x - _sf_pad, _sf_hi_x + _sf_pad)
-        ax_sfA.xaxis.set_major_locator(mticker.MultipleLocator(0.25))
-        ax_sfA.xaxis.set_major_formatter(
-            mticker.FuncFormatter(lambda v, _: f"{v:.2f}%"))
-        ax_sfA.tick_params(axis="x", labelsize=STYLE_TICK)
-        ax_sfA.tick_params(axis="y", length=0)
-        ax_sfA.grid(axis="x", color="#e8e8e8", lw=0.6, zorder=0)
-        ax_sfA.spines[["top", "right", "left"]].set_visible(False)
-        # PANEL TITLES NAME THE OBJECT, NOT THE METHOD. The within-state
-        # aggregation is stated three times already — in the subtitle, on the
-        # x-axis and in the caption — and a fourth in the panel title only adds
-        # density. The x-axis keeps the full estimand precisely so this can be
-        # short; do not shorten the axis too.
-        ax_sfA.set_title("A   Distribution of state-level FIAR",
-                         fontsize=STYLE_PANEL, loc="left", pad=9)
-
-        # --- PANEL B: the direct median difference ----------------------------
-        # Zero is drawn first and under everything. It is the only reference on
-        # this axis and it is the one a reader must be able to see the interval
-        # cross.
-        ax_sfB.axvline(0.0, color=_SF_ZERO, lw=1.1, zorder=1)
-        ax_sfB.errorbar(
-            [_sf_diff_pp], [0.0],
-            xerr=[[_sf_diff_pp - _sf_lo_pp], [_sf_hi_pp - _sf_diff_pp]],
-            fmt="s", ms=10.0, color=_SF_INK, markeredgecolor="white",
-            markeredgewidth=1.1, ecolor=_SF_INK, elinewidth=1.8,
-            capsize=6.0, capthick=1.8, zorder=4)
-
-        # A real minus sign in DISPLAYED numbers: "-0.20 pp" beside the word
-        # "minus" otherwise puts two different dashes a few words apart and the
-        # eye reads the second as a stray hyphen. The same fix the SQ4
-        # presentation cells make with their _sq4p_minus helper.
-        _sf_d_txt = f"{_sf_diff_pp:+.2f}".replace("-", "−")
-        _sf_l_txt = f"{_sf_lo_pp:+.2f}".replace("-", "−")
-        _sf_h_txt = f"{_sf_hi_pp:+.2f}".replace("-", "−")
-        ax_sfB.annotate(f"{_sf_d_txt} pp", (_sf_diff_pp, 0.0),
-                        textcoords="offset points", xytext=(0, 15),
-                        ha="center", fontsize=12.0, fontweight="bold",
-                        color=_SF_INK, zorder=6)
-        ax_sfB.annotate(f"95% CI [{_sf_l_txt}, {_sf_h_txt}] pp",
-                        (_sf_diff_pp, 0.0), textcoords="offset points",
-                        xytext=(0, -25), ha="center", fontsize=9.5,
-                        color=_SF_MUTED, zorder=6)
-
-        ax_sfB.set_yticks([])
-        ax_sfB.set_ylim(-0.85, 0.85)
-        ax_sfB.set_xlabel(
-            "Coastal-exposure − no coastal exposure (percentage points)",
-            fontsize=STYLE_AXIS_LABEL)
-        _sf_span_lo = min(_sf_lo_pp, 0.0)
-        _sf_span_hi = max(_sf_hi_pp, 0.0)
-        _sf_pad_b = 0.30 * (_sf_span_hi - _sf_span_lo)
-        ax_sfB.set_xlim(_sf_span_lo - _sf_pad_b, _sf_span_hi + _sf_pad_b)
-        # Signed ticks, because the sign IS the finding on a difference axis — but
-        # zero is unsigned. "%+.2f" renders it "+0.00", which reads as a small
-        # positive difference on the one tick that must read as no difference at
-        # all. Everything else keeps its explicit + or real minus.
-        ax_sfB.xaxis.set_major_formatter(mticker.FuncFormatter(
-            lambda v, _: ("0.00" if abs(v) < 1e-9
-                          else f"{v:+.2f}".replace("-", "−"))))
-        ax_sfB.tick_params(axis="x", labelsize=STYLE_TICK)
-        ax_sfB.grid(axis="x", color="#e8e8e8", lw=0.6, zorder=0)
-        ax_sfB.spines[["top", "right", "left"]].set_visible(False)
-        # The title names the CONTRAST; the axis below names the UNIT. They read
-        # alike on purpose — that is the division of labour, not a repetition. The
-        # longer former title also restated the CI annotation sitting inches away.
-        ax_sfB.set_title("B   Coastal-exposure − no coastal exposure",
-                         fontsize=STYLE_PANEL, loc="left", pad=9)
-
-        # DESCRIPTIVE, never a conclusion. "State-level" is dropped from the title
-        # because the subtitle carries it, and carries it more precisely.
-        fig_sf.suptitle(
-            f"Flood-insurance affordability by coastal-flood exposure, {_SF_YEAR}",
-            fontsize=STYLE_TITLE, fontweight="bold", y=1.005)
-        fig_sf.text(
-            0.5, 0.958,
-            "One policy-weighted tract-FIAR median per state · the state is "
-            "the unit of observation",
-            ha="center", va="top", fontsize=STYLE_SUBTITLE, color="#4a545d")
-
-        # LITERAL filename, not f"{_SF_STEM}.png". test_figure_registry resolves
-        # dynamic save sites by turning each f-string hole into `.+`, so a site
-        # whose hole IS the whole stem matches every registered figure and makes
-        # the accounting meaningless for all of them. One such site already exists
-        # (the tercile-variant loop); a second is not this figure's to add.
-        _sf_out = fig_path("sq3_coastal_inland_state_fiar.png")
-        fig_sf.savefig(_sf_out, dpi=150, bbox_inches="tight")
-        plt.close(fig_sf)
-        print(f"Saved: {_sf_out}")
-        print(f"  primary column resolved from {os.path.basename(_sf_cmp_csv)}: "
-              f"{_sf_col!r} (weighting: {_sf_weighting}); year = {_SF_YEAR}")
-        print(f"  states plotted = {len(_sf)} "
-              f"({len(_sf_vals['coastal_exposure'])} coastal-exposure / "
-              f"{len(_sf_vals['no_coastal_exposure'])} no coastal exposure)")
-        print(f"  group medians  = {_sf_med_pct['coastal_exposure']:.4f}% / "
-              f"{_sf_med_pct['no_coastal_exposure']:.4f}%")
-        print(f"  difference     = {_sf_diff_pp:+.4f} pp  "
-              f"95% CI [{_sf_lo_pp:+.4f}, {_sf_hi_pp:+.4f}] pp "
-              f"(read from the artefact; not recomputed here)")
-        print(f"  MWU p = {float(_sf_r['mwu_p_raw']):.4f}, rank-biserial r = "
-              f"{float(_sf_r['rank_biserial_r']):+.3f} (positive = coastal-exposure "
-              f"states tend to have LOWER FIAR, D-E38) — caption only, not drawn")
-
-    # %%
-    # =============================================================
-    # FIGURE SQ3-2: insurance-response indicators by coastal-flood exposure
-    # =============================================================
-    # The 2023->2024 companion to SQ3-1, and built to the same grammar: raw states
-    # on the left, the direct group contrast on the right, one row per outcome.
-    # Three rows because the confirmatory family is exactly three (D-E24/D-E26):
-    # CER, CDI and DII_combined, fixed prospectively before the numbers existed.
-    #
-    # WHY THE THREE ROWS ARE NOT ONE PANEL. The outcomes share a sign convention
-    # (positive = adverse) but not a scale: state CER runs from -36.7% to +44.6%
-    # while state CDI lives inside [-6.8%, +0.9%]. On one axis CDI and DII would
-    # collapse to a smear. They therefore get outcome-specific x-ranges, and the
-    # figure says so rather than letting a reader assume the panels are comparable
-    # left-to-right. The RIGHT column does share one axis across rows, because
-    # three differences in percentage points ARE directly comparable and lining up
-    # their zero lines is most of the column's value.
-    #
-    # NOTHING HERE IS RECOMPUTED. Every plotted state value comes from
-    # sq3_state_indicator_values.csv and every published quantity — the group
-    # medians, the differences, the intervals — from sq3_state_indicator_comparison
-    # .csv. In particular the BOOTSTRAP IS NEVER RE-RUN, and that is not merely a
-    # convention here: group_median_difference_bootstrap draws integer POSITIONS
-    # into its input vectors, and the state-value artefact is stored in canonical
-    # sorted order rather than the order the analysis held in memory. Resampling it
-    # would hand the same seed a differently-ordered vector and produce an interval
-    # that is not the published one, while looking entirely correct.
-    #
-    # NOT ON THIS IMAGE: no p-value (raw or Holm), no significance star, no
-    # rank-biserial, no CI on any group median (none is published), no benchmark
-    # line. The Holm family and the MWU belong in the caption, with their
-    # directions attached.
-    _SQ3B_STEM = "sq3_coastal_inland_insurance_response"
-    _SQ3B_ROLE = "confirmatory_focused_family"
-    # INTERNAL identifiers, canonical and never renamed: the artefacts distinguish
-    # DII_combined from DII_building and DII_contents, and the row this figure
-    # selects must be the combined one (D-E27).
-    _SQ3B_OUTCOMES = ("CER", "CDI", "DII_combined")
-    # THESIS-VISIBLE labels. A display mapping, not a statistical statement: the
-    # headline deductible construct is shown as "DII" for the same reason the
-    # headline coverage construct is shown as "CDI" — both already incorporate
-    # building and contents, and the internal `_combined` suffix exists to separate
-    # the headline outcome from its two components, not to be read by a reader.
-    # The building/contents construction belongs in Methods and the appendix.
-    # `_combined` must never reach the image.
-    _SQ3B_LABEL = {
-        "CER":          "Policy erosion (CER)",
-        "CDI":          "Coverage decline (CDI)",
-        "DII_combined": "Deductible increase (DII)",
-    }
-    # Per-row axis wording. Each names the direction of the ADVERSE sign, because
-    # the sign convention is uniform across the family and a reader meeting CDI's
-    # negative medians needs the convention in front of them, not in a footnote.
-    _SQ3B_XLAB = {
-        "CER":          "% change 2023–2024  ·  positive = policy count fell",
-        # BOTH directions, on the one outcome where the negative half is the
-        # one that actually occurs: every state median here is negative, so a
-        # reader given only "positive = lower mean coverage" has been told the
-        # convention for a case the data do not contain.
-        "CDI":          ("% change 2023–2024  ·  positive = coverage fell  ·  "
-                         "negative = coverage rose"),
-        "DII_combined": "% change 2023–2024  ·  positive = deductible rose",
-    }
-    _SQ3B_GROUPS = ("coastal_exposure", "no_coastal_exposure")
-    _SQ3B_GLABEL = {"coastal_exposure": "Coastal-exposure states",
-                    "no_coastal_exposure": "No coastal exposure"}
-    _SQ3B_COLOUR = {"coastal_exposure": "#5D3A9B",        # violet (D-E40)
-                    "no_coastal_exposure": "#0B7A75"}     # teal   (D-E40)
-    _SQ3B_INK, _SQ3B_MUTED, _SQ3B_ZERO = "#2f3640", "#6b7280", "#43505c"
-
-    _sq3b_dir = os.path.join(BASE_DIR, "output", "tables", "sq3", "coastal_inland")
-    _sq3b_values_csv = os.path.join(_sq3b_dir, "sq3_state_indicator_values.csv")
-    _sq3b_cmp_csv = os.path.join(_sq3b_dir, "sq3_state_indicator_comparison.csv")
-    _sq3b_manifest = os.path.join(_sq3b_dir, "sq3_coastal_inland_manifest.json")
-    _sq3b_fiar_in = os.path.join(_PROC_DIR, "fiar_tract_B19013_2024.parquet")
-
-    _sq3b_reason = _sq3_state_indicator_stale_reason(
-        _sq3b_values_csv, _sq3b_manifest, _sq3b_fiar_in)
-    if _sq3b_reason:
-        print(f"SKIPPED {_SQ3B_STEM}: {_sq3b_reason}")
-    else:
-        _sq3b_v = pd.read_csv(_sq3b_values_csv)
-        _sq3b_c = pd.read_csv(_sq3b_cmp_csv)
-
-        # --- the family is exactly three, selected by role and outcome --------
-        _sq3b_fam = _sq3b_c[_sq3b_c["role"].astype(str) == _SQ3B_ROLE]
-        if set(_sq3b_fam["outcome"].astype(str)) != set(_SQ3B_OUTCOMES):
-            raise RuntimeError(
-                f"the confirmatory family in {os.path.basename(_sq3b_cmp_csv)} is "
-                f"{sorted(_sq3b_fam['outcome'].astype(str))}, not "
-                f"{list(_SQ3B_OUTCOMES)}. D-E24/D-E26 fix it at three; the "
-                f"historical six-outcome PART 2C family lives in "
-                f"dyn_coastal_inland_national.csv and is a different analysis.")
-        _sq3b_rows = {}
-        for _o in _SQ3B_OUTCOMES:
-            _hit = _sq3b_fam[_sq3b_fam["outcome"].astype(str) == _o]
-            if len(_hit) != 1:
-                raise RuntimeError(
-                    f"{_o}: {len(_hit)} comparison rows with role={_SQ3B_ROLE!r}; "
-                    f"exactly one is needed.")
-            _sq3b_rows[_o] = _hit.iloc[0]
-
-        # --- structure of the plotted values ---------------------------------
-        if len(_sq3b_v) != 153:
-            raise RuntimeError(
-                f"{os.path.basename(_sq3b_values_csv)} holds {len(_sq3b_v)} rows; "
-                f"51 states x 3 outcomes = 153 are expected (D-E42).")
-        if set(_sq3b_v["outcome"].astype(str)) != set(_SQ3B_OUTCOMES):
-            raise RuntimeError(
-                f"the state-value artefact carries outcomes "
-                f"{sorted(set(_sq3b_v['outcome'].astype(str)))}; DII_building, "
-                f"DII_contents and CTU are appendix quantities (D-E27) and are not "
-                f"this figure's family.")
-        if bool(_sq3b_v.duplicated(subset=["state_abbr", "outcome"]).any()):
-            raise RuntimeError("duplicate state x outcome rows: one state "
-                               "contributes exactly one observation per outcome.")
-        if not bool(np.isfinite(_sq3b_v["value"].to_numpy(dtype=float)).all()):
-            raise RuntimeError("non-finite state values would be dropped silently "
-                               "by the scatter, leaving fewer points than claimed.")
-
-        _sq3b_vals, _sq3b_med = {}, {}
-        for _o in _SQ3B_OUTCOMES:
-            _blk = _sq3b_v[_sq3b_v["outcome"].astype(str) == _o]
-            if len(_blk) != 51:
-                raise RuntimeError(f"{_o}: {len(_blk)} states, expected 51.")
-            _r = _sq3b_rows[_o]
-            for _g, _want in zip(_SQ3B_GROUPS,
-                                 (int(_r["n_coastal_states"]),
-                                  int(_r["n_inland_states"]))):
-                _gv = _blk.loc[_blk["group"] == _g, "value"].to_numpy(dtype=float)
-                if len(_gv) != _want:
-                    raise RuntimeError(
-                        f"{_o}/{_g}: {len(_gv)} states plotted, {_want} in the "
-                        f"comparison table.")
-                _sq3b_vals[(_o, _g)] = 100.0 * _gv          # ratio -> percent, ONCE
-                _sq3b_med[(_o, _g)] = 100.0 * float(np.median(_gv))
-
-            # ANNOTATION ASSERTS, in raw ratio space so they do not inherit the
-            # rounding the labels apply. The medians are recomputed from the
-            # PLOTTED points and checked against the published summary, so a value
-            # file and a comparison file that had drifted apart stop the figure.
-            _mc = float(np.median(_blk.loc[_blk["group"] == _SQ3B_GROUPS[0],
-                                           "value"].to_numpy(dtype=float)))
-            _mi = float(np.median(_blk.loc[_blk["group"] == _SQ3B_GROUPS[1],
-                                           "value"].to_numpy(dtype=float)))
-            _assert_drawn(_SQ3B_STEM, f"{_o} coastal-exposure median (ratio)",
-                          _mc, float(_r["coastal_state_median"]), tol=1e-12)
-            _assert_drawn(_SQ3B_STEM, f"{_o} no-coastal-exposure median (ratio)",
-                          _mi, float(_r["inland_state_median"]), tol=1e-12)
-            _assert_drawn(_SQ3B_STEM, f"{_o} median difference (ratio)",
-                          _mc - _mi,
-                          float(_r["diff_state_median_coastal_minus_inland"]),
-                          tol=1e-9)
-            # The interval is READ. Its only check here is internal coherence.
-            _lo_r, _hi_r = float(_r["diff_ci_lo"]), float(_r["diff_ci_hi"])
-            _pt_r = float(_r["diff_state_median_coastal_minus_inland"])
-            if not (_lo_r <= _pt_r <= _hi_r):
-                raise RuntimeError(
-                    f"{_o}: the published interval [{_lo_r}, {_hi_r}] does not "
-                    f"contain its own point estimate {_pt_r}.")
-
-        # Deterministic, seedless layout jitter — the SQ3-1 scheme, unchanged.
-        _SQ3B_JITTER = (0.0, 0.58, -0.58, 0.29, -0.29)
-
-        def _sq3b_offsets(values: np.ndarray, amp: float) -> np.ndarray:
-            order = np.argsort(values, kind="mergesort")
-            out = np.empty(len(values), dtype=float)
-            for _rank, _idx in enumerate(order):
-                out[_idx] = amp * _SQ3B_JITTER[_rank % len(_SQ3B_JITTER)]
-            return out
-
-        # ---------------------------------------------------------------------
-        fig_sq3b = plt.figure(figsize=(12.4, 9.2))
-        _gs_b = fig_sq3b.add_gridspec(3, 2, width_ratios=[2.15, 1.0],
-                                      height_ratios=[1, 1, 1],
-                                      hspace=0.78, wspace=0.17,
-                                      top=0.858, bottom=0.075,
-                                      left=0.175, right=0.965)
-        _SQ3B_ROW_Y = {"coastal_exposure": 1.0, "no_coastal_exposure": 0.0}
-        _SQ3B_AMP = 0.30
-
-        # The right column shares ONE axis across the three rows: the three
-        # differences are all in percentage points and are meant to be compared.
-        _sq3b_all_ci = [x for _o in _SQ3B_OUTCOMES
-                        for x in (100.0 * float(_sq3b_rows[_o]["diff_ci_lo"]),
-                                  100.0 * float(_sq3b_rows[_o]["diff_ci_hi"]), 0.0)]
-        _sq3b_rlo, _sq3b_rhi = min(_sq3b_all_ci), max(_sq3b_all_ci)
-        _sq3b_rpad = 0.22 * (_sq3b_rhi - _sq3b_rlo)
-        _sq3b_rxlim = (_sq3b_rlo - _sq3b_rpad, _sq3b_rhi + _sq3b_rpad)
-
-        _sq3b_axL, _sq3b_axR = [], []
-        for _i, _o in enumerate(_SQ3B_OUTCOMES):
-            axL = fig_sq3b.add_subplot(_gs_b[_i, 0])
-            axR = fig_sq3b.add_subplot(_gs_b[_i, 1])
-            _sq3b_axL.append(axL)
-            _sq3b_axR.append(axR)
-            _r = _sq3b_rows[_o]
-
-            # ---- LEFT: 51 states -------------------------------------------
-            # Zero first and underneath. Every outcome is a CHANGE, so zero is the
-            # only anchor that means anything, and on the CDI row it is the mark
-            # that makes "both medians are negative" legible at a glance instead of
-            # requiring a reader to parse a minus sign in a tick label.
-            axL.axvline(0.0, color=_SQ3B_ZERO, lw=0.9, alpha=0.55, zorder=1)
-            for _g in _SQ3B_GROUPS:
-                _y0 = _SQ3B_ROW_Y[_g]
-                _v = _sq3b_vals[(_o, _g)]
-                axL.scatter(_v, _y0 + _sq3b_offsets(_v, _SQ3B_AMP), s=44,
-                            color=_SQ3B_COLOUR[_g], alpha=0.75, edgecolor="white",
-                            linewidth=0.7, zorder=4)
-                _m = _sq3b_med[(_o, _g)]
-                axL.vlines(_m, _y0 - 0.46, _y0 + 0.46, color=_SQ3B_COLOUR[_g],
-                           lw=1.9, zorder=5)
-                axL.plot([_m], [_y0], marker="D", ms=11.0,
-                         color=_SQ3B_COLOUR[_g], markeredgecolor="white",
-                         markeredgewidth=1.4, zorder=6)
-                # ABOVE for the top row, BELOW for the bottom one: each label
-                # sits on the outside of its own group, so it can never be read as
-                # belonging to the other. Placing both above put the lower group's
-                # label in the gap between the rows, where on the CER row — whose
-                # two medians differ by 3 pp on an 85 pp axis — it landed directly
-                # under the upper group's points.
-                _lab_up = _y0 > 0.5
-                axL.annotate(f"{_m:.2f}%".replace("-", "−"),
-                             (_m, _y0 + (0.46 if _lab_up else -0.46)),
-                             textcoords="offset points",
-                             xytext=(0, 6 if _lab_up else -15), ha="center",
-                             fontsize=10.0, fontweight="bold",
-                             color=_SQ3B_COLOUR[_g], zorder=7)
-
-            axL.set_yticks([_SQ3B_ROW_Y[g] for g in _SQ3B_GROUPS])
-            axL.set_yticklabels([_SQ3B_GLABEL[g] for g in _SQ3B_GROUPS],
-                                fontsize=9.0)
-            axL.set_ylim(-1.02, 1.88)
-            axL.set_xlabel(_SQ3B_XLAB[_o], fontsize=8.8, color="#4a545d")
-            axL.xaxis.set_major_formatter(
-                mticker.FuncFormatter(
-                    lambda v, _: f"{v:.0f}%".replace("-", "−")))
-            axL.tick_params(axis="x", labelsize=STYLE_TICK)
-            axL.tick_params(axis="y", length=0)
-            axL.grid(axis="x", color="#eef0f2", lw=0.6, zorder=0)
-            axL.spines[["top", "right", "left"]].set_visible(False)
-            axL.set_title(_SQ3B_LABEL[_o], fontsize=STYLE_PANEL, loc="left",
-                          fontweight="bold", pad=16)
-
-            # THE CDI ANCHOR. The one place in this figure where the canonical
-            # sign is most likely to be misread: both CDI medians are negative and
-            # a reader who has just been told "positive = coverage decline" needs
-            # the other half stated where the values are, not only in the caption.
-            # It is a LABEL, not a transformation — the values keep their sign
-            # (D-E24's uniform "positive is adverse" holds across all three rows).
-            # ---- RIGHT: the direct difference, read not recomputed -----------
-            _d = 100.0 * float(_r["diff_state_median_coastal_minus_inland"])
-            _lo = 100.0 * float(_r["diff_ci_lo"])
-            _hi = 100.0 * float(_r["diff_ci_hi"])
-            axR.axvline(0.0, color=_SQ3B_ZERO, lw=1.1, zorder=1)
-            axR.errorbar([_d], [0.0], xerr=[[_d - _lo], [_hi - _d]], fmt="s",
-                         ms=9.0, color=_SQ3B_INK, markeredgecolor="white",
-                         markeredgewidth=1.0, ecolor=_SQ3B_INK, elinewidth=1.7,
-                         capsize=5.5, capthick=1.7, zorder=4)
-            axR.annotate(f"{_d:+.2f} pp".replace("-", "−"), (_d, 0.0),
-                         textcoords="offset points", xytext=(0, 13),
-                         ha="center", fontsize=11.0, fontweight="bold",
-                         color=_SQ3B_INK, zorder=6)
-            axR.annotate(
-                (f"95% CI [{_lo:+.2f}, {_hi:+.2f}]").replace("-", "−"),
-                (_d, 0.0), textcoords="offset points", xytext=(0, -22),
-                ha="center", fontsize=8.4, color=_SQ3B_MUTED, zorder=6)
-            axR.set_yticks([])
-            axR.set_ylim(-0.9, 0.9)
-            axR.set_xlim(*_sq3b_rxlim)
-            axR.xaxis.set_major_formatter(mticker.FuncFormatter(
-                lambda v, _: ("0" if abs(v) < 1e-9
-                              else f"{v:+.0f}".replace("-", "−"))))
-            axR.tick_params(axis="x", labelsize=STYLE_TICK)
-            axR.grid(axis="x", color="#eef0f2", lw=0.6, zorder=0)
-            axR.spines[["top", "right", "left"]].set_visible(False)
-
-        _sq3b_axL[-1].set_xlabel(
-            _SQ3B_XLAB[_SQ3B_OUTCOMES[-1]], fontsize=8.8, color="#4a545d")
-        # The column header above names the contrast; this owes only the unit,
-        # and the full sentence overran the narrow column and was clipped.
-        # Percentage points, never % — these are differences between two levels.
-        _sq3b_axR[-1].set_xlabel("Difference (percentage points)",
-                                 fontsize=STYLE_AXIS_LABEL)
-
-        # --- column headers, once each, above the grid -----------------------
-        # Six repetitions of a methodological sentence is what this replaces.
-        _bbL = _sq3b_axL[0].get_position()
-        _bbR = _sq3b_axR[0].get_position()
-        for _bb, _txt in ((_bbL, "State distributions"),
-                          (_bbR, "Median difference: coastal-exposure "
-                                 "− no coastal exposure")):
-            fig_sq3b.text(0.5 * (_bb.x0 + _bb.x1), 0.898, _txt,
-                          ha="center", va="bottom", fontsize=9.8,
-                          fontweight="bold", color=_SQ3B_INK)
-
-        fig_sq3b.suptitle(
-            "Insurance-response indicators by coastal-flood exposure, 2023–2024",
-            fontsize=STYLE_TITLE, fontweight="bold", y=0.982)
-        fig_sq3b.text(
-            0.5, 0.953,
-            "One state-level outcome value per state · state = unit of "
-            "inference · left panels use outcome-specific x-scales",
-            ha="center", va="top", fontsize=STYLE_SUBTITLE, color="#4a545d")
-
-        _sq3b_out = fig_path("sq3_coastal_inland_insurance_response.png")
-        fig_sq3b.savefig(_sq3b_out, dpi=150, bbox_inches="tight")
-        plt.close(fig_sq3b)
-        print(f"Saved: {_sq3b_out}")
-        print(f"  family = {list(_SQ3B_OUTCOMES)} (internal); displayed as "
-              f"{[_SQ3B_LABEL[o] for o in _SQ3B_OUTCOMES]}")
-        for _o in _SQ3B_OUTCOMES:
-            _r = _sq3b_rows[_o]
-            print(f"  {_o:13s} medians {_sq3b_med[(_o, _SQ3B_GROUPS[0])]:+7.3f}% / "
-                  f"{_sq3b_med[(_o, _SQ3B_GROUPS[1])]:+7.3f}%   diff "
-                  f"{100.0 * float(_r['diff_state_median_coastal_minus_inland']):+6.2f} pp  "
-                  f"95% CI [{100.0 * float(_r['diff_ci_lo']):+6.2f}, "
-                  f"{100.0 * float(_r['diff_ci_hi']):+6.2f}] pp  "
-                  f"(Holm p = {float(_r['mwu_p_holm']):.5f}, r = "
-                  f"{float(_r['rank_biserial_r']):+.3f}) — caption only, not drawn")
-        print("  bootstrap NOT re-run; Holm NOT recomputed; both read from "
-              "sq3_state_indicator_comparison.csv")
-
-    # %%
-    # =============================================================
-    # FIGURE SQ3-3: state premium growth by coastal-flood exposure
-    # =============================================================
-    # SQ3-1's grammar applied to the premium block: 51 states on top, the direct
-    # group contrast beneath. A reader who has read SQ3-1 should not have to learn
-    # this figure.
-    #
-    # WHAT THE PLOTTED QUANTITY IS, precisely, because three nearby quantities are
-    # not it. Each state's value is g_median[s] — the percentage change in that
-    # state's OWN true policy-level median policyCost between the 2023 and the 2024
-    # in-force snapshot (D-E29). The group summary is then the MEDIAN ACROSS those
-    # per-state growth rates. So "coastal-exposure median = 11.67%" says: the median
-    # coastal-exposure state saw its own median premium rise by about 11.67%. It
-    # does NOT say that a pooled coastal median premium rose by 11.67%, that every
-    # state rose by that, or that any particular policy did.
-    #
-    # THE POOLED ROWS ARE NOT THIS FIGURE, and the gap is big enough to matter: the
-    # same artefact carries pooled_descriptive rows whose median premiums move
-    # $795 -> $906 (+13.96%) and $798 -> $900 (+12.78%). Those are ~2 percentage
-    # points away from the state-median growth above, purely because of aggregation
-    # — a pooled median is dominated by the largest markets, a median of state
-    # growth rates counts Rhode Island once and Florida once. Drawing both would
-    # invite exactly the conflation the design audit kept them apart to prevent, so
-    # only row_kind == "state" and the single group_difference row are read here.
-    # The pooled quantities stay in the table and the text.
-    #
-    # REPEATED CROSS-SECTION (D-E28). No persistent policy identifier links the two
-    # snapshots — the 2023 and 2024 in-force sets share zero id values — so this is
-    # a comparison of two independently drawn cross-sections of whoever held a
-    # policy on each 31 December. It is NOT within-policy repricing, NOT the same
-    # policies becoming dearer, and NOT a composition-free Risk Rating 2.0 price
-    # effect: policies enter and leave between the dates, and exit is not random
-    # (it is what CER measures). The subtitle carries that warning on the image
-    # itself rather than leaving it to a caption that travels separately.
-    #
-    # NO RANK TEST, DELIBERATELY (D-E37). No Mann-Whitney U, no rank-biserial, no
-    # p-value, no star, and premium is NOT a fourth member of the CER/CDI/DII Holm
-    # family. The estimand is a magnitude and the interval estimates it; the
-    # absence is a completed design decision, not a gap, and this figure must not
-    # quietly restore symmetry with SQ3-1 and SQ3-2 by adding one.
-    _SQ3C_STEM = "sq3_coastal_inland_premium_growth"
-    _SQ3C_METRIC = "g_median"          # D-E29 primary; g_mean is secondary (D-E30)
-    _SQ3C_GROUPS = ("coastal_exposure", "no_coastal_exposure")
-    _SQ3C_GLABEL = {"coastal_exposure": "Coastal-exposure states",
-                    "no_coastal_exposure": "No coastal exposure"}
-    _SQ3C_COLOUR = {"coastal_exposure": "#5D3A9B",        # violet (D-E40)
-                    "no_coastal_exposure": "#0B7A75"}     # teal   (D-E40)
-    # NOT YEAR_COLORS, and here that matters more than anywhere: the outcome IS a
-    # 2023-vs-2024 comparison, so blue/orange on the two state groups would put
-    # year-coded hues on group membership in the one figure most likely to be
-    # misread that way.
-    _SQ3C_INK, _SQ3C_MUTED, _SQ3C_ZERO = "#2f3640", "#6b7280", "#43505c"
-
-    _sq3c_dir = os.path.join(BASE_DIR, "output", "tables", "sq3", "coastal_inland")
-    _sq3c_csv = os.path.join(_sq3c_dir, "sq3_premium_development.csv")
-    _sq3c_manifest = os.path.join(_sq3c_dir, "sq3_coastal_inland_manifest.json")
-    _sq3c_fiar_in = os.path.join(_PROC_DIR, "fiar_tract_B19013_2024.parquet")
-
-    _sq3c_reason = _sq3_premium_stale_reason(
-        _sq3c_csv, _sq3c_manifest, _sq3c_fiar_in)
-    if _sq3c_reason:
-        print(f"SKIPPED {_SQ3C_STEM}: {_sq3c_reason}")
-    else:
-        _sq3c_all = pd.read_csv(_sq3c_csv)
-
-        # --- rows are selected SEMANTICALLY, never by position ---------------
-        _sq3c_st = _sq3c_all[_sq3c_all["row_kind"].astype(str) == "state"].copy()
-        if len(_sq3c_st) != 51:
-            raise RuntimeError(
-                f"{os.path.basename(_sq3c_csv)} holds {len(_sq3c_st)} state rows; "
-                f"51 are expected, one per state and DC.")
-        if bool(_sq3c_st["state_abbr"].duplicated().any()):
-            raise RuntimeError("duplicate state rows: one state contributes "
-                               "exactly one growth observation.")
-        _sq3c_seen = set(_sq3c_st["group"].astype(str))
-        if _sq3c_seen != set(_SQ3C_GROUPS):
-            raise RuntimeError(
-                f"unexpected group values {sorted(_sq3c_seen)}; this figure "
-                f"encodes exactly {list(_SQ3C_GROUPS)}. D-E39's thesis labels are "
-                f"applied at draw time and must not appear in the analysis CSV.")
-        if _SQ3C_METRIC not in _sq3c_st.columns:
-            raise RuntimeError(
-                f"{_SQ3C_METRIC!r} is missing from {os.path.basename(_sq3c_csv)}.")
-        if not bool(np.isfinite(_sq3c_st[_SQ3C_METRIC].to_numpy(dtype=float)).all()):
-            raise RuntimeError(
-                f"non-finite {_SQ3C_METRIC} values would be dropped silently by "
-                f"the scatter, leaving fewer points than the caption claims.")
-
-        # The single canonical primary contrast. Selected on BOTH metric and role,
-        # so a future artefact that added a g_mean difference row could not be
-        # picked up by accident — D-E30 keeps the mean descriptive, and the audit
-        # found mean-growth summaries can even reverse the group ordering.
-        _sq3c_diff_all = _sq3c_all[
-            (_sq3c_all["row_kind"].astype(str) == "group_difference")
-            & (_sq3c_all["metric"].astype(str) == _SQ3C_METRIC)
-            & (_sq3c_all["metric_role"].astype(str) == "primary")]
-        if len(_sq3c_diff_all) != 1:
-            raise RuntimeError(
-                f"{len(_sq3c_diff_all)} group_difference rows for "
-                f"metric={_SQ3C_METRIC!r}, role='primary'; exactly one is needed. "
-                f"Rows present: "
-                f"{_sq3c_all.loc[_sq3c_all['row_kind'] == 'group_difference', ['metric', 'metric_role']].to_dict('records')}")
-        _sq3c_r = _sq3c_diff_all.iloc[0]
-
-        # D-E37 GUARD. The rank-test columns exist and must stay empty. If a future
-        # run ever populated them, that is a design change and this figure — which
-        # states on its own face that no rank test was run — must stop rather than
-        # keep drawing a claim its source no longer supports.
-        for _c3 in ("mwu_U", "mwu_p_raw", "rank_biserial_r"):
-            if np.isfinite(float(_sq3c_r[_c3])):
-                raise RuntimeError(
-                    f"{_c3} is populated in the premium group_difference row. "
-                    f"D-E37 omits the premium rank test deliberately; a value here "
-                    f"means the design changed and the figure's framing is stale.")
-
-        _sq3c_vals = {g: 100.0 * _sq3c_st.loc[_sq3c_st["group"] == g,
-                                              _SQ3C_METRIC].to_numpy(dtype=float)
-                      for g in _SQ3C_GROUPS}
-        for _g3, _want3 in zip(_SQ3C_GROUPS,
-                               (int(_sq3c_r["n_coastal_states"]),
-                                int(_sq3c_r["n_inland_states"]))):
-            if len(_sq3c_vals[_g3]) != _want3:
-                raise RuntimeError(
-                    f"{_g3}: {len(_sq3c_vals[_g3])} states plotted, {_want3} in "
-                    f"the canonical difference row.")
-
-        # --- ANNOTATION ASSERTS, in raw ratio space --------------------------
-        # The group medians are recomputed from the 51 PLOTTED points and checked
-        # against the canonical difference row, and then again against the
-        # group_state_distribution summaries — three sources that must agree.
-        _sq3c_med = {g: float(np.median(v)) / 100.0
-                     for g, v in _sq3c_vals.items()}
-        _assert_drawn(_SQ3C_STEM, "coastal-exposure median state growth (ratio)",
-                      _sq3c_med["coastal_exposure"],
-                      float(_sq3c_r["coastal_state_median"]), tol=1e-12)
-        _assert_drawn(_SQ3C_STEM, "no-coastal-exposure median state growth (ratio)",
-                      _sq3c_med["no_coastal_exposure"],
-                      float(_sq3c_r["inland_state_median"]), tol=1e-12)
-        _assert_drawn(_SQ3C_STEM, "coastal - no-coastal growth difference (ratio)",
-                      _sq3c_med["coastal_exposure"] - _sq3c_med["no_coastal_exposure"],
-                      float(_sq3c_r["diff_state_median_coastal_minus_inland"]),
-                      tol=1e-9)
-        _sq3c_dist = _sq3c_all[
-            (_sq3c_all["row_kind"].astype(str) == "group_state_distribution")
-            & (_sq3c_all["metric"].astype(str) == _SQ3C_METRIC)]
-        for _g3 in _SQ3C_GROUPS:
-            _hit3 = _sq3c_dist[_sq3c_dist["group"].astype(str) == _g3]
-            if len(_hit3) == 1:
-                _assert_drawn(_SQ3C_STEM, f"{_g3} median vs its distribution row",
-                              _sq3c_med[_g3], float(_hit3.iloc[0]["median"]),
-                              tol=1e-12)
-
-        # READ, never recomputed. D-E25's state bootstrap ran inside the stage.
-        _sq3c_d = 100.0 * float(_sq3c_r["diff_state_median_coastal_minus_inland"])
-        _sq3c_lo = 100.0 * float(_sq3c_r["diff_ci_lo"])
-        _sq3c_hi = 100.0 * float(_sq3c_r["diff_ci_hi"])
-        if not (np.isfinite(_sq3c_lo) and np.isfinite(_sq3c_hi)):
-            raise RuntimeError("the stored premium interval is not finite.")
-        if not (_sq3c_lo < _sq3c_hi):
-            raise RuntimeError(
-                f"the stored interval [{_sq3c_lo}, {_sq3c_hi}] is not ordered.")
-        if not (_sq3c_lo <= _sq3c_d <= _sq3c_hi):
-            raise RuntimeError(
-                f"the stored interval [{_sq3c_lo}, {_sq3c_hi}] does not contain "
-                f"its own point estimate {_sq3c_d}.")
-
-        # --- outlier labels, by the same objective rule used in SQ3-1 --------
-        # Computed, not assumed. On the current data no state crosses its own
-        # group's fence, so the figure carries no abbreviations — but the rule is
-        # run every time rather than an empty list being written in.
-        _sq3c_labels: list[tuple[str, float, str]] = []
-        for _g3 in _SQ3C_GROUPS:
-            _v3 = _sq3c_vals[_g3]
-            _q1_3, _q3_3 = np.percentile(_v3, [25.0, 75.0])
-            _iqr3 = _q3_3 - _q1_3
-            _flo3, _fhi3 = _q1_3 - 1.5 * _iqr3, _q3_3 + 1.5 * _iqr3
-            _blk3 = _sq3c_st[_sq3c_st["group"] == _g3]
-            for _ab3, _vv3 in zip(_blk3["state_abbr"],
-                                  100.0 * _blk3[_SQ3C_METRIC].to_numpy(float)):
-                if _vv3 < _flo3 or _vv3 > _fhi3:
-                    _sq3c_labels.append((str(_ab3), float(_vv3), _g3))
-        print(f"  {_SQ3C_STEM}: 1.5xIQR-fence labels = "
-              f"{sorted(l[0] for l in _sq3c_labels) or 'none'}")
-
-        # Deterministic, seedless jitter — the SQ3-1 scheme, unchanged.
-        _SQ3C_JITTER = (0.0, 0.58, -0.58, 0.29, -0.29)
-
-        def _sq3c_offsets(values: np.ndarray, amp: float) -> np.ndarray:
-            order = np.argsort(values, kind="mergesort")
-            out = np.empty(len(values), dtype=float)
-            for _rank, _idx in enumerate(order):
-                out[_idx] = amp * _SQ3C_JITTER[_rank % len(_SQ3C_JITTER)]
-            return out
-
-        # ---------------------------------------------------------------------
-        fig_sq3c = plt.figure(figsize=(10.4, 6.5))
-        _gs_c = fig_sq3c.add_gridspec(2, 1, height_ratios=[3.05, 0.78], hspace=0.42)
-        ax_cA = fig_sq3c.add_subplot(_gs_c[0, 0])
-        ax_cB = fig_sq3c.add_subplot(_gs_c[1, 0])
-
-        _SQ3C_ROW_Y = {"coastal_exposure": 1.0, "no_coastal_exposure": 0.0}
-        _SQ3C_AMP = 0.30
-
-        # --- PANEL A ---------------------------------------------------------
-        # Zero = no change in a state's median premium. Subordinate, but present:
-        # one state sits just below it, and without the line a reader cannot tell
-        # whether the left tail crosses over.
-        ax_cA.axvline(0.0, color=_SQ3C_ZERO, lw=0.9, alpha=0.55, zorder=1)
-        for _g3 in _SQ3C_GROUPS:
-            _y03 = _SQ3C_ROW_Y[_g3]
-            _v3 = _sq3c_vals[_g3]
-            ax_cA.scatter(_v3, _y03 + _sq3c_offsets(_v3, _SQ3C_AMP), s=52,
-                          color=_SQ3C_COLOUR[_g3], alpha=0.75, edgecolor="white",
-                          linewidth=0.8, zorder=4)
-            _m3 = 100.0 * _sq3c_med[_g3]
-            ax_cA.vlines(_m3, _y03 - 0.46, _y03 + 0.46, color=_SQ3C_COLOUR[_g3],
-                         lw=2.0, zorder=5)
-            ax_cA.plot([_m3], [_y03], marker="D", ms=13.0,
-                       color=_SQ3C_COLOUR[_g3], markeredgecolor="white",
-                       markeredgewidth=1.5, zorder=6)
-            _up3 = _y03 > 0.5
-            ax_cA.annotate(f"{_m3:.2f}%".replace("-", "−"),
-                           (_m3, _y03 + (0.46 if _up3 else -0.46)),
-                           textcoords="offset points",
-                           xytext=(0, 7 if _up3 else -16), ha="center",
-                           fontsize=11.5, fontweight="bold",
-                           color=_SQ3C_COLOUR[_g3], zorder=7)
-
-        for _ab3, _vv3, _g3 in _sq3c_labels:      # empty on the current data
-            ax_cA.annotate(_ab3, (_vv3, _SQ3C_ROW_Y[_g3]),
-                           textcoords="offset points", xytext=(0, -15),
-                           ha="center", va="top", fontsize=9.0,
-                           fontweight="bold", color=_SQ3C_COLOUR[_g3], zorder=7)
-
-        ax_cA.set_yticks([_SQ3C_ROW_Y[g] for g in _SQ3C_GROUPS])
-        ax_cA.set_yticklabels(
-            [f"{_SQ3C_GLABEL[g]}\n(n = {len(_sq3c_vals[g])})"
-             for g in _SQ3C_GROUPS], fontsize=10.5)
-        ax_cA.set_ylim(-1.02, 1.88)
-        # PERCENT. These are growth RATES, not differences between rates.
-        ax_cA.set_xlabel(
-            "Change in state median policy premium, 2023–2024 (%)",
-            fontsize=STYLE_AXIS_LABEL)
-        _cA_lo = float(min(v.min() for v in _sq3c_vals.values()))
-        _cA_hi = float(max(v.max() for v in _sq3c_vals.values()))
-        _cA_pad = 0.09 * (_cA_hi - _cA_lo)
-        ax_cA.set_xlim(_cA_lo - _cA_pad, _cA_hi + _cA_pad)
-        ax_cA.xaxis.set_major_locator(mticker.MultipleLocator(5.0))
-        ax_cA.xaxis.set_major_formatter(
-            mticker.FuncFormatter(lambda v, _: f"{v:.0f}%".replace("-", "−")))
-        ax_cA.tick_params(axis="x", labelsize=STYLE_TICK)
-        ax_cA.tick_params(axis="y", length=0)
-        ax_cA.grid(axis="x", color="#e8e8e8", lw=0.6, zorder=0)
-        ax_cA.spines[["top", "right", "left"]].set_visible(False)
-        ax_cA.set_title("A   Distribution of state premium growth",
-                        fontsize=STYLE_PANEL, loc="left", pad=9)
-
-        # --- PANEL B ---------------------------------------------------------
-        ax_cB.axvline(0.0, color=_SQ3C_ZERO, lw=1.1, zorder=1)
-        ax_cB.errorbar([_sq3c_d], [0.0],
-                       xerr=[[_sq3c_d - _sq3c_lo], [_sq3c_hi - _sq3c_d]],
-                       fmt="s", ms=10.0, color=_SQ3C_INK,
-                       markeredgecolor="white", markeredgewidth=1.1,
-                       ecolor=_SQ3C_INK, elinewidth=1.8, capsize=6.0,
-                       capthick=1.8, zorder=4)
-        _c_d_txt = f"{_sq3c_d:+.2f}".replace("-", "−")
-        _c_l_txt = f"{_sq3c_lo:+.2f}".replace("-", "−")
-        _c_h_txt = f"{_sq3c_hi:+.2f}".replace("-", "−")
-        # BOTH LABELS ARE KEPT OFF THE ZERO LINE. SQ3-1 could centre them on the
-        # estimate because its estimate sat far from zero; here it sits at
-        # +0.71 pp and a centred label straddles the very line the reader has to
-        # see the interval cross. The estimate is therefore left-aligned just
-        # right of its marker, and the interval text is anchored at the interval's
-        # LOW end, where the panel is empty. Nothing is drawn over the zero line.
-        ax_cB.annotate(f"{_c_d_txt} pp", (_sq3c_d, 0.0),
-                       textcoords="offset points", xytext=(9, 12), ha="left",
-                       fontsize=12.0, fontweight="bold", color=_SQ3C_INK,
-                       zorder=6)
-        ax_cB.annotate(f"95% CI [{_c_l_txt}, {_c_h_txt}] pp", (_sq3c_lo, 0.0),
-                       textcoords="offset points", xytext=(0, -25), ha="left",
-                       fontsize=9.5, color=_SQ3C_MUTED, zorder=6)
-        ax_cB.set_yticks([])
-        ax_cB.set_ylim(-0.85, 0.85)
-        # PERCENTAGE POINTS. A difference between two growth rates is not a rate.
-        ax_cB.set_xlabel(
-            "Coastal-exposure − no coastal exposure (percentage points)",
-            fontsize=STYLE_AXIS_LABEL)
-        # Symmetric about zero, derived from the interval itself. The interval is
-        # wide relative to the estimate and that IS part of the result, so the axis
-        # is framed to make the zero-crossing unmistakable rather than to make the
-        # marker look far from zero.
-        _cB_half = 1.25 * max(abs(_sq3c_lo), abs(_sq3c_hi))
-        ax_cB.set_xlim(-_cB_half, _cB_half)
-        ax_cB.xaxis.set_major_formatter(mticker.FuncFormatter(
-            lambda v, _: ("0.00" if abs(v) < 1e-9
-                          else f"{v:+.2f}".replace("-", "−"))))
-        ax_cB.tick_params(axis="x", labelsize=STYLE_TICK)
-        ax_cB.grid(axis="x", color="#e8e8e8", lw=0.6, zorder=0)
-        ax_cB.spines[["top", "right", "left"]].set_visible(False)
-        ax_cB.set_title("B   Median difference: coastal-exposure − no coastal "
-                        "exposure", fontsize=STYLE_PANEL, loc="left", pad=9)
-
-        fig_sq3c.suptitle(
-            "State premium growth by coastal-flood exposure, 2023–2024",
-            fontsize=STYLE_TITLE, fontweight="bold", y=1.005)
-        # THE WARNING GOES ON THE IMAGE, not only in a caption: a PNG on a slide
-        # travels without its caption, and "premium growth" is the phrase a reader
-        # is most likely to hear as "the same policies got dearer".
-        fig_sq3c.text(
-            0.5, 0.958,
-            "Repeated cross-section — 2023 and 2024 in-force policy snapshots, "
-            "not the same policies",
-            ha="center", va="top", fontsize=STYLE_SUBTITLE, color="#4a545d")
-
-        _sq3c_out = fig_path("sq3_coastal_inland_premium_growth.png")
-        fig_sq3c.savefig(_sq3c_out, dpi=150, bbox_inches="tight")
-        plt.close(fig_sq3c)
-        print(f"Saved: {_sq3c_out}")
-        print(f"  metric = {_SQ3C_METRIC!r} (D-E29 primary; g_mean is D-E30 "
-              f"secondary and is NOT plotted)")
-        print(f"  states plotted = {len(_sq3c_st)} "
-              f"({len(_sq3c_vals['coastal_exposure'])} coastal-exposure / "
-              f"{len(_sq3c_vals['no_coastal_exposure'])} no coastal exposure)")
-        print(f"  median state growth = "
-              f"{100.0 * _sq3c_med['coastal_exposure']:.4f}% / "
-              f"{100.0 * _sq3c_med['no_coastal_exposure']:.4f}%")
-        print(f"  difference = {_sq3c_d:+.4f} pp  95% CI "
-              f"[{_sq3c_lo:+.4f}, {_sq3c_hi:+.4f}] pp (read from the artefact)")
-        print(f"  pooled premium rows exist in the source and are NOT plotted "
-              f"(D-E19-style separation): they are a different estimand")
-        print(f"  no MWU, no rank-biserial, no Holm — D-E37 omits the premium "
-              f"rank test deliberately; group_test_status = "
-              f"{_sq3c_r['group_test_status']!r}")
-
-
-
-
+    # Their registry entries, source specs and stale-reason helpers went
+    # with them. The decision history stays in docs/decisions_sq3.md, which
+    # is retained and banner-marked as the retired analysis's record.
 
     # %%
     # =============================================================
@@ -7815,7 +6635,7 @@ def main() -> None:
     # per cent of household income, which is the quantity the chapter states in
     # prose and the only one a reader can compare against the national number
     # without a rank scale in front of them. The state values are
-    # 11_SQ3_statecomparison.py's fiar_median_equal_tract — the median of tract
+    # 14_casestudies.py's fiar_median_equal_tract — the median of tract
     # FIAR_median over the state's retained tracts, each tract counting once.
     # 09_SQ1_national writes BOTH weightings into 02_fiar_distribution_{year}.csv,
     # distinguished only by the `weighting` column: equal_tract, the CBO-analog
@@ -7826,7 +6646,7 @@ def main() -> None:
     # selection is asserted unique, and the artefact's own interpretation string
     # is checked to still describe tract weighting rather than policy weighting.
     #
-    # POINTS ONLY, DELIBERATELY. 11_SQ3_statecomparison.py publishes no interval
+    # POINTS ONLY, DELIBERATELY. 14_casestudies.py publishes no interval
     # for fiar_median_equal_tract: 02_fiar_levels.csv carries the medians and
     # n_tracts and nothing else. The one interval that exists in the fl_az_il
     # folder — fiar_h4_state_rank_levels_ci.csv — is for the states' median
@@ -7849,7 +6669,7 @@ def main() -> None:
     _fl3_year     = max(YEARS)
     _fl3_dir      = os.path.join(BASE_DIR, "output", "tables", "sq3", "fl_az_il")
     _fl3_csv      = os.path.join(_fl3_dir, "02_fiar_levels.csv")
-    _fl3_manifest = os.path.join(_fl3_dir, "sq3_statecomparison_manifest.json")
+    _fl3_manifest = os.path.join(_fl3_dir, "casestudies_manifest.json")
     _fl3_fiar_in  = os.path.join(_PROC_DIR, f"fiar_tract_B19013_{_fl3_year}.parquet")
     _fl3_dist_csv = os.path.join(_SQ1_PRIMARY_DIR,
                                  f"02_fiar_distribution_{_fl3_year}.csv")

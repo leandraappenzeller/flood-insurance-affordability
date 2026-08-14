@@ -1,5 +1,9 @@
 # SQ3 baseline hashes — the before-image for the 2026-07-30 SQ3 rebase
 
+> **RETIRED — 2026-08-14.** Baseline hashes for the **former coastal/inland
+> SQ3 analysis**, retired in the restructure of that date. Kept as the
+> before-image those decisions were measured against. Not a current reference.
+
 Task 0 of the SQ3 rebase brief. This is the regression reference every later
 package diffs against. There was no frozen SQ3 baseline before this run: neither
 `data/processed/sq3_coastal_inland_grouping.csv` nor `output/sq3/` existed, so

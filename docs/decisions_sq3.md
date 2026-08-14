@@ -1,5 +1,17 @@
 # SQ3 decision record
 
+> **RETIRED — 2026-08-14.** This document records the **former coastal/inland
+> SQ3 analysis**, which was retired in the repository restructure of that date.
+> The thesis's SQ3 is now the **EQUITY** analysis (`src/11_SQ3_equity.py`), whose
+> decision record is `docs/decisions_sq4.md` — kept under its original name
+> because the decisions in it were taken while Equity was numbered SQ4.
+>
+> The FL/AZ/IL **state comparison** described here was *not* retired: it survives
+> as appendix case studies (`src/14_casestudies.py`).
+>
+> Nothing below is rewritten. Every entry keeps its original date, label and
+> wording.
+
 Companion to `decisions_sq1.md` and `decisions_sq2.md`. Records the author
 decisions taken on 2026-07-30 for the SQ3 rebase, and the measurements that
 settle them.

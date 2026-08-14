@@ -1,9 +1,14 @@
 """
-11b_SQ3_robustness.PY — SQ3 state-comparison robustness reporter
+14b_casestudies_robustness.PY — appendix case-study robustness reporter
 ====================================================================================
-Robustness companion to 11_SQ3_statecomparison.py, in the same spirit as
-09b_SQ1_robustness.py is to 09_SQ1_national.py: it keeps the headline SQ3 narrative
-(11_SQ3_statecomparison.py) clean by pulling the robustness battery into a separate,
+RENAMED 2026-08-14 from 14b_casestudies_robustness.py. NOTE: this file was never the
+coastal/inland robustness — it is, and always was, the robustness companion to
+the STATE COMPARISON, which is retained as appendix case studies. The analysis
+is UNCHANGED by the rename.
+
+Robustness companion to 14_casestudies.py, in the same spirit as
+09b_SQ1_robustness.py is to 09_SQ1_national.py: it keeps the headline case-study narrative
+(14_casestudies.py) clean by pulling the robustness battery into a separate,
 focused report. ONE robustness family lives here:
 
   NRI FLOOD RISK INDICATOR — TSUNAMI ROBUSTNESS (recomputed here) — does the
@@ -12,24 +17,24 @@ focused report. ONE robustness family lives here:
   Robustness" variant (coastal + inland + tsunami, CFLD+IFLD+TSUN)? Tsunami is
   kept out of the primary indicator because its modelled losses cover only ten
   Pacific states, so national zeros elsewhere are a coverage gap; this check
-  confirms adding it does not move the ranking the SQ3 comparison rests on. It
-  reuses 11_SQ3_statecomparison.py's own loader / profile / correlation
+  confirms adding it does not move the ranking the case-study comparison rests on. It
+  reuses 14_casestudies.py's own loader / profile / correlation
   primitives (via load_fema_nri_state_eal(..., prefixes=...)), so the numbers
   match the national machinery exactly.
 
 A THRESHOLD ROBUSTNESS part used to sit here as well, reading the *_flazil
-threshold battery that 11_SQ3_statecomparison.py's section 4 wrote. It was
+threshold battery that 14_casestudies.py's section 4 wrote. It was
 removed with that section by author decision D-E3 (2026-07-30): there is no
 per-state Hansen fit to report robustness FOR. Threshold robustness is reported
 nationally by 10b_SQ2_robustness.py.
 
-It reuses 11_SQ3_statecomparison.py's reporting infrastructure (heading/format/
+It reuses 14_casestudies.py's reporting infrastructure (heading/format/
 significance helpers, REPORT_MODE, the tee/log/manifest machinery) so the style
 matches exactly.
 
 INPUT
 -----
-  output/tables/sq3/fl_az_il/fiar_h4_state_rank_summary.csv   (11_SQ3_statecomparison.py)
+  output/tables/casestudies/fl_az_il/fiar_h4_state_rank_summary.csv   (14_casestudies.py)
                                                   median FIAR ranks
   data/processed/nri_flood_index_state.parquet    (08_NRI.py) both flood margins —
                                                   FLOOD_EALT (primary) and
@@ -39,11 +44,11 @@ INPUT
 
 OUTPUT
 ------
-  output/logs/sq3_fl_az_il_robustness_summary.txt   the rendered report (teed)
-  output/logs/sq3_fl_az_il_robustness.log           the run transcript
-  output/tables/sq3/fl_az_il/06_tsunami_robustness_ranks.csv       per-state EAL & national rank, primary vs +tsunami
-  output/tables/sq3/fl_az_il/06_tsunami_robustness_correlation.csv FIAR-risk Spearman rho under both definitions
-  output/tables/sq3/fl_az_il/sq3_robustness_manifest.json          the run's provenance record
+  output/logs/casestudies_fl_az_il_robustness_summary.txt   the rendered report (teed)
+  output/logs/casestudies_fl_az_il_robustness.log           the run transcript
+  output/tables/casestudies/fl_az_il/06_tsunami_robustness_ranks.csv       per-state EAL & national rank, primary vs +tsunami
+  output/tables/casestudies/fl_az_il/06_tsunami_robustness_correlation.csv FIAR-risk Spearman rho under both definitions
+  output/tables/casestudies/fl_az_il/casestudies_robustness_manifest.json  the run's provenance record
 
   (The transcript and the rendered summary are LOGS, not tables — P2, 2026-08-02
   — which is why they sit under output/logs/ and not beside the CSVs.)
@@ -52,7 +57,7 @@ Run order: 07 → 09 → 10_SQ2_indicators → 11_SQ3_statecomparison → 11b_SQ
 """
 
 # =============================================================
-# SETUP — reuse 11_SQ3_statecomparison.py's config + reporting infrastructure
+# SETUP — reuse 14_casestudies.py's config + reporting infrastructure
 # =============================================================
 import argparse
 import os
@@ -70,63 +75,64 @@ import pandas as pd
 # The neutral provenance layer — files, hashes, git, console; nothing about SQ1.
 import core_io
 
-# The SQ3 state module owns the shared config (pair slug, filenames, scopes) and the
-# reporting infrastructure; reuse both so this report matches the SQ3 style exactly.
-_SQ3 = core_io.load_sibling("11_SQ3_statecomparison.py", "_sq3_comparison")
+# The case-study state module owns the shared config (pair slug, filenames,
+# scopes) and the reporting infrastructure; reuse both so this report matches
+# its style exactly.
+_CS = core_io.load_sibling("14_casestudies.py", "_sq3_comparison")
 
-# Reporting helpers (single source of truth in 11_SQ3_statecomparison.py).
-REPORT_WIDTH        = _SQ3.REPORT_WIDTH
-REPORT_MODE         = _SQ3.REPORT_MODE
-print_report_title  = _SQ3.print_report_title
-print_section       = _SQ3.print_section
-print_subsection    = _SQ3.print_subsection
-print_key_result    = _SQ3.print_key_result
-print_note          = _SQ3.print_note
-_print_table        = _SQ3._print_table
-fmt_signed          = _SQ3.fmt_signed
-fmt_p               = _SQ3.fmt_p
-fmt_dollar          = _SQ3.fmt_dollar
-fmt_rank            = _SQ3.fmt_rank
-significance_label  = _SQ3.significance_label
-OutputManifest      = _SQ3.OutputManifest
-_tee_stdout_to      = _SQ3._tee_stdout_to
-_configure_logging  = _SQ3._configure_logging
-_validate_report_mode = _SQ3._validate_report_mode
-log                 = _SQ3.log
+# Reporting helpers (single source of truth in 14_casestudies.py).
+REPORT_WIDTH        = _CS.REPORT_WIDTH
+REPORT_MODE         = _CS.REPORT_MODE
+print_report_title  = _CS.print_report_title
+print_section       = _CS.print_section
+print_subsection    = _CS.print_subsection
+print_key_result    = _CS.print_key_result
+print_note          = _CS.print_note
+_print_table        = _CS._print_table
+fmt_signed          = _CS.fmt_signed
+fmt_p               = _CS.fmt_p
+fmt_dollar          = _CS.fmt_dollar
+fmt_rank            = _CS.fmt_rank
+significance_label  = _CS.significance_label
+OutputManifest      = _CS.OutputManifest
+_tee_stdout_to      = _CS._tee_stdout_to
+_configure_logging  = _CS._configure_logging
+_validate_report_mode = _CS._validate_report_mode
+log                 = _CS.log
 
 # Shared config.
-COMPARED_STATES      = _SQ3.COMPARED_STATES
-US_STATES_AND_DC       = _SQ3.US_STATES_AND_DC
-REFERENCE_UNIVERSE_LABEL = _SQ3.REFERENCE_UNIVERSE_LABEL
-SQ3_RESULT_SUBDIR      = _SQ3.SQ3_RESULT_SUBDIR
+COMPARED_STATES      = _CS.COMPARED_STATES
+US_STATES_AND_DC       = _CS.US_STATES_AND_DC
+REFERENCE_UNIVERSE_LABEL = _CS.REFERENCE_UNIVERSE_LABEL
+CASESTUDY_RESULT_SUBDIR      = _CS.CASESTUDY_RESULT_SUBDIR
 # P2 (2026-08-02): logs and the rendered summary follow 11's new log home.
-SQ3_LOG_SUBDIR         = _SQ3.SQ3_LOG_SUBDIR
+CASESTUDY_LOG_SUBDIR         = _CS.CASESTUDY_LOG_SUBDIR
 
 # NRI flood-risk primitives reused for the tsunami-robustness check. Both margins
 # are read from 08_NRI.py's prepared artefacts, never re-derived from the raw CSV.
-NRI_FLOOD_PRIMARY_PREFIXES       = _SQ3.NRI_FLOOD_HAZARD_PREFIXES         # CFLD+IFLD (primary indicator)
-NRI_FLOOD_TSUN_ROBUST_PREFIXES   = _SQ3.NRI_FLOOD_TSUN_ROBUST_PREFIXES    # CFLD+IFLD+TSUN (robustness variant)
-FIAR_H4_STATE_RANK_FILENAME      = _SQ3.FIAR_H4_STATE_RANK_FILENAME
+NRI_FLOOD_PRIMARY_PREFIXES       = _CS.NRI_FLOOD_HAZARD_PREFIXES         # CFLD+IFLD (primary indicator)
+NRI_FLOOD_TSUN_ROBUST_PREFIXES   = _CS.NRI_FLOOD_TSUN_ROBUST_PREFIXES    # CFLD+IFLD+TSUN (robustness variant)
+FIAR_H4_STATE_RANK_FILENAME      = _CS.FIAR_H4_STATE_RANK_FILENAME
 # The canonical resolver, not a locally-rebuilt path — see the docstring on
 # 11_SQ3_statecomparison.state_rank_summary_path for why this file in particular
 # is not allowed to spell that path for itself.
-state_rank_summary_path          = _SQ3.state_rank_summary_path
-load_fema_nri_state_eal          = _SQ3.load_fema_nri_state_eal
-describe_state_flood_risk_profile = _SQ3.describe_state_flood_risk_profile
-test_state_rank_eal_correlation  = _SQ3.test_state_rank_eal_correlation
-_coastal_states_from_nri         = _SQ3._coastal_states_from_nri
+state_rank_summary_path          = _CS.state_rank_summary_path
+load_fema_nri_state_eal          = _CS.load_fema_nri_state_eal
+describe_state_flood_risk_profile = _CS.describe_state_flood_risk_profile
+test_state_rank_eal_correlation  = _CS.test_state_rank_eal_correlation
+_coastal_states_from_nri         = _CS._coastal_states_from_nri
 
 TSUN_ROBUSTNESS_RANKS_CSV    = "06_tsunami_robustness_ranks.csv"
 TSUN_ROBUSTNESS_CORR_CSV     = "06_tsunami_robustness_correlation.csv"
-ROBUSTNESS_SUMMARY_FILENAME  = f"sq3_{_SQ3._PAIR_SLUG_US}_robustness_summary.txt"
-ROBUSTNESS_LOG_FILENAME      = f"sq3_{_SQ3._PAIR_SLUG_US}_robustness.log"
+ROBUSTNESS_SUMMARY_FILENAME  = f"casestudies_{_CS._PAIR_SLUG_US}_robustness_summary.txt"
+ROBUSTNESS_LOG_FILENAME      = f"casestudies_{_CS._PAIR_SLUG_US}_robustness.log"
 
-ANALYSIS_NAME: str = "SQ3 robustness — the NRI tsunami-inclusion check"
+ANALYSIS_NAME: str = "Appendix case studies — robustness — the NRI tsunami-inclusion check"
 
 # The provenance record, beside this stage's own result directory: every other
-# SQ3 artefact already lives there and moving the tree is out of scope.
-OUT_MANIFEST: str = os.path.join(SQ3_RESULT_SUBDIR,
-                                 "sq3_robustness_manifest.json")
+# case-study artefact already lives there.
+OUT_MANIFEST: str = os.path.join(CASESTUDY_RESULT_SUBDIR,
+                                 "casestudies_robustness_manifest.json")
 
 # Set from the CLI in __main__; read by main().
 ALLOW_DIRTY: bool = False
@@ -163,13 +169,13 @@ def _require_state_rank_summary(base_dir: str) -> pd.DataFrame:
     if not os.path.exists(path):
         raise MissingUpstreamArtefact(
             f"required input not found: {core_io.project_relative(path, base_dir)}\n"
-            f"  produced by : 11_SQ3_statecomparison.py\n"
+            f"  produced by : 14_casestudies.py\n"
             f"  needed for  : the FIAR-vs-flood-risk correlation under both NRI "
             f"margins (section 2.2 of this report)\n"
             f"  run order   : 08_NRI.py -> 09_SQ1_national.py -> 10_SQ2_indicators.py "
-            f"-> 11_SQ3_statecomparison.py -> 11b_SQ3_robustness.py\n"
+            f"-> 14_casestudies.py -> 14b_casestudies_robustness.py\n"
             f"This stage will not emit a partial robustness report. Run "
-            f"11_SQ3_statecomparison.py first, then re-run this one.")
+            f"14_casestudies.py first, then re-run this one.")
     return pd.read_csv(path)
 
 
@@ -177,11 +183,11 @@ def compute_tsunami_robustness(proc_dir: str, base_dir: str) -> "dict | None":
     """
     Re-run the state flood-risk ranking with the NRI Flood Risk Indicator Tsunami
     Robustness variant (CFLD+IFLD+TSUN) in place of the primary indicator
-    (CFLD+IFLD), and quantify how much the ranking the SQ3 comparison rests on moves.
+    (CFLD+IFLD), and quantify how much the ranking the case-study comparison rests on moves.
 
     Both margins come off 08_NRI.py's prepared state rollup, which already stores
     them as FLOOD_EALT and FLOOD_EALT_tsun_robust — this stage no longer re-sums
-    hazard components from the raw CSV. Reuses 11_SQ3_statecomparison.py's
+    hazard components from the raw CSV. Reuses 14_casestudies.py's
     load_fema_nri_state_eal (called once per hazard-margin set),
     describe_state_flood_risk_profile (for the compared states' ranks) and
     test_state_rank_eal_correlation (for the FIAR-risk rho under both).
@@ -191,7 +197,7 @@ def compute_tsunami_robustness(proc_dir: str, base_dir: str) -> "dict | None":
     check at all and nothing partial is produced. The state-rank summary is NOT
     optional and RAISES; see _require_state_rank_summary.
     """
-    if not os.path.exists(os.path.join(proc_dir, _SQ3.NRI_STATE_INDEX_FILENAME)):
+    if not os.path.exists(os.path.join(proc_dir, _CS.NRI_STATE_INDEX_FILENAME)):
         log.warning("08_NRI.py's state index not found in %s — tsunami-robustness "
                     "section skipped (run 08_NRI.py).", proc_dir)
         return None
@@ -233,7 +239,7 @@ def compute_tsunami_robustness(proc_dir: str, base_dir: str) -> "dict | None":
     max_shift = int((joined["robust"] - joined["primary"]).abs().max()) if len(joined) else 0
 
     # FIAR-vs-flood-risk correlation under both indicator definitions (reuses the
-    # exact SQ3 Spearman machinery). Only the median FIAR ranks come from the SQ3
+    # exact case-study Spearman machinery). Only the median FIAR ranks come from
     # rank summary; BOTH flood-EAL margins are recomputed here from the raw NRI so
     # the comparison never depends on which definition happened to be in the CSV.
     # rank_summary is guaranteed present — _require_state_rank_summary raised
@@ -297,7 +303,8 @@ def print_tsunami_robustness_section(res: "dict | None") -> None:
                          fmt_signed(r["spearman_rho"], 4), fmt_p(r["p_value"]),
                          significance_label(r["p_value"])])
         _print_table(rows, ["Definition", "Year", "n units", "Spearman rho", "p-value", "Conclusion"])
-        print_note("Same Spearman machinery as SQ3 section 2.3; only the flood-risk margin changes.")
+        print_note("Same Spearman machinery as case-study section 2.3; only the "
+               "flood-risk margin changes.")
 
     print_key_result(_tsunami_robustness_key_result(res))
 
@@ -329,7 +336,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     """
     Recompute the NRI Flood Risk Indicator tsunami-robustness check and render it as a
     focused robustness report. Reads the FIAR state-rank summary written by
-    11_SQ3_statecomparison.py (for the FIAR-risk correlation) and 08_NRI.py's
+    14_casestudies.py (for the FIAR-risk correlation) and 08_NRI.py's
     prepared state rollup (for both flood-EAL margins).
 
     A missing 08_NRI.py artefact skips the whole section, which produces nothing and
@@ -337,7 +344,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     otherwise produce a report that silently omits half of itself.
     """
     _validate_report_mode()
-    _SQ3._force_utf8_stdout()
+    _CS._force_utf8_stdout()
     _started = time.time()
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(base_dir, PROCESSED_DATA_DIR)
@@ -351,8 +358,8 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # predates the counting-unit correction would render into a robustness table
     # without error, reporting on a sample that no longer exists.
     _git = core_io.require_clean_working_tree(base_dir, allow_dirty,
-                                              "11b_SQ3_robustness.py")
-    _upstream = _SQ3.stage_inputs(base_dir)
+                                              "14b_casestudies_robustness.py")
+    _upstream = _CS.stage_inputs(base_dir)
     _derived_from = tuple(i.path for i in _upstream)
     _inputs = _upstream + [
         core_io.StageInput(
@@ -360,35 +367,35 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             # without it, and declaring it optional is what let the missing file
             # pass unnoticed through the provenance layer as well as the loader.
             path=state_rank_summary_path(base_dir),
-            produced_by="11_SQ3_statecomparison.py",
+            produced_by="14_casestudies.py",
             depends_on=_derived_from,
             optional=False),
     ]
     _declared = core_io.validate_inputs(_inputs, base_dir)
     _stale = core_io.assert_inputs_not_stale(_inputs, base_dir, force,
-                                             "11b_SQ3_robustness.py")
+                                             "14b_casestudies_robustness.py")
 
-    sq3_dir  = Path(base_dir) / SQ3_RESULT_SUBDIR
+    cs_dir  = Path(base_dir) / CASESTUDY_RESULT_SUBDIR
     # P2: transcript and rendered summary are LOGS, not tables.
-    log_dir  = Path(base_dir) / SQ3_LOG_SUBDIR
+    log_dir  = Path(base_dir) / CASESTUDY_LOG_SUBDIR
     log_dir.mkdir(parents=True, exist_ok=True)
     log_path     = log_dir / ROBUSTNESS_LOG_FILENAME
     summary_path = log_dir / ROBUSTNESS_SUMMARY_FILENAME
     _configure_logging(log_path)
     manifest = OutputManifest(base_dir)
 
-    log.info("SQ3 robustness report started (%s)", _SQ3._comparison_label())
+    log.info("Case-study robustness report started (%s)", _CS._comparison_label())
 
     tsun = compute_tsunami_robustness(proc_dir, base_dir)
 
     with _tee_stdout_to(summary_path):
         print_report_title(
-            f"SQ3 robustness — {_SQ3._comparison_label(full=True)} flood-risk ranking")
+            f"Case-study robustness — {_CS._comparison_label(full=True)} flood-risk ranking")
         print_section(1, "Scope")
-        print("  Companion to 11_SQ3_statecomparison.py. It recomputes the state flood-risk")
+        print("  Companion to 14_casestudies.py. It recomputes the state flood-risk")
         print("  ranking with the NRI Flood Risk Indicator Tsunami Robustness variant (coastal +")
         print("  inland + tsunami) in place of the primary indicator (coastal + inland), and asks")
-        print("  whether the ranking the SQ3 comparison rests on holds.")
+        print("  whether the ranking the case-study comparison rests on holds.")
         print_note("There is no per-state burden-threshold robustness section: the per-state "
                    "Hansen arm was struck by author decision D-E3. Threshold robustness is "
                    "reported nationally by 10b_SQ2_robustness.py.")
@@ -397,15 +404,15 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
 
     # Persist the tidied tables.
     if tsun is not None:
-        ranks_csv = sq3_dir / TSUN_ROBUSTNESS_RANKS_CSV
+        ranks_csv = cs_dir / TSUN_ROBUSTNESS_RANKS_CSV
         tsun["state_table"].to_csv(ranks_csv, index=False)
         manifest.add("tsunami robustness (state ranks)", ranks_csv)
         if tsun["corr_compare"] is not None:
-            corr_csv = sq3_dir / TSUN_ROBUSTNESS_CORR_CSV
+            corr_csv = cs_dir / TSUN_ROBUSTNESS_CORR_CSV
             tsun["corr_compare"].to_csv(corr_csv, index=False)
             manifest.add("tsunami robustness (FIAR-risk correlation)", corr_csv)
-    manifest.add("SQ3 robustness summary", summary_path)
-    manifest.add("SQ3 robustness log", log_path)
+    manifest.add("Case-study robustness summary", summary_path)
+    manifest.add("Case-study robustness log", log_path)
 
     print("\n" + "=" * REPORT_WIDTH)
     print("OUTPUT FILES")
@@ -417,7 +424,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # cannot tie an artefact to a commit; this is the record that can.
     _manifest = core_io.stage_manifest(
         analysis=ANALYSIS_NAME,
-        script="11b_SQ3_robustness.py",
+        script="14b_casestudies_robustness.py",
         base_dir=base_dir,
         input_paths=[i.path for i in _inputs if os.path.exists(i.path)],
         outputs=[rel.replace(os.sep, "/") for _, rel in manifest.rel_items()],
@@ -426,10 +433,10 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         seed=None,          # this report draws no randomness
         stale_inputs=_stale,
         extra={
-            "role": "SQ3 robustness",
+            "role": "appendix case-study robustness",
             "states_hypothesis_verdict": False,
             "declared_inputs": _declared,
-            "config": {"comparison": _SQ3._comparison_label(full=True),
+            "config": {"comparison": _CS._comparison_label(full=True),
                        "report_mode": REPORT_MODE},
         },
     )
@@ -437,11 +444,11 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         os.path.join(base_dir, OUT_MANIFEST), _manifest, base_dir)
     print(f"  {'provenance manifest':<40} {_manifest_rel}")
 
-    log.info("SQ3 robustness report complete.")
+    log.info("Case-study robustness report complete.")
 
 
 if __name__ == "__main__":
-    _parser = argparse.ArgumentParser(description="SQ3 robustness report.")
+    _parser = argparse.ArgumentParser(description="Case-study robustness report.")
     _parser.add_argument("--allow-dirty", action="store_true",
                          help="run even though the git working tree is dirty. Outputs from "
                               "such a run correspond to no commit and must not be cited as "

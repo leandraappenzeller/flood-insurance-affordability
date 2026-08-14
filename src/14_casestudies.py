@@ -1,21 +1,34 @@
 """
-11_SQ3_statecomparison.PY — SQ3: STATE cross-geography comparison of the affordability burden
+14_casestudies.PY — APPENDIX CASE STUDIES: state cross-geography comparison of the affordability burden
 ==========================================================================
-SUBQUESTION 3
--------------
+ILLUSTRATIVE CASE STUDIES (appendix; NOT a core subquestion)
+-----------------------------------------------------------
+RENAMED 2026-08-14, from 11_SQ3_statecomparison.py. The thesis's SQ3 is now the
+EQUITY analysis (src/11_SQ3_equity.py). This FL vs AZ/IL comparison is retained
+as APPENDIX / ILLUSTRATIVE CASE STUDIES: it is not a core subquestion, it
+supplies no primary hypothesis evidence, and it is not the retired
+coastal/inland analysis (which was deleted in the same change).
+
+The analysis itself is UNCHANGED by the rename — same samples, same estimators,
+same inference, same numbers. What changed is what it is called and where it
+writes.
+
 Does the flood-insurance affordability burden differ SYSTEMATICALLY across
 geographies — between a case state and one or more partner states (FL vs AZ and
 IL by default), and between coastal and inland states — rather than being
 uniform nationally?
 
-SQ3 has TWO geographic cuts, split across two files so the (fast) STATE cut can
-be run without paying for the (heavy) coastal/inland cut:
+HISTORICAL NOTE. Until 2026-08-14 this file was one of TWO geographic cuts,
+split across two files so the (fast) STATE cut could be run without paying for
+the (heavy) coastal/inland cut. The coastal/inland cut was RETIRED; only this
+one survives, as an appendix case study:
 
   * THIS FILE — the STATE COMPARISON (FL vs AZ and IL by default; the case state
     and the partner-state list are set by the CASE_STATE / PARTNER_STATES
     config block near the top — edit those and the whole comparison re-targets a
     different case and/or set of partner states).
-  * 11_SQ3_coastal_inland.py — the COASTAL vs INLAND cut. It imports THIS module
+  * 11_SQ3_coastal_inland.py — the COASTAL vs INLAND cut, RETIRED and deleted
+    on 2026-08-14. It used to import THIS module
     and reuses its shared infrastructure (constants, loaders, the coastal helpers,
     the SQ1/SQ2 primitives), so the two files never duplicate machinery. Run it
     separately when the coastal/inland results are needed.
@@ -53,7 +66,7 @@ D-E3 (2026-07-30): AZ carries ~540 tracts across <=15 counties, so a
 county-cluster bootstrap on that few clusters is below any defensible floor and
 10_SQ2_threshold's WEAK_ID_MIN_REGIME_COUNTIES=10 guard would near-certainly
 bind. The burden threshold is reported nationally (10_SQ2_threshold.py) and, at
-group scope, by 11_SQ3_coastal_inland.py — never per single state.
+group scope, by the retired 11_SQ3_coastal_inland.py — never per single state.
 
 REPORTING ARCHITECTURE
 ----------------------
@@ -62,7 +75,7 @@ structured results (dict[str, pd.DataFrame]) and print nothing; the print_*_sect
 functions render them. Visible console verbosity is controlled by REPORT_MODE
 ("summary" | "full" | "debug"); full technical detail always goes to a detailed log
 file and to the machine-readable CSVs. The reused SQ1/SQ2 modules never inject their
-own standalone reports into the SQ3 console: the dose-response reuse is silenced via
+own standalone reports into the case-study console: the dose-response reuse is silenced via
 09_SQ1_national.run_dose_response(verbose=...), and the heavier SQ2 threshold pipeline
 (10_SQ2_threshold.main(), ~3,300 lines with no compute-only entry point) has its
 console output redirected into the detailed log file.
@@ -76,7 +89,7 @@ INPUT
                                                 harmonised dynamic-indicator panel
   data/processed/nri_flood_index_tract.parquet  (08_NRI.py) — the canonical NRI
   data/processed/nri_flood_index_state.parquet  Flood Risk Indicator, per tract and
-                                                rolled up per state. SQ3 does NOT
+                                                rolled up per state. The case studies do NOT
                                                 re-derive the flood index from the
                                                 raw FEMA CSV; 08 is the one source.
 
@@ -88,29 +101,30 @@ OUTPUT
   PATHS CORRECTED 2026-08-03: this block still listed data/processed/ and a
   private output/sq3/ tree, both retired by the D-RULE move of 2026-08-02. The
   code has written to output/tables/ since; only this header had not caught up.
-    output/tables/sq3/fl_az_il/sq3_flazil_flood_risk_profile.csv  (section 1)
-    output/tables/sq3/fl_az_il/fiar_h4_state_rank_summary.csv     (section 2)
-    output/tables/sq3/fl_az_il/fiar_h4_fl_az_il_rank_test.csv     (section 2)
-    output/tables/sq3/fl_az_il/fiar_h4_state_rank_levels_ci.csv   (section 2)
-    output/tables/sq3/fl_az_il/fiar_h4_state_rank_eal_corr.csv    (section 2)
-    output/tables/sq3/fl_az_il/dyn_fl_az_il.csv                   (section 3)
+    output/tables/casestudies/fl_az_il/sq3_flazil_flood_risk_profile.csv  (section 1)
+    output/tables/casestudies/fl_az_il/fiar_h4_state_rank_summary.csv     (section 2)
+    output/tables/casestudies/fl_az_il/fiar_h4_fl_az_il_rank_test.csv     (section 2)
+    output/tables/casestudies/fl_az_il/fiar_h4_state_rank_levels_ci.csv   (section 2)
+    output/tables/casestudies/fl_az_il/fiar_h4_state_rank_eal_corr.csv    (section 2)
+    output/tables/casestudies/fl_az_il/dyn_fl_az_il.csv                   (section 3)
   Written by 09c on this stage's behalf, into 09c's own results directory:
     output/tables/sq1/response/fiar_response_gradient_flazil.csv     (section 3)
     output/tables/sq1/response/fiar_response_association_flazil.csv  (section 3)
 
-  Organised SQ3 reporting layer (additional, human-oriented; see SQ3_RESULT_SUBDIR):
-    output/tables/sq3/fl_az_il/01_flood_risk_profile.csv
-    output/tables/sq3/fl_az_il/02_fiar_levels.csv
-    output/tables/sq3/fl_az_il/02_fiar_percentile_comparison.csv
-    output/tables/sq3/fl_az_il/02_fiar_risk_correlation.csv
-    output/tables/sq3/fl_az_il/03_indicator_comparison.csv
-    output/tables/sq3/fl_az_il/03_fiar_indicator_association.csv
-    output/logs/sq3_fl_az_il_summary.txt
-    output/logs/sq3_fl_az_il_detailed.log
+  Organised case-study reporting layer (additional, human-oriented; see
+  CASESTUDY_RESULT_SUBDIR):
+    output/tables/casestudies/fl_az_il/01_flood_risk_profile.csv
+    output/tables/casestudies/fl_az_il/02_fiar_levels.csv
+    output/tables/casestudies/fl_az_il/02_fiar_percentile_comparison.csv
+    output/tables/casestudies/fl_az_il/02_fiar_risk_correlation.csv
+    output/tables/casestudies/fl_az_il/03_indicator_comparison.csv
+    output/tables/casestudies/fl_az_il/03_fiar_indicator_association.csv
+    output/logs/casestudies_fl_az_il_summary.txt
+    output/logs/casestudies_fl_az_il_detailed.log
 
 Run order: 07 → 08_NRI (writes the flood index) → 09 (writes fiar_tract) →
-10_SQ2_indicators (writes dyn panel) → 11_SQ3_statecomparison (state) →
-11_SQ3_coastal_inland.
+10_SQ2_indicators (writes dyn panel) → 14_casestudies.py (state) →
+14b_casestudies_robustness.py.
 10_SQ2_threshold is NOT an input of this stage (see D-E3 above).
 """
 
@@ -150,12 +164,12 @@ _SQ1 = core_io.load_sibling("09c_FIAR_response_link.py", "_sq1_response_link")
 # core_stats.py (a plain, side-effect-free module), shared by 09/09b/09c/09d/09e
 # and here. Equal tract weighting is the same function called with unit weights.
 #
-# Giving SQ3 its own copy was never an option: two implementations of a weighted
+# Giving the case studies their own copy was never an option: two implementations of a weighted
 # quantile would differ in their interpolation rule, and the difference would be
 # silently attributed to the state contrast rather than to the code. That drift
 # is what the shared modules were created to end.
 #
-# The function used to live in sq1_core.py, which made this line an SQ3 stage
+# The function used to live in sq1_core.py, which made this line a stage
 # importing the SQ1 library. It moved to the neutral layer on 2026-07-28 instead,
 # so nothing is being excused here: stages 00-13 may import core_io and
 # core_stats, and this stage imports neither more nor less than it uses.
@@ -164,13 +178,14 @@ policy_weighted_quantiles = core_stats.weighted_quantiles
 
 # 10_SQ2_indicators.py computes the national dynamic coverage-erosion indicators and writes
 # the harmonised tract panel (dyn_panel_tract.parquet). The FL-vs-AZ CONTRAST of those
-# indicators (section 3.2) is a comparison, so it lives here in SQ3 (SQ2 is national-only);
-# the coastal-vs-inland contrast is in 11_SQ3_coastal_inland.py. We reuse SQ2's own rollup /
+# indicators (section 3.2) is a comparison, so it lives here (SQ2 is national-only);
+# the coastal-vs-inland contrast was in the retired 11_SQ3_coastal_inland.py.
+# We reuse SQ2's own rollup /
 # bootstrap primitives so the numbers match the national machinery exactly (same pattern as
 # policy_weighted_quantiles above).
 #
 # Until 2026-08-02 those primitives were PRIVATE symbols of 10_SQ2_indicators.py and
-# this block aliased eight of them to _ind_* names — an SQ3 stage reaching into an SQ2
+# this block aliased eight of them to _ind_* names — a stage reaching into an SQ2
 # stage's internals, which meant the underscore said "safe to change" while four files
 # depended on it, and a state contrast could not compute a clustered CI without first
 # executing the entire SQ2 national module. They are now public in sq2_core, the SQ2
@@ -237,7 +252,7 @@ STATE_ABBR_TO_FIPS: dict[str, str] = {
 # as a wind hazard) and TSUN is excluded from the primary indicator (its modelled
 # losses cover only ten Pacific states, so national zeros are a coverage gap, not
 # absence of hazard). The tsunami-robustness variant (CFLD+IFLD+TSUN) is used only
-# by 11b_SQ3_robustness.py, which calls load_fema_nri_state_eal with those margins.
+# by 14b_casestudies_robustness.py, which calls load_fema_nri_state_eal with those margins.
 NRI_FLOOD_HAZARD_PREFIXES: list[str] = ["CFLD", "IFLD"]
 NRI_FLOOD_TSUN_ROBUST_PREFIXES: list[str] = ["CFLD", "IFLD", "TSUN"]
 
@@ -252,7 +267,7 @@ NRI_FLOOD_TSUN_ROBUST_PREFIXES: list[str] = ["CFLD", "IFLD", "TSUN"]
 # download.
 NRI_CSV_FILENAME = "NRI_Table_CensusTracts.csv"
 
-# 08_NRI.py is the SINGLE canonical source of the flood index. SQ3 reads its
+# 08_NRI.py is the SINGLE canonical source of the flood index. This stage reads its
 # prepared artefacts rather than re-deriving the sums from the raw CSV, so there
 # is exactly ONE definition of the NRI Flood Risk Indicator in the project.
 #
@@ -264,7 +279,7 @@ NRI_CSV_FILENAME = "NRI_Table_CensusTracts.csv"
 NRI_TRACT_INDEX_FILENAME = "nri_flood_index_tract.parquet"
 NRI_STATE_INDEX_FILENAME = "nri_flood_index_state.parquet"
 
-# Hazard-prefix set -> the column 08_NRI.py already materialised for it. SQ3 never
+# Hazard-prefix set -> the column 08_NRI.py already materialised for it. It never
 # re-sums components; it selects the margin it wants. Keyed by frozenset so the
 # caller can keep passing the prefix lists it always passed.
 _NRI_MARGIN_COLUMN: dict[frozenset, str] = {
@@ -292,12 +307,15 @@ _NRI_MARGIN_COLUMN: dict[frozenset, str] = {
 # The FIRST partner (PARTNER_STATES[0], exposed as PRIMARY_PARTNER_STATE) is the
 # PRIMARY partner: it defines the output-file slug (_PAIR_SLUG) and the legacy
 # (unsuffixed) rank-gap columns that backward-compatible downstream readers
-# (11b_SQ3_robustness.py, 13_figures.py) key on. Any additional partner is added
+# (14b_casestudies_robustness.py, 13_figures.py) key on. Any additional partner is added
 # as extra rows/columns within the SAME output files, so those file names never
 # change.
 #
-# The physical output filenames keep the fixed "*_flaz" / "sq3_flaz" stems (they
-# identify "the SQ3 state-comparison outputs" and keep run-order/figure wiring
+# The physical output filenames keep the fixed "*_flaz" / "sq3_flaz" stems. They
+# were NOT renamed at the 2026-08-14 move: the tree they sit in
+# (output/tables/casestudies/) states the family, and renaming files that had
+# just been git-mv'd would cost their history for cosmetics. They keep
+# run-order/figure wiring
 # stable); only their CONTENTS follow the states configured here.
 CASE_STATE: str = "FL"                              # the state that motivated the pairing
 PARTNER_STATES: list[str] = ["AZ", "IL"]            # partner state(s); [0] is primary
@@ -324,7 +342,10 @@ _PAIR_SLUG_US: str = "_".join(COMPARED_STATES).lower()      # "fl_az_il"
 # Filenames (relative to PROCESSED_DATA_DIR)
 FIAR_TRACT_FILENAME_TMPL = "fiar_tract_B19013_{year}.parquet"
 STATE_FLOOD_PROFILE_FILENAME = f"sq3_{_PAIR_SLUG}_flood_risk_profile.csv"   # section 1 (NRI flood risk)
-# H4 is SQ3's rank/correlation hypothesis under the confirmed numbering (SQ2 owns
+# H4 is the LEGACY analytical label for this rank/correlation test. It is NOT a
+# core current subquestion hypothesis since the 2026-08-14 restructure: the
+# filenames keep it, and the prose reads it as an illustrative case-study test.
+# Under the old numbering (SQ2 owns
 # H2 — the 2023->2024 year-change test in 10b_SQ2_robustness.py). These stems were
 # "fiar_h2_*" until 2026-07-30; the CONTENT and schemas are unchanged.
 FIAR_H4_STATE_RANK_FILENAME = "fiar_h4_state_rank_summary.csv"
@@ -341,35 +362,35 @@ FIAR_H4_RANK_LEVELS_CI_FILENAME = "fiar_h4_state_rank_levels_ci.csv"
 DYN_PANEL_FILENAME = "dyn_panel_tract.parquet"
 DYN_FLAZ_FILENAME  = f"dyn_{_PAIR_SLUG_US}.csv"   # pair-slugged (see _PAIR_SLUG_US)
 
-# Organised, human-oriented SQ3 reporting layer (additional to the canonical
+# Organised, human-oriented case-study reporting layer (additional to the canonical
 # data/processed files). Relative to the project base dir.
-ANALYSIS_NAME: str = "SQ3 state comparison — flood risk, FIAR, indicators, threshold"
+ANALYSIS_NAME: str = ("Appendix case studies — state comparison of flood risk, "
+                      "FIAR, indicators and threshold")
 
 # The provenance record. It sits beside this stage's own result directory rather
-# than under output/tables/, because that is where every other SQ3 artefact
+# than under output/tables/, because that is where every other case-study artefact
 # already lives; moving the tree is out of scope for the pass that added this.
-OUT_MANIFEST: str = os.path.join("output", "tables", "sq3", _PAIR_SLUG_US,
-                                 "sq3_statecomparison_manifest.json")
+OUT_MANIFEST: str = os.path.join("output", "tables", "casestudies",
+                                 _PAIR_SLUG_US, "casestudies_manifest.json")
 
 # Set from the CLI in __main__; read by main().
 ALLOW_DIRTY: bool = False
 FORCE_STALE: bool = False
 
-# D-RULE + D-SQ3-A (2026-08-02): the separate output/sq3/ reporting layer is
-# DISSOLVED. SQ3 result tables now sit under output/tables/sq3/ beside every
-# other question family's tables, and the run transcript and rendered summary
-# go to output/logs/ with every other stage log. SQ3 was the only family with
-# a private top-level output tree, which is exactly the inconsistency the
-# boundary rule removes.
-SQ3_RESULT_SUBDIR: str = os.path.join("output", "tables", "sq3", _PAIR_SLUG_US)
-# The CANONICAL SQ3 tables (flood profile, the three fiar_h4_* tables, the
-# dynamic-indicator contrast) also move out of data/processed/ under the
-# D-RULE: they are results, not intermediates. Same directory as the report
-# layer above, so one `output/tables/sq3/<pair>/` holds the whole cut.
-SQ3_CANONICAL_SUBDIR: str = SQ3_RESULT_SUBDIR
-SQ3_LOG_SUBDIR: str = os.path.join("output", "logs")
-SQ3_SUMMARY_FILENAME: str = f"sq3_{_PAIR_SLUG_US}_summary.txt"
-SQ3_DETAILED_LOG_FILENAME: str = f"sq3_{_PAIR_SLUG_US}_detailed.log"
+# D-RULE + D-SQ3-A (2026-08-02): the separate output/sq3/ reporting layer was
+# DISSOLVED, and these tables joined every other family's under output/tables/.
+# RENAMED 2026-08-14: the tree moved from output/tables/casestudies/ to
+# output/tables/casestudies/, because `sq3/` now belongs to the Equity analysis.
+# The boundary rule is unchanged; only the family name is.
+CASESTUDY_RESULT_SUBDIR: str = os.path.join("output", "tables", "casestudies",
+                                            _PAIR_SLUG_US)
+# The CANONICAL case-study tables (flood profile, the three fiar_h4_* tables,
+# the dynamic-indicator contrast) live in the same directory as the report
+# layer, so one `output/tables/casestudies/<pair>/` holds the whole cut.
+CASESTUDY_CANONICAL_SUBDIR: str = CASESTUDY_RESULT_SUBDIR
+CASESTUDY_LOG_SUBDIR: str = os.path.join("output", "logs")
+CASESTUDY_SUMMARY_FILENAME: str = f"casestudies_{_PAIR_SLUG_US}_summary.txt"
+CASESTUDY_DETAILED_LOG_FILENAME: str = f"casestudies_{_PAIR_SLUG_US}_detailed.log"
 
 
 def _validate_comparison_states() -> None:
@@ -405,7 +426,7 @@ _validate_comparison_states()
 # =============================================================
 # REPORTING INFRASTRUCTURE  (headings, formatting, logging, significance helpers)
 # =============================================================
-# One consistent hierarchy for the whole SQ3 console output:
+# One consistent hierarchy for the whole case-study console output:
 #   level 1  main section        print_section(number, title)
 #   level 2  numbered subsection  print_subsection("2.1", title)
 #   level 3  key result / note    print_key_result(text) / print_note(text)
@@ -425,7 +446,7 @@ _VALID_REPORT_MODES: frozenset[str] = frozenset({"summary", "full", "debug"})
 
 # Module logger. Handlers are attached in _configure_logging() (called by main());
 # at import time the module stays silent so importing it for tests has no side effects.
-log = logging.getLogger("sq3_statecomparison")
+log = logging.getLogger("casestudies")
 
 
 def _validate_report_mode() -> None:
@@ -488,7 +509,7 @@ def _configure_logging(log_path: Path) -> None:
 # ---- heading helpers -------------------------------------------------------
 
 def print_report_title(title: str) -> None:
-    """Level-0 banner at the very top of the SQ3 report."""
+    """Level-0 banner at the very top of the case-study report."""
     print("\n" + "=" * REPORT_WIDTH)
     print(title.upper().center(REPORT_WIDTH))
     print("=" * REPORT_WIDTH)
@@ -687,7 +708,7 @@ def _run_reused_quietly(func, log_path: Path, banner: str) -> None:
     """
     Run *func* (a reused-module driver that prints its own full standalone report)
     with its console output captured and re-emitted to the detailed log, so it never
-    leaks a second analysis title / "PART"/"Step" headings into the SQ3 console. In
+    leaks a second analysis title / "PART"/"Step" headings into the case-study console. In
     debug mode the output is left on the console instead.
 
     The output is captured to an in-memory buffer and forwarded through the module
@@ -730,7 +751,7 @@ def load_fema_nri_state_eal(proc_dir: str,
     aggregation is not (see the note at _NRI_MARGIN_COLUMN). 08 applies the same
     STATEFIPS <= 56 universe, so the numbers are the ones this function always
     returned. Used by the flood-risk profile and the section-2 rank-EAL
-    correlation; 11b_SQ3_robustness.py calls it with NRI_FLOOD_TSUN_ROBUST_PREFIXES
+    correlation; 14b_casestudies_robustness.py calls it with NRI_FLOOD_TSUN_ROBUST_PREFIXES
     (CFLD+IFLD+TSUN) for its tsunami-robustness check.
 
     Parameters
@@ -1563,7 +1584,8 @@ def run_flaz_dose_response(proc_dir: str, verbose: bool = False) -> None:
 
     Flips _SQ1.RESPONSE_SCOPES to the two compared states and redirects the two dose-
     response CSV names to *_flaz, then calls _SQ1.run_dose_response(verbose=verbose).
-    With verbose=False (the SQ3 default) the reused estimator prints nothing — SQ3
+    With verbose=False (the case-study default) the reused estimator prints
+    nothing — this stage
     renders its own compact 3.3 summary from the written association CSV. Reads the
     shared fiar_tract + nfip_sfh_analysis (so 09 must have run).
 
@@ -1571,7 +1593,7 @@ def run_flaz_dose_response(proc_dir: str, verbose: bool = False) -> None:
       fiar_response_gradient_flazil.csv     dose-response curves per state
       fiar_response_association_flazil.csv  rank/slope/semi-elasticity per state
     """
-    _SQ1.RESPONSE_SCOPES = list(COMPARED_STATES)           # the two states SQ3 contrasts
+    _SQ1.RESPONSE_SCOPES = list(COMPARED_STATES)           # the two states the case studies contrast
     for attr, flaz_name in _FLAZ_DOSE_REDIRECTS.items():
         setattr(_SQ1, attr, flaz_name)
     log.info("section 3.3 dose-response re-run at scopes %s (verbose=%s)", COMPARED_STATES, verbose)
@@ -1862,9 +1884,11 @@ def _write_sq3_result_dir(
     manifest: OutputManifest,
 ) -> None:
     """
-    Write the organised, numbered SQ3 result files under output/sq3/<pair>/ (an
+    Write the organised, numbered case-study result files under
+    output/tables/casestudies/<pair>/ (an
     ADDITIONAL layer alongside the canonical data/processed files that downstream
-    scripts depend on). The numbered tables are the SQ3-computed slices. Every
+    scripts depend on). The numbered tables are the case-study-computed slices.
+    Every
     write is recorded in *manifest*.
     """
     sq3_dir.mkdir(parents=True, exist_ok=True)
@@ -1894,20 +1918,20 @@ def state_rank_summary_path(base_dir: str) -> str:
 
     ONE definition, for the writer here and for every reader elsewhere. It exists
     because there were two: the D-RULE move of 2026-08-02 relocated this file from
-    data/processed/ to output/tables/sq3/<pair>/, the writer followed, and
-    11b_SQ3_robustness.py's reader did not. 11b kept joining the filename onto
+    data/processed/ to output/tables/casestudies/<pair>/, the writer followed, and
+    14b_casestudies_robustness.py's reader did not. 11b kept joining the filename onto
     proc_dir, found nothing, and silently dropped half its report — for nine days,
-    without an error, because a missing optional input looked like "SQ3 has not run
+    without an error, because a missing optional input looked like "the case studies have not run
     yet". A path spelled in two places is a path that can rot in one of them.
     """
-    return os.path.join(base_dir, SQ3_CANONICAL_SUBDIR, FIAR_H4_STATE_RANK_FILENAME)
+    return os.path.join(base_dir, CASESTUDY_CANONICAL_SUBDIR, FIAR_H4_STATE_RANK_FILENAME)
 
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     """Every file this stage declares it reads, the script that produces it, and
     the files it is derived FROM (which the staleness guard compares against).
 
-    Shared with 11_SQ3_coastal_inland.py and 11b_SQ3_robustness.py, which read
+    Shared with 11_SQ3_coastal_inland.py and 14b_casestudies_robustness.py, which read
     the same three inputs through this module's own loaders. One list, so a
     second copy cannot drift away from what is actually opened.
     """
@@ -1925,7 +1949,7 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
             path=os.path.join(proc, FIAR_TRACT_FILENAME_TMPL.format(year=year)),
             produced_by="09_SQ1_national.py --income-basis B19013",
             depends_on=(nfip,)))
-    # 08's prepared artefacts, not the raw CSV: SQ3 reads the flood index through
+    # 08's prepared artefacts, not the raw CSV: this stage reads the flood index through
     # the single canonical source. Declaring depends_on=(raw NRI,) extends the
     # staleness chain over 08 — a raw download newer than the parquets is caught.
     for filename in (NRI_TRACT_INDEX_FILENAME, NRI_STATE_INDEX_FILENAME):
@@ -1938,7 +1962,8 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
 
 def main(allow_dirty: bool = False, force: bool = False) -> None:
     """
-    SQ3 STATE comparison. Loads the shared FIAR tract files and the dynamic-indicator
+    CASE-STUDY state comparison. Loads the shared FIAR tract files and the
+    dynamic-indicator
     panel, computes all three sections (1 flood-risk profile, 2 FIAR, 3 coverage-
     response indicators), then renders one consistent report in that order followed
     by a final summary and an output-file manifest. National FIAR
@@ -1959,22 +1984,22 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # claim; an input superseded by something it was derived from produces
     # numbers about a sample that no longer exists. Both checked before any work.
     _git = core_io.require_clean_working_tree(base_dir, allow_dirty,
-                                              "11_SQ3_statecomparison.py")
+                                              "14_casestudies.py")
     _inputs = stage_inputs(base_dir)
     _declared = core_io.validate_inputs(_inputs, base_dir)
     _stale = core_io.assert_inputs_not_stale(_inputs, base_dir, force,
-                                             "11_SQ3_statecomparison.py")
+                                             "14_casestudies.py")
 
-    sq3_dir      = Path(base_dir) / SQ3_RESULT_SUBDIR
+    sq3_dir      = Path(base_dir) / CASESTUDY_RESULT_SUBDIR
     # P2: the transcript and the rendered summary are LOGS, not tables.
-    log_dir      = Path(base_dir) / SQ3_LOG_SUBDIR
+    log_dir      = Path(base_dir) / CASESTUDY_LOG_SUBDIR
     log_dir.mkdir(parents=True, exist_ok=True)
-    log_path     = log_dir / SQ3_DETAILED_LOG_FILENAME
-    summary_path = log_dir / SQ3_SUMMARY_FILENAME
+    log_path     = log_dir / CASESTUDY_DETAILED_LOG_FILENAME
+    summary_path = log_dir / CASESTUDY_SUMMARY_FILENAME
     _configure_logging(log_path)
     manifest = OutputManifest(base_dir)
 
-    log.info("SQ3 state comparison started (REPORT_MODE=%s; %s)",
+    log.info("Case-study state comparison started (REPORT_MODE=%s; %s)",
              REPORT_MODE, _comparison_label())
 
     # ------------------------------------------------------------------
@@ -1991,10 +2016,10 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # ------------------------------------------------------------------
     # COMPUTE all four sections (each returns structured results, prints nothing).
     # The reused SQ1 dose-response and SQ2 threshold pipelines run here; their
-    # console output is captured to the detailed log, never the SQ3 console.
+    # console output is captured to the detailed log, never the case-study console.
     # ------------------------------------------------------------------
     flood      = compute_flood_risk_results(df_nri, COMPARED_STATES, coastal_states)
-    res_dir = os.path.join(base_dir, SQ3_CANONICAL_SUBDIR)
+    res_dir = os.path.join(base_dir, CASESTUDY_CANONICAL_SUBDIR)
     os.makedirs(res_dir, exist_ok=True)
     manifest.add("flood-risk profile (canonical)",
                  _save_csv(flood["profile"], res_dir, STATE_FLOOD_PROFILE_FILENAME))
@@ -2031,16 +2056,17 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     manifest.add("dose-response association (canonical)",
                  os.path.join(_resp_dir, _FLAZ_DOSE_REDIRECTS["ASSOCIATION_FILENAME"]))
 
-    # Organised SQ3 reporting layer.
+    # Organised case-study reporting layer.
     _write_sq3_result_dir(sq3_dir, proc_dir, flood, fiar, indicators, manifest)
-    manifest.add("SQ3 summary", summary_path)
-    manifest.add("SQ3 detailed log", log_path)
+    manifest.add("Case-study summary", summary_path)
+    manifest.add("Case-study detailed log", log_path)
 
     # ------------------------------------------------------------------
     # REPORT (teed to the summary text file).
     # ------------------------------------------------------------------
     with _tee_stdout_to(summary_path):
-        print_report_title(f"SQ3 — state comparison: {_comparison_label(full=True)}")
+        print_report_title(
+            f"APPENDIX CASE STUDIES — state comparison: {_comparison_label(full=True)}")
         print_flood_risk_section(flood)
         print_fiar_section(fiar)
         print_indicator_section(indicators)
@@ -2053,7 +2079,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # that can.
     _manifest = core_io.stage_manifest(
         analysis=ANALYSIS_NAME,
-        script="11_SQ3_statecomparison.py",
+        script="14_casestudies.py",
         base_dir=base_dir,
         input_paths=[i.path for i in _inputs if os.path.exists(i.path)],
         outputs=[rel.replace(os.sep, "/") for _, rel in manifest.rel_items()],
@@ -2062,7 +2088,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         seed=RANDOM_SEED,
         stale_inputs=_stale,
         extra={
-            "role": "SQ3 state comparison",
+            "role": "appendix case studies — state comparison",
             "declared_inputs": _declared,
             "config": {
                 "comparison": _comparison_label(full=True),
@@ -2076,7 +2102,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     _manifest_rel = core_io.write_manifest(
         os.path.join(base_dir, OUT_MANIFEST), _manifest, base_dir)
 
-    log.info("SQ3 state comparison complete.")
+    log.info("Case-study state comparison complete.")
     print(f"\n  Manifest: {_manifest_rel}")
     print("\nDone. (Coastal vs inland is a separate file — run 11_SQ3_coastal_inland.py.)")
 
@@ -2098,7 +2124,7 @@ def _state_full_name(abbr: str) -> str:
 
 def _comparison_label(full: bool = False) -> str:
     """Human label for the comparison, e.g. 'FL vs AZ, IL' (or full state names).
-    Reused by 11b_SQ3_robustness.py for its title/headings so the two reports match."""
+    Reused by 14b_casestudies_robustness.py for its title/headings so the two reports match."""
     namer = _state_full_name if full else (lambda s: s)
     lows = ", ".join(namer(s) for s in PARTNER_STATES)
     return f"{namer(CASE_STATE)} vs {lows}"
@@ -2106,7 +2132,8 @@ def _comparison_label(full: bool = False) -> str:
 
 if __name__ == "__main__":
     _parser = argparse.ArgumentParser(
-        description="SQ3 state comparison (flood risk, FIAR, indicators, threshold).")
+        description="Appendix case studies — state comparison "
+                    "(flood risk, FIAR, indicators, threshold).")
     _parser.add_argument("--allow-dirty", action="store_true",
                          help="run even though the git working tree is dirty. Outputs from "
                               "such a run correspond to no commit and must not be cited as "
@@ -2118,6 +2145,6 @@ if __name__ == "__main__":
     ALLOW_DIRTY = _args.allow_dirty
     FORCE_STALE = _args.force
     # No console tee here: this stage already routes its full detail to
-    # SQ3_DETAILED_LOG_FILENAME through _configure_logging(), at a fixed path, in
+    # CASESTUDY_DETAILED_LOG_FILENAME through _configure_logging(), at a fixed path, in
     # write mode. A second tee would duplicate every line into a second file.
     main(allow_dirty=_args.allow_dirty, force=_args.force)

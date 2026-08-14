@@ -1,8 +1,10 @@
 # NFIP flood-insurance affordability — MSc thesis code
 
 ETH Zürich. Post-Risk-Rating-2.0 flood-insurance affordability in US census
-tracts: the burden distribution (SQ1), the burden threshold (SQ2), geographic
-contrasts (SQ3) and the equity gradient (SQ4).
+tracts: the burden distribution (SQ1), the burden threshold (SQ2) and the
+equity gradient (SQ3). FL/AZ/IL state contrasts are retained as appendix case
+studies. The coastal/inland contrast was retired on 2026-08-14; Equity was
+renumbered from SQ4 to SQ3 in the same change, with no statistical change.
 
 **Reproducibility outranks every other criterion in this repository.** Every
 stage that writes an artefact also writes a manifest recording the commit, the
@@ -77,7 +79,8 @@ output/         tables, figures, logs, manifests
 **Layering rule.** Stages 00–13 may import `core_io` and `core_stats`. Only SQ1
 stages (09, 09b, 09c, 09d, 09e) may import `sq1_core` — an SQ2 stage importing it
 would mean SQ2 knows about SQ1's benchmarks and verdicts. The exception that used
-to exist, `11_SQ3_statecomparison.py` reaching into `sq1_core` for
+to exist, `14_casestudies.py` (then `11_SQ3_statecomparison.py`) reaching
+into `sq1_core` for
 `weighted_quantiles`, was closed by moving that function to `core_stats.py`.
 
 One named exception remains: `03b_counting_unit_diagnostic.py` imports the CBO
@@ -96,7 +99,7 @@ on an input that is older than something it was derived from:
 ```
 python src/09_SQ1_national.py --income-basis B19013
 python src/10_SQ2_threshold.py --mode final
-python src/12_SQ4_equity.py
+python src/11_SQ3_equity.py
 ```
 
 | Flag | Effect |
