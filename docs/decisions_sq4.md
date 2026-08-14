@@ -2111,4 +2111,7 @@ files, and the SQ1 files. `13_figures.py` was not redesigned.
 
 ### Commit
 
-Recorded in `docs/sq4_results_manifest.md` once created.
+Freeze commit `f4b4e3f7` — *Freeze SQ4 equity protection margins*. It carries
+the code, the docs, the tests and the canonical artefacts together; the hash
+itself is recorded in the follow-up documentation commit, because a commit
+cannot contain its own hash.

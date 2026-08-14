@@ -1,5 +1,7 @@
 # SQ4 results manifest — frozen 2026-08-14
 
+Freeze commit: `f4b4e3f70f53`
+
 Generated from the canonical artefacts, not typed by hand. Every figure
 below is read from the CSV a reader would cite.
 
