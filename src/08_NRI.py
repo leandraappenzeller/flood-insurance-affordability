@@ -79,15 +79,16 @@ OUTPUT
 
 CONSUMERS (later steps)
 -----------------------
-  * 11_SQ3_statecomparison.py — its load_fema_nri_state_eal READS the state
+  * 14_casestudies.py — its load_fema_nri_state_eal READS the state
     rollup below and selects FLOOD_EALT; its coastal helpers read the tract file's
     CFLD_EALT. Since 2026-07-30 it no longer re-derives anything from the raw CSV.
-  * 11_SQ3_coastal_inland.py — derives the coastal/inland grouping from the tract
+  * 11_SQ3_coastal_inland.py (RETIRED 2026-08-14) — derived the coastal/inland
+    grouping from the tract
     file's CFLD_EALT (a state is coastal iff >=1 tract has CFLD_EALT > 0).
   * 11b_SQ3_robustness.py — reuses that loader with the tsunami-robust margins
     (CFLD+IFLD+TSUN) for the "NRI Flood Risk Indicator Tsunami Robustness" check,
     which reads FLOOD_EALT_tsun_robust below.
-  * 12_SQ4_equity.py — uses CFLD+IFLD (the canonical indicator margins).
+  * 11_SQ3_equity.py — uses CFLD+IFLD (the canonical indicator margins).
 
 Reading the stored artefact rather than re-summing also makes these numbers
 BIT-STABLE. DuckDB's parallel SUM over the ~72k raw tract rows is not associative
@@ -224,7 +225,7 @@ def build_tract_index(con: duckdb.DuckDBPyConnection, nri_path_sql: str) -> pd.D
 
     WHY POPULATION IS HERE (added 2026-08-02). It is not a flood quantity, and on
     its own it would not earn a place in a flood-index artefact. It is here
-    because 12_SQ4_equity needed exactly one column from the raw NRI CSV — this
+    because 11_SQ3_equity needed exactly one column from the raw NRI CSV — this
     one — and reading it there meant the project had TWO NRI readers with two
     different universes: this file's 51-state, valid-tract filter (84,093 tracts)
     and a raw read that bypassed it (85,154 rows). Carrying POPULATION through the
@@ -273,7 +274,7 @@ def build_state_rollup(df_tract: pd.DataFrame) -> pd.DataFrame:
     FLOOD_EALT_per_tract (size-normalised — the state TOTAL is partly just a
     function of how many tracts a state has), each state's share and rank in the
     US flood-EAL distribution, and the dominant flood hazard (among the indicator
-    margins). Directly serves the state-level consumers (11_SQ3_statecomparison.py).
+    margins). Directly serves the state-level consumers (14_casestudies.py).
     """
     comp_cols = [f"{p}_EALT" for p in FLOOD_COMPONENT_PREFIXES]
     agg = {c: "sum" for c in comp_cols}

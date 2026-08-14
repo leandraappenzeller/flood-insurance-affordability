@@ -419,9 +419,9 @@ class TestTheStageDeclaresTheGeographyInputs:
 
 
 # ===========================================================================
-# SECTION H6 — the SQ4 H6 / H8b risk-control path joins Connecticut correctly
+# SECTION H6 — the SQ3 H6 / H8b risk-control path joins Connecticut correctly
 # ===========================================================================
-# D-SQ4-CT (author-approved 2026-08-11). The same defect, in a second caller.
+# D-SQ3-CT (author-approved 2026-08-11). The same defect, in a second caller.
 #
 # 12_SQ4_equity._h6_risk_controls() left-merges sfha_share/prefirm_share onto the
 # FIAR panel. Against the UNHARMONISED aggregate the Connecticut side of that
@@ -449,15 +449,15 @@ class TestTheStageDeclaresTheGeographyInputs:
 # route. The source checks (H1) are kept as a cheap second line, never the only
 # line.
 
-_EQ_PATH = os.path.join(_SRC, "12_SQ4_equity.py")
+_EQ_PATH = os.path.join(_SRC, "11_SQ3_equity.py")
 # The FIAR-decomposition estimation frame moved out of 12 on 2026-08-13, when the
-# premium/income/FIAR analysis stopped being a primary SQ4 hypothesis and became
+# premium/income/FIAR analysis stopped being a primary SQ3 hypothesis and became
 # a supplementary appendix (docs/decisions_sq4.md, D-H6C-APPENDIX). The FRAME is
 # what these tests need — it is where the risk-control merge lands — so they
 # follow it to 12c. The RISK CONTROLS themselves did not move: `_h6_risk_controls`
 # is still 12's, because H8b calls it there, and the H1 source checks below still
 # read it out of 12. Nothing about the Connecticut defect or its repair changed.
-_AP_PATH = os.path.join(_SRC, "12c_SQ4_appendix_fiar_decomposition.py")
+_AP_PATH = os.path.join(_SRC, "11c_SQ3_appendix_fiar_decomposition.py")
 _NFIP_REAL = os.path.join(_ROOT, "data", "processed", "nfip_sfh_analysis.parquet")
 
 

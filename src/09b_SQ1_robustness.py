@@ -237,7 +237,8 @@ ACS_MOE_Z_90: float = 1.645
 ROB7_CV_GRID: tuple[float, ...] = (0.15, 0.20, 0.25, 0.30, 0.40, 0.50)
 
 # ROB1 geographies. NATIONAL ONLY by default: SQ1 is a national question and
-# state comparisons belong to SQ3 (11_SQ3_statecomparison.py). Add an
+# state comparisons belong to the appendix case studies
+# (14_casestudies.py). Add an
 # abbreviation here only with a documented reason.
 ROB1_GEOGRAPHIES: list[str] = ["National"]
 

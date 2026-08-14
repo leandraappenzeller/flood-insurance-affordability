@@ -3,7 +3,7 @@
 ==========================================================================
 ILLUSTRATIVE CASE STUDIES (appendix; NOT a core subquestion)
 -----------------------------------------------------------
-RENAMED 2026-08-14, from 11_SQ3_statecomparison.py. The thesis's SQ3 is now the
+RENAMED 2026-08-14, from 14_casestudies.py. The thesis's SQ3 is now the
 EQUITY analysis (src/11_SQ3_equity.py). This FL vs AZ/IL comparison is retained
 as APPENDIX / ILLUSTRATIVE CASE STUDIES: it is not a core subquestion, it
 supplies no primary hypothesis evidence, and it is not the retired
@@ -27,7 +27,7 @@ one survives, as an appendix case study:
     and the partner-state list are set by the CASE_STATE / PARTNER_STATES
     config block near the top — edit those and the whole comparison re-targets a
     different case and/or set of partner states).
-  * 11_SQ3_coastal_inland.py — the COASTAL vs INLAND cut, RETIRED and deleted
+  * 11_SQ3_coastal_inland.py (retired 2026-08-14) — the COASTAL vs INLAND cut, RETIRED and deleted
     on 2026-08-14. It used to import THIS module
     and reuses its shared infrastructure (constants, loaders, the coastal helpers,
     the SQ1/SQ2 primitives), so the two files never duplicate machinery. Run it
@@ -1710,7 +1710,7 @@ def print_indicator_section(results: dict[str, pd.DataFrame]) -> None:
                         "95% CI", "Primary inference"])
     print_note("Primary inference = the slope CI. Confounder-adjusted burden thresholds are "
                "reported nationally (10_SQ2_threshold.py) and at coastal/inland group scope "
-               "(11_SQ3_coastal_inland.py) — there is no per-state threshold (D-E3).")
+               "(11_SQ3_coastal_inland.py, retired 2026-08-14) — there is no per-state threshold (D-E3).")
     print_note("Secondary descriptive association (Spearman rho) and semi-elasticities: "
                f"{_FLAZ_DOSE_REDIRECTS['ASSOCIATION_FILENAME']}.")
     print_key_result(_dose_response_key_result(assoc))
@@ -1791,7 +1791,7 @@ def print_output_manifest(manifest: OutputManifest) -> None:
 # %%
 # =============================================================
 # SHARED GEOGRAPHY HELPERS (used by section 1 here, and imported by
-# 11_SQ3_coastal_inland.py for the coastal-vs-inland grouping)
+# 11_SQ3_coastal_inland.py (retired 2026-08-14) for the coastal-vs-inland grouping)
 # =============================================================
 
 def _load_nri_tract_index(proc_dir: str, columns: list[str]) -> pd.DataFrame:
@@ -1827,7 +1827,7 @@ def _coastal_state_fips_from_nri(proc_dir: str) -> frozenset[str]:
     CFLD_EALT > 0 in the FEMA NRI; territories excluded. FIPS-keyed companion to
     _coastal_states_from_nri (which returns abbreviations) -- the dynamic-indicator
     panel is keyed on state_fips, so the group membership test needs FIPS. Used by
-    11_SQ3_coastal_inland.py.
+    11_SQ3_coastal_inland.py (retired 2026-08-14).
     """
     df = _load_nri_tract_index(proc_dir, ["state_fips", "CFLD_EALT"])
     return frozenset(df.loc[df["CFLD_EALT"] > 0, "state_fips"].unique())
@@ -1835,14 +1835,14 @@ def _coastal_state_fips_from_nri(proc_dir: str) -> frozenset[str]:
 
 # %%
 # =============================================================
-# SHARED INPUT LOADING (also imported by 11_SQ3_coastal_inland.py)
+# SHARED INPUT LOADING (also imported by 11_SQ3_coastal_inland.py (retired 2026-08-14))
 # =============================================================
 
 def load_fiar_by_year(proc_dir: str, years: list[int]) -> dict[int, pd.DataFrame]:
     """
     Load the SHARED per-tract FIAR file written by 09_SQ1_national.py, one per
     year. The FIAR arms of both geographic cuts (section 2 here, the coastal cut in
-    11_SQ3_coastal_inland.py) are a re-slicing of this file by geography; nothing
+    11_SQ3_coastal_inland.py (retired 2026-08-14)) are a re-slicing of this file by geography; nothing
     here recomputes FIAR.
     """
     df_fiar_by_year: dict[int, pd.DataFrame] = {}
@@ -1861,7 +1861,7 @@ def _load_dyn_panel(proc_dir: str) -> "pd.DataFrame | None":
     """
     Load the harmonised dynamic coverage-erosion panel (dyn_panel_tract.parquet,
     written by 10_SQ2_indicators.py) once. Used by section 3.2 here and by the
-    coastal cut in 11_SQ3_coastal_inland.py (both re-slice the same panel by
+    coastal cut in 11_SQ3_coastal_inland.py (retired 2026-08-14) (both re-slice the same panel by
     geography). Returns None (with a logged note) if the panel is missing, so each
     contrast can be skipped gracefully when 10_SQ2_indicators.py has not been run.
     """
@@ -1931,7 +1931,7 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     """Every file this stage declares it reads, the script that produces it, and
     the files it is derived FROM (which the staleness guard compares against).
 
-    Shared with 11_SQ3_coastal_inland.py and 14b_casestudies_robustness.py, which read
+    Shared with 11_SQ3_coastal_inland.py (retired 2026-08-14) and 14b_casestudies_robustness.py, which read
     the same three inputs through this module's own loaders. One list, so a
     second copy cannot drift away from what is actually opened.
     """
@@ -1970,7 +1970,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     (09_SQ1_national.py) and the dynamic panel (10_SQ2_indicators.py) must already
     exist; 10_SQ2_threshold.py is NOT required (there is no per-state Hansen arm —
     author decision D-E3). The COASTAL vs INLAND cut is a separate file — run
-    11_SQ3_coastal_inland.py.
+    11_SQ3_coastal_inland.py (retired 2026-08-14).
     """
     _validate_report_mode()
     _force_utf8_stdout()
@@ -2104,7 +2104,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
 
     log.info("Case-study state comparison complete.")
     print(f"\n  Manifest: {_manifest_rel}")
-    print("\nDone. (Coastal vs inland is a separate file — run 11_SQ3_coastal_inland.py.)")
+    print("\nDone.")
 
 
 def _save_csv(df: pd.DataFrame, proc_dir: str, filename: str) -> str:

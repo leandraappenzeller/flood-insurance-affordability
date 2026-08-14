@@ -2115,3 +2115,36 @@ Freeze commit `f4b4e3f7` — *Freeze SQ4 equity protection margins*. It carries
 the code, the docs, the tests and the canonical artefacts together; the hash
 itself is recorded in the follow-up documentation commit, because a commit
 cannot contain its own hash.
+
+
+---
+
+## Migration note — Equity renumbered SQ4 → SQ3 (2026-08-14)
+
+The analysis recorded in this file is the thesis's **SQ3** as of 2026-08-14. It
+was numbered **SQ4** throughout the decisions above, and those entries keep that
+label: they were taken under it, and rewriting them would falsify the record.
+
+What changed on 2026-08-14 was **structural only**:
+
+| was | is |
+|---|---|
+| `src/12_SQ4_equity.py` | `src/11_SQ3_equity.py` |
+| `src/12b_SQ4_robustness.py` | `src/11b_SQ3_robustness.py` |
+| `src/12c_SQ4_appendix_fiar_decomposition.py` | `src/11c_SQ3_appendix_fiar_decomposition.py` |
+| `output/tables/sq4/{primary,robustness,descriptive,appendix}/` | `output/tables/sq3/...` |
+| `docs/sq4_results_manifest.md` | `docs/sq3_results_manifest.md` |
+
+The former coastal/inland SQ3 was retired in the same change; its decision
+record is `docs/decisions_sq3.md`, banner-marked as retired. The FL/AZ/IL state
+comparison survives as appendix case studies (`src/14_casestudies.py`).
+
+**No statistical change.** Every canonical Equity output was regenerated under
+the new namespace and compared against the frozen artefacts at commit
+`f4b4e3f7`: 95 files, 1,906 columns, **zero mismatches**, and all eighteen
+explicit freeze pins exact. H6a, H6b, H7, H8 and H9 keep their numbers.
+
+`docs/decisions_sq4.md` and `docs/preregistration_sq4.md` keep their filenames
+for the same reason their contents keep the SQ4 label. `scripts/sq4_*.py` and
+`output/tables/sq4/diagnostics/` likewise: they are the record of decisions taken
+while the analysis was SQ4, and frozen provenance strings name them.

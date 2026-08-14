@@ -79,7 +79,7 @@ def _load(fname, alias):
     return mod
 
 
-eq = _load("12_SQ4_equity.py", "_inc_equity")
+eq = _load("11_SQ3_equity.py", "_inc_equity")
 
 FIG_DIR = os.path.join(_ROOT, "output", "figures", "sq4")
 TAB_DIR = os.path.join(_ROOT, "output", "tables", "sq4", "diagnostics")

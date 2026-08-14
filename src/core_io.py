@@ -31,7 +31,7 @@ each other.
 THE LAST LINE, added 2026-08-02 with sq2_core.py. The rule above used to
 describe only downward imports, and the violation the repository actually had
 was SIDEWAYS: 11_SQ3_statecomparison.py, 11_SQ3_coastal_inland.py and
-12_SQ4_equity.py reached PRIVATE symbols of 10_SQ2_indicators.py and
+11_SQ3_equity.py reached PRIVATE symbols of 10_SQ2_indicators.py and
 10_SQ2_threshold.py — nineteen objects plus an in-force wrapper and an outcome
 aggregation. Loading a stage to borrow a function also EXECUTES that stage,
 which is the load_sibling caveat two sections below. Those symbols are public
@@ -152,7 +152,7 @@ def load_sibling(filename: str, alias: str, src_dir: str | None = None):
     this loader, which is a duplicated mechanism for un-duplicating definitions.
     They were removed on 2026-08-06 and every one now calls this function:
     09_SQ1_national, 09b_SQ1_robustness, 09c_FIAR_response_link,
-    09e_income_basis_comparison, 11_SQ3_coastal_inland, 11_SQ3_statecomparison,
+    09e_income_basis_comparison, 14_casestudies,
     11b_SQ3_robustness, 12b_SQ4_robustness, 13_figures.
 
     Until that date this paragraph listed the nine by an abbreviated name and

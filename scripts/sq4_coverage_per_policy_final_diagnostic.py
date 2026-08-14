@@ -124,11 +124,11 @@ import core_io                                                    # noqa: E402
 # The primary stage, read-only: its universe builder, its D1 covariate list, its
 # D1 design matrix and its OLS. Loading it executes nothing (guarded by
 # __main__). Nothing here re-derives an SQ4 definition.
-eq = core_io.load_sibling("12_SQ4_equity.py", "_eq_for_cpp_diag")
+eq = core_io.load_sibling("11_SQ3_equity.py", "_eq_for_cpp_diag")
 # The robustness stage, read-only, for two neutral test statistics that already
 # exist in this project. Borrowed rather than re-implemented so a Breusch-Pagan
 # here means what a Breusch-Pagan means everywhere else in SQ4.
-rb = core_io.load_sibling("12b_SQ4_robustness.py", "_rb_for_cpp_diag")
+rb = core_io.load_sibling("11b_SQ3_robustness.py", "_rb_for_cpp_diag")
 
 # ---------------------------------------------------------------------------
 # Constants

@@ -36,7 +36,7 @@ tr = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(tr)
 
 # The SQ2 family core, where aggregate_outcome_year (TEST CLASS 7) has lived
-# since 2026-08-02 — 12_SQ4_equity.py calls it too, so it is not one stage's
+# since 2026-08-02 — 11_SQ3_equity.py calls it too, so it is not one stage's
 # private machinery. 10_SQ2_threshold imports it back and its outcome call sites
 # are unchanged; these tests are pointed at the definition, not at a re-export.
 sys.path.insert(0, _SRC_DIR)

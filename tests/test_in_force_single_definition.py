@@ -41,7 +41,7 @@ WHAT CHANGED ON 2026-08-02, AND WHY THE GUARANTEE DID NOT WEAKEN
 -----------------------------------------------------------------
 `_in_force_sql` moved OUT of `10_SQ2_threshold.py` and into `sq2_core.py`, the
 SQ2 family core, together with its only caller (`aggregate_outcome_year`) — it
-is public there, as `in_force_sql`, because `12_SQ4_equity.py` was already
+is public there, as `in_force_sql`, because `11_SQ3_equity.py` was already
 calling it and had been reaching a PRIVATE symbol of another stage to do so.
 
 A move changes WHERE the site is, so the site accounting had to follow it. Three
@@ -61,7 +61,7 @@ things kept the claim at least as strong as it was:
     documented non-owner (09_SQ1_national.py, below).
 
 The move to a shared core makes the "single site" claim cleaner rather than
-looser: the SQ2/SQ4 branch of the pipeline now has ONE wrapper serving two
+looser: the SQ2/SQ3 branch of the pipeline now has ONE wrapper serving two
 question families, where it had one wrapper plus one stage reaching into
 another stage's internals.
 
@@ -116,10 +116,10 @@ WRAPPER_OWNERS: dict[str, int] = {
 WRAPPER_CONSUMERS: dict[str, int] = {
     "10_SQ2_indicators.py": 2,  # sq2_core.in_force_sql; was an OWNER until 2026-08-06
     # sq2_core.in_force_sql, twice: H9's policy universe, and (since the
-    # 2026-08-14 equity freeze) the SQ4 contract-term pass that builds the
+    # 2026-08-14 equity freeze) the SQ3 contract-term pass that builds the
     # strict valid-code combined deductible from the policy file. Both borrow
     # the same wrapper; neither defines one.
-    "12_SQ4_equity.py": 2,
+    "11_SQ3_equity.py": 2,
 }
 
 # The one file that calls 07's predicate directly WITHOUT owning an
@@ -285,7 +285,7 @@ def test_no_other_file_defines_an_in_force_wrapper() -> None:
         + "\n".join(f"    {o}" for o in offenders)
         + "\n\n  The wrapper checks 07's predicate against config before use, and "
           "a second copy of it is a second thing to keep in step with config. "
-          "Import the existing one — sq2_core.in_force_sql for the SQ2/SQ3/SQ4 "
+          "Import the existing one — sq2_core.in_force_sql for the SQ2/SQ3/SQ3 "
           "family — rather than writing another.\n  Owners: "
         + ", ".join(sorted(WRAPPER_OWNERS)))
 

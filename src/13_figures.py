@@ -63,7 +63,7 @@ Figures:
   (mean premium / median household income). NOTE: the filename slug is
   historical; the figure itself is purely descriptive and carries no
   literature-benchmark framing.
-  tract_corr_poverty_vs_flood_risk — SQ4: hexbin of every ACS-valid tract's
+  tract_corr_poverty_vs_flood_risk — SQ3: hexbin of every ACS-valid tract's
   poverty share (x) against the project's flood-risk indicator (y = log1p of
   FLOOD_EALT, coastal + inland, from 08_NRI's tract artefact), with an OLS fit,
   a poverty-decile binned mean and Spearman rho. ONE figure since 2026-08-03:
@@ -118,40 +118,40 @@ Figures:
   (count, USD hundreds-of-billions, USD billions and a share do not share an
   axis). Each cell shows 2023 vs 2024 as absolute bars with the value labelled;
   no % rates. Rows = low/medium/high, columns = the six metrics.
-  nfip_coverage_by_income_tercile — SQ4: one pie per LOW/MEDIUM/HIGH income
+  nfip_coverage_by_income_tercile — SQ3: one pie per LOW/MEDIUM/HIGH income
   tercile (equal tract counts by ACS B19013 median household income) showing the
   share of tracts with no / 1-10 / >10 in-force single-family NFIP policies.
   One figure per year in YEARS: the latest year keeps this unsuffixed filename,
   earlier years get a _{year} suffix (nfip_coverage_by_income_tercile_2023).
-  poverty_share_county_map — SQ4: CONUS county choropleth of the tract-aggregated
+  poverty_share_county_map — SQ3: CONUS county choropleth of the tract-aggregated
   poverty share (100 * sum(below_poverty) / sum(poverty_total) over the county's
   tracts), county polygons from geojson-counties-fips.json, state outlines for
   orientation. (Ported from 16_illustration.py.)
-  poverty_share_tract_map — SQ4: tract-level companion to the county map — same
+  poverty_share_tract_map — SQ3: tract-level companion to the county map — same
   data, palette, window and scale, but one polygon per census tract (no county
   aggregation). Tract polygons from the Census cb_2020_us_tract_500k shapefile
   (fetched by the SECTION 8 premium maps); skipped if pyshp/geometry unavailable.
-  equity_coef_forest / equity_coef_forest_standardised — SQ4: the poverty-slope
+  equity_coef_forest / equity_coef_forest_standardised — SQ3: the poverty-slope
   forest, split on 2026-08-03. The chapter figure is the effect per +10 pp
   poverty in each metric's own units; its standardised companion (SD per SD,
   comparable across metrics) is appendix/sq4.
-  sq4_h7a_sensitivity — SQ4 CORE: forest of H7a's δ = HBS − median-implied
+  sq4_h7a_sensitivity — SQ3 CORE: forest of H7a's δ = HBS − median-implied
   burdened share across the confirmatory row and its three sensitivity rows
   (τ* at each end of its cluster CI, and the Step-E mean-based variant), with
   the primary's county-block CI, its plus-one p and its verdict. Reads
   03_h7a_confirmatory_{year}.csv.
-  sq4_tercile_gap_waterfall — SQ4 CORE: waterfall of the low-minus-high tercile
+  sq4_tercile_gap_waterfall — SQ3 CORE: waterfall of the low-minus-high tercile
   gap in coverage-decline rate into its two exact margins (extensive − cushion
   = net), each with its published bootstrap CI, non-significant margins muted,
   and the preregistered share-gap statistic quoted beside them. Reads
   04_h8a_rate_gaps_post_hoc_{year}.csv + 04_h8a_low_minus_high_gap_{year}.csv.
-  sq4_zone_contrast — SQ4 CORE, two panels. Left: CER by canonical income
+  sq4_zone_contrast — SQ3 CORE, two panels. Left: CER by canonical income
   tercile and flood zone (H8c E1, pipeline floor), zone encoded by lightness
   and hatch so it never borrows the tercile palette, with each zone's tercile
   composition beneath the bars. Right: the four E2 within-tract gaps —
   CER(outside SFHA) − CER(inside SFHA) compared inside the same tract — at both
   floors and both weightings, with their bootstrap CIs.
-  sq4_h7b_misclassification_heatmap — SQ4 CORE: income tercile × {actually
+  sq4_h7b_misclassification_heatmap — SQ3 CORE: income tercile × {actually
   burdened (HBS), called burdened by the median rule, difference}, cells
   printed, single-hue shading on magnitude, and one bold outline on the
   difference column outside the lowest tercile — the burdened households a
@@ -160,9 +160,9 @@ Figures:
   12_SQ4_equity's H7A_ARITHMETIC_NOTE saying so.
   THE FOUR sq4_h6_* FIGURES BELOW ARE APPENDIX CONSUMERS SINCE 2026-08-13.
   The premium / income / FIAR decomposition they draw — the preregistered H6,
-  briefly relabelled H6c — is no longer a primary SQ4 hypothesis. It moved to
-  src/12c_SQ4_appendix_fiar_decomposition.py and now writes only under
-  output/tables/sq4/appendix/; these four read there, through the separate
+  briefly relabelled H6c — is no longer a primary SQ3 hypothesis. It moved to
+  src/11c_SQ3_appendix_fiar_decomposition.py and now writes only under
+  output/tables/sq3/appendix/; these four read there, through the separate
   _sq4_appendix_read() reader, and never fall back to the stale sq4/primary/
   03_h6_* copies (which 12 deletes on every final write). The final primary H6
   block is H6a and H6b, both Section D1, and neither is drawn by these four.
@@ -171,7 +171,7 @@ Figures:
   (which still say "H6" and "base H6 model") and the "nested primary ladder" /
   mechanism framing below are unchanged, and whether all four survive as
   appendix figures is an author decision. No number changes either way.
-  sq4_h6_poverty_fiar_deciles — SQ4 PRESENTATION, the simplest slide in the SQ4
+  sq4_h6_poverty_fiar_deciles — SQ3 PRESENTATION, the simplest slide in the SQ3
   deck and the entry point to the decomposition: tract poverty rate against FIAR, the sample
   split into ten equal-count poverty deciles, each drawn at its median poverty
   rate and its median FIAR, ten points joined by a guide line. Deliberately poor
@@ -182,7 +182,7 @@ Figures:
   stage's own build_decomposition_sample() over 12's universe, row-count-checked
   against the published core-specification n so the slide cannot stand on a
   pre-geography-repair universe.
-  sq4_h6_poverty_fiar_relationship — SQ4 PRESENTATION, drawn BEFORE the gradient
+  sq4_h6_poverty_fiar_relationship — SQ3 PRESENTATION, drawn BEFORE the gradient
   figure below: the descriptive, unadjusted tract-level relationship between the
   poverty rate and FIAR, as a binned scatter over the base H6 estimation sample.
   Twenty equal-count poverty bins, each point the within-bin median of BOTH
@@ -194,17 +194,17 @@ Figures:
   stage's own build_decomposition_sample(), and the row count is asserted
   against the core specification's published n so the two slides describe one
   population.
-  sq4_h6_premium_income_fiar_gradient — SQ4 PRESENTATION: the H6 poverty gradient
+  sq4_h6_premium_income_fiar_gradient — SQ3 PRESENTATION: the H6 poverty gradient
   on median premium, median household income and FIAR, three panels, drawn for
   all three rungs of the nested primary ladder (raw / + flood risk / + coverage)
   because H6 has no headline rung and the attenuation ALONG the ladder is what
   the preregistered A3 expectations are about. One hue light->dark, because the
-  rungs are ordered. Points only: no SQ4 artefact publishes a CI for these
+  rungs are ordered. Points only: no SQ3 artefact publishes a CI for these
   coefficients, so none is drawn. Log points, not percent — exp(b)-1 would be a
   nonlinear transform of a published estimate. beta_FIAR = beta_premium -
   beta_income is re-checked on the values the figure places, and the canonical
   diagnostic's own worst gap is quoted on the image.
-  sq4_h6_fiar_gradient_presentation — SQ4 PRESENTATION, the same H6 result as
+  sq4_h6_fiar_gradient_presentation — SQ3 PRESENTATION, the same H6 result as
   the figure above with the decomposition removed: the FIAR outcome ALONE, one
   lollipop per nested specification, labelled as a percent difference per +10 pp
   of tract poverty rather than in log points. 100 x (exp(beta) - 1) is a DISPLAY
@@ -216,7 +216,7 @@ Figures:
   a unit no artefact carries. Each drawn coefficient is checked against the
   canonical identity diagnostic's beta_fiar, and each printed percentage against
   its own transform, before the figure is saved.
-  sq4_h7a_household_vs_tract_classification — SQ4 PRESENTATION: SQ4's one
+  sq4_h7a_household_vs_tract_classification — SQ3 PRESENTATION: SQ3's one
   confirmatory test on one slide. The household above-reference share (HBS) and
   the tract-classification share as two markers on a zoomed axis, with delta,
   its 95% county-block bootstrap CI and its one-sided p beneath them. The CI is
@@ -226,7 +226,7 @@ Figures:
   is the national policy-weighted median FIAR, printed from the artefact and
   cross-checked against SQ1's own published row — an empirical relative
   reference, never called an affordability threshold.
-  sq4_h8a_adjustment_by_income_tercile — SQ4 PRESENTATION, the companion slide to
+  sq4_h8a_adjustment_by_income_tercile — SQ3 PRESENTATION, the companion slide to
   sq4_h8c_sfha_income_cer and built to the same grammar so the two sit side by
   side: grouped bars over the three income terciles, values on the bar ends,
   strong zero rule, tercile-coloured tick labels, two-line footer. Draws the W4
@@ -247,7 +247,7 @@ Figures:
   not follow the same policies across years. Every drawn value is checked against
   the upstream factory artefact the tables are rendered from, so a stale
   published table stops the figure. Post hoc and exploratory; no p-value drawn.
-  sq4_h8c_sfha_income_cer — SQ4 PRESENTATION: CER inside vs outside the SFHA for
+  sq4_h8c_sfha_income_cer — SQ3 PRESENTATION: CER inside vs outside the SFHA for
   each canonical income tercile, grouped bars about a zero line (CER > 0 = policies
   lost, CER < 0 = gained), zones direct-labelled rather than legended. Canonical
   national cuts at the pipeline cell floor ONLY; the floor-1 sensitivity is a
@@ -255,7 +255,7 @@ Figures:
   within-tract E2 companion (same floor, policy-weighted, with its CI) is quoted
   beneath, because a between-cell zone contrast invites the geography question
   and E2 is the answer to it. Exploratory, per W5; no p-value drawn.
-  sq4_h9_crs_participation_depth — SQ4 PRESENTATION, two panels: share of policies
+  sq4_h9_crs_participation_depth — SQ3 PRESENTATION, two panels: share of policies
   in a CRS community by income tercile (bars from zero — it is a share), and mean
   CRS class among PARTICIPANTS by income tercile (dots on a zoomed axis, which
   carries no baseline claim, and says it is zoomed). Different denominators, so
@@ -359,7 +359,7 @@ Output is grouped by THESIS CHAPTER, not written flat:
     Part 2 arithmetic, from part 1's 70: −1 (the two poverty-vs-flood figures
     became one) +1 tercile poverty pies +4 tract income-tercile maps +1 the 2016
     CBO growth comparison +1 the standardised coefficient forest = 76.
-    Part 3a: +4 SQ4 core figures (H7a sensitivity, tercile-gap waterfall, zone
+    Part 3a: +4 SQ3 core figures (H7a sensitivity, tercile-gap waterfall, zone
     contrast, misclassification heatmap) = 80. The W6 diagnostics figures stay
     deferred to part 3b — their per-observation parquets do not exist until the
     author's final full runs — and their TODO sits at the equity-diagnostics block.
@@ -396,7 +396,7 @@ other match is this line itself, which quotes the pattern.
 
 The SQ2 recolour left the backlog on 2026-08-06: the income-group figure now
 takes its palette from TERCILE_COLORS, so the question the marker asked no
-longer exists and the marker went with it. The SQ4 core figures left it on
+longer exists and the marker went with it. The SQ3 core figures left it on
 2026-08-03 and are built — see FIGURE_GROUPS and their save sites.
 
 This paragraph twice carried a wrong count. It used to say "all eight", never
@@ -436,7 +436,7 @@ every figure — which is what core_io.load_sibling's contract had always assume
 #   GROUP 4/5 — SQ3: geography
 #       FL vs AZ vs IL national distribution; risk-vs-burden; NRI flood-risk
 #       county + state maps; the NFIP premium choropleths
-#   GROUP 5/5 — SQ4: equity
+#   GROUP 5/5 — SQ3: equity
 #       HBS decomposition; income-tercile levels; the equity regression
 #       battery (appendix/regression_diagnostics); poverty maps;
 #       poverty-vs-flood-risk; the FIAR dose-response gradient
@@ -722,7 +722,7 @@ FIGURE_GROUPS: dict[str, str] = {
     "sq3_nri_flood_eal_county_map":                 "appendix/sq3",
     "sq3_nri_flood_risk_indicator_state_map":       "appendix/sq3",
 
-    # ---------------- SQ4 — equity ------------------------------------------
+    # ---------------- SQ3 — equity ------------------------------------------
     "hbs_equity_decomposition":                     "sq4",
     "dyn_indicators_by_income_group":               "sq4",
     "dyn_income_levels_matrix":                     "sq4",
@@ -731,14 +731,14 @@ FIGURE_GROUPS: dict[str, str] = {
     "poverty_share_tract_map":                      "sq4",
     "poverty_share_by_income_tercile":              "sq4",
 
-    # SQ4 CORE — the four hypothesis figures, off the W4/W5 result tables.
+    # SQ3 CORE — the four hypothesis figures, off the W4/W5 result tables.
     "sq4_h7a_sensitivity":                          "sq4",
     "sq4_tercile_gap_waterfall":                    "sq4",
     "sq4_zone_contrast":                            "sq4",
     "sq4_h7b_misclassification_heatmap":            "sq4",
 
-    # SQ4 PRESENTATION (2026-08-09) — the slide figures off the same canonical
-    # tables the SQ4 CORE block reads. NEW stems, not replacements: the analysis
+    # SQ3 PRESENTATION (2026-08-09) — the slide figures off the same canonical
+    # tables the SQ3 CORE block reads. NEW stems, not replacements: the analysis
     # figures above keep their names and their place, because retiring one is a
     # decision and not a side effect of adding a slide.
     # The two H6 stems are ORDERED: the descriptive relationship establishes the
@@ -757,7 +757,7 @@ FIGURE_GROUPS: dict[str, str] = {
     # both stems are retired, not recycled.
     "tract_corr_poverty_vs_flood_risk":             "sq4",
 
-    # ---------------- SQ4 appendix (new group, 2026-08-03) ------------------
+    # ---------------- SQ3 appendix (new group, 2026-08-03) ------------------
     # The standardised half of the coefficient forest. Comparable across metrics
     # and for that reason interpretable in none of their units, which is an
     # appendix property, not a chapter one.
@@ -1203,7 +1203,7 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
         (_S_STATE_GJ, ("id", "geometry")),
     ),
 
-    # ---------------- SQ4 ---------------------------------------------------
+    # ---------------- SQ3 ---------------------------------------------------
     "hbs_equity_decomposition": (
         ("output/tables/sq2/threshold_h3_hbs.csv",
          ("fiar_definition", "HBS_low", "HBS_mid", "HBS_high")),),
@@ -1250,48 +1250,48 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
         ("data/raw/acs_B19013_2023.parquet", ("fips11", "median_hh_income")),
     ),
 
-    # ---------------- SQ4 CORE (W4/W5 result tables) ------------------------
+    # ---------------- SQ3 CORE (W4/W5 result tables) ------------------------
     # Every estimate, CI bound and p drawn by these four already exists in the
     # artefact named here. None of them recomputes an inferential quantity.
     "sq4_h7a_sensitivity": (
-        ("output/tables/sq4/primary/03_h7a_confirmatory_{equity_year}.csv",
+        ("output/tables/sq3/primary/03_h7a_confirmatory_{equity_year}.csv",
          ("row", "role", "reference_fiar_pct", "premium_basis", "weights", "delta",
           "delta_ci_lo", "delta_ci_hi", "p_one_sided", "p_holm",
           "n_boot_valid", "verdict")),
     ),
     "sq4_tercile_gap_waterfall": (
-        ("output/tables/sq4/primary/04_h8a_rate_gaps_post_hoc_{equity_year}.csv",
+        ("output/tables/sq3/primary/04_h8a_rate_gaps_post_hoc_{equity_year}.csv",
          ("statistic", "point", "ci_lo", "ci_hi", "selection")),
-        ("output/tables/sq4/primary/04_h8a_low_minus_high_gap_{equity_year}.csv",
+        ("output/tables/sq3/primary/04_h8a_low_minus_high_gap_{equity_year}.csv",
          ("statistic", "point", "ci_lo", "ci_hi", "selection", "hypothesis")),
     ),
     "sq4_zone_contrast": (
-        ("output/tables/sq4/primary/04_h8c_e1_zone_x_tercile_{equity_year}.csv",
+        ("output/tables/sq3/primary/04_h8c_e1_zone_x_tercile_{equity_year}.csv",
          ("zone", "tercile", "tercile_basis", "floor", "CER",
           "P_y0_cer", "P_y1_cer")),
-        ("output/tables/sq4/primary/04_h8c_e1_composition_{equity_year}.csv",
+        ("output/tables/sq3/primary/04_h8c_e1_composition_{equity_year}.csv",
          ("zone", "tercile", "tercile_basis", "floor", "share_policies_y0")),
-        ("output/tables/sq4/primary/04_h8c_e2_within_tract_{equity_year}.csv",
+        ("output/tables/sq3/primary/04_h8c_e2_within_tract_{equity_year}.csv",
          ("floor", "row", "role", "mean_gap", "ci_lo", "ci_hi", "caption")),
     ),
     # H7a's TERCILE decomposition, not H7b's cells: H7b is keyed distance-bin ×
     # dispersion-tercile and carries no income-tercile × classification table.
     # See the SOURCE NOTE at the figure.
     "sq4_h7b_misclassification_heatmap": (
-        ("output/tables/sq4/primary/03_h7a_tercile_decomposition_{equity_year}.csv",
+        ("output/tables/sq3/primary/03_h7a_tercile_decomposition_{equity_year}.csv",
          ("income_group", "n_tracts", "hbs", "tract_classification_share",
           "delta")),
-        ("src/12_SQ4_equity.py", ("H7A_ARITHMETIC_NOTE",)),
+        ("src/11_SQ3_equity.py", ("H7A_ARITHMETIC_NOTE",)),
     ),
 
-    # ---------------- SQ4 PRESENTATION (2026-08-09) -------------------------
-    # The slide figures. Same rule as the SQ4 CORE block above: every
+    # ---------------- SQ3 PRESENTATION (2026-08-09) -------------------------
+    # The slide figures. Same rule as the SQ3 CORE block above: every
     # estimate on these images already exists in the artefact named here. The
     # only arithmetic performed is a unit change (ratio -> percent) and one
     # difference of two published shares, and that difference carries an
     # annotation assert against the artefact's own delta column.
     # The descriptive slide is the one figure in this block whose numbers are
-    # NOT read out of an SQ4 result table: bin medians of the decomposition
+    # NOT read out of an SQ3 result table: bin medians of the decomposition
     # sample do not exist in any artefact, so the inputs the sample is built
     # from are the sources. It builds that sample by CALLING 12_SQ4_equity's own
     # load_sample() and 12c's build_decomposition_sample(), which is why both
@@ -1316,10 +1316,10 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
         ("data/processed/dyn_panel_tract.parquet",
          ("fips11_2020", "n_policies_y1", "cov_sum_y1", "income_group")),
         (_S_NFIP, ("(sq2_core.aggregate_outcome_year risk controls)",)),
-        ("src/12_SQ4_equity.py", ("load_sample",)),
-        ("src/12c_SQ4_appendix_fiar_decomposition.py",
+        ("src/11_SQ3_equity.py", ("load_sample",)),
+        ("src/11c_SQ3_appendix_fiar_decomposition.py",
          ("build_decomposition_sample", "DECOMP_BASE_CONTROLS")),
-        ("output/tables/sq4/appendix/a02_fiar_decomposition_gradients_{equity_year}.csv",
+        ("output/tables/sq3/appendix/a02_fiar_decomposition_gradients_{equity_year}.csv",
          ("spec", "outcome", "n")),
     ),
     "sq4_h6_poverty_fiar_relationship": (
@@ -1332,20 +1332,20 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
         ("data/processed/dyn_panel_tract.parquet",
          ("fips11_2020", "n_policies_y1", "cov_sum_y1", "income_group")),
         (_S_NFIP, ("(sq2_core.aggregate_outcome_year risk controls)",)),
-        ("src/12_SQ4_equity.py", ("load_sample",)),
-        ("src/12c_SQ4_appendix_fiar_decomposition.py",
+        ("src/11_SQ3_equity.py", ("load_sample",)),
+        ("src/11c_SQ3_appendix_fiar_decomposition.py",
          ("build_decomposition_sample", "DECOMP_BASE_CONTROLS")),
-        ("output/tables/sq4/appendix/a02_fiar_decomposition_gradients_{equity_year}.csv",
+        ("output/tables/sq3/appendix/a02_fiar_decomposition_gradients_{equity_year}.csv",
          ("spec", "outcome", "poverty_coef_per_10pp", "n")),
     ),
     "sq4_h6_premium_income_fiar_gradient": (
-        ("output/tables/sq4/appendix/a02_fiar_decomposition_gradients_{equity_year}.csv",
+        ("output/tables/sq3/appendix/a02_fiar_decomposition_gradients_{equity_year}.csv",
          ("spec", "spec_label", "outcome", "role", "poverty_coef_per_10pp",
           "n", "n_counties")),
         # The identity note is a claim ABOUT a diagnostic, so the diagnostic is a
         # source: its worst gap is quoted on the image, and the identity is
         # re-checked on the values the figure places.
-        ("output/tables/sq4/appendix/a03_fiar_decomposition_identity_{equity_year}.csv",
+        ("output/tables/sq3/appendix/a03_fiar_decomposition_identity_{equity_year}.csv",
          ("spec", "max_abs_identity_gap")),
     ),
     # The percent-scale FIAR slide reads the SAME two rows the analytical H6
@@ -1354,21 +1354,21 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
     # identity diagnostic is a source because the coefficient being transformed
     # is checked against its beta_fiar for the same specification first.
     "sq4_h6_fiar_gradient_presentation": (
-        ("output/tables/sq4/appendix/a02_fiar_decomposition_gradients_{equity_year}.csv",
+        ("output/tables/sq3/appendix/a02_fiar_decomposition_gradients_{equity_year}.csv",
          ("spec", "spec_label", "outcome", "role", "poverty_coef_per_pp",
           "poverty_coef_per_10pp", "n", "n_counties")),
-        ("output/tables/sq4/appendix/a03_fiar_decomposition_identity_{equity_year}.csv",
+        ("output/tables/sq3/appendix/a03_fiar_decomposition_identity_{equity_year}.csv",
          ("spec", "beta_fiar", "max_abs_identity_gap")),
     ),
     "sq4_h7a_household_vs_tract_classification": (
-        ("output/tables/sq4/primary/03_h7a_confirmatory_{equity_year}.csv",
+        ("output/tables/sq3/primary/03_h7a_confirmatory_{equity_year}.csv",
          ("row", "role", "reference_fiar", "reference_fiar_pct",
           "reference_label", "hbs", "tract_classification_share", "delta",
           "delta_ci_lo", "delta_ci_hi", "p_one_sided", "n_boot_valid",
           "n_counties", "n_tracts", "verdict")),
         # Listed because the figure CROSS-CHECKS the reference it prints against
         # SQ1's own published row rather than trusting the copy carried in the
-        # SQ4 table — so this file is a source of the number's authority.
+        # SQ3 table — so this file is a source of the number's authority.
         ("output/tables/sq1/primary/02_fiar_distribution_{max_year}.csv",
          ("year", "weighting", "statistic", "estimate")),
     ),
@@ -1382,10 +1382,10 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
     # number from it on the image, so it no longer opens that table. This
     # registry records what a figure READS, not what its subject touches.
     "sq4_h8a_adjustment_by_income_tercile": (
-        ("output/tables/sq4/primary/04_h8a_decomposition_by_tercile_{equity_year}.csv",
+        ("output/tables/sq3/primary/04_h8a_decomposition_by_tercile_{equity_year}.csv",
          ("row_kind", "group", "n_tracts", "ext_rate", "cushion_rate",
           "total_coverage_change", "baseline_coverage")),
-        ("output/tables/sq4/primary/04_h8a_rate_gaps_post_hoc_{equity_year}.csv",
+        ("output/tables/sq3/primary/04_h8a_rate_gaps_post_hoc_{equity_year}.csv",
          ("statistic", "point", "ci_lo", "ci_hi")),
         ("data/processed/dyn_decomposition_tercile_national.csv",
          ("row_kind", "group", "statistic", "ext_rate", "cushion_rate",
@@ -1393,14 +1393,14 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
           "point", "ci_lo", "ci_hi")),
     ),
     "sq4_h8c_sfha_income_cer": (
-        ("output/tables/sq4/primary/04_h8c_e1_zone_x_tercile_{equity_year}.csv",
+        ("output/tables/sq3/primary/04_h8c_e1_zone_x_tercile_{equity_year}.csv",
          ("zone", "tercile", "tercile_basis", "floor", "CER", "n_cells_cer")),
-        ("output/tables/sq4/primary/04_h8c_e2_within_tract_{equity_year}.csv",
+        ("output/tables/sq3/primary/04_h8c_e2_within_tract_{equity_year}.csv",
          ("floor", "row", "mean_gap", "ci_lo", "ci_hi", "n_tracts",
           "n_counties")),
     ),
     "sq4_h9_crs_participation_depth": (
-        ("output/tables/sq4/primary/05_h9_crs_terciles_{equity_year}.csv",
+        ("output/tables/sq3/primary/05_h9_crs_terciles_{equity_year}.csv",
          ("income_group", "n_tracts", "policies",
           "participation_share_policy_weighted",
           "depth_mean_class_policy_weighted")),
@@ -7278,7 +7278,7 @@ def main() -> None:
     # maps take them from. Cutting each map on its own state's income
     # distribution would produce four different definitions of "low income" and
     # make the state maps incomparable with each other, with the national map, and
-    # with every tercile table in SQ2 and SQ4.
+    # with every tercile table in SQ2 and SQ3.
     #
     # Income is the BASELINE year's B19013, matching the year the canonical cut is
     # computed on. Classification rule, from the cuts' own contract: inc <= lo is
@@ -7627,7 +7627,7 @@ def main() -> None:
 
     # %%
     #############################################################
-    # FIGURES SQ4 EQUITY — income-tercile coverage pies / poverty county map / poverty-vs-flood-risk
+    # FIGURES SQ3 EQUITY — income-tercile coverage pies / poverty county map / poverty-vs-flood-risk
     #############################################################
 
     # %%
@@ -7664,7 +7664,7 @@ def main() -> None:
     _IG_GLABELS = {"low": "Low", "medium": "Mid", "high": "High"}
     # THE shared tercile palette (2026-08-03), replacing a red/orange/blue ramp
     # that was this figure's alone. The standing TODO asked for blue -> green so
-    # income-tercile figures read as one family across SQ2, SQ3 and SQ4; pointing
+    # income-tercile figures read as one family across SQ2, SQ3 and SQ3; pointing
     # at TERCILE_COLORS does that and cannot drift from the rest of the suite.
     _IG_GCOLORS = dict(TERCILE_COLORS)
 
@@ -7856,8 +7856,8 @@ def main() -> None:
             ha="center", va="top", fontsize=STYLE_ANNOT, color="#555555")
 
         fig12.tight_layout()
-        # The four SQ4 core figures this block used to list as TODO are built as of
-        # 2026-08-03 and live in their own section further down (SQ4 CORE), beside
+        # The four SQ3 core figures this block used to list as TODO are built as of
+        # 2026-08-03 and live in their own section further down (SQ3 CORE), beside
         # the W4/W5 result tables they read. Only the W6 diagnostics figures remain
         # deferred — their per-observation parquets materialise at the author's
         # final full runs — and that TODO sits at the equity-diagnostics block.
@@ -7869,49 +7869,49 @@ def main() -> None:
 
 
     # ==========================================================================
-    # GROUP 5/5 — SQ4: equity
+    # GROUP 5/5 — SQ3: equity
     # ==========================================================================
-    # Poverty, income-tercile and HBS figures, the four SQ4 CORE figures off the
+    # Poverty, income-tercile and HBS figures, the four SQ3 CORE figures off the
     # W4/W5 result tables, plus the regression-diagnostic battery that routes to
     # appendix/regression_diagnostics.
 
     # %%
     #############################################################
-    # SQ4 CORE — the four hypothesis figures (W4/W5 result tables)
+    # SQ3 CORE — the four hypothesis figures (W4/W5 result tables)
     #############################################################
-    # These read output/tables/sq4/primary/ and NOTHING ELSE. Every estimate, CI
+    # These read output/tables/sq3/primary/ and NOTHING ELSE. Every estimate, CI
     # bound and p-value drawn below already exists in an artefact: nothing here
     # resamples, refits or recomputes an inferential quantity, which is the rule
     # the 2026-08-03 legitimacy audit (finding A7) put in place after a figure was
     # found bootstrapping its own confidence intervals. Where a number IS derived
     # here it is pure arithmetic on published columns — a difference of two
     # published rates, a displayed sum — and it carries an annotation assert.
-    _SQ4_TAB = os.path.join(BASE_DIR, "output", "tables", "sq4", "primary")
+    _SQ4_TAB = os.path.join(BASE_DIR, "output", "tables", "sq3", "primary")
     _SQ4_YEAR = 2024
 
 
     def _sq4_read(filename: str, figure: str):
-        """Read an SQ4 primary result table, or return None after saying which
+        """Read an SQ3 primary result table, or return None after saying which
     figure was skipped and what to run. A missing analysis output must never look
     like an empty result."""
         path = os.path.join(_SQ4_TAB, filename)
         if not os.path.exists(path):
             print(f"  Skipped {figure}: missing {filename} — run "
-                  f"`python src/12_SQ4_equity.py` first.")
+                  f"`python src/11_SQ3_equity.py` first.")
             return None
         return pd.read_csv(path)
 
 
     # THE APPENDIX TREE (added 2026-08-13). The premium / income / FIAR
     # decomposition — the preregistered H6, briefly H6c — stopped being a primary
-    # SQ4 hypothesis on 2026-08-13 and moved to
-    # src/12c_SQ4_appendix_fiar_decomposition.py, which writes only under
-    # output/tables/sq4/appendix/. The four sq4_h6_* figures below now read
+    # SQ3 hypothesis on 2026-08-13 and moved to
+    # src/11c_SQ3_appendix_fiar_decomposition.py, which writes only under
+    # output/tables/sq3/appendix/. The four sq4_h6_* figures below now read
     # THERE.
     #
     # A SEPARATE READER, not a path parameter on _sq4_read, for one reason: the
     # two readers name DIFFERENT SCRIPTS in their skip message, and a figure that
-    # tells the reader to run 12_SQ4_equity.py for a file 12 no longer produces
+    # tells the reader to run 11_SQ3_equity.py for a file 12 no longer produces
     # is worse than one that says nothing. 12 also DELETES the two stale
     # 03_h6_* files from sq4/primary/ on every final write, so the old path can
     # neither be read here nor mistaken for a current result there.
@@ -7928,19 +7928,19 @@ def main() -> None:
     #   * whether all four survive as APPENDIX figures, and which belong in the
     #     appendix rather than the main text, is an author decision.
     # None of that changes a number, and none of it is done here.
-    _SQ4_APPENDIX_TAB = os.path.join(BASE_DIR, "output", "tables", "sq4",
+    _SQ4_APPENDIX_TAB = os.path.join(BASE_DIR, "output", "tables", "sq3",
                                      "appendix")
 
 
     def _sq4_appendix_read(filename: str, figure: str):
-        """Read an SQ4 APPENDIX result table, or return None after saying which
+        """Read an SQ3 APPENDIX result table, or return None after saying which
     figure was skipped and what to run. Never falls back to sq4/primary/: the
     former primary copies are stale by construction, and silently plotting them
     is exactly the failure this reader exists to prevent."""
         path = os.path.join(_SQ4_APPENDIX_TAB, filename)
         if not os.path.exists(path):
             print(f"  Skipped {figure}: missing {filename} — run "
-                  f"`python src/12c_SQ4_appendix_fiar_decomposition.py` first "
+                  f"`python src/11c_SQ3_appendix_fiar_decomposition.py` first "
                   f"(APPENDIX stage; the former sq4/primary/03_h6_* copies are "
                   f"stale and are deliberately not read).")
             return None
@@ -7949,9 +7949,9 @@ def main() -> None:
 
     # %%
     # =============================================================
-    # SQ4 F1: H7a — is the finding an artefact of one specification?
+    # SQ3 F1: H7a — is the finding an artefact of one specification?
     # =============================================================
-    # H7a is SQ4's ONE confirmatory hypothesis: tract-median classification
+    # H7a is SQ3's ONE confirmatory hypothesis: tract-median classification
     # understates burden exposure, so delta = HBS − median-implied share > 0. The
     # primary estimate clears the bar narrowly (p = 0.045 under the project's
     # plus-one convention), and a narrow pass is exactly the case where a reader
@@ -7965,9 +7965,9 @@ def main() -> None:
     # Since the 2026-08-09 reference change every row shares ONE fixed reference
     # (the national 2024 policy-weighted median FIAR), so the rows differ only in
     # premium basis and weights; the old tau*-CI endpoint rows no longer exist.
-    _h7a = _sq4_read(f"03_h7a_confirmatory_{_SQ4_YEAR}.csv", "SQ4 F1 (H7a sensitivity)")
+    _h7a = _sq4_read(f"03_h7a_confirmatory_{_SQ4_YEAR}.csv", "SQ3 F1 (H7a sensitivity)")
     if _h7a is None or _h7a.empty:
-        print("  Skipped SQ4 F1 (H7a sensitivity): no confirmatory rows.")
+        print("  Skipped SQ3 F1 (H7a sensitivity): no confirmatory rows.")
     else:
         _h7a_prim = _h7a[_h7a["row"] == "primary"].iloc[0]
         # Display order: primary at the top, then the specification variant.
@@ -8064,7 +8064,7 @@ def main() -> None:
 
     # %%
     # =============================================================
-    # SQ4 F2: the low-vs-high tercile gap, decomposed into margins
+    # SQ3 F2: the low-vs-high tercile gap, decomposed into margins
     # =============================================================
     # H8a asks whether coverage decline means LOSING protection in low-income
     # tracts and TRIMMING it in high-income ones. The preregistered statistic — the
@@ -8081,11 +8081,11 @@ def main() -> None:
     # Two margins, so a waterfall rather than the ladder the brief offered for a
     # longer margin list.
     _h8a_gaps = _sq4_read(f"04_h8a_rate_gaps_post_hoc_{_SQ4_YEAR}.csv",
-                          "SQ4 F2 (tercile-gap waterfall)")
+                          "SQ3 F2 (tercile-gap waterfall)")
     _h8a_prereg = _sq4_read(f"04_h8a_low_minus_high_gap_{_SQ4_YEAR}.csv",
-                            "SQ4 F2 (tercile-gap waterfall)")
+                            "SQ3 F2 (tercile-gap waterfall)")
     if _h8a_gaps is None or _h8a_prereg is None or _h8a_gaps.empty:
-        print("  Skipped SQ4 F2 (tercile-gap waterfall): no H8a gap rows.")
+        print("  Skipped SQ3 F2 (tercile-gap waterfall): no H8a gap rows.")
     else:
         _g_ext = _h8a_gaps[_h8a_gaps["statistic"].str.startswith("ext_rate")].iloc[0]
         _g_cush = _h8a_gaps[_h8a_gaps["statistic"].str.startswith("cushion_rate")].iloc[0]
@@ -8210,7 +8210,7 @@ def main() -> None:
 
     # %%
     # =============================================================
-    # SQ4 F3: erosion by flood zone — and the within-tract check
+    # SQ3 F3: erosion by flood zone — and the within-tract check
     # =============================================================
     # H8c asks where coverage erosion actually happens once the mandatory-purchase
     # requirement is taken into account. LEFT: CER by income tercile and zone, from
@@ -8225,11 +8225,11 @@ def main() -> None:
     # answers a different question and would silently redefine "low income" here.
     # The pipeline floor is the analysis sample. The "unknown" tercile (tracts with
     # no ACS income) is dropped from the bars and its size reported instead.
-    _e1 = _sq4_read(f"04_h8c_e1_zone_x_tercile_{_SQ4_YEAR}.csv", "SQ4 F3 (zone contrast)")
-    _e1c = _sq4_read(f"04_h8c_e1_composition_{_SQ4_YEAR}.csv", "SQ4 F3 (zone contrast)")
-    _e2 = _sq4_read(f"04_h8c_e2_within_tract_{_SQ4_YEAR}.csv", "SQ4 F3 (zone contrast)")
+    _e1 = _sq4_read(f"04_h8c_e1_zone_x_tercile_{_SQ4_YEAR}.csv", "SQ3 F3 (zone contrast)")
+    _e1c = _sq4_read(f"04_h8c_e1_composition_{_SQ4_YEAR}.csv", "SQ3 F3 (zone contrast)")
+    _e2 = _sq4_read(f"04_h8c_e2_within_tract_{_SQ4_YEAR}.csv", "SQ3 F3 (zone contrast)")
     if _e1 is None or _e1c is None or _e2 is None or _e1.empty or _e2.empty:
-        print("  Skipped SQ4 F3 (zone contrast): missing H8c E1/E2 rows.")
+        print("  Skipped SQ3 F3 (zone contrast): missing H8c E1/E2 rows.")
     else:
         _e1p = _e1[(_e1["tercile_basis"] == "canonical") & (_e1["floor"] == "pipeline")]
         _e1cp = _e1c[(_e1c["tercile_basis"] == "canonical") & (_e1c["floor"] == "pipeline")]
@@ -8370,7 +8370,7 @@ def main() -> None:
 
     # %%
     # =============================================================
-    # SQ4 F4: who the median call misses, by income tercile
+    # SQ3 F4: who the median call misses, by income tercile
     # =============================================================
     # H7a's national δ says the median classification understates burden. This is
     # that δ opened up by income tercile: for each tercile, the share of
@@ -8397,9 +8397,9 @@ def main() -> None:
     # in the H7b outputs. The income gradient the figure's message describes lives
     # here.
     _h7t = _sq4_read(f"03_h7a_tercile_decomposition_{_SQ4_YEAR}.csv",
-                     "SQ4 F4 (misclassification heatmap)")
+                     "SQ3 F4 (misclassification heatmap)")
     if _h7t is None or _h7t.empty:
-        print("  Skipped SQ4 F4 (misclassification heatmap): no tercile rows.")
+        print("  Skipped SQ3 F4 (misclassification heatmap): no tercile rows.")
     else:
         _H7T_ORDER = [g for g in ("low", "medium", "high")
                       if (_h7t["income_group"] == g).any()]
@@ -8497,7 +8497,7 @@ def main() -> None:
 
     # %%
     #############################################################
-    # SQ4 PRESENTATION — slide figures off the 2026-08-09 rerun
+    # SQ3 PRESENTATION — slide figures off the 2026-08-09 rerun
     #############################################################
     # Built to the grammar of the SQ3 presentation dot plots (see
     # sq3_coastal_inland_state_fiar): one row per thing, plain markers,
@@ -8506,7 +8506,7 @@ def main() -> None:
     # projector, and they read the SAME canonical CSVs the analysis figures do —
     # nothing below refits, resamples or re-derives an inferential quantity.
     #
-    # SEPARATE STEMS, NOT REPLACEMENTS. The SQ4 CORE block above keeps its four
+    # SEPARATE STEMS, NOT REPLACEMENTS. The SQ3 CORE block above keeps its four
     # analysis figures. These are additional stems for the deck; retiring an
     # analysis figure is a decision, not a side effect of adding a slide.
     #
@@ -8535,10 +8535,10 @@ def main() -> None:
 
     # %%
     # =============================================================
-    # FIGURE: SQ4 — poverty deciles vs FIAR (simple presentation)
+    # FIGURE: SQ3 — poverty deciles vs FIAR (simple presentation)
     # =============================================================
     # ONE MESSAGE, ONE PICTURE: higher tract poverty goes with a higher FIAR.
-    # This is the simplest slide in the SQ4 deck and it is deliberately poorer in
+    # This is the simplest slide in the SQ3 deck and it is deliberately poorer in
     # information than everything after it. Ten points, a line, two axis labels.
     # Nothing else is on the image — no flood risk, no premium or income
     # component, no correlation coefficient, no model number, no annotation band
@@ -8559,12 +8559,12 @@ def main() -> None:
     # distribution, not time, and no curve is fitted to anything.
     #
     # MEDIAN, ON BOTH AXES. The central value per group is the MEDIAN, the same
-    # choice the other SQ4 descriptive figure makes and for the same reason:
+    # choice the other SQ3 descriptive figure makes and for the same reason:
     # tract FIAR is right-skewed, so its mean sits above its median in every
     # decile. The same rule is applied to the poverty coordinate so both
     # coordinates of a point are summaries of one kind.
     #
-    # NO UNCERTAINTY IS DRAWN. No SQ4 artefact publishes an interval for a decile
+    # NO UNCERTAINTY IS DRAWN. No SQ3 artefact publishes an interval for a decile
     # median, and inventing one for the sake of a nicer slide is the failure mode
     # this project's figure rules exist to prevent.
     #
@@ -8587,7 +8587,7 @@ def main() -> None:
                     if not os.path.exists(_p)]
     _h6s_grad = _sq4_appendix_read(
         f"a02_fiar_decomposition_gradients_{_SQ4_YEAR}.csv",
-        "SQ4 P0a (poverty deciles vs FIAR)")
+        "SQ3 P0a (poverty deciles vs FIAR)")
     if _h6s_missing:
         print(f"  Skipped sq4_h6_poverty_fiar_deciles: missing "
               f"{', '.join(_h6s_missing)} under data/processed/ — run the "
@@ -8600,8 +8600,8 @@ def main() -> None:
         # the analysis; 12c reaches 12 for the universe and the risk controls, so
         # the definitions on this image are still 12's. Both guard their pipeline
         # behind __main__, so loading them reads no data and writes nothing.
-        _EQ4S = core_io.load_sibling("12_SQ4_equity.py", "_sq4_equity_for_figures")
-        _AP4S = core_io.load_sibling("12c_SQ4_appendix_fiar_decomposition.py",
+        _EQ4S = core_io.load_sibling("11_SQ3_equity.py", "_sq3_equity_for_figures")
+        _AP4S = core_io.load_sibling("11c_SQ3_appendix_fiar_decomposition.py",
                                      "_sq4_appendix_for_figures")
         _h6s_frame, _h6s_info = _AP4S.build_decomposition_sample(
             _EQ4S.load_sample(include_zeros=True))
@@ -8626,7 +8626,7 @@ def main() -> None:
                 f"but the published base H6 model is estimated on "
                 f"{int(_h6s_pub['n'].iloc[0]):,}. The slide and the analysis "
                 f"would describe different populations; re-run "
-                f"`python src/12_SQ4_equity.py` rather than relaxing this check.")
+                f"`python src/11_SQ3_equity.py` rather than relaxing this check.")
 
         # ---- the groups -----------------------------------------------------
         # HOW THE GROUPS ARE FORMED: ten equal-count groups (deciles) of
@@ -8712,7 +8712,7 @@ def main() -> None:
 
     # %%
     # =============================================================
-    # FIGURE: SQ4 — H6 descriptive poverty-to-FIAR relationship (binned)
+    # FIGURE: SQ3 — H6 descriptive poverty-to-FIAR relationship (binned)
     # =============================================================
     # THE SLIDE BEFORE THE MECHANISM. sq4_h6_premium_income_fiar_gradient asks
     # which SIDE of the ratio the poverty gradient sits on, and whether it
@@ -8772,7 +8772,7 @@ def main() -> None:
                     if not os.path.exists(_p)]
     _h6d_grad = _sq4_appendix_read(
         f"a02_fiar_decomposition_gradients_{_SQ4_YEAR}.csv",
-        "SQ4 P0 (descriptive poverty-FIAR relationship)")
+        "SQ3 P0 (descriptive poverty-FIAR relationship)")
     if _h6d_missing:
         print(f"  Skipped sq4_h6_poverty_fiar_relationship: missing "
               f"{', '.join(_h6d_missing)} under data/processed/ — run the "
@@ -8783,8 +8783,8 @@ def main() -> None:
         # Both stages guard their pipeline behind __main__, so loading them
         # reads no data and writes nothing beyond the frames asked for here. The
         # estimation frame moved to 12c with the analysis on 2026-08-13.
-        _EQ4 = core_io.load_sibling("12_SQ4_equity.py", "_sq4_equity_for_figures")
-        _AP4 = core_io.load_sibling("12c_SQ4_appendix_fiar_decomposition.py",
+        _EQ4 = core_io.load_sibling("11_SQ3_equity.py", "_sq3_equity_for_figures")
+        _AP4 = core_io.load_sibling("11c_SQ3_appendix_fiar_decomposition.py",
                                     "_sq4_appendix_for_figures")
         _h6d_frame, _h6d_info = _AP4.build_decomposition_sample(
             _EQ4.load_sample(include_zeros=True))
@@ -8816,7 +8816,7 @@ def main() -> None:
                 f"a02_fiar_decomposition_gradients_{_SQ4_YEAR}.csv is estimated on "
                 f"{_h6d_n_pub:,}. The descriptive slide and the decomposition "
                 f"slide would be about different populations; re-run "
-                f"`python src/12_SQ4_equity.py` rather than relaxing this check.")
+                f"`python src/11_SQ3_equity.py` rather than relaxing this check.")
 
         # ---- the bins -------------------------------------------------------
         # Equal COUNT, not equal width: equal-width bins over a right-skewed
@@ -9002,7 +9002,7 @@ def main() -> None:
 
     # %%
     # =============================================================
-    # FIGURE: SQ4 — H6 poverty gradients on premium, income and FIAR
+    # FIGURE: SQ3 — H6 poverty gradients on premium, income and FIAR
     # =============================================================
     # THE QUESTION. Poorer tracts: do they pay MORE, or does the burden ratio rise
     # because incomes fall faster than premiums? H6 answers it by running the same
@@ -9020,7 +9020,7 @@ def main() -> None:
     # OWN spec_label prefix rather than by a name typed here.
     #
     # NO INTERVALS, BY DECISION (author, 2026-08-09). a02_fiar_decomposition_
-    # gradients carries se_cluster and NO ci columns; no SQ4 artefact anywhere
+    # gradients carries se_cluster and NO ci columns; no SQ3 artefact anywhere
     # publishes a CI for these coefficients. Drawing +/-1.96*se would put a number
     # on the slide that exists in no artefact, so the points are drawn bare and
     # the footnote states the clustering and the sample instead. A figure that
@@ -9039,10 +9039,10 @@ def main() -> None:
     # each.
     _h6p = _sq4_appendix_read(
         f"a02_fiar_decomposition_gradients_{_SQ4_YEAR}.csv",
-        "SQ4 P1 (FIAR decomposition, appendix)")
+        "SQ3 P1 (FIAR decomposition, appendix)")
     _h6p_id = _sq4_appendix_read(
         f"a03_fiar_decomposition_identity_{_SQ4_YEAR}.csv",
-        "SQ4 P1 (FIAR decomposition, appendix)")
+        "SQ3 P1 (FIAR decomposition, appendix)")
     if _h6p is None or _h6p_id is None or _h6p.empty:
         print("  Skipped sq4_h6_premium_income_fiar_gradient: no H6 rows.")
     else:
@@ -9195,7 +9195,7 @@ def main() -> None:
 
     # %%
     # =============================================================
-    # FIGURE: SQ4 — H6 FIAR gradient in percent (presentation)
+    # FIGURE: SQ3 — H6 FIAR gradient in percent (presentation)
     # =============================================================
     # THE SAME RESULT, IN THE UNIT A ROOM CAN HEAR. The analytical figure above
     # draws all three H6 outcomes in LOG POINTS, because log points are what the
@@ -9233,10 +9233,10 @@ def main() -> None:
     # same rows the analytical figure and the identity check rest on.
     _h6f = _sq4_appendix_read(
         f"a02_fiar_decomposition_gradients_{_SQ4_YEAR}.csv",
-        "SQ4 P2 (FIAR gradient in percent, appendix)")
+        "SQ3 P2 (FIAR gradient in percent, appendix)")
     _h6f_id = _sq4_appendix_read(
         f"a03_fiar_decomposition_identity_{_SQ4_YEAR}.csv",
-        "SQ4 P2 (FIAR gradient in percent, appendix)")
+        "SQ3 P2 (FIAR gradient in percent, appendix)")
     if _h6f is None or _h6f_id is None or _h6f.empty:
         print("  Skipped sq4_h6_fiar_gradient_presentation: no H6 rows.")
     else:
@@ -9412,9 +9412,9 @@ def main() -> None:
 
     # %%
     # =============================================================
-    # FIGURE: SQ4 — H7a households above the reference vs tract classification
+    # FIGURE: SQ3 — H7a households above the reference vs tract classification
     # =============================================================
-    # SQ4's ONE confirmatory test, on one slide. Two shares of the SAME
+    # SQ3's ONE confirmatory test, on one slide. Two shares of the SAME
     # households, under the same weights and the same fixed reference, differing
     # only in the UNIT the classification is applied to: the household, or the
     # whole tract via its median FIAR.
@@ -9441,7 +9441,7 @@ def main() -> None:
     # the figure would say nothing; a zoomed axis renders the difference and must
     # therefore say, on the image, that it does not start at zero.
     _h7p = _sq4_read(f"03_h7a_confirmatory_{_SQ4_YEAR}.csv",
-                     "SQ4 P2 (H7a household vs tract)")
+                     "SQ3 P2 (H7a household vs tract)")
     if _h7p is None or _h7p.empty:
         print("  Skipped sq4_h7a_household_vs_tract_classification: no rows.")
     else:
@@ -9455,7 +9455,7 @@ def main() -> None:
         if not str(_r7["role"]).strip().lower().startswith("confirmatory"):
             raise RuntimeError(
                 f"the H7a primary row now carries role={_r7['role']!r}. This "
-                f"slide is framed as SQ4's confirmatory test on the image itself; "
+                f"slide is framed as SQ3's confirmatory test on the image itself; "
                 f"the label follows the artefact, never the other way round.")
 
         # --- the reference, and the proof it is SQ1's ------------------------
@@ -9600,7 +9600,7 @@ def main() -> None:
 
     # %%
     # =============================================================
-    # FIGURE: SQ4 — H8a adjustment margins by income tercile
+    # FIGURE: SQ3 — H8a adjustment margins by income tercile
     # =============================================================
     # The companion slide to sq4_h8c_sfha_income_cer, built to the same grammar
     # so the two sit side by side: bars over the three income terciles, values on
@@ -9643,9 +9643,9 @@ def main() -> None:
     # published tables have fallen behind the factory the figure raises instead
     # of drawing stale numbers next to a current H8c.
     _h8a = _sq4_read(f"04_h8a_decomposition_by_tercile_{_SQ4_YEAR}.csv",
-                     "SQ4 P4 (H8a coverage adjustment)")
+                     "SQ3 P4 (H8a coverage adjustment)")
     _h8a_rg = _sq4_read(f"04_h8a_rate_gaps_post_hoc_{_SQ4_YEAR}.csv",
-                        "SQ4 P4 (H8a coverage adjustment)")
+                        "SQ3 P4 (H8a coverage adjustment)")
     _h8a_src = os.path.join(_PROC_DIR, "dyn_decomposition_tercile_national.csv")
     _H8A_BASE_YEAR = _SQ4_YEAR - 1          # the panel's y0; the rates' denominator
     if _h8a is None or _h8a_rg is None or _h8a.empty:
@@ -9887,7 +9887,7 @@ def main() -> None:
 
     # %%
     # =============================================================
-    # FIGURE: SQ4 — H8c coverage erosion by flood zone and income tercile
+    # FIGURE: SQ3 — H8c coverage erosion by flood zone and income tercile
     # =============================================================
     # Where policies were lost between the two analysis years, split two ways at
     # once: by whether the cell sits inside the Special Flood Hazard Area, and by
@@ -9916,9 +9916,9 @@ def main() -> None:
     # question inside it. It is the first thing a careful reader asks, so it is on
     # the slide — at the same pipeline floor, in its policy-weighted form.
     _e1p = _sq4_read(f"04_h8c_e1_zone_x_tercile_{_SQ4_YEAR}.csv",
-                     "SQ4 P3 (H8c zone x income)")
+                     "SQ3 P3 (H8c zone x income)")
     _e2p = _sq4_read(f"04_h8c_e2_within_tract_{_SQ4_YEAR}.csv",
-                     "SQ4 P3 (H8c zone x income)")
+                     "SQ3 P3 (H8c zone x income)")
     if _e1p is None or _e1p.empty:
         print("  Skipped sq4_h8c_sfha_income_cer: no E1 rows.")
     else:
@@ -10062,7 +10062,7 @@ def main() -> None:
 
     # %%
     # =============================================================
-    # FIGURE: SQ4 — H9 CRS participation and discount depth by income
+    # FIGURE: SQ3 — H9 CRS participation and discount depth by income
     # =============================================================
     # Two questions about the Community Rating System, side by side: how many
     # policies sit in a community that participates at all (panel A), and among
@@ -10087,7 +10087,7 @@ def main() -> None:
     # holds the fitted poverty gradient and this figure deliberately does not
     # draw it, because a slide with a coefficient on it is read as a test.
     _h9p = _sq4_read(f"05_h9_crs_terciles_{_SQ4_YEAR}.csv",
-                     "SQ4 P4 (H9 CRS participation and depth)")
+                     "SQ3 P4 (H9 CRS participation and depth)")
     if _h9p is None or _h9p.empty:
         print("  Skipped sq4_h9_crs_participation_depth: no H9 tercile rows.")
     else:
@@ -10202,7 +10202,7 @@ def main() -> None:
     # =============================================================
     # FIGURE: absolute income-tercile levels — 3x6 matrix (group x metric), 2023 vs 2024
     # =============================================================
-    # (the SQ4 descriptive figures continue below)
+    # (the SQ3 descriptive figures continue below)
 
     # %%
     # =============================================================
@@ -10302,8 +10302,8 @@ def main() -> None:
     # =============================================================
     # EQUITY SECTION — poverty rate vs. NFIP insurance metrics (2024)
     # =============================================================
-    # Graphical companion to 12_SQ4_equity.py (primary models) and
-    # 12b_SQ4_robustness.py (diagnostics). The primary script regresses each of the FIVE
+    # Graphical companion to 11_SQ3_equity.py (primary models) and
+    # 11b_SQ3_robustness.py (diagnostics). The primary script regresses each of the FIVE
     # tract-level 2024 insurance metrics on the tract poverty rate (+ state FE, flood
     # risk, homeownership/mortgage share, log population); the policy COUNT is modelled
     # by the Section 1.3 count model since the 2026-07 refactor (its legacy log1p-OLS
@@ -10322,8 +10322,8 @@ def main() -> None:
     # sqrt|std resid| trend folded onto a secondary axis).  E7 is the appendix diagnostic
     # overview (SE robustness, residual Moran's I, VIF).  The leverage/Cook's panel was
     # dropped — the finding (leverage ~ k/n, max Cook's D << 0.5) is now a printed number in
-    # 12b_SQ4_robustness.py.  The whole block is wrapped so a run without the outputs of
-    # 12_SQ4_equity.py + 12b_SQ4_robustness.py simply skips it.  It lives in a function so its many code paths stay out of the module scope
+    # 11b_SQ3_robustness.py.  The whole block is wrapped so a run without the outputs of
+    # 11_SQ3_equity.py + 11b_SQ3_robustness.py simply skips it.  It lives in a function so its many code paths stay out of the module scope
     # (pyright otherwise flags the whole script as "too complex to analyze").
 
     def _render_equity_figures():
@@ -10338,7 +10338,7 @@ def main() -> None:
         _eq_cdiag = pd.read_parquet(os.path.join(_EQ_PROC, f"equity_combined_diagnostics_{_EQ_YEAR}.parquet"))
 
         # Five outcomes since the 2026-07 count-model refactor: n_policies moved to
-        # the SQ4 count model (12_SQ4 Section 1.3) and out of the OLS family.
+        # the SQ3 count model (12_SQ4 Section 1.3) and out of the OLS family.
         _EQ_ORDER = ["total_coverage", "building_ded",
                      "contents_ded", "combined_ded", "contents_takeup"]
         _EQ_SHORT = {
@@ -10681,8 +10681,8 @@ def main() -> None:
     try:
         _render_equity_figures()
     except FileNotFoundError as _e_eq:
-        print(f"Skipped equity figures: {_e_eq}.  Run 12_SQ4_equity.py and "
-          "12b_SQ4_robustness.py first.")
+        print(f"Skipped equity figures: {_e_eq}.  Run 11_SQ3_equity.py and "
+          "11b_SQ3_robustness.py first.")
     except Exception as _e_eq:
         print(f"Skipped equity figures: {type(_e_eq).__name__}: {_e_eq}")
 
@@ -10708,7 +10708,7 @@ def main() -> None:
     _ACS_PATH_ILL  = os.path.join(_PROC_DIR_ILL, f"acs_analysis_{_ILL_YEAR}.parquet").replace("\\", "/")
     # _NRI_PATH_ILL, _geojson_rings, _CONUS_LON/_CONUS_LAT are hoisted to SETUP (shared
     # with the SQ3 flood-risk map).
-    # US territory state FIPS — outside the ACS/NFIP analysis universe (as in 12_SQ4_equity.py).
+    # US territory state FIPS — outside the ACS/NFIP analysis universe (as in 11_SQ3_equity.py).
     _TERRITORY_FIPS = ("60", "66", "69", "72", "78")
 
 
@@ -11047,7 +11047,7 @@ def main() -> None:
             fontsize=STYLE_ANNOT, color="#4a545d")
     # ANNOTATION ASSERT: rho is drawn at 26pt and is the figure's headline, so the
     # drawn value is checked against a recomputation on the same two columns. It
-    # is computed in this file rather than read from a table — there is no SQ4
+    # is computed in this file rather than read from a table — there is no SQ3
     # artefact carrying it — so the check is that the number on the image is the
     # number the console reports and the caption's sign claim is built on.
     _rho_chk, _ = stats.spearmanr(_pov["poverty_pct"].to_numpy(float),

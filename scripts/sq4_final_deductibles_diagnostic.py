@@ -70,7 +70,7 @@ sys.path.insert(0, os.path.join(BASE, "src"))
 import core_io                                                    # noqa: E402
 import sq2_core                                                   # noqa: E402
 
-eq = core_io.load_sibling("12_SQ4_equity.py", "_fd_eq")
+eq = core_io.load_sibling("11_SQ3_equity.py", "_fd_eq")
 si = core_io.load_sibling("10_SQ2_indicators.py", "_fd_si")
 
 TAB = os.path.join(BASE, "output", "tables", "sq4", "diagnostics",
@@ -1257,7 +1257,7 @@ def assert_diagnostic_only() -> None:
     for p in _WRITTEN:
         if not os.path.abspath(p).startswith(allowed):
             raise AssertionError(f"DIAGNOSTIC-ONLY VIOLATION: wrote {p}")
-    for stage in ("12_SQ4_equity.py", "12b_SQ4_robustness.py"):
+    for stage in ("11_SQ3_equity.py", "11b_SQ3_robustness.py"):
         src = io.open(os.path.join(BASE, "src", stage), encoding="utf-8").read()
         for banned in ("final_deductibles", "contents_ded_per_coded",
                        "combined_ded_strict_code"):

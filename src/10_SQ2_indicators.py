@@ -83,11 +83,11 @@ author may cite directly, and nothing here is retired on that basis.
   dyn_panel_tract.parquet                outer panel: counts/sums both years, margin
                                          class, vintage flag, in_cer/in_cdidii sample
                                          flags, income_group — feeds 13_figures.py, the
-                                         FL/AZ contrast in 11_SQ3_statecomparison.py (PART 1C)
-                                         and coastal contrast in 11_SQ3_coastal_inland.py
+                                         FL/AZ contrast in 14_casestudies.py (PART 1C);
+                                         the coastal contrast was retired 2026-08-14
                                          (PART 2C), and the later FIAR x CER work
-                                         [read by 11_SQ3_statecomparison,
-                                         11_SQ3_coastal_inland, 12_SQ4_equity, 13_figures]
+                                         [read by 14_casestudies,
+                                         11_SQ3_equity, 13_figures]
 
 INDICATORS  (per unit; baseline Y0 = min(YEARS), comparison Y1 = max(YEARS))
 ----------
@@ -182,8 +182,8 @@ import core_stats
 import core_geo
 # The SQ2 family core: the indicator vocabulary, the ratio-of-sums roll-up, the
 # cluster bootstrap and the rank statistics. Every object below was a private
-# symbol of THIS file until 2026-08-02, and 11_SQ3_statecomparison.py,
-# 11_SQ3_coastal_inland.py and 11b_SQ3_robustness.py reached in and took them
+# symbol of THIS file until 2026-08-02, and 14_casestudies.py,
+# 11_SQ3_coastal_inland.py (retired 2026-08-14) and 11b_SQ3_robustness.py reached in and took them
 # anyway. They are imported back by name so this file's own call sites read
 # exactly as they did; sq2_core is now the address every stage uses.
 #
@@ -238,7 +238,7 @@ from sq2_core import (
 GEO_LEVEL = "tract"      # {"tract","county","state","national"} (tract = headline, P1)
 # This script is NATIONAL-ONLY (all 50 states + DC). The FL/AZ and coastal/inland
 # CONTRASTS that used to live here (Steps I/I2) are cross-geography comparisons and now
-# live in 11_SQ3_statecomparison.py (FL/AZ, PART 1C) and 11_SQ3_coastal_inland.py
+# live in 14_casestudies.py (FL/AZ, PART 1C); the coastal cut was retired
 # (coastal/inland, PART 2C), both of which read dyn_panel_tract.parquet.
 
 # ----- Estimands -----
@@ -1263,7 +1263,7 @@ def margin_decomposition(panel: pd.DataFrame, mask_cer: pd.Series) -> dict[str, 
 # =============================================================
 # SELECTION LABELS. Every statistic row in the tercile artefact says, in its own
 # cell, whether it was fixed before the data were seen or added afterwards. The
-# strings are constants because they are quoted verbatim in 12_SQ4_equity.py's
+# strings are constants because they are quoted verbatim in 11_SQ3_equity.py's
 # rendering and in the thesis; two hand-typed copies would drift.
 PREREGISTERED_SELECTION: str = (
     "preregistered (decision register H8a; docs/preregistration_sq4.md §6)")
@@ -1660,7 +1660,7 @@ def zone_contrast(zpanel: pd.DataFrame, mask_cer: pd.Series,
 # hold cells in both zones. So a low-income SFHA cell and a low-income non-SFHA cell
 # may belong to one tract. The matrix is a partition of CELLS, never of tracts, and
 # that is why the within-tract contrast (E2) is computed separately in
-# 12_SQ4_equity.py rather than being read off this matrix.
+# 11_SQ3_equity.py rather than being read off this matrix.
 
 def _zone_income_labels(zpanel: pd.DataFrame, income_df: pd.DataFrame,
                         mask_cer: pd.Series, basis: str,
@@ -2199,8 +2199,8 @@ def morans_i_county_block(tract_ind: pd.DataFrame, panel: pd.DataFrame,
 
 # rollup_cache, average_ranks, mwu_normal_approx, cluster_bootstrap_ci,
 # state_county_bootstrap and holm_pvalues moved to sq2_core on 2026-08-02. All six
-# were private symbols of this file that 11_SQ3_statecomparison.py and
-# 11_SQ3_coastal_inland.py aliased to _ind_* names in order to run the same
+# were private symbols of this file that 14_casestudies.py and
+# 11_SQ3_coastal_inland.py (retired 2026-08-14) aliased to _ind_* names in order to run the same
 # comparison machinery on their own panels.
 
 
@@ -2229,7 +2229,7 @@ def _canonical_income_cuts(proc_dir: str) -> "tuple[float, float] | None":
     — policy-weighted national terciles of baseline-{Y0} tract median household income
     (B19013) over the FULL baseline fiar_tract panel (09_SQ1_national.py). The SINGLE
     cut every analysis script shares: 10_SQ2_threshold (all tercile extensions),
-    11_SQ3_statecomparison (INCOME_TERCILES_NATIONAL) and — through the labels/CSV
+    14_casestudies (INCOME_TERCILES_NATIONAL) and — through the labels/CSV
     this script writes — 12_SQ4_equity Section 1 and 13_figures.
 
     Until 2026-07-29 the definition lived in 10_SQ2_threshold.py and this function
@@ -2315,7 +2315,7 @@ def income_group_tests(panel: pd.DataFrame, mask_cer: pd.Series, mask_cdidii: pd
     Compare every indicator across the low/medium/high income groups (Step I3).
 
     UNIT OF ANALYSIS = COUNTY (mirroring the FL/AZ county-as-unit test, now in
-    11_SQ3_statecomparison.py): within each income group, each
+    14_casestudies.py): within each income group, each
     county's ratio-of-sums indicator is one observation, which removes the within-county
     spatial correlation that a tract-as-unit test would ignore. Reported per indicator:
       - one row per group: n_tracts, income band, county_median, county_mean, the group's
@@ -3001,8 +3001,8 @@ def _run_pipeline(con: duckdb.DuckDBPyConnection, paths: dict[str, str]) -> dict
     agg = aggregate_indicators(panel, mask_cer, mask_cdidii)
     n_states_in = int(panel["state_fips"].nunique())
     print(f"    Headline = one number per indicator, whole scope='{scope}' ({n_states_in} states pooled). "
-          f"The income split (Step 8), 11_SQ3_statecomparison.py (FL/AZ) and "
-          f"11_SQ3_coastal_inland.py (coastal) break it down.")
+          f"The income split (Step 8) and 14_casestudies.py (FL/AZ) "
+          f"break it down.")
     print()
     _indicator_table(agg)
 

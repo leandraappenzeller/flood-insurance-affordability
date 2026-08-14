@@ -103,8 +103,8 @@ sys.path.insert(0, _SRC)
 
 import core_io                                                    # noqa: E402
 
-eq = core_io.load_sibling("12_SQ4_equity.py", "_eq_for_bd_diag")
-rb = core_io.load_sibling("12b_SQ4_robustness.py", "_rb_for_bd_diag")
+eq = core_io.load_sibling("11_SQ3_equity.py", "_eq_for_bd_diag")
+rb = core_io.load_sibling("11b_SQ3_robustness.py", "_rb_for_bd_diag")
 
 YEAR: int = eq.YEAR
 PANEL = os.path.join(_ROOT, "data", "processed", "dyn_panel_tract.parquet")

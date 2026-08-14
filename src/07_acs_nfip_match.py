@@ -79,7 +79,7 @@ runs Step D once per entry in INCOME_DEFINITIONS and writes one output set per
 entry. The files are named after the ACS table the denominator comes from:
 
   B19013        median_hh_income        (B19013_001E, universe "Households")
-                the analysis denominator; every SQ1-SQ4 result is built on it
+                the analysis denominator; every SQ1-SQ3 result is built on it
   B25119_owner  median_hh_income_owner  (B25119_002E, universe "Occupied
                 housing units — owner occupied") — carried for inspection
 
@@ -332,7 +332,7 @@ INCOME_DEFINITIONS: dict[str, dict[str, object]] = {
     },
 }
 
-# The basis every SQ1-SQ4 result is built on. Used for the console sections that
+# The basis every SQ1-SQ3 result is built on. Used for the console sections that
 # would otherwise be printed once per basis (the re-geocoding diagnostic, the
 # raw-vs-final reconciliation), and by downstream scripts as the default file to
 # read.
@@ -365,7 +365,7 @@ CROSSWALK_FILENAME = "tab20_tract20_tract10_natl.txt"
 # raw_dir/<filename>. See core_geo for what the rename is and why it is a rename.
 # Also required: without it every Connecticut tract fails the ACS match, and a
 # geography fix that fails quietly is what produced 867 apparent zero-policy CT
-# tracts in SQ4.
+# tracts in SQ3.
 CT_RELATIONSHIP_FILENAME = core_geo.CT_RELATIONSHIP_FILENAME
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -503,7 +503,7 @@ INCOME_RESCUE_METHOD_NONE: str = "not rescued - ACS median read directly"
 # MEDIANS, and because a median is not a linear operator that is an estimator
 # carrying an allocation assumption rather than a reconstruction. It was
 # withdrawn rather than relabelled, and B25119_owner now receives no vintage
-# rescue at all: it is an inspection basis feeding no SQ1-SQ4 result, so nothing
+# rescue at all: it is an inspection basis feeding no SQ1-SQ3 result, so nothing
 # downstream loses a number it was using. This is the one place that history is
 # recorded; elsewhere the file documents the current rule only.
 VINTAGE_RESCUE_BASES: frozenset[str] = frozenset({"B19013"})

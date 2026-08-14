@@ -23,8 +23,8 @@ WHY THIS FILE EXISTS
 --------------------
 Every one of these objects was a PRIVATE symbol of 10_SQ2_indicators.py, and
 three other stages reached in and took them anyway:
-11_SQ3_statecomparison.py aliased eight of them to _ind_* names,
-11_SQ3_coastal_inland.py re-aliased them a second time off 11_SQ3_statecomparison,
+14_casestudies.py aliased eight of them to _ind_* names,
+11_SQ3_coastal_inland.py (retired 2026-08-14) re-aliased them a second time off 14_casestudies,
 and 11b_SQ3_robustness.py inherited whatever those two exposed.
 
 That arrangement had two costs. The leading underscore said "internal to this
@@ -93,9 +93,9 @@ used by
 
   10_SQ2_indicators.py       SQ2 national dynamic indicators (the origin)
   10_SQ2_threshold.py        SQ2 primary H3 burden threshold
-  11_SQ3_statecomparison.py  SQ3 FL/AZ contrast (PART 1C)
-  11_SQ3_coastal_inland.py   SQ3 coastal/inland contrast (PART 2C)
-  12_SQ4_equity.py           SQ4 equity models (the outcome aggregation)
+  14_casestudies.py  SQ3 FL/AZ contrast (PART 1C)
+  11_SQ3_coastal_inland.py (retired 2026-08-14)   SQ3 coastal/inland contrast (PART 2C)
+  11_SQ3_equity.py           SQ4 equity models (the outcome aggregation)
   tests/test_pure_helpers.py, tests/test_mwu_normal_approx.py
 
 WHY THIS FILE CARRIES NO PIPELINE NUMBER
@@ -160,7 +160,7 @@ def in_force_sql(year: int, alias: str = "") -> str:
 
     This wrapper lived in 10_SQ2_threshold.py until 2026-08-02 and moved here
     with aggregate_outcome_year, its only caller inside the SQ2 family core.
-    12_SQ4_equity.py reached it as 10_SQ2_threshold._in_force_sql — an SQ4 stage
+    11_SQ3_equity.py reached it as 10_SQ2_threshold._in_force_sql — an SQ4 stage
     calling an SQ2 stage's private symbol — and now calls it here by its public
     name. tests/test_in_force_single_definition.py counts the definition at THIS
     address and fails if a second one appears at any other.
@@ -805,8 +805,8 @@ def print_comparison(df: pd.DataFrame, key_col: str, groups: list[str],
     step is actually making.
 
       df       results frame from 10_SQ2_indicators.income_group_tests (the same shape
-               is produced by 11_SQ3_statecomparison.py's FL/AZ and
-               11_SQ3_coastal_inland.py's coastal comparisons, which share this printer)
+               is produced by 14_casestudies.py's FL/AZ and
+               the retired 11_SQ3_coastal_inland.py's coastal comparisons, which share this printer)
       key_col  column naming the group ("state" or "group")
       groups   descriptive group labels to show as columns (e.g. ["low","medium","high"])
       agg_col  pooled-aggregate column ("state_aggregate" or "pooled_aggregate")

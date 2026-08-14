@@ -208,7 +208,7 @@ DEFERRED to sibling scripts (NOT run here):
       variants, imposed-CER-tau, building-only outcomes), the HBS translation, and
       the H2 year-change test. Every H3 specification there is equal-tract OLS too;
       H2 keeps its own policy weighting and is out of scope of this design.
-  11_SQ3_coastal_inland.py -- the coastal/inland group re-run, which imports this
+  11_SQ3_coastal_inland.py (retired 2026-08-14) -- the coastal/inland group re-run, which imports this
       file's machinery and has therefore inherited this estimator.
 
 STATUS. The architecture above is implemented and tested. Stage 2b is open by
@@ -1628,7 +1628,7 @@ def build_base_panel(proc_dir: str) -> Tuple[pd.DataFrame, AttritionLog]:
 # OUTCOMES (CER, CDI, DII) straight from nfip_sfh_analysis.parquet
 # =============================================================
 
-# aggregate_outcome_year moved to sq2_core on 2026-08-02. 12_SQ4_equity.py
+# aggregate_outcome_year moved to sq2_core on 2026-08-02. 11_SQ3_equity.py
 # already imported it from here (H6's two risk controls carry the project's
 # single SFHA definition), which made an SQ4 stage depend on an SQ2 stage; both
 # now call it at its shared address. It is imported back above, so this section's
@@ -1739,7 +1739,7 @@ def _geo_paths(crosswalk_path: Optional[str],
 
     Defaulted rather than required so that assemble_outcomes()'s three existing
     callers — main() here, 10b_SQ2_robustness.py:221 and
-    11_SQ3_coastal_inland.py:661 — inherit the Connecticut fix without a
+    11_SQ3_coastal_inland.py (retired 2026-08-14):661 — inherit the Connecticut fix without a
     call-site edit. All three join the same FIAR panel and all three hit the same
     guard, so all three need it; a required argument would have been three edits
     to make one repair. Overridable so the unit tests can hand in a synthetic
@@ -2030,7 +2030,7 @@ def _income_tercile_masks(
     The cut POINTS come from the FULL national baseline panel (_national_income_tercile_
     cuts), NOT from the *inc*/*w* passed in, whenever INCOME_TERCILES_NATIONAL is set and
     main() has recorded proc_dir. That makes the bands scope-free: the FL/AZ/IL re-run
-    (11_SQ3_statecomparison.py) reuses the SAME national dollar cuts instead of re-cutting
+    (14_casestudies.py) reuses the SAME national dollar cuts instead of re-cutting
     on its FL/AZ/IL subsample. With the flag off (or before main() sets _PROC_DIR), the cut
     falls back to the terciles of the *inc*/*w* actually passed (the active scope/sample).
     Either way membership uses inc <= lo_cut (low), lo_cut < inc <= hi_cut (medium), inc >

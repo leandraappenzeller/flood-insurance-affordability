@@ -86,8 +86,8 @@ def _load(fname, alias):
     return mod
 
 
-eq = _load("12_SQ4_equity.py", "_p2_equity")
-rb = _load("12b_SQ4_robustness.py", "_p2_robustness")
+eq = _load("11_SQ3_equity.py", "_p2_equity")
+rb = _load("11b_SQ3_robustness.py", "_p2_robustness")
 
 FIG_DIR = os.path.join(_ROOT, "output", "figures", "sq4")
 TAB_DIR = os.path.join(_ROOT, "output", "tables", "sq4", "diagnostics")

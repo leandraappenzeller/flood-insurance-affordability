@@ -46,7 +46,7 @@ and 10_SQ2_threshold.py, and the SQ3 and SQ4 stages reached in and used them —
 a rule broken sideways rather than downwards, and one this layering rule did
 not previously name. It does now, in the last line above.
 
-This module closed the exception it was created for: 11_SQ3_statecomparison.py
+This module closed the exception it was created for: 14_casestudies.py
 importing sq1_core for weighted_quantiles. It did NOT leave the rule without
 exceptions, and this file cannot see whether it did — core_io.py:28-46 documents
 one that is still open: 03b_counting_unit_diagnostic.py may import the CBO
@@ -101,7 +101,7 @@ call it. One caller is not a shared layer.
 
 WHY morans_i_block_residuals SATISFIES THAT RULE (added 2026-07-31, W6)
 -----------------------------------------------------------------------
-It lived as the private _morans_i_block in 12b_SQ4_robustness.py while SQ4 was
+It lived as the private _morans_i_block in 11b_SQ3_robustness.py while SQ4 was
 its only caller, which is exactly the "one caller is not a shared layer" case.
 The W6 diagnostics brief gave the same statistic to 09c (SQ1) and to the
 threshold family (SQ2) — three stages in three question-families — so the choice
@@ -270,7 +270,7 @@ def national_income_tercile_cuts(fiar_tract_path: str) -> tuple[float, float]:
 
     Consumers: 10_SQ2_threshold.py (tercile extensions), 10_SQ2_indicators.py
     (Step I3 assign_income_groups, whose dyn_income_group_national.csv carries
-    the two figures onward to 12_SQ4_equity.py), 11_SQ3_statecomparison.py.
+    the two figures onward to 11_SQ3_equity.py), 14_casestudies.py.
 
     Membership is settled by the CALLER, which must use the same rule
     everywhere: inc <= lo_cut is low, lo_cut < inc <= hi_cut is medium,
@@ -312,7 +312,7 @@ def national_income_tercile_cuts(fiar_tract_path: str) -> tuple[float, float]:
 
 
 # =============================================================
-# BLOCK MORAN'S I  (moved from 12b_SQ4_robustness.py, 2026-07-31, W6)
+# BLOCK MORAN'S I  (moved from 11b_SQ3_robustness.py, 2026-07-31, W6)
 # =============================================================
 
 def morans_i_block_residuals(values, blocks):

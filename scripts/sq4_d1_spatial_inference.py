@@ -96,7 +96,7 @@ def _load_script(f, a):
     return m
 
 
-eq = _load("12_SQ4_equity.py", "_sp_eq")
+eq = _load("11_SQ3_equity.py", "_sp_eq")
 
 FIG = os.path.join(_ROOT, "output", "figures", "sq4")
 TAB = os.path.join(_ROOT, "output", "tables", "sq4", "diagnostics", "spatial_inference")

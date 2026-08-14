@@ -1035,7 +1035,7 @@ def spearman_rho(x: np.ndarray, y: np.ndarray) -> float:
     """
     Spearman rank correlation = Pearson correlation of the ranks. Implemented via
     pandas rank() (average ties) to avoid a scipy dependency, consistent with the
-    rest of this repo (see 11_SQ3_statecomparison.py::test_state_rank_eal_correlation).
+    rest of this repo (see 14_casestudies.py::test_state_rank_eal_correlation).
 
     THE canonical implementation. It lived in 09c and is here so that 09c and 09e
     cannot drift into two rank correlations that differ in their tie handling and

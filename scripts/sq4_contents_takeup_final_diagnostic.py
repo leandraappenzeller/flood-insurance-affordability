@@ -131,8 +131,8 @@ import core_io                                                    # noqa: E402
 # The primary stage (universe, D1 samples, D1 covariates, D1 design, OLS) and
 # the robustness stage (the project's fractional logit). Both read-only; both
 # guard their pipeline behind __main__, so loading them runs nothing.
-eq = core_io.load_sibling("12_SQ4_equity.py", "_eq_for_ct_diag")
-rb = core_io.load_sibling("12b_SQ4_robustness.py", "_rb_for_ct_diag")
+eq = core_io.load_sibling("11_SQ3_equity.py", "_eq_for_ct_diag")
+rb = core_io.load_sibling("11b_SQ3_robustness.py", "_rb_for_ct_diag")
 
 YEAR: int = eq.YEAR
 PANEL = os.path.join(_ROOT, "data", "processed", "dyn_panel_tract.parquet")

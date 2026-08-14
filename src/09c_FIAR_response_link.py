@@ -15,10 +15,10 @@ whether it JUMPS at a threshold tau*?
 
 SCOPE: NATIONAL ONLY. Every estimate this file produces is computed on the full
 national retained sample; no state subsample is built, reported or written here.
-State-level cuts are SQ3's question and live in 11_SQ3_statecomparison.py.
+State-level cuts live in 14_casestudies.py (appendix case studies).
 
 The estimator, its outputs and their schemas are UNCHANGED from the version that
-lived in 09_SQ1_national.py, so 13_figures.py and 11_SQ3_statecomparison.py
+lived in 09_SQ1_national.py, so 13_figures.py and 14_casestudies.py
 (which reuses run_dose_response for its own state-level analysis) keep working
 untouched.
 
@@ -167,7 +167,7 @@ RANDOM_SEED: int = 42
 # assertion in load_fiar_panel() checks the file actually carries it.
 #
 # It is deliberately NOT a CLI argument. Every consumer of this file's outputs
-# (13_figures.py, 11_SQ3_statecomparison.py) reads them by fixed path with no
+# (13_figures.py, 14_casestudies.py) reads them by fixed path with no
 # basis in the name, so a second basis would silently overwrite the first.
 ANALYSIS_INCOME_BASIS: str = "B19013"
 
@@ -241,7 +241,7 @@ CER_OUTCOME: str = "CER"   # the one outcome that keeps full-exit tracts + the r
 
 # Dose-response reporting scope. SQ1 is NATIONAL ONLY (see module docstring): any
 # state-level dose-response comparison is SQ3's question and is implemented in
-# 11_SQ3_statecomparison.py, never here. This list is fixed at the national scope
+# 14_casestudies.py, never here. This list is fixed at the national scope
 # and no state code may be added to it.
 RESPONSE_SCOPES: list[str] = ["NATIONAL"]
 
@@ -1010,7 +1010,8 @@ def run_dose_response(proc_dir: str, verbose: bool = True) -> None:
     rank/slope/semi-elasticity association (Step 7), write the two CSVs, and print
     the SQ1 dose-response summary. The per-outcome dose-response FIGURES are drawn
     separately by 13_figures.py from fiar_response_gradient.csv.
-    National only (RESPONSE_SCOPES); any state-level cut is SQ3 (11_SQ3_statecomparison.py).
+    National only (RESPONSE_SCOPES); any state-level cut belongs to the
+    appendix case studies (14_casestudies.py).
 
     *verbose* controls console output ONLY: the computation, the two CSV writes and
     the return value are identical either way. When False (used by SQ3, which reuses

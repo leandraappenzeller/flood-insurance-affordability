@@ -81,7 +81,7 @@ def _load(f: str, alias: str):
     return mod
 
 
-eq = _load("12_SQ4_equity.py", "_cts_eq")
+eq = _load("11_SQ3_equity.py", "_cts_eq")
 
 TAB = os.path.join(_ROOT, "output", "tables", "sq4", "diagnostics",
                    "contract_terms_step0")
