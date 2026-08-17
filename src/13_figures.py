@@ -1875,6 +1875,47 @@ B19001_BINS = {
 }
 
 
+# --- SQ2 income-tercile figure variants -------------------------------------
+# RESTORED 2026-08-17. Commit 818fafb (2026-08-09) converted this figure from a
+# single chart into a two-variant loop - adding the loop, the dynamic save site
+# and the sq2I_fig5b registry entry - but never committed the configuration the
+# loop reads. `_SQ2I_TERCILE_VARIANTS` has been undefined in every commit since,
+# so the block raised NameError and the two registered figures were not
+# reproducible from committed code. The PNGs on disk came from an uncommitted
+# working tree.
+#
+# ONE SOURCE OF LABELS. The six (artefact indicator, display label) pairs live
+# here once; the core-three variant is DERIVED from them by filtering rather
+# than retyped, so a label can never say one thing in fig5 and another in fig5b.
+_SQ2I_ALL_INDICATORS: tuple[tuple[str, str], ...] = (
+    ("CER", "CER"), ("CDI", "CDI"), ("DII_building", "DII (bldg)"),
+    ("DII_contents", "DII (cont)"), ("DII_combined", "DII (comb)"), ("CTU", "CTU"))
+
+#: The three headline margins, in the order the national rates figure uses them.
+_SQ2I_CORE_KEYS: tuple[str, ...] = ("CER", "CDI", "DII_combined")
+
+#: Same pairs, same labels - selected from the definition above, never retyped.
+_SQ2I_CORE_INDICATORS: tuple[tuple[str, str], ...] = tuple(
+    next(p for p in _SQ2I_ALL_INDICATORS if p[0] == key)
+    for key in _SQ2I_CORE_KEYS)
+
+#: What the loop reads. The variants differ ONLY in which indicators are drawn
+#: (and the canvas and title that follow from that); every estimate, interval,
+#: Mann-Whitney p, star, colour, group label and cut point is identical between
+#: them and comes from the artefact.
+_SQ2I_TERCILE_VARIANTS: tuple[dict[str, object], ...] = (
+    {"name": "sq2I_fig5_indicators_by_income_tercile",
+     "indicators": _SQ2I_ALL_INDICATORS,
+     "figsize": (11.0, 6.2),
+     "title": "NFIP change indicators by income tercile — "
+              "full six-indicator set"},
+    {"name": "sq2I_fig5b_cer_cdi_dii_by_income_tercile",
+     "indicators": _SQ2I_CORE_INDICATORS,
+     "figsize": (8.6, 6.2),
+     "title": "NFIP change indicators by income tercile — CER, CDI and DII"},
+)
+
+
 # --- unmatched-tract categories: ONE authoritative style map -----------------
 # 07_acs_nfip_match.py classifies every ACS-unmatched tract, then its vintage
 # rescue SPLITS the pre-rescue "vintage" label into three distinct outcomes. The
@@ -4757,8 +4798,10 @@ def _generate_figures() -> None:
 
     _ig = pd.read_csv(os.path.join(_IND_PROC, "dyn_income_group_national.csv"))
 
-    _IND5 = [("CER", "CER"), ("CDI", "CDI"), ("DII_building", "DII (bldg)"),
-             ("DII_contents", "DII (cont)"), ("DII_combined", "DII (comb)"), ("CTU", "CTU")]
+    # The six pairs now live once at module level (_SQ2I_ALL_INDICATORS), where
+    # the variant config and its tests can reach them. Same tuples, same order,
+    # same labels; the local name is kept because the block reads it throughout.
+    _IND5 = list(_SQ2I_ALL_INDICATORS)
     # AUDIT FIX (step 2.0 finding, applied here). The $75k / $106k band edges used
     # to be typed into these legend labels. They are the canonical income-tercile
     # CUT POINTS and the artefact carries them per group in income_lo/income_hi, so
