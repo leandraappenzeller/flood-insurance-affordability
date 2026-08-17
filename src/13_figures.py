@@ -452,8 +452,10 @@ every figure — which is what core_io.load_sibling's contract had always assume
 # =============================================================
 # SETUP
 # =============================================================
+import argparse
 import sys
 import os
+import time
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -481,6 +483,27 @@ FIG_DIR  = os.path.join(BASE_DIR, OUTPUT_FIGURES_DIR)
 # FIG_DIR itself is created lazily by fig_path(), together with the group
 # subfolder. Creating it at import time would make merely importing this module
 # touch output/, which tests/test_figures_import_is_side_effect_free.py forbids.
+
+# --- figure-stage provenance identity (added 2026-08-17) ---------------------
+# ONE stage, not one per figure and not one per chapter: this file is a single
+# monolithic generator that draws for every chapter, so its manifest describes
+# it as that. The stage is deliberately NOT called SQ3 — it produces methods,
+# SQ1, SQ2, SQ3, appendix and diagnostic figures alike.
+FIGURE_STAGE_ANALYSIS: str = (
+    "Figures — the complete registered figure inventory (all chapters, "
+    "appendix, case-study and diagnostic groups)")
+# output/figures/ is gitignored (.gitignore: "Figures are rebuilt by
+# 13_figures.py"), and that same file argues a manifest kept out of version
+# control "means the provenance chain exists only on the machine that happened
+# to run the pipeline". So the record lives under the re-included
+# output/tables/ tree, in its own figures/ namespace so it cannot be mistaken
+# for an SQ1/SQ2/SQ3 analysis manifest.
+FIGURE_MANIFEST_PATH: str = os.path.join("output", "tables", "figures",
+                                         "figures_manifest.json")
+
+# Set from the CLI in __main__; read by main().
+ALLOW_DIRTY: bool = False
+FORCE_STALE: bool = False
 
 
 # =============================================================
@@ -1850,8 +1873,181 @@ B19001_BINS = {
 }
 
 
-def main() -> None:
+# =============================================================
+#  FIGURE-STAGE PROVENANCE  (added 2026-08-17)
+# =============================================================
+# This stage draws ~92 canonical artefacts and, until now, was the only analysis
+# stage in src/ with no CLI, no clean-tree guard and no manifest. The layer below
+# adds those three things and NOTHING else: no figure, no registry entry, no
+# source table and no plotting expression changes.
+#
+# THE ONE RULE THAT MATTERS HERE: both inventories are derived from the
+# registries the drawing code already uses. A second hand-maintained list of 92
+# figures - or of the tables they read - would be a second thing to keep in step,
+# and it would fall behind the first time a figure is added.
+
+
+def registered_figure_outputs(base_dir: str = BASE_DIR) -> list[str]:
+    """Repo-relative .png path for every entry in FIGURE_GROUPS.
+
+    Same routing as fig_path() - FIG_DIR / group / stem.png - but WITHOUT its
+    makedirs, so the --force guard and the manifest can enumerate the expected
+    output set without creating anything. tests/test_figure_provenance.py pins
+    the two against each other for every registered stem.
+    """
+    out: list[str] = []
+    for stem in sorted(FIGURE_GROUPS):
+        group = FIGURE_GROUPS[stem]
+        abs_path = os.path.join(base_dir, OUTPUT_FIGURES_DIR,
+                                *group.split("/"), stem + ".png")
+        out.append(core_io.project_relative(abs_path, base_dir))
+    return out
+
+
+# Which producer a reader must run to create each declared source. Matched by
+# path PREFIX, longest first, so a table added under an existing tree inherits
+# the right producer instead of silently having none.
+_SOURCE_PRODUCERS: tuple[tuple[str, str], ...] = (
+    ("output/tables/sq3/appendix/", "11c_SQ3_appendix_fiar_decomposition.py"),
+    ("output/tables/sq3/", "11_SQ3_equity.py"),
+    ("output/tables/sq2/", "10_SQ2_threshold.py / 10_SQ2_indicators.py"),
+    ("output/tables/sq1/response/", "09c_FIAR_response_link.py"),
+    ("output/tables/sq1/robustness/", "09b_SQ1_robustness.py"),
+    ("output/tables/sq1/", "09_SQ1_national.py"),
+    ("output/tables/casestudies/", "14_casestudies.py"),
+    ("output/tables/equity_", "11b_SQ3_robustness.py"),
+    ("data/processed/dyn_", "10_SQ2_indicators.py"),
+    ("data/processed/threshold_h3_", "10_SQ2_threshold.py"),
+    ("data/processed/equity_", "11b_SQ3_robustness.py"),
+    ("data/processed/fiar_tract_", "09_SQ1_national.py"),
+    ("data/processed/fiar_unmatched_", "09_SQ1_national.py"),
+    ("data/processed/nri_flood_index_tract.parquet", "08_NRI.py"),
+    ("data/processed/acs_analysis_", "06_acs_filters_applied.py"),
+    ("data/processed/nfip_sfh_analysis.parquet", "03_nfip_filters_applied.py"),
+    ("data/raw/acs_", "04_acs_data_load.py"),
+    ("data/reference/", "a version-controlled reference table"),
+    ("data/raw/", "a manual download - see the block that reads it"),
+)
+
+# Cartographic resources this stage FETCHES ON A COLD RUN and then reuses from
+# disk (_ensure_census_shp and the two GeoJSON fetches). They are declared
+# OPTIONAL because every caller wraps its read in try/except so an offline run
+# skips that figure cleanly - making them required would turn "no network" into
+# a failed canonical run. What the manifest records is the LOCAL artefact
+# actually consumed and its digest; the upstream URL is not hashable through
+# core_io and is documented at the fetch site instead.
+_EXTERNAL_SOURCE_PREFIXES: tuple[str, ...] = ("data/raw/geo/",
+                                              "data/raw/geojson-",
+                                              "data/raw/us-states.geojson")
+
+
+def _producer_for(rel_path: str) -> str:
+    """The script a reader must run to create *rel_path*, by longest prefix."""
+    for prefix, producer in sorted(_SOURCE_PRODUCERS, key=lambda kv: -len(kv[0])):
+        if rel_path.startswith(prefix):
+            return producer
+    return "unknown - add a prefix to _SOURCE_PRODUCERS"
+
+
+def stage_inputs(base_dir: str = BASE_DIR) -> list[core_io.StageInput]:
+    """Every artefact the figure stage declares it reads.
+
+    Derived from FIGURE_SOURCES - the same per-figure source registry that
+    test_figure_sources.py already requires every figure to populate - so the
+    manifest's input set is exactly the set the figures say they draw from.
+
+    Python modules that appear there (a figure reaching a definition in
+    11_SQ3_equity, say) are CODE, not data, and are excluded: git already
+    records them, and hashing them would put the repository inside its own
+    provenance block.
+    """
+    seen: list[str] = []
+    for stem in sorted(FIGURE_GROUPS):
+        for rel in figure_source_paths(stem):
+            if rel.endswith(".py"):
+                continue
+            if rel not in seen:
+                seen.append(rel)
+    return [core_io.StageInput(
+                path=os.path.join(base_dir, *rel.split("/")),
+                produced_by=_producer_for(rel),
+                optional=rel.startswith(_EXTERNAL_SOURCE_PREFIXES))
+            for rel in seen]
+
+
+def _assert_outputs_absent_or_forced(base_dir: str, force: bool) -> None:
+    """Refuse to overwrite an existing canonical figure set without --force.
+
+    Operates on the REGISTERED output set only, never on output/figures/ as a
+    directory: that tree also holds diagnostics/, historical sq4 evidence and
+    material this stage does not own, and a rule like "if the folder exists,
+    fail" would refuse to run over any of it.
+    """
+    existing = [rel for rel in registered_figure_outputs(base_dir)
+                if os.path.exists(os.path.join(base_dir, *rel.split("/")))]
+    if existing and not force:
+        raise SystemExit(
+            str(len(existing)) + " of " + str(len(FIGURE_GROUPS)) +
+            " registered figures already exist (e.g. " + existing[0] + ").\n"
+            "Re-run with --force to overwrite the current canonical figure set, "
+            "which is what a normal regeneration does.")
+
+
+def _write_figure_manifest(base_dir: str, inputs: "list[core_io.StageInput]",
+                           declared: "list[dict]", stale: "list[dict]",
+                           git: dict, runtime_s: float) -> str:
+    """The run's provenance record. Written LAST, and only on success.
+
+    A manifest produced before the figures would assert the production of ~92
+    artefacts that a half-finished run never made, so every registered output is
+    confirmed present first and the write is refused otherwise.
+    """
+    expected = registered_figure_outputs(base_dir)
+    missing = [rel for rel in expected
+               if not os.path.exists(os.path.join(base_dir, *rel.split("/")))]
+    if missing:
+        raise SystemExit(
+            str(len(missing)) + " registered figure(s) were not produced, so no "
+            "manifest is written: " + repr(missing[:5]))
+    path = os.path.join(base_dir, FIGURE_MANIFEST_PATH)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    manifest = core_io.stage_manifest(
+        analysis=FIGURE_STAGE_ANALYSIS,
+        script="13_figures.py",
+        base_dir=base_dir,
+        input_paths=[i.path for i in inputs],
+        outputs=expected,
+        runtime_seconds=runtime_s,
+        git=git,
+        seed=None,
+        stale_inputs=stale,
+        extra={
+            "role": "figure generation (all chapters; no analytical computation)",
+            "declared_inputs": declared,
+            "n_figures_registered": len(FIGURE_GROUPS),
+            "n_figures_written": len(expected),
+            "figure_groups": {stem: FIGURE_GROUPS[stem]
+                              for stem in sorted(FIGURE_GROUPS)},
+            "output_inventory_source":
+                "FIGURE_GROUPS + fig_path routing (registered_figure_outputs)",
+            "input_inventory_source":
+                "FIGURE_SOURCES (figure_source_paths); .py entries excluded",
+            "external_inputs_note":
+                "Cartographic resources under data/raw/geo/ and the two GeoJSON "
+                "files are fetched once on a cold run and reused from disk. They "
+                "are declared optional because each read site skips cleanly when "
+                "absent; the digest recorded is of the LOCAL artefact consumed, "
+                "not of the upstream URL.",
+        })
+    return core_io.write_manifest(path, manifest, base_dir)
+
+
+def _generate_figures() -> None:
     """Draw every figure in the inventory, in group order.
+
+    RENAMED from main() on 2026-08-17 when the provenance wrapper was added.
+    The body below is untouched: same statements, same order, same indentation.
+    main() now calls this between the execution guards and the manifest write.
 
     Everything below was module-level code until 2026-08-03, so `import
     13_figures` ran the whole pipeline: it read the NFIP parquet, downloaded
@@ -11152,5 +11348,56 @@ def main() -> None:
     # %%
 
 
+def main(allow_dirty: "bool | None" = None, force: "bool | None" = None) -> None:
+    """Run the figure stage: guard, draw, verify, then record.
+
+    The order is the point. An artefact that corresponds to no commit cannot
+    support a reproducibility claim, and an input superseded by something it was
+    derived from produces a picture of a sample that no longer exists - so both
+    are refused BEFORE any drawing. The manifest is written LAST and only after
+    every registered figure is confirmed on disk, because a provenance record
+    that claims 92 artefacts a half-finished run never made is worse than none.
+
+    Arguments default to the module-level flags the CLI sets; passing them
+    explicitly is for tests, which must not depend on process-global state.
+    """
+    allow_dirty = ALLOW_DIRTY if allow_dirty is None else allow_dirty
+    force = FORCE_STALE if force is None else force
+
+    _started = time.time()
+    _git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty,
+                                              "13_figures.py")
+    _inputs = stage_inputs(BASE_DIR)
+    _declared = core_io.validate_inputs(_inputs, BASE_DIR)
+    _stale = core_io.assert_inputs_not_stale(_inputs, BASE_DIR, force,
+                                             "13_figures.py")
+    _assert_outputs_absent_or_forced(BASE_DIR, force)
+
+    _generate_figures()
+
+    _manifest_rel = _write_figure_manifest(BASE_DIR, _inputs, _declared, _stale,
+                                           _git, time.time() - _started)
+    print("  Figures:  " + str(len(FIGURE_GROUPS)) + " registered, all present")
+    print("  Manifest: " + _manifest_rel)
+
+
+
 if __name__ == "__main__":
+    _parser = argparse.ArgumentParser(
+        description="Draw the complete registered figure inventory "
+                    "(all chapters, appendix, case-study and diagnostic groups).")
+    _parser.add_argument("--allow-dirty", action="store_true",
+                         help="run even though the git working tree is dirty. Figures "
+                              "from such a run correspond to no commit and must not be "
+                              "cited as reproducible from one.")
+    _parser.add_argument("--force", action="store_true",
+                         help="overwrite the existing canonical figure set, and run even "
+                              "though a declared input is older than something it was "
+                              "derived from. The manifest records which.")
+    _args = _parser.parse_args()
+    ALLOW_DIRTY = _args.allow_dirty
+    FORCE_STALE = _args.force
+    # Bare call, reading the module-level flags just set: the import-purity test
+    # (tests/test_figures_import_is_side_effect_free.py) requires the literal
+    # `main()` inside this guard.
     main()
