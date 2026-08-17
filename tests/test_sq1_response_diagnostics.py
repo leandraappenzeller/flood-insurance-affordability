@@ -348,9 +348,9 @@ class TestMoranHelperMove:
         old spelling. The alias is retired: a private-looking local name for a
         core_stats function tells a reader the opposite of where it comes from.
         """
-        rb = _load("11b_SQ3_robustness.py", "sq4_rob_for_move_test")
+        rb = _load("11b_SQ3_robustness.py", "sq3_rob_for_move_test")
         assert not hasattr(rb, "_morans_i_block"), (
-            "12b_SQ4_robustness still binds _morans_i_block. The alias was "
+            "11b_SQ3_robustness still binds _morans_i_block. The alias was "
             "retired; the call sites name core_stats.morans_i_block_residuals.")
         with open(os.path.join(_SRC, "11b_SQ3_robustness.py"),
                   encoding="utf-8") as fh:

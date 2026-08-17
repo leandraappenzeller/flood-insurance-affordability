@@ -101,7 +101,7 @@ OUTPUT
   PATHS CORRECTED 2026-08-03: this block still listed data/processed/ and a
   private output/sq3/ tree, both retired by the D-RULE move of 2026-08-02. The
   code has written to output/tables/ since; only this header had not caught up.
-    output/tables/casestudies/fl_az_il/sq3_flazil_flood_risk_profile.csv  (section 1)
+    output/tables/casestudies/fl_az_il/casestudies_flazil_flood_risk_profile.csv  (section 1)
     output/tables/casestudies/fl_az_il/fiar_h4_state_rank_summary.csv     (section 2)
     output/tables/casestudies/fl_az_il/fiar_h4_fl_az_il_rank_test.csv     (section 2)
     output/tables/casestudies/fl_az_il/fiar_h4_state_rank_levels_ci.csv   (section 2)
@@ -341,7 +341,7 @@ _PAIR_SLUG_US: str = "_".join(COMPARED_STATES).lower()      # "fl_az_il"
 
 # Filenames (relative to PROCESSED_DATA_DIR)
 FIAR_TRACT_FILENAME_TMPL = "fiar_tract_B19013_{year}.parquet"
-STATE_FLOOD_PROFILE_FILENAME = f"sq3_{_PAIR_SLUG}_flood_risk_profile.csv"   # section 1 (NRI flood risk)
+STATE_FLOOD_PROFILE_FILENAME = f"casestudies_{_PAIR_SLUG}_flood_risk_profile.csv"   # section 1 (NRI flood risk)
 # H4 is the LEGACY analytical label for this rank/correlation test. It is NOT a
 # core current subquestion hypothesis since the 2026-08-14 restructure: the
 # filenames keep it, and the prose reads it as an illustrative case-study test.

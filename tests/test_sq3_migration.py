@@ -249,3 +249,119 @@ def test_the_results_manifest_is_current():
     assert "output/tables/sq4" not in stripped
     for name in GONE[:3]:
         assert name not in s, name
+
+
+# =============================================================
+# 14-15  The two guards the 2026-08-17 cleanup added
+# =============================================================
+#
+# Both defects below survived the migration because the checks above ask
+# STRUCTURAL questions — does the file exist, does the path resolve — and
+# neither defect was structural:
+#
+#   * a manifest naming `11b_SQ3_robustness.py` resolved perfectly well. It
+#     just named the WRONG ANALYSIS: that filename used to mean the state
+#     comparison and now means Equity robustness, so the case-study manifest
+#     silently re-attributed itself to a different chapter;
+#   * a log file DECLARED as a canonical output existed and was zero bytes,
+#     because the handler was attached to logger "sq3" while every record was
+#     emitted on "sq4.equity" — a sibling tree, so nothing propagated.
+#
+# Existence is therefore not the bar. The bar is that a manifest names a script
+# from its OWN family, and that a declared artefact actually contains something.
+
+MANIFEST_FAMILY: dict[str, str] = {
+    "sq3/sq3_equity_manifest.json":                    "11_SQ3_equity.py",
+    "sq3/sq3_robustness_manifest.json":                "11b_SQ3_robustness.py",
+    "sq3/appendix/sq3_fiar_decomposition_manifest.json":
+        "11c_SQ3_appendix_fiar_decomposition.py",
+    "casestudies/fl_az_il/casestudies_manifest.json":  "14_casestudies.py",
+    "casestudies/fl_az_il/casestudies_robustness_manifest.json":
+        "14b_casestudies_robustness.py",
+}
+
+# An Equity stage must never appear in a case-study manifest, nor the reverse.
+_EQUITY_STAGES = ("11_SQ3_equity.py", "11b_SQ3_robustness.py",
+                  "11c_SQ3_appendix_fiar_decomposition.py")
+_CASESTUDY_STAGES = ("14_casestudies.py", "14b_casestudies_robustness.py")
+
+
+@pytest.mark.parametrize("rel,script", sorted(MANIFEST_FAMILY.items()))
+def test_the_manifest_names_a_script_of_its_own_family(rel, script):
+    p = os.path.join(_TAB, rel)
+    if not os.path.exists(p):
+        pytest.fail(f"{rel} is missing — the stage that owns it has not been run "
+                    "since the rename, so its provenance record is stale")
+    named = json.load(io.open(p, encoding="utf-8"))["script"]
+    assert named == script, f"{rel} names {named!r}, expected {script!r}"
+    assert os.path.exists(os.path.join(_SRC, named)), f"{rel} -> {named} does not exist"
+
+    family = _CASESTUDY_STAGES if rel.startswith("casestudies/") else _EQUITY_STAGES
+    other = _EQUITY_STAGES if rel.startswith("casestudies/") else _CASESTUDY_STAGES
+    assert named in family and named not in other, (
+        f"{rel} names {named!r}, which belongs to the other analysis family")
+
+
+def test_no_stale_sq3_named_manifest_survives_under_casestudies():
+    """The moved tree kept the manifests of the stage it used to be."""
+    d = os.path.join(_TAB, "casestudies", "fl_az_il")
+    if not os.path.isdir(d):
+        pytest.skip("case-study tree absent")
+    stale = sorted(f for f in os.listdir(d)
+                   if f.endswith(".json") and f.startswith("sq3_"))
+    assert not stale, stale
+
+
+DECLARED_LOG_MANIFESTS = ("sq3/sq3_equity_manifest.json",
+                          "sq3/sq3_robustness_manifest.json",
+                          "sq3/appendix/sq3_fiar_decomposition_manifest.json")
+
+
+@pytest.mark.parametrize("rel", DECLARED_LOG_MANIFESTS)
+def test_every_declared_log_output_actually_holds_something(rel):
+    p = os.path.join(_TAB, rel)
+    if not os.path.exists(p):
+        pytest.skip(f"{rel} absent — run the stage")
+    logs = [o for o in json.load(io.open(p, encoding="utf-8")).get("outputs", [])
+            if str(o).replace("\\", "/").endswith(".log")]
+    assert logs, f"{rel} declares no log output; the stage used to declare one"
+    for o in logs:
+        q = os.path.join(_ROOT, str(o).replace("\\", "/").replace("/", os.sep))
+        assert os.path.isfile(q), f"{rel} declares {o}, which is not a file"
+        assert os.path.getsize(q) > 0, (
+            f"{rel} declares {o}, which is EMPTY — the emitting logger is "
+            "probably not under the tree the handler is attached to")
+
+
+def test_the_emitting_logger_sits_under_the_handler_tree():
+    """Static form of the same guard, so it fails without needing a run.
+
+    Asking "does some logger here look like an ancestor" would pass vacuously —
+    a logger is its own ancestor. The question is whether the logger that
+    _setup_logging ATTACHES HANDLERS TO is a strict ancestor of the one records
+    are emitted on. When it is not, records propagate past the file handler and
+    the declared log is created empty, which is exactly what happened when the
+    handler moved to "sq3" while emission stayed on "sq4.equity".
+    """
+    for name, child in (("11_SQ3_equity.py", "sq3.equity"),
+                        ("11b_SQ3_robustness.py", "sq3.robustness"),
+                        ("11c_SQ3_appendix_fiar_decomposition.py",
+                         "sq3.appendix.fiar")):
+        text = io.open(os.path.join(_SRC, name), encoding="utf-8").read()
+
+        emitted = re.findall(r'^log = logging\.getLogger\("([^"]+)"\)',
+                             text, re.M)
+        assert emitted == [child], (
+            f"{name} emits on {emitted}, expected [{child!r}]")
+
+        # the logger _setup_logging hangs its FileHandler on
+        body = text[text.index("def _setup_logging("):]
+        body = body.split('\ndef ')[0]
+        roots = re.findall(r'root = logging\.getLogger\("([^"]+)"\)', body)
+        assert len(roots) == 1, f"{name}: expected one handler root, got {roots}"
+        root = roots[0]
+
+        assert child.startswith(root + "."), (
+            f"{name} attaches its handlers to {root!r} but emits on {child!r}. "
+            f"{child!r} does not sit under {root!r}, so records propagate past "
+            "the file handler and the declared log is written empty.")

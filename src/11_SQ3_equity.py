@@ -742,7 +742,7 @@ MIN_POV_UNIVERSE = 500  # stability floor on poverty_total for extreme-case rank
                         # (a descriptive screening rule, not a natural threshold;
                         #  alternatives are examined in 11b_SQ3_robustness.py)
 
-log = logging.getLogger("sq4.equity")
+log = logging.getLogger("sq3.equity")
 
 
 def _setup_logging(mode: str) -> str:

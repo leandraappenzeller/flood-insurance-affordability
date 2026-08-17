@@ -1,5 +1,5 @@
 """
-tests/test_sq4_equity.py — Unit tests for src/11_SQ3_equity.py (Section 1.3
+tests/test_sq3_equity.py — Unit tests for src/11_SQ3_equity.py (Section 1.3
 log-linear OLS simplification, 2026-07-23).
 
 Covers (simplification brief §17):
@@ -472,7 +472,7 @@ class TestFiarPanelConstant:
                      "compute_h6_gradients", "print_h6_section",
                      "load_fiar_panel", "_h6_coverage_per_policy"):
             assert not hasattr(eq, name), (
-                f"12_SQ4_equity still defines {name!r}; it moved to "
+                f"11_SQ3_equity still defines {name!r}; it moved to "
                 f"src/11c_SQ3_appendix_fiar_decomposition.py on 2026-08-13")
         # the shared CT-harmonised risk aggregate is NOT part of the move: H8b
         # and the D1 diagnostic scripts call it here, by this name.

@@ -423,7 +423,7 @@ class TestTheStageDeclaresTheGeographyInputs:
 # ===========================================================================
 # D-SQ3-CT (author-approved 2026-08-11). The same defect, in a second caller.
 #
-# 12_SQ4_equity._h6_risk_controls() left-merges sfha_share/prefirm_share onto the
+# 11_SQ3_equity._h6_risk_controls() left-merges sfha_share/prefirm_share onto the
 # FIAR panel. Against the UNHARMONISED aggregate the Connecticut side of that
 # merge missed completely: raw NFIP carries legacy CT GEOIDs, the panel carries
 # planning-region GEOIDs, so 282 tracts arrived as NaN and the per-specification
@@ -537,7 +537,7 @@ class TestH1TheH6CallerOptsIn:
         import inspect
         src = inspect.getsource(eq._h6_risk_controls)
         assert "aggregate_outcome_year_ct_harmonised(" in src, (
-            "12_SQ4_equity._h6_risk_controls must reach the CT-harmonised "
+            "11_SQ3_equity._h6_risk_controls must reach the CT-harmonised "
             "aggregate; without it every Connecticut join silently returns NaN")
 
     def test_h6_risk_controls_does_not_reach_the_unharmonised_aggregate(self):
@@ -566,19 +566,19 @@ class TestH1TheH6CallerOptsIn:
         """The repair is an opt-in to the ONE mapping, not a local copy of it.
 
         core_geo owns the legacy -> planning-region mapping. A second recoder in
-        12_SQ4_equity — a dict, a str.replace on county codes, a hardcoded tract
+        11_SQ3_equity — a dict, a str.replace on county codes, a hardcoded tract
         list — would be a second place for the convention to drift."""
         with open(_EQ_PATH, encoding="utf-8") as fh:
             src = fh.read()
         for banned in ("harmonize_ct_tracts(", "ct_tract_map(", "build_ct_tract_map("):
             assert banned not in src, (
-                f"12_SQ4_equity must not call {banned} itself — it opts into "
+                f"11_SQ3_equity must not call {banned} itself — it opts into "
                 f"sq2_core's harmonised aggregate, which owns that call")
         for legacy_prefix in sorted(core_geo.CT_LEGACY_COUNTY_FIPS):
             for quote in ('"', "'"):
                 literal = quote + legacy_prefix + "0"
                 assert literal not in src, (
-                    f"12_SQ4_equity appears to hardcode a legacy CT tract GEOID "
+                    f"11_SQ3_equity appears to hardcode a legacy CT tract GEOID "
                     f"({legacy_prefix}...); the mapping belongs to core_geo")
 
 

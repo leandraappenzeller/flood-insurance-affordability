@@ -191,7 +191,7 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROC_DIR = _EQ.PROC_DIR
 YEAR: int = _EQ.YEAR
 
-log = logging.getLogger("sq4.appendix.fiar")
+log = logging.getLogger("sq3.appendix.fiar")
 
 # =============================================================
 # PROVENANCE / ROLE
@@ -471,7 +471,7 @@ def _setup_logging(log_dir: str) -> str:
     """File log at DEBUG, console at WARNING+. Returns the log-file path."""
     os.makedirs(log_dir, exist_ok=True)
     path = os.path.join(log_dir, LOG_FILENAME)
-    root = logging.getLogger("sq4.appendix")
+    root = logging.getLogger("sq3.appendix")
     root.setLevel(logging.DEBUG)
     root.handlers.clear()
     fh = logging.FileHandler(path, mode="w", encoding="utf-8")

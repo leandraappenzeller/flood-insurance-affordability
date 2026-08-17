@@ -1,5 +1,5 @@
 """
-tests/test_sq4_robustness.py — unit tests for 11b_SQ3_robustness.py
+tests/test_sq3_robustness.py — unit tests for 11b_SQ3_robustness.py
 ====================================================================
 Covers the W6 diagnostic battery (family A: the 12/12b Phase-4 models).
 

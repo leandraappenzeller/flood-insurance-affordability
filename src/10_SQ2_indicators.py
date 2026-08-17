@@ -29,7 +29,7 @@ author may cite directly, and nothing here is retired on that basis.
 
   dyn_indicators_{geo}_{scope}.csv       CER, CDI, DII_building, DII_contents,
                                          DII_combined, CTU + county-bootstrap CI
-                                         [read by 12_SQ4_equity, 13_figures]
+                                         [read by 11_SQ3_equity, 13_figures]
   dyn_distribution_{geo}_{scope}.csv     Step F indicator distributions + margin
                                          decomposition
                                          [read by 13_figures]
@@ -43,7 +43,7 @@ author may cite directly, and nothing here is retired on that basis.
                                          per indicator x group pooled aggregate + county-
                                          cluster CI, county median, and low-vs-high MWU
                                          (only when the ACS income file is present)
-                                         [read by 12_SQ4_equity, 13_figures, core_stats]
+                                         [read by 11_SQ3_equity, 13_figures, core_stats]
   dyn_lowinc_cdi_states_{scope}.csv      Step I4 low-income CDI concentration, per state
                                          [read by 13_figures]
   dyn_lowinc_cdi_summary_{scope}.csv     Step I4 the same concentration, summarised
@@ -60,7 +60,7 @@ author may cite directly, and nothing here is retired on that basis.
                                          extensive_share(low) - extensive_share(high) and
                                          the two post-hoc rate gaps
                                          — the SQ4 H8a input (descriptive)
-                                         [read by 12_SQ4_equity]
+                                         [read by 11_SQ3_equity]
   dyn_income_levels_{scope}.csv          Step I3b absolute LEVELS per income tercile (+ ALL):
                                          policy count, cumulated total coverage $ and
                                          cumulated building/contents/combined deductible $,
@@ -74,12 +74,12 @@ author may cite directly, and nothing here is retired on that basis.
                                          Step 5.4 W5 extension rows beneath it
                                          (row_kind zone_tercile / composition /
                                          premium_drift; EXPLORATORY)
-                                         [read by 12_SQ4_equity]
+                                         [read by 11_SQ3_equity]
   dyn_panel_tract_zone.parquet           Step 5.3 tract x zone primitives: the same
                                          counts/sums as dyn_panel_tract, split by zone,
                                          PLUS premium_sum_y0/y1 (W5/E3), with
                                          cell-level in_cer/in_cdidii sample flags
-                                         [read by 12_SQ4_equity]
+                                         [read by 11_SQ3_equity]
   dyn_panel_tract.parquet                outer panel: counts/sums both years, margin
                                          class, vintage flag, in_cer/in_cdidii sample
                                          flags, income_group — feeds 13_figures.py, the

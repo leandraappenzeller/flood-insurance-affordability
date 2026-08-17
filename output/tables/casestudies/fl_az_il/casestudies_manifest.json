@@ -1,8 +1,8 @@
 {
-  "analysis": "SQ3 robustness \u2014 the NRI tsunami-inclusion check",
-  "script": "11b_SQ3_robustness.py",
-  "executed_utc": "2026-08-11T07:27:05+00:00",
-  "runtime_seconds": 1.016,
+  "analysis": "Appendix case studies \u2014 state comparison of flood risk, FIAR, indicators and threshold",
+  "script": "14_casestudies.py",
+  "executed_utc": "2026-08-17T06:47:43+00:00",
+  "runtime_seconds": 93.986,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -16,13 +16,30 @@
     }
   },
   "git": {
-    "commit": "82f73a3e87097895129fbcd6e5c49d15f362a0b5",
+    "commit": "173fcf2dea5d012a28062e8bce64a555c4bc02e7",
     "branch": "sq-analysis",
-    "working_tree_dirty": false,
-    "dirty_entries": [],
-    "untracked_artefacts_ignored": 0,
-    "allow_dirty_flag": false,
-    "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
+    "working_tree_dirty": true,
+    "dirty_entries": [
+      "M output/tables/sq3/appendix/sq3_fiar_decomposition_manifest.json",
+      " M output/tables/sq3/sq3_equity_manifest.json",
+      " M output/tables/sq3/sq3_robustness_manifest.json",
+      " M src/10_SQ2_indicators.py",
+      " M src/11_SQ3_equity.py",
+      " M src/11b_SQ3_robustness.py",
+      " M src/11c_SQ3_appendix_fiar_decomposition.py",
+      " M src/14_casestudies.py",
+      " M tests/test_in_force_single_definition.py",
+      " M tests/test_sq1_response_diagnostics.py",
+      " M tests/test_sq2_ct_harmonisation.py",
+      " M tests/test_sq3_appendix_fiar_decomposition.py",
+      " M tests/test_sq3_d1.py",
+      " M tests/test_sq3_equity.py",
+      " M tests/test_sq3_migration.py",
+      " M tests/test_sq3_robustness.py"
+    ],
+    "untracked_artefacts_ignored": 3,
+    "allow_dirty_flag": true,
+    "reproducibility_status": "DIRTY working tree, permitted by --allow-dirty: the outputs correspond to the recorded commit PLUS uncommitted changes and must not be cited as reproducible from that commit"
   },
   "inputs": [
     {
@@ -44,10 +61,6 @@
     {
       "path": "data/processed/nri_flood_index_state.parquet",
       "sha256": "997ba2a081cd4e4e365b5ee202fa1a2c660505128b66f52dadb01c9427b9d8a5"
-    },
-    {
-      "path": "output/tables/sq3/fl_az_il/fiar_h4_state_rank_summary.csv",
-      "sha256": "6aa9087a24e5a6ae6b19efed4bde52c04e44afdc1672f4daa801203d478c6990"
     }
   ],
   "provenance": {
@@ -86,13 +99,6 @@
         "size_bytes": 13072,
         "modified_utc": "2026-08-02T14:33:25+00:00",
         "status": "read"
-      },
-      {
-        "path": "output/tables/sq3/fl_az_il/fiar_h4_state_rank_summary.csv",
-        "sha256": "6aa9087a24e5a6ae6b19efed4bde52c04e44afdc1672f4daa801203d478c6990",
-        "size_bytes": 7427,
-        "modified_utc": "2026-08-11T07:19:22+00:00",
-        "status": "read"
       }
     ],
     "environment_files": [
@@ -122,17 +128,28 @@
       "note": "capturing these is a change to 00 and 04, which are outside the scope of the SQ1 pass that added this block. Until then this manifest can identify the FILES its numbers came from, by digest, but not WHEN those files were obtained."
     }
   },
-  "seed": null,
+  "seed": 42,
   "warnings": [],
   "stale_inputs_overridden": [],
   "outputs": [
-    "output/tables/sq3/fl_az_il/06_tsunami_robustness_ranks.csv",
-    "output/tables/sq3/fl_az_il/06_tsunami_robustness_correlation.csv",
-    "output/logs/sq3_fl_az_il_robustness_summary.txt",
-    "output/logs/sq3_fl_az_il_robustness.log"
+    "output/tables/casestudies/fl_az_il/casestudies_flazil_flood_risk_profile.csv",
+    "output/tables/casestudies/fl_az_il/fiar_h4_state_rank_summary.csv",
+    "output/tables/casestudies/fl_az_il/fiar_h4_fl_az_il_rank_test.csv",
+    "output/tables/casestudies/fl_az_il/fiar_h4_state_rank_levels_ci.csv",
+    "output/tables/casestudies/fl_az_il/fiar_h4_state_rank_eal_corr.csv",
+    "output/tables/casestudies/fl_az_il/dyn_fl_az_il.csv",
+    "output/tables/sq1/response/fiar_response_gradient_flazil.csv",
+    "output/tables/sq1/response/fiar_response_association_flazil.csv",
+    "output/tables/casestudies/fl_az_il/01_flood_risk_profile.csv",
+    "output/tables/casestudies/fl_az_il/02_fiar_levels.csv",
+    "output/tables/casestudies/fl_az_il/02_fiar_percentile_comparison.csv",
+    "output/tables/casestudies/fl_az_il/02_fiar_risk_correlation.csv",
+    "output/tables/casestudies/fl_az_il/03_indicator_comparison.csv",
+    "output/tables/casestudies/fl_az_il/03_fiar_indicator_association.csv",
+    "output/logs/casestudies_fl_az_il_summary.txt",
+    "output/logs/casestudies_fl_az_il_detailed.log"
   ],
-  "role": "SQ3 robustness",
-  "states_hypothesis_verdict": false,
+  "role": "appendix case studies \u2014 state comparison",
   "declared_inputs": [
     {
       "path": "data/processed/dyn_panel_tract.parquet",
@@ -158,16 +175,20 @@
       "path": "data/processed/nri_flood_index_state.parquet",
       "produced_by": "08_NRI.py",
       "status": "present"
-    },
-    {
-      "path": "output/tables/sq3/fl_az_il/fiar_h4_state_rank_summary.csv",
-      "produced_by": "11_SQ3_statecomparison.py",
-      "status": "present"
     }
   ],
   "config": {
     "comparison": "Florida vs Arizona, Illinois",
-    "report_mode": "summary"
+    "state_high": "FL",
+    "states_low": [
+      "AZ",
+      "IL"
+    ],
+    "report_mode": "summary",
+    "years": [
+      2023,
+      2024
+    ]
   },
-  "manifest_path": "output/tables/sq3/fl_az_il/sq3_robustness_manifest.json"
+  "manifest_path": "output/tables/casestudies/fl_az_il/casestudies_manifest.json"
 }

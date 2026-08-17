@@ -183,7 +183,7 @@ data/processed/equity_diagnostics_2024.parquet,
 data/processed/equity_combined_diagnostics_2024.parquet
 W6 per-observation export (NEW file; the existing two parquets are NOT widened,
 so every current 13_figures consumer keeps working unchanged):
-data/processed/sq4_new_model_diagnostics_2024.parquet
+data/processed/sq3_new_model_diagnostics_2024.parquet
 Log: output/logs/sq3_equity_robustness_2024.log
 """
 
@@ -269,7 +269,7 @@ SMOKE_SUBDIR      = _EQ.SMOKE_SUBDIR
 # would be checking provisional copies of the very tables it exists to police.
 PRIM_READ_DIR: str = os.path.join(_EQ.resolve_run_paths("final", BASE_DIR)["prim_dir"])
 
-log = logging.getLogger("sq4.robustness")
+log = logging.getLogger("sq3.robustness")
 
 # 12's console wrapper, borrowed rather than re-implemented: this module prints
 # fixed-width blocks in exactly the same style and had no wrapper of its own.
@@ -2784,7 +2784,7 @@ def main(allow_dirty: bool = False, force: bool = False,
     # 13_figures consumer of those keeps reading the columns it already knows.
     # The later 13_figures step reads THIS file for the family-A QQ / TA /
     # scale-location panels; no figure is drawn in this stage.
-    p_newdiag = os.path.join(PROC_DIR, f"sq4_new_model_diagnostics_{YEAR}.parquet")
+    p_newdiag = os.path.join(PROC_DIR, f"sq3_new_model_diagnostics_{YEAR}.parquet")
     family_a["per_obs"].to_parquet(p_newdiag, index=False)
     paths.append(p_newdiag)
 

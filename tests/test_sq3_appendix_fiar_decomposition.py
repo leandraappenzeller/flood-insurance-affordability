@@ -16,7 +16,7 @@ reading the old primary path again, a doc edit that rewrites the history. Each
 test below is one of those failure modes.
 
 They are ARCHITECTURE tests, deliberately. The numbers are not re-derived here:
-12c reaches 12_SQ4_equity for the universe, the design matrix and the OLS
+11c reaches 11_SQ3_equity for the universe, the design matrix and the OLS
 routine, so "the move did not change the estimator" is checked by comparing
 SOURCE — the moved functions against the pre-refactor originals in git — rather
 than by re-running a regression a unit test has no data for. The one numerical
@@ -156,7 +156,7 @@ class TestPrimaryStageNoLongerOwnsIt:
         analysis comes back: something imports it, and the move is undone."""
         for name in _FORMER_H6C_SYMBOLS:
             assert not hasattr(eq, name), (
-                f"12_SQ4_equity still defines {name!r}; the FIAR decomposition "
+                f"11_SQ3_equity still defines {name!r}; the FIAR decomposition "
                 f"moved to {_APPENDIX_FILE} on 2026-08-13")
 
     def test_12_main_does_not_compute_or_print_the_gradient_block(self):

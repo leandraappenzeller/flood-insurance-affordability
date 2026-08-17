@@ -1,5 +1,5 @@
 """
-tests/test_sq4_d1.py — Section D1 of src/11_SQ3_equity.py (author-locked
+tests/test_sq3_d1.py — Section D1 of src/11_SQ3_equity.py (author-locked
 2026-08-12: two separate margins, no retransformation).
 
 Protects, in the order of the implementation brief:

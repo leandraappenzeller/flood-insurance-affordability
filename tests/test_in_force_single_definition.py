@@ -48,7 +48,7 @@ A move changes WHERE the site is, so the site accounting had to follow it. Three
 things kept the claim at least as strong as it was:
 
   * the accounting is now split into wrapper OWNERS and wrapper CONSUMERS, so
-    12_SQ4_equity is checked explicitly (it was checked by nothing before) and
+    11_SQ3_equity is checked explicitly (it was checked by nothing before) and
     10_SQ2_threshold — which after the move has no wrapper, no site and no
     direct call — leaves the owner list because it genuinely owns nothing, not
     because an expectation was relaxed;
