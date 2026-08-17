@@ -53,9 +53,10 @@ Figures:
   one panel per analysis year. Used to evaluate the sensitivity of the
   sample to the threshold choice.
   acs_mismatch_by_state_{YEAR} — two figures (2023, 2024), one each. Number
-  of Step D ACS-unmatched tracts per state, stacked by cause (territory /
-  CT county reorg / ACS income suppressed / 2010-vs-2020 tract-vintage
-  mismatch / other).
+  of Step D ACS-unmatched tracts per state, stacked by cause: the three
+  vintage outcomes (reconstructed / excluded pending allocation / successor
+  ACS unavailable), ACS income suppressed, CT county reorganisation, US
+  territory, and other.
   tract_corr_income_vs_fiar_median — scatter plot of median household income
   (B19013, x-axis, in USD thousands) vs. FIAR_median (y-axis, as %), one
   panel per analysis year. OLS trend line with Pearson r and p-value.
@@ -78,13 +79,14 @@ Figures:
   (historical filename slug; descriptive only).
   attrition_waterfall — horizontal waterfall of tract counts from the raw
   in-force universe (74k/73k) down to the final analysis sample (40k), with
-  each filter step (≥10-policy threshold, four ACS unmatched causes, crosswalk
+  each filter step (≥10-policy threshold, the ACS unmatched causes, crosswalk
   rescue) as a bar segment; twin bars for 2023 vs 2024. Inset shows the
   policy-count collapse in the stable vintage-orphan overlap set.
   unmatched_tracts_by_cause_and_state — two-panel figure (absolute counts +
-  composition %) showing the four Step D unmatched-tract causes per state,
-  2023 + 2024 combined. vintage_rescued shown in lighter blue. CT highlighted
-  to make the reorg story clear; high-vintage states sorted to the top.
+  composition %) showing the Step D unmatched-tract causes per state,
+  2023 + 2024 combined. The three vintage outcomes are separate bands, so
+  recovery is distinguishable from the two grounds for exclusion. CT is
+  highlighted as a row; high-vintage states sorted to the top.
   premium_vs_income_growth — two indexed lines (first year = 100) for the
   policy-weighted median premium and median household income (both from
   tract-level parquets, weighted by n_policies), with the widening gap
@@ -1873,6 +1875,94 @@ B19001_BINS = {
 }
 
 
+# --- unmatched-tract categories: ONE authoritative style map -----------------
+# 07_acs_nfip_match.py classifies every ACS-unmatched tract, then its vintage
+# rescue SPLITS the pre-rescue "vintage" label into three distinct outcomes. The
+# three figure blocks below all read that vocabulary.
+#
+# WHY ONE MAP. Order, labels and colours used to be three separate structures,
+# maintained by hand. When the exact-partition repair (818fafb) added the two new
+# vintage outcomes, the order and label maps were updated and the colour map was
+# not — an 8/8/6 split that raised KeyError in one figure and, worse, went
+# unnoticed in another. Deriving all three from one mapping makes that
+# impossible: a category either has a full entry here or it does not exist.
+#
+# The three vintage outcomes are NOT interchangeable and must not be collapsed:
+#   rescued              recovered into the final sample
+#   requires_allocation  EXCLUDED because a successor is shared with another
+#                        2010 tract. A methodological refusal to impose an
+#                        allocation rule — NOT a gap in the data.
+#   unrescued            excluded because successor ACS data are unavailable.
+UNMATCHED_CATEGORY_STYLE: dict[str, tuple[str, str]] = {
+    # key                          (legend label, colour)
+    "vintage_rescued":             ("Vintage mismatch — reconstructed "
+                                    "(exact partition)",            "#6aaed6"),
+    "vintage_requires_allocation": ("Vintage mismatch — excluded "
+                                    "(successor shared; allocation "
+                                    "required)",                    "#9e9ac8"),
+    "vintage_unrescued":           ("Vintage mismatch — successor ACS "
+                                    "unavailable",                  "#c6dbef"),
+    "suppressed":                  ("ACS income suppressed",        "#31a354"),
+    "ct_reorg":                    ("CT county reorganisation",     "#e6550d"),
+    "territory":                   ("US territory — no ACS tract income",
+                                                                    "#969696"),
+    "other":                       ("Other / unexplained",          "#d1d1d1"),
+    # LEGACY, retained deliberately: an unmatched CSV written before the
+    # exact-partition repair carries the undifferentiated pre-rescue label, and
+    # this stage is meant to still render it. Labelled neutrally — it is NOT
+    # "unrescued", which is now its own precise category.
+    "vintage":                     ("Vintage mismatch — legacy pre-rescue "
+                                    "category",                     "#1a4878"),
+}
+
+#: Display order. Vintage-family outcomes stay adjacent, recovery first.
+UNMATCHED_CATEGORY_ORDER: tuple[str, ...] = (
+    "vintage_rescued", "vintage_requires_allocation", "vintage_unrescued",
+    "vintage", "suppressed", "ct_reorg", "territory", "other")
+
+#: Every label a vintage tract can carry. The pre-rescue "vintage" label is
+#: included so a legacy CSV totals correctly; on current data it is empty.
+UNMATCHED_VINTAGE_FAMILY: tuple[str, ...] = (
+    "vintage", "vintage_rescued", "vintage_requires_allocation",
+    "vintage_unrescued")
+
+#: The vintage outcomes that were NOT recovered into the final sample.
+UNMATCHED_VINTAGE_LOST: tuple[str, ...] = (
+    "vintage", "vintage_requires_allocation", "vintage_unrescued")
+
+
+def unmatched_category_label(category: str) -> str:
+    """Legend text for *category*."""
+    return UNMATCHED_CATEGORY_STYLE[category][0]
+
+
+def unmatched_category_color(category: str) -> str:
+    """Bar colour for *category*."""
+    return UNMATCHED_CATEGORY_STYLE[category][1]
+
+
+def assert_unmatched_categories_supported(observed, source_path: str) -> None:
+    """Refuse to plot a category vocabulary this file does not know.
+
+    A producer that gains a category must be met with an explicit review, not a
+    silent fallback: mapping the unknown onto "other" or a grey default would
+    keep the picture rendering while quietly removing a cause from the reader's
+    view. That is exactly how the last drift survived a figure run.
+    """
+    unknown = sorted(set(observed) - set(UNMATCHED_CATEGORY_STYLE))
+    if unknown:
+        raise ValueError(
+            "unmatched-tract category not supported by this figure: "
+            + ", ".join(repr(u) for u in unknown)
+            + ".\n  input     : " + source_path
+            + "\n  supported : " + ", ".join(sorted(UNMATCHED_CATEGORY_STYLE))
+            + "\n  07_acs_nfip_match.py has introduced a category this figure "
+              "has never displayed. Add it to UNMATCHED_CATEGORY_STYLE (label "
+              "and colour) and decide where it belongs in "
+              "UNMATCHED_CATEGORY_ORDER and, if it is a vintage outcome, in "
+              "UNMATCHED_VINTAGE_FAMILY / UNMATCHED_VINTAGE_LOST.")
+
+
 # =============================================================
 #  FIGURE-STAGE PROVENANCE  (added 2026-08-17)
 # =============================================================
@@ -2392,55 +2482,39 @@ def _generate_figures() -> None:
     # FIGURE: ACS mismatch (Step D drops) by state — one figure per year
     # =============================================================
     # Data: data/processed/fiar_unmatched_tracts_B19013.csv, written by 07's
-    # diagnose_unmatched_tracts(). Each unmatched tract is classified into one
-    # of four confirmed causes (see 07_acs_nfip_match.py for the full
-    # explanation):
-    #   territory   — US territory, no ACS tract-level income data.
-    #   ct_reorg    — Connecticut's 8 legacy counties, replaced by 9 planning
-    #                 regions in the ACS tract universe.
-    #   suppressed  — the tract DOES exist in the raw ACS extract, but
-    #                 06_acs_filters_applied.py dropped it for suppressed/missing
-    #                 median_hh_income — not a geography mismatch at all.
-    #   vintage     — 2010-vs-2020 Census tract-boundary mismatch: the tract was
-    #                 never published under this ACS vintage (the dominant cause
-    #                 nationally).
-    # "other" (unexplained) is included for completeness but was empty in the
-    # 2026-06-19 production run.
+    # diagnose_unmatched_tracts() and then relabelled by its vintage rescue.
+    # Causes (see 07_acs_nfip_match.py for the full explanation):
+    #   territory            — US territory, no ACS tract-level income data.
+    #   ct_reorg             — a Connecticut legacy-county identifier that the
+    #                          planning-region rename could not resolve AND that
+    #                          the vintage route cannot reach.
+    #   suppressed           — the tract DOES exist in the raw ACS extract, but
+    #                          06_acs_filters_applied.py dropped it for
+    #                          suppressed/missing median_hh_income — not a
+    #                          geography mismatch at all.
+    #   vintage_*            — 2010-vs-2020 tract-boundary mismatch, split by the
+    #                          exact-partition rescue into reconstructed,
+    #                          excluded-pending-allocation, and successor-ACS-
+    #                          unavailable. Nationally the dominant cause.
+    #   other                — unexplained residual.
+    # ct_reorg and other are live producer branches with no rows in the current
+    # data; both keep their entry so a future run cannot lose a cause silently.
+    # Order, labels and colours all come from UNMATCHED_CATEGORY_STYLE.
 
     _UNMATCHED_FILENAME = "fiar_unmatched_tracts_B19013.csv"
     _unmatched_path     = os.path.join(_PROC_DIR, _UNMATCHED_FILENAME)
 
     df_unmatched = pd.read_csv(_unmatched_path)
 
-    # EXTENDED 2026-08-08. The reindex below drops any category not named here
-    # and the title sums what survives, so a missing label would quietly shrink
-    # the figure AND its stated total. Since the exact-partition repair a vintage
-    # tract ends in one of three states rather than one; "vintage" is kept so an
-    # unmatched CSV written before the repair still renders.
-    _CATEGORY_ORDER  = ["territory", "ct_reorg", "suppressed", "vintage",
-                        "vintage_rescued", "vintage_requires_allocation",
-                        "vintage_unrescued", "other"]
-    _CATEGORY_LABELS = {
-        "territory":  "Territory (AS/GU/MP/PR/VI)",
-        "ct_reorg":   "CT county reorg (8 -> 9 regions)",
-        "suppressed": "ACS income suppressed (exists in raw ACS)",
-        "vintage":    "Tract-vintage mismatch (2010 vs 2020)",
-        "vintage_rescued": "Vintage mismatch — reconstructed (exact partition)",
-        "vintage_requires_allocation":
-            "Vintage mismatch — excluded (successor shared, would need allocation)",
-        "vintage_unrescued": "Vintage mismatch — ACS successors unavailable",
-        "other":      "Other/unexplained",
-    }
-    _CATEGORY_COLORS = {
-        "territory":  "#7f7f7f",
-        "ct_reorg":   "#ff7f0e",
-        "suppressed": "#2ca02c",
-        "vintage":    "#1f77b4",
-        "vintage_rescued": "#6baed6",
-        "vintage_requires_allocation": "#9e9ac8",
-        "vintage_unrescued": "#c6dbef",
-        "other":      "#d62728",
-    }
+    # The reindex below drops any category not named here and the title sums
+    # what survives, so a missing entry would quietly shrink the figure AND its
+    # stated total. The guard therefore runs FIRST: an unknown producer category
+    # stops the run rather than vanishing from the picture.
+    assert_unmatched_categories_supported(df_unmatched["category"],
+                                          _unmatched_path)
+    _CATEGORY_ORDER  = list(UNMATCHED_CATEGORY_ORDER)
+    _CATEGORY_LABELS = {c: unmatched_category_label(c) for c in _CATEGORY_ORDER}
+    _CATEGORY_COLORS = {c: unmatched_category_color(c) for c in _CATEGORY_ORDER}
 
     for year in YEARS:
         df_year = df_unmatched[df_unmatched["year"] == year]
@@ -2508,7 +2582,14 @@ def _generate_figures() -> None:
         _n_terr  = int((_u["category"] == "territory").sum())
         _n_ct    = int((_u["category"] == "ct_reorg").sum())
         _n_supp  = int((_u["category"] == "suppressed").sum())
-        _n_vint  = int(_u["category"].isin(["vintage", "vintage_rescued"]).sum())
+        # CORRECTED 2026-08-17. This read the vintage family as
+        # ["vintage", "vintage_rescued"], which since the exact-partition repair
+        # omits vintage_requires_allocation and vintage_unrescued. Because the
+        # waterfall subtracts the rescued rows from it, the net vintage loss came
+        # out as exactly ZERO in both years while ~1,090 tracts per year were in
+        # fact lost. The family is now the producer's full post-rescue
+        # vocabulary; nothing else in the attrition accounting changes.
+        _n_vint  = int(_u["category"].isin(UNMATCHED_VINTAGE_FAMILY).sum())
         _n_resc  = int((_u["category"] == "vintage_rescued").sum())
         # post-C count: work backwards (final + everything lost in D that wasn't rescued)
         _n_post_c = _n_final + _n_terr + _n_ct + _n_supp + (_n_vint - _n_resc)
@@ -2519,7 +2600,9 @@ def _generate_figures() -> None:
         )
 
     # Inset: policy-count collapse in the stable vintage-orphan overlap
-    _vdf = _df_unm[_df_unm["category"].isin(["vintage", "vintage_rescued"])].copy()
+    # Same correction as the counts above: the inset's vintage-orphan set is the
+    # whole vintage family, not just the rescued half.
+    _vdf = _df_unm[_df_unm["category"].isin(UNMATCHED_VINTAGE_FAMILY)].copy()
     _stable_fips = set.intersection(*(set(_vdf[_vdf["year"] == y]["fips11"]) for y in YEARS))
     _inset_pol = {
         y: int(_vdf[(_vdf["year"] == y) & _vdf["fips11"].isin(_stable_fips)]["n_policies"].sum())
@@ -2703,35 +2786,24 @@ def _generate_figures() -> None:
     # =============================================================
     # Combines both analysis years (sum) into one figure.  Two panels:
     #   Left  — absolute tract counts, sorted so high-vintage states are at top.
-    #   Right — percentage composition within each state, immediately showing that
-    #           CT is uniquely 100 % ct_reorg, nearly all other states are 100 %
-    #           vintage, and territories are entirely gray.
-    # vintage_rescued is included as a lighter-blue band separate from unrescued
-    # vintage, showing how much the crosswalk rescue recovered.
+    #   Right — percentage composition within each state.
+    # The vintage family is shown as three separate bands — reconstructed,
+    # excluded-pending-allocation, successor-ACS-unavailable — so how much the
+    # crosswalk rescue recovered, and on what grounds the rest was excluded, can
+    # be read directly off the bar.
+    # CT: the current Connecticut legacy-prefix cases are handled through the
+    # vintage reconciliation route rather than appearing under ct_reorg.
 
     # EXTENDED 2026-08-08, same reason as the list above.
-    _UC_ORDER  = ["vintage", "vintage_rescued", "vintage_requires_allocation",
-                  "vintage_unrescued", "suppressed", "ct_reorg", "territory",
-                  "other"]
-    _UC_LABELS = {
-        "vintage":         "Vintage mismatch — unrescued (2010 vs 2020 boundary)",
-        "vintage_rescued": "Vintage mismatch — reconstructed (exact partition)",
-        "vintage_requires_allocation":
-            "Vintage mismatch — excluded (would need allocation)",
-        "vintage_unrescued": "Vintage mismatch — ACS successors unavailable",
-        "suppressed":      "ACS income suppressed (exists in raw ACS)",
-        "ct_reorg":        "CT county reorg (8 → 9 planning regions)",
-        "territory":       "US territory (no ACS tract income data)",
-        "other":           "Other / unexplained",
-    }
-    _UC_COLORS = {
-        "vintage":         "#1a4878",   # dark navy
-        "vintage_rescued": "#6aaed6",   # lighter blue (same family → visual link)
-        "suppressed":      "#31a354",   # green
-        "ct_reorg":        "#e6550d",   # orange
-        "territory":       "#969696",   # medium gray
-        "other":           "#d1d1d1",   # very light gray
-    }
+    # REPAIRED 2026-08-17. _UC_ORDER and _UC_LABELS carried all eight
+    # categories while _UC_COLORS carried six, so the first tract labelled
+    # vintage_requires_allocation raised KeyError here. All three now come from
+    # the one map, and the guard runs before any of them is used.
+    assert_unmatched_categories_supported(df_unmatched["category"],
+                                          _unmatched_path)
+    _UC_ORDER  = list(UNMATCHED_CATEGORY_ORDER)
+    _UC_LABELS = {c: unmatched_category_label(c) for c in _UC_ORDER}
+    _UC_COLORS = {c: unmatched_category_color(c) for c in _UC_ORDER}
 
     # df_unmatched is already loaded in the acs_mismatch section above.
     # Pivot: sum across both years → each row = one state, each col = cause count.
@@ -2751,7 +2823,8 @@ def _generate_figures() -> None:
     # ("fully matched"). ~two dozen such states each render as an identical
     # full-width light-blue bar, which only clutters the figure. Fold them into a
     # single aggregate row; any state with residual unrecovered loss (suppressed,
-    # unrescued vintage, ct_reorg) or a territory stays on its own line.
+    # vintage excluded pending allocation, vintage with no successor ACS,
+    # ct_reorg) or a territory stays on its own line.
     _share_fm = _piv.div(_piv.sum(axis=1), axis=0) * 100
     _fully_matched = (
         _share_fm.get("vintage_rescued", pd.Series(0.0, index=_piv.index)) >= 99.999
@@ -2841,8 +2914,10 @@ def _generate_figures() -> None:
     )
 
     # Row highlights: thin background shading + bold label in the right margin.
-    # CT keeps its orange (tied to its unique ct_reorg story); AZ & FL share a
-    # distinct purple so they read as a deliberately singled-out pair.
+    # CT keeps its orange as a row highlight — it marks the state whose
+    # identifiers the planning-region rename had to resolve, not a ct_reorg
+    # share; AZ & FL share a distinct purple so they read as a deliberately
+    # singled-out pair.
     _HL_COLORS = {"CT": "#e6550d", "AZ": "#7d3ac1", "FL": "#7d3ac1"}
     for _hl_state, _hl_col in _HL_COLORS.items():
         if _hl_state not in _states:
@@ -2886,8 +2961,9 @@ def _generate_figures() -> None:
     fig_uc.suptitle(
         "Unmatched-tract composition by cause and state  "
     "(ACS 5-yr 2020 boundaries · 2023 + 2024 combined)\n"
-    "Vintage-rescued tracts were initially unmatched but recovered via the "
-    "Census 2020↔2010 tract relationship file",
+    "Reconstructed tracts were recovered via the Census 2020↔2010 relationship "
+    "file; tracts whose successor is shared with another 2010 tract are "
+    "excluded rather than allocated",
         fontsize=STYLE_TITLE, y=1.01,
     )
     fig_uc.tight_layout()
