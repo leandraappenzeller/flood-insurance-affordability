@@ -2355,24 +2355,25 @@ def _tabular_columns(path: str) -> "set[str]":
     return set(pd.read_csv(path, nrows=0).columns)
 
 
-#: pandas / geopandas readers whose FIRST argument is the file to open.
-_READ_FUNCTIONS: frozenset = frozenset({"read_csv", "read_parquet", "read_file",
-                                        "read_json", "read_excel"})
+def _literal_artefact_paths(source_path: str) -> "list[tuple[int, str]]":
+    """Every repo-relative artefact path this stage BUILDS from string literals.
 
+    Any os.path.join(BASE_DIR, "output"|"data", ...) whose parts are all
+    constants, wherever it appears -- inside a read call, or assigned to a
+    directory constant that reads are then built from.
 
-def _literal_read_paths(source_path: str) -> "list[tuple[int, str]]":
-    """Repo-relative artefact paths this stage opens as an os.path.join LITERAL.
+    THE SECOND FORM IS WHY THIS IS NOT LIMITED TO READS. When the state
+    comparison moved to the case-study namespace, THREE consumer sites kept the
+    retired output/tables/sq3/fl_az_il/: one direct read, and two directory
+    constants that several reads were derived from. A scan restricted to read
+    calls saw the first and none of the others, and the run died on the second
+    one figure later. A path that is spelled out here is a second copy of
+    something FIGURE_SOURCES already records, and the only safe thing to assume
+    about a second copy is that it will fall behind.
 
-    Reads the stage's own source once, structurally, and returns only the calls
-    whose target is fully determined -- os.path.join(BASE_DIR, "output", ...) with
-    constant parts. Anything routed through a variable is invisible here and is
-    NOT reported as a problem; see validate_figure_inputs for what that means for
-    coverage.
-
-    A literal like this is exactly how the case-study read drifted: the string in
-    the drawing code and the string in FIGURE_SOURCES are two copies of one fact,
-    and only one of them was migrated. figure_source_path() removes the copy;
-    this finds any that come back.
+    Paths routed through a variable are invisible to any purely structural scan;
+    those are held to the contract by figure_source_path() instead, which has no
+    second string to drift from.
     """
     with open(source_path, encoding="utf-8") as handle:
         tree = ast.parse(handle.read())
@@ -2380,17 +2381,13 @@ def _literal_read_paths(source_path: str) -> "list[tuple[int, str]]":
     found: "list[tuple[int, str]]" = []
     for node in ast.walk(tree):
         if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                and node.func.attr in _READ_FUNCTIONS and node.args):
+                and node.func.attr == "join" and node.args):
             continue
-        target = node.args[0]
-        if not (isinstance(target, ast.Call)
-                and isinstance(target.func, ast.Attribute)
-                and target.func.attr == "join" and target.args):
-            continue
-        root, parts, resolvable = target.args[0], [], True
+        root = node.args[0]
         if not (isinstance(root, ast.Name) and root.id == "BASE_DIR"):
             continue
-        for piece in target.args[1:]:
+        parts, resolvable = [], True
+        for piece in node.args[1:]:
             if isinstance(piece, ast.Constant) and isinstance(piece.value, str):
                 parts.append(piece.value)
             else:
@@ -2418,17 +2415,20 @@ def validate_figure_inputs(base_dir: str = BASE_DIR) -> "dict[str, int]":
       * loop-driven variant configs materialise and name registered figures;
       * the SQ2 threshold robustness figure requests exactly the variants its
         producer currently emits, for every panel outcome;
-      * every literal read path in this stage's own source exists AND is declared
-        for some figure -- the check that the case-study drift needed;
+      * every artefact path spelled out in this stage's own source exists, and
+        every such FILE is declared for some figure -- the check the case-study
+        drift needed;
       * the unmatched-tract category vocabulary on disk is one this file styles;
       * the registry resolves to 92 distinct output paths.
 
-    COVERAGE, STATED HONESTLY. The read-path check sees calls whose target is a
-    fully constant os.path.join(BASE_DIR, ...). Reads routed through a module
-    path constant are not covered by it; those are held to the contract instead
-    by figure_source_path(), which has no second string to drift from. There is
-    no runtime interception of every open() in an 11,000-line stage, and adding
-    one would be a larger change than this contract is worth.
+    COVERAGE, STATED HONESTLY. The path check sees every fully constant
+    os.path.join(BASE_DIR, ...) in this file -- reads and directory constants
+    alike, which is what it took to catch all three sites the case-study
+    migration left behind. A path assembled from a variable is invisible to any
+    structural scan; those are held to the contract by figure_source_path()
+    instead, which has no second string to drift from. There is no runtime
+    interception of every open() in an 11,000-line stage, and adding one would be
+    a larger change than this contract is worth.
     """
     problems: "list[str]" = []
     values = _column_hole_values()
@@ -2535,24 +2535,25 @@ def validate_figure_inputs(base_dir: str = BASE_DIR) -> "dict[str, int]":
                 + "\n      its three panels share a row grid, and shared axes share "
                   "their tick labels, so a panel missing a row relabels the others.")
 
-    # --- read paths agree with declarations --------------------------------
+    # --- literal paths agree with the artefact tree ------------------------
     n_read_paths = 0
     stage_source = os.path.abspath(__file__)
     if os.path.exists(stage_source):
         every_declared = set()
         for stem in FIGURE_GROUPS:
             every_declared.update(figure_source_paths(stem))
-        for lineno, rel in _literal_read_paths(stage_source):
+        for lineno, rel in _literal_artefact_paths(stage_source):
             n_read_paths += 1
             if not os.path.exists(os.path.join(base_dir, *rel.split("/"))):
                 problems.append(
-                    "13_figures.py:%d reads %s, which does not exist"
+                    "13_figures.py:%d names %s, which does not exist"
                     % (lineno, rel)
-                    + "\n      read it through figure_source_path(stem, basename) "
-                      "so the path and its declaration cannot disagree.")
-            elif rel not in every_declared:
+                    + "\n      a retired namespace spelled out in the drawing code. "
+                      "Reach the file through figure_source_path(stem, basename) so "
+                      "the path and its declaration cannot disagree.")
+            elif rel.endswith((".csv", ".parquet", ".json")) and rel not in every_declared:
                 problems.append(
-                    "13_figures.py:%d reads %s, which no figure declares"
+                    "13_figures.py:%d names %s, which no figure declares"
                     % (lineno, rel)
                     + "\n      a figure must not draw numbers from a file nothing "
                       "records. Add it to that figure's FIGURE_SOURCES entry and "
@@ -2596,7 +2597,7 @@ def validate_figure_inputs(base_dir: str = BASE_DIR) -> "dict[str, int]":
             "column_assertions": n_columns,
             "variant_configs": n_variants,
             "sq2t_variant_rows": n_variant_rows,
-            "literal_read_paths": n_read_paths,
+            "literal_artefact_paths": n_read_paths,
             "category_contracts": n_categories,
             "registered_outputs": len(outputs)}
 
@@ -7283,14 +7284,16 @@ def _generate_figures() -> None:
     # carried all three case states.
     _RB_CASE_STATES = list(_FLAZ_STATES)
     _RB_COLORS   = dict(_FLAZ_COLORS)
-    _PROC_DIR_RB = os.path.join(BASE_DIR, "output", "tables", "sq3", "fl_az_il")
-
-    _rb = pd.read_csv(os.path.join(_PROC_DIR_RB, "fiar_h4_state_rank_summary.csv"))
+    # Both tables come from the DECLARATION, not from a directory constant. The
+    # constant that stood here named the retired output/tables/sq3/fl_az_il/.
+    _rb = pd.read_csv(figure_source_path(
+        "sq3_risk_vs_burden_normalisation", "fiar_h4_state_rank_summary.csv"))
     _rb = _rb[_rb["year"] == _RB_YEAR].dropna(
         subset=["FLOOD_EALT", "FLOOD_EALT_per_tract", "median_rank"]
     ).copy()
 
-    _rb_corr = pd.read_csv(os.path.join(_PROC_DIR_RB, "fiar_h4_state_rank_eal_corr.csv"))
+    _rb_corr = pd.read_csv(figure_source_path(
+        "sq3_risk_vs_burden_normalisation", "fiar_h4_state_rank_eal_corr.csv"))
 
 
     def _rb_rho_p(col: str) -> tuple[float, float]:
@@ -7464,9 +7467,14 @@ def _generate_figures() -> None:
     # text; a starred contrast here is how a descriptive level comparison starts
     # being read as a test of something.
     _fl3_year     = max(YEARS)
-    _fl3_dir      = os.path.join(BASE_DIR, "output", "tables", "sq3", "fl_az_il")
-    _fl3_csv      = os.path.join(_fl3_dir, "02_fiar_levels.csv")
-    _fl3_manifest = os.path.join(_fl3_dir, "casestudies_manifest.json")
+    # Declared paths, not a directory constant: the one that stood here named the
+    # retired output/tables/sq3/fl_az_il/, and because this block SKIPS on an
+    # unusable upstream artefact rather than raising, it would have reported a
+    # stale case study and dropped the figure instead of failing.
+    _fl3_csv      = figure_source_path("sq3_fl_az_il_fiar_level_comparison",
+                                       "02_fiar_levels.csv")
+    _fl3_manifest = figure_source_path("sq3_fl_az_il_fiar_level_comparison",
+                                       "casestudies_manifest.json")
     _fl3_fiar_in  = os.path.join(_PROC_DIR, f"fiar_tract_B19013_{_fl3_year}.parquet")
     _fl3_dist_csv = os.path.join(_SQ1_PRIMARY_DIR,
                                  f"02_fiar_distribution_{_fl3_year}.csv")

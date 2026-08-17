@@ -28,7 +28,11 @@ figure's DECLARED inputs must match what its producer actually publishes today,
 and an estimate the producer marked uninterpretable must not be drawn — while an
 estimate that merely fails to support its hypothesis must still be.
 
-Behavioural throughout: nothing here scans source text.
+Behavioural, with one deliberate exception: the path-contract tests call the
+stage's own AST scanner, because two of the three stale case-study sites were
+directory constants and no amount of running the code reveals a path the code
+never reaches. That scan is structural, not string-matching — it resolves
+os.path.join expressions — and every other test here runs real logic.
 
 RUN
 ---
@@ -465,10 +469,18 @@ _RANK_CI = "fiar_h4_state_rank_levels_ci.csv"
 _RETIRED_DIR = "output/tables/sq3/fl_az_il"
 
 
-def test_the_rank_ci_read_resolves_to_the_case_study_namespace(fig):
-    resolved = fig.figure_source_path(FLAZIL, _RANK_CI, _ROOT)
+@pytest.mark.parametrize("stem,basename", [
+    (FLAZIL, _RANK_CI),
+    ("sq3_risk_vs_burden_normalisation", "fiar_h4_state_rank_summary.csv"),
+    ("sq3_risk_vs_burden_normalisation", "fiar_h4_state_rank_eal_corr.csv"),
+    ("sq3_fl_az_il_fiar_level_comparison", "02_fiar_levels.csv"),
+    ("sq3_fl_az_il_fiar_level_comparison", "casestudies_manifest.json"),
+])
+def test_every_case_study_read_resolves_to_the_case_study_namespace(fig, stem, basename):
+    """All five reads across the three sites the migration left stale."""
+    resolved = fig.figure_source_path(stem, basename, _ROOT)
     rel = os.path.relpath(resolved, _ROOT).replace("\\", "/")
-    assert rel == f"output/tables/casestudies/fl_az_il/{_RANK_CI}"
+    assert rel == f"output/tables/casestudies/fl_az_il/{basename}"
     assert os.path.exists(resolved)
 
 
@@ -488,32 +500,46 @@ def test_figure_source_path_refuses_an_undeclared_file(fig):
     assert "not_declared_anywhere.csv" in str(exc.value)
 
 
-def test_every_literal_read_path_exists_and_is_declared(fig):
-    """The general form of the case-study defect, over the whole stage."""
+def test_every_literal_artefact_path_exists_and_files_are_declared(fig):
+    """The general form of the case-study defect, over the whole stage.
+
+    Not restricted to read calls: two of the three stale sites were DIRECTORY
+    constants that several reads were then built from, and a read-only scan
+    saw neither of them.
+    """
     declared = {p for stem in fig.FIGURE_GROUPS for p in fig.figure_source_paths(stem)}
     problems = []
-    for lineno, rel in fig._literal_read_paths(fig.__file__):
+    for lineno, rel in fig._literal_artefact_paths(fig.__file__):
         if not os.path.exists(os.path.join(_ROOT, *rel.split("/"))):
             problems.append(f"line {lineno}: {rel} does not exist")
-        elif rel not in declared:
+        elif rel.endswith((".csv", ".parquet", ".json")) and rel not in declared:
             problems.append(f"line {lineno}: {rel} is declared by no figure")
     assert not problems, "\n".join(problems)
 
 
-def test_the_scanner_can_actually_see_a_bad_read(fig, tmp_path):
-    """Anti-vacuity for the test above, which currently has nothing to find:
-    prove the scanner reports a stale literal when one exists."""
+def test_no_literal_path_names_the_retired_case_study_namespace(fig):
+    """All three stale sites, by the single property that made them wrong."""
+    named = [rel for _, rel in fig._literal_artefact_paths(fig.__file__)]
+    assert not [r for r in named if r.startswith(_RETIRED_DIR)], named
+
+
+def test_the_scanner_sees_both_direct_reads_and_directory_constants(fig, tmp_path):
+    """Anti-vacuity for the test above, which now has nothing to find. The
+    DIRECTORY case is the one a read-only scan missed, so it is pinned here."""
     sample = tmp_path / "stage.py"
     sample.write_text(
         "import os\nimport pandas as pd\nBASE_DIR = '.'\n"
         "d = pd.read_csv(os.path.join(BASE_DIR, 'output', 'tables', 'sq3',\n"
         "                             'fl_az_il', 'gone.csv'))\n"
-        "e = pd.read_parquet(os.path.join(BASE_DIR, 'data', 'processed', 'x.parquet'))\n"
-        "f = pd.read_csv(some_variable_path)\n", encoding="utf-8")
-    found = dict((rel, line) for line, rel in fig._literal_read_paths(str(sample)))
+        "gone_dir = os.path.join(BASE_DIR, 'output', 'tables', 'sq3', 'fl_az_il')\n"
+        "e = pd.read_csv(os.path.join(gone_dir, 'also_gone.csv'))\n"
+        "f = pd.read_parquet(os.path.join(BASE_DIR, 'data', 'processed', 'x.parquet'))\n"
+        "g = pd.read_csv(some_variable_path)\n", encoding="utf-8")
+    found = {rel for _, rel in fig._literal_artefact_paths(str(sample))}
     assert "output/tables/sq3/fl_az_il/gone.csv" in found
+    assert "output/tables/sq3/fl_az_il" in found      # the directory constant
     assert "data/processed/x.parquet" in found
-    assert len(found) == 2          # the variable-routed read is not guessed at
+    assert len(found) == 3          # the variable-routed read is not guessed at
 
 
 # =============================================================
@@ -591,7 +617,7 @@ def test_dropping_a_live_variant_also_fails_the_preflight(fig, monkeypatch):
 def test_the_current_variant_set_passes_the_preflight(fig):
     counts = fig.validate_figure_inputs(_ROOT)
     assert counts["sq2t_variant_rows"] == 18
-    assert counts["literal_read_paths"] == 0
+    assert counts["literal_artefact_paths"] == 8
 
 
 def test_the_retained_variant_values_are_untouched(fig):
