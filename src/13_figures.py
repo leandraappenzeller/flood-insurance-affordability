@@ -456,6 +456,7 @@ every figure — which is what core_io.load_sibling's contract had always assume
 # =============================================================
 import argparse
 import ast
+import contextlib
 import sys
 import os
 import re
@@ -1911,6 +1912,40 @@ B19001_BINS = {
 }
 
 
+# --- equity outcome vocabularies: INDIVIDUAL vs POOLED -----------------------
+# 11_SQ3_equity publishes TWO metric vocabularies, and they are not the same
+# length. Reading one figure family against a single list is what broke the run:
+# the standardised forest asked the pooled table for five metrics, the pooled
+# table has four, and pandas raised KeyError on the whole family.
+#
+# INDIVIDUAL -- one model per outcome. All five, including contents_takeup.
+# POOLED     -- the legacy tract-total synthesis, whose interaction rows come
+#               from compute_primary_poverty_models(..., LEGACY_TRACT_TOTAL_METRICS)
+#               and therefore cover exactly the four metrics that constant
+#               selects: the D1-superseded total_coverage plus the three
+#               non-contract-term deductibles.
+#
+# WHY contents_takeup IS ABSENT FROM THE POOLED SET, AND MUST STAY ABSENT. The
+# contents coverage share is no longer a tract-total OLS outcome: the Section-1.4
+# OLS was superseded by the approved fractional-logit Contents Coverage Share
+# model, which is not a member of this pooled family and is not on its scale. So
+# there is no pooled interaction estimate for it, and this file must not invent
+# one -- not by recomputing it, not by lifting the individual coefficient into a
+# pooled row. A figure may show the INDIVIDUAL contents-share result, which the
+# individual table does publish; it may not imply a pooled one exists.
+#
+# These are stated here rather than derived from the producer because the
+# figure's claim is what needs pinning: validate_figure_inputs asserts EQUALITY
+# against both artefacts before anything is drawn, so a producer that changes
+# either vocabulary stops the run instead of quietly reshaping a panel.
+EQUITY_INDIVIDUAL_METRICS: tuple[str, ...] = (
+    "total_coverage", "building_ded", "contents_ded", "combined_ded",
+    "contents_takeup")
+
+EQUITY_POOLED_METRICS: tuple[str, ...] = (
+    "total_coverage", "building_ded", "contents_ded", "combined_ded")
+
+
 # --- SQ2 threshold robustness variants: the CURRENT producer set ------------
 # ONE row per variant in sq2t figure 3, identical across its three panels.
 #
@@ -2415,6 +2450,9 @@ def validate_figure_inputs(base_dir: str = BASE_DIR) -> "dict[str, int]":
       * loop-driven variant configs materialise and name registered figures;
       * the SQ2 threshold robustness figure requests exactly the variants its
         producer currently emits, for every panel outcome;
+      * the equity individual and pooled tables publish exactly the metric
+        vocabularies the equity figures read -- two DIFFERENT sets, which is what
+        the family failed on;
       * every artefact path spelled out in this stage's own source exists, and
         every such FILE is declared for some figure -- the check the case-study
         drift needed;
@@ -2535,6 +2573,44 @@ def validate_figure_inputs(base_dir: str = BASE_DIR) -> "dict[str, int]":
                 + "\n      its three panels share a row grid, and shared axes share "
                   "their tick labels, so a panel missing a row relabels the others.")
 
+    # --- equity outcome vocabularies ---------------------------------------
+    # A ROW contract, not a column one. The equity family reads two tables that
+    # publish DIFFERENT metric sets, and asking the four-metric pooled table for
+    # five metrics is what took the whole family down. Only vocabularies a figure
+    # depends on being fixed are checked here -- this is not a general row-schema
+    # framework, and should not become one.
+    n_equity_metrics = 0
+    equity_year = _SOURCE_TEMPLATE_VALUES["equity_year"][0]
+    for rel, selector, expected, what in (
+            ("output/tables/equity_individual_%s.csv" % equity_year,
+             None, EQUITY_INDIVIDUAL_METRICS, "individual"),
+            ("output/tables/equity_combined_%s.csv" % equity_year,
+             ("model", "interaction"), EQUITY_POOLED_METRICS, "pooled interaction")):
+        absolute = os.path.join(base_dir, *rel.split("/"))
+        if not os.path.exists(absolute):
+            continue
+        frame = pd.read_csv(absolute)
+        if selector is not None:
+            frame = frame[frame[selector[0]] == selector[1]]
+        observed = set(frame["metric"])
+        n_equity_metrics += len(expected)
+        if observed != set(expected):
+            problems.append(
+                "equity %s metric vocabulary does not match what the figures expect"
+                % what
+                + "\n      input    : " + rel
+                + "\n      expected : " + ", ".join(expected)
+                + "\n      found    : " + ", ".join(sorted(observed))
+                + "\n      missing  : " + (", ".join(sorted(set(expected) - observed))
+                                            or "none")
+                + "\n      extra    : " + (", ".join(sorted(observed - set(expected)))
+                                            or "none")
+                + "\n      The two vocabularies differ by design -- the pooled family "
+                  "is the legacy tract-total synthesis and does NOT include the "
+                  "contents coverage share, which the fractional-logit CCS model "
+                  "superseded. Decide what a change means; do not resize a panel "
+                  "to fit it.")
+
     # --- literal paths agree with the artefact tree ------------------------
     n_read_paths = 0
     stage_source = os.path.abspath(__file__)
@@ -2597,9 +2673,112 @@ def validate_figure_inputs(base_dir: str = BASE_DIR) -> "dict[str, int]":
             "column_assertions": n_columns,
             "variant_configs": n_variants,
             "sq2t_variant_rows": n_variant_rows,
+            "equity_metric_rows": n_equity_metrics,
             "literal_artefact_paths": n_read_paths,
             "category_contracts": n_categories,
             "registered_outputs": len(outputs)}
+
+
+# =============================================================
+#  THE CURRENT-RUN SAVE LEDGER  (added 2026-08-17)
+# =============================================================
+# WHAT THIS FIXES. The manifest used to establish "written" by asking whether
+# each registered output EXISTS once drawing finished. On 2026-08-17 a run drew
+# 82 of 92 figures -- a blanket except had swallowed the equity family -- exited
+# 0, and the manifest certified all 92 as products of that commit. Ten of them
+# were ten days old. A provenance record that cannot tell a fresh artefact from a
+# survivor is worse than no provenance record, because it is believed.
+#
+# So generation is now recorded as it happens: the ledger holds the registered
+# outputs this invocation actually wrote, and nothing else may stand in for that.
+#
+# WHY A savefig HOOK rather than a save helper. There are 92 savefig call sites
+# across ~9,000 lines. Threading a recorder through every one of them is a far
+# larger and more error-prone edit than wrapping the single method they all end
+# up calling, and a call site that FORGOT to record would reintroduce exactly the
+# defect this exists to remove. The hook observes the write itself, is installed
+# only for the duration of _generate_figures(), and is restored in a finally.
+
+
+def _record_figure_writes(base_dir: str) -> "contextlib.AbstractContextManager":
+    """Record every REGISTERED figure this invocation writes.
+
+    Wraps matplotlib.figure.Figure.savefig -- which plt.savefig also routes
+    through -- and notes the repo-relative path of each successful write that
+    corresponds to a registered stem. A save that raises is not recorded,
+    because it did not happen.
+    """
+    import matplotlib.figure
+
+    registered = set(registered_figure_outputs(base_dir))
+    written: "set[str]" = set()
+    original = matplotlib.figure.Figure.savefig
+
+    def savefig(self, fname, *args, **kwargs):
+        result = original(self, fname, *args, **kwargs)
+        try:
+            rel = core_io.project_relative(os.path.abspath(str(fname)), base_dir)
+        except (TypeError, ValueError):
+            return result        # a buffer or stream, not a path we track
+        if rel in registered:
+            written.add(rel)
+        return result
+
+    @contextlib.contextmanager
+    def _hook():
+        matplotlib.figure.Figure.savefig = savefig
+        try:
+            yield written
+        finally:
+            matplotlib.figure.Figure.savefig = original
+
+    return _hook()
+
+
+def assert_every_figure_written(base_dir: str, written: "set[str]",
+                                run_started: float) -> int:
+    """Refuse to certify a run that did not write every registered figure.
+
+    *written* is the ledger -- what this invocation saved. The mtime comparison
+    below is a SECONDARY sanity check only: the authoritative record is that a
+    save happened here, not that a file on disk looks recent.
+
+    This must fail even when a stale PNG exists for every missing output, which
+    is precisely the case that produced a false 92/92.
+    """
+    expected = set(registered_figure_outputs(base_dir))
+    missing = sorted(expected - written)
+    unexpected = sorted(written - expected)
+    problems: "list[str]" = []
+    if missing:
+        problems.append(
+            "%d registered figure(s) were NOT written by this run:\n      "
+            % len(missing) + "\n      ".join(
+                m + ("   (a stale file is present)"
+                     if os.path.exists(os.path.join(base_dir, *m.split("/")))
+                     else "   (absent)") for m in missing))
+    if unexpected:
+        problems.append("the run wrote registered paths it should not have:\n      "
+                        + "\n      ".join(unexpected))
+
+    # Only over paths that are both expected and on disk: an unexpected entry is
+    # already a problem above, and stat-ing it would raise instead of report.
+    stale = [rel for rel in sorted(written & expected)
+             if os.path.exists(os.path.join(base_dir, *rel.split("/")))
+             and os.path.getmtime(os.path.join(base_dir, *rel.split("/"))) < run_started]
+    if stale:
+        problems.append(
+            "recorded as written but older than the run start, which should be "
+            "impossible:\n      " + "\n      ".join(stale))
+
+    if problems:
+        raise RuntimeError(
+            "refusing to record figure provenance: this run did not generate the "
+            "complete registered set.\n\n  " + "\n\n  ".join(problems)
+            + "\n\n  No manifest was written. A provenance record naming figures "
+              "this run never made would certify whatever happened to survive on "
+              "disk from an earlier one.")
+    return len(written)
 
 
 def _write_figure_manifest(base_dir: str, inputs: "list[core_io.StageInput]",
@@ -11145,14 +11324,19 @@ def _generate_figures() -> None:
 
         # Five outcomes since the 2026-07 count-model refactor: n_policies moved to
         # the SQ3 count model (12_SQ4 Section 1.3) and out of the OLS family.
-        _EQ_ORDER = ["total_coverage", "building_ded",
-                     "contents_ded", "combined_ded", "contents_takeup"]
+        # INDIVIDUAL vocabulary: one model per outcome, all five.
+        _EQ_INDIVIDUAL_ORDER = list(EQUITY_INDIVIDUAL_METRICS)
+        # POOLED vocabulary: the legacy tract-total synthesis, four outcomes.
+        # NOT a subset taken by intersection -- an explicit expectation, so a
+        # producer that gains or loses a pooled outcome fails a check instead of
+        # silently resizing this panel.
+        _EQ_POOLED_ORDER = list(EQUITY_POOLED_METRICS)
         _EQ_SHORT = {
             "total_coverage": "Total coverage ($)",
             "building_ded": "Building ded. ($)", "contents_ded": "Contents ded. ($)",
             "combined_ded": "Combined ded. ($)", "contents_takeup": "Contents take-up (share)",
         }
-        _eq_ind = _eq_ind.set_index("metric").loc[_EQ_ORDER].reset_index()
+        _eq_ind = _eq_ind.set_index("metric").loc[_EQ_INDIVIDUAL_ORDER].reset_index()
         _EQ_ACCENT = "#c0392b"       # poverty-effect accent (all slopes are negative)
         _EQ_HEX = "Blues"
 
@@ -11183,7 +11367,7 @@ def _generate_figures() -> None:
         # the numbers were commensurate. B is the chapter figure and keeps the
         # equity_coef_forest stem; A is its standardised companion and moves to
         # appendix/sq4 under its own stem.
-        _yy = np.arange(len(_EQ_ORDER))[::-1]        # first metric at the top
+        _yy = np.arange(len(_EQ_INDIVIDUAL_ORDER))[::-1]        # first metric at the top
 
         # --- MAIN: effect per +10 pp poverty, in each metric's own units --------
         # County-cluster SE (from the diagnostic tests) — the Moran's I finding makes these
@@ -11191,7 +11375,7 @@ def _generate_figures() -> None:
         _trans = _eq_ind.set_index("metric")["transform"]
         _tst = _eq_tests.set_index("metric")
         _pt, _lo, _hi, _cols = [], [], [], []
-        for m in _EQ_ORDER:
+        for m in _EQ_INDIVIDUAL_ORDER:
             c, se = float(_tst.loc[m, "poverty_coef"]), float(_tst.loc[m, "se_cluster_county"])
             p10, l10, h10 = 10 * c, 10 * (c - 1.96 * se), 10 * (c + 1.96 * se)
             if _trans[m] == "log1p":
@@ -11205,11 +11389,11 @@ def _generate_figures() -> None:
         axB.errorbar(_pt, _yy, xerr=[_pt - _lo, _hi - _pt], fmt="none", ecolor="0.5", capsize=3, lw=1.3)
         axB.scatter(_pt, _yy, c=_cols, s=55, zorder=4)
         axB.axvline(0, color="0.4", lw=1)
-        for yi, m, v in zip(_yy, _EQ_ORDER, _pt):
+        for yi, m, v in zip(_yy, _EQ_INDIVIDUAL_ORDER, _pt):
             unit = "%" if _trans[m] == "log1p" else "pp"
             axB.annotate(f"{v:+.1f}{unit}", (v, yi), textcoords="offset points",
                          xytext=(0, 9), ha="center", fontsize=8)
-        axB.set_yticks(_yy); axB.set_yticklabels([_EQ_SHORT[m] for m in _EQ_ORDER])
+        axB.set_yticks(_yy); axB.set_yticklabels([_EQ_SHORT[m] for m in _EQ_INDIVIDUAL_ORDER])
         axB.set_xlabel("Effect per +10 pp poverty  (dollar metrics %, take-up pp)")
         axB.grid(axis="x", alpha=0.25)
         figB.suptitle("Association of poverty with NFIP insurance metrics — "
@@ -11226,10 +11410,26 @@ def _generate_figures() -> None:
         print(f"Saved: {_pE1}")
 
         # --- APPENDIX: the standardised companion -------------------------------
-        _int = _eq_comb[_eq_comb["model"] == "interaction"].set_index("metric").loc[_EQ_ORDER]
+        # POOLED, not individual. This asked for five metrics from a four-metric
+        # table until 2026-08-17 and took the whole equity family down with a
+        # KeyError -- which a blanket except then reported as a skip.
+        _int_all = _eq_comb[_eq_comb["model"] == "interaction"]
+        _int_have = list(dict.fromkeys(_int_all["metric"]))
+        if set(_int_have) != set(_EQ_POOLED_ORDER):
+            raise ValueError(
+                "equity pooled interaction vocabulary has changed.\n"
+                "  expected : " + ", ".join(_EQ_POOLED_ORDER) + "\n"
+                "  found    : " + ", ".join(_int_have) + "\n"
+                "  source   : equity_combined_" + str(_EQ_YEAR) + ".csv (model == "
+                "'interaction')\n"
+                "  The pooled family is the legacy tract-total synthesis over "
+                "LEGACY_TRACT_TOTAL_METRICS. Decide what the change means before "
+                "redrawing it; do not reshape the panel to fit.")
+        _int = _int_all.set_index("metric").loc[_EQ_POOLED_ORDER]
+        _yy_pooled = np.arange(len(_EQ_POOLED_ORDER))[::-1]
         _sd, _se = _int["poverty_slope_sd"].to_numpy(float), _int["se"].to_numpy(float)
         figA, axA = plt.subplots(figsize=(9.5, 5.4))
-        axA.errorbar(_sd, _yy, xerr=1.96 * _se, fmt="o", color=_EQ_ACCENT,
+        axA.errorbar(_sd, _yy_pooled, xerr=1.96 * _se, fmt="o", color=_EQ_ACCENT,
                      capsize=3, lw=1.5, markersize=7)
         _avg = _eq_comb[_eq_comb["model"] == "average"].iloc[0]
         axA.axvline(0, color="0.4", lw=1)
@@ -11237,10 +11437,11 @@ def _generate_figures() -> None:
                     _avg["poverty_slope_sd"] + 1.96 * _avg["se"], color="0.85", alpha=0.5, zorder=0)
         axA.axvline(_avg["poverty_slope_sd"], color="0.35", ls="--", lw=1.2,
                     label=f"average {_avg['poverty_slope_sd']:+.3f}")
-        for yi, (v, s) in zip(_yy, zip(_sd, _int["stars"].fillna(""))):
+        for yi, (v, s) in zip(_yy_pooled, zip(_sd, _int["stars"].fillna(""))):
             axA.annotate(f"{v:+.3f}{s}", (v, yi), textcoords="offset points",
                          xytext=(0, 9), ha="center", fontsize=8)
-        axA.set_yticks(_yy); axA.set_yticklabels([_EQ_SHORT[m] for m in _EQ_ORDER])
+        axA.set_yticks(_yy_pooled)
+        axA.set_yticklabels([_EQ_SHORT[m] for m in _EQ_POOLED_ORDER])
         axA.set_xlabel("Standardised poverty slope  (metric SD per +1 SD poverty)")
         axA.legend(loc="lower right", fontsize=STYLE_LEGEND, frameon=True)
         axA.grid(axis="x", alpha=0.25)
@@ -11248,8 +11449,11 @@ def _generate_figures() -> None:
                       f"to the effect-size figure ({_EQ_YEAR})",
                       fontsize=STYLE_TITLE, y=1.02)
         figA.text(0.5, 0.965,
-                  "Pooled interaction model, SD per SD: comparable ACROSS metrics, "
-                  "and for that reason not interpretable in any metric's own units.",
+                  "Pooled interaction model over the four legacy tract-total "
+                  "outcomes, SD per SD: comparable ACROSS metrics, and for that "
+                  "reason not interpretable in any metric's own units. The "
+                  "contents coverage share is not a member of this family -- it "
+                  "is estimated by the fractional-logit CCS model.",
                   ha="center", va="top", fontsize=STYLE_SUBTITLE, color="#4a545d")
         figA.tight_layout(rect=[0, 0.02, 1, 0.95])
         _pE1s = fig_path("equity_coef_forest_standardised.png")
@@ -11281,7 +11485,7 @@ def _generate_figures() -> None:
             ax.xaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
 
         fig, axes = plt.subplots(3, 4, figsize=(18, 12))
-        for i, m in enumerate(_EQ_ORDER):
+        for i, m in enumerate(_EQ_INDIVIDUAL_ORDER):
             s = _eq_sub(m)
             x = s["poverty_pct"].to_numpy(float)
             y_raw = s["y_raw"].to_numpy(float)
@@ -11299,7 +11503,7 @@ def _generate_figures() -> None:
                            f"{_EQ_SHORT[m]} — raw", ylim=ylim_raw)
             _scatter_panel(ax_out, x, y_out, "#4a1486", out_lab,
                            f"{_EQ_SHORT[m]} — regression scale")
-        for _j in range(len(_EQ_ORDER), 6):        # hide unused axes (5 metrics)
+        for _j in range(len(_EQ_INDIVIDUAL_ORDER), 6):        # hide unused axes (5 metrics)
             axes[_j // 2, (_j % 2) * 2].axis("off")
             axes[_j // 2, (_j % 2) * 2 + 1].axis("off")
         fig.suptitle(f"Insurance metric vs. poverty share — raw and regression scale ({_EQ_YEAR})",
@@ -11341,9 +11545,9 @@ def _generate_figures() -> None:
         # E4  (headline) Normal QQ plot of studentised residuals — one per regression
         # ----------------------------------------------------------------
         fig, axes = plt.subplots(2, 3, figsize=(15, 9))
-        for ax in axes.flat[len(_EQ_ORDER):]:      # hide unused axes (5 metrics)
+        for ax in axes.flat[len(_EQ_INDIVIDUAL_ORDER):]:      # hide unused axes (5 metrics)
             ax.axis("off")
-        for ax, m in zip(axes.flat, _EQ_ORDER):
+        for ax, m in zip(axes.flat, _EQ_INDIVIDUAL_ORDER):
             r = np.sort(_eq_sub(m)["std_resid"].to_numpy(float))
             nq = len(r)
             theo = stats.norm.ppf((np.arange(1, nq + 1) - 0.5) / nq)
@@ -11369,7 +11573,7 @@ def _generate_figures() -> None:
         #     (former standalone scale-location grid).  One figure per metric.
         # ----------------------------------------------------------------
         _SL_COLOR = "#7b3294"
-        for m in _EQ_ORDER:
+        for m in _EQ_INDIVIDUAL_ORDER:
             s = _eq_sub(m)
             fig, (axP, axR) = plt.subplots(1, 2, figsize=(13, 5.5))
 
@@ -11414,9 +11618,9 @@ def _generate_figures() -> None:
         # ----------------------------------------------------------------
         # E7  Diagnostic overview (appendix): SE robustness · spatial autocorr. · VIF
         # ----------------------------------------------------------------
-        _tov = _eq_tests.set_index("metric").loc[_EQ_ORDER]
+        _tov = _eq_tests.set_index("metric").loc[_EQ_INDIVIDUAL_ORDER]
         fig, (axT, axM, axV) = plt.subplots(1, 3, figsize=(16, 5.5))
-        _yy = np.arange(len(_EQ_ORDER))[::-1]
+        _yy = np.arange(len(_EQ_INDIVIDUAL_ORDER))[::-1]
 
         # Panel A — |t| of the poverty slope: HC1 vs county-cluster (dumbbell, linear x)
         _thc1 = _tov["t_hc1"].abs().to_numpy(float)
@@ -11430,7 +11634,7 @@ def _generate_figures() -> None:
             axT.annotate(f"{b:.1f}", (b, yi), textcoords="offset points", xytext=(0, 9),
                          ha="center", fontsize=8, color=_EQ_ACCENT)
         axT.set_xlim(0, max(_thc1.max(), _tcl.max()) * 1.12)
-        axT.set_yticks(_yy); axT.set_yticklabels([_EQ_SHORT[m] for m in _EQ_ORDER])
+        axT.set_yticks(_yy); axT.set_yticklabels([_EQ_SHORT[m] for m in _EQ_INDIVIDUAL_ORDER])
         axT.set_xlabel("|t| of the poverty slope")
         axT.set_title("A · SE robustness — clustering shrinks t\n(all still past |t| = 1.96)", fontsize=STYLE_PANEL)
         axT.legend(loc="lower left", fontsize=8, frameon=True)
@@ -11484,13 +11688,17 @@ def _generate_figures() -> None:
         print(f"Saved: {_pE7}")
 
 
-    try:
-        _render_equity_figures()
-    except FileNotFoundError as _e_eq:
-        print(f"Skipped equity figures: {_e_eq}.  Run 11_SQ3_equity.py and "
-          "11b_SQ3_robustness.py first.")
-    except Exception as _e_eq:
-        print(f"Skipped equity figures: {type(_e_eq).__name__}: {_e_eq}")
+    # NO try/except. Eleven registered figures are drawn in here, and a family
+    # that fails is a stage that failed. The blanket `except Exception` that stood
+    # here printed "Skipped equity figures" and let the process exit 0, so a run
+    # that drew 82 of 92 reported success and the manifest then certified ten
+    # PNGs from ten days earlier as products of the current commit.
+    #
+    # Nor is there a FileNotFoundError branch any more. Every source this family
+    # reads is a REQUIRED declared input, and validate_figure_inputs has already
+    # confirmed each one exists before this point -- so a missing file here is a
+    # broken contract, not a foreseeable "run 11_SQ3_equity first".
+    _render_equity_figures()
 
 
     # %%
@@ -11972,6 +12180,12 @@ def main(allow_dirty: "bool | None" = None, force: "bool | None" = None) -> None
     drawing: a stale declared column is cheap to detect and expensive to meet on
     figure 37, when 36 files have already been overwritten.
 
+    Drawing happens under the save ledger, and assert_every_figure_written comes
+    between the drawing and the manifest. "All present" is not evidence of
+    anything -- a partial run leaves the previous run's files exactly where they
+    were -- so what the manifest is allowed to certify is what this invocation
+    actually wrote.
+
     Arguments default to the module-level flags the CLI sets; passing them
     explicitly is for tests, which must not depend on process-global state.
     """
@@ -11990,11 +12204,15 @@ def main(allow_dirty: "bool | None" = None, force: "bool | None" = None) -> None
     print("  Preflight: " + ", ".join(
         "%s %d" % (k.replace("_", " "), v) for k, v in _contracts.items()))
 
-    _generate_figures()
+    with _record_figure_writes(BASE_DIR) as _written:
+        _generate_figures()
+
+    _n_written = assert_every_figure_written(BASE_DIR, _written, _started)
 
     _manifest_rel = _write_figure_manifest(BASE_DIR, _inputs, _declared, _stale,
                                            _git, time.time() - _started)
-    print("  Figures:  " + str(len(FIGURE_GROUPS)) + " registered, all present")
+    print("  Figures:  %d registered, %d written by this run"
+          % (len(FIGURE_GROUPS), _n_written))
     print("  Manifest: " + _manifest_rel)
 
 

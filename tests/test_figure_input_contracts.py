@@ -423,6 +423,11 @@ def test_a_passing_preflight_lets_the_run_proceed(fig, monkeypatch):
     monkeypatch.setattr(fig, "_generate_figures", lambda: drawn.append(True))
     monkeypatch.setattr(fig, "_write_figure_manifest", lambda *a, **k: "manifest")
     monkeypatch.setattr(fig, "validate_figure_inputs", lambda base_dir=_ROOT: {"ok": 1})
+    # The stubbed renderer writes nothing, so the completeness check would (
+    # rightly) refuse to certify the run. That check has its own tests in
+    # tests/test_figure_generation_ledger.py; what is under test here is only
+    # that a PASSING preflight lets drawing happen at all.
+    monkeypatch.setattr(fig, "assert_every_figure_written", lambda *a, **k: 0)
     fig.main(allow_dirty=True, force=True)
     assert drawn == [True]
 

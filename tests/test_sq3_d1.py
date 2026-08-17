@@ -1324,11 +1324,27 @@ class TestFigureContractPreserved:
         assert len(cd) == 5 * len(du)
 
     def test_the_figure_metric_order_is_still_satisfiable(self):
-        """13_figures indexes equity_individual by this hard-coded order."""
-        fig = os.path.join(_SRC, "13_figures.py")
-        with open(fig, encoding="utf-8") as fh:
-            src = fh.read()
-        assert '_EQ_ORDER = ["total_coverage", "building_ded",' in src
-        needed = {"total_coverage", "building_ded", "contents_ded",
-                  "combined_ded", "contents_takeup"}
-        assert needed == {m[0] for m in eq.LEGACY_FIGURE_METRICS}
+        """13_figures indexes equity_individual by this order.
+
+        Pinned against the figure stage's own constant since 2026-08-17, rather
+        than against a source string. The stage used to carry ONE five-metric
+        list named _EQ_ORDER and read both equity tables through it, which raised
+        KeyError on the four-metric pooled family and took all eleven equity
+        figures down. It now names the two vocabularies separately, so this
+        checks both against the two producer lists they correspond to.
+        """
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "figures_for_d1_contract", os.path.join(_SRC, "13_figures.py"))
+        figures = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(figures)
+
+        assert tuple(figures.EQUITY_INDIVIDUAL_METRICS) == tuple(
+            m[0] for m in eq.LEGACY_FIGURE_METRICS)
+        assert set(figures.EQUITY_INDIVIDUAL_METRICS) == {
+            "total_coverage", "building_ded", "contents_ded",
+            "combined_ded", "contents_takeup"}
+        # The pooled synthesis is a DIFFERENT, shorter vocabulary.
+        assert tuple(figures.EQUITY_POOLED_METRICS) == tuple(
+            m[0] for m in eq.LEGACY_TRACT_TOTAL_METRICS)
+        assert "contents_takeup" not in figures.EQUITY_POOLED_METRICS
