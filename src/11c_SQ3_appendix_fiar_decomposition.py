@@ -1,5 +1,5 @@
 """
-12C_SQ4_APPENDIX_FIAR_DECOMPOSITION.PY
+11c_SQ3_APPENDIX_FIAR_DECOMPOSITION.PY
 SQ3 appendix — socioeconomic decomposition of the FIAR gradient
 ============================================================================
 SUPPLEMENTARY.  APPENDIX ONLY.  NO SQ3 HYPOTHESIS VERDICT.

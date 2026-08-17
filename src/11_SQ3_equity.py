@@ -14,7 +14,9 @@ Substantive story, in exactly this order
        2026-08-12; tract-total dollar deductibles are not contract-term
        estimands; and the surviving contents-coverage share is retained as a
        DIAGNOSTIC under PENDING MODEL-SPECIFICATION REVIEW (2026-08-13) because
-       its model family for a bounded share is not author-approved. The
+       its model family for a bounded share was not author-approved. That
+       review CLOSED with the 2026-08-14 freeze: the share is now superseded
+       by the approved Contents Coverage Share block and nothing is pending. The
        PER-POLICY contract-term estimands are NOT fitted at all.
    1.5 high-flood-exposure gap by income group (descriptive only)
 2. EXTREME EQUITY CASES       tracts jointly in the top poverty tercile, the top
@@ -573,7 +575,7 @@ SUPERSEDED_BY_CCS: dict[str, str] = {
 # vocabulary still exists. PENDING_LABEL below describes NOTHING as of the
 # 2026-08-14 freeze — all four per-policy contract-term estimands have been
 # decided — and is retained only so the three-way status vocabulary stays
-# expressible and 12b's re-export keeps working.
+# expressible and 11b's re-export keeps working.
 PENDING_SPEC_REVIEW_METRICS: tuple[str, ...] = ()
 
 # LEGACY / FIGURE COMPATIBILITY ONLY. The five-outcome set PRIMARY_OLS_METRICS

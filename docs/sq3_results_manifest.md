@@ -1,4 +1,8 @@
-# SQ4 results manifest — frozen 2026-08-14
+# SQ3 results manifest — frozen 2026-08-14
+
+> Frozen and titled "SQ4 results manifest" on 2026-08-14; the equity analysis
+> was renumbered SQ4 -> SQ3 in `173fcf2` with no statistical change. The freeze
+> commit and every value below are unchanged.
 
 Freeze commit: `f4b4e3f70f53`
 

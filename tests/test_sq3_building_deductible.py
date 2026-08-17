@@ -1,5 +1,5 @@
 """
-tests/test_sq4_building_deductible.py
+tests/test_sq3_building_deductible.py
 =====================================
 The building-deductible equity outcome, as author-approved on 2026-08-13.
 
@@ -28,7 +28,7 @@ are absent.
 
 RUN
 ---
-  python -m pytest tests/test_sq4_building_deductible.py -v
+  python -m pytest tests/test_sq3_building_deductible.py -v
 """
 
 from __future__ import annotations

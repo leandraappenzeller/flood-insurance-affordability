@@ -752,7 +752,7 @@ class TestHypothesisDocumentation:
         append-only, and rewriting this entry to look as though H6c never
         existed would destroy the analysis trail. The FINAL thesis-facing
         structure — H6a and H6b only — is asserted in
-        tests/test_sq4_appendix_fiar_decomposition.py.
+        tests/test_sq3_appendix_fiar_decomposition.py.
         """
         dec = _doc("decisions_sq4.md")
         blk = _entry(dec, "## D-H6-SPLIT")

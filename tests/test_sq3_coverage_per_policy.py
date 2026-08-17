@@ -1,5 +1,5 @@
 """
-tests/test_sq4_coverage_per_policy.py
+tests/test_sq3_coverage_per_policy.py
 =====================================
 The author-approved coverage-per-policy outcome (2026-08-13) and the two
 targeted $350,000-ceiling robustness blocks, held in place.
@@ -22,7 +22,7 @@ so a fresh clone still runs the suite.
 
 RUN
 ---
-  python -m pytest tests/test_sq4_coverage_per_policy.py -v
+  python -m pytest tests/test_sq3_coverage_per_policy.py -v
 """
 
 from __future__ import annotations

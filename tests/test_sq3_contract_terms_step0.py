@@ -1,5 +1,5 @@
 """
-tests/test_sq4_contract_terms_step0.py — guards for the Step 0 contract-term
+tests/test_sq3_contract_terms_step0.py — guards for the Step 0 contract-term
 diagnostic (scripts/sq4_contract_terms_step0.py).
 
 Step 0 exists to DESCRIBE the five pending SQ3 contract-term outcomes, not to

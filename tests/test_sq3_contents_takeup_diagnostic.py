@@ -1,5 +1,5 @@
 """
-tests/test_sq4_contents_takeup_diagnostic.py
+tests/test_sq3_contents_takeup_diagnostic.py
 ============================================
 The locked constraints behind
 scripts/sq4_contents_takeup_final_diagnostic.py.
@@ -28,7 +28,7 @@ still runs the suite.
 
 RUN
 ---
-  python -m pytest tests/test_sq4_contents_takeup_diagnostic.py -v
+  python -m pytest tests/test_sq3_contents_takeup_diagnostic.py -v
 """
 
 from __future__ import annotations

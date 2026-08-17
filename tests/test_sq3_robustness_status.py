@@ -1,5 +1,5 @@
 """
-tests/test_sq4_robustness_status.py
+tests/test_sq3_robustness_status.py
 ===================================
 The 2026-08-13 reporting cleanup of src/11b_SQ3_robustness.py, held in place.
 
@@ -27,7 +27,7 @@ re-run.
 
 RUN
 ---
-  python -m pytest tests/test_sq4_robustness_status.py -v
+  python -m pytest tests/test_sq3_robustness_status.py -v
 """
 
 from __future__ import annotations

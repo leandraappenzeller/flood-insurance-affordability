@@ -161,11 +161,6 @@ CT_HARMONISATION_METHOD: str = (
 _MAP_CACHE: dict[tuple[str, str], dict[str, str]] = {}
 
 
-def is_ct_legacy_tract(fips11: str) -> bool:
-    """True iff *fips11* is an 11-digit tract GEOID under a legacy CT county."""
-    return isinstance(fips11, str) and fips11[:5] in CT_LEGACY_COUNTY_FIPS
-
-
 def ct_water_tract_geoids() -> frozenset[str]:
     """The four legacy Connecticut 99xx water tracts, which the mapping excludes.
 

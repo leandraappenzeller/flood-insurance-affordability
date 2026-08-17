@@ -102,9 +102,6 @@ NFIP_MAX_BUILDING_COVERAGE: float = 250_000
 NFIP_MAX_CONTENTS_COVERAGE: float = 100_000
 # Mobile-home floor code under pre-RR2.0 occupancyType = 1 coding
 MOBILE_HOME_FLOOR_CODE: int = 5
-# CRS class valid range
-CRS_CLASS_MIN: int = 1
-CRS_CLASS_MAX: int = 10
 
 # Type alias for the attrition log entries: (filter_id, description, n_removed, n_remaining)
 AttritionLog = List[Tuple[str, str, int, int]]

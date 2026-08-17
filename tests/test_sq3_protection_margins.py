@@ -1,5 +1,5 @@
 """
-tests/test_sq4_protection_margins.py
+tests/test_sq3_protection_margins.py
 ====================================
 The final SQ3 protection-margin architecture, author-approved 2026-08-14.
 
@@ -30,7 +30,7 @@ Model-fitting tests build the real frames and skip when the inputs are absent.
 
 RUN
 ---
-  python -m pytest tests/test_sq4_protection_margins.py -v
+  python -m pytest tests/test_sq3_protection_margins.py -v
 """
 
 from __future__ import annotations

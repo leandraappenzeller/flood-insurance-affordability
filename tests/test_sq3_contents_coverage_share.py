@@ -1,5 +1,5 @@
 """
-tests/test_sq4_contents_coverage_share.py
+tests/test_sq3_contents_coverage_share.py
 =========================================
 The author-approved Contents coverage share (CCS) outcome, 2026-08-13.
 
@@ -24,7 +24,7 @@ H6a, the H6b primary, coverage per policy, Section 1.3, H7, H8 or H9.
 
 RUN
 ---
-  python -m pytest tests/test_sq4_contents_coverage_share.py -v
+  python -m pytest tests/test_sq3_contents_coverage_share.py -v
 """
 
 from __future__ import annotations

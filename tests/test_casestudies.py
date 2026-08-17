@@ -13,7 +13,7 @@ integration-scale and depend on processed data files, so they are exercised by
 running the script, not here.
 
 Run standalone (no pytest required):
-    python tests/test_sq3_statecomparison.py
+    python tests/test_casestudies.py
 or, if pytest is installed:
     pytest tests/test_sq3_statecomparison.py
 """

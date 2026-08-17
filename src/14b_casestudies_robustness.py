@@ -1,7 +1,7 @@
 """
 14b_casestudies_robustness.PY — appendix case-study robustness reporter
 ====================================================================================
-RENAMED 2026-08-14 from 14b_casestudies_robustness.py. NOTE: this file was never the
+RENAMED 2026-08-14 from 11b_SQ3_robustness.py. NOTE: this file was never the
 coastal/inland robustness — it is, and always was, the robustness companion to
 the STATE COMPARISON, which is retained as appendix case studies. The analysis
 is UNCHANGED by the rename.
@@ -69,7 +69,6 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from config import PROCESSED_DATA_DIR, YEARS
 
-import numpy as np
 import pandas as pd
 
 # The neutral provenance layer — files, hashes, git, console; nothing about SQ1.

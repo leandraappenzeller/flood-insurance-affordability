@@ -63,7 +63,6 @@ Please make sure to run 00_nfip_data_load.py before this script.
 import re
 import sys
 import os
-import time
 import argparse
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

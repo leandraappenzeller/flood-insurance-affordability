@@ -136,7 +136,6 @@ import argparse
 import sys
 import os
 import io
-import shutil
 import logging
 import contextlib
 import time
@@ -191,15 +190,12 @@ policy_weighted_quantiles = core_stats.weighted_quantiles
 # executing the entire SQ2 national module. They are now public in sq2_core, the SQ2
 # family core, and reached by a plain import. The _ind_* names are kept as the LOCAL
 # spelling because they mark, at every call site in this file, that the machinery is
-# shared with the national run rather than defined here. 11b imports these same
-# bindings from this module.
+# shared with the national run rather than defined here. Only the bindings this
+# file actually uses are kept; the unused aliases were removed 2026-08-17.
 import sq2_core
 _ind_rollup_cache        = sq2_core.rollup_cache
 _ind_state_county_boot   = sq2_core.state_county_bootstrap
-_ind_cluster_boot_ci     = sq2_core.cluster_bootstrap_ci
-_ind_holm_pvalues        = sq2_core.holm_pvalues
 _ind_mwu_normal_approx   = sq2_core.mwu_normal_approx   # NaN-filtering variant the dynamic tests need
-_ind_print_comparison    = sq2_core.print_comparison
 _IND_INDICATORS          = sq2_core.INDICATORS
 _IND_INDICATOR_META      = sq2_core.INDICATOR_META   # (code -> (name, one-line meaning)); + = adverse / erosion
 
@@ -1819,18 +1815,6 @@ def _coastal_states_from_nri(proc_dir: str) -> set[str]:
     """
     df = _load_nri_tract_index(proc_dir, ["STATEABBRV", "CFLD_EALT"])
     return set(df.loc[df["CFLD_EALT"] > 0, "STATEABBRV"].unique())
-
-
-def _coastal_state_fips_from_nri(proc_dir: str) -> frozenset[str]:
-    """
-    Coastal states as 2-digit FIPS: a state is coastal if >=1 census tract has
-    CFLD_EALT > 0 in the FEMA NRI; territories excluded. FIPS-keyed companion to
-    _coastal_states_from_nri (which returns abbreviations) -- the dynamic-indicator
-    panel is keyed on state_fips, so the group membership test needs FIPS. Used by
-    11_SQ3_coastal_inland.py (retired 2026-08-14).
-    """
-    df = _load_nri_tract_index(proc_dir, ["state_fips", "CFLD_EALT"])
-    return frozenset(df.loc[df["CFLD_EALT"] > 0, "state_fips"].unique())
 
 
 # %%

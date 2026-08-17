@@ -1235,7 +1235,11 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     print("Script started.")
     run_dose_response(proc_dir)
 
-    outputs = [core_io.project_relative(os.path.join(proc_dir, f), base_dir)
+    # D-RULE (2026-08-02): these are written under output/tables/sq1/response/,
+    # not beside the intermediates. Declared from the same helper the writes
+    # use, so the manifest cannot drift from the write site again.
+    _res_dir = _response_results_dir(base_dir)
+    outputs = [core_io.project_relative(os.path.join(_res_dir, f), base_dir)
                for f in (GRADIENT_FILENAME, ASSOCIATION_FILENAME)]
     outputs.append(LOG_PATH.replace(os.sep, "/"))
     manifest_rel = write_manifest(base_dir, inputs, outputs,

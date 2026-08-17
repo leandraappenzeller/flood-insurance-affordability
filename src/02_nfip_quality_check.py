@@ -24,7 +24,6 @@ Each section is self-contained and can be run independently.
 # =============================================================
 import sys
 import os
-import time
 import argparse
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

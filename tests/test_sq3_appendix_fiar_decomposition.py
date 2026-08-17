@@ -1,5 +1,5 @@
 """
-tests/test_sq4_appendix_fiar_decomposition.py
+tests/test_sq3_appendix_fiar_decomposition.py
 =============================================
 The 2026-08-13 author decision, held in place by tests:
 
@@ -28,7 +28,7 @@ tests/test_dynamic_indicators.py established.
 
 RUN
 ---
-  python -m pytest tests/test_sq4_appendix_fiar_decomposition.py -v
+  python -m pytest tests/test_sq3_appendix_fiar_decomposition.py -v
 """
 
 from __future__ import annotations

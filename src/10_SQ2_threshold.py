@@ -926,8 +926,9 @@ def cluster_robust_vcov(Z: np.ndarray, resid: np.ndarray, cluster_ids: np.ndarra
     UNWEIGHTED since D4: one tract, one observation. Clustering was a separate
     question from the weighting, and it has since been answered for H3 -- the
     primary analysis assumes independent tracts (DEPENDENCE_ASSUMPTION) and uses
-    hc0_vcov(). This function is retained only against the open SQ3 decision; see
-    the banner above.
+    hc0_vcov(). SQ3 has had its own cluster-robust sandwich since D1
+    (11_SQ3_equity._cov_sandwich), so no SQ3 decision depends on this function;
+    it is retained for the H3 robustness path. See the banner above.
 
     Returns
     -------

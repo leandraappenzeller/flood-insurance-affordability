@@ -1,4 +1,8 @@
-# Provenance inventory — stages 10, 11 and 12
+# Provenance inventory — stages 10 and 11
+
+> Titled "stages 10, 11 and 12" until 2026-08-17. The stage-12 equity family
+> became stage 11 in the 2026-08-14 restructure (`173fcf2`); the sections below
+> keep their original wording and stage numbers where they record that history.
 
 Read from the source of each file on 2026-07-28, at commit `10f84b0`; sections
 4.5–4.7 added on 2026-07-28 after the `core_stats` extraction and the H4 archive.

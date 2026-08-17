@@ -1,5 +1,5 @@
 """
-tests/test_sq4_coverage_per_policy_diagnostic.py
+tests/test_sq3_coverage_per_policy_diagnostic.py
 ================================================
 The locked author decisions behind
 scripts/sq4_coverage_per_policy_final_diagnostic.py, held in place.
@@ -20,7 +20,7 @@ is where a boundary is crossed.
 
 RUN
 ---
-  python -m pytest tests/test_sq4_coverage_per_policy_diagnostic.py -v
+  python -m pytest tests/test_sq3_coverage_per_policy_diagnostic.py -v
 """
 
 from __future__ import annotations

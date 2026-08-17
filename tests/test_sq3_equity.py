@@ -211,7 +211,7 @@ class TestNoCountFamilies:
     # the point of this class — what this class protects is that NO COUNT-MODEL
     # FAMILY SELECTION happens in the primary stage, which the tests below still
     # assert directly. The D1 logit is guarded substantively in
-    # tests/test_sq4_d1.py (estimator, sample, design, clustering, APE,
+    # tests/test_sq3_d1.py (estimator, sample, design, clustering, APE,
     # convergence, probability support, numerical tie-out).
 
     def test_statsmodels_use_is_confined_to_the_d1_logit(self):
@@ -446,7 +446,7 @@ class TestRunModeCli:
 # structure on 2026-08-13; it is now the supplementary appendix decomposition in
 # src/11c_SQ3_appendix_fiar_decomposition.py, and its tests moved with it to
 #
-#     tests/test_sq4_appendix_fiar_decomposition.py
+#     tests/test_sq3_appendix_fiar_decomposition.py
 #
 # together with a source-level tie-out proving the moved functions are the
 # pre-refactor functions. The one test that stayed is below: the panel size is

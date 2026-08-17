@@ -1,5 +1,5 @@
 """
-tests/test_sq4_building_deductible_diagnostic.py
+tests/test_sq3_building_deductible_diagnostic.py
 ================================================
 The locked constraints behind
 scripts/sq4_building_deductible_final_diagnostic.py.
@@ -23,7 +23,7 @@ Artefact checks skip when the diagnostic has not been run.
 
 RUN
 ---
-  python -m pytest tests/test_sq4_building_deductible_diagnostic.py -v
+  python -m pytest tests/test_sq3_building_deductible_diagnostic.py -v
 """
 
 from __future__ import annotations
