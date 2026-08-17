@@ -168,10 +168,15 @@ def test_the_manifest_is_not_attributed_to_a_single_subquestion(fig):
 
 def test_the_manifest_write_is_refused_when_a_figure_is_missing(fig, tmp_path):
     """Written LAST and only on success: a record claiming ~92 artefacts that a
-    half-finished run never made is worse than no record at all."""
+    half-finished run never made is worse than no record at all.
+
+    Since 2026-08-17 the empty set here is the SAVE LEDGER, not an empty
+    directory — the refusal is about what this run wrote, not about what happens
+    to be on disk.
+    """
     with pytest.raises(SystemExit) as exc:
-        fig._write_figure_manifest(str(tmp_path), [], [], [], {}, 0.0)
-    assert "not produced" in str(exc.value)
+        fig._write_figure_manifest(str(tmp_path), [], [], [], {}, 0.0, set())
+    assert "not written by this run" in str(exc.value)
     assert not list(tmp_path.rglob("*manifest*.json"))
 
 

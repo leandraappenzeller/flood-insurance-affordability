@@ -2783,20 +2783,27 @@ def assert_every_figure_written(base_dir: str, written: "set[str]",
 
 def _write_figure_manifest(base_dir: str, inputs: "list[core_io.StageInput]",
                            declared: "list[dict]", stale: "list[dict]",
-                           git: dict, runtime_s: float) -> str:
+                           git: dict, runtime_s: float,
+                           written: "set[str]") -> str:
     """The run's provenance record. Written LAST, and only on success.
 
-    A manifest produced before the figures would assert the production of ~92
-    artefacts that a half-finished run never made, so every registered output is
-    confirmed present first and the write is refused otherwise.
+    *written* is the SAVE LEDGER -- the registered figures this invocation
+    actually saved -- and it is the only thing the manifest is allowed to
+    describe. It used to report len(registered_figure_outputs()) instead, having
+    first checked that each of those paths EXISTED; on 2026-08-17 that certified
+    ten PNGs from ten days earlier, because a file left behind by an earlier run
+    answers "does it exist?" exactly as well as one written a second ago.
+
+    assert_every_figure_written has already refused any run whose ledger is not
+    the complete registered set, so the guard below is a second lock on the same
+    door rather than the door itself.
     """
-    expected = registered_figure_outputs(base_dir)
-    missing = [rel for rel in expected
-               if not os.path.exists(os.path.join(base_dir, *rel.split("/")))]
-    if missing:
+    expected = sorted(written)
+    incomplete = sorted(set(registered_figure_outputs(base_dir)) - written)
+    if incomplete:
         raise SystemExit(
-            str(len(missing)) + " registered figure(s) were not produced, so no "
-            "manifest is written: " + repr(missing[:5]))
+            str(len(incomplete)) + " registered figure(s) were not written by "
+            "this run, so no manifest is written: " + repr(incomplete[:5]))
     path = os.path.join(base_dir, FIGURE_MANIFEST_PATH)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     manifest = core_io.stage_manifest(
@@ -2813,7 +2820,8 @@ def _write_figure_manifest(base_dir: str, inputs: "list[core_io.StageInput]",
             "role": "figure generation (all chapters; no analytical computation)",
             "declared_inputs": declared,
             "n_figures_registered": len(FIGURE_GROUPS),
-            "n_figures_written": len(expected),
+            # From the ledger, never from what happens to be on disk.
+            "n_figures_written": len(written),
             "figure_groups": {stem: FIGURE_GROUPS[stem]
                               for stem in sorted(FIGURE_GROUPS)},
             "output_inventory_source":
@@ -12210,7 +12218,7 @@ def main(allow_dirty: "bool | None" = None, force: "bool | None" = None) -> None
     _n_written = assert_every_figure_written(BASE_DIR, _written, _started)
 
     _manifest_rel = _write_figure_manifest(BASE_DIR, _inputs, _declared, _stale,
-                                           _git, time.time() - _started)
+                                           _git, time.time() - _started, _written)
     print("  Figures:  %d registered, %d written by this run"
           % (len(FIGURE_GROUPS), _n_written))
     print("  Manifest: " + _manifest_rel)

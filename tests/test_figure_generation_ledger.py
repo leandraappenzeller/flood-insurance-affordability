@@ -297,6 +297,32 @@ def test_an_unexpected_written_path_is_refused(fig):
     assert "ghost.png" in str(exc.value)
 
 
+def test_the_manifest_counts_the_ledger_not_the_filesystem(fig, tmp_path,
+                                                           monkeypatch):
+    """n_figures_written must come from what this run saved. Every registered
+    PNG exists in the real tree right now, so a presence-based count would
+    happily report 92 for a ledger of two."""
+    recorded = {}
+    monkeypatch.setattr(fig.core_io, "stage_manifest",
+                        lambda **kw: recorded.update(kw) or {"extra": kw.get("extra")})
+    monkeypatch.setattr(fig.core_io, "write_manifest",
+                        lambda path, manifest, base_dir: "manifest.json")
+    every = fig.registered_figure_outputs(_ROOT)
+    monkeypatch.setattr(fig, "registered_figure_outputs", lambda base_dir: every[:2])
+
+    fig._write_figure_manifest(_ROOT, [], [], [], {}, 0.0, set(every[:2]))
+    assert recorded["extra"]["n_figures_written"] == 2
+    assert sorted(recorded["outputs"]) == sorted(every[:2])
+
+
+def test_the_manifest_refuses_a_ledger_short_of_the_registry(fig, monkeypatch):
+    every = fig.registered_figure_outputs(_ROOT)
+    with pytest.raises(SystemExit) as exc:
+        fig._write_figure_manifest(_ROOT, [], [], [], {}, 0.0, set(every[:-1]))
+    assert "not written by this run" in str(exc.value)
+    assert every[-1] in str(exc.value)
+
+
 def test_a_file_older_than_the_run_start_is_refused(fig):
     """Secondary guard: the ledger is authoritative, but a recorded write whose
     file predates the run means something is wrong with the record itself."""
