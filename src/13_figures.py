@@ -7368,7 +7368,8 @@ def _generate_figures() -> None:
     # makes them the two numbers a reader is most likely to quote. They are read
     # from fiar_h4_state_rank_eal_corr.csv — 11_SQ3's permutation test — and this
     # re-reads that file independently to check the pair drawn is the pair stored.
-    _rb_corr_chk = pd.read_csv(os.path.join(_PROC_DIR_RB, "fiar_h4_state_rank_eal_corr.csv"))
+    _rb_corr_chk = pd.read_csv(figure_source_path(
+        "sq3_risk_vs_burden_normalisation", "fiar_h4_state_rank_eal_corr.csv"))
     for _col_chk, _rho_chk in (("FLOOD_EALT_per_tract", _rho_pt), ("FLOOD_EALT", _rho_tot)):
         _row_chk = _rb_corr_chk[(_rb_corr_chk["year"] == _RB_YEAR)
                                 & (_rb_corr_chk["eal_col"] == _col_chk)].iloc[0]
