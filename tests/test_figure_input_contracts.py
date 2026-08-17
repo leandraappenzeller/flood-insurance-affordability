@@ -450,3 +450,159 @@ def test_the_regime_line_anchor_is_invariant_to_weighting(fig):
         b1, b2 = float(panel["beta_below"].iloc[0]), float(panel["beta_above"].iloc[0])
         xg = np.where(below, fitted - (a1 + b1 * fiar), fitted - (a2 + b2 * fiar))
         assert np.abs(xg).max() == 0.0, outcome
+
+
+# =============================================================
+# E  Read path == declared path
+# =============================================================
+# A figure's declaration and the os.path.join in its drawing code were two
+# copies of one fact. When the state comparison moved to the case-study
+# namespace, the declaration was migrated and the read was not — and every
+# existing check passed, because each looked at only one of the two.
+
+FLAZIL = "sq3_fl_az_il_national_distribution"
+_RANK_CI = "fiar_h4_state_rank_levels_ci.csv"
+_RETIRED_DIR = "output/tables/sq3/fl_az_il"
+
+
+def test_the_rank_ci_read_resolves_to_the_case_study_namespace(fig):
+    resolved = fig.figure_source_path(FLAZIL, _RANK_CI, _ROOT)
+    rel = os.path.relpath(resolved, _ROOT).replace("\\", "/")
+    assert rel == f"output/tables/casestudies/fl_az_il/{_RANK_CI}"
+    assert os.path.exists(resolved)
+
+
+def test_the_retired_sq3_location_is_not_used_and_is_gone(fig):
+    """Anti-vacuity: the old path must be both undeclared AND absent, so this
+    cannot pass merely because a compatibility copy was left behind."""
+    assert not os.path.exists(os.path.join(_ROOT, *_RETIRED_DIR.split("/")))
+    declared = {p for stem in fig.FIGURE_GROUPS for p in fig.figure_source_paths(stem)}
+    assert not [p for p in declared if p.startswith(_RETIRED_DIR)]
+
+
+def test_figure_source_path_refuses_an_undeclared_file(fig):
+    """The helper's whole point: it can only return something the figure
+    declares, so a read cannot quietly diverge from its provenance record."""
+    with pytest.raises(KeyError) as exc:
+        fig.figure_source_path(FLAZIL, "not_declared_anywhere.csv", _ROOT)
+    assert "not_declared_anywhere.csv" in str(exc.value)
+
+
+def test_every_literal_read_path_exists_and_is_declared(fig):
+    """The general form of the case-study defect, over the whole stage."""
+    declared = {p for stem in fig.FIGURE_GROUPS for p in fig.figure_source_paths(stem)}
+    problems = []
+    for lineno, rel in fig._literal_read_paths(fig.__file__):
+        if not os.path.exists(os.path.join(_ROOT, *rel.split("/"))):
+            problems.append(f"line {lineno}: {rel} does not exist")
+        elif rel not in declared:
+            problems.append(f"line {lineno}: {rel} is declared by no figure")
+    assert not problems, "\n".join(problems)
+
+
+def test_the_scanner_can_actually_see_a_bad_read(fig, tmp_path):
+    """Anti-vacuity for the test above, which currently has nothing to find:
+    prove the scanner reports a stale literal when one exists."""
+    sample = tmp_path / "stage.py"
+    sample.write_text(
+        "import os\nimport pandas as pd\nBASE_DIR = '.'\n"
+        "d = pd.read_csv(os.path.join(BASE_DIR, 'output', 'tables', 'sq3',\n"
+        "                             'fl_az_il', 'gone.csv'))\n"
+        "e = pd.read_parquet(os.path.join(BASE_DIR, 'data', 'processed', 'x.parquet'))\n"
+        "f = pd.read_csv(some_variable_path)\n", encoding="utf-8")
+    found = dict((rel, line) for line, rel in fig._literal_read_paths(str(sample)))
+    assert "output/tables/sq3/fl_az_il/gone.csv" in found
+    assert "data/processed/x.parquet" in found
+    assert len(found) == 2          # the variable-routed read is not guessed at
+
+
+# =============================================================
+# F  The SQ2T robustness figure requests the producer's variants
+# =============================================================
+
+def _producer_variants():
+    return set(pd.read_csv(_ROBUST, usecols=["variant"])["variant"])
+
+
+def test_the_requested_variants_are_exactly_what_the_producer_emits(fig):
+    assert set(fig._SQ2T_VARIANT_ORDER) == _producer_variants()
+
+
+def test_the_variant_order_follows_the_producer_declaration(fig):
+    assert fig._SQ2T_VARIANT_ORDER == (
+        "primary", "choi_fiar", "trim_0.10", "trim_0.20", "imposed_cer_tau",
+        "building_only")
+
+
+def test_every_requested_variant_has_a_label(fig):
+    assert set(fig._SQ2T_VARIANT_LABEL) == set(fig._SQ2T_VARIANT_ORDER)
+    assert all(fig._SQ2T_VARIANT_LABEL[v].strip() for v in fig._SQ2T_VARIANT_ORDER)
+
+
+@pytest.mark.parametrize("retired", ["with_controls", "risk_controls_only", "unweighted"])
+def test_the_retired_variants_are_gone_from_the_figure(fig, retired):
+    """10b stopped emitting these on 2026-08-07 / 2026-08-10. Each drew as an
+    empty labelled row: a specification the reader is told was examined, with no
+    result beside it."""
+    assert retired not in fig._SQ2T_VARIANT_ORDER
+    assert retired not in fig._SQ2T_VARIANT_LABEL
+    assert retired not in _producer_variants()
+
+
+def test_the_unweighted_label_was_not_recycled_onto_the_primary(fig):
+    """Under D4 equal-tract IS the primary estimand, so "average tract, not
+    average policy" describes no contrast and must not reappear."""
+    every_label = " ".join(fig._SQ2T_VARIANT_LABEL.values()).lower()
+    assert "not average policy" not in every_label
+    assert "unweighted" not in every_label
+    assert "equal-tract" in fig._SQ2T_VARIANT_LABEL["primary"].lower()
+
+
+def test_no_requested_variant_would_draw_an_empty_row(fig):
+    """Section F: the row grid is shared across the three panels, so every
+    (variant, outcome) pair must exist or a panel relabels its neighbours."""
+    rows = pd.read_csv(_ROBUST, usecols=["variant", "outcome"])
+    pairs = set(zip(rows["variant"], rows["outcome"]))
+    missing = [(v, o) for v in fig._SQ2T_VARIANT_ORDER
+               for o in fig._SQ2T_PANEL_OUTCOMES if (v, o) not in pairs]
+    assert not missing, missing
+    assert len(fig._SQ2T_VARIANT_ORDER) * len(fig._SQ2T_PANEL_OUTCOMES) == len(rows) == 18
+
+
+def test_a_retired_variant_fails_the_preflight(fig, monkeypatch):
+    monkeypatch.setattr(fig, "_SQ2T_VARIANT_ORDER",
+                        fig._SQ2T_VARIANT_ORDER + ("with_controls",))
+    with pytest.raises(ValueError) as exc:
+        fig.validate_figure_inputs(_ROOT)
+    assert "with_controls" in str(exc.value)
+    assert "EMPTY labelled row" in str(exc.value)
+
+
+def test_dropping_a_live_variant_also_fails_the_preflight(fig, monkeypatch):
+    """The contract is equality, not subset: a variant the battery ran and the
+    figure omits is a result the reader never sees."""
+    monkeypatch.setattr(fig, "_SQ2T_VARIANT_ORDER",
+                        tuple(v for v in fig._SQ2T_VARIANT_ORDER if v != "choi_fiar"))
+    with pytest.raises(ValueError) as exc:
+        fig.validate_figure_inputs(_ROOT)
+    assert "choi_fiar" in str(exc.value)
+
+
+def test_the_current_variant_set_passes_the_preflight(fig):
+    counts = fig.validate_figure_inputs(_ROOT)
+    assert counts["sq2t_variant_rows"] == 18
+    assert counts["literal_read_paths"] == 0
+
+
+def test_the_retained_variant_values_are_untouched(fig):
+    """Removing empty rows must not move a single plotted estimate."""
+    frame = pd.read_csv(_ROBUST)
+    expected = {
+        ("CER", "primary"): 1.024372, ("CDI", "primary"): 0.406405,
+        ("DII", "primary"): -0.226628, ("CDI", "building_only"): 1.008102,
+        ("DII", "imposed_cer_tau"): -0.697333, ("CER", "choi_fiar"): -1.933727,
+    }
+    for (outcome, variant), value in expected.items():
+        row = frame[(frame["outcome"] == outcome) & (frame["variant"] == variant)]
+        assert not row.empty, (outcome, variant)
+        assert float(row["delta_beta"].iloc[0]) == pytest.approx(value, abs=5e-7)

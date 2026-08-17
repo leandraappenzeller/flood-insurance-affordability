@@ -455,6 +455,7 @@ every figure — which is what core_io.load_sibling's contract had always assume
 # SETUP
 # =============================================================
 import argparse
+import ast
 import sys
 import os
 import re
@@ -1499,6 +1500,40 @@ def figure_source_paths(stem: str) -> list[str]:
     return paths
 
 
+def figure_source_path(stem: str, basename: str, base_dir: str = BASE_DIR) -> str:
+    """The absolute path of the source *stem* DECLARES under the name *basename*.
+
+    Drawing code that opens a file this way cannot disagree with the entry that
+    documents where its numbers come from, because there is only one string.
+
+    That disagreement is not hypothetical. When the state comparison moved to the
+    case-study namespace, the FIGURE_SOURCES entry for
+    sq3_fl_az_il_national_distribution was updated to
+    output/tables/casestudies/fl_az_il/ and the os.path.join a few thousand lines
+    below it -- naming output/tables/sq3/fl_az_il/ -- was not. The declaration was
+    right, the read was wrong, and every existing check passed: the declared file
+    was present with the right columns, so the input contract held, and nothing
+    compared it against what the code actually opened. The run died on the SQ3
+    figures with 41 PNGs already overwritten.
+
+    Matching on the FILE NAME rather than a positional index means reordering an
+    entry, or adding a source to it, cannot silently repoint a read.
+    """
+    matches = [rel for rel in figure_source_paths(stem)
+               if rel.rsplit("/", 1)[-1] == basename]
+    if not matches:
+        raise KeyError(
+            f"{stem!r} declares no source named {basename!r}. Its declared "
+            f"sources are: " + ", ".join(figure_source_paths(stem))
+            + ". A figure must not read a file it does not declare.")
+    if len(set(matches)) > 1:
+        raise KeyError(
+            f"{stem!r} declares {len(set(matches))} different sources named "
+            f"{basename!r} ({', '.join(sorted(set(matches)))}), so the name does "
+            f"not identify one file.")
+    return os.path.join(base_dir, *matches[0].split("/"))
+
+
 def _assert_drawn(figure: str, label: str, drawn: float, artefact: float,
                   tol: float = 1e-9) -> None:
     """Fail rather than draw a headline number the artefact does not carry.
@@ -1874,6 +1909,46 @@ B19001_BINS = {
     "hh_150k_200k": "150-200k",
     "hh_200k_plus": "200k+",
 }
+
+
+# --- SQ2 threshold robustness variants: the CURRENT producer set ------------
+# ONE row per variant in sq2t figure 3, identical across its three panels.
+#
+# THIS LIST IS THE PRODUCER'S, NOT THE FIGURE'S. It carried three more entries --
+# with_controls, risk_controls_only and unweighted -- for as long as a week after
+# 10b_SQ2_robustness stopped emitting them, and each drew as an empty labelled
+# row: a variant the reader is told was examined, with no result beside it.
+#
+#   with_controls, risk_controls_only  removed 2026-08-10 (6478707) by author
+#       decision -- conditioning on controls changes the ESTIMAND rather than
+#       testing the bivariate result, so "does the verdict survive?" was never
+#       a question they could answer. No replacement: the bivariate primary IS
+#       the specification.
+#   unweighted  removed 2026-08-07 (bbf7c5a) with the policy-weighted primary it
+#       existed to contrast against. Under D4 equal-tract weighting IS the
+#       primary estimand, so the contrast has no second side. Its old label --
+#       "average tract, not average policy" -- must NOT be recycled onto the
+#       primary row, which already says equal-tract and means it.
+#
+# Order follows 10b_SQ2_robustness.run_robustness's own `variants` declaration,
+# which is also the order the artefact is written in.
+_SQ2T_VARIANT_ORDER: tuple[str, ...] = (
+    "primary", "choi_fiar", "trim_0.10", "trim_0.20", "imposed_cer_tau",
+    "building_only")
+
+_SQ2T_VARIANT_LABEL: dict[str, str] = {
+    "primary":            "primary  \u2605\n(bivariate, equal-tract, CBO)",
+    "choi_fiar":          "Choi FIAR\n(mean premium / income)",
+    "trim_0.10":          "trim 10%\n(looser grid)",
+    "trim_0.20":          "trim 20%\n(tighter grid)",
+    "imposed_cer_tau":    "CER's \u03c4\u0302 imposed\n(no own break)",
+    "building_only":      "building only\n(CDI/DII on building cover)",
+}
+
+#: The outcomes sq2t figure 3 panels. Every (variant, outcome) pair must exist in
+#: the artefact, because the three panels share a row grid and shared axes share
+#: their tick labels -- a panel missing a row would relabel the others.
+_SQ2T_PANEL_OUTCOMES: tuple[str, ...] = ("CER", "CDI", "DII")
 
 
 # --- SQ2 income-tercile figure variants -------------------------------------
@@ -2280,6 +2355,55 @@ def _tabular_columns(path: str) -> "set[str]":
     return set(pd.read_csv(path, nrows=0).columns)
 
 
+#: pandas / geopandas readers whose FIRST argument is the file to open.
+_READ_FUNCTIONS: frozenset = frozenset({"read_csv", "read_parquet", "read_file",
+                                        "read_json", "read_excel"})
+
+
+def _literal_read_paths(source_path: str) -> "list[tuple[int, str]]":
+    """Repo-relative artefact paths this stage opens as an os.path.join LITERAL.
+
+    Reads the stage's own source once, structurally, and returns only the calls
+    whose target is fully determined -- os.path.join(BASE_DIR, "output", ...) with
+    constant parts. Anything routed through a variable is invisible here and is
+    NOT reported as a problem; see validate_figure_inputs for what that means for
+    coverage.
+
+    A literal like this is exactly how the case-study read drifted: the string in
+    the drawing code and the string in FIGURE_SOURCES are two copies of one fact,
+    and only one of them was migrated. figure_source_path() removes the copy;
+    this finds any that come back.
+    """
+    with open(source_path, encoding="utf-8") as handle:
+        tree = ast.parse(handle.read())
+
+    found: "list[tuple[int, str]]" = []
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and node.func.attr in _READ_FUNCTIONS and node.args):
+            continue
+        target = node.args[0]
+        if not (isinstance(target, ast.Call)
+                and isinstance(target.func, ast.Attribute)
+                and target.func.attr == "join" and target.args):
+            continue
+        root, parts, resolvable = target.args[0], [], True
+        if not (isinstance(root, ast.Name) and root.id == "BASE_DIR"):
+            continue
+        for piece in target.args[1:]:
+            if isinstance(piece, ast.Constant) and isinstance(piece.value, str):
+                parts.append(piece.value)
+            else:
+                resolvable = False
+                break
+        if not resolvable or not parts:
+            continue
+        rel = "/".join(parts)
+        if rel.split("/")[0] in ("output", "data"):
+            found.append((node.lineno, rel))
+    return found
+
+
 def validate_figure_inputs(base_dir: str = BASE_DIR) -> "dict[str, int]":
     """Check every current figure input contract, and report ALL breaches at once.
 
@@ -2292,8 +2416,19 @@ def validate_figure_inputs(base_dir: str = BASE_DIR) -> "dict[str, int]":
       * declared columns are a SUBSET of the current schema -- never equality,
         because a producer may legitimately add columns this stage ignores;
       * loop-driven variant configs materialise and name registered figures;
+      * the SQ2 threshold robustness figure requests exactly the variants its
+        producer currently emits, for every panel outcome;
+      * every literal read path in this stage's own source exists AND is declared
+        for some figure -- the check that the case-study drift needed;
       * the unmatched-tract category vocabulary on disk is one this file styles;
       * the registry resolves to 92 distinct output paths.
+
+    COVERAGE, STATED HONESTLY. The read-path check sees calls whose target is a
+    fully constant os.path.join(BASE_DIR, ...). Reads routed through a module
+    path constant are not covered by it; those are held to the contract instead
+    by figure_source_path(), which has no second string to drift from. There is
+    no runtime interception of every open() in an 11,000-line stage, and adding
+    one would be a larger change than this contract is worth.
     """
     problems: "list[str]" = []
     values = _column_hole_values()
@@ -2360,6 +2495,69 @@ def validate_figure_inputs(base_dir: str = BASE_DIR) -> "dict[str, int]":
             problems.append("two SQ2 income-tercile variants both write " + repr(name))
         seen_variant_stems.add(name)
 
+    # --- SQ2 threshold robustness variants ---------------------------------
+    # The figure asks for a fixed row set; the producer decides what exists. A
+    # retired variant left in the list draws as an empty labelled row, which tells
+    # the reader a specification was examined and shows no result beside it.
+    n_variant_rows = 0
+    robustness_rel = "output/tables/sq2/threshold_h3_robustness.csv"
+    robustness_abs = os.path.join(base_dir, *robustness_rel.split("/"))
+    if os.path.exists(robustness_abs):
+        rows = pd.read_csv(robustness_abs, usecols=["variant", "outcome"])
+        produced = set(rows["variant"])
+        requested = set(_SQ2T_VARIANT_ORDER)
+        n_variant_rows = len(_SQ2T_VARIANT_ORDER) * len(_SQ2T_PANEL_OUTCOMES)
+        retired = sorted(requested - produced)
+        if retired:
+            problems.append(
+                "sq2t_fig3_h3_sign_specification_artifact requests variants absent "
+                "from the current producer: " + ", ".join(retired)
+                + "\n      input       : " + robustness_rel
+                + "\n      each would draw as an EMPTY labelled row. Remove it from "
+                  "_SQ2T_VARIANT_ORDER, or re-run 10b_SQ2_robustness if it should "
+                  "still be emitted.")
+        unrequested = sorted(produced - requested)
+        if unrequested:
+            problems.append(
+                "sq2t_fig3_h3_sign_specification_artifact omits variants the "
+                "current producer emits: " + ", ".join(unrequested)
+                + "\n      input       : " + robustness_rel
+                + "\n      a variant in the artefact but not in the figure is a "
+                  "specification the battery ran and the reader never sees.")
+        pairs = set(zip(rows["variant"], rows["outcome"]))
+        absent_pairs = sorted(
+            f"{v}/{o}" for v in requested & produced
+            for o in _SQ2T_PANEL_OUTCOMES if (v, o) not in pairs)
+        if absent_pairs:
+            problems.append(
+                "sq2t_fig3_h3_sign_specification_artifact has no row for: "
+                + ", ".join(absent_pairs)
+                + "\n      its three panels share a row grid, and shared axes share "
+                  "their tick labels, so a panel missing a row relabels the others.")
+
+    # --- read paths agree with declarations --------------------------------
+    n_read_paths = 0
+    stage_source = os.path.abspath(__file__)
+    if os.path.exists(stage_source):
+        every_declared = set()
+        for stem in FIGURE_GROUPS:
+            every_declared.update(figure_source_paths(stem))
+        for lineno, rel in _literal_read_paths(stage_source):
+            n_read_paths += 1
+            if not os.path.exists(os.path.join(base_dir, *rel.split("/"))):
+                problems.append(
+                    "13_figures.py:%d reads %s, which does not exist"
+                    % (lineno, rel)
+                    + "\n      read it through figure_source_path(stem, basename) "
+                      "so the path and its declaration cannot disagree.")
+            elif rel not in every_declared:
+                problems.append(
+                    "13_figures.py:%d reads %s, which no figure declares"
+                    % (lineno, rel)
+                    + "\n      a figure must not draw numbers from a file nothing "
+                      "records. Add it to that figure's FIGURE_SOURCES entry and "
+                      "read it through figure_source_path().")
+
     # --- data-driven category vocabulary -----------------------------------
     n_categories = 0
     for rel in sorted(optional):
@@ -2397,6 +2595,8 @@ def validate_figure_inputs(base_dir: str = BASE_DIR) -> "dict[str, int]":
             "tabular_files": len(schemas),
             "column_assertions": n_columns,
             "variant_configs": n_variants,
+            "sq2t_variant_rows": n_variant_rows,
+            "literal_read_paths": n_read_paths,
             "category_contracts": n_categories,
             "registered_outputs": len(outputs)}
 
@@ -6434,20 +6634,6 @@ def _generate_figures() -> None:
     if _sq2t_rob is None or _sq2t_rob.empty:
         print("  Skipped sq2t Figure 3 (specification artefact): no robustness rows.")
     else:
-        _SQ2T_VARIANT_ORDER = ["primary", "with_controls", "risk_controls_only", "unweighted",
-                               "choi_fiar", "trim_0.10", "trim_0.20", "imposed_cer_tau",
-                               "building_only"]
-        _SQ2T_VARIANT_LABEL = {
-            "primary":            "primary  ★\n(bivariate, equal-tract, CBO)",
-            "with_controls":      "with controls\n(all four, fewer tracts)",
-            "risk_controls_only": "risk controls only\n(SFHA + pre-FIRM)",
-            "unweighted":         "unweighted OLS\n(average tract, not average policy)",
-            "choi_fiar":          "Choi FIAR\n(mean premium / income)",
-            "trim_0.10":          "trim 10%\n(looser grid)",
-            "trim_0.20":          "trim 20%\n(tighter grid)",
-            "imposed_cer_tau":    "CER's τ̂ imposed\n(no own break)",
-            "building_only":      "building only\n(CDI/DII on building cover)",
-        }
         # One ROW PER VARIANT, identical in all three panels, so a reader compares a
         # variant across margins by reading straight across. That is why sharey is on
         # — and why the row set may not be built per panel: shared axes share their
@@ -6928,9 +7114,11 @@ def _generate_figures() -> None:
     # in 14_casestudies.compute_state_rank_levels_ci and arrives as a CSV.
     # The estimator did not change: the upstream function reproduces these numbers
     # bit for bit (checked once against the deleted code).
-    _rank_ci_df = pd.read_csv(os.path.join(BASE_DIR, "output", "tables", "sq3",
-                                           "fl_az_il",
-                                           "fiar_h4_state_rank_levels_ci.csv"))
+    # Read through the DECLARATION, not a second copy of the path: this exact
+    # line named the retired output/tables/sq3/fl_az_il/ namespace while the entry
+    # above pointed at the case-study one, and nothing could see the difference.
+    _rank_ci_df = pd.read_csv(figure_source_path(
+        "sq3_fl_az_il_national_distribution", "fiar_h4_state_rank_levels_ci.csv"))
     _flaz_ci: dict[int, dict[str, tuple]] = {
         _yr: {
             str(_r["state"]): (float(_r["median_rank"]),
