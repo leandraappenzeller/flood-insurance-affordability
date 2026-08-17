@@ -457,6 +457,7 @@ every figure — which is what core_io.load_sibling's contract had always assume
 import argparse
 import sys
 import os
+import re
 import time
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -1065,12 +1066,12 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
     ),
     "sq2t_fig3_h3_sign_specification_artifact": (
         ("output/tables/sq2/threshold_h3_robustness.csv",
-         ("outcome", "variant", "delta_beta", "delta_beta_se", "estimation_ok",
+         ("outcome", "variant", "delta_beta", "delta_beta_se", "verdict",
           "slope_increase_supported")),),
     "sq2t_fig4_margin_consistency_at_cer_break": (
         ("output/tables/sq2/threshold_h3_summary.csv", ("(all)",)),
         ("data/processed/threshold_h3_panel_{outcome}.parquet",
-         ("fiar", "weight", "fitted", "outcome_value", "regime_below")),
+         ("fiar", "fitted", "outcome_value", "regime_below")),
     ),
     "sq2t_fig5_household_burden_share_distribution": (
         ("output/tables/sq2/threshold_h3_hbs.csv",
@@ -1891,6 +1892,12 @@ _SQ2I_ALL_INDICATORS: tuple[tuple[str, str], ...] = (
     ("CER", "CER"), ("CDI", "CDI"), ("DII_building", "DII (bldg)"),
     ("DII_contents", "DII (cont)"), ("DII_combined", "DII (comb)"), ("CTU", "CTU"))
 
+#: The building/contents per-policy change cells, in the order the concordance
+#: matrix draws them. Sign convention (sq2I fig8): CDI < 0 = grew,
+#: |CDI| <= eps = flat, CDI > 0 = thinned. Named once here because both the
+#: matrix and the declared-column contract for its artefact spell them out.
+CDI_DIRECTION_CELLS: tuple[str, ...] = ("grew", "flat", "thinned")
+
 #: The three headline margins, in the order the national rates figure uses them.
 _SQ2I_CORE_KEYS: tuple[str, ...] = ("CER", "CDI", "DII_combined")
 
@@ -2002,6 +2009,86 @@ def assert_unmatched_categories_supported(observed, source_path: str) -> None:
               "and colour) and decide where it belongs in "
               "UNMATCHED_CATEGORY_ORDER and, if it is a vintage outcome, in "
               "UNMATCHED_VINTAGE_FAMILY / UNMATCHED_VINTAGE_LOST.")
+
+
+# =============================================================
+#  SQ2 THRESHOLD ESTIMATION VALIDITY  (added 2026-08-17)
+# =============================================================
+# 10_SQ2_threshold and 10b_SQ2_robustness decide internally whether a two-regime
+# fit succeeded and carry that as `estimation_ok`. THAT NAME NEVER REACHES AN
+# ARTEFACT. Neither threshold_h3_summary.csv nor threshold_h3_robustness.csv has
+# had such a column in any commit -- it is dropped at the CSV boundary, where
+# both producers build their output frame from an explicit literal dict.
+#
+# What the producers DO publish for a failed fit is:
+#
+#   * a VERDICT -- outcome_h3_verdict in the summary, verdict in the robustness
+#     table -- holding H3_VERDICT_INSUFFICIENT; and
+#   * float("nan") in every core estimate on that row. The row is still emitted,
+#     deliberately, so the CSV keeps one fixed schema (see the WEAK_ID_BOOL_COLUMNS
+#     comment in 10b_SQ2_robustness.py).
+#
+# Two figure guards were nevertheless written against `estimation_ok`. Because
+# the column never existed, one skipped its test entirely and the other fell back
+# to a True default, so a failed estimate would have been drawn as though it were
+# interpretable. This layer replaces both with the PUBLISHED contract.
+#
+# WHAT IT MUST NOT DO. It never asks WHY a fit failed, and it must not reject any
+# of the following, which are RESULTS rather than failures:
+#
+#   * a "no threshold evidence" or "no slope steepening" verdict. An unsupported
+#     hypothesis is still an estimate, and dropping those rows would turn a
+#     specification chart into a display of its own confirmations;
+#   * tau_ci_ok == False on its own. docs/decisions_sq2.md is explicit that a
+#     Stage 2b failure is "clean and local": the confidence set is unavailable
+#     while tau_hat, Stages 1/3/4A/4B and the verdict "are computed exactly as
+#     they otherwise would be. `estimation_ok` stays True." trim_0.10 x DII is
+#     precisely that row today, and it must keep being drawn.
+
+#: The verdict column of each threshold artefact. Both names are listed because
+#: one helper serves the summary and the robustness table, which disagree here.
+H3_VERDICT_COLUMNS: tuple[str, ...] = ("outcome_h3_verdict", "verdict")
+
+_H3_INSUFFICIENT: "str | None" = None
+
+
+def h3_verdict_insufficient() -> str:
+    """The producer's own INSUFFICIENT verdict string -- never a retyped copy.
+
+    Read through core_io.load_sibling, the repo's one by-path loader for
+    digit-prefixed stages, so this file and 10_SQ2_threshold cannot drift apart
+    on the exact wording. Cached because the sibling module is large and the
+    constant is wanted once per plotted row.
+    """
+    global _H3_INSUFFICIENT
+    if _H3_INSUFFICIENT is None:
+        _H3_INSUFFICIENT = core_io.load_sibling(
+            "10_SQ2_threshold.py", "_sq2_threshold_for_figures"
+        ).H3_VERDICT_INSUFFICIENT
+    return _H3_INSUFFICIENT
+
+
+def h3_estimate_is_drawable(row, required: "tuple[str, ...]" = ()) -> bool:
+    """Is this SQ2 threshold row interpretable enough to draw?
+
+    *row* is one record of either threshold artefact. *required* names the core
+    quantities the CALLING figure actually puts on its axes -- tau_hat for the
+    regime-fit figures, delta_beta for the specification chart -- because which
+    quantity has to be finite is a property of the figure, not of the row.
+    """
+    insufficient = h3_verdict_insufficient()
+    for column in H3_VERDICT_COLUMNS:
+        verdict = row.get(column) if hasattr(row, "get") else None
+        if verdict is not None and str(verdict) == insufficient:
+            return False
+    for column in required:
+        try:
+            value = float(row.get(column, float("nan")))
+        except (TypeError, ValueError):
+            return False
+        if not np.isfinite(value):
+            return False
+    return True
 
 
 # =============================================================
@@ -2122,6 +2209,196 @@ def _assert_outputs_absent_or_forced(base_dir: str, force: bool) -> None:
             " registered figures already exist (e.g. " + existing[0] + ").\n"
             "Re-run with --force to overwrite the current canonical figure set, "
             "which is what a normal regeneration does.")
+
+
+# =============================================================
+#  PRE-RUN INPUT VALIDATION  (added 2026-08-17)
+# =============================================================
+# Every contract this stage depends on, checked BEFORE the first PNG.
+#
+# WHY IT EXISTS. Three separate producer changes reached this file as figures
+# that crashed on figure 37 or -- worse -- kept drawing while quietly reading
+# something else: the unmatched-tract category split, the D4 removal of the
+# policy `weight` column, and two guards written against an `estimation_ok`
+# column that no artefact ever published. The first was loud, the other two were
+# not. A run that draws 36 correct figures and then dies has still overwritten
+# 36 files; a run that silently defaults is worse again.
+#
+# THE ONE RULE. Everything below is derived from the registries the drawing code
+# already reads -- FIGURE_GROUPS, FIGURE_SOURCES, _SQ2I_TERCILE_VARIANTS,
+# UNMATCHED_CATEGORY_STYLE. A second, hand-maintained list of figures or of the
+# columns they need would be one more thing to keep in step, and it would fall
+# behind on the first change. Nothing here is allowed to be typed twice.
+
+#: A declared "column" wrapped in parentheses is PROSE, not a column name --
+#: "(all)", "(B19001_BINS keys)", "(sq2_core.aggregate_outcome_year risk
+#: controls)". Each documents a set computed at read time rather than a literal
+#: header, so the column contract has nothing to compare and skips it.
+_PROSE_DECLARATION = re.compile(r"^\(.*\)$")
+
+#: Values for the {holes} that appear in DECLARED COLUMN NAMES but never in a
+#: declared path, so figure_source_paths() has no reason to carry them.
+#: Both are derived from definitions this file already owns.
+def _column_hole_values() -> "dict[str, tuple[str, ...]]":
+    """Hole vocabulary for expanding declared paths AND declared columns."""
+    values = dict(_SOURCE_TEMPLATE_VALUES)
+    values["indicator"] = tuple(source for source, _ in _SQ2I_ALL_INDICATORS)
+    values["dir"] = tuple(CDI_DIRECTION_CELLS)
+    return values
+
+
+def _expand_holes(text: str, values: "dict[str, tuple[str, ...]]") -> "list[str]":
+    """Every concrete string obtainable from *text* by filling its {holes}.
+
+    Each OCCURRENCE is filled independently, which is what a declared column such
+    as bc_bldg_{dir}_cont_{dir} requires: it names a 3x3 cross-tabulation whose
+    two axes vary separately, so binding both holes to one value would check the
+    three diagonal cells and miss the six the figure actually reads.
+    """
+    pending, done = [text], []
+    while pending:
+        current = pending.pop()
+        hole = re.search(r"\{(\w+)\}", current)
+        if hole is None:
+            done.append(current)
+            continue
+        if hole.group(1) not in values:
+            raise KeyError(
+                "no values declared for the template hole "
+                + hole.group(0) + " in " + repr(text)
+                + " -- add it to _SOURCE_TEMPLATE_VALUES or _column_hole_values().")
+        pending += [current[:hole.start()] + value + current[hole.end():]
+                    for value in values[hole.group(1)]]
+    return sorted(set(done))
+
+
+def _tabular_columns(path: str) -> "set[str]":
+    """Column NAMES of a declared tabular input, without reading its rows."""
+    if path.endswith(".parquet"):
+        import pyarrow.parquet as pq        # already required by pd.read_parquet
+        return set(pq.read_schema(path).names)
+    return set(pd.read_csv(path, nrows=0).columns)
+
+
+def validate_figure_inputs(base_dir: str = BASE_DIR) -> "dict[str, int]":
+    """Check every current figure input contract, and report ALL breaches at once.
+
+    Raises ONE ValueError naming every problem found, so a reader fixes the set
+    rather than rediscovering the next one on the next run. Returns the counts of
+    what was validated, which main() prints and the manifest run can quote.
+
+    Checked here:
+      * required declared inputs exist (optional cartographic fetches may not);
+      * declared columns are a SUBSET of the current schema -- never equality,
+        because a producer may legitimately add columns this stage ignores;
+      * loop-driven variant configs materialise and name registered figures;
+      * the unmatched-tract category vocabulary on disk is one this file styles;
+      * the registry resolves to 92 distinct output paths.
+    """
+    problems: "list[str]" = []
+    values = _column_hole_values()
+
+    # --- required inputs exist ---------------------------------------------
+    inputs = stage_inputs(base_dir)
+    optional = {core_io.project_relative(i.path, base_dir): i.optional for i in inputs}
+    n_required = 0
+    for stage_input in inputs:
+        rel = core_io.project_relative(stage_input.path, base_dir)
+        if stage_input.optional:
+            continue
+        n_required += 1
+        if not os.path.exists(stage_input.path):
+            problems.append(
+                "missing required input: " + rel
+                + "\n      produced by : " + stage_input.produced_by)
+
+    # --- declared columns are present --------------------------------------
+    schemas: "dict[str, set[str]]" = {}
+    n_columns = 0
+    for stem in sorted(FIGURE_GROUPS):
+        for template, columns in FIGURE_SOURCES[stem]:
+            wanted = sorted({c for column in columns if not _PROSE_DECLARATION.match(column)
+                             for c in _expand_holes(column, values)})
+            if not wanted:
+                continue
+            for path in _expand_holes(template, values):
+                if not path.endswith((".csv", ".parquet")):
+                    continue
+                absolute = os.path.join(base_dir, *path.split("/"))
+                if not os.path.exists(absolute):
+                    # A required input that is missing was already reported
+                    # above; an optional one is not this check's business.
+                    continue
+                if path not in schemas:
+                    schemas[path] = _tabular_columns(absolute)
+                n_columns += len(wanted)
+                absent = [c for c in wanted if c not in schemas[path]]
+                if absent:
+                    problems.append(
+                        stem + ": " + path + " does not have "
+                        + ", ".join(repr(c) for c in absent)
+                        + "\n      the figure declares columns its producer no "
+                          "longer writes. Either the consumer is stale or the "
+                          "producer changed; do not guess which.")
+
+    # --- loop-driven variant configs ---------------------------------------
+    n_variants = 0
+    seen_variant_stems: "set[str]" = set()
+    for variant in _SQ2I_TERCILE_VARIANTS:
+        n_variants += 1
+        missing_keys = {"name", "indicators", "figsize", "title"} - set(variant)
+        if missing_keys:
+            problems.append("SQ2 income-tercile variant is missing "
+                            + ", ".join(sorted(missing_keys)))
+            continue
+        name = str(variant["name"])
+        if name not in FIGURE_GROUPS:
+            problems.append("SQ2 income-tercile variant " + repr(name)
+                            + " is not registered in FIGURE_GROUPS, so its save "
+                              "site would raise KeyError after drawing.")
+        if name in seen_variant_stems:
+            problems.append("two SQ2 income-tercile variants both write " + repr(name))
+        seen_variant_stems.add(name)
+
+    # --- data-driven category vocabulary -----------------------------------
+    n_categories = 0
+    for rel in sorted(optional):
+        if "fiar_unmatched" not in rel:
+            continue
+        absolute = os.path.join(base_dir, *rel.split("/"))
+        if not os.path.exists(absolute):
+            continue
+        n_categories += 1
+        try:
+            assert_unmatched_categories_supported(
+                pd.read_csv(absolute, usecols=["category"])["category"], rel)
+        except ValueError as exc:
+            problems.append(str(exc))
+
+    # --- the output contract -----------------------------------------------
+    outputs = registered_figure_outputs(base_dir)
+    if len(set(outputs)) != len(outputs):
+        duplicated = sorted({p for p in outputs if outputs.count(p) > 1})
+        problems.append("two registered figures resolve to the same file: "
+                        + ", ".join(duplicated))
+    if len(outputs) != len(FIGURE_GROUPS):
+        problems.append("registry resolves %d outputs for %d stems"
+                        % (len(outputs), len(FIGURE_GROUPS)))
+
+    if problems:
+        raise ValueError(
+            "figure input contract check failed -- NO figure was drawn.\n\n  "
+            + "\n\n  ".join(problems)
+            + "\n\nEvery problem above was found before any PNG was written, "
+              "so the figure set on disk is untouched.")
+
+    return {"required_inputs": n_required,
+            "optional_inputs": len(inputs) - n_required,
+            "tabular_files": len(schemas),
+            "column_assertions": n_columns,
+            "variant_configs": n_variants,
+            "category_contracts": n_categories,
+            "registered_outputs": len(outputs)}
 
 
 def _write_figure_manifest(base_dir: str, inputs: "list[core_io.StageInput]",
@@ -5608,7 +5885,7 @@ def _generate_figures() -> None:
         _cm = pd.read_csv(
             os.path.join(_IND_PROC, "dyn_lowinc_cdi_summary_national.csv"), nrows=1
         ).iloc[0]
-        _DIRS_CM = ["grew", "flat", "thinned"]
+        _DIRS_CM = list(CDI_DIRECTION_CELLS)
         _n_cm = int(_cm["bc_n_tracts"])
         if _n_cm <= 0:
             raise ValueError("bc_n_tracts is zero -- no concordance table to plot")
@@ -5808,7 +6085,9 @@ def _generate_figures() -> None:
         if sel.empty:
             return None
         row = sel.iloc[0]
-        if "estimation_ok" in sel.columns and not bool(row["estimation_ok"]):
+        # tau_hat is the quantity every consumer of this row places on an
+        # axis, and it is NaN on the producer's failure branch.
+        if not h3_estimate_is_drawable(row, ("tau_hat",)):
             return None
         return row
 
@@ -5844,19 +6123,24 @@ def _generate_figures() -> None:
         """The two fitted regime lines of one H3 panel, as functions of FIAR-in-percent
     returning outcome-in-percentage-points.
 
-    Both lines are anchored at the SAME policy-weighted mean control contribution
+    Both lines are anchored at the SAME EQUAL-TRACT mean control contribution
     X'g = fitted − (α_r + β_r·FIAR), so the vertical gap between them at τ̂ is the
     model's level jump and not a difference in the controls the two regimes happen
     to average over.
+
+    UNWEIGHTED BY DESIGN. SQ2 decision D4 makes "one census tract, one
+    observation" the ESTIMAND rather than a computational convenience, and the
+    estimator behind these lines is unweighted OLS. The anchor used to be a
+    policy-weighted mean over a `weight` column that the panel no longer carries,
+    so this helper weights the average exactly as the fit does: not at all.
     """
         fiar = panel["fiar"].to_numpy(dtype=float)
-        wt = panel["weight"].to_numpy(dtype=float)
         fitted = panel["fitted"].to_numpy(dtype=float)
         a1, a2 = float(panel["alpha_below"].iloc[0]), float(panel["alpha_above"].iloc[0])
         b1, b2 = float(panel["beta_below"].iloc[0]),  float(panel["beta_above"].iloc[0])
         below = panel["regime_below"].to_numpy(dtype=bool)
         xg = np.where(below, fitted - (a1 + b1 * fiar), fitted - (a2 + b2 * fiar))
-        offset = float(np.average(xg, weights=wt))
+        offset = float(np.mean(xg))
         # x arrives in PERCENT, coefficients are in ratio units -> /100 on the way in,
         # *100 on the way out.
         return (lambda x_pct: (a1 + offset + b1 * (x_pct / 100.0)) * 100.0,
@@ -5865,11 +6149,18 @@ def _generate_figures() -> None:
 
 
     def _sq2t_binned(panel: pd.DataFrame, n_bins: int = 30, trim=(1.0, 99.0)):
-        """Policy-weighted mean outcome (pp) per equal-count FIAR bin (%), display-
-    trimmed to *trim* percentiles. Returns (x, y, weight-per-bin, lo, hi)."""
+        """EQUAL-TRACT mean outcome (pp) per equal-count FIAR bin (%), display-
+    trimmed to *trim* percentiles. Returns (x, y, tracts-per-bin, lo, hi).
+
+    Every tract in a bin counts once, matching the D4 estimand the two-regime
+    model is fitted under. The policy-count weighting this replaces described a
+    `weight` column the H3 panels stopped carrying when D4 landed, so the binned
+    means it produced could not be reproduced from the committed artefacts.
+    Because the bins are EQUAL-COUNT by construction, the third return value is
+    now near-constant across bins by design rather than by accident.
+    """
         fiar = panel["fiar"].to_numpy(dtype=float) * 100.0
         val = panel["outcome_value"].to_numpy(dtype=float) * 100.0
-        wt = panel["weight"].to_numpy(dtype=float)
         lo, hi = np.percentile(fiar, list(trim))
         disp = (fiar >= lo) & (fiar <= hi)
         edges = np.unique(np.quantile(fiar[disp], np.linspace(0.0, 1.0, n_bins + 1)))
@@ -5877,11 +6168,11 @@ def _generate_figures() -> None:
         bx, by, bw = [], [], []
         for b in range(len(edges) - 1):
             m = disp & (idx == b)
-            if int(m.sum()) < 5 or wt[m].sum() <= 0:
+            if int(m.sum()) < 5:
                 continue
-            bx.append(float(np.average(fiar[m], weights=wt[m])))
-            by.append(float(np.average(val[m], weights=wt[m])))
-            bw.append(float(wt[m].sum()))
+            bx.append(float(np.mean(fiar[m])))
+            by.append(float(np.mean(val[m])))
+            bw.append(float(int(m.sum())))
         return np.array(bx), np.array(by), np.array(bw), float(lo), float(hi)
 
 
@@ -5989,7 +6280,7 @@ def _generate_figures() -> None:
         _f1.suptitle("Hansen profile across the three erosion indicators",
                      fontsize=STYLE_TITLE, fontweight="bold", y=0.98)
         _ax1.set_title("Concentrated objective over the trimmed grid, bivariate fully-switching model, "
-                   "policy-weighted, CBO FIAR"
+                   "equal-tract, CBO FIAR"
                        + (f" · y-axis windowed on the trough (peak LR*ₙ = {_lr_peak:.0f})"
                           if _lr_clipped else ""),
                        fontsize=STYLE_SUBTITLE, color="0.35")
@@ -6038,7 +6329,7 @@ def _generate_figures() -> None:
         if _bw2.size:
             _ax2.scatter(_bx2, _by2, s=25 + 200 * (_bw2 / _bw2.max()), color="#5B8FB9",
                          alpha=0.75, edgecolor="white", linewidth=0.5, zorder=4,
-                         label="policy-weighted binned CER  (marker ∝ policies in bin)")
+                         label="equal-tract binned CER  (marker ∝ tracts in bin)")
         _g_lo = np.linspace(min(_xlo2, _bx2.min() if _bx2.size else _xlo2), _tau2, 100)
         _g_hi = np.linspace(_tau2, max(_xhi2, _bx2.max() if _bx2.size else _xhi2), 100)
         _s_lo = float(_r2.get("beta_below_per_0p1pp_fiar", _b1_2 * 0.1))
@@ -6103,7 +6394,7 @@ def _generate_figures() -> None:
                       "— existence NOT supported",
                      fontsize=STYLE_TITLE, fontweight="bold", y=0.98)
         _ax2.set_title(f"Hansen (2000) two-regime fit · {_r2.get('model_specification', '')} · "
-                   f"policy-weighted · {_r2.get('fiar_definition', '')} FIAR · "
+                   f"equal-tract · {_r2.get('fiar_definition', '')} FIAR · "
                    f"τ̂ = {_tau2:.2f}% of income · n = {int(_r2.get('n_tracts', 0)):,} tracts",
                        fontsize=STYLE_SUBTITLE, color="0.35")
         _f2.tight_layout()
@@ -6128,8 +6419,8 @@ def _generate_figures() -> None:
     # robustness battery side by side rather than reporting the sign from the one
     # specification that happens to agree.
     #
-    # The pre-registered rule fixes the verdict on the ★ primary row (partial
-    # switching, policy-weighted, CBO FIAR) ex ante. Everything else is disclosure:
+    # The pre-registered rule fixes the verdict on the ★ primary row (fully
+    # switching, equal-tract, CBO FIAR) ex ante. Everything else is disclosure:
     # each variant's β₂−β₁ with its county-block bootstrap 95% CI, so "the sign
     # changes but every interval covers zero" is visible as such — a sign that moves
     # inside sampling noise is not a finding in either direction.
@@ -6147,7 +6438,7 @@ def _generate_figures() -> None:
                                "choi_fiar", "trim_0.10", "trim_0.20", "imposed_cer_tau",
                                "building_only"]
         _SQ2T_VARIANT_LABEL = {
-            "primary":            "primary  ★\n(bivariate, policy-wt, CBO)",
+            "primary":            "primary  ★\n(bivariate, equal-tract, CBO)",
             "with_controls":      "with controls\n(all four, fewer tracts)",
             "risk_controls_only": "risk controls only\n(SFHA + pre-FIRM)",
             "unweighted":         "unweighted OLS\n(average tract, not average policy)",
@@ -6173,7 +6464,10 @@ def _generate_figures() -> None:
                 if _hit.empty:
                     continue
                 _h = _hit.iloc[0]
-                if not bool(_h.get("estimation_ok", True)) or not np.isfinite(_h["delta_beta"]):
+                # delta_beta IS this panel's x-axis, so its finiteness is the
+                # figure-specific half of the test; the verdict half also drops
+                # a row whose threshold is hard weakly identified.
+                if not h3_estimate_is_drawable(_h, ("delta_beta",)):
                     continue
                 # Delta-beta with a +-1.96 HC0 interval. The pairs-bootstrap
                 # percentile CI it replaces is gone with that bootstrap; this is a
@@ -6294,7 +6588,7 @@ def _generate_figures() -> None:
             _p4 = _sq2t_panels4[_o4]
             _bx4, _by4, _bw4, _xlo4, _xhi4 = _sq2t_binned(_p4, n_bins=25)
             _ax4.scatter(_bx4, _by4, s=17, color="#bfc7d1", zorder=1,
-                         label="policy-weighted binned mean")
+                         label="equal-tract binned mean")
             _supported4 = bool(_r4["threshold_supported"])
             _tau4 = float(_r4["tau_hat"]) * 100.0 if np.isfinite(_r4["tau_hat"]) else float("nan")
             if _supported4:
@@ -11477,6 +11771,10 @@ def main(allow_dirty: "bool | None" = None, force: "bool | None" = None) -> None
     every registered figure is confirmed on disk, because a provenance record
     that claims 92 artefacts a half-finished run never made is worse than none.
 
+    validate_figure_inputs() runs LAST among the guards and still before any
+    drawing: a stale declared column is cheap to detect and expensive to meet on
+    figure 37, when 36 files have already been overwritten.
+
     Arguments default to the module-level flags the CLI sets; passing them
     explicitly is for tests, which must not depend on process-global state.
     """
@@ -11491,6 +11789,9 @@ def main(allow_dirty: "bool | None" = None, force: "bool | None" = None) -> None
     _stale = core_io.assert_inputs_not_stale(_inputs, BASE_DIR, force,
                                              "13_figures.py")
     _assert_outputs_absent_or_forced(BASE_DIR, force)
+    _contracts = validate_figure_inputs(BASE_DIR)
+    print("  Preflight: " + ", ".join(
+        "%s %d" % (k.replace("_", " "), v) for k, v in _contracts.items()))
 
     _generate_figures()
 

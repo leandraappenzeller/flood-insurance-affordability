@@ -1,0 +1,452 @@
+"""
+tests/test_figure_input_contracts.py
+====================================
+The figure stage's input contracts: declared columns, SQ2 estimation validity,
+and the preflight that checks both before a single PNG is written.
+
+WHY THIS EXISTS
+---------------
+Three producer changes reached 13_figures.py as broken consumers, and only one
+of them was loud:
+
+* the unmatched-tract category split raised KeyError (repaired, 9a7b8c8);
+* D4 made "one tract, one observation" the SQ2 estimand and dropped the policy
+  `weight` column, leaving two threshold helpers reading a column that no longer
+  exists — and FIGURE_SOURCES still declaring it;
+* two threshold guards were written against `estimation_ok`, a producer-INTERNAL
+  variable that has never been a column of threshold_h3_summary.csv or
+  threshold_h3_robustness.csv in ANY commit. One guard's membership test was
+  therefore never operative and the other defaulted to True, so a failed
+  estimate would have been drawn as though it were interpretable.
+
+The last two were silent. Nothing in the suite compared a declared column
+against the artefact that is supposed to carry it, so a declaration could name a
+column that had never existed and no test would notice.
+
+So what is pinned here is the property whose absence let all three survive: a
+figure's DECLARED inputs must match what its producer actually publishes today,
+and an estimate the producer marked uninterpretable must not be drawn — while an
+estimate that merely fails to support its hypothesis must still be.
+
+Behavioural throughout: nothing here scans source text.
+
+RUN
+---
+  python -m pytest tests/test_figure_input_contracts.py -v
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import os
+import sys
+
+import numpy as np
+import pandas as pd
+import pytest
+
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_SRC = os.path.join(_ROOT, "src")
+
+FIG3 = "sq2t_fig3_h3_sign_specification_artifact"
+FIG4 = "sq2t_fig4_margin_consistency_at_cer_break"
+_ROBUST = os.path.join(_ROOT, "output", "tables", "sq2",
+                       "threshold_h3_robustness.csv")
+_SUMMARY = os.path.join(_ROOT, "output", "tables", "sq2",
+                        "threshold_h3_summary.csv")
+
+
+@pytest.fixture(scope="module")
+def fig():
+    if _SRC not in sys.path:
+        sys.path.insert(0, _SRC)
+    spec = importlib.util.spec_from_file_location(
+        "figures_for_contract_tests", os.path.join(_SRC, "13_figures.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture(scope="module")
+def insufficient(fig):
+    return fig.h3_verdict_insufficient()
+
+
+# =============================================================
+# A  The declared-column contract  (section 17)
+# =============================================================
+
+def test_every_declared_column_exists_in_its_artefact(fig):
+    """THE general check that would have caught both silent defects.
+
+    Subset, never equality: a producer may add columns this stage ignores.
+    """
+    values = fig._column_hole_values()
+    problems = []
+    for stem in sorted(fig.FIGURE_GROUPS):
+        for template, columns in fig.FIGURE_SOURCES[stem]:
+            wanted = sorted({c for col in columns
+                             if not fig._PROSE_DECLARATION.match(col)
+                             for c in fig._expand_holes(col, values)})
+            if not wanted:
+                continue
+            for rel in fig._expand_holes(template, values):
+                if not rel.endswith((".csv", ".parquet")):
+                    continue
+                path = os.path.join(_ROOT, *rel.split("/"))
+                if not os.path.exists(path):
+                    continue
+                have = fig._tabular_columns(path)
+                absent = [c for c in wanted if c not in have]
+                if absent:
+                    problems.append(f"{stem}: {rel} lacks {absent}")
+    assert not problems, "\n".join(problems)
+
+
+def test_the_two_repaired_declarations_name_current_columns(fig):
+    """Anti-vacuity for the test above: these are the exact two that were stale,
+    so if the general check ever stops examining them this fails first."""
+    declared3 = dict((p, set(c)) for p, c in fig.FIGURE_SOURCES[FIG3])
+    robust = fig._tabular_columns(_ROBUST)
+    assert "estimation_ok" not in {c for cols in declared3.values() for c in cols}
+    assert "estimation_ok" not in robust
+    assert declared3["output/tables/sq2/threshold_h3_robustness.csv"] <= robust
+
+    panel_cols = {c for p, cols in fig.FIGURE_SOURCES[FIG4]
+                  if "threshold_h3_panel" in p for c in cols}
+    assert "weight" not in panel_cols
+    for outcome in ("CER", "CDI", "DII"):
+        have = fig._tabular_columns(os.path.join(
+            _ROOT, "data", "processed", f"threshold_h3_panel_{outcome}.parquet"))
+        assert "weight" not in have          # the producer really did drop it
+        assert panel_cols <= have
+
+
+def test_a_reintroduced_stale_column_is_caught(fig, monkeypatch):
+    """Declaring `weight` again must fail the preflight, not pass quietly."""
+    stale = tuple(
+        (p, tuple(c) + ("weight",)) if "threshold_h3_panel" in p else (p, c)
+        for p, c in fig.FIGURE_SOURCES[FIG4])
+    monkeypatch.setitem(fig.FIGURE_SOURCES, FIG4, stale)
+    with pytest.raises(ValueError) as exc:
+        fig.validate_figure_inputs(_ROOT)
+    assert "weight" in str(exc.value) and FIG4 in str(exc.value)
+
+
+def test_a_reintroduced_estimation_ok_declaration_is_caught(fig, monkeypatch):
+    stale = tuple((p, tuple(c) + ("estimation_ok",))
+                  for p, c in fig.FIGURE_SOURCES[FIG3])
+    monkeypatch.setitem(fig.FIGURE_SOURCES, FIG3, stale)
+    with pytest.raises(ValueError) as exc:
+        fig.validate_figure_inputs(_ROOT)
+    assert "estimation_ok" in str(exc.value)
+
+
+def test_prose_declarations_are_not_treated_as_column_names(fig):
+    """"(all)", "(B19001_BINS keys)" and the risk-control note document sets
+    computed at read time. Treating them as headers would fail every run."""
+    for token in ("(all)", "(B19001_BINS keys)",
+                  "(sq2_core.aggregate_outcome_year risk controls)"):
+        assert fig._PROSE_DECLARATION.match(token), token
+    assert not fig._PROSE_DECLARATION.match("delta_beta")
+    assert not fig._PROSE_DECLARATION.match("tau_hat")
+
+
+def test_column_templates_expand_each_hole_independently(fig):
+    """bc_bldg_{dir}_cont_{dir} is a 3x3 cross. Binding both holes together
+    would check three cells and silently ignore the other six."""
+    values = fig._column_hole_values()
+    got = fig._expand_holes("bc_bldg_{dir}_cont_{dir}", values)
+    assert len(got) == 9
+    assert "bc_bldg_grew_cont_thinned" in got
+    assert len(fig._expand_holes("{indicator}_agg", values)) == 6
+
+
+def test_an_undeclared_template_hole_is_an_error_not_a_silent_pass(fig):
+    with pytest.raises(KeyError):
+        fig._expand_holes("{no_such_hole}_agg", fig._column_hole_values())
+
+
+# =============================================================
+# B  SQ2 estimation validity — the published contract
+# =============================================================
+
+def test_the_insufficient_verdict_is_the_producers_own_constant(fig, insufficient):
+    """Read through load_sibling, never retyped: a magic string here would drift
+    the moment 10_SQ2_threshold reworded its verdict."""
+    import core_io
+    producer = core_io.load_sibling("10_SQ2_threshold.py", "_sq2_for_test")
+    assert insufficient == producer.H3_VERDICT_INSUFFICIENT
+    assert insufficient          # non-empty
+
+
+def test_both_artefacts_verdict_columns_are_covered(fig):
+    """The summary calls it outcome_h3_verdict, the robustness table verdict."""
+    assert set(fig.H3_VERDICT_COLUMNS) == {"outcome_h3_verdict", "verdict"}
+    assert "outcome_h3_verdict" in fig._tabular_columns(_SUMMARY)
+    assert "verdict" in fig._tabular_columns(_ROBUST)
+
+
+# --- section 18: a synthetic failed estimate -------------------------------
+
+def _failed_summary_row(insufficient):
+    """One row exactly as the producer's failure branch writes it: the row is
+    still emitted, the verdict is INSUFFICIENT and every core estimate is NaN."""
+    return pd.Series({
+        "outcome": "CER", "outcome_h3_verdict": insufficient,
+        "tau_hat": np.nan, "alpha_below": np.nan, "alpha_above": np.nan,
+        "beta_below": np.nan, "beta_above": np.nan, "delta_beta": np.nan,
+        "existence_p_raw": np.nan, "threshold_supported": False,
+    })
+
+
+def test_a_failed_summary_estimate_is_not_drawable(fig, insufficient):
+    assert fig.h3_estimate_is_drawable(
+        _failed_summary_row(insufficient), ("tau_hat",)) is False
+
+
+def test_the_verdict_alone_rejects_it_even_with_a_finite_estimate(fig, insufficient):
+    """INSUFFICIENT also covers a hard weak-identification failure, where the
+    coefficients ARE finite. The NaN test cannot catch that one."""
+    row = _failed_summary_row(insufficient)
+    row["tau_hat"] = 0.0123
+    row["delta_beta"] = 0.42
+    assert fig.h3_estimate_is_drawable(row, ("tau_hat",)) is False
+    assert fig.h3_estimate_is_drawable(row, ("delta_beta",)) is False
+
+
+def test_the_nan_alone_rejects_it_even_with_a_substantive_verdict(fig):
+    row = pd.Series({"outcome_h3_verdict": "H3 supported", "tau_hat": np.nan})
+    assert fig.h3_estimate_is_drawable(row, ("tau_hat",)) is False
+
+
+def test_a_failed_robustness_row_is_skipped(fig, insufficient):
+    row = pd.Series({"variant": "primary", "outcome": "CER",
+                     "verdict": insufficient, "delta_beta": np.nan,
+                     "delta_beta_se": np.nan})
+    assert fig.h3_estimate_is_drawable(row, ("delta_beta",)) is False
+
+
+def test_anti_vacuity_the_old_estimation_ok_logic_would_have_drawn_it(fig, insufficient):
+    """The defect this replaces. Both retired guards are reproduced verbatim and
+    both ACCEPT the failed rows above — which is why nothing ever failed."""
+    failed = _failed_summary_row(insufficient)
+    frame = failed.to_frame().T
+
+    # retired site 1: the membership test on a frame with no such column.
+    assert not ("estimation_ok" in frame.columns
+                and not bool(failed.get("estimation_ok", True)))
+
+    # retired site 2, on the weak-identification row: finite delta_beta, so the
+    # old predicate kept it; the new one drops it on the verdict.
+    weak = failed.copy()
+    weak["verdict"] = insufficient
+    weak["delta_beta"] = 0.42
+    old_skips = (not bool(weak.get("estimation_ok", True))
+                 or not np.isfinite(weak["delta_beta"]))
+    assert old_skips is False
+    assert fig.h3_estimate_is_drawable(weak, ("delta_beta",)) is False
+
+
+# --- section 19: a valid but unsupported estimate --------------------------
+
+@pytest.mark.parametrize("verdict", [
+    "H3 not supported - no threshold evidence",
+    "H3 not supported - no evidence of slope steepening",
+    "H3 supported",
+])
+def test_a_substantive_verdict_is_always_drawable(fig, verdict):
+    """The guard protects ESTIMABILITY, not statistical significance. Dropping
+    unsupported results would turn a specification chart into a display of its
+    own confirmations."""
+    row = pd.Series({"verdict": verdict, "delta_beta": -0.31,
+                     "delta_beta_se": 0.12, "tau_hat": 0.0100})
+    assert fig.h3_estimate_is_drawable(row, ("delta_beta",)) is True
+    assert fig.h3_estimate_is_drawable(row, ("tau_hat",)) is True
+
+
+def test_every_current_robustness_row_is_drawable(fig):
+    """No row in today's artefact is a failed estimate, so the repair must not
+    remove a single marker from figure 3."""
+    frame = pd.read_csv(_ROBUST)
+    drawable = [fig.h3_estimate_is_drawable(r, ("delta_beta",))
+                for _, r in frame.iterrows()]
+    assert all(drawable), frame.loc[[not d for d in drawable], "variant"].tolist()
+    assert len(frame) == 18
+
+
+def test_every_current_summary_row_is_drawable(fig):
+    frame = pd.read_csv(_SUMMARY)
+    assert all(fig.h3_estimate_is_drawable(r, ("tau_hat",))
+               for _, r in frame.iterrows())
+    assert len(frame) == 3
+
+
+# --- section 20: a Stage-2b confidence-set failure is NOT an estimation failure
+
+def test_tau_ci_failure_alone_does_not_make_a_row_undrawable(fig):
+    """decisions_sq2.md: a Stage 2b failure is "clean and local" — tau_hat, the
+    slopes and the verdict are computed exactly as they otherwise would be.
+    Excluding such a row would hide a valid estimate behind a CI technicality."""
+    row = pd.Series({
+        "variant": "trim_0.10", "outcome": "DII",
+        "verdict": "H3 not supported - no threshold evidence",
+        "tau_ci_ok": False,
+        "tau_ci_failure_reason": "quadratic nuisance-scale estimate invalid (g2 <= 0)",
+        "tau_hat": 0.0107, "delta_beta": -0.22, "delta_beta_se": 0.19})
+    assert fig.h3_estimate_is_drawable(row, ("tau_hat",)) is True
+    assert fig.h3_estimate_is_drawable(row, ("delta_beta",)) is True
+
+
+def test_the_real_tau_ci_failure_row_survives(fig):
+    """That row is not hypothetical — it is in the artefact today."""
+    frame = pd.read_csv(_ROBUST)
+    failed_ci = frame[~frame["tau_ci_ok"].astype(bool)]
+    assert not failed_ci.empty
+    assert (failed_ci["variant"] == "trim_0.10").any()
+    for _, row in failed_ci.iterrows():
+        assert fig.h3_estimate_is_drawable(row, ("delta_beta",)) is True
+
+
+def test_no_validity_column_at_all_is_treated_as_drawable(fig):
+    """A row from an artefact with neither verdict column must not be dropped:
+    absence of a verdict is not evidence of failure."""
+    assert fig.h3_estimate_is_drawable(
+        pd.Series({"delta_beta": 0.1}), ("delta_beta",)) is True
+
+
+# =============================================================
+# C  The preflight itself
+# =============================================================
+
+def test_the_preflight_passes_on_the_current_tree(fig):
+    counts = fig.validate_figure_inputs(_ROOT)
+    assert counts["registered_outputs"] == len(fig.FIGURE_GROUPS) == 92
+    assert counts["required_inputs"] > 0
+    assert counts["column_assertions"] > 0
+    assert counts["variant_configs"] == len(fig._SQ2I_TERCILE_VARIANTS)
+
+
+def test_the_preflight_checks_the_registered_output_set(fig):
+    counts = fig.validate_figure_inputs(_ROOT)
+    outputs = fig.registered_figure_outputs(_ROOT)
+    assert counts["registered_outputs"] == len(outputs) == len(set(outputs))
+
+
+def test_a_missing_required_input_is_reported(fig, monkeypatch):
+    real = fig.stage_inputs
+
+    def with_a_ghost(base_dir=_ROOT):
+        import core_io
+        return list(real(base_dir)) + [core_io.StageInput(
+            path=os.path.join(base_dir, "data", "processed", "no_such_file.parquet"),
+            produced_by="nothing", optional=False)]
+
+    monkeypatch.setattr(fig, "stage_inputs", with_a_ghost)
+    with pytest.raises(ValueError) as exc:
+        fig.validate_figure_inputs(_ROOT)
+    assert "no_such_file.parquet" in str(exc.value)
+
+
+def test_an_unregistered_variant_stem_is_reported(fig, monkeypatch):
+    broken = tuple(dict(v, name="not_a_registered_stem") if i == 0 else v
+                   for i, v in enumerate(fig._SQ2I_TERCILE_VARIANTS))
+    monkeypatch.setattr(fig, "_SQ2I_TERCILE_VARIANTS", broken)
+    with pytest.raises(ValueError) as exc:
+        fig.validate_figure_inputs(_ROOT)
+    assert "not_a_registered_stem" in str(exc.value)
+
+
+def test_all_problems_are_reported_together(fig, monkeypatch):
+    """One run, one error, every breach named — so a reader fixes the set rather
+    than rediscovering the next one on the next run."""
+    monkeypatch.setitem(fig.FIGURE_SOURCES, FIG3, tuple(
+        (p, tuple(c) + ("estimation_ok",)) for p, c in fig.FIGURE_SOURCES[FIG3]))
+    monkeypatch.setitem(fig.FIGURE_SOURCES, FIG4, tuple(
+        (p, tuple(c) + ("weight",)) if "threshold_h3_panel" in p else (p, c)
+        for p, c in fig.FIGURE_SOURCES[FIG4]))
+    with pytest.raises(ValueError) as exc:
+        fig.validate_figure_inputs(_ROOT)
+    message = str(exc.value)
+    assert "estimation_ok" in message and "weight" in message
+    assert "NO figure was drawn" in message
+
+
+def test_the_unmatched_category_vocabulary_is_part_of_the_preflight(fig, monkeypatch):
+    """A producer category with no style entry must stop the run at the start,
+    not raise KeyError partway through the figure set."""
+    def unsupported(observed, source_path):
+        raise ValueError(f"unmatched-tract category not supported: 'ghost' ({source_path})")
+
+    monkeypatch.setattr(fig, "assert_unmatched_categories_supported", unsupported)
+    with pytest.raises(ValueError) as exc:
+        fig.validate_figure_inputs(_ROOT)
+    assert "ghost" in str(exc.value)
+
+
+def test_the_preflight_runs_before_any_figure_is_drawn(fig, monkeypatch):
+    """The ordering IS the feature: a run that draws 36 figures and then dies has
+    already overwritten 36 files."""
+    drawn = []
+    monkeypatch.setattr(fig.core_io, "require_clean_working_tree",
+                        lambda *a, **k: {"commit": "x", "dirty": False})
+    monkeypatch.setattr(fig, "stage_inputs", lambda *a, **k: [])
+    monkeypatch.setattr(fig.core_io, "validate_inputs", lambda *a, **k: [])
+    monkeypatch.setattr(fig.core_io, "assert_inputs_not_stale", lambda *a, **k: [])
+    monkeypatch.setattr(fig, "_assert_outputs_absent_or_forced", lambda *a, **k: None)
+    monkeypatch.setattr(fig, "_generate_figures", lambda: drawn.append(True))
+    monkeypatch.setattr(fig, "_write_figure_manifest", lambda *a, **k: "manifest")
+
+    def refuse(base_dir=_ROOT):
+        raise ValueError("contract breach")
+
+    monkeypatch.setattr(fig, "validate_figure_inputs", refuse)
+    with pytest.raises(ValueError, match="contract breach"):
+        fig.main(allow_dirty=True, force=True)
+    assert not drawn, "figures were drawn despite a failed input contract"
+
+
+def test_a_passing_preflight_lets_the_run_proceed(fig, monkeypatch):
+    """Anti-vacuity for the test above: the same harness with a passing
+    preflight must reach the drawing step."""
+    drawn = []
+    monkeypatch.setattr(fig.core_io, "require_clean_working_tree",
+                        lambda *a, **k: {"commit": "x", "dirty": False})
+    monkeypatch.setattr(fig, "stage_inputs", lambda *a, **k: [])
+    monkeypatch.setattr(fig.core_io, "validate_inputs", lambda *a, **k: [])
+    monkeypatch.setattr(fig.core_io, "assert_inputs_not_stale", lambda *a, **k: [])
+    monkeypatch.setattr(fig, "_assert_outputs_absent_or_forced", lambda *a, **k: None)
+    monkeypatch.setattr(fig, "_generate_figures", lambda: drawn.append(True))
+    monkeypatch.setattr(fig, "_write_figure_manifest", lambda *a, **k: "manifest")
+    monkeypatch.setattr(fig, "validate_figure_inputs", lambda base_dir=_ROOT: {"ok": 1})
+    fig.main(allow_dirty=True, force=True)
+    assert drawn == [True]
+
+
+# =============================================================
+# D  The equal-tract (D4) figure estimand
+# =============================================================
+
+def test_the_h3_panels_carry_no_weight_column(fig):
+    """The producer-side fact the repair rests on."""
+    for outcome in ("CER", "CDI", "DII"):
+        have = fig._tabular_columns(os.path.join(
+            _ROOT, "data", "processed", f"threshold_h3_panel_{outcome}.parquet"))
+        assert "weight" not in have, outcome
+
+
+def test_the_regime_line_anchor_is_invariant_to_weighting(fig):
+    """Disclosure, pinned. The primary model is BIVARIATE, so fitted equals
+    alpha_r + beta_r*FIAR exactly and the control contribution is identically
+    zero — the anchor is the same under any weights, which is why removing the
+    policy weighting moved no regime line."""
+    for outcome in ("CER", "CDI", "DII"):
+        panel = pd.read_parquet(os.path.join(
+            _ROOT, "data", "processed", f"threshold_h3_panel_{outcome}.parquet"))
+        fiar = panel["fiar"].to_numpy(dtype=float)
+        fitted = panel["fitted"].to_numpy(dtype=float)
+        below = panel["regime_below"].to_numpy(dtype=bool)
+        a1, a2 = float(panel["alpha_below"].iloc[0]), float(panel["alpha_above"].iloc[0])
+        b1, b2 = float(panel["beta_below"].iloc[0]), float(panel["beta_above"].iloc[0])
+        xg = np.where(below, fitted - (a1 + b1 * fiar), fitted - (a2 + b2 * fiar))
+        assert np.abs(xg).max() == 0.0, outcome
