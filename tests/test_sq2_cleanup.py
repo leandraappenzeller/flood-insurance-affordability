@@ -1,0 +1,247 @@
+"""
+TEST_SQ2_CLEANUP.PY — the retired conventions stay retired
+================================================================================
+PURPOSE
+-------
+Commit 1a removed the Holm correction from SQ2 (author decision 2026-08-20, D-A:
+three margins, three questions, three conclusions). Commit 1b removes the
+quantile trim in favour of a regime-size floor. Both are decisions that a later
+edit could silently undo — by reintroducing a column, by leaving a stale
+docstring that a reader takes for the rule, or by a variant quietly correcting
+its own p-values. This file is the standing guard on both.
+
+WHY A COLUMN TEST AND NOT A CODE TEST
+--------------------------------------
+The decision is about what the ARTEFACTS claim. A Holm column that is computed
+but unused is still a column a thesis reader will find and cite, and a column
+retained as all-NaN is worse than absent: it reads as "the correction was applied
+and came back empty". So the assertion is over the written CSVs, not over the
+call graph — with one call-graph assertion beside it (holm_correction has no
+caller) so that a reintroduction has to fail two tests, not one.
+
+WHY holm_correction() IS ASSERTED TO EXIST
+-------------------------------------------
+D-A retires the RULE, not the utility. holm_correction() is a correct, tested
+general implementation; deleting it to make the decision look irreversible would
+destroy work without making the decision any firmer. The test therefore pins both
+halves: the function is present and importable, AND nothing in 10 or 10b calls it.
+
+RUN
+---
+  conda run -n python_course python -m pytest tests/test_sq2_cleanup.py -v
+"""
+
+from __future__ import annotations
+
+import ast
+import glob
+import os
+import sys
+
+import pandas as pd
+import pytest
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC_DIR = os.path.join(REPO_ROOT, "src")
+sys.path.insert(0, SRC_DIR)
+sys.path.insert(0, REPO_ROOT)
+
+import core_io  # noqa: E402  (path set above)
+
+MODULES = ("10_SQ2_threshold.py", "10b_SQ2_robustness.py")
+SQ2_TABLE_DIR = os.path.join(REPO_ROOT, "output", "tables", "sq2")
+
+
+@pytest.fixture(scope="module")
+def tr():
+    return core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_cleanup_test")
+
+
+def _source(name: str) -> str:
+    with open(os.path.join(SRC_DIR, name), encoding="utf-8") as fh:
+        return fh.read()
+
+
+def _sq2_csvs() -> list[str]:
+    return sorted(glob.glob(os.path.join(SQ2_TABLE_DIR, "*.csv")))
+
+
+# =============================================================
+# D-A — no Holm anywhere in the artefacts
+# =============================================================
+
+def test_sq2_tables_exist_to_be_checked():
+    """Guard against the whole file passing vacuously on an empty directory."""
+    assert _sq2_csvs(), f"no SQ2 CSVs under {SQ2_TABLE_DIR}; run 10 and 10b first"
+
+
+@pytest.mark.parametrize("path", _sq2_csvs(), ids=os.path.basename)
+def test_no_holm_column_in_any_sq2_table(path: str):
+    """No column name may contain 'holm', in any case, in any SQ2 table."""
+    cols = pd.read_csv(path, nrows=0).columns
+    offenders = [c for c in cols if "holm" in c.lower()]
+    assert not offenders, (
+        f"{os.path.basename(path)} still carries Holm column(s) {offenders}. "
+        "D-A (2026-08-20) removed the correction; a column named for it invites a "
+        "reader to go looking for an adjusted number that no longer exists.")
+
+
+@pytest.mark.parametrize("path", _sq2_csvs(), ids=os.path.basename)
+def test_no_family_size_column_in_any_sq2_table(path: str):
+    """family_size columns describe a family that no longer exists."""
+    cols = pd.read_csv(path, nrows=0).columns
+    offenders = [c for c in cols if "family_size" in c.lower()]
+    assert not offenders, (
+        f"{os.path.basename(path)} still carries {offenders}; there is no test "
+        "family under D-A.")
+
+
+def test_summary_records_that_no_correction_is_applied():
+    """Absence of a Holm column is not self-documenting; the artefact must SAY
+    what multiplicity handling it used."""
+    p = os.path.join(SQ2_TABLE_DIR, "threshold_h3_summary.csv")
+    if not os.path.exists(p):
+        pytest.skip("threshold_h3_summary.csv absent; run 10 first")
+    d = pd.read_csv(p)
+    assert "multiplicity_correction" in d.columns
+    assert d["multiplicity_correction"].notna().all()
+    assert d["multiplicity_correction"].str.lower().str.startswith("none").all()
+
+
+# =============================================================
+# D-A — the utility is retained but uncalled
+# =============================================================
+
+def test_holm_correction_still_exists_and_still_works(tr):
+    """D-A retires the RULE, not the utility."""
+    assert hasattr(tr, "holm_correction")
+    out = tr.holm_correction({"a": 0.01, "b": 0.04})
+    # Holm on two p-values: the smallest is multiplied by 2, then enforced
+    # monotone non-decreasing.
+    assert out["a"] == pytest.approx(0.02)
+    assert out["b"] == pytest.approx(0.04)
+
+
+@pytest.mark.parametrize("name", MODULES)
+def test_holm_correction_has_no_caller(name: str):
+    """Parsed, not grepped: a comment mentioning the name is fine, a CALL is not."""
+    tree = ast.parse(_source(name))
+    calls = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        f = node.func
+        if isinstance(f, ast.Name) and f.id == "holm_correction":
+            calls.append(node.lineno)
+        elif isinstance(f, ast.Attribute) and f.attr == "holm_correction":
+            calls.append(node.lineno)
+    assert not calls, (
+        f"{name} calls holm_correction() at line(s) {calls}. Under D-A every "
+        "outcome is decided on its own raw p; a correction here would make one "
+        "outcome's result depend on another's.")
+
+
+@pytest.mark.parametrize("name", MODULES)
+def test_no_holm_keyed_dict_access_survives(name: str):
+    """A leftover r["existence_p_holm"] would raise at runtime only on the path
+    that reaches it; this catches it statically."""
+    src = _source(name)
+    for key in ("existence_p_holm", "slope_p_one_sided_holm",
+                "inherited_existence_p_holm", "p_holm", "holm_family_size"):
+        for quoted in (f'"{key}"', f"'{key}'"):
+            assert quoted not in src, f"{name} still references {key}"
+
+
+# =============================================================
+# The support flags are decided on the RAW p
+# =============================================================
+
+def test_alpha_comparison_uses_the_raw_p(tr):
+    """The rule itself, exercised on the frozen numbers rather than asserted in
+    prose: CER's existence p is below alpha raw and was above it under Holm, so
+    this is the case that distinguishes the two rules."""
+    p = os.path.join(SQ2_TABLE_DIR, "threshold_h3_summary.csv")
+    if not os.path.exists(p):
+        pytest.skip("threshold_h3_summary.csv absent; run 10 first")
+    d = pd.read_csv(p).set_index("outcome")
+    for outcome in d.index:
+        raw = float(d.loc[outcome, "existence_p_raw"])
+        expected = bool(raw < tr.H3_ALPHA)
+        assert bool(d.loc[outcome, "threshold_supported"]) == expected, (
+            f"{outcome}: threshold_supported disagrees with existence_p_raw < alpha")
+        sraw = float(d.loc[outcome, "slope_p_one_sided"])
+        assert bool(d.loc[outcome, "slope_increase_supported"]) == bool(sraw < tr.H3_ALPHA), (
+            f"{outcome}: slope_increase_supported disagrees with slope_p < alpha")
+
+
+def test_cer_is_the_case_that_separates_the_two_rules():
+    """If CER's existence p ever stops straddling alpha/2alpha, the test above
+    stops discriminating and someone should know."""
+    p = os.path.join(SQ2_TABLE_DIR, "threshold_h3_summary.csv")
+    if not os.path.exists(p):
+        pytest.skip("threshold_h3_summary.csv absent")
+    d = pd.read_csv(p).set_index("outcome")
+    if "CER" not in d.index:
+        pytest.skip("no CER row")
+    raw = float(d.loc["CER", "existence_p_raw"])
+    assert raw < 0.05 <= 3 * raw, (
+        f"CER existence p = {raw:.6f} no longer straddles the raw/corrected "
+        "boundary, so the D-A rule change is no longer observable in this table")
+
+
+# =============================================================
+# Docstrings do not still teach the retired rule
+# =============================================================
+
+def _source_outside_holm_correction(name: str) -> str:
+    """Module source with holm_correction()'s own definition cut out.
+
+    The retained utility's docstring legitimately says "Holm-adjusted p-value" --
+    that is what the function returns, and describing it correctly is not
+    documenting a retired rule. Everything OUTSIDE that definition is prose about
+    what the ANALYSIS does, and that is what must no longer teach the family rule.
+    Cut by AST line span, so the exemption is exactly one function and cannot
+    silently widen.
+    """
+    src = _source(name)
+    lines = src.splitlines(keepends=True)
+    for node in ast.walk(ast.parse(src)):
+        if isinstance(node, ast.FunctionDef) and node.name == "holm_correction":
+            end = node.end_lineno or node.lineno
+            return "".join(lines[: node.lineno - 1] + lines[end:])
+    return src
+
+
+@pytest.mark.parametrize("name", MODULES)
+def test_no_docstring_still_asserts_a_holm_family(name: str):
+    """Prose is what a reader trusts. A stale 'Corrected by Holm across the FIXED
+    family' outlives the code that did it, so the phrases are pinned out."""
+    src = _source_outside_holm_correction(name).lower()
+    banned = [
+        "corrected by holm",
+        "holm family",
+        "holm families",
+        "holm-adjusted",
+        "holm across",
+        "holm-corrected",
+        "holm correction across",
+    ]
+    hits = [b for b in banned if b in src]
+    assert not hits, (
+        f"{name} still documents the retired rule: {hits}. Under D-A every "
+        "outcome is concluded on its own raw p.")
+
+
+@pytest.mark.parametrize("name", MODULES)
+def test_the_decision_is_documented_where_it_is_implemented(name: str):
+    """The rule change must be findable from the code, not only from docs/."""
+    src = _source(name)
+    assert "D-A" in src or "multiplicity" in src.lower(), (
+        f"{name} implements D-A but never names it")
+
+
+def test_decision_record_carries_the_entry():
+    p = os.path.join(REPO_ROOT, "docs", "decisions_sq2.md")
+    src = open(p, encoding="utf-8").read()
+    assert "D-A" in src and "2026-08-20" in src
+    assert "no multiplicity correction" in src.lower()

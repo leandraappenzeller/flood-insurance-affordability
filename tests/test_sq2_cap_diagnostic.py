@@ -46,6 +46,7 @@ RUN
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import os
 import sys
@@ -368,12 +369,34 @@ def test_source_writes_only_to_the_diagnostic_folders():
 
 
 def test_script_adds_no_filter_to_the_primary_stages():
-    """The diagnostic must not edit the stages it is measuring."""
-    import subprocess
-    r = subprocess.run(["git", "status", "--porcelain", "--",
-                        "src/10_SQ2_threshold.py", "src/10b_SQ2_robustness.py",
-                        "src/sq2_core.py"],
-                       cwd=REPO_ROOT, capture_output=True, text=True)
-    assert r.returncode == 0
-    assert r.stdout.strip() == "", (
-        f"the diagnostic must not modify the primary SQ2 stages; git reports:\n{r.stdout}")
+    """The diagnostic must not edit the stages it is measuring.
+
+    ASSERTED ON THE DIAGNOSTIC, NOT ON GIT. This used to run `git status` over
+    src/10_SQ2_threshold.py and friends and demand a clean result. That was the
+    wrong instrument: it passed only while NOBODY had modified those files, so
+    the first legitimate commit to touch them (1a, the Holm removal) failed a
+    test about the cap diagnostic — a false positive that says nothing about
+    whether this script writes to src/.
+
+    What must be true is narrower and permanent: this script opens no path under
+    src/ for writing, and its own declared outputs all live under the diagnostic
+    folders (asserted by the two tests above).
+    """
+    src = open(os.path.join(REPO_ROOT, "scripts", "sq2_cap_diagnostic.py"),
+               encoding="utf-8").read()
+    tree = ast.parse(src)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            fn = node.func
+            name = getattr(fn, "id", None) or getattr(fn, "attr", None)
+            if name in ("open", "to_csv", "to_parquet", "savefig", "write_text"):
+                # every write target in this script is built from OUT_TABLES or
+                # OUT_FIGS; a literal "src/..." argument would be the failure
+                for arg in list(node.args) + [k.value for k in node.keywords]:
+                    if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                        assert not arg.value.replace("\\", "/").startswith("src/"), (
+                            f"line {node.lineno}: the diagnostic writes into src/")
+    assert "SRC_DIR" in src  # it READS src/ (imports the stage modules)
+    assert 'os.path.join(SRC_DIR' not in src.split("def main")[-1], (
+        "main() builds a path under src/; the diagnostic may import from src/ "
+        "but must not write there")

@@ -9,10 +9,11 @@ the refactor brief):
 
 The primary analysis fixes ONE approved specification -- BIVARIATE (outcome on
 FIAR alone) and fully switching, which is Hansen's own model,
-equal-tract OLS, CBO FIAR, 15% trim, own threshold per outcome, a one-sided
-Delta-beta test that re-searches tau in every county bootstrap draw, Holm across
-the three outcomes. This script re-runs that exact three-step pipeline under each
-alternative below and prints whether any outcome's verdict flips.
+equal-tract OLS, CBO FIAR, 15% trim, own threshold per outcome, and a one-sided
+Delta-beta test on HC0 standard errors at tau_hat. Each outcome is concluded on
+its own raw p at alpha, with NO multiplicity correction (D-A, 2026-08-20). This
+script re-runs that exact three-step pipeline under each alternative below and
+prints whether any outcome's verdict flips.
 
 EVERY VARIANT BELOW IS EQUAL-TRACT OLS (D4). Weighting is not a dimension of
 this battery: the "unweighted" variant was deleted with the policy-weighted
@@ -45,8 +46,8 @@ headline -- it defaults to a smaller bootstrap draw count than 10_SQ2 --mode fin
 OUTPUT
 ------
   output/tables/sq2/threshold_h3_robustness.csv   one row per (variant, outcome):
-      verdict, existence/slope p-values (raw + Holm, confirmatory AND exploratory
-      mirror), tau_hat and its Hansen heteroskedastic LR 95% confidence set
+      verdict, existence and confirmatory slope p-values (raw; no correction and
+      no mirror), tau_hat and its Hansen heteroskedastic LR 95% confidence set
       (outer bounds, component count and the disconnected / full-support flags),
       Delta-beta and its HC0 standard error, the descriptive fitted values at
       tau_hat and their difference, verdict_changed_vs_primary, the
@@ -63,8 +64,9 @@ OUTPUT
       exactly the estimation samples this file already builds. One row per
       outcome: the policy-weighted 2023->2024 mean change with a county-block
       95% CI in percentage points, the two-sided and one-sided-adverse p, the
-      Holm-corrected p across CER/CDI/DII only, and a PER-OUTCOME verdict. CTU
-      appears as a descriptive row with no Holm value and no verdict. The rule is
+      raw two-sided p, and a PER-OUTCOME verdict. CTU appears as a descriptive
+      row with no verdict, which is about what that margin means rather than
+      about multiplicity. The rule is
       docs/preregistration_sq2.md, Entry 5.
 """
 
@@ -311,7 +313,7 @@ def _variant_estimate(
             "alpha_above": rel["alpha_above"], "beta_above": rel["beta_above"],
             "delta_beta": rel["delta_beta"], "delta_beta_se": rel["delta_beta_se"],
             "slope_p_one_sided": rel["slope_p_one_sided"],
-            # DESCRIPTIVE only, exactly as in the primary: no SE, no p, no Holm.
+            # DESCRIPTIVE only, exactly as in the primary: no SE, no p, no correction.
             "fitted_below_at_tau": rel["fitted_below_at_tau"],
             "fitted_above_at_tau": rel["fitted_above_at_tau"],
             "estimated_level_discontinuity": rel["estimated_level_discontinuity"],
@@ -364,22 +366,22 @@ def _threshold_support_is_determined(r: dict[str, Any]) -> bool:
 
 
 def _finalize_variant(tr, variant: str, per_outcome: dict[str, dict[str, Any]]) -> List[dict[str, Any]]:
-    """Apply the two Holm families within a variant and assign each verdict,
-    exactly as run_h3_analysis() does for the primary."""
-    # --- Family 1: existence, over the outcomes that ran their OWN test -------
-    exist_p = {o: r["existence_p_raw"] for o, r in per_outcome.items()
-               if r["estimation_ok"] and np.isfinite(r["existence_p_raw"])
-               and not r.get("imposed_tau")}
-    exist_holm = tr.holm_correction(exist_p) if exist_p else {}
+    """Decide each outcome's support flags within a variant and assign each
+    verdict, exactly as run_h3_analysis() does for the primary.
+
+    NO MULTIPLICITY CORRECTION (D-A, 2026-08-20). Each outcome is decided on its
+    own raw p at tr.H3_ALPHA. The battery must mirror the primary's rule exactly,
+    or a variant's verdict would differ from the primary's for a reason that has
+    nothing to do with what the variant varies."""
+    # --- existence, over the outcomes that ran their OWN test -----------------
     for o, r in per_outcome.items():
         r["threshold_support_inherited_from"] = ""
-        r["inherited_existence_p_holm"] = float("nan")
+        r["inherited_existence_p_raw"] = float("nan")
         if r.get("imposed_tau"):
             continue                       # settled below, from CER's own result
-        r["existence_p_holm"] = exist_holm.get(o, float("nan"))
         r["threshold_supported"] = bool(r["estimation_ok"]
-                                        and np.isfinite(r["existence_p_holm"])
-                                        and r["existence_p_holm"] < tr.H3_ALPHA)
+                                        and np.isfinite(r["existence_p_raw"])
+                                        and r["existence_p_raw"] < tr.H3_ALPHA)
 
     # --- imposed-tau outcomes INHERIT CER's own tested result (Task 5) --------
     # This used to read `r.get("threshold_supported", True)`: if the key was
@@ -391,39 +393,31 @@ def _finalize_variant(tr, variant: str, per_outcome: dict[str, dict[str, Any]]) 
     cer = per_outcome.get("CER")
     if cer is not None and not cer.get("imposed_tau") and _threshold_support_is_determined(cer):
         inherited: Any = bool(cer["threshold_supported"])
-        inherited_p = cer.get("existence_p_holm", float("nan"))
+        # The premise carried forward is CER's OWN RAW existence p -- the number
+        # its support flag was actually decided on since D-A. Inheriting a
+        # corrected p here would attribute to the imposed-tau row a quantity no
+        # test in this file computes any more.
+        inherited_p = cer.get("existence_p_raw", float("nan"))
     else:
         inherited, inherited_p = float("nan"), float("nan")
     for o, r in per_outcome.items():
         if not r.get("imposed_tau"):
             continue
-        r["existence_p_holm"] = float("nan")     # it ran no existence test of its own
         r["threshold_supported"] = inherited
         r["threshold_support_inherited_from"] = "CER"
-        r["inherited_existence_p_holm"] = inherited_p
+        r["inherited_existence_p_raw"] = inherited_p
 
-    # --- Family 2: slope, over outcomes with a supported threshold -----------
-    #     CONFIRMATORY and one-sided (tr.SLOPE_HYPOTHESIS). Family 2E is its
-    #     EXPLORATORY downward mirror: same membership, SEPARATE Holm correction,
-    #     and it can only produce the "contradicted" verdict.
-    # FIXED families: both corrections span the outcomes that produced a
-    # p-value, never a subset selected by looking at results. The slope family is
-    # NOT conditioned on the existence test.
-    estimable = {o for o, r in per_outcome.items() if r["estimation_ok"]}
-
-    def _holm(key: str) -> dict[str, float]:
-        p = {o: per_outcome[o][key] for o in estimable
-             if np.isfinite(per_outcome[o].get(key, float("nan")))}
-        return tr.holm_correction(p) if p else {}
-
-    slope_holm = _holm("slope_p_one_sided")
+    # --- slope: CONFIRMATORY and one-sided (tr.SLOPE_HYPOTHESIS) -------------
+    # Each outcome on its own raw p at alpha, uncorrected (D-A). There is no
+    # family and no exploratory downward mirror; failing to reject yields
+    # NO_SLOPE_INCREASE, never a "contradicted" verdict.
     rows: List[dict[str, Any]] = []
     for o, r in per_outcome.items():
         r["slope_hypothesis"] = tr.SLOPE_HYPOTHESIS
-        r["slope_p_one_sided_holm"] = slope_holm.get(o, float("nan"))
+        r["multiplicity_correction"] = tr.MULTIPLICITY_CORRECTION
         r["slope_increase_supported"] = bool(r["estimation_ok"]
-                                             and np.isfinite(r["slope_p_one_sided_holm"])
-                                             and r["slope_p_one_sided_holm"] < tr.H3_ALPHA)
+                                             and np.isfinite(r["slope_p_one_sided"])
+                                             and r["slope_p_one_sided"] < tr.H3_ALPHA)
         r["pattern_label"] = (tr.describe_slope_pattern(r["beta_below"], r["beta_above"])
                               if r["estimation_ok"] else "n/a")
         # assign_h3_verdict is 10_SQ2_threshold's, unchanged, with the SAME six
@@ -503,7 +497,7 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
                                   fixed_tau=fixed, control_cols=ctrl)
             r["reported_outcome"] = rep
             # threshold_supported is NOT pre-set here any more. It is settled in
-            # _finalize_variant from CER's own Holm-adjusted existence result,
+            # _finalize_variant from CER's own raw existence result,
             # after that result exists -- the imposition premise is a value, not
             # a default (Task 5).
             per_outcome[rep] = r
@@ -522,7 +516,7 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
         # result, which is what that preregistration exists to prevent.
         if use_imposed and not _threshold_is_supported(per_outcome["CER"]):
             print(f"      NOTE [{label}]: CER's own threshold is NOT supported "
-                  f"(existence p_Holm={per_outcome['CER'].get('existence_p_holm', float('nan')):.4f}), "
+                  f"(existence p={per_outcome['CER'].get('existence_p_raw', float('nan')):.4f}), "
                   f"yet its tau is still imposed on CDI/DII. The two inherit the "
                   f"unsupported premise -- see preregistration_sq2.md section 4.")
         for row in rows:
@@ -565,21 +559,21 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
         "tau_hat_reldiff_vs_primary": r.get("tau_hat_reldiff_vs_primary", float("nan")),
         "primary_tau_in_variant_ci": r.get("primary_tau_in_variant_ci", ""),
         "variant_tau_in_primary_ci": r.get("variant_tau_in_primary_ci", ""),
-        "existence_p_raw": r["existence_p_raw"], "existence_p_holm": r.get("existence_p_holm", float("nan")),
+        "existence_p_raw": r["existence_p_raw"],
+        "multiplicity_correction": r.get("multiplicity_correction", tr.MULTIPLICITY_CORRECTION),
         "threshold_supported": r.get("threshold_supported", False),
         # Where an outcome's threshold support came from, and the p-value behind
         # it. Blank for an outcome that ran its own existence test; "CER" for an
         # imposed-tau outcome, whose support is INHERITED -- so a reader can see
-        # the premise instead of inferring it from a NaN existence_p_holm.
+        # the premise instead of inferring it from a blank cell.
         "threshold_support_inherited_from": r.get("threshold_support_inherited_from", ""),
-        "inherited_existence_p_holm": r.get("inherited_existence_p_holm", float("nan")),
+        "inherited_existence_p_raw": r.get("inherited_existence_p_raw", float("nan")),
         "beta_below": r["beta_below"], "beta_above": r["beta_above"],
         "alpha_below": r["alpha_below"], "alpha_above": r["alpha_above"],
         "slope_hypothesis": r.get("slope_hypothesis", tr.SLOPE_HYPOTHESIS),
         "delta_beta": r["delta_beta"],
         "delta_beta_se": r["delta_beta_se"],
         "slope_p_one_sided": r["slope_p_one_sided"],
-        "slope_p_one_sided_holm": r.get("slope_p_one_sided_holm", float("nan")),
         "slope_increase_supported": r.get("slope_increase_supported", False),
         # DESCRIPTIVE, no inference attached -- as in the primary.
         "fitted_below_at_tau": r["fitted_below_at_tau"],
@@ -610,14 +604,14 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
 
 def _print_robustness(frame: pd.DataFrame) -> None:
     print(f"\n{'=' * 78}\nSQ2 / H3 ROBUSTNESS -- does the substantive verdict change?\n{'=' * 78}")
-    print(f"\n  {'Variant':<18} {'Outcome':<6} {'tau%':>6} {'exist pHolm':>12} "
-          f"{'slope pHolm':>12} {'weak?':>6} {'changed?':>9}  Verdict")
+    print(f"\n  {'Variant':<18} {'Outcome':<6} {'tau%':>6} {'exist p':>12} "
+          f"{'slope p':>12} {'weak?':>6} {'changed?':>9}  Verdict")
     print("  " + "-" * 103)
     for _, r in frame.iterrows():
         changed = "CHANGED" if r["verdict_changed_vs_primary"] else ""
         tau = f"{r['tau_hat_pct']:.2f}" if np.isfinite(r["tau_hat_pct"]) else " n/a"
-        eph = f"{r['existence_p_holm']:.4f}" if np.isfinite(r["existence_p_holm"]) else "  n/a"
-        sph = f"{r['slope_p_one_sided_holm']:.4f}" if np.isfinite(r["slope_p_one_sided_holm"]) else "  n/a"
+        eph = f"{r['existence_p_raw']:.4f}" if np.isfinite(r["existence_p_raw"]) else "  n/a"
+        sph = f"{r['slope_p_one_sided']:.4f}" if np.isfinite(r["slope_p_one_sided"]) else "  n/a"
         weak = "HARD" if r["weak_identification_hard"] else ("soft" if r["weak_identification_flag"] else "")
         inherit = "  (threshold support inherited from CER)" if r["threshold_support_inherited_from"] else ""
         print(f"  {r['variant']:<18} {r['outcome']:<6} {tau:>6} {eph:>12} {sph:>12} {weak:>6} {changed:>9}  "
@@ -663,8 +657,8 @@ def _print_robustness(frame: pd.DataFrame) -> None:
 H2_DIR: str = os.path.join("output", "tables", "sq2")
 H2_FILENAME: str = "threshold_h2_year_change.csv"
 
-# Confirmatory family (Holm-corrected across these three two-sided p-values) and
-# the descriptive companion, which takes NO Holm membership and NO verdict.
+# The three CONFIRMATORY outcomes, each concluded on its own raw two-sided p at
+# alpha (no correction, D-A), and the descriptive companion, which takes NO verdict.
 H2_FAMILY: List[str] = ["CER", "CDI", "DII"]
 H2_DESCRIPTIVE: List[str] = ["CTU"]
 
@@ -685,14 +679,18 @@ H2_CAVEAT: str = (
     "column, not the verdict, is the substantive quantity.")
 
 
-def assign_h2_verdict(p_holm: float, mean_change: float, alpha: float) -> str:
+def assign_h2_verdict(p_two_raw: float, mean_change: float, alpha: float) -> str:
     """
     Entry 5's per-outcome H2 verdict. THREE branches, no aggregate verdict.
 
+    Takes the RAW two-sided p. No multiplicity correction is applied anywhere in
+    SQ2 since 2026-08-20 (D-A): CER, CDI and DII are three separate questions
+    about three separate margins, and H2 makes no union claim across them either.
+
     Each outcome is oriented positive = adverse, so the sign of *mean_change* is
     the direction:
-      supported     -- p_holm < alpha AND the point estimate is adverse (> 0)
-      contradicted  -- p_holm < alpha AND the point estimate is favourable (< 0)
+      supported     -- p_two_raw < alpha AND the point estimate is adverse (> 0)
+      contradicted  -- p_two_raw < alpha AND the point estimate is favourable (< 0)
       not supported -- otherwise
 
     A significant result in the FAVOURABLE direction is "contradicted", not "not
@@ -703,9 +701,9 @@ def assign_h2_verdict(p_holm: float, mean_change: float, alpha: float) -> str:
     Pure: no I/O, no state. Mirrors 10_SQ2_threshold.assign_h3_verdict's shape so
     the two verdict rules read alike.
     """
-    if not np.isfinite(p_holm) or not np.isfinite(mean_change):
+    if not np.isfinite(p_two_raw) or not np.isfinite(mean_change):
         return H2_VERDICT_NOT_SUPPORTED
-    if p_holm >= alpha:
+    if p_two_raw >= alpha:
         return H2_VERDICT_NOT_SUPPORTED
     if mean_change > 0:
         return H2_VERDICT_SUPPORTED
@@ -762,8 +760,8 @@ def h2_year_change(
     Test. County-block bootstrap of the weighted mean; the TWO-SIDED plus-one p
     (tr._plus_one_bootstrap_p at its default side, the estimator used everywhere
     else in this project) is the headline; the one-sided adverse p is reported and
-    is never decisive. Holm across the three CONFIRMATORY two-sided p-values only
-    -- CTU is outside the family and carries no Holm value and no verdict.
+    is never decisive. Each CONFIRMATORY outcome is judged on its own raw
+    two-sided p at alpha -- no correction (D-A) -- and CTU carries no verdict.
 
     H2 is NOT affected by the H3 slope hypothesis becoming one-sided
     (docs/decisions_sq2.md, entry D3): that entry changed the confirmatory test of
@@ -810,10 +808,9 @@ def h2_year_change(
             "ci_high_pp": tr.outcome_ratio_to_pp(ci_hi),
             "p_two_raw": p_two,
             "p_one_adverse": p_one,
-            "p_holm": float("nan"),          # filled below, confirmatory rows only
             "verdict": H2_VERDICT_DESCRIPTIVE,
             "caveat": H2_CAVEAT,
-            "holm_family_size": len(H2_FAMILY),
+            "multiplicity_correction": tr.MULTIPLICITY_CORRECTION,
             "alpha": alpha,
             "bootstrap_draws": n_boot,
             "seed": seed,
@@ -826,14 +823,13 @@ def h2_year_change(
             "valid_for_inference": (mode == "final"),
         })
 
-    # Holm across the three two-sided p-values ONLY. CTU is not in raw_two, so it
-    # cannot enter the family however the loop above is later edited.
-    holm = tr.holm_correction(raw_two) if raw_two else {}
+    # Each confirmatory outcome on its OWN raw two-sided p at alpha (D-A). CTU
+    # stays descriptive and takes no verdict, as before -- that is about what the
+    # margin means, not about multiplicity.
     for r in rows:
         if r["role"] != "confirmatory":
             continue
-        r["p_holm"] = holm.get(r["outcome"], float("nan"))
-        r["verdict"] = assign_h2_verdict(r["p_holm"], r["mean_change"], alpha)
+        r["verdict"] = assign_h2_verdict(r["p_two_raw"], r["mean_change"], alpha)
     return pd.DataFrame(rows)
 
 
@@ -851,28 +847,28 @@ def _print_h2(frame: pd.DataFrame) -> None:
     if not bool(frame["valid_for_inference"].iloc[0]):
         print(f"  *** run_mode={frame['run_mode'].iloc[0]} -- NOT valid for inference. ***")
     print(f"\n  {'outcome':<8} {'role':<13} {'n':>7} {'change (pp)':>12} "
-          f"{'95% CI (pp)':>22} {'p 2-sided':>10} {'p Holm':>9}  verdict")
-    print(f"  {'-' * 104}")
+          f"{'95% CI (pp)':>22} {'p 2-sided':>10}  verdict")
+    print(f"  {'-' * 94}")
     for _, r in frame.iterrows():
         ci = f"[{r['ci_low_pp']:.4f}, {r['ci_high_pp']:.4f}]"
-        holm = "     --  " if not np.isfinite(r["p_holm"]) else f"{r['p_holm']:>9.4f}"
         print(f"  {r['outcome']:<8} {r['role']:<13} {r['n_tracts']:>7,} "
-              f"{r['mean_change_pp']:>12.4f} {ci:>22} {r['p_two_raw']:>10.4f} {holm}  {r['verdict']}")
-    print(f"  {'-' * 104}")
+              f"{r['mean_change_pp']:>12.4f} {ci:>22} {r['p_two_raw']:>10.4f}  {r['verdict']}")
+    print(f"  {'-' * 94}")
     # RESOLUTION FLOOR. The plus-one estimator cannot return a two-sided p below
-    # 2/(1+n_boot), so Holm across the family cannot return below
-    # len(family)*that. When that floor is >= alpha, NO outcome can reach
-    # "supported" however the data fall, and every "not supported" in the table
-    # above is a statement about the draw count rather than about the data. This
-    # is arithmetic, not a result, and it is printed so the table cannot be read
-    # as one.
+    # 2/(1+n_boot). Since D-A (2026-08-20) there is no Holm multiplier on top of
+    # it, so the attainable floor IS that number -- three times smaller than the
+    # old len(family)*p_floor, which is why a draw count that used to be
+    # uninformative may no longer be. When the floor is >= alpha, NO outcome can
+    # reach "supported" however the data fall, and every "not supported" in the
+    # table above is a statement about the draw count rather than about the data.
+    # This is arithmetic, not a result, and it is printed so the table cannot be
+    # read as one.
     n_boot = int(frame["bootstrap_draws"].iloc[0])
     alpha = float(frame["alpha"].iloc[0])
     p_floor = 2.0 / (1.0 + n_boot)
-    holm_floor = len(H2_FAMILY) * p_floor
-    if holm_floor >= alpha:
+    if p_floor >= alpha:
         print(f"\n  *** RESOLUTION FLOOR: with {n_boot} draws the smallest attainable two-sided p is")
-        print(f"      {p_floor:.4f}, so the smallest attainable p_Holm is {holm_floor:.4f} >= alpha={alpha}.")
+        print(f"      {p_floor:.4f} >= alpha={alpha}.")
         print(f"      NO outcome can be 'supported' at this draw count. The verdict column above is")
         print(f"      uninformative about the data; the effect sizes and intervals are not.")
     print(f"\n  {H2_CAVEAT}")

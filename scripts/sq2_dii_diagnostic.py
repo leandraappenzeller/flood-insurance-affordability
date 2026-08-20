@@ -434,6 +434,16 @@ def new_business_aggregate(con: duckdb.DuckDBPyConnection, nfip_path: str, year:
     df["fips11"] = pd.Series(harmonised.to_numpy(), index=df.index).astype(df["fips11"].dtype)
     if bool(df["fips11"].duplicated().any()):
         raise AssertionError("CT harmonisation produced duplicate keys in the new-business aggregate")
+
+    # DETERMINISTIC ROW ORDER, for the same reason as the three aggregates above
+    # (DuckDB's GROUP BY order is thread-scheduling dependent under threads=2).
+    # NO EFFECT ON ANY NUMBER TODAY: this frame is only ever left-merged onto the
+    # panel, and a pandas left merge takes its row order from the LEFT frame, so
+    # the order here has never reached an artefact. It is sorted anyway so that
+    # the day someone writes this aggregate out, it is reproducible by
+    # construction rather than by luck. Verified no-effect: every artefact hash
+    # is unchanged by this edit (commit 1a).
+    df = df.sort_values("fips11").reset_index(drop=True)
     return df
 
 

@@ -289,7 +289,9 @@ REQUIRED_H3_SUMMARY_COLUMNS = [
     "outcome", "outcome_label", "sample_definition", "n_tracts", "n_counties",
     "analysis_unit", "regression_weighting", "dependence_assumption", "heteroskedasticity",
     # Stage 1
-    "existence_p_raw", "existence_p_holm", "existence_family_size", "threshold_supported",
+    # D-A (2026-08-20): existence_p_holm / existence_family_size removed;
+    # multiplicity_correction added, so the artefact states what it applied.
+    "existence_p_raw", "threshold_supported", "multiplicity_correction",
     # Stage 2 -- tau_hat, then the Hansen heteroskedastic LR confidence set.
     # The bounds are REQUIRED to appear together with n_components, the
     # disconnected flag and the full-support flag: bounds alone would read as an
@@ -304,7 +306,7 @@ REQUIRED_H3_SUMMARY_COLUMNS = [
     "alpha_below", "beta_below", "alpha_above", "beta_above",
     # Stage 4A
     "slope_hypothesis", "delta_beta", "delta_beta_se", "slope_p_one_sided",
-    "slope_p_one_sided_holm", "slope_family_size", "slope_increase_supported",
+    "slope_increase_supported",
     # Stage 4B (descriptive)
     "fitted_below_at_tau", "fitted_above_at_tau",
     "estimated_level_discontinuity", "level_discontinuity_inference",
@@ -499,16 +501,21 @@ class TestUnsupportedRetentionAndFamilySize:
         assert bool(df.loc["CDI", "tau_ci_disconnected"]) is True
         assert df.loc["CDI", "tau_ci_method"] == tr.TAU_CI_METHOD
 
-    def test_family_sizes_surface_in_csv(self):
-        # Item 8: the actual Holm family sizes are saved.
-        results = {o: _fake_result(o, tr.H3_VERDICT_SUPPORTED,
-                                   existence_family_size=3, slope_family_size=3)
+    def test_no_family_size_column_survives(self):
+        """D-A (2026-08-20): there is no test family, so no family size.
+
+        The columns are REMOVED rather than emitted as a constant, because a
+        family_size column describes a correction the analysis no longer applies
+        and a reader would take it as evidence one was made."""
+        results = {o: _fake_result(o, tr.H3_VERDICT_SUPPORTED)
                    for o in ("CER", "CDI", "DII")}
-        df = tr.build_h3_summary(results, mode="final", n_boot=2000, seed=1).set_index("outcome")
-        # TWO fixed families since D4, both spanning CER/CDI/DII.
-        assert (df["existence_family_size"] == 3).all()
-        assert (df["slope_family_size"] == 3).all()
-        assert "level_jump_family_size" not in df.columns
+        df = tr.build_h3_summary(results, mode="final", n_boot=2000, seed=1)
+        for dead in ("existence_family_size", "slope_family_size",
+                     "level_jump_family_size", "existence_p_holm",
+                     "slope_p_one_sided_holm"):
+            assert dead not in df.columns, f"{dead} survived D-A"
+        # and the artefact SAYS what it did instead
+        assert (df["multiplicity_correction"].str.lower().str.startswith("none")).all()
 
 
 # =============================================================
@@ -1027,7 +1034,9 @@ class TestH2Family:
     def _rob():
         return _load_robustness_module("_rob_for_h2_family")
 
-    def test_holm_applies_to_exactly_three_outcomes(self) -> None:
+    def test_the_confirmatory_set_is_exactly_three_outcomes(self) -> None:
+        """H2_FAMILY survives D-A as a MEMBERSHIP list -- which outcomes get a
+        verdict -- not as a correction family. Nothing is corrected across it."""
         rob = self._rob()
         assert rob.H2_FAMILY == ["CER", "CDI", "DII"]
         assert len(rob.H2_FAMILY) == 3
@@ -1046,8 +1055,8 @@ class TestH2OutputSchema:
     REQUIRED = {
         "outcome", "role", "n_tracts", "n_counties", "total_weight",
         "mean_change", "mean_change_pp", "ci_low_pp", "ci_high_pp",
-        "p_two_raw", "p_one_adverse", "p_holm", "verdict", "caveat",
-        "holm_family_size", "alpha", "bootstrap_draws", "seed",
+        "p_two_raw", "p_one_adverse", "verdict", "caveat",
+        "multiplicity_correction", "alpha", "bootstrap_draws", "seed",
         "weighting", "weight_variable", "run_mode", "valid_for_inference",
     }
 
@@ -1068,15 +1077,21 @@ class TestH2OutputSchema:
                    rob.H2_VERDICT_NOT_SUPPORTED, rob.H2_VERDICT_DESCRIPTIVE}
         assert set(self._frame()["verdict"]) <= allowed
 
-    def test_confirmatory_rows_carry_holm_and_descriptive_rows_do_not(self) -> None:
+    def test_confirmatory_rows_carry_a_verdict_and_descriptive_rows_do_not(self) -> None:
+        """D-A: the confirmatory/descriptive split is now visible in the VERDICT,
+        not in a p_holm that is finite for one group and NaN for the other. The
+        raw two-sided p is present for every row, including CTU -- what CTU
+        lacks is a verdict, which is about what that margin means rather than
+        about multiplicity."""
         import numpy as _np
         df = self._frame()
         conf = df[df["role"] == "confirmatory"]
         desc = df[df["role"] == "descriptive"]
         assert set(conf["outcome"]) == {"CER", "CDI", "DII"}
-        assert _np.isfinite(conf["p_holm"].to_numpy(dtype=float)).all()
+        assert _np.isfinite(conf["p_two_raw"].to_numpy(dtype=float)).all()
+        assert (conf["verdict"] != "descriptive -- no verdict").all()
+        assert "p_holm" not in df.columns
         if len(desc):
-            assert _np.isnan(desc["p_holm"].to_numpy(dtype=float)).all()
             assert (desc["verdict"] == "descriptive -- no verdict").all()
 
     def test_caveat_present_on_every_row_and_identical(self) -> None:

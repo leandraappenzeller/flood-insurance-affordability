@@ -41,6 +41,7 @@ RUN
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import json
 import os
@@ -312,15 +313,70 @@ def test_every_artefact_written_is_under_the_diagnostic_folders():
 
 
 def test_primary_sq2_stages_are_unmodified():
-    """The diagnostic imports 10/10b and must not have edited them."""
-    import subprocess
-    r = subprocess.run(["git", "status", "--porcelain", "--",
-                        "src/10_SQ2_threshold.py", "src/10b_SQ2_robustness.py",
-                        "src/sq2_core.py", "output/tables/sq2"],
-                       cwd=REPO_ROOT, capture_output=True, text=True)
-    assert r.returncode == 0
-    assert r.stdout.strip() == "", (
-        f"the diagnostic must not modify the primary SQ2 stages or artefacts:\n{r.stdout}")
+    """The diagnostic imports 10/10b and must not have edited them.
+
+    ASSERTED ON THE DIAGNOSTIC, NOT ON GIT. The previous version ran
+    `git status` over the stage files and required a clean result, which made
+    this test fail the moment any OTHER commit legitimately touched them
+    (1a, the Holm removal, did) — a false positive that says nothing about
+    whether this script writes to src/ or to output/tables/sq2/.
+
+    The permanent claim is that this script's write targets are its own
+    diagnostic folders, which is what is checked here and above.
+    """
+    path = os.path.join(REPO_ROOT, "scripts", "sq2_dii_diagnostic.py")
+    src = open(path, encoding="utf-8").read()
+    tree = ast.parse(src)
+
+    def _rooted_in_diag_dirs(node: ast.AST) -> bool:
+        """True if *node* is os.path.join(OUT_TABLES|OUT_FIGS, ...)."""
+        return (isinstance(node, ast.Call)
+                and getattr(node.func, "attr", None) == "join"
+                and bool(node.args)
+                and isinstance(node.args[0], ast.Name)
+                and node.args[0].id in ("OUT_TABLES", "OUT_FIGS"))
+
+    # names bound to a path under the diagnostic folders
+    safe: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and _rooted_in_diag_dirs(node.value):
+            for t in node.targets:
+                if isinstance(t, ast.Name):
+                    safe.add(t.id)
+        # `return path` from make_figure: the function returns its own OUT_FIGS join
+        if isinstance(node, ast.AnnAssign) and node.value is not None \
+                and _rooted_in_diag_dirs(node.value) and isinstance(node.target, ast.Name):
+            safe.add(node.target.id)
+
+    offenders: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        if getattr(node.func, "attr", None) not in ("to_csv", "to_parquet", "savefig"):
+            continue
+        if not node.args:
+            offenders.append(f"line {node.lineno}: write with no path argument")
+            continue
+        target = node.args[0]
+        ok = (_rooted_in_diag_dirs(target)
+              or (isinstance(target, ast.Name) and target.id in safe))
+        if not ok:
+            offenders.append(f"line {node.lineno}: {ast.dump(target)[:60]}")
+    assert not offenders, (
+        "every write target must be built from OUT_TABLES or OUT_FIGS; "
+        f"these are not: {offenders}")
+
+    # and the only path this script builds under output/tables/sq2 is the READ
+    # of the frozen summary it compares against
+    assert "threshold_h3_summary.csv" in src, (
+        "the diagnostic no longer reads the frozen summary it compares against")
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "join"
+                and any(isinstance(a, ast.Constant) and a.value == "sq2" for a in node.args)):
+            seg = [a.value for a in node.args if isinstance(a, ast.Constant)]
+            assert "threshold_h3_summary.csv" in seg, (
+                f"line {node.lineno}: builds a path under output/tables/sq2 that is "
+                f"not the frozen-summary read: {seg}")
 
 
 def test_register_variant_outcomes_does_not_touch_the_primary_three(diag):

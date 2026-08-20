@@ -39,7 +39,10 @@ STAGE 1 -- DOES A THRESHOLD EXIST?
     change the statistic rather than merely compute it faster; there is no reduced
     grid and no constant offering one.
 
-    Corrected by Holm across the FIXED family {CER, CDI, DII}.
+    Reported and concluded on its own raw p at alpha, with NO multiplicity
+    correction: CER, CDI and DII are three separate questions about three
+    separate margins, and no claim in this project is a union across them
+    (author decision 2026-08-20, docs/decisions_sq2.md D-A).
 
 STAGE 2a -- WHERE IS IT?
         tau_hat = argmin_{gamma in Gamma} SSE(gamma)
@@ -91,8 +94,8 @@ STAGE 2b -- HOW UNCERTAIN IS IT?
     them were rejected. When every candidate is accepted, the LR criterion did not
     localise the threshold at all, and the full-support flag says exactly that.
 
-    Stage 2b reaches NO decision: not the verdict, not either Holm family, not the
-    existence test, not the slope test. That quarantine is enforced by tests, not
+    Stage 2b reaches NO decision: not the verdict, not the existence test, not the
+    slope test. That quarantine is enforced by tests, not
     by convention (tests/test_sq2_stage2_is_quarantined.py).
 
 STAGE 3 -- WHAT IS THE RELATIONSHIP ON EACH SIDE?
@@ -112,9 +115,11 @@ STAGE 4A -- THE CONFIRMATORY TEST, and the only one H3 rests on.
     is an inequality, so only a steepening can reject it and a flattening can only
     fail to reject -- it licenses no claim about the opposite direction, and none
     is made anywhere in this file. Var(Delta-beta) is read off the HC0 covariance.
-    Corrected by Holm across its OWN FIXED family {CER, CDI, DII}, separate from
-    Stage 1's and never pooled with it. Neither family's membership depends on any
-    result.
+    Reported and concluded on its own raw p at alpha, with NO multiplicity
+    correction: CER, CDI and DII are three separate questions about three
+    separate margins, and no claim in this project is a union across them
+    (author decision 2026-08-20, docs/decisions_sq2.md D-A). This test and Stage 1's are
+    separate questions and are never pooled into one claim.
 
 STAGE 4B -- THE FITTED-VALUE DISCONTINUITY, DESCRIPTIVE ONLY.
     Reported component-wise beside Stage 4A and NEVER combined with it: there is
@@ -126,7 +131,7 @@ STAGE 4B -- THE FITTED-VALUE DISCONTINUITY, DESCRIPTIVE ONLY.
         fitted_above_at_tau = f_above(tau_hat)
         estimated_level_discontinuity = fitted_above_at_tau - fitted_below_at_tau
     NO standard error, NO p-value, NO confidence interval, NO significance label
-    and NO Holm family are attached to it. Inference for this quantity has not been
+    and NO multiplicity correction are attached to it. Inference for this quantity has not been
     approved, and an unapproved test would read as evidence. A non-zero value is an
     ESTIMATED fitted-value difference and must be described as nothing more.
 
@@ -137,8 +142,8 @@ STAGE 4B -- THE FITTED-VALUE DISCONTINUITY, DESCRIPTIVE ONLY.
     Computed and reported ALWAYS, whether or not Stage 4A rejects.
 
 STAGE 5 -- THE VERDICT. Four mutually exclusive categories, decided by EXACTLY TWO
-    inputs: the Holm-adjusted existence result and the Holm-adjusted one-sided
-    slope result.
+    inputs: the existence result and the one-sided slope result, each on its own
+    raw p at alpha.
 
         H3 supported
         H3 not supported - no threshold evidence
@@ -183,8 +188,7 @@ asserted by tests against transcriptions of that code rather than described here
 Two conventions are this project's own and are NOT his:
   * the plus-one Monte-Carlo p-value (1 + #{stat* >= stat}) / (1 + B), in place of
     his raw proportion, which can return exactly 0;
-  * the Holm corrections, and the trim / minimum-regime-share restrictions on the
-    candidate set.
+  * the trim / minimum-regime-share restrictions on the candidate set.
 
 INPUT:  data/processed/fiar_tract_B19013_{YEAR}.parquet   (09_SQ1_national.py)
         data/processed/nfip_sfh_analysis.parquet          (03_nfip_filters_applied.py)
@@ -192,10 +196,10 @@ INPUT:  data/processed/fiar_tract_B19013_{YEAR}.parquet   (09_SQ1_national.py)
 
 OUTPUT: output/tables/sq2/threshold_h3_summary.csv
             One thesis-ready row per outcome, laid out in stage order: existence
-            p (raw + Holm), tau_hat with its Hansen LR confidence set (method
+            p, tau_hat with its Hansen LR confidence set (method
             string, bounds, component count, flags), the four regime
             coefficients, Delta-beta with its HC0 SE and
-            one-sided p (raw + Holm), the two fitted values at tau_hat and their
+            one-sided p, the two fitted values at tau_hat and their
             estimated difference, the verdict, and the identification diagnostics.
         output/tables/sq2/threshold_h3_hbs.csv
         data/processed/threshold_h3_panel_{CER,CDI,DII}.parquet
@@ -456,6 +460,15 @@ def print_attrition_report(
 def holm_correction(pvalues: dict[str, float]) -> dict[str, float]:
     """
     Holm step-down correction across a fixed, small set of one-sided p-values.
+
+    RETAINED, UNIT-TESTED, AND DELIBERATELY UNCALLED (2026-08-20, D-A). No stage
+    in this project applies a multiplicity correction any more: CER, CDI and DII
+    are three separate questions, each concluded on its own raw p at alpha. This
+    function is kept because it is a correct general implementation with its own
+    tests, and deleting a tested utility to make a decision look irreversible
+    would destroy work without making the decision any firmer. If a future
+    analysis does form a family, this is the implementation it should use.
+    tests/test_sq2_cleanup.py asserts it has no caller in 10 or 10b.
 
     Parameters
     ----------
@@ -983,7 +996,7 @@ def regime_relationship(fit: dict[str, Any], vcov: np.ndarray, tau_hat: float) -
         J(tau_hat)          = fitted_above_at_tau - fitted_below_at_tau
                             = (alpha_above - alpha_below) + Delta-beta * tau_hat
     NO STANDARD ERROR, NO P-VALUE, NO INTERVAL, NO SIGNIFICANCE LABEL AND NO
-    HOLM FAMILY are attached to it, by explicit decision: inference for this
+    MULTIPLICITY CORRECTION are attached to it, by explicit decision: inference for this
     quantity has not been approved, and an unapproved delta-method test would
     read as evidence. A non-zero value is an ESTIMATED fitted-value
     discontinuity and must be described as nothing more.
@@ -1061,7 +1074,6 @@ def regime_relationship(fit: dict[str, Any], vcov: np.ndarray, tau_hat: float) -
 #   1. the PLUS-ONE Monte-Carlo p-value (1 + #{sup* >= sup}) / (1 + B) in place
 #      of his mean(fboot >= ftest), which can return exactly 0 -- not a valid
 #      probability, and it overstates significance at any finite B;
-#   2. the fixed CER/CDI/DII HOLM family, applied by the caller.
 #
 # VECTORISATION, and why it changes no number. His inner loop walks the
 # candidates accumulating mm and vv row block by row block. The same quantities
@@ -1514,7 +1526,7 @@ def lr_sequence_and_ci(
     a narrow or informative confidence interval, and the hull of such a set (the
     whole trimmed support) must never be reported as one.
 
-    NOTHING RETURNED HERE REACHES A VERDICT OR A HOLM FAMILY. Stage 2b says where
+    NOTHING RETURNED HERE REACHES A VERDICT. Stage 2b says where
     the threshold is and how sharply the data locate it; Stages 1 and 4A decide
     H3, and neither reads any field this function produces.
     """
@@ -2241,12 +2253,12 @@ def print_hbs_report(hbs: pd.DataFrame, tercile_summary: pd.DataFrame) -> None:
 # =============================================================
 # H3 ANALYTICAL CORE
 # -------------------------------------------------------------
-# The five stages the primary analysis runs for each of CER/CDI/DII, and the
-# EXACTLY TWO Holm families it corrects within. The families are SEPARATE and
-# never pooled; each is FIXED at the three outcomes, so no result can change
-# another's correction. Stages 1, 2a, 2b and the HC0 covariance are implemented
+# The five stages the primary analysis runs for each of CER/CDI/DII. Each outcome
+# is tested on its OWN raw p at alpha; there is no multiplicity correction and no
+# family, because no claim here is a union across the three margins (D-A,
+# 2026-08-20). Stages 1, 2a, 2b and the HC0 covariance are implemented
 # in HANSEN CORE above; what lives HERE is marked (here):
-#   STAGE 1   EXISTENCE -> existence_test() + Holm                  (Family 1)
+#   STAGE 1   EXISTENCE -> existence_test()
 #   STAGE 2   LOCATION  -> estimate_threshold() + the Hansen LR
 #                          confidence set                          (no family:
 #                          it locates the threshold, it tests nothing)
@@ -2275,6 +2287,16 @@ H3_ALPHA: float = 0.05                 # significance level for the primary H3 v
 # reject yields H3_VERDICT_NO_SLOPE_INCREASE, never a "contradicted" verdict,
 # because this test is not powered to establish the opposite sign.
 SLOPE_HYPOTHESIS: str = "H0: delta_beta <= 0  vs  H1: delta_beta > 0 (one-sided, upper tail)"
+
+# What multiplicity correction the confirmatory tests carry, written into every
+# artefact so a reader never has to infer it from the absence of a column.
+# AUTHOR DECISION 2026-08-20 (docs/decisions_sq2.md, D-A): none. CER, CDI and DII
+# are three separate questions about three separate margins, each concluded on
+# its own; no result in this project is a union claim across the three, so there
+# is no family whose family-wise error rate a correction would protect.
+MULTIPLICITY_CORRECTION: str = (
+    "none - CER/CDI/DII are reported as three independent tests, each at alpha; "
+    "no union claim across outcomes is made (author decision 2026-08-20)")
 # STAGE 2b: the reported threshold-location uncertainty measure.
 #
 # "Heteroskedastic" refers to ONE thing: the eta_hat_sq scaling that replaces the
@@ -2499,7 +2521,7 @@ def describe_threshold_pattern(level_shift: float,
     DESCRIPTIVE ONLY. *level_shift* is the fitted-value difference at tau_hat and
     contributes its SIGN and MAGNITUDE, never a significance claim -- Stage 4B
     attaches no inference to it and this function invents none.
-    *slope_increase_supported* is Stage 4A's Holm-adjusted one-sided result,
+    *slope_increase_supported* is Stage 4A's one-sided result,
     already computed; it is read, not recomputed.
 
     "Adverse" for the level component means a POSITIVE fitted shift, because
@@ -2544,8 +2566,8 @@ def describe_slope_pattern(beta_below: float, beta_above: float) -> str:
 
 # H3 VERDICT -- the four mutually exclusive categories, and the ONLY values
 # outcome_h3_verdict takes. It depends on EXACTLY TWO inputs: the threshold-
-# existence criterion and the one-sided positive slope-change criterion, both
-# Holm-adjusted within their own fixed CER/CDI/DII family. Nothing else may
+# existence criterion and the one-sided positive slope-change criterion, each
+# on its own raw p at alpha, uncorrected. Nothing else may
 # enter it -- in particular the estimated fitted-value discontinuity never can,
 # because it carries no inference at all.
 # Carried in every summary row beside the fitted discontinuity, so the artefact
@@ -2553,7 +2575,7 @@ def describe_slope_pattern(beta_below: float, beta_above: float) -> str:
 LEVEL_SHIFT_INFERENTIAL_STATUS: str = (
     "DESCRIPTIVE ONLY - no formal continuity/jump test is conducted; the fitted "
     "level shift carries no p-value, no standard error, no confidence interval "
-    "and no Holm family, and it reaches no H3 verdict")
+    "and no multiplicity correction, and it reaches no H3 verdict")
 
 H3_VERDICT_SUPPORTED = "H3 supported"
 H3_VERDICT_NO_THRESHOLD = "H3 not supported - no threshold evidence"
@@ -2631,8 +2653,9 @@ def assign_h3_verdict(
       C  existence supported, slope test does not reject      -> NO_SLOPE_INCREASE
       A  both supported                                       -> SUPPORTED
 
-    TWO INPUTS DECIDE H3, AND ONLY TWO: the Holm-adjusted existence result and
-    the Holm-adjusted one-sided positive slope-change result. In particular:
+    TWO INPUTS DECIDE H3, AND ONLY TWO: the existence result and the one-sided
+    positive slope-change result, each tested on its own raw p at alpha with no
+    multiplicity correction (D-A, 2026-08-20). In particular:
 
       * the estimated fitted-value discontinuity CANNOT appear here. It carries
         no p-value by decision, so there is nothing for a verdict to read;
@@ -3202,7 +3225,7 @@ def estimate_outcome_h3(
             "delta_beta_z": rel["delta_beta_z"],
             "slope_p_one_sided": rel["slope_p_one_sided"],
             # --- STAGE 4B: DESCRIPTIVE fitted-value discontinuity ---------
-            #     No SE, no p, no interval, no Holm family, by decision.
+            #     No SE, no p, no interval, no correction, by decision.
             "fitted_below_at_tau": rel["fitted_below_at_tau"],
             "fitted_above_at_tau": rel["fitted_above_at_tau"],
             "estimated_level_discontinuity": rel["estimated_level_discontinuity"],
@@ -3303,14 +3326,12 @@ def run_h3_analysis(
     df: pd.DataFrame, q_col: str, n_boot: int, seed: int, out_dir: str,
 ) -> dict[str, dict[str, Any]]:
     """
-    Estimate all three outcomes, apply the TWO Holm families, and assign each H3
-    verdict. Family 1 = the three Stage-1 existence tests. Family 2 = the three
-    Stage-4A CONFIRMATORY one-sided slope-change tests (H0: Delta-beta <= 0).
-    BOTH FAMILIES RUN OVER THE SAME FIXED SET -- every outcome whose estimation
-    succeeded. Family 2 is NOT conditioned on passing Family 1, so no outcome's
-    existence result can change another outcome's slope correction, and neither
-    family's membership depends on a p-value. There is no third family and no
-    mirror: Stage 2b reports a set rather than testing, and Stage 4B is
+    Estimate all three outcomes and assign each H3 verdict. Each outcome's
+    Stage-1 existence test and Stage-4A one-sided slope-change test
+    (H0: Delta-beta <= 0) is decided on its OWN raw p at alpha -- no multiplicity
+    correction, no family, because no claim here is a union across the three
+    margins (D-A, 2026-08-20). One outcome's result therefore cannot move
+    another's. Stage 2b reports a set rather than testing, and Stage 4B is
     descriptive. Writes one per-outcome regime panel parquet for the figure.
     Returns {outcome: result-dict}.
     """
@@ -3362,46 +3383,37 @@ def run_h3_analysis(
         else:
             print(f"      SKIPPED: {r['estimation_error']}")
 
-    # === THE TWO HOLM FAMILIES, AND THERE ARE ONLY TWO ======================
-    # CER, CDI and DII are three EQUALLY RANKED confirmatory outcomes, so each
-    # confirmatory question is corrected across all three. Both families are
-    # FIXED: membership is the outcome set, never a subset chosen by looking at
-    # results. In particular the slope family is NOT conditioned on the existence
-    # test -- that would make the second-stage family data-dependent.
+    # === THREE INDEPENDENT TESTS, NO MULTIPLICITY CORRECTION ================
+    # AUTHOR DECISION 2026-08-20 (docs/decisions_sq2.md, D-A). Each of CER, CDI
+    # and DII is its own confirmatory question about its own margin, reported and
+    # concluded separately. Three margins, three conclusions.
     #
-    # Holm is applied to NOTHING ELSE. Not to tau_hat, not to the threshold
-    # uncertainty set, not to individual regime coefficients, not to the fitted
-    # values at tau_hat, and not to the estimated fitted-value discontinuity --
-    # the last of which carries no p-value at all.
+    # WHY NO CORRECTION IS OWED. Holm controls the family-wise error rate of a
+    # family -- the probability of at least one false rejection among tests that
+    # a single claim is read across. This analysis makes no such claim: it never
+    # asserts "H3 holds if ANY outcome rejects", and no result here is a union
+    # over the three margins. A correction defends against a union claim that is
+    # not made, at the cost of the per-margin error rate that IS the reported
+    # quantity. Each outcome is therefore tested at H3_ALPHA on its own raw p.
     #
-    # An outcome whose estimation failed contributes no p-value and is absent
-    # from both families; that is a structural fact about the data, not a
-    # results-dependent choice.
-    estimable = [o for o in H3_OUTCOMES if results[o]["estimation_ok"]]
-
-    # --- FAMILY 1: threshold existence, over CER/CDI/DII --------------------
-    exist_p = {o: results[o]["existence_p_raw"] for o in estimable}
-    exist_holm = holm_correction(exist_p) if exist_p else {}
+    # The consequence is recorded rather than hidden: CER's existence p is
+    # 0.0420 raw and was 0.0840 under Holm, so CER moves from NO_THRESHOLD to
+    # NO_SLOPE_INCREASE. That is the single verdict change of commit 1a and no
+    # estimate moves with it -- tau_hat, both regime lines and every p are
+    # untouched by this block.
+    #
+    # holm_correction() is retained above, unit-tested and unused, because it is
+    # a correct general utility and deleting it would discard a tested function
+    # to make a decision look permanent. It has no caller in this file.
     for o, r in results.items():
-        r["existence_p_holm"] = exist_holm.get(o, float("nan"))
         r["threshold_supported"] = bool(r["estimation_ok"]
-                                        and np.isfinite(r["existence_p_holm"])
-                                        and r["existence_p_holm"] < H3_ALPHA)
-
-    # --- FAMILY 2: one-sided positive Delta-beta, over CER/CDI/DII ----------
-    slope_p = {o: results[o]["slope_p_one_sided"] for o in estimable}
-    slope_holm = holm_correction(slope_p) if slope_p else {}
-    for o, r in results.items():
+                                        and np.isfinite(r["existence_p_raw"])
+                                        and r["existence_p_raw"] < H3_ALPHA)
         r["slope_hypothesis"] = SLOPE_HYPOTHESIS
-        r["slope_p_one_sided_holm"] = slope_holm.get(o, float("nan"))
         r["slope_increase_supported"] = bool(r["estimation_ok"]
-                                             and np.isfinite(r["slope_p_one_sided_holm"])
-                                             and r["slope_p_one_sided_holm"] < H3_ALPHA)
-
-    family_size = len(estimable)
-    for o, r in results.items():
-        r["existence_family_size"] = family_size
-        r["slope_family_size"] = family_size
+                                             and np.isfinite(r["slope_p_one_sided"])
+                                             and r["slope_p_one_sided"] < H3_ALPHA)
+        r["multiplicity_correction"] = MULTIPLICITY_CORRECTION
 
     # --- descriptive pattern + the four-branch verdict ---
     for o, r in results.items():
@@ -3469,12 +3481,12 @@ def build_h3_summary(results: dict[str, dict[str, Any]], mode: str, n_boot: int,
     One thesis-ready row per outcome, laid out in the FIVE-STAGE order the
     analysis actually runs in, so the sequence is visible in the artefact:
 
-      Stage 1  existence_p_raw, existence_p_holm, threshold_supported
+      Stage 1  existence_p_raw, threshold_supported
       Stage 2  tau_hat, then the Hansen heteroskedastic LR confidence set:
                tau_ci_low/high, tau_ci_n_components, tau_ci_disconnected,
                tau_ci_covers_full_support (tau_ci_method names the procedure)
       Stage 3  alpha_below, beta_below, alpha_above, beta_above
-      Stage 4A delta_beta, delta_beta_se, slope_p_one_sided(+_holm),
+      Stage 4A delta_beta, delta_beta_se, slope_p_one_sided,
                slope_increase_supported
       Stage 4B fitted_below_at_tau, fitted_above_at_tau,
                estimated_level_discontinuity -- DESCRIPTIVE, no inference
@@ -3524,8 +3536,12 @@ def build_h3_summary(results: dict[str, dict[str, Any]], mode: str, n_boot: int,
             "heteroskedasticity": HETEROSKEDASTICITY,
             # --- STAGE 1: threshold existence -----------------------------
             "existence_p_raw": r.get("existence_p_raw", nan),
-            "existence_p_holm": r.get("existence_p_holm", nan),
-            "existence_family_size": r.get("existence_family_size", 0),
+            # existence_p_holm / existence_family_size / slope_p_one_sided_holm /
+            # slope_family_size were REMOVED 2026-08-20 (D-A). They are not kept
+            # as NaN placeholders: a column named for a correction that is not
+            # applied invites a reader to go looking for the adjusted number.
+            "multiplicity_correction": r.get("multiplicity_correction",
+                                             MULTIPLICITY_CORRECTION),
             "threshold_supported": r.get("threshold_supported", False),
             # --- STAGE 2: threshold location ------------------------------
             "tau_hat": r.get("tau_hat", nan),
@@ -3561,8 +3577,6 @@ def build_h3_summary(results: dict[str, dict[str, Any]], mode: str, n_boot: int,
             "delta_beta_se": r.get("delta_beta_se", nan),
             "delta_beta_z": r.get("delta_beta_z", nan),
             "slope_p_one_sided": r.get("slope_p_one_sided", nan),
-            "slope_p_one_sided_holm": r.get("slope_p_one_sided_holm", nan),
-            "slope_family_size": r.get("slope_family_size", 0),
             "slope_increase_supported": r.get("slope_increase_supported", False),
             # --- STAGE 4B: DESCRIPTIVE fitted-value discontinuity ---------
             #     No p-value, SE, interval or significance flag, by decision.
@@ -3665,18 +3679,16 @@ def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
     print(f"   Model              : fully switching (spec={MODEL_SPECIFICATION})")
     print(f"   Slope hypothesis   : {SLOPE_HYPOTHESIS}")
 
-    fam = next((results[o].get("existence_family_size", 0) for o in H3_OUTCOMES), 0)
-    print(f"\n1. STAGE 1 -- Does a threshold exist?  (Holm across the fixed "
-          f"CER/CDI/DII family; {fam} estimable)")
-    print(f"   {'Outcome':<8} {'n':>8} {'p raw':>9} {'p Holm':>9}  Conclusion")
-    print("   " + "-" * 52)
+    print(f"\n1. STAGE 1 -- Does a threshold exist?  "
+          f"(three independent tests, each at alpha = {H3_ALPHA})")
+    print(f"   {'Outcome':<8} {'n':>8} {'p raw':>9}  Conclusion")
+    print("   " + "-" * 42)
     for o in H3_OUTCOMES:
         r = results[o]
         pr = f"{r.get('existence_p_raw', float('nan')):.4f}" if r["estimation_ok"] else "   n/a"
-        ph = f"{r.get('existence_p_holm', float('nan')):.4f}" if np.isfinite(r.get("existence_p_holm", float("nan"))) else "   n/a"
         concl = ("supported" if r.get("threshold_supported")
                  else ("not supported" if r["estimation_ok"] else "estimation failed"))
-        print(f"   {o:<8} {r['n_tracts']:>8,} {pr:>9} {ph:>9}  {concl}")
+        print(f"   {o:<8} {r['n_tracts']:>8,} {pr:>9}  {concl}")
 
     print("\n2. STAGE 2 -- Where is the threshold, and how well is it located?")
     print(f"   2a  point estimate: tau_hat = argmin SSE(gamma) over the admissible "
@@ -3734,20 +3746,18 @@ def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
         hi = f"y = {r['alpha_above']:+.5f} {r['beta_above']:+.5f}*q"
         print(f"   {o:<8}  {lo:<36} {hi}")
 
-    slope_fam = next((results[o].get("slope_family_size", 0) for o in H3_OUTCOMES), 0)
     print(f"\n4A. STAGE 4A -- CONFIRMATORY: does the slope steepen?  "
           f"({SLOPE_HYPOTHESIS};")
-    print(f"    HC0 standard errors, Holm across the fixed CER/CDI/DII family; {slope_fam} estimable)")
-    print(f"   {'Outcome':<8} {'d.beta':>11} {'SE':>10} {'z':>7} {'p 1s':>8} {'p Holm':>8}  Conclusion")
-    print("   " + "-" * 70)
+    print(f"    HC0 standard errors; three independent tests, each at alpha = {H3_ALPHA})")
+    print(f"   {'Outcome':<8} {'d.beta':>11} {'SE':>10} {'z':>7} {'p 1s':>8}  Conclusion")
+    print("   " + "-" * 60)
     for o in H3_OUTCOMES:
         r = results[o]
         if not r["estimation_ok"]:
             print(f"   {o:<8} {'n/a':>11}")
             continue
-        ph = f"{r.get('slope_p_one_sided_holm', float('nan')):.4f}" if np.isfinite(r.get("slope_p_one_sided_holm", float("nan"))) else "   n/a"
         print(f"   {o:<8} {r['delta_beta']:>+11.5f} {r['delta_beta_se']:>10.5f} "
-              f"{r['delta_beta_z']:>7.2f} {r['slope_p_one_sided']:>8.4f} {ph:>8}  "
+              f"{r['delta_beta_z']:>7.2f} {r['slope_p_one_sided']:>8.4f}  "
               f"{'supported' if r.get('slope_increase_supported') else 'not supported'}")
 
     print("\n4B. STAGE 4B -- DESCRIPTIVE: fitted values at tau_hat  (outcome pp)")

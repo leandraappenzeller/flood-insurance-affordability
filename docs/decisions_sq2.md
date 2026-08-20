@@ -813,3 +813,63 @@ an inferential H3 support or rejection, and no output may let it appear to.
   formal continuity/jump test is conducted; the fitted level shift carries no
   p-value, no standard error, no confidence interval and no Holm family, and it
   reaches no H3 verdict."*
+
+---
+
+## D-A — no multiplicity correction anywhere in SQ2 (AUTHOR DECISION, 2026-08-20)
+
+**Implemented in commit 1a.** Stage 1 (existence), Stage 4A (one-sided slope
+change) and H2 (year change) are each concluded on their **own raw p at
+`H3_ALPHA`**. Three margins, three questions, three conclusions.
+
+*Why.* Holm controls the family-wise error rate of a family — the probability of
+at least one false rejection among tests a single claim is read across. SQ2 makes
+no such claim: it never asserts "H3 holds if **any** outcome rejects", and no
+reported result is a union over CER/CDI/DII. A correction would defend against a
+union claim that is not made, at the cost of the per-margin error rate that *is*
+the reported quantity.
+
+*What changed in the code.*
+
+* `10_SQ2_threshold.py`: the two Holm family blocks in `run_h3_analysis()`
+  replaced by per-outcome raw-p comparisons; columns `existence_p_holm`,
+  `existence_family_size`, `slope_p_one_sided_holm`, `slope_family_size` removed
+  from `threshold_h3_summary.csv` (not kept as NaN — a column named for a
+  correction that is not applied invites a reader to go looking for the number);
+  new constant `MULTIPLICITY_CORRECTION` carried into every artefact.
+* `10b_SQ2_robustness.py`: `_finalize_variant()` decides both flags on raw p;
+  imposed-tau rows inherit CER's **raw** existence p
+  (`inherited_existence_p_raw`); `assign_h2_verdict(p_two_raw, …)`; the H2
+  resolution floor is now `2/(1+B)` with no `len(family)` multiplier — three
+  times smaller, so a draw count that used to be uninformative may no longer be.
+* `holm_correction()` is **retained, unit-tested and deliberately uncalled**. It
+  is a correct general utility; deleting a tested function to make a decision
+  look irreversible would destroy work without making the decision firmer.
+
+*The one verdict this changes.* **CER: `H3 not supported - no threshold evidence`
+→ `H3 not supported - no evidence of slope steepening`.** CER's existence p is
+`0.041979` raw and was `0.083958` under Holm, so its threshold-existence flag
+moves `False → True`; its slope p (`0.298892`) still fails, so H3 remains not
+supported for CER, on a different ground. CDI and DII verdicts are unchanged.
+**No estimate moves**: τ̂, both regime lines, every standard error and every raw
+p are bit-identical to the frozen run, and commit 1a leaves the threshold grid
+untouched (the grid change is commit 1b).
+
+---
+
+## Working location and handling rules (AUTHOR DECISION, 2026-08-20)
+
+Claude works **in the main tree**, not in a worktree: `C:/wt_eta` carries no
+`data/processed`, no `data/raw` and no `config.py`, so no data-dependent stage can
+run there. Three standing rules apply:
+
+1. **`git add` by explicit path only**, and only for files named in the brief.
+   Never `git add -A`, `-u`, or a directory.
+2. **Never touch** `tests/test_sq1_appendix.py`, `docs/11_*`,
+   `output/tables/sq3/`, `output/tables/sq4/`, `scripts/*audit*`, or the stashes.
+3. **No `git stash`, `checkout`, `reset`, or `merge`.**
+
+Interpreter for every run: `conda run -n python_course python …` (3.12.13). The
+bare absolute path to that interpreter is **not** sufficient — imports succeed but
+the first BLAS call exits 127 without a traceback, because the env's DLL
+directories are not on `PATH`.

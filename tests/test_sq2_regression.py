@@ -586,6 +586,112 @@ _STAGE07_GEOGRAPHY_DOWNSTREAM: tuple[LedgerEntry, ...] = (
     ),
 )
 
+# ---------------------------------------------------------------
+# D-A — no multiplicity correction anywhere in SQ2 (commit 1a, 2026-08-20)
+# ---------------------------------------------------------------
+# docs/decisions_sq2.md, entry D-A. CER, CDI and DII are three separate
+# questions about three separate margins; each is now concluded on its OWN RAW p
+# at H3_ALPHA. The Holm columns are removed rather than blanked, because a column
+# named for a correction that is not applied invites a reader to go looking for
+# the adjusted number.
+#
+# WHY EVERY ENTRY IS COLUMN-LEVEL AND NOT ("*",). This change is precisely
+# locatable: no estimate moves. tau_hat, both regime lines, every standard error
+# and every raw p are BIT-IDENTICAL to the frozen baseline in all three tables
+# (verified before the ledger was written), and commit 1a leaves the threshold
+# grid untouched — the grid change is commit 1b and will carry its own entries.
+# A whole-file licence here would hide that, and would also hide the one thing
+# worth seeing: `slope_increase_supported` is NOT in any list below, because no
+# outcome's slope flag flipped. Only the EXISTENCE flag moved, and only for CER.
+_DA_NO_MULTIPLICITY: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_summary.csv",
+        columns=(
+            # removed: the correction is not applied, so the columns go
+            "existence_p_holm", "existence_family_size",
+            "slope_p_one_sided_holm", "slope_family_size",
+            # added: the artefact must SAY what multiplicity handling it used;
+            # absence of a Holm column is not self-documenting
+            "multiplicity_correction",
+            # moved values
+            "threshold_supported",          # CER False -> True (p_raw 0.041979)
+            "outcome_h3_verdict",           # CER: the ONE verdict change of 1a
+            # the constant string in this column named the retired rule
+            # ("no Holm family" -> "no multiplicity correction"); the column's
+            # MEANING is unchanged and it still carries no inference
+            "level_shift_inferential_status",
+        ),
+        change="restructured",
+        task="D-A — three independent tests, no Holm (commit 1a, 2026-08-20)",
+        reason=(
+            "CER's existence p is 0.041979 raw and was 0.083958 under Holm, so its "
+            "threshold-existence flag moves False -> True and its verdict moves "
+            "'H3 not supported - no threshold evidence' -> 'H3 not supported - no "
+            "evidence of slope steepening'. H3 remains NOT SUPPORTED for CER, on a "
+            "different ground. CDI and DII verdicts are unchanged. No estimate moves: "
+            "tau_hat, alpha/beta below and above, delta_beta, its HC0 SE and z, both "
+            "raw p-values, the LR set bounds and the fitted values are bit-identical "
+            "to the baseline."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_robustness.csv",
+        columns=(
+            "existence_p_holm", "slope_p_one_sided_holm",
+            "inherited_existence_p_holm",   # removed
+            "inherited_existence_p_raw",    # its replacement
+            "multiplicity_correction",
+            "threshold_supported", "verdict",
+            "primary_verdict", "verdict_changed_vs_primary",
+        ),
+        change="restructured",
+        task="D-A — three independent tests, no Holm (commit 1a, 2026-08-20)",
+        reason=(
+            "the battery must apply the SAME rule as the primary, or a variant's "
+            "verdict would differ from the primary's for a reason unrelated to what "
+            "the variant varies. Two of 18 rows change verdict, both CER and both the "
+            "same transition as the primary: variant 'primary' and variant "
+            "'trim_0.20'. primary_verdict and verdict_changed_vs_primary move because "
+            "they are computed against the primary CER verdict, which moved. "
+            "inherited_existence_p_holm is REPLACED by inherited_existence_p_raw: an "
+            "imposed-tau row inherits CER's premise, and that premise is now CER's raw "
+            "p — carrying a corrected p there would attribute to the row a quantity no "
+            "test in this file computes any more. Every estimate in all 18 rows is "
+            "bit-identical to the baseline."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h2_year_change.csv",
+        columns=("p_holm", "holm_family_size", "multiplicity_correction"),
+        change="restructured",
+        task="D-A — three independent tests, no Holm (commit 1a, 2026-08-20)",
+        reason=(
+            "H2 makes no union claim across CER/CDI/DII either, so assign_h2_verdict "
+            "now takes the RAW two-sided p. NO H2 VERDICT CHANGES: all three "
+            "confirmatory p-values sit far enough from alpha that the correction was "
+            "never what decided them, and every estimate, CI bound and p is "
+            "bit-identical to the baseline. The columns go because they described a "
+            "family that no longer exists."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq2/sq2_robustness_manifest.json",
+        columns=(
+            "/inputs[2]/sha256",
+            "/provenance/inputs[2]/sha256",
+            "/provenance/inputs[2]/size_bytes",
+            "/provenance/inputs[2]/modified_utc",
+            "/warnings[0]", "/warnings[1]", "/warnings[2]",
+            "/warnings[3]", "/warnings[4]", "/warnings[5]",
+        ),
+        change="modified",
+        task="D-A — three independent tests, no Holm (commit 1a, 2026-08-20)",
+        reason=(
+            "inputs[2] is threshold_h3_summary.csv, which 10b reads and which this "
+            "same commit legitimately changed above — so its digest, size and mtime "
+            "move with it. The /warnings entries are the run's own dirty-worktree "
+            "warnings, which differ because the run was made from a working tree "
+            "carrying the 1a edits. Neither is a result."),
+    ),
+)
+
 LEDGER: tuple[LedgerEntry, ...] = (
     _STAGE07_GEOGRAPHY_UPSTREAM + _STAGE07_GEOGRAPHY_DOWNSTREAM)
 
@@ -1377,9 +1483,15 @@ RETIRED = RETIRED + _retire(
             "UNEXPLAINED = 0, DUPLICATE ATTRIBUTION = 0 and MATERIAL = 0; then "
             "frozen into the SQ2 baseline re-captured at commit 2c6ce41."))
 
-# NOTHING IS LIVE. The next change to any SQ2 artefact is undeclared by
-# definition and this suite is meant to fail on it.
-LEDGER = ()
+# THE LIVE LEDGER. This assignment is the authoritative one -- every LEDGER
+# binding above it is superseded here, so a declaration that is not named below
+# licenses nothing however it was grouped earlier in the file.
+#
+# Live: _DA_NO_MULTIPLICITY (commit 1a, 2026-08-20), defined above with a
+# column-level entry per artefact. Everything else is retired and licenses
+# nothing; the next UNDECLARED change to any SQ2 artefact is meant to fail this
+# suite.
+LEDGER = _DA_NO_MULTIPLICITY
 
 
 
