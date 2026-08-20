@@ -350,15 +350,29 @@ LR_CRITICAL_VALUE: float = -2.0 * math.log(1.0 - math.sqrt(LR_CONF_LEVEL)) #At c
 # MODIFYING HIS KERNEL BANDWIDTH RULE. No bandwidth was repaired, floored,
 # rescaled or given a fifth root, and nothing falls back between the two.
 #
-# This is a statement about THIS data at THIS q scale. It is NOT a claim that
-# nonpar=2 is generally invalid.
+# WHY THIS IS NOT A STATEMENT ABOUT THIS DATA (M1, corrected 2026-08-20).
+# The wording here used to call the collapse a property of this particular
+# sample at its own scale. That is wrong, and understates it. In the
+# BIVARIATE model the
+# regression of the residual square on q is an exact quadratic in q, so the
+# nonparametric residual r1 is identically zero up to floating point -- the
+# degeneracy is ALGEBRAIC, a property of the specification, and no sample at
+# any scale would avoid it. The bandwidth is a plug-in function of that
+# residual, which is why it collapses to ~1e-37 rather than to something
+# merely small.
+# It remains NOT a claim that nonpar=2 is generally invalid: with controls in
+# the design the variance term is genuinely nonparametric and positive, and
+# the rule is Hansen's own. What is missing there is the 1/5 power his
+# published bandwidth carries, which is a separate open item.
 ETA_NONPAR_QUADRATIC: int = 1
 ETA_NONPAR_KERNEL: int = 2
 ETA_NONPAR_PRIMARY: int = ETA_NONPAR_QUADRATIC
 ETA_NONPAR_DIAGNOSTIC: int = ETA_NONPAR_KERNEL
-# Retained name, redirected: every existing reference to "the other one" now
-# means the kernel. Kept so no call site silently changes meaning.
-ETA_NONPAR_SENSITIVITY: int = ETA_NONPAR_DIAGNOSTIC
+# ETA_NONPAR_SENSITIVITY was REMOVED 2026-08-20 (1c). It was an alias of
+# ETA_NONPAR_DIAGNOSTIC kept so that no call site would silently change
+# meaning during the rename -- and it had none, in src/ or tests/, at the
+# moment it was introduced or since. A second live name for one constant is
+# a way for two call sites to drift apart while looking equivalent.
 # Below this many observations inside the plug-in bandwidth, g2/g1 is not a
 # local average at all — see the degeneracy note in hansen_kernel_eta_hat_sq().
 # 2 is the forced value (one point cannot be averaged), not a tuned one.
@@ -1870,8 +1884,8 @@ def assemble_outcomes(
     call for that year, since BASELINE_YEAR == OUTCOME_YEARS[0]) -- not
     recomputed, but cross-checked. The numerator year (OUTCOME_YEARS[1]) is
     LEFT-JOINED so a tract entirely absent from that year's aggregate (a full
-    market exit) gets n_policies_y1=0, CER=1.0 -- not dropped (Section 9
-    guardrail).
+    market exit) gets n_policies_y1=0, CER=1.0 -- not dropped (the rule is
+    docs/10_cer_exclusion_audit.md, 'The complete market-exit tracts').
 
     Returns
     -------
@@ -1960,7 +1974,11 @@ def assemble_outcomes(
     df["intensive_margin_sample"] = df["n_policies_y1"] > 0
 
     # Logging-only call: CER needs the FULL (unfiltered) df returned below --
-    # full-exit tracts must stay in the CER sample (Section 9 guardrail).
+    # full-exit tracts must stay in the CER sample. The rule is
+    # docs/10_cer_exclusion_audit.md, 'The complete market-exit tracts
+    # (CER = 1, zero later-year policies)'. It was previously cited as a
+    # numbered section of docs/preregistration_sq2.md, which contains no such
+    # section and never has (corrected 2026-08-20).
     # CDI/DII are filtered later by the caller via the "intensive_margin_
     # sample" boolean column instead; this call's only purpose is to put
     # that selection into the audit-trail attrition log, so its filtered
@@ -1977,10 +1995,17 @@ def assemble_outcomes(
           f"policies in BOTH {OUTCOME_YEARS[0]} and {y1} (apply_outcome_base_filters, "
           f"logged per outcome as S2/S3).")
 
+    # REPORTING ONLY. regeocode_flag is COMPUTED here and FILTERS NOTHING in this
+    # script: no stage reads it to drop a tract, and the CER estimation sample
+    # contains every flagged tract. The wording below used to claim the flagged
+    # tracts had been dropped from a CER sub-sample that this file does not
+    # build -- a reader checking n_tracts against that claim would find the
+    # flagged tracts still present (corrected 2026-08-20).
     n_flagged = int(df["regeocode_flag"].sum())
-    print(f"\n  Re-geocoding safeguard (Section 3.5): {n_flagged:,} of {n_start:,} tracts flagged "
-          f"(|CER|>={REGEOCODE_CER_THRESHOLD} with a county-level offsetting swing) -- excluded "
-          f"from the CER 'safeguarded' sample, retained in the 'full' sample.")
+    print(f"\n  Re-geocoding safeguard (Section 3.5): {n_flagged:,} of {n_start:,} tracts FLAGGED "
+          f"(|CER|>={REGEOCODE_CER_THRESHOLD} with a county-level offsetting swing). "
+          f"The flag is DESCRIPTIVE: it filters nothing here, and every flagged tract "
+          f"stays in the CER estimation sample.")
 
     df["sfha_share"] = df["sfha_share"].astype(float)
     df["prefirm_share"] = df["prefirm_share"].astype(float)
@@ -2769,10 +2794,15 @@ def assign_h3_verdict(
 # -------------------------------------------------------------
 # CER/CDI/DII are estimated symmetrically -- each gets its OWN threshold, the
 # same bivariate fully-switching model (MODEL_SPECIFICATION), and the same
-# three steps. National scope, CBO FIAR only (Choi FIAR, the with-controls
-# variants, imposed-tau, weighting/pre-FIRM/building-only variants, HBS,
-# income-tercile interaction, external-percentile and the H2 year-change test
-# all live in 10b_SQ2_robustness.py -- see the module docstring).
+# three steps. National scope, CBO FIAR only. What lives in
+# 10b_SQ2_robustness.py is its ACTUAL variant list -- choi_fiar,
+# regime_floor_0.025, regime_floor_0.10, trim_0.15_legacy, imposed_cer_tau,
+# building_only -- plus the H2 year-change test; see its module docstring.
+# CORRECTED 2026-08-20 (1c): this comment used to promise two further
+# variants -- a tercile-interaction one and a percentile-based cut -- that
+# have never been in 10b's list, alongside the with-controls and weighting
+# variants removed on 2026-08-10 and by D4. A pointer to a variant that does
+# not exist sends a reader looking for a result nothing produces.
 # =============================================================
 
 H3_OUTCOMES: List[str] = ["CER", "CDI", "DII"]
@@ -2924,7 +2954,11 @@ def apply_outcome_base_filters(
     what the CDI/DII floor below would otherwise have done.
 
     CER (extensive margin) keeps EVERY row, including the full-exit tracts with
-    n_policies_y1 == 0 that carry CER = 1 (Section 9 guardrail).
+    n_policies_y1 == 0 that carry CER = 1. The rule is
+    docs/10_cer_exclusion_audit.md, 'The complete market-exit tracts (CER = 1,
+    zero later-year policies)'. It was previously cited as a numbered section
+    of docs/preregistration_sq2.md, which contains no such section
+    (corrected 2026-08-20).
 
     Every other outcome is an intensive-margin ratio of per-policy means and
     takes three conditions: a later-year policy at all (S1), at least
