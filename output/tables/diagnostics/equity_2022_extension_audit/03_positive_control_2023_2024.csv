@@ -1,0 +1,57 @@
+comparison,check,expected_production,observed_shadow,verdict,note
+stage 00 — nfip_sfh_primary,column set,30 cols,30 cols,PASS,
+stage 00 — nfip_sfh_primary,column types,identical,0 differ,PASS,{}
+stage 00 — nfip_sfh_primary,row count,"9,302,012","9,302,012",PASS,
+stage 00 — nfip_sfh_primary,key set on id,"0 left-only, 0 right-only","0 left-only, 0 right-only",PASS,"shared=9,302,012; dup_prod=0; dup_shadow=0; multiplicity_diff=0"
+stage 00 — nfip_sfh_primary,per-column order-independent value digest,30 columns identical,0 columns differ,PASS,
+stage 00 — nfip_sfh_primary,numeric aggregates within 1e-9 relative tolerance,9 numeric columns agree,0 disagree,PASS,
+stage 03 — nfip_sfh_analysis,column set,30 cols,30 cols,PASS,
+stage 03 — nfip_sfh_analysis,column types,identical,0 differ,PASS,{}
+stage 03 — nfip_sfh_analysis,row count,"7,696,049","7,696,049",PASS,
+stage 03 — nfip_sfh_analysis,key set on id,"0 left-only, 0 right-only","0 left-only, 0 right-only",PASS,"shared=7,696,049; dup_prod=0; dup_shadow=0; multiplicity_diff=0"
+stage 03 — nfip_sfh_analysis,per-column order-independent value digest,30 columns identical,0 columns differ,PASS,
+stage 03 — nfip_sfh_analysis,numeric aggregates within 1e-9 relative tolerance,9 numeric columns agree,0 disagree,PASS,
+stage 06 — acs_analysis_2023,column set,139 cols,139 cols,PASS,
+stage 06 — acs_analysis_2023,column types,identical,0 differ,PASS,{}
+stage 06 — acs_analysis_2023,row count,"82,917","82,917",PASS,
+stage 06 — acs_analysis_2023,key set on fips11,"0 left-only, 0 right-only","0 left-only, 0 right-only",PASS,"shared=82,917; dup_prod=0; dup_shadow=0; multiplicity_diff=0"
+stage 06 — acs_analysis_2023,per-column order-independent value digest,139 columns identical,0 columns differ,PASS,
+stage 06 — acs_analysis_2023,numeric aggregates within 1e-9 relative tolerance,118 numeric columns agree,0 disagree,PASS,
+stage 06 — acs_analysis_2024,column set,139 cols,139 cols,PASS,
+stage 06 — acs_analysis_2024,column types,identical,0 differ,PASS,{}
+stage 06 — acs_analysis_2024,row count,"82,913","82,913",PASS,
+stage 06 — acs_analysis_2024,key set on fips11,"0 left-only, 0 right-only","0 left-only, 0 right-only",PASS,"shared=82,913; dup_prod=0; dup_shadow=0; multiplicity_diff=0"
+stage 06 — acs_analysis_2024,per-column order-independent value digest,139 columns identical,0 columns differ,PASS,
+stage 06 — acs_analysis_2024,numeric aggregates within 1e-9 relative tolerance,118 numeric columns agree,0 disagree,PASS,
+stage 04b — acs_race_2023,shadow artefact present,present,not yet produced,NOT RUN,the shadow stage that writes it has not been run yet
+stage 04b — acs_race_2024,shadow artefact present,present,not yet produced,NOT RUN,the shadow stage that writes it has not been run yet
+stage 07 — fiar_tract_B19013_2023,column set,52 cols,52 cols,PASS,
+stage 07 — fiar_tract_B19013_2023,column types,identical,0 differ,PASS,{}
+stage 07 — fiar_tract_B19013_2023,row count,"25,505","25,505",PASS,
+stage 07 — fiar_tract_B19013_2023,key set on fips11,"0 left-only, 0 right-only","0 left-only, 0 right-only",PASS,"shared=25,505; dup_prod=0; dup_shadow=0; multiplicity_diff=0"
+stage 07 — fiar_tract_B19013_2023,per-column order-independent value digest,52 columns identical,0 columns differ,PASS,
+stage 07 — fiar_tract_B19013_2023,numeric aggregates within 1e-9 relative tolerance,43 numeric columns agree,0 disagree,PASS,
+stage 07 — fiar_tract_B19013_2024,column set,52 cols,52 cols,PASS,
+stage 07 — fiar_tract_B19013_2024,column types,identical,0 differ,PASS,{}
+stage 07 — fiar_tract_B19013_2024,row count,"25,486","25,486",PASS,
+stage 07 — fiar_tract_B19013_2024,key set on fips11,"0 left-only, 0 right-only","0 left-only, 0 right-only",PASS,"shared=25,486; dup_prod=0; dup_shadow=0; multiplicity_diff=0"
+stage 07 — fiar_tract_B19013_2024,per-column order-independent value digest,52 columns identical,0 columns differ,PASS,
+stage 07 — fiar_tract_B19013_2024,numeric aggregates within 1e-9 relative tolerance,43 numeric columns agree,0 disagree,PASS,
+stage 07 — matched_tract_B19013_2023,column set,34 cols,34 cols,PASS,
+stage 07 — matched_tract_B19013_2023,column types,identical,0 differ,PASS,{}
+stage 07 — matched_tract_B19013_2023,row count,"25,505","25,505",PASS,
+stage 07 — matched_tract_B19013_2023,key set on fips11,"0 left-only, 0 right-only","0 left-only, 0 right-only",PASS,"shared=25,505; dup_prod=0; dup_shadow=0; multiplicity_diff=0"
+stage 07 — matched_tract_B19013_2023,per-column order-independent value digest,34 columns identical,0 columns differ,PASS,
+stage 07 — matched_tract_B19013_2023,numeric aggregates within 1e-9 relative tolerance,25 numeric columns agree,0 disagree,PASS,
+stage 07 — matched_tract_B19013_2024,column set,34 cols,34 cols,PASS,
+stage 07 — matched_tract_B19013_2024,column types,identical,0 differ,PASS,{}
+stage 07 — matched_tract_B19013_2024,row count,"25,486","25,486",PASS,
+stage 07 — matched_tract_B19013_2024,key set on fips11,"0 left-only, 0 right-only","0 left-only, 0 right-only",PASS,"shared=25,486; dup_prod=0; dup_shadow=0; multiplicity_diff=0"
+stage 07 — matched_tract_B19013_2024,per-column order-independent value digest,34 columns identical,0 columns differ,PASS,
+stage 07 — matched_tract_B19013_2024,numeric aggregates within 1e-9 relative tolerance,25 numeric columns agree,0 disagree,PASS,
+stage 10 — dyn_panel_tract,column set,28 cols,28 cols,PASS,
+stage 10 — dyn_panel_tract,column types,identical,0 differ,PASS,{}
+stage 10 — dyn_panel_tract,row count,"66,616","66,616",PASS,
+stage 10 — dyn_panel_tract,key set on fips11_2020,"0 left-only, 0 right-only","0 left-only, 0 right-only",PASS,"shared=66,616; dup_prod=0; dup_shadow=0; multiplicity_diff=0"
+stage 10 — dyn_panel_tract,per-column order-independent value digest,28 columns identical,0 columns differ,PASS,
+stage 10 — dyn_panel_tract,numeric aggregates within 1e-9 relative tolerance,18 numeric columns agree,0 disagree,PASS,

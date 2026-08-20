@@ -1,0 +1,97 @@
+{
+  "analysis": "NFIP structural pre-filter: single-family residences in force in the analysis years",
+  "script": "00_nfip_data_load.py",
+  "executed_utc": "2026-08-20T07:45:27+00:00",
+  "runtime_seconds": 76.08,
+  "environment": {
+    "python_version": "3.12.13",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "packages": {
+      "numpy": "2.5.0",
+      "pandas": "3.0.3",
+      "duckdb": "1.5.4",
+      "pyarrow": "24.0.0",
+      "scipy": "1.18.0",
+      "matplotlib": "3.11.0"
+    }
+  },
+  "git": {
+    "commit": null,
+    "branch": null,
+    "working_tree_dirty": null,
+    "dirty_entries": [],
+    "untracked_artefacts_ignored": null,
+    "allow_dirty_flag": true,
+    "reproducibility_status": "UNKNOWN: git is unavailable, so the working tree could not be checked and the outputs cannot be tied to a commit"
+  },
+  "inputs": [
+    {
+      "path": "../../../../../OneDrive - Appenzellers.ch/1. Ausbildung/ETH/2. Master/Masterarbeit/Code/data/raw/FimaNfipPoliciesV2.parquet",
+      "sha256": "7f7a1b27e722c8448a9628afea3f64297b64b95d4c38da82cf1ccd82c4b8857e"
+    }
+  ],
+  "provenance": {
+    "inputs": [
+      {
+        "path": "../../../../../OneDrive - Appenzellers.ch/1. Ausbildung/ETH/2. Master/Masterarbeit/Code/data/raw/FimaNfipPoliciesV2.parquet",
+        "sha256": "7f7a1b27e722c8448a9628afea3f64297b64b95d4c38da82cf1ccd82c4b8857e",
+        "size_bytes": 4730960782,
+        "modified_utc": "2026-05-19T06:31:27+00:00",
+        "status": "read"
+      }
+    ],
+    "environment_files": [
+      {
+        "path": "environment.yml",
+        "sha256": "a29d66a4ef02c0c563269b074a7991ddb8fa777b7e40eb5048e99b5d71af0c86",
+        "size_bytes": 4898,
+        "modified_utc": "2026-07-28T12:00:36+00:00",
+        "status": "read"
+      },
+      {
+        "path": "requirements.lock.txt",
+        "sha256": "3f3376cebeb20a4359849a86c0245e5586d99898fbe5ee88356182907cb8bfd0",
+        "size_bytes": 15968,
+        "modified_utc": "2026-07-28T12:00:52+00:00",
+        "status": "read"
+      }
+    ],
+    "upstream_acquisition": {
+      "status": "absent",
+      "path": "data/provenance.json",
+      "unrecorded_acquisition_facts": [
+        "the OpenFEMA NFIP download date and dataset version (established by 00_nfip_data_load.py, not written down)",
+        "the ACS API call date (established by 04_acs_data_load.py, not written down)",
+        "the Census 2020<->2010 tract relationship file's date and download source (a manual download)"
+      ],
+      "note": "capturing these is a change to 00 and 04, which are outside the scope of the SQ1 pass that added this block. Until then this manifest can identify the FILES its numbers came from, by digest, but not WHEN those files were obtained."
+    }
+  },
+  "seed": null,
+  "warnings": [],
+  "stale_inputs_overridden": [],
+  "outputs": [
+    "data/processed/nfip_sfh_primary.parquet"
+  ],
+  "role": "structural pre-filter (stage 00)",
+  "declared_inputs": [
+    {
+      "path": "../../../../../OneDrive - Appenzellers.ch/1. Ausbildung/ETH/2. Master/Masterarbeit/Code/data/raw/FimaNfipPoliciesV2.parquet",
+      "produced_by": "(downloaded from OpenFEMA - FimaNfipPoliciesV2)",
+      "status": "present"
+    }
+  ],
+  "config": {
+    "occupancy_type": [
+      1,
+      11
+    ],
+    "years": [
+      2022,
+      2023
+    ],
+    "mobile_home_floor_code": 5,
+    "n_records_kept": 9728740
+  },
+  "manifest_path": "output/tables/provenance/nfip_data_load_manifest.json"
+}

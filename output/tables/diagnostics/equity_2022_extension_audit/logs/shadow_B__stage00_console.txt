@@ -1,0 +1,19 @@
+Script started.
+Reading from: C:\Users\LeandraAppenzeller\OneDrive - Appenzellers.ch\1. Ausbildung\ETH\2. Master\Masterarbeit\Code\data\raw\FimaNfipPoliciesV2.parquet
+Loaded 9,728,740 records
+   occupancyType  ... communityProbationSurcharge
+0              1  ...                           0
+1              1  ...                           0
+2              1  ...                           0
+3              1  ...                           0
+4              1  ...                           0
+
+[5 rows x 30 columns]
+Saved to: C:\Users\LeandraAppenzeller\AppData\Local\Temp\eq22\B\data/processed/nfip_sfh_primary.parquet
+
+Record count summary:
+  Total raw records:          71,194,889
+  After pre-filters:           9,728,740
+  Removed:                    61,466,149 (86.3%)
+  provenance manifest                          output/tables/provenance/nfip_data_load_manifest.json
+Script finished.

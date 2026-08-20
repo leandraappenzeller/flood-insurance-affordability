@@ -1,0 +1,9 @@
+interval,margin,step_1_acs_valid_tracts,step_2_min_policy_panel_flag,step_2_rule,step_3_outcome_defined,step_4_baseline_covariates_complete,baseline_covariates,final_N_tracts,n_county_clusters,n_singleton_counties
+2023->2024,CER,82386,24465,baseline floor n_policies_Y0 >= 10 (exits kept),24465,24432,poverty_pct_2023 + log_owner_occ_sfh_2023 + flood_eal,24432,1986,455
+2023->2024,CDI,82386,23336,balanced floor n_policies >= 10 in BOTH years,23336,23304,poverty_pct_2023 + log_owner_occ_sfh_2023 + flood_eal,23304,1928,447
+2023->2024,CTU,82386,23336,balanced floor n_policies >= 10 in BOTH years,23336,23304,poverty_pct_2023 + log_owner_occ_sfh_2023 + flood_eal,23304,1928,447
+2023->2024,DII_building,82386,23336,balanced floor n_policies >= 10 in BOTH years,23336,23304,poverty_pct_2023 + log_owner_occ_sfh_2023 + flood_eal,23304,1928,447
+2022->2023,CER,82411,25161,baseline floor n_policies_Y0 >= 10 (exits kept),25161,25119,poverty_pct_2022 + log_owner_occ_sfh_2022 + flood_eal,25119,2025,453
+2022->2023,CDI,82411,23827,balanced floor n_policies >= 10 in BOTH years,23827,23789,poverty_pct_2022 + log_owner_occ_sfh_2022 + flood_eal,23789,1959,469
+2022->2023,CTU,82411,23827,balanced floor n_policies >= 10 in BOTH years,23827,23789,poverty_pct_2022 + log_owner_occ_sfh_2022 + flood_eal,23789,1959,469
+2022->2023,DII_building,82411,23827,balanced floor n_policies >= 10 in BOTH years,23827,23789,poverty_pct_2022 + log_owner_occ_sfh_2022 + flood_eal,23789,1959,469

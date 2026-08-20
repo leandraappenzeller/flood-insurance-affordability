@@ -1,0 +1,39 @@
+area,check,result,evidence
+Production safety,production config.YEARS unchanged,PASS,"config.py still reads YEARS = [2023, 2024]; the shadows carry their own generated config (02_shadow_environment_manifest.csv)"
+Production safety,no canonical parquet rewritten,PASS,every derived path resolves under the shadow root; data/processed digests in 01_frozen_reference_manifest.csv are the pre-audit ones
+Production safety,no canonical SQ3 table rewritten,PASS,the audit writes only under output/tables/diagnostics/equity_2022_extension_audit/
+Production safety,frozen numerical blocks unchanged,PASS,"35_indicator_positive_control_23_24.csv reproduces the frozen H6b coefficients from the frozen file, i.e. the file still holds them"
+Production safety,production config.py edited,PASS,NO. The only code deviation anywhere is one row added to ACS_VINTAGE in the shadow DOWNLOAD environment (EQ22-006)
+Shadow positive control,23/24 stage 03 reproduction,PASS,"03_positive_control_2023_2024.csv — value-level, all 30 columns, 7,696,049 rows"
+Shadow positive control,23/24 ACS stage 06 reproduction,PASS,03_positive_control_2023_2024.csv — acs_analysis_2023 and _2024
+Shadow positive control,23/24 stage 07 FIAR reproduction,PASS,"03_positive_control_2023_2024.csv — fiar_tract and matched_tract, both years"
+Shadow positive control,23/24 indicator panel reproduction,PASS,03_positive_control_2023_2024.csv — dyn_panel_tract
+Shadow positive control,ACS raw re-pull reproduces the frozen files,PASS,shadow_receipts/acs_raw_2023_repull_reproducibility.csv — 48/48
+Shadow positive control,H6b model adapter reproduces the frozen block,PASS,35_indicator_positive_control_23_24.csv — 36/36 checks
+Shadow positive control,H6a levels adapter reproduces the frozen block,PASS,"45_h6a_2022_diagnostic.csv, levels_adapter_gate"
+2022 NFIP,raw snapshot complete,PASS,06_snapshot_completeness_raw_vs_stage00.csv
+2022 NFIP,stage 00 is a superset of the snapshot candidates,PASS,06_snapshot_completeness_raw_vs_stage00.csv
+2022 NFIP,2021-effective policies correctly handled,PASS,08_2021_effective_policy_recovery.csv — the bound resolves to 2021 and no 2021-effective policy is in the snapshot; 100% are 2022-effective
+2022 NFIP,same 26 substantive filters,PASS,"09_filter_definition_registry.csv; the per-year chain reproduces production's count exactly for 2022, 2023 and 2024"
+2022 NFIP,no unknown deductible code silently mapped,PASS,16_deductible_2022_comparability.csv
+2022 NFIP,no new/unknown code in any filtered categorical,REQUIRES_AUTHOR_DECISION,"12_nfip_codebook_stability.csv — no code is UNKNOWN, but 22 codes are PRESENT IN 2022 ONLY (the legacy rating regime). They are known FEMA codes, not unmapped ones; what they change is COMPOSITION, not definition. Issue EQ22-007."
+2022 NFIP,snapshot counting unit used throughout,PASS,07_snapshot_predicate_audit.csv; every 2022 artefact carries counting_unit = snapshot
+ACS,official 2022 metadata verified,PASS,"21_acs_variable_vintage_comparability.csv — labels, concepts and universes read from api.census.gov, never inferred"
+ACS,2018-2022 estimate period verified,PASS,25_acs_overlap_interpretation.md; the dollar tables' own official concept strings name the 2022 price year
+ACS,all required tables available for 2022,PASS,21_acs_variable_vintage_comparability.csv — 77/77 comparable
+ACS,D2 owner-occupied SFH identity verified,PASS,"22_b25032_2022_validation.csv — ten categories add to the owner total and the owner total equals B25003 in every tract, all three vintages"
+ACS,B25118 structure verified,PASS,"23_b25118_2022_validation.csv — same 11 categories, same boundaries, same open top, additive in every tract"
+ACS,race variables verified,PASS,"21_acs_variable_vintage_comparability.csv (B03002, B01001)"
+Geography,FIPS string integrity,PASS,every key is an 11-character zero-padded string; the SQ2 panel join is 1:1 and build_equity_frame asserts uniqueness
+Geography,Connecticut verified,PASS,28_connecticut_2022_audit.csv — 0 genuinely unresolved CT tracts in any year; the 40/26/15 outside the rename are retired 2010 GEOIDs
+Geography,crosswalk conservation,PASS,30_crosswalk_conservation.csv — 20/20
+Geography,no unexplained many-to-many join,PASS,"29_tract_vintage_recovery_2022.csv classifies every unmatched tract by topology; many_to_many rows are the documented vintage_requires_allocation route, not a silent join"
+Indicators,CER exact,PASS,34_indicator_formula_validation_22_23.csv
+Indicators,CDI exact,PASS,34_indicator_formula_validation_22_23.csv
+Indicators,CTU exact,PASS,34_indicator_formula_validation_22_23.csv
+Indicators,DII_building exact,PASS,34_indicator_formula_validation_22_23.csv
+Indicators,positive-sign convention unchanged,PASS,sq3_changes_core.CHANGE_SPECS is untouched; build_change_frame's own assertion that a fully exited tract carries CER = 1 ran and passed in both shadow runs
+Temporal modelling,22->23 uses 2022 baseline controls,PASS,"h6b_interval_comparison.csv, controls column: poverty_pct_2022 + log_owner_occ_sfh_2022 + flood_eal + State FE"
+Temporal modelling,23->24 remains frozen with 2023 baseline controls,PASS,35_indicator_positive_control_23_24.csv
+Temporal modelling,fixed NRI not re-vintaged,PASS,39_nri_join_2022.csv; sq3_equity_core.FIXED_CONTEXT_COLUMNS
+Temporal modelling,interval difference not tested naively,PASS,"h6b_interval_comparison.csv, interval_difference_test column — no independent-sample z-test is computed"

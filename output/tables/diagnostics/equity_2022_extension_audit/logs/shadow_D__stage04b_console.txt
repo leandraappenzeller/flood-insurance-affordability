@@ -1,0 +1,256 @@
+
+Loading B03002 (Hispanic or Latino Origin by Race (B03002)) — ACS 2022 — analysis year 2022
+  AL: 1,437 tracts
+  AK: 177 tracts
+  AZ: 1,765 tracts
+  AR: 823 tracts
+  CA: 9,129 tracts
+  CO: 1,447 tracts
+  CT: 884 tracts
+  DE: 262 tracts
+  FL: 5,160 tracts
+  GA: 2,796 tracts
+  HI: 461 tracts
+  ID: 456 tracts
+  IL: 3,265 tracts
+  IN: 1,696 tracts
+  IA: 896 tracts
+  KS: 829 tracts
+  KY: 1,306 tracts
+  LA: 1,388 tracts
+  ME: 407 tracts
+  MD: 1,475 tracts
+  MA: 1,620 tracts
+  MI: 3,017 tracts
+  MN: 1,505 tracts
+  MS: 878 tracts
+  MO: 1,654 tracts
+  MT: 319 tracts
+  NE: 553 tracts
+  NV: 779 tracts
+  NH: 350 tracts
+  NJ: 2,181 tracts
+  NM: 612 tracts
+  NY: 5,411 tracts
+  NC: 2,672 tracts
+  ND: 228 tracts
+  OH: 3,168 tracts
+  OK: 1,205 tracts
+  OR: 1,001 tracts
+  PA: 3,446 tracts
+  RI: 250 tracts
+  SC: 1,323 tracts
+  SD: 242 tracts
+  TN: 1,701 tracts
+  TX: 6,896 tracts
+  UT: 716 tracts
+  VT: 193 tracts
+  VA: 2,198 tracts
+  WA: 1,784 tracts
+  WV: 546 tracts
+  WI: 1,542 tracts
+  WY: 160 tracts
+  DC: 206 tracts
+  Saved: acs_B03002_2022.parquet  (84,415 tracts, 51 states)
+
+Loading B01001 (Total Population (B01001) — denominator cross-check only) — ACS 2022 — analysis year 2022
+  AL: 1,437 tracts
+  AK: 177 tracts
+  AZ: 1,765 tracts
+  AR: 823 tracts
+  CA: 9,129 tracts
+  CO: 1,447 tracts
+  CT: 884 tracts
+  DE: 262 tracts
+  FL: 5,160 tracts
+  GA: 2,796 tracts
+  HI: 461 tracts
+  ID: 456 tracts
+  IL: 3,265 tracts
+  IN: 1,696 tracts
+  IA: 896 tracts
+  KS: 829 tracts
+  KY: 1,306 tracts
+  LA: 1,388 tracts
+  ME: 407 tracts
+  MD: 1,475 tracts
+  MA: 1,620 tracts
+  MI: 3,017 tracts
+  MN: 1,505 tracts
+  MS: 878 tracts
+  MO: 1,654 tracts
+  MT: 319 tracts
+  NE: 553 tracts
+  NV: 779 tracts
+  NH: 350 tracts
+  NJ: 2,181 tracts
+  NM: 612 tracts
+  NY: 5,411 tracts
+  NC: 2,672 tracts
+  ND: 228 tracts
+  OH: 3,168 tracts
+  OK: 1,205 tracts
+  OR: 1,001 tracts
+  PA: 3,446 tracts
+  RI: 250 tracts
+  SC: 1,323 tracts
+  SD: 242 tracts
+  TN: 1,701 tracts
+  TX: 6,896 tracts
+  UT: 716 tracts
+  VT: 193 tracts
+  VA: 2,198 tracts
+  WA: 1,784 tracts
+  WV: 546 tracts
+  WI: 1,542 tracts
+  WY: 160 tracts
+  DC: 206 tracts
+  Saved: acs_B01001_2022.parquet  (84,415 tracts, 51 states)
+
+  B03002_001 == B01001_001 for 83,617 of 83,617 positive-population tracts (100.0000%)
+
+  S33 composition validation
+    n_tracts                           84415
+    n_zero_population                  798
+    n_positive_population              83617
+    max_abs_share_sum_residual         2.220446049250313e-16
+    n_share_sum_outside_tolerance      0
+    n_negative_other_count             0
+    n_share_below_0                    0
+    n_share_above_1                    0
+    n_missing_share_positive_pop       0
+    denominator_check_n                83617
+    denominator_check_agree            83617
+    denominator_check_pct              100.0
+
+  Saved: data\processed\acs_race_2022.parquet  (84,415 tracts, 798 zero-population)
+
+Loading B03002 (Hispanic or Latino Origin by Race (B03002)) — ACS 2023 — analysis year 2023
+  AL: 1,437 tracts
+  AK: 177 tracts
+  AZ: 1,765 tracts
+  AR: 823 tracts
+  CA: 9,129 tracts
+  CO: 1,447 tracts
+  CT: 884 tracts
+  DE: 262 tracts
+  FL: 5,160 tracts
+  GA: 2,796 tracts
+  HI: 461 tracts
+  ID: 456 tracts
+  IL: 3,265 tracts
+  IN: 1,696 tracts
+  IA: 896 tracts
+  KS: 829 tracts
+  KY: 1,306 tracts
+  LA: 1,388 tracts
+  ME: 407 tracts
+  MD: 1,475 tracts
+  MA: 1,620 tracts
+  MI: 3,017 tracts
+  MN: 1,505 tracts
+  MS: 878 tracts
+  MO: 1,654 tracts
+  MT: 319 tracts
+  NE: 553 tracts
+  NV: 779 tracts
+  NH: 350 tracts
+  NJ: 2,181 tracts
+  NM: 612 tracts
+  NY: 5,396 tracts
+  NC: 2,672 tracts
+  ND: 228 tracts
+  OH: 3,168 tracts
+  OK: 1,205 tracts
+  OR: 1,001 tracts
+  PA: 3,446 tracts
+  RI: 250 tracts
+  SC: 1,323 tracts
+  SD: 242 tracts
+  TN: 1,701 tracts
+  TX: 6,896 tracts
+  UT: 716 tracts
+  VT: 193 tracts
+  VA: 2,198 tracts
+  WA: 1,784 tracts
+  WV: 546 tracts
+  WI: 1,542 tracts
+  WY: 160 tracts
+  DC: 206 tracts
+  Saved: acs_B03002_2023.parquet  (84,400 tracts, 51 states)
+
+Loading B01001 (Total Population (B01001) — denominator cross-check only) — ACS 2023 — analysis year 2023
+  AL: 1,437 tracts
+  AK: 177 tracts
+  AZ: 1,765 tracts
+  AR: 823 tracts
+  CA: 9,129 tracts
+  CO: 1,447 tracts
+  CT: 884 tracts
+  DE: 262 tracts
+  FL: 5,160 tracts
+  GA: 2,796 tracts
+  HI: 461 tracts
+  ID: 456 tracts
+  IL: 3,265 tracts
+  IN: 1,696 tracts
+  IA: 896 tracts
+  KS: 829 tracts
+  KY: 1,306 tracts
+  LA: 1,388 tracts
+  ME: 407 tracts
+  MD: 1,475 tracts
+  MA: 1,620 tracts
+  MI: 3,017 tracts
+  MN: 1,505 tracts
+  MS: 878 tracts
+  MO: 1,654 tracts
+  MT: 319 tracts
+  NE: 553 tracts
+  NV: 779 tracts
+  NH: 350 tracts
+  NJ: 2,181 tracts
+  NM: 612 tracts
+  NY: 5,396 tracts
+  NC: 2,672 tracts
+  ND: 228 tracts
+  OH: 3,168 tracts
+  OK: 1,205 tracts
+  OR: 1,001 tracts
+  PA: 3,446 tracts
+  RI: 250 tracts
+  SC: 1,323 tracts
+  SD: 242 tracts
+  TN: 1,701 tracts
+  TX: 6,896 tracts
+  UT: 716 tracts
+  VT: 193 tracts
+  VA: 2,198 tracts
+  WA: 1,784 tracts
+  WV: 546 tracts
+  WI: 1,542 tracts
+  WY: 160 tracts
+  DC: 206 tracts
+  Saved: acs_B01001_2023.parquet  (84,400 tracts, 51 states)
+
+  B03002_001 == B01001_001 for 83,611 of 83,611 positive-population tracts (100.0000%)
+
+  S33 composition validation
+    n_tracts                           84400
+    n_zero_population                  789
+    n_positive_population              83611
+    max_abs_share_sum_residual         2.220446049250313e-16
+    n_share_sum_outside_tolerance      0
+    n_negative_other_count             0
+    n_share_below_0                    0
+    n_share_above_1                    0
+    n_missing_share_positive_pop       0
+    denominator_check_n                83611
+    denominator_check_agree            83611
+    denominator_check_pct              100.0
+
+  Saved: data\processed\acs_race_2023.parquet  (84,400 tracts, 789 zero-population)
+
+  provenance manifest                          output/tables/provenance/acs_race_load_manifest.json
+
+Script finished.

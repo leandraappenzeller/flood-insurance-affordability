@@ -1,0 +1,45 @@
+item,value,note
+CT legacy->planning-region tract pairs built,879,"expected 879; Connecticut legacy-county to planning-region tract GEOID rename, forced bijection over the official Census 2020 and 2022"
+mapping is a bijection,True,
+2022: CT NFIP tracts in the analysis file,743,
+2022: CT NFIP policies,15697,
+2022: NFIP tracts on LEGACY county codes (09001-09015),743,these need the rename
+2022: NFIP tracts already on PLANNING-REGION codes,0,
+2022: NFIP tracts matching the ACS universe directly,0,
+2022: legacy NFIP tracts covered by the rename,703,
+2022: legacy NFIP tracts outside the CT rename,40,the rename covers 2020-vintage CT tracts only
+"2022: of those, RETIRED 2010-vintage CT tract ids",40,"verified present as GEOID_TRACT_10 and absent as GEOID_TRACT_20 in the official relationship file; these are handled by the 2010<->2020 vintage machinery, NOT a CT harmonisation failure — see 29_tract_vintage_recovery"
+2022: policies in retired-2010 CT tracts,279,
+2022: GENUINELY UNRESOLVED CT tracts,0,neither in the CT rename nor a retired 2010 id; any nonzero value here is at least MATERIAL
+2022: policies in genuinely unresolved CT tracts,0,
+2022: ACS CT tracts,869,planning-region GEOIDs in every vintage — verified in 27_acs_tract_geography.csv
+2022: mass conservation — policies before vs after the rename,True,"a rename moves no policy between tracts, so the total must be unchanged"
+2022: building coverage in CT,3533736900.0,$
+2023: CT NFIP tracts in the analysis file,727,
+2023: CT NFIP policies,15425,
+2023: NFIP tracts on LEGACY county codes (09001-09015),727,these need the rename
+2023: NFIP tracts already on PLANNING-REGION codes,0,
+2023: NFIP tracts matching the ACS universe directly,0,
+2023: legacy NFIP tracts covered by the rename,701,
+2023: legacy NFIP tracts outside the CT rename,26,the rename covers 2020-vintage CT tracts only
+"2023: of those, RETIRED 2010-vintage CT tract ids",26,"verified present as GEOID_TRACT_10 and absent as GEOID_TRACT_20 in the official relationship file; these are handled by the 2010<->2020 vintage machinery, NOT a CT harmonisation failure — see 29_tract_vintage_recovery"
+2023: policies in retired-2010 CT tracts,137,
+2023: GENUINELY UNRESOLVED CT tracts,0,neither in the CT rename nor a retired 2010 id; any nonzero value here is at least MATERIAL
+2023: policies in genuinely unresolved CT tracts,0,
+2023: ACS CT tracts,870,planning-region GEOIDs in every vintage — verified in 27_acs_tract_geography.csv
+2023: mass conservation — policies before vs after the rename,True,"a rename moves no policy between tracts, so the total must be unchanged"
+2023: building coverage in CT,3501665000.0,$
+2024: CT NFIP tracts in the analysis file,720,
+2024: CT NFIP policies,15206,
+2024: NFIP tracts on LEGACY county codes (09001-09015),720,these need the rename
+2024: NFIP tracts already on PLANNING-REGION codes,0,
+2024: NFIP tracts matching the ACS universe directly,0,
+2024: legacy NFIP tracts covered by the rename,705,
+2024: legacy NFIP tracts outside the CT rename,15,the rename covers 2020-vintage CT tracts only
+"2024: of those, RETIRED 2010-vintage CT tract ids",15,"verified present as GEOID_TRACT_10 and absent as GEOID_TRACT_20 in the official relationship file; these are handled by the 2010<->2020 vintage machinery, NOT a CT harmonisation failure — see 29_tract_vintage_recovery"
+2024: policies in retired-2010 CT tracts,32,
+2024: GENUINELY UNRESOLVED CT tracts,0,neither in the CT rename nor a retired 2010 id; any nonzero value here is at least MATERIAL
+2024: policies in genuinely unresolved CT tracts,0,
+2024: ACS CT tracts,870,planning-region GEOIDs in every vintage — verified in 27_acs_tract_geography.csv
+2024: mass conservation — policies before vs after the rename,True,"a rename moves no policy between tracts, so the total must be unchanged"
+2024: building coverage in CT,3478336000.0,$

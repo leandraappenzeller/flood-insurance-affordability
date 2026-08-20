@@ -1,0 +1,34 @@
+year,check,value,detail
+2022,tracts in B25032,84415,"raw pull, all 50 states + DC + territories as downloaded"
+2022,tracts after inner join to B25003,84415,the tenure table the owner total is checked against
+2022,ten owner categories add to the published owner total,84415,0 tracts fail additivity
+2022,additivity holds for every tract,True,B25032_002E == sum of the ten owner structure categories
+2022,B25032 owner total == B25003 owner_occupied,84415,0 tracts disagree; both universes are occupied housing units
+2022,"owner_occ_sfh = detached + attached, total",72154750,"the D2 construct, summed nationally"
+2022,owner_occ_sfh == 0 (ratio undefined),2313,these tracts have no denominator for relative presence
+2022,owner_occ_sfh missing,0,
+2022,"owner_occ_sfh share of owner-occupied stock, mean",0.8566,composition check: a shift here would change the denominator's meaning between vintages
+2022,"aggregated SFH MOE, median relative",0.197341,"sqrt(detached_moe^2 + attached_moe^2) / sfh; the aggregation IGNORES covariance, as the production denominator diagnostic states"
+2022,tracts with relative MOE > 0.5,5978,
+2023,tracts in B25032,84400,"raw pull, all 50 states + DC + territories as downloaded"
+2023,tracts after inner join to B25003,84400,the tenure table the owner total is checked against
+2023,ten owner categories add to the published owner total,84400,0 tracts fail additivity
+2023,additivity holds for every tract,True,B25032_002E == sum of the ten owner structure categories
+2023,B25032 owner total == B25003 owner_occupied,84400,0 tracts disagree; both universes are occupied housing units
+2023,"owner_occ_sfh = detached + attached, total",73403768,"the D2 construct, summed nationally"
+2023,owner_occ_sfh == 0 (ratio undefined),2302,these tracts have no denominator for relative presence
+2023,owner_occ_sfh missing,0,
+2023,"owner_occ_sfh share of owner-occupied stock, mean",0.856735,composition check: a shift here would change the denominator's meaning between vintages
+2023,"aggregated SFH MOE, median relative",0.196784,"sqrt(detached_moe^2 + attached_moe^2) / sfh; the aggregation IGNORES covariance, as the production denominator diagnostic states"
+2023,tracts with relative MOE > 0.5,6024,
+2024,tracts in B25032,84401,"raw pull, all 50 states + DC + territories as downloaded"
+2024,tracts after inner join to B25003,84401,the tenure table the owner total is checked against
+2024,ten owner categories add to the published owner total,84401,0 tracts fail additivity
+2024,additivity holds for every tract,True,B25032_002E == sum of the ten owner structure categories
+2024,B25032 owner total == B25003 owner_occupied,84401,0 tracts disagree; both universes are occupied housing units
+2024,"owner_occ_sfh = detached + attached, total",74589264,"the D2 construct, summed nationally"
+2024,owner_occ_sfh == 0 (ratio undefined),2330,these tracts have no denominator for relative presence
+2024,owner_occ_sfh missing,0,
+2024,"owner_occ_sfh share of owner-occupied stock, mean",0.856722,composition check: a shift here would change the denominator's meaning between vintages
+2024,"aggregated SFH MOE, median relative",0.196068,"sqrt(detached_moe^2 + attached_moe^2) / sfh; the aggregation IGNORES covariance, as the production denominator diagnostic states"
+2024,tracts with relative MOE > 0.5,6024,

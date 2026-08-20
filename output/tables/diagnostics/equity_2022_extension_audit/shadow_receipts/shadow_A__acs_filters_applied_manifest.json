@@ -1,0 +1,342 @@
+{
+  "analysis": "ACS analysis sample: table merge and quality filters",
+  "script": "06_acs_filters_applied.py",
+  "executed_utc": "2026-08-20T07:56:15+00:00",
+  "runtime_seconds": 1.425,
+  "environment": {
+    "python_version": "3.12.13",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "packages": {
+      "numpy": "2.5.0",
+      "pandas": "3.0.3",
+      "duckdb": "1.5.4",
+      "pyarrow": "24.0.0",
+      "scipy": "1.18.0",
+      "matplotlib": "3.11.0"
+    }
+  },
+  "git": {
+    "commit": null,
+    "branch": null,
+    "working_tree_dirty": null,
+    "dirty_entries": [],
+    "untracked_artefacts_ignored": null,
+    "allow_dirty_flag": true,
+    "reproducibility_status": "UNKNOWN: git is unavailable, so the working tree could not be checked and the outputs cannot be tied to a commit"
+  },
+  "inputs": [
+    {
+      "path": "data/raw/acs_B19013_2023.parquet",
+      "sha256": "de329df96d0eb6916a47bbf34e89137502d9af6b69d0d077132aaf608cc52b7b"
+    },
+    {
+      "path": "data/raw/acs_B19001_2023.parquet",
+      "sha256": "852e375b7e1e3bd0f5eb676b16bf5296031a805386b42f407743fbe2b2dc9677"
+    },
+    {
+      "path": "data/raw/acs_B25003_2023.parquet",
+      "sha256": "e5e172476ec5f8276aa772b604c914ef04a3682647748886cad80df837d32d51"
+    },
+    {
+      "path": "data/raw/acs_B25091_2023.parquet",
+      "sha256": "4d9b13553dffe6f921482f61cf9d8853af4c7c25ab1f999d9b6bcadfbf64b9c3"
+    },
+    {
+      "path": "data/raw/acs_B17001_2023.parquet",
+      "sha256": "808ed44c57f11c4d86cca6550a0ac37b6b160c958987e682c4984d863c26d18d"
+    },
+    {
+      "path": "data/raw/acs_B25119_2023.parquet",
+      "sha256": "50ca613f71982876e09e2b2ffd7771b8d77eb89f39ec1c353ac2e461ee16d630"
+    },
+    {
+      "path": "data/raw/acs_B25032_2023.parquet",
+      "sha256": "4415f27c21e7b44da4033718978d7fbe3c36c42ad142845ae04b52a7eb2263e2"
+    },
+    {
+      "path": "data/raw/acs_B25118_2023.parquet",
+      "sha256": "5c97403dd04308b3991922ee7c9bb5018f44afc1bb9cce336b8b23b63d64107c"
+    },
+    {
+      "path": "data/raw/acs_B19013_2024.parquet",
+      "sha256": "cc9054715cd88ed8ceeae318b361aefa40fea37801fa00083ad6e451d6ef59db"
+    },
+    {
+      "path": "data/raw/acs_B19001_2024.parquet",
+      "sha256": "90e91d159048b19d2da6dc31a2d8b688b8bd200ef960f8a67768d4c018af5dc7"
+    },
+    {
+      "path": "data/raw/acs_B25003_2024.parquet",
+      "sha256": "d4416ef7eca31d3d11d576c38a17aee8c300517992897fcda8d1d13ff2579122"
+    },
+    {
+      "path": "data/raw/acs_B25091_2024.parquet",
+      "sha256": "c27415a069c368419c0bea7092075b9efff4483169b34892b471f92e1078fd2e"
+    },
+    {
+      "path": "data/raw/acs_B17001_2024.parquet",
+      "sha256": "08b5580daefb1006939cfb482d0f80daa1099a9fc344a1ebcb7c9e6acf68f753"
+    },
+    {
+      "path": "data/raw/acs_B25119_2024.parquet",
+      "sha256": "3be06947594abba74a0f7a6bea33d7147184721219332621f97f2b98745d314e"
+    },
+    {
+      "path": "data/raw/acs_B25032_2024.parquet",
+      "sha256": "095b200d4af77a259097782da9d8ab50d8c5163c71716c7d29692c4939711fa8"
+    },
+    {
+      "path": "data/raw/acs_B25118_2024.parquet",
+      "sha256": "471373c51d99da065dd46e20e25d0dac3a1005a68df4ec8ebe68d8a6f898648c"
+    }
+  ],
+  "provenance": {
+    "inputs": [
+      {
+        "path": "data/raw/acs_B19013_2023.parquet",
+        "sha256": "de329df96d0eb6916a47bbf34e89137502d9af6b69d0d077132aaf608cc52b7b",
+        "size_bytes": 2645477,
+        "modified_utc": "2026-07-27T12:36:45+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/acs_B19001_2023.parquet",
+        "sha256": "852e375b7e1e3bd0f5eb676b16bf5296031a805386b42f407743fbe2b2dc9677",
+        "size_bytes": 3335356,
+        "modified_utc": "2026-07-27T12:37:57+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/acs_B25003_2023.parquet",
+        "sha256": "e5e172476ec5f8276aa772b604c914ef04a3682647748886cad80df837d32d51",
+        "size_bytes": 1826018,
+        "modified_utc": "2026-07-27T12:38:42+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/acs_B25091_2023.parquet",
+        "sha256": "4d9b13553dffe6f921482f61cf9d8853af4c7c25ab1f999d9b6bcadfbf64b9c3",
+        "size_bytes": 1802063,
+        "modified_utc": "2026-07-27T12:40:12+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/acs_B17001_2023.parquet",
+        "sha256": "808ed44c57f11c4d86cca6550a0ac37b6b160c958987e682c4984d863c26d18d",
+        "size_bytes": 1716039,
+        "modified_utc": "2026-07-27T12:39:26+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/acs_B25119_2023.parquet",
+        "sha256": "50ca613f71982876e09e2b2ffd7771b8d77eb89f39ec1c353ac2e461ee16d630",
+        "size_bytes": 3749749,
+        "modified_utc": "2026-07-27T12:41:18+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/acs_B25032_2023.parquet",
+        "sha256": "4415f27c21e7b44da4033718978d7fbe3c36c42ad142845ae04b52a7eb2263e2",
+        "size_bytes": 2506611,
+        "modified_utc": "2026-08-19T13:56:01+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/acs_B25118_2023.parquet",
+        "sha256": "5c97403dd04308b3991922ee7c9bb5018f44afc1bb9cce336b8b23b63d64107c",
+        "size_bytes": 2886463,
+        "modified_utc": "2026-08-19T13:57:04+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/acs_B19013_2024.parquet",
+        "sha256": "cc9054715cd88ed8ceeae318b361aefa40fea37801fa00083ad6e451d6ef59db",
+        "size_bytes": 2514797,
+        "modified_utc": "2026-07-27T12:42:07+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/acs_B19001_2024.parquet",
+        "sha256": "90e91d159048b19d2da6dc31a2d8b688b8bd200ef960f8a67768d4c018af5dc7",
+        "size_bytes": 3334580,
+        "modified_utc": "2026-07-27T12:43:15+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/acs_B25003_2024.parquet",
+        "sha256": "d4416ef7eca31d3d11d576c38a17aee8c300517992897fcda8d1d13ff2579122",
+        "size_bytes": 1827226,
+        "modified_utc": "2026-07-27T12:44:00+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/acs_B25091_2024.parquet",
+        "sha256": "c27415a069c368419c0bea7092075b9efff4483169b34892b471f92e1078fd2e",
+        "size_bytes": 1803092,
+        "modified_utc": "2026-07-27T12:45:29+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/acs_B17001_2024.parquet",
+        "sha256": "08b5580daefb1006939cfb482d0f80daa1099a9fc344a1ebcb7c9e6acf68f753",
+        "size_bytes": 1717012,
+        "modified_utc": "2026-07-27T12:44:44+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/acs_B25119_2024.parquet",
+        "sha256": "3be06947594abba74a0f7a6bea33d7147184721219332621f97f2b98745d314e",
+        "size_bytes": 3826932,
+        "modified_utc": "2026-07-27T12:46:42+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/acs_B25032_2024.parquet",
+        "sha256": "095b200d4af77a259097782da9d8ab50d8c5163c71716c7d29692c4939711fa8",
+        "size_bytes": 2509499,
+        "modified_utc": "2026-08-19T13:58:06+00:00",
+        "status": "read"
+      },
+      {
+        "path": "data/raw/acs_B25118_2024.parquet",
+        "sha256": "471373c51d99da065dd46e20e25d0dac3a1005a68df4ec8ebe68d8a6f898648c",
+        "size_bytes": 2891952,
+        "modified_utc": "2026-08-19T13:59:09+00:00",
+        "status": "read"
+      }
+    ],
+    "environment_files": [
+      {
+        "path": "environment.yml",
+        "sha256": "a29d66a4ef02c0c563269b074a7991ddb8fa777b7e40eb5048e99b5d71af0c86",
+        "size_bytes": 4898,
+        "modified_utc": "2026-07-28T12:00:36+00:00",
+        "status": "read"
+      },
+      {
+        "path": "requirements.lock.txt",
+        "sha256": "3f3376cebeb20a4359849a86c0245e5586d99898fbe5ee88356182907cb8bfd0",
+        "size_bytes": 15968,
+        "modified_utc": "2026-07-28T12:00:52+00:00",
+        "status": "read"
+      }
+    ],
+    "upstream_acquisition": {
+      "status": "absent",
+      "path": "data/provenance.json",
+      "unrecorded_acquisition_facts": [
+        "the OpenFEMA NFIP download date and dataset version (established by 00_nfip_data_load.py, not written down)",
+        "the ACS API call date (established by 04_acs_data_load.py, not written down)",
+        "the Census 2020<->2010 tract relationship file's date and download source (a manual download)"
+      ],
+      "note": "capturing these is a change to 00 and 04, which are outside the scope of the SQ1 pass that added this block. Until then this manifest can identify the FILES its numbers came from, by digest, but not WHEN those files were obtained."
+    }
+  },
+  "seed": null,
+  "warnings": [],
+  "stale_inputs_overridden": [],
+  "outputs": [
+    "data/processed/acs_analysis_2023.parquet",
+    "data/processed/acs_analysis_2024.parquet"
+  ],
+  "role": "ACS analysis-sample construction (stage 06)",
+  "declared_inputs": [
+    {
+      "path": "data/raw/acs_B19013_2023.parquet",
+      "produced_by": "04_acs_data_load.py",
+      "status": "present"
+    },
+    {
+      "path": "data/raw/acs_B19001_2023.parquet",
+      "produced_by": "04_acs_data_load.py",
+      "status": "present"
+    },
+    {
+      "path": "data/raw/acs_B25003_2023.parquet",
+      "produced_by": "04_acs_data_load.py",
+      "status": "present"
+    },
+    {
+      "path": "data/raw/acs_B25091_2023.parquet",
+      "produced_by": "04_acs_data_load.py",
+      "status": "present"
+    },
+    {
+      "path": "data/raw/acs_B17001_2023.parquet",
+      "produced_by": "04_acs_data_load.py",
+      "status": "present"
+    },
+    {
+      "path": "data/raw/acs_B25119_2023.parquet",
+      "produced_by": "04_acs_data_load.py",
+      "status": "present"
+    },
+    {
+      "path": "data/raw/acs_B25032_2023.parquet",
+      "produced_by": "04_acs_data_load.py",
+      "status": "present"
+    },
+    {
+      "path": "data/raw/acs_B25118_2023.parquet",
+      "produced_by": "04_acs_data_load.py",
+      "status": "present"
+    },
+    {
+      "path": "data/raw/acs_B19013_2024.parquet",
+      "produced_by": "04_acs_data_load.py",
+      "status": "present"
+    },
+    {
+      "path": "data/raw/acs_B19001_2024.parquet",
+      "produced_by": "04_acs_data_load.py",
+      "status": "present"
+    },
+    {
+      "path": "data/raw/acs_B25003_2024.parquet",
+      "produced_by": "04_acs_data_load.py",
+      "status": "present"
+    },
+    {
+      "path": "data/raw/acs_B25091_2024.parquet",
+      "produced_by": "04_acs_data_load.py",
+      "status": "present"
+    },
+    {
+      "path": "data/raw/acs_B17001_2024.parquet",
+      "produced_by": "04_acs_data_load.py",
+      "status": "present"
+    },
+    {
+      "path": "data/raw/acs_B25119_2024.parquet",
+      "produced_by": "04_acs_data_load.py",
+      "status": "present"
+    },
+    {
+      "path": "data/raw/acs_B25032_2024.parquet",
+      "produced_by": "04_acs_data_load.py",
+      "status": "present"
+    },
+    {
+      "path": "data/raw/acs_B25118_2024.parquet",
+      "produced_by": "04_acs_data_load.py",
+      "status": "present"
+    }
+  ],
+  "config": {
+    "years": [
+      2023,
+      2024
+    ],
+    "acs_tables": [
+      "B19013",
+      "B19001",
+      "B25003",
+      "B25091",
+      "B17001",
+      "B25119",
+      "B25032",
+      "B25118"
+    ]
+  },
+  "manifest_path": "output/tables/provenance/acs_filters_applied_manifest.json"
+}

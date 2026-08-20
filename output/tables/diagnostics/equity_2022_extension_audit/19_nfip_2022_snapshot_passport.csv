@@ -1,0 +1,53 @@
+snapshot_date,stage00_pair,step,value,unit,counting_unit
+2022-12-31,B_2022_2023,A raw structural snapshot candidates,3103753,records,snapshot
+2022-12-31,B_2022_2023,B after stage 00 (all pair years),9728740,records,snapshot
+2022-12-31,B_2022_2023,C stage 00 records in force at the snapshot,3103753,records,snapshot
+2022-12-31,B_2022_2023,D after the 26 quality/structural filters (all pair years),8021860,records,snapshot
+2022-12-31,B_2022_2023,"E in force at the snapshot, post-filter",2576199,records,snapshot
+2022-12-31,B_2022_2023,F unique record ids at E,2576199,ids,snapshot
+2022-12-31,B_2022_2023,G distinct census tracts at E,72510,tracts,snapshot
+2022-12-31,B_2022_2023,H distinct counties at E,3013,counties,snapshot
+2022-12-31,B_2022_2023,I distinct property states at E,55,states,snapshot
+2022-12-31,B_2022_2023,J FINAL thesis snapshot: 50 states + DC only,2574051,policies in force,snapshot
+2022-12-31,B_2022_2023,K tracts at J,71996,tracts,snapshot
+2022-12-31,B_2022_2023,L counties at J,2936,counties,snapshot
+2022-12-31,B_2022_2023,M state FIPS at J,51,state FIPS,snapshot
+2023-12-31,B_2022_2023,A raw structural snapshot candidates,3012390,records,snapshot
+2023-12-31,B_2022_2023,B after stage 00 (all pair years),9728740,records,snapshot
+2023-12-31,B_2022_2023,C stage 00 records in force at the snapshot,3012390,records,snapshot
+2023-12-31,B_2022_2023,D after the 26 quality/structural filters (all pair years),8021860,records,snapshot
+2023-12-31,B_2022_2023,"E in force at the snapshot, post-filter",2497756,records,snapshot
+2023-12-31,B_2022_2023,F unique record ids at E,2497756,ids,snapshot
+2023-12-31,B_2022_2023,G distinct census tracts at E,71338,tracts,snapshot
+2023-12-31,B_2022_2023,H distinct counties at E,3008,counties,snapshot
+2023-12-31,B_2022_2023,I distinct property states at E,55,states,snapshot
+2023-12-31,B_2022_2023,J FINAL thesis snapshot: 50 states + DC only,2495113,policies in force,snapshot
+2023-12-31,B_2022_2023,K tracts at J,70779,tracts,snapshot
+2023-12-31,B_2022_2023,L counties at J,2930,counties,snapshot
+2023-12-31,B_2022_2023,M state FIPS at J,51,state FIPS,snapshot
+2023-12-31,A_2023_2024,A raw structural snapshot candidates,3012390,records,snapshot
+2023-12-31,A_2023_2024,B after stage 00 (all pair years),9302012,records,snapshot
+2023-12-31,A_2023_2024,C stage 00 records in force at the snapshot,3012390,records,snapshot
+2023-12-31,A_2023_2024,D after the 26 quality/structural filters (all pair years),7696049,records,snapshot
+2023-12-31,A_2023_2024,"E in force at the snapshot, post-filter",2497756,records,snapshot
+2023-12-31,A_2023_2024,F unique record ids at E,2497756,ids,snapshot
+2023-12-31,A_2023_2024,G distinct census tracts at E,71338,tracts,snapshot
+2023-12-31,A_2023_2024,H distinct counties at E,3008,counties,snapshot
+2023-12-31,A_2023_2024,I distinct property states at E,55,states,snapshot
+2023-12-31,A_2023_2024,J FINAL thesis snapshot: 50 states + DC only,2495113,policies in force,snapshot
+2023-12-31,A_2023_2024,K tracts at J,70779,tracts,snapshot
+2023-12-31,A_2023_2024,L counties at J,2930,counties,snapshot
+2023-12-31,A_2023_2024,M state FIPS at J,51,state FIPS,snapshot
+2024-12-31,A_2023_2024,A raw structural snapshot candidates,2968196,records,snapshot
+2024-12-31,A_2023_2024,B after stage 00 (all pair years),9302012,records,snapshot
+2024-12-31,A_2023_2024,C stage 00 records in force at the snapshot,2968196,records,snapshot
+2024-12-31,A_2023_2024,D after the 26 quality/structural filters (all pair years),7696049,records,snapshot
+2024-12-31,A_2023_2024,"E in force at the snapshot, post-filter",2463139,records,snapshot
+2024-12-31,A_2023_2024,F unique record ids at E,2463139,ids,snapshot
+2024-12-31,A_2023_2024,G distinct census tracts at E,68239,tracts,snapshot
+2024-12-31,A_2023_2024,H distinct counties at E,3007,counties,snapshot
+2024-12-31,A_2023_2024,I distinct property states at E,55,states,snapshot
+2024-12-31,A_2023_2024,J FINAL thesis snapshot: 50 states + DC only,2459950,policies in force,snapshot
+2024-12-31,A_2023_2024,K tracts at J,67653,tracts,snapshot
+2024-12-31,A_2023_2024,L counties at J,2927,counties,snapshot
+2024-12-31,A_2023_2024,M state FIPS at J,51,state FIPS,snapshot

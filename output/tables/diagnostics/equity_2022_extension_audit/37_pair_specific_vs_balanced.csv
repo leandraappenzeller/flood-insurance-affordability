@@ -1,0 +1,6 @@
+margin,N_2022_2023_pair_specific,N_2023_2024_pair_specific,N_common_to_both_intervals,lost_from_2022_2023_by_restricting,lost_from_2023_2024_by_restricting,pct_retained_2022_2023,pct_retained_2023_2024,design_note
+CER,25119,24432,23751,1368,681,94.554,97.213,The pair-specific samples are the NATURAL primary design; the common sample is a diagnostic that asks whether an interval difference could be sample turnover. It is not recommended as primary.
+CDI,23789,23304,22905,884,399,96.284,98.288,The pair-specific samples are the NATURAL primary design; the common sample is a diagnostic that asks whether an interval difference could be sample turnover. It is not recommended as primary.
+CTU,23789,23304,22905,884,399,96.284,98.288,The pair-specific samples are the NATURAL primary design; the common sample is a diagnostic that asks whether an interval difference could be sample turnover. It is not recommended as primary.
+DII_building,23789,23304,22905,884,399,96.284,98.288,The pair-specific samples are the NATURAL primary design; the common sample is a diagnostic that asks whether an interval difference could be sample turnover. It is not recommended as primary.
+"(all four margins, both intervals)",,,22905,,,,,fully balanced three-year set — DIAGNOSTIC ONLY

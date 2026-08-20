@@ -1,0 +1,350 @@
+============================================================================================
+  10_SQ2_INDICATORS  -  Dynamic coverage-erosion indicators
+  Y0=2023 (baseline)  ->  Y1=2024 (comparison)   |   scope=national   geo=tract
+============================================================================================
+  Run configuration
+    weighting      : policy (primary; equal also reported)
+    robust stat    : mean (primary; median/trim10 reported)
+    coverage scope : total (P3)      contents cap : None (V5)
+    DII sign       : +1 (LOCKED: positive = deductible increase)
+    min policies   : 10   panel_cer : baseline   panel_cdidii : both
+    vintage mode   : crosswalk   crosswalk weight : area (V6)
+    inference      : n_boot=2000   n_perm=999   seed=42
+
+  Indicator key  (all six: POSITIVE = adverse / coverage erosion)
+    CER            Coverage Erosion Rate            share of policies lost Y0->Y1
+    CDI            Coverage Decline Index           drop in mean $ coverage per policy
+    DII_building   Deductible Increase (building)   rise in mean building deductible
+    DII_contents   Deductible Increase (contents)   rise in mean contents deductible
+    DII_combined   Deductible Increase (combined)   rise in mean total deductible
+    CTU            Contents Take-Up fall            drop in share buying contents cover
+============================================================================================
+
+--------------------------------------------------------------------------------------------
+  STEP 1 - Build the two-year tract panel
+--------------------------------------------------------------------------------------------
+    aggregate policies to tracts each year -> crosswalk to 2020 geography -> outer-join the years
+    scope='national', vintage='crosswalk', coverage='total'
+
+    per-year build                           2023         2024
+    ----------------------------------------------------------
+    raw tracts                             71,338       68,239
+    territory tracts dropped                  559          586
+    analysis tracts                        70,779       67,653
+    in-force policies                   2,495,113    2,459,950
+    policies w/ contents                2,107,202    2,050,874
+    crosswalk: direct 2020 tract           63,874       63,615
+    crosswalk: split (2010-only)            6,905        4,038
+    crosswalk: -> merged keys              17,681       10,653
+
+    Outer panel: 66,616 tracts   stable=63,407   exit=2,293   entry=916   (exit = lost all policies by 2024, entry = new in 2024)
+
+--------------------------------------------------------------------------------------------
+  STEP 2 - Define the two analysis samples (which tracts count)
+--------------------------------------------------------------------------------------------
+    from 66,616 harmonised tracts, keep:
+      CER sample      >= 10 policies in 2023 (exits kept)         24,528 tracts  (36.8%)
+      CDI/DII sample  >= 10 policies in BOTH 2023 & 2024          23,386 tracts  (35.1%)
+    why two: CER measures extensive erosion (exits retained); CDI/DII need stable both-year means.
+
+--------------------------------------------------------------------------------------------
+  STEP 3 - Assign income terciles (policy-weighted national low / medium / high)
+--------------------------------------------------------------------------------------------
+    tracts cut by the CANONICAL national terciles of tract median household income (core_stats.national_income_tercile_cuts — same cut as SQ2/SQ3)
+  Income terciles (canonical national (core_stats.national_income_tercile_cuts)): low <= $75,313 < medium <= $106,392 < high
+    reference tracts per group: low=10,428  medium=6,938  high=7,110  (income-unmatched: 52)
+
+--------------------------------------------------------------------------------------------
+  STEP 4 - Absolute levels per income tercile, 2023 & 2024  (CER/baseline sample)
+--------------------------------------------------------------------------------------------
+    raw magnitudes + Y0->Y1 change (the normalised income-split indicators are Step 8)
+
+    policies (count)
+      group                 2023            2024          change
+      ----------------------------------------------------------
+      low                779,472         765,130         -14,343
+      medium             781,621         776,404          -5,217
+      high               786,155         776,028         -10,127
+      ALL              2,351,183       2,321,105         -30,078
+
+    total coverage ($, cumulated)
+      group                 2023            2024          change
+      ----------------------------------------------------------
+      low       $206,797,166,956$204,925,341,007 -$1,871,825,949
+      medium    $235,900,079,153$234,951,319,187   -$948,759,966
+      high      $251,725,194,528$248,641,517,814 -$3,083,676,715
+      ALL       $695,548,054,286$689,529,272,983 -$6,018,781,303
+
+    building deductible ($, cum.)
+      group                 2023            2024          change
+      ----------------------------------------------------------
+      low         $1,766,321,917  $1,765,449,255       -$872,662
+      medium      $1,660,252,588  $1,678,274,246    +$18,021,658
+      high        $1,595,186,241  $1,592,620,809     -$2,565,432
+      ALL         $5,030,189,517  $5,044,131,107    +$13,941,590
+
+    contents deductible ($, cum.)
+      group                 2023            2024          change
+      ----------------------------------------------------------
+      low           $938,230,078    $921,773,099    -$16,456,980
+      medium      $1,009,345,856    $999,792,410     -$9,553,446
+      high        $1,028,005,382  $1,015,127,769    -$12,877,613
+      ALL         $2,980,377,975  $2,941,051,897    -$39,326,078
+
+    combined deductible ($, cum.)
+      group                 2023            2024          change
+      ----------------------------------------------------------
+      low         $2,703,241,989  $2,685,997,424    -$17,244,566
+      medium      $2,668,379,092  $2,676,994,606     +$8,615,515
+      high        $2,622,127,288  $2,606,805,470    -$15,321,819
+      ALL         $8,006,971,441  $7,981,939,916    -$25,031,525
+
+    contents take-up (share)
+      group                 2023            2024          change
+      ----------------------------------------------------------
+      low                 79.38%          78.14%          -1.25%
+      medium              85.57%          84.27%          -1.31%
+      high                89.17%          88.34%          -0.83%
+      ALL                 84.72%          83.61%          -1.12%
+
+
+--------------------------------------------------------------------------------------------
+  STEP 5 - Headline indicators + margin decomposition
+--------------------------------------------------------------------------------------------
+    Headline = one number per indicator, whole scope='national' (51 states pooled). The income split (Step 8) and 14_casestudies.py (FL/AZ) break it down.
+
+    indicator          value      pct   what it captures  (+ = adverse / erosion)
+    -----------------------------------------------------------------------------
+    CER              +0.0128   +1.28%   Coverage Erosion Rate - share of policies lost Y0->Y1
+    CDI              -0.0041   -0.41%   Coverage Decline Index - drop in mean $ coverage per policy
+    DII_building     +0.0156   +1.56%   Deductible Increase (building) - rise in mean building deductible
+    DII_contents     +0.0127   +1.27%   Deductible Increase (contents) - rise in mean contents deductible
+    DII_combined     +0.0096   +0.96%   Deductible Increase (combined) - rise in mean total deductible
+    CTU              +0.0112   +1.12%   Contents Take-Up fall - drop in share buying contents cover
+
+    What drove the total coverage change?  (baseline sample, includes exits)
+      total change            = $  +6.02B   (+ = coverage fell overall)
+      - fewer policies  (ext) = $  +8.40B   (+139.6% of the change)
+      - thinner policies(int) = $  -2.39B   (-39.6% of the change)
+      note: intensive < 0 -> coverage-per-policy actually GREW, partly offsetting the lost policies
+
+--------------------------------------------------------------------------------------------
+  STEP 5.2 - Margin decomposition per income tercile  (SQ4 H8a input)
+--------------------------------------------------------------------------------------------
+    does the EXTENSIVE margin carry more of the decline where incomes are low?
+    descriptive; the confirmatory family in SQ4 is H7a alone
+
+      group       n_tracts    total $B  extensive $B   ext share   int share     base $B   ext rate    cushion
+      --------------------------------------------------------------------------------------------------------
+      ALL           24,528       +6.02         +8.40     +139.6%      -39.6%      695.55    +0.0121    +0.0034
+      low           10,428       +1.87         +3.60     +192.5%      -92.5%      206.80    +0.0174    +0.0084
+      medium         6,938       +0.95         +1.50     +158.5%      -58.5%      235.90    +0.0064    +0.0024
+      high           7,110       +3.08         +3.18     +103.1%       -3.1%      251.73    +0.0126    +0.0004
+      unknown           52       +0.11         +0.12     +104.0%       -4.0%        1.13    +0.1058    +0.0040
+      dollar components add up (low+medium+high+unknown = ALL); the SHARES are ratios and do not.
+      ext rate / cushion = the same two components over the group's BASELINE coverage (W4, post hoc);
+        base $B is that denominator — a sum of positive terms, so it cannot approach zero in a resample.
+
+      H8a headline: extensive_share(low) - extensive_share(high) = +0.8941
+        county-cluster bootstrap 95% CI [-6.7192, +9.8081]  (B=2,000, clusters=1,823, boot SE 13.4412)
+        positive = the extensive margin carries MORE of the decline in low-income tracts (the H8a direction)
+
+      W4 companions on the SAME county-block draws  (post hoc; the preregistered line above stays the H8a statistic):
+        ext_rate(low) - ext_rate(high)               = +0.0048  95% CI [-0.0033, +0.0139]  boot SE 0.0043
+        cushion_rate(low) - cushion_rate(high)       = +0.0080  95% CI [+0.0061, +0.0098]  boot SE 0.0010
+        selection: post hoc, chosen after the preregistered share-gap CI proved uninformative
+
+--------------------------------------------------------------------------------------------
+  STEP 5.3 - Adjustment channel by flood zone  (SQ4 H8c input)
+--------------------------------------------------------------------------------------------
+    same primitives split SFHA vs non-SFHA on ratedFloodZone (D-zone); cell-level floors mirror the tract pipeline
+    descriptive; where the purchase requirement can bind, decline should run through deductibles rather than exit
+    zone panel: 102,768 tract x zone cells   CER sample 28,276   CDI/DII sample 26,784
+    NULL ratedFloodZone among in-force policies: 0 in 2023 and 2024 (hard-asserted in aggregate_year; the run would have stopped otherwise)
+
+      zone        cells CER  cells CDI           CER           CDI  DII_building  DII_contents  DII_combined           CTU
+      --------------------------------------------------------------------------------------------------------------------
+      SFHA           14,009     13,496       -0.0210       -0.0099       +0.0025       -0.0033       -0.0037       +0.0088
+      non_SFHA       14,267     13,288       +0.0476       -0.0043       +0.0128       +0.0138       +0.0113       +0.0045
+      cell-level floors: a tract split across both zones can clear the tract floor while neither cell does.
+
+--------------------------------------------------------------------------------------------
+  STEP 5.4 - W5 zone extensions: zone x income tercile, composition, premium drift
+--------------------------------------------------------------------------------------------
+    EXPLORATORY, motivated by the observed zone contrast — no confirmatory weight
+    cell floors: pipeline (>= 10, primary) and floor1 (>= 1, sensitivity); tercile cuts: canonical (primary) and zone_internal
+    74 extension rows: zone_tercile 32, premium_drift 24, composition 16, zone 2
+    E1 summability: the zone x tercile rows sum back to the zone rows in all 4 floor x basis blocks (worst relative deviation 1.869e-16); a failure would have stopped the run.
+    both-zones tracts (pipeline floor): 6,965 (tracts holding a qualifying cell in BOTH zones — the E2 sample)
+    both-zones tracts (floor1 floor): 32,960 (tracts holding a qualifying cell in BOTH zones — the E2 sample)
+
+      zone      tercile     share policies   share cells
+      --------------------------------------------------
+      SFHA      low                 0.3745        0.4910
+      SFHA      medium              0.3444        0.2899
+      SFHA      high                0.2794        0.2169
+      SFHA      unknown             0.0017        0.0021
+      non_SFHA  low                 0.2814        0.3557
+      non_SFHA  medium              0.3216        0.2802
+      non_SFHA  high                0.3953        0.3620
+      non_SFHA  unknown             0.0017        0.0020
+      composition uses the CANONICAL cuts: zone-internal terciles cannot answer who is IN a zone.
+      E3 drift rows carry the caveat: aggregate drift confounds price and composition; a continuing-policy drift would require policy-level factory work and is noted as a possible later extension.
+
+--------------------------------------------------------------------------------------------
+  STEP 6 - Is the coverage decline (CDI) about building cover, or contents take-up?
+--------------------------------------------------------------------------------------------
+      CTU  contents take-up fall  =   +0.0112   fewer policies buy contents cover, 2023->2024
+      CDI  on TOTAL coverage      =   -0.0041   coverage $ per policy grew
+      CDI  on BUILDING only       =   -0.0092   building coverage $ per policy grew (contents excluded)
+      CDI  on CONTENTS only       =   +0.0120   contents coverage $ per policy thinned (building excluded)
+      difference (total - bldg)   =   +0.0050   <- contents contribution: how much including contents shifts the CDI vs building-only (index pts, + = more adverse)
+      identity check              =   -0.0041   w_b*bldg + w_c*contents (w_b=0.761, w_c=0.239); should equal CDI on TOTAL (-0.0041)
+
+--------------------------------------------------------------------------------------------
+  STEP 7 - Cross-tract distribution of each indicator
+--------------------------------------------------------------------------------------------
+    spread across tracts;  share_eroding = fraction of tracts with a positive (adverse) value
+
+       indicator     N    mean  median     sd  share_eroding
+             CER 24528  0.0218  0.0284 0.2815         0.5983
+             CDI 23386 -0.0109 -0.0052 0.0384         0.3380
+    DII_building 23386  0.0144  0.0059 0.0775         0.5686
+    DII_contents 23371  0.0169  0.0000 0.1362         0.4894
+    DII_combined 23386  0.0111  0.0038 0.0744         0.5490
+             CTU 23386  0.0063  0.0002 0.0385         0.5078
+
+--------------------------------------------------------------------------------------------
+  STEP 8 - Headline split: low / medium / high income tracts  (county-as-unit test)
+--------------------------------------------------------------------------------------------
+    the normalised income-split indicators (raw levels are Step 4)
+
+    indicator             low     medium       high   low vs high p
+    ---------------------------------------------------------------
+    CER               +0.0184    +0.0067    +0.0129         0.702  
+    CDI               -0.0094    -0.0026    -0.0006         0.000 *
+    DII_building      +0.0182    +0.0176    +0.0111         0.873  
+    DII_contents      +0.0167    +0.0125    +0.0095         0.512  
+    DII_combined      +0.0122    +0.0098    +0.0068         0.512  
+    CTU               +0.0125    +0.0131    +0.0083         0.475  
+    values = pooled ratio-of-sums per group;  '*' = p < 0.05 (full detail in the CSV)
+
+--------------------------------------------------------------------------------------------
+  STEP 8.2 - Low-income CDI deep-dive  (who is deepening vs thinning, and where?)
+--------------------------------------------------------------------------------------------
+    per-tract CDI on the balanced CDI/DII sample, low-income tercile only
+    sign: CDI > 0 = coverage-per-policy thinned (adverse);  CDI < 0 = coverage grew
+    low-income tracts on the CDI/DII sample: 10,000
+      coverage GREW    (CDI < 0)   :  6,968  (69.7%)
+      ~no change       (|CDI|<=eps):     89  ( 0.9%)
+      coverage THINNED (CDI > 0)   :  2,943  (29.4%)
+
+    states with the most-NEGATIVE (fastest coverage GROWTH) low-income CDI, pooled:
+    state     CDI  P_y0  n_tracts
+       NM -0.1009  3817        77
+       VT -0.0494   354        21
+       OH -0.0455  5341       199
+       WI -0.0344  1309        47
+       MI -0.0304  4828       121
+       IN -0.0297  4321       160
+       NE -0.0278  1513        44
+       AK -0.0278   133         8
+       KY -0.0273  6963       209
+       ME -0.0249   402        20
+      (P_y0 = baseline in-force policies, rounded to whole policies for display)
+
+    tracts with the most-NEGATIVE low-income CDI (smallest tracts move most -> see P_y0):
+    fips11_2020 state     CDI  P_y0  FIAR_median  poverty_share
+    35047957400    NM -0.6683    28       0.0362         0.3418
+    39091004200    OH -0.6210    11       0.0224         0.2585
+    37191002000    NC -0.4339    16       0.0231         0.3416
+    39073965000    OH -0.3763    11       0.0265         0.1899
+    34007601800    NJ -0.3689    15       0.0246         0.3304
+    21059000600    KY -0.3450    23       0.0133         0.1618
+    20145970300    KS -0.3405    16       0.0076         0.0223
+    46125965200    SD -0.3294    13       0.0102         0.1039
+    13075960400    GA -0.3206    19       0.0115         0.1497
+    35047957800    NM -0.3188    12       0.0192         0.2407
+      (P_y0 = baseline in-force policies, rounded to whole policies for display)
+
+    low-income CDI distribution (per tract, + = thinned / - = grew):
+      mean=-0.0169  sd=0.0468   P10=-0.0663  P25=-0.0327  median=-0.0111  P75=+0.0028  P90=+0.0231
+      min=-0.6683  max=+0.3620
+
+    rank correlations (Spearman, per low-income tract; + = more burden goes with more THINNING):
+      CDI vs FIAR_median    rho = +0.025  (n=9,980)
+      CDI vs poverty share  rho = -0.039  (n=10,000)
+
+    building-only vs contents-only coverage change, low-income tracts (Step 6, adapted):
+      pooled CDI on BUILDING only =   -0.0158   (contents excluded)
+      pooled CDI on CONTENTS only =   +0.0124   (building excluded)
+      sign: CDI < 0 = coverage per policy GREW;  CDI > 0 = THINNED
+
+      how many of the 9,989 low-income tracts grew / stayed flat / thinned:
+                            contents ->
+        building v                 grew       flat    thinned    row tot
+        grew                      4,434        105      3,215      7,754
+        flat                         39         88         20        147
+        thinned                     419         19      1,650      2,088
+        col tot                   4,892        212      4,885      9,989
+
+--------------------------------------------------------------------------------------------
+  STEP 9 - County-clustered bootstrap 95% CIs + spatial-dependence check
+--------------------------------------------------------------------------------------------
+    resamples counties with replacement (B=2,000) to get CIs that respect spatial clustering
+    effective county clusters (CDI/DII sample): 1,928
+
+    indicator          value      pct      95% CI [2.5%, 97.5%]  sig
+    ----------------------------------------------------------------
+    CER              +0.0128   +1.28%   [ -0.0133,  +0.0292]     
+    CDI              -0.0041   -0.41%   [ -0.0055,  -0.0027]    *
+    DII_building     +0.0156   +1.56%   [ +0.0116,  +0.0191]    *
+    DII_contents     +0.0127   +1.27%   [ +0.0104,  +0.0146]    *
+    DII_combined     +0.0096   +0.96%   [ +0.0060,  +0.0123]    *
+    CTU              +0.0112   +1.12%   [ +0.0065,  +0.0173]    *
+    sig: '*' = 95% CI excludes 0 (indicator distinguishable from no change)
+
+    Moran's I (CER, county-block proxy) = +0.2512  p_perm=0.0010  (n=24,074, counties=1,532)
+      -> between-county heterogeneity in CER; justifies the county-clustered bootstrap
+
+--------------------------------------------------------------------------------------------
+  STEP 10 - Robustness grid  (full parameter sweep -> dyn_robustness_grid_*.csv)
+--------------------------------------------------------------------------------------------
+    varies min-policies floor, panel rule, central stat, geo level, vintage & coverage scope
+    grid rows: 480
+
+--------------------------------------------------------------------------------------------
+  STEP 11 - Sensitivity to the MIN_POLICIES floor  (does the tract floor shape the headline?)
+--------------------------------------------------------------------------------------------
+    headline keeps tracts with >= 10 policies; 'no filter' keeps every tract
+
+      sample                         CER           CDI  DII_building  DII_contents  DII_combined           CTU
+      --------------------------------------------------------------------------------------------------------
+      headline (>=10)            +0.0128       -0.0041       +0.0156       +0.0127       +0.0096       +0.0112
+      no filter (>=0)            +0.0141       -0.0047       +0.0156       +0.0132       +0.0099       +0.0108
+
+--------------------------------------------------------------------------------------------
+  STEP OUT - Write output files
+--------------------------------------------------------------------------------------------
+    wrote dyn_indicators_tract_national.csv
+    wrote dyn_distribution_tract_national.csv
+    wrote dyn_deductible_dist_tract_national.csv
+    wrote dyn_robustness_grid_national.csv
+    wrote dyn_spatial_tract_national.csv
+    wrote dyn_income_group_national.csv
+    wrote dyn_income_levels_national.csv
+    wrote dyn_lowinc_cdi_states_national.csv
+    wrote dyn_lowinc_cdi_tracts_national.csv
+    wrote dyn_lowinc_cdi_summary_national.csv
+    wrote dyn_lowinc_cdi_bldgcont_national.csv
+    wrote dyn_decomposition_tercile_national.csv
+    wrote dyn_zone_contrast_national.csv
+    wrote dyn_panel_tract_zone.parquet
+    wrote dyn_panel_tract.parquet
+
+============================================================================================
+  Script finished.
+  15 file(s) written to data/processed/
+============================================================================================
+  Manifest: output/tables/sq2/sq2_indicators_manifest.json
+  Log:      output/logs/sq2_indicators.log

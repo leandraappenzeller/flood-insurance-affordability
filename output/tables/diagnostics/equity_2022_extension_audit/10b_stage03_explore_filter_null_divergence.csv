@@ -1,0 +1,31 @@
+pair,column,null_tolerated_by_where_clause,n_stage00_records,n_null,share_null_pct
+A_2023_2024,agricultureStructureIndicator,False,9302012,0,0.0
+A_2023_2024,condominiumCoverageTypeCode,False,9302012,1,1.1e-05
+A_2023_2024,construction,False,9302012,0,0.0
+A_2023_2024,houseOfWorshipIndicator,False,9302012,0,0.0
+A_2023_2024,nonProfitIndicator,False,9302012,0,0.0
+A_2023_2024,numberOfFloorsInInsuredBuilding,True,9302012,1,1.1e-05
+A_2023_2024,policyTermIndicator,False,9302012,0,0.0
+A_2023_2024,primaryResidenceIndicator,False,9302012,0,0.0
+A_2023_2024,regularEmergencyProgramIndicator,False,9302012,0,0.0
+A_2023_2024,smallBusinessIndicatorBuilding,False,9302012,0,0.0
+A_2023_2024,buildingDescriptionCode,True,9302012,2532228,27.222369
+A_2023_2024,rentalPropertyIndicator,False,9302012,0,0.0
+A_2023_2024,tenantIndicator,False,9302012,0,0.0
+A_2023_2024,stateOwnedIndicator,False,9302012,0,0.0
+A_2023_2024,(ANY untolerated-NULL column),False,9302012,1,1.1e-05
+B_2022_2023,agricultureStructureIndicator,False,9728740,0,0.0
+B_2022_2023,condominiumCoverageTypeCode,False,9728740,5336,0.054848
+B_2022_2023,construction,False,9728740,0,0.0
+B_2022_2023,houseOfWorshipIndicator,False,9728740,0,0.0
+B_2022_2023,nonProfitIndicator,False,9728740,0,0.0
+B_2022_2023,numberOfFloorsInInsuredBuilding,True,9728740,5290,0.054375
+B_2022_2023,policyTermIndicator,False,9728740,0,0.0
+B_2022_2023,primaryResidenceIndicator,False,9728740,0,0.0
+B_2022_2023,regularEmergencyProgramIndicator,False,9728740,0,0.0
+B_2022_2023,smallBusinessIndicatorBuilding,False,9728740,0,0.0
+B_2022_2023,buildingDescriptionCode,True,9728740,1896864,19.49753
+B_2022_2023,rentalPropertyIndicator,False,9728740,0,0.0
+B_2022_2023,tenantIndicator,False,9728740,0,0.0
+B_2022_2023,stateOwnedIndicator,False,9728740,0,0.0
+B_2022_2023,(ANY untolerated-NULL column),False,9728740,5336,0.054848

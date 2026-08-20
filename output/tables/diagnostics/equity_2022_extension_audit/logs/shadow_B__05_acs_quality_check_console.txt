@@ -1,0 +1,1613 @@
+Script started.
+
+============================================================
+B19013 - Median Household Income | Analysis Year 2022
+============================================================
+Total tracts loaded:           84,415
+
+--- CHECK 1: DataFrame structure ---
+  median_hh_income                         float64    non-null:   82,898   OK
+  median_hh_income_moe                     float64    non-null:   82,497   OK
+  median_hh_income_ea                      str        non-null:    1,918   OK
+  median_hh_income_ma                      str        non-null:    1,918   OK
+  median_hh_income_flag                    str        non-null:    1,918   OK
+  median_hh_income_moe_flag                str        non-null:    1,918   OK
+  fips11                                   str        non-null:   84,415   OK
+  state_abbr                               str        non-null:   84,415   OK
+
+--- CHECK 2: Suppression and missing values ---
+  NaN in E (excluded from FIAR):    1,517  (1.80%)
+  NaN in MOE:                       1,918  (2.27%)
+
+  E-value flag breakdown:
+    suppressed_insufficient_obs                    1,517  (1.80%)
+    250,000+                                         395  (0.47%)
+    2,500-                                             6  (0.01%)
+
+  MOE flag breakdown:
+    moe_insufficient_obs                           1,517  (1.80%)
+    moe_open_ended_interval                          401  (0.48%)
+
+--- CHECK 2b: Flag consistency ---
+  NaN in E without flag (should be 0):           0
+  Valid E with flag (only boundary allowed):    401
+
+  E NaN but MOE valid (should be 0):             0
+  E valid but MOE NaN (boundary tracts):       401
+  NOTE: E-valid/MOE-NaN tracts are the boundary-value tracts from CHECK 3.
+        They are excluded from the CV calculation in CHECK 6.
+
+--- CHECK 3: Open-ended boundary values ---
+  median- (EA = '2,500-', E = $2,499):         6  (0.007%)
+  median+ (EA = '250,000+', E = $250,001):    395  (0.468%)
+  Top states (median-):
+    AR: 1
+    FL: 1
+    LA: 1
+    NJ: 1
+    NY: 1
+  Top states (median+):
+    CA: 113
+    NY: 46
+    VA: 36
+    TX: 35
+    CT: 25
+
+--- CHECK 3b: median- tracts | Analysis Year 2022 ---
+     fips11 state_abbr  median_hh_income median_hh_income_ea  median_hh_income_moe median_hh_income_flag
+05119980200         AR            2499.0              2,500-                   NaN                2,500-
+12001000902         FL            2499.0              2,500-                   NaN                2,500-
+22033002801         LA            2499.0              2,500-                   NaN                2,500-
+34017006900         NJ            2499.0              2,500-                   NaN                2,500-
+36119981000         NY            2499.0              2,500-                   NaN                2,500-
+47093000902         TN            2499.0              2,500-                   NaN                2,500-
+
+--- CHECK 4: Negative values ---
+  Negative values (should be 0):      0
+
+--- CHECK 5: Empirical distribution ---
+  Valid observations:            82,898
+  Minimum:                        2,499 USD
+  P1:                            22,214 USD
+  P50 (median):                  71,944 USD
+  P99:                          221,095 USD
+  Maximum:                      250,001 USD
+  NOTE: Minimum = $2,499 - equals median- boundary value.
+  NOTE: Maximum = $250,001 - equals median+ boundary value.
+
+--- CHECK 6: CV distribution ---
+  Tracts with computable CV:     82,497
+  Median CV:                       12.3%
+  P90 CV:                          24.4%
+  P95 CV:                          29.8%
+  CV > 30.0%:                    4,042  (4.90%)
+  CV > 61% (Census 1-yr threshold, for reference):      0  (0.00%)
+
+  Top 10 states by share of high-CV tracts:
+            High-CV tracts  Total tracts  % High-CV
+state_abbr                                         
+LA                     190          1351  14.063657
+DC                      24           195  12.307692
+MS                      97           861  11.265970
+NM                      54           593   9.106239
+GA                     250          2753   9.081003
+AL                     112          1420   7.887324
+WV                      41           544   7.536765
+TX                     502          6761   7.424937
+SC                      95          1298   7.318952
+NY                     371          5161   7.188529
+
+--- CHECK 6b: MOE distribution (CV bins, 0-61%) ---
+  Tracts with computable CV:   82,497
+  Tracts excluded:              1,918  (NaN in E or MOE, E = 0, or flagged MOE)
+
+  CV bin                      N        %   cumul. %
+  ------------------------------------------------
+  0-5%                    4,654    5.64%      5.64%
+  5-10%                  24,385   29.56%     35.20%
+  10-15%                 24,483   29.68%     64.88%
+  15-20%                 14,193   17.20%     82.08%
+  20-25%                  7,147    8.66%     90.75%
+  25-30%                  3,593    4.36%     95.10%
+  30-35%                  1,798    2.18%     97.28%  <-- CV > 30% threshold
+  35-40%                    983    1.19%     98.47%
+  40-45%                    567    0.69%     99.16%
+  45-50%                    322    0.39%     99.55%
+  50-55%                    233    0.28%     99.83%
+  55-60%                    120    0.15%     99.98%
+  >61%                       19    0.02%    100.00%
+
+--- CHECK 7: EA/MA annotation redundancy ---
+  EA non-null, flag null (EA orphans):        0  (should be 0)
+  flag non-null, EA null (flag orphans):      0  (should be 0)
+  EA <-> flag perfectly synchronous:     True
+  MA non-null, moe_flag null (MA orphans):     0  (should be 0)
+  MA <-> moe_flag perfectly synchronous:   True
+
+============================================================
+B19013 - Median Household Income | Analysis Year 2023
+============================================================
+Total tracts loaded:           84,400
+
+--- CHECK 1: DataFrame structure ---
+  median_hh_income                         float64    non-null:   82,917   OK
+  median_hh_income_moe                     float64    non-null:   82,429   OK
+  median_hh_income_ea                      str        non-null:    1,971   OK
+  median_hh_income_ma                      str        non-null:    1,971   OK
+  median_hh_income_flag                    str        non-null:    1,971   OK
+  median_hh_income_moe_flag                str        non-null:    1,971   OK
+  fips11                                   str        non-null:   84,400   OK
+  state_abbr                               str        non-null:   84,400   OK
+
+--- CHECK 2: Suppression and missing values ---
+  NaN in E (excluded from FIAR):    1,483  (1.76%)
+  NaN in MOE:                       1,971  (2.34%)
+
+  E-value flag breakdown:
+    suppressed_insufficient_obs                    1,483  (1.76%)
+    250,000+                                         483  (0.57%)
+    2,500-                                             5  (0.01%)
+
+  MOE flag breakdown:
+    moe_insufficient_obs                           1,483  (1.76%)
+    moe_open_ended_interval                          488  (0.58%)
+
+--- CHECK 2b: Flag consistency ---
+  NaN in E without flag (should be 0):           0
+  Valid E with flag (only boundary allowed):    488
+
+  E NaN but MOE valid (should be 0):             0
+  E valid but MOE NaN (boundary tracts):       488
+  NOTE: E-valid/MOE-NaN tracts are the boundary-value tracts from CHECK 3.
+        They are excluded from the CV calculation in CHECK 6.
+
+--- CHECK 3: Open-ended boundary values ---
+  median- (EA = '2,500-', E = $2,499):         5  (0.006%)
+  median+ (EA = '250,000+', E = $250,001):    483  (0.572%)
+  Top states (median-):
+    AZ: 1
+    IL: 1
+    NJ: 1
+    NY: 1
+    TN: 1
+  Top states (median+):
+    CA: 140
+    NY: 51
+    VA: 44
+    TX: 42
+    NJ: 33
+
+--- CHECK 3b: median- tracts | Analysis Year 2023 ---
+     fips11 state_abbr  median_hh_income median_hh_income_ea  median_hh_income_moe median_hh_income_flag
+04013723306         AZ            2499.0              2,500-                   NaN                2,500-
+17019000401         IL            2499.0              2,500-                   NaN                2,500-
+34017006900         NJ            2499.0              2,500-                   NaN                2,500-
+36119981000         NY            2499.0              2,500-                   NaN                2,500-
+47093000902         TN            2499.0              2,500-                   NaN                2,500-
+
+--- CHECK 4: Negative values ---
+  Negative values (should be 0):      0
+
+--- CHECK 5: Empirical distribution ---
+  Valid observations:            82,917
+  Minimum:                        2,499 USD
+  P1:                            23,201 USD
+  P50 (median):                  75,313 USD
+  P99:                          228,723 USD
+  Maximum:                      250,001 USD
+  NOTE: Minimum = $2,499 - equals median- boundary value.
+  NOTE: Maximum = $250,001 - equals median+ boundary value.
+
+--- CHECK 6: CV distribution ---
+  Tracts with computable CV:     82,429
+  Median CV:                       12.4%
+  P90 CV:                          24.4%
+  P95 CV:                          30.0%
+  CV > 30.0%:                    4,100  (4.97%)
+  CV > 61% (Census 1-yr threshold, for reference):      0  (0.00%)
+
+  Top 10 states by share of high-CV tracts:
+            High-CV tracts  Total tracts  % High-CV
+state_abbr                                         
+LA                     189          1351  13.989637
+MS                      98           865  11.329480
+NM                      60           593  10.118044
+GA                     238          2754   8.641975
+AL                     120          1423   8.432888
+NY                     398          5130   7.758285
+DC                      14           194   7.216495
+TX                     474          6763   7.008724
+SC                      88          1301   6.764028
+WV                      34           543   6.261510
+
+--- CHECK 6b: MOE distribution (CV bins, 0-61%) ---
+  Tracts with computable CV:   82,429
+  Tracts excluded:              1,971  (NaN in E or MOE, E = 0, or flagged MOE)
+
+  CV bin                      N        %   cumul. %
+  ------------------------------------------------
+  0-5%                    4,583    5.56%      5.56%
+  5-10%                  23,951   29.06%     34.62%
+  10-15%                 24,649   29.90%     64.52%
+  15-20%                 14,434   17.51%     82.03%
+  20-25%                  7,155    8.68%     90.71%
+  25-30%                  3,557    4.32%     95.03%
+  30-35%                  1,862    2.26%     97.28%  <-- CV > 30% threshold
+  35-40%                  1,003    1.22%     98.50%
+  40-45%                    548    0.66%     99.17%
+  45-50%                    340    0.41%     99.58%
+  50-55%                    198    0.24%     99.82%
+  55-60%                    134    0.16%     99.98%
+  >61%                       15    0.02%    100.00%
+
+--- CHECK 7: EA/MA annotation redundancy ---
+  EA non-null, flag null (EA orphans):        0  (should be 0)
+  flag non-null, EA null (flag orphans):      0  (should be 0)
+  EA <-> flag perfectly synchronous:     True
+  MA non-null, moe_flag null (MA orphans):     0  (should be 0)
+  MA <-> moe_flag perfectly synchronous:   True
+
+B19013 checks finished.
+
+============================================================
+B19001 - Household Income Distribution | Analysis Year 2022
+============================================================
+Total tracts loaded:           84,415
+
+--- CHECK 1: DataFrame structure ---
+  hh_total               float64    non-null:   84,415   OK
+  hh_total_flag          object     non-null:        0   OK
+  hh_total_moe           float64    non-null:   84,415   OK
+  hh_total_moe_flag      object     non-null:        0   OK
+  hh_lt10k               float64    non-null:   84,415   OK
+  hh_lt10k_flag          object     non-null:        0   OK
+  hh_10k_15k             float64    non-null:   84,415   OK
+  hh_10k_15k_flag        object     non-null:        0   OK
+  hh_15k_20k             float64    non-null:   84,415   OK
+  hh_15k_20k_flag        object     non-null:        0   OK
+  hh_20k_25k             float64    non-null:   84,415   OK
+  hh_20k_25k_flag        object     non-null:        0   OK
+  hh_25k_30k             float64    non-null:   84,415   OK
+  hh_25k_30k_flag        object     non-null:        0   OK
+  hh_30k_35k             float64    non-null:   84,415   OK
+  hh_30k_35k_flag        object     non-null:        0   OK
+  hh_35k_40k             float64    non-null:   84,415   OK
+  hh_35k_40k_flag        object     non-null:        0   OK
+  hh_40k_45k             float64    non-null:   84,415   OK
+  hh_40k_45k_flag        object     non-null:        0   OK
+  hh_45k_50k             float64    non-null:   84,415   OK
+  hh_45k_50k_flag        object     non-null:        0   OK
+  hh_50k_60k             float64    non-null:   84,415   OK
+  hh_50k_60k_flag        object     non-null:        0   OK
+  hh_60k_75k             float64    non-null:   84,415   OK
+  hh_60k_75k_flag        object     non-null:        0   OK
+  hh_75k_100k            float64    non-null:   84,415   OK
+  hh_75k_100k_flag       object     non-null:        0   OK
+  hh_100k_125k           float64    non-null:   84,415   OK
+  hh_100k_125k_flag      object     non-null:        0   OK
+  hh_125k_150k           float64    non-null:   84,415   OK
+  hh_125k_150k_flag      object     non-null:        0   OK
+  hh_150k_200k           float64    non-null:   84,415   OK
+  hh_150k_200k_flag      object     non-null:        0   OK
+  hh_200k_plus           float64    non-null:   84,415   OK
+  hh_200k_plus_flag      object     non-null:        0   OK
+  fips11                 str          OK
+  state_abbr             str          OK
+
+--- CHECK 2: Suppression and missing values ---
+  No suppression flags and no NaN values in hh_total, hh_total_moe, or any of the 16 bins.
+
+--- CHECK 3: Bin additivity (sum of 16 bins == hh_total) ---
+  Tracts checked:                     84,415
+  Mismatches (should be 0):                0
+  Max absolute difference:                 0
+
+--- CHECK 4: Negative values ---
+  Negative values across hh_total, hh_total_moe and all 16 bins: 0
+
+--- CHECK 5: Zero-population tracts (hh_total == 0) ---
+  Tracts with hh_total == 0:           1,056  (1.25%)
+  All 16 bins also 0 (consistent): True
+  Top states (zero-population tracts):
+    NY: 148
+    MI: 125
+    FL: 89
+    CA: 87
+    TX: 64
+
+--- CHECK 5b: Zero-population tracts | example per state | Analysis Year 2022 ---
+    NY: fips11 = 36003940200
+    MI: fips11 = 26001990000
+    FL: fips11 = 12005990000
+    CA: fips11 = 06001444303
+    TX: fips11 = 48001950402
+
+--- CHECK 5c: hh_total == 0 vs. B19013 suppressed tracts ---
+  B19001 hh_total == 0 tracts:         1,056
+  B19013 suppressed (E = NaN) tracts:  1,517
+  In both sets:                        1,056
+  Only hh_total == 0 (B19001):             0
+  Only suppressed (B19013):              461
+  Sets identical:                     False
+
+  Example fips11 only in B19013-suppressed (max 5):
+    01011952201
+    01055001300
+    01073004501
+    01081040801
+    01101000300
+
+--- CHECK 6: Empirical distribution (hh_total) ---
+  Tracts:                         84,415
+  Minimum:                             0 households
+  P1:                                  0 households
+  P50 (median):                    1,432 households
+  P99:                             3,221 households
+  Maximum:                         8,988 households
+
+--- CHECK 7: CV distribution (hh_total) ---
+  Tracts with computable CV:     83,359
+  Median CV:                        7.7%
+  P90 CV:                          12.1%
+  P95 CV:                          14.1%
+  CV > 30.0%:                      303  (0.36%)
+
+--- CHECK 8: National income-bin distribution ---
+  Bin                Households  % of total
+  hh_lt10k            6,192,080       4.92%
+  hh_10k_15k          4,743,710       3.77%
+  hh_15k_20k          4,235,151       3.37%
+  hh_20k_25k          4,587,937       3.65%
+  hh_25k_30k          4,701,374       3.74%
+  hh_30k_35k          4,608,052       3.66%
+  hh_35k_40k          4,479,480       3.56%
+  hh_40k_45k          4,465,681       3.55%
+  hh_45k_50k          4,518,761       3.59%
+  hh_50k_60k          8,700,174       6.92%
+  hh_60k_75k         11,528,244       9.17%
+  hh_75k_100k        16,085,302      12.79%
+  hh_100k_125k       12,442,523       9.90%
+  hh_125k_150k        9,024,401       7.18%
+  hh_150k_200k       11,075,396       8.81%
+  hh_200k_plus       14,348,087      11.41%
+
+============================================================
+B19001 - Household Income Distribution | Analysis Year 2023
+============================================================
+Total tracts loaded:           84,400
+
+--- CHECK 1: DataFrame structure ---
+  hh_total               float64    non-null:   84,400   OK
+  hh_total_flag          object     non-null:        0   OK
+  hh_total_moe           float64    non-null:   84,400   OK
+  hh_total_moe_flag      object     non-null:        0   OK
+  hh_lt10k               float64    non-null:   84,400   OK
+  hh_lt10k_flag          object     non-null:        0   OK
+  hh_10k_15k             float64    non-null:   84,400   OK
+  hh_10k_15k_flag        object     non-null:        0   OK
+  hh_15k_20k             float64    non-null:   84,400   OK
+  hh_15k_20k_flag        object     non-null:        0   OK
+  hh_20k_25k             float64    non-null:   84,400   OK
+  hh_20k_25k_flag        object     non-null:        0   OK
+  hh_25k_30k             float64    non-null:   84,400   OK
+  hh_25k_30k_flag        object     non-null:        0   OK
+  hh_30k_35k             float64    non-null:   84,400   OK
+  hh_30k_35k_flag        object     non-null:        0   OK
+  hh_35k_40k             float64    non-null:   84,400   OK
+  hh_35k_40k_flag        object     non-null:        0   OK
+  hh_40k_45k             float64    non-null:   84,400   OK
+  hh_40k_45k_flag        object     non-null:        0   OK
+  hh_45k_50k             float64    non-null:   84,400   OK
+  hh_45k_50k_flag        object     non-null:        0   OK
+  hh_50k_60k             float64    non-null:   84,400   OK
+  hh_50k_60k_flag        object     non-null:        0   OK
+  hh_60k_75k             float64    non-null:   84,400   OK
+  hh_60k_75k_flag        object     non-null:        0   OK
+  hh_75k_100k            float64    non-null:   84,400   OK
+  hh_75k_100k_flag       object     non-null:        0   OK
+  hh_100k_125k           float64    non-null:   84,400   OK
+  hh_100k_125k_flag      object     non-null:        0   OK
+  hh_125k_150k           float64    non-null:   84,400   OK
+  hh_125k_150k_flag      object     non-null:        0   OK
+  hh_150k_200k           float64    non-null:   84,400   OK
+  hh_150k_200k_flag      object     non-null:        0   OK
+  hh_200k_plus           float64    non-null:   84,400   OK
+  hh_200k_plus_flag      object     non-null:        0   OK
+  fips11                 str          OK
+  state_abbr             str          OK
+
+--- CHECK 2: Suppression and missing values ---
+  No suppression flags and no NaN values in hh_total, hh_total_moe, or any of the 16 bins.
+
+--- CHECK 3: Bin additivity (sum of 16 bins == hh_total) ---
+  Tracts checked:                     84,400
+  Mismatches (should be 0):                0
+  Max absolute difference:                 0
+
+--- CHECK 4: Negative values ---
+  Negative values across hh_total, hh_total_moe and all 16 bins: 0
+
+--- CHECK 5: Zero-population tracts (hh_total == 0) ---
+  Tracts with hh_total == 0:           1,036  (1.23%)
+  All 16 bins also 0 (consistent): True
+  Top states (zero-population tracts):
+    NY: 144
+    MI: 120
+    FL: 86
+    CA: 83
+    TX: 63
+
+--- CHECK 5b: Zero-population tracts | example per state | Analysis Year 2023 ---
+    NY: fips11 = 36003940200
+    MI: fips11 = 26001990000
+    FL: fips11 = 12005990000
+    CA: fips11 = 06001444303
+    TX: fips11 = 48001950402
+
+--- CHECK 5c: hh_total == 0 vs. B19013 suppressed tracts ---
+  B19001 hh_total == 0 tracts:         1,036
+  B19013 suppressed (E = NaN) tracts:  1,483
+  In both sets:                        1,036
+  Only hh_total == 0 (B19001):             0
+  Only suppressed (B19013):              447
+  Sets identical:                     False
+
+  Example fips11 only in B19013-suppressed (max 5):
+    01065040300
+    01081040603
+    01097000901
+    01097005500
+    01101000300
+
+--- CHECK 6: Empirical distribution (hh_total) ---
+  Tracts:                         84,400
+  Minimum:                             0 households
+  P1:                                  0 households
+  P50 (median):                    1,449 households
+  P99:                             3,322 households
+  Maximum:                        10,466 households
+
+--- CHECK 7: CV distribution (hh_total) ---
+  Tracts with computable CV:     83,364
+  Median CV:                        7.7%
+  P90 CV:                          12.0%
+  P95 CV:                          13.9%
+  CV > 30.0%:                      323  (0.39%)
+
+--- CHECK 8: National income-bin distribution ---
+  Bin                Households  % of total
+  hh_lt10k            6,213,920       4.88%
+  hh_10k_15k          4,531,398       3.56%
+  hh_15k_20k          3,984,412       3.13%
+  hh_20k_25k          4,385,695       3.44%
+  hh_25k_30k          4,376,984       3.43%
+  hh_30k_35k          4,348,648       3.41%
+  hh_35k_40k          4,453,394       3.49%
+  hh_40k_45k          4,455,496       3.50%
+  hh_45k_50k          4,398,296       3.45%
+  hh_50k_60k          8,418,243       6.60%
+  hh_60k_75k         11,656,283       9.14%
+  hh_75k_100k        16,200,284      12.71%
+  hh_100k_125k       12,822,506      10.06%
+  hh_125k_150k        9,372,143       7.35%
+  hh_150k_200k       11,840,113       9.29%
+  hh_200k_plus       16,005,404      12.56%
+
+B19001 checks finished.
+
+============================================================
+B25003 - Tenure (owner vs. renter) | Analysis Year 2022
+============================================================
+Total tracts loaded:           84,415
+
+--- CHECK 1: DataFrame structure ---
+  tenure_total           float64    non-null:   84,415   OK
+  tenure_total_flag      object     non-null:        0   OK
+  owner_occupied         float64    non-null:   84,415   OK
+  owner_occupied_flag    object     non-null:        0   OK
+  renter_occupied        float64    non-null:   84,415   OK
+  renter_occupied_flag   object     non-null:        0   OK
+  fips11                 str          OK
+  state_abbr             str          OK
+
+--- CHECK 2: Suppression and missing values ---
+  No suppression flags and no NaN values in tenure_total, owner_occupied, or renter_occupied.
+
+--- CHECK 3: Additivity (owner + renter == tenure_total) ---
+  Tracts checked:                     84,415
+  Mismatches (should be 0):                0
+  Max absolute difference:                 0
+
+--- CHECK 4: Negative values ---
+  Negative values across tenure_total, owner_occupied and renter_occupied: 0
+
+--- CHECK 5: Zero-occupancy tracts (tenure_total == 0) ---
+  Tracts with tenure_total == 0:        1,056  (1.25%)
+  owner + renter also 0 (consistent): True
+  Top states (zero-occupancy tracts):
+    NY: 148
+    MI: 125
+    FL: 89
+    CA: 87
+    TX: 64
+
+--- CHECK 5a: tenure_total == 0 vs. B19013 suppressed tracts ---
+  B25003 tenure_total == 0 tracts:     1,056
+  B19013 suppressed (E = NaN) tracts:  1,517
+  In both sets:                        1,056
+  Only tenure_total == 0 (B25003):         0
+  Only suppressed (B19013):              461
+  tenure_total == 0 is subset of suppressed: True
+
+--- CHECK 6: Empirical distribution (owner_occupied / tenure_total) ---
+  Tracts with defined ratio:      83,359
+  Minimum:                         0.000
+  P1:                              0.014
+  P50 (median):                    0.703
+  P99:                             0.983
+  Maximum:                         1.000
+  Ratios outside [0, 1] (should be 0):      0
+
+============================================================
+B25003 - Tenure (owner vs. renter) | Analysis Year 2023
+============================================================
+Total tracts loaded:           84,400
+
+--- CHECK 1: DataFrame structure ---
+  tenure_total           float64    non-null:   84,400   OK
+  tenure_total_flag      object     non-null:        0   OK
+  owner_occupied         float64    non-null:   84,400   OK
+  owner_occupied_flag    object     non-null:        0   OK
+  renter_occupied        float64    non-null:   84,400   OK
+  renter_occupied_flag   object     non-null:        0   OK
+  fips11                 str          OK
+  state_abbr             str          OK
+
+--- CHECK 2: Suppression and missing values ---
+  No suppression flags and no NaN values in tenure_total, owner_occupied, or renter_occupied.
+
+--- CHECK 3: Additivity (owner + renter == tenure_total) ---
+  Tracts checked:                     84,400
+  Mismatches (should be 0):                0
+  Max absolute difference:                 0
+
+--- CHECK 4: Negative values ---
+  Negative values across tenure_total, owner_occupied and renter_occupied: 0
+
+--- CHECK 5: Zero-occupancy tracts (tenure_total == 0) ---
+  Tracts with tenure_total == 0:        1,036  (1.23%)
+  owner + renter also 0 (consistent): True
+  Top states (zero-occupancy tracts):
+    NY: 144
+    MI: 120
+    FL: 86
+    CA: 83
+    TX: 63
+
+--- CHECK 5a: tenure_total == 0 vs. B19013 suppressed tracts ---
+  B25003 tenure_total == 0 tracts:     1,036
+  B19013 suppressed (E = NaN) tracts:  1,483
+  In both sets:                        1,036
+  Only tenure_total == 0 (B25003):         0
+  Only suppressed (B19013):              447
+  tenure_total == 0 is subset of suppressed: True
+
+--- CHECK 6: Empirical distribution (owner_occupied / tenure_total) ---
+  Tracts with defined ratio:      83,364
+  Minimum:                         0.000
+  P1:                              0.014
+  P50 (median):                    0.706
+  P99:                             0.984
+  Maximum:                         1.000
+  Ratios outside [0, 1] (should be 0):      0
+
+B25003 checks finished.
+
+============================================================
+B25119 - Median Household Income by Tenure | Analysis Year 2022
+============================================================
+Total tracts loaded:           84,415
+
+--- CHECK 1: DataFrame structure ---
+  median_hh_income_tenure_total            float64    non-null:   82,898   OK
+  median_hh_income_tenure_total_moe        float64    non-null:   82,497   OK
+  median_hh_income_tenure_total_ea         str        non-null:    1,918   OK
+  median_hh_income_tenure_total_ma         str        non-null:    1,918   OK
+  median_hh_income_tenure_total_flag       str        non-null:    1,918   OK
+  median_hh_income_tenure_total_moe_flag   str        non-null:    1,918   OK
+  median_hh_income_owner                   float64    non-null:   80,456   OK
+  median_hh_income_owner_moe               float64    non-null:   79,451   OK
+  median_hh_income_owner_ea                str        non-null:    4,964   OK
+  median_hh_income_owner_ma                str        non-null:    4,964   OK
+  median_hh_income_owner_flag              str        non-null:    4,964   OK
+  median_hh_income_owner_moe_flag          str        non-null:    4,964   OK
+  median_hh_income_renter                  float64    non-null:   72,566   OK
+  median_hh_income_renter_moe              float64    non-null:   72,242   OK
+  median_hh_income_renter_ea               str        non-null:   12,173   OK
+  median_hh_income_renter_ma               str        non-null:   12,173   OK
+  median_hh_income_renter_flag             str        non-null:   12,173   OK
+  median_hh_income_renter_moe_flag         str        non-null:   12,173   OK
+  fips11                                   str          OK
+  state_abbr                               str          OK
+
+--- CHECK 2: Suppression and missing values ---
+
+  median_hh_income_tenure_total:
+    NaN in E:      1,517  (1.80%)
+    NaN in MOE:    1,918  (2.27%)
+    E-value flag breakdown:
+      suppressed_insufficient_obs                    1,517  (1.80%)
+      250,000+                                         395  (0.47%)
+      2,500-                                             6  (0.01%)
+    MOE flag breakdown:
+      moe_insufficient_obs                           1,517  (1.80%)
+      moe_open_ended_interval                          401  (0.48%)
+
+  median_hh_income_owner:
+    NaN in E:      3,959  (4.69%)
+    NaN in MOE:    4,964  (5.88%)
+    E-value flag breakdown:
+      suppressed_insufficient_obs                    3,959  (4.69%)
+      250,000+                                         993  (1.18%)
+      2,500-                                            12  (0.01%)
+    MOE flag breakdown:
+      moe_insufficient_obs                           3,959  (4.69%)
+      moe_open_ended_interval                        1,005  (1.19%)
+
+  median_hh_income_renter:
+    NaN in E:     11,849  (14.04%)
+    NaN in MOE:   12,173  (14.42%)
+    E-value flag breakdown:
+      suppressed_insufficient_obs                   11,849  (14.04%)
+      250,000+                                         214  (0.25%)
+      2,500-                                           110  (0.13%)
+    MOE flag breakdown:
+      moe_insufficient_obs                          11,849  (14.04%)
+      moe_open_ended_interval                          324  (0.38%)
+
+--- CHECK 2b: Flag consistency ---
+
+  median_hh_income_tenure_total:
+    NaN in E without flag (should be 0):             0
+    Valid E with flag (annotation-derived only):    401
+    Valid E values carrying a sentinel-derived flag (should be 0):        0
+    E NaN but MOE valid (should be 0):               0
+    E valid but MOE NaN (boundary tracts):         401
+
+  median_hh_income_owner:
+    NaN in E without flag (should be 0):             0
+    Valid E with flag (annotation-derived only):  1,005
+    Valid E values carrying a sentinel-derived flag (should be 0):        0
+    E NaN but MOE valid (should be 0):               0
+    E valid but MOE NaN (boundary tracts):       1,005
+
+  median_hh_income_renter:
+    NaN in E without flag (should be 0):             0
+    Valid E with flag (annotation-derived only):    324
+    Valid E values carrying a sentinel-derived flag (should be 0):        0
+    E NaN but MOE valid (should be 0):               0
+    E valid but MOE NaN (boundary tracts):         324
+
+  NOTE: E-valid/MOE-NaN tracts are the boundary-value tracts from CHECK 3.
+        They are excluded from the CV calculation in CHECK 6.
+
+--- CHECK 3: Open-ended boundary values ---
+
+  median_hh_income_tenure_total: 401 boundary tracts (0.475% of all tracts)
+    EA = '2,500-'       n =      6  E range:      2,499 -      2,499 USD
+      Top states: AR (1), FL (1), LA (1), NJ (1), NY (1)
+    EA = '250,000+'     n =    395  E range:    250,001 -    250,001 USD
+      Top states: CA (113), NY (46), VA (36), TX (35), CT (25)
+
+  median_hh_income_owner: 1,005 boundary tracts (1.191% of all tracts)
+    EA = '2,500-'       n =     12  E range:      2,499 -      2,499 USD
+      Top states: FL (2), GA (2), NY (2), TX (2), CA (1)
+    EA = '250,000+'     n =    993  E range:    250,001 -    250,001 USD
+      Top states: CA (296), NY (146), TX (83), VA (65), NJ (62)
+
+  median_hh_income_renter: 324 boundary tracts (0.384% of all tracts)
+    EA = '2,500-'       n =    110  E range:      2,499 -      2,499 USD
+      Top states: TX (12), NY (10), FL (8), LA (7), AL (6)
+    EA = '250,000+'     n =    214  E range:    250,001 -    250,001 USD
+      Top states: CA (73), NY (22), TX (14), MD (11), NJ (10)
+
+--- CHECK 3b: Bottom-coded median_hh_income_owner tracts | Analysis Year 2022 ---
+  Bottom-code annotation value: '2,500-'  (12 tracts)
+     fips11 state_abbr  median_hh_income_owner median_hh_income_owner_ea  median_hh_income_owner_moe median_hh_income_owner_flag
+06019007102         CA                  2499.0                    2,500-                         NaN                      2,500-
+12001001514         FL                  2499.0                    2,500-                         NaN                      2,500-
+12057010824         FL                  2499.0                    2,500-                         NaN                      2,500-
+13121010214         GA                  2499.0                    2,500-                         NaN                      2,500-
+13215002400         GA                  2499.0                    2,500-                         NaN                      2,500-
+22071004900         LA                  2499.0                    2,500-                         NaN                      2,500-
+34017006900         NJ                  2499.0                    2,500-                         NaN                      2,500-
+32031001504         NV                  2499.0                    2,500-                         NaN                      2,500-
+36005007300         NY                  2499.0                    2,500-                         NaN                      2,500-
+36067004200         NY                  2499.0                    2,500-                         NaN                      2,500-
+48309000402         TX                  2499.0                    2,500-                         NaN                      2,500-
+48453000606         TX                  2499.0                    2,500-                         NaN                      2,500-
+
+--- CHECK 4: Negative values ---
+  Negative values across all three estimates: 0
+
+--- CHECK 5: Empirical distribution ---
+  Estimate                           N valid        Min         P1        P50        P99        Max
+  median_hh_income_tenure_total       82,898      2,499     22,214     71,944    221,095    250,001
+  median_hh_income_owner              80,456      2,499     32,645     88,456    250,001    250,001
+  median_hh_income_renter             72,566      2,499     14,228     49,405    180,780    250,001
+
+--- CHECK 6: CV distribution ---
+
+  median_hh_income_tenure_total:
+    Tracts with computable CV:     82,497
+    Median CV:                       12.3%
+    P90 CV:                          24.4%
+    P95 CV:                          29.8%
+    CV > 30.0%:                    4,042  (4.90%)
+    CV > 61% (Census 1-yr threshold, for reference):      0  (0.00%)
+    Top 10 states by share of high-CV tracts:
+            High-CV tracts  Total tracts  % High-CV
+state_abbr                                         
+LA                     190          1351  14.063657
+DC                      24           195  12.307692
+MS                      97           861  11.265970
+NM                      54           593   9.106239
+GA                     250          2753   9.081003
+AL                     112          1420   7.887324
+WV                      41           544   7.536765
+TX                     502          6761   7.424937
+SC                      95          1298   7.318952
+NY                     371          5161   7.188529
+
+  median_hh_income_owner:
+    Tracts with computable CV:     79,451
+    Median CV:                       13.3%
+    P90 CV:                          29.3%
+    P95 CV:                          36.9%
+    CV > 30.0%:                    7,459  (9.39%)
+    CV > 61% (Census 1-yr threshold, for reference):      0  (0.00%)
+    Top 10 states by share of high-CV tracts:
+            High-CV tracts  Total tracts  % High-CV
+state_abbr                                         
+LA                     253          1300  19.461538
+DC                      30           163  18.404908
+MS                     139           846  16.430260
+NM                      93           582  15.979381
+NY                     704          4658  15.113783
+GA                     370          2649  13.967535
+TX                     821          6336  12.957702
+AL                     174          1390  12.517986
+CA                    1006          8340  12.062350
+FL                     578          4873  11.861276
+
+  median_hh_income_renter:
+    Tracts with computable CV:     72,242
+    Median CV:                       21.8%
+    P90 CV:                          45.1%
+    P95 CV:                          51.5%
+    CV > 30.0%:                   21,913  (30.33%)
+    CV > 61% (Census 1-yr threshold, for reference):      0  (0.00%)
+    Top 10 states by share of high-CV tracts:
+            High-CV tracts  Total tracts  % High-CV
+state_abbr                                         
+LA                     452          1068  42.322097
+MS                     298           708  42.090395
+DE                      80           193  41.450777
+WV                     176           431  40.835267
+AL                     468          1172  39.931741
+SC                     394          1072  36.753731
+KY                     396          1096  36.131387
+NM                     169           469  36.034115
+GA                     802          2263  35.439682
+CT                     257           727  35.350757
+
+--- CHECK 6b: MOE distribution (median_hh_income_owner, CV bins, 0-61%) ---
+  Tracts with computable CV:   79,451
+  Tracts excluded:              4,964  (NaN in E or MOE, E = 0, or flagged MOE)
+
+  CV bin                      N        %   cumul. %
+  ------------------------------------------------
+  0-5%                    4,666    5.87%      5.87%
+  5-10%                  20,627   25.96%     31.83%
+  10-15%                 20,937   26.35%     58.19%
+  15-20%                 13,447   16.92%     75.11%
+  20-25%                  7,762    9.77%     84.88%
+  25-30%                  4,553    5.73%     90.61%
+  30-35%                  2,764    3.48%     94.09%  <-- CV > 30% threshold
+  35-40%                  1,743    2.19%     96.28%
+  40-45%                  1,115    1.40%     97.69%
+  45-50%                    841    1.06%     98.75%
+  50-55%                    534    0.67%     99.42%
+  55-60%                    417    0.52%     99.94%
+  >61%                       45    0.06%    100.00%
+
+--- CHECK 7: EA/MA annotation redundancy ---
+
+  median_hh_income_tenure_total:
+    EA non-null, flag null (EA orphans):        0  (should be 0)
+    flag non-null, EA null (flag orphans):      0  (should be 0)
+    EA <-> flag perfectly synchronous:     True
+    MA non-null, moe_flag null (MA orphans):     0  (should be 0)
+    MA <-> moe_flag perfectly synchronous:   True
+
+  median_hh_income_owner:
+    EA non-null, flag null (EA orphans):        0  (should be 0)
+    flag non-null, EA null (flag orphans):      0  (should be 0)
+    EA <-> flag perfectly synchronous:     True
+    MA non-null, moe_flag null (MA orphans):     0  (should be 0)
+    MA <-> moe_flag perfectly synchronous:   True
+
+  median_hh_income_renter:
+    EA non-null, flag null (EA orphans):        0  (should be 0)
+    flag non-null, EA null (flag orphans):      0  (should be 0)
+    EA <-> flag perfectly synchronous:     True
+    MA non-null, moe_flag null (MA orphans):     0  (should be 0)
+    MA <-> moe_flag perfectly synchronous:   True
+
+--- CHECK 8: median_hh_income_tenure_total vs. B19013 median_hh_income ---
+  Tracts compared (inner join):            84,415
+  Both estimates non-null:                 82,898
+  B25119_001 non-null, B19013 NaN:              0
+  B19013 non-null, B25119_001 NaN:              0
+  Difference (B25119_001 - B19013_001), USD:
+    Exactly equal:                         82,898  (100.0000%)
+    |difference| > 1 (rounding unit):           0  (0.0000%)
+    Min:               0
+    P1:                0
+    P50:               0
+    P99:               0
+    Max:               0
+    Mean absolute difference:       0.00
+
+--- CHECK 9: median_hh_income_owner coverage within the Filter-1 sample ---
+  Tracts retained by Filter 1:            82,898
+  Of those, present in B25119:            82,898
+  median_hh_income_owner non-null:     80,281  (96.84% of the retained sample)
+  median_hh_income_owner NaN:           2,617  (3.16% of the retained sample)
+
+  10 largest tracts with a suppressed owner median, by owner_occupied (B25003):
+     fips11 state_abbr  tenure_total  owner_occupied  renter_occupied
+12057013914         FL        2606.0          2182.0            424.0
+12069030803         FL        2645.0          1949.0            696.0
+42101031700         PA        2410.0          1672.0            738.0
+12021011211         FL        1886.0          1602.0            284.0
+08123000703         CO        2080.0          1443.0            637.0
+22105954103         LA        1982.0          1442.0            540.0
+48451000400         TX        2136.0          1391.0            745.0
+29189212004         MO        1894.0          1250.0            644.0
+12097042904         FL        1652.0          1248.0            404.0
+48201250403         TX        1679.0          1240.0            439.0
+
+  owner_occupied among these 2,617 tracts: min 0 | P50 79 | max 2,182 | zero-owner tracts: 527
+
+--- CHECK 10: suppressed median_hh_income_owner vs. suppressed median_hh_income ---
+  B25119 median_hh_income_owner == NaN tracts:  3,959
+  B19013 median_hh_income == NaN tracts:       1,517
+  In both sets:                               1,342
+  Only owner-median suppressed:               2,617
+  Only B19013 suppressed:                       175
+  owner-suppressed is subset of B19013-suppressed: False
+  B19013-suppressed is subset of owner-suppressed: False
+  Sets identical:                            False
+
+  Example fips11 only owner-median suppressed (max 5):
+    01025957700
+    01045020000
+    01055000800
+    01065040402
+    01073002402
+
+  Example fips11 only B19013 suppressed (max 5):
+    01011952201
+    01055001300
+    01101000300
+    01113030601
+    01125011402
+
+--- CHECK 11: consistency with B25003 tenure counts ---
+  Tracts compared (inner join):     84,415
+
+  owner_occupied == 0 => median_hh_income_owner is NaN
+    Tracts with owner_occupied == 0:           1,678
+    VIOLATIONS (count 0 but median defined, should be 0):      0
+  Converse (median_hh_income_owner NaN with owner_occupied > 0) — NOT a violation, count only:
+    Tracts:                                 2,281
+    owner_occupied among them: min 1 | P50 128 | max 2,182
+
+  renter_occupied == 0 => median_hh_income_renter is NaN
+    Tracts with renter_occupied == 0:           1,344
+    VIOLATIONS (count 0 but median defined, should be 0):      0
+  Converse (median_hh_income_renter NaN with renter_occupied > 0) — NOT a violation, count only:
+    Tracts:                                10,505
+    renter_occupied among them: min 1 | P50 160 | max 2,376
+
+--- CHECK 12: CV of median_hh_income_owner vs. CV of median_hh_income ---
+  Tracts with a computable owner CV:      79,451
+  Tracts with a computable B19013 CV:     82,497
+  Paired (both computable):               79,278
+
+  CV difference (owner - B19013), percentage points:
+    Min:        -57.66
+    P1:         -22.38
+    P25:         -2.67
+    P50:          0.77
+    P75:          5.69
+    P99:         34.60
+    Max:         57.15
+    Mean:         1.98
+    Owner CV strictly larger:   44,838  (56.56% of paired tracts)
+
+  Share above the CV > 30.0% threshold, on the paired sample:
+    median_hh_income_owner:    7,378  (9.31%)
+    median_hh_income (B19013) reference:     3,453  (4.36%)
+    Median CV — owner: 13.25%  |  B19013: 12.12%
+
+============================================================
+B25119 - Median Household Income by Tenure | Analysis Year 2023
+============================================================
+Total tracts loaded:           84,400
+
+--- CHECK 1: DataFrame structure ---
+  median_hh_income_tenure_total            float64    non-null:   82,917   OK
+  median_hh_income_tenure_total_moe        float64    non-null:   82,429   OK
+  median_hh_income_tenure_total_ea         str        non-null:    1,971   OK
+  median_hh_income_tenure_total_ma         str        non-null:    1,971   OK
+  median_hh_income_tenure_total_flag       str        non-null:    1,971   OK
+  median_hh_income_tenure_total_moe_flag   str        non-null:    1,971   OK
+  median_hh_income_owner                   float64    non-null:   80,443   OK
+  median_hh_income_owner_moe               float64    non-null:   79,199   OK
+  median_hh_income_owner_ea                str        non-null:    5,201   OK
+  median_hh_income_owner_ma                str        non-null:    5,201   OK
+  median_hh_income_owner_flag              str        non-null:    5,201   OK
+  median_hh_income_owner_moe_flag          str        non-null:    5,201   OK
+  median_hh_income_renter                  float64    non-null:   72,249   OK
+  median_hh_income_renter_moe              float64    non-null:   71,884   OK
+  median_hh_income_renter_ea               str        non-null:   12,516   OK
+  median_hh_income_renter_ma               str        non-null:   12,516   OK
+  median_hh_income_renter_flag             str        non-null:   12,516   OK
+  median_hh_income_renter_moe_flag         str        non-null:   12,516   OK
+  fips11                                   str          OK
+  state_abbr                               str          OK
+
+--- CHECK 2: Suppression and missing values ---
+
+  median_hh_income_tenure_total:
+    NaN in E:      1,483  (1.76%)
+    NaN in MOE:    1,971  (2.34%)
+    E-value flag breakdown:
+      suppressed_insufficient_obs                    1,483  (1.76%)
+      250,000+                                         483  (0.57%)
+      2,500-                                             5  (0.01%)
+    MOE flag breakdown:
+      moe_insufficient_obs                           1,483  (1.76%)
+      moe_open_ended_interval                          488  (0.58%)
+
+  median_hh_income_owner:
+    NaN in E:      3,957  (4.69%)
+    NaN in MOE:    5,201  (6.16%)
+    E-value flag breakdown:
+      suppressed_insufficient_obs                    3,957  (4.69%)
+      250,000+                                       1,231  (1.46%)
+      2,500-                                            13  (0.02%)
+    MOE flag breakdown:
+      moe_insufficient_obs                           3,957  (4.69%)
+      moe_open_ended_interval                        1,244  (1.47%)
+
+  median_hh_income_renter:
+    NaN in E:     12,151  (14.40%)
+    NaN in MOE:   12,516  (14.83%)
+    E-value flag breakdown:
+      suppressed_insufficient_obs                   12,151  (14.40%)
+      250,000+                                         253  (0.30%)
+      2,500-                                           112  (0.13%)
+    MOE flag breakdown:
+      moe_insufficient_obs                          12,151  (14.40%)
+      moe_open_ended_interval                          365  (0.43%)
+
+--- CHECK 2b: Flag consistency ---
+
+  median_hh_income_tenure_total:
+    NaN in E without flag (should be 0):             0
+    Valid E with flag (annotation-derived only):    488
+    Valid E values carrying a sentinel-derived flag (should be 0):        0
+    E NaN but MOE valid (should be 0):               0
+    E valid but MOE NaN (boundary tracts):         488
+
+  median_hh_income_owner:
+    NaN in E without flag (should be 0):             0
+    Valid E with flag (annotation-derived only):  1,244
+    Valid E values carrying a sentinel-derived flag (should be 0):        0
+    E NaN but MOE valid (should be 0):               0
+    E valid but MOE NaN (boundary tracts):       1,244
+
+  median_hh_income_renter:
+    NaN in E without flag (should be 0):             0
+    Valid E with flag (annotation-derived only):    365
+    Valid E values carrying a sentinel-derived flag (should be 0):        0
+    E NaN but MOE valid (should be 0):               0
+    E valid but MOE NaN (boundary tracts):         365
+
+  NOTE: E-valid/MOE-NaN tracts are the boundary-value tracts from CHECK 3.
+        They are excluded from the CV calculation in CHECK 6.
+
+--- CHECK 3: Open-ended boundary values ---
+
+  median_hh_income_tenure_total: 488 boundary tracts (0.578% of all tracts)
+    EA = '2,500-'       n =      5  E range:      2,499 -      2,499 USD
+      Top states: AZ (1), IL (1), NJ (1), NY (1), TN (1)
+    EA = '250,000+'     n =    483  E range:    250,001 -    250,001 USD
+      Top states: CA (140), NY (51), VA (44), TX (42), NJ (33)
+
+  median_hh_income_owner: 1,244 boundary tracts (1.474% of all tracts)
+    EA = '2,500-'       n =     13  E range:      2,499 -      2,499 USD
+      Top states: GA (3), FL (2), CA (1), LA (1), MI (1)
+    EA = '250,000+'     n =  1,231  E range:    250,001 -    250,001 USD
+      Top states: CA (367), NY (170), TX (97), NJ (83), VA (77)
+
+  median_hh_income_renter: 365 boundary tracts (0.432% of all tracts)
+    EA = '2,500-'       n =    112  E range:      2,499 -      2,499 USD
+      Top states: TX (14), NY (11), CA (6), GA (6), IL (6)
+    EA = '250,000+'     n =    253  E range:    250,001 -    250,001 USD
+      Top states: CA (85), NY (27), TX (22), VA (14), FL (12)
+
+--- CHECK 3b: Bottom-coded median_hh_income_owner tracts | Analysis Year 2023 ---
+  Bottom-code annotation value: '2,500-'  (13 tracts)
+     fips11 state_abbr  median_hh_income_owner median_hh_income_owner_ea  median_hh_income_owner_moe median_hh_income_owner_flag
+06019007102         CA                  2499.0                    2,500-                         NaN                      2,500-
+12001001514         FL                  2499.0                    2,500-                         NaN                      2,500-
+12057010824         FL                  2499.0                    2,500-                         NaN                      2,500-
+13121008400         GA                  2499.0                    2,500-                         NaN                      2,500-
+13121010214         GA                  2499.0                    2,500-                         NaN                      2,500-
+13121011430         GA                  2499.0                    2,500-                         NaN                      2,500-
+22071004900         LA                  2499.0                    2,500-                         NaN                      2,500-
+26163531300         MI                  2499.0                    2,500-                         NaN                      2,500-
+35013000901         NM                  2499.0                    2,500-                         NaN                      2,500-
+32031001504         NV                  2499.0                    2,500-                         NaN                      2,500-
+36067004200         NY                  2499.0                    2,500-                         NaN                      2,500-
+39035112100         OH                  2499.0                    2,500-                         NaN                      2,500-
+48453000606         TX                  2499.0                    2,500-                         NaN                      2,500-
+
+--- CHECK 4: Negative values ---
+  Negative values across all three estimates: 0
+
+--- CHECK 5: Empirical distribution ---
+  Estimate                           N valid        Min         P1        P50        P99        Max
+  median_hh_income_tenure_total       82,917      2,499     23,201     75,313    228,723    250,001
+  median_hh_income_owner              80,443      2,499     33,736     92,137    250,001    250,001
+  median_hh_income_renter             72,249      2,499     14,688     51,953    188,467    250,001
+
+--- CHECK 6: CV distribution ---
+
+  median_hh_income_tenure_total:
+    Tracts with computable CV:     82,429
+    Median CV:                       12.4%
+    P90 CV:                          24.4%
+    P95 CV:                          30.0%
+    CV > 30.0%:                    4,100  (4.97%)
+    CV > 61% (Census 1-yr threshold, for reference):      0  (0.00%)
+    Top 10 states by share of high-CV tracts:
+            High-CV tracts  Total tracts  % High-CV
+state_abbr                                         
+LA                     189          1351  13.989637
+MS                      98           865  11.329480
+NM                      60           593  10.118044
+GA                     238          2754   8.641975
+AL                     120          1423   8.432888
+NY                     398          5130   7.758285
+DC                      14           194   7.216495
+TX                     474          6763   7.008724
+SC                      88          1301   6.764028
+WV                      34           543   6.261510
+
+  median_hh_income_owner:
+    Tracts with computable CV:     79,199
+    Median CV:                       13.3%
+    P90 CV:                          29.5%
+    P95 CV:                          36.9%
+    CV > 30.0%:                    7,578  (9.57%)
+    CV > 61% (Census 1-yr threshold, for reference):      0  (0.00%)
+    Top 10 states by share of high-CV tracts:
+            High-CV tracts  Total tracts  % High-CV
+state_abbr                                         
+DC                      35           158  22.151899
+LA                     227          1305  17.394636
+MS                     133           842  15.795724
+NY                     719          4593  15.654256
+NM                      90           581  15.490534
+GA                     374          2652  14.102564
+TX                     835          6340  13.170347
+FL                     608          4891  12.430996
+SC                     156          1283  12.159002
+CA                     977          8249  11.843860
+
+  median_hh_income_renter:
+    Tracts with computable CV:     71,884
+    Median CV:                       22.1%
+    P90 CV:                          45.5%
+    P95 CV:                          51.7%
+    CV > 30.0%:                   22,360  (31.11%)
+    CV > 61% (Census 1-yr threshold, for reference):      0  (0.00%)
+    Top 10 states by share of high-CV tracts:
+            High-CV tracts  Total tracts  % High-CV
+state_abbr                                         
+NM                     208           473  43.974630
+WV                     187           442  42.307692
+LA                     450          1067  42.174321
+MS                     284           695  40.863309
+CT                     287           723  39.695712
+AL                     452          1181  38.272650
+SC                     406          1066  38.086304
+KY                     414          1096  37.773723
+GA                     824          2272  36.267606
+WY                      49           141  34.751773
+
+--- CHECK 6b: MOE distribution (median_hh_income_owner, CV bins, 0-61%) ---
+  Tracts with computable CV:   79,199
+  Tracts excluded:              5,201  (NaN in E or MOE, E = 0, or flagged MOE)
+
+  CV bin                      N        %   cumul. %
+  ------------------------------------------------
+  0-5%                    4,473    5.65%      5.65%
+  5-10%                  20,422   25.79%     31.43%
+  10-15%                 20,904   26.39%     57.83%
+  15-20%                 13,487   17.03%     74.86%
+  20-25%                  7,789    9.83%     84.69%
+  25-30%                  4,546    5.74%     90.43%
+  30-35%                  2,855    3.60%     94.04%  <-- CV > 30% threshold
+  35-40%                  1,708    2.16%     96.19%
+  40-45%                  1,153    1.46%     97.65%
+  45-50%                    782    0.99%     98.64%
+  50-55%                    602    0.76%     99.40%
+  55-60%                    412    0.52%     99.92%
+  >61%                       66    0.08%    100.00%
+
+--- CHECK 7: EA/MA annotation redundancy ---
+
+  median_hh_income_tenure_total:
+    EA non-null, flag null (EA orphans):        0  (should be 0)
+    flag non-null, EA null (flag orphans):      0  (should be 0)
+    EA <-> flag perfectly synchronous:     True
+    MA non-null, moe_flag null (MA orphans):     0  (should be 0)
+    MA <-> moe_flag perfectly synchronous:   True
+
+  median_hh_income_owner:
+    EA non-null, flag null (EA orphans):        0  (should be 0)
+    flag non-null, EA null (flag orphans):      0  (should be 0)
+    EA <-> flag perfectly synchronous:     True
+    MA non-null, moe_flag null (MA orphans):     0  (should be 0)
+    MA <-> moe_flag perfectly synchronous:   True
+
+  median_hh_income_renter:
+    EA non-null, flag null (EA orphans):        0  (should be 0)
+    flag non-null, EA null (flag orphans):      0  (should be 0)
+    EA <-> flag perfectly synchronous:     True
+    MA non-null, moe_flag null (MA orphans):     0  (should be 0)
+    MA <-> moe_flag perfectly synchronous:   True
+
+--- CHECK 8: median_hh_income_tenure_total vs. B19013 median_hh_income ---
+  Tracts compared (inner join):            84,400
+  Both estimates non-null:                 82,917
+  B25119_001 non-null, B19013 NaN:              0
+  B19013 non-null, B25119_001 NaN:              0
+  Difference (B25119_001 - B19013_001), USD:
+    Exactly equal:                         82,917  (100.0000%)
+    |difference| > 1 (rounding unit):           0  (0.0000%)
+    Min:               0
+    P1:                0
+    P50:               0
+    P99:               0
+    Max:               0
+    Mean absolute difference:       0.00
+
+--- CHECK 9: median_hh_income_owner coverage within the Filter-1 sample ---
+  Tracts retained by Filter 1:            82,917
+  Of those, present in B25119:            82,917
+  median_hh_income_owner non-null:     80,263  (96.80% of the retained sample)
+  median_hh_income_owner NaN:           2,654  (3.20% of the retained sample)
+
+  10 largest tracts with a suppressed owner median, by owner_occupied (B25003):
+     fips11 state_abbr  tenure_total  owner_occupied  renter_occupied
+36061013900         NY        6383.0          2055.0           4328.0
+12069030803         FL        2836.0          2051.0            785.0
+12011110354         FL        3360.0          1659.0           1701.0
+22105954103         LA        2080.0          1526.0            554.0
+42101019200         PA        2685.0          1402.0           1283.0
+12009062402         FL        2460.0          1357.0           1103.0
+01103005704         AL        1418.0          1272.0            146.0
+28059040103         MS        1540.0          1178.0            362.0
+25025092101         MA        2726.0          1177.0           1549.0
+12085001408         FL        1877.0          1169.0            708.0
+
+  owner_occupied among these 2,654 tracts: min 0 | P50 85 | max 2,055 | zero-owner tracts: 506
+
+--- CHECK 10: suppressed median_hh_income_owner vs. suppressed median_hh_income ---
+  B25119 median_hh_income_owner == NaN tracts:  3,957
+  B19013 median_hh_income == NaN tracts:       1,483
+  In both sets:                               1,303
+  Only owner-median suppressed:               2,654
+  Only B19013 suppressed:                       180
+  owner-suppressed is subset of B19013-suppressed: False
+  B19013-suppressed is subset of owner-suppressed: False
+  Sets identical:                            False
+
+  Example fips11 only owner-median suppressed (max 5):
+    01015001102
+    01045020000
+    01047956400
+    01047957100
+    01055000700
+
+  Example fips11 only B19013 suppressed (max 5):
+    01065040300
+    01097000901
+    01097005500
+    01101000300
+    01125011402
+
+--- CHECK 11: consistency with B25003 tenure counts ---
+  Tracts compared (inner join):     84,400
+
+  owner_occupied == 0 => median_hh_income_owner is NaN
+    Tracts with owner_occupied == 0:           1,653
+    VIOLATIONS (count 0 but median defined, should be 0):      0
+  Converse (median_hh_income_owner NaN with owner_occupied > 0) — NOT a violation, count only:
+    Tracts:                                 2,304
+    owner_occupied among them: min 1 | P50 126 | max 2,055
+
+  renter_occupied == 0 => median_hh_income_renter is NaN
+    Tracts with renter_occupied == 0:           1,286
+    VIOLATIONS (count 0 but median defined, should be 0):      0
+  Converse (median_hh_income_renter NaN with renter_occupied > 0) — NOT a violation, count only:
+    Tracts:                                10,865
+    renter_occupied among them: min 1 | P50 166 | max 3,035
+
+--- CHECK 12: CV of median_hh_income_owner vs. CV of median_hh_income ---
+  Tracts with a computable owner CV:      79,199
+  Tracts with a computable B19013 CV:     82,429
+  Paired (both computable):               79,023
+
+  CV difference (owner - B19013), percentage points:
+    Min:        -57.63
+    P1:         -22.22
+    P25:         -2.66
+    P50:          0.77
+    P75:          5.67
+    P99:         35.04
+    Max:         55.29
+    Mean:         2.02
+    Owner CV strictly larger:   44,779  (56.67% of paired tracts)
+
+  Share above the CV > 30.0% threshold, on the paired sample:
+    median_hh_income_owner:    7,488  (9.48%)
+    median_hh_income (B19013) reference:     3,495  (4.42%)
+    Median CV — owner: 13.33%  |  B19013: 12.22%
+
+B25119 checks finished.
+
+============================================================
+B25091 - Mortgage Status (owner-occupied units) | Analysis Year 2022
+============================================================
+Total tracts loaded:           84,415
+NOTE: No MOE variables were requested for B25091 (unlike B19013/B19001), so no CV / statistical-reliability check is possible for this table (see B25003, same limitation).
+
+--- CHECK 1: DataFrame structure ---
+  owner_units_total        float64    non-null:   84,415   OK
+  owner_units_total_flag   object     non-null:        0   OK
+  with_mortgage            float64    non-null:   84,415   OK
+  with_mortgage_flag       object     non-null:        0   OK
+  without_mortgage         float64    non-null:   84,415   OK
+  without_mortgage_flag    object     non-null:        0   OK
+  fips11                   str          OK
+  state_abbr               str          OK
+
+--- CHECK 2: Suppression and missing values ---
+  No suppression flags and no NaN values in owner_units_total, with_mortgage, or without_mortgage.
+
+--- CHECK 3: Additivity (with_mortgage + without_mortgage == owner_units_total) ---
+  Tracts checked:                     84,415
+  Mismatches (should be 0):                0
+  Max absolute difference:                 0
+
+--- CHECK 4: Negative values ---
+  Negative values across owner_units_total, with_mortgage and without_mortgage: 0
+
+--- CHECK 5: Zero-owner tracts (owner_units_total == 0) ---
+  Tracts with owner_units_total == 0:      1,678  (1.99%)
+  with + without mortgage also 0 (consistent): True
+  Top states (zero-owner tracts):
+    NY: 232
+    TX: 187
+    CA: 175
+    MI: 139
+    FL: 114
+
+--- CHECK 5b: owner_units_total == 0 vs. B25003 zero-occupancy tracts ---
+  B25091 owner_units_total == 0 tracts:  1,678
+  B25003 tenure_total == 0 tracts:       1,056
+  B25003 owner_occupied == 0 tracts:     1,678
+  B25091 zero-owner is subset of B25003 owner_occupied == 0: True
+  B25003 tenure_total == 0 is subset of B25091 zero-owner: True
+
+--- CHECK 5c: owner_units_total == B25003.owner_occupied (all tracts) ---
+  Tracts in B25091:                    84,415
+  Tracts in B25003:                    84,415
+  Tracts compared (inner join):        84,415
+  Mismatches (should be 0):                 0
+
+--- CHECK 6: Empirical distribution (without_mortgage / owner_units_total) ---
+  Tracts with defined ratio:      82,737
+  Minimum:                         0.000
+  P1:                              0.076
+  P50 (median):                    0.384
+  P99:                             0.873
+  Maximum:                         1.000
+  Ratios outside [0, 1] (should be 0):      0
+
+============================================================
+B25091 - Mortgage Status (owner-occupied units) | Analysis Year 2023
+============================================================
+Total tracts loaded:           84,400
+NOTE: No MOE variables were requested for B25091 (unlike B19013/B19001), so no CV / statistical-reliability check is possible for this table (see B25003, same limitation).
+
+--- CHECK 1: DataFrame structure ---
+  owner_units_total        float64    non-null:   84,400   OK
+  owner_units_total_flag   object     non-null:        0   OK
+  with_mortgage            float64    non-null:   84,400   OK
+  with_mortgage_flag       object     non-null:        0   OK
+  without_mortgage         float64    non-null:   84,400   OK
+  without_mortgage_flag    object     non-null:        0   OK
+  fips11                   str          OK
+  state_abbr               str          OK
+
+--- CHECK 2: Suppression and missing values ---
+  No suppression flags and no NaN values in owner_units_total, with_mortgage, or without_mortgage.
+
+--- CHECK 3: Additivity (with_mortgage + without_mortgage == owner_units_total) ---
+  Tracts checked:                     84,400
+  Mismatches (should be 0):                0
+  Max absolute difference:                 0
+
+--- CHECK 4: Negative values ---
+  Negative values across owner_units_total, with_mortgage and without_mortgage: 0
+
+--- CHECK 5: Zero-owner tracts (owner_units_total == 0) ---
+  Tracts with owner_units_total == 0:      1,653  (1.96%)
+  with + without mortgage also 0 (consistent): True
+  Top states (zero-owner tracts):
+    NY: 233
+    TX: 183
+    CA: 167
+    MI: 135
+    FL: 111
+
+--- CHECK 5b: owner_units_total == 0 vs. B25003 zero-occupancy tracts ---
+  B25091 owner_units_total == 0 tracts:  1,653
+  B25003 tenure_total == 0 tracts:       1,036
+  B25003 owner_occupied == 0 tracts:     1,653
+  B25091 zero-owner is subset of B25003 owner_occupied == 0: True
+  B25003 tenure_total == 0 is subset of B25091 zero-owner: True
+
+--- CHECK 5c: owner_units_total == B25003.owner_occupied (all tracts) ---
+  Tracts in B25091:                    84,400
+  Tracts in B25003:                    84,400
+  Tracts compared (inner join):        84,400
+  Mismatches (should be 0):                 0
+
+--- CHECK 6: Empirical distribution (without_mortgage / owner_units_total) ---
+  Tracts with defined ratio:      82,747
+  Minimum:                         0.000
+  P1:                              0.079
+  P50 (median):                    0.387
+  P99:                             0.877
+  Maximum:                         1.000
+  Ratios outside [0, 1] (should be 0):      0
+
+B25091 checks finished.
+
+============================================================
+B17001 - Poverty Status | Analysis Year 2022
+============================================================
+Total tracts loaded:           84,415
+NOTE: No MOE variables were requested for B17001 (as for B25003/B25091), so no CV / statistical-reliability check is possible for this table.
+
+--- CHECK 1: DataFrame structure ---
+  poverty_total          float64    non-null:   84,415   OK
+  poverty_total_flag     object     non-null:        0   OK
+  below_poverty          float64    non-null:   84,415   OK
+  below_poverty_flag     object     non-null:        0   OK
+  fips11                 str          OK
+  state_abbr             str          OK
+
+--- CHECK 2: Suppression and missing values ---
+  No suppression flags and no NaN values in poverty_total or below_poverty.
+
+--- CHECK 3: Bound check (below_poverty <= poverty_total) ---
+  Tracts checked:                     84,415
+  Violations (should be 0):                0
+  Max (below_poverty - poverty_total):          0
+
+--- CHECK 4: Negative values ---
+  Negative values across poverty_total and below_poverty: 0
+
+--- CHECK 5: Zero-population tracts (poverty_total == 0) ---
+  Tracts with poverty_total == 0:         996  (1.18%)
+  below_poverty also 0 (consistent): True
+  Top states (zero-population tracts):
+    NY: 137
+    MI: 120
+    FL: 86
+    CA: 80
+    TX: 61
+
+--- CHECK 6: Empirical distribution (below_poverty / poverty_total) ---
+  Tracts with defined ratio:      83,419
+  Minimum:                         0.000
+  P1:                              0.006
+  P50 (median):                    0.105
+  P99:                             0.524
+  Maximum:                         1.000
+  Ratios outside [0, 1] (should be 0):      0
+
+--- CHECK 7: Universe comparison (poverty_total vs. B19001 hh_total) ---
+  Tracts compared (inner join, hh_total > 0):     83,359
+  poverty_total / hh_total (persons per household):
+    P1:         1.54
+    P50:        2.54
+    P99:        4.17
+
+--- CHECK 8: poverty_total == 0 vs. B19001 hh_total == 0 / B19013 suppressed ---
+  B17001 poverty_total == 0 tracts:      996
+  B19001 hh_total == 0 tracts:         1,056
+  B19013 suppressed (E = NaN) tracts:  1,517
+  poverty-zero subset of hh-zero:     True
+  poverty-zero subset of suppressed:  True
+
+============================================================
+B17001 - Poverty Status | Analysis Year 2023
+============================================================
+Total tracts loaded:           84,400
+NOTE: No MOE variables were requested for B17001 (as for B25003/B25091), so no CV / statistical-reliability check is possible for this table.
+
+--- CHECK 1: DataFrame structure ---
+  poverty_total          float64    non-null:   84,400   OK
+  poverty_total_flag     object     non-null:        0   OK
+  below_poverty          float64    non-null:   84,400   OK
+  below_poverty_flag     object     non-null:        0   OK
+  fips11                 str          OK
+  state_abbr             str          OK
+
+--- CHECK 2: Suppression and missing values ---
+  No suppression flags and no NaN values in poverty_total or below_poverty.
+
+--- CHECK 3: Bound check (below_poverty <= poverty_total) ---
+  Tracts checked:                     84,400
+  Violations (should be 0):                0
+  Max (below_poverty - poverty_total):          0
+
+--- CHECK 4: Negative values ---
+  Negative values across poverty_total and below_poverty: 0
+
+--- CHECK 5: Zero-population tracts (poverty_total == 0) ---
+  Tracts with poverty_total == 0:         979  (1.16%)
+  below_poverty also 0 (consistent): True
+  Top states (zero-population tracts):
+    NY: 134
+    MI: 116
+    FL: 84
+    CA: 76
+    TX: 60
+
+--- CHECK 6: Empirical distribution (below_poverty / poverty_total) ---
+  Tracts with defined ratio:      83,421
+  Minimum:                         0.000
+  P1:                              0.007
+  P50 (median):                    0.105
+  P99:                             0.521
+  Maximum:                         1.000
+  Ratios outside [0, 1] (should be 0):      0
+
+--- CHECK 7: Universe comparison (poverty_total vs. B19001 hh_total) ---
+  Tracts compared (inner join, hh_total > 0):     83,364
+  poverty_total / hh_total (persons per household):
+    P1:         1.53
+    P50:        2.52
+    P99:        4.11
+
+--- CHECK 8: poverty_total == 0 vs. B19001 hh_total == 0 / B19013 suppressed ---
+  B17001 poverty_total == 0 tracts:      979
+  B19001 hh_total == 0 tracts:         1,036
+  B19013 suppressed (E = NaN) tracts:  1,483
+  poverty-zero subset of hh-zero:     True
+  poverty-zero subset of suppressed:  True
+
+B17001 checks finished.
+
+============================================================
+B25032 - Tenure by Units in Structure | Analysis Year 2022
+============================================================
+  Tracts: 84,415   Columns: 36
+
+--- CHECK 1: owner categories sum to owner total ---
+  max |sum(10 categories) - owner_occ_structure_total|: 0
+  tracts violating the identity: 0
+
+--- CHECK 2: B25032 owner total vs B25003 owner_occupied ---
+  joined tracts: 84,415   max |diff|: 0
+
+--- CHECK 3: the owner_occ_sfh (D2) construct ---
+  national D2 total:                    72,154,750
+  tracts with D2 == 0:                       2,313  (2.74%)
+  attached share of national D2:            0.0695
+  tracts with attached > 10% of D2:         18,593
+  owner_occ_sfh_detached_moe       missing:       0  median: 141
+  owner_occ_sfh_attached_moe       missing:       0  median: 19
+
+============================================================
+B25032 - Tenure by Units in Structure | Analysis Year 2023
+============================================================
+  Tracts: 84,400   Columns: 36
+
+--- CHECK 1: owner categories sum to owner total ---
+  max |sum(10 categories) - owner_occ_structure_total|: 0
+  tracts violating the identity: 0
+
+--- CHECK 2: B25032 owner total vs B25003 owner_occupied ---
+  joined tracts: 84,400   max |diff|: 0
+
+--- CHECK 3: the owner_occ_sfh (D2) construct ---
+  national D2 total:                    73,403,768
+  tracts with D2 == 0:                       2,302  (2.73%)
+  attached share of national D2:            0.0704
+  tracts with attached > 10% of D2:         18,807
+  owner_occ_sfh_detached_moe       missing:       0  median: 142
+  owner_occ_sfh_attached_moe       missing:       0  median: 20
+
+B25032 checks finished.
+
+============================================================
+B25118 - Tenure by Household Income | Analysis Year 2022
+============================================================
+  Tracts: 84,415   Owner brackets: 11
+
+--- CHECK 1: owner brackets sum to owner_hh_total ---
+  max |sum(11 brackets) - owner_hh_total|: 0
+
+--- CHECK 2: bracket edges contiguous and increasing ---
+  contiguous / increasing: True
+  top category open above $150,000: True
+
+--- CHECK 3: B25118 owner subtotal vs B25003 owner_occupied ---
+  joined tracts: 84,415   max |diff|: 0
+
+--- CHECK 4: universe size against B19001 ---
+  owner-occupied units:     81,497,760
+  all households:          125,736,353
+  coverage:                     0.6482
+  tracts with owner_hh_total == 0: 1,678
+  share of owner units in the open top category (>= $150,000): 0.2656
+
+============================================================
+B25118 - Tenure by Household Income | Analysis Year 2023
+============================================================
+  Tracts: 84,400   Owner brackets: 11
+
+--- CHECK 1: owner brackets sum to owner_hh_total ---
+  max |sum(11 brackets) - owner_hh_total|: 0
+
+--- CHECK 2: bracket edges contiguous and increasing ---
+  contiguous / increasing: True
+  top category open above $150,000: True
+
+--- CHECK 3: B25118 owner subtotal vs B25003 owner_occupied ---
+  joined tracts: 84,400   max |diff|: 0
+
+--- CHECK 4: universe size against B19001 ---
+  owner-occupied units:     82,876,982
+  all households:          127,463,219
+  coverage:                     0.6502
+  tracts with owner_hh_total == 0: 1,653
+  share of owner units in the open top category (>= $150,000): 0.2848
+
+B25118 checks finished.
+
+Script finished.

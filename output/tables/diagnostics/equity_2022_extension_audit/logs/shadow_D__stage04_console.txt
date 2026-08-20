@@ -1,0 +1,1095 @@
+Script started.
+States to process: 51
+
+Loading B19013 (Median Household Income) — ACS 2022 — analysis year 2022
+  AL: 1,437 tracts
+  AK: 177 tracts
+  AZ: 1,765 tracts
+  AR: 823 tracts
+  CA: 9,129 tracts
+  CO: 1,447 tracts
+  CT: 884 tracts
+  DE: 262 tracts
+  FL: 5,160 tracts
+  GA: 2,796 tracts
+  HI: 461 tracts
+  ID: 456 tracts
+  IL: 3,265 tracts
+  IN: 1,696 tracts
+  IA: 896 tracts
+  KS: 829 tracts
+  KY: 1,306 tracts
+  LA: 1,388 tracts
+  ME: 407 tracts
+  MD: 1,475 tracts
+  MA: 1,620 tracts
+  MI: 3,017 tracts
+  MN: 1,505 tracts
+  MS: 878 tracts
+  MO: 1,654 tracts
+  MT: 319 tracts
+  NE: 553 tracts
+  NV: 779 tracts
+  NH: 350 tracts
+  NJ: 2,181 tracts
+  NM: 612 tracts
+  NY: 5,411 tracts
+  NC: 2,672 tracts
+  ND: 228 tracts
+  OH: 3,168 tracts
+  OK: 1,205 tracts
+  OR: 1,001 tracts
+  PA: 3,446 tracts
+  RI: 250 tracts
+  SC: 1,323 tracts
+  SD: 242 tracts
+  TN: 1,701 tracts
+  TX: 6,896 tracts
+  UT: 716 tracts
+  VT: 193 tracts
+  VA: 2,198 tracts
+  WA: 1,784 tracts
+  WV: 546 tracts
+  WI: 1,542 tracts
+  WY: 160 tracts
+  DC: 206 tracts
+  median_hh_income_flag:
+    suppressed_insufficient_obs: 1,517 (1.8%)
+    250,000+: 395 (0.5%)
+    2,500-: 6 (0.0%)
+  median_hh_income_moe_flag:
+    moe_insufficient_obs: 1,517 (1.8%)
+    moe_open_ended_interval: 401 (0.5%)
+  Annotation values (_ea / _ma), distinct non-null:
+    median_hh_income_ea:
+      '-': 1,517 (1.80%)
+      '250,000+': 395 (0.47%)
+      '2,500-': 6 (0.01%)
+    median_hh_income_ma:
+      '**': 1,517 (1.80%)
+      '***': 401 (0.48%)
+
+  Saved: acs_B19013_2022.parquet
+  Total tracts:       84,415
+  States covered:         51
+  File size:            2.4 MB
+
+Loading B19001 (Household Income Distribution (16 bins)) — ACS 2022 — analysis year 2022
+  AL: 1,437 tracts
+  AK: 177 tracts
+  AZ: 1,765 tracts
+  AR: 823 tracts
+  CA: 9,129 tracts
+  CO: 1,447 tracts
+  CT: 884 tracts
+  DE: 262 tracts
+  FL: 5,160 tracts
+  GA: 2,796 tracts
+  HI: 461 tracts
+  ID: 456 tracts
+  IL: 3,265 tracts
+  IN: 1,696 tracts
+  IA: 896 tracts
+  KS: 829 tracts
+  KY: 1,306 tracts
+  LA: 1,388 tracts
+  ME: 407 tracts
+  MD: 1,475 tracts
+  MA: 1,620 tracts
+  MI: 3,017 tracts
+  MN: 1,505 tracts
+  MS: 878 tracts
+  MO: 1,654 tracts
+  MT: 319 tracts
+  NE: 553 tracts
+  NV: 779 tracts
+  NH: 350 tracts
+  NJ: 2,181 tracts
+  NM: 612 tracts
+  NY: 5,411 tracts
+  NC: 2,672 tracts
+  ND: 228 tracts
+  OH: 3,168 tracts
+  OK: 1,205 tracts
+  OR: 1,001 tracts
+  PA: 3,446 tracts
+  RI: 250 tracts
+  SC: 1,323 tracts
+  SD: 242 tracts
+  TN: 1,701 tracts
+  TX: 6,896 tracts
+  UT: 716 tracts
+  VT: 193 tracts
+  VA: 2,198 tracts
+  WA: 1,784 tracts
+  WV: 546 tracts
+  WI: 1,542 tracts
+  WY: 160 tracts
+  DC: 206 tracts
+
+  Saved: acs_B19001_2022.parquet
+  Total tracts:       84,415
+  States covered:         51
+  File size:            3.3 MB
+
+Loading B25003 (Tenure (owner vs. renter)) — ACS 2022 — analysis year 2022
+  AL: 1,437 tracts
+  AK: 177 tracts
+  AZ: 1,765 tracts
+  AR: 823 tracts
+  CA: 9,129 tracts
+  CO: 1,447 tracts
+  CT: 884 tracts
+  DE: 262 tracts
+  FL: 5,160 tracts
+  GA: 2,796 tracts
+  HI: 461 tracts
+  ID: 456 tracts
+  IL: 3,265 tracts
+  IN: 1,696 tracts
+  IA: 896 tracts
+  KS: 829 tracts
+  KY: 1,306 tracts
+  LA: 1,388 tracts
+  ME: 407 tracts
+  MD: 1,475 tracts
+  MA: 1,620 tracts
+  MI: 3,017 tracts
+  MN: 1,505 tracts
+  MS: 878 tracts
+  MO: 1,654 tracts
+  MT: 319 tracts
+  NE: 553 tracts
+  NV: 779 tracts
+  NH: 350 tracts
+  NJ: 2,181 tracts
+  NM: 612 tracts
+  NY: 5,411 tracts
+  NC: 2,672 tracts
+  ND: 228 tracts
+  OH: 3,168 tracts
+  OK: 1,205 tracts
+  OR: 1,001 tracts
+  PA: 3,446 tracts
+  RI: 250 tracts
+  SC: 1,323 tracts
+  SD: 242 tracts
+  TN: 1,701 tracts
+  TX: 6,896 tracts
+  UT: 716 tracts
+  VT: 193 tracts
+  VA: 2,198 tracts
+  WA: 1,784 tracts
+  WV: 546 tracts
+  WI: 1,542 tracts
+  WY: 160 tracts
+  DC: 206 tracts
+
+  Saved: acs_B25003_2022.parquet
+  Total tracts:       84,415
+  States covered:         51
+  File size:            1.8 MB
+
+Loading B17001 (Poverty Status) — ACS 2022 — analysis year 2022
+  AL: 1,437 tracts
+  AK: 177 tracts
+  AZ: 1,765 tracts
+  AR: 823 tracts
+  CA: 9,129 tracts
+  CO: 1,447 tracts
+  CT: 884 tracts
+  DE: 262 tracts
+  FL: 5,160 tracts
+  GA: 2,796 tracts
+  HI: 461 tracts
+  ID: 456 tracts
+  IL: 3,265 tracts
+  IN: 1,696 tracts
+  IA: 896 tracts
+  KS: 829 tracts
+  KY: 1,306 tracts
+  LA: 1,388 tracts
+  ME: 407 tracts
+  MD: 1,475 tracts
+  MA: 1,620 tracts
+  MI: 3,017 tracts
+  MN: 1,505 tracts
+  MS: 878 tracts
+  MO: 1,654 tracts
+  MT: 319 tracts
+  NE: 553 tracts
+  NV: 779 tracts
+  NH: 350 tracts
+  NJ: 2,181 tracts
+  NM: 612 tracts
+  NY: 5,411 tracts
+  NC: 2,672 tracts
+  ND: 228 tracts
+  OH: 3,168 tracts
+  OK: 1,205 tracts
+  OR: 1,001 tracts
+  PA: 3,446 tracts
+  RI: 250 tracts
+  SC: 1,323 tracts
+  SD: 242 tracts
+  TN: 1,701 tracts
+  TX: 6,896 tracts
+  UT: 716 tracts
+  VT: 193 tracts
+  VA: 2,198 tracts
+  WA: 1,784 tracts
+  WV: 546 tracts
+  WI: 1,542 tracts
+  WY: 160 tracts
+  DC: 206 tracts
+
+  Saved: acs_B17001_2022.parquet
+  Total tracts:       84,415
+  States covered:         51
+  File size:            1.7 MB
+
+Loading B25091 (Mortgage Status and Monthly Housing Costs) — ACS 2022 — analysis year 2022
+  AL: 1,437 tracts
+  AK: 177 tracts
+  AZ: 1,765 tracts
+  AR: 823 tracts
+  CA: 9,129 tracts
+  CO: 1,447 tracts
+  CT: 884 tracts
+  DE: 262 tracts
+  FL: 5,160 tracts
+  GA: 2,796 tracts
+  HI: 461 tracts
+  ID: 456 tracts
+  IL: 3,265 tracts
+  IN: 1,696 tracts
+  IA: 896 tracts
+  KS: 829 tracts
+  KY: 1,306 tracts
+  LA: 1,388 tracts
+  ME: 407 tracts
+  MD: 1,475 tracts
+  MA: 1,620 tracts
+  MI: 3,017 tracts
+  MN: 1,505 tracts
+  MS: 878 tracts
+  MO: 1,654 tracts
+  MT: 319 tracts
+  NE: 553 tracts
+  NV: 779 tracts
+  NH: 350 tracts
+  NJ: 2,181 tracts
+  NM: 612 tracts
+  NY: 5,411 tracts
+  NC: 2,672 tracts
+  ND: 228 tracts
+  OH: 3,168 tracts
+  OK: 1,205 tracts
+  OR: 1,001 tracts
+  PA: 3,446 tracts
+  RI: 250 tracts
+  SC: 1,323 tracts
+  SD: 242 tracts
+  TN: 1,701 tracts
+  TX: 6,896 tracts
+  UT: 716 tracts
+  VT: 193 tracts
+  VA: 2,198 tracts
+  WA: 1,784 tracts
+  WV: 546 tracts
+  WI: 1,542 tracts
+  WY: 160 tracts
+  DC: 206 tracts
+
+  Saved: acs_B25091_2022.parquet
+  Total tracts:       84,415
+  States covered:         51
+  File size:            1.8 MB
+
+Loading B25119 (Median Household Income by Tenure) — ACS 2022 — analysis year 2022
+  AL: 1,437 tracts
+  AK: 177 tracts
+  AZ: 1,765 tracts
+  AR: 823 tracts
+  CA: 9,129 tracts
+  CO: 1,447 tracts
+  CT: 884 tracts
+  DE: 262 tracts
+  FL: 5,160 tracts
+  GA: 2,796 tracts
+  HI: 461 tracts
+  ID: 456 tracts
+  IL: 3,265 tracts
+  IN: 1,696 tracts
+  IA: 896 tracts
+  KS: 829 tracts
+  KY: 1,306 tracts
+  LA: 1,388 tracts
+  ME: 407 tracts
+  MD: 1,475 tracts
+  MA: 1,620 tracts
+  MI: 3,017 tracts
+  MN: 1,505 tracts
+  MS: 878 tracts
+  MO: 1,654 tracts
+  MT: 319 tracts
+  NE: 553 tracts
+  NV: 779 tracts
+  NH: 350 tracts
+  NJ: 2,181 tracts
+  NM: 612 tracts
+  NY: 5,411 tracts
+  NC: 2,672 tracts
+  ND: 228 tracts
+  OH: 3,168 tracts
+  OK: 1,205 tracts
+  OR: 1,001 tracts
+  PA: 3,446 tracts
+  RI: 250 tracts
+  SC: 1,323 tracts
+  SD: 242 tracts
+  TN: 1,701 tracts
+  TX: 6,896 tracts
+  UT: 716 tracts
+  VT: 193 tracts
+  VA: 2,198 tracts
+  WA: 1,784 tracts
+  WV: 546 tracts
+  WI: 1,542 tracts
+  WY: 160 tracts
+  DC: 206 tracts
+  median_hh_income_tenure_total_flag:
+    suppressed_insufficient_obs: 1,517 (1.8%)
+    250,000+: 395 (0.5%)
+    2,500-: 6 (0.0%)
+  median_hh_income_tenure_total_moe_flag:
+    moe_insufficient_obs: 1,517 (1.8%)
+    moe_open_ended_interval: 401 (0.5%)
+  median_hh_income_owner_flag:
+    suppressed_insufficient_obs: 3,959 (4.7%)
+    250,000+: 993 (1.2%)
+    2,500-: 12 (0.0%)
+  median_hh_income_owner_moe_flag:
+    moe_insufficient_obs: 3,959 (4.7%)
+    moe_open_ended_interval: 1,005 (1.2%)
+  median_hh_income_renter_flag:
+    suppressed_insufficient_obs: 11,849 (14.0%)
+    250,000+: 214 (0.3%)
+    2,500-: 110 (0.1%)
+  median_hh_income_renter_moe_flag:
+    moe_insufficient_obs: 11,849 (14.0%)
+    moe_open_ended_interval: 324 (0.4%)
+  Annotation values (_ea / _ma), distinct non-null:
+    median_hh_income_tenure_total_ea:
+      '-': 1,517 (1.80%)
+      '250,000+': 395 (0.47%)
+      '2,500-': 6 (0.01%)
+    median_hh_income_tenure_total_ma:
+      '**': 1,517 (1.80%)
+      '***': 401 (0.48%)
+    median_hh_income_owner_ea:
+      '-': 3,959 (4.69%)
+      '250,000+': 993 (1.18%)
+      '2,500-': 12 (0.01%)
+    median_hh_income_owner_ma:
+      '**': 3,959 (4.69%)
+      '***': 1,005 (1.19%)
+    median_hh_income_renter_ea:
+      '-': 11,849 (14.04%)
+      '250,000+': 214 (0.25%)
+      '2,500-': 110 (0.13%)
+    median_hh_income_renter_ma:
+      '**': 11,849 (14.04%)
+      '***': 324 (0.38%)
+
+  Saved: acs_B25119_2022.parquet
+  Total tracts:       84,415
+  States covered:         51
+  File size:            3.6 MB
+
+Loading B25032 (Tenure by Units in Structure (owner-occupied SFH stock)) — ACS 2022 — analysis year 2022
+  AL: 1,437 tracts
+  AK: 177 tracts
+  AZ: 1,765 tracts
+  AR: 823 tracts
+  CA: 9,129 tracts
+  CO: 1,447 tracts
+  CT: 884 tracts
+  DE: 262 tracts
+  FL: 5,160 tracts
+  GA: 2,796 tracts
+  HI: 461 tracts
+  ID: 456 tracts
+  IL: 3,265 tracts
+  IN: 1,696 tracts
+  IA: 896 tracts
+  KS: 829 tracts
+  KY: 1,306 tracts
+  LA: 1,388 tracts
+  ME: 407 tracts
+  MD: 1,475 tracts
+  MA: 1,620 tracts
+  MI: 3,017 tracts
+  MN: 1,505 tracts
+  MS: 878 tracts
+  MO: 1,654 tracts
+  MT: 319 tracts
+  NE: 553 tracts
+  NV: 779 tracts
+  NH: 350 tracts
+  NJ: 2,181 tracts
+  NM: 612 tracts
+  NY: 5,411 tracts
+  NC: 2,672 tracts
+  ND: 228 tracts
+  OH: 3,168 tracts
+  OK: 1,205 tracts
+  OR: 1,001 tracts
+  PA: 3,446 tracts
+  RI: 250 tracts
+  SC: 1,323 tracts
+  SD: 242 tracts
+  TN: 1,701 tracts
+  TX: 6,896 tracts
+  UT: 716 tracts
+  VT: 193 tracts
+  VA: 2,198 tracts
+  WA: 1,784 tracts
+  WV: 546 tracts
+  WI: 1,542 tracts
+  WY: 160 tracts
+  DC: 206 tracts
+
+  Saved: acs_B25032_2022.parquet
+  Total tracts:       84,415
+  States covered:         51
+  File size:            2.5 MB
+
+Loading B25118 (Tenure by Household Income in the Past 12 Months) — ACS 2022 — analysis year 2022
+  AL: 1,437 tracts
+  AK: 177 tracts
+  AZ: 1,765 tracts
+  AR: 823 tracts
+  CA: 9,129 tracts
+  CO: 1,447 tracts
+  CT: 884 tracts
+  DE: 262 tracts
+  FL: 5,160 tracts
+  GA: 2,796 tracts
+  HI: 461 tracts
+  ID: 456 tracts
+  IL: 3,265 tracts
+  IN: 1,696 tracts
+  IA: 896 tracts
+  KS: 829 tracts
+  KY: 1,306 tracts
+  LA: 1,388 tracts
+  ME: 407 tracts
+  MD: 1,475 tracts
+  MA: 1,620 tracts
+  MI: 3,017 tracts
+  MN: 1,505 tracts
+  MS: 878 tracts
+  MO: 1,654 tracts
+  MT: 319 tracts
+  NE: 553 tracts
+  NV: 779 tracts
+  NH: 350 tracts
+  NJ: 2,181 tracts
+  NM: 612 tracts
+  NY: 5,411 tracts
+  NC: 2,672 tracts
+  ND: 228 tracts
+  OH: 3,168 tracts
+  OK: 1,205 tracts
+  OR: 1,001 tracts
+  PA: 3,446 tracts
+  RI: 250 tracts
+  SC: 1,323 tracts
+  SD: 242 tracts
+  TN: 1,701 tracts
+  TX: 6,896 tracts
+  UT: 716 tracts
+  VT: 193 tracts
+  VA: 2,198 tracts
+  WA: 1,784 tracts
+  WV: 546 tracts
+  WI: 1,542 tracts
+  WY: 160 tracts
+  DC: 206 tracts
+
+  Saved: acs_B25118_2022.parquet
+  Total tracts:       84,415
+  States covered:         51
+  File size:            2.9 MB
+
+Loading B19013 (Median Household Income) — ACS 2023 — analysis year 2023
+  AL: 1,437 tracts
+  AK: 177 tracts
+  AZ: 1,765 tracts
+  AR: 823 tracts
+  CA: 9,129 tracts
+  CO: 1,447 tracts
+  CT: 884 tracts
+  DE: 262 tracts
+  FL: 5,160 tracts
+  GA: 2,796 tracts
+  HI: 461 tracts
+  ID: 456 tracts
+  IL: 3,265 tracts
+  IN: 1,696 tracts
+  IA: 896 tracts
+  KS: 829 tracts
+  KY: 1,306 tracts
+  LA: 1,388 tracts
+  ME: 407 tracts
+  MD: 1,475 tracts
+  MA: 1,620 tracts
+  MI: 3,017 tracts
+  MN: 1,505 tracts
+  MS: 878 tracts
+  MO: 1,654 tracts
+  MT: 319 tracts
+  NE: 553 tracts
+  NV: 779 tracts
+  NH: 350 tracts
+  NJ: 2,181 tracts
+  NM: 612 tracts
+  NY: 5,396 tracts
+  NC: 2,672 tracts
+  ND: 228 tracts
+  OH: 3,168 tracts
+  OK: 1,205 tracts
+  OR: 1,001 tracts
+  PA: 3,446 tracts
+  RI: 250 tracts
+  SC: 1,323 tracts
+  SD: 242 tracts
+  TN: 1,701 tracts
+  TX: 6,896 tracts
+  UT: 716 tracts
+  VT: 193 tracts
+  VA: 2,198 tracts
+  WA: 1,784 tracts
+  WV: 546 tracts
+  WI: 1,542 tracts
+  WY: 160 tracts
+  DC: 206 tracts
+  median_hh_income_flag:
+    suppressed_insufficient_obs: 1,483 (1.8%)
+    250,000+: 483 (0.6%)
+    2,500-: 5 (0.0%)
+  median_hh_income_moe_flag:
+    moe_insufficient_obs: 1,483 (1.8%)
+    moe_open_ended_interval: 488 (0.6%)
+  Annotation values (_ea / _ma), distinct non-null:
+    median_hh_income_ea:
+      '-': 1,483 (1.76%)
+      '250,000+': 483 (0.57%)
+      '2,500-': 5 (0.01%)
+    median_hh_income_ma:
+      '**': 1,483 (1.76%)
+      '***': 488 (0.58%)
+
+  Saved: acs_B19013_2023.parquet
+  Total tracts:       84,400
+  States covered:         51
+  File size:            2.6 MB
+
+Loading B19001 (Household Income Distribution (16 bins)) — ACS 2023 — analysis year 2023
+  AL: 1,437 tracts
+  AK: 177 tracts
+  AZ: 1,765 tracts
+  AR: 823 tracts
+  CA: 9,129 tracts
+  CO: 1,447 tracts
+  CT: 884 tracts
+  DE: 262 tracts
+  FL: 5,160 tracts
+  GA: 2,796 tracts
+  HI: 461 tracts
+  ID: 456 tracts
+  IL: 3,265 tracts
+  IN: 1,696 tracts
+  IA: 896 tracts
+  KS: 829 tracts
+  KY: 1,306 tracts
+  LA: 1,388 tracts
+  ME: 407 tracts
+  MD: 1,475 tracts
+  MA: 1,620 tracts
+  MI: 3,017 tracts
+  MN: 1,505 tracts
+  MS: 878 tracts
+  MO: 1,654 tracts
+  MT: 319 tracts
+  NE: 553 tracts
+  NV: 779 tracts
+  NH: 350 tracts
+  NJ: 2,181 tracts
+  NM: 612 tracts
+  NY: 5,396 tracts
+  NC: 2,672 tracts
+  ND: 228 tracts
+  OH: 3,168 tracts
+  OK: 1,205 tracts
+  OR: 1,001 tracts
+  PA: 3,446 tracts
+  RI: 250 tracts
+  SC: 1,323 tracts
+  SD: 242 tracts
+  TN: 1,701 tracts
+  TX: 6,896 tracts
+  UT: 716 tracts
+  VT: 193 tracts
+  VA: 2,198 tracts
+  WA: 1,784 tracts
+  WV: 546 tracts
+  WI: 1,542 tracts
+  WY: 160 tracts
+  DC: 206 tracts
+
+  Saved: acs_B19001_2023.parquet
+  Total tracts:       84,400
+  States covered:         51
+  File size:            3.3 MB
+
+Loading B25003 (Tenure (owner vs. renter)) — ACS 2023 — analysis year 2023
+  AL: 1,437 tracts
+  AK: 177 tracts
+  AZ: 1,765 tracts
+  AR: 823 tracts
+  CA: 9,129 tracts
+  CO: 1,447 tracts
+  CT: 884 tracts
+  DE: 262 tracts
+  FL: 5,160 tracts
+  GA: 2,796 tracts
+  HI: 461 tracts
+  ID: 456 tracts
+  IL: 3,265 tracts
+  IN: 1,696 tracts
+  IA: 896 tracts
+  KS: 829 tracts
+  KY: 1,306 tracts
+  LA: 1,388 tracts
+  ME: 407 tracts
+  MD: 1,475 tracts
+  MA: 1,620 tracts
+  MI: 3,017 tracts
+  MN: 1,505 tracts
+  MS: 878 tracts
+  MO: 1,654 tracts
+  MT: 319 tracts
+  NE: 553 tracts
+  NV: 779 tracts
+  NH: 350 tracts
+  NJ: 2,181 tracts
+  NM: 612 tracts
+  NY: 5,396 tracts
+  NC: 2,672 tracts
+  ND: 228 tracts
+  OH: 3,168 tracts
+  OK: 1,205 tracts
+  OR: 1,001 tracts
+  PA: 3,446 tracts
+  RI: 250 tracts
+  SC: 1,323 tracts
+  SD: 242 tracts
+  TN: 1,701 tracts
+  TX: 6,896 tracts
+  UT: 716 tracts
+  VT: 193 tracts
+  VA: 2,198 tracts
+  WA: 1,784 tracts
+  WV: 546 tracts
+  WI: 1,542 tracts
+  WY: 160 tracts
+  DC: 206 tracts
+
+  Saved: acs_B25003_2023.parquet
+  Total tracts:       84,400
+  States covered:         51
+  File size:            1.8 MB
+
+Loading B17001 (Poverty Status) — ACS 2023 — analysis year 2023
+  AL: 1,437 tracts
+  AK: 177 tracts
+  AZ: 1,765 tracts
+  AR: 823 tracts
+  CA: 9,129 tracts
+  CO: 1,447 tracts
+  CT: 884 tracts
+  DE: 262 tracts
+  FL: 5,160 tracts
+  GA: 2,796 tracts
+  HI: 461 tracts
+  ID: 456 tracts
+  IL: 3,265 tracts
+  IN: 1,696 tracts
+  IA: 896 tracts
+  KS: 829 tracts
+  KY: 1,306 tracts
+  LA: 1,388 tracts
+  ME: 407 tracts
+  MD: 1,475 tracts
+  MA: 1,620 tracts
+  MI: 3,017 tracts
+  MN: 1,505 tracts
+  MS: 878 tracts
+  MO: 1,654 tracts
+  MT: 319 tracts
+  NE: 553 tracts
+  NV: 779 tracts
+  NH: 350 tracts
+  NJ: 2,181 tracts
+  NM: 612 tracts
+  NY: 5,396 tracts
+  NC: 2,672 tracts
+  ND: 228 tracts
+  OH: 3,168 tracts
+  OK: 1,205 tracts
+  OR: 1,001 tracts
+  PA: 3,446 tracts
+  RI: 250 tracts
+  SC: 1,323 tracts
+  SD: 242 tracts
+  TN: 1,701 tracts
+  TX: 6,896 tracts
+  UT: 716 tracts
+  VT: 193 tracts
+  VA: 2,198 tracts
+  WA: 1,784 tracts
+  WV: 546 tracts
+  WI: 1,542 tracts
+  WY: 160 tracts
+  DC: 206 tracts
+
+  Saved: acs_B17001_2023.parquet
+  Total tracts:       84,400
+  States covered:         51
+  File size:            1.7 MB
+
+Loading B25091 (Mortgage Status and Monthly Housing Costs) — ACS 2023 — analysis year 2023
+  AL: 1,437 tracts
+  AK: 177 tracts
+  AZ: 1,765 tracts
+  AR: 823 tracts
+  CA: 9,129 tracts
+  CO: 1,447 tracts
+  CT: 884 tracts
+  DE: 262 tracts
+  FL: 5,160 tracts
+  GA: 2,796 tracts
+  HI: 461 tracts
+  ID: 456 tracts
+  IL: 3,265 tracts
+  IN: 1,696 tracts
+  IA: 896 tracts
+  KS: 829 tracts
+  KY: 1,306 tracts
+  LA: 1,388 tracts
+  ME: 407 tracts
+  MD: 1,475 tracts
+  MA: 1,620 tracts
+  MI: 3,017 tracts
+  MN: 1,505 tracts
+  MS: 878 tracts
+  MO: 1,654 tracts
+  MT: 319 tracts
+  NE: 553 tracts
+  NV: 779 tracts
+  NH: 350 tracts
+  NJ: 2,181 tracts
+  NM: 612 tracts
+  NY: 5,396 tracts
+  NC: 2,672 tracts
+  ND: 228 tracts
+  OH: 3,168 tracts
+  OK: 1,205 tracts
+  OR: 1,001 tracts
+  PA: 3,446 tracts
+  RI: 250 tracts
+  SC: 1,323 tracts
+  SD: 242 tracts
+  TN: 1,701 tracts
+  TX: 6,896 tracts
+  UT: 716 tracts
+  VT: 193 tracts
+  VA: 2,198 tracts
+  WA: 1,784 tracts
+  WV: 546 tracts
+  WI: 1,542 tracts
+  WY: 160 tracts
+  DC: 206 tracts
+
+  Saved: acs_B25091_2023.parquet
+  Total tracts:       84,400
+  States covered:         51
+  File size:            1.8 MB
+
+Loading B25119 (Median Household Income by Tenure) — ACS 2023 — analysis year 2023
+  AL: 1,437 tracts
+  AK: 177 tracts
+  AZ: 1,765 tracts
+  AR: 823 tracts
+  CA: 9,129 tracts
+  CO: 1,447 tracts
+  CT: 884 tracts
+  DE: 262 tracts
+  FL: 5,160 tracts
+  GA: 2,796 tracts
+  HI: 461 tracts
+  ID: 456 tracts
+  IL: 3,265 tracts
+  IN: 1,696 tracts
+  IA: 896 tracts
+  KS: 829 tracts
+  KY: 1,306 tracts
+  LA: 1,388 tracts
+  ME: 407 tracts
+  MD: 1,475 tracts
+  MA: 1,620 tracts
+  MI: 3,017 tracts
+  MN: 1,505 tracts
+  MS: 878 tracts
+  MO: 1,654 tracts
+  MT: 319 tracts
+  NE: 553 tracts
+  NV: 779 tracts
+  NH: 350 tracts
+  NJ: 2,181 tracts
+  NM: 612 tracts
+  NY: 5,396 tracts
+  NC: 2,672 tracts
+  ND: 228 tracts
+  OH: 3,168 tracts
+  OK: 1,205 tracts
+  OR: 1,001 tracts
+  PA: 3,446 tracts
+  RI: 250 tracts
+  SC: 1,323 tracts
+  SD: 242 tracts
+  TN: 1,701 tracts
+  TX: 6,896 tracts
+  UT: 716 tracts
+  VT: 193 tracts
+  VA: 2,198 tracts
+  WA: 1,784 tracts
+  WV: 546 tracts
+  WI: 1,542 tracts
+  WY: 160 tracts
+  DC: 206 tracts
+  median_hh_income_tenure_total_flag:
+    suppressed_insufficient_obs: 1,483 (1.8%)
+    250,000+: 483 (0.6%)
+    2,500-: 5 (0.0%)
+  median_hh_income_tenure_total_moe_flag:
+    moe_insufficient_obs: 1,483 (1.8%)
+    moe_open_ended_interval: 488 (0.6%)
+  median_hh_income_owner_flag:
+    suppressed_insufficient_obs: 3,957 (4.7%)
+    250,000+: 1,231 (1.5%)
+    2,500-: 13 (0.0%)
+  median_hh_income_owner_moe_flag:
+    moe_insufficient_obs: 3,957 (4.7%)
+    moe_open_ended_interval: 1,244 (1.5%)
+  median_hh_income_renter_flag:
+    suppressed_insufficient_obs: 12,151 (14.4%)
+    250,000+: 253 (0.3%)
+    2,500-: 112 (0.1%)
+  median_hh_income_renter_moe_flag:
+    moe_insufficient_obs: 12,151 (14.4%)
+    moe_open_ended_interval: 365 (0.4%)
+  Annotation values (_ea / _ma), distinct non-null:
+    median_hh_income_tenure_total_ea:
+      '-': 1,483 (1.76%)
+      '250,000+': 483 (0.57%)
+      '2,500-': 5 (0.01%)
+    median_hh_income_tenure_total_ma:
+      '**': 1,483 (1.76%)
+      '***': 488 (0.58%)
+    median_hh_income_owner_ea:
+      '-': 3,957 (4.69%)
+      '250,000+': 1,231 (1.46%)
+      '2,500-': 13 (0.02%)
+    median_hh_income_owner_ma:
+      '**': 3,957 (4.69%)
+      '***': 1,244 (1.47%)
+    median_hh_income_renter_ea:
+      '-': 12,151 (14.40%)
+      '250,000+': 253 (0.30%)
+      '2,500-': 112 (0.13%)
+    median_hh_income_renter_ma:
+      '**': 12,151 (14.40%)
+      '***': 365 (0.43%)
+
+  Saved: acs_B25119_2023.parquet
+  Total tracts:       84,400
+  States covered:         51
+  File size:            3.6 MB
+
+Loading B25032 (Tenure by Units in Structure (owner-occupied SFH stock)) — ACS 2023 — analysis year 2023
+  AL: 1,437 tracts
+  AK: 177 tracts
+  AZ: 1,765 tracts
+  AR: 823 tracts
+  CA: 9,129 tracts
+  CO: 1,447 tracts
+  CT: 884 tracts
+  DE: 262 tracts
+  FL: 5,160 tracts
+  GA: 2,796 tracts
+  HI: 461 tracts
+  ID: 456 tracts
+  IL: 3,265 tracts
+  IN: 1,696 tracts
+  IA: 896 tracts
+  KS: 829 tracts
+  KY: 1,306 tracts
+  LA: 1,388 tracts
+  ME: 407 tracts
+  MD: 1,475 tracts
+  MA: 1,620 tracts
+  MI: 3,017 tracts
+  MN: 1,505 tracts
+  MS: 878 tracts
+  MO: 1,654 tracts
+  MT: 319 tracts
+  NE: 553 tracts
+  NV: 779 tracts
+  NH: 350 tracts
+  NJ: 2,181 tracts
+  NM: 612 tracts
+  NY: 5,396 tracts
+  NC: 2,672 tracts
+  ND: 228 tracts
+  OH: 3,168 tracts
+  OK: 1,205 tracts
+  OR: 1,001 tracts
+  PA: 3,446 tracts
+  RI: 250 tracts
+  SC: 1,323 tracts
+  SD: 242 tracts
+  TN: 1,701 tracts
+  TX: 6,896 tracts
+  UT: 716 tracts
+  VT: 193 tracts
+  VA: 2,198 tracts
+  WA: 1,784 tracts
+  WV: 546 tracts
+  WI: 1,542 tracts
+  WY: 160 tracts
+  DC: 206 tracts
+
+  Saved: acs_B25032_2023.parquet
+  Total tracts:       84,400
+  States covered:         51
+  File size:            2.5 MB
+
+Loading B25118 (Tenure by Household Income in the Past 12 Months) — ACS 2023 — analysis year 2023
+  AL: 1,437 tracts
+  AK: 177 tracts
+  AZ: 1,765 tracts
+  AR: 823 tracts
+  CA: 9,129 tracts
+  CO: 1,447 tracts
+  CT: 884 tracts
+  DE: 262 tracts
+  FL: 5,160 tracts
+  GA: 2,796 tracts
+  HI: 461 tracts
+  ID: 456 tracts
+  IL: 3,265 tracts
+  IN: 1,696 tracts
+  IA: 896 tracts
+  KS: 829 tracts
+  KY: 1,306 tracts
+  LA: 1,388 tracts
+  ME: 407 tracts
+  MD: 1,475 tracts
+  MA: 1,620 tracts
+  MI: 3,017 tracts
+  MN: 1,505 tracts
+  MS: 878 tracts
+  MO: 1,654 tracts
+  MT: 319 tracts
+  NE: 553 tracts
+  NV: 779 tracts
+  NH: 350 tracts
+  NJ: 2,181 tracts
+  NM: 612 tracts
+  NY: 5,396 tracts
+  NC: 2,672 tracts
+  ND: 228 tracts
+  OH: 3,168 tracts
+  OK: 1,205 tracts
+  OR: 1,001 tracts
+  PA: 3,446 tracts
+  RI: 250 tracts
+  SC: 1,323 tracts
+  SD: 242 tracts
+  TN: 1,701 tracts
+  TX: 6,896 tracts
+  UT: 716 tracts
+  VT: 193 tracts
+  VA: 2,198 tracts
+  WA: 1,784 tracts
+  WV: 546 tracts
+  WI: 1,542 tracts
+  WY: 160 tracts
+  DC: 206 tracts
+
+  Saved: acs_B25118_2023.parquet
+  Total tracts:       84,400
+  States covered:         51
+  File size:            2.9 MB
+
+============================================================
+TRACT COMPARISON: 2022 vs. 2023 (using B19013)
+============================================================
+  Tracts in 2022 only:         15
+  Tracts in 2023 only:          0
+  Tracts in both:          84,400
+
+  FIPS codes only in 2022:
+    36103122406  (state FIPS: 36)
+    36103122501  (state FIPS: 36)
+    36103145601  (state FIPS: 36)
+    36103145602  (state FIPS: 36)
+    36103145603  (state FIPS: 36)
+    36103145604  (state FIPS: 36)
+    36103145605  (state FIPS: 36)
+    36103145702  (state FIPS: 36)
+    36103146001  (state FIPS: 36)
+    36103146105  (state FIPS: 36)
+    36103146106  (state FIPS: 36)
+    36103146201  (state FIPS: 36)
+    36103146204  (state FIPS: 36)
+    36103201200  (state FIPS: 36)
+    36111954401  (state FIPS: 36)
+
+============================================================
+TRACT COVERAGE vs. B19013, per analysis year
+============================================================
+
+  Analysis year 2022 — B19013: 84,415 tracts
+    B19001:  84,415 tracts | missing vs. B19013:     0 | extra:     0 | identical
+    B25003:  84,415 tracts | missing vs. B19013:     0 | extra:     0 | identical
+    B17001:  84,415 tracts | missing vs. B19013:     0 | extra:     0 | identical
+    B25091:  84,415 tracts | missing vs. B19013:     0 | extra:     0 | identical
+    B25119:  84,415 tracts | missing vs. B19013:     0 | extra:     0 | identical
+    B25032:  84,415 tracts | missing vs. B19013:     0 | extra:     0 | identical
+    B25118:  84,415 tracts | missing vs. B19013:     0 | extra:     0 | identical
+
+  Analysis year 2023 — B19013: 84,400 tracts
+    B19001:  84,400 tracts | missing vs. B19013:     0 | extra:     0 | identical
+    B25003:  84,400 tracts | missing vs. B19013:     0 | extra:     0 | identical
+    B17001:  84,400 tracts | missing vs. B19013:     0 | extra:     0 | identical
+    B25091:  84,400 tracts | missing vs. B19013:     0 | extra:     0 | identical
+    B25119:  84,400 tracts | missing vs. B19013:     0 | extra:     0 | identical
+    B25032:  84,400 tracts | missing vs. B19013:     0 | extra:     0 | identical
+    B25118:  84,400 tracts | missing vs. B19013:     0 | extra:     0 | identical
+
+Script finished.
+  provenance manifest                          output/tables/provenance/acs_data_load_manifest.json

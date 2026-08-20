@@ -1,0 +1,11 @@
+pair,step,n,removed,note
+A_2023_2024,0 raw records,71194889,0,"FimaNfipPoliciesV2.parquet, whole file"
+A_2023_2024,"1 occupancyType IN (1, 11)",60076748,11118141,structural pre-filter 1
+A_2023_2024,2 legacy mobile-home exclusion,59238887,837861,NOT (occupancyType = 1 AND floors = 5)
+A_2023_2024,3 calendar-overlap window 2023/2024,9302012,49936875,"built from min(YEARS) and max(YEARS) ONLY; this is a LOAD-time window, NOT the counting unit"
+B_2022_2023,0 raw records,71194889,0,"FimaNfipPoliciesV2.parquet, whole file"
+B_2022_2023,"1 occupancyType IN (1, 11)",60076748,11118141,structural pre-filter 1
+B_2022_2023,2 legacy mobile-home exclusion,59238887,837861,NOT (occupancyType = 1 AND floors = 5)
+B_2022_2023,3 calendar-overlap window 2022/2023,9728740,49510147,"built from min(YEARS) and max(YEARS) ONLY; this is a LOAD-time window, NOT the counting unit"
+A_2023_2024,4 shadow stage-00 output row count,9302012,0,MATCHES the re-derived count
+B_2022_2023,4 shadow stage-00 output row count,9728740,0,MATCHES the re-derived count

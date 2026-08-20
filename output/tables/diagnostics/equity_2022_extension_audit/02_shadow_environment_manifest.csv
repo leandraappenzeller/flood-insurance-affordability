@@ -1,0 +1,27 @@
+run,item,value,isolation
+A,shadow_root,C:\Users\LeandraAppenzeller\AppData\Local\Temp\eq22\A,"outside repo, outside OneDrive"
+A,YEARS,"[2023, 2024]",shadow config only
+A,src_files_copied,45,copy
+A,test_files_copied,56,copy
+A,raw_files_copied,22,copy (NOT hard-linked: stage 04 writes into data/raw)
+A,processed_files_copied,2,copy (year-invariant NRI artefact)
+A,reference_files_copied,4,copy
+A,raw_nfip_extract,C:\Users\LeandraAppenzeller\OneDrive - Appenzellers.ch\1. Ausbildung\ETH\2. Master\Masterarbeit\Code\data\raw\FimaNfipPoliciesV2.parquet,"READ-ONLY by absolute path; not copied, not linked"
+A,config.YEARS_before,"YEARS = [2023, 2024]","production value, unchanged in production"
+A,config.YEARS_after,"YEARS = [2023, 2024]",shadow value
+A,config.NFIP_PATH_before,"NFIP_PATH = r""C:\Users\User\OneDrive - Appenzellers.ch\1. Ausbildung\ETH\2. Master\Masterarbeit\Code\data\raw\FimaNfipPoliciesV2.parquet""",production value names a user profile absent from this machine
+A,config.NFIP_PATH_after,C:\Users\LeandraAppenzeller\OneDrive - Appenzellers.ch\1. Ausbildung\ETH\2. Master\Masterarbeit\Code\data\raw\FimaNfipPoliciesV2.parquet,shadow value: the repository's own read-only extract
+A,writes_to_production,NONE,every derived path resolves under the shadow root
+B,shadow_root,C:\Users\LeandraAppenzeller\AppData\Local\Temp\eq22\B,"outside repo, outside OneDrive"
+B,YEARS,"[2022, 2023]",shadow config only
+B,src_files_copied,45,copy
+B,test_files_copied,56,copy
+B,raw_files_copied,22,copy (NOT hard-linked: stage 04 writes into data/raw)
+B,processed_files_copied,2,copy (year-invariant NRI artefact)
+B,reference_files_copied,4,copy
+B,raw_nfip_extract,C:\Users\LeandraAppenzeller\OneDrive - Appenzellers.ch\1. Ausbildung\ETH\2. Master\Masterarbeit\Code\data\raw\FimaNfipPoliciesV2.parquet,"READ-ONLY by absolute path; not copied, not linked"
+B,config.YEARS_before,"YEARS = [2023, 2024]","production value, unchanged in production"
+B,config.YEARS_after,"YEARS = [2022, 2023]",shadow value
+B,config.NFIP_PATH_before,"NFIP_PATH = r""C:\Users\User\OneDrive - Appenzellers.ch\1. Ausbildung\ETH\2. Master\Masterarbeit\Code\data\raw\FimaNfipPoliciesV2.parquet""",production value names a user profile absent from this machine
+B,config.NFIP_PATH_after,C:\Users\LeandraAppenzeller\OneDrive - Appenzellers.ch\1. Ausbildung\ETH\2. Master\Masterarbeit\Code\data\raw\FimaNfipPoliciesV2.parquet,shadow value: the repository's own read-only extract
+B,writes_to_production,NONE,every derived path resolves under the shadow root

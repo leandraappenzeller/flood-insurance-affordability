@@ -1,0 +1,19 @@
+measure,snapshot_year,national_policy_weighted,tract_mean_unweighted,tract_median_unweighted,unit,note
+filtered policies in force,2022,2568499.89209696,,,policies,"50 states + DC, ACS-matched tracts only"
+tracts with an observed NFIP policy,2022,66224.0,,,tracts,"of 67,206 ACS-matched tracts"
+coverage per policy,2022,291289.6068730152,265846.80784632557,284417.79289161914,$,
+contents coverage share,2022,0.8491356386401355,0.809293681740673,0.96406753814042,share of policies,
+building deductible per policy,2022,2083.0205318984194,2167.0264347411035,1770.2702702702702,$,
+relative observed NFIP presence,2022,,0.047581331912130154,0.006925207756232687,ratio,"observed NFIP policy-to-owner-occupied-SFH-stock ratio (relative observed NFIP presence) — NOT a take-up, penetration or insurance rate"
+filtered policies in force,2023,2490838.546792561,,,policies,"50 states + DC, ACS-matched tracts only"
+tracts with an observed NFIP policy,2023,65391.0,,,tracts,"of 67,238 ACS-matched tracts"
+coverage per policy,2023,294146.74872573453,269632.0981088342,289416.6666666667,$,
+contents coverage share,2023,0.8445454189378993,0.8045592269484891,0.9591836734693877,share of policies,
+building deductible per policy,2023,2146.2507745837893,2210.8819998902804,1858.034017107645,$,
+relative observed NFIP presence,2023,,0.044659250649003994,0.006501950585175552,ratio,"observed NFIP policy-to-owner-occupied-SFH-stock ratio (relative observed NFIP presence) — NOT a take-up, penetration or insurance rate"
+filtered policies in force,2024,2456184.6675269958,,,policies,"50 states + DC, ACS-matched tracts only"
+tracts with an observed NFIP policy,2024,64075.0,,,tracts,"of 66,295 ACS-matched tracts"
+coverage per policy,2024,295537.8692912763,272588.42270315904,292929.4117647059,$,
+contents coverage share,2024,0.8337317038535683,0.7985034627128672,0.9478359986112532,share of policies,
+building deductible per policy,2024,2179.2100111730756,2242.4192682747394,1892.857142857143,$,
+relative observed NFIP presence,2024,,0.04352754602655507,0.006278026905829596,ratio,"observed NFIP policy-to-owner-occupied-SFH-stock ratio (relative observed NFIP presence) — NOT a take-up, penetration or insurance rate"

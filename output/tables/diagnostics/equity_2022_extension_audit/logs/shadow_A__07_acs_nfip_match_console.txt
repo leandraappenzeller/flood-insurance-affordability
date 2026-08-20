@@ -1,0 +1,283 @@
+Script started.
+
+NFIP analysis file: C:\Users\LeandraAppenzeller\AppData\Local\Temp\eq22\A\data/processed/nfip_sfh_analysis.parquet
+
+Steps A+B — in-force filter and tract aggregation (all years)...
+  Year 2023: 71,338 tracts, 2,497,756 counted [policies in force at 2023-12-31, excluding records cancelled on or before that date]
+  Year 2024: 68,239 tracts, 2,463,139 counted [policies in force at 2024-12-31, excluding records cancelled on or before that date]
+
+Step C — minimum-policies filter (threshold 10)...
+  Year 2023: 25,926 tracts pass >= 10 policies on their own
+  Year 2024: 24,872 tracts pass >= 10 policies on their own
+
+======================================================================
+Analysis Year 2023
+======================================================================
+Filter C   | n_policies < 10 in 2023 AND every other year     removed   44,610 | remaining 26,728
+    Cross-year retention (2023): 802 of the tracts just kept have
+      < 10 policies in force in 2023 alone (6,630 in total) — retained only
+      because they passed the threshold in another analysis year.
+
+----------------------------------------------------------------------
+Step D — ACS matching | income basis B19013 (B19013_001E, median household income, all households)
+----------------------------------------------------------------------
+  CT geography [NFIP tracts 2023]: 282 of 286 legacy CT tracts renamed to planning-region GEOIDs (26,442 non-CT rows untouched).
+    4 left unrenamed (water tract or 2010-vintage code): 09001050300, 09007680100, 09009180100, 09009194100
+Filter D   | no ACS match (territory/CT/income/vintage)       removed    1,867 | remaining 24,861
+    Why these 1,867 tracts have no ACS match (2023):
+      Territory (AS/GU/MP/PR/VI)                             88 tracts      1,520 policies
+      CT county reorg (8 counties -> 9 regions)               0 tracts          0 policies
+      ACS income suppressed (exists in raw ACS)              45 tracts      3,305 policies
+      Tract-vintage mismatch (2010 vs 2020 boundaries)    1,734 tracts     95,396 policies
+    Vintage rescue (exact-partition geography only), 2023. Counts in brackets are policies in force at 2023-12-31, excluding records cancelled on or before that date:
+      644 of 1,734 retired-2010 tracts reconstructed (31,505).
+      1,076 excluded as vintage_requires_allocation (63,416) — a successor is shared with another 2010 tract, so reconstruction would need an allocation rule.
+      14 vintage_unrescued (ACS successors unavailable, or no official relationship).
+      Method: B19001 successor brackets summed over the exact partition; median estimated from the summed grouped counts.
+        vintage_unrescued — missing_successor_acs: 14 tracts.
+
+====================================================================================================
+                                          ATTRITION REPORT                                          
+====================================================================================================
+  Starting sample: 71,338 tracts
+====================================================================================================
+  Filter   Description                                           Removed  % of Start    Remaining  % of Start
+  ------------------------------------------------------------------------------------------------
+  C        n_policies < 10 in 2023 AND every other year           44,610      62.53%       26,728      37.47%
+  D        no ACS match (territory/CT/income/vintage)              1,867       2.62%       24,861      34.85%
+  D_rescue vintage rescue, exact-partition geography (644 tracts reconstructed)       -644      -0.90%       25,505      35.75%
+  ------------------------------------------------------------------------------------------------
+  Total                                                           45,833      64.25%       25,505      35.75%
+====================================================================================================
+
+  Tracts retained per state after ACS matching (2023, B19013):
+      WY      27    IA     149    MS     421
+      DC      34    KS     153    OH     427
+      AK      39    UT     161    MA     438
+      SD      48    WI     184    TN     442
+      VT      61    OK     188    MD     486
+      MT      66    WV     212    IL     496
+      ME      69    MO     218    SC     514
+      ID      77    AR     222    GA     714
+      ND      82    CO     231    PA     797
+      RI      83    MI     277    NJ     875
+      NH      89    CT     285    NC     922
+      NV      89    KY     294    VA     925
+      NE      97    AZ     303    NY   1,071
+      MN     124    OR     311    LA   1,250
+      HI     141    IN     340    CA   1,720
+      DE     141    WA     377    TX   3,780
+      NM     141    AL     395    FL   4,519
+    Total 25,505
+
+Saved 25,505 tracts to matched_tract_B19013_2023.parquet
+
+----------------------------------------------------------------------
+Step D — ACS matching | income basis B25119_owner (B25119_002E, median household income, owner-occupied units)
+----------------------------------------------------------------------
+    ACS rows dropped for a suppressed median_hh_income_owner: 2,654 of 82,917 (3.20%). These leave via Step D and are classified below.
+  CT geography [NFIP tracts 2023]: 282 of 286 legacy CT tracts renamed to planning-region GEOIDs (26,442 non-CT rows untouched).
+    4 left unrenamed (water tract or 2010-vintage code): 09001050300, 09007680100, 09009180100, 09009194100
+Filter D   | no ACS match (territory/CT/income/vintage)       removed    2,082 | remaining 24,646
+    Why these 2,082 tracts have no ACS match (2023):
+      Territory (AS/GU/MP/PR/VI)                             88 tracts      1,520 policies
+      CT county reorg (8 counties -> 9 regions)               0 tracts          0 policies
+      ACS income suppressed (exists in raw ACS)             260 tracts     13,289 policies
+      Tract-vintage mismatch (2010 vs 2020 boundaries)    1,734 tracts     95,396 policies
+    Vintage rescue WITHHELD for income basis B25119_owner: 1,734 retired-2010 tracts left unrescued. Only ['B19013'] have a bracket distribution that can be summed over an exact partition; averaging successor medians for this basis would be an estimator, not a reconstruction.
+
+====================================================================================================
+                                          ATTRITION REPORT                                          
+====================================================================================================
+  Starting sample: 71,338 tracts
+====================================================================================================
+  Filter   Description                                           Removed  % of Start    Remaining  % of Start
+  ------------------------------------------------------------------------------------------------
+  C        n_policies < 10 in 2023 AND every other year           44,610      62.53%       26,728      37.47%
+  D        no ACS match (territory/CT/income/vintage)              2,082       2.92%       24,646      34.55%
+  ------------------------------------------------------------------------------------------------
+  Total                                                           46,692      65.45%       24,646      34.55%
+====================================================================================================
+
+  Tracts retained per state after ACS matching (2023, B25119_owner):
+      WY      27    IA     149    AL     392
+      DC      34    KS     153    OH     424
+      AK      38    UT     161    MA     435
+      SD      46    WI     184    TN     437
+      VT      61    OK     188    MD     483
+      MT      66    WV     211    IL     494
+      ME      68    MO     217    SC     501
+      ID      75    AR     219    GA     706
+      ND      82    CO     231    PA     793
+      RI      83    MI     276    NJ     871
+      NH      89    CT     281    NC     904
+      NV      89    KY     291    VA     909
+      NE      97    AZ     302    NY   1,061
+      MN     124    OR     307    LA   1,154
+      DE     133    IN     339    CA   1,686
+      HI     139    WA     374    TX   3,469
+      NM     141    MS     390    FL   4,262
+    Total 24,646
+
+Saved 24,646 tracts to matched_tract_B25119_owner_2023.parquet
+
+======================================================================
+Analysis Year 2024
+======================================================================
+Filter C   | n_policies < 10 in 2024 AND every other year     removed   41,534 | remaining 26,705
+    Cross-year retention (2024): 1,833 of the tracts just kept have
+      < 10 policies in force in 2024 alone (11,673 in total) — retained only
+      because they passed the threshold in another analysis year.
+
+----------------------------------------------------------------------
+Step D — ACS matching | income basis B19013 (B19013_001E, median household income, all households)
+----------------------------------------------------------------------
+  CT geography [NFIP tracts 2024]: 282 of 286 legacy CT tracts renamed to planning-region GEOIDs (26,419 non-CT rows untouched).
+    4 left unrenamed (water tract or 2010-vintage code): 09001050300, 09007680100, 09009180100, 09009194100
+Filter D   | no ACS match (territory/CT/income/vintage)       removed    1,852 | remaining 24,853
+    Why these 1,852 tracts have no ACS match (2024):
+      Territory (AS/GU/MP/PR/VI)                             88 tracts      1,834 policies
+      CT county reorg (8 counties -> 9 regions)               0 tracts          0 policies
+      ACS income suppressed (exists in raw ACS)              51 tracts      3,353 policies
+      Tract-vintage mismatch (2010 vs 2020 boundaries)    1,713 tracts     24,554 policies
+    Vintage rescue (exact-partition geography only), 2024. Counts in brackets are policies in force at 2024-12-31, excluding records cancelled on or before that date:
+      633 of 1,713 retired-2010 tracts reconstructed (8,118).
+      1,064 excluded as vintage_requires_allocation (16,279) — a successor is shared with another 2010 tract, so reconstruction would need an allocation rule.
+      16 vintage_unrescued (ACS successors unavailable, or no official relationship).
+      Method: B19001 successor brackets summed over the exact partition; median estimated from the summed grouped counts.
+        vintage_unrescued — missing_successor_acs: 16 tracts.
+
+====================================================================================================
+                                          ATTRITION REPORT                                          
+====================================================================================================
+  Starting sample: 68,239 tracts
+====================================================================================================
+  Filter   Description                                           Removed  % of Start    Remaining  % of Start
+  ------------------------------------------------------------------------------------------------
+  C        n_policies < 10 in 2024 AND every other year           41,534      60.87%       26,705      39.13%
+  D        no ACS match (territory/CT/income/vintage)              1,852       2.71%       24,853      36.42%
+  D_rescue vintage rescue, exact-partition geography (633 tracts reconstructed)       -633      -0.93%       25,486      37.35%
+  ------------------------------------------------------------------------------------------------
+  Total                                                           42,753      62.65%       25,486      37.35%
+====================================================================================================
+
+  Tracts retained per state after ACS matching (2024, B19013):
+      WY      27    IA     149    MS     420
+      DC      35    KS     153    OH     426
+      AK      39    UT     159    MA     438
+      SD      48    WI     184    TN     442
+      VT      61    OK     188    MD     486
+      MT      66    WV     213    IL     495
+      ME      69    MO     218    SC     515
+      ID      77    AR     221    GA     712
+      ND      82    CO     231    PA     796
+      RI      83    MI     277    NJ     875
+      NH      89    CT     285    NC     923
+      NV      89    KY     294    VA     925
+      NE      97    AZ     303    NY   1,073
+      MN     124    OR     311    LA   1,239
+      NM     139    IN     340    CA   1,723
+      DE     141    WA     377    TX   3,778
+      HI     141    AL     398    FL   4,512
+    Total 25,486
+
+Saved 25,486 tracts to matched_tract_B19013_2024.parquet
+
+----------------------------------------------------------------------
+Step D — ACS matching | income basis B25119_owner (B25119_002E, median household income, owner-occupied units)
+----------------------------------------------------------------------
+    ACS rows dropped for a suppressed median_hh_income_owner: 2,697 of 82,913 (3.25%). These leave via Step D and are classified below.
+  CT geography [NFIP tracts 2024]: 282 of 286 legacy CT tracts renamed to planning-region GEOIDs (26,419 non-CT rows untouched).
+    4 left unrenamed (water tract or 2010-vintage code): 09001050300, 09007680100, 09009180100, 09009194100
+Filter D   | no ACS match (territory/CT/income/vintage)       removed    2,084 | remaining 24,621
+    Why these 2,084 tracts have no ACS match (2024):
+      Territory (AS/GU/MP/PR/VI)                             88 tracts      1,834 policies
+      CT county reorg (8 counties -> 9 regions)               0 tracts          0 policies
+      ACS income suppressed (exists in raw ACS)             283 tracts     15,240 policies
+      Tract-vintage mismatch (2010 vs 2020 boundaries)    1,713 tracts     24,554 policies
+    Vintage rescue WITHHELD for income basis B25119_owner: 1,713 retired-2010 tracts left unrescued. Only ['B19013'] have a bracket distribution that can be summed over an exact partition; averaging successor medians for this basis would be an estimator, not a reconstruction.
+
+====================================================================================================
+                                          ATTRITION REPORT                                          
+====================================================================================================
+  Starting sample: 68,239 tracts
+====================================================================================================
+  Filter   Description                                           Removed  % of Start    Remaining  % of Start
+  ------------------------------------------------------------------------------------------------
+  C        n_policies < 10 in 2024 AND every other year           41,534      60.87%       26,705      39.13%
+  D        no ACS match (territory/CT/income/vintage)              2,084       3.05%       24,621      36.08%
+  ------------------------------------------------------------------------------------------------
+  Total                                                           43,618      63.92%       24,621      36.08%
+====================================================================================================
+
+  Tracts retained per state after ACS matching (2024, B25119_owner):
+      WY      27    IA     149    MS     394
+      DC      35    KS     152    OH     424
+      AK      38    UT     159    MA     435
+      SD      46    WI     184    TN     438
+      VT      61    OK     188    MD     483
+      MT      66    WV     211    IL     493
+      ME      68    MO     217    SC     500
+      ID      75    AR     221    GA     707
+      ND      82    CO     230    PA     794
+      RI      83    MI     276    NJ     868
+      NH      89    CT     280    NC     898
+      NV      89    KY     290    VA     912
+      NE      96    AZ     301    NY   1,061
+      MN     124    OR     310    LA   1,141
+      DE     133    IN     339    CA   1,689
+      NM     138    WA     374    TX   3,466
+      HI     140    AL     393    FL   4,254
+    Total 24,621
+
+Saved 24,621 tracts to matched_tract_B25119_owner_2024.parquet
+
+Saved 3,719 tract-year rows that failed the direct ACS match to fiar_unmatched_tracts_B19013.csv
+Saved per-year sample counts to fiar_sample_counts_B19013.csv
+
+Saved 4,166 tract-year rows that failed the direct ACS match to fiar_unmatched_tracts_B25119_owner.csv
+Saved per-year sample counts to fiar_sample_counts_B25119_owner.csv
+
+--- RE-GEOCODING CONSISTENCY DIAGNOSTIC ---
+  Scope: all identified retired-2010 tract-year observations, in every vintage outcome.
+  Vintage outcomes per year (tract-year observations):
+    2023: 1,734 total (vintage_rescued=644, vintage_requires_allocation=1,076, vintage_unrescued=14)
+    2024: 1,713 total (vintage_rescued=633, vintage_requires_allocation=1,064, vintage_unrescued=16)
+
+  Retired-2010 tracts 2023:               1,734
+  Retired-2010 tracts 2024:               1,713
+  In BOTH years (stable overlap):        1,713  (98.8% of 2023)
+  Only in 2023:                            21
+  Only in 2024:                             0
+
+  Policies in force per tract — stable overlap (1,713 tracts):
+    2023: total =    95,125  median per-tract = 33
+    2024: total =    24,554  median per-tract = 9
+    Change:   -70,571  (-74.2%)
+
+  RESULT: evidence consistent with the re-geocoding hypothesis, and no tracts entered the set in the later year.
+    1,713 of 1,734 2023 tracts (98.8%) are present in both years (observation 1 ✓).
+    Policies in force in the stable set fell by 74.2% (observation 2 ✓).
+    The pattern is consistent with FEMA re-geocoding 2010-GEOID policies onto 2020 boundaries; it does not establish that mechanism.
+    Vintage reconstruction (Step D) already applied: 1,277 vintage tract-year observations reconstructed via the 2020<->2010 Census Tract Relationship File.
+
+======================================================================
+RETAINED SAMPLE BY INCOME BASIS
+======================================================================
+  Basis              Year     Tracts       Policies         vs. B19013
+  B19013             2023     25,505      2,280,321          reference
+  B19013             2024     25,486      2,304,728          reference
+  B25119_owner       2023     24,646      2,238,832      -859 (-3.37%)
+  B25119_owner       2024     24,621      2,284,723      -865 (-3.39%)
+
+  Reconciliation — raw (Steps A+B) vs. final analysis sample (2023->2024, income basis B19013):
+    Raw policies in force:  2,497,756 ->  2,463,139  (-34,617, -1.39%)
+    Final analysis sample:  2,280,321 ->  2,304,728  (+24,407, +1.07%)
+    NOTE: the sign flips between the raw and the final sample, so the change
+    is a Step C/D effect rather than a change in underlying flood-insurance
+    uptake. See the per-year Step D breakdown above: retired-2010 tracts
+    carry far fewer policies in force in 2024 than in 2023, and those not
+    reconstructed leave the sample at Step D.
+
+Script finished.
+  provenance manifest                          output/tables/provenance/acs_nfip_match_manifest.json

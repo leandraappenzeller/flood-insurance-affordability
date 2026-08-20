@@ -1,0 +1,22 @@
+scope,measure,value
+national,tracts 2022,84415
+national,tracts 2023,84400
+national,tracts 2024,84401
+national,common to all three,84400
+national,2022-only tracts,14
+state 36,2022-only tracts,14
+national,2023-only tracts,0
+national,2024-only tracts,0
+national,in 2022 not 2023,15
+national,in 2023 not 2022,0
+national,in 2023 not 2024,0
+national,in 2024 not 2023,1
+Connecticut,2022 tracts,884
+Connecticut,2022 distinct county-equivalents,"09110, 09120, 09130, 09140, 09150, 09160, 09170, 09180, 09190"
+Connecticut,2022 uses 2022 planning regions (091x0),True
+Connecticut,2023 tracts,884
+Connecticut,2023 distinct county-equivalents,"09110, 09120, 09130, 09140, 09150, 09160, 09170, 09180, 09190"
+Connecticut,2023 uses 2022 planning regions (091x0),True
+Connecticut,2024 tracts,884
+Connecticut,2024 distinct county-equivalents,"09110, 09120, 09130, 09140, 09150, 09160, 09170, 09180, 09190"
+Connecticut,2024 uses 2022 planning regions (091x0),True
