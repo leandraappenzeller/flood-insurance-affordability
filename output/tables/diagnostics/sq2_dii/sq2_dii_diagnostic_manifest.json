@@ -38,8 +38,8 @@
   "ceiling_usd_observed_max": 10000.0,
   "api_user_guide_available": false,
   "new_renewal_field_note": "apiuserguide.pdf is not in the project, so no documented new/renewal indicator can be quoted. The raw schema carries originalNBDate, policyTermIndicator, waitingPeriodType and rolloverTransferCode. D6 uses originalNBDate under a STATED assumption (new business iff originalNBDate >= that record's policyEffectiveDate); the code meanings of the other three are undocumented here and are not used.",
-  "frozen_dii_tau_hat": 0.0082659235999916,
-  "frozen_dii_existence_p": 0.3773113443278361,
+  "frozen_dii_tau_hat": 0.018654355817731,
+  "frozen_dii_existence_p": 0.1159420289855072,
   "n_dii_panel": 23462,
   "n_boot_diagnostic": 500
 }

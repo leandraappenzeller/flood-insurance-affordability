@@ -19,10 +19,10 @@
   "in_force_predicate_y0": "policyEffectiveDate  <= DATE '2023-12-31'\n      AND policyTerminationDate  > DATE '2023-12-31'\n      AND (cancellationDateOfFloodPolicy IS NULL\n           OR cancellationDateOfFloodPolicy > DATE '2023-12-31')",
   "in_force_predicate_y1": "policyEffectiveDate  <= DATE '2024-12-31'\n      AND policyTerminationDate  > DATE '2024-12-31'\n      AND (cancellationDateOfFloodPolicy IS NULL\n           OR cancellationDateOfFloodPolicy > DATE '2024-12-31')",
   "cdi_definition": "CDI = -(cov_mean_y1 - cov_mean_y0)/cov_mean_y0 with cov_mean = mean(totalBuildingInsuranceCoverage + COALESCE(totalContentsInsuranceCoverage,0)) per in-force policy",
-  "frozen_cdi_tau_hat": 0.0100837998539587,
+  "frozen_cdi_tau_hat": 0.018954668036471,
   "frozen_cdi_lr_envelope_pct": [
-    0.98274413337067,
-    1.66719710137831
+    0.38500340831629004,
+    2.38831795302013
   ],
   "n_boot_diagnostic": 500,
   "n_cdi_panel": 23462,

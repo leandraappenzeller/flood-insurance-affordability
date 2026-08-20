@@ -1,8 +1,8 @@
 {
   "analysis": "SQ2 H3 robustness battery \u2014 alternative specifications",
   "script": "10b_SQ2_robustness.py",
-  "executed_utc": "2026-08-20T13:54:50+00:00",
-  "runtime_seconds": 192.94,
+  "executed_utc": "2026-08-20T17:00:25+00:00",
+  "runtime_seconds": 350.261,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -16,16 +16,23 @@
     }
   },
   "git": {
-    "commit": "4b5c00cd7c5d05e5dc5f554219891fabf93980a7",
+    "commit": "02c7841b9f0a524fccabbf88b237625757ff5e60",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      "M docs/decisions_sq2.md",
+      "M output/tables/diagnostics/sq2_cap/sq2_cap_diagnostic_manifest.json",
+      " M output/tables/diagnostics/sq2_cap/sq2_cap_sensitivity.csv",
+      " M output/tables/diagnostics/sq2_cap/sq2_cap_share_by_fiar.csv",
+      " M output/tables/diagnostics/sq2_dii/sq2_dii_binned_means.csv",
+      " M output/tables/diagnostics/sq2_dii/sq2_dii_diagnostic_manifest.json",
+      " M output/tables/diagnostics/sq2_dii/sq2_dii_floor_ceiling_by_fiar.csv",
+      " M output/tables/diagnostics/sq2_dii/sq2_dii_new_business.csv",
+      " M output/tables/diagnostics/sq2_dii/sq2_dii_residual_structure.csv",
+      " M output/tables/diagnostics/sq2_dii/sq2_dii_sensitivity.csv",
+      " M output/tables/sq2/sq2_robustness_manifest.json",
       " M output/tables/sq2/threshold_h3_manifest.json",
+      " M output/tables/sq2/threshold_h3_robustness.csv",
       " M output/tables/sq2/threshold_h3_summary.csv",
-      " M scripts/sq2_dii_diagnostic.py",
-      " M src/10_SQ2_threshold.py",
-      " M src/10b_SQ2_robustness.py",
       " M tests/test_sq1_appendix.py",
       "?? docs/11_crs_2024_vintage_reconstruction_audit.md",
       "?? docs/11_crs_community_to_tract_mapping_audit.md",
@@ -140,6 +147,7 @@
   },
   "seed": 42,
   "warnings": [
+    "regime_floor_0.025/CER: verdict changed vs primary",
     "imposed_cer_tau/DII: verdict changed vs primary",
     "building_only/DII: verdict changed vs primary"
   ],
@@ -186,7 +194,7 @@
     "mode": "final",
     "n_boot": 500,
     "primary_script": "10_SQ2_threshold.py",
-    "n_variants": 6
+    "n_variants": 7
   },
   "manifest_path": "output/tables/sq2/sq2_robustness_manifest.json"
 }
