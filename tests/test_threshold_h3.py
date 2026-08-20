@@ -101,39 +101,59 @@ class TestLRCriticalValue:
 # Verdict logic (Section 4)
 # =============================================================
 class TestAssignVerdict:
-    # Signature since the one-sided switch:
-    #   (estimation_ok, existence_supported, slope_supported, level_jump_supported,
-    #    slope_contradicted, weak_identification_hard)
-    # The 5th argument used to be beta_diff, whose SIGN decided supported vs
-    # contradicted. It no longer does: the confirmatory test is directional, so
-    # slope_supported already carries the direction, and the opposite reading
-    # arrives as its own boolean from the EXPLORATORY family.
-    def test_supported_requires_existence_and_the_confirmatory_slope_result(self):
+    # Signature since D-C (2026-08-20):
+    #   (estimation_ok, identification_ok, existence_supported,
+    #    beta_above_supported, slope_increase_supported)
+    # Stage 4A became an INTERSECTION-UNION test, so the slope evidence is TWO
+    # booleans, not one: the slope must steepen AND the above-threshold slope
+    # must itself be adverse. Every call below carries both.
+    # tests/test_sq2_iut.py enumerates all 2^5 inputs; these cases pin the
+    # specific readings this file has always pinned.
+    def test_supported_requires_existence_and_BOTH_slope_components(self):
         v = tr.assign_h3_verdict(estimation_ok=True, identification_ok=True,
-                                 existence_supported=True, slope_increase_supported=True)
+                                 existence_supported=True,
+                                 beta_above_supported=True,
+                                 slope_increase_supported=True)
         assert v == tr.H3_VERDICT_SUPPORTED
+        # neither component alone is enough -- that IS the IUT
+        assert tr.assign_h3_verdict(
+            estimation_ok=True, identification_ok=True, existence_supported=True,
+            beta_above_supported=False, slope_increase_supported=True,
+        ) == tr.H3_VERDICT_SLOPE_UP_BUT_NOT_ADVERSE
+        assert tr.assign_h3_verdict(
+            estimation_ok=True, identification_ok=True, existence_supported=True,
+            beta_above_supported=True, slope_increase_supported=False,
+        ) == tr.H3_VERDICT_NO_SLOPE_INCREASE
 
     def test_negative_point_estimate_alone_is_not_a_contradiction(self):
         # THE behavioural change. Under the two-sided design a rejecting slope
         # test with beta_diff < 0 produced CONTRADICTED. Now a downward shift has
         # to be established by its own test; without it the verdict is the
         # honest "decomposition inconclusive", not a claim about direction.
-        v = tr.assign_h3_verdict(True, True, existence_supported=True, slope_increase_supported=False)
+        v = tr.assign_h3_verdict(True, True, existence_supported=True,
+                                 beta_above_supported=True,
+                                 slope_increase_supported=False)
         assert v == tr.H3_VERDICT_NO_SLOPE_INCREASE
 
     def test_no_threshold_when_existence_fails(self):
-        v = tr.assign_h3_verdict(True, True, existence_supported=False, slope_increase_supported=True)
+        v = tr.assign_h3_verdict(True, True, existence_supported=False,
+                                 beta_above_supported=True,
+                                 slope_increase_supported=True)
         assert v == tr.H3_VERDICT_NO_THRESHOLD
 
     def test_insufficient_when_estimation_failed(self):
         v = tr.assign_h3_verdict(estimation_ok=False, identification_ok=True,
-                                 existence_supported=True, slope_increase_supported=True)
+                                 existence_supported=True,
+                                 beta_above_supported=True,
+                                 slope_increase_supported=True)
         assert v == tr.H3_VERDICT_INSUFFICIENT
 
     # --- T5: level-only branch, and all six precedence branches ---
     def test_level_only_requires_existence(self):
         # A level jump alone with existence NOT supported -> NO_THRESHOLD, never LEVEL_ONLY.
-        v = tr.assign_h3_verdict(True, True, existence_supported=False, slope_increase_supported=False)
+        v = tr.assign_h3_verdict(True, True, existence_supported=False,
+                                 beta_above_supported=False,
+                                 slope_increase_supported=False)
         assert v == tr.H3_VERDICT_NO_THRESHOLD
 
 # =============================================================
@@ -324,7 +344,18 @@ def _fake_result(outcome, verdict, **over):
         n_tracts=1000, n_counties=100, estimation_ok=True, model_specification="fully_switching",
         weighting="policy", fiar_definition="CBO", tau_hat=0.012,
         tau_ci_low_cluster=0.010, tau_ci_high_cluster=0.014, existence_p_raw=0.01,
-        existence_p_holm=0.02, threshold_supported=True, beta_below=0.3, beta_above=4.0,
+        threshold_supported=True, beta_below=0.3, beta_above=4.0,
+        # C2.3/C2.4: which cell this row is. build_h3_summary reads these
+        # first, and a fake row without them would exercise only the
+        # .get() defaults rather than the real path.
+        threshold_variable="FIAR", threshold_variable_column="FIAR_median",
+        specification="bivariate", control_cols="(none)", n_controls=0,
+        primary_specification=True, is_thesis_primary_cell=True,
+        # D-C's second component and D-D's jump test.
+        beta_above_se=0.5, beta_above_z=8.0, beta_above_p_one_sided=0.001,
+        beta_above_supported=True,
+        level_jump_se_jumpspec=0.01, level_jump_z_jumpspec=1.5,
+        level_jump_p_one_sided_jumpspec=0.07,
         beta_difference=3.7, beta_difference_ci_low=1.0, beta_difference_ci_high=6.0,
         slope_change_p_raw_one_sided=0.001, slope_change_p_holm_one_sided=0.002,
         slope_decrease_p_raw_one_sided=0.999, slope_decrease_p_holm_one_sided=0.999,
@@ -344,7 +375,7 @@ class TestSummarySchema:
             "CDI": _fake_result("CDI", tr.H3_VERDICT_NO_THRESHOLD, threshold_supported=False),
             "DII": _fake_result("DII", tr.H3_VERDICT_NO_SLOPE_INCREASE, slope_change_supported=False),
         }
-        df = tr.build_h3_summary(results, mode="final", n_boot=2000, seed=42)
+        df = tr.build_h3_summary(list(results.values()), mode="final", n_boot=2000, seed=42)
         for col in REQUIRED_H3_SUMMARY_COLUMNS:
             assert col in df.columns, f"missing required column {col}"
         assert len(df) == 3
@@ -354,14 +385,14 @@ class TestSummarySchema:
 
     def test_bootstrap_draws_recorded(self):
         results = {o: _fake_result(o, tr.H3_VERDICT_SUPPORTED) for o in ("CER", "CDI", "DII")}
-        df = tr.build_h3_summary(results, mode="final", n_boot=2000, seed=7)
+        df = tr.build_h3_summary(list(results.values()), mode="final", n_boot=2000, seed=7)
         assert (df["existence_bootstrap_draws"] == 2000).all()
         assert (df["seed"] == 7).all()
         assert (df["valid_for_inference"]).all()
 
     def test_smoke_mode_flagged_invalid(self):
         results = {o: _fake_result(o, tr.H3_VERDICT_SUPPORTED) for o in ("CER", "CDI", "DII")}
-        df = tr.build_h3_summary(results, mode="smoke", n_boot=100, seed=7)
+        df = tr.build_h3_summary(list(results.values()), mode="smoke", n_boot=100, seed=7)
         assert (~df["valid_for_inference"]).all()
         assert (df["run_mode"] == "smoke").all()
 
@@ -488,7 +519,7 @@ class TestUnsupportedRetentionAndFamilySize:
                                 tau_ci_disconnected=True),
             "DII": _fake_result("DII", tr.H3_VERDICT_NO_THRESHOLD, threshold_supported=False),
         }
-        df = tr.build_h3_summary(results, mode="final", n_boot=2000, seed=1).set_index("outcome")
+        df = tr.build_h3_summary(list(results.values()), mode="final", n_boot=2000, seed=1).set_index("outcome")
         assert not df.loc["CDI", "threshold_supported"]
         assert df.loc["CDI", "tau_hat"] == pytest.approx(0.009)      # retained
         # The Stage-2b set is retained too, WITH the qualifiers: the bounds say
@@ -509,7 +540,7 @@ class TestUnsupportedRetentionAndFamilySize:
         and a reader would take it as evidence one was made."""
         results = {o: _fake_result(o, tr.H3_VERDICT_SUPPORTED)
                    for o in ("CER", "CDI", "DII")}
-        df = tr.build_h3_summary(results, mode="final", n_boot=2000, seed=1)
+        df = tr.build_h3_summary(list(results.values()), mode="final", n_boot=2000, seed=1)
         for dead in ("existence_family_size", "slope_family_size",
                      "level_jump_family_size", "existence_p_holm",
                      "slope_p_one_sided_holm"):
@@ -1183,14 +1214,25 @@ class TestW6RegimeResidualDiagnostics:
 
     # ---- per-regime VIF ----
 
-    def test_regime_vif_covers_fiar_and_every_control(self) -> None:
+    def test_regime_vif_covers_the_threshold_variable_and_every_control(self) -> None:
+        """Names are PASSED IN since C2.3, not inferred from the column count.
+
+        The table used to label the control block with CONTROL_COLS whatever its
+        width, so this test built a four-column X to match. The censoring control
+        sets have one and two columns, so that inference is gone; the caller
+        supplies the names and the table must use exactly those.
+        """
         _fit, q, X, w, below, tau = self._fit()
-        # the table names the module's CONTROL_COLS, so build X at that width
-        X4 = np.column_stack([X, X[:, :1] * 0.5, X[:, :1] * -0.25])
-        vf = tr.regime_vif_table(q, X4, below, "CER", tau)
+        names = [f"ctrl{i}" for i in range(X.shape[1])]
+        vf = tr.regime_vif_table(q, X, below, "CER", tau, names)
         assert set(vf["regime"]) == {"below", "above"}
-        assert set(vf["predictor"]) == {"fiar", *tr.CONTROL_COLS}
-        assert len(vf) == 2 * (1 + len(tr.CONTROL_COLS))
+        assert set(vf["predictor"]) == {"fiar", *names}
+        assert len(vf) == 2 * (1 + len(names))
+
+    def test_regime_vif_rejects_a_wrong_length_name_list(self) -> None:
+        _fit, q, X, w, below, tau = self._fit()
+        with pytest.raises(ValueError, match="x_names"):
+            tr.regime_vif_table(q, X, below, "CER", tau, ["only_one"])
 
     def test_regime_vif_says_what_it_extends(self) -> None:
         """It must not read as a replacement for the watched collinearity table."""

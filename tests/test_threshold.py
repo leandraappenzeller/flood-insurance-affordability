@@ -380,7 +380,7 @@ class TestStage2bHansenLrConfidenceSet:
         rel = tr.regime_relationship(fit, vcov, tau)
         assert np.isfinite(tau)
         assert np.isfinite(rel["delta_beta"]) and np.isfinite(rel["slope_p_one_sided"])
-        assert tr.assign_h3_verdict(True, True, True, True) == tr.H3_VERDICT_SUPPORTED
+        assert tr.assign_h3_verdict(True, True, True, True, True) == tr.H3_VERDICT_SUPPORTED
 
     # --- J: no kernel bandwidth anywhere in the Stage-2 scale --------------
     def test_J_no_silverman_or_kernel_fallback(self) -> None:
@@ -1052,7 +1052,7 @@ class TestThresholdSampleTooThin:
         assert res["estimation_ok"] is False
         assert "ThresholdSampleTooThin" in res["estimation_error"]
         # and the row is still usable downstream: the verdict says so in words
-        assert tr.assign_h3_verdict(False, False, False, False) ==             tr.H3_VERDICT_INSUFFICIENT
+        assert tr.assign_h3_verdict(False, False, False, False, False) ==             tr.H3_VERDICT_INSUFFICIENT
 
     def test_plain_valueerror_still_propagates(self, monkeypatch) -> None:
         """The whole point of the dedicated subclass: estimate_outcome_h3 catches

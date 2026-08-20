@@ -164,7 +164,14 @@ def test_alpha_comparison_uses_the_raw_p(tr):
     p = os.path.join(SQ2_TABLE_DIR, "threshold_h3_summary.csv")
     if not os.path.exists(p):
         pytest.skip("threshold_h3_summary.csv absent; run 10 first")
-    d = pd.read_csv(p).set_index("outcome")
+    # ONE ROW PER OUTCOME. Since C2.4 the summary carries 12 cells, so an
+    # outcome-indexed lookup returns a Series; the D-A rule is checked on the
+    # thesis-primary cell, which is the one the verdict is read from.
+    d = pd.read_csv(p)
+    if "is_thesis_primary_cell" in d.columns:
+        d = d[d["is_thesis_primary_cell"].astype(bool)]
+    d = d.set_index("outcome")
+    assert not d.index.duplicated().any()
     for outcome in d.index:
         raw = float(d.loc[outcome, "existence_p_raw"])
         expected = bool(raw < tr.H3_ALPHA)
@@ -181,7 +188,10 @@ def test_cer_is_the_case_that_separates_the_two_rules():
     p = os.path.join(SQ2_TABLE_DIR, "threshold_h3_summary.csv")
     if not os.path.exists(p):
         pytest.skip("threshold_h3_summary.csv absent")
-    d = pd.read_csv(p).set_index("outcome")
+    d = pd.read_csv(p)
+    if "is_thesis_primary_cell" in d.columns:
+        d = d[d["is_thesis_primary_cell"].astype(bool)]
+    d = d.set_index("outcome")
     if "CER" not in d.index:
         pytest.skip("no CER row")
     raw = float(d.loc["CER", "existence_p_raw"])
@@ -218,12 +228,17 @@ def test_no_docstring_still_asserts_a_holm_family(name: str):
     """Prose is what a reader trusts. A stale 'Corrected by Holm across the FIXED
     family' outlives the code that did it, so the phrases are pinned out."""
     src = _source_outside_holm_correction(name).lower()
+    # "holm across" was dropped from this list on 2026-08-20 (C2.1). D-C's
+    # rationale has to say that the intersection-union test needs no
+    # adjustment for a reason UNRELATED to D-A, and naming D-A there reads
+    # "(no Holm across outcomes)" -- a correct description of a retired rule,
+    # which is exactly what this file exists to allow. The phrases that remain
+    # banned are the ones that would assert a family is still APPLIED.
     banned = [
         "corrected by holm",
         "holm family",
         "holm families",
         "holm-adjusted",
-        "holm across",
         "holm-corrected",
         "holm correction across",
     ]

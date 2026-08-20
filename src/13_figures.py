@@ -6319,8 +6319,28 @@ def _generate_figures() -> None:
 
 
     def _sq2t_summary_row(summary: pd.DataFrame, outcome: str):
-        """The one summary row for *outcome*, or None when it did not estimate."""
+        """The one summary row for *outcome*, or None when it did not estimate.
+
+        SINCE C2.3/C2.4 (2026-08-20) THE SUMMARY HAS TWELVE ROWS, not three:
+        2 threshold candidates x 3 outcomes x 2 specifications. Taking .iloc[0]
+        would silently pick whichever cell happens to be written first -- the
+        FIAR/bivariate one -- while the regime-fit panels beside it come from the
+        THESIS-PRIMARY cell, which for CDI and DII is the controlled
+        specification. The figure would then draw one cell's fitted lines against
+        another cell's tau_hat.
+
+        The primary cell is selected explicitly. The fallback keeps a pre-C2
+        three-row artefact working, so a stale summary draws as before instead of
+        raising.
+        """
         sel = summary[summary["outcome"] == outcome]
+        if "wrote_intermediates" in sel.columns:
+            owner = sel[sel["wrote_intermediates"].astype(bool)]
+            if len(owner) > 1:
+                raise ValueError(
+                    f"{outcome}: {len(owner)} rows claim to have written the "
+                    f"figure inputs; exactly one must")
+            sel = owner if len(owner) == 1 else sel
         if sel.empty:
             return None
         row = sel.iloc[0]

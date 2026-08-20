@@ -178,12 +178,18 @@ class TestComponentWiseH3:
             assert banned not in src, (
                 f"the descriptive pattern computes {banned!r}")
 
-    def test_the_verdict_still_depends_on_exactly_two_inferential_inputs(self):
-        """No composite rule: assign_h3_verdict must not read the level shift."""
+    def test_the_verdict_still_depends_on_exactly_three_inferential_inputs(self):
+        """No composite rule: assign_h3_verdict must not read the level shift.
+
+        THREE inferential inputs since D-C (2026-08-20), not two: Stage 4A is
+        now an intersection-union test, so beta_above joins existence and
+        delta_beta. What is being locked is unchanged -- the verdict reads
+        TESTS and nothing descriptive -- and the level shift is still barred.
+        """
         sig = inspect.signature(tr.assign_h3_verdict)
         assert set(sig.parameters) == {
-            "estimation_ok", "identification_ok",
-            "existence_supported", "slope_increase_supported"}
+            "estimation_ok", "identification_ok", "existence_supported",
+            "beta_above_supported", "slope_increase_supported"}
         src = _code_only(inspect.getsource(tr.assign_h3_verdict)).lower()
         for banned in ("level", "discontinuity", "jump", "pattern"):
             assert banned not in src, f"the verdict reads {banned!r}"
@@ -204,18 +210,47 @@ class TestComponentWiseH3:
                        "slope_or_level", "level_or_slope"):
             assert banned not in low, f"a composite rule token {banned!r} exists"
 
-    def test_the_level_shift_still_carries_no_inference(self):
-        """Stage 4B: magnitude, sign, units — and nothing else."""
-        rel_src = inspect.getsource(tr.regime_relationship)
-        for banned in ("level_jump_p", "level_jump_se", "level_jump_ci",
-                       "discontinuity_p", "discontinuity_se"):
-            assert banned not in rel_src, f"Stage 4B grew {banned!r}"
+    def test_the_level_shift_carries_inference_only_under_its_own_caveat(self):
+        """Stage 4B, as D-D (2026-08-20) redefined it.
+
+        THIS TEST WAS INVERTED, DELIBERATELY. It used to assert that Stage 4B
+        grew NO level_jump_p / level_jump_se at all -- the D9 rule, which was
+        "the fitted level shift carries no inference, full stop". D-D replaces
+        that with a narrower and stronger rule: a jump test IS computed, and it
+        is fenced instead of forbidden. Three things now have to hold, and the
+        old assertion could not express any of them.
+
+        1. the test exists and is named for what it is conditional on
+           (`_jumpspec`), so a column name cannot be read as an unconditional
+           test for a discontinuity;
+        2. the caveat travels WITH the number, as a note column on every row;
+        3. it reaches no verdict -- pinned in tests/test_sq2_iut.py by a
+           mutation test, and by the signature check above.
+
+        The DESCRIPTIVE discontinuity itself still carries no significance
+        label, which is the part of the old rule that survives unchanged.
+        """
         q, X, fit, tau, *_ = _case()
         rel = tr.regime_relationship(fit, tr.hc0_vcov(fit["Z"], fit["resid"]), tau)
         assert "estimated_level_discontinuity" in rel
+        # (1) the test is present and conditionally named
+        for key in ("level_jump_se_jumpspec", "level_jump_z_jumpspec",
+                    "level_jump_p_one_sided_jumpspec"):
+            assert key in rel, f"D-D's jump test lost {key!r}"
+            assert key.endswith("_jumpspec"), (
+                f"{key!r} drops the _jumpspec suffix; the name is what marks the "
+                "test as conditional on the jump specification")
+        # the descriptive quantity keeps NO significance label of its own
         assert not any(k.startswith("estimated_level_discontinuity_")
                        and k.endswith(("_p", "_se", "_ci_low", "_ci_high"))
                        for k in rel)
+        # (2) the caveat exists and names both limitations
+        note = tr.LEVEL_JUMP_NOTE.lower()
+        assert "not a test for the presence of a discontinuity" in note
+        assert "kink" in note
+        # (3) the verdict cannot see it
+        assert not [p for p in inspect.signature(tr.assign_h3_verdict).parameters
+                    if "jump" in p or "level" in p]
 
     def test_the_level_shift_is_reported_in_outcome_units(self):
         assert "estimated_level_discontinuity_pp" in _THRESHOLD_SRC, (
@@ -313,11 +348,14 @@ class TestLevelShiftCanNeverBecomeInferential:
         for est_ok in (True, False):
             for ident_ok in (True, False):
                 for exist in (True, False):
-                    v = tr.assign_h3_verdict(
-                        estimation_ok=est_ok, identification_ok=ident_ok,
-                        existence_supported=exist, slope_increase_supported=False)
-                    assert v != tr.H3_VERDICT_SUPPORTED, (
-                        "a supported verdict was reached without slope evidence")
+                    for babv in (True, False):
+                        v = tr.assign_h3_verdict(
+                            estimation_ok=est_ok, identification_ok=ident_ok,
+                            existence_supported=exist,
+                            beta_above_supported=babv,
+                            slope_increase_supported=False)
+                        assert v != tr.H3_VERDICT_SUPPORTED, (
+                            "a supported verdict was reached without slope evidence")
 
     def test_the_level_shift_note_states_magnitude_units_and_the_caveat(self):
         note = tr.describe_level_shift(0.0332998, False)

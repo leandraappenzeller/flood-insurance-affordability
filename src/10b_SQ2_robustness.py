@@ -36,9 +36,16 @@ ALTERNATIVES STRESS-TESTED
                       only) instead of the total-coverage / combined-deductible
                       headline outcomes.
 
-The slope test here is the SAME confirmatory one as the primary
-(10_SQ2_threshold.SLOPE_HYPOTHESIS: H0: delta_beta <= 0 vs H1: delta_beta > 0), on
-HC0 standard errors at tau_hat. It is one-sided, so a variant can only fail to
+THIS FILE RUNS THE FIAR CANDIDATE ONLY (C2.4 setting, 2026-08-20). The primary
+stage now estimates a second threshold variable, poverty_rate, beside FIAR;
+whether the robustness battery should also be run for it is a LATER decision,
+so nothing here reads THRESHOLD_CANDIDATES and every variant below is a FIAR
+variant (CBO or Choi -- both are FIAR definitions, not a different variable).
+
+The slope test here is the SAME confirmatory one as the primary, and since
+D-C (2026-08-20) it is an INTERSECTION-UNION test:
+10_SQ2_threshold.SLOPE_HYPOTHESIS requires beta_above > 0 AND delta_beta > 0,
+each at alpha on HC0 standard errors at tau_hat. It is one-sided, so a variant can only fail to
 support H3, never "support" a flattening; there is no downward mirror and no
 second slope family. Stage 2b (the Hansen LR confidence set) is computed here too,
 by the primary module's own functions -- except for the imposed-tau variant, which
@@ -329,10 +336,23 @@ def _variant_estimate(
             "alpha_above": rel["alpha_above"], "beta_above": rel["beta_above"],
             "delta_beta": rel["delta_beta"], "delta_beta_se": rel["delta_beta_se"],
             "slope_p_one_sided": rel["slope_p_one_sided"],
+            # The IUT's SECOND component (D-C): the battery must apply the
+            # SAME rule as the primary or a variant verdict would differ for a
+            # reason unrelated to what the variant varies.
+            "beta_above_se": rel["beta_above_se"],
+            "beta_above_z": rel["beta_above_z"],
+            "beta_above_p_one_sided": rel["beta_above_p_one_sided"],
             # DESCRIPTIVE only, exactly as in the primary: no SE, no p, no correction.
             "fitted_below_at_tau": rel["fitted_below_at_tau"],
             "fitted_above_at_tau": rel["fitted_above_at_tau"],
             "estimated_level_discontinuity": rel["estimated_level_discontinuity"],
+            # The jump test (D-D). Every variant here is BIVARIATE, so it is
+            # computed for all of them; it reaches no verdict in this file
+            # either -- assign_h3_verdict does not take it.
+            "level_jump_se_jumpspec": rel["level_jump_se_jumpspec"],
+            "level_jump_z_jumpspec": rel["level_jump_z_jumpspec"],
+            "level_jump_p_one_sided_jumpspec": rel["level_jump_p_one_sided_jumpspec"],
+            "level_jump_note": tr.LEVEL_JUMP_NOTE,
             "imposed_tau": fixed_tau is not None,
             **stage2,
             **weak,
@@ -434,6 +454,11 @@ def _finalize_variant(tr, variant: str, per_outcome: dict[str, dict[str, Any]]) 
         r["slope_increase_supported"] = bool(r["estimation_ok"]
                                              and np.isfinite(r["slope_p_one_sided"])
                                              and r["slope_p_one_sided"] < tr.H3_ALPHA)
+        # D-C second component, same rule as the primary.
+        r["beta_above_supported"] = bool(
+            r["estimation_ok"]
+            and np.isfinite(r.get("beta_above_p_one_sided", float("nan")))
+            and r["beta_above_p_one_sided"] < tr.H3_ALPHA)
         r["pattern_label"] = (tr.describe_slope_pattern(r["beta_below"], r["beta_above"])
                               if r["estimation_ok"] else "n/a")
         # assign_h3_verdict is 10_SQ2_threshold's, unchanged, with the SAME six
@@ -451,6 +476,7 @@ def _finalize_variant(tr, variant: str, per_outcome: dict[str, dict[str, Any]]) 
             estimation_ok=bool(r["estimation_ok"]) and _threshold_support_is_determined(r),
             identification_ok=not bool(r.get("weak_identification_hard", False)),
             existence_supported=_threshold_is_supported(r),
+            beta_above_supported=r.get("beta_above_supported", False),
             slope_increase_supported=r["slope_increase_supported"])
         rows.append({"variant": variant, **r})
     return rows
@@ -607,6 +633,16 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
         "delta_beta_se": r["delta_beta_se"],
         "slope_p_one_sided": r["slope_p_one_sided"],
         "slope_increase_supported": r.get("slope_increase_supported", False),
+        "beta_above_se": r.get("beta_above_se", float("nan")),
+        "beta_above_z": r.get("beta_above_z", float("nan")),
+        "beta_above_p_one_sided": r.get("beta_above_p_one_sided", float("nan")),
+        "beta_above_supported": r.get("beta_above_supported", False),
+        "level_jump_se_jumpspec": r.get("level_jump_se_jumpspec", float("nan")),
+        "level_jump_z_jumpspec": r.get("level_jump_z_jumpspec", float("nan")),
+        "level_jump_p_one_sided_jumpspec": r.get(
+            "level_jump_p_one_sided_jumpspec", float("nan")),
+        "level_jump_note": r.get("level_jump_note", tr.LEVEL_JUMP_NOTE),
+        "threshold_variable": "FIAR",
         # DESCRIPTIVE, no inference attached -- as in the primary.
         "fitted_below_at_tau": r["fitted_below_at_tau"],
         "fitted_above_at_tau": r["fitted_above_at_tau"],

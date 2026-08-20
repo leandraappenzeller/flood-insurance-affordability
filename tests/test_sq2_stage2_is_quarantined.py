@@ -91,25 +91,44 @@ class TestDecidingFunctionsCannotSeeTheSet:
 
 
 class TestVerdictIgnoresTheSetByConstruction:
-    def test_verdict_depends_on_exactly_four_booleans(self) -> None:
-        """The verdict cannot read an interval because it receives only the four
+    def test_verdict_depends_on_exactly_five_booleans(self) -> None:
+        """The verdict cannot read an interval because it receives only the
         decision inputs. Asserted on the signature so that widening it is a
-        deliberate act that fails here first."""
+        deliberate act that fails here first.
+
+        FIVE since D-C (2026-08-20), not four: Stage 4A became an
+        intersection-union test and beta_above_supported joined the inputs.
+        What this test guards is unchanged -- no Stage-2b quantity is among
+        them, and none of the five is an interval, a bound or a component
+        count."""
         params = list(inspect.signature(tr.assign_h3_verdict).parameters)
         assert params == ["estimation_ok", "identification_ok",
-                          "existence_supported", "slope_increase_supported"]
+                          "existence_supported", "beta_above_supported",
+                          "slope_increase_supported"]
+        # No Stage-2b quantity may become an input. Matched on the FULL parameter
+        # name, not as substrings: "beta_above_supported" contains "eta", so a
+        # substring scan flags the very argument D-C legitimately added.
+        stage2b_inputs = {
+            "tau_ci_ok", "tau_ci_low", "tau_ci_high", "tau_ci_n_accepted",
+            "tau_ci_n_components", "tau_ci_disconnected",
+            "tau_ci_covers_full_support", "eta_hat_sq", "lr_critical_value",
+            "interval_supported", "confidence_set_ok",
+        }
+        assert not (set(params) & stage2b_inputs)
 
     def test_every_verdict_is_reachable_without_any_interval(self) -> None:
         v = tr.assign_h3_verdict
-        assert v(False, True, True, True) == tr.H3_VERDICT_INSUFFICIENT
-        assert v(True, False, True, True) == tr.H3_VERDICT_INSUFFICIENT
-        assert v(True, True, False, True) == tr.H3_VERDICT_NO_THRESHOLD
-        assert v(True, True, True, False) == tr.H3_VERDICT_NO_SLOPE_INCREASE
-        assert v(True, True, True, True) == tr.H3_VERDICT_SUPPORTED
-        # and the four categories are the whole vocabulary
+        assert v(False, True, True, True, True) == tr.H3_VERDICT_INSUFFICIENT
+        assert v(True, False, True, True, True) == tr.H3_VERDICT_INSUFFICIENT
+        assert v(True, True, False, True, True) == tr.H3_VERDICT_NO_THRESHOLD
+        assert v(True, True, True, True, False) == tr.H3_VERDICT_NO_SLOPE_INCREASE
+        assert v(True, True, True, False, True) == tr.H3_VERDICT_SLOPE_UP_BUT_NOT_ADVERSE
+        assert v(True, True, True, True, True) == tr.H3_VERDICT_SUPPORTED
+        # and the FIVE categories are the whole vocabulary (D-C)
         assert set(tr.H3_VERDICTS) == {
             tr.H3_VERDICT_SUPPORTED, tr.H3_VERDICT_NO_THRESHOLD,
-            tr.H3_VERDICT_NO_SLOPE_INCREASE, tr.H3_VERDICT_INSUFFICIENT}
+            tr.H3_VERDICT_NO_SLOPE_INCREASE,
+            tr.H3_VERDICT_SLOPE_UP_BUT_NOT_ADVERSE, tr.H3_VERDICT_INSUFFICIENT}
 
 
 class TestStage4AUsesOnlyThePointEstimate:
@@ -233,7 +252,7 @@ class TestBoundsAreExportedWithWhatQualifiesThem:
             estimation_ok=True, model_specification="fully_switching",
             fiar_definition="CBO", outcome_h3_verdict=tr.H3_VERDICT_NO_THRESHOLD,
         ) for o in tr.H3_OUTCOMES}
-        cols = set(tr.build_h3_summary(results, "smoke", 100, 42).columns)
+        cols = set(tr.build_h3_summary(list(results.values()), "smoke", 100, 42).columns)
         required = {"tau_ci_method", "tau_ci_confidence_level", "tau_ci_ok",
                     "tau_ci_failure_reason", "tau_ci_low", "tau_ci_high",
                     "tau_ci_n_accepted", "tau_ci_n_components",

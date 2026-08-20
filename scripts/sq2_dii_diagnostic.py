@@ -641,6 +641,24 @@ def main() -> None:
               f"{float((d['share_at_min_deductible'] * n).sum() / n.sum()):.5f} | "
               f"ceiling {float((d['share_at_max_deductible'] * n).sum() / n.sum()):.5f} | "
               f"below-mode {float((d['share_below_mode'] * n).sum() / n.sum()):.5f}")
+    # PER-TRACT EXPORT. The by-FIAR table above is an aggregate and cannot serve
+    # as a test target: CENSORING_CONTROLS (C2.3) builds share_at_min_deductible_
+    # 2023 / share_at_max_deductible_2023 inside 10_SQ2_threshold.assemble_
+    # outcomes(), and tests/test_sq2_controls.py has to check those tract values
+    # against an independently computed one at abs diff 0. This file is that
+    # independent computation.
+    #
+    # Same in-force predicate (2023, via sq2_core.in_force_sql), same Connecticut
+    # harmonisation, same DEDUCTIBLE_USD schedule, and sorted by fips11 so the
+    # artefact is a function of its contents rather than of DuckDB's group-by
+    # order (the defect fixed for the cap parquets on 2026-08-20).
+    ded_tract = built["ded"][y0].sort_values("fips11").reset_index(drop=True)
+    p_tract = os.path.join(OUT_TABLES, f"sq2_dii_floor_ceiling_tract_{y0}.parquet")
+    ded_tract.drop(columns=["distinct_ded_building"], errors="ignore").to_parquet(
+        p_tract, index=False)
+    print(f"  per-tract export: {len(ded_tract):,} tracts, sorted by fips11 "
+          f"-> {os.path.relpath(p_tract, BASE_DIR)}")
+
     d2 = by_fiar_table(sub_dii, q_col, tau_frozen, [
         ("share_at_min_deductible_y0", "share_at_min_deductible"),
         ("share_at_max_deductible_y0", "share_at_max_deductible"),

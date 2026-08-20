@@ -938,3 +938,168 @@ the manifest keeps recording the dirty-file list. The guard applies to the
 **canonical** run that produces committed artefacts; a development run made to
 obtain numbers for a report is labelled as such and its outputs are regenerated
 from the committed tree before they are trusted.
+
+---
+
+## D-C / D-D / D-E / D-F — Stage 4 as an intersection-union test, a labelled jump test, censoring controls, and a second threshold variable (AUTHOR DECISIONS, 2026-08-20)
+
+| | |
+|---|---|
+| Decisions fixed | **2026-08-20**, before any estimate under the new rule existed |
+| First results observed | **2026-08-20, later the same day** (commit 2's canonical run) |
+
+The four were fixed **together and in advance**, in the same sitting that fixed D-A
+and D-B, and none of them was chosen after seeing what it would produce. That
+matters most for D-C, which changes a conclusion: the rule was written down while
+CDI still read `H3 supported`, and the transition below is what the pre-fixed rule
+turned out to imply.
+
+---
+
+### D-C — Stage 4A becomes an intersection-union test
+
+**Decision.** H3 is *"deterioration strengthens above tau"*, which is a
+**conjunction**, and is tested as one:
+
+```
+H0: beta_above <= 0  OR  delta_beta <= 0
+H1: beta_above  > 0  AND delta_beta  > 0
+```
+
+two one-sided HC0 tests, **each at alpha, with no adjustment**. An IUT rejects the
+composite null only when both components reject, and its size is then at most
+alpha without a correction — the conjunction is what makes rejection harder, not a
+multiplicity that has to be paid for. **This is a different fact from D-A** (no
+Holm across CER/CDI/DII); the two are unrelated and both hold.
+
+*Why the old rule was not enough.* delta_beta > 0 alone is satisfied by a slope
+that steepens from strongly adverse-negative to less negative — deterioration
+*weakening* more slowly. That is CER's fitted shape, and it was CDI's too. The
+four-verdict vocabulary could not say so, so a **fifth verdict** was added:
+
+> `H3 not supported - slope increases above tau but deterioration does not rise
+> with FIAR (beta_above <= 0)`
+
+**THE CONSEQUENCE, OBSERVED AFTER THE RULE WAS FIXED.**
+
+| cell | beta_above | beta_above p | delta_beta | delta_beta p | verdict |
+|---|---|---|---|---|---|
+| CDI / FIAR / bivariate | +0.0968 | **0.199** | +0.816 | 4.0e-10 | -> **C1** (slope up, not adverse) |
+| CDI / FIAR / censoring (primary) | -0.0183 | 0.594 | **-1.240** | 1.000 | -> **C2** (no slope steepening) |
+
+CDI moved from **`H3 supported`** (at `b52e8de`) to **C1 on the bivariate cell and
+C2 on its thesis-primary controlled cell**. Its support had rested on
+delta_beta > 0 alone; the second component never rejected, and under the censoring
+control the steepening reverses outright.
+
+**No cell of the twelve reaches verdict A.** CER and DII were already
+not-supported and remain so.
+
+---
+
+### D-D — a level-jump test, labelled and quarantined
+
+**Decision.** Report J(tau) = f_above(tau) - f_below(tau) with a one-sided
+delta-method test (H1: J > 0) on the HC0 covariance, using
+`g = (-1, +1, -tau, +tau)` over (alpha1, alpha2, beta1, beta2). Columns carry a
+`_jumpspec` suffix and a constant note:
+
+> delta-method test conditional on the jump specification (Hansen 2000,
+> Lemma A.12; tau treated as known); **not a test for the presence of a
+> discontinuity**; under a kink the estimate is uninformative (Hidalgo, Lee & Seo
+> 2019, Prop. 1, Remark 1).
+
+**It never reaches a verdict.** `assign_h3_verdict` does not take it, and
+`tests/test_sq2_iut.py` drives the jump p across [0, 1] on every real row and
+asserts every verdict is unchanged. **Bivariate rows only**: with controls in the
+design the fitted value at tau depends on where the controls are evaluated, and
+this stage fixes no such convention, so controlled rows carry NaN and a note
+saying why.
+
+This narrows D9 rather than reversing it. D9's rule was "no inference on the
+level shift, full stop"; D-D's is "a test exists, is named for what it is
+conditional on, carries its caveat, and decides nothing".
+
+---
+
+### D-E — censoring controls, fully switching
+
+**Decision.** Each outcome is controlled for the bound **its own measure runs
+into**, and for nothing else:
+
+| outcome | primary specification | censoring controls |
+|---|---|---|
+| CER | **bivariate** | — (cap share used as the comparison cell) |
+| CDI | **censoring_controls** | `share_at_building_cap_2023` |
+| DII | **censoring_controls** | `share_at_min_deductible_2023`, `share_at_max_deductible_2023` |
+
+Both specifications are estimated for every outcome and reported side by side;
+`primary_specification` and `is_thesis_primary_cell` record which is which.
+`CONTROL_COLS` (homeownership, poverty, SFHA, pre-FIRM) **stays out** of the
+estimation, unchanged by this decision.
+
+The shares are built inside `assemble_outcomes()` from the policy-level source
+under the **same in-force predicate and the same Connecticut harmonisation** as
+the outcome aggregates. **The deductible floor is the empirical mode ($1,250),
+NOT a statutory minimum** — the NFIP Flood Insurance Manual is not in this
+repository, so the statutory minimum is not quoted and not reconstructed;
+`share_below_mode_2023` is carried so the fact that policies sit below the mode
+stays visible. $10,000 is the highest deductible that *occurs*, not a statutory
+maximum.
+
+*Observed:* the controls matter. DII/FIAR's existence p moves **0.116 -> 0.0005**
+once the floor and ceiling shares are in the design — the deductible composition
+was masking the threshold entirely.
+
+---
+
+### D-F — poverty_rate as a second threshold candidate
+
+**Decision.** Run the identical pipeline for `poverty_rate` (ACS B17001) beside
+FIAR — same model, same grid rule, same alpha, same five stages — so the comparison
+is of the **variable** and of nothing else. Hansen (2000) Section 5's rule (smaller
+existence p is the better-supported split) is reported **descriptively**; FIAR
+remains the preregistered threshold variable and nothing downstream reads the
+comparison.
+
+The summary therefore carries **12 rows** = 2 candidates x 3 outcomes x 2
+specifications.
+
+*Sampling.* `poverty_rate` is missing for **644** of 25,505 panel tracts, all ACS
+join misses, none suppressed. The **candidate-comparison table uses the common
+sample** (tracts complete on both); the **primary rows keep each candidate's own
+full sample** and report their own n. The two tables answer different questions
+and neither corrects the other.
+
+*Observed:* the two variables split the country **differently** even where both
+find a threshold — Jaccard overlap of the upper regimes is 0.39 (CER), 0.25 (CDI),
+0.12 (DII). Four of the six poverty cells have a confidence set covering the
+**full admissible support**, i.e. the poverty candidate does not localise a
+threshold at all.
+
+---
+
+### What else the run showed, recorded because it is not obvious from the verdicts
+
+* **No cell sits at a grid boundary** (`threshold_at_grid_boundary` false for all
+  12), and **no weak-identification flag fires** in the primary stage. The 5 %
+  regime floor of D-B is doing its job.
+* **Three FIAR cells have no confidence set at all** — Stage 2b fails with an
+  invalid quadratic nuisance scale: CDI/censoring (g1 <= 0), DII/bivariate and
+  DII/censoring (g2 <= 0). Reported failures, not silent ones; they change no
+  verdict, because Stage 2b decides nothing.
+* **CER's existence p moved in 1b, not here.** It is 0.041979 at `262262d` (1a)
+  and **0.016992** at `b52e8de` (1b) and is unchanged since. tau_hat did not move
+  (0.010030 throughout): the sup-LM takes its supremum over the **grid**, which
+  D-B widened, so the statistic changed while the argmin did not.
+* **The regime-fit figures depict the BIVARIATE cell**, not the thesis primary.
+  In a controlled fit the panel's fitted values also carry the control
+  contribution, so the drawn line `alpha_r + beta_r*q` would no longer pass
+  through the plotted points. `wrote_intermediates` records which cell owns the
+  figure inputs. Open: whether the thesis wants a controlled regime-fit figure
+  drawn at control means.
+* **Open, carried to the next brief:** a per-coefficient regime table for the
+  controlled cells (delta_below vs delta_above per control, with an HC0 test of
+  the difference). The fully switching sup-LM also rejects when only a *control*
+  coefficient changes across regimes, so existence support in a controlled cell
+  is not by itself evidence about the FIAR relationship.

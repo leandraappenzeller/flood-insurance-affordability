@@ -605,35 +605,6 @@ _STAGE07_GEOGRAPHY_DOWNSTREAM: tuple[LedgerEntry, ...] = (
 # outcome's slope flag flipped. Only the EXISTENCE flag moved, and only for CER.
 _DA_NO_MULTIPLICITY: tuple[LedgerEntry, ...] = (
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_summary.csv",
-        columns=(
-            # removed: the correction is not applied, so the columns go
-            "existence_p_holm", "existence_family_size",
-            "slope_p_one_sided_holm", "slope_family_size",
-            # added: the artefact must SAY what multiplicity handling it used;
-            # absence of a Holm column is not self-documenting
-            "multiplicity_correction",
-            # moved values
-            "threshold_supported",          # CER False -> True (p_raw 0.041979)
-            "outcome_h3_verdict",           # CER: the ONE verdict change of 1a
-            # the constant string in this column named the retired rule
-            # ("no Holm family" -> "no multiplicity correction"); the column's
-            # MEANING is unchanged and it still carries no inference
-            "level_shift_inferential_status",
-        ),
-        change="restructured",
-        task="D-A — three independent tests, no Holm (commit 1a, 2026-08-20)",
-        reason=(
-            "CER's existence p is 0.041979 raw and was 0.083958 under Holm, so its "
-            "threshold-existence flag moves False -> True and its verdict moves "
-            "'H3 not supported - no threshold evidence' -> 'H3 not supported - no "
-            "evidence of slope steepening'. H3 remains NOT SUPPORTED for CER, on a "
-            "different ground. CDI and DII verdicts are unchanged. No estimate moves: "
-            "tau_hat, alpha/beta below and above, delta_beta, its HC0 SE and z, both "
-            "raw p-values, the LR set bounds and the fitted values are bit-identical "
-            "to the baseline."),
-    ),
-    LedgerEntry(
         artefact="output/tables/sq2/threshold_h2_year_change.csv",
         columns=("p_holm", "holm_family_size", "multiplicity_correction"),
         change="restructured",
@@ -1474,46 +1445,6 @@ RETIRED = RETIRED + _retire(
 # licence would assert nothing.
 _DB_REGIME_FLOOR: tuple[LedgerEntry, ...] = (
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_summary.csv",
-        columns=(
-            # Stage 2a/2b: the grid itself, and everything read off it
-            "tau_hat", "tau_hat_pct", "n_grid_candidates", "n_grid_candidates_existence",
-            "eta_hat_sq", "tau_ci_ok", "tau_ci_failure_reason",
-            "tau_ci_low", "tau_ci_high", "tau_ci_low_pct", "tau_ci_high_pct",
-            "tau_ci_n_accepted", "tau_ci_n_candidates", "tau_ci_n_components",
-            "tau_ci_components", "tau_ci_covers_full_support", "tau_ci_readout",
-            # Stage 1: the sup-LM statistic takes its supremum over the SAME grid
-            "existence_p_raw",
-            # Stage 3: the regimes are defined BY tau_hat, so both lines move
-            "alpha_below", "beta_below", "alpha_above", "beta_above",
-            "beta_below_per_0p1pp_fiar", "beta_above_per_0p1pp_fiar",
-            "n_below", "n_above",
-            # Stage 4A: a function of the Stage-3 coefficients
-            "delta_beta", "delta_beta_se", "delta_beta_z", "slope_p_one_sided",
-            "delta_beta_per_0p1pp_fiar",
-            # Stage 4B: fitted values AT tau_hat, descriptive
-            "fitted_below_at_tau", "fitted_above_at_tau",
-            "fitted_below_at_tau_pp", "fitted_above_at_tau_pp",
-            "estimated_level_discontinuity", "estimated_level_discontinuity_pp",
-            # descriptive prose that quotes the numbers above
-            "pattern_label", "fitted_pattern_descriptive", "level_shift_descriptive_note",
-        ),
-        change="modified",
-        task="D-B — regime-size floor, trim retired (commit 1b, 2026-08-20)",
-        reason=(
-            "the admissible grid widens (no 15% trim; floor 0.10 -> 0.05), so the "
-            "argmin of SSE moves for two outcomes: CDI 0.010084 -> 0.018955 and DII "
-            "0.008266 -> 0.018654, both to minima the old window excluded. CER is "
-            "UNCHANGED at 0.010030 -- its global minimum leaves only 329 of 25,505 "
-            "tracts above and the 5% floor still rejects it. Everything listed is "
-            "either the grid, a quantity estimated at tau_hat, or prose quoting one. "
-            "NO VERDICT CHANGES: all three outcome_h3_verdict values are identical to "
-            "the 1a run, which is why that column is absent from this list. DII's "
-            "Stage 2b now FAILS (g2 <= 0) where it previously covered full support, "
-            "so its tau_ci_* fields go to NaN/False -- a reported failure, not a "
-            "silent one, and it changes no verdict because Stage 2b decides nothing."),
-    ),
-    LedgerEntry(
         artefact="output/tables/sq2/threshold_h3_robustness.csv",
         columns=("*",),
         change="restructured",
@@ -1546,6 +1477,83 @@ _DB_REGIME_FLOOR: tuple[LedgerEntry, ...] = (
     ),
 )
 
+
+# ---------------------------------------------------------------
+# C2 — intersection-union Stage 4A, censoring controls, two candidates
+#      (D-C / D-D / D-E / D-F, 2026-08-20)
+# ---------------------------------------------------------------
+_C2_SPECIFICATION: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_summary.csv",
+        columns=("*",),
+        change="restructured",
+        task="C2 — IUT + censoring controls + second candidate (2026-08-20)",
+        reason=(
+            "WHOLE-FILE LICENCE, and the reason is the ROW COUNT: the summary goes "
+            "from 3 rows to 12 (2 threshold candidates x 3 outcomes x 2 "
+            "specifications). A file whose rows are not the same rows cannot be "
+            "compared column by column, so no column-level entry is available and "
+            "the precise 1a and 1b declarations for this artefact are folded in "
+            "here rather than left to read as stale. "
+            "WHAT THIS ENTRY CARRIES. (1a, D-A) the four Holm columns removed, "
+            "multiplicity_correction added, CER's threshold_supported False -> True "
+            "and its verdict NO_THRESHOLD -> NO_SLOPE_INCREASE. (1b, D-B) the grid "
+            "moved: CDI tau 0.010084 -> 0.018955, DII 0.008266 -> 0.018654, CER "
+            "unchanged, and every quantity estimated at tau_hat with them. "
+            "(C2, D-C/D-D/D-E/D-F) Stage 4A became an intersection-union test, so "
+            "beta_above_se / beta_above_z / beta_above_p_one_sided / "
+            "beta_above_supported are new and the verdict vocabulary gained a fifth "
+            "category; Stage 4B gained the delta-method jump test "
+            "(level_jump_*_jumpspec, bivariate rows only, NaN plus a note on "
+            "controlled rows); the row identity columns (threshold_variable, "
+            "specification, control_cols, n_controls, primary_specification, "
+            "is_thesis_primary_cell, wrote_intermediates) are new; the "
+            "weak-identification flags and estimation_ok are now exported (C2.5); "
+            "and admissibility_rule records the grid rule on the row. "
+            "THE SUBSTANTIVE CONSEQUENCE, stated because a whole-file licence would "
+            "otherwise hide it: NO CELL REACHES 'H3 supported'. CDI was H3-supported "
+            "at b52e8de; under the IUT its bivariate cell has delta_beta p = 4.0e-10 "
+            "but beta_above p = 0.199, so the second component does not reject, and "
+            "its controlled primary cell does not steepen at all (delta_beta "
+            "-1.240). Nothing was re-specified to produce that; it is what the "
+            "author's own H3 wording asks for."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_robustness.csv",
+        columns=("*",),
+        change="restructured",
+        task="C2 — IUT applied in the battery too (2026-08-20)",
+        reason=(
+            "the battery must apply the SAME Stage-4A rule as the primary, so every "
+            "row gains beta_above_* and the jump columns, and CDI's verdict moves to "
+            "the fifth category in the variants where it steepens toward a "
+            "non-adverse slope. Whole-file for the same row-count reason as 1b's "
+            "entry, which this supersedes and carries."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_candidate_comparison.csv",
+        columns=("*",),
+        change="new_file",
+        task="C2.4 — FIAR vs poverty_rate on the common sample (2026-08-20)",
+        reason=(
+            "new artefact: Hansen (2000) Section 5 comparison of the two threshold "
+            "candidates, per outcome, on tracts complete on BOTH. Reported "
+            "descriptively; FIAR remains the preregistered threshold variable."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_poverty_missing_profile.csv",
+        columns=("*",),
+        change="new_file",
+        task="C2.4 — who the 644 poverty-NaN tracts are (2026-08-20)",
+        reason=(
+            "new artefact: the 644 panel tracts with no poverty_rate, by state, with "
+            "their policy counts. All are ACS join misses, none suppressed. They are "
+            "dropped from the poverty candidate and from the common sample and "
+            "retained in every FIAR row, so who they are is part of reading the "
+            "comparison."),
+    ),
+)
+
 # THE LIVE LEDGER. This assignment is the authoritative one -- every LEDGER
 # binding above it is superseded here, so a declaration that is not named below
 # licenses nothing however it was grouped earlier in the file.
@@ -1558,7 +1566,7 @@ _DB_REGIME_FLOOR: tuple[LedgerEntry, ...] = (
 # threshold_h2_year_change.csv is NOT in _DB_REGIME_FLOOR, deliberately: H2 does
 # not estimate a threshold, so the grid change cannot reach it, and it is
 # bit-identical to the 1a run. Its 1a entry stays live for the Holm columns.
-LEDGER = _DA_NO_MULTIPLICITY + _DB_REGIME_FLOOR
+LEDGER = _DA_NO_MULTIPLICITY + _DB_REGIME_FLOOR + _C2_SPECIFICATION
 
 
 

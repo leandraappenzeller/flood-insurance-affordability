@@ -295,10 +295,18 @@ def test_only_weakly_identified_rows_are_undrawable(fig):
 
 
 def test_every_current_summary_row_is_drawable(fig):
+    """C2.4: the summary is 12 cells, of which exactly 3 are the thesis primary.
+
+    Every cell must be drawable -- a NaN tau_hat anywhere would mean an
+    estimation failure nothing reported -- and the figure layer must select the
+    three primary ones, which _sq2t_summary_row does and this test pins."""
     frame = pd.read_csv(_SUMMARY)
     assert all(fig.h3_estimate_is_drawable(r, ("tau_hat",))
                for _, r in frame.iterrows())
-    assert len(frame) == 3
+    assert len(frame) == 12
+    primary = frame[frame["is_thesis_primary_cell"].astype(bool)]
+    assert len(primary) == 3
+    assert set(primary["outcome"]) == {"CER", "CDI", "DII"}
 
 
 # --- section 20: a Stage-2b confidence-set failure is NOT an estimation failure
