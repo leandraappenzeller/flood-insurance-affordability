@@ -1,0 +1,20 @@
+{
+  "branch": "sq-analysis",
+  "head": "29a22d37895ba33ba6aace944702c93ccd76c3ac",
+  "python": "3.12.13",
+  "source_file": "data/raw/FimaNfipPoliciesV2.parquet",
+  "source_sha256": "7f7a1b27e722c8448a9628afea3f64297b64b95d4c38da82cf1ccd82c4b8857e",
+  "dataset": "OpenFEMA FIMA NFIP Redacted Policies v2 (FimaNfipPolicies, version 2)",
+  "local_extract_rows": 71194889,
+  "fema_current_recordcount": 73601802,
+  "fema_last_refresh": "2026-07-27",
+  "fema_last_dataset_refresh": "2026-06-01",
+  "retrieval_date_local_file": "2026-05-19 file mtime; data as-of approx 2025-09",
+  "api_checked": "2026-08-18",
+  "in_force_mode": "snapshot",
+  "snapshot_month_day": "12-31",
+  "exclude_cancelled_at_snapshot": true,
+  "code_helper": "src/07_acs_nfip_match.py::in_force_predicate / in_force_snapshot_date / counting_unit_label",
+  "counting_unit": "SUM(policyCount) = insured units in an active status",
+  "requested_range": "2000-2025 inclusive = 26 annual snapshots"
+}

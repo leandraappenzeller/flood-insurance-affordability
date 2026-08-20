@@ -1,0 +1,4 @@
+decision,frozen_choice,rationale,decision_date,status,author_decision_open
+H6B_MODEL_FAMILY,linear associational specification,"directly interpretable tract-level change model; the model was NOT selected on the basis of observed significance or observed direction. It is the family already approved for the 2024 dollar margins, frozen as it stood.",2026-08-19,FROZEN,False
+H6B_CONTROL_VINTAGE,2023 baseline,"baseline socioeconomic and housing conditions temporally precede the 2023->2024 change they are read against, and the rule permits a symmetric future interval design: for any pair (Y0, Y1), take the contextual controls at Y0.",2026-08-19,FROZEN,False
+H7_INFERENCE,structured descriptive measurement analysis; no inferential test,the estimand is measurement disagreement over a prespecified burden-reference grid; no artificial significance procedure is imposed on a deterministic quantity.,2026-08-19,FROZEN,False

@@ -1,0 +1,498 @@
+"""
+TEST_NFIP_LONG_RUN_POLICY_COUNT.PY — the national policies-in-force series
+==========================================================================
+PURPOSE
+-------
+15_nfip_long_run_policy_count.py reports a single headline number per year, and
+almost every way of getting that number wrong produces a plausible-looking one.
+Counting rows instead of insured units understates the national stock by about
+20%; de-duplicating on a field that is not a policy key would understate it
+again; emitting zeros for 2000-2008 would turn "FEMA does not hold these
+records" into "the NFIP had no policies"; and computing 2025 from a
+right-censored extract would report a 30% collapse that did not happen.
+
+None of those failures announces itself in the output, so they are asserted
+here instead.
+
+WHAT IS TESTED
+--------------
+  * the series starts in 2009 because the data start there, and pre-2009 is
+    documented as unobservable rather than emitted as zero;
+  * the headline is SUM(policyCount) and the row count is carried only as a
+    diagnostic;
+  * the snapshot boundaries — termination and cancellation — behave exactly as
+    the canonical predicate says, tested on synthetic records built to sit on
+    the boundary;
+  * records with policyCount > 1 survive, and identical records are not
+    collapsed;
+  * 2025 is never taken from the local extract, and is published only behind a
+    vintage gate whose threshold was fixed before the comparison;
+  * the year-over-year and index arithmetic is exact;
+  * no historical owner-occupied-SFH series is produced;
+  * the stage writes nowhere near the frozen figure pipeline or the SQ1-SQ3
+    output trees.
+
+The boundary and counting tests run against a small synthetic parquet built in
+tmp_path, not against the 4.7 GB extract: the property under test is the
+predicate's behaviour at a boundary, and a fixture that puts records exactly on
+it tests that far more sharply than a national aggregate ever could.
+
+RUN
+---
+  python -m pytest tests/test_nfip_long_run_policy_count.py -v
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import os
+import sys
+
+import pandas as pd
+import pytest
+
+_TESTS = os.path.dirname(os.path.abspath(__file__))
+_REPO = os.path.dirname(_TESTS)
+_SRC = os.path.join(_REPO, "src")
+if _SRC not in sys.path:
+    sys.path.insert(0, _SRC)
+
+MODULE = "15_nfip_long_run_policy_count.py"
+OUT_DIR = os.path.join(_REPO, "output", "tables", "nfip_long_run")
+SERIES_CSV = os.path.join(OUT_DIR, "nfip_policies_in_force_2009_2025.csv")
+
+
+@pytest.fixture(scope="module")
+def mod():
+    spec = importlib.util.spec_from_file_location(
+        "_longrun_stage", os.path.join(_SRC, MODULE))
+    assert spec is not None and spec.loader is not None
+    m = importlib.util.module_from_spec(spec)
+    sys.modules["_longrun_stage"] = m
+    spec.loader.exec_module(m)
+    return m
+
+
+@pytest.fixture(scope="module")
+def source(mod) -> str:
+    with open(os.path.join(_SRC, MODULE), encoding="utf-8") as fh:
+        return fh.read()
+
+
+@pytest.fixture
+def series() -> pd.DataFrame:
+    if not os.path.exists(SERIES_CSV):
+        pytest.skip(f"{SERIES_CSV} not built yet; run the stage first")
+    return pd.read_csv(SERIES_CSV)
+
+
+# =============================================================
+# A synthetic extract, built to sit ON the boundaries
+# =============================================================
+
+@pytest.fixture
+def synthetic(tmp_path) -> str:
+    """Records chosen so that every one of them tests a decision.
+
+    Snapshot under test is 2020-12-31.
+    """
+    D = pd.Timestamp
+    rows = [
+        # --- termination boundary -------------------------------------
+        # terminates exactly ON the snapshot: NOT in force (the rule is
+        # strictly-after, because a term ending that day provides no cover on it)
+        dict(tag="term_on_snapshot", eff=D("2020-01-01"), term=D("2020-12-31"),
+             canc=None, pc=1, st="FL"),
+        # terminates one day after: in force
+        dict(tag="term_after_snapshot", eff=D("2020-01-01"), term=D("2021-01-01"),
+             canc=None, pc=1, st="FL"),
+        # --- effective boundary ---------------------------------------
+        dict(tag="eff_on_snapshot", eff=D("2020-12-31"), term=D("2021-12-31"),
+             canc=None, pc=1, st="FL"),
+        dict(tag="eff_after_snapshot", eff=D("2021-01-01"), term=D("2022-01-01"),
+             canc=None, pc=1, st="FL"),
+        # --- cancellation boundary ------------------------------------
+        # cancelled exactly ON the snapshot: excluded
+        dict(tag="cancelled_on_snapshot", eff=D("2020-01-01"), term=D("2021-01-01"),
+             canc=D("2020-12-31"), pc=1, st="TX"),
+        # cancelled after the snapshot: still in force at it
+        dict(tag="cancelled_after_snapshot", eff=D("2020-01-01"), term=D("2021-01-01"),
+             canc=D("2021-06-01"), pc=1, st="TX"),
+        # --- the counting unit ----------------------------------------
+        # one row, many insured units (an RCBAP-shaped record)
+        dict(tag="condo_master", eff=D("2020-06-01"), term=D("2021-06-01"),
+             canc=None, pc=250, st="FL"),
+        # --- de-duplication ------------------------------------------
+        # two byte-identical in-force records: both must count
+        dict(tag="dup_a", eff=D("2020-03-01"), term=D("2021-03-01"),
+             canc=None, pc=1, st="PR"),
+        dict(tag="dup_b", eff=D("2020-03-01"), term=D("2021-03-01"),
+             canc=None, pc=1, st="PR"),
+    ]
+    df = pd.DataFrame([{
+        "policyEffectiveDate": r["eff"],
+        "policyTerminationDate": r["term"],
+        "cancellationDateOfFloodPolicy": r["canc"],
+        "policyCount": r["pc"],
+        "propertyState": r["st"],
+        "occupancyType": 11,
+    } for r in rows])
+    for c in ("policyEffectiveDate", "policyTerminationDate",
+              "cancellationDateOfFloodPolicy"):
+        df[c] = pd.to_datetime(df[c])
+    path = tmp_path / "synthetic.parquet"
+    df.to_parquet(path, index=False)
+    return str(path).replace("\\", "/")
+
+
+@pytest.fixture
+def synth_result(mod, synthetic) -> pd.DataFrame:
+    import duckdb
+    con = duckdb.connect()
+    return mod.local_series(con, synthetic, [2020])
+
+
+# =============================================================
+# A — the series starts in 2009, because the data do
+# =============================================================
+
+def test_first_observable_year_is_2009(mod) -> None:
+    assert mod.FIRST_OBSERVABLE_YEAR == 2009
+    assert mod.REQUESTED_YEARS[0] == 2009
+    reason = mod.FIRST_OBSERVABLE_REASON.lower()
+    assert "2009" in reason and "openfema" in reason, (
+        "the 2009 start must be justified by the source's declared coverage, not "
+        "left as a bare constant")
+
+
+def test_the_unobservable_years_are_named(mod) -> None:
+    assert tuple(mod.NOT_OBSERVABLE_YEARS) == tuple(range(2000, 2009))
+
+
+# =============================================================
+# B — no fake zeroes before 2009
+# =============================================================
+
+def test_no_pre_2009_rows_at_all(series) -> None:
+    early = series[series.year < 2009]
+    assert early.empty, (
+        f"the series contains {len(early)} row(s) before 2009. A zero there would "
+        f"read as 'the NFIP had no policies', when the fact is that FEMA does not "
+        f"hold the records.")
+
+
+def test_pre_2009_status_is_documented_in_the_output(series) -> None:
+    assert "pre_2009_status" in series.columns
+    assert (series.pre_2009_status
+            == "NOT OBSERVABLE FROM OPENFEMA MICRODATA").all()
+
+
+# =============================================================
+# C, D — the counting unit
+# =============================================================
+
+def test_headline_counting_method_is_sum_policycount(series) -> None:
+    assert (series.counting_method == "SUM(policyCount)").all()
+
+
+def test_row_count_is_carried_but_is_not_the_headline(series) -> None:
+    obs = series[series.policies_in_force.notna()]
+    assert "active_rows" in series.columns, "the row count must still be reported"
+    assert (obs.policies_in_force > obs.active_rows).all(), (
+        "policies_in_force equals or falls below the row count in some year, which "
+        "means the headline has become COUNT(*)")
+    assert (obs.policies_per_active_row > 1).all()
+
+
+def test_sum_policycount_counts_units_not_rows(synth_result) -> None:
+    """The condo master record contributes 250 units from one row."""
+    total = synth_result.policies_in_force.sum()
+    rows = synth_result.active_rows.sum()
+    # In force at 2020-12-31: term_after, eff_on, cancelled_after, condo_master,
+    # dup_a, dup_b. Excluded: term_on_snapshot, eff_after, cancelled_on_snapshot.
+    assert rows == 6, f"expected 6 in-force rows in the fixture, got {rows}"
+    assert total == 255, (
+        f"expected 255 insured units (5 singles + one 250-unit master), got {total}")
+
+
+# =============================================================
+# E — policyCount > 1 records are preserved, never filtered
+# =============================================================
+
+def test_policycount_gt_1_records_are_not_dropped(synth_result) -> None:
+    fl = synth_result[synth_result.propertyState == "FL"]
+    assert int(fl.policies_in_force.iloc[0]) == 252, (
+        "the 250-unit master policy was dropped or collapsed; it must be counted "
+        "as the units it insures")
+
+
+def test_no_filter_excludes_multi_unit_records(source) -> None:
+    """A policyCount filter would silently change the estimand.
+
+    Only the unambiguous EXCLUSION idioms are forbidden. `policyCount = 1` inside
+    a CASE bucket and `SUM(policyCount <> 1)` as a diagnostic count are both
+    legitimate — they describe the field, they do not restrict the sample — so
+    the pattern list names restriction, not mention.
+    """
+    for bad in ("AND policyCount = 1", "WHERE policyCount = 1", "policyCount == 1",
+                "policyCount <= 1", "policyCount < 2", "and policyCount eq 1"):
+        assert bad not in source, (
+            f"{bad!r} appears in the stage. policyCount is the unit being summed, "
+            f"never a restriction: excluding multi-unit records would drop "
+            f"condominium households from a national count.")
+
+
+# =============================================================
+# F, G — the snapshot boundaries
+# =============================================================
+
+def test_termination_on_the_snapshot_is_not_in_force(synth_result, mod, synthetic) -> None:
+    import duckdb
+    con = duckdb.connect()
+    pred = mod._in_force_sql(2020)
+    got = con.execute(
+        f"SELECT COUNT(*) FROM read_parquet('{synthetic}') "
+        f"WHERE ({pred}) AND policyTerminationDate = DATE '2020-12-31'").fetchone()[0]
+    assert got == 0, (
+        "a policy whose term ends ON the snapshot date was counted as in force. "
+        "The canonical rule is strictly-after: that term provides no cover on the "
+        "snapshot day.")
+
+
+def test_termination_after_the_snapshot_is_in_force(mod, synthetic) -> None:
+    import duckdb
+    con = duckdb.connect()
+    pred = mod._in_force_sql(2020)
+    got = con.execute(
+        f"SELECT COUNT(*) FROM read_parquet('{synthetic}') "
+        f"WHERE ({pred}) AND policyTerminationDate = DATE '2021-01-01'").fetchone()[0]
+    assert got == 2, f"expected the two terms ending 2021-01-01 to be in force, got {got}"
+
+
+def test_effective_on_the_snapshot_is_in_force(mod, synthetic) -> None:
+    import duckdb
+    con = duckdb.connect()
+    pred = mod._in_force_sql(2020)
+    got = con.execute(
+        f"SELECT COUNT(*) FROM read_parquet('{synthetic}') "
+        f"WHERE ({pred}) AND policyEffectiveDate = DATE '2020-12-31'").fetchone()[0]
+    assert got == 1, "a policy effective ON the snapshot date must be in force"
+
+
+def test_cancellation_boundary_follows_the_canonical_rule(mod, synthetic) -> None:
+    import duckdb
+    from config import EXCLUDE_CANCELLED_AT_SNAPSHOT
+    if not EXCLUDE_CANCELLED_AT_SNAPSHOT:
+        pytest.skip("cancellation exclusion is disabled in config")
+    con = duckdb.connect()
+    pred = mod._in_force_sql(2020)
+    on = con.execute(
+        f"SELECT COUNT(*) FROM read_parquet('{synthetic}') "
+        f"WHERE ({pred}) AND cancellationDateOfFloodPolicy = DATE '2020-12-31'"
+    ).fetchone()[0]
+    after = con.execute(
+        f"SELECT COUNT(*) FROM read_parquet('{synthetic}') "
+        f"WHERE ({pred}) AND cancellationDateOfFloodPolicy = DATE '2021-06-01'"
+    ).fetchone()[0]
+    assert on == 0, "a policy cancelled ON the snapshot date must be excluded"
+    assert after == 1, "a policy cancelled AFTER the snapshot was in force at it"
+
+
+# =============================================================
+# H — no de-duplication
+# =============================================================
+
+def test_identical_records_are_both_counted(synth_result) -> None:
+    pr = synth_result[synth_result.propertyState == "PR"]
+    assert int(pr.active_rows.iloc[0]) == 2, (
+        "two byte-identical in-force records collapsed to one. There is no policy "
+        "identifier in the redacted data, so collapsing them would invent a key "
+        "that does not exist.")
+    assert int(pr.policies_in_force.iloc[0]) == 2
+
+
+def test_the_stage_performs_no_distinct_or_dedup(source) -> None:
+    lowered = source.lower()
+    for bad in ("distinct ", "drop_duplicates", "group by id"):
+        assert bad not in lowered.replace("count(distinct", "«ok»"), (
+            f"{bad!r} appears in the stage; the design forbids de-duplication for "
+            f"point-in-time snapshots.")
+
+
+# =============================================================
+# I, J — 2025 and the source-vintage gate
+# =============================================================
+
+def test_the_local_extract_is_never_used_for_2025(source) -> None:
+    assert "y <= 2024" in source, (
+        "the local pass must stop at 2024. The extract is right-censored at "
+        "approximately 2025-09, so a 2025-12-31 snapshot taken from it would "
+        "report a collapse that did not happen.")
+
+
+def test_without_a_refreshed_source_2025_is_na_not_a_number(series) -> None:
+    row = series[series.year == 2025]
+    if row.empty:
+        pytest.skip("2025 not present in this build")
+    r = row.iloc[0]
+    if r.completeness_status != "COMPLETE":
+        assert pd.isna(r.policies_in_force), (
+            "2025 is marked incomplete but still carries a number; an incomplete "
+            "source must yield NA, never a value.")
+        assert r.completeness_status == "INCOMPLETE SOURCE"
+
+
+def test_the_vintage_gate_threshold_was_fixed_in_advance(mod) -> None:
+    assert isinstance(mod.VINTAGE_BRIDGE_MAX_ABS_PCT, float)
+    assert mod.VINTAGE_BRIDGE_YEAR == 2024
+    rationale = mod.VINTAGE_BRIDGE_RATIONALE.lower()
+    assert "before" in rationale, (
+        "the gate must record that it was fixed before the comparison, or it is "
+        "just a threshold chosen to fit the answer")
+
+
+def test_the_gate_rejects_a_material_vintage_difference(mod) -> None:
+    """The gate must actually bite — a gate that always passes is decoration."""
+    local = pd.DataFrame([{"year": 2024, "snapshot_date": "2024-12-31",
+                           "policies_in_force": 4_698_874, "active_rows": 3_633_372}])
+    api = pd.DataFrame([{"year": 2024, "snapshot_date": "2024-12-31",
+                         "policies_in_force": 4_900_000, "active_rows": 3_700_000}])
+    b = mod.bridge_table(local, api)
+    assert not bool(b.iloc[0].gate_passed), (
+        "a 4% vintage difference passed the gate; the gate is not doing anything")
+
+    api_close = api.copy()
+    api_close["policies_in_force"] = 4_698_000       # -0.019%
+    b2 = mod.bridge_table(local, api_close)
+    assert bool(b2.iloc[0].gate_passed)
+
+
+# =============================================================
+# K, L — the arithmetic
+# =============================================================
+
+def test_yoy_and_index_are_exact(mod) -> None:
+    df = pd.DataFrame([
+        {"year": 2009, "snapshot_date": "2009-12-31",
+         "policies_in_force": 5_000_000, "active_rows": 4_000_000},
+        {"year": 2010, "snapshot_date": "2010-12-31",
+         "policies_in_force": 4_500_000, "active_rows": 3_600_000},
+        {"year": 2011, "snapshot_date": "2011-12-31",
+         "policies_in_force": 4_950_000, "active_rows": 3_900_000},
+    ])
+    out = mod.add_derived_columns(df).set_index("year")
+    assert pd.isna(out.at[2009, "yoy_absolute_change"])
+    assert out.at[2010, "yoy_absolute_change"] == -500_000
+    assert out.at[2010, "yoy_pct_change"] == pytest.approx(-10.0)
+    assert out.at[2011, "yoy_absolute_change"] == 450_000
+    assert out.at[2011, "yoy_pct_change"] == pytest.approx(10.0)
+    assert out.at[2009, "index_2009_100"] == pytest.approx(100.0)
+    assert out.at[2010, "index_2009_100"] == pytest.approx(90.0)
+    assert out.at[2011, "index_2009_100"] == pytest.approx(99.0)
+
+
+def test_index_base_year_is_2009_in_the_built_series(series) -> None:
+    base = series[series.year == mod_index_base()]
+    assert not base.empty
+    assert float(base.iloc[0].index_2009_100) == pytest.approx(100.0)
+
+
+def mod_index_base() -> int:
+    return 2009
+
+
+def test_yoy_is_consistent_with_the_published_levels(series) -> None:
+    """A reader who re-derives the change from the level columns gets the same
+    number the change column reports."""
+    obs = series[series.policies_in_force.notna()].sort_values("year")
+    lvl = obs.policies_in_force.astype(float).tolist()
+    yoy = obs.yoy_pct_change.tolist()
+    for i in range(1, len(lvl)):
+        if pd.isna(yoy[i]):
+            continue
+        assert yoy[i] == pytest.approx(100 * (lvl[i] - lvl[i - 1]) / lvl[i - 1], abs=1e-3)
+
+
+# =============================================================
+# M — no historical thesis-SFH series
+# =============================================================
+
+def test_the_sfh_check_is_a_safety_check_not_a_series(mod) -> None:
+    """It may report per-year policyCount behaviour; it may not grow into a
+    trend, because the thesis filter set is not historically stable."""
+    src = open(os.path.join(_SRC, MODULE), encoding="utf-8").read()
+    start = src.index("def sfh_safety_check")
+    body = src[start:src.index("\ndef ", start + 10)]
+    for forbidden in ("yoy", "index_2009", "add_derived_columns"):
+        assert forbidden not in body, (
+            f"sfh_safety_check computes {forbidden!r}. It is a code-safety check on "
+            f"the existing analyses, not a historical SFH series: the thesis filter "
+            f"set is not historically stable, so a backward series would change "
+            f"population over time.")
+
+
+def test_no_sfh_series_file_is_written(mod) -> None:
+    src = open(os.path.join(_SRC, MODULE), encoding="utf-8").read()
+    assert "sfh_series" not in src
+    assert "nfip_sfh_policies_in_force" not in src
+
+
+# =============================================================
+# N, O — blast radius
+# =============================================================
+
+def test_the_stage_writes_only_to_its_own_trees(mod) -> None:
+    assert mod.OUT_DIR == os.path.join("output", "tables", "nfip_long_run")
+    assert mod.FIG_DIR == os.path.join("output", "figures", "diagnostics")
+    assert mod.LOG_PATH.startswith(os.path.join("output", "logs"))
+    assert mod.OUT_MANIFEST.startswith(os.path.join("output", "tables", "provenance"))
+
+
+def test_the_stage_writes_nothing_under_sq1_sq2_sq3(source) -> None:
+    for tree in ("tables/sq1", "tables/sq2", "tables/sq3", "tables/sq4",
+                 "tables\\sq1", "tables\\sq2", "tables\\sq3"):
+        assert tree not in source, (
+            f"the stage references {tree!r}; it is cross-cutting national context "
+            f"and must not write into a question's output tree.")
+
+
+def test_the_frozen_figure_pipeline_is_not_touched(source) -> None:
+    assert "13_figures" not in source, (
+        "the stage references the frozen figure pipeline. Its diagnostic figure "
+        "belongs under output/figures/diagnostics/ and nowhere else.")
+    assert "figure_registry" not in source and "figure_manifest" not in source
+
+
+def test_the_diagnostic_figure_lands_in_the_diagnostics_tree(mod) -> None:
+    assert "diagnostics" in mod.FIG_DIR
+
+
+def test_config_nfip_path_is_neither_imported_nor_repaired(mod, source) -> None:
+    """The stale constant is 00_nfip_data_load's business. This stage resolves the
+    extract itself rather than repairing a file it has no reason to edit — so it
+    may EXPLAIN the situation in prose, but must not import or depend on it."""
+    assert not hasattr(mod, "NFIP_PATH"), (
+        "the stage imported config.NFIP_PATH, which points at a directory that "
+        "does not exist on this machine")
+    import re
+    code = "\n".join(ln for ln in source.splitlines()
+                     if not ln.lstrip().startswith("#"))
+    assert not re.search(r"^\s*from config import[^\n]*NFIP_PATH", code, re.M)
+    assert mod.RAW_RELPATH.endswith("FimaNfipPoliciesV2.parquet")
+
+
+# =============================================================
+# The estimand is stated, not left to be inferred
+# =============================================================
+
+def test_the_stage_declares_it_is_not_the_cer_and_not_the_thesis_sample(source) -> None:
+    low = source.lower()
+    assert "cer" in low, "the stage must say in writing that it is not the CER"
+    assert "analytical sample" in low
+
+
+def test_scope_columns_report_both_jurisdiction_definitions(series) -> None:
+    for c in ("policies_in_force_50_states_dc", "policies_in_force_territories"):
+        assert c in series.columns, (
+            f"{c} missing: an all-jurisdiction total must never be published "
+            f"without the 50-states-plus-DC alternative beside it.")

@@ -1,3 +1,0 @@
-spec,n,k,r2,resid_mean,resid_sd,resid_skew,resid_excess_kurtosis,fitted_log_min,fitted_log_max,county_block_morans_I,county_block_morans_z,county_block_morans_p,morans_weights,scale
-B0,64015,53,0.3392231937474173,2.464907880676847e-13,1.4634853946365967,-0.7943008817348057,8.247411377517993,9.645209269486989,18.368913049161662,0.3127239300851972,242.68209045622712,0.0,county co-membership (NOT tract contiguity),log outcome scale only - no dollar retransformation
-B1,64015,54,0.3727194663711241,-4.353512379932297e-12,1.4259093030441168,-0.8990814376158583,9.28272892312526,9.94253132054375,19.284988760772055,0.3356897883562426,260.5033173033379,0.0,county co-membership (NOT tract contiguity),log outcome scale only - no dollar retransformation

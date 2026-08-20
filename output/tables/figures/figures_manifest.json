@@ -1,8 +1,8 @@
 {
   "analysis": "Figures \u2014 the complete registered figure inventory (all chapters, appendix, case-study and diagnostic groups)",
   "script": "13_figures.py",
-  "executed_utc": "2026-08-17T16:27:00+00:00",
-  "runtime_seconds": 110.332,
+  "executed_utc": "2026-08-19T16:08:26+00:00",
+  "runtime_seconds": 107.234,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -16,13 +16,172 @@
     }
   },
   "git": {
-    "commit": "36b022511db5efa82e5416582fe77904545a6b67",
+    "commit": "29a22d37895ba33ba6aace944702c93ccd76c3ac",
     "branch": "sq-analysis",
-    "working_tree_dirty": false,
-    "dirty_entries": [],
-    "untracked_artefacts_ignored": 1,
-    "allow_dirty_flag": false,
-    "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
+    "working_tree_dirty": true,
+    "dirty_entries": [
+      "D output/tables/equity_combined_2024.csv",
+      " D output/tables/equity_diagnostic_tests_2024.csv",
+      " D output/tables/equity_individual_2024.csv",
+      " D output/tables/equity_robustness_2024.csv",
+      " D output/tables/equity_vif_2024.csv",
+      " M output/tables/figures/figures_manifest.json",
+      " D output/tables/sq3/descriptive/building_deductible_decomposition_2024.csv",
+      " D output/tables/sq3/descriptive/building_deductible_poverty_profile_2024.csv",
+      " D output/tables/sq3/descriptive/building_deductible_tiers_by_poverty_2024.csv",
+      " D output/tables/sq3/descriptive/building_deductible_within_state_profile_2024.csv",
+      " D output/tables/sq3/descriptive/contents_composition_boundary_2024.csv",
+      " D output/tables/sq3/descriptive/contents_deductible_descriptive_2024.csv",
+      " D output/tables/sq3/descriptive/contents_deductible_poverty_profile_2024.csv",
+      " D output/tables/sq3/descriptive/contents_deductible_tiers_2024.csv",
+      " D output/tables/sq3/primary/01_high_flood_income_gap_2024.csv",
+      " D output/tables/sq3/primary/01_income_group_comparison_2024.csv",
+      " D output/tables/sq3/primary/01_policy_count_distribution_2024.csv",
+      " D output/tables/sq3/primary/01_policy_count_income_effects_2024.csv",
+      " D output/tables/sq3/primary/01_policy_count_interaction_test_2024.csv",
+      " D output/tables/sq3/primary/01_policy_count_log_ols_coefficients_2024.csv",
+      " D output/tables/sq3/primary/01_policy_count_sample_2024.csv",
+      " D output/tables/sq3/primary/01_pooled_model_2024.csv",
+      " D output/tables/sq3/primary/01_primary_poverty_models_2024.csv",
+      " D output/tables/sq3/primary/01_primary_poverty_models_coeffs_2024.csv",
+      " D output/tables/sq3/primary/01_superseded_tract_total_models_2024.csv",
+      " D output/tables/sq3/primary/02_extreme_equity_gap_tracts_2024.csv",
+      " D output/tables/sq3/primary/02_extreme_geographic_summary_2024.csv",
+      " D output/tables/sq3/primary/02_highest_poverty_tracts_2024.csv",
+      " D output/tables/sq3/primary/03_building_deductible_per_policy_2024.csv",
+      " D output/tables/sq3/primary/03_building_deductible_per_policy_coefficients_2024.csv",
+      " D output/tables/sq3/primary/03_building_deductible_sample_2024.csv",
+      " D output/tables/sq3/primary/03_combined_deductible_coefficients_2024.csv",
+      " D output/tables/sq3/primary/03_combined_deductible_per_policy_2024.csv",
+      " D output/tables/sq3/primary/03_combined_deductible_strict_rule_2024.csv",
+      " D output/tables/sq3/primary/03_contents_composition_by_poverty_2024.csv",
+      " D output/tables/sq3/primary/03_contents_composition_identity_audit_2024.csv",
+      " D output/tables/sq3/primary/03_contents_composition_income_terciles_2024.csv",
+      " D output/tables/sq3/primary/03_contents_composition_within_state_2024.csv",
+      " D output/tables/sq3/primary/03_contents_coverage_share_2024.csv",
+      " D output/tables/sq3/primary/03_contents_coverage_share_coefficients_2024.csv",
+      " D output/tables/sq3/primary/03_coverage_per_policy_coefficients_2024.csv",
+      " D output/tables/sq3/primary/03_coverage_per_policy_equity_2024.csv",
+      " D output/tables/sq3/primary/03_d1_part1_coefficients_2024.csv",
+      " D output/tables/sq3/primary/03_d1_part1_presence_logit_2024.csv",
+      " D output/tables/sq3/primary/03_d1_part2_coefficients_2024.csv",
+      " D output/tables/sq3/primary/03_d1_part2_coverage_log_ols_2024.csv",
+      " D output/tables/sq3/primary/03_d1_part2_diagnostics_2024.csv",
+      " D output/tables/sq3/primary/03_d1_sample_2024.csv",
+      " D output/tables/sq3/primary/03_h7a_confirmatory_2024.csv",
+      " D output/tables/sq3/primary/03_h7a_tercile_decomposition_2024.csv",
+      " D output/tables/sq3/primary/03_h7b_overlooked_by_bin_cv_2024.csv",
+      " D output/tables/sq3/primary/03_h7b_regression_companion_2024.csv",
+      " D output/tables/sq3/primary/03_multi_margin_by_poverty_2024.csv",
+      " D output/tables/sq3/primary/03_multi_margin_equity_summary_2024.csv",
+      " D output/tables/sq3/primary/04_h8a_decomposition_by_tercile_2024.csv",
+      " D output/tables/sq3/primary/04_h8a_low_minus_high_gap_2024.csv",
+      " D output/tables/sq3/primary/04_h8a_rate_gaps_post_hoc_2024.csv",
+      " D output/tables/sq3/primary/04_h8b_free_clear_sfha_2024.csv",
+      " D output/tables/sq3/primary/04_h8c_choice_set_matrix_2024.csv",
+      " D output/tables/sq3/primary/04_h8c_e1_composition_2024.csv",
+      " D output/tables/sq3/primary/04_h8c_e1_zone_x_tercile_2024.csv",
+      " D output/tables/sq3/primary/04_h8c_e2_within_tract_2024.csv",
+      " D output/tables/sq3/primary/04_h8c_e3_premium_drift_2024.csv",
+      " D output/tables/sq3/primary/04_h8c_zone_floor1_2024.csv",
+      " D output/tables/sq3/primary/05_h9_crs_gradient_2024.csv",
+      " D output/tables/sq3/primary/05_h9_crs_terciles_2024.csv",
+      " D output/tables/sq3/robustness/r01_standard_error_comparison_2024.csv",
+      " D output/tables/sq3/robustness/r02_county_fixed_effects_2024.csv",
+      " D output/tables/sq3/robustness/r03_population_weighting_2024.csv",
+      " D output/tables/sq3/robustness/r04_zero_inclusive_2024.csv",
+      " D output/tables/sq3/robustness/r05_extensive_margin_2024.csv",
+      " D output/tables/sq3/robustness/r06_fractional_logit_2024.csv",
+      " D output/tables/sq3/robustness/r07_extreme_case_thresholds_2024.csv",
+      " D output/tables/sq3/robustness/r08_diagnostics_2024.csv",
+      " D output/tables/sq3/robustness/r08_vif_2024.csv",
+      " D output/tables/sq3/robustness/r09_influence_2024.csv",
+      " D output/tables/sq3/robustness/r16_new_primary_se_comparison_2024.csv",
+      " D output/tables/sq3/robustness/r17_new_model_battery_2024.csv",
+      " D output/tables/sq3/robustness/r17_new_model_vif_2024.csv",
+      " D output/tables/sq3/robustness/r18_d1_part1_lpm_2024.csv",
+      " D output/tables/sq3/robustness/r_building_deductible_log_2024.csv",
+      " D output/tables/sq3/robustness/r_combined_deductible_log_2024.csv",
+      " D output/tables/sq3/robustness/r_contents_composition_floor5_2024.csv",
+      " D output/tables/sq3/robustness/r_contents_composition_leave_one_state_out_2024.csv",
+      " D output/tables/sq3/robustness/r_contents_coverage_share_floor5_2024.csv",
+      " D output/tables/sq3/robustness/r_contents_coverage_share_ols_2024.csv",
+      " D output/tables/sq3/robustness/r_coverage_per_policy_cap_exclusion_2024.csv",
+      " D output/tables/sq3/robustness/r_h6b_cap_exclusion_2024.csv",
+      " D output/tables/sq3/robustness/r_policy_count_alternative_controls_2024.csv",
+      " D output/tables/sq3/robustness/r_policy_count_log1p_ols_2024.csv",
+      " D output/tables/sq3/robustness/r_policy_count_nb2_vs_ols_2024.csv",
+      " D output/tables/sq3/robustness/r_policy_count_offset_2024.csv",
+      " M output/tables/sq3/sq3_equity_manifest.json",
+      " M output/tables/sq3/sq3_robustness_manifest.json",
+      " M src/04_acs_data_load.py",
+      " M src/05_acs_quality_check.py",
+      " M src/06_acs_filters_applied.py",
+      " M src/11_SQ3_equity.py",
+      " M src/11b_SQ3_robustness.py",
+      " M src/11c_SQ3_appendix_fiar_decomposition.py",
+      " M src/13_figures.py",
+      " M tests/test_figure_generation_ledger.py",
+      " M tests/test_figure_input_contracts.py",
+      " M tests/test_in_force_single_definition.py",
+      " M tests/test_sq1_appendix.py",
+      " M tests/test_sq2_ct_harmonisation.py",
+      " M tests/test_sq3_appendix_fiar_decomposition.py",
+      "D  tests/test_sq3_building_deductible.py",
+      "D  tests/test_sq3_building_deductible_diagnostic.py",
+      "D  tests/test_sq3_contents_composition_diagnostic.py",
+      "D  tests/test_sq3_contents_coverage_share.py",
+      "D  tests/test_sq3_contents_takeup_diagnostic.py",
+      "D  tests/test_sq3_contract_terms_step0.py",
+      "D  tests/test_sq3_coverage_per_policy.py",
+      "D  tests/test_sq3_coverage_per_policy_diagnostic.py",
+      "D  tests/test_sq3_d1.py",
+      "D  tests/test_sq3_equity.py",
+      "D  tests/test_sq3_final_deductibles_diagnostic.py",
+      "D  tests/test_sq3_migration.py",
+      "D  tests/test_sq3_protection_margins.py",
+      "D  tests/test_sq3_robustness.py",
+      "D  tests/test_sq3_robustness_status.py",
+      "?? docs/11_crs_2024_vintage_reconstruction_audit.md",
+      "?? docs/11_crs_community_to_tract_mapping_audit.md",
+      "?? docs/11_h9_crs_policy_rating_equity_implementation.md",
+      "?? docs/11_h9_crs_research_design_audit.md",
+      "?? docs/11_h9_fekrazad_politics_audit.md",
+      "?? docs/11_h9_final_measurement_audit.md",
+      "?? docs/11_h9_race_ethnicity_crs_participation_audit.md",
+      "?? docs/11_h9c_april_vs_december_snapshot_audit.md",
+      "?? docs/11_h9c_utah_snapshot_anomaly_audit.md",
+      "?? docs/11_multiple_loss_hotspot_research_design_audit.md",
+      "?? docs/11_nfip_community_participation_2024_audit.md",
+      "?? docs/nfip_long_run_policy_count_feasibility.md",
+      "?? docs/nfip_long_run_policy_count_implementation.md",
+      "?? scripts/check_firststreet_bucket.py",
+      "?? scripts/equity_reconstruction_inventory.py",
+      "?? scripts/equity_reconstruction_receipt.py",
+      "?? scripts/h7_audit_fetch_b25118.py",
+      "?? scripts/h7_measurement_audit.py",
+      "?? scripts/nfip_sfh_denominator_audit.py",
+      "?? scripts/nri_eal_equity_audit.py",
+      "?? scripts/sfh_denominator_fetch_b25032.py",
+      "?? src/04b_acs_race_load.py",
+      "?? src/11d_SQ3_crs_context.py",
+      "?? src/11e_SQ3_appendix_mandatory_purchase.py",
+      "?? src/13b_SQ3_figures.py",
+      "?? src/15_nfip_long_run_policy_count.py",
+      "?? src/sq3_changes_core.py",
+      "?? src/sq3_equity_compat.py",
+      "?? src/sq3_equity_core.py",
+      "?? src/sq3_h7_core.py",
+      "?? src/sq3_h9_core.py",
+      "?? src/sq3_levels_core.py",
+      "?? src/sq3_race_core.py",
+      "?? tests/test_nfip_long_run_policy_count.py",
+      "?? tests/test_sq3_crs_context.py",
+      "?? tests/test_sq3_equity_reconstruction.py"
+    ],
+    "untracked_artefacts_ignored": 25,
+    "allow_dirty_flag": true,
+    "reproducibility_status": "DIRTY working tree, permitted by --allow-dirty: the outputs correspond to the recorded commit PLUS uncommitted changes and must not be cited as reproducible from that commit"
   },
   "inputs": [
     {
@@ -40,30 +199,6 @@
     {
       "path": "data/processed/dyn_income_group_national.csv",
       "sha256": "70a05846509a1e5642fe21781f09a508a0360f5ed952541b4745d501ed7a6951"
-    },
-    {
-      "path": "data/processed/equity_diagnostics_2024.parquet",
-      "sha256": "bc58875f734ff5c7cdec3d0f68b0ee52ee22d475ffcfb6ed02c153c445178c6e"
-    },
-    {
-      "path": "output/tables/equity_individual_2024.csv",
-      "sha256": "fd7faadd0e02ff00c29645e898b4dd6af1fa364c83f086925802a43a58bc3108"
-    },
-    {
-      "path": "output/tables/equity_combined_2024.csv",
-      "sha256": "9b28eee811fd21a7162b2c9f232d06282e239607fcc4d8ec4a5c8e499bf72e9a"
-    },
-    {
-      "path": "output/tables/equity_diagnostic_tests_2024.csv",
-      "sha256": "5a7ad79a47d87b1c6e304dd5d5d69221a7da023485d865f87d617665c2d62656"
-    },
-    {
-      "path": "data/processed/equity_combined_diagnostics_2024.parquet",
-      "sha256": "94d583a434e3afb2c710b6e9f2a834f30b08c2c3138c6dc52d12335e9fbf0b82"
-    },
-    {
-      "path": "output/tables/equity_vif_2024.csv",
-      "sha256": "34956e04a62b0b2937f5c5e8fb500207d8d7fbaeb4e2ce746af461d9ce9c43c7"
     },
     {
       "path": "output/tables/sq1/primary/03_benchmark_comparison_2024.csv",
@@ -155,7 +290,7 @@
     },
     {
       "path": "data/processed/acs_analysis_2024.parquet",
-      "sha256": "8e40a8592f440801e18b7a941773050afe8259eb2229ed51009bb7ffe397a0c1"
+      "sha256": "dbfbfed5c016e55bc9e1f9361b9585c0fe1e39249a1cfdc0b075203ba789ec66"
     },
     {
       "path": "data/raw/acs_B17001_2023.parquet",
@@ -264,46 +399,6 @@
     {
       "path": "data/processed/dyn_panel_tract.parquet",
       "sha256": "7256f2e5df0eba4f86ea2d34120f14e1476b4a924faac4810feda611a8d4e7a6"
-    },
-    {
-      "path": "output/tables/sq3/primary/03_h7a_confirmatory_2024.csv",
-      "sha256": "fdcbf629aa377a6215d476582193808c1af900d6b25a216f00a87c0faece07fd"
-    },
-    {
-      "path": "output/tables/sq3/primary/03_h7a_tercile_decomposition_2024.csv",
-      "sha256": "7bc6d4fc5d18ae79f095d0b0f97020bae58c1f9d7dae7ae6641adf81c74c5363"
-    },
-    {
-      "path": "output/tables/sq3/primary/04_h8a_decomposition_by_tercile_2024.csv",
-      "sha256": "4945b0939e8865bb2dfe5414aabd140160c40f2c8bfc547e61631ba83ed58d2b"
-    },
-    {
-      "path": "output/tables/sq3/primary/04_h8a_rate_gaps_post_hoc_2024.csv",
-      "sha256": "4cdc53ca856a938b07e48d5a675617fefc03800c8999bffe0ea59f61327b549f"
-    },
-    {
-      "path": "data/processed/dyn_decomposition_tercile_national.csv",
-      "sha256": "215c4b318955f03f253333ab4bf64030d518f524fb9894e1d00cbff940bdb58f"
-    },
-    {
-      "path": "output/tables/sq3/primary/04_h8c_e1_zone_x_tercile_2024.csv",
-      "sha256": "0a0013930f1e197cd7288b0177215241ce0962f01921afd68758b579d55f64e9"
-    },
-    {
-      "path": "output/tables/sq3/primary/04_h8c_e2_within_tract_2024.csv",
-      "sha256": "80f2264748a7da5da34075bb7ef2930b32229e149d6634f4b9e85587ffafb31c"
-    },
-    {
-      "path": "output/tables/sq3/primary/05_h9_crs_terciles_2024.csv",
-      "sha256": "796159d848ff67a7537ad08c779d2471f5ba1300f71096a6ac1ebbadf67dd393"
-    },
-    {
-      "path": "output/tables/sq3/primary/04_h8a_low_minus_high_gap_2024.csv",
-      "sha256": "b1b4a88a61bad68dd88a941df66f0cf0ba6ace0aa580d8c80d552956d0d0ad52"
-    },
-    {
-      "path": "output/tables/sq3/primary/04_h8c_e1_composition_2024.csv",
-      "sha256": "b778c4dd797e8841f9f1b8db591b775f17898ff3cf7106916735515fc42115dd"
     }
   ],
   "provenance": {
@@ -334,48 +429,6 @@
         "sha256": "70a05846509a1e5642fe21781f09a508a0360f5ed952541b4745d501ed7a6951",
         "size_bytes": 3441,
         "modified_utc": "2026-08-09T15:53:56+00:00",
-        "status": "read"
-      },
-      {
-        "path": "data/processed/equity_diagnostics_2024.parquet",
-        "sha256": "bc58875f734ff5c7cdec3d0f68b0ee52ee22d475ffcfb6ed02c153c445178c6e",
-        "size_bytes": 22900949,
-        "modified_utc": "2026-08-17T06:30:46+00:00",
-        "status": "read"
-      },
-      {
-        "path": "output/tables/equity_individual_2024.csv",
-        "sha256": "fd7faadd0e02ff00c29645e898b4dd6af1fa364c83f086925802a43a58bc3108",
-        "size_bytes": 2038,
-        "modified_utc": "2026-08-17T06:29:24+00:00",
-        "status": "read"
-      },
-      {
-        "path": "output/tables/equity_combined_2024.csv",
-        "sha256": "9b28eee811fd21a7162b2c9f232d06282e239607fcc4d8ec4a5c8e499bf72e9a",
-        "size_bytes": 707,
-        "modified_utc": "2026-08-17T06:29:24+00:00",
-        "status": "read"
-      },
-      {
-        "path": "output/tables/equity_diagnostic_tests_2024.csv",
-        "sha256": "5a7ad79a47d87b1c6e304dd5d5d69221a7da023485d865f87d617665c2d62656",
-        "size_bytes": 6014,
-        "modified_utc": "2026-08-17T06:30:46+00:00",
-        "status": "read"
-      },
-      {
-        "path": "data/processed/equity_combined_diagnostics_2024.parquet",
-        "sha256": "94d583a434e3afb2c710b6e9f2a834f30b08c2c3138c6dc52d12335e9fbf0b82",
-        "size_bytes": 10766509,
-        "modified_utc": "2026-08-17T06:30:46+00:00",
-        "status": "read"
-      },
-      {
-        "path": "output/tables/equity_vif_2024.csv",
-        "sha256": "34956e04a62b0b2937f5c5e8fb500207d8d7fbaeb4e2ce746af461d9ce9c43c7",
-        "size_bytes": 171,
-        "modified_utc": "2026-08-17T06:30:46+00:00",
         "status": "read"
       },
       {
@@ -534,9 +587,9 @@
       },
       {
         "path": "data/processed/acs_analysis_2024.parquet",
-        "sha256": "8e40a8592f440801e18b7a941773050afe8259eb2229ed51009bb7ffe397a0c1",
-        "size_bytes": 6919820,
-        "modified_utc": "2026-07-27T12:51:36+00:00",
+        "sha256": "dbfbfed5c016e55bc9e1f9361b9585c0fe1e39249a1cfdc0b075203ba789ec66",
+        "size_bytes": 9517162,
+        "modified_utc": "2026-08-19T14:02:56+00:00",
         "status": "read"
       },
       {
@@ -727,76 +780,6 @@
         "size_bytes": 4622959,
         "modified_utc": "2026-08-09T15:53:57+00:00",
         "status": "read"
-      },
-      {
-        "path": "output/tables/sq3/primary/03_h7a_confirmatory_2024.csv",
-        "sha256": "fdcbf629aa377a6215d476582193808c1af900d6b25a216f00a87c0faece07fd",
-        "size_bytes": 1145,
-        "modified_utc": "2026-08-17T06:29:24+00:00",
-        "status": "read"
-      },
-      {
-        "path": "output/tables/sq3/primary/03_h7a_tercile_decomposition_2024.csv",
-        "sha256": "7bc6d4fc5d18ae79f095d0b0f97020bae58c1f9d7dae7ae6641adf81c74c5363",
-        "size_bytes": 392,
-        "modified_utc": "2026-08-17T06:29:24+00:00",
-        "status": "read"
-      },
-      {
-        "path": "output/tables/sq3/primary/04_h8a_decomposition_by_tercile_2024.csv",
-        "sha256": "4945b0939e8865bb2dfe5414aabd140160c40f2c8bfc547e61631ba83ed58d2b",
-        "size_bytes": 1222,
-        "modified_utc": "2026-08-17T06:29:24+00:00",
-        "status": "read"
-      },
-      {
-        "path": "output/tables/sq3/primary/04_h8a_rate_gaps_post_hoc_2024.csv",
-        "sha256": "4cdc53ca856a938b07e48d5a675617fefc03800c8999bffe0ea59f61327b549f",
-        "size_bytes": 907,
-        "modified_utc": "2026-08-17T06:29:24+00:00",
-        "status": "read"
-      },
-      {
-        "path": "data/processed/dyn_decomposition_tercile_national.csv",
-        "sha256": "215c4b318955f03f253333ab4bf64030d518f524fb9894e1d00cbff940bdb58f",
-        "size_bytes": 2231,
-        "modified_utc": "2026-08-09T15:53:56+00:00",
-        "status": "read"
-      },
-      {
-        "path": "output/tables/sq3/primary/04_h8c_e1_zone_x_tercile_2024.csv",
-        "sha256": "0a0013930f1e197cd7288b0177215241ce0962f01921afd68758b579d55f64e9",
-        "size_bytes": 11045,
-        "modified_utc": "2026-08-17T06:29:24+00:00",
-        "status": "read"
-      },
-      {
-        "path": "output/tables/sq3/primary/04_h8c_e2_within_tract_2024.csv",
-        "sha256": "80f2264748a7da5da34075bb7ef2930b32229e149d6634f4b9e85587ffafb31c",
-        "size_bytes": 2142,
-        "modified_utc": "2026-08-17T06:29:24+00:00",
-        "status": "read"
-      },
-      {
-        "path": "output/tables/sq3/primary/05_h9_crs_terciles_2024.csv",
-        "sha256": "796159d848ff67a7537ad08c779d2471f5ba1300f71096a6ac1ebbadf67dd393",
-        "size_bytes": 861,
-        "modified_utc": "2026-08-17T06:29:24+00:00",
-        "status": "read"
-      },
-      {
-        "path": "output/tables/sq3/primary/04_h8a_low_minus_high_gap_2024.csv",
-        "sha256": "b1b4a88a61bad68dd88a941df66f0cf0ba6ace0aa580d8c80d552956d0d0ad52",
-        "size_bytes": 564,
-        "modified_utc": "2026-08-17T06:29:24+00:00",
-        "status": "read"
-      },
-      {
-        "path": "output/tables/sq3/primary/04_h8c_e1_composition_2024.csv",
-        "sha256": "b778c4dd797e8841f9f1b8db591b775f17898ff3cf7106916735515fc42115dd",
-        "size_bytes": 4601,
-        "modified_utc": "2026-08-17T06:29:24+00:00",
-        "status": "read"
       }
     ],
     "environment_files": [
@@ -838,15 +821,6 @@
     "output/figures/appendix/methods_data/poverty_share_by_state_B17001.png",
     "output/figures/appendix/methods_data/tract_corr_owner_occupied_vs_free_and_clear.png",
     "output/figures/appendix/methods_data/unmatched_tracts_by_cause_and_state.png",
-    "output/figures/appendix/regression_diagnostics/equity_additional_building_ded.png",
-    "output/figures/appendix/regression_diagnostics/equity_additional_combined_ded.png",
-    "output/figures/appendix/regression_diagnostics/equity_additional_contents_ded.png",
-    "output/figures/appendix/regression_diagnostics/equity_additional_contents_takeup.png",
-    "output/figures/appendix/regression_diagnostics/equity_additional_total_coverage.png",
-    "output/figures/appendix/regression_diagnostics/equity_combined_ta.png",
-    "output/figures/appendix/regression_diagnostics/equity_diagnostic_overview.png",
-    "output/figures/appendix/regression_diagnostics/equity_qq_grid.png",
-    "output/figures/appendix/regression_diagnostics/equity_scatter_poverty.png",
     "output/figures/appendix/sq1/fiar_upper_tail_concentration.png",
     "output/figures/appendix/sq1/nfip_premium_map_fl.png",
     "output/figures/appendix/sq1/nfip_premium_map_us.png",
@@ -859,7 +833,6 @@
     "output/figures/appendix/sq2/sq2t_fig4_margin_consistency_at_cer_break.png",
     "output/figures/appendix/sq3/sq3_nri_flood_eal_county_map.png",
     "output/figures/appendix/sq3/sq3_nri_flood_risk_indicator_state_map.png",
-    "output/figures/appendix/sq4/equity_coef_forest_standardised.png",
     "output/figures/methods_data/attrition_waterfall.png",
     "output/figures/methods_data/income_distribution_national.png",
     "output/figures/sq1/fiar_benchmark_comparison.png",
@@ -904,7 +877,6 @@
     "output/figures/sq3/sq3_risk_vs_burden_normalisation.png",
     "output/figures/sq4/dyn_income_levels_matrix.png",
     "output/figures/sq4/dyn_indicators_by_income_group.png",
-    "output/figures/sq4/equity_coef_forest.png",
     "output/figures/sq4/hbs_equity_decomposition.png",
     "output/figures/sq4/poverty_share_by_income_tercile.png",
     "output/figures/sq4/poverty_share_county_map.png",
@@ -913,14 +885,6 @@
     "output/figures/sq4/sq4_h6_poverty_fiar_deciles.png",
     "output/figures/sq4/sq4_h6_poverty_fiar_relationship.png",
     "output/figures/sq4/sq4_h6_premium_income_fiar_gradient.png",
-    "output/figures/sq4/sq4_h7a_household_vs_tract_classification.png",
-    "output/figures/sq4/sq4_h7a_sensitivity.png",
-    "output/figures/sq4/sq4_h7b_misclassification_heatmap.png",
-    "output/figures/sq4/sq4_h8a_adjustment_by_income_tercile.png",
-    "output/figures/sq4/sq4_h8c_sfha_income_cer.png",
-    "output/figures/sq4/sq4_h9_crs_participation_depth.png",
-    "output/figures/sq4/sq4_tercile_gap_waterfall.png",
-    "output/figures/sq4/sq4_zone_contrast.png",
     "output/figures/sq4/tract_corr_poverty_vs_flood_risk.png"
   ],
   "role": "figure generation (all chapters; no analytical computation)",
@@ -943,36 +907,6 @@
     {
       "path": "data/processed/dyn_income_group_national.csv",
       "produced_by": "10_SQ2_indicators.py",
-      "status": "present"
-    },
-    {
-      "path": "data/processed/equity_diagnostics_2024.parquet",
-      "produced_by": "11b_SQ3_robustness.py",
-      "status": "present"
-    },
-    {
-      "path": "output/tables/equity_individual_2024.csv",
-      "produced_by": "11b_SQ3_robustness.py",
-      "status": "present"
-    },
-    {
-      "path": "output/tables/equity_combined_2024.csv",
-      "produced_by": "11b_SQ3_robustness.py",
-      "status": "present"
-    },
-    {
-      "path": "output/tables/equity_diagnostic_tests_2024.csv",
-      "produced_by": "11b_SQ3_robustness.py",
-      "status": "present"
-    },
-    {
-      "path": "data/processed/equity_combined_diagnostics_2024.parquet",
-      "produced_by": "11b_SQ3_robustness.py",
-      "status": "present"
-    },
-    {
-      "path": "output/tables/equity_vif_2024.csv",
-      "produced_by": "11b_SQ3_robustness.py",
       "status": "present"
     },
     {
@@ -1224,77 +1158,16 @@
       "path": "data/processed/dyn_panel_tract.parquet",
       "produced_by": "10_SQ2_indicators.py",
       "status": "present"
-    },
-    {
-      "path": "output/tables/sq3/primary/03_h7a_confirmatory_2024.csv",
-      "produced_by": "11_SQ3_equity.py",
-      "status": "present"
-    },
-    {
-      "path": "output/tables/sq3/primary/03_h7a_tercile_decomposition_2024.csv",
-      "produced_by": "11_SQ3_equity.py",
-      "status": "present"
-    },
-    {
-      "path": "output/tables/sq3/primary/04_h8a_decomposition_by_tercile_2024.csv",
-      "produced_by": "11_SQ3_equity.py",
-      "status": "present"
-    },
-    {
-      "path": "output/tables/sq3/primary/04_h8a_rate_gaps_post_hoc_2024.csv",
-      "produced_by": "11_SQ3_equity.py",
-      "status": "present"
-    },
-    {
-      "path": "data/processed/dyn_decomposition_tercile_national.csv",
-      "produced_by": "10_SQ2_indicators.py",
-      "status": "present"
-    },
-    {
-      "path": "output/tables/sq3/primary/04_h8c_e1_zone_x_tercile_2024.csv",
-      "produced_by": "11_SQ3_equity.py",
-      "status": "present"
-    },
-    {
-      "path": "output/tables/sq3/primary/04_h8c_e2_within_tract_2024.csv",
-      "produced_by": "11_SQ3_equity.py",
-      "status": "present"
-    },
-    {
-      "path": "output/tables/sq3/primary/05_h9_crs_terciles_2024.csv",
-      "produced_by": "11_SQ3_equity.py",
-      "status": "present"
-    },
-    {
-      "path": "output/tables/sq3/primary/04_h8a_low_minus_high_gap_2024.csv",
-      "produced_by": "11_SQ3_equity.py",
-      "status": "present"
-    },
-    {
-      "path": "output/tables/sq3/primary/04_h8c_e1_composition_2024.csv",
-      "produced_by": "11_SQ3_equity.py",
-      "status": "present"
     }
   ],
-  "n_figures_registered": 92,
-  "n_figures_written": 92,
+  "n_figures_registered": 73,
+  "n_figures_written": 73,
   "figure_groups": {
     "acs_mismatch_by_state_2023": "appendix/methods_data",
     "acs_mismatch_by_state_2024": "appendix/methods_data",
     "attrition_waterfall": "methods_data",
     "dyn_income_levels_matrix": "sq4",
     "dyn_indicators_by_income_group": "sq4",
-    "equity_additional_building_ded": "appendix/regression_diagnostics",
-    "equity_additional_combined_ded": "appendix/regression_diagnostics",
-    "equity_additional_contents_ded": "appendix/regression_diagnostics",
-    "equity_additional_contents_takeup": "appendix/regression_diagnostics",
-    "equity_additional_total_coverage": "appendix/regression_diagnostics",
-    "equity_coef_forest": "sq4",
-    "equity_coef_forest_standardised": "appendix/sq4",
-    "equity_combined_ta": "appendix/regression_diagnostics",
-    "equity_diagnostic_overview": "appendix/regression_diagnostics",
-    "equity_qq_grid": "appendix/regression_diagnostics",
-    "equity_scatter_poverty": "appendix/regression_diagnostics",
     "fiar_benchmark_comparison": "sq1",
     "fiar_distribution_shift_2023_2024": "sq1",
     "fiar_response_CDI_CBO": "sq1",
@@ -1356,14 +1229,6 @@
     "sq4_h6_poverty_fiar_deciles": "sq4",
     "sq4_h6_poverty_fiar_relationship": "sq4",
     "sq4_h6_premium_income_fiar_gradient": "sq4",
-    "sq4_h7a_household_vs_tract_classification": "sq4",
-    "sq4_h7a_sensitivity": "sq4",
-    "sq4_h7b_misclassification_heatmap": "sq4",
-    "sq4_h8a_adjustment_by_income_tercile": "sq4",
-    "sq4_h8c_sfha_income_cer": "sq4",
-    "sq4_h9_crs_participation_depth": "sq4",
-    "sq4_tercile_gap_waterfall": "sq4",
-    "sq4_zone_contrast": "sq4",
     "tract_corr_income_vs_fiar_choi": "appendix/sq1",
     "tract_corr_income_vs_fiar_choi_by_contents": "appendix/sq1",
     "tract_corr_income_vs_fiar_median": "sq1",

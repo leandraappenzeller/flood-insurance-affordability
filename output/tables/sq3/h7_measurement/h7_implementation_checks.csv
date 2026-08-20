@@ -1,0 +1,22 @@
+section,check,result,detail,status,measurement_status,inference
+B25118,edges contiguous and strictly increasing,PASS,"11 brackets, top closed at $300,000",STRUCTURED_MEASUREMENT,FROZEN,NONE
+B25118,one edge pair per published category,PASS,11 categories,STRUCTURED_MEASUREMENT,FROZEN,NONE
+B19001,edges contiguous and strictly increasing,PASS,"16 brackets, top closed at $300,000",STRUCTURED_MEASUREMENT,FROZEN,NONE
+B19001,one edge pair per published category,PASS,16 categories,STRUCTURED_MEASUREMENT,FROZEN,NONE
+B19001,edge midpoints equal core_stats.B19001_MIDPOINTS,PASS,the production midpoints and these edges describe one bracket table,STRUCTURED_MEASUREMENT,FROZEN,NONE
+interpolator,hand-computed synthetic tracts reproduce exactly,PASS,"8 cases including the equality boundary, the open top category and zero-count brackets",STRUCTURED_MEASUREMENT,FROZEN,NONE
+tract rule,1{premium/median > b} == 1{median < premium/b},PASS,"0 disagreements over 25,485 tracts x 6 levels",STRUCTURED_MEASUREMENT,FROZEN,NONE
+B25118,cancellation identity H - T = U - O holds at every level,PASS,max abs error 2.776e-17,STRUCTURED_MEASUREMENT,FROZEN,NONE
+B19001,cancellation identity H - T = U - O holds at every level,PASS,max abs error 1.110e-16,STRUCTURED_MEASUREMENT,FROZEN,NONE
+B25118,MR is NaN wherever H is zero (no division by an empty set),PASS,0 rows with H = 0 and a finite MR,STRUCTURED_MEASUREMENT,FROZEN,NONE
+B25118,linear H lies inside the assumption-free bounds,PASS,max band width 0.2640,STRUCTURED_MEASUREMENT,FROZEN,NONE
+join,every FIAR panel tract receives an owner-occupied distribution,PASS,"direct 24,853, vintage successor sum 633, unjoined 0",STRUCTURED_MEASUREMENT,FROZEN,NONE
+join,Connecticut joins on the harmonised geography,PASS,285/285 CT tracts,STRUCTURED_MEASUREMENT,FROZEN,NONE
+audit reproduction,MR increases monotonically across the grid,PASS,0.5%: 0.064  1.0%: 0.358  2.0%: 0.799  3.0%: 0.934  4.0%: 0.975  5.0%: 0.990,STRUCTURED_MEASUREMENT,FROZEN,NONE
+audit reproduction,O falls monotonically across the grid,PASS,0.5%: 0.2000  1.0%: 0.1711  2.0%: 0.0360  3.0%: 0.0084  4.0%: 0.0025  5.0%: 0.0007,STRUCTURED_MEASUREMENT,FROZEN,NONE
+audit reproduction,"the net delta changes SIGN inside the grid, so no single level characterises the direction",PASS,0.5%: -0.1543  1.0%: -0.0234  2.0%: +0.1170  3.0%: +0.1000  4.0%: +0.0763  5.0%: +0.0603,STRUCTURED_MEASUREMENT,FROZEN,NONE
+audit reproduction,U and O are both LARGE where the net delta is small,PASS,the disagreement is many times the net of it at some grid points,STRUCTURED_MEASUREMENT,FROZEN,NONE
+audit reproduction,B25118: the same qualitative conclusions hold under this universe,PASS,MR monotone increasing under both universes,STRUCTURED_MEASUREMENT,FROZEN,NONE
+audit reproduction,B19001: the same qualitative conclusions hold under this universe,PASS,MR monotone increasing under both universes,STRUCTURED_MEASUREMENT,FROZEN,NONE
+audit reproduction,0.5% carries greater interval uncertainty than the top of the grid,PASS,H band 0.5%: 0.2640 vs 5%: 0.0228,STRUCTURED_MEASUREMENT,FROZEN,NONE
+audit reproduction,MR is robust to the interpolation assumption relative to H,PASS,max MR band 0.0372 vs max H band 0.2640,STRUCTURED_MEASUREMENT,FROZEN,NONE

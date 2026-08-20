@@ -65,105 +65,20 @@ def fig():
 # A  The two equity vocabularies
 # =============================================================
 
-def test_the_individual_table_publishes_the_five_expected_outcomes(fig):
-    observed = set(pd.read_csv(_EQ_IND)["metric"])
-    assert observed == set(fig.EQUITY_INDIVIDUAL_METRICS)
-    assert "contents_takeup" in observed
-
-
-def test_the_pooled_interaction_family_publishes_exactly_four(fig):
-    frame = pd.read_csv(_EQ_COMB)
-    observed = set(frame[frame["model"] == "interaction"]["metric"])
-    assert observed == set(fig.EQUITY_POOLED_METRICS)
-    assert len(observed) == 4
-
-
-def test_contents_takeup_is_not_required_from_the_pooled_table(fig):
-    """The scientific lock: the contents coverage share is estimated by the
-    fractional-logit CCS model, not by this legacy tract-total OLS family. No
-    pooled interaction estimate exists for it and none may be manufactured."""
-    assert "contents_takeup" not in fig.EQUITY_POOLED_METRICS
-    frame = pd.read_csv(_EQ_COMB)
-    assert frame[(frame["model"] == "interaction")
-                 & (frame["metric"] == "contents_takeup")].empty
-
-
-def test_the_pooled_set_is_the_individual_set_minus_the_share(fig):
-    assert (set(fig.EQUITY_INDIVIDUAL_METRICS) - set(fig.EQUITY_POOLED_METRICS)
-            == {"contents_takeup"})
-
-
-def test_the_pooled_vocabulary_is_the_producers_legacy_metric_set(fig):
-    """Independent confirmation from 11_SQ3_equity itself, so this file's
-    expectation cannot quietly disagree with what produced the table."""
-    import core_io
-    equity = core_io.load_sibling("11_SQ3_equity.py", "_sq3_equity_for_ledger_test")
-    assert (tuple(m[0] for m in equity.LEGACY_TRACT_TOTAL_METRICS)
-            == fig.EQUITY_POOLED_METRICS)
-
-
-def test_the_two_vocabularies_are_not_the_same_object(fig):
-    """The defect was one list used for both. Different lengths, by design."""
-    assert len(fig.EQUITY_INDIVIDUAL_METRICS) != len(fig.EQUITY_POOLED_METRICS)
-
-
 # =============================================================
-# B  The preflight row contract
+# THE EQUITY VOCABULARY CONTRACT — RETIRED 2026-08-19
 # =============================================================
-
-def test_the_preflight_passes_and_counts_both_vocabularies(fig):
-    counts = fig.validate_figure_inputs(_ROOT)
-    assert counts["equity_metric_rows"] == 9        # 5 individual + 4 pooled
-
-
-def test_a_missing_pooled_metric_fails_the_preflight(fig, monkeypatch):
-    monkeypatch.setattr(fig, "EQUITY_POOLED_METRICS",
-                        fig.EQUITY_POOLED_METRICS + ("contents_takeup",))
-    with pytest.raises(ValueError) as exc:
-        fig.validate_figure_inputs(_ROOT)
-    message = str(exc.value)
-    assert "pooled interaction" in message and "contents_takeup" in message
-    assert "missing" in message
-
-
-def test_an_unexpected_pooled_metric_fails_the_preflight(fig, monkeypatch):
-    """Equality, not subset: a pooled outcome the figure does not expect means
-    the family changed, and the panel must not silently absorb it."""
-    monkeypatch.setattr(fig, "EQUITY_POOLED_METRICS",
-                        tuple(m for m in fig.EQUITY_POOLED_METRICS
-                              if m != "combined_ded"))
-    with pytest.raises(ValueError) as exc:
-        fig.validate_figure_inputs(_ROOT)
-    assert "extra" in str(exc.value) and "combined_ded" in str(exc.value)
-
-
-def test_a_changed_individual_vocabulary_fails_the_preflight(fig, monkeypatch):
-    monkeypatch.setattr(fig, "EQUITY_INDIVIDUAL_METRICS",
-                        fig.EQUITY_INDIVIDUAL_METRICS + ("n_policies",))
-    with pytest.raises(ValueError) as exc:
-        fig.validate_figure_inputs(_ROOT)
-    assert "individual" in str(exc.value)
-
-
-def test_all_eleven_equity_figures_can_materialise_their_sources(fig):
-    """Every equity figure's declared sources exist and carry the metrics it
-    selects, so none of them is waiting to fail mid-family."""
-    equity = [s for s in fig.FIGURE_GROUPS if s.startswith("equity")]
-    assert len(equity) == 11
-    for stem in equity:
-        for rel in fig.figure_source_paths(stem):
-            assert os.path.exists(os.path.join(_ROOT, *rel.split("/"))), (stem, rel)
-    diagnostics = pd.read_parquet(os.path.join(
-        _ROOT, "data", "processed", f"equity_diagnostics_{_EQ_YEAR}.parquet"))
-    assert set(fig.EQUITY_INDIVIDUAL_METRICS) <= set(diagnostics["metric"])
-    tests = pd.read_csv(os.path.join(
-        _ROOT, "output", "tables", f"equity_diagnostic_tests_{_EQ_YEAR}.csv"))
-    assert set(fig.EQUITY_INDIVIDUAL_METRICS) <= set(tests["metric"])
-
-
-# =============================================================
-# C  Fail loudly
-# =============================================================
+# Ten tests stood here pinning the two equity outcome vocabularies and asserting
+# that all eleven equity figures could materialise their sources. Both tables
+# they read — output/tables/equity_{individual,combined}_2024.csv — were
+# compatibility copies of the Section-1.4 models the Equity reconstruction
+# retired, and the eleven figures are deleted. A contract over artefacts that
+# cannot exist pins nothing.
+#
+# The DEFECT they were written for is not retired, and the tests below still
+# pin it: a failing figure family must fail the stage rather than be swallowed
+# by a blanket handler, and only figures an invocation actually saved may be
+# certified as products of it — even when a stale file sits at every path.
 
 def _stub_guards(fig, monkeypatch):
     """Everything main() does around drawing, neutralised."""
@@ -261,13 +176,17 @@ def test_the_hook_is_removed_afterwards(fig):
 
 def test_a_complete_ledger_is_accepted(fig):
     complete = set(fig.registered_figure_outputs(_ROOT))
-    assert fig.assert_every_figure_written(_ROOT, complete, 0.0) == len(complete) == 92
+    assert fig.assert_every_figure_written(_ROOT, complete, 0.0) == len(complete)
+    # 73 since the Equity reconstruction retired nineteen stems; asserted
+    # against the registry rather than a literal, so a future change to the
+    # figure set does not have to be mirrored in a number here.
+    assert len(complete) == len(fig.FIGURE_GROUPS)
 
 
 def test_a_partial_ledger_is_refused_even_though_every_png_exists(fig):
     """THE anti-vacuity test for the provenance defect found on 2026-08-17: all
     92 files are on disk right now, and the run still must not be certified when
-    the ledger says it wrote only 91."""
+    the ledger says it wrote one fewer."""
     every = fig.registered_figure_outputs(_ROOT)
     missing = every[0]
     assert os.path.exists(os.path.join(_ROOT, *missing.split("/"))), \

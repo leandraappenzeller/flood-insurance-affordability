@@ -185,7 +185,12 @@ import core_io
 # two NRI equivalence diagnostics. This file owns no estimator and no sample
 # definition of its own, which is what makes "the move did not change the
 # estimator" checkable rather than asserted.
-_EQ = core_io.load_sibling("11_SQ3_equity.py", "sq3_equity_for_appendix")
+# The Equity stage's shared helpers, reached through the compatibility layer
+# rather than by loading the 11_SQ3_equity STAGE. This appendix is deliberately
+# NOT redesigned by the Equity reconstruction, so it must keep running the same
+# sample assembly, the same design helper and the same OLS it always ran; the
+# compat layer holds those objects themselves, so nothing here moves.
+import sq3_equity_compat as _EQ
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROC_DIR = _EQ.PROC_DIR

@@ -1,0 +1,2 @@
+outcome,n,support_min,support_max,share_integer_valued,skew,kurtosis,share_at_support_min,share_at_support_max,r2,note
+crs_strength_mean,27420,1.0,8.0,0.8972647702407002,0.8185996095977914,0.7417452985897324,0.15656455142231948,0.0036469730123997084,0.2249673622823286,"the outcome is a POLICY-WEIGHTED MEAN of class-derived strength values, not an ordinal single-policy class, so an ordered model is not the natural alternative"

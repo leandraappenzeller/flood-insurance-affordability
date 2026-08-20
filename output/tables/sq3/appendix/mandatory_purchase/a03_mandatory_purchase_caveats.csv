@@ -1,0 +1,5 @@
+caveat,detail,status
+administrative recording is unstable,"the recorded-mandatory share falls 13.684% -> 12.684% in one year; a shift-share decomposition attributes 132.7% of that to within-stratum recording change and puts composition in the opposite direction, and 52 of 55 jurisdictions fall",APPENDIX_EXPLORATORY
+the change in flag prevalence is patterned,"the drift is about 3.4x larger in the highest-poverty quintile (-1.41 pp) than in the lowest (-0.42 pp), so an exposure defined on the CHANGE would be correlated with the focal variable through the recording process",APPENDIX_EXPLORATORY
+no policy-level 2023 -> 2024 linkage,"the two snapshots share zero policy id values, so no status-transition matrix exists and a fall in a tract's recorded-mandatory count cannot be separated into exit versus re-recording at renewal",APPENDIX_EXPLORATORY
+false is not voluntary,"FEMA documents only Yes/No with no unknown value, so 'not recorded' is not separable from 'recorded as not required'; no mandatory-versus-voluntary interpretation is available",APPENDIX_EXPLORATORY

@@ -23,6 +23,8 @@ Variables checked:
            retrieved (not requested in 04_acs_data_load.py) and are
            therefore out of scope here.
   B25119 — Median Household Income by Tenure (3 medians/tract)
+  B25032 — Tenure by Units in Structure (owner-occupied SFH stock)
+  B25118 — Tenure by Household Income (owner-occupied income brackets)
            Median household income for all occupied units, for owner-occupied
            units and for renter-occupied units. LOADED AND QUALITY-CHECKED
            ONLY: B19013's median_hh_income remains the FIAR denominator and
@@ -151,7 +153,8 @@ FORCE_STALE: bool = False
 # block names its own table in its own f-string, so this is the one place that
 # has to agree with them.
 CHECKED_ACS_TABLES: tuple[str, ...] = (
-    "B19013", "B19001", "B25003", "B25119", "B25091", "B17001")
+    "B19013", "B19001", "B25003", "B25119", "B25091", "B17001",
+    "B25032", "B25118")
 
 
 def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
@@ -2716,7 +2719,258 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         # 07_acs_nfip_match.py.
 
     print("\nB17001 checks finished.")
+
+    # =============================================================
+    # B25032 — TENURE BY UNITS IN STRUCTURE (owner-occupied SFH stock)
+    # =============================================================
+    # ADDED 2026-08-19 for the Equity reconstruction. The production quantity is
+    # the audited D2 construct
+    #
+    #     owner_occ_sfh = owner_occ_sfh_detached + owner_occ_sfh_attached
+    #                   = B25032_003E            + B25032_004E
+    #
+    # which is the denominator of the descriptive "relative observed NFIP
+    # presence" ratio and the housing-market-size control in the equity models.
+    # Every check below is an IDENTITY the published table must satisfy, not a
+    # tolerance: if one stops holding, the variable ids no longer mean what the
+    # labels in 04_acs_data_load.py say they mean, and the run must stop rather
+    # than silently sum the wrong categories.
+    #
+    # WHAT THIS TABLE DOES NOT ESTABLISH. D2 is broader than the population that
+    # can appear in the NFIP numerator: it includes owner-occupied seasonal and
+    # second homes, units in non-participating and emergency-program
+    # communities, and condominium units — no ACS variable separates condominium
+    # tenure form from the "1, attached" STRUCTURE category (0 of 1,199 published
+    # 2024 5-year table groups and 0 of 28,475 published variables mention
+    # condominiums). All three mismatches point the same way, so a ratio built on
+    # it sits BELOW a true policy-per-eligible-unit rate by an unknown amount. It
+    # is a policy-to-stock ratio, never a take-up, penetration, insurance or
+    # coverage rate.
+    # =============================================================
+    B25032_OWNER_CATS = [
+        "owner_occ_sfh_detached", "owner_occ_sfh_attached",
+        "owner_occ_2", "owner_occ_3_4", "owner_occ_5_9",
+        "owner_occ_10_19", "owner_occ_20_49", "owner_occ_50plus",
+        "owner_occ_mobile", "owner_occ_boat_rv",
+    ]
+
+    for year in YEARS:
+        print("\n" + "=" * 60)
+        print(f"B25032 - Tenure by Units in Structure | Analysis Year {year}")
+        print("=" * 60)
+
+        filepath = os.path.join(RAW_DIR, f"acs_B25032_{year}.parquet")
+        if not os.path.exists(filepath):
+            print(f"  SKIPPED - {os.path.basename(filepath)} not found.")
+            continue
+        df = pd.read_parquet(filepath)
+        print(f"  Tracts: {len(df):,}   Columns: {len(df.columns)}")
+
+        # ----------------------------------------------------------
+        # CHECK 1: the ten owner categories add to the published owner total
+        # ----------------------------------------------------------
+        # B25032_002E is the published owner-occupied subtotal and its ten
+        # structure categories are a PARTITION of it, so they must add to it
+        # exactly. These are counts, which add; nothing here is a median.
+        # ----------------------------------------------------------
+        cat_sum = df[B25032_OWNER_CATS].sum(axis=1)
+        d_cat = (cat_sum - df["owner_occ_structure_total"]).abs()
+        print("\n--- CHECK 1: owner categories sum to owner total ---")
+        print(f"  max |sum(10 categories) - owner_occ_structure_total|: {d_cat.max():.6g}")
+        print(f"  tracts violating the identity: {int((d_cat > 0).sum()):,}")
+        if d_cat.max() > 0:
+            raise AssertionError(
+                f"B25032 {year}: the ten owner structure categories do not add to "
+                f"B25032_002E (max |diff| {d_cat.max()}). The variable ids no longer "
+                f"mean what 04_acs_data_load.py's labels say.")
+
+        # ----------------------------------------------------------
+        # CHECK 2: B25032's owner total equals B25003's owner_occupied
+        # ----------------------------------------------------------
+        # Two different published tables, one concept. If they agreed only
+        # approximately, switching the housing-stock construct from B25003 to a
+        # B25032 subset would change the structure restriction AND the level at
+        # the same time, and the two could not be told apart afterwards.
+        # ----------------------------------------------------------
+        b25003_path = os.path.join(RAW_DIR, f"acs_B25003_{year}.parquet")
+        if os.path.exists(b25003_path):
+            t = pd.read_parquet(b25003_path, columns=["fips11", "owner_occupied"])
+            m = df[["fips11", "owner_occ_structure_total"]].merge(t, on="fips11", how="inner")
+            d_own = (m["owner_occ_structure_total"] - m["owner_occupied"]).abs()
+            print("\n--- CHECK 2: B25032 owner total vs B25003 owner_occupied ---")
+            print(f"  joined tracts: {len(m):,}   max |diff|: {d_own.max():.6g}")
+            if len(m) != len(df) or d_own.max() > 0:
+                raise AssertionError(
+                    f"B25032 {year}: owner total does not equal B25003 owner_occupied "
+                    f"on every tract (joined {len(m):,}/{len(df):,}, max |diff| "
+                    f"{d_own.max()}).")
+        else:
+            print("\n--- CHECK 2: SKIPPED - B25003 parquet not found.")
+
+        # ----------------------------------------------------------
+        # CHECK 3: the D2 construct, its zero tracts and its attached share
+        # ----------------------------------------------------------
+        # Zero D2 is NOT a data error and NOT grounds for dropping a tract: it
+        # means the tract holds no owner-occupied single-family stock, so the
+        # RATIO is undefined there while every other variable is fine. The count
+        # is reported here so the later "denominator > 0" population flag has a
+        # measured expectation rather than a silent one.
+        #
+        # The attached share is reported because a detached-only denominator was
+        # considered and rejected on construct grounds: the NFIP numerator does
+        # not exclude attached single-family dwellings, so removing them from the
+        # denominator would count policies whose stock is not in the base. It is
+        # small nationally and very large in a few places, so the choice is not a
+        # rounding matter.
+        # ----------------------------------------------------------
+        d2 = df["owner_occ_sfh_detached"] + df["owner_occ_sfh_attached"]
+        n_zero = int((d2 == 0).sum())
+        att = float(df["owner_occ_sfh_attached"].sum() / d2.sum())
+        print("\n--- CHECK 3: the owner_occ_sfh (D2) construct ---")
+        print(f"  national D2 total:                {d2.sum():>14,.0f}")
+        print(f"  tracts with D2 == 0:              {n_zero:>14,}  "
+              f"({n_zero / len(df) * 100:.2f}%)")
+        print(f"  attached share of national D2:    {att:>14.4f}")
+        print(f"  tracts with attached > 10% of D2: "
+              f"{int((df['owner_occ_sfh_attached'] > 0.10 * d2).sum()):>14,}")
+        if bool((d2 < 0).any()) or bool(d2.isna().any()):
+            raise AssertionError(f"B25032 {year}: negative or missing D2 values.")
+
+        # ----------------------------------------------------------
+        # CHECK 4: MOE availability on the two SFH components
+        # ----------------------------------------------------------
+        # The MOEs are carried for the denominator-uncertainty diagnostic. Census
+        # MOE sentinels are already mapped to NaN upstream by handle_sentinels();
+        # what matters here is how much of the denominator carries a usable
+        # published MOE at all.
+        # ----------------------------------------------------------
+        for c in ("owner_occ_sfh_detached_moe", "owner_occ_sfh_attached_moe"):
+            n_na = int(df[c].isna().sum())
+            print(f"  {c:<32} missing: {n_na:>7,}  median: {df[c].median():,.0f}")
+
+    print("\nB25032 checks finished.")
+
+    # =============================================================
+    # B25118 — TENURE BY HOUSEHOLD INCOME (owner-occupied brackets)
+    # =============================================================
+    # ADDED 2026-08-19 for the Equity reconstruction. B25118 is the PRIMARY H7
+    # income-distribution universe; B19001 is retained unchanged as the named H7
+    # sensitivity and is not replaced anywhere.
+    #
+    # Universe: "Occupied housing units" (B19001's is "Households"), same 5-year
+    # vintage and same inflation basis as the B19001 pull beside it.
+    #
+    # ELEVEN owner categories against B19001's sixteen, and the top category
+    # opens at $150,000 rather than $200,000. The bracket ORDER is what the
+    # interpolator walks, so CHECK 2 asserts the declared order is a contiguous
+    # increasing partition rather than trusting the id sequence.
+    #
+    # Owner-occupied households are NOT NFIP policyholders. Nothing derived from
+    # this table may be called policyholder income.
+    # =============================================================
+    B25118_BRACKETS = [
+        ("owner_hh_lt5k",        0.0,      5000.0),
+        ("owner_hh_5k_10k",      5000.0,  10000.0),
+        ("owner_hh_10k_15k",    10000.0,  15000.0),
+        ("owner_hh_15k_20k",    15000.0,  20000.0),
+        ("owner_hh_20k_25k",    20000.0,  25000.0),
+        ("owner_hh_25k_35k",    25000.0,  35000.0),
+        ("owner_hh_35k_50k",    35000.0,  50000.0),
+        ("owner_hh_50k_75k",    50000.0,  75000.0),
+        ("owner_hh_75k_100k",   75000.0, 100000.0),
+        ("owner_hh_100k_150k", 100000.0, 150000.0),
+        ("owner_hh_150k_plus", 150000.0,     None),
+    ]
+
+    for year in YEARS:
+        print("\n" + "=" * 60)
+        print(f"B25118 - Tenure by Household Income | Analysis Year {year}")
+        print("=" * 60)
+
+        filepath = os.path.join(RAW_DIR, f"acs_B25118_{year}.parquet")
+        if not os.path.exists(filepath):
+            print(f"  SKIPPED - {os.path.basename(filepath)} not found.")
+            continue
+        df = pd.read_parquet(filepath)
+        cols = [c for c, _lo, _hi in B25118_BRACKETS]
+        print(f"  Tracts: {len(df):,}   Owner brackets: {len(cols)}")
+
+        # ----------------------------------------------------------
+        # CHECK 1: the eleven owner brackets add to the owner subtotal
+        # ----------------------------------------------------------
+        d_br = (df[cols].sum(axis=1) - df["owner_hh_total"]).abs()
+        print("\n--- CHECK 1: owner brackets sum to owner_hh_total ---")
+        print(f"  max |sum(11 brackets) - owner_hh_total|: {d_br.max():.6g}")
+        if d_br.max() > 0:
+            raise AssertionError(
+                f"B25118 {year}: the eleven owner income brackets do not add to "
+                f"B25118_002E (max |diff| {d_br.max()}).")
+
+        # ----------------------------------------------------------
+        # CHECK 2: bracket edges are contiguous and strictly increasing
+        # ----------------------------------------------------------
+        # The interpolator assumes bracket k covers [edge_lo_k, edge_hi_k) and
+        # that edge_hi_k == edge_lo_{k+1}. Assert the declared edge table has
+        # that shape before any mass is placed inside it.
+        # ----------------------------------------------------------
+        ok = True
+        for i in range(len(B25118_BRACKETS) - 1):
+            _c, lo, hi = B25118_BRACKETS[i]
+            _c2, lo2, _hi2 = B25118_BRACKETS[i + 1]
+            if hi is None or hi != lo2 or not (lo < hi):
+                ok = False
+        top_lo = B25118_BRACKETS[-1][1]
+        print("\n--- CHECK 2: bracket edges contiguous and increasing ---")
+        print(f"  contiguous / increasing: {ok}")
+        print(f"  top category open above ${top_lo:,.0f}: "
+              f"{B25118_BRACKETS[-1][2] is None}")
+        if not ok or B25118_BRACKETS[-1][2] is not None:
+            raise AssertionError(
+                f"B25118 {year}: declared bracket edges are not a contiguous "
+                f"increasing partition with an open top category.")
+
+        # ----------------------------------------------------------
+        # CHECK 3: owner subtotal vs the project's independent tenure count
+        # ----------------------------------------------------------
+        b25003_path = os.path.join(RAW_DIR, f"acs_B25003_{year}.parquet")
+        if os.path.exists(b25003_path):
+            t = pd.read_parquet(b25003_path, columns=["fips11", "owner_occupied"])
+            m = df[["fips11", "owner_hh_total"]].merge(t, on="fips11", how="inner")
+            d_own = (m["owner_hh_total"] - m["owner_occupied"]).abs()
+            print("\n--- CHECK 3: B25118 owner subtotal vs B25003 owner_occupied ---")
+            print(f"  joined tracts: {len(m):,}   max |diff|: {d_own.max():.6g}")
+            if len(m) != len(df) or d_own.max() > 0:
+                raise AssertionError(
+                    f"B25118 {year}: owner subtotal does not equal B25003 "
+                    f"owner_occupied on every tract (max |diff| {d_own.max()}).")
+        else:
+            print("\n--- CHECK 3: SKIPPED - B25003 parquet not found.")
+
+        # ----------------------------------------------------------
+        # CHECK 4: coverage against B19001, and the open-top mass
+        # ----------------------------------------------------------
+        # Reported, not filtered. The open-top share is the quantity that makes
+        # the low end of the H7 burden grid uncertain under this universe, so it
+        # is measured here rather than asserted inside the H7 block.
+        # ----------------------------------------------------------
+        b19001_path = os.path.join(RAW_DIR, f"acs_B19001_{year}.parquet")
+        if os.path.exists(b19001_path):
+            h = pd.read_parquet(b19001_path, columns=["fips11", "hh_total"])
+            m = df[["fips11", "owner_hh_total"]].merge(h, on="fips11", how="inner")
+            cov = float(m["owner_hh_total"].sum() / m["hh_total"].sum())
+            print("\n--- CHECK 4: universe size against B19001 ---")
+            print(f"  owner-occupied units: {m['owner_hh_total'].sum():>14,.0f}")
+            print(f"  all households:       {m['hh_total'].sum():>14,.0f}")
+            print(f"  coverage:             {cov:>14.4f}")
+        n_zero = int((df["owner_hh_total"] == 0).sum())
+        top_share = float(df["owner_hh_150k_plus"].sum() / df["owner_hh_total"].sum())
+        print(f"  tracts with owner_hh_total == 0: {n_zero:,}")
+        print(f"  share of owner units in the open top category "
+              f"(>= ${top_lo:,.0f}): {top_share:.4f}")
+
+    print("\nB25118 checks finished.")
     print("\nScript finished.")
+
 
 # %%
 

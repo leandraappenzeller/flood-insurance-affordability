@@ -1,5 +1,0 @@
-outcome,term,coef,se,t,p,scale,spec,analysis_role,confirmatory
-combined_ded_per_policy,const,1148.7879920655396,291.2743969804099,3.9440060780309607,8.201208034411504e-05,raw dollars,primary,PRIMARY RETAINED-RISK METRIC among the additional associational equity outcomes (no hypothesis number; NOT confirmatory),False
-combined_ded_per_policy,poverty_pct,3.881631044644564,1.1083550666482738,3.5021548251525823,0.0004684197608482406,raw dollars,primary,PRIMARY RETAINED-RISK METRIC among the additional associational equity outcomes (no hypothesis number; NOT confirmatory),False
-combined_ded_per_policy,log_owner_occ,-220.42204097026843,25.81874039931241,-8.537288712044937,2.1738383623259722e-17,raw dollars,primary,PRIMARY RETAINED-RISK METRIC among the additional associational equity outcomes (no hypothesis number; NOT confirmatory),False
-combined_ded_per_policy,flood_eal,276.40275372412,27.137614762668466,10.18522652566909,5.766918124434965e-24,raw dollars,primary,PRIMARY RETAINED-RISK METRIC among the additional associational equity outcomes (no hypothesis number; NOT confirmatory),False

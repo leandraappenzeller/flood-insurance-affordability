@@ -1,0 +1,2 @@
+measure,n,mean,sd,min,max,p10,p25,median,p75,p90,share_exact_0,share_exact_1,share_interior,share_integer_valued,median_policies_per_tract,median_positive_crs_policies
+crs_strength_mean (H9b),27420,2.899969154999057,1.4322147622322583,1.0,8.0,1.0,2.0,3.0,4.0,4.0,0.0,0.15656455142231948,0.0,0.8972647702407002,11.0,9.0

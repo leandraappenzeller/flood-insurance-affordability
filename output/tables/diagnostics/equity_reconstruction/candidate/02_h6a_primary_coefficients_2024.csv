@@ -1,0 +1,17 @@
+outcome,test_id,term,coef,se_cluster,control_vintage,note,se,t,p,scale
+any_nfip_2024,H6a-1,const,-10.929273723247649,0.7216700309078562,"2024 contemporaneous (owner-occupied SFH stock, B25032 D2)",logit-scale coefficients; the substantive quantity is the APE,,,,
+any_nfip_2024,H6a-1,poverty_pct,-0.030027362807771463,0.0021541143058483197,"2024 contemporaneous (owner-occupied SFH stock, B25032 D2)",logit-scale coefficients; the substantive quantity is the APE,,,,
+any_nfip_2024,H6a-1,log_owner_occ_sfh,0.8010961398999812,0.037255076595144106,"2024 contemporaneous (owner-occupied SFH stock, B25032 D2)",logit-scale coefficients; the substantive quantity is the APE,,,,
+any_nfip_2024,H6a-1,flood_eal,0.5999201560825729,0.054180994819990946,"2024 contemporaneous (owner-occupied SFH stock, B25032 D2)",logit-scale coefficients; the substantive quantity is the APE,,,,
+coverage_per_policy,H6a-2,const,399316.2871749103,,"2024 contemporaneous (owner-occupied SFH stock, B25032 D2)",,17553.490465991104,22.74854040844828,1.2835232975723213e-105,raw dollars (no transformation)
+coverage_per_policy,H6a-2,poverty_pct,-1936.032003614353,,"2024 contemporaneous (owner-occupied SFH stock, B25032 D2)",,66.24943005007573,-29.2233759920798,6.013754591333851e-165,raw dollars (no transformation)
+coverage_per_policy,H6a-2,log_owner_occ_sfh,5154.327795430087,,"2024 contemporaneous (owner-occupied SFH stock, B25032 D2)",,1706.409963306059,3.0205682727285006,0.0025448269246436464,raw dollars (no transformation)
+coverage_per_policy,H6a-2,flood_eal,-11518.127406679094,,"2024 contemporaneous (owner-occupied SFH stock, B25032 D2)",,1227.7678226634778,-9.381356307002784,1.2646175964972445e-20,raw dollars (no transformation)
+contents_coverage_share,H6a-3,const,7.083689032225983,0.43255750512840585,"2024 contemporaneous (owner-occupied SFH stock, B25032 D2)",logit-scale coefficients; the substantive quantity is the APE,,,,
+contents_coverage_share,H6a-3,poverty_pct,-0.026154581045497925,0.0017475330776503333,"2024 contemporaneous (owner-occupied SFH stock, B25032 D2)",logit-scale coefficients; the substantive quantity is the APE,,,,
+contents_coverage_share,H6a-3,log_owner_occ_sfh,0.1603899027819547,0.03368906936161196,"2024 contemporaneous (owner-occupied SFH stock, B25032 D2)",logit-scale coefficients; the substantive quantity is the APE,,,,
+contents_coverage_share,H6a-3,flood_eal,-0.5007098044743781,0.030748902740942052,"2024 contemporaneous (owner-occupied SFH stock, B25032 D2)",logit-scale coefficients; the substantive quantity is the APE,,,,
+building_deductible_per_policy,H6a-4,const,-422.6486384328455,,"2024 contemporaneous (owner-occupied SFH stock, B25032 D2)",,299.5972171958299,-1.410722844453471,0.15843265650738658,raw dollars (no transformation)
+building_deductible_per_policy,H6a-4,poverty_pct,9.592530471741952,,"2024 contemporaneous (owner-occupied SFH stock, B25032 D2)",,1.0469450333320558,9.16240124012272,9.293966710511892e-20,raw dollars (no transformation)
+building_deductible_per_policy,H6a-4,log_owner_occ_sfh,-136.66554243811697,,"2024 contemporaneous (owner-occupied SFH stock, B25032 D2)",,22.106952411861062,-6.182016403346112,7.208373929545894e-10,raw dollars (no transformation)
+building_deductible_per_policy,H6a-4,flood_eal,265.6219107686047,,"2024 contemporaneous (owner-occupied SFH stock, B25032 D2)",,24.43462969230176,10.870715624239237,5.1815624821542536e-27,raw dollars (no transformation)

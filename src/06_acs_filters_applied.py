@@ -2,12 +2,29 @@
 06_ACS_FILTERS_APPLIED.PY — Merge ACS tables and apply quality filter
 ======================================================================
 INPUT:  data/raw/acs_{TABLE}_{YEAR}.parquet (output of 04_acs_data_load.py),
-        for TABLE in (B19013, B19001, B25003, B25091, B17001, B25119)
+        for TABLE in (B19013, B19001, B25003, B25091, B17001, B25119,
+                      B25032, B25118)
 OUTPUT: data/processed/acs_analysis_{YEAR}.parquet (analysis-ready dataset,
         one file per analysis year)
 
-Merges the six ACS tables on fips11 and applies the single filter
+Merges the eight ACS tables on fips11 and applies the single filter
 motivated by 05_acs_quality_check.py.
+
+B25032 (tenure by units in structure) and B25118 (tenure by household income)
+were added on 2026-08-19 for the Equity reconstruction. Both are ADDITIVE: the
+retained tract set is still decided by B19013's median_hh_income alone, and
+05_acs_quality_check.py measures that each covers B19013's tract set exactly in
+both vintages (84,400 / 84,401, zero missing, zero extra), which is why they
+join INNER like B25003 and B25091 rather than LEFT like B25119. The row-count
+assertion in load_and_merge() is what enforces that, on every run.
+
+  B25032 supplies the audited owner-occupied single-family denominator
+         owner_occ_sfh = owner_occ_sfh_detached + owner_occ_sfh_attached
+         (B25032_003E + B25032_004E), plus the remaining eight owner
+         structure categories so the additivity identity can be asserted.
+  B25118 supplies the owner-occupied household-income bracket distribution
+         used by the H7 affordability-measurement block. It does NOT replace
+         B19001, which stays the all-household universe and the H7 sensitivity.
 
 B25119 (median household income by tenure) is carried along for later
 inspection only. It is joined LEFT, not inner, and no filter is applied to
@@ -36,6 +53,11 @@ later as a robustness check):
   - tracts with a suppressed B25119 tenure median (median_hh_income_owner /
     median_hh_income_renter / median_hh_income_tenure_total = NaN). No filter
     is applied on any B25119 column — see the note above.
+  - tracts with owner_occ_sfh == 0 (B25032). Zero owner-occupied single-family
+    stock makes the relative-presence RATIO undefined, not the tract invalid:
+    the tract keeps its poverty, income, race and flood-risk values and stays in
+    every model that does not divide by it. The ratio is left undefined there
+    and the count is reported, rather than the tract being dropped.
 
 The attrition report below is far less informative than its NFIP counterpart
 (03_nfip_filters_applied.py) — ACS data are pre-processed by the Census
@@ -89,7 +111,8 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
 # =============================================================
 # ACS tables merged on fips11. B19013 is the base table (provides the
 # FIAR denominator, median_hh_income, used for the quality filter).
-ACS_TABLES: List[str] = ["B19013", "B19001", "B25003", "B25091", "B17001", "B25119"]
+ACS_TABLES: List[str] = ["B19013", "B19001", "B25003", "B25091", "B17001", "B25119",
+                         "B25032", "B25118"]
 
 # Join type per table, applied when merging onto the B19013 base. Tables not
 # listed here default to "inner" — the behaviour every table had before B25119

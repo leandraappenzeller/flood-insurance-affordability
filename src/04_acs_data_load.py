@@ -12,6 +12,8 @@ Tables loaded:
   B17001 — Poverty Status
   B25091 — Mortgage Status and Monthly Housing Costs
   B25119 — Median Household Income by Tenure
+  B25032 — Tenure by Units in Structure     (owner-occupied SFH stock)
+  B25118 — Tenure by Household Income       (owner-occupied income brackets)
 
 ACS vintage mapping:
   Analysis year 2023 → ACS 5-Year 2019–2023
@@ -183,6 +185,92 @@ TABLE_DEFINITIONS: dict[str, dict[str, Any]] = {
                       "median_hh_income_owner_ea",         "median_hh_income_owner_ma",
                       "median_hh_income_renter",           "median_hh_income_renter_moe",
                       "median_hh_income_renter_ea",        "median_hh_income_renter_ma"),
+    },
+
+    "B25032": {
+        "description": "Tenure by Units in Structure (owner-occupied SFH stock)",
+        # ADDED 2026-08-19 for the Equity reconstruction. Universe (verified
+        # against api.census.gov/data/{2023,2024}/acs/acs5/groups/B25032.json in
+        # BOTH vintages): "Occupied housing units". Every variable below was
+        # located by its OFFICIAL LABEL, not by an assumed id — the labels are
+        # written out here so a future vintage that renumbers the table cannot
+        # silently change what is being summed:
+        #
+        #   B25032_001E  "Estimate!!Total:"
+        #   B25032_002E  "Estimate!!Total:!!Owner-occupied housing units:"
+        #   B25032_003E  "...!!Owner-occupied housing units:!!1, detached"
+        #   B25032_004E  "...!!Owner-occupied housing units:!!1, attached"
+        #   B25032_005E  "...!!2"                  _006E "...!!3 or 4"
+        #   B25032_007E  "...!!5 to 9"             _008E "...!!10 to 19"
+        #   B25032_009E  "...!!20 to 49"           _010E "...!!50 or more"
+        #   B25032_011E  "...!!Mobile home"        _012E "...!!Boat, RV, van, etc."
+        #
+        # The production quantity is the audited D2 construct
+        #     owner_occ_sfh = owner_occ_sfh_detached + owner_occ_sfh_attached
+        # (= B25032_003E + B25032_004E). The remaining eight owner categories are
+        # pulled so that 05_acs_quality_check.py can ASSERT the ten of them add
+        # to the published owner total rather than assume it, and so a later
+        # decision to move the structure boundary does not need a re-download.
+        #
+        # MOEs: only the two SFH components carry one here. They are the inputs
+        # to the denominator-uncertainty diagnostic; the audit's aggregation of
+        # the two ignores their covariance, which the diagnostic states.
+        "variables": ("NAME",
+                      "B25032_001E", "B25032_002E",
+                      "B25032_003E", "B25032_003M",
+                      "B25032_004E", "B25032_004M",
+                      "B25032_005E", "B25032_006E", "B25032_007E",
+                      "B25032_008E", "B25032_009E", "B25032_010E",
+                      "B25032_011E", "B25032_012E"),
+        "labels":    ("name",
+                      "structure_occupied_total", "owner_occ_structure_total",
+                      "owner_occ_sfh_detached", "owner_occ_sfh_detached_moe",
+                      "owner_occ_sfh_attached", "owner_occ_sfh_attached_moe",
+                      "owner_occ_2", "owner_occ_3_4", "owner_occ_5_9",
+                      "owner_occ_10_19", "owner_occ_20_49", "owner_occ_50plus",
+                      "owner_occ_mobile", "owner_occ_boat_rv"),
+    },
+
+    "B25118": {
+        "description": "Tenure by Household Income in the Past 12 Months",
+        # ADDED 2026-08-19 for the Equity reconstruction (H7). Universe
+        # (verified against the official group metadata in both vintages):
+        # "Occupied housing units" — NOT "Households", which is B19001's.
+        # Full title: "Tenure by Household Income in the Past 12 Months (in
+        # {year} Inflation-Adjusted Dollars)", i.e. the SAME inflation basis and
+        # the SAME 5-year vintage as the B19001 pull beside it.
+        #
+        # Official labels of the eleven owner-occupied categories, in the order
+        # they are pulled — the order IS the bracket order and is asserted in 05:
+        #   _003E "Estimate!!Total:!!Owner occupied:!!Less than $5,000"
+        #   _004E "$5,000 to $9,999"      _005E "$10,000 to $14,999"
+        #   _006E "$15,000 to $19,999"    _007E "$20,000 to $24,999"
+        #   _008E "$25,000 to $34,999"    _009E "$35,000 to $49,999"
+        #   _010E "$50,000 to $74,999"    _011E "$75,000 to $99,999"
+        #   _012E "$100,000 to $149,999"  _013E "$150,000 or more"
+        #
+        # ELEVEN categories against B19001's sixteen, and the top category opens
+        # at $150,000 rather than $200,000. That is not a defect but it is
+        # load-bearing: the within-bracket interpolation assumption does more
+        # work here, which is why H7 reports assumption-free bounds beside every
+        # level statement.
+        #
+        # Owner-occupied households are NOT NFIP policyholders. B25118 is closer
+        # to the thesis's owner-occupied policy population than B19001 is, and
+        # is not identical to it; nothing derived from it may be called
+        # policyholder income.
+        "variables": ("NAME",
+                      "B25118_001E", "B25118_002E", "B25118_002M",
+                      "B25118_003E", "B25118_004E", "B25118_005E",
+                      "B25118_006E", "B25118_007E", "B25118_008E",
+                      "B25118_009E", "B25118_010E", "B25118_011E",
+                      "B25118_012E", "B25118_013E"),
+        "labels":    ("name",
+                      "tenure_income_total", "owner_hh_total", "owner_hh_total_moe",
+                      "owner_hh_lt5k", "owner_hh_5k_10k", "owner_hh_10k_15k",
+                      "owner_hh_15k_20k", "owner_hh_20k_25k", "owner_hh_25k_35k",
+                      "owner_hh_35k_50k", "owner_hh_50k_75k", "owner_hh_75k_100k",
+                      "owner_hh_100k_150k", "owner_hh_150k_plus"),
     },
 }
 
@@ -486,7 +574,8 @@ def save_table(df: pd.DataFrame, table_id: str, analysis_year: int, out_dir: str
     print(f"  File size:      {os.path.getsize(output_path) / 1e6:>9.1f} MB")
 
 
-def run_downloads(c: Census, out_dir: str) -> None:
+def run_downloads(c: Census, out_dir: str,
+                  tables: "tuple[str, ...] | None" = None) -> None:
     """
     Execute the outer (year × table × state) download loop.
 
@@ -496,14 +585,34 @@ def run_downloads(c: Census, out_dir: str) -> None:
         Authenticated Census API client.
     out_dir : str
         Absolute path to the directory where parquet files are saved.
+    tables : tuple[str, ...] | None
+        Restrict the download to these table ids. None (the default) pulls
+        every table in TABLE_DEFINITIONS, which is what a full refresh does.
+
+        The restriction exists so that ADDING a table does not force a re-pull
+        of the tables the analysis is already frozen on. A re-pull of a
+        published 5-year vintage should return identical data, but "should" is
+        not a reproducibility argument: the existing raw parquets are inputs to
+        frozen results, and rewriting them as a side effect of adding a new
+        table would put every downstream artefact on a file that changed for no
+        recorded reason. Callers that want a genuine refresh pass nothing.
     """
     print(f"States to process: {len(ALL_STATES)}")
+    if tables is not None:
+        unknown = [t for t in tables if t not in TABLE_DEFINITIONS]
+        if unknown:
+            raise ValueError(f"unknown ACS table id(s): {unknown}. "
+                             f"Known: {sorted(TABLE_DEFINITIONS)}")
+        print(f"Restricted to tables: {', '.join(tables)} "
+              f"(the remaining raw files are left untouched)")
 
     for analysis_year in YEARS:
         acs_vintage = ACS_VINTAGE[analysis_year]
         dataset: Any = c.acs5  # 5-year estimates
 
         for table_id, table_def in TABLE_DEFINITIONS.items():
+            if tables is not None and table_id not in tables:
+                continue
             print(f"\nLoading {table_id} ({table_def['description']}) "
                   f"— ACS {acs_vintage} — analysis year {analysis_year}")
 
@@ -528,7 +637,8 @@ def run_downloads(c: Census, out_dir: str) -> None:
             save_table(df_all, table_id, analysis_year, out_dir)
 
 
-def main(allow_dirty: bool = False, force: bool = False) -> None:
+def main(allow_dirty: bool = False, force: bool = False,
+         tables: "tuple[str, ...] | None" = None) -> None:
     """Entry point: initialise API client, run downloads, then compare tract coverage."""
     # Artefacts that correspond to no commit cannot support a
     # reproducibility claim; an input superseded by something it was
@@ -549,7 +659,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     c = Census(CENSUS_API_KEY)
 
     print("Script started.")
-    run_downloads(c, out_dir)
+    run_downloads(c, out_dir, tables)
     compare_tract_coverage(out_dir)
     compare_table_coverage(out_dir)
     print("\nScript finished.")
@@ -589,14 +699,21 @@ if __name__ == "__main__":
     _parser.add_argument("--force", action="store_true",
                          help="run even though a declared input is older than something "
                               "it was derived from. The manifest records which.")
+    _parser.add_argument("--tables", default=None,
+                         help="comma-separated ACS table ids to download (default: all). "
+                              "Use this when ADDING a table: the raw files of the tables "
+                              "not named are left exactly as they are, so frozen results "
+                              "keep the inputs they were computed from.")
     _args = _parser.parse_args()
     ALLOW_DIRTY = _args.allow_dirty
     FORCE_STALE = _args.force
+    _tables = (tuple(t.strip() for t in _args.tables.split(",") if t.strip())
+               if _args.tables else None)
     _tee = core_io.Tee(sys.stdout, os.path.join(BASE_DIR, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
     try:
-        main(allow_dirty=_args.allow_dirty, force=_args.force)
+        main(allow_dirty=_args.allow_dirty, force=_args.force, tables=_tables)
     finally:
         sys.stdout = _orig
         _tee.close()

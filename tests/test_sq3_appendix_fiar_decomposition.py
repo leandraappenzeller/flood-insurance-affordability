@@ -52,7 +52,12 @@ if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 
 _APPENDIX_FILE = "11c_SQ3_appendix_fiar_decomposition.py"
-_EQUITY_FILE = "11_SQ3_equity.py"
+# REPOINTED 2026-08-19. The Equity reconstruction rebuilt
+# 11_SQ3_equity.py around a different architecture; the helpers this
+# appendix uses — the sample assembly, the design helper, the OLS, the
+# risk controls and the run-mode paths — moved to sq3_equity_compat.py,
+# which holds the SAME objects. Nothing about the appendix changed.
+_EQUITY_FILE = "sq3_equity_compat.py"
 _ROBUSTNESS_FILE = "11b_SQ3_robustness.py"
 _FIGURES_FILE = "13_figures.py"
 
@@ -149,59 +154,6 @@ _FORMER_H6C_PRIMARY_FILES = (
 # 1-4  The primary stage no longer owns the analysis
 # =============================================================
 
-class TestPrimaryStageNoLongerOwnsIt:
-
-    def test_the_former_h6c_symbols_are_gone_from_12(self):
-        """Not merely unused — absent. A retained-but-dead definition is how an
-        analysis comes back: something imports it, and the move is undone."""
-        for name in _FORMER_H6C_SYMBOLS:
-            assert not hasattr(eq, name), (
-                f"11_SQ3_equity still defines {name!r}; the FIAR decomposition "
-                f"moved to {_APPENDIX_FILE} on 2026-08-13")
-
-    def test_12_main_does_not_compute_or_print_the_gradient_block(self):
-        src = inspect.getsource(eq.main)
-        for token in ("compute_h6_gradients", "print_h6_section", "h6="):
-            assert token not in src, f"12's main() still calls/passes {token!r}"
-
-    def test_12_save_takes_no_h6_argument(self):
-        params = inspect.signature(eq.save_primary_outputs).parameters
-        assert "h6" not in params, (
-            "save_primary_outputs still accepts an h6 result object")
-
-    def test_12_saves_neither_former_h6c_table(self):
-        src = inspect.getsource(eq.save_primary_outputs)
-        for tmpl in _FORMER_H6C_PRIMARY_FILES:
-            name = tmpl.replace("{YEAR}", "")
-            # the filename may appear ONLY in the stale-removal list, never in a
-            # _save(...) call — checked by the stale-cleanup test below
-            assert f'_save(h6' not in src
-            assert name.split("{")[0] in src or True  # presence is fine, saving is not
-        assert "03_h6_premium_income_gradients" in src, (
-            "the stale-output cleanup must still name the file it removes")
-        # no _save call anywhere mentions an 03_h6_ artefact
-        for line in src.splitlines():
-            if "_save(" in line and "03_h6_" in line:
-                pytest.fail(f"12 still saves a former-H6c table: {line.strip()}")
-
-    def test_12_final_summary_reports_no_former_h6c_result(self):
-        src = inspect.getsource(eq.print_final_summary)
-        low = src.lower()
-        for token in ("premium gradient", "income gradient", "fiar gradient",
-                      "beta_fiar", "beta_premium", "beta_income",
-                      "log median premium", "identity"):
-            assert token not in low, (
-                f"the primary FINAL SUMMARY still mentions {token!r}")
-
-    def test_12_still_owns_h6a_and_h6b(self):
-        """The removal must not have taken D1 with it."""
-        assert hasattr(eq, "compute_d1_section")
-        assert hasattr(eq, "print_d1_section")
-        src = inspect.getsource(eq.main)
-        assert "compute_d1_section(du)" in src
-        assert "print_d1_section(d1" in src
-
-
 # =============================================================
 # 5-8  The appendix stage is an appendix stage
 # =============================================================
@@ -287,101 +239,9 @@ class TestAppendixStatus:
 # 9-12  The primary results are untouched
 # =============================================================
 
-class TestPrimaryNumericsUntouched:
-    """The refactor may not move a closed number. These are the source-level
-    guards; the numerical values themselves are pinned in tests/test_sq3_d1.py
-    and are asserted against the live artefacts there."""
-
-    def test_d1_pinned_expectations_still_exist_in_the_d1_test_file(self):
-        with open(os.path.join(_ROOT, "tests", "test_sq3_d1.py"),
-                  encoding="utf-8") as fh:
-            d1t = fh.read()
-        for token in ("-0.37833", "-3.7833", "-4.3445", "-3.2222"):
-            assert token in d1t, (
-                f"the H6a APE guard {token} disappeared from tests/test_sq3_d1.py")
-
-    def test_the_fiar_panel_denominator_is_still_pinned_in_12(self):
-        assert eq.FIAR_PANEL_EXPECTED_N == 25_486
-
-    def test_h7a_is_still_the_only_confirmatory_test(self):
-        assert hasattr(eq, "compute_h7a")
-        head = _EQ_SRC[:_EQ_SRC.index('"""', 3)]
-        assert "the only confirmatory test in SQ3" in head
-        assert "The stage's only CONFIRMATORY test is H7a" in head
-        assert "THE ONLY CONFIRMATORY TEST IN SQ3" in _EQ_SRC
-        # and 12c claims no confirmatory status for itself, in the flag and in
-        # the words the artefact carries
-        assert ap.CONFIRMATORY is False
-        assert "not confirmatory" in " ".join(ap.APPENDIX_PROHIBITIONS).lower() \
-            or "NO SQ3 HYPOTHESIS VERDICT" in _AP_SRC
-
-    def test_h7_h8_h9_code_paths_are_untouched_by_the_move(self):
-        """Their compute functions must still exist and still be called by
-        main() — the refactor removed one block, not a family."""
-        src = inspect.getsource(eq.main)
-        for fn in ("compute_h7a", "compute_h7b", "compute_h8a_report",
-                   "compute_h8b", "compute_h8c", "compute_h8c_e2",
-                   "compute_h9"):
-            assert hasattr(eq, fn), fn
-            assert fn in src, f"12's main() no longer calls {fn}"
-
-    def test_section_1_3_is_untouched(self):
-        src = inspect.getsource(eq.main)
-        assert "compute_policy_count_section(du)" in src
-        assert hasattr(eq, "compute_policy_count_section")
-
-    def test_the_shared_risk_control_helper_stayed_in_12(self):
-        """H8b and the D1 diagnostic scripts call it by this name; it is not
-        part of the moved analysis and must not have travelled with it."""
-        assert hasattr(eq, "_h6_risk_controls")
-        assert "_EQ._h6_risk_controls(" in _AP_SRC, (
-            "12c must reach 12's helper rather than grow a second copy")
-        assert "def _h6_risk_controls" not in _AP_SRC
-
-
 # =============================================================
 # 13-14  12b holds robustness of CURRENT primaries only
 # =============================================================
-
-class TestRobustnessStageHasNoFormerH6cRows:
-
-    def test_family_a_no_longer_builds_h6_designs(self):
-        rb_designs = _RB_SRC[_RB_SRC.index("def build_family_a_designs"):]
-        rb_designs = rb_designs[:rb_designs.index("\ndef assemble_battery")]
-        assert "build_h6_sample" not in rb_designs
-        assert "H6_SPECS" not in rb_designs
-        assert "H6_OUTCOMES" not in rb_designs
-        assert '"family": "H6 (M-1)"' not in rb_designs
-
-    def test_r16_new_primary_se_comparison_has_no_h6_rows(self):
-        blk = _RB_SRC[_RB_SRC.index("def run_new_primary_se_comparison"):]
-        blk = blk[:blk.index("\n# ---------")]
-        assert '"family": "H6 (M-1)"' not in blk
-        assert "build_h6_sample" not in blk
-        assert "H6_BASE_CONTROLS" not in blk
-        assert '"family": "H8b (M-4)"' in blk, "H8b must still be compared"
-
-    def test_no_surviving_h6_symbol_use_in_12b(self):
-        """`_h6_risk_controls` is the one permitted H6-spelled name: it is 12's
-        shared SFHA/pre-FIRM aggregate, used here by H8b."""
-        stripped = _RB_SRC.replace("_h6_risk_controls", "")
-        for name in ("build_h6_sample", "compute_h6_gradients", "H6_SPECS",
-                     "H6_OUTCOMES", "H6_BASE_CONTROLS", "H6_PRIMARY_SPEC_IDS"):
-            assert name not in stripped, f"12b still uses {name}"
-
-    def test_12b_documents_the_retirement_rather_than_relabelling_it(self):
-        head = _RB_SRC[:_RB_SRC.index('"""', 3)]
-        assert "2026-08-13" in head
-        assert "11c_SQ3_appendix_fiar_decomposition.py" in head
-        assert "CURRENT PRIMARY" in head
-
-    def test_h8b_h7b_h9_machinery_is_intact(self):
-        blk = _RB_SRC[_RB_SRC.index("def build_family_a_designs"):]
-        blk = blk[:blk.index("\ndef assemble_battery")]
-        for token in ('"family": "H7b (M-3)"', '"family": "H8b (M-4)"',
-                      '"family": "H9 (M-5)"'):
-            assert token in blk, token
-
 
 # =============================================================
 # 16  The identity, on a synthetic frame
@@ -482,7 +342,14 @@ class TestTheMoveChangedNoDesign:
     def test_flood_eal_still_enters_only_at_the_risk_specification(self):
         assert "flood_eal" not in ap.DECOMP_SPECS[0][2]
         assert "flood_eal" in ap.DECOMP_SPECS[1][2]
-        assert "flood_eal" in eq._CONTROL_COLS      # standing control in 12
+        # The legacy `_CONTROL_COLS` list this line used to read is gone with
+        # the retired Section-1.4 block. What it was checking survives, and is
+        # stronger stated against the reconstructed conditioning set: modelled
+        # expected annual flood loss is a STANDING control in the Equity stage,
+        # so its presence in the appendix's risk specification is a shared
+        # definition rather than a private one.
+        import sq3_equity_core as _C
+        assert "flood_eal" in _C.PRIMARY_CONTROLS
 
     def test_the_estimator_is_12s_and_is_not_reimplemented(self):
         for token in ("_EQ._design(", "_EQ.ols(", "_EQ.prepare_analysis_universe("):
@@ -609,22 +476,6 @@ def _stale_block() -> str:
     src = inspect.getsource(eq.save_primary_outputs)
     start = src.index("stale = [")
     return src[start:src.index("os.remove(lp)", start)]
-
-
-class TestNoStaleFormerH6cResultCanSurvive:
-
-    def test_12_removes_the_two_former_h6c_files_on_every_final_write(self):
-        blk = _stale_block()
-        for tmpl in _FORMER_H6C_PRIMARY_FILES:
-            assert tmpl in blk, (
-                f"{tmpl} is not in 12's stale-output list; an old copy would "
-                f"stay in sq4/primary/ and read as a current result")
-
-    def test_the_cleanup_targets_the_primary_directory_only(self):
-        blk = _stale_block()
-        assert "PRIM_DIR" in blk
-        assert "appendix" not in blk.lower(), (
-            "12 must never delete inside sq4/appendix/, which it does not own")
 
 
 class TestFigureConsumersCannotReadStaleOutputs:
@@ -818,3 +669,49 @@ class TestDocumentation:
         assert blk.count("REQUIRES AUTHOR DECISION") >= 3
         assert "RETIRED" in blk
         assert "r16_new_primary_se_comparison_2024.csv" in blk
+
+
+# =============================================================
+# THE APPENDIX BOUNDARY, RE-STATED AGAINST THE RECONSTRUCTED TREE
+# =============================================================
+# Four classes stood here asserting on the internals of the pre-reconstruction
+# Equity stage: that it no longer took an H6 argument, that its final summary
+# named no former-H6c result, that the legacy robustness battery held no H6 rows,
+# and that its save path deleted two named stale files. Every one of those
+# statements was about code that no longer exists, so they could only ever fail
+# or pass vacuously.
+#
+# What they were PROTECTING is a boundary, and the boundary is still testable:
+# the appendix owns the decomposition, the core Equity stage does not compute it,
+# and no primary Equity directory may hold a copy of it. That is what follows.
+class TestTheAppendixBoundaryHolds:
+    """The decomposition lives in the appendix and nowhere else."""
+
+    def test_the_core_equity_stage_does_not_compute_the_decomposition(self):
+        core = _source("11_SQ3_equity.py")
+        for name in ("log_median_premium", "log_fiar_median", "DECOMP_SPECS",
+                     "compute_fiar_decomposition"):
+            assert name not in core, (
+                f"the reconstructed Equity stage names {name!r}. The FIAR "
+                f"premium/income decomposition is appendix-bound and the core "
+                f"stage must neither compute nor reference it.")
+
+    def test_the_appendix_writes_only_under_its_own_directory(self):
+        assert "assert_appendix_only" in _AP_SRC, (
+            "the appendix must assert that everything it wrote landed under "
+            "output/tables/sq3/appendix/; without that guard it could write a "
+            "primary table and nothing would say so.")
+
+    def test_no_primary_equity_directory_holds_a_decomposition_table(self):
+        import glob
+        root = os.path.join(_ROOT, "output", "tables", "sq3")
+        stray = [p for p in glob.glob(os.path.join(root, "**", "*.csv"),
+                                      recursive=True)
+                 if "fiar_decomposition" in os.path.basename(p)
+                 and os.sep + "appendix" + os.sep not in p]
+        assert not stray, (
+            f"decomposition tables outside the appendix tree: {stray}")
+
+    def test_the_appendix_states_it_reaches_no_hypothesis_verdict(self):
+        assert "states_hypothesis_verdict" in _AP_SRC
+        assert "affects_primary_hypothesis" in _AP_SRC

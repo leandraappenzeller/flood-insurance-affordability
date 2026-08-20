@@ -1,0 +1,5 @@
+outcome,test_id,term,coef,se,t,p,control_vintage,scale
+combined_deductible_per_policy,supporting-combined-deductible,const,891.7181590057444,303.5715825466383,2.9374230338860783,0.00333536689069195,"2024 contemporaneous (owner-occupied SFH stock, B25032 D2)",raw dollars (no transformation)
+combined_deductible_per_policy,supporting-combined-deductible,poverty_pct,4.592833108540276,1.1224061357907031,4.0919529589926515,4.393125332428333e-05,"2024 contemporaneous (owner-occupied SFH stock, B25032 D2)",raw dollars (no transformation)
+combined_deductible_per_policy,supporting-combined-deductible,log_owner_occ_sfh,-162.08509093736575,21.95783950632632,-7.381650225226716,2.0270483138703786e-13,"2024 contemporaneous (owner-occupied SFH stock, B25032 D2)",raw dollars (no transformation)
+combined_deductible_per_policy,supporting-combined-deductible,flood_eal,263.3043094646273,24.629522668706443,10.690597337445524,3.407304321570284e-26,"2024 contemporaneous (owner-occupied SFH stock, B25032 D2)",raw dollars (no transformation)

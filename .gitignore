@@ -64,3 +64,5 @@ output/figures/
 # Spreadsheets are binary and diff to nothing useful; the CSV beside them is the
 # versioned form.
 *.xlsx
+output/tables/diagnostics/equity_reconstruction/candidate/11_landscape_tract_measures_2024.csv
+output/tables/sq3/landscape/11_landscape_tract_measures_2024.csv

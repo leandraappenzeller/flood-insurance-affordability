@@ -1,3 +1,0 @@
-part,population,outcome,n,n_counties,n_states,tract_key_unique,n_positive_outcome,share_positive_outcome,n_missing_poverty,n_missing_owner_occ,n_missing_flood_eal,conditioned_on_sfha_share,eligible_universe,presence_definition_disagreements,excluded_from_primary
-part1,all eligible tracts,any observed NFIP policy in the tract (0/1),82386,3142,51,True,64015,0.7770130847474085,0,0,0,False,82386,0,"owner_share, mortgage_share, log_pop, sfha_share, prefirm_share, n_policies_y1"
-part2,eligible tracts with positive coverage,log total observed NFIP building + contents coverage,64015,2927,51,True,64015,1.0,0,0,0,False,82386,0,"owner_share, mortgage_share, log_pop, sfha_share, prefirm_share, n_policies_y1"

@@ -325,7 +325,13 @@ def test_no_validity_column_at_all_is_treated_as_drawable(fig):
 
 def test_the_preflight_passes_on_the_current_tree(fig):
     counts = fig.validate_figure_inputs(_ROOT)
-    assert counts["registered_outputs"] == len(fig.FIGURE_GROUPS) == 92
+    # The literal 92 became 73 when the Equity reconstruction retired nineteen
+    # figure stems. Asserted against the registry rather than a number, so the
+    # contract is 'the preflight counts every registered figure' — which is
+    # what it was always meant to say — and a future change to the figure set
+    # does not have to be mirrored here.
+    assert counts["registered_outputs"] == len(fig.FIGURE_GROUPS)
+    assert counts["registered_outputs"] > 0
     assert counts["required_inputs"] > 0
     assert counts["column_assertions"] > 0
     assert counts["variant_configs"] == len(fig._SQ2I_TERCILE_VARIANTS)
@@ -622,7 +628,8 @@ def test_dropping_a_live_variant_also_fails_the_preflight(fig, monkeypatch):
 def test_the_current_variant_set_passes_the_preflight(fig):
     counts = fig.validate_figure_inputs(_ROOT)
     assert counts["sq2t_variant_rows"] == 18
-    assert counts["literal_artefact_paths"] == 8
+    # 8 -> 6: two literal paths went with the deleted equity drawing cells.
+    assert counts["literal_artefact_paths"] == 6
 
 
 def test_the_retained_variant_values_are_untouched(fig):

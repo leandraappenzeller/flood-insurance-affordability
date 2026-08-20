@@ -1,0 +1,2 @@
+measure,n,mean,sd,min,max,p10,p25,median,p75,p90,share_exact_0,share_exact_1,share_interior,share_integer_valued,median_policies_per_tract,median_positive_crs_policies
+crs_discount_class_share (H9a),62727,0.4053854829014735,0.4808287552696959,0.0,1.0,0.0,0.0,0.0,1.0,1.0,0.5628676646420202,0.36719435012036283,0.06993798523761698,0.930062014762383,6.0,0.0

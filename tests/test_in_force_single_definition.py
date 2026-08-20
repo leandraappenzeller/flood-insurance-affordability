@@ -107,6 +107,13 @@ DIRECT_07_CALL = re.compile(r"_MATCH\.in_force_predicate\(")
 WRAPPER_OWNERS: dict[str, int] = {
     "09c_FIAR_response_link.py": 1,
     "13_figures.py": 2,
+    # The national long-run stock series (added 2026-08-19). Four sites: the
+    # single-pass local aggregation, the counting-unit diagnostic, the SFH
+    # counting-unit safety check, and the OData translation for the OpenFEMA
+    # API — which does not restate the rule but ASSERTS the canonical SQL
+    # predicate's clauses against the filter it builds, so a drift between 07
+    # and the API query fails instead of quietly counting something else.
+    "15_nfip_long_run_policy_count.py": 4,
     "sq2_core.py": 1,
 }
 
@@ -119,7 +126,14 @@ WRAPPER_CONSUMERS: dict[str, int] = {
     # 2026-08-14 equity freeze) the SQ3 contract-term pass that builds the
     # strict valid-code combined deductible from the policy file. Both borrow
     # the same wrapper; neither defines one.
-    "11_SQ3_equity.py": 2,
+    # The Equity reconstruction moved the two in-force SQL sites out of the
+    # stage: the contract-term pass is in sq3_levels_core.py and the
+    # mandatory-purchase exposure is in the appendix stage. The stage itself
+    # now issues no in-force SQL at all, which is why its expectation is 0 —
+    # the RULE is unchanged, and every site still goes through the wrapper.
+    "11_SQ3_equity.py": 0,
+    "sq3_levels_core.py": 1,
+    "11e_SQ3_appendix_mandatory_purchase.py": 2,
 }
 
 # The one file that calls 07's predicate directly WITHOUT owning an

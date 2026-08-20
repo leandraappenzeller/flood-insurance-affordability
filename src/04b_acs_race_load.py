@@ -1,0 +1,340 @@
+"""
+04B_ACS_RACE_LOAD.PY — ACS B03002 race/ethnicity by tract (H9 supporting extension)
+================================================================================
+INPUT:  Census API (api.census.gov), ACS 5-year, table B03002 (+ B01001_001E)
+OUTPUT: data/raw/acs_B03002_{YEAR}.parquet        raw pull, one row per tract
+        data/raw/acs_B01001_{YEAR}.parquet        denominator cross-check only
+        data/processed/acs_race_{YEAR}.parquet    counts + validated shares
+
+WHY THIS IS A SEPARATE STAGE RATHER THAN A SIXTH TABLE IN 04_acs_data_load.py
+-----------------------------------------------------------------------------
+Adding B03002 to 04's TABLE_DEFINITIONS would be the tidier-looking change, but
+04 is consumed by 06_acs_filters_applied.py, which produces
+`acs_analysis_{YEAR}.parquet` — the file that defines the tract universe for
+H6, H7 and H8 and for SQ1/SQ2 downstream. Re-running 04 and 06 to acquire ONE
+supporting extension puts the canonical Equity sample at risk of moving for
+reasons that have nothing to do with race.
+
+This stage is therefore ADDITIVE: it writes new files and modifies none. The
+race panel joins to the H9 modelling frame on `fips11` at analysis time. The
+Census API idiom is NOT duplicated — the per-state fetch, numeric conversion and
+sentinel handling are imported from 04 through core_io.load_sibling, so the two
+stages cannot drift apart.
+
+RACE CODE ASSIGNMENT — read this before editing the variable list
+-----------------------------------------------------------------------------
+    B03002_003  Not Hispanic or Latino, White alone
+    B03002_004  Not Hispanic or Latino, Black or African American alone
+    B03002_005  Not Hispanic or Latino, American Indian and Alaska Native alone
+    B03002_006  Not Hispanic or Latino, Asian alone
+    B03002_012  Hispanic or Latino (any race)
+
+B03002_005 is AIAN and B03002_006 is Asian. An earlier research-design brief in
+this project transposed the two; the labels below are taken from the Census
+variable metadata, and tests/test_h9_crs_equity.py asserts them so the error
+cannot be reintroduced silently.
+
+`Other` is a RESIDUAL, not a group: total minus White, Black, Hispanic, Asian.
+It contains AIAN, NHPI, Some-other-race and Two-or-more-races populations. It
+must never be labelled "minority", "other race" or "AIAN". AIAN is carried
+separately as `aian_nh` for descriptive transparency only.
+"""
+
+# =============================================================
+# IMPORTS
+# =============================================================
+import sys
+import os
+import time
+import argparse
+from typing import Any
+
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from config import CENSUS_API_KEY, YEARS, RAW_DATA_DIR, PROCESSED_DATA_DIR
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+
+import core_io
+
+import numpy as np
+import pandas as pd
+from census import Census  # type: ignore[import-untyped]
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# The per-state fetch loop, numeric conversion and Census sentinel handling all
+# live in 04. Reaching them through the shared loader keeps ONE implementation.
+_acs = core_io.load_sibling("04_acs_data_load.py", "acs_data_load")
+
+# =============================================================
+# PROVENANCE
+# =============================================================
+ANALYSIS_NAME: str = ("ACS B03002 race/ethnicity by tract "
+                      "(H9 supporting equity extension)")
+LOG_PATH: str = os.path.join("output", "logs", "acs_race_load.log")
+OUT_MANIFEST: str = os.path.join("output", "tables", "provenance",
+                                 "acs_race_load_manifest.json")
+
+ALLOW_DIRTY: bool = False
+FORCE_STALE: bool = False
+
+
+def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
+    """No file inputs: this stage DOWNLOADS from the Census API."""
+    return []
+
+
+# =============================================================
+# TABLE DEFINITIONS
+# =============================================================
+# Labels follow 04's convention: one label per variable, positionally aligned.
+RACE_TABLE: dict[str, Any] = {
+    "description": "Hispanic or Latino Origin by Race (B03002)",
+    "variables": ("NAME",
+                  "B03002_001E",   # Total (the race denominator)
+                  "B03002_003E",   # NH White alone
+                  "B03002_004E",   # NH Black or African American alone
+                  "B03002_005E",   # NH American Indian and Alaska Native alone
+                  "B03002_006E",   # NH Asian alone
+                  "B03002_012E"),  # Hispanic or Latino (any race)
+    "labels":    ("name",
+                  "race_total",
+                  "white_nh_count",
+                  "black_nh_count",
+                  "aian_nh_count",
+                  "asian_nh_count",
+                  "hispanic_count"),
+}
+
+# Pulled ONLY to verify the S31 claim that B03002_001 == B01001_001 for
+# positive-population tracts. It is not used to build any share.
+POP_TABLE: dict[str, Any] = {
+    "description": "Total Population (B01001) — denominator cross-check only",
+    "variables": ("NAME", "B01001_001E"),
+    "labels":    ("name", "total_pop_b01001"),
+}
+
+# The four modelled groups. `Other` is derived as a residual, never pulled.
+MODELLED_GROUPS: tuple[str, ...] = ("white_nh", "black_nh", "hispanic", "asian_nh")
+
+# Shares must sum to 1 for every positive-population tract. Census counts are
+# integers that partition the table total exactly, so the only admissible
+# departure is float rounding.
+SHARE_SUM_TOLERANCE: float = 1e-9
+
+
+# =============================================================
+# DOWNLOAD
+# =============================================================
+def download_table(c: Census, table_def: dict[str, Any], table_id: str,
+                   analysis_year: int, out_dir: str) -> pd.DataFrame:
+    """Pull one ACS table for every state + DC and write it to *out_dir*.
+
+    Delegates to 04's fetch_state_table so the request shape, the FIPS
+    construction and the failure semantics (log the state, keep going) are
+    identical to the five tables already in the pipeline.
+    """
+    acs_vintage = _acs.ACS_VINTAGE[analysis_year]
+    print(f"\nLoading {table_id} ({table_def['description']}) "
+          f"— ACS {acs_vintage} — analysis year {analysis_year}")
+
+    frames = [df for state in _acs.ALL_STATES
+              if (df := _acs.fetch_state_table(
+                  c.acs5, state, table_def, analysis_year, acs_vintage)) is not None]
+    if not frames:
+        raise RuntimeError(
+            f"No data collected for {table_id} {analysis_year}. This stage "
+            "raises rather than skipping the save: a partial race panel would "
+            "silently narrow the H9 extension sample.")
+
+    df = pd.concat(frames, ignore_index=True)
+    df = _acs.convert_numeric_columns(df)
+    df = _acs.handle_sentinels(df)
+
+    path = os.path.join(out_dir, f"acs_{table_id}_{analysis_year}.parquet")
+    df.to_parquet(path, index=False)
+    print(f"  Saved: {os.path.basename(path)}  ({len(df):,} tracts, "
+          f"{df['state_abbr'].nunique()} states)")
+    return df
+
+
+# =============================================================
+# DERIVATION
+# =============================================================
+def build_race_panel(race: pd.DataFrame, pop: pd.DataFrame) -> pd.DataFrame:
+    """Counts -> validated shares, with the residual Other constructed last.
+
+    Zero-population tracts keep their counts and receive NaN shares. They are
+    NOT dropped here and NOT assigned zero: a tract with no population has an
+    undefined composition, and which analyses can tolerate that is a decision
+    for the consumer, not for the loader.
+    """
+    df = race.copy()
+    df["fips11"] = df["fips11"].astype(str).str.zfill(11)
+
+    # ---- S31: verify the denominator claim rather than inheriting it --------
+    p = pop[["fips11", "total_pop_b01001"]].copy()
+    p["fips11"] = p["fips11"].astype(str).str.zfill(11)
+    df = df.merge(p, on="fips11", how="left")
+    pos = df["race_total"] > 0
+    agree = (df.loc[pos, "race_total"] == df.loc[pos, "total_pop_b01001"])
+    df.attrs["denominator_check_n"] = int(pos.sum())
+    df.attrs["denominator_check_agree"] = int(agree.sum())
+    df.attrs["denominator_check_pct"] = float(100.0 * agree.mean()) if pos.any() else float("nan")
+    print(f"\n  B03002_001 == B01001_001 for {int(agree.sum()):,} of "
+          f"{int(pos.sum()):,} positive-population tracts "
+          f"({100.0 * agree.mean():.4f}%)")
+
+    # ---- residual Other ----------------------------------------------------
+    modelled = df[["white_nh_count", "black_nh_count",
+                   "hispanic_count", "asian_nh_count"]].sum(axis=1)
+    df["other_count"] = df["race_total"] - modelled
+
+    # ---- shares ------------------------------------------------------------
+    tot = df["race_total"].astype(float)
+    denom = tot.where(tot > 0)                       # 0 -> NaN, never a divide-by-zero
+    for grp, col in (("white_nh", "white_nh_count"), ("black_nh", "black_nh_count"),
+                     ("hispanic", "hispanic_count"), ("asian_nh", "asian_nh_count"),
+                     ("other", "other_count"), ("aian_nh", "aian_nh_count")):
+        df[f"{grp}_share"] = df[col] / denom
+
+    df["zero_population"] = ~(tot > 0)
+    return df
+
+
+def validate_race_panel(df: pd.DataFrame) -> dict[str, Any]:
+    """S33 composition validation. Reports; asserts only what is genuinely fatal."""
+    share_cols = [f"{g}_share" for g in MODELLED_GROUPS] + ["other_share"]
+    pos = ~df["zero_population"]
+    s = df.loc[pos, share_cols].sum(axis=1)
+    resid = (s - 1.0).abs()
+
+    rep: dict[str, Any] = {
+        "n_tracts": int(len(df)),
+        "n_zero_population": int(df["zero_population"].sum()),
+        "n_positive_population": int(pos.sum()),
+        "max_abs_share_sum_residual": float(resid.max()) if len(resid) else 0.0,
+        "n_share_sum_outside_tolerance": int((resid > SHARE_SUM_TOLERANCE).sum()),
+        "n_negative_other_count": int((df["other_count"] < 0).sum()),
+        "n_share_below_0": int((df[share_cols] < 0).any(axis=1).sum()),
+        "n_share_above_1": int((df[share_cols] > 1).any(axis=1).sum()),
+        "n_missing_share_positive_pop": int(df.loc[pos, share_cols].isna().any(axis=1).sum()),
+        "denominator_check_n": df.attrs.get("denominator_check_n"),
+        "denominator_check_agree": df.attrs.get("denominator_check_agree"),
+        "denominator_check_pct": df.attrs.get("denominator_check_pct"),
+    }
+
+    print("\n  S33 composition validation")
+    for k, v in rep.items():
+        print(f"    {k:<34} {v}")
+
+    # A negative residual Other means the five modelled counts exceed the table
+    # total, which cannot happen if the variables are what their labels say.
+    # That is a substantive inconsistency, not a rounding artefact — no clipping.
+    if rep["n_negative_other_count"]:
+        raise AssertionError(
+            f"{rep['n_negative_other_count']} tracts have a NEGATIVE residual "
+            "Other count. White + Black + Hispanic + Asian exceeds B03002_001, "
+            "so at least one variable is not the group its label claims. This "
+            "is not clipped: fix the variable mapping.")
+    if rep["n_share_sum_outside_tolerance"]:
+        raise AssertionError(
+            f"{rep['n_share_sum_outside_tolerance']} positive-population tracts "
+            f"have shares summing outside {SHARE_SUM_TOLERANCE} of 1 "
+            f"(max residual {rep['max_abs_share_sum_residual']:.3e}).")
+    if df["fips11"].duplicated().any():
+        raise AssertionError("duplicate fips11 in the race panel.")
+    return rep
+
+
+# =============================================================
+# MAIN
+# =============================================================
+def main(allow_dirty: bool = False, force: bool = False) -> None:
+    _started = time.time()
+    _git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty,
+                                              "04b_acs_race_load.py")
+    _inputs = stage_inputs(BASE_DIR)
+    _declared = core_io.validate_inputs(_inputs, BASE_DIR)
+    _stale = core_io.assert_inputs_not_stale(_inputs, BASE_DIR, force,
+                                             "04b_acs_race_load.py")
+    raw_dir = os.path.join(BASE_DIR, RAW_DATA_DIR)
+    proc_dir = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+    os.makedirs(raw_dir, exist_ok=True)
+    os.makedirs(proc_dir, exist_ok=True)
+
+    c = Census(CENSUS_API_KEY)
+    written: list[str] = []
+    reports: dict[int, dict[str, Any]] = {}
+
+    for analysis_year in YEARS:
+        race = download_table(c, RACE_TABLE, "B03002", analysis_year, raw_dir)
+        pop = download_table(c, POP_TABLE, "B01001", analysis_year, raw_dir)
+
+        panel = build_race_panel(race, pop)
+        rep = validate_race_panel(panel)
+
+        keep = (["fips11", "state_fips", "county_fips", "tract_fips", "state_abbr",
+                 "analysis_year", "acs_vintage", "race_total", "total_pop_b01001",
+                 "white_nh_count", "black_nh_count", "aian_nh_count",
+                 "asian_nh_count", "hispanic_count", "other_count",
+                 "zero_population"]
+                + [f"{g}_share" for g in MODELLED_GROUPS]
+                + ["other_share", "aian_nh_share"])
+        out = panel[[c_ for c_ in keep if c_ in panel.columns]].copy()
+        path = os.path.join(proc_dir, f"acs_race_{analysis_year}.parquet")
+        out.to_parquet(path, index=False)
+        print(f"\n  Saved: {os.path.relpath(path, BASE_DIR)}  "
+              f"({len(out):,} tracts, {rep['n_zero_population']:,} zero-population)")
+        written.append(path)
+        reports[analysis_year] = rep
+
+    _manifest = core_io.stage_manifest(
+        analysis=ANALYSIS_NAME,
+        script="04b_acs_race_load.py",
+        base_dir=BASE_DIR,
+        input_paths=[],                 # downloads from the Census API
+        outputs=[core_io.project_relative(p, BASE_DIR) for p in written],
+        runtime_seconds=time.time() - _started,
+        git=_git,
+        seed=None,                      # this stage draws no randomness
+        stale_inputs=_stale,
+        extra={
+            "role": ("ACS B03002 race/ethnicity panel for the H9 supporting "
+                     "equity extension; ADDITIVE — modifies no canonical file"),
+            "declared_inputs": _declared,
+            "config": {
+                "table": "B03002",
+                "denominator": "B03002_001",
+                "modelled_groups": list(MODELLED_GROUPS),
+                "other": "residual = total - White - Black - Hispanic - Asian",
+                "aian_code": "B03002_005",
+                "asian_code": "B03002_006",
+                "share_sum_tolerance": SHARE_SUM_TOLERANCE,
+                "years": list(YEARS),
+                "validation": {str(k): v for k, v in reports.items()},
+            },
+        },
+    )
+    _rel = core_io.write_manifest(os.path.join(BASE_DIR, OUT_MANIFEST),
+                                  _manifest, BASE_DIR)
+    print(f"\n  {'provenance manifest':<44} {_rel}")
+    print("\nScript finished.")
+
+
+if __name__ == "__main__":
+    _parser = argparse.ArgumentParser(description=ANALYSIS_NAME)
+    _parser.add_argument("--allow-dirty", action="store_true",
+                         help="run even though the git working tree is dirty.")
+    _parser.add_argument("--force", action="store_true",
+                         help="run even though a declared input is stale.")
+    _args = _parser.parse_args()
+    ALLOW_DIRTY = _args.allow_dirty
+    FORCE_STALE = _args.force
+    _tee = core_io.Tee(sys.stdout, os.path.join(BASE_DIR, LOG_PATH))
+    _orig = sys.stdout
+    sys.stdout = _tee                                    # type: ignore[assignment]
+    try:
+        main(allow_dirty=_args.allow_dirty, force=_args.force)
+    finally:
+        sys.stdout = _orig
+        _tee.close()

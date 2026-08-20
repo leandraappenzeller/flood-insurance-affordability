@@ -1,4 +1,0 @@
-family,model,outcome,label,role,coef,se_hc1,se_cluster_county,n,n_counties,se_ratio_cluster_over_hc1
-H8b (M-4),free_clear_share x sfha_share,CER,coverage erosion (extensive: policies exit),interaction term,0.09569434528891982,0.046733405523721544,0.07043102158526529,24458,1985,1.5070808727926965
-H8b (M-4),free_clear_share x sfha_share,CDI,coverage decline (intensive: cover thins),interaction term,-0.01584546993422252,0.005085828539298234,0.007388880030030245,23335,1928,1.4528370299817062
-H8b (M-4),free_clear_share x sfha_share,DII_combined,deductible increase (intensive: risk retained),interaction term,0.01418745626953911,0.008914286559760478,0.009923448622167931,23335,1928,1.1132072719047266

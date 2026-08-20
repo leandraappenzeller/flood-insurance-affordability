@@ -1,2 +1,0 @@
-metric,label,transform,poverty_coef_per_pp,se,t,p,stars,poverty_coef_per_10pp,effect_per_10pp,effect_unit,n,r2,se_cluster,t_cluster,p_cluster,dof_cluster,effect_per_10pp_ci_lo,effect_per_10pp_ci_hi,status,superseded_by
-contents_takeup,Contents-coverage share (pp),pp,-0.43910785530031404,0.015262974354276197,-28.76948130213493,7.3989435936576e-181,***,-4.39107855300314,-4.39107855300314,pp,64015,0.15386344515597028,0.030021970250997822,-14.626217121300348,8.246572964466631e-47,2926,-4.979741861217793,-3.8024152447884885,SUPERSEDED_BY_CONTENTS_COVERAGE_SHARE,

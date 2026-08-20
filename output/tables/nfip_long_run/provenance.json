@@ -1,0 +1,288 @@
+{
+  "analysis": "national NFIP policies in force at calendar-year-end snapshots, 2009-2025 (descriptive context)",
+  "script": "15_nfip_long_run_policy_count.py",
+  "executed_utc": "2026-08-19T07:56:07+00:00",
+  "runtime_seconds": 981.805,
+  "environment": {
+    "python_version": "3.12.13",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "packages": {
+      "numpy": "2.5.0",
+      "pandas": "3.0.3",
+      "duckdb": "1.5.4",
+      "pyarrow": "24.0.0",
+      "scipy": "1.18.0",
+      "matplotlib": "3.11.0"
+    }
+  },
+  "git": {
+    "commit": "29a22d37895ba33ba6aace944702c93ccd76c3ac",
+    "branch": "sq-analysis",
+    "working_tree_dirty": true,
+    "dirty_entries": [
+      "M src/11_SQ3_equity.py",
+      " M tests/test_in_force_single_definition.py",
+      "?? docs/11_crs_2024_vintage_reconstruction_audit.md",
+      "?? docs/11_crs_community_to_tract_mapping_audit.md",
+      "?? docs/11_h9_crs_policy_rating_equity_implementation.md",
+      "?? docs/11_h9_crs_research_design_audit.md",
+      "?? docs/11_h9_fekrazad_politics_audit.md",
+      "?? docs/11_h9_final_measurement_audit.md",
+      "?? docs/11_h9_race_ethnicity_crs_participation_audit.md",
+      "?? docs/11_h9c_april_vs_december_snapshot_audit.md",
+      "?? docs/11_h9c_utah_snapshot_anomaly_audit.md",
+      "?? docs/11_multiple_loss_hotspot_research_design_audit.md",
+      "?? docs/11_nfip_community_participation_2024_audit.md",
+      "?? docs/nfip_long_run_policy_count_feasibility.md",
+      "?? src/04b_acs_race_load.py",
+      "?? src/11d_SQ3_h9_crs_equity.py",
+      "?? src/15_nfip_long_run_policy_count.py",
+      "?? src/sq3_h9_core.py",
+      "?? tests/test_h9_crs_policy_rating_equity.py",
+      "?? tests/test_nfip_long_run_policy_count.py"
+    ],
+    "untracked_artefacts_ignored": 35,
+    "allow_dirty_flag": true,
+    "reproducibility_status": "DIRTY working tree, permitted by --allow-dirty: the outputs correspond to the recorded commit PLUS uncommitted changes and must not be cited as reproducible from that commit"
+  },
+  "inputs": [
+    {
+      "path": "data/raw/FimaNfipPoliciesV2.parquet",
+      "sha256": "7f7a1b27e722c8448a9628afea3f64297b64b95d4c38da82cf1ccd82c4b8857e"
+    }
+  ],
+  "provenance": {
+    "inputs": [
+      {
+        "path": "data/raw/FimaNfipPoliciesV2.parquet",
+        "sha256": "7f7a1b27e722c8448a9628afea3f64297b64b95d4c38da82cf1ccd82c4b8857e",
+        "size_bytes": 4730960782,
+        "modified_utc": "2026-05-19T06:31:27+00:00",
+        "status": "read"
+      }
+    ],
+    "environment_files": [
+      {
+        "path": "environment.yml",
+        "sha256": "a29d66a4ef02c0c563269b074a7991ddb8fa777b7e40eb5048e99b5d71af0c86",
+        "size_bytes": 4898,
+        "modified_utc": "2026-07-28T12:00:36+00:00",
+        "status": "read"
+      },
+      {
+        "path": "requirements.lock.txt",
+        "sha256": "3f3376cebeb20a4359849a86c0245e5586d99898fbe5ee88356182907cb8bfd0",
+        "size_bytes": 15968,
+        "modified_utc": "2026-07-28T12:00:52+00:00",
+        "status": "read"
+      }
+    ],
+    "upstream_acquisition": {
+      "status": "absent",
+      "path": "data/provenance.json",
+      "unrecorded_acquisition_facts": [
+        "the OpenFEMA NFIP download date and dataset version (established by 00_nfip_data_load.py, not written down)",
+        "the ACS API call date (established by 04_acs_data_load.py, not written down)",
+        "the Census 2020<->2010 tract relationship file's date and download source (a manual download)"
+      ],
+      "note": "capturing these is a change to 00 and 04, which are outside the scope of the SQ1 pass that added this block. Until then this manifest can identify the FILES its numbers came from, by digest, but not WHEN those files were obtained."
+    }
+  },
+  "seed": null,
+  "warnings": [
+    "OpenFEMA API shed load on the optional cross-check years 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023; the required years and the vintage bridge completed, so the series is unaffected and the cross-check is narrower than intended."
+  ],
+  "stale_inputs_overridden": [],
+  "outputs": [
+    "output/tables/nfip_long_run/nfip_policies_in_force_2009_2025.csv",
+    "output/tables/nfip_long_run/nfip_policies_in_force_validation_2009_2018.csv",
+    "output/tables/nfip_long_run/nfip_policycount_counting_unit_diagnostic.csv",
+    "output/tables/nfip_long_run/nfip_2025_source_bridge.csv",
+    "output/tables/nfip_long_run/nfip_source_completeness.csv",
+    "output/tables/nfip_long_run/nfip_jurisdiction_scope.csv",
+    "output/tables/nfip_long_run/nfip_puerto_rico_diagnostic.csv",
+    "output/tables/nfip_long_run/nfip_diagnostic_reproduction.csv",
+    "output/tables/nfip_long_run/nfip_sfh_counting_unit_safety_check.csv",
+    "output/figures/diagnostics/nfip_policies_in_force_2009_2025.png"
+  ],
+  "role": "descriptive national context (stage 15); not a hypothesis test",
+  "declared_inputs": [
+    {
+      "path": "data/raw/FimaNfipPoliciesV2.parquet",
+      "produced_by": "(downloaded from OpenFEMA - FimaNfipPoliciesV2)",
+      "status": "present"
+    }
+  ],
+  "requested_years": [
+    2009,
+    2010,
+    2011,
+    2012,
+    2013,
+    2014,
+    2015,
+    2016,
+    2017,
+    2018,
+    2019,
+    2020,
+    2021,
+    2022,
+    2023,
+    2024,
+    2025
+  ],
+  "years_not_observable": [
+    2000,
+    2001,
+    2002,
+    2003,
+    2004,
+    2005,
+    2006,
+    2007,
+    2008
+  ],
+  "pre_2009_microdata": {
+    "available": false,
+    "reason": "OpenFEMA v2 declares its temporal coverage as 'Beginning January 1, 2009 (ongoing)'; FEMA states it does not hold complete policy records from before 2009 because of data-retention policy then in force.",
+    "emitted_as": "no row; documented as NOT OBSERVABLE FROM OPENFEMA MICRODATA"
+  },
+  "counting_unit": {
+    "primary": "SUM(policyCount)",
+    "definition": "FEMA: 'Insured units in an active status. A policy contract ceases to be in an active status as of the cancellation date or the expiration date.'",
+    "definition_source": "OpenFEMA DataSetFields API, openFemaDataSet=FimaNfipPolicies, datasetVersion=2",
+    "row_count_role": "diagnostic only, never the headline",
+    "deduplication_applied": false,
+    "deduplication_reason": "id is a per-row UUID and no policy identifier survives redaction; at a point-in-time snapshot the file behaves as term-level, so collapsing rows would invent a key that does not exist"
+  },
+  "in_force": {
+    "mode": "snapshot",
+    "snapshot_month_day": "12-31",
+    "dates": {
+      "2009": "2009-12-31",
+      "2010": "2010-12-31",
+      "2011": "2011-12-31",
+      "2012": "2012-12-31",
+      "2013": "2013-12-31",
+      "2014": "2014-12-31",
+      "2015": "2015-12-31",
+      "2016": "2016-12-31",
+      "2017": "2017-12-31",
+      "2018": "2018-12-31",
+      "2019": "2019-12-31",
+      "2020": "2020-12-31",
+      "2021": "2021-12-31",
+      "2022": "2022-12-31",
+      "2023": "2023-12-31",
+      "2024": "2024-12-31",
+      "2025": "2025-12-31"
+    },
+    "label": {
+      "2009": "policies in force at 2009-12-31, excluding records cancelled on or before that date",
+      "2010": "policies in force at 2010-12-31, excluding records cancelled on or before that date",
+      "2011": "policies in force at 2011-12-31, excluding records cancelled on or before that date",
+      "2012": "policies in force at 2012-12-31, excluding records cancelled on or before that date",
+      "2013": "policies in force at 2013-12-31, excluding records cancelled on or before that date",
+      "2014": "policies in force at 2014-12-31, excluding records cancelled on or before that date",
+      "2015": "policies in force at 2015-12-31, excluding records cancelled on or before that date",
+      "2016": "policies in force at 2016-12-31, excluding records cancelled on or before that date",
+      "2017": "policies in force at 2017-12-31, excluding records cancelled on or before that date",
+      "2018": "policies in force at 2018-12-31, excluding records cancelled on or before that date",
+      "2019": "policies in force at 2019-12-31, excluding records cancelled on or before that date",
+      "2020": "policies in force at 2020-12-31, excluding records cancelled on or before that date",
+      "2021": "policies in force at 2021-12-31, excluding records cancelled on or before that date",
+      "2022": "policies in force at 2022-12-31, excluding records cancelled on or before that date",
+      "2023": "policies in force at 2023-12-31, excluding records cancelled on or before that date",
+      "2024": "policies in force at 2024-12-31, excluding records cancelled on or before that date",
+      "2025": "policies in force at 2025-12-31, excluding records cancelled on or before that date"
+    },
+    "defined_in": "07_acs_nfip_match.in_force_predicate"
+  },
+  "sources": {
+    "local_extract": {
+      "path": "data/raw/FimaNfipPoliciesV2.parquet",
+      "role": "cross-check for 2009-2024; right-censored at approx 2025-09"
+    },
+    "openfema_api": {
+      "used": true,
+      "endpoint": "https://www.fema.gov/api/open/v2/FimaNfipPolicies",
+      "dataset": "FimaNfipPolicies",
+      "dataset_version": 2,
+      "http_requests_made": 237,
+      "cache_hits": 651,
+      "cache_path": "data/raw/openfema_v2_api/nfip_snapshot_partitions.json",
+      "cache_sha256": "e5a750eae58399b4b3fe70b32eac09ef4a492900a2fc39d4626f7647a195b01f",
+      "cache_entries": 888,
+      "queried_utc": "2026-08-19T07:56:07.946805+00:00",
+      "deprecation": "v2 frozen 2026-06-01; withdrawn 2026-10-15; successor v3",
+      "filter_shape": "canonical in-force rule translated to OData and asserted against 07's SQL predicate; snapshot partitioned by effective-date month, partition sum checked against an independent total",
+      "lookback_months": 48,
+      "required_years": [
+        2024,
+        2025
+      ],
+      "cross_check_years_requested": true,
+      "cross_check_years_delivered": [
+        2009,
+        2010,
+        2011,
+        2012,
+        2013,
+        2014,
+        2015
+      ],
+      "cross_check_years_unavailable": {
+        "2016": "OpenFEMA API failed after 9 attempts (HTTPError 503).",
+        "2017": "optional-phase time budget exhausted",
+        "2018": "optional-phase time budget exhausted",
+        "2019": "optional-phase time budget exhausted",
+        "2020": "optional-phase time budget exhausted",
+        "2021": "optional-phase time budget exhausted",
+        "2022": "optional-phase time budget exhausted",
+        "2023": "optional-phase time budget exhausted"
+      }
+    },
+    "fema_published_aggregate": {
+      "source": "FEMA, 'Total Policies in Force by Calendar Year', https://www.fema.gov/total-policies-force-calendar-year (page since retired; Internet Archive capture 2020-06-01, page 'Last Updated: 05/08/2020'). Measured at calendar year-end.",
+      "years": [
+        2009,
+        2010,
+        2011,
+        2012,
+        2013,
+        2014,
+        2015,
+        2016,
+        2017,
+        2018
+      ],
+      "values": {
+        "2009": 5700235,
+        "2010": 5645436,
+        "2011": 5646144,
+        "2012": 5620017,
+        "2013": 5568642,
+        "2014": 5406725,
+        "2015": 5205094,
+        "2016": 5081470,
+        "2017": 5133785,
+        "2018": 5178978
+      }
+    }
+  },
+  "source_vintage_gate": {
+    "bridge_year": 2024,
+    "max_abs_pct": 0.1,
+    "rationale": "Gate fixed before the bridge was computed. The series is read for year-over-year movement and its smallest |YoY| is 0.16 pp; a vintage difference below 0.10% cannot alter the sign or magnitude of any such reading, so it is a revision rather than a version break.",
+    "fixed_before_comparison": true,
+    "passed": true
+  },
+  "scope": {
+    "headline": "all NFIP jurisdictions (50 states + DC + territories)",
+    "alternative_reported": "50 states + DC, as a column",
+    "reason": "FEMA's published series sits closer to the all-jurisdiction total, which is evidence about what that series counts"
+  },
+  "interpretation_guard": "descriptive only. This is a national stock at annual snapshots, not the thesis analytical sample and not the CER. It identifies no causal effect of Risk Rating 2.0 or of any other reform; movements around a reform date are description, not estimation.",
+  "manifest_path": "output/tables/nfip_long_run/provenance.json"
+}
