@@ -1,0 +1,37 @@
+{
+  "script": "scripts/sq2_cap_diagnostic.py",
+  "environment": {
+    "python_version": "3.12.13",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "packages": {
+      "numpy": "2.5.0",
+      "pandas": "3.0.3",
+      "duckdb": "1.5.4",
+      "pyarrow": "24.0.0",
+      "scipy": "1.18.0",
+      "matplotlib": "3.11.0"
+    }
+  },
+  "status": "DIAGNOSTIC -- measurement and labelled sensitivity only; no filter added anywhere, no primary artefact rewritten",
+  "building_cap_usd": 250000,
+  "contents_cap_usd": 100000,
+  "cap_authority": "42 U.S.C. 4013; component-wise, never evaluated on the $350,000 sum",
+  "in_force_predicate_y0": "policyEffectiveDate  <= DATE '2023-12-31'\n      AND policyTerminationDate  > DATE '2023-12-31'\n      AND (cancellationDateOfFloodPolicy IS NULL\n           OR cancellationDateOfFloodPolicy > DATE '2023-12-31')",
+  "in_force_predicate_y1": "policyEffectiveDate  <= DATE '2024-12-31'\n      AND policyTerminationDate  > DATE '2024-12-31'\n      AND (cancellationDateOfFloodPolicy IS NULL\n           OR cancellationDateOfFloodPolicy > DATE '2024-12-31')",
+  "cdi_definition": "CDI = -(cov_mean_y1 - cov_mean_y0)/cov_mean_y0 with cov_mean = mean(totalBuildingInsuranceCoverage + COALESCE(totalContentsInsuranceCoverage,0)) per in-force policy",
+  "frozen_cdi_tau_hat": 0.0100837998539587,
+  "frozen_cdi_lr_envelope_pct": [
+    0.98274413337067,
+    1.66719710137831
+  ],
+  "n_boot_diagnostic": 500,
+  "n_cdi_panel": 23462,
+  "outputs": [
+    "output\\tables\\diagnostics\\sq2_cap\\sq2_cap_shares_tract_2023.parquet",
+    "output\\tables\\diagnostics\\sq2_cap\\sq2_cap_shares_tract_2024.parquet",
+    "output\\tables\\diagnostics\\sq2_cap\\sq2_cap_share_by_fiar.csv",
+    "output\\tables\\diagnostics\\sq2_cap\\sq2_cdi_by_cap_bin.csv",
+    "output\\tables\\diagnostics\\sq2_cap\\sq2_cap_sensitivity.csv",
+    "output\\figures\\diagnostics\\sq2_cap_share_diagnostic.png"
+  ]
+}

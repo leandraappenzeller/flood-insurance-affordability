@@ -1,0 +1,45 @@
+{
+  "script": "scripts/sq2_dii_diagnostic.py",
+  "environment": {
+    "python_version": "3.12.13",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "packages": {
+      "numpy": "2.5.0",
+      "pandas": "3.0.3",
+      "duckdb": "1.5.4",
+      "pyarrow": "24.0.0",
+      "scipy": "1.18.0",
+      "matplotlib": "3.11.0"
+    }
+  },
+  "status": "DIAGNOSTIC -- measurement only; no constant, filter or artefact of 10_SQ2_threshold.py / 10b_SQ2_robustness.py changed",
+  "deductible_usd_map": {
+    "0": 500,
+    "1": 1000,
+    "2": 2000,
+    "3": 3000,
+    "4": 4000,
+    "5": 5000,
+    "9": 750,
+    "A": 10000,
+    "B": 15000,
+    "C": 20000,
+    "D": 25000,
+    "E": 50000,
+    "F": 1250,
+    "G": 1500,
+    "H": 200
+  },
+  "dii_sign": 1,
+  "dii_headline_definition": "H3 'DII' = DII_combined = DII_SIGN * (mean_deductible_combined_y1 - mean_deductible_combined_y0) / mean_deductible_combined_y0, where the per-policy combined deductible is building$ + (contents$ only when contents coverage > 0), NULL when the building code is NULL/unmapped",
+  "manual_available": false,
+  "manual_note": "The NFIP Flood Insurance Manual is not in this project; no PDF exists anywhere in the tree. The statutory minimum by coverage amount and pre-FIRM status is therefore NOT quoted and NOT reconstructed. The floor used is the empirical mode.",
+  "floor_usd_empirical_mode": 1250.0,
+  "ceiling_usd_observed_max": 10000.0,
+  "api_user_guide_available": false,
+  "new_renewal_field_note": "apiuserguide.pdf is not in the project, so no documented new/renewal indicator can be quoted. The raw schema carries originalNBDate, policyTermIndicator, waitingPeriodType and rolloverTransferCode. D6 uses originalNBDate under a STATED assumption (new business iff originalNBDate >= that record's policyEffectiveDate); the code meanings of the other three are undocumented here and are not used.",
+  "frozen_dii_tau_hat": 0.0082659235999916,
+  "frozen_dii_existence_p": 0.3773113443278361,
+  "n_dii_panel": 23462,
+  "n_boot_diagnostic": 500
+}
