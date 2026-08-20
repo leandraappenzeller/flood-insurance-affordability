@@ -75,7 +75,7 @@ def _hansen_quick2_sn(Zs: np.ndarray, e: np.ndarray, cqq: np.ndarray) -> np.ndar
 
 
 def _setup(q: np.ndarray, y: np.ndarray, X: np.ndarray, trim: float = 0.15):
-    grid = tr.build_threshold_grid(q, trim, None, 0.0)
+    grid = tr.build_threshold_grid_hansen_trim(q, trim, None, 0.0)
     prep = tr._existence_prepare(q, X, grid)
     Zs, mi, order = prep["Zs"], prep["mi"], prep["order"]
     ys = y[order]
@@ -166,7 +166,7 @@ class TestBootstrapConstruction:
 
     def test_reproducible_and_p_in_unit_interval(self) -> None:
         q, y, X = _synth(seed=11)
-        grid = tr.build_threshold_grid(q, 0.15, None, 0.0)
+        grid = tr.build_threshold_grid_hansen_trim(q, 0.15, None, 0.0)
         a = tr.existence_test(y, q, X, grid, n_boot=25, seed=4)
         b = tr.existence_test(y, q, X, grid, n_boot=25, seed=4)
         assert a["existence_p"] == b["existence_p"]
@@ -177,7 +177,7 @@ class TestBootstrapConstruction:
         """The declared deviation from his mean(fboot >= ftest): the p can never
         be 0, and its smallest attainable value is 1/(1+B)."""
         q, y, X = _synth(seed=13, break_at=0.010)   # strong break -> no draw beats it
-        grid = tr.build_threshold_grid(q, 0.15, None, 0.0)
+        grid = tr.build_threshold_grid_hansen_trim(q, 0.15, None, 0.0)
         for B in (10, 50):
             p = tr.existence_test(y, q, X, grid, n_boot=B, seed=2)["existence_p"]
             assert p >= 1.0 / (1 + B) - 1e-15
@@ -188,9 +188,9 @@ class TestBootstrapConstruction:
         than data with no break at all, at the same draw count and seed."""
         grid_kw = dict(n_boot=40, seed=8)
         q1, y1, X1 = _synth(n=400, seed=21, break_at=0.011)
-        g1 = tr.build_threshold_grid(q1, 0.15, None, 0.0)
+        g1 = tr.build_threshold_grid_hansen_trim(q1, 0.15, None, 0.0)
         q0, y0, X0 = _synth(n=400, seed=21)
-        g0 = tr.build_threshold_grid(q0, 0.15, None, 0.0)
+        g0 = tr.build_threshold_grid_hansen_trim(q0, 0.15, None, 0.0)
         p_break = tr.existence_test(y1, q1, X1, g1, **grid_kw)["existence_p"]
         p_flat = tr.existence_test(y0, q0, X0, g0, **grid_kw)["existence_p"]
         assert p_break < p_flat
@@ -206,7 +206,7 @@ class TestSingleProcedure:
 
     def test_existence_test_returns_one_p_value(self) -> None:
         q, y, X = _synth(seed=17)
-        grid = tr.build_threshold_grid(q, 0.15, None, 0.0)
+        grid = tr.build_threshold_grid_hansen_trim(q, 0.15, None, 0.0)
         res = tr.existence_test(y, q, X, grid, n_boot=5, seed=1)
         p_keys = [k for k in res if k.startswith("p") or k.endswith("_p")]
         assert p_keys == ["existence_p"], f"more than one existence p-value: {p_keys}"

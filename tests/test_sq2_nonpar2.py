@@ -139,7 +139,7 @@ def _well_scaled_case(seed: int = 11, n: int = 300):
     gamma = 900.0
     y = np.where(q <= gamma, 1.0 + 0.004 * q, 3.0 + 0.001 * q) + rng.normal(0, 0.4, n)
     X = np.empty((n, 0))
-    grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, None, tr.MIN_REGIME_FRAC)
+    grid = tr.build_threshold_grid(q, None, tr.MIN_REGIME_FRAC)
     tau, sse_seq, fit = tr.estimate_threshold(y, q, X, grid)
     r1 = tr._regime_difference(q, X, fit["coef"]) ** 2
     return q, r1, fit, tau, sse_seq, grid, y, X
@@ -257,7 +257,7 @@ class TestScaleDiagnostic:
         for tag, scale in (("ratio", 1.0), ("percentage_points", 100.0)):
             q = q_ratio * scale
             X = np.empty((n, 0))
-            grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, None, tr.MIN_REGIME_FRAC)
+            grid = tr.build_threshold_grid(q, None, tr.MIN_REGIME_FRAC)
             tau, sse_seq, fit = tr.estimate_threshold(y, q, X, grid)
             r1 = tr._regime_difference(q, X, fit["coef"]) ** 2
             out[tag] = {"tau": tau, "fit": fit, "sse_seq": sse_seq, "grid": grid,
@@ -346,7 +346,7 @@ class TestNoFallbackAndHonestFailure:
         q = rng.uniform(0.002, 0.030, n)
         y = np.where(q <= 0.012, 0.1 + 2.0 * q, 0.2 + 0.5 * q) + rng.normal(0, 0.02, n)
         X = np.empty((n, 0))
-        grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, None, tr.MIN_REGIME_FRAC)
+        grid = tr.build_threshold_grid(q, None, tr.MIN_REGIME_FRAC)
         tau, _sse, fit = tr.estimate_threshold(y, q, X, grid)
         k = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau,
                                    nonpar=tr.ETA_NONPAR_KERNEL)
@@ -368,7 +368,7 @@ class TestNoFallbackAndHonestFailure:
         q = rng.uniform(0.002, 0.030, n)
         y = np.where(q <= 0.012, 0.1 + 2.0 * q, 0.2 + 0.5 * q) + rng.normal(0, 0.02, n)
         X = np.empty((n, 0))
-        grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, None, tr.MIN_REGIME_FRAC)
+        grid = tr.build_threshold_grid(q, None, tr.MIN_REGIME_FRAC)
         tau, _s, fit = tr.estimate_threshold(y, q, X, grid)
         k = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau, nonpar=2)
         if k["ok"]:

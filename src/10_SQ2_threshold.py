@@ -267,8 +267,25 @@ FORCE_STALE: bool = False
 ANALYSIS_STATES: Union[str, List[str]] = "ALL"   # "ALL", or a list of 2-letter state codes
 BASELINE_YEAR: int = 2023
 OUTCOME_YEARS: Tuple[int, int] = (2023, 2024) # (earlier, later) for the change-based outcomes
-TRIM_FRACTION: float = 0.15                   # trim 15% from each tail (Hansen Assumption 1.8)
-MIN_REGIME_FRAC: float = 0.10                 # every candidate split must leave >= this weighted share/regime
+# ADMISSIBILITY IS A REGIME-SIZE FLOOR, AND NOTHING ELSE (D-B, 2026-08-20).
+# TRIM_FRACTION was deleted with the quantile-trim rule it parameterised; see
+# build_threshold_grid() for the measurement that retired it and
+# build_threshold_grid_hansen_trim() for where Hansen's own trim still lives.
+#
+# 0.05, halved from the 0.10 that was inert under the 15% trim: with the trim
+# gone the floor is the ONLY admissibility rule, so it has to be set on its own
+# merits rather than as a backstop that never bound. At 0.05 the smaller regime
+# still carries ~1,170 tracts on the CDI/DII samples and ~1,275 on CER's --
+# ample for a two-parameter line -- while still rejecting CER's 329-tract
+# (1.29%) growth tail, where the global SSE minimum sits.
+MIN_REGIME_FRAC: float = 0.05                 # every candidate split must leave >= this share of tracts per regime
+
+# What the threshold grid's admissibility rule IS, carried into every manifest so
+# the artefact states it rather than leaving a reader to infer it from the
+# absence of a trim_fraction key.
+ADMISSIBILITY_RULE: str = (
+    "regime-size floor only: every candidate leaves >= MIN_REGIME_FRAC of the "
+    "tracts on each side; NO quantile trim (D-B, 2026-08-20)")
 # THE POINT ESTIMATOR SEARCHES EVERY ADMISSIBLE OBSERVED VALUE -- Hansen's own
 # `qs <- unique(q)`, uncapped. None means "no cap".
 #
@@ -682,12 +699,13 @@ def low_regime_counts(q: np.ndarray, candidates: np.ndarray) -> np.ndarray:
 
 def build_threshold_grid(
     q: np.ndarray,
-    trim_fraction: float, max_points: Optional[int], min_regime_frac: float,
+    max_points: Optional[int], min_regime_frac: float,
 ) -> np.ndarray:
     """
-    Candidate thresholds, built the way Hansen builds them.
+    Candidate thresholds: THE PIPELINE RULE. Observed values, admissible by a
+    REGIME-SIZE FLOOR. No quantile trim.
 
-    THE RULE, AND WHERE IT COMES FROM. thr_test.R (L83-91) and thr_het.R
+    WHERE THE CANDIDATE SET COMES FROM. thr_test.R (L83-91) and thr_het.R
     (L105-113) are byte-identical on this point:
 
         qs  <- unique(q)                              # observed values only
@@ -697,8 +715,8 @@ def build_threshold_grid(
         qs  <- qs[sq>0]
 
     and thr_est.R (L113, L136) searches the same `unique(q)` under a
-    parameter-count guard instead of a percentage trim. Three properties follow,
-    and this function reproduces all three:
+    parameter-count guard instead of a percentage trim. Three properties of his
+    CANDIDATE SET follow, and this function reproduces all three:
 
       1. EVERY CANDIDATE IS AN OBSERVED VALUE. SSE(gamma) is a STEP function --
          it changes only when the partition changes, and the partition changes
@@ -710,54 +728,126 @@ def build_threshold_grid(
          rule the project uses elsewhere for reporting) returns numbers that are
          generally not observed.
       2. ADMISSIBILITY IS A COUNT, under the exact `q <= gamma` split rule --
-         his cqq, computed here by low_regime_counts(). The bounds are his:
-         floor(n*trim_fraction) and floor(n*(1-trim_fraction)), inclusive.
+         his cqq, computed here by low_regime_counts().
       3. TIES CANNOT BE SPLIT. All observations sharing a value share one
          candidate and land on the same side of it, in his code and here,
          because the candidate set is the unique values and the rule is `<=`.
 
-    WHAT THIS PROJECT ADDS, and why each is not Hansen:
+    WHAT THIS PROJECT REPLACES, AND WHY (D-B, 2026-08-20)
+    ------------------------------------------------------
+    His ADMISSIBILITY rule -- the symmetric quantile trim above -- is replaced
+    by a regime-size floor: every candidate must leave at least
+    *min_regime_frac* of the tracts on EACH side. The two rules answer different
+    questions. A trim asks "is this candidate far enough from the ends of the q
+    distribution?"; a floor asks "does each regime have enough observations to
+    estimate a line?". Only the second is a statement about whether the model is
+    estimable, and the second is what the estimator actually needs.
 
-      * min_regime_frac -- a second floor requiring at least this share of the
-        TRACTS on each side. Hansen has no such rule (thr_est.R guards on
-        k+1 < ci < n-k-1, a parameter-count guard). At the approved
-        TRIM_FRACTION = 0.15 it is implied by the trim and never binds; it is
-        kept because 10b runs trim variants down to 0.10, where the two bounds
-        nearly coincide, and a floor that is documented and inert is preferable
-        to one that silently is not there.
-      * max_points -- a COMPUTATIONAL CAP, and `None` means there is none.
-        Hansen never caps: he searches every unique value, and so does the POINT
-        ESTIMATOR here (GRID_MAX_POINTS is None). The cap survives only for the
-        EXISTENCE BOOTSTRAP (EXISTENCE_GRID_MAX_POINTS), which re-sweeps the
-        objective once per replicate and would otherwise cost 26 minutes per
-        three outcomes instead of 25 seconds. When it does bind, a deterministic
-        evenly-spaced subset is taken BY RANK from the admissible OBSERVED values
-        -- never by generating interpolated quantile values -- so the retained
-        set is a subset of Hansen's and every element of it is still an observed
-        FIAR. That is an approximation of his SEARCH, never of his RULE.
+    THE MEASUREMENT THAT FORCED IT. Under the retired TRIM_FRACTION = 0.15 the
+    primary grid ended at q = 0.0167, and the global minimum of SSE(gamma) lay
+    OUTSIDE it for all three outcomes -- so tau_hat was the argmin of a
+    TRUNCATED objective, and every stage conditioning on tau_hat (Stage 3
+    regimes, Stage 4A slope test, Stage 5 verdict) inherited that truncation.
+    Measured 2026-08-20 by src/sq2_trim_diagnostic.py
+    (output/tables/diagnostics/sq2_trim_local_minima.csv):
+
+        CDI  a local minimum at gamma = 0.018955 with LR 0.093 against
+             tau_hat's 4.155 -- deeper, and statistically indistinguishable
+             from tau_hat, but excluded by the 15% window;
+        CDI  the accepted LR set's upper outer bound sat exactly ON the grid
+             edge, which is what a truncated set looks like;
+        DII  its global minimum, gamma = 0.018654, likewise excluded.
+
+    WHY THE FLOOR IS STILL A REAL RESTRICTION. It is not "no rule". At
+    MIN_REGIME_FRAC = 0.05 it still excludes CER's growth tail: CER's global
+    SSE minimum sits at gamma = 0.033509, which leaves 329 of 25,505 tracts
+    (1.29%) in the upper regime -- far too few to fit a line, and exactly the
+    kind of candidate an admissibility rule exists to reject.
+
+    max_points is a COMPUTATIONAL CAP, and `None` means there is none. Hansen
+    never caps: he searches every unique value, and so does the POINT ESTIMATOR
+    here (GRID_MAX_POINTS is None). When it does bind, a deterministic
+    evenly-spaced subset is taken BY RANK from the admissible OBSERVED values --
+    never by generating interpolated quantile values -- so the retained set is a
+    subset and every element of it is still an observed FIAR.
+
+    Hansen's own trim rule is NOT gone from the repository: it lives in
+    build_threshold_grid_hansen_trim() below, which the Hansen replication, the
+    trim diagnostic's ladder and 10b's `trim_0.15_legacy` row call BY NAME.
+    There is no hidden trim path -- reaching the retired rule requires naming it.
 
     Returns
     -------
     np.ndarray
         Sorted candidate gamma values, each an observed element of *q*.
     """
-    # PROVENANCE: Hansen thr_test.R L83-91 / thr_het.R L105-113 — implemented as
-    # published (observed unique values; count-based trim under `q <= gamma`);
-    # min_regime_frac and max_points are this project's additions, see above.
+    # PROVENANCE: Hansen thr_test.R L83-91 / thr_het.R L105-113 for the CANDIDATE
+    # SET (observed unique values, counted under `q <= gamma`). The ADMISSIBILITY
+    # rule is this project's, not his -- see D-B above. max_points is this
+    # project's computational cap.
     n = len(q)
     qs = np.unique(q)                       # his `unique(q)`, already sorted
     cqq = low_regime_counts(q, qs)          # his `cqq`
 
+    # The regime-size floor, expressed in his counts so both sides describe the
+    # same partition: at least min_regime_frac * n tracts BELOW and ABOVE.
+    admissible = (cqq >= min_regime_frac * n) & ((n - cqq) >= min_regime_frac * n)
+    candidates = qs[admissible]
+
+    return _apply_max_points(candidates, max_points)
+
+
+def build_threshold_grid_hansen_trim(
+    q: np.ndarray,
+    trim_fraction: float, max_points: Optional[int], min_regime_frac: float,
+) -> np.ndarray:
+    """
+    Candidate thresholds under HANSEN'S OWN symmetric quantile trim, kept for the
+    three places that legitimately need his published rule rather than this
+    project's (D-B, 2026-08-20):
+
+      * src/sq2_validate_hansen.py -- the replication. It compares this code
+        against Hansen's PUBLISHED numbers, which were produced under his trim;
+        reproducing them without it would be reproducing something else.
+      * src/sq2_trim_diagnostic.py -- the trim ladder, whose entire subject is
+        what the trim does. Its 0.15 rung must remain the retired production
+        grid, element for element.
+      * 10b_SQ2_robustness.py's `trim_0.15_legacy` variant -- the row that lets
+        the thesis show what the retired convention gave.
+
+    IT IS NOT REACHABLE BY ACCIDENT. The pipeline calls build_threshold_grid(),
+    which takes no trim argument at all, so no stage can drift back onto this
+    rule by defaulting a parameter. A caller that wants the trim has to name
+    this function.
+
+    The trim is applied ON TOP OF the regime floor, both in his counts:
+        floor(n * trim_fraction) <= cqq <= floor(n * (1 - trim_fraction))
+    with his flooring and his inclusive bounds. Passing trim_fraction = 0.0
+    reproduces thr_est.R, which takes no trim argument.
+    """
+    # PROVENANCE: Hansen thr_test.R L83-91 / thr_het.R L105-113 — implemented as
+    # published (observed unique values; count-based trim under `q <= gamma`).
+    n = len(q)
+    qs = np.unique(q)
+    cqq = low_regime_counts(q, qs)
+
     # His trim, with his flooring and his inclusive bounds.
     admissible = (cqq >= math.floor(n * trim_fraction)) & (cqq <= math.floor(n * (1.0 - trim_fraction)))
-    # This project's additional regime floor, expressed in the same counts so
-    # both rules describe the same partition.
+    # The regime floor still applies underneath, so a rung below the floor
+    # cannot silently produce a one-observation regime.
     admissible &= (cqq >= min_regime_frac * n) & ((n - cqq) >= min_regime_frac * n)
     candidates = qs[admissible]
 
-    # Computational cap: an evenly spaced subset BY RANK of the admissible
-    # observed values. np.unique guards the degenerate case where rounding maps
-    # two ranks onto one index. max_points=None -> full Hansen search.
+    return _apply_max_points(candidates, max_points)
+
+
+def _apply_max_points(candidates: np.ndarray, max_points: Optional[int]) -> np.ndarray:
+    """The computational cap, shared by both grid rules so they cannot diverge.
+
+    An evenly spaced subset BY RANK of the admissible observed values. np.unique
+    guards the degenerate case where rounding maps two ranks onto one index.
+    max_points=None -> no cap, the full search.
+    """
     if max_points is not None and len(candidates) > max_points:
         idx = np.unique(np.round(np.linspace(0, len(candidates) - 1, max_points)).astype(int))
         candidates = candidates[idx]
@@ -3119,14 +3209,14 @@ def estimate_outcome_h3(
     try:
         # STAGE 2 (location) and the LR profile run on the FULL admissible
         # observed-value support -- Hansen's own uncapped search.
-        grid = build_threshold_grid(q, TRIM_FRACTION, GRID_MAX_POINTS, MIN_REGIME_FRAC)
+        grid = build_threshold_grid(q, GRID_MAX_POINTS, MIN_REGIME_FRAC)
         if len(grid) == 0:
             raise ThresholdSampleTooThin(f"empty grid for {outcome} (n={n})")
         # STAGE 1 (existence) takes its supremum over the SAME admissible
         # observed-value support. Reducing it would change the statistic, so the
         # confirmatory test does not reduce it.
         grid_existence = build_threshold_grid(
-            q, TRIM_FRACTION, EXISTENCE_GRID_MAX_POINTS, MIN_REGIME_FRAC)
+            q, EXISTENCE_GRID_MAX_POINTS, MIN_REGIME_FRAC)
         tau_hat, sse_seq, fit = estimate_threshold(y, q, X, grid)
         sse_null = fit_null_model(y, q, X)["sse"]
         # --- STAGE 2b over the SAME grid, with no re-fitting and no re-search:
@@ -3961,7 +4051,7 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
         "mode": mode, "n_boot": n_boot, "seed": RANDOM_SEED, "spec": MODEL_SPECIFICATION,
         "weighting": WEIGHTING, "fiar_definition": "CBO", "q_col": q_col,
         "baseline_year": BASELINE_YEAR, "outcome_years": list(OUTCOME_YEARS),
-        "trim_fraction": TRIM_FRACTION, "min_regime_frac": MIN_REGIME_FRAC,
+        "admissibility_rule": ADMISSIBILITY_RULE, "min_regime_frac": MIN_REGIME_FRAC,
         "grid_max_points": GRID_MAX_POINTS, "controls": [], "alpha": H3_ALPHA,
     }
     inputs = {

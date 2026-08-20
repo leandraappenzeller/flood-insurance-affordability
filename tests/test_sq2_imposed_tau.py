@@ -87,7 +87,7 @@ class TestTheImposedThresholdIsUsedVerbatim:
         q = df["FIAR_median"].to_numpy(float)
         y = df["CER"].to_numpy(float)
         X = np.empty((len(y), 0))
-        grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS,
+        grid = tr.build_threshold_grid(q, tr.GRID_MAX_POINTS,
                                        tr.MIN_REGIME_FRAC)
         tau_free, _, _ = tr.estimate_threshold(y, q, X, grid)
         assert tau_free != IMPOSED_TAU
@@ -104,7 +104,7 @@ class TestTheImposedThresholdIsUsedVerbatim:
         direct = tr.regime_relationship(fit, tr.hc0_vcov(fit["Z"], fit["resid"]), IMPOSED_TAU)
 
         got = rob._variant_estimate(tr, df, "CER", "FIAR_median",
-                                    tr.TRIM_FRACTION, n_boot=5, seed=1,
+                                    tr.MIN_REGIME_FRAC, n_boot=5, seed=1,
                                     fixed_tau=IMPOSED_TAU)
         assert got["estimation_ok"], got.get("estimation_error")
         assert got["tau_hat"] == IMPOSED_TAU
@@ -120,7 +120,7 @@ class TestTheImposedThresholdIsUsedVerbatim:
         run."""
         df = _frame()
         got = rob._variant_estimate(tr, df, "CER", "FIAR_median",
-                                    tr.TRIM_FRACTION, n_boot=5, seed=1,
+                                    tr.MIN_REGIME_FRAC, n_boot=5, seed=1,
                                     fixed_tau=IMPOSED_TAU)
         assert np.isnan(got["existence_p_raw"])
         assert got["imposed_tau"] is True
@@ -151,9 +151,9 @@ class TestNothingInTheImposedPathCanSearch:
         """With no bootstrap left in the imposed path, the result is deterministic:
         two different seeds must give bit-identical output."""
         df = _frame()
-        a = rob._variant_estimate(tr, df, "CER", "FIAR_median", tr.TRIM_FRACTION,
+        a = rob._variant_estimate(tr, df, "CER", "FIAR_median", tr.MIN_REGIME_FRAC,
                                   n_boot=5, seed=1, fixed_tau=IMPOSED_TAU)
-        b = rob._variant_estimate(tr, df, "CER", "FIAR_median", tr.TRIM_FRACTION,
+        b = rob._variant_estimate(tr, df, "CER", "FIAR_median", tr.MIN_REGIME_FRAC,
                                   n_boot=999, seed=12345, fixed_tau=IMPOSED_TAU)
         for key in ("tau_hat", "beta_below", "beta_above", "delta_beta",
                     "delta_beta_se", "slope_p_one_sided",
@@ -166,9 +166,9 @@ class TestImposingIsDifferentFromSearching:
         """If imposing and searching gave the same numbers on this panel, every
         test above would pass vacuously."""
         df = _frame()
-        imposed = rob._variant_estimate(tr, df, "CER", "FIAR_median", tr.TRIM_FRACTION,
+        imposed = rob._variant_estimate(tr, df, "CER", "FIAR_median", tr.MIN_REGIME_FRAC,
                                         n_boot=5, seed=1, fixed_tau=IMPOSED_TAU)
-        free = rob._variant_estimate(tr, df, "CER", "FIAR_median", tr.TRIM_FRACTION,
+        free = rob._variant_estimate(tr, df, "CER", "FIAR_median", tr.MIN_REGIME_FRAC,
                                      n_boot=5, seed=1, fixed_tau=None)
         assert imposed["tau_hat"] != free["tau_hat"]
         assert imposed["delta_beta"] != free["delta_beta"]
@@ -223,7 +223,7 @@ class TestStage2bIsTheSameProcedureInBothFiles:
         y = sub["CER"].to_numpy(float)
         q = sub["FIAR_median"].to_numpy(float)
         X = np.empty((len(y), 0))
-        grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS,
+        grid = tr.build_threshold_grid(q, tr.GRID_MAX_POINTS,
                                        tr.MIN_REGIME_FRAC)
         tau_hat, sse_seq, fit = tr.estimate_threshold(y, q, X, grid)
         eta = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat)
@@ -243,7 +243,7 @@ class TestStage2bIsTheSameProcedureInBothFiles:
 
         # --- 10b's free variant
         got = rob._variant_estimate(tr, df, "CER", "FIAR_median",
-                                    tr.TRIM_FRACTION, n_boot=5, seed=1,
+                                    tr.MIN_REGIME_FRAC, n_boot=5, seed=1,
                                     fixed_tau=None)
         assert got["estimation_ok"], got.get("estimation_error")
         assert got["tau_hat"] == pytest.approx(tau_hat, rel=0, abs=0)
@@ -275,7 +275,7 @@ class TestStage2bIsTheSameProcedureInBothFiles:
         was handed to them."""
         df = _frame()
         got = rob._variant_estimate(tr, df, "CER", "FIAR_median",
-                                    tr.TRIM_FRACTION, n_boot=5, seed=1,
+                                    tr.MIN_REGIME_FRAC, n_boot=5, seed=1,
                                     fixed_tau=IMPOSED_TAU)
         assert got["tau_ci_ok"] is False
         assert got["tau_ci_method"] == tr.TAU_CI_METHOD_NOT_APPLICABLE_IMPOSED
@@ -290,7 +290,7 @@ class TestStage2bIsTheSameProcedureInBothFiles:
         confidence set at all, and still returns a complete, usable row."""
         df = _frame()
         got = rob._variant_estimate(tr, df, "CER", "FIAR_median",
-                                    tr.TRIM_FRACTION, n_boot=5, seed=1,
+                                    tr.MIN_REGIME_FRAC, n_boot=5, seed=1,
                                     fixed_tau=IMPOSED_TAU)
         assert got["tau_ci_ok"] is False
         assert got["estimation_ok"] is True

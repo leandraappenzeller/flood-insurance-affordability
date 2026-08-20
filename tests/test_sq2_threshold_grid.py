@@ -71,12 +71,24 @@ def _sample(n: int = 400, seed: int = 3, ties: bool = False) -> np.ndarray:
     return q
 
 
-def _grid(q, trim=None, cap=None, floor=None):
+def _grid(q, cap=None, floor=None):
+    """THE PIPELINE RULE (D-B, 2026-08-20): regime floor only, no trim."""
     return tr.build_threshold_grid(
         q,
-        tr.TRIM_FRACTION if trim is None else trim,
         tr.GRID_MAX_POINTS if cap is None else cap,
         tr.MIN_REGIME_FRAC if floor is None else floor,
+    )
+
+
+def _grid_trim(q, trim, cap=None, floor=0.0):
+    """HANSEN'S RULE, named explicitly. Used by the tests whose subject IS his
+    quantile trim -- the agreement-with-published-R block below, and the bounds
+    check. The pipeline no longer has a trim, so these tests would otherwise be
+    testing a rule nothing implements."""
+    return tr.build_threshold_grid_hansen_trim(
+        q, trim,
+        tr.GRID_MAX_POINTS if cap is None else cap,
+        floor,
     )
 
 
@@ -134,7 +146,7 @@ class TestTrimAndRegimeFloor:
         q = _sample(500)
         n = len(q)
         lo, hi = math.floor(n * trim), math.floor(n * (1 - trim))
-        for g in _grid(q, trim=trim):
+        for g in _grid_trim(q, trim):
             c = int((q <= g).sum())
             assert lo <= c <= hi, f"gamma={g} leaves {c} tracts below; bounds [{lo}, {hi}]"
 
@@ -168,7 +180,7 @@ class TestTiesAreNeverSplit:
 
     def test_a_candidate_equal_to_a_tied_value_takes_all_of_it(self) -> None:
         q = np.array([1.0] * 5 + [2.0] * 40 + [3.0] * 40 + [4.0] * 5)
-        grid = _grid(q, trim=0.10, floor=0.10)
+        grid = _grid(q, floor=0.10)
         assert 2.0 in grid.tolist()
         assert int((q <= 2.0).sum()) == 45      # all five 1.0s and all forty 2.0s
 
@@ -249,7 +261,7 @@ class TestAgreesWithHansensRule:
         """With min_regime_frac disabled and the cap inert, the Python grid must
         equal Hansen's rule EXACTLY -- his trim is then the only restriction."""
         q = _sample(400, ties=ties)
-        ours = _grid(q, trim=trim, cap=10**9, floor=0.0)
+        ours = _grid_trim(q, trim, cap=10**9, floor=0.0)
         assert np.array_equal(ours, _hansen_rule(q, trim))
 
     def test_matches_on_hansens_own_durlauf_johnson_data(self) -> None:
@@ -265,22 +277,38 @@ class TestAgreesWithHansensRule:
         q = raw[keep, 0]
         assert len(q) > 50
         for trim in (0.10, 0.15, 0.20):
-            ours = _grid(q, trim=trim, cap=10**9, floor=0.0)
+            ours = _grid_trim(q, trim, cap=10**9, floor=0.0)
             assert np.array_equal(ours, _hansen_rule(q, trim)), f"trim={trim}"
 
     def test_project_floor_only_ever_removes_candidates(self) -> None:
-        """min_regime_frac is this project's addition. It must be a RESTRICTION
-        of Hansen's set, never an extension of it."""
-        q = _sample(400)
-        hansen = set(_hansen_rule(q, tr.TRIM_FRACTION).tolist())
-        ours = set(_grid(q, cap=10**9).tolist())
-        assert ours <= hansen
+        """The regime floor must be a RESTRICTION of the observed-value candidate
+        set, never an extension of it.
 
-    def test_min_regime_frac_is_inert_at_the_approved_trim(self) -> None:
-        """Documented in build_threshold_grid: at TRIM_FRACTION = 0.15 the trim
-        already implies the 0.10 floor, so the floor removes nothing. If this
-        ever fails, the two constants have been changed relative to each other
-        and the docstring is stale."""
+        Since D-B the comparison set is Hansen's UNTRIMMED set (trim = 0), not
+        his 15% one: the floor is now the whole admissibility rule, so what it
+        has to be a subset of is every observed value, which is exactly
+        _hansen_rule(q, 0.0)."""
+        q = _sample(400)
+        unrestricted = set(_hansen_rule(q, 0.0).tolist())
+        ours = set(_grid(q, cap=10**9).tolist())
+        assert ours <= unrestricted
+
+    def test_the_regime_floor_now_binds(self) -> None:
+        """The inverse of what this test used to assert, and deliberately so.
+
+        Before D-B the floor was inert: TRIM_FRACTION = 0.15 already implied the
+        0.10 floor, so removing the floor changed nothing. D-B deleted the trim,
+        which makes the floor the ONLY admissibility rule -- so it must now bind,
+        or the grid would run to the ends of the support and a candidate could
+        leave one regime with a handful of tracts. If this ever fails, the floor
+        has stopped restricting anything and the pipeline has no admissibility
+        rule at all."""
         q = _sample(1000)
-        assert np.array_equal(_grid(q, cap=10**9, floor=tr.MIN_REGIME_FRAC),
-                              _grid(q, cap=10**9, floor=0.0))
+        floored = _grid(q, cap=10**9, floor=tr.MIN_REGIME_FRAC)
+        unfloored = _grid(q, cap=10**9, floor=0.0)
+        assert len(floored) < len(unfloored)
+        assert set(floored.tolist()) <= set(unfloored.tolist())
+        n = len(q)
+        for g in floored:
+            c = int((q <= g).sum())
+            assert tr.MIN_REGIME_FRAC * n <= c <= (1.0 - tr.MIN_REGIME_FRAC) * n

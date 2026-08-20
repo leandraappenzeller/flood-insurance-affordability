@@ -9,7 +9,8 @@ the refactor brief):
 
 The primary analysis fixes ONE approved specification -- BIVARIATE (outcome on
 FIAR alone) and fully switching, which is Hansen's own model,
-equal-tract OLS, CBO FIAR, 15% trim, own threshold per outcome, and a one-sided
+equal-tract OLS, CBO FIAR, a 5% regime-size floor on the threshold grid (D-B,
+2026-08-20 -- no quantile trim), own threshold per outcome, and a one-sided
 Delta-beta test on HC0 standard errors at tau_hat. Each outcome is concluded on
 its own raw p at alpha, with NO multiplicity correction (D-A, 2026-08-20). This
 script re-runs that exact three-step pipeline under each alternative below and
@@ -23,7 +24,12 @@ ALTERNATIVES STRESS-TESTED
 --------------------------
   choi_fiar           Choi et al. (2024) FIAR = mean_premium / income (vs CBO
                       median_premium / income).
-  trim_0.10 / 0.20    tighter / looser Hansen trimming of the threshold grid.
+  regime_floor_       looser / tighter regime-size floor on the threshold grid
+    0.025 / 0.10      (2.5% and 10%; 10% is the value in force before D-B).
+  trim_0.15_legacy    the RETIRED rule: Hansen's 15% quantile trim with the
+                      pre-D-B 10% floor. Reproduces the frozen pre-D-B primary
+                      bit-identically, which is what proves the grid is the
+                      only thing D-B moved.
   imposed_cer_tau     CDI/DII evaluated at CER's estimated tau (the former
                       pre-registered headline) instead of their own break.
   building_only       CDI_building / DII_building (building-coverage/deductible
@@ -193,12 +199,14 @@ def _variant_sample(tr, df: pd.DataFrame, outcome_col: str, q_col: str,
 
 def _variant_estimate(
     tr, df: pd.DataFrame, outcome_col: str, q_col: str,
-    trim: float, n_boot: int, seed: int,
+    min_regime_frac: float, n_boot: int, seed: int,
     fixed_tau: Optional[float] = None,
     control_cols: Optional[List[str]] = None,
+    legacy_trim: Optional[float] = None,
 ) -> dict[str, Any]:
     """One outcome under one variant. Mirrors estimate_outcome_h3() but with the
-    knobs (trim / q_col / fixed_tau / building-only outcome column / control set)
+    knobs (regime floor / q_col / fixed_tau / building-only outcome column /
+    control set / the explicitly-named legacy trim)
     the robustness battery varies. Returns the fields the verdict needs.
     fixed_tau imposes a threshold (no own grid search / existence test).
 
@@ -238,7 +246,15 @@ def _variant_estimate(
             fit = tr.fit_regime_ols(y, q, X, tau_hat)
             existence_p_raw = float("nan")   # imposed tau: no own existence test
         else:
-            grid = tr.build_threshold_grid(q, trim, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
+            # THE ONE PLACE THE RETIRED TRIM IS REACHABLE, AND IT IS NAMED.
+            # legacy_trim is None for every variant except trim_0.15_legacy, and
+            # the two grid rules are SEPARATE FUNCTIONS -- there is no default
+            # trim a variant could drift back onto (D-B, 2026-08-20).
+            if legacy_trim is None:
+                grid = tr.build_threshold_grid(q, tr.GRID_MAX_POINTS, min_regime_frac)
+            else:
+                grid = tr.build_threshold_grid_hansen_trim(
+                    q, legacy_trim, tr.GRID_MAX_POINTS, min_regime_frac)
             if len(grid) == 0:
                 raise tr.ThresholdSampleTooThin(f"empty grid for {outcome_col}")
             tau_hat, sse_seq, fit = tr.estimate_threshold(y, q, X, grid)
@@ -457,7 +473,7 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
     std = {"CER": "CER", "CDI": "CDI", "DII": "DII"}
     risk_controls = ["sfha_share", "prefirm_share"]
     variants = [
-        ("primary",            std, cbo,  tr.TRIM_FRACTION, False, None,
+        ("primary",            std, cbo,  tr.MIN_REGIME_FRAC, False, None, None,
          "the approved primary specification: bivariate, fully switching"),
         # with_controls and risk_controls_only were REMOVED on 2026-08-10 by
         # author decision: adding controls changes the ESTIMAND rather than
@@ -465,36 +481,52 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
         # relationship, so a "does the verdict survive?" reading of them was
         # never available. The bivariate primary is the specification; the
         # variants below all vary something other than the conditioning set.
-        ("choi_fiar",          std, choi, tr.TRIM_FRACTION, False, None,
+        ("choi_fiar",          std, choi, tr.MIN_REGIME_FRAC, False, None, None,
          "Choi et al. (2024) FIAR = mean_premium / income"),
-        ("trim_0.10",          std, cbo,  0.10, False, None,
-         "looser Hansen trimming of the threshold grid"),
-        ("trim_0.20",          std, cbo,  0.20, False, None,
-         "tighter Hansen trimming of the threshold grid"),
-        ("imposed_cer_tau",    std, cbo,  tr.TRIM_FRACTION, True, None,
+        # D-B (2026-08-20): the trim variants are retired with the trim rule
+        # itself. What varies now is the REGIME FLOOR, which is the admissibility
+        # rule the pipeline actually applies -- so the sensitivity row and the
+        # primary answer the same question at different settings.
+        ("regime_floor_0.025", std, cbo,  0.025, False, None, None,
+         "looser regime-size floor (2.5% of tracts per regime)"),
+        ("regime_floor_0.10",  std, cbo,  0.10, False, None, None,
+         "tighter regime-size floor (10%) -- the value in force before D-B"),
+        # The retired convention, kept as ONE labelled row so the thesis can show
+        # what it gave. It is also the 1b regression anchor: this row must
+        # reproduce the pre-D-B primary bit-identically (tau_hat, both regime
+        # lines, both raw p-values), which is what proves the grid change is the
+        # ONLY thing that moved.
+        ("trim_0.15_legacy",   std, cbo,  0.10, False, None, 0.15,
+         "RETIRED RULE, for comparison: Hansen 15% quantile trim with the "
+         "pre-D-B 10% regime floor -- the exact admissibility rule the frozen "
+         "primary used"),
+        ("imposed_cer_tau",    std, cbo,  tr.MIN_REGIME_FRAC, True, None, None,
          "CDI/DII evaluated at CER's estimated tau instead of their own break"),
         ("building_only",      {"CER": "CER", "CDI": "CDI_building", "DII": "DII_building"},
-                               cbo, tr.TRIM_FRACTION, False, None,
+                               cbo, tr.MIN_REGIME_FRAC, False, None, None,
          "building-coverage / building-deductible outcomes"),
     ]
 
     all_rows: List[dict[str, Any]] = []
     verdict_by_variant: dict[str, dict[str, str]] = {}
-    for label, omap, q_col, trim, use_imposed, ctrl, description in variants:
-        print(f"\n  [{label}] q={q_col} trim={trim}"
+    for label, omap, q_col, mrf, use_imposed, ctrl, legacy_trim, description in variants:
+        rule = (f"floor={mrf}" if legacy_trim is None
+                else f"LEGACY trim={legacy_trim} floor={mrf}")
+        print(f"\n  [{label}] q={q_col} {rule}"
               f"{' imposed=CER tau' if use_imposed else ''}"
               f" controls={'+'.join(ctrl) if ctrl else 'NONE'} ...")
         # CER first (its own tau may be needed for the imposed variant)
         per_outcome: dict[str, dict[str, Any]] = {}
-        r_cer = _variant_estimate(tr, df, omap["CER"], q_col, trim, n_boot, seed,
-                                  control_cols=ctrl)
+        r_cer = _variant_estimate(tr, df, omap["CER"], q_col, mrf, n_boot, seed,
+                                  control_cols=ctrl, legacy_trim=legacy_trim)
         r_cer["reported_outcome"] = "CER"
         per_outcome["CER"] = r_cer
         cer_tau = r_cer.get("tau_hat", float("nan"))
         for rep in ("CDI", "DII"):
             fixed = cer_tau if use_imposed and np.isfinite(cer_tau) else None
-            r = _variant_estimate(tr, df, omap[rep], q_col, trim, n_boot, seed,
-                                  fixed_tau=fixed, control_cols=ctrl)
+            r = _variant_estimate(tr, df, omap[rep], q_col, mrf, n_boot, seed,
+                                  fixed_tau=fixed, control_cols=ctrl,
+                                  legacy_trim=legacy_trim)
             r["reported_outcome"] = rep
             # threshold_supported is NOT pre-set here any more. It is settled in
             # _finalize_variant from CER's own raw existence result,

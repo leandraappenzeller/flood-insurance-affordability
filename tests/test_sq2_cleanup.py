@@ -38,6 +38,7 @@ import glob
 import os
 import sys
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -245,3 +246,120 @@ def test_decision_record_carries_the_entry():
     src = open(p, encoding="utf-8").read()
     assert "D-A" in src and "2026-08-20" in src
     assert "no multiplicity correction" in src.lower()
+
+
+# =============================================================
+# D-B — the trim is retired; admissibility is a regime-size floor
+# =============================================================
+
+def test_trim_fraction_is_gone_from_both_modules(tr):
+    """The constant, not just its uses. A module-level TRIM_FRACTION is exactly
+    what a future edit would reach for to 'restore' the old grid."""
+    assert not hasattr(tr, "TRIM_FRACTION"), (
+        "10_SQ2_threshold still defines TRIM_FRACTION; D-B deleted the quantile "
+        "trim, and a live constant invites a caller to re-apply it")
+    # Parsed, not grepped. Both modules legitimately DISCUSS the retired constant
+    # in prose ("under the retired TRIM_FRACTION = 0.15 ..."), and that is the
+    # documentation D-B asked for; what must not exist is a binding.
+    for name in MODULES:
+        tree = ast.parse(_source(name))
+        bound = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign):
+                bound += [t.id for t in node.targets
+                          if isinstance(t, ast.Name) and t.id == "TRIM_FRACTION"]
+            elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                if node.target.id == "TRIM_FRACTION":
+                    bound.append(node.target.id)
+        assert not bound, f"{name} assigns TRIM_FRACTION"
+
+
+def test_the_pipeline_grid_takes_no_trim_argument(tr):
+    """The signature IS the guarantee. With no trim parameter there is no
+    default a stage could silently fall back onto."""
+    import inspect
+    params = list(inspect.signature(tr.build_threshold_grid).parameters)
+    assert params == ["q", "max_points", "min_regime_frac"], params
+    assert "trim" not in "".join(params)
+
+
+def test_the_legacy_rule_survives_but_must_be_named(tr):
+    import inspect
+    assert hasattr(tr, "build_threshold_grid_hansen_trim")
+    params = list(inspect.signature(tr.build_threshold_grid_hansen_trim).parameters)
+    assert params == ["q", "trim_fraction", "max_points", "min_regime_frac"], params
+
+
+def test_min_regime_frac_is_five_percent(tr):
+    assert tr.MIN_REGIME_FRAC == 0.05
+
+
+def test_the_two_grid_rules_agree_when_the_trim_is_inert(tr):
+    """A trim of 0 restricts nothing, so the legacy function must then return
+    exactly what the pipeline rule returns. If these ever diverge, one of them
+    has grown a rule the other does not have."""
+    rng = np.random.default_rng(11)
+    q = rng.gamma(2.0, 0.006, 600)
+    a = tr.build_threshold_grid(q, None, tr.MIN_REGIME_FRAC)
+    b = tr.build_threshold_grid_hansen_trim(q, 0.0, None, tr.MIN_REGIME_FRAC)
+    assert np.array_equal(a, b)
+
+
+def test_the_floor_binds_on_the_real_samples(tr):
+    """D-B's floor is the only admissibility rule now, so it must actually
+    restrict. Checked on the frozen panels, not a synthetic sample."""
+    import pandas as _pd
+    panel = os.path.join(REPO_ROOT, "data", "processed", "threshold_h3_panel_CDI.parquet")
+    if not os.path.exists(panel):
+        pytest.skip("frozen CDI panel absent")
+    q = _pd.read_parquet(panel)["fiar"].to_numpy(dtype=float)
+    floored = tr.build_threshold_grid(q, None, tr.MIN_REGIME_FRAC)
+    unfloored = tr.build_threshold_grid(q, None, 0.0)
+    assert 0 < len(floored) < len(unfloored)
+    n = len(q)
+    for g in (floored[0], floored[-1]):
+        c = int((q <= g).sum())
+        assert tr.MIN_REGIME_FRAC * n <= c <= (1.0 - tr.MIN_REGIME_FRAC) * n
+
+
+# --- ANCHOR 1: the legacy row reproduces the pre-D-B primary -----------------
+
+def test_legacy_variant_row_exists():
+    p = os.path.join(SQ2_TABLE_DIR, "threshold_h3_robustness.csv")
+    if not os.path.exists(p):
+        pytest.skip("robustness table absent; run 10b first")
+    d = pd.read_csv(p)
+    assert "trim_0.15_legacy" in set(d["variant"]), (
+        "the legacy row is the 1b regression anchor AND the trim diagnostic's "
+        "reference point; without it neither has anything to compare against")
+    assert {"trim_0.10", "trim_0.20"}.isdisjoint(set(d["variant"])), (
+        "a retired trim variant is still being estimated")
+
+
+def test_legacy_row_carries_full_precision_eta():
+    """sq2_trim_diagnostic reads eta_hat_sq from this row. A rounded value there
+    would silently perturb every LR column the diagnostic writes."""
+    import csv as _csv
+    p = os.path.join(SQ2_TABLE_DIR, "threshold_h3_robustness.csv")
+    if not os.path.exists(p):
+        pytest.skip("robustness table absent")
+    with open(p, encoding="utf-8") as fh:
+        rows = [r for r in _csv.DictReader(fh) if r["variant"] == "trim_0.15_legacy"]
+    assert rows
+    for r in rows:
+        eta = r["eta_hat_sq"]
+        if eta and eta.lower() not in ("nan", ""):
+            assert float(eta) == float(repr(float(eta))), f"{r['outcome']}: eta not round-trippable"
+
+
+def test_manifest_names_the_admissibility_rule(tr):
+    assert hasattr(tr, "ADMISSIBILITY_RULE")
+    assert "regime-size floor" in tr.ADMISSIBILITY_RULE.lower()
+    assert "no quantile trim" in tr.ADMISSIBILITY_RULE.lower()
+
+
+def test_decision_record_carries_the_db_entry():
+    p = os.path.join(REPO_ROOT, "docs", "decisions_sq2.md")
+    src = open(p, encoding="utf-8").read()
+    assert "D-B" in src
+    assert "regime-size floor" in src

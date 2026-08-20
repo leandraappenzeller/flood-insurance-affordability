@@ -1844,14 +1844,15 @@ B19001_BINS = {
 # Order follows 10b_SQ2_robustness.run_robustness's own `variants` declaration,
 # which is also the order the artefact is written in.
 _SQ2T_VARIANT_ORDER: tuple[str, ...] = (
-    "primary", "choi_fiar", "trim_0.10", "trim_0.20", "imposed_cer_tau",
-    "building_only")
+    "primary", "choi_fiar", "regime_floor_0.025", "regime_floor_0.10",
+    "trim_0.15_legacy", "imposed_cer_tau", "building_only")
 
 _SQ2T_VARIANT_LABEL: dict[str, str] = {
     "primary":            "primary  \u2605\n(bivariate, equal-tract, CBO)",
     "choi_fiar":          "Choi FIAR\n(mean premium / income)",
-    "trim_0.10":          "trim 10%\n(looser grid)",
-    "trim_0.20":          "trim 20%\n(tighter grid)",
+    "regime_floor_0.025": "floor 2.5%\n(looser grid)",
+    "regime_floor_0.10":  "floor 10%\n(tighter grid)",
+    "trim_0.15_legacy":   "trim 15% (retired)\n(pre-D-B rule)",
     "imposed_cer_tau":    "CER's \u03c4\u0302 imposed\n(no own break)",
     "building_only":      "building only\n(CDI/DII on building cover)",
 }

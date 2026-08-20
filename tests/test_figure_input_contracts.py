@@ -269,14 +269,29 @@ def test_a_substantive_verdict_is_always_drawable(fig, verdict):
     assert fig.h3_estimate_is_drawable(row, ("tau_hat",)) is True
 
 
-def test_every_current_robustness_row_is_drawable(fig):
-    """No row in today's artefact is a failed estimate, so the repair must not
-    remove a single marker from figure 3."""
+def test_only_weakly_identified_rows_are_undrawable(fig):
+    """Which rows figure 3 skips, and why.
+
+    Until D-B (2026-08-20) no row in the artefact was a failed estimate and this
+    test asserted that all 18 were drawable. The looser regime_floor_0.025 rung
+    admits candidates the 15% trim used to exclude, and on CER one of them is
+    weakly identified -- so 10b downgrades that cell to the INSUFFICIENT verdict
+    and figure 3 correctly leaves it blank.
+
+    The claim is therefore no longer "every row draws" but the sharper one: a row
+    is undrawable ONLY when its own verdict says the estimate is not
+    interpretable. A row that went blank for any other reason -- a NaN
+    delta_beta, a missing column -- would fail here."""
     frame = pd.read_csv(_ROBUST)
-    drawable = [fig.h3_estimate_is_drawable(r, ("delta_beta",))
-                for _, r in frame.iterrows()]
-    assert all(drawable), frame.loc[[not d for d in drawable], "variant"].tolist()
-    assert len(frame) == 18
+    insufficient = fig.h3_verdict_insufficient()
+    for _, r in frame.iterrows():
+        drawable = fig.h3_estimate_is_drawable(r, ("delta_beta",))
+        downgraded = any(str(r.get(c)) == insufficient
+                         for c in fig.H3_VERDICT_COLUMNS if c in frame.columns)
+        assert drawable == (not downgraded), (
+            f"{r['variant']}/{r['outcome']}: drawable={drawable} but "
+            f"downgraded={downgraded}")
+    assert len(frame) == 21
 
 
 def test_every_current_summary_row_is_drawable(fig):
@@ -293,7 +308,7 @@ def test_tau_ci_failure_alone_does_not_make_a_row_undrawable(fig):
     slopes and the verdict are computed exactly as they otherwise would be.
     Excluding such a row would hide a valid estimate behind a CI technicality."""
     row = pd.Series({
-        "variant": "trim_0.10", "outcome": "DII",
+        "variant": "regime_floor_0.025", "outcome": "DII",
         "verdict": "H3 not supported - no threshold evidence",
         "tau_ci_ok": False,
         "tau_ci_failure_reason": "quadratic nuisance-scale estimate invalid (g2 <= 0)",
@@ -307,7 +322,7 @@ def test_the_real_tau_ci_failure_row_survives(fig):
     frame = pd.read_csv(_ROBUST)
     failed_ci = frame[~frame["tau_ci_ok"].astype(bool)]
     assert not failed_ci.empty
-    assert (failed_ci["variant"] == "trim_0.10").any()
+    assert (failed_ci["variant"] == "regime_floor_0.025").any()
     for _, row in failed_ci.iterrows():
         assert fig.h3_estimate_is_drawable(row, ("delta_beta",)) is True
 
@@ -567,8 +582,8 @@ def test_the_requested_variants_are_exactly_what_the_producer_emits(fig):
 
 def test_the_variant_order_follows_the_producer_declaration(fig):
     assert fig._SQ2T_VARIANT_ORDER == (
-        "primary", "choi_fiar", "trim_0.10", "trim_0.20", "imposed_cer_tau",
-        "building_only")
+        "primary", "choi_fiar", "regime_floor_0.025", "regime_floor_0.10",
+        "trim_0.15_legacy", "imposed_cer_tau", "building_only")
 
 
 def test_every_requested_variant_has_a_label(fig):
@@ -603,7 +618,7 @@ def test_no_requested_variant_would_draw_an_empty_row(fig):
     missing = [(v, o) for v in fig._SQ2T_VARIANT_ORDER
                for o in fig._SQ2T_PANEL_OUTCOMES if (v, o) not in pairs]
     assert not missing, missing
-    assert len(fig._SQ2T_VARIANT_ORDER) * len(fig._SQ2T_PANEL_OUTCOMES) == len(rows) == 18
+    assert len(fig._SQ2T_VARIANT_ORDER) * len(fig._SQ2T_PANEL_OUTCOMES) == len(rows) == 21
 
 
 def test_a_retired_variant_fails_the_preflight(fig, monkeypatch):
@@ -627,7 +642,7 @@ def test_dropping_a_live_variant_also_fails_the_preflight(fig, monkeypatch):
 
 def test_the_current_variant_set_passes_the_preflight(fig):
     counts = fig.validate_figure_inputs(_ROOT)
-    assert counts["sq2t_variant_rows"] == 18
+    assert counts["sq2t_variant_rows"] == 21   # 7 variants x 3 outcomes (D-B)
     # 8 -> 6: two literal paths went with the deleted equity drawing cells.
     assert counts["literal_artefact_paths"] == 6
 
@@ -635,10 +650,16 @@ def test_the_current_variant_set_passes_the_preflight(fig):
 def test_the_retained_variant_values_are_untouched(fig):
     """Removing empty rows must not move a single plotted estimate."""
     frame = pd.read_csv(_ROBUST)
+    # D-B (2026-08-20) moved the grid, so the three `primary` values and
+    # choi_fiar's move with tau_hat. building_only/CDI and imposed_cer_tau/DII do
+    # NOT move -- the first because its own tau was already outside the retired
+    # window, the second because it is evaluated at CER's tau, which is unchanged.
+    # Keeping those two in the list is the point: they show the change is the
+    # grid and not a global perturbation.
     expected = {
-        ("CER", "primary"): 1.024372, ("CDI", "primary"): 0.406405,
-        ("DII", "primary"): -0.226628, ("CDI", "building_only"): 1.008102,
-        ("DII", "imposed_cer_tau"): -0.697333, ("CER", "choi_fiar"): -1.933727,
+        ("CER", "primary"): 1.024372, ("CDI", "primary"): 0.816102,
+        ("DII", "primary"): -0.360447, ("CDI", "building_only"): 1.008102,
+        ("DII", "imposed_cer_tau"): -0.697333, ("CER", "choi_fiar"): -7.049911,
     }
     for (outcome, variant), value in expected.items():
         row = frame[(frame["outcome"] == outcome) & (frame["variant"] == variant)]

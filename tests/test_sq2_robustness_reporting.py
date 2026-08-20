@@ -80,9 +80,12 @@ def _code_only(src: str) -> str:
             node.body = node.body[1:] or [ast.Pass()]
     return ast.unparse(tree)
 
-# The six author-approved variants, in the order 10b runs them.
-_VARIANTS = ("primary", "choi_fiar", "trim_0.10", "trim_0.20",
-             "imposed_cer_tau", "building_only")
+# The seven author-approved variants, in the order 10b runs them.
+# D-B (2026-08-20) retired trim_0.10 / trim_0.20 with the quantile-trim rule
+# they varied, and added the two regime-floor rungs plus the labelled legacy
+# row that reproduces the pre-D-B primary.
+_VARIANTS = ("primary", "choi_fiar", "regime_floor_0.025", "regime_floor_0.10",
+             "trim_0.15_legacy", "imposed_cer_tau", "building_only")
 _OUTCOMES = ("CER", "CDI", "DII")
 
 

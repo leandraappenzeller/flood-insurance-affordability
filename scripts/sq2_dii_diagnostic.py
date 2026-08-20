@@ -858,7 +858,7 @@ def main() -> None:
     print("  specifications, which it cannot express, so they run through")
     print("  10b_SQ2_robustness._variant_estimate(control_cols=...) -- the project's own")
     print("  controlled path, same five stages, same primary-module estimator functions,")
-    print("  same TRIM_FRACTION. The estimator used is recorded on every row.")
+    print("  same admissibility rule. The estimator used is recorded on every row.")
 
     rows8: list[dict[str, Any]] = [{
         "variant": "PRIMARY (frozen run, FINAL_N_BOOT)", "outcome": "DII",
@@ -891,7 +891,7 @@ def main() -> None:
         if any(c not in df.columns for c in ctrls):
             print(f"  {tag}: control unavailable, SKIPPED")
             continue
-        r = rob._variant_estimate(th, df, "DII", q_col, th.TRIM_FRACTION,
+        r = rob._variant_estimate(th, df, "DII", q_col, th.MIN_REGIME_FRAC,
                                   N_BOOT_DIAG, th.RANDOM_SEED, control_cols=ctrls)
         rows8.append(_row(r, tag, "DII", "10b._variant_estimate", "+".join(ctrls), note))
         print(f"  {tag[:38]:<38}: n={r['n_tracts']:,} tau={100 * r['tau_hat']:.4f}% "
@@ -924,7 +924,8 @@ def main() -> None:
 
     d8 = pd.DataFrame(rows8)
     d8["n_boot_diagnostic"] = N_BOOT_DIAG
-    d8["trim_fraction"] = th.TRIM_FRACTION
+    d8["admissibility_rule"] = th.ADMISSIBILITY_RULE
+    d8["min_regime_frac"] = th.MIN_REGIME_FRAC
     p8 = os.path.join(OUT_TABLES, "sq2_dii_sensitivity.csv")
     d8.to_csv(p8, index=False)
     with pd.option_context("display.width", 260, "display.max_columns", 40):

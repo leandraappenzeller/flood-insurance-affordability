@@ -79,7 +79,7 @@ def _case(seed: int = 7, n: int = 500):
     q = rng.uniform(0.002, 0.030, n)
     y = np.where(q <= 0.012, 0.1 + 2.0 * q, 0.25 + 0.5 * q) + rng.normal(0, 0.02, n)
     X = np.empty((n, 0))
-    grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, None, tr.MIN_REGIME_FRAC)
+    grid = tr.build_threshold_grid(q, None, tr.MIN_REGIME_FRAC)
     tau, sse_seq, fit = tr.estimate_threshold(y, q, X, grid)
     return q, X, fit, tau, sse_seq, grid
 

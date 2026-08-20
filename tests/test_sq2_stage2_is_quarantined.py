@@ -125,7 +125,7 @@ class TestStage4AUsesOnlyThePointEstimate:
         q = np.linspace(0.002, 0.05, n)
         y = np.where(q <= 0.02, 0.1 + 0.5 * q, -0.4 + 20.0 * q) + rng.normal(0, 0.01, n)
         X = np.empty((n, 0))
-        grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, None, tr.MIN_REGIME_FRAC)
+        grid = tr.build_threshold_grid(q, None, tr.MIN_REGIME_FRAC)
         tau, sse_seq, fit = tr.estimate_threshold(y, q, X, grid)
         vcov = tr.hc0_vcov(fit["Z"], fit["resid"])
         p_a = tr.regime_relationship(fit, vcov, tau)["slope_p_one_sided"]

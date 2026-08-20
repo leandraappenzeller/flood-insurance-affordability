@@ -634,31 +634,6 @@ _DA_NO_MULTIPLICITY: tuple[LedgerEntry, ...] = (
             "to the baseline."),
     ),
     LedgerEntry(
-        artefact="output/tables/sq2/threshold_h3_robustness.csv",
-        columns=(
-            "existence_p_holm", "slope_p_one_sided_holm",
-            "inherited_existence_p_holm",   # removed
-            "inherited_existence_p_raw",    # its replacement
-            "multiplicity_correction",
-            "threshold_supported", "verdict",
-            "primary_verdict", "verdict_changed_vs_primary",
-        ),
-        change="restructured",
-        task="D-A — three independent tests, no Holm (commit 1a, 2026-08-20)",
-        reason=(
-            "the battery must apply the SAME rule as the primary, or a variant's "
-            "verdict would differ from the primary's for a reason unrelated to what "
-            "the variant varies. Two of 18 rows change verdict, both CER and both the "
-            "same transition as the primary: variant 'primary' and variant "
-            "'trim_0.20'. primary_verdict and verdict_changed_vs_primary move because "
-            "they are computed against the primary CER verdict, which moved. "
-            "inherited_existence_p_holm is REPLACED by inherited_existence_p_raw: an "
-            "imposed-tau row inherits CER's premise, and that premise is now CER's raw "
-            "p — carrying a corrected p there would attribute to the row a quantity no "
-            "test in this file computes any more. Every estimate in all 18 rows is "
-            "bit-identical to the baseline."),
-    ),
-    LedgerEntry(
         artefact="output/tables/sq2/threshold_h2_year_change.csv",
         columns=("p_holm", "holm_family_size", "multiplicity_correction"),
         change="restructured",
@@ -1483,15 +1458,107 @@ RETIRED = RETIRED + _retire(
             "UNEXPLAINED = 0, DUPLICATE ATTRIBUTION = 0 and MATERIAL = 0; then "
             "frozen into the SQ2 baseline re-captured at commit 2c6ce41."))
 
+# ---------------------------------------------------------------
+# D-B — regime-size floor replaces the quantile trim (commit 1b, 2026-08-20)
+# ---------------------------------------------------------------
+# docs/decisions_sq2.md, entry D-B. TRIM_FRACTION is deleted and MIN_REGIME_FRAC
+# goes 0.10 -> 0.05, so the threshold GRID changes and every quantity estimated
+# AT tau_hat moves with it. That is the single declared numeric change of 1b.
+#
+# WHAT DID NOT MOVE, and why the entries are column-level rather than ("*",):
+# the SAMPLE is untouched. n_tracts, n_counties, sample_definition,
+# n_before_completeness_filter, n_full_exit_retained, the outcome labels, the
+# weighting/dependence/heteroskedasticity strings and every D-A column from 1a
+# are all absent from the lists below, because they are identical to the
+# baseline. Naming the moved columns is what makes that visible; a whole-file
+# licence would assert nothing.
+_DB_REGIME_FLOOR: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_summary.csv",
+        columns=(
+            # Stage 2a/2b: the grid itself, and everything read off it
+            "tau_hat", "tau_hat_pct", "n_grid_candidates", "n_grid_candidates_existence",
+            "eta_hat_sq", "tau_ci_ok", "tau_ci_failure_reason",
+            "tau_ci_low", "tau_ci_high", "tau_ci_low_pct", "tau_ci_high_pct",
+            "tau_ci_n_accepted", "tau_ci_n_candidates", "tau_ci_n_components",
+            "tau_ci_components", "tau_ci_covers_full_support", "tau_ci_readout",
+            # Stage 1: the sup-LM statistic takes its supremum over the SAME grid
+            "existence_p_raw",
+            # Stage 3: the regimes are defined BY tau_hat, so both lines move
+            "alpha_below", "beta_below", "alpha_above", "beta_above",
+            "beta_below_per_0p1pp_fiar", "beta_above_per_0p1pp_fiar",
+            "n_below", "n_above",
+            # Stage 4A: a function of the Stage-3 coefficients
+            "delta_beta", "delta_beta_se", "delta_beta_z", "slope_p_one_sided",
+            "delta_beta_per_0p1pp_fiar",
+            # Stage 4B: fitted values AT tau_hat, descriptive
+            "fitted_below_at_tau", "fitted_above_at_tau",
+            "fitted_below_at_tau_pp", "fitted_above_at_tau_pp",
+            "estimated_level_discontinuity", "estimated_level_discontinuity_pp",
+            # descriptive prose that quotes the numbers above
+            "pattern_label", "fitted_pattern_descriptive", "level_shift_descriptive_note",
+        ),
+        change="modified",
+        task="D-B — regime-size floor, trim retired (commit 1b, 2026-08-20)",
+        reason=(
+            "the admissible grid widens (no 15% trim; floor 0.10 -> 0.05), so the "
+            "argmin of SSE moves for two outcomes: CDI 0.010084 -> 0.018955 and DII "
+            "0.008266 -> 0.018654, both to minima the old window excluded. CER is "
+            "UNCHANGED at 0.010030 -- its global minimum leaves only 329 of 25,505 "
+            "tracts above and the 5% floor still rejects it. Everything listed is "
+            "either the grid, a quantity estimated at tau_hat, or prose quoting one. "
+            "NO VERDICT CHANGES: all three outcome_h3_verdict values are identical to "
+            "the 1a run, which is why that column is absent from this list. DII's "
+            "Stage 2b now FAILS (g2 <= 0) where it previously covered full support, "
+            "so its tau_ci_* fields go to NaN/False -- a reported failure, not a "
+            "silent one, and it changes no verdict because Stage 2b decides nothing."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_robustness.csv",
+        columns=("*",),
+        change="restructured",
+        task="D-B — regime-size floor, trim retired (commit 1b, 2026-08-20)",
+        reason=(
+            "WHOLE-FILE LICENCE, and the reason is the ROW COUNT: the variant set "
+            "changes from 6 to 7 (18 -> 21 rows). trim_0.10 and trim_0.20 are retired "
+            "with the rule they varied; regime_floor_0.025, regime_floor_0.10 and "
+            "trim_0.15_legacy replace them. A file whose rows are not the same rows "
+            "cannot be compared column by column, so no column-level entry is "
+            "available. The precision lost here is recovered by an assertion the "
+            "ledger cannot express: tests/test_sq2_cleanup.py pins that the "
+            "trim_0.15_legacy row reproduces the pre-D-B primary, and that comparison "
+            "was verified on 18 fields x 3 outcomes at abs diff 0. "
+            "THIS ENTRY ALSO CARRIES D-A's CHANGE TO THIS FILE, which had a "
+            "column-level entry of its own until 1b changed the row count out from "
+            "under it: existence_p_holm / slope_p_one_sided_holm / "
+            "inherited_existence_p_holm removed, inherited_existence_p_raw and "
+            "multiplicity_correction added, and the CER verdict moved in the "
+            "'primary' row (the 'trim_0.20' row that also moved no longer exists). "
+            "Both transitions are un-frozen against the same baseline, so one licence "
+            "covers the file until it is re-captured."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq2/sq2_robustness_manifest.json",
+        columns=("/config/n_variants",),
+        change="modified",
+        task="D-B — regime-size floor, trim retired (commit 1b, 2026-08-20)",
+        reason="6 variants -> 7. Nothing else in the manifest moves.",
+    ),
+)
+
 # THE LIVE LEDGER. This assignment is the authoritative one -- every LEDGER
 # binding above it is superseded here, so a declaration that is not named below
 # licenses nothing however it was grouped earlier in the file.
 #
-# Live: _DA_NO_MULTIPLICITY (commit 1a, 2026-08-20), defined above with a
-# column-level entry per artefact. Everything else is retired and licenses
-# nothing; the next UNDECLARED change to any SQ2 artefact is meant to fail this
-# suite.
-LEDGER = _DA_NO_MULTIPLICITY
+# Live: _DA_NO_MULTIPLICITY (commit 1a) and _DB_REGIME_FLOOR (commit 1b), both
+# 2026-08-20, each defined above with a column-level entry per artefact wherever
+# the comparison allows one. Everything else is retired and licenses nothing; the
+# next UNDECLARED change to any SQ2 artefact is meant to fail this suite.
+#
+# threshold_h2_year_change.csv is NOT in _DB_REGIME_FLOOR, deliberately: H2 does
+# not estimate a threshold, so the grid change cannot reach it, and it is
+# bit-identical to the 1a run. Its 1a entry stays live for the Holm columns.
+LEDGER = _DA_NO_MULTIPLICITY + _DB_REGIME_FLOOR
 
 
 

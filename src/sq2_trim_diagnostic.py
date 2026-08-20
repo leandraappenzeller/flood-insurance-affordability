@@ -40,35 +40,46 @@ propose one.
 
 THE DIAGNOSTIC SETTING, NAMED
 -----------------------------
-build_threshold_grid() admits a candidate under exactly two rules (10:735-742):
-Hansen's count trim, floor(n*trim) <= cqq <= floor(n*(1-trim)), and this
-project's additional regime floor min_regime_frac. `max_points` is a
-COMPUTATIONAL cap only and is None throughout here, as it is for the production
-point estimator.
+Every grid in this file is built by build_threshold_grid_hansen_trim(), which
+admits a candidate under exactly two rules: Hansen's count trim,
+floor(n*trim) <= cqq <= floor(n*(1-trim)), and the regime floor
+min_regime_frac. `max_points` is a COMPUTATIONAL cap only and is None
+throughout here, as it is for the production point estimator.
+
+IT NAMES THE LEGACY FUNCTION DELIBERATELY (D-B, 2026-08-20). The PIPELINE grid
+rule, build_threshold_grid(), no longer takes a trim at all -- production
+admissibility is the regime floor alone. This diagnostic's whole subject is what
+the trim did, so it must keep calling the trimmed rule explicitly; calling the
+pipeline's would measure the thing that replaced the subject.
 
 To see the objective almost everywhere, Task 1 sets BOTH rules to 1 %:
 
-    build_threshold_grid(q, trim_fraction=0.01, max_points=None,
-                         min_regime_frac=0.01)
+    build_threshold_grid_hansen_trim(q, trim_fraction=0.01, max_points=None,
+                                     min_regime_frac=0.01)
 
-MIN_REGIME_FRAC is relaxed identically to the trim because leaving it at its
-production 0.10 would silently re-impose a 10 % trim and the 1 % support would
-be a fiction. Both relaxations are DIAGNOSTIC settings, live only inside this
-file, and are what make the excluded region visible.
+The regime floor is relaxed identically to the trim because leaving it at the
+pre-D-B production 0.10 would silently re-impose a 10 % trim and the 1 % support
+would be a fiction. Both relaxations are DIAGNOSTIC settings, live only inside
+this file, and are what make the excluded region visible.
 
-The trim ladder in Task 3 uses min_regime_frac = min(trim, MIN_REGIME_FRAC) for
-the same reason. At trim 0.20, 0.15 and 0.10 that is EXACTLY the production
-rule -- the trim binds first and the regime floor never does -- which is
-asserted at run time (_assert_production_grid_reproduced), so the three rungs
-that overlap production are known to be production's own grids.
+The trim ladder in Task 3 uses min_regime_frac = min(trim, LEGACY_MIN_REGIME_FRAC)
+for the same reason. At trim 0.20, 0.15 and 0.10 that is EXACTLY the PRE-D-B
+production rule -- the trim binds first and the regime floor never does -- which
+is asserted at run time (_assert_production_grid_reproduced), so the three rungs
+that overlapped production are known to be its own grids. LEGACY_TRIM and
+LEGACY_MIN_REGIME_FRAC are frozen literals here rather than reads of
+10_SQ2_threshold, whose TRIM_FRACTION is now deleted and whose MIN_REGIME_FRAC
+is now 0.05.
 
 NOTHING IS REFITTED FROM RAW DATA
 ---------------------------------
 Every number starts from the FROZEN panels data/processed/threshold_h3_panel_
 {CER,CDI,DII}.parquet -- the exact (fiar, outcome_value) pairs the production
-run used -- and eta_hat_sq is READ from threshold_h3_summary.csv, never
-re-estimated. The primary model is bivariate, so X is (n, 0), matching
-10:3081.
+run used -- and eta_hat_sq is READ from the trim_0.15_legacy row of
+threshold_h3_robustness.csv, never re-estimated. That row is the PRE-D-B
+primary: since D-B (2026-08-20) production no longer uses a trim at all, so
+the production summary is the wrong reference for a diagnostic about the trim
+(see load_primary_summary). The primary model is bivariate, so X is (n, 0).
 
 OUTPUTS (the only files written)
 --------------------------------
@@ -76,6 +87,21 @@ OUTPUTS (the only files written)
   output/tables/diagnostics/sq2_trim_local_minima.csv
   output/tables/diagnostics/sq2_trim_sensitivity.csv
   output/figures/diagnostics/sq2_trim_lr_profile.png
+
+RUN ORDER -- THIS NOW DEPENDS ON 10b (D-B, 2026-08-20)
+------------------------------------------------------
+Until D-B this script needed only 10_SQ2_threshold's frozen panels and summary.
+It now reads its reference eta_hat_sq and tau_hat from the `trim_0.15_legacy` row
+of output/tables/sq2/threshold_h3_robustness.csv, which only
+src/10b_SQ2_robustness.py writes. So the order is:
+
+    10_SQ2_threshold.py --mode final   ->   10b_SQ2_robustness.py
+                                       ->   sq2_trim_diagnostic.py
+
+Running this before 10b raises with a message naming the missing row rather than
+falling back to the production summary -- a fallback would silently substitute
+the NEW grid's tau for the trim-0.15 one and quietly corrupt every LR column
+here. See load_primary_summary().
 
 RUN
 ---
@@ -107,12 +133,29 @@ TABLES_DIR = os.path.join(BASE_DIR, "output", "tables", "diagnostics")
 FIGURES_DIR = os.path.join(BASE_DIR, "output", "figures", "diagnostics")
 PANEL_TMPL = os.path.join(BASE_DIR, "data", "processed", "threshold_h3_panel_{outcome}.parquet")
 SUMMARY_CSV = os.path.join(BASE_DIR, "output", "tables", "sq2", "threshold_h3_summary.csv")
+ROBUSTNESS_CSV = os.path.join(BASE_DIR, "output", "tables", "sq2",
+                              "threshold_h3_robustness.csv")
+
+# The 10b variant that carries the PRE-D-B primary. This diagnostic's subject
+# is what the 15% trim did, so its reference point has to be the run that used
+# the trim -- which since D-B (2026-08-20) is no longer the production summary.
+LEGACY_VARIANT: str = "trim_0.15_legacy"
 
 OUTCOMES = ("CER", "CDI", "DII")
 
 # --- diagnostic settings (see the header) -----------------------------------
 DIAG_TRIM: float = 0.01          # 1 % on each side: the widest support measured
 DIAG_MIN_REGIME_FRAC: float = 0.01
+
+# THE PRE-D-B PRODUCTION RULE, as literals (2026-08-20).
+# This diagnostic exists to measure what the 15 % trim did, so it must keep
+# naming that rule after the pipeline stopped using it. Before D-B these were
+# 10_SQ2_threshold.TRIM_FRACTION and .MIN_REGIME_FRAC; TRIM_FRACTION is now
+# deleted and MIN_REGIME_FRAC is 0.05, so reading them from the module would
+# silently re-point this diagnostic at the NEW grid and destroy the comparison
+# that is its entire subject. They are frozen here instead.
+LEGACY_TRIM: float = 0.15
+LEGACY_MIN_REGIME_FRAC: float = 0.10
 TRIM_LADDER: tuple[float, ...] = (0.20, 0.15, 0.10, 0.075, 0.05, 0.025, 0.01)
 FLAG_TRIMS: tuple[float, ...] = (0.15, 0.10, 0.20)   # the inside_trim_* columns
 N_DEEPEST_MINIMA: int = 10
@@ -143,26 +186,60 @@ def load_panel(outcome: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 
 
 def load_primary_summary() -> pd.DataFrame:
-    """threshold_h3_summary.csv, read and never written. Source of eta_hat_sq
-    and of the tau_hat this diagnostic must reproduce."""
-    return pd.read_csv(SUMMARY_CSV, float_precision="round_trip").set_index("outcome")
+    """The TRIM-0.15 reference run, read and never written.
+
+    Source of eta_hat_sq and of the tau_hat this diagnostic compares against.
+
+    WHY THIS IS NOT threshold_h3_summary.csv ANY MORE (D-B, 2026-08-20).
+    Until D-B the production primary WAS the trim-0.15 run, so reading the
+    summary gave the right reference by coincidence of the two being the same
+    thing. D-B retired the trim: production now uses a 5% regime floor and its
+    tau_hat/eta_hat_sq are the new rule's. Reading them here would silently
+    repoint a diagnostic whose entire subject is the OLD rule -- and would put
+    the new tau into a column called `tau_hat_trim_0.15`, which would then be
+    false on its face.
+
+    The reference is therefore 10b's `trim_0.15_legacy` row, which is the
+    pre-D-B primary reproduced bit-identically under the explicitly-named
+    legacy rule (asserted in tests/test_sq2_cleanup.py). Both files are read at
+    round-trip precision, and the legacy row carries eta_hat_sq to full width,
+    so this substitution changes no digit of any artefact.
+    """
+    rob = pd.read_csv(ROBUSTNESS_CSV, float_precision="round_trip")
+    legacy = rob[rob["variant"] == LEGACY_VARIANT]
+    if legacy.empty:
+        raise RuntimeError(
+            f"{os.path.relpath(ROBUSTNESS_CSV, BASE_DIR)} has no "
+            f"{LEGACY_VARIANT!r} row. That row IS this diagnostic's reference "
+            f"point since D-B; without it there is nothing to compare the trim "
+            f"ladder against. Run src/10b_SQ2_robustness.py first.")
+    return legacy.set_index("outcome")
 
 
 def _diag_min_regime_frac(tr, trim: float) -> float:
     """The regime floor used on the ladder: min(trim, MIN_REGIME_FRAC).
 
-    For trim >= MIN_REGIME_FRAC this returns MIN_REGIME_FRAC, which is the
-    production value and never binds there because the trim binds first -- so
-    rungs 0.20 / 0.15 / 0.10 are production's own grids. Below MIN_REGIME_FRAC
-    it follows the trim down, which is the whole point of the lower rungs.
+    For trim >= LEGACY_MIN_REGIME_FRAC this returns LEGACY_MIN_REGIME_FRAC,
+    which was the production value BEFORE D-B and never binds there because the
+    trim binds first -- so rungs 0.20 / 0.15 / 0.10 are the pre-D-B production
+    grids. Below it the floor follows the trim down, which is the whole point
+    of the lower rungs.
     """
-    return float(min(trim, tr.MIN_REGIME_FRAC))
+    return float(min(trim, LEGACY_MIN_REGIME_FRAC))
 
 
 def _assert_production_grid_reproduced(tr, q: np.ndarray, outcome: str) -> None:
     """The ladder's 0.15 rung must BE the production grid, element for element."""
-    ladder = tr.build_threshold_grid(q, tr.TRIM_FRACTION, None, _diag_min_regime_frac(tr, tr.TRIM_FRACTION))
-    production = tr.build_threshold_grid(q, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
+    # D-B (2026-08-20): the production grid no longer uses a trim at all, so
+    # "the production grid" this rung must reproduce is the PRE-D-B one --
+    # Hansen's 15% trim with the 10% floor that was in force then. Both sides
+    # therefore name build_threshold_grid_hansen_trim explicitly; neither can
+    # drift onto the new rule, and the constants are literals here because the
+    # module-level ones they used to read are gone.
+    ladder = tr.build_threshold_grid_hansen_trim(
+        q, LEGACY_TRIM, None, _diag_min_regime_frac(tr, LEGACY_TRIM))
+    production = tr.build_threshold_grid_hansen_trim(
+        q, LEGACY_TRIM, tr.GRID_MAX_POINTS, LEGACY_MIN_REGIME_FRAC)
     if not (ladder.shape == production.shape and np.array_equal(ladder, production)):
         raise AssertionError(
             f"{outcome}: the trim-0.15 rung is not the production grid "
@@ -191,7 +268,7 @@ def build_profile(tr, outcome: str) -> pd.DataFrame:
     n = len(q)
     _assert_production_grid_reproduced(tr, q, outcome)
 
-    grid = tr.build_threshold_grid(q, DIAG_TRIM, None, DIAG_MIN_REGIME_FRAC)
+    grid = tr.build_threshold_grid_hansen_trim(q, DIAG_TRIM, None, DIAG_MIN_REGIME_FRAC)
     sse = sse_profile(tr, y, q, X, grid)
     sse_min = float(sse.min())
 
@@ -208,7 +285,7 @@ def build_profile(tr, outcome: str) -> pd.DataFrame:
         "n_high": n - n_low,
     })
     for t in FLAG_TRIMS:
-        sub = tr.build_threshold_grid(q, t, None, _diag_min_regime_frac(tr, t))
+        sub = tr.build_threshold_grid_hansen_trim(q, t, None, _diag_min_regime_frac(tr, t))
         out[f"inside_trim_{t:.2f}"] = np.isin(grid, sub)
     return out
 
@@ -289,7 +366,7 @@ def trim_ladder_row(tr, outcome: str, trim: float, profile: pd.DataFrame,
     trim-0.15 rung is checked against the frozen summary by the test suite.
     """
     n = len(q)
-    grid_t = tr.build_threshold_grid(q, trim, None, _diag_min_regime_frac(tr, trim))
+    grid_t = tr.build_threshold_grid_hansen_trim(q, trim, None, _diag_min_regime_frac(tr, trim))
     gamma = profile["gamma"].to_numpy()
     sse = profile["sse"].to_numpy()
 

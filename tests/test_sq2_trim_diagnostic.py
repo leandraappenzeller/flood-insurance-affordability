@@ -5,7 +5,8 @@ right object
 PURPOSE
 -------
 src/sq2_trim_diagnostic.py answers one question: is the primary tau_hat the
-argmin of SSE(gamma), or the argmin of SSE(gamma) TRUNCATED by TRIM_FRACTION?
+argmin of SSE(gamma), or the argmin of SSE(gamma) TRUNCATED by the retired
+15 % quantile trim (LEGACY_TRIM)?
 An answer of that kind is worthless unless the machinery producing it is known
 to reproduce the production estimate exactly, so the tests here are about
 fidelity, not about the finding:
@@ -92,7 +93,7 @@ def summary(diag) -> pd.DataFrame:
 @pytest.mark.parametrize("outcome", OUTCOMES)
 def test_tau_hat_at_production_trim_reproduces_the_summary(diag, stage, summary, outcome) -> None:
     y, q, X = diag.load_panel(outcome)
-    grid = stage.build_threshold_grid(q, stage.TRIM_FRACTION, stage.GRID_MAX_POINTS,
+    grid = stage.build_threshold_grid_hansen_trim(q, diag.LEGACY_TRIM, stage.GRID_MAX_POINTS,
                                       stage.MIN_REGIME_FRAC)
     tau_hat, _sse, _fit = stage.estimate_threshold(y, q, X, grid)
     reference = float(summary.loc[outcome, "tau_hat"])
@@ -108,7 +109,7 @@ def test_ladder_row_at_trim_015_reproduces_the_summary(diag, stage, summary, out
     _y, q, _X = diag.load_panel(outcome)
     profile = diag.build_profile(stage, outcome)
     eta = float(summary.loc[outcome, "eta_hat_sq"])
-    row = diag.trim_ladder_row(stage, outcome, stage.TRIM_FRACTION, profile, q, eta)
+    row = diag.trim_ladder_row(stage, outcome, diag.LEGACY_TRIM, profile, q, eta)
     reference = float(summary.loc[outcome, "tau_hat"])
     assert abs(row["tau_hat"] - reference) == 0.0, (
         f"{outcome}: restricted-profile tau_hat {row['tau_hat']!r} != {reference!r}")
@@ -120,8 +121,8 @@ def test_ladder_row_at_trim_015_reproduces_the_summary(diag, stage, summary, out
 @pytest.mark.parametrize("outcome", OUTCOMES)
 def test_wide_grid_is_a_superset_of_the_production_grid(diag, stage, outcome) -> None:
     _y, q, _X = diag.load_panel(outcome)
-    wide = stage.build_threshold_grid(q, diag.DIAG_TRIM, None, diag.DIAG_MIN_REGIME_FRAC)
-    production = stage.build_threshold_grid(q, stage.TRIM_FRACTION, stage.GRID_MAX_POINTS,
+    wide = stage.build_threshold_grid_hansen_trim(q, diag.DIAG_TRIM, None, diag.DIAG_MIN_REGIME_FRAC)
+    production = stage.build_threshold_grid_hansen_trim(q, diag.LEGACY_TRIM, stage.GRID_MAX_POINTS,
                                             stage.MIN_REGIME_FRAC)
     missing = np.setdiff1d(production, wide, assume_unique=False)
     assert missing.size == 0, (
@@ -132,9 +133,9 @@ def test_wide_grid_is_a_superset_of_the_production_grid(diag, stage, outcome) ->
 @pytest.mark.parametrize("outcome", OUTCOMES)
 def test_every_ladder_grid_is_inside_the_wide_grid(diag, stage, outcome) -> None:
     _y, q, _X = diag.load_panel(outcome)
-    wide = stage.build_threshold_grid(q, diag.DIAG_TRIM, None, diag.DIAG_MIN_REGIME_FRAC)
+    wide = stage.build_threshold_grid_hansen_trim(q, diag.DIAG_TRIM, None, diag.DIAG_MIN_REGIME_FRAC)
     for trim in diag.TRIM_LADDER:
-        g = stage.build_threshold_grid(q, trim, None, diag._diag_min_regime_frac(stage, trim))
+        g = stage.build_threshold_grid_hansen_trim(q, trim, None, diag._diag_min_regime_frac(stage, trim))
         missing = np.setdiff1d(g, wide, assume_unique=False)
         assert missing.size == 0, f"{outcome} trim={trim}: {missing.size} candidates outside the 1 % grid"
 

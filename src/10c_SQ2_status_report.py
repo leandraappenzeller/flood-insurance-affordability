@@ -185,7 +185,7 @@ def section_inventory(tr) -> dict[str, str]:
 # 1  constants
 # ----------------------------------------------------------------------------
 CONSTANT_NAMES = [
-    "BASELINE_YEAR", "OUTCOME_YEARS", "TRIM_FRACTION", "MIN_REGIME_FRAC", "GRID_MAX_POINTS",
+    "BASELINE_YEAR", "OUTCOME_YEARS", "MIN_REGIME_FRAC", "ADMISSIBILITY_RULE", "GRID_MAX_POINTS",
     "EXISTENCE_GRID_MAX_POINTS", "H3_ALPHA", "LR_CONF_LEVEL", "LR_CRITICAL_VALUE",
     "ETA_NONPAR_PRIMARY", "ETA_NONPAR_DIAGNOSTIC", "ETA_KERNEL_MIN_IN_BANDWIDTH",
     "MIN_POLICIES_BOTH_YEARS", "REGEOCODE_CER_THRESHOLD", "REGEOCODE_OFFSET_RATIO",
@@ -444,7 +444,14 @@ OPEN_ITEMS = [
     ("CER", "DECIDED: no policy floor, definition unchanged; re-geocoding excluded for the top-10; "
             "GFIP (deductible code H) check pending; report leave-top-k sensitivity; "
             "10b variant with free τ̂ excluding top-k proposed."),
-    ("DII", "LR set covers full support at every bandwidth (M2): no confidence set to report."),
+    ("DII", "LR set covers full support at every bandwidth (M2): no confidence set to report. "
+            "SUPERSEDED IN PART BY D-B (2026-08-20): on the wider regime-floor grid DII no "
+            "longer covers full support -- Stage 2b now FAILS outright with "
+            "quadratic nuisance-scale estimate invalid (g2 <= 0), the M1 degeneracy, so "
+            "tau_ci_* are NaN/False. Still no confidence set to report, now for a "
+            "different and REPORTED reason; it changes no verdict because Stage 2b "
+            "decides nothing. Open: whether the HLS bootstrap (Stage 2b item above) "
+            "resolves it."),
     ("Selection into q", "DECIDED: 10b penetration-floor variant (policies 2023 / B25003 ≥ 10 %, 25 %)."),
     ("Controls", "Open: controlled variant as separate estimand in appendix (homeownership_rate, sfha_share)."),
     ("Spatial dependence", "DECIDED: limitation; keep Moran diagnostic reported."),

@@ -206,8 +206,12 @@ def block_existence(tr, d: dict[str, np.ndarray], label: str, sub: np.ndarray,
                     n_boot: int, target_p: float) -> list[dict[str, Any]]:
     """Existence test on `sub`, under every declared seed. Hansen's thr_het trim."""
     y, q, X = d["y"][sub], d["q_model"][sub], d["X"][sub]
-    grid = tr.build_threshold_grid(q, TEST_TRIM, tr.GRID_MAX_POINTS,
-                                   _min_regime_frac(len(y), X.shape[1]))
+    # HIS rule, named explicitly (D-B, 2026-08-20): this block reproduces
+    # Hansen's PUBLISHED numbers, which came from his quantile trim. The
+    # project's own grid rule no longer has one, and using it here would be
+    # replicating something Hansen did not run.
+    grid = tr.build_threshold_grid_hansen_trim(q, TEST_TRIM, tr.GRID_MAX_POINTS,
+                                              _min_regime_frac(len(y), X.shape[1]))
     rows: list[dict[str, Any]] = []
     # ONE existence procedure since D4: Hansen's heteroskedastic sup-LM
     # (thr_het.R, quick=2) with a per-OBSERVATION Gaussian multiplier -- which is
@@ -236,8 +240,10 @@ def block_estimation_split1(tr, d: dict[str, np.ndarray]) -> tuple[list[dict[str
     """gamma-hat, regime counts, LR interval, countries inside. Deterministic."""
     y, q, X = d["y"], d["q_model"], d["X"]
     n = len(y)
-    grid = tr.build_threshold_grid(q, EST_TRIM, tr.GRID_MAX_POINTS,
-                                   _min_regime_frac(n, X.shape[1]))
+    # thr_est.R takes no trim argument; EST_TRIM = 0.0 expresses that through
+    # the same named function, so both replication blocks read alike.
+    grid = tr.build_threshold_grid_hansen_trim(q, EST_TRIM, tr.GRID_MAX_POINTS,
+                                              _min_regime_frac(n, X.shape[1]))
     tau, sse_seq, fit = tr.estimate_threshold(y, q, X, grid)
     tau_level = _level_of(q, d["q_level"], tau)
     below = q <= tau

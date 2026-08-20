@@ -873,3 +873,68 @@ Interpreter for every run: `conda run -n python_course python …` (3.12.13). Th
 bare absolute path to that interpreter is **not** sufficient — imports succeed but
 the first BLAS call exits 127 without a traceback, because the env's DLL
 directories are not on `PATH`.
+
+---
+
+## D-B — admissibility is a regime-size floor; the quantile trim is retired (AUTHOR DECISION, 2026-08-20)
+
+**Implemented in commit 1b.** `TRIM_FRACTION` is deleted. `MIN_REGIME_FRAC` goes
+**0.10 → 0.05** and becomes the *only* admissibility rule on the threshold grid.
+
+*Why.* A trim asks "is this candidate far enough from the ends of the q
+distribution?"; a floor asks "does each regime have enough observations to
+estimate a line?". Only the second is a statement about whether the model is
+estimable. Under the retired 15 % trim the primary grid ended at q = 0.0167 and
+the **global minimum of SSE(γ) lay outside it for all three outcomes**, so τ̂ was
+the argmin of a *truncated* objective and every stage conditioning on τ̂
+inherited that truncation (measured by `src/sq2_trim_diagnostic.py`,
+`output/tables/diagnostics/sq2_trim_local_minima.csv`). The floor is still a real
+restriction: at 0.05 it excludes CER's global minimum at γ = 0.033509, which
+leaves 329 of 25,505 tracts (1.29 %) above.
+
+*The grid split.* `build_threshold_grid(q, max_points, min_regime_frac)` is the
+pipeline rule and takes **no trim argument**, so no stage can drift back onto the
+retired rule by defaulting a parameter.
+`build_threshold_grid_hansen_trim(q, trim_fraction, max_points, min_regime_frac)`
+keeps Hansen's published rule for the three places that legitimately need it: the
+Hansen replication (`sq2_validate_hansen.py`, which reproduces his *published*
+numbers), the trim ladder (`sq2_trim_diagnostic.py`, whose subject is the trim),
+and 10b's `trim_0.15_legacy` row. Reaching the legacy rule requires naming it.
+
+*10b variants.* `trim_0.10` / `trim_0.20` are retired with the rule they varied;
+`regime_floor_0.025`, `regime_floor_0.10` and `trim_0.15_legacy` replace them.
+
+*What moved.* The grid, and only the grid — declared as the single numeric change
+of 1b. τ̂: CER 0.010030 → **0.010030** (unchanged), CDI 0.010084 → **0.018955**,
+DII 0.008266 → **0.018654**. **All three verdicts are unchanged.**
+
+*Two bit-identity anchors, both holding.* (1) 10b's `trim_0.15_legacy` row
+reproduces the pre-D-B primary on 18 fields × 3 outcomes at abs diff 0.
+(2) `sq2_trim_diagnostic.py`'s two committed CSVs reproduce byte-for-byte — which
+required repointing its reference from `threshold_h3_summary.csv` to the
+`trim_0.15_legacy` row, because the production summary is no longer the trim-0.15
+run and reading it would have put the new τ̂ into a column called
+`tau_hat_trim_0.15`.
+
+---
+
+## Running with `--allow-dirty` during the 1a/1b/1c work (AUTHOR DECISION, 2026-08-20)
+
+`core_io.require_clean_working_tree` refuses to run while the author's untracked
+`docs/11_*` files and modified `tests/test_sq1_appendix.py` are present, and those
+are out of bounds. `--allow-dirty` is therefore permitted **for the duration of
+this brief**, under one condition:
+
+> Before every run, assert that the stage sources are unmodified relative to
+> `HEAD`:
+>
+> ```
+> git diff --quiet -- src/10_SQ2_threshold.py src/10b_SQ2_robustness.py \
+>                     src/sq2_core.py src/core_*.py
+> ```
+
+so that a canonical artefact is never produced from uncommitted stage code, and
+the manifest keeps recording the dirty-file list. The guard applies to the
+**canonical** run that produces committed artefacts; a development run made to
+obtain numbers for a report is labelled as such and its outputs are regenerated
+from the committed tree before they are trusted.

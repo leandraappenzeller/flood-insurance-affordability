@@ -109,7 +109,7 @@ class TestIncrementalConcentration:
     @pytest.mark.parametrize("weighted", [True, False])
     def test_matches_brute_force_sse_sequence(self, k_x: int, weighted: bool) -> None:
         y, q, X, w = self._synthetic(n=400, k_x=k_x, weighted=weighted, seed=42)
-        grid = tr.build_threshold_grid(q, 0.15, 50, 0.10)
+        grid = tr.build_threshold_grid_hansen_trim(q, 0.15, 50, 0.10)
 
         brute = np.array([tr.fit_regime_ols(y, q, X, g)["sse"] for g in grid])
         prep = tr._prepare_incremental_concentration(q, X, grid)
@@ -120,7 +120,7 @@ class TestIncrementalConcentration:
 
     def test_sse_null_matches_fit_null_model(self) -> None:
         y, q, X, w = self._synthetic(n=300, k_x=2, weighted=True, seed=7)
-        grid = tr.build_threshold_grid(q, 0.15, 50, 0.10)
+        grid = tr.build_threshold_grid_hansen_trim(q, 0.15, 50, 0.10)
         prep = tr._prepare_incremental_concentration(q, X, grid)
         _, sse_null_fast = tr._incremental_sse_sequence(prep, y)
         sse_null_brute = tr.fit_null_model(y, q, X)["sse"]
@@ -242,7 +242,7 @@ class TestEmptyControlDesign:
         assert X.shape[1] == 0 and X.size == 0
         assert tr._null_design(q, X).shape == (len(y), 2)
         assert np.isfinite(tr.fit_null_model(y, q, X)["sse"])
-        grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS,
+        grid = tr.build_threshold_grid(q, tr.GRID_MAX_POINTS,
                                        tr.MIN_REGIME_FRAC)
         assert len(grid) > 0
         tau, sse_seq, fit = tr.estimate_threshold(y, q, X, grid)
@@ -273,7 +273,7 @@ class TestStage2bHansenLrConfidenceSet:
         scale = 0.002 * (1 + 8 * q) if hetero else 0.002
         y = d * (0.3 * q) + (1 - d) * (4.0 * q) + rng.normal(0, scale, n)
         X = np.empty((n, 0))
-        grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS,
+        grid = tr.build_threshold_grid(q, tr.GRID_MAX_POINTS,
                                        tr.MIN_REGIME_FRAC)
         tau, sse_seq, fit = tr.estimate_threshold(y, q, X, grid)
         return q, X, y, grid, tau, sse_seq, fit
@@ -473,7 +473,7 @@ class TestHC0MatchesHansensWhiteSandwich:
     def test_regime_slope_se_comes_from_this_covariance(self):
         """STAGE 4A reads Var(delta_beta) off exactly this matrix."""
         y, q, X, w, c = make_synthetic_threshold_data(gamma_true=0.012, beta1=0.3, beta2=4.0)
-        grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
+        grid = tr.build_threshold_grid(q, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
         tau, _, fit = tr.estimate_threshold(y, q, X, grid)
         V = tr.hc0_vcov(fit["Z"], fit["resid"])
         rel = tr.regime_relationship(fit, V, tau)
@@ -489,13 +489,13 @@ class TestKnownThresholdRecovery:
 
     def test_tau_hat_recovers_known_gamma(self) -> None:
         y, q, X, w, c = make_synthetic_threshold_data(gamma_true=0.012, beta1=0.3, beta2=4.0)
-        grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
+        grid = tr.build_threshold_grid(q, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
         tau_hat, sse_seq, fit = tr.estimate_threshold(y, q, X, grid)
         assert tau_hat == pytest.approx(0.012, abs=0.002)
 
     def test_existence_test_rejects_with_real_threshold(self) -> None:
         y, q, X, w, c = make_synthetic_threshold_data(gamma_true=0.012, beta1=0.3, beta2=4.0)
-        grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
+        grid = tr.build_threshold_grid(q, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
         result = tr.existence_test(y, q, X, grid, n_boot=200, seed=1)
         assert result["existence_p"] < 0.05
         assert result["existence_p"] < 0.05
@@ -505,7 +505,7 @@ class TestKnownThresholdRecovery:
         """The fitted beta2 must exceed beta1 at the recovered threshold,
         matching the injected beta1=0.3 < beta2=4.0."""
         y, q, X, w, c = make_synthetic_threshold_data(gamma_true=0.012, beta1=0.3, beta2=4.0)
-        grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
+        grid = tr.build_threshold_grid(q, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
         tau_hat, sse_seq, fit = tr.estimate_threshold(y, q, X, grid)
         i_b1, i_b2 = fit["names"].index("beta1"), fit["names"].index("beta2")
         assert fit["coef"][i_b2] > fit["coef"][i_b1]
@@ -521,7 +521,7 @@ class TestNoThresholdNull:
 
     def test_existence_test_does_not_reject_without_threshold(self) -> None:
         y, q, X, w, c = make_no_threshold_data()
-        grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
+        grid = tr.build_threshold_grid(q, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
         result = tr.existence_test(y, q, X, grid, n_boot=200, seed=2)
         assert result["existence_p"] > 0.05
         assert result["existence_p"] > 0.05
@@ -547,7 +547,7 @@ class TestEtaHatSq:
 
     def test_close_to_sighat_under_homoskedasticity(self) -> None:
         y, q, X, w, c = make_synthetic_threshold_data(gamma_true=0.012, beta1=0.3, beta2=4.0, noise_sd=0.002)
-        grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
+        grid = tr.build_threshold_grid(q, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
         tau_hat, _, fit = tr.estimate_threshold(y, q, X, grid)
         eta = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat,
                                      nonpar=tr.ETA_NONPAR_QUADRATIC)
@@ -580,7 +580,7 @@ class TestEtaHatSq:
         y = d * (0.3 * q) + (1 - d) * (4.0 * q) + rng.normal(0, 0.002, n)
         X = np.empty((n, 0))
         w = rng.uniform(50, 500, n)
-        grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
+        grid = tr.build_threshold_grid(q, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
         tau_hat, _, fit = tr.estimate_threshold(y, q, X, grid)
 
         eta_fn = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat,
@@ -704,7 +704,7 @@ class TestSlopeInference:
 
     def test_one_sided_p_small_when_beta2_clearly_above_beta1(self) -> None:
         y, q, X, w, c = make_synthetic_threshold_data(gamma_true=0.012, beta1=0.3, beta2=4.0, noise_sd=0.0015)
-        grid = tr.build_threshold_grid(q, tr.TRIM_FRACTION, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
+        grid = tr.build_threshold_grid(q, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
         tau_hat, _, fit = tr.estimate_threshold(y, q, X, grid)
         vcov = tr.hc0_vcov(fit["Z"], fit["resid"])
         result = tr.regime_relationship(fit, vcov, tau_hat)
