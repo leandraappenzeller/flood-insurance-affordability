@@ -67,6 +67,14 @@ CV_C_LOW: float = 0.1
 CV_C_HIGH: float = 5.0
 CV_N_POINTS: int = 40
 
+#: A.3 (author decision 2026-08-21, superseding the CV DEVIATION). The
+#: PRODUCTION bandwidth is the Epanechnikov rule of thumb at its nominal
+#: constant: a = c * 2.344 * s_q * n^(-1/5) with c = 1, chosen a priori. K4
+#: (n a^3 -> inf) then holds by construction, since a ~ n^(-1/5) gives
+#: n a^3 ~ n^(2/5). c in {0.5, 2} is the A.10 sensitivity, not a search.
+ROT_C: float = 1.0
+ROT_C_SENSITIVITY: tuple[float, ...] = (0.5, 2.0)
+
 #: Windows with at most this many OTHER points are recomputed from the kernel
 #: directly inside `_nw_loo_fitted`, because the prefix-sum expansion cancels
 #: catastrophically on tiny windows. Not a tuning parameter: any value large
@@ -186,6 +194,15 @@ def cv_bandwidth(q: np.ndarray, r2: np.ndarray,
                  c_grid: np.ndarray | None = None) -> dict[str, Any]:
     """Leave-one-out CV bandwidth for the r2 regression (A.3).
 
+    RETAINED, SUPERSEDED 2026-08-21. The production bandwidth is
+    `rot_bandwidth` (c = 1); this function is kept for the record and for the
+    tests that demonstrate WHY it was withdrawn, and is not called by the
+    production path. See the dated A.3 paragraph: where q_t is a regressor the
+    CV response is an exact function of q_t, so the criterion is minimised at
+    the grid floor (68-78 % of replications at n = 250-500) and n a^3 falls to
+    ~0.13, which fails K4 in practice and breaks the kernel-ratio consistency
+    of xi_hat under a kink.
+
     Per the author clarification of 2026-08-21, "the r2 regression" is the
     Nadaraya-Watson regression of r_{2t} = (delta_hat' x_t)^2 on q_t — the
     DENOMINATOR kernel sum of eq. 16. The bandwidth is chosen on that
@@ -258,6 +275,95 @@ def cv_bandwidth(q: np.ndarray, r2: np.ndarray,
 # ---------------------------------------------------------------------------
 # Scale estimator xi_hat (A.3, eq. 16)
 # ---------------------------------------------------------------------------
+def rot_bandwidth(q: np.ndarray, c: float = ROT_C) -> float:
+    """a = c * 2.344 * s_q * n^(-1/5): the production bandwidth (A.3).
+
+    THE SAME SCALE THE CV GRID WAS BUILT ON, at its nominal constant. `cv_grid`
+    spreads c over [0.1, 5] and lets the data pick; this fixes c = 1 a priori,
+    which is the decision of 2026-08-21. Sharing `CV_CONSTANT` and the s_q
+    convention is deliberate: the two rules must not drift apart, because the
+    A.10 sensitivity is expressed in the same c units.
+
+    Why the CV rule was withdrawn, in one line: when q_t is an element of x_t,
+    r_{2t} = (delta_hat' x_t)^2 is an EXACT function of q_t, so leave-one-out CV
+    of a noiseless response is minimised at the smallest available bandwidth and
+    drives n a^3 to O(0.1), failing K4 in practice.
+    """
+    q = np.asarray(q, dtype=float).ravel()
+    n = q.size
+    if n < 2:
+        raise ValueError("rot_bandwidth needs at least two observations")
+    s_q = float(np.std(q, ddof=1))
+    if not np.isfinite(s_q) or s_q <= 0:
+        raise ValueError("rot_bandwidth: the threshold variable has zero or "
+                         "non-finite dispersion, so no bandwidth scale exists")
+    if not (c > 0) or not np.isfinite(c):
+        raise ValueError("rot_bandwidth: c must be a positive finite number")
+    return float(c) * CV_CONSTANT * s_q * n ** (-1.0 / 5.0)
+
+
+def threshold_design(q: np.ndarray, W: np.ndarray, gamma: float) -> np.ndarray:
+    """[W, W * 1{q > gamma}] — the design of A.1 at a fixed threshold.
+
+    RAW `q * 1{q > gamma}` in the switching block when q is a column of W, NOT
+    the centred `(q - gamma) * 1{q > gamma}` column that `clse_gamma_tilde`
+    builds for the CLSE. The two are distinct by exactly gamma on the upper
+    regime, and mixing them would silently impose continuity where A.5 says the
+    resampling must not. One function so the estimation design and the bootstrap
+    design cannot diverge; a test asserts they are identical at gamma_j = gamma_hat.
+    """
+    q = np.asarray(q, dtype=float).ravel()
+    W = np.asarray(W, dtype=float)
+    if W.ndim != 2 or W.shape[0] != q.size:
+        raise ValueError("threshold_design: W must be (n, k) with n = q.size")
+    return np.column_stack([W, W * (q > float(gamma)).astype(float)[:, None]])
+
+
+def v1_bootstrap_sample(q: np.ndarray, W: np.ndarray, y: np.ndarray,
+                        gamma_j: float, resid_step1: np.ndarray,
+                        eta: np.ndarray) -> dict[str, Any]:
+    """A.5 STEP 2 under the V1 DEVIATION of 2026-08-21.
+
+        y* = alpha_hat(gamma_j)' x_t(gamma_j) + eps_hat(gamma_hat) * eta
+
+    alpha_hat is RE-ESTIMATED with gamma fixed at the null value gamma_j; the
+    multiplied residuals stay those of the STEP 1 fit at gamma_hat. This departs
+    from what HLS print (alpha_hat from the gamma_hat fit, no gamma_j index) and
+    is recorded as a deviation in A.5, not as a reading.
+
+    Why it matters, and why the departure was adopted: under alpha_hat(gamma_hat)
+    the bootstrap DGP carries the jump fitted at gamma_hat but IMPOSED at
+    gamma_j. In setting B that jump has median +0.84 to +1.15 against a true
+    +0.20; gamma_hat* then lands exactly on gamma_j in 14-55 % of draws, F_n*
+    collapses, and coverage runs ~0.30 below the published values. Re-estimating
+    at gamma_j puts the imposed jump at median +0.29 to +0.39 and the pin share
+    at 0.019-0.045.
+
+    `eta` is (n, B) and is supplied by the caller so the multiplier draw stays
+    with the caller's generator and the seed record stays honest.
+
+    Returns the bootstrap responses, the null-imposed coefficients, and the jump
+    vector delta_hat(gamma_j) that the diagnostics report.
+    """
+    y = np.asarray(y, dtype=float).ravel()
+    resid_step1 = np.asarray(resid_step1, dtype=float).ravel()
+    eta = np.atleast_2d(np.asarray(eta, dtype=float))
+    if eta.shape[0] != y.size:
+        eta = eta.T
+    if resid_step1.size != y.size:
+        raise ValueError("v1_bootstrap_sample: resid_step1 must be length n")
+    Z = threshold_design(q, W, gamma_j)
+    coef, *_ = np.linalg.lstsq(Z, y, rcond=None)
+    k = np.asarray(W, dtype=float).shape[1]
+    fitted = Z @ coef
+    return {
+        "y_star": fitted[:, None] + resid_step1[:, None] * eta,
+        "coef": coef,
+        "delta": coef[k:],
+        "fitted": fitted,
+    }
+
+
 def xi_hat(q: np.ndarray, x: np.ndarray, delta_hat: np.ndarray,
            resid: np.ndarray, sse_at_gamma_hat: float, gamma_hat: float,
            a: float) -> dict[str, Any]:
