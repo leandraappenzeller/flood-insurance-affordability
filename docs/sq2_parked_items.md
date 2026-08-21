@@ -1,0 +1,64 @@
+# SQ2 parked items — append-only
+
+**This file is the brief-5 list.** It is the register of work that has been
+identified, deliberately deferred, and must not be lost between sessions.
+
+## Protocol
+
+- **Append only.** A row is never edited or deleted once written. An item that is
+  done, superseded or abandoned gets a **new row** recording that, referencing the
+  original by its date and opening words. The original row stays where it is.
+- **Four fields, always:** date | item | origin | target brief.
+- **`date`** is the date the item was parked, not the date it was discovered.
+- **`origin`** says where the item came from, so a future reader can recover the
+  evidence. Where the session that raised an item was not recorded, `origin` says
+  so rather than guessing.
+- **`target brief`** is where the item is expected to be picked up. It is a
+  routing label, not a commitment.
+- Parking an item is not a decision about it. Nothing here has been accepted,
+  scheduled or costed.
+
+---
+
+## Items
+
+| date | item | origin | target brief |
+|---|---|---|---|
+| 2026-08-21 | Stage-00 provenance mandatory for every raw extract: pull timestamp UTC, publisher `lastDataSetRefresh`, sha256, endpoint, filter. | snapshot-2025 feasibility (`879e393`) — the local NFIP extract has no recorded pull date anywhere, which made the reporting-lag check unanswerable | stage-00 re-pull brief |
+| 2026-08-21 | v2 re-pull of all years 2021-01-01..2026-06-01 into a new raw file before the 2026-10-15 deprecation; raw file archived on ETH storage with sha256; pipeline switch + one declared re-freeze after briefs 3 and 2. | snapshot-2025 feasibility (`879e393`) — OpenFEMA v2 `depDate` is 2026-10-15 and v2 still holds 2025 in full | stage-00 re-pull brief |
+| 2026-08-21 | Manifest baseline: decide uniformly whether `*_manifest.json` files belong in the regression baseline (`threshold_h3_manifest.json` out, `sq2_robustness_manifest.json` in). | 2026-08-20/21 sessions | brief 5 |
+| 2026-08-21 | `sq2_dii_diagnostic_manifest.json` is not a `core_io.stage_manifest` — no `executed_utc`, no git block, no output hashes. | 2026-08-20/21 sessions | brief 5 |
+| 2026-08-21 | DII diagnostic D1–D8: fit-dependent items move to the thesis-primary cell, fit-free items stay cell-independent; classification pending from agent. | 2026-08-20/21 sessions | brief 5 |
+| 2026-08-21 | Re-freeze of the SQ1 regression baseline and the SQ2 smoke guards as ONE dated declaration. Cause: `818fafb` / `f7ccad7` (2026-08-09, exact-partition vintage rescue); CER 26,309→25,505, CDI/DII 23,690→23,462; the +555 component after S3 is unexplained. Check whether `decisions_sq1.md` carries a 2026-08-09 entry with expected tract counts. | `818fafb` / `f7ccad7`, both 2026-08-09 | brief 5 |
+| 2026-08-21 | LEDGER double-assignment pattern: check `test_sq1_regression.py` for the same silent override found in `test_sq2_regression.py`. | the `test_sq2_regression.py` finding | brief 5 |
+| 2026-08-21 | Grep for DuckDB results written to disk without a deterministic sort (same defect class as the cap/DII parquets) across stages 07, 08 and 09. | the cap/DII parquet defect | brief 5 |
+| 2026-08-21 | 10b for the poverty candidate: decide after the 12-row table; currently FIAR only. | 2026-08-20/21 sessions | brief 5 |
+| 2026-08-21 | `output/tables/sq4/` folder name is stale — no SQ4 exists. | 2026-08-20/21 sessions | repository cleanup |
+| 2026-08-21 | 41 pre-existing suite failures; inventory exists in the 10d Phase-0 report. 33 are `test_sq1_regression` ledger, 5 `test_sq1_appendix` (author's uncommitted edit), 2 `ct_geography`, 1 figure registry. | the 10d Phase-0 report | brief 5 / SQ1 re-freeze |
+| 2026-08-21 | Durchlese-Refactoring after briefs 3 and 2: "why" stays in code with a decisions reference, "when/who" moves to `decisions_*.md`, dead definitions removed with tests, AST proof per commit, comment/code ratio reported per file. | 2026-08-20/21 sessions | roadmap 3 |
+| 2026-08-21 | HLS sensitivities, optional, full reruns of one cell each: scale pairing b (`xi_hat` per candidate) and Rademacher multipliers. | 2026-08-20/21 sessions | after brief 3, only if runtime allows |
+| 2026-08-21 | Third transition 2024→2025 with q = FIAR 2024, conditional on the re-pull; same specification as 2023→2024, fixed before estimates. | 2026-08-20/21 sessions | brief 4 |
+| 2026-08-21 | Brief-4 additions from Card, Mas & Rothstein (2008): fixed base-year cohort over two horizons (22→23 and 22→24 on q_22); share of tracts crossing the accepted set between FIAR 2022 and 2023; numerator/denominator decomposition of ΔFIAR (premium vs ACS income, noting the 5-year overlap); set overlap 2022 vs 2023 per outcome. | Card, Mas & Rothstein (2008) | brief 4 |
+| 2026-08-21 | Figure: set-tercile CDFs of ΔCER / ΔCDI / ΔDII (below set / in set / above set), censoring declared in the note. | 2026-08-20/21 sessions | brief 3E |
+| 2026-08-21 | Figure: controlled regime-fit lines at control means; inputs in `threshold_h3_control_means.csv`. | 2026-08-20/21 sessions | figures brief |
+| 2026-08-21 | Regime coefficient table for the thesis primaries exists (10d); cite only after the HLS sets are in. | 10d | results chapter |
+
+---
+
+## Seed verification, 2026-08-21
+
+The seed rows were checked for dead references only — not for substance, which
+stays parked. All named commits and paths resolve at commit `879e393`:
+
+- `818fafb` "Fix CT harmonization and restrict vintage rescue to exact partitions"
+  and `f7ccad7` "Finalize exact-partition vintage reconstruction", both 2026-08-09.
+- `output/tables/sq4/`, `docs/decisions_sq1.md`, `tests/test_sq1_regression.py`,
+  `tests/test_sq2_regression.py`, `output/tables/sq2/threshold_h3_control_means.csv`,
+  `output/tables/diagnostics/sq2_dii/sq2_dii_diagnostic_manifest.json` — all present.
+
+One correction to a seed reference: **`threshold_h3_manifest.json` is at
+`output/tables/sq2/`**, not `data/processed/` (copies also exist under
+`data/processed/smoke/`). The manifest-baseline item's premise otherwise holds and
+is slightly wider than stated — `tests/baseline/` contains
+`sq2_robustness_manifest.json` and `sq2_indicators_manifest.json` plus five SQ1
+manifests, and no `threshold_h3_manifest.json`.
