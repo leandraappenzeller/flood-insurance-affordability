@@ -1,0 +1,195 @@
+# HLS grid bootstrap for the threshold confidence set — algorithm transcription
+
+**Source.** Hidalgo, J., Lee, J. & Seo, M. H. (2019), "Robust inference for threshold regression models", *Journal of Econometrics* 210(2), 291–309. Page and equation numbers below refer to the author-accepted manuscript (LSE Research Online eprint 100333), which is the file held by the author. Equation numbers differ from arXiv:1702.00836v2 by +2 from Section 3 onward (arXiv (14) = JoE (16), arXiv (16) = JoE (18)).
+
+**Status.** Transcribed by the author and Claude on 2026-08-21, every formula checked against the PDF. Where this project deviates from HLS or resolves an ambiguity in the source, the item is marked **DEVIATION** or **READING** and is an author decision dated 2026-08-21. Companion: Hansen (2000), *Econometrica* 68, 575–603, for the comparison set.
+
+---
+
+## A.1 Model and mapping to the pipeline (p. 4, eq. 1–3)
+
+$$y_t = \beta' x_t + \delta' x_t\, 1\{q_t > \gamma\} + \varepsilon_t, \qquad x_t = (1,\ x_{t2}',\ q_t)',\quad \delta = (\delta_1,\ \delta_2',\ \delta_3)'$$
+
+Indicator is strict: $q_t > \gamma$ (matches `_design_matrix`: `d1 = (q <= gamma)`, `d2 = (q > gamma)`). Abbreviations: $1_t(\gamma) = 1\{q_t > \gamma\}$, $x_t(\gamma) = (x_t',\ x_t' 1_t(\gamma))'$, $\alpha = (\beta', \delta')'$, so $y_t = \alpha' x_t(\gamma) + \varepsilon_t$.
+
+Fully switching: every coefficient may differ across regimes.
+
+**Pipeline mapping.** HLS parametrise "base + difference"; the pipeline parametrises "below + above". Below-regime coefficients $= \beta$; above-regime $= \beta + \delta$. Hence $\delta_\alpha = \alpha_{\text{above}} - \alpha_{\text{below}}$, $\delta_\beta = \beta_{\text{above}} - \beta_{\text{below}}$, $\delta_k = \text{control}_{k,\text{above}} - \text{control}_{k,\text{below}}$. The pipeline design $[d_1, d_2, d_1 q, d_2 q, d_1 X, d_2 X]$ is an exact reparametrisation; SSE at any $\gamma$ is identical.
+
+Objective (eq. 5, p. 5) and concentrated SSE (eq. 6–7):
+
+$$S_n(\theta) = \frac{1}{n}\sum_{t=1}^{n}\bigl(y_t - \alpha' x_t(\gamma)\bigr)^2, \qquad
+\hat S_n(\gamma) = \frac{1}{n}\sum_{t=1}^{n}\bigl(y_t - \hat\alpha(\gamma)' x_t(\gamma)\bigr)^2,$$
+
+with $\hat\alpha(\gamma)$ the OLS estimate at fixed $\gamma$. Estimator (eq. 8, p. 6): $\hat\gamma = \arg\min_{\gamma\in\Gamma_n}\hat S_n(\gamma)$, $\hat\alpha = \hat\alpha(\hat\gamma)$.
+
+**Project convention.** The grid $\Gamma_n$ consists of observed $q$ values (Hansen's `cqq` machinery), restricted by the regime floor of 5 % of tracts per side (decision D-B). $\hat\gamma$ is therefore an observed $q$ value; no interval convention for the argmin is needed.
+
+## A.2 CLSE $\tilde\gamma$ (eq. 9, p. 6; Assumption C, eq. 10–11)
+
+$$\tilde\theta = (\tilde\alpha', \tilde\gamma)' := \arg\min_{\theta:\ \delta_1 + \delta_3\gamma = 0,\ \delta_2 = 0} S_n(\theta)$$
+
+Continuity at $\gamma$ (the jump at $q = \gamma$ equals $\delta_1 + \delta_3\gamma$ once $\delta_2 = 0$); only the slope on $q$ switches; controls do not switch. Under Assumption C ($\delta_{30} \neq 0$, $\delta_{10} + \delta_{30}\gamma_0 = 0$, $\delta_{20} = 0$) the model reads
+
+$$y_t = x_t'\beta_0 + \delta_{30}\,(q_t - \gamma_0)\,1_t(\gamma_0) + \varepsilon_t.$$
+
+Computation: for each grid $\gamma$, OLS of $y$ on $[x_t,\ (q_t - \gamma)1_t(\gamma)]$; $\tilde\gamma = \arg\min$ SSE. Used in this project only as a comparison point and a mandatory grid point; no inference is drawn from it (Proposition 1 / Theorem 1: $\tilde\gamma$ is $n^{-1/2}$-consistent under a kink, $\hat\gamma$ only $n^{-1/3}$).
+
+## A.3 Statistic, limit distributions, scale (p. 10–13)
+
+Statistic (p. 10):
+
+$$QLR_n(\gamma) = n\,\frac{\hat S_n(\gamma) - \hat S_n(\hat\gamma)}{\hat S_n(\hat\gamma)}.$$
+
+Limit under a kink (Proposition 2, p. 11): $QLR_n \xrightarrow{d} \zeta \max_{g\in\mathbb{R}}\bigl(2W(g) - |g|\bigr)$, $\zeta = \sigma^2(\gamma_0)/\sigma^2$, with $W(g) = B_1(-g)1\{g<0\} + B_2(g)1\{g>0\}$ (Theorem 1).
+
+Limit under Hansen's shrinking jump (eq. 15):
+
+$$QLR_n \xrightarrow{d} \xi \max_{g\in\mathbb{R}}\bigl(2W(g) - |g|\bigr), \qquad
+\xi = \frac{E\bigl[(x_t' d\,\varepsilon_t)^2 \mid q_t = \gamma_0\bigr]}{\sigma^2\, E\bigl[(x_t' d)^2 \mid q_t = \gamma_0\bigr]},$$
+
+$d$ the jump vector of Assumption J ($\delta_0 = d\, n^{-\varphi}$, $0 < \varphi < 1/2$). Distribution function $F(z) = (1 - e^{-z/2})^2$; $F^{-1}(s) = -2\ln(1-\sqrt{s})$, so $F^{-1}(0.95) = 7.35$ (Hansen 2000, Table I).
+
+Scale estimator (eq. 16, p. 11), evaluated **once at $\hat\gamma$**:
+
+$$\hat\xi = \frac{\dfrac{1}{n}\displaystyle\sum_{t=1}^{n}(\hat\delta' x_t)^2\,\hat\varepsilon_t^{\,2}\,K\!\left(\frac{q_t - \hat\gamma}{a}\right)}
+{S_n(\hat\theta)\,\dfrac{1}{n}\displaystyle\sum_{t=1}^{n}(\hat\delta' x_t)^2\,K\!\left(\frac{q_t - \hat\gamma}{a}\right)},$$
+
+$\hat\varepsilon_t$ the LSE residuals at $\hat\gamma$; $\hat\delta$ the estimated regime difference; $x_t$ the full regressor $(1, x_{t2}', q_t)'$, not $x_t(\gamma)$; $K$ the kernel; $a$ the bandwidth (one $a$); $S_n(\hat\theta) = \hat S_n(\hat\gamma)$ in the denominator.
+
+**Assumption K (p. 12).**
+K1 $K$ symmetric, $\kappa_\ell = \int_{-\infty}^{\infty} u^\ell K(u)\,du < C$ for $\ell \le 4$, and $\kappa_2 \neq 0$.
+K2 $K$ twice continuously differentiable; $K'(u+w)/K'(u) \to 1$ as $w \to 0$ for $|w/u| \le C$.
+K3 $K(u) = \int \phi(v) e^{ivu}\,dv$ with $v\phi(v)$ integrable.
+K4 $a^{-3} n^{-1} + a \to 0$, i.e. $a \to 0$ and $n a^3 \to \infty$.
+Epanechnikov and Gaussian kernels satisfy K1–K3 (p. 12).
+
+**Why no higher-order kernel (Remark 2, p. 12–13).** With $\kappa_2 = \kappa_3 = 0$, $\kappa_4 \neq 0$, numerator and denominator of (16) become $\kappa_4\delta_3^2 a^4\,\partial_q^2\bigl(f(0)g_0(0)\bigr)(1+o_p(1))$ and $\kappa_4\delta_3^2 a^4\,\partial_q^2\bigl(f(0)g_0^*(0)\bigr)(1+o_p(1))$ (w.l.o.g. $\gamma_0 = 0$, $\sigma^2 = 1$), where $g_r(q) = E(x_{t2}^r\varepsilon_t^2 \mid q_t = q)$, $g_r^*(q) = E(x_{t2}^r \mid q_t = q)$. Then
+
+$$\hat\xi \xrightarrow{p} \frac{\partial_q^2\bigl[f(q)\,E(\varepsilon_t^2\mid q_t = q)\bigr]_{q=0}}{\partial_q^2 f(q)\big|_{q=0}} \neq \zeta$$
+
+unless $E(\varepsilon_t^2 \mid q_t = \gamma_0) = E(\varepsilon_t^2)$. Under a kink both numerator and denominator of (16) vanish; with $\kappa_2 \neq 0$ the leading terms are of order $a^2$ and their ratio is $\zeta$ (Proposition 3, Lemma 2). Epanechnikov has $\kappa_2 = 1/5$. **Stop condition in the brief: no higher-order kernel, no bias correction via fourth-order kernels.**
+
+**Bandwidth.** HLS use the minimum-MSE bandwidth of Härdle & Linton (1994) (main text, p. 19). **DEVIATION:** this project uses leave-one-out CV per Härdle & Linton (1994) eq. 40, Thm. 5, on the $r_2$ regression; CV grid $c \cdot 2.344\, s_q\, n^{-1/5}$, $c \in [0.1, 5]$, 40 log-spaced points; warn if the CV minimum sits on a $c$-grid edge. Both rules scale as $n^{-1/5}$ and satisfy K4. Consequence: the Monte Carlo validation (A.7) compares two bandwidth rules; if coverage misses the tolerance, the bandwidth rule is the first suspect.
+
+## A.4 Confidence region by test inversion (p. 13–14)
+
+Asymptotic (Theorem 2, p. 13): $\hat\Gamma_s = \{\gamma\in\Gamma:\ \hat\xi^{-1}QLR_n(\gamma) \le F^{-1}(s)\}$, $P\{\gamma_0\in\hat\Gamma_s\}\to s$ under C or J. This is Hansen's (2000, §4.1) heteroskedasticity-robust region $\hat\Gamma^*$ with $\hat\eta^2$ replaced by $\hat\xi$.
+
+Grid bootstrap (p. 14):
+
+$$\hat\Gamma_s^* = \Bigl\{\gamma\in\Gamma:\ \hat\xi(\gamma)^{-1}QLR_n(\gamma) \le F_n^*(s\mid\gamma)\Bigr\},$$
+
+$F_n^*(s\mid\gamma)$ the bootstrap $s$-quantile of the rescaled statistic under $H_0:\gamma_0 = \gamma$. $F_n^*$ is estimated at grid points and linearly interpolated (or kernel-smoothed); $QLR_n(\gamma)$ is interpolated over a finer grid; the set is the $\gamma$-range where the QLR line lies below the bootstrap-quantile line. It may be non-connected (Fig. 1, p. 14) and may be open at one end (Sweden, p. 24: $(15.3, \infty)$ at 95 %).
+
+**READING (scale index).** The region formula writes $\hat\xi(\gamma)$. Eq. (16) defines $\hat\xi$ at $\hat\gamma$, and the bootstrap analogue eq. (18) centres $\hat\xi^*$ at $\hat\gamma^*$. The only pairing consistent with (16) and (18) is estimate-to-estimate: one $\hat\xi$ at $\hat\gamma$ in the sample, one $\hat\xi^*$ at $\hat\gamma^*$ per draw. Evaluating the sample scale at each candidate while the bootstrap scale sits at $\hat\gamma^*$ would compare unlike objects. Under $H_0:\gamma_0 = \gamma_j$ both evaluation points are consistent, so the choice is asymptotically immaterial; it is fixed for finite-sample coherence.
+
+## A.5 Bootstrap algorithm for each grid point $\gamma_j$ (Section 4.1, p. 15)
+
+STEP 1 (once per cell). LSE $(\hat\alpha', \hat\gamma)'$ by minimising (5); residuals $\hat\varepsilon_t = y_t - \hat\alpha' x_t(\hat\gamma)$, $t = 1,\dots,n$.
+
+STEP 2. Draw $\{\eta_t\}_{t=1}^n$ i.i.d., mean 0, variance 1, finite fourth moment;
+
+$$y_t^* = \hat\alpha' x_t(\gamma_j) + \hat\varepsilon_t\,\eta_t.$$
+
+$\hat\alpha$ from the $\hat\gamma$ fit (no $\gamma_j$ index); regressors evaluated at the null $\gamma_j$. The resampling imposes the hypothesised $\gamma_j$ and does **not** impose continuity (p. 16, paragraph after Theorem 3).
+
+**Author decision 2026-08-21 (multiplier).** HLS specify $\eta_t$ only by its moments. The word "Gaussian" occurs three times in the paper (asymptotic distribution of $\hat\alpha$; the Gaussian quasi-likelihood ratio; the Gaussian kernel in Assumption K); none refers to the multiplier. This project uses $\eta_t \sim N(0,1)$, the same convention as Stage 1 (Hansen 1996 scheme, `thr_het.R`: `rnorm`), so that both wild bootstraps in the pipeline share one multiplier law. Recorded in the manifest. No claim is made that Gaussian multipliers dominate Rademacher; at $n \approx 23{,}000$ the choice is immaterial for the asymptotics.
+
+STEP 3 (eq. 17). $\hat\theta^* = \arg\min_\theta S_n^*(\theta) := \frac{1}{n}\sum_{t=1}^{n}\bigl(y_t^* - x_t(\gamma)'\alpha\bigr)^2$, a full grid search for $\hat\gamma^*$ in every draw.
+
+STEP 4. 
+
+$$QLR_n^* = n\,\frac{\hat S_n^*(\gamma_j) - \hat S_n^*(\hat\gamma^*)}{\hat S_n^*(\hat\gamma^*)}, \qquad
+\hat\xi^* = \frac{\displaystyle\sum_{t=1}^{n}(\hat\delta^{*\prime}x_t)^2\,\hat\varepsilon_t^{*2}\,K\!\left(\frac{q_t - \hat\gamma^*}{a}\right)}
+{S_n(\hat\theta^*)\displaystyle\sum_{t=1}^{n}(\hat\delta^{*\prime}x_t)^2\,K\!\left(\frac{q_t - \hat\gamma^*}{a}\right)} \quad\text{(eq. 18)},$$
+
+$\hat S_n^*(\gamma)$ defined as (6) with $y_t^*$ in place of $y_t$. Same $a$ as in the sample; kernel centred at $\hat\gamma^*$. The $1/n$ factors omitted in (18) relative to (16) cancel.
+
+**READING (denominator of eq. 18).** Eq. (18) prints $S_n(\hat\theta^*)$ without a star on $S$ (both JoE and arXiv). Read literally this would mix original $y_t$ with bootstrap coefficients; it has no counterpart in (16) and would break the term-by-term correspondence on which Proposition 4 ($\hat\xi^* - \hat\xi = o_{p^*}(1)$) rests. This project implements $S_n^*(\hat\theta^*) = \hat S_n^*(\hat\gamma^*) = \frac{1}{n}\sum_t\hat\varepsilon_t^{*2}$ with $\hat\varepsilon_t^* = y_t^* - \hat\alpha^{*\prime}x_t(\hat\gamma^*)$, and records this as an author reading (typo in the source assumed).
+
+STEP 5. $F_n^*(s\mid\gamma_j)$ = empirical $s$-quantile of $\hat\xi^{*-1}QLR_n^*$ over $B$ repetitions of STEP 2–4.
+
+Validity: Theorem 3 (p. 16), Proposition 4 and Theorem 4 (p. 17), under kink or shrinking jump.
+
+**Scope of validity (p. 16).** Theorem 3b holds under the shrinking-jump scheme $\delta_0 = d\,n^{-\varphi}$, $0 < \varphi < 1/2$; Theorem 3a under the kink. A fixed-size jump ($\varphi = 0$) is not covered: Seijo & Sen (2011) and Yu (2014) show residual-based bootstraps are inconsistent there, because the limit then depends on the whole conditional law of $\varepsilon_t\eta_t d' x_t$ at $q_t = \gamma_0$, not on a scale factor alone (HLS footnote 4 and online Table 4 give numerical evidence only). The estimated regime differences relative to the outcome scale (10d) are reported beside the set as the empirical counterpart of this assumption.
+
+## A.6 Grid and interpolation as HLS implement them
+
+Monte Carlo (p. 19): bootstrap quantiles at 10 equidistant points of the realised support of $q$; $B = 399$; linear interpolation; sample $QLR_n$ at $n/2$ equidistant points after discarding 10 % extreme $q$; set = intersections.
+
+Empirical application (p. 22–23): bootstrap quantiles at 38 grid points including $\hat\gamma$, $\tilde\gamma$ and equidistant points on the realised support after trimming 7.5 % at each end; sample $QLR_n$ at 73 equidistant points plus $\hat\gamma$, $\tilde\gamma$; $B = 399$; footnote 5: no theoretical guide to the trimming, sensitivity check recommended. Sweden (p. 24): 27 bootstrap points, 54 QLR points, upper bound open.
+
+**This project.** Bootstrap grid $G \ge 38$ including $\hat\gamma$, $\tilde\gamma$ and every local SSE minimum listed in `output/tables/diagnostics/sq2_trim_local_minima.csv` for that outcome (read from the file, never hard-coded); remaining points at quantiles of $q$ within the admissible support; admissible support = regime floor 5 % (D-B) instead of quantile trimming; $QLR_n$ evaluated on the full D-B Stage-2 grid, so no separate interpolation grid is needed; $B = $ `HLS_B_PRIMARY` $= 399$; the set is read off as the $\gamma$-range where $QLR_n(\gamma) \le$ interpolated $F_n^*(0.95\mid\gamma)$; components, width and grid-bound contact reported; an open-ended set (touching the floor) is reported as such. Rationale for $B = 399$, verbatim in the docstring: "HLS §5/§6 use 399; the set interpolates between grid points, so grid density sets the resolution of the set, not $B$; $B$ only sets the precision of the per-point quantile (399 draws place the 95 % quantile at the 380th order statistic)." 10b sensitivity: one cell (CDI / FIAR / censoring_controls) with $B = 999$.
+
+## A.7 Monte Carlo designs for validation (Section 5, p. 17–21)
+
+$$\text{A: } y_t = 2 + 3x_t + \delta\,x_t\,1\{q_t > \gamma_0\} + \varepsilon_t \qquad
+\text{B: } y_t = 2 + 3q_t + \delta\,q_t\,1\{q_t > \gamma_0\} + \varepsilon_t \qquad
+\text{C: } y_t = 2 + 3q_t + \delta\,(q_t - \gamma_0)\,1\{q_t > \gamma_0\} + \varepsilon_t$$
+
+Errors: $\varepsilon_t = |q_t|\,e_t$ with $\{e_t\}_{t\ge1}$, $\{q_t\}_{t\ge1}$ mutually independent i.i.d. normal with unit variance, so $E(\varepsilon_t^2\mid q_t) = q_t^2$. A: $x_t \sim N(2,1)$ independent; $Eq_t = 2$. B: same $e_t, q_t$ as A. A, B: $\gamma_0 = 2$ (median of $q$) or $2.674$ (third quartile). C: $\gamma_0 = 0$; $Eq_t = 0$ (median) or $-0.674$ (third quartile).
+
+Jump size (p. 19): A, B: $\delta = n^{-\varphi}\sqrt{10}/4$; $\varphi = 1/4$: $0.25,\ 0.1988,\ 0.1672$; $\varphi = 1/8$: $0.4446,\ 0.3965,\ 0.3636$ for $n = 100, 250, 500$ (the code asserts these six literals against the formula). C: $\delta = 2$.
+
+Estimation grid in the MC (p. 17): 10 % extreme $q$ discarded, $n/2$ equidistant points.
+
+Coverage protocol (p. 19): 1,000 iterations; 10 bootstrap grid points; $B = 399$; $QLR$ at $n/2$ points after 10 % trimming. Size protocol: 10,000 iterations with warp-speed (one bootstrap per iteration; Giacomini, Politis & White 2013); not replicated here. Scale estimate in the MC: Epanechnikov kernel, minimum-MSE bandwidth (Härdle & Linton 1994), main text p. 19.
+
+**Validation targets** (bootstrap coverage rows; Tables 1 p. 18, 2 p. 20, 3 p. 22; each cell $\zeta = 0.90 / 0.95 / 0.99$; checked cell by cell by the author on 2026-08-21):
+
+Table 1 (A, $q_t \ne x_t$):
+
+| $\varphi$ | $\gamma_0$ | $n=100$ | $n=250$ | $n=500$ |
+|---|---|---|---|---|
+| 1/4 | median | 0.756 / 0.833 / 0.928 | 0.810 / 0.880 / 0.959 | 0.840 / 0.910 / 0.969 |
+| 1/4 | 3rd quartile | 0.783 / 0.859 / 0.935 | 0.826 / 0.892 / 0.965 | 0.852 / 0.915 / 0.980 |
+| 1/8 | median | 0.791 / 0.858 / 0.936 | 0.846 / 0.907 / 0.968 | 0.881 / 0.930 / 0.980 |
+| 1/8 | 3rd quartile | 0.792 / 0.859 / 0.938 | 0.827 / 0.900 / 0.963 | 0.871 / 0.917 / 0.972 |
+
+Table 2 (B, $q_t = x_t$):
+
+| $\varphi$ | $\gamma_0$ | $n=100$ | $n=250$ | $n=500$ |
+|---|---|---|---|---|
+| 1/4 | median | 0.770 / 0.853 / 0.946 | 0.836 / 0.894 / 0.972 | 0.866 / 0.924 / 0.982 |
+| 1/4 | 3rd quartile | 0.868 / 0.932 / 0.975 | 0.882 / 0.943 / 0.984 | 0.878 / 0.943 / 0.980 |
+| 1/8 | median | 0.797 / 0.878 / 0.950 | 0.871 / 0.917 / 0.981 | 0.904 / 0.945 / 0.990 |
+| 1/8 | 3rd quartile | 0.886 / 0.936 / 0.984 | 0.891 / 0.946 / 0.984 | 0.888 / 0.943 / 0.980 |
+
+Table 3 (C, kink, $\delta = 2$):
+
+| $\gamma_0$ | $n=100$ | $n=250$ | $n=500$ |
+|---|---|---|---|
+| median | 0.768 / 0.817 / 0.905 | 0.854 / 0.918 / 0.979 | 0.805 / 0.889 / 0.975 |
+| 3rd quartile | 0.828 / 0.880 / 0.954 | 0.894 / 0.949 / 0.981 | 0.877 / 0.943 / 0.984 |
+
+Note: C/median at $n = 500$ is lower than at $n = 250$ (0.889 vs 0.918). This is Monte Carlo noise plus the bandwidth effect, not a monotonicity error; it must not be read as a defect.
+
+**This project (author decision 2026-08-21).** Coverage only; $R = 1{,}000$ replications (matches HLS; MC standard error at 0.95 $\approx 0.007$); tolerance $\pm 0.02$ around the published bootstrap coverage values (about two standard errors of the difference between two independent 1,000-replication estimates); every Table-1/2/3 bootstrap coverage cell for $n = 250$ and $500$ must pass (n = 100 reported, not gated); plus one declared Setting-C design at $n \approx 23{,}000$ with $R = 200$, reported without gate. If the gate fails, the bandwidth rule (CV vs min-MSE) is the first suspect.
+
+## A.8 Second threshold (Section 6, p. 23)
+
+HLS apply Hansen's (1996) existence test separately to the sub-samples below and above $\hat\gamma$ (1,000 bootstraps). The project's decision 10 (upper regime only, one test) follows this pattern; later brief.
+
+## A.9 Comparison with Hansen (2000)
+
+| Element | Hansen (2000) | HLS (2019) | Status |
+|---|---|---|---|
+| Statistic | $LR_n(\gamma)$, §3.3 p. 582 | $QLR_n(\gamma)$, p. 10 | identical |
+| Limit under jump | Thm. 2 p. 582: $\eta^2\xi$, $\eta^2 = c'Vc/(\sigma^2 c'Dc)$ | eq. 15 | identical |
+| Limit under kink | not covered | Prop. 2: scale $\zeta$ | new |
+| Scale estimator, form | ratio of conditional expectations of $r_{1i}, r_{2i}$ at $\hat\gamma$, eq. 10 p. 583 | eq. 16, same structure | same (placement of $\sigma^2$ in Hansen's eq. 10 to be checked by the author on p. 583) |
+| Scale, variant A | quadratic regression of $\hat r_{ji}$ on $1, q, q^2$ (p. 583) = project `ETA_NONPAR_PRIMARY = 1` | not covered by Assumption K | Hansen only; fails with $g \le 0$ when the parabola turns negative at $\hat\gamma$ |
+| Scale, variant B | Nadaraya–Watson, Epanechnikov, min-MSE bandwidth (p. 583) | same, plus Assumption K | same formula, new conditions |
+| Region, asymptotic | $\hat\Gamma^* = \{\gamma: LR_n/\hat\eta^2 \le c\}$, §4.1 p. 584 | Thm. 2 | identical |
+| Critical value | flat, Table I (7.35) | grid bootstrap per $\gamma_j$ | new |
+| Fixed jump | Thm. 3 p. 584: conservative under iid Gaussian errors | not covered (p. 16) | both incomplete |
+| CLSE $\tilde\gamma$ | not in Hansen (2000) | eq. 9, grid point only | new |
+| Grid trimming | 15 % in code (not in paper) | 7.5 % in application, no theory | both ad hoc; project uses regime floor 5 % |
+
+## A.10 Items the agent must not resolve alone
+
+- Any conflict between this transcription and the agent's reading of Hansen's R code: report, do not reconcile.
+- Any CV bandwidth at the $c$-grid edge in a production cell: report before use.
+- Any cell where $\tilde\gamma$ falls outside the admissible support: report; do not clip.
+- Any temptation to use a higher-order kernel or to "fix" a negative $\hat\xi$: stop and report.
