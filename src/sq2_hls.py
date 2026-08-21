@@ -44,6 +44,8 @@ to 1e-10, which is the only reason the fast form may be trusted.
 
 from __future__ import annotations
 
+import os
+import sys
 from typing import Any
 
 import numpy as np
@@ -347,3 +349,431 @@ def r2_from_fit(x: np.ndarray, delta_hat: np.ndarray) -> np.ndarray:
     if x.ndim != 2 or x.shape[1] != delta_hat.size:
         raise ValueError("r2_from_fit: x columns must match delta_hat")
     return (x @ delta_hat) ** 2
+
+
+# ===========================================================================
+# PART B — CLSE gamma_tilde, mandatory points, and the bootstrap grid
+# ===========================================================================
+# The governing text is the DATED paragraph appended to A.6 on 2026-08-21
+# ("Author decision 2026-08-21 (grid vs admissible support)", and the "Source of
+# mandatory points" definition that sits directly above its Rules). The earlier
+# "**This project.**" sentence in A.6 describes the SUPERSEDED rule — every local
+# SSE minimum read from sq2_trim_local_minima.csv, remaining points at quantiles
+# — and is NOT what this code implements. The reference file keeps both by
+# design; the dated paragraph governs.
+
+def clse_gamma_tilde(y: np.ndarray, q: np.ndarray, X: np.ndarray,
+                     grid: np.ndarray) -> dict[str, Any]:
+    """The continuous LSE of A.2 (HLS eq. 9).
+
+    Under Assumption C the model is
+
+        y_t = x_t' beta_0 + delta_30 (q_t - gamma_0) 1{q_t > gamma_0} + eps_t
+
+    so A.2's recipe is: for each grid gamma, OLS of y on [x_t, (q_t - gamma)
+    1_t(gamma)]; gamma_tilde is the argmin of that SSE. Only the slope on q
+    switches, the jump is constrained to zero, and the controls do not switch.
+
+    HOW IT IS COMPUTED, AND WHY THAT IS THE SAME THING. The block
+    W = [1, X, q] does not depend on gamma; only the single column
+    z(gamma) = (q - gamma) 1{q > gamma} does. Residualising y and z on W once
+    (Frisch-Waugh) gives
+
+        SSE(gamma) = ||y~||^2 - (y~' z~(gamma))^2 / ||z~(gamma)||^2
+
+    which is the SSE of the full regression at that gamma, exactly, for O(n)
+    work per grid point after a single QR.
+
+    NO CLIPPING (A.10). gamma_tilde is returned wherever the argmin falls;
+    `in_support` says whether it lies inside the grid's range and the caller
+    decides what to do about it.
+    """
+    y = np.asarray(y, dtype=float).ravel()
+    q = np.asarray(q, dtype=float).ravel()
+    X = np.asarray(X, dtype=float)
+    grid = np.asarray(grid, dtype=float).ravel()
+    if X.ndim != 2:
+        raise ValueError("clse_gamma_tilde: X must be 2-D (n, k), possibly (n, 0)")
+    n = y.size
+    if not (q.size == n and X.shape[0] == n):
+        raise ValueError("clse_gamma_tilde: y, q and X must agree on n")
+    if grid.size == 0:
+        raise ValueError("clse_gamma_tilde: empty grid")
+
+    W = (np.column_stack([np.ones(n), X, q]) if X.size
+         else np.column_stack([np.ones(n), q]))
+    Qw, _ = np.linalg.qr(W)
+    y_t = y - Qw @ (Qw.T @ y)
+    sse_null = float(y_t @ y_t)
+
+    sse = np.empty(grid.size, dtype=float)
+    for i, g in enumerate(grid):
+        z = np.where(q > g, q - g, 0.0)
+        z_t = z - Qw @ (Qw.T @ z)
+        zz = float(z_t @ z_t)
+        # Scale-relative guard: an absolute epsilon would behave differently for
+        # q in dollars and q in shares. A column that residualises to nothing
+        # buys no improvement, which is what leaving SSE at the null says.
+        if zz <= 1e-12 * max(float(z @ z), 1.0):
+            sse[i] = sse_null
+        else:
+            sse[i] = sse_null - float(y_t @ z_t) ** 2 / zz
+    i_star = int(np.argmin(sse))
+    g_tilde = float(grid[i_star])
+    return {
+        "gamma_tilde": g_tilde,
+        "sse_at_gamma_tilde": float(sse[i_star]),
+        "sse_sequence": sse,
+        "sse_null": sse_null,
+        "in_support": bool(float(grid[0]) <= g_tilde <= float(grid[-1])),
+        "i_star": i_star,
+    }
+
+
+def strict_local_minima(sse: np.ndarray) -> np.ndarray:
+    """Indices where SSE is LOWER THAN AT BOTH neighbouring grid points (A.6).
+
+    A literal implementation of the dated A.6 wording. Two consequences follow
+    and are deliberately not softened:
+
+      * ENDPOINTS ARE NEVER RETURNED. An endpoint has one neighbour, so it
+        cannot be lower than both.
+      * A FLAT VALLEY IS NEVER RETURNED. On a run of exactly equal SSE no member
+        is strictly lower than both its neighbours.
+
+    WHY `sq2_trim_diagnostic.local_minimum_indices` IS NOT REUSED HERE. That
+    routine merges tie-runs and then judges an endpoint against its single
+    neighbour (`left_ok[0] = True`, `right_ok[-1] = True`), so an endpoint IS a
+    local minimum under it. That is the right definition for the trim
+    diagnostic, whose subject is precisely whether a minimum sits at the edge of
+    the support. It is the wrong definition here, where A.6 asks for "lower than
+    at both neighbouring grid points". SUPERSEDED FOR GRID PURPOSES ONLY; the
+    trim diagnostic's own use of it is untouched.
+    """
+    v = np.asarray(sse, dtype=float).ravel()
+    if v.size < 3:
+        return np.empty(0, dtype=np.int64)
+    return (np.flatnonzero((v[1:-1] < v[:-2]) & (v[1:-1] < v[2:])) + 1).astype(np.int64)
+
+
+def build_reference_grid(q_support: np.ndarray, g_ref: int = 38) -> np.ndarray:
+    """A.6 (ii): `g_ref` quantiles of q at equally spaced probability levels
+    within the admissible support, BOTH BOUNDARIES INCLUDED.
+
+    Probability levels are `linspace(0, 1, g_ref)`, so levels 0 and 1 return the
+    minimum and the maximum of the admissible support: the boundaries are in by
+    construction rather than appended afterwards.
+    """
+    q_support = np.asarray(q_support, dtype=float).ravel()
+    if q_support.size == 0:
+        raise ValueError("build_reference_grid: empty support")
+    if int(g_ref) < 2:
+        raise ValueError("build_reference_grid: g_ref must be at least 2")
+    return np.unique(np.quantile(q_support, np.linspace(0.0, 1.0, int(g_ref))))
+
+
+def build_hls_grid(q: np.ndarray, gamma_hat: float, gamma_tilde: float,
+                   mandatory_points: "list[dict[str, Any]]",
+                   min_regime_frac: float, g_ref: int = 38,
+                   admissible: "np.ndarray | None" = None) -> dict[str, Any]:
+    """The bootstrap grid of A.6 (i)-(iii), dated paragraph of 2026-08-21.
+
+    `mandatory_points` is a list of dicts carrying at least `gamma`, `sse` and
+    `kind`, exactly as written to sq2_hls_mandatory_points.csv. `admissible` is
+    the production D-B candidate grid; when omitted the support is taken as the
+    range of q leaving `min_regime_frac` of the observations on each side.
+
+    (i)   points outside the admissible support are DROPPED and recorded;
+    (ii)  points sharing a reference-grid cell are merged to the LOWEST SSE in
+          that cell — except gamma_hat and gamma_tilde, never removed by (ii);
+    (iii) the grid is the reference grid plus the survivors, so G = g_ref + k.
+    """
+    q = np.asarray(q, dtype=float).ravel()
+    if admissible is None:
+        qs = np.sort(q)
+        lo_i = int(np.floor(min_regime_frac * qs.size))
+        hi_i = int(np.ceil((1.0 - min_regime_frac) * qs.size)) - 1
+        support = qs[lo_i:hi_i + 1]
+    else:
+        support = np.asarray(admissible, dtype=float).ravel()
+    lo, hi = float(np.min(support)), float(np.max(support))
+    ref = build_reference_grid(support, g_ref)
+
+    # ---- (i) drop and record ---------------------------------------------
+    inside, dropped = [], []
+    for p in mandatory_points:
+        g = float(p["gamma"])
+        (inside if lo <= g <= hi else dropped).append(p)
+    dropped_gammas = sorted(float(p["gamma"]) for p in dropped)
+
+    # ---- (ii) merge per reference cell ------------------------------------
+    # searchsorted names the cell a point falls in; a point sitting exactly on a
+    # reference point takes that point's cell.
+    PROTECTED = ("gamma_hat", "gamma_tilde")
+    cells: dict[int, list] = {}
+    survivors: list = []
+    for p in inside:
+        if str(p.get("kind")) in PROTECTED:
+            survivors.append(p)                       # never removed by (ii)
+            continue
+        cells.setdefault(int(np.searchsorted(ref, float(p["gamma"]), "right")),
+                         []).append(p)
+    n_merged = 0
+    for _cell, pts in sorted(cells.items()):
+        survivors.append(min(pts, key=lambda d: float(d["sse"])))
+        n_merged += len(pts) - 1
+
+    # ---- (iii) union -------------------------------------------------------
+    extra = np.array([float(p["gamma"]) for p in survivors], dtype=float)
+    grid = np.unique(np.concatenate([ref, extra])) if extra.size else np.unique(ref)
+    return {
+        "grid": grid,
+        "reference_grid": ref,
+        "mandatory_points_dropped": dropped_gammas,
+        "mandatory_points_merged": int(n_merged),
+        "G": int(grid.size),
+        "n_reference": int(ref.size),
+        "n_survivors": int(len(survivors)),
+        "support_low": lo,
+        "support_high": hi,
+        "gamma_tilde_in_support": bool(lo <= float(gamma_tilde) <= hi),
+    }
+
+
+# ---------------------------------------------------------------------------
+# The mandatory-points artefact
+# ---------------------------------------------------------------------------
+#: The provenance record for the artefact below. Written through
+#: core_io.stage_manifest, so it carries executed_utc, the environment, the git
+#: state, per-input SHA-256 and the runtime - the block a bespoke dict omits.
+MANDATORY_POINTS_MANIFEST_RELPATH: str = os.path.join(
+    "output", "tables", "diagnostics", "sq2_hls_mandatory_points_manifest.json")
+
+#: Written by main() below and read by the grid builder. Never hard-coded:
+#: the dated A.6 paragraph requires the points to come from each cell's OWN
+#: Stage-2 SSE profile, which only a run over the twelve cells can produce.
+MANDATORY_POINTS_RELPATH: str = os.path.join(
+    "output", "tables", "diagnostics", "sq2_hls_mandatory_points.csv")
+
+#: A.6: "the ten lowest-SSE survivors are the mandatory local minima".
+N_MANDATORY_LOCAL_MINIMA: int = 10
+
+
+def cell_mandatory_points(tr, df, threshold_variable: str, q_col: str,
+                          outcome: str, specification: str,
+                          g_ref: int = 38) -> dict[str, Any]:
+    """Mandatory points for ONE cell, on the production route.
+
+    THE SAMPLE, THE DESIGN, THE GRID AND THE SSE SEQUENCE ALL COME FROM 10.
+    `prepare_cell_sample` / `controls_for` build the cell (the 10d route);
+    `build_threshold_grid` builds the D-B grid, which already restricts to the
+    admissible support; `estimate_threshold` returns tau_hat AND the Stage-2
+    SSE sequence. Nothing about the objective is re-implemented here — the only
+    new arithmetic is A.2's CLSE and A.6's local-minimum selection.
+
+    ONE `sse` COLUMN, ONE QUANTITY. Every row's `sse` is the Stage-2 profile
+    value at that gamma, including the gamma_tilde row. The CLSE minimises a
+    DIFFERENT objective (continuity imposed), so recording its SSE in the same
+    column would put two incomparable numbers under one heading — and (ii)'s
+    merge compares SSE across points, so they must be commensurate.
+    """
+    controls = tr.controls_for(outcome, specification)
+    sub, _meta = tr.prepare_cell_sample(df, outcome, q_col, controls)
+    y = sub[outcome].to_numpy(dtype=float)
+    q = sub[q_col].to_numpy(dtype=float)
+    X = (sub[controls].to_numpy(dtype=float) if controls
+         else np.empty((len(sub), 0), dtype=float))
+    x_names = controls or None
+
+    grid = tr.build_threshold_grid(q, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
+    tau_hat, sse_seq, _fit = tr.estimate_threshold(y, q, X, grid, x_names)
+    clse = clse_gamma_tilde(y, q, X, grid)
+    gamma_tilde = clse["gamma_tilde"]
+
+    ref = build_reference_grid(grid, g_ref)
+    idx = strict_local_minima(sse_seq)
+
+    # --- collapse to one per reference-grid cell, lowest SSE wins ----------
+    groups: dict[int, list[int]] = {}
+    for i in idx:
+        groups.setdefault(int(np.searchsorted(ref, float(grid[i]), "right")),
+                          []).append(int(i))
+    collapsed = []
+    for _cell, members in sorted(groups.items()):
+        best = min(members, key=lambda j: float(sse_seq[j]))
+        collapsed.append((best, len(members)))
+
+    # --- the ten lowest-SSE survivors -------------------------------------
+    collapsed.sort(key=lambda t: float(sse_seq[t[0]]))
+    chosen = collapsed[:N_MANDATORY_LOCAL_MINIMA]
+
+    def sse_at(g: float) -> float:
+        return float(sse_seq[int(np.argmin(np.abs(grid - g)))])
+
+    base = {"threshold_variable": threshold_variable, "outcome": outcome,
+            "specification": specification}
+    rows = [{**base, "gamma": float(tau_hat), "sse": sse_at(tau_hat),
+             "kind": "gamma_hat", "rank": 0, "n_collapsed": 1}]
+    # gamma_hat is recorded ONCE (A.6). If gamma_tilde coincides with it, the
+    # gamma_hat row stands and no second row is written for the same gamma.
+    if not np.isclose(gamma_tilde, tau_hat, rtol=0, atol=0):
+        rows.append({**base, "gamma": float(gamma_tilde),
+                     "sse": sse_at(gamma_tilde), "kind": "gamma_tilde",
+                     "rank": 0, "n_collapsed": 1})
+    seen = {float(r["gamma"]) for r in rows}
+    rank = 0
+    for j, n_coll in chosen:
+        g = float(grid[j])
+        if g in seen:                 # already carried as gamma_hat/gamma_tilde
+            continue
+        rank += 1
+        rows.append({**base, "gamma": g, "sse": float(sse_seq[j]),
+                     "kind": "local_min", "rank": rank, "n_collapsed": int(n_coll)})
+        seen.add(g)
+
+    return {
+        "rows": rows,
+        "n_strict_local_minima": int(idx.size),
+        "n_after_collapse": int(len(collapsed)),
+        "n_local_min_rows": rank,
+        "tau_hat": float(tau_hat),
+        "gamma_tilde": gamma_tilde,
+        "gamma_tilde_in_support": bool(float(grid[0]) <= gamma_tilde <= float(grid[-1])),
+        "sse_at_tau_hat": sse_at(tau_hat),
+        "sse_at_gamma_tilde": sse_at(gamma_tilde),
+        "sse_ratio_tilde_over_hat": (sse_at(gamma_tilde) / sse_at(tau_hat)
+                                     if sse_at(tau_hat) > 0 else float("nan")),
+        "n_grid": int(grid.size), "n_tracts": int(len(sub)),
+        "grid": grid, "sse_seq": sse_seq, "q": q,
+    }
+
+
+def main() -> None:
+    """Write sq2_hls_mandatory_points.csv for all twelve cells.
+
+    A LIBRARY THAT CAN ALSO BE RUN. `sq2_hls` is imported by the later HLS
+    parts for its primitives; this entry point exists so that the one artefact
+    Part B owns is produced by the same module that defines the rules, rather
+    than by a second script that could drift from them.
+    """
+    import time
+
+    import duckdb
+    import pandas as pd
+
+    _started = time.time()
+
+    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    sys.path.insert(0, os.path.join(base_dir, "src"))
+    import core_io
+    tr = core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_for_hls")
+
+    dirs = tr.resolve_out_dirs("final", base_dir)
+    proc_dir = dirs["proc_dir"]
+    nfip_path = os.path.join(proc_dir, tr.NFIP_ANALYSIS_FILENAME)
+
+    con = duckdb.connect()
+    try:
+        con.execute("SET memory_limit='3GB'")
+        con.execute("SET threads=2")
+        df_base, _ = tr.build_base_panel(proc_dir)
+        df, _ = tr.assemble_outcomes(df_base, con, nfip_path)
+        df = tr.build_controls(df, proc_dir)
+    finally:
+        con.close()
+    df["weight"] = df["n_policies"].astype(float)
+    df["cluster"] = df["county5"]
+
+    all_rows, diag = [], []
+    for cand_name, cand_col in tr.THRESHOLD_CANDIDATES.items():
+        for outcome in tr.H3_OUTCOMES:
+            for spec in (tr.SPEC_BIVARIATE, tr.SPEC_CENSORING):
+                r = cell_mandatory_points(tr, df, cand_name, cand_col, outcome, spec)
+                all_rows.extend(r["rows"])
+                g = build_hls_grid(r["q"], r["tau_hat"], r["gamma_tilde"],
+                                   r["rows"], tr.MIN_REGIME_FRAC,
+                                   admissible=r["grid"])
+                diag.append({
+                    "threshold_variable": cand_name, "outcome": outcome,
+                    "specification": spec, "n_tracts": r["n_tracts"],
+                    "n_grid": r["n_grid"],
+                    "n_strict_local_minima": r["n_strict_local_minima"],
+                    "n_after_collapse": r["n_after_collapse"],
+                    "n_local_min_rows": r["n_local_min_rows"],
+                    "k_survivors": g["n_survivors"],
+                    "G": g["G"], "n_reference": g["n_reference"],
+                    "mandatory_points_merged": g["mandatory_points_merged"],
+                    "mandatory_points_dropped": g["mandatory_points_dropped"],
+                    "tau_hat": r["tau_hat"], "gamma_tilde": r["gamma_tilde"],
+                    "gamma_tilde_in_support": r["gamma_tilde_in_support"],
+                    "sse_ratio_tilde_over_hat": r["sse_ratio_tilde_over_hat"],
+                })
+                print(f"  {cand_name:<8}{outcome:<5}{spec:<20}"
+                      f"minima {r['n_strict_local_minima']:>5} -> "
+                      f"{r['n_after_collapse']:>3} -> {r['n_local_min_rows']:>2}   "
+                      f"k={g['n_survivors']:>2}  G={g['G']:>3}  "
+                      f"merged={g['mandatory_points_merged']:>3}  "
+                      f"dropped={len(g['mandatory_points_dropped'])}")
+
+    out = pd.DataFrame(all_rows)[
+        ["threshold_variable", "outcome", "specification", "gamma", "sse",
+         "kind", "rank", "n_collapsed"]]
+    # Deterministic order: the file must be byte-identical between two runs.
+    out = out.sort_values(["threshold_variable", "outcome", "specification",
+                           "kind", "rank", "gamma"], kind="mergesort")
+    path = os.path.join(base_dir, MANDATORY_POINTS_RELPATH)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    out.to_csv(path, index=False)
+    print(f"\nwrote {MANDATORY_POINTS_RELPATH}  ({len(out)} rows)")
+    pd.DataFrame(diag).to_csv(
+        os.path.join(os.environ.get("TEMP", "."), "hls_partB_diag.csv"), index=False)
+
+    # --- provenance ------------------------------------------------------
+    # The input list is DERIVED from 10's own constants, never retyped: the
+    # panel builders read the two FIAR tract files, the NFIP analysis file, the
+    # baseline ACS file and the two Census geography files. If 10 renames any of
+    # them this list follows rather than going stale.
+    xw, ctrel = tr._geo_paths(None, None)
+    inputs = [os.path.join(proc_dir, tr.FIAR_TRACT_FILENAME_TMPL.format(year=y))
+              for y in tr.OUTCOME_YEARS]
+    inputs += [nfip_path,
+               os.path.join(proc_dir,
+                            tr.ACS_ANALYSIS_FILENAME_TMPL.format(year=tr.BASELINE_YEAR)),
+               xw, ctrel]
+    manifest = core_io.stage_manifest(
+        analysis=("HLS grid bootstrap, Part B: mandatory points per cell "
+                  "(gamma_hat, gamma_tilde, local SSE minima) for the twelve H3 "
+                  "cells, per the dated A.6 paragraph of 2026-08-21"),
+        script="src/sq2_hls.py",
+        base_dir=base_dir,
+        input_paths=inputs,
+        outputs=[MANDATORY_POINTS_RELPATH.replace(os.sep, "/"),
+                 MANDATORY_POINTS_MANIFEST_RELPATH.replace(os.sep, "/")],
+        runtime_seconds=time.time() - _started,
+        git=core_io.git_state(base_dir),
+        seed=None,                        # this stage draws no randomness
+        extra={
+            "reference_file": "docs/sq2_hls_grid_bootstrap_algorithm.md",
+            "governing_paragraph": ("A.6, dated paragraph of 2026-08-21 (grid vs "
+                                    "admissible support), and the Source of "
+                                    "mandatory points definition above its Rules"),
+            "n_cells": len(diag),
+            "n_rows": int(len(out)),
+            "n_mandatory_local_minima_cap": N_MANDATORY_LOCAL_MINIMA,
+            "g_ref": 38,
+            "min_regime_frac": float(tr.MIN_REGIME_FRAC),
+            "local_minimum_rule": (
+                "strict: SSE lower than at BOTH neighbouring grid points; "
+                "endpoints and flat valleys excluded. "
+                "sq2_trim_diagnostic.local_minimum_indices is SUPERSEDED for grid "
+                "purposes (it admits one-sided endpoint minima); the trim "
+                "diagnostic itself is untouched."),
+        },
+    )
+    core_io.write_manifest(
+        os.path.join(base_dir, MANDATORY_POINTS_MANIFEST_RELPATH), manifest, base_dir)
+    print("wrote " + MANDATORY_POINTS_MANIFEST_RELPATH)
+
+
+if __name__ == "__main__":
+    main()
