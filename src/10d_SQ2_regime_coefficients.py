@@ -1,0 +1,359 @@
+"""
+10d_SQ2_regime_coefficients.PY — what actually differs across the regimes
+=========================================================================
+WHY THIS STAGE EXISTS
+---------------------
+Hansen's sup-LM existence test is computed on the FULLY SWITCHING model, in which
+EVERY coefficient is free to differ across the two regimes. It therefore rejects
+the no-threshold null when ANY of them does — including a censoring-control
+coefficient that has nothing to do with the burden response.
+
+That is not a defect of the test; it is what the test is. But it means that for
+the two thesis primaries introduced by D-E (2026-08-20),
+
+    CDI / FIAR / censoring_controls   existence p = 0.0005
+    DII / FIAR / censoring_controls   existence p = 0.0005
+
+the p-value on its own does NOT establish that the FIAR relationship changes at
+tau_hat. The rejection is consistent with the FIAR pair being identical across
+regimes while the control block moves. This stage decomposes the fitted model
+coefficient by coefficient so a reader can see which it is.
+
+WHAT THIS STAGE IS NOT
+----------------------
+IT IS NOT AN EXISTENCE TEST, and nothing it reports may be read as one. Every
+quantity here is computed AT the already-estimated tau_hat, which was selected on
+the same data by minimising SSE over a grid. The resulting Wald statistics are
+therefore POST-SELECTION: their nominal chi-squared distribution ignores the
+search, and under the no-threshold null tau_hat is not identified at all
+(Hansen 1996, the nuisance-parameter-not-identified-under-the-null problem). The
+existence question is answered ONCE, by Stage 1 of 10_SQ2_threshold.py, and this
+file does not revisit it.
+
+What these numbers legitimately support is a DESCRIPTIVE decomposition: given
+that a threshold has been placed at tau_hat, which parts of the fitted function
+differ on either side of it. That caveat is written into every row of both
+outputs rather than left in this docstring.
+
+NOTHING IS RE-IMPLEMENTED
+-------------------------
+The estimation sample, the design matrix, the OLS fit and the HC0 covariance all
+come from 10_SQ2_threshold.py's own functions -- build_base_panel,
+assemble_outcomes, build_controls, prepare_cell_sample, controls_for,
+fit_regime_ols, hc0_vcov. A second copy of any of them would be a second
+definition of what was estimated, and the whole point of this stage is to
+describe the model 10 actually fitted. No bootstrap, no grid search, no
+re-estimation of tau: tau_hat is READ from threshold_h3_summary.csv.
+
+INPUT   output/tables/sq2/threshold_h3_summary.csv   (the 12 cells, for tau_hat)
+        data/processed/fiar_tract_B19013_2023.parquet + nfip_sfh_analysis.parquet
+        (through 10's own panel builders)
+
+OUTPUT  output/tables/sq2/threshold_h3_regime_coefficients.csv
+            one row per (cell, coefficient), plus one Wald row per cell
+        output/tables/sq2/threshold_h3_control_means.csv
+            per-control regime means, the inputs a controlled regime-fit figure
+            would need to be drawn at control means
+        output/tables/sq2/sq2_regime_coefficients_manifest.json
+
+RUN
+---
+  conda run -n python_course python src/10d_SQ2_regime_coefficients.py
+  conda run -n python_course python src/10d_SQ2_regime_coefficients.py --allow-dirty
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+import time
+from typing import Any, List, Optional
+
+import duckdb
+import numpy as np
+import pandas as pd
+from scipy import stats
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.append(os.path.join(BASE_DIR, "src"))
+
+import core_io  # noqa: E402
+
+ANALYSIS_NAME: str = "SQ2 H3 per-coefficient regime decomposition at tau_hat"
+
+SUMMARY_FILENAME = "threshold_h3_summary.csv"
+COEF_FILENAME = "threshold_h3_regime_coefficients.csv"
+MEANS_FILENAME = "threshold_h3_control_means.csv"
+MANIFEST_FILENAME = "sq2_regime_coefficients_manifest.json"
+LOG_PATH: str = os.path.join("output", "logs", "sq2_regime_coefficients.log")
+
+# The caveat, written once and carried on EVERY row of both outputs. A reader who
+# opens the CSV without the docstring must still meet it.
+POST_SELECTION_CAVEAT: str = (
+    "conditional on estimated tau_hat; post-selection; NOT an existence test "
+    "(Hansen 1996 nuisance-parameter problem); descriptive decomposition only")
+
+ALLOW_DIRTY: bool = False
+
+
+# =============================================================
+# ONE CELL
+# =============================================================
+
+def _coefficient_rows(tr, row: pd.Series, df: pd.DataFrame) -> tuple[list, list, dict]:
+    """Decompose one summary cell. Returns (coef_rows, mean_rows, wald_row)."""
+    outcome = str(row["outcome"])
+    q_col = str(row["threshold_variable_column"])
+    spec = str(row["specification"])
+    tau = float(row["tau_hat"])
+    controls: List[str] = tr.controls_for(outcome, spec)
+
+    # THE SAMPLE AND THE DESIGN COME FROM 10, NOT FROM HERE.
+    sub, _meta = tr.prepare_cell_sample(df, outcome, q_col, controls)
+    y = sub[outcome].to_numpy(dtype=float)
+    q = sub[q_col].to_numpy(dtype=float)
+    X = (sub[controls].to_numpy(dtype=float) if controls
+         else np.empty((len(sub), 0), dtype=float))
+    x_names: Optional[List[str]] = controls or None
+
+    fit = tr.fit_regime_ols(y, q, X, tau, x_names)
+    vcov = tr.hc0_vcov(fit["Z"], fit["resid"])
+    names, coef = fit["names"], fit["coef"]
+    below = q <= tau
+    n_below, n_above = int(below.sum()), int((~below).sum())
+
+    if len(sub) != int(row["n_tracts"]):
+        raise AssertionError(
+            f"{outcome}/{spec}/{q_col}: rebuilt sample has {len(sub):,} tracts, "
+            f"the summary says {int(row['n_tracts']):,}. The decomposition would "
+            f"describe a different fit from the one that was reported.")
+
+    key = {
+        "threshold_variable": row["threshold_variable"],
+        "outcome": outcome,
+        "specification": spec,
+        "primary_specification": bool(row["primary_specification"]),
+        "is_thesis_primary_cell": bool(row["is_thesis_primary_cell"]),
+        "tau_hat": tau,
+        "n_below": n_below,
+        "n_above": n_above,
+    }
+
+    def _pair(name_lo: str, name_hi: str, label: str,
+              mean_lo: float, mean_hi: float) -> dict[str, Any]:
+        """One coefficient's below/above pair and the HC0 test of the difference.
+
+        Var(a - b) = V[a,a] + V[b,b] - 2 V[a,b] -- the same two-coefficient
+        contrast regime_relationship() uses for delta_beta, so the beta row here
+        must reproduce that column exactly (tests/test_sq2_regime_coefficients.py
+        asserts abs diff 0).
+        """
+        i, j = names.index(name_lo), names.index(name_hi)
+        lo, hi = float(coef[i]), float(coef[j])
+        var = float(vcov[j, j] + vcov[i, i] - 2 * vcov[i, j])
+        se = float(np.sqrt(max(var, 0.0)))
+        diff = hi - lo
+        z = diff / se if se > 0 else np.nan
+        # TWO-SIDED here, deliberately: this is a decomposition, not the
+        # directional H3 test. Stage 4A's one-sided p stays where it is.
+        p = float(2.0 * stats.norm.sf(abs(z))) if np.isfinite(z) else np.nan
+        return {**key, "coefficient": label,
+                "estimate_below": lo, "estimate_above": hi,
+                "difference": diff, "difference_se_hc0": se,
+                "difference_z": float(z) if np.isfinite(z) else np.nan,
+                "difference_p_two_sided": p,
+                "mean_below": mean_lo, "mean_above": mean_hi,
+                "caveat": POST_SELECTION_CAVEAT}
+
+    coef_rows: list[dict[str, Any]] = []
+    # alpha: the regressor is the constant, so "mean" is the regime SIZE, which
+    # is the only informative count for an intercept.
+    coef_rows.append(_pair("alpha1", "alpha2", "alpha",
+                           float(n_below), float(n_above)))
+    coef_rows.append(_pair("beta1", "beta2", "beta",
+                           float(np.mean(q[below])) if n_below else np.nan,
+                           float(np.mean(q[~below])) if n_above else np.nan))
+
+    mean_rows: list[dict[str, Any]] = []
+    for k, c in enumerate(controls):
+        xk = X[:, k]
+        mb = float(np.mean(xk[below])) if n_below else np.nan
+        ma = float(np.mean(xk[~below])) if n_above else np.nan
+        coef_rows.append(_pair(f"{c}_1", f"{c}_2", c, mb, ma))
+        mean_rows.append({**{kk: key[kk] for kk in
+                             ("threshold_variable", "outcome", "specification",
+                              "primary_specification", "tau_hat")},
+                          "control": c,
+                          "x_bar_below": mb, "x_bar_above": ma,
+                          "x_bar_pooled": float(np.mean(xk)),
+                          "n_below": n_below, "n_above": n_above,
+                          "caveat": POST_SELECTION_CAVEAT})
+
+    # --- the two joint Wald tests -----------------------------------------
+    def _wald(pairs: list[tuple[str, str]]) -> tuple[float, int, float]:
+        """Joint HC0 Wald test that every named pair is equal across regimes.
+
+        R theta = 0 with one row per pair; W = (R b)' (R V R')^-1 (R b) ~ chi2(df)
+        under the null AND under the caveat above -- the distribution ignores that
+        tau_hat was chosen on this data.
+        """
+        if not pairs:
+            return (np.nan, 0, np.nan)
+        R = np.zeros((len(pairs), len(names)), dtype=float)
+        for r, (lo, hi) in enumerate(pairs):
+            R[r, names.index(lo)] = -1.0
+            R[r, names.index(hi)] = 1.0
+        Rb = R @ coef
+        RVR = R @ vcov @ R.T
+        try:
+            w = float(Rb @ np.linalg.solve(RVR, Rb))
+        except np.linalg.LinAlgError:
+            return (np.nan, len(pairs), np.nan)
+        return (w, len(pairs), float(stats.chi2.sf(w, len(pairs))))
+
+    w_fiar, df_fiar, p_fiar = _wald([("alpha1", "alpha2"), ("beta1", "beta2")])
+    w_ctl, df_ctl, p_ctl = _wald([(f"{c}_1", f"{c}_2") for c in controls])
+    wald_row = {**key,
+                "control_cols": "+".join(controls) if controls else "(none)",
+                "n_controls": len(controls),
+                "wald_fiar_pair_stat": w_fiar,
+                "wald_fiar_pair_df": df_fiar,
+                "wald_fiar_pair_p": p_fiar,
+                "wald_controls_stat": w_ctl,
+                "wald_controls_df": df_ctl,
+                "wald_controls_p": p_ctl,
+                "caveat": POST_SELECTION_CAVEAT}
+    return coef_rows, mean_rows, wald_row
+
+
+# =============================================================
+# MAIN
+# =============================================================
+
+def main(allow_dirty: bool = False) -> None:
+    t0 = time.perf_counter()
+    git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty,
+                                             "10d_SQ2_regime_coefficients.py")
+    tr = core_io.load_sibling("10_SQ2_threshold.py", "_sq2_threshold_for_10d")
+
+    # The output location is 10's own, resolved by 10's own function: a second
+    # spelling of "output/tables/sq2" here could drift away from the stage whose
+    # fits this file describes.
+    dirs = tr.resolve_out_dirs("final", BASE_DIR)
+    proc_dir, results_dir = dirs["proc_dir"], dirs["results_dir"]
+    nfip_path = os.path.join(proc_dir, tr.NFIP_ANALYSIS_FILENAME)
+    summary_path = os.path.join(results_dir, SUMMARY_FILENAME)
+    if not os.path.exists(summary_path):
+        raise RuntimeError(
+            f"{SUMMARY_FILENAME} is missing. This stage DESCRIBES the fits that "
+            f"file reports and cannot run without it; run 10_SQ2_threshold.py first.")
+
+    summary = pd.read_csv(summary_path, float_precision="round_trip")
+    print(f"Read {SUMMARY_FILENAME}: {len(summary)} cells.")
+
+    print(f"\n{'=' * 70}\nRebuilding the panel (10's own builders)\n{'=' * 70}")
+    con = duckdb.connect()
+    try:
+        con.execute("SET memory_limit='3GB'")
+        con.execute("SET threads=2")
+        df_base, _ = tr.build_base_panel(proc_dir)
+        df, _ = tr.assemble_outcomes(df_base, con, nfip_path)
+        df = tr.build_controls(df, proc_dir)
+    finally:
+        con.close()
+    df["weight"] = df["n_policies"].astype(float)
+    df["cluster"] = df["county5"]
+
+    coef_rows: list[dict[str, Any]] = []
+    mean_rows: list[dict[str, Any]] = []
+    wald_rows: list[dict[str, Any]] = []
+    print(f"\n{'=' * 70}\nDecomposing {len(summary)} cells at their own tau_hat\n{'=' * 70}")
+    for _, row in summary.iterrows():
+        c, m, w = _coefficient_rows(tr, row, df)
+        coef_rows += c
+        mean_rows += m
+        wald_rows.append(w)
+        print(f"  {row['threshold_variable']:<8} {row['outcome']:<4} "
+              f"{row['specification']:<19} tau={100 * float(row['tau_hat']):.3f}%  "
+              f"{len(c)} coefficient(s)")
+
+    coefs = pd.DataFrame(coef_rows)
+    coefs["row_kind"] = "coefficient"
+    walds = pd.DataFrame(wald_rows)
+    walds["row_kind"] = "joint_wald"
+    walds["coefficient"] = "(joint)"
+    out = pd.concat([coefs, walds], ignore_index=True, sort=False)
+
+    coef_path = os.path.join(results_dir, COEF_FILENAME)
+    means_path = os.path.join(results_dir, MEANS_FILENAME)
+    out.to_csv(coef_path, index=False)
+    pd.DataFrame(mean_rows).to_csv(means_path, index=False)
+
+    _print_report(out)
+
+    runtime = time.perf_counter() - t0
+    manifest = core_io.stage_manifest(
+        analysis=ANALYSIS_NAME,
+        script="10d_SQ2_regime_coefficients.py",
+        base_dir=BASE_DIR,
+        input_paths=[p for p in (summary_path, nfip_path) if os.path.exists(p)],
+        outputs=[core_io.project_relative(p, BASE_DIR) for p in (coef_path, means_path)],
+        runtime_seconds=runtime,
+        git=git,
+        seed=None,
+        extra={
+            "role": ("descriptive per-coefficient decomposition of the fitted "
+                     "switching model at tau_hat; estimates nothing new"),
+            "caveat": POST_SELECTION_CAVEAT,
+            "n_cells": int(len(summary)),
+            "n_coefficient_rows": int(len(coefs)),
+            "n_wald_rows": int(len(walds)),
+        },
+    )
+    core_io.write_manifest(os.path.join(results_dir, MANIFEST_FILENAME), manifest, BASE_DIR)
+    print(f"\nSaved {COEF_FILENAME} ({len(out)} rows), {MEANS_FILENAME} "
+          f"({len(mean_rows)} rows) and {MANIFEST_FILENAME} ({runtime:.1f}s).")
+
+
+def _print_report(out: pd.DataFrame) -> None:
+    """Console report. Reporting only -- reads what was just computed."""
+    w = out[out["row_kind"] == "joint_wald"]
+    print(f"\n{'=' * 96}")
+    print("JOINT WALD TESTS AT tau_hat -- which block differs across the regimes?")
+    print(f"{'=' * 96}")
+    print(f"  {'cand':<8}{'outc':<5}{'specification':<19}{'FIAR W':>10}{'df':>3}"
+          f"{'p':>10}   {'ctrl W':>10}{'df':>3}{'p':>10}  primary?")
+    print("  " + "-" * 92)
+    for _, r in w.iterrows():
+        def f(v, fmt="{:.4f}"):
+            return fmt.format(v) if np.isfinite(v) else "n/a"
+        star = " *" if r["is_thesis_primary_cell"] else "  "
+        print(f"{star}{r['threshold_variable']:<8}{r['outcome']:<5}"
+              f"{r['specification']:<19}{f(r['wald_fiar_pair_stat'], '{:.2f}'):>10}"
+              f"{int(r['wald_fiar_pair_df']):>3}{f(r['wald_fiar_pair_p'], '{:.2e}'):>10}   "
+              f"{f(r['wald_controls_stat'], '{:.2f}'):>10}"
+              f"{int(r['wald_controls_df']):>3}{f(r['wald_controls_p'], '{:.2e}'):>10}"
+              f"  {'YES' if r['is_thesis_primary_cell'] else ''}")
+    print("  " + "-" * 92)
+    print(f"  {POST_SELECTION_CAVEAT}")
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(
+        description="Per-coefficient regime decomposition of the SQ2 threshold "
+                    "fits at their estimated tau_hat. Estimates no threshold and "
+                    "tests no existence hypothesis.")
+    ap.add_argument("--allow-dirty", action="store_true",
+                    help="run with an uncommitted working tree (the manifest "
+                         "records that it was dirty)")
+    args = ap.parse_args()
+    ALLOW_DIRTY = args.allow_dirty
+
+    _tee = core_io.Tee(sys.stdout, os.path.join(BASE_DIR, LOG_PATH))
+    _orig = sys.stdout
+    sys.stdout = _tee                                    # type: ignore[assignment]
+    try:
+        main(allow_dirty=args.allow_dirty)
+    finally:
+        sys.stdout = _orig
+        _tee.close()
