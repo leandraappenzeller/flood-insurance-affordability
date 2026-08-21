@@ -42,6 +42,7 @@ identified, deliberately deferred, and must not be lost between sessions.
 | 2026-08-21 | Figure: set-tercile CDFs of ΔCER / ΔCDI / ΔDII (below set / in set / above set), censoring declared in the note. | 2026-08-20/21 sessions | brief 3E |
 | 2026-08-21 | Figure: controlled regime-fit lines at control means; inputs in `threshold_h3_control_means.csv`. | 2026-08-20/21 sessions | figures brief |
 | 2026-08-21 | Regime coefficient table for the thesis primaries exists (10d); cite only after the HLS sets are in. | 10d | results chapter |
+| 2026-08-21 | scripts/snapshot_2025_feasibility_build.py hard-codes its anchor commit and formerly its script field as literals (same class as the CPI constant in 13_figures.py:1361); replace the anchor by anchor_commit read from the first-run manifest, or drop the field. Not touched today beyond tracking the file and correcting the script path. | snapshot-2025 manifest fix (`6af4cab` follow-up) | brief 5 |
 
 ---
 
