@@ -178,9 +178,9 @@ HLS apply Hansen's (1996) existence test separately to the sub-samples below and
 | Statistic | $LR_n(\gamma)$, §3.3 p. 582 | $QLR_n(\gamma)$, p. 10 | identical |
 | Limit under jump | Thm. 2 p. 582: $\eta^2\xi$, $\eta^2 = c'Vc/(\sigma^2 c'Dc)$ | eq. 15 | identical |
 | Limit under kink | not covered | Prop. 2: scale $\zeta$ | new |
-| Scale estimator, form | ratio of conditional expectations of $r_{1i}, r_{2i}$ at $\hat\gamma$, eq. 10 p. 583 | eq. 16, same structure | same (placement of $\sigma^2$ in Hansen's eq. 10 to be checked by the author on p. 583) |
+| Scale estimator, form | eq. 10 p. 583: $\eta^2 = E(r_{1i}\mid q_i=\gamma_0)/E(r_{2i}\mid q_i=\gamma_0)$ with $r_{1i} = (\delta_n'x_i)^2 e_i^2/\sigma^2$, $r_{2i} = (\delta_n'x_i)^2$; sample version with $\hat\sigma^2$ inside $\hat r_{1i}$ | eq. 16: $\sigma^2$ appears as $S_n(\hat\theta)$ in the denominator | algebraically identical |
 | Scale, variant A | quadratic regression of $\hat r_{ji}$ on $1, q, q^2$ (p. 583) = project `ETA_NONPAR_PRIMARY = 1` | not covered by Assumption K | Hansen only; fails with $g \le 0$ when the parabola turns negative at $\hat\gamma$ |
-| Scale, variant B | Nadaraya–Watson, Epanechnikov, min-MSE bandwidth (p. 583) | same, plus Assumption K | same formula, new conditions |
+| Scale, variant B (kernel) | Nadaraya–Watson, $K_h(\hat\gamma - q_i) = h^{-1}K((\hat\gamma - q_i)/h)$, Epanechnikov $K(u) = \tfrac{3}{4}(1-u^2)1\{\lvert u\rvert \le 1\}$, min-MSE bandwidth (Härdle & Linton 1994), p. 583 | same estimator ($h^{-1}$ cancels), plus Assumption K | same formula, new conditions (second-order kernel, rate K4), needed only under a kink |
 | Region, asymptotic | $\hat\Gamma^* = \{\gamma: LR_n/\hat\eta^2 \le c\}$, §4.1 p. 584 | Thm. 2 | identical |
 | Critical value | flat, Table I (7.35) | grid bootstrap per $\gamma_j$ | new |
 | Fixed jump | Thm. 3 p. 584: conservative under iid Gaussian errors | not covered (p. 16) | both incomplete |
