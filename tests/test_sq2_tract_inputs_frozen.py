@@ -100,7 +100,12 @@ def _panel_path(outcome: str) -> str:
     came to compare against an artefact nothing had written for five days."""
     tr = _threshold_module()
     proc = tr.resolve_out_dirs("smoke", _REPO)["proc_dir"]
-    return os.path.join(proc, tr.THRESHOLD_H3_PANEL_TMPL.format(outcome=outcome))
+    # The stem is built by the script's own intermediates_stem(), for the same
+    # reason the path is: re-spelling either here is how a guard comes to compare
+    # against an artefact nothing wrote. These frozen moments are the FIAR
+    # BIVARIATE cell, which is the cell 10 wrote before 2026-08-21.
+    stem = tr.intermediates_stem(outcome, "FIAR", tr.SPEC_BIVARIATE)
+    return os.path.join(proc, tr.THRESHOLD_H3_PANEL_TMPL.format(stem=stem))
 
 
 def _load(outcome: str) -> pd.DataFrame:

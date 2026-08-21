@@ -121,6 +121,25 @@ def md_table(df: pd.DataFrame, max_rows: int = 60) -> None:
         emit(f"_({len(df) - max_rows} more rows)_")
 
 
+# WHICH CELL THE PER-OUTCOME SECTIONS REPORT ON (2026-08-21).
+# Sections 3+ print one row per outcome and need one cell each. They report the
+# FIAR BIVARIATE cell -- the same one 13_figures draws -- so that the status
+# report and the figures describe the same fit. It is named here instead of being
+# inherited from whichever cell 10 was willing to write.
+STATUS_CELL: tuple[str, str] = ("FIAR", "bivariate")
+
+
+def _cells_for(outcome: str) -> list[tuple[str, str]]:
+    """The (candidate, specification) pairs 10 estimates for one outcome.
+
+    Kept as a plain literal rather than read from the summary: this function
+    builds the EXPECTED inventory, and an inventory derived from the artefact it
+    is checking cannot report that artefact as incomplete.
+    """
+    return [(c, sp) for c in ("FIAR", "poverty")
+            for sp in ("bivariate", "censoring_controls")]
+
+
 # ----------------------------------------------------------------------------
 # 0  inventory
 # ----------------------------------------------------------------------------
@@ -142,12 +161,24 @@ def artefact_list(tr) -> list[tuple[str, str]]:
         ("10 manifest", os.path.join(sq2, "threshold_h3_manifest.json")),
         ("10b manifest", os.path.join(sq2, "sq2_robustness_manifest.json")),
     ]
+    # INTERMEDIATES ARE PER CELL, NOT PER OUTCOME (2026-08-21). 10 writes one set
+    # for each of its twelve cells, stemmed {outcome}_{candidate}_{specification}.
+    # A status report that listed three sets would report "present" while nine
+    # were missing, so it enumerates every stem the summary declares. Sections
+    # below key on the FIGURE cell -- FIAR/bivariate -- which is named in
+    # STATUS_CELL rather than assumed; this file only reports, so the choice
+    # changes no artefact.
     for o in OUTCOMES:
+        for cand, spec in _cells_for(o):
+            st = f"{o}_{cand}_{spec}"
+            tag = f"{o}" if (cand, spec) == STATUS_CELL else st
+            items += [
+                (f"panel {tag}", os.path.join(proc, f"threshold_h3_panel_{st}.parquet")),
+                (f"LR profile {tag}", os.path.join(proc, f"threshold_h3_lr_profile_{st}.parquet")),
+                (f"resid diag {tag}", os.path.join(proc, f"threshold_h3_residual_diagnostics_{st}.parquet")),
+                (f"regime VIF {tag}", os.path.join(proc, f"threshold_h3_regime_vif_{st}.csv")),
+            ]
         items += [
-            (f"panel {o}", os.path.join(proc, f"threshold_h3_panel_{o}.parquet")),
-            (f"LR profile {o}", os.path.join(proc, f"threshold_h3_lr_profile_{o}.parquet")),
-            (f"resid diag {o}", os.path.join(proc, f"threshold_h3_residual_diagnostics_{o}.parquet")),
-            (f"regime VIF {o}", os.path.join(proc, f"threshold_h3_regime_vif_{o}.csv")),
             (f"eta bandwidth {o}", os.path.join(diag, f"sq2_eta_bandwidth_{o}.csv")),
             (f"eta support {o}", os.path.join(diag, f"sq2_eta_bandwidth_support_{o}.csv")),
             (f"eta leave-top-k {o}", os.path.join(diag, f"sq2_eta_leave_topk_{o}.csv")),
@@ -300,7 +331,7 @@ def section_lr(found: dict[str, str]) -> None:
     h("3. LR profiles — acceptance structure")
     rows = []
     for o in OUTCOMES:
-        p = found.get(f"LR profile {o}")
+        p = found.get(f"LR profile {o}")   # STATUS_CELL, keyed bare
         if not p:
             rows.append((o, "no profile", "", "", "", "", ""))
             continue

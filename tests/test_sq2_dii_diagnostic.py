@@ -159,7 +159,7 @@ def reproduction() -> pd.DataFrame:
     straight from the policy rows, and pair it with the frozen regime panel's
     own DII for those tracts."""
     panel_path = os.path.join(REPO_ROOT, "data", "processed",
-                              "threshold_h3_panel_DII.parquet")
+                              "threshold_h3_panel_DII_FIAR_bivariate.parquet")
     if not (os.path.exists(NFIP_PATH) and os.path.exists(panel_path)):
         pytest.skip("NFIP parquet or frozen DII panel absent")
     import sq2_core

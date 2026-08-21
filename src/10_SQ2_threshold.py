@@ -202,10 +202,17 @@ OUTPUT: output/tables/sq2/threshold_h3_summary.csv
             one-sided p, the two fitted values at tau_hat and their
             estimated difference, the verdict, and the identification diagnostics.
         output/tables/sq2/threshold_h3_hbs.csv
-        data/processed/threshold_h3_panel_{CER,CDI,DII}.parquet
-        data/processed/threshold_h3_lr_profile_{CER,CDI,DII}.parquet
-        data/processed/threshold_h3_residual_diagnostics_{outcome}.parquet
-        data/processed/threshold_h3_regime_vif_{outcome}.csv
+        data/processed/threshold_h3_panel_{stem}.parquet
+        data/processed/threshold_h3_lr_profile_{stem}.parquet
+        data/processed/threshold_h3_residual_diagnostics_{stem}.parquet
+        data/processed/threshold_h3_regime_vif_{stem}.csv
+            -- ONE SET PER ESTIMATED CELL (12 of them), where {stem} is
+               {outcome}_{threshold_variable}_{specification}, e.g.
+               CDI_FIAR_censoring_controls. The stem of each row is in
+               threshold_h3_summary.csv's `intermediates_stem` column, and
+               `intermediates_stem()` builds it. A consumer picks its cell BY
+               NAME; before 2026-08-21 only FIAR/bivariate was written and every
+               consumer inherited that cell without saying so.
 
 DEFERRED to sibling scripts (NOT run here):
   10b_SQ2_robustness.py -- every robustness re-run (with-controls, Choi FIAR, trim
@@ -3184,13 +3191,13 @@ THRESHOLD_H3_POVERTY_MISSING_FILENAME = "threshold_h3_poverty_missing_profile.cs
 # estimate_outcome_h3 (it mirrors them), so it does not inherit these files and
 # its outputs list is unchanged.
 THRESHOLD_H3_MANIFEST_FILENAME = "threshold_h3_manifest.json"
-THRESHOLD_H3_PANEL_TMPL = "threshold_h3_panel_{outcome}.parquet"
+THRESHOLD_H3_PANEL_TMPL = "threshold_h3_panel_{stem}.parquet"
 # W6 (2026-07-31): residual diagnostics of the FINAL fitted two-regime model, and
 # the per-regime VIF table that extends 10b's watched sq2_collinearity_by_regime.
 # NEW files: nothing frozen in the SQ2 baseline is touched, and the later
 # 13_figures step reads these for the per-regime QQ / Tukey-Anscombe panels.
-THRESHOLD_H3_RESID_DIAG_TMPL = "threshold_h3_residual_diagnostics_{outcome}.parquet"
-THRESHOLD_H3_REGIME_VIF_TMPL = "threshold_h3_regime_vif_{outcome}.csv"
+THRESHOLD_H3_RESID_DIAG_TMPL = "threshold_h3_residual_diagnostics_{stem}.parquet"
+THRESHOLD_H3_REGIME_VIF_TMPL = "threshold_h3_regime_vif_{stem}.csv"
 # Hansen (2000) concentrated objective over the SAME trimmed grid the argmin was
 # taken on: SSE(gamma), LR_n(gamma) and the heteroskedasticity-robust LR*_n(gamma).
 # Nothing here selects tau_hat and nothing here enters a verdict. This file is
@@ -3200,7 +3207,31 @@ THRESHOLD_H3_REGIME_VIF_TMPL = "threshold_h3_regime_vif_{outcome}.csv"
 # also the input to 13_figures.py's LR-profile figure. The homoskedastic LR_n
 # column is kept beside LR*_n for comparison only; the reported set is the
 # HETEROSKEDASTIC one, and its critical value assumes independent tracts.
-THRESHOLD_H3_LR_PROFILE_TMPL = "threshold_h3_lr_profile_{outcome}.parquet"
+THRESHOLD_H3_LR_PROFILE_TMPL = "threshold_h3_lr_profile_{stem}.parquet"
+def intermediates_stem(outcome: str, threshold_variable: str,
+                       specification: str) -> str:
+    """The identity of ONE estimated cell, as a filename fragment.
+
+    Until 2026-08-21 the four intermediates above were stemmed on the OUTCOME
+    alone and only one cell was allowed to write them -- FIAR/bivariate, chosen
+    because the regime-fit figures draw a bare line and a controlled fit's panel
+    would not lie on it. Every other consumer then inherited that choice by
+    accident: the DII diagnostic's residual structure, the eta and trim
+    diagnostics and the status report all opened `..._DII.parquet` and got the
+    bivariate cell without ever saying so. For CDI and DII the thesis primary is
+    the CONTROLLED cell, so the Moran's I in the limitation paragraph described a
+    specification the thesis does not headline. (Commit 2b was this bug surfacing
+    as a mystery drift.)
+
+    Now every cell writes its own set and the stem carries the cell's identity,
+    so no consumer can select a cell without naming it. `intermediates_stem` is
+    exported for exactly that reason: a reader builds the stem from the same
+    function the producer used, or it reads the value out of
+    threshold_h3_summary.csv's `intermediates_stem` column.
+    """
+    return f"{outcome}_{threshold_variable}_{specification}"
+
+
 # Household-level translation of the CER threshold (per-tract HBS(tau_hat)).
 THRESHOLD_H3_HBS_FILENAME = "threshold_h3_hbs.csv"
 
@@ -3856,19 +3887,15 @@ def run_h3_analysis(
                 is_primary_cell = (
                     cand_name == "FIAR"
                     and specification == PRIMARY_SPECIFICATION[outcome])
-                # WHICH CELL WRITES THE FIGURE INPUTS -- and why it is NOT the
-                # thesis-primary one for CDI/DII (2026-08-20).
-                # The regime-fit figures draw the line alpha_r + beta_r*q and
-                # scatter the panel's fitted values against it. In a BIVARIATE
-                # fit those are the same thing exactly. In a CONTROLLED fit the
-                # fitted value also carries the control contribution, so the
-                # drawn line would no longer pass through the plotted points and
-                # the picture would misstate the model. The panels therefore come
-                # from the FIAR BIVARIATE cell, which is the specification those
-                # figures depict; the controlled cell is reported in the TABLE,
-                # where it is not being drawn as a line.
-                writes_figure_inputs = (cand_name == "FIAR"
-                                        and specification == SPEC_BIVARIATE)
+                # EVERY CELL WRITES ITS OWN INTERMEDIATES (2026-08-21).
+                # There is no owner cell any more. Which cell a FIGURE depicts is
+                # a decision for the figure -- 13_figures still draws the FIAR
+                # BIVARIATE cell, because the regime-fit panels plot the bare
+                # line alpha_r + beta_r*q and a controlled fit's fitted values
+                # carry the control contribution, so they would not lie on it.
+                # That choice now lives at the reader, named, instead of being
+                # imposed here on every consumer that opens the file.
+                stem = intermediates_stem(outcome, cand_name, specification)
                 label = f"{cand_name}/{outcome}/{specification}"
                 print(f"\n  [{label}] controls="
                       f"{'+'.join(controls) if controls else 'NONE'} "
@@ -3881,7 +3908,7 @@ def run_h3_analysis(
                 r["primary_specification"] = bool(
                     specification == PRIMARY_SPECIFICATION[outcome])
                 r["is_thesis_primary_cell"] = bool(is_primary_cell)
-                r["wrote_intermediates"] = bool(writes_figure_inputs)
+                r["intermediates_stem"] = stem
 
                 if r["estimation_ok"]:
                     print(f"      n={r['n_tracts']:,} counties={r['n_counties']:,} "
@@ -3892,8 +3919,7 @@ def run_h3_analysis(
                 else:
                     print(f"      SKIPPED: {r['estimation_error']}")
 
-                _write_cell_intermediates(r, outcome, out_dir,
-                                          write=writes_figure_inputs)
+                _write_cell_intermediates(r, outcome, out_dir, stem=stem)
                 all_rows.append(r)
                 if is_primary_cell:
                     results[outcome] = r
@@ -4112,26 +4138,38 @@ def build_candidate_comparison(
 
 
 def _write_cell_intermediates(r: dict[str, Any], outcome: str, out_dir: str,
-                              write: bool) -> None:
-    """Pop the per-cell frames off the result dict, and write them only for the
-    cell that owns the filenames.
+                              stem: str) -> None:
+    """Pop the per-cell frames off the result dict and write them under *stem*.
 
     THEY ARE POPPED EITHER WAY. The frames are large and the result dicts all
     survive into the summary; leaving twelve panels attached would carry the
     whole estimation sample twelve times into a function that wants scalars.
+
+    EVERY CELL WRITES (2026-08-21). There is no owner and no `write` flag: a
+    single owner meant every downstream consumer silently inherited whichever
+    cell happened to own the name. See `intermediates_stem` for the full note.
+    A cell that did not estimate still has nothing to write.
     """
     panel = r.pop("_panel", None)
     lr_df = r.pop("_lr_profile", None)
     rd = r.pop("_residual_diagnostics", None)
     rv = r.pop("_regime_vif", None)
-    if not write or not r.get("estimation_ok"):
+    if not r.get("estimation_ok"):
         return
+    # The cell's identity travels INSIDE each frame as well as in its name, so a
+    # frame that has been copied, renamed or joined still says which cell it is.
+    cell = {"outcome": outcome,
+            "threshold_variable": r.get("threshold_variable"),
+            "specification": r.get("specification"),
+            "intermediates_stem": stem}
     if panel is not None:
         for col in ("tau_hat", "alpha_below", "alpha_above", "beta_below", "beta_above"):
             panel[col] = r[col]
-        panel["outcome"], panel["spec"] = outcome, MODEL_SPECIFICATION
+        panel["spec"] = MODEL_SPECIFICATION
+        for k, v in cell.items():
+            panel[k] = v
         panel.to_parquet(
-            os.path.join(out_dir, THRESHOLD_H3_PANEL_TMPL.format(outcome=outcome)),
+            os.path.join(out_dir, THRESHOLD_H3_PANEL_TMPL.format(stem=stem)),
             index=False)
     if lr_df is not None:
         # The Stage-2b profile over the admissible grid. The per-outcome scalars
@@ -4139,24 +4177,30 @@ def _write_cell_intermediates(r: dict[str, Any], outcome: str, out_dir: str,
         # summary to know where tau_hat sits, whether the confidence set was
         # computable, how many components it has, or which critical value it was
         # cut at.
-        lr_df["outcome"], lr_df["spec"] = outcome, MODEL_SPECIFICATION
+        lr_df["spec"] = MODEL_SPECIFICATION
+        for k, v in cell.items():
+            lr_df[k] = v
         for col in ("tau_hat", "eta_hat_sq", "lr_critical_value", "tau_ci_ok",
                     "tau_ci_n_accepted", "tau_ci_n_components",
                     "tau_ci_covers_full_support"):
             lr_df[col] = r[col]
         lr_df["lr_critical_value"] = LR_CRITICAL_VALUE
         lr_df.to_parquet(
-            os.path.join(out_dir, THRESHOLD_H3_LR_PROFILE_TMPL.format(outcome=outcome)),
+            os.path.join(out_dir, THRESHOLD_H3_LR_PROFILE_TMPL.format(stem=stem)),
             index=False)
     if rd is not None:
-        rd["outcome"], rd["spec"], rd["tau_hat"] = outcome, MODEL_SPECIFICATION, r["tau_hat"]
+        rd["spec"], rd["tau_hat"] = MODEL_SPECIFICATION, r["tau_hat"]
+        for k, v in cell.items():
+            rd[k] = v
         rd.to_parquet(
-            os.path.join(out_dir, THRESHOLD_H3_RESID_DIAG_TMPL.format(outcome=outcome)),
+            os.path.join(out_dir, THRESHOLD_H3_RESID_DIAG_TMPL.format(stem=stem)),
             index=False)
     if rv is not None:
         rv["spec"] = MODEL_SPECIFICATION
+        for k, v in cell.items():
+            rv[k] = v
         rv.to_csv(
-            os.path.join(out_dir, THRESHOLD_H3_REGIME_VIF_TMPL.format(outcome=outcome)),
+            os.path.join(out_dir, THRESHOLD_H3_REGIME_VIF_TMPL.format(stem=stem)),
             index=False)
     print(f"      residual diagnostics: Moran's I(resid) = "
           f"{r['resid_moran_I']:+.4f} (p={r['resid_moran_p']:.1e}), "
@@ -4242,7 +4286,7 @@ def build_h3_summary(all_rows: List[dict[str, Any]], mode: str, n_boot: int,
             # Which cell wrote the per-outcome panel / LR profile / residual
             # diagnostics the figure stage reads. NOT the same as the thesis
             # primary for CDI/DII -- see run_h3_analysis.
-            "wrote_intermediates": r.get("wrote_intermediates", False),
+            "intermediates_stem": r.get("intermediates_stem", ""),
             "outcome": outcome,
             "outcome_label": r["outcome_label"],
             "sample_definition": r["sample_definition"],
@@ -4802,18 +4846,17 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
     else:
         print("\nHousehold translation skipped: CER did not estimate, so there is no threshold to translate.")
 
+    # Every ESTIMATED cell wrote a set, so every one is declared. Walking
+    # all_rows rather than H3_OUTCOMES is the point: the manifest names the
+    # twelve stems that exist, and a file the run wrote but the manifest does not
+    # name cannot be tied to the commit that made it. (W6 residual diagnostics
+    # and the per-regime VIF are declared on the same rule.)
+    _written = [r["intermediates_stem"] for r in all_rows if r.get("estimation_ok")]
     outputs = ([summary_path, cand_path, pov_path]
-               + [os.path.join(out_dir, THRESHOLD_H3_PANEL_TMPL.format(outcome=o))
-                  for o in H3_OUTCOMES if results[o]["estimation_ok"]]
-               + [os.path.join(out_dir, THRESHOLD_H3_LR_PROFILE_TMPL.format(outcome=o))
-                  for o in H3_OUTCOMES if results[o]["estimation_ok"]]
-               # W6 residual diagnostics + per-regime VIF. Declared here for the
-               # same reason as every other output: a file the run wrote but the
-               # manifest does not name cannot be tied to the commit that made it.
-               + [os.path.join(out_dir, THRESHOLD_H3_RESID_DIAG_TMPL.format(outcome=o))
-                  for o in H3_OUTCOMES if results[o]["estimation_ok"]]
-               + [os.path.join(out_dir, THRESHOLD_H3_REGIME_VIF_TMPL.format(outcome=o))
-                  for o in H3_OUTCOMES if results[o]["estimation_ok"]]
+               + [os.path.join(out_dir, t.format(stem=st))
+                  for t in (THRESHOLD_H3_PANEL_TMPL, THRESHOLD_H3_LR_PROFILE_TMPL,
+                            THRESHOLD_H3_RESID_DIAG_TMPL, THRESHOLD_H3_REGIME_VIF_TMPL)
+                  for st in _written]
                + ([hbs_path] if hbs_path else []))
     config = {
         "mode": mode, "n_boot": n_boot, "seed": RANDOM_SEED, "spec": MODEL_SPECIFICATION,

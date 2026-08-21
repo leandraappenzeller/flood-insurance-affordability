@@ -1507,7 +1507,7 @@ _C2_SPECIFICATION: tuple[LedgerEntry, ...] = (
             "(level_jump_*_jumpspec, bivariate rows only, NaN plus a note on "
             "controlled rows); the row identity columns (threshold_variable, "
             "specification, control_cols, n_controls, primary_specification, "
-            "is_thesis_primary_cell, wrote_intermediates) are new; the "
+            "is_thesis_primary_cell) are new; the "
             "weak-identification flags and estimation_ok are now exported (C2.5); "
             "and admissibility_rule records the grid rule on the row. "
             "THE SUBSTANTIVE CONSEQUENCE, stated because a whole-file licence would "
@@ -1566,7 +1566,40 @@ _C2_SPECIFICATION: tuple[LedgerEntry, ...] = (
 # threshold_h2_year_change.csv is NOT in _DB_REGIME_FLOOR, deliberately: H2 does
 # not estimate a threshold, so the grid change cannot reach it, and it is
 # bit-identical to the 1a run. Its 1a entry stays live for the Holm columns.
-LEDGER = _DA_NO_MULTIPLICITY + _DB_REGIME_FLOOR + _C2_SPECIFICATION
+# ---------------------------------------------------------------
+# Per-cell intermediates — every cell writes, every consumer selects
+# (2026-08-21)
+# ---------------------------------------------------------------
+_CELL_INTERMEDIATES: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_summary.csv",
+        # ONLY the added column is declared. test_ledger_entries_are_live checks
+        # each named column against diff_artefact's changed set, and a column
+        # that is GONE never appears there -- naming `wrote_intermediates` here
+        # reads as a stale declaration and fails liveness. The drop is recorded
+        # in the reason below, which is where it is legible anyway.
+        columns=("intermediates_stem",),
+        change="modified",
+        task="per-cell intermediates (2026-08-21)",
+        reason=(
+            "COLUMN SWAP, AND NOTHING ELSE. `wrote_intermediates` is dropped and "
+            "`intermediates_stem` added; every other column of every row is "
+            "byte-identical, which tests/test_sq2_intermediates.py asserts "
+            "column-wise rather than leaving to this prose. "
+            "WHY. The boolean recorded which SINGLE cell 10 was willing to write "
+            "intermediates for -- FIAR/bivariate, chosen for the regime-fit "
+            "figures. Every other consumer then inherited that cell silently, so "
+            "the DII residual structure and the Moran's I quoted in the limitation "
+            "paragraph described the BIVARIATE fit while the thesis primary for "
+            "CDI and DII is the CONTROLLED one. All twelve cells write now, the "
+            "stem carries the cell's identity, and the boolean has nothing left to "
+            "say: with every cell writing it would be True twelve times over. "
+            "NO ESTIMATE MOVES. No sample, grid, coefficient, p-value or verdict "
+            "is touched by this commit."),
+    ),
+)
+
+LEDGER = _DA_NO_MULTIPLICITY + _DB_REGIME_FLOOR + _C2_SPECIFICATION + _CELL_INTERMEDIATES
 
 
 

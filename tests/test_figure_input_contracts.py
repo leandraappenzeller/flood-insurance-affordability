@@ -121,7 +121,8 @@ def test_the_two_repaired_declarations_name_current_columns(fig):
     assert "weight" not in panel_cols
     for outcome in ("CER", "CDI", "DII"):
         have = fig._tabular_columns(os.path.join(
-            _ROOT, "data", "processed", f"threshold_h3_panel_{outcome}.parquet"))
+            _ROOT, "data", "processed",
+            f"threshold_h3_panel_{outcome}_FIAR_bivariate.parquet"))
         assert "weight" not in have          # the producer really did drop it
         assert panel_cols <= have
 
@@ -469,7 +470,8 @@ def test_the_h3_panels_carry_no_weight_column(fig):
     """The producer-side fact the repair rests on."""
     for outcome in ("CER", "CDI", "DII"):
         have = fig._tabular_columns(os.path.join(
-            _ROOT, "data", "processed", f"threshold_h3_panel_{outcome}.parquet"))
+            _ROOT, "data", "processed",
+            f"threshold_h3_panel_{outcome}_FIAR_bivariate.parquet"))
         assert "weight" not in have, outcome
 
 
@@ -480,7 +482,8 @@ def test_the_regime_line_anchor_is_invariant_to_weighting(fig):
     policy weighting moved no regime line."""
     for outcome in ("CER", "CDI", "DII"):
         panel = pd.read_parquet(os.path.join(
-            _ROOT, "data", "processed", f"threshold_h3_panel_{outcome}.parquet"))
+            _ROOT, "data", "processed",
+            f"threshold_h3_panel_{outcome}_FIAR_bivariate.parquet"))
         fiar = panel["fiar"].to_numpy(dtype=float)
         fitted = panel["fitted"].to_numpy(dtype=float)
         below = panel["regime_below"].to_numpy(dtype=bool)

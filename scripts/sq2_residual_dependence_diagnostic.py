@@ -24,7 +24,7 @@ it goes there rather than into a new top-level directory.
 
 WHY IT RE-FITS RATHER THAN READING THE ARTEFACTS
 ------------------------------------------------
-`data/processed/threshold_h3_residual_diagnostics_{outcome}.parquet` already
+`data/processed/threshold_h3_residual_diagnostics_{stem}.parquet` already
 carries a `resid` column, and reading it would be far cheaper. It is NOT used,
 because those artefacts were produced on 2026-08-07 under the SUPERSEDED design:
 their manifest records `weighting = 'policy'` and `grid_max_points = 300`, and

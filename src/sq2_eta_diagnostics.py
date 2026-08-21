@@ -105,12 +105,22 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # WHAT THIS READS. Every path is an artefact of 10_SQ2_threshold.py --mode final.
 # FIGURE_SOURCES-style: each entry names the file and the COLUMNS actually used.
 # ---------------------------------------------------------------------------
-PANEL_SRC = ("data/processed/threshold_h3_panel_{outcome}.parquet",
+# WHICH CELL THIS DIAGNOSTIC READS (made explicit 2026-08-21).
+# eta-hat^2 is the nuisance scale of the Stage-2b confidence set, and the set
+# these diagnostics interrogate is the one 10 reports for the FIAR BIVARIATE
+# cell. Until today 10 wrote intermediates for that cell only, so this file got
+# it by inheritance; the stem now names it. Every number this file has ever
+# produced is a bivariate-cell number, so PINNING it here (rather than moving it
+# to the thesis primary) is what keeps its frozen outputs meaning what they say.
+ETA_CANDIDATE, ETA_SPEC = "FIAR", "bivariate"
+_STEM = "{outcome}_" + f"{ETA_CANDIDATE}_{ETA_SPEC}"
+
+PANEL_SRC = (f"data/processed/threshold_h3_panel_{_STEM}.parquet",
              ("fips11", "fiar", "outcome_value", "fitted", "tau_hat",
               "alpha_below", "alpha_above", "beta_below", "beta_above"))
-RESID_SRC = ("data/processed/threshold_h3_residual_diagnostics_{outcome}.parquet",
+RESID_SRC = (f"data/processed/threshold_h3_residual_diagnostics_{_STEM}.parquet",
              ("fips11", "cooks_d"))
-LRPROF_SRC = ("data/processed/threshold_h3_lr_profile_{outcome}.parquet",
+LRPROF_SRC = (f"data/processed/threshold_h3_lr_profile_{_STEM}.parquet",
               ("gamma", "sse", "lr_critical_value"))
 
 FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {

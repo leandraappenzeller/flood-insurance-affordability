@@ -324,7 +324,9 @@ def test_the_floor_binds_on_the_real_samples(tr):
     """D-B's floor is the only admissibility rule now, so it must actually
     restrict. Checked on the frozen panels, not a synthetic sample."""
     import pandas as _pd
-    panel = os.path.join(REPO_ROOT, "data", "processed", "threshold_h3_panel_CDI.parquet")
+    # the FIAR/bivariate CDI cell, named explicitly (2026-08-21)
+    panel = os.path.join(REPO_ROOT, "data", "processed",
+                         "threshold_h3_panel_CDI_FIAR_bivariate.parquet")
     if not os.path.exists(panel):
         pytest.skip("frozen CDI panel absent")
     q = _pd.read_parquet(panel)["fiar"].to_numpy(dtype=float)

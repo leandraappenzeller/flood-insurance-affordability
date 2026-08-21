@@ -222,6 +222,47 @@ def min_adjacent_step(distinct_usd: Any, global_steps: np.ndarray) -> float:
 # BINNED MEANS (D4)
 # =============================================================
 
+def summary_primary_cell(summary: pd.DataFrame, outcome: str) -> pd.Series:
+    """The THESIS-PRIMARY cell for *outcome*, taken from the summary's own flag.
+
+    The primary specification is D-E's decision and lives in
+    10_SQ2_threshold.PRIMARY_SPECIFICATION; `is_thesis_primary_cell` is that
+    decision written onto the row. Reading the flag rather than naming
+    "censoring_controls" here means this file follows the decision if it moves,
+    instead of continuing to describe whatever was primary on the day it was
+    written. Raises if the flag does not identify exactly one row.
+    """
+    m = summary[(summary["outcome"] == outcome)
+                & summary["is_thesis_primary_cell"].astype(bool)]
+    if len(m) != 1:
+        raise RuntimeError(
+            f"{outcome}: is_thesis_primary_cell marks {len(m)} rows, expected 1. "
+            f"threshold_h3_summary.csv does not identify a primary cell, and this "
+            f"diagnostic will not choose one for it.")
+    return m.iloc[0]
+
+
+def _select_cell(summary: pd.DataFrame, outcome: str, threshold_variable: str,
+                 specification: str, label: str) -> pd.Series:
+    """Take EXACTLY the named cell out of threshold_h3_summary.csv, or raise.
+
+    The summary has carried twelve rows since D-F (two threshold candidates x
+    three outcomes x two specifications). Any selection narrower than all three
+    keys -- `[outcome == "DII"].iloc[0]` being the one this file used -- picks a
+    cell by write order. There is NO FALLBACK: a diagnostic that quietly analyses
+    a different specification than the one it names is worse than one that stops.
+    """
+    m = summary[(summary["outcome"] == outcome)
+                & (summary["threshold_variable"] == threshold_variable)
+                & (summary["specification"] == specification)]
+    if len(m) != 1:
+        raise RuntimeError(
+            f"{label}: expected exactly one summary row for "
+            f"{outcome}/{threshold_variable}/{specification}, found {len(m)}. "
+            f"Re-run 10_SQ2_threshold.py; this diagnostic does not guess a cell.")
+    return m.iloc[0]
+
+
 def _hc0_mean_ci(y: np.ndarray) -> tuple[float, float, float, float]:
     """Mean with its HC0 standard error and 95% normal CI.
 
@@ -606,7 +647,15 @@ def main() -> None:
 
     frozen = pd.read_csv(os.path.join(BASE_DIR, "output", "tables", "sq2",
                                       "threshold_h3_summary.csv"))
-    fz = frozen[frozen["outcome"] == "DII"].iloc[0]
+    # WHICH DII CELL D1-D8 DESCRIBE (made explicit 2026-08-21).
+    # `.iloc[0]` used to take whichever DII row came first, which since D-F's
+    # twelve-cell summary is FIAR/bivariate -- an accident of write order, not a
+    # decision. D1-D8 were built around that cell's tau_hat and continue to
+    # describe it, so the selection is PINNED rather than moved; only D9 reads the
+    # thesis primary (see there). Naming it costs nothing and stops the next
+    # reordering of the summary from silently repointing eight sections.
+    fz = _select_cell(frozen, "DII", "FIAR", th.SPEC_BIVARIATE,
+                      "D1-D8 (bivariate DII cell)")
     tau_frozen = float(fz["tau_hat"])
     print(f"  frozen DII tau_hat = {100 * tau_frozen:.4f}%   existence p = "
           f"{float(fz['existence_p_raw']):.4f}   covers_full_support = "
@@ -958,53 +1007,69 @@ def main() -> None:
     print("\n" + "=" * 76)
     print("D9 -- residual structure at the frozen fit")
     print("=" * 76)
-    rpath = os.path.join(proc_dir, "threshold_h3_residual_diagnostics_DII.parquet")
+    # D9 READS THE DII THESIS PRIMARY (2026-08-21).
+    # Which cell that is comes from the summary's own `is_thesis_primary_cell`
+    # flag, not from a specification named here: if D-E's primary ever changes,
+    # this section follows it instead of quietly describing the old one. Before
+    # today 10 wrote intermediates for FIAR/bivariate only, so this section
+    # analysed the BIVARIATE fit while calling it "the frozen fit" -- for DII the
+    # thesis headlines the CONTROLLED cell, so the residual structure and the
+    # Moran's I reported here described a specification the thesis does not lead
+    # with. Every cell writes now, and this one is selected by name.
+    _prim = summary_primary_cell(frozen, "DII")
+    _stem = str(_prim["intermediates_stem"])
+    print(f"  reading the DII thesis-primary cell: {_prim['threshold_variable']}"
+          f"/{_prim['specification']}  (stem {_stem})")
+    rpath = os.path.join(proc_dir, f"threshold_h3_residual_diagnostics_{_stem}.parquet")
+    if not os.path.exists(rpath):
+        raise RuntimeError(
+            f"D9: {os.path.basename(rpath)} is absent. It is written by "
+            f"10_SQ2_threshold.py for every estimated cell; re-run that stage. "
+            f"This section does NOT fall back to another cell -- doing so is how "
+            f"it came to report the bivariate fit as the primary one.")
     d9 = None
-    if os.path.exists(rpath):
-        res = pd.read_parquet(rpath)
-        binid = pd.qcut(res["fiar"], N_VIGINTILES, labels=False, duplicates="drop").to_numpy()
-        rr: list[dict[str, Any]] = []
-        rv = res["resid"].to_numpy(dtype=float)
-        fv = res["fiar"].to_numpy(dtype=float)
-        for b in sorted(pd.Series(binid).dropna().unique()):
-            m = (binid == b)
-            mean, se, lo, hi = _hc0_mean_ci(rv[m])
-            rr.append({"bin": int(b) + 1, "n": int(m.sum()),
-                       "fiar_median": float(np.nanmedian(fv[m])),
-                       "resid_mean": mean, "hc0_se": se, "ci_low": lo, "ci_high": hi,
-                       "share_ci_excludes_zero": float((lo > 0) or (hi < 0))})
-        d9 = pd.DataFrame(rr)
-        n_excl = int(d9["share_ci_excludes_zero"].sum())
-        print(f"  residual mean by FIAR vigintile: {n_excl} of {len(d9)} bins have a 95% "
-              f"HC0 CI excluding zero")
-        with pd.option_context("display.width", 200):
-            print(d9[["bin", "n", "fiar_median", "resid_mean", "ci_low", "ci_high"]]
-                  .to_string(index=False))
+    res = pd.read_parquet(rpath)
+    binid = pd.qcut(res["fiar"], N_VIGINTILES, labels=False, duplicates="drop").to_numpy()
+    rr: list[dict[str, Any]] = []
+    rv = res["resid"].to_numpy(dtype=float)
+    fv = res["fiar"].to_numpy(dtype=float)
+    for b in sorted(pd.Series(binid).dropna().unique()):
+        m = (binid == b)
+        mean, se, lo, hi = _hc0_mean_ci(rv[m])
+        rr.append({"bin": int(b) + 1, "n": int(m.sum()),
+                   "fiar_median": float(np.nanmedian(fv[m])),
+                   "resid_mean": mean, "hc0_se": se, "ci_low": lo, "ci_high": hi,
+                   "share_ci_excludes_zero": float((lo > 0) or (hi < 0))})
+    d9 = pd.DataFrame(rr)
+    n_excl = int(d9["share_ci_excludes_zero"].sum())
+    print(f"  residual mean by FIAR vigintile: {n_excl} of {len(d9)} bins have a 95% "
+          f"HC0 CI excluding zero")
+    with pd.option_context("display.width", 200):
+        print(d9[["bin", "n", "fiar_median", "resid_mean", "ci_low", "ci_high"]]
+              .to_string(index=False))
 
-        # Moran's I. core_stats.morans_i_block_residuals(values, blocks) takes a
-        # VECTOR and its block labels; it does not take county means directly. It
-        # is therefore run twice: on tract residuals with COUNTY blocks (its
-        # native use, and what 10_SQ2_threshold's own W6 stage does), and on
-        # county-MEAN residuals with STATE blocks, which is the closest the
-        # helper can come to the county-mean question the brief asks.
-        i_t = core_stats.morans_i_block_residuals(res["resid"].to_numpy(dtype=float),
-                                                  res["county5"].to_numpy())
-        cm = res.groupby("county5")["resid"].mean()
-        i_c = core_stats.morans_i_block_residuals(
-            cm.to_numpy(dtype=float), np.array([c[:2] for c in cm.index]))
-        print(f"\n  Moran's I, tract residuals / county blocks : I={i_t[0]:+.5f} "
-              f"E[I]={i_t[1]:+.5f} z={i_t[2]:+.3f} p={i_t[3]:.4g}  (n={len(res):,})")
-        print(f"  Moran's I, county-mean resid / state blocks: I={i_c[0]:+.5f} "
-              f"E[I]={i_c[1]:+.5f} z={i_c[2]:+.3f} p={i_c[3]:.4g}  (n={len(cm):,})")
-        d9["morans_i_tract_county_blocks"] = i_t[0]
-        d9["morans_i_tract_county_blocks_p"] = i_t[3]
-        d9["morans_i_countymean_state_blocks"] = i_c[0]
-        d9["morans_i_countymean_state_blocks_p"] = i_c[3]
-        p9 = os.path.join(OUT_TABLES, "sq2_dii_residual_structure.csv")
-        d9.to_csv(p9, index=False)
-        print(f"  -> {os.path.relpath(p9, BASE_DIR)}")
-    else:
-        print("  threshold_h3_residual_diagnostics_DII.parquet absent. SKIPPED.")
+    # Moran's I. core_stats.morans_i_block_residuals(values, blocks) takes a
+    # VECTOR and its block labels; it does not take county means directly. It
+    # is therefore run twice: on tract residuals with COUNTY blocks (its
+    # native use, and what 10_SQ2_threshold's own W6 stage does), and on
+    # county-MEAN residuals with STATE blocks, which is the closest the
+    # helper can come to the county-mean question the brief asks.
+    i_t = core_stats.morans_i_block_residuals(res["resid"].to_numpy(dtype=float),
+                                              res["county5"].to_numpy())
+    cm = res.groupby("county5")["resid"].mean()
+    i_c = core_stats.morans_i_block_residuals(
+        cm.to_numpy(dtype=float), np.array([c[:2] for c in cm.index]))
+    print(f"\n  Moran's I, tract residuals / county blocks : I={i_t[0]:+.5f} "
+          f"E[I]={i_t[1]:+.5f} z={i_t[2]:+.3f} p={i_t[3]:.4g}  (n={len(res):,})")
+    print(f"  Moran's I, county-mean resid / state blocks: I={i_c[0]:+.5f} "
+          f"E[I]={i_c[1]:+.5f} z={i_c[2]:+.3f} p={i_c[3]:.4g}  (n={len(cm):,})")
+    d9["morans_i_tract_county_blocks"] = i_t[0]
+    d9["morans_i_tract_county_blocks_p"] = i_t[3]
+    d9["morans_i_countymean_state_blocks"] = i_c[0]
+    d9["morans_i_countymean_state_blocks_p"] = i_c[3]
+    p9 = os.path.join(OUT_TABLES, "sq2_dii_residual_structure.csv")
+    d9.to_csv(p9, index=False)
+    print(f"  -> {os.path.relpath(p9, BASE_DIR)}")
 
     # ---------------- FIGURE ----------------
     print("\n" + "=" * 76)

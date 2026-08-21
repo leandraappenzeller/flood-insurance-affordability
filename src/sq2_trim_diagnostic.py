@@ -131,7 +131,18 @@ import core_io                              # noqa: E402
 
 TABLES_DIR = os.path.join(BASE_DIR, "output", "tables", "diagnostics")
 FIGURES_DIR = os.path.join(BASE_DIR, "output", "figures", "diagnostics")
-PANEL_TMPL = os.path.join(BASE_DIR, "data", "processed", "threshold_h3_panel_{outcome}.parquet")
+# WHICH CELL (made explicit 2026-08-21). The legacy-trim comparison is against
+# the FIAR BIVARIATE fit, which is the cell 10 used to write intermediates for
+# and which this file therefore silently read. Pinned, not moved: the frozen
+# numbers here are bivariate-cell numbers.
+TRIM_CANDIDATE, TRIM_SPEC = "FIAR", "bivariate"
+# ONE literal, not a concatenation: the cell has to be readable in the string
+# that names the file, or a reader (and tests/test_sq2_intermediates.py's sweep)
+# cannot tell which fit this template resolves to. {outcome} stays a runtime
+# placeholder; the cell is baked in.
+PANEL_TMPL = os.path.join(
+    BASE_DIR, "data", "processed",
+    f"threshold_h3_panel_{{outcome}}_{TRIM_CANDIDATE}_{TRIM_SPEC}.parquet")
 SUMMARY_CSV = os.path.join(BASE_DIR, "output", "tables", "sq2", "threshold_h3_summary.csv")
 ROBUSTNESS_CSV = os.path.join(BASE_DIR, "output", "tables", "sq2",
                               "threshold_h3_robustness.csv")

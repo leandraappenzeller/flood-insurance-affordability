@@ -1039,12 +1039,12 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
 
     # ---------------- SQ2 — threshold ---------------------------------------
     "sq2t_fig1_hansen_lr_profile": (
-        ("data/processed/threshold_h3_lr_profile_{outcome}.parquet",
+        ("data/processed/threshold_h3_lr_profile_{outcome}_FIAR_bivariate.parquet",
          ("gamma", "lr_robust", "tau_hat", "lr_critical_value",
           "accepted_robust", "tau_ci_covers_full_support")),),
     "sq2t_fig2_cer_regime_level_shift": (
         ("output/tables/sq2/threshold_h3_summary.csv", ("(all)",)),
-        ("data/processed/threshold_h3_panel_CER.parquet",
+        ("data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet",
          ("fiar", "fitted", "outcome_value", "regime_below",
           "alpha_below", "alpha_above", "beta_below", "beta_above", "tau_hat")),
     ),
@@ -1054,7 +1054,7 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
           "slope_increase_supported")),),
     "sq2t_fig4_margin_consistency_at_cer_break": (
         ("output/tables/sq2/threshold_h3_summary.csv", ("(all)",)),
-        ("data/processed/threshold_h3_panel_{outcome}.parquet",
+        ("data/processed/threshold_h3_panel_{outcome}_FIAR_bivariate.parquet",
          ("fiar", "fitted", "outcome_value", "regime_below")),
     ),
     "sq2t_fig5_household_burden_share_distribution": (
@@ -6283,6 +6283,28 @@ def _generate_figures() -> None:
     _SQ2T_PROC = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
     _SQ2T_RESULTS = os.path.join(BASE_DIR, "output", "tables", "sq2")
     _SQ2T_OUTCOMES = ["CER", "CDI", "DII"]
+
+    # WHICH CELL THESE FIGURES DRAW (2026-08-21).
+    # The regime-fit panels plot the bare line alpha_r + beta_r*q and scatter the
+    # panel's fitted values against it. In a BIVARIATE fit those coincide exactly;
+    # in a CONTROLLED fit the fitted value also carries the control contribution,
+    # so the points would not lie on the drawn line and the picture would misstate
+    # the model. These figures therefore show the FIAR BIVARIATE cell -- which for
+    # CDI and DII is NOT the thesis primary, that being the controlled cell
+    # reported in the tables.
+    #
+    # Until 2026-08-21 this was not a choice made here: 10 wrote intermediates for
+    # one owner cell only, and this file got the bivariate cell by inheriting it.
+    # Now every cell writes, so the cell is named. The figure shows the bivariate
+    # cell until the controlled regime-fit at control means is implemented
+    # (control means in threshold_h3_control_means.csv).
+    _SQ2T_FIG_CANDIDATE = "FIAR"
+    _SQ2T_FIG_SPEC = "bivariate"
+
+    def _sq2t_stem(outcome: str) -> str:
+        """The stem of the cell these figures draw. Built the same way the
+        producer builds it -- 10_SQ2_threshold.intermediates_stem()."""
+        return f"{outcome}_{_SQ2T_FIG_CANDIDATE}_{_SQ2T_FIG_SPEC}"
     _SQ2T_SUMMARY_PATH = os.path.join(_SQ2T_RESULTS, "threshold_h3_summary.csv")
     _SQ2T_ROBUST_PATH  = os.path.join(_SQ2T_RESULTS, "threshold_h3_robustness.csv")
     _SQ2T_HBS_PATH     = os.path.join(_SQ2T_RESULTS, "threshold_h3_hbs.csv")
@@ -6329,17 +6351,24 @@ def _generate_figures() -> None:
         specification. The figure would then draw one cell's fitted lines against
         another cell's tau_hat.
 
-        The primary cell is selected explicitly. The fallback keeps a pre-C2
-        three-row artefact working, so a stale summary draws as before instead of
-        raising.
+        The row is selected by the SAME stem the panel was read from, so the
+        scalars on the row and the points in the panel are guaranteed to be the
+        same cell. Until 2026-08-21 this selected on `wrote_intermediates`, a
+        boolean that recorded which single cell 10 had been willing to write;
+        every cell writes now, so the figure names its cell instead of asking
+        which one happened to own the file.
+
+        The fallback keeps a pre-C2 three-row artefact working, so a stale
+        summary draws as before instead of raising.
         """
         sel = summary[summary["outcome"] == outcome]
-        if "wrote_intermediates" in sel.columns:
-            owner = sel[sel["wrote_intermediates"].astype(bool)]
+        if "intermediates_stem" in sel.columns:
+            want = _sq2t_stem(outcome)
+            owner = sel[sel["intermediates_stem"].astype(str) == want]
             if len(owner) > 1:
                 raise ValueError(
-                    f"{outcome}: {len(owner)} rows claim to have written the "
-                    f"figure inputs; exactly one must")
+                    f"{outcome}: {len(owner)} summary rows carry the stem "
+                    f"{want!r}; a stem identifies exactly one cell")
             sel = owner if len(owner) == 1 else sel
         if sel.empty:
             return None
@@ -6466,8 +6495,10 @@ def _generate_figures() -> None:
     # county. Where the bootstrap bar is the wider of the two, that width IS the
     # result — the LR band is not a second opinion to choose between, it is the same
     # curve read under an assumption the data do not satisfy.
-    _sq2t_lr = {o: _sq2t_read(os.path.join(_SQ2T_PROC, f"threshold_h3_lr_profile_{o}.parquet"),
-                              "sq2t Figure 1 (Hansen LR profile)")
+    _sq2t_lr = {o: _sq2t_read(
+                    os.path.join(_SQ2T_PROC,
+                                 f"threshold_h3_lr_profile_{_sq2t_stem(o)}.parquet"),
+                    "sq2t Figure 1 (Hansen LR profile)")
                 for o in _SQ2T_OUTCOMES}
     _sq2t_lr = {o: d for o, d in _sq2t_lr.items() if d is not None and len(d)}
 
@@ -6566,8 +6597,9 @@ def _generate_figures() -> None:
     # slope test; the fitted-value difference is labelled as an estimate and
     # reader is not left to infer significance from the picture.
     _sq2t_sum = _sq2t_read(_SQ2T_SUMMARY_PATH, "sq2t Figure 2 (CER regime fit)")
-    _sq2t_cer_panel = _sq2t_read(os.path.join(_SQ2T_PROC, "threshold_h3_panel_CER.parquet"),
-                                 "sq2t Figure 2 (CER regime fit)")
+    _sq2t_cer_panel = _sq2t_read(
+        os.path.join(_SQ2T_PROC, f"threshold_h3_panel_{_sq2t_stem('CER')}.parquet"),
+        "sq2t Figure 2 (CER regime fit)")
 
     if _sq2t_sum is None or _sq2t_cer_panel is None or _sq2t_summary_row(_sq2t_sum, "CER") is None:
         print("  Skipped sq2t Figure 2 (CER regime fit): CER has no estimated threshold to draw.")
@@ -6807,7 +6839,8 @@ def _generate_figures() -> None:
     # established is not drawn as though it had been.
     _sq2t_panels4 = {}
     for _o4 in _SQ2T_OUTCOMES:
-        _pth4 = os.path.join(_SQ2T_PROC, f"threshold_h3_panel_{_o4}.parquet")
+        _pth4 = os.path.join(_SQ2T_PROC,
+                             f"threshold_h3_panel_{_sq2t_stem(_o4)}.parquet")
         if os.path.exists(_pth4):
             _sq2t_panels4[_o4] = pd.read_parquet(_pth4)
 

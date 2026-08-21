@@ -185,9 +185,9 @@ FORBIDDEN_DIRS = (os.path.join("data", "processed"),
 
 def _artefacts_present() -> bool:
     return all(os.path.exists(os.path.join(BASE_DIR, p.format(outcome=o)))
-               for p, _ in (("data/processed/threshold_h3_panel_{outcome}.parquet", ()),
-                            ("data/processed/threshold_h3_residual_diagnostics_{outcome}.parquet", ()),
-                            ("data/processed/threshold_h3_lr_profile_{outcome}.parquet", ()))
+               for p, _ in (("data/processed/threshold_h3_panel_{outcome}_FIAR_bivariate.parquet", ()),
+                            ("data/processed/threshold_h3_residual_diagnostics_{outcome}_FIAR_bivariate.parquet", ()),
+                            ("data/processed/threshold_h3_lr_profile_{outcome}_FIAR_bivariate.parquet", ()))
                for o in ("CER",))
 
 
