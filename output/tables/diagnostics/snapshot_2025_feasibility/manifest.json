@@ -1,0 +1,72 @@
+{
+ "analysis": "SQ2 snapshot 2025 / ACS 2024 feasibility check (READ-ONLY)",
+ "generated_utc": "2026-08-21T08:14:33+00:00",
+ "git_commit": "f0d04cb948cd517966d58a57a43329b24481679d",
+ "git_branch": "sq-analysis",
+ "anchor_commit": "f0d04cb948cd517966d58a57a43329b24481679d",
+ "anchor_matches_head": true,
+ "python": "3.12.13",
+ "conda_env": "python_course (via PATH)",
+ "written_paths": [
+  "output/tables/diagnostics/snapshot_2025_feasibility/snapshot_2025_feasibility_counts.csv",
+  "output/tables/diagnostics/snapshot_2025_feasibility/manifest.json",
+  "docs/sq2_snapshot_2025_feasibility.md"
+ ],
+ "downloads": [],
+ "scratch_dir": {
+  "path": "data/raw/scratch_2025/",
+  "created": false,
+  "note": "NOT created. No bulk download was required: C1 was answered from the local extract and C2 from $inlinecount record counts only, so the 2 GB approval threshold was never approached."
+ },
+ "raw_files_modified": "NONE",
+ "inputs_read": [
+  {
+   "path": "data/raw/FimaNfipPoliciesV2.parquet",
+   "mode": "read",
+   "size_bytes": 4730960782,
+   "sha256_from_production_manifest": "7f7a1b27e722c8448a9628afea3f64297b64b95d4c38da82cf1ccd82c4b8857e"
+  },
+  {
+   "path": "data/processed/nfip_sfh_analysis.parquet",
+   "mode": "read"
+  },
+  {
+   "path": "data/processed/acs_analysis_2023.parquet",
+   "mode": "read"
+  },
+  {
+   "path": "data/processed/acs_analysis_2024.parquet",
+   "mode": "read"
+  },
+  {
+   "path": "data/raw/tab20_tract20_tract10_natl.txt",
+   "mode": "read"
+  },
+  {
+   "path": "output/tables/nfip_long_run/nfip_source_completeness.csv",
+   "mode": "read"
+  },
+  {
+   "path": "output/tables/provenance/nfip_long_run_policy_count_manifest.json",
+   "mode": "read"
+  }
+ ],
+ "endpoints_queried": [
+  "https://api.census.gov/data/2024/acs/acs5.json",
+  "https://api.census.gov/data/2024/acs/acs5/variables.json",
+  "https://api.census.gov/data/2024/acs/acs5/geography.json",
+  "https://api.census.gov/data/2024/acs/acs5 (FL tract smoke query)",
+  "https://www.fema.gov/api/open/v1/DataSets",
+  "https://www.fema.gov/api/open/v1/DataSetFields",
+  "https://www.fema.gov/api/open/v2/FimaNfipPolicies",
+  "https://www.fema.gov/api/open/v3/NfipPolicies"
+ ],
+ "unreachable": [
+  {
+   "url": "https://www.fema.gov/about/openfema/api",
+   "status": "HTTP 403 to urllib (2 user-agents) and to WebFetch",
+   "consequence": "the API user-guide SECTION could not be cited; the count mechanism is evidenced from the API response metadata field 'count' instead"
+  }
+ ],
+ "n_rows": 227
+}
