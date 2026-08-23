@@ -45,6 +45,8 @@ identified, deliberately deferred, and must not be lost between sessions.
 | 2026-08-21 | scripts/snapshot_2025_feasibility_build.py hard-codes its anchor commit and formerly its script field as literals (same class as the CPI constant in 13_figures.py:1361); replace the anchor by anchor_commit read from the first-run manifest, or drop the field. Not touched today beyond tracking the file and correcting the script path. | snapshot-2025 manifest fix (`6af4cab` follow-up) | brief 5 |
 | 2026-08-22 | Reference file uses working-paper pagination and equation numbering throughout; conversion to the JoE 210(2) edition (pages and eq. 1-16) to be done by the author with the published PDF; eq. 17-18 already verified. | HLS Part D doc amendment, 2026-08-22 | author, with the published PDF |
 | 2026-08-23 | E7/E8/E9 CSVs carry values transcribed from the 2026-08-22 console log (declared in manifests); before any thesis citation the author re-materialises them via `--run all` in her own environment (Euler if needed) and replaces the CSVs; `sq2_hls_mc_coverage.csv` is run-written and exempt. | HLS Part D commit, 2026-08-23 | author, before submission |
+| 2026-08-23 | Stages 10 and 10b cannot run back-to-back under the clean-tree guard because 10's manifest rewrite dirties the tree; refactoring item (declared manifest-rewrite exception in the guard or split manifest), not to be solved ad hoc. | Part C run, 2026-08-23 | refactoring brief |
+| 2026-08-23 | Stage-manifest `outputs` is a positional list, so insertions churn diffs; whether to sort or append-only is a refactoring decision (with its own regression check), not an ad hoc edit. | Part C manifest amendment, 2026-08-23 | refactoring brief |
 
 ---
 
