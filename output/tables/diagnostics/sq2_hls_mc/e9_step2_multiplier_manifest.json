@@ -1,0 +1,123 @@
+{
+  "analysis": "SQ2 HLS diagnostics, E9 (STEP 2 variant and multiplier law)",
+  "script": "src/sq2_hls_diagnostics.py",
+  "executed_utc": "2026-08-22T20:53:46+00:00",
+  "runtime_seconds": NaN,
+  "environment": {
+    "python_version": "3.12.13",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "packages": {
+      "numpy": "2.5.0",
+      "pandas": "3.0.3",
+      "duckdb": "1.5.4",
+      "pyarrow": "24.0.0",
+      "scipy": "1.18.0",
+      "matplotlib": "3.11.0"
+    }
+  },
+  "git": {
+    "commit": "94657f45884b013f81824b191baa47bba40afab3",
+    "branch": "sq-analysis",
+    "working_tree_dirty": true,
+    "dirty_entries": [
+      "M tests/test_sq1_appendix.py",
+      "?? docs/11_crs_2024_vintage_reconstruction_audit.md",
+      "?? docs/11_crs_community_to_tract_mapping_audit.md",
+      "?? docs/11_h9_crs_policy_rating_equity_implementation.md",
+      "?? docs/11_h9_crs_research_design_audit.md",
+      "?? docs/11_h9_fekrazad_politics_audit.md",
+      "?? docs/11_h9_final_measurement_audit.md",
+      "?? docs/11_h9_race_ethnicity_crs_participation_audit.md",
+      "?? docs/11_h9c_april_vs_december_snapshot_audit.md",
+      "?? docs/11_h9c_utah_snapshot_anomaly_audit.md",
+      "?? docs/11_multiple_loss_hotspot_research_design_audit.md",
+      "?? docs/11_nfip_community_participation_2024_audit.md",
+      "?? docs/nfip_long_run_policy_count_feasibility.md",
+      "?? docs/nfip_long_run_policy_count_implementation.md",
+      "?? scripts/check_firststreet_bucket.py",
+      "?? scripts/h7_audit_fetch_b25118.py",
+      "?? scripts/h7_measurement_audit.py",
+      "?? scripts/nfip_sfh_denominator_audit.py",
+      "?? scripts/nri_eal_equity_audit.py",
+      "?? scripts/sfh_denominator_fetch_b25032.py",
+      "?? src/sq2_hls_diagnostics.py"
+    ],
+    "untracked_artefacts_ignored": 14
+  },
+  "inputs": [
+    {
+      "path": "docs/sq2_hls_grid_bootstrap_algorithm.md",
+      "sha256": "6c9a8d0cfcc5bc08e94e19612092e99099badd72d4e0ff563268a2ebd838999f"
+    }
+  ],
+  "provenance": {
+    "inputs": [
+      {
+        "path": "docs/sq2_hls_grid_bootstrap_algorithm.md",
+        "sha256": "6c9a8d0cfcc5bc08e94e19612092e99099badd72d4e0ff563268a2ebd838999f",
+        "size_bytes": 32422,
+        "modified_utc": "2026-08-22T20:43:28+00:00",
+        "status": "read"
+      }
+    ],
+    "environment_files": [
+      {
+        "path": "environment.yml",
+        "sha256": "a29d66a4ef02c0c563269b074a7991ddb8fa777b7e40eb5048e99b5d71af0c86",
+        "size_bytes": 4898,
+        "modified_utc": "2026-07-28T12:00:36+00:00",
+        "status": "read"
+      },
+      {
+        "path": "requirements.lock.txt",
+        "sha256": "3f3376cebeb20a4359849a86c0245e5586d99898fbe5ee88356182907cb8bfd0",
+        "size_bytes": 15968,
+        "modified_utc": "2026-07-28T12:00:52+00:00",
+        "status": "read"
+      }
+    ],
+    "upstream_acquisition": {
+      "status": "absent",
+      "path": "data/provenance.json",
+      "unrecorded_acquisition_facts": [
+        "the OpenFEMA NFIP download date and dataset version (established by 00_nfip_data_load.py, not written down)",
+        "the ACS API call date (established by 04_acs_data_load.py, not written down)",
+        "the Census 2020<->2010 tract relationship file's date and download source (a manual download)"
+      ],
+      "note": "capturing these is a change to 00 and 04, which are outside the scope of the SQ1 pass that added this block. Until then this manifest can identify the FILES its numbers came from, by digest, but not WHEN those files were obtained."
+    }
+  },
+  "seed": null,
+  "warnings": [],
+  "stale_inputs_overridden": [],
+  "outputs": [
+    "output/tables/diagnostics/sq2_hls_mc/e9_step2_multiplier.csv",
+    "output/tables/diagnostics/sq2_hls_mc/e9_step2_multiplier_manifest.json"
+  ],
+  "diagnostic": "E9",
+  "csv_sha256": "d229624236ebae4849c9dffe782e48963a3c1035ce7be868505b1fa7257fc533",
+  "B_bootstrap": 399,
+  "zetas": [
+    0.9,
+    0.95,
+    0.99
+  ],
+  "trim_per_side": 0.1,
+  "bandwidth_rule": "a = c * 2.344 * s_q * n^(-1/5)",
+  "step2_generator": "V1 unless the row says otherwise",
+  "a7_cell_checksum": "c6aa379c57567ea164cf10d84653ece70f1731ccbf6c3ab89f1da83e3bcef5f1",
+  "re_materialise": "python src/sq2_hls_diagnostics.py --run e9",
+  "R": 1000,
+  "variants": [
+    "V0",
+    "V1"
+  ],
+  "multipliers": [
+    "normal",
+    "rademacher"
+  ],
+  "generator_split": "sample from cell_seed(cell), multipliers from cell_seed(cell) ^ 0x5EED",
+  "values_source": "VALUES TRANSCRIBED from the console log of the run of 2026-08-22; the code path, seeds and configuration are those recorded here, and `--run` regenerates the same rows. The log is session-local and not committed; its sha256 is recorded as a fingerprint.",
+  "run_log_sha256": "0b8d6afe2832685912418b4f8bd5648bbb5b1dbfe8445f13c6aa927a6f8690d9",
+  "manifest_path": "output/tables/diagnostics/sq2_hls_mc/e9_step2_multiplier_manifest.json"
+}
