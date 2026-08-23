@@ -883,3 +883,284 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+# ---------------------------------------------------------------------------
+# Stage 2b: the HLS grid-bootstrap confidence set (A.4, A.5, A.6 as amended)
+# ---------------------------------------------------------------------------
+#: A.6/HLS Section 6: B = 399. The set interpolates between grid points, so
+#: GRID DENSITY sets the resolution of the set, not B; B only sets the precision
+#: of the per-point quantile (399 draws place the 95 % quantile at the 380th
+#: order statistic). 10b carries one cell at 999 as the sensitivity.
+HLS_B_PRIMARY: int = 399
+HLS_LEVEL: float = 0.95
+
+
+def load_mandatory_points(base_dir: str, threshold_variable: str, outcome: str,
+                          specification: str) -> list[dict[str, Any]]:
+    """The cell's mandatory points, READ from the Part B artefact, never rebuilt.
+
+    The dated A.6 paragraph requires the points to come from each cell's OWN
+    Stage-2 SSE profile, and Part B computed them once and wrote them to
+    MANDATORY_POINTS_RELPATH. Recomputing here would be a second implementation
+    of the same rule, free to drift from the one the artefact records.
+    """
+    import csv
+    import io as _io
+    path = os.path.join(base_dir, MANDATORY_POINTS_RELPATH)
+    if not os.path.exists(path):
+        raise FileNotFoundError(
+            "mandatory-point artefact missing: %s. Run sq2_hls.main() (Part B) "
+            "before Stage 2b." % MANDATORY_POINTS_RELPATH)
+    rows = []
+    with _io.open(path, encoding="utf-8", newline="") as fh:
+        for r in csv.DictReader(fh):
+            if (r["threshold_variable"] == threshold_variable
+                    and r["outcome"] == outcome
+                    and r["specification"] == specification):
+                rows.append({"gamma": float(r["gamma"]), "sse": float(r["sse"]),
+                             "kind": r["kind"]})
+    if not rows:
+        raise ValueError(
+            "no mandatory points for cell (%s, %s, %s) in %s"
+            % (threshold_variable, outcome, specification,
+               MANDATORY_POINTS_RELPATH))
+    return rows
+
+
+def mask_components(grid: np.ndarray, accepted: np.ndarray
+                    ) -> list[tuple[float, float, int]]:
+    """Connected components of a boolean acceptance mask, as (lo, hi, n).
+
+    Same convention as 10_SQ2_threshold.accepted_set_components, which takes a
+    SCALAR critical value; the HLS critical value varies with gamma, so the
+    mask is passed instead of the profile. One convention, two entry points.
+    """
+    accepted = np.asarray(accepted, dtype=bool)
+    comps: list[tuple[float, float, int]] = []
+    start = None
+    for i, flag in enumerate(accepted):
+        if flag and start is None:
+            start = i
+        elif not flag and start is not None:
+            comps.append((float(grid[start]), float(grid[i - 1]), i - start))
+            start = None
+    if start is not None:
+        comps.append((float(grid[start]), float(grid[-1]),
+                      int(accepted.size - start)))
+    return comps
+
+
+def _sse_sweep(q: np.ndarray, W: np.ndarray, Y: np.ndarray,
+               grid: np.ndarray) -> np.ndarray:
+    """Concentrated SSE(gamma) for every column of Y, swept over the grid.
+
+    Model y = W beta + W_above(gamma) delta + e, concentrating beta out:
+        SSE(gamma) = SSE_null - u'V^-1 u,  u = Wa'y - Sa S^-1 W'y,
+        V = Sa - Sa S^-1 Sa,  Sa = Wa'Wa, Wa = W restricted to q > gamma.
+    Only Sa and Wa'y depend on gamma and both shrink monotonically as gamma
+    rises, so the sweep removes each observation exactly once: O(n k B) for the
+    whole sweep plus O(G k^2 B) for the solves. A gamma whose above-regime is
+    rank deficient returns SSE_null, which is what "this split buys nothing"
+    means; it is not an error and is not special-cased away.
+    """
+    q = np.asarray(q, float).ravel()
+    W = np.asarray(W, float)
+    Y = np.atleast_2d(np.asarray(Y, float))
+    if Y.shape[0] != q.size:
+        Y = Y.T
+    order = np.argsort(q, kind="mergesort")
+    qs, Ws, Ys = q[order], W[order], Y[order]
+    S = Ws.T @ Ws
+    Sinv = np.linalg.pinv(S)
+    t = Ws.T @ Ys
+    sse_null = np.einsum("ij,ij->j", Ys, Ys) - np.einsum("ij,ij->j", t, Sinv @ t)
+    Sa, ta = S.copy(), t.copy()
+    out = np.empty((grid.size, Ys.shape[1]), dtype=float)
+    cut = 0
+    for gi, g in enumerate(grid):
+        new_cut = int(np.searchsorted(qs, g, side="right"))
+        if new_cut > cut:
+            blk = Ws[cut:new_cut]
+            Sa -= blk.T @ blk
+            ta -= blk.T @ Ys[cut:new_cut]
+            cut = new_cut
+        SaSinv = Sa @ Sinv
+        V = Sa - SaSinv @ Sa
+        u = ta - SaSinv @ t
+        try:
+            out[gi] = sse_null - np.einsum("ij,ij->j", u, np.linalg.solve(V, u))
+        except np.linalg.LinAlgError:
+            out[gi] = sse_null
+    bad = ~np.isfinite(out)
+    if bad.any():
+        out[bad] = np.repeat(sse_null[None, :], grid.size, 0)[bad]
+    return out
+
+
+def _xi_star_by_group(q, W, Y, grid, i_star, a):
+    """xi_hat* (eq. 18) for every draw, grouped by the draw's own gamma_hat*.
+
+    Draws landing on the same grid point share a design, so they share one
+    factorisation. Without the grouping this is B least-squares solves per
+    bootstrap grid point, which is where a naive implementation spends its time.
+    """
+    B = Y.shape[1]
+    xi = np.full(B, np.nan)
+    k = W.shape[1]
+    for j in np.unique(i_star):
+        m = i_star == j
+        Z = threshold_design(q, W, float(grid[j]))
+        coef, *_ = np.linalg.lstsq(Z, Y[:, m], rcond=None)
+        resid = Y[:, m] - Z @ coef
+        delta = coef[k:, :]
+        w = epanechnikov((q - float(grid[j])) / a)[:, None]
+        gmat = (W @ delta) ** 2
+        num = np.mean(gmat * resid ** 2 * w, axis=0)
+        den = np.mean(resid ** 2, axis=0) * np.mean(gmat * w, axis=0)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            xi[m] = np.where(den > 0, num / den, np.nan)
+    return xi
+
+
+def hls_confidence_set(
+    y: np.ndarray, q: np.ndarray, X: np.ndarray, grid: np.ndarray,
+    sse_seq: np.ndarray, tau_hat: float, mandatory_points: list[dict[str, Any]],
+    min_regime_frac: float, seed: int, b: int = HLS_B_PRIMARY,
+    level: float = HLS_LEVEL, g_ref: int = 38, c: float = ROT_C,
+) -> dict[str, Any]:
+    """The Hidalgo-Lee-Seo (2019) grid-bootstrap confidence set for one cell.
+
+    A.4: the region is {gamma : xi_hat^-1 QLR_n(gamma) <= F*_n(s | gamma)}, with
+    F*_n estimated at the bootstrap grid points of A.6 and LINEARLY INTERPOLATED
+    between them, and QLR_n read off the FULL Stage-2 grid, so the set's
+    resolution is the estimation grid's, not the bootstrap grid's.
+
+    xi_hat is evaluated ONCE, at gamma_hat (A.4 READING: estimate-to-estimate
+    pairing with eq. 18's xi_hat* at gamma_hat*). STEP 2 is the V1 generator
+    (A.5 DEVIATION 2026-08-21) and the bandwidth is the rule of thumb at c = 1
+    (A.3 as amended 2026-08-21); both come from this module so Part C and the
+    Monte Carlo cannot diverge.
+
+    THREE REPORTING DEFINITIONS (author decision, 2026-08-23):
+      * `set_low` / `set_high` are the OUTER HULL -- min and max of the accepted
+        gamma -- matching the Hansen LR convention already in 10_SQ2_threshold.
+        When `n_components` > 1 some gamma between them was REJECTED.
+      * `width_pp` is the MEASURE of the accepted region: the sum of the
+        component widths, NOT high minus low. On a disconnected set the two
+        differ, and the measure is the honest one.
+      * `n_components` counts the components; the components themselves are
+        derivable from the per-grid-point table and get no extra column.
+
+    Returns the summary plus one row per bootstrap grid point.
+    """
+    y = np.asarray(y, float).ravel()
+    q = np.asarray(q, float).ravel()
+    X = np.asarray(X, float)
+    if X.ndim == 1:
+        X = X[:, None]
+    grid = np.asarray(grid, float).ravel()
+    sse_seq = np.asarray(sse_seq, float).ravel()
+    n = y.size
+
+    # The regressor block, in the SAME span as 10's _design_matrix: that builds
+    # [d1, d2, d1*q, d2*q, d1*X, d2*X], the two per-regime fits stacked; this
+    # builds [W, W*1{q>gamma}] with W = [1, q, X]. Same column space, so the
+    # same SSE(gamma) and the same tau_hat; only the parameterisation differs,
+    # and delta below is exactly the regime difference 10 reports.
+    W = np.column_stack([np.ones(n), q] + ([X] if X.size else []))
+
+    gamma_tilde = float(clse_gamma_tilde(y, q, X, grid)["gamma_tilde"])
+    built = build_hls_grid(q, float(tau_hat), gamma_tilde, mandatory_points,
+                           min_regime_frac, g_ref=g_ref, admissible=grid)
+    bgrid = np.asarray(built["grid"], float)
+
+    i_hat = int(np.argmin(np.abs(grid - float(tau_hat))))
+    sse_hat = float(sse_seq[i_hat])
+    Z_hat = threshold_design(q, W, float(tau_hat))
+    coef_hat, *_ = np.linalg.lstsq(Z_hat, y, rcond=None)
+    resid = y - Z_hat @ coef_hat
+    delta_hat = coef_hat[W.shape[1]:]
+
+    a = rot_bandwidth(q, c)
+    xi = xi_hat(q, W, delta_hat, resid, float(np.mean(resid ** 2)),
+                float(tau_hat), a)
+    if not xi["ok"]:
+        return {"ok": False, "failure_reason": "xi_hat: " + xi["failure_reason"],
+                "bandwidth_a": a, "xi_hat": float(xi["xi_hat"]),
+                "gamma_tilde": gamma_tilde, "G": int(bgrid.size), "B": int(b),
+                "grid_rows": [], **_empty_set_fields()}
+    xi_v = float(xi["xi_hat"])
+
+    # QLR_n over the FULL Stage-2 grid, scaled once.
+    qlr_scaled = n * (sse_seq - sse_hat) / sse_hat / xi_v
+
+    rng = np.random.default_rng(int(seed))
+    fstar = np.empty(bgrid.size)
+    n_valid = np.zeros(bgrid.size, dtype=int)
+    for jb, gj in enumerate(bgrid):
+        eta = rng.standard_normal((n, b))              # A.5: eta ~ N(0,1)
+        Ys = v1_bootstrap_sample(q, W, y, float(gj), resid, eta)["y_star"]
+        ss = _sse_sweep(q, W, Ys, grid)
+        ist = np.argmin(ss, axis=0)
+        smin = ss[ist, np.arange(b)]
+        sj = _sse_sweep(q, W, Ys, np.array([float(gj)]))[0]
+        qlr_star = n * (sj - smin) / smin
+        xs = _xi_star_by_group(q, W, Ys, grid, ist, a)
+        ok = np.isfinite(xs) & (xs > 0) & np.isfinite(qlr_star)
+        n_valid[jb] = int(ok.sum())
+        fstar[jb] = (float(np.quantile(qlr_star[ok] / xs[ok], level))
+                     if ok.sum() > 1 else float("nan"))
+
+    crit_on_grid = np.interp(grid, bgrid, fstar)
+    accepted = qlr_scaled <= crit_on_grid
+    comps = mask_components(grid, accepted)
+    lo, hi = float(grid[0]), float(grid[-1])
+    hull_lo = float(grid[accepted].min()) if accepted.any() else float("nan")
+    hull_hi = float(grid[accepted].max()) if accepted.any() else float("nan")
+    measure = float(sum(h - l for l, h, _ in comps))
+
+    grid_rows = [{"gamma_j": float(bgrid[j]),
+                  "bootstrap_q95": float(fstar[j]),
+                  "qlr_scaled": float(np.interp(bgrid[j], grid, qlr_scaled)),
+                  "accepted": bool(np.interp(bgrid[j], grid, qlr_scaled)
+                                   <= fstar[j]) if np.isfinite(fstar[j]) else False,
+                  "n_draws_valid": int(n_valid[j])}
+                 for j in range(bgrid.size)]
+
+    return {
+        "ok": True, "failure_reason": "",
+        "gamma_tilde": gamma_tilde,
+        "gamma_tilde_in_support": bool(lo <= gamma_tilde <= hi),
+        "bandwidth_a": a, "xi_hat": xi_v,
+        "G": int(bgrid.size), "B": int(b), "seed": int(seed),
+        "set_low": hull_lo, "set_high": hull_hi,
+        "width_pp": measure,
+        "n_components": len(comps),
+        "full_support": bool(accepted.all()),
+        "touches_floor_low": bool(accepted.any() and np.isclose(hull_lo, lo)),
+        "touches_floor_high": bool(accepted.any() and np.isclose(hull_hi, hi)),
+        "mandatory_points_dropped": built["mandatory_points_dropped"],
+        "mandatory_points_merged": built["mandatory_points_merged"],
+        "n_fstar_non_finite": int((~np.isfinite(fstar)).sum()),
+        "components": comps,
+        "accepted": accepted,
+        "qlr_scaled": qlr_scaled,
+        "crit_on_grid": crit_on_grid,
+        "grid_rows": grid_rows,
+    }
+
+
+def _empty_set_fields() -> dict[str, Any]:
+    """The set columns when Stage 2b fails: NaN and False, never a guess."""
+    return {
+        "gamma_tilde_in_support": False,
+        "set_low": float("nan"), "set_high": float("nan"),
+        "width_pp": float("nan"), "n_components": 0,
+        "full_support": False, "touches_floor_low": False,
+        "touches_floor_high": False,
+        "mandatory_points_dropped": [], "mandatory_points_merged": 0,
+        "n_fstar_non_finite": 0, "components": [],
+        "accepted": np.zeros(0, dtype=bool), "qlr_scaled": np.zeros(0),
+        "crit_on_grid": np.zeros(0),
+    }

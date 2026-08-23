@@ -238,6 +238,7 @@ limitation since they are built from the same transactional structure.
 # IMPORTS
 # =============================================================
 import argparse
+import hashlib
 import sys
 import os
 import math
@@ -262,6 +263,10 @@ from sq2_core import aggregate_outcome_year_ct_harmonised
 # re-importing two symbols that already live together.
 import sq2_core
 import core_geo
+# STAGE 2b (2026-08-22): the HLS grid-bootstrap set, its V1 STEP 2
+# generator and its rule-of-thumb bandwidth all live in sq2_hls, so Part C
+# and the Monte Carlo validation cannot drift apart.
+import sq2_hls
 
 ANALYSIS_NAME: str = ("SQ2 primary H3 — Hansen threshold in the FIAR burden "
                       "distribution, own thresholds for CER / CDI / DII")
@@ -3181,6 +3186,29 @@ def resolve_out_dirs(mode: str, base_dir: str) -> dict[str, str]:
 
 
 THRESHOLD_H3_SUMMARY_FILENAME = "threshold_h3_summary.csv"
+#: STAGE 2b REPLACEMENT (2026-08-22). Two NEW tables; the summary above is
+#: untouched -- no column added, none renamed -- so every existing reader
+#: keeps working and the HLS set is additive.
+THRESHOLD_H3_HLS_SET_FILENAME = "threshold_h3_hls_set.csv"
+THRESHOLD_H3_HLS_GRID_FILENAME = "threshold_h3_hls_grid.csv"
+
+#: The header comment written at the top of threshold_h3_hls_set.csv.
+#: THREE DEFINITIONS THE COLUMN NAMES DO NOT CARRY (author, 2026-08-23).
+HLS_SET_HEADER_COMMENT: str = (
+    "# threshold_h3_hls_set.csv - Hidalgo, Lee & Seo (2019) grid-bootstrap "
+    "95 % confidence set for the threshold, one row per cell.\n"
+    "# Definitions (author decision 2026-08-23):\n"
+    "#   hls_set_low / hls_set_high  OUTER HULL: min and max of the accepted "
+    "gamma, the Hansen LR convention already used by tau_ci_low/high. When "
+    "hls_n_components > 1 some gamma between them was REJECTED.\n"
+    "#   hls_set_width_pp            MEASURE of the accepted region: the sum "
+    "of the component widths, NOT hls_set_high - hls_set_low. The two differ "
+    "on a disconnected set and the measure is the honest one.\n"
+    "#   hls_n_components            number of connected components; the "
+    "components themselves are derivable from threshold_h3_hls_grid.csv.\n"
+    "# Set = {gamma on the full Stage-2 grid : QLR_n(gamma)/xi_hat <= "
+    "interpolated F*_n(0.95|gamma)}; xi_hat once at tau_hat (A.4 READING); "
+    "STEP 2 = V1 (A.5 DEVIATION); bandwidth = 2.344 s_q n^(-1/5) (A.3).\n")
 THRESHOLD_H3_CANDIDATE_FILENAME = "threshold_h3_candidate_comparison.csv"
 THRESHOLD_H3_POVERTY_MISSING_FILENAME = "threshold_h3_poverty_missing_profile.csv"
 # NOTE (W6, 2026-07-31): this manifest is NOT part of the frozen SQ2 baseline —
@@ -3610,6 +3638,13 @@ def estimate_outcome_h3(
         lr_diag = (lr_sequence_and_ci(sse_seq, grid, fit["sse"], n,
                                       eta_diag["eta_hat_sq"])
                    if eta_diag["ok"] else None)
+        # --- STAGE 2b REPLACEMENT: the HLS grid-bootstrap set ---------
+        #     The Hansen LR set above is KEPT as the comparison column (A.9,
+        #     ETA_NONPAR_PRIMARY quadratic only). This is the primary set from
+        #     2026-08-22. It reuses sse_seq and the same grid, so it adds no
+        #     search; its cost is G x B concentrated sweeps.
+        hls = _hls_set_for_cell(y, q, X, grid, sse_seq, tau_hat,
+                                threshold_variable, outcome, specification, seed)
         exist = existence_test(y, q, X, grid_existence, n_boot, seed)
         # STAGES 3, 4A, 4B: HC0 (White) covariance on the final two-regime OLS
         # fit, then the two fitted regime lines, the confirmatory one-sided slope
@@ -3635,6 +3670,11 @@ def estimate_outcome_h3(
             #     until the jump/kink-robust choice is resolved. No column here
             #     claims to be "the" threshold confidence interval.
             "tau_hat": float(tau_hat),
+            # --- STAGE 2b PRIMARY since 2026-08-22: the HLS set ------------
+            #     Written to threshold_h3_hls_set.csv, not to the summary: the
+            #     summary's columns are frozen. Carried on the row so the writer
+            #     can assemble the set table from all_rows.
+            "_hls": hls,
             "eta_hat_sq": eta_sq,
             "lr_critical_value": LR_CRITICAL_VALUE,
             "tau_ci_method": TAU_CI_METHOD,
@@ -3643,6 +3683,10 @@ def estimate_outcome_h3(
             "tau_ci_failure_reason": eta["failure_reason"],
             # Hansen-style OUTER BOUNDS plus the structure they hide. The
             # authoritative object is accepted_robust in the LR-profile parquet.
+            # SUPERSEDED BY THE HLS SET (2026-08-22). These columns stay, and
+            # stay correct, but they are no longer the project's threshold
+            # confidence set: threshold_h3_hls_set.csv is. They are retained as
+            # the Hansen comparison of A.9 and as the replication record.
             "tau_ci_low": lr["tau_ci_low"] if lr else float("nan"),
             "tau_ci_high": lr["tau_ci_high"] if lr else float("nan"),
             "tau_ci_n_candidates": lr["n_candidates"] if lr else int(len(grid)),
@@ -4242,6 +4286,181 @@ def _describe_tau_ci(r: dict[str, Any]) -> str:
             f"accepted, forming 1 connected component [{lo:.6f}, {hi:.6f}].")
 
 
+# =============================================================
+# STAGE 2b REPLACEMENT: the HLS grid-bootstrap confidence set
+# =============================================================
+
+def _hls_cell_seed(threshold_variable: str, outcome: str, specification: str,
+                   seed: int) -> int:
+    """A per-cell seed, a pure function of the cell and the run seed.
+
+    Recorded on the row, so ONE cell can be reproduced without rerunning the
+    other eleven, and so two runs of the same cell are bit-identical.
+    """
+    key = f"{threshold_variable}|{outcome}|{specification}|{seed}"
+    return int(hashlib.sha256(key.encode()).hexdigest()[:8], 16)
+
+
+def _hls_set_for_cell(
+    y: np.ndarray, q: np.ndarray, X: np.ndarray, grid: np.ndarray,
+    sse_seq: np.ndarray, tau_hat: float, threshold_variable: str, outcome: str,
+    specification: str, seed: int, b: int = sq2_hls.HLS_B_PRIMARY,
+) -> dict[str, Any]:
+    """One cell's HLS set, or a failure record that says why there is none.
+
+    A FAILURE HERE DISABLES THE HLS SET ONLY, exactly as a Stage-2b eta failure
+    disables the Hansen set only: tau_hat, Stage 1, Stage 3, Stage 4 and the
+    verdict are computed regardless and estimation_ok stays True. The mandatory
+    points are READ from the Part B artefact, so a missing artefact is a loud
+    failure here rather than a silently rebuilt grid.
+    """
+    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    cell_seed = _hls_cell_seed(threshold_variable, outcome, specification, seed)
+    try:
+        mandatory = sq2_hls.load_mandatory_points(
+            base_dir, threshold_variable, outcome, specification)
+        out = sq2_hls.hls_confidence_set(
+            y, q, X, grid, sse_seq, tau_hat, mandatory, MIN_REGIME_FRAC,
+            seed=cell_seed, b=b)
+    except Exception as exc:                      # noqa: BLE001 - reported, not swallowed
+        out = {"ok": False, "failure_reason": f"{type(exc).__name__}: {exc}",
+               "bandwidth_a": float("nan"), "xi_hat": float("nan"),
+               "gamma_tilde": float("nan"), "G": 0, "B": int(b),
+               "grid_rows": [], **sq2_hls._empty_set_fields()}
+    out["seed"] = cell_seed
+    # SSE at gamma_tilde over SSE at tau_hat, off the SAME Stage-2 profile, so
+    # the two numbers are commensurate (the CLSE minimises a different objective).
+    gt = out.get("gamma_tilde", float("nan"))
+    if np.isfinite(gt) and len(grid):
+        sse_gt = float(sse_seq[int(np.argmin(np.abs(grid - gt)))])
+        sse_th = float(sse_seq[int(np.argmin(np.abs(grid - float(tau_hat))))])
+        out["sse_ratio_tilde_over_hat"] = (sse_gt / sse_th if sse_th > 0
+                                           else float("nan"))
+    else:
+        out["sse_ratio_tilde_over_hat"] = float("nan")
+    return out
+
+
+def _report_hls_sets(hls_set: pd.DataFrame) -> None:
+    """One line per cell: hull, measure, components, floor contact.
+
+    Deliberately reports the MEASURE and the COMPONENT COUNT beside the hull,
+    because a hull alone would read as an interval and a disconnected set is not
+    one. A set touching a floor is named as truncated by the grid rather than
+    closed by the data.
+    """
+    print(f"\n{'=' * 70}\nStage 2b -- HLS grid-bootstrap 95 % sets\n{'=' * 70}")
+    for _, r in hls_set.iterrows():
+        if not r["hls_ok"]:
+            print(f"  {r['threshold_variable']:<8}{r['outcome']:<5}"
+                  f"{r['specification']:<20} NO SET: {r['hls_failure_reason']}")
+            continue
+        touch = []
+        if r["hls_touches_floor_low"]:
+            touch.append("low")
+        if r["hls_touches_floor_high"]:
+            touch.append("high")
+        print(f"  {r['threshold_variable']:<8}{r['outcome']:<5}"
+              f"{r['specification']:<20}"
+              f"hull [{r['hls_set_low']:.4g}, {r['hls_set_high']:.4g}]  "
+              f"measure {r['hls_set_width_pp']:.4g} pp  "
+              f"{int(r['hls_n_components'])} component(s)  "
+              f"G={int(r['G'])}  "
+              + ("touches grid bound: " + "+".join(touch)
+                 if touch else "closed by the data")
+              + ("  FULL SUPPORT (no localisation)" if r["hls_full_support"] else ""))
+
+
+def build_hls_set_table(all_rows: List[dict[str, Any]]) -> pd.DataFrame:
+    """One row per cell: the HLS set beside the Hansen set it supersedes.
+
+    COLUMN DEFINITIONS THE NAMES DO NOT CARRY (author decision, 2026-08-23):
+      hls_set_low / hls_set_high  OUTER HULL -- min and max of the accepted
+          gamma, the same convention as tau_ci_low/high. When hls_n_components
+          exceeds 1, some gamma between them was REJECTED, and no sentence built
+          on the hull may claim coverage of the interval.
+      hls_set_width_pp            MEASURE of the accepted region: the SUM of the
+          component widths, not hls_set_high - hls_set_low. On a connected set
+          they coincide; on a disconnected one the measure is smaller and is the
+          honest number.
+      hls_n_components            how many components; the components themselves
+          are read off threshold_h3_hls_grid.csv and get no column here.
+
+    The bandwidth block is `bandwidth_a` ALONE. There is no cv_c and no
+    cv_at_edge: the leave-one-out CV rule was withdrawn on 2026-08-21 (A.3), so
+    there is no c to search and no edge to sit on.
+    """
+    rows: List[dict[str, Any]] = []
+    for r in all_rows:
+        h = r.get("_hls") or {}
+        rows.append({
+            "threshold_variable": r.get("threshold_variable", ""),
+            "outcome": r.get("outcome", ""),
+            "specification": r.get("specification", ""),
+            "primary_specification": PRIMARY_SPECIFICATION.get(
+                r.get("outcome", ""), ""),
+            "tau_hat": r.get("tau_hat", float("nan")),
+            "gamma_tilde": h.get("gamma_tilde", float("nan")),
+            "gamma_tilde_in_support": h.get("gamma_tilde_in_support", False),
+            "sse_ratio_tilde_over_hat": h.get("sse_ratio_tilde_over_hat",
+                                              float("nan")),
+            "bandwidth_a": h.get("bandwidth_a", float("nan")),
+            "xi_hat": h.get("xi_hat", float("nan")),
+            "G": h.get("G", 0), "B": h.get("B", 0),
+            "hls_set_low": h.get("set_low", float("nan")),
+            "hls_set_high": h.get("set_high", float("nan")),
+            "hls_set_width_pp": h.get("width_pp", float("nan")),
+            "hls_n_components": h.get("n_components", 0),
+            "hls_full_support": h.get("full_support", False),
+            "hls_touches_floor_low": h.get("touches_floor_low", False),
+            "hls_touches_floor_high": h.get("touches_floor_high", False),
+            "mandatory_points_dropped": _format_dropped(
+                h.get("mandatory_points_dropped", [])),
+            "mandatory_points_merged": h.get("mandatory_points_merged", 0),
+            # The Hansen comparison (A.9): ETA_NONPAR_PRIMARY quadratic ONLY.
+            # NaN plus a stated reason where it failed; never a kernel fallback.
+            "hansen_set_low": r.get("tau_ci_low", float("nan")),
+            "hansen_set_high": r.get("tau_ci_high", float("nan")),
+            "hansen_set_n_components": r.get("tau_ci_n_components", 0),
+            "hansen_set_failure_reason": r.get("tau_ci_failure_reason", ""),
+            "hls_ok": bool(h.get("ok", False)),
+            "hls_failure_reason": h.get("failure_reason", ""),
+            "seed": h.get("seed", 0),
+        })
+    return pd.DataFrame(rows)
+
+
+def build_hls_grid_table(all_rows: List[dict[str, Any]]) -> pd.DataFrame:
+    """One row per (cell, bootstrap grid point). The components of the set are
+    derivable from here, which is why the set table carries only their count."""
+    rows: List[dict[str, Any]] = []
+    for r in all_rows:
+        h = r.get("_hls") or {}
+        for g in h.get("grid_rows", []):
+            rows.append({
+                "threshold_variable": r.get("threshold_variable", ""),
+                "outcome": r.get("outcome", ""),
+                "specification": r.get("specification", ""),
+                **g,
+            })
+    return pd.DataFrame(rows)
+
+
+def _format_dropped(dropped: Any) -> str:
+    """Dropped mandatory points as a readable list; empty string when none.
+
+    Under the cell-own source of the dated A.6 paragraph this must ALWAYS be
+    empty -- rule (i) cannot drop a point that came from the cell's own profile
+    within the admissible support. It is kept, and asserted, as a guard.
+    """
+    if dropped is None:
+        return ""
+    try:
+        return ";".join(f"{float(g):.6g}" for g in dropped)
+    except TypeError:
+        return str(dropped)
+
+
 def build_h3_summary(all_rows: List[dict[str, Any]], mode: str, n_boot: int,
                      seed: int) -> pd.DataFrame:
     """
@@ -4811,6 +5030,27 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
     summary.to_csv(summary_path, index=False)
     print(f"\nSaved {THRESHOLD_H3_SUMMARY_FILENAME} ({len(summary)} rows) to "
           f"{os.path.relpath(summary_path, base_dir)}")
+
+    # --- STAGE 2b REPLACEMENT: the two HLS tables (2026-08-22) ------------
+    #     Written beside the summary, never into it: the summary's columns are
+    #     frozen, so the HLS set is purely additive and every existing reader of
+    #     threshold_h3_summary.csv keeps working unchanged.
+    hls_set = build_hls_set_table(all_rows)
+    hls_set_path = os.path.join(results_dir, THRESHOLD_H3_HLS_SET_FILENAME)
+    # The header comment carries the three definitions the column names do not:
+    # outer hull, measure, component count (author decision 2026-08-23).
+    with open(hls_set_path, "w", encoding="utf-8", newline="") as fh:
+        fh.write(HLS_SET_HEADER_COMMENT)
+        hls_set.to_csv(fh, index=False, lineterminator="\n")
+    print(f"\nSaved {THRESHOLD_H3_HLS_SET_FILENAME} ({len(hls_set)} rows) to "
+          f"{os.path.relpath(hls_set_path, base_dir)}")
+
+    hls_grid = build_hls_grid_table(all_rows)
+    hls_grid_path = os.path.join(results_dir, THRESHOLD_H3_HLS_GRID_FILENAME)
+    hls_grid.to_csv(hls_grid_path, index=False)
+    print(f"Saved {THRESHOLD_H3_HLS_GRID_FILENAME} ({len(hls_grid)} rows) to "
+          f"{os.path.relpath(hls_grid_path, base_dir)}")
+    _report_hls_sets(hls_set)
 
     print_h3_summary(results, q_col, mode, n_boot)
     print_cell_matrix(summary)

@@ -104,6 +104,17 @@ sys.path.append(os.path.join(BASE_DIR, "src"))
 import core_io
 
 ROBUSTNESS_FILENAME = "threshold_h3_robustness.csv"
+
+#: A.6 / A.7: the primary grid bootstrap runs at B = HLS_B_PRIMARY = 399. ONE
+#: cell is re-run at 999 as the declared sensitivity. Why this cell: CDI is the
+#: outcome whose Stage-2 profile carries the tightest cluster of local minima
+#: (Part B), so it is where the per-point quantile has the most to resolve.
+#: Why only one: B sets the precision of the per-point quantile, not the
+#: resolution of the set -- that is the grid's -- so a second cell would buy a
+#: second draw of the same fact at 2.5x the cost of the primary run.
+HLS_B_SENSITIVITY: int = 999
+HLS_B_SENS_CELL: tuple[str, str, str] = ("FIAR", "CDI", "censoring_controls")
+HLS_B_SENS_FILENAME = "threshold_h3_hls_set_b999.csv"
 ROB_N_BOOT_DEFAULT = 500   # robustness default (< 10_SQ2 --mode final's 2000)
 
 ANALYSIS_NAME: str = "SQ2 H3 robustness battery — alternative specifications"
@@ -480,6 +491,44 @@ def _finalize_variant(tr, variant: str, per_outcome: dict[str, dict[str, Any]]) 
             slope_increase_supported=r["slope_increase_supported"])
         rows.append({"variant": variant, **r})
     return rows
+
+
+def hls_b_sensitivity(tr, df, seed: int):
+    """Re-run ONE cell's HLS set at B = 999 and return it in the set schema.
+
+    SAME SCHEMA AS threshold_h3_hls_set.csv, built by the SAME function
+    (tr.build_hls_set_table), so the B = 399 and B = 999 rows are read with one
+    set of definitions -- outer hull, measure, component count -- and the `B`
+    column is what distinguishes them. Nothing here re-implements the set.
+    """
+    cand, outcome, specification = HLS_B_SENS_CELL
+    q_col = tr.THRESHOLD_CANDIDATES[cand]
+    controls = tr.controls_for(outcome, specification)
+    sub, _meta = tr.prepare_cell_sample(df, outcome, q_col, controls)
+    y = sub[outcome].to_numpy(dtype=float)
+    q = sub[q_col].to_numpy(dtype=float)
+    X = (sub[controls].to_numpy(dtype=float) if controls
+         else np.empty((len(sub), 0), dtype=float))
+    grid = tr.build_threshold_grid(q, tr.GRID_MAX_POINTS, tr.MIN_REGIME_FRAC)
+    tau_hat, sse_seq, fit = tr.estimate_threshold(y, q, X, grid, controls or None)
+    hls = tr._hls_set_for_cell(y, q, X, grid, sse_seq, tau_hat, cand, outcome,
+                               specification, seed, b=HLS_B_SENSITIVITY)
+    # The Hansen comparison columns come from the same cell, so the sensitivity
+    # row is readable on its own rather than only against the primary table.
+    eta = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat,
+                                 nonpar=tr.ETA_NONPAR_PRIMARY)
+    lr = (tr.lr_sequence_and_ci(sse_seq, grid, fit["sse"], len(y),
+                                eta["eta_hat_sq"]) if eta["ok"] else None)
+    row = {
+        "threshold_variable": cand, "outcome": outcome,
+        "specification": specification, "tau_hat": float(tau_hat),
+        "_hls": hls,
+        "tau_ci_low": lr["tau_ci_low"] if lr else float("nan"),
+        "tau_ci_high": lr["tau_ci_high"] if lr else float("nan"),
+        "tau_ci_n_components": lr["n_components_robust"] if lr else 0,
+        "tau_ci_failure_reason": eta["failure_reason"],
+    }
+    return tr.build_hls_set_table([row])
 
 
 def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -> pd.DataFrame:
@@ -982,6 +1031,15 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
     frame.to_csv(path, index=False)
     print(f"\nSaved {ROBUSTNESS_FILENAME} ({len(frame)} rows) to {os.path.relpath(path, BASE_DIR)}")
     _print_robustness(frame)
+
+    # --- HLS B sensitivity (A.6): one cell at B = 999 beside the 399 primary ---
+    b999 = hls_b_sensitivity(tr, df, tr.RANDOM_SEED)
+    b999_path = os.path.join(results_dir, HLS_B_SENS_FILENAME)
+    with open(b999_path, "w", encoding="utf-8", newline="") as fh:
+        fh.write(tr.HLS_SET_HEADER_COMMENT)
+        b999.to_csv(fh, index=False, lineterminator="\n")
+    print(f"\nSaved {HLS_B_SENS_FILENAME} ({len(b999)} row) to "
+          f"{os.path.relpath(b999_path, BASE_DIR)}")
 
     # The by-regime collinearity diagnostic was REMOVED on 2026-08-10 with the
     # control variants it existed to defend: it reported FIAR-vs-control
