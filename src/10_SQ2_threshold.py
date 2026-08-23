@@ -5092,7 +5092,11 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
     # name cannot be tied to the commit that made it. (W6 residual diagnostics
     # and the per-regime VIF are declared on the same rule.)
     _written = [r["intermediates_stem"] for r in all_rows if r.get("estimation_ok")]
-    outputs = ([summary_path, cand_path, pov_path]
+    # The two Stage-2b tables are DECLARED here, not just written: an artefact a
+    # stage produces without naming it in its own manifest cannot be traced back
+    # to the run that made it (defect follow-up to the C-code commit, 2026-08-23).
+    outputs = ([summary_path, cand_path, pov_path,
+                hls_set_path, hls_grid_path]
                + [os.path.join(out_dir, t.format(stem=st))
                   for t in (THRESHOLD_H3_PANEL_TMPL, THRESHOLD_H3_LR_PROFILE_TMPL,
                             THRESHOLD_H3_RESID_DIAG_TMPL, THRESHOLD_H3_REGIME_VIF_TMPL)
