@@ -1071,8 +1071,13 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
         # writing it when the collinearity diagnostic went with the control
         # variants (2026-08-10). A manifest naming an output the run did not
         # produce is worse than one that omits it.
+        # The B = 999 sensitivity table is DECLARED here, not just written: an
+        # artefact a stage produces without naming it in its own manifest cannot
+        # be traced back to the run that made it (same defect and same fix as
+        # 510d3d49 in stage 10, 2026-08-23).
         outputs=[core_io.project_relative(path, BASE_DIR),
                  core_io.project_relative(h2_path, BASE_DIR),
+                 core_io.project_relative(b999_path, BASE_DIR),
                  LOG_PATH.replace(os.sep, "/")],
         runtime_seconds=time.time() - started,
         git=git,
