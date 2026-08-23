@@ -1599,7 +1599,25 @@ _CELL_INTERMEDIATES: tuple[LedgerEntry, ...] = (
     ),
 )
 
-LEDGER = _DA_NO_MULTIPLICITY + _DB_REGIME_FLOOR + _C2_SPECIFICATION + _CELL_INTERMEDIATES
+# ---------------------------------------------------------------
+# Part C — the HLS grid-bootstrap set replaces Stage 2b (2026-08-23)
+# ---------------------------------------------------------------
+_PARTC_HLS_SET: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="output/tables/sq2/sq2_robustness_manifest.json",
+        columns=("/outputs[2]", "/outputs[3]"),
+        change="modified",
+        task="Part C, 10b manifest declaration amendment (b5a8f902)",
+        reason=(
+            "threshold_h3_hls_set_b999.csv (B=999 sensitivity, HLS set) is now "
+            "declared in the stage's outputs; /outputs[2] is the insertion, "
+            "/outputs[3] is the positional shift of output/logs/sq2_robustness.log "
+            "caused by it (one addition, no removal or rename; see the parked item "
+            "on positional outputs lists)."),
+    ),
+)
+
+LEDGER = _DA_NO_MULTIPLICITY + _DB_REGIME_FLOOR + _C2_SPECIFICATION + _CELL_INTERMEDIATES + _PARTC_HLS_SET
 
 
 
