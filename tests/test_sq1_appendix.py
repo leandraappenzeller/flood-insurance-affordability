@@ -770,8 +770,16 @@ class TestImportPurityAndReproducibility:
         assert actual == expected, f"unexpected appendix file(s): {actual ^ expected}"
 
     def test_there_is_exactly_one_appendix_script(self):
-        """Requirement: the existing file was improved, not duplicated."""
+        """Requirement: the existing file was improved, not duplicated.
+
+        SCOPED TO SQ1 on 2026-08-19. The glob ran over every `*appendix*.py` in
+        src/, so it failed the moment ANOTHER research question grew an appendix
+        stage — a fact about SQ3 that says nothing about whether SQ1's appendix
+        was duplicated. It now checks SQ1's own numbering prefix, which is the
+        claim the test was written to make.
+        """
         candidates = [f for f in os.listdir(_SRC)
-                      if f.endswith(".py") and re.search(r"appendix|benchmark", f, re.I)]
+                      if f.endswith(".py") and f.startswith("09")
+                      and re.search(r"appendix|benchmark", f, re.I)]
         assert candidates == ["09d_benchmark_appendix.py"], \
-            f"expected one appendix script, found {candidates}"
+            f"expected one SQ1 appendix script, found {candidates}"
