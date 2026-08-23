@@ -689,6 +689,20 @@ FIGURE_GROUPS: dict[str, str] = {
     "sq2I_dyn_income_levels_by_tercile":            "sq2",
     "sq2I_fig7_lowincome_cdi_top10_states_map":     "sq2",
     "sq2I_fig8_bldg_contents_concordance_matrix":   "sq2",
+    # ---- Part E: the HLS grid-bootstrap sets, one per cell (2026-08-23) ----
+    "sq2t_fig6_hls_set_cer_fiar_bivariate":          "sq2",
+    "sq2t_fig6_hls_set_cer_fiar_censoring_controls": "sq2",
+    "sq2t_fig6_hls_set_cdi_fiar_bivariate":          "sq2",
+    "sq2t_fig6_hls_set_cdi_fiar_censoring_controls": "sq2",
+    "sq2t_fig6_hls_set_dii_fiar_bivariate":          "sq2",
+    "sq2t_fig6_hls_set_dii_fiar_censoring_controls": "sq2",
+    "sq2t_fig6_hls_set_cer_poverty_bivariate":       "sq2",
+    "sq2t_fig6_hls_set_cer_poverty_censoring_controls": "sq2",
+    "sq2t_fig6_hls_set_cdi_poverty_bivariate":       "sq2",
+    "sq2t_fig6_hls_set_cdi_poverty_censoring_controls": "sq2",
+    "sq2t_fig6_hls_set_dii_poverty_bivariate":       "sq2",
+    "sq2t_fig6_hls_set_dii_poverty_censoring_controls": "sq2",
+    "sq2t_fig6b_hls_set_cdi_fiar_censoring_controls_b999": "sq2",
     "sq2t_fig1_hansen_lr_profile":                  "sq2",
     "sq2t_fig2_cer_regime_level_shift":             "sq2",
     "sq2t_fig5_household_burden_share_distribution": "sq2",
@@ -1038,6 +1052,184 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
           "bc_bldg_{dir}_cont_{dir}")),),
 
     # ---------------- SQ2 — threshold ---------------------------------------
+    # Part E: layout only -- every number below comes from these artefacts.
+    "sq2t_fig6_hls_set_cer_fiar_bivariate": (
+        ("data/processed/threshold_h3_lr_profile_CER_FIAR_bivariate.parquet",
+         ("gamma", "sse")),
+        ("output/tables/sq2/threshold_h3_hls_set.csv",
+         ("tau_hat", "gamma_tilde", "xi_hat", "G", "B", "hls_set_low",
+          "hls_set_high", "hls_set_width_pp", "hls_n_components",
+          "hls_full_support", "hansen_set_low", "hansen_set_high",
+          "hansen_set_n_components", "hansen_set_failure_reason")),
+        ("output/tables/sq2/threshold_h3_hls_grid.csv",
+         ("gamma_j", "bootstrap_q95", "qlr_scaled")),
+        ("output/tables/sq2/threshold_h3_summary.csv", ("n_tracts",)),
+        ("output/tables/diagnostics/sq2_hls_mandatory_points.csv",
+         ("gamma", "kind")),
+    ),
+    "sq2t_fig6_hls_set_cer_fiar_censoring_controls": (
+        ("data/processed/threshold_h3_lr_profile_CER_FIAR_censoring_controls.parquet",
+         ("gamma", "sse")),
+        ("output/tables/sq2/threshold_h3_hls_set.csv",
+         ("tau_hat", "gamma_tilde", "xi_hat", "G", "B", "hls_set_low",
+          "hls_set_high", "hls_set_width_pp", "hls_n_components",
+          "hls_full_support", "hansen_set_low", "hansen_set_high",
+          "hansen_set_n_components", "hansen_set_failure_reason")),
+        ("output/tables/sq2/threshold_h3_hls_grid.csv",
+         ("gamma_j", "bootstrap_q95", "qlr_scaled")),
+        ("output/tables/sq2/threshold_h3_summary.csv", ("n_tracts",)),
+        ("output/tables/diagnostics/sq2_hls_mandatory_points.csv",
+         ("gamma", "kind")),
+    ),
+    "sq2t_fig6_hls_set_cdi_fiar_bivariate": (
+        ("data/processed/threshold_h3_lr_profile_CDI_FIAR_bivariate.parquet",
+         ("gamma", "sse")),
+        ("output/tables/sq2/threshold_h3_hls_set.csv",
+         ("tau_hat", "gamma_tilde", "xi_hat", "G", "B", "hls_set_low",
+          "hls_set_high", "hls_set_width_pp", "hls_n_components",
+          "hls_full_support", "hansen_set_low", "hansen_set_high",
+          "hansen_set_n_components", "hansen_set_failure_reason")),
+        ("output/tables/sq2/threshold_h3_hls_grid.csv",
+         ("gamma_j", "bootstrap_q95", "qlr_scaled")),
+        ("output/tables/sq2/threshold_h3_summary.csv", ("n_tracts",)),
+        ("output/tables/diagnostics/sq2_hls_mandatory_points.csv",
+         ("gamma", "kind")),
+    ),
+    "sq2t_fig6_hls_set_cdi_fiar_censoring_controls": (
+        ("data/processed/threshold_h3_lr_profile_CDI_FIAR_censoring_controls.parquet",
+         ("gamma", "sse")),
+        ("output/tables/sq2/threshold_h3_hls_set.csv",
+         ("tau_hat", "gamma_tilde", "xi_hat", "G", "B", "hls_set_low",
+          "hls_set_high", "hls_set_width_pp", "hls_n_components",
+          "hls_full_support", "hansen_set_low", "hansen_set_high",
+          "hansen_set_n_components", "hansen_set_failure_reason")),
+        ("output/tables/sq2/threshold_h3_hls_grid.csv",
+         ("gamma_j", "bootstrap_q95", "qlr_scaled")),
+        ("output/tables/sq2/threshold_h3_summary.csv", ("n_tracts",)),
+        ("output/tables/diagnostics/sq2_hls_mandatory_points.csv",
+         ("gamma", "kind")),
+    ),
+    "sq2t_fig6_hls_set_dii_fiar_bivariate": (
+        ("data/processed/threshold_h3_lr_profile_DII_FIAR_bivariate.parquet",
+         ("gamma", "sse")),
+        ("output/tables/sq2/threshold_h3_hls_set.csv",
+         ("tau_hat", "gamma_tilde", "xi_hat", "G", "B", "hls_set_low",
+          "hls_set_high", "hls_set_width_pp", "hls_n_components",
+          "hls_full_support", "hansen_set_low", "hansen_set_high",
+          "hansen_set_n_components", "hansen_set_failure_reason")),
+        ("output/tables/sq2/threshold_h3_hls_grid.csv",
+         ("gamma_j", "bootstrap_q95", "qlr_scaled")),
+        ("output/tables/sq2/threshold_h3_summary.csv", ("n_tracts",)),
+        ("output/tables/diagnostics/sq2_hls_mandatory_points.csv",
+         ("gamma", "kind")),
+    ),
+    "sq2t_fig6_hls_set_dii_fiar_censoring_controls": (
+        ("data/processed/threshold_h3_lr_profile_DII_FIAR_censoring_controls.parquet",
+         ("gamma", "sse")),
+        ("output/tables/sq2/threshold_h3_hls_set.csv",
+         ("tau_hat", "gamma_tilde", "xi_hat", "G", "B", "hls_set_low",
+          "hls_set_high", "hls_set_width_pp", "hls_n_components",
+          "hls_full_support", "hansen_set_low", "hansen_set_high",
+          "hansen_set_n_components", "hansen_set_failure_reason")),
+        ("output/tables/sq2/threshold_h3_hls_grid.csv",
+         ("gamma_j", "bootstrap_q95", "qlr_scaled")),
+        ("output/tables/sq2/threshold_h3_summary.csv", ("n_tracts",)),
+        ("output/tables/diagnostics/sq2_hls_mandatory_points.csv",
+         ("gamma", "kind")),
+    ),
+    "sq2t_fig6_hls_set_cer_poverty_bivariate": (
+        ("data/processed/threshold_h3_lr_profile_CER_poverty_bivariate.parquet",
+         ("gamma", "sse")),
+        ("output/tables/sq2/threshold_h3_hls_set.csv",
+         ("tau_hat", "gamma_tilde", "xi_hat", "G", "B", "hls_set_low",
+          "hls_set_high", "hls_set_width_pp", "hls_n_components",
+          "hls_full_support", "hansen_set_low", "hansen_set_high",
+          "hansen_set_n_components", "hansen_set_failure_reason")),
+        ("output/tables/sq2/threshold_h3_hls_grid.csv",
+         ("gamma_j", "bootstrap_q95", "qlr_scaled")),
+        ("output/tables/sq2/threshold_h3_summary.csv", ("n_tracts",)),
+        ("output/tables/diagnostics/sq2_hls_mandatory_points.csv",
+         ("gamma", "kind")),
+    ),
+    "sq2t_fig6_hls_set_cer_poverty_censoring_controls": (
+        ("data/processed/threshold_h3_lr_profile_CER_poverty_censoring_controls.parquet",
+         ("gamma", "sse")),
+        ("output/tables/sq2/threshold_h3_hls_set.csv",
+         ("tau_hat", "gamma_tilde", "xi_hat", "G", "B", "hls_set_low",
+          "hls_set_high", "hls_set_width_pp", "hls_n_components",
+          "hls_full_support", "hansen_set_low", "hansen_set_high",
+          "hansen_set_n_components", "hansen_set_failure_reason")),
+        ("output/tables/sq2/threshold_h3_hls_grid.csv",
+         ("gamma_j", "bootstrap_q95", "qlr_scaled")),
+        ("output/tables/sq2/threshold_h3_summary.csv", ("n_tracts",)),
+        ("output/tables/diagnostics/sq2_hls_mandatory_points.csv",
+         ("gamma", "kind")),
+    ),
+    "sq2t_fig6_hls_set_cdi_poverty_bivariate": (
+        ("data/processed/threshold_h3_lr_profile_CDI_poverty_bivariate.parquet",
+         ("gamma", "sse")),
+        ("output/tables/sq2/threshold_h3_hls_set.csv",
+         ("tau_hat", "gamma_tilde", "xi_hat", "G", "B", "hls_set_low",
+          "hls_set_high", "hls_set_width_pp", "hls_n_components",
+          "hls_full_support", "hansen_set_low", "hansen_set_high",
+          "hansen_set_n_components", "hansen_set_failure_reason")),
+        ("output/tables/sq2/threshold_h3_hls_grid.csv",
+         ("gamma_j", "bootstrap_q95", "qlr_scaled")),
+        ("output/tables/sq2/threshold_h3_summary.csv", ("n_tracts",)),
+        ("output/tables/diagnostics/sq2_hls_mandatory_points.csv",
+         ("gamma", "kind")),
+    ),
+    "sq2t_fig6_hls_set_cdi_poverty_censoring_controls": (
+        ("data/processed/threshold_h3_lr_profile_CDI_poverty_censoring_controls.parquet",
+         ("gamma", "sse")),
+        ("output/tables/sq2/threshold_h3_hls_set.csv",
+         ("tau_hat", "gamma_tilde", "xi_hat", "G", "B", "hls_set_low",
+          "hls_set_high", "hls_set_width_pp", "hls_n_components",
+          "hls_full_support", "hansen_set_low", "hansen_set_high",
+          "hansen_set_n_components", "hansen_set_failure_reason")),
+        ("output/tables/sq2/threshold_h3_hls_grid.csv",
+         ("gamma_j", "bootstrap_q95", "qlr_scaled")),
+        ("output/tables/sq2/threshold_h3_summary.csv", ("n_tracts",)),
+        ("output/tables/diagnostics/sq2_hls_mandatory_points.csv",
+         ("gamma", "kind")),
+    ),
+    "sq2t_fig6_hls_set_dii_poverty_bivariate": (
+        ("data/processed/threshold_h3_lr_profile_DII_poverty_bivariate.parquet",
+         ("gamma", "sse")),
+        ("output/tables/sq2/threshold_h3_hls_set.csv",
+         ("tau_hat", "gamma_tilde", "xi_hat", "G", "B", "hls_set_low",
+          "hls_set_high", "hls_set_width_pp", "hls_n_components",
+          "hls_full_support", "hansen_set_low", "hansen_set_high",
+          "hansen_set_n_components", "hansen_set_failure_reason")),
+        ("output/tables/sq2/threshold_h3_hls_grid.csv",
+         ("gamma_j", "bootstrap_q95", "qlr_scaled")),
+        ("output/tables/sq2/threshold_h3_summary.csv", ("n_tracts",)),
+        ("output/tables/diagnostics/sq2_hls_mandatory_points.csv",
+         ("gamma", "kind")),
+    ),
+    "sq2t_fig6_hls_set_dii_poverty_censoring_controls": (
+        ("data/processed/threshold_h3_lr_profile_DII_poverty_censoring_controls.parquet",
+         ("gamma", "sse")),
+        ("output/tables/sq2/threshold_h3_hls_set.csv",
+         ("tau_hat", "gamma_tilde", "xi_hat", "G", "B", "hls_set_low",
+          "hls_set_high", "hls_set_width_pp", "hls_n_components",
+          "hls_full_support", "hansen_set_low", "hansen_set_high",
+          "hansen_set_n_components", "hansen_set_failure_reason")),
+        ("output/tables/sq2/threshold_h3_hls_grid.csv",
+         ("gamma_j", "bootstrap_q95", "qlr_scaled")),
+        ("output/tables/sq2/threshold_h3_summary.csv", ("n_tracts",)),
+        ("output/tables/diagnostics/sq2_hls_mandatory_points.csv",
+         ("gamma", "kind")),
+    ),
+    "sq2t_fig6b_hls_set_cdi_fiar_censoring_controls_b999": (
+        ("data/processed/threshold_h3_lr_profile_CDI_FIAR_censoring_controls.parquet",
+         ("gamma", "sse")),
+        ("output/tables/sq2/threshold_h3_hls_set.csv", ("(all)",)),
+        ("output/tables/sq2/threshold_h3_hls_grid.csv",
+         ("gamma_j", "bootstrap_q95")),
+        ("output/tables/sq2/threshold_h3_hls_set_b999.csv", ("(all)",)),
+        ("output/tables/sq2/threshold_h3_summary.csv", ("n_tracts",)),
+    ),
     "sq2t_fig1_hansen_lr_profile": (
         ("data/processed/threshold_h3_lr_profile_{outcome}_FIAR_bivariate.parquet",
          ("gamma", "lr_robust", "tau_hat", "lr_critical_value",
@@ -2113,6 +2305,9 @@ def registered_figure_outputs(base_dir: str = BASE_DIR) -> list[str]:
 # path PREFIX, longest first, so a table added under an existing tree inherits
 # the right producer instead of silently having none.
 _SOURCE_PRODUCERS: tuple[tuple[str, str], ...] = (
+    # Longest prefix wins (see the sort below), so the diagnostics entry must
+    # sit beside the other output/tables/ prefixes rather than rely on them.
+    ("output/tables/diagnostics/sq2_hls_", "sq2_hls.py (Part B mandatory points)"),
     ("output/tables/sq3/appendix/", "11c_SQ3_appendix_fiar_decomposition.py"),
     ("output/tables/sq3/", "11_SQ3_equity.py"),
     ("output/tables/sq2/", "10_SQ2_threshold.py / 10_SQ2_indicators.py"),
@@ -2264,7 +2459,14 @@ def _tabular_columns(path: str) -> "set[str]":
     if path.endswith(".parquet"):
         import pyarrow.parquet as pq        # already required by pd.read_parquet
         return set(pq.read_schema(path).names)
-    return set(pd.read_csv(path, nrows=0).columns)
+    # comment="#" so a CSV that documents itself in a leading comment block is
+    # still readable HERE. Without it the first '#' line is taken as the header
+    # and every real column reads as absent -- which is exactly what happened to
+    # threshold_h3_hls_set.csv, whose header block carries the outer-hull /
+    # measure / component-count definitions (author decision 2026-08-23).
+    # Verified not to change any other source: of 361 tracked CSVs under output/
+    # and data/, only the two HLS set tables contain '#' in their header line.
+    return set(pd.read_csv(path, nrows=0, comment="#").columns)
 
 
 def _literal_artefact_paths(source_path: str) -> "list[tuple[int, str]]":
@@ -6330,14 +6532,24 @@ def _generate_figures() -> None:
     _SQ2T_RERUN = ("run `python src/10_SQ2_threshold.py --mode final` first")
 
 
-    def _sq2t_read(path: str, figure: str, hint: str = _SQ2T_RERUN):
+    def _sq2t_read(path: str, figure: str, hint: str = _SQ2T_RERUN, *,
+                   exact_floats: bool = False, comment: "str | None" = None):
         """Read a threshold artefact, or return None after saying which figure was
     skipped and what to run. A missing analysis output must never look like an
     empty result."""
         if not os.path.exists(path):
             print(f"  Skipped {figure}: missing {os.path.basename(path)} — {hint}.")
             return None
-        return pd.read_parquet(path) if path.endswith(".parquet") else pd.read_csv(path)
+        if path.endswith(".parquet"):
+            return pd.read_parquet(path)
+        # ROUND-TRIP FLOATS WHERE A FIGURE ASSERTS EQUALITY AGAINST A TABLE.
+        # pandas' default CSV float parser is fast but not round-trip exact: it
+        # can land 1 ulp off the value that was written. That is invisible for a
+        # plot and fatal for an exact comparison -- the Part E asserts against
+        # threshold_h3_hls_set.csv failed in all twelve cells on it, and pass in
+        # all twelve with float_precision="round_trip".
+        return (pd.read_csv(path, comment=comment, float_precision="round_trip")
+                if exact_floats else pd.read_csv(path, comment=comment))
 
 
     def _sq2t_summary_row(summary: pd.DataFrame, outcome: str):
@@ -7085,6 +7297,274 @@ def _generate_figures() -> None:
         _f5.savefig(_sq2t_p5, dpi=150, bbox_inches="tight")
         plt.close(_f5)
         print(f"Saved: {_sq2t_p5}")
+
+
+    # %%
+    # =============================================================
+    # sq2t FIGURE 6: the HLS grid-bootstrap confidence set, one per cell
+    # =============================================================
+    # THE PROFILE PICTURE FOR STAGE 2b AS REPLACED ON 2026-08-22. One figure per
+    # cell (12), plus one companion overlaying the B = 999 sensitivity on CDI.
+    #
+    # WHAT IS DRAWN, AND FROM WHERE. Layout only: every number comes from an
+    # artefact, none is typed here.
+    #   x   gamma over the admissible support        threshold_h3_lr_profile_{stem}.parquet [gamma]
+    #   y   QLR_n(gamma)/xi_hat                      derived: n (threshold_h3_summary.csv
+    #                                                [n_tracts]) x (sse - sse(tau_hat)) / sse(tau_hat)
+    #                                                / xi_hat (threshold_h3_hls_set.csv)
+    #   q95 markers + interpolated line              threshold_h3_hls_grid.csv
+    #                                                [gamma_j, bootstrap_q95]
+    #   accepted region                              mask_components() from sq2_hls, on the
+    #                                                artefact-derived inputs
+    #   tau_hat, gamma_tilde                         threshold_h3_hls_set.csv
+    #   mandatory points                             sq2_hls_mandatory_points.csv
+    #   Hansen bar / failure text                    threshold_h3_hls_set.csv
+    #                                                [hansen_set_low/high/n_components,
+    #                                                 hansen_set_failure_reason]
+    #
+    # WHY THE SSE ROUTE AND NOT lr_homosk (author decision, 2026-08-23). The
+    # profile carries lr_homosk, which IS QLR_n(gamma) algebraically. But it is
+    # NaN for every row in the three cells where Hansen's eta_hat_sq failed
+    # (FIAR/CDI/censoring_controls, FIAR/DII/bivariate, FIAR/DII/censoring_controls),
+    # because the LR columns are only populated when that estimate succeeds. `sse`
+    # survives in all twelve. One route for all cells, no branch, and no
+    # dependence on a column that vanishes exactly where Hansen does.
+    #
+    # THE DERIVATION IS PINNED, NOT TRUSTED. Per cell, the derived curve is
+    # asserted against threshold_h3_hls_grid.csv's own qlr_scaled at all 49
+    # bootstrap grid points (tolerance 1e-8), and the accepted set recomputed here
+    # is asserted to reproduce the set table's hull, measure and component count
+    # EXACTLY. A figure that quietly disagreed with the table it illustrates would
+    # be worse than no figure.
+    _SQ2T_HLS_SET_PATH = os.path.join(_SQ2T_RESULTS, "threshold_h3_hls_set.csv")
+    _SQ2T_HLS_GRID_PATH = os.path.join(_SQ2T_RESULTS, "threshold_h3_hls_grid.csv")
+    _SQ2T_HLS_B999_PATH = os.path.join(_SQ2T_RESULTS, "threshold_h3_hls_set_b999.csv")
+    _SQ2T_MANDATORY_PATH = os.path.join(
+        BASE_DIR, "output", "tables", "diagnostics",
+        "sq2_hls_mandatory_points.csv")
+
+    _sq2t_hls_set = _sq2t_read(_SQ2T_HLS_SET_PATH, "sq2t Figure 6 (HLS sets)",
+                            exact_floats=True, comment="#")
+    _sq2t_hls_grid = _sq2t_read(_SQ2T_HLS_GRID_PATH, "sq2t Figure 6 (HLS sets)",
+                            exact_floats=True, comment="#")
+    _sq2t_hls_sum = _sq2t_read(_SQ2T_SUMMARY_PATH, "sq2t Figure 6 (HLS sets)")
+    _sq2t_mand = _sq2t_read(_SQ2T_MANDATORY_PATH, "sq2t Figure 6 (HLS sets)")
+
+    # The accepted-set rule comes from the module that produced the sets, so the
+    # figure cannot drift from the table by reimplementing it.
+    _sq2t_hls_mod = core_io.load_sibling("sq2_hls.py", "_sq2_hls_for_figures")
+
+    def _sq2t_hls_curve(row):
+        """(gamma, QLR_n/xi_hat) for one cell, from artefacts only.
+
+        Returns the profile grid and the scaled statistic, plus the tract count
+        and the SSE at tau_hat that the derivation used, so the assert below can
+        report what went into a mismatch rather than only that there was one.
+        """
+        stem = f"{row.outcome}_{row.threshold_variable}_{row.specification}"
+        prof = pd.read_parquet(
+            os.path.join(PROCESSED_DATA_DIR,
+                         f"threshold_h3_lr_profile_{stem}.parquet"),
+            columns=["gamma", "sse"])
+        m = ((_sq2t_hls_sum["threshold_variable"] == row.threshold_variable)
+             & (_sq2t_hls_sum["outcome"] == row.outcome)
+             & (_sq2t_hls_sum["specification"] == row.specification))
+        n = int(_sq2t_hls_sum.loc[m, "n_tracts"].iloc[0])
+        g = prof["gamma"].to_numpy(dtype=float)
+        sse = prof["sse"].to_numpy(dtype=float)
+        sse_tau = float(sse[int(np.argmin(np.abs(g - float(row.tau_hat))))])
+        qlr = n * (sse - sse_tau) / sse_tau / float(row.xi_hat)
+        return g, qlr, n, sse_tau
+
+    _SQ2T_HLS_TOL = 1e-8
+    _sq2t_hls_asserts = []
+
+    for _hls_i, _hls_row in _sq2t_hls_set.iterrows():
+        _cellkey = (_hls_row.threshold_variable, _hls_row.outcome,
+                    _hls_row.specification)
+        _gsub = _sq2t_hls_grid[
+            (_sq2t_hls_grid["threshold_variable"] == _cellkey[0])
+            & (_sq2t_hls_grid["outcome"] == _cellkey[1])
+            & (_sq2t_hls_grid["specification"] == _cellkey[2])].sort_values("gamma_j")
+        _gam, _qlr, _n, _ssetau = _sq2t_hls_curve(_hls_row)
+
+        # ---- ASSERT 1: the derived curve reproduces the producer's own values
+        _at_nodes = np.interp(_gsub["gamma_j"].to_numpy(float), _gam, _qlr)
+        _d_curve = float(np.max(np.abs(_at_nodes - _gsub["qlr_scaled"].to_numpy(float))))
+        assert _d_curve <= _SQ2T_HLS_TOL, (
+            f"{_cellkey}: the sse-derived QLR/xi disagrees with "
+            f"threshold_h3_hls_grid.csv by {_d_curve:.3e} (tolerance "
+            f"{_SQ2T_HLS_TOL:.0e}); n={_n}, sse(tau_hat)={_ssetau!r}")
+
+        # ---- the accepted set, via the producer's own component rule ---------
+        _crit = np.interp(_gam, _gsub["gamma_j"].to_numpy(float),
+                          _gsub["bootstrap_q95"].to_numpy(float))
+        _acc = _qlr <= _crit
+        _comps = _sq2t_hls_mod.mask_components(_gam, _acc)
+        _hull_lo = float(_gam[_acc].min()) if _acc.any() else float("nan")
+        _hull_hi = float(_gam[_acc].max()) if _acc.any() else float("nan")
+        _meas = float(sum(_hi - _lo for _lo, _hi, _ in _comps))
+
+        # ---- ASSERT 2-4: hull, measure and component count, EXACTLY ----------
+        assert _hull_lo == float(_hls_row.hls_set_low), (
+            f"{_cellkey}: recomputed hull low {_hull_lo!r} != table "
+            f"{_hls_row.hls_set_low!r}")
+        assert _hull_hi == float(_hls_row.hls_set_high), (
+            f"{_cellkey}: recomputed hull high {_hull_hi!r} != table "
+            f"{_hls_row.hls_set_high!r}")
+        assert len(_comps) == int(_hls_row.hls_n_components), (
+            f"{_cellkey}: recomputed {len(_comps)} components != table "
+            f"{int(_hls_row.hls_n_components)}")
+        assert _meas == float(_hls_row.hls_set_width_pp), (
+            f"{_cellkey}: recomputed measure {_meas!r} != table "
+            f"{_hls_row.hls_set_width_pp!r}")
+        _sq2t_hls_asserts.append((_cellkey, _d_curve, _hull_lo, _hull_hi,
+                                  _meas, len(_comps)))
+
+        # ---- the figure ------------------------------------------------------
+        _f6, _ax6 = plt.subplots(figsize=(11.0, 5.6))
+        _col = _SQ2T_COLOUR.get(_cellkey[1], "#4c72b0")
+        _ax6.plot(_gam, _qlr, color=_col, lw=1.5, zorder=3,
+                  label="QLRₙ(γ) / ξ̂  (from the Stage-2 SSE profile)")
+        _ax6.plot(_gam, _crit, color="#c44e52", lw=1.3, ls="--", zorder=4,
+                  label="F*ₙ(0.95 | γ), linearly interpolated")
+        _ax6.plot(_gsub["gamma_j"], _gsub["bootstrap_q95"], "o", ms=4.0,
+                  color="#c44e52", zorder=5,
+                  label=f"bootstrap grid points (G = {int(_hls_row.G)}, "
+                        f"B = {int(_hls_row.B)})")
+        _ax6.fill_between(_gam, 0, np.nanmax(_qlr), where=_acc, step=None,
+                          color=_col, alpha=0.16, zorder=1,
+                          label="accepted set (95 %)")
+        _ax6.axvline(float(_hls_row.tau_hat), color="0.15", lw=1.4, zorder=6,
+                     label=f"τ̂ = {float(_hls_row.tau_hat):.5g}")
+        _ax6.axvline(float(_hls_row.gamma_tilde), color="0.45", lw=1.1, ls=":",
+                     zorder=6, label=f"γ̃ (CLSE) = {float(_hls_row.gamma_tilde):.5g}")
+        _mand = _sq2t_mand[
+            (_sq2t_mand["threshold_variable"] == _cellkey[0])
+            & (_sq2t_mand["outcome"] == _cellkey[1])
+            & (_sq2t_mand["specification"] == _cellkey[2])]
+        _mlocal = _mand[_mand["kind"] == "local_min"]
+        if len(_mlocal):
+            _ax6.plot(_mlocal["gamma"], np.zeros(len(_mlocal)), marker="^",
+                      ls="none", ms=6.5, mfc="none", mec="#55a868", mew=1.4,
+                      zorder=7, label=f"mandatory local minima ({len(_mlocal)})")
+
+        # Hansen comparison: a bar below the axis where the set exists, the
+        # artefact's own failure text where it does not.
+        _hlo, _hhi = _hls_row.hansen_set_low, _hls_row.hansen_set_high
+        _ylo, _yhi = _ax6.get_ylim()
+        _bar_y = _ylo - 0.055 * (_yhi - _ylo)
+        if pd.notna(_hlo) and pd.notna(_hhi):
+            _ax6.plot([float(_hlo), float(_hhi)], [_bar_y, _bar_y], lw=4.0,
+                      color="0.35", solid_capstyle="butt", clip_on=False, zorder=8)
+            _ax6.annotate(f"Hansen LR set (η̂², quadratic): "
+                          f"{int(_hls_row.hansen_set_n_components)} component(s)",
+                          xy=(float(_hhi), _bar_y), xytext=(6, 0),
+                          textcoords="offset points", ha="left", va="center",
+                          fontsize=7.6, color="0.35", clip_on=False, zorder=8)
+        else:
+            _ax6.annotate(f"Hansen LR set unavailable: "
+                          f"{_hls_row.hansen_set_failure_reason}",
+                          xy=(0.005, _bar_y), xycoords=("axes fraction", "data"),
+                          ha="left", va="center", fontsize=7.6, color="0.35",
+                          clip_on=False, zorder=8)
+        _ax6.set_ylim(_bar_y - 0.02 * (_yhi - _ylo), _yhi)
+
+        _ax6.set_xlabel(f"Candidate threshold γ  —  {_cellkey[0]}")
+        _ax6.set_ylabel("QLRₙ(γ) / ξ̂   (0 at τ̂)")
+        _ax6.grid(True, alpha=0.22, zorder=0)
+        _ax6.legend(loc="upper right", fontsize=7.6, framealpha=0.93)
+        _f6.suptitle(f"HLS grid-bootstrap 95 % set — {_cellkey[1]}, "
+                     f"{_cellkey[0]}, {_cellkey[2]}",
+                     fontsize=STYLE_TITLE, fontweight="bold", y=0.98)
+        _ax6.set_title(
+            f"hull [{float(_hls_row.hls_set_low):.5g}, "
+            f"{float(_hls_row.hls_set_high):.5g}] · "
+            f"measure {float(_hls_row.hls_set_width_pp):.4g} pp · "
+            f"{int(_hls_row.hls_n_components)} component(s)"
+            + ("  ·  FULL SUPPORT (no localisation)"
+               if bool(_hls_row.hls_full_support) else "")
+            + "   —   hull is min/max of accepted γ; measure is the sum of "
+              "component widths, not hull width",
+            fontsize=STYLE_SUBTITLE, color="0.35")
+        _f6.tight_layout()
+        _sq2t_p6 = fig_path(
+            f"sq2t_fig6_hls_set_{_cellkey[1].lower()}_"
+            f"{_cellkey[0].lower()}_{_cellkey[2].lower()}.png")
+        _f6.savefig(_sq2t_p6, dpi=150, bbox_inches="tight")
+        plt.close(_f6)
+        print(f"Saved: {_sq2t_p6}")
+
+    # ---- the CDI companion: B = 399 against the B = 999 sensitivity ---------
+    # SET BOUNDS ONLY, AND THE FIGURE SAYS WHY. The 10b sensitivity run wrote a
+    # set ROW but no grid rows, so there is no per-gamma F*(0.95) at B = 999 to
+    # draw. Inventing one by rescaling the B = 399 line would be a fabricated
+    # curve; the honest picture is the B = 399 curve with the B = 999 set bounds
+    # marked, and a note saying that is what it is.
+    _b999 = _sq2t_read(_SQ2T_HLS_B999_PATH, "sq2t Figure 6b (B = 999 companion)",
+                       exact_floats=True, comment="#")
+    _b999r = _b999.iloc[0]
+    _ck = (_b999r.threshold_variable, _b999r.outcome, _b999r.specification)
+    _crow = _sq2t_hls_set[
+        (_sq2t_hls_set["threshold_variable"] == _ck[0])
+        & (_sq2t_hls_set["outcome"] == _ck[1])
+        & (_sq2t_hls_set["specification"] == _ck[2])].iloc[0]
+    _gsub = _sq2t_hls_grid[
+        (_sq2t_hls_grid["threshold_variable"] == _ck[0])
+        & (_sq2t_hls_grid["outcome"] == _ck[1])
+        & (_sq2t_hls_grid["specification"] == _ck[2])].sort_values("gamma_j")
+    _gam, _qlr, _n, _ssetau = _sq2t_hls_curve(_crow)
+    _crit = np.interp(_gam, _gsub["gamma_j"].to_numpy(float),
+                      _gsub["bootstrap_q95"].to_numpy(float))
+    _acc = _qlr <= _crit
+
+    _f6b, _ax6b = plt.subplots(figsize=(11.0, 5.2))
+    _col = _SQ2T_COLOUR.get(_ck[1], "#4c72b0")
+    _ax6b.plot(_gam, _qlr, color=_col, lw=1.5, zorder=3, label="QLRₙ(γ) / ξ̂")
+    _ax6b.plot(_gam, _crit, color="#c44e52", lw=1.3, ls="--", zorder=4,
+               label=f"F*ₙ(0.95 | γ), B = {int(_crow.B)}")
+    _ax6b.fill_between(_gam, 0, np.nanmax(_qlr), where=_acc, color=_col,
+                       alpha=0.16, zorder=1,
+                       label=f"accepted set, B = {int(_crow.B)} "
+                             f"(measure {float(_crow.hls_set_width_pp):.4g} pp, "
+                             f"{int(_crow.hls_n_components)} comp.)")
+    for _x, _lab in ((float(_b999r.hls_set_low), "B = 999 set bounds"),
+                     (float(_b999r.hls_set_high), None)):
+        _ax6b.axvline(_x, color="#8172b2", lw=1.6, ls="-.", zorder=6,
+                      label=_lab)
+    _ax6b.axvline(float(_crow.tau_hat), color="0.15", lw=1.4, zorder=6,
+                  label=f"τ̂ = {float(_crow.tau_hat):.5g}")
+    _ax6b.set_xlabel(f"Candidate threshold γ  —  {_ck[0]}")
+    _ax6b.set_ylabel("QLRₙ(γ) / ξ̂   (0 at τ̂)")
+    _ax6b.grid(True, alpha=0.22, zorder=0)
+    _ax6b.legend(loc="upper right", fontsize=7.6, framealpha=0.93)
+    _f6b.suptitle(f"B sensitivity — {_ck[1]}, {_ck[0]}, {_ck[2]}",
+                  fontsize=STYLE_TITLE, fontweight="bold", y=0.98)
+    _ax6b.set_title(
+        f"B = {int(_crow.B)}: hull [{float(_crow.hls_set_low):.5g}, "
+        f"{float(_crow.hls_set_high):.5g}], measure "
+        f"{float(_crow.hls_set_width_pp):.4g} pp, "
+        f"{int(_crow.hls_n_components)} comp.   ·   "
+        f"B = {int(_b999r.B)}: hull [{float(_b999r.hls_set_low):.5g}, "
+        f"{float(_b999r.hls_set_high):.5g}], measure "
+        f"{float(_b999r.hls_set_width_pp):.4g} pp, "
+        f"{int(_b999r.hls_n_components)} comp.",
+        fontsize=STYLE_SUBTITLE, color="0.35")
+    _f6b.text(0.5, 0.012,
+              "NO B = 999 CRITICAL LINE IS DRAWN: the sensitivity run wrote a set "
+              "row but no per-γ bootstrap grid rows, so F*ₙ(0.95 | γ) at B = 999 "
+              "does not exist as an artefact. Only its set bounds are shown.",
+              ha="center", va="bottom", fontsize=7.6, color="#8a8f96")
+    _f6b.tight_layout(rect=(0, 0.035, 1, 1))
+    _sq2t_p6b = fig_path(
+        f"sq2t_fig6b_hls_set_{_ck[1].lower()}_{_ck[0].lower()}_"
+        f"{_ck[2].lower()}_b999.png")
+    _f6b.savefig(_sq2t_p6b, dpi=150, bbox_inches="tight")
+    plt.close(_f6b)
+    print(f"Saved: {_sq2t_p6b}")
+    print(f"sq2t Figure 6: {len(_sq2t_hls_asserts)} cells, "
+          f"all hull/measure/component asserts passed "
+          f"(max curve deviation {max(a[1] for a in _sq2t_hls_asserts):.3e})")
 
 
     # %%

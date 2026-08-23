@@ -47,6 +47,7 @@ identified, deliberately deferred, and must not be lost between sessions.
 | 2026-08-23 | E7/E8/E9 CSVs carry values transcribed from the 2026-08-22 console log (declared in manifests); before any thesis citation the author re-materialises them via `--run all` in her own environment (Euler if needed) and replaces the CSVs; `sq2_hls_mc_coverage.csv` is run-written and exempt. | HLS Part D commit, 2026-08-23 | author, before submission |
 | 2026-08-23 | Stages 10 and 10b cannot run back-to-back under the clean-tree guard because 10's manifest rewrite dirties the tree; refactoring item (declared manifest-rewrite exception in the guard or split manifest), not to be solved ad hoc. | Part C run, 2026-08-23 | refactoring brief |
 | 2026-08-23 | Stage-manifest `outputs` is a positional list, so insertions churn diffs; whether to sort or append-only is a refactoring decision (with its own regression check), not an ad hoc edit. | Part C manifest amendment, 2026-08-23 | refactoring brief |
+| 2026-08-23 | `threshold_h3_hls_set_b999.csv`'s header comment names `threshold_h3_hls_set.csv` (10b reuses `HLS_SET_HEADER_COMMENT` verbatim); definitions correct, filename cosmetic. Fix = parametrise the header constant with the filename, at the next 10b-touching change (ledger entry required, since the manifest artefact changes); not as a standalone edit. | Part E, 2026-08-23 | next 10b-touching change |
 
 ---
 

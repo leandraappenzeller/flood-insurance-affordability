@@ -655,7 +655,8 @@ def test_the_current_variant_set_passes_the_preflight(fig):
     counts = fig.validate_figure_inputs(_ROOT)
     assert counts["sq2t_variant_rows"] == 21   # 7 variants x 3 outcomes (D-B)
     # 8 -> 6: two literal paths went with the deleted equity drawing cells.
-    assert counts["literal_artefact_paths"] == 6
+    # 6 -> 7: the Part E mandatory-points path, 2026-08-23
+    assert counts["literal_artefact_paths"] == 7
 
 
 def test_the_retained_variant_values_are_untouched(fig):

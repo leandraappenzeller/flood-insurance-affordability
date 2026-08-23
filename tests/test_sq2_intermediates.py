@@ -252,11 +252,36 @@ class TestFiguresSelectExplicitly:
         assert "control means" in fig_src
         assert "threshold_h3_control_means.csv" in fig_src
 
-    def test_declared_figure_sources_name_the_cell(self, fig_src):
+    def test_declared_figure_sources_name_the_cell(self, fig_src, tr):
+        """Every declared per-cell intermediate names one of the TWELVE cells.
+
+        WIDENED 2026-08-23 (Part E). The guard was written when the only figure
+        cell was FIAR/bivariate, so it asserted `endswith("_FIAR_bivariate")`.
+        That conflated two different claims: "names a cell" and "names THAT
+        cell". Part E draws all twelve, so the second claim is false while the
+        first must still hold. The vocabulary is DERIVED from the producer --
+        outcomes x threshold candidates x specifications, through the producer's
+        own intermediates_stem() -- so a thirteenth cell cannot appear here
+        without appearing there first, and no list needs maintaining.
+        """
+        valid = {tr.intermediates_stem(outcome, cand, spec)
+                 for outcome in tr.H3_OUTCOMES
+                 for cand in tr.THRESHOLD_CANDIDATES
+                 for spec in (tr.SPEC_BIVARIATE, tr.SPEC_CENSORING)}
+        assert len(valid) == 12, f"expected twelve cells, got {len(valid)}"
+
         for fam in ("threshold_h3_panel", "threshold_h3_lr_profile"):
             for m in re.finditer(rf'"data/processed/{fam}_([^"]*)\.parquet"', fig_src):
-                assert m.group(1).endswith("_FIAR_bivariate"), (
-                    f"FIGURE_SOURCES declares {m.group(0)}, which names no cell")
+                declared = m.group(1)
+                # A declaration may carry the {outcome} hole the stage expands;
+                # it names a cell iff EVERY expansion does.
+                stems = ([declared.replace("{outcome}", o) for o in tr.H3_OUTCOMES]
+                         if "{outcome}" in declared else [declared])
+                unknown = [st for st in stems if st not in valid]
+                assert not unknown, (
+                    f"FIGURE_SOURCES declares {m.group(0)}, which names no cell: "
+                    f"{unknown} is not among the twelve "
+                    f"{sorted(valid)[:3]}...")
 
 
 # =============================================================

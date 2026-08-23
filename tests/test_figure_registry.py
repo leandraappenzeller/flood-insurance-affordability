@@ -231,3 +231,41 @@ def test_no_save_site_bypasses_the_registry() -> None:
         "registry and land in the output root:\n"
         + "\n".join(f"    {o}" for o in offenders)
         + "\n\n  Route the save site through fig_path(filename).")
+
+def test_tabular_columns_reads_a_csv_with_a_leading_comment_block(tmp_path) -> None:
+    """A CSV that documents itself in a leading comment block is still readable.
+
+    THE PROPERTY THIS PINS. `_tabular_columns` backs the figure-input contract:
+    it reports which declared columns an artefact does not have. Read without
+    `comment="#"`, the first comment line becomes the header and EVERY real
+    column reads as absent -- so a self-documenting artefact makes its consumers
+    look stale when nothing is wrong. That is not hypothetical: it took out all
+    twelve Part E figures on 2026-08-23, because threshold_h3_hls_set.csv opens
+    with the block carrying the outer-hull / measure / component-count
+    definitions.
+    """
+    csv = tmp_path / "documented.csv"
+    csv.write_text(
+        "# documented.csv - a table that explains itself before the header.\n"
+        "# second comment line, because real header blocks are multi-line.\n"
+        "alpha,beta_pp,n_components\n"
+        "0.5,1.25,3\n",
+        encoding="utf-8")
+
+    assert FIG._tabular_columns(str(csv)) == {"alpha", "beta_pp", "n_components"}
+
+    # and the un-commented read is what the amendment fixed: it finds none of
+    # them, which is why the assertion above is worth pinning.
+    import pandas as pd
+    naive = set(pd.read_csv(csv, nrows=0).columns)
+    assert "alpha" not in naive
+
+
+def test_tabular_columns_still_reads_a_plain_csv(tmp_path) -> None:
+    """The amendment must not change the ordinary case, which is every other
+    source: of the 361 tracked CSVs under output/ and data/, only the two HLS
+    set tables carry a comment header block.
+    """
+    csv = tmp_path / "plain.csv"
+    csv.write_text("a,b,c\n1,2,3\n", encoding="utf-8")
+    assert FIG._tabular_columns(str(csv)) == {"a", "b", "c"}
