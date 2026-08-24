@@ -1,237 +1,42 @@
 """
 10_SQ2_threshold.PY — SQ2 / H3: the FIAR burden threshold, at tract level
 ==========================================================================
-THE QUESTION. Above some level of insurance burden, does the relationship between
-FIAR and coverage erosion get STEEPER? That is hypothesis H3, and this file is the
-whole of the primary analysis that answers it.
+THE QUESTION. Above some level of insurance burden, does the FIAR-to-erosion
+relationship get STEEPER? That is H3; this file is the whole primary analysis.
+UNIT: ONE TRACT, ONE OBSERVATION (FIAR_i, Y_i), Y in {CER, CDI, DII}, equal
+weight w_i = 1 -- the ESTIMAND, not a simplification (D4). The three outcomes are
+equally ranked, estimated independently, each with its OWN threshold, each
+concluded on its own raw p at H3_ALPHA with NO multiplicity correction (D-A).
+THE FIVE STAGES, in the order main() runs them:
+  1   EXISTENCE   heteroskedasticity-robust sup-LM of the joint no-threshold
+                  null; wild bootstrap, FULL admissible grid, no cap (D-B).
+  2a  LOCATION    tau_hat = argmin SSE(gamma) over admissible OBSERVED values.
+  2b  UNCERTAINTY Hansen heteroskedastic LR set, quadratic nuisance scale
+                  (nonpar=1 primary, D8.1), kept as a SET, never a hull (D8.3).
+                  SUPERSEDED as primary 2026-08-22 by the HLS grid-bootstrap set
+                  (docs/sq2_hls_grid_bootstrap_algorithm.md); tau_ci_* stay as
+                  the Hansen comparison layer (2026-08-24). Decides nothing.
+  3   REGIMES     fully switching OLS at tau_hat, HC0 covariance (D2, D4).
+  4A  SLOPE       the confirmatory test and the only one H3 rests on: one-sided,
+                  an intersection-union test (D3, D-C).
+  4B  LEVEL       fitted-value discontinuity, DESCRIPTIVE ONLY: no SE, no p, no
+                  interval, no verdict (D8.2, D9, D-D).
+  5   VERDICT     four exclusive categories from two inputs, Stage 1 and Stage 4A.
+NOT DONE HERE: no county-clustered or pairs-bootstrap H3 inference (D7, D8.4); no
+inferential test for Stage 4B; no forced kink-versus-jump label.
 
-UNIT OF ANALYSIS: THE CENSUS TRACT. Each tract contributes EXACTLY ONE observation
+PROVENANCE. The estimator follows the R Hansen distributes under hansen/; its
+three correspondences are ASSERTED BY TESTS, not described here -- grid rule
+(test_sq2_threshold_grid.py), sup-LM quick=2 (test_sq2_existence.py), HC0
+(test_threshold.py). The plus-one MC p-value and the regime-size floor are this
+project's own. His Section 5 is replicated in sq2_validate_hansen.py.
 
-    (FIAR_i, Y_i),   Y_i in {CER_i, CDI_i, DII_i}
-
-and enters the regression with EQUAL WEIGHT: w_i = 1 for every tract. There is no
-policy-count weighting anywhere in the estimation.
-
-That is a statement about the ESTIMAND, not a simplification. FIAR, CER, CDI and
-DII are each built FROM a tract's own policies -- FIAR_median is its median premium
-over its median household income, CER its own policy-count change, CDI and DII its
-own relative changes in mean coverage and mean deductible -- and the tract then
-enters once. Weighting tracts by n_policies would ask how the average POLICY's
-neighbourhood behaves, which is a different question. n_policies is still used to
-BUILD CER, to enforce the minimum-policy sample rules, for denominator checks, and
-for descriptive and household-level reporting; it reaches no estimating equation.
-
-THREE EQUALLY RANKED CONFIRMATORY OUTCOMES. CER, CDI and DII are not a primary and
-two secondaries. Each is estimated independently, each gets its OWN threshold, and
-each of the two confirmatory questions is corrected across all three.
-
-THE FIVE STAGES, in the order main() runs them
------------------------------------------------------------------
-STAGE 1 -- DOES A THRESHOLD EXIST?
-    A heteroskedasticity-robust sup-LM test of the joint no-threshold null
-    (alpha1 = alpha2 AND beta1 = beta2). gamma is unidentified under that null, so
-    the statistic has no standard null distribution and a bootstrap supplies one:
-    a per-OBSERVATION (per-tract) Gaussian wild bootstrap that refits the null
-    model and recomputes the covariance in every replicate.
-
-    The supremum is taken over the FULL admissible observed-value grid -- no cap.
-    The statistic IS a supremum over the candidate set, so reducing that set would
-    change the statistic rather than merely compute it faster; there is no reduced
-    grid and no constant offering one.
-
-    Reported and concluded on its own raw p at alpha, with NO multiplicity
-    correction: CER, CDI and DII are three separate questions about three
-    separate margins, and no claim in this project is a union across them
-    (author decision 2026-08-20, docs/decisions_sq2.md D-A).
-
-STAGE 2a -- WHERE IS IT?
-        tau_hat = argmin_{gamma in Gamma} SSE(gamma)
-    with SSE(gamma) = sum_i e_i(gamma)^2 over the tracts. Gamma is the set of
-    admissible OBSERVED values of FIAR: candidates are actual data values, never
-    interpolated quantiles, because SSE is a step function that changes only where
-    the partition changes. Admissibility is a COUNT under the exact `q <= gamma`
-    split rule, so tied values can never be split across regimes. Deterministic --
-    no bootstrap is involved in the point estimate.
-
-STAGE 2b -- HOW UNCERTAIN IS IT?
-    HANSEN'S HETEROSKEDASTIC LIKELIHOOD-RATIO CONFIDENCE SET, with the QUADRATIC
-    nuisance-scale estimator (his thr_est.R `nonpar=1` option). A candidate gamma
-    is accepted iff
-
-        LR*_n(gamma) = [SSE(gamma) - SSE(tau_hat)] / eta_hat^2  <=  c_0.95
-        c_0.95 = -2 log(1 - sqrt(0.95)) = 7.352277...
-
-    with eta_hat^2 = g2_hat(tau_hat) / g1_hat(tau_hat), each g from a quadratic in
-    [1, q, q^2] fitted to r1_i = [x_i'(theta1-theta2)]^2 and r2_i = r1_i * e_i^2
-    and evaluated at tau_hat.
-
-    "HETEROSKEDASTIC" NAMES ONE THING: that eta_hat^2 scaling, which replaces the
-    homoskedastic sigma_hat^2 of Hansen's LR_n. It does NOT mean cluster-robust;
-    the set is not a bootstrap interval and not robust to a misspecified jump or
-    kink. Its critical value assumes this file's own inference framework
-    (DEPENDENCE_ASSUMPTION: independent tracts).
-
-    Hansen's `nonpar=2` KERNEL option IS implemented, literally, in
-    hansen_kernel_eta_hat_sq() — but as a DIAGNOSTIC/REPRODUCTION, not as the
-    primary. On all three thesis outcomes its plug-in bandwidth degenerates
-    (3.84e-37 / 2.68e-39 / 1.73e-34), leaving exactly one observation with
-    positive kernel weight, so it performs no local smoothing at all. Author
-    decision D8 therefore makes the quadratic option primary RATHER THAN
-    MODIFYING HIS BANDWIDTH RULE, which is left exactly as distributed. That is a
-    finding about this data at this q scale, not a claim that nonpar=2 is
-    generally invalid.
-
-    If the quadratic scale comes out invalid (g1 <= 0, g2 <= 0, or non-finite),
-    STAGE 2b ALONE fails for that outcome: tau_ci_ok goes False with a stated
-    reason, and tau_hat, Stage 1, Stage 3, Stage 4 and the verdict are computed
-    exactly as they otherwise would be. There is no fallback to the kernel.
-
-    THE ACCEPTED SET IS KEPT AS A SET, NEVER A HULL. `accepted_robust` in the
-    LR-profile parquet is one flag per candidate and is the authoritative object.
-    The summary row adds Hansen-style OUTER BOUNDS tau_ci_low/tau_ci_high beside
-    tau_ci_n_components, tau_ci_disconnected and tau_ci_covers_full_support. When
-    the set is disconnected those bounds are NOT "the interval" -- values between
-    them were rejected. When every candidate is accepted, the LR criterion did not
-    localise the threshold at all, and the full-support flag says exactly that.
-
-    Stage 2b reaches NO decision: not the verdict, not the existence test, not the
-    slope test. That quarantine is enforced by tests, not
-    by convention (tests/test_sq2_stage2_is_quarantined.py).
-
-STAGE 3 -- WHAT IS THE RELATIONSHIP ON EACH SIDE?
-    At tau_hat, an UNRESTRICTED FULLY-SWITCHING OLS fit -- every coefficient
-    differs across regimes -- giving the two fitted lines that are the substantive
-    description of what happens around the threshold:
-
-        f_below(q) = alpha_below + beta_below * q      for q <= tau_hat
-        f_above(q) = alpha_above + beta_above * q      for q >  tau_hat
-
-    Reported as all four coefficients. Inference uses White HC0 covariance.
-
-STAGE 4A -- THE CONFIRMATORY TEST, and the only one H3 rests on.
-        Delta-beta = beta_above - beta_below
-        H0: Delta-beta <= 0    vs    H1: Delta-beta > 0
-    One-sided, because H3 is one-sided: it claims the response STEEPENS. The null
-    is an inequality, so only a steepening can reject it and a flattening can only
-    fail to reject -- it licenses no claim about the opposite direction, and none
-    is made anywhere in this file. Var(Delta-beta) is read off the HC0 covariance.
-    Reported and concluded on its own raw p at alpha, with NO multiplicity
-    correction: CER, CDI and DII are three separate questions about three
-    separate margins, and no claim in this project is a union across them
-    (author decision 2026-08-20, docs/decisions_sq2.md D-A). This test and Stage 1's are
-    separate questions and are never pooled into one claim.
-
-STAGE 4B -- THE FITTED-VALUE DISCONTINUITY, DESCRIPTIVE ONLY.
-    Reported component-wise beside Stage 4A and NEVER combined with it: there is
-    no "slope OR level" rule, no omnibus p-value and no combined significance
-    rule anywhere in this file (D8). The four `H3_PATTERN_*` labels DESCRIBE which
-    of the two components the fitted model shows; they carry no p-value and reach
-    no verdict.
-        fitted_below_at_tau = f_below(tau_hat)
-        fitted_above_at_tau = f_above(tau_hat)
-        estimated_level_discontinuity = fitted_above_at_tau - fitted_below_at_tau
-    NO standard error, NO p-value, NO confidence interval, NO significance label
-    and NO multiplicity correction are attached to it. Inference for this quantity has not been
-    approved, and an unapproved test would read as evidence. A non-zero value is an
-    ESTIMATED fitted-value difference and must be described as nothing more.
-
-    Note this is the difference of the two FITTED VALUES at tau_hat, which is not
-    the bare intercept difference alpha_above - alpha_below: each intercept is its
-    own line's fitted value at q = 0, so the two coincide only if tau_hat = 0.
-
-    Computed and reported ALWAYS, whether or not Stage 4A rejects.
-
-STAGE 5 -- THE VERDICT. Four mutually exclusive categories, decided by EXACTLY TWO
-    inputs: the existence result and the one-sided slope result, each on its own
-    raw p at alpha.
-
-        H3 supported
-        H3 not supported - no threshold evidence
-        H3 not supported - no evidence of slope steepening
-        Threshold estimate not interpretable / estimation failed
-
-    The estimated discontinuity CANNOT enter the verdict: it carries no p-value, so
-    there is nothing for a verdict to read. A negative Delta-beta yields "no
-    evidence of slope steepening", not a category of its own.
-
-WHAT THIS FILE DOES NOT DO
------------------------------------------------------------------
-  * NO COUNTY-CLUSTERED H3 INFERENCE. The primary analysis treats tracts as
-    independent cross-sectional observations while allowing heteroskedasticity.
-    county5 remains on the frame for non-inferential uses (the re-geocoding
-    safeguard, descriptive sample structure) and defines no covariance here.
-    A residual spatial diagnostic is reported AS a diagnostic: it never selects
-    the estimator, and there is no data-dependent method switching anywhere.
-  * NO PAIRS-BOOTSTRAP H3 INFERENCE. The threshold-and-slope pairs bootstrap is
-    gone, with the per-draw artefact it wrote. The existence bootstrap of Stage 1
-    is the only bootstrap left in H3.
-  * NO INFERENTIAL TEST FOR THE FITTED-VALUE DISCONTINUITY (Stage 4B).
-  * NO FORCED KINK-VERSUS-JUMP CLASSIFICATION. There is no significance-gated
-    shape label and no jump/kink categorical. The two fitted equations, Delta-beta
-    with its one-sided test, and the two fitted values at tau_hat are the output;
-    the reader sees the estimated function rather than a label asserting which of
-    two stories it tells.
-
-PROVENANCE
------------------------------------------------------------------
-The estimator follows the R that Bruce Hansen distributes with "Sample Splitting
-and Threshold Estimation", vendored under hansen/. Three correspondences are
-asserted by tests against transcriptions of that code rather than described here:
-
-    grid rule            thr_test.R L83-91 / thr_het.R L105-113
-                         -> tests/test_sq2_threshold_grid.py
-    sup-LM (quick=2)     thr_het.R L176-190
-                         -> tests/test_sq2_existence.py
-    HC0 covariance       thr_est.R L107-110 (his h == 1 branch)
-                         -> tests/test_threshold.py
-
-Two conventions are this project's own and are NOT his:
-  * the plus-one Monte-Carlo p-value (1 + #{stat* >= stat}) / (1 + B), in place of
-    his raw proportion, which can return exactly 0;
-  * the trim / minimum-regime-share restrictions on the candidate set.
-
-INPUT:  data/processed/fiar_tract_B19013_{YEAR}.parquet   (09_SQ1_national.py)
-        data/processed/nfip_sfh_analysis.parquet          (03_nfip_filters_applied.py)
-        data/processed/acs_analysis_{BASELINE_YEAR}.parquet (06_acs_filters_applied.py)
-
-OUTPUT: output/tables/sq2/threshold_h3_summary.csv
-            One thesis-ready row per outcome, laid out in stage order: existence
-            p, tau_hat with its Hansen LR confidence set (method
-            string, bounds, component count, flags), the four regime
-            coefficients, Delta-beta with its HC0 SE and
-            one-sided p, the two fitted values at tau_hat and their
-            estimated difference, the verdict, and the identification diagnostics.
-        output/tables/sq2/threshold_h3_hbs.csv
-        data/processed/threshold_h3_panel_{stem}.parquet
-        data/processed/threshold_h3_lr_profile_{stem}.parquet
-        data/processed/threshold_h3_residual_diagnostics_{stem}.parquet
-        data/processed/threshold_h3_regime_vif_{stem}.csv
-            -- ONE SET PER ESTIMATED CELL (12 of them), where {stem} is
-               {outcome}_{threshold_variable}_{specification}, e.g.
-               CDI_FIAR_censoring_controls. The stem of each row is in
-               threshold_h3_summary.csv's `intermediates_stem` column, and
-               `intermediates_stem()` builds it. A consumer picks its cell BY
-               NAME; before 2026-08-21 only FIAR/bivariate was written and every
-               consumer inherited that cell without saying so.
-
-DEFERRED to sibling scripts (NOT run here):
-  10b_SQ2_robustness.py -- every robustness re-run (with-controls, Choi FIAR, trim
-      variants, imposed-CER-tau, building-only outcomes), the HBS translation, and
-      the H2 year-change test. Every H3 specification there is equal-tract OLS too;
-      H2 keeps its own policy weighting and is out of scope of this design.
-  11_SQ3_coastal_inland.py (retired 2026-08-14) -- the coastal/inland group re-run, which imports this
-      file's machinery and has therefore inherited this estimator.
-
-STATUS. The architecture above is implemented and tested. Stage 2b is open by
-design. No canonical run has been produced under it: the artefacts on disk predate
-this design, and the frozen smoke guard detects that and skips rather than compare
-against values this estimator cannot produce. Decisions and their dates are in
-docs/decisions_sq2.md (D4, D5, D6).
-
-Limitation carried over from 07_acs_nfip_match.py: the redacted NFIP data carry no
-stable property identifier (mid-year renewals/cancellations create the same
-in/out-of-force counting biases described there). CER, CDI and DII inherit this
-limitation since they are built from the same transactional structure.
+EVERY input, output and per-cell intermediate is declared in
+output/tables/sq2/threshold_h3_manifest.json; that manifest and the frozen copies
+under tests/baseline/sq2_current record the canonical run. Cell stems are
+{outcome}_{threshold_variable}_{specification}; a consumer picks its cell BY NAME.
+Decisions/dates: docs/decisions_sq2.md. The redacted NFIP data carry no stable
+property identifier (limitation inherited from 07_acs_nfip_match.py).
 """
 
 # =============================================================
