@@ -137,6 +137,70 @@ def project_relative(path: str, base_dir: str) -> str:
     return rel.replace(os.sep, "/")
 
 
+#: Field separator of the digest lines built by tracked_digest(): TWO spaces
+#: between the blob hash and the path. Named rather than inlined so the test
+#: that reproduces the recipe by hand cannot disagree with the producer.
+_TRACKED_DIGEST_SEP: str = "  "
+
+
+def tracked_digest(base_dir: str, pathspec: str = "output/tables"
+                   ) -> dict[str, object]:
+    """One digest over the TRACKED files under *pathspec*, for the brief-to-brief
+    baseline quoted as "tracked-only baseline <hash> over <n> files".
+
+    THE RECIPE, stated so a future reader can reproduce it by hand:
+
+      1. `git ls-files -s -- <pathspec>` in *base_dir*. Each line is
+         "<mode> <blob-sha1> <stage>", then a TAB, then "<path>".
+      2. Keep the blob SHA-1 (field 2) and the path; drop mode and stage.
+      3. Sort by PATH, bytewise, as Python's sorted() orders str.
+      4. Join as "<blob-sha1>", two spaces, "<path>" -- one line each, joined
+         by a single newline, with NO trailing newline.
+      5. SHA-256 of that text, UTF-8 encoded.
+
+    WHY THE BLOB SHA-1 AND NOT THE FILE BYTES. The question this answers is
+    "does the COMMITTED artefact set still match the baseline", so it must read
+    what git has rather than what is on disk: an uncommitted edit, or a stray
+    untracked artefact, must not move the number. Reading the index also costs
+    one git call instead of re-hashing several hundred megabytes.
+
+    WHY PATHS ARE IN THE HASH. Two artefacts could swap names with every blob
+    unchanged; including the path makes that a different digest.
+
+    Returns a dict rather than a bare string: a digest that does not say what it
+    counted cannot be compared against a brief that quotes a file count beside
+    it, and silently digesting the wrong pathspec is the failure this guards.
+    """
+    out = subprocess.run(["git", "ls-files", "-s", "--", pathspec],
+                         cwd=base_dir, capture_output=True, text=True,
+                         timeout=60, check=False)
+    if out.returncode != 0:
+        raise RuntimeError(
+            "git ls-files failed for pathspec %r in %s: %s"
+            % (pathspec, base_dir, out.stderr.strip()))
+    entries: list[tuple[str, str]] = []
+    for line in out.stdout.splitlines():
+        if not line.strip():
+            continue
+        meta, tab, path = line.partition("\t")
+        if not tab:
+            raise RuntimeError("git ls-files -s line has no tab: %r" % line)
+        parts = meta.split()
+        if len(parts) < 2:
+            raise RuntimeError("unparsable git ls-files -s line: %r" % line)
+        entries.append((path, parts[1]))
+    entries.sort(key=lambda e: e[0])
+    text = "\n".join(blob + _TRACKED_DIGEST_SEP + path for path, blob in entries)
+    return {
+        "digest": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+        "n_files": len(entries),
+        "pathspec": pathspec,
+        "recipe": ("sha256 of sorted-by-path '<blob-sha1>  <path>' lines from "
+                   "`git ls-files -s -- <pathspec>`, newline-joined, no "
+                   "trailing newline"),
+    }
+
+
 # =============================================================
 # SIBLING-STAGE IMPORT
 # =============================================================
