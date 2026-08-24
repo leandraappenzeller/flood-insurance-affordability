@@ -1,0 +1,26 @@
+# threshold_h3_second_threshold.csv - is there a SECOND threshold inside the
+# upper regime? Production Stage-1 existence test (Hansen sup-LM, wild
+# heteroskedasticity-consistent bootstrap) run on the sub-sample q > tau_hat,
+# for the three thesis-primary cells only.
+#
+# LABELLED EXTENSION - IT NEVER ENTERS ANY VERDICT. Same standing as the
+# Stage-4B level-jump test: reported, labelled, and read by no verdict rule.
+#
+# CONDITIONING CAVEAT. The sub-sample is defined by q > tau_hat, and tau_hat
+# was itself chosen on this data by minimising SSE over a grid. Everything
+# below is therefore POST-SELECTION: the bootstrap null distribution is built
+# inside a sub-sample that the first threshold search already picked out, and
+# p_boot does not correct for that. It is evidence about the shape of the
+# upper regime, not a calibrated test of 'two thresholds'.
+#
+# ADMISSIBILITY (author decision D3, 2026-08-24). The regime floor stays 5 %
+# OF THE SUB-SAMPLE on both sides. A cell is testable iff n_upper >= 2000 AND
+# the 5 % floor leaves >= 300 tracts per sub-regime; otherwise the row reads
+# 'not testable' and NO test was run.
+#
+# tau2_hat is populated ONLY where p_boot < 0.05, and is a DESCRIPTIVE POINT:
+# no confidence interval and no set is computed for it.
+threshold_variable,outcome,specification,intermediates_stem,control_cols,tau_hat,n_tracts,n_upper,regime_floor_frac,floor_n_per_subregime,min_n_upper_required,min_per_subregime_required,extension_status,testable,not_testable_reason,status,n_candidates,floor_gamma_low,floor_gamma_high,supF,p_boot,B,seed,tau2_hat
+FIAR,CER,bivariate,CER_FIAR_bivariate,(none),0.01002974159574605,25505,11884,0.05,594,2000,300,labelled extension; conditional on estimated tau_hat; post-selection; enters no verdict,True,,tested,10674,0.010345234505093946,0.029277022190408016,8.500057239514852,0.18240879560219891,2000,42,
+FIAR,CDI,censoring_controls,CDI_FIAR_censoring_controls,share_at_building_cap_2023,0.012859097127222982,23462,6833,0.05,341,2000,300,labelled extension; conditional on estimated tau_hat; post-selection; enters no verdict,True,,tested,6142,0.01314070202530142,0.032784782289986804,8.289315108708706,0.544727636181909,2000,42,
+FIAR,DII,censoring_controls,DII_FIAR_censoring_controls,share_at_min_deductible_2023+share_at_max_deductible_2023,0.008397019487963316,23462,14118,0.05,705,2000,300,labelled extension; conditional on estimated tau_hat; post-selection; enters no verdict,True,,tested,12675,0.008751564485463423,0.027543543543543544,10.393762676310633,0.5197401299350325,2000,42,

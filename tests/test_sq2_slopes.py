@@ -55,6 +55,7 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import io
 import json
 import os
 import re
@@ -148,6 +149,23 @@ def rebuilt(inputs, hls_mod):
             hls_mod, set_row, inputs["summary"][m].iloc[0],
             inputs["grid"][gm], PROC_DIR)
     return out
+
+
+def _header_text(path: str) -> str:
+    """The '#' header block of a self-documenting CSV, as ONE whitespace-normalised
+    line.
+
+    The headers are hard-wrapped for readability, so a phrase can straddle a line
+    break and a naive substring search misses it. Normalising collapses the wrap
+    (and the leading '# ' of each line) so the test checks that the SENTENCE is
+    there, not how it happens to be laid out.
+    """
+    lines = []
+    for raw in io.open(path, encoding="utf-8"):
+        if not raw.startswith("#"):
+            break
+        lines.append(raw.lstrip("#").strip())
+    return " ".join(" ".join(lines).split())
 
 
 def _read_produced(path: str, label: str):
@@ -495,7 +513,7 @@ def test_the_shares_are_labelled_descriptive_in_the_artefact_itself():
     caveat, in the header AND on every row."""
     if not os.path.exists(SLOPES_SUMMARY_PATH):
         pytest.skip("slopes summary absent; run 10e_SQ2_slopes.py first")
-    head = open(SLOPES_SUMMARY_PATH, encoding="utf-8").read(4000)
+    head = _header_text(SLOPES_SUMMARY_PATH)
     assert "DESCRIPTIVE SENSITIVITY, NOT INFERENCE" in head
     assert "NO H3 VERDICT IS RECOMPUTED OR RESTATED HERE" in head
     df = _read_produced(SLOPES_SUMMARY_PATH, slopes.SLOPES_SUMMARY_FILENAME)
@@ -505,7 +523,7 @@ def test_the_shares_are_labelled_descriptive_in_the_artefact_itself():
 def test_the_second_threshold_artefact_is_labelled_an_extension():
     if not os.path.exists(SECOND_PATH):
         pytest.skip("second-threshold table absent; run 10e_SQ2_slopes.py first")
-    head = open(SECOND_PATH, encoding="utf-8").read(4000)
+    head = _header_text(SECOND_PATH)
     assert "LABELLED EXTENSION" in head
     assert "IT NEVER ENTERS ANY VERDICT" in head
     assert "tau_hat" in head and "POST-SELECTION" in head
@@ -520,7 +538,7 @@ def test_the_second_threshold_artefact_is_labelled_an_extension():
 def test_the_testability_thresholds_are_documented_in_the_header():
     if not os.path.exists(SECOND_PATH):
         pytest.skip("second-threshold table absent; run 10e_SQ2_slopes.py first")
-    head = open(SECOND_PATH, encoding="utf-8").read(4000)
+    head = _header_text(SECOND_PATH)
     assert str(slopes.SECOND_MIN_N_UPPER) in head
     assert str(slopes.SECOND_MIN_PER_SUBREGIME) in head
 
