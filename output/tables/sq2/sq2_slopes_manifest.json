@@ -1,8 +1,8 @@
 {
   "analysis": "SQ2 H3 regime slopes over the HLS confidence set, plus the upper-regime second-threshold extension",
   "script": "10e_SQ2_slopes.py",
-  "executed_utc": "2026-08-24T08:19:30+00:00",
-  "runtime_seconds": 362.415,
+  "executed_utc": "2026-08-24T11:40:49+00:00",
+  "runtime_seconds": 433.583,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -16,7 +16,7 @@
     }
   },
   "git": {
-    "commit": "a337934281efb67f42af289488b029d8d9b03fa1",
+    "commit": "c8a11f02f9e784620a4ae9e0580538bc7e4f1b5d",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
@@ -424,8 +424,8 @@
     "status": "labelled extension; enters no verdict"
   },
   "tracked_digest": {
-    "digest": "d10420faa645e05b218634ea5e29eaf8f890d3f5c1abeb61e315492ac1306c38",
-    "n_files": 447,
+    "digest": "8b06796a075ceee7c67d067221f980630884a0802f1537059259ca5bb36519f1",
+    "n_files": 450,
     "pathspec": "output/tables",
     "recipe": "sha256 of sorted-by-path '<blob-sha1>  <path>' lines from `git ls-files -s -- <pathspec>`, newline-joined, no trailing newline"
   },
