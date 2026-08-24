@@ -53,13 +53,25 @@ applying one trim everywhere. The minimum-regime constraint is reduced to the
 rank requirement of the fully switching design (k columns per regime), which is
 the weakest constraint under which every candidate split is estimable.
 
-OUTPUT
-------
+OUTPUT — TWO EMITTERS, ONE REPLICATION
+--------------------------------------
+`--emit legacy` (the default, unchanged since 2026-07-29):
   output/tables/validation/hansen_replication.csv
   output/tables/validation/hansen_replication.manifest.json
 
-Run: `python src/sq2_validate_hansen.py --mode smoke`   (n_boot = 200, fast)
-     `python src/sq2_validate_hansen.py --mode final`   (n_boot = 1000, declared)
+`--emit validation` (author decision, 2026-08-24):
+  output/tables/diagnostics/hansen_validation/hansen_validation.csv
+  output/tables/diagnostics/hansen_validation/hansen_validation_manifest.json
+
+The second emitter reshapes the SAME estimation into target / ours / diff /
+verdict form with tolerances fixed before it was first run, and writes a
+`core_io.stage_manifest`. It shares `load_reference`, `hansen_design` and the
+estimator calls with the legacy path and re-estimates nothing separately;
+neither emitter opens the other's file.
+
+Run: `python src/sq2_validate_hansen.py --mode smoke`        (legacy, n_boot=200)
+     `python src/sq2_validate_hansen.py --mode final`        (legacy, n_boot=1000)
+     `python src/sq2_validate_hansen.py --emit validation`   (the validation artefact)
 
 Citability follows docs/decisions_sq1.md D9: only runs from the author's own environment
 are citable; the manifest records who produced this table.
@@ -113,6 +125,78 @@ T_P_SPLIT2_OUTPUT: float = 0.152
 T_P_SPLIT2_LITERACY: float = 0.078
 T_GAMMA_SPLIT2_LIT: float = 45.0
 T_ALPHA: float = 0.10
+
+# =============================================================
+# THE VALIDATION ARTEFACT (author decision, 2026-08-24)
+# =============================================================
+# A SECOND EMITTER, NOT A SECOND RUN. build_validation_table() below reads the
+# same estimator through the same blocks main() uses and reshapes the result into
+# the target/ours/diff/verdict form the validation brief asks for. main()'s own
+# path and schema are UNTOUCHED, so output/tables/validation/hansen_replication.csv
+# keeps its bytes and its readers.
+
+VALIDATION_OUT_DIR = os.path.join("output", "tables", "diagnostics",
+                                  "hansen_validation")
+VALIDATION_CSV = "hansen_validation.csv"
+VALIDATION_MANIFEST = "hansen_validation_manifest.json"
+
+#: Tolerances, fixed by the author on 2026-08-24 BEFORE any run of this emitter.
+TOL_EXACT: str = "exact"
+TOL_BAND: str = "+-0.02"
+EXISTENCE_BAND: float = 0.02
+
+#: Where each target comes from. ONE of them is in this repository; the rest are
+#: not, and the artefact has to say so on every row rather than in a docstring.
+PROV_IN_REPO: str = (
+    "in-repo: hansen/growth.R prints 'Sub-Sample, Incomes over 863'")
+PROV_AUTHOR: str = (
+    "author-confirmed 2026-07-29, to be page-verified against Hansen (2000) "
+    "Section 5 by the author before thesis citation")
+
+VALIDATION_HEADER_COMMENT: str = (
+    "# hansen_validation.csv - Hansen (2000) Section 5 replication of the SQ2\n"
+    "# threshold estimator, one row per (target, eta-variant).\n"
+    "#\n"
+    "# WHAT THIS VALIDATES. The production estimator in 10_SQ2_threshold.py is run\n"
+    "# on Hansen's own Durlauf-Johnson sample (n = 96) and compared with the\n"
+    "# figures he publishes. Nothing in the estimator is adapted to pass: every\n"
+    "# setting is passed as an argument to a function that already takes it.\n"
+    "#\n"
+    "# TARGET PROVENANCE. Exactly ONE target is verifiable inside this repository\n"
+    "# -- gamma_hat = 863, which hansen/growth.R prints in its own console banner.\n"
+    "# The other four (18/78, [594, 1794], 40 countries inside, existence\n"
+    "# p = 0.088) are recorded as author-confirmed on 2026-07-29 and are TO BE\n"
+    "# PAGE-VERIFIED against Hansen (2000) Section 5 by the author before any\n"
+    "# thesis citation. The paper is deliberately not held in this repository.\n"
+    "# The per-row target_provenance column says which is which.\n"
+    "#\n"
+    "# THE TWO ETA-VARIANT ROWS ARE THE POINT, NOT A REDUNDANCY. Hansen's\n"
+    "# heteroskedastic LR interval needs a nuisance scale eta^2, and thr_est.R\n"
+    "# publishes two ways to get one: nonpar=1 (quadratic regression) and nonpar=2\n"
+    "# (Epanechnikov kernel with his plug-in bandwidth, the value his distributed\n"
+    "# code ships as its default). Both are computed here from the SAME fit, so\n"
+    "# the eta^2 route is the only thing that differs between the two blocks.\n"
+    "# gamma_hat and the regime split do not depend on eta^2 at all and are\n"
+    "# reported once, with eta_variant = '(none)'.\n"
+    "#\n"
+    "# RESIDUAL SOURCE. Hansen's kernel takes ej <- rbind(e1, e2), the two\n"
+    "# per-regime residuals stacked, which lines up with x and q only because\n"
+    "# thr_est.R sorts the whole dataset by q first. This implementation pairs each\n"
+    "# observation with its own residual, which is that same object without\n"
+    "# depending on the caller having sorted anything.\n"
+    "#\n"
+    "# TOLERANCES, fixed by the author 2026-08-24 before this emitter was run:\n"
+    "#   gamma_hat, regime split, LR interval endpoints, countries inside  EXACT\n"
+    "#   existence p                                                      +-0.02\n"
+    "# The existence band was fixed for the split-1 target (0.088). The split-2\n"
+    "# rows (0.152) are reported under the same band by analogy; that band was NOT\n"
+    "# separately author-fixed, and the tolerance column says so.\n"
+    "#\n"
+    "# BLOCKED ROWS. Hansen's literacy thresholds keep x = [1, gdp60, iony, pgro,\n"
+    "# sch] while thresholding on lit. This estimator's null design is [1, q, X],\n"
+    "# so the threshold variable is always a regressor and q = lit would give a\n"
+    "# six-column null model where Hansen has five -- a different model, not his.\n"
+    "# Those targets are recorded as 'blocked' rather than approximated or omitted.\n")
 
 
 def _mc_band(p: float, n_boot: int) -> float:
@@ -401,6 +485,274 @@ def run(mode: str) -> tuple[pd.DataFrame, dict[str, Any]]:
     return frame, manifest
 
 
+# =============================================================
+# THE VALIDATION EMITTER
+# =============================================================
+
+def _vrow(target: str, target_value: Any, ours: Any, diff: Any, tolerance: str,
+          verdict: str, eta_variant: str, provenance: str,
+          note: str = "") -> dict[str, Any]:
+    """One row of the validation artefact. Column order is fixed here."""
+    return {"target": target, "target_value": target_value, "ours": ours,
+            "diff": diff, "tolerance": tolerance, "verdict": verdict,
+            "eta_variant": eta_variant, "target_provenance": provenance,
+            "note": note}
+
+
+def _verdict_exact(ours: Any, target: Any) -> str:
+    return "pass" if ours == target else "FINDING"
+
+
+def build_validation_table(tr, d: dict[str, np.ndarray], n_boot: int,
+                           seeds: tuple[int, ...] = SEEDS) -> pd.DataFrame:
+    """The Hansen Section-5 comparison, as target / ours / diff / verdict.
+
+    ONE estimation, TWO eta-variants. The threshold, the grid and the fit are
+    computed once and shared, so the two variant blocks differ in exactly one
+    thing -- how the nuisance scale is smoothed at gamma_hat. That is what makes
+    the divergence attributable rather than merely observed.
+
+    Variant-independent targets (gamma_hat, the regime split, the LR critical
+    value, the existence p-values) are emitted ONCE with eta_variant '(none)'.
+    Emitting them twice would double-count them in any pass/fail tally.
+    """
+    y, q, X = d["y"], d["q_model"], d["X"]
+    n = len(y)
+    rows: list[dict[str, Any]] = []
+
+    # --- estimation, exactly as block_estimation_split1 does it --------------
+    grid = tr.build_threshold_grid_hansen_trim(
+        q, EST_TRIM, tr.GRID_MAX_POINTS, _min_regime_frac(n, X.shape[1]))
+    tau, sse_seq, fit = tr.estimate_threshold(y, q, X, grid)
+    tau_level = _level_of(q, d["q_level"], tau)
+    below = q <= tau
+    n_low, n_high = int(below.sum()), int((~below).sum())
+
+    rows.append(_vrow(
+        "gamma_hat, split 1 (GDP1960 level)", T_GAMMA_SPLIT1, tau_level,
+        tau_level - T_GAMMA_SPLIT1, TOL_EXACT,
+        _verdict_exact(tau_level, T_GAMMA_SPLIT1), "(none)", PROV_IN_REPO,
+        note=("grid point in log space = %r, mapped back by looking the country "
+              "up rather than exponentiating" % tau))
+    )
+    rows.append(_vrow(
+        "regime count below gamma_hat", T_REGIME_LOW, n_low,
+        n_low - T_REGIME_LOW, TOL_EXACT, _verdict_exact(n_low, T_REGIME_LOW),
+        "(none)", PROV_AUTHOR))
+    rows.append(_vrow(
+        "regime count above gamma_hat", T_REGIME_HIGH, n_high,
+        n_high - T_REGIME_HIGH, TOL_EXACT, _verdict_exact(n_high, T_REGIME_HIGH),
+        "(none)", PROV_AUTHOR,
+        note="also the split-2 subsample size (growth.R: indx <- q > qhat1)"))
+
+    # --- the two eta-variants, from the SAME fit -----------------------------
+    r1 = tr._regime_difference(q, X, fit["coef"]) ** 2
+    _eq = tr.estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau,
+                                 nonpar=tr.ETA_NONPAR_QUADRATIC)
+    _ek = tr.hansen_kernel_eta_hat_sq(q, r1, fit["resid"], tau)
+    variants = (
+        ("quadratic (nonpar=1)", _eq["eta_hat_sq"] if _eq["ok"] else float("nan")),
+        ("kernel (nonpar=2)", _ek["eta_hat_sq"] if _ek["ok"] else float("nan")),
+    )
+
+    for tag, eta in variants:
+        if not np.isfinite(eta):
+            for name, tgt in (("95% LR interval low, split 1", T_CI_LO),
+                              ("95% LR interval high, split 1", T_CI_HI),
+                              ("countries inside 95% LR interval", T_INSIDE_CI)):
+                rows.append(_vrow(name, tgt, "not computed", pd.NA, TOL_EXACT,
+                                  "FINDING", tag, PROV_AUTHOR,
+                                  note="eta^2 non-finite"))
+            continue
+        lr = tr.lr_sequence_and_ci(sse_seq, grid, fit["sse"], n, eta)
+        # REPLICATION ONLY: Hansen publishes an INTERVAL, so the comparable
+        # object is the hull of the accepted set. The analysis pipeline does NOT
+        # collapse the set this way -- it keeps the components.
+        comps = lr["components_robust"]
+        lo, hi = (comps[0][0], comps[-1][1]) if comps else (float("nan"), float("nan"))
+        lo_l = _level_of(q, d["q_level"], lo)
+        hi_l = _level_of(q, d["q_level"], hi)
+        inside = int(((q >= lo) & (q <= hi)).sum())
+        note = "eta^2 = %r; accepted-set hull over %d components" % (eta, len(comps))
+        rows.append(_vrow("95% LR interval low, split 1", T_CI_LO, lo_l,
+                          lo_l - T_CI_LO, TOL_EXACT, _verdict_exact(lo_l, T_CI_LO),
+                          tag, PROV_AUTHOR, note=note))
+        rows.append(_vrow("95% LR interval high, split 1", T_CI_HI, hi_l,
+                          hi_l - T_CI_HI, TOL_EXACT, _verdict_exact(hi_l, T_CI_HI),
+                          tag, PROV_AUTHOR, note=note))
+        rows.append(_vrow("countries inside 95% LR interval", T_INSIDE_CI, inside,
+                          inside - T_INSIDE_CI, TOL_EXACT,
+                          _verdict_exact(inside, T_INSIDE_CI), tag, PROV_AUTHOR))
+
+    # --- DECLARED DIVERGENCE, DECIDED BY THE DATA, NOT HARD-CODED ------------
+    # The brief fixes the LR targets as "exact for whichever eta-variant
+    # reproduces them, the other reported as the documented divergence". Which
+    # variant that is must therefore be READ OFF the run, never assumed: if one
+    # variant hits a target exactly, the other's miss is a declared divergence
+    # (kernel vs quadratic smoothing of the nuisance scale at gamma_hat); if
+    # NEITHER hits it, both stay FINDING and the stop condition has fired.
+    variant_targets = ("95% LR interval low, split 1",
+                       "95% LR interval high, split 1",
+                       "countries inside 95% LR interval")
+    for name in variant_targets:
+        same = [r for r in rows if r["target"] == name]
+        if any(r["verdict"] == "pass" for r in same):
+            for r in same:
+                if r["verdict"] == "FINDING":
+                    r["verdict"] = "divergence (declared)"
+                    r["note"] = (r["note"] + "; declared divergence -- the other "
+                                 "eta-variant reproduces this target exactly, so "
+                                 "the nuisance-scale route is the only moving part")
+
+    rows.append(_vrow("LR critical value c(95%)", 7.35,
+                      round(float(tr.LR_CRITICAL_VALUE), 6),
+                      round(float(tr.LR_CRITICAL_VALUE) - 7.35, 6), "+-0.005",
+                      "pass" if abs(tr.LR_CRITICAL_VALUE - 7.35) < 5e-3 else "FINDING",
+                      "(none)", PROV_AUTHOR,
+                      note="-2*ln(1-sqrt(0.95)); Hansen Table I"))
+
+    # --- existence, both splits, every declared seed -------------------------
+    grid_test = tr.build_threshold_grid_hansen_trim(
+        q, TEST_TRIM, tr.GRID_MAX_POINTS, _min_regime_frac(n, X.shape[1]))
+    sub2 = np.flatnonzero(q > tau)
+    blocks = (
+        ("split 1, output", np.arange(n), T_P_SPLIT1_OUTPUT, grid_test, True),
+        ("split 2, output", sub2, T_P_SPLIT2_OUTPUT, None, False),
+    )
+    for label, sub, target_p, pre_grid, band_is_fixed in blocks:
+        gsub = pre_grid if pre_grid is not None else tr.build_threshold_grid_hansen_trim(
+            q[sub], TEST_TRIM, tr.GRID_MAX_POINTS,
+            _min_regime_frac(len(sub), X.shape[1]))
+        # +-2 Monte-Carlo standard errors of a proportion at the TARGET p. Carried
+        # on every row so a near-miss can be read against the noise of the
+        # bootstrap that produced it rather than against the band alone. This is
+        # context, NOT a second tolerance: the pass/fail column uses +-0.02 only.
+        mc = _mc_band(target_p, n_boot)
+        tol = TOL_BAND if band_is_fixed else (
+            TOL_BAND + " (by analogy; NOT author-fixed for this target)")
+        for seed in seeds:
+            p = float(tr.existence_test(y[sub], q[sub], X[sub], gsub,
+                                        n_boot, seed)["existence_p"])
+            within = abs(p - target_p) <= EXISTENCE_BAND
+            if within:
+                verdict = "pass"
+            elif band_is_fixed:
+                verdict = "FINDING"
+            else:
+                # The band was never fixed for this target, so a miss here is
+                # REPORTED, not a failure against a declared tolerance.
+                verdict = "outside band (band not author-fixed)"
+            rows.append(_vrow(
+                "existence p (%s), seed %d" % (label, seed), target_p, round(p, 6),
+                round(p - target_p, 6), tol, verdict, "(none)", PROV_AUTHOR,
+                note="B=%d, trim=%.2f, %d grid points; +-2 MC s.e. at the target "
+                     "= +-%.4f" % (n_boot, TEST_TRIM, len(gsub), mc)))
+
+    # --- the literacy blocks, recorded rather than omitted -------------------
+    blocked = ("Hansen thresholds on literacy while keeping x = [1, gdp60, iony, "
+               "pgro, sch]. This estimator's null design is [1, q, X], so q = lit "
+               "would give a six-column null model where Hansen has five. Not "
+               "reachable through existing parameters; not approximated.")
+    for name, tgt in (("existence p (split 1, literacy)", T_P_SPLIT1_LITERACY),
+                      ("existence p (split 2, literacy)", T_P_SPLIT2_LITERACY),
+                      ("gamma_hat, split 2 (literacy)", T_GAMMA_SPLIT2_LIT),
+                      ("95% LR interval, split 2 (literacy)", "[19, 57]"),
+                      ("countries inside CI, split 2 (literacy)", 19)):
+        rows.append(_vrow(name, tgt, "not run", pd.NA, "n/a", "blocked",
+                          "(none)", PROV_AUTHOR, note=blocked))
+
+    frame = pd.DataFrame(rows)
+    frame["n_boot"] = n_boot
+    frame["seeds"] = ",".join(str(s) for s in seeds)
+    frame["n_sample"] = n
+    return frame
+
+
+def run_validation_artefact(n_boot: int | None = None,
+                            seeds: tuple[int, ...] = SEEDS) -> tuple[pd.DataFrame, str]:
+    """Thin runner: build the table, write it and its core_io.stage_manifest.
+
+    Writes ONLY under output/tables/diagnostics/hansen_validation/. main()'s
+    legacy artefact is not opened, let alone rewritten.
+    """
+    t0 = time.perf_counter()
+    n_boot = FINAL_N_BOOT if n_boot is None else int(n_boot)
+    tr = core_io.load_sibling("10_SQ2_threshold.py",
+                              "_sq2_threshold_for_hansen_validation_artefact")
+    df = load_reference(BASE_DIR)
+    d = hansen_design(df)
+    frame = build_validation_table(tr, d, n_boot, seeds)
+
+    out_dir = os.path.join(BASE_DIR, VALIDATION_OUT_DIR)
+    os.makedirs(out_dir, exist_ok=True)
+    csv_path = os.path.join(out_dir, VALIDATION_CSV)
+    with open(csv_path, "w", encoding="utf-8", newline="") as fh:
+        fh.write(VALIDATION_HEADER_COMMENT)
+        frame.to_csv(fh, index=False, lineterminator="\n")
+
+    ref_csv = os.path.join(BASE_DIR, REF_CSV)
+    raw = os.path.join(BASE_DIR, RAW_PATH)
+    counts = frame["verdict"].value_counts().to_dict()
+    manifest = core_io.stage_manifest(
+        analysis=("Hansen (2000) Section 5 validation of the SQ2 threshold "
+                  "estimator, per eta-variant, against fixed tolerances"),
+        script="sq2_validate_hansen.py",
+        base_dir=BASE_DIR,
+        input_paths=[p for p in (ref_csv, raw) if os.path.exists(p)],
+        outputs=[core_io.project_relative(csv_path, BASE_DIR)],
+        runtime_seconds=time.perf_counter() - t0,
+        git=core_io.git_state(BASE_DIR),
+        seed=seeds[0],
+        extra={
+            "role": ("validates the production estimator against a KNOWN EXTERNAL "
+                     "truth (Hansen's published Section-5 figures) rather than "
+                     "against a second implementation; changes no analysis result"),
+            "n_sample": int(len(df)),
+            "n_boot": n_boot,
+            "seeds": list(seeds),
+            "test_trim": TEST_TRIM,
+            "estimation_trim": EST_TRIM,
+            "tolerances": {"exact_targets": TOL_EXACT,
+                           "existence_p": TOL_BAND,
+                           "fixed_by": "author, 2026-08-24, before this emitter ran"},
+            "eta_variants": ["quadratic (nonpar=1)", "kernel (nonpar=2)"],
+            "target_provenance": {
+                "gamma_hat_863": PROV_IN_REPO,
+                "all_other_targets": PROV_AUTHOR},
+            "verdict_counts": {str(k): int(v) for k, v in counts.items()},
+            "legacy_artefact_untouched":
+                "output/tables/validation/hansen_replication.csv",
+        },
+    )
+    core_io.write_manifest(os.path.join(out_dir, VALIDATION_MANIFEST), manifest,
+                           BASE_DIR)
+    return frame, csv_path
+
+
+def main_validation(n_boot: int | None = None) -> None:
+    """CLI entry for the validation artefact."""
+    frame, csv_path = run_validation_artefact(n_boot)
+    print("=" * 104)
+    print("HANSEN (2000) SECTION 5 VALIDATION")
+    print("=" * 104)
+    print("  %-38s%-22s%12s%12s%10s  %s"
+          % ("target", "eta variant", "target", "ours", "diff", "verdict"))
+    print("  " + "-" * 100)
+    for _, r in frame.iterrows():
+        d = r["diff"]
+        d_s = "-" if pd.isna(d) else ("%+.4g" % d if isinstance(d, (int, float)) else str(d))
+        print("  %-38s%-22s%12s%12s%10s  %s"
+              % (str(r["target"])[:37], str(r["eta_variant"])[:21],
+                 str(r["target_value"])[:11], str(r["ours"])[:11], d_s,
+                 r["verdict"]))
+    print("  " + "-" * 100)
+    counts = frame["verdict"].value_counts().to_dict()
+    print("  " + ", ".join("%s: %d" % (k, v) for k, v in sorted(counts.items())))
+    print("\nSaved %s (%d rows) and %s"
+          % (VALIDATION_CSV, len(frame), VALIDATION_MANIFEST))
+    print("Legacy artefact output/tables/validation/hansen_replication.csv NOT touched.")
+
+
 def main(mode: str = "smoke") -> None:
     frame, manifest = run(mode)
     out_dir = os.path.join(BASE_DIR, OUT_DIR)
@@ -429,5 +781,19 @@ def main(mode: str = "smoke") -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Hansen (2000) Section 5 replication.")
     parser.add_argument("--mode", choices=["smoke", "final"], default="smoke")
+    # TWO EMITTERS, ONE REPLICATION. --emit legacy keeps the 2026-07-29 artefact
+    # and its schema exactly as they were; --emit validation writes the
+    # target/ours/diff/verdict table under output/tables/diagnostics/. Neither
+    # touches the other's file, and --emit is the ONLY switch between them.
+    parser.add_argument("--emit", choices=["legacy", "validation"],
+                        default="legacy",
+                        help="legacy: output/tables/validation/hansen_replication.csv "
+                             "(unchanged); validation: the tolerance-checked "
+                             "validation artefact under output/tables/diagnostics/")
+    parser.add_argument("--n-boot", type=int, default=None,
+                        help="validation emitter only (default FINAL_N_BOOT)")
     args = parser.parse_args()
-    main(mode=args.mode)
+    if args.emit == "validation":
+        main_validation(n_boot=args.n_boot)
+    else:
+        main(mode=args.mode)

@@ -34,10 +34,13 @@ than its main(), so the repository's no-writes guard stays green.
 
 from __future__ import annotations
 
+import io
+import json
 import os
 import sys
 
 import numpy as np
+import pandas as pd
 import pytest
 
 _SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
@@ -219,3 +222,173 @@ class TestBlockedTargetsAreRecorded:
         Z = tr._null_design(q, X)
         assert Z.shape == (3, 3)
         assert np.allclose(Z[:, 1], q)      # column 1 IS the threshold variable
+
+
+# =============================================================
+# The validation artefact (author decision, 2026-08-24)
+# =============================================================
+# `--emit validation` reshapes the SAME estimation into target / ours / diff /
+# verdict form. The risk it carries is not arithmetic but LABELLING: a table
+# whose verdict column disagreed with the pins above would look like a passing
+# validation while asserting something else. Every test here therefore compares
+# the artefact's own rows against the same numbers the classes above pin.
+
+@pytest.fixture(scope="module")
+def vtable(hv, tr, design):
+    """The validation table, built once at the declared B."""
+    return hv.build_validation_table(tr, design, hv.FINAL_N_BOOT)
+
+
+def _vt_row(vt, target, variant="(none)"):
+    m = vt[(vt["target"] == target) & (vt["eta_variant"] == variant)]
+    assert len(m) == 1, (target, variant, len(m))
+    return m.iloc[0]
+
+
+class TestValidationTablePins:
+    """The artefact reproduces the pins above, per variant."""
+
+    def test_gamma_hat_row_is_863_and_passes(self, vtable):
+        r = _vt_row(vtable, "gamma_hat, split 1 (GDP1960 level)")
+        assert r["ours"] == 863.0 and r["target_value"] == 863.0
+        assert r["diff"] == 0.0
+        assert r["tolerance"] == "exact" and r["verdict"] == "pass"
+
+    def test_regime_split_rows_are_18_and_78(self, vtable):
+        lo = _vt_row(vtable, "regime count below gamma_hat")
+        hi = _vt_row(vtable, "regime count above gamma_hat")
+        assert (lo["ours"], hi["ours"]) == (18, 78)
+        assert (lo["verdict"], hi["verdict"]) == ("pass", "pass")
+
+    def test_kernel_variant_reproduces_the_published_interval(self, vtable):
+        v = "kernel (nonpar=2)"
+        assert _vt_row(vtable, "95% LR interval low, split 1", v)["ours"] == 594.0
+        assert _vt_row(vtable, "95% LR interval high, split 1", v)["ours"] == 1794.0
+        assert _vt_row(vtable, "countries inside 95% LR interval", v)["ours"] == 40
+        for t in ("95% LR interval low, split 1", "95% LR interval high, split 1",
+                  "countries inside 95% LR interval"):
+            assert _vt_row(vtable, t, v)["verdict"] == "pass", t
+            assert _vt_row(vtable, t, v)["diff"] == 0, t
+
+    def test_quadratic_variant_is_labelled_a_declared_divergence(self, vtable):
+        """Not "FINDING": the divergence is declared, and it is declared because
+        the OTHER variant reproduces the target -- which the emitter reads off
+        the run rather than hard-coding."""
+        v = "quadratic (nonpar=1)"
+        for t in ("95% LR interval low, split 1", "95% LR interval high, split 1",
+                  "countries inside 95% LR interval"):
+            r = _vt_row(vtable, t, v)
+            assert r["verdict"] == "divergence (declared)", t
+            assert r["diff"] != 0, t
+
+    def test_gamma_hat_and_split_do_not_depend_on_the_eta_variant(self, vtable):
+        """They are emitted once, with no variant. Emitting them per variant
+        would double-count them in any tally."""
+        for t in ("gamma_hat, split 1 (GDP1960 level)",
+                  "regime count below gamma_hat", "regime count above gamma_hat"):
+            assert set(vtable[vtable["target"] == t]["eta_variant"]) == {"(none)"}
+
+
+class TestValidationTolerances:
+    def test_every_fixed_target_passes_in_at_least_one_variant(self, vtable):
+        """The brief's stop condition, as a test: a target failing in BOTH
+        variants would have to be reported, not tuned away."""
+        for t in ("95% LR interval low, split 1", "95% LR interval high, split 1",
+                  "countries inside 95% LR interval"):
+            assert (vtable[vtable["target"] == t]["verdict"] == "pass").any(), t
+
+    def test_existence_p_split_1_is_within_the_fixed_band(self, vtable, hv):
+        rows = vtable[vtable["target"].str.startswith("existence p (split 1, output)")]
+        assert len(rows) == len(hv.SEEDS)
+        assert (rows["tolerance"] == hv.TOL_BAND).all()
+        for _, r in rows.iterrows():
+            assert abs(float(r["ours"]) - hv.T_P_SPLIT1_OUTPUT) <= hv.EXISTENCE_BAND
+            assert r["verdict"] == "pass"
+
+    def test_split_2_band_is_marked_as_not_author_fixed(self, vtable):
+        """It was fixed for the 0.088 target only. A row that missed it must not
+        read as a failure against a declared tolerance."""
+        rows = vtable[vtable["target"].str.startswith("existence p (split 2, output)")]
+        assert len(rows) > 0
+        assert rows["tolerance"].str.contains("NOT author-fixed").all()
+        for _, r in rows.iterrows():
+            assert r["verdict"] in ("pass", "outside band (band not author-fixed)")
+            assert "MC s.e." in r["note"]
+
+    def test_the_declared_band_is_the_one_the_brief_fixed(self, hv):
+        assert hv.EXISTENCE_BAND == 0.02
+        assert hv.TOL_EXACT == "exact"
+
+
+class TestValidationProvenanceAndScope:
+    def test_only_gamma_hat_is_sourced_inside_the_repository(self, vtable, hv):
+        """863 is printed by hansen/growth.R itself; every other target is
+        author-confirmed and still to be page-verified. The artefact says so per
+        row, not in a docstring."""
+        g = _vt_row(vtable, "gamma_hat, split 1 (GDP1960 level)")
+        assert g["target_provenance"] == hv.PROV_IN_REPO
+        others = vtable[vtable["target"] != "gamma_hat, split 1 (GDP1960 level)"]
+        assert (others["target_provenance"] == hv.PROV_AUTHOR).all()
+        assert "page-verified" in hv.PROV_AUTHOR
+
+    def test_growth_r_really_does_print_863(self, hv):
+        """The one in-repo provenance claim, checked against the file."""
+        path = os.path.join(hv.BASE_DIR, "hansen", "growth.R")
+        if not os.path.exists(path):
+            pytest.skip("hansen/growth.R absent")
+        assert "863" in io.open(path, encoding="utf-8", errors="replace").read()
+
+    def test_literacy_targets_stay_blocked_in_the_artefact(self, vtable):
+        blocked = vtable[vtable["verdict"] == "blocked"]
+        assert len(blocked) == 5
+        assert (blocked["ours"] == "not run").all()
+
+    def test_the_validation_emitter_cannot_touch_the_legacy_artefact(self, hv):
+        """Two emitters, two directories. Neither path is a prefix of the other,
+        so neither can overwrite the other's file."""
+        legacy = hv.OUT_DIR.replace(os.sep, "/")
+        new = hv.VALIDATION_OUT_DIR.replace(os.sep, "/")
+        assert legacy != new
+        assert not new.startswith(legacy + "/")
+        assert not legacy.startswith(new + "/")
+        assert hv.VALIDATION_CSV != hv.OUT_CSV
+
+
+@pytest.fixture(scope="module")
+def written(hv):
+    """The artefact as it sits on disk, or a skip when it has not been emitted."""
+    path = os.path.join(hv.BASE_DIR, hv.VALIDATION_OUT_DIR, hv.VALIDATION_CSV)
+    if not os.path.exists(path):
+        pytest.skip("hansen_validation.csv absent; run "
+                    "src/sq2_validate_hansen.py --emit validation")
+    return pd.read_csv(path, comment="#", float_precision="round_trip")
+
+
+class TestValidationArtefactOnDisk:
+    """If the artefact has been written, it must agree with a fresh build."""
+
+    def test_the_written_table_carries_the_same_verdicts(self, written, vtable):
+        key = ["target", "eta_variant"]
+        got = written.set_index(key)["verdict"].to_dict()
+        want = vtable.set_index(key)["verdict"].to_dict()
+        assert got == want
+
+    def test_the_header_states_the_provenance_split(self, hv):
+        path = os.path.join(hv.BASE_DIR, hv.VALIDATION_OUT_DIR, hv.VALIDATION_CSV)
+        if not os.path.exists(path):
+            pytest.skip("hansen_validation.csv absent")
+        head = io.open(path, encoding="utf-8").read(6000)
+        assert "PAGE-VERIFIED" in head
+        assert "863" in head
+        assert "not held in this repository" in head
+
+    def test_the_manifest_declares_the_artefact(self, hv):
+        path = os.path.join(hv.BASE_DIR, hv.VALIDATION_OUT_DIR, hv.VALIDATION_MANIFEST)
+        if not os.path.exists(path):
+            pytest.skip("hansen_validation_manifest.json absent")
+        man = json.load(io.open(path, encoding="utf-8"))
+        rel = (hv.VALIDATION_OUT_DIR.replace(os.sep, "/") + "/" + hv.VALIDATION_CSV)
+        assert man["outputs"] == [rel]
+        assert man["n_boot"] == hv.FINAL_N_BOOT
+        assert man["seeds"] == list(hv.SEEDS)
+        assert man["tolerances"]["existence_p"] == hv.TOL_BAND
