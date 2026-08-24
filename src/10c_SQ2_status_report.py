@@ -393,8 +393,10 @@ def section_robustness(found: dict[str, str], primary: Optional[pd.DataFrame]) -
     variants_present = sorted(d[vcol].unique())
     emit("")
     emit(f"- variants present: {variants_present}")
-    emit("- variants discussed but NOT present (as of 2026-08-20): penetration floor, "
-         "CER leave-top-k with free τ̂, controlled estimand (open), HLS bootstrap set.")
+    emit("- variants discussed but NOT present (as of 2026-08-24): penetration floor, "
+         "CER leave-top-k with free τ̂, controlled estimand (open).")
+    emit("- the HLS bootstrap set IS present since Part C (2026-08-23): "
+         "output/tables/sq2/threshold_h3_hls_set.csv and threshold_h3_hls_grid.csv.")
 
 
 # ----------------------------------------------------------------------------
@@ -431,8 +433,10 @@ DRIFT_CHECKS: list[tuple[str, str, str]] = [
      "regeocode_flag is computed and printed but filters nothing in this script "
      "(regeocode check 2026-08-20)"),
     (r"Holm", "10_SQ2_threshold.py",
-     "author decision 2026-08-20: three individual tests, no Holm family; "
-     "every Holm mention is now documentation of a retired rule until the code is changed"),
+     "author decision 2026-08-20 (D-A): three individual tests, no Holm family. EXECUTED -- "
+     "the *_holm columns are gone and both stages conclude on raw p. The surviving mentions "
+     "describe holm_correction(), a RETAINED, tested, deliberately uncalled utility "
+     "(retention reconfirmed 2026-08-24); they are not a pending code change"),
     (r"Holm", "10b_SQ2_robustness.py",
      "same decision applies to H2"),
     (r"Section 9 guardrail", "10_SQ2_threshold.py",
@@ -463,15 +467,25 @@ def section_drift() -> None:
 # 7  open items (static list, maintained by hand)
 # ----------------------------------------------------------------------------
 OPEN_ITEMS = [
-    ("Stage 4A", "H3 wording vs test: 'deterioration strengthens' implies β_above > 0 AND Δβ > 0; "
-                 "code tests Δβ > 0 only. Decision pending (Schritt 1)."),
-    ("Multiplicity", "DECIDED 2026-08-20: no Holm; three individual tests with individual conclusions. "
-                     "Code change pending in 10 (Stage 1, 4A) and 10b (H2)."),
-    ("Stage 2b", "DECIDED: Hidalgo–Lee–Seo (2019) grid bootstrap with CV bandwidth (Härdle & Linton 1994, "
-                 "eq. 40) replaces the Hansen LR set as primary; CLSE γ̃ as kink diagnostic. "
-                 "Pending: author's double-check of five HLS passages; brief A–E."),
-    ("Second threshold", "Hansen (2000) §5 sequential split test within each regime — proposed diagnostic."),
-    ("Δβ over accepted set", "Hansen (2000) §4.3: report Δβ(γ) and its CI over accepted γ — proposed descriptive band."),
+    ("Stage 4A", "RESOLVED by D-C (2026-08-20): Stage 4A is an INTERSECTION-UNION test and the code "
+                 "tests BOTH conditions -- β_above > 0 and Δβ > 0. assign_h3_verdict() takes "
+                 "beta_above_supported and slope_increase_supported; both must hold for H3 supported."),
+    ("Multiplicity", "DECIDED 2026-08-20 (D-A) and EXECUTED: no Holm; three individual tests with "
+                     "individual conclusions. The existence_p_holm / slope_p_one_sided_holm / "
+                     "*_family_size columns were removed in 10 and 10b; nothing is pending. "
+                     "holm_correction() stays as a retained utility (reconfirmed 2026-08-24)."),
+    ("Stage 2b", "DECIDED AND DELIVERED: the Hidalgo–Lee–Seo (2019) grid bootstrap replaces the "
+                 "Hansen LR set as primary; CLSE γ̃ as kink diagnostic. The CV bandwidth "
+                 "(Härdle & Linton 1994, eq. 40) was WITHDRAWN 2026-08-21 for the rule of thumb "
+                 "a = 2.344 s_q n^(-1/5), c = 1 (cv_bandwidth is retained-superseded). Briefs A–E "
+                 "complete at 714112f. tau_ci_* remain as the Hansen comparison layer (2026-08-24)."),
+    ("Second threshold", "DELIVERED 2026-08-24 as a LABELLED EXTENSION that enters no verdict: "
+                         "production Stage-1 test on q > τ̂ for the three thesis primaries, in "
+                         "output/tables/sq2/threshold_h3_second_threshold.csv. None rejects at 5 %."),
+    ("Δβ over accepted set", "DELIVERED 2026-08-24: the production model refitted at every γ the HLS "
+                         "set accepts (158,357 rows), in threshold_h3_slopes_over_set.parquet with the "
+                         "per-cell envelope in threshold_h3_slopes_summary.csv. The two shares there are "
+                         "DESCRIPTIVE SENSITIVITY, not inference, and no verdict is recomputed."),
     ("CER", "DECIDED: no policy floor, definition unchanged; re-geocoding excluded for the top-10; "
             "GFIP (deductible code H) check pending; report leave-top-k sensitivity; "
             "10b variant with free τ̂ excluding top-k proposed."),
@@ -493,7 +507,7 @@ OPEN_ITEMS = [
 
 
 def section_open() -> None:
-    h("7. Open items and decisions (hand-maintained, 2026-08-20)")
+    h("7. Open items and decisions (hand-maintained, last reconciled 2026-08-24)")
     md_table(pd.DataFrame(OPEN_ITEMS, columns=["topic", "status"]), max_rows=100)
 
 
