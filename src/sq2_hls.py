@@ -197,7 +197,20 @@ def cv_bandwidth(q: np.ndarray, r2: np.ndarray,
     RETAINED, SUPERSEDED 2026-08-21. The production bandwidth is
     `rot_bandwidth` (c = 1); this function is kept for the record and for the
     tests that demonstrate WHY it was withdrawn, and is not called by the
-    production path. See the dated A.3 paragraph: where q_t is a regressor the
+    production path.
+
+    ITS CONSUMER, NAMED so a later cleanup pass cannot mistake it for dead
+    (2026-08-24): `tests/test_sq2_hls.py`, which calls it directly seven times —
+    the windowed-prefix-sum implementation is checked against a deliberately
+    independent O(n^2) reference, and the grid/edge behaviour is exercised.
+    `tests/test_sq2_hls_mc.py::test_cv_bandwidth_is_retained_but_not_called_by_the_mc`
+    asserts the other half: that no production or Monte-Carlo path calls it, and
+    that this docstring still says SUPERSEDED. So the function is load-bearing
+    for the record of why the CV rule was withdrawn, and for nothing else.
+    It is NOT reachable from `sq2_hls_diagnostics.py`, whose `--run` takes only
+    e7 / e8 / e9 and which never references this function.
+
+    See the dated A.3 paragraph: where q_t is a regressor the
     CV response is an exact function of q_t, so the criterion is minimised at
     the grid floor (68-78 % of replications at n = 250-500) and n a^3 falls to
     ~0.13, which fails K4 in practice and breaks the kernel-ratio consistency

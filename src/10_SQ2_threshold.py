@@ -189,6 +189,15 @@ ETA_NONPAR_QUADRATIC: int = 1
 ETA_NONPAR_KERNEL: int = 2
 ETA_NONPAR_PRIMARY: int = ETA_NONPAR_QUADRATIC
 ETA_NONPAR_DIAGNOSTIC: int = ETA_NONPAR_KERNEL
+# ETA_NONPAR_KERNEL IS NOT DEAD — ITS CONSUMERS, NAMED (2026-08-24). It is the
+# non-primary option, so a cleanup pass could mistake it for an unused constant.
+# It is read in four places: this file (estimate_eta_hat_sq via
+# ETA_NONPAR_DIAGNOSTIC, computed beside the primary on every run);
+# sq2_validate_hansen.py, where hansen_kernel_eta_hat_sq() is the variant that
+# REPRODUCES Hansen's published Section-5 LR interval [594, 1794] exactly, so
+# deleting it would delete the external validation; sq2_eta_diagnostics.py; and
+# tests/test_sq2_nonpar2.py, which pins the R correspondence and the
+# scale-equivariance finding.
 # ETA_NONPAR_SENSITIVITY was REMOVED 2026-08-20 (1c). It was an alias of
 # ETA_NONPAR_DIAGNOSTIC kept so that no call site would silently change
 # meaning during the rename -- and it had none, in src/ or tests/, at the
