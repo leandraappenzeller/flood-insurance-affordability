@@ -222,6 +222,10 @@ import duckdb
 # --- the shared SQ1 library is a NORMAL import: it carries no pipeline number,
 #     because a library has no position in the stage ordering. ---
 import core_io
+# YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
+# pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
+# list type — so the primary run is unchanged (core_io.PAIR_YEARS).
+YEARS = list(core_io.run_context().years)
 # The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
 # FIA_UNIVERSE is set, in which case this stage's data/processed,
 # output/tables and output/logs move under the pass or universe tree

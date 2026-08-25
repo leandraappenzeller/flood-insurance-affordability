@@ -1662,6 +1662,10 @@ def fig_path(filename: str) -> str:
 #     about SQ1, so importing it here does not make the figure script depend on
 #     an analysis stage. It is where the CPI-U annual averages are read from. ---
 import core_io
+# YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
+# pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
+# list type — so the primary run is unchanged (core_io.PAIR_YEARS).
+YEARS = list(core_io.run_context().years)
 # The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
 # FIA_UNIVERSE is set, in which case this stage's data/processed,
 # output/tables and output/logs move under the pass or universe tree

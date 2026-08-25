@@ -216,6 +216,10 @@ import duckdb
 
 # The neutral provenance layer - files, hashes, git, console.
 import core_io
+# YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
+# pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
+# list type — so the primary run is unchanged (core_io.PAIR_YEARS).
+YEARS = list(core_io.run_context().years)
 # The project's single Census-geography harmonisation. 07 and 10_SQ2_indicators
 # are the two paths that turn an NFIP tract key into one the ACS/NRI universe
 # can be joined on, and they call the SAME mapping from here.

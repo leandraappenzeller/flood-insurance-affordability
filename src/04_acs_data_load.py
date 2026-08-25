@@ -38,6 +38,10 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 # The neutral provenance layer - files, hashes, git, console.
 import core_io
+# YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
+# pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
+# list type — so the primary run is unchanged (core_io.PAIR_YEARS).
+YEARS = list(core_io.run_context().years)
 
 import glob
 import pandas as pd
