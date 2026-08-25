@@ -1,0 +1,719 @@
+"""
+RAW_INPUTS_PROVENANCE_FETCH.PY — date the small raw inputs, and prove they
+                                 still reproduce
+============================================================================
+PURPOSE
+-------
+Every raw input other than the NFIP extract carries `Access date: NOT FOUND`
+(`docs/REPORT_data_methods_statusquo.md` §1.1). This script closes that for the
+three small ones — the ACS tables, the two Census relationship files, and the
+NRI archive — by re-fetching each into a STAGING directory, comparing it on
+VALUES against the copy the frozen results were built on, and recording the
+retrieval date, URL, sha256 and size.
+
+It is a companion to `scripts/nfip_v2_provenance_pull.py` and writes into the
+same `data/provenance.json` document, through that module's `merge_provenance()`
+so the two cannot invent different shapes for the same file.
+
+WHY RE-FETCHING IS NOT THE SAME AS REPLACING
+--------------------------------------------
+Nothing here writes into `data/raw/`, and a difference is NOT a licence to
+replace. A published ACS 5-year vintage is supposed to be immutable, so a
+re-pull that differs means one of two things — the Census revised the table, or
+our pull is not deterministic — and both are author decisions with consequences
+for every frozen artefact downstream. So the script's contract is:
+
+    identical  -> record the retrieval date; the frozen file is confirmed
+    differs    -> report exactly HOW, change nothing, and stop that sub-task
+
+This is why the comparison is on values rather than on file hashes. Parquet
+metadata, row order and column order can all move while every number stays the
+same; a file-hash comparison would report "differs" for a file that is
+analytically identical, and the report would then be about parquet internals
+instead of about the data.
+
+THE SIX CHECKS, AND WHY EACH ONE EXISTS
+---------------------------------------
+The same six the 2022 extension audit ran, so the two receipts can be read side
+by side (`output/tables/diagnostics/equity_2022_extension_audit/shadow_receipts/
+acs_raw_2023_repull_reproducibility.csv`, 48/48 PASS):
+
+  column set        a column that appeared or vanished changes what stage 05/06 read
+  column types      an int that became a float survives a value digest but not a join
+  row count         the coarsest possible check, and the one that localises the rest
+  key set on fips11 which TRACTS moved, not just how many — plus duplicate keys,
+                    because a 1:1 join that silently became 1:many is the failure
+                    mode that a row count alone hides
+  per-column digest order-independent, so a re-ordered pull is not a false alarm;
+                    per COLUMN rather than per frame, so a difference names itself
+  numeric aggregates sum/mean/min/max at 1e-9 relative tolerance — this is what
+                    catches a float that changed in a digit the digest would call
+                    a different string but a human would call rounding
+
+WHAT IS NOT COVERED
+-------------------
+The TIGER/cartographic boundary files are figure-only inputs and are not
+re-fetched here; no analysis stage reads a polygon. The Census API key is read
+from `config` and never printed, logged or written.
+
+RUN
+---
+  python scripts/raw_inputs_provenance_fetch.py --staging C:/nfip_repull_2026-08
+  python scripts/raw_inputs_provenance_fetch.py --staging ... --only acs
+  python scripts/raw_inputs_provenance_fetch.py --staging ... --only rel,nri
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import importlib.util
+import io
+import json
+import os
+import re
+import sys
+import time
+import urllib.request
+import zipfile
+from datetime import datetime, timezone
+from typing import Any, Sequence
+
+import pandas as pd
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_REPO = os.path.dirname(_HERE)
+sys.path.insert(0, os.path.join(_REPO, "src"))
+
+_pull_spec = importlib.util.spec_from_file_location(
+    "nfip_v2_provenance_pull", os.path.join(_HERE, "nfip_v2_provenance_pull.py"))
+assert _pull_spec is not None and _pull_spec.loader is not None
+pull = importlib.util.module_from_spec(_pull_spec)
+_pull_spec.loader.exec_module(pull)
+
+
+# =============================================================
+# CONSTANTS
+# =============================================================
+# The two relationship files, with the URLs the stage that reads them documents.
+REL_FILES: tuple[dict[str, str], ...] = (
+    {"filename": "tab20_tract20_tract10_natl.txt",
+     "url": ("https://www2.census.gov/geo/docs/maps-data/data/rel2020/tract/"
+             "tab20_tract20_tract10_natl.txt"),
+     "manifest_sha256":
+         "3c2ea8e13bf359349cc6ee042980e539d0a8032328ce8c5ae10679b9000e3d17",
+     "source": "src/07_acs_nfip_match.py:353-355"},
+    {"filename": "acs22_cousub22_tract22_st09.txt",
+     "url": ("https://www2.census.gov/geo/docs/maps-data/data/rel2022/"
+             "acs22_cousub22_tract22_st09.txt"),
+     "manifest_sha256":
+         "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591",
+     "source": "src/07_acs_nfip_match.py:363-364"},
+)
+
+NRI_ZIP_URL: str = ("https://hazards.fema.gov/nri/Content/StaticDocuments/"
+                    "DataDownload//NRI_Table_CensusTracts/"
+                    "NRI_Table_CensusTracts.zip")
+NRI_CSV_NAME: str = "NRI_Table_CensusTracts.csv"
+# The edition the frozen results were built on. Declared in
+# src/sq3_equity_core.py:133, NOT in src/08_NRI.py — see inconsistency #7 of the
+# status-quo report.
+NRI_EXPECTED_VERSION: str = "NRI v1.20.0"
+NRI_MANIFEST_SHA256: str = \
+    "b9ba20ec2aaa9586d1d214e202d276c4320d237feb8311c02fed26581111e65d"
+# Pages that might carry a version string. Both are tried; fema.gov answers 403
+# to most clients, so a failure here is reported, not fatal.
+NRI_VERSION_PAGES: tuple[str, ...] = (
+    "https://hazards.fema.gov/nri/data-resources",
+    "https://hazards.fema.gov/nri/",
+)
+
+USER_AGENT: str = "curl/8.5.0"
+NUMERIC_RTOL: float = 1e-9
+
+
+# =============================================================
+# LOADING THE STAGES' OWN DEFINITIONS
+# =============================================================
+# The stages are imported, not re-implemented: the point of the comparison is
+# that the SAME table and variable definitions produce the same numbers, and a
+# second copy of TABLE_DEFINITIONS here would be a second thing to keep in step.
+# Module names begin with digits, so importlib by path is the only route.
+
+def _load_stage(filename: str, name: str):
+    spec = importlib.util.spec_from_file_location(
+        name, os.path.join(_REPO, "src", filename))
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def acs_jobs() -> list[dict[str, Any]]:
+    """Every (table, analysis year) pair the two ACS stages produce.
+
+    Read off the stages themselves, so adding a table there adds it here.
+    """
+    s04 = _load_stage("04_acs_data_load.py", "acs_stage_04")
+    s04b = _load_stage("04b_acs_race_load.py", "acs_stage_04b")
+
+    jobs: list[dict[str, Any]] = []
+    for year in s04.YEARS:
+        vintage = s04.ACS_VINTAGE[year]
+        for table_id, table_def in s04.TABLE_DEFINITIONS.items():
+            jobs.append({"table_id": table_id, "year": year,
+                         "vintage": vintage, "table_def": table_def,
+                         "stage": "04_acs_data_load.py"})
+        for table_id, table_def in (("B03002", s04b.RACE_TABLE),
+                                    ("B01001", s04b.POP_TABLE)):
+            jobs.append({"table_id": table_id, "year": year,
+                         "vintage": vintage, "table_def": table_def,
+                         "stage": "04b_acs_race_load.py"})
+    return jobs
+
+
+# =============================================================
+# THE SIX CHECKS
+# =============================================================
+
+def _column_digest(series: pd.Series) -> str:
+    """An order-independent digest of one column's values.
+
+    Sorted before hashing so row order cannot change the answer; NaN is mapped
+    to a sentinel string so that two frames that agree on missingness agree
+    here, which `sorted()` on raw floats would not guarantee.
+    """
+    vals = series.astype("object").map(
+        lambda v: "\x00NA" if pd.isna(v) else repr(v))
+    joined = "\n".join(sorted(vals.tolist()))
+    return hashlib.sha256(joined.encode("utf-8")).hexdigest()
+
+
+def _numeric_aggregates(df: pd.DataFrame) -> dict[str, tuple[float, ...]]:
+    out: dict[str, tuple[float, ...]] = {}
+    for col in df.columns:
+        s = pd.to_numeric(df[col], errors="coerce")
+        if s.notna().sum() == 0:
+            continue
+        out[col] = (float(s.sum()), float(s.mean()),
+                    float(s.min()), float(s.max()), int(s.notna().sum()))
+    return out
+
+
+def _close(a: float, b: float, rtol: float = NUMERIC_RTOL) -> bool:
+    if a == b:
+        return True
+    scale = max(abs(a), abs(b))
+    return abs(a - b) <= rtol * scale if scale else True
+
+
+# pandas dtype LABELS that mean the same storage for our purposes. pandas 3.0
+# reports text columns as `str` where 2.x reported `object`; a frozen parquet
+# written under the old pandas and a fresh pull read under the new one therefore
+# disagree on the label while agreeing on every value. Normalising here keeps the
+# verdict about the DATA — a Census revision — rather than about which pandas
+# happened to write the file. The normalisation is applied only to the type
+# check; the value digest and the numeric aggregates are untouched by it, so a
+# real change in a text column still fails, on the check that should catch it.
+_DTYPE_ALIASES: dict[str, str] = {"object": "str", "string": "str"}
+
+
+def _norm_dtype(dtype: Any) -> str:
+    s = str(dtype)
+    return _DTYPE_ALIASES.get(s, s)
+
+
+def compare_frames(old: pd.DataFrame, new: pd.DataFrame,
+                   label: str, key: str = "fips11") -> list[dict[str, Any]]:
+    """The six checks, one row each, in the audit's receipt format."""
+    rows: list[dict[str, Any]] = []
+
+    def add(check: str, expected: str, observed: str, ok: bool,
+            note: str = "") -> None:
+        rows.append({"comparison": label, "check": check,
+                     "expected_frozen": expected, "observed_repull": observed,
+                     "verdict": "PASS" if ok else "FAIL", "note": note})
+
+    old_cols, new_cols = set(old.columns), set(new.columns)
+    add("column set", f"{len(old_cols)} cols", f"{len(new_cols)} cols",
+        old_cols == new_cols,
+        "" if old_cols == new_cols
+        else f"frozen-only={sorted(old_cols - new_cols)}; "
+             f"repull-only={sorted(new_cols - old_cols)}")
+
+    shared = sorted(old_cols & new_cols)
+    type_diff = {c: (str(old[c].dtype), str(new[c].dtype)) for c in shared
+                 if _norm_dtype(old[c].dtype) != _norm_dtype(new[c].dtype)}
+    aliased = {c: (str(old[c].dtype), str(new[c].dtype)) for c in shared
+               if str(old[c].dtype) != str(new[c].dtype)
+               and _norm_dtype(old[c].dtype) == _norm_dtype(new[c].dtype)}
+    add("column types", "identical", f"{len(type_diff)} differ",
+        not type_diff,
+        json.dumps(type_diff)
+        + (f" | {len(aliased)} label-only difference(s) normalised as equivalent "
+           f"(pandas 3.0 reports text as 'str' where 2.x reported 'object'): "
+           f"{json.dumps(aliased)}" if aliased else ""))
+
+    add("row count", f"{len(old):,}", f"{len(new):,}", len(old) == len(new))
+
+    if key in old_cols and key in new_cols:
+        ok_keys = set(old[key].astype(str))
+        nk = set(new[key].astype(str))
+        dup_o = int(old[key].duplicated().sum())
+        dup_n = int(new[key].duplicated().sum())
+        same = (ok_keys == nk) and dup_o == dup_n
+        add(f"key set on {key}",
+            "0 left-only, 0 right-only",
+            f"{len(ok_keys - nk)} left-only, {len(nk - ok_keys)} right-only",
+            same,
+            f"shared={len(ok_keys & nk):,}; dup_frozen={dup_o}; "
+            f"dup_repull={dup_n}; multiplicity_diff={dup_o - dup_n}")
+    else:
+        add(f"key set on {key}", "present", "ABSENT", False,
+            f"{key} missing from one side; the join key cannot be compared")
+
+    digest_diff = [c for c in shared
+                   if _column_digest(old[c]) != _column_digest(new[c])]
+    add("per-column order-independent value digest",
+        f"{len(shared)} columns identical", f"{len(digest_diff)} columns differ",
+        not digest_diff, ", ".join(digest_diff))
+
+    agg_o, agg_n = _numeric_aggregates(old[shared]), _numeric_aggregates(new[shared])
+    common = sorted(set(agg_o) & set(agg_n))
+    disagree = [c for c in common
+                if not all(_close(a, b) for a, b in zip(agg_o[c], agg_n[c]))]
+    add(f"numeric aggregates within {NUMERIC_RTOL:g} relative tolerance",
+        f"{len(common)} numeric columns agree", f"{len(disagree)} disagree",
+        not disagree, ", ".join(disagree))
+    return rows
+
+
+# =============================================================
+# FETCHERS
+# =============================================================
+
+def _http_get(url: str, timeout: int = 600) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT,
+                                               "Accept": "*/*"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
+def sha256_bytes(b: bytes) -> str:
+    return hashlib.sha256(b).hexdigest()
+
+
+def fetch_acs(staging: str, main_raw: str,
+              compare_only: bool = False) -> tuple[list[dict], list[dict]]:
+    """Re-pull every ACS raw table into *staging* and compare against *main_raw*.
+
+    `compare_only` re-runs the six checks against parquets ALREADY in staging and
+    fetches nothing. It exists so that a change to the comparison — a tolerance,
+    a dtype normalisation — can be re-applied without spending another 1,020
+    Census API calls, and so the receipt can be regenerated from the same bytes
+    the first run produced rather than from a second, differently-timed pull.
+    """
+    s04 = _load_stage("04_acs_data_load.py", "acs_stage_04")
+    client = None
+    if not compare_only:
+        from census import Census                            # noqa: PLC0415
+        from config import CENSUS_API_KEY                    # noqa: PLC0415
+        client = Census(CENSUS_API_KEY)      # the key is never printed or stored
+    receipts: list[dict[str, Any]] = []
+    records: list[dict[str, Any]] = []
+
+    for job in acs_jobs():
+        table_id, year = job["table_id"], job["year"]
+        fname = f"acs_{table_id}_{year}.parquet"
+        dest = os.path.join(staging, fname)
+        started = pull.utc_now_iso()
+        print(f"\n  {fname}  (ACS {job['vintage']}, {job['stage']})", flush=True)
+
+        if compare_only:
+            if not os.path.exists(dest):
+                print(f"    SKIPPED — {dest} not staged")
+                continue
+            df = pd.read_parquet(dest)
+            started = datetime.fromtimestamp(
+                os.path.getmtime(dest), tz=timezone.utc).isoformat(
+                    timespec="seconds")
+        else:
+            assert client is not None
+            frames = [df for state in s04.ALL_STATES
+                      if (df := s04.fetch_state_table(
+                          client.acs5, state, job["table_def"], year,
+                          job["vintage"])) is not None]
+            if not frames:
+                print(f"    ERROR: no data collected for {fname}")
+                continue
+            df = pd.concat(frames, ignore_index=True)
+            df = s04.convert_numeric_columns(df)
+            df = s04.handle_sentinels(df)
+            df.to_parquet(dest, index=False)
+        finished = pull.utc_now_iso()
+
+        old_path = os.path.join(main_raw, fname)
+        if not os.path.exists(old_path):
+            print(f"    frozen counterpart ABSENT at {old_path}")
+            verdict, rows = "NO_FROZEN_COUNTERPART", []
+        else:
+            rows = compare_frames(pd.read_parquet(old_path), df,
+                                  f"ACS raw {table_id} {year}: frozen vs fresh "
+                                  f"re-pull")
+            receipts.extend(rows)
+            fails = [r for r in rows if r["verdict"] == "FAIL"]
+            verdict = "IDENTICAL" if not fails else "DIFFERS"
+            print(f"    {verdict}  ({len(rows) - len(fails)}/{len(rows)} checks pass)")
+            for r in fails:
+                print(f"      FAIL {r['check']}: {r['observed_repull']} "
+                      f"{r['note']}")
+
+        with open(dest, "rb") as fh:
+            digest = hashlib.sha256(fh.read()).hexdigest()
+        records.append({
+            "relpath": f"data/raw/{fname}",
+            "url": "https://api.census.gov/data/{vintage}/acs/acs5".format(
+                vintage=job["vintage"]),
+            "version": f"ACS 5-year {job['vintage']}",
+            "retrieval_started_utc": started,
+            "retrieval_finished_utc": finished,
+            "sha256": digest,
+            "size_bytes": os.path.getsize(dest),
+            "row_count": int(len(df)),
+            "schema_hash": pull.schema_hash(
+                {c: str(t) for c, t in zip(df.columns, df.dtypes)}),
+            "verdict": verdict,
+            "staged_as": fname,
+            "filter": (f"for=tract:*; in=state:<each of "
+                       f"{len(s04.ALL_STATES)}>; variables="
+                       f"{','.join(job['table_def']['variables'])}"),
+            "source_stage": job["stage"],
+        })
+    return receipts, records
+
+
+def fetch_relationship(staging: str, main_raw: str) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    for spec in REL_FILES:
+        fname = spec["filename"]
+        started = pull.utc_now_iso()
+        print(f"\n  {fname}", flush=True)
+        try:
+            blob = _http_get(spec["url"])
+        except Exception as exc:                            # noqa: BLE001
+            print(f"    DOWNLOAD FAILED: {type(exc).__name__} {exc}")
+            records.append({"relpath": f"data/raw/{fname}", "url": spec["url"],
+                            "version": "rel file", "retrieval_started_utc": started,
+                            "retrieval_finished_utc": pull.utc_now_iso(),
+                            "sha256": "", "size_bytes": 0, "row_count": 0,
+                            "schema_hash": "", "verdict": "DOWNLOAD_FAILED",
+                            "staged_as": "", "filter": None,
+                            "source_stage": spec["source"],
+                            "note": f"{type(exc).__name__}: {exc}"})
+            continue
+        dest = os.path.join(staging, fname)
+        with open(dest, "wb") as fh:
+            fh.write(blob)
+        digest = sha256_bytes(blob)
+
+        old_path = os.path.join(main_raw, fname)
+        local = ""
+        if os.path.exists(old_path):
+            with open(old_path, "rb") as fh:
+                local = hashlib.sha256(fh.read()).hexdigest()
+        same_manifest = digest == spec["manifest_sha256"]
+        same_local = (digest == local) if local else None
+        verdict = "IDENTICAL" if same_manifest else "DIFFERS"
+        print(f"    sha256 {digest}")
+        print(f"    manifest {spec['manifest_sha256']}  -> "
+              f"{'MATCH' if same_manifest else 'DIFFERS'}")
+        if local:
+            print(f"    local file on disk                 -> "
+                  f"{'MATCH' if same_local else 'DIFFERS'}")
+        records.append({
+            "relpath": f"data/raw/{fname}", "url": spec["url"],
+            "version": "rel2020" if "rel2020" in spec["url"] else "rel2022",
+            "retrieval_started_utc": started,
+            "retrieval_finished_utc": pull.utc_now_iso(),
+            "sha256": digest, "size_bytes": len(blob), "row_count": 0,
+            "schema_hash": digest, "verdict": verdict, "staged_as": fname,
+            "filter": None, "source_stage": spec["source"],
+            "note": (f"manifest sha256 {spec['manifest_sha256']} "
+                     f"{'matches' if same_manifest else 'DOES NOT MATCH'}"
+                     + ("" if local is None or not local else
+                        f"; local file {'matches' if same_local else 'differs'}")),
+        })
+    return records
+
+
+def nri_version_from_pages() -> tuple[str | None, list[str]]:
+    """Look for a version string like `1.20.0` on the NRI pages. Never fatal."""
+    notes: list[str] = []
+    for url in NRI_VERSION_PAGES:
+        try:
+            text = _http_get(url, timeout=120).decode("utf-8", "replace")
+        except Exception as exc:                            # noqa: BLE001
+            notes.append(f"{url} -> {type(exc).__name__} "
+                         f"{getattr(exc, 'code', '')}")
+            continue
+        hits = sorted(set(re.findall(r"\b[Vv]?(\d+\.\d+\.\d+)\b", text)))
+        notes.append(f"{url} -> HTTP 200, version strings seen: {hits or 'none'}")
+        if hits:
+            return hits[0], notes
+    return None, notes
+
+
+def fetch_nri(staging: str, main_raw: str) -> list[dict[str, Any]]:
+    version, notes = nri_version_from_pages()
+    for n in notes:
+        print(f"    {n}")
+    expected = NRI_EXPECTED_VERSION.replace("NRI v", "")
+    if version is not None and version != expected:
+        print(f"    NRI version is {version}, not {expected} — NOT DOWNLOADED. "
+              "A new edition is an author decision.")
+        return [{"relpath": f"data/raw/{NRI_CSV_NAME}", "url": NRI_ZIP_URL,
+                 "version": f"observed {version}, expected {expected}",
+                 "retrieval_started_utc": pull.utc_now_iso(),
+                 "retrieval_finished_utc": pull.utc_now_iso(),
+                 "sha256": "", "size_bytes": 0, "row_count": 0,
+                 "schema_hash": "", "verdict": "VERSION_CHANGED_NOT_DOWNLOADED",
+                 "staged_as": "", "filter": None,
+                 "source_stage": "src/08_NRI.py:126-129",
+                 "note": "; ".join(notes)}]
+
+    started = pull.utc_now_iso()
+    print(f"\n  {NRI_CSV_NAME} (via {NRI_ZIP_URL})", flush=True)
+    try:
+        blob = _http_get(NRI_ZIP_URL, timeout=900)
+    except Exception as exc:                                # noqa: BLE001
+        print(f"    DOWNLOAD FAILED: {type(exc).__name__} {exc}")
+        # `hazards.fema.gov` is not reachable from this environment — the same
+        # condition src/08_NRI.py:66 and :363 already document, which is why that
+        # stage takes a MANUAL download. Upstream cannot be confirmed, but what
+        # we actually hold can be, and that is the more useful of the two facts
+        # to leave behind: it proves the frozen input is the edition the
+        # manifests name, even though it cannot prove FEMA has not moved on.
+        local = os.path.join(main_raw, NRI_CSV_NAME)
+        local_sha, local_size, verdict = "", 0, "DOWNLOAD_FAILED"
+        if os.path.exists(local):
+            h = hashlib.sha256()
+            with open(local, "rb") as fh:
+                for chunk in iter(lambda: fh.read(1 << 23), b""):
+                    h.update(chunk)
+            local_sha = h.hexdigest()
+            local_size = os.path.getsize(local)
+            ok = local_sha == NRI_MANIFEST_SHA256
+            verdict = ("UPSTREAM_UNREACHABLE_LOCAL_VERIFIED" if ok
+                       else "UPSTREAM_UNREACHABLE_LOCAL_DIFFERS")
+            print(f"    local file sha256 {local_sha}")
+            print(f"    manifest          {NRI_MANIFEST_SHA256}  -> "
+                  f"{'MATCH' if ok else 'DIFFERS'}")
+        return [{"relpath": f"data/raw/{NRI_CSV_NAME}", "url": NRI_ZIP_URL,
+                 "version": NRI_EXPECTED_VERSION,
+                 "retrieval_started_utc": started,
+                 "retrieval_finished_utc": pull.utc_now_iso(),
+                 "sha256": local_sha, "size_bytes": local_size, "row_count": 0,
+                 "schema_hash": local_sha, "verdict": verdict, "staged_as": "",
+                 "filter": None, "source_stage": "src/08_NRI.py:126-129",
+                 "note": (f"upstream NOT re-fetched: {type(exc).__name__}: {exc}. "
+                          f"hazards.fema.gov is unreachable from this environment "
+                          f"(the condition src/08_NRI.py:66 already documents). "
+                          f"The sha256 recorded here is of the LOCAL frozen file, "
+                          f"which matches the manifest value; whether FEMA still "
+                          f"publishes {NRI_EXPECTED_VERSION} is NOT VERIFIED. "
+                          + "; ".join(notes))}]
+
+    zpath = os.path.join(staging, "NRI_Table_CensusTracts.zip")
+    with open(zpath, "wb") as fh:
+        fh.write(blob)
+    with zipfile.ZipFile(io.BytesIO(blob)) as zf:
+        names = zf.namelist()
+        if NRI_CSV_NAME not in names:
+            print(f"    {NRI_CSV_NAME} not in the archive; members: {names}")
+            return []
+        csv_bytes = zf.read(NRI_CSV_NAME)
+    dest = os.path.join(staging, NRI_CSV_NAME)
+    with open(dest, "wb") as fh:
+        fh.write(csv_bytes)
+    digest = sha256_bytes(csv_bytes)
+    same = digest == NRI_MANIFEST_SHA256
+    print(f"    csv sha256 {digest}")
+    print(f"    manifest   {NRI_MANIFEST_SHA256}  -> "
+          f"{'MATCH' if same else 'DIFFERS'}")
+    return [{"relpath": f"data/raw/{NRI_CSV_NAME}", "url": NRI_ZIP_URL,
+             "version": (NRI_EXPECTED_VERSION if version is None
+                         else f"v{version}"),
+             "retrieval_started_utc": started,
+             "retrieval_finished_utc": pull.utc_now_iso(),
+             "sha256": digest, "size_bytes": len(csv_bytes), "row_count": 0,
+             "schema_hash": digest,
+             "verdict": "IDENTICAL" if same else "DIFFERS",
+             "staged_as": NRI_CSV_NAME, "filter": None,
+             "source_stage": "src/08_NRI.py:126-129",
+             "note": ("version not established from the pages; assumed unchanged"
+                      if version is None else f"page version {version}")
+                     + "; " + "; ".join(notes)}]
+
+
+# =============================================================
+# OUTPUTS
+# =============================================================
+
+def write_markdown(records: Sequence[dict[str, Any]], path: str,
+                   generated: str) -> None:
+    lines = [
+        "# Raw inputs — provenance register",
+        "",
+        f"Generated {generated} by `scripts/raw_inputs_provenance_fetch.py`.",
+        "",
+        "Every raw input other than the NFIP extract carried "
+        "`Access date: NOT FOUND` in",
+        "`docs/REPORT_data_methods_statusquo.md` §1.1. This table is the record "
+        "that closes",
+        "that gap. The NFIP extract's own record is written by "
+        "`scripts/nfip_v2_provenance_pull.py`",
+        "into `data/provenance.json` and its staging sidecar.",
+        "",
+        "**A row that says `DIFFERS` was NOT replaced.** Re-fetching is not the "
+        "same as",
+        "replacing: a published vintage that no longer reproduces is an author "
+        "decision,",
+        "not a download. See the module docstring for the six checks behind the "
+        "verdict.",
+        "",
+        "| file | URL | version | retrieval date (UTC) | sha256 | size (bytes) "
+        "| identical to previous |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for r in sorted(records, key=lambda x: x["relpath"]):
+        verdict = {"IDENTICAL": "yes", "DIFFERS": "**no**"}.get(
+            r["verdict"], r["verdict"])
+        digest = r["sha256"] or "—"
+        lines.append(
+            f"| `{r['relpath']}` | {r['url']} | {r['version']} | "
+            f"{r['retrieval_finished_utc']} | `{digest}` | "
+            f"{r['size_bytes']:,} | {verdict} |")
+    lines += ["", "## Notes", ""]
+    for r in sorted(records, key=lambda x: x["relpath"]):
+        if r.get("note"):
+            lines.append(f"- `{os.path.basename(r['relpath'])}` — {r['note']}")
+    lines.append("")
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines))
+
+
+def to_provenance_entries(records: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    """Records -> `data/provenance.json` entries, in the pull module's schema."""
+    entries: dict[str, Any] = {}
+    for r in records:
+        if not r["sha256"]:
+            continue                     # nothing was fetched; no entry to make
+        entries[r["relpath"]] = pull.build_entry(
+            pull_timestamp_utc=r["retrieval_started_utc"],
+            # These publishers expose no refresh timestamp of their own, so the
+            # edition string is what stands in for it. Recorded as such rather
+            # than left blank.
+            last_data_set_refresh=r["version"],
+            sha256=r["sha256"],
+            endpoint=r["url"],
+            filter_=r["filter"],
+            row_count=int(r["row_count"]),
+            schema_hash_=r["schema_hash"],
+            details={
+                "retrieval_finished_utc": r["retrieval_finished_utc"],
+                "size_bytes": r["size_bytes"],
+                "verdict_vs_previous": r["verdict"],
+                "staged_as": r["staged_as"],
+                "source_stage": r["source_stage"],
+                "note": r.get("note", ""),
+                "replaced_in_data_raw": False,
+            },
+        )
+    return entries
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(
+        description="Date the small raw inputs and prove they still reproduce.")
+    ap.add_argument("--staging", required=True)
+    ap.add_argument("--main-tree", required=True,
+                    help="repository whose data/raw/ holds the frozen copies. "
+                         "Read-only: nothing is written there.")
+    ap.add_argument("--repo-root", default=_REPO)
+    ap.add_argument("--compare-only", action="store_true",
+                    help="re-run the comparison against parquets already in "
+                         "staging; fetch nothing")
+    ap.add_argument("--only", default="acs,rel,nri",
+                    help="comma-separated subset of acs,rel,nri")
+    args = ap.parse_args(argv)
+
+    staging = os.path.abspath(args.staging)
+    os.makedirs(staging, exist_ok=True)
+    main_raw = os.path.join(os.path.abspath(args.main_tree), "data", "raw")
+    only = {s.strip() for s in args.only.split(",") if s.strip()}
+
+    print("=" * 78)
+    print("RAW INPUTS — DATED RE-FETCH AND VALUE COMPARISON")
+    print("=" * 78)
+    print(f"staging   : {staging}")
+    print(f"frozen    : {main_raw}   (read-only)")
+    print(f"tasks     : {sorted(only)}")
+
+    receipts: list[dict[str, Any]] = []
+    records: list[dict[str, Any]] = []
+
+    if "acs" in only:
+        print("\n[1] ACS raw tables")
+        t0 = time.time()
+        r, rec = fetch_acs(staging, main_raw, args.compare_only)
+        receipts += r
+        records += rec
+        print(f"\n    {len(rec)} files in {time.time() - t0:.0f}s")
+
+    if "rel" in only:
+        print("\n[2] Census relationship files")
+        records += fetch_relationship(staging, main_raw)
+
+    if "nri" in only:
+        print("\n[3] FEMA National Risk Index")
+        records += fetch_nri(staging, main_raw)
+
+    if receipts:
+        rpath = os.path.join(staging, "acs_raw_repull_reproducibility.csv")
+        pd.DataFrame(receipts).to_csv(rpath, index=False)
+        n_fail = sum(1 for r in receipts if r["verdict"] == "FAIL")
+        print(f"\n[4] receipt -> {rpath}  "
+              f"({len(receipts) - n_fail}/{len(receipts)} checks pass)")
+
+    generated = pull.utc_now_iso()
+    md = os.path.join(args.repo_root, "docs", "raw_inputs_provenance.md")
+    write_markdown(records, md, generated)
+    print(f"[5] register -> {md}  ({len(records)} rows)")
+
+    prov = os.path.join(args.repo_root, pull.PROVENANCE_RELPATH)
+    existing = None
+    if os.path.exists(prov):
+        with open(prov, encoding="utf-8") as fh:
+            existing = json.load(fh)
+    doc = pull.merge_provenance(existing, to_provenance_entries(records),
+                                generated)
+    os.makedirs(os.path.dirname(prov), exist_ok=True)
+    with open(prov, "w", encoding="utf-8") as fh:
+        json.dump(doc, fh, indent=1)
+        fh.write("\n")
+    print(f"[6] provenance -> {prov}  ({len(doc['entries'])} entries)")
+
+    differs = [r for r in records if r["verdict"] not in ("IDENTICAL",)]
+    if differs:
+        print("\nNOT IDENTICAL — nothing was replaced, and nothing should be "
+              "without an author decision:")
+        for r in differs:
+            print(f"  {r['relpath']}: {r['verdict']}")
+    else:
+        print("\nEvery re-fetched file reproduces its frozen counterpart.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
