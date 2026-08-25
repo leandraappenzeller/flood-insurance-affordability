@@ -91,8 +91,16 @@ FORCE_STALE: bool = False
 # CONSTANTS
 # =============================================================
 ANALYSIS_STATES: Union[str, List[str]] = "ALL"   # "ALL", or a list of 2-letter state codes
-BASELINE_YEAR: int = 2023
-OUTCOME_YEARS: Tuple[int, int] = (2023, 2024) # (earlier, later) for the change-based outcomes
+# The change window, derived from the RUN CONTEXT rather than written down.
+# Under the primary pass this is exactly (2023, 2024) — the values these two
+# constants held as literals until 2026-08-25 — and under the [2024, 2025] pass
+# it is (2024, 2025), which is the whole point: H2 and H3 are the SAME test on a
+# different interval, not a second test that happens to look similar. Pinning
+# them as literals would have run the replication on the primary's years and
+# labelled the result 2024→2025.
+_CTX_YEARS: Tuple[int, ...] = tuple(core_io.run_context().years)
+BASELINE_YEAR: int = min(_CTX_YEARS)
+OUTCOME_YEARS: Tuple[int, int] = (min(_CTX_YEARS), max(_CTX_YEARS))  # (earlier, later)
 # ADMISSIBILITY IS A REGIME-SIZE FLOOR, AND NOTHING ELSE (D-B, 2026-08-20).
 # TRIM_FRACTION was deleted with the quantile-trim rule it parameterised; see
 # build_threshold_grid() for the measurement that retired it and

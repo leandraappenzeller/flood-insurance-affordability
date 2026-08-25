@@ -1,5 +1,6 @@
 year,series_id,index_value,basis,geography,seasonal_adjustment,source,source_url,retrieval_date
 1994,CUUR0000SA0,148.2,1982-84=100,U.S. city average,not seasonally adjusted,U.S. Bureau of Labor Statistics,https://data.bls.gov/timeseries/CUUR0000SA0,2026-07-28
 2016,CUUR0000SA0,240.007,1982-84=100,U.S. city average,not seasonally adjusted,U.S. Bureau of Labor Statistics,https://data.bls.gov/timeseries/CUUR0000SA0,2026-07-28
+2022,CUUR0000SA0,292.655,1982-84=100,U.S. city average,not seasonally adjusted,U.S. Bureau of Labor Statistics,https://data.bls.gov/timeseries/CUUR0000SA0,2026-08-25
 2023,CUUR0000SA0,304.702,1982-84=100,U.S. city average,not seasonally adjusted,U.S. Bureau of Labor Statistics,https://data.bls.gov/timeseries/CUUR0000SA0,2026-07-28
 2024,CUUR0000SA0,313.689,1982-84=100,U.S. city average,not seasonally adjusted,U.S. Bureau of Labor Statistics,https://data.bls.gov/timeseries/CUUR0000SA0,2026-07-28

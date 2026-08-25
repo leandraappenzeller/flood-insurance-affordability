@@ -367,3 +367,105 @@ class TestArtefactTrees:
         f.write_text("b\n", encoding="utf-8")
         state = core_io.git_state(str(repo))
         assert state["working_tree_dirty"] is True
+
+
+# =============================================================
+# 7. REUSE MUST NEVER BECOME THE DEFAULT
+# =============================================================
+# `acs_vintage_for(year, allow_reuse=True)` returns the PREVIOUS vintage for a
+# year that has none of its own (2025 -> 2024). That is admissible for the
+# denominator of a CHANGE outcome and for nothing else. The flag defaults to
+# False so the safe answer is the one a caller gets without thinking; this pins
+# the other half — that no call site turns it on outside the pass path.
+#
+# It is a grep, deliberately, for the same reason
+# `test_no_base_dir_left_in_a_rerooted_path` is: the property is about the
+# SOURCE — which sites ask for reuse — and a runtime test would only see the
+# branches that happen to execute.
+
+#: Files permitted to request a reused vintage, mapped to the reason. A new
+#: entry is an author decision about where a non-contemporaneous income
+#: denominator may be used, so the list is short and each line says why.
+ALLOW_REUSE_CALL_SITES: dict[str, str] = {
+    # (empty) — the [2024, 2025] change models take their denominator from the
+    # 2024 frame stage 06 already wrote, so nothing needs to ask for reuse at
+    # the call site. If that changes, add the file here with its reason.
+}
+
+
+def _load_acs_registry():
+    spec = importlib.util.spec_from_file_location(
+        "_acs_registry_for_test", os.path.join(SRC, "04_acs_data_load.py"))
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["_acs_registry_for_test"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_no_call_site_requests_a_reused_vintage_outside_the_pass_path():
+    offenders = []
+    pat = re.compile(r"allow_reuse\s*=\s*True")
+    for path in sorted(glob.glob(os.path.join(SRC, "*.py"))):
+        name = os.path.basename(path)
+        if name == "04_acs_data_load.py":
+            continue          # the definition's own signature and docstring
+        if name in ALLOW_REUSE_CALL_SITES:
+            continue
+        text = open(path, encoding="utf-8").read()
+        for m in pat.finditer(text):
+            offenders.append(f"{name}:{text[:m.start()].count(chr(10)) + 1}")
+    assert offenders == [], (
+        "these call sites request a REUSED ACS vintage but are not on the "
+        "permitted list, so a non-contemporaneous income denominator could "
+        "reach a level statistic: " + ", ".join(offenders)
+        + " — add the file to ALLOW_REUSE_CALL_SITES with a reason, or take the "
+          "denominator from the frame stage 06 already wrote.")
+
+
+def test_the_reuse_flag_defaults_to_false_and_is_keyword_only():
+    """The safe answer must be the one a caller gets by not thinking about it,
+    and `acs_vintage_for(2025, True)` must not be spellable by accident."""
+    import inspect
+    sig = inspect.signature(_load_acs_registry().acs_vintage_for)
+    assert sig.parameters["allow_reuse"].default is False
+    assert sig.parameters["allow_reuse"].kind is inspect.Parameter.KEYWORD_ONLY
+
+
+def test_a_reuse_year_has_no_valid_level():
+    acs = _load_acs_registry()
+    assert acs.ACS_DENOMINATOR_REUSE, "the registry is empty; this test is vacuous"
+    for year in acs.ACS_DENOMINATOR_REUSE:
+        assert acs.acs_level_is_valid(year) is False
+        assert year not in acs.ACS_VINTAGE
+        with pytest.raises(ValueError, match="no ACS vintage of its own"):
+            acs.acs_vintage_for(year)
+        assert acs.acs_vintage_for(year, allow_reuse=True) == \
+            acs.ACS_DENOMINATOR_REUSE[year]
+
+
+def test_the_two_registries_do_not_overlap():
+    """A year cannot both have a vintage and borrow one."""
+    acs = _load_acs_registry()
+    assert set(acs.ACS_VINTAGE) & set(acs.ACS_DENOMINATOR_REUSE) == set()
+
+
+def test_an_unregistered_year_raises_rather_than_defaulting():
+    acs = _load_acs_registry()
+    for year in (2019, 2021, 2026, 2030):
+        with pytest.raises(ValueError, match="not registered"):
+            acs.acs_vintage_for(year)
+        with pytest.raises(ValueError, match="not registered"):
+            acs.acs_vintage_for(year, allow_reuse=True)
+
+
+def test_stage_04_does_not_download_a_reuse_year():
+    acs = _load_acs_registry()
+    assert acs.acs_download_years([2024, 2025]) == [2024]
+    assert acs.acs_download_years([2022, 2023]) == [2022, 2023]
+
+
+def test_2022_is_registered_for_the_extension_pass():
+    """D-J item 2: H6a levels 2022 need a 2022 vintage of their own."""
+    acs = _load_acs_registry()
+    assert acs.ACS_VINTAGE[2022] == 2022
+    assert acs.acs_level_is_valid(2022) is True
