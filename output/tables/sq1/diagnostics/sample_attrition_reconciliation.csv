@@ -1,17 +1,17 @@
 year,stage,direction,n_tracts_removed,n_policies_removed,n_tracts_remaining,n_policies_remaining,value_status,cause
-2023,A+B in-force universe,level,,,71338,2497756,measured,
-2023,"C minimum-policy floor (>= 10, cross-year rescue)",removed,44610,,26728,,measured,tracts below the floor in every analysis year
-2023,D ACS join,removed,45,3305,,,measured,suppressed (dropped)
-2023,D ACS join,removed,88,1520,,,measured,territory (dropped)
-2023,D ACS join,removed,1076,63416,,,measured,vintage_requires_allocation (dropped)
+2023,A+B in-force universe,level,,,71304,2498628,measured,
+2023,"C minimum-policy floor (>= 10, cross-year rescue)",removed,44578,,26726,,measured,tracts below the floor in every analysis year
+2023,D ACS join,removed,45,3306,,,measured,suppressed (dropped)
+2023,D ACS join,removed,91,1563,,,measured,territory (dropped)
+2023,D ACS join,removed,1075,63344,,,measured,vintage_requires_allocation (dropped)
 2023,D ACS join,restored,0,0,,,measured,vintage_rescued (rescued back into the sample)
 2023,D ACS join,removed,14,475,,,measured,vintage_unrescued (dropped)
-2023,retained analysis sample,level,,,25505,2280321,measured,
-2024,A+B in-force universe,level,,,68239,2463139,measured,
-2024,"C minimum-policy floor (>= 10, cross-year rescue)",removed,41534,,26705,,measured,tracts below the floor in every analysis year
-2024,D ACS join,removed,51,3353,,,measured,suppressed (dropped)
-2024,D ACS join,removed,88,1834,,,measured,territory (dropped)
-2024,D ACS join,removed,1064,16279,,,measured,vintage_requires_allocation (dropped)
+2023,retained analysis sample,level,,,25501,2281315,measured,
+2024,A+B in-force universe,level,,,68203,2463842,measured,
+2024,"C minimum-policy floor (>= 10, cross-year rescue)",removed,41499,,26704,,measured,tracts below the floor in every analysis year
+2024,D ACS join,removed,51,3409,,,measured,suppressed (dropped)
+2024,D ACS join,removed,91,1876,,,measured,territory (dropped)
+2024,D ACS join,removed,1063,16238,,,measured,vintage_requires_allocation (dropped)
 2024,D ACS join,restored,0,0,,,measured,vintage_rescued (rescued back into the sample)
 2024,D ACS join,removed,16,157,,,measured,vintage_unrescued (dropped)
-2024,retained analysis sample,level,,,25486,2304728,measured,
+2024,retained analysis sample,level,,,25483,2305493,measured,
