@@ -2174,3 +2174,32 @@ Decided by the author, 2026-08-25, before any 2022 or 2025 equity estimate is re
 5. The one REQUIRES_AUTHOR_DECISION row of the audit (22 legacy-regime code values,
    55_implementation_checks.csv) is resolved as: no analytical change; composition
    reported, not modelled.
+
+## D-J — SQ3 scope of the time passes (2026-08-25)
+
+Decided by the author, 2026-08-25, before any 2022 or 2025 equity estimate is read,
+after reading 11_SQ3_equity.py, 11b, 11c, 11d, 11e against the 2022 audit (B1–B11).
+
+1. Part I landscape: presence and hotspot persistence over the four year-ends
+   2022-12-31 … 2025-12-31, as a separate stage reading the primary and both pass
+   trees; the 2025 relative-presence ratio uses the 2024 owner-occupied SFH
+   denominator and is flagged as such.
+2. Part II H6a levels: 2022 added (four margins); 2025 NOT added (no ACS covariates
+   for 2025; a level model on 2024 covariates would be a different design).
+3. Part III H6b changes: 2022→2023 added and 2024→2025 added (four margins each),
+   controls at each interval's baseline year per the frozen rule
+   X_base -> Delta(base -> base+1). The 2025 contemporaneous-control sensitivity
+   does not exist and is not approximated. The three intervals are reported side
+   by side; no test of equality across intervals is performed (shared snapshots,
+   ~95 % overlapping tracts).
+4. Not extended in either pass: Part IV CRS (11d), Part V race, Part VI H7, the
+   11c FIAR decomposition, the 11e mandatory-purchase appendix.
+5. 11b robustness for the added H6b windows: R7 (inference / fixed-effect variants
+   of the change margins) and R8 (county-block Moran's I) only.
+6. The 2022→2023 levels carry the regime-mix caveat (15.55 % legacy-rated policies,
+   deductible-menu shift, EQ22-007/008) wherever they appear; poverty gradients are
+   the protected quantity (r = +0.008).
+
+## D-K — Universes mobile_home and rental_sfh (2026-08-25)
+
+Recorded in docs/decisions_sq1.md: D-K — Universes mobile_home and rental_sfh (universes are an SQ1-first object; SQ3 uses them for level descriptives by poverty tercile only, per K1/K2).

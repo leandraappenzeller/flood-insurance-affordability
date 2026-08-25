@@ -414,3 +414,32 @@ artefact these stages will produce must come from the author's environment.
 ## Package B — SQ2 consistency (2026-07-29)
 
 Moved to docs/decisions_sq2.md (2026-07-29): Package B — SQ2 consistency (scope; the income-tercile cut change; the CDI/DII sample change and its counts; the "Open after package B" items).
+
+## D-K — Universes mobile_home and rental_sfh (2026-08-25)
+
+Decided by the author, 2026-08-25, before any universe estimate is read. Structural
+counts (C:\nfip_repull_2026-08\universe_counts.txt, in force 2024-12-31 under the
+canonical predicate, before the 26 filters): owner_sfh 2,967,197 policies / 70,243
+tracts / 27,477 with >= 10; mobile_home 55,192 / 9,609 / 1,201; rental_sfh 132,871 /
+22,231 / 3,276; tenant policies (all building types) 35,767 / 13,665 / 538.
+
+K1 mobile_home = occupancyType 14 OR (occupancyType 1 AND
+   numberOfFloorsInInsuredBuilding = 5; FEMA code "manufactured (mobile) home or
+   travel trailer on foundation"); occupancyType 17 (non-residential) excluded.
+   Scope: SQ1 descriptives (FIAR level and distribution beside owner_sfh) and SQ3
+   level descriptives by poverty tercile. No threshold regression, no change models.
+K2 rental_sfh = occupancyType IN (1, 11), not the legacy mobile-home proxy,
+   rentalPropertyIndicator = true. Same scope as K1; change models optional after
+   the attrition is seen.
+K3 Income basis: B19013 (all households) is the primary denominator in every
+   universe, as fixed for owner_sfh in preregistration_sq1.md A8.1. Tenure
+   sensitivity per universe: owner_sfh and mobile_home -> B25119_002 (owner
+   median); rental_sfh -> B25119_003 (renter median), labelled "burden under full
+   pass-through". Any other universe-basis combination is an error.
+K4 tenant policies: one national descriptive line (count, contents-only); no
+   universe, not comparable to the SFH universes.
+K5 Filters: the 26 stage-03 filters apply unchanged except those that define the
+   universe; the per-universe filter table is derived from code and recorded in the
+   run manifest.
+K6 Universes run on the primary pair [2023, 2024] only; no crossing with the time
+   passes.
