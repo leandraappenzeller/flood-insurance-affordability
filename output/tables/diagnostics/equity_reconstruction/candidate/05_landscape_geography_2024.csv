@@ -2,88 +2,88 @@ state_abbr,presence_class,n_tracts,n_tracts_state,share_of_state_tracts,presence
 AK,0,56,172,0.32558139534883723,no observed NFIP policy,DESCRIPTIVE
 AK,1,61,172,0.3546511627906977,lower positive relative observed NFIP presence,DESCRIPTIVE
 AK,2,55,172,0.31976744186046513,higher positive relative observed NFIP presence,DESCRIPTIVE
-AL,0,259,1415,0.18303886925795054,no observed NFIP policy,DESCRIPTIVE
-AL,1,573,1415,0.4049469964664311,lower positive relative observed NFIP presence,DESCRIPTIVE
-AL,2,583,1415,0.4120141342756184,higher positive relative observed NFIP presence,DESCRIPTIVE
+AL,0,260,1415,0.18374558303886926,no observed NFIP policy,DESCRIPTIVE
+AL,1,570,1415,0.4028268551236749,lower positive relative observed NFIP presence,DESCRIPTIVE
+AL,2,585,1415,0.4134275618374558,higher positive relative observed NFIP presence,DESCRIPTIVE
 AR,0,117,818,0.1430317848410758,no observed NFIP policy,DESCRIPTIVE
-AR,1,358,818,0.43765281173594134,lower positive relative observed NFIP presence,DESCRIPTIVE
-AR,2,343,818,0.4193154034229829,higher positive relative observed NFIP presence,DESCRIPTIVE
+AR,1,359,818,0.4388753056234719,lower positive relative observed NFIP presence,DESCRIPTIVE
+AR,2,342,818,0.4180929095354523,higher positive relative observed NFIP presence,DESCRIPTIVE
 AZ,0,489,1719,0.2844677137870855,no observed NFIP policy,DESCRIPTIVE
 AZ,1,830,1719,0.4828388598022106,lower positive relative observed NFIP presence,DESCRIPTIVE
 AZ,2,400,1719,0.2326934264107039,higher positive relative observed NFIP presence,DESCRIPTIVE
 CA,-1,5,8933,0.0005597223777006605,observed NFIP policy present but ratio undefined (no owner-occupied single-family stock in the tract),DESCRIPTIVE
-CA,0,3027,8933,0.33885592745997983,no observed NFIP policy,DESCRIPTIVE
-CA,1,3437,8933,0.384753162431434,lower positive relative observed NFIP presence,DESCRIPTIVE
+CA,0,3029,8933,0.3390798164110601,no observed NFIP policy,DESCRIPTIVE
+CA,1,3435,8933,0.38452927348035376,lower positive relative observed NFIP presence,DESCRIPTIVE
 CA,2,2464,8933,0.2758311877308855,higher positive relative observed NFIP presence,DESCRIPTIVE
-CO,0,307,1412,0.21742209631728046,no observed NFIP policy,DESCRIPTIVE
-CO,1,778,1412,0.5509915014164306,lower positive relative observed NFIP presence,DESCRIPTIVE
-CO,2,327,1412,0.23158640226628896,higher positive relative observed NFIP presence,DESCRIPTIVE
+CO,0,308,1412,0.21813031161473087,no observed NFIP policy,DESCRIPTIVE
+CO,1,779,1412,0.5516997167138811,lower positive relative observed NFIP presence,DESCRIPTIVE
+CO,2,325,1412,0.2301699716713881,higher positive relative observed NFIP presence,DESCRIPTIVE
 CT,-1,1,867,0.0011534025374855825,observed NFIP policy present but ratio undefined (no owner-occupied single-family stock in the tract),DESCRIPTIVE
-CT,0,159,867,0.18339100346020762,no observed NFIP policy,DESCRIPTIVE
+CT,0,160,867,0.1845444059976932,no observed NFIP policy,DESCRIPTIVE
 CT,1,365,867,0.4209919261822376,lower positive relative observed NFIP presence,DESCRIPTIVE
-CT,2,342,867,0.3944636678200692,higher positive relative observed NFIP presence,DESCRIPTIVE
+CT,2,341,867,0.3933102652825836,higher positive relative observed NFIP presence,DESCRIPTIVE
 DC,0,43,194,0.22164948453608246,no observed NFIP policy,DESCRIPTIVE
 DC,1,42,194,0.21649484536082475,lower positive relative observed NFIP presence,DESCRIPTIVE
 DC,2,109,194,0.5618556701030928,higher positive relative observed NFIP presence,DESCRIPTIVE
-DE,0,20,255,0.0784313725490196,no observed NFIP policy,DESCRIPTIVE
-DE,1,88,255,0.34509803921568627,lower positive relative observed NFIP presence,DESCRIPTIVE
+DE,0,19,255,0.07450980392156863,no observed NFIP policy,DESCRIPTIVE
+DE,1,89,255,0.34901960784313724,lower positive relative observed NFIP presence,DESCRIPTIVE
 DE,2,147,255,0.5764705882352941,higher positive relative observed NFIP presence,DESCRIPTIVE
 FL,-1,26,5027,0.00517207081758504,observed NFIP policy present but ratio undefined (no owner-occupied single-family stock in the tract),DESCRIPTIVE
-FL,0,108,5027,0.021483986473045554,no observed NFIP policy,DESCRIPTIVE
-FL,1,146,5027,0.029043166898746767,lower positive relative observed NFIP presence,DESCRIPTIVE
-FL,2,4747,5027,0.9443007758106227,higher positive relative observed NFIP presence,DESCRIPTIVE
-GA,0,418,2746,0.15222141296431171,no observed NFIP policy,DESCRIPTIVE
+FL,0,109,5027,0.0216829122737219,no observed NFIP policy,DESCRIPTIVE
+FL,1,147,5027,0.029242092699423114,lower positive relative observed NFIP presence,DESCRIPTIVE
+FL,2,4745,5027,0.9439029242092699,higher positive relative observed NFIP presence,DESCRIPTIVE
+GA,0,417,2746,0.1518572469045885,no observed NFIP policy,DESCRIPTIVE
 GA,1,1271,2746,0.46285506190823017,lower positive relative observed NFIP presence,DESCRIPTIVE
-GA,2,1057,2746,0.38492352512745814,higher positive relative observed NFIP presence,DESCRIPTIVE
+GA,2,1058,2746,0.38528769118718137,higher positive relative observed NFIP presence,DESCRIPTIVE
 HI,-1,1,404,0.0024752475247524753,observed NFIP policy present but ratio undefined (no owner-occupied single-family stock in the tract),DESCRIPTIVE
-HI,0,105,404,0.2599009900990099,no observed NFIP policy,DESCRIPTIVE
-HI,1,92,404,0.22772277227722773,lower positive relative observed NFIP presence,DESCRIPTIVE
+HI,0,106,404,0.2623762376237624,no observed NFIP policy,DESCRIPTIVE
+HI,1,91,404,0.22524752475247525,lower positive relative observed NFIP presence,DESCRIPTIVE
 HI,2,206,404,0.5099009900990099,higher positive relative observed NFIP presence,DESCRIPTIVE
 IA,0,249,891,0.27946127946127947,no observed NFIP policy,DESCRIPTIVE
-IA,1,456,891,0.5117845117845118,lower positive relative observed NFIP presence,DESCRIPTIVE
-IA,2,186,891,0.20875420875420875,higher positive relative observed NFIP presence,DESCRIPTIVE
+IA,1,459,891,0.5151515151515151,lower positive relative observed NFIP presence,DESCRIPTIVE
+IA,2,183,891,0.2053872053872054,higher positive relative observed NFIP presence,DESCRIPTIVE
 ID,0,117,454,0.2577092511013216,no observed NFIP policy,DESCRIPTIVE
 ID,1,234,454,0.5154185022026432,lower positive relative observed NFIP presence,DESCRIPTIVE
 ID,2,103,454,0.22687224669603523,higher positive relative observed NFIP presence,DESCRIPTIVE
 IL,-1,1,3223,0.00031026993484331366,observed NFIP policy present but ratio undefined (no owner-occupied single-family stock in the tract),DESCRIPTIVE
-IL,0,1157,3223,0.35898231461371394,no observed NFIP policy,DESCRIPTIVE
-IL,1,1371,3223,0.42538008067018307,lower positive relative observed NFIP presence,DESCRIPTIVE
+IL,0,1160,3223,0.35991312441824386,no observed NFIP policy,DESCRIPTIVE
+IL,1,1368,3223,0.4244492708656531,lower positive relative observed NFIP presence,DESCRIPTIVE
 IL,2,694,3223,0.2153273347812597,higher positive relative observed NFIP presence,DESCRIPTIVE
-IN,0,376,1671,0.22501496110113706,no observed NFIP policy,DESCRIPTIVE
-IN,1,874,1671,0.5230400957510473,lower positive relative observed NFIP presence,DESCRIPTIVE
-IN,2,421,1671,0.2519449431478157,higher positive relative observed NFIP presence,DESCRIPTIVE
+IN,0,378,1671,0.22621184919210055,no observed NFIP policy,DESCRIPTIVE
+IN,1,871,1671,0.521244763614602,lower positive relative observed NFIP presence,DESCRIPTIVE
+IN,2,422,1671,0.25254338719329744,higher positive relative observed NFIP presence,DESCRIPTIVE
 KS,0,209,814,0.25675675675675674,no observed NFIP policy,DESCRIPTIVE
 KS,1,400,814,0.4914004914004914,lower positive relative observed NFIP presence,DESCRIPTIVE
 KS,2,205,814,0.25184275184275184,higher positive relative observed NFIP presence,DESCRIPTIVE
-KY,0,260,1286,0.20217729393468117,no observed NFIP policy,DESCRIPTIVE
-KY,1,594,1286,0.4618973561430793,lower positive relative observed NFIP presence,DESCRIPTIVE
-KY,2,432,1286,0.3359253499222395,higher positive relative observed NFIP presence,DESCRIPTIVE
+KY,0,263,1286,0.20451010886469673,no observed NFIP policy,DESCRIPTIVE
+KY,1,588,1286,0.4572317262830482,lower positive relative observed NFIP presence,DESCRIPTIVE
+KY,2,435,1286,0.33825816485225507,higher positive relative observed NFIP presence,DESCRIPTIVE
 LA,-1,5,1340,0.0037313432835820895,observed NFIP policy present but ratio undefined (no owner-occupied single-family stock in the tract),DESCRIPTIVE
 LA,0,25,1340,0.018656716417910446,no observed NFIP policy,DESCRIPTIVE
 LA,1,49,1340,0.03656716417910448,lower positive relative observed NFIP presence,DESCRIPTIVE
 LA,2,1261,1340,0.941044776119403,higher positive relative observed NFIP presence,DESCRIPTIVE
 MA,-1,3,1579,0.0018999366687777073,observed NFIP policy present but ratio undefined (no owner-occupied single-family stock in the tract),DESCRIPTIVE
-MA,0,367,1579,0.2324255858138062,no observed NFIP policy,DESCRIPTIVE
+MA,0,369,1579,0.233692210259658,no observed NFIP policy,DESCRIPTIVE
 MA,1,619,1579,0.39202026599113365,lower positive relative observed NFIP presence,DESCRIPTIVE
-MA,2,590,1579,0.3736542115262825,higher positive relative observed NFIP presence,DESCRIPTIVE
+MA,2,588,1579,0.3723875870804306,higher positive relative observed NFIP presence,DESCRIPTIVE
 MD,0,184,1443,0.1275121275121275,no observed NFIP policy,DESCRIPTIVE
 MD,1,656,1443,0.4546084546084546,lower positive relative observed NFIP presence,DESCRIPTIVE
 MD,2,603,1443,0.4178794178794179,higher positive relative observed NFIP presence,DESCRIPTIVE
 ME,0,44,399,0.11027568922305764,no observed NFIP policy,DESCRIPTIVE
-ME,1,238,399,0.5964912280701754,lower positive relative observed NFIP presence,DESCRIPTIVE
-ME,2,117,399,0.2932330827067669,higher positive relative observed NFIP presence,DESCRIPTIVE
-MI,0,1199,2862,0.4189378057302586,no observed NFIP policy,DESCRIPTIVE
-MI,1,1301,2862,0.45457721872816215,lower positive relative observed NFIP presence,DESCRIPTIVE
+ME,1,239,399,0.5989974937343359,lower positive relative observed NFIP presence,DESCRIPTIVE
+ME,2,116,399,0.2907268170426065,higher positive relative observed NFIP presence,DESCRIPTIVE
+MI,0,1197,2862,0.41823899371069184,no observed NFIP policy,DESCRIPTIVE
+MI,1,1303,2862,0.4552760307477289,lower positive relative observed NFIP presence,DESCRIPTIVE
 MI,2,362,2862,0.1264849755415793,higher positive relative observed NFIP presence,DESCRIPTIVE
 MN,0,501,1492,0.33579088471849866,no observed NFIP policy,DESCRIPTIVE
-MN,1,841,1492,0.5636729222520107,lower positive relative observed NFIP presence,DESCRIPTIVE
-MN,2,150,1492,0.10053619302949061,higher positive relative observed NFIP presence,DESCRIPTIVE
-MO,0,468,1635,0.28623853211009176,no observed NFIP policy,DESCRIPTIVE
-MO,1,858,1635,0.5247706422018349,lower positive relative observed NFIP presence,DESCRIPTIVE
+MN,1,840,1492,0.5630026809651475,lower positive relative observed NFIP presence,DESCRIPTIVE
+MN,2,151,1492,0.10120643431635389,higher positive relative observed NFIP presence,DESCRIPTIVE
+MO,0,470,1635,0.2874617737003058,no observed NFIP policy,DESCRIPTIVE
+MO,1,856,1635,0.5235474006116208,lower positive relative observed NFIP presence,DESCRIPTIVE
 MO,2,309,1635,0.1889908256880734,higher positive relative observed NFIP presence,DESCRIPTIVE
-MS,0,91,862,0.10556844547563805,no observed NFIP policy,DESCRIPTIVE
-MS,1,244,862,0.28306264501160094,lower positive relative observed NFIP presence,DESCRIPTIVE
-MS,2,527,862,0.611368909512761,higher positive relative observed NFIP presence,DESCRIPTIVE
+MS,0,92,862,0.10672853828306264,no observed NFIP policy,DESCRIPTIVE
+MS,1,242,862,0.28074245939675174,lower positive relative observed NFIP presence,DESCRIPTIVE
+MS,2,528,862,0.6125290023201856,higher positive relative observed NFIP presence,DESCRIPTIVE
 MT,0,72,315,0.22857142857142856,no observed NFIP policy,DESCRIPTIVE
 MT,1,148,315,0.46984126984126984,lower positive relative observed NFIP presence,DESCRIPTIVE
 MT,2,95,315,0.30158730158730157,higher positive relative observed NFIP presence,DESCRIPTIVE
@@ -97,19 +97,19 @@ ND,2,101,226,0.4469026548672566,higher positive relative observed NFIP presence,
 NE,0,154,548,0.28102189781021897,no observed NFIP policy,DESCRIPTIVE
 NE,1,264,548,0.48175182481751827,lower positive relative observed NFIP presence,DESCRIPTIVE
 NE,2,130,548,0.23722627737226276,higher positive relative observed NFIP presence,DESCRIPTIVE
-NH,0,34,347,0.09798270893371758,no observed NFIP policy,DESCRIPTIVE
+NH,0,35,347,0.10086455331412104,no observed NFIP policy,DESCRIPTIVE
 NH,1,201,347,0.579250720461095,lower positive relative observed NFIP presence,DESCRIPTIVE
-NH,2,112,347,0.3227665706051873,higher positive relative observed NFIP presence,DESCRIPTIVE
+NH,2,111,347,0.31988472622478387,higher positive relative observed NFIP presence,DESCRIPTIVE
 NJ,-1,3,2142,0.0014005602240896359,observed NFIP policy present but ratio undefined (no owner-occupied single-family stock in the tract),DESCRIPTIVE
-NJ,0,375,2142,0.17507002801120447,no observed NFIP policy,DESCRIPTIVE
-NJ,1,676,2142,0.31559290382819793,lower positive relative observed NFIP presence,DESCRIPTIVE
-NJ,2,1088,2142,0.5079365079365079,higher positive relative observed NFIP presence,DESCRIPTIVE
+NJ,0,376,2142,0.17553688141923435,no observed NFIP policy,DESCRIPTIVE
+NJ,1,678,2142,0.3165266106442577,lower positive relative observed NFIP presence,DESCRIPTIVE
+NJ,2,1085,2142,0.5065359477124183,higher positive relative observed NFIP presence,DESCRIPTIVE
 NM,0,133,587,0.22657580919931858,no observed NFIP policy,DESCRIPTIVE
 NM,1,236,587,0.4020442930153322,lower positive relative observed NFIP presence,DESCRIPTIVE
 NM,2,218,587,0.37137989778534924,higher positive relative observed NFIP presence,DESCRIPTIVE
-NV,0,275,764,0.3599476439790576,no observed NFIP policy,DESCRIPTIVE
-NV,1,360,764,0.4712041884816754,lower positive relative observed NFIP presence,DESCRIPTIVE
-NV,2,129,764,0.168848167539267,higher positive relative observed NFIP presence,DESCRIPTIVE
+NV,0,276,764,0.3612565445026178,no observed NFIP policy,DESCRIPTIVE
+NV,1,361,764,0.4725130890052356,lower positive relative observed NFIP presence,DESCRIPTIVE
+NV,2,127,764,0.1662303664921466,higher positive relative observed NFIP presence,DESCRIPTIVE
 NY,-1,25,5120,0.0048828125,observed NFIP policy present but ratio undefined (no owner-occupied single-family stock in the tract),DESCRIPTIVE
 NY,0,1687,5120,0.3294921875,no observed NFIP policy,DESCRIPTIVE
 NY,1,1517,5120,0.2962890625,lower positive relative observed NFIP presence,DESCRIPTIVE
@@ -118,49 +118,49 @@ OH,0,1041,3124,0.3332266325224072,no observed NFIP policy,DESCRIPTIVE
 OH,1,1545,3124,0.4945582586427657,lower positive relative observed NFIP presence,DESCRIPTIVE
 OH,2,538,3124,0.17221510883482716,higher positive relative observed NFIP presence,DESCRIPTIVE
 OK,0,266,1181,0.2252328535139712,no observed NFIP policy,DESCRIPTIVE
-OK,1,563,1181,0.47671464860287893,lower positive relative observed NFIP presence,DESCRIPTIVE
-OK,2,352,1181,0.29805249788314986,higher positive relative observed NFIP presence,DESCRIPTIVE
-OR,0,165,987,0.16717325227963525,no observed NFIP policy,DESCRIPTIVE
-OR,1,429,987,0.43465045592705165,lower positive relative observed NFIP presence,DESCRIPTIVE
+OK,1,562,1181,0.4758679085520745,lower positive relative observed NFIP presence,DESCRIPTIVE
+OK,2,353,1181,0.2988992379339543,higher positive relative observed NFIP presence,DESCRIPTIVE
+OR,0,166,987,0.16818642350557245,no observed NFIP policy,DESCRIPTIVE
+OR,1,428,987,0.4336372847011145,lower positive relative observed NFIP presence,DESCRIPTIVE
 OR,2,393,987,0.3981762917933131,higher positive relative observed NFIP presence,DESCRIPTIVE
 PA,-1,1,3367,0.000297000297000297,observed NFIP policy present but ratio undefined (no owner-occupied single-family stock in the tract),DESCRIPTIVE
-PA,0,736,3367,0.21859221859221858,no observed NFIP policy,DESCRIPTIVE
-PA,1,1643,3367,0.487971487971488,lower positive relative observed NFIP presence,DESCRIPTIVE
+PA,0,738,3367,0.2191862191862192,no observed NFIP policy,DESCRIPTIVE
+PA,1,1641,3367,0.4873774873774874,lower positive relative observed NFIP presence,DESCRIPTIVE
 PA,2,987,3367,0.29313929313929316,higher positive relative observed NFIP presence,DESCRIPTIVE
 RI,0,55,245,0.22448979591836735,no observed NFIP policy,DESCRIPTIVE
-RI,1,87,245,0.3551020408163265,lower positive relative observed NFIP presence,DESCRIPTIVE
-RI,2,103,245,0.4204081632653061,higher positive relative observed NFIP presence,DESCRIPTIVE
-SC,0,205,1293,0.1585460170146945,no observed NFIP policy,DESCRIPTIVE
-SC,1,442,1293,0.34184068058778033,lower positive relative observed NFIP presence,DESCRIPTIVE
-SC,2,646,1293,0.49961330239752516,higher positive relative observed NFIP presence,DESCRIPTIVE
+RI,1,86,245,0.3510204081632653,lower positive relative observed NFIP presence,DESCRIPTIVE
+RI,2,104,245,0.42448979591836733,higher positive relative observed NFIP presence,DESCRIPTIVE
+SC,0,206,1293,0.15931941221964424,no observed NFIP policy,DESCRIPTIVE
+SC,1,443,1293,0.34261407579273007,lower positive relative observed NFIP presence,DESCRIPTIVE
+SC,2,644,1293,0.4980665119876257,higher positive relative observed NFIP presence,DESCRIPTIVE
 SD,0,61,240,0.25416666666666665,no observed NFIP policy,DESCRIPTIVE
 SD,1,123,240,0.5125,lower positive relative observed NFIP presence,DESCRIPTIVE
 SD,2,56,240,0.23333333333333334,higher positive relative observed NFIP presence,DESCRIPTIVE
-TN,0,250,1668,0.1498800959232614,no observed NFIP policy,DESCRIPTIVE
-TN,1,832,1668,0.4988009592326139,lower positive relative observed NFIP presence,DESCRIPTIVE
-TN,2,586,1668,0.3513189448441247,higher positive relative observed NFIP presence,DESCRIPTIVE
+TN,0,248,1668,0.1486810551558753,no observed NFIP policy,DESCRIPTIVE
+TN,1,835,1668,0.500599520383693,lower positive relative observed NFIP presence,DESCRIPTIVE
+TN,2,585,1668,0.35071942446043164,higher positive relative observed NFIP presence,DESCRIPTIVE
 TX,-1,13,6687,0.0019440705847166143,observed NFIP policy present but ratio undefined (no owner-occupied single-family stock in the tract),DESCRIPTIVE
-TX,0,759,6687,0.11350381336922387,no observed NFIP policy,DESCRIPTIVE
-TX,1,1721,6687,0.25736503663825333,lower positive relative observed NFIP presence,DESCRIPTIVE
-TX,2,4194,6687,0.6271870794078062,higher positive relative observed NFIP presence,DESCRIPTIVE
-UT,0,182,702,0.25925925925925924,no observed NFIP policy,DESCRIPTIVE
-UT,1,415,702,0.5911680911680912,lower positive relative observed NFIP presence,DESCRIPTIVE
+TX,0,761,6687,0.11380290115148796,no observed NFIP policy,DESCRIPTIVE
+TX,1,1717,6687,0.25676686107372515,lower positive relative observed NFIP presence,DESCRIPTIVE
+TX,2,4196,6687,0.6274861671900703,higher positive relative observed NFIP presence,DESCRIPTIVE
+UT,0,181,702,0.25783475783475784,no observed NFIP policy,DESCRIPTIVE
+UT,1,416,702,0.5925925925925926,lower positive relative observed NFIP presence,DESCRIPTIVE
 UT,2,105,702,0.14957264957264957,higher positive relative observed NFIP presence,DESCRIPTIVE
-VA,0,230,2138,0.10757717492984098,no observed NFIP policy,DESCRIPTIVE
-VA,1,768,2138,0.3592142188961646,lower positive relative observed NFIP presence,DESCRIPTIVE
+VA,0,231,2138,0.10804490177736202,no observed NFIP policy,DESCRIPTIVE
+VA,1,767,2138,0.3587464920486436,lower positive relative observed NFIP presence,DESCRIPTIVE
 VA,2,1140,2138,0.5332086061739943,higher positive relative observed NFIP presence,DESCRIPTIVE
 VT,0,20,192,0.10416666666666667,no observed NFIP policy,DESCRIPTIVE
 VT,1,69,192,0.359375,lower positive relative observed NFIP presence,DESCRIPTIVE
 VT,2,103,192,0.5364583333333334,higher positive relative observed NFIP presence,DESCRIPTIVE
-WA,0,452,1759,0.25696418419556566,no observed NFIP policy,DESCRIPTIVE
-WA,1,847,1759,0.4815235929505401,lower positive relative observed NFIP presence,DESCRIPTIVE
-WA,2,460,1759,0.26151222285389425,higher positive relative observed NFIP presence,DESCRIPTIVE
-WI,0,418,1518,0.2753623188405797,no observed NFIP policy,DESCRIPTIVE
+WA,0,451,1759,0.25639567936327456,no observed NFIP policy,DESCRIPTIVE
+WA,1,850,1759,0.4832291074474133,lower positive relative observed NFIP presence,DESCRIPTIVE
+WA,2,458,1759,0.2603752131893121,higher positive relative observed NFIP presence,DESCRIPTIVE
+WI,0,419,1518,0.27602108036890644,no observed NFIP policy,DESCRIPTIVE
 WI,1,867,1518,0.5711462450592886,lower positive relative observed NFIP presence,DESCRIPTIVE
-WI,2,233,1518,0.15349143610013175,higher positive relative observed NFIP presence,DESCRIPTIVE
+WI,2,232,1518,0.152832674571805,higher positive relative observed NFIP presence,DESCRIPTIVE
 WV,0,51,542,0.0940959409594096,no observed NFIP policy,DESCRIPTIVE
-WV,1,196,542,0.36162361623616235,lower positive relative observed NFIP presence,DESCRIPTIVE
-WV,2,295,542,0.544280442804428,higher positive relative observed NFIP presence,DESCRIPTIVE
+WV,1,197,542,0.3634686346863469,lower positive relative observed NFIP presence,DESCRIPTIVE
+WV,2,294,542,0.5424354243542435,higher positive relative observed NFIP presence,DESCRIPTIVE
 WY,0,31,158,0.1962025316455696,no observed NFIP policy,DESCRIPTIVE
-WY,1,83,158,0.5253164556962026,lower positive relative observed NFIP presence,DESCRIPTIVE
-WY,2,44,158,0.27848101265822783,higher positive relative observed NFIP presence,DESCRIPTIVE
+WY,1,82,158,0.5189873417721519,lower positive relative observed NFIP presence,DESCRIPTIVE
+WY,2,45,158,0.2848101265822785,higher positive relative observed NFIP presence,DESCRIPTIVE

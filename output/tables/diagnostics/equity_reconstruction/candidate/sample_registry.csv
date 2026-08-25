@@ -6,28 +6,28 @@ any_nfip_2024,4. outcome valid (final regression sample),82386,3142,all eligible
 coverage_per_policy,"1. starting universe (ACS-valid, 51 units)",82386,3142,"ACS-valid tracts in the 51 analysis units: poverty_total > 0, tenure_total > 0, owner_units_total > 0; territories excluded; zero-policy tracts RETAINED"
 coverage_per_policy,2. geography valid,82386,3142,territories excluded; tract key unique
 coverage_per_policy,3. covariates complete,82386,3142,poverty_pct + log_owner_occ_sfh + flood_eal
-coverage_per_policy,4. outcome valid (final regression sample),64015,2927,eligible tracts with an observed NFIP policy
+coverage_per_policy,4. outcome valid (final regression sample),63992,2927,eligible tracts with an observed NFIP policy
 contents_coverage_share,"1. starting universe (ACS-valid, 51 units)",82386,3142,"ACS-valid tracts in the 51 analysis units: poverty_total > 0, tenure_total > 0, owner_units_total > 0; territories excluded; zero-policy tracts RETAINED"
 contents_coverage_share,2. geography valid,82386,3142,territories excluded; tract key unique
 contents_coverage_share,3. covariates complete,82386,3142,poverty_pct + log_owner_occ_sfh + flood_eal
-contents_coverage_share,4. outcome valid (final regression sample),64015,2927,eligible tracts with an observed NFIP policy
+contents_coverage_share,4. outcome valid (final regression sample),63992,2927,eligible tracts with an observed NFIP policy
 building_deductible_per_policy,"1. starting universe (ACS-valid, 51 units)",82386,3142,"ACS-valid tracts in the 51 analysis units: poverty_total > 0, tenure_total > 0, owner_units_total > 0; territories excluded; zero-policy tracts RETAINED"
 building_deductible_per_policy,2. geography valid,82386,3142,territories excluded; tract key unique
 building_deductible_per_policy,3. covariates complete,82386,3142,poverty_pct + log_owner_occ_sfh + flood_eal
-building_deductible_per_policy,4. outcome valid (final regression sample),63956,2927,eligible NFIP-positive tracts with a defined building deductible (n_ded_b_y1 > 0)
+building_deductible_per_policy,4. outcome valid (final regression sample),63931,2927,eligible NFIP-positive tracts with a defined building deductible (n_ded_b_y1 > 0)
 CER,1. eligible ACS-valid tract universe,82386,3142,
-CER,2. canonical SQ2 panel (pop_cer),24465,1986,"baseline floor: n_policies_2023 >= 10 (cell-level); 2024 may be zero, so exits are retained"
-CER,3. change metric defined,24465,1986,the indicator is undefined where its 2023 denominator is zero or missing
-CER,4. covariates complete (both vintages),24432,1986,the common sample used for the vintage comparison
+CER,2. canonical SQ2 panel (pop_cer),24456,1986,"baseline floor: n_policies_2023 >= 10 (cell-level); 2024 may be zero, so exits are retained"
+CER,3. change metric defined,24456,1986,the indicator is undefined where its 2023 denominator is zero or missing
+CER,4. covariates complete (both vintages),24423,1986,the common sample used for the vintage comparison
 CDI,1. eligible ACS-valid tract universe,82386,3142,
-CDI,2. canonical SQ2 panel (pop_cdidii),23336,1928,"balanced floor: n_policies >= 10 in BOTH 2023 and 2024 (cell-level), so the intensive means are stable"
-CDI,3. change metric defined,23336,1928,the indicator is undefined where its 2023 denominator is zero or missing
-CDI,4. covariates complete (both vintages),23304,1928,the common sample used for the vintage comparison
+CDI,2. canonical SQ2 panel (pop_cdidii),23337,1924,"balanced floor: n_policies >= 10 in BOTH 2023 and 2024 (cell-level), so the intensive means are stable"
+CDI,3. change metric defined,23337,1924,the indicator is undefined where its 2023 denominator is zero or missing
+CDI,4. covariates complete (both vintages),23305,1924,the common sample used for the vintage comparison
 CTU,1. eligible ACS-valid tract universe,82386,3142,
-CTU,2. canonical SQ2 panel (pop_cdidii),23336,1928,balanced floor: n_policies >= 10 in BOTH 2023 and 2024 (cell-level)
-CTU,3. change metric defined,23336,1928,the indicator is undefined where its 2023 denominator is zero or missing
-CTU,4. covariates complete (both vintages),23304,1928,the common sample used for the vintage comparison
+CTU,2. canonical SQ2 panel (pop_cdidii),23337,1924,balanced floor: n_policies >= 10 in BOTH 2023 and 2024 (cell-level)
+CTU,3. change metric defined,23337,1924,the indicator is undefined where its 2023 denominator is zero or missing
+CTU,4. covariates complete (both vintages),23305,1924,the common sample used for the vintage comparison
 DII_building,1. eligible ACS-valid tract universe,82386,3142,
-DII_building,2. canonical SQ2 panel (pop_cdidii),23336,1928,balanced floor: n_policies >= 10 in BOTH 2023 and 2024 (cell-level)
-DII_building,3. change metric defined,23336,1928,the indicator is undefined where its 2023 denominator is zero or missing
-DII_building,4. covariates complete (both vintages),23304,1928,the common sample used for the vintage comparison
+DII_building,2. canonical SQ2 panel (pop_cdidii),23337,1924,balanced floor: n_policies >= 10 in BOTH 2023 and 2024 (cell-level)
+DII_building,3. change metric defined,23337,1924,the indicator is undefined where its 2023 denominator is zero or missing
+DII_building,4. covariates complete (both vintages),23305,1924,the common sample used for the vintage comparison
