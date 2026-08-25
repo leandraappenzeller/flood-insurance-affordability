@@ -64,12 +64,22 @@ filter 25 (`tenantIndicator = false`) stays applied everywhere, including
 filter 23 (`buildingDescriptionCode`)
     admits 18 and 19 additionally under mobile_home, so that the filter agrees
     with the stage-00 selector instead of cutting a second, narrower universe
-    out of it. Measured on the re-pulled extract at 2024-12-31, this changes
-    nothing in practice — the universe holds 2 records coded 18 and 0 coded 19,
-    against 27,747 NULL and 27,227 coded 1 (Main House) — because the field
-    describes the USE of a building, not its construction. The universe rests on
-    the occupancy/floor codes alone; 23 admits the two codes so that a future
-    extract in which FEMA does use them is not silently cut.
+    out of it.
+
+    MEASURED, and worth citing: inside the mobile_home structural universe in
+    force at 2024-12-31 on the 2026-08-25 extract (n = 55,192), the code is
+    **NULL for 50.27 % (27,747) and 1 = "Main House" for 49.33 % (27,227)**;
+    exactly **2** records carry 18 (Manufactured Home) and **0** carry 19
+    (Travel Trailer). So `buildingDescriptionCode` neither confirms nor
+    contradicts the mobile-home identification: the dictionary defines it as
+    "the description of the USE of the insured building", and a lived-in
+    manufactured home is coded by its use as the main house. **The universe
+    rests on `occupancyType` and the floor code alone.** Admitting 18 and 19
+    therefore changes nothing today (both option (a) and option (b) of the
+    2026-08-25 gate admit the same 54,976 records); it is there so that an
+    extract in which FEMA does populate the field is not silently cut. What
+    filter 23 does remove from this universe is 216 records (0.39 %) carrying
+    codes 8, 2, 13, 12, 5, 11 and 6.
 
 THE UNDOCUMENTED ZERO
 ---------------------

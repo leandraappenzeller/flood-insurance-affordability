@@ -55,31 +55,59 @@ def _clauses(sql: str) -> list[str]:
     return [_norm(c) for c in re.split(r"\bAND\b(?![^()]*\))", sql) if c.strip()]
 
 
-#: The commit this brief started from. `owner_sfh` must reproduce what the
-#: pipeline did THERE, which is what the frozen artefacts were built with.
-ANCHOR = "47a7d2744679837bfd211a8ecf01f4bfba99a2c1"
+#: THE COMMIT WHOSE ARTEFACTS ARE FROZEN.
+#:
+#: `47a7d27` is the state the SQ1 and SQ2 baselines, the ledger and the tracked
+#: SQ3 tables were produced from, and the last commit at which stages 00 and 03
+#: still spelled their predicates out as literals. `owner_sfh` must reproduce
+#: THOSE predicates — reproducing the current working tree would only prove that
+#: `nfip_universes` agrees with itself, since the stages now read from it.
+#:
+#: Named here rather than inlined so that the next re-freeze changes one line
+#: and so that a reader can see what the hash is without reading the function.
+ANCHOR: str = "47a7d2744679837bfd211a8ecf01f4bfba99a2c1"
+
+
+class AnchorUnavailable(Exception):
+    """The anchor commit's blob could not be read (shallow clone, gc'd object,
+    git not installed). A reason to SKIP, never to error: the property under
+    test is about this repository's history, and a checkout that does not carry
+    that history cannot answer the question either way."""
 
 
 def _stage_source(name: str) -> str:
     return open(os.path.join(SRC, name), encoding="utf-8").read()
 
 
-def _anchor_source(name: str) -> str:
-    """A stage's source AS OF THE ANCHOR.
+def _read_anchor_blob(name: str) -> str:
+    """`git show <ANCHOR>:src/<name>`, or raise AnchorUnavailable.
 
-    The stages now READ their predicates from `nfip_universes` instead of
-    spelling them out, so comparing against the working tree would compare the
-    module with itself. The anchor is the last commit at which the literals were
-    still in the stages, and it is the state the frozen artefacts correspond to
-    — so it is the only honest thing to pin against.
+    Separated from the skipping wrapper so the failure path can be tested
+    without a second checkout.
     """
     import subprocess
-    out = subprocess.run(["git", "show", f"{ANCHOR}:src/{name}"],
-                         cwd=REPO_ROOT, capture_output=True, text=True,
-                         encoding="utf-8")
+    try:
+        out = subprocess.run(["git", "show", f"{ANCHOR}:src/{name}"],
+                             cwd=REPO_ROOT, capture_output=True, text=True,
+                             encoding="utf-8")
+    except (OSError, ValueError) as exc:            # git absent, bad encoding
+        raise AnchorUnavailable(f"could not run git: {exc}") from exc
     if out.returncode != 0:
-        pytest.skip(f"anchor {ANCHOR[:7]} not reachable: {out.stderr.strip()}")
+        raise AnchorUnavailable(
+            f"git show {ANCHOR[:7]}:src/{name} failed "
+            f"(rc={out.returncode}): {(out.stderr or '').strip() or 'no stderr'}")
+    if not out.stdout.strip():
+        raise AnchorUnavailable(
+            f"git show {ANCHOR[:7]}:src/{name} returned nothing")
     return out.stdout
+
+
+def _anchor_source(name: str) -> str:
+    """A stage's source as of the anchor; skips when the history is not here."""
+    try:
+        return _read_anchor_blob(name)
+    except AnchorUnavailable as exc:
+        pytest.skip(f"anchor {ANCHOR[:7]} not available: {exc}")
 
 
 # =============================================================
@@ -268,3 +296,49 @@ class TestRuleSet:
         """One list of universes, not two."""
         import core_io
         assert tuple(U.UNIVERSES) == tuple(core_io.UNIVERSES)
+
+
+# =============================================================
+# 5. THE ANCHOR LOOKUP FAILS BY SKIPPING, NEVER BY ERRORING
+# =============================================================
+
+class TestAnchorAvailability:
+    """A checkout without this repository's history — a shallow clone, a
+    gc'd object, a machine without git — cannot answer whether owner_sfh
+    reproduces the anchor. That is a SKIP with the reason attached, not a red
+    test: a red test there would report the checkout, not the code."""
+
+    def test_the_anchor_is_a_named_constant_with_a_full_hash(self):
+        assert len(ANCHOR) == 40
+        assert all(c in "0123456789abcdef" for c in ANCHOR)
+
+    def test_an_unreachable_object_raises_anchor_unavailable(self, monkeypatch):
+        monkeypatch.setattr(sys.modules[__name__], "ANCHOR", "0" * 40)
+        with pytest.raises(AnchorUnavailable, match="failed"):
+            _read_anchor_blob("00_nfip_data_load.py")
+
+    def test_a_missing_path_at_the_anchor_raises_anchor_unavailable(self):
+        with pytest.raises(AnchorUnavailable):
+            _read_anchor_blob("no_such_stage_at_the_anchor.py")
+
+    def test_git_being_absent_raises_anchor_unavailable(self, monkeypatch):
+        import subprocess
+
+        def _no_git(*a, **k):
+            raise OSError("git not found")
+
+        monkeypatch.setattr(subprocess, "run", _no_git)
+        with pytest.raises(AnchorUnavailable, match="could not run git"):
+            _read_anchor_blob("00_nfip_data_load.py")
+
+    def test_the_wrapper_skips_rather_than_propagating(self, monkeypatch):
+        monkeypatch.setattr(sys.modules[__name__], "ANCHOR", "0" * 40)
+        with pytest.raises(pytest.skip.Exception) as exc:
+            _anchor_source("00_nfip_data_load.py")
+        assert "not available" in str(exc.value)
+
+    def test_the_anchor_is_reachable_here(self):
+        """Not a tautology: if this skips, the two clause tests above skipped
+        too, and the run must not be read as having proved invariance."""
+        text = _read_anchor_blob("00_nfip_data_load.py")
+        assert "PRE-FILTER 1" in text
