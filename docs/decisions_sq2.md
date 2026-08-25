@@ -1124,3 +1124,31 @@ threshold at all.
 * **`holm_correction()` retention reconfirmed, 2026-08-24 (author decision).** Retention of `holm_correction` reconfirmed against a cleanup proposal; no new argument existed. The 2026-08-20 rationale governs: it is a correct, tested general utility, and deleting it would discard work without making D-A any firmer. No code, test or cross-reference change was made — the cleanup item that proposed removing it was stale.
 
 * **`tau_ci_*` removal rejected, 2026-08-24 (author decision).** The `tau_ci_*` columns REMAIN as the Hansen comparison layer. Removal was costed and rejected: it cascades across three ledger-guarded artefacts (`threshold_h3_summary.csv` — 17 columns, `threshold_h3_robustness.csv`, and the twelve `threshold_h3_lr_profile_*.parquet` — 4 columns), forces a baseline re-capture and a figure-input-contract re-run, and yields no numerical gain. Partial removal would make the artefact MORE misleading, because `tau_ci_readout` and `tau_ci_is_set_not_interval` are precisely what stop a reader treating the outer bounds as an interval. The 2026-08-22 supersession by the HLS set stays documented in the artefact header and in the script-10 banner. `sq2_slopes.py` / `10e` read none of these columns.
+
+## D-G — Provenance re-pull and the 2024→2025 replication window (2026-08-25)
+
+Decided by the author, 2026-08-25, before any 2025 estimate exists.
+
+1. Re-pull. The local NFIP extract is right-censored at approx. 2025-09 and carries no
+   recorded pull date (docs/sq2_snapshot_2025_feasibility.md, C1, Open). A fresh
+   OpenFEMA v2 FimaNfipPolicies extract will be pulled before the v2 deprecation date
+   2026-10-15, with stage-00 provenance recorded: pull timestamp UTC, publisher
+   lastDataSetRefresh, sha256, endpoint and filter (docs/sq2_parked_items.md:27-28).
+2. Re-freeze. The new extract replaces the old one for EVERY analysis year. Late-arriving
+   cancellations (1.65 % of 2024 cancellations, feasibility C3) will move the 2023 and
+   2024 snapshots slightly; all frozen SQ1/SQ2/SQ3 artefacts are re-materialised from
+   the new extract in one full run and re-frozen. Two extracts in one design are not
+   permitted.
+3. 2025 window. A second, separately configured pass with YEARS = [2024, 2025] replicates
+   H2 (mean changes) and H3 (threshold test) on the 2024→2025 change outcomes, with
+   q = FIAR_median 2024 (ACS 2020–2024) and controls at the 2024 baseline. No 2025 FIAR
+   level is produced: no ACS 5-year vintage ending in 2025 exists before Dec 2026.
+   The [2023, 2024] pass remains primary; the [2024, 2025] pass is a labelled
+   replication in a parallel output tree (audit option A,
+   output/tables/diagnostics/equity_2022_extension_audit/2022_extension_audit_report.md, §D).
+   A production three-year configuration remains forbidden until the 60 min/max(YEARS)
+   sites are refactored (same report, §D).
+4. Verdict rule. The 2024→2025 pass issues its own per-indicator H3 verdicts under
+   Variant A; it is never pooled with, and never tested against, the 2023→2024 pass.
+   A formal test of equality across windows is NOT performed (shared 2024 snapshot,
+   overlapping tracts; audit §F, Unresolved).

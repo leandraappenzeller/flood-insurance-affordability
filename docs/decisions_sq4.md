@@ -2148,3 +2148,29 @@ explicit freeze pins exact. H6a, H6b, H7, H8 and H9 keep their numbers.
 for the same reason their contents keep the SQ4 label. `scripts/sq4_*.py` and
 `output/tables/sq4/diagnostics/` likewise: they are the record of decisions taken
 while the analysis was SQ4, and frozen provenance strings name them.
+
+## 2022 targeted extension and the 2025 change window (2026-08-25)
+
+Decided by the author, 2026-08-25, before any 2022 or 2025 equity estimate is read.
+
+1. 2022, targeted extension (audit recommendation D, adopted): a second pass with
+   YEARS = [2022, 2023] in a parallel output tree produces (i) H6a levels 2022 on the
+   four prespecified margins, (ii) H6b changes 2022→2023 on the same four margins,
+   (iii) NFIP presence and hotspot persistence across the three snapshots.
+   Not added: H7 2022, CRS 2022, race 2022→2023, FIAR 2022 (audit §E, low value).
+2. Presentation: side by side with the frozen 2023→2024 block, never a test of one
+   interval against the other. The 15.55 % legacy-rated share of the 2022 book and the
+   deductible-menu shift (EQ22-007/008) are stated wherever a 2022→2023 level appears;
+   the poverty gradients are reported as the protected quantity (r = +0.008 between
+   legacy share and tract poverty).
+3. Required production changes, from 52_future_change_manifest.csv: ACS_VINTAGE[2022] =
+   2022; CPI-U 2022 annual average 292.655 with retrieval date in
+   data/reference/cpi_u_reference.csv; parameterise sq3_equity_core.YEAR / YEAR_BASE
+   and derive BASELINE_SUFFIX; output-tree switch; pin 09_SQ1_national.PRIMARY_YEAR.
+   NFIP_PATH re-pointed 2026-08-25 (done).
+4. 2025 in SQ3: OPEN. Candidate is H6b 2024→2025 on the four margins (baseline-2024
+   controls, no ACS 2025 required); H6a 2025 levels are excluded (no ACS match).
+   Decision after the re-pull, before any 2025 estimate is read.
+5. The one REQUIRES_AUTHOR_DECISION row of the audit (22 legacy-regime code values,
+   55_implementation_checks.csv) is resolved as: no analytical change; composition
+   reported, not modelled.
