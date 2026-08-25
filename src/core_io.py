@@ -312,6 +312,19 @@ def run_root() -> str:
     return run_context().run_root
 
 
+def primary_years() -> tuple[int, ...]:
+    """`config.YEARS` — the PRIMARY pair, whatever pass is running.
+
+    A different question from `run_context().years`, which is THIS run's pair.
+    Some quantities are deliberately national-primary and must not be re-derived
+    per pass — the income-tercile cut points above all. Bands cut on each pass's
+    own baseline would put the same tract in different income groups depending
+    on which pass looked at it, and the three passes would stop being
+    comparable, which is the only reason for running them side by side.
+    """
+    return _resolve_years("primary")
+
+
 def assert_not_primary_tree(path: str, ctx: "RunContext | None" = None) -> str:
     """Refuse a path that a pass or universe would resolve into the primary tree.
 

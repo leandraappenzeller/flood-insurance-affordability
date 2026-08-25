@@ -469,3 +469,132 @@ def test_2022_is_registered_for_the_extension_pass():
     acs = _load_acs_registry()
     assert acs.ACS_VINTAGE[2022] == 2022
     assert acs.acs_level_is_valid(2022) is True
+
+
+# =============================================================
+# 8. NATIONAL-PRIMARY TERCILE CUTS, AND THE D-H DELTA TABLE
+# =============================================================
+
+def _load_threshold():
+    spec = importlib.util.spec_from_file_location(
+        "_threshold_for_test", os.path.join(SRC, "10_SQ2_threshold.py"))
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["_threshold_for_test"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class TestTercileCutsAreNationalPrimary:
+    """A tract's income band must not depend on which pass looked at it.
+
+    The three intervals are reported side by side (D-J item 3). If each pass cut
+    its own terciles, the same tract could be "low" in one block and "medium" in
+    another purely because the cut points moved — and side-by-side bands that do
+    not mean the same thing are worse than no bands at all.
+    """
+
+    def test_the_primary_run_reads_its_own_baseline(self):
+        tr = _load_threshold()
+        proc = os.path.join(core_io.repo_root(), "data", "processed")
+        path, rec = tr.tercile_cut_source(proc)
+        assert path.startswith(proc)
+        assert str(tr.BASELINE_YEAR) in os.path.basename(path)
+        assert rec["income_tercile_cuts_scope"] == "national-primary"
+        assert rec["pass_role"] == "primary"
+
+    @pytest.mark.parametrize("var,value,role", [
+        ("FIA_PAIR", "2022_2023", "extension_2022_2023"),
+        ("FIA_PAIR", "2024_2025", "replication_2024_2025"),
+        ("FIA_UNIVERSE", "mobile_home", "universe_mobile_home"),
+        ("FIA_UNIVERSE", "rental_sfh", "universe_rental_sfh"),
+    ])
+    def test_a_pass_reads_the_primary_trees_cuts(self, monkeypatch, var,
+                                                 value, role):
+        monkeypatch.setenv(var, value)
+        tr = _load_threshold()
+        ctx = core_io.run_context()
+        proc = os.path.join(ctx.run_root, "data", "processed")
+        path, rec = tr.tercile_cut_source(proc)
+        primary_base = min(core_io.primary_years())
+        # the PRIMARY tree, and the PRIMARY baseline year — not this run's
+        assert path.startswith(os.path.join(ctx.repo_root, "data", "processed"))
+        assert not path.startswith(proc) or ctx.is_primary
+        assert f"_{primary_base}." in os.path.basename(path)
+        assert rec["pass_role"] == role
+        assert "does not depend on which pass" in rec["income_tercile_cuts_note"]
+
+    def test_the_pass_baseline_is_not_what_is_read(self, monkeypatch):
+        """The point of the rule, stated as its own test: the [2022, 2023] pass
+        has BASELINE_YEAR 2022 and still cuts on 2023."""
+        monkeypatch.setenv("FIA_PAIR", "2022_2023")
+        tr = _load_threshold()
+        assert tr.BASELINE_YEAR == 2022
+        path, _ = tr.tercile_cut_source(
+            os.path.join(core_io.run_context().run_root, "data", "processed"))
+        assert "_2023." in os.path.basename(path)
+        assert "_2022." not in os.path.basename(path)
+
+    def test_the_manifest_block_records_the_file_not_a_claim(self):
+        tr = _load_threshold()
+        _, rec = tr.tercile_cut_source(
+            os.path.join(core_io.repo_root(), "data", "processed"))
+        assert set(rec) == {"income_tercile_cuts_source",
+                            "income_tercile_cuts_scope",
+                            "income_tercile_cuts_note", "pass_role"}
+        assert rec["income_tercile_cuts_source"].startswith("data/processed/")
+
+
+class TestPairEligibilityDelta:
+    """D-H is open; this table is what should decide it."""
+
+    def test_the_primary_run_writes_nothing(self):
+        tr = _load_threshold()
+        dirs = tr.resolve_out_dirs("final", core_io.repo_root())
+        assert tr.write_pair_eligibility_delta(
+            dirs["proc_dir"], dirs["results_dir"]) is None
+
+    def test_a_pass_writes_into_its_own_tree(self, monkeypatch, tmp_path):
+        monkeypatch.setenv("FIA_PAIR", "2024_2025")
+        tr = _load_threshold()
+        ctx = core_io.run_context()
+        results = tmp_path / "sq2"
+        path = tr.write_pair_eligibility_delta(
+            os.path.join(ctx.run_root, "data", "processed"), str(results))
+        assert path is not None
+        assert os.path.basename(path) == tr.PAIR_ELIGIBILITY_DELTA_FILENAME
+        text = open(path, encoding="utf-8").read()
+        assert "replication_2024_2025" in text
+        assert "pass_specific" in text
+        assert "D-H OPEN" in text
+
+    def test_the_shared_year_is_what_is_compared(self, monkeypatch, tmp_path):
+        """2024 is in both the pass's pair and the primary's; 2025 is not."""
+        monkeypatch.setenv("FIA_PAIR", "2024_2025")
+        tr = _load_threshold()
+        ctx = core_io.run_context()
+        path = tr.write_pair_eligibility_delta(
+            os.path.join(ctx.run_root, "data", "processed"), str(tmp_path))
+        rows = open(path, encoding="utf-8").read().splitlines()[1:]
+        years = {r.split(",")[2] for r in rows if r.strip()}
+        assert years == {"2024"}
+
+    def test_a_missing_file_is_reported_not_skipped(self, monkeypatch, tmp_path):
+        """No run has happened yet, so the pass has no tract file. That is a
+        row saying so, not an absent row."""
+        monkeypatch.setenv("FIA_PAIR", "2024_2025")
+        tr = _load_threshold()
+        path = tr.write_pair_eligibility_delta(
+            str(tmp_path / "nonexistent_proc"), str(tmp_path))
+        text = open(path, encoding="utf-8").read()
+        assert "NOT COMPARABLE" in text
+        assert "has no such file" in text
+
+    def test_it_refuses_to_write_into_the_primary_tree(self, monkeypatch):
+        monkeypatch.setenv("FIA_PAIR", "2024_2025")
+        tr = _load_threshold()
+        primary_results = os.path.join(core_io.repo_root(), "output",
+                                       "tables", "sq2")
+        with pytest.raises(RuntimeError, match="primary tree"):
+            tr.write_pair_eligibility_delta(
+                os.path.join(core_io.repo_root(), "data", "processed"),
+                primary_results)

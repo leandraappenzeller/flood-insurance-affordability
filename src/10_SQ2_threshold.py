@@ -2141,10 +2141,53 @@ def _national_income_tercile_cuts(proc_dir: str) -> Tuple[float, float]:
     then had to import a digit-prefixed ANALYSIS stage by file path to reach the
     one definition of "low / medium / high income" the whole thesis rests on.
     The definition now sits in the neutral numerical layer; this function only
-    turns *proc_dir* into the baseline fiar_tract path.
+    turns *proc_dir* into the baseline fiar_tract path — through
+    `tercile_cut_source`, which keeps the cuts national-primary in every pass.
     """
-    return core_stats.national_income_tercile_cuts(
-        os.path.join(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=BASELINE_YEAR)))
+    path, _ = tercile_cut_source(proc_dir)
+    return core_stats.national_income_tercile_cuts(path)
+
+
+def tercile_cut_source(proc_dir: str) -> Tuple[str, dict]:
+    """The ONE file the income terciles are cut on, and the record of why.
+
+    THE CUTS ARE NATIONAL-PRIMARY IN EVERY PASS AND EVERY UNIVERSE.
+
+    Under the primary pass this resolves exactly as it always did:
+    `proc_dir/fiar_tract_B19013_<BASELINE_YEAR>.parquet`, with `proc_dir` the
+    primary tree and the baseline 2023. Under a pass or a universe it resolves
+    to the PRIMARY tree's file for the PRIMARY baseline year — not this run's.
+
+    That is the point of the exercise. If each pass cut its own terciles, the
+    same tract could be "low income" in the [2023, 2024] block and "medium" in
+    the [2022, 2023] block purely because the cut points moved. The three
+    intervals are reported side by side (docs/decisions_sq4.md, D-J item 3), and
+    side-by-side bands that do not mean the same thing are worse than no bands.
+
+    Returns the path and a manifest block, so a run RECORDS which file its bands
+    came from instead of asserting that they were national.
+    """
+    ctx = core_io.run_context()
+    if ctx.is_primary:
+        path = os.path.join(
+            proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=BASELINE_YEAR))
+        note = "primary run: the cuts come from this run's own baseline file"
+    else:
+        primary_base = min(core_io.primary_years())
+        path = os.path.join(
+            ctx.repo_root, "data", "processed",
+            FIAR_TRACT_FILENAME_TMPL.format(year=primary_base))
+        note = (f"pass/universe run ({ctx.pass_role}): the income-tercile cuts "
+                f"are read from the PRIMARY tree's {primary_base} baseline, so "
+                f"a tract's income band does not depend on which pass looked "
+                f"at it")
+    return path, {
+        "income_tercile_cuts_source":
+            core_io.project_relative(path, ctx.repo_root),
+        "income_tercile_cuts_scope": "national-primary",
+        "income_tercile_cuts_note": note,
+        "pass_role": ctx.pass_role,
+    }
 
 
 def _income_tercile_masks(
@@ -3010,6 +3053,86 @@ def resolve_out_dirs(mode: str, base_dir: str) -> dict[str, str]:
     root = os.path.join(base_dir, SMOKE_SUBDIR)
     return {k: os.path.join(root, os.path.relpath(p, base_dir))
             for k, p in final.items()}
+
+
+PAIR_ELIGIBILITY_DELTA_FILENAME = "pair_eligibility_delta.csv"
+
+
+def write_pair_eligibility_delta(proc_dir: str, results_dir: str) -> str | None:
+    """How this pass's eligible tract set differs from the primary's, per year.
+
+    D-H IS OPEN, AND THIS TABLE IS WHAT SHOULD DECIDE IT.
+
+    Stage 07 retains a tract only if it matches ACS in the years the run asks
+    for, so the [2024, 2025] pass's 2024 tract set need not equal the primary
+    run's 2024 tract set even though both describe 2024: the pass's retention
+    also depends on 2025, the primary's on 2023. The two candidate rules are
+
+      (a) PASS-SPECIFIC eligibility — each pass uses its own set. Implemented
+          here as the default (2022 audit, A15): it keeps every pass internally
+          consistent, which is what a within-pass change model needs.
+      (b) RESTRICT to the primary's 2024 set — comparable across passes, at the
+          cost of dropping tracts the pass legitimately observes.
+
+    Neither is obviously right and the choice is the author's. Rather than argue
+    it, this writes down HOW MUCH it costs: the tracts and policies that are in
+    one set and not the other, per shared year. Under the primary run there is
+    nothing to compare and the function returns None.
+
+    Returns the path written, or None.
+    """
+    ctx = core_io.run_context()
+    if ctx.is_primary:
+        return None
+
+    import pandas as pd                                  # local: see 10's header
+
+    primary_proc = os.path.join(ctx.repo_root, "data", "processed")
+    rows: list[dict[str, object]] = []
+    for year in sorted(set(OUTCOME_YEARS) & set(core_io.primary_years())):
+        name = FIAR_TRACT_FILENAME_TMPL.format(year=year)
+        here, there = os.path.join(proc_dir, name), os.path.join(primary_proc, name)
+        if not (os.path.exists(here) and os.path.exists(there)):
+            rows.append({"year": year, "status": "NOT COMPARABLE",
+                         "reason": ("this pass has no such file" if not
+                                    os.path.exists(here) else
+                                    "the primary tree has no such file"),
+                         "pass_tracts": None, "primary_tracts": None,
+                         "pass_only_tracts": None, "primary_only_tracts": None,
+                         "pass_only_policies": None,
+                         "primary_only_policies": None})
+            continue
+        cols = ["fips11", "n_policies"]
+        a = pd.read_parquet(here, columns=cols)
+        b = pd.read_parquet(there, columns=cols)
+        a["fips11"] = a["fips11"].astype(str)
+        b["fips11"] = b["fips11"].astype(str)
+        sa, sb = set(a["fips11"]), set(b["fips11"])
+        rows.append({
+            "year": year,
+            "status": "COMPARED",
+            "reason": "",
+            "pass_tracts": len(sa),
+            "primary_tracts": len(sb),
+            "pass_only_tracts": len(sa - sb),
+            "primary_only_tracts": len(sb - sa),
+            "pass_only_policies":
+                int(a.loc[a["fips11"].isin(sa - sb), "n_policies"].sum()),
+            "primary_only_policies":
+                int(b.loc[b["fips11"].isin(sb - sa), "n_policies"].sum()),
+        })
+
+    df = pd.DataFrame(rows)
+    df.insert(0, "pass_role", ctx.pass_role)
+    df.insert(1, "pair", ctx.pair)
+    df["eligibility_rule"] = "pass_specific"
+    df["decision_status"] = "D-H OPEN: (a) pass-specific [implemented default], "\
+                            "(b) restrict to the primary set"
+    os.makedirs(results_dir, exist_ok=True)
+    path = os.path.join(results_dir, PAIR_ELIGIBILITY_DELTA_FILENAME)
+    core_io.assert_not_primary_tree(path, ctx)
+    df.to_csv(path, index=False)
+    return path
 
 
 THRESHOLD_H3_SUMMARY_FILENAME = "threshold_h3_summary.csv"
