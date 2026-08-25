@@ -1,8 +1,8 @@
 {
   "analysis": "SQ1 robustness \u2014 stability of the national FIAR results",
   "role": "robustness",
-  "executed_utc": "2026-08-09T14:11:09+00:00",
-  "runtime_seconds": 85.71685528755188,
+  "executed_utc": "2026-08-25T14:43:19+00:00",
+  "runtime_seconds": 52.66995072364807,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -16,11 +16,11 @@
     }
   },
   "git": {
-    "commit": "1b5ef820c67bf517f90de5c0a58a796560026390",
+    "commit": "b3ac8782156a054d3aa9da9e6114a1293ef704a7",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
-    "untracked_artefacts_ignored": 0,
+    "untracked_artefacts_ignored": 12,
     "allow_dirty_flag": false,
     "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
   },
@@ -40,13 +40,13 @@
   "depends_on_primary": {
     "directory": "output/tables/sq1/primary",
     "sha256": {
-      "01_sample_and_rr2_audit.csv": "af71b9f856d7543e4ea5eda99d8dadc8be5ce11e36f88c0b6bbf642e7b44f05b",
-      "02_fiar_distribution_2024.csv": "7fdc622b9d1b87a7b10a3369686ca869e6fe9d3ef545d278339eaee0e65bbe45",
-      "03_benchmark_comparison_2024.csv": "887a47a9bff89744a2af1af7059eefaf5a2f7bfe9b35f1537936427240553407",
-      "04_h1_summary_2024.csv": "c77771d947b4045d370dd8d69427bd1049fbd3c8bf9ca2f18ef8b98828d1427d",
-      "05_context_change_2023_2024.csv": "35142d89fb9b9ced5b84a73f46233d90067a7cd65c9b9b53e401560b96201a12",
-      "06_fiar_percentiles_by_year.csv": "fd13b618417bfeaaf4050beea2759a84b6f8bfebd872f87cbad00a4e4222ef0d",
-      "07_burden_band_comparison_2024.csv": "e3ac4279713af71054b9c10811a5c2d2dcda20992ebd3598837de2ddfd6b4c76"
+      "01_sample_and_rr2_audit.csv": "a9f73743f0012c490904197015948ae2a985578f552125eda31e451f91f01cc0",
+      "02_fiar_distribution_2024.csv": "e4cd5470b68e66e330e66f4cc9be8bfcf89cd051ea76c1057e65181e5623b63c",
+      "03_benchmark_comparison_2024.csv": "499e61f20de73254752fd890690ac53c1c3074155b505cf8b695d151e05073b1",
+      "04_h1_summary_2024.csv": "560ee045274e297bf3e1b701b28d769e88c02242b1ee2e3bea714bca02cf70ab",
+      "05_context_change_2023_2024.csv": "42cac3cce8014bb5b458962cf37bde41f292f123fcdfd7de6f497b9bb7265572",
+      "06_fiar_percentiles_by_year.csv": "ad55631463c6dd4de9fc6d91efeec8c473258207583801e9919ef434adb1ffa1",
+      "07_burden_band_comparison_2024.csv": "4aad0cd980cdbf9b69d233428b46abde64045319ac3a0e8f5e738b7e040773a4"
     },
     "primary_h1_verdict": "H1 supported",
     "note": "read-only. This run states no H1 verdict of its own and writes no primary output."
@@ -54,7 +54,7 @@
   "inputs": [
     {
       "path": "data/processed/nfip_sfh_analysis.parquet",
-      "sha256": "7b1a7e06737c8ce92793979ecdb3ca9f2529db08fb0f9e20d718f0c1d1b82550"
+      "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a"
     },
     {
       "path": "data/reference/acs_income_reference.csv",
@@ -62,11 +62,11 @@
     },
     {
       "path": "data/reference/cpi_u_reference.csv",
-      "sha256": "90319a7b9687c868e54fa248ce93cdf945b9a8e41f655768038404cbc524443e"
+      "sha256": "3a95f0a4ba4188a549473c95ae22bf0ea2009d93e2a5b177be890350d7f346f0"
     },
     {
       "path": "data/processed/fiar_unmatched_tracts_B19013.csv",
-      "sha256": "6d04936be7ba17d58b6ec75093a63098437b2cc37dec3797f8519a77681d557f"
+      "sha256": "bbc0393ec244a9029c0fbcd1cc9f0c038a67701bda8ec2121d8c41bcea91c958"
     },
     {
       "path": "data/raw/tab20_tract20_tract10_natl.txt",
@@ -78,19 +78,19 @@
     },
     {
       "path": "data/processed/fiar_tract_B19013_2023.parquet",
-      "sha256": "7c634490075842e0e410bb4f6d0f34c8f2228f29afb28dcbb43da0739ba0dc2c"
+      "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11"
     },
     {
       "path": "data/processed/fiar_tract_B19013_2024.parquet",
-      "sha256": "5c0b63d09b4c60988ae680f941b04b5ffcd6db572232e3241edde27989959e8e"
+      "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba"
     },
     {
       "path": "data/processed/acs_analysis_2023.parquet",
-      "sha256": "45a92e96896ca09e54beb40b12fac677f69961e1a146ea31d0f1760e1277f0b4"
+      "sha256": "6676af53e76ae55974bf5f22948d099f0db3c922ce636725b3de005cb98a63ca"
     },
     {
       "path": "data/processed/acs_analysis_2024.parquet",
-      "sha256": "8e40a8592f440801e18b7a941773050afe8259eb2229ed51009bb7ffe397a0c1"
+      "sha256": "dbfbfed5c016e55bc9e1f9361b9585c0fe1e39249a1cfdc0b075203ba789ec66"
     },
     {
       "path": "data/raw/acs_B19013_2023.parquet",
@@ -120,9 +120,9 @@
     "inputs": [
       {
         "path": "data/processed/nfip_sfh_analysis.parquet",
-        "sha256": "7b1a7e06737c8ce92793979ecdb3ca9f2529db08fb0f9e20d718f0c1d1b82550",
-        "size_bytes": 271787062,
-        "modified_utc": "2026-06-29T11:44:29+00:00",
+        "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
+        "size_bytes": 271887983,
+        "modified_utc": "2026-08-25T14:35:26+00:00",
         "status": "read"
       },
       {
@@ -134,16 +134,16 @@
       },
       {
         "path": "data/reference/cpi_u_reference.csv",
-        "sha256": "90319a7b9687c868e54fa248ce93cdf945b9a8e41f655768038404cbc524443e",
-        "size_bytes": 758,
-        "modified_utc": "2026-07-28T09:58:51+00:00",
+        "sha256": "3a95f0a4ba4188a549473c95ae22bf0ea2009d93e2a5b177be890350d7f346f0",
+        "size_bytes": 949,
+        "modified_utc": "2026-08-25T14:29:12+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/fiar_unmatched_tracts_B19013.csv",
-        "sha256": "6d04936be7ba17d58b6ec75093a63098437b2cc37dec3797f8519a77681d557f",
-        "size_bytes": 243933,
-        "modified_utc": "2026-08-09T07:13:17+00:00",
+        "sha256": "bbc0393ec244a9029c0fbcd1cc9f0c038a67701bda8ec2121d8c41bcea91c958",
+        "size_bytes": 244036,
+        "modified_utc": "2026-08-25T14:38:00+00:00",
         "status": "read"
       },
       {
@@ -162,30 +162,30 @@
       },
       {
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
-        "sha256": "7c634490075842e0e410bb4f6d0f34c8f2228f29afb28dcbb43da0739ba0dc2c",
-        "size_bytes": 5772061,
-        "modified_utc": "2026-08-09T07:18:14+00:00",
+        "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
+        "size_bytes": 5768457,
+        "modified_utc": "2026-08-25T14:39:43+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/fiar_tract_B19013_2024.parquet",
-        "sha256": "5c0b63d09b4c60988ae680f941b04b5ffcd6db572232e3241edde27989959e8e",
-        "size_bytes": 5781322,
-        "modified_utc": "2026-08-09T07:18:14+00:00",
+        "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
+        "size_bytes": 5783846,
+        "modified_utc": "2026-08-25T14:39:43+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/acs_analysis_2023.parquet",
-        "sha256": "45a92e96896ca09e54beb40b12fac677f69961e1a146ea31d0f1760e1277f0b4",
-        "size_bytes": 6943443,
-        "modified_utc": "2026-07-27T12:51:36+00:00",
+        "sha256": "6676af53e76ae55974bf5f22948d099f0db3c922ce636725b3de005cb98a63ca",
+        "size_bytes": 9543342,
+        "modified_utc": "2026-08-19T14:02:55+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/acs_analysis_2024.parquet",
-        "sha256": "8e40a8592f440801e18b7a941773050afe8259eb2229ed51009bb7ffe397a0c1",
-        "size_bytes": 6919820,
-        "modified_utc": "2026-07-27T12:51:36+00:00",
+        "sha256": "dbfbfed5c016e55bc9e1f9361b9585c0fe1e39249a1cfdc0b075203ba789ec66",
+        "size_bytes": 9517162,
+        "modified_utc": "2026-08-19T14:02:56+00:00",
         "status": "read"
       },
       {
@@ -220,14 +220,679 @@
       }
     ],
     "upstream_acquisition": {
-      "status": "absent",
-      "path": "data/provenance.json",
-      "unrecorded_acquisition_facts": [
-        "the OpenFEMA NFIP download date and dataset version (established by 00_nfip_data_load.py, not written down)",
-        "the ACS API call date (established by 04_acs_data_load.py, not written down)",
-        "the Census 2020<->2010 tract relationship file's date and download source (a manual download)"
-      ],
-      "note": "capturing these is a change to 00 and 04, which are outside the scope of the SQ1 pass that added this block. Until then this manifest can identify the FILES its numbers came from, by digest, but not WHEN those files were obtained."
+      "schema_version": "1.0",
+      "generated_utc": "2026-08-25T10:17:42+00:00",
+      "entries": {
+        "data/raw/FimaNfipPoliciesV2.parquet": {
+          "pull_timestamp_utc": "2026-08-25T09:44:22+00:00",
+          "last_data_set_refresh": "2026-06-01T23:31:01.731Z",
+          "sha256": "99926636a25c017946aab4d4dec27788cd06139b67ebd06577ef0e12e9ff18f4",
+          "endpoint": "https://www.fema.gov/about/reports-and-data/openfema/v2/FimaNfipPoliciesV2.parquet",
+          "filter": null,
+          "row_count": 73601802,
+          "schema_hash": "cb79f445df4c64a0f2f6ec6425f8582cb2d3e6e4eeada3e2ba3529625dd06479",
+          "details": {
+            "dataset": "FimaNfipPolicies",
+            "dataset_version": 2,
+            "pull_completed_utc": "2026-08-25T09:50:48+00:00",
+            "metadata_endpoint": "https://www.fema.gov/api/open/v1/DataSets",
+            "api_endpoint": "https://www.fema.gov/api/open/v2/FimaNfipPolicies",
+            "publisher_metadata": {
+              "name": "FimaNfipPolicies",
+              "title": "FIMA NFIP Redacted Policies",
+              "version": 2,
+              "lastDataSetRefresh": "2026-06-01T23:31:01.731Z",
+              "lastRefresh": "2026-07-27T22:39:30.327Z",
+              "recordCount": 73601802,
+              "depDate": "2026-10-15T00:00:00.000Z",
+              "depApiMessage": "This dataset has been deprecated and will no longer be available by the date specified. It is recommended that the new endpoint be used. See the OpenFEMA documentation for additional information. NOTE: This dataset will not continue to be updated during the deprecation period. Data is frozen as of 06/01/2026.",
+              "depWebMessage": "A newer version of this OpenFEMA dataset has been released. This older dataset version will be removed by October 15, 2026. NOTE: This dataset will not continue to be updated during the deprecation period. Data is frozen as of 06/01/2026. Also note that the new version has a different name - the FIMA prefix was removed. The following page details the latest version of this dataset: https://www.fema.gov/openfema-data-page/nfip-redacted-policies-v3",
+              "webService": "https://www.fema.gov/api/open/v2/FimaNfipPolicies",
+              "landingPage": "https://www.fema.gov/flood-insurance",
+              "publisher": "FEMA/Resilience/Federal Insurance Directorate",
+              "hash": "9f57e4c70b68b31e84c4a1e9ad91fc6fff3527a4",
+              "identifier": "openfema-74",
+              "issued": "2019-06-01T00:00:00.000Z",
+              "modified": "2025-12-05T00:00:00.000Z"
+            },
+            "record_count_declared_at_pull": 73601802,
+            "api_inlinecount_after_pull": 73601800,
+            "size_bytes": 4886972727,
+            "n_columns": 81,
+            "schema": {
+              "agricultureStructureIndicator": "bool",
+              "baseFloodElevation": "decimal128(8, 2)",
+              "basementEnclosureCrawlspaceType": "int16",
+              "cancellationDateOfFloodPolicy": "date32[day]",
+              "condominiumCoverageTypeCode": "string",
+              "construction": "bool",
+              "crsClassCode": "int16",
+              "buildingDeductibleCode": "string",
+              "contentsDeductibleCode": "string",
+              "elevatedBuildingIndicator": "bool",
+              "elevationCertificateIndicator": "string",
+              "elevationDifference": "int32",
+              "federalPolicyFee": "int16",
+              "ratedFloodZone": "string",
+              "hfiaaSurcharge": "int16",
+              "houseOfWorshipIndicator": "bool",
+              "locationOfContents": "int16",
+              "lowestAdjacentGrade": "decimal128(8, 2)",
+              "lowestFloorElevation": "decimal128(8, 2)",
+              "nonProfitIndicator": "bool",
+              "numberOfFloorsInInsuredBuilding": "int16",
+              "obstructionType": "int16",
+              "occupancyType": "int16",
+              "originalConstructionDate": "date32[day]",
+              "originalNBDate": "date32[day]",
+              "policyCost": "int32",
+              "policyCount": "int16",
+              "policyEffectiveDate": "date32[day]",
+              "policyTerminationDate": "date32[day]",
+              "policyTermIndicator": "int16",
+              "postFIRMConstructionIndicator": "bool",
+              "primaryResidenceIndicator": "bool",
+              "rateMethod": "string",
+              "regularEmergencyProgramIndicator": "string",
+              "smallBusinessIndicatorBuilding": "bool",
+              "totalBuildingInsuranceCoverage": "int32",
+              "totalContentsInsuranceCoverage": "int32",
+              "totalInsurancePremiumOfThePolicy": "int32",
+              "cancellationVoidanceReasonCode": "string",
+              "subsidizedRateType": "string",
+              "iccPremium": "int16",
+              "reserveFundAssessment": "int32",
+              "communityProbationSurcharge": "int16",
+              "premiumPaymentIndicator": "int16",
+              "buildingReplacementCost": "int64",
+              "basicBuildingRate": "decimal128(8, 2)",
+              "additionalBuildingRate": "decimal128(8, 2)",
+              "basicContentsRate": "decimal128(8, 2)",
+              "AdditionalContentsRate": "decimal128(8, 2)",
+              "enclosureTypeCode": "string",
+              "buildingDescriptionCode": "int16",
+              "insuranceToValueCode": "int16",
+              "postFirmVzoneIndicator": "bool",
+              "floodproofedIndicator": "bool",
+              "waitingPeriodType": "string",
+              "rolloverTransferCode": "string",
+              "endorsementEffectiveDate": "date32[day]",
+              "propertyPurchaseDate": "date32[day]",
+              "rentalPropertyIndicator": "bool",
+              "tenantIndicator": "bool",
+              "stateOwnedIndicator": "bool",
+              "disasterAssistanceCoverageRequiredCode": "int16",
+              "mandatoryPurchaseFlag": "bool",
+              "grandfatheringTypeCode": "int16",
+              "nfipRatedCommunityNumber": "string",
+              "nfipCommunityNumberCurrent": "string",
+              "nfipCommunityName": "string",
+              "programTypeIndicator": "bool",
+              "mapPanelNumber": "string",
+              "mapPanelSuffix": "string",
+              "floodZoneCurrent": "string",
+              "femaRegion": "int16",
+              "propertyState": "string",
+              "reportedCity": "string",
+              "reportedZipCode": "string",
+              "countyCode": "string",
+              "censusTract": "string",
+              "censusBlockGroupFips": "string",
+              "latitude": "decimal128(9, 1)",
+              "longitude": "decimal128(9, 1)",
+              "id": "fixed_size_binary[16]"
+            },
+            "staged_as": "FimaNfipPoliciesV2_pulled-20260825.parquet",
+            "client": {
+              "requests": "2.34.2",
+              "python": "3.12.13",
+              "user_agent": "curl/8.5.0",
+              "note": "a Mozilla/... user-agent gets HTTP 403 from the bulk-download path; see this module's docstring"
+            },
+            "transfer": {
+              "bytes": 4886972727,
+              "declared_total": 4886972727,
+              "elapsed_s": 372.6,
+              "mb_per_s": 13.12,
+              "resumed_from": 0
+            },
+            "required_fields_stage_00_03": [
+              "occupancyType",
+              "policyEffectiveDate",
+              "policyTerminationDate",
+              "id",
+              "censusTract",
+              "countyCode",
+              "propertyState",
+              "reportedZipCode",
+              "nfipRatedCommunityNumber",
+              "policyCost",
+              "totalBuildingInsuranceCoverage",
+              "totalContentsInsuranceCoverage",
+              "buildingReplacementCost",
+              "buildingDeductibleCode",
+              "contentsDeductibleCode",
+              "cancellationDateOfFloodPolicy",
+              "ratedFloodZone",
+              "floodZoneCurrent",
+              "crsClassCode",
+              "postFIRMConstructionIndicator",
+              "elevatedBuildingIndicator",
+              "floodproofedIndicator",
+              "mandatoryPurchaseFlag",
+              "grandfatheringTypeCode",
+              "subsidizedRateType",
+              "rateMethod",
+              "rolloverTransferCode",
+              "disasterAssistanceCoverageRequiredCode",
+              "cancellationVoidanceReasonCode",
+              "communityProbationSurcharge",
+              "numberOfFloorsInInsuredBuilding",
+              "agricultureStructureIndicator",
+              "condominiumCoverageTypeCode",
+              "construction",
+              "houseOfWorshipIndicator",
+              "nonProfitIndicator",
+              "policyTermIndicator",
+              "primaryResidenceIndicator",
+              "regularEmergencyProgramIndicator",
+              "smallBusinessIndicatorBuilding",
+              "buildingDescriptionCode",
+              "rentalPropertyIndicator",
+              "tenantIndicator",
+              "stateOwnedIndicator"
+            ],
+            "null_counts_required_fields": {
+              "occupancyType": 44,
+              "policyEffectiveDate": 0,
+              "policyTerminationDate": 0,
+              "id": 0,
+              "censusTract": 309952,
+              "countyCode": 216423,
+              "propertyState": 0,
+              "reportedZipCode": 0,
+              "nfipRatedCommunityNumber": 76,
+              "policyCost": 0,
+              "totalBuildingInsuranceCoverage": 0,
+              "totalContentsInsuranceCoverage": 0,
+              "buildingReplacementCost": 4445043,
+              "buildingDeductibleCode": 1036423,
+              "contentsDeductibleCode": 10894976,
+              "cancellationDateOfFloodPolicy": 70483208,
+              "ratedFloodZone": 45643,
+              "floodZoneCurrent": 22892616,
+              "crsClassCode": 32575001,
+              "postFIRMConstructionIndicator": 0,
+              "elevatedBuildingIndicator": 0,
+              "floodproofedIndicator": 0,
+              "mandatoryPurchaseFlag": 0,
+              "grandfatheringTypeCode": 6190130,
+              "subsidizedRateType": 40695397,
+              "rateMethod": 203,
+              "rolloverTransferCode": 1746846,
+              "disasterAssistanceCoverageRequiredCode": 26402626,
+              "cancellationVoidanceReasonCode": 70483208,
+              "communityProbationSurcharge": 15787155,
+              "numberOfFloorsInInsuredBuilding": 58433,
+              "agricultureStructureIndicator": 0,
+              "condominiumCoverageTypeCode": 31051,
+              "construction": 0,
+              "houseOfWorshipIndicator": 0,
+              "nonProfitIndicator": 0,
+              "policyTermIndicator": 0,
+              "primaryResidenceIndicator": 0,
+              "regularEmergencyProgramIndicator": 0,
+              "smallBusinessIndicatorBuilding": 0,
+              "buildingDescriptionCode": 13067927,
+              "rentalPropertyIndicator": 0,
+              "tenantIndicator": 0,
+              "stateOwnedIndicator": 0
+            },
+            "date_ranges": {
+              "policyEffectiveDate": {
+                "min": "2009-01-01",
+                "max": "2027-07-17",
+                "non_null": 73601802
+              },
+              "policyTerminationDate": {
+                "min": "0001-01-01",
+                "max": "2029-06-06",
+                "non_null": 73601802
+              },
+              "cancellationDateOfFloodPolicy": {
+                "min": "2003-10-20",
+                "max": "2027-07-17",
+                "non_null": 3118594
+              }
+            },
+            "schema_comparison_vs_previous_extract": {
+              "n_columns_old": 81,
+              "n_columns_new": 81,
+              "removed": [],
+              "added": [],
+              "type_changed": [],
+              "missing_required": [],
+              "casts_applied": [],
+              "identical": true
+            },
+            "conversion": "none \u2014 the publisher's parquet is stored byte-for-byte as served; no cast was applied"
+          }
+        },
+        "data/raw/acs_B19013_2023.parquet": {
+          "pull_timestamp_utc": "2026-08-25T09:55:09+00:00",
+          "last_data_set_refresh": "ACS 5-year 2023",
+          "sha256": "a476890e2c5a16b889d2aaffae480224ebf6017a8dcd0d2b61846fba03517142",
+          "endpoint": "https://api.census.gov/data/2023/acs/acs5",
+          "filter": "for=tract:*; in=state:<each of 51>; variables=NAME,B19013_001E,B19013_001M,B19013_001EA,B19013_001MA",
+          "row_count": 84400,
+          "schema_hash": "d16938a9e9d83ef30208790a06649b48d193c41c5a3772a6df6fe95a50322e99",
+          "details": {
+            "retrieval_finished_utc": "2026-08-25T10:16:35+00:00",
+            "size_bytes": 2647092,
+            "verdict_vs_previous": "IDENTICAL",
+            "staged_as": "acs_B19013_2023.parquet",
+            "source_stage": "04_acs_data_load.py",
+            "note": "",
+            "replaced_in_data_raw": false
+          }
+        },
+        "data/raw/acs_B19001_2023.parquet": {
+          "pull_timestamp_utc": "2026-08-25T09:56:18+00:00",
+          "last_data_set_refresh": "ACS 5-year 2023",
+          "sha256": "1e606e3b723d112a848849f5f13ba605c05435d4268a3476f9112fdaa39193cf",
+          "endpoint": "https://api.census.gov/data/2023/acs/acs5",
+          "filter": "for=tract:*; in=state:<each of 51>; variables=NAME,B19001_001E,B19001_001M,B19001_002E,B19001_003E,B19001_004E,B19001_005E,B19001_006E,B19001_007E,B19001_008E,B19001_009E,B19001_010E,B19001_011E,B19001_012E,B19001_013E,B19001_014E,B19001_015E,B19001_016E,B19001_017E",
+          "row_count": 84400,
+          "schema_hash": "26aab659ffaafcd335062be2ca8e62f353af29e3bbebdb1f9af02f955aecf3ef",
+          "details": {
+            "retrieval_finished_utc": "2026-08-25T10:16:37+00:00",
+            "size_bytes": 3335367,
+            "verdict_vs_previous": "IDENTICAL",
+            "staged_as": "acs_B19001_2023.parquet",
+            "source_stage": "04_acs_data_load.py",
+            "note": "",
+            "replaced_in_data_raw": false
+          }
+        },
+        "data/raw/acs_B25003_2023.parquet": {
+          "pull_timestamp_utc": "2026-08-25T09:57:07+00:00",
+          "last_data_set_refresh": "ACS 5-year 2023",
+          "sha256": "ad19ebcb4489042392434f97c819b42a55db48a4f2c6879d79d5744c394a387c",
+          "endpoint": "https://api.census.gov/data/2023/acs/acs5",
+          "filter": "for=tract:*; in=state:<each of 51>; variables=NAME,B25003_001E,B25003_002E,B25003_003E",
+          "row_count": 84400,
+          "schema_hash": "27e05cc732e5a81c94a1ebcde8447a93736e90550441953dafe14cdb79438274",
+          "details": {
+            "retrieval_finished_utc": "2026-08-25T10:16:42+00:00",
+            "size_bytes": 1825944,
+            "verdict_vs_previous": "IDENTICAL",
+            "staged_as": "acs_B25003_2023.parquet",
+            "source_stage": "04_acs_data_load.py",
+            "note": "",
+            "replaced_in_data_raw": false
+          }
+        },
+        "data/raw/acs_B17001_2023.parquet": {
+          "pull_timestamp_utc": "2026-08-25T09:57:52+00:00",
+          "last_data_set_refresh": "ACS 5-year 2023",
+          "sha256": "310c68c800f46015112483ffa31e61a823e94b2170d0d5568cdc8950e3f312ea",
+          "endpoint": "https://api.census.gov/data/2023/acs/acs5",
+          "filter": "for=tract:*; in=state:<each of 51>; variables=NAME,B17001_001E,B17001_002E",
+          "row_count": 84400,
+          "schema_hash": "4d6553593b01ac7bd6a2695ade20570f0f5f9d89860c04b476f661d5b9657780",
+          "details": {
+            "retrieval_finished_utc": "2026-08-25T10:16:44+00:00",
+            "size_bytes": 1715961,
+            "verdict_vs_previous": "IDENTICAL",
+            "staged_as": "acs_B17001_2023.parquet",
+            "source_stage": "04_acs_data_load.py",
+            "note": "",
+            "replaced_in_data_raw": false
+          }
+        },
+        "data/raw/acs_B25091_2023.parquet": {
+          "pull_timestamp_utc": "2026-08-25T09:58:39+00:00",
+          "last_data_set_refresh": "ACS 5-year 2023",
+          "sha256": "cca4c006ec6ffc8759a8002fb9dc05460f69958aa6b32193d440c8d028c7768c",
+          "endpoint": "https://api.census.gov/data/2023/acs/acs5",
+          "filter": "for=tract:*; in=state:<each of 51>; variables=NAME,B25091_001E,B25091_002E,B25091_013E",
+          "row_count": 84400,
+          "schema_hash": "d9f8afca039c35ba20582f27eaa2172950a029b34244fdaf72f7d6b845138cab",
+          "details": {
+            "retrieval_finished_utc": "2026-08-25T10:16:46+00:00",
+            "size_bytes": 1801994,
+            "verdict_vs_previous": "IDENTICAL",
+            "staged_as": "acs_B25091_2023.parquet",
+            "source_stage": "04_acs_data_load.py",
+            "note": "",
+            "replaced_in_data_raw": false
+          }
+        },
+        "data/raw/acs_B25119_2023.parquet": {
+          "pull_timestamp_utc": "2026-08-25T09:59:42+00:00",
+          "last_data_set_refresh": "ACS 5-year 2023",
+          "sha256": "c0b412dfc326bea03302361ea3287d82e4e2a3140d53ecc740daa90174f04342",
+          "endpoint": "https://api.census.gov/data/2023/acs/acs5",
+          "filter": "for=tract:*; in=state:<each of 51>; variables=NAME,B25119_001E,B25119_001M,B25119_001EA,B25119_001MA,B25119_002E,B25119_002M,B25119_002EA,B25119_002MA,B25119_003E,B25119_003M,B25119_003EA,B25119_003MA",
+          "row_count": 84400,
+          "schema_hash": "1cfb3e6f8251e6c7bfe4695e227d80a9c8116c68b9b1dbd54ff048f0b4da81b9",
+          "details": {
+            "retrieval_finished_utc": "2026-08-25T10:16:49+00:00",
+            "size_bytes": 3791147,
+            "verdict_vs_previous": "IDENTICAL",
+            "staged_as": "acs_B25119_2023.parquet",
+            "source_stage": "04_acs_data_load.py",
+            "note": "",
+            "replaced_in_data_raw": false
+          }
+        },
+        "data/raw/acs_B25032_2023.parquet": {
+          "pull_timestamp_utc": "2026-08-25T10:00:45+00:00",
+          "last_data_set_refresh": "ACS 5-year 2023",
+          "sha256": "4415f27c21e7b44da4033718978d7fbe3c36c42ad142845ae04b52a7eb2263e2",
+          "endpoint": "https://api.census.gov/data/2023/acs/acs5",
+          "filter": "for=tract:*; in=state:<each of 51>; variables=NAME,B25032_001E,B25032_002E,B25032_003E,B25032_003M,B25032_004E,B25032_004M,B25032_005E,B25032_006E,B25032_007E,B25032_008E,B25032_009E,B25032_010E,B25032_011E,B25032_012E",
+          "row_count": 84400,
+          "schema_hash": "0cade388ed9afb4fd8dd793f5077ba4a9ff3b4e6b65b941620e4f69bd286927b",
+          "details": {
+            "retrieval_finished_utc": "2026-08-25T10:16:52+00:00",
+            "size_bytes": 2506611,
+            "verdict_vs_previous": "IDENTICAL",
+            "staged_as": "acs_B25032_2023.parquet",
+            "source_stage": "04_acs_data_load.py",
+            "note": "",
+            "replaced_in_data_raw": false
+          }
+        },
+        "data/raw/acs_B25118_2023.parquet": {
+          "pull_timestamp_utc": "2026-08-25T10:01:49+00:00",
+          "last_data_set_refresh": "ACS 5-year 2023",
+          "sha256": "5c97403dd04308b3991922ee7c9bb5018f44afc1bb9cce336b8b23b63d64107c",
+          "endpoint": "https://api.census.gov/data/2023/acs/acs5",
+          "filter": "for=tract:*; in=state:<each of 51>; variables=NAME,B25118_001E,B25118_002E,B25118_002M,B25118_003E,B25118_004E,B25118_005E,B25118_006E,B25118_007E,B25118_008E,B25118_009E,B25118_010E,B25118_011E,B25118_012E,B25118_013E",
+          "row_count": 84400,
+          "schema_hash": "5177470da65fc7a84db0f8ed3dd304612f29c1d2b06f75214c873579d1d186c7",
+          "details": {
+            "retrieval_finished_utc": "2026-08-25T10:16:57+00:00",
+            "size_bytes": 2886463,
+            "verdict_vs_previous": "IDENTICAL",
+            "staged_as": "acs_B25118_2023.parquet",
+            "source_stage": "04_acs_data_load.py",
+            "note": "",
+            "replaced_in_data_raw": false
+          }
+        },
+        "data/raw/acs_B03002_2023.parquet": {
+          "pull_timestamp_utc": "2026-08-25T10:02:50+00:00",
+          "last_data_set_refresh": "ACS 5-year 2023",
+          "sha256": "9c80ee87a754832757c996c0d06722003362ee9c71968c1c025fb74608247e63",
+          "endpoint": "https://api.census.gov/data/2023/acs/acs5",
+          "filter": "for=tract:*; in=state:<each of 51>; variables=NAME,B03002_001E,B03002_003E,B03002_004E,B03002_005E,B03002_006E,B03002_012E",
+          "row_count": 84400,
+          "schema_hash": "82495f41f7a0e60fd564383e4a8100337d780867d04212ce03ee0a4797b10613",
+          "details": {
+            "retrieval_finished_utc": "2026-08-25T10:17:01+00:00",
+            "size_bytes": 2254497,
+            "verdict_vs_previous": "IDENTICAL",
+            "staged_as": "acs_B03002_2023.parquet",
+            "source_stage": "04b_acs_race_load.py",
+            "note": "",
+            "replaced_in_data_raw": false
+          }
+        },
+        "data/raw/acs_B01001_2023.parquet": {
+          "pull_timestamp_utc": "2026-08-25T10:04:07+00:00",
+          "last_data_set_refresh": "ACS 5-year 2023",
+          "sha256": "5d15c69f51c9dca2e65ba34da722a69b9ecf1333e8a63794c2531e8358d811ab",
+          "endpoint": "https://api.census.gov/data/2023/acs/acs5",
+          "filter": "for=tract:*; in=state:<each of 51>; variables=NAME,B01001_001E",
+          "row_count": 84400,
+          "schema_hash": "0bdff4f6336554011d1433b88edc533c9f1534720d6565b668a53c72dc69e7c4",
+          "details": {
+            "retrieval_finished_utc": "2026-08-25T10:17:04+00:00",
+            "size_bytes": 1579913,
+            "verdict_vs_previous": "IDENTICAL",
+            "staged_as": "acs_B01001_2023.parquet",
+            "source_stage": "04b_acs_race_load.py",
+            "note": "",
+            "replaced_in_data_raw": false
+          }
+        },
+        "data/raw/acs_B19013_2024.parquet": {
+          "pull_timestamp_utc": "2026-08-25T10:05:07+00:00",
+          "last_data_set_refresh": "ACS 5-year 2024",
+          "sha256": "2e6ee1e4f8ee7a793ed5d46267710f0541844287408b5a2b79ece5b2ef1e9be0",
+          "endpoint": "https://api.census.gov/data/2024/acs/acs5",
+          "filter": "for=tract:*; in=state:<each of 51>; variables=NAME,B19013_001E,B19013_001M,B19013_001EA,B19013_001MA",
+          "row_count": 84401,
+          "schema_hash": "d16938a9e9d83ef30208790a06649b48d193c41c5a3772a6df6fe95a50322e99",
+          "details": {
+            "retrieval_finished_utc": "2026-08-25T10:17:06+00:00",
+            "size_bytes": 2390250,
+            "verdict_vs_previous": "IDENTICAL",
+            "staged_as": "acs_B19013_2024.parquet",
+            "source_stage": "04_acs_data_load.py",
+            "note": "",
+            "replaced_in_data_raw": false
+          }
+        },
+        "data/raw/acs_B19001_2024.parquet": {
+          "pull_timestamp_utc": "2026-08-25T10:06:24+00:00",
+          "last_data_set_refresh": "ACS 5-year 2024",
+          "sha256": "4aedb2989b90006c8e3fe45fb826c73f39ea9d3e429b4c60fcb6d8f18f0fb1c4",
+          "endpoint": "https://api.census.gov/data/2024/acs/acs5",
+          "filter": "for=tract:*; in=state:<each of 51>; variables=NAME,B19001_001E,B19001_001M,B19001_002E,B19001_003E,B19001_004E,B19001_005E,B19001_006E,B19001_007E,B19001_008E,B19001_009E,B19001_010E,B19001_011E,B19001_012E,B19001_013E,B19001_014E,B19001_015E,B19001_016E,B19001_017E",
+          "row_count": 84401,
+          "schema_hash": "26aab659ffaafcd335062be2ca8e62f353af29e3bbebdb1f9af02f955aecf3ef",
+          "details": {
+            "retrieval_finished_utc": "2026-08-25T10:17:08+00:00",
+            "size_bytes": 3334602,
+            "verdict_vs_previous": "IDENTICAL",
+            "staged_as": "acs_B19001_2024.parquet",
+            "source_stage": "04_acs_data_load.py",
+            "note": "",
+            "replaced_in_data_raw": false
+          }
+        },
+        "data/raw/acs_B25003_2024.parquet": {
+          "pull_timestamp_utc": "2026-08-25T10:07:22+00:00",
+          "last_data_set_refresh": "ACS 5-year 2024",
+          "sha256": "2050cdbe74a75bcbd5264fd8f9f3743f86b3143ac7164e29f5c034f19e40506b",
+          "endpoint": "https://api.census.gov/data/2024/acs/acs5",
+          "filter": "for=tract:*; in=state:<each of 51>; variables=NAME,B25003_001E,B25003_002E,B25003_003E",
+          "row_count": 84401,
+          "schema_hash": "27e05cc732e5a81c94a1ebcde8447a93736e90550441953dafe14cdb79438274",
+          "details": {
+            "retrieval_finished_utc": "2026-08-25T10:17:14+00:00",
+            "size_bytes": 1827179,
+            "verdict_vs_previous": "IDENTICAL",
+            "staged_as": "acs_B25003_2024.parquet",
+            "source_stage": "04_acs_data_load.py",
+            "note": "",
+            "replaced_in_data_raw": false
+          }
+        },
+        "data/raw/acs_B17001_2024.parquet": {
+          "pull_timestamp_utc": "2026-08-25T10:08:10+00:00",
+          "last_data_set_refresh": "ACS 5-year 2024",
+          "sha256": "4c1bc2fe3e5e4e1557282a38a53a4325434f9e523e80ae21d608c619805878cb",
+          "endpoint": "https://api.census.gov/data/2024/acs/acs5",
+          "filter": "for=tract:*; in=state:<each of 51>; variables=NAME,B17001_001E,B17001_002E",
+          "row_count": 84401,
+          "schema_hash": "4d6553593b01ac7bd6a2695ade20570f0f5f9d89860c04b476f661d5b9657780",
+          "details": {
+            "retrieval_finished_utc": "2026-08-25T10:17:16+00:00",
+            "size_bytes": 1716960,
+            "verdict_vs_previous": "IDENTICAL",
+            "staged_as": "acs_B17001_2024.parquet",
+            "source_stage": "04_acs_data_load.py",
+            "note": "",
+            "replaced_in_data_raw": false
+          }
+        },
+        "data/raw/acs_B25091_2024.parquet": {
+          "pull_timestamp_utc": "2026-08-25T10:08:57+00:00",
+          "last_data_set_refresh": "ACS 5-year 2024",
+          "sha256": "2dd819811c36277ddabc595e7b32400071875b2e089779cba0ff51a8de23fefd",
+          "endpoint": "https://api.census.gov/data/2024/acs/acs5",
+          "filter": "for=tract:*; in=state:<each of 51>; variables=NAME,B25091_001E,B25091_002E,B25091_013E",
+          "row_count": 84401,
+          "schema_hash": "d9f8afca039c35ba20582f27eaa2172950a029b34244fdaf72f7d6b845138cab",
+          "details": {
+            "retrieval_finished_utc": "2026-08-25T10:17:18+00:00",
+            "size_bytes": 1803053,
+            "verdict_vs_previous": "IDENTICAL",
+            "staged_as": "acs_B25091_2024.parquet",
+            "source_stage": "04_acs_data_load.py",
+            "note": "",
+            "replaced_in_data_raw": false
+          }
+        },
+        "data/raw/acs_B25119_2024.parquet": {
+          "pull_timestamp_utc": "2026-08-25T10:10:00+00:00",
+          "last_data_set_refresh": "ACS 5-year 2024",
+          "sha256": "f34e8a547819ecd0e33dbfad036bfaf574d9b46d0cf0d02af27ade7d9b840ab4",
+          "endpoint": "https://api.census.gov/data/2024/acs/acs5",
+          "filter": "for=tract:*; in=state:<each of 51>; variables=NAME,B25119_001E,B25119_001M,B25119_001EA,B25119_001MA,B25119_002E,B25119_002M,B25119_002EA,B25119_002MA,B25119_003E,B25119_003M,B25119_003EA,B25119_003MA",
+          "row_count": 84401,
+          "schema_hash": "1cfb3e6f8251e6c7bfe4695e227d80a9c8116c68b9b1dbd54ff048f0b4da81b9",
+          "details": {
+            "retrieval_finished_utc": "2026-08-25T10:17:20+00:00",
+            "size_bytes": 3832962,
+            "verdict_vs_previous": "IDENTICAL",
+            "staged_as": "acs_B25119_2024.parquet",
+            "source_stage": "04_acs_data_load.py",
+            "note": "",
+            "replaced_in_data_raw": false
+          }
+        },
+        "data/raw/acs_B25032_2024.parquet": {
+          "pull_timestamp_utc": "2026-08-25T10:11:02+00:00",
+          "last_data_set_refresh": "ACS 5-year 2024",
+          "sha256": "095b200d4af77a259097782da9d8ab50d8c5163c71716c7d29692c4939711fa8",
+          "endpoint": "https://api.census.gov/data/2024/acs/acs5",
+          "filter": "for=tract:*; in=state:<each of 51>; variables=NAME,B25032_001E,B25032_002E,B25032_003E,B25032_003M,B25032_004E,B25032_004M,B25032_005E,B25032_006E,B25032_007E,B25032_008E,B25032_009E,B25032_010E,B25032_011E,B25032_012E",
+          "row_count": 84401,
+          "schema_hash": "0cade388ed9afb4fd8dd793f5077ba4a9ff3b4e6b65b941620e4f69bd286927b",
+          "details": {
+            "retrieval_finished_utc": "2026-08-25T10:17:24+00:00",
+            "size_bytes": 2509499,
+            "verdict_vs_previous": "IDENTICAL",
+            "staged_as": "acs_B25032_2024.parquet",
+            "source_stage": "04_acs_data_load.py",
+            "note": "",
+            "replaced_in_data_raw": false
+          }
+        },
+        "data/raw/acs_B25118_2024.parquet": {
+          "pull_timestamp_utc": "2026-08-25T10:12:07+00:00",
+          "last_data_set_refresh": "ACS 5-year 2024",
+          "sha256": "471373c51d99da065dd46e20e25d0dac3a1005a68df4ec8ebe68d8a6f898648c",
+          "endpoint": "https://api.census.gov/data/2024/acs/acs5",
+          "filter": "for=tract:*; in=state:<each of 51>; variables=NAME,B25118_001E,B25118_002E,B25118_002M,B25118_003E,B25118_004E,B25118_005E,B25118_006E,B25118_007E,B25118_008E,B25118_009E,B25118_010E,B25118_011E,B25118_012E,B25118_013E",
+          "row_count": 84401,
+          "schema_hash": "5177470da65fc7a84db0f8ed3dd304612f29c1d2b06f75214c873579d1d186c7",
+          "details": {
+            "retrieval_finished_utc": "2026-08-25T10:17:29+00:00",
+            "size_bytes": 2891952,
+            "verdict_vs_previous": "IDENTICAL",
+            "staged_as": "acs_B25118_2024.parquet",
+            "source_stage": "04_acs_data_load.py",
+            "note": "",
+            "replaced_in_data_raw": false
+          }
+        },
+        "data/raw/acs_B03002_2024.parquet": {
+          "pull_timestamp_utc": "2026-08-25T10:13:00+00:00",
+          "last_data_set_refresh": "ACS 5-year 2024",
+          "sha256": "b0c969c017148f47d5d0da6a558db42f67d171843a7ee34b6a6f5cd82e857602",
+          "endpoint": "https://api.census.gov/data/2024/acs/acs5",
+          "filter": "for=tract:*; in=state:<each of 51>; variables=NAME,B03002_001E,B03002_003E,B03002_004E,B03002_005E,B03002_006E,B03002_012E",
+          "row_count": 84401,
+          "schema_hash": "82495f41f7a0e60fd564383e4a8100337d780867d04212ce03ee0a4797b10613",
+          "details": {
+            "retrieval_finished_utc": "2026-08-25T10:17:33+00:00",
+            "size_bytes": 2256217,
+            "verdict_vs_previous": "IDENTICAL",
+            "staged_as": "acs_B03002_2024.parquet",
+            "source_stage": "04b_acs_race_load.py",
+            "note": "",
+            "replaced_in_data_raw": false
+          }
+        },
+        "data/raw/acs_B01001_2024.parquet": {
+          "pull_timestamp_utc": "2026-08-25T10:13:44+00:00",
+          "last_data_set_refresh": "ACS 5-year 2024",
+          "sha256": "c2a134bae987ef033b8718b1b11b460a9e400fa7f3dd194509762d43fe589bec",
+          "endpoint": "https://api.census.gov/data/2024/acs/acs5",
+          "filter": "for=tract:*; in=state:<each of 51>; variables=NAME,B01001_001E",
+          "row_count": 84401,
+          "schema_hash": "0bdff4f6336554011d1433b88edc533c9f1534720d6565b668a53c72dc69e7c4",
+          "details": {
+            "retrieval_finished_utc": "2026-08-25T10:17:36+00:00",
+            "size_bytes": 1580862,
+            "verdict_vs_previous": "IDENTICAL",
+            "staged_as": "acs_B01001_2024.parquet",
+            "source_stage": "04b_acs_race_load.py",
+            "note": "",
+            "replaced_in_data_raw": false
+          }
+        },
+        "data/raw/tab20_tract20_tract10_natl.txt": {
+          "pull_timestamp_utc": "2026-08-25T10:17:38+00:00",
+          "last_data_set_refresh": "rel2020",
+          "sha256": "3c2ea8e13bf359349cc6ee042980e539d0a8032328ce8c5ae10679b9000e3d17",
+          "endpoint": "https://www2.census.gov/geo/docs/maps-data/data/rel2020/tract/tab20_tract20_tract10_natl.txt",
+          "filter": null,
+          "row_count": 0,
+          "schema_hash": "3c2ea8e13bf359349cc6ee042980e539d0a8032328ce8c5ae10679b9000e3d17",
+          "details": {
+            "retrieval_finished_utc": "2026-08-25T10:17:39+00:00",
+            "size_bytes": 18686287,
+            "verdict_vs_previous": "IDENTICAL",
+            "staged_as": "tab20_tract20_tract10_natl.txt",
+            "source_stage": "src/07_acs_nfip_match.py:353-355",
+            "note": "manifest sha256 3c2ea8e13bf359349cc6ee042980e539d0a8032328ce8c5ae10679b9000e3d17 matches; local file matches",
+            "replaced_in_data_raw": false
+          }
+        },
+        "data/raw/acs22_cousub22_tract22_st09.txt": {
+          "pull_timestamp_utc": "2026-08-25T10:17:39+00:00",
+          "last_data_set_refresh": "rel2022",
+          "sha256": "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591",
+          "endpoint": "https://www2.census.gov/geo/docs/maps-data/data/rel2022/acs22_cousub22_tract22_st09.txt",
+          "filter": null,
+          "row_count": 0,
+          "schema_hash": "e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591",
+          "details": {
+            "retrieval_finished_utc": "2026-08-25T10:17:40+00:00",
+            "size_bytes": 136368,
+            "verdict_vs_previous": "IDENTICAL",
+            "staged_as": "acs22_cousub22_tract22_st09.txt",
+            "source_stage": "src/07_acs_nfip_match.py:363-364",
+            "note": "manifest sha256 e3ed94f81229c0dd6bf5afb75922d60cc76020dce8becd4830db43ae9ff52591 matches; local file matches",
+            "replaced_in_data_raw": false
+          }
+        },
+        "data/raw/NRI_Table_CensusTracts.csv": {
+          "pull_timestamp_utc": "2026-08-25T10:17:41+00:00",
+          "last_data_set_refresh": "NRI v1.20.0",
+          "sha256": "b9ba20ec2aaa9586d1d214e202d276c4320d237feb8311c02fed26581111e65d",
+          "endpoint": "https://hazards.fema.gov/nri/Content/StaticDocuments/DataDownload//NRI_Table_CensusTracts/NRI_Table_CensusTracts.zip",
+          "filter": null,
+          "row_count": 0,
+          "schema_hash": "b9ba20ec2aaa9586d1d214e202d276c4320d237feb8311c02fed26581111e65d",
+          "details": {
+            "retrieval_finished_utc": "2026-08-25T10:17:42+00:00",
+            "size_bytes": 634219534,
+            "verdict_vs_previous": "UPSTREAM_UNREACHABLE_LOCAL_VERIFIED",
+            "staged_as": "",
+            "source_stage": "src/08_NRI.py:126-129",
+            "note": "upstream NOT re-fetched: URLError: <urlopen error [WinError 10054] Eine vorhandene Verbindung wurde vom Remotehost geschlossen>. hazards.fema.gov is unreachable from this environment (the condition src/08_NRI.py:66 already documents). The sha256 recorded here is of the LOCAL frozen file, which matches the manifest value; whether FEMA still publishes NRI v1.20.0 is NOT VERIFIED. https://hazards.fema.gov/nri/data-resources -> URLError ; https://hazards.fema.gov/nri/ -> URLError ",
+            "replaced_in_data_raw": false
+          }
+        }
+      }
     }
   },
   "fiar_definitions": {
@@ -259,44 +924,44 @@
         {
           "cv_threshold": null,
           "n_tracts_excluded": 992,
-          "robustness_estimate": 0.010315174457333195,
-          "relative_difference_percent": 0.9372027501514553
+          "robustness_estimate": 0.01033114892256724,
+          "relative_difference_percent": 1.0285392730574217
         },
         {
           "cv_threshold": 0.15,
-          "n_tracts_excluded": 9655,
-          "robustness_estimate": 0.009548973253604043,
-          "relative_difference_percent": -6.560315257722743
+          "n_tracts_excluded": 9651,
+          "robustness_estimate": 0.009539151766123685,
+          "relative_difference_percent": -6.7164188553773725
         },
         {
           "cv_threshold": 0.2,
-          "n_tracts_excluded": 5179,
-          "robustness_estimate": 0.009855968213674743,
-          "relative_difference_percent": -3.5562737210426096
+          "n_tracts_excluded": 5180,
+          "robustness_estimate": 0.009851245160017855,
+          "relative_difference_percent": -3.6644504888170535
         },
         {
           "cv_threshold": 0.25,
           "n_tracts_excluded": 2963,
-          "robustness_estimate": 0.0100713976633492,
-          "relative_difference_percent": -1.4482292928957337
+          "robustness_estimate": 0.010070807687381462,
+          "relative_difference_percent": -1.5173435615137738
         },
         {
           "cv_threshold": 0.3,
           "n_tracts_excluded": 1966,
-          "robustness_estimate": 0.010159014830164759,
-          "relative_difference_percent": -0.5908679590824432
+          "robustness_estimate": 0.010165302649704238,
+          "relative_difference_percent": -0.5932751850257566
         },
         {
           "cv_threshold": 0.4,
           "n_tracts_excluded": 1255,
-          "robustness_estimate": 0.010253839493232466,
-          "relative_difference_percent": 0.3370209759394501
+          "robustness_estimate": 0.010259431380062498,
+          "relative_difference_percent": 0.32721180078757456
         },
         {
           "cv_threshold": 0.5,
           "n_tracts_excluded": 1059,
-          "robustness_estimate": 0.010300832259289232,
-          "relative_difference_percent": 0.7968598642570507
+          "robustness_estimate": 0.0103145517877776,
+          "relative_difference_percent": 0.8662355160907022
         }
       ]
     }
@@ -309,8 +974,8 @@
       "comparison_target": "internal reference within check",
       "assumption_changed": "income denominator: ACS 5-year -> ACS 1-year",
       "assumptions_held_constant": "sample, premium definition, policy floor, rescue rules, FIAR formulas",
-      "primary_estimate": 0.013680097975995183,
-      "robustness_estimate": 0.013534251139576431,
+      "primary_estimate": 0.013681450934841653,
+      "robustness_estimate": 0.013535589674201093,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -325,10 +990,10 @@
       "label": "Previous ACS 5-year vintage as the income denominator",
       "row_kind": "estimate",
       "comparison_target": "internal reference within check",
-      "assumption_changed": "income denominator: ACS 5-year 2024 vintage -> ACS 5-year 2023 vintage, restated in 2024 dollars, on a common-support subset of 25,449 of the 25,486 primary tracts (99.855%)",
+      "assumption_changed": "income denominator: ACS 5-year 2024 vintage -> ACS 5-year 2023 vintage, restated in 2024 dollars, on a common-support subset of 25,445 of the 25,483 primary tracts (99.851%)",
       "assumptions_held_constant": "premium definition, policy floor, FIAR formulas, aggregation, and the tract set itself (both estimates share one common-support subset)",
-      "primary_estimate": 0.010212361153856915,
-      "robustness_estimate": 0.010187730682278932,
+      "primary_estimate": 0.01021903631995055,
+      "robustness_estimate": 0.01018969555267144,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance AND the benchmark reading unchanged",
       "benchmark_reading_primary": "supported",
@@ -336,7 +1001,7 @@
       "reading_unchanged": true,
       "audit_metric": null,
       "audit_value": null,
-      "limitation": "a change of ACS vintage moves both the dollar year and the survey window. The dollar year is corrected with CPI-U; the survey window is a real difference in the population surveyed and is not corrected for, because it cannot be. The comparison also rests on 25,449 of 25,486 primary tracts: the remainder have no usable previous-vintage denominator even after exact-partition reconstruction, and missing previous-vintage ACS data are not a denominator-vintage effect"
+      "limitation": "a change of ACS vintage moves both the dollar year and the survey window. The dollar year is corrected with CPI-U; the survey window is a real difference in the population surveyed and is not corrected for, because it cannot be. The comparison also rests on 25,445 of 25,483 primary tracts: the remainder have no usable previous-vintage denominator even after exact-partition reconstruction, and missing previous-vintage ACS data are not a denominator-vintage effect"
     },
     {
       "robustness_id": "ROB2a",
@@ -345,8 +1010,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "policies: no-contents only, on the fixed tract set T",
       "assumptions_held_constant": "tract set (T), income definition, FIAR formulas, aggregation",
-      "primary_estimate": 0.0102193979784304,
-      "robustness_estimate": 0.012130248261202271,
+      "primary_estimate": 0.01022597079687,
+      "robustness_estimate": 0.01211870975311612,
       "conclusion_stable": false,
       "stability_criterion": "within the relative tolerance AND the benchmark reading unchanged",
       "benchmark_reading_primary": "supported",
@@ -363,8 +1028,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "tract set: T instead of the full sample",
       "assumptions_held_constant": "policies (all), income definition, FIAR formulas, aggregation",
-      "primary_estimate": 0.0102193979784304,
-      "robustness_estimate": 0.012205346068263125,
+      "primary_estimate": 0.01022597079687,
+      "robustness_estimate": 0.012192710348268765,
       "conclusion_stable": false,
       "stability_criterion": "within the relative tolerance AND the benchmark reading unchanged",
       "benchmark_reading_primary": "supported",
@@ -382,7 +1047,7 @@
       "assumption_changed": "POLICY COMPOSITION (within T)",
       "assumptions_held_constant": "the tract set, which is identical on both sides",
       "primary_estimate": null,
-      "robustness_estimate": -7.509780706085357e-05,
+      "robustness_estimate": -7.400059515264533e-05,
       "conclusion_stable": null,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -400,7 +1065,7 @@
       "assumption_changed": "TRACT SELECTION (T vs the full sample)",
       "assumptions_held_constant": "the policies, which are all policies on both sides",
       "primary_estimate": null,
-      "robustness_estimate": 0.0019859480898327016,
+      "robustness_estimate": 0.001966739551398717,
       "conclusion_stable": null,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -417,8 +1082,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "minimum-policy floor 10 -> 25",
       "assumptions_held_constant": "Stage-07 geography (Connecticut harmonisation, exact-partition vintage reconstruction), matching, ACS vintage, cross-year retention, FIAR definitions, aggregation",
-      "primary_estimate": 0.010219397978430423,
-      "robustness_estimate": 0.010408113209559255,
+      "primary_estimate": 0.010225970796870048,
+      "robustness_estimate": 0.010411923426145418,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance AND the benchmark reading unchanged",
       "benchmark_reading_primary": "supported",
@@ -435,8 +1100,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "rescue rules removed (no cross-year retention, no vintage income reconstruction)",
       "assumptions_held_constant": "minimum-policy floor (unchanged at 10), Connecticut harmonisation, matching, ACS vintage, FIAR definitions, aggregation",
-      "primary_estimate": 0.010219397978430423,
-      "robustness_estimate": 0.010242591957475924,
+      "primary_estimate": 0.010225970796870048,
+      "robustness_estimate": 0.010246514413603624,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance AND the benchmark reading unchanged",
       "benchmark_reading_primary": "supported",
@@ -471,8 +1136,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "reporting sample: full cross-section -> balanced panel (composition fixed)",
       "assumptions_held_constant": "FIAR definition, policy weighting, policy floor, rescue rules, year",
-      "primary_estimate": 2.0319796148090163,
-      "robustness_estimate": 2.0335744876554562,
+      "primary_estimate": 2.034023217489087,
+      "robustness_estimate": 2.034412963489731,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -489,8 +1154,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "reporting sample: full cross-section -> balanced panel (composition fixed)",
       "assumptions_held_constant": "FIAR definition, policy weighting, policy floor, rescue rules, year",
-      "primary_estimate": 2.607619098668624,
-      "robustness_estimate": 2.606213996644987,
+      "primary_estimate": 2.60754640791552,
+      "robustness_estimate": 2.6053310767492195,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -507,8 +1172,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: stricter minimum-policy floor",
       "assumptions_held_constant": "FIAR definition, income definition, aggregation, reference band",
-      "primary_estimate": 0.6506317193753434,
-      "robustness_estimate": 0.6808279655496852,
+      "primary_estimate": 0.6503943805674371,
+      "robustness_estimate": 0.6803302433371958,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -525,8 +1190,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: stricter minimum-policy floor",
       "assumptions_held_constant": "FIAR definition, income definition, aggregation, reference band",
-      "primary_estimate": 0.005906508541731392,
-      "robustness_estimate": 0.006292929908999216,
+      "primary_estimate": 0.00590660539848484,
+      "robustness_estimate": 0.0062955855474702335,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -543,8 +1208,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: stricter minimum-policy floor",
       "assumptions_held_constant": "FIAR definition, income definition, aggregation, reference band",
-      "primary_estimate": 0.017347219435892004,
-      "robustness_estimate": 0.017383078776787214,
+      "primary_estimate": 0.017349663778225166,
+      "robustness_estimate": 0.017376626773383266,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -561,8 +1226,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: stricter minimum-policy floor",
       "assumptions_held_constant": "FIAR definition, income definition, aggregation, reference band",
-      "primary_estimate": 0.7121512820601824,
-      "robustness_estimate": 0.7197947229151925,
+      "primary_estimate": 0.7117349738212174,
+      "robustness_estimate": 0.7193490483438876,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -579,8 +1244,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: stricter minimum-policy floor",
       "assumptions_held_constant": "FIAR definition, income definition, aggregation, reference band",
-      "primary_estimate": 0.0060102628274492365,
-      "robustness_estimate": 0.006037881656973186,
+      "primary_estimate": 0.0060118373971625744,
+      "robustness_estimate": 0.0060388525857658784,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -597,8 +1262,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: stricter minimum-policy floor",
       "assumptions_held_constant": "FIAR definition, income definition, aggregation, reference band",
-      "primary_estimate": 0.01603900974816807,
-      "robustness_estimate": 0.01589395413855012,
+      "primary_estimate": 0.01601788949942805,
+      "robustness_estimate": 0.01589121523565517,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -615,8 +1280,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: no cross-year and no vintage rescue",
       "assumptions_held_constant": "FIAR definition, income definition, aggregation, reference band",
-      "primary_estimate": 0.6506317193753434,
-      "robustness_estimate": 0.6483957219251337,
+      "primary_estimate": 0.6503943805674371,
+      "robustness_estimate": 0.6482456140350877,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -633,8 +1298,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: no cross-year and no vintage rescue",
       "assumptions_held_constant": "FIAR definition, income definition, aggregation, reference band",
-      "primary_estimate": 0.005906508541731392,
-      "robustness_estimate": 0.00590618852789824,
+      "primary_estimate": 0.00590660539848484,
+      "robustness_estimate": 0.005906344226415445,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -651,8 +1316,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: no cross-year and no vintage rescue",
       "assumptions_held_constant": "FIAR definition, income definition, aggregation, reference band",
-      "primary_estimate": 0.017347219435892004,
-      "robustness_estimate": 0.01741007147308247,
+      "primary_estimate": 0.017349663778225166,
+      "robustness_estimate": 0.0174018990226682,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -669,8 +1334,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: no cross-year and no vintage rescue",
       "assumptions_held_constant": "FIAR definition, income definition, aggregation, reference band",
-      "primary_estimate": 0.7121512820601824,
-      "robustness_estimate": 0.7120809561669448,
+      "primary_estimate": 0.7117349738212174,
+      "robustness_estimate": 0.711668114269345,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -687,8 +1352,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: no cross-year and no vintage rescue",
       "assumptions_held_constant": "FIAR definition, income definition, aggregation, reference band",
-      "primary_estimate": 0.0060102628274492365,
-      "robustness_estimate": 0.006010063858139378,
+      "primary_estimate": 0.0060118373971625744,
+      "robustness_estimate": 0.006011416954605391,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -705,8 +1370,8 @@
       "comparison_target": "primary analysis estimate",
       "assumption_changed": "parent check: no cross-year and no vintage rescue",
       "assumptions_held_constant": "FIAR definition, income definition, aggregation, reference band",
-      "primary_estimate": 0.01603900974816807,
-      "robustness_estimate": 0.01604035679614808,
+      "primary_estimate": 0.01601788949942805,
+      "robustness_estimate": 0.016023170437434033,
       "conclusion_stable": true,
       "stability_criterion": "within the relative tolerance (no benchmark reading applies)",
       "benchmark_reading_primary": null,
@@ -737,7 +1402,7 @@
     "output/tables/sq1/robustness/r06_robustness_summary.csv"
   ],
   "warnings": [
-    "ROB1b: the previous ACS vintage covers 25,449 of 25,486 primary tracts (99.855%). 24,821 matched directly, 628 were reconstructed from their 2020 successors under the exact-partition rule, and 37 have no usable previous-vintage denominator. Both estimates are computed on that common-support subset, so the comparison isolates the denominator vintage; it is NOT a statement about the full primary sample."
+    "ROB1b: the previous ACS vintage covers 25,445 of 25,483 primary tracts (99.851%). 24,817 matched directly, 628 were reconstructed from their 2020 successors under the exact-partition rule, and 38 have no usable previous-vintage denominator. Both estimates are computed on that common-support subset, so the comparison isolates the denominator vintage; it is NOT a statement about the full primary sample."
   ],
   "manifest_path": "output/tables/sq1/sq1_robustness_manifest.json"
 }
