@@ -85,3 +85,12 @@ written and are not edited.
 |---|---|---|---|
 | 2026-08-25 | CLOSED — 2026-08-21 "Stage-00 provenance mandatory for every raw extract" is closed by D-G, 2026-08-25, executed in the stage-00 re-pull brief. All five fields (pull timestamp UTC, publisher `lastDataSetRefresh`, sha256, endpoint, filter) are now recorded by `scripts/nfip_v2_provenance_pull.py` into `data/provenance.json` and a per-file `.provenance.json` sidecar; the other raw inputs are dated in `docs/raw_inputs_provenance.md`. | `docs/decisions_sq2.md`, D-G item 1 | closed |
 | 2026-08-25 | CLOSED — 2026-08-21 "v2 re-pull of all years 2021-01-01..2026-06-01 into a new raw file before the 2026-10-15 deprecation" is closed by D-G, 2026-08-25, executed in the stage-00 re-pull brief. The re-pull takes the FULL v2 dataset rather than a 2021+ window, so no year is truncated; the declared re-freeze of all frozen SQ1/SQ2/SQ3 artefacts follows in one full run per D-G item 2. | `docs/decisions_sq2.md`, D-G items 1-2 | closed |
+
+---
+
+## Parked, 2026-08-25 (universes gate)
+
+| date | item | origin | target brief |
+|---|---|---|---|
+| 2026-08-25 | `buildingDescriptionCode = 0` is accepted by filter 23 (`src/03_nfip_filters_applied.py:334-335`, `IN (1, 20, 0) OR IS NULL`) but is **not a legal value** in the OpenFEMA v2 dictionary, whose list runs `01 … 20`. Pre-existing; affects `owner_sfh`, so it was left unchanged for invariance and the same convention was carried into the universe predicates. To be measured and decided before the results chapter. | Task 5 gate of the passes-and-universes brief; dictionary read from `DataSetFields`, v2 | results-chapter preparation |
+

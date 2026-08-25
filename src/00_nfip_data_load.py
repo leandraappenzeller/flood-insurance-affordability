@@ -29,6 +29,13 @@ import duckdb
 
 # The neutral provenance layer - files, hashes, git, console.
 import core_io
+
+# The one definition of what each universe is; stage 03 reads the same
+# module for filters 13-26.
+import nfip_universes
+
+# Which universe this run analyses. owner_sfh unless FIA_UNIVERSE is set.
+UNIVERSE: str = core_io.run_context().universe
 # YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
 # pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
 # list type — so the primary run is unchanged (core_io.PAIR_YEARS).
@@ -103,6 +110,9 @@ def load_and_filter(nfip_path: str, output_path: str) -> int:
 
     print(f"Reading from: {nfip_path}")
 
+    # The universe selector, from the single definition site.
+    _occupancy_sql = nfip_universes.occupancy_predicate(UNIVERSE)
+
     query = f"""
     SELECT
         -- Sample Definition (pre-filter variables — loaded for verification only)
@@ -149,15 +159,18 @@ def load_and_filter(nfip_path: str, output_path: str) -> int:
 
     FROM read_parquet('{nfip_path}')
 
-    -- PRE-FILTER 1: Single-family residences only.
-    -- occupancyType = 1:  pre-RR2.0 SFH code (also covers mobile homes under old coding)
-    -- occupancyType = 11: post-RR2.0 explicit SFH code
-    WHERE occupancyType IN ({OCCUPANCY_TYPE_SQL})
-
-    -- Mobile home exclusion under legacy occupancyType = 1:
-    -- FEMA used numberOfFloorsInInsuredBuilding = {MOBILE_HOME_FLOOR_CODE} as a proxy
-    -- for mobile homes under the pre-RR2.0 coding system.
-    AND NOT (occupancyType = 1 AND numberOfFloorsInInsuredBuilding = {MOBILE_HOME_FLOOR_CODE})
+    -- PRE-FILTER 1: the universe's occupancy selector, from the ONE place that
+    -- defines it (src/nfip_universes.py). Stage 03 reads the same module for
+    -- filters 13-26, so the selector and filter 18 — which are opposite
+    -- statements about numberOfFloorsInInsuredBuilding — cannot drift apart.
+    --
+    -- owner_sfh (the default, and what stood here before):
+    --   occupancyType = 1  pre-RR2.0 SFH code (also covers mobile homes under
+    --                      the old coding, which the proxy below removes)
+    --   occupancyType = 11 post-RR2.0 explicit SFH code, mobile homes excluded
+    --                      by FEMA's own definition
+    -- mobile_home / rental_sfh: see docs/decisions_sq1.md, D-K.
+    WHERE {_occupancy_sql}
 
     -- PRE-FILTER 2: Policies in force during {ANALYSIS_YEAR_MIN} and/or {ANALYSIS_YEAR_MAX}.
     -- A policy is "in force" if it was active at any point during the calendar year,

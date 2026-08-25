@@ -94,6 +94,13 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
         depends_on=(NFIP_PATH,))]
 import pandas as pd
 
+# The one definition of what each universe is; stage 00 reads the same
+# module, so the occupancy selector and filter 18 cannot drift apart.
+import nfip_universes
+
+# Which universe this run analyses. owner_sfh unless FIA_UNIVERSE is set.
+UNIVERSE: str = core_io.run_context().universe
+
 # =============================================================
 # CONSTANTS
 # =============================================================
@@ -325,26 +332,19 @@ def apply_explore_filters(
     ids_df = df[['id']].copy()
     con.register('ids_to_keep_view', ids_df)
 
+    # Filters 13-26 come from the SINGLE universe definition rather than being
+    # spelled out here. Under owner_sfh the clauses are exactly the ones that
+    # stood in this query, which tests/test_universe_filters.py checks by
+    # parsing THIS FILE — a copy in the test would drift with what it pins.
+    # The universes differ in filters 18, 20, 23 and 24 and nowhere else
+    # (docs/decisions_sq1.md, D-K K5).
+    _explore_sql = nfip_universes.explore_filter_sql(UNIVERSE, alias="r")
+
     filtered_df = con.execute(f"""
         SELECT k.id
         FROM ids_to_keep_view k
         JOIN read_parquet('{nfip_path}') r ON k.id = r.id
-        WHERE r.agricultureStructureIndicator = false
-        AND r.condominiumCoverageTypeCode = 'N'
-        AND r.construction = false
-        AND r.houseOfWorshipIndicator = false
-        AND r.nonProfitIndicator = false
-        AND (r.numberOfFloorsInInsuredBuilding != {MOBILE_HOME_FLOOR_CODE}
-             OR r.numberOfFloorsInInsuredBuilding IS NULL)
-        AND r.policyTermIndicator = 1
-        AND r.primaryResidenceIndicator = true
-        AND r.regularEmergencyProgramIndicator = 'R'
-        AND r.smallBusinessIndicatorBuilding = false
-        AND (r.buildingDescriptionCode IN (1, 20, 0)
-             OR r.buildingDescriptionCode IS NULL)
-        AND r.rentalPropertyIndicator = false
-        AND r.tenantIndicator = false
-        AND r.stateOwnedIndicator = false
+        WHERE {_explore_sql}
     """).df()
 
     print(f"  IDs surviving explore filters: {len(filtered_df):,}")
