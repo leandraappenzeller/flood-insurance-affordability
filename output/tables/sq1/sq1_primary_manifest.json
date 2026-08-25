@@ -4,8 +4,8 @@
   "research_question": "What is the post-RR 2.0 distribution of household flood-insurance burden across U.S. census tracts under fully implemented risk-based pricing, and how does it compare to pre-reform benchmarks?",
   "hypothesis": "H1 (directional): fully implemented risk-based pricing is associated with a FIAR above the pre-reform literature benchmark (CBO 2017).",
   "hypothesis_direction": "one-sided (above benchmark), approved 2026-07-27",
-  "executed_utc": "2026-08-09T07:18:53+00:00",
-  "runtime_seconds": 39.57199287414551,
+  "executed_utc": "2026-08-25T09:14:17+00:00",
+  "runtime_seconds": 45.850624799728394,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,11 +19,11 @@
     }
   },
   "git": {
-    "commit": "4cff93df1e3c523268eb27fa8b8c27228c6a97b1",
+    "commit": "fe4411fd2df1d273790184ff054cff221da27ea1",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
-    "untracked_artefacts_ignored": 0,
+    "untracked_artefacts_ignored": 13,
     "allow_dirty_flag": false,
     "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
   },
@@ -59,35 +59,35 @@
         "path": "data/processed/matched_tract_B19013_2023.parquet",
         "sha256": "2c8531ccbe3daddfa97836f200d8ffc2848b338c5d4602cfe1c659dcd3d3424f",
         "size_bytes": 1400647,
-        "modified_utc": "2026-08-09T07:13:12+00:00",
+        "modified_utc": "2026-08-25T09:13:15+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/matched_tract_B19013_2024.parquet",
         "sha256": "2636335e023eb40ca4fc519f77ed6f60a1965cee3a25aeee0c0d7d7ed438998b",
         "size_bytes": 1407114,
-        "modified_utc": "2026-08-09T07:13:16+00:00",
+        "modified_utc": "2026-08-25T09:13:19+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/fiar_sample_counts_B19013.csv",
         "sha256": "1c16d4338a6fd92e0a7ddf11705ac6c2e425f215b2a0616ea7897377d82da3c4",
         "size_bytes": 134,
-        "modified_utc": "2026-08-09T07:13:17+00:00",
+        "modified_utc": "2026-08-25T09:13:20+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/fiar_unmatched_tracts_B19013.csv",
         "sha256": "6d04936be7ba17d58b6ec75093a63098437b2cc37dec3797f8519a77681d557f",
         "size_bytes": 243933,
-        "modified_utc": "2026-08-09T07:13:17+00:00",
+        "modified_utc": "2026-08-25T09:13:20+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/nfip_sfh_analysis.parquet",
         "sha256": "7b1a7e06737c8ce92793979ecdb3ca9f2529db08fb0f9e20d718f0c1d1b82550",
         "size_bytes": 271787062,
-        "modified_utc": "2026-06-29T11:44:29+00:00",
+        "modified_utc": "2026-08-25T09:06:29+00:00",
         "status": "read"
       },
       {
@@ -170,10 +170,10 @@
     "policy_count": "each tract counts in proportion to its in-force policy count; describes the burden of the tract in which a typical retained policy is located"
   },
   "sample": {
-    "definition": "US census tracts with >= 10 in-force NFIP single-family policies (cross-year rescue: retained if the floor is cleared in any analysis year), matched to ACS 5-year B19013 tract median household income, with retired 2010-vintage tract codes rescued via the Census 2020<->2010 relationship file. Counting unit: policies in force at 12-31 of the analysis year (point-in-time snapshot, excluding records cancelled on or before that date), so the policy floor is a floor on policies in force, not on policy terms",
+    "definition": "US census tracts with >= 10 in-force NFIP single-family policies (cross-year rescue: retained if the floor is cleared in any analysis year), matched to ACS 5-year B19013 tract median household income, with retired 2010-vintage tracts reconstructed only where the Census 2020<->2010 relationship file defines a complete exact partition into available 2020 successors; tracts requiring geographic allocation, or lacking complete successor data, are excluded. Counting unit: policies in force at 12-31 of the analysis year (point-in-time snapshot, excluding records cancelled on or before that date), so the policy floor is a floor on policies in force, not on policy terms",
     "min_policies_floor": 10,
     "cross_year_rescue": "a tract is retained for year Y if it clears the policy floor in ANY analysis year (applied in 07_acs_nfip_match.py)",
-    "vintage_rescue": "retired 2010-vintage tract codes receive income imputed from their 2020 successors via the Census 2020<->2010 relationship file (applied in 07_acs_nfip_match.py)",
+    "vintage_rescue": "a retired 2010-vintage tract receives an income reconstructed from its 2020 successors only where the Census 2020<->2010 relationship file defines a complete exact partition into available 2020 successors; tracts requiring geographic allocation, or lacking complete successor data, are excluded (applied in 07_acs_nfip_match.py)",
     "per_year": [
       {
         "year": 2023,
