@@ -142,7 +142,7 @@ def download_table(c: Census, table_def: dict[str, Any], table_id: str,
     construction and the failure semantics (log the state, keep going) are
     identical to the five tables already in the pipeline.
     """
-    acs_vintage = _acs.ACS_VINTAGE[analysis_year]
+    acs_vintage = _acs.acs_vintage_for(analysis_year)
     print(f"\nLoading {table_id} ({table_def['description']}) "
           f"— ACS {acs_vintage} — analysis year {analysis_year}")
 

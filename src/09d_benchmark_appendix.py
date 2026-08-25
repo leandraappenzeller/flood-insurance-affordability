@@ -155,6 +155,7 @@ RUN_ROOT: str = core_io.run_root()
 import core_stats
 import sq1_core as core
 
+
 # =============================================================
 # CONSTANTS
 # =============================================================
@@ -169,7 +170,20 @@ APPENDIX_PURPOSE: str = (
     "median premium with the tract mean premium, and locate the resulting "
     "measure relative to the 1% value reported by Choi et al. (2024).")
 
-PRIMARY_YEAR: int = max(YEARS)      # main appendix year (fully implemented RR 2.0)
+# H1 is a statement about ONE cross-section, and WHICH one is a design decision
+# (docs/preregistration_sq1.md), not a consequence of whatever YEARS happens to
+# hold. Pinned to a literal on 2026-08-25: `max(YEARS)` would silently re-point
+# H1 to 2025 under the [2024, 2025] pass — a different hypothesis wearing the
+# same name. A pass never re-points H1; a universe keeps 2024 as its descriptive
+# year (docs/decisions_sq1.md, D-K).
+PRIMARY_YEAR: int = 2024
+
+_ctx = core_io.run_context()
+if _ctx.is_primary and PRIMARY_YEAR not in YEARS:
+    raise ValueError(
+        f"PRIMARY_YEAR is pinned to {PRIMARY_YEAR} but the primary pass runs "
+        f"YEARS={YEARS}. Either config.YEARS moved or the pin is stale; both "
+        f"are author decisions, not things this stage may resolve.")
 CONTEXT_YEAR: int = min(YEARS)      # transition-year context only
 
 # --- the reference value ---------------------------------------------------

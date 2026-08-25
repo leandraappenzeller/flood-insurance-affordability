@@ -234,6 +234,7 @@ RUN_ROOT: str = core_io.run_root()
 import core_stats
 import sq1_core as core
 
+
 # --- 07_acs_nfip_match IS a numbered pipeline stage, so it keeps its position in
 #     the ordering and must still be imported BY FILE PATH ("07_acs_nfip_match" is
 #     not a valid import identifier). It guards its module-level code, so this
@@ -260,7 +261,20 @@ APPENDIX_POINTER: str = (
     "A supplementary mean-premium comparison with the 1% value reported by "
     "Choi et al. (2024) is provided by src/09d_benchmark_appendix.py.")
 
-PRIMARY_YEAR: int = max(YEARS)      # the fully implemented RR 2.0 cross-section
+# H1 is a statement about ONE cross-section, and WHICH one is a design decision
+# (docs/preregistration_sq1.md), not a consequence of whatever YEARS happens to
+# hold. Pinned to a literal on 2026-08-25: `max(YEARS)` would silently re-point
+# H1 to 2025 under the [2024, 2025] pass — a different hypothesis wearing the
+# same name. A pass never re-points H1; a universe keeps 2024 as its descriptive
+# year (docs/decisions_sq1.md, D-K).
+PRIMARY_YEAR: int = 2024
+
+_ctx = core_io.run_context()
+if _ctx.is_primary and PRIMARY_YEAR not in YEARS:
+    raise ValueError(
+        f"PRIMARY_YEAR is pinned to {PRIMARY_YEAR} but the primary pass runs "
+        f"YEARS={YEARS}. Either config.YEARS moved or the pin is stale; both "
+        f"are author decisions, not things this stage may resolve.")
 CONTEXT_YEAR: int = min(YEARS)      # context only, never the H1 year
 
 # Inference settings.
@@ -475,6 +489,18 @@ def load_matched_tracts(proc_dir: str, year: int, basis: str) -> pd.DataFrame:
         raise FileNotFoundError(
             f"Missing input {path}. Run 07_acs_nfip_match.py before 09_SQ1_national.py.")
     df = pd.read_parquet(path)
+    # The level-validity flag travels IN the file (07 writes it), so this stage
+    # needs no second opinion about which ACS vintage answers for which year —
+    # and no second sibling loaded by path, which its module-hygiene contract
+    # pins to 07 alone. A year whose denominator is a REUSED vintage has no
+    # valid level statistic, and every table this stage writes is a level.
+    if "fiar_level_valid" in df.columns and not bool(df["fiar_level_valid"].all()):
+        raise SystemExit(
+            f"refusing to compute a LEVEL statistic for {year}: "
+            f"{os.path.basename(path)} is marked fiar_level_valid=False, i.e. "
+            f"its income denominator is a reused ACS vintage. That is "
+            f"admissible for CHANGE outcomes only "
+            f"(docs/decisions_sq2.md, D-G item 3).")
     df["fips11"] = df["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
     return df
 

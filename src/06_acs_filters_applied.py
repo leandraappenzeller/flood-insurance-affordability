@@ -87,6 +87,10 @@ YEARS = list(core_io.run_context().years)
 
 import pandas as pd
 
+# 04 owns the vintage registry; reaching it keeps ONE definition of which
+# ACS year answers for which analysis year.
+_acs = core_io.load_sibling("04_acs_data_load.py", "_acs_for_06")
+
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
 # FIA_UNIVERSE is set, in which case this stage's data/processed,
@@ -299,6 +303,32 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         print(f"Analysis Year {year}")
         print(f"{'=' * 60}")
 
+        # A year with no ACS vintage of its own (2025) is not built from raw
+        # tables — there are none. Its frame is the SOURCE vintage's frame,
+        # copied and flagged, so that every downstream reader can see that the
+        # covariates are not contemporaneous. The flags travel IN THE DATA
+        # rather than in a note, because the note is what gets lost.
+        if not _acs.acs_level_is_valid(year):
+            source = _acs.ACS_DENOMINATOR_REUSE[year]
+            src_path = os.path.join(out_dir, f"acs_analysis_{source}.parquet")
+            if not os.path.exists(src_path):
+                raise FileNotFoundError(
+                    f"analysis year {year} reuses the {source} vintage as its "
+                    f"denominator, but {src_path} does not exist. Run stage 06 "
+                    f"for {source} first.")
+            df = pd.read_parquet(src_path)
+            df["acs_vintage_reused"] = True
+            df["acs_vintage_source"] = source
+            df["fiar_level_valid"] = False
+            out_path = os.path.join(out_dir, f"acs_analysis_{year}.parquet")
+            df.to_parquet(out_path, index=False)
+            print(f"  no ACS vintage ends in {year}: reusing the {source} frame "
+                  f"as the CHANGE denominator ({len(df):,} tracts).")
+            print(f"  acs_vintage_reused=True, acs_vintage_source={source}, "
+                  f"fiar_level_valid=False — no level statistic is valid for "
+                  f"{year} (docs/decisions_sq2.md, D-G item 3).")
+            continue
+
         joins = ", ".join(
             f"{t} ({JOIN_TYPES.get(t, 'inner')})" for t in ACS_TABLES[1:])
         print(f"\nLoading and merging {len(ACS_TABLES)} ACS tables "
@@ -322,6 +352,12 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         )
 
         print_attrition_report(attrition_log, n_start, len(df))
+
+        # The same three columns on every frame, so a reader never has to know
+        # which kind of year they are looking at to ask the question.
+        df["acs_vintage_reused"] = False
+        df["acs_vintage_source"] = _acs.acs_vintage_for(year)
+        df["fiar_level_valid"] = True
 
         output_path = os.path.join(out_dir, f"acs_analysis_{year}.parquet")
         df.to_parquet(output_path, index=False)

@@ -81,6 +81,7 @@ from census import Census # type: ignore[import-untyped]
 # provides FIPS codes and state metadata for all 50 states + DC 
 import us # type: ignore[import-untyped]
 from typing import Any
+from collections.abc import Sequence
 
 # =============================================================
 # CONSTANTS
@@ -101,9 +102,91 @@ SENTINEL_MAP = {
 # Maps each analysis year to the corresponding ACS 5-year estimate vintage.
 # ACS 5-year estimates are named by their final year (e.g. "2023" = 2019–2023).
 ACS_VINTAGE: dict[int, int] = {
+    2022: 2022,   # ACS 2018–2022   (added 2026-08-25 for the [2022, 2023] pass)
     2023: 2023,   # ACS 2019–2023
     2024: 2024,   # ACS 2020–2024
 }
+
+# =============================================================
+# THE 2025 DENOMINATOR RULE
+# =============================================================
+# No ACS 5-year vintage ends in 2025 before December 2026, so 2025 has no
+# covariates of its own. That is a hard fact about the data, not a gap to be
+# filled, and it splits cleanly in two:
+#
+#   a CHANGE outcome (H6b, H2, H3) is a difference between two NFIP snapshots.
+#   Its covariates are measured at the interval's BASELINE year, which for
+#   2024→2025 is 2024 — a year that does have a vintage. The 2024 frame is
+#   therefore a legitimate DENOMINATOR for the 2025 change models.
+#
+#   a LEVEL statistic (a FIAR level, H6a, H1) for 2025 would divide a 2025
+#   premium by a 2024 income. That is not a 2025 level and must not be produced,
+#   however easy it is to compute.
+#
+# So the reuse is registered EXPLICITLY, per year, rather than inferred from a
+# missing file — an absent vintage silently defaulting to the previous one is
+# exactly how a level statistic nobody sanctioned would appear in a table.
+#
+#   ACS_DENOMINATOR_REUSE[y] = v   means: analysis year `y` has NO vintage of
+#   its own; vintage `v` may stand in for the DENOMINATOR OF CHANGE-BASED
+#   OUTCOMES ONLY, and NO LEVEL STATISTIC IS VALID FOR YEAR `y`.
+#
+# Stage 04 downloads nothing for such a year; stage 06 writes the frame with
+# `acs_vintage_reused = True` and `acs_vintage_source = v`; stage 07 marks every
+# such row `fiar_level_valid = False`; stages 09/09b–09e refuse to compute a
+# level statistic for it. See docs/decisions_sq2.md D-G item 3.
+ACS_DENOMINATOR_REUSE: dict[int, int] = {
+    2025: 2024,   # ACS 2020–2024 stands in for the 2024→2025 change denominator
+}
+
+
+def acs_vintage_for(analysis_year: int, *, allow_reuse: bool = False) -> int:
+    """The ACS 5-year vintage for *analysis_year*.
+
+    RAISES on an unregistered year rather than defaulting to anything. A default
+    here would be a silent decision about which income year a burden is divided
+    by, taken by a `dict.get` instead of by the author.
+
+    `allow_reuse=True` additionally accepts a year registered in
+    ACS_DENOMINATOR_REUSE and returns the vintage that stands in for it. Callers
+    that compute a LEVEL must leave it False, which is why False is the default:
+    the safe answer is the one you get by not thinking about it.
+    """
+    if analysis_year in ACS_VINTAGE:
+        return ACS_VINTAGE[analysis_year]
+    if analysis_year in ACS_DENOMINATOR_REUSE:
+        if allow_reuse:
+            return ACS_DENOMINATOR_REUSE[analysis_year]
+        raise ValueError(
+            f"analysis year {analysis_year} has no ACS vintage of its own: "
+            f"vintage {ACS_DENOMINATOR_REUSE[analysis_year]} may stand in for "
+            f"the DENOMINATOR of a change outcome, but no LEVEL statistic is "
+            f"valid for {analysis_year}. Pass allow_reuse=True only from a "
+            f"change-based computation (docs/decisions_sq2.md, D-G item 3).")
+    raise ValueError(
+        f"analysis year {analysis_year} is not registered in ACS_VINTAGE "
+        f"{sorted(ACS_VINTAGE)} or ACS_DENOMINATOR_REUSE "
+        f"{sorted(ACS_DENOMINATOR_REUSE)}. Add it deliberately — this is not a "
+        f"lookup that may default.")
+
+
+def acs_level_is_valid(analysis_year: int) -> bool:
+    """Whether a LEVEL statistic may be computed for *analysis_year*.
+
+    False exactly for the reuse years. Read by stage 07 (which writes it into
+    every row as `fiar_level_valid`) and by the SQ1 stages (which refuse).
+    """
+    return analysis_year in ACS_VINTAGE
+
+
+def acs_download_years(years: "Sequence[int]") -> list[int]:
+    """The subset of *years* that stage 04 actually downloads.
+
+    A reuse year is skipped: there is nothing at the Census to fetch for it, and
+    asking would return the previous vintage under a 2025 filename, which is the
+    confusion this registry exists to prevent.
+    """
+    return [y for y in years if y in ACS_VINTAGE]
 
 # Table definitions: variables to pull and their human-readable labels.
 # 'E' suffix = estimate; 'M' suffix = margin of error (retained for QC).
@@ -615,8 +698,15 @@ def run_downloads(c: Census, out_dir: str,
         print(f"Restricted to tables: {', '.join(tables)} "
               f"(the remaining raw files are left untouched)")
 
-    for analysis_year in YEARS:
-        acs_vintage = ACS_VINTAGE[analysis_year]
+    download_years = acs_download_years(YEARS)
+    skipped = [y for y in YEARS if y not in download_years]
+    if skipped:
+        print(f"Skipping {skipped}: no ACS vintage of its own; the denominator "
+              f"reuses {[ACS_DENOMINATOR_REUSE[y] for y in skipped]} "
+              f"(change outcomes only, no level statistic).")
+
+    for analysis_year in download_years:
+        acs_vintage = acs_vintage_for(analysis_year)
         dataset: Any = c.acs5  # 5-year estimates
 
         for table_id, table_def in TABLE_DEFINITIONS.items():

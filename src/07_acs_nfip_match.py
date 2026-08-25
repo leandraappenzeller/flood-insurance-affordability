@@ -225,6 +225,10 @@ YEARS = list(core_io.run_context().years)
 # can be joined on, and they call the SAME mapping from here.
 import core_geo
 
+# 04 owns the ACS vintage registry. Reaching it keeps ONE definition of
+# which analysis years have a level statistic at all.
+_acs = core_io.load_sibling("04_acs_data_load.py", "_acs_for_07")
+
 # =============================================================
 # CONSTANTS
 # =============================================================
@@ -1905,6 +1909,13 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             df_matched = df_matched.copy()
             df_matched["income_basis"] = f"{basis} ({spec['acs_variable']})"
 
+            # Whether a LEVEL statistic is defined for this year. False when the
+            # year has no ACS vintage of its own and its denominator is a reused
+            # one (2025). It travels IN THE FILE, beside income_basis, for the
+            # same reason: a consumer must not have to infer from the filename
+            # that the income in this row is not from this year.
+            df_matched["fiar_level_valid"] = _acs.acs_level_is_valid(year)
+
             # Print attrition report covering Steps C and D together
             print_attrition_report(basis_log, n_start, len(df_matched))
 
@@ -1941,6 +1952,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
 
             sample_counts[basis][year] = {
                 "year":             year,
+                "fiar_level_valid": _acs.acs_level_is_valid(year),
                 "n_tracts_raw":     n_start,
                 "n_policies_raw":   n_policies_raw,
                 "n_tracts_final":   len(df_matched),
