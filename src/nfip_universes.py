@@ -137,47 +137,78 @@ def occupancy_predicate(universe: str) -> str:
     return _occupancy_sql(universe)
 
 
-def explore_filter_sql(universe: str, alias: str = "r") -> str:
-    """Filters 13-26 for *universe*, as the SQL stage 03 joins on.
+def explore_filter_clauses(universe: str,
+                           alias: str = "r") -> list[tuple[str, str]]:
+    """Filters 13-26 for *universe*, as `(filter_id, sql_clause)` in order.
 
-    Built here rather than spelled out in stage 03 so that the per-universe
-    differences live beside the stage-00 selector they have to agree with.
+    The clause list is the primitive, and both consumers are built from it: the
+    WHERE of the join (`explore_filter_sql`) and stage 03's per-filter attrition
+    breakdown. That is deliberate. When the two were written separately, the
+    breakdown enumerated `owner_sfh`'s filters whatever universe was running,
+    and — the EQ22-004 finding — it treated a NULL flag as "not removed" while
+    the applied conjunction removes it, so the per-filter numbers did not add up
+    to the number of rows the filter actually kept.
+
+    A filter that a universe does not apply is ABSENT from the list rather than
+    present-and-true, so a caller cannot accidentally report attrition for a
+    filter that never ran.
     """
     if universe not in UNIVERSES:
         raise ValueError(f"unknown universe {universe!r}")
     p = f"{alias}." if alias else ""
     codes = ", ".join(str(c) for c in _building_description_codes(universe))
 
-    parts = [
-        f"{p}agricultureStructureIndicator = false",
-        f"{p}condominiumCoverageTypeCode = 'N'",
-        f"{p}construction = false",
-        f"{p}houseOfWorshipIndicator = false",
-        f"{p}nonProfitIndicator = false",
+    out: list[tuple[str, str]] = [
+        ("13", f"{p}agricultureStructureIndicator = false"),
+        ("14", f"{p}condominiumCoverageTypeCode = 'N'"),
+        ("15", f"{p}construction = false"),
+        ("16", f"{p}houseOfWorshipIndicator = false"),
+        ("17", f"{p}nonProfitIndicator = false"),
     ]
     # 18 — the negation of half of mobile_home's own selector
     if universe != "mobile_home":
-        parts.append(
-            f"({p}numberOfFloorsInInsuredBuilding != {MOBILE_HOME_FLOOR_CODE}"
-            f" OR {p}numberOfFloorsInInsuredBuilding IS NULL)")
-    parts.append(f"{p}policyTermIndicator = 1")
+        out.append(("18",
+                    f"({p}numberOfFloorsInInsuredBuilding != "
+                    f"{MOBILE_HOME_FLOOR_CODE}"
+                    f" OR {p}numberOfFloorsInInsuredBuilding IS NULL)"))
+    out.append(("19", f"{p}policyTermIndicator = 1"))
     # 20 — "primary residence OF THE INSURED"; a let property is not one
     if universe != "rental_sfh":
-        parts.append(f"{p}primaryResidenceIndicator = true")
-    parts += [
-        f"{p}regularEmergencyProgramIndicator = 'R'",
-        f"{p}smallBusinessIndicatorBuilding = false",
-        f"({p}buildingDescriptionCode IN ({codes})"
-        f" OR {p}buildingDescriptionCode IS NULL)",
+        out.append(("20", f"{p}primaryResidenceIndicator = true"))
+    out += [
+        ("21", f"{p}regularEmergencyProgramIndicator = 'R'"),
+        ("22", f"{p}smallBusinessIndicatorBuilding = false"),
+        ("23", f"({p}buildingDescriptionCode IN ({codes})"
+               f" OR {p}buildingDescriptionCode IS NULL)"),
+        # 24 — what defines rental_sfh
+        ("24", f"{p}rentalPropertyIndicator = "
+               f"{'true' if universe == 'rental_sfh' else 'false'}"),
+        ("25", f"{p}tenantIndicator = false"),
+        ("26", f"{p}stateOwnedIndicator = false"),
     ]
-    # 24 — what defines rental_sfh
-    parts.append(f"{p}rentalPropertyIndicator = "
-                 f"{'true' if universe == 'rental_sfh' else 'false'}")
-    parts += [
-        f"{p}tenantIndicator = false",
-        f"{p}stateOwnedIndicator = false",
-    ]
-    return "\n          AND ".join(parts)
+    return out
+
+
+def explore_filter_sql(universe: str, alias: str = "r") -> str:
+    """Filters 13-26 for *universe*, as the SQL stage 03 joins on."""
+    return "\n          AND ".join(
+        clause for _, clause in explore_filter_clauses(universe, alias))
+
+
+def failure_flag_sql(clause: str) -> str:
+    """`True` exactly for a row the applied conjunction REMOVES.
+
+    EQ22-004. In SQL a row survives `WHERE a AND b` only when every clause is
+    TRUE; a clause that is NULL keeps the row out just as a FALSE one does.
+    A breakdown that flags removal with plain `NOT clause` therefore misses
+    every NULL and reports fewer removals than the filter performed — the
+    per-filter numbers then do not reconcile with the total, and the gap looks
+    like a counting bug rather than the three-valued logic it is.
+
+    `NOT COALESCE(<clause>, FALSE)` is the applied semantics exactly: NULL
+    collapses to "not true", i.e. removed.
+    """
+    return f"NOT COALESCE({clause}, FALSE)"
 
 
 def rule_set(universe: str) -> dict[str, Any]:

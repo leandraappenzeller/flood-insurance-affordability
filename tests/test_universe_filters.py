@@ -299,6 +299,89 @@ class TestRuleSet:
 
 
 # =============================================================
+# 4b. THE CLAUSE LIST AND THE FAILURE FLAG  (EQ22-004)
+# =============================================================
+
+class TestClauseList:
+    """The WHERE and the per-filter breakdown are built from one list.
+
+    They used to be written separately, and both ways they could disagree bit:
+    the breakdown enumerated owner_sfh's filters under every universe, and it
+    counted a NULL flag as "not removed" while the conjunction removes it. Both
+    are properties of this list.
+    """
+
+    def test_the_sql_is_exactly_the_clauses_joined(self):
+        for universe in U.UNIVERSES:
+            clauses = [c for _, c in U.explore_filter_clauses(universe)]
+            assert _clauses(U.explore_filter_sql(universe)) == \
+                [_norm(c) for c in clauses]
+
+    def test_owner_sfh_lists_all_fourteen(self):
+        ids = [f for f, _ in U.explore_filter_clauses("owner_sfh")]
+        assert ids == [str(n) for n in range(13, 27)]
+
+    def test_a_filter_a_universe_does_not_apply_is_absent_not_true(self):
+        """Absent, so a caller cannot report attrition for a filter that never
+        ran — a zero would look like 'applied, removed nothing'."""
+        assert "18" not in [f for f, _ in U.explore_filter_clauses("mobile_home")]
+        assert "20" not in [f for f, _ in U.explore_filter_clauses("rental_sfh")]
+        assert len(U.explore_filter_clauses("mobile_home")) == 13
+        assert len(U.explore_filter_clauses("rental_sfh")) == 13
+
+    def test_the_ids_are_unique_and_ordered(self):
+        for universe in U.UNIVERSES:
+            ids = [f for f, _ in U.explore_filter_clauses(universe)]
+            assert len(ids) == len(set(ids))
+            assert ids == sorted(ids, key=int)
+
+    def test_the_alias_reaches_every_clause(self):
+        for _, clause in U.explore_filter_clauses("owner_sfh", alias="x"):
+            assert "x." in clause
+        for _, clause in U.explore_filter_clauses("owner_sfh", alias=""):
+            assert "r." not in clause
+
+    def test_an_unknown_universe_raises(self):
+        with pytest.raises(ValueError, match="unknown universe"):
+            U.explore_filter_clauses("condo")
+
+
+class TestFailureFlag:
+
+    def test_the_flag_treats_null_as_removed(self):
+        """EQ22-004: `WHERE a` keeps a row only when `a` is TRUE, so NULL is a
+        removal. `NOT clause` alone would miss every NULL."""
+        flag = U.failure_flag_sql("r.agricultureStructureIndicator = false")
+        assert flag == ("NOT COALESCE(r.agricultureStructureIndicator = false, "
+                        "FALSE)")
+
+    def test_the_flag_is_the_negation_of_the_clause_under_duckdb(self):
+        """Checked against a real engine, not reasoned about: for TRUE, FALSE
+        and NULL the flag must be the exact complement of what WHERE keeps."""
+        duckdb = pytest.importorskip("duckdb")
+        con = duckdb.connect()
+        con.execute("CREATE TABLE t(id INTEGER, a BOOLEAN)")
+        con.execute("INSERT INTO t VALUES (1, true), (2, false), (3, NULL)")
+        kept = {r[0] for r in con.execute(
+            "SELECT id FROM t WHERE a = false").fetchall()}
+        flagged = {r[0] for r in con.execute(
+            f"SELECT id FROM t WHERE {U.failure_flag_sql('a = false')}"
+        ).fetchall()}
+        assert kept == {2}
+        assert flagged == {1, 3}          # NULL is removed, and is flagged
+        assert kept & flagged == set()
+        assert kept | flagged == {1, 2, 3}
+        con.close()
+
+    @pytest.mark.parametrize("universe", U.UNIVERSES)
+    def test_every_clause_of_every_universe_yields_a_flag(self, universe):
+        for _, clause in U.explore_filter_clauses(universe):
+            flag = U.failure_flag_sql(clause)
+            assert flag.startswith("NOT COALESCE(")
+            assert clause in flag
+
+
+# =============================================================
 # 5. THE ANCHOR LOOKUP FAILS BY SKIPPING, NEVER BY ERRORING
 # =============================================================
 

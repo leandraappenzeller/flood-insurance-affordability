@@ -361,54 +361,52 @@ def apply_explore_filters(
     )
 
     # --- Per-filter attrition breakdown (reporting only; does not modify df) ---
-    print("\nComputing per-filter breakdown for explore filters...")
+    # Built from the SAME clause list as the WHERE above, so it reports the
+    # universe that actually ran and cannot enumerate a filter that did not.
+    # Each flag is "this row is REMOVED by this clause" under the applied
+    # semantics — NULL counts as removed, EQ22-004 — and the reconciliation
+    # assertion below is what stops the two from drifting again.
+    print(f"\nComputing per-filter breakdown for explore filters "
+          f"(universe: {UNIVERSE})...")
+    _clauses = nfip_universes.explore_filter_clauses(UNIVERSE, alias="r")
+    _flag_cols = [f"f_{fid}" for fid, _ in _clauses]
+    _flag_sql = ",\n            ".join(
+        f"{nfip_universes.failure_flag_sql(clause)} AS f_{fid}"
+        for fid, clause in _clauses)
     flags_df = con.execute(f"""
         SELECT
             k.id,
-            r.agricultureStructureIndicator                                     AS f_agriculture,
-            (r.condominiumCoverageTypeCode != 'N')                              AS f_condo,
-            r.construction                                                       AS f_construction,
-            r.houseOfWorshipIndicator                                            AS f_worship,
-            r.nonProfitIndicator                                                 AS f_nonprofit,
-            (r.numberOfFloorsInInsuredBuilding = {MOBILE_HOME_FLOOR_CODE})      AS f_floors,
-            (r.policyTermIndicator != 1)                                         AS f_term,
-            (r.primaryResidenceIndicator = false)                               AS f_primary,
-            (r.regularEmergencyProgramIndicator != 'R')                         AS f_emergency,
-            r.smallBusinessIndicatorBuilding                                     AS f_smallbiz,
-            (r.buildingDescriptionCode NOT IN (1, 20, 0)
-                AND r.buildingDescriptionCode IS NOT NULL)                       AS f_bldgdesc,
-            r.rentalPropertyIndicator                                            AS f_rental,
-            r.tenantIndicator                                                    AS f_tenant,
-            r.stateOwnedIndicator                                                AS f_stateowned
+            {_flag_sql}
         FROM ids_to_keep_view k
         JOIN read_parquet('{nfip_path}') r ON k.id = r.id
     """).df()
 
-    explore_filters: List[Tuple[str, str, str]] = [
-        ("13", "agricultureStructureIndicator = true",      "f_agriculture"),
-        ("14", "condominiumCoverageTypeCode != 'N'",         "f_condo"),
-        ("15", "construction = true",                        "f_construction"),
-        ("16", "houseOfWorshipIndicator = true",             "f_worship"),
-        ("17", "nonProfitIndicator = true",                  "f_nonprofit"),
-        ("18", f"numberOfFloorsInInsuredBuilding = {MOBILE_HOME_FLOOR_CODE}", "f_floors"),
-        ("19", "policyTermIndicator != 1",                   "f_term"),
-        ("20", "primaryResidenceIndicator = false",          "f_primary"),
-        ("21", "regularEmergencyProgramIndicator != 'R'",    "f_emergency"),
-        ("22", "smallBusinessIndicatorBuilding = true",      "f_smallbiz"),
-        ("23", "buildingDescriptionCode not in (1, 20, 0)",  "f_bldgdesc"),
-        ("24", "rentalPropertyIndicator = true",             "f_rental"),
-        ("25", "tenantIndicator = true",                     "f_tenant"),
-        ("26", "stateOwnedIndicator = true",                 "f_stateowned"),
-    ]
-
     flags_working = flags_df.copy()
-    for filter_id, description, flag_col in explore_filters:
+    for (filter_id, clause), flag_col in zip(_clauses, _flag_cols):
         n_before = len(flags_working)
-        flags_working = flags_working[~flags_working[flag_col].fillna(False)]
+        # the flag is already "removed"; no fillna, because NULL was resolved
+        # in SQL by the same rule the WHERE used
+        flags_working = flags_working[~flags_working[flag_col].astype(bool)]
         n_removed = n_before - len(flags_working)
-        attrition_log.append((filter_id, description, n_removed, len(flags_working)))
-        print(f"  Filter {filter_id:<3} | {description:<48} "
+        attrition_log.append((filter_id, f"fails: {clause}", n_removed,
+                              len(flags_working)))
+        print(f"  Filter {filter_id:<3} | {clause[:48]:<48} "
               f"removed {n_removed:>8,} | remaining {len(flags_working):,}")
+
+    # RECONCILIATION (EQ22-004). The breakdown applies the clauses one at a
+    # time; the WHERE applies them at once. Those must end at the same number,
+    # and when they did not it was invisible because nothing compared them.
+    n_breakdown, n_applied = len(flags_working), len(filtered_df)
+    if n_breakdown != n_applied:
+        raise AssertionError(
+            f"per-filter breakdown does not reconcile with the applied filter: "
+            f"the breakdown keeps {n_breakdown:,} rows, the WHERE kept "
+            f"{n_applied:,} (difference {n_breakdown - n_applied:+,}). The two "
+            f"are built from the same clause list, so a difference means the "
+            f"NULL handling of the flags and of the conjunction have diverged "
+            f"(EQ22-004). Universe: {UNIVERSE}.")
+    print(f"  reconciliation: breakdown and applied filter both keep "
+          f"{n_applied:,} rows")
 
     return df
 
