@@ -424,15 +424,35 @@ class TestRequiredFields:
             "the stage-00 field list in scripts/nfip_v2_provenance_pull.py has "
             "drifted from src/00_nfip_data_load.py")
 
+        # Stage 03's raw-file reads MOVED on 2026-08-25: the filter clauses now
+        # come from `src/nfip_universes.py`, so that the stage-00 occupancy
+        # selector and filter 18 — opposite statements about the same field —
+        # cannot drift apart. The fields are therefore derived from the
+        # GENERATED SQL rather than from either file's text, which is also what
+        # makes this survive the next move.
+        #
+        # `id` comes back too: it is the join key (`ON k.id = r.id`), not a
+        # filter variable, and it is carried in the stage-00 list, so the union
+        # is what has to cover it.
         text03 = open(s03, encoding="utf-8").read()
-        # Every `r.<column>` in stage 03 is a read off the RAW parquet, aliased
-        # `r` in both join blocks. `id` comes back too — it is the join key
-        # (`ON k.id = r.id`) rather than a filter variable, and it is carried in
-        # the stage-00 list, so the union is what has to cover it.
-        derived03 = set(re.findall(r"\br\.([a-zA-Z][a-zA-Z0-9]*)", text03))
+        assert "nfip_universes.explore_filter_clauses" in text03, (
+            "stage 03 no longer builds its filters from nfip_universes, so this "
+            "test is deriving the fields from the wrong place")
+
+        import sys                                             # noqa: PLC0415
+        if os.path.join(REPO_ROOT, "src") not in sys.path:
+            sys.path.insert(0, os.path.join(REPO_ROOT, "src"))
+        import nfip_universes                                  # noqa: PLC0415
+
+        derived03: set[str] = set()
+        for universe in nfip_universes.UNIVERSES:
+            sql = nfip_universes.explore_filter_sql(universe, alias="r")
+            derived03 |= set(re.findall(r"\br\.([a-zA-Z][a-zA-Z0-9]*)", sql))
+        assert derived03, "no fields derived — the generator returned nothing"
+
         assert derived03 - {"id"} == set(pull.STAGE03_FIELDS), (
             "the stage-03 field list in scripts/nfip_v2_provenance_pull.py has "
-            "drifted from src/03_nfip_filters_applied.py")
+            "drifted from the filter clauses in src/nfip_universes.py")
         # The property that actually matters: nothing stage 03 reads off the raw
         # file is missing from the union the pull verifies.
         assert derived03 <= set(pull.required_fields()), (
