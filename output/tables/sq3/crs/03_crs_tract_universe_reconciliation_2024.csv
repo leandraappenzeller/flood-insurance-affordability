@@ -1111,7 +1111,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 01117030350,True,True,in both — no difference
 01117030351,True,True,in both — no difference
 01117030352,True,True,in both — no difference
-01117030405,True,True,in both — no difference
 01117030406,True,True,in both — no difference
 01117030407,True,True,in both — no difference
 01117030408,True,False,canonical NFIP-positive by panel count but no policy row at the 2024-12-31 snapshot
@@ -4700,7 +4699,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 06037197420,True,True,in both — no difference
 06037197700,True,True,in both — no difference
 06037199202,True,True,in both — no difference
-06037199300,True,True,in both — no difference
 06037199700,True,True,in both — no difference
 06037201110,True,True,in both — no difference
 06037201301,True,True,in both — no difference
@@ -4894,7 +4892,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 06037295103,True,True,in both — no difference
 06037296220,True,True,in both — no difference
 06037296300,True,True,in both — no difference
-06037296401,True,True,in both — no difference
 06037296402,True,True,in both — no difference
 06037296500,True,True,in both — no difference
 06037296600,True,True,in both — no difference
@@ -5269,6 +5266,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 06037572201,True,True,in both — no difference
 06037572202,True,True,in both — no difference
 06037572301,True,True,in both — no difference
+06037572600,True,True,in both — no difference
 06037572700,True,True,in both — no difference
 06037573003,True,True,in both — no difference
 06037573101,True,True,in both — no difference
@@ -5321,8 +5319,8 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 06037600704,True,True,in both — no difference
 06037600801,True,True,in both — no difference
 06037600902,True,True,in both — no difference
+06037601001,True,True,in both — no difference
 06037601212,True,True,in both — no difference
-06037601401,True,True,in both — no difference
 06037601402,True,True,in both — no difference
 06037602201,True,True,in both — no difference
 06037602301,True,True,in both — no difference
@@ -5555,6 +5553,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 06037980015,True,True,in both — no difference
 06037980019,False,True,policies observed but tract fails ACS validity / control completeness
 06037980024,True,True,in both — no difference
+06037980026,False,True,policies observed but tract fails ACS validity / control completeness
 06039000102,True,True,in both — no difference
 06039000103,True,True,in both — no difference
 06039000104,True,True,in both — no difference
@@ -6232,7 +6231,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 06059088702,True,True,in both — no difference
 06059088801,True,True,in both — no difference
 06059088802,True,True,in both — no difference
-06059088901,True,True,in both — no difference
 06059088903,True,True,in both — no difference
 06059088904,True,True,in both — no difference
 06059089001,True,True,in both — no difference
@@ -7206,6 +7204,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 06071002406,True,False,canonical NFIP-positive by panel count but no policy row at the 2024-12-31 snapshot
 06071002602,True,True,in both — no difference
 06071002610,True,True,in both — no difference
+06071002703,True,True,in both — no difference
 06071002705,True,True,in both — no difference
 06071002706,True,True,in both — no difference
 06071002708,True,True,in both — no difference
@@ -7436,6 +7435,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 06073004200,True,True,in both — no difference
 06073004300,True,True,in both — no difference
 06073004400,True,True,in both — no difference
+06073004501,True,True,in both — no difference
 06073004900,True,True,in both — no difference
 06073005402,True,True,in both — no difference
 06073006000,True,True,in both — no difference
@@ -7451,7 +7451,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 06073007401,True,True,in both — no difference
 06073007402,True,True,in both — no difference
 06073007501,True,True,in both — no difference
-06073007502,True,True,in both — no difference
 06073007600,False,True,policies observed but tract fails ACS validity / control completeness
 06073007601,True,True,in both — no difference
 06073007602,True,True,in both — no difference
@@ -8406,8 +8405,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 06083000600,True,True,in both — no difference
 06083000700,True,True,in both — no difference
 06083000801,True,True,in both — no difference
-06083000804,False,True,policies observed but tract fails ACS validity / control completeness
-06083000805,True,False,canonical NFIP-positive by panel count but no policy row at the 2024-12-31 snapshot
 06083000806,True,True,in both — no difference
 06083000900,True,True,in both — no difference
 06083001001,True,True,in both — no difference
@@ -8592,7 +8589,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 06085505009,False,True,policies observed but tract fails ACS validity / control completeness
 06085505010,True,True,in both — no difference
 06085505011,True,True,in both — no difference
-06085505014,True,True,in both — no difference
+06085505014,True,False,canonical NFIP-positive by panel count but no policy row at the 2024-12-31 snapshot
 06085505015,True,False,canonical NFIP-positive by panel count but no policy row at the 2024-12-31 snapshot
 06085505100,True,True,in both — no difference
 06085505301,True,True,in both — no difference
@@ -10109,6 +10106,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 08041002700,True,True,in both — no difference
 08041002802,True,True,in both — no difference
 08041002901,True,True,in both — no difference
+08041002902,True,True,in both — no difference
 08041003000,False,True,policies observed but tract fails ACS validity / control completeness
 08041003001,True,True,in both — no difference
 08041003002,True,True,in both — no difference
@@ -10252,7 +10250,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 08045952001,True,True,in both — no difference
 08045952003,True,True,in both — no difference
 08045952004,True,True,in both — no difference
-08045952100,True,True,in both — no difference
 08047013801,True,True,in both — no difference
 08047013802,True,True,in both — no difference
 08049000100,True,True,in both — no difference
@@ -10596,7 +10593,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 08101000800,True,True,in both — no difference
 08101000904,True,True,in both — no difference
 08101001700,True,True,in both — no difference
-08101002300,True,True,in both — no difference
 08101002801,True,True,in both — no difference
 08101002804,True,True,in both — no difference
 08101002806,True,True,in both — no difference
@@ -11177,7 +11173,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 09009140200,False,True,policies observed but tract fails ACS validity / control completeness
 09009140400,False,True,policies observed but tract fails ACS validity / control completeness
 09009140500,False,True,policies observed but tract fails ACS validity / control completeness
-09009140600,False,True,policies observed but tract fails ACS validity / control completeness
 09009141000,False,True,policies observed but tract fails ACS validity / control completeness
 09009141100,False,True,policies observed but tract fails ACS validity / control completeness
 09009141200,False,True,policies observed but tract fails ACS validity / control completeness
@@ -11848,7 +11843,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 09170140200,True,False,canonical NFIP-positive by panel count but no policy row at the 2024-12-31 snapshot
 09170140400,True,False,canonical NFIP-positive by panel count but no policy row at the 2024-12-31 snapshot
 09170140500,True,False,canonical NFIP-positive by panel count but no policy row at the 2024-12-31 snapshot
-09170140600,True,False,canonical NFIP-positive by panel count but no policy row at the 2024-12-31 snapshot
 09170141000,True,False,canonical NFIP-positive by panel count but no policy row at the 2024-12-31 snapshot
 09170141100,True,False,canonical NFIP-positive by panel count but no policy row at the 2024-12-31 snapshot
 09170141200,True,False,canonical NFIP-positive by panel count but no policy row at the 2024-12-31 snapshot
@@ -12274,6 +12268,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 10003014810,True,True,in both — no difference
 10003014811,True,True,in both — no difference
 10003014812,True,True,in both — no difference
+10003014813,True,True,in both — no difference
 10003014814,True,True,in both — no difference
 10003014903,True,True,in both — no difference
 10003014904,True,True,in both — no difference
@@ -14926,7 +14921,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 12071080204,True,True,in both — no difference
 12071080300,True,True,in both — no difference
 12071090100,False,True,policies observed but tract fails ACS validity / control completeness
-12071980000,False,True,policies observed but tract fails ACS validity / control completeness
 12073000200,True,True,in both — no difference
 12073000301,True,True,in both — no difference
 12073000302,True,True,in both — no difference
@@ -15468,7 +15462,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 12086003400,False,True,policies observed but tract fails ACS validity / control completeness
 12086003604,True,True,in both — no difference
 12086003606,False,True,policies observed but tract fails ACS validity / control completeness
-12086003607,True,True,in both — no difference
 12086003801,True,True,in both — no difference
 12086003803,True,True,in both — no difference
 12086003804,True,True,in both — no difference
@@ -18330,6 +18323,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 13015960702,True,True,in both — no difference
 13015960801,True,True,in both — no difference
 13015960804,True,True,in both — no difference
+13015960805,True,True,in both — no difference
 13015960901,True,True,in both — no difference
 13015960902,True,True,in both — no difference
 13015961001,True,True,in both — no difference
@@ -18902,7 +18896,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 13067031221,True,True,in both — no difference
 13067031306,True,True,in both — no difference
 13067031308,True,True,in both — no difference
-13067031312,False,True,policies observed but tract fails ACS validity / control completeness
 13067031314,True,True,in both — no difference
 13067031315,True,True,in both — no difference
 13067031316,True,True,in both — no difference
@@ -19236,7 +19229,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 13089023802,True,True,in both — no difference
 13089023803,True,True,in both — no difference
 13091960302,True,True,in both — no difference
-13091960500,True,True,in both — no difference
 13091960600,True,True,in both — no difference
 13093970100,True,True,in both — no difference
 13093970200,True,True,in both — no difference
@@ -19329,6 +19321,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 13107970200,True,True,in both — no difference
 13107970300,True,True,in both — no difference
 13107970402,True,True,in both — no difference
+13107970500,True,True,in both — no difference
 13109970100,True,True,in both — no difference
 13109970200,True,True,in both — no difference
 13109970300,True,True,in both — no difference
@@ -20983,7 +20976,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 15003008918,True,True,in both — no difference
 15003008924,False,True,policies observed but tract fails ACS validity / control completeness
 15003008928,True,True,in both — no difference
-15003008930,True,True,in both — no difference
 15003008934,True,False,canonical NFIP-positive by panel count but no policy row at the 2024-12-31 snapshot
 15003008942,True,True,in both — no difference
 15003008943,True,True,in both — no difference
@@ -21364,7 +21356,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 16037960200,True,True,in both — no difference
 16039960100,True,True,in both — no difference
 16039960201,True,True,in both — no difference
-16039960202,True,True,in both — no difference
+16039960202,True,False,canonical NFIP-positive by panel count but no policy row at the 2024-12-31 snapshot
 16039960300,True,True,in both — no difference
 16039960400,False,True,policies observed but tract fails ACS validity / control completeness
 16039960401,True,False,canonical NFIP-positive by panel count but no policy row at the 2024-12-31 snapshot
@@ -21650,7 +21642,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 17031070500,True,True,in both — no difference
 17031070600,True,True,in both — no difference
 17031070700,True,True,in both — no difference
-17031071000,True,True,in both — no difference
 17031071100,True,True,in both — no difference
 17031071200,True,True,in both — no difference
 17031071300,True,True,in both — no difference
@@ -21743,7 +21734,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 17031280100,True,True,in both — no difference
 17031292200,True,True,in both — no difference
 17031292500,True,True,in both — no difference
-17031330101,True,True,in both — no difference
 17031330103,True,True,in both — no difference
 17031390100,True,True,in both — no difference
 17031390600,True,True,in both — no difference
@@ -21824,7 +21814,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 17031770300,True,True,in both — no difference
 17031770400,True,True,in both — no difference
 17031770601,True,True,in both — no difference
-17031770602,True,True,in both — no difference
 17031770700,True,True,in both — no difference
 17031770800,True,True,in both — no difference
 17031770901,True,True,in both — no difference
@@ -24547,7 +24536,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 18107956800,True,True,in both — no difference
 18107956900,True,True,in both — no difference
 18107957000,True,True,in both — no difference
-18107957100,True,True,in both — no difference
 18107957200,True,True,in both — no difference
 18107957300,True,True,in both — no difference
 18107957400,True,True,in both — no difference
@@ -24571,7 +24559,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 18109511001,True,True,in both — no difference
 18109511002,True,True,in both — no difference
 18111100400,True,True,in both — no difference
-18111100500,True,True,in both — no difference
 18111100600,True,True,in both — no difference
 18111100700,True,True,in both — no difference
 18113971700,True,True,in both — no difference
@@ -25464,7 +25451,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 19161080100,True,True,in both — no difference
 19161080300,True,True,in both — no difference
 19163010101,True,True,in both — no difference
-19163010102,False,True,policies observed but tract fails ACS validity / control completeness
 19163010103,True,True,in both — no difference
 19163010104,True,True,in both — no difference
 19163010201,True,True,in both — no difference
@@ -26384,7 +26370,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 21037052800,True,True,in both — no difference
 21037052900,True,True,in both — no difference
 21037053100,True,True,in both — no difference
-21037053301,True,True,in both — no difference
 21039960200,True,True,in both — no difference
 21039960300,True,True,in both — no difference
 21041950100,True,True,in both — no difference
@@ -26932,7 +26917,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 21125970100,True,True,in both — no difference
 21125970201,True,True,in both — no difference
 21125970500,True,True,in both — no difference
-21125970600,True,True,in both — no difference
 21125970700,True,True,in both — no difference
 21125970800,True,True,in both — no difference
 21125970900,True,True,in both — no difference
@@ -27236,7 +27220,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 21217920402,True,True,in both — no difference
 21217920501,True,True,in both — no difference
 21217920502,True,True,in both — no difference
-21219950100,True,True,in both — no difference
 21219950200,True,True,in both — no difference
 21219950300,True,True,in both — no difference
 21221970100,True,True,in both — no difference
@@ -28526,7 +28509,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 22087030603,True,True,in both — no difference
 22087030700,True,True,in both — no difference
 22087030800,True,True,in both — no difference
-22087990000,False,True,policies observed but tract fails ACS validity / control completeness
 22089060100,True,True,in both — no difference
 22089062100,True,True,in both — no difference
 22089062200,True,True,in both — no difference
@@ -31126,7 +31108,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 25017341901,True,True,in both — no difference
 25017341904,True,True,in both — no difference
 25017342102,True,True,in both — no difference
-25017342201,True,True,in both — no difference
 25017342202,True,True,in both — no difference
 25017342301,True,True,in both — no difference
 25017350105,True,True,in both — no difference
@@ -31145,7 +31126,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 25017352500,True,True,in both — no difference
 25017352600,True,True,in both — no difference
 25017352800,True,True,in both — no difference
-25017352900,True,True,in both — no difference
 25017353000,True,True,in both — no difference
 25017353200,True,True,in both — no difference
 25017353300,True,True,in both — no difference
@@ -31439,7 +31419,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 25023501102,True,True,in both — no difference
 25023501201,True,True,in both — no difference
 25023501202,False,True,policies observed but tract fails ACS validity / control completeness
-25023501203,True,False,canonical NFIP-positive by panel count but no policy row at the 2024-12-31 snapshot
+25023501203,True,True,in both — no difference
 25023501204,True,True,in both — no difference
 25023502101,True,True,in both — no difference
 25023502102,True,True,in both — no difference
@@ -32123,7 +32103,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 26055550200,True,True,in both — no difference
 26055550601,True,True,in both — no difference
 26055550602,True,True,in both — no difference
-26055550603,True,True,in both — no difference
 26055550800,False,True,policies observed but tract fails ACS validity / control completeness
 26055550801,True,False,canonical NFIP-positive by panel count but no policy row at the 2024-12-31 snapshot
 26055550802,True,True,in both — no difference
@@ -32483,6 +32462,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 26099225402,True,True,in both — no difference
 26099225500,True,True,in both — no difference
 26099225900,True,True,in both — no difference
+26099226101,True,True,in both — no difference
 26099226400,True,True,in both — no difference
 26099227000,True,True,in both — no difference
 26099227300,True,True,in both — no difference
@@ -33088,6 +33068,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 26149040200,True,True,in both — no difference
 26149040300,True,True,in both — no difference
 26149040400,True,True,in both — no difference
+26149040900,True,True,in both — no difference
 26149041000,True,True,in both — no difference
 26149041101,True,True,in both — no difference
 26149041102,True,True,in both — no difference
@@ -33176,6 +33157,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 26161413403,True,True,in both — no difference
 26161414200,True,True,in both — no difference
 26161414500,True,True,in both — no difference
+26161414900,True,True,in both — no difference
 26161415200,True,True,in both — no difference
 26161415400,True,True,in both — no difference
 26161415800,True,True,in both — no difference
@@ -34883,7 +34865,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 28051950200,True,True,in both — no difference
 28051950300,True,True,in both — no difference
 28051950400,True,True,in both — no difference
-28051950501,True,True,in both — no difference
 28051950502,True,True,in both — no difference
 28053950100,True,True,in both — no difference
 28053950200,True,True,in both — no difference
@@ -35536,7 +35517,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 29031881200,True,True,in both — no difference
 29031881301,True,True,in both — no difference
 29031881302,True,True,in both — no difference
-29031881500,True,True,in both — no difference
 29031881600,True,True,in both — no difference
 29033960100,True,True,in both — no difference
 29033960200,True,True,in both — no difference
@@ -36152,7 +36132,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 29165030310,True,True,in both — no difference
 29165030401,True,True,in both — no difference
 29165030502,True,True,in both — no difference
-29165030601,True,True,in both — no difference
 29165030602,True,True,in both — no difference
 29165030700,True,True,in both — no difference
 29167960102,True,True,in both — no difference
@@ -37290,7 +37269,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 32003001200,True,True,in both — no difference
 32003001300,True,True,in both — no difference
 32003001402,True,True,in both — no difference
-32003001501,True,True,in both — no difference
 32003001607,True,True,in both — no difference
 32003001610,True,True,in both — no difference
 32003001611,True,True,in both — no difference
@@ -37985,7 +37963,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 33013041002,True,True,in both — no difference
 33013041500,True,True,in both — no difference
 33013042500,True,True,in both — no difference
-33013043001,True,True,in both — no difference
 33013043002,True,True,in both — no difference
 33013044000,True,True,in both — no difference
 33013044100,True,True,in both — no difference
@@ -38637,7 +38614,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 34011040901,True,True,in both — no difference
 34011040902,True,True,in both — no difference
 34013000400,True,True,in both — no difference
-34013000800,True,True,in both — no difference
 34013002000,True,True,in both — no difference
 34013002100,True,True,in both — no difference
 34013002202,True,True,in both — no difference
@@ -41222,6 +41198,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 36047018100,True,True,in both — no difference
 36047018300,True,True,in both — no difference
 36047018600,True,True,in both — no difference
+36047019100,True,True,in both — no difference
 36047019600,True,True,in both — no difference
 36047019700,True,True,in both — no difference
 36047019900,True,True,in both — no difference
@@ -41432,6 +41409,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 36047070201,True,True,in both — no difference
 36047070600,False,True,policies observed but tract fails ACS validity / control completeness
 36047070601,True,True,in both — no difference
+36047070602,False,True,policies observed but tract fails ACS validity / control completeness
 36047072200,False,True,policies observed but tract fails ACS validity / control completeness
 36047072400,True,True,in both — no difference
 36047072600,True,True,in both — no difference
@@ -41531,7 +41509,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 36047116800,True,True,in both — no difference
 36047117202,True,True,in both — no difference
 36047117400,True,True,in both — no difference
-36047118202,True,True,in both — no difference
 36047119400,True,True,in both — no difference
 36047119800,True,True,in both — no difference
 36047120801,True,True,in both — no difference
@@ -41988,7 +41965,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 36061002100,True,True,in both — no difference
 36061002602,True,True,in both — no difference
 36061002800,True,True,in both — no difference
-36061003602,True,True,in both — no difference
 36061003700,True,True,in both — no difference
 36061003900,True,True,in both — no difference
 36061004002,True,True,in both — no difference
@@ -42526,6 +42502,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 36081027900,True,True,in both — no difference
 36081028100,True,True,in both — no difference
 36081028200,True,True,in both — no difference
+36081028300,True,True,in both — no difference
 36081028801,True,True,in both — no difference
 36081028802,True,True,in both — no difference
 36081028900,True,True,in both — no difference
@@ -43590,6 +43567,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 36103201008,True,True,in both — no difference
 36103201009,True,True,in both — no difference
 36103201010,True,True,in both — no difference
+36103990100,False,True,policies observed but tract fails ACS validity / control completeness
 36105950100,True,True,in both — no difference
 36105950200,False,True,policies observed but tract fails ACS validity / control completeness
 36105950201,True,True,in both — no difference
@@ -46043,7 +46021,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 37171930302,True,True,in both — no difference
 37171930501,True,True,in both — no difference
 37171930600,True,True,in both — no difference
-37171930803,True,True,in both — no difference
+37171930802,True,True,in both — no difference
 37171930804,True,True,in both — no difference
 37171930901,True,True,in both — no difference
 37171931101,True,True,in both — no difference
@@ -46927,6 +46905,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 39035121403,True,True,in both — no difference
 39035121900,True,True,in both — no difference
 39035122300,True,True,in both — no difference
+39035123100,True,True,in both — no difference
 39035123200,True,True,in both — no difference
 39035124100,True,True,in both — no difference
 39035124300,True,True,in both — no difference
@@ -47288,7 +47267,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 39049007020,True,True,in both — no difference
 39049007041,True,True,in both — no difference
 39049007048,True,True,in both — no difference
-39049007101,True,True,in both — no difference
 39049007103,True,True,in both — no difference
 39049007112,True,True,in both — no difference
 39049007113,True,True,in both — no difference
@@ -48904,7 +48882,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 40027201801,True,True,in both — no difference
 40027201802,True,True,in both — no difference
 40027201902,True,True,in both — no difference
-40027201904,True,True,in both — no difference
 40027202002,True,True,in both — no difference
 40027202004,True,True,in both — no difference
 40027202005,True,True,in both — no difference
@@ -49024,6 +49001,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 40047001604,True,True,in both — no difference
 40049681100,True,True,in both — no difference
 40049681300,True,True,in both — no difference
+40049681400,True,True,in both — no difference
 40049681500,True,True,in both — no difference
 40049681700,True,True,in both — no difference
 40049681800,True,True,in both — no difference
@@ -49602,7 +49580,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 40143007510,True,True,in both — no difference
 40143007511,True,True,in both — no difference
 40143007512,True,True,in both — no difference
-40143007513,False,True,policies observed but tract fails ACS validity / control completeness
 40143007515,False,True,policies observed but tract fails ACS validity / control completeness
 40143007516,False,True,policies observed but tract fails ACS validity / control completeness
 40143007518,True,True,in both — no difference
@@ -50526,7 +50503,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 41067031914,True,True,in both — no difference
 41067031915,True,True,in both — no difference
 41067031916,True,True,in both — no difference
-41067031917,True,True,in both — no difference
 41067031918,True,True,in both — no difference
 41067032001,True,True,in both — no difference
 41067032003,True,True,in both — no difference
@@ -50714,6 +50690,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 42003429500,True,True,in both — no difference
 42003429600,True,True,in both — no difference
 42003430200,True,True,in both — no difference
+42003431500,True,True,in both — no difference
 42003432300,True,True,in both — no difference
 42003432400,True,True,in both — no difference
 42003434000,True,True,in both — no difference
@@ -50942,6 +50919,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 42009961001,True,True,in both — no difference
 42009961002,True,True,in both — no difference
 42009961100,True,True,in both — no difference
+42011000900,True,True,in both — no difference
 42011002300,True,True,in both — no difference
 42011002500,True,True,in both — no difference
 42011002600,True,True,in both — no difference
@@ -51048,7 +51026,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 42013100900,True,True,in both — no difference
 42013101200,True,True,in both — no difference
 42013101500,True,True,in both — no difference
-42013101700,True,True,in both — no difference
 42015950100,True,True,in both — no difference
 42015950200,True,True,in both — no difference
 42015950300,True,True,in both — no difference
@@ -51205,12 +51182,12 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 42017106402,True,True,in both — no difference
 42017106500,True,True,in both — no difference
 42017106600,True,True,in both — no difference
-42019902100,True,True,in both — no difference
 42019902200,True,True,in both — no difference
 42019902300,True,True,in both — no difference
 42019902600,True,True,in both — no difference
 42019902700,True,True,in both — no difference
 42019902800,True,True,in both — no difference
+42019902900,True,True,in both — no difference
 42019910100,True,True,in both — no difference
 42019910200,True,True,in both — no difference
 42019910301,True,True,in both — no difference
@@ -51293,7 +51270,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 42025020500,False,True,policies observed but tract fails ACS validity / control completeness
 42025020501,True,True,in both — no difference
 42025020502,True,True,in both — no difference
-42025020600,True,True,in both — no difference
 42025020700,True,True,in both — no difference
 42025020801,True,True,in both — no difference
 42025020802,True,True,in both — no difference
@@ -51843,7 +51819,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 42055010501,True,True,in both — no difference
 42055010502,True,True,in both — no difference
 42055010600,True,True,in both — no difference
-42055010700,False,True,policies observed but tract fails ACS validity / control completeness
 42055010701,True,True,in both — no difference
 42055010702,True,True,in both — no difference
 42055010800,True,True,in both — no difference
@@ -51943,7 +51918,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 42069101600,True,True,in both — no difference
 42069101800,True,True,in both — no difference
 42069101900,True,True,in both — no difference
-42069102500,True,True,in both — no difference
 42069102700,True,True,in both — no difference
 42069102900,True,True,in both — no difference
 42069103000,True,True,in both — no difference
@@ -52212,7 +52186,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 42079211702,True,True,in both — no difference
 42079211800,True,True,in both — no difference
 42079211900,True,True,in both — no difference
-42079212000,True,True,in both — no difference
 42079212100,True,True,in both — no difference
 42079212200,True,True,in both — no difference
 42079212300,True,True,in both — no difference
@@ -52705,6 +52678,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 42101002900,True,True,in both — no difference
 42101003001,True,True,in both — no difference
 42101003002,True,True,in both — no difference
+42101003200,True,True,in both — no difference
 42101003300,True,True,in both — no difference
 42101003800,True,True,in both — no difference
 42101003901,True,True,in both — no difference
@@ -52866,7 +52840,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 42103950203,True,True,in both — no difference
 42103950204,True,True,in both — no difference
 42103950302,True,True,in both — no difference
-42103950303,True,True,in both — no difference
 42103950304,True,True,in both — no difference
 42103950501,True,True,in both — no difference
 42103950503,True,True,in both — no difference
@@ -53959,6 +53932,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 45045001102,True,True,in both — no difference
 45045001203,True,True,in both — no difference
 45045001204,True,True,in both — no difference
+45045001205,True,True,in both — no difference
 45045001302,True,True,in both — no difference
 45045001400,True,True,in both — no difference
 45045001501,True,True,in both — no difference
@@ -54318,7 +54292,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 45069960202,True,True,in both — no difference
 45069960301,True,True,in both — no difference
 45069960400,True,True,in both — no difference
-45069960500,True,True,in both — no difference
 45069960600,True,True,in both — no difference
 45071950100,True,True,in both — no difference
 45071950203,True,True,in both — no difference
@@ -54591,7 +54564,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 45089970900,True,True,in both — no difference
 45091060102,True,True,in both — no difference
 45091060200,True,True,in both — no difference
-45091060300,True,True,in both — no difference
 45091060402,True,True,in both — no difference
 45091060502,True,True,in both — no difference
 45091060700,True,True,in both — no difference
@@ -54856,6 +54828,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 47003950402,True,True,in both — no difference
 47003950500,True,True,in both — no difference
 47003950600,True,True,in both — no difference
+47003950700,True,True,in both — no difference
 47003950800,True,True,in both — no difference
 47005963000,True,True,in both — no difference
 47005963100,True,True,in both — no difference
@@ -55046,7 +55019,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 47037012702,True,True,in both — no difference
 47037012801,True,True,in both — no difference
 47037012802,True,True,in both — no difference
-47037013001,True,True,in both — no difference
 47037013100,True,True,in both — no difference
 47037013201,True,True,in both — no difference
 47037013202,True,True,in both — no difference
@@ -55066,6 +55038,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 47037015501,True,True,in both — no difference
 47037015502,True,True,in both — no difference
 47037015609,True,True,in both — no difference
+47037015613,True,True,in both — no difference
 47037015614,True,True,in both — no difference
 47037015615,True,True,in both — no difference
 47037015617,True,True,in both — no difference
@@ -55722,6 +55695,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 47135930100,True,True,in both — no difference
 47135930201,True,True,in both — no difference
 47135930202,True,True,in both — no difference
+47137925101,True,True,in both — no difference
 47137925102,True,True,in both — no difference
 47139950201,True,True,in both — no difference
 47139950203,True,True,in both — no difference
@@ -56509,6 +56483,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 48027023406,True,True,in both — no difference
 48029110300,True,True,in both — no difference
 48029110600,True,True,in both — no difference
+48029111100,True,True,in both — no difference
 48029120300,False,True,policies observed but tract fails ACS validity / control completeness
 48029120301,True,True,in both — no difference
 48029120302,True,True,in both — no difference
@@ -57595,7 +57570,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 48113003700,True,True,in both — no difference
 48113004201,True,True,in both — no difference
 48113004202,True,True,in both — no difference
-48113004300,True,True,in both — no difference
 48113004400,True,True,in both — no difference
 48113004500,True,True,in both — no difference
 48113004700,True,True,in both — no difference
@@ -58473,7 +58447,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 48147950300,True,True,in both — no difference
 48147950401,True,True,in both — no difference
 48147950402,True,True,in both — no difference
-48147950500,True,True,in both — no difference
 48147950600,True,True,in both — no difference
 48147950701,True,True,in both — no difference
 48147950702,True,True,in both — no difference
@@ -62361,7 +62334,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 48451001708,True,True,in both — no difference
 48451001709,True,True,in both — no difference
 48451001710,True,True,in both — no difference
-48451001800,True,True,in both — no difference
 48453000101,True,True,in both — no difference
 48453000102,True,True,in both — no difference
 48453000204,True,True,in both — no difference
@@ -62378,7 +62350,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 48453000402,True,True,in both — no difference
 48453000500,True,True,in both — no difference
 48453000605,False,True,policies observed but tract fails ACS validity / control completeness
-48453000801,True,True,in both — no difference
 48453000802,True,True,in both — no difference
 48453000803,True,True,in both — no difference
 48453000804,True,True,in both — no difference
@@ -62685,6 +62656,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 48457950500,True,True,in both — no difference
 48459950101,True,True,in both — no difference
 48459950102,True,True,in both — no difference
+48459950200,True,True,in both — no difference
 48459950301,True,True,in both — no difference
 48459950302,True,True,in both — no difference
 48459950400,True,True,in both — no difference
@@ -63120,6 +63092,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 49005001201,True,True,in both — no difference
 49005001202,True,True,in both — no difference
 49005001300,True,True,in both — no difference
+49005001401,True,True,in both — no difference
 49005001402,True,True,in both — no difference
 49005001500,True,True,in both — no difference
 49005980100,True,False,canonical NFIP-positive by panel count but no policy row at the 2024-12-31 snapshot
@@ -64763,7 +64736,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 51141030102,True,True,in both — no difference
 51141030202,True,True,in both — no difference
 51141030301,True,True,in both — no difference
-51141030302,True,True,in both — no difference
 51143010100,True,True,in both — no difference
 51143010301,True,True,in both — no difference
 51143010302,True,True,in both — no difference
@@ -66290,6 +66262,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 53033026600,True,True,in both — no difference
 53033026700,True,True,in both — no difference
 53033026801,True,True,in both — no difference
+53033027000,True,True,in both — no difference
 53033027100,True,True,in both — no difference
 53033027200,True,True,in both — no difference
 53033027500,True,True,in both — no difference
@@ -68546,7 +68519,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 55113100502,True,True,in both — no difference
 55113100700,True,True,in both — no difference
 55113100800,True,True,in both — no difference
-55115100100,True,True,in both — no difference
 55115100200,True,True,in both — no difference
 55115100300,True,True,in both — no difference
 55115100400,True,True,in both — no difference
@@ -68970,9 +68942,12 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 72003430300,False,True,territory: excluded from the SQ3 analysis states
 72003430402,False,True,territory: excluded from the SQ3 analysis states
 72003430501,False,True,territory: excluded from the SQ3 analysis states
+72003430601,False,True,territory: excluded from the SQ3 analysis states
 72003430602,False,True,territory: excluded from the SQ3 analysis states
 72005400400,False,True,territory: excluded from the SQ3 analysis states
 72005400600,False,True,territory: excluded from the SQ3 analysis states
+72005400700,False,True,territory: excluded from the SQ3 analysis states
+72005401200,False,True,territory: excluded from the SQ3 analysis states
 72005401500,False,True,territory: excluded from the SQ3 analysis states
 72007230100,False,True,territory: excluded from the SQ3 analysis states
 72007230200,False,True,territory: excluded from the SQ3 analysis states
@@ -68985,7 +68960,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 72011810400,False,True,territory: excluded from the SQ3 analysis states
 72011810500,False,True,territory: excluded from the SQ3 analysis states
 72011810700,False,True,territory: excluded from the SQ3 analysis states
-72013300102,False,True,territory: excluded from the SQ3 analysis states
 72013300200,False,True,territory: excluded from the SQ3 analysis states
 72013300301,False,True,territory: excluded from the SQ3 analysis states
 72013300302,False,True,territory: excluded from the SQ3 analysis states
@@ -69009,6 +68983,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 72017590300,False,True,territory: excluded from the SQ3 analysis states
 72017590400,False,True,territory: excluded from the SQ3 analysis states
 72019952302,False,True,territory: excluded from the SQ3 analysis states
+72019952400,False,True,territory: excluded from the SQ3 analysis states
 72019952500,False,True,territory: excluded from the SQ3 analysis states
 72021030101,False,True,territory: excluded from the SQ3 analysis states
 72021030103,False,True,territory: excluded from the SQ3 analysis states
@@ -69025,6 +69000,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 72021031023,False,True,territory: excluded from the SQ3 analysis states
 72021031031,False,True,territory: excluded from the SQ3 analysis states
 72021031032,False,True,territory: excluded from the SQ3 analysis states
+72021031033,False,True,territory: excluded from the SQ3 analysis states
 72021031034,False,True,territory: excluded from the SQ3 analysis states
 72021031035,False,True,territory: excluded from the SQ3 analysis states
 72021031101,False,True,territory: excluded from the SQ3 analysis states
@@ -69041,12 +69017,10 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 72021031503,False,True,territory: excluded from the SQ3 analysis states
 72021031612,False,True,territory: excluded from the SQ3 analysis states
 72021031621,False,True,territory: excluded from the SQ3 analysis states
-72021031622,False,True,territory: excluded from the SQ3 analysis states
 72021031631,False,True,territory: excluded from the SQ3 analysis states
 72021031651,False,True,territory: excluded from the SQ3 analysis states
 72021031701,False,True,territory: excluded from the SQ3 analysis states
 72021031703,False,True,territory: excluded from the SQ3 analysis states
-72023830102,False,True,territory: excluded from the SQ3 analysis states
 72023830202,False,True,territory: excluded from the SQ3 analysis states
 72023830300,False,True,territory: excluded from the SQ3 analysis states
 72023830400,False,True,territory: excluded from the SQ3 analysis states
@@ -69054,6 +69028,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 72023830504,False,True,territory: excluded from the SQ3 analysis states
 72023830605,False,True,territory: excluded from the SQ3 analysis states
 72025200100,False,True,territory: excluded from the SQ3 analysis states
+72025200200,False,True,territory: excluded from the SQ3 analysis states
 72025200302,False,True,territory: excluded from the SQ3 analysis states
 72025200306,False,True,territory: excluded from the SQ3 analysis states
 72025200400,False,True,territory: excluded from the SQ3 analysis states
@@ -69074,10 +69049,8 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 72025202601,False,True,territory: excluded from the SQ3 analysis states
 72025202602,False,True,territory: excluded from the SQ3 analysis states
 72025202701,False,True,territory: excluded from the SQ3 analysis states
-72025202702,False,True,territory: excluded from the SQ3 analysis states
 72027320200,False,True,territory: excluded from the SQ3 analysis states
 72027320401,False,True,territory: excluded from the SQ3 analysis states
-72027320600,False,True,territory: excluded from the SQ3 analysis states
 72029100101,False,True,territory: excluded from the SQ3 analysis states
 72029100103,False,True,territory: excluded from the SQ3 analysis states
 72029100104,False,True,territory: excluded from the SQ3 analysis states
@@ -69087,7 +69060,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 72029100503,False,True,territory: excluded from the SQ3 analysis states
 72029100504,False,True,territory: excluded from the SQ3 analysis states
 72029100601,False,True,territory: excluded from the SQ3 analysis states
-72029100602,False,True,territory: excluded from the SQ3 analysis states
+72029100800,False,True,territory: excluded from the SQ3 analysis states
 72031050106,False,True,territory: excluded from the SQ3 analysis states
 72031050110,False,True,territory: excluded from the SQ3 analysis states
 72031050111,False,True,territory: excluded from the SQ3 analysis states
@@ -69099,13 +69072,11 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 72031050222,False,True,territory: excluded from the SQ3 analysis states
 72031050231,False,True,territory: excluded from the SQ3 analysis states
 72031050232,False,True,territory: excluded from the SQ3 analysis states
-72031050241,False,True,territory: excluded from the SQ3 analysis states
 72031050242,False,True,territory: excluded from the SQ3 analysis states
 72031050302,False,True,territory: excluded from the SQ3 analysis states
 72031050311,False,True,territory: excluded from the SQ3 analysis states
 72031050321,False,True,territory: excluded from the SQ3 analysis states
 72031050331,False,True,territory: excluded from the SQ3 analysis states
-72031050403,False,True,territory: excluded from the SQ3 analysis states
 72031050405,False,True,territory: excluded from the SQ3 analysis states
 72031050503,False,True,territory: excluded from the SQ3 analysis states
 72031050504,False,True,territory: excluded from the SQ3 analysis states
@@ -69120,7 +69091,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 72031050831,False,True,territory: excluded from the SQ3 analysis states
 72031050841,False,True,territory: excluded from the SQ3 analysis states
 72031050902,False,True,territory: excluded from the SQ3 analysis states
-72031051102,False,True,territory: excluded from the SQ3 analysis states
 72031051103,False,True,territory: excluded from the SQ3 analysis states
 72031051104,False,True,territory: excluded from the SQ3 analysis states
 72031990000,False,True,territory: excluded from the SQ3 analysis states
@@ -69129,24 +69099,21 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 72033020423,False,True,territory: excluded from the SQ3 analysis states
 72033020425,False,True,territory: excluded from the SQ3 analysis states
 72033020428,False,True,territory: excluded from the SQ3 analysis states
-72033020500,False,True,territory: excluded from the SQ3 analysis states
 72035260201,False,True,territory: excluded from the SQ3 analysis states
 72035260300,False,True,territory: excluded from the SQ3 analysis states
-72035260500,False,True,territory: excluded from the SQ3 analysis states
 72035260600,False,True,territory: excluded from the SQ3 analysis states
 72035260700,False,True,territory: excluded from the SQ3 analysis states
 72035260800,False,True,territory: excluded from the SQ3 analysis states
 72035260901,False,True,territory: excluded from the SQ3 analysis states
 72035260902,False,True,territory: excluded from the SQ3 analysis states
 72037160201,False,True,territory: excluded from the SQ3 analysis states
-72037160202,False,True,territory: excluded from the SQ3 analysis states
+72037160400,False,True,territory: excluded from the SQ3 analysis states
 72039955800,False,True,territory: excluded from the SQ3 analysis states
 72041240300,False,True,territory: excluded from the SQ3 analysis states
 72041240500,False,True,territory: excluded from the SQ3 analysis states
 72043954200,False,True,territory: excluded from the SQ3 analysis states
 72043954300,False,True,territory: excluded from the SQ3 analysis states
 72043954700,False,True,territory: excluded from the SQ3 analysis states
-72045951800,False,True,territory: excluded from the SQ3 analysis states
 72045951900,False,True,territory: excluded from the SQ3 analysis states
 72045952000,False,True,territory: excluded from the SQ3 analysis states
 72047530200,False,True,territory: excluded from the SQ3 analysis states
@@ -69159,6 +69126,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 72051540401,False,True,territory: excluded from the SQ3 analysis states
 72051540402,False,True,territory: excluded from the SQ3 analysis states
 72051540500,False,True,territory: excluded from the SQ3 analysis states
+72051540600,False,True,territory: excluded from the SQ3 analysis states
 72051540700,False,True,territory: excluded from the SQ3 analysis states
 72053150102,False,True,territory: excluded from the SQ3 analysis states
 72053150301,False,True,territory: excluded from the SQ3 analysis states
@@ -69167,12 +69135,11 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 72053150601,False,True,territory: excluded from the SQ3 analysis states
 72053150602,False,True,territory: excluded from the SQ3 analysis states
 72054580100,False,True,territory: excluded from the SQ3 analysis states
-72055961000,False,True,territory: excluded from the SQ3 analysis states
+72055960900,False,True,territory: excluded from the SQ3 analysis states
 72055961100,False,True,territory: excluded from the SQ3 analysis states
 72055961200,False,True,territory: excluded from the SQ3 analysis states
 72055961300,False,True,territory: excluded from the SQ3 analysis states
 72057270100,False,True,territory: excluded from the SQ3 analysis states
-72057270201,False,True,territory: excluded from the SQ3 analysis states
 72057270202,False,True,territory: excluded from the SQ3 analysis states
 72057270300,False,True,territory: excluded from the SQ3 analysis states
 72057270400,False,True,territory: excluded from the SQ3 analysis states
@@ -69185,7 +69152,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 72059740300,False,True,territory: excluded from the SQ3 analysis states
 72059740400,False,True,territory: excluded from the SQ3 analysis states
 72061040101,False,True,territory: excluded from the SQ3 analysis states
-72061040102,False,True,territory: excluded from the SQ3 analysis states
 72061040103,False,True,territory: excluded from the SQ3 analysis states
 72061040200,False,True,territory: excluded from the SQ3 analysis states
 72061040303,False,True,territory: excluded from the SQ3 analysis states
@@ -69210,6 +69176,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 72063210505,False,True,territory: excluded from the SQ3 analysis states
 72063210507,False,True,territory: excluded from the SQ3 analysis states
 72065310100,False,True,territory: excluded from the SQ3 analysis states
+72065310200,False,True,territory: excluded from the SQ3 analysis states
 72067820101,False,True,territory: excluded from the SQ3 analysis states
 72067820102,False,True,territory: excluded from the SQ3 analysis states
 72067820300,False,True,territory: excluded from the SQ3 analysis states
@@ -69221,29 +69188,25 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 72069180600,False,True,territory: excluded from the SQ3 analysis states
 72069180700,False,True,territory: excluded from the SQ3 analysis states
 72069180800,False,True,territory: excluded from the SQ3 analysis states
-72069180901,False,True,territory: excluded from the SQ3 analysis states
 72069180903,False,True,territory: excluded from the SQ3 analysis states
 72071410200,False,True,territory: excluded from the SQ3 analysis states
 72071410300,False,True,territory: excluded from the SQ3 analysis states
-72071410401,False,True,territory: excluded from the SQ3 analysis states
 72071410404,False,True,territory: excluded from the SQ3 analysis states
 72071410500,False,True,territory: excluded from the SQ3 analysis states
 72071410703,False,True,territory: excluded from the SQ3 analysis states
 72073956200,False,True,territory: excluded from the SQ3 analysis states
-72073956305,False,True,territory: excluded from the SQ3 analysis states
-72075710200,False,True,territory: excluded from the SQ3 analysis states
 72075710302,False,True,territory: excluded from the SQ3 analysis states
 72075710400,False,True,territory: excluded from the SQ3 analysis states
 72075710500,False,True,territory: excluded from the SQ3 analysis states
 72075710600,False,True,territory: excluded from the SQ3 analysis states
-72075710800,False,True,territory: excluded from the SQ3 analysis states
 72075710902,False,True,territory: excluded from the SQ3 analysis states
 72075711002,False,True,territory: excluded from the SQ3 analysis states
 72077500100,False,True,territory: excluded from the SQ3 analysis states
 72077500302,False,True,territory: excluded from the SQ3 analysis states
+72079850101,False,True,territory: excluded from the SQ3 analysis states
 72079850102,False,True,territory: excluded from the SQ3 analysis states
 72079850400,False,True,territory: excluded from the SQ3 analysis states
-72081958001,False,True,territory: excluded from the SQ3 analysis states
+72081958100,False,True,territory: excluded from the SQ3 analysis states
 72085190101,False,True,territory: excluded from the SQ3 analysis states
 72085190102,False,True,territory: excluded from the SQ3 analysis states
 72085190103,False,True,territory: excluded from the SQ3 analysis states
@@ -69279,23 +69242,23 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 72097081601,False,True,territory: excluded from the SQ3 analysis states
 72097081602,False,True,territory: excluded from the SQ3 analysis states
 72097081800,False,True,territory: excluded from the SQ3 analysis states
-72097081900,False,True,territory: excluded from the SQ3 analysis states
 72097082001,False,True,territory: excluded from the SQ3 analysis states
 72097082012,False,True,territory: excluded from the SQ3 analysis states
+72097082022,False,True,territory: excluded from the SQ3 analysis states
 72097082102,False,True,territory: excluded from the SQ3 analysis states
 72097082103,False,True,territory: excluded from the SQ3 analysis states
 72097082200,False,True,territory: excluded from the SQ3 analysis states
 72097082300,False,True,territory: excluded from the SQ3 analysis states
-72099420303,False,True,territory: excluded from the SQ3 analysis states
 72101955202,False,True,territory: excluded from the SQ3 analysis states
 72103170100,False,True,territory: excluded from the SQ3 analysis states
 72103170200,False,True,territory: excluded from the SQ3 analysis states
 72103170300,False,True,territory: excluded from the SQ3 analysis states
 72103170400,False,True,territory: excluded from the SQ3 analysis states
-72105520100,False,True,territory: excluded from the SQ3 analysis states
+72105520400,False,True,territory: excluded from the SQ3 analysis states
 72107955100,False,True,territory: excluded from the SQ3 analysis states
 72109290200,False,True,territory: excluded from the SQ3 analysis states
 72109290300,False,True,territory: excluded from the SQ3 analysis states
+72109290400,False,True,territory: excluded from the SQ3 analysis states
 72111730200,False,True,territory: excluded from the SQ3 analysis states
 72111730300,False,True,territory: excluded from the SQ3 analysis states
 72111730400,False,True,territory: excluded from the SQ3 analysis states
@@ -69303,13 +69266,14 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 72111730800,False,True,territory: excluded from the SQ3 analysis states
 72113070100,False,True,territory: excluded from the SQ3 analysis states
 72113070201,False,True,territory: excluded from the SQ3 analysis states
+72113070202,False,True,territory: excluded from the SQ3 analysis states
 72113070300,False,True,territory: excluded from the SQ3 analysis states
 72113070400,False,True,territory: excluded from the SQ3 analysis states
 72113070502,False,True,territory: excluded from the SQ3 analysis states
 72113070503,False,True,territory: excluded from the SQ3 analysis states
 72113070513,False,True,territory: excluded from the SQ3 analysis states
 72113070514,False,True,territory: excluded from the SQ3 analysis states
-72113070900,False,True,territory: excluded from the SQ3 analysis states
+72113071000,False,True,territory: excluded from the SQ3 analysis states
 72113071200,False,True,territory: excluded from the SQ3 analysis states
 72113071300,False,True,territory: excluded from the SQ3 analysis states
 72113071401,False,True,territory: excluded from the SQ3 analysis states
@@ -69327,9 +69291,10 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 72113072500,False,True,territory: excluded from the SQ3 analysis states
 72113072600,False,True,territory: excluded from the SQ3 analysis states
 72113072900,False,True,territory: excluded from the SQ3 analysis states
+72113073001,False,True,territory: excluded from the SQ3 analysis states
 72113073003,False,True,territory: excluded from the SQ3 analysis states
 72113073004,False,True,territory: excluded from the SQ3 analysis states
-72113073005,False,True,territory: excluded from the SQ3 analysis states
+72113073006,False,True,territory: excluded from the SQ3 analysis states
 72113073009,False,True,territory: excluded from the SQ3 analysis states
 72113073010,False,True,territory: excluded from the SQ3 analysis states
 72113980001,False,True,territory: excluded from the SQ3 analysis states
@@ -69358,7 +69323,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 72125840100,False,True,territory: excluded from the SQ3 analysis states
 72125840400,False,True,territory: excluded from the SQ3 analysis states
 72125840500,False,True,territory: excluded from the SQ3 analysis states
-72125840700,False,True,territory: excluded from the SQ3 analysis states
 72127000506,False,True,territory: excluded from the SQ3 analysis states
 72127000600,False,True,territory: excluded from the SQ3 analysis states
 72127000700,False,True,territory: excluded from the SQ3 analysis states
@@ -69374,7 +69338,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 72127002300,False,True,territory: excluded from the SQ3 analysis states
 72127002800,False,True,territory: excluded from the SQ3 analysis states
 72127003100,False,True,territory: excluded from the SQ3 analysis states
-72127003200,False,True,territory: excluded from the SQ3 analysis states
 72127003800,False,True,territory: excluded from the SQ3 analysis states
 72127004200,False,True,territory: excluded from the SQ3 analysis states
 72127004400,False,True,territory: excluded from the SQ3 analysis states
@@ -69387,6 +69350,8 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 72127005401,False,True,territory: excluded from the SQ3 analysis states
 72127005404,False,True,territory: excluded from the SQ3 analysis states
 72127005405,False,True,territory: excluded from the SQ3 analysis states
+72127005500,False,True,territory: excluded from the SQ3 analysis states
+72127005601,False,True,territory: excluded from the SQ3 analysis states
 72127005800,False,True,territory: excluded from the SQ3 analysis states
 72127005900,False,True,territory: excluded from the SQ3 analysis states
 72127006000,False,True,territory: excluded from the SQ3 analysis states
@@ -69407,11 +69372,10 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 72127008601,False,True,territory: excluded from the SQ3 analysis states
 72127008602,False,True,territory: excluded from the SQ3 analysis states
 72127008603,False,True,territory: excluded from the SQ3 analysis states
-72127009000,False,True,territory: excluded from the SQ3 analysis states
+72127008900,False,True,territory: excluded from the SQ3 analysis states
 72127009112,False,True,territory: excluded from the SQ3 analysis states
 72127009121,False,True,territory: excluded from the SQ3 analysis states
 72127009300,False,True,territory: excluded from the SQ3 analysis states
-72127009603,False,True,territory: excluded from the SQ3 analysis states
 72127009624,False,True,territory: excluded from the SQ3 analysis states
 72127009800,False,True,territory: excluded from the SQ3 analysis states
 72127009901,False,True,territory: excluded from the SQ3 analysis states
@@ -69423,11 +69387,9 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 72127010022,False,True,territory: excluded from the SQ3 analysis states
 72127010032,False,True,territory: excluded from the SQ3 analysis states
 72127010043,False,True,territory: excluded from the SQ3 analysis states
-72127010044,False,True,territory: excluded from the SQ3 analysis states
 72127010046,False,True,territory: excluded from the SQ3 analysis states
 72127010100,False,True,territory: excluded from the SQ3 analysis states
 72127010200,False,True,territory: excluded from the SQ3 analysis states
-72127010500,False,True,territory: excluded from the SQ3 analysis states
 72129220100,False,True,territory: excluded from the SQ3 analysis states
 72129220402,False,True,territory: excluded from the SQ3 analysis states
 72129220502,False,True,territory: excluded from the SQ3 analysis states
@@ -69457,7 +69419,6 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 72137121400,False,True,territory: excluded from the SQ3 analysis states
 72137121701,False,True,territory: excluded from the SQ3 analysis states
 72137121702,False,True,territory: excluded from the SQ3 analysis states
-72137121801,False,True,territory: excluded from the SQ3 analysis states
 72137121802,False,True,territory: excluded from the SQ3 analysis states
 72137121900,False,True,territory: excluded from the SQ3 analysis states
 72137122001,False,True,territory: excluded from the SQ3 analysis states
@@ -69470,10 +69431,11 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 72139060103,False,True,territory: excluded from the SQ3 analysis states
 72139060104,False,True,territory: excluded from the SQ3 analysis states
 72139060222,False,True,territory: excluded from the SQ3 analysis states
-72139060223,False,True,territory: excluded from the SQ3 analysis states
 72139060301,False,True,territory: excluded from the SQ3 analysis states
+72139060302,False,True,territory: excluded from the SQ3 analysis states
 72139060401,False,True,territory: excluded from the SQ3 analysis states
 72139060403,False,True,territory: excluded from the SQ3 analysis states
+72139060501,False,True,territory: excluded from the SQ3 analysis states
 72141956900,False,True,territory: excluded from the SQ3 analysis states
 72141957300,False,True,territory: excluded from the SQ3 analysis states
 72141957500,False,True,territory: excluded from the SQ3 analysis states
@@ -69498,7 +69460,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 72153750300,False,True,territory: excluded from the SQ3 analysis states
 72153750400,False,True,territory: excluded from the SQ3 analysis states
 72153750501,False,True,territory: excluded from the SQ3 analysis states
-72153750502,False,True,territory: excluded from the SQ3 analysis states
+72153750503,False,True,territory: excluded from the SQ3 analysis states
 72153750602,False,True,territory: excluded from the SQ3 analysis states
 78010970100,False,True,territory: excluded from the SQ3 analysis states
 78010970200,False,True,territory: excluded from the SQ3 analysis states
@@ -69512,6 +69474,7 @@ fips,in_canonical_sq3_nfip_positive,in_h9_policy_measures,reason_difference
 78010971100,False,True,territory: excluded from the SQ3 analysis states
 78010971200,False,True,territory: excluded from the SQ3 analysis states
 78010971300,False,True,territory: excluded from the SQ3 analysis states
+78010971400,False,True,territory: excluded from the SQ3 analysis states
 78010971500,False,True,territory: excluded from the SQ3 analysis states
 78020950100,False,True,territory: excluded from the SQ3 analysis states
 78020950200,False,True,territory: excluded from the SQ3 analysis states
