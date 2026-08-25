@@ -129,6 +129,29 @@ NRI_VERSION_PAGES: tuple[str, ...] = (
 )
 
 USER_AGENT: str = "curl/8.5.0"
+
+#: Findings about a SOURCE rather than about one fetch. They are emitted into
+#: `docs/raw_inputs_provenance.md` on every run, so a regeneration cannot quietly
+#: drop them — a hand-written line in a generated file survives exactly until the
+#: next run, which is the wrong place to keep something a future reader needs.
+STANDING_NOTES: tuple[str, ...] = (
+    "**2026-08-25, CPI-U (BLS series CUUR0000SA0).** The unauthenticated v1 JSON "
+    "API `api.bls.gov/publicAPI/v1/timeseries/data/CUUR0000SA0` **silently "
+    "ignores `startyear`/`endyear`**. Asked for 2022 it returned "
+    "`status: REQUEST_SUCCEEDED` with an `Annual` value of 321.943 — the **2025** "
+    "annual average — and no 2022 row at all. Right series, right magnitude, "
+    "success status, wrong year; written into the deflator table it would have "
+    "deflated every 2022 dollar figure by a 2025 index. The **source of record "
+    "is the bulk file** `download.bls.gov/pub/time.series/cu/cu.data.1.AllItems`, "
+    "which labels every row with its own year. Against it, all four rows that "
+    "pre-dated 2026-08-25 — 1994 = 148.2, 2016 = 240.007, 2023 = 304.702, "
+    "2024 = 313.689 — reproduced exactly, and 2022 = 292.655 was taken from it. "
+    "The year check now lives in `scripts/cpi_u_fetch.py::select_annual_average` "
+    "and is pinned by `tests/test_cpi_u_fetch.py`. Note also that BLS throttles "
+    "the bulk path hard: a 403 shortly after a successful fetch is a rate limit, "
+    "not a header problem, and varying the user-agent does not help.",
+)
+
 NUMERIC_RTOL: float = 1e-9
 
 
@@ -598,6 +621,12 @@ def write_markdown(records: Sequence[dict[str, Any]], path: str,
     for r in sorted(records, key=lambda x: x["relpath"]):
         if r.get("note"):
             lines.append(f"- `{os.path.basename(r['relpath'])}` — {r['note']}")
+    if STANDING_NOTES:
+        lines += ["", "## Standing notes about the sources", "",
+                  "Findings about a SOURCE rather than about one fetch. Emitted "
+                  "on every run so a", "regeneration cannot drop them.", ""]
+        for note in STANDING_NOTES:
+            lines.append(f"- {note}")
     lines.append("")
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines))
