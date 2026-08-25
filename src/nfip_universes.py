@@ -81,6 +81,28 @@ filter 23 (`buildingDescriptionCode`)
     filter 23 does remove from this universe is 216 records (0.39 %) carrying
     codes 8, 2, 13, 12, 5, 11 and 6.
 
+TWO CONVENTIONS THE ATTRITION TABLE DEPENDS ON
+----------------------------------------------
+Both are properties of `explore_filter_clauses()`, which is the primitive the
+WHERE of the join AND stage 03's per-filter breakdown are built from. They were
+written separately once, and both ways they could disagree bit.
+
+**Absent, not zero.** A filter a universe does not apply is OMITTED from the
+clause list rather than present with a vacuously true predicate. A filter that
+appears in an attrition table with `removed = 0` says "applied, removed
+nothing"; a filter that never ran must not make that claim. So `mobile_home`
+reports thirteen filters and no row for 18, and `rental_sfh` reports thirteen
+and no row for 20.
+
+**NULL is a removal.** `failure_flag_sql()` marks a row removed with
+`NOT COALESCE(<clause>, FALSE)`, not with `NOT <clause>`. In SQL a row survives
+`WHERE a AND b` only when every clause is TRUE, so a clause evaluating to NULL
+keeps the row out exactly as a FALSE one does. A breakdown flagging removal with
+plain `NOT clause` misses every NULL and under-reports; the per-filter numbers
+then fail to add up to the total, and the gap reads as a counting bug rather
+than as the three-valued logic it is. This is issue EQ22-004, and stage 03 now
+asserts that the breakdown and the applied conjunction end at the same row count.
+
 THE UNDOCUMENTED ZERO
 ---------------------
 Every universe admits `buildingDescriptionCode = 0`, which the production filter

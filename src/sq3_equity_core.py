@@ -123,8 +123,15 @@ DIR_CANDIDATE = os.path.join(TAB_DIR, "diagnostics", "equity_reconstruction",
                              "candidate")
 DIR_RECON = os.path.join(TAB_DIR, "diagnostics", "equity_reconstruction")
 
-YEAR: int = 2024          # the level year — "y1" in the SQ2 panel
-YEAR_BASE: int = 2023     # the change baseline — "y0" in the SQ2 panel
+# The analysis pair, from the RUN CONTEXT rather than written down. Under the
+# primary pass this is exactly (2024, 2023) — the literals these two constants
+# held until 2026-08-25 — and under a pass it is that pass's own pair, which is
+# the point: H6a/H6b are the SAME design on a different interval, not a second
+# design that happens to look similar. Left as literals, the [2022, 2023]
+# extension would have been estimated on 2023/2024 and labelled 2022.
+_CTX_YEARS: tuple[int, ...] = tuple(core_io.run_context().years)
+YEAR: int = max(_CTX_YEARS)       # the level year — "y1" in the SQ2 panel
+YEAR_BASE: int = min(_CTX_YEARS)  # the change baseline — "y0" in the SQ2 panel
 
 # Territories are outside the 51 analysis units everywhere in this project.
 TERRITORY_FIPS: frozenset[str] = frozenset({"60", "66", "69", "72", "78"})
@@ -285,7 +292,11 @@ CHANGE_TIMING_RULE: str = (
     "expected annual loss above all — are NOT re-vintaged.")
 
 #: Suffix convention for a baseline-vintage column in the canonical frame.
-BASELINE_SUFFIX: str = "_2023"
+#: DERIVED from YEAR_BASE, not written down: a literal "_2023" would have every
+#: block of a [2022, 2023] pass look for `poverty_rate_2023` columns in a frame
+#: whose baseline is 2022 — a KeyError at best, and at worst a silent join on a
+#: column that happens to exist.
+BASELINE_SUFFIX: str = f"_{YEAR_BASE}"
 
 
 def baseline_name(column: str, timing: str = CHANGE_ANALYSIS_CONTROL_TIMING) -> str:
@@ -331,10 +342,12 @@ RACE_REFERENCE: tuple[str, str] = (
 #: The composition columns at each vintage. The 2024 columns describe 2024
 #: protection LEVELS; the 2023 columns are what a 2023->2024 CHANGE model
 #: conditions on under the baseline-year rule.
+#: Keyed by the pair's OWN years, not by the literals "2024"/"2023": a caller
+#: asking for `RACE_SHARE_COLUMNS[str(YEAR)]` must get an answer in every pass.
 RACE_SHARE_COLUMNS: dict[str, tuple[str, ...]] = {
-    "2024": tuple(c for c, _ in RACE_SHARES) + (RACE_REFERENCE[0],),
-    "2023": tuple(c + BASELINE_SUFFIX for c, _ in RACE_SHARES)
-            + (RACE_REFERENCE[0] + BASELINE_SUFFIX,),
+    str(YEAR): tuple(c for c, _ in RACE_SHARES) + (RACE_REFERENCE[0],),
+    str(YEAR_BASE): tuple(c + BASELINE_SUFFIX for c, _ in RACE_SHARES)
+                    + (RACE_REFERENCE[0] + BASELINE_SUFFIX,),
 }
 
 RACE_ECOLOGICAL_NOTE: str = (
