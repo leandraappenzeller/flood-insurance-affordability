@@ -1152,3 +1152,12 @@ Decided by the author, 2026-08-25, before any 2025 estimate exists.
    Variant A; it is never pooled with, and never tested against, the 2023→2024 pass.
    A formal test of equality across windows is NOT performed (shared 2024 snapshot,
    overlapping tracts; audit §F, Unresolved).
+
+2026-08-25, after the re-pull (docs/REPORT_repull.md §5.4): the chapter cites the
+stock effect of late-arriving cancellations, not a share — the pre-re-pull extract
+overstated the 2024-12-31 in-force stock by 999 policies (0.034 %, 38 tracts;
+1,164 cancellations unknown to it) and the 2023-12-31 stock by 259 (0.009 %, 34
+tracts; 172). The 1.65 % in D-G item 2 is the feasibility check's share of all 2024
+cancellations and is not used in the thesis text. Record ids are regenerated between
+OpenFEMA releases (0 of 71,194,889 overlap); no design element may assume record
+identity across extracts.
