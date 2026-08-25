@@ -3099,6 +3099,7 @@ def write_pair_eligibility_delta(proc_dir: str, results_dir: str) -> str | None:
                                     "the primary tree has no such file"),
                          "pass_tracts": None, "primary_tracts": None,
                          "pass_only_tracts": None, "primary_only_tracts": None,
+                         "pass_policies": None, "primary_policies": None,
                          "pass_only_policies": None,
                          "primary_only_policies": None})
             continue
@@ -3108,6 +3109,10 @@ def write_pair_eligibility_delta(proc_dir: str, results_dir: str) -> str | None:
         a["fips11"] = a["fips11"].astype(str)
         b["fips11"] = b["fips11"].astype(str)
         sa, sb = set(a["fips11"]), set(b["fips11"])
+        # Both SET SIZES sit beside the one-side-only counts, for tracts and
+        # for policies, so the delta reads as a share without opening the
+        # panels: a one-side-only count with no denominator is a number nobody
+        # can size.
         rows.append({
             "year": year,
             "status": "COMPARED",
@@ -3116,6 +3121,8 @@ def write_pair_eligibility_delta(proc_dir: str, results_dir: str) -> str | None:
             "primary_tracts": len(sb),
             "pass_only_tracts": len(sa - sb),
             "primary_only_tracts": len(sb - sa),
+            "pass_policies": int(a["n_policies"].sum()),
+            "primary_policies": int(b["n_policies"].sum()),
             "pass_only_policies":
                 int(a.loc[a["fips11"].isin(sa - sb), "n_policies"].sum()),
             "primary_only_policies":

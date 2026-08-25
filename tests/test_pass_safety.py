@@ -598,3 +598,194 @@ class TestPairEligibilityDelta:
             tr.write_pair_eligibility_delta(
                 os.path.join(core_io.repo_root(), "data", "processed"),
                 primary_results)
+
+
+# =============================================================
+# 9. THE REMAINING §6 PAIR-SAFETY TESTS
+# =============================================================
+# `53_required_future_regression_tests.md` §6 names four tests as NEW. Two are
+# above (three-year configuration, universe/pair crossing); these are the rest.
+
+
+class TestSq1PrimaryYearIsPinned:
+    """§6: "once `09_SQ1_national.PRIMARY_YEAR` stops being `max(YEARS)`,
+    assert it equals 2024 regardless of configuration, so a [2022, 2023] pass
+    cannot re-point the frozen H1 benchmark"."""
+
+    @staticmethod
+    def _primary_year(path: str) -> int:
+        src = open(os.path.join(SRC, path), encoding="utf-8").read()
+        m = re.search(r"^PRIMARY_YEAR: int = (\d+)$", src, re.M)
+        assert m, f"{path}: PRIMARY_YEAR is not a pinned literal"
+        return int(m.group(1))
+
+    @pytest.mark.parametrize("stage", ["09_SQ1_national.py",
+                                       "09b_SQ1_robustness.py",
+                                       "09d_benchmark_appendix.py"])
+    def test_it_is_a_literal_not_max_years(self, stage):
+        src = open(os.path.join(SRC, stage), encoding="utf-8").read()
+        assert "PRIMARY_YEAR: int = max(YEARS)" not in src, (
+            f"{stage} still derives PRIMARY_YEAR from YEARS; a [2022, 2023] "
+            f"pass would re-point H1 to 2023 — a different hypothesis under the "
+            f"same name")
+        assert self._primary_year(stage) == 2024
+
+    @pytest.mark.parametrize("stage", ["09_SQ1_national.py",
+                                       "09b_SQ1_robustness.py",
+                                       "09d_benchmark_appendix.py"])
+    def test_all_three_agree(self, stage):
+        assert self._primary_year(stage) == \
+            self._primary_year("09_SQ1_national.py")
+
+    def test_the_pin_is_checked_against_the_primary_pair(self):
+        """The stages assert the pin is in YEARS under the primary run, so a
+        config change makes a sentence rather than a silent mismatch."""
+        src = open(os.path.join(SRC, "09_SQ1_national.py"), encoding="utf-8").read()
+        assert "_ctx.is_primary and PRIMARY_YEAR not in YEARS" in src
+
+    def test_2024_is_in_the_primary_pair(self):
+        assert 2024 in core_io.primary_years()
+
+
+class TestEquityFrameYearParameters:
+    """§6 / EQ22-005: the parameterisation must round-trip to today's values."""
+
+    @staticmethod
+    def _load(monkeypatch=None):
+        spec = importlib.util.spec_from_file_location(
+            "_sq3_core_for_test", os.path.join(SRC, "sq3_equity_core.py"))
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["_sq3_core_for_test"] = mod
+        spec.loader.exec_module(mod)
+        return mod
+
+    def test_the_primary_run_reproduces_the_former_literals(self):
+        """`YEAR = 2024`, `YEAR_BASE = 2023`, `BASELINE_SUFFIX = "_2023"` are
+        what stood in the file until 2026-08-25."""
+        C = self._load()
+        assert (C.YEAR, C.YEAR_BASE) == (2024, 2023)
+        assert C.BASELINE_SUFFIX == "_2023"
+
+    @pytest.mark.parametrize("pair,year,base", [("2022_2023", 2023, 2022),
+                                                ("2024_2025", 2025, 2024)])
+    def test_a_pass_carries_its_own_pair(self, monkeypatch, pair, year, base):
+        monkeypatch.setenv(core_io.FIA_PAIR_ENV, pair)
+        C = self._load()
+        assert (C.YEAR, C.YEAR_BASE) == (year, base)
+
+    @pytest.mark.parametrize("pair", ["2022_2023", "2024_2025"])
+    def test_the_baseline_suffix_is_derived_not_written(self, monkeypatch, pair):
+        """A literal "_2023" would send a [2022, 2023] pass looking for 2023
+        columns in a frame whose baseline is 2022."""
+        monkeypatch.setenv(core_io.FIA_PAIR_ENV, pair)
+        C = self._load()
+        assert C.BASELINE_SUFFIX == f"_{C.YEAR_BASE}"
+
+    def test_the_race_columns_are_keyed_by_the_pairs_own_years(self,
+                                                               monkeypatch):
+        monkeypatch.setenv(core_io.FIA_PAIR_ENV, "2022_2023")
+        C = self._load()
+        assert set(C.RACE_SHARE_COLUMNS) == {"2022", "2023"}
+        assert all(c.endswith("_2022") for c in C.RACE_SHARE_COLUMNS["2022"])
+
+    def test_baseline_name_follows_the_derived_suffix(self, monkeypatch):
+        monkeypatch.setenv(core_io.FIA_PAIR_ENV, "2022_2023")
+        C = self._load()
+        assert C.baseline_name("poverty_rate") == "poverty_rate_2022"
+        # a fixed context column has no vintage to take
+        assert C.baseline_name("flood_eal") == "flood_eal"
+
+
+class TestStage03AttritionReconciles:
+    """§6: "the per-filter 13-26 breakdown's final count equals the applied
+    conjunction's, for EVERY configured pair. This is the test that would have
+    caught EQ22-004"."""
+
+    def test_the_reconciliation_assertion_exists_in_the_stage(self):
+        src = open(os.path.join(SRC, "03_nfip_filters_applied.py"),
+                   encoding="utf-8").read()
+        assert "does not reconcile with the applied filter" in src
+        assert "raise AssertionError" in src
+
+    @pytest.mark.parametrize("universe", ["owner_sfh", "mobile_home",
+                                          "rental_sfh"])
+    def test_the_flags_reconcile_with_the_conjunction(self, universe):
+        """The property itself, on a synthetic table with NULLs in every
+        filtered column — which is the case that used to disagree."""
+        duckdb = pytest.importorskip("duckdb")
+        sys.path.insert(0, SRC)
+        import nfip_universes as U                              # noqa: PLC0415
+
+        clauses = U.explore_filter_clauses(universe, alias="r")
+        cols = sorted({m for _, c in clauses
+                       for m in re.findall(r"\br\.(\w+)", c)})
+        con = duckdb.connect()
+        # three rows per column: true-ish, false-ish and NULL, so every clause
+        # meets a NULL somewhere
+        decls = ", ".join(f'"{c}" VARCHAR' for c in cols)
+        con.execute(f"CREATE TABLE raw(id INTEGER, {decls})")
+        vals = {
+            "agricultureStructureIndicator": ["false", "true", None],
+            "condominiumCoverageTypeCode": ["N", "A", None],
+            "construction": ["false", "true", None],
+            "houseOfWorshipIndicator": ["false", "true", None],
+            "nonProfitIndicator": ["false", "true", None],
+            "numberOfFloorsInInsuredBuilding": ["1", "5", None],
+            "policyTermIndicator": ["1", "2", None],
+            "primaryResidenceIndicator": ["true", "false", None],
+            "regularEmergencyProgramIndicator": ["R", "E", None],
+            "smallBusinessIndicatorBuilding": ["false", "true", None],
+            "buildingDescriptionCode": ["1", "8", None],
+            "rentalPropertyIndicator": ["false", "true", None],
+            "tenantIndicator": ["false", "true", None],
+            "stateOwnedIndicator": ["false", "true", None],
+        }
+        for i in range(3):
+            row = [str(i)] + [
+                "NULL" if vals[c][i] is None else f"'{vals[c][i]}'" for c in cols]
+            con.execute(f"INSERT INTO raw VALUES ({', '.join(row)})")
+
+        # cast the VARCHARs the way the real columns are typed
+        cast = {c: (f'TRY_CAST("{c}" AS BOOLEAN)' if vals[c][0] in ("false", "true")
+                    else f'TRY_CAST("{c}" AS INTEGER)' if vals[c][0].isdigit()
+                    else f'"{c}"') for c in cols}
+        proj = ", ".join(f'{expr} AS "{c}"' for c, expr in cast.items())
+        con.execute(f"CREATE VIEW r AS SELECT id, {proj} FROM raw")
+
+        where = " AND ".join(c.replace("r.", "") for _, c in clauses)
+        kept = con.execute(f"SELECT COUNT(*) FROM r WHERE {where}").fetchone()[0]
+
+        surviving = con.execute("SELECT id FROM r").df()
+        for _, clause in clauses:
+            flag = U.failure_flag_sql(clause.replace("r.", ""))
+            removed = {x[0] for x in
+                       con.execute(f"SELECT id FROM r WHERE {flag}").fetchall()}
+            surviving = surviving[~surviving["id"].isin(removed)]
+        con.close()
+
+        assert len(surviving) == kept, (
+            f"{universe}: the per-filter flags keep {len(surviving)} rows, the "
+            f"conjunction keeps {kept} — EQ22-004 has reopened")
+
+
+class TestSq1RefusesAnInvalidLevelYear:
+    """§3 of the brief: a year whose denominator is a reused vintage has no
+    valid level statistic, and every table stage 09 writes is a level."""
+
+    def test_the_refusal_is_in_the_loader(self):
+        src = open(os.path.join(SRC, "09_SQ1_national.py"), encoding="utf-8").read()
+        assert "fiar_level_valid" in src
+        assert "refusing to compute a LEVEL statistic" in src
+
+    def test_it_reads_the_flag_from_the_data_not_a_registry(self):
+        """09's module-hygiene contract pins the siblings it may load by path to
+        07 alone; the flag therefore travels in the file."""
+        src = open(os.path.join(SRC, "09_SQ1_national.py"), encoding="utf-8").read()
+        assert "load_sibling(\"04_acs_data_load.py\"" not in src
+        assert 'df["fiar_level_valid"]' in src
+
+    def test_stage_07_writes_the_flag_that_09_reads(self):
+        src = open(os.path.join(SRC, "07_acs_nfip_match.py"),
+                   encoding="utf-8").read()
+        assert 'df_matched["fiar_level_valid"]' in src
+        assert '"fiar_level_valid": _acs.acs_level_is_valid(year)' in src
