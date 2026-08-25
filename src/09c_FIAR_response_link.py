@@ -101,6 +101,11 @@ import argparse
 # --- the shared SQ1 library is a NORMAL import: it carries no pipeline number,
 #     because a library has no position in the stage ordering. ---
 import core_io
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
+# FIA_UNIVERSE is set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass or universe tree
+# while BASE_DIR keeps identifying the repository (core_io.run_root).
+RUN_ROOT: str = core_io.run_root()
 import core_stats
 import sq1_core as _core
 
@@ -1215,9 +1220,14 @@ def write_manifest(base_dir: str, inputs: list[core_io.StageInput],
 def main(allow_dirty: bool = False, force: bool = False) -> None:
     """Build the FIAR x response link panel and write the gradient and
     association tables. Orchestration only."""
+    # Author decision 3, 2026-08-25: this stage is defined for the primary
+    # pass on the primary universe only. Its paths would resolve under a
+    # pass, which is exactly why the refusal is explicit — a resolvable
+    # path is not a specified design.
+    core_io.require_primary_run("09c_FIAR_response_link")
     started = time.time()
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    proc_dir = os.path.join(base_dir, PROCESSED_DATA_DIR)
+    proc_dir = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
 
     # A7: outputs that correspond to no commit cannot support a reproducibility
     # claim. Checked before any work is done.
@@ -1263,7 +1273,7 @@ if __name__ == "__main__":
     FORCE_STALE = _args.force
 
     _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    _tee = core_io.Tee(sys.stdout, os.path.join(_base, LOG_PATH))
+    _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
     try:

@@ -102,6 +102,11 @@ sys.path.append(os.path.join(BASE_DIR, "src"))
 # It also carries load_sibling(), the digit-prefixed-stage importer this file
 # used to keep its own copy of (one of nine in the repo).
 import core_io
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
+# FIA_UNIVERSE is set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass or universe tree
+# while BASE_DIR keeps identifying the repository (core_io.run_root).
+RUN_ROOT: str = core_io.run_root()
 
 ROBUSTNESS_FILENAME = "threshold_h3_robustness.csv"
 
@@ -1054,7 +1059,7 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
     # than declaring its own: one draw count per run, recorded in the CSV.
     h2 = h2_year_change(tr, df, tr.FIAR_DEFINITION_COLS["CBO"][0], n_boot,
                         tr.RANDOM_SEED, mode)
-    h2_dir = os.path.join(BASE_DIR, H2_DIR)
+    h2_dir = os.path.join(RUN_ROOT, H2_DIR)
     os.makedirs(h2_dir, exist_ok=True)
     h2_path = os.path.join(h2_dir, H2_FILENAME)
     h2.to_csv(h2_path, index=False)
@@ -1104,7 +1109,7 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
         },
     )
     manifest_rel = core_io.write_manifest(
-        os.path.join(BASE_DIR, OUT_MANIFEST), manifest, BASE_DIR)
+        os.path.join(RUN_ROOT, OUT_MANIFEST), manifest, BASE_DIR)
     print(f"  Manifest: {manifest_rel}")
     print(f"  Log:      {LOG_PATH.replace(os.sep, '/')}")
     print("\n10b robustness finished.")
@@ -1126,7 +1131,7 @@ if __name__ == "__main__":
     ALLOW_DIRTY = args.allow_dirty
     FORCE_STALE = args.force
 
-    _tee = core_io.Tee(sys.stdout, os.path.join(BASE_DIR, LOG_PATH))
+    _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
     try:

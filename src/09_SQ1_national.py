@@ -222,6 +222,11 @@ import duckdb
 # --- the shared SQ1 library is a NORMAL import: it carries no pipeline number,
 #     because a library has no position in the stage ordering. ---
 import core_io
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
+# FIA_UNIVERSE is set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass or universe tree
+# while BASE_DIR keeps identifying the repository (core_io.run_root).
+RUN_ROOT: str = core_io.run_root()
 import core_stats
 import sq1_core as core
 
@@ -2552,7 +2557,7 @@ def remove_stale_outputs(base_dir: str, warnings: list[str]) -> list[dict[str, s
 def main(report_mode: str = "summary") -> None:
     started = time.time()
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    proc_dir = os.path.join(base_dir, PROCESSED_DATA_DIR)
+    proc_dir = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
     primary_dir = os.path.join(base_dir, PATHS.primary_dir)
     illus_dir   = os.path.join(base_dir, PATHS.illustrative_dir)
     diag_dir    = os.path.join(base_dir, PATHS.diagnostics_dir)

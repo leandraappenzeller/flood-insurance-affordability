@@ -141,6 +141,11 @@ import core_io
 _MATCH = core_io.load_sibling("07_acs_nfip_match.py", "_longrun_match")
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
+# FIA_UNIVERSE is set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass or universe tree
+# while BASE_DIR keeps identifying the repository (core_io.run_root).
+RUN_ROOT: str = core_io.run_root()
 
 # =============================================================
 # PROVENANCE
@@ -950,6 +955,11 @@ def main(allow_dirty: bool = False, force: bool = False,
          use_api: bool = True, offline: bool = False,
          api_all_years: bool = False) -> None:
     """Build the series, validate it, and write the tables. Orchestration only."""
+    # Author decision 3, 2026-08-25: this stage is defined for the primary
+    # pass on the primary universe only. Its paths would resolve under a
+    # pass, which is exactly why the refusal is explicit — a resolvable
+    # path is not a specified design.
+    core_io.require_primary_run("15_nfip_long_run_policy_count")
     started = time.time()
     base_dir = BASE_DIR
     _require_snapshot_mode()
@@ -963,7 +973,7 @@ def main(allow_dirty: bool = False, force: bool = False,
 
     raw_path = os.path.join(base_dir, RAW_RELPATH)
     raw_sql_path = raw_path.replace("\\", "/")
-    out_dir = os.path.join(base_dir, OUT_DIR)
+    out_dir = os.path.join(RUN_ROOT, OUT_DIR)
     os.makedirs(out_dir, exist_ok=True)
     written: list[str] = []
     warnings: list[str] = []
@@ -1193,7 +1203,7 @@ def main(allow_dirty: bool = False, force: bool = False,
                   f"{val.pct_difference_if_rows_were_used.mean():+.2f}% on average)")
 
     print("\n[6] reproduction of the completed feasibility diagnostic")
-    prior_csv = os.path.join(base_dir, "output", "tables", "diagnostics",
+    prior_csv = os.path.join(RUN_ROOT, "output", "tables", "diagnostics",
                              "nfip_long_run",
                              "annual_policy_snapshot_counts_2000_2025.csv")
     repro = reproduction_table(nat_local, prior_csv)
@@ -1383,7 +1393,7 @@ def main(allow_dirty: bool = False, force: bool = False,
                 "around a reform date are description, not estimation."),
         },
     )
-    manifest_rel = core_io.write_manifest(os.path.join(base_dir, OUT_MANIFEST),
+    manifest_rel = core_io.write_manifest(os.path.join(RUN_ROOT, OUT_MANIFEST),
                                           manifest, base_dir)
     core_io.write_manifest(os.path.join(out_dir, "provenance.json"), manifest, base_dir)
     written.append(manifest_rel)
@@ -1420,7 +1430,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     ALLOW_DIRTY = args.allow_dirty
     FORCE_STALE = args.force
-    _tee = core_io.Tee(sys.stdout, os.path.join(BASE_DIR, LOG_PATH))
+    _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                      # type: ignore[assignment]
     try:

@@ -70,7 +70,12 @@ from scipy import stats
 import core_io
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PROC_DIR = os.path.join(BASE_DIR, "data", "processed")
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
+# FIA_UNIVERSE is set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass or universe tree
+# while BASE_DIR keeps identifying the repository (core_io.run_root).
+RUN_ROOT: str = core_io.run_root()
+PROC_DIR = os.path.join(RUN_ROOT, "data", "processed")
 
 # The estimation primitives, the canonical tract universe and the in-force rule
 # all belong to stages that already own them. Reaching them keeps ONE copy.

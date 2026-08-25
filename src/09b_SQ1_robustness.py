@@ -198,6 +198,11 @@ import duckdb
 #     because a library has no position in the stage ordering. ---
 import core_geo
 import core_io
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
+# FIA_UNIVERSE is set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass or universe tree
+# while BASE_DIR keeps identifying the repository (core_io.run_root).
+RUN_ROOT: str = core_io.run_root()
 import core_stats
 import sq1_core as core
 
@@ -2684,7 +2689,7 @@ def write_manifest(
 def main(report_mode: str = "summary") -> None:
     started = time.time()
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    proc_dir = os.path.join(base_dir, PROCESSED_DATA_DIR)
+    proc_dir = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
     raw_dir  = os.path.join(base_dir, RAW_DATA_DIR)
     rob_dir  = os.path.join(base_dir, PATHS.robustness_dir)
     nfip_path = os.path.join(proc_dir, NFIP_ANALYSIS_FILENAME)

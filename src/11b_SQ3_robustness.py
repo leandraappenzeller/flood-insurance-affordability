@@ -72,6 +72,11 @@ import sq3_levels_core as L
 import sq3_changes_core as CH
 
 BASE_DIR = C.BASE_DIR
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
+# FIA_UNIVERSE is set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass or universe tree
+# while BASE_DIR keeps identifying the repository (core_io.run_root).
+RUN_ROOT: str = core_io.run_root()
 YEAR = C.YEAR
 
 ANALYSIS_NAME: str = "SQ3 Equity — robustness of the reconstructed primaries"
@@ -603,7 +608,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                                      "R6 leave-one-State-out",
                                      "R7 change inference",
                                      "R8 residual dependence"]}})
-    rel = core_io.write_manifest(os.path.join(BASE_DIR, OUT_MANIFEST), manifest,
+    rel = core_io.write_manifest(os.path.join(RUN_ROOT, OUT_MANIFEST), manifest,
                                  BASE_DIR)
     print(f"\n  provenance manifest: {rel}")
     print(f"  {len(written)} tables written.")
@@ -614,7 +619,7 @@ if __name__ == "__main__":
     p.add_argument("--allow-dirty", action="store_true")
     p.add_argument("--force", action="store_true")
     args = p.parse_args()
-    tee = core_io.Tee(sys.stdout, os.path.join(BASE_DIR, LOG_PATH))
+    tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     orig = sys.stdout
     sys.stdout = tee                                     # type: ignore[assignment]
     try:

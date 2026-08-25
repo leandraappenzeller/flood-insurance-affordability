@@ -46,6 +46,11 @@ sys.path.append(SRC_DIR)
 sys.path.append(BASE_DIR)
 
 import core_io  # noqa: E402  (load_sibling for the digit-prefixed stage)
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
+# FIA_UNIVERSE is set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass or universe tree
+# while BASE_DIR keeps identifying the repository (core_io.run_root).
+RUN_ROOT: str = core_io.run_root()
 
 REPORT_PATH = os.path.join(BASE_DIR, "output", "reports", "sq2_status_report.md")
 OUTCOMES = ("CER", "CDI", "DII")
@@ -149,8 +154,8 @@ def artefact_list(tr) -> list[tuple[str, str]]:
     # correct either way and makes the report independent of the caller's cwd.
     proc = os.path.join(BASE_DIR,
                         getattr(tr, "PROCESSED_DATA_DIR", os.path.join("data", "processed")))
-    sq2 = os.path.join(BASE_DIR, "output", "tables", "sq2")
-    diag = os.path.join(BASE_DIR, "output", "tables", "diagnostics")
+    sq2 = os.path.join(RUN_ROOT, "output", "tables", "sq2")
+    diag = os.path.join(RUN_ROOT, "output", "tables", "diagnostics")
     items = [
         ("H3 summary", os.path.join(sq2, "threshold_h3_summary.csv")),
         ("H3 HBS", os.path.join(sq2, "threshold_h3_hbs.csv")),

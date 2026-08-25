@@ -43,6 +43,11 @@ import glob
 import pandas as pd
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
+# FIA_UNIVERSE is set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass or universe tree
+# while BASE_DIR keeps identifying the repository (core_io.run_root).
+RUN_ROOT: str = core_io.run_root()
 
 # =============================================================
 # PROVENANCE
@@ -685,7 +690,7 @@ def main(allow_dirty: bool = False, force: bool = False,
         },
     )
     _manifest_rel = core_io.write_manifest(
-        os.path.join(_base, OUT_MANIFEST), _manifest, _base)
+        os.path.join(RUN_ROOT, OUT_MANIFEST), _manifest, _base)
     print(f"  {'provenance manifest':<44} {_manifest_rel}")
 
 
@@ -709,7 +714,7 @@ if __name__ == "__main__":
     FORCE_STALE = _args.force
     _tables = (tuple(t.strip() for t in _args.tables.split(",") if t.strip())
                if _args.tables else None)
-    _tee = core_io.Tee(sys.stdout, os.path.join(BASE_DIR, LOG_PATH))
+    _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
     try:

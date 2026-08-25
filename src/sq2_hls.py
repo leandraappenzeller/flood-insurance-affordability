@@ -840,7 +840,7 @@ def main() -> None:
     # Deterministic order: the file must be byte-identical between two runs.
     out = out.sort_values(["threshold_variable", "outcome", "specification",
                            "kind", "rank", "gamma"], kind="mergesort")
-    path = os.path.join(base_dir, MANDATORY_POINTS_RELPATH)
+    path = os.path.join(core_io.run_root(), MANDATORY_POINTS_RELPATH)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     out.to_csv(path, index=False)
     print(f"\nwrote {MANDATORY_POINTS_RELPATH}  ({len(out)} rows)")
@@ -890,7 +890,7 @@ def main() -> None:
         },
     )
     core_io.write_manifest(
-        os.path.join(base_dir, MANDATORY_POINTS_MANIFEST_RELPATH), manifest, base_dir)
+        os.path.join(core_io.run_root(), MANDATORY_POINTS_MANIFEST_RELPATH), manifest, base_dir)
     print("wrote " + MANDATORY_POINTS_MANIFEST_RELPATH)
 
 

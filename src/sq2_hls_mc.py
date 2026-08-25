@@ -667,7 +667,7 @@ def main(argv: "list[str] | None" = None) -> None:
                   flush=True)
 
     out = pd.DataFrame(rows)
-    path = os.path.join(base_dir, COVERAGE_RELPATH)
+    path = os.path.join(core_io.run_root(), COVERAGE_RELPATH)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     out.to_csv(path, index=False)
     print("\nwrote %s  (%d rows)" % (COVERAGE_RELPATH, len(out)))
@@ -732,7 +732,7 @@ def main(argv: "list[str] | None" = None) -> None:
         },
     )
     core_io.write_manifest(
-        os.path.join(base_dir, COVERAGE_MANIFEST_RELPATH), manifest, base_dir)
+        os.path.join(core_io.run_root(), COVERAGE_MANIFEST_RELPATH), manifest, base_dir)
     print("wrote %s" % COVERAGE_MANIFEST_RELPATH)
 
 

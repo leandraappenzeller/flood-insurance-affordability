@@ -1,0 +1,278 @@
+"""
+TEST_PASS_SAFETY.PY — the pass/universe mechanism cannot damage the primary run
+============================================================================
+PURPOSE
+-------
+`core_io.run_context()` moves where a run writes. Everything frozen in this
+project — the SQ1 and SQ2 baselines, the ledger, the tracked SQ3 artefacts —
+lives in the primary tree, so the mechanism has exactly two ways to be wrong,
+and both are silent:
+
+  1. it changes something when NOTHING is configured, so the primary run stops
+     reproducing its own frozen values;
+  2. it fails to change something when a pass IS configured, so a pass writes
+     its numbers over the primary tree.
+
+The tests here are the standing proof against both. `test_context_unset_is_identity`
+and `test_no_base_dir_left_in_a_rerooted_path` are the two the author named as
+the acceptance criterion for the A3 split (decision 2, 2026-08-25) in place of
+the withdrawn "34 modules" stop condition.
+
+WHY THE GREP TEST IS A TEST AND NOT A ONE-OFF CHECK
+---------------------------------------------------
+The split is only as good as its completeness: one `os.path.join(BASE_DIR,
+"output", "tables", ...)` left behind is one artefact a pass writes into the
+primary tree. A check run once during the refactor proves the state on that day;
+a test proves it on every day after, including the day someone adds a stage by
+copying an old one.
+"""
+
+from __future__ import annotations
+
+import glob
+import importlib.util
+import os
+import re
+import subprocess
+import sys
+
+import pytest
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = os.path.join(REPO_ROOT, "src")
+if SRC not in sys.path:
+    sys.path.insert(0, SRC)
+
+import core_io                                                    # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _clean_env(monkeypatch):
+    """Every test states its own configuration; none inherits the caller's."""
+    monkeypatch.delenv(core_io.FIA_PAIR_ENV, raising=False)
+    monkeypatch.delenv(core_io.FIA_UNIVERSE_ENV, raising=False)
+
+
+# =============================================================
+# 1. UNSET IS IDENTITY  — the acceptance criterion
+# =============================================================
+
+class TestUnsetIsIdentity:
+
+    def test_run_root_equals_repo_root(self):
+        assert core_io.run_root() == core_io.repo_root()
+
+    def test_context_unset_is_identity(self):
+        """Every path the context resolves is the pre-split path, enumerated."""
+        ctx = core_io.run_context()
+        root = core_io.repo_root()
+        assert ctx.pair == "primary"
+        assert ctx.universe == "owner_sfh"
+        assert ctx.pass_role == "primary"
+        assert ctx.is_primary is True
+        assert ctx.run_root == root
+        assert ctx.processed_dir == os.path.join(root, "data", "processed")
+        assert ctx.tables_dir == os.path.join(root, "output", "tables")
+        assert ctx.logs_dir == os.path.join(root, "output", "logs")
+
+    def test_every_module_resolves_run_root_to_the_repo_root(self):
+        """No module may hold a RUN_ROOT that differs from the checkout."""
+        root = core_io.repo_root()
+        checked = 0
+        for path in sorted(glob.glob(os.path.join(SRC, "*.py"))):
+            text = open(path, encoding="utf-8").read()
+            if "RUN_ROOT" not in text:
+                continue
+            # read the declaration statically: importing 47 stages here would
+            # execute them, which is what load_sibling's caveat warns about
+            assert re.search(r"^RUN_ROOT(?:: str)? = (core_io\.run_root\(\)|C\.RUN_ROOT)$",
+                             text, re.M), f"{os.path.basename(path)}: RUN_ROOT is not the context's"
+            checked += 1
+        assert checked >= 35, f"only {checked} modules declare RUN_ROOT"
+        assert root == core_io.run_root()
+
+    def test_an_empty_variable_is_the_same_as_unset(self, monkeypatch):
+        """`set FIA_PAIR=` on Windows leaves an empty string, not an absence."""
+        monkeypatch.setenv(core_io.FIA_PAIR_ENV, "")
+        monkeypatch.setenv(core_io.FIA_UNIVERSE_ENV, "   ")
+        assert core_io.run_context().is_primary is True
+        assert core_io.run_root() == core_io.repo_root()
+
+
+# =============================================================
+# 2. NO BASE_DIR LEFT IN A RE-ROOTED PATH  — the grep, as a test
+# =============================================================
+
+REROOTED = r'(?:"data",\s*"processed"|"output",\s*"tables"|"output",\s*"logs"|PROCESSED_DATA_DIR)'
+
+
+def test_no_base_dir_left_in_a_rerooted_path():
+    """A module-level root must never build a re-rooted path.
+
+    `base_dir` as a FUNCTION PARAMETER is deliberately excluded: those are
+    dependency-injection seams the tests use to point a stage at a tmp_path, and
+    the caller is what decides which root to pass. The module-level constants
+    are what this guards.
+    """
+    offenders = []
+    pat = re.compile(r'os\.path\.join\(\s*(?:\n\s*)?BASE_DIR\s*,\s*(?:\n\s*)?' + REROOTED)
+    for path in sorted(glob.glob(os.path.join(SRC, "*.py"))):
+        if os.path.basename(path) == "core_io.py":
+            continue                       # defines the mechanism
+        text = open(path, encoding="utf-8").read()
+        for m in pat.finditer(text):
+            line = text[:m.start()].count("\n") + 1
+            offenders.append(f"{os.path.basename(path)}:{line}")
+    assert offenders == [], (
+        "these sites still build a re-rooted path from BASE_DIR, so a pass would "
+        "write into the primary tree:\n  " + "\n  ".join(offenders))
+
+
+# =============================================================
+# 3. A PASS CANNOT REACH THE PRIMARY TREE
+# =============================================================
+
+class TestPassCannotWritePrimaryTree:
+
+    @pytest.mark.parametrize("tree", [("data", "processed"),
+                                      ("output", "tables"),
+                                      ("output", "logs")])
+    def test_pass_cannot_write_primary_tree(self, monkeypatch, tree):
+        monkeypatch.setenv(core_io.FIA_PAIR_ENV, "2022_2023")
+        primary = os.path.join(core_io.repo_root(), *tree, "x.csv")
+        with pytest.raises(RuntimeError, match="primary tree"):
+            core_io.assert_not_primary_tree(primary)
+
+    def test_a_pass_may_write_its_own_tree(self, monkeypatch):
+        monkeypatch.setenv(core_io.FIA_PAIR_ENV, "2022_2023")
+        ctx = core_io.run_context()
+        own = os.path.join(ctx.tables_dir, "sq3", "x.csv")
+        assert core_io.assert_not_primary_tree(own) == own
+
+    def test_the_primary_run_is_not_restricted(self):
+        primary = os.path.join(core_io.repo_root(), "output", "tables", "x.csv")
+        assert core_io.assert_not_primary_tree(primary) == primary
+
+    def test_the_three_trees_move_together(self, monkeypatch):
+        monkeypatch.setenv(core_io.FIA_PAIR_ENV, "2024_2025")
+        ctx = core_io.run_context()
+        for d in (ctx.processed_dir, ctx.tables_dir, ctx.logs_dir):
+            assert os.path.join("pairs", "2024_2025") in d
+
+    def test_shared_trees_do_not_move(self, monkeypatch):
+        """data/raw, data/reference and output/figures are shared, not re-rooted."""
+        monkeypatch.setenv(core_io.FIA_PAIR_ENV, "2024_2025")
+        assert core_io.repo_root() == os.path.dirname(
+            os.path.dirname(os.path.abspath(core_io.__file__)))
+        for tree in (("data", "raw"), ("data", "reference"),
+                     ("output", "figures")):
+            assert tree not in core_io.REROOTED_TREES
+
+
+# =============================================================
+# 4. THE CONFIGURATION IS VALIDATED, NOT TRUSTED
+# =============================================================
+
+class TestConfiguration:
+
+    def test_universe_requires_primary_pair(self, monkeypatch):
+        """D-K K6: universes run on [2023, 2024] only."""
+        monkeypatch.setenv(core_io.FIA_PAIR_ENV, "2022_2023")
+        monkeypatch.setenv(core_io.FIA_UNIVERSE_ENV, "mobile_home")
+        with pytest.raises(ValueError, match="primary pair"):
+            core_io.run_context()
+
+    @pytest.mark.parametrize("pair", ["2021_2022", "primary_2", "2022-2023", "all"])
+    def test_an_unknown_pair_raises(self, monkeypatch, pair):
+        monkeypatch.setenv(core_io.FIA_PAIR_ENV, pair)
+        with pytest.raises(ValueError, match="not a configured pair"):
+            core_io.run_context()
+
+    @pytest.mark.parametrize("universe", ["tenant_policy", "condo", "sfh"])
+    def test_an_unknown_universe_raises(self, monkeypatch, universe):
+        monkeypatch.setenv(core_io.FIA_UNIVERSE_ENV, universe)
+        with pytest.raises(ValueError, match="not a configured universe"):
+            core_io.run_context()
+
+    def test_tenant_policy_is_not_a_universe(self, monkeypatch):
+        """D-K K4: one national descriptive line, deliberately NOT a universe."""
+        assert "tenant_policy" not in core_io.UNIVERSES
+
+    def test_no_three_year_years_configuration(self, monkeypatch):
+        """The 60 min/max(YEARS) sites are not refactored; three years is refused."""
+        monkeypatch.setattr(core_io, "PAIR_YEARS",
+                            dict(core_io.PAIR_YEARS, primary=(2022, 2023, 2024)))
+        with pytest.raises(ValueError, match="exactly two"):
+            _ = core_io.run_context().years
+
+    @pytest.mark.parametrize("pair,expected", [("2022_2023", (2022, 2023)),
+                                               ("2024_2025", (2024, 2025))])
+    def test_a_pass_carries_its_own_years(self, monkeypatch, pair, expected):
+        """A pass must not change when config.YEARS changes."""
+        monkeypatch.setenv(core_io.FIA_PAIR_ENV, pair)
+        assert core_io.run_context().years == expected
+
+    def test_every_pair_and_universe_has_a_pass_role(self):
+        for pair in core_io.PAIR_YEARS:
+            assert pair in core_io.PASS_ROLE_BY_PAIR
+        for universe in core_io.UNIVERSES:
+            if universe != "owner_sfh":
+                assert universe in core_io.PASS_ROLE_BY_UNIVERSE
+
+    def test_the_manifest_block_carries_the_three_provenance_fields(self,
+                                                                   monkeypatch):
+        monkeypatch.setenv(core_io.FIA_PAIR_ENV, "2024_2025")
+        block = core_io.run_context().as_manifest_block()
+        assert block["pair"] == "2024_2025"
+        assert block["universe"] == "owner_sfh"
+        assert block["pass_role"] == "replication_2024_2025"
+        assert block["years"] == [2024, 2025]
+
+
+# =============================================================
+# 5. THE SCOPE LOCK  (author decision 3, 2026-08-25)
+# =============================================================
+
+class TestPrimaryOnlyStages:
+    """A stage whose paths merely RESOLVE under a pass is not a stage whose
+    design has been specified for that pass. These nine abort instead."""
+
+    def test_the_list_matches_the_authors_enumeration(self):
+        expected = {
+            "03b_counting_unit_diagnostic", "03c_rate_generation_cohorts",
+            "09c_FIAR_response_link", "09d_benchmark_appendix",
+            "09e_income_basis_comparison", "13_figures", "14_casestudies",
+            "14b_casestudies_robustness", "15_nfip_long_run_policy_count",
+        }
+        assert set(core_io.PRIMARY_ONLY_STAGES) == expected
+
+    def test_every_listed_stage_exists(self):
+        for name in core_io.PRIMARY_ONLY_STAGES:
+            assert os.path.exists(os.path.join(SRC, f"{name}.py")), name
+
+    def test_every_listed_stage_calls_the_guard(self):
+        """The guard is only worth anything if the stage actually calls it."""
+        missing = []
+        for name in core_io.PRIMARY_ONLY_STAGES:
+            text = open(os.path.join(SRC, f"{name}.py"), encoding="utf-8").read()
+            if f'core_io.require_primary_run("{name}")' not in text:
+                missing.append(name)
+        assert missing == [], f"stages not calling the guard: {missing}"
+
+    @pytest.mark.parametrize("name", core_io.PRIMARY_ONLY_STAGES)
+    @pytest.mark.parametrize("var,value", [("FIA_PAIR", "2022_2023"),
+                                           ("FIA_PAIR", "2024_2025"),
+                                           ("FIA_UNIVERSE", "mobile_home")])
+    def test_the_guard_aborts_with_the_specified_message(self, monkeypatch,
+                                                         name, var, value):
+        monkeypatch.setenv(var, value)
+        with pytest.raises(SystemExit) as exc:
+            core_io.require_primary_run(name)
+        msg = str(exc.value)
+        assert msg == (
+            f"stage {name} is not defined for pass/universe {value}; see "
+            f"docs/decisions_sq4.md D-J and docs/decisions_sq1.md D-K")
+
+    @pytest.mark.parametrize("name", core_io.PRIMARY_ONLY_STAGES)
+    def test_the_guard_is_silent_on_the_primary_run(self, name):
+        assert core_io.require_primary_run(name) is None

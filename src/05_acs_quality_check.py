@@ -133,6 +133,11 @@ EA_BOUNDARY_MINUS = "2,500-"
 EA_BOUNDARY_PLUS  = "250,000+"
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
+# FIA_UNIVERSE is set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass or universe tree
+# while BASE_DIR keeps identifying the repository (core_io.run_root).
+RUN_ROOT: str = core_io.run_root()
 
 # =============================================================
 # PROVENANCE
@@ -2988,7 +2993,7 @@ if __name__ == "__main__":
     _args = _parser.parse_args()
     ALLOW_DIRTY = _args.allow_dirty
     FORCE_STALE = _args.force
-    _tee = core_io.Tee(sys.stdout, os.path.join(BASE_DIR, LOG_PATH))
+    _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
     try:

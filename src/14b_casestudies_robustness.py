@@ -73,6 +73,11 @@ import pandas as pd
 
 # The neutral provenance layer — files, hashes, git, console; nothing about SQ1.
 import core_io
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
+# FIA_UNIVERSE is set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass or universe tree
+# while BASE_DIR keeps identifying the repository (core_io.run_root).
+RUN_ROOT: str = core_io.run_root()
 
 # The case-study state module owns the shared config (pair slug, filenames,
 # scopes) and the reporting infrastructure; reuse both so this report matches
@@ -342,11 +347,16 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     says so. A missing state-rank summary RAISES MissingUpstreamArtefact — it would
     otherwise produce a report that silently omits half of itself.
     """
+    # Author decision 3, 2026-08-25: this stage is defined for the primary
+    # pass on the primary universe only. Its paths would resolve under a
+    # pass, which is exactly why the refusal is explicit — a resolvable
+    # path is not a specified design.
+    core_io.require_primary_run("14b_casestudies_robustness")
     _validate_report_mode()
     _CS._force_utf8_stdout()
     _started = time.time()
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    proc_dir = os.path.join(base_dir, PROCESSED_DATA_DIR)
+    proc_dir = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
 
     # Artefacts that correspond to no commit cannot support a reproducibility
     # claim; an input superseded by something it was derived from produces

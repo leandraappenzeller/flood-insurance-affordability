@@ -1662,6 +1662,11 @@ def fig_path(filename: str) -> str:
 #     about SQ1, so importing it here does not make the figure script depend on
 #     an analysis stage. It is where the CPI-U annual averages are read from. ---
 import core_io
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
+# FIA_UNIVERSE is set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass or universe tree
+# while BASE_DIR keeps identifying the repository (core_io.run_root).
+RUN_ROOT: str = core_io.run_root()
 
 # --- 07_acs_nfip_match, by file path, for ONE DEFINITION HELPER: the in-force
 #     predicate. Two figure cells below count raw NFIP records per tract, and
@@ -1703,7 +1708,7 @@ def _in_force_sql(year: int, alias: str = "") -> str:
     return predicate
 
 # --- shared processed-data paths (hoisted so any figure below can use them) ---
-_PROC_DIR = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+_PROC_DIR = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
 _IND_PROC = _PROC_DIR
 _NFIP_ANALYSIS_FILE = "nfip_sfh_analysis.parquet"
 
@@ -1713,8 +1718,8 @@ _NFIP_ANALYSIS_FILE = "nfip_sfh_analysis.parquet"
 # robustness/appendix figures read only the robustness directory. A figure must
 # never substitute a robustness estimate for the primary result, so the two are
 # kept as separate constants rather than one "sq1 tables" path.
-_SQ1_PRIMARY_DIR    = os.path.join(BASE_DIR, "output", "tables", "sq1", "primary")
-_SQ1_ROBUSTNESS_DIR = os.path.join(BASE_DIR, "output", "tables", "sq1", "robustness")
+_SQ1_PRIMARY_DIR    = os.path.join(RUN_ROOT, "output", "tables", "sq1", "primary")
+_SQ1_ROBUSTNESS_DIR = os.path.join(RUN_ROOT, "output", "tables", "sq1", "robustness")
 # Wide per-year percentile interface written by 09_SQ1_national.py; replaces the
 # former data/processed/fiar_national_percentiles.csv.
 _SQ1_PCT_CSV   = os.path.join(_SQ1_PRIMARY_DIR, "06_fiar_percentiles_by_year.csv")
@@ -3159,7 +3164,7 @@ def _generate_figures() -> None:
     # =============================================================
 
     _NFIP_ANALYSIS_FILE = "nfip_sfh_analysis.parquet"
-    _PROC_DIR           = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+    _PROC_DIR           = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
     _THRESHOLDS         = [3, 5, 10]
     _THRESH_COLORS      = ["#d62728", "#2ca02c", "#9467bd"]  # red, green, purple
     _INDIVIDUAL_MAX     = 20  # individual bars 1–20; then 21–50 and 51+ are grouped
@@ -3311,7 +3316,7 @@ def _generate_figures() -> None:
     # FIGURE: attrition waterfall — in-force universe → final sample
     # =============================================================
 
-    _PROC = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+    _PROC = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
 
     # The raw in-force universe and the retained totals both live in the canonical
     # SQ1 sample audit (primary table 01), which is where the refactor put the
@@ -3737,7 +3742,7 @@ def _generate_figures() -> None:
     # FIGURE: tract-level correlation — median household income vs. FIAR_median
     # =============================================================
 
-    _PROC_DIR_FIAR = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+    _PROC_DIR_FIAR = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
 
     fig, axes = plt.subplots(1, len(YEARS), figsize=(6 * len(YEARS), 6), sharey=True)
     if len(YEARS) == 1:
@@ -4003,7 +4008,7 @@ def _generate_figures() -> None:
     # status, source URL and retrieval date beside it.
     _CPI_U_PG: dict[int, float] = core_io.load_cpi_u(BASE_DIR, required_years=YEARS)
 
-    _proc_pg = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+    _proc_pg = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
 
     _pw_prem: dict[int, float] = {}
     _pw_inc:  dict[int, float] = {}
@@ -4231,7 +4236,7 @@ def _generate_figures() -> None:
     # FIGURE: H1 headline — policy-weighted FIAR_median distribution vs benchmarks
     # =============================================================
     _yr_h1   = max(YEARS)
-    _proc_h1 = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+    _proc_h1 = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
 
     _df_h1   = pd.read_parquet(
         os.path.join(_proc_h1, f"fiar_tract_B19013_{_yr_h1}.parquet"),
@@ -4573,7 +4578,7 @@ def _generate_figures() -> None:
     # =============================================================
     # FIGURE 4: Distribution shift 2023→2024 — policy-weighted ECDF overlay
     # =============================================================
-    _proc_ds = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+    _proc_ds = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
 
     # Load both years: sort by FIAR, build cumulative policy-weight series
     _ecdf_data: dict[int, tuple[np.ndarray, np.ndarray]] = {}
@@ -4706,7 +4711,7 @@ def _generate_figures() -> None:
     #   Same policy-weighting and same headline year as the H1 distribution figure.
     # =============================================================
     _yr_lz   = max(YEARS)
-    _proc_lz = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+    _proc_lz = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
 
     _df_lz   = pd.read_parquet(
         os.path.join(_proc_lz, f"fiar_tract_B19013_{_yr_lz}.parquet"),
@@ -4938,7 +4943,7 @@ def _generate_figures() -> None:
     # the first row. All indicators are dimensionless signed relative changes, so a
     # single shared x-axis (percentage points, Y0->Y1) is well defined.
 
-    _IND_PROC = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+    _IND_PROC = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
     _ind_row  = pd.read_csv(
         os.path.join(_IND_PROC, "dyn_indicators_tract_national.csv"), nrows=1
     ).iloc[0]
@@ -5760,7 +5765,7 @@ def _generate_figures() -> None:
     # single tercile). Depends on 08_ having been run with SCOPE = "NATIONAL".
 
     _INC_LEVELS_SCOPE = "national"   # matches _scope_tag() for SCOPE="NATIONAL" in 08_
-    _proc_dir_lvl = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+    _proc_dir_lvl = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
     _inc_lvl_path = os.path.join(_proc_dir_lvl, f"dyn_income_levels_{_INC_LEVELS_SCOPE}.csv")
 
     if not os.path.exists(_inc_lvl_path):
@@ -5870,7 +5875,7 @@ def _generate_figures() -> None:
     # each bar so the true magnitude is never inferred from bar height alone.
 
     _NL_SCOPE = "national"          # matches _scope_tag() for SCOPE="NATIONAL" in 10_SQ2_indicators
-    _nl_path  = os.path.join(BASE_DIR, PROCESSED_DATA_DIR,
+    _nl_path  = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR,
                              f"dyn_income_levels_{_NL_SCOPE}.csv")
     _nl_ind_path = os.path.join(_IND_PROC, "dyn_indicators_tract_national.csv")
 
@@ -6482,8 +6487,8 @@ def _generate_figures() -> None:
     # read below are intermediates and stay there. The three summary TABLES are
     # canonical results and moved to output/tables/sq2/ under the D-RULE
     # (2026-08-02), so they are resolved from _SQ2T_RESULTS instead.
-    _SQ2T_PROC = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
-    _SQ2T_RESULTS = os.path.join(BASE_DIR, "output", "tables", "sq2")
+    _SQ2T_PROC = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
+    _SQ2T_RESULTS = os.path.join(RUN_ROOT, "output", "tables", "sq2")
     _SQ2T_OUTCOMES = ["CER", "CDI", "DII"]
 
     # WHICH CELL THESE FIGURES DRAW (2026-08-21).
@@ -7340,7 +7345,7 @@ def _generate_figures() -> None:
     _SQ2T_HLS_GRID_PATH = os.path.join(_SQ2T_RESULTS, "threshold_h3_hls_grid.csv")
     _SQ2T_HLS_B999_PATH = os.path.join(_SQ2T_RESULTS, "threshold_h3_hls_set_b999.csv")
     _SQ2T_MANDATORY_PATH = os.path.join(
-        BASE_DIR, "output", "tables", "diagnostics",
+        RUN_ROOT, "output", "tables", "diagnostics",
         "sq2_hls_mandatory_points.csv")
 
     _sq2t_hls_set = _sq2t_read(_SQ2T_HLS_SET_PATH, "sq2t Figure 6 (HLS sets)",
@@ -7613,7 +7618,7 @@ def _generate_figures() -> None:
     _FLAZ_COLORS   = {"FL": "#1f77b4", "AZ": "#d95f02", "IL": "#2ca02c"}  # FL blue / AZ orange / IL green
     _FLAZ_NBOOT    = 5_000
     _FLAZ_SEED     = 42
-    _PROC_DIR_FLAZ = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+    _PROC_DIR_FLAZ = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
 
 
     # _flaz_gap_cols() lived here until 2026-08-03: it resolved the suffixed column
@@ -8813,7 +8818,7 @@ def _generate_figures() -> None:
         _mcon = duckdb.connect()
         _mprem = _mcon.execute(f"""
         SELECT censusTract AS geoid, COUNT(*) AS n, median(policyCost) AS med
-        FROM read_parquet('{os.path.join(BASE_DIR, PROCESSED_DATA_DIR, "nfip_sfh_analysis.parquet").replace(chr(92), "/")}')
+        FROM read_parquet('{os.path.join(RUN_ROOT, PROCESSED_DATA_DIR, "nfip_sfh_analysis.parquet").replace(chr(92), "/")}')
         GROUP BY censusTract
     """).df()
         _mcon.close()
@@ -9021,7 +9026,7 @@ def _generate_figures() -> None:
     # Skips cleanly if 08 has not been run with the income split.
 
     _IG_SCOPE     = "national"          # headline scope tag (matches 08's SCOPE=NATIONAL)
-    _PROC_DIR_IG  = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+    _PROC_DIR_IG  = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
     _ig_path      = os.path.join(_PROC_DIR_IG, f"dyn_income_group_{_IG_SCOPE}.csv")
 
     _IG_ORDER   = ["CER", "CDI", "DII_building", "DII_contents", "DII_combined", "CTU"]
@@ -9161,7 +9166,7 @@ def _generate_figures() -> None:
     # now written at CER's own tau_hat on CER's own estimation sample. The sq2t
     # burden-share figure reads the same table; this one is the single-bar national
     # summary of it.
-    _h12_path = os.path.join(BASE_DIR, "output", "tables", "sq2",
+    _h12_path = os.path.join(RUN_ROOT, "output", "tables", "sq2",
                              "threshold_h3_hbs.csv")   # D-RULE move, 2026-08-02
     if not os.path.exists(_h12_path):
         print("  Skipped fig12 HBS decomposition: threshold_h3_hbs.csv not present "
@@ -9299,7 +9304,7 @@ def _generate_figures() -> None:
     #   * whether all four survive as APPENDIX figures, and which belong in the
     #     appendix rather than the main text, is an author decision.
     # None of that changes a number, and none of it is done here.
-    _SQ4_APPENDIX_TAB = os.path.join(BASE_DIR, "output", "tables", "sq3",
+    _SQ4_APPENDIX_TAB = os.path.join(RUN_ROOT, "output", "tables", "sq3",
                                      "appendix")
 
 
@@ -10381,7 +10386,7 @@ def _generate_figures() -> None:
     # and NRI flood EAL (CFLD_EALT + IFLD_EALT). Flood risk is present for every
     # tract, so it is never imputed; a national flood percentile is added for context.
 
-    _PROC_DIR_ILL  = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+    _PROC_DIR_ILL  = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
     _NFIP_PATH_ILL = os.path.join(_PROC_DIR_ILL, "nfip_sfh_analysis.parquet").replace("\\", "/")
     _ILL_YEAR      = max(YEARS)
     _ACS_PATH_ILL  = os.path.join(_PROC_DIR_ILL, f"acs_analysis_{_ILL_YEAR}.parquet").replace("\\", "/")
@@ -10769,7 +10774,7 @@ def _generate_figures() -> None:
     # D-RULE move (2026-08-02): 09c's results live under output/tables/sq1/response/.
     # This reader is the one that kept them in data/processed; it moved with them.
     _FIAR_RESPONSE_GRADIENT_CSV = os.path.join(
-        BASE_DIR, "output", "tables", "sq1", "response", "fiar_response_gradient.csv")
+        RUN_ROOT, "output", "tables", "sq1", "response", "fiar_response_gradient.csv")
     # The indicator codes are not expanded in the title any more (2026-08-03): the
     # title names the pairing, the y-axis says what the mean is of and which way is
     # worse, and CER/CDI/DII are defined once for the whole thesis in the SQ2
@@ -10854,6 +10859,11 @@ def main(allow_dirty: "bool | None" = None, force: "bool | None" = None) -> None
     Arguments default to the module-level flags the CLI sets; passing them
     explicitly is for tests, which must not depend on process-global state.
     """
+    # Author decision 3, 2026-08-25: this stage is defined for the primary
+    # pass on the primary universe only. Its paths would resolve under a
+    # pass, which is exactly why the refusal is explicit — a resolvable
+    # path is not a specified design.
+    core_io.require_primary_run("13_figures")
     allow_dirty = ALLOW_DIRTY if allow_dirty is None else allow_dirty
     force = FORCE_STALE if force is None else force
 

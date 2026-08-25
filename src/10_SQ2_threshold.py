@@ -60,6 +60,11 @@ import pandas as pd
 import duckdb
 from scipy import stats
 import core_io
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
+# FIA_UNIVERSE is set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass or universe tree
+# while BASE_DIR keeps identifying the repository (core_io.run_root).
+RUN_ROOT: str = core_io.run_root()
 import core_stats
 from core_stats import B19001_MIDPOINTS, B19001_COLS
 from sq2_core import aggregate_outcome_year_ct_harmonised
@@ -4793,7 +4798,7 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
     n_boot = n_boot if n_boot is not None else (SMOKE_N_BOOT if mode == "smoke" else FINAL_N_BOOT)
 
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    proc_dir = os.path.join(base_dir, PROCESSED_DATA_DIR)
+    proc_dir = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
     # D-RULE: results and intermediates go to different places (see
     # resolve_out_dirs). out_dir is the directory the per-outcome INTERMEDIATES
     # land in.
@@ -4932,7 +4937,7 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
                 for o in H3_OUTCOMES if not results[o]["estimation_ok"]]
     manifest_path = os.path.join(results_dir, THRESHOLD_H3_MANIFEST_FILENAME)
     write_run_manifest(manifest_path, base_dir, inputs, config,
-                       outputs + [os.path.join(base_dir, LOG_PATH)],
+                       outputs + [os.path.join(RUN_ROOT, LOG_PATH)],
                        time.perf_counter() - t0, warnings, git, stale, declared)
     print(f"Saved {THRESHOLD_H3_MANIFEST_FILENAME} (runtime {time.perf_counter() - t0:.1f}s)")
     print(f"  Log: {LOG_PATH.replace(os.sep, '/')}")
@@ -4957,7 +4962,7 @@ if __name__ == "__main__":
     FORCE_STALE = args.force
 
     _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    _tee = core_io.Tee(sys.stdout, os.path.join(_base, LOG_PATH))
+    _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
     try:

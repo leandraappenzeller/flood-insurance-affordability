@@ -114,6 +114,263 @@ if TYPE_CHECKING:                    # annotations only; False at runtime, so th
 _SRC_DIR: str = os.path.dirname(os.path.abspath(__file__))
 
 # =============================================================
+# RUN CONTEXT — the two roles of the project root, separated
+# =============================================================
+# `BASE_DIR` used to mean two incompatible things at once: the GIT ROOT (what
+# identifies the repository — the clean-tree guard, the commit, the tracked
+# digest, the path a thesis-facing artefact is relativised against) and the
+# DATA/OUTPUT ROOT (where `data/processed`, `output/tables` and `output/logs`
+# live). A time pass or an alternative universe has to move the second without
+# moving the first, so the two are separated here (author decision, 2026-08-25,
+# design note option A3):
+#
+#     repo_root()   always the checkout. Never moves.
+#     run_root()    the data/output root. Moves under FIA_PAIR / FIA_UNIVERSE.
+#
+# With both environment variables unset the two are the same string, so every
+# path in the project is character-identical to what it was before this split
+# existed. That identity is the acceptance criterion, not a hope: it is proved
+# by `tests/test_pass_safety.py::test_context_unset_is_identity`.
+#
+# WHY AN ENVIRONMENT VARIABLE AND NOT A CLI FLAG
+# ----------------------------------------------
+# A pass is a property of a whole RUN — a dozen stages in sequence, each its own
+# process. A flag would have to be threaded through every one of them and would
+# be forgotten on exactly one, which is the failure that silently mixes a pass
+# result into the primary tree. The variable is set once for the sequence and
+# read at import, so a stage cannot be run "half in" a pass.
+#
+# WHY THE PASS SEGMENT SITS AT THE ROOT
+# -------------------------------------
+# `<repo>/pairs/2022_2023/output/tables/...`, not
+# `<repo>/output/tables/pairs/2022_2023/...`. One prefix decides everything
+# below it, so a stage that forgets to route ONE path cannot land that path in
+# the primary tree — it lands nowhere and fails loudly. The alternative layout
+# needs each tree to be re-rooted separately, and any site that is missed writes
+# into the primary tree successfully and silently. The invariant is worth more
+# than the prettier directory listing.
+
+FIA_PAIR_ENV: str = "FIA_PAIR"
+FIA_UNIVERSE_ENV: str = "FIA_UNIVERSE"
+
+#: The configured pairs. `primary` takes its years from `config.YEARS`; the two
+#: passes carry their own, because a pass must not change when config does.
+PAIR_YEARS: dict[str, tuple[int, ...] | None] = {
+    "primary": None,
+    "2022_2023": (2022, 2023),
+    "2024_2025": (2024, 2025),
+}
+
+#: The configured universes. `owner_sfh` is the primary one and re-roots nothing.
+UNIVERSES: tuple[str, ...] = ("owner_sfh", "mobile_home", "rental_sfh")
+
+PASS_ROLE_BY_PAIR: dict[str, str] = {
+    "primary": "primary",
+    "2022_2023": "extension_2022_2023",
+    "2024_2025": "replication_2024_2025",
+}
+PASS_ROLE_BY_UNIVERSE: dict[str, str] = {
+    "mobile_home": "universe_mobile_home",
+    "rental_sfh": "universe_rental_sfh",
+}
+
+#: The three trees a pass or universe owns. `data/raw` and `data/reference` are
+#: SHARED (one download, one CPI table) and `output/figures` is primary-only, so
+#: none of them appears here.
+REROOTED_TREES: tuple[tuple[str, ...], ...] = (
+    ("data", "processed"),
+    ("output", "tables"),
+    ("output", "logs"),
+)
+
+
+@dataclass(frozen=True)
+class RunContext:
+    """What pass and universe this process is running, and where it may write.
+
+    `years` is a PROPERTY, not a field, and that is deliberate. Resolving the
+    primary pair's years needs `config`, which a fresh clone does not have; the
+    ROOTS need nothing. Keeping them apart means `run_root()` — the thing every
+    path expression in the project now calls — stays answerable without a
+    personal config, so core_io remains importable exactly as its layering rule
+    promises. Only a caller that actually asks for `years` pays that cost.
+    """
+    pair: str
+    universe: str
+    pass_role: str
+    repo_root: str
+    run_root: str
+    processed_dir: str
+    tables_dir: str
+    logs_dir: str
+
+    @property
+    def years(self) -> tuple[int, ...]:
+        """The two analysis years. Resolved on access; validated here."""
+        years = _resolve_years(self.pair)
+        # The 60 min/max(YEARS) sites in the pipeline assume exactly two years.
+        # They are NOT refactored by this brief, so a third year is refused
+        # rather than silently producing a design nobody has specified.
+        if len(years) != 2:
+            raise ValueError(
+                f"the analysis years for pair {self.pair!r} are {list(years)}; "
+                "exactly two are required. Sixty sites in the pipeline read "
+                "min(YEARS)/max(YEARS) as 'baseline' and 'current' and are not "
+                "defined for a third year (2022_extension_audit_report.md, "
+                "section D).")
+        return years
+
+    @property
+    def is_primary(self) -> bool:
+        """True only for the primary pair on the primary universe."""
+        return self.pair == "primary" and self.universe == "owner_sfh"
+
+    def as_manifest_block(self) -> dict[str, object]:
+        """The three provenance fields every artefact carries (brief, Task 2)."""
+        return {"pair": self.pair, "universe": self.universe,
+                "pass_role": self.pass_role,
+                "years": list(self.years)}
+
+
+def repo_root() -> str:
+    """The checkout root. Derived from this file, so it is right in a worktree,
+    a clone or a CI checkout, and it never moves under a pass."""
+    return os.path.dirname(_SRC_DIR)
+
+
+def _env(name: str) -> str:
+    return (os.environ.get(name) or "").strip()
+
+
+def _resolve_years(pair: str) -> tuple[int, ...]:
+    """The analysis years for *pair*.
+
+    `config` is imported HERE rather than at module level: core_io is the neutral
+    layer and must stay importable without a personal config (a fresh clone has
+    none). Only the primary pair needs it.
+    """
+    fixed = PAIR_YEARS[pair]
+    if fixed is not None:
+        return fixed
+    import config                                    # noqa: PLC0415 — see above
+    return tuple(config.YEARS)
+
+
+def run_context() -> RunContext:
+    """Resolve FIA_PAIR / FIA_UNIVERSE into roots, years and a pass role.
+
+    Not cached. Reading two environment variables and joining six paths is far
+    cheaper than the confusion a stale cache causes in a test that sets the
+    variables per case, and no stage calls this in a loop.
+
+    Raises on an unknown pair or universe, and on any combination of the two
+    other than the ones D-K permits. The `len(years) == 2` rule is enforced by
+    `RunContext.years`, where the years are actually resolved.
+    """
+    pair = _env(FIA_PAIR_ENV) or "primary"
+    universe = _env(FIA_UNIVERSE_ENV) or "owner_sfh"
+
+    if pair not in PAIR_YEARS:
+        raise ValueError(
+            f"{FIA_PAIR_ENV}={pair!r} is not a configured pair. "
+            f"Known: {sorted(PAIR_YEARS)}. Unset the variable for the primary pass.")
+    if universe not in UNIVERSES:
+        raise ValueError(
+            f"{FIA_UNIVERSE_ENV}={universe!r} is not a configured universe. "
+            f"Known: {list(UNIVERSES)}. Unset the variable for owner_sfh.")
+
+    # D-K K6: universes run on the primary pair only. Crossing them would create
+    # a cell nobody has specified and whose counts nobody has seen.
+    if universe != "owner_sfh" and pair != "primary":
+        raise ValueError(
+            f"{FIA_UNIVERSE_ENV}={universe!r} may only be combined with the "
+            f"primary pair, but {FIA_PAIR_ENV}={pair!r}. Universes run on "
+            f"[2023, 2024] only — docs/decisions_sq1.md, D-K item K6.")
+
+    root = repo_root()
+    if pair != "primary":
+        run = os.path.join(root, "pairs", pair)
+        role = PASS_ROLE_BY_PAIR[pair]
+    elif universe != "owner_sfh":
+        run = os.path.join(root, "universes", universe)
+        role = PASS_ROLE_BY_UNIVERSE[universe]
+    else:
+        run = root                                   # identity: nothing moves
+        role = "primary"
+
+    return RunContext(
+        pair=pair, universe=universe, pass_role=role,
+        repo_root=root, run_root=run,
+        processed_dir=os.path.join(run, "data", "processed"),
+        tables_dir=os.path.join(run, "output", "tables"),
+        logs_dir=os.path.join(run, "output", "logs"),
+    )
+
+
+def run_root() -> str:
+    """The data/output root for this process. `repo_root()` when unset."""
+    return run_context().run_root
+
+
+def assert_not_primary_tree(path: str, ctx: "RunContext | None" = None) -> str:
+    """Refuse a path that a pass or universe would resolve into the primary tree.
+
+    The last line of defence behind the root split: if a stage builds a path from
+    `repo_root()` by mistake — or from a hard-coded string this refactor missed —
+    a non-primary run must not write it. Returns *path* unchanged so it can wrap
+    a path expression at the point of use.
+    """
+    ctx = ctx or run_context()
+    if ctx.is_primary:
+        return path
+    target = os.path.abspath(path)
+    for tree in REROOTED_TREES:
+        primary = os.path.abspath(os.path.join(ctx.repo_root, *tree))
+        if target == primary or target.startswith(primary + os.sep):
+            raise RuntimeError(
+                f"refusing to touch the primary tree from a non-primary run.\n"
+                f"    pass_role : {ctx.pass_role}\n"
+                f"    path      : {target}\n"
+                f"    primary   : {primary}\n"
+                f"    This path was built from repo_root() where it should have "
+                f"used run_root(). Route it through core_io.run_context().")
+    return path
+
+
+#: Stages that are defined for the primary pass on the primary universe only.
+#: Author decision 3, 2026-08-25: nothing in the run plan (brief Section 7)
+#: invokes these under a pass or universe, and a stage whose paths merely
+#: RESOLVE is not the same as a stage whose design has been specified for that
+#: cell. They abort at start rather than quietly producing an artefact nobody
+#: has agreed the meaning of.
+PRIMARY_ONLY_STAGES: tuple[str, ...] = (
+    "03b_counting_unit_diagnostic",
+    "03c_rate_generation_cohorts",
+    "09c_FIAR_response_link",
+    "09d_benchmark_appendix",
+    "09e_income_basis_comparison",
+    "13_figures",
+    "14_casestudies",
+    "14b_casestudies_robustness",
+    "15_nfip_long_run_policy_count",
+)
+
+
+def require_primary_run(stage_name: str, ctx: "RunContext | None" = None) -> None:
+    """Abort *stage_name* when a pass or universe is configured.
+
+    Called at the top of `main()` in every stage listed in PRIMARY_ONLY_STAGES.
+    """
+    ctx = ctx or run_context()
+    if ctx.is_primary:
+        return
+    value = ctx.pair if ctx.pair != "primary" else ctx.universe
+    raise SystemExit(
+        f"stage {stage_name} is not defined for pass/universe {value}; see "
+        f"docs/decisions_sq4.md D-J and docs/decisions_sq1.md D-K")
+
+
+# =============================================================
 # FILE IDENTITY
 # =============================================================
 

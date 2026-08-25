@@ -36,6 +36,11 @@ import core_io
 import duckdb
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
+# FIA_UNIVERSE is set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass or universe tree
+# while BASE_DIR keeps identifying the repository (core_io.run_root).
+RUN_ROOT: str = core_io.run_root()
 
 # =============================================================
 # PROVENANCE
@@ -881,7 +886,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     quality checks in the order of the SELECT block in 00_nfip_data_load.py.
     """
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    filtered_path = os.path.join(base_dir, PROCESSED_DATA_DIR, "nfip_sfh_primary.parquet")
+    filtered_path = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR, "nfip_sfh_primary.parquet")
 
     # A quality check on a superseded input reports on a sample that no
     # longer exists, so both guards run before anything is read.
@@ -959,7 +964,7 @@ if __name__ == "__main__":
     _args = _parser.parse_args()
     ALLOW_DIRTY = _args.allow_dirty
     FORCE_STALE = _args.force
-    _tee = core_io.Tee(sys.stdout, os.path.join(BASE_DIR, LOG_PATH))
+    _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
     try:

@@ -100,6 +100,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import core_io  # noqa: E402
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
+# FIA_UNIVERSE is set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass or universe tree
+# while BASE_DIR keeps identifying the repository (core_io.run_root).
+RUN_ROOT: str = core_io.run_root()
 
 # ---------------------------------------------------------------------------
 # WHAT THIS READS. Every path is an artefact of 10_SQ2_threshold.py --mode final.
@@ -574,7 +579,7 @@ def main(argv: list[str] | None = None) -> int:
 
     written: list[str] = []
     inputs: list[str] = []
-    table_dir = os.path.join(BASE_DIR, TABLE_DIR)
+    table_dir = os.path.join(RUN_ROOT, TABLE_DIR)
     figure_dir = os.path.join(BASE_DIR, FIGURE_DIR)
 
     for outcome in outcomes:

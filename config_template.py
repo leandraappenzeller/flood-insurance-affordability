@@ -94,3 +94,32 @@ except (ValueError, TypeError) as _exc:
 # the SQ2 CDI/DII both-years rule; CER is exempt; SQ3 applies no floor in its
 # primary designs.
 MIN_POLICIES_PER_TRACT = 10
+
+# =============================================================
+# TIME PASSES AND UNIVERSES  (environment, not config)
+# =============================================================
+# Two OPTIONAL environment variables select an alternative run. Neither belongs
+# in this file: a pass spans a dozen stages, each its own process, so the choice
+# has to be set once for the sequence rather than edited into a config that a
+# later run would silently inherit.
+#
+#   FIA_PAIR      primary | 2022_2023 | 2024_2025      (default: primary)
+#   FIA_UNIVERSE  owner_sfh | mobile_home | rental_sfh (default: owner_sfh)
+#
+# With both UNSET everything behaves exactly as it did before they existed:
+# core_io.run_root() == core_io.repo_root(), YEARS below governs, and every path
+# is character-identical to the primary tree.
+#
+# When one is set, `data/processed`, `output/tables` and `output/logs` move under
+#   <repo>/pairs/<pair>/...        or      <repo>/universes/<universe>/...
+# while `data/raw`, `data/reference` and `output/figures` stay shared, and
+# `YEARS` for a pass comes from core_io.PAIR_YEARS rather than from the value
+# below. A universe may only be combined with the primary pair
+# (docs/decisions_sq1.md, D-K item K6).
+#
+# Nine stages are defined for the primary run only and refuse to start under
+# either variable — see core_io.PRIMARY_ONLY_STAGES and
+# docs/decisions_sq4.md D-J.
+#
+#   Windows:  set FIA_PAIR=2022_2023   ...   set FIA_PAIR=
+#   POSIX:    FIA_PAIR=2022_2023 python src/11_SQ3_equity.py

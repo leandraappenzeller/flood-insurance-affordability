@@ -141,6 +141,11 @@ FLOORS: tuple[int, ...] = (10, 25, 50)
 NFIP_PREFILTER_FILENAME = "nfip_sfh_primary.parquet"
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
+# FIA_UNIVERSE is set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass or universe tree
+# while BASE_DIR keeps identifying the repository (core_io.run_root).
+RUN_ROOT: str = core_io.run_root()
 
 # =============================================================
 # PROVENANCE
@@ -877,6 +882,11 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # reproducibility claim; an input superseded by something it was
     # derived from produces numbers about a sample that no longer
     # exists. Both checked before any work.
+    # Author decision 3, 2026-08-25: this stage is defined for the primary
+    # pass on the primary universe only. Its paths would resolve under a
+    # pass, which is exactly why the refusal is explicit — a resolvable
+    # path is not a specified design.
+    core_io.require_primary_run("03b_counting_unit_diagnostic")
     _started = time.time()
     _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     _git = core_io.require_clean_working_tree(_base, allow_dirty, "03b_counting_unit_diagnostic.py")
@@ -884,11 +894,11 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     _declared = core_io.validate_inputs(_inputs, _base)
     _stale = core_io.assert_inputs_not_stale(_inputs, _base, force, "03b_counting_unit_diagnostic.py")
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    nfip_path = os.path.join(base_dir, PROCESSED_DATA_DIR, NFIP_FILENAME)
+    nfip_path = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR, NFIP_FILENAME)
     if not os.path.exists(nfip_path):
         raise FileNotFoundError(
             f"Missing {nfip_path}. Run 03_nfip_filters_applied.py first.")
-    out_dir = os.path.join(base_dir, OUT_DIR)
+    out_dir = os.path.join(RUN_ROOT, OUT_DIR)
     os.makedirs(out_dir, exist_ok=True)
 
     # DuckDB reads the path from an f-string, so a Windows backslash path has
@@ -898,7 +908,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     # Part E reads the PRE-Filter-7 file, because Filter 7 is the thing being
     # measured. Absence is a hard failure rather than a skipped part: a coverage
     # statement that silently loses its check is worse than no statement.
-    prefilter_path = os.path.join(base_dir, PROCESSED_DATA_DIR, NFIP_PREFILTER_FILENAME)
+    prefilter_path = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR, NFIP_PREFILTER_FILENAME)
     if not os.path.exists(prefilter_path):
         raise FileNotFoundError(
             f"Missing {prefilter_path}. Part E measures the contents cap BEFORE "
@@ -963,7 +973,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         },
     )
     _manifest_rel = core_io.write_manifest(
-        os.path.join(_base, OUT_MANIFEST), _manifest, _base)
+        os.path.join(RUN_ROOT, OUT_MANIFEST), _manifest, _base)
     print(f"  {'provenance manifest':<44} {_manifest_rel}")
 
 
@@ -980,7 +990,7 @@ if __name__ == "__main__":
     _args = _parser.parse_args()
     ALLOW_DIRTY = _args.allow_dirty
     FORCE_STALE = _args.force
-    _tee = core_io.Tee(sys.stdout, os.path.join(BASE_DIR, LOG_PATH))
+    _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
     try:

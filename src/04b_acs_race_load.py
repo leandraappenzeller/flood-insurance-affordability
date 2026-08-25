@@ -60,6 +60,11 @@ import pandas as pd
 from census import Census  # type: ignore[import-untyped]
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
+# FIA_UNIVERSE is set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass or universe tree
+# while BASE_DIR keeps identifying the repository (core_io.run_root).
+RUN_ROOT: str = core_io.run_root()
 
 # The per-state fetch loop, numeric conversion and Census sentinel handling all
 # live in 04. Reaching them through the shared loader keeps ONE implementation.
@@ -258,7 +263,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     _stale = core_io.assert_inputs_not_stale(_inputs, BASE_DIR, force,
                                              "04b_acs_race_load.py")
     raw_dir = os.path.join(BASE_DIR, RAW_DATA_DIR)
-    proc_dir = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+    proc_dir = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
     os.makedirs(raw_dir, exist_ok=True)
     os.makedirs(proc_dir, exist_ok=True)
 
@@ -315,7 +320,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
             },
         },
     )
-    _rel = core_io.write_manifest(os.path.join(BASE_DIR, OUT_MANIFEST),
+    _rel = core_io.write_manifest(os.path.join(RUN_ROOT, OUT_MANIFEST),
                                   _manifest, BASE_DIR)
     print(f"\n  {'provenance manifest':<44} {_rel}")
     print("\nScript finished.")
@@ -330,7 +335,7 @@ if __name__ == "__main__":
     _args = _parser.parse_args()
     ALLOW_DIRTY = _args.allow_dirty
     FORCE_STALE = _args.force
-    _tee = core_io.Tee(sys.stdout, os.path.join(BASE_DIR, LOG_PATH))
+    _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
     try:

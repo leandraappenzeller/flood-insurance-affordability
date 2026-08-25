@@ -105,6 +105,11 @@ import sq3_equity_core as C
 import sq3_changes_core as CH
 
 BASE_DIR = C.BASE_DIR
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
+# FIA_UNIVERSE is set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass or universe tree
+# while BASE_DIR keeps identifying the repository (core_io.run_root).
+RUN_ROOT: str = core_io.run_root()
 YEAR_BASE = C.YEAR_BASE
 
 ANALYSIS_NAME: str = ("SQ3 appendix — recorded mandatory-purchase status and the "
@@ -397,7 +402,7 @@ if __name__ == "__main__":
     p.add_argument("--allow-dirty", action="store_true")
     p.add_argument("--force", action="store_true")
     args = p.parse_args()
-    tee = core_io.Tee(sys.stdout, os.path.join(BASE_DIR, LOG_PATH))
+    tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     orig = sys.stdout
     sys.stdout = tee                                     # type: ignore[assignment]
     try:

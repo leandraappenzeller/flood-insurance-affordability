@@ -150,6 +150,11 @@ import pandas as pd
 
 # The neutral provenance layer — files, hashes, git, console; nothing about SQ1.
 import core_io
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
+# FIA_UNIVERSE is set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass or universe tree
+# while BASE_DIR keeps identifying the repository (core_io.run_root).
+RUN_ROOT: str = core_io.run_root()
 
 # --- reuse shared functions from the numbered sibling scripts (by file path,
 #     since "09_SQ1_national" is not a valid import identifier) ---
@@ -1956,12 +1961,17 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     author decision D-E3). The COASTAL vs INLAND cut is a separate file — run
     11_SQ3_coastal_inland.py (retired 2026-08-14).
     """
+    # Author decision 3, 2026-08-25: this stage is defined for the primary
+    # pass on the primary universe only. Its paths would resolve under a
+    # pass, which is exactly why the refusal is explicit — a resolvable
+    # path is not a specified design.
+    core_io.require_primary_run("14_casestudies")
     _validate_report_mode()
     _force_utf8_stdout()
     _started = time.time()
 
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    proc_dir = os.path.join(base_dir, PROCESSED_DATA_DIR)
+    proc_dir = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
     os.makedirs(proc_dir, exist_ok=True)
 
     # Artefacts that correspond to no commit cannot support a reproducibility
@@ -2084,7 +2094,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         },
     )
     _manifest_rel = core_io.write_manifest(
-        os.path.join(base_dir, OUT_MANIFEST), _manifest, base_dir)
+        os.path.join(RUN_ROOT, OUT_MANIFEST), _manifest, base_dir)
 
     log.info("Case-study state comparison complete.")
     print(f"\n  Manifest: {_manifest_rel}")

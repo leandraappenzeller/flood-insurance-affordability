@@ -95,6 +95,11 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import core_io  # noqa: E402
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
+# FIA_UNIVERSE is set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass or universe tree
+# while BASE_DIR keeps identifying the repository (core_io.run_root).
+RUN_ROOT: str = core_io.run_root()
 REF_CSV = os.path.join("data", "reference", "dur_john_python.csv")
 REF_MANIFEST = os.path.join("data", "reference", "dur_john_python.manifest.json")
 RAW_PATH = os.path.join("hansen", "dur_john.dat")
@@ -683,7 +688,7 @@ def run_validation_artefact(n_boot: int | None = None,
     d = hansen_design(df)
     frame = build_validation_table(tr, d, n_boot, seeds)
 
-    out_dir = os.path.join(BASE_DIR, VALIDATION_OUT_DIR)
+    out_dir = os.path.join(RUN_ROOT, VALIDATION_OUT_DIR)
     os.makedirs(out_dir, exist_ok=True)
     csv_path = os.path.join(out_dir, VALIDATION_CSV)
     with open(csv_path, "w", encoding="utf-8", newline="") as fh:
@@ -755,7 +760,7 @@ def main_validation(n_boot: int | None = None) -> None:
 
 def main(mode: str = "smoke") -> None:
     frame, manifest = run(mode)
-    out_dir = os.path.join(BASE_DIR, OUT_DIR)
+    out_dir = os.path.join(RUN_ROOT, OUT_DIR)
     os.makedirs(out_dir, exist_ok=True)
     csv_path = os.path.join(out_dir, OUT_CSV)
     frame.to_csv(csv_path, index=False)

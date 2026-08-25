@@ -117,8 +117,13 @@ import duckdb
 import core_io
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
+# FIA_UNIVERSE is set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass or universe tree
+# while BASE_DIR keeps identifying the repository (core_io.run_root).
+RUN_ROOT: str = core_io.run_root()
 RAW_DIR  = os.path.join(BASE_DIR, RAW_DATA_DIR)
-PROC_DIR = os.path.join(BASE_DIR, PROCESSED_DATA_DIR)
+PROC_DIR = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
 os.makedirs(PROC_DIR, exist_ok=True)
 
 NRI_CSV_FILENAME = "NRI_Table_CensusTracts.csv"
@@ -444,7 +449,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         },
     )
     _manifest_rel = core_io.write_manifest(
-        os.path.join(BASE_DIR, OUT_MANIFEST), _manifest, BASE_DIR)
+        os.path.join(RUN_ROOT, OUT_MANIFEST), _manifest, BASE_DIR)
     print(f"  {'provenance manifest':<44} {_manifest_rel}")
 
     print("\nScript finished.")
@@ -466,7 +471,7 @@ if __name__ == "__main__":
     # Console tee to the stage's ONE fixed log path, opened in write mode — the
     # same convention as the SQ1 stages (core_io.Tee's docstring says why one
     # fixed path per stage rather than a new filename per run).
-    _tee = core_io.Tee(sys.stdout, os.path.join(BASE_DIR, LOG_PATH))
+    _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
     try:

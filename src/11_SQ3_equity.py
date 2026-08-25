@@ -131,6 +131,11 @@ import sq3_race_core as R
 import sq3_h7_core as H7
 
 BASE_DIR = C.BASE_DIR
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
+# FIA_UNIVERSE is set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass or universe tree
+# while BASE_DIR keeps identifying the repository (core_io.run_root).
+RUN_ROOT: str = core_io.run_root()
 YEAR = C.YEAR
 
 ANALYSIS_NAME: str = (
@@ -146,7 +151,7 @@ OUT_MANIFEST: str = os.path.join("output", "tables", "sq3",
 DIR_H6B_SUPPORT: str = os.path.join(C.DIR_H6B, "supporting")
 
 LONG_RUN_SERIES: str = os.path.join(
-    BASE_DIR, "output", "tables", "nfip_long_run",
+    RUN_ROOT, "output", "tables", "nfip_long_run",
     "nfip_policies_in_force_2009_2025.csv")
 
 _W = 78
@@ -1502,7 +1507,7 @@ def main(allow_dirty: bool = False, force: bool = False,
                 "h7_sensitivity_universe": "B19001",
             },
         })
-    rel = core_io.write_manifest(os.path.join(BASE_DIR, OUT_MANIFEST),
+    rel = core_io.write_manifest(os.path.join(RUN_ROOT, OUT_MANIFEST),
                                  manifest, BASE_DIR)
     print(f"  provenance manifest: {rel}")
     print(f"  elapsed: {time.time() - started:,.1f}s")
@@ -1521,7 +1526,7 @@ if __name__ == "__main__":
                         help="write candidates only; do not promote to the "
                              "canonical output tree.")
     args = parser.parse_args()
-    _tee = core_io.Tee(sys.stdout, os.path.join(BASE_DIR, LOG_PATH))
+    _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
     try:

@@ -369,6 +369,11 @@ CROSSWALK_FILENAME = "tab20_tract20_tract10_natl.txt"
 CT_RELATIONSHIP_FILENAME = core_geo.CT_RELATIONSHIP_FILENAME
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
+# FIA_UNIVERSE is set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass or universe tree
+# while BASE_DIR keeps identifying the repository (core_io.run_root).
+RUN_ROOT: str = core_io.run_root()
 
 # =============================================================
 # PROVENANCE
@@ -1782,7 +1787,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     _declared = core_io.validate_inputs(_inputs, _base)
     _stale = core_io.assert_inputs_not_stale(_inputs, _base, force, "07_acs_nfip_match.py")
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    proc_dir = os.path.join(base_dir, PROCESSED_DATA_DIR)
+    proc_dir = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
     raw_dir  = os.path.join(base_dir, RAW_DATA_DIR)
     os.makedirs(proc_dir, exist_ok=True)
 
@@ -2023,7 +2028,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         input_paths=[i.path for i in _inputs if os.path.exists(i.path)],
         outputs=[core_io.project_relative(p, _base)
                  for p in sorted(glob.glob(os.path.join(
-                     _base, PROCESSED_DATA_DIR, "matched_tract_*.parquet")))],
+                     RUN_ROOT, PROCESSED_DATA_DIR, "matched_tract_*.parquet")))],
         runtime_seconds=time.time() - _started,
         git=_git,
         seed=None,          # this stage draws no randomness
@@ -2035,7 +2040,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
         },
     )
     _manifest_rel = core_io.write_manifest(
-        os.path.join(_base, OUT_MANIFEST), _manifest, _base)
+        os.path.join(RUN_ROOT, OUT_MANIFEST), _manifest, _base)
     print(f"  {'provenance manifest':<44} {_manifest_rel}")
 
 
@@ -2052,7 +2057,7 @@ if __name__ == "__main__":
     _args = _parser.parse_args()
     ALLOW_DIRTY = _args.allow_dirty
     FORCE_STALE = _args.force
-    _tee = core_io.Tee(sys.stdout, os.path.join(BASE_DIR, LOG_PATH))
+    _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
     try:

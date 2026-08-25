@@ -52,6 +52,10 @@ import sq3_equity_core as C
 # Re-exports: identical objects, not copies
 # ---------------------------------------------------------------------------
 BASE_DIR = C.BASE_DIR
+# The DATA/OUTPUT root, re-exported from the core like every other name here:
+# this module is a relocation layer and must not resolve the run context a
+# second time, or the two could disagree.
+RUN_ROOT = C.RUN_ROOT
 PROC_DIR = C.PROC_DIR
 RAW_DIR = C.RAW_DIR
 YEAR = C.YEAR

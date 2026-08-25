@@ -66,6 +66,11 @@ import core_io
 import sq3_h9_core as H9
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
+# FIA_UNIVERSE is set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass or universe tree
+# while BASE_DIR keeps identifying the repository (core_io.run_root).
+RUN_ROOT: str = core_io.run_root()
 YEAR = H9.YEAR
 
 ANALYSIS_NAME = ("SQ3 Part IV — CRS institutional context "
@@ -616,7 +621,7 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
                           "retired_labels": RETIRED_LABELS,
                           "class_implied_discount_constructed": False,
                           "no_discount_pct_note": H9.H9_NO_DISCOUNT_PCT_NOTE}})
-    rel = core_io.write_manifest(os.path.join(BASE_DIR, OUT_MANIFEST), manifest,
+    rel = core_io.write_manifest(os.path.join(RUN_ROOT, OUT_MANIFEST), manifest,
                                  BASE_DIR)
     print(f"\n  provenance manifest: {rel}")
     print(f"  {len(written)} tables written.")
@@ -628,7 +633,7 @@ if __name__ == "__main__":
     p.add_argument("--allow-dirty", action="store_true")
     p.add_argument("--force", action="store_true")
     args = p.parse_args()
-    tee = core_io.Tee(sys.stdout, os.path.join(BASE_DIR, LOG_PATH))
+    tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     orig = sys.stdout
     sys.stdout = tee                                     # type: ignore[assignment]
     try:

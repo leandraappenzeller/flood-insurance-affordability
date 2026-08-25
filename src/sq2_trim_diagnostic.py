@@ -128,8 +128,13 @@ if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
 import core_io                              # noqa: E402
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
+# FIA_UNIVERSE is set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass or universe tree
+# while BASE_DIR keeps identifying the repository (core_io.run_root).
+RUN_ROOT: str = core_io.run_root()
 
-TABLES_DIR = os.path.join(BASE_DIR, "output", "tables", "diagnostics")
+TABLES_DIR = os.path.join(RUN_ROOT, "output", "tables", "diagnostics")
 FIGURES_DIR = os.path.join(BASE_DIR, "output", "figures", "diagnostics")
 # WHICH CELL (made explicit 2026-08-21). The legacy-trim comparison is against
 # the FIAR BIVARIATE fit, which is the cell 10 used to write intermediates for
@@ -141,10 +146,10 @@ TRIM_CANDIDATE, TRIM_SPEC = "FIAR", "bivariate"
 # cannot tell which fit this template resolves to. {outcome} stays a runtime
 # placeholder; the cell is baked in.
 PANEL_TMPL = os.path.join(
-    BASE_DIR, "data", "processed",
+    RUN_ROOT, "data", "processed",
     f"threshold_h3_panel_{{outcome}}_{TRIM_CANDIDATE}_{TRIM_SPEC}.parquet")
-SUMMARY_CSV = os.path.join(BASE_DIR, "output", "tables", "sq2", "threshold_h3_summary.csv")
-ROBUSTNESS_CSV = os.path.join(BASE_DIR, "output", "tables", "sq2",
+SUMMARY_CSV = os.path.join(RUN_ROOT, "output", "tables", "sq2", "threshold_h3_summary.csv")
+ROBUSTNESS_CSV = os.path.join(RUN_ROOT, "output", "tables", "sq2",
                               "threshold_h3_robustness.csv")
 
 # The 10b variant that carries the PRE-D-B primary. This diagnostic's subject

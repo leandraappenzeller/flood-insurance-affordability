@@ -174,6 +174,11 @@ import duckdb
 # console and nothing about SQ1, so importing it here does not make SQ2 depend on
 # SQ1 (see the layering rule in core_io's docstring).
 import core_io
+# The DATA/OUTPUT root. Identical to BASE_DIR unless FIA_PAIR or
+# FIA_UNIVERSE is set, in which case this stage's data/processed,
+# output/tables and output/logs move under the pass or universe tree
+# while BASE_DIR keeps identifying the repository (core_io.run_root).
+RUN_ROOT: str = core_io.run_root()
 # The neutral numerical layer: THE canonical national income-tercile cut (Step I3).
 import core_stats
 # The project's single Census-geography harmonisation. 07_acs_nfip_match and this
@@ -2906,7 +2911,7 @@ def _resolve_paths() -> dict[str, str]:
     missing relationship file fails here with an actionable message.
     """
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    proc_dir = os.path.join(base_dir, PROCESSED_DATA_DIR)
+    proc_dir = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
     raw_dir  = os.path.join(base_dir, RAW_DATA_DIR)
     os.makedirs(proc_dir, exist_ok=True)
     nfip_path = os.path.join(proc_dir, NFIP_ANALYSIS_FILENAME)
@@ -3470,7 +3475,7 @@ if __name__ == "__main__":
     FORCE_STALE = _args.force
 
     _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    _tee = core_io.Tee(sys.stdout, os.path.join(_base, LOG_PATH))
+    _tee = core_io.Tee(sys.stdout, os.path.join(RUN_ROOT, LOG_PATH))
     _orig = sys.stdout
     sys.stdout = _tee                                    # type: ignore[assignment]
     try:
