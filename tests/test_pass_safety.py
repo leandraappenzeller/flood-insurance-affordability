@@ -276,3 +276,94 @@ class TestPrimaryOnlyStages:
     @pytest.mark.parametrize("name", core_io.PRIMARY_ONLY_STAGES)
     def test_the_guard_is_silent_on_the_primary_run(self, name):
         assert core_io.require_primary_run(name) is None
+
+
+# =============================================================
+# 6. THE CLEAN-TREE GUARD MUST NOT MAKE A PASS UNRUNNABLE
+# =============================================================
+
+class TestArtefactTrees:
+    """A pass writes its whole tree under `pairs/` or `universes/`.
+
+    If the clean-tree guard did not excuse untracked files there, the FIRST
+    stage of a pass would leave the tree dirty and the SECOND would refuse to
+    start — the guard would make a pass unrunnable. Excusing them is therefore
+    necessary; excusing anything MORE would be a hole, so both directions are
+    pinned here.
+    """
+
+    def test_the_pass_roots_are_excused(self):
+        assert "pairs/" in core_io.ARTEFACT_TREES
+        assert "universes/" in core_io.ARTEFACT_TREES
+
+    def test_the_original_two_are_still_excused(self):
+        assert "output/" in core_io.ARTEFACT_TREES
+        assert "data/" in core_io.ARTEFACT_TREES
+
+    def test_nothing_else_is_excused(self):
+        assert set(core_io.ARTEFACT_TREES) == {"output/", "data/",
+                                               "pairs/", "universes/"}
+
+    @staticmethod
+    def _repo(tmp_path):
+        import subprocess
+        for cmd in (["init", "-q"],
+                    ["config", "user.email", "t@example.invalid"],
+                    ["config", "user.name", "t"]):
+            subprocess.run(["git", *cmd], cwd=tmp_path, check=True,
+                           capture_output=True)
+        (tmp_path / "seed.txt").write_text("seed\n", encoding="utf-8")
+        subprocess.run(["git", "add", "seed.txt"], cwd=tmp_path, check=True,
+                       capture_output=True)
+        subprocess.run(["git", "commit", "-qm", "seed"], cwd=tmp_path,
+                       check=True, capture_output=True)
+        return tmp_path
+
+    @pytest.mark.parametrize("rel", [
+        "pairs/2022_2023/output/tables/sq3/result.csv",
+        "pairs/2024_2025/data/processed/x.parquet",
+        "universes/mobile_home/output/tables/z.csv",
+        "output/tables/sq1/primary/x.csv",
+        "data/processed/y.parquet",
+    ])
+    def test_an_untracked_artefact_is_excused(self, tmp_path, rel):
+        repo = self._repo(tmp_path)
+        f = repo / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("x\n", encoding="utf-8")
+        state = core_io.git_state(str(repo))
+        assert state["working_tree_dirty"] is False, state["dirty_entries"]
+        assert state["untracked_artefacts_ignored"] == 1
+
+    @pytest.mark.parametrize("rel", [
+        "src/new_stage.py",
+        "tests/test_new.py",
+        "docs/note.md",
+        "pairs.py",                     # a file merely NAMED like the tree
+        "notpairs/output/tables/x.csv",
+    ])
+    def test_an_untracked_file_elsewhere_is_still_dirty(self, tmp_path, rel):
+        repo = self._repo(tmp_path)
+        f = repo / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("x\n", encoding="utf-8")
+        state = core_io.git_state(str(repo))
+        assert state["working_tree_dirty"] is True
+        assert state["untracked_artefacts_ignored"] == 0
+
+    def test_a_modified_tracked_file_counts_even_under_a_pass_root(self,
+                                                                  tmp_path):
+        """Only UNTRACKED files are excused. A tracked artefact that CHANGED is
+        exactly what the guard exists to catch."""
+        import subprocess
+        repo = self._repo(tmp_path)
+        f = repo / "pairs" / "2022_2023" / "output" / "tables" / "r.csv"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("a\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-f", str(f)], cwd=repo, check=True,
+                       capture_output=True)
+        subprocess.run(["git", "commit", "-qm", "add"], cwd=repo, check=True,
+                       capture_output=True)
+        f.write_text("b\n", encoding="utf-8")
+        state = core_io.git_state(str(repo))
+        assert state["working_tree_dirty"] is True

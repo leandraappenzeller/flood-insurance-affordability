@@ -337,6 +337,21 @@ def assert_not_primary_tree(path: str, ctx: "RunContext | None" = None) -> str:
     return path
 
 
+#: Trees whose UNTRACKED files the clean-tree guard excuses. A stage that writes
+#: a result table must not make the tree dirty for every stage after it, or the
+#: chain could never run without --allow-dirty and every manifest of the thesis
+#: run would record a dirty tree.
+#:
+#: `pairs/` and `universes/` joined the list on 2026-08-25 with the A3 root split
+#: (author decision 3): a pass writes its whole tree under one of them, so
+#: without them the FIRST stage of a pass would leave untracked files that the
+#: SECOND stage refuses to start on — the guard would make a pass unrunnable.
+#: Only UNTRACKED files, and only here: a modified or deleted TRACKED file still
+#: counts wherever it lives, and an untracked file anywhere else (a new source
+#: file, say) still counts.
+ARTEFACT_TREES: tuple[str, ...] = ("output/", "data/", "pairs/", "universes/")
+
+
 #: Stages that are defined for the primary pass on the primary universe only.
 #: Author decision 3, 2026-08-25: nothing in the run plan (brief Section 7)
 #: invokes these under a pass or universe, and a stage whose paths merely
@@ -543,8 +558,6 @@ def git_state(base_dir: str) -> dict[str, object]:
     # — but only untracked ones, and only there: a modified or deleted tracked
     # file still counts wherever it lives, and an untracked file anywhere else
     # (a new source file, say) still counts.
-    ARTEFACT_TREES = ("output/", "data/")
-
     def _is_artefact_noise(line: str) -> bool:
         if not line.startswith("?? "):
             return False

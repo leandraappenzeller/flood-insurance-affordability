@@ -66,3 +66,29 @@ output/figures/
 *.xlsx
 output/tables/diagnostics/equity_reconstruction/candidate/11_landscape_tract_measures_2024.csv
 output/tables/sq3/landscape/11_landscape_tract_measures_2024.csv
+
+# =============================================================
+# TIME PASSES AND UNIVERSES  (A3 root split, 2026-08-25)
+# =============================================================
+# A pass or universe run writes its whole tree under one root:
+#   pairs/<pair>/{data/processed,output/tables,output/logs}
+#   universes/<universe>/{...}
+# The rule mirrors the primary tree exactly, so that what is committable in a
+# pass is what is committable in the primary run and a reader does not have to
+# learn a second convention.
+#
+# DERIVED DATA is excluded, as data/ is. No "!" re-inclusion is needed under it,
+# so a plain directory exclusion is enough here (unlike data/*, which needs the
+# star so its README can be rescued).
+pairs/*/data/
+universes/*/data/
+
+# LOGS are a transcript of one run, not a result — excluded as output/logs/ is.
+pairs/*/output/logs/
+universes/*/output/logs/
+
+# The RESULT TABLES under pairs/*/output/tables/ and universes/*/output/tables/
+# are deliberately NOT excluded: they are the pass's answer to the thesis and
+# are committed by directory, exactly like output/tables/. `*.parquet` and
+# `*.log` above already apply at every depth, so bulk and transcripts stay out
+# without a further rule.
