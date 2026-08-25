@@ -715,6 +715,26 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"\n[4] receipt -> {rpath}  "
               f"({len(receipts) - n_fail}/{len(receipts)} checks pass)")
 
+    # A REGISTER MUST NOT BE EMPTIED BY BEING REGENERATED IN THE WRONG TREE.
+    # `data/provenance.json` is gitignored, so it exists only where the fetches
+    # actually ran — the main tree. Run this in a worktree and every record set
+    # comes back empty, and `write_markdown` would faithfully write a register
+    # with no rows, discarding 23 dated entries that the tree it ran in cannot
+    # recover. Found on 2026-08-25 by an "8 insertions, 27 deletions" diff; the
+    # file was restored from git. The refusal lives here rather than in
+    # write_markdown because the absent provenance file is the symptom that
+    # identifies the mistake, and it can be checked before any work is done.
+    prov_path = os.path.join(args.repo_root, pull.PROVENANCE_RELPATH)
+    if not records and not os.path.exists(prov_path):
+        raise SystemExit(
+            "refusing to write an empty register. "
+            f"{pull.PROVENANCE_RELPATH} does not exist under {args.repo_root}, "
+            "and nothing was fetched, so every record set is empty. "
+            "docs/raw_inputs_provenance.md would be rewritten with no rows, "
+            "discarding the dated entries it holds. Run this in the MAIN TREE, "
+            "where the fetches were made — data/ is gitignored and does not "
+            "follow a worktree.")
+
     generated = pull.utc_now_iso()
     md = os.path.join(args.repo_root, "docs", "raw_inputs_provenance.md")
     write_markdown(records, md, generated)

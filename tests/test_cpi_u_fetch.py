@@ -168,10 +168,18 @@ class TestCompareAgainstTheReferenceTable:
 class TestContactAddress:
 
     def test_no_personal_address_is_hard_coded(self):
-        """A contact address is the author's to give, not this script's."""
+        """A contact address is the author's to give, not this script's.
+
+        Matched as a PATTERN rather than against one known address: naming the
+        address here would put it in a tracked file to forbid it, and would miss
+        the next one. The example domains the docstrings use are excluded.
+        """
+        import re as _re
         source = open(SCRIPT, encoding="utf-8").read()
         assert "@" not in cpi.USER_AGENT_BASE
-        assert "appenzellers.ch" not in source
+        found = [a for a in _re.findall(r"[\w.+-]+@[\w-]+\.[\w.-]+", source)
+                 if not a.endswith((".invalid", ".example"))]
+        assert found == [], f"an e-mail address is hard-coded: {found}"
 
     def test_the_contact_is_added_only_when_configured(self, monkeypatch):
         monkeypatch.delenv("BLS_CONTACT", raising=False)

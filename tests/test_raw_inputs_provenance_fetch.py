@@ -239,3 +239,93 @@ class TestProvenanceEntries:
         assert doc["entries"]["data/raw/x.parquet"]["row_count"] == 84400
         assert (doc["entries"]["data/raw/x.parquet"]["details"]
                 ["replaced_in_data_raw"] is False)
+
+
+# =============================================================
+# THE EMPTY-REGISTER GUARD
+# =============================================================
+
+class TestEmptyRegisterGuard:
+    """`docs/raw_inputs_provenance.md` must not be emptied by regeneration.
+
+    `data/provenance.json` is gitignored, so it exists only in the tree where
+    the fetches actually ran. Regenerating from a worktree yields empty record
+    sets, and a faithful writer would then produce a register with no rows —
+    discarding 23 dated entries. That happened on 2026-08-25 and was caught by
+    the diff (`8 insertions, 27 deletions`); this is the standing guard.
+    """
+
+    def test_main_refuses_when_the_provenance_file_is_absent(self, tmp_path,
+                                                             capsys):
+        repo = tmp_path / "repo"
+        (repo / "docs").mkdir(parents=True)
+        register = repo / "docs" / "raw_inputs_provenance.md"
+        register.write_text("# register\n\n| a | b |\n", encoding="utf-8")
+        before = register.read_text(encoding="utf-8")
+        staging = tmp_path / "staging"
+        staging.mkdir()
+
+        with pytest.raises(SystemExit) as exc:
+            fetch.main(["--staging", str(staging),
+                        "--main-tree", str(repo),
+                        "--repo-root", str(repo),
+                        "--compare-only", "--only", "acs"])
+
+        assert "refusing to write an empty register" in str(exc.value)
+        assert "MAIN TREE" in str(exc.value)
+        # the point of the guard: the file is exactly as it was
+        assert register.read_text(encoding="utf-8") == before
+
+    def test_the_guard_names_the_provenance_file_it_looked_for(self, tmp_path):
+        repo = tmp_path / "repo"
+        (repo / "docs").mkdir(parents=True)
+        (repo / "docs" / "raw_inputs_provenance.md").write_text("x",
+                                                                encoding="utf-8")
+        staging = tmp_path / "staging"
+        staging.mkdir()
+        with pytest.raises(SystemExit) as exc:
+            fetch.main(["--staging", str(staging), "--main-tree", str(repo),
+                        "--repo-root", str(repo), "--compare-only",
+                        "--only", "acs"])
+        assert "provenance.json" in str(exc.value)
+
+    def test_the_guard_stands_down_when_the_provenance_file_exists(self,
+                                                                   tmp_path):
+        """With the file present the run proceeds — the guard is about the
+        WRONG TREE, not about refusing work."""
+        import json
+        repo = tmp_path / "repo"
+        (repo / "docs").mkdir(parents=True)
+        (repo / "data").mkdir(parents=True)
+        (repo / "data" / "provenance.json").write_text(
+            json.dumps({"schema_version": "1.0",
+                        "generated_utc": "2026-08-25T00:00:00+00:00",
+                        "entries": {}}), encoding="utf-8")
+        staging = tmp_path / "staging"
+        staging.mkdir()
+        rc = fetch.main(["--staging", str(staging), "--main-tree", str(repo),
+                         "--repo-root", str(repo), "--compare-only",
+                         "--only", "acs"])
+        assert rc == 0
+        assert (repo / "docs" / "raw_inputs_provenance.md").exists()
+
+
+class TestStandingNotes:
+
+    def test_the_bls_finding_is_emitted_on_every_run(self):
+        """A hand-written line in a generated file survives until the next run;
+        this one is in the generator, so it cannot be dropped."""
+        assert fetch.STANDING_NOTES, "no standing notes are declared"
+        joined = " ".join(fetch.STANDING_NOTES)
+        assert "CUUR0000SA0" in joined
+        assert "ignores" in joined and "startyear" in joined
+        assert "321.943" in joined and "292.655" in joined
+        assert "cu.data.1.AllItems" in joined
+
+    def test_the_notes_reach_the_written_register(self, tmp_path):
+        out = tmp_path / "register.md"
+        fetch.write_markdown([], str(out), "2026-08-25T00:00:00+00:00")
+        text = out.read_text(encoding="utf-8")
+        assert "## Standing notes about the sources" in text
+        for note in fetch.STANDING_NOTES:
+            assert note in text
