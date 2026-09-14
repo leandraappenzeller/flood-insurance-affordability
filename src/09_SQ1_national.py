@@ -2336,6 +2336,10 @@ def write_manifest(
 
     manifest: dict[str, object] = {
         "analysis": ANALYSIS_NAME,
+        # X-004d: this stage builds its manifest by hand rather than through
+        # core_io.stage_manifest, so the pass block is asked for here — from the
+        # same mechanism, never restated as literals.
+        **core_io.run_context().as_pass_block(),
         "role": "primary",
         "research_question": RESEARCH_QUESTION,
         "hypothesis": HYPOTHESIS,

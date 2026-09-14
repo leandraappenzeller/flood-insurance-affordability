@@ -1345,6 +1345,9 @@ def write_manifest(
     manifest: dict[str, object] = {
         "analysis": ANALYSIS_NAME,
         "script": "src/09d_benchmark_appendix.py",
+        # X-004d: hand-built manifest, so the pass block is asked for here —
+        # from the same mechanism, never restated as literals.
+        **core_io.run_context().as_pass_block(),
         "role": "appendix (supplementary)",
         "purpose": APPENDIX_PURPOSE,
         "executed_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
