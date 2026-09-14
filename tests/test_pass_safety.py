@@ -228,6 +228,34 @@ class TestConfiguration:
         assert block["pass_role"] == "replication_2024_2025"
         assert block["years"] == [2024, 2025]
 
+    def test_stage_manifest_emits_the_pass_block_on_the_production_path(
+            self, monkeypatch, tmp_path):
+        """X-004a: the PRODUCTION path, not just the helper. Every manifest a
+        stage writes must say which pass produced it, so an artefact found on
+        disk can be attributed without its directory."""
+        monkeypatch.delenv(core_io.FIA_PAIR_ENV, raising=False)
+        monkeypatch.delenv(core_io.FIA_UNIVERSE_ENV, raising=False)
+        ctx = core_io.run_context()
+        m = core_io.stage_manifest(
+            analysis="t", script="t.py", base_dir=str(tmp_path),
+            input_paths=[], outputs=[], runtime_seconds=0.0, git={})
+        for key in ("pair", "universe", "pass_role"):
+            assert key in m, f"stage_manifest dropped {key}"
+            assert m[key] == getattr(ctx, key)
+
+    def test_stage_manifest_needs_no_config_for_the_pass_block(
+            self, monkeypatch, tmp_path):
+        """The reason `years` is NOT in the pass block: config.py is gitignored,
+        so a fresh clone has none. A manifest must still be buildable there."""
+        monkeypatch.delenv(core_io.FIA_PAIR_ENV, raising=False)
+        monkeypatch.delenv(core_io.FIA_UNIVERSE_ENV, raising=False)
+        monkeypatch.setitem(sys.modules, "config", None)   # import config -> raises
+        m = core_io.stage_manifest(
+            analysis="t", script="t.py", base_dir=str(tmp_path),
+            input_paths=[], outputs=[], runtime_seconds=0.0, git={})
+        assert m["pass_role"] == "primary"
+        assert "years" not in m
+
 
 # =============================================================
 # 5. THE SCOPE LOCK  (author decision 3, 2026-08-25)

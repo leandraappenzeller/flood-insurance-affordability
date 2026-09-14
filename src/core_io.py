@@ -225,11 +225,25 @@ class RunContext:
         """True only for the primary pair on the primary universe."""
         return self.pair == "primary" and self.universe == "owner_sfh"
 
-    def as_manifest_block(self) -> dict[str, object]:
-        """The three provenance fields every artefact carries (brief, Task 2)."""
+    def as_pass_block(self) -> dict[str, object]:
+        """Which pass and universe produced an artefact — WITHOUT `years`.
+
+        This is the block `stage_manifest` emits on every manifest (X-004a,
+        author decision 2026-09-14). It deliberately omits `years`, because
+        resolving them for the primary pair imports `config`, which is
+        gitignored and absent from a fresh clone or a CI checkout: putting
+        `years` here would make EVERY manifest build — and so every stage, and
+        the tests that build a manifest — fail without a personal config. The
+        years of a run are already recorded by the stages that have them (as
+        `config.years` in their own `extra`). See `years` above for the same
+        reasoning about `run_root()`.
+        """
         return {"pair": self.pair, "universe": self.universe,
-                "pass_role": self.pass_role,
-                "years": list(self.years)}
+                "pass_role": self.pass_role}
+
+    def as_manifest_block(self) -> dict[str, object]:
+        """`as_pass_block()` plus `years`; needs `config` on the primary pair."""
+        return {**self.as_pass_block(), "years": list(self.years)}
 
 
 def repo_root() -> str:
@@ -912,9 +926,10 @@ def stage_manifest(
     """Build the manifest every stage writes.
 
     The fixed part is what makes two manifests comparable: analysis, script,
-    executed_utc, runtime, environment, git, per-input SHA-256, outputs, seed and
-    warnings. Stage-specific content goes in *extra*, which is merged at the top
-    level so an SQ1 manifest keeps the shape it already has.
+    pair/universe/pass_role, executed_utc, runtime, environment, git, per-input
+    SHA-256, outputs, seed and warnings. Stage-specific content goes in *extra*,
+    which is merged at the top level so an SQ1 manifest keeps the shape it
+    already has.
 
     `seed` is recorded as an explicit null when a stage draws no randomness.
     Omitting the key would make "this stage is deterministic" and "nobody wrote
@@ -923,6 +938,10 @@ def stage_manifest(
     manifest: dict[str, object] = {
         "analysis": analysis,
         "script": script,
+        # X-004a: which pass and universe produced this artefact. Emitted here
+        # so it cannot be forgotten by a stage, and BEFORE `extra` is merged so
+        # a stage may still override it deliberately.
+        **run_context().as_pass_block(),
         "executed_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "runtime_seconds": round(float(runtime_seconds), 3),
         "environment": environment_info(),
