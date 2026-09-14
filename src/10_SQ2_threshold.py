@@ -3632,10 +3632,18 @@ def estimate_outcome_h3(
             #     claims to be "the" threshold confidence interval.
             "tau_hat": float(tau_hat),
             # --- STAGE 2b PRIMARY since 2026-08-22: the HLS set ------------
-            #     Written to threshold_h3_hls_set.csv, not to the summary: the
-            #     summary's columns are frozen. Carried on the row so the writer
-            #     can assemble the set table from all_rows.
+            #     The SET itself goes to threshold_h3_hls_set.csv. Carried on the
+            #     row so the writer can assemble the set table from all_rows.
             "_hls": hls,
+            # T-012 (author decision 2026-09-14): the set's STATUS, promoted to
+            # top-level row keys so the summary can report whether the PRIMARY
+            # Stage-2b set exists without reaching into the private "_hls"
+            # payload. tau_ci_* describes the Hansen COMPARISON layer only, so a
+            # summary without these two can show LR bounds while the primary set
+            # has silently failed. Status only: no bound, no width, no component
+            # count reaches the summary, and the set is still exported as a set.
+            "hls_ok": bool(hls.get("ok", False)),
+            "hls_failure_reason": hls.get("failure_reason", ""),
             "eta_hat_sq": eta_sq,
             "lr_critical_value": LR_CRITICAL_VALUE,
             "tau_ci_method": TAU_CI_METHOD,
@@ -4526,6 +4534,20 @@ def build_h3_summary(all_rows: List[dict[str, Any]], mode: str, n_boot: int,
             "tau_ci_covers_full_support": r.get("tau_ci_covers_full_support", False),
             "eta_hat_sq": r.get("eta_hat_sq", nan),
             "lr_critical_value": r.get("lr_critical_value", LR_CRITICAL_VALUE),
+            # T-013: the two nuisance-scale BANDWIDTHS. Computed per cell since
+            # 2026-08-10 and written nowhere until now, so the only record of
+            # Hansen's degenerate plug-in was a diagnostic artefact that a
+            # re-run of this stage does not refresh. eta_bandwidth is the
+            # PRIMARY (nonpar=1 quadratic) path's; the nonpar2 one is his
+            # kernel plug-in, the degenerate 1e-34..1e-39 number itself.
+            "eta_bandwidth": r.get("eta_bandwidth", nan),
+            "eta_diagnostic_nonpar2_bandwidth": r.get(
+                "eta_diagnostic_nonpar2_bandwidth", nan),
+            # T-012: whether the PRIMARY Stage-2b set exists for this cell.
+            # Promoted to row keys in estimate_outcome_h3, so this builder never
+            # reaches into the private payload and the set stays a set.
+            "hls_ok": bool(r.get("hls_ok", False)),
+            "hls_failure_reason": r.get("hls_failure_reason", ""),
             # --- STAGE 3: the two fitted regime equations -----------------
             "alpha_below": r.get("alpha_below", nan),
             "beta_below": r.get("beta_below", nan),

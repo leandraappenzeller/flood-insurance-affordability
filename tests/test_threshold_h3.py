@@ -322,6 +322,12 @@ REQUIRED_H3_SUMMARY_COLUMNS = [
     "tau_ci_low_pct", "tau_ci_high_pct",
     "tau_ci_n_accepted", "tau_ci_n_candidates", "tau_ci_n_components",
     "tau_ci_disconnected", "tau_ci_covers_full_support",
+    # Stage 2b, continued: the PRIMARY set's status (T-012) and the two
+    # nuisance-scale bandwidths (T-013). hls_ok is required here because
+    # tau_ci_* describes the Hansen COMPARISON layer: without it the summary
+    # can show LR bounds while the primary HLS set silently failed.
+    "hls_ok", "hls_failure_reason",
+    "eta_bandwidth", "eta_diagnostic_nonpar2_bandwidth",
     # Stage 3
     "alpha_below", "beta_below", "alpha_above", "beta_above",
     # Stage 4A

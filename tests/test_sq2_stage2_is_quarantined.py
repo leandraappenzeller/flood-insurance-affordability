@@ -256,7 +256,12 @@ class TestBoundsAreExportedWithWhatQualifiesThem:
         required = {"tau_ci_method", "tau_ci_confidence_level", "tau_ci_ok",
                     "tau_ci_failure_reason", "tau_ci_low", "tau_ci_high",
                     "tau_ci_n_accepted", "tau_ci_n_components",
-                    "tau_ci_disconnected", "tau_ci_covers_full_support"}
+                    "tau_ci_disconnected", "tau_ci_covers_full_support",
+                    # T-012: tau_ci_* qualifies the Hansen COMPARISON set. The
+                    # PRIMARY set is the HLS grid bootstrap, so its status must
+                    # travel in the same row, for the same reason the bounds
+                    # never travel without their flags.
+                    "hls_ok", "hls_failure_reason"}
         missing = required - cols
         assert not missing, f"the summary drops Stage-2b qualifiers: {sorted(missing)}"
 
