@@ -97,11 +97,17 @@ def test_the_baseline_directory_is_declared():
     """Never skips. If every other test here skipped, this is what a reader
     sees to know that the run proved nothing about invariance."""
     assert BASELINE_DIR.startswith(REPO_ROOT)
+    # README.md DOES NOT ARM ANYTHING (X-006, 2026-09-14). The directory is
+    # tracked and git cannot track an empty one, so it carries a README from the
+    # moment it exists. Counting that as content would silence the warning below
+    # while every comparison still skipped — the exact misreading this test
+    # exists to prevent. Only a real frozen artefact arms the suite.
     armed = os.path.isdir(BASELINE_DIR) and any(
-        os.scandir(BASELINE_DIR)) if os.path.isdir(BASELINE_DIR) else False
+        entry.name != "README.md" for entry in os.scandir(BASELINE_DIR))
     if not armed:
         print(f"\n  PASS-INVARIANCE TESTS ARE NOT ARMED: "
-              f"{os.path.relpath(BASELINE_DIR, REPO_ROOT)} is empty or absent. "
+              f"{os.path.relpath(BASELINE_DIR, REPO_ROOT)} holds no frozen "
+              f"artefact (README.md aside). "
               f"Every comparison below skipped; this run proves nothing about "
               f"invariance. The author's re-freeze arms them.")
     assert isinstance(armed, bool)
