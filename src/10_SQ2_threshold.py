@@ -744,7 +744,11 @@ def _prepare_incremental_concentration(
     # PROVENANCE: Hansen thr_est.R L122-139, thr_test.R L104-118 — generalised; see the header's deviation table.
     Z_common = _null_design(q, X)
     U = Z_common
-    order = np.argsort(q)
+    # STABLE, matching the existence sweep (L1098) and sq2_hls (L243, L985): q
+    # carries ties, and the cumulative sums built on this order are read at the
+    # `q <= gamma` cutoffs, so an unstable tie order changes the summation order
+    # and with it the last bits of SSE(gamma).
+    order = np.argsort(q, kind="mergesort")
     Z_sorted, U_sorted = Z_common[order], U[order]
     mi = np.linalg.inv(Z_sorted.T @ Z_sorted)
     return {
