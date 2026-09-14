@@ -4,6 +4,68 @@
 Level-2 dynamic indicators (extensive + intensive margin), a companion to the
 static FIAR (09_SQ1_national.py).
 
+RESEARCH QUESTION (SQ2)
+-----------------------
+"Along which margins has NFIP protection eroded since the reform, and does
+erosion depend on tract-level affordability continuously or with a threshold?"
+
+HYPOTHESIS (H2)  — DIRECTIONAL, CONCLUDED PER MARGIN
+----------------------------------------------------
+"Under fully implemented risk-based pricing, the erosion of NFIP protection is
+not confined to the decision to insure but extends to every margin along which
+a household can adjust its position: between the Y0 baseline and the Y1
+comparison year the policy-weighted mean change is adverse on each of the three
+margins the sub-question names."
+
+  H2a  EXTENSIVE margin — whether to insure at all              (CER)
+       Tracts retain fewer in-force policies:  (P_Y0 - P_Y1) / P_Y0 > 0.
+  H2b  INTENSIVE margin — how much protection is bought         (CDI)
+       Retained policies carry less coverage:  (C_Y0 - C_Y1) / C_Y0 > 0.
+  H2c  INTENSIVE margin — how much loss is retained rather than
+       transferred                                              (DII)
+       Retained policies self-insure a larger first slice of the loss they do
+       cover, the deductible rising:           (D_Y1 - D_Y0) / D_Y0 > 0.
+
+Each margin is a separate question about a separate behavioural response and is
+concluded on its own evidence. THERE IS NO AGGREGATE H2 VERDICT: the conjunction
+"all three eroded" is a narrative reading of three margin-level verdicts, never
+a computed one (docs/preregistration_sq2.md, Entry 5). No result in this project
+is a union claim across CER, CDI and DII, which is also why no multiplicity
+correction is carried (docs/decisions_sq2.md, D-A).
+
+CONTENTS TAKE-UP (CTU) is reported alongside as DESCRIPTIVE context and takes no
+verdict. It is not a fourth margin of the hypothesis: a falling take-up lowers
+the combined deductible Dk mechanically, so CTU CONDITIONS the reading of
+DII_combined rather than testing it (see INDICATORS below).
+
+WHAT THIS FILE CONTRIBUTES TO H2, AND WHAT IT DOES NOT
+------------------------------------------------------
+This stage MEASURES the margins; it does not conclude on them. It states no
+hypothesis verdict, and its manifest says so ("states_hypothesis_verdict":
+False). Concretely:
+
+  * The H2 VERDICT is computed in 10b_SQ2_robustness.py (H2_FAMILY, county-block
+    bootstrap of the policy-weighted mean change, per-outcome verdict on the raw
+    two-sided p at H3_ALPHA). The decision rule was fixed in
+    docs/preregistration_sq2.md, Entry 5, on 2026-07-29 — BEFORE the null was
+    ever computed. Nothing in this file may amend it.
+  * The SECOND CLAUSE of SQ2 — continuous dependence on affordability versus a
+    threshold — is H3, and lives in 10_SQ2_threshold.py. It is neither tested
+    nor previewed here.
+  * PANEL DIFFERENCE, AND WHY THE TWO SETS OF NUMBERS MUST NOT BE MIXED. This
+    stage harmonises every tract to 2020 tract geography and keys on
+    fips11_2020 (Step B); the H2/H3 panel does not. The aggregates below are
+    therefore NOT comparable with the ones Entry 5 governs, and no number
+    produced here may be quoted as an H2 estimate. What this file supplies is
+    the descriptive magnitude, decomposition and distribution BEHIND the margins
+    H2 concludes on — including the extensive-vs-intensive dollar split (Step
+    5.2), the income-tercile reading of it (Step I3) and the zone contrast
+    (Step 5.3).
+
+Y0/Y1 are min(YEARS)/max(YEARS); on the primary pass that is 2023 -> 2024. The
+sign convention that makes "adverse" a testable direction — positive = erosion
+on every indicator, DII_SIGN locked to +1 — is stated under INDICATORS below.
+
 INPUT
 -----
   data/processed/nfip_sfh_analysis.parquet   produced by 03_nfip_filters_applied.py
