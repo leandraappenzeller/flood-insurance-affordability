@@ -2203,3 +2203,29 @@ after reading 11_SQ3_equity.py, 11b, 11c, 11d, 11e against the 2022 audit (B1–
 ## D-K — Universes mobile_home and rental_sfh (2026-08-25)
 
 Recorded in docs/decisions_sq1.md: D-K — Universes mobile_home and rental_sfh (universes are an SQ1-first object; SQ3 uses them for level descriptives by poverty tercile only, per K1/K2).
+
+## Run-context architecture (A3) and pass decisions of 2026-09-14 (2026-09-14)
+
+1. A3, recorded retroactively (decided 2026-08-25, implemented in commit
+   7213aeb, no prose entry until now): the A1/A2 design question (resolution
+   layer in core_io vs import-time config override) was resolved as neither.
+   Implemented: a resolution layer in core_io — run_context() driven by the
+   FIA_PAIR / FIA_UNIVERSE environment variables, repo_root() split from
+   run_root(), every re-rooted path routed through run_root(). Reasons:
+   config.py is gitignored and personal, so the selector must not live
+   there; an import-time override makes primary-pass invariance hard to
+   prove statically, while the resolution layer allowed the invariance
+   measurement of REPORT_passes_universes.md §8 to be pinned by tests.
+2. D-H (pass-specific vs primary-restricted eligibility): deferred, not
+   decided. The pass-specific implementation stands; the decision will be
+   taken on pair_eligibility_delta.csv after the first pass run, before any
+   pass estimate is read.
+3. X-004 timing: RunContext.as_manifest_block() is wired into
+   core_io.stage_manifest BEFORE the author's final runs, so the re-frozen
+   manifests carry pair/universe/pass_role/years from the start. Manifest
+   metadata only; no estimate, table, or figure value moves.
+4. X-005, implementing D3: in a [2024, 2025] pass, q = FIAR 2024 is READ
+   from the primary tree with the source file recorded in the manifest; if
+   the primary file is absent, the pass fails loudly. Never rebuilt inside
+   the pass tree. To be implemented after the re-freeze, before any
+   [2024, 2025] run.
