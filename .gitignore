@@ -66,8 +66,11 @@ output/*
 # (2) a parquet under output/tables/ is a citable result table like any CSV
 #     there (D-RULE). Both rescues are anchored to the primary tree, so bulk
 #     under pairs/ and universes/ stays excluded.
+# (3) test fixtures are deliberately tracked miniature samples
+#     (per-table×year, with sample_manifest.txt).
 !tests/baseline/**/*.parquet
 !output/tables/**/*.parquet
+!tests/fixtures/**/*.parquet
 
 # Spreadsheets are binary and diff to nothing useful; the CSV beside them is
 # the versioned form.
