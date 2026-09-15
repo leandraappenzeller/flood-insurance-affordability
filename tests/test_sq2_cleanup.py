@@ -129,7 +129,28 @@ _CL1_B1_DELETED: tuple[tuple[str, str, str], ...] = (
     ("src/sq2_hls_mc.py", "_fit_at", "file"),
     ("src/sq2_trim_diagnostic.py", "SUMMARY_CSV", "file"),
     ("src/sq2_validate_hansen.py", "DETERMINISTIC_SEED", "file"),
+    # CL-1 B1b (2026-09-16): promised to travel "beside it in every artefact" and
+    # never written into one.
+    ("src/10_SQ2_threshold.py", "TAU_CI_DIAGNOSTIC_NOTE", "repo"),
 )
+
+# Scripts deleted in CL-1 B1b (2026-09-16). Their tracked output stays as the
+# dated record; the script itself must not come back unreviewed.
+_CL1_B1B_DELETED_SCRIPTS: tuple[str, ...] = (
+    # already unreproducible: used the deleted TRIM_FRACTION and a 4-argument
+    # build_threshold_grid call; output/tables/diagnostics/sq2_residual_dependence.csv
+    # and docs/SQ2_RESIDUAL_DEPENDENCE_DIAGNOSTIC.md remain the record
+    "scripts/sq2_residual_dependence_diagnostic.py",
+    # no importer, no reader, no test; output/tables/diagnostics/sq2_sample_delta/
+    # remains the record
+    "scripts/sq2_sample_delta_by_state.py",
+)
+
+
+@pytest.mark.parametrize("rel", _CL1_B1B_DELETED_SCRIPTS)
+def test_deleted_script_stays_gone(rel: str):
+    assert not os.path.exists(os.path.join(REPO_ROOT, *rel.split("/"))), (
+        f"{rel} was deleted in CL-1 B1b (2026-09-16); see docs/decisions_sq2.md")
 
 
 def _top_level_names(tree: ast.Module) -> set[str]:

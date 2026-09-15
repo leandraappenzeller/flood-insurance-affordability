@@ -394,7 +394,6 @@ class TestPrimaryMethodWiring:
         assert tr.ETA_NONPAR_DIAGNOSTIC == 2
         assert "nonpar=1" in tr.TAU_CI_METHOD
         assert "nonpar=2" not in tr.TAU_CI_METHOD
-        assert "nonpar=2" in tr.TAU_CI_DIAGNOSTIC_NOTE
 
     def test_the_validator_does_not_keep_a_second_kernel_copy(self):
         path = os.path.join(_SRC, "sq2_validate_hansen.py")

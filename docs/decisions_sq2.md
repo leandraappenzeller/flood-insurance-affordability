@@ -1243,3 +1243,24 @@ TestHolmCorrection is removed with the function.
 
 T-015..T-017: referenced in the 2026-09-15 handover without definition;
 unresolvable; struck 2026-09-16. A future need gets a new ID.
+## CL-1 B1b — three further deletions (2026-09-16)
+
+Same proof form as B1 (zero production references; no artefact can move).
+
+* `TAU_CI_DIAGNOSTIC_NOTE` (10_SQ2_threshold.py) deleted: its comment promised the
+  note would be "carried beside it in every artefact", and it was never written
+  into one. Its three test bindings are removed (the dedicated
+  test_the_kernel_diagnostic_status_is_recorded_separately, and the note
+  assertions inside two mixed tests whose TAU_CI_METHOD checks stay). If the note
+  is ever wanted inside the artefact, that is a future declared change.
+* `scripts/sq2_residual_dependence_diagnostic.py`: script deleted 2026-09-16,
+  already unreproducible against the current build_threshold_grid signature;
+  CSV remains the record (output/tables/diagnostics/sq2_residual_dependence.csv,
+  cited in docs/SQ2_RESIDUAL_DEPENDENCE_DIAGNOSTIC.md and this file).
+* `scripts/sq2_sample_delta_by_state.py` deleted: no importer, no artefact
+  reader, no test; its tracked output under
+  output/tables/diagnostics/sq2_sample_delta/ remains the record.
+
+The name and both script paths are absence-locked in tests/test_sq2_cleanup.py.
+Prose that still names the scripts (the two sq4_d1 script docstrings, the dated
+status-quo report, the diagnostic doc's run line) is left as dated record.

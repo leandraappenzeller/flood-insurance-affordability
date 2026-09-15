@@ -212,20 +212,11 @@ class TestTheReportedMethodIsNamedExactly:
         """The method string must describe the method that RAN.
 
         Re-pointed 2026-08-10 (D8). Hansen's nonpar=1 quadratic is the primary
-        estimator, so the string must NOT claim a kernel — the kernel's
-        diagnostic status lives in TAU_CI_DIAGNOSTIC_NOTE, deliberately separate,
-        so a reader cannot misattribute it to the result."""
+        estimator, so the string must NOT claim a kernel, and a reader cannot
+        misattribute the kernel's diagnostic status to the result."""
         m = tr.TAU_CI_METHOD.lower()
         for overclaim in ("kernel", "cluster", "county", "bootstrap", "interval"):
             assert overclaim not in m, f"TAU_CI_METHOD claims {overclaim!r}"
-
-    def test_the_kernel_diagnostic_status_is_recorded_separately(self) -> None:
-        """The reason nonpar=1 is primary must travel with the artefact."""
-        note = tr.TAU_CI_DIAGNOSTIC_NOTE.lower()
-        assert "nonpar=2" in note and "diagnostic" in note
-        assert "degenerate" in note
-        assert "not a claim that" in note, (
-            "the note must not overreach into a general claim about nonpar=2")
 
     def test_confidence_level_matches_the_critical_value(self) -> None:
         assert tr.TAU_CI_CONFIDENCE_LEVEL == 0.95

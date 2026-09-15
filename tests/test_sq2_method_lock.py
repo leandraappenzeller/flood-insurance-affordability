@@ -102,14 +102,13 @@ class TestNonpar1IsPrimary:
         assert out["nonpar"] == 1
 
     def test_the_method_string_names_the_quadratic_and_only_it(self):
-        """TAU_CI_METHOD describes the method that RAN. The kernel's diagnostic
-        status is a SEPARATE constant, so a reader of a result column cannot
-        mistake the option that did not run for the one that did."""
+        """TAU_CI_METHOD describes the method that RAN, so a reader of a result
+        column cannot mistake the option that did not run for the one that did.
+        (The separate TAU_CI_DIAGNOSTIC_NOTE constant this also checked was never
+        written into any artefact and was deleted 2026-09-16, CL-1 B1b.)"""
         m = tr.TAU_CI_METHOD.lower()
         assert "nonpar=1" in m and "quadratic" in m
         assert "nonpar=2" not in m and "kernel" not in m
-        note = tr.TAU_CI_DIAGNOSTIC_NOTE.lower()
-        assert "nonpar=2" in note and "diagnostic" in note
 
     def test_the_stage_2b_call_site_asks_for_the_primary_constant(self):
         src = inspect.getsource(tr.estimate_outcome_h3)

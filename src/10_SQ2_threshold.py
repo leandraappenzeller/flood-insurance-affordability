@@ -2462,23 +2462,12 @@ MULTIPLICITY_CORRECTION: str = (
 # the set is not a bootstrap interval, a jump/kink-robust interval, or anything
 # model-robust. The critical value assumes the primary analysis's independent-tract
 # inference framework (DEPENDENCE_ASSUMPTION).
-# The method string describes THE METHOD THAT RAN and nothing else. The kernel's
-# status is a separate constant on purpose: a method string that also narrates
-# the option that did NOT run is a string a reader can misattribute.
+# The method string describes THE METHOD THAT RAN and nothing else: a method
+# string that also narrates the option that did NOT run is a string a reader can
+# misattribute. The kernel's diagnostic status is recorded in docs/decisions_sq2.md
+# (D8); in the summary its only trace is the eta_diagnostic_nonpar2_bandwidth column.
 TAU_CI_METHOD: str = ("Hansen heteroskedastic LR confidence set, "
                       "quadratic-regression nuisance-scale estimator (nonpar=1)")
-
-# Carried beside it in every artefact, so the reason nonpar=1 is primary travels
-# with the result rather than living only in the decision record.
-TAU_CI_DIAGNOSTIC_NOTE: str = (
-    "Hansen's nonpar=2 Epanechnikov-kernel option is reproduced literally and "
-    "reported as a DIAGNOSTIC only: on this data its plug-in bandwidth is "
-    "degenerate, leaving one observation with positive kernel weight, so it "
-    "performs no local smoothing. The quadratic option his distributed code also "
-    "provides is used for the primary nuisance scale and confidence set rather "
-    "than modifying his bandwidth rule. Neither option substitutes for the other. "
-    "This is a finding about this data at this q scale, not a claim that "
-    "nonpar=2 is generally invalid.")
 
 TAU_CI_CONFIDENCE_LEVEL: float = LR_CONF_LEVEL
 TAU_CI_METHOD_NOT_APPLICABLE_IMPOSED: str = "not applicable - threshold imposed from CER"
