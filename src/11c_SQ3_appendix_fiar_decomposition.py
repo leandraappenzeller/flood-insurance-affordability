@@ -168,6 +168,9 @@ import os
 import sys
 import time
 
+# Repo root first, as every other stage does: sq3_equity_core resolves the run's
+# years at import, which imports config from the root (X-018).
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 import numpy as np

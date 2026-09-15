@@ -71,7 +71,14 @@ FIAR_PANEL: str = os.path.join(PROC_DIR, f"fiar_tract_B19013_{YEAR}.parquet")
 # Measured on this tree and asserted by the appendix before it reads an
 # estimate: a different row count means the decomposition sample changed
 # upstream and every number would describe a different set of tracts.
-FIAR_PANEL_EXPECTED_N: int = 25_486
+#
+# RE-PINNED 2026-09-15 (T-006), 25,486 -> 25,483, by MEASUREMENT: the
+# 2026-08-25 OpenFEMA v2 re-pull moved the 2024 FIAR panel by -3 tracts.
+# Source: data/processed/fiar_tract_B19013_2024.parquet written by
+# 09_SQ1_national.py at 1657ca7 on 2026-09-14 (sha256 76f3840a734a...),
+# 25,483 rows = 25,483 non-null FIAR_median = 25,483 unique fips11 — both
+# equalities the appendix asserts hold at this value.
+FIAR_PANEL_EXPECTED_N: int = 25_483
 
 
 def _stars(p: float) -> str:
