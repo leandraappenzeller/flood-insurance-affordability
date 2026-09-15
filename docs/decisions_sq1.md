@@ -443,3 +443,17 @@ K5 Filters: the 26 stage-03 filters apply unchanged except those that define the
    run manifest.
 K6 Universes run on the primary pair [2023, 2024] only; no crossing with the time
    passes.
+
+## D-CU — Counting unit is snapshot, permanently (2026-09-15)
+
+IN_FORCE_MODE = "snapshot" (with EXCLUDE_CANCELLED_AT_SNAPSHOT = True) is the
+single canonical counting unit for every stage, table and figure. Window mode
+is retired and will not be used again: it does not define a stock
+(docs/nfip_long_run_policy_count_implementation.md:163), and every frozen
+artefact since the 2026-08-25 re-pull was produced under snapshot
+(docs/REPORT_repull.md:660; config.py:66). Tests that still encode window-mode
+expectations (TestWindowModeReproducesBaseline and the counting-unit
+label/manifest checks in tests/test_regression_counting_unit.py) are stale and
+are to be rewritten against snapshot in the re-freeze tranche, citing this
+entry. The class name's historical window-vs-baseline equivalence claim is
+kept only as documented history, not as a live expectation.
