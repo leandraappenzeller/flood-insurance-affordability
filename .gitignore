@@ -1,69 +1,81 @@
-# Personal config with local paths and API key — never commit
+# =============================================================
+# SECRETS & LOCAL CONFIG
+# =============================================================
+# Personal config with local paths and API key (T35) — never commit.
 config.py
 
-# Data — too large for GitHub.
-# Written as data/* rather than data/ so the re-inclusion below can work: git never
-# descends into an excluded DIRECTORY, so a "!" rule cannot rescue anything under a
-# plain `data/` exclusion.
+# =============================================================
+# TOOLING, CACHES, OS NOISE
+# =============================================================
+# Regenerated at runtime.
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# Editor & agent state — machine-local, not part of the replication.
+.vscode/
+.claude/
+
+# Windows / OneDrive artefacts.
+Thumbs.db
+desktop.ini
+~$*
+
+# =============================================================
+# DATA  (D-RULE: raw & processed stay out, reference is tracked)
+# =============================================================
+# Written as data/* rather than data/ so the re-inclusions below can work: git
+# never descends into an excluded DIRECTORY, so a "!" rule cannot rescue
+# anything under a plain `data/` exclusion.
 data/*
 
 # ...except this directory's own README, which documents the boundary rule that
-# decides what may live here at all. A rule stored only outside the tree it
-# governs is a rule nobody reads at the moment they need it.
+# decides what may live here at all.
 !data/README.md
 
-# ...except small, hand-curated REFERENCE tables, which must be version-controlled:
-# they are published constants (e.g. ACS B19013 income values with their source and
-# retrieval date) that an analysis compares against, not derived data. Keeping them
-# out of git would leave the SQ1 robustness battery depending on an untracked file.
+# ...except small, hand-curated REFERENCE tables (published constants with
+# source and retrieval date). NOTE: this re-includes the whole directory —
+# CSVs, manifests and READMEs under data/reference/ are all tracked, because
+# data/* (a single *, which never crosses a slash) does not reach that depth.
 !data/reference/
-!data/reference/*.csv
 
-# Python cache
-__pycache__/
-*.pyc
-*.pyo
-.venv/
-
-# VS Code
-.vscode/settings.json
-
-# Output files.
-#
-# This used to be a plain `output/`, which excluded every manifest in the
-# project. A manifest is the record that ties an artefact to a commit, an
-# interpreter and a set of input digests — keeping it out of version control
-# means the provenance chain exists only on the machine that happened to run the
-# pipeline, and cannot be audited from the repository at all.
-#
-# Written as output/* rather than output/ for the same reason data/* is: git
-# never descends into an excluded DIRECTORY, so a "!" rule cannot rescue
-# anything under a plain `output/` exclusion.
+# =============================================================
+# OUTPUT  (D-RULE: tables are citable results and TRACKED;
+#          figures & logs are regenerated and stay out)
+# =============================================================
+# output/* (not output/) for the same descent reason as data/*. This one rule
+# keeps output/figures/ and output/logs/ out: 13_figures.py rebuilds every
+# figure from the tables below, and a log is the transcript of one run, not a
+# result. Since the D-RULE pass (2026-08-02) every stage log and rendered .txt
+# summary lands in output/logs/, so no further log rule is needed here.
 output/*
-
-# ...except the RESULT TABLES, which are small, text, and the thing a reader
-# checks the thesis against. Since the D-RULE pass (2026-08-02) this is ONE
-# rule and not two: SQ3's separate output/sq3/ tree was dissolved into
-# output/tables/sq3/, so there is no second re-inclusion to keep in step.
 !output/tables/
 
-# Logs are a transcript of one run, not a result: they are regenerated on every
-# run, they are large, and two runs of identical code differ in them. Excluded
-# everywhere. Since the D-RULE pass every stage log and every rendered .txt
-# summary lands in output/logs/, so this one rule now covers all of them.
-output/logs/
+# =============================================================
+# FILE-TYPE RULES (apply at every depth)
+# =============================================================
+# Logs are transcripts, wherever they sit.
 *.log
 
-# Parquet is derived data — bulk, binary, and rebuildable from the stage that
-# wrote it. Excluded wherever it sits.
+# Parquet is bulk/binary and usually derived — excluded by default...
 *.parquet
+# ...EXCEPT where tracking it is the deliberate design:
+# (1) frozen baselines are complete snapshots — a re-freeze must not silently
+#     skip its parquet artefacts;
+# (2) a parquet under output/tables/ is a citable result table like any CSV
+#     there (D-RULE). Both rescues are anchored to the primary tree, so bulk
+#     under pairs/ and universes/ stays excluded.
+!tests/baseline/**/*.parquet
+!output/tables/**/*.parquet
 
-# Figures are rebuilt by 13_figures.py from the tables above.
-output/figures/
-
-# Spreadsheets are binary and diff to nothing useful; the CSV beside them is the
-# versioned form.
+# Spreadsheets are binary and diff to nothing useful; the CSV beside them is
+# the versioned form.
 *.xlsx
+
+# Oversized tract-level tables, excluded individually.
+# TODO(Leandra): record WHY (size? instability?) — an exception without a
+# recorded reason is the next reader's confusion.
 output/tables/diagnostics/equity_reconstruction/candidate/11_landscape_tract_measures_2024.csv
 output/tables/sq3/landscape/11_landscape_tract_measures_2024.csv
 
@@ -73,22 +85,10 @@ output/tables/sq3/landscape/11_landscape_tract_measures_2024.csv
 # A pass or universe run writes its whole tree under one root:
 #   pairs/<pair>/{data/processed,output/tables,output/logs}
 #   universes/<universe>/{...}
-# The rule mirrors the primary tree exactly, so that what is committable in a
-# pass is what is committable in the primary run and a reader does not have to
-# learn a second convention.
-#
-# DERIVED DATA is excluded, as data/ is. No "!" re-inclusion is needed under it,
-# so a plain directory exclusion is enough here (unlike data/*, which needs the
-# star so its README can be rescued).
+# The rules mirror the primary tree: derived data and logs out, result tables
+# in. `*.log` and `*.parquet` above apply here too, and the "!" parquet
+# rescues do NOT (they are anchored), so bulk stays out of pass result trees.
 pairs/*/data/
 universes/*/data/
-
-# LOGS are a transcript of one run, not a result — excluded as output/logs/ is.
 pairs/*/output/logs/
 universes/*/output/logs/
-
-# The RESULT TABLES under pairs/*/output/tables/ and universes/*/output/tables/
-# are deliberately NOT excluded: they are the pass's answer to the thesis and
-# are committed by directory, exactly like output/tables/. `*.parquet` and
-# `*.log` above already apply at every depth, so bulk and transcripts stay out
-# without a further rule.
