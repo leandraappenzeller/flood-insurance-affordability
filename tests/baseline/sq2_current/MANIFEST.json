@@ -1,12 +1,131 @@
 {
   "baseline": "sq2_current",
   "purpose": "frozen SQ2 final artefacts; the change ledger that reads them is tests/test_sq2_regression.py",
-  "captured_utc": "2026-08-11T06:08:56+00:00",
+  "captured_utc": "2026-09-15T05:53:59+00:00",
   "git": {
-    "commit": "2c6ce41f8b0ae343d43b5757290a1aa3256fe73c",
+    "commit": "1657ca7309f80a5771b53dd7fff1b742af6bbccf",
     "branch": "sq-analysis",
-    "working_tree_dirty": false,
-    "dirty_entries": [],
+    "working_tree_dirty": true,
+    "dirty_entries": [
+      "M output/tables/diagnostics/equity_reconstruction/candidate/02_h6b_contemporaneous_sensitivity_validation.csv",
+      " M output/tables/diagnostics/equity_reconstruction/candidate/05_h6b_baseline_freeze_validation.csv",
+      " M output/tables/diagnostics/sq2_eta_bandwidth_CDI.csv",
+      " M output/tables/diagnostics/sq2_eta_bandwidth_CER.csv",
+      " M output/tables/diagnostics/sq2_eta_bandwidth_DII.csv",
+      " M output/tables/diagnostics/sq2_eta_diagnostics_manifest.json",
+      " M output/tables/diagnostics/sq2_hls_mandatory_points.csv",
+      " M output/tables/diagnostics/sq2_hls_mandatory_points_manifest.json",
+      " M output/tables/nri/nri_manifest.json",
+      " M output/tables/provenance/acs_data_load_manifest.json",
+      " M output/tables/provenance/acs_filters_applied_manifest.json",
+      " M output/tables/provenance/acs_nfip_match_manifest.json",
+      " M output/tables/provenance/acs_race_load_manifest.json",
+      " M output/tables/provenance/nfip_data_load_manifest.json",
+      " M output/tables/provenance/nfip_filters_applied_manifest.json",
+      " M output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
+      " M output/tables/sq1/diagnostics/09e_income_basis_comparison.csv",
+      " M output/tables/sq1/diagnostics/09e_income_basis_excluded_tracts.csv",
+      " M output/tables/sq1/sq1_income_basis_manifest.json",
+      " M output/tables/sq1/sq1_primary_manifest.json",
+      " M output/tables/sq1/sq1_response_link_manifest.json",
+      " M output/tables/sq1/sq1_robustness_manifest.json",
+      " M output/tables/sq1_B25119/sq1_primary_manifest.json",
+      " M output/tables/sq2/sq2_indicators_manifest.json",
+      " M output/tables/sq2/sq2_regime_coefficients_manifest.json",
+      " M output/tables/sq2/sq2_robustness_manifest.json",
+      " M output/tables/sq2/sq2_slopes_manifest.json",
+      " M output/tables/sq2/threshold_h3_hls_grid.csv",
+      " M output/tables/sq2/threshold_h3_hls_set.csv",
+      " M output/tables/sq2/threshold_h3_hls_set_b999.csv",
+      " M output/tables/sq2/threshold_h3_manifest.json",
+      " M output/tables/sq2/threshold_h3_slopes_over_set.parquet",
+      " M output/tables/sq2/threshold_h3_slopes_summary.csv",
+      " M output/tables/sq2/threshold_h3_summary.csv",
+      " M output/tables/sq3/appendix/mandatory_purchase/sq3_mandatory_purchase_manifest.json",
+      " M output/tables/sq3/crs/20_crs_summary_2024.csv",
+      " M output/tables/sq3/crs/sq3_crs_context_manifest.json",
+      " M output/tables/sq3/h6b_changes/05_h6b_baseline_freeze_validation.csv",
+      " M output/tables/sq3/h6b_changes/supporting/02_h6b_contemporaneous_sensitivity_validation.csv",
+      " M output/tables/sq3/sq3_equity_manifest.json",
+      " M output/tables/sq3/sq3_figures_manifest.json",
+      " M output/tables/sq3/sq3_robustness_manifest.json",
+      " M tests/baseline/sq1_current/MANIFEST.sha256",
+      " M tests/baseline/sq1_current/artefacts/data/processed/fiar_sample_counts_B19013.csv",
+      " M tests/baseline/sq1_current/artefacts/data/processed/fiar_sample_counts_B25119_owner.csv",
+      " M tests/baseline/sq1_current/artefacts/data/processed/fiar_tract_B19013_2023.parquet",
+      " M tests/baseline/sq1_current/artefacts/data/processed/fiar_tract_B19013_2024.parquet",
+      " M tests/baseline/sq1_current/artefacts/data/processed/fiar_tract_B25119_owner_2023.parquet",
+      " M tests/baseline/sq1_current/artefacts/data/processed/fiar_tract_B25119_owner_2024.parquet",
+      " M tests/baseline/sq1_current/artefacts/data/processed/fiar_unmatched_tracts_B19013.csv",
+      " M tests/baseline/sq1_current/artefacts/data/processed/fiar_unmatched_tracts_B25119_owner.csv",
+      " M tests/baseline/sq1_current/artefacts/data/processed/matched_tract_B19013_2023.parquet",
+      " M tests/baseline/sq1_current/artefacts/data/processed/matched_tract_B19013_2024.parquet",
+      " M tests/baseline/sq1_current/artefacts/data/processed/matched_tract_B25119_owner_2023.parquet",
+      " M tests/baseline/sq1_current/artefacts/data/processed/matched_tract_B25119_owner_2024.parquet",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/appendix/a01_choi_definition_comparison.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/appendix/a02_choi_benchmark_comparison.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/appendix/a03_choi_distribution_2024.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/appendix/a04_choi_robustness_summary.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/appendix/a05_choi_appendix_summary.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/diagnostics/09e_income_basis_comparison.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/diagnostics/09e_income_basis_excluded_tracts.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/diagnostics/income_denominator_precision.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/diagnostics/income_weighting_replication.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/diagnostics/sample_attrition_reconciliation.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/diagnostics/top_fiar_tracts_2024_no_policy_floor_UNSTABLE.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/illustrative/top_fiar_tracts_2024.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/illustrative/top_premium_tracts_2024.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/primary/01_sample_and_rr2_audit.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/primary/02_fiar_distribution_2024.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/primary/03_benchmark_comparison_2024.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/primary/04_h1_summary_2024.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/primary/05_context_change_2023_2024.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/primary/06_fiar_percentiles_by_year.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/primary/07_burden_band_comparison_2024.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/response/fiar_response_association.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/response/fiar_response_gradient.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/robustness/r01_income_vintage.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/robustness/r01b_income_vintage_tract_level.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/robustness/r02_no_contents_coverage_subsample.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/robustness/r03_minimum_policy_floor.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/robustness/r04_vintage_crosswalk_audit.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/robustness/r04_vintage_crosswalk_tract_diagnostic.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/robustness/r05_upper_tail_concentration.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/robustness/r06_robustness_summary.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/robustness/r07_burden_band_robustness.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/robustness/r08_income_denominator_precision.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/sq1_income_basis_manifest.json",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/sq1_primary_manifest.json",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/sq1_response_link_manifest.json",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1/sq1_robustness_manifest.json",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1_B25119/diagnostics/income_denominator_precision.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1_B25119/diagnostics/income_weighting_replication.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1_B25119/diagnostics/sample_attrition_reconciliation.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1_B25119/diagnostics/top_fiar_tracts_2024_no_policy_floor_UNSTABLE.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1_B25119/illustrative/top_fiar_tracts_2024.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1_B25119/illustrative/top_premium_tracts_2024.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1_B25119/primary/01_sample_and_rr2_audit.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1_B25119/primary/02_fiar_distribution_2024.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1_B25119/primary/03_benchmark_comparison_2024.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1_B25119/primary/04_h1_summary_2024.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1_B25119/primary/05_context_change_2023_2024.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1_B25119/primary/06_fiar_percentiles_by_year.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1_B25119/primary/07_burden_band_comparison_2024.csv",
+      " M tests/baseline/sq1_current/artefacts/output/tables/sq1_B25119/sq1_primary_manifest.json",
+      "?? output/tables/diagnostics/crs_2024_vintage/",
+      "?? output/tables/diagnostics/crs_mapping/",
+      "?? output/tables/diagnostics/h8_mandatory_purchase/",
+      "?? output/tables/diagnostics/h9_politics/",
+      "?? output/tables/diagnostics/h9c_snapshot_alignment/",
+      "?? output/tables/diagnostics/h9c_utah/",
+      "?? output/tables/diagnostics/mlp_hotspots/",
+      "?? output/tables/diagnostics/nfip_community_status_2024/",
+      "?? output/tables/diagnostics/nfip_sfh_denominator_audit/",
+      "?? output/tables/diagnostics/nri_eal_equity_audit/",
+      "?? output/tables/sq3/diagnostics/",
+      "?? output/tables/sq4/"
+    ],
     "excluded_from_dirty_check": "tests/baseline/sq2_current"
   },
   "environment": {
@@ -29,18 +148,18 @@
   "artefacts": {
     "output/tables/sq2/threshold_h2_year_change.csv": {
       "strategy": "copy",
-      "sha256": "cc04994278ad1302d0b0a27e8d8057f84742e71203c7f08be22eee435b9e22f1",
-      "bytes": 2665
+      "sha256": "f481f2bdb5e13df8c0a619be5ea6126b657f15f4e9d9a5786df17a48207fe755",
+      "bytes": 3168
     },
     "output/tables/sq2/sq2_indicators_manifest.json": {
       "strategy": "copy",
-      "sha256": "4b4efe8fc92d0e469c61238bd1525e80a86b2fddb8bcd6b94e3486bf4903c279",
-      "bytes": 7452
+      "sha256": "44a6ffca9cebaeb3f014fc63dfd0a55d7941d3da3c354a1ba912080b1e61d357",
+      "bytes": 43607
     },
     "output/tables/sq2/sq2_robustness_manifest.json": {
       "strategy": "copy",
-      "sha256": "8c15307fe7997d2e68f62135e5bf9fba09cded0dc3197e5dd93ace2003a74269",
-      "bytes": 6304
+      "sha256": "00641ac181f0bcefd24a95dfc47025b2cf2bd827037d7385991a880d4997f3c2",
+      "bytes": 42738
     },
     "output/tables/sq2/diagnostics/sq2_collinearity_by_regime.csv": {
       "strategy": "copy",
@@ -49,43 +168,43 @@
     },
     "output/tables/sq2/threshold_h3_summary.csv": {
       "strategy": "copy",
-      "sha256": "ec658c320397a457be63a4c11b734f57bd7f4fd813bed6df73fcb59b63b0770a",
-      "bytes": 8866
+      "sha256": "bf4b2a9f95c51ff59179b8717944addb7006e4661de1fc89d916a256c9769912",
+      "bytes": 44002
     },
     "output/tables/sq2/threshold_h3_hbs.csv": {
       "strategy": "copy",
-      "sha256": "7f80c94593e384ff2c82f2147ebd116688952bfeba4e8495fd11580df937b57c",
-      "bytes": 5950128
+      "sha256": "f45f378a2b4d5ffced0d95507d3a9bd5ca2ed53ffd0aff91333265dffaf4e265",
+      "bytes": 5975812
     },
     "output/tables/sq2/threshold_h3_robustness.csv": {
       "strategy": "copy",
-      "sha256": "2a183d691d8a8184c35e02692ec1905e69cf61e5bb2853d2a0f54e0c7df9044f",
-      "bytes": 18162
+      "sha256": "b2e2032fb634bd4740f13c270706a8c9812a626e5762a8dd0bce1bb2f4af89d6",
+      "bytes": 35059
     },
     "data/processed/dyn_income_group_national.csv": {
       "strategy": "copy",
-      "sha256": "70a05846509a1e5642fe21781f09a508a0360f5ed952541b4745d501ed7a6951",
-      "bytes": 3441
+      "sha256": "8b5b8588c368f325b6d1f00df94eff5eed06a37856b86b5264c0723c39d4dc26",
+      "bytes": 3435
     },
     "data/processed/dyn_income_levels_national.csv": {
       "strategy": "copy",
-      "sha256": "9c3127530636ec7be5382935bc97f0924342eacb4bfbdbf1a82ee40fd8e702b9",
-      "bytes": 1739
+      "sha256": "6cf556eec27880e8b8734be0fab120e848a82146701da45e3e66a0c76bf38c5c",
+      "bytes": 1744
     },
     "data/processed/dyn_decomposition_tercile_national.csv": {
       "strategy": "copy",
-      "sha256": "215c4b318955f03f253333ab4bf64030d518f524fb9894e1d00cbff940bdb58f",
-      "bytes": 2231
+      "sha256": "134f7274975feee09c5e93cfd4835c1a663645863c23da5561676940a5b01524",
+      "bytes": 2234
     },
     "data/processed/dyn_zone_contrast_national.csv": {
       "strategy": "copy",
-      "sha256": "577e9d00e31034cf12bafa2aed84df87d61084d8da0ac4747e446306513b516b",
-      "bytes": 26548
+      "sha256": "03409822aa3ad186a90f31c295e17abb89bed2197517cb88907df93463d1ea11",
+      "bytes": 26624
     },
     "data/processed/dyn_panel_tract.parquet": {
       "strategy": "hash_shape",
-      "sha256": "7256f2e5df0eba4f86ea2d34120f14e1476b4a924faac4810feda611a8d4e7a6",
-      "n_rows": 66616,
+      "sha256": "c6ed9751da065fed9fdeb2dfe4d1928b257f881720b7451f80d210a5772ca161",
+      "n_rows": 66597,
       "n_columns": 28,
       "columns": [
         "fips11_2020",
@@ -120,8 +239,8 @@
     },
     "data/processed/dyn_panel_tract_zone.parquet": {
       "strategy": "hash_shape",
-      "sha256": "602c8932728fb175af541e4ee492d33e424cccfe449d56e2e600d4368a6c83d4",
-      "n_rows": 102768,
+      "sha256": "bff7e9d527d3b9ac2686767d52884911407263885b0630a454d8f67bc20021de",
+      "n_rows": 102805,
       "n_columns": 31,
       "columns": [
         "fips11_2020",
@@ -159,9 +278,9 @@
     },
     "data/processed/fiar_tract_B19013_2023.parquet": {
       "strategy": "hash_shape",
-      "sha256": "7c634490075842e0e410bb4f6d0f34c8f2228f29afb28dcbb43da0739ba0dc2c",
-      "n_rows": 25505,
-      "n_columns": 52,
+      "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
+      "n_rows": 25501,
+      "n_columns": 53,
       "columns": [
         "fips11",
         "state_fips",
@@ -214,14 +333,15 @@
         "income_vintage_rescued",
         "vintage_topology",
         "income_rescue_method",
-        "income_basis"
+        "income_basis",
+        "fiar_level_valid"
       ]
     },
     "data/processed/fiar_tract_B19013_2024.parquet": {
       "strategy": "hash_shape",
-      "sha256": "5c0b63d09b4c60988ae680f941b04b5ffcd6db572232e3241edde27989959e8e",
-      "n_rows": 25486,
-      "n_columns": 52,
+      "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
+      "n_rows": 25483,
+      "n_columns": 53,
       "columns": [
         "fips11",
         "state_fips",
@@ -274,7 +394,8 @@
         "income_vintage_rescued",
         "vintage_topology",
         "income_rescue_method",
-        "income_basis"
+        "income_basis",
+        "fiar_level_valid"
       ]
     }
   }

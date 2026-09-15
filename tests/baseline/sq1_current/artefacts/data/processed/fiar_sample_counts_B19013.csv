@@ -1,3 +1,3 @@
-year,n_tracts_raw,n_policies_raw,n_tracts_final,n_policies_final
-2023,71338,2497756,26309,2330318
-2024,68239,2463139,26280,2307468
+year,fiar_level_valid,n_tracts_raw,n_policies_raw,n_tracts_final,n_policies_final
+2023,True,71304,2498628,25501,2281315
+2024,True,68203,2463842,25483,2305493
