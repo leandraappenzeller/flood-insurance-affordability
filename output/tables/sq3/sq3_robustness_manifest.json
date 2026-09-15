@@ -1,8 +1,11 @@
 {
   "analysis": "SQ3 Equity \u2014 robustness of the reconstructed primaries",
   "script": "11b_SQ3_robustness.py",
-  "executed_utc": "2026-08-25T16:38:41+00:00",
-  "runtime_seconds": 45.662,
+  "pair": "primary",
+  "universe": "owner_sfh",
+  "pass_role": "primary",
+  "executed_utc": "2026-09-15T05:36:14+00:00",
+  "runtime_seconds": 33.656,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -16,22 +19,60 @@
     }
   },
   "git": {
-    "commit": "a4caef47fec46b522f580cd224c2e7d054e0d4a5",
+    "commit": "1657ca7309f80a5771b53dd7fff1b742af6bbccf",
     "branch": "sq-analysis",
-    "working_tree_dirty": false,
-    "dirty_entries": [],
+    "working_tree_dirty": true,
+    "dirty_entries": [
+      "M output/tables/diagnostics/equity_reconstruction/candidate/02_h6b_contemporaneous_sensitivity_validation.csv",
+      " M output/tables/diagnostics/equity_reconstruction/candidate/05_h6b_baseline_freeze_validation.csv",
+      " M output/tables/diagnostics/sq2_eta_bandwidth_CDI.csv",
+      " M output/tables/diagnostics/sq2_eta_bandwidth_CER.csv",
+      " M output/tables/diagnostics/sq2_eta_bandwidth_DII.csv",
+      " M output/tables/diagnostics/sq2_eta_diagnostics_manifest.json",
+      " M output/tables/diagnostics/sq2_hls_mandatory_points.csv",
+      " M output/tables/diagnostics/sq2_hls_mandatory_points_manifest.json",
+      " M output/tables/nri/nri_manifest.json",
+      " M output/tables/provenance/acs_data_load_manifest.json",
+      " M output/tables/provenance/acs_filters_applied_manifest.json",
+      " M output/tables/provenance/acs_nfip_match_manifest.json",
+      " M output/tables/provenance/acs_race_load_manifest.json",
+      " M output/tables/provenance/nfip_data_load_manifest.json",
+      " M output/tables/provenance/nfip_filters_applied_manifest.json",
+      " M output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
+      " M output/tables/sq1/diagnostics/09e_income_basis_comparison.csv",
+      " M output/tables/sq1/diagnostics/09e_income_basis_excluded_tracts.csv",
+      " M output/tables/sq1/sq1_income_basis_manifest.json",
+      " M output/tables/sq1/sq1_primary_manifest.json",
+      " M output/tables/sq1/sq1_response_link_manifest.json",
+      " M output/tables/sq1/sq1_robustness_manifest.json",
+      " M output/tables/sq1_B25119/sq1_primary_manifest.json",
+      " M output/tables/sq2/sq2_indicators_manifest.json",
+      " M output/tables/sq2/sq2_regime_coefficients_manifest.json",
+      " M output/tables/sq2/sq2_robustness_manifest.json",
+      " M output/tables/sq2/sq2_slopes_manifest.json",
+      " M output/tables/sq2/threshold_h3_hls_grid.csv",
+      " M output/tables/sq2/threshold_h3_hls_set.csv",
+      " M output/tables/sq2/threshold_h3_hls_set_b999.csv",
+      " M output/tables/sq2/threshold_h3_manifest.json",
+      " M output/tables/sq2/threshold_h3_slopes_over_set.parquet",
+      " M output/tables/sq2/threshold_h3_slopes_summary.csv",
+      " M output/tables/sq2/threshold_h3_summary.csv",
+      " M output/tables/sq3/h6b_changes/05_h6b_baseline_freeze_validation.csv",
+      " M output/tables/sq3/h6b_changes/supporting/02_h6b_contemporaneous_sensitivity_validation.csv",
+      " M output/tables/sq3/sq3_equity_manifest.json"
+    ],
     "untracked_artefacts_ignored": 12,
-    "allow_dirty_flag": false,
-    "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
+    "allow_dirty_flag": true,
+    "reproducibility_status": "DIRTY working tree, permitted by --allow-dirty: the outputs correspond to the recorded commit PLUS uncommitted changes and must not be cited as reproducible from that commit"
   },
   "inputs": [
     {
       "path": "data/processed/acs_analysis_2024.parquet",
-      "sha256": "dbfbfed5c016e55bc9e1f9361b9585c0fe1e39249a1cfdc0b075203ba789ec66"
+      "sha256": "e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3"
     },
     {
       "path": "data/processed/acs_analysis_2023.parquet",
-      "sha256": "6676af53e76ae55974bf5f22948d099f0db3c922ce636725b3de005cb98a63ca"
+      "sha256": "0fff6da759613d7988243df8b313dc89d6ef39a8e27fc0aa10007825e07ab2c5"
     },
     {
       "path": "data/processed/acs_race_2024.parquet",
@@ -50,37 +91,37 @@
     "inputs": [
       {
         "path": "data/processed/acs_analysis_2024.parquet",
-        "sha256": "dbfbfed5c016e55bc9e1f9361b9585c0fe1e39249a1cfdc0b075203ba789ec66",
-        "size_bytes": 9517162,
-        "modified_utc": "2026-08-19T14:02:56+00:00",
+        "sha256": "e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3",
+        "size_bytes": 9457683,
+        "modified_utc": "2026-09-14T17:20:33+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/acs_analysis_2023.parquet",
-        "sha256": "6676af53e76ae55974bf5f22948d099f0db3c922ce636725b3de005cb98a63ca",
-        "size_bytes": 9543342,
-        "modified_utc": "2026-08-19T14:02:55+00:00",
+        "sha256": "0fff6da759613d7988243df8b313dc89d6ef39a8e27fc0aa10007825e07ab2c5",
+        "size_bytes": 9508481,
+        "modified_utc": "2026-09-14T17:20:31+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/acs_race_2024.parquet",
         "sha256": "864ae8e9a7acf5509f26ae90f56ee593cfa883f6620810537b900ea0ab6331d1",
         "size_bytes": 6063913,
-        "modified_utc": "2026-08-18T17:23:48+00:00",
+        "modified_utc": "2026-09-14T17:19:38+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/dyn_panel_tract.parquet",
         "sha256": "c6ed9751da065fed9fdeb2dfe4d1928b257f881720b7451f80d210a5772ca161",
         "size_bytes": 4626276,
-        "modified_utc": "2026-08-25T15:06:32+00:00",
+        "modified_utc": "2026-09-14T18:02:26+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/nri_flood_index_tract.parquet",
         "sha256": "df8dd93518f9726663df6072f36bc1374bd9efbd36ac28187a334c8328aecac2",
         "size_bytes": 5054745,
-        "modified_utc": "2026-08-02T14:33:25+00:00",
+        "modified_utc": "2026-09-14T17:22:29+00:00",
         "status": "read"
       }
     ],

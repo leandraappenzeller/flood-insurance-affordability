@@ -1,11 +1,14 @@
 {
   "analysis": "SQ1 primary \u2014 post-RR 2.0 FIAR distribution and benchmark comparison",
+  "pair": "primary",
+  "universe": "owner_sfh",
+  "pass_role": "primary",
   "role": "primary",
   "research_question": "What is the post-RR 2.0 distribution of household flood-insurance burden across U.S. census tracts under fully implemented risk-based pricing, and how does it compare to pre-reform benchmarks?",
   "hypothesis": "H1 (directional): fully implemented risk-based pricing is associated with a FIAR above the pre-reform literature benchmark (CBO 2017).",
   "hypothesis_direction": "one-sided (above benchmark), approved 2026-07-27",
-  "executed_utc": "2026-08-25T14:59:45+00:00",
-  "runtime_seconds": 52.29408359527588,
+  "executed_utc": "2026-09-14T17:28:38+00:00",
+  "runtime_seconds": 84.435959815979,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,13 +22,22 @@
     }
   },
   "git": {
-    "commit": "923aaaa22e99cf9510af79658af771759c7040ba",
+    "commit": "1657ca7309f80a5771b53dd7fff1b742af6bbccf",
     "branch": "sq-analysis",
-    "working_tree_dirty": false,
-    "dirty_entries": [],
+    "working_tree_dirty": true,
+    "dirty_entries": [
+      "M output/tables/nri/nri_manifest.json",
+      " M output/tables/provenance/acs_data_load_manifest.json",
+      " M output/tables/provenance/acs_filters_applied_manifest.json",
+      " M output/tables/provenance/acs_nfip_match_manifest.json",
+      " M output/tables/provenance/acs_race_load_manifest.json",
+      " M output/tables/provenance/nfip_data_load_manifest.json",
+      " M output/tables/provenance/nfip_filters_applied_manifest.json",
+      " M output/tables/sq1/sq1_primary_manifest.json"
+    ],
     "untracked_artefacts_ignored": 12,
-    "allow_dirty_flag": false,
-    "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
+    "allow_dirty_flag": true,
+    "reproducibility_status": "DIRTY working tree, permitted by --allow-dirty: the outputs correspond to the recorded commit PLUS uncommitted changes and must not be cited as reproducible from that commit"
   },
   "inputs": [
     {
@@ -59,35 +71,35 @@
         "path": "data/processed/matched_tract_B25119_owner_2023.parquet",
         "sha256": "398bba810faad7684fca8c201422f7a75f7c33c1a0197404ddbeba3be51d206c",
         "size_bytes": 1357753,
-        "modified_utc": "2026-08-25T14:37:56+00:00",
+        "modified_utc": "2026-09-14T17:21:01+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/matched_tract_B25119_owner_2024.parquet",
         "sha256": "943b767f252023b8ba18b0b2ef79bb42128970a99d7ee50c659d07a7f2121abc",
         "size_bytes": 1362249,
-        "modified_utc": "2026-08-25T14:38:00+00:00",
+        "modified_utc": "2026-09-14T17:21:12+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/fiar_sample_counts_B25119_owner.csv",
         "sha256": "8d6619c5a035741f3b1bd21bca55cc4085c1c59c470c32223f84de357a73647f",
         "size_bytes": 161,
-        "modified_utc": "2026-08-25T14:38:00+00:00",
+        "modified_utc": "2026-09-14T17:21:12+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/fiar_unmatched_tracts_B25119_owner.csv",
         "sha256": "50a1ae0e7e3933a7a82dfe325b3cb09bc975b69bfde88ed471464182d459fcad",
         "size_bytes": 353625,
-        "modified_utc": "2026-08-25T14:38:00+00:00",
+        "modified_utc": "2026-09-14T17:21:12+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/nfip_sfh_analysis.parquet",
         "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
         "size_bytes": 271887983,
-        "modified_utc": "2026-08-25T14:35:26+00:00",
+        "modified_utc": "2026-09-14T15:24:56+00:00",
         "status": "read"
       },
       {

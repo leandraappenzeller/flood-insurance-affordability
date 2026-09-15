@@ -1,8 +1,11 @@
 {
   "analysis": "SQ3 Part IV \u2014 CRS institutional context (recorded classification incidence and rating strength)",
   "script": "11d_SQ3_crs_context.py",
-  "executed_utc": "2026-08-25T16:41:02+00:00",
-  "runtime_seconds": 29.853,
+  "pair": "primary",
+  "universe": "owner_sfh",
+  "pass_role": "primary",
+  "executed_utc": "2026-09-15T05:40:34+00:00",
+  "runtime_seconds": 24.141,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -16,13 +19,55 @@
     }
   },
   "git": {
-    "commit": "33c7af8ca81568d151ec383600405e0d373f41fb",
+    "commit": "1657ca7309f80a5771b53dd7fff1b742af6bbccf",
     "branch": "sq-analysis",
-    "working_tree_dirty": false,
-    "dirty_entries": [],
+    "working_tree_dirty": true,
+    "dirty_entries": [
+      "M output/tables/diagnostics/equity_reconstruction/candidate/02_h6b_contemporaneous_sensitivity_validation.csv",
+      " M output/tables/diagnostics/equity_reconstruction/candidate/05_h6b_baseline_freeze_validation.csv",
+      " M output/tables/diagnostics/sq2_eta_bandwidth_CDI.csv",
+      " M output/tables/diagnostics/sq2_eta_bandwidth_CER.csv",
+      " M output/tables/diagnostics/sq2_eta_bandwidth_DII.csv",
+      " M output/tables/diagnostics/sq2_eta_diagnostics_manifest.json",
+      " M output/tables/diagnostics/sq2_hls_mandatory_points.csv",
+      " M output/tables/diagnostics/sq2_hls_mandatory_points_manifest.json",
+      " M output/tables/nri/nri_manifest.json",
+      " M output/tables/provenance/acs_data_load_manifest.json",
+      " M output/tables/provenance/acs_filters_applied_manifest.json",
+      " M output/tables/provenance/acs_nfip_match_manifest.json",
+      " M output/tables/provenance/acs_race_load_manifest.json",
+      " M output/tables/provenance/nfip_data_load_manifest.json",
+      " M output/tables/provenance/nfip_filters_applied_manifest.json",
+      " M output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
+      " M output/tables/sq1/diagnostics/09e_income_basis_comparison.csv",
+      " M output/tables/sq1/diagnostics/09e_income_basis_excluded_tracts.csv",
+      " M output/tables/sq1/sq1_income_basis_manifest.json",
+      " M output/tables/sq1/sq1_primary_manifest.json",
+      " M output/tables/sq1/sq1_response_link_manifest.json",
+      " M output/tables/sq1/sq1_robustness_manifest.json",
+      " M output/tables/sq1_B25119/sq1_primary_manifest.json",
+      " M output/tables/sq2/sq2_indicators_manifest.json",
+      " M output/tables/sq2/sq2_regime_coefficients_manifest.json",
+      " M output/tables/sq2/sq2_robustness_manifest.json",
+      " M output/tables/sq2/sq2_slopes_manifest.json",
+      " M output/tables/sq2/threshold_h3_hls_grid.csv",
+      " M output/tables/sq2/threshold_h3_hls_set.csv",
+      " M output/tables/sq2/threshold_h3_hls_set_b999.csv",
+      " M output/tables/sq2/threshold_h3_manifest.json",
+      " M output/tables/sq2/threshold_h3_slopes_over_set.parquet",
+      " M output/tables/sq2/threshold_h3_slopes_summary.csv",
+      " M output/tables/sq2/threshold_h3_summary.csv",
+      " M output/tables/sq3/appendix/mandatory_purchase/sq3_mandatory_purchase_manifest.json",
+      " M output/tables/sq3/crs/20_crs_summary_2024.csv",
+      " M output/tables/sq3/crs/sq3_crs_context_manifest.json",
+      " M output/tables/sq3/h6b_changes/05_h6b_baseline_freeze_validation.csv",
+      " M output/tables/sq3/h6b_changes/supporting/02_h6b_contemporaneous_sensitivity_validation.csv",
+      " M output/tables/sq3/sq3_equity_manifest.json",
+      " M output/tables/sq3/sq3_robustness_manifest.json"
+    ],
     "untracked_artefacts_ignored": 12,
-    "allow_dirty_flag": false,
-    "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
+    "allow_dirty_flag": true,
+    "reproducibility_status": "DIRTY working tree, permitted by --allow-dirty: the outputs correspond to the recorded commit PLUS uncommitted changes and must not be cited as reproducible from that commit"
   },
   "inputs": [
     {
@@ -31,7 +76,7 @@
     },
     {
       "path": "data/processed/acs_analysis_2024.parquet",
-      "sha256": "dbfbfed5c016e55bc9e1f9361b9585c0fe1e39249a1cfdc0b075203ba789ec66"
+      "sha256": "e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3"
     },
     {
       "path": "data/processed/acs_race_2024.parquet",
@@ -44,21 +89,21 @@
         "path": "data/processed/nfip_sfh_analysis.parquet",
         "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
         "size_bytes": 271887983,
-        "modified_utc": "2026-08-25T14:35:26+00:00",
+        "modified_utc": "2026-09-14T15:24:56+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/acs_analysis_2024.parquet",
-        "sha256": "dbfbfed5c016e55bc9e1f9361b9585c0fe1e39249a1cfdc0b075203ba789ec66",
-        "size_bytes": 9517162,
-        "modified_utc": "2026-08-19T14:02:56+00:00",
+        "sha256": "e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3",
+        "size_bytes": 9457683,
+        "modified_utc": "2026-09-14T17:20:33+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/acs_race_2024.parquet",
         "sha256": "864ae8e9a7acf5509f26ae90f56ee593cfa883f6620810537b900ea0ab6331d1",
         "size_bytes": 6063913,
-        "modified_utc": "2026-08-18T17:23:48+00:00",
+        "modified_utc": "2026-09-14T17:19:38+00:00",
         "status": "read"
       }
     ],

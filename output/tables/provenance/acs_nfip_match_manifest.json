@@ -1,8 +1,11 @@
 {
   "analysis": "ACS x NFIP tract match: the matched per-tract panel, one set per income basis",
   "script": "07_acs_nfip_match.py",
-  "executed_utc": "2026-08-25T14:38:00+00:00",
-  "runtime_seconds": 10.031,
+  "pair": "primary",
+  "universe": "owner_sfh",
+  "pass_role": "primary",
+  "executed_utc": "2026-09-14T17:21:12+00:00",
+  "runtime_seconds": 27.123,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -16,13 +19,19 @@
     }
   },
   "git": {
-    "commit": "0d5ae45eae85dfe7f6b1436255402173ba5c2b8f",
+    "commit": "1657ca7309f80a5771b53dd7fff1b742af6bbccf",
     "branch": "sq-analysis",
-    "working_tree_dirty": false,
-    "dirty_entries": [],
+    "working_tree_dirty": true,
+    "dirty_entries": [
+      "M output/tables/provenance/acs_data_load_manifest.json",
+      " M output/tables/provenance/acs_filters_applied_manifest.json",
+      " M output/tables/provenance/acs_race_load_manifest.json",
+      " M output/tables/provenance/nfip_data_load_manifest.json",
+      " M output/tables/provenance/nfip_filters_applied_manifest.json"
+    ],
     "untracked_artefacts_ignored": 12,
-    "allow_dirty_flag": false,
-    "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
+    "allow_dirty_flag": true,
+    "reproducibility_status": "DIRTY working tree, permitted by --allow-dirty: the outputs correspond to the recorded commit PLUS uncommitted changes and must not be cited as reproducible from that commit"
   },
   "inputs": [
     {
@@ -31,27 +40,27 @@
     },
     {
       "path": "data/processed/acs_analysis_2023.parquet",
-      "sha256": "6676af53e76ae55974bf5f22948d099f0db3c922ce636725b3de005cb98a63ca"
+      "sha256": "0fff6da759613d7988243df8b313dc89d6ef39a8e27fc0aa10007825e07ab2c5"
     },
     {
       "path": "data/raw/acs_B19013_2023.parquet",
-      "sha256": "de329df96d0eb6916a47bbf34e89137502d9af6b69d0d077132aaf608cc52b7b"
+      "sha256": "74706768a13698af2016a8b22a5cd68202f3ef70adff1f4252d86f3709280e81"
     },
     {
       "path": "data/raw/acs_B25119_2023.parquet",
-      "sha256": "50ca613f71982876e09e2b2ffd7771b8d77eb89f39ec1c353ac2e461ee16d630"
+      "sha256": "833ce1bca08b44bcb33abe089b158ec6cc84c003903118dd7e793d4c165cabd5"
     },
     {
       "path": "data/processed/acs_analysis_2024.parquet",
-      "sha256": "dbfbfed5c016e55bc9e1f9361b9585c0fe1e39249a1cfdc0b075203ba789ec66"
+      "sha256": "e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3"
     },
     {
       "path": "data/raw/acs_B19013_2024.parquet",
-      "sha256": "cc9054715cd88ed8ceeae318b361aefa40fea37801fa00083ad6e451d6ef59db"
+      "sha256": "2e4d3023b027bc49e0391339e65cc0eaa2b09ab3816e97a76fb372e62e09ba44"
     },
     {
       "path": "data/raw/acs_B25119_2024.parquet",
-      "sha256": "3be06947594abba74a0f7a6bea33d7147184721219332621f97f2b98745d314e"
+      "sha256": "f0469b22113bb99d443a7f9832b427977af75d3600de6390f5977b1862c7a028"
     },
     {
       "path": "data/raw/tab20_tract20_tract10_natl.txt",
@@ -68,49 +77,49 @@
         "path": "data/processed/nfip_sfh_analysis.parquet",
         "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
         "size_bytes": 271887983,
-        "modified_utc": "2026-08-25T14:35:26+00:00",
+        "modified_utc": "2026-09-14T15:24:56+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/acs_analysis_2023.parquet",
-        "sha256": "6676af53e76ae55974bf5f22948d099f0db3c922ce636725b3de005cb98a63ca",
-        "size_bytes": 9543342,
-        "modified_utc": "2026-08-19T14:02:55+00:00",
+        "sha256": "0fff6da759613d7988243df8b313dc89d6ef39a8e27fc0aa10007825e07ab2c5",
+        "size_bytes": 9508481,
+        "modified_utc": "2026-09-14T17:20:31+00:00",
         "status": "read"
       },
       {
         "path": "data/raw/acs_B19013_2023.parquet",
-        "sha256": "de329df96d0eb6916a47bbf34e89137502d9af6b69d0d077132aaf608cc52b7b",
-        "size_bytes": 2645477,
-        "modified_utc": "2026-07-27T12:36:45+00:00",
+        "sha256": "74706768a13698af2016a8b22a5cd68202f3ef70adff1f4252d86f3709280e81",
+        "size_bytes": 2559364,
+        "modified_utc": "2026-09-14T16:08:09+00:00",
         "status": "read"
       },
       {
         "path": "data/raw/acs_B25119_2023.parquet",
-        "sha256": "50ca613f71982876e09e2b2ffd7771b8d77eb89f39ec1c353ac2e461ee16d630",
-        "size_bytes": 3749749,
-        "modified_utc": "2026-07-27T12:41:18+00:00",
+        "sha256": "833ce1bca08b44bcb33abe089b158ec6cc84c003903118dd7e793d4c165cabd5",
+        "size_bytes": 3630693,
+        "modified_utc": "2026-09-14T16:22:04+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/acs_analysis_2024.parquet",
-        "sha256": "dbfbfed5c016e55bc9e1f9361b9585c0fe1e39249a1cfdc0b075203ba789ec66",
-        "size_bytes": 9517162,
-        "modified_utc": "2026-08-19T14:02:56+00:00",
+        "sha256": "e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3",
+        "size_bytes": 9457683,
+        "modified_utc": "2026-09-14T17:20:33+00:00",
         "status": "read"
       },
       {
         "path": "data/raw/acs_B19013_2024.parquet",
-        "sha256": "cc9054715cd88ed8ceeae318b361aefa40fea37801fa00083ad6e451d6ef59db",
-        "size_bytes": 2514797,
-        "modified_utc": "2026-07-27T12:42:07+00:00",
+        "sha256": "2e4d3023b027bc49e0391339e65cc0eaa2b09ab3816e97a76fb372e62e09ba44",
+        "size_bytes": 2388368,
+        "modified_utc": "2026-09-14T16:29:34+00:00",
         "status": "read"
       },
       {
         "path": "data/raw/acs_B25119_2024.parquet",
-        "sha256": "3be06947594abba74a0f7a6bea33d7147184721219332621f97f2b98745d314e",
-        "size_bytes": 3826932,
-        "modified_utc": "2026-07-27T12:46:42+00:00",
+        "sha256": "f0469b22113bb99d443a7f9832b427977af75d3600de6390f5977b1862c7a028",
+        "size_bytes": 3732646,
+        "modified_utc": "2026-09-14T16:39:05+00:00",
         "status": "read"
       },
       {

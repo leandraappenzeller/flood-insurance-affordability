@@ -1,8 +1,11 @@
 {
   "analysis": "SQ2 dynamic coverage-erosion indicators (CER / CDI / DII / CTU), national",
   "script": "10_SQ2_indicators.py",
-  "executed_utc": "2026-08-25T15:06:32+00:00",
-  "runtime_seconds": 198.536,
+  "pair": "primary",
+  "universe": "owner_sfh",
+  "pass_role": "primary",
+  "executed_utc": "2026-09-14T18:02:26+00:00",
+  "runtime_seconds": 105.935,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -16,13 +19,29 @@
     }
   },
   "git": {
-    "commit": "1cf9427aaa245ff7d70a70efad452bc7b11d01ec",
+    "commit": "1657ca7309f80a5771b53dd7fff1b742af6bbccf",
     "branch": "sq-analysis",
-    "working_tree_dirty": false,
-    "dirty_entries": [],
+    "working_tree_dirty": true,
+    "dirty_entries": [
+      "M output/tables/nri/nri_manifest.json",
+      " M output/tables/provenance/acs_data_load_manifest.json",
+      " M output/tables/provenance/acs_filters_applied_manifest.json",
+      " M output/tables/provenance/acs_nfip_match_manifest.json",
+      " M output/tables/provenance/acs_race_load_manifest.json",
+      " M output/tables/provenance/nfip_data_load_manifest.json",
+      " M output/tables/provenance/nfip_filters_applied_manifest.json",
+      " M output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
+      " M output/tables/sq1/diagnostics/09e_income_basis_comparison.csv",
+      " M output/tables/sq1/diagnostics/09e_income_basis_excluded_tracts.csv",
+      " M output/tables/sq1/sq1_income_basis_manifest.json",
+      " M output/tables/sq1/sq1_primary_manifest.json",
+      " M output/tables/sq1/sq1_response_link_manifest.json",
+      " M output/tables/sq1/sq1_robustness_manifest.json",
+      " M output/tables/sq1_B25119/sq1_primary_manifest.json"
+    ],
     "untracked_artefacts_ignored": 12,
-    "allow_dirty_flag": false,
-    "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
+    "allow_dirty_flag": true,
+    "reproducibility_status": "DIRTY working tree, permitted by --allow-dirty: the outputs correspond to the recorded commit PLUS uncommitted changes and must not be cited as reproducible from that commit"
   },
   "inputs": [
     {
@@ -43,11 +62,11 @@
     },
     {
       "path": "data/processed/acs_analysis_2023.parquet",
-      "sha256": "6676af53e76ae55974bf5f22948d099f0db3c922ce636725b3de005cb98a63ca"
+      "sha256": "0fff6da759613d7988243df8b313dc89d6ef39a8e27fc0aa10007825e07ab2c5"
     },
     {
       "path": "data/processed/acs_analysis_2024.parquet",
-      "sha256": "dbfbfed5c016e55bc9e1f9361b9585c0fe1e39249a1cfdc0b075203ba789ec66"
+      "sha256": "e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3"
     }
   ],
   "provenance": {
@@ -56,7 +75,7 @@
         "path": "data/processed/nfip_sfh_analysis.parquet",
         "sha256": "13b2d97dee75cacfd119f2cbe725273ef538d6cc0b0065a35b2f407f9522c28a",
         "size_bytes": 271887983,
-        "modified_utc": "2026-08-25T14:35:26+00:00",
+        "modified_utc": "2026-09-14T15:24:56+00:00",
         "status": "read"
       },
       {
@@ -77,21 +96,21 @@
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
         "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
         "size_bytes": 5768457,
-        "modified_utc": "2026-08-25T14:39:43+00:00",
+        "modified_utc": "2026-09-14T17:23:51+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/acs_analysis_2023.parquet",
-        "sha256": "6676af53e76ae55974bf5f22948d099f0db3c922ce636725b3de005cb98a63ca",
-        "size_bytes": 9543342,
-        "modified_utc": "2026-08-19T14:02:55+00:00",
+        "sha256": "0fff6da759613d7988243df8b313dc89d6ef39a8e27fc0aa10007825e07ab2c5",
+        "size_bytes": 9508481,
+        "modified_utc": "2026-09-14T17:20:31+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/acs_analysis_2024.parquet",
-        "sha256": "dbfbfed5c016e55bc9e1f9361b9585c0fe1e39249a1cfdc0b075203ba789ec66",
-        "size_bytes": 9517162,
-        "modified_utc": "2026-08-19T14:02:56+00:00",
+        "sha256": "e3c47711d3bdb50b5bc97a3b599027ba4d053404c0cefd94b8d5ba37f349c1b3",
+        "size_bytes": 9457683,
+        "modified_utc": "2026-09-14T17:20:33+00:00",
         "status": "read"
       }
     ],

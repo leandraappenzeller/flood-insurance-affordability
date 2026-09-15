@@ -1,10 +1,13 @@
 {
   "analysis": "SQ1 appendix \u2014 supplementary Choi et al. (2024) mean-premium comparison",
   "script": "src/09d_benchmark_appendix.py",
+  "pair": "primary",
+  "universe": "owner_sfh",
+  "pass_role": "primary",
   "role": "appendix (supplementary)",
   "purpose": "Evaluate whether the SQ1 burden result is sensitive to replacing the tract median premium with the tract mean premium, and locate the resulting measure relative to the 1% value reported by Choi et al. (2024).",
-  "executed_utc": "2026-08-25T14:55:50+00:00",
-  "runtime_seconds": 6.49670672416687,
+  "executed_utc": "2026-09-14T17:56:00+00:00",
+  "runtime_seconds": 4.6149609088897705,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -18,13 +21,25 @@
     }
   },
   "git": {
-    "commit": "b3502d3e19d171371a181c373be4561b80cc1fb3",
+    "commit": "1657ca7309f80a5771b53dd7fff1b742af6bbccf",
     "branch": "sq-analysis",
-    "working_tree_dirty": false,
-    "dirty_entries": [],
+    "working_tree_dirty": true,
+    "dirty_entries": [
+      "M output/tables/nri/nri_manifest.json",
+      " M output/tables/provenance/acs_data_load_manifest.json",
+      " M output/tables/provenance/acs_filters_applied_manifest.json",
+      " M output/tables/provenance/acs_nfip_match_manifest.json",
+      " M output/tables/provenance/acs_race_load_manifest.json",
+      " M output/tables/provenance/nfip_data_load_manifest.json",
+      " M output/tables/provenance/nfip_filters_applied_manifest.json",
+      " M output/tables/sq1/sq1_primary_manifest.json",
+      " M output/tables/sq1/sq1_response_link_manifest.json",
+      " M output/tables/sq1/sq1_robustness_manifest.json",
+      " M output/tables/sq1_B25119/sq1_primary_manifest.json"
+    ],
     "untracked_artefacts_ignored": 12,
-    "allow_dirty_flag": false,
-    "reproducibility_status": "clean working tree: the outputs correspond exactly to the recorded commit"
+    "allow_dirty_flag": true,
+    "reproducibility_status": "DIRTY working tree, permitted by --allow-dirty: the outputs correspond to the recorded commit PLUS uncommitted changes and must not be cited as reproducible from that commit"
   },
   "input_hashes": {
     "data/processed/fiar_tract_B19013_2023.parquet": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
@@ -40,14 +55,14 @@
         "path": "data/processed/fiar_tract_B19013_2023.parquet",
         "sha256": "918119dcc1a79131e25b5c11422b726e02fd1d29f58a6145d51f47d45acf5d11",
         "size_bytes": 5768457,
-        "modified_utc": "2026-08-25T14:39:43+00:00",
+        "modified_utc": "2026-09-14T17:23:51+00:00",
         "status": "read"
       },
       {
         "path": "data/processed/fiar_tract_B19013_2024.parquet",
         "sha256": "76f3840a734ace74d50ac2e3c175393b8f15a55285c7103b460ef229acca37ba",
         "size_bytes": 5783846,
-        "modified_utc": "2026-08-25T14:39:43+00:00",
+        "modified_utc": "2026-09-14T17:23:51+00:00",
         "status": "read"
       }
     ],

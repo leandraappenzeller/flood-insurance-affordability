@@ -1,8 +1,11 @@
 {
   "analysis": "NFIP structural pre-filter: single-family residences in force in the analysis years",
   "script": "00_nfip_data_load.py",
-  "executed_utc": "2026-08-25T14:30:45+00:00",
-  "runtime_seconds": 36.447,
+  "pair": "primary",
+  "universe": "owner_sfh",
+  "pass_role": "primary",
+  "executed_utc": "2026-09-14T15:18:57+00:00",
+  "runtime_seconds": 66.27,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -16,7 +19,7 @@
     }
   },
   "git": {
-    "commit": "a4be35c622792469abe2ce41231b931f462b07a4",
+    "commit": "1657ca7309f80a5771b53dd7fff1b742af6bbccf",
     "branch": "sq-analysis",
     "working_tree_dirty": false,
     "dirty_entries": [],
