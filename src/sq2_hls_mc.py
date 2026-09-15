@@ -2,6 +2,14 @@
 SQ2_HLS_MC.PY — Part D of brief 3: Monte Carlo validation of the HLS grid
 bootstrap, BEFORE Part C touches real data.
 
+ARCHIVED METHOD EVIDENCE, NOT A PIPELINE STAGE (CL-1 B3, 2026-09-16). Nothing in
+the pipeline imports this module's results; its committed coverage table
+(output/tables/diagnostics/sq2_hls_mc/sq2_hls_mc_coverage.csv) is the validation
+record A.7 cites, and docs/decisions_sq2.md says it is not re-run. READ THE
+BANDWIDTH PARAGRAPHS BELOW AS HISTORY: the leave-one-out CV rule they describe
+was withdrawn on 2026-08-21 for the Epanechnikov rule of thumb with c = 1
+(sq2_hls.ROT_C); cv_bandwidth is kept as the superseded method record.
+
 Everything here is cited to `docs/sq2_hls_grid_bootstrap_algorithm.md` at commit
 109e056. The designs, the jump sizes, the grids, the replication count and the
 published coverage targets are A.7's; the statistic and the bootstrap are A.3 to

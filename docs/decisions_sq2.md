@@ -1290,3 +1290,53 @@ declared in `SQ2T_FIG2_SUMMARY_COLUMNS`; the cell stem is asked of
 `10_SQ2_threshold.intermediates_stem()` through one cached loader
 (`sq2_threshold_module()`); the stale docstring entry is rewritten. Guarded by
 tests/test_figure_input_contracts.py section G.
+
+## CL-1 B3 — documentation and comment rot (2026-09-16)
+
+Docstrings and comments only; proven by an AST comparison with docstrings
+stripped (identical before and after in every touched module), so no statement,
+f-string or format constant changed and no artefact can move.
+
+Corrected: the stage map in 10_SQ2_threshold's module docstring (Stage 2b names
+the HLS set as primary and the Hansen LR set as the comparison layer; Stage 4A
+is the D-C intersection-union test; Stage 4B is a descriptive estimate plus, on
+bivariate cells, D-D's labelled jump test; Stage 5 has five categories; the
+twelve cells); `_design_matrix` (controls enter the censoring-controls cell, the
+thesis primary for CDI and DII since C2 — not "only in 10b"); the T-013 comment
+on the bandwidth columns (eta_bandwidth is structurally null, X-020; the kernel
+bandwidth is 5.1e-37 .. 3.9e-33 in the bivariate cells and 3.7e-12 .. 2.7e-3 in
+the controlled cells of run B); `print_h3_summary` (states what it prints and
+what it does not); 10b's OUTPUT section (the B = 999 HLS table is listed; the
+variant panels and collinearity diagnostic are not written); 13_figures' fig1
+docstring entry and in-code header (no band or interval is drawn; the
+county-block bar is retired); `validate_figure_inputs` (both roots; the
+pass-root note below); archived-method-evidence banners on sq2_hls_mc.py and
+sq2_hls_diagnostics.py (the CV bandwidth paragraphs of the MC docstring are
+history).
+
+Recorded with it:
+
+* **Existence p stays out of the sq2t Figure 2 H3 box (author decision,
+  2026-09-16).** It reports Stage 1, which belongs in text and tables, not in the
+  box that states the H3 test.
+* **write_pair_eligibility_delta — finding.** Never wired into main(); the
+  D-H-deciding table `pair_eligibility_delta.csv` has never been written; only
+  tests exercise the function. Kept with a banner; wiring it is the extension
+  tranche.
+* **A.10 bandwidth sensitivity not executed.** The declared A.10 grid (0.5, 2.0)
+  in `sq2_hls.ROT_C_SENSITIVITY` was never executed; E8 ran c in {1.5, 2}. No
+  run in CL-1.
+* **validate_figure_inputs under a pass.** Every check re-roots at base_dir, so
+  under FIA_PAIR / FIA_UNIVERSE it would check the primary tree; unreachable,
+  because 13_figures.main() calls require_primary_run first and 13_figures is in
+  PRIMARY_ONLY_STAGES. Docstring note only; no fix.
+
+## X-023 — root mixing in pass-capable SQ2 stages (2026-09-16, filed in CL-1)
+
+10_SQ2_threshold, 10e_SQ2_slopes and sq2_hls are not in PRIMARY_ONLY_STAGES, yet
+mix roots: 10's main() reads proc_dir from RUN_ROOT but writes results and
+intermediates through resolve_out_dirs(mode, base_dir) with base_dir from
+`__file__`; 10e reads BASE_DIR; sq2_hls writes the mandatory points under
+core_io.run_root() while 10 reads them via `__file__`. Under a pass the read and
+write roots can differ. Found read-only in CL-1 Phase 1 and not fully traced;
+out of CL-1 scope.

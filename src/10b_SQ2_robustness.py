@@ -67,11 +67,12 @@ OUTPUT
       weak-identification flags behind a downgraded verdict, where an imposed-tau
       outcome inherited its threshold support from, and -- for no_controls only --
       the tau_hat location comparison against the primary.
-  data/processed/robustness/threshold_h3_panel_*.parquet   (variant panels, scratch)
-      diagnostic: per outcome and PER REGIME at the primary tau_hat, the weighted
-      FIAR-control correlations, FIAR's VIF, the regime's size, and the regime's
-      FIAR-slope standard error with and without the controls. It quantifies the
-      PRECISION cost of conditioning; it selects no model and drops no control.
+  output/tables/sq2/threshold_h3_hls_set_b999.csv   one row: the HLS set of ONE
+      cell (HLS_B_SENS_CELL) re-run at B = 999, in threshold_h3_hls_set.csv's
+      schema and built by the same function, as the bootstrap-size sensitivity.
+  (No variant panels and no by-regime collinearity diagnostic are written any
+  more: the collinearity diagnostic was removed with the control-conditioning
+  variants on 2026-08-10, and this section still listed both until CL-1 B3.)
   output/tables/sq2/threshold_h2_year_change.csv   the H2 test. NOT a robustness
       output: a PRIMARY hypothesis test, hosted here because H2 must run on
       exactly the estimation samples this file already builds. One row per

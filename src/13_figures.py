@@ -300,11 +300,13 @@ Figures:
   inland expected annual loss, read from 08_NRI's nri_flood_index_tract.parquet,
   logarithmic blue scale; each windowed to its own state's tract polygons with
   the rest of the country as neutral context. County-level until 2026-08-03.
-  sq2t_fig1_hansen_lr_profile — SQ2/H3: Hansen (2000)'s concentrated objective
-  LR*_n(gamma) over the trimmed threshold grid, one line per coverage-erosion
-  indicator (CER/CDI/DII), with the c=7.35 critical line, the LR 95% region and —
-  drawn underneath, because it and not the LR band is the primary interval — the
-  county-block bootstrap CI. Reads threshold_h3_lr_profile_{outcome}.parquet.
+  sq2t_fig1_hansen_lr_profile — SQ2/H3: Hansen (2000)'s heteroskedasticity-
+  robust LR profile LR*_n(gamma) over the admissible grid, one line per
+  coverage-erosion indicator (CER/CDI/DII, FIAR x bivariate cells), with tau_hat
+  marked per outcome and the critical line from lr_critical_value. No band and no
+  interval is drawn: the Hansen LR set is the comparison layer, the primary set
+  is the HLS grid bootstrap (sq2t_fig6), and a band would claim a localisation the
+  sets do not have. Reads threshold_h3_lr_profile_{outcome}_FIAR_bivariate.parquet.
   sq2t_fig2_cer_regime_level_shift — SQ2/H3: the CER two-regime fit (FIAR x
   bivariate cell). Equal-tract binned CER vs FIAR with both fitted regime lines,
   tau_hat as a bare point estimate, and the two fitted values at tau_hat with
@@ -2635,9 +2637,16 @@ def validate_figure_inputs(base_dir: str = BASE_DIR) -> "dict[str, int]":
       * the registry resolves to 92 distinct output paths.
 
     COVERAGE, STATED HONESTLY. The path check sees every fully constant
-    os.path.join(BASE_DIR, ...) in this file -- reads and directory constants
-    alike, which is what it took to catch all three sites the case-study
-    migration left behind. A path assembled from a variable is invisible to any
+    os.path.join(BASE_DIR|RUN_ROOT, ...) in this file -- reads and directory
+    constants alike, which is what it took to catch all three sites the
+    case-study migration left behind.
+
+    ROOTS. Every check here is rooted at *base_dir*, and a RUN_ROOT join is
+    reduced to its repo-relative path and re-rooted there. Under a pass
+    (FIA_PAIR / FIA_UNIVERSE) that would check the PRIMARY tree, not the pass's.
+    It is unreachable in practice: main() calls
+    core_io.require_primary_run("13_figures") before this function, and
+    13_figures is in PRIMARY_ONLY_STAGES (assessed CL-1 Phase 1, 2026-09-16). A path assembled from a variable is invisible to any
     structural scan; those are held to the contract by figure_source_path()
     instead, which has no second string to drift from. There is no runtime
     interception of every open() in an 11,000-line stage, and adding one would be
@@ -6798,13 +6807,12 @@ def _generate_figures() -> None:
     # intensive). A deep, narrow well = a sharply located threshold; a flat trough =
     # a τ̂ the data barely prefer over its neighbours.
     #
-    # TWO INTERVALS, DELIBERATELY BOTH SHOWN. The shaded band is Hansen's own LR
-    # region {γ : LR*_n(γ) ≤ 7.35} (Table I, 95%), which assumes INDEPENDENT
-    # observations. This project's primary interval is the county-block bootstrap,
-    # drawn as the bar underneath, because NFIP take-up is correlated within a
-    # county. Where the bootstrap bar is the wider of the two, that width IS the
-    # result — the LR band is not a second opinion to choose between, it is the same
-    # curve read under an assumption the data do not satisfy.
+    # NO INTERVAL IS DRAWN (comment corrected CL-1 B3, 2026-09-16). The profile is
+    # plotted against its critical line, so the accepted candidates can be read
+    # off directly; see _stage2_hook_draw_uncertainty for why no band is shaded.
+    # The county-block bootstrap bar this comment used to describe was retired
+    # with county-level H3 inference (D4, D7), and the Hansen LR set is the
+    # comparison layer -- the primary set is the HLS grid bootstrap (fig6).
     _sq2t_lr = {o: _sq2t_read(
                     os.path.join(_SQ2T_PROC,
                                  f"threshold_h3_lr_profile_{_sq2t_stem(o)}.parquet"),

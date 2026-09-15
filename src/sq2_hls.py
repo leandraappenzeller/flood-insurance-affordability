@@ -72,6 +72,10 @@ CV_N_POINTS: int = 40
 #: constant: a = c * 2.344 * s_q * n^(-1/5) with c = 1, chosen a priori. K4
 #: (n a^3 -> inf) then holds by construction, since a ~ n^(-1/5) gives
 #: n a^3 ~ n^(2/5). c in {0.5, 2} is the A.10 sensitivity, not a search.
+#: NOT EXECUTED (recorded CL-1 B3, 2026-09-16): no production code runs
+#: ROT_C_SENSITIVITY; the declared A.10 grid (0.5, 2.0) was never executed. The
+#: bandwidth-constant diagnostic that did run is E8 in sq2_hls_diagnostics.py,
+#: with c in {1.5, 2}.
 ROT_C: float = 1.0
 ROT_C_SENSITIVITY: tuple[float, ...] = (0.5, 2.0)
 

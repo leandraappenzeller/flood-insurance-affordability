@@ -11,19 +11,28 @@ THE FIVE STAGES, in the order main() runs them:
   1   EXISTENCE   heteroskedasticity-robust sup-LM of the joint no-threshold
                   null; wild bootstrap, FULL admissible grid, no cap (D-B).
   2a  LOCATION    tau_hat = argmin SSE(gamma) over admissible OBSERVED values.
-  2b  UNCERTAINTY Hansen heteroskedastic LR set, quadratic nuisance scale
-                  (nonpar=1 primary, D8.1), kept as a SET, never a hull (D8.3).
-                  SUPERSEDED as primary 2026-08-22 by the HLS grid-bootstrap set
-                  (docs/sq2_hls_grid_bootstrap_algorithm.md); tau_ci_* stay as
-                  the Hansen comparison layer (2026-08-24). Decides nothing.
+  2b  UNCERTAINTY PRIMARY: the HLS (2019) grid-bootstrap confidence SET
+                  (2026-08-22, docs/sq2_hls_grid_bootstrap_algorithm.md), kept
+                  as a set, never a hull. COMPARISON LAYER: Hansen's
+                  heteroskedastic LR set with the quadratic nuisance scale
+                  (nonpar=1, D8.1) in the tau_ci_* columns (2026-08-24).
+                  Neither decides anything.
   3   REGIMES     fully switching OLS at tau_hat, HC0 covariance (D2, D4).
-  4A  SLOPE       the confirmatory test and the only one H3 rests on: one-sided,
-                  an intersection-union test (D3, D-C).
-  4B  LEVEL       fitted-value discontinuity, DESCRIPTIVE ONLY: no SE, no p, no
-                  interval, no verdict (D8.2, D9, D-D).
-  5   VERDICT     four exclusive categories from two inputs, Stage 1 and Stage 4A.
+  4A  SLOPE       the confirmatory slope test: an intersection-union test of
+                  beta_above > 0 AND delta_beta > 0, two one-sided HC0 tests,
+                  each at H3_ALPHA, no adjustment (D3, D-C).
+  4B  LEVEL       the fitted-value difference at tau_hat, a DESCRIPTIVE estimate
+                  (D8.2, D9). On bivariate cells only, D-D adds a labelled
+                  one-sided delta-method jump test (*_jumpspec columns),
+                  conditional on the jump specification, entering no verdict.
+  5   VERDICT     five exclusive categories (D-C added the fifth: the slope
+                  rises but deterioration does not) from Stage 1, the two
+                  Stage-4A components and the estimation status.
+Every stage runs on each of twelve cells: 2 threshold candidates (FIAR,
+poverty_rate) x 3 outcomes x 2 specifications (bivariate, censoring controls);
+one cell per outcome is the thesis primary (C2, D-E, D-F).
 NOT DONE HERE: no county-clustered or pairs-bootstrap H3 inference (D7, D8.4); no
-inferential test for Stage 4B; no forced kink-versus-jump label.
+test for the PRESENCE of a discontinuity; no forced kink-versus-jump label.
 
 PROVENANCE. The estimator follows the R Hansen distributes under hansen/; its
 three correspondences are ASSERTED BY TESTS, not described here -- grid rule
@@ -389,11 +398,14 @@ def _design_matrix(q: np.ndarray, X: np.ndarray, gamma: float,
     algebraically his two independent per-regime fits written as one stacked
     design (see the header's THEORY section).
 
-    X may have zero columns, and in the primary analysis it does: the thesis
-    model is bivariate (outcome on FIAR alone), so the design reduces to the
-    four switching columns. Controls enter only in the robustness variants of
-    10b_SQ2_robustness.py and in the Hansen replication, which passes his
-    three growth regressors through this same function.
+    X may have zero columns. In the BIVARIATE specification it does, and the
+    design reduces to the four switching columns. Since C2 (2026-08-20) the
+    CENSORING-CONTROLS specification passes its controls through this same
+    function -- one column for CDI, two for DII -- and for CDI and DII that cell
+    is the thesis primary (D-E). The Hansen replication passes his three growth
+    regressors through it as well. (Until CL-1 B3 this paragraph said the
+    thesis model was bivariate and that controls entered only in 10b; neither
+    has been true since C2, and no 10b variant carries controls.)
     """
     # PROVENANCE: Hansen thr_est.R L146-157, growth.R L72 — generalised to an
     # arbitrary control block X (his growth.R hard-codes its three regressors).
@@ -2964,6 +2976,11 @@ PAIR_ELIGIBILITY_DELTA_FILENAME = "pair_eligibility_delta.csv"
 def write_pair_eligibility_delta(proc_dir: str, results_dir: str) -> str | None:
     """How this pass's eligible tract set differs from the primary's, per year.
 
+    NEVER WIRED INTO main() (CL-1 B3, author decision 2026-09-16). Nothing in the
+    pipeline calls this function, so the D-H-deciding table has never been
+    written; only tests/test_pass_safety.py exercises it. Wiring it is the
+    extension tranche. Kept, not deleted, for that reason.
+
     D-H IS OPEN, AND THIS TABLE IS WHAT SHOULD DECIDE IT.
 
     Stage 07 retains a tract only if it matches ACS in the years the run asks
@@ -4428,12 +4445,15 @@ def build_h3_summary(all_rows: List[dict[str, Any]], mode: str, n_boot: int,
             "tau_ci_covers_full_support": r.get("tau_ci_covers_full_support", False),
             "eta_hat_sq": r.get("eta_hat_sq", nan),
             "lr_critical_value": r.get("lr_critical_value", LR_CRITICAL_VALUE),
-            # T-013: the two nuisance-scale BANDWIDTHS. Computed per cell since
-            # 2026-08-10 and written nowhere until now, so the only record of
-            # Hansen's degenerate plug-in was a diagnostic artefact that a
-            # re-run of this stage does not refresh. eta_bandwidth is the
-            # PRIMARY (nonpar=1 quadratic) path's; the nonpar2 one is his
-            # kernel plug-in, the degenerate 1e-34..1e-39 number itself.
+            # T-013 (2026-09-14): the two nuisance-scale BANDWIDTH columns.
+            # eta_bandwidth is STRUCTURALLY NULL: the primary nonpar=1
+            # quadratic path has no bandwidth, so the key it reads never exists
+            # and the column is empty in all twelve cells (X-020; removed in
+            # CL-1 B5). eta_diagnostic_nonpar2_bandwidth is Hansen's nonpar=2
+            # kernel plug-in: degenerate in the six bivariate cells
+            # (5.1e-37 .. 3.9e-33 in run B) and larger in the controlled cells
+            # (3.7e-12 .. 2.7e-3). The earlier comment here called eta_bandwidth
+            # the primary path's and quoted 1e-34..1e-39; both were wrong.
             "eta_bandwidth": r.get("eta_bandwidth", nan),
             "eta_diagnostic_nonpar2_bandwidth": r.get(
                 "eta_diagnostic_nonpar2_bandwidth", nan),
@@ -4644,7 +4664,17 @@ def print_candidate_comparison(cand: pd.DataFrame, pov_missing: pd.DataFrame) ->
 
 def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, n_boot: int) -> None:
     """The primary H3 console report, in the five-stage order. Reporting only --
-    reads the stored, already-computed statistics and never recalculates."""
+    reads the stored, already-computed statistics and never recalculates.
+
+    WHAT IT PRINTS, STATED EXACTLY (CL-1 B3). *results* holds one row per outcome,
+    the thesis-primary cell. Stage 2 prints the Hansen LR comparison layer
+    (tau_ci_*), not the primary HLS set, which _report_hls_sets() prints from the
+    set table. Stage 4A prints the delta-beta test only; the beta_above test
+    (beta_above_p_one_sided) and the intersection-union rule reach the reader
+    through the summary table and the verdict, not through this report (Stage 3
+    prints the beta_above COEFFICIENT). *n_boot* is accepted and not read. The OVERALL
+    sentence comes from _overall_h3_conclusion().
+    """
     def pct(x: float) -> str:
         return f"{fiar_ratio_to_pct(x):.3f}%" if np.isfinite(x) else "   n/a"
 
