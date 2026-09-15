@@ -1161,3 +1161,24 @@ tracts; 172). The 1.65 % in D-G item 2 is the feasibility check's share of all 2
 cancellations and is not used in the thesis text. Record ids are regenerated between
 OpenFEMA releases (0 of 71,194,889 overlap); no design element may assume record
 identity across extracts.
+
+## X-019 — HLS set writer undercounts grid coincidences (2026-09-15)
+
+In (poverty, CER, bivariate) the Stage-2 grid is the UNION of 38 reference
+points and 11 mandatory points with one coincidence (gamma = 0.138312 is both
+a reference point and local_min rank 6), so G = 48. The set writer reports
+mandatory_points_merged = 0, which is wrong under the union construction; the
+correct identity is G = n_reference + n_survivors - n_coincident. Confidence
+set unaffected (evaluated once, full support, 1 component; all other 11 cells
+have zero coincidence). Writer fix deferred to the cleanup tranche — changing
+artefact-writing code without a rerun would create a declared-but-not-
+happened ledger state. Tests learn the union identity in tranche C4-R.
+
+## Protocol note — hls_grid "22 passed" claim (2026-09-15)
+
+The Block-B protocol records test_sq2_hls_grid.py as 22 passed after the
+final run. Against the same, unchanged run-B artefacts the suite reproducibly
+fails test_mandatory_points_dropped_is_empty_for_all_twelve_cells (G=48 vs
+38+11, see X-019). The recorded claim was inaccurate, like the C3 "0 failed,
+merged" report of the same session; both are corrected by tranche C4-R and
+this entry.
