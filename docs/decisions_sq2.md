@@ -1340,3 +1340,26 @@ intermediates through resolve_out_dirs(mode, base_dir) with base_dir from
 core_io.run_root() while 10 reads them via `__file__`. Under a pass the read and
 write roots can differ. Found read-only in CL-1 Phase 1 and not fully traced;
 out of CL-1 scope.
+
+## CL-1 B3b — fig3/fig4 documentation rot, and three code defects found (2026-09-16)
+
+Same proof form as B3 (docstring-stripped AST identical). The 13_figures module
+docstring entries for sq2t_fig3_h3_sign_specification_artifact and
+sq2t_fig4_margin_consistency_at_cer_break, and the two figures' in-code header
+comments, now describe what the code draws: fig3 a +-1.96 x HC0 interval on
+delta_beta (not a county-block bootstrap CI); fig4 a strip of tau_hat POINT
+ESTIMATES with no interval (the strip rows carry NaN bounds), and the existence
+rule stated as raw p at H3_ALPHA (not "survived Holm"). The two SQ3 county-block
+mentions in the same docstring stay: county-block inference is current there
+(author decision 2026-09-16).
+
+Found while doing it — CODE defects, deliberately NOT fixed in a comment-only
+batch (a fix changes figure code; like B2 it re-renders only in the E-series):
+
+1. fig3's on-figure subtitle says "with county-block bootstrap 95% CIs"; the
+   drawn intervals are +-1.96 x HC0.
+2. fig3's "significant" tag reads `slope_change_supported`, renamed to
+   `slope_increase_supported` in a8f9b9f, so the tag is never drawn. Under D-C a
+   one-component "significant" tag would also not be the H3 decision.
+3. fig4's strip axis label ("with 95% county-block CI") and title ("Overlapping
+   intervals ...") promise intervals the strip does not draw.

@@ -317,15 +317,23 @@ Figures:
   specification and entering no verdict -- the D-D one-sided level-jump p-value.
   No Holm adjustment exists anywhere (D-A). Reads
   threshold_h3_panel_CER_FIAR_bivariate.parquet + threshold_h3_summary.csv.
-  sq2t_fig3_h3_sign_specification_artifact — SQ2/H3: beta2-beta1 under every
-  variant of the 10b robustness battery, one panel per outcome, with county-block
-  bootstrap 95% CIs and the pre-registered primary starred. Shows that the
+  sq2t_fig3_h3_sign_specification_artifact — SQ2/H3: delta_beta = beta2-beta1
+  under every variant of the 10b robustness battery, one panel per outcome, each
+  with a +-1.96 x HC0-standard-error interval (normal theory, on the same contrast
+  the one-sided test uses) and the pre-registered primary starred. Shows that the
   H3-favourable sign is specification-dependent. Reads threshold_h3_robustness.csv.
+  KNOWN CODE DEFECTS, not fixed here (registered in CL-1 B3b for a code-only
+  batch): the on-figure subtitle still says "county-block bootstrap 95% CIs", and
+  the "significant" tag reads `slope_change_supported`, a column renamed to
+  `slope_increase_supported` in a8f9b9f, so the tag is never drawn.
   sq2t_fig4_margin_consistency_at_cer_break — SQ2/H3: three own-threshold regime
-  panels (CER/CDI/DII) with CER's tau_hat repeated as the common reference line,
-  over a strip putting all three tau_hat + county-block CIs on one shared FIAR
-  axis. Unsupported existence is drawn as a single linear fit with the candidate
-  split faint and labelled. Reads threshold_h3_summary.csv + the three panels.
+  panels (CER/CDI/DII, FIAR x bivariate cells) with CER's tau_hat repeated as the
+  common reference line, over a strip putting all three tau_hat POINT ESTIMATES on
+  one shared FIAR axis. No interval is drawn (the strip rows carry NaN bounds).
+  Unsupported existence is drawn as a single linear fit with the candidate split
+  faint and labelled. Reads threshold_h3_summary.csv + the three panels. KNOWN
+  CODE DEFECT, not fixed here (registered in CL-1 B3b): the strip's axis label and
+  title still promise "95% county-block CI" and overlapping intervals.
   sq2t_fig5_household_burden_share_distribution — SQ2/H3: Step E's household
   translation of tau_hat. Left = policy-weighted ECDF of tract HBS(tau_hat) by
   neighbourhood income tercile; right = the additive B19001 split of the same
@@ -7023,9 +7031,13 @@ def _generate_figures() -> None:
     #
     # The pre-registered rule fixes the verdict on the ★ primary row (fully
     # switching, equal-tract, CBO FIAR) ex ante. Everything else is disclosure:
-    # each variant's β₂−β₁ with its county-block bootstrap 95% CI, so "the sign
+    # each variant's β₂−β₁ with a ±1.96·HC0 normal-theory interval, so "the sign
     # changes but every interval covers zero" is visible as such — a sign that moves
-    # inside sampling noise is not a finding in either direction.
+    # inside sampling noise is not a finding in either direction. (Comment corrected
+    # CL-1 B3b: the county-block bootstrap CI it described is retired. The on-figure
+    # subtitle still says county-block, and the "significant" tag below reads a
+    # renamed column; both are registered code defects, not fixed in a
+    # comment-only batch.)
     #
     # imposed_cer_tau is omitted from the CER panel only: that variant imposes CER's
     # own τ̂ on CDI/DII and leaves CER's own fit untouched, so its CER row is the
@@ -7141,13 +7153,14 @@ def _generate_figures() -> None:
     # Each outcome is estimated with its OWN threshold — CER's τ̂ is never imposed
     # here — and CER's τ̂ is repeated in every panel as the grey reference line, so
     # the comparison is visible panel by panel. The strip underneath puts the three
-    # τ̂ with their county-block CIs on one shared FIAR axis, which is where
-    # "consistent" or "not consistent" is actually decided: overlapping intervals,
-    # not similar-looking curves.
+    # τ̂ POINT ESTIMATES on one shared FIAR axis. No interval is drawn there: the
+    # county-block CIs this strip was designed around are retired, and the rows
+    # carry NaN bounds. (Comment corrected CL-1 B3b; the strip's label and title
+    # still promise CIs and overlapping intervals -- a registered code defect.)
     #
-    # An outcome whose existence test did NOT survive Holm gets a single linear fit
-    # and its candidate split drawn faintly and labelled as such. A τ̂ that was never
-    # established is not drawn as though it had been.
+    # An outcome whose existence test is not supported (raw p at H3_ALPHA, D-A) gets
+    # a single linear fit and its candidate split drawn faintly and labelled as such.
+    # A τ̂ that was never established is not drawn as though it had been.
     _sq2t_panels4 = {}
     for _o4 in _SQ2T_OUTCOMES:
         _pth4 = os.path.join(_SQ2T_PROC,
