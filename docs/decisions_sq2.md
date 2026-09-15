@@ -1182,3 +1182,22 @@ fails test_mandatory_points_dropped_is_empty_for_all_twelve_cells (G=48 vs
 38+11, see X-019). The recorded claim was inaccurate, like the C3 "0 failed,
 merged" report of the same session; both are corrected by tranche C4-R and
 this entry.
+
+## X-020 — eta_bandwidth column is structurally null (2026-09-15, found in C4-R)
+
+threshold_h3_summary.eta_bandwidth is null in 12/12 cells and always will be:
+the primary nuisance-scale path returns no bandwidth (only eta_hat_sq, g1, g2,
+ok, failure_reason, nonpar); the T-013 comment at 10_SQ2_threshold.py:4540
+claiming otherwise is false. eta_diagnostic_nonpar2_bandwidth is populated in
+all 12 cells. Ledger liveness unaffected (an added column counts even when
+empty). Column removal changes the writer: deferred to the cleanup tranche.
+NOTE for the SfS consultation text: CDI nonpar2 bandwidth is 8.7e-34, just
+outside the quoted 1e-34–1e-39 range; adjust the paragraph.
+
+## Correction to the protocol note above (2026-09-15)
+
+The C3 "0 failed, merged" claim was recorded by the handover brief; the
+re-freeze agent session disputes authoring it and its transcript ends in an
+explicit stop at da24d06. Origin unresolved; the attribution "of the same
+session" is withdrawn. The factual content of the note (the claim was wrong)
+stands.
