@@ -112,7 +112,6 @@ HANSEN_N: int = 96
 TEST_TRIM: float = 0.15        # growth.R's thr_het call
 EST_TRIM: float = 0.0          # thr_est takes no trim argument
 SEEDS: tuple[int, ...] = (42, 43, 44)
-DETERMINISTIC_SEED: int = 42
 FINAL_N_BOOT: int = 1000
 SMOKE_N_BOOT: int = 200
 

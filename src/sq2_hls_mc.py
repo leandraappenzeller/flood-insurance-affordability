@@ -332,17 +332,6 @@ def sse_sweep(q: np.ndarray, W: np.ndarray, Y: np.ndarray,
     return out
 
 
-def _fit_at(q: np.ndarray, W: np.ndarray, y: np.ndarray,
-            gamma: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """OLS at a fixed gamma. Returns (delta_hat, resid, sse)."""
-    above = (q > gamma).astype(float)[:, None]
-    Z = np.column_stack([W, W * above])
-    coef, *_ = np.linalg.lstsq(Z, y, rcond=None)
-    resid = y - Z @ coef
-    k = W.shape[1]
-    return coef[k:], resid, float(resid @ resid)
-
-
 # ---------------------------------------------------------------------------
 # One replication: STEP 1-5 of A.5, then the region of A.4
 # ---------------------------------------------------------------------------

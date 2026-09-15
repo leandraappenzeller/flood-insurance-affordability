@@ -63,7 +63,6 @@ _STAGE2_SET_NAMES = (
 # The functions that reach a decision. None of them may mention the set.
 _DECIDING_FUNCTIONS = (
     "assign_h3_verdict",
-    "holm_correction",
     "regime_relationship",
     "existence_test",
     "compute_weak_id_flags",

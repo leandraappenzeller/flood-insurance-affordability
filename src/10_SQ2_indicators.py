@@ -222,7 +222,6 @@ from typing import Any, cast
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from config import (
-    YEARS,
     RAW_DATA_DIR,
     PROCESSED_DATA_DIR,
     MIN_POLICIES_PER_TRACT,
@@ -268,7 +267,6 @@ import sq2_core
 from sq2_core import (
     SUM_COLS,
     DII_SIGN,
-    ZONE_KEY_SEP,
     INDICATOR_META,
     INDICATORS,
     safe_ratio,

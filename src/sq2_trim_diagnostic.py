@@ -148,7 +148,6 @@ TRIM_CANDIDATE, TRIM_SPEC = "FIAR", "bivariate"
 PANEL_TMPL = os.path.join(
     RUN_ROOT, "data", "processed",
     f"threshold_h3_panel_{{outcome}}_{TRIM_CANDIDATE}_{TRIM_SPEC}.parquet")
-SUMMARY_CSV = os.path.join(RUN_ROOT, "output", "tables", "sq2", "threshold_h3_summary.csv")
 ROBUSTNESS_CSV = os.path.join(RUN_ROOT, "output", "tables", "sq2",
                               "threshold_h3_robustness.csv")
 

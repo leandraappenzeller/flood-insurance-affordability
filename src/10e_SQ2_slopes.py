@@ -69,7 +69,6 @@ import time
 from typing import Any, Dict, List
 
 import duckdb
-import numpy as np
 import pandas as pd
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

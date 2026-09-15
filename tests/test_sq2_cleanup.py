@@ -19,12 +19,15 @@ and came back empty". So the assertion is over the written CSVs, not over the
 call graph — with one call-graph assertion beside it (holm_correction has no
 caller) so that a reintroduction has to fail two tests, not one.
 
-WHY holm_correction() IS ASSERTED TO EXIST
--------------------------------------------
-D-A retires the RULE, not the utility. holm_correction() is a correct, tested
-general implementation; deleting it to make the decision look irreversible would
-destroy work without making the decision any firmer. The test therefore pins both
-halves: the function is present and importable, AND nothing in 10 or 10b calls it.
+WHY holm_correction() IS NOW ASSERTED ABSENT (decision 6b, 2026-09-16)
+----------------------------------------------------------------------
+Until 2026-09-16 this file pinned the opposite: D-A retired the RULE, not the
+utility, so holm_correction() was asserted present and uncalled (retention
+2026-08-20, reconfirmed 2026-08-24). Author decision 6b (2026-09-14, recorded in
+docs/decisions_sq2.md with CL-1 B1) supersedes that retention: the function and
+the other zero-caller symbols listed in _CL1_B1_DELETED were deleted, and the
+guard is now an ABSENCE-LOCK, so a reintroduction of the utility — and with it
+the invitation to apply it — fails here.
 
 RUN
 ---
@@ -110,36 +113,69 @@ def test_summary_records_that_no_correction_is_applied():
 
 
 # =============================================================
-# D-A — the utility is retained but uncalled
+# CL-1 B1 (decision 6b, 2026-09-16) — deleted symbols stay deleted
 # =============================================================
+# (defining file, symbol, reference scope). Each symbol had zero production
+# references when it was deleted (AST call graph + repo-wide git grep; see the
+# CL-1 B1 entry in docs/decisions_sq2.md). "repo" = no Name/Attribute reference
+# in any src/ or scripts/ .py file; "file" = none in the defining file only, for
+# names too generic to own repo-wide.
+_CL1_B1_DELETED: tuple[tuple[str, str, str], ...] = (
+    ("src/10_SQ2_threshold.py", "holm_correction", "repo"),
+    ("src/10_SQ2_threshold.py", "cluster_robust_vcov", "repo"),
+    ("src/10_SQ2_threshold.py", "TAU_CI_SET_SEMANTICS", "repo"),
+    ("src/10_SQ2_threshold.py", "WEAK_ID_MIN_REGIME_COUNTIES", "repo"),
+    ("src/10b_SQ2_robustness.py", "_SET_MEMBERSHIP_NOT_COMPUTED", "repo"),
+    ("src/sq2_hls_mc.py", "_fit_at", "file"),
+    ("src/sq2_trim_diagnostic.py", "SUMMARY_CSV", "file"),
+    ("src/sq2_validate_hansen.py", "DETERMINISTIC_SEED", "file"),
+)
 
-def test_holm_correction_still_exists_and_still_works(tr):
-    """D-A retires the RULE, not the utility."""
-    assert hasattr(tr, "holm_correction")
-    out = tr.holm_correction({"a": 0.01, "b": 0.04})
-    # Holm on two p-values: the smallest is multiplied by 2, then enforced
-    # monotone non-decreasing.
-    assert out["a"] == pytest.approx(0.02)
-    assert out["b"] == pytest.approx(0.04)
+
+def _top_level_names(tree: ast.Module) -> set[str]:
+    names: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)
+        elif isinstance(node, ast.Assign):
+            names.update(t.id for t in node.targets if isinstance(t, ast.Name))
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            names.add(node.target.id)
+    return names
 
 
-@pytest.mark.parametrize("name", MODULES)
-def test_holm_correction_has_no_caller(name: str):
-    """Parsed, not grepped: a comment mentioning the name is fine, a CALL is not."""
-    tree = ast.parse(_source(name))
-    calls = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
-        f = node.func
-        if isinstance(f, ast.Name) and f.id == "holm_correction":
-            calls.append(node.lineno)
-        elif isinstance(f, ast.Attribute) and f.attr == "holm_correction":
-            calls.append(node.lineno)
-    assert not calls, (
-        f"{name} calls holm_correction() at line(s) {calls}. Under D-A every "
-        "outcome is decided on its own raw p; a correction here would make one "
-        "outcome's result depend on another's.")
+def _references(tree: ast.Module, name: str) -> list[int]:
+    """Lines where *name* is USED as code (Name or Attribute). A comment or a
+    string that mentions it is prose, not a reference."""
+    return [node.lineno for node in ast.walk(tree)
+            if (isinstance(node, ast.Name) and node.id == name)
+            or (isinstance(node, ast.Attribute) and node.attr == name)]
+
+
+@pytest.mark.parametrize("rel,name,scope", _CL1_B1_DELETED,
+                         ids=[f"{n}" for _, n, _ in _CL1_B1_DELETED])
+def test_deleted_symbol_stays_gone(rel: str, name: str, scope: str):
+    """ABSENCE-LOCK: the symbol is not defined again in its file, and nothing
+    references it — parsed, not grepped."""
+    path = os.path.join(REPO_ROOT, *rel.split("/"))
+    with open(path, encoding="utf-8") as fh:
+        tree = ast.parse(fh.read())
+    assert name not in _top_level_names(tree), (
+        f"{rel} defines {name} again; it was deleted in CL-1 B1 (decision 6b, "
+        "2026-09-16) with zero production references.")
+    if scope == "file":
+        targets = [path]
+    else:
+        targets = sorted(glob.glob(os.path.join(REPO_ROOT, "src", "*.py"))
+                         + glob.glob(os.path.join(REPO_ROOT, "scripts", "**", "*.py"),
+                                     recursive=True))
+    hits = []
+    for t in targets:
+        with open(t, encoding="utf-8") as fh:
+            lines = _references(ast.parse(fh.read()), name)
+        if lines:
+            hits.append(f"{os.path.relpath(t, REPO_ROOT)}:{lines}")
+    assert not hits, f"{name} is referenced again: {hits}"
 
 
 @pytest.mark.parametrize("name", MODULES)
@@ -204,30 +240,14 @@ def test_cer_is_the_case_that_separates_the_two_rules():
 # Docstrings do not still teach the retired rule
 # =============================================================
 
-def _source_outside_holm_correction(name: str) -> str:
-    """Module source with holm_correction()'s own definition cut out.
-
-    The retained utility's docstring legitimately says "Holm-adjusted p-value" --
-    that is what the function returns, and describing it correctly is not
-    documenting a retired rule. Everything OUTSIDE that definition is prose about
-    what the ANALYSIS does, and that is what must no longer teach the family rule.
-    Cut by AST line span, so the exemption is exactly one function and cannot
-    silently widen.
-    """
-    src = _source(name)
-    lines = src.splitlines(keepends=True)
-    for node in ast.walk(ast.parse(src)):
-        if isinstance(node, ast.FunctionDef) and node.name == "holm_correction":
-            end = node.end_lineno or node.lineno
-            return "".join(lines[: node.lineno - 1] + lines[end:])
-    return src
-
-
 @pytest.mark.parametrize("name", MODULES)
 def test_no_docstring_still_asserts_a_holm_family(name: str):
     """Prose is what a reader trusts. A stale 'Corrected by Holm across the FIXED
     family' outlives the code that did it, so the phrases are pinned out."""
-    src = _source_outside_holm_correction(name).lower()
+    # The whole module is scanned. Until CL-1 B1 holm_correction()'s own
+    # definition was cut out first, because its docstring legitimately said
+    # "Holm-adjusted p-value"; the function is deleted, so nothing is exempt.
+    src = _source(name).lower()
     # "holm across" was dropped from this list on 2026-08-20 (C2.1). D-C's
     # rationale has to say that the intersection-union test needs no
     # adjustment for a reason UNRELATED to D-A, and naming D-A there reads

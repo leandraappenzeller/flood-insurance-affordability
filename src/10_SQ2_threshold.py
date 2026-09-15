@@ -331,42 +331,6 @@ def print_attrition_report(
     print(f"{'=' * w}")
 
 
-def holm_correction(pvalues: dict[str, float]) -> dict[str, float]:
-    """
-    Holm step-down correction across a fixed, small set of one-sided p-values.
-
-    RETAINED, UNIT-TESTED, AND DELIBERATELY UNCALLED (2026-08-20, D-A). No stage
-    in this project applies a multiplicity correction any more: CER, CDI and DII
-    are three separate questions, each concluded on its own raw p at alpha. This
-    function is kept because it is a correct general implementation with its own
-    tests, and deleting a tested utility to make a decision look irreversible
-    would destroy work without making the decision any firmer. If a future
-    analysis does form a family, this is the implementation it should use.
-    tests/test_sq2_cleanup.py asserts it has no caller in 10 or 10b.
-
-    Parameters
-    ----------
-    pvalues : dict[str, float]
-        Mapping test name -> raw one-sided p-value.
-
-    Returns
-    -------
-    dict[str, float]
-        Mapping test name -> Holm-adjusted p-value (monotone non-decreasing
-        in the sorted order, capped at 1.0).
-    """
-    # PROVENANCE: no Hansen analogue
-    items = sorted(pvalues.items(), key=lambda kv: kv[1])
-    m = len(items)
-    adjusted = {}
-    running_max = 0.0
-    for i, (name, p) in enumerate(items):
-        val = min((m - i) * p, 1.0)
-        running_max = max(running_max, val)
-        adjusted[name] = running_max
-    return adjusted
-
-
 # =============================================================
 # HANSEN CORE — the (2000)/(1996) concentration estimator
 # -------------------------------------------------------------
@@ -886,51 +850,6 @@ def hc0_vcov(Z: np.ndarray, resid: np.ndarray) -> np.ndarray:
     bread_meat = np.linalg.solve(ZtZ, meat)
     V = np.linalg.solve(ZtZ, bread_meat.T).T
     return 0.5 * (V + V.T)
-
-
-# --- NO CALLER IN THE PRIMARY H3 PATH. Since D4 every H3 covariance is HC0
-#     (Stage 3) and Stage 1's bootstrap is per-observation, so nothing below
-#     reaches this function; 10b does not call it either. It is kept, not
-#     deleted, because the SQ3 dependence decision (D-E3/D-2D) is still open and
-#     would need exactly this estimator if it lands on clustering. It is NOT
-#     evidence that the primary analysis clusters anything -- it does not. ---
-def cluster_robust_vcov(Z: np.ndarray, resid: np.ndarray, cluster_ids: np.ndarray) -> Tuple[np.ndarray, int]:
-    """
-    CR1 cluster-robust sandwich covariance for an OLS fit:
-        V = c * (Z'Z)^-1 [sum_g s_g s_g'] (Z'Z)^-1
-    with s_g = sum over obs in cluster g of Z_i * resid_i, and the standard
-    small-sample correction c = (G/(G-1)) * ((n-1)/(n-k)).
-
-    UNWEIGHTED since D4: one tract, one observation. Clustering was a separate
-    question from the weighting, and it has since been answered for H3 -- the
-    primary analysis assumes independent tracts (DEPENDENCE_ASSUMPTION) and uses
-    hc0_vcov(). SQ3 has had its own cluster-robust sandwich since D1
-    (11_SQ3_equity._cov_sandwich), so no SQ3 decision depends on this function;
-    it is retained for the H3 robustness path. See the banner above.
-
-    Returns
-    -------
-    tuple[np.ndarray, int]
-        (vcov, n_clusters)
-
-    """
-    # PROVENANCE: no Hansen analogue — own addition (see the header).
-    bread = np.linalg.inv(Z.T @ Z)
-    score = Z * resid[:, None]
-    k = Z.shape[1]
-    n = Z.shape[0]
-    # Cluster score sums s_g = sum_{i in g} Z_i resid_i, accumulated in ONE
-    # pass via integer cluster codes (np.add.at), then meat = sum_g s_g s_g' =
-    # S'S. Equivalent to the per-cluster boolean-scan loop but O(n k) not
-    # O(G n k) -- matters for NATIONAL (~36.5k tracts x thousands of counties).
-    codes = np.unique(cluster_ids, return_inverse=True)[1]
-    G = int(codes.max()) + 1
-    S = np.zeros((G, k))
-    np.add.at(S, codes, score)
-    meat = S.T @ S
-    dof_corr = (G / (G - 1)) * ((n - 1) / (n - k)) if G > 1 and n > k else 1.0
-    vcov = dof_corr * bread @ meat @ bread
-    return vcov, G
 
 
 # --- STAGES 3, 4A and 4B: the two fitted regime lines, the confirmatory ------
@@ -2561,26 +2480,17 @@ TAU_CI_DIAGNOSTIC_NOTE: str = (
     "This is a finding about this data at this q scale, not a claim that "
     "nonpar=2 is generally invalid.")
 
-# A disconnected accepted set is a SET. The outer bounds are a convenience
-# envelope and are never described as the confidence region itself.
-TAU_CI_SET_SEMANTICS: str = (
-    "accepted-candidate SET; outer bounds are a convenience envelope only and "
-    "interior candidates may be rejected")
-
 TAU_CI_CONFIDENCE_LEVEL: float = LR_CONF_LEVEL
 TAU_CI_METHOD_NOT_APPLICABLE_IMPOSED: str = "not applicable - threshold imposed from CER"
 
 WEAK_ID_MIN_REGIME_TRACTS: int = 30    # a regime with fewer tracts -> insufficient_common_support
 WEAK_ID_FLAT_SSE_FRAC: float = 1e-4    # relative SSE drop below this -> objective_profile_flat
-# DESCRIPTIVE ONLY, and read solely by 10b's regime_thin_counties note. It is NOT
-# a weak-identification flag here and reaches no verdict: county structure stopped
-# defining this file's inference at D4.
-WEAK_ID_MIN_REGIME_COUNTIES: int = 10
 # REMOVED with the pairs bootstrap they parameterised: WEAK_ID_WIDE_CI_FRAC (a
 # CI-width flag off the retired county-block interval) and BOOT_MIN_VALID_FRAC (a
 # bootstrap-failure rate). Neither had a producer after D4; see compute_weak_id_
 # flags() for why a CI-width diagnostic is deliberately absent rather than
-# recomputed on the LR set.
+# recomputed on the LR set. WEAK_ID_MIN_REGIME_COUNTIES went on 2026-09-16 (CL-1 B1,
+# decision 6b): its comment claimed 10b read it, and nothing has since D4.
 
 # --- readable-unit conversions (full precision kept in the data; these are for
 #     display and for the human-readable columns of threshold_h3_summary.csv) ---
@@ -3681,7 +3591,6 @@ def estimate_outcome_h3(
             # --- Stage 2b provenance: which method produced the PRIMARY set ---
             "tau_ci_nonpar": ETA_NONPAR_PRIMARY,
             "tau_ci_eta_method": ETA_METHOD_LABEL[ETA_NONPAR_PRIMARY],
-            "eta_hat_sq": eta_sq,
             "eta_bandwidth": eta.get("hband", float("nan")),
             "eta_bandwidth_pilot": eta.get("hband_pilot", float("nan")),
             "eta_n_in_bandwidth": eta.get("n_in_band", -1),
@@ -3959,10 +3868,6 @@ def run_h3_analysis(
     # This is a DIFFERENT fact from the intersection-union test inside Stage 4A
     # (D-C), which also takes no adjustment, for the unrelated reason that an IUT
     # rejects only when both components reject. The two decisions do not interact.
-    #
-    # holm_correction() is retained above, unit-tested and unused, because it is
-    # a correct general utility and deleting it would discard a tested function
-    # to make a decision look permanent. It has no caller in this file.
     for r in all_rows:
         r["threshold_supported"] = bool(r["estimation_ok"]
                                         and np.isfinite(r["existence_p_raw"])

@@ -401,7 +401,7 @@ class TestStage2bHansenLrConfidenceSet:
     # --- K: Stage 2b reaches no H3 decision --------------------------------
     def test_K_stage2b_fields_do_not_touch_the_verdict(self) -> None:
         for fname in ("assign_h3_verdict", "regime_relationship", "existence_test",
-                      "holm_correction", "compute_weak_id_flags"):
+                      "compute_weak_id_flags"):
             src = inspect.getsource(getattr(tr, fname))
             for banned in ("tau_ci_", "eta_hat_sq", "lr_robust", "accepted_robust"):
                 assert banned not in src, f"{fname}() reads Stage-2b field {banned}"
@@ -712,32 +712,9 @@ class TestSlopeInference:
 
 
 # =============================================================
-# TEST CLASS 4 — Holm correction
+# TEST CLASS 4 — Holm correction: REMOVED 2026-09-16 with holm_correction()
+# (CL-1 B1, decision 6b). Its absence is locked in tests/test_sq2_cleanup.py.
 # =============================================================
-
-class TestHolmCorrection:
-
-    def test_basic_holm_step_down(self) -> None:
-        pvals = {"a": 0.01, "b": 0.02, "c": 0.20}
-        adj = tr.holm_correction(pvals)
-        assert adj["a"] == pytest.approx(0.03)
-        assert adj["b"] == pytest.approx(0.04)
-        assert adj["c"] == pytest.approx(0.20)
-
-    def test_holm_enforces_monotonicity(self) -> None:
-        """A later (larger raw p) test's adjusted p must never be smaller
-        than an earlier one's, even if the raw step-down product would
-        otherwise decrease."""
-        pvals = {"a": 0.05, "b": 0.06}
-        adj = tr.holm_correction(pvals)
-        assert adj["a"] == pytest.approx(0.10)
-        assert adj["b"] == pytest.approx(0.10)
-
-    def test_holm_caps_at_one(self) -> None:
-        pvals = {"a": 0.6, "b": 0.7}
-        adj = tr.holm_correction(pvals)
-        assert adj["a"] <= 1.0
-        assert adj["b"] <= 1.0
 
 
 # =============================================================

@@ -163,11 +163,6 @@ WEAK_ID_BOOL_COLUMNS: tuple[str, ...] = (
 # CONTROL_VARIANTS / CONTROL_VARIANT_CAVEAT were removed with the two
 # control-conditioning variants they described (2026-08-10, author decision).
 
-# Stage 2 exports no interval, so "is tau inside the CI" has nothing to read.
-# Recorded as an explicit string rather than NaN or "undetermined", so a reader
-# can tell "not computed" from "computed and inconclusive".
-_SET_MEMBERSHIP_NOT_COMPUTED = "not computed (Stage 2 unresolved; no interval exported)"
-
 
 def _build_panel(tr, proc_dir: str, nfip_path: str) -> pd.DataFrame:
     """Steps A-C exactly as 10_SQ2_threshold.main() builds them, once."""
@@ -551,7 +546,6 @@ def run_robustness(tr, df: pd.DataFrame, n_boot: int, seed: int, out_dir: str) -
     # names the controls that variant conditions on. There is no spec column:
     # every variant is Hansen's fully-switching model, the only one implemented.
     std = {"CER": "CER", "CDI": "CDI", "DII": "DII"}
-    risk_controls = ["sfha_share", "prefirm_share"]
     variants = [
         ("primary",            std, cbo,  tr.MIN_REGIME_FRAC, False, None, None,
          "the approved primary specification: bivariate, fully switching"),

@@ -129,6 +129,8 @@ protected still exists. Each is explicitly re-covered:
   not evidence the analysis clusters anything. It is kept only because the SQ3
   dependence decision (D-E3 / D-2D) is still open and would need exactly this
   estimator if it lands on clustering. Delete it once that decision is recorded.
+  **DELETED 2026-09-16 (CL-1 B1, decision 6b)**: the condition had expired - D-E3
+  struck 2026-07-30, D-2D superseded by D-E9 2026-08-11.
 
 `_plus_one_bootstrap_p`, `describe_slope_pattern` and `_weighted_corr` remain
 live and keep their tests.

@@ -439,9 +439,9 @@ DRIFT_CHECKS: list[tuple[str, str, str]] = [
      "(regeocode check 2026-08-20)"),
     (r"Holm", "10_SQ2_threshold.py",
      "author decision 2026-08-20 (D-A): three individual tests, no Holm family. EXECUTED -- "
-     "the *_holm columns are gone and both stages conclude on raw p. The surviving mentions "
-     "describe holm_correction(), a RETAINED, tested, deliberately uncalled utility "
-     "(retention reconfirmed 2026-08-24); they are not a pending code change"),
+     "the *_holm columns are gone and both stages conclude on raw p. holm_correction() "
+     "itself was DELETED 2026-09-16 (CL-1 B1, decision 6b), so a surviving mention is "
+     "prose to revisit, not a pending code change"),
     (r"Holm", "10b_SQ2_robustness.py",
      "same decision applies to H2"),
     (r"Section 9 guardrail", "10_SQ2_threshold.py",
@@ -478,7 +478,7 @@ OPEN_ITEMS = [
     ("Multiplicity", "DECIDED 2026-08-20 (D-A) and EXECUTED: no Holm; three individual tests with "
                      "individual conclusions. The existence_p_holm / slope_p_one_sided_holm / "
                      "*_family_size columns were removed in 10 and 10b; nothing is pending. "
-                     "holm_correction() stays as a retained utility (reconfirmed 2026-08-24)."),
+                     "holm_correction() was deleted 2026-09-16 (CL-1 B1, decision 6b)."),
     ("Stage 2b", "DECIDED AND DELIVERED: the Hidalgo–Lee–Seo (2019) grid bootstrap replaces the "
                  "Hansen LR set as primary; CLSE γ̃ as kink diagnostic. The CV bandwidth "
                  "(Härdle & Linton 1994, eq. 40) was WITHDRAWN 2026-08-21 for the rule of thumb "

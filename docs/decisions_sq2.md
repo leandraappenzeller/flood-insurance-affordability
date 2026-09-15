@@ -1211,3 +1211,35 @@ Retired with evidence: 18 ledger entries, window mode (D-CU), smoke guards
 (5.1/a). Open for the cleanup tranche: X-019, X-020, X-022 (2s_risk_2023
 silent drop), validate_figure_inputs/BASE_DIR, snapshot_run question,
 13_figures known-stale.
+
+## CL-1 B1 — dead code removed (decision 6b, 2026-09-16)
+
+Author decision 6b (taken 2026-09-14 in the working session, recorded only in
+the handover notes until now) is the LATER decision and supersedes the retention
+of `holm_correction()` recorded under D-A (this file, the "retained, unit-tested
+and deliberately uncalled" bullet) and its reconfirmation of 2026-08-24 (the
+"`holm_correction()` retention reconfirmed" bullet). `cluster_robust_vcov()` is
+removed on its own evidence: it was retained only while the SQ3 dependence
+decision (D-E3/D-2D) was open (docs/10_test_coverage_migration.md §5), and that
+condition expired — D-E3 was struck 2026-07-30, D-2D superseded by D-E9
+2026-08-11 (docs/decisions_sq3.md).
+
+Deleted in the same commit, each with zero production references (AST call
+graph with transitive closure over tracked non-test .py files, confirmed by
+repo-wide `git grep -w`): `TAU_CI_SET_SEMANTICS` and
+`WEAK_ID_MIN_REGIME_COUNTIES` (its comment claimed 10b read it; nothing has since
+D4) in 10_SQ2_threshold.py; `_SET_MEMBERSHIP_NOT_COMPUTED` and the unused local
+`risk_controls` in 10b; `_fit_at` in sq2_hls_mc.py; `SUMMARY_CSV` in
+sq2_trim_diagnostic.py; `DETERMINISTIC_SEED` in sq2_validate_hansen.py; a
+duplicate `"eta_hat_sq"` key in estimate_outcome_h3's row literal (same value;
+the first occurrence keeps its position, so the dict is unchanged); the unused
+numpy import in 10e; the shadowed `YEARS` and `ZONE_KEY_SEP` imports in
+10_SQ2_indicators.py (both rebound before any read, ZONE_KEY_SEP to the same
+"|"). No artefact can move. Call-locks and existence-locks became one AST
+absence-lock (tests/test_sq2_cleanup.py::test_deleted_symbol_stays_gone);
+TestHolmCorrection is removed with the function.
+
+## T-015..T-017 struck (2026-09-16)
+
+T-015..T-017: referenced in the 2026-09-15 handover without definition;
+unresolvable; struck 2026-09-16. A future need gets a new ID.
