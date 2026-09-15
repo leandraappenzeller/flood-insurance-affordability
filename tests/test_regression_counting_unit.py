@@ -3,12 +3,20 @@ tests/test_regression_counting_unit.py — the counting-unit correction
 =====================================================================
 Three things are tested, and they answer three different questions.
 
-TEST 1  BACKWARDS COMPATIBILITY
-        With config.IN_FORCE_MODE = "window", does the refactored pipeline
-        reproduce the frozen pre-correction artefacts in tests/baseline/
-        EXACTLY? This is the test that separates "the counting unit changed"
-        from "something else changed too". If it fails, the refactor is wrong
-        and no snapshot-mode result may be trusted.
+TEST 1  THE COUNTING UNIT DESCRIBES ITSELF  (rewritten 2026-09-15, D-CU)
+        Do the canonical artefacts state the snapshot counting unit they were
+        built under — in the ROB3 table, the regenerated year label, the tract
+        files' counting_unit column and the SQ1 manifest? Read from the author's
+        committed/produced canonical artefacts; no pipeline stage runs for it.
+
+        HISTORY. Until the one re-freeze this was BACKWARDS COMPATIBILITY: with
+        config.IN_FORCE_MODE = "window" the refactored 07 -> 09 -> 09b chain was
+        run in a temporary root and had to reproduce the frozen pre-correction
+        artefacts in tests/baseline/ exactly, which is what separated "the
+        counting unit changed" from "something else changed too". That proof was
+        made (2026-07-27 freeze) and stands for the refactor it tested. docs/
+        decisions_sq1.md D-CU retires window mode permanently, so the reproduction
+        is retired with it and kept as documented history, not a live expectation.
 
 TEST 2  THE PREDICATE ITSELF
         Does 07_acs_nfip_match.in_force_predicate() generate the SQL it claims to,
@@ -561,20 +569,37 @@ def apply_script_renames(frame, columns):
 # tolerance the brief permits and exists only to absorb CSV round-tripping.
 FLOAT_RTOL = 1e-12
 
-# Record counts measured by 03b_counting_unit_diagnostic.py on
-# data/processed/nfip_sfh_analysis.parquet. Every value below is a measurement of
-# this project's own input data, not an expectation about a result.
+# Record counts selected from data/processed/nfip_sfh_analysis.parquet. Every
+# value below is a measurement of this project's own input data, not an
+# expectation about a result.
+#
+# RE-PINNED at the one re-freeze (C4-R, 2026-09-15). Source: author suite run
+# 2026-09-15 (HEAD 2cc88d3), re-pulled extract 2026-08-25 — the values
+# TestPredicateRowCounts itself measured on the author's nfip_sfh_analysis.parquet
+# (the failures read "assert <measured> == <old pin>"). The two cancellation-
+# excluding year-end values were also measured independently in the C4-R agent
+# session on 2026-09-14 and agree exactly. The pre-re-pull pins, measured by
+# 03b_counting_unit_diagnostic.py on the old extract, were: 2023-12-31 2,541,971 /
+# 2,497,756; 2024-12-31 2,505,033 / 2,463,139; 2024-06-30 2,510,918; 2024-08-31
+# 2,498,513.
 EXPECTED_RECORDS: dict[tuple[str, str, bool], int] = {
-    # (mode, date-or-year, exclude_cancelled) -> records selected
-    ("window",   "2023",       False): 5_191_016,
-    ("window",   "2024",       False): 5_047_004,
-    ("snapshot", "2023-12-31", False): 2_541_971,
-    ("snapshot", "2023-12-31", True):  2_497_756,
-    ("snapshot", "2024-12-31", False): 2_505_033,
-    ("snapshot", "2024-12-31", True):  2_463_139,
-    ("snapshot", "2024-06-30", False): 2_510_918,
-    ("snapshot", "2024-08-31", False): 2_498_513,
+    # (mode, date, exclude_cancelled) -> records selected
+    ("snapshot", "2023-12-31", False): 2_542_947,
+    ("snapshot", "2023-12-31", True):  2_498_628,
+    ("snapshot", "2024-12-31", False): 2_506_504,
+    ("snapshot", "2024-12-31", True):  2_463_842,
+    ("snapshot", "2024-06-30", False): 2_512_141,
+    ("snapshot", "2024-08-31", False): 2_499_769,
 }
+
+# WINDOW MODE IS RETIRED (docs/decisions_sq1.md D-CU), and so are its two row-count
+# pins (test_window_counts). The last measured values, from the same author suite
+# run of 2026-09-15 on the re-pulled extract, are kept for the record and for ONE
+# directional check only — TestSnapshotModeDirection's raw window/snapshot ratio,
+# which is about the size of the correction, not about window mode being usable:
+#     window 2023  5,192,648   (pre-re-pull pin 5,191,016)
+#     window 2024  5,049,451   (pre-re-pull pin 5,047,004)
+WINDOW_RECORDS_LAST_MEASURED: dict[int, int] = {2023: 5_192_648, 2024: 5_049_451}
 
 
 # =============================================================
@@ -706,12 +731,15 @@ def run_pipeline(root: str, scripts: tuple[str, ...]) -> None:
                 f"--- stderr tail ---\n{proc.stderr[-3000:]}")
 
 
-@pytest.fixture(scope="session")
-def window_run(tmp_path_factory) -> str:
-    """The full chain (07 -> 09 -> 09b) under IN_FORCE_MODE = 'window'."""
-    root = build_isolated_root(str(tmp_path_factory.mktemp("window_mode")), "window")
-    run_pipeline(root, ("07_acs_nfip_match.py", "09_SQ1_national.py", "09b_SQ1_robustness.py"))
-    return root
+# window_run — RETIRED 2026-09-15 with window mode (D-CU). It built an isolated
+# root with IN_FORCE_MODE = 'window' and ran 07 -> 09 -> 09b in it for TEST 1's
+# reproduction. Note for the record: the child processes inherit os.environ, and a
+# PYTHONPATH naming the repository comes before the temp root on sys.path, so the
+# children can import the repository's config.py instead of the overridden copy.
+# That is the likely reason the 2026-09-15 author suite run — whose shell carried
+# the X-018 PYTHONPATH workaround — recorded in_force_mode 'snapshot' from a
+# "window" run. snapshot_run below shares the mechanism but not the symptom, since
+# the repository's config IS snapshot.
 
 
 @pytest.fixture(scope="session")
@@ -932,9 +960,9 @@ class TestPredicateSQL:
 
 @requires_nfip
 class TestPredicateRowCounts:
-    """Each generated variant, executed against nfip_sfh_analysis.parquet. The
-    expected counts are the measurements in output/tables/diagnostics/ produced
-    by 03b_counting_unit_diagnostic.py."""
+    """Each generated snapshot variant, executed against nfip_sfh_analysis.parquet.
+    The expected counts are measurements on the re-pulled extract; see
+    EXPECTED_RECORDS for their source."""
 
     @staticmethod
     def _count(sql_predicate: str) -> int:
@@ -950,11 +978,17 @@ class TestPredicateRowCounts:
         finally:
             con.close()
 
-    @pytest.mark.parametrize("year", [2023, 2024])
-    def test_window_counts(self, year: int) -> None:
-        module = load_match_module("window")
-        expected = EXPECTED_RECORDS[("window", str(year), False)]
-        assert self._count(module.in_force_predicate(year)) == expected
+    def test_window_counts(self) -> None:
+        """RETIRED 2026-09-15 with window mode (docs/decisions_sq1.md D-CU).
+
+        Parametrised over 2023 and 2024, it pinned the records the window predicate
+        selects. Window mode will not be used again, so a pin on its selection
+        guards nothing the thesis reads. The last measured values are kept in
+        WINDOW_RECORDS_LAST_MEASURED. The window SQL string itself is still checked
+        in TestPredicateSQL for as long as the branch exists in 07.
+        """
+        pytest.skip("retired 2026-09-15 with window mode (D-CU); last measured values "
+                    "in WINDOW_RECORDS_LAST_MEASURED")
 
     @pytest.mark.parametrize(("year", "month_day", "exclude"), [
         (2023, "12-31", False),
@@ -987,23 +1021,69 @@ class TestPredicateRowCounts:
 
 
 # =============================================================
-# TEST 1 — BACKWARDS COMPATIBILITY
+# TEST 1 — THE COUNTING UNIT DESCRIBES ITSELF  (D-CU, 2026-09-15)
 # =============================================================
 
-@requires_nfip
-@requires_baseline
-@requires_inputs
-class TestWindowModeReproducesBaseline:
+def _canonical(*parts: str) -> str:
+    """A canonical artefact of the primary tree, or a skip naming the missing file.
+    Nothing is run to produce it: these tests read what the author's run wrote."""
+    path = os.path.join(REPO_ROOT, *parts)
+    if not os.path.exists(path):
+        pytest.skip(f"{os.path.relpath(path, REPO_ROOT)} is not on this tree "
+                    f"(produced by the author's canonical run)")
+    return path
+
+
+def _snapshot_label(year: int) -> str:
+    """The canonical counting unit, spelled out rather than asked of 07, so this
+    file does not assert that 07 agrees with itself (TestPredicateSQL pins the
+    function to the same text)."""
+    return (f"policies in force at {year}-12-31, excluding records cancelled on or "
+            "before that date")
+
+
+class TestCountingUnitSelfDescription:
     """
-    The refactor moved one definition into one function. In window mode that
-    function returns the pre-correction condition, so every frozen artefact must
-    come back unchanged. Any difference here is a behaviour change introduced by
-    the refactor, not by the counting unit.
+    Every canonical artefact that carries the counting unit must state the one
+    the thesis uses: a point-in-time snapshot at 31 December, excluding records
+    already cancelled on that date (docs/decisions_sq1.md D-CU).
+
+    WAS TestWindowModeReproducesBaseline. Its claim — the refactor that moved the
+    in-force condition into one function changed no number, shown by reproducing
+    the frozen pre-correction artefacts under window mode — was proven at the
+    2026-07-27 freeze and is history now: D-CU retires window mode permanently,
+    and the window-mode reproduction is retired with it (see
+    test_window_mode_reproduction_is_retired). The self-description checks that
+    were attached to that run are kept, re-pointed at the canonical snapshot
+    artefacts, which is what they now have to be true of.
     """
 
-    @pytest.mark.parametrize("rel", BASELINE_TABLES)
-    def test_table_reproduced_exactly(self, request, window_run: str,
-                                      rel: str) -> None:
+    def test_window_mode_reproduction_is_retired(self) -> None:
+        """RETIRED 2026-09-15 (docs/decisions_sq1.md D-CU), kept as a record.
+
+        Retired with the window_run fixture: test_table_reproduced_exactly
+        (the 18 BASELINE_TABLES, among them
+        top_fiar_tracts_2024_no_policy_floor_UNSTABLE.csv, which was the one
+        red parameter on 2026-09-15) and test_fiar_tract_reproduced_exactly (the
+        two BASELINE_PARQUETS), which compared a window-mode rerun against
+        tests/baseline/tables and tests/baseline/data, frozen 2026-07-27 on the
+        pre-re-pull extract; and test_nothing_was_written_into_the_repository,
+        which guarded that rerun's isolation. The xfail/exemption registries
+        above (CT_RESTORATION_*, VINTAGE_REPAIR_*, ADDED_*, SUPERSEDED_TABLES,
+        RESTRUCTURED_TABLES, CORRECTED_LITERATURE_CONSTANTS,
+        WITHDRAWN_COMPARISONS, SCRIPT_RENAMES) are that comparison's record and
+        stay readable for it; SUPERSEDED_TABLES still drives the structure check
+        below. tests/baseline/tables and tests/baseline/data stay in the tree —
+        TestBaselineCrossCheck and TestSnapshotModeDirection still read them.
+        """
+        pytest.skip("retired 2026-09-15 with window mode (D-CU): the window-mode "
+                    "reproduction of the pre-correction baseline is history")
+
+    def _retired_table_reproduced_exactly(self, request, window_run: str,
+                                          rel: str) -> None:
+        """THE RETIRED REPRODUCTION, kept verbatim as the record of what was
+        compared. Not collected (no test_ prefix), and window_run no longer
+        exists."""
         if rel in CT_RESTORATION_TABLES:
             request.node.add_marker(
                 pytest.mark.xfail(strict=True, reason=CT_RESTORATION_REASON))
@@ -1053,18 +1133,19 @@ class TestWindowModeReproducesBaseline:
                 | CORRECTED_LITERATURE_CONSTANTS.get(rel, frozenset())
                 | withheld))
 
-    def test_corrected_benchmark_constants_are_the_core_constants(
-            self, window_run: str) -> None:
+    def test_corrected_benchmark_constants_are_the_core_constants(self) -> None:
         """The benchmark columns exempted above must carry sq1_core's constants.
 
         Exempting a column from the reproduction check is only safe if something
         else pins its value. These are literature constants, independent of the
         counting unit, so the right anchor is sq1_core rather than the frozen
         artefact — but they must be anchored to SOMETHING, or the exemption is a
-        blank cheque for any future value.
+        blank cheque for any future value. (Read from the canonical table since
+        2026-09-15: the constants do not depend on the counting unit, so the
+        check survives the retired window rerun unchanged.)
         """
-        bench = pd.read_csv(os.path.join(
-            window_run, "output", "tables/sq1/primary/03_benchmark_comparison_2024.csv"))
+        bench = pd.read_csv(_canonical(
+            "output", "tables", "sq1", "primary", "03_benchmark_comparison_2024.csv"))
         row = bench[bench["benchmark_id"] == "CBO"].iloc[0]
         assert int(row["benchmark_year"]) == core.CBO_BENCHMARK_YEAR == 2016, (
             "benchmark_year must be the DATA year (2016), not the publication year")
@@ -1092,16 +1173,16 @@ class TestWindowModeReproducesBaseline:
         assert float(row["benchmark_value"]) == core.CBO_BENCHMARK
 
     @pytest.mark.parametrize("rel", sorted(SUPERSEDED_TABLES))
-    def test_superseded_tables_have_their_corrected_structure(
-            self, window_run: str, rel: str) -> None:
+    def test_superseded_tables_have_their_corrected_structure(self, rel: str) -> None:
         """A superseded table is still CHECKED — against the corrected contract.
 
         Removing an artefact from the byte comparison without replacing the check
         would turn "this construction was corrected" into "this construction is
         no longer verified". Each assertion below states what the correction was
-        supposed to produce.
+        supposed to produce. (Read from the canonical table since 2026-09-15; the
+        contract is structural and does not depend on the counting unit.)
         """
-        df = pd.read_csv(os.path.join(window_run, "output", rel))
+        df = pd.read_csv(_canonical("output", *rel.split("/")))
         assert not df.empty, f"{rel} is empty: the corrected check produced nothing"
 
         if rel.endswith("r02_no_contents_coverage_subsample.csv"):
@@ -1152,31 +1233,52 @@ class TestWindowModeReproducesBaseline:
             assert audits["audit_value"].notna().all()
             assert set(df["robustness_id"]) >= {"ROB1", "ROB2a", "ROB2b", "ROB4"}
 
-    def test_rob3_records_the_counting_unit(self, window_run: str) -> None:
+    def test_rob3_records_the_counting_unit(self) -> None:
         """The columns added to ROB3/ROB3b must state the counting unit both
-        sides were built under — that is the whole point of adding them."""
-        r03 = pd.read_csv(os.path.join(
-            window_run, "output", "tables/sq1/robustness/r03_minimum_policy_floor.csv"))
-        assert set(r03["in_force_mode"]) == {"window"}
+        sides were built under — that is the whole point of adding them.
+        (Asserted 'window' and 'terms' against the window rerun until 2026-09-15.)"""
+        r03 = pd.read_csv(_canonical(
+            "output", "tables", "sq1", "robustness", "r03_minimum_policy_floor.csv"))
+        assert set(r03["in_force_mode"]) == {"snapshot"}
         assert set(r03["snapshot_date"]) == {"2023-12-31", "2024-12-31"}
-        assert all("terms" in str(v).lower() for v in r03["counting_unit"])
+        assert set(r03["counting_unit"]) <= {_snapshot_label(2023), _snapshot_label(2024)}
+        for date, label in zip(r03["snapshot_date"], r03["counting_unit"]):
+            assert label == _snapshot_label(int(str(date)[:4])), (date, label)
 
-    def test_the_regenerated_year_label_carries_the_measured_share(self, window_run: str) -> None:
+    def test_the_regenerated_year_label_carries_the_measured_share(self) -> None:
         """The one narrative column exempted above must still say something true
         and specific: the earlier year's label, derived from its own measured
-        RR 2.0 share, with that share embedded in the string."""
-        rel = "tables/sq1/primary/05_context_change_2023_2024.csv"
-        ctx = pd.read_csv(os.path.join(window_run, "output", rel)).set_index("year")
+        RR 2.0 share, with that share embedded in the string.
+
+        THE PRECISION FOLLOWS THE BRANCH (2026-09-15). The producer,
+        sq1_core.rr2_year_description, writes the share at 4 decimals when the
+        year is fully implemented (share >= 09's RR2_FULL_IMPLEMENTATION_THRESHOLD,
+        0.999) and at 2 decimals in a transition year. The window rerun gave a
+        transition-year 2023 (91.64%), so ".2f" was the format this test knew;
+        under snapshot 2023 is fully implemented (99.9994% in run B), where ".2f"
+        would read "100.00%" — a share the label must not claim.
+        """
+        ctx = pd.read_csv(_canonical(
+            "output", "tables", "sq1", "primary", "05_context_change_2023_2024.csv")
+        ).set_index("year")
         share = float(ctx.loc[2023, "share_policies_rr2"])
         role = str(ctx.loc[2023, "role"])
         assert role.startswith("context year - ")
-        assert f"{100 * share:.2f}%" in role, (
-            f"role {role!r} does not carry the measured share {100 * share:.2f}%")
+        if share >= 0.999:
+            shown = f"{100 * share:.4f}%"
+            assert "fully implemented" in role, role
+        else:
+            shown = f"{100 * share:.2f}%"
+            assert "transition year" in role, role
+        assert shown in role, f"role {role!r} does not carry the measured share {shown}"
+        assert role == "context year - " + core.rr2_year_description(
+            {"share_policies_rr2": share}, 0.999)
         assert str(ctx.loc[2024, "role"]) == "primary H1 year"
 
-    @pytest.mark.parametrize("name", BASELINE_PARQUETS)
-    def test_fiar_tract_reproduced_exactly(self, request, window_run: str,
-                                           name: str) -> None:
+    def _retired_fiar_tract_reproduced_exactly(self, request, window_run: str,
+                                               name: str) -> None:
+        """THE RETIRED PARQUET REPRODUCTION, kept verbatim as the record of what
+        was compared. Not collected (no test_ prefix)."""
         if name in CT_RESTORATION_PARQUETS:
             request.node.add_marker(
                 pytest.mark.xfail(strict=True, reason=CT_RESTORATION_REASON))
@@ -1200,31 +1302,33 @@ class TestWindowModeReproducesBaseline:
                                     "income_moe",
                                     "income_moe_source_column"}))
 
-    @pytest.mark.parametrize("name", BASELINE_PARQUETS)
-    def test_counting_unit_column_present_and_self_describing(
-            self, window_run: str, name: str) -> None:
-        actual = pd.read_parquet(os.path.join(
-            window_run, "data", "processed", produced_parquet_name(name)))
+    @pytest.mark.parametrize("year", [2023, 2024])
+    def test_counting_unit_column_present_and_self_describing(self, year: int) -> None:
+        """(Parametrised over the two BASELINE_PARQUETS of the window rerun and
+        asserting 'terms' until 2026-09-15.)"""
+        name = f"fiar_tract_{REGRESSION_INCOME_BASIS}_{year}.parquet"
+        actual = pd.read_parquet(_canonical("data", "processed", name))
         assert "counting_unit" in actual.columns
         values = set(actual["counting_unit"].unique())
         assert len(values) == 1, f"{name} carries {len(values)} counting units"
-        assert "terms" in values.pop().lower()
+        assert values == {_snapshot_label(year)}
 
-    def test_manifest_records_the_counting_unit(self, window_run: str) -> None:
-        with open(os.path.join(window_run, "output", "tables", "sq1",
-                               "sq1_primary_manifest.json"), encoding="utf-8") as fh:
+    def test_manifest_records_the_counting_unit(self) -> None:
+        """(Asserted window mode and the annual-window SQL until 2026-09-15.)"""
+        with open(_canonical("output", "tables", "sq1", "sq1_primary_manifest.json"),
+                  encoding="utf-8") as fh:
             manifest = json.load(fh)
         block = manifest["counting_unit"]
-        assert block["in_force_mode"] == "window"
+        assert block["in_force_mode"] == "snapshot"
         assert block["snapshot_month_day"] == "12-31"
-        assert block["resolved_snapshot_date"]["2024"] == "2024-12-31"
-        assert "policyTerminationDate >= '2024-01-01'" in block["sql_predicate"]["2024"]
-
-    def test_nothing_was_written_into_the_repository(self, window_run: str) -> None:
-        """The isolated root is a different directory from the repository, so a
-        pipeline run under test cannot have touched output/ or data/."""
-        assert os.path.abspath(window_run) != os.path.abspath(REPO_ROOT)
-        assert not os.path.abspath(window_run).startswith(os.path.abspath(REPO_ROOT))
+        assert block["exclude_cancelled_at_snapshot"] is True
+        for year in ("2023", "2024"):
+            assert block["resolved_snapshot_date"][year] == f"{year}-12-31"
+            assert block["label"][year] == _snapshot_label(int(year))
+            sql = block["sql_predicate"][year]
+            assert f"policyTerminationDate  > DATE '{year}-12-31'" in sql
+            assert f"cancellationDateOfFloodPolicy > DATE '{year}-12-31'" in sql
+            assert f"policyTerminationDate >= '{year}-01-01'" not in sql
 
 
 # =============================================================
@@ -1255,8 +1359,7 @@ class TestSnapshotModeDirection:
         counts = pd.read_csv(os.path.join(
             snapshot_run, "data", "processed",
             f"fiar_sample_counts_{REGRESSION_INCOME_BASIS}.csv")).set_index("year")
-        for year, window_records in ((2023, EXPECTED_RECORDS[("window", "2023", False)]),
-                                     (2024, EXPECTED_RECORDS[("window", "2024", False)])):
+        for year, window_records in WINDOW_RECORDS_LAST_MEASURED.items():
             ratio = window_records / int(counts.loc[year, "n_policies_raw"])
             assert 1.9 <= ratio <= 2.2, (
                 f"{year}: raw window/snapshot record ratio {ratio:.3f} is outside [1.9, 2.2]")

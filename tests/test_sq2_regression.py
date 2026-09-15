@@ -1557,6 +1557,8 @@ _C2_SPECIFICATION: tuple[LedgerEntry, ...] = (
 # THE LIVE LEDGER. This assignment is the authoritative one -- every LEDGER
 # binding above it is superseded here, so a declaration that is not named below
 # licenses nothing however it was grouped earlier in the file.
+# [2026-09-15: superseded in turn by the post-re-freeze LEDGER assignment after
+#  _REFREEZE_2026_09; the note below is the record of 2026-08-20.]
 #
 # Live: _DA_NO_MULTIPLICITY (commit 1a) and _DB_REGIME_FLOOR (commit 1b), both
 # 2026-08-20, each defined above with a column-level entry per artefact wherever
@@ -1617,7 +1619,103 @@ _PARTC_HLS_SET: tuple[LedgerEntry, ...] = (
     ),
 )
 
-LEDGER = _DA_NO_MULTIPLICITY + _DB_REGIME_FLOOR + _C2_SPECIFICATION + _CELL_INTERMEDIATES + _PARTC_HLS_SET
+# ===============================================================
+# THE ONE RE-FREEZE (2026-09-14) — STEP 1: DECLARED, NOT YET LIVE
+#   (STEP 2 EXECUTED 2026-09-15, tranche C4-R: see the retirement below the block.
+#    The paragraph that follows is the STEP-1 record, left as it was written.)
+# ===============================================================
+# These are PREDICTIONS derived from source, exactly as the pending blocks of
+# 2026-08-10 were: the changes are committed in the CODE (pre-freeze-prep,
+# 1657ca7) but no artefact on disk carries them yet, because the author has not
+# re-run the chain. Declaring them LIVE now would fail
+# test_ledger_entries_are_live for the right reason — the declared change has
+# not happened — so this block is deliberately NOT added to LEDGER below.
+#
+# STEP 2, at the re-freeze: add _REFREEZE_2026_09 to LEDGER, let
+# test_ledger_entries_are_live verify each declared change against the author's
+# fresh artefacts, and only then re-capture the baseline. Re-capturing first
+# would make the transition invisible and the entries stale in one step.
+#
+# WHAT IS DECLARED, AND WHAT IS NOT. Only the two INTENTIONAL schema deltas of
+# pre-freeze-prep. The re-pull's own value movements are NOT ledgered: a ledger
+# entry licenses a named column, and the 2026-08-25 OpenFEMA v2 re-pull moves
+# essentially every number in every artefact, which is a baseline REPLACEMENT
+# and not a licensable transition. That replacement is what the re-freeze is.
+_REFREEZE_2026_09: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_summary.csv",
+        columns=("hls_ok", "hls_failure_reason",
+                 "eta_bandwidth", "eta_diagnostic_nonpar2_bandwidth"),
+        change="added",
+        task="T-012 / T-013, pre-freeze schema completion (1657ca7)",
+        reason=(
+            "build_h3_summary gains four columns, 99 -> 103. T-012: hls_ok and "
+            "hls_failure_reason say whether the PRIMARY Stage-2b set (the HLS "
+            "grid bootstrap) exists for the cell — tau_ci_* describes only the "
+            "Hansen comparison layer, so the summary could previously show LR "
+            "bounds while the primary set had silently failed. T-013: "
+            "eta_bandwidth and eta_diagnostic_nonpar2_bandwidth were computed "
+            "per cell since 2026-08-10 and written nowhere, so the only record "
+            "of Hansen's degenerate nonpar=2 plug-in was a diagnostic artefact "
+            "that re-running this stage does not refresh. Schema only: no value "
+            "logic changed, and no existing column is touched."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq2/sq2_indicators_manifest.json",
+        columns=("/pair", "/universe", "/pass_role"),
+        change="added",
+        task="X-004a, manifest provenance (1657ca7)",
+        reason=(
+            "core_io.stage_manifest now emits RunContext.as_pass_block(), so "
+            "every manifest states which pass and universe produced it and an "
+            "artefact found on disk can be attributed without its directory. "
+            "`years` is deliberately absent from that block — resolving it "
+            "imports the gitignored config, which would make every manifest "
+            "build fail in a fresh clone."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq2/sq2_robustness_manifest.json",
+        columns=("/pair", "/universe", "/pass_role"),
+        change="added",
+        task="X-004a, manifest provenance (1657ca7)",
+        reason="as above; 10b_SQ2_robustness writes through stage_manifest too.",
+    ),
+)
+
+# STEP 2, EXECUTED 2026-09-15 (tranche C4-R). _REFREEZE_2026_09 was added to the
+# live ledger beside every entry already in it, and liveness was measured BEFORE
+# anything was retired, in a throwaway worktree at 05ce105 — run B's final
+# artefacts against the baseline as it stood before 811796a re-captured it — with
+# this file as it is now minus the retirement below:
+#
+#   git worktree add --detach C:\wt_verify 05ce105
+#   python -m pytest -o addopts="" -p no:cacheprovider \
+#       tests/test_sq2_regression.py::test_ledger_entries_are_live         PASSED
+#
+# and entry by entry with the test's own branch logic: 11 of 11 declared changes
+# LIVE (D-A 2, D-B 2, C2 2, cell intermediates 1, Part C 1, re-freeze 3 — the
+# re-freeze summary entry includes eta_bandwidth, which is live as an ADDED column
+# although its values are structurally null, X-020), and the 2 C2 new_file entries
+# skipped as new files. At the re-freeze tip (1d99e59) the same 11 are identical to
+# the re-captured baseline: every one is spent, and is retired here together.
+RETIRED = RETIRED + _retire(
+    _DA_NO_MULTIPLICITY + _DB_REGIME_FLOOR
+    + tuple(e for e in _C2_SPECIFICATION if e.change != "new_file")
+    + _CELL_INTERMEDIATES + _PARTC_HLS_SET + _REFREEZE_2026_09,
+    on="2026-09-15",
+    reason=("spent: verified LIVE at 05ce105 (run B, --mode final, anchor 1657ca7) "
+            "against the pre-811796a baseline by test_ledger_entries_are_live "
+            "(C4-R, 2026-09-15), then realised in the SQ2 baseline re-captured "
+            "from the same artefacts in commit 811796a"),
+)
+
+# THE LIVE LEDGER after the re-freeze: only the two C2 new_file entries. Neither
+# artefact is in the SQ2 baseline artefact set, so neither was ever spent, and
+# whether they are captured depends on whether the thesis cites them —
+# pending citation decision (appendix), 2026-09-15. Kept, not retired, and not
+# added to any baseline in this tranche. Every other change to an SQ2 artefact is
+# undeclared drift again and is meant to fail this suite.
+LEDGER = tuple(e for e in _C2_SPECIFICATION if e.change == "new_file")
 
 
 

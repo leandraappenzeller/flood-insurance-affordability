@@ -571,12 +571,16 @@ def test_the_scanner_sees_both_direct_reads_and_directory_constants(fig, tmp_pat
         "gone_dir = os.path.join(BASE_DIR, 'output', 'tables', 'sq3', 'fl_az_il')\n"
         "e = pd.read_csv(os.path.join(gone_dir, 'also_gone.csv'))\n"
         "f = pd.read_parquet(os.path.join(BASE_DIR, 'data', 'processed', 'x.parquet'))\n"
+        "h = pd.read_csv(os.path.join(RUN_ROOT, 'output', 'tables', 'sq2', 'r.csv'))\n"
         "g = pd.read_csv(some_variable_path)\n", encoding="utf-8")
     found = {rel for _, rel in fig._literal_artefact_paths(str(sample))}
     assert "output/tables/sq3/fl_az_il/gone.csv" in found
     assert "output/tables/sq3/fl_az_il" in found      # the directory constant
     assert "data/processed/x.parquet" in found
-    assert len(found) == 3          # the variable-routed read is not guessed at
+    # A3 (7213aeb) re-rooted every join to RUN_ROOT and a BASE_DIR-only scan went
+    # silent -- 0 paths found while the stage spelled out 7 (C4-R, 2026-09-15).
+    assert "output/tables/sq2/r.csv" in found
+    assert len(found) == 4          # the variable-routed read is not guessed at
 
 
 # =============================================================
@@ -656,22 +660,35 @@ def test_the_current_variant_set_passes_the_preflight(fig):
     assert counts["sq2t_variant_rows"] == 21   # 7 variants x 3 outcomes (D-B)
     # 8 -> 6: two literal paths went with the deleted equity drawing cells.
     # 6 -> 7: the Part E mandatory-points path, 2026-08-23
+    # Still 7 after A3, but from 2026-08-25 to 2026-09-15 the scanner returned 0:
+    # it recognised only BASE_DIR joins. Fixed in _literal_artefact_paths (C4-R);
+    # the 7 were measured to be the same path set as at 7213aeb~1.
     assert counts["literal_artefact_paths"] == 7
 
 
 def test_the_retained_variant_values_are_untouched(fig):
     """Removing empty rows must not move a single plotted estimate."""
     frame = pd.read_csv(_ROBUST)
-    # D-B (2026-08-20) moved the grid, so the three `primary` values and
-    # choi_fiar's move with tau_hat. building_only/CDI and imposed_cer_tau/DII do
-    # NOT move -- the first because its own tau was already outside the retired
-    # window, the second because it is evaluated at CER's tau, which is unchanged.
-    # Keeping those two in the list is the point: they show the change is the
-    # grid and not a global perturbation.
+    # HISTORY. D-B (2026-08-20) moved the grid, so the three `primary` values and
+    # choi_fiar's moved with tau_hat, while building_only/CDI and
+    # imposed_cer_tau/DII did NOT -- which is why those two were kept: they showed
+    # the change was the grid and not a global perturbation. That argument is
+    # spent: the 2026-08-25 OpenFEMA re-pull moved all six.
+    #
+    # RE-PINNED at the one re-freeze (C4-R, 2026-09-15), MEASURED, rounded to 6 dp
+    # as before, from delta_beta in output/tables/sq2/threshold_h3_robustness.csv
+    # at 1d99e59. The file was last written in eb478c7 (run A, 2026-08-25) and run
+    # B (05ce105, sq2_robustness_manifest executed_utc 2026-09-15T05:18:29Z)
+    # re-wrote it byte-identically from the same nfip_sfh_analysis input
+    # (sha256 13b2d97d...). Full-precision values:
+    #   CER primary 1.6675144222420857, CDI primary 0.8599708590553465,
+    #   DII primary -0.3511884429020194, CDI building_only 1.0377209525151978,
+    #   DII imposed_cer_tau -0.6165333258352695, CER choi_fiar -1.9455870120977692.
+    # Previous pins: 1.024372, 0.816102, -0.360447, 1.008102, -0.697333, -7.049911.
     expected = {
-        ("CER", "primary"): 1.024372, ("CDI", "primary"): 0.816102,
-        ("DII", "primary"): -0.360447, ("CDI", "building_only"): 1.008102,
-        ("DII", "imposed_cer_tau"): -0.697333, ("CER", "choi_fiar"): -7.049911,
+        ("CER", "primary"): 1.667514, ("CDI", "primary"): 0.859971,
+        ("DII", "primary"): -0.351188, ("CDI", "building_only"): 1.037721,
+        ("DII", "imposed_cer_tau"): -0.616533, ("CER", "choi_fiar"): -1.945587,
     }
     for (outcome, variant), value in expected.items():
         row = frame[(frame["outcome"] == outcome) & (frame["variant"] == variant)]

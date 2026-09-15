@@ -185,9 +185,23 @@ class TestLandscape:
             float(pos[C.RATIO_COL].median()), rel=0, abs=1e-12)
         lower = int((frame["presence_class"] == 1).sum())
         higher = int((frame["presence_class"] == 2).sum())
-        assert abs(lower - higher) <= 2, (
-            "a median cut must split the positive tracts into halves; a large "
-            "imbalance means the cut is not the median of what it claims.")
+        # TIES AT THE CUT (C4-R, 2026-09-15). A median cut splits the positive
+        # tracts into halves only up to the tracts sitting exactly ON the cut, which
+        # must all go to one side, plus one for an odd count. The fixed bound of 2
+        # ignored ties: on the run-B frame (d3b v2, author run 2026-09-15) the
+        # split is 31,952 / 31,955 (|diff| 3) over 63,907 positive tracts with 22
+        # at the cut value, i.e. well inside ties + 1. Both quantities are derived
+        # here at runtime, never pinned.
+        n_positive = len(pos)
+        ties_at_cut = int((pos[C.RATIO_COL] == meta["cut_value"]).sum())
+        assert lower + higher == n_positive, (
+            f"classes 1 and 2 hold {lower + higher:,} tracts, the positive-ratio "
+            f"population {n_positive:,}: the cut does not partition what it cuts.")
+        assert abs(lower - higher) <= ties_at_cut + (n_positive % 2), (
+            f"a median cut must split the positive tracts into halves up to the "
+            f"{ties_at_cut} tie(s) at the cut (+{n_positive % 2} for an odd count); "
+            f"lower {lower:,} vs higher {higher:,} means the cut is not the median "
+            f"of what it claims.")
 
     def test_the_cut_is_not_fifty_percent(self, frame):
         meta = frame.attrs["presence_meta"]

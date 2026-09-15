@@ -744,19 +744,57 @@ class TestH5TheVintageSensitivityPathIsAlsoHarmonised:
     the 2024 call is harmonised is not evidence about the 2023 one, so it is
     asked directly rather than inferred."""
 
-    def test_the_2023_aggregate_also_covers_every_panel_tract(self, fiar_keys):
+    def test_the_2023_aggregate_misses_only_panel_tracts_without_2023_stock(self, fiar_keys):
+        """REPAIRED 2026-09-15 (C4-R); was
+        test_the_2023_aggregate_also_covers_every_panel_tract.
+
+        THE OLD PREMISE WAS NEVER GUARANTEED BY CONSTRUCTION. The FIAR panel is
+        the 2024 cross-section; the 2023 aggregate is a GROUP BY censusTract over
+        nfip_sfh_analysis under the 2023 in-force predicate. A tract whose only
+        analysis-level policies are 2024 ones is in the panel and, correctly, not
+        in the 2023 aggregate. Traced in C4-R (d3b v2, author run 2026-09-15): tract
+        35047957601 (San Miguel County, NM) has 4 raw records in force at
+        2023-12-31; all 4 reach nfip_sfh_primary and satisfy the predicate there,
+        and all 4 are removed by stage-03 filter 20 (primaryResidenceIndicator =
+        true; they carry False), so nfip_sfh_analysis holds 0 in force at
+        2023-12-31 and 10 at 2024-12-31.
+
+        THE TRUE INVARIANT, derived at runtime, never hardcoded: the panel tracts
+        ABSENT from the 2023 aggregate are EXACTLY the panel tracts with zero
+        analysis-level in-force policies at the 2023 snapshot. The right-hand side
+        is computed independently of the wrapper under test: each panel key is
+        mapped BACK to the raw NFIP key (the inverse of core_geo's Connecticut
+        bijection; identity elsewhere) and looked up in the distinct censusTract
+        values of nfip_sfh_analysis under sq2_core.in_force_sql(2023), the single
+        in-force definition. A harmonisation regression — a Connecticut tract
+        missing for a key reason rather than a stock reason — appears on the
+        left and not on the right, and fails.
+
+        NON-VACUITY: measured on 2026-09-15 (d3b v2, run-B artefacts) both sides
+        are exactly {35047957601}. An empty set on both sides would also pass,
+        which is why the measured state is recorded here rather than asserted.
+        """
+        year = ap.DECOMP_RISK_VINTAGE_SENSITIVITY_YEAR
         con = duckdb.connect()
         try:
             fixed, _rep = sq2_core.aggregate_outcome_year_ct_harmonised(
-                con, _NFIP_REAL, ap.DECOMP_RISK_VINTAGE_SENSITIVITY_YEAR, True,
-                XWALK, CTREL)
+                con, _NFIP_REAL, year, True, XWALK, CTREL)
+            stock = con.execute(
+                f"SELECT DISTINCT censusTract FROM "
+                f"read_parquet('{_NFIP_REAL.replace(chr(92), '/')}') "
+                f"WHERE {sq2_core.in_force_sql(year)}").df()["censusTract"]
         finally:
             con.close()
+        stock_keys = set(stock.astype(str).str.split(".").str[0].str.zfill(11))
+        to_raw = {new: old for old, new in core_geo.ct_tract_map(XWALK, CTREL).items()}
         missing = fiar_keys - set(fixed["fips11"])
-        assert not missing, (
-            f"{len(missing)} FIAR-panel tract(s) absent from the "
-            f"{ap.DECOMP_RISK_VINTAGE_SENSITIVITY_YEAR}-vintage risk-control "
-            f"aggregate: {sorted(missing)[:8]}")
+        zero_stock = {k for k in fiar_keys if to_raw.get(k, k) not in stock_keys}
+        assert missing == zero_stock, (
+            f"the {year}-vintage risk-control aggregate misses panel tracts that DO "
+            f"have {year} analysis-level stock "
+            f"({sorted(missing - zero_stock)[:8]}), or keeps tracts that have none "
+            f"({sorted(zero_stock - missing)[:8]}). Absent: {sorted(missing)[:8]}; "
+            f"zero {year} stock: {sorted(zero_stock)[:8]}")
 
     def test_the_vintage_call_passes_its_own_year_through(self):
         """The suffix path must not silently re-read the primary year."""

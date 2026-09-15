@@ -319,12 +319,36 @@ class TestAgainstTheLivePanel:
                 f"water tract carries {col}; the exclusion is no longer harmless "
                 "and an allocation decision is required")
 
-    def test_every_ct_panel_tract_maps(self):
+    def test_every_ct_panel_tract_is_a_harmonised_identity(self):
+        """REWORKED 2026-09-15 (C4-R); was test_every_ct_panel_tract_maps.
+
+        That test fed the panel's CT keys to harmonize_ct_tracts and required all
+        of them to be renamed. Its premise was that the panel carries LEGACY keys.
+        In run B it does not: the panel's CT keys are already planning-region
+        GEOIDs, so the rename found 0 legacy keys among 715 CT rows and failed
+        0 != 715 — on a panel that is correct, not on a defect.
+
+        The protective intent is unchanged and is asserted directly: no legacy
+        county key survives into the panel (the four water tracts aside, which the
+        mapping excludes by design), every other CT key is a target of the forced
+        bijection, and harmonising the panel a second time renames nothing.
+        """
         ct = self._ct_panel()
-        out, rep = core_geo.harmonize_ct_tracts(ct["fips11_2020"], XWALK, CTREL)
-        assert rep["n_ct_unmapped"] == 0, (
-            f"unmapped CT tracts in the panel: {rep['unmapped_geoids']}")
-        assert rep["n_ct_mapped"] == len(ct)
+        keys = ct["fips11_2020"]
+        water = core_geo.ct_water_tract_geoids()
+        legacy_left = sorted(set(keys[keys.str[:5].isin(core_geo.CT_LEGACY_COUNTY_FIPS)])
+                             - water)
+        assert not legacy_left, (
+            f"{len(legacy_left)} legacy CT county keys survived into the panel, "
+            f"e.g. {legacy_left[:5]}")
+        mapping = core_geo.ct_tract_map(XWALK, CTREL)
+        not_a_target = sorted(set(keys) - water - set(mapping.values()))
+        assert not not_a_target, (
+            f"{len(not_a_target)} CT panel keys are not a planning-region identity of "
+            f"the bijection, e.g. {not_a_target[:5]}")
+        out, rep = core_geo.harmonize_ct_tracts(keys, XWALK, CTREL, mapping=mapping)
+        assert rep["n_ct_mapped"] == 0
+        assert (out.to_numpy() == keys.to_numpy()).all()
 
     def test_harmonised_keys_join_the_acs_and_nri_universes(self):
         """The point of the whole exercise, on live data."""
@@ -341,13 +365,30 @@ class TestAgainstTheLivePanel:
 
     def test_the_legacy_keys_join_nothing(self):
         """Anti-vacuity: without the rename the join fails completely, so the
-        test above is measuring the fix and not a pre-existing match."""
+        test above is measuring the fix and not a pre-existing match.
+
+        REWORKED 2026-09-15 (C4-R). This used to intersect the panel's own keys
+        with the ACS universe and expect nothing, which only means "legacy keys
+        join nothing" while the panel carries legacy keys. It no longer does (see
+        test_every_ct_panel_tract_is_a_harmonised_identity), so the intersection
+        was the full CT set and the test failed with the premise message. The
+        legacy keys are now DERIVED: each panel key's pre-image under the
+        bijection, i.e. exactly the key that tract would carry without the rename.
+        """
         ct = self._ct_panel()
         acs = os.path.join(_PROC, "acs_analysis_2024.parquet")
         if not os.path.exists(acs):
             pytest.skip("acs_analysis_2024.parquet not present")
+        mapping = core_geo.ct_tract_map(XWALK, CTREL)
+        inverse = {new: old for old, new in mapping.items()}
+        keys = set(ct["fips11_2020"]) - core_geo.ct_water_tract_geoids()
+        legacy = {inverse[k] for k in keys if k in inverse}
+        assert legacy and len(legacy) == len(keys), (
+            "not every CT panel key has a legacy pre-image; "
+            "test_every_ct_panel_tract_is_a_harmonised_identity says which")
+        assert all(k[:5] in core_geo.CT_LEGACY_COUNTY_FIPS for k in legacy)
         ids = set(pd.read_parquet(acs, columns=["fips11"])["fips11"].astype(str))
-        assert not (set(ct["fips11_2020"]) & ids), (
+        assert not (legacy & ids), (
             "legacy CT keys already match the ACS universe — the premise of this "
             "whole change no longer holds")
 

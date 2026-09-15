@@ -214,7 +214,12 @@ def test_the_set_is_the_full_grid_not_the_49_point_view(rebuilt, inputs):
               & (inputs["grid"]["outcome"] == key[1])
               & (inputs["grid"]["specification"] == key[2]))
         view = inputs["grid"][gm].sort_values("gamma_j")
-        assert len(view) == 49, key
+        # The coarse view has G rows, and G is 49 only when no mandatory point
+        # coincides with a reference point: (poverty, CER, bivariate) has one
+        # coincidence and G = 48 in run B (X-019, union identity
+        # G = n_reference + n_survivors - n_coincident). The set table's own G is
+        # the bound, read from the same committed artefact family.
+        assert len(view) == int(row["G"]), (key, len(view), row["G"])
         acc = view["accepted"].astype(bool).to_numpy()
         if not acc.any():
             continue

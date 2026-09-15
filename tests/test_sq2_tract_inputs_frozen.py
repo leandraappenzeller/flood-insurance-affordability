@@ -23,12 +23,25 @@ WHAT IS NOT PINNED, deliberately. The `weight` column. It is on its way out of
 this artefact, and pinning it would make this file fail for the very change it
 exists to protect.
 
-SOURCE OF THE FROZEN VALUES. A `--mode smoke` run of `src/10_SQ2_threshold.py` at
-commit a8f9b9f, i.e. BEFORE any part of the D4 refactor. Smoke and final differ
-only in bootstrap draw count, never in the panel, so a smoke-built panel pins the
-input for both — and the tract counts below match the author's final-mode
-baseline artefact exactly (26,309 / 23,690 / 23,690), which is the evidence that
-this freeze describes the citable sample and not a smoke artefact of its own.
+SOURCE OF THE FROZEN VALUES — RE-PINNED AT THE ONE RE-FREEZE (C4-R, 2026-09-15)
+====================================================================
+MEASURED by the author on 2026-09-15 12:29 with the C4-R measurement script
+(d3_measure_tract_inputs.py, which reproduces _panel_path, _load and _digest of
+this file line for line), repo HEAD 1d99e59, against the FINAL-mode panels of run
+B: threshold_h3_manifest executed_utc 2026-09-14T19:13:42Z, git 1657ca7, on the
+2026-08-25 OpenFEMA v2 re-pull. Panel file SHA-256 (provenance only):
+  CER threshold_h3_panel_CER_FIAR_bivariate.parquet  3205090b...aa0ced5
+  CDI threshold_h3_panel_CDI_FIAR_bivariate.parquet  2d6861e3...6dcf81d
+  DII threshold_h3_panel_DII_FIAR_bivariate.parquet  5ed2d016...49b739
+All three hit the run-B protocol (25,501 / 23,463 / 23,463) with one row per
+fips11. The block below is pasted verbatim from that output.
+
+Superseded pins (2026-08-07, pre-re-pull): 26,309 / 23,690 / 23,690 tracts, CER
+sha256 a2f6cc92..., CDI 9f7f51b3..., DII 93081259.... The guard was re-pointed
+from the smoke tree to the final one on 2026-09-14 (author decision 3a): the old
+claim that "smoke and final differ only in bootstrap draw count, never in the
+panel" proved false in practice (the two panels differed by 4 and 1 tracts), so
+the freeze watches `--mode final` and nothing else.
 
 This test WRITES NOTHING and skips loudly when the panel has not been built.
 """
@@ -68,23 +81,28 @@ class _Frozen:
     outcome_max: float
 
 
+# ===================================================================
+# AUTHOR-MEASURED 2026-09-15 (d3_measure_tract_inputs.py, HEAD 1d99e59; final-mode
+# panels of run B, manifest git 1657ca7). Pasted verbatim. See "SOURCE OF THE
+# FROZEN VALUES" above.
+# ===================================================================
 FROZEN: dict[str, _Frozen] = {
     "CER": _Frozen(
-        n_tracts=26309,
-        sha256="a2f6cc9254d31c1e8ccd5a092c3b83fb308609cb807336cf77475b038f20ea44",
-        fiar_sum=292.0900105816005, outcome_sum=666.7313364071101,
+        n_tracts=25501,
+        sha256="c68fe73fa4b90a03a50ce29de0d6d7c7093992377240a9fe0fd7bb0272329bd5",
+        fiar_sum=283.82170844175795, outcome_sum=-137.92052965987185,
         fiar_min=0.001365994536021856, fiar_max=0.08954628362973097,
         outcome_min=-41.0, outcome_max=1.0),
     "CDI": _Frozen(
-        n_tracts=23690,
-        sha256="9f7f51b305b4ac2db951d10dba0b9045eb9626e3a30a6ce3318f7b354b8edf2d",
-        fiar_sum=264.28905604236354, outcome_sum=-243.67749614236962,
+        n_tracts=23463,
+        sha256="646c6537d8e7ddcf9f3afb17db5d43e90f7ac0bd417e5e9b87e90065712eb1fd",
+        fiar_sum=262.45049229264106, outcome_sum=-248.37459720233787,
         fiar_min=0.001365994536021856, fiar_max=0.08954628362973097,
-        outcome_min=-0.6682667358588479, outcome_max=0.3619639799688461),
+        outcome_min=-0.6682667358588479, outcome_max=0.3621716751470881),
     "DII": _Frozen(
-        n_tracts=23690,
-        sha256="93081259a7ccdb2cd017f1eaa66290aae97103ab94e05d0607417e8f529f21f9",
-        fiar_sum=264.28905604236354, outcome_sum=259.1040587935578,
+        n_tracts=23463,
+        sha256="3180b9b0a0421a4a63a2564a835fd485e8083a53d9b1e0334e1ffabe51fbd2db",
+        fiar_sum=262.45049229264106, outcome_sum=258.4273669972644,
         fiar_min=0.001365994536021856, fiar_max=0.08954628362973097,
         outcome_min=-0.4827586206896552, outcome_max=1.0612397311426438),
 }
@@ -97,9 +115,19 @@ def _threshold_module():
 def _panel_path(outcome: str) -> str:
     """The path the SCRIPT writes, asked of the script. Never re-spelled here —
     a hardcoded path is how the smoke regression guard in test_threshold_h3.py
-    came to compare against an artefact nothing had written for five days."""
+    came to compare against an artefact nothing had written for five days.
+
+    FINAL MODE since 2026-09-14 (T-003, author decision 3a). This resolved the
+    SMOKE tree until then, so the guard watched an artefact the thesis does not
+    cite, while the final-mode panel — the one every reported number comes from —
+    was unwatched. The two had drifted apart by the time it was noticed
+    (25,505 vs 25,501 tracts on CER, 23,462 vs 23,463 on CDI/DII): exactly the
+    divergence a frozen-input guard exists to catch, and this one could not see
+    it. Asking the script for the FINAL path keeps the property the first
+    paragraph is about while watching the artefact that is cited.
+    """
     tr = _threshold_module()
-    proc = tr.resolve_out_dirs("smoke", _REPO)["proc_dir"]
+    proc = tr.resolve_out_dirs("final", _REPO)["proc_dir"]
     # The stem is built by the script's own intermediates_stem(), for the same
     # reason the path is: re-spelling either here is how a guard comes to compare
     # against an artefact nothing wrote. These frozen moments are the FIAR
@@ -112,7 +140,7 @@ def _load(outcome: str) -> pd.DataFrame:
     path = _panel_path(outcome)
     if not os.path.exists(path):
         pytest.skip(f"{os.path.basename(path)} not built "
-                    "(run: python src/10_SQ2_threshold.py --mode smoke)")
+                    "(run: python src/10_SQ2_threshold.py --mode final)")
     df = pd.read_parquet(path)
     missing = [c for c in _PINNED_COLUMNS if c not in df.columns]
     assert not missing, (

@@ -927,20 +927,33 @@ class TestSmokeRegression:
             os.path.join("smoke", "output", "tables", "sq2", "threshold_h3_summary.csv"))
 
     def test_frozen_smoke_estimates_unchanged(self):
-        import pandas as pd
-        smoke_csv = _smoke_summary_path()
-        if not os.path.exists(smoke_csv):
-            pytest.skip("smoke summary not built (run: python src/10_SQ2_threshold.py --mode smoke)")
-        df = pd.read_csv(smoke_csv)
-        if not _smoke_artefact_is_post_d4(df):
-            pytest.skip("smoke artefact predates the D4 equal-tract refactor; these "
-                        "frozen values describe the retired policy-weighted estimator "
-                        "and must be re-frozen from the author's canonical run")
-        df = df.set_index("outcome")
-        for o, frozen in _FROZEN_SMOKE.items():
-            for col, expected in frozen.items():
-                assert df.loc[o, col] == pytest.approx(expected, rel=0, abs=1e-9), \
-                    f"{o}.{col} changed from frozen smoke value {expected}"
+        """RETIRED 2026-09-15 (author decision 5.1/a of 2026-09-14, executed in
+        C4-R), and kept as a record rather than deleted.
+
+        It pinned four smoke-tree estimates per outcome from _FROZEN_SMOKE. It was
+        failing for a reason that is a test defect (T-005), and would still be
+        unable to hold with that defect fixed:
+
+          * THE LOOKUP (T-005). `df.set_index("outcome")` assumed one row per
+            outcome. Since C2 (2026-08-20) the summary holds twelve cells — two
+            threshold candidates x three outcomes x two specifications — so
+            `df.loc[o, col]` returns four rows, not a scalar, and the approx
+            comparison cannot evaluate. The guard was red on the index, never on
+            a number.
+          * THE SCHEMA. Two of the four pinned keys,
+            slope_change_p_raw_one_sided and slope_decrease_p_raw_one_sided, no
+            longer exist in the summary (the slope test is slope_p_one_sided).
+          * THE ARTEFACT. The smoke summary is gitignored, unreproducible from a
+            clean clone, and pre-re-pull: its values describe an extract the
+            2026-08-25 OpenFEMA re-pull replaced.
+
+        Re-freezing it would need a smoke re-run to pin numbers nothing cites.
+        The canonical SQ2 estimates are frozen in tests/baseline/sq2_current and
+        guarded by tests/test_sq2_regression.py.
+        """
+        pytest.skip("retired 2026-09-15 (decision 5.1/a): 12-cell summary broke the "
+                    "per-outcome lookup (T-005), two pinned columns no longer exist, "
+                    "and the smoke artefact is pre-re-pull; see the docstring")
 
     def test_two_sided_p_is_recoverable_from_the_frozen_one_sided_pair(self):
         # The switch's "nothing is lost" claim, asserted on the frozen numbers
@@ -954,29 +967,34 @@ class TestSmokeRegression:
             assert min(1.0, 2.0 * min(up, dn)) == pytest.approx(expected_two_sided[o], abs=1e-9)
 
     def test_tau_hat_unchanged_by_the_one_sided_switch(self):
-        # The D3 ledger's central claim, asserted rather than annotated: changing
-        # the SIDE of the slope hypothesis moves no estimate. These three values
-        # are read off the committed PRE-change baseline
-        # (tests/baseline/sq2_current/.../threshold_h3_summary.csv, a final-mode
-        # run of the old code), so this fails if a change that claims to touch
-        # only the hypothesis touches the estimator.
-        #
-        # It replaces test_cer_unchanged_across_preregistration_entries_2_and_3,
-        # whose three numbers described the pre-2026-08-02 panel and could only
-        # keep passing because the guard was reading an abandoned path.
-        import pandas as pd
-        smoke_csv = _smoke_summary_path()
-        if not os.path.exists(smoke_csv):
-            pytest.skip("smoke summary not built (run: python src/10_SQ2_threshold.py --mode smoke)")
-        df = pd.read_csv(smoke_csv)
-        if not _smoke_artefact_is_post_d4(df):
-            pytest.skip("smoke artefact predates D4; tau_hat MUST differ under the "
-                        "equal-tract estimator, so this pre-D4 comparison no longer "
-                        "applies and must be re-frozen from the canonical run")
-        df = df.set_index("outcome")
-        for o, expected in _TAU_HAT_UNCHANGED_BY_THE_ONE_SIDED_SWITCH.items():
-            assert df.loc[o, "tau_hat"] == pytest.approx(expected, rel=0, abs=1e-12), \
-                f"{o}.tau_hat moved; the one-sided switch must not touch the estimator"
+        """RETIRED 2026-09-15 (author decision 5.1/a of 2026-09-14, executed in
+        C4-R), and kept as a record rather than deleted.
+
+        The D3 ledger's central claim, asserted rather than annotated: changing
+        the SIDE of the slope hypothesis moves no estimate. The three tau_hat
+        values in _TAU_HAT_UNCHANGED_BY_THE_ONE_SIDED_SWITCH were read off the
+        committed PRE-change baseline, so this failed if a change that claimed to
+        touch only the hypothesis touched the estimator. It replaced
+        test_cer_unchanged_across_preregistration_entries_2_and_3, whose numbers
+        described the pre-2026-08-02 panel.
+
+        Why it is retired and not repaired:
+
+          * THE LOOKUP (T-005), as in test_frozen_smoke_estimates_unchanged:
+            `set_index("outcome")` on the twelve-cell summary makes
+            `df.loc[o, "tau_hat"]` four rows, so the comparison never reached a
+            number.
+          * THE CLAIM IS SPENT, for the reason
+            test_tau_hat_matches_the_committed_pre_change_baseline below gave on
+            2026-08-10: D4 (equal-tract weighting), the Stage-07 repair, D-B's
+            grid and the 2026-08-25 re-pull have all legitimately moved tau_hat
+            (run B CER 0.0098055509390061) since D3 was verified. Re-pointing the
+            pin at the current values would assert that the smoke tree equals
+            itself.
+        """
+        pytest.skip("retired 2026-09-15 (decision 5.1/a): the D3 no-estimate-moved "
+                    "claim is spent, and the per-outcome lookup broke on the "
+                    "12-cell summary (T-005); see the docstring")
 
     def test_tau_hat_matches_the_committed_pre_change_baseline(self):
         """RETIRED 2026-08-10, and kept as a record rather than deleted.

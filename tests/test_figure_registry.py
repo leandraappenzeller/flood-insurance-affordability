@@ -86,21 +86,101 @@ def _stem(filename: str) -> str:
     return stem or filename
 
 
+def _module_variant_tables(tree: ast.Module) -> dict[str, list[dict[str, str]]]:
+    """Module-level `NAME = ({"key": "literal", ...}, ...)` tables, by name.
+
+    These are the variant configurations a save loop iterates, e.g.
+    `_SQ2I_TERCILE_VARIANTS`. Only constant string values are kept, so a row is
+    exactly what the source spells out and nothing is evaluated.
+    """
+    tables: dict[str, list[dict[str, str]]] = {}
+    for node in tree.body:
+        if (isinstance(node, ast.Assign) and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name)):
+            name, value = node.targets[0].id, node.value
+        elif (isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
+                and node.value is not None):
+            name, value = node.target.id, node.value
+        else:
+            continue
+        if (isinstance(value, (ast.Tuple, ast.List)) and value.elts
+                and all(isinstance(e, ast.Dict) for e in value.elts)):
+            tables[name] = [
+                {k.value: v.value for k, v in zip(d.keys, d.values)
+                 if isinstance(k, ast.Constant) and isinstance(v, ast.Constant)
+                 and isinstance(v.value, str)}
+                for d in value.elts]
+    return tables
+
+
 def _fig_path_arguments() -> list[tuple[int, str, bool]]:
     """(lineno, stem-or-pattern, is_pattern) for every fig_path(...) call.
 
     A literal argument yields its stem verbatim. An f-string yields a regex in
     which each interpolated hole is `.+`, with the literal parts escaped.
+
+    LOOP-BOUND F-STRINGS ARE RESOLVED, NOT PATTERNED (2026-09-15, C4-R). A save
+    site `for v in TABLE: fig_path(f'{v["name"]}.png')` has no literal part at
+    all, so its pattern was `.+` and it matched EVERY registry entry — each one
+    then counted two save sites. When TABLE is a module-level tuple of dict
+    literals, the names are in the source and are expanded one literal per row.
+    An f-string that is still nothing but holes is reported as unresolvable
+    rather than allowed to match everything.
     """
     with open(FIGURES_PATH, encoding="utf-8") as fh:
         tree = ast.parse(fh.read())
 
+    tables = _module_variant_tables(tree)
+    # id(fig_path call) -> {loop variable: rows of the table it iterates}
+    bindings: dict[int, dict[str, list[dict[str, str]]]] = {}
+    for loop in ast.walk(tree):
+        if (isinstance(loop, ast.For) and isinstance(loop.target, ast.Name)
+                and isinstance(loop.iter, ast.Name) and loop.iter.id in tables):
+            for sub in ast.walk(loop):
+                if isinstance(sub, ast.Call):
+                    bindings.setdefault(id(sub), {})[loop.target.id] = tables[loop.iter.id]
+
     out: list[tuple[int, str, bool]] = []
 
-    def resolve(lineno: int, arg: ast.expr) -> None:
+    def expand_loop_bound(arg: ast.JoinedStr,
+                          bound: dict[str, list[dict[str, str]]]) -> "list[str] | None":
+        holes = [p for p in arg.values if not isinstance(p, ast.Constant)]
+        if not holes:
+            return None
+        variables = set()
+        for hole in holes:
+            if not (isinstance(hole, ast.FormattedValue) and hole.conversion == -1
+                    and hole.format_spec is None
+                    and isinstance(hole.value, ast.Subscript)
+                    and isinstance(hole.value.value, ast.Name)
+                    and hole.value.value.id in bound
+                    and isinstance(hole.value.slice, ast.Constant)
+                    and isinstance(hole.value.slice.value, str)):
+                return None
+            variables.add(hole.value.value.id)
+        if len(variables) != 1:
+            return None
+        names = []
+        for row in bound[variables.pop()]:
+            text = []
+            for piece in arg.values:
+                if isinstance(piece, ast.Constant):
+                    text.append(str(piece.value))
+                elif piece.value.slice.value in row:
+                    text.append(row[piece.value.slice.value])
+                else:
+                    return None
+            names.append("".join(text))
+        return names
+
+    def resolve(lineno: int, arg: ast.expr, bound: dict[str, list[dict[str, str]]]) -> None:
         if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
             out.append((lineno, _stem(arg.value), False))
         elif isinstance(arg, ast.JoinedStr):
+            expanded = expand_loop_bound(arg, bound) if bound else None
+            if expanded is not None:
+                out.extend((lineno, _stem(name), False) for name in expanded)
+                return
             parts = []
             for piece in arg.values:
                 if isinstance(piece, ast.Constant) and isinstance(piece.value, str):
@@ -110,19 +190,23 @@ def _fig_path_arguments() -> list[tuple[int, str, bool]]:
             pattern = "".join(parts)
             # strip a trailing extension hole/literal so patterns compare as stems
             pattern = re.sub(r"(?:\\\.(?:png|pdf)|\\\.\.\+|\.\+)$", "", pattern)
+            if not pattern.replace(".+", ""):
+                # nothing literal left: it would match every entry
+                out.append((lineno, "<unresolvable>", True))
+                return
             out.append((lineno, pattern, True))
         elif isinstance(arg, ast.IfExp):
             # `fig_path(a if cond else b)` — a year-suffixed name, for instance.
             # BOTH branches are real save targets and both must be registered.
-            resolve(lineno, arg.body)
-            resolve(lineno, arg.orelse)
+            resolve(lineno, arg.body, bound)
+            resolve(lineno, arg.orelse, bound)
         else:
             out.append((lineno, "<unresolvable>", True))
 
     for node in ast.walk(tree):
         if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                 and node.func.id == "fig_path" and node.args):
-            resolve(node.lineno, node.args[0])
+            resolve(node.lineno, node.args[0], bindings.get(id(node), {}))
     return out
 
 
@@ -178,6 +262,21 @@ def test_every_fig_path_call_has_a_registry_entry() -> None:
         "Save sites drawing figures that are not in FIGURE_GROUPS:\n"
         + "\n".join(f"    {p}" for p in problems)
         + "\n\n  Add the figure to the registry at the top of 13_figures.py.")
+
+
+def test_a_loop_bound_save_site_resolves_to_its_names_not_to_everything() -> None:
+    """Anti-vacuity for the loop resolution in _fig_path_arguments (C4-R).
+
+    `for _v5 in _SQ2I_TERCILE_VARIANTS: fig_path(f'{_v5["name"]}.png')` is the
+    site whose all-hole pattern matched every registry entry. It must come back
+    as exactly its table's two names, and no pattern may be all holes.
+    """
+    args = _fig_path_arguments()
+    literal = {a for _, a, is_pattern in args if not is_pattern}
+    assert {"sq2I_fig5_indicators_by_income_tercile",
+            "sq2I_fig5b_cer_cdi_dii_by_income_tercile"} <= literal
+    assert not [a for _, a, is_pattern in args
+                if is_pattern and a != "<unresolvable>" and not a.replace(".+", "")]
 
 
 def test_registry_values_are_allowed_groups() -> None:

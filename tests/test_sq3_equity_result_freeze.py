@@ -448,11 +448,20 @@ class TestFrozenBlocksDidNotMove:
 
     #: Validation targets from the reconstruction, used ONLY to detect drift.
     #: They are not read by any analysis path.
+    #:
+    #: RE-PINNED at the one re-freeze (C4-R, 2026-09-15), MEASURED from `effect`
+    #: in output/tables/sq3/h6a_levels/01_h6a_primary_margins_2024.csv at 1d99e59
+    #: (last written in a4caef4, run A; re-written byte-identically by run B,
+    #: 05ce105, sq3_equity_manifest executed_utc 2026-09-15T05:34:44Z), rounded to
+    #: 6 dp. Full precision: -3.801548937188303, -19337.35861848385,
+    #: -3.949359942819108, 95.80730802024392. Pre-re-pull pins were -3.780651,
+    #: -19360.320036, -3.954471, 95.925305: the 2026-08-25 OpenFEMA re-pull moved
+    #: them, the freeze did not.
     H6A_TARGETS = {
-        "any_nfip_2024": -3.780651,
-        "coverage_per_policy": -19360.320036,
-        "contents_coverage_share": -3.954471,
-        "building_deductible_per_policy": 95.925305,
+        "any_nfip_2024": -3.801549,
+        "coverage_per_policy": -19337.358618,
+        "contents_coverage_share": -3.949360,
+        "building_deductible_per_policy": 95.807308,
     }
 
     def test_h6a_effects_are_unchanged(self):
@@ -515,11 +524,15 @@ class TestFrozenBlocksDidNotMove:
         assert t["verdict"].str.startswith("NOT ISSUED").all()
 
     def test_the_crs_primary_estimates_are_unchanged(self):
+        # RE-PINNED at the one re-freeze (C4-R, 2026-09-15), MEASURED from
+        # `estimate` in output/tables/sq3/crs/20_crs_summary_2024.csv as written
+        # by run B (05ce105): -2.590791866268503 and -0.0482178591470117, rounded
+        # to 6 dp. Pre-re-pull pins: -2.821001 and -0.048049.
         t = _table("crs", "20_crs_summary_2024.csv").set_index("crs_question")
         assert float(t.loc["CRS incidence", "estimate"]) == pytest.approx(
-            -2.821001, rel=0, abs=1e-5)
+            -2.590792, rel=0, abs=1e-5)
         assert float(t.loc["CRS strength", "estimate"]) == pytest.approx(
-            -0.048049, rel=0, abs=1e-5)
+            -0.048218, rel=0, abs=1e-5)
 
     def test_the_crs_dominant_community_pick_is_deterministic(self):
         """A frozen reference state has to be reproducible.

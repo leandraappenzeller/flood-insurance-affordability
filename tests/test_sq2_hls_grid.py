@@ -320,4 +320,24 @@ class TestArtefact:
                                    tr.MIN_REGIME_FRAC, admissible=c["grid"])
             assert out["mandatory_points_dropped"] == [], (
                 f"{key}: {out['mandatory_points_dropped']}")
-            assert out["G"] == out["n_reference"] + out["n_survivors"]
+            # UNION IDENTITY (X-019, C4-R 2026-09-15). The grid is
+            # unique(reference ∪ survivors), so a mandatory point that sits exactly
+            # on a reference point is counted once: G = n_reference + n_survivors
+            # - n_coincident. Run B has one such cell, (poverty, CER, bivariate):
+            # gamma 0.138312 is both a reference point and local_min rank 6, G = 48.
+            # n_coincident is counted from the COMMITTED mandatory-points artefact
+            # against the rebuilt reference grid — not from `out["grid"]` — so the
+            # identity is checked between two sources, not restated.
+            n_coincident = int(np.isin(g["gamma"].to_numpy(dtype=float),
+                                       out["reference_grid"]).sum())
+            expected_g = out["n_reference"] + out["n_survivors"] - n_coincident
+            if out["mandatory_points_merged"] == 0:
+                # nothing dropped, nothing merged: the survivors ARE the artefact's
+                # points, so the count is exact
+                assert out["G"] == expected_g, (
+                    f"{key}: G={out['G']}, n_reference={out['n_reference']}, "
+                    f"n_survivors={out['n_survivors']}, n_coincident={n_coincident}")
+            else:
+                # a point merged away may also coincide, and is then subtracted
+                # although it is not in the union: the identity is a lower bound
+                assert out["G"] >= expected_g, (key, out["G"], expected_g)

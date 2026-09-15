@@ -960,6 +960,97 @@ RETIRED = RETIRED + _retire(
 # every artefact, and nothing is licensed to differ.
 LEDGER: tuple[LedgerEntry, ...] = ()
 
+# ===============================================================
+# THE ONE RE-FREEZE (2026-09-14) — STEP 1: DECLARED, NOT YET LIVE
+#   (STEP 2 EXECUTED 2026-09-15, tranche C4-R: see the retirement below the block.
+#    The paragraph that follows is the STEP-1 record, left as it was written.)
+# ===============================================================
+# X-004d gave the four SQ1 stages that build their manifest BY HAND — 09, 09b,
+# 09d, 09e — the same pair/universe/pass_role block core_io.stage_manifest emits
+# for everyone else (commit 951d740, in 1657ca7). The code is committed; no
+# artefact on disk carries the keys yet, because the author has not re-run the
+# chain. Adding these to LEDGER now would fail test_ledger_entries_are_live for
+# the right reason, so the block is declared and left out of LEDGER.
+#
+# STEP 2, at the re-freeze: append _REFREEZE_2026_09 to LEDGER, let liveness
+# verify it against the author's fresh artefacts, then re-capture the baseline.
+#
+# ALL SEVEN manifests in the frozen SQ1 baseline gain the keys, by one of two
+# mechanisms. Six are the BESPOKE writers of X-004d (09 and 09b each write both
+# income bases, 09d the Choi appendix, 09e the income-basis comparison); the
+# seventh, 09c's response-link manifest, goes through core_io.stage_manifest and
+# gains them via X-004a. The licence is identical either way, so the two are one
+# block with the mechanism named per artefact.
+_REFREEZE_BESPOKE_SQ1 = (
+    "output/tables/sq1/sq1_primary_manifest.json",                   # 09
+    "output/tables/sq1_B25119/sq1_primary_manifest.json",            # 09, B25119
+    "output/tables/sq1/sq1_robustness_manifest.json",                # 09b
+    "output/tables/sq1_B25119/sq1_robustness_manifest.json",         # 09b, B25119
+    "output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",    # 09d
+    "output/tables/sq1/sq1_income_basis_manifest.json",              # 09e
+)
+_REFREEZE_VIA_STAGE_MANIFEST_SQ1 = (
+    "output/tables/sq1/sq1_response_link_manifest.json",             # 09c
+)
+
+_REFREEZE_2026_09: tuple[LedgerEntry, ...] = tuple(
+    LedgerEntry(
+        artefact=artefact,
+        columns=("/pair", "/universe", "/pass_role"),
+        change="added",
+        task=("X-004d, manifest provenance in the bespoke SQ1 writers (1657ca7)"
+              if artefact in _REFREEZE_BESPOKE_SQ1
+              else "X-004a, manifest provenance via stage_manifest (1657ca7)"),
+        reason=(
+            ("this stage builds its manifest dict by hand instead of through "
+             "core_io.stage_manifest, so X-004a did not reach it: these would "
+             "have been the only manifests at the re-freeze without a pass "
+             "block. It now asks core_io.run_context().as_pass_block() for the "
+             "same three fields from the same mechanism. "
+             if artefact in _REFREEZE_BESPOKE_SQ1
+             else "this stage writes through core_io.stage_manifest, which now "
+                  "emits RunContext.as_pass_block() for every stage. ")
+            + "`years` is deliberately absent from that block — resolving it "
+              "imports the gitignored config, which would make every manifest "
+              "build fail in a fresh clone."),
+    )
+    for artefact in _REFREEZE_BESPOKE_SQ1 + _REFREEZE_VIA_STAGE_MANIFEST_SQ1
+)
+
+# STEP 2, EXECUTED 2026-09-15 (tranche C4-R). _REFREEZE_2026_09 was appended to
+# LEDGER and liveness measured BEFORE retirement, entry by entry, in throwaway
+# worktrees, each time against the baseline as it stood before that artefact was
+# re-captured:
+#
+#   at 05ce105 (run B, --mode final, anchor 1657ca7; baseline before 811796a):
+#       six entries LIVE — both sq1_primary_manifest.json, sq1 robustness,
+#       Choi appendix, income basis, response link. The seventh,
+#       sq1_B25119/sq1_robustness_manifest.json, was STALE there: run B had not
+#       re-run 09b for B25119 (its manifest still carried executed_utc
+#       2026-07-28), so test_ledger_entries_are_live FAILED on exactly that entry.
+#   at db576c8 (the S1 heal: 09b --income-basis B25119_owner re-run post-X-021,
+#       executed_utc 2026-09-15T09:31:27Z; baseline blob cc293f7 of 2026-07-28):
+#       that seventh entry LIVE.
+#
+#   git worktree add --detach C:\wt_verify <commit>
+#   python -m pytest -o addopts="" -p no:cacheprovider \
+#       tests/test_sq1_regression.py::test_ledger_entries_are_live
+#
+# The six were then realised in the baseline by 811796a and the seventh by
+# 7bc13ec; at the re-freeze tip (1d99e59) all seven are identical to it. Spent.
+RETIRED = RETIRED + _retire(
+    _REFREEZE_2026_09,
+    on="2026-09-15",
+    reason=("spent: verified LIVE against the pre-re-capture baseline by "
+            "test_ledger_entries_are_live (C4-R, 2026-09-15) — six at 05ce105 "
+            "(run B) and sq1_B25119/sq1_robustness_manifest.json at db576c8 (S1 "
+            "heal) — then realised in the SQ1 baseline re-captured in 811796a "
+            "and 7bc13ec respectively"),
+)
+# Nothing is live after the re-freeze: every SQ1 artefact matches its baseline,
+# and the next change to any of them is undeclared drift until declared afresh.
+LEDGER = ()
+
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:
     """Every ledger entry covering *artefact*."""

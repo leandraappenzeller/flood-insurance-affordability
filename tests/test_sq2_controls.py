@@ -18,8 +18,13 @@ would be invisible in the output:
 
 (3) is the one that matters most, because the whole two-specification design
 rests on the bivariate rows being the SAME numbers as before the controls
-existed. It is pinned against the b52e8de freeze -- the 1b-artefacts commit --
-rather than against the current file, so a later edit cannot move both together.
+existed. That equivalence was PROVEN against the b52e8de freeze -- the 1b-artefacts
+commit, estimated before controls existed, on the pre-re-pull extract -- and held
+exactly until the 2026-08-25 OpenFEMA re-pull moved every number. Since the one
+re-freeze (C4-R, 2026-09-15) the pin is 05ce105, run B's final artefacts: it no
+longer re-proves the pre-controls equivalence (that is history), it guards the
+run-B bivariate rows against drift. Still read out of git rather than off disk,
+so a later edit cannot move both together.
 
 RUN
 ---
@@ -43,7 +48,9 @@ sys.path.insert(0, REPO_ROOT)
 
 import core_io  # noqa: E402
 
-FREEZE = "b52e8de"          # the 1b-artefacts commit
+# Run B's final artefacts (stages 00-17, --mode final, anchor 1657ca7). Was
+# "b52e8de" (the 1b-artefacts commit) until the re-freeze; see the module docstring.
+FREEZE = "05ce105"
 SUMMARY_REL = "output/tables/sq2/threshold_h3_summary.csv"
 SUMMARY = os.path.join(REPO_ROOT, SUMMARY_REL)
 DII_TRACT = os.path.join(REPO_ROOT, "output", "tables", "diagnostics", "sq2_dii",
@@ -68,13 +75,20 @@ def summary() -> pd.DataFrame:
 
 @pytest.fixture(scope="module")
 def frozen_summary() -> pd.DataFrame:
-    """The b52e8de summary, read out of git rather than off disk."""
+    """The FREEZE summary's FIAR bivariate rows, read out of git rather than off
+    disk. b52e8de held one row per outcome; since C2 the summary holds twelve
+    cells, so the frozen side is narrowed to the same cells as the current side
+    before indexing by outcome."""
     r = subprocess.run(["git", "show", f"{FREEZE}:{SUMMARY_REL}"],
                        cwd=REPO_ROOT, capture_output=True, text=True)
     if r.returncode != 0:
         pytest.skip(f"cannot read {SUMMARY_REL} at {FREEZE}")
     from io import StringIO
-    return pd.read_csv(StringIO(r.stdout)).set_index("outcome")
+    frozen = pd.read_csv(StringIO(r.stdout))
+    frozen = frozen[(frozen["threshold_variable"] == "FIAR")
+                    & (frozen["specification"] == "bivariate")]
+    assert frozen["outcome"].is_unique and len(frozen) == 3
+    return frozen.set_index("outcome")
 
 
 # =============================================================
@@ -231,14 +245,16 @@ def test_names_are_not_guessed_from_the_column_count(tr):
 
 
 # =============================================================
-# 4 -- control_cols=[] reproduces the b52e8de bivariate numbers
+# 4 -- the bivariate rows reproduce the frozen run-B numbers
 # =============================================================
 
 def test_bivariate_rows_reproduce_the_freeze(summary, frozen_summary):
     """THE REGRESSION THE TWO-SPECIFICATION DESIGN RESTS ON.
 
-    The FIAR bivariate cells must equal the b52e8de primary rows exactly: those
-    were estimated before controls existed, with control_cols effectively [].
+    The FIAR bivariate cells must equal the FREEZE rows exactly. Against b52e8de
+    this proved that control_cols=[] reproduces the pre-controls estimates; that
+    was shown on the pre-re-pull extract and stays true of it. Against 05ce105 it
+    guards run B's bivariate numbers: any later movement is drift.
     """
     biv = summary[(summary["threshold_variable"] == "FIAR")
                   & (summary["specification"] == "bivariate")].set_index("outcome")

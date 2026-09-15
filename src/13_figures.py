@@ -2481,9 +2481,16 @@ def _tabular_columns(path: str) -> "set[str]":
 def _literal_artefact_paths(source_path: str) -> "list[tuple[int, str]]":
     """Every repo-relative artefact path this stage BUILDS from string literals.
 
-    Any os.path.join(BASE_DIR, "output"|"data", ...) whose parts are all
-    constants, wherever it appears -- inside a read call, or assigned to a
+    Any os.path.join(BASE_DIR|RUN_ROOT, "output"|"data", ...) whose parts are
+    all constants, wherever it appears -- inside a read call, or assigned to a
     directory constant that reads are then built from.
+
+    BOTH ROOTS (2026-09-15, C4-R). A3 (7213aeb, 2026-08-25) re-rooted every
+    data/output join of this stage from BASE_DIR to RUN_ROOT, and a scan that
+    recognised only BASE_DIR then found none of them: the check went silent,
+    reporting 0 paths while the test pinned 7. RUN_ROOT is identical to
+    BASE_DIR on the primary pass, so the repo-relative path is the same string
+    under either root.
 
     THE SECOND FORM IS WHY THIS IS NOT LIMITED TO READS. When the state
     comparison moved to the case-study namespace, THREE consumer sites kept the
@@ -2507,7 +2514,7 @@ def _literal_artefact_paths(source_path: str) -> "list[tuple[int, str]]":
                 and node.func.attr == "join" and node.args):
             continue
         root = node.args[0]
-        if not (isinstance(root, ast.Name) and root.id == "BASE_DIR"):
+        if not (isinstance(root, ast.Name) and root.id in ("BASE_DIR", "RUN_ROOT")):
             continue
         parts, resolvable = [], True
         for piece in node.args[1:]:
