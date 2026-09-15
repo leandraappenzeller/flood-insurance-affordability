@@ -21,11 +21,11 @@
   "cdi_definition": "CDI = -(cov_mean_y1 - cov_mean_y0)/cov_mean_y0 with cov_mean = mean(totalBuildingInsuranceCoverage + COALESCE(totalContentsInsuranceCoverage,0)) per in-force policy",
   "frozen_cdi_tau_hat": 0.018954668036471,
   "frozen_cdi_lr_envelope_pct": [
-    0.38500340831629004,
-    2.38831795302013
+    0.51776326270511,
+    2.38729005521978
   ],
   "n_boot_diagnostic": 500,
-  "n_cdi_panel": 23462,
+  "n_cdi_panel": 23463,
   "outputs": [
     "output\\tables\\diagnostics\\sq2_cap\\sq2_cap_shares_tract_2023.parquet",
     "output\\tables\\diagnostics\\sq2_cap\\sq2_cap_shares_tract_2024.parquet",
