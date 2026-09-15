@@ -1201,3 +1201,13 @@ re-freeze agent session disputes authoring it and its transcript ends in an
 explicit stop at da24d06. Origin unresolved; the attribution "of the same
 session" is withdrawn. The factual content of the note (the claim was wrong)
 stands.
+
+## Re-freeze accepted (2026-09-15)
+
+Acceptance suite run at 76c083c in a clean environment: 2832 passed, 0 failed,
+16 skipped, 283.9 s. Baseline composition: artefacts 05ce105 + db576c8 (S1
+heal, X-021); baselines 811796a + 7bc13ec; tests/code 76c083c (tranche C4-R).
+Retired with evidence: 18 ledger entries, window mode (D-CU), smoke guards
+(5.1/a). Open for the cleanup tranche: X-019, X-020, X-022 (2s_risk_2023
+silent drop), validate_figure_inputs/BASE_DIR, snapshot_run question,
+13_figures known-stale.
