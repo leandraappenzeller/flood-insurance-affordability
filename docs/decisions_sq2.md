@@ -1264,3 +1264,29 @@ Same proof form as B1 (zero production references; no artefact can move).
 The name and both script paths are absence-locked in tests/test_sq2_cleanup.py.
 Prose that still names the scripts (the two sq4_d1 script docstrings, the dated
 status-quo report, the diagnostic doc's run line) is left as dated record.
+## CL-1 B2 — sq2t Figure 2 keep-fixed (decision 4b, 2026-09-16)
+
+Author decision 4b (taken 2026-09-14 in the working session, recorded only in the
+handover notes until now): `sq2t_fig2_cer_regime_level_shift` is KEPT and FIXED,
+not dropped. Code only; the PNG re-renders in the E-series (13_figures is
+known-stale and is not run in CL-1). Registry unchanged at 86 figures.
+
+What was wrong: the text box read `slope_p_one_sided_holm`, a column D-A removed
+on 2026-08-20, through `.get()`, labelled it "Holm", and so printed "not tested";
+the summary read was declared `("(all)",)`, which the column preflight skips, so
+nothing failed. The box also predated D-C (H3 is an intersection-union test) and
+D-D (the labelled jump test).
+
+What the figure now claims (text box, in order): the D-C rule (intersection-union,
+each component one-sided at alpha, no adjustment); `beta_above_p_one_sided` with
+`beta_above_supported`; `slope_p_one_sided` with `slope_increase_supported`
+(flags read from the summary, never re-derived); delta-beta as a magnitude; the
+verdict verbatim; and, set apart with D-D's quarantine label (conditional on the
+jump specification; not a test for the presence of a discontinuity; enters no
+verdict), `level_jump_p_one_sided_jumpspec`. The fitted-value difference drawn at
+tau_hat stays a descriptive estimate (D9 as narrowed by D-D). The box is built by
+`13_figures.sq2t_fig2_text_box()`; every summary column the figure reads is
+declared in `SQ2T_FIG2_SUMMARY_COLUMNS`; the cell stem is asked of
+`10_SQ2_threshold.intermediates_stem()` through one cached loader
+(`sq2_threshold_module()`); the stale docstring entry is rewritten. Guarded by
+tests/test_figure_input_contracts.py section G.

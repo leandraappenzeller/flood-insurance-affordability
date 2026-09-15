@@ -694,3 +694,104 @@ def test_the_retained_variant_values_are_untouched(fig):
         row = frame[(frame["outcome"] == outcome) & (frame["variant"] == variant)]
         assert not row.empty, (outcome, variant)
         assert float(row["delta_beta"].iloc[0]) == pytest.approx(value, abs=5e-7)
+
+
+# =============================================================
+# G  sq2t Figure 2 claims the current inferential state (CL-1 B2, decision 4b)
+# =============================================================
+# Until 2026-09-16 the figure read slope_p_one_sided_holm -- removed by D-A on
+# 2026-08-20 -- through .get(), labelled the result "Holm", and printed "not
+# tested". Nothing failed, because the summary read was declared "(all)" and the
+# preflight skips "(all)". These tests close each of those gaps.
+
+FIG2 = "sq2t_fig2_cer_regime_level_shift"
+_FIG2_BLOCK_START = "# sq2t FIGURE 2:"
+_FIG2_BLOCK_END = "# sq2t FIGURE 3:"
+
+
+def _fig2_block() -> str:
+    src = open(os.path.join(_SRC, "13_figures.py"), encoding="utf-8").read()
+    start, end = src.index(_FIG2_BLOCK_START), src.index(_FIG2_BLOCK_END)
+    assert start < end
+    return src[start:end]
+
+
+def _fig2_row(fig):
+    tr = fig.sq2_threshold_module()
+    summary = pd.read_csv(_SUMMARY)
+    stem = tr.intermediates_stem("CER", "FIAR", "bivariate")
+    rows = summary[summary["intermediates_stem"] == stem]
+    assert len(rows) == 1, stem
+    return rows.iloc[0], float(tr.H3_ALPHA)
+
+
+def test_fig2_declares_its_summary_columns_explicitly(fig):
+    summary_decl = [cols for rel, cols in fig.FIGURE_SOURCES[FIG2]
+                    if rel.endswith("threshold_h3_summary.csv")]
+    assert summary_decl == [fig.SQ2T_FIG2_SUMMARY_COLUMNS]
+    assert "(all)" not in fig.SQ2T_FIG2_SUMMARY_COLUMNS
+    missing = set(fig.SQ2T_FIG2_SUMMARY_COLUMNS) - set(fig._tabular_columns(_SUMMARY))
+    assert not missing, f"fig2 declares columns the summary does not have: {missing}"
+
+
+def test_fig2_reads_only_declared_summary_columns(fig):
+    """Every summary column named in the drawing block or in the text-box helper
+    is declared, so the preflight guards every read the figure makes."""
+    import inspect
+    import re
+    header = set(fig._tabular_columns(_SUMMARY))
+    text = _fig2_block() + inspect.getsource(fig.sq2t_fig2_text_box)
+    named = {m for m in re.findall(r"[\"']([A-Za-z0-9_]+)[\"']", text) if m in header}
+    undeclared = named - set(fig.SQ2T_FIG2_SUMMARY_COLUMNS)
+    assert not undeclared, f"fig2 reads undeclared summary column(s): {undeclared}"
+
+
+def test_fig2_carries_no_holm_anywhere(fig):
+    import inspect
+    text = (_fig2_block() + inspect.getsource(fig.sq2t_fig2_text_box)).lower()
+    assert "holm" not in text
+
+
+def test_fig2_panel_path_is_the_producers_stem(fig):
+    tr = fig.sq2_threshold_module()
+    panel = [rel for rel, _ in fig.FIGURE_SOURCES[FIG2] if rel.endswith(".parquet")]
+    expected = tr.THRESHOLD_H3_PANEL_TMPL.format(
+        stem=tr.intermediates_stem("CER", "FIAR", "bivariate"))
+    assert [os.path.basename(p) for p in panel] == [expected]
+    src = open(os.path.join(_SRC, "13_figures.py"), encoding="utf-8").read()
+    stem_def = src[src.index("def _sq2t_stem("):src.index("_SQ2T_SUMMARY_PATH =")]
+    assert "intermediates_stem(" in stem_def
+
+
+def test_fig2_text_box_states_both_iut_components_the_verdict_and_the_quarantined_jump(fig):
+    """On the committed CER x FIAR x bivariate row: the box names both D-C
+    components with the table's own supported flags, the verdict verbatim, and
+    the D-D jump p with its full quarantine label."""
+    row, alpha = _fig2_row(fig)
+    lines = fig.sq2t_fig2_text_box(row, alpha).split("\n")
+    assert len(lines) == 8
+    assert lines[0].startswith("H3 test: intersection–union")
+    assert "no adjustment" in lines[0] and f"α = {alpha:g}" in lines[0]
+    assert "H₀ β_above ≤ 0" in lines[1]
+    assert ("(supported)" in lines[1]) == bool(row["beta_above_supported"])
+    assert "H₀ Δβ ≤ 0" in lines[2]
+    assert ("(supported)" in lines[2]) == bool(row["slope_increase_supported"])
+    assert lines[4] == f"verdict: {row['outcome_h3_verdict']}"
+    assert lines[5].startswith("level jump at τ̂, H₀ J ≤ 0: p")
+    joined = " ".join(lines[6:])
+    assert "conditional on the jump specification" in joined
+    assert "not a test for" in joined and "presence of a discontinuity" in joined
+    assert "enters no verdict" in joined
+    # the jump line carries no supported/not-supported word: it decides nothing
+    assert "supported" not in " ".join(lines[5:])
+
+
+def test_fig2_text_box_never_prints_a_number_for_a_missing_p(fig):
+    row, alpha = _fig2_row(fig)
+    row = row.copy()
+    for col in ("beta_above_p_one_sided", "slope_p_one_sided",
+                "level_jump_p_one_sided_jumpspec"):
+        row[col] = float("nan")
+    box = fig.sq2t_fig2_text_box(row, alpha)
+    assert box.count("not tested") == 2 and "not computed" in box
+    assert "p =" not in box and "p <" not in box

@@ -305,12 +305,16 @@ Figures:
   indicator (CER/CDI/DII), with the c=7.35 critical line, the LR 95% region and —
   drawn underneath, because it and not the LR band is the primary interval — the
   county-block bootstrap CI. Reads threshold_h3_lr_profile_{outcome}.parquet.
-  sq2t_fig2_cer_regime_level_shift — SQ2/H3: the CER two-regime fit. Policy-
-  weighted binned CER vs FIAR with both fitted regime lines, tau_hat + its
-  county-block CI, and the level jump at tau_hat annotated with its CI; the
-  Holm-adjusted slope-change and level-jump p-values are printed on the figure so
-  the break's KIND (level shift vs steeper slope) is read off the test, not the
-  eye. Reads threshold_h3_panel_CER.parquet + threshold_h3_summary.csv.
+  sq2t_fig2_cer_regime_level_shift — SQ2/H3: the CER two-regime fit (FIAR x
+  bivariate cell). Equal-tract binned CER vs FIAR with both fitted regime lines,
+  tau_hat as a bare point estimate, and the two fitted values at tau_hat with
+  their difference stated as a descriptive estimate. A text box carries the
+  current inferential state: the two one-sided components of the D-C
+  intersection-union H3 test (beta_above and delta_beta, each at alpha, no
+  adjustment), the verdict, and -- labelled as conditional on the jump
+  specification and entering no verdict -- the D-D one-sided level-jump p-value.
+  No Holm adjustment exists anywhere (D-A). Reads
+  threshold_h3_panel_CER_FIAR_bivariate.parquet + threshold_h3_summary.csv.
   sq2t_fig3_h3_sign_specification_artifact — SQ2/H3: beta2-beta1 under every
   variant of the 10b robustness battery, one panel per outcome, with county-block
   bootstrap 95% CIs and the pre-registered primary starred. Shows that the
@@ -863,6 +867,24 @@ _S_IND_TRACT    = "data/processed/dyn_indicators_tract_national.csv"
 _S_UNMATCHED    = "data/processed/fiar_unmatched_tracts_B19013.csv"
 _S_EQ_DIAG      = "data/processed/equity_diagnostics_{equity_year}.parquet"
 
+#: Every threshold_h3_summary.csv column sq2t Figure 2 reads, and nothing else
+#: (CL-1 B2, decision 4b, 2026-09-16). Row selection, the drawable check, the
+#: regime-line labels, the descriptive fitted-value annotation, the text box and
+#: the title/subtitle. tests/test_figure_input_contracts.py holds the drawing
+#: block to this list, so a new read has to be declared here first.
+SQ2T_FIG2_SUMMARY_COLUMNS: tuple[str, ...] = (
+    "outcome", "intermediates_stem", "tau_hat", "outcome_h3_verdict",
+    "threshold_supported",
+    "beta_below_per_0p1pp_fiar", "beta_above_per_0p1pp_fiar",
+    "delta_beta_per_0p1pp_fiar",
+    "fitted_below_at_tau_pp", "fitted_above_at_tau_pp",
+    "estimated_level_discontinuity_pp",
+    "beta_above_p_one_sided", "beta_above_supported",
+    "slope_p_one_sided", "slope_increase_supported",
+    "level_jump_p_one_sided_jumpspec",
+    "model_specification", "fiar_definition", "n_tracts",
+)
+
 FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
     # ---------------- methods & data ----------------------------------------
     "attrition_waterfall": (
@@ -1235,7 +1257,11 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
          ("gamma", "lr_robust", "tau_hat", "lr_critical_value",
           "accepted_robust", "tau_ci_covers_full_support")),),
     "sq2t_fig2_cer_regime_level_shift": (
-        ("output/tables/sq2/threshold_h3_summary.csv", ("(all)",)),
+        # Explicit since CL-1 B2 (decision 4b, 2026-09-16). "(all)" let the
+        # preflight skip this read, which is how a D-A-removed Holm column went on
+        # being read for a month without failing anything.
+        ("output/tables/sq2/threshold_h3_summary.csv",
+         SQ2T_FIG2_SUMMARY_COLUMNS),
         ("data/processed/threshold_h3_panel_CER_FIAR_bivariate.parquet",
          ("fiar", "fitted", "outcome_value", "regime_below",
           "alpha_below", "alpha_above", "beta_below", "beta_above", "tau_hat")),
@@ -2237,23 +2263,77 @@ def assert_unmatched_categories_supported(observed, source_path: str) -> None:
 #: one helper serves the summary and the robustness table, which disagree here.
 H3_VERDICT_COLUMNS: tuple[str, ...] = ("outcome_h3_verdict", "verdict")
 
-_H3_INSUFFICIENT: "str | None" = None
+_SQ2_THRESHOLD_MODULE = None
+
+
+def sq2_threshold_module():
+    """10_SQ2_threshold, loaded ONCE through core_io.load_sibling.
+
+    The repo's one by-path loader for digit-prefixed stages executes the module
+    on every call, and the module is large, so the load is cached here. Every
+    definition this file takes from the producer -- the INSUFFICIENT verdict
+    string, the intermediates stem -- comes through this one handle, so the
+    figures and 10_SQ2_threshold cannot drift apart on either.
+    """
+    global _SQ2_THRESHOLD_MODULE
+    if _SQ2_THRESHOLD_MODULE is None:
+        _SQ2_THRESHOLD_MODULE = core_io.load_sibling(
+            "10_SQ2_threshold.py", "_sq2_threshold_for_figures")
+    return _SQ2_THRESHOLD_MODULE
 
 
 def h3_verdict_insufficient() -> str:
-    """The producer's own INSUFFICIENT verdict string -- never a retyped copy.
+    """The producer's own INSUFFICIENT verdict string -- never a retyped copy."""
+    return sq2_threshold_module().H3_VERDICT_INSUFFICIENT
 
-    Read through core_io.load_sibling, the repo's one by-path loader for
-    digit-prefixed stages, so this file and 10_SQ2_threshold cannot drift apart
-    on the exact wording. Cached because the sibling module is large and the
-    constant is wanted once per plotted row.
+
+def _format_p(p: float) -> str:
+    """p to three decimals, or 'p < 0.001' -- never a rounded 'p = 0.000'."""
+    return "p < 0.001" if p < 0.001 else f"p = {p:.3f}"
+
+
+def sq2t_fig2_text_box(row, alpha: float) -> str:
+    """The text box of sq2t Figure 2: exactly what the figure claims (CL-1 B2,
+    decision 4b, 2026-09-16).
+
+    Lines, in order:
+      1. the D-C rule: intersection-union, each component one-sided at alpha, no
+         adjustment;
+      2-3. the two components, each with its one-sided p and the SUMMARY's own
+         supported flag (beta_above_supported, slope_increase_supported) -- the
+         flag is read, never re-derived from p here;
+      4. delta-beta as a magnitude;
+      5. the verdict string as the producer wrote it;
+      6-8. the D-D level-jump p-value, set apart with the quarantine label D-D
+         requires: conditional on the jump specification, not a test for the
+         presence of a discontinuity, entering no verdict.
+    No multiplicity adjustment appears (D-A). A missing p reads "not tested" /
+    "not computed", never a number.
     """
-    global _H3_INSUFFICIENT
-    if _H3_INSUFFICIENT is None:
-        _H3_INSUFFICIENT = core_io.load_sibling(
-            "10_SQ2_threshold.py", "_sq2_threshold_for_figures"
-        ).H3_VERDICT_INSUFFICIENT
-    return _H3_INSUFFICIENT
+    def component(label: str, p_col: str, flag_col: str) -> str:
+        p = float(row.get(p_col, float("nan")))
+        if not np.isfinite(p):
+            return f"  {label}: not tested"
+        supported = str(row.get(flag_col, "")).strip().lower() == "true"
+        return (f"  {label}: {_format_p(p)}  "
+                f"({'supported' if supported else 'not supported'})")
+
+    dbeta = float(row.get("delta_beta_per_0p1pp_fiar", float("nan")))
+    jump_p = float(row.get("level_jump_p_one_sided_jumpspec", float("nan")))
+    return "\n".join([
+        f"H3 test: intersection–union, each one-sided at α = {alpha:g}, no adjustment",
+        component("deterioration rises above τ̂, H₀ β_above ≤ 0",
+                  "beta_above_p_one_sided", "beta_above_supported"),
+        component("slope steepens, H₀ Δβ ≤ 0",
+                  "slope_p_one_sided", "slope_increase_supported"),
+        (f"  Δβ = {dbeta:+.3f} pp per 0.1pp FIAR" if np.isfinite(dbeta)
+         else "  Δβ = n/a"),
+        f"verdict: {row.get('outcome_h3_verdict', 'n/a')}",
+        "level jump at τ̂, H₀ J ≤ 0: "
+        + (_format_p(jump_p) if np.isfinite(jump_p) else "not computed"),
+        "  (conditional on the jump specification; not a test for",
+        "   the presence of a discontinuity; enters no verdict)",
+    ])
 
 
 def h3_estimate_is_drawable(row, required: "tuple[str, ...]" = ()) -> bool:
@@ -6520,9 +6600,11 @@ def _generate_figures() -> None:
     _SQ2T_FIG_SPEC = "bivariate"
 
     def _sq2t_stem(outcome: str) -> str:
-        """The stem of the cell these figures draw. Built the same way the
-        producer builds it -- 10_SQ2_threshold.intermediates_stem()."""
-        return f"{outcome}_{_SQ2T_FIG_CANDIDATE}_{_SQ2T_FIG_SPEC}"
+        """The stem of the cell these figures draw, asked of the producer's own
+        10_SQ2_threshold.intermediates_stem() rather than re-spelled here
+        (CL-1 B2, decision 4b, 2026-09-16)."""
+        return sq2_threshold_module().intermediates_stem(
+            outcome, _SQ2T_FIG_CANDIDATE, _SQ2T_FIG_SPEC)
     _SQ2T_SUMMARY_PATH = os.path.join(_SQ2T_RESULTS, "threshold_h3_summary.csv")
     _SQ2T_ROBUST_PATH  = os.path.join(_SQ2T_RESULTS, "threshold_h3_robustness.csv")
     _SQ2T_HBS_PATH     = os.path.join(_SQ2T_RESULTS, "threshold_h3_hbs.csv")
@@ -6821,9 +6903,18 @@ def _generate_figures() -> None:
     # The figure's job is to SHOW THE ESTIMATED FUNCTION -- f_below(q) and
     # f_above(q) -- and let the reader see both the change in slope and the gap
     # between the fitted values at τ̂. It is deliberately NOT a jump-versus-kink
-    # classifier. Exactly one p-value appears on it, the confirmatory one-sided
-    # slope test; the fitted-value difference is labelled as an estimate and
-    # reader is not left to infer significance from the picture.
+    # classifier.
+    #
+    # WHAT IT CLAIMS (CL-1 B2, decision 4b, 2026-09-16). The text box states the
+    # current inferential state and nothing more: the TWO one-sided components of
+    # the D-C intersection-union H3 test (β_above > 0 and Δβ > 0, each at α, no
+    # adjustment) with the table's own supported flags, the verdict, and -- set
+    # apart and labelled as D-D requires -- the one-sided level-jump p-value,
+    # conditional on the jump specification, not a test for the presence of a
+    # discontinuity, entering no verdict. The fitted-value difference drawn at τ̂
+    # stays a descriptive ESTIMATE (D9, narrowed by D-D). Until this date the box
+    # printed one multiplicity-adjusted slope p read from a column D-A removed on
+    # 2026-08-20, so it silently said "not tested".
     _sq2t_sum = _sq2t_read(_SQ2T_SUMMARY_PATH, "sq2t Figure 2 (CER regime fit)")
     _sq2t_cer_panel = _sq2t_read(
         os.path.join(_SQ2T_PROC, f"threshold_h3_panel_{_sq2t_stem('CER')}.parquet"),
@@ -6858,11 +6949,11 @@ def _generate_figures() -> None:
         _ax2.plot(_g_hi, _line_hi(_g_hi), color="#c0392b", lw=2.8, zorder=5,
                   label=f"above τ̂:  {_s_hi:+.3f} pp CER per 0.1pp FIAR")
 
-        # STAGE 4B, DESCRIPTIVE ONLY. The two fitted values at tau_hat are marked
-        # and their difference is stated as an ESTIMATE. No CI, no p-value, no
-        # Holm result, no significance star and no significance wording -- the
-        # discontinuity carries no inference by decision (D4, Stage 4B). The
-        # figure's job is to show f_below(q) and f_above(q), not to classify.
+        # STAGE 4B, DESCRIPTIVE. The two fitted values at tau_hat are marked and
+        # their difference is stated as an ESTIMATE, with no CI and no wording of
+        # significance next to it (D9). The one inferential statement about J is
+        # the D-D jump-specification test, and it lives in the text box with its
+        # own quarantine label -- never beside this arrow.
         _y_lo2 = float(_r2.get("fitted_below_at_tau_pp", _line_lo(_tau2)))
         _y_hi2 = float(_r2.get("fitted_above_at_tau_pp", _line_hi(_tau2)))
         _ax2.scatter([_tau2, _tau2], [_y_lo2, _y_hi2], s=66, zorder=7,
@@ -6878,25 +6969,9 @@ def _generate_figures() -> None:
                       textcoords="offset points", va="center", fontsize=9, zorder=7)
 
 
-        def _sq2t_p_phrase(p, label):
-            """'<label>: p = x (supported/not)' — or an honest 'not tested' when the
-        family was never run for this outcome."""
-            if not np.isfinite(p):
-                return f"{label}: not tested"
-            return f"{label}: Holm p = {p:.3f} ({'supported' if p < 0.05 else 'not supported'})"
-
-        # EXACTLY ONE p-value appears on this figure: the confirmatory one-sided
-        # slope test. Delta-beta is quoted as a magnitude beside it. Nothing here
-        # may attach a p to the fitted-value difference above.
-        _slope_txt = _sq2t_p_phrase(
-            float(_r2.get("slope_p_one_sided_holm", float("nan"))),
-            "slope steepens: H₀ Δβ ≤ 0 (one-sided, Holm)")
-        _dbeta = float(_r2.get("delta_beta_per_0p1pp_fiar", float("nan")))
-        _dbeta_txt = (f"Δβ = {_dbeta:+.3f} pp per 0.1pp FIAR"
-                      if np.isfinite(_dbeta) else "Δβ = n/a")
-        _ax2.text(0.985, 0.035,
-                  f"{_slope_txt}\n{_dbeta_txt}\nverdict: {_r2.get('outcome_h3_verdict', 'n/a')}",
-                  transform=_ax2.transAxes, ha="right", va="bottom", fontsize=8.4,
+        _box2 = sq2t_fig2_text_box(_r2, float(sq2_threshold_module().H3_ALPHA))
+        _ax2.text(0.985, 0.035, _box2,
+                  transform=_ax2.transAxes, ha="right", va="bottom", fontsize=8.0,
                   bbox=dict(boxstyle="round", fc="white", ec="0.72", alpha=0.93), zorder=8)
 
         _ax2.set_xlabel("FIAR  —  median premium as % of median household income")
