@@ -457,3 +457,19 @@ label/manifest checks in tests/test_regression_counting_unit.py) are stale and
 are to be rewritten against snapshot in the re-freeze tranche, citing this
 entry. The class name's historical window-vs-baseline equivalence claim is
 kept only as documented history, not as a live expectation.
+
+## X-021 — R01b offered a non-rescuable basis to the vintage rescue (2026-09-15)
+
+09b's R01b calls 07.rescue_vintage_tracts directly, passing
+rescue_from_brackets=BASIS.rescue_from_brackets. Since the 2026-08-09
+withdrawal of the area-weighted successor-median estimator (818fafb/f7ccad7),
+False is no longer an estimator selector but a refusal, so the call raises
+for B25119_owner. The other 09b path goes through match_acs, whose basis
+gate handles this correctly (stage 09 B25119 ran clean post-withdrawal).
+Fix: R01b offers missing tracts to the reconstruction only when the basis is
+rescue-capable; otherwise they are recorded as not offered and the common
+support is the direct matches alone. Baseline consequence: the frozen
+2026-07-28 B25119 robustness run predates the withdrawal, so its r01b table
+was computed WITH the withdrawn estimator; the 2026-09-15 re-run replaces it
+(also a chapter/appendix footnote item). The stale BasisSpec docstring in
+sq1_core.py is corrected in the same commit.

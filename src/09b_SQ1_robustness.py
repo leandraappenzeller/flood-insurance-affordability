@@ -880,7 +880,8 @@ def run_rob1b_income_vintage_tract_level(
     missing = full[~full["fips11"].isin(set(prior["fips11"]))]
     recovered = pd.DataFrame()
     n_refused_by_gate = 0
-    if len(missing) and os.path.exists(crosswalk_path) and os.path.exists(ct_path):
+    if (len(missing) and BASIS.rescue_from_brackets
+            and os.path.exists(crosswalk_path) and os.path.exists(ct_path)):
         topo = core_geo.classify_vintage_topology(crosswalk_path, ct_path)
         with contextlib.redirect_stdout(io.StringIO()):
             rec, refused = _MATCH.rescue_vintage_tracts(
@@ -893,6 +894,14 @@ def run_rob1b_income_vintage_tract_level(
                 rec[["fips11", "median_hh_income"]].rename(
                     columns={"median_hh_income": "income_prior_vintage"}),
                 on="fips11", how="inner")
+    elif len(missing) and not BASIS.rescue_from_brackets:
+        warnings.append(
+            f"ROB1b: {len(missing):,} primary tract(s) whose key the previous ACS "
+            f"vintage does not publish were not offered to the vintage "
+            f"reconstruction: basis {BASIS.basis} is not in "
+            "07.VINTAGE_RESCUE_BASES, so no valid estimator exists for it "
+            "(the area-weighted successor-median average is withdrawn, "
+            "2026-08-09). The common support is the direct matches alone.")
     elif len(missing):
         warnings.append(
             f"ROB1b: {CROSSWALK_FILENAME} or {CT_RELATIONSHIP_FILENAME} is absent, so "

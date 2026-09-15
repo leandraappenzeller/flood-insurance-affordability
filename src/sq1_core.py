@@ -570,10 +570,13 @@ class BasisSpec:
                             string, e.g. "tract median household income"
       rescue_from_brackets  whether the vintage rescue may re-derive this median
                             by interpolating the B19001 bracket distribution.
-                            FALSE means the rescue falls back to an area-weighted
-                            average of successor medians, which is BIASED because
-                            the median is not linear — the asymmetry that makes a
-                            cross-basis comparison confounded (see 09e).
+                            FALSE means the basis may not be vintage-rescued at
+                            all: the only other estimator, the area-weighted
+                            average of successor medians, is withdrawn
+                            (2026-08-09) because the median is not linear — the
+                            asymmetry that makes a cross-basis comparison
+                            confounded (see 09e). Callers must not offer such a
+                            basis to rescue_vintage_tracts, which raises.
       raw_filename_tmpl     the raw pre-06 ACS parquet for this basis
       income_basis_value    the exact string 07 writes into the income_basis
                             column, so a consumer can assert against it
