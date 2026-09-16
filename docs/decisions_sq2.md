@@ -1456,3 +1456,94 @@ EVERY stage-10 smoke run, before anything reads final-generation files, and as
 the last step. Manifest input-hash differences are EXPECTED only for input
 entries whose path is one of the four files above; any other input-hash
 difference stays a hard failure.
+
+## CL-1 B4b — SQ2 rest-inventory (long-by-declaration record) and B4b-1 docs rot (2026-09-16)
+
+INVENTORY (basis 76f74ce; working record C:/wt_cl1/scratchpad/CL1_B4b_inventory.md,
+sha256 35d6e4ff..., scripts and outputs beside it under scratchpad/b4b/). Method
+= B1's: definitions from the AST; references counted by word match over every
+tracked .py AND by AST Name/Attribute nodes (comments and strings excluded), split
+own-module / production / tests; function length from AST end lines; rot markers
+by regex, every hit read and its claim checked against the code. Scope: the five
+living modules named in the order (10_SQ2_indicators, 10b_SQ2_robustness,
+sq2_core, sq2_hls, sq2_slopes); the other eight SQ2 modules (10c, 10d,
+sq2_hls_mc, sq2_hls_diagnostics, sq2_eta_diagnostics, sq2_trim_diagnostic,
+sq2_validate_hansen, sq2_build_durlauf_johnson) were scanned by the same two
+screens so the SQ2-wide statement below rests on evidence.
+
+Dead symbols: NONE in any of the 13 modules (467 module-level symbols; both
+screens agree). Test-only symbols: exactly five, all in sq2_hls.py -- KAPPA_2,
+KAPPA_4, ROT_C_SENSITIVITY, cv_bandwidth, r2_from_fit. Author decision
+2026-09-16: cv_bandwidth and r2_from_fit STAY (the dated 2026-08-24 lock on
+cv_bandwidth is evidence written for exactly this pass); KAPPA_2, KAPPA_4 and
+ROT_C_SENSITIVITY are deleted in B4b-2, whose register entry carries the A.10
+note (the declared c-grid (0.5, 2.0) was never executed; the bandwidth-constant
+diagnostic that did run is E8 in sq2_hls_diagnostics.py, c in {1.5, 2}) so the
+fact survives the symbol.
+
+Functions longer than 80 lines, LONG BY DECLARATION (author decision 2026-09-16:
+the three structure batches proposed in the working record are NOT executed, on
+cost/benefit; each would need a new compare target and an author before/after
+pair):
+- deferred (12): 10_SQ2_indicators `_run_pipeline` 338, `low_income_cdi_focus`
+  170, `crosswalk_harmonize` 158, `_write_outputs` 118,
+  `decomposition_gap_bootstrap` 115; 10b_SQ2_robustness `_variant_estimate` 179,
+  `run_robustness` 176, `main` 117; sq2_hls `hls_confidence_set` 126, `main` 125,
+  `cv_bandwidth` 93 (test-only, see above); 10d `_coefficient_rows` 124.
+- exempt, under 95 lines (5): 10_SQ2_indicators `aggregate_year` 89;
+  10b_SQ2_robustness `h2_year_change` 90; sq2_hls `cell_mandatory_points` 87;
+  sq2_slopes `accepted_set_for_cell` 82; 10d `main` 83.
+- clean as they are (2): sq2_core `aggregate_outcome_year` 136 and
+  `aggregate_outcome_year_ct_harmonised` 104, each one SQL statement with its
+  documentation; four identical code lines between them, the harmonised one
+  CALLS the other, so there is nothing to share.
+- diagnostic-only modules, for the record: sq2_hls_mc `main` 162;
+  sq2_eta_diagnostics `sweep_outcome` 111, `make_figure` 88; sq2_validate_hansen
+  `build_validation_table` 163, `block_estimation_split1` 84.
+
+Comment/docstring claims checked and found ACCURATE (declared clean): 10b
+142-148 (the five weak-id columns equal compute_weak_id_flags' set); 10b 748
+(tests/test_sq2_robustness_reporting.py calls _print_robustness); sq2_hls
+197-215 (cv_bandwidth: seven direct test calls plus the named mc lock); sq2_hls
+76-78 (E8 runs c in {1.5, 2}); sq2_core 807 (income_group_tests exists);
+10_SQ2_indicators 734 (policy_weighted_quantiles is absent from 10);
+10_SQ2_indicators 86 ("All fifteen files": the writer names 15 paths and the
+module docstring lists all 15). Every "retired 2026-08-14" / "used to" /
+"RETIRED trim" / "SUPERSEDED rule" line is dated record and stays (B1b
+convention). The working record's item 4 (10_SQ2_indicators 904, "see that
+function in 07") is WITHDRAWN: the pointer names 07_acs_nfip_match.in_force_predicate,
+which exists (07 line 621).
+
+B4b-1 -- the rot fixed (comment and docstring text only; proof below):
+- sq2_core.py: the module header, the import-permission list and the users
+  list named SQ4 stages ("SQ2 / SQ3 / SQ4", "12, 12b", "SQ4 equity models"); the
+  in_force_sql history called the equity stage "an SQ4 stage"; the
+  ct-harmonised WHO OPTS IN list named 12_SQ4_equity._h6_risk_controls and said
+  "the canonical SQ4 re-run is deferred until the remaining SQ4 universe decision
+  is locked". There is no SQ4 stage (12_SQ4_equity.py is deleted; docs/decisions_sq4.md
+  is the archive); the opt-in is exercised by sq3_equity_compat._h6_risk_controls
+  (sq3_equity_compat.py 187, 208). All six places now say so.
+- sq2_hls.py: r2_from_fit's docstring claimed "the CV bandwidth and the
+  denominator of eq. 16 ... both read this definition"; xi_hat forms
+  (delta_hat' x_t)^2 inline and only the test-only cv_bandwidth reads
+  r2_from_fit. Found while doing it, same claim twice more: xi_hat's docstring
+  said `a` comes "from cv_bandwidth", and the module index listed cv_bandwidth
+  as THE bandwidth with no rot_bandwidth row; the production bandwidth has been
+  rot_bandwidth (c = 1) since 2026-08-21 (sq2_hls 1102). All three corrected.
+- 10_SQ2_threshold.py (B3 spillover): three places said 10b "produces" /
+  "writes" sq2_collinearity_by_regime.csv and named 10b_SQ2_robustness._weighted_vif
+  as its producer. 10b stopped writing the CSV on 2026-08-10 and _weighted_vif
+  went with the collinearity diagnostic (no definition anywhere in tracked .py);
+  the CSV survives as a frozen baseline artefact, still watched by
+  tests/capture_sq2_baseline.py. The three places now say so. The "extends"
+  string in regime_vif_table is an ARTEFACT value and was not
+  touched.
+
+PROOF. Docstring-stripped AST of each edited file identical to 76f74ce
+(sq2_core, sq2_hls, 10_SQ2_threshold; the changed docstrings are exactly
+<module>/aggregate_outcome_year_ct_harmonised/in_force_sql,
+<module>/r2_from_fit/xi_hat, regime_vif_table/vif). ruff F,E4,E7,E9 (E402
+ignored): 11 findings before and after, none new. Tests of the three modules
+and their locks (13 files): 286 passed; the 1 failure and 2 errors are the
+worktree's data-absence set already recorded for B4 (no data/processed in the
+worktree). No artefact can move.

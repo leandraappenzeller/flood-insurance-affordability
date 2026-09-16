@@ -3098,7 +3098,8 @@ THRESHOLD_H3_POVERTY_MISSING_FILENAME = "threshold_h3_poverty_missing_profile.cs
 THRESHOLD_H3_MANIFEST_FILENAME = "threshold_h3_manifest.json"
 THRESHOLD_H3_PANEL_TMPL = "threshold_h3_panel_{stem}.parquet"
 # W6 (2026-07-31): residual diagnostics of the FINAL fitted two-regime model, and
-# the per-regime VIF table that extends 10b's watched sq2_collinearity_by_regime.
+# the per-regime VIF table that extends the watched sq2_collinearity_by_regime
+# (10b's; 10b stopped writing it 2026-08-10, the frozen baseline copy stands).
 # NEW files: nothing frozen in the SQ2 baseline is touched, and the later
 # 13_figures step reads these for the per-regime QQ / Tukey-Anscombe panels.
 THRESHOLD_H3_RESID_DIAG_TMPL = "threshold_h3_residual_diagnostics_{stem}.parquet"
@@ -3294,8 +3295,10 @@ def prepare_outcome_sample(
 def vif(target: np.ndarray, X: np.ndarray) -> float:
     """VIF of *target* in the weighted design [1, X]: 1/(1 - R2_weighted).
 
-    The SAME definition as 10b_SQ2_robustness._weighted_vif, which produces the
-    watched sq2_collinearity_by_regime.csv — deliberately so, because the W6
+    The SAME definition as the former 10b_SQ2_robustness._weighted_vif, which
+    produced the watched sq2_collinearity_by_regime.csv (both went with 10b's
+    collinearity diagnostic on 2026-08-10; the frozen baseline copy of the CSV
+    stands) — deliberately so, because the W6
     per-regime table extends that one and the two must be readable side by side.
     It is re-stated here rather than imported because 10b imports THIS module, not
     the other way round, and because touching 10b risks moving a watched artefact
@@ -3370,8 +3373,8 @@ def regime_vif_table(q: np.ndarray, X: np.ndarray,
     """Per-regime VIF for FIAR **and for every control**, one row per predictor.
 
     WHAT THIS ADDS TO THE WATCHED TABLE, AND WHAT IT DOES NOT DUPLICATE.
-    sq2_collinearity_by_regime.csv (written by 10b, and part of the frozen SQ2
-    baseline) already reports, per outcome x regime: the weighted correlation of
+    sq2_collinearity_by_regime.csv (written by 10b until 2026-08-10, and part of
+    the frozen SQ2 baseline) already reports, per outcome x regime: the weighted correlation of
     FIAR with each control, and FIAR's OWN VIF in the control design. What it does
     not report is the VIF of each CONTROL — i.e. whether the controls are collinear
     with one another within a regime, which is what a reader checking the stability

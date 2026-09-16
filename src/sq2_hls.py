@@ -13,8 +13,11 @@ re-opened here.
 WHAT PART A PROVIDES
 --------------------
     epanechnikov(u)     the kernel of Assumption K (A.3), kappa_2 = 1/5
+    rot_bandwidth(...)  the production bandwidth, a = c * 2.344 * s_q * n^(-1/5)
+                        with c = ROT_C = 1 (decision 2026-08-21)
     cv_bandwidth(...)   the DEVIATION bandwidth: leave-one-out CV on the r2
-                        regression (A.3, author clarification 2026-08-21)
+                        regression (A.3, author clarification 2026-08-21);
+                        RETAINED, SUPERSEDED 2026-08-21, test-only
     xi_hat(...)         the scale estimator of eq. 16 (A.3), evaluated ONCE at
                         gamma_hat
 
@@ -396,7 +399,8 @@ def xi_hat(q: np.ndarray, x: np.ndarray, delta_hat: np.ndarray,
       * `x` is the FULL regressor (1, x_t2', q_t)', NOT x_t(gamma) — passing the
         doubled switching design here would be a silent error, so the column
         count is checked against delta_hat;
-      * `a` is the one bandwidth, from `cv_bandwidth`;
+      * `a` is the one bandwidth, from `rot_bandwidth` (c = 1; `cv_bandwidth`
+        was superseded 2026-08-21);
       * `sse_at_gamma_hat` is S_n(theta_hat) = Shat_n(gamma_hat), the MEAN
         squared residual of eq. 6, not the residual SUM. The two differ by a
         factor n and the ratio would be silently wrong, so the value is checked
@@ -464,8 +468,9 @@ def xi_hat(q: np.ndarray, x: np.ndarray, delta_hat: np.ndarray,
 def r2_from_fit(x: np.ndarray, delta_hat: np.ndarray) -> np.ndarray:
     """r_{2t} = (delta_hat' x_t)^2 — the response of the CV regression (A.3).
 
-    One line, but it exists so that the CV bandwidth and the denominator of
-    eq. 16 cannot drift apart: both read this definition.
+    Read by `cv_bandwidth` (retained, superseded 2026-08-21) and by the tests
+    only. `xi_hat`, the production eq. 16, forms (delta_hat' x_t)^2 inline;
+    tests/test_sq2_hls.py pins this function to that same expression.
     """
     x = np.asarray(x, dtype=float)
     delta_hat = np.asarray(delta_hat, dtype=float).ravel()
