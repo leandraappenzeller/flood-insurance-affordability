@@ -74,6 +74,14 @@ def _code_only(src: str) -> str:
 _THRESHOLD_CODE = _code_only(_THRESHOLD_SRC)
 
 
+def _estimator_source() -> str:
+    """The source of the WHOLE cell estimator: estimate_outcome_h3 and every part
+    it was decomposed into (CL-1 B4). A lock on the estimator reads all of them,
+    so moving a guarded call into a helper cannot take it out of the lock's
+    sight; TestCellEstimatorPartsAreComplete keeps the parts list honest."""
+    return "\n".join(inspect.getsource(f) for f in tr._CELL_ESTIMATOR_PARTS)
+
+
 def _case(seed: int = 7, n: int = 500):
     rng = np.random.default_rng(seed)
     q = rng.uniform(0.002, 0.030, n)
@@ -111,7 +119,7 @@ class TestNonpar1IsPrimary:
         assert "nonpar=2" not in m and "kernel" not in m
 
     def test_the_stage_2b_call_site_asks_for_the_primary_constant(self):
-        src = inspect.getsource(tr.estimate_outcome_h3)
+        src = _estimator_source()
         assert "nonpar=ETA_NONPAR_PRIMARY" in src
         assert "nonpar=ETA_NONPAR_DIAGNOSTIC" in src
 
@@ -120,7 +128,7 @@ class TestNonpar2CannotReachPrimary:
     def test_the_primary_columns_are_not_fed_by_the_kernel(self):
         """`eta_hat_sq` and every tau_ci_* primary column must come from the
         PRIMARY estimate; the kernel's numbers live only under _diagnostic_."""
-        src = inspect.getsource(tr.estimate_outcome_h3)
+        src = _estimator_source()
         assert '"eta_hat_sq": eta_sq' in src
         for col in ("eta_hat_sq_diagnostic_nonpar2",
                     "tau_ci_low_diagnostic_nonpar2",
@@ -129,7 +137,7 @@ class TestNonpar2CannotReachPrimary:
         assert "lr_diag" in src and "lr[" in src
 
     def test_no_fallback_between_the_two_exists_in_the_source(self):
-        src = inspect.getsource(tr.estimate_outcome_h3)
+        src = _estimator_source()
         for banned in ("if not eta[\"ok\"]: eta =", "eta = eta_diag", "eta_sq = eta_diag",
                        "or eta_diag[", "eta_diag if "):
             assert banned not in src, f"a fallback ({banned!r}) exists"
@@ -307,9 +315,46 @@ class TestDependencePostureUnchanged:
         assert tr.HETEROSKEDASTICITY == "allowed"
 
     def test_no_cluster_covariance_reaches_the_primary_path(self):
-        src = inspect.getsource(tr.estimate_outcome_h3)
+        src = _estimator_source()
         assert "hc0_vcov(" in src
         assert "cluster_robust_vcov(" not in src
+
+
+class TestCellEstimatorPartsAreComplete:
+    """The estimator locks in this file read tr._CELL_ESTIMATOR_PARTS (CL-1 B4).
+    They are only as strong as that list: a helper split out of the estimator and
+    left off it would carry its calls out of every lock's sight."""
+
+    @staticmethod
+    def _module_functions():
+        return [f for _, f in inspect.getmembers(tr, inspect.isfunction)
+                if f.__module__ == tr.__name__]
+
+    def test_every_function_defined_in_the_estimator_block_is_a_part(self):
+        parts = tr._CELL_ESTIMATOR_PARTS
+        first = inspect.getsourcelines(tr.estimate_outcome_h3)[1]
+        last = max(inspect.getsourcelines(p)[1] for p in parts)
+        in_block = {f.__name__ for f in self._module_functions()
+                    if first <= inspect.getsourcelines(f)[1] <= last}
+        assert in_block == {p.__name__ for p in parts}, (
+            "functions defined among the estimator's parts but not listed in "
+            f"_CELL_ESTIMATOR_PARTS: {sorted(in_block - {p.__name__ for p in parts})}")
+
+    def test_every_part_is_reached_from_the_entry_point(self):
+        """No padding: each listed part is called, directly or through another
+        part, from estimate_outcome_h3."""
+        import ast
+        import textwrap
+        by_name = {p.__name__: p for p in tr._CELL_ESTIMATOR_PARTS}
+        reached, todo = {"estimate_outcome_h3"}, ["estimate_outcome_h3"]
+        while todo:
+            tree = ast.parse(textwrap.dedent(inspect.getsource(by_name[todo.pop()])))
+            for node in ast.walk(tree):
+                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                        and node.func.id in by_name and node.func.id not in reached):
+                    reached.add(node.func.id)
+                    todo.append(node.func.id)
+        assert reached == set(by_name), sorted(set(by_name) - reached)
 
 
 class TestLevelShiftCanNeverBecomeInferential:

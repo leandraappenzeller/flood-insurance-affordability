@@ -3423,21 +3423,53 @@ def estimate_outcome_h3(
     threshold_variable: str = "FIAR",
 ) -> dict[str, Any]:
     """
-    The full five-stage H3 pipeline for ONE outcome on ONE sample:
+    The full H3 pipeline for ONE cell (one outcome on one sample):
       STAGE 1   existence_test()      wild-bootstrap sup-LM p (plus-one)
       STAGE 2a  estimate_threshold()  tau_hat
-      STAGE 2b  estimate_eta_hat_sq() + lr_sequence_and_ci()
-                                      the Hansen heteroskedastic LR set
+      STAGE 2b  the HLS grid-bootstrap set (primary) and the Hansen
+                heteroskedastic LR set (comparison layer)
       STAGE 3   the two fitted regime lines at tau_hat
-      STAGE 4A  the ONE-SIDED Delta-beta test (H0: Delta-beta <= 0) on HC0
-                standard errors -- no bootstrap, no re-search of tau
-      STAGE 4B  the fitted-value discontinuity at tau_hat, DESCRIPTIVE
+      STAGE 4A  the two one-sided HC0 components of the intersection-union test
+                -- no bootstrap, no re-search of tau
+      STAGE 4B  the fitted-value discontinuity at tau_hat, DESCRIPTIVE, plus the
+                D-D jump-specification test (computed for every cell;
+                run_h3_analysis() blanks it on controlled rows)
     plus the weak-identification diagnostics and everything build_h3_summary()
     needs. Never writes and never prints. A STAGE-2b FAILURE IS NOT AN ESTIMATION
     FAILURE: tau_ci_ok goes False with a reason and every other stage proceeds.
     On a sample too thin for the model it returns a row with estimation_ok=False
     (verdict -> H3_VERDICT_INSUFFICIENT) rather than raising.
+
+    STRUCTURE (CL-1 B4, 2026-09-16: a decomposition only -- no statement of the
+    computation was changed or reordered). This function only sequences the
+    parts, which are listed in _CELL_ESTIMATOR_PARTS below it:
+      _cell_design()           y, q, the control block X and its names
+      _cell_row_header()       the keys every row carries, success or failure
+      _estimate_cell_stages()  Stages 1-4 computed, in the original order
+      _cell_success_keys()     the success row, assembled from the blocks
+      _cell_failure_keys()     the failure row
+    The ROW KEYS keep their original insertion order, and the stages run in their
+    original order, so the returned dict is identical to the pre-B4 one.
     """
+    y, q, X, x_names, controls = _cell_design(sub, outcome, q_col, control_cols)
+    c = sub["cluster"].to_numpy()
+    n = len(y)
+    meta = sample_meta or {"n_before_completeness_filter": n, "n_full_exit_retained": 0}
+    res = _cell_row_header(outcome, q_col, n_boot, seed, meta, controls, c, n,
+                           specification, threshold_variable)
+    try:
+        stages = _estimate_cell_stages(outcome, y, q, X, x_names, n, n_boot, seed,
+                                       threshold_variable, specification)
+        res.update(_cell_success_keys(stages, sub, y, q, X, x_names, c, n,
+                                      outcome, q_col))
+    except (np.linalg.LinAlgError, ThresholdSampleTooThin) as exc:
+        res.update(_cell_failure_keys(exc))
+    return res
+
+
+def _cell_design(sub: pd.DataFrame, outcome: str, q_col: str,
+                 control_cols: Optional[List[str]]):
+    """(y, q, X, x_names, controls) for one cell, read straight off *sub*."""
     y = sub[outcome].to_numpy(dtype=float)
     q = sub[q_col].to_numpy(dtype=float)
     # THE DESIGN. control_cols=None or [] gives the BIVARIATE model -- outcome
@@ -3459,10 +3491,15 @@ def estimate_outcome_h3(
     X = (sub[controls].to_numpy(dtype=float) if controls
          else np.empty((len(sub), 0), dtype=float))
     x_names: Optional[List[str]] = controls or None
-    c = sub["cluster"].to_numpy()
-    n = len(y)
-    meta = sample_meta or {"n_before_completeness_filter": n, "n_full_exit_retained": 0}
-    res: dict[str, Any] = {
+    return y, q, X, x_names, controls
+
+
+def _cell_row_header(outcome: str, q_col: str, n_boot: int, seed: int,
+                     meta: dict[str, int], controls: List[str], c: np.ndarray,
+                     n: int, specification: str,
+                     threshold_variable: str) -> dict[str, Any]:
+    """The keys every cell row carries, whether or not estimation succeeds."""
+    return {
         "outcome": outcome,
         "outcome_label": _realised_outcome_label(outcome, meta["n_full_exit_retained"]),
         "sample_definition": _sample_definition_string(
@@ -3481,257 +3518,336 @@ def estimate_outcome_h3(
         "threshold_variable_column": q_col,
         "slope_hypothesis_components": SLOPE_HYPOTHESIS_COMPONENTS,
     }
-    try:
-        # STAGE 2 (location) and the LR profile run on the FULL admissible
-        # observed-value support -- Hansen's own uncapped search.
-        grid = build_threshold_grid(q, GRID_MAX_POINTS, MIN_REGIME_FRAC)
-        if len(grid) == 0:
-            raise ThresholdSampleTooThin(f"empty grid for {outcome} (n={n})")
-        # STAGE 1 (existence) takes its supremum over the SAME admissible
-        # observed-value support. Reducing it would change the statistic, so the
-        # confirmatory test does not reduce it.
-        grid_existence = build_threshold_grid(
-            q, EXISTENCE_GRID_MAX_POINTS, MIN_REGIME_FRAC)
-        tau_hat, sse_seq, fit = estimate_threshold(y, q, X, grid, x_names)
-        sse_null = fit_null_model(y, q, X)["sse"]
-        # --- STAGE 2b over the SAME grid, with no re-fitting and no re-search:
-        #     SSE(gamma) is already in hand, so the whole confidence set costs one
-        #     eta_hat_sq estimate plus a comparison. A failure here disables the
-        #     CONFIDENCE SET ONLY: tau_hat,
-        # Stage 1, Stage 3, Stage 4 and the verdict are all computed regardless,
-        # and estimation_ok stays True.
-        #     BOTH nuisance-scale methods are computed, every run. The PRIMARY
-        #     set is Hansen's nonpar=1 QUADRATIC option (D8); his nonpar=2 kernel
-        #     is carried beside it as a DIAGNOSTIC/REPRODUCTION, because its
-        #     plug-in bandwidth degenerates on this data. There is no fallback in
-        #     either direction: each reports its own status under its own name.
-        eta = estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat,
-                                  nonpar=ETA_NONPAR_PRIMARY)
-        eta_sq = eta["eta_hat_sq"]
-        lr = (lr_sequence_and_ci(sse_seq, grid, fit["sse"], n, eta_sq)
-              if eta["ok"] else None)
-        eta_diag = estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat,
-                                       nonpar=ETA_NONPAR_DIAGNOSTIC)
-        lr_diag = (lr_sequence_and_ci(sse_seq, grid, fit["sse"], n,
-                                      eta_diag["eta_hat_sq"])
-                   if eta_diag["ok"] else None)
-        # --- STAGE 2b REPLACEMENT: the HLS grid-bootstrap set ---------
-        #     The Hansen LR set above is KEPT as the comparison column (A.9,
-        #     ETA_NONPAR_PRIMARY quadratic only). This is the primary set from
-        #     2026-08-22. It reuses sse_seq and the same grid, so it adds no
-        #     search; its cost is G x B concentrated sweeps.
-        hls = _hls_set_for_cell(y, q, X, grid, sse_seq, tau_hat,
-                                threshold_variable, outcome, specification, seed)
-        exist = existence_test(y, q, X, grid_existence, n_boot, seed)
-        # STAGES 3, 4A, 4B: HC0 (White) covariance on the final two-regime OLS
-        # fit, then the two fitted regime lines, the confirmatory one-sided slope
-        # test, and the DESCRIPTIVE fitted-value discontinuity.
-        vcov = hc0_vcov(fit["Z"], fit["resid"])
-        rel = regime_relationship(fit, vcov, tau_hat)
-        below = q <= tau_hat
-        # W6: influence/leverage of the FINAL fitted model, computed once here and
-        # consumed both by the exported frame and by the summary scalars below.
-        _resid_diag = regime_residual_diagnostics(fit, below)
-        n_low, n_high = int(below.sum()), int((~below).sum())
-        weak = compute_weak_id_flags(tau_hat, grid, sse_seq, sse_null, n_low, n_high)
-        res.update({
-            "estimation_ok": True,
-            # --- STAGE 1: threshold existence -----------------------------
-            "existence_p_raw": exist["existence_p"],
-            "existence_supLM": exist["supLM"],
-            "existence_tau_at_sup": exist["tau_at_sup"],
-            # --- STAGE 2: threshold location ------------------------------
-            #     tau_hat is final. Its UNCERTAINTY measure is NOT: the Hansen LR
-            #     inversion below is computed and exported for replication and
-            #     validation, and is deliberately NOT labelled the primary CI
-            #     until the jump/kink-robust choice is resolved. No column here
-            #     claims to be "the" threshold confidence interval.
-            "tau_hat": float(tau_hat),
-            # --- STAGE 2b PRIMARY since 2026-08-22: the HLS set ------------
-            #     The SET itself goes to threshold_h3_hls_set.csv. Carried on the
-            #     row so the writer can assemble the set table from all_rows.
-            "_hls": hls,
-            # T-012 (author decision 2026-09-14): the set's STATUS, promoted to
-            # top-level row keys so the summary can report whether the PRIMARY
-            # Stage-2b set exists without reaching into the private "_hls"
-            # payload. tau_ci_* describes the Hansen COMPARISON layer only, so a
-            # summary without these two can show LR bounds while the primary set
-            # has silently failed. Status only: no bound, no width, no component
-            # count reaches the summary, and the set is still exported as a set.
-            "hls_ok": bool(hls.get("ok", False)),
-            "hls_failure_reason": hls.get("failure_reason", ""),
-            "eta_hat_sq": eta_sq,
-            "lr_critical_value": LR_CRITICAL_VALUE,
-            "tau_ci_method": TAU_CI_METHOD,
-            "tau_ci_confidence_level": TAU_CI_CONFIDENCE_LEVEL,
-            "tau_ci_ok": bool(eta["ok"]),
-            "tau_ci_failure_reason": eta["failure_reason"],
-            # Hansen-style OUTER BOUNDS plus the structure they hide. The
-            # authoritative object is accepted_robust in the LR-profile parquet.
-            # SUPERSEDED BY THE HLS SET (2026-08-22). These columns stay, and
-            # stay correct, but they are no longer the project's threshold
-            # confidence set: threshold_h3_hls_set.csv is. They are retained as
-            # the Hansen comparison of A.9 and as the replication record.
-            "tau_ci_low": lr["tau_ci_low"] if lr else float("nan"),
-            "tau_ci_high": lr["tau_ci_high"] if lr else float("nan"),
-            "tau_ci_n_candidates": lr["n_candidates"] if lr else int(len(grid)),
-            "tau_ci_n_accepted": lr["n_accepted_robust"] if lr else 0,
-            "tau_ci_n_components": lr["n_components_robust"] if lr else 0,
-            "tau_ci_components": _format_components(lr["components_robust"]) if lr else "",
-            "tau_ci_disconnected": lr["disconnected_robust"] if lr else False,
-            "tau_ci_covers_full_support": lr["covers_full_support_robust"] if lr else False,
-            # C2.5: does the accepted set REACH an end of the admissible grid?
-            # covers_full_support means it reached BOTH; this flags either,
-            # which is the case where the set is truncated by the grid rather
-            # than closed by the data -- exactly what the retired 15% trim did
-            # to CDI (D-B). Computed on the OUTER bounds, so a disconnected set
-            # touching an end still counts.
-            "tau_ci_touches_grid_bound": bool(
-                lr is not None
-                and len(grid)
-                and (np.isclose(lr["tau_ci_low"], float(grid[0]))
-                     or np.isclose(lr["tau_ci_high"], float(grid[-1])))),
-            # The outcome's own dispersion, so the jump can be read against
-            # something (D-D asks for it beside level_jump_pp).
-            "outcome_sd": float(np.std(y, ddof=1)) if n > 1 else float("nan"),
-            # --- Stage 2b provenance: which method produced the PRIMARY set ---
-            "tau_ci_nonpar": ETA_NONPAR_PRIMARY,
-            "tau_ci_eta_method": ETA_METHOD_LABEL[ETA_NONPAR_PRIMARY],
-            "eta_bandwidth": eta.get("hband", float("nan")),
-            "eta_bandwidth_pilot": eta.get("hband_pilot", float("nan")),
-            "eta_n_in_bandwidth": eta.get("n_in_band", -1),
-            # --- Hansen's nonpar=2 kernel: DIAGNOSTIC/REPRODUCTION ONLY ------
-            # Never the primary, never a fallback. Carried so a reader can see
-            # what his distributed default does on this data rather than take
-            # the degeneracy on trust.
-            "eta_hat_sq_diagnostic_nonpar2": eta_diag["eta_hat_sq"],
-            "eta_diagnostic_nonpar2_ok": bool(eta_diag["ok"]),
-            "eta_diagnostic_nonpar2_failure_reason": eta_diag["failure_reason"],
-            "eta_diagnostic_nonpar2_bandwidth": eta_diag.get("hband", float("nan")),
-            "eta_diagnostic_nonpar2_bandwidth_pilot": eta_diag.get("hband_pilot", float("nan")),
-            "eta_diagnostic_nonpar2_n_in_bandwidth": eta_diag.get("n_in_band", -1),
-            "tau_ci_low_diagnostic_nonpar2": lr_diag["tau_ci_low"] if lr_diag else float("nan"),
-            "tau_ci_high_diagnostic_nonpar2": lr_diag["tau_ci_high"] if lr_diag else float("nan"),
-            "tau_ci_n_accepted_diagnostic_nonpar2": lr_diag["n_accepted_robust"] if lr_diag else 0,
-            "tau_ci_n_components_diagnostic_nonpar2": lr_diag["n_components_robust"] if lr_diag else 0,
-            "tau_ci_disconnected_diagnostic_nonpar2": lr_diag["disconnected_robust"] if lr_diag else False,
-            "tau_ci_covers_full_support_diagnostic_nonpar2": (
-                lr_diag["covers_full_support_robust"] if lr_diag else False),
-            # --- STAGE 3: the two fitted regime equations -----------------
-            "alpha_below": rel["alpha_below"], "beta_below": rel["beta_below"],
-            "alpha_above": rel["alpha_above"], "beta_above": rel["beta_above"],
-            # --- STAGE 4A: CONFIRMATORY one-sided slope test --------------
-            "slope_hypothesis": SLOPE_HYPOTHESIS,
-            "delta_beta": rel["delta_beta"],
-            "delta_beta_se": rel["delta_beta_se"],
-            "delta_beta_z": rel["delta_beta_z"],
-            "slope_p_one_sided": rel["slope_p_one_sided"],
-            #     The IUT's SECOND component (D-C): beta_above > 0 on its own.
-            "beta_above_se": rel["beta_above_se"],
-            "beta_above_z": rel["beta_above_z"],
-            "beta_above_p_one_sided": rel["beta_above_p_one_sided"],
-            # --- STAGE 4B: DESCRIPTIVE fitted-value discontinuity ---------
-            #     The DISCONTINUITY itself carries no inference. The jump TEST
-            #     beside it (D-D) is delta-method and is conditional on the jump
-            #     specification; it reaches no verdict.
-            "fitted_below_at_tau": rel["fitted_below_at_tau"],
-            "fitted_above_at_tau": rel["fitted_above_at_tau"],
-            "estimated_level_discontinuity": rel["estimated_level_discontinuity"],
-            "level_jump_se_jumpspec": rel["level_jump_se_jumpspec"],
-            "level_jump_z_jumpspec": rel["level_jump_z_jumpspec"],
-            "level_jump_p_one_sided_jumpspec": rel["level_jump_p_one_sided_jumpspec"],
-            "n_below": n_low, "n_above": n_high,
-            "n_grid_candidates": int(len(grid)),
-            "n_grid_candidates_existence": int(len(grid_existence)),
-            "grid_min": float(grid[0]), "grid_max": float(grid[-1]),
-            # The panel carries the fitted value AND the regime line each tract
-            # sits on, so 13_figures can draw the two fitted equations directly
-            # rather than re-deriving them from coefficients.
-            "_panel": pd.DataFrame({
-                "fips11": sub["fips11"].to_numpy(), "fiar": q, "outcome_value": y,
-                "fitted": fit["fitted"], "regime_below": below.astype(int),
-            }),
-            # --- W6 residual diagnostics. A NEW frame, not a widening of
-            #     _panel above: threshold_h3_panel_{outcome}.parquet already has
-            #     consumers, and this file's shape is the later 13_figures step's
-            #     to depend on. Written by run_h3_analysis(), so every caller of
-            #     the shared machinery inherits it without an edit of its own. ---
-            "_residual_diagnostics": pd.DataFrame({
-                "fips11": sub["fips11"].to_numpy(),
-                "county5": c,
-                "fiar": q, "outcome_value": y,
-                "fitted": fit["fitted"], "resid": fit["resid"],
-                **{k_: v_ for k_, v_ in _resid_diag.items()
-                   if k_ in ("leverage", "std_resid", "cooks_d", "regime_below")},
-            }),
-            "_regime_vif": regime_vif_table(q, X, below, outcome, tau_hat,
-                                            x_names, q_col),
-            # Block Moran's I of the residuals. Since D4 this is a MEASURED
-            # CAVEAT, not a justification: the primary analysis assumes
-            # independent tracts (DEPENDENCE_ASSUMPTION), so a reader sees the
-            # residual spatial correlation and weighs it rather than the
-            # estimator absorbing it. Same statistic as family A and B.
-            **dict(zip(("resid_moran_I", "resid_moran_E", "resid_moran_z",
-                        "resid_moran_p"),
-                       core_stats.morans_i_block_residuals(fit["resid"], c))),
-            # sum_i r_i^2 / (n - k). The "_weighted" suffix is a LEGACY NAME
-            # kept so the diagnostics schema does not move mid-thesis; the fit
-            # is unweighted OLS and this is its ordinary residual variance.
-            "resid_sigma2_weighted": _resid_diag["sigma2"],
-            "resid_leverage_max": float(_resid_diag["leverage"].max()),
-            "resid_cooks_d_max": float(_resid_diag["cooks_d"].max()),
-            "reset_note": ("not computed by design: the threshold IS the modelled "
-                           "nonlinearity, so a pooled-linear RESET would reject "
-                           "where the model is right. Specification is carried by "
-                           "the sup-LM existence test and the switching-restriction "
-                           "Wald test."),
-            # Stage 2b in full: written to
-            # threshold_h3_lr_profile_{outcome}.parquet by run_h3_analysis().
-            # THE AUTHORITATIVE FORM OF THE ACCEPTED SET: one flag per candidate.
-            # Consumers that need the set read this, never a pair of bounds, so
-            # the set cannot be silently convexified. When Stage 2b failed the
-            # profile columns are NaN/False and the SSE curve is still exported.
-            "_lr_profile": pd.DataFrame({
-                "gamma": grid, "sse": sse_seq,
-                "lr_homosk": (lr["lr_homosk"] if lr
-                              else np.full(len(grid), float("nan"))),
-                "lr_robust": (lr["lr_robust"] if lr
-                              else np.full(len(grid), float("nan"))),
-                "accepted_robust": (lr["accepted_robust"] if lr
-                                    else np.zeros(len(grid), dtype=bool)),
-                "accepted_homosk": (lr["accepted_homosk"] if lr
-                                    else np.zeros(len(grid), dtype=bool)),
-            }),
-            **{k: weak[k] for k in weak},
-        })
-    except (np.linalg.LinAlgError, ThresholdSampleTooThin) as exc:
-        res.update({
-            "estimation_ok": False,
-            "estimation_error": f"{type(exc).__name__}: {exc}",
-            "slope_hypothesis": SLOPE_HYPOTHESIS,
-            "bootstrap_draws_valid": 0,
-            "weak_identification_flag": True,
-            "weak_identification_reason": f"estimation failed ({type(exc).__name__})",
-            "weak_identification_hard": True,
-        })
-        for k in ("tau_hat", "existence_p_raw", "eta_hat_sq", "tau_ci_low", "tau_ci_high",
-                  "alpha_below", "beta_below", "alpha_above", "beta_above",
-                  "delta_beta", "delta_beta_se", "delta_beta_z", "slope_p_one_sided",
-                  "fitted_below_at_tau", "fitted_above_at_tau",
-                  "estimated_level_discontinuity"):
-            res[k] = float("nan")
-        for k in ("n_below", "n_above", "n_grid_candidates", "n_grid_candidates_existence",
-                  "tau_ci_n_candidates", "tau_ci_n_accepted", "tau_ci_n_components"):
-            res[k] = 0
-        res["lr_critical_value"] = LR_CRITICAL_VALUE
-        res["tau_ci_method"] = TAU_CI_METHOD
-        res["tau_ci_confidence_level"] = TAU_CI_CONFIDENCE_LEVEL
-        res["tau_ci_ok"] = False
-        res["tau_ci_failure_reason"] = "estimation failed before Stage 2b"
-        res["tau_ci_components"] = ""
-        res["tau_ci_disconnected"] = False
-        res["tau_ci_covers_full_support"] = False
-    return res
+
+
+def _estimate_cell_stages(outcome: str, y: np.ndarray, q: np.ndarray,
+                          X: np.ndarray, x_names: Optional[List[str]], n: int,
+                          n_boot: int, seed: int, threshold_variable: str,
+                          specification: str) -> dict[str, Any]:
+    """Stages 1-4 for one cell, computed in the order they always ran.
+
+    Raises ThresholdSampleTooThin or numpy.linalg.LinAlgError exactly where the
+    pre-B4 body did; estimate_outcome_h3() turns both into a failure row. The two
+    random stages each build their own seeded generator (the HLS set, then the
+    existence bootstrap), so no draw depends on anything computed elsewhere.
+    """
+    # STAGE 2 (location) and the LR profile run on the FULL admissible
+    # observed-value support -- Hansen's own uncapped search.
+    grid = build_threshold_grid(q, GRID_MAX_POINTS, MIN_REGIME_FRAC)
+    if len(grid) == 0:
+        raise ThresholdSampleTooThin(f"empty grid for {outcome} (n={n})")
+    # STAGE 1 (existence) takes its supremum over the SAME admissible
+    # observed-value support. Reducing it would change the statistic, so the
+    # confirmatory test does not reduce it.
+    grid_existence = build_threshold_grid(
+        q, EXISTENCE_GRID_MAX_POINTS, MIN_REGIME_FRAC)
+    tau_hat, sse_seq, fit = estimate_threshold(y, q, X, grid, x_names)
+    sse_null = fit_null_model(y, q, X)["sse"]
+    # --- STAGE 2b over the SAME grid, with no re-fitting and no re-search:
+    #     SSE(gamma) is already in hand, so the whole confidence set costs one
+    #     eta_hat_sq estimate plus a comparison. A failure here disables the
+    #     CONFIDENCE SET ONLY: tau_hat, Stage 1, Stage 3, Stage 4 and the verdict
+    #     are all computed regardless, and estimation_ok stays True.
+    #     BOTH nuisance-scale methods are computed, every run. The Hansen set
+    #     uses his nonpar=1 QUADRATIC option (D8); his nonpar=2 kernel is carried
+    #     beside it as a DIAGNOSTIC/REPRODUCTION, because its plug-in bandwidth
+    #     degenerates on this data. There is no fallback in either direction:
+    #     each reports its own status under its own name.
+    eta = estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat,
+                              nonpar=ETA_NONPAR_PRIMARY)
+    eta_sq = eta["eta_hat_sq"]
+    lr = (lr_sequence_and_ci(sse_seq, grid, fit["sse"], n, eta_sq)
+          if eta["ok"] else None)
+    eta_diag = estimate_eta_hat_sq(q, X, fit["coef"], fit["resid"], tau_hat,
+                                   nonpar=ETA_NONPAR_DIAGNOSTIC)
+    lr_diag = (lr_sequence_and_ci(sse_seq, grid, fit["sse"], n,
+                                  eta_diag["eta_hat_sq"])
+               if eta_diag["ok"] else None)
+    # --- STAGE 2b PRIMARY: the HLS grid-bootstrap set ------------------------
+    #     The Hansen LR set above is KEPT as the comparison column (A.9,
+    #     ETA_NONPAR_PRIMARY quadratic only). This is the primary set from
+    #     2026-08-22. It reuses sse_seq and the same grid, so it adds no
+    #     search; its cost is G x B concentrated sweeps.
+    hls = _hls_set_for_cell(y, q, X, grid, sse_seq, tau_hat,
+                            threshold_variable, outcome, specification, seed)
+    exist = existence_test(y, q, X, grid_existence, n_boot, seed)
+    # STAGES 3, 4A, 4B: HC0 (White) covariance on the final two-regime OLS
+    # fit, then the two fitted regime lines, the confirmatory one-sided slope
+    # tests, and the DESCRIPTIVE fitted-value discontinuity.
+    vcov = hc0_vcov(fit["Z"], fit["resid"])
+    rel = regime_relationship(fit, vcov, tau_hat)
+    below = q <= tau_hat
+    # W6: influence/leverage of the FINAL fitted model, computed once here and
+    # consumed both by the exported frame and by the summary scalars.
+    resid_diag = regime_residual_diagnostics(fit, below)
+    n_low, n_high = int(below.sum()), int((~below).sum())
+    weak = compute_weak_id_flags(tau_hat, grid, sse_seq, sse_null, n_low, n_high)
+    return {"grid": grid, "grid_existence": grid_existence, "tau_hat": tau_hat,
+            "sse_seq": sse_seq, "fit": fit, "eta": eta, "eta_sq": eta_sq,
+            "lr": lr, "eta_diag": eta_diag, "lr_diag": lr_diag, "hls": hls,
+            "exist": exist, "rel": rel, "below": below,
+            "resid_diag": resid_diag, "n_low": n_low, "n_high": n_high,
+            "weak": weak}
+
+
+def _cell_success_keys(stages: dict[str, Any], sub: pd.DataFrame, y: np.ndarray,
+                       q: np.ndarray, X: np.ndarray,
+                       x_names: Optional[List[str]], c: np.ndarray, n: int,
+                       outcome: str, q_col: str) -> dict[str, Any]:
+    """The success row, block by block, in the original key order."""
+    return {
+        "estimation_ok": True,
+        **_stage1_and_location_keys(stages),
+        **_hansen_lr_keys(stages, y, n),
+        **_nonpar2_diagnostic_keys(stages),
+        **_regime_and_slope_keys(stages),
+        **_cell_diagnostic_frames(stages, sub, y, q, X, x_names, c, outcome, q_col),
+        **{k: stages["weak"][k] for k in stages["weak"]},
+    }
+
+
+def _stage1_and_location_keys(stages: dict[str, Any]) -> dict[str, Any]:
+    """Stage 1 existence, tau_hat, and the status of the primary HLS set."""
+    exist, hls = stages["exist"], stages["hls"]
+    return {
+        # --- STAGE 1: threshold existence -----------------------------
+        "existence_p_raw": exist["existence_p"],
+        "existence_supLM": exist["supLM"],
+        "existence_tau_at_sup": exist["tau_at_sup"],
+        # --- STAGE 2: threshold location ------------------------------
+        "tau_hat": float(stages["tau_hat"]),
+        # --- STAGE 2b PRIMARY since 2026-08-22: the HLS set ------------
+        #     The SET itself goes to threshold_h3_hls_set.csv. Carried on the
+        #     row so the writer can assemble the set table from all_rows.
+        "_hls": hls,
+        # T-012 (author decision 2026-09-14): the set's STATUS, promoted to
+        # top-level row keys so the summary can report whether the PRIMARY
+        # Stage-2b set exists without reaching into the private "_hls"
+        # payload. tau_ci_* describes the Hansen COMPARISON layer only, so a
+        # summary without these two can show LR bounds while the primary set
+        # has silently failed. Status only: no bound, no width, no component
+        # count reaches the summary, and the set is still exported as a set.
+        "hls_ok": bool(hls.get("ok", False)),
+        "hls_failure_reason": hls.get("failure_reason", ""),
+    }
+
+
+def _hansen_lr_keys(stages: dict[str, Any], y: np.ndarray, n: int) -> dict[str, Any]:
+    """The Hansen heteroskedastic LR set (comparison layer) and its provenance."""
+    eta, eta_sq, lr, grid = stages["eta"], stages["eta_sq"], stages["lr"], stages["grid"]
+    return {
+        "eta_hat_sq": eta_sq,
+        "lr_critical_value": LR_CRITICAL_VALUE,
+        "tau_ci_method": TAU_CI_METHOD,
+        "tau_ci_confidence_level": TAU_CI_CONFIDENCE_LEVEL,
+        "tau_ci_ok": bool(eta["ok"]),
+        "tau_ci_failure_reason": eta["failure_reason"],
+        # Hansen-style OUTER BOUNDS plus the structure they hide. The
+        # authoritative object is accepted_robust in the LR-profile parquet.
+        # SUPERSEDED BY THE HLS SET (2026-08-22). These columns stay, and
+        # stay correct, but they are no longer the project's threshold
+        # confidence set: threshold_h3_hls_set.csv is. They are retained as
+        # the Hansen comparison of A.9 and as the replication record.
+        "tau_ci_low": lr["tau_ci_low"] if lr else float("nan"),
+        "tau_ci_high": lr["tau_ci_high"] if lr else float("nan"),
+        "tau_ci_n_candidates": lr["n_candidates"] if lr else int(len(grid)),
+        "tau_ci_n_accepted": lr["n_accepted_robust"] if lr else 0,
+        "tau_ci_n_components": lr["n_components_robust"] if lr else 0,
+        "tau_ci_components": _format_components(lr["components_robust"]) if lr else "",
+        "tau_ci_disconnected": lr["disconnected_robust"] if lr else False,
+        "tau_ci_covers_full_support": lr["covers_full_support_robust"] if lr else False,
+        # C2.5: does the accepted set REACH an end of the admissible grid?
+        # covers_full_support means it reached BOTH; this flags either,
+        # which is the case where the set is truncated by the grid rather
+        # than closed by the data -- exactly what the retired 15% trim did
+        # to CDI (D-B). Computed on the OUTER bounds, so a disconnected set
+        # touching an end still counts.
+        "tau_ci_touches_grid_bound": bool(
+            lr is not None
+            and len(grid)
+            and (np.isclose(lr["tau_ci_low"], float(grid[0]))
+                 or np.isclose(lr["tau_ci_high"], float(grid[-1])))),
+        # The outcome's own dispersion, so the jump can be read against
+        # something (D-D asks for it beside level_jump_pp).
+        "outcome_sd": float(np.std(y, ddof=1)) if n > 1 else float("nan"),
+        # --- Stage 2b provenance: which method produced the Hansen set ---
+        "tau_ci_nonpar": ETA_NONPAR_PRIMARY,
+        "tau_ci_eta_method": ETA_METHOD_LABEL[ETA_NONPAR_PRIMARY],
+        "eta_bandwidth": eta.get("hband", float("nan")),
+        "eta_bandwidth_pilot": eta.get("hband_pilot", float("nan")),
+        "eta_n_in_bandwidth": eta.get("n_in_band", -1),
+    }
+
+
+def _nonpar2_diagnostic_keys(stages: dict[str, Any]) -> dict[str, Any]:
+    """Hansen's nonpar=2 kernel: DIAGNOSTIC/REPRODUCTION ONLY."""
+    eta_diag, lr_diag = stages["eta_diag"], stages["lr_diag"]
+    # Never the primary, never a fallback. Carried so a reader can see what his
+    # distributed default does on this data rather than take the degeneracy on
+    # trust.
+    return {
+        "eta_hat_sq_diagnostic_nonpar2": eta_diag["eta_hat_sq"],
+        "eta_diagnostic_nonpar2_ok": bool(eta_diag["ok"]),
+        "eta_diagnostic_nonpar2_failure_reason": eta_diag["failure_reason"],
+        "eta_diagnostic_nonpar2_bandwidth": eta_diag.get("hband", float("nan")),
+        "eta_diagnostic_nonpar2_bandwidth_pilot": eta_diag.get("hband_pilot", float("nan")),
+        "eta_diagnostic_nonpar2_n_in_bandwidth": eta_diag.get("n_in_band", -1),
+        "tau_ci_low_diagnostic_nonpar2": lr_diag["tau_ci_low"] if lr_diag else float("nan"),
+        "tau_ci_high_diagnostic_nonpar2": lr_diag["tau_ci_high"] if lr_diag else float("nan"),
+        "tau_ci_n_accepted_diagnostic_nonpar2": lr_diag["n_accepted_robust"] if lr_diag else 0,
+        "tau_ci_n_components_diagnostic_nonpar2": lr_diag["n_components_robust"] if lr_diag else 0,
+        "tau_ci_disconnected_diagnostic_nonpar2": lr_diag["disconnected_robust"] if lr_diag else False,
+        "tau_ci_covers_full_support_diagnostic_nonpar2": (
+            lr_diag["covers_full_support_robust"] if lr_diag else False),
+    }
+
+
+def _regime_and_slope_keys(stages: dict[str, Any]) -> dict[str, Any]:
+    """Stages 3, 4A and 4B, plus the regime counts and the grid's extent."""
+    rel, grid, grid_existence = stages["rel"], stages["grid"], stages["grid_existence"]
+    return {
+        # --- STAGE 3: the two fitted regime equations -----------------
+        "alpha_below": rel["alpha_below"], "beta_below": rel["beta_below"],
+        "alpha_above": rel["alpha_above"], "beta_above": rel["beta_above"],
+        # --- STAGE 4A: CONFIRMATORY one-sided slope test --------------
+        "slope_hypothesis": SLOPE_HYPOTHESIS,
+        "delta_beta": rel["delta_beta"],
+        "delta_beta_se": rel["delta_beta_se"],
+        "delta_beta_z": rel["delta_beta_z"],
+        "slope_p_one_sided": rel["slope_p_one_sided"],
+        #     The IUT's SECOND component (D-C): beta_above > 0 on its own.
+        "beta_above_se": rel["beta_above_se"],
+        "beta_above_z": rel["beta_above_z"],
+        "beta_above_p_one_sided": rel["beta_above_p_one_sided"],
+        # --- STAGE 4B: DESCRIPTIVE fitted-value discontinuity ---------
+        #     The DISCONTINUITY itself carries no inference. The jump TEST
+        #     beside it (D-D) is delta-method and is conditional on the jump
+        #     specification; it reaches no verdict.
+        "fitted_below_at_tau": rel["fitted_below_at_tau"],
+        "fitted_above_at_tau": rel["fitted_above_at_tau"],
+        "estimated_level_discontinuity": rel["estimated_level_discontinuity"],
+        "level_jump_se_jumpspec": rel["level_jump_se_jumpspec"],
+        "level_jump_z_jumpspec": rel["level_jump_z_jumpspec"],
+        "level_jump_p_one_sided_jumpspec": rel["level_jump_p_one_sided_jumpspec"],
+        "n_below": stages["n_low"], "n_above": stages["n_high"],
+        "n_grid_candidates": int(len(grid)),
+        "n_grid_candidates_existence": int(len(grid_existence)),
+        "grid_min": float(grid[0]), "grid_max": float(grid[-1]),
+    }
+
+
+def _cell_diagnostic_frames(stages: dict[str, Any], sub: pd.DataFrame,
+                            y: np.ndarray, q: np.ndarray, X: np.ndarray,
+                            x_names: Optional[List[str]], c: np.ndarray,
+                            outcome: str, q_col: str) -> dict[str, Any]:
+    """The four per-cell frames and the residual diagnostics, in original order."""
+    fit, below, lr, grid = stages["fit"], stages["below"], stages["lr"], stages["grid"]
+    sse_seq, resid_diag, tau_hat = stages["sse_seq"], stages["resid_diag"], stages["tau_hat"]
+    return {
+        # The panel carries the fitted value AND the regime line each tract
+        # sits on, so 13_figures can draw the two fitted equations directly
+        # rather than re-deriving them from coefficients.
+        "_panel": pd.DataFrame({
+            "fips11": sub["fips11"].to_numpy(), "fiar": q, "outcome_value": y,
+            "fitted": fit["fitted"], "regime_below": below.astype(int),
+        }),
+        # --- W6 residual diagnostics. A NEW frame, not a widening of
+        #     _panel above: threshold_h3_panel_{outcome}.parquet already has
+        #     consumers, and this file's shape is the later 13_figures step's
+        #     to depend on. Written by run_h3_analysis(), so every caller of
+        #     the shared machinery inherits it without an edit of its own. ---
+        "_residual_diagnostics": pd.DataFrame({
+            "fips11": sub["fips11"].to_numpy(),
+            "county5": c,
+            "fiar": q, "outcome_value": y,
+            "fitted": fit["fitted"], "resid": fit["resid"],
+            **{k_: v_ for k_, v_ in resid_diag.items()
+               if k_ in ("leverage", "std_resid", "cooks_d", "regime_below")},
+        }),
+        "_regime_vif": regime_vif_table(q, X, below, outcome, tau_hat,
+                                        x_names, q_col),
+        # Block Moran's I of the residuals. Since D4 this is a MEASURED
+        # CAVEAT, not a justification: the primary analysis assumes
+        # independent tracts (DEPENDENCE_ASSUMPTION), so a reader sees the
+        # residual spatial correlation and weighs it rather than the
+        # estimator absorbing it. Same statistic as family A and B.
+        **dict(zip(("resid_moran_I", "resid_moran_E", "resid_moran_z",
+                    "resid_moran_p"),
+                   core_stats.morans_i_block_residuals(fit["resid"], c))),
+        # sum_i r_i^2 / (n - k). The "_weighted" suffix is a LEGACY NAME
+        # kept so the diagnostics schema does not move mid-thesis; the fit
+        # is unweighted OLS and this is its ordinary residual variance.
+        "resid_sigma2_weighted": resid_diag["sigma2"],
+        "resid_leverage_max": float(resid_diag["leverage"].max()),
+        "resid_cooks_d_max": float(resid_diag["cooks_d"].max()),
+        "reset_note": ("not computed by design: the threshold IS the modelled "
+                       "nonlinearity, so a pooled-linear RESET would reject "
+                       "where the model is right. Specification is carried by "
+                       "the sup-LM existence test and the switching-restriction "
+                       "Wald test."),
+        # Stage 2b in full: written to
+        # threshold_h3_lr_profile_{outcome}.parquet by run_h3_analysis().
+        # THE AUTHORITATIVE FORM OF THE ACCEPTED SET: one flag per candidate.
+        # Consumers that need the set read this, never a pair of bounds, so
+        # the set cannot be silently convexified. When Stage 2b failed the
+        # profile columns are NaN/False and the SSE curve is still exported.
+        "_lr_profile": pd.DataFrame({
+            "gamma": grid, "sse": sse_seq,
+            "lr_homosk": (lr["lr_homosk"] if lr
+                          else np.full(len(grid), float("nan"))),
+            "lr_robust": (lr["lr_robust"] if lr
+                          else np.full(len(grid), float("nan"))),
+            "accepted_robust": (lr["accepted_robust"] if lr
+                                else np.zeros(len(grid), dtype=bool)),
+            "accepted_homosk": (lr["accepted_homosk"] if lr
+                                else np.zeros(len(grid), dtype=bool)),
+        }),
+    }
+
+
+def _cell_failure_keys(exc: Exception) -> dict[str, Any]:
+    """The failure row, in the original key order."""
+    keys: dict[str, Any] = {
+        "estimation_ok": False,
+        "estimation_error": f"{type(exc).__name__}: {exc}",
+        "slope_hypothesis": SLOPE_HYPOTHESIS,
+        "bootstrap_draws_valid": 0,
+        "weak_identification_flag": True,
+        "weak_identification_reason": f"estimation failed ({type(exc).__name__})",
+        "weak_identification_hard": True,
+    }
+    for k in ("tau_hat", "existence_p_raw", "eta_hat_sq", "tau_ci_low", "tau_ci_high",
+              "alpha_below", "beta_below", "alpha_above", "beta_above",
+              "delta_beta", "delta_beta_se", "delta_beta_z", "slope_p_one_sided",
+              "fitted_below_at_tau", "fitted_above_at_tau",
+              "estimated_level_discontinuity"):
+        keys[k] = float("nan")
+    for k in ("n_below", "n_above", "n_grid_candidates", "n_grid_candidates_existence",
+              "tau_ci_n_candidates", "tau_ci_n_accepted", "tau_ci_n_components"):
+        keys[k] = 0
+    keys["lr_critical_value"] = LR_CRITICAL_VALUE
+    keys["tau_ci_method"] = TAU_CI_METHOD
+    keys["tau_ci_confidence_level"] = TAU_CI_CONFIDENCE_LEVEL
+    keys["tau_ci_ok"] = False
+    keys["tau_ci_failure_reason"] = "estimation failed before Stage 2b"
+    keys["tau_ci_components"] = ""
+    keys["tau_ci_disconnected"] = False
+    keys["tau_ci_covers_full_support"] = False
+    return keys
+
+
+#: Every function that together IS the cell estimator. Tests that lock properties
+#: of the estimator's source (which nuisance-scale constants it asks for, that
+#: HC0 and never a cluster sandwich reaches the primary path, that the set is
+#: exported as per-candidate flags, that y and q are read straight off the sample)
+#: read the source of ALL of these, so decomposing the estimator cannot silently
+#: move a guarded call out of a lock's sight (CL-1 B4).
+_CELL_ESTIMATOR_PARTS: tuple = (
+    estimate_outcome_h3, _cell_design, _cell_row_header, _estimate_cell_stages,
+    _cell_success_keys, _stage1_and_location_keys, _hansen_lr_keys,
+    _nonpar2_diagnostic_keys, _regime_and_slope_keys, _cell_diagnostic_frames,
+    _cell_failure_keys,
+)
 
 
 def controls_for(outcome: str, specification: str) -> List[str]:
@@ -4674,16 +4790,35 @@ def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
     through the summary table and the verdict, not through this report (Stage 3
     prints the beta_above COEFFICIENT). *n_boot* is accepted and not read. The OVERALL
     sentence comes from _overall_h3_conclusion().
+
+    One section per helper below (CL-1 B4); the output is unchanged.
     """
-    def pct(x: float) -> str:
-        return f"{fiar_ratio_to_pct(x):.3f}%" if np.isfinite(x) else "   n/a"
-
-    def pp(x: float) -> str:
-        return f"{outcome_ratio_to_pp(x):+.3f}" if np.isfinite(x) else "   n/a"
-
     print(f"\n{'=' * 78}\nH3 -- FIAR thresholds and changes in coverage responses"
           f"{'  [SMOKE -- NOT VALID FOR INFERENCE]' if mode == 'smoke' else ''}\n{'=' * 78}")
+    _report_h3_design(q_col)
+    _report_h3_stage1(results)
+    _report_h3_stage2(results)
+    _report_h3_stage3(results)
+    _report_h3_stage4a(results)
+    _report_h3_stage4b(results)
+    _report_h3_stage5(results)
 
+    if mode == "smoke":
+        print("\n   *** SMOKE MODE -- these numbers are for wiring/tests only and are NOT valid for inference. ***")
+
+
+def _report_pct(x: float) -> str:
+    """A FIAR ratio as a percentage for the H3 report, or n/a."""
+    return f"{fiar_ratio_to_pct(x):.3f}%" if np.isfinite(x) else "   n/a"
+
+
+def _report_pp(x: float) -> str:
+    """An outcome ratio as signed percentage points for the H3 report, or n/a."""
+    return f"{outcome_ratio_to_pp(x):+.3f}" if np.isfinite(x) else "   n/a"
+
+
+def _report_h3_design(q_col: str) -> None:
+    """Section 0: the design the report's numbers come from."""
     print("\n0. Design")
     print(f"   Unit of analysis   : {ANALYSIS_UNIT}")
     print(f"   Regression weight  : {REGRESSION_WEIGHTING}")
@@ -4694,6 +4829,9 @@ def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
     print(f"   Model              : fully switching (spec={MODEL_SPECIFICATION})")
     print(f"   Slope hypothesis   : {SLOPE_HYPOTHESIS}")
 
+
+def _report_h3_stage1(results: dict[str, dict[str, Any]]) -> None:
+    """Section 1: threshold existence."""
     print(f"\n1. STAGE 1 -- Does a threshold exist?  "
           f"(three independent tests, each at alpha = {H3_ALPHA})")
     print(f"   {'Outcome':<8} {'n':>8} {'p raw':>9}  Conclusion")
@@ -4705,6 +4843,10 @@ def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
                  else ("not supported" if r["estimation_ok"] else "estimation failed"))
         print(f"   {o:<8} {r['n_tracts']:>8,} {pr:>9}  {concl}")
 
+
+def _report_h3_stage2(results: dict[str, dict[str, Any]]) -> None:
+    """Section 2: tau_hat and the Hansen LR comparison layer."""
+    pct = _report_pct
     print("\n2. STAGE 2 -- Where is the threshold, and how well is it located?")
     print(f"   2a  point estimate: tau_hat = argmin SSE(gamma) over the admissible "
           f"observed-value grid")
@@ -4749,6 +4891,9 @@ def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
         if r.get("weak_identification_reason"):
             print(f"      identification flags: {r['weak_identification_reason']}")
 
+
+def _report_h3_stage3(results: dict[str, dict[str, Any]]) -> None:
+    """Section 3: the two fitted regime equations."""
     print("\n3. STAGE 3 -- The two fitted regime equations  (outcome ratio on FIAR ratio)")
     print(f"   {'Outcome':<8}  below tau                            above tau")
     print("   " + "-" * 74)
@@ -4761,6 +4906,9 @@ def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
         hi = f"y = {r['alpha_above']:+.5f} {r['beta_above']:+.5f}*q"
         print(f"   {o:<8}  {lo:<36} {hi}")
 
+
+def _report_h3_stage4a(results: dict[str, dict[str, Any]]) -> None:
+    """Section 4A: the delta-beta component of the confirmatory test."""
     print(f"\n4A. STAGE 4A -- CONFIRMATORY: does the slope steepen?  "
           f"({SLOPE_HYPOTHESIS};")
     print(f"    HC0 standard errors; three independent tests, each at alpha = {H3_ALPHA})")
@@ -4775,6 +4923,10 @@ def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
               f"{r['delta_beta_z']:>7.2f} {r['slope_p_one_sided']:>8.4f}  "
               f"{'supported' if r.get('slope_increase_supported') else 'not supported'}")
 
+
+def _report_h3_stage4b(results: dict[str, dict[str, Any]]) -> None:
+    """Section 4B: the descriptive fitted values at tau_hat."""
+    pp = _report_pp
     print("\n4B. STAGE 4B -- DESCRIPTIVE: fitted values at tau_hat  (outcome pp)")
     print("    NO inference is attached to these numbers. The discontinuity below is an")
     print("    ESTIMATED fitted-value difference, NOT a tested or significant jump.")
@@ -4788,6 +4940,9 @@ def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
         print(f"   {o:<8} {pp(r['fitted_below_at_tau']):>14} {pp(r['fitted_above_at_tau']):>14} "
               f"{pp(r['estimated_level_discontinuity']):>15}")
 
+
+def _report_h3_stage5(results: dict[str, dict[str, Any]]) -> None:
+    """Section 5: the verdicts and the OVERALL sentence."""
     print("\n5. STAGE 5 -- H3 verdict  (threshold existence + one-sided slope increase ONLY)")
     for o in H3_OUTCOMES:
         print(f"   {o:<8}: {results[o]['outcome_h3_verdict']}")
@@ -4796,9 +4951,6 @@ def print_h3_summary(results: dict[str, dict[str, Any]], q_col: str, mode: str, 
         print(f"   {'':<8}  {results[o].get('fitted_pattern_descriptive', 'n/a')}")
         print(f"   {'':<8}  {results[o].get('level_shift_descriptive_note', 'n/a')}")
     print(f"   OVERALL : {_overall_h3_conclusion(results)}")
-
-    if mode == "smoke":
-        print("\n   *** SMOKE MODE -- these numbers are for wiring/tests only and are NOT valid for inference. ***")
 
 
 def write_run_manifest(
@@ -4866,6 +5018,39 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     ]
 
 
+def build_analysis_frame(proc_dir: str, nfip_path: str,
+                         announce: bool = True) -> pd.DataFrame:
+    """The national tract frame every H3 cell is sampled from: the base panel,
+    the three outcomes and the censoring controls, plus the `weight` and
+    `cluster` columns the estimators read.
+
+    ONE definition (CL-1 B4, 2026-09-16). main() and 10e_SQ2_slopes.py each
+    carried their own copy of this block; 10e's Scope A pins its refits against
+    10's committed panels, so the two copies had to stay identical by hand.
+    *announce* prints the three section banners main() has always printed; 10e
+    prints its own single banner and passes False.
+    """
+    con = duckdb.connect()
+    try:
+        con.execute("SET memory_limit='3GB'")
+        con.execute("SET threads=2")
+        if announce:
+            print(f"\n{'=' * 70}\nBase panel (national, baseline {BASELINE_YEAR})\n{'=' * 70}")
+        df_base, _ = build_base_panel(proc_dir)
+        if announce:
+            print(f"\n{'=' * 70}\nOutcomes (CER/CDI/DII)\n{'=' * 70}")
+        df, _ = assemble_outcomes(df_base, con, nfip_path)
+        if announce:
+            print(f"\n{'=' * 70}\nControls\n{'=' * 70}")
+        df = build_controls(df, proc_dir)
+    finally:
+        con.close()
+
+    df["weight"] = df["n_policies"].astype(float)
+    df["cluster"] = df["county5"]
+    return df
+
+
 def main(mode: str = "final", n_boot: Optional[int] = None,
          allow_dirty: bool = False, force: bool = False) -> None:
     """
@@ -4912,21 +5097,7 @@ def main(mode: str = "final", n_boot: Optional[int] = None,
     if mode == "smoke":
         print("  *** SMOKE MODE: reduced bootstrap, outputs -> data/processed/smoke, NOT valid for inference. ***")
 
-    con = duckdb.connect()
-    try:
-        con.execute("SET memory_limit='3GB'")
-        con.execute("SET threads=2")
-        print(f"\n{'=' * 70}\nBase panel (national, baseline {BASELINE_YEAR})\n{'=' * 70}")
-        df_base, _ = build_base_panel(proc_dir)
-        print(f"\n{'=' * 70}\nOutcomes (CER/CDI/DII)\n{'=' * 70}")
-        df, _ = assemble_outcomes(df_base, con, nfip_path)
-        print(f"\n{'=' * 70}\nControls\n{'=' * 70}")
-        df = build_controls(df, proc_dir)
-    finally:
-        con.close()
-
-    df["weight"] = df["n_policies"].astype(float)
-    df["cluster"] = df["county5"]
+    df = build_analysis_frame(proc_dir, nfip_path, announce=True)
 
     print(f"\n{'=' * 70}\nSteps 1-3 -- own-threshold H3 pipeline (CER/CDI/DII)\n{'=' * 70}")
     results, all_rows = run_h3_analysis(df, q_col, n_boot, RANDOM_SEED, out_dir)

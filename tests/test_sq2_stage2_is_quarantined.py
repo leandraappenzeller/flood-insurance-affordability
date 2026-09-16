@@ -259,7 +259,8 @@ class TestBoundsAreExportedWithWhatQualifiesThem:
         """The bounds SUMMARISE the set; they never replace it. The per-candidate
         flags stay in the LR profile, so a disconnected set is recoverable
         exactly and is never silently convexified."""
-        src = inspect.getsource(tr.estimate_outcome_h3)
+        # every part of the decomposed estimator (CL-1 B4), not just its entry
+        src = "\n".join(inspect.getsource(f) for f in tr._CELL_ESTIMATOR_PARTS)
         assert "accepted_robust" in src, \
             "the per-candidate accepted flags no longer reach the LR profile"
         out = tr.lr_sequence_and_ci(np.array([10.0, 10.0, 60.0, 10.0, 10.0]),

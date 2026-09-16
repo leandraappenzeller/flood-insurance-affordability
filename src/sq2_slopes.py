@@ -191,10 +191,29 @@ def cell_key(row: Any) -> Tuple[str, str, str]:
             str(row["specification"]))
 
 
+_THRESHOLD_MODULE: Optional[Any] = None
+
+
+def _threshold_module() -> Any:
+    """10_SQ2_threshold, loaded once. core_io.load_sibling executes the module on
+    every call, so the loaded module is kept."""
+    global _THRESHOLD_MODULE
+    if _THRESHOLD_MODULE is None:
+        import core_io
+        _THRESHOLD_MODULE = core_io.load_sibling(
+            "10_SQ2_threshold.py", "_sq2_threshold_for_sq2_slopes")
+    return _THRESHOLD_MODULE
+
+
 def intermediates_stem(row: Any) -> str:
-    """The cell's filename fragment, in 10's own order (outcome first)."""
-    return "%s_%s_%s" % (row["outcome"], row["threshold_variable"],
-                         row["specification"])
+    """The cell's filename fragment, built by 10's own intermediates_stem().
+
+    Until CL-1 B4 (2026-09-16) this re-spelled 10's format string; it now asks
+    the producer, so the two cannot drift.
+    """
+    return _threshold_module().intermediates_stem(
+        str(row["outcome"]), str(row["threshold_variable"]),
+        str(row["specification"]))
 
 
 # =============================================================

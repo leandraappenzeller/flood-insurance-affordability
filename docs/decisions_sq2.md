@@ -1363,3 +1363,96 @@ batch (a fix changes figure code; like B2 it re-renders only in the E-series):
    one-component "significant" tag would also not be the H3 decision.
 3. fig4's strip axis label ("with 95% county-block CI") and title ("Overlapping
    intervals ...") promise intervals the strip does not draw.
+
+## CL-1 B4 — structure: the cell estimator, the H3 report and 10e decomposed (2026-09-16)
+
+A behaviour-preserving batch. Nothing an artefact carries was meant to change:
+no statement of any computation was edited or reordered, only moved into a
+function of its own.
+
+1. `estimate_outcome_h3` is now a sequencer over ten named parts
+   (`_cell_design`, `_cell_row_header`, `_estimate_cell_stages`,
+   `_cell_success_keys` and its five key blocks, `_cell_failure_keys`), listed in
+   `_CELL_ESTIMATOR_PARTS`. Signature, row-key insertion order, exception scope
+   and the order in which the stages run are unchanged.
+   The source-string locks that read the estimator (test_sq2_method_lock ×4,
+   test_sq2_stage2_is_quarantined, test_sq2_h3_is_tract_level) now read ALL the
+   parts. That is a superset, so the `not in` locks cover more code than before and
+   the `in` locks still point at the same statements. Two new tests keep the list
+   honest: every function defined in the estimator block is on the list, and every
+   listed part is reached from the entry point.
+2. `print_h3_summary` calls one helper per report section; the text is unchanged.
+3. `build_analysis_frame(proc_dir, nfip_path, announce)` is the ONE panel build
+   (base panel, outcomes, controls, `weight`, `cluster`). 10's main() and
+   10e_SQ2_slopes.py each carried a hand-synchronised copy. 10b, 10d and sq2_hls
+   still have their own copies. They are deliberately left alone because the B4
+   equivalence runs do not cover those stages.
+4. 10e_SQ2_slopes.main is split into `_read_inputs`, `_run_scope_a`,
+   `_run_scope_b` and `_write_manifest`. The duplicated summary-row match is now
+   `_summary_row_for`. The three input filenames are 10's constants rather than
+   copies.
+5. `sq2_slopes.intermediates_stem` delegates to 10's `intermediates_stem`.
+   Decision D2: no sq2_slopes/10e merge, DRY only.
+
+Comment and docstring rot fixed in the moved code, missed by B3:
+- the estimator docstring's stage list (Stage 2b named only the Hansen set;
+  Stage 4A named only the delta-beta test; the D-D jump test was not mentioned);
+- "The PRIMARY set is Hansen's nonpar=1" (the Hansen set is the comparison
+  layer since 2026-08-22);
+- "STAGE 2b REPLACEMENT", and the comment that tau_hat's uncertainty measure is
+  "deliberately NOT labelled the primary CI until the jump/kink-robust choice is
+  resolved" (resolved: the HLS set).
+
+PROOF.
+(a) Local, old (5c477bd) against new module: seven synthetic cells (bivariate,
+controls, control_cols=[], sample_meta + poverty, a sample too thin to split, a
+singular control block, and an HLS failure). Result dicts are identical in key
+order, every value and every frame (exact). print_h3_summary stdout is identical
+in both modes under four Stage-2b states. Three negative controls (one ulp on
+delta_beta, one key moved, one report formatter altered) are each caught.
+(b) Author-run: C:\cl1_tools\cl1_compare.py
+fingerprints of `10 --mode smoke` and of `10e` (final) before (5c477bd) and after
+this commit. B4 is accepted only on EQUIVALENT for both. The BEFORE anchors were
+taken under the X-024 condition below (a smoke run had modified the final
+tree); the AFTER protocol restores output/tables/sq2 after every smoke run for
+that reason.
+RESULT (author, 2026-09-16): EQUIVALENT on both targets. smoke10: all 55 files
+value-identical and freshly written. final10e against the COMMITTED artefacts:
+EQUIVALENT, the slopes parquet bit-identical, only the pre-declared expected
+classes (manifest provenance mtimes, tracked_digest, the X-024 input hash; the
+two CSV comment headers). Sequence steps 0-6 completed, tree restored to
+5c477bd, blob ids verified after apply. B4 ACCEPTED.
+
+## X-024 — a stage-10 smoke run modified tracked final-tree artefacts (2026-09-15, found in CL-1 B4)
+
+The author's `10_SQ2_threshold.py --mode smoke` run at 5c477bd (taking the B4
+BEFORE anchor, 2026-09-15) left four tracked files under output/tables/sq2
+reported modified by `git status`: threshold_h3_hls_grid.csv,
+threshold_h3_hls_set.csv, threshold_h3_summary.csv and
+threshold_h3_manifest.json. Smoke mode is defined to write only under
+resolve_out_dirs("smoke"), i.e. data/processed/smoke/..., so something writes
+past that mirror. A static reading of main()'s own write sites finds only
+results_dir and out_dir (both mirrored) plus the log; the mechanism is UNTRACED.
+Two observations for whoever traces it: (i) the candidate comparison, the
+poverty-missing profile and the HBS table, written by the same main() into the
+same results_dir, were not reported modified; (ii) the session handoff
+listed a fifth name, threshold_h3_bootstrap_detail.parquet. It is untracked AND
+absent: not in git ls-files at 5c477bd, no history, no file under src/ names it,
+and the author's tree holds neither a tracked copy nor a `??` entry (author,
+2026-09-16). X-024 concerns exactly the four files above. The compare tool's
+X024_RESTORED_TRACKED list still carries the fifth name; harmless, since it never
+occurs as a manifest input path.
+
+Consequence observed: 10e's BEFORE anchor (C:\cl1_runs\e10_before) read a
+smoke-generation threshold_h3_hls_set.csv as inputs[1] -- its manifest records
+sha256 638fb7a5... for that input where the committed manifest records
+dd9a5421... -- while every 10e VALUE was identical to the committed artefacts.
+Distinct from X-023 (RUN_ROOT vs `__file__` root mixing); this is smoke output
+reaching the final tree.
+
+NO FIX IN B4 (author decision 2026-09-16); registered only. Protocol consequence
+for every compare run: `git restore output/tables/sq2` + `git status` after
+EVERY stage-10 smoke run, before anything reads final-generation files, and as
+the last step. Manifest input-hash differences are EXPECTED only for input
+entries whose path is one of the four files above; any other input-hash
+difference stays a hard failure.

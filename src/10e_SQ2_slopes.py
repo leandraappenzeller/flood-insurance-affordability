@@ -68,7 +68,6 @@ import sys
 import time
 from typing import Any, Dict, List
 
-import duckdb
 import pandas as pd
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -85,9 +84,10 @@ import sq2_slopes as slopes  # noqa: E402
 ANALYSIS_NAME: str = ("SQ2 H3 regime slopes over the HLS confidence set, plus "
                       "the upper-regime second-threshold extension")
 
-SUMMARY_FILENAME = "threshold_h3_summary.csv"
-HLS_SET_FILENAME = "threshold_h3_hls_set.csv"
-HLS_GRID_FILENAME = "threshold_h3_hls_grid.csv"
+# The three artefacts this stage READS are named by 10's own constants
+# (THRESHOLD_H3_SUMMARY_FILENAME, THRESHOLD_H3_HLS_SET_FILENAME,
+# THRESHOLD_H3_HLS_GRID_FILENAME), taken off the loaded module in main(). Until
+# CL-1 B4 this file spelled all three again.
 MANIFEST_FILENAME = "sq2_slopes_manifest.json"
 LOG_PATH: str = os.path.join("output", "logs", "sq2_slopes.log")
 
@@ -112,6 +112,8 @@ def _write_csv_with_header(df: pd.DataFrame, path: str, header: str) -> None:
 
 
 def main(allow_dirty: bool = False, n_boot: int | None = None) -> None:
+    """Drive both scopes: read 10's tables, rebuild the frame, Scope A, Scope B,
+    the console report, the manifest. Each step is one helper below (CL-1 B4)."""
     t0 = time.perf_counter()
     git = core_io.require_clean_working_tree(BASE_DIR, allow_dirty,
                                              "10e_SQ2_slopes.py")
@@ -122,9 +124,33 @@ def main(allow_dirty: bool = False, n_boot: int | None = None) -> None:
     proc_dir, results_dir = dirs["proc_dir"], dirs["results_dir"]
     nfip_path = os.path.join(proc_dir, tr.NFIP_ANALYSIS_FILENAME)
 
-    summary_path = os.path.join(results_dir, SUMMARY_FILENAME)
-    set_path = os.path.join(results_dir, HLS_SET_FILENAME)
-    grid_path = os.path.join(results_dir, HLS_GRID_FILENAME)
+    inputs = _read_inputs(tr, results_dir)
+
+    n_boot = int(n_boot) if n_boot is not None else int(tr.FINAL_N_BOOT)
+    seed = int(tr.RANDOM_SEED)
+
+    print("\n%s\nRebuilding the panel (10's own builders)\n%s" % ("=" * 70, "=" * 70))
+    df = tr.build_analysis_frame(proc_dir, nfip_path, announce=False)
+
+    scope_a = _run_scope_a(tr, hls_mod, df, inputs, proc_dir, results_dir)
+    second, second_path = _run_scope_b(tr, inputs, scope_a["designs"], n_boot,
+                                       seed, results_dir)
+
+    _print_report(scope_a["slopes_summary"], second)
+
+    _write_manifest(inputs, nfip_path, proc_dir, results_dir, scope_a,
+                    second_path, n_boot, seed, git, tr, t0)
+
+
+def _read_inputs(tr: Any, results_dir: str) -> Dict[str, Any]:
+    """10's summary, HLS set and HLS grid tables, read round-trip exact.
+
+    STOPS if any of the three is missing: this stage sweeps the fits and sets
+    those files report and has nothing to do without them.
+    """
+    summary_path = os.path.join(results_dir, tr.THRESHOLD_H3_SUMMARY_FILENAME)
+    set_path = os.path.join(results_dir, tr.THRESHOLD_H3_HLS_SET_FILENAME)
+    grid_path = os.path.join(results_dir, tr.THRESHOLD_H3_HLS_GRID_FILENAME)
     for p in (summary_path, set_path, grid_path):
         if not os.path.exists(p):
             raise RuntimeError(
@@ -137,28 +163,42 @@ def main(allow_dirty: bool = False, n_boot: int | None = None) -> None:
     hls_set = slopes.read_exact(set_path, comment="#")
     hls_grid = slopes.read_exact(grid_path, comment="#")
     print("Read %s (%d cells), %s (%d cells), %s (%d rows)."
-          % (SUMMARY_FILENAME, len(summary), HLS_SET_FILENAME, len(hls_set),
-             HLS_GRID_FILENAME, len(hls_grid)))
+          % (tr.THRESHOLD_H3_SUMMARY_FILENAME, len(summary),
+             tr.THRESHOLD_H3_HLS_SET_FILENAME, len(hls_set),
+             tr.THRESHOLD_H3_HLS_GRID_FILENAME, len(hls_grid)))
+    return {"summary": summary, "hls_set": hls_set, "hls_grid": hls_grid,
+            "summary_path": summary_path, "set_path": set_path,
+            "grid_path": grid_path,
+            "summary_filename": tr.THRESHOLD_H3_SUMMARY_FILENAME}
 
-    n_boot = int(n_boot) if n_boot is not None else int(tr.FINAL_N_BOOT)
-    seed = int(tr.RANDOM_SEED)
 
-    print("\n%s\nRebuilding the panel (10's own builders)\n%s" % ("=" * 70, "=" * 70))
-    con = duckdb.connect()
-    try:
-        con.execute("SET memory_limit='3GB'")
-        con.execute("SET threads=2")
-        df_base, _ = tr.build_base_panel(proc_dir)
-        df, _ = tr.assemble_outcomes(df_base, con, nfip_path)
-        df = tr.build_controls(df, proc_dir)
-    finally:
-        con.close()
-    df["weight"] = df["n_policies"].astype(float)
-    df["cluster"] = df["county5"]
+def _rows_of_cell(frame: pd.DataFrame, key: tuple) -> pd.Series:
+    """Boolean mask of *frame*'s rows that belong to the cell *key*."""
+    return ((frame["threshold_variable"] == key[0])
+            & (frame["outcome"] == key[1])
+            & (frame["specification"] == key[2]))
 
-    # =========================================================
-    # SCOPE A
-    # =========================================================
+
+def _summary_row_for(summary: pd.DataFrame, key: tuple,
+                     summary_filename: str) -> pd.Series:
+    """The ONE summary row of the cell *key*; STOPS on zero or several."""
+    m = _rows_of_cell(summary, key)
+    if int(m.sum()) != 1:
+        raise AssertionError(
+            "%s: matched %d rows of %s, expected exactly 1"
+            % (key, int(m.sum()), summary_filename))
+    return summary[m].iloc[0]
+
+
+def _run_scope_a(tr: Any, hls_mod: Any, df: pd.DataFrame,
+                 inputs: Dict[str, Any], proc_dir: str,
+                 results_dir: str) -> Dict[str, Any]:
+    """SCOPE A: refit every accepted gamma of every cell, write both artefacts.
+
+    Returns what Scope B and the manifest need: the per-cell designs (Scope B
+    reuses them), both frames, both output paths and the worst tau_hat pin.
+    """
+    summary, hls_set, hls_grid = inputs["summary"], inputs["hls_set"], inputs["hls_grid"]
     print("\n%s\nSCOPE A: slopes over the HLS accepted set, %d cells\n%s"
           % ("=" * 70, len(hls_set), "=" * 70))
     over_set_frames: List[pd.DataFrame] = []
@@ -168,18 +208,9 @@ def main(allow_dirty: bool = False, n_boot: int | None = None) -> None:
 
     for _, set_row in hls_set.iterrows():
         key = slopes.cell_key(set_row)
-        m = ((summary["threshold_variable"] == key[0])
-             & (summary["outcome"] == key[1])
-             & (summary["specification"] == key[2]))
-        if int(m.sum()) != 1:
-            raise AssertionError(
-                "%s: matched %d rows of %s, expected exactly 1"
-                % (key, int(m.sum()), SUMMARY_FILENAME))
-        summary_row = summary[m].iloc[0]
+        summary_row = _summary_row_for(summary, key, inputs["summary_filename"])
 
-        gm = ((hls_grid["threshold_variable"] == key[0])
-              & (hls_grid["outcome"] == key[1])
-              & (hls_grid["specification"] == key[2]))
+        gm = _rows_of_cell(hls_grid, key)
         accepted = slopes.accepted_set_for_cell(
             hls_mod, set_row, summary_row, hls_grid[gm], proc_dir)
 
@@ -222,23 +253,26 @@ def main(allow_dirty: bool = False, n_boot: int | None = None) -> None:
              slopes.SLOPES_SUMMARY_FILENAME, len(slopes_summary)))
     print("  tau_hat pin: worst |diff| over all twelve cells = %.3e (tolerance %.0e)"
           % (max(pin_worst.values()), slopes.PIN_TOLERANCE))
+    return {"designs": designs, "over_all": over_all,
+            "slopes_summary": slopes_summary, "over_path": over_path,
+            "ssum_path": ssum_path, "pin_worst": pin_worst}
 
-    # =========================================================
-    # SCOPE B
-    # =========================================================
+
+def _run_scope_b(tr: Any, inputs: Dict[str, Any],
+                 designs: Dict[tuple, Dict[str, Any]], n_boot: int, seed: int,
+                 results_dir: str) -> tuple:
+    """SCOPE B: the second-threshold extension on SECOND_THRESHOLD_CELLS.
+
+    Reuses Scope A's designs, so the sample is the one already pinned. Writes the
+    table and returns (frame, path).
+    """
     print("\n%s\nSCOPE B: second threshold in the upper regime, %d cells "
           "(labelled extension)\n%s"
           % ("=" * 70, len(SECOND_THRESHOLD_CELLS), "=" * 70))
     second_rows: List[Dict[str, Any]] = []
     for key in SECOND_THRESHOLD_CELLS:
-        m = ((summary["threshold_variable"] == key[0])
-             & (summary["outcome"] == key[1])
-             & (summary["specification"] == key[2]))
-        if int(m.sum()) != 1:
-            raise AssertionError(
-                "%s: matched %d rows of %s, expected exactly 1"
-                % (key, int(m.sum()), SUMMARY_FILENAME))
-        summary_row = summary[m].iloc[0]
+        summary_row = _summary_row_for(inputs["summary"], key,
+                                       inputs["summary_filename"])
         design = designs[key]
         t_cell = time.perf_counter()
         row = slopes.second_threshold_for_cell(tr, design, summary_row,
@@ -260,15 +294,20 @@ def main(allow_dirty: bool = False, n_boot: int | None = None) -> None:
     _write_csv_with_header(second, second_path,
                            slopes.SECOND_THRESHOLD_HEADER_COMMENT)
     print("\n  wrote %s (%d rows)" % (slopes.SECOND_THRESHOLD_FILENAME, len(second)))
+    return second, second_path
 
-    _print_report(slopes_summary, second)
 
-    # =========================================================
-    # MANIFEST — every output declared (the Part C lesson)
-    # =========================================================
+def _write_manifest(inputs: Dict[str, Any], nfip_path: str, proc_dir: str,
+                    results_dir: str, scope_a: Dict[str, Any], second_path: str,
+                    n_boot: int, seed: int, git: Dict[str, Any], tr: Any,
+                    t0: float) -> None:
+    """MANIFEST -- every output declared (the Part C lesson)."""
+    slopes_summary, over_all = scope_a["slopes_summary"], scope_a["over_all"]
+    pin_worst = scope_a["pin_worst"]
     runtime = time.perf_counter() - t0
-    input_paths = [summary_path, set_path, grid_path, nfip_path]
-    for _, r in hls_set.iterrows():
+    input_paths = [inputs["summary_path"], inputs["set_path"],
+                   inputs["grid_path"], nfip_path]
+    for _, r in inputs["hls_set"].iterrows():
         stem = slopes.intermediates_stem(r)
         input_paths.append(os.path.join(
             proc_dir, slopes.LR_PROFILE_TMPL.format(stem=stem)))
@@ -282,7 +321,7 @@ def main(allow_dirty: bool = False, n_boot: int | None = None) -> None:
         base_dir=BASE_DIR,
         input_paths=[p for p in input_paths if os.path.exists(p)],
         outputs=[core_io.project_relative(p, BASE_DIR)
-                 for p in (over_path, ssum_path, second_path)],
+                 for p in (scope_a["over_path"], scope_a["ssum_path"], second_path)],
         runtime_seconds=runtime,
         git=git,
         seed=seed,

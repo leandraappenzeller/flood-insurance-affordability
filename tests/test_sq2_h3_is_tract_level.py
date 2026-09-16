@@ -122,7 +122,8 @@ class TestRegressionVectorsAreTheTractColumns:
         # Belt and braces: the functional check above would also pass if the
         # estimator recomputed a value that happened to coincide. The source must
         # simply read the two columns.
-        src = inspect.getsource(tr.estimate_outcome_h3)
+        # every part of the decomposed estimator (CL-1 B4), not just its entry
+        src = "\n".join(inspect.getsource(f) for f in tr._CELL_ESTIMATOR_PARTS)
         assert "sub[outcome]" in src, "the outcome vector is no longer read as sub[outcome]"
         assert "sub[q_col]" in src, "the threshold vector is no longer read as sub[q_col]"
 
