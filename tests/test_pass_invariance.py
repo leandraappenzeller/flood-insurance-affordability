@@ -99,6 +99,12 @@ class _Pin:
 # measured by v2. Reuse cross-check on matched_tract_B19013_2023: fresh
 # fingerprint == reused pin -> True. Keys: measured (see d3c v2 output).
 # file_sha256_at_capture / mtime_at_capture are provenance only (§7).
+# threshold_h3_summary.csv RE-MEASURED by the author 2026-09-16 10:48:32 (CL-1 B5,
+# X-020: n_columns 103 -> 102): d3c_measure_pass_invariance_v2.py FRESH run from
+# C:\thesis\Code at repo HEAD 725a930, tool sha256
+# 7092679f009a3748b4cd861e998a870cfd68ed4d20c882823acff433244075f8, output
+# C:\cl1_runs\d3c_b5_remeasure.txt; spot-check acs_analysis_2024 reproduced
+# verbatim. Pasted VERBATIM. Every other pin is unchanged from 2026-09-15.
 DUCKDB_AT_CAPTURE = "1.5.4"
 PINS: dict[str, _Pin] = {
     "data/processed/nfip_sfh_analysis.parquet": _Pin(
@@ -186,11 +192,11 @@ PINS: dict[str, _Pin] = {
         file_sha256_at_capture="560ee045274e297bf3e1b701b28d769e88c02242b1ee2e3bea714bca02cf70ab",
         mtime_at_capture="2026-09-14 19:25:51"),
     "output/tables/sq2/threshold_h3_summary.csv": _Pin(
-        key=('threshold_variable', 'outcome', 'specification'), n_rows=12, n_keys=12, n_columns=103,
-        columns_sha256="f5e0f38fb6a0265a855b2b3352e6ed312dba68a0008b455bd2639c3ae4decef2",
-        values_sha256="64b7a4c5d9f22c816eb06e3d97e12135ece1a0824fd451a214c825bfa94f66bd",
-        file_sha256_at_capture="bf4b2a9f95c51ff59179b8717944addb7006e4661de1fc89d916a256c9769912",
-        mtime_at_capture="2026-09-15 08:26:55"),
+        key=('threshold_variable', 'outcome', 'specification'), n_rows=12, n_keys=12, n_columns=102,
+        columns_sha256="670ac215a741cc4cea656e9c55efa1145af55601325bfacd9b8468f0d599b65f",
+        values_sha256="e32cd726d087102c1e84aed3bb30030902c5f0c453b755dfdee9c503773b3603",
+        file_sha256_at_capture="2660cc79a970fa527afe3405e49cabbbbdf482886b54c4211ed3b388581402ab",
+        mtime_at_capture="2026-09-16 10:48:32"),
 }# ------------------------------------------------------------------------------
 
 

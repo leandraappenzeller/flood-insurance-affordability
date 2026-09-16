@@ -1700,3 +1700,82 @@ IDs collected; the two new tests pass by name. ruff F,E4,E7,E9 (E402 ignored)
 over the six edited files: identical counts before and after. Predicted suite
 after the step-1 merge: +2, 2846 passed, 0 failed; step 2 adds the two
 parametrised IDs for the new baseline artefact.
+
+## CL-1 B5 step 2, part 1 — ledger live, baseline list extended, summary pin re-measured (2026-09-16)
+
+Author's final run per the run sheet (10 -> 10b -> 10e, option a): artefact
+commit 725a930 on sq-analysis, six files (summary, HLS set, HLS set b999, the
+three manifests); the 10e tables and the slopes parquet byte-identical. Read
+from the fetched objects before this commit: summary 103 -> 102 columns, the
+symmetric column difference against the frozen baseline is exactly
+{eta_bandwidth} and no other column moved; HLS set 28 -> 29 with
+mandatory_points_coincident directly after mandatory_points_merged, values
+1 in (poverty, CER, bivariate) and 0 elsewhere, G unchanged (49 x 11, 48), no
+other column moved; b999 28 -> 29 likewise; the baseline-frozen 10b manifest
+differs in no non-volatile key.
+
+Two-commit choreography (C4-R form, author decision 2026-09-16): commit A
+(this one, threshold-cleanup) = _B5_2026_09 LIVE in LEDGER, ARTEFACTS extended
+with threshold_h3_hls_set.csv, the summary pin pasted VERBATIM; commit B
+(author, C:/thesis/Code) = the re-capture plus the retirement patch handed over
+with this commit. NOTHING is pushed at A: the author merges A locally, captures,
+applies the patch, commits B, runs the full suite (expected 2848 passed, 0
+failed) and only then pushes both refs, so the red-by-design coverage window
+never reaches origin.
+
+ARTEFACTS at 725a930, name by name (15; the earlier "4 sq2 CSVs" in the b999
+check was a miscount, there are five): threshold_h2_year_change.csv,
+sq2_indicators_manifest.json, sq2_robustness_manifest.json,
+diagnostics/sq2_collinearity_by_regime.csv, threshold_h3_summary.csv,
+threshold_h3_hbs.csv, threshold_h3_robustness.csv (7 under output/tables/sq2);
+dyn_income_group_national.csv, dyn_income_levels_national.csv,
+dyn_decomposition_tercile_national.csv, dyn_zone_contrast_national.csv (4 COPY
+under data/processed); dyn_panel_tract.parquet, dyn_panel_tract_zone.parquet,
+fiar_tract_B19013_2023.parquet, fiar_tract_B19013_2024.parquet (4 HASH_SHAPE).
+After this commit: 16 listed, 15 frozen, until the capture.
+
+LIVENESS, measured in the worktree at 725a930 with this commit's ledger, before
+any re-capture (pytest -o addopts="" -p no:cacheprovider -v, selection shown):
+
+    tests/test_sq2_regression.py::test_ledger_entries_are_live PASSED
+    tests/test_sq2_regression.py::test_ledger_is_well_formed PASSED
+    tests/test_sq2_regression.py::test_baseline_covers_every_listed_artefact FAILED
+    E             frozen but not listed: []
+    E             listed but not frozen: ['output/tables/sq2/threshold_h3_hls_set.csv']
+    tests/test_sq2_regression.py::test_only_declared_changes[output/tables/sq2/threshold_h3_summary.csv] PASSED
+    tests/test_sq2_regression.py::test_only_declared_changes[output/tables/sq2/threshold_h3_hls_set.csv] SKIPPED
+        (whole-file licence; the other six frozen sq2 artefacts PASSED, the four dyn CSVs SKIPPED: absent in the worktree)
+    tests/test_pass_invariance.py::TestFrozenModelBlocks::test_the_sq2_threshold_summary_is_unchanged PASSED
+    1 failed, 12 passed, 5 skipped
+
+Entry by entry, with the test's own branch logic (scratchpad/b4b/b5_liveness_detail.py):
+
+    LEDGER holds 4 live entries; baseline holds 15 artefacts
+      [new_file] output/tables/sq2/threshold_h3_candidate_comparison.csv  -> not in baseline: LIVE (new file)
+      [new_file] output/tables/sq2/threshold_h3_poverty_missing_profile.csv -> not in baseline: LIVE (new file)
+      [removed ] output/tables/sq2/threshold_h3_summary.csv  columns=('eta_bandwidth',)
+          -> changed columns vs baseline = ['eta_bandwidth']; declared-but-unchanged = []; changed-but-undeclared = []: LIVE
+      [new_file] output/tables/sq2/threshold_h3_hls_set.csv  columns=('*',)
+          -> not in baseline; change is 'new_file': LIVE (new file, nothing to diff yet)
+
+The one failure is the declared red-by-design window (listed but not frozen);
+the summary pin test PASSING is the check that the pasted measurement
+reproduces the 725a930 file value for value.
+
+PIN. threshold_h3_summary.csv re-measured by the author 2026-09-16 10:48:32:
+d3c_measure_pass_invariance_v2.py fresh run from C:/thesis/Code at HEAD 725a930,
+tool sha256 7092679f009a3748b4cd861e998a870cfd68ed4d20c882823acff433244075f8,
+output C:/cl1_runs/d3c_b5_remeasure.txt, spot-check acs_analysis_2024 reproduced
+verbatim; n_columns 102, columns_sha256 670ac215..., values_sha256 e32cd726...,
+file_sha256_at_capture 2660cc79..., pasted verbatim into PINS with the provenance
+header. Every other pin unchanged.
+
+PART 2 (author, commit B): `python tests/capture_sq2_baseline.py` from
+C:/thesis/Code at commit A (then `--check`); expected under
+tests/baseline/sq2_current: MANIFEST.json rewritten (16 records) plus the 12
+byte copies, the new one being artefacts/output/tables/sq2/threshold_h3_hls_set.csv;
+then `git apply C:/wt_cl1/scratchpad/b5_retire.patch`, which moves _B5_2026_09
+from LEDGER into RETIRED dated 2026-09-16 and appends the closing line below
+this entry; commit; full suite; push both refs. Suite prediction: removed 0,
+added 2 (the parametrised present / only-declared IDs of the new artefact),
+net +2, 2848 passed.

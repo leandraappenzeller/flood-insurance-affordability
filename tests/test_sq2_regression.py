@@ -1757,7 +1757,12 @@ _B5_2026_09: tuple[LedgerEntry, ...] = (
 # pending citation decision (appendix), 2026-09-15. Kept, not retired, and not
 # added to any baseline in this tranche. Every other change to an SQ2 artefact is
 # undeclared drift again and is meant to fail this suite.
-LEDGER = tuple(e for e in _C2_SPECIFICATION if e.change == "new_file")
+# CL-1 B5 STEP 2, part 1 (2026-09-16): _B5_2026_09 is LIVE. The author's final run
+# (10 -> 10b -> 10e, artefact commit 725a930) realised both declared changes;
+# test_ledger_entries_are_live verifies them against the baseline as it stood
+# before the re-capture. Part 2 (the capture commit) retires them.
+LEDGER = (tuple(e for e in _C2_SPECIFICATION if e.change == "new_file")
+          + _B5_2026_09)
 
 
 
