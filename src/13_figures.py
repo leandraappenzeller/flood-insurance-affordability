@@ -322,18 +322,20 @@ Figures:
   with a +-1.96 x HC0-standard-error interval (normal theory, on the same contrast
   the one-sided test uses) and the pre-registered primary starred. Shows that the
   H3-favourable sign is specification-dependent. Reads threshold_h3_robustness.csv.
-  KNOWN CODE DEFECTS, not fixed here (registered in CL-1 B3b for a code-only
-  batch): the on-figure subtitle still says "county-block bootstrap 95% CIs", and
-  the "significant" tag reads `slope_change_supported`, a column renamed to
-  `slope_increase_supported` in a8f9b9f, so the tag is never drawn.
+  Since CL-1 B2b (2026-09-16) the subtitle names the HC0 interval it draws
+  (SQ2T_FIG3_SUBTITLE) and NO per-row tag is drawn: the old "significant" tag
+  read a column renamed in a8f9b9f and was dropped by author decision -- no
+  inferential tag on a figure whose cells all read not-supported; the
+  confirmatory decision lives in the table.
   sq2t_fig4_margin_consistency_at_cer_break — SQ2/H3: three own-threshold regime
   panels (CER/CDI/DII, FIAR x bivariate cells) with CER's tau_hat repeated as the
   common reference line, over a strip putting all three tau_hat POINT ESTIMATES on
-  one shared FIAR axis. No interval is drawn (the strip rows carry NaN bounds).
-  Unsupported existence is drawn as a single linear fit with the candidate split
-  faint and labelled. Reads threshold_h3_summary.csv + the three panels. KNOWN
-  CODE DEFECT, not fixed here (registered in CL-1 B3b): the strip's axis label and
-  title still promise "95% county-block CI" and overlapping intervals.
+  one shared FIAR axis. No interval is drawn, and since CL-1 B2b (2026-09-16)
+  none is promised: the strip rows are (outcome, tau_hat, supported), the label
+  and title are SQ2T_FIG4_STRIP_XLABEL / _TITLE. Unsupported existence is drawn
+  as a single linear fit with the candidate split faint and labelled. Reads the
+  columns of threshold_h3_summary.csv declared in SQ2T_FIG4_SUMMARY_COLUMNS + the
+  three panels.
   sq2t_fig5_household_burden_share_distribution — SQ2/H3: Step E's household
   translation of tau_hat. Left = policy-weighted ECDF of tract HBS(tau_hat) by
   neighbourhood income tercile; right = the additive B19001 split of the same
@@ -895,6 +897,32 @@ SQ2T_FIG2_SUMMARY_COLUMNS: tuple[str, ...] = (
     "model_specification", "fiar_definition", "n_tracts",
 )
 
+# CL-1 B2b (2026-09-16): what sq2t Figures 3 and 4 CLAIM on the figure, as
+# constants so a test can hold them to what the code draws (register B3b: the
+# subtitle promised county-block bootstrap CIs where +-1.96 x HC0 is drawn; the
+# strip promised intervals it never had).
+SQ2T_FIG3_SUBTITLE: str = (
+    "β₂ − β₁ under every variant of the 10b robustness battery, each with a "
+    "±1.96 × HC0 normal-theory interval on the same contrast the one-sided test "
+    "uses. ★ = the pre-registered primary, fixed before estimation; every other "
+    "row is disclosure, not a candidate headline.")
+#: Every summary column sq2t Figure 4 reads: the drawing block (tau_hat, the
+#: verdict, the descriptive pattern label, the existence flag, the two slopes),
+#: the row selector _sq2t_summary_row (outcome, intermediates_stem, tau_hat) and
+#: h3_estimate_is_drawable, which it calls (outcome_h3_verdict; its second
+#: verdict column is the robustness table's and is absent here by design).
+SQ2T_FIG4_SUMMARY_COLUMNS: tuple[str, ...] = (
+    "outcome", "intermediates_stem", "tau_hat", "outcome_h3_verdict",
+    "threshold_supported", "pattern_label",
+    "beta_below_per_0p1pp_fiar", "beta_above_per_0p1pp_fiar",
+)
+SQ2T_FIG4_STRIP_XLABEL: str = (
+    "Estimated threshold τ̂ — point estimate, no interval drawn  —  "
+    "FIAR (% of household income)")
+SQ2T_FIG4_STRIP_TITLE: str = (
+    "Three point estimates read against CER's τ̂ (dash-dot); proximity is "
+    "descriptive, not a test of a common break")
+
 FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
     # ---------------- methods & data ----------------------------------------
     "attrition_waterfall": (
@@ -1281,7 +1309,9 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
          ("outcome", "variant", "delta_beta", "delta_beta_se", "verdict",
           "slope_increase_supported")),),
     "sq2t_fig4_margin_consistency_at_cer_break": (
-        ("output/tables/sq2/threshold_h3_summary.csv", ("(all)",)),
+        # Explicit since CL-1 B2b (2026-09-16): "(all)" let the preflight skip
+        # this read, the gap B2 closed for fig2.
+        ("output/tables/sq2/threshold_h3_summary.csv", SQ2T_FIG4_SUMMARY_COLUMNS),
         ("data/processed/threshold_h3_panel_{outcome}_FIAR_bivariate.parquet",
          ("fiar", "fitted", "outcome_value", "regime_below")),
     ),
@@ -7033,11 +7063,9 @@ def _generate_figures() -> None:
     # switching, equal-tract, CBO FIAR) ex ante. Everything else is disclosure:
     # each variant's β₂−β₁ with a ±1.96·HC0 normal-theory interval, so "the sign
     # changes but every interval covers zero" is visible as such — a sign that moves
-    # inside sampling noise is not a finding in either direction. (Comment corrected
-    # CL-1 B3b: the county-block bootstrap CI it described is retired. The on-figure
-    # subtitle still says county-block, and the "significant" tag below reads a
-    # renamed column; both are registered code defects, not fixed in a
-    # comment-only batch.)
+    # inside sampling noise is not a finding in either direction. (The county-block
+    # bootstrap CI this figure was designed around is retired; the subtitle says
+    # what is drawn since CL-1 B2b, SQ2T_FIG3_SUBTITLE.)
     #
     # imposed_cer_tau is omitted from the CER panel only: that variant imposes CER's
     # own τ̂ on CDI/DII and leaves CER's own fit untouched, so its CER row is the
@@ -7100,10 +7128,10 @@ def _generate_figures() -> None:
                               lw=(2.1 if _primary3 else 1.4), zorder=(4 if _primary3 else 3),
                               markeredgecolor=("black" if _primary3 else "none"),
                               markeredgewidth=(1.1 if _primary3 else 0))
-                if bool(_h.get("slope_change_supported", False)):
-                    _ax3.annotate("significant", xy=(_bd, _y3), xytext=(0, -13),
-                                  textcoords="offset points", ha="center", fontsize=6.4,
-                                  color=_col3, fontweight="bold")
+                # No per-row tag (CL-1 B2b, author decision 2026-09-16): the old
+                # "significant" tag read a column renamed in a8f9b9f and was never
+                # drawn; no inferential tag belongs on a figure whose cells all
+                # read not-supported. The confirmatory decision stays in the table.
             if not _drawn3:
                 _ax3.set_title(f"{_o3} — no estimated variants", fontsize=STYLE_PANEL)
                 continue
@@ -7126,10 +7154,7 @@ def _generate_figures() -> None:
                 _ax3.axvspan(0, _x1, color="#c0392b", alpha=0.045, zorder=0)
         _f3.suptitle("The H3-favourable slope sign is a specification artefact, not a result",
                      fontsize=STYLE_TITLE, fontweight="bold", y=0.99)
-        _f3.text(0.5, 0.925,
-                 "β₂ − β₁ under every variant of the 10b robustness battery, with county-block "
-             "bootstrap 95% CIs. ★ = the pre-registered primary, fixed before estimation; "
-             "every other row is disclosure, not a candidate headline.",
+        _f3.text(0.5, 0.925, SQ2T_FIG3_SUBTITLE,
                  ha="center", va="top", fontsize=8.4, color="#4a545d")
         _f3.tight_layout(rect=(0, 0, 1, 0.90))
         _sq2t_p3 = fig_path("sq2t_fig3_h3_sign_specification_artifact.png")
@@ -7153,10 +7178,10 @@ def _generate_figures() -> None:
     # Each outcome is estimated with its OWN threshold — CER's τ̂ is never imposed
     # here — and CER's τ̂ is repeated in every panel as the grey reference line, so
     # the comparison is visible panel by panel. The strip underneath puts the three
-    # τ̂ POINT ESTIMATES on one shared FIAR axis. No interval is drawn there: the
-    # county-block CIs this strip was designed around are retired, and the rows
-    # carry NaN bounds. (Comment corrected CL-1 B3b; the strip's label and title
-    # still promise CIs and overlapping intervals -- a registered code defect.)
+    # τ̂ POINT ESTIMATES on one shared FIAR axis. No interval is drawn there and,
+    # since CL-1 B2b, none is promised: the county-block CIs this strip was
+    # designed around are retired, the rows are (outcome, tau_hat, supported),
+    # and the label and title are SQ2T_FIG4_STRIP_XLABEL / _TITLE.
     #
     # An outcome whose existence test is not supported (raw p at H3_ALPHA, D-A) gets
     # a single linear fit and its candidate split drawn faintly and labelled as such.
@@ -7207,7 +7232,7 @@ def _generate_figures() -> None:
                 # too, and the hook is the single place an approved Stage-2 object
                 # would be drawn.
                 _stage2_hook_draw_uncertainty(_ax4, _r4)
-                _tau_rows4.append((_o4, _tau4, float("nan"), float("nan"), True))
+                _tau_rows4.append((_o4, _tau4, True))
                 _ax4.axvline(_tau4, color="#111111", lw=1.4, ls="--", zorder=3,
                              label=f"τ̂ = {_tau4:.2f}% (point estimate)")
                 # Descriptive point-estimate pattern -- no significance gate.
@@ -7222,7 +7247,7 @@ def _generate_figures() -> None:
                 if np.isfinite(_tau4):
                     _ax4.axvline(_tau4, color="#9aa0a6", lw=1.0, ls=":", zorder=2,
                                  label="candidate split (existence not supported)")
-                    _tau_rows4.append((_o4, _tau4, float("nan"), float("nan"), False))
+                    _tau_rows4.append((_o4, _tau4, False))
                 # The verdict already says "no threshold evidence" here; repeating
                 # a descriptive pattern beside it would just say it twice.
                 _status4 = ""
@@ -7240,12 +7265,12 @@ def _generate_figures() -> None:
         # --- the strip: all three τ̂ on ONE axis, which is where consistency is read ---
         if _tau_rows4:
             _ys_strip = np.arange(len(_tau_rows4))[::-1]
-            for _y, (_o4, _t4, _cl4, _ch4, _supp4) in zip(_ys_strip, _tau_rows4):
-                _xerr4 = ([[max(_t4 - _cl4, 0.0)], [max(_ch4 - _t4, 0.0)]]
-                          if np.isfinite(_cl4) and np.isfinite(_ch4) else None)
-                _ax_strip.errorbar(_t4, _y, xerr=_xerr4, fmt="o",
-                                   color=_SQ2T_COLOUR[_o4], ms=9, capsize=4.5, lw=2.2,
-                                   alpha=(1.0 if _supp4 else 0.4), zorder=3)
+            for _y, (_o4, _t4, _supp4) in zip(_ys_strip, _tau_rows4):
+                # Point estimates only (CL-1 B2b): no interval exists for this
+                # strip, so none is drawn and none is promised.
+                _ax_strip.plot([_t4], [_y], marker="o", ls="none",
+                               color=_SQ2T_COLOUR[_o4], ms=9,
+                               alpha=(1.0 if _supp4 else 0.4), zorder=3)
                 _ax_strip.annotate(f"{_t4:.2f}%", xy=(_t4, _y), xytext=(0, 9),
                                    textcoords="offset points", ha="center", fontsize=8,
                                    color=_SQ2T_COLOUR[_o4], fontweight="bold")
@@ -7254,13 +7279,11 @@ def _generate_figures() -> None:
             _ax_strip.set_yticks(_ys_strip)
             _ax_strip.set_yticklabels(
                 [f"{_o4}{'' if _supp4 else '  (existence not supported)'}"
-                 for _o4, _, _, _, _supp4 in _tau_rows4], fontsize=8.4)
+                 for _o4, _, _supp4 in _tau_rows4], fontsize=8.4)
             _ax_strip.set_ylim(-0.7, len(_tau_rows4) - 0.3)
             _ax_strip.grid(True, axis="x", alpha=0.25, zorder=0)
-            _ax_strip.set_xlabel("Estimated threshold τ̂ with 95% county-block CI  —  "
-                             "FIAR (% of household income)")
-            _ax_strip.set_title("Overlapping intervals ⇒ the margins break at a common burden level; "
-                            "disjoint intervals ⇒ they do not", fontsize=STYLE_SUBTITLE, color="0.35")
+            _ax_strip.set_xlabel(SQ2T_FIG4_STRIP_XLABEL)
+            _ax_strip.set_title(SQ2T_FIG4_STRIP_TITLE, fontsize=STYLE_SUBTITLE, color="0.35")
 
         _f4.suptitle("Do the three coverage-erosion margins break at the same burden level?",
                      fontsize=STYLE_TITLE, fontweight="bold", y=0.985)

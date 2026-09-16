@@ -1798,3 +1798,55 @@ baselined CSVs, none of which contains a '#' anywhere, and for the set table's
 data rows, which contain none; the option strips exactly the seven header lines.
 Full suite before push: see the author's acceptance note. B5 is closed: X-019
 and X-020 realised, B5a frozen.
+
+## CL-1 B2b — fig3/fig4 code defects fixed; fig4's summary read declared (2026-09-16)
+
+The three CODE defects registered in CL-1 B3b, fixed in 13_figures.py; B2 proof
+form (the figures re-render in the E-series after CL-4; 13_figures is not run in
+CL-1; registry unchanged at 86). Base 6092321 (B5 closed).
+
+1. fig3 subtitle claimed "county-block bootstrap 95% CIs"; the drawn intervals
+   are +-1.96 x HC0 on delta_beta. The claim is now the constant
+   SQ2T_FIG3_SUBTITLE, which names the HC0 normal-theory interval on the same
+   contrast the one-sided test uses.
+2. fig3's "significant" tag read `slope_change_supported` through .get(...,
+   False) -- renamed to `slope_increase_supported` in a8f9b9f (2026-08-07), so
+   the tag was never drawn and never failed. AUTHOR DECISION 2026-09-16: DROP
+   the tag. No inferential tag belongs on a figure whose cells all read
+   not-supported; the confirmatory decision lives in the table, and the
+   2022/2025 extension gets its own figure decisions. The annotate block is
+   gone (a comment records why), the fig3 contract is unchanged, and the
+   two-flag helper proposed in the report was not adopted.
+3. fig4's strip promised "95% county-block CI" and "Overlapping intervals" over
+   rows that carried NaN bounds by construction (the xerr branch was dead). The
+   rows are now (outcome, tau_hat, supported), the strip draws points, and the
+   label and title are SQ2T_FIG4_STRIP_XLABEL / _TITLE: point estimates read
+   against CER's tau_hat, descriptive, no interval drawn or promised.
+
+fig4's summary declaration "(all)" is replaced by SQ2T_FIG4_SUMMARY_COLUMNS, the
+CLOSED list of every summary column the figure reads: the drawing block
+(tau_hat, outcome_h3_verdict, pattern_label, threshold_supported,
+beta_below_per_0p1pp_fiar, beta_above_per_0p1pp_fiar), the row selector
+_sq2t_summary_row (outcome, intermediates_stem, tau_hat) and
+h3_estimate_is_drawable, which the selector calls (outcome_h3_verdict; its
+second verdict column, "verdict", is the robustness table's and is absent from
+the summary by design). The Stage-2 hook the block calls reads nothing. Eight
+columns; the docstring entries for both figures describe the code as it is.
+
+Tests, section H of tests/test_figure_input_contracts.py (section-G form,
+blocks read from source between the "# sq2t FIGURE n:" markers): fig3 subtitle
+and block name HC0 and promise no bootstrap; fig3 draws no tag (no annotate
+of "significant", no tag helper on the module) and reads only
+declared robustness columns, they exist in the committed table, and
+`slope_change_supported` is used nowhere as CODE in 13_figures.py (AST absence
+lock in the B1 form: string constant, Name or Attribute; the helper's docstring
+names it as history; negative control: a planted .get() is caught); fig4's
+label and title promise no interval and the block has no errorbar/xerr; fig4
+declares its summary columns explicitly, they exist, and the block plus selector
+read only those. 5 test functions, 5 IDs.
+
+PROOF (B2 form). tests/test_figure_input_contracts.py,
+test_figure_generation_ledger.py and test_figure_provenance.py at 6092321 vs
+this tree, in the worktree: identical failure sets (the data-absence set), the
+5 new IDs pass; ruff F,E4,E7,E9 (E402 ignored) counts identical. Suite
+prediction from the 2848 anchor: removed 0, added 5, net +5, 2853.

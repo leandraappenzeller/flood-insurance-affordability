@@ -795,3 +795,109 @@ def test_fig2_text_box_never_prints_a_number_for_a_missing_p(fig):
     box = fig.sq2t_fig2_text_box(row, alpha)
     assert box.count("not tested") == 2 and "not computed" in box
     assert "p =" not in box and "p <" not in box
+
+
+
+# =============================================================
+# H  sq2t Figures 3 and 4 claim what they draw (CL-1 B2b, 2026-09-16)
+# =============================================================
+# Register B3b found three code defects behind B3's comment fixes: fig3's
+# subtitle promised county-block bootstrap CIs where +-1.96 x HC0 is drawn;
+# fig3's "significant" tag read slope_change_supported, renamed to
+# slope_increase_supported in a8f9b9f, through .get(..., False), so it was never
+# drawn and never failed (dropped, author decision 2026-09-16: no inferential
+# tag on a figure whose cells all read not-supported); fig4's strip label and
+# title promised intervals over
+# rows that carry no bounds. These tests hold each figure to what its code draws,
+# in the section-G form: the claims are module constants, the reads are declared,
+# and the drawing block is read from source between its own markers.
+
+FIG3 = "sq2t_fig3_h3_sign_specification_artifact"
+FIG4 = "sq2t_fig4_margin_consistency_at_cer_break"
+_FIG3_BLOCK_START = "# sq2t FIGURE 3:"
+_FIG4_BLOCK_START = "# sq2t FIGURE 4:"
+_FIG5_BLOCK_START = "# sq2t FIGURE 5:"
+
+
+def _figures_source() -> str:
+    return open(os.path.join(_SRC, "13_figures.py"), encoding="utf-8").read()
+
+
+def _block(start: str, end: str) -> str:
+    src = _figures_source()
+    a, b = src.index(start), src.index(end)
+    assert a < b
+    return src[a:b]
+
+
+def _named_columns(text: str, header: set) -> set:
+    import re
+    return {m for m in re.findall(r"[\"']([A-Za-z0-9_]+)[\"']", text) if m in header}
+
+
+def test_fig3_subtitle_and_block_name_the_hc0_interval_not_a_bootstrap(fig):
+    assert "HC0" in fig.SQ2T_FIG3_SUBTITLE
+    text = (_block(_FIG3_BLOCK_START, _FIG4_BLOCK_START) + fig.SQ2T_FIG3_SUBTITLE).lower()
+    # the retired bootstrap may be mentioned as history, never promised as drawn
+    assert "with county-block" not in text and "bootstrap 95%" not in text
+
+
+def test_fig3_draws_no_tag_and_reads_only_declared_robustness_columns(fig):
+    """Author decision 2026-09-16: no inferential tag on a figure whose cells
+    all read not-supported; the old "significant" tag (a renamed column read
+    through .get(), never drawn) is gone rather than repaired."""
+    block = _block(_FIG3_BLOCK_START, _FIG4_BLOCK_START)
+    assert "annotate(\"significant\"" not in block and "_tag3" not in block
+    assert not hasattr(fig, "sq2t_fig3_row_tag")
+    header = set(fig._tabular_columns(_ROBUST))
+    declared = [cols for rel, cols in fig.FIGURE_SOURCES[FIG3]
+                if rel.endswith("threshold_h3_robustness.csv")]
+    assert len(declared) == 1
+    declared = set(declared[0])
+    assert not declared - header, f"fig3 declares columns the table lacks: {declared - header}"
+    named = _named_columns(block, header)
+    assert not named - declared, f"fig3 reads undeclared robustness column(s): {named - declared}"
+    # ABSENCE-LOCK, parsed not grepped (the B1 form): the renamed column may be
+    # named as history in a docstring, but never as CODE -- a string constant
+    # equal to it (a .get key), a Name or an Attribute.
+    import ast
+    tree = ast.parse(_figures_source())
+    code_uses = [node.lineno for node in ast.walk(tree)
+                 if (isinstance(node, ast.Constant) and node.value == "slope_change_supported")
+                 or (isinstance(node, ast.Name) and node.id == "slope_change_supported")
+                 or (isinstance(node, ast.Attribute) and node.attr == "slope_change_supported")]
+    assert not code_uses, f"slope_change_supported is used as code again at lines {code_uses}"
+
+
+def test_fig4_strip_promises_no_interval(fig):
+    for claim in (fig.SQ2T_FIG4_STRIP_XLABEL, fig.SQ2T_FIG4_STRIP_TITLE):
+        low = claim.lower()
+        assert "county-block" not in low and "95%" not in low and "ci" not in low.split()
+        assert "overlapping" not in low
+    assert "point estimate" in fig.SQ2T_FIG4_STRIP_XLABEL.lower()
+    block = _block(_FIG4_BLOCK_START, _FIG5_BLOCK_START)
+    assert "xerr" not in block and "errorbar" not in block
+    assert "SQ2T_FIG4_STRIP_XLABEL" in block and "SQ2T_FIG4_STRIP_TITLE" in block
+
+
+def test_fig4_declares_its_summary_columns_explicitly(fig):
+    summary_decl = [cols for rel, cols in fig.FIGURE_SOURCES[FIG4]
+                    if rel.endswith("threshold_h3_summary.csv")]
+    assert summary_decl == [fig.SQ2T_FIG4_SUMMARY_COLUMNS]
+    assert "(all)" not in fig.SQ2T_FIG4_SUMMARY_COLUMNS
+    missing = set(fig.SQ2T_FIG4_SUMMARY_COLUMNS) - set(fig._tabular_columns(_SUMMARY))
+    assert not missing, f"fig4 declares columns the summary does not have: {missing}"
+
+
+def test_fig4_reads_only_declared_summary_columns(fig):
+    """Every summary column named in the drawing block or in the row selector it
+    calls is declared, so the preflight guards every read the figure makes."""
+    import inspect
+    header = set(fig._tabular_columns(_SUMMARY))
+    src = _figures_source()
+    selector = src[src.index("def _sq2t_summary_row("):src.index("def _stage2_hook_draw_uncertainty(")]
+    text = (_block(_FIG4_BLOCK_START, _FIG5_BLOCK_START) + selector
+            + inspect.getsource(fig.h3_estimate_is_drawable))
+    named = _named_columns(text, header) | (set(fig.H3_VERDICT_COLUMNS) & header)
+    undeclared = named - set(fig.SQ2T_FIG4_SUMMARY_COLUMNS)
+    assert not undeclared, f"fig4 reads undeclared summary column(s): {undeclared}"
