@@ -95,3 +95,14 @@ pairs/*/data/
 universes/*/data/
 pairs/*/output/logs/
 universes/*/output/logs/
+
+# =============================================================
+# SESSION TRANSCRIPTS IN THE REPO ROOT (CL-1 B6, 2026-09-16)
+# =============================================================
+# Suite runs and d3 measurement dumps that working sessions leave beside the
+# code. Never an input, never an artefact. Root-anchored on purpose: the
+# patterns cannot reach into src/, docs/ or tests/, and no tracked file
+# matches them (checked against `git ls-files` when the rule was added).
+/pytest_*.txt
+/d3*_out.txt
+/b4_before.txt

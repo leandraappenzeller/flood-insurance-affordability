@@ -1,0 +1,8 @@
+# CL-1 B6 (2026-09-16, author decision): the citable SQ2 tables and their
+# frozen baseline copies are LF in the index and are read by tools that do
+# not care; pin the working-tree form so the LF-writing stages (10's HLS set,
+# 10b's b999 twin, 10e's two CSVs) no longer trigger autocrlf warnings and the
+# plain-to_csv stages keep normalising to LF on add exactly as before. Index
+# content is unchanged by this file: every matched path was already LF.
+output/tables/sq2/**/*.csv          text eol=lf
+tests/baseline/sq2_current/**/*.csv text eol=lf

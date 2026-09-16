@@ -1850,3 +1850,57 @@ test_figure_generation_ledger.py and test_figure_provenance.py at 6092321 vs
 this tree, in the worktree: identical failure sets (the data-absence set), the
 5 new IDs pass; ruff F,E4,E7,E9 (E402 ignored) counts identical. Suite
 prediction from the 2848 anchor: removed 0, added 5, net +5, 2853.
+
+## CL-1 B6 — hygiene: root transcripts ignored, sq2 CSV line endings pinned; CL-1 closed (2026-09-16)
+
+Code-free batch (author decision): two new rule files and this entry. Suite
+delta 0; no test reads either file. Base d9f2f4b (B2b merged, 2853 passed).
+
+.gitignore, three root-anchored patterns, each enumerated against the tree:
+- `/pytest_*.txt` -- ignores pytest_acceptance, pytest_after_merge, pytest_b1,
+  pytest_b1b, pytest_b2, pytest_b3, pytest_b3b, pytest_b5s2, pytest_b5s2_v2,
+  pytest_b2b (untracked session transcripts in the author's root, as recorded
+  in her messages and the manifests' dirty-entry lists);
+- `/d3*_out.txt` -- ignores d3_out, d3b_out, d3b_v2_out, d3c_out, d3c_v2_out
+  (the d3 measurement dumps);
+- `/b4_before.txt` -- the one B4 anchor transcript.
+Nothing tracked becomes ignored: `git ls-files` matched by the three patterns
+returns no path (the only tracked root .txt is requirements.lock.txt), and
+`git ls-files -i -c --exclude-standard` is empty after the change. The three
+files the author still keeps in her root (pytest_b5s2.txt, pytest_b5s2_v2.txt,
+pytest_b2b.txt) are hers to move; nothing here touches them.
+
+.gitattributes (author decision 2026-09-16: accepted as proposed):
+`output/tables/sq2/**/*.csv text eol=lf` and
+`tests/baseline/sq2_current/**/*.csv text eol=lf`. Effect on tracked content:
+none -- all 15 sq2 CSVs and the 10 baseline copies were already LF in the index
+(core.autocrlf=true from the machine config had normalised them), so there is
+no renormalisation commit and no content diff. Effect on the working tree: a
+one-time `git checkout -- output/tables/sq2 tests/baseline/sq2_current` turns
+the CRLF working copies into LF; thereafter the four LF-writing stages (10's
+threshold_h3_hls_set.csv, 10b's threshold_h3_hls_set_b999.csv, 10e's
+threshold_h3_slopes_summary.csv and threshold_h3_second_threshold.csv, all
+written with lineterminator="\n") no longer raise "LF will be replaced by
+CRLF", and the plain to_csv writers (CRLF on Windows) keep normalising to LF
+on add as before. `-text` was rejected: it would store CRLF for the plain
+writers' outputs and turn tracked LF content into diffs on the next final run.
+
+PARKED FINDINGS (register only; not fixed in CL-1):
+- sq2_hls.py line 861 writes hls_partB_diag.csv, the per-cell grid diagnostic of
+  the mandatory-points stage, into the TEMP directory as an undeclared side
+  file. PARKED to the extension tranche (author decision 2026-09-16).
+- 10_SQ2_threshold._overall_h3_conclusion classifies the four verdicts
+  H3_VERDICT_SUPPORTED, _NO_THRESHOLD, _NO_SLOPE_INCREASE and _INSUFFICIENT and
+  never the fifth, H3_VERDICT_SLOPE_UP_BUT_NOT_ADVERSE, so an outcome with that
+  verdict falls out of every count in the OVERALL sentence of the H3 report.
+  PARKED, PRIORITY: FIX BEFORE THE 2022/2025 ESTIMATION RUNS -- it is a numbers
+  path and gets its own declared batch then, not a hygiene rider (author
+  decision 2026-09-16).
+
+CL-1 CLOSED. Batches B1, B1b (dead code), B2, B2b (fig2 keep-fixed; fig3/fig4
+code defects), B3, B3b (documentation rot), B4, B4b-1, B4b-2 (structure; SQ2
+rest-inventory; test-only symbols), B5 (X-019, X-020, B5a as one declaration
+package with the full ledger choreography, commits 43b2e03 / 725a930 / b960e7a /
+6092321) and B6 (this entry). SQ2 was declared clean on evidence after B4b-2.
+Open beyond CL-1: X-022, X-023, the snapshot_run question, the two parked
+findings above, and the ruff configuration.
