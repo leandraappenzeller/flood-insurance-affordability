@@ -1547,3 +1547,75 @@ ignored): 11 findings before and after, none new. Tests of the three modules
 and their locks (13 files): 286 passed; the 1 failure and 2 errors are the
 worktree's data-absence set already recorded for B4 (no data/processed in the
 worktree). No artefact can move.
+
+## CL-1 B4b-2 — three test-only constants deleted; exemptions entry; reconciliations (2026-09-16)
+
+DELETED from src/sq2_hls.py (author decision 2026-09-16, the holm_correction /
+decision-6b class): `KAPPA_2`, `KAPPA_4`, `ROT_C_SENSITIVITY`. Zero production
+references by both inventory screens at 76f74ce (word match over every tracked
+.py; AST Name/Attribute nodes over src/ and scripts/); their only readers were
+four test bindings, removed with them: tests/test_sq2_hls.py lines 62 and 68
+(the constant-equality line of the two kernel-moment tests; the numerical
+integrations stay), line 79 (test_kappa_2_nonzero_is_what_forbids_a_fourth_order_kernel,
+a test whose only assertion was the constant; its property, kappa_2 != 0, is now
+a numerical assertion inside test_kappa_2_is_one_fifth), and
+tests/test_sq2_hls_mc.py line 41. `cv_bandwidth` and `r2_from_fit` STAY, as
+decided. The absence-lock tests/test_sq2_cleanup.py::test_deleted_symbol_stays_gone
+carries the three names (scope "repo"). No artefact can move.
+
+THE A.10 NOTE, carried verbatim from the deleted comment block (src/sq2_hls.py
+at 93f4063, lines 77-80), so the fact survives the symbol:
+
+    #: NOT EXECUTED (recorded CL-1 B3, 2026-09-16): no production code runs
+    #: ROT_C_SENSITIVITY; the declared A.10 grid (0.5, 2.0) was never executed. The
+    #: bandwidth-constant diagnostic that did run is E8 in sq2_hls_diagnostics.py,
+    #: with c in {1.5, 2}.
+
+EXEMPTIONS ENTRY (long-by-declaration). The record in the CL-1 B4b entry above
+is the exemptions entry: basis the SQ2 rest-inventory at 76f74ce; 12 functions
+deferred on cost/benefit, 5 exempt under 95 lines, 2 SQL single-statements
+clean as they are; the structure batches are not executed.
+
+RECONCILIATION of the counts. The working record's "17 of 155 functions > 80
+lines" counts the five living modules named in the order and INCLUDES the two
+sq2_core SQL single-statements. The B4b entry's 19 = those 17 plus the two 10d
+functions (`_coefficient_rows` 124, deferred; `main` 83, exempt), which the
+working record listed under "other SQ2 modules, for the record" and the entry
+folded into the declaration. Both counts are correct for what they count.
+
+CITATIONS verified at 93f4063 for the B4b-1 docstring facts:
+(a) production bandwidth: `ROT_C: float = 1.0` (src/sq2_hls.py line 82),
+    `def rot_bandwidth(q, c: float = ROT_C)` (line 298), `hls_confidence_set(...,
+    c: float = ROT_C, ...)` (line 1052), `a = rot_bandwidth(q, c)` (line 1107).
+    The B4b-1 entry cited "sq2_hls 1102": that was the line before B4b-1's own
+    docstring edits moved it; at 93f4063 it is 1107.
+(b) two events, not one: the DECISION is the register bullet "HLS Part D,
+    2026-08-21 (author decisions ...)", item (2): the leave-one-out CV DEVIATION
+    withdrawn, a = 2.344 s_q n^(-1/5) with c = 1 chosen a priori, `cv_bandwidth`
+    "retained but superseded and uncalled" -- code in f2122b6 (2026-08-21), which
+    introduced rot_bandwidth and test_cv_bandwidth_is_retained_but_not_called_by_the_mc.
+    The RETENTION LOCK is c982bc5 (2026-08-24, "Tranche B: name the consumers of
+    the two retained-but-non-primary objects"), which wrote the "ITS CONSUMER,
+    NAMED so a later cleanup pass cannot mistake it for dead" paragraph into
+    cv_bandwidth's docstring. The 21.08 decision made it superseded; the 24.08
+    lock made its retention deliberate and test-pinned. B4b-2 honours the lock.
+
+SUPPLEMENT to B4b-1 (delivered with this batch, author condition): (1) negative
+control of the B3-form proof, b4b1_proof.py: on a pristine checkout of 93f4063
+the unmodified pair passes; one statement-level change in the scratch copy of
+src/sq2_hls.py (`a = rot_bandwidth(q, c)` -> `... + 0.0`) makes the proof FAIL
+(DIFFERS on that file only); reverted, it passes again. (2) Paired 13-file lock
+suite, 76f74ce vs 93f4063, identical selection: 1 failed / 286 passed / 34
+skipped / 2 errors on both, the failed and error IDs identical
+(test_sq2_slopes::test_refit_at_tau_hat_reproduces_the_summary_bivariate;
+test_sq2_hls_grid::TestArtefact::{test_every_gamma_is_a_point_of_that_cells_production_grid,
+test_mandatory_points_dropped_is_empty_for_all_twelve_cells}; all three are the
+worktree's data-absence set).
+
+PROOF for B4b-2. Same 13-file lock suite on this tree: 1 failed / 288 passed /
+34 skipped / 2 errors, the same three IDs; 325 IDs collected against 323 at
+93f4063. ruff F,E4,E7,E9 (E402 ignored) over the four edited files: 1 before, 1
+after. No mention of the three names remains in src/ or tests/ outside the
+absence-lock tuple; docs/REPORT_data_methods_statusquo.md names them as dated
+record and stays. PREDICTED full-suite delta: removed 1 test ID, added 3
+(the parametrised lock), net +2.

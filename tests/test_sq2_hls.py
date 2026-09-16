@@ -59,24 +59,19 @@ class TestKernel:
         u = np.linspace(-1, 1, 2_000_001)
         k2 = np.trapezoid(u ** 2 * H.epanechnikov(u), u)
         assert k2 == pytest.approx(1.0 / 5.0, abs=1e-9)
-        assert H.KAPPA_2 == 1.0 / 5.0
+        # A.3 Remark 2: the ban on a fourth-order kernel rests on kappa_2 != 0
+        assert k2 != 0.0
 
     def test_kappa_4_is_three_thirty_fifths(self):
         u = np.linspace(-1, 1, 2_000_001)
         k4 = np.trapezoid(u ** 4 * H.epanechnikov(u), u)
         assert k4 == pytest.approx(3.0 / 35.0, abs=1e-9)
-        assert H.KAPPA_4 == 3.0 / 35.0
 
     def test_odd_moments_vanish(self):
         u = np.linspace(-1, 1, 2_000_001)
         for ell in (1, 3):
             assert np.trapezoid(u ** ell * H.epanechnikov(u), u) == pytest.approx(
                 0.0, abs=1e-9)
-
-    def test_kappa_2_nonzero_is_what_forbids_a_fourth_order_kernel(self):
-        """A.3 Remark 2: with kappa_2 = 0 the estimator converges to something
-        that is not zeta. This asserts the property the ban rests on."""
-        assert H.KAPPA_2 != 0.0
 
     # ---- MUTATION: support ------------------------------------------------
     def test_mutation_support_leak_would_be_caught(self):

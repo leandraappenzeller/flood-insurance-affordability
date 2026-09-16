@@ -117,7 +117,7 @@ def test_summary_records_that_no_correction_is_applied():
 # =============================================================
 # (defining file, symbol, reference scope). Each symbol had zero production
 # references when it was deleted (AST call graph + repo-wide git grep; see the
-# CL-1 B1 entry in docs/decisions_sq2.md). "repo" = no Name/Attribute reference
+# CL-1 B1 and B4b-2 entries in docs/decisions_sq2.md). "repo" = no Name/Attribute reference
 # in any src/ or scripts/ .py file; "file" = none in the defining file only, for
 # names too generic to own repo-wide.
 _CL1_B1_DELETED: tuple[tuple[str, str, str], ...] = (
@@ -132,6 +132,11 @@ _CL1_B1_DELETED: tuple[tuple[str, str, str], ...] = (
     # CL-1 B1b (2026-09-16): promised to travel "beside it in every artefact" and
     # never written into one.
     ("src/10_SQ2_threshold.py", "TAU_CI_DIAGNOSTIC_NOTE", "repo"),
+    # CL-1 B4b-2 (2026-09-16): test-only constants of sq2_hls, author decision;
+    # the A.10 never-ran note travels in the register entry, not in code.
+    ("src/sq2_hls.py", "KAPPA_2", "repo"),
+    ("src/sq2_hls.py", "KAPPA_4", "repo"),
+    ("src/sq2_hls.py", "ROT_C_SENSITIVITY", "repo"),
 )
 
 # Scripts deleted in CL-1 B1b (2026-09-16). Their tracked output stays as the
@@ -182,8 +187,8 @@ def test_deleted_symbol_stays_gone(rel: str, name: str, scope: str):
     with open(path, encoding="utf-8") as fh:
         tree = ast.parse(fh.read())
     assert name not in _top_level_names(tree), (
-        f"{rel} defines {name} again; it was deleted in CL-1 B1 (decision 6b, "
-        "2026-09-16) with zero production references.")
+        f"{rel} defines {name} again; it was deleted in CL-1 (B1 decision 6b or "
+        "B4b-2, 2026-09-16) with zero production references.")
     if scope == "file":
         targets = [path]
     else:

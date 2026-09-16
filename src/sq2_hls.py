@@ -56,12 +56,9 @@ import numpy as np
 # ---------------------------------------------------------------------------
 # Kernel (A.3, Assumption K)
 # ---------------------------------------------------------------------------
-#: Exact moments of the Epanechnikov kernel below, as rationals. A.3 quotes
-#: kappa_2 = 1/5 and Remark 2 turns on kappa_2 != 0; kappa_4 is carried so the
-#: test suite can show the kernel is second-order, which is what forbids the
-#: bias correction A.10 rules out.
-KAPPA_2: float = 1.0 / 5.0
-KAPPA_4: float = 3.0 / 35.0
+#: The kernel's exact moments (kappa_2 = 1/5, on which A.3 Remark 2 turns, and
+#: kappa_4 = 3/35) are asserted numerically by tests/test_sq2_hls.py; no
+#: constant carries them (CL-1 B4b-2, 2026-09-16).
 
 #: Silverman-type constant for the Epanechnikov kernel, used only to place the
 #: CV search grid (A.3): a_c = c * 2.344 * s_q * n^(-1/5).
@@ -75,12 +72,10 @@ CV_N_POINTS: int = 40
 #: constant: a = c * 2.344 * s_q * n^(-1/5) with c = 1, chosen a priori. K4
 #: (n a^3 -> inf) then holds by construction, since a ~ n^(-1/5) gives
 #: n a^3 ~ n^(2/5). c in {0.5, 2} is the A.10 sensitivity, not a search.
-#: NOT EXECUTED (recorded CL-1 B3, 2026-09-16): no production code runs
-#: ROT_C_SENSITIVITY; the declared A.10 grid (0.5, 2.0) was never executed. The
-#: bandwidth-constant diagnostic that did run is E8 in sq2_hls_diagnostics.py,
-#: with c in {1.5, 2}.
+#: The A.10 sensitivity grid was never executed here and its constant is
+#: deleted (CL-1 B4b-2, 2026-09-16); the record, with the E8 diagnostic that
+#: did run, is that entry in docs/decisions_sq2.md.
 ROT_C: float = 1.0
-ROT_C_SENSITIVITY: tuple[float, ...] = (0.5, 2.0)
 
 #: Windows with at most this many OTHER points are recomputed from the kernel
 #: directly inside `_nw_loo_fitted`, because the prefix-sum expansion cancels

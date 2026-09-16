@@ -38,7 +38,6 @@ class TestRotBandwidth:
 
     def test_default_c_is_one_and_shares_the_cv_constant(self):
         assert H.ROT_C == 1.0
-        assert H.ROT_C_SENSITIVITY == (0.5, 2.0)
         # the two rules must not drift: same constant, same s_q convention
         q = np.random.default_rng(1).normal(0.0, 1.0, 300)
         assert H.rot_bandwidth(q, 0.1) == pytest.approx(float(H.cv_grid(q)[0]))
