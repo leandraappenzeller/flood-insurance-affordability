@@ -3083,6 +3083,9 @@ HLS_SET_HEADER_COMMENT: str = (
     "on a disconnected set and the measure is the honest one.\n"
     "#   hls_n_components            number of connected components; the "
     "components themselves are derivable from threshold_h3_hls_grid.csv.\n"
+    "#   mandatory_points_coincident survivors that coincide with a reference-grid "
+    "point (or with each other) and are counted once in the union, so that "
+    "G = n_reference + n_survivors - mandatory_points_coincident exactly (X-019).\n"
     "# Set = {gamma on the full Stage-2 grid : QLR_n(gamma)/xi_hat <= "
     "interpolated F*_n(0.95|gamma)}; xi_hat once at tau_hat (A.4 READING); "
     "STEP 2 = V1 (A.5 DEVIATION); bandwidth = 2.344 s_q n^(-1/5) (A.3).\n")
@@ -4416,6 +4419,9 @@ def build_hls_set_table(all_rows: List[dict[str, Any]]) -> pd.DataFrame:
             "mandatory_points_dropped": _format_dropped(
                 h.get("mandatory_points_dropped", [])),
             "mandatory_points_merged": h.get("mandatory_points_merged", 0),
+            # X-019 (CL-1 B5): survivors the unique union counts once, so that
+            # G = n_reference + n_survivors - mandatory_points_coincident exactly.
+            "mandatory_points_coincident": h.get("mandatory_points_coincident", 0),
             # The Hansen comparison (A.9): ETA_NONPAR_PRIMARY quadratic ONLY.
             # NaN plus a stated reason where it failed; never a kernel fallback.
             "hansen_set_low": r.get("tau_ci_low", float("nan")),
@@ -4564,16 +4570,12 @@ def build_h3_summary(all_rows: List[dict[str, Any]], mode: str, n_boot: int,
             "tau_ci_covers_full_support": r.get("tau_ci_covers_full_support", False),
             "eta_hat_sq": r.get("eta_hat_sq", nan),
             "lr_critical_value": r.get("lr_critical_value", LR_CRITICAL_VALUE),
-            # T-013 (2026-09-14): the two nuisance-scale BANDWIDTH columns.
-            # eta_bandwidth is STRUCTURALLY NULL: the primary nonpar=1
-            # quadratic path has no bandwidth, so the key it reads never exists
-            # and the column is empty in all twelve cells (X-020; removed in
-            # CL-1 B5). eta_diagnostic_nonpar2_bandwidth is Hansen's nonpar=2
-            # kernel plug-in: degenerate in the six bivariate cells
+            # T-013 (2026-09-14): eta_diagnostic_nonpar2_bandwidth is Hansen's
+            # nonpar=2 kernel plug-in: degenerate in the six bivariate cells
             # (5.1e-37 .. 3.9e-33 in run B) and larger in the controlled cells
-            # (3.7e-12 .. 2.7e-3). The earlier comment here called eta_bandwidth
-            # the primary path's and quoted 1e-34..1e-39; both were wrong.
-            "eta_bandwidth": r.get("eta_bandwidth", nan),
+            # (3.7e-12 .. 2.7e-3). The eta_bandwidth column that stood beside it
+            # was STRUCTURALLY NULL (the primary nonpar=1 quadratic path has no
+            # bandwidth) and left the summary in CL-1 B5 (X-020, 103 -> 102).
             "eta_diagnostic_nonpar2_bandwidth": r.get(
                 "eta_diagnostic_nonpar2_bandwidth", nan),
             # T-012: whether the PRIMARY Stage-2b set exists for this cell.

@@ -188,6 +188,25 @@ class TestBuildGrid:
         assert a["gamma"] not in set(out["grid"].tolist())
         assert c["gamma"] not in set(out["grid"].tolist())
 
+    def test_a_survivor_on_a_reference_point_is_counted_once(self):
+        """X-019 (CL-1 B5): the union is unique, so a local minimum sitting
+        exactly on a reference point adds no grid point; the counter says so
+        and G = n_reference + n_survivors - coincident holds exactly."""
+        q, adm = self._setup()
+        ref = H.build_reference_grid(adm, 38)
+        on_ref = {"gamma": float(ref[12]), "sse": 3.0, "kind": "local_min"}
+        off_ref = {"gamma": float(0.5 * (ref[20] + ref[21])), "sse": 2.0,
+                   "kind": "local_min"}
+        gh = {"gamma": float(0.5 * (ref[5] + ref[6])), "sse": 1.0, "kind": "gamma_hat"}
+        out = H.build_hls_grid(q, gh["gamma"], gh["gamma"], [gh, on_ref, off_ref],
+                               0.05, admissible=adm)
+        assert out["n_survivors"] == 3
+        assert out["mandatory_points_merged"] == 0
+        assert out["mandatory_points_coincident"] == 1
+        assert out["G"] == ref.size + 3 - 1
+        assert out["G"] == (out["n_reference"] + out["n_survivors"]
+                            - out["mandatory_points_coincident"])
+
     def test_gamma_hat_and_gamma_tilde_are_never_merged_away(self):
         """(ii) protects them explicitly, even when a lower-SSE local minimum
         shares their reference cell."""
@@ -330,14 +349,17 @@ class TestArtefact:
             # identity is checked between two sources, not restated.
             n_coincident = int(np.isin(g["gamma"].to_numpy(dtype=float),
                                        out["reference_grid"]).sum())
-            expected_g = out["n_reference"] + out["n_survivors"] - n_coincident
+            # EXACT since CL-1 B5 (X-019): build_hls_grid reports the survivors
+            # the union counted once, so the identity holds in every cell,
+            # merged or not, from the function's own return value ...
+            assert out["G"] == (out["n_reference"] + out["n_survivors"]
+                                - out["mandatory_points_coincident"]), (
+                f"{key}: G={out['G']}, n_reference={out['n_reference']}, "
+                f"n_survivors={out['n_survivors']}, "
+                f"coincident={out['mandatory_points_coincident']}")
             if out["mandatory_points_merged"] == 0:
-                # nothing dropped, nothing merged: the survivors ARE the artefact's
-                # points, so the count is exact
-                assert out["G"] == expected_g, (
-                    f"{key}: G={out['G']}, n_reference={out['n_reference']}, "
-                    f"n_survivors={out['n_survivors']}, n_coincident={n_coincident}")
-            else:
-                # a point merged away may also coincide, and is then subtracted
-                # although it is not in the union: the identity is a lower bound
-                assert out["G"] >= expected_g, (key, out["G"], expected_g)
+                # ... and when nothing merged the survivors ARE the artefact's
+                # points, so the artefact-derived count must agree with it
+                assert out["mandatory_points_coincident"] == n_coincident, (
+                    f"{key}: the function counts {out['mandatory_points_coincident']} "
+                    f"coincident survivor(s), the artefact shows {n_coincident}")

@@ -1619,3 +1619,84 @@ after. No mention of the three names remains in src/ or tests/ outside the
 absence-lock tuple; docs/REPORT_data_methods_statusquo.md names them as dated
 record and stays. PREDICTED full-suite delta: removed 1 test ID, added 3
 (the parametrised lock), net +2.
+
+## CL-1 B5 — ONE declaration package, step 1 built: X-019, X-020, B5a (2026-09-16)
+
+Author decisions 2026-09-16: B5 is one package (X-019 + X-020 + B5a), report
+first, commit after verdict; the final run that realises it is 10 -> 10b -> 10e
+in that order (option a: both set tables and the 10e manifest stay consistent).
+Step 1 (this entry) changes CODE and stages the ledger; no artefact on disk
+changes until the author's run. Step 2 follows that run.
+
+X-019 — the coincidence counter. build_hls_grid forms the bootstrap grid as the
+UNIQUE union of the reference grid and the survivors, so a survivor that sits
+exactly on a reference point (or on another survivor) adds no grid point; the
+old `mandatory_points_merged` counted only within-cell merges, and the identity
+G = n_reference + n_survivors - n_coincident could be asserted exactly only when
+nothing merged. Now: sq2_hls.build_hls_grid returns `mandatory_points_coincident`
+= n_survivors - |unique(survivors) \ reference|, so G = n_reference + n_survivors
+- mandatory_points_coincident holds EXACTLY by construction; hls_confidence_set
+and the empty-set fallback carry it; 10's build_hls_set_table writes it as a
+column DIRECTLY AFTER mandatory_points_merged, with a definition line in the
+set-table header comment; the mandatory-points stage's temp diagnostic carries
+it too. 10b's threshold_h3_hls_set_b999.csv uses the same builder and header, so
+it gains the column on the 10b run. Tests: the identity test in
+tests/test_sq2_hls_grid.py asserts the exact identity in every cell from the
+function's return value (the lower-bound branch is gone) and, where nothing
+merged, that the artefact-derived count (gamma values against the rebuilt
+reference grid, never the new column) agrees; one new unit test places a local
+minimum on a reference point (coincident 1, G = 38 + 3 - 1); the set-table
+column list in tests/test_sq2_hls_set.py names the column and pins its position.
+
+X-020 — eta_bandwidth out. The column was null in 12 of 12 cells (the primary
+nonpar=1 quadratic nuisance-scale path returns no bandwidth; the key the summary
+read never existed). The line and its T-013 sentence leave build_h3_summary:
+103 -> 102 columns. The estimator's row key is untouched (not artefact-visible;
+B4's source locks read that block). eta_diagnostic_nonpar2_bandwidth stays.
+Tests: REQUIRED_H3_SUMMARY_COLUMNS in tests/test_threshold_h3.py drops the name;
+a new test asserts the column is absent, its companion present, and 102 columns.
+
+B5a — the primary Stage-2b set enters the baseline. threshold_h3_hls_set.csv is
+declared as a new_file ledger entry; it is added to ARTEFACTS in
+tests/capture_sq2_baseline.py only in step 2, because the coverage test requires
+the frozen and listed sets to be equal. threshold_h3_hls_set_b999.csv is under
+no capture and no diff: its only textual hits in tests/ are the Part C ledger
+reason string (tests/test_sq2_regression.py, "threshold_h3_hls_set_b999.csv
+(B=999 sensitivity, HLS set) is now declared ..."), the frozen 10b manifest's
+outputs path list, and a dirty-entry line in the capture MANIFEST's git record --
+all inert prose; no third ledger entry.
+
+LEDGER. `_B5_2026_09` (tests/test_sq2_regression.py) is STAGED, NOT IN LEDGER:
+(1) threshold_h3_summary.csv, columns ("eta_bandwidth",), change "removed";
+(2) threshold_h3_hls_set.csv, ("*",), "new_file". diff_csv reports a dropped
+column by name, so (1) is licensable and will read LIVE once the run has
+happened. Choreography, step 2: add the block to LEDGER; run
+test_ledger_entries_are_live (both LIVE); add the set table to ARTEFACTS;
+re-capture; retire both entries dated; re-measure and paste the summary pin in
+tests/test_pass_invariance.py (n_columns 103 -> 102; the d3c measurement script
+is the author's, untracked); full suite; verdict; commit.
+
+RUN SHEET (author, C:/thesis/Code, python_course, PYTHONPATH/FIA_PAIR/FIA_UNIVERSE
+unset, no pytest in flight). require_clean_working_tree counts an untracked file
+OUTSIDE output/, data/, pairs/, universes/ as dirty (core_io.git_state excludes
+only "??" lines under those trees), so the disposable root .txt files must go
+before stage 10 runs without --allow-dirty; 10b and 10e then need --allow-dirty
+because 10 has modified tracked files. Do not pass --force.
+  python src/10_SQ2_threshold.py --mode final              (~49 min; 55 outputs)
+  python src/10b_SQ2_robustness.py --mode final --allow-dirty   (~10 min; 4)
+  python src/10e_SQ2_slopes.py --allow-dirty               (~7 min; 3 + manifest)
+`git status --short` after each stage must show only that stage's declared
+outputs; anything else is a stop. Expected artefact diffs: summary loses one
+null column; both set tables gain one column (values 1 for poverty/CER/bivariate,
+0 elsewhere, PROBABLE) and one header line; every existing column value-identical
+(PROBABLE: seeded bootstraps, no computation changed); manifests move only in
+volatile keys, provenance mtimes and input hashes of the changed tables.
+
+PROOF, step 1. The seven touched test files (hls_grid, hls_set, threshold_h3,
+sq2_regression, hls, slopes, stage2_is_quarantined) at fcf43e7 vs this tree:
+9 failed / 203 passed / 18 skipped / 2 errors -> 9 / 205 / 18 / 2, the 11
+failure and error IDs identical (the worktree's data-absence set); 232 -> 234
+IDs collected; the two new tests pass by name. ruff F,E4,E7,E9 (E402 ignored)
+over the six edited files: identical counts before and after. Predicted suite
+after the step-1 merge: +2, 2846 passed, 0 failed; step 2 adds the two
+parametrised IDs for the new baseline artefact.

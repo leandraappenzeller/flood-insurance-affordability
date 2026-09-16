@@ -191,11 +191,17 @@ class TestTables:
                     "hls_set_high", "hls_set_width_pp", "hls_n_components",
                     "hls_full_support", "hls_touches_floor_low",
                     "hls_touches_floor_high", "mandatory_points_dropped",
-                    "mandatory_points_merged", "hansen_set_low",
+                    "mandatory_points_merged", "mandatory_points_coincident",
+                    "hansen_set_low",
                     "hansen_set_high", "hansen_set_n_components",
                     "hansen_set_failure_reason"]
         for c in expected:
             assert c in t.columns, c
+        # X-019 (CL-1 B5): the coincidence counter sits directly after the
+        # merge counter it completes
+        cols = list(t.columns)
+        assert (cols.index("mandatory_points_coincident")
+                == cols.index("mandatory_points_merged") + 1)
         # the CV rule was withdrawn on 2026-08-21: no c, no edge flag
         assert "cv_c" not in t.columns
         assert "cv_at_edge" not in t.columns

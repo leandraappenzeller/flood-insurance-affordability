@@ -322,12 +322,13 @@ REQUIRED_H3_SUMMARY_COLUMNS = [
     "tau_ci_low_pct", "tau_ci_high_pct",
     "tau_ci_n_accepted", "tau_ci_n_candidates", "tau_ci_n_components",
     "tau_ci_disconnected", "tau_ci_covers_full_support",
-    # Stage 2b, continued: the PRIMARY set's status (T-012) and the two
-    # nuisance-scale bandwidths (T-013). hls_ok is required here because
+    # Stage 2b, continued: the PRIMARY set's status (T-012) and the nonpar=2
+    # bandwidth (T-013; the structurally null eta_bandwidth column left the
+    # summary in CL-1 B5, X-020). hls_ok is required here because
     # tau_ci_* describes the Hansen COMPARISON layer: without it the summary
     # can show LR bounds while the primary HLS set silently failed.
     "hls_ok", "hls_failure_reason",
-    "eta_bandwidth", "eta_diagnostic_nonpar2_bandwidth",
+    "eta_diagnostic_nonpar2_bandwidth",
     # Stage 3
     "alpha_below", "beta_below", "alpha_above", "beta_above",
     # Stage 4A
@@ -388,6 +389,16 @@ class TestSummarySchema:
         assert set(df["outcome"]) == {"CER", "CDI", "DII"}
         # readable-unit companions present and correct
         assert df.loc[df.outcome == "CER", "tau_hat_pct"].iloc[0] == pytest.approx(1.2)
+
+    def test_the_structurally_null_bandwidth_column_is_gone(self):
+        """X-020 (CL-1 B5): the primary nonpar=1 path has no bandwidth, so the
+        eta_bandwidth column was null in every cell; it left the summary
+        (103 -> 102). Its nonpar=2 companion stays."""
+        results = {o: _fake_result(o, tr.H3_VERDICT_SUPPORTED) for o in ("CER", "CDI", "DII")}
+        df = tr.build_h3_summary(list(results.values()), mode="final", n_boot=2000, seed=42)
+        assert "eta_bandwidth" not in df.columns
+        assert "eta_diagnostic_nonpar2_bandwidth" in df.columns
+        assert len(df.columns) == 102
 
     def test_bootstrap_draws_recorded(self):
         results = {o: _fake_result(o, tr.H3_VERDICT_SUPPORTED) for o in ("CER", "CDI", "DII")}

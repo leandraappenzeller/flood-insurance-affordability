@@ -609,7 +609,10 @@ def build_hls_grid(q: np.ndarray, gamma_hat: float, gamma_tilde: float,
     (i)   points outside the admissible support are DROPPED and recorded;
     (ii)  points sharing a reference-grid cell are merged to the LOWEST SSE in
           that cell — except gamma_hat and gamma_tilde, never removed by (ii);
-    (iii) the grid is the reference grid plus the survivors, so G = g_ref + k.
+    (iii) the grid is the UNIQUE union of the reference grid and the survivors,
+          so G = n_reference + n_survivors - mandatory_points_coincident, the
+          last term counting survivors that sit exactly on a reference point
+          (or on each other) and are therefore counted once (X-019, CL-1 B5).
     """
     q = np.asarray(q, dtype=float).ravel()
     if admissible is None:
@@ -649,11 +652,16 @@ def build_hls_grid(q: np.ndarray, gamma_hat: float, gamma_tilde: float,
     # ---- (iii) union -------------------------------------------------------
     extra = np.array([float(p["gamma"]) for p in survivors], dtype=float)
     grid = np.unique(np.concatenate([ref, extra])) if extra.size else np.unique(ref)
+    # X-019 (CL-1 B5): survivors the union adds as NO new point -- a gamma equal
+    # to a reference point, or equal to another survivor -- so that
+    # G == n_reference + n_survivors - n_coincident holds EXACTLY, not as a bound.
+    n_coincident = int(extra.size - np.setdiff1d(extra, ref).size)
     return {
         "grid": grid,
         "reference_grid": ref,
         "mandatory_points_dropped": dropped_gammas,
         "mandatory_points_merged": int(n_merged),
+        "mandatory_points_coincident": n_coincident,
         "G": int(grid.size),
         "n_reference": int(ref.size),
         "n_survivors": int(len(survivors)),
@@ -826,6 +834,7 @@ def main() -> None:
                     "k_survivors": g["n_survivors"],
                     "G": g["G"], "n_reference": g["n_reference"],
                     "mandatory_points_merged": g["mandatory_points_merged"],
+                    "mandatory_points_coincident": g["mandatory_points_coincident"],
                     "mandatory_points_dropped": g["mandatory_points_dropped"],
                     "tau_hat": r["tau_hat"], "gamma_tilde": r["gamma_tilde"],
                     "gamma_tilde_in_support": r["gamma_tilde_in_support"],
@@ -1159,6 +1168,7 @@ def hls_confidence_set(
         "touches_floor_high": bool(accepted.any() and np.isclose(hull_hi, hi)),
         "mandatory_points_dropped": built["mandatory_points_dropped"],
         "mandatory_points_merged": built["mandatory_points_merged"],
+        "mandatory_points_coincident": built["mandatory_points_coincident"],
         "n_fstar_non_finite": int((~np.isfinite(fstar)).sum()),
         "components": comps,
         "accepted": accepted,
@@ -1177,6 +1187,7 @@ def _empty_set_fields() -> dict[str, Any]:
         "full_support": False, "touches_floor_low": False,
         "touches_floor_high": False,
         "mandatory_points_dropped": [], "mandatory_points_merged": 0,
+        "mandatory_points_coincident": 0,
         "n_fstar_non_finite": 0, "components": [],
         "accepted": np.zeros(0, dtype=bool), "qlr_scaled": np.zeros(0),
         "crit_on_grid": np.zeros(0),

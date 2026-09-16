@@ -1709,6 +1709,48 @@ RETIRED = RETIRED + _retire(
             "from the same artefacts in commit 811796a"),
 )
 
+# ===============================================================
+# CL-1 B5 (2026-09-16) — STEP 1: DECLARED, NOT YET LIVE
+# ===============================================================
+# Two intentional schema changes, committed in the CODE with this block but not
+# yet on disk: the author's final run (10 -> 10b -> 10e) realises them. Adding
+# them to LEDGER now would fail test_ledger_entries_are_live for the right
+# reason -- the declared change has not happened -- so the block is staged
+# here and NOT in LEDGER, the re-freeze form.
+#
+# STEP 2, after that run: add _B5_2026_09 to LEDGER; test_ledger_entries_are_live
+# must report both LIVE; add threshold_h3_hls_set.csv to ARTEFACTS in
+# tests/capture_sq2_baseline.py (B5a); re-capture the baseline; retire both
+# entries; re-measure the threshold_h3_summary.csv pin in
+# tests/test_pass_invariance.py (n_columns 103 -> 102).
+_B5_2026_09: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_summary.csv",
+        columns=("eta_bandwidth",),
+        change="removed",
+        task="X-020, CL-1 B5 (2026-09-16)",
+        reason=(
+            "eta_bandwidth was STRUCTURALLY NULL in all twelve cells: the primary "
+            "nonpar=1 quadratic nuisance-scale path returns no bandwidth, so the "
+            "key the summary read never existed. Column removed, 103 -> 102. "
+            "eta_diagnostic_nonpar2_bandwidth (populated) stays; no value logic "
+            "changed and no other column is touched."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq2/threshold_h3_hls_set.csv",
+        columns=("*",),
+        change="new_file",
+        task="B5a with X-019, CL-1 B5 (2026-09-16)",
+        reason=(
+            "the PRIMARY Stage-2b confidence set (HLS grid bootstrap, primary since "
+            "2026-08-22) enters the frozen SQ2 baseline. Captured with the X-019 "
+            "column mandatory_points_coincident (survivors the unique union counts "
+            "once, so G = n_reference + n_survivors - mandatory_points_coincident "
+            "holds exactly); every existing column is expected value-identical to "
+            "the committed file."),
+    ),
+)
+
 # THE LIVE LEDGER after the re-freeze: only the two C2 new_file entries. Neither
 # artefact is in the SQ2 baseline artefact set, so neither was ever spent, and
 # whether they are captured depends on whether the thesis cites them —
