@@ -1757,12 +1757,20 @@ _B5_2026_09: tuple[LedgerEntry, ...] = (
 # pending citation decision (appendix), 2026-09-15. Kept, not retired, and not
 # added to any baseline in this tranche. Every other change to an SQ2 artefact is
 # undeclared drift again and is meant to fail this suite.
-# CL-1 B5 STEP 2, part 1 (2026-09-16): _B5_2026_09 is LIVE. The author's final run
-# (10 -> 10b -> 10e, artefact commit 725a930) realised both declared changes;
-# test_ledger_entries_are_live verifies them against the baseline as it stood
-# before the re-capture. Part 2 (the capture commit) retires them.
-LEDGER = (tuple(e for e in _C2_SPECIFICATION if e.change == "new_file")
-          + _B5_2026_09)
+# CL-1 B5 STEP 2 (2026-09-16). Part 1 (commit A) put _B5_2026_09 in LEDGER and
+# measured both entries LIVE against the pre-capture baseline (the register
+# entry "CL-1 B5 step 2, part 1" holds the verbatim output). Part 2 (this
+# commit) re-captured the baseline from the same 725a930 artefacts, so both
+# entries are spent and retire together; LEDGER is back to the two C2 files.
+RETIRED = RETIRED + _retire(
+    _B5_2026_09,
+    on="2026-09-16",
+    reason=("spent: verified LIVE in the threshold-cleanup worktree at 725a930 "
+            "against the pre-capture baseline by test_ledger_entries_are_live "
+            "(CL-1 B5 step 2 part 1), then realised in the SQ2 baseline "
+            "re-captured from the same artefacts in this commit"),
+)
+LEDGER = tuple(e for e in _C2_SPECIFICATION if e.change == "new_file")
 
 
 
@@ -1892,9 +1900,16 @@ def diff_csv(old_path: str, new_path: str) -> set[str]:
     reported as the pseudo-column "*" — which only a ("*",) ledger entry can
     license. That is deliberate: a table that gained or lost rows is a
     structural change and must be declared as one.
+
+    comment='#' (CL-1 B5 step 2, 2026-09-16): threshold_h3_hls_set.csv is the
+    first baselined CSV that carries a leading '#' comment header (seven lines,
+    author decision 2026-08-23); without it pandas raises ParserError on line 8.
+    Safe for every other copy: no other baselined CSV contains a '#' anywhere,
+    and the set table's data rows contain none either, so the option strips
+    exactly the header and nothing else.
     """
-    old = pd.read_csv(old_path)
-    new = pd.read_csv(new_path)
+    old = pd.read_csv(old_path, comment="#")
+    new = pd.read_csv(new_path, comment="#")
     changed = (set(old.columns) ^ set(new.columns))
     if len(old) != len(new):
         changed.add("*")

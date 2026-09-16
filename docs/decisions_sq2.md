@@ -1779,3 +1779,22 @@ from LEDGER into RETIRED dated 2026-09-16 and appends the closing line below
 this entry; commit; full suite; push both refs. Suite prediction: removed 0,
 added 2 (the parametrised present / only-declared IDs of the new artefact),
 net +2, 2848 passed.
+
+## CL-1 B5 step 2, part 2 — baseline re-captured, entries retired (2026-09-16)
+
+Author-run in C:/thesis/Code at commit A: `python tests/capture_sq2_baseline.py`
+then `--check`; tests/baseline/sq2_current re-frozen from the 725a930 artefacts
+(16 records, 12 byte copies, threshold_h3_hls_set.csv new). _B5_2026_09 moved
+from LEDGER into RETIRED dated 2026-09-16 (patch b5_retire_v2.patch, applied
+here). LEDGER is back to the two C2 new_file entries.
+HARNESS DEFECT found by the first commented artefact: the author's B-state suite
+with patch v1 gave 1 failed / 2847 passed -- test_only_declared_changes on
+threshold_h3_hls_set.csv raised ParserError ("Expected 3 fields in line 8, saw
+29"), because diff_csv read both sides with plain pd.read_csv and the set table
+is the first baselined CSV with a leading '#' comment header; v1 had been
+verified on the two tests it touched, not on the parametrised family it armed.
+FIX (v2): diff_csv reads both sides with comment='#'. Safe for the other nine
+baselined CSVs, none of which contains a '#' anywhere, and for the set table's
+data rows, which contain none; the option strips exactly the seven header lines.
+Full suite before push: see the author's acceptance note. B5 is closed: X-019
+and X-020 realised, B5a frozen.
