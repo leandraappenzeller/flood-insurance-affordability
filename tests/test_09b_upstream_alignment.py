@@ -772,7 +772,7 @@ class TestRob2UsesThePrimaryGeography:
     def test_rob2_does_not_run_its_own_acs_join_or_vintage_logic(self):
         """The denominator comes from the primary frame, which is what keeps the
         geography identical by construction instead of by coincidence."""
-        src = inspect.getsource(ROB.run_rob2_no_contents)
+        src = _parts_source(ROB._ROB2_PARTS)
         assert "core_geo.harmonize_ct_tracts" in src
         assert 'full[["fips11", "median_hh_income"]]' in src
         assert "ACS_ANALYSIS_FILENAME_TMPL" not in src, (
@@ -796,9 +796,20 @@ class TestRob2UsesThePrimaryGeography:
             assert rows["n_tracts_reference_set"].nunique() == 1
 
     def test_the_statistical_machinery_is_untouched(self):
-        src = inspect.getsource(ROB.run_rob2_no_contents)
+        src = _parts_source(ROB._ROB2_PARTS)
         for token in ("county_block_bootstrap", "N_BOOT", "RANDOM_SEED",
                       "percentile_ci", "equal_weighted_median",
                       "MIN_VALID_DRAW_SHARE"):
             assert token in src, f"{token} disappeared from ROB2"
         assert "building_only=True" in src, "the contents-coverage definition moved"
+
+
+class TestRob2PartsAreComplete:
+    """The two ROB2 locks above read ROB._ROB2_PARTS. They are only as strong as that list
+    (CL-1 B4 form)."""
+
+    def test_every_function_defined_in_the_rob2_block_is_a_part(self):
+        _assert_block_is_listed(ROB._ROB2_PARTS, ROB.run_rob2_no_contents)
+
+    def test_every_part_is_reached_from_the_rob2_entry_point(self):
+        _assert_every_part_is_reached(ROB._ROB2_PARTS, ROB.run_rob2_no_contents)

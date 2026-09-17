@@ -1081,6 +1081,201 @@ _ROB1B_PARTS: tuple = (
 # ROB2 — NO-CONTENTS-COVERAGE SUBSAMPLE
 # =============================================================
 
+def _rob2_no_contents_subsample(
+    con: duckdb.DuckDBPyConnection, nfip_path: str, raw_dir: str, year: int,
+) -> pd.DataFrame:
+    """One year's no-contents tracts that clear the floor, Connecticut-harmonised.
+
+    The statements of every _rob2_* part were moved VERBATIM out of run_rob2_no_contents's
+    per-year loop (CL-2 B16), dedented by that one loop level; none was edited. That
+    function's docstring is the documentation of all of them."""
+    # Same Steps A+B aggregation as the primary pipeline, with the single
+    # added contents condition; 07's own aggregate_year carries the flag.
+    with contextlib.redirect_stdout(io.StringIO()):
+        df_sub = _MATCH.aggregate_year(con, nfip_path, year, building_only=True)
+    df_sub["fips11"] = df_sub["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
+    df_sub = df_sub[df_sub["n_policies"] >= MIN_POLICIES_PER_TRACT].copy()
+
+    # CONNECTICUT, in the same position 07 puts it: after the floor is
+    # applied to the raw keys and before anything is joined on them. It is a
+    # rename over the two official tract universes — injective, so no tract
+    # merges into another and the floor's verdict cannot change.
+    df_sub["fips11"], _ct_report = core_geo.harmonize_ct_tracts(
+        df_sub["fips11"],
+        os.path.join(raw_dir, CROSSWALK_FILENAME),
+        os.path.join(raw_dir, CT_RELATIONSHIP_FILENAME))
+    dup = int(df_sub["fips11"].duplicated().sum())
+    if dup:
+        raise ValueError(
+            f"ROB2 {year}: the Connecticut rename produced {dup} duplicate tract "
+            "key(s); the mapping is meant to be injective and a duplicate would "
+            "silently multiply rows through the merge below.")
+    return df_sub
+
+
+def _rob2_reference_set(
+    df_sub: pd.DataFrame, full: pd.DataFrame,
+) -> tuple[list[str], pd.DataFrame, pd.DataFrame]:
+    """T, and the no-contents and all-policy frames restricted to T in T's order."""
+    # THE DENOMINATOR comes from the primary frame, not from a second ACS
+    # join. It is the same tract income under either route — bit-identical
+    # for a directly matched tract — but this route also carries the
+    # exact-partition income of a tract whose key is a retired 2010 GEOID,
+    # which an ACS join on the modern geography cannot see at all. The inner
+    # join is therefore the T intersection itself, made explicit below.
+    df_sub = df_sub.merge(full[["fips11", "median_hh_income"]],
+                          on="fips11", how="inner")
+    df_sub = core.compute_fiar_ratios(df_sub)
+
+    # T — THE FIXED REFERENCE TRACT SET: the tracts clearing the floor in the
+    # no-contents subsample. Both ROB2a and ROB2b are computed on T, so the
+    # difference between them cannot be a difference of tract set.
+    T = sorted(set(df_sub["fips11"]) & set(full["fips11"]))
+    sub_T  = df_sub[df_sub["fips11"].isin(T)].set_index("fips11").loc[T].reset_index()
+    full_T = full[full["fips11"].isin(T)].set_index("fips11").loc[T].reset_index()
+    return T, sub_T, full_T
+
+
+def _rob2_intervals(
+    T: list[str], full: pd.DataFrame, v_a: np.ndarray, v_b: np.ndarray, v_p: np.ndarray,
+    year: int,
+) -> tuple[int, tuple[float, float], np.ndarray, np.ndarray, tuple[float, float]]:
+    """The paired within-T interval and the unpaired selection interval."""
+    # Interval for the WITHIN-T difference: paired, because both sides share
+    # the tract set, so one resample of T's counties serves both.
+    counties_T = core.county_codes(pd.Series(T))
+
+    def _within_T(idx: np.ndarray) -> tuple[float, float, float]:
+        a = equal_weighted_median(v_a[idx])
+        b = equal_weighted_median(v_b[idx])
+        return (a, b, a - b)
+
+    boot_T = core.county_block_bootstrap(counties_T, _within_T, N_BOOT, RANDOM_SEED)
+    n_valid_T = core.valid_draws(boot_T)
+    if n_valid_T < MIN_VALID_DRAW_SHARE * N_BOOT:
+        raise ValueError(
+            f"ROB2 {year}: only {n_valid_T:,}/{N_BOOT:,} within-T bootstrap draws "
+            f"were finite (minimum {MIN_VALID_DRAW_SHARE:.0%}).")
+    ci_comp = core.percentile_ci(boot_T[:, 2], 95.0)
+
+    # Interval for the SELECTION difference (T vs the full sample). The two
+    # samples are nested, not paired, so each side is resampled on its own
+    # county set and the difference of the replicate medians is taken. That is
+    # an unpaired interval and is labelled as one.
+    counties_full = core.county_codes(full["fips11"])
+    boot_b = core.county_block_bootstrap(
+        counties_T, lambda idx: equal_weighted_median(v_b[idx]), N_BOOT, RANDOM_SEED)
+    boot_p = core.county_block_bootstrap(
+        counties_full, lambda idx: equal_weighted_median(v_p[idx]), N_BOOT, RANDOM_SEED)
+    ci_sel = core.percentile_ci(boot_b - boot_p, 95.0)
+    return n_valid_T, ci_comp, boot_b, boot_p, ci_sel
+
+
+def _rob2_shared_columns(year: int, T: list[str], full: pd.DataFrame) -> dict[str, object]:
+    """The columns all four rows of one year carry."""
+    shared = {
+        "year": year,
+        "reference_tract_set": (
+            "T = tracts clearing the minimum-policy floor in the no-contents "
+            "subsample"),
+        "n_tracts_reference_set": len(T),
+        "n_tracts_primary": int(len(full)),
+        "n_policies_primary": int(full["n_policies"].sum()),
+        "fiar_mean_analog_definition": FIAR_MEAN_ANALOG_DEFINITION,
+        # The mean-premium analog of the FULL primary sample. 09d reads this
+        # pair (…_primary / …_robust) for its appendix robustness synthesis;
+        # the decomposition added rows but must not remove the columns a
+        # documented consumer depends on.
+        "fiar_mean_analog_primary": equal_weighted_median(
+            full[core.FIAR_DEF_MEAN].to_numpy(dtype=float)),
+        "premium_definition": (
+            "total policyCost (unchanged; no building/contents split exists)"),
+        "limitation": (
+            "the premium field cannot be decomposed into building and contents "
+            "components — the observed premium is total policyCost throughout — "
+            "and households declining contents cover are not a random subset, so "
+            "the composition difference is a difference between self-selected "
+            "groups and never the price of contents cover"),
+        "bootstrap_unit": BOOTSTRAP_UNIT,
+        "bootstrap_draws": N_BOOT,
+        "seed": RANDOM_SEED,
+    }
+    return shared
+
+
+def _rob2_rows(
+    rows: list[dict[str, object]], shared: dict[str, object], T: list[str],
+    full: pd.DataFrame, sub_T: pd.DataFrame, full_T: pd.DataFrame,
+    v_a: np.ndarray, v_b: np.ndarray, est_a: float, est_b: float, est_p: float,
+    n_valid_T: int, ci_comp: tuple[float, float], boot_b: np.ndarray, boot_p: np.ndarray,
+    ci_sel: tuple[float, float],
+) -> None:
+    """One year's four rows — two levels, two differences — appended to `rows`."""
+    rows.append({**shared,
+        "robustness_id": "ROB2a",
+        "row_kind": "estimate",
+        "assumption_changed": ("policies: no-contents only, on the fixed tract "
+                               "set T"),
+        "assumptions_held_constant": ("tract set (T), income definition, FIAR "
+                                      "formulas, aggregation"),
+        "estimate": est_a,
+        "n_tracts": int(len(sub_T)),
+        "n_policies": int(sub_T["n_policies"].sum()),
+        "fiar_mean_analog": equal_weighted_median(
+            sub_T[core.FIAR_DEF_MEAN].to_numpy(dtype=float)),
+        "fiar_mean_analog_robust": equal_weighted_median(
+            sub_T[core.FIAR_DEF_MEAN].to_numpy(dtype=float)),
+        "policy_weighted_p50": core_stats.weighted_quantiles(
+            v_a, sub_T["n_policies"].to_numpy(dtype=float), [50])[0],
+        "valid_draws": n_valid_T,
+    })
+    rows.append({**shared,
+        "robustness_id": "ROB2b",
+        "row_kind": "estimate",
+        "assumption_changed": "tract set: T instead of the full sample",
+        "assumptions_held_constant": ("policies (all), income definition, FIAR "
+                                      "formulas, aggregation"),
+        "estimate": est_b,
+        "n_tracts": int(len(full_T)),
+        "n_policies": int(full_T["n_policies"].sum()),
+        "fiar_mean_analog": equal_weighted_median(
+            full_T[core.FIAR_DEF_MEAN].to_numpy(dtype=float)),
+        "fiar_mean_analog_robust": equal_weighted_median(
+            full_T[core.FIAR_DEF_MEAN].to_numpy(dtype=float)),
+        "policy_weighted_p50": core_stats.weighted_quantiles(
+            v_b, full_T["n_policies"].to_numpy(dtype=float), [50])[0],
+        "valid_draws": core.valid_draws(boot_b),
+    })
+    rows.append({**shared,
+        "robustness_id": "ROB2a-ROB2b",
+        "row_kind": "difference",
+        "assumption_changed": "POLICY COMPOSITION (within T)",
+        "assumptions_held_constant": "the tract set, which is identical on both sides",
+        "estimate": est_a - est_b,
+        "difference_ci_low": ci_comp[0],
+        "difference_ci_high": ci_comp[1],
+        "difference_interval_kind": (
+            "paired: both sides share the tract set, so one resample of T's "
+            "counties serves both"),
+        "n_tracts": len(T),
+        "valid_draws": n_valid_T,
+    })
+    rows.append({**shared,
+        "robustness_id": "ROB2b-primary",
+        "row_kind": "difference",
+        "assumption_changed": "TRACT SELECTION (T vs the full sample)",
+        "assumptions_held_constant": "the policies, which are all policies on both sides",
+        "estimate": est_b - est_p,
+        "difference_ci_low": ci_sel[0],
+        "difference_ci_high": ci_sel[1],
+        "difference_interval_kind": (
+            "unpaired: the two samples are nested, so each side is resampled on "
+            "its own county set"),
+        "n_tracts": int(len(full)),
+        "valid_draws": min(core.valid_draws(boot_b), core.valid_draws(boot_p)),
+    })
+
+
 def run_rob2_no_contents(
     con: duckdb.DuckDBPyConnection,
     nfip_path: str,
@@ -1143,46 +1338,11 @@ def run_rob2_no_contents(
     """
     rows: list[dict[str, object]] = []
     for year in YEARS:
-        # Same Steps A+B aggregation as the primary pipeline, with the single
-        # added contents condition; 07's own aggregate_year carries the flag.
-        with contextlib.redirect_stdout(io.StringIO()):
-            df_sub = _MATCH.aggregate_year(con, nfip_path, year, building_only=True)
-        df_sub["fips11"] = df_sub["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
-        df_sub = df_sub[df_sub["n_policies"] >= MIN_POLICIES_PER_TRACT].copy()
-
-        # CONNECTICUT, in the same position 07 puts it: after the floor is
-        # applied to the raw keys and before anything is joined on them. It is a
-        # rename over the two official tract universes — injective, so no tract
-        # merges into another and the floor's verdict cannot change.
-        df_sub["fips11"], _ct_report = core_geo.harmonize_ct_tracts(
-            df_sub["fips11"],
-            os.path.join(raw_dir, CROSSWALK_FILENAME),
-            os.path.join(raw_dir, CT_RELATIONSHIP_FILENAME))
-        dup = int(df_sub["fips11"].duplicated().sum())
-        if dup:
-            raise ValueError(
-                f"ROB2 {year}: the Connecticut rename produced {dup} duplicate tract "
-                "key(s); the mapping is meant to be injective and a duplicate would "
-                "silently multiply rows through the merge below.")
+        df_sub = _rob2_no_contents_subsample(con, nfip_path, raw_dir, year)
 
         full = df_fiar_by_year[year]
 
-        # THE DENOMINATOR comes from the primary frame, not from a second ACS
-        # join. It is the same tract income under either route — bit-identical
-        # for a directly matched tract — but this route also carries the
-        # exact-partition income of a tract whose key is a retired 2010 GEOID,
-        # which an ACS join on the modern geography cannot see at all. The inner
-        # join is therefore the T intersection itself, made explicit below.
-        df_sub = df_sub.merge(full[["fips11", "median_hh_income"]],
-                              on="fips11", how="inner")
-        df_sub = core.compute_fiar_ratios(df_sub)
-
-        # T — THE FIXED REFERENCE TRACT SET: the tracts clearing the floor in the
-        # no-contents subsample. Both ROB2a and ROB2b are computed on T, so the
-        # difference between them cannot be a difference of tract set.
-        T = sorted(set(df_sub["fips11"]) & set(full["fips11"]))
-        sub_T  = df_sub[df_sub["fips11"].isin(T)].set_index("fips11").loc[T].reset_index()
-        full_T = full[full["fips11"].isin(T)].set_index("fips11").loc[T].reset_index()
+        T, sub_T, full_T = _rob2_reference_set(df_sub, full)
 
         v_a = sub_T[core.FIAR_DEF_CBO].to_numpy(dtype=float)     # T, no-contents policies
         v_b = full_T[core.FIAR_DEF_CBO].to_numpy(dtype=float)    # T, all policies
@@ -1192,126 +1352,21 @@ def run_rob2_no_contents(
         est_b = equal_weighted_median(v_b)
         est_p = equal_weighted_median(v_p)
 
-        # Interval for the WITHIN-T difference: paired, because both sides share
-        # the tract set, so one resample of T's counties serves both.
-        counties_T = core.county_codes(pd.Series(T))
-
-        def _within_T(idx: np.ndarray) -> tuple[float, float, float]:
-            a = equal_weighted_median(v_a[idx])
-            b = equal_weighted_median(v_b[idx])
-            return (a, b, a - b)
-
-        boot_T = core.county_block_bootstrap(counties_T, _within_T, N_BOOT, RANDOM_SEED)
-        n_valid_T = core.valid_draws(boot_T)
-        if n_valid_T < MIN_VALID_DRAW_SHARE * N_BOOT:
-            raise ValueError(
-                f"ROB2 {year}: only {n_valid_T:,}/{N_BOOT:,} within-T bootstrap draws "
-                f"were finite (minimum {MIN_VALID_DRAW_SHARE:.0%}).")
-        ci_comp = core.percentile_ci(boot_T[:, 2], 95.0)
-
-        # Interval for the SELECTION difference (T vs the full sample). The two
-        # samples are nested, not paired, so each side is resampled on its own
-        # county set and the difference of the replicate medians is taken. That is
-        # an unpaired interval and is labelled as one.
-        counties_full = core.county_codes(full["fips11"])
-        boot_b = core.county_block_bootstrap(
-            counties_T, lambda idx: equal_weighted_median(v_b[idx]), N_BOOT, RANDOM_SEED)
-        boot_p = core.county_block_bootstrap(
-            counties_full, lambda idx: equal_weighted_median(v_p[idx]), N_BOOT, RANDOM_SEED)
-        ci_sel = core.percentile_ci(boot_b - boot_p, 95.0)
-
-        shared = {
-            "year": year,
-            "reference_tract_set": (
-                "T = tracts clearing the minimum-policy floor in the no-contents "
-                "subsample"),
-            "n_tracts_reference_set": len(T),
-            "n_tracts_primary": int(len(full)),
-            "n_policies_primary": int(full["n_policies"].sum()),
-            "fiar_mean_analog_definition": FIAR_MEAN_ANALOG_DEFINITION,
-            # The mean-premium analog of the FULL primary sample. 09d reads this
-            # pair (…_primary / …_robust) for its appendix robustness synthesis;
-            # the decomposition added rows but must not remove the columns a
-            # documented consumer depends on.
-            "fiar_mean_analog_primary": equal_weighted_median(
-                full[core.FIAR_DEF_MEAN].to_numpy(dtype=float)),
-            "premium_definition": (
-                "total policyCost (unchanged; no building/contents split exists)"),
-            "limitation": (
-                "the premium field cannot be decomposed into building and contents "
-                "components — the observed premium is total policyCost throughout — "
-                "and households declining contents cover are not a random subset, so "
-                "the composition difference is a difference between self-selected "
-                "groups and never the price of contents cover"),
-            "bootstrap_unit": BOOTSTRAP_UNIT,
-            "bootstrap_draws": N_BOOT,
-            "seed": RANDOM_SEED,
-        }
-
-        rows.append({**shared,
-            "robustness_id": "ROB2a",
-            "row_kind": "estimate",
-            "assumption_changed": ("policies: no-contents only, on the fixed tract "
-                                   "set T"),
-            "assumptions_held_constant": ("tract set (T), income definition, FIAR "
-                                          "formulas, aggregation"),
-            "estimate": est_a,
-            "n_tracts": int(len(sub_T)),
-            "n_policies": int(sub_T["n_policies"].sum()),
-            "fiar_mean_analog": equal_weighted_median(
-                sub_T[core.FIAR_DEF_MEAN].to_numpy(dtype=float)),
-            "fiar_mean_analog_robust": equal_weighted_median(
-                sub_T[core.FIAR_DEF_MEAN].to_numpy(dtype=float)),
-            "policy_weighted_p50": core_stats.weighted_quantiles(
-                v_a, sub_T["n_policies"].to_numpy(dtype=float), [50])[0],
-            "valid_draws": n_valid_T,
-        })
-        rows.append({**shared,
-            "robustness_id": "ROB2b",
-            "row_kind": "estimate",
-            "assumption_changed": "tract set: T instead of the full sample",
-            "assumptions_held_constant": ("policies (all), income definition, FIAR "
-                                          "formulas, aggregation"),
-            "estimate": est_b,
-            "n_tracts": int(len(full_T)),
-            "n_policies": int(full_T["n_policies"].sum()),
-            "fiar_mean_analog": equal_weighted_median(
-                full_T[core.FIAR_DEF_MEAN].to_numpy(dtype=float)),
-            "fiar_mean_analog_robust": equal_weighted_median(
-                full_T[core.FIAR_DEF_MEAN].to_numpy(dtype=float)),
-            "policy_weighted_p50": core_stats.weighted_quantiles(
-                v_b, full_T["n_policies"].to_numpy(dtype=float), [50])[0],
-            "valid_draws": core.valid_draws(boot_b),
-        })
-        rows.append({**shared,
-            "robustness_id": "ROB2a-ROB2b",
-            "row_kind": "difference",
-            "assumption_changed": "POLICY COMPOSITION (within T)",
-            "assumptions_held_constant": "the tract set, which is identical on both sides",
-            "estimate": est_a - est_b,
-            "difference_ci_low": ci_comp[0],
-            "difference_ci_high": ci_comp[1],
-            "difference_interval_kind": (
-                "paired: both sides share the tract set, so one resample of T's "
-                "counties serves both"),
-            "n_tracts": len(T),
-            "valid_draws": n_valid_T,
-        })
-        rows.append({**shared,
-            "robustness_id": "ROB2b-primary",
-            "row_kind": "difference",
-            "assumption_changed": "TRACT SELECTION (T vs the full sample)",
-            "assumptions_held_constant": "the policies, which are all policies on both sides",
-            "estimate": est_b - est_p,
-            "difference_ci_low": ci_sel[0],
-            "difference_ci_high": ci_sel[1],
-            "difference_interval_kind": (
-                "unpaired: the two samples are nested, so each side is resampled on "
-                "its own county set"),
-            "n_tracts": int(len(full)),
-            "valid_draws": min(core.valid_draws(boot_b), core.valid_draws(boot_p)),
-        })
+        n_valid_T, ci_comp, boot_b, boot_p, ci_sel = _rob2_intervals(
+            T, full, v_a, v_b, v_p, year)
+        shared = _rob2_shared_columns(year, T, full)
+        _rob2_rows(rows, shared, T, full, sub_T, full_T, v_a, v_b, est_a, est_b, est_p,
+                   n_valid_T, ci_comp, boot_b, boot_p, ci_sel)
     return pd.DataFrame(rows)
+
+
+#: Every function ROB2 is made of, the entry point included. The two source locks in
+#: tests/test_09b_upstream_alignment.py (no second ACS join and no vintage logic of its
+#: own; the statistical machinery is untouched) read the source of ALL of these (CL-2 B16).
+_ROB2_PARTS: tuple = (
+    _rob2_no_contents_subsample, _rob2_reference_set, _rob2_intervals,
+    _rob2_shared_columns, _rob2_rows, run_rob2_no_contents,
+)
 
 
 # =============================================================
