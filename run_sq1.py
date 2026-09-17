@@ -20,8 +20,9 @@ SCOPE — THE SQ1 CHAIN ONLY
 feed nothing here, so they are run first and their absence is not an error.
 
 Nothing outside SQ1 is run. 00-06 are data acquisition and filtering (slow, and
-network-dependent for 04); 08 and 10-13 belong to other research questions. This
-runner deliberately does not know about them.
+network-dependent for 04); 08 and 10-15 belong to other research questions or
+serve all of them (figures, case studies, national context). This runner
+deliberately does not know about them.
 
 09c AND 09d ARE B19013-ONLY, BY DESIGN
 --------------------------------------

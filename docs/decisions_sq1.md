@@ -639,3 +639,214 @@ Register note, NOT touched: sq1_response_link_manifest.json lists the gradient
 and association tables among 09c's outputs but not the slope-diagnostics table
 (nor the ignored residual parquet). Completing that list changes a pinned
 manifest and is a declared artefact batch of its own.
+
+## X-025 — root mixing in the pass-capable SQ1 stages 09 and 09b (2026-09-17, found in CL-2)
+
+The X-023 pattern (docs/decisions_sq2.md, entry X-023) in SQ1. Found read-only
+in CL-2 step 1; nothing was executed under a pass.
+
+WHAT. core_io.PRIMARY_ONLY_STAGES (src/core_io.py:388-398) lists 09c, 09d and
+09e, and each calls core_io.require_primary_run at the top of main()
+(09c:1236, 09d:1446, 09e:630), so in those three RUN_ROOT is always the
+repository root and nothing can diverge. 09_SQ1_national.py and
+09b_SQ1_robustness.py are NOT on that list and are meant to run under a
+universe (09:268-270 cites D-K). Both take their DATA from RUN_ROOT and
+everything else from `base_dir = dirname(dirname(__file__))`:
+
+- 09: proc_dir from RUN_ROOT (:2597; reads matched_tract_*, the counts and
+  unmatched CSVs, the NFIP parquet; writes fiar_tract_* there, :2624-2629); but
+  primary_dir / illus_dir / diag_dir = join(base_dir, PATHS.*) (:2596-2600), so
+  all thirteen result tables (:2720-2733), the manifest (:2337), the log
+  (:2799-2800) and the retired-file guard (:2558-2562, which deletes under
+  base_dir's data/processed) address the repository tree. PATHS carries plain
+  relative paths with no pass or universe component (src/sq1_core.py:679-701).
+- 09b: proc_dir from RUN_ROOT (:2722); rob_dir from base_dir (:2721, :2724);
+  load_and_validate_primary(base_dir) (:2732) and
+  assert_primary_manifest_basis(base_dir) (:2752) read the PRIMARY tree; all ten
+  robustness tables are written to the base_dir tree (:2780-2789). raw_dir from
+  base_dir (:2723) is correct: data/raw is repository-level.
+
+SEVERITY (author's wording, 2026-09-17): latent. Harmless in primary runs,
+where base_dir == RUN_ROOT; no pass or universe output is tracked, and no
+universes/ or pairs/ tree exists on the author's disk (dir check 2026-09-17,
+empty). But D-K, K1 (this file) places SQ1 descriptives inside the mobile_home
+and rental_sfh universes: a universe run of 09 would read the universe's data
+and write its tables, manifest and log over the PRIMARY output/tables/sq1
+tree, and 09b would then compare universe data against primary tables. The fix
+is therefore MANDATORY before any universe run of 09 or 09b.
+
+WHY NOTHING CAUGHT IT. tests/test_pass_safety.py:109-128
+(test_no_base_dir_left_in_a_rerooted_path) matches a module-level BASE_DIR
+joined to a re-rooted path and deliberately excludes `base_dir` as a local or a
+parameter (:112-115); 09 and 09b build the path from a local base_dir plus a
+PATHS attribute. core_io.assert_not_primary_tree (src/core_io.py:342) is called
+from one site in src/ (10_SQ2_threshold.py:3060); core_io.write_table
+(:962-978) has no such guard.
+
+AUTHOR DECISION (2026-09-17): the fix is PARKED. It is not part of the CL-2
+restructure batches; it becomes its own declared batch immediately before any
+pass / universe work (mobile homes, the 2022-2025 integration). Until then:
+
+(i)   STANDING RULE: 09_SQ1_national.py and 09b_SQ1_robustness.py must never be
+      run with FIA_PAIR or FIA_UNIVERSE set.
+(ii)  KNOWN WRONG until the fix batch corrects them: the comment block "this
+      stage's data/processed, output/tables and output/logs move under the pass
+      or universe tree" in all five SQ1 stages (09:230-233, 09b:205-208,
+      09c:111-114, 09d:150-153, 09e:146-149) -- for 09 and 09b, output/tables
+      and output/logs do not move. KNOWN DATED:
+      docs/REPORT_passes_universes.md:102-103 lists 09 and 09b as
+      "IDENTICAL ... RUN_ROOT"; that report is a dated record and stays
+      untouched.
+(iii) run_sq1.py is not pass-aware either (REPO_ROOT from `__file__` at :76,
+      "data/processed" relative to it at :113; no mention of FIA_PAIR,
+      FIA_UNIVERSE or run_root), so under a pass its staleness check would look
+      at the primary tree. Parked with the same fix batch.
+
+CONSTRAINT ON CL-2: the restructure batches that touch 09's and 09b's main()
+(B11, B12 below) preserve this root and path behaviour EXACTLY, base_dir joins
+included -- decompose, do not alter. The root-bearing statements move verbatim
+into one helper per stage, so that the fix batch later edits that helper and
+the three other known sites (write_manifest's manifest_path, the retired-file
+guard, the `__main__` log path) and no sequencer part.
+
+## CL-2 B4 — register and docs: the restructure list is built inside CL-2 (2026-09-17)
+
+Text-only batch. Anchor 4602b42 (= CL-2 B3 commit B, the author's capture:
+baseline 74 -> 75, `--check` clean, manifest + 1 line with the predicted hash
+745dae67...d141; suite 2851 passed). This entry records that hash, which the
+B3 entry could not contain because commit A (52adac5) came first.
+
+### 1. Dated reversal: the restructure candidates are BUILT inside CL-2
+
+The CL-2 inventory (agent report, 2026-09-17, section D) said: "Restructure
+candidates go on the register list ONLY -- none are built without the author's
+per-candidate decision at tranche start." AUTHOR DECISION 2026-09-17: reversed.
+R-1 through R-13 are built now, inside CL-2, as a sequence of declared single
+batches -- report first, one verdict per batch, never combined. The author's
+tranche program had assigned this work to a later tranche, "CL-4"; that
+assignment existed only in the author's chat-level program. The one tracked
+mention of the name is docs/decisions_sq2.md:1805 (CL-1 B2b: "the figures
+re-render in the E-series after CL-4"), which names a tranche and assigns no
+restructure work to it.
+
+### 2. The list and its batches
+
+| # | candidate | batch | predicted suite delta |
+|---|---|---|---|
+| R-13 | 09_SQ1_national.py defines its own B19001_MIDPOINTS / B19001_COLS beside core_stats' (equal values, same key order -- measured) | B5 | 0 |
+| R-12 | FIAR_TRACT_FILENAME_TMPL derived by `.replace(` in both 09c and 09d -> one sq1_core helper | B6 | +2 (declared) |
+| R-10 | the retired ledger declarations in tests/test_sq1_regression.py -> a dated record file under docs/; double LEDGER assignment collapsed | B7 | 0 |
+| R-11 | the two uncollected `_retired_*` methods and the registries only they read, in tests/test_regression_counting_unit.py | B8 | 0 |
+| R-5 | 09 table builders. Part 1: build_band_comparison (187), build_benchmark_comparison (151), build_cbo_premium_and_coverage_comparison (145) | B9 | 0 |
+| R-5 | Part 2: build_income_weighting_replication (127), build_h1_summary (116; NOT-IN source lock at tests/test_sq1_core.py:489), build_distribution_table (108) | B10 | +2 (declared) |
+| R-2 | 09 main (179) -> sequencer | B11 | 0 |
+| R-2 | 09b main (104) -> sequencer; source locks tests/test_09b_upstream_alignment.py:486, :502 | B12 | +2 (declared) |
+| R-2 | 09d main (95) -> sequencer | B13 | 0 |
+| R-3 | 09b build_summary (311) | B14 | 0 |
+| R-4 | 09b run_rob1b_income_vintage_tract_level (244); source locks :424, :434; carries the X-021 fix, so the proof includes the B25119_owner run | B15 | +2 (declared) |
+| R-4 | 09b run_rob2_no_contents (231); source locks :680, :704 | B16 | +2 (declared) |
+| R-4 | 09b run_rob4_vintage_crosswalk (230), run_rob5_concentration (163), run_rob7_income_precision (119): ONE batch; splitting stays open if it proves messy at build time | B17 | 0 |
+| R-6 | 09c run_dose_response (145). 14_casestudies.py:1601-1605 sets 09c's module globals with setattr and then calls it, so every new helper reads those globals at call time. 14 is run as a consumer check only and is not edited | B18 | 0 |
+| R-6 | 09d build_robustness_summary (124), report (123), derive_conclusion (107) | B19 | 0 |
+| R-1 | DECLARED ARTEFACT BATCH: the four hand-built manifest writers (09: 163 lines, 09b: 149, 09d: 113, 09e) go through core_io.stage_manifest. Six pinned manifests move (tests/test_sq1_regression.py:984-991); the key diff is measured before it is declared; ledger choreography as in CL-1 B5; the author re-runs 09 and 09b for both bases, 09d, 09e, then re-captures | B20 | 0 |
+| R-7 | declared exemptions, no code: see 3. | this entry | -- |
+| R-8 | the sixteen FIAR_<bracket> columns of the shared fiar_tract parquet | LEAVES CL-2: see 5. | -- |
+| R-9 | 14_casestudies.py writes two *_flazil.csv into SQ1's response tree | MOVED to CL-3.3: see 6. | -- |
+
+Expected running total after B19: 2851 + 10 = 2861; B20 delta 0. Every
+"declared" delta is a pair of parts-list tests (every function of the block is
+on the list; every listed part is reached from the entry point) or, for B6, one
+test parametrised over the two bases. Every other delta is re-measured by
+collect-only in its batch report before commit.
+
+Rules for all of them: one candidate or declared cut = one batch = one commit;
+behaviour-preserving batches move statements into functions and neither edit
+nor reorder a computation; proof form CL-1 B4 -- (a) old-module against
+new-module equivalence on synthetic inputs with negative controls, (b) the
+author's run of the touched stage(s) followed by tests/test_sq1_regression.py
+with the LEDGER EMPTY, which compares all 75 pinned artefacts; source-locked
+functions get their locks widened to ALL parts before anything moves. One
+protocol point is settled in B9, the first batch that needs an author run: a
+run of 09 rewrites the untracked data/processed/fiar_tract_*.parquet, so
+whether that rewrite is byte-identical and what its new mtime does to
+downstream staleness checks is measured there.
+
+### 3. R-7: declared exemptions (no code)
+
+Left as they are, under 95 lines each: 09 build_attrition_table (89),
+build_context_table (88), policy_level_premium_and_coverage (83),
+build_income_moe_diagnostic (81); 09b run_rob3_policy_floor (93); 09c
+build_link_panel (95); 09d build_benchmark_comparison (91), load_tract_year
+(82); 09e compare_one (92); run_sq1.py main (84). Lengths are AST end minus
+start plus one, blank lines included.
+
+### 4. Two dated reversals of "kept in the file as a record" (author, 2026-09-17)
+
+- B7: tests/test_sq1_regression.py says of its spent ledger entries "They are
+  retired rather than deleted. The declarations stay readable in this file"
+  (:884-888). Reversed: the retired material moves, complete, into a dated
+  record file under docs/; nothing is lost. The mechanism (LedgerEntry,
+  `_retire`, LEDGER, the tests) stays.
+- B8: D-CU (this file) and the docstring at
+  tests/test_regression_counting_unit.py:1062-1080 keep the retired
+  window-mode reproduction "as a record". Reversed for the two uncollected
+  methods and for the registries ONLY they read; which registries those are is
+  re-measured by AST at build, not taken from a line list. SUPERSEDED_TABLES,
+  BASELINE_TABLES and BASELINE_PARQUETS have live readers and stay, as do the
+  fixture trees tests/baseline/tables and tests/baseline/data.
+
+### 5. R-8 leaves CL-2: folded into the pre-extension re-run (author, 2026-09-17)
+
+Reverses "build now" for this one candidate, on the cost evidence below. R-8 is
+parked beside the X-025 fix batch: both belong to the declared pre-extension
+work. Recorded basis (agent measurement, 2026-09-17):
+
+- Data side: exactly four pinned baseline entries change, each losing sixteen
+  columns -- data/processed/fiar_tract_B19013_2023.parquet,
+  fiar_tract_B19013_2024.parquet, fiar_tract_B25119_owner_2023.parquet,
+  fiar_tract_B25119_owner_2024.parquet. The other eight data-side entries are
+  07's and carry no FIAR_ column.
+- Sixteen tracked manifests under output/tables record a fiar_tract input hash
+  (SQ1 seven, SQ2 three, the HLS mandatory-points manifest, SQ3 two, case
+  studies two, figures one); each becomes a stale record unless its stage is
+  re-run. That is in effect a full final re-run plus a re-capture of both
+  baselines (sq1_current, sq2_current), all of it the author's.
+- Tests: minus seven -- TestFiarKFormula in tests/test_fiar.py (six) and
+  test_bracket_ratios_use_the_mean_premium in tests/test_sq1_core.py (one);
+  one assertion edited (the sixteen FIAR_hh_ columns in
+  TestDownstreamCompatibility).
+- Inside the extension run, which rewrites all of that anyway, R-8 costs one
+  code batch. Until then the comments corrected in CL-2 B1 (D2, D3) already say
+  that no stage reads these columns.
+
+### 6. R-9 moved to CL-3.3 (author, 2026-09-17)
+
+Every file a fix touches belongs to the case-study tranche: src/14_casestudies.py
+(the override of 09c's two output names and the results directory), the two
+tracked *_flazil.csv under output/tables/sq1/response/, and their copies under
+output/tables/casestudies/fl_az_il/. No CL-2 module changes; 09c writes wherever
+its globals point. Two notes for CL-3.3, not touched here:
+src/14_casestudies.py:79 attributes run_dose_response to 09_SQ1_national (it is
+09c's), and :1591 says "*_flaz" where the files are *_flazil.
+
+### 7. Closing statement on X-021's docstring claim
+
+The BasisSpec docstring (src/sq1_core.py, rescue_from_brackets) was verified
+correct on disk: FALSE means the basis may not be vintage-rescued at all, and
+07's rescue_vintage_tracts raises when called with it (07:1253-1255;
+INCOME_DEFINITIONS True for B19013, False for B25119_owner). The X-021 entry's
+statement that the docstring was corrected "in the same commit" is
+unverifiable: `git log -S` on the term matches only the 2026-07-28 rename. The
+text is right either way.
+
+### 8. Docs rot fixed, and two notes for the record
+
+- run_sq1.py module docstring: "08 and 10-13 belong to other research
+  questions" -- stages 14, 14b and 15 exist and there is no stage 12. Now
+  "08 and 10-15 belong to other research questions or serve all of them".
+  The only change to that file; its stripped AST is identical.
+- run_sq1.py lists only the gradient and association tables as 09c's outputs,
+  not the slope-diagnostics table pinned in B3. The list feeds an mtime
+  staleness check and nothing else; no effect, not changed.
+- Still standing from B3: 09c's own manifest omits the slope-diagnostics table
+  from its outputs list.
