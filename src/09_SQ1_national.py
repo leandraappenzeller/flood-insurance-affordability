@@ -2807,28 +2807,27 @@ def remove_stale_outputs(base_dir: str, warnings: list[str]) -> list[dict[str, s
 # MAIN  (orchestration only)
 # =============================================================
 
-def main(report_mode: str = "summary") -> None:
-    started = time.time()
+def _resolve_run_dirs() -> tuple[str, str, str, str, str, str]:
+    """Every root and directory main() works with, resolved in ONE place.
+
+    Moved here VERBATIM from the head of main() (CL-2 B11); no expression was changed. The
+    base_dir joins below are the subject of the register entry X-025 in
+    docs/decisions_sq1.md: under a pass or universe they keep addressing the repository
+    tree. That fix is parked by author decision and is NOT made here; when it is made, this
+    function is where it goes, together with write_manifest's manifest_path,
+    remove_stale_outputs and the log path under `__main__`."""
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
     primary_dir = os.path.join(base_dir, PATHS.primary_dir)
     illus_dir   = os.path.join(base_dir, PATHS.illustrative_dir)
     diag_dir    = os.path.join(base_dir, PATHS.diagnostics_dir)
     nfip_path   = os.path.join(proc_dir, NFIP_ANALYSIS_FILENAME)
+    return base_dir, proc_dir, primary_dir, illus_dir, diag_dir, nfip_path
 
-    written: list[str] = []
-    warnings: list[str] = []
 
-    # A7: refuse to produce artefacts that correspond to no commit. Checked
-    # BEFORE any work, so a dirty tree costs nothing but the message.
-    git = core_io.require_clean_working_tree(base_dir, ALLOW_DIRTY, "09_SQ1_national.py")
-
-    # The CPI-U annual averages, read and validated from the version-controlled
-    # reference table BEFORE any work: a missing or malformed deflator should cost
-    # the run its first second, not its last. The table is passed to the functions
-    # that deflate; nothing reaches for a global.
-    cpi_u = core_io.load_cpi_u(base_dir, YEARS)
-
+def _build_and_write_tract_files(proc_dir: str, base_dir: str,
+                                 written: list[str]) -> dict[int, pd.DataFrame]:
+    """The shared fiar_tract file of every year, built, validated and written."""
     # ---- compute ------------------------------------------------------
     # EXACTLY ONE basis, EXACTLY ONE tract file per year. Every frame is checked
     # against the basis this run was invoked with before anything is written, so
@@ -2845,9 +2844,13 @@ def main(report_mode: str = "summary") -> None:
         df_fiar.to_parquet(out_path, index=False)
         written.append(core_io.project_relative(out_path, base_dir))
         df_fiar_by_year[year] = df_fiar
+    return df_fiar_by_year
 
-    assert_no_other_basis_written(written)
 
+def _read_match_bookkeeping(
+    proc_dir: str, warnings: list[str],
+) -> tuple[str, pd.DataFrame | None, str, pd.DataFrame | None]:
+    """07's two bookkeeping tables (raw in-force counts, unmatched tracts), where present."""
     counts_name = FIAR_SAMPLE_COUNTS_FILENAME_TMPL.format(basis=BASIS.basis)
     counts_path = os.path.join(proc_dir, counts_name)
     df_counts = (pd.read_csv(counts_path).set_index("year")
@@ -2860,7 +2863,15 @@ def main(report_mode: str = "summary") -> None:
         warnings.append(f"{counts_name} absent — raw in-force totals unavailable")
     if df_unmatched is None:
         warnings.append(f"{unmatched_name} absent — ACS match rate unavailable")
+    return counts_path, df_counts, unmatched_path, df_unmatched
 
+
+def _audit_primary_year(
+    df_fiar_by_year: dict[int, pd.DataFrame], df_counts: pd.DataFrame | None,
+    df_unmatched: pd.DataFrame | None, warnings: list[str],
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Table 01 and the primary-year frame; refuses a primary year that is not fully
+    rated under RR 2.0 and reconciles its counts."""
     df_audit = build_sample_audit(df_fiar_by_year, df_counts, df_unmatched)
 
     primary = df_fiar_by_year[PRIMARY_YEAR]
@@ -2880,7 +2891,14 @@ def main(report_mode: str = "summary") -> None:
 
     core.reconcile_counts(int(audit_primary["n_tracts"]), int(audit_primary["n_policies"]),
                           primary, f"{PRIMARY_YEAR} primary sample")
+    return df_audit, primary
 
+
+def _policy_level_block(
+    nfip_path: str, df_fiar_by_year: dict[int, pd.DataFrame], primary: pd.DataFrame,
+    cpi_u: dict[int, float],
+) -> tuple[dict, dict, pd.DataFrame, dict[str, pd.DataFrame], pd.DataFrame]:
+    """Everything that needs the policy-level file, inside ONE DuckDB connection."""
     # The policy-level premium/coverage record is read FIRST: the benchmark
     # table reports the coverage behind its ratio, so the query has to precede
     # it. Everything else in the DuckDB block is unchanged.
@@ -2916,7 +2934,15 @@ def main(report_mode: str = "summary") -> None:
         df_unstable = build_unstable_ranking(con, nfip_path, PRIMARY_YEAR)
     finally:
         con.close()
+    return premium_by_year, premium_cbo_aligned_by_year, df_ctx, illustrations, df_unstable
 
+
+def _build_tables(
+    primary: pd.DataFrame, df_fiar_by_year: dict[int, pd.DataFrame], premium_by_year: dict,
+    premium_cbo_aligned_by_year: dict, cpi_u: dict[int, float], df_audit: pd.DataFrame,
+    df_unmatched: pd.DataFrame | None,
+) -> tuple[pd.DataFrame, ...]:
+    """The primary and diagnostic tables, in the order they have always been built."""
     df_dist  = build_distribution_table(primary, PRIMARY_YEAR)
     df_bench = build_benchmark_comparison(primary, PRIMARY_YEAR,
                                           premium_by_year[PRIMARY_YEAR],
@@ -2931,7 +2957,17 @@ def main(report_mode: str = "summary") -> None:
     df_attrition = build_attrition_table(df_audit, df_unmatched)
     df_moe       = build_income_moe_diagnostic(df_fiar_by_year)
     df_incw      = build_income_weighting_replication(df_fiar_by_year)
+    return df_dist, df_bench, df_h1, df_band, df_pct, df_attrition, df_moe, df_incw
 
+
+def _write_tables(
+    df_audit: pd.DataFrame, df_dist: pd.DataFrame, df_bench: pd.DataFrame, df_h1: pd.DataFrame,
+    df_ctx: pd.DataFrame, df_pct: pd.DataFrame, df_band: pd.DataFrame,
+    illustrations: dict[str, pd.DataFrame], df_unstable: pd.DataFrame,
+    df_attrition: pd.DataFrame, df_moe: pd.DataFrame, df_incw: pd.DataFrame,
+    primary_dir: str, illus_dir: str, diag_dir: str, written: list[str], base_dir: str,
+) -> None:
+    """Every table this stage writes, in the order the manifest lists them."""
     # ---- write --------------------------------------------------------
     core_io.write_table(df_audit,  primary_dir, OUT_AUDIT,       written, base_dir)
     core_io.write_table(df_dist,   primary_dir, OUT_DISTRIB,     written, base_dir)
@@ -2948,11 +2984,10 @@ def main(report_mode: str = "summary") -> None:
         core_io.write_table(df_moe, diag_dir, OUT_INCOME_MOE, written, base_dir)
         core_io.write_table(df_incw, diag_dir, OUT_INCOME_WEIGHTING, written, base_dir)
 
-    # AFTER the tables are written, never before: the guard deletes a superseded
-    # file only once its canonical replacement exists on disk, and the
-    # replacements are the tables above.
-    stale_log = remove_stale_outputs(base_dir, warnings)
 
+def _hashed_inputs(proc_dir: str, base_dir: str, counts_path: str, unmatched_path: str,
+                   nfip_path: str) -> tuple[list[str], dict[str, str]]:
+    """The inputs of this run's basis, and the hash of each one that exists."""
     # The manifest hashes the inputs of THIS run's basis — the only basis whose
     # files this run read or wrote.
     input_paths = [
@@ -2965,10 +3000,16 @@ def main(report_mode: str = "summary") -> None:
         core_io.project_relative(p, base_dir): core_io.sha256_file(p)
         for p in input_paths if os.path.exists(p)
     }
-    manifest = write_manifest(base_dir, input_hashes, written, warnings,
-                              time.time() - started, df_bench, df_audit, df_band,
-                              stale_log, git, input_paths)
+    return input_paths, input_hashes
 
+
+def _print_report(
+    df_audit: pd.DataFrame, df_dist: pd.DataFrame, df_bench: pd.DataFrame, df_band: pd.DataFrame,
+    df_h1: pd.DataFrame, df_ctx: pd.DataFrame, illustrations: dict[str, pd.DataFrame],
+    manifest: dict, written: list[str], df_attrition: pd.DataFrame,
+    input_hashes: dict[str, str], warnings: list[str], report_mode: str,
+) -> None:
+    """The console report, in its fixed order, and the warnings after it."""
     # ---- report -------------------------------------------------------
     report_header()
     report_sample_and_definitions(df_audit)
@@ -2986,6 +3027,59 @@ def main(report_mode: str = "summary") -> None:
         print(f"\n{'-' * 70}\nWarnings ({len(warnings)})\n{'-' * 70}")
         for w in warnings:
             print(f"  ! {w}")
+
+
+def main(report_mode: str = "summary") -> None:
+    started = time.time()
+    base_dir, proc_dir, primary_dir, illus_dir, diag_dir, nfip_path = _resolve_run_dirs()
+
+    written: list[str] = []
+    warnings: list[str] = []
+
+    # A7: refuse to produce artefacts that correspond to no commit. Checked
+    # BEFORE any work, so a dirty tree costs nothing but the message.
+    git = core_io.require_clean_working_tree(base_dir, ALLOW_DIRTY, "09_SQ1_national.py")
+
+    # The CPI-U annual averages, read and validated from the version-controlled
+    # reference table BEFORE any work: a missing or malformed deflator should cost
+    # the run its first second, not its last. The table is passed to the functions
+    # that deflate; nothing reaches for a global.
+    cpi_u = core_io.load_cpi_u(base_dir, YEARS)
+
+    df_fiar_by_year = _build_and_write_tract_files(proc_dir, base_dir, written)
+
+    assert_no_other_basis_written(written)
+
+    counts_path, df_counts, unmatched_path, df_unmatched = _read_match_bookkeeping(
+        proc_dir, warnings)
+
+    df_audit, primary = _audit_primary_year(df_fiar_by_year, df_counts, df_unmatched,
+                                            warnings)
+
+    (premium_by_year, premium_cbo_aligned_by_year, df_ctx, illustrations,
+     df_unstable) = _policy_level_block(nfip_path, df_fiar_by_year, primary, cpi_u)
+
+    (df_dist, df_bench, df_h1, df_band, df_pct, df_attrition, df_moe,
+     df_incw) = _build_tables(primary, df_fiar_by_year, premium_by_year,
+                              premium_cbo_aligned_by_year, cpi_u, df_audit, df_unmatched)
+
+    _write_tables(df_audit, df_dist, df_bench, df_h1, df_ctx, df_pct, df_band, illustrations,
+                  df_unstable, df_attrition, df_moe, df_incw, primary_dir, illus_dir,
+                  diag_dir, written, base_dir)
+
+    # AFTER the tables are written, never before: the guard deletes a superseded
+    # file only once its canonical replacement exists on disk, and the
+    # replacements are the tables above.
+    stale_log = remove_stale_outputs(base_dir, warnings)
+
+    input_paths, input_hashes = _hashed_inputs(proc_dir, base_dir, counts_path,
+                                               unmatched_path, nfip_path)
+    manifest = write_manifest(base_dir, input_hashes, written, warnings,
+                              time.time() - started, df_bench, df_audit, df_band,
+                              stale_log, git, input_paths)
+
+    _print_report(df_audit, df_dist, df_bench, df_band, df_h1, df_ctx, illustrations,
+                  manifest, written, df_attrition, input_hashes, warnings, report_mode)
 
 
 if __name__ == "__main__":
