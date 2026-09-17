@@ -82,6 +82,19 @@ output/*
 output/tables/diagnostics/equity_reconstruction/candidate/11_landscape_tract_measures_2024.csv
 output/tables/sq3/landscape/11_landscape_tract_measures_2024.csv
 
+# CL-1.5 (2026-09-17, author decisions). These rules sit BELOW the
+# `!output/tables/**/*.parquet` rescue on purpose: a later rule wins.
+# 09c's per-observation slope residuals (~11.9 MB): rewritten on EVERY 09c run,
+# never read by any stage, figure or test. The citable form is the tracked
+# fiar_response_slope_diagnostics.csv beside it.
+output/tables/sq1/response/fiar_response_slope_residuals.parquet
+# The three bulk files of the SFH denominator audit (13.7 MB tract table, two
+# 2.9 MB B25032 input pulls): deleted 2026-09-17 while the other 30 audit files
+# were tracked; a re-run of scripts/nfip_sfh_denominator_audit.py or
+# scripts/sfh_denominator_fetch_b25032.py writes them again, and they stay out.
+output/tables/diagnostics/nfip_sfh_denominator_audit/05_denominator_uncertainty.csv
+output/tables/diagnostics/nfip_sfh_denominator_audit/input/input_b25032_*.parquet
+
 # =============================================================
 # TIME PASSES AND UNIVERSES  (A3 root split, 2026-08-25)
 # =============================================================

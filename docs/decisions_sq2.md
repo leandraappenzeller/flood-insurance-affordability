@@ -1904,3 +1904,157 @@ package with the full ledger choreography, commits 43b2e03 / 725a930 / b960e7a /
 6092321) and B6 (this entry). SQ2 was declared clean on evidence after B4b-2.
 Open beyond CL-1: X-022, X-023, the snapshot_run question, the two parked
 findings above, and the ruff configuration.
+
+
+---
+
+## CL-1.5 — SQ4-residue triage: four author decisions (2026-09-17)
+
+Anchor 0be917d (CL-1 closed, 2853 passed). Two commits:
+1. the author's tracking commit **62bd62d** on sq-analysis, made in
+   C:\thesis\Code: 288 files added, nothing modified (moves, promotions and
+   deletions of never-tracked files). Suite at 62bd62d: 2853 passed, 0 failed
+   (author's run).
+2. this batch on threshold-cleanup, fast-forwarded onto 62bd62d: 15 script
+   deletions, three .gitignore rules, this entry. Code-free for every stage:
+   no file under src/ or tests/ changes. Predicted suite delta 0 (static
+   evidence below); the acceptance run is the author's, after the ff-merge.
+
+Before: 16 untracked artefact entries under output/
+(`untracked_artefacts_ignored: 16` in the 2026-09-16 stage manifests -- the
+twelve directories of docs/REPORT_repull.md:38-49 plus four parquets).
+After: 0. The next stage runs will record 0 instead of 16.
+
+### Decision 1 -- the SQ4-era evidence is TRACKED under a name without "sq4"
+
+    output/tables/sq4/diagnostics/<x>
+ -> output/tables/diagnostics/equity_archive_pre_reconstruction/<x>
+
+The inner `diagnostics/` level is dropped (output/tables/sq4/ held nothing
+else). 196 files (195 csv, 1 md; 568,787 bytes), never tracked before, moved
+byte for byte. Content: the decision evidence of the equity analysis from
+BEFORE the 2026-08-19 reconstruction -- the D1 two-part specification, contract
+terms, deductibles, contents take-up, coverage per policy, and the Conley/SHAC
+spatial-inference robustness tables. It is NOT case-study material, and no
+current stage, figure or test reads it.
+
+HISTORICAL DOCUMENTS KEEP THEIR WORDING. Every mention of
+`output/tables/sq4/diagnostics/` in docs/decisions_sq4.md,
+docs/preregistration_sq4.md, docs/sq3_results_manifest.md:67,
+docs/provenance_inventory.md:67, docs/REPORT_repull.md:49 and
+docs/REPORT_data_methods_statusquo.md resolves through the mapping above.
+docs/sq2_parked_items.md:36 ("`output/tables/sq4/` folder name is stale") is
+closed by this decision; the parked-items file is append-only and is not edited.
+
+Also in the archive, under `h8_mandatory_purchase/` (13 files): the H8 data-gate
+record h8_mandatory_purchase_data_gate.md (28,590 bytes, sha256 190be417...5855),
+the eleven numbered tables it cites by name (01_flag_lineage.csv ...
+11_old_proxy_relationships.csv) and provenance.json -- rescued from
+output/tables/diagnostics/h8_mandatory_purchase/ before that folder was deleted
+(Decision 3), so that the record does not point at evidence that no longer
+exists. The thirteen `_part*` working files of that folder (11.4 MB) were not
+rescued. 196 + 13 = 209 files in the archive.
+
+Residue: the EMPTY directory output/tables/sq4/ survived `rmdir` in the author's
+tree on 2026-09-17 (an editor held a handle on it). Git does not see empty
+directories; it goes with the next machine restart and carries no content.
+
+### Decision 2 -- fifteen scripts DELETED
+
+scripts/sq4_*.py (14 files) and scripts/draw_sq4_presentation.py, 15,164 lines
+(15,015 + 149, as counted by git).
+None was runnable at 0be917d: all fourteen call `prepare_analysis_universe` on
+11_SQ3_equity.py, which has not defined it since the reconstruction (it lives in
+sq3_equity_compat.py and 11c only), and eleven of them call symbols that are
+absent from all of src/ (build_d1_samples, _d1_design, D1_PRIMARY,
+build_ccs_sample, breusch_pagan, reset_test among them); the presentation driver
+replays the `_SQ4_TAB` / `_sq4_read` cells that src/13_figures.py:9401-9404
+records as gone. Static evidence; none was executed. No test bound them -- their
+tests went with 173fcf2 (2026-08-14). Their OUTPUTS, the spatial-inference
+tables included, are preserved by Decision 1; the CODE is recoverable from git
+history at 0be917d.
+
+THIS ENTRY SUPERSEDES docs/decisions_sq4.md:2148-2150 ("`scripts/sq4_*.py` and
+`output/tables/sq4/diagnostics/` likewise: they are the record of decisions
+taken while the analysis was SQ4, and frozen provenance strings name them").
+The scripts are gone; the outputs live at the Decision-1 path. That sentence
+stays as written, as a dated record.
+
+Every remaining textual hit on the fifteen names (repo-wide, all extensions),
+all inert and none edited: docs/decisions_sq4.md:615, 667, 1150, 2148;
+docs/preregistration_sq4.md:962; docs/figure_pipeline_freeze_2026-08-17.md:139;
+docs/FINAL_ANALYSIS_READINESS_DIAGNOSTIC.md:343, 481, 884, 1014;
+docs/REPORT_data_methods_statusquo.md:73, 1484, 2880, 2917, 2931, 3238, 3239,
+3276, 3278-3291 (its file inventory lists the scripts as of its own date);
+output/tables/diagnostics/equity_reconstruction/equity_reconstruction_report.md:312
+(a frozen receipt). Zero hits in src/, tests/, the other scripts and the config
+files. tests/test_sq2_cleanup.py:195-196 globs scripts/**/*.py for its
+absence-lock scan; deleting scripts only shrinks its target list.
+
+scripts/equity_2022_audit/ is NOT SQ4 residue -- it carries the 2022-extension
+audit adopted on 2026-08-25 -- and is untouched.
+
+### Decision 3 -- the remaining untracked entries
+
+DELETED (never tracked, NOT recoverable from git; no tracked code or test read
+any of them): output/tables/diagnostics/ crs_2024_vintage, crs_mapping,
+h8_mandatory_purchase (after the Decision-1 rescue), h9c_snapshot_alignment,
+mlp_hotspots, nfip_community_status_2024; output/tables/sq3/diagnostics; the
+three bulk files of nfip_sfh_denominator_audit (05_denominator_uncertainty.csv,
+input/input_b25032_{2023,2024}.parquet); and
+output/tables/sq1/response/fiar_response_slope_residuals.parquet. The audit
+documents docs/11_crs_*, docs/11_h9c_april_vs_december_*,
+docs/11_multiple_loss_* and docs/11_nfip_community_* keep their wording; the
+tables they describe no longer exist.
+
+TRACKED (in 62bd62d): output/tables/diagnostics/ h9_politics (2 files),
+h9c_utah (21), nri_eal_equity_audit (23), nfip_sfh_denominator_audit (30 of 33),
+and sq2_trim_sse_profile_{CER,CDI,DII}.parquet -- the last three close
+docs/REPORT_data_methods_statusquo.md:2872 ("IMPLEMENTED, NOT MATERIALISED").
+209 + 2 + 21 + 23 + 30 + 3 = 288.
+
+IGNORED from now on (.gitignore, this batch; the rules sit below the
+`!output/tables/**/*.parquet` rescue because a later rule wins):
+- output/tables/sq1/response/fiar_response_slope_residuals.parquet -- 09c
+  rewrites it on every run and nothing reads it; the citable form is the tracked
+  fiar_response_slope_diagnostics.csv beside it. One inert mention remains:
+  tests/baseline/sq2_current/MANIFEST.json:23 lists the path as a `??` dirty
+  entry of its capture date.
+- the three bulk denominator-audit files above -- a re-run of
+  scripts/nfip_sfh_denominator_audit.py or scripts/sfh_denominator_fetch_b25032.py
+  writes them again, and they stay out.
+
+### Decision 4 -- case studies KEPT unchanged; the elimination option is recorded
+
+src/14_casestudies.py and src/14b_casestudies_robustness.py stay. Recorded for
+the FIGURE SERIES: elimination is a figure batch, not a deletion. Its scope is
+2 stages (2,148 + 478 = 2,626 lines), 2 test files (24 tests), 20 tracked artefacts (18 under
+output/tables/casestudies/fl_az_il/ plus the two *_flazil.csv that 14 writes
+into output/tables/sq1/response/), the primary-pass stage list at
+src/core_io.py:395-396 with tests/test_pass_safety.py:272-273, and the three
+dependent figures sq3_fl_az_il_national_distribution,
+sq3_risk_vs_burden_normalisation and sq3_fl_az_il_fiar_level_comparison
+(registry, declared sources, drawing blocks, figures manifest, and the five
+cases at tests/test_figure_input_contracts.py:509-521, which assert the files
+exist). It would remove the legacy-H4 51-state FIAR-rank vs flood-EAL
+correlation and the state-level tsunami robustness from the thesis. Everything
+involved is tracked, so git history suffices for recovery -- unlike the
+Decision-3 deletions.
+
+### Markers (not fixed here; fixed by whichever tranche next touches the file)
+
+- M-1 tests/capture_sq2_baseline.py:241 -- the rationale "This repository lives
+  inside a OneDrive..." is outdated since the 2026-09-17 move of the author's
+  tree to C:\thesis\Code; the "OneDrive sync" hint in the error text at :288 is
+  the same family.
+- M-2 scripts/equity_2022_audit/a00_issue_log.py:29 -- records the observed
+  `C:\Users\User\OneDrive - ...\FimaNfipPoliciesV2.parquet` NFIP_PATH; a dated
+  observation of a path that no longer exists in any form.
+- NOT markers: the OneDrive-relative paths in
+  output/tables/diagnostics/equity_2022_extension_audit/shadow_receipts/*.json
+  are historical provenance and stay as recorded.
+
+Lesson recorded for future command manifests: a negative-check pattern must be a
+full path, not a fragment -- the `_part` fragment in the 2026-09-17 staging check
+matched 47 legitimate archive files (the D1 two-part tables) and had to be
+cleared by inspection.
