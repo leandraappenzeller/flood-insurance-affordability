@@ -928,6 +928,20 @@ class TestSummaryModeOutput:
 # 11 — DOWNSTREAM SCHEMA STABILITY
 # =============================================================
 
+class TestTractFilenameTemplate:
+    """09c and 09d read ONE fixed basis and format the tract filename with the
+    year alone. The template they use comes from one sq1_core function, and it
+    must name exactly the file 09 writes for that basis."""
+
+    @pytest.mark.parametrize("basis", list(core.INCOME_BASIS_CHOICES))
+    def test_the_fixed_basis_template_names_the_file_09_writes(self, basis):
+        tmpl = core.fiar_tract_filename_tmpl(basis)
+        assert tmpl == f"fiar_tract_{basis}_{{year}}.parquet"
+        assert "{basis}" not in tmpl and "{year}" in tmpl
+        assert tmpl.format(year=2024) == core.FIAR_TRACT_FILENAME_TMPL.format(
+            basis=basis, year=2024)
+
+
 @needs_outputs
 class TestDownstreamCompatibility:
     """The shared fiar_tract files are the contract with 10/11/13/14. Their

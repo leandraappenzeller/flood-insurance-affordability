@@ -533,6 +533,18 @@ FIAR_TRACT_FILENAME_TMPL: str         = "fiar_tract_{basis}_{year}.parquet"
 FIAR_SAMPLE_COUNTS_FILENAME_TMPL: str = "fiar_sample_counts_{basis}.csv"
 UNMATCHED_TRACTS_FILENAME_TMPL: str   = "fiar_unmatched_tracts_{basis}.csv"
 
+
+def fiar_tract_filename_tmpl(basis: str) -> str:
+    """The tract-file template with *basis* filled in and `{year}` left open.
+
+    For the stages that read ONE fixed basis (09c, 09d): they format the result
+    with the year alone. Both used to derive it themselves with the same
+    `.replace("{basis}", ...)` expression; this is that expression, once.
+    *basis* is substituted as given and is not validated here — the caller's
+    own basis assertion on the file it opens is what guards the value.
+    """
+    return FIAR_TRACT_FILENAME_TMPL.replace("{basis}", basis)
+
 # Basis -> output tree. The B19013 entry reproduces the paths every downstream
 # script (09c, 09d, and the out-of-scope 10-13) already reads BY PATH, so it may
 # not be renamed without changing them too.

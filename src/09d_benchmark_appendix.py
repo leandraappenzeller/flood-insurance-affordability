@@ -232,8 +232,7 @@ SENSITIVITY_TOLERANCE_REL_PERCENT: float = 10.0
 # below are both derived from it.
 ANALYSIS_INCOME_BASIS: str = "B19013"
 
-FIAR_TRACT_FILENAME_TMPL = core.FIAR_TRACT_FILENAME_TMPL.replace(
-    "{basis}", ANALYSIS_INCOME_BASIS)
+FIAR_TRACT_FILENAME_TMPL = core.fiar_tract_filename_tmpl(ANALYSIS_INCOME_BASIS)
 
 # The denominator's full definition, resolved from the PRIMARY MANIFEST by
 # set_basis_from_primary_manifest() before any table is built.

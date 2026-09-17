@@ -184,8 +184,7 @@ RANDOM_SEED: int = 42
 ANALYSIS_INCOME_BASIS: str = "B19013"
 
 # The shared tract file this analysis reads (owned and written by 09).
-FIAR_TRACT_FILENAME_TMPL = _core.FIAR_TRACT_FILENAME_TMPL.replace(
-    "{basis}", ANALYSIS_INCOME_BASIS)
+FIAR_TRACT_FILENAME_TMPL = _core.fiar_tract_filename_tmpl(ANALYSIS_INCOME_BASIS)
 
 def _assert_income_basis(path: str) -> None:
     """Fail loudly unless *path* carries ANALYSIS_INCOME_BASIS.
