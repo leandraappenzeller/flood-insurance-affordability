@@ -604,6 +604,66 @@ def _distribution_vector(
     return tuple(float(stats[n]) for n in names)
 
 
+def _distribution_interval(
+    counties: np.ndarray, values: np.ndarray, w: np.ndarray, names: list[str],
+    weighting: str, year: int, n_boot: int, seed: int,
+) -> tuple[np.ndarray, int]:
+    """ONE shared county-block resample for every statistic of one weighting: the draws
+    and how many of them were finite."""
+    # w is bound as a default so the closure cannot pick up the NEXT
+    # weighting's array if this loop is ever made lazy.
+    boot = core.county_block_bootstrap(
+        counties,
+        lambda idx, w=w: _distribution_vector(values[idx], w[idx], names),
+        n_boot, seed)
+    n_valid = core.valid_draws(boot)
+    if n_valid < MIN_VALID_DRAW_SHARE * n_boot:
+        raise ValueError(
+            f"[distribution {weighting} {year}] only {n_valid:,}/{n_boot:,} "
+            f"bootstrap draws were finite (minimum {MIN_VALID_DRAW_SHARE:.0%}) "
+            "- refusing to report intervals.")
+    return boot, n_valid
+
+
+def _distribution_row(
+    year: int, definition: str, weighting: str, name: str, est: float, ci_lo: float,
+    ci_hi: float, is_ratio: bool, share_stats: set[str], n_tracts: int, n_policies: int,
+    n_boot: int, n_valid: int, seed: int,
+) -> dict[str, object]:
+    """One row of table 02, in column order."""
+    return {
+        "year": year,
+        "fiar_definition": definition,
+        "fiar_formula": core.fiar_formula(definition, BASIS),
+        "weighting": weighting,
+        "weighting_interpretation": core.WEIGHTING_INTERPRETATION[weighting],
+        "statistic": name,
+        "estimate": est,
+        # percent form only where the statistic IS a share of income
+        # or a share of the sample; a ratio-of-percentiles has none.
+        "estimate_percent": (
+            float("nan") if is_ratio else 100.0 * est),
+        "ci_low": ci_lo,
+        "ci_high": ci_hi,
+        "ci_low_percent": float("nan") if is_ratio else 100.0 * ci_lo,
+        "ci_high_percent": float("nan") if is_ratio else 100.0 * ci_hi,
+        "unit": ("ratio of percentiles" if is_ratio
+                 else "share of sample" if name in share_stats
+                 else "share of household income"),
+        "n_tracts": n_tracts,
+        "n_policies": n_policies,
+        "sample_definition": SAMPLE_DEFINITION,
+        "ci_level": 95.0,
+        "bootstrap_unit": BOOTSTRAP_UNIT,
+        "bootstrap_draws": n_boot,
+        "valid_draws": n_valid,
+        "seed": seed,
+        "shared_resample": (
+            "every statistic under this weighting comes from ONE "
+            "resample, so the intervals are mutually coherent"),
+    }
+
+
 def build_distribution_table(
     df: pd.DataFrame,
     year: int,
@@ -663,54 +723,16 @@ def build_distribution_table(
             stats = core.distribution_stats(values, w)
             names = [k for k in stats if k not in ("n_obs", "sum_weights")]
 
-            # w is bound as a default so the closure cannot pick up the NEXT
-            # weighting's array if this loop is ever made lazy.
-            boot = core.county_block_bootstrap(
-                counties,
-                lambda idx, w=w: _distribution_vector(values[idx], w[idx], names),
-                n_boot, seed)
-            n_valid = core.valid_draws(boot)
-            if n_valid < MIN_VALID_DRAW_SHARE * n_boot:
-                raise ValueError(
-                    f"[distribution {weighting} {year}] only {n_valid:,}/{n_boot:,} "
-                    f"bootstrap draws were finite (minimum {MIN_VALID_DRAW_SHARE:.0%}) "
-                    "- refusing to report intervals.")
+            boot, n_valid = _distribution_interval(
+                counties, values, w, names, weighting, year, n_boot, seed)
 
             for col, name in enumerate(names):
                 est = stats[name]
                 ci_lo, ci_hi = core.percentile_ci(boot[:, col], 95.0)
                 is_ratio = name in ratio_stats
-                rows.append({
-                    "year": year,
-                    "fiar_definition": definition,
-                    "fiar_formula": core.fiar_formula(definition, BASIS),
-                    "weighting": weighting,
-                    "weighting_interpretation": core.WEIGHTING_INTERPRETATION[weighting],
-                    "statistic": name,
-                    "estimate": est,
-                    # percent form only where the statistic IS a share of income
-                    # or a share of the sample; a ratio-of-percentiles has none.
-                    "estimate_percent": (
-                        float("nan") if is_ratio else 100.0 * est),
-                    "ci_low": ci_lo,
-                    "ci_high": ci_hi,
-                    "ci_low_percent": float("nan") if is_ratio else 100.0 * ci_lo,
-                    "ci_high_percent": float("nan") if is_ratio else 100.0 * ci_hi,
-                    "unit": ("ratio of percentiles" if is_ratio
-                             else "share of sample" if name in share_stats
-                             else "share of household income"),
-                    "n_tracts": n_tracts,
-                    "n_policies": n_policies,
-                    "sample_definition": SAMPLE_DEFINITION,
-                    "ci_level": 95.0,
-                    "bootstrap_unit": BOOTSTRAP_UNIT,
-                    "bootstrap_draws": n_boot,
-                    "valid_draws": n_valid,
-                    "seed": seed,
-                    "shared_resample": (
-                        "every statistic under this weighting comes from ONE "
-                        "resample, so the intervals are mutually coherent"),
-                })
+                rows.append(_distribution_row(
+                    year, definition, weighting, name, est, ci_lo, ci_hi, is_ratio,
+                    share_stats, n_tracts, n_policies, n_boot, n_valid, seed))
     return pd.DataFrame(rows)
 
 
@@ -1112,26 +1134,9 @@ def build_benchmark_comparison(
     return pd.DataFrame(rows)
 
 
-def build_h1_summary(df_benchmark: pd.DataFrame, year: int) -> pd.DataFrame:
-    """
-    The single H1 verdict (primary table 04), derived entirely from table 03 —
-    no statistic is recomputed here.
-
-    The verdict is associational. Nothing in this design identifies a
-    counterfactual, so no causal claim is permitted: the outputs may say the
-    post-RR 2.0 measure is higher than the historical benchmark, never that
-    RR 2.0 raised FIAR by any amount.
-
-    The verdict is a function of the CBO comparison ALONE. No supplementary
-    comparison enters it — see the module docstring.
-    """
-    cbo = df_benchmark[df_benchmark["benchmark_id"] == "CBO"].iloc[0]
-
-    overall = core.h1_overall_verdict(
-        str(cbo["h1_verdict_this_benchmark"]),
-        str(cbo["comparability_status"]),
-    )
-
+def _h1_qualitative_position(cbo: pd.Series) -> tuple[str, str, bool, str]:
+    """Where the estimate and the benchmark fall against CBO's own characterisation of its
+    result, and the sentence that says so (the caller screens its wording)."""
     # CBO'S OWN CHARACTERISATION OF ITS RESULT, and where each quantity actually
     # falls against it.
     #
@@ -1162,8 +1167,11 @@ def build_h1_summary(df_benchmark: pd.DataFrame, year: int) -> pd.DataFrame:
         f"{100 * float(cbo['estimate']):.2f}% estimate falls {est_pos} it, "
         f"{ci_clause}. That one percent is CBO's description of its own result "
         f"and is not an affordability standard; it enters no verdict here.")
-    core.assert_no_prohibited_wording(qualitative, f"H1 qualitative {year}")
+    return est_pos, bench_pos, ci_spans, qualitative
 
+
+def _h1_thesis_sentence(cbo: pd.Series, year: int, overall: str, qualitative: str) -> str:
+    """The thesis-ready conclusion of table 04 (the caller screens its wording)."""
     thesis = (
         f"Under fully implemented risk-based pricing ({year}), the CBO-analog "
         f"equally-weighted tract median flood-insurance burden was "
@@ -1178,9 +1186,12 @@ def build_h1_summary(df_benchmark: pd.DataFrame, year: int) -> pd.DataFrame:
         f"The comparison is "
         f"associational: the post-RR 2.0 measure is higher than the historical "
         f"benchmark, which is not evidence about what produced the difference.")
-    core.assert_no_prohibited_wording(thesis, f"H1 summary {year}")
+    return thesis
 
-    return pd.DataFrame([{
+
+def _h1_identity_keys(year: int, cbo: pd.Series, overall: str) -> dict[str, object]:
+    """Table 04, first key block: question, hypothesis, benchmark, verdict, limitation."""
+    return {
         "research_question": RESEARCH_QUESTION,
         "hypothesis": HYPOTHESIS,
         "primary_year": year,
@@ -1209,6 +1220,14 @@ def build_h1_summary(df_benchmark: pd.DataFrame, year: int) -> pd.DataFrame:
             "uncertainty, which CBO does not publish, so the benchmark is treated "
             "as a fixed constant and the interval covers only this study's "
             "estimate."),
+    }
+
+
+def _h1_characterisation_keys(est_pos: str, bench_pos: str, ci_spans: bool,
+                              thesis: str) -> dict[str, object]:
+    """Table 04, second key block: CBO's own characterisation, the measured positions,
+    the conclusion and the inference note."""
+    return {
         # CBO's own words about its result, so a reader who knows the source does
         # not have to ask whether this project's estimate differs from CBO's
         # characterisation at all. A quoted characterisation, never a computed
@@ -1227,7 +1246,49 @@ def build_h1_summary(df_benchmark: pd.DataFrame, year: int) -> pd.DataFrame:
         "inference": f"95% percentile CI, {BOOTSTRAP_UNIT} bootstrap, "
                      f"{N_BOOT:,} draws, seed {RANDOM_SEED}; no p-value reported",
         "supplementary_appendix": APPENDIX_POINTER,
+    }
+
+
+def build_h1_summary(df_benchmark: pd.DataFrame, year: int) -> pd.DataFrame:
+    """
+    The single H1 verdict (primary table 04), derived entirely from table 03 —
+    no statistic is recomputed here.
+
+    The verdict is associational. Nothing in this design identifies a
+    counterfactual, so no causal claim is permitted: the outputs may say the
+    post-RR 2.0 measure is higher than the historical benchmark, never that
+    RR 2.0 raised FIAR by any amount.
+
+    The verdict is a function of the CBO comparison ALONE. No supplementary
+    comparison enters it — see the module docstring.
+    """
+    cbo = df_benchmark[df_benchmark["benchmark_id"] == "CBO"].iloc[0]
+
+    overall = core.h1_overall_verdict(
+        str(cbo["h1_verdict_this_benchmark"]),
+        str(cbo["comparability_status"]),
+    )
+
+    est_pos, bench_pos, ci_spans, qualitative = _h1_qualitative_position(cbo)
+    core.assert_no_prohibited_wording(qualitative, f"H1 qualitative {year}")
+
+    thesis = _h1_thesis_sentence(cbo, year, overall, qualitative)
+    core.assert_no_prohibited_wording(thesis, f"H1 summary {year}")
+
+    return pd.DataFrame([{
+        **_h1_identity_keys(year, cbo, overall),
+        **_h1_characterisation_keys(est_pos, bench_pos, ci_spans, thesis),
     }])
+
+
+#: Every function the H1 summary (table 04) is made of, the entry point included. The source
+#: lock in tests/test_sq1_core.py -- nothing that builds the verdict may name the spread
+#: comparison of table 07 -- reads the source of ALL of these, so decomposing the summary
+#: cannot move text out of that lock's sight (CL-2 B10).
+_H1_SUMMARY_PARTS: tuple = (
+    _h1_qualitative_position, _h1_thesis_sentence, _h1_identity_keys,
+    _h1_characterisation_keys, build_h1_summary,
+)
 
 
 def _band_statistics(values: np.ndarray, weights: np.ndarray) -> tuple[float, float, float]:
@@ -1707,6 +1768,108 @@ def build_context_table(
     return out
 
 
+def _rel(a: float, b: float) -> float:
+    return 100.0 * (a / b - 1.0) if b else float("nan")
+
+
+def _income_weighting_estimates(
+    df: pd.DataFrame, year: int, n_boot: int, seed: int,
+) -> tuple[np.ndarray, float, float, float, float, int, tuple[float, float], tuple[float, float]]:
+    """One year of the income-weighting replication: the four levels, the valid draws and
+    the two difference intervals, all from ONE shared county-block resample."""
+    counties = core.county_codes(df["fips11"])
+    income = df["median_hh_income"].to_numpy(dtype=float)
+    policy_w = df["n_policies"].to_numpy(dtype=float)
+    equal_w = core.equal_weights(len(income))
+
+    def _stats(idx: np.ndarray) -> tuple[float, float, float, float]:
+        """The four quantities, from one resample so their intervals cohere."""
+        v, pw, ew = income[idx], policy_w[idx], equal_w[idx]
+        ew_med = core_stats.weighted_quantiles(v, ew, [50])[0]
+        pw_med = core_stats.weighted_quantiles(v, pw, [50])[0]
+        valid_e = np.isfinite(v) & np.isfinite(ew) & (ew > 0)
+        valid_p = np.isfinite(v) & np.isfinite(pw) & (pw > 0)
+        ew_mean = (float(np.average(v[valid_e], weights=ew[valid_e]))
+                   if valid_e.any() else float("nan"))
+        pw_mean = (float(np.average(v[valid_p], weights=pw[valid_p]))
+                   if valid_p.any() else float("nan"))
+        return (ew_med, pw_med, ew_mean, pw_mean)
+
+    ew_med, pw_med, ew_mean, pw_mean = _stats(np.arange(len(income)))
+
+    # The bootstrap resamples counties and returns the four statistics AND
+    # the two differences, so the interval on a difference comes from the
+    # same draw as the levels rather than from two independent ones.
+    def _draw(idx: np.ndarray) -> tuple[float, ...]:
+        e_med, p_med, e_mean, p_mean = _stats(idx)
+        return (e_med, p_med, e_mean, p_mean, p_med - e_med, p_mean - e_mean)
+
+    boot = core.county_block_bootstrap(counties, _draw, n_boot, seed)
+    n_valid = core.valid_draws(boot)
+    if n_valid < MIN_VALID_DRAW_SHARE * n_boot:
+        raise ValueError(
+            f"[income weighting {year}] only {n_valid:,}/{n_boot:,} bootstrap "
+            f"draws were finite (minimum {MIN_VALID_DRAW_SHARE:.0%}) - refusing "
+            "to report an interval.")
+    med_diff_ci = core.percentile_ci(boot[:, 4], 95.0)
+    mean_diff_ci = core.percentile_ci(boot[:, 5], 95.0)
+    return (policy_w, ew_med, pw_med, ew_mean, pw_mean, n_valid, med_diff_ci, mean_diff_ci)
+
+
+def _income_weighting_row(
+    year: int, df: pd.DataFrame, policy_w: np.ndarray, ew_med: float, pw_med: float,
+    ew_mean: float, pw_mean: float, n_boot: int, n_valid: int, seed: int,
+    med_diff_ci: tuple[float, float], mean_diff_ci: tuple[float, float],
+) -> dict[str, object]:
+    """One row of the income-weighting replication table, in column order."""
+    return {
+        "year": year,
+        "quantity": "tract median household income",
+        "sample": SAMPLE_DEFINITION,
+        "n_tracts": int(len(df)),
+        "n_policies": int(policy_w.sum()),
+        # --- medians ---
+        "equal_weighted_median_income_usd": ew_med,
+        "policy_weighted_median_income_usd": pw_med,
+        "median_difference_usd": pw_med - ew_med,
+        "median_difference_percent": _rel(pw_med, ew_med),
+        "median_difference_ci_low_usd": med_diff_ci[0],
+        "median_difference_ci_high_usd": med_diff_ci[1],
+        # --- means, because CBO says "weighted averages" in Box 3 ---
+        "equal_weighted_mean_income_usd": ew_mean,
+        "policy_weighted_mean_income_usd": pw_mean,
+        "mean_difference_usd": pw_mean - ew_mean,
+        "mean_difference_percent": _rel(pw_mean, ew_mean),
+        "mean_difference_ci_low_usd": mean_diff_ci[0],
+        "mean_difference_ci_high_usd": mean_diff_ci[1],
+        # --- what is being replicated, and what is not ---
+        "cbo_statement": core.CBO_INCOME_WEIGHTING_FINDING,
+        "cbo_statement_source": core.CBO_SOURCE_SUMMARY,
+        "cbo_weighting_note": (
+            f"CBO's Box 3 income comparison uses weighted averages — "
+            f"policy-share weights for the NFIP figure and "
+            f"single-family-residence-share weights for the population figure "
+            f"({core.CBO_SOURCE_BOX3}). Both the median and the mean are "
+            f"reported here because the p. 2 sentence does not say which it "
+            f"refers to"),
+        "replication_scope": (
+            "a PATTERN, not a number: the sample is this project's retained "
+            "sample — its counting unit, its minimum-policy floor, its filters "
+            "and its analysis years — and not CBO's, so a difference in "
+            "magnitude against CBO is uninformative about either analysis"),
+        "interpretation": (
+            "none stated here. This table reports two weightings of the same "
+            "income variable and their difference; it draws no conclusion and "
+            "carries no FIAR figure"),
+        "bootstrap_unit": BOOTSTRAP_UNIT,
+        "bootstrap_draws": n_boot,
+        "valid_draws": n_valid,
+        "seed": seed,
+        "weighting_equal": core.WEIGHTING_INTERPRETATION[core.WEIGHT_EQUAL],
+        "weighting_policy": core.WEIGHTING_INTERPRETATION[core.WEIGHT_POLICY],
+    }
+
+
 def build_income_weighting_replication(
     df_fiar_by_year: dict[int, pd.DataFrame],
     n_boot: int = N_BOOT,
@@ -1747,92 +1910,11 @@ def build_income_weighting_replication(
     rows: list[dict[str, object]] = []
     for year in sorted(df_fiar_by_year):
         df = df_fiar_by_year[year]
-        counties = core.county_codes(df["fips11"])
-        income = df["median_hh_income"].to_numpy(dtype=float)
-        policy_w = df["n_policies"].to_numpy(dtype=float)
-        equal_w = core.equal_weights(len(income))
-
-        def _stats(idx: np.ndarray) -> tuple[float, float, float, float]:
-            """The four quantities, from one resample so their intervals cohere."""
-            v, pw, ew = income[idx], policy_w[idx], equal_w[idx]
-            ew_med = core_stats.weighted_quantiles(v, ew, [50])[0]
-            pw_med = core_stats.weighted_quantiles(v, pw, [50])[0]
-            valid_e = np.isfinite(v) & np.isfinite(ew) & (ew > 0)
-            valid_p = np.isfinite(v) & np.isfinite(pw) & (pw > 0)
-            ew_mean = (float(np.average(v[valid_e], weights=ew[valid_e]))
-                       if valid_e.any() else float("nan"))
-            pw_mean = (float(np.average(v[valid_p], weights=pw[valid_p]))
-                       if valid_p.any() else float("nan"))
-            return (ew_med, pw_med, ew_mean, pw_mean)
-
-        ew_med, pw_med, ew_mean, pw_mean = _stats(np.arange(len(income)))
-
-        # The bootstrap resamples counties and returns the four statistics AND
-        # the two differences, so the interval on a difference comes from the
-        # same draw as the levels rather than from two independent ones.
-        def _draw(idx: np.ndarray) -> tuple[float, ...]:
-            e_med, p_med, e_mean, p_mean = _stats(idx)
-            return (e_med, p_med, e_mean, p_mean, p_med - e_med, p_mean - e_mean)
-
-        boot = core.county_block_bootstrap(counties, _draw, n_boot, seed)
-        n_valid = core.valid_draws(boot)
-        if n_valid < MIN_VALID_DRAW_SHARE * n_boot:
-            raise ValueError(
-                f"[income weighting {year}] only {n_valid:,}/{n_boot:,} bootstrap "
-                f"draws were finite (minimum {MIN_VALID_DRAW_SHARE:.0%}) - refusing "
-                "to report an interval.")
-        med_diff_ci = core.percentile_ci(boot[:, 4], 95.0)
-        mean_diff_ci = core.percentile_ci(boot[:, 5], 95.0)
-
-        def _rel(a: float, b: float) -> float:
-            return 100.0 * (a / b - 1.0) if b else float("nan")
-
-        rows.append({
-            "year": year,
-            "quantity": "tract median household income",
-            "sample": SAMPLE_DEFINITION,
-            "n_tracts": int(len(df)),
-            "n_policies": int(policy_w.sum()),
-            # --- medians ---
-            "equal_weighted_median_income_usd": ew_med,
-            "policy_weighted_median_income_usd": pw_med,
-            "median_difference_usd": pw_med - ew_med,
-            "median_difference_percent": _rel(pw_med, ew_med),
-            "median_difference_ci_low_usd": med_diff_ci[0],
-            "median_difference_ci_high_usd": med_diff_ci[1],
-            # --- means, because CBO says "weighted averages" in Box 3 ---
-            "equal_weighted_mean_income_usd": ew_mean,
-            "policy_weighted_mean_income_usd": pw_mean,
-            "mean_difference_usd": pw_mean - ew_mean,
-            "mean_difference_percent": _rel(pw_mean, ew_mean),
-            "mean_difference_ci_low_usd": mean_diff_ci[0],
-            "mean_difference_ci_high_usd": mean_diff_ci[1],
-            # --- what is being replicated, and what is not ---
-            "cbo_statement": core.CBO_INCOME_WEIGHTING_FINDING,
-            "cbo_statement_source": core.CBO_SOURCE_SUMMARY,
-            "cbo_weighting_note": (
-                f"CBO's Box 3 income comparison uses weighted averages — "
-                f"policy-share weights for the NFIP figure and "
-                f"single-family-residence-share weights for the population figure "
-                f"({core.CBO_SOURCE_BOX3}). Both the median and the mean are "
-                f"reported here because the p. 2 sentence does not say which it "
-                f"refers to"),
-            "replication_scope": (
-                "a PATTERN, not a number: the sample is this project's retained "
-                "sample — its counting unit, its minimum-policy floor, its filters "
-                "and its analysis years — and not CBO's, so a difference in "
-                "magnitude against CBO is uninformative about either analysis"),
-            "interpretation": (
-                "none stated here. This table reports two weightings of the same "
-                "income variable and their difference; it draws no conclusion and "
-                "carries no FIAR figure"),
-            "bootstrap_unit": BOOTSTRAP_UNIT,
-            "bootstrap_draws": n_boot,
-            "valid_draws": n_valid,
-            "seed": seed,
-            "weighting_equal": core.WEIGHTING_INTERPRETATION[core.WEIGHT_EQUAL],
-            "weighting_policy": core.WEIGHTING_INTERPRETATION[core.WEIGHT_POLICY],
-        })
+        (policy_w, ew_med, pw_med, ew_mean, pw_mean, n_valid, med_diff_ci,
+         mean_diff_ci) = _income_weighting_estimates(df, year, n_boot, seed)
+        rows.append(_income_weighting_row(
+            year, df, policy_w, ew_med, pw_med, ew_mean, pw_mean, n_boot, n_valid, seed,
+            med_diff_ci, mean_diff_ci))
     return pd.DataFrame(rows)
 
 

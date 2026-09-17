@@ -486,8 +486,54 @@ class TestCentralMassAndBand:
         sq1 = _load("09_SQ1_national.py", "_sq1_band")
         params = inspect.signature(sq1.build_h1_summary).parameters
         assert "df_band" not in params and len(params) == 2
-        assert "band" not in inspect.getsource(sq1.build_h1_summary).lower()
+        # ALL parts, not the entry point alone (CL-2 B10): build_h1_summary was
+        # decomposed, and a lock that read only the sequencer would have stopped
+        # seeing the text it guards the moment that text moved into a part.
+        h1_source = "\n".join(inspect.getsource(f) for f in sq1._H1_SUMMARY_PARTS)
+        assert "band" not in h1_source.lower()
         assert "band" not in inspect.getsource(core.h1_overall_verdict).lower()
+
+
+class TestH1SummaryPartsAreComplete:
+    """The lock above reads sq1._H1_SUMMARY_PARTS. It is only as strong as that
+    list: a helper split out of the H1 summary and left off it would carry its
+    text out of the lock's sight (same form as CL-1 B4's estimator parts)."""
+
+    @staticmethod
+    def _sq1():
+        return _load("09_SQ1_national.py", "_sq1_h1_parts")
+
+    def test_every_function_defined_in_the_h1_block_is_a_part(self):
+        import inspect
+        sq1 = self._sq1()
+        parts = sq1._H1_SUMMARY_PARTS
+        assert sq1.build_h1_summary in parts
+        lines = [inspect.getsourcelines(p)[1] for p in parts]
+        first, last = min(lines), max(lines)
+        in_block = {f.__name__ for _, f in inspect.getmembers(sq1, inspect.isfunction)
+                    if f.__module__ == sq1.__name__
+                    and first <= inspect.getsourcelines(f)[1] <= last}
+        assert in_block == {p.__name__ for p in parts}, (
+            "functions defined among the H1 summary's parts but not listed in "
+            f"_H1_SUMMARY_PARTS: {sorted(in_block - {p.__name__ for p in parts})}")
+
+    def test_every_part_is_reached_from_the_entry_point(self):
+        """No padding: each listed part is called, directly or through another
+        part, from build_h1_summary."""
+        import ast
+        import inspect
+        import textwrap
+        sq1 = self._sq1()
+        by_name = {p.__name__: p for p in sq1._H1_SUMMARY_PARTS}
+        reached, todo = {"build_h1_summary"}, ["build_h1_summary"]
+        while todo:
+            tree = ast.parse(textwrap.dedent(inspect.getsource(by_name[todo.pop()])))
+            for node in ast.walk(tree):
+                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                        and node.func.id in by_name and node.func.id not in reached):
+                    reached.add(node.func.id)
+                    todo.append(node.func.id)
+        assert reached == set(by_name), sorted(set(by_name) - reached)
 
 
 # =============================================================
