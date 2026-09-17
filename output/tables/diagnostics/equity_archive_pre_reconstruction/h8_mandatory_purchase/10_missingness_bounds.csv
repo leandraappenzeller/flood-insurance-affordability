@@ -1,0 +1,5 @@
+exercise,n_missing_policies,identical_to_observed_case,corr_with_observed,median_abs_tract_difference,tracts_materially_reclassified,note
+observed_case (True/False only),0,True,1.0,0.0,0,"no missing values exist, so this IS the observed case"
+Bound A (missing -> mandatory),0,True,1.0,0.0,0,"degenerate: the missing set is empty, so the bound equals the observed case"
+Bound B (missing -> non-mandatory),0,True,1.0,0.0,0,degenerate for the same reason; this is NOT evidence of robustness
+SUBSTANTIVE: year-on-year recording drift,0,False,0.97654,0.006536,952,the bound that actually binds. Spearman across years 0.9801; p90 |delta| 0.0401; 3.93% of tracts cross a fixed median split

@@ -1,0 +1,11 @@
+quantity,value
+"national policies in force at snapshot, recomputed from nfip_sfh_analysis with sq2_core.in_force_sql (all geographies)",2463139.0
+"of which US territories (GU, MP, PR, VI; STATEFIPS > 56), outside the canonical 50-states+DC universe",3189.0
+"recomputed, 50 states + DC only",2459950.0
+"tracts with >=1 policy (recomputed, raw NFIP tract keys)",68239.0
+"canonical panel total (dyn_panel_tract.n_policies_y1, crosswalk-harmonised)",2459950.0
+numerator total inside the ACS-valid equity universe,2456100.686498421
+tracts with >=1 policy in the equity universe,64015.0
+zero-policy eligible tracts in the equity universe,18371.0
+share of the 50-states+DC snapshot count retained in the equity universe,0.9984352066092484
+canonical panel total minus recomputed 50-states+DC total,0.0

@@ -1,0 +1,17 @@
+phase,check,result,detail
+1,08_NRI defines FLOOD_EALT as CFLD + IFLD only,PASS,
+1,tsunami enters only the robustness variant,PASS,
+1,NULL hazard EAL is COALESCEd to 0 before summing,PASS,
+1,POPULATION is passed through 08's artefact unchanged (no COALESCE),PASS,
+1,"the equity loader reads 08's artefact, not the raw NRI CSV",PASS,"raw CSV still referenced in 6 non-comment lines, all in equivalence-check helpers and the stage-input declaration"
+1,flood_eal = log1p(FLOOD_EALT),PASS,
+1,log_pop = log1p(NRI POPULATION),PASS,
+1,log_pop is EXCLUDED from the D1 primary specification,PASS,
+3,"raw file uses IFLD (v1.20) naming, not RFLD (<= v1.19)",PASS,the v1.20.0 release renamed Riverine Flooding to Inland Flooding
+4,CFLD_EALT reproduces from its documented components,PASS,max relative residual = 7.35e-06 (max absolute $6.67; published-rounding scale)
+4,IFLD_EALT reproduces from its documented components,PASS,max relative residual = 3.20e-15 (max absolute $0.00; published-rounding scale)
+4,canonical FLOOD_EALT = building + pop-equivalence + agriculture,PASS,max relative residual = 2.74e-06 (max absolute $6.67)
+4,processed artefact satisfies FLOOD_EALT = CFLD_EALT + IFLD_EALT,PASS,"n = 84,093, max |diff vs raw| = 0.00e+00"
+5,Sample A (full eligible universe) loaded through the project loader,PASS,"82,386 tracts"
+5,Sample B (NFIP-positive) is a subset of Sample A,PASS,"64,015 tracts"
+5,every equity tract carries the raw consequence components,PASS,0 without components

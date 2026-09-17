@@ -1,0 +1,2 @@
+n_interior,n_distinct_interior,raw_q33,raw_q67,operational_t1,operational_t2,t1_is_mass_point,t2_is_mass_point,t1_snapped,t2_snapped,n_NO_SFHA,n_LOW_INTERIOR,n_MEDIUM_INTERIOR,n_HIGH_INTERIOR,n_ALL_SFHA,note
+32555,5294,0.4,0.6956521739130435,0.4,0.6956521739130435,653,23,False,False,24435,11198,10523,10834,6442,"DIAGNOSTIC ONLY; empirical composition groups, NOT regulatory SFHA thresholds"

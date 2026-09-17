@@ -1,0 +1,21 @@
+_pcstrat,sfha_cat,n,pct_within_stratum,note
+<5,NO_SFHA,17479,64.22561087635495,DESCRIPTIVE ONLY - policy count is not a regression control
+5-9,NO_SFHA,3711,30.326060308899237,DESCRIPTIVE ONLY - policy count is not a regression control
+10-24,NO_SFHA,1809,16.626838235294116,DESCRIPTIVE ONLY - policy count is not a regression control
+25+,NO_SFHA,1436,10.961832061068701,DESCRIPTIVE ONLY - policy count is not a regression control
+<5,LOW_INTERIOR,1685,6.191438544920081,DESCRIPTIVE ONLY - policy count is not a regression control
+5-9,LOW_INTERIOR,2922,23.878401569012013,DESCRIPTIVE ONLY - policy count is not a regression control
+10-24,LOW_INTERIOR,2679,24.623161764705884,DESCRIPTIVE ONLY - policy count is not a regression control
+25+,LOW_INTERIOR,3912,29.862595419847327,DESCRIPTIVE ONLY - policy count is not a regression control
+<5,MEDIUM_INTERIOR,3100,11.390777144956825,DESCRIPTIVE ONLY - policy count is not a regression control
+5-9,MEDIUM_INTERIOR,2511,20.51973522922285,DESCRIPTIVE ONLY - policy count is not a regression control
+10-24,MEDIUM_INTERIOR,2451,22.527573529411764,DESCRIPTIVE ONLY - policy count is not a regression control
+25+,MEDIUM_INTERIOR,2461,18.78625954198473,DESCRIPTIVE ONLY - policy count is not a regression control
+<5,HIGH_INTERIOR,639,2.3479698695572293,DESCRIPTIVE ONLY - policy count is not a regression control
+5-9,HIGH_INTERIOR,2047,16.727956198414645,DESCRIPTIVE ONLY - policy count is not a regression control
+10-24,HIGH_INTERIOR,3374,31.011029411764707,DESCRIPTIVE ONLY - policy count is not a regression control
+25+,HIGH_INTERIOR,4774,36.44274809160306,DESCRIPTIVE ONLY - policy count is not a regression control
+<5,ALL_SFHA,4312,15.844203564210913,DESCRIPTIVE ONLY - policy count is not a regression control
+5-9,ALL_SFHA,1046,8.547846694451254,DESCRIPTIVE ONLY - policy count is not a regression control
+10-24,ALL_SFHA,567,5.21139705882353,DESCRIPTIVE ONLY - policy count is not a regression control
+25+,ALL_SFHA,517,3.946564885496183,DESCRIPTIVE ONLY - policy count is not a regression control

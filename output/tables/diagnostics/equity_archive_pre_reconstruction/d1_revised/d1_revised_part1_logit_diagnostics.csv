@@ -1,0 +1,2 @@
+n,clusters,singletons,median_size,p95_size,max_size,top10_share,morans_I_response_resid,morans_z,residual_type,note
+82386,3142,228,8.0,108.94999999999982,2415,0.1190372150608113,0.104403224470761,100.9077624018283,response residual (y - phat),DIAGNOSTIC ONLY

@@ -1,0 +1,16 @@
+var_a,var_b,pearson,spearman,partial_relationship,partial_n_tracts,partial_slope,partial_r_squared,partial_variance_not_shared_with_sfha_pct,partial_corr_resid_mortgage_share,partial_corr_resid_free_and_clear_share,partial_corr_resid_poverty_rate,partial_corr_resid_median_hh_income
+mandatory_share_2024,sfha_share_2024,0.706494,0.74973,mandatory_share_2024 ~ sfha_share_2024,24181,0.224123,0.499133,50.0867,0.041493,-0.041493,-0.00797,-0.012808
+mandatory_share_2024,mortgage_share,-0.079488,-0.108711,mandatory_share_2024 ~ sfha_share_2024,24181,0.224123,0.499133,50.0867,0.041493,-0.041493,-0.00797,-0.012808
+mandatory_share_2024,poverty_rate,0.116686,0.164467,mandatory_share_2024 ~ sfha_share_2024,24181,0.224123,0.499133,50.0867,0.041493,-0.041493,-0.00797,-0.012808
+mandatory_share_2024,median_hh_income,-0.21678,-0.218888,mandatory_share_2024 ~ sfha_share_2024,24181,0.224123,0.499133,50.0867,0.041493,-0.041493,-0.00797,-0.012808
+mortgage_share,sfha_share_2024,-0.154076,-0.164082,mandatory_share_2024 ~ sfha_share_2024,24181,0.224123,0.499133,50.0867,0.041493,-0.041493,-0.00797,-0.012808
+mortgage_share,poverty_rate,-0.374598,-0.352969,mandatory_share_2024 ~ sfha_share_2024,24181,0.224123,0.499133,50.0867,0.041493,-0.041493,-0.00797,-0.012808
+free_and_clear_share,mandatory_share_2024,0.079488,0.108711,mandatory_share_2024 ~ sfha_share_2024,24181,0.224123,0.499133,50.0867,0.041493,-0.041493,-0.00797,-0.012808
+free_and_clear_share,sfha_share_2024,0.154076,0.164082,mandatory_share_2024 ~ sfha_share_2024,24181,0.224123,0.499133,50.0867,0.041493,-0.041493,-0.00797,-0.012808
+free_and_clear_share,mortgage_share,-1.0,-1.0,mandatory_share_2024 ~ sfha_share_2024,24181,0.224123,0.499133,50.0867,0.041493,-0.041493,-0.00797,-0.012808
+free_and_clear_share,poverty_rate,0.374598,0.352969,mandatory_share_2024 ~ sfha_share_2024,24181,0.224123,0.499133,50.0867,0.041493,-0.041493,-0.00797,-0.012808
+free_and_clear_share,median_hh_income,-0.399383,-0.458923,mandatory_share_2024 ~ sfha_share_2024,24181,0.224123,0.499133,50.0867,0.041493,-0.041493,-0.00797,-0.012808
+poverty_rate,sfha_share_2024,0.173146,0.219212,mandatory_share_2024 ~ sfha_share_2024,24181,0.224123,0.499133,50.0867,0.041493,-0.041493,-0.00797,-0.012808
+median_hh_income,sfha_share_2024,-0.29401,-0.284369,mandatory_share_2024 ~ sfha_share_2024,24181,0.224123,0.499133,50.0867,0.041493,-0.041493,-0.00797,-0.012808
+median_hh_income,mortgage_share,0.399383,0.458923,mandatory_share_2024 ~ sfha_share_2024,24181,0.224123,0.499133,50.0867,0.041493,-0.041493,-0.00797,-0.012808
+median_hh_income,poverty_rate,-0.620343,-0.763694,mandatory_share_2024 ~ sfha_share_2024,24181,0.224123,0.499133,50.0867,0.041493,-0.041493,-0.00797,-0.012808

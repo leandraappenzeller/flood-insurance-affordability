@@ -1,0 +1,3 @@
+snapshot,analytical_policies,tract_present,tract_missing,tract_malformed_len,tract_state_not_49,tract_in_acs_universe,tract_outside_acs_universe,distinct_tracts,acs_join_rate_pct
+2024-04-01,4713,4713,0,0,0,4598,115,649,97.56
+2024-12-31,2650,2650,0,0,0,2620,30,533,98.868

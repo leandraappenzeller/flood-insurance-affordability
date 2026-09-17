@@ -1,0 +1,10 @@
+control,role,source,interpretation
+poverty_pct,key regressor,ACS below_poverty / poverty_total x100,"tract poverty rate, percentage points"
+owner_share,housing/tenure composition,ACS B25003_002E / B25003_001E,owner-occupied share of occupied units
+mortgage_share,housing/financing composition,ACS B25091_002E / B25091_001E,mortgaged share of owner units; NOT mandatory-purchase status
+log_pop,tract market-size / exposure adjustment,log1p(NRI POPULATION),scale of the tract; outcome is a tract TOTAL
+flood_eal,external flood-risk adjustment,"NRI FLOOD_EALT (CFLD+IFLD), entered log1p",modelled expected annual loss; NOT observed loss
+sfha_share,observed NFIP flood-zone composition,sq2_core rated-zone rule over the tract policy book,policy-book composition; NOT an external hazard measure
+State FE,State-level fixed differences,state_fips indicators,identifies from within-State tract variation
+prefirm_share,EXCLUDED BY AUTHOR DECISION,-,not included and not tested here
+n_policies (NOT USED),MECHANICAL CHANNEL / DECOMPOSITION,-,conditioning would mechanically remove the estimand's variation

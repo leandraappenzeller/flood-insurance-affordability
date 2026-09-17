@@ -1,0 +1,16 @@
+construct,nfip_numerator,acs_d2_denominator,alignment,note
+Owner occupied,tenantIndicator = false AND rentalPropertyIndicator = false; the policyholder is the owner-occupant,B25032 owner-occupied housing units (tenure of the OCCUPANT),CLOSE,"both mean owner-occupied, but NFIP infers it from policy indicators while ACS asks the occupant"
+Primary residence,primaryResidenceIndicator = true (Filter 20),no counterpart - ACS occupied housing units include units occupied as a second or seasonal home by their owner,PARTIAL,denominator is BROADER; seasonal owner-occupied units sit in D2 but their policies are excluded from the numerator
+Single family,"occupancyType IN (1, 11) - single-family residence",1-unit detached + 1-unit attached structures,CLOSE,closest available structural match; the NFIP occupancy code and the ACS structure question are different instruments
+Detached,not separately coded,"B25032_003E, label '1, detached'",PARTIAL,"ACS distinguishes it, NFIP does not, so the split cannot be validated against the numerator"
+Attached (townhouse / rowhouse),included in occupancyType 1/11 where the unit is a single-family dwelling,"B25032_004E, label '1, attached'",PARTIAL,"7.1 percent of D2 nationally, 64 percent in DC - dropping it would be a geographic, not a neutral, choice"
+Condominium exclusion,condominiumCoverageTypeCode = 'N' (Filter 14) - condominium forms of coverage removed,"NO ACS VARIABLE EXISTS: 0 of 1,199 groups and 0 of 28,475 variables in the 2024 ACS 5-year mention condominium",NOT ALIGNABLE,the single largest irreducible mismatch; owner-occupied attached units that are legally condominiums stay in D2
+Mobile-home exclusion,NOT (occupancyType = 1 AND floors = 5); Filter 18 drops floors = 5,B25032_011E 'Mobile home' is a separate category and is NOT in D1 or D2,EXACT,both universes exclude mobile homes explicitly
+Boats / RVs / vans,not insurable as SFH under the retained occupancy codes,"B25032_012E is a separate category, excluded from D2",EXACT,
+Multi-unit structures,excluded by occupancyType,B25032_005E to _010E excluded from D2,EXACT,
+Occupied at the reference moment,policy in force at 2024-12-31 (one instant),"occupied housing units, 2020-2024 five-year average",PARTIAL,a point-in-time count over a five-year average denominator; vacant units are in neither
+Regular NFIP program only,regularEmergencyProgramIndicator = 'R' (Filter 21),no counterpart - ACS counts housing units regardless of community NFIP status,NOT ALIGNABLE,"denominator includes units in emergency-program and non-participating communities, where an NFIP policy is not available on the same terms"
+Annual policy term,policyTermIndicator = 1 (Filter 19),no counterpart,NOT ALIGNABLE,
+Private flood insurance,NOT IN THE NUMERATOR - unobserved,irrelevant to a stock denominator,NOT ALIGNABLE,"LIMITATION: the ratio is observed NFIP presence, never total flood-insurance coverage"
+Counting unit,one policy record,one housing unit,PARTIAL,"LIMITATION: policies are crosswalk-allocated (fractional in 10,379 tracts) and a unit need not map one-to-one to a policy"
+Geographic vintage,policy tract keys harmonised to 2020 tracts by the project crosswalk,"2020 tract boundaries (2024 ACS), CT planning regions",CLOSE,harmonisation conserves the policy total exactly (verified); CT joins 867/867

@@ -1,0 +1,15 @@
+variable,label,sample,transform_for_pearson,spearman_rho,pearson_log,n
+population,NRI population,A_full_universe,log1p(EAL) vs log1p(x),0.4060893160946702,0.37705663821948704,82386
+owner_occupied,ACS owner-occupied units,A_full_universe,log1p(EAL) vs log1p(x),0.4524905773243502,0.3801189556060634,82386
+poverty_pct,poverty rate (pp),A_full_universe,log1p(EAL) vs x,-0.23066494585522607,-0.20974787686298454,82386
+median_hh_income,ACS median household income,A_full_universe,log1p(EAL) vs log1p(x),0.25956855177714666,0.23792297277707838,82386
+mortgage_share,share of owner units with a mortgage,A_full_universe,log1p(EAL) vs x,0.04078157631859656,0.052361007514008615,82386
+owner_share,owner-occupied share of occupied units,A_full_universe,log1p(EAL) vs x,0.23680693024772942,0.22077664309709777,82386
+buildvalue,NRI building value (Hazus),A_full_universe,log1p(EAL) vs log1p(x),0.6291949578073643,0.5928864772311493,82386
+population,NRI population,B_nfip_positive,log1p(EAL) vs log1p(x),0.37985430025532124,0.35462725677581175,64015
+owner_occupied,ACS owner-occupied units,B_nfip_positive,log1p(EAL) vs log1p(x),0.4190259388252138,0.3692888216453337,64015
+poverty_pct,poverty rate (pp),B_nfip_positive,log1p(EAL) vs x,-0.18295573462524897,-0.168394482307911,64015
+median_hh_income,ACS median household income,B_nfip_positive,log1p(EAL) vs log1p(x),0.21775447254881006,0.20294573623503773,64015
+mortgage_share,share of owner units with a mortgage,B_nfip_positive,log1p(EAL) vs x,0.023310808823268254,0.030117209047172966,64015
+owner_share,owner-occupied share of occupied units,B_nfip_positive,log1p(EAL) vs x,0.18825036924681435,0.17773989318943006,64015
+buildvalue,NRI building value (Hazus),B_nfip_positive,log1p(EAL) vs log1p(x),0.6097558126326588,0.5842906422067436,64015

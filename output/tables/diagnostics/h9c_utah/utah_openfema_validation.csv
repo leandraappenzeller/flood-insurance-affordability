@@ -1,0 +1,6 @@
+check,odata_filter,local_count,openfema_count,api_endpoint,match,difference
+Utah new business effective 2023-04-01..2023-05-31,propertyState eq 'UT' and policyEffectiveDate ge '2023-04-01' and policyEffectiveDate lt '2023-06-01',4168,4168,https://www.fema.gov/api/open/v2/FimaNfipPolicies,True,0
+Utah new business effective 2023-08 (baseline month),propertyState eq 'UT' and policyEffectiveDate ge '2023-08-01' and policyEffectiveDate lt '2023-09-01',264,264,https://www.fema.gov/api/open/v2/FimaNfipPolicies,True,0
+Utah new business effective 2024-04-01..2024-05-31 (renewal window),propertyState eq 'UT' and policyEffectiveDate ge '2024-04-01' and policyEffectiveDate lt '2024-06-01',1226,1226,https://www.fema.gov/api/open/v2/FimaNfipPolicies,True,0
+Utah terminations 2024-04-01..2024-05-31 (cohort expiry),propertyState eq 'UT' and policyTerminationDate ge '2024-04-01' and policyTerminationDate lt '2024-06-01',4168,4168,https://www.fema.gov/api/open/v2/FimaNfipPolicies,True,0
+Utah new business effective 2022-04-01..2022-05-31 (prior-year control),propertyState eq 'UT' and policyEffectiveDate ge '2022-04-01' and policyEffectiveDate lt '2022-06-01',603,603,https://www.fema.gov/api/open/v2/FimaNfipPolicies,True,0

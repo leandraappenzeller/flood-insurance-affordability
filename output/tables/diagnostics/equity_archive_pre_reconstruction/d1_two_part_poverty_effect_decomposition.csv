@@ -1,0 +1,3 @@
+delta_pp,total_ame_usd,extensive_usd,positive_amount_usd,interaction_usd,baseline_mean_pred,boot_B,boot_seed,ame_ci_lo,ame_ci_hi,note
+1.0,-163980.92767896928,-10636.387620089847,-153521.70161284076,177.1615539613433,9217103.202911897,200,42,,,county-cluster percentile bootstrap; DIAGNOSTIC ONLY
+10.0,-1520735.5725929304,-113111.28574439802,-1425113.1197011012,17488.832852568696,9217103.202911897,200,42,-2068673.9904537878,-1098735.8819920516,county-cluster percentile bootstrap; DIAGNOSTIC ONLY

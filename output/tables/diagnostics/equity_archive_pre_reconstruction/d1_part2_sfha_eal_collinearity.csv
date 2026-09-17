@@ -1,0 +1,2 @@
+pearson,spearman,vif_poverty_pct,vif_owner_share,vif_mortgage_share,vif_log_pop,vif_flood_eal,vif_sfha_share,condition_number_C3,note
+0.17303021371381364,0.19487765372043006,1.6329576577530331,1.4068360131016344,1.3281265768834642,1.295174708572154,1.2608746672668156,1.1320077603164904,1134.977581392161,correlation alone is not a reason to drop either

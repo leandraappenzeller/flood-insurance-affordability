@@ -1,0 +1,2 @@
+project_column,acs_table,acs_variable,concept,traced,transformation,n,missing,zeros,min,p1,p25,median,p75,p99,max,methods_wording
+owner_occupied,B25003,B25003_002E,owner-occupied occupied housing units (ACS 5-year),04_acs_data_load.py:146-147 variables->labels; documented 05_acs_quality_check.py:1024; cross-table identity asserted at :71,log_owner_occ = log1p(owner_occupied),82386,0,0,1.0,53.0,611.0,954.0,1349.0,2649.149999999994,11482.0,approximate owner-occupied housing-stock exposure measure; NOT the exact number of NFIP-eligible single-family homes

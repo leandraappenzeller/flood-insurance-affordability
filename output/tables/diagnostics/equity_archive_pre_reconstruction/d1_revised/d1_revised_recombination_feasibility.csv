@@ -1,0 +1,5 @@
+part2_model,requires_sfha,evaluable_on_all_eligible,n_not_evaluable,share_not_evaluable,verdict,note
+B0 (poverty + log_owner_occ),False,True,0,0.0,unconditional recombination FEASIBLE,sfha_share is undefined for tracts with no observed policy; it is NEVER imputed to 0
+B1 (+ flood_eal),False,True,0,0.0,unconditional recombination FEASIBLE,sfha_share is undefined for tracts with no observed policy; it is NEVER imputed to 0
+B2 (+ sfha_share),True,False,18954,0.23006336027965918,NOT FEASIBLE without inventing sfha_share,sfha_share is undefined for tracts with no observed policy; it is NEVER imputed to 0
+B3 (+ flood_eal + sfha_share),True,False,18954,0.23006336027965918,NOT FEASIBLE without inventing sfha_share,sfha_share is undefined for tracts with no observed policy; it is NEVER imputed to 0

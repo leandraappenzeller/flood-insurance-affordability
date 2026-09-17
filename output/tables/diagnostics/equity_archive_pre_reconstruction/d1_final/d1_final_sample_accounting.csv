@@ -1,0 +1,2 @@
+n_eligible,part1_n,part2_positive_n,part1_clusters,part2_clusters,tract_key_unique,n_missing_owner_occ,n_missing_flood_eal,restored_tracts_previously_lost_to_sfha,part2_n_under_old_sfha_constraint,note
+82386,82386,64015,3142,2927,True,0,0,583,63432,sfha_share NOT required -> 583 tracts restored

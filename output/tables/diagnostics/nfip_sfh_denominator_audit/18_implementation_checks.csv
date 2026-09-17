@@ -1,0 +1,23 @@
+phase,check,result,detail
+1,in-force mode is the point-in-time snapshot,PASS,mode='snapshot'
+1,snapshot date resolves to the year-end,PASS,2024-12-31
+1,records cancelled at the snapshot are excluded,PASS,
+1,predicate obtained from sq2_core.in_force_sql (no private copy),PASS,
+8,FIPS are 11-digit strings on both sides,PASS,
+8,every equity tract matched a B25032 record,PASS,0 unmatched
+8,no many-to-many merge (row count preserved),PASS,"82,386 -> 82,386"
+8,Connecticut joins on the harmonised planning-region geography,PASS,"867 CT tracts, 0 unmatched"
+5,2023: B25032 owner categories are additive,PASS,max |diff| = 0
+5,2024: B25032 owner categories are additive,PASS,max |diff| = 0
+5,B25032 owner total equals B25003 owner-occupied,PASS,"n = 82,386, exact on 82,386, max |diff| = 0"
+5,D0 has no negative values,PASS,"min = 1, zeros = 0, missing = 0"
+5,D1 has no negative values,PASS,"min = 0, zeros = 1,368, missing = 0"
+5,D2 has no negative values,PASS,"min = 0, zeros = 640, missing = 0"
+6,MOE aggregation follows the official Census formula,PASS,D2 MOE = sqrt(sum of squared component MOEs); SE = MOE/1.645; CV = SE/estimate. Components are not summed.
+7,recomputed snapshot count matches the canonical panel on the same universe (50 states + DC),PASS,"recomputed 2,459,950 vs panel 2,459,950 (diff 0); the 3,189-policy gap against the all-geography count is exactly the territories"
+7,crosswalk harmonisation conserves the policy total,PASS,"policies on 2010-vintage tract keys are reallocated to 2020 tracts, not dropped: the totals agree although 4,743 raw tract keys (43,073 policies, CT-dominated) do not appear in the panel index"
+7,"canonical in-force predicate reused, no private duplicate",PASS,sq2_core.in_force_sql -> 07_acs_nfip_match.in_force_predicate
+9,no variable is named takeup / penetration / insurance rate,PASS,ratio columns are named relative_nfip_presence_D*
+9,zero denominators are never divided,PASS,640 tracts with D2 = 0 stay NaN
+10,"ratios above 1 are retained, never clipped",PASS,74 tracts with R_D2 > 1 kept as-is
+16,no cutoff is promoted to primary,REQUIRES_AUTHOR_DECISION,group sizes reported for five fixed and four empirical cutoffs

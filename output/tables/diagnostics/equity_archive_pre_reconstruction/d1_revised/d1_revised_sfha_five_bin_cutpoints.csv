@@ -1,0 +1,2 @@
+raw_q33,raw_q67,operational_t1,operational_t2,mass_at_t1,mass_at_t2,n_NO_SFHA,n_LOW_INTERIOR,n_MEDIUM_INTERIOR,n_HIGH_INTERIOR,n_ALL_SFHA,note
+0.4,0.6956521739130435,0.4,0.6956521739130435,653,23,24435,11198,10523,10834,6442,"empirical composition groups, NOT regulatory thresholds"

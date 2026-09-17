@@ -1,0 +1,16 @@
+restriction,source_variable,source_file,rule,construct_implication,ACS_match_possible
+single-family occupancy,occupancyType,src/00_nfip_data_load.py,"occupancyType IN (1, 11) - 1 = pre-RR2.0 SFH code, 11 = post-RR2.0 explicit SFH code",restricts to single-family residential structures,PARTIAL
+mobile-home exclusion,numberOfFloorsInInsuredBuilding,src/00_nfip_data_load.py + src/03_nfip_filters_applied.py (Filter 18),NOT (occupancyType = 1 AND numberOfFloors = 5); Filter 18 drops numberOfFloors = 5 outright,removes mobile homes coded under the legacy SFH code,YES
+condominium exclusion,condominiumCoverageTypeCode,src/03_nfip_filters_applied.py (Filter 14),condominiumCoverageTypeCode = 'N',removes condominium FORMS OF COVERAGE (unit and association),NO
+primary residence,primaryResidenceIndicator,src/03_nfip_filters_applied.py (Filter 20),primaryResidenceIndicator = true,excludes second homes and seasonal properties,NO
+non-rental,rentalPropertyIndicator,src/03_nfip_filters_applied.py (Filter 24),rentalPropertyIndicator = false,excludes owner-held rental property,PARTIAL
+non-tenant,tenantIndicator,src/03_nfip_filters_applied.py (Filter 25),tenantIndicator = false,policyholder is not a renter - i.e. owner-held policies only,YES
+not state-owned,stateOwnedIndicator,src/03_nfip_filters_applied.py (Filter 26),stateOwnedIndicator = false,excludes state-owned buildings,NO
+regular NFIP program,regularEmergencyProgramIndicator,src/03_nfip_filters_applied.py (Filter 21),regularEmergencyProgramIndicator = 'R',excludes emergency-program communities,NO
+annual policy term,policyTermIndicator,src/03_nfip_filters_applied.py (Filter 19),policyTermIndicator = 1,"one-year terms only, so a record is an annual policy",NO
+building description,buildingDescriptionCode,src/03_nfip_filters_applied.py (Filter 23),"buildingDescriptionCode IN (1, 20, 0) OR NULL",restricts to the residential building descriptions retained by 01,PARTIAL
+not agricultural / worship / non-profit / small business / under construction,"agricultureStructureIndicator, houseOfWorshipIndicator, nonProfitIndicator, smallBusinessIndicatorBuilding, construction","src/03_nfip_filters_applied.py (Filters 13, 15, 16, 17, 22)",each = false,removes non-residential and in-construction structures,PARTIAL
+building coverage validity,totalBuildingInsuranceCoverage,"src/03_nfip_filters_applied.py (Filters 6, 7)","building coverage <= $250,000 and contents <= $100,000 (NFIP maxima)",removes out-of-range coverage records; does NOT require building coverage > 0,NO
+valid tract,censusTract,src/03_nfip_filters_applied.py (Filter 3),censusTract must be non-missing,geocodable to a tract,YES
+point-in-time in force,"policyEffectiveDate, policyTerminationDate, cancellationDateOfFloodPolicy","src/07_acs_nfip_match.py in_force_predicate, via sq2_core.in_force_sql",effective <= 2024-12-31 AND termination > 2024-12-31 AND (cancellation IS NULL OR cancellation > 2024-12-31),one record = one policy in force on the snapshot date,PARTIAL
+premium and date sanity,"policyCost, policyEffectiveDate, policyTerminationDate","src/03_nfip_filters_applied.py (Filters 1, 2, 5)",policyCost > 0; effective >= 2022; term length <= 366 days,"data-quality screens, not universe definitions",NO

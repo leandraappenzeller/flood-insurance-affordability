@@ -1,0 +1,4 @@
+check,max_abs_diff,passed
+"policy count, 12 vs policy-level re-aggregation",0.0,True
+"contents count, 12 vs policy-level re-aggregation",0.0,True
+"n_policies - n_contents == n_building_only, per tract",2.2737367544323206e-13,True

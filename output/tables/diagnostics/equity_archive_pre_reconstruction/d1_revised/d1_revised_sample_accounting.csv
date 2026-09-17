@@ -1,0 +1,2 @@
+n_eligible_tracts,n_positive_coverage,n_zero_coverage,tract_key_unique,n_with_owner_occupied,n_with_flood_eal,n_with_sfha_share_all,n_with_sfha_share_positive,n_positive_missing_sfha,n_zero_cov_missing_sfha,part1_estimation_n,part2_common_n
+82386,64015,18371,True,82386,82386,63432,63432,583,18371,82386,63432

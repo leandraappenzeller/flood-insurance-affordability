@@ -1,0 +1,13 @@
+item,value
+NRI artefact tracts (50 states + DC),84093
+Sample A - full eligible equity universe,82386
+Sample B - NFIP-positive tracts,64015
+Sample B share of Sample A,0.777
+Sample A tracts missing NRI flood EAL,0
+Sample A tracts missing NRI population,0
+Sample A tracts missing consequence components,0
+Sample A tracts with FLOOD_EALT = 0,21
+Sample A tracts with owner_occupied = 0,0
+Sample A tracts with population = 0,1
+states represented (Sample A),51
+geography treatment,unchanged - the project's own load_sample() join (ACS 2024 x dyn_panel_tract x nri_flood_index_tract)

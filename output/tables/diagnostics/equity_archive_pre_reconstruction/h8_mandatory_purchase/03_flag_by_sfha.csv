@@ -1,0 +1,9 @@
+zone,status,n_policies,n_zone_null,year,pct_of_snapshot,zone_definition
+SFHA,recorded_non_mandatory,946510,0,2023,37.8944,CASE WHEN ratedFloodZone LIKE 'A%' OR ratedFloodZone LIKE 'V%' THEN 'SFHA' ELSE 'non_SFHA' END
+SFHA,recorded_mandatory,301771,0,2023,12.0817,CASE WHEN ratedFloodZone LIKE 'A%' OR ratedFloodZone LIKE 'V%' THEN 'SFHA' ELSE 'non_SFHA' END
+non_SFHA,recorded_non_mandatory,1209454,0,2023,48.4216,CASE WHEN ratedFloodZone LIKE 'A%' OR ratedFloodZone LIKE 'V%' THEN 'SFHA' ELSE 'non_SFHA' END
+non_SFHA,recorded_mandatory,40021,0,2023,1.6023,CASE WHEN ratedFloodZone LIKE 'A%' OR ratedFloodZone LIKE 'V%' THEN 'SFHA' ELSE 'non_SFHA' END
+non_SFHA,recorded_non_mandatory,1154948,0,2024,46.8893,CASE WHEN ratedFloodZone LIKE 'A%' OR ratedFloodZone LIKE 'V%' THEN 'SFHA' ELSE 'non_SFHA' END
+non_SFHA,recorded_mandatory,34589,0,2024,1.4043,CASE WHEN ratedFloodZone LIKE 'A%' OR ratedFloodZone LIKE 'V%' THEN 'SFHA' ELSE 'non_SFHA' END
+SFHA,recorded_non_mandatory,995770,0,2024,40.4269,CASE WHEN ratedFloodZone LIKE 'A%' OR ratedFloodZone LIKE 'V%' THEN 'SFHA' ELSE 'non_SFHA' END
+SFHA,recorded_mandatory,277832,0,2024,11.2796,CASE WHEN ratedFloodZone LIKE 'A%' OR ratedFloodZone LIKE 'V%' THEN 'SFHA' ELSE 'non_SFHA' END

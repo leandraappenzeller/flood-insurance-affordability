@@ -1,0 +1,2 @@
+n_eligible,identity_max_abs_error,observed_mean,predicted_mean,mean_ratio,rmse,mae,max_calib_gap,mean_calib_gap,top_decile_rel_error,n_negative_pred,note
+82386,0.0,8810608.720663818,9150602.816317959,1.038589172034929,26853548.084653474,8938755.945542445,2317159.3334911093,1186239.7173317107,0.3094593186613117,0,DIAGNOSTIC ONLY

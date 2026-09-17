@@ -1,0 +1,4 @@
+model,rmse,mae,negative_pred_share,max_abs_calib_gap_usd,poverty_effect,r2_or_deviance,note
+levels OLS,31779519.919524707,14209333.701997954,0.2185893931109896,2169990.202006325,"-276,046.55 $/pp",0.22709190004681823,DIAGNOSTIC ONLY - R2 across different dependent variables is NOT comparable
+log-OLS (Duan),30519121.500356097,11276272.235901827,0.0,2843072.4412716534,-1.6656%/pp,0.37072599742918044,DIAGNOSTIC ONLY - R2 across different dependent variables is NOT comparable
+Gamma(log),30470852.775156744,11237634.51429799,0.0,3323154.6537242364,-1.5369%/pp,124663.82156813692,DIAGNOSTIC ONLY - R2 across different dependent variables is NOT comparable

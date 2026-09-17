@@ -1,0 +1,4 @@
+hazard,identity,documented_in,n_tracts,n_total_null,n_any_component_null,max_abs_residual,max_rel_residual,n_fail_abs_gt_1usd,n_fail_rel_gt_1e_6,na_treatment
+CFLD,CFLD_EALT = CFLD_EALB + CFLD_EALPE,Tech Doc v1.20 Eq. 33 (7.6),84093,47466,47466,6.668145100586116,7.353001249881508e-06,67,2465,"NULL treated as $0, matching 08_NRI.py's COALESCE"
+IFLD,IFLD_EALT = IFLD_EALB + IFLD_EALPE + IFLD_EALA,Tech Doc v1.20 Eq. 95 (15.7),84093,0,0,1.4901161193847656e-08,3.19947660095561e-15,0,0,"NULL treated as $0, matching 08_NRI.py's COALESCE"
+FLOOD (CFLD+IFLD),FLOOD_EALT = building + population equivalence + agriculture,"Tech Doc v1.20 Eq. 33 + Eq. 95, summed",84093,0,0,6.668145100586116,2.7424692350103273e-06,67,55,"NULL treated as $0, matching 08_NRI.py's COALESCE"

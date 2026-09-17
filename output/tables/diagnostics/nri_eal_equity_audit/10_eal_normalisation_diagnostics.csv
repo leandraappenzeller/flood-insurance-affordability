@@ -1,0 +1,4 @@
+normalisation,n_tracts,n_invalid_denominator,pct_invalid_denominator,median,p95,max,spearman_vs_canonical_eal,top20_overlap_n,top20_canonical_retained,spearman_vs_poverty_pct,spearman_vs_median_income,caution
+EAL per capita,82386,1,0.001,156.908265037103,545.772495147,26104.697060381484,0.8170931438956138,11245,0.6824664684105116,-0.1422111227302771,0.13357324182322627,diagnostic quantity only; NOT proposed as a risk measure
+EAL per owner-occupied unit,82386,0,0.0,635.0254756623357,3016.2142048923897,1457333.4301569806,0.6103915915242025,8910,0.5407537779935668,0.16637688328994518,-0.10939536784359864,diagnostic quantity only; NOT proposed as a risk measure
+building EAL per owner-occupied unit,82386,0,0.0,615.4470548130993,2894.9547074257425,491937.1708699998,0.6024019143887694,8835,0.5362019785155064,0.15883731013943,-0.09817972697067551,diagnostic quantity only; NOT proposed as a risk measure

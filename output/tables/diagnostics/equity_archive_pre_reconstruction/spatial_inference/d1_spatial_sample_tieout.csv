@@ -1,0 +1,2 @@
+core_covariates_here,core_covariates_in_d1_final,covariates_match,n_here,n_counties_here,n_in_d1_final,n_counties_in_d1_final,n_matches,clusters_match,outcome_here,note
+"poverty_pct,log_owner_occ,flood_eal","poverty_pct,log_owner_occ,flood_eal",True,64015,2927,64015,2927,True,True,log(cov_sum_y1),DIAGNOSTIC ONLY - sample identity tie-out to the D1 final audit

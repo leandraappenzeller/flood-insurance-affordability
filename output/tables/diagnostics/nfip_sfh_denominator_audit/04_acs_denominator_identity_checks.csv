@@ -1,0 +1,7 @@
+check,year,n_tracts,n_exact,n_mismatch,max_abs_diff,median_abs_diff
+B25032 owner categories sum to owner total,2023,84400,84400,0,0.0,0.0
+B25032 owner categories sum to owner total,2024,84401,84401,0,0.0,0.0
+B25032 owner total vs B25003 owner-occupied,2024,82386,82386,0,0.0,0.0
+D0: validity,2024,82386,82386,0,1.0,0.0
+D1: validity,2024,82386,82386,0,0.0,1368.0
+D2: validity,2024,82386,82386,0,0.0,640.0

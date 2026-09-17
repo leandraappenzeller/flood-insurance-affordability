@@ -1,0 +1,13 @@
+criterion,D0_all_owner_occupied,D1_owner_occ_detached,D2_detached_plus_attached,evidence
+tenure alignment,STRONG,STRONG,STRONG,"all three are owner-occupied universes; B25032 owner total equals B25003 owner-occupied exactly on all 82,386 tracts"
+single-family alignment,WEAK,STRONG,STRONG,D0 includes owner-occupied units in 2 to 50+ unit structures; D1/D2 restrict to 1-unit structures
+mobile-home alignment,WEAK,STRONG,STRONG,"D0 contains B25032_011E mobile homes; D1/D2 exclude them, matching NFIP Filter 18"
+condo alignment,NOT ALIGNABLE,NOT ALIGNABLE,NOT ALIGNABLE,"no condominium variable exists anywhere in the 2024 ACS 5-year (0 of 28,475)"
+primary-residence alignment,NOT ALIGNABLE,NOT ALIGNABLE,NOT ALIGNABLE,ACS occupied units include owner-occupied seasonal and second homes; NFIP Filter 20 excludes their policies
+occupied-unit alignment,STRONG,STRONG,STRONG,"all exclude vacant units, as the numerator effectively does"
+tract coverage,STRONG,ACCEPTABLE,STRONG,"zero-denominator tracts: D0 0, D1 1,368, D2 640 of 82,386"
+ACS uncertainty,STRONG,ACCEPTABLE,ACCEPTABLE,"median relative MOE: D1 0.199, D2 0.196; above 25 percent in 32.3 percent (D1) and 30.6 percent (D2) of tracts"
+ratio >1 frequency,STRONG,WEAK,ACCEPTABLE,"tracts with R>1: D0 28 (0.03 percent), D1 245 (0.30 percent), D2 74 (0.09 percent)"
+temporal stability,STRONG,ACCEPTABLE,ACCEPTABLE,2023 to 2024 median change +1.1 percent (D1) and +1.2 percent (D2); absolute change above 25 percent in 6.7 and 5.6 percent of tracts; ratio rank correlation across denominator vintages 0.9988
+conceptual interpretability,WEAK,ACCEPTABLE,STRONG,"D0 answers policies per owner-occupied unit of any type; D2 answers policies per owner-occupied single-family unit, which is what the numerator counts"
+comparability with NFIP numerator,WEAK,ACCEPTABLE,STRONG,"D2 matches the numerator on tenure, structure and mobile homes; D1 additionally drops attached SFH that the numerator includes"
