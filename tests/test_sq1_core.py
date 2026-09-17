@@ -12,7 +12,7 @@ Grouped by what they protect:
   2  weighting estimands and weighted quantiles
   3  benchmark-to-definition mapping
   4  H1 direction and verdict logic
-  5  bootstrap: county blocks, valid draws, p-value formatting
+  5  bootstrap: county blocks, valid draws
   6  effect sizes
   7  RR 2.0 audit
   8  labelling guards (mean-vs-median, "building premium", "exact replication")
@@ -353,21 +353,6 @@ class TestCountyBlockBootstrap:
     def test_percentile_ci_ignores_non_finite_draws(self):
         lo, hi = core.percentile_ci(np.array([1.0, 2.0, 3.0, np.nan]))
         assert np.isfinite(lo) and np.isfinite(hi) and lo < hi
-
-
-class TestPValueFormatting:
-    def test_a_p_value_is_never_displayed_as_zero(self):
-        assert core.format_p_value(0.0, 2000) == "< 0.0005"
-        assert "0.0000" not in core.format_p_value(0.0, 2000)
-
-    def test_below_resolution_is_shown_as_a_bound(self):
-        assert core.format_p_value(1e-9, 999).startswith("<")
-
-    def test_a_resolvable_p_value_is_printed_normally(self):
-        assert core.format_p_value(0.0312, 2000) == "0.0312"
-
-    def test_non_finite_is_reported_as_not_available(self):
-        assert core.format_p_value(float("nan"), 100) == "n/a"
 
 
 # =============================================================

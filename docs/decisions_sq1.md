@@ -525,3 +525,61 @@ Author decisions recorded with this batch (2026-09-17):
   Conley/spatial-HAC robustness, both searches negative.
 - X-021 stays parked on the pre-extension list (its remaining item is the
   chapter/appendix footnote named in the X-021 entry above).
+
+## CL-2 B2 — SQ1 dead code, per item (2026-09-17)
+
+Anchor b768f4c (CL-2 B1 merged, 2853 passed). Basis: the CL-2 inventory's
+dead-symbol scan, run two ways over every tracked file (word match and AST
+Name/Attribute nodes). The five stages 09, 09b, 09c, 09d, 09e have NO dead and
+NO test-only module-level symbol under either screen. Only sq1_core has
+candidates, decided per item:
+
+(a) The twenty source-fact constants with no code reference — STAY.
+    CBO_BENCHMARK_RANGE_FULL, CBO_BENCHMARK_RANGE_FULL_SOURCE,
+    CBO_PREMIUM_NONPRIMARY_SF_NONCONDO, CBO_PREMIUM_ALL_RESIDENTIAL,
+    CBO_PREMIUM_SF_NONCONDO, CBO_PREMIUM_CONDOMINIUM,
+    CBO_PREMIUM_PRIMARY_NONPRIMARY_GAP, CBO_PREMIUM_GAP_FROM_FEES,
+    CBO_SURCHARGE_PRIMARY, CBO_SURCHARGE_NONPRIMARY,
+    CBO_COVERAGE_CONDOMINIUM_TOTAL, CBO_UNIVERSE_DESCRIPTION,
+    CBO_SAMPLE_CONSTRUCTION, CBO_INCOME_CONCEPT,
+    CBO_INCOME_DENOMINATOR_POPULATION, CBO_INCOME_ALL_SF_WEIGHTED,
+    CBO_INCOME_NFIP_TO_ALL_RATIO, CBO_NO_HOUSEHOLD_LEVEL_DATA,
+    CBO_PREMIUM_PAYMENT_BAND, CHOI_BENCHMARK_YEAR.
+    They are not dead code in the CL-1 B1 sense: the block declares itself a
+    source-fact register ("Documented here once so that no downstream file
+    restates a source fact ... the others are recorded so a reader can see what
+    it is distinguished from, and are not compared against anything"), and
+    docs/preregistration_sq1.md:426-427 cites CBO_INCOME_CONCEPT and
+    CBO_INCOME_DENOMINATOR_POPULATION as the record. No code change.
+    For the next reader: the consumer column of
+    docs/REPORT_data_methods_statusquo.md:607-622 names "09", "09 diagnostics"
+    or "09d" for six of them; no such reference exists in the code. That report
+    is dated and is not edited.
+
+(b) `format_p_value` — DELETED, with its four tests (TestPValueFormatting).
+    Test-only: its sole callers were tests/test_sq1_core.py (five call lines in
+    four tests); no stage, script or figure called it, and no document names
+    it. Its docstring said why it existed: "so that any p-value added later is
+    formatted honestly, and so the 'never print 0.0000' rule is testable" — a
+    helper kept for a future that did not arrive. The rule itself does not go
+    with it: the one SQ1 p-value that is reported (09b ROB5, paired rows)
+    carries a plus-one correction, (extreme + 1) / (B + 1), so it cannot be
+    zero, and tests/test_sq1_appendix.py asserts that 09d's log never contains
+    "p = 0.0000". Two text consequences in the same commit: format_pct's
+    docstring no longer points at the deleted function, and the contents list
+    at the head of tests/test_sq1_core.py drops "p-value formatting".
+    Recoverable from git history at b768f4c.
+
+(c) `COMPARABILITY_EXACT` — STAYS. Test-only by reference count
+    (tests/test_sq1_core.py, two assertions), but it is the third member of the
+    comparability vocabulary whose other two members are assigned in
+    production; the tests assert that "exact analog" is never assigned and that
+    nothing outside the vocabulary is. Deleting it would delete the guard.
+
+Proof form (CL-1 B1 / B4b-2): the AST of sq1_core.py at this commit equals the
+AST at b768f4c with exactly one top-level node removed (the FunctionDef
+format_p_value) and one docstring changed (format_pct); the AST of
+tests/test_sq1_core.py equals its predecessor with exactly one ClassDef removed
+and the module docstring changed; `format_p_value` has zero hits in any tracked
+file afterwards. No absence-lock test was added: the inventory's prediction
+(-4) did not include one. Predicted suite: 2853 - 4 = 2849 passed.

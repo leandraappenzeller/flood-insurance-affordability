@@ -1262,36 +1262,14 @@ def h1_overall_verdict(
     return "H1 not supported"
 
 
-def format_p_value(p: float, n_draws: int) -> str:
-    """
-    Format a bootstrap p-value so it can never be displayed as 0.0000.
-
-    A bootstrap with B draws cannot resolve a p-value below 1/(B+1); printing
-    "0.0000" claims a precision the procedure does not have. Values at or below
-    that resolution are shown as "p < 1/(B+1)".
-
-    NOTE: this project's PRIMARY inference is interval-based and reports no
-    p-value at all (an ordinary bootstrap is centred on the observed estimate,
-    not on the null, so the proportion of draws below the benchmark is not a
-    valid p-value). This helper exists so that any p-value added later is
-    formatted honestly, and so the "never print 0.0000" rule is testable.
-    """
-    floor = 1.0 / (n_draws + 1)
-    if not np.isfinite(p):
-        return "n/a"
-    if p <= floor:
-        return f"< {floor:.2g}"
-    return f"{p:.4f}"
-
-
 def format_pct(x: float, dp: int = 2) -> str:
     """Format a RATIO as a percent string for the console, "n/a" if not finite.
 
     *x* is a fraction, not an already-scaled percentage: the multiplication by
     100 happens here, so a caller that has already scaled its value would print
     a figure a hundred times too large. Non-finite input prints "n/a" rather
-    than "nan%", for the same reason format_p_value refuses to print 0.0000 —
-    a display must not claim a quantity the computation does not have.
+    than "nan%": a display must not claim a quantity the computation does not
+    have.
 
     Console formatting only. The returned string reaches print() and f-strings;
     nothing reads it back, and no artefact column is built from it.
