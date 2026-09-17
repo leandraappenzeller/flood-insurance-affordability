@@ -2074,6 +2074,233 @@ def run_rob5_concentration(
 # ROB6 — ROBUSTNESS SUMMARY
 # =============================================================
 
+def _summary_rows_rob1(_row, r01: pd.DataFrame) -> None:
+    """ROB1's r06 row.
+
+    `_row` is build_summary's own row writer, passed in under its own name: a closure
+    over that call's row list and its CBO estimate, which is why it is not a module
+    function. The statements of every _summary_rows_* helper were moved VERBATIM out of
+    build_summary (CL-2 B14); none was edited."""
+    # ROB1 — its reference value is its OWN ACS 5-year aggregate, computed inside
+    # the check, NOT the primary analysis estimate. It used to be written into a
+    # column named primary_estimate, which is exactly what comparison_target now
+    # prevents. The aggregate is also not comparable to the CBO benchmark (a
+    # national mean premium over a national median income is not a tract
+    # distribution statistic), so no benchmark reading applies to it.
+    if not r01.empty:
+        r = r01[r01["year"] == PRIMARY_YEAR].iloc[0]
+        _row("ROB1", "ACS 1-year income denominator",
+             str(r["assumption_changed"]),
+             "sample, premium definition, policy floor, rescue rules, FIAR formulas",
+             PRIMARY_YEAR, "aggregate national FIAR (mean premium / median income)",
+             float(r["aggregate_fiar_acs5"]), float(r["aggregate_fiar_acs1"]),
+             int(r["n_tracts"]), int(r["n_tracts"]),
+             int(r["n_policies"]), int(r["n_policies"]),
+             bool(r["within_tolerance"]),
+             "main descriptive conclusion stable" if r["within_tolerance"]
+             else "result sensitive to this assumption",
+             str(r["limitation"]),
+             comparison_target=COMPARE_INTERNAL)
+
+
+def _summary_rows_rob1b(_row, r01b: pd.DataFrame) -> None:
+    """ROB1b's r06 row. `_row` is build_summary's row writer (see _summary_rows_rob1)."""
+    # ROB1b — the TRACT-LEVEL income-vintage check ROB1 structurally cannot be.
+    if not r01b.empty:
+        sub = r01b[r01b["year"] == PRIMARY_YEAR]
+        if not sub.empty:
+            r = sub.iloc[0]
+            # The reference is the CURRENT vintage on the SAME rows, so when the
+            # previous vintage does not cover every primary tract the comparison
+            # is internal to the check and must not be read against the published
+            # primary estimate: that difference would be sample composition, not
+            # denominator vintage.
+            complete = bool(r.get("coverage_complete", False))
+            _row("ROB1b", "Previous ACS 5-year vintage as the income denominator",
+                 str(r["assumption_changed"]),
+                 ("tract set, premium definition, policy floor, FIAR formulas, "
+                  "aggregation" if complete else
+                  "premium definition, policy floor, FIAR formulas, aggregation, and "
+                  "the tract set itself (both estimates share one common-support subset)"),
+                 PRIMARY_YEAR, "CBO analog (equally-weighted tract median)",
+                 float(r["cbo_analog_primary"]), float(r["cbo_analog_robust"]),
+                 int(r["n_tracts_primary"]), int(r["n_tracts_robust"]),
+                 int(r["n_policies_primary"]), int(r["n_policies_robust"]),
+                 bool(r["within_tolerance"]),
+                 "CBO benchmark conclusion stable" if r["within_tolerance"]
+                 else "result sensitive to this assumption",
+                 str(r["limitation"]),
+                 comparison_target=(COMPARE_PRIMARY if complete else COMPARE_INTERNAL),
+                 benchmark_comparable=True)
+
+
+def _summary_rows_rob2(_row, cbo: dict[str, float], r02: pd.DataFrame) -> None:
+    """ROB2's four r06 rows: two levels and two differences. `_row` is build_summary's row writer (see _summary_rows_rob1)."""
+    # ROB2
+    # A DECOMPOSITION, not one confounded row. The two LEVEL rows are compared
+    # against the primary estimate; the two DIFFERENCE rows are differences
+    # computed inside the check and carry their own intervals.
+    if not r02.empty:
+        labels = {
+            "ROB2a": "No-contents policies, on the fixed tract set T",
+            "ROB2b": "All policies, on the fixed tract set T",
+            "ROB2a-ROB2b": "Difference within T: POLICY COMPOSITION",
+            "ROB2b-primary": "Difference T vs full sample: TRACT SELECTION",
+        }
+        for _, r in r02[r02["year"] == PRIMARY_YEAR].iterrows():
+            rid = str(r["robustness_id"])
+            if str(r["row_kind"]) == "difference":
+                interp = (f"{r['assumption_changed']}: "
+                          f"{100 * float(r['estimate']):+.4f} pp "
+                          f"(95% CI {100 * float(r['difference_ci_low']):+.4f} to "
+                          f"{100 * float(r['difference_ci_high']):+.4f} pp; "
+                          f"{r['difference_interval_kind']})")
+                _row(rid, labels[rid], str(r["assumption_changed"]),
+                     str(r["assumptions_held_constant"]),
+                     PRIMARY_YEAR, "difference in the CBO analog (percentage points)",
+                     pd.NA, float(r["estimate"]),
+                     int(r["n_tracts_primary"]), int(r["n_tracts"]),
+                     int(r["n_policies_primary"]), pd.NA,
+                     pd.NA, interp, str(r["limitation"]),
+                     comparison_target=COMPARE_INTERNAL)
+            else:
+                p_est = cbo["estimate"]
+                _, _, within = compare_to_primary(p_est, float(r["estimate"]))
+                _row(rid, labels[rid], str(r["assumption_changed"]),
+                     str(r["assumptions_held_constant"]),
+                     PRIMARY_YEAR, "CBO analog (equally-weighted tract median)",
+                     p_est, float(r["estimate"]),
+                     int(r["n_tracts_primary"]), int(r["n_tracts"]),
+                     int(r["n_policies_primary"]), int(r["n_policies"]),
+                     within,
+                     "CBO benchmark conclusion stable" if within
+                     else "result sensitive to this assumption",
+                     str(r["limitation"]),
+                     benchmark_comparable=True)
+
+
+def _summary_rows_rob3(_row, r03: pd.DataFrame) -> None:
+    """The r06 rows of ROB3 and ROB3b. `_row` is build_summary's row writer (see _summary_rows_rob1)."""
+    # ROB3 / ROB3b
+    for rid, label in (("ROB3", "Minimum-policy floor 10 -> 25"),
+                       ("ROB3b", "Rescue rules removed (floor unchanged)")):
+        sub = r03[(r03["robustness_id"] == rid) & (r03["year"] == PRIMARY_YEAR)]
+        if sub.empty:
+            continue
+        r = sub.iloc[0]
+        _row(rid, label, str(r["assumption_changed"]), str(r["assumptions_held_constant"]),
+             PRIMARY_YEAR, "CBO analog (equally-weighted tract median)",
+             float(r["cbo_analog_primary"]), float(r["cbo_analog_robust"]),
+             int(r["n_tracts_primary"]), int(r["n_tracts_robust"]),
+             int(r["n_policies_primary"]), int(r["n_policies_robust"]),
+             bool(r["within_tolerance"]),
+             "CBO benchmark conclusion stable" if r["within_tolerance"]
+             else "result sensitive to this assumption",
+             "one factor changed; the other rescue/floor variant is reported separately",
+             benchmark_comparable=True)
+
+
+def _summary_rows_rob4(_row, cbo: dict[str, float], r04: pd.DataFrame) -> None:
+    """ROB4's r06 row: an audit row, never an estimate. `_row` is build_summary's row writer (see _summary_rows_rob1)."""
+    # ROB4 — an AUDIT, not an estimate. Both estimate columns stay pd.NA and the
+    # number goes to audit_value beside the criterion that actually judges it, so
+    # a classification measure can never be read as a FIAR ratio.
+    if not r04.empty:
+        r = r04[r04["year"] == PRIMARY_YEAR].iloc[0] if (r04["year"] == PRIMARY_YEAR).any() \
+            else r04.iloc[-1]
+        _row("ROB4", "Vintage classification audit",
+             str(r["assumption_checked"]),
+             "the entire analysis sample (this row measures a classification, not a sample)",
+             int(r["year"]),
+             "share of vintage candidates classified consistently with the "
+             "relationship topology and the reconstruction contract",
+             pd.NA, pd.NA,
+             cbo["n_tracts"], int(r["n_vintage_candidates"]),
+             cbo["n_policies"], int(r["n_policies_in_violation"]),
+             pd.NA,
+             str(r.get("effect_on_sq1_results", "")),
+             "classification audit, not an estimate; a violation is an upstream "
+             "defect in 07 to be corrected, never a new sensitivity model",
+             row_kind="audit",
+             comparison_target=COMPARE_INTERNAL,
+             audit_metric=("share of vintage candidates consistent with the Census "
+                           "relationship topology and 07's reconstruction contract"),
+             audit_value=float(r["share_consistent"]),
+             audit_criterion=(
+                 "PASSES when the three vintage outcomes partition the candidate set "
+                 "exactly and no tract contradicts the rules; measured "
+                 f"{int(r['n_tracts_with_violations'])} contradiction(s), accounting "
+                 f"balanced={bool(r['accounting_balanced'])}. This is NOT the stability "
+                 "tolerance, and the word 'stable' does not apply to this row."))
+
+
+def _summary_rows_rob5(_row, cbo: dict[str, float], primary: dict[str, object],
+                       r05: pd.DataFrame) -> None:
+    """ROB5's r06 rows, one per ratio. `_row` is build_summary's row writer (see _summary_rows_rob1)."""
+    # ROB5 — one row per ratio, never a combined p-value. The contrast is the
+    # composition one: the primary estimate is the full-cross-section level read
+    # from the PRIMARY distribution table; the robustness estimate is the same
+    # ratio on the composition-fixed balanced panel.
+    for ratio, stat_key in (("P90/P50", "p90_p50"), ("P95/P50", "p95_p50")):
+        panel = r05[(r05["kind"] == "level_balanced_panel") & (r05["ratio"] == ratio)
+                    & (r05["year"] == PRIMARY_YEAR)]
+        chg = r05[(r05["kind"] == "paired_change") & (r05["ratio"] == ratio)]
+        if panel.empty:
+            continue
+        p_full = primary_distribution_stat(primary, core.WEIGHT_POLICY, stat_key)
+        r_panel = float(panel.iloc[0]["estimate"])
+        _, rel_d, stable = compare_to_primary(p_full, r_panel)
+
+        interp = (f"{ratio} is {r_panel:.3f} on the composition-fixed balanced panel vs "
+                  f"{p_full:.3f} in the full cross-section")
+        if not chg.empty:
+            c = chg.iloc[0]
+            sig = np.isfinite(c["p_value_holm"]) and float(c["p_value_holm"]) < 0.05
+            interp += (f"; the {CONTEXT_YEAR}->{PRIMARY_YEAR} paired change is "
+                       f"{float(c['estimate']):+.4f} "
+                       f"({'Holm-significant' if sig else 'not Holm-significant'})")
+            stable = stable and not sig
+        _row("ROB5", f"Upper-tail concentration {ratio}",
+             "reporting sample: full cross-section -> balanced panel (composition fixed)",
+             "FIAR definition, policy weighting, policy floor, rescue rules, year",
+             PRIMARY_YEAR, ratio,
+             p_full, r_panel,
+             cbo["n_tracts"], int(panel.iloc[0]["n_tracts"]),
+             cbo["n_policies"], int(panel.iloc[0]["n_policies"]),
+             stable, interp,
+             "not part of H1: H1 concerns the LEVEL of FIAR relative to the benchmarks, "
+             "not the shape of the upper tail")
+
+
+def _summary_rows_bands(_row, r07: pd.DataFrame) -> None:
+    """The r06 rows of the burden-band comparison. `_row` is build_summary's row writer (see _summary_rows_rob1)."""
+    # BAND COMPARISON — its own row family. Primary table 07 is a reported result
+    # that had no robustness coverage at all; these rows recompute its three
+    # statistics on the two rebuilt ROB3 samples. Descriptive, like the primary
+    # band comparison: point estimates only, no interval and no test.
+    if not r07.empty:
+        stat_label = {
+            "share_inside_reference_band": "share inside the CBO 0.5%-1.5% range",
+            "central_band_low": "lower edge of the central two thirds",
+            "central_band_high": "upper edge of the central two thirds",
+        }
+        for _, r in r07.iterrows():
+            _row(str(r["robustness_id"]),
+                 f"Burden band, {stat_label[str(r['statistic'])]} "
+                 f"({r['weighting']})",
+                 str(r["assumption_changed"]),
+                 "FIAR definition, income definition, aggregation, reference band",
+                 int(r["year"]), f"{r['statistic']} ({r['weighting']})",
+                 float(r["primary_estimate"]), float(r["robustness_estimate"]),
+                 int(r["n_tracts_primary"]), int(r["n_tracts_robust"]),
+                 pd.NA, pd.NA,
+                 bool(r["within_tolerance"]),
+                 "band description stable" if r["within_tolerance"]
+                 else "band description sensitive to this assumption",
+                 str(r["inference_note"]),
+                 comparison_target=COMPARE_PRIMARY)
+
+
 def build_summary(
     primary: dict[str, object],
     r01: pd.DataFrame, r01b: pd.DataFrame, r02: pd.DataFrame,
@@ -2184,205 +2411,13 @@ def build_summary(
             "limitation": limitation,
         })
 
-    # ROB1 — its reference value is its OWN ACS 5-year aggregate, computed inside
-    # the check, NOT the primary analysis estimate. It used to be written into a
-    # column named primary_estimate, which is exactly what comparison_target now
-    # prevents. The aggregate is also not comparable to the CBO benchmark (a
-    # national mean premium over a national median income is not a tract
-    # distribution statistic), so no benchmark reading applies to it.
-    if not r01.empty:
-        r = r01[r01["year"] == PRIMARY_YEAR].iloc[0]
-        _row("ROB1", "ACS 1-year income denominator",
-             str(r["assumption_changed"]),
-             "sample, premium definition, policy floor, rescue rules, FIAR formulas",
-             PRIMARY_YEAR, "aggregate national FIAR (mean premium / median income)",
-             float(r["aggregate_fiar_acs5"]), float(r["aggregate_fiar_acs1"]),
-             int(r["n_tracts"]), int(r["n_tracts"]),
-             int(r["n_policies"]), int(r["n_policies"]),
-             bool(r["within_tolerance"]),
-             "main descriptive conclusion stable" if r["within_tolerance"]
-             else "result sensitive to this assumption",
-             str(r["limitation"]),
-             comparison_target=COMPARE_INTERNAL)
-
-    # ROB1b — the TRACT-LEVEL income-vintage check ROB1 structurally cannot be.
-    if not r01b.empty:
-        sub = r01b[r01b["year"] == PRIMARY_YEAR]
-        if not sub.empty:
-            r = sub.iloc[0]
-            # The reference is the CURRENT vintage on the SAME rows, so when the
-            # previous vintage does not cover every primary tract the comparison
-            # is internal to the check and must not be read against the published
-            # primary estimate: that difference would be sample composition, not
-            # denominator vintage.
-            complete = bool(r.get("coverage_complete", False))
-            _row("ROB1b", "Previous ACS 5-year vintage as the income denominator",
-                 str(r["assumption_changed"]),
-                 ("tract set, premium definition, policy floor, FIAR formulas, "
-                  "aggregation" if complete else
-                  "premium definition, policy floor, FIAR formulas, aggregation, and "
-                  "the tract set itself (both estimates share one common-support subset)"),
-                 PRIMARY_YEAR, "CBO analog (equally-weighted tract median)",
-                 float(r["cbo_analog_primary"]), float(r["cbo_analog_robust"]),
-                 int(r["n_tracts_primary"]), int(r["n_tracts_robust"]),
-                 int(r["n_policies_primary"]), int(r["n_policies_robust"]),
-                 bool(r["within_tolerance"]),
-                 "CBO benchmark conclusion stable" if r["within_tolerance"]
-                 else "result sensitive to this assumption",
-                 str(r["limitation"]),
-                 comparison_target=(COMPARE_PRIMARY if complete else COMPARE_INTERNAL),
-                 benchmark_comparable=True)
-
-    # ROB2
-    # A DECOMPOSITION, not one confounded row. The two LEVEL rows are compared
-    # against the primary estimate; the two DIFFERENCE rows are differences
-    # computed inside the check and carry their own intervals.
-    if not r02.empty:
-        labels = {
-            "ROB2a": "No-contents policies, on the fixed tract set T",
-            "ROB2b": "All policies, on the fixed tract set T",
-            "ROB2a-ROB2b": "Difference within T: POLICY COMPOSITION",
-            "ROB2b-primary": "Difference T vs full sample: TRACT SELECTION",
-        }
-        for _, r in r02[r02["year"] == PRIMARY_YEAR].iterrows():
-            rid = str(r["robustness_id"])
-            if str(r["row_kind"]) == "difference":
-                interp = (f"{r['assumption_changed']}: "
-                          f"{100 * float(r['estimate']):+.4f} pp "
-                          f"(95% CI {100 * float(r['difference_ci_low']):+.4f} to "
-                          f"{100 * float(r['difference_ci_high']):+.4f} pp; "
-                          f"{r['difference_interval_kind']})")
-                _row(rid, labels[rid], str(r["assumption_changed"]),
-                     str(r["assumptions_held_constant"]),
-                     PRIMARY_YEAR, "difference in the CBO analog (percentage points)",
-                     pd.NA, float(r["estimate"]),
-                     int(r["n_tracts_primary"]), int(r["n_tracts"]),
-                     int(r["n_policies_primary"]), pd.NA,
-                     pd.NA, interp, str(r["limitation"]),
-                     comparison_target=COMPARE_INTERNAL)
-            else:
-                p_est = cbo["estimate"]
-                _, _, within = compare_to_primary(p_est, float(r["estimate"]))
-                _row(rid, labels[rid], str(r["assumption_changed"]),
-                     str(r["assumptions_held_constant"]),
-                     PRIMARY_YEAR, "CBO analog (equally-weighted tract median)",
-                     p_est, float(r["estimate"]),
-                     int(r["n_tracts_primary"]), int(r["n_tracts"]),
-                     int(r["n_policies_primary"]), int(r["n_policies"]),
-                     within,
-                     "CBO benchmark conclusion stable" if within
-                     else "result sensitive to this assumption",
-                     str(r["limitation"]),
-                     benchmark_comparable=True)
-
-    # ROB3 / ROB3b
-    for rid, label in (("ROB3", "Minimum-policy floor 10 -> 25"),
-                       ("ROB3b", "Rescue rules removed (floor unchanged)")):
-        sub = r03[(r03["robustness_id"] == rid) & (r03["year"] == PRIMARY_YEAR)]
-        if sub.empty:
-            continue
-        r = sub.iloc[0]
-        _row(rid, label, str(r["assumption_changed"]), str(r["assumptions_held_constant"]),
-             PRIMARY_YEAR, "CBO analog (equally-weighted tract median)",
-             float(r["cbo_analog_primary"]), float(r["cbo_analog_robust"]),
-             int(r["n_tracts_primary"]), int(r["n_tracts_robust"]),
-             int(r["n_policies_primary"]), int(r["n_policies_robust"]),
-             bool(r["within_tolerance"]),
-             "CBO benchmark conclusion stable" if r["within_tolerance"]
-             else "result sensitive to this assumption",
-             "one factor changed; the other rescue/floor variant is reported separately",
-             benchmark_comparable=True)
-
-    # ROB4 — an AUDIT, not an estimate. Both estimate columns stay pd.NA and the
-    # number goes to audit_value beside the criterion that actually judges it, so
-    # a classification measure can never be read as a FIAR ratio.
-    if not r04.empty:
-        r = r04[r04["year"] == PRIMARY_YEAR].iloc[0] if (r04["year"] == PRIMARY_YEAR).any() \
-            else r04.iloc[-1]
-        _row("ROB4", "Vintage classification audit",
-             str(r["assumption_checked"]),
-             "the entire analysis sample (this row measures a classification, not a sample)",
-             int(r["year"]),
-             "share of vintage candidates classified consistently with the "
-             "relationship topology and the reconstruction contract",
-             pd.NA, pd.NA,
-             cbo["n_tracts"], int(r["n_vintage_candidates"]),
-             cbo["n_policies"], int(r["n_policies_in_violation"]),
-             pd.NA,
-             str(r.get("effect_on_sq1_results", "")),
-             "classification audit, not an estimate; a violation is an upstream "
-             "defect in 07 to be corrected, never a new sensitivity model",
-             row_kind="audit",
-             comparison_target=COMPARE_INTERNAL,
-             audit_metric=("share of vintage candidates consistent with the Census "
-                           "relationship topology and 07's reconstruction contract"),
-             audit_value=float(r["share_consistent"]),
-             audit_criterion=(
-                 "PASSES when the three vintage outcomes partition the candidate set "
-                 "exactly and no tract contradicts the rules; measured "
-                 f"{int(r['n_tracts_with_violations'])} contradiction(s), accounting "
-                 f"balanced={bool(r['accounting_balanced'])}. This is NOT the stability "
-                 "tolerance, and the word 'stable' does not apply to this row."))
-
-    # ROB5 — one row per ratio, never a combined p-value. The contrast is the
-    # composition one: the primary estimate is the full-cross-section level read
-    # from the PRIMARY distribution table; the robustness estimate is the same
-    # ratio on the composition-fixed balanced panel.
-    for ratio, stat_key in (("P90/P50", "p90_p50"), ("P95/P50", "p95_p50")):
-        panel = r05[(r05["kind"] == "level_balanced_panel") & (r05["ratio"] == ratio)
-                    & (r05["year"] == PRIMARY_YEAR)]
-        chg = r05[(r05["kind"] == "paired_change") & (r05["ratio"] == ratio)]
-        if panel.empty:
-            continue
-        p_full = primary_distribution_stat(primary, core.WEIGHT_POLICY, stat_key)
-        r_panel = float(panel.iloc[0]["estimate"])
-        _, rel_d, stable = compare_to_primary(p_full, r_panel)
-
-        interp = (f"{ratio} is {r_panel:.3f} on the composition-fixed balanced panel vs "
-                  f"{p_full:.3f} in the full cross-section")
-        if not chg.empty:
-            c = chg.iloc[0]
-            sig = np.isfinite(c["p_value_holm"]) and float(c["p_value_holm"]) < 0.05
-            interp += (f"; the {CONTEXT_YEAR}->{PRIMARY_YEAR} paired change is "
-                       f"{float(c['estimate']):+.4f} "
-                       f"({'Holm-significant' if sig else 'not Holm-significant'})")
-            stable = stable and not sig
-        _row("ROB5", f"Upper-tail concentration {ratio}",
-             "reporting sample: full cross-section -> balanced panel (composition fixed)",
-             "FIAR definition, policy weighting, policy floor, rescue rules, year",
-             PRIMARY_YEAR, ratio,
-             p_full, r_panel,
-             cbo["n_tracts"], int(panel.iloc[0]["n_tracts"]),
-             cbo["n_policies"], int(panel.iloc[0]["n_policies"]),
-             stable, interp,
-             "not part of H1: H1 concerns the LEVEL of FIAR relative to the benchmarks, "
-             "not the shape of the upper tail")
-
-    # BAND COMPARISON — its own row family. Primary table 07 is a reported result
-    # that had no robustness coverage at all; these rows recompute its three
-    # statistics on the two rebuilt ROB3 samples. Descriptive, like the primary
-    # band comparison: point estimates only, no interval and no test.
-    if not r07.empty:
-        stat_label = {
-            "share_inside_reference_band": "share inside the CBO 0.5%-1.5% range",
-            "central_band_low": "lower edge of the central two thirds",
-            "central_band_high": "upper edge of the central two thirds",
-        }
-        for _, r in r07.iterrows():
-            _row(str(r["robustness_id"]),
-                 f"Burden band, {stat_label[str(r['statistic'])]} "
-                 f"({r['weighting']})",
-                 str(r["assumption_changed"]),
-                 "FIAR definition, income definition, aggregation, reference band",
-                 int(r["year"]), f"{r['statistic']} ({r['weighting']})",
-                 float(r["primary_estimate"]), float(r["robustness_estimate"]),
-                 int(r["n_tracts_primary"]), int(r["n_tracts_robust"]),
-                 pd.NA, pd.NA,
-                 bool(r["within_tolerance"]),
-                 "band description stable" if r["within_tolerance"]
-                 else "band description sensitive to this assumption",
-                 str(r["inference_note"]),
-                 comparison_target=COMPARE_PRIMARY)
+    _summary_rows_rob1(_row, r01)
+    _summary_rows_rob1b(_row, r01b)
+    _summary_rows_rob2(_row, cbo, r02)
+    _summary_rows_rob3(_row, r03)
+    _summary_rows_rob4(_row, cbo, r04)
+    _summary_rows_rob5(_row, cbo, primary, r05)
+    _summary_rows_bands(_row, r07)
 
     return pd.DataFrame(rows)
 
