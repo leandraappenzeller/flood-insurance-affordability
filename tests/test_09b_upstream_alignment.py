@@ -72,6 +72,16 @@ ROB = _load("09b_SQ1_robustness.py", "_align_rob")
 MATCH = _load("07_acs_nfip_match.py", "_align_match")
 ROB.set_income_basis("B19013")
 
+
+def _main_source() -> str:
+    """The source of main() AND of every part it is made of (CL-2 B12).
+
+    The locks on main() read this, not inspect.getsource(ROB.main): main() is a
+    sequencer now, and a lock that read only the sequencer would have stopped
+    seeing a guarded statement the moment it moved into a part.
+    TestMainPartsAreComplete keeps ROB._MAIN_PARTS honest."""
+    return "\n".join(inspect.getsource(f) for f in ROB._MAIN_PARTS)
+
 needs_census = pytest.mark.skipif(
     not (os.path.exists(XWALK) and os.path.exists(CTREL)),
     reason="needs the two official Census files in data/raw; data/ is gitignored")
@@ -483,7 +493,7 @@ class TestInputAndOutputContract:
         assert ROB.CT_RELATIONSHIP_FILENAME == core_geo.CT_RELATIONSHIP_FILENAME
 
     def test_the_geography_files_are_hashed_into_the_manifest(self):
-        src = inspect.getsource(ROB.main)
+        src = _main_source()
         block = src[src.index("input_paths = "):]
         block = block[:block.index("inputs = {")]
         for token in ("CROSSWALK_FILENAME", "CT_RELATIONSHIP_FILENAME",
@@ -499,7 +509,7 @@ class TestInputAndOutputContract:
         """Requirement 19. The battery re-hashes the primary tree and refuses to
         continue if it moved."""
         assert hasattr(ROB, "assert_primary_unchanged")
-        src = inspect.getsource(ROB.main)
+        src = _main_source()
         assert "assert_primary_unchanged(primary)" in src
 
     def test_nothing_is_written_outside_the_robustness_directory(self):
@@ -508,6 +518,40 @@ class TestInputAndOutputContract:
         assert "robustness" in src
         with pytest.raises(Exception):
             ROB.assert_robustness_only(["output/tables/sq1/primary/02_fiar_distribution.csv"])
+
+
+class TestMainPartsAreComplete:
+    """The two locks above read ROB._MAIN_PARTS through _main_source(). They are
+    only as strong as that list: a helper split out of main() and left off it
+    would carry its statements out of both locks' sight (CL-1 B4 form)."""
+
+    def test_every_function_defined_in_the_main_block_is_a_part(self):
+        parts = ROB._MAIN_PARTS
+        assert ROB.main in parts
+        lines = [inspect.getsourcelines(p)[1] for p in parts]
+        first, last = min(lines), max(lines)
+        in_block = {f.__name__ for _, f in inspect.getmembers(ROB, inspect.isfunction)
+                    if f.__module__ == ROB.__name__
+                    and first <= inspect.getsourcelines(f)[1] <= last}
+        assert in_block == {p.__name__ for p in parts}, (
+            "functions defined among main()'s parts but not listed in _MAIN_PARTS: "
+            f"{sorted(in_block - {p.__name__ for p in parts})}")
+
+    def test_every_part_is_reached_from_main(self):
+        """No padding: each listed part is called, directly or through another
+        part, from main()."""
+        import ast
+        import textwrap
+        by_name = {p.__name__: p for p in ROB._MAIN_PARTS}
+        reached, todo = {"main"}, ["main"]
+        while todo:
+            tree = ast.parse(textwrap.dedent(inspect.getsource(by_name[todo.pop()])))
+            for node in ast.walk(tree):
+                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                        and node.func.id in by_name and node.func.id not in reached):
+                    reached.add(node.func.id)
+                    todo.append(node.func.id)
+        assert reached == set(by_name), sorted(set(by_name) - reached)
 
 
 # ===========================================================================

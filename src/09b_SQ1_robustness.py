@@ -2716,23 +2716,26 @@ def write_manifest(
 # MAIN  (orchestration only)
 # =============================================================
 
-def main(report_mode: str = "summary") -> None:
-    started = time.time()
+def _resolve_run_dirs() -> tuple[str, str, str, str, str]:
+    """Every root and directory main() works with, resolved in ONE place.
+
+    Moved here VERBATIM from the head of main() (CL-2 B12); no expression was changed. The
+    base_dir join for rob_dir is the subject of the register entry X-025 in
+    docs/decisions_sq1.md: under a pass or universe it keeps addressing the repository tree
+    (raw_dir from base_dir is correct: data/raw is repository-level). That fix is parked by
+    author decision and is NOT made here; when it is made, this function is where it goes,
+    together with load_and_validate_primary, assert_primary_manifest_basis,
+    write_manifest, the retired-file guard and the log path under `__main__`."""
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
     raw_dir  = os.path.join(base_dir, RAW_DATA_DIR)
     rob_dir  = os.path.join(base_dir, PATHS.robustness_dir)
     nfip_path = os.path.join(proc_dir, NFIP_ANALYSIS_FILENAME)
+    return base_dir, proc_dir, raw_dir, rob_dir, nfip_path
 
-    written: list[str] = []
-    warnings: list[str] = []
 
-    git = core_io.require_clean_working_tree(base_dir, ALLOW_DIRTY, "09b_SQ1_robustness.py")
-
-    primary = load_and_validate_primary(base_dir)
-    # The geography this battery must reproduce, checked before any check runs.
-    require_geography_inputs(base_dir)
-
+def _load_primary_frames(proc_dir: str) -> dict[int, pd.DataFrame]:
+    """The fiar_tract frame of every year, validated and checked against this run's basis."""
     df_fiar_by_year: dict[int, pd.DataFrame] = {}
     for year in YEARS:
         path = os.path.join(proc_dir, fiar_tract_filename(year))
@@ -2744,18 +2747,15 @@ def main(report_mode: str = "summary") -> None:
         core.validate_fiar_frame(df, f"fiar_tract_{year}")
         core.assert_frame_basis(df, BASIS, f"fiar_tract_{BASIS.basis}_{year}")
         df_fiar_by_year[year] = df
+    return df_fiar_by_year
 
-    # Before any check runs: the primary frames on disk and the re-aggregations
-    # this battery is about to perform must count the same thing, and must be
-    # built on the same income denominator.
-    assert_counting_unit_matches_config(df_fiar_by_year)
-    assert_primary_manifest_basis(base_dir)
 
-    df_reference = load_acs_reference(base_dir)
-    # The CPI-U annual averages, read and validated from the version-controlled
-    # reference table before anything deflates. Same file and same loader 09 uses.
-    cpi_u = core_io.load_cpi_u(base_dir, YEARS)
-
+def _run_checks(
+    proc_dir: str, raw_dir: str, nfip_path: str, df_fiar_by_year: dict[int, pd.DataFrame],
+    df_reference: pd.DataFrame, cpi_u: dict[int, float], warnings: list[str],
+    primary: dict[str, object],
+) -> tuple[pd.DataFrame, ...]:
+    """The battery, in its fixed order; the DuckDB connection lives and dies in here."""
     con = duckdb.connect()
     con.execute("SET memory_limit='3GB'")
     con.execute("SET threads=2")
@@ -2775,7 +2775,17 @@ def main(report_mode: str = "summary") -> None:
     warnings.extend(r04_warn)
     r05 = run_rob5_concentration(df_fiar_by_year)
     r06 = build_summary(primary, r01, r01b, r02, r03, r04, r05, r07)
+    return r01, r01b, r02, r03, r04, r04_tract, r05, r06, r07, r08
 
+
+def _write_tables(
+    r01: pd.DataFrame, r01b: pd.DataFrame, r02: pd.DataFrame, r03: pd.DataFrame,
+    r04: pd.DataFrame, r04_tract: pd.DataFrame, r05: pd.DataFrame, r06: pd.DataFrame,
+    r07: pd.DataFrame, r08: pd.DataFrame, rob_dir: str, written: list[str], base_dir: str,
+    warnings: list[str],
+) -> None:
+    """Retire the flat predecessors, write the ten tables, and refuse anything written
+    outside the robustness directory."""
     remove_stale_robustness_outputs(base_dir, warnings)
     write_table(r01, rob_dir, OUT_R01, written, base_dir)
     write_table(r01b, rob_dir, OUT_R01B, written, base_dir)
@@ -2789,6 +2799,10 @@ def main(report_mode: str = "summary") -> None:
     write_table(r06, rob_dir, OUT_R06, written, base_dir)
     assert_robustness_only(written)
 
+
+def _hashed_inputs(base_dir: str, proc_dir: str, raw_dir: str,
+                   nfip_path: str) -> tuple[list[str], dict[str, str]]:
+    """Every file the battery reads, and the hash of each one that exists."""
     # EVERY file the battery reads, so the manifest hashes what the run actually
     # depended on. The geography files and the per-year ACS inputs entered this
     # list when ROB3/ROB3b/ROB1b/ROB4 started reproducing 07's geography: a
@@ -2804,12 +2818,16 @@ def main(report_mode: str = "summary") -> None:
         os.path.join(raw_dir, acs_raw_income_filename(y)) for y in YEARS]
     inputs = {core_io.project_relative(p, base_dir): core_io.sha256_file(p)
               for p in input_paths if os.path.exists(p)}
-    manifest_path = write_manifest(base_dir, primary, inputs, written, warnings,
-                                   time.time() - started, r06, git, r08,
-                                   input_paths)
+    return input_paths, inputs
 
-    assert_primary_unchanged(primary)
 
+def _print_report(
+    primary: dict[str, object], r06: pd.DataFrame, warnings: list[str], written: list[str],
+    manifest_path: str, started: float, r01: pd.DataFrame, r01b: pd.DataFrame,
+    r02: pd.DataFrame, r03: pd.DataFrame, r04: pd.DataFrame, r04_tract: pd.DataFrame,
+    r05: pd.DataFrame, r07: pd.DataFrame, r08: pd.DataFrame, report_mode: str,
+) -> None:
+    """The console report, in its fixed order."""
     report_validation(primary)
     report_checks(r06)
     report_stability(r06, primary)
@@ -2819,7 +2837,60 @@ def main(report_mode: str = "summary") -> None:
                    OUT_R04_TRACT: r04_tract, OUT_R05: r05, OUT_R07: r07,
                    OUT_R08: r08, OUT_R06: r06}, report_mode)
 
+
+def main(report_mode: str = "summary") -> None:
+    started = time.time()
+    base_dir, proc_dir, raw_dir, rob_dir, nfip_path = _resolve_run_dirs()
+
+    written: list[str] = []
+    warnings: list[str] = []
+
+    git = core_io.require_clean_working_tree(base_dir, ALLOW_DIRTY, "09b_SQ1_robustness.py")
+
+    primary = load_and_validate_primary(base_dir)
+    # The geography this battery must reproduce, checked before any check runs.
+    require_geography_inputs(base_dir)
+
+    df_fiar_by_year = _load_primary_frames(proc_dir)
+
+    # Before any check runs: the primary frames on disk and the re-aggregations
+    # this battery is about to perform must count the same thing, and must be
+    # built on the same income denominator.
+    assert_counting_unit_matches_config(df_fiar_by_year)
+    assert_primary_manifest_basis(base_dir)
+
+    df_reference = load_acs_reference(base_dir)
+    # The CPI-U annual averages, read and validated from the version-controlled
+    # reference table before anything deflates. Same file and same loader 09 uses.
+    cpi_u = core_io.load_cpi_u(base_dir, YEARS)
+
+    r01, r01b, r02, r03, r04, r04_tract, r05, r06, r07, r08 = _run_checks(
+        proc_dir, raw_dir, nfip_path, df_fiar_by_year, df_reference, cpi_u, warnings, primary)
+
+    _write_tables(r01, r01b, r02, r03, r04, r04_tract, r05, r06, r07, r08, rob_dir, written,
+                  base_dir, warnings)
+
+    input_paths, inputs = _hashed_inputs(base_dir, proc_dir, raw_dir, nfip_path)
+    manifest_path = write_manifest(base_dir, primary, inputs, written, warnings,
+                                   time.time() - started, r06, git, r08,
+                                   input_paths)
+
+    assert_primary_unchanged(primary)
+
+    _print_report(primary, r06, warnings, written, manifest_path, started, r01, r01b, r02,
+                  r03, r04, r04_tract, r05, r07, r08, report_mode)
+
     print("\n   Primary outputs re-hashed after the run: unchanged.")
+
+
+#: Every function main() is made of, main() included. The source locks in
+#: tests/test_09b_upstream_alignment.py (the geography files are hashed into the manifest;
+#: the primary tree is re-hashed after the run) read the source of ALL of these, so
+#: decomposing main() cannot move a guarded statement out of a lock's sight (CL-2 B12).
+_MAIN_PARTS: tuple = (
+    _resolve_run_dirs, _load_primary_frames, _run_checks, _write_tables, _hashed_inputs,
+    _print_report, main,
+)
 
 
 if __name__ == "__main__":
