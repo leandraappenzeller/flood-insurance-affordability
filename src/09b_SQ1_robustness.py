@@ -1659,6 +1659,82 @@ def build_band_robustness(
     return pd.DataFrame(rows)
 
 
+def _rob7_shared_columns(est_primary: float, n_all: int) -> dict[str, object]:
+    """The columns every ROB7 row carries.
+
+    The statements of every _rob7_* part were moved VERBATIM out of
+    run_rob7_income_precision (CL-2 B17); none was edited."""
+    shared = {
+        "year": PRIMARY_YEAR,
+        "robustness_id": "ROB7",
+        "assumption_changed": ("sample: tracts whose income denominator has a "
+                               "coefficient of variation above the threshold are "
+                               "excluded"),
+        "assumptions_held_constant": ("premium definition, income definition, policy "
+                                      "floor, FIAR formulas, aggregation"),
+        "cv_definition": "CV = (MOE / 1.645) / estimate; ACS MOE published at 90%",
+        "primary_estimate": est_primary,
+        "n_tracts_primary": n_all,
+        "threshold_status": (
+            "REPORTED AS A GRID — NO row on this grid is the result. The estimate "
+            "is reported as a function of the CV threshold over the pre-declared "
+            "grid, because that is the complete answer to whether the estimate "
+            "depends on the precision of the income denominator; naming one "
+            "cut-off after seeing the grid would be a post-hoc selection."),
+        "limitation": (
+            "excluded tracts are not a random subset: a large CV reflects a small or "
+            "heterogeneous tract population, which is itself associated with the "
+            "burden being measured. A difference across the grid is therefore a "
+            "difference between systematically different tracts, not a bias estimate"),
+    }
+    return shared
+
+
+def _rob7_no_moe_row(
+    rows: list[dict[str, object]], shared: dict[str, object], fiar: np.ndarray,
+    has_cv: np.ndarray, est_primary: float, n_all: int,
+) -> None:
+    """The row for the tracts with no published MOE, appended to `rows`."""
+    # The tracts no threshold can classify, reported as their own row.
+    n_no_cv = int((~has_cv).sum())
+    est_with_cv = equal_weighted_median(fiar[has_cv])
+    abs_d, rel_d, within = compare_to_primary(est_primary, est_with_cv)
+    rows.append({**shared,
+        "cv_threshold": pd.NA,
+        "rule": "exclude tracts with NO published MOE (no threshold applied)",
+        "n_tracts_excluded": n_no_cv,
+        "share_tracts_excluded": n_no_cv / n_all if n_all else float("nan"),
+        "n_tracts_retained": int(has_cv.sum()),
+        "robustness_estimate": est_with_cv,
+        "absolute_difference": abs_d,
+        "relative_difference_percent": rel_d,
+        "within_tolerance": within,
+    })
+
+
+def _rob7_grid_rows(
+    rows: list[dict[str, object]], shared: dict[str, object], fiar: np.ndarray,
+    cv: np.ndarray, has_cv: np.ndarray, est_primary: float, n_all: int,
+) -> None:
+    """One row per threshold of the pre-declared grid, appended to `rows`."""
+    for thr in ROB7_CV_GRID:
+        keep = has_cv & (cv <= thr)
+        est = equal_weighted_median(fiar[keep])
+        abs_d, rel_d, within = compare_to_primary(est_primary, est)
+        n_excl = n_all - int(keep.sum())
+        rows.append({**shared,
+            "cv_threshold": thr,
+            "rule": f"exclude tracts with CV > {thr:.2f} (and those with no MOE)",
+            "n_tracts_excluded": n_excl,
+            "share_tracts_excluded": n_excl / n_all if n_all else float("nan"),
+            "n_tracts_retained": int(keep.sum()),
+            "robustness_estimate": est,
+            "absolute_difference": abs_d,
+            "relative_difference_percent": rel_d,
+            "within_tolerance": within,
+        })
+
+
 def run_rob7_income_precision(
     df_fiar_by_year: dict[int, pd.DataFrame],
     warnings: list[str],
@@ -1721,68 +1797,193 @@ def run_rob7_income_precision(
     est_primary = equal_weighted_median(fiar)
     n_all = int(len(df))
 
-    shared = {
-        "year": PRIMARY_YEAR,
-        "robustness_id": "ROB7",
-        "assumption_changed": ("sample: tracts whose income denominator has a "
-                               "coefficient of variation above the threshold are "
-                               "excluded"),
-        "assumptions_held_constant": ("premium definition, income definition, policy "
-                                      "floor, FIAR formulas, aggregation"),
-        "cv_definition": "CV = (MOE / 1.645) / estimate; ACS MOE published at 90%",
-        "primary_estimate": est_primary,
-        "n_tracts_primary": n_all,
-        "threshold_status": (
-            "REPORTED AS A GRID — NO row on this grid is the result. The estimate "
-            "is reported as a function of the CV threshold over the pre-declared "
-            "grid, because that is the complete answer to whether the estimate "
-            "depends on the precision of the income denominator; naming one "
-            "cut-off after seeing the grid would be a post-hoc selection."),
-        "limitation": (
-            "excluded tracts are not a random subset: a large CV reflects a small or "
-            "heterogeneous tract population, which is itself associated with the "
-            "burden being measured. A difference across the grid is therefore a "
-            "difference between systematically different tracts, not a bias estimate"),
-    }
-
-    # The tracts no threshold can classify, reported as their own row.
-    n_no_cv = int((~has_cv).sum())
-    est_with_cv = equal_weighted_median(fiar[has_cv])
-    abs_d, rel_d, within = compare_to_primary(est_primary, est_with_cv)
-    rows.append({**shared,
-        "cv_threshold": pd.NA,
-        "rule": "exclude tracts with NO published MOE (no threshold applied)",
-        "n_tracts_excluded": n_no_cv,
-        "share_tracts_excluded": n_no_cv / n_all if n_all else float("nan"),
-        "n_tracts_retained": int(has_cv.sum()),
-        "robustness_estimate": est_with_cv,
-        "absolute_difference": abs_d,
-        "relative_difference_percent": rel_d,
-        "within_tolerance": within,
-    })
-
-    for thr in ROB7_CV_GRID:
-        keep = has_cv & (cv <= thr)
-        est = equal_weighted_median(fiar[keep])
-        abs_d, rel_d, within = compare_to_primary(est_primary, est)
-        n_excl = n_all - int(keep.sum())
-        rows.append({**shared,
-            "cv_threshold": thr,
-            "rule": f"exclude tracts with CV > {thr:.2f} (and those with no MOE)",
-            "n_tracts_excluded": n_excl,
-            "share_tracts_excluded": n_excl / n_all if n_all else float("nan"),
-            "n_tracts_retained": int(keep.sum()),
-            "robustness_estimate": est,
-            "absolute_difference": abs_d,
-            "relative_difference_percent": rel_d,
-            "within_tolerance": within,
-        })
+    shared = _rob7_shared_columns(est_primary, n_all)
+    _rob7_no_moe_row(rows, shared, fiar, has_cv, est_primary, n_all)
+    _rob7_grid_rows(rows, shared, fiar, cv, has_cv, est_primary, n_all)
     return pd.DataFrame(rows)
 
 
 # =============================================================
 # ROB4 — VINTAGE-CROSSWALK AUDIT
 # =============================================================
+
+def _txt(value: object) -> str:
+    """A cell as text, with every flavour of missing collapsing to ''."""
+    if value is None:
+        return ""
+    try:
+        if pd.isna(value):
+            return ""
+    except (TypeError, ValueError):
+        pass
+    return str(value)
+
+
+def _rob4_rule_sets() -> tuple[set[str], set[str], set[str]]:
+    """07's reason codes and core_geo's topology classes, as the audit's three rule sets.
+
+    The statements of every _rob4_* part were moved VERBATIM out of
+    run_rob4_vintage_crosswalk (CL-2 B17), dedented where they sat in a loop; none was edited."""
+    # 07's vocabulary, imported rather than re-invented: a reason code this file
+    # made up for itself would be an audit of nothing.
+    allowed_reasons = {
+        _MATCH.UNRESCUED_MISSING_SUCCESSOR_ACS,
+        _MATCH.UNRESCUED_DEGENERATE_BRACKETS,
+        _MATCH.UNRESCUED_NO_RELATIONSHIP,
+        _MATCH.UNRESCUED_BASIS_WITHHELD,
+    }
+    exact_topologies = set(core_geo.EXACT_PARTITION_TOPOLOGIES)
+    allocation_topologies = {core_geo.TOPOLOGY_MERGE, core_geo.TOPOLOGY_MANY_TO_MANY}
+    return allowed_reasons, exact_topologies, allocation_topologies
+
+
+def _rob4_tract_violations(
+    category: str, recorded_topology: str, true_topology: str, max_preds: float,
+    method: str, reason: str, in_sample: bool, allowed_reasons: set[str],
+    exact_topologies: set[str], allocation_topologies: set[str],
+) -> list[str]:
+    """The rules one vintage candidate contradicts; empty when it contradicts none."""
+    v: list[str] = []
+    if recorded_topology and recorded_topology != true_topology:
+        v.append("topology_disagrees_with_relationship_file")
+
+    if category == _MATCH.VINTAGE_RESCUED:
+        if true_topology not in exact_topologies:
+            v.append("rescued_topology_not_exact_partition")
+        if max_preds > 1:
+            v.append("rescued_shared_successor")
+        if method and method != _MATCH.INCOME_RESCUE_METHOD_EXACT:
+            v.append("rescued_without_exact_method")
+        if not in_sample:
+            v.append("rescued_absent_from_analysis_sample")
+    elif category == _MATCH.VINTAGE_REQUIRES_ALLOCATION:
+        if true_topology not in allocation_topologies:
+            v.append("allocation_topology_does_not_require_allocation")
+        if reason:
+            v.append("allocation_carries_data_gap_reason")
+        if in_sample:
+            v.append("excluded_tract_present_in_analysis_sample")
+    elif category == _MATCH.VINTAGE_UNRESCUED:
+        if reason not in allowed_reasons:
+            v.append("unrescued_without_allowed_reason")
+        if in_sample:
+            v.append("excluded_tract_present_in_analysis_sample")
+    else:
+        # The transient label 07 assigns before an outcome is decided.
+        # Reaching the CSV means no vintage routing ran for this basis.
+        v.append("unresolved_vintage_label")
+    return v
+
+
+def _rob4_audit_tract(
+    r: pd.Series, year: int, topo: pd.DataFrame, method_of: dict[str, str],
+    retained_fips: set[str], n_by_outcome: dict[str, int], year_violations: list[str],
+    tract_rows: list[dict[str, object]], allowed_reasons: set[str],
+    exact_topologies: set[str], allocation_topologies: set[str],
+) -> None:
+    """One vintage candidate: counted under its outcome, judged, and appended to
+    `tract_rows`."""
+    code = str(r["fips11"])
+    category = str(r["category"])
+    n_by_outcome[category] = n_by_outcome.get(category, 0) + 1
+
+    recorded_topology = _txt(r.get("vintage_topology"))
+    true_topology = (str(topo.loc[code, "vintage_topology"])
+                     if code in topo.index else core_geo.TOPOLOGY_UNMAPPED)
+    max_preds = (float(topo.loc[code, "max_predecessors_per_successor"])
+                 if code in topo.index else 0.0)
+    n_succ = float(topo.loc[code, "n_successors"]) if code in topo.index else 0.0
+    reason = _txt(r.get("vintage_unrescued_reason"))
+    method = _txt(method_of.get(code, ""))
+    in_sample = code in retained_fips
+
+    v = _rob4_tract_violations(
+        category, recorded_topology, true_topology, max_preds, method, reason, in_sample,
+        allowed_reasons, exact_topologies, allocation_topologies)
+
+    year_violations.extend(v)
+    tract_rows.append({
+        "robustness_id": "ROB4",
+        "fips11": code,
+        "year": year,
+        "propertyState": r.get("propertyState", ""),
+        "n_policies": int(r["n_policies"]),
+        "category": category,
+        "vintage_topology_recorded": recorded_topology,
+        "vintage_topology_relationship_file": true_topology,
+        "n_successors": int(n_succ),
+        "max_predecessors_per_successor": int(max_preds),
+        "vintage_unrescued_reason": reason,
+        "income_rescue_method": method,
+        "in_retained_sample": in_sample,
+        "audit_ok": not v,
+        "violations": ";".join(v),
+    })
+
+
+def _rob4_year_summary(
+    year: int, vintage: pd.DataFrame, tract_rows: list[dict[str, object]],
+    n_by_outcome: dict[str, int], year_violations: list[str],
+    summary_rows: list[dict[str, object]], warnings: list[str],
+) -> None:
+    """One year's accounting identity and verdict, appended to `summary_rows`; the two
+    audit-failure warnings."""
+    rows_year = [t for t in tract_rows if t["year"] == year]
+    n_candidates = len(vintage)
+    n_rescued = n_by_outcome.get(_MATCH.VINTAGE_RESCUED, 0)
+    n_alloc = n_by_outcome.get(_MATCH.VINTAGE_REQUIRES_ALLOCATION, 0)
+    n_unresc = n_by_outcome.get(_MATCH.VINTAGE_UNRESCUED, 0)
+    n_bare = n_by_outcome.get("vintage", 0)
+    n_bad = sum(1 for t in rows_year if not t["audit_ok"])
+    # EXHAUSTIVE and MUTUALLY EXCLUSIVE: the outcomes must sum to the
+    # candidate set, and no GEOID may appear twice within one year.
+    balanced = (n_rescued + n_alloc + n_unresc + n_bare == n_candidates
+                and len({t["fips11"] for t in rows_year}) == n_candidates)
+
+    summary_rows.append({
+        "robustness_id": "ROB4",
+        "year": year,
+        "n_vintage_candidates": n_candidates,
+        "n_rescued": n_rescued,
+        "n_requires_allocation": n_alloc,
+        "n_unrescued": n_unresc,
+        "n_unresolved_vintage_label": n_bare,
+        "accounting_balanced": balanced,
+        "n_tracts_with_violations": n_bad,
+        "n_policies_in_violation": int(sum(t["n_policies"] for t in rows_year
+                                           if not t["audit_ok"])),
+        "share_consistent": ((n_candidates - n_bad) / n_candidates
+                             if n_candidates else float("nan")),
+        "audit_pass": bool(balanced and n_bad == 0),
+        "violation_kinds": ";".join(sorted(set(year_violations))),
+        "n_rescued_in_analysis_sample": int(sum(
+            1 for t in rows_year
+            if t["category"] == _MATCH.VINTAGE_RESCUED and t["in_retained_sample"])),
+        "assumption_checked": (
+            "07_acs_nfip_match.py's vintage classification, against the Census "
+            "2020<->2010 relationship topology (core_geo) and 07's "
+            "exact-partition reconstruction contract"),
+        "effect_on_sq1_results": (
+            "none: every vintage candidate is classified consistently with the "
+            "relationship file and the approved reconstruction rules"
+            if balanced and n_bad == 0 else
+            f"AUDIT FAILED: {n_bad} tract(s) contradict the classification rules"
+            + ("" if balanced else "; the per-outcome counts do not sum to the "
+                                   "candidate set")),
+    })
+
+    if not balanced:
+        warnings.append(
+            f"ROB4 {year}: the vintage outcomes do not partition the candidate set "
+            f"({n_rescued} + {n_alloc} + {n_unresc} + {n_bare} against "
+            f"{n_candidates} candidates). A vintage tract is unaccounted for.")
+    if n_bad:
+        warnings.append(
+            f"ROB4 {year}: {n_bad} of {n_candidates} vintage tract(s) contradict the "
+            f"classification rules ({';'.join(sorted(set(year_violations)))}). See "
+            f"{OUT_R04_TRACT} for the per-tract verdicts. This is an AUDIT FAILURE, "
+            "not a sensitivity: the classification is corrected upstream in 07.")
+
 
 def run_rob4_vintage_crosswalk(
     proc_dir: str,
@@ -1850,27 +2051,7 @@ def run_rob4_vintage_crosswalk(
     topo = core_geo.classify_vintage_topology(
         crosswalk_path, ct_path).set_index("legacy_fips11")
 
-    # 07's vocabulary, imported rather than re-invented: a reason code this file
-    # made up for itself would be an audit of nothing.
-    allowed_reasons = {
-        _MATCH.UNRESCUED_MISSING_SUCCESSOR_ACS,
-        _MATCH.UNRESCUED_DEGENERATE_BRACKETS,
-        _MATCH.UNRESCUED_NO_RELATIONSHIP,
-        _MATCH.UNRESCUED_BASIS_WITHHELD,
-    }
-    exact_topologies = set(core_geo.EXACT_PARTITION_TOPOLOGIES)
-    allocation_topologies = {core_geo.TOPOLOGY_MERGE, core_geo.TOPOLOGY_MANY_TO_MANY}
-
-    def _txt(value: object) -> str:
-        """A cell as text, with every flavour of missing collapsing to ''."""
-        if value is None:
-            return ""
-        try:
-            if pd.isna(value):
-                return ""
-        except (TypeError, ValueError):
-            pass
-        return str(value)
+    allowed_reasons, exact_topologies, allocation_topologies = _rob4_rule_sets()
 
     tract_rows: list[dict[str, object]] = []
     summary_rows: list[dict[str, object]] = []
@@ -1894,124 +2075,12 @@ def run_rob4_vintage_crosswalk(
         year_violations: list[str] = []
 
         for _, r in vintage.iterrows():
-            code = str(r["fips11"])
-            category = str(r["category"])
-            n_by_outcome[category] = n_by_outcome.get(category, 0) + 1
+            _rob4_audit_tract(r, year, topo, method_of, retained_fips, n_by_outcome,
+                              year_violations, tract_rows, allowed_reasons,
+                              exact_topologies, allocation_topologies)
 
-            recorded_topology = _txt(r.get("vintage_topology"))
-            true_topology = (str(topo.loc[code, "vintage_topology"])
-                             if code in topo.index else core_geo.TOPOLOGY_UNMAPPED)
-            max_preds = (float(topo.loc[code, "max_predecessors_per_successor"])
-                         if code in topo.index else 0.0)
-            n_succ = float(topo.loc[code, "n_successors"]) if code in topo.index else 0.0
-            reason = _txt(r.get("vintage_unrescued_reason"))
-            method = _txt(method_of.get(code, ""))
-            in_sample = code in retained_fips
-
-            v: list[str] = []
-            if recorded_topology and recorded_topology != true_topology:
-                v.append("topology_disagrees_with_relationship_file")
-
-            if category == _MATCH.VINTAGE_RESCUED:
-                if true_topology not in exact_topologies:
-                    v.append("rescued_topology_not_exact_partition")
-                if max_preds > 1:
-                    v.append("rescued_shared_successor")
-                if method and method != _MATCH.INCOME_RESCUE_METHOD_EXACT:
-                    v.append("rescued_without_exact_method")
-                if not in_sample:
-                    v.append("rescued_absent_from_analysis_sample")
-            elif category == _MATCH.VINTAGE_REQUIRES_ALLOCATION:
-                if true_topology not in allocation_topologies:
-                    v.append("allocation_topology_does_not_require_allocation")
-                if reason:
-                    v.append("allocation_carries_data_gap_reason")
-                if in_sample:
-                    v.append("excluded_tract_present_in_analysis_sample")
-            elif category == _MATCH.VINTAGE_UNRESCUED:
-                if reason not in allowed_reasons:
-                    v.append("unrescued_without_allowed_reason")
-                if in_sample:
-                    v.append("excluded_tract_present_in_analysis_sample")
-            else:
-                # The transient label 07 assigns before an outcome is decided.
-                # Reaching the CSV means no vintage routing ran for this basis.
-                v.append("unresolved_vintage_label")
-
-            year_violations.extend(v)
-            tract_rows.append({
-                "robustness_id": "ROB4",
-                "fips11": code,
-                "year": year,
-                "propertyState": r.get("propertyState", ""),
-                "n_policies": int(r["n_policies"]),
-                "category": category,
-                "vintage_topology_recorded": recorded_topology,
-                "vintage_topology_relationship_file": true_topology,
-                "n_successors": int(n_succ),
-                "max_predecessors_per_successor": int(max_preds),
-                "vintage_unrescued_reason": reason,
-                "income_rescue_method": method,
-                "in_retained_sample": in_sample,
-                "audit_ok": not v,
-                "violations": ";".join(v),
-            })
-
-        rows_year = [t for t in tract_rows if t["year"] == year]
-        n_candidates = len(vintage)
-        n_rescued = n_by_outcome.get(_MATCH.VINTAGE_RESCUED, 0)
-        n_alloc = n_by_outcome.get(_MATCH.VINTAGE_REQUIRES_ALLOCATION, 0)
-        n_unresc = n_by_outcome.get(_MATCH.VINTAGE_UNRESCUED, 0)
-        n_bare = n_by_outcome.get("vintage", 0)
-        n_bad = sum(1 for t in rows_year if not t["audit_ok"])
-        # EXHAUSTIVE and MUTUALLY EXCLUSIVE: the outcomes must sum to the
-        # candidate set, and no GEOID may appear twice within one year.
-        balanced = (n_rescued + n_alloc + n_unresc + n_bare == n_candidates
-                    and len({t["fips11"] for t in rows_year}) == n_candidates)
-
-        summary_rows.append({
-            "robustness_id": "ROB4",
-            "year": year,
-            "n_vintage_candidates": n_candidates,
-            "n_rescued": n_rescued,
-            "n_requires_allocation": n_alloc,
-            "n_unrescued": n_unresc,
-            "n_unresolved_vintage_label": n_bare,
-            "accounting_balanced": balanced,
-            "n_tracts_with_violations": n_bad,
-            "n_policies_in_violation": int(sum(t["n_policies"] for t in rows_year
-                                               if not t["audit_ok"])),
-            "share_consistent": ((n_candidates - n_bad) / n_candidates
-                                 if n_candidates else float("nan")),
-            "audit_pass": bool(balanced and n_bad == 0),
-            "violation_kinds": ";".join(sorted(set(year_violations))),
-            "n_rescued_in_analysis_sample": int(sum(
-                1 for t in rows_year
-                if t["category"] == _MATCH.VINTAGE_RESCUED and t["in_retained_sample"])),
-            "assumption_checked": (
-                "07_acs_nfip_match.py's vintage classification, against the Census "
-                "2020<->2010 relationship topology (core_geo) and 07's "
-                "exact-partition reconstruction contract"),
-            "effect_on_sq1_results": (
-                "none: every vintage candidate is classified consistently with the "
-                "relationship file and the approved reconstruction rules"
-                if balanced and n_bad == 0 else
-                f"AUDIT FAILED: {n_bad} tract(s) contradict the classification rules"
-                + ("" if balanced else "; the per-outcome counts do not sum to the "
-                                       "candidate set")),
-        })
-
-        if not balanced:
-            warnings.append(
-                f"ROB4 {year}: the vintage outcomes do not partition the candidate set "
-                f"({n_rescued} + {n_alloc} + {n_unresc} + {n_bare} against "
-                f"{n_candidates} candidates). A vintage tract is unaccounted for.")
-        if n_bad:
-            warnings.append(
-                f"ROB4 {year}: {n_bad} of {n_candidates} vintage tract(s) contradict the "
-                f"classification rules ({';'.join(sorted(set(year_violations)))}). See "
-                f"{OUT_R04_TRACT} for the per-tract verdicts. This is an AUDIT FAILURE, "
-                "not a sensitivity: the classification is corrected upstream in 07.")
+        _rob4_year_summary(year, vintage, tract_rows, n_by_outcome, year_violations,
+                           summary_rows, warnings)
 
     return pd.DataFrame(summary_rows), pd.DataFrame(tract_rows), warnings
 
@@ -2020,41 +2089,15 @@ def run_rob4_vintage_crosswalk(
 # ROB5 — UPPER-TAIL CONCENTRATION
 # =============================================================
 
-def run_rob5_concentration(
-    df_fiar_by_year: dict[int, pd.DataFrame],
-    n_boot: int = N_BOOT,
-    seed: int = RANDOM_SEED,
-) -> pd.DataFrame:
-    """
-    ROB5 — the shape of the upper tail. NOT part of H1: H1 is a statement about
-    the LEVEL of FIAR relative to the benchmarks, and this file may not expand
-    it.
+def _rob5_full_sample_levels(
+    rows: list[dict[str, object]], df_fiar_by_year: dict[int, pd.DataFrame],
+    n_boot: int, seed: int,
+) -> None:
+    """Both ratios per year on the full cross-section, appended to `rows`.
 
-    P90/P50 and P95/P50 are reported SEPARATELY throughout, each with its own
-    county-block bootstrap 95% CI. Two row kinds:
-
-      kind = "level"           per year, full cross-section. Descriptive.
-      kind = "paired_change"   the BALANCED PANEL (tracts present in both years),
-                               resampling counties as blocks and reusing the same
-                               drawn counties for both years within a replicate,
-                               so each tract's own year-to-year correlation is
-                               preserved. This is the only cross-year comparison
-                               given a formal test, because it is the only one
-                               whose composition is held fixed.
-      kind = "unpaired_change" the full-cross-section year difference. Reported
-                               DESCRIPTIVELY, with a CI but explicitly NO test,
-                               because composition changes between years and the
-                               difference confounds tail growth with entry/exit.
-
-    Where a formal test is reported (the paired rows only) a bootstrap p-value
-    IS computed, from a NULL-CENTRED bootstrap: each replicate's delta has the
-    observed delta subtracted, which recentres the distribution on H0: delta = 0
-    and makes the tail proportion a valid p-value. It carries a plus-one
-    correction and is never allowed to print as 0.0000. Holm correction is
-    applied across the two ratios.
-    """
-    rows: list[dict[str, object]] = []
-
+    The statements of every _rob5_* part were moved VERBATIM out of run_rob5_concentration
+    (CL-2 B17); none was edited, and every bootstrap call keeps its arguments and its
+    position in the call order, so every seeded draw is the one it was."""
     # ---- levels, per year, full cross-section (descriptive) ----
     for year in YEARS:
         df = df_fiar_by_year[year]
@@ -2083,12 +2126,12 @@ def run_rob5_concentration(
                 "inference_note": "descriptive level with a county-block CI; no test",
             })
 
-    if len(YEARS) < 2:
-        return pd.DataFrame(rows)
 
-    y0, y1 = min(YEARS), max(YEARS)
-    df0, df1 = df_fiar_by_year[y0], df_fiar_by_year[y1]
-
+def _rob5_balanced_panel_levels(
+    rows: list[dict[str, object]], df_fiar_by_year: dict[int, pd.DataFrame],
+    df0: pd.DataFrame, df1: pd.DataFrame, n_boot: int, seed: int,
+) -> list[str]:
+    """Both ratios per year on the balanced panel, appended to `rows`; returns the panel."""
     # ---- levels on the BALANCED PANEL, for the composition contrast ----
     # The same ratio computed on a composition-fixed sample. Comparing this
     # against the full-cross-section level (above) is what actually tests
@@ -2117,7 +2160,15 @@ def run_rob5_concentration(
                 "inference_note": ("composition-fixed level; compare against the "
                                    "full-cross-section level for the same year"),
             })
+    return panel_fips_lvl
 
+
+def _rob5_paired_change(
+    rows: list[dict[str, object]], df0: pd.DataFrame, df1: pd.DataFrame,
+    panel_fips_lvl: list[str], y0: int, y1: int, n_boot: int, seed: int,
+) -> None:
+    """The tested comparison: the paired change on the balanced panel, with its
+    null-centred p-values, Holm-adjusted across the two ratios; appended to `rows`."""
     # ---- paired change on the balanced panel (the tested comparison) ----
     panel_fips = panel_fips_lvl
     p0 = df0.set_index("fips11").loc[panel_fips]
@@ -2164,6 +2215,12 @@ def run_rob5_concentration(
                                "Holm-adjusted across the two ratios"),
         })
 
+
+def _rob5_unpaired_change(
+    rows: list[dict[str, object]], df0: pd.DataFrame, df1: pd.DataFrame,
+    y0: int, y1: int, seed: int,
+) -> None:
+    """The descriptive full-cross-section year difference, appended to `rows`."""
     # ---- unpaired full-cross-section change (descriptive only) ----
     for ratio, col in (("P90/P50", 0), ("P95/P50", 1)):
         a = concentration_ratios(df0[core.FIAR_DEF_CBO].to_numpy(dtype=float),
@@ -2182,6 +2239,54 @@ def run_rob5_concentration(
                                "years, so this difference confounds tail growth with "
                                "tract entry and exit and is not tested"),
         })
+
+
+def run_rob5_concentration(
+    df_fiar_by_year: dict[int, pd.DataFrame],
+    n_boot: int = N_BOOT,
+    seed: int = RANDOM_SEED,
+) -> pd.DataFrame:
+    """
+    ROB5 — the shape of the upper tail. NOT part of H1: H1 is a statement about
+    the LEVEL of FIAR relative to the benchmarks, and this file may not expand
+    it.
+
+    P90/P50 and P95/P50 are reported SEPARATELY throughout, each with its own
+    county-block bootstrap 95% CI. Two row kinds:
+
+      kind = "level"           per year, full cross-section. Descriptive.
+      kind = "paired_change"   the BALANCED PANEL (tracts present in both years),
+                               resampling counties as blocks and reusing the same
+                               drawn counties for both years within a replicate,
+                               so each tract's own year-to-year correlation is
+                               preserved. This is the only cross-year comparison
+                               given a formal test, because it is the only one
+                               whose composition is held fixed.
+      kind = "unpaired_change" the full-cross-section year difference. Reported
+                               DESCRIPTIVELY, with a CI but explicitly NO test,
+                               because composition changes between years and the
+                               difference confounds tail growth with entry/exit.
+
+    Where a formal test is reported (the paired rows only) a bootstrap p-value
+    IS computed, from a NULL-CENTRED bootstrap: each replicate's delta has the
+    observed delta subtracted, which recentres the distribution on H0: delta = 0
+    and makes the tail proportion a valid p-value. It carries a plus-one
+    correction and is never allowed to print as 0.0000. Holm correction is
+    applied across the two ratios.
+    """
+    rows: list[dict[str, object]] = []
+
+    _rob5_full_sample_levels(rows, df_fiar_by_year, n_boot, seed)
+
+    if len(YEARS) < 2:
+        return pd.DataFrame(rows)
+
+    y0, y1 = min(YEARS), max(YEARS)
+    df0, df1 = df_fiar_by_year[y0], df_fiar_by_year[y1]
+
+    panel_fips_lvl = _rob5_balanced_panel_levels(rows, df_fiar_by_year, df0, df1, n_boot, seed)
+    _rob5_paired_change(rows, df0, df1, panel_fips_lvl, y0, y1, n_boot, seed)
+    _rob5_unpaired_change(rows, df0, df1, y0, y1, seed)
     return pd.DataFrame(rows)
 
 
