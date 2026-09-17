@@ -216,17 +216,13 @@ def weighted_quantiles(
 # justifies a copy outlives the constraint it was written under and licenses
 # the next copy, so the constant moved here and that comment went.
 #
-# It moved for ONE of the two, not both. 10_SQ2_threshold.py imports the dict
-# from here and defines none of its own. 09_SQ1_national.py still defines its
-# own copy and still uses it, despite importing this module — so the constant
-# has two definitions in the repository, not one, and a sentence here saying
-# otherwise would be the same failure this comment was written to describe.
-#
-# TODO(author decision): whether 09_SQ1_national.py's copy goes. The two dicts
-# are NUMERICALLY IDENTICAL — 16 keys, no differing value — so no estimate
-# depends on which one is read and this is redundancy, not a defect that moves a
-# number. SQ1 is frozen and its baseline is captured, so removing the copy means
-# re-running and re-capturing; that is the trade, and it is the author's to make.
+# It moved for 10_SQ2_threshold.py first; 09_SQ1_national.py kept its own copy
+# until CL-2 B5 (2026-09-17, author decision), when it started importing the
+# dict and B19001_COLS from here too. The two dicts were identical — 16 keys,
+# no differing value, same key order — so no estimate and no column order
+# depended on which one was read, and no SQ1 artefact moved: the change needed
+# neither a re-run nor a re-capture. 07_acs_nfip_match.py still carries its own
+# B19001_COLS list (not the midpoints); that one is outside CL-2.
 
 B19001_MIDPOINTS: dict[str, float] = {
     "hh_lt10k":     5_000.0,

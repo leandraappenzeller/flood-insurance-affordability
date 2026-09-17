@@ -233,6 +233,7 @@ YEARS = list(core_io.run_context().years)
 # while BASE_DIR keeps identifying the repository (core_io.run_root).
 RUN_ROOT: str = core_io.run_root()
 import core_stats
+from core_stats import B19001_MIDPOINTS, B19001_COLS
 import sq1_core as core
 
 
@@ -309,26 +310,12 @@ NO_PRE_REFORM_YEAR_REASON: str = (
 # not for SQ1. As of CL-2 (2026-09-17) no stage under src/ or scripts/ reads a
 # FIAR_<bracket> column; they remain part of the shared fiar_tract schema, so
 # they are produced here with the rest of the FIAR calculation.
-# Open-ended brackets: < $10,000 -> 5,000; $200,000+ -> 250,000.
-B19001_MIDPOINTS: dict[str, float] = {
-    "hh_lt10k":     5_000.0,    # [*] open bracket -- midpoint assumption
-    "hh_10k_15k":   12_500.0,
-    "hh_15k_20k":   17_500.0,
-    "hh_20k_25k":   22_500.0,
-    "hh_25k_30k":   27_500.0,
-    "hh_30k_35k":   32_500.0,
-    "hh_35k_40k":   37_500.0,
-    "hh_40k_45k":   42_500.0,
-    "hh_45k_50k":   47_500.0,
-    "hh_50k_60k":   55_000.0,
-    "hh_60k_75k":   67_500.0,
-    "hh_75k_100k":  87_500.0,
-    "hh_100k_125k": 112_500.0,
-    "hh_125k_150k": 137_500.0,
-    "hh_150k_200k": 175_000.0,
-    "hh_200k_plus": 250_000.0,  # [*] open bracket -- midpoint assumption
-}
-B19001_COLS: list[str] = list(B19001_MIDPOINTS.keys())            # [-] derived
+# Open-ended brackets: < $10,000 -> 5,000; $200,000+ -> 250,000 -- both are
+# [*] midpoint ASSUMPTIONS, not published figures.
+# B19001_MIDPOINTS and B19001_COLS are core_stats' (imported above), the one
+# definition in the repository: this file carried its own copy until CL-2 B5
+# (2026-09-17) -- same sixteen keys, same values, same order, which is what
+# fixes the column order of the shared fiar_tract file.
 FIAR_K_COLS: list[str] = [f"FIAR_{c}" for c in B19001_COLS]       # [-] derived
 
 # BLS CPI-U annual averages, for the real-terms premium context. NOT hardcoded:
