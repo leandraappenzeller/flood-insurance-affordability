@@ -771,6 +771,193 @@ def run_rob1_income_vintage(
     return pd.DataFrame(rows)
 
 
+def _rob1b_prior_vintage_frame(acs_path: str) -> pd.DataFrame:
+    """The previous ACS vintage: tract key, this basis's income and the bracket counts.
+
+    The statements of every _rob1b_* part were moved VERBATIM out of
+    run_rob1b_income_vintage_tract_level (CL-2 B15); none was edited. That function's
+    docstring is the documentation of all of them."""
+    # The bracket columns come too: they are what 07's exact-partition
+    # reconstruction sums for a legacy-key tract, and reading them here means the
+    # previous vintage is handled by the same function as the primary one.
+    prior_cols = (["fips11", BASIS.acs_column] + list(_MATCH.B19001_COLS) + ["hh_total"])
+    prior = pd.read_parquet(acs_path, columns=prior_cols)
+    prior = prior.rename(columns={BASIS.acs_column: "median_hh_income"})
+    prior = prior[prior["median_hh_income"].notna()].copy()
+    prior["fips11"] = prior["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
+    return prior
+
+
+def _rob1b_recover_legacy_keys(
+    full: pd.DataFrame, prior: pd.DataFrame, raw_dir: str, warnings: list[str],
+) -> tuple[pd.DataFrame, int]:
+    """The primary tracts the previous vintage does not publish under their own key, offered
+    to 07's exact-partition reconstruction; returns the recovered rows and the number the
+    gate refused. The basis guard in front of the gate is the X-021 correction."""
+    # (2) LEGACY-KEY RECOVERY, through 07's own gate. Every primary tract the
+    # previous vintage does not publish under its own key is offered to
+    # rescue_vintage_tracts: a retired 2010 code with a complete exact partition
+    # is reconstructed, anything else is refused by the same rules that govern
+    # the primary pipeline. A non-vintage GEOID is unmapped in the relationship
+    # file and is refused too, so no pre-filter is needed here.
+    crosswalk_path = os.path.join(raw_dir, CROSSWALK_FILENAME)
+    ct_path = os.path.join(raw_dir, CT_RELATIONSHIP_FILENAME)
+    missing = full[~full["fips11"].isin(set(prior["fips11"]))]
+    recovered = pd.DataFrame()
+    n_refused_by_gate = 0
+    if (len(missing) and BASIS.rescue_from_brackets
+            and os.path.exists(crosswalk_path) and os.path.exists(ct_path)):
+        topo = core_geo.classify_vintage_topology(crosswalk_path, ct_path)
+        with contextlib.redirect_stdout(io.StringIO()):
+            rec, refused = _MATCH.rescue_vintage_tracts(
+                missing[["fips11", "n_policies"]].copy(), prior, crosswalk_path,
+                rescue_from_brackets=BASIS.rescue_from_brackets,
+                ct_relationship_path=ct_path, topology=topo)
+        n_refused_by_gate = int(len(refused))
+        if len(rec):
+            recovered = full[full["fips11"].isin(set(rec["fips11"]))].merge(
+                rec[["fips11", "median_hh_income"]].rename(
+                    columns={"median_hh_income": "income_prior_vintage"}),
+                on="fips11", how="inner")
+    elif len(missing) and not BASIS.rescue_from_brackets:
+        warnings.append(
+            f"ROB1b: {len(missing):,} primary tract(s) whose key the previous ACS "
+            f"vintage does not publish were not offered to the vintage "
+            f"reconstruction: basis {BASIS.basis} is not in "
+            "07.VINTAGE_RESCUE_BASES, so no valid estimator exists for it "
+            "(the area-weighted successor-median average is withdrawn, "
+            "2026-08-09). The common support is the direct matches alone.")
+    elif len(missing):
+        warnings.append(
+            f"ROB1b: {CROSSWALK_FILENAME} or {CT_RELATIONSHIP_FILENAME} is absent, so "
+            f"{len(missing):,} primary tract(s) whose key the previous ACS vintage does "
+            "not publish could not be offered to the exact-partition reconstruction. "
+            "The common support is narrower than it would otherwise be.")
+    return recovered, n_refused_by_gate
+
+
+def _rob1b_coverage(
+    joined: pd.DataFrame, n_primary_full: int, n_direct: int, n_recovered: int,
+    warnings: list[str],
+) -> tuple[int, int, float, bool]:
+    """Common-support accounting, and the warning when coverage is incomplete."""
+    n_common = int(len(joined))
+    n_unavailable = n_primary_full - n_common
+    share_covered = n_common / n_primary_full if n_primary_full else float("nan")
+    coverage_complete = n_common == n_primary_full
+    if not coverage_complete:
+        warnings.append(
+            f"ROB1b: the previous ACS vintage covers {n_common:,} of {n_primary_full:,} "
+            f"primary tracts ({100 * share_covered:.3f}%). {n_direct:,} matched directly, "
+            f"{n_recovered:,} were reconstructed from their 2020 successors under the "
+            f"exact-partition rule, and {n_unavailable:,} have no usable previous-vintage "
+            "denominator. Both estimates are computed on that common-support subset, so "
+            "the comparison isolates the denominator vintage; it is NOT a statement "
+            "about the full primary sample.")
+    return n_common, n_unavailable, share_covered, coverage_complete
+
+
+def _rob1b_estimates(
+    joined: pd.DataFrame, cpi_u: dict[int, float], prior_year: int,
+) -> tuple[float, float, float, float, float, bool]:
+    """Both vintages' CBO analog on the SAME rows, deflated and nominal."""
+    med_prem = joined["median_premium"].to_numpy(dtype=float)
+    inc_now = joined["median_hh_income"].to_numpy(dtype=float)
+    inc_prior_nominal = joined["income_prior_vintage"].to_numpy(dtype=float)
+    inc_prior_real = inc_prior_nominal * cpi_u[PRIMARY_YEAR] / cpi_u[prior_year]
+
+    # BOTH estimates on the SAME rows: the reference is the current vintage on
+    # the common support, not the published full-sample primary estimate, so a
+    # composition difference can never be read as a vintage effect.
+    est_common_current = equal_weighted_median(med_prem / inc_now)
+    est_prior_real = equal_weighted_median(med_prem / inc_prior_real)
+    est_prior_nominal = equal_weighted_median(med_prem / inc_prior_nominal)
+    abs_d, rel_d, within = compare_to_primary(est_common_current, est_prior_real)
+    return est_common_current, est_prior_real, est_prior_nominal, abs_d, rel_d, within
+
+
+def _rob1b_row(
+    full: pd.DataFrame, joined: pd.DataFrame, cpi_u: dict[int, float], prior_year: int,
+    n_primary_full: int, n_common: int, n_unavailable: int, share_covered: float,
+    coverage_complete: bool, n_direct: int, n_recovered: int, n_refused_by_gate: int,
+    est_common_current: float, est_prior_real: float, est_prior_nominal: float,
+    abs_d: float, rel_d: float, within: bool,
+) -> pd.DataFrame:
+    """The one r01b row."""
+    same_tracts_claim = (
+        "the SAME primary tracts" if coverage_complete else
+        f"a common-support subset of {n_common:,} of the {n_primary_full:,} primary "
+        f"tracts ({100 * share_covered:.3f}%)")
+
+    return pd.DataFrame([{
+        "robustness_id": "ROB1b",
+        "year": PRIMARY_YEAR,
+        "assumption_changed": (
+            f"income denominator: ACS 5-year {PRIMARY_YEAR} vintage -> "
+            f"ACS 5-year {prior_year} vintage, restated in {PRIMARY_YEAR} dollars, "
+            f"on {same_tracts_claim}"),
+        "acs_vintage_primary": PRIMARY_YEAR,
+        "acs_vintage_robust": prior_year,
+        # Coverage accounting: what the comparison actually rests on.
+        "n_tracts_primary_full": n_primary_full,
+        "n_tracts_common_support": n_common,
+        "share_primary_covered": share_covered,
+        "coverage_complete": coverage_complete,
+        "n_tracts_direct_prior_match": n_direct,
+        "n_tracts_recovered_exact_partition": n_recovered,
+        "n_tracts_prior_income_unavailable": n_unavailable,
+        "n_tracts_refused_by_vintage_gate": n_refused_by_gate,
+        "vintage_recovery_method": (
+            "07_acs_nfip_match.rescue_vintage_tracts on the previous ACS vintage: "
+            "exact-partition topology only, all successors required, grouped-data "
+            "median from the summed B19001 counts; no allocation and no averaging "
+            "of successor medians"),
+        # Kept under their established names so the summary row and any consumer
+        # of r01b keep working; both now describe the common-support subset.
+        "n_tracts_robust": n_common,
+        "n_tracts_primary": n_primary_full,
+        "n_policies_robust": int(joined["n_policies"].sum()),
+        "n_policies_primary": int(full["n_policies"].sum()),
+        "tract_match_rate": share_covered,
+        "cbo_analog_primary": est_common_current,
+        "cbo_analog_robust": est_prior_real,
+        "cbo_analog_robust_undeflated": est_prior_nominal,
+        "reference_estimate_scope": (
+            "current ACS vintage on the same common-support subset"
+            if not coverage_complete else
+            "current ACS vintage on the full primary sample"),
+        "deflator_applied": cpi_u[PRIMARY_YEAR] / cpi_u[prior_year],
+        "cpi_u_primary_year": cpi_u[PRIMARY_YEAR],
+        "cpi_u_prior_year": cpi_u[prior_year],
+        "cpi_u_source": core_io.CPI_U_REFERENCE_PATH.replace(os.sep, "/"),
+        "cpi_u_series_id": core_io.CPI_U_SERIES_ID,
+        "deflation_effect_pp": 100.0 * (est_prior_real - est_prior_nominal),
+        "absolute_difference": abs_d,
+        "relative_difference_percent": rel_d,
+        "within_tolerance": within,
+        "estimand": (
+            "tract-level CBO analog: equally-weighted median across the "
+            "common-support tracts of median premium / median household income, "
+            "computed on the same rows under both ACS vintages"),
+        "dollar_year_note": (
+            f"ACS 5-year estimates are published in their final survey year's "
+            f"dollars, so the {prior_year} vintage is in {prior_year} dollars. It is "
+            f"restated in {PRIMARY_YEAR} dollars with CPI-U before any ratio is "
+            f"formed; cbo_analog_robust_undeflated shows what the answer would have "
+            f"been without that correction."),
+        "limitation": (
+            "a change of ACS vintage moves both the dollar year and the survey "
+            "window. The dollar year is corrected with CPI-U; the survey window is "
+            "a real difference in the population surveyed and is not corrected for, "
+            "because it cannot be"
+            + ("" if coverage_complete else
+               f". The comparison also rests on {n_common:,} of {n_primary_full:,} "
+               f"primary tracts: the remainder have no usable previous-vintage "
+               f"denominator even after exact-partition reconstruction, and missing "
+               f"previous-vintage ACS data are not a denominator-vintage effect")),
+    }])
+
+
 def run_rob1b_income_vintage_tract_level(
     proc_dir: str,
     raw_dir: str,
@@ -850,14 +1037,7 @@ def run_rob1b_income_vintage_tract_level(
             f"earlier vintage's income cannot be restated in {PRIMARY_YEAR} dollars.")
         return pd.DataFrame()
 
-    # The bracket columns come too: they are what 07's exact-partition
-    # reconstruction sums for a legacy-key tract, and reading them here means the
-    # previous vintage is handled by the same function as the primary one.
-    prior_cols = (["fips11", BASIS.acs_column] + list(_MATCH.B19001_COLS) + ["hh_total"])
-    prior = pd.read_parquet(acs_path, columns=prior_cols)
-    prior = prior.rename(columns={BASIS.acs_column: "median_hh_income"})
-    prior = prior[prior["median_hh_income"].notna()].copy()
-    prior["fips11"] = prior["fips11"].astype(str).str.split(".").str[0].str.zfill(11)
+    prior = _rob1b_prior_vintage_frame(acs_path)
 
     full = df_fiar_by_year[PRIMARY_YEAR]
     n_primary_full = int(len(full))
@@ -869,45 +1049,7 @@ def run_rob1b_income_vintage_tract_level(
         on="fips11", how="inner")
     n_direct = int(len(direct))
 
-    # (2) LEGACY-KEY RECOVERY, through 07's own gate. Every primary tract the
-    # previous vintage does not publish under its own key is offered to
-    # rescue_vintage_tracts: a retired 2010 code with a complete exact partition
-    # is reconstructed, anything else is refused by the same rules that govern
-    # the primary pipeline. A non-vintage GEOID is unmapped in the relationship
-    # file and is refused too, so no pre-filter is needed here.
-    crosswalk_path = os.path.join(raw_dir, CROSSWALK_FILENAME)
-    ct_path = os.path.join(raw_dir, CT_RELATIONSHIP_FILENAME)
-    missing = full[~full["fips11"].isin(set(prior["fips11"]))]
-    recovered = pd.DataFrame()
-    n_refused_by_gate = 0
-    if (len(missing) and BASIS.rescue_from_brackets
-            and os.path.exists(crosswalk_path) and os.path.exists(ct_path)):
-        topo = core_geo.classify_vintage_topology(crosswalk_path, ct_path)
-        with contextlib.redirect_stdout(io.StringIO()):
-            rec, refused = _MATCH.rescue_vintage_tracts(
-                missing[["fips11", "n_policies"]].copy(), prior, crosswalk_path,
-                rescue_from_brackets=BASIS.rescue_from_brackets,
-                ct_relationship_path=ct_path, topology=topo)
-        n_refused_by_gate = int(len(refused))
-        if len(rec):
-            recovered = full[full["fips11"].isin(set(rec["fips11"]))].merge(
-                rec[["fips11", "median_hh_income"]].rename(
-                    columns={"median_hh_income": "income_prior_vintage"}),
-                on="fips11", how="inner")
-    elif len(missing) and not BASIS.rescue_from_brackets:
-        warnings.append(
-            f"ROB1b: {len(missing):,} primary tract(s) whose key the previous ACS "
-            f"vintage does not publish were not offered to the vintage "
-            f"reconstruction: basis {BASIS.basis} is not in "
-            "07.VINTAGE_RESCUE_BASES, so no valid estimator exists for it "
-            "(the area-weighted successor-median average is withdrawn, "
-            "2026-08-09). The common support is the direct matches alone.")
-    elif len(missing):
-        warnings.append(
-            f"ROB1b: {CROSSWALK_FILENAME} or {CT_RELATIONSHIP_FILENAME} is absent, so "
-            f"{len(missing):,} primary tract(s) whose key the previous ACS vintage does "
-            "not publish could not be offered to the exact-partition reconstruction. "
-            "The common support is narrower than it would otherwise be.")
+    recovered, n_refused_by_gate = _rob1b_recover_legacy_keys(full, prior, raw_dir, warnings)
     n_recovered = int(len(recovered))
 
     joined = (pd.concat([direct, recovered], ignore_index=True)
@@ -916,105 +1058,23 @@ def run_rob1b_income_vintage_tract_level(
         warnings.append("ROB1b SKIPPED: no tract matched the previous ACS vintage.")
         return pd.DataFrame()
 
-    n_common = int(len(joined))
-    n_unavailable = n_primary_full - n_common
-    share_covered = n_common / n_primary_full if n_primary_full else float("nan")
-    coverage_complete = n_common == n_primary_full
-    if not coverage_complete:
-        warnings.append(
-            f"ROB1b: the previous ACS vintage covers {n_common:,} of {n_primary_full:,} "
-            f"primary tracts ({100 * share_covered:.3f}%). {n_direct:,} matched directly, "
-            f"{n_recovered:,} were reconstructed from their 2020 successors under the "
-            f"exact-partition rule, and {n_unavailable:,} have no usable previous-vintage "
-            "denominator. Both estimates are computed on that common-support subset, so "
-            "the comparison isolates the denominator vintage; it is NOT a statement "
-            "about the full primary sample.")
+    n_common, n_unavailable, share_covered, coverage_complete = _rob1b_coverage(
+        joined, n_primary_full, n_direct, n_recovered, warnings)
+    est_common_current, est_prior_real, est_prior_nominal, abs_d, rel_d, within = (
+        _rob1b_estimates(joined, cpi_u, prior_year))
+    return _rob1b_row(
+        full, joined, cpi_u, prior_year, n_primary_full, n_common, n_unavailable,
+        share_covered, coverage_complete, n_direct, n_recovered, n_refused_by_gate,
+        est_common_current, est_prior_real, est_prior_nominal, abs_d, rel_d, within)
 
-    med_prem = joined["median_premium"].to_numpy(dtype=float)
-    inc_now = joined["median_hh_income"].to_numpy(dtype=float)
-    inc_prior_nominal = joined["income_prior_vintage"].to_numpy(dtype=float)
-    inc_prior_real = inc_prior_nominal * cpi_u[PRIMARY_YEAR] / cpi_u[prior_year]
 
-    # BOTH estimates on the SAME rows: the reference is the current vintage on
-    # the common support, not the published full-sample primary estimate, so a
-    # composition difference can never be read as a vintage effect.
-    est_common_current = equal_weighted_median(med_prem / inc_now)
-    est_prior_real = equal_weighted_median(med_prem / inc_prior_real)
-    est_prior_nominal = equal_weighted_median(med_prem / inc_prior_nominal)
-    abs_d, rel_d, within = compare_to_primary(est_common_current, est_prior_real)
-
-    same_tracts_claim = (
-        "the SAME primary tracts" if coverage_complete else
-        f"a common-support subset of {n_common:,} of the {n_primary_full:,} primary "
-        f"tracts ({100 * share_covered:.3f}%)")
-
-    return pd.DataFrame([{
-        "robustness_id": "ROB1b",
-        "year": PRIMARY_YEAR,
-        "assumption_changed": (
-            f"income denominator: ACS 5-year {PRIMARY_YEAR} vintage -> "
-            f"ACS 5-year {prior_year} vintage, restated in {PRIMARY_YEAR} dollars, "
-            f"on {same_tracts_claim}"),
-        "acs_vintage_primary": PRIMARY_YEAR,
-        "acs_vintage_robust": prior_year,
-        # Coverage accounting: what the comparison actually rests on.
-        "n_tracts_primary_full": n_primary_full,
-        "n_tracts_common_support": n_common,
-        "share_primary_covered": share_covered,
-        "coverage_complete": coverage_complete,
-        "n_tracts_direct_prior_match": n_direct,
-        "n_tracts_recovered_exact_partition": n_recovered,
-        "n_tracts_prior_income_unavailable": n_unavailable,
-        "n_tracts_refused_by_vintage_gate": n_refused_by_gate,
-        "vintage_recovery_method": (
-            "07_acs_nfip_match.rescue_vintage_tracts on the previous ACS vintage: "
-            "exact-partition topology only, all successors required, grouped-data "
-            "median from the summed B19001 counts; no allocation and no averaging "
-            "of successor medians"),
-        # Kept under their established names so the summary row and any consumer
-        # of r01b keep working; both now describe the common-support subset.
-        "n_tracts_robust": n_common,
-        "n_tracts_primary": n_primary_full,
-        "n_policies_robust": int(joined["n_policies"].sum()),
-        "n_policies_primary": int(full["n_policies"].sum()),
-        "tract_match_rate": share_covered,
-        "cbo_analog_primary": est_common_current,
-        "cbo_analog_robust": est_prior_real,
-        "cbo_analog_robust_undeflated": est_prior_nominal,
-        "reference_estimate_scope": (
-            "current ACS vintage on the same common-support subset"
-            if not coverage_complete else
-            "current ACS vintage on the full primary sample"),
-        "deflator_applied": cpi_u[PRIMARY_YEAR] / cpi_u[prior_year],
-        "cpi_u_primary_year": cpi_u[PRIMARY_YEAR],
-        "cpi_u_prior_year": cpi_u[prior_year],
-        "cpi_u_source": core_io.CPI_U_REFERENCE_PATH.replace(os.sep, "/"),
-        "cpi_u_series_id": core_io.CPI_U_SERIES_ID,
-        "deflation_effect_pp": 100.0 * (est_prior_real - est_prior_nominal),
-        "absolute_difference": abs_d,
-        "relative_difference_percent": rel_d,
-        "within_tolerance": within,
-        "estimand": (
-            "tract-level CBO analog: equally-weighted median across the "
-            "common-support tracts of median premium / median household income, "
-            "computed on the same rows under both ACS vintages"),
-        "dollar_year_note": (
-            f"ACS 5-year estimates are published in their final survey year's "
-            f"dollars, so the {prior_year} vintage is in {prior_year} dollars. It is "
-            f"restated in {PRIMARY_YEAR} dollars with CPI-U before any ratio is "
-            f"formed; cbo_analog_robust_undeflated shows what the answer would have "
-            f"been without that correction."),
-        "limitation": (
-            "a change of ACS vintage moves both the dollar year and the survey "
-            "window. The dollar year is corrected with CPI-U; the survey window is "
-            "a real difference in the population surveyed and is not corrected for, "
-            "because it cannot be"
-            + ("" if coverage_complete else
-               f". The comparison also rests on {n_common:,} of {n_primary_full:,} "
-               f"primary tracts: the remainder have no usable previous-vintage "
-               f"denominator even after exact-partition reconstruction, and missing "
-               f"previous-vintage ACS data are not a denominator-vintage effect")),
-    }])
+#: Every function ROB1b is made of, the entry point included. The two source locks in
+#: tests/test_09b_upstream_alignment.py (the recovery goes through 07's own function; both
+#: estimates are computed on the same rows) read the source of ALL of these (CL-2 B15).
+_ROB1B_PARTS: tuple = (
+    _rob1b_prior_vintage_frame, _rob1b_recover_legacy_keys, _rob1b_coverage,
+    _rob1b_estimates, _rob1b_row, run_rob1b_income_vintage_tract_level,
+)
 
 
 # =============================================================

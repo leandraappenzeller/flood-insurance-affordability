@@ -82,6 +82,44 @@ def _main_source() -> str:
     TestMainPartsAreComplete keeps ROB._MAIN_PARTS honest."""
     return "\n".join(inspect.getsource(f) for f in ROB._MAIN_PARTS)
 
+
+def _parts_source(parts: tuple) -> str:
+    """The source of a decomposed function AND of every part it is made of. A lock that
+    read only the entry point would stop seeing a guarded statement the moment it moved
+    into a part (CL-2 B15)."""
+    return "\n".join(inspect.getsource(f) for f in parts)
+
+
+def _assert_block_is_listed(parts: tuple, entry) -> None:
+    """Every function defined between the first and the last part is ON the parts list."""
+    assert entry in parts
+    lines = [inspect.getsourcelines(p)[1] for p in parts]
+    first, last = min(lines), max(lines)
+    in_block = {f.__name__ for _, f in inspect.getmembers(ROB, inspect.isfunction)
+                if f.__module__ == ROB.__name__
+                and first <= inspect.getsourcelines(f)[1] <= last}
+    assert in_block == {p.__name__ for p in parts}, (
+        f"functions defined among the parts of {entry.__name__} but not on its parts list: "
+        f"{sorted(in_block - {p.__name__ for p in parts})}")
+
+
+def _assert_every_part_is_reached(parts: tuple, entry) -> None:
+    """No padding: each listed part is called, directly or through another part, from the
+    entry point."""
+    import ast
+    import textwrap
+    by_name = {p.__name__: p for p in parts}
+    reached, todo = {entry.__name__}, [entry.__name__]
+    while todo:
+        tree = ast.parse(textwrap.dedent(inspect.getsource(by_name[todo.pop()])))
+        for node in ast.walk(tree):
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                    and node.func.id in by_name and node.func.id not in reached):
+                reached.add(node.func.id)
+                todo.append(node.func.id)
+    assert reached == set(by_name), sorted(set(by_name) - reached)
+
+
 needs_census = pytest.mark.skipif(
     not (os.path.exists(XWALK) and os.path.exists(CTREL)),
     reason="needs the two official Census files in data/raw; data/ is gitignored")
@@ -431,7 +469,7 @@ class TestRob1bKeepsLegacyKeyTracts:
     def test_the_recovery_uses_the_approved_exact_partition_function(self):
         """Requirement 15. Not a second estimator, and not an average of
         successor medians."""
-        src = inspect.getsource(ROB.run_rob1b_income_vintage_tract_level)
+        src = _parts_source(ROB._ROB1B_PARTS)
         assert "_MATCH.rescue_vintage_tracts" in src
         for banned in ("AREALAND", "np.average", "mean()", "weighted_avg"):
             assert banned not in src, f"ROB1b appears to reimplement a denominator: {banned}"
@@ -441,7 +479,7 @@ class TestRob1bKeepsLegacyKeyTracts:
         support, so the difference cannot absorb a composition change."""
         df, _ = result
         r = df.iloc[0]
-        src = inspect.getsource(ROB.run_rob1b_income_vintage_tract_level)
+        src = _parts_source(ROB._ROB1B_PARTS)
         assert 'inc_now = joined["median_hh_income"]' in src
         assert 'inc_prior_nominal = joined["income_prior_vintage"]' in src
         if not bool(r["coverage_complete"]):
@@ -471,6 +509,19 @@ class TestRob1bKeepsLegacyKeyTracts:
             assert "SAME primary tracts" not in str(r["assumption_changed"])
             assert "common-support subset" in str(r["assumption_changed"])
             assert any("common-support" in w for w in warnings)
+
+
+class TestRob1bPartsAreComplete:
+    """The two ROB1b locks above read ROB._ROB1B_PARTS. They are only as strong as that
+    list: a helper split out of the check and left off it would carry its statements out
+    of both locks' sight (CL-1 B4 form)."""
+
+    def test_every_function_defined_in_the_rob1b_block_is_a_part(self):
+        _assert_block_is_listed(ROB._ROB1B_PARTS, ROB.run_rob1b_income_vintage_tract_level)
+
+    def test_every_part_is_reached_from_the_rob1b_entry_point(self):
+        _assert_every_part_is_reached(
+            ROB._ROB1B_PARTS, ROB.run_rob1b_income_vintage_tract_level)
 
 
 # ===========================================================================
