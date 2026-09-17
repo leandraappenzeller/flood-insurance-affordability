@@ -25,7 +25,7 @@ This module is the SINGLE canonical definition of
                                               and are read by core_io.load_cpi_u)
 
 The provenance and dirty-tree machinery used to be here too. It is now in
-core_io.py — see the note at the foot of this file.
+core_io.py — see the note below the imports.
 
 The weighted-quantile ALGORITHM used to be here too and is now in core_stats.py.
 It carries no SQ1 concept and SQ3 needs it, so keeping it here forced an SQ3
@@ -749,7 +749,8 @@ def compute_fiar_ratios(
 
     The two headline ratios share a denominator (ACS 5-year B19013 tract median
     household income) and differ only in the premium statistic in the numerator.
-    The bracket ratios are used by SQ4.
+    The bracket ratios were produced for the equity analysis (SQ4 then, SQ3
+    since 2026-08-14); as of CL-2 (2026-09-17) no stage reads them.
 
     Parameters
     ----------

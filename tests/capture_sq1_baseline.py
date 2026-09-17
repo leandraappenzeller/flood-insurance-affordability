@@ -22,7 +22,7 @@ lives in its own subdirectory beside it.
 
 WHAT IS CAPTURED
 ----------------
-Everything the SQ1 chain (07 -> 09 -> 09b -> 09c -> 09d) writes, for BOTH income
+Everything the SQ1 chain (07 -> 09 -> 09b -> 09c -> 09d -> 09e) writes, for BOTH income
 bases: the primary/robustness/appendix/illustrative/diagnostic tables, the run
 manifests, and the shared analytical parquet files in data/processed/.
 

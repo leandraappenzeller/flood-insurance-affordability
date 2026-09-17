@@ -119,7 +119,8 @@ INPUT
 OUTPUT
 ------
   data/processed/fiar_tract_{BASIS}_{YEAR}.parquet  SHARED analytical data,
-      consumed by 10_SQ2_*, 11_SQ3_*, 12_SQ4_*, 13_figures and 09b/09c.
+      consumed by 10_SQ2_*, 11_SQ3_*, 13_figures, 14_casestudies and
+      09b/09c/09d/09e.
       Schema unchanged by the 2026-07-27 refactor apart from the income_basis
       column that travels in from 07.
 
@@ -303,9 +304,11 @@ NO_PRE_REFORM_YEAR_REASON: str = (
     "RR 2.0 applied to renewals from April 2022, so no analysis year in this "
     "project can serve as a pre-reform counterfactual")
 
-# B19001 income-bracket dollar midpoints (USD) for FIAR_k. These ratios are
-# consumed by SQ4, not by SQ1, but they are part of the shared fiar_tract
-# schema so they are produced here with the rest of the FIAR calculation.
+# B19001 income-bracket dollar midpoints (USD) for FIAR_k. These ratios were
+# produced for the equity analysis (numbered SQ4 then, SQ3 since 2026-08-14),
+# not for SQ1. As of CL-2 (2026-09-17) no stage under src/ or scripts/ reads a
+# FIAR_<bracket> column; they remain part of the shared fiar_tract schema, so
+# they are produced here with the rest of the FIAR calculation.
 # Open-ended brackets: < $10,000 -> 5,000; $200,000+ -> 250,000.
 B19001_MIDPOINTS: dict[str, float] = {
     "hh_lt10k":     5_000.0,    # [*] open bracket -- midpoint assumption
@@ -508,7 +511,7 @@ def load_matched_tracts(proc_dir: str, year: int, basis: str) -> pd.DataFrame:
 def build_fiar_tract(df_matched: pd.DataFrame) -> pd.DataFrame:
     """Add the FIAR ratios (via the canonical sq1_core implementation) and put
     the columns in the order every downstream consumer expects. The resulting
-    schema is the SHARED contract with 10/11/12/13 and must not change.
+    schema is the SHARED contract with 10/11/13/14 and must not change.
 
     FIAR_mean is written here even though the primary SQ1 tables no longer
     report it: 09d_benchmark_appendix.py, 10_SQ2_* and 13_figures all read it out

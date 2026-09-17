@@ -317,7 +317,7 @@ class TestSampleGatingAndConfig:
         assert len(samples[0][1]) == 3   # no rows dropped for intensive margins
 
     def test_default_outcomes_mirror_threshold_test(self) -> None:
-        # Default headline set is exactly 10_threshold_reg.py's threshold outcomes;
+        # Default headline set is exactly 10_SQ2_threshold.py's threshold outcomes;
         # CTU is available in the registry but off by default.
         assert fr.OUTCOMES == ["CER", "CDI", "DII"]
         assert "CTU" in fr.OUTCOME_META

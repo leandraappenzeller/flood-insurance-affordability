@@ -473,3 +473,55 @@ support is the direct matches alone. Baseline consequence: the frozen
 was computed WITH the withdrawn estimator; the 2026-09-15 re-run replaces it
 (also a chapter/appendix footnote item). The stale BasisSpec docstring in
 sq1_core.py is corrected in the same commit.
+
+
+---
+
+## CL-2 B1 — SQ1 documentation rot (2026-09-17)
+
+Text-only batch on the CL-2 inventory (read-only report of 2026-09-17, anchor
+2c93ca4, 2853 passed). No statement of any `.py` file changes: the
+docstring- and comment-stripped AST of every touched module is identical before
+and after (proof form of CL-1 B3 / B4b-1). Predicted suite delta 0.
+
+Method. All 74 rot-marker hits of the inventory scan over 09, 09b, 09c, 09d, 09e
+and sq1_core were read in context, one by one. 09d and 09e: no rot. The hits
+that are domain vocabulary ("legacy-key", "retired 2010 GEOID", "stale file")
+or history notes that agree with the code were left alone. Corrected:
+
+| # | where | said | fact |
+|---|---|---|---|
+| D1 | 09_SQ1_national.py, OUTPUT block | fiar_tract is consumed by "12_SQ4_*" | no such stage; the readers are 10_SQ2_*, 11_SQ3_*, 13_figures, 14_casestudies, 09b/09c/09d/09e |
+| D2 | 09_SQ1_national.py, B19001_MIDPOINTS comment | bracket ratios "are consumed by SQ4" | SQ4 is SQ3 since 2026-08-14, and no stage under src/ or scripts/ reads a FIAR_<bracket> column today (grep: FIAR_K_COLS, FIAR_hh, FIAR_{ — producers and unit tests only) |
+| D3 | sq1_core.py, compute_fiar_ratios docstring | "The bracket ratios are used by SQ4." | as D2 |
+| D4 | 09b_SQ1_robustness.py, INPUT block | `data/reference/cpi_u.csv` | the file is `data/reference/cpi_u_reference.csv` (core_io.CPI_U_REFERENCE_PATH) |
+| D5 | 09c_FIAR_response_link.py, two places | `08_CER_CDI_DII_Indicators.py` | that file does not exist; county_bootstrap and the CER/CDI/DII indicators live in 10_SQ2_indicators.py. Same comment: FIAR is "computed above" — it is computed by 09, a leftover from when this analysis lived inside 09 |
+| D6 | tests/test_fiar_response.py, one comment | `10_threshold_reg.py` | the file is 10_SQ2_threshold.py |
+| D7 | 09c_FIAR_response_link.py, OUTPUT block and W6 comment | the residual parquet is a "(figure input)" that "the later 13_figures step reads" | nothing reads it; 13_figures.py defers the W6 diagnostics figures. `.gitignore` carried the opposite overstatement since CL-1.5 ("never read by any ... figure") and is corrected in this batch: planned input, no reader yet |
+| D8 | tests/capture_sq1_baseline.py, WHAT IS CAPTURED | chain "07 -> 09 -> 09b -> 09c -> 09d" | 09e's two tables and its manifest are captured too and are in the baseline |
+| D9 | sq1_core.py, module docstring | "see the note at the foot of this file" | the note sits below the imports; the foot of the file is rr2_year_description |
+| D10 | 09_SQ1_national.build_fiar_tract docstring; tests/test_sq1_core.py TestDownstreamCompatibility docstring | contract "with 10/11/12/13" | there is no stage 12; 14 reads the file: 10/11/13/14 |
+
+No test pins any of the corrected fragments (grep over tests/, 2026-09-17).
+
+Closed on evidence: docs/sq2_parked_items.md:33 ("LEDGER double-assignment
+pattern: check test_sq1_regression.py"). LEDGER is assigned twice there
+(the live-ledger slot and again after the 2026-09-15 retirement block), both
+times `()`, so nothing is silently overridden; no dict literal in any
+SQ1-binding test file has a duplicate key (AST scan). The parked-items file is
+append-only and is not edited.
+
+Found during the read, NOT touched (not documentation): 09_SQ1_national.py
+defines its own B19001_MIDPOINTS / B19001_COLS beside
+core_stats.B19001_MIDPOINTS / B19001_COLS. Goes on the CL-2 restructure list
+for a per-candidate author decision.
+
+Author decisions recorded with this batch (2026-09-17):
+- Case studies (src/14_casestudies.py, src/14b_casestudies_robustness.py) are
+  KEPT. The elimination option recorded in docs/decisions_sq2.md, entry
+  "CL-1.5", Decision 4, is STRUCK; the case studies get their own tranche,
+  CL-3.3, between CL-3 and the figures tranche. Basis stated by the author:
+  the thesis text was searched for the legacy-H4 state-rank result and for the
+  Conley/spatial-HAC robustness, both searches negative.
+- X-021 stays parked on the pre-extension list (its remaining item is the
+  chapter/appendix footnote named in the X-021 entry above).

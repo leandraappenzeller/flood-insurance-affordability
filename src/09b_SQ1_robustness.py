@@ -101,7 +101,7 @@ INPUT
                                                 Step D reads
   data/processed/fiar_unmatched_tracts_B19013.csv      (07_acs_nfip_match.py)
   data/reference/acs_income_reference.csv       version-controlled ACS values
-  data/reference/cpi_u.csv                      CPI-U, for ROB1b's dollar year
+  data/reference/cpi_u_reference.csv            CPI-U, for ROB1b's dollar year
   data/raw/tab20_tract20_tract10_natl.txt       Census 2020<->2010 tract
                                                 relationship file
   data/raw/<CT relationship file>               the Connecticut file core_geo

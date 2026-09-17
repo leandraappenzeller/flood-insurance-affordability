@@ -47,7 +47,10 @@ OUTPUT
   output/tables/sq1/response/fiar_response_slope_residuals.parquet W6:
                                                 per-observation fitted / residual
                                                 / weight / leverage / Cook's D
-                                                (figure input)
+                                                (input of the W6 diagnostics
+                                                figures, which are DEFERRED in
+                                                13_figures.py: nothing reads it
+                                                yet; ignored by git since CL-1.5)
   output/tables/sq1/sq1_response_link_manifest.json   the run's provenance record
   output/logs/sq1_response_link.log                   the run transcript
 
@@ -286,7 +289,8 @@ RESPONSE_RESULTS_SUBDIR = os.path.join("output", "tables", "sq1", "response")
 GRADIENT_FILENAME = "fiar_response_gradient.csv"
 ASSOCIATION_FILENAME = "fiar_response_association.csv"
 # W6 (2026-07-31): slope diagnostics, one row per reported slope, and the
-# per-observation residual export the later 13_figures step reads. They sit
+# per-observation residual export meant for the W6 diagnostics figures — which
+# 13_figures.py still DEFERS, so nothing reads the export yet. They sit
 # BESIDE the two CSVs above, and moved with them under RESPONSE_RESULTS_SUBDIR
 # in the D-RULE commit of 2026-08-02 — this stage's outputs are not split across
 # two directories.
@@ -345,10 +349,11 @@ AttritionLog = list[tuple[str, str, int, int]]
 # =============================================================
 # =============================================================
 # The behavioural link between the STATIC affordability burden (FIAR, computed
-# above) and the DYNAMIC coverage-erosion responses (CER/CDI/DII, measured in
-# 08_CER_CDI_DII_Indicators.py). Where 10_SQ2_threshold.py asks whether the
-# responses jump DISCONTINUOUSLY above a burden threshold tau* (SQ2/H3), this
-# part answers the prior, first-order SQ1 question: does each coverage response
+# by 09_SQ1_national.py) and the DYNAMIC coverage-erosion responses (CER/CDI/DII,
+# whose national indicators are 10_SQ2_indicators.py's). Where
+# 10_SQ2_threshold.py asks whether the responses jump DISCONTINUOUSLY above a
+# burden threshold tau* (SQ2/H3), this part answers the prior, first-order SQ1
+# question: does each coverage response
 # rise MONOTONICALLY with affordability burden at all, and how steep is that
 # gradient? Deliberately DESCRIPTIVE-BUT-RIGOROUS and BIVARIATE: for each outcome
 # the FIAR-response gradient, a rank correlation, and a burden semi-elasticity,
@@ -629,7 +634,7 @@ def cluster_bootstrap_ci(
     County-clustered nonparametric bootstrap of an arbitrary scalar statistic.
     Resamples WHOLE counties with replacement (the effective sample size is the
     number of counties, respecting within-county spatial dependence — same design
-    as 08_CER_CDI_DII_Indicators.py::county_bootstrap and 10_SQ2_threshold.py's
+    as 10_SQ2_indicators.py::county_bootstrap and 10_SQ2_threshold.py's
     cluster-robust inference), recomputes *stat_fn* on each resample, and returns
     the 2.5/97.5 percentiles and the bootstrap SE. All NaN if it never resolves.
     """
