@@ -583,3 +583,59 @@ tests/test_sq1_core.py equals its predecessor with exactly one ClassDef removed
 and the module docstring changed; `format_p_value` has zero hits in any tracked
 file afterwards. No absence-lock test was added: the inventory's prediction
 (-4) did not include one. Predicted suite: 2853 - 4 = 2849 passed.
+
+## CL-2 B3 — pin batch: 09c's slope-diagnostics table enters the SQ1 baseline (2026-09-17)
+
+Anchor 948a64d (CL-2 B2 merged, 2849 passed). Finding (CL-2 inventory, B-3):
+output/tables/sq1/response/fiar_response_slope_diagnostics.csv is tracked and
+written by 09c on every run, but was in no pattern of
+tests/capture_sq1_baseline.py, so it was the one tracked SQ1-chain result table
+without a regression pin. Its producing functions are unit-tested
+(tests/test_sq1_response_diagnostics.py); the artefact itself was not held.
+
+Declared artefact batch, two commits (CL-1 B5 choreography):
+
+A. This commit (agent, threshold-cleanup): one explicit path appended to
+   ARTEFACT_PATTERNS, with its reason, and this entry. Explicit, not
+   `response/*.csv`: the two *_flazil.csv in that directory are
+   14_casestudies.py's and stay outside the SQ1 baseline. No test reads
+   ARTEFACT_PATTERNS or imports the capture module, so A changes no test
+   outcome: suite 2849, delta 0. Nothing is red by design between A and B.
+
+B. The author's commit, in C:\thesis\Code after the ff-merge of A:
+   1. `python tests\capture_sq1_baseline.py --check` must print exactly one
+      difference line,
+          ADDED    output/tables/sq1/response/fiar_response_slope_diagnostics.csv
+      then "0 missing, 1 added, 0 changed." and exit non-zero. Any MISSING or
+      CHANGED line, or a second ADDED line, stops the batch.
+   2. `python tests\capture_sq1_baseline.py` re-captures: 74 -> 75 files.
+   3. `--check` again: "All 75 artefact(s) byte-identical to the baseline."
+   4. Expected git state: tests/baseline/sq1_current/MANIFEST.sha256 modified
+      by exactly one added line, and one new file,
+      tests/baseline/sq1_current/artefacts/output/tables/sq1/response/fiar_response_slope_diagnostics.csv.
+      Any other path in `git status` stops the batch.
+
+Measured before the declaration: tests/test_sq1_regression.py parametrises
+test_artefact_present and test_only_declared_changes over the manifest's
+entries and has two unparametrised tests; it collects 150 = 2 x 74 + 2 today.
+One more entry therefore adds TWO tests, not one: the inventory's provisional
+"2854" (2853 + 1, tagged probable, parametrisation unmeasured) is withdrawn.
+Predicted suite at B: 2849 + 2 = 2851 passed. The ledger stays empty: an
+artefact that is new to the baseline has nothing to differ from.
+
+Evidence gathered in the worktree (no data/processed there, so the twelve
+data-side entries are the author's to check in step B.1): a simulation of
+check() restricted to the fifteen output-side patterns gives 62 frozen, 63
+discovered, MISSING 0, ADDED 1 (the path above), CHANGED 0. The table is 8
+rows x 27 columns, 5,725 bytes; sha256 of the working copy
+745dae67ebe2f2edeff6636d49bf09db9c05608145a650e43c8609362449d141 (CRLF working
+copy under core.autocrlf=true -- the same convention under which the pinned
+sibling fiar_response_association.csv reproduces its manifest hash in the
+worktree). Stability: 09c ran twice on the current extract (run A 2026-08-25,
+run B executed 2026-09-14T17:53Z) and the table's last change in git is run A
+(b3502d3), as for its two pinned siblings.
+
+Register note, NOT touched: sq1_response_link_manifest.json lists the gradient
+and association tables among 09c's outputs but not the slope-diagnostics table
+(nor the ignored residual parquet). Completing that list changes a pinned
+manifest and is a declared artefact batch of its own.
