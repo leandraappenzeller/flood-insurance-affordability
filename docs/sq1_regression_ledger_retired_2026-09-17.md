@@ -931,3 +931,116 @@ RETIRED = RETIRED + _retire(
 # and the next change to any of them is undeclared drift until declared afresh.
 LEDGER = ()
 ```
+
+## Retired 2026-09-18 — CL-2 B20 (R-1), the shared manifest builder
+
+**What it declared.** The six pinned SQ1 manifests whose writers moved to
+`core_io.stage_manifest` in `0370e9d`: 09's and 09b's for both income bases, 09d's
+appendix manifest and 09e's. Each entry is column-level — `/script` and `/seed`, and
+`/inputs/*` with `/seed` for 09d, which had no per-input list at all. The keys the
+regression cannot see, `/stale_inputs_overridden` in all four writers' output and
+`/warnings` in 09e's, are named in the reasons and were deliberately kept out of
+`columns`: `_flatten` yields no key path for an empty container, so such a column
+would never be reported as changed and `test_ledger_entries_are_live` would call the
+entry dead.
+
+**Why it is spent.** Declared in `1d4d5ef`, against the manifests committed in
+`d3d6faa`, and verified LIVE there by `test_ledger_entries_are_live`. The baseline
+re-captured in `4382820` made all six byte-identical to their frozen copies, so the
+same test then reported every one of them as stale. The declarations below are the
+text of `LEDGER` as it stood in `1d4d5ef`, byte for byte.
+
+```python
+_B20_MANIFEST_BUILDER = (
+    LedgerEntry(
+        artefact="output/tables/sq1/sq1_primary_manifest.json",
+        columns=("/script", "/seed"),
+        change="added",
+        task="CL-2 B20 (R-1)",
+        reason=("09's manifest is now built by core_io.stage_manifest (CL-2 "
+                "B20). Three top-level keys are added: /script and /seed, "
+                "which the regression sees and which this entry licenses, and "
+                "/stale_inputs_overridden, an empty list it cannot see. No "
+                "existing non-volatile value changes, and no key is removed "
+                "outside the volatile git block. /seed is 42, the value the "
+                "manifest already carries at /inference/seed."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1_B25119/sq1_primary_manifest.json",
+        columns=("/script", "/seed"),
+        change="added",
+        task="CL-2 B20 (R-1)",
+        reason=("09's manifest is now built by core_io.stage_manifest (CL-2 "
+                "B20). Three top-level keys are added: /script and /seed, "
+                "which the regression sees and which this entry licenses, and "
+                "/stale_inputs_overridden, an empty list it cannot see. No "
+                "existing non-volatile value changes, and no key is removed "
+                "outside the volatile git block. /seed is 42, the value the "
+                "manifest already carries at /inference/seed."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/sq1_robustness_manifest.json",
+        columns=("/script", "/seed"),
+        change="added",
+        task="CL-2 B20 (R-1)",
+        reason=("09b's manifest is now built by core_io.stage_manifest (CL-2 "
+                "B20). Three top-level keys are added: /script and /seed, "
+                "licensed here, and /stale_inputs_overridden, an empty list "
+                "the regression cannot see. No existing non-volatile value "
+                "changes, and no key is removed outside the volatile git "
+                "block. /seed is 42, the value the manifest already carries "
+                "at /inference/seed."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1_B25119/sq1_robustness_manifest.json",
+        columns=("/script", "/seed"),
+        change="added",
+        task="CL-2 B20 (R-1)",
+        reason=("09b's manifest is now built by core_io.stage_manifest (CL-2 "
+                "B20). Three top-level keys are added: /script and /seed, "
+                "licensed here, and /stale_inputs_overridden, an empty list "
+                "the regression cannot see. No existing non-volatile value "
+                "changes, and no key is removed outside the volatile git "
+                "block. /seed is 42, the value the manifest already carries "
+                "at /inference/seed."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/sq1_income_basis_manifest.json",
+        columns=("/script", "/seed"),
+        change="added",
+        task="CL-2 B20 (R-1)",
+        reason=("09e's manifest is now built by core_io.stage_manifest (CL-2 "
+                "B20). Four top-level keys are added: /script and /seed, "
+                "licensed here, and /stale_inputs_overridden and /warnings, "
+                "empty lists the regression cannot see. No existing "
+                "non-volatile value changes, and no key is removed outside "
+                "the volatile git block. /seed is 42, the value the manifest "
+                "already carries at /inference/seed."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
+        columns=("/inputs/*", "/seed"),
+        change="added",
+        task="CL-2 B20 (R-1)",
+        reason=("09d's manifest is now built by core_io.stage_manifest (CL-2 "
+                "B20). Three top-level keys are added: /inputs, the builder's "
+                "per-input list for the two tract parquets, which this "
+                "manifest never had — it carries /input_hashes, unchanged — "
+                "and /seed, both licensed here, and /stale_inputs_overridden, "
+                "an empty list the regression cannot see. /script already "
+                "existed and keeps its value. No existing non-volatile value "
+                "changes, and no key is removed outside the volatile git "
+                "block. /seed is 42, the value the manifest already carries "
+                "at /inference/seed."),
+    ),
+)
+RETIRED = RETIRED + _retire(
+    _B20_MANIFEST_BUILDER,
+    on="2026-09-18",
+    reason=("spent: declared in 1d4d5ef against the six manifests committed in "
+            "d3d6faa and verified LIVE there by test_ledger_entries_are_live, then "
+            "realised in the SQ1 baseline re-captured in 4382820"),
+)
+# Nothing is live again: the test file's LEDGER returns to the empty tuple.
+LEDGER = ()
+```
