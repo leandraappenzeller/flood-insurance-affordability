@@ -197,12 +197,10 @@ WHAT THIS FILE MAY NEVER DO
 # =============================================================
 import argparse
 import contextlib
-import json
 import os
 import sys
 import time
 from collections.abc import Sequence
-from datetime import datetime, timezone
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -2551,24 +2549,13 @@ def write_manifest(
     """Reproducibility manifest for the PRIMARY run. Contains no absolute user
     paths: every path is project-relative."""
     manifest_path = os.path.join(base_dir, PATHS.primary_manifest)
-    os.makedirs(os.path.dirname(manifest_path), exist_ok=True)
 
-    manifest: dict[str, object] = {
-        "analysis": ANALYSIS_NAME,
-        # X-004d: this stage builds its manifest by hand rather than through
-        # core_io.stage_manifest, so the pass block is asked for here — from the
-        # same mechanism, never restated as literals.
-        **core_io.run_context().as_pass_block(),
+    extra: dict[str, object] = {
         "role": "primary",
         "research_question": RESEARCH_QUESTION,
         "hypothesis": HYPOTHESIS,
         "hypothesis_direction": "one-sided (above benchmark), approved 2026-07-27",
-        "executed_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "runtime_seconds": runtime_s,
-        "environment": core_io.environment_info(),
-        "git": git,
         "inputs": [{"path": p, "sha256": h} for p, h in inputs.items()],
-        "provenance": core_io.provenance_block(list(input_paths_abs), base_dir),
         "years": {"primary_h1_year": PRIMARY_YEAR, "context_year": CONTEXT_YEAR},
         # WHICH DENOMINATOR this run used. Recorded because the FIAR numerator
         # and the aggregation are identical across bases: without this block, two
@@ -2683,20 +2670,28 @@ def write_manifest(
                          "benchmark is not a valid hypothesis-test p-value"),
             "benchmark_uncertainty": "not available; benchmarks treated as fixed constants",
         },
-        "outputs": outputs,
         # Every superseded file considered, with BOTH paths and what was done
         # about it. A deletion announced only on the console is not a record.
         "superseded_outputs": stale_log,
-        "warnings": warnings,
         "robustness": {
             "executed_here": False,
             "implemented_in": f"src/09b_SQ1_robustness.py --income-basis {BASIS.basis}",
             "note": "This run makes no robustness claim.",
         },
-        "manifest_path": core_io.project_relative(manifest_path, base_dir),
     }
-    with open(manifest_path, "w", encoding="utf-8") as fh:
-        json.dump(manifest, fh, indent=2, default=str)
+    manifest = core_io.stage_manifest(
+        analysis=ANALYSIS_NAME,
+        script="09_SQ1_national.py",
+        base_dir=base_dir,
+        input_paths=input_paths_abs,
+        outputs=outputs,
+        runtime_seconds=runtime_s,
+        git=git,
+        seed=RANDOM_SEED,
+        warnings=warnings,
+        extra=extra,
+    )
+    core_io.write_manifest(manifest_path, manifest, base_dir)
     return manifest
 
 

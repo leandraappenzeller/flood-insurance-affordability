@@ -175,7 +175,6 @@ import json
 import os
 import sys
 import time
-from datetime import datetime, timezone
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -2825,16 +2824,8 @@ def write_manifest(
     path = os.path.join(base_dir, PATHS.robustness_manifest)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     h1: pd.DataFrame = primary["tables"][PRIMARY_H1]             # type: ignore[index]
-    manifest = {
-        "analysis": ANALYSIS_NAME,
-        # X-004d: hand-built manifest, so the pass block is asked for here —
-        # from the same mechanism, never restated as literals.
-        **core_io.run_context().as_pass_block(),
+    extra: dict[str, object] = {
         "role": "robustness",
-        "executed_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "runtime_seconds": runtime_s,
-        "environment": core_io.environment_info(),
-        "git": git,
         # WHICH DENOMINATOR every estimate in this battery was built on. Checked
         # against the primary manifest's own block before any check runs, so a
         # battery can never be compared against a primary tree built on another
@@ -2876,7 +2867,6 @@ def write_manifest(
                 "mismatch aborts the run"),
             "defined_in": "07_acs_nfip_match.in_force_predicate",
         },
-        "provenance": core_io.provenance_block(list(input_paths_abs), base_dir),
         "fiar_definitions": core.fiar_formulas(BASIS),
         "weighting_definitions": core.WEIGHTING_INTERPRETATION,
         # Checks whose specification is NOT settled. The key is written even when
@@ -2958,13 +2948,20 @@ def write_manifest(
                          "from a null-centred bootstrap with a plus-one correction and "
                          "Holm adjustment across the two ratios"),
         },
-        "outputs": outputs,
-        "warnings": warnings,
-        "manifest_path": core_io.project_relative(path, base_dir),
     }
-    with open(path, "w", encoding="utf-8") as fh:
-        json.dump(manifest, fh, indent=2, default=str)
-    return core_io.project_relative(path, base_dir)
+    manifest = core_io.stage_manifest(
+        analysis=ANALYSIS_NAME,
+        script="09b_SQ1_robustness.py",
+        base_dir=base_dir,
+        input_paths=input_paths_abs,
+        outputs=outputs,
+        runtime_seconds=runtime_s,
+        git=git,
+        seed=RANDOM_SEED,
+        warnings=warnings,
+        extra=extra,
+    )
+    return core_io.write_manifest(path, manifest, base_dir)
 
 
 # =============================================================

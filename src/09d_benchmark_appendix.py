@@ -125,7 +125,6 @@ import json
 import os
 import sys
 import time
-from datetime import datetime, timezone
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -1432,23 +1431,12 @@ def write_manifest(
     nothing gets exactly what this function has always written."""
     if manifest_path is None:
         manifest_path = os.path.join(base_dir, APPENDIX_MANIFEST)
-    os.makedirs(os.path.dirname(manifest_path), exist_ok=True)
     b = df_bench.iloc[0]
 
-    manifest: dict[str, object] = {
-        "analysis": ANALYSIS_NAME,
-        "script": "src/09d_benchmark_appendix.py",
-        # X-004d: hand-built manifest, so the pass block is asked for here —
-        # from the same mechanism, never restated as literals.
-        **core_io.run_context().as_pass_block(),
+    extra: dict[str, object] = {
         "role": "appendix (supplementary)",
         "purpose": APPENDIX_PURPOSE,
-        "executed_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "runtime_seconds": runtime_s,
-        "environment": core_io.environment_info(),
-        "git": git,
         "input_hashes": input_hashes,
-        "provenance": core_io.provenance_block(list(input_paths_abs), base_dir),
         # What ONE counted record is, read back from the PRIMARY manifest rather
         # than from 07: this file may never import 07's matcher (see
         # tests/test_sq1_appendix.py), and 09 wrote that block from 07's own
@@ -1518,12 +1506,20 @@ def write_manifest(
             "policy": "no row is ever silently dropped; any failing check aborts the run",
             "checks": validation,
         },
-        "outputs": outputs,
-        "warnings": warnings,
-        "manifest_path": core_io.project_relative(manifest_path, base_dir),
     }
-    with open(manifest_path, "w", encoding="utf-8") as fh:
-        json.dump(manifest, fh, indent=2, default=str)
+    manifest = core_io.stage_manifest(
+        analysis=ANALYSIS_NAME,
+        script="src/09d_benchmark_appendix.py",
+        base_dir=base_dir,
+        input_paths=input_paths_abs,
+        outputs=outputs,
+        runtime_seconds=runtime_s,
+        git=git,
+        seed=RANDOM_SEED,
+        warnings=warnings,
+        extra=extra,
+    )
+    core_io.write_manifest(manifest_path, manifest, base_dir)
     return manifest
 
 

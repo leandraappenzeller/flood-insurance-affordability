@@ -116,11 +116,9 @@ THIS FILE MAY NEVER
 # IMPORTS
 # =============================================================
 import argparse
-import json
 import os
 import sys
 import time
-from datetime import datetime, timezone
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -548,20 +546,10 @@ def write_manifest(base_dir: str, inputs: dict[str, str], outputs: list[str],
                    git: dict[str, object],
                    input_paths_abs: list[str]) -> str:
     path = os.path.join(base_dir, OUT_MANIFEST)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    manifest = {
-        "analysis": ANALYSIS_NAME,
-        # X-004d: hand-built manifest, so the pass block is asked for here —
-        # from the same mechanism, never restated as literals.
-        **core_io.run_context().as_pass_block(),
+    extra: dict[str, object] = {
         "role": "diagnostic",
         "states_hypothesis_verdict": False,
-        "executed_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "runtime_seconds": runtime_s,
-        "environment": core_io.environment_info(),
-        "git": git,
         "inputs": [{"path": p, "sha256": h} for p, h in inputs.items()],
-        "provenance": core_io.provenance_block(list(input_paths_abs), base_dir),
         # What ONE counted record is. Every SQ1 manifest carries this: n_policies
         # keeps its name across the counting-unit correction, so a manifest
         # without this block cannot tell a reader whether its counts are policies
@@ -575,7 +563,6 @@ def write_manifest(base_dir: str, inputs: dict[str, str], outputs: list[str],
             "label": {str(y): _MATCH.counting_unit_label(y) for y in YEARS},
             "defined_in": "07_acs_nfip_match.in_force_predicate",
         },
-        "provenance": core_io.provenance_block(list(input_paths_abs), base_dir),
         "bases_compared": {
             "reference": REFERENCE_BASIS,
             "alternative": ALTERNATIVE_BASIS,
@@ -610,12 +597,20 @@ def write_manifest(base_dir: str, inputs: dict[str, str], outputs: list[str],
             "valid_draws": {f"{int(r['year'])}_{r['row_kind']}": int(r["valid_draws"])
                             for _, r in df.iterrows()},
         },
-        "outputs": outputs,
-        "manifest_path": core_io.project_relative(path, base_dir),
     }
-    with open(path, "w", encoding="utf-8") as fh:
-        json.dump(manifest, fh, indent=2, default=str)
-    return core_io.project_relative(path, base_dir)
+    manifest = core_io.stage_manifest(
+        analysis=ANALYSIS_NAME,
+        script="09e_income_basis_comparison.py",
+        base_dir=base_dir,
+        input_paths=input_paths_abs,
+        outputs=outputs,
+        runtime_seconds=runtime_s,
+        git=git,
+        seed=RANDOM_SEED,
+        warnings=(),
+        extra=extra,
+    )
+    return core_io.write_manifest(path, manifest, base_dir)
 
 
 # =============================================================
