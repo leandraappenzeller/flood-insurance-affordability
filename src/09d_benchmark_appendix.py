@@ -1437,13 +1437,13 @@ def write_manifest(
 # MAIN  (orchestration only)
 # =============================================================
 
-def main(report_mode: str = "summary", output_dir: str | None = None) -> None:
-    # Author decision 3, 2026-08-25: this stage is defined for the primary
-    # pass on the primary universe only. Its paths would resolve under a
-    # pass, which is exactly why the refusal is explicit — a resolvable
-    # path is not a specified design.
-    core_io.require_primary_run("09d_benchmark_appendix")
-    started = time.time()
+def _resolve_run_dirs(output_dir: str | None) -> tuple[str, str, AppendixOutputs, str]:
+    """Every root and destination main() works with, resolved in ONE place.
+
+    This stage refuses to run outside the primary pass (main()'s first statement), so the
+    root mixing filed as X-025 for the pass-capable stages 09 and 09b cannot arise here;
+    when a root question is reopened for this file, this function is where it goes,
+    together with AppendixOutputs and the log path under `__main__`."""
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     proc_dir = os.path.join(RUN_ROOT, PROCESSED_DATA_DIR)
     # output_dir=None is the published tree. Everything below reads the three
@@ -1451,6 +1451,104 @@ def main(report_mode: str = "summary", output_dir: str | None = None) -> None:
     # writes rather than three places that must be kept in step.
     out = AppendixOutputs(base_dir, output_dir)
     appendix_dir = out.dir
+    return base_dir, proc_dir, out, appendix_dir
+
+
+def _load_and_validate(
+    proc_dir: str, base_dir: str, warnings: list[str], validation: list[dict[str, object]],
+) -> tuple[dict[int, pd.DataFrame], dict[str, str], list[str], dict[str, object],
+           dict[str, object]]:
+    """Every upstream input this appendix reads, validated and hashed; nothing is
+    recomputed here."""
+    # ---- load and validate ---------------------------------------------
+    df_by_year: dict[int, pd.DataFrame] = {}
+    input_hashes: dict[str, str] = {}
+    input_paths_abs: list[str] = []
+    for year in YEARS:
+        df_by_year[year] = load_tract_year(proc_dir, year, validation)
+        assert_identical_samples(df_by_year[year], year, validation)
+        tract_path = os.path.join(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=year))
+        input_paths_abs.append(tract_path)
+        input_hashes[core_io.project_relative(tract_path, base_dir)] = \
+            core_io.sha256_file(tract_path)
+
+    primary    = load_primary(base_dir)
+    robustness = load_robustness(base_dir, warnings)
+    reconcile_with_primary(primary, df_by_year[PRIMARY_YEAR], PRIMARY_YEAR, validation)
+
+    input_hashes.update(primary["hashes"])        # type: ignore[arg-type]
+    input_hashes.update(robustness["hashes"])     # type: ignore[arg-type]
+    return df_by_year, input_hashes, input_paths_abs, primary, robustness
+
+
+def _build_tables(
+    df_by_year: dict[int, pd.DataFrame], robustness: dict[str, object], warnings: list[str],
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame, dict[str, object],
+           pd.DataFrame]:
+    """The five appendix tables and the conclusion, in their fixed order."""
+    # ---- compute --------------------------------------------------------
+    df_def     = build_definition_comparison(df_by_year)
+    df_bench   = build_benchmark_comparison(df_by_year[PRIMARY_YEAR], PRIMARY_YEAR)
+    df_dist    = build_distribution(df_by_year[PRIMARY_YEAR], PRIMARY_YEAR)
+    df_rob     = build_robustness_summary(robustness, warnings)
+    conclusion = derive_conclusion(df_bench, df_rob)
+    df_summary = build_appendix_summary(df_bench, conclusion)
+    return df_def, df_bench, df_dist, df_rob, conclusion, df_summary
+
+
+def _screen_generated_text(
+    df_def: pd.DataFrame, df_bench: pd.DataFrame, df_dist: pd.DataFrame,
+    df_rob: pd.DataFrame, df_summary: pd.DataFrame,
+) -> None:
+    """Screen the generated text of the five tables against the prohibited-wording list.
+
+    It tests each column's dtype and screens only the object-dtype ones. Under pandas 3 a
+    text column these builders produce is dtype "str", not object, so every prose column
+    passes through unscreened and this sweep in practice reaches only the columns that hold
+    non-string objects. The per-value guards at the construction sites -- a02's
+    interpretation, a04's interpretation and the appendix conclusion -- are not dtype-gated
+    and still fire."""
+    # A last sweep over every generated text field, so a prohibited phrase cannot
+    # reach a CSV through a column this file forgot to screen individually.
+    for frame, name in ((df_def, "a01"), (df_bench, "a02"), (df_dist, "a03"),
+                        (df_rob, "a04"), (df_summary, "a05")):
+        for col in frame.columns:
+            if frame[col].dtype != object:
+                continue
+            for value in frame[col].dropna().astype(str):
+                core.assert_no_prohibited_wording(value, f"{name}.{col}")
+
+
+def _write_tables(
+    df_def: pd.DataFrame, df_bench: pd.DataFrame, df_dist: pd.DataFrame,
+    df_rob: pd.DataFrame, df_summary: pd.DataFrame, appendix_dir: str,
+    written: list[str], base_dir: str,
+) -> None:
+    """The five tables, each written through the one writer that records its path."""
+    # ---- write ----------------------------------------------------------
+    core_io.write_table(df_def,     appendix_dir, OUT_A01, written, base_dir)
+    core_io.write_table(df_bench,   appendix_dir, OUT_A02, written, base_dir)
+    core_io.write_table(df_dist,    appendix_dir, OUT_A03, written, base_dir)
+    core_io.write_table(df_rob,     appendix_dir, OUT_A04, written, base_dir)
+    core_io.write_table(df_summary, appendix_dir, OUT_A05, written, base_dir)
+
+
+def _print_warnings(warnings: list[str]) -> None:
+    """The warning block that closes a run that produced any."""
+    if warnings:
+        print(f"\n{'-' * 70}\nWarnings ({len(warnings)})\n{'-' * 70}")
+        for w in warnings:
+            print(f"  ! {w}")
+
+
+def main(report_mode: str = "summary", output_dir: str | None = None) -> None:
+    # Author decision 3, 2026-08-25: this stage is defined for the primary
+    # pass on the primary universe only. Its paths would resolve under a
+    # pass, which is exactly why the refusal is explicit — a resolvable
+    # path is not a specified design.
+    core_io.require_primary_run("09d_benchmark_appendix")
+    started = time.time()
+    base_dir, proc_dir, out, appendix_dir = _resolve_run_dirs(output_dir)
 
     written: list[str] = []
     warnings: list[str] = []
@@ -1471,49 +1569,13 @@ def main(report_mode: str = "summary", output_dir: str | None = None) -> None:
             f"CHOI_REFERENCE is {CHOI_REFERENCE!r}, expected 0.0100. The appendix "
             "reference value may only change with a documented new source.")
 
-    # ---- load and validate ---------------------------------------------
-    df_by_year: dict[int, pd.DataFrame] = {}
-    input_hashes: dict[str, str] = {}
-    input_paths_abs: list[str] = []
-    for year in YEARS:
-        df_by_year[year] = load_tract_year(proc_dir, year, validation)
-        assert_identical_samples(df_by_year[year], year, validation)
-        tract_path = os.path.join(proc_dir, FIAR_TRACT_FILENAME_TMPL.format(year=year))
-        input_paths_abs.append(tract_path)
-        input_hashes[core_io.project_relative(tract_path, base_dir)] = \
-            core_io.sha256_file(tract_path)
-
-    primary    = load_primary(base_dir)
-    robustness = load_robustness(base_dir, warnings)
-    reconcile_with_primary(primary, df_by_year[PRIMARY_YEAR], PRIMARY_YEAR, validation)
-
-    input_hashes.update(primary["hashes"])        # type: ignore[arg-type]
-    input_hashes.update(robustness["hashes"])     # type: ignore[arg-type]
-
-    # ---- compute --------------------------------------------------------
-    df_def     = build_definition_comparison(df_by_year)
-    df_bench   = build_benchmark_comparison(df_by_year[PRIMARY_YEAR], PRIMARY_YEAR)
-    df_dist    = build_distribution(df_by_year[PRIMARY_YEAR], PRIMARY_YEAR)
-    df_rob     = build_robustness_summary(robustness, warnings)
-    conclusion = derive_conclusion(df_bench, df_rob)
-    df_summary = build_appendix_summary(df_bench, conclusion)
-
-    # A last sweep over every generated text field, so a prohibited phrase cannot
-    # reach a CSV through a column this file forgot to screen individually.
-    for frame, name in ((df_def, "a01"), (df_bench, "a02"), (df_dist, "a03"),
-                        (df_rob, "a04"), (df_summary, "a05")):
-        for col in frame.columns:
-            if frame[col].dtype != object:
-                continue
-            for value in frame[col].dropna().astype(str):
-                core.assert_no_prohibited_wording(value, f"{name}.{col}")
-
-    # ---- write ----------------------------------------------------------
-    core_io.write_table(df_def,     appendix_dir, OUT_A01, written, base_dir)
-    core_io.write_table(df_bench,   appendix_dir, OUT_A02, written, base_dir)
-    core_io.write_table(df_dist,    appendix_dir, OUT_A03, written, base_dir)
-    core_io.write_table(df_rob,     appendix_dir, OUT_A04, written, base_dir)
-    core_io.write_table(df_summary, appendix_dir, OUT_A05, written, base_dir)
+    df_by_year, input_hashes, input_paths_abs, primary, robustness = _load_and_validate(
+        proc_dir, base_dir, warnings, validation)
+    df_def, df_bench, df_dist, df_rob, conclusion, df_summary = _build_tables(
+        df_by_year, robustness, warnings)
+    _screen_generated_text(df_def, df_bench, df_dist, df_rob, df_summary)
+    _write_tables(df_def, df_bench, df_dist, df_rob, df_summary, appendix_dir, written,
+                  base_dir)
 
     manifest = write_manifest(base_dir, input_hashes, written, warnings, validation,
                               time.time() - started, df_bench, conclusion, git,
@@ -1528,10 +1590,7 @@ def main(report_mode: str = "summary", output_dir: str | None = None) -> None:
     report(df_def, df_bench, df_dist, df_rob, conclusion, written, manifest,
            validation, report_mode, out.log_rel)
 
-    if warnings:
-        print(f"\n{'-' * 70}\nWarnings ({len(warnings)})\n{'-' * 70}")
-        for w in warnings:
-            print(f"  ! {w}")
+    _print_warnings(warnings)
 
 
 if __name__ == "__main__":
