@@ -1016,38 +1016,23 @@ def _response_results_dir(base_dir: str) -> str:
     return d
 
 
-def run_dose_response(proc_dir: str, verbose: bool = True) -> None:
-    """
-    Part 2 driver: build the FIAR x response link panel, then for each outcome x
-    FIAR definition x scope compute the dose-response gradient (Step 6) and the
-    rank/slope/semi-elasticity association (Step 7), write the two CSVs, and print
-    the SQ1 dose-response summary. The per-outcome dose-response FIGURES are drawn
-    separately by 13_figures.py from fiar_response_gradient.csv.
-    National only (RESPONSE_SCOPES); any state-level cut belongs to the
-    appendix case studies (14_casestudies.py).
+def _dose_response_panel(proc_dir: str, say, verbose: bool) -> pd.DataFrame:
+    """Step 5: the FIAR x responses link panel, with its attrition report.
 
-    *verbose* controls console output ONLY: the computation, the two CSV writes and
-    the return value are identical either way. When False (used by SQ3, which reuses
-    this estimator on its own state-level subsamples and renders its own compact
-    summary from the written CSVs) every progress/summary line is suppressed so the
-    reused machinery does not inject a second standalone SQ1 report into SQ3's output.
-    """
-    def say(*args: object, **kwargs: object) -> None:
-        """print() gated on *verbose*; keeps the estimator itself untouched."""
-        if verbose:
-            print(*args, **kwargs)
-
-    say(f"\n{'=' * 70}")
-    say("PART 2 — FIAR x coverage-response link (SQ1 dose-response premise)")
-    say(f"{'=' * 70}")
-    say(f"  Outcomes: {', '.join(OUTCOMES)}  |  FIAR definitions: {', '.join(FIAR_DEFINITIONS)}  "
-        f"|  scopes: {', '.join(RESPONSE_SCOPES)}")
-
+    `say` is run_dose_response's own print-gate closure, passed in under its own name;
+    *verbose* gates the attrition report."""
     say("\n--- Step 5: build the FIAR x responses link panel ---")
     panel, attrition_log = build_link_panel(proc_dir)
     if verbose:
         print_attrition_report(attrition_log, len(panel), len(panel))
+    return panel
 
+
+def _dose_response_estimates(
+    panel: pd.DataFrame, say,
+) -> tuple[list[pd.DataFrame], list[dict], list[dict], list[pd.DataFrame]]:
+    """Steps 6 and 7 for every FIAR definition x outcome x scope: the gradients, the
+    associations and the W6 slope diagnostics they carry."""
     all_gradient_rows: list[pd.DataFrame] = []
     all_assoc_rows: list[dict] = []
     all_diag_rows: list[dict] = []            # W6 slope diagnostics, one row/slope
@@ -1099,9 +1084,17 @@ def run_dose_response(proc_dir: str, verbose: bool = True) -> None:
                         f"[{assoc['slope_ci_lo']:+.4f},{assoc['slope_ci_hi']:+.4f}]  "
                         f"semi-elast/doubling={assoc['semi_elasticity_per_doubling']:+.4f} "
                         f"[{assoc['semi_elast_ci_lo']:+.4f},{assoc['semi_elast_ci_hi']:+.4f}]")
+    return all_gradient_rows, all_assoc_rows, all_diag_rows, all_diag_obs
 
-    df_gradient = pd.concat(all_gradient_rows, ignore_index=True) if all_gradient_rows else pd.DataFrame()
-    df_assoc = pd.DataFrame(all_assoc_rows)
+
+def _write_response_tables(df_gradient: pd.DataFrame, df_assoc: pd.DataFrame, say) -> str:
+    """The two result CSVs; returns the results directory the W6 files also go to.
+
+    Constraint for run_dose_response and all its parts: 14_casestudies.py rebinds
+    RESPONSE_SCOPES (to its COMPARED_STATES) and GRADIENT_FILENAME and
+    ASSOCIATION_FILENAME (through its _FLAZ_DOSE_REDIRECTS) on this module before
+    calling run_dose_response. All three must therefore be read from the module at
+    call time, never captured in a default argument or bound at import."""
     # D-RULE: results under output/tables/, not beside the intermediates they
     # were built from. proc_dir stays the READ root; only the writes move.
     res_dir = _response_results_dir(
@@ -1110,7 +1103,13 @@ def run_dose_response(proc_dir: str, verbose: bool = True) -> None:
     df_assoc.to_csv(os.path.join(res_dir, ASSOCIATION_FILENAME), index=False)
     say(f"\n  Wrote {GRADIENT_FILENAME} ({len(df_gradient)} rows) and "
         f"{ASSOCIATION_FILENAME} ({len(df_assoc)} rows).")
+    return res_dir
 
+
+def _write_slope_diagnostics(
+    all_diag_rows: list[dict], all_diag_obs: list[pd.DataFrame], res_dir: str, say,
+) -> None:
+    """The W6 slope diagnostics and the per-observation residual export."""
     # ---- W6 slope diagnostics (NEW files; the two CSVs above are untouched) ----
     # The later 13_figures step draws the QQ / TA / scale-location panels for this
     # family from the parquet; NO figure is produced in this stage.
@@ -1135,6 +1134,9 @@ def run_dose_response(proc_dir: str, verbose: bool = True) -> None:
         say("    normality is not tested — the reported intervals are county-cluster")
         say("    bootstraps; the residual export is an outlier screen for 13_figures.")
 
+
+def _print_dose_response_summary(df_assoc: pd.DataFrame, say) -> None:
+    """The SQ1 dose-response summary block."""
     # ---- SQ1 dose-response summary ----
     say(f"\n{'=' * 78}")
     say("SQ1 DOSE-RESPONSE SUMMARY -- does each coverage response rise with FIAR?")
@@ -1161,6 +1163,44 @@ def run_dose_response(proc_dir: str, verbose: bool = True) -> None:
     say(f"\n  Associational only (FIAR embeds income, which affects coverage decisions directly). "
         f"Confounder-adjusted slopes and the burden-THRESHOLD (kink) test: 10_SQ2_threshold.py.")
     say(f"{'=' * 78}")
+
+
+def run_dose_response(proc_dir: str, verbose: bool = True) -> None:
+    """
+    Part 2 driver: build the FIAR x response link panel, then for each outcome x
+    FIAR definition x scope compute the dose-response gradient (Step 6) and the
+    rank/slope/semi-elasticity association (Step 7), write the two CSVs, and print
+    the SQ1 dose-response summary. The per-outcome dose-response FIGURES are drawn
+    separately by 13_figures.py from fiar_response_gradient.csv.
+    National only (RESPONSE_SCOPES); any state-level cut belongs to the
+    appendix case studies (14_casestudies.py).
+
+    *verbose* controls console output ONLY: the computation, the two CSV writes and
+    the return value are identical either way. When False (used by SQ3, which reuses
+    this estimator on its own state-level subsamples and renders its own compact
+    summary from the written CSVs) every progress/summary line is suppressed so the
+    reused machinery does not inject a second standalone SQ1 report into SQ3's output.
+    """
+    def say(*args: object, **kwargs: object) -> None:
+        """print() gated on *verbose*; keeps the estimator itself untouched."""
+        if verbose:
+            print(*args, **kwargs)
+
+    say(f"\n{'=' * 70}")
+    say("PART 2 — FIAR x coverage-response link (SQ1 dose-response premise)")
+    say(f"{'=' * 70}")
+    say(f"  Outcomes: {', '.join(OUTCOMES)}  |  FIAR definitions: {', '.join(FIAR_DEFINITIONS)}  "
+        f"|  scopes: {', '.join(RESPONSE_SCOPES)}")
+
+    panel = _dose_response_panel(proc_dir, say, verbose)
+    all_gradient_rows, all_assoc_rows, all_diag_rows, all_diag_obs = (
+        _dose_response_estimates(panel, say))
+
+    df_gradient = pd.concat(all_gradient_rows, ignore_index=True) if all_gradient_rows else pd.DataFrame()
+    df_assoc = pd.DataFrame(all_assoc_rows)
+    res_dir = _write_response_tables(df_gradient, df_assoc, say)
+    _write_slope_diagnostics(all_diag_rows, all_diag_obs, res_dir, say)
+    _print_dose_response_summary(df_assoc, say)
 
 
 # =============================================================
