@@ -1,14 +1,11 @@
 {
   "analysis": "SQ1 primary \u2014 post-RR 2.0 FIAR distribution and benchmark comparison",
+  "script": "09_SQ1_national.py",
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "role": "primary",
-  "research_question": "What is the post-RR 2.0 distribution of household flood-insurance burden across U.S. census tracts under fully implemented risk-based pricing, and how does it compare to pre-reform benchmarks?",
-  "hypothesis": "H1 (directional): fully implemented risk-based pricing is associated with a FIAR above the pre-reform literature benchmark (CBO 2017).",
-  "hypothesis_direction": "one-sided (above benchmark), approved 2026-07-27",
-  "executed_utc": "2026-09-14T17:28:38+00:00",
-  "runtime_seconds": 84.435959815979,
+  "executed_utc": "2026-09-18T13:02:50+00:00",
+  "runtime_seconds": 36.751,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -22,20 +19,17 @@
     }
   },
   "git": {
-    "commit": "1657ca7309f80a5771b53dd7fff1b742af6bbccf",
+    "commit": "0370e9d14f4a08cdb64f055f98d0502a4d340dfc",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      "M output/tables/nri/nri_manifest.json",
-      " M output/tables/provenance/acs_data_load_manifest.json",
-      " M output/tables/provenance/acs_filters_applied_manifest.json",
-      " M output/tables/provenance/acs_nfip_match_manifest.json",
-      " M output/tables/provenance/acs_race_load_manifest.json",
-      " M output/tables/provenance/nfip_data_load_manifest.json",
-      " M output/tables/provenance/nfip_filters_applied_manifest.json",
-      " M output/tables/sq1/sq1_primary_manifest.json"
+      "M output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
+      " M output/tables/sq1/sq1_income_basis_manifest.json",
+      " M output/tables/sq1/sq1_primary_manifest.json",
+      " M output/tables/sq1/sq1_robustness_manifest.json",
+      " M output/tables/sq1_B25119/sq1_robustness_manifest.json"
     ],
-    "untracked_artefacts_ignored": 12,
+    "untracked_artefacts_ignored": 0,
     "allow_dirty_flag": true,
     "reproducibility_status": "DIRTY working tree, permitted by --allow-dirty: the outputs correspond to the recorded commit PLUS uncommitted changes and must not be cited as reproducible from that commit"
   },
@@ -802,6 +796,32 @@
       }
     }
   },
+  "seed": 42,
+  "warnings": [
+    "2024 retains 8 non-RR 2.0 policies across 8 tracts (0.00035% of policies); the year is described as effectively, not literally, 100% RR 2.0."
+  ],
+  "stale_inputs_overridden": [],
+  "outputs": [
+    "data/processed/fiar_tract_B25119_owner_2023.parquet",
+    "data/processed/fiar_tract_B25119_owner_2024.parquet",
+    "output/tables/sq1_B25119/primary/01_sample_and_rr2_audit.csv",
+    "output/tables/sq1_B25119/primary/02_fiar_distribution_2024.csv",
+    "output/tables/sq1_B25119/primary/03_benchmark_comparison_2024.csv",
+    "output/tables/sq1_B25119/primary/04_h1_summary_2024.csv",
+    "output/tables/sq1_B25119/primary/05_context_change_2023_2024.csv",
+    "output/tables/sq1_B25119/primary/06_fiar_percentiles_by_year.csv",
+    "output/tables/sq1_B25119/primary/07_burden_band_comparison_2024.csv",
+    "output/tables/sq1_B25119/illustrative/top_fiar_tracts_2024.csv",
+    "output/tables/sq1_B25119/illustrative/top_premium_tracts_2024.csv",
+    "output/tables/sq1_B25119/diagnostics/top_fiar_tracts_2024_no_policy_floor_UNSTABLE.csv",
+    "output/tables/sq1_B25119/diagnostics/sample_attrition_reconciliation.csv",
+    "output/tables/sq1_B25119/diagnostics/income_denominator_precision.csv",
+    "output/tables/sq1_B25119/diagnostics/income_weighting_replication.csv"
+  ],
+  "role": "primary",
+  "research_question": "What is the post-RR 2.0 distribution of household flood-insurance burden across U.S. census tracts under fully implemented risk-based pricing, and how does it compare to pre-reform benchmarks?",
+  "hypothesis": "H1 (directional): fully implemented risk-based pricing is associated with a FIAR above the pre-reform literature benchmark (CBO 2017).",
+  "hypothesis_direction": "one-sided (above benchmark), approved 2026-07-27",
   "years": {
     "primary_h1_year": 2024,
     "context_year": 2023
@@ -945,27 +965,7 @@
     "p_values": "not reported: an ordinary bootstrap is centred on the observed estimate, not on the null, so the share of draws beyond the benchmark is not a valid hypothesis-test p-value",
     "benchmark_uncertainty": "not available; benchmarks treated as fixed constants"
   },
-  "outputs": [
-    "data/processed/fiar_tract_B25119_owner_2023.parquet",
-    "data/processed/fiar_tract_B25119_owner_2024.parquet",
-    "output/tables/sq1_B25119/primary/01_sample_and_rr2_audit.csv",
-    "output/tables/sq1_B25119/primary/02_fiar_distribution_2024.csv",
-    "output/tables/sq1_B25119/primary/03_benchmark_comparison_2024.csv",
-    "output/tables/sq1_B25119/primary/04_h1_summary_2024.csv",
-    "output/tables/sq1_B25119/primary/05_context_change_2023_2024.csv",
-    "output/tables/sq1_B25119/primary/06_fiar_percentiles_by_year.csv",
-    "output/tables/sq1_B25119/primary/07_burden_band_comparison_2024.csv",
-    "output/tables/sq1_B25119/illustrative/top_fiar_tracts_2024.csv",
-    "output/tables/sq1_B25119/illustrative/top_premium_tracts_2024.csv",
-    "output/tables/sq1_B25119/diagnostics/top_fiar_tracts_2024_no_policy_floor_UNSTABLE.csv",
-    "output/tables/sq1_B25119/diagnostics/sample_attrition_reconciliation.csv",
-    "output/tables/sq1_B25119/diagnostics/income_denominator_precision.csv",
-    "output/tables/sq1_B25119/diagnostics/income_weighting_replication.csv"
-  ],
   "superseded_outputs": [],
-  "warnings": [
-    "2024 retains 8 non-RR 2.0 policies across 8 tracts (0.00035% of policies); the year is described as effectively, not literally, 100% RR 2.0."
-  ],
   "robustness": {
     "executed_here": false,
     "implemented_in": "src/09b_SQ1_robustness.py --income-basis B25119_owner",
