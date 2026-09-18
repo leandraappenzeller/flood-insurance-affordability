@@ -1,12 +1,11 @@
 {
   "analysis": "SQ1 diagnostic \u2014 income-basis comparison (all-household vs owner-occupied denominator)",
+  "script": "09e_income_basis_comparison.py",
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "role": "diagnostic",
-  "states_hypothesis_verdict": false,
-  "executed_utc": "2026-09-14T17:57:09+00:00",
-  "runtime_seconds": 29.996858596801758,
+  "executed_utc": "2026-09-18T12:59:11+00:00",
+  "runtime_seconds": 38.062,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -20,24 +19,14 @@
     }
   },
   "git": {
-    "commit": "1657ca7309f80a5771b53dd7fff1b742af6bbccf",
+    "commit": "0370e9d14f4a08cdb64f055f98d0502a4d340dfc",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      "M output/tables/nri/nri_manifest.json",
-      " M output/tables/provenance/acs_data_load_manifest.json",
-      " M output/tables/provenance/acs_filters_applied_manifest.json",
-      " M output/tables/provenance/acs_nfip_match_manifest.json",
-      " M output/tables/provenance/acs_race_load_manifest.json",
-      " M output/tables/provenance/nfip_data_load_manifest.json",
-      " M output/tables/provenance/nfip_filters_applied_manifest.json",
-      " M output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
-      " M output/tables/sq1/sq1_primary_manifest.json",
-      " M output/tables/sq1/sq1_response_link_manifest.json",
-      " M output/tables/sq1/sq1_robustness_manifest.json",
-      " M output/tables/sq1_B25119/sq1_primary_manifest.json"
+      "M output/tables/sq1/sq1_robustness_manifest.json",
+      " M output/tables/sq1_B25119/sq1_robustness_manifest.json"
     ],
-    "untracked_artefacts_ignored": 12,
+    "untracked_artefacts_ignored": 0,
     "allow_dirty_flag": true,
     "reproducibility_status": "DIRTY working tree, permitted by --allow-dirty: the outputs correspond to the recorded commit PLUS uncommitted changes and must not be cited as reproducible from that commit"
   },
@@ -782,6 +771,15 @@
       }
     }
   },
+  "seed": 42,
+  "warnings": [],
+  "stale_inputs_overridden": [],
+  "outputs": [
+    "output/tables/sq1/diagnostics/09e_income_basis_comparison.csv",
+    "output/tables/sq1/diagnostics/09e_income_basis_excluded_tracts.csv"
+  ],
+  "role": "diagnostic",
+  "states_hypothesis_verdict": false,
   "counting_unit": {
     "in_force_mode": "snapshot",
     "snapshot_month_day": "12-31",
@@ -824,9 +822,5 @@
       "2024_both_unrescued": 2000
     }
   },
-  "outputs": [
-    "output/tables/sq1/diagnostics/09e_income_basis_comparison.csv",
-    "output/tables/sq1/diagnostics/09e_income_basis_excluded_tracts.csv"
-  ],
   "manifest_path": "output/tables/sq1/sq1_income_basis_manifest.json"
 }

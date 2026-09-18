@@ -1,11 +1,11 @@
 {
   "analysis": "SQ1 robustness \u2014 stability of the national FIAR results",
+  "script": "09b_SQ1_robustness.py",
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "role": "robustness",
-  "executed_utc": "2026-09-15T09:31:27+00:00",
-  "runtime_seconds": 92.2682478427887,
+  "executed_utc": "2026-09-18T12:58:21+00:00",
+  "runtime_seconds": 65.152,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,42 +19,15 @@
     }
   },
   "git": {
-    "commit": "95267b195d093240a1a57ae1a00337267fff8858",
+    "commit": "0370e9d14f4a08cdb64f055f98d0502a4d340dfc",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      "?? pytest_after_merge.txt"
+      "M output/tables/sq1/sq1_robustness_manifest.json"
     ],
-    "untracked_artefacts_ignored": 16,
+    "untracked_artefacts_ignored": 0,
     "allow_dirty_flag": true,
     "reproducibility_status": "DIRTY working tree, permitted by --allow-dirty: the outputs correspond to the recorded commit PLUS uncommitted changes and must not be cited as reproducible from that commit"
-  },
-  "income_basis": {
-    "basis": "B25119_owner",
-    "acs_table": "B25119",
-    "acs_variable": "B25119_002E",
-    "acs_column": "median_hh_income_owner",
-    "universe": "owner-occupied housing units",
-    "description": "median household income, owner-occupied units",
-    "fiar_denominator_phrase": "tract median household income of owner-occupied units (B25119_002E)",
-    "raw_filename": "acs_B25119_{year}.parquet",
-    "vintage_rescue_from_brackets": false,
-    "income_basis_column_value": "B25119_owner (B25119_002E)",
-    "defined_in": "07_acs_nfip_match.INCOME_DEFINITIONS"
-  },
-  "depends_on_primary": {
-    "directory": "output/tables/sq1_B25119/primary",
-    "sha256": {
-      "01_sample_and_rr2_audit.csv": "6140fa475aa1802404233ec32d52b535d1d132e4805cd9e2611a69b77567a784",
-      "02_fiar_distribution_2024.csv": "8cec983b205c887bf2992f3c1f83b9ecb82b4684a14e96a9101825be67f1b4e8",
-      "03_benchmark_comparison_2024.csv": "53f39ea38fae620f9fc9757da72301a65b8eab0e6156b70e457f36b0ecce8718",
-      "04_h1_summary_2024.csv": "9f26dd4feeb067bd01ebd8da78522f795a55910a53086d13895fe982de265262",
-      "05_context_change_2023_2024.csv": "eac111a498bf5477f02bcd6605fae43bbadb4746e472b9c301593eac26beeabc",
-      "06_fiar_percentiles_by_year.csv": "44d5bca9543f6b87c7235c5ed6814d8f9ea55629ebb97c2ac62b0bcebab9b919",
-      "07_burden_band_comparison_2024.csv": "7633eef3d3aaa20a2beb9a017646db9d2f60559422998669fb5480c17bc98f12"
-    },
-    "primary_h1_verdict": "H1 supported",
-    "note": "read-only. This run states no H1 verdict of its own and writes no primary output."
   },
   "inputs": [
     {
@@ -106,21 +79,6 @@
       "sha256": "f0469b22113bb99d443a7f9832b427977af75d3600de6390f5977b1862c7a028"
     }
   ],
-  "counting_unit": {
-    "in_force_mode": "snapshot",
-    "snapshot_month_day": "12-31",
-    "exclude_cancelled_at_snapshot": true,
-    "resolved_snapshot_date": {
-      "2023": "2023-12-31",
-      "2024": "2024-12-31"
-    },
-    "label": {
-      "2023": "policies in force at 2023-12-31, excluding records cancelled on or before that date",
-      "2024": "policies in force at 2024-12-31, excluding records cancelled on or before that date"
-    },
-    "verified_against_primary": "fiar_tract_{year}.parquet checked against this config at load; a mismatch aborts the run",
-    "defined_in": "07_acs_nfip_match.in_force_predicate"
-  },
   "provenance": {
     "inputs": [
       {
@@ -900,6 +858,67 @@
       }
     }
   },
+  "seed": 42,
+  "warnings": [
+    "ROB1b: 142 primary tract(s) whose key the previous ACS vintage does not publish were not offered to the vintage reconstruction: basis B25119_owner is not in 07.VINTAGE_RESCUE_BASES, so no valid estimator exists for it (the area-weighted successor-median average is withdrawn, 2026-08-09). The common support is the direct matches alone.",
+    "ROB1b: the previous ACS vintage covers 24,476 of 24,618 primary tracts (99.423%). 24,476 matched directly, 0 were reconstructed from their 2020 successors under the exact-partition rule, and 142 have no usable previous-vintage denominator. Both estimates are computed on that common-support subset, so the comparison isolates the denominator vintage; it is NOT a statement about the full primary sample."
+  ],
+  "stale_inputs_overridden": [],
+  "outputs": [
+    "output/tables/sq1_B25119/robustness/r01_income_vintage.csv",
+    "output/tables/sq1_B25119/robustness/r01b_income_vintage_tract_level.csv",
+    "output/tables/sq1_B25119/robustness/r02_no_contents_coverage_subsample.csv",
+    "output/tables/sq1_B25119/robustness/r03_minimum_policy_floor.csv",
+    "output/tables/sq1_B25119/robustness/r04_vintage_crosswalk_audit.csv",
+    "output/tables/sq1_B25119/robustness/r04_vintage_crosswalk_tract_diagnostic.csv",
+    "output/tables/sq1_B25119/robustness/r05_upper_tail_concentration.csv",
+    "output/tables/sq1_B25119/robustness/r07_burden_band_robustness.csv",
+    "output/tables/sq1_B25119/robustness/r08_income_denominator_precision.csv",
+    "output/tables/sq1_B25119/robustness/r06_robustness_summary.csv"
+  ],
+  "role": "robustness",
+  "income_basis": {
+    "basis": "B25119_owner",
+    "acs_table": "B25119",
+    "acs_variable": "B25119_002E",
+    "acs_column": "median_hh_income_owner",
+    "universe": "owner-occupied housing units",
+    "description": "median household income, owner-occupied units",
+    "fiar_denominator_phrase": "tract median household income of owner-occupied units (B25119_002E)",
+    "raw_filename": "acs_B25119_{year}.parquet",
+    "vintage_rescue_from_brackets": false,
+    "income_basis_column_value": "B25119_owner (B25119_002E)",
+    "defined_in": "07_acs_nfip_match.INCOME_DEFINITIONS"
+  },
+  "depends_on_primary": {
+    "directory": "output/tables/sq1_B25119/primary",
+    "sha256": {
+      "01_sample_and_rr2_audit.csv": "6140fa475aa1802404233ec32d52b535d1d132e4805cd9e2611a69b77567a784",
+      "02_fiar_distribution_2024.csv": "8cec983b205c887bf2992f3c1f83b9ecb82b4684a14e96a9101825be67f1b4e8",
+      "03_benchmark_comparison_2024.csv": "53f39ea38fae620f9fc9757da72301a65b8eab0e6156b70e457f36b0ecce8718",
+      "04_h1_summary_2024.csv": "9f26dd4feeb067bd01ebd8da78522f795a55910a53086d13895fe982de265262",
+      "05_context_change_2023_2024.csv": "eac111a498bf5477f02bcd6605fae43bbadb4746e472b9c301593eac26beeabc",
+      "06_fiar_percentiles_by_year.csv": "44d5bca9543f6b87c7235c5ed6814d8f9ea55629ebb97c2ac62b0bcebab9b919",
+      "07_burden_band_comparison_2024.csv": "7633eef3d3aaa20a2beb9a017646db9d2f60559422998669fb5480c17bc98f12"
+    },
+    "primary_h1_verdict": "H1 supported",
+    "note": "read-only. This run states no H1 verdict of its own and writes no primary output."
+  },
+  "counting_unit": {
+    "in_force_mode": "snapshot",
+    "snapshot_month_day": "12-31",
+    "exclude_cancelled_at_snapshot": true,
+    "resolved_snapshot_date": {
+      "2023": "2023-12-31",
+      "2024": "2024-12-31"
+    },
+    "label": {
+      "2023": "policies in force at 2023-12-31, excluding records cancelled on or before that date",
+      "2024": "policies in force at 2024-12-31, excluding records cancelled on or before that date"
+    },
+    "verified_against_primary": "fiar_tract_{year}.parquet checked against this config at load; a mismatch aborts the run",
+    "defined_in": "07_acs_nfip_match.in_force_predicate"
+  },
   "fiar_definitions": {
     "FIAR_median": "FIAR_median = tract median premium / tract median household income of owner-occupied units (B25119_002E)",
     "FIAR_mean": "FIAR_mean = tract mean premium / tract median household income of owner-occupied units (B25119_002E)"
@@ -1394,21 +1413,5 @@
     "stability_tolerance_relative": 0.1,
     "p_values": "reported only for the paired balanced-panel change in ROB5, from a null-centred bootstrap with a plus-one correction and Holm adjustment across the two ratios"
   },
-  "outputs": [
-    "output/tables/sq1_B25119/robustness/r01_income_vintage.csv",
-    "output/tables/sq1_B25119/robustness/r01b_income_vintage_tract_level.csv",
-    "output/tables/sq1_B25119/robustness/r02_no_contents_coverage_subsample.csv",
-    "output/tables/sq1_B25119/robustness/r03_minimum_policy_floor.csv",
-    "output/tables/sq1_B25119/robustness/r04_vintage_crosswalk_audit.csv",
-    "output/tables/sq1_B25119/robustness/r04_vintage_crosswalk_tract_diagnostic.csv",
-    "output/tables/sq1_B25119/robustness/r05_upper_tail_concentration.csv",
-    "output/tables/sq1_B25119/robustness/r07_burden_band_robustness.csv",
-    "output/tables/sq1_B25119/robustness/r08_income_denominator_precision.csv",
-    "output/tables/sq1_B25119/robustness/r06_robustness_summary.csv"
-  ],
-  "warnings": [
-    "ROB1b: 142 primary tract(s) whose key the previous ACS vintage does not publish were not offered to the vintage reconstruction: basis B25119_owner is not in 07.VINTAGE_RESCUE_BASES, so no valid estimator exists for it (the area-weighted successor-median average is withdrawn, 2026-08-09). The common support is the direct matches alone.",
-    "ROB1b: the previous ACS vintage covers 24,476 of 24,618 primary tracts (99.423%). 24,476 matched directly, 0 were reconstructed from their 2020 successors under the exact-partition rule, and 142 have no usable previous-vintage denominator. Both estimates are computed on that common-support subset, so the comparison isolates the denominator vintage; it is NOT a statement about the full primary sample."
-  ],
   "manifest_path": "output/tables/sq1_B25119/sq1_robustness_manifest.json"
 }
