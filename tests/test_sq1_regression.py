@@ -184,7 +184,92 @@ def _retire(entries: tuple[LedgerEntry, ...], on: str,
 # columns of the named artefact — never a blanket exemption for the file. Empty
 # means what it says: the working tree currently matches the frozen baseline in
 # every artefact, and nothing is licensed to differ.
-LEDGER: tuple[LedgerEntry, ...] = ()
+# CL-2 B20 (R-1), 2026-09-18: the four hand-written SQ1 manifest writers now build
+# their fixed part with core_io.stage_manifest, so six pinned manifests gain the keys
+# that builder always writes. Every entry is column-level; none licenses a whole file.
+LEDGER: tuple[LedgerEntry, ...] = (
+    LedgerEntry(
+        artefact="output/tables/sq1/sq1_primary_manifest.json",
+        columns=("/script", "/seed"),
+        change="added",
+        task="CL-2 B20 (R-1)",
+        reason=("09's manifest is now built by core_io.stage_manifest (CL-2 "
+                "B20). Three top-level keys are added: /script and /seed, "
+                "which the regression sees and which this entry licenses, and "
+                "/stale_inputs_overridden, an empty list it cannot see. No "
+                "existing non-volatile value changes, and no key is removed "
+                "outside the volatile git block. /seed is 42, the value the "
+                "manifest already carries at /inference/seed."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1_B25119/sq1_primary_manifest.json",
+        columns=("/script", "/seed"),
+        change="added",
+        task="CL-2 B20 (R-1)",
+        reason=("09's manifest is now built by core_io.stage_manifest (CL-2 "
+                "B20). Three top-level keys are added: /script and /seed, "
+                "which the regression sees and which this entry licenses, and "
+                "/stale_inputs_overridden, an empty list it cannot see. No "
+                "existing non-volatile value changes, and no key is removed "
+                "outside the volatile git block. /seed is 42, the value the "
+                "manifest already carries at /inference/seed."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/sq1_robustness_manifest.json",
+        columns=("/script", "/seed"),
+        change="added",
+        task="CL-2 B20 (R-1)",
+        reason=("09b's manifest is now built by core_io.stage_manifest (CL-2 "
+                "B20). Three top-level keys are added: /script and /seed, "
+                "licensed here, and /stale_inputs_overridden, an empty list "
+                "the regression cannot see. No existing non-volatile value "
+                "changes, and no key is removed outside the volatile git "
+                "block. /seed is 42, the value the manifest already carries "
+                "at /inference/seed."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1_B25119/sq1_robustness_manifest.json",
+        columns=("/script", "/seed"),
+        change="added",
+        task="CL-2 B20 (R-1)",
+        reason=("09b's manifest is now built by core_io.stage_manifest (CL-2 "
+                "B20). Three top-level keys are added: /script and /seed, "
+                "licensed here, and /stale_inputs_overridden, an empty list "
+                "the regression cannot see. No existing non-volatile value "
+                "changes, and no key is removed outside the volatile git "
+                "block. /seed is 42, the value the manifest already carries "
+                "at /inference/seed."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/sq1_income_basis_manifest.json",
+        columns=("/script", "/seed"),
+        change="added",
+        task="CL-2 B20 (R-1)",
+        reason=("09e's manifest is now built by core_io.stage_manifest (CL-2 "
+                "B20). Four top-level keys are added: /script and /seed, "
+                "licensed here, and /stale_inputs_overridden and /warnings, "
+                "empty lists the regression cannot see. No existing "
+                "non-volatile value changes, and no key is removed outside "
+                "the volatile git block. /seed is 42, the value the manifest "
+                "already carries at /inference/seed."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
+        columns=("/inputs/*", "/seed"),
+        change="added",
+        task="CL-2 B20 (R-1)",
+        reason=("09d's manifest is now built by core_io.stage_manifest (CL-2 "
+                "B20). Three top-level keys are added: /inputs, the builder's "
+                "per-input list for the two tract parquets, which this "
+                "manifest never had — it carries /input_hashes, unchanged — "
+                "and /seed, both licensed here, and /stale_inputs_overridden, "
+                "an empty list the regression cannot see. /script already "
+                "existed and keeps its value. No existing non-volatile value "
+                "changes, and no key is removed outside the volatile git "
+                "block. /seed is 42, the value the manifest already carries "
+                "at /inference/seed."),
+    ),
+)
 
 
 def ledger_for(artefact: str) -> list[LedgerEntry]:
