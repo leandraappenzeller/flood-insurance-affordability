@@ -888,22 +888,10 @@ def build_distribution(df: pd.DataFrame, year: int) -> pd.DataFrame:
 # SECTION D — ROBUSTNESS SYNTHESIS  (reads 09b; never recomputes)
 # =============================================================
 
-def build_robustness_summary(
-    robustness: dict[str, object],
-    warnings: list[str],
-) -> pd.DataFrame:
-    """
-    Appendix table a04: 09b's own mean-premium analog figures, organised.
+def _a04_specs() -> list[tuple[str, str, str, str, str, str]]:
+    """The three 09b checks table a04 reports, with the prose each row carries.
 
-    NOTHING IS RECOMPUTED HERE. Every estimate in this table is read from a CSV
-    09b wrote; this function selects the primary-year rows, pairs each with its
-    primary counterpart, and derives only the differences and the above/below-1%
-    readings. If 09b has not run, those rows are absent and the appendix says so.
-
-    ROB1 (ACS income vintage) is excluded by design — see ROB1_EXCLUSION_REASON.
-    """
-    tables: dict[str, pd.DataFrame] = robustness["tables"]        # type: ignore[assignment]
-
+    Nothing here is recomputed from a sample: the estimates come from 09b's written CSVs."""
     specs = [
         # ROB2a, not ROB2: 09b now reports the no-contents check as a
         # DECOMPOSITION, and ROB2a is its no-contents-policies row — the direct
@@ -928,62 +916,61 @@ def build_robustness_summary(
          "isolates the rescue rules; reported separately from the floor check "
          "because it changes a different assumption"),
     ]
+    return specs
 
-    rows: list[dict[str, object]] = []
-    for filename, rid, label, changed, held, limitation in specs:
-        df = tables.get(filename)
-        if df is None:
-            continue
-        sel = df[(df["robustness_id"] == rid) & (df["year"] == PRIMARY_YEAR)]
-        if sel.empty:
-            warnings.append(f"{filename} carries no {rid} row for {PRIMARY_YEAR}; "
-                            "that appendix row is omitted.")
-            continue
-        r = sel.iloc[0]
 
-        p_est = float(r["fiar_mean_analog_primary"])
-        r_est = float(r["fiar_mean_analog_robust"])
-        abs_d = r_est - p_est
-        rel_d = 100.0 * abs_d / p_est if p_est else float("nan")
+def _a04_check_row(
+    rows: list[dict[str, object]], r: pd.Series, filename: str, rid: str, label: str,
+    changed: str, held: str, limitation: str,
+) -> None:
+    """One check's a04 row: 09b's two stored estimates, their difference and the
+    above/below-1% reading, appended to `rows`."""
+    p_est = float(r["fiar_mean_analog_primary"])
+    r_est = float(r["fiar_mean_analog_robust"])
+    abs_d = r_est - p_est
+    rel_d = 100.0 * abs_d / p_est if p_est else float("nan")
 
-        p_above = bool(p_est > CHOI_REFERENCE)
-        r_above = bool(r_est > CHOI_REFERENCE)
-        reading_changed = bool(p_above != r_above)
+    p_above = bool(p_est > CHOI_REFERENCE)
+    r_above = bool(r_est > CHOI_REFERENCE)
+    reading_changed = bool(p_above != r_above)
 
-        interpretation = (
-            f"Changing {changed} moves the mean-premium measure from "
-            f"{100 * p_est:.2f}% to {100 * r_est:.2f}% "
-            f"({100 * abs_d:+.2f} percentage points, {rel_d:+.1f}%). Its position "
-            f"relative to the 1% reference "
-            f"{'CHANGES' if reading_changed else 'does not change'} "
-            f"({'above' if p_above else 'at or below'} -> "
-            f"{'above' if r_above else 'at or below'}).")
-        core.assert_no_prohibited_wording(interpretation, f"a04 {rid}")
+    interpretation = (
+        f"Changing {changed} moves the mean-premium measure from "
+        f"{100 * p_est:.2f}% to {100 * r_est:.2f}% "
+        f"({100 * abs_d:+.2f} percentage points, {rel_d:+.1f}%). Its position "
+        f"relative to the 1% reference "
+        f"{'CHANGES' if reading_changed else 'does not change'} "
+        f"({'above' if p_above else 'at or below'} -> "
+        f"{'above' if r_above else 'at or below'}).")
+    core.assert_no_prohibited_wording(interpretation, f"a04 {rid}")
 
-        rows.append({
-            "robustness_id": rid,
-            "robustness_label": label,
-            "assumption_changed": changed,
-            "assumptions_held_constant": held,
-            "year": PRIMARY_YEAR,
-            "primary_estimate": p_est,
-            "robustness_estimate": r_est,
-            "primary_estimate_percent": 100.0 * p_est,
-            "robustness_estimate_percent": 100.0 * r_est,
-            "absolute_difference": abs_d,
-            "difference_percentage_points": 100.0 * abs_d,
-            "relative_difference_percent": rel_d,
-            "primary_above_1pct": p_above,
-            "robustness_above_1pct": r_above,
-            "qualitative_reading_changed": reading_changed,
-            "n_tracts": int(r.get("n_tracts_robust", -1)),
-            "n_policies": int(r.get("n_policies_robust", -1)),
-            "interpretation": interpretation,
-            "limitation": limitation,
-            "source_output_file": os.path.join(ROBUSTNESS_DIR, filename).replace(os.sep, "/"),
-            "recomputed_here": False,
-        })
+    rows.append({
+        "robustness_id": rid,
+        "robustness_label": label,
+        "assumption_changed": changed,
+        "assumptions_held_constant": held,
+        "year": PRIMARY_YEAR,
+        "primary_estimate": p_est,
+        "robustness_estimate": r_est,
+        "primary_estimate_percent": 100.0 * p_est,
+        "robustness_estimate_percent": 100.0 * r_est,
+        "absolute_difference": abs_d,
+        "difference_percentage_points": 100.0 * abs_d,
+        "relative_difference_percent": rel_d,
+        "primary_above_1pct": p_above,
+        "robustness_above_1pct": r_above,
+        "qualitative_reading_changed": reading_changed,
+        "n_tracts": int(r.get("n_tracts_robust", -1)),
+        "n_policies": int(r.get("n_policies_robust", -1)),
+        "interpretation": interpretation,
+        "limitation": limitation,
+        "source_output_file": os.path.join(ROBUSTNESS_DIR, filename).replace(os.sep, "/"),
+        "recomputed_here": False,
+    })
 
+
+def _a04_rob1_row(rows: list[dict[str, object]]) -> None:
+    """ROB1's explicit not-applicable row, appended to `rows`."""
     # ROB1 is recorded as an explicit not-applicable row rather than omitted in
     # silence, so a reader can see that it was considered and why it is absent.
     rows.append({
@@ -1011,6 +998,41 @@ def build_robustness_summary(
         "recomputed_here": False,
     })
 
+
+def build_robustness_summary(
+    robustness: dict[str, object],
+    warnings: list[str],
+) -> pd.DataFrame:
+    """
+    Appendix table a04: 09b's own mean-premium analog figures, organised.
+
+    NOTHING IS RECOMPUTED HERE. Every estimate in this table is read from a CSV
+    09b wrote; this function selects the primary-year rows, pairs each with its
+    primary counterpart, and derives only the differences and the above/below-1%
+    readings. If 09b has not run, those rows are absent and the appendix says so.
+
+    ROB1 (ACS income vintage) is excluded by design — see ROB1_EXCLUSION_REASON.
+    """
+    tables: dict[str, pd.DataFrame] = robustness["tables"]        # type: ignore[assignment]
+
+    specs = _a04_specs()
+
+    rows: list[dict[str, object]] = []
+    for filename, rid, label, changed, held, limitation in specs:
+        df = tables.get(filename)
+        if df is None:
+            continue
+        sel = df[(df["robustness_id"] == rid) & (df["year"] == PRIMARY_YEAR)]
+        if sel.empty:
+            warnings.append(f"{filename} carries no {rid} row for {PRIMARY_YEAR}; "
+                            "that appendix row is omitted.")
+            continue
+        r = sel.iloc[0]
+
+        _a04_check_row(rows, r, filename, rid, label, changed, held, limitation)
+
+    _a04_rob1_row(rows)
+
     return pd.DataFrame(rows)
 
 
@@ -1018,24 +1040,11 @@ def build_robustness_summary(
 # SECTION E — APPENDIX CONCLUSION AND SUMMARY
 # =============================================================
 
-def derive_conclusion(
-    df_bench: pd.DataFrame,
-    df_rob: pd.DataFrame,
-    sensitivity_tolerance_rel: float = SENSITIVITY_TOLERANCE_REL_PERCENT,
-) -> dict[str, object]:
-    """
-    Select the appendix conclusion MECHANICALLY from the stored values. No branch
-    is chosen by inspecting the result and deciding it reads well; the six
-    permitted categories are fixed in advance and the data selects one.
-
-    Order of precedence, from the weakest claim to the strongest:
-      1. no usable estimate or interval          -> comparison unavailable
-      2. reference inside the 95% interval       -> not distinguishable
-      3. estimate below the reference            -> below
-      4. a sensitivity check flips the position  -> position changes
-      5. above, but a check moves it > tolerance -> above but sensitive
-      6. above and quantitatively stable         -> above and stable
-    """
+def _conclusion_inputs(
+    df_bench: pd.DataFrame, df_rob: pd.DataFrame, sensitivity_tolerance_rel: float,
+) -> tuple[float, float, float, bool, int, bool, float, bool]:
+    """The stored values the conclusion is selected from: the benchmark row, and what the
+    assessed sensitivity checks did to it."""
     r = df_bench.iloc[0]
     estimate = float(r["estimate"])
     ci_lo, ci_hi = float(r["ci_low"]), float(r["ci_high"])
@@ -1049,7 +1058,14 @@ def derive_conclusion(
     max_rel = (float(assessed["relative_difference_percent"].abs().max())
                if n_assessed else float("nan"))
     any_large = bool(np.isfinite(max_rel) and max_rel > sensitivity_tolerance_rel)
+    return estimate, ci_lo, ci_hi, inside, n_assessed, any_flip, max_rel, any_large
 
+
+def _conclusion_category(
+    estimate: float, ci_lo: float, ci_hi: float, inside: bool, any_flip: bool,
+    any_large: bool,
+) -> str:
+    """The category, selected mechanically in the fixed order of precedence."""
     if not (np.isfinite(estimate) and np.isfinite(ci_lo) and np.isfinite(ci_hi)):
         category = CONCLUSION_UNAVAILABLE
     elif inside:
@@ -1062,7 +1078,15 @@ def derive_conclusion(
         category = CONCLUSION_ABOVE_SENSITIVE
     else:
         category = CONCLUSION_ABOVE_STABLE
+    return category
 
+
+def _conclusion_text(
+    category: str, estimate: float, ci_lo: float, ci_hi: float, n_assessed: int,
+    any_flip: bool, max_rel: float, sensitivity_tolerance_rel: float,
+) -> tuple[str, str]:
+    """The sentence for the selected category, with the standing caveat and the
+    robustness reading."""
     stability = ("no sensitivity check carrying a mean-premium analog was available"
                  if not n_assessed else
                  "the qualitative position changes under at least one assessed check"
@@ -1108,13 +1132,46 @@ def derive_conclusion(
 
     conclusion = f"{head} {caveat}"
     core.assert_no_prohibited_wording(conclusion, "appendix conclusion")
+    return conclusion, stability
 
+
+def _conclusion_relation(inside: bool, estimate: float) -> str:
+    """How this measure relates to the primary descriptive finding, in the one permitted
+    vocabulary."""
     # How the appendix measure relates to the primary DESCRIPTIVE burden finding.
     # The permitted vocabulary is "consistent with" / "not clearly distinguishable
     # from" / "not consistent with" — never "supports H1".
     relation = ("not clearly distinguishable from" if inside
                 else "consistent with" if estimate > CHOI_REFERENCE
                 else "not consistent with")
+    return relation
+
+
+def derive_conclusion(
+    df_bench: pd.DataFrame,
+    df_rob: pd.DataFrame,
+    sensitivity_tolerance_rel: float = SENSITIVITY_TOLERANCE_REL_PERCENT,
+) -> dict[str, object]:
+    """
+    Select the appendix conclusion MECHANICALLY from the stored values. No branch
+    is chosen by inspecting the result and deciding it reads well; the six
+    permitted categories are fixed in advance and the data selects one.
+
+    Order of precedence, from the weakest claim to the strongest:
+      1. no usable estimate or interval          -> comparison unavailable
+      2. reference inside the 95% interval       -> not distinguishable
+      3. estimate below the reference            -> below
+      4. a sensitivity check flips the position  -> position changes
+      5. above, but a check moves it > tolerance -> above but sensitive
+      6. above and quantitatively stable         -> above and stable
+    """
+    estimate, ci_lo, ci_hi, inside, n_assessed, any_flip, max_rel, any_large = (
+        _conclusion_inputs(df_bench, df_rob, sensitivity_tolerance_rel))
+    category = _conclusion_category(estimate, ci_lo, ci_hi, inside, any_flip, any_large)
+    conclusion, stability = _conclusion_text(
+        category, estimate, ci_lo, ci_hi, n_assessed, any_flip, max_rel,
+        sensitivity_tolerance_rel)
+    relation = _conclusion_relation(inside, estimate)
 
     return {
         "category": category,
@@ -1189,24 +1246,8 @@ def _wrap(text: str, width: int) -> list[str]:
     return lines
 
 
-def report(
-    df_def: pd.DataFrame,
-    df_bench: pd.DataFrame,
-    df_dist: pd.DataFrame,
-    df_rob: pd.DataFrame,
-    conclusion: dict[str, object],
-    written: list[str],
-    manifest: dict[str, object],
-    validation: list[dict[str, object]],
-    mode: str,
-    log_rel: str | None = None,
-) -> None:
-    b = df_bench.iloc[0]
-
-    print("=" * 70)
-    print("SQ1 APPENDIX - Supplementary Choi et al. comparison")
-    print("=" * 70)
-
+def _report_role_and_comparability() -> None:
+    """Section 1: what this appendix is and is not."""
     print("\n1. Role and comparability")
     print("   Measure    : mean tract premium / tract median household income")
     print(f"   Aggregation: {AGGREGATION}")
@@ -1216,6 +1257,9 @@ def report(
     print(f"   Status     : {COMPARABILITY_STATUS} (exact replication: {EXACT_REPLICATION})")
     print(f"   Affects the primary H1 verdict: {AFFECTS_PRIMARY_H1_VERDICT}")
 
+
+def _report_main_result(b: pd.Series) -> None:
+    """Section 2: the primary-year estimate, its interval and its inference basis."""
     print(f"\n2. Main {PRIMARY_YEAR} result")
     print(f"   Tracts     : {int(b['n_tracts']):,}")
     print(f"   Policies   : {int(b['n_policies']):,}")
@@ -1231,6 +1275,9 @@ def report(
           f"{int(b['bootstrap_draws_valid']):,}/{int(b['bootstrap_draws_requested']):,} "
           f"valid draws, seed {int(b['seed'])}; no p-value reported")
 
+
+def _report_definition_comparison(df_def: pd.DataFrame) -> None:
+    """Section 3: the two premium definitions on the same tracts."""
     print("\n3. Premium-definition comparison (same tracts, same denominator)")
     for year in sorted(df_def["year"].unique()):
         sub  = df_def[df_def["year"] == year]
@@ -1243,6 +1290,9 @@ def report(
     print("   The only difference between the two columns is the premium statistic;")
     print("   sample, denominator, weighting and aggregation are identical.")
 
+
+def _report_distribution(df_dist: pd.DataFrame) -> None:
+    """Section 4: the distribution around the reference value."""
     print(f"\n4. Distribution around {100 * CHOI_REFERENCE:.0f}% ({PRIMARY_YEAR})")
     share_key = f"share_above_{APPENDIX_THRESHOLD:g}"
     eq = float(df_dist[(df_dist["statistic"] == share_key)
@@ -1260,6 +1310,9 @@ def report(
     print("   households, because FIAR_mean has a tract-average numerator and a")
     print("   tract-median denominator.")
 
+
+def _report_robustness(df_rob: pd.DataFrame, conclusion: dict[str, object]) -> None:
+    """Section 5: 09b's readings, as stored."""
     print("\n5. Robustness synthesis (read from 09b; nothing recomputed here)")
     labels = {
         "ROB1":  "ACS income vintage   ",
@@ -1283,6 +1336,9 @@ def report(
               f"{float(r['relative_difference_percent']):+.1f}%)")
     print(f"   Reading: {conclusion['robustness_reading']}.")
 
+
+def _report_conclusion(conclusion: dict[str, object]) -> None:
+    """Section 6: the selected category, its sentence, and the H1 disclaimer."""
     print("\n6. Appendix conclusion")
     print(f"   Category: {conclusion['category']}")
     for line in _wrap(str(conclusion["conclusion"]), 66):
@@ -1292,6 +1348,9 @@ def report(
     print("   This appendix states NO H1 verdict. The H1 verdict is owned by")
     print("   09_SQ1_national.py and rests on the CBO (2017) comparison alone.")
 
+
+def _report_outputs(written: list[str], manifest: dict[str, object], log_rel: str | None) -> None:
+    """Section 7: what this run wrote."""
     print("\n7. Outputs")
     for path in written:
         print(f"   {path}")
@@ -1301,6 +1360,10 @@ def report(
           f"git {manifest['git']['commit'] or 'n/a'}"                        # type: ignore[index]
           f"{' (DIRTY working tree)' if manifest['git']['working_tree_dirty'] else ''}")  # type: ignore[index]
 
+
+def _report_validation(validation: list[dict[str, object]], mode: str) -> None:
+    """The validation report. Its mode gate is inside this function, so the gate
+    travels with the block it guards; the same holds for _report_input_hashes."""
     if mode in ("full", "debug"):
         print(f"\n{'-' * 70}\n[full] Validation report\n{'-' * 70}")
         v = pd.DataFrame(validation)
@@ -1308,10 +1371,41 @@ def report(
         print(f"\n[full] {int((v['outcome'] == 'pass').sum())}/{len(v)} checks passed; "
               "0 rows dropped (any failing check aborts the run).")
 
+
+def _report_input_hashes(manifest: dict[str, object], mode: str) -> None:
+    """The upstream hashes, gated on the report mode."""
     if mode == "debug":
         print(f"\n{'-' * 70}\n[debug] Upstream SHA-256 (unchanged by this run)\n{'-' * 70}")
         for path, digest in manifest["input_hashes"].items():                # type: ignore[index]
             print(f"   {digest[:16]}...  {path}")
+
+
+def report(
+    df_def: pd.DataFrame,
+    df_bench: pd.DataFrame,
+    df_dist: pd.DataFrame,
+    df_rob: pd.DataFrame,
+    conclusion: dict[str, object],
+    written: list[str],
+    manifest: dict[str, object],
+    validation: list[dict[str, object]],
+    mode: str,
+    log_rel: str | None = None,
+) -> None:
+    b = df_bench.iloc[0]
+
+    print("=" * 70)
+    print("SQ1 APPENDIX - Supplementary Choi et al. comparison")
+    print("=" * 70)
+    _report_role_and_comparability()
+    _report_main_result(b)
+    _report_definition_comparison(df_def)
+    _report_distribution(df_dist)
+    _report_robustness(df_rob, conclusion)
+    _report_conclusion(conclusion)
+    _report_outputs(written, manifest, log_rel)
+    _report_validation(validation, mode)
+    _report_input_hashes(manifest, mode)
 
 
 # =============================================================
