@@ -97,11 +97,10 @@ RUN
   python src/09e_income_basis_comparison.py  [--report-mode summary|full]
                                              [--allow-dirty]
 
-or, for the whole chain in order (09e runs last, once both bases exist):
+or, for the whole chain, in dependency order (09e runs last, once both bases exist):
 
-  python run_sq1.py --income-basis B19013
-  python run_sq1.py --income-basis B25119_owner
-  python run_sq1.py --income-basis B19013
+  07 (one run, both bases), then 09 and 09b for B19013 and for B25119_owner, then
+  09c and 09d (B19013 only), then this file. The command list is in README.md.
 
 THIS FILE MAY NEVER
 -------------------

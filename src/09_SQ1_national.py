@@ -176,9 +176,10 @@ RUN ORDER
   python src/09d_benchmark_appendix.py                     (separate; never run from here)
   python src/09e_income_basis_comparison.py               (separate; needs both bases)
 
-or, for the whole chain in order:
+or, for the whole chain, in dependency order and started by hand:
 
-  python run_sq1.py --income-basis B19013
+  07 (one run, both bases), then 09 and 09b per basis, then 09c and 09d (B19013
+  only), then 09e (needs both bases). The command list is in README.md.
 
 Every stage refuses to start on a dirty git working tree; pass --allow-dirty to
 proceed deliberately, and the manifest will record that it was dirty.

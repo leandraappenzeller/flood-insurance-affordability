@@ -56,9 +56,8 @@ RUN
   python -m pytest tests/test_sq1_regression.py -v
 
 If the SQ1 chain has not been run since the last edit, the comparison is against
-stale artefacts. Run the chain first:
-  python run_sq1.py --income-basis B19013
-  python run_sq1.py --income-basis B25119_owner
+stale artefacts. Run the chain first: 07, then 09 and 09b for each basis, then 09c
+and 09d (B19013 only) and 09e. The command list is in README.md.
 """
 
 from __future__ import annotations

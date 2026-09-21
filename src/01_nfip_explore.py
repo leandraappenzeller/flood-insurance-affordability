@@ -11,9 +11,9 @@ Its output is an ARGUMENT, not data. Each filter that
 03_nfip_filters_applied.py applies in its WHERE clause is justified by a
 measurement taken here, and this file is where a reader checks that the
 justification matches the data. That is why it stays in the repository
-rather than being deleted as dead weight, and why it is absent from
-run_sq1.py: a runner exists to keep artefacts in dependency order, and this
-stage has no place in that order.
+rather than being deleted as dead weight, and why it is not part of the SQ1
+chain: that chain exists to keep artefacts in dependency order, and this
+stage produces no artefact and has no place in that order.
 
 INPUT:  FimaNfipPoliciesV2.parquet (raw NFIP dataset, 71,194,889 records)
 OUTPUT: no file output — results printed to console

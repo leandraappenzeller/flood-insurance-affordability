@@ -110,11 +110,31 @@ python src/11_SQ3_equity.py
 Neither flag is for routine use. An artefact produced with either one cannot be
 cited as reproducible from the recorded commit alone, and its manifest says so.
 
-The SQ1 chain has a runner:
+The SQ1 chain, in dependency order. `07` writes one matched set per basis in a
+single run. `09` and `09b` take `--income-basis` and are run once per basis. `09c`
+and `09d` are **B19013 only**: both write fixed paths with no basis in the name and
+assert that the tract file matches, so running them on another basis would either
+overwrite the B19013 results or fail the assertion. `09e` compares the two bases and
+therefore runs last, once both tract files exist. `03b` and `03c` are diagnostics
+that feed nothing in this chain and are not part of this order.
 
 ```
-python run_sq1.py --income-basis B19013
+python src/07_acs_nfip_match.py
+python src/09_SQ1_national.py    --income-basis B19013
+python src/09b_SQ1_robustness.py --income-basis B19013
+python src/09_SQ1_national.py    --income-basis B25119_owner
+python src/09b_SQ1_robustness.py --income-basis B25119_owner
+python src/09c_FIAR_response_link.py
+python src/09d_benchmark_appendix.py
+python src/09e_income_basis_comparison.py
 ```
+
+Each stage is started by hand and stops on its own error; there is no runner. Every
+stage refuses to start on a dirty tree unless `--allow-dirty`; if git is unavailable,
+it records the tree state as unknown and runs. `07`, `09c`, `03b` and `03c` also
+refuse a superseded input unless `--force`. `09`, `09b`, `09d` and `09e` do not check
+whether their inputs are current, so running them out of order is not caught: keeping
+the order above is the reader's responsibility.
 
 ---
 
