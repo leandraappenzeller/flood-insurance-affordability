@@ -486,7 +486,7 @@ class TestCentralMassAndBand:
         sq1 = _load("09_SQ1_national.py", "_sq1_band")
         params = inspect.signature(sq1.build_h1_summary).parameters
         assert "df_band" not in params and len(params) == 2
-        # ALL parts, not the entry point alone (CL-2 B10): build_h1_summary was
+        # ALL parts, not the entry point alone: build_h1_summary was
         # decomposed, and a lock that read only the sequencer would have stopped
         # seeing the text it guards the moment that text moved into a part.
         h1_source = "\n".join(inspect.getsource(f) for f in sq1._H1_SUMMARY_PARTS)

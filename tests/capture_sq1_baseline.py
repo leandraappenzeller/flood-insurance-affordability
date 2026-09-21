@@ -84,12 +84,11 @@ ARTEFACT_PATTERNS: tuple[str, ...] = (
     # and after the move); this is a path update only.
     "output/tables/sq1/response/fiar_response_gradient.csv",
     "output/tables/sq1/response/fiar_response_association.csv",
-    # CL-2 B3 (2026-09-17): 09c's third tracked result table, the W6 slope
-    # diagnostics (one row per reported slope). It sat beside the two above
-    # since 2026-07-31 without a pin. Named explicitly, NOT as response/*.csv:
-    # the two *_flazil.csv in that directory are 14_casestudies.py's, not the
-    # SQ1 chain's. The per-observation residual parquet is ignored by git and
-    # is deliberately not captured.
+    # 09c's third tracked result table, the W6 slope diagnostics (one row per
+    # reported slope). Named explicitly, NOT as response/*.csv: the two
+    # *_flazil.csv in that directory are 14_casestudies.py's, not the SQ1
+    # chain's. The per-observation residual parquet is ignored by git and is
+    # deliberately not captured.
     "output/tables/sq1/response/fiar_response_slope_diagnostics.csv",
 )
 

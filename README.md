@@ -93,8 +93,12 @@ does not require a second copy of four numbers CBO printed. It is carried as a
 
 ## Running a stage
 
-Every stage refuses to run against a dirty git working tree, and refuses to run
-on an input that is older than something it was derived from:
+Every stage except `10c` refuses to run against a dirty git working tree unless
+`--allow-dirty`, and a stage that writes a manifest records the flag and the tree
+state in it; where git is unavailable, the tree state is recorded as unknown and the
+stage runs. Most stages also refuse an input older than something it was derived
+from; `01`, `04`, `09`, `09b`, `09d`, `09e`, `10c`, `10d`, `10e` and `13b` do not
+check input freshness:
 
 ```
 python src/09_SQ1_national.py --income-basis B19013

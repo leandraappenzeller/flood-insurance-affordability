@@ -161,11 +161,11 @@ REGRESSION_INCOME_BASIS: str = "B19013"
 
 # Frozen artefacts whose CHECK was corrected after the freeze, so the frozen
 # version records a construction that no longer exists and cannot be
-# reconstructed from the new one. They are removed from the byte comparison —
-# and NOT simply dropped: test_superseded_tables_have_their_corrected_structure
-# asserts each one now has the structure the correction produces, so a
-# superseded table is still checked, just against the corrected contract rather
-# than against a superseded artefact.
+# reconstructed from the new one. The byte comparison that once excluded them is
+# retired (docs/decisions_sq1.md D-CU); what reads this list now is
+# test_superseded_tables_have_their_corrected_structure, which asserts each one has
+# the structure the correction produces, so a superseded table is still checked,
+# against the corrected contract rather than against a superseded artefact.
 #
 # This list is the one place a frozen artefact may stop being compared, and each
 # entry has to say which defect made the frozen version obsolete.
@@ -635,15 +635,15 @@ class TestCountingUnitSelfDescription:
         pre-re-pull extract; and test_nothing_was_written_into_the_repository,
         which guarded that rerun's isolation.
 
-        The two retired methods were kept here, uncollected, until CL-2 B8
-        (2026-09-17), together with the machinery only they used: the
+        Neither method is in this file any more, and neither is the machinery
+        only they used: the
         xfail/exemption registries (CT_RESTORATION_*, VINTAGE_REPAIR_*,
         REGENERATED_TEXT, ADDED_COLUMNS, ADDED_ROWS, RESTRUCTURED_TABLES,
         CORRECTED_LITERATURE_CONSTANTS, WITHDRAWN_COMPARISONS, SCRIPT_RENAMES)
         and the comparison helpers (assert_frames_identical,
         to_frozen_attrition_schema, apply_script_renames,
-        produced_parquet_name). All of it was removed by author decision of
-        2026-09-17 (docs/decisions_sq1.md, entry "CL-2 B4", section 4) and is
+        produced_parquet_name). All of it was removed by author decision
+        (docs/decisions_sq1.md, entry "CL-2 B4", section 4) and is
         recoverable from git history: the last commit that carries it is
         2b91667. SUPERSEDED_TABLES stays — it drives the structure check below —
         and so do tests/baseline/tables and tests/baseline/data, which
@@ -655,8 +655,10 @@ class TestCountingUnitSelfDescription:
     def test_corrected_benchmark_constants_are_the_core_constants(self) -> None:
         """The benchmark columns must carry sq1_core's constants.
 
-        They were EXEMPTED from the window-mode reproduction check (retired
-        2026-09-15; its exemption registry left this file in CL-2 B8), and
+        They were EXEMPTED from the window-mode reproduction check, which is
+        retired (docs/decisions_sq1.md D-CU); its exemption registry left this
+        file with the rest of that machinery, as the docstring of
+        test_window_mode_reproduction_is_retired records, and
         exempting a column from a reproduction check is only safe if something
         else pins its value. These are literature constants, independent of the
         counting unit, so the right anchor is sq1_core rather than the frozen

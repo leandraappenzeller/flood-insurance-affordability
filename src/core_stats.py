@@ -216,13 +216,12 @@ def weighted_quantiles(
 # justifies a copy outlives the constraint it was written under and licenses
 # the next copy, so the constant moved here and that comment went.
 #
-# It moved for 10_SQ2_threshold.py first; 09_SQ1_national.py kept its own copy
-# until CL-2 B5 (2026-09-17, author decision), when it started importing the
-# dict and B19001_COLS from here too. The two dicts were identical — 16 keys,
-# no differing value, same key order — so no estimate and no column order
-# depended on which one was read, and no SQ1 artefact moved: the change needed
-# neither a re-run nor a re-capture. 07_acs_nfip_match.py still carries its own
-# B19001_COLS list (not the midpoints); that one is outside CL-2.
+# 09_SQ1_national.py and 10_SQ2_threshold.py both import the dict and
+# B19001_COLS from here; B19001_COLS is the dict's key order, and that order is
+# what fixes the FIAR_k column order of the shared fiar_tract file.
+# 07_acs_nfip_match.py spells its own 16-element B19001_COLS literal, not the
+# midpoints. It agrees with this one element for element and in order, and
+# nothing in the test suite pins that agreement.
 
 B19001_MIDPOINTS: dict[str, float] = {
     "hh_lt10k":     5_000.0,

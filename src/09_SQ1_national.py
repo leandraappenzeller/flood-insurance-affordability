@@ -181,8 +181,10 @@ or, for the whole chain, in dependency order and started by hand:
   07 (one run, both bases), then 09 and 09b per basis, then 09c and 09d (B19013
   only), then 09e (needs both bases). The command list is in README.md.
 
-Every stage refuses to start on a dirty git working tree; pass --allow-dirty to
-proceed deliberately, and the manifest will record that it was dirty.
+Every stage in this chain refuses to start on a dirty git working tree; pass
+--allow-dirty to proceed deliberately, and the manifest records the flag and the
+dirty state. Where git itself is unavailable the manifest records the tree state as
+unknown and the stage runs.
 
 WHAT THIS FILE MAY NEVER DO
 ---------------------------
@@ -311,10 +313,9 @@ NO_PRE_REFORM_YEAR_REASON: str = (
 # they are produced here with the rest of the FIAR calculation.
 # Open-ended brackets: < $10,000 -> 5,000; $200,000+ -> 250,000 -- both are
 # [*] midpoint ASSUMPTIONS, not published figures.
-# B19001_MIDPOINTS and B19001_COLS are core_stats' (imported above), the one
-# definition in the repository: this file carried its own copy until CL-2 B5
-# (2026-09-17) -- same sixteen keys, same values, same order, which is what
-# fixes the column order of the shared fiar_tract file.
+# B19001_MIDPOINTS and B19001_COLS come from core_stats (imported above), where
+# the midpoints are defined and the column list is their key order. That order
+# is what fixes the column order of the shared fiar_tract file.
 FIAR_K_COLS: list[str] = [f"FIAR_{c}" for c in B19001_COLS]       # [-] derived
 
 # BLS CPI-U annual averages, for the real-terms premium context. NOT hardcoded:
@@ -414,15 +415,15 @@ OUT_INCOME_WEIGHTING = "income_weighting_replication.csv"
 TOP_N: int = 10
 
 # The sample definition states the COUNTING UNIT explicitly, because the same
-# floor of 10 means different things under the two in-force modes: 10 policies in
-# force, or 10 policy TERMS (roughly 5 continuously insured households).
+# floor means different things under the two in-force modes:
+# MIN_POLICIES_PER_TRACT policies in force, or that many policy TERMS (roughly
+# half as many continuously insured households).
 #
-# In window mode the string is byte-identical to the pre-correction one. That is
-# deliberate and is not an oversight: window mode exists ONLY to reproduce the
-# frozen pre-correction artefacts exactly (tests/test_regression_counting_unit.py),
-# and a changed self-description would break that reproduction while proving
-# nothing. Window mode is never used for thesis outputs, and the counting_unit
-# column written into every artefact states what it counts in either mode.
+# In window mode the string is byte-identical to the pre-correction one. It was kept
+# that way for the window-mode reproduction of the frozen pre-correction artefacts,
+# which is retired (docs/decisions_sq1.md D-CU). Window mode is never used for thesis
+# outputs, and the counting_unit column written into every artefact states what it
+# counts in either mode.
 def _sample_definition(spec: core.BasisSpec) -> str:
     base = (
         f"US census tracts with >= {MIN_POLICIES_PER_TRACT} in-force NFIP single-family "
@@ -1283,7 +1284,7 @@ def build_h1_summary(df_benchmark: pd.DataFrame, year: int) -> pd.DataFrame:
 #: Every function the H1 summary (table 04) is made of, the entry point included. The source
 #: lock in tests/test_sq1_core.py -- nothing that builds the verdict may name the spread
 #: comparison of table 07 -- reads the source of ALL of these, so decomposing the summary
-#: cannot move text out of that lock's sight (CL-2 B10).
+#: cannot move text out of that lock's sight.
 _H1_SUMMARY_PARTS: tuple = (
     _h1_qualitative_position, _h1_thesis_sentence, _h1_identity_keys,
     _h1_characterisation_keys, build_h1_summary,
@@ -2806,8 +2807,7 @@ def remove_stale_outputs(base_dir: str, warnings: list[str]) -> list[dict[str, s
 def _resolve_run_dirs() -> tuple[str, str, str, str, str, str]:
     """Every root and directory main() works with, resolved in ONE place.
 
-    Moved here VERBATIM from the head of main() (CL-2 B11); no expression was changed. The
-    base_dir joins below are the subject of the register entry X-025 in
+    The base_dir joins below are the subject of the register entry X-025 in
     docs/decisions_sq1.md: under a pass or universe they keep addressing the repository
     tree. That fix is parked by author decision and is NOT made here; when it is made, this
     function is where it goes, together with write_manifest's manifest_path,

@@ -74,7 +74,7 @@ ROB.set_income_basis("B19013")
 
 
 def _main_source() -> str:
-    """The source of main() AND of every part it is made of (CL-2 B12).
+    """The source of main() AND of every part it is made of.
 
     The locks on main() read this, not inspect.getsource(ROB.main): main() is a
     sequencer now, and a lock that read only the sequencer would have stopped
@@ -86,7 +86,7 @@ def _main_source() -> str:
 def _parts_source(parts: tuple) -> str:
     """The source of a decomposed function AND of every part it is made of. A lock that
     read only the entry point would stop seeing a guarded statement the moment it moved
-    into a part (CL-2 B15)."""
+    into a part."""
     return "\n".join(inspect.getsource(f) for f in parts)
 
 

@@ -31,8 +31,8 @@ has happened: the declared columns no longer differ from the baseline, and the
 entry is spent. It is then RETIRED — stamped with the date and the reason by
 `_retire` and moved, verbatim, into
 docs/sq1_regression_ledger_retired_2026-09-17.md — rather than deleted, so the
-record of what changed and why survives. Until CL-2 B7 (2026-09-17) that record
-was kept in this file, in a `RETIRED` tuple no test read; the author decision
+record of what changed and why survives. That record lives in the archive file
+rather than in this one; the author decision
 that moved it is docs/decisions_sq1.md, entry "CL-2 B4", section 4. `LEDGER`
 holds only entries that are still live; retired entries license nothing and are
 not checked for liveness.
@@ -154,7 +154,7 @@ class LedgerEntry:
 
 
 # ---------------------------------------------------------------
-# RETIRED ENTRIES — moved out of this file (CL-2 B7, 2026-09-17)
+# RETIRED ENTRIES — they live in the archive file named below
 # ---------------------------------------------------------------
 # Every declaration this ledger has carried so far is spent: Tasks 2-10 and the
 # CBO source corrections (retired 2026-07-28), the D-RULE path moves (retired

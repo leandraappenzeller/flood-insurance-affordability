@@ -773,9 +773,8 @@ def run_rob1_income_vintage(
 def _rob1b_prior_vintage_frame(acs_path: str) -> pd.DataFrame:
     """The previous ACS vintage: tract key, this basis's income and the bracket counts.
 
-    The statements of every _rob1b_* part were moved VERBATIM out of
-    run_rob1b_income_vintage_tract_level (CL-2 B15); none was edited. That function's
-    docstring is the documentation of all of them."""
+    run_rob1b_income_vintage_tract_level's docstring is the documentation of every
+    _rob1b_* part."""
     # The bracket columns come too: they are what 07's exact-partition
     # reconstruction sums for a legacy-key tract, and reading them here means the
     # previous vintage is handled by the same function as the primary one.
@@ -1069,7 +1068,7 @@ def run_rob1b_income_vintage_tract_level(
 
 #: Every function ROB1b is made of, the entry point included. The two source locks in
 #: tests/test_09b_upstream_alignment.py (the recovery goes through 07's own function; both
-#: estimates are computed on the same rows) read the source of ALL of these (CL-2 B15).
+#: estimates are computed on the same rows) read the source of ALL of these.
 _ROB1B_PARTS: tuple = (
     _rob1b_prior_vintage_frame, _rob1b_recover_legacy_keys, _rob1b_coverage,
     _rob1b_estimates, _rob1b_row, run_rob1b_income_vintage_tract_level,
@@ -1085,9 +1084,8 @@ def _rob2_no_contents_subsample(
 ) -> pd.DataFrame:
     """One year's no-contents tracts that clear the floor, Connecticut-harmonised.
 
-    The statements of every _rob2_* part were moved VERBATIM out of run_rob2_no_contents's
-    per-year loop (CL-2 B16), dedented by that one loop level; none was edited. That
-    function's docstring is the documentation of all of them."""
+    run_rob2_no_contents's docstring is the documentation of every _rob2_* part. Each
+    is called once per year, from that function's loop over YEARS."""
     # Same Steps A+B aggregation as the primary pipeline, with the single
     # added contents condition; 07's own aggregate_year carries the flag.
     with contextlib.redirect_stdout(io.StringIO()):
@@ -1361,7 +1359,7 @@ def run_rob2_no_contents(
 
 #: Every function ROB2 is made of, the entry point included. The two source locks in
 #: tests/test_09b_upstream_alignment.py (no second ACS join and no vintage logic of its
-#: own; the statistical machinery is untouched) read the source of ALL of these (CL-2 B16).
+#: own; the statistical machinery is untouched) read the source of ALL of these.
 _ROB2_PARTS: tuple = (
     _rob2_no_contents_subsample, _rob2_reference_set, _rob2_intervals,
     _rob2_shared_columns, _rob2_rows, run_rob2_no_contents,
@@ -1661,8 +1659,7 @@ def build_band_robustness(
 def _rob7_shared_columns(est_primary: float, n_all: int) -> dict[str, object]:
     """The columns every ROB7 row carries.
 
-    The statements of every _rob7_* part were moved VERBATIM out of
-    run_rob7_income_precision (CL-2 B17); none was edited."""
+    run_rob7_income_precision's docstring documents every _rob7_* part."""
     shared = {
         "year": PRIMARY_YEAR,
         "robustness_id": "ROB7",
@@ -1821,8 +1818,7 @@ def _txt(value: object) -> str:
 def _rob4_rule_sets() -> tuple[set[str], set[str], set[str]]:
     """07's reason codes and core_geo's topology classes, as the audit's three rule sets.
 
-    The statements of every _rob4_* part were moved VERBATIM out of
-    run_rob4_vintage_crosswalk (CL-2 B17), dedented where they sat in a loop; none was edited."""
+    run_rob4_vintage_crosswalk's docstring documents every _rob4_* part."""
     # 07's vocabulary, imported rather than re-invented: a reason code this file
     # made up for itself would be an audit of nothing.
     allowed_reasons = {
@@ -2094,9 +2090,9 @@ def _rob5_full_sample_levels(
 ) -> None:
     """Both ratios per year on the full cross-section, appended to `rows`.
 
-    The statements of every _rob5_* part were moved VERBATIM out of run_rob5_concentration
-    (CL-2 B17); none was edited, and every bootstrap call keeps its arguments and its
-    position in the call order, so every seeded draw is the one it was."""
+    run_rob5_concentration's docstring documents every _rob5_* part. The bootstrap
+    calls keep their arguments and their position in the call order, so the seeded
+    draws are fixed by that order."""
     # ---- levels, per year, full cross-section (descriptive) ----
     for year in YEARS:
         df = df_fiar_by_year[year]
@@ -2298,8 +2294,7 @@ def _summary_rows_rob1(_row, r01: pd.DataFrame) -> None:
 
     `_row` is build_summary's own row writer, passed in under its own name: a closure
     over that call's row list and its CBO estimate, which is why it is not a module
-    function. The statements of every _summary_rows_* helper were moved VERBATIM out of
-    build_summary (CL-2 B14); none was edited."""
+    function. build_summary's docstring documents every _summary_rows_* helper."""
     # ROB1 — its reference value is its OWN ACS 5-year aggregate, computed inside
     # the check, NOT the primary analysis estimate. It used to be written into a
     # column named primary_estimate, which is exactly what comparison_target now
@@ -2971,8 +2966,7 @@ def write_manifest(
 def _resolve_run_dirs() -> tuple[str, str, str, str, str]:
     """Every root and directory main() works with, resolved in ONE place.
 
-    Moved here VERBATIM from the head of main() (CL-2 B12); no expression was changed. The
-    base_dir join for rob_dir is the subject of the register entry X-025 in
+    The base_dir join for rob_dir is the subject of the register entry X-025 in
     docs/decisions_sq1.md: under a pass or universe it keeps addressing the repository tree
     (raw_dir from base_dir is correct: data/raw is repository-level). That fix is parked by
     author decision and is NOT made here; when it is made, this function is where it goes,
@@ -3138,7 +3132,7 @@ def main(report_mode: str = "summary") -> None:
 #: Every function main() is made of, main() included. The source locks in
 #: tests/test_09b_upstream_alignment.py (the geography files are hashed into the manifest;
 #: the primary tree is re-hashed after the run) read the source of ALL of these, so
-#: decomposing main() cannot move a guarded statement out of a lock's sight (CL-2 B12).
+#: decomposing main() cannot move a guarded statement out of a lock's sight.
 _MAIN_PARTS: tuple = (
     _resolve_run_dirs, _load_primary_frames, _run_checks, _write_tables, _hashed_inputs,
     _print_report, main,
