@@ -41,6 +41,7 @@ sys.path.insert(0, _SRC)
 #     number. It is side-effect-free, so this runs nothing. ---
 _SRC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
 
+import core_io
 import core_stats
 import sq1_core as core
 
@@ -1203,7 +1204,7 @@ class TestPrimaryOutputContract:
         column of the table rather than against the one string that carried it."""
         d = pd.read_csv(os.path.join(PRIMARY_DIR, "07_burden_band_comparison_2024.csv"))
         for col in d.columns:
-            if d[col].dtype != object:
+            if not core_io.is_text_column(d[col]):
                 continue
             for value in d[col].dropna().astype(str):
                 low = value.lower()

@@ -82,6 +82,8 @@ WHAT LIVES HERE AND WHY IT IS NOT IN sq1_core
   stage_manifest, write_manifest       the generic manifest scaffolding
   load_cpi_u                           read and validate a versioned reference
                                        table (the BLS CPI-U annual averages)
+  is_text_column, text_columns         which columns of a frame a wording sweep
+                                       must read (object or string dtype)
 
 None of these mentions an SQ1 concept, so none of them belonged in an SQ1 module.
 The CPI-U is a national price index, not a benchmark or a verdict; its loader is
@@ -979,6 +981,36 @@ def write_table(df: pd.DataFrame, directory: str, filename: str, written: list[s
     path = os.path.join(directory, filename)
     df.to_csv(path, index=False)
     written.append(project_relative(path, base_dir))
+
+
+def is_text_column(series: pd.Series) -> bool:
+    """Whether a wording sweep must read this column: object OR string dtype.
+
+    Under pandas 3 with future.infer_string enabled, a column of text has dtype
+    "str" (StringDtype), not object, so a guard written as a comparison of the
+    dtype with object skips every prose column and screens nothing while
+    passing. Neither pandas predicate covers the sweep's set on its own:
+    is_string_dtype() is True for a string-dtype column and, for an object
+    column, only when its elements are inferred as strings (False for an
+    object column of ints, of bools with missing values, or of mixed values);
+    is_object_dtype() is True for every object column and False for "str". The
+    disjunction is therefore NECESSARY to select every object column and every
+    string-dtype column. A categorical whose categories are strings is selected
+    too, because is_string_dtype() infers it from the categories.
+
+    This is the ONE definition of "text column" for the repository's wording
+    guards. tests/test_text_column_predicate.py fails if a dtype-based text
+    filter appears anywhere else.
+    """
+    import pandas as pd                                  # local: see IMPORT CONTRACT
+
+    return bool(pd.api.types.is_object_dtype(series)
+                or pd.api.types.is_string_dtype(series))
+
+
+def text_columns(df: pd.DataFrame) -> list[str]:
+    """The columns of *df* that is_text_column selects, in frame order."""
+    return [c for c in df.columns if is_text_column(df[c])]
 
 
 def write_manifest(path: str, manifest: dict[str, object], base_dir: str) -> str:

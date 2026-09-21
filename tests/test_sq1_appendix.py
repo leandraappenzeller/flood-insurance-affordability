@@ -40,6 +40,7 @@ sys.path.insert(0, _SRC)
 #     number. It is side-effect-free, so this runs nothing. ---
 _SRC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
 
+import core_io
 import core_stats
 import sq1_core as core
 
@@ -545,7 +546,7 @@ class TestGeneratedWording:
         for path in (A01, A02, A03, A04, A05):
             d = pd.read_csv(path)
             for col in d.columns:
-                if d[col].dtype != object:
+                if not core_io.is_text_column(d[col]):
                     continue
                 for value in d[col].dropna().astype(str):
                     hits = core.find_prohibited_wording(value)

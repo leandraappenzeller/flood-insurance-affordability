@@ -1592,18 +1592,18 @@ def _screen_generated_text(
 ) -> None:
     """Screen the generated text of the five tables against the prohibited-wording list.
 
-    It tests each column's dtype and screens only the object-dtype ones. Under pandas 3 a
-    text column these builders produce is dtype "str", not object, so every prose column
-    passes through unscreened and this sweep in practice reaches only the columns that hold
-    non-string objects. The per-value guards at the construction sites -- a02's
-    interpretation, a04's interpretation and the appendix conclusion -- are not dtype-gated
-    and still fire."""
+    Column selection goes through core_io.is_text_column, which reads object AND
+    string dtype columns: under pandas 3 the prose these builders produce is dtype
+    "str", and a sweep that read object columns alone would see none of it. The
+    per-value guards at the construction sites -- a02's interpretation, a04's
+    interpretation and the appendix conclusion -- fire independently of this
+    sweep."""
     # A last sweep over every generated text field, so a prohibited phrase cannot
     # reach a CSV through a column this file forgot to screen individually.
     for frame, name in ((df_def, "a01"), (df_bench, "a02"), (df_dist, "a03"),
                         (df_rob, "a04"), (df_summary, "a05")):
         for col in frame.columns:
-            if frame[col].dtype != object:
+            if not core_io.is_text_column(frame[col]):
                 continue
             for value in frame[col].dropna().astype(str):
                 core.assert_no_prohibited_wording(value, f"{name}.{col}")
