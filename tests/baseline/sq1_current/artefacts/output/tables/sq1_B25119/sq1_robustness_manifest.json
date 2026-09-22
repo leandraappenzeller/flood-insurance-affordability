@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-09-18T12:58:21+00:00",
-  "runtime_seconds": 65.152,
+  "executed_utc": "2026-09-22T13:10:12+00:00",
+  "runtime_seconds": 49.689,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,11 +19,12 @@
     }
   },
   "git": {
-    "commit": "0370e9d14f4a08cdb64f055f98d0502a4d340dfc",
+    "commit": "614fb320b14bd52ab85921d0f115d63af8d3215c",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      "M output/tables/sq1/sq1_robustness_manifest.json"
+      " M output/tables/sq1_B25119/primary/04_h1_summary_2024.csv",
+      " M output/tables/sq1_B25119/sq1_primary_manifest.json"
     ],
     "untracked_artefacts_ignored": 0,
     "allow_dirty_flag": true,
@@ -896,7 +897,7 @@
       "01_sample_and_rr2_audit.csv": "6140fa475aa1802404233ec32d52b535d1d132e4805cd9e2611a69b77567a784",
       "02_fiar_distribution_2024.csv": "8cec983b205c887bf2992f3c1f83b9ecb82b4684a14e96a9101825be67f1b4e8",
       "03_benchmark_comparison_2024.csv": "53f39ea38fae620f9fc9757da72301a65b8eab0e6156b70e457f36b0ecce8718",
-      "04_h1_summary_2024.csv": "9f26dd4feeb067bd01ebd8da78522f795a55910a53086d13895fe982de265262",
+      "04_h1_summary_2024.csv": "99f067819d61a1d9a87e8d7d5182fc932eda081d7af45ea79e3ece28edeb2b61",
       "05_context_change_2023_2024.csv": "eac111a498bf5477f02bcd6605fae43bbadb4746e472b9c301593eac26beeabc",
       "06_fiar_percentiles_by_year.csv": "44d5bca9543f6b87c7235c5ed6814d8f9ea55629ebb97c2ac62b0bcebab9b919",
       "07_burden_band_comparison_2024.csv": "7633eef3d3aaa20a2beb9a017646db9d2f60559422998669fb5480c17bc98f12"

@@ -4,8 +4,8 @@
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-09-18T12:59:11+00:00",
-  "runtime_seconds": 38.062,
+  "executed_utc": "2026-09-22T13:14:02+00:00",
+  "runtime_seconds": 32.476,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,11 +19,15 @@
     }
   },
   "git": {
-    "commit": "0370e9d14f4a08cdb64f055f98d0502a4d340dfc",
+    "commit": "614fb320b14bd52ab85921d0f115d63af8d3215c",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      "M output/tables/sq1/sq1_robustness_manifest.json",
+      " M output/tables/sq1/appendix/a05_choi_appendix_summary.csv",
+      " M output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
+      " M output/tables/sq1/sq1_response_link_manifest.json",
+      " M output/tables/sq1_B25119/primary/04_h1_summary_2024.csv",
+      " M output/tables/sq1_B25119/sq1_primary_manifest.json",
       " M output/tables/sq1_B25119/sq1_robustness_manifest.json"
     ],
     "untracked_artefacts_ignored": 0,
@@ -802,8 +806,8 @@
   },
   "the_two_differences": {
     "denominator": "all-household median income vs owner-occupied median income: medians over different populations",
-    "vintage_rescue_estimator": "B19013's rescue interpolates the combined B19001 bracket distribution; B25119_owner has no bracket table for its subpopulation and falls back to an area-weighted average of successor medians, which is biased because the median is not linear",
-    "why_two_rows": "the both_unrescued row removes every tract the rescue touched, so its difference isolates the denominator"
+    "vintage_rescue_estimator": "B19013's rescue interpolates the combined B19001 bracket distribution of a retired tract's 2020 successors; B25119_owner receives no vintage reconstruction (07_acs_nfip_match VINTAGE_RESCUE_BASES): its retired-key tracts are absent from its file",
+    "why_two_rows": "the both_unrescued row removes every tract the rescue touched; under this basis pair no rescued tract is in the common set, so the two rows are the same sample and the confound is zero by construction, not estimated"
   },
   "interpretation_guards": [
     "the median of the per-tract income ratio f is NOT the factor by which the FIAR median shifts; the median of a ratio is not the ratio of medians",
