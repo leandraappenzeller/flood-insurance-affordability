@@ -1161,3 +1161,106 @@ RETIRED = RETIRED + _retire(
 # Nothing is live again: the test file's LEDGER returns to the empty tuple.
 LEDGER = ()
 ```
+
+## Retired 2026-09-22 — SQ1-F combined round, the text and provenance re-run
+
+**What it declared.** Seven of the eight pinned artefacts that the SQ1-F
+combined round changed in the run committed as `93b66e9`, at the code of
+`614fb32` (c1 `2913aa6`, the text batch; c2 `614fb32`, the provenance batch):
+the B25119_owner H1 summary (the basis-conditional limitation clause, C10) and
+the B25119_owner robustness manifest that hashes it; a05 ("position held", C8)
+and the appendix manifest (`/script`); the 09e comparison table and the
+income-basis manifest (zero by construction, C9 and N2); and the response-link
+manifest (five declared outputs, C5a). Each entry is column-level, its changed
+set measured by the test module's own `diff_csv` and `diff_json`; the
+response-link manifest is licensed under `/outputs/*`. The eighth changed file
+of that commit, the B25119_owner primary manifest, moved in volatile keys only
+and needed no entry.
+
+**Why it is spent, and why it was never committed.** Under the compressed
+artefact pattern the entries were PROVEN LIVE in the author's tree only: the
+seven-entry patch applied to `tests/test_sq1_regression.py` on top of `93b66e9`,
+the two ledger tests and the 150 artefact tests passed (152 passed), and the
+patch was reverted. The baseline re-capture of 2026-09-22 then made all eight
+changed artefacts byte-identical to their frozen copies with the `LEDGER` of the
+test file still `()`: no commit ever carried these entries, and the test file is
+untouched by this archive commit. The seven LedgerEntry declarations below are
+those of that proven patch, byte for byte; only the enclosing assignment
+differs.
+
+```python
+_SQ1F_COMBINED_ROUND = (
+    LedgerEntry(
+        artefact="output/tables/sq1_B25119/primary/04_h1_summary_2024.csv",
+        columns=("main_limitation",),
+        change="modified",
+        task="SQ1-F combined round",
+        reason=("the H1 limitation clause is basis-conditional (C10): the B25119_owner table "
+                "names its own denominator and no longer carries the all-household "
+                "upper-bound reading; the B19013 table is byte-identical."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/appendix/a05_choi_appendix_summary.csv",
+        columns=("robustness_reading",),
+        change="modified",
+        task="SQ1-F combined round",
+        reason=("09d's robustness reading says that the qualitative position held instead "
+                "of using the word 09b reserves for its tolerance-and-reading criterion (C8)."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/diagnostics/09e_income_basis_comparison.csv",
+        columns=("rescue_confound_note",
+                 "rescue_confound_pp",),
+        change="modified",
+        task="SQ1-F combined round",
+        reason=("the rescue confound of this basis pair is zero by construction: 09e writes "
+                "NaN and a note instead of reporting 0.0 as an estimate (C9)."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/sq1_income_basis_manifest.json",
+        columns=("/the_two_differences/vintage_rescue_estimator",
+                 "/the_two_differences/why_two_rows",),
+        change="modified",
+        task="SQ1-F combined round",
+        reason=("the manifest describes the B25119_owner vintage rule as 07 applies it and "
+                "states that both comparison rows are the same sample (C9, N2)."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/sq1_response_link_manifest.json",
+        columns=("/outputs/*",),
+        change="added",
+        task="SQ1-F combined round",
+        reason=("09c declares every file it writes: the slope-diagnostics table and the "
+                "residual parquet are appended to /outputs after the log (C5a)."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/appendix/sq1_choi_appendix_manifest.json",
+        columns=("/script",),
+        change="modified",
+        task="SQ1-F combined round",
+        reason=("09d names its script by bare file name in its manifest, as the other four "
+                "SQ1 stages do."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1_B25119/sq1_robustness_manifest.json",
+        columns=("/depends_on_primary/sha256/04_h1_summary_2024.csv",),
+        change="modified",
+        task="SQ1-F combined round",
+        reason=("09b B25119_owner re-ran after table 04 changed and records the new hash of "
+                "the primary table it depends on (a consequence of C10); every r-table is "
+                "byte-identical."),
+    ),
+)
+RETIRED = RETIRED + _retire(
+    _SQ1F_COMBINED_ROUND,
+    on="2026-09-22",
+    reason=("spent: the seven changes of the SQ1-F combined round (C10, C8, C9 with "
+            "N2, C5a, the 09d script name and 09b's dependence on table 04) were "
+            "proven live against the pinned baseline in the author's tree, patch "
+            "applied and reverted, and realised in the SQ1 baseline re-captured on "
+            "2026-09-22; nothing is licensed to differ"),
+)
+# The test file's LEDGER stayed the empty tuple throughout: these entries were
+# proven in a working tree, never committed there.
+LEDGER = ()
+```
