@@ -1044,3 +1044,120 @@ RETIRED = RETIRED + _retire(
 # Nothing is live again: the test file's LEDGER returns to the empty tuple.
 LEDGER = ()
 ```
+
+## Retired 2026-09-22 — SQ1-F C17, the 09c re-run with the Connecticut rename
+
+**What it declared.** The four pinned artefacts of `09c_FIAR_response_link.py`
+after finding C17: 09c built its two NFIP outcome aggregates on the raw
+`censusTract` key and joined them to the planning-region-keyed fiar_tract panel,
+so 281 Connecticut tracts read as full exits. The association, gradient and
+slope-diagnostics tables are declared modified, each with the changed-column set
+measured by the test module's own `diff_csv`; the response-link manifest is
+declared added under `/inputs/*`, `/provenance/inputs/*` and `/declared_inputs/*`,
+the two Census geography files having become declared inputs.
+
+**Why it is spent.** Declared in `4dfaccd` against the artefacts committed in
+`e24acbc` (the code fix is `f7d6b47`) and verified LIVE there by
+`test_ledger_entries_are_live` (152 passed). The baseline re-capture of 2026-09-22
+made all four byte-identical to their frozen copies, so the same test then
+reported every entry as stale. The declarations below are the text of `LEDGER`
+as it stood in `4dfaccd`, byte for byte.
+
+```python
+_SQ1F_C17 = (
+    LedgerEntry(
+        artefact="output/tables/sq1/response/fiar_response_association.csv",
+        columns=("n_counties",
+                 "n_policies",
+                 "n_tracts",
+                 "rho_ci_hi",
+                 "rho_ci_lo",
+                 "semi_elast_ci_hi",
+                 "semi_elast_ci_lo",
+                 "semi_elasticity_per_doubling",
+                 "slope_ci_hi",
+                 "slope_ci_lo",
+                 "slope_per_pp_fiar",
+                 "spearman_rho",
+                 "y_pw_mean",),
+        change="modified",
+        task="SQ1-F C17",
+        reason=("09c joined its raw-key NFIP aggregates to the planning-region-keyed fiar_tract "
+                "panel, so the 281 planning-coded Connecticut tracts read as full exits and "
+                "carried no survivor values; both aggregates now go through the Connecticut "
+                "rename before the join (finding C17). "
+                "CER keeps its sample; CDI/DII gain the 281 Connecticut survivors."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/response/fiar_response_gradient.csv",
+        columns=("fiar_hi",
+                 "fiar_lo",
+                 "fiar_pw_median",
+                 "n_counties",
+                 "n_policies",
+                 "n_tracts",
+                 "y_ew_mean",
+                 "y_ew_median",
+                 "y_pw_ci_hi",
+                 "y_pw_ci_lo",
+                 "y_pw_mean",
+                 "y_pw_se",),
+        change="modified",
+        task="SQ1-F C17",
+        reason=("09c joined its raw-key NFIP aggregates to the planning-region-keyed fiar_tract "
+                "panel, so the 281 planning-coded Connecticut tracts read as full exits and "
+                "carried no survivor values; both aggregates now go through the Connecticut "
+                "rename before the join (finding C17). "
+                "CER bins keep membership and weights and move only in the response "
+                "columns; the CDI/DII deciles are recomputed on the enlarged survivor sample."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/response/fiar_response_slope_diagnostics.csv",
+        columns=("cooks_d_max",
+                 "cooks_d_p99",
+                 "intercept",
+                 "leverage_max",
+                 "leverage_p99",
+                 "moran_E",
+                 "moran_I",
+                 "moran_p",
+                 "moran_z",
+                 "n",
+                 "n_counties",
+                 "r2_weighted",
+                 "reset_F",
+                 "reset_df2",
+                 "reset_p",
+                 "slope",),
+        change="modified",
+        task="SQ1-F C17",
+        reason=("09c joined its raw-key NFIP aggregates to the planning-region-keyed fiar_tract "
+                "panel, so the 281 planning-coded Connecticut tracts read as full exits and "
+                "carried no survivor values; both aggregates now go through the Connecticut "
+                "rename before the join (finding C17). "
+                "Every slope is refit; CER rows keep n, n_counties and the degrees of freedom."),
+    ),
+    LedgerEntry(
+        artefact="output/tables/sq1/sq1_response_link_manifest.json",
+        columns=("/inputs/*",
+                 "/provenance/inputs/*",
+                 "/declared_inputs/*",),
+        change="added",
+        task="SQ1-F C17",
+        reason=("the two Census geography files the Connecticut rename reads are now declared "
+                "stage inputs, appended to /inputs, /provenance/inputs and /declared_inputs "
+                "(finding C17); the three existing inputs and the outputs are unchanged."),
+    ),
+)
+RETIRED = RETIRED + _retire(
+    _SQ1F_C17,
+    on="2026-09-22",
+    reason=("spent: the four changes of the 09c re-run with the Connecticut "
+            "rename (finding C17) were declared, verified LIVE against the "
+            "pinned baseline by test_ledger_entries_are_live, and realised in "
+            "the SQ1 baseline re-captured on 2026-09-22; nothing is licensed "
+            "to differ"),
+)
+# Nothing is live again: the test file's LEDGER returns to the empty tuple.
+LEDGER = ()
+```
