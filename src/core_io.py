@@ -571,7 +571,10 @@ def git_state(base_dir: str) -> dict[str, object]:
             out = subprocess.run(
                 ["git", *args], cwd=base_dir, capture_output=True,
                 text=True, timeout=20, check=False)
-            return out.stdout.strip() if out.returncode == 0 else None
+            # rstrip of the line end only: `git status --porcelain` starts a
+            # modified-tracked-file line with a space, and strip() would drop it
+            # from the first entry; rev-parse output loses just its newline.
+            return out.stdout.rstrip("\r\n") if out.returncode == 0 else None
         except (OSError, subprocess.SubprocessError):
             return None
 

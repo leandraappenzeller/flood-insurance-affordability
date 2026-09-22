@@ -478,3 +478,18 @@ class TestTheStageDeclaresTheGeographyInputs:
                     "tab20_tract20_tract10_natl.txt",
                     core_geo.CT_RELATIONSHIP_FILENAME):
                 assert not si.optional, f"{si.path} must not be optional"
+
+
+class TestDeclaredOutputs:
+    """The manifest's /outputs is built by declared_outputs: every file the run
+    writes, in write order, from the same constants the write sites use."""
+
+    def test_every_written_file_is_declared_in_write_order(self, tmp_path) -> None:
+        rel = fr.RESPONSE_RESULTS_SUBDIR.replace(os.sep, "/")
+        assert fr.declared_outputs(str(tmp_path)) == [
+            f"{rel}/{fr.GRADIENT_FILENAME}",
+            f"{rel}/{fr.ASSOCIATION_FILENAME}",
+            fr.LOG_PATH.replace(os.sep, "/"),
+            f"{rel}/{fr.SLOPE_DIAGNOSTICS_FILENAME}",
+            f"{rel}/{fr.SLOPE_RESIDUALS_FILENAME}",
+        ]

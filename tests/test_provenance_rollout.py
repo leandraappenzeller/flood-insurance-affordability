@@ -272,3 +272,15 @@ class TestTheTwoManifestFixes:
                    encoding="utf-8").read()
         assert '"Agent-produced and provisional' not in src
         assert "environment_info()['python_version']" in src
+
+
+class TestPorcelainEntriesKeepTheirColumns:
+    """A modified tracked file is reported by git as ' M path'; the manifest's
+    dirty_entries must carry that line as git printed it, first entry included."""
+
+    def test_the_first_dirty_entry_keeps_its_leading_space(self, fixture_repo) -> None:
+        with open(os.path.join(fixture_repo, "tracked.txt"), "a",
+                  encoding="utf-8") as fh:
+            fh.write("two\n")
+        state = core_io.git_state(fixture_repo)
+        assert state["dirty_entries"] == [" M tracked.txt"]

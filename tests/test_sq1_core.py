@@ -810,6 +810,17 @@ class TestModuleHygiene:
                  if isinstance(n, ast.Expr) and isinstance(n.value, ast.Call)]
         assert not any(getattr(c.value.func, "id", "") == "main" for c in calls)
 
+    @pytest.mark.parametrize("filename", ["09_SQ1_national.py", "09b_SQ1_robustness.py",
+                                          "09c_FIAR_response_link.py",
+                                          "09d_benchmark_appendix.py",
+                                          "09e_income_basis_comparison.py"])
+    def test_the_manifest_names_its_script_by_bare_file_name(self, filename):
+        """Every SQ1 manifest's /script is the bare file name, never a path."""
+        names = re.findall(r'script="([^"]+)"', _source(filename))
+        assert names, f"{filename}: no script= literal found"
+        for name in names:
+            assert "/" not in name and "\\" not in name and name.endswith(".py"), name
+
     def test_sq1_core_has_no_top_level_io(self):
         """sq1_core's import contract: no read, no write, no print at import."""
         tree = ast.parse(_source("sq1_core.py"))

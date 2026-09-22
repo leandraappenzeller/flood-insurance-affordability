@@ -1119,6 +1119,21 @@ def _response_results_dir(base_dir: str) -> str:
     return d
 
 
+def declared_outputs(base_dir: str) -> list[str]:
+    """Every file a run of this stage writes, project-relative, in write order: the
+    gradient and association tables, the run log, then the slope-diagnostics table
+    and the per-observation residual export (git-ignored, written on every run).
+    The manifest's /outputs is this list, so the record and the write sites cannot
+    drift apart."""
+    res_dir = _response_results_dir(base_dir)
+    outputs = [core_io.project_relative(os.path.join(res_dir, f), base_dir)
+               for f in (GRADIENT_FILENAME, ASSOCIATION_FILENAME)]
+    outputs.append(LOG_PATH.replace(os.sep, "/"))
+    outputs += [core_io.project_relative(os.path.join(res_dir, f), base_dir)
+                for f in (SLOPE_DIAGNOSTICS_FILENAME, SLOPE_RESIDUALS_FILENAME)]
+    return outputs
+
+
 def _dose_response_panel(proc_dir: str, say, verbose: bool) -> pd.DataFrame:
     """Step 5: the FIAR x responses link panel, with its attrition report.
 
@@ -1413,13 +1428,10 @@ def main(allow_dirty: bool = False, force: bool = False) -> None:
     print("Script started.")
     run_dose_response(proc_dir)
 
-    # D-RULE (2026-08-02): these are written under output/tables/sq1/response/,
-    # not beside the intermediates. Declared from the same helper the writes
-    # use, so the manifest cannot drift from the write site again.
-    _res_dir = _response_results_dir(base_dir)
-    outputs = [core_io.project_relative(os.path.join(_res_dir, f), base_dir)
-               for f in (GRADIENT_FILENAME, ASSOCIATION_FILENAME)]
-    outputs.append(LOG_PATH.replace(os.sep, "/"))
+    # The result tables live under RESPONSE_RESULTS_SUBDIR, not beside the
+    # intermediates; declared_outputs lists every written file from the same
+    # constants the write sites use, so the manifest cannot drift from them.
+    outputs = declared_outputs(base_dir)
     manifest_rel = write_manifest(base_dir, inputs, outputs,
                                   time.time() - started, git, stale, declared)
     print(f"\n  Manifest: {manifest_rel}")

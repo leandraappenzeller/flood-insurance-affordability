@@ -1509,7 +1509,7 @@ def write_manifest(
     }
     manifest = core_io.stage_manifest(
         analysis=ANALYSIS_NAME,
-        script="src/09d_benchmark_appendix.py",
+        script="09d_benchmark_appendix.py",
         base_dir=base_dir,
         input_paths=input_paths_abs,
         outputs=outputs,
