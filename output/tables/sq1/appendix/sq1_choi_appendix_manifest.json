@@ -1,11 +1,11 @@
 {
   "analysis": "SQ1 appendix \u2014 supplementary Choi et al. (2024) mean-premium comparison",
-  "script": "src/09d_benchmark_appendix.py",
+  "script": "09d_benchmark_appendix.py",
   "pair": "primary",
   "universe": "owner_sfh",
   "pass_role": "primary",
-  "executed_utc": "2026-09-18T12:59:25+00:00",
-  "runtime_seconds": 4.15,
+  "executed_utc": "2026-09-22T13:13:25+00:00",
+  "runtime_seconds": 5.219,
   "environment": {
     "python_version": "3.12.13",
     "platform": "Windows-11-10.0.26200-SP0",
@@ -19,12 +19,13 @@
     }
   },
   "git": {
-    "commit": "0370e9d14f4a08cdb64f055f98d0502a4d340dfc",
+    "commit": "614fb320b14bd52ab85921d0f115d63af8d3215c",
     "branch": "sq-analysis",
     "working_tree_dirty": true,
     "dirty_entries": [
-      "M output/tables/sq1/sq1_income_basis_manifest.json",
-      " M output/tables/sq1/sq1_robustness_manifest.json",
+      " M output/tables/sq1/sq1_response_link_manifest.json",
+      " M output/tables/sq1_B25119/primary/04_h1_summary_2024.csv",
+      " M output/tables/sq1_B25119/sq1_primary_manifest.json",
       " M output/tables/sq1_B25119/sq1_robustness_manifest.json"
     ],
     "untracked_artefacts_ignored": 0,
