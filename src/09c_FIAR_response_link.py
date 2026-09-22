@@ -26,6 +26,11 @@ INPUT
 -----
   data/processed/fiar_tract_B19013_{YEAR}.parquet   (09_SQ1_national.py)
   data/processed/nfip_sfh_analysis.parquet   (03_nfip_filters_applied.py)
+  data/raw/tab20_tract20_tract10_natl.txt    Census 2020<->2010 tract relationship
+  data/raw/acs22_cousub22_tract22_st09.txt   Census 2022 Connecticut relationship
+                                              (both read by core_geo for the
+                                              Connecticut tract-key rename in
+                                              build_link_panel)
 
 INCOME BASIS
 ------------
@@ -88,6 +93,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from config import (
     YEARS,
     PROCESSED_DATA_DIR,
+    RAW_DATA_DIR,
     MIN_POLICIES_PER_TRACT,
     IN_FORCE_MODE,
     IN_FORCE_SNAPSHOT_MONTH_DAY,
@@ -103,6 +109,7 @@ import argparse
 
 # --- the shared SQ1 library is a NORMAL import: it carries no pipeline number,
 #     because a library has no position in the stage ordering. ---
+import core_geo
 import core_io
 # YEARS comes from the RUN CONTEXT, not from config, so a pass runs on its own
 # pair. With FIA_PAIR unset this is exactly `config.YEARS` — same values, same
@@ -280,6 +287,12 @@ DEDUCTIBLE_USD: dict[str, float] = {
 # Dose-response filenames
 NFIP_ANALYSIS_FILENAME = "nfip_sfh_analysis.parquet"          # from 03_nfip_filters_applied.py
 
+# The two Census geography files core_geo builds the Connecticut tract-key
+# mapping from. Both outcome aggregates in build_link_panel are renamed
+# through it; stage_inputs declares both files.
+CROSSWALK_FILENAME = "tab20_tract20_tract10_natl.txt"
+CT_RELATIONSHIP_FILENAME = core_geo.CT_RELATIONSHIP_FILENAME
+
 # D-RULE (2026-08-02): these are RESULTS and now live where results live. They
 # used to sit in data/processed/ because 13_figures read the gradient by a fixed
 # data/processed path and was out of scope; that reader moved with them in the
@@ -322,6 +335,11 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
     analysis parquet; if 03 or 07 has re-run since 09 last did, the tract file on
     disk describes a sample that no longer exists and every number below would be
     computed on it without a single error.
+
+    The two Census geography files are declared for the same reason
+    10_SQ2_threshold.py declares them: without the rename every Connecticut
+    join in build_link_panel misses, and the staleness guard must see a file
+    this stage's outcomes depend on.
     """
     proc = os.path.join(base_dir, PROCESSED_DATA_DIR)
     nfip = os.path.join(proc, NFIP_ANALYSIS_FILENAME)
@@ -337,7 +355,31 @@ def stage_inputs(base_dir: str) -> list[core_io.StageInput]:
             path=os.path.join(proc, FIAR_TRACT_FILENAME_TMPL.format(year=year)),
             produced_by="09_SQ1_national.py --income-basis " + ANALYSIS_INCOME_BASIS,
             depends_on=tuple(matched) + (nfip,)))
+    # The two Census files core_geo builds the Connecticut mapping from. Declared
+    # NON-OPTIONAL, as 10_SQ2_threshold.py declares them: without the rename every
+    # Connecticut join in build_link_panel misses, and the staleness guard must
+    # see a file this stage's outcomes depend on.
+    raw = os.path.join(base_dir, RAW_DATA_DIR)
+    inputs.append(core_io.StageInput(
+        path=os.path.join(raw, CROSSWALK_FILENAME),
+        produced_by=("a manual Census download - tab20_tract20_tract10_natl.txt, "
+                     "the 2020<->2010 tract relationship file")))
+    inputs.append(core_io.StageInput(
+        path=os.path.join(raw, CT_RELATIONSHIP_FILENAME),
+        produced_by=("a manual Census download - acs22_cousub22_tract22_st09.txt, "
+                     "the 2022 Connecticut relationship file")))
     return inputs
+
+
+def _geo_paths(crosswalk_path: "str | None" = None,
+               ct_relationship_path: "str | None" = None) -> tuple[str, str]:
+    """The two Census geography files, defaulting to RAW_DATA_DIR under the
+    repository root - the files stage_inputs declares. Overridable so a unit
+    test can hand in a synthetic pair."""
+    raw = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                       RAW_DATA_DIR)
+    return (crosswalk_path or os.path.join(raw, CROSSWALK_FILENAME),
+            ct_relationship_path or os.path.join(raw, CT_RELATIONSHIP_FILENAME))
 
 # Type alias for the dose-response attrition log: (filter_id, description, n_removed, n_remaining)
 AttritionLog = list[tuple[str, str, int, int]]
@@ -721,15 +763,60 @@ def aggregate_year_outcomes(
     return df
 
 
-def build_link_panel(proc_dir: str) -> tuple[pd.DataFrame, AttritionLog]:
+def _harmonise_ct_key(agg: pd.DataFrame, year: int, crosswalk_path: str,
+                      ct_relationship_path: str) -> pd.DataFrame:
+    """Rename the aggregate's tract key onto the Connecticut identifier
+    vintage of 07's fiar_tract panel.
+
+    Raw NFIP censusTract carries Connecticut's legacy county GEOIDs
+    (core_geo.CT_LEGACY_COUNTY_FIPS); the panel carries the planning-region
+    GEOIDs that 07_acs_nfip_match.py renamed them to through
+    core_geo.harmonize_ct_tracts. Without the same rename here every
+    Connecticut tract misses both joins in build_link_panel: the baseline
+    cross-check finds no fresh count and the later year reads as a full exit.
+
+    This is the rename sq2_core.aggregate_outcome_year_ct_harmonised applies,
+    with the same duplicate-key assertion. It is a rename and nothing else:
+    no row is created or dropped, no quantity is read, and every
+    non-Connecticut row passes through bit-identically. A legacy key the
+    mapping does not know keeps its value (core_geo lists it in the report).
+    The console line is core_geo.format_ct_report's.
+    """
+    harmonised, report = core_geo.harmonize_ct_tracts(
+        agg["fips11"], crosswalk_path, ct_relationship_path)
+    out = agg.copy()
+    # .astype(agg["fips11"].dtype) keeps the key's ORIGINAL dtype: pandas 3
+    # would otherwise hand back `str` where the aggregate had `object`, a
+    # silent dtype change on a join key.
+    out["fips11"] = pd.Series(harmonised.to_numpy(), index=out.index).astype(
+        agg["fips11"].dtype)
+    dup = out["fips11"].duplicated()
+    if bool(dup.any()):
+        offenders = sorted(out.loc[dup, "fips11"].unique().tolist())[:8]
+        raise AssertionError(
+            f"Connecticut harmonisation produced {int(dup.sum())} duplicate tract "
+            f"key(s) in the {year} aggregate: {offenders}. core_geo's mapping is a "
+            f"bijection, so this cannot happen unless the relationship files "
+            f"changed shape; the aggregate is NOT summed here, so a duplicate "
+            f"would mean two rows claiming one tract.")
+    print(core_geo.format_ct_report(report, f"NFIP outcome aggregate {year}"))
+    return out
+
+
+def build_link_panel(proc_dir: str, crosswalk_path: "str | None" = None,
+                     ct_relationship_path: "str | None" = None,
+                     ) -> tuple[pd.DataFrame, AttritionLog]:
     """
     Step 5: load the baseline-year fiar_tract panel (this script's FIAR calc,
     written above) and attach every outcome built on the SAME raw censusTract key
     (see 10_SQ2_threshold.py's outcome assembly for why the raw-code basis — not
     08's 2010->2020 area allocation — keeps the response denominators equal to the
-    FIAR weight). n_Y0 is the fiar_tract n_policies (cross-checked against a fresh
-    aggregate); later-year components are LEFT-JOINED so full exits get CER = 1.0
-    (and NaN CDI/DII/CTU, i.e. they fall out of the intensive-margin sample).
+    FIAR weight), with Connecticut's legacy keys renamed onto the panel's
+    planning-region keys in both years (_harmonise_ct_key). n_Y0 is the fiar_tract
+    n_policies, asserted equal to a fresh aggregate: a tract whose fresh count is
+    missing or different stops the run; later-year components are LEFT-JOINED so
+    full exits get CER = 1.0 (and NaN CDI/DII/CTU, i.e. they fall out of the
+    intensive-margin sample).
 
     Returns (panel, attrition_log). panel columns include: fips11, county5,
     propertyState, FIAR_median, FIAR_mean, n_policies, n_policies_y1, CER, CDI,
@@ -758,10 +845,13 @@ def build_link_panel(proc_dir: str) -> tuple[pd.DataFrame, AttritionLog]:
     n_start = len(panel)
     print(f"  Loaded fiar_tract_{BASELINE_YEAR}: {n_start:,} tracts (the SQ1 analysis universe)")
 
+    xw, ctrel = _geo_paths(crosswalk_path, ct_relationship_path)
     con = duckdb.connect()
     try:
-        agg_base = aggregate_year_outcomes(con, nfip_path, y0)
-        agg_later = aggregate_year_outcomes(con, nfip_path, y1)
+        agg_base = _harmonise_ct_key(
+            aggregate_year_outcomes(con, nfip_path, y0), y0, xw, ctrel)
+        agg_later = _harmonise_ct_key(
+            aggregate_year_outcomes(con, nfip_path, y1), y1, xw, ctrel)
     finally:
         con.close()
 
@@ -774,10 +864,23 @@ def build_link_panel(proc_dir: str) -> tuple[pd.DataFrame, AttritionLog]:
         "share_contents": "share_contents_y0",
     })
     panel = panel.merge(base, on="fips11", how="left")
-    mismatch = (panel["n_policies"] - panel["n_policies_fresh"]).abs().fillna(0) > 0
+    # The denominator must be the same number whichever side computes it. A
+    # tract present in fiar_tract but absent from the fresh aggregate joins
+    # to NaN, which no comparison catches: it counts as a mismatch. The form
+    # is 10_SQ2_threshold._assert_cer_denominator_agrees's, and it raises:
+    # a printed warning in this stage's console is not a safeguard.
+    diff = (panel["n_policies"] - panel["n_policies_fresh"]).abs()
+    mismatch = (diff > 0) | panel["n_policies_fresh"].isna()
     if mismatch.any():
-        print(f"  WARNING: {int(mismatch.sum()):,} tracts have fiar_tract n_policies != a fresh "
-              f"{y0} in-force aggregate — investigate before trusting the responses.")
+        ex = panel.loc[mismatch].iloc[0]
+        raise RuntimeError(
+            f"CER denominator divergence: {int(mismatch.sum()):,} of {len(panel):,} "
+            f"tracts have n_policies (from "
+            f"{FIAR_TRACT_FILENAME_TMPL.format(year=BASELINE_YEAR)}, built by "
+            f"07_acs_nfip_match.py) != a fresh {y0} in-force aggregate of "
+            f"{NFIP_ANALYSIS_FILENAME}.\n"
+            f"    example: tract {ex['fips11']}  fiar_tract={ex['n_policies']}  "
+            f"fresh aggregate={ex['n_policies_fresh']}")
     panel = panel.drop(columns=["n_policies_fresh"])
 
     # Later-year components (LEFT join; exits are absent -> NaN, count filled to 0).

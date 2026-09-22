@@ -12,6 +12,8 @@ The FIAR x coverage-response (SQ1) dose-response link, all margins. Covers:
   - the gradient / association wiring (compute_gradient, compute_association);
   - the re-geocoding safeguard (flag_regeocoding_risk); and
   - the CER-vs-intensive association-sample gating (_samples_for_outcome).
+  - the Connecticut tract-key rename in both outcome years and the raise-form
+    baseline-count cross-check (build_link_panel), on a synthetic mapping.
 
 All expected values are hand-computed from the inputs and documented inline — the
 scientific testing standard (expected result derivable independently of the code
@@ -44,6 +46,9 @@ _spec = importlib.util.spec_from_file_location("fiar_response", _SRC)
 assert _spec is not None and _spec.loader is not None
 fr = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(fr)
+
+# core_geo resolves because 09c's own import above put src/ on sys.path.
+import core_geo  # noqa: E402
 
 
 # =============================================================
@@ -323,3 +328,153 @@ class TestSampleGatingAndConfig:
         assert "CTU" in fr.OUTCOME_META
         assert set(fr.OUTCOMES).issubset(fr.OUTCOME_META)
         assert fr.CER_OUTCOME == "CER"
+
+
+# =============================================================
+# TEST 6 - Connecticut: the tract-key rename and the baseline-count cross-check
+# =============================================================
+# build_link_panel renames Connecticut's legacy tract keys through
+# core_geo.ct_tract_map, which reads two Census files from the repository's
+# raw-data directory. The formula tests must not depend on those files being
+# present, so every test in this module runs on a one-pair synthetic mapping;
+# the real mapping is exercised once, below, and only where the files exist.
+
+_CT_LEGACY, _CT_PLANNING = "09001010101", "09110010101"
+_REAL_CT_TRACT_MAP = core_geo.ct_tract_map          # captured before any test patches it
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_XWALK = os.path.join(_ROOT, "data", "raw", "tab20_tract20_tract10_natl.txt")
+_CTREL = os.path.join(_ROOT, "data", "raw", core_geo.CT_RELATIONSHIP_FILENAME)
+needs_census = pytest.mark.skipif(
+    not (os.path.exists(_XWALK) and os.path.exists(_CTREL)),
+    reason="Census relationship files not present")
+
+
+@pytest.fixture(autouse=True)  # type: ignore[misc]
+def _synthetic_ct_mapping(monkeypatch) -> None:
+    """One legacy -> planning-region pair stands in for the Census files."""
+    monkeypatch.setattr(core_geo, "ct_tract_map",
+                        lambda *a, **k: {_CT_LEGACY: _CT_PLANNING})
+
+
+def _with_ct_tract(proc_dir: str, out_dir, legacy: str, planning: str) -> str:
+    """proc_dir's two files plus ONE Connecticut tract, written into *out_dir*.
+
+    NFIP rows carry the LEGACY key (as raw NFIP does): Y0 two policies, bldg
+    300k / cont 0 / ded "1" ($1,000) and bldg 100k / cont 0 / ded "1"; Y1 one
+    policy, bldg 200k / cont 100k / ded "2" ($2,000). The fiar_tract row carries
+    the PLANNING key (as 07 writes it) with n_policies 2.
+        mean_coverage_y0 = (300,000 + 100,000)/2 = 200,000 ; y1 = 300,000
+        mean_deductible_y0 = 1,000 ; y1 = 2,000 ; share_contents_y0 = 0 ; y1 = 1
+        => CER = (2-1)/2 = 0.5 ; CDI = (200k-300k)/200k = -0.5 ; DII = 1.0 ; CTU = -1.0
+    The two Florida tracts are proc_dir's rows, unchanged.
+    """
+    out_dir.mkdir()
+    nfip_name = fr.NFIP_ANALYSIS_FILENAME
+    fiar_name = fr.FIAR_TRACT_FILENAME_TMPL.format(year=fr.BASELINE_YEAR)
+    nfip = pd.read_parquet(os.path.join(proc_dir, nfip_name))
+    nfip = pd.concat([nfip, pd.DataFrame([
+        _policy(legacy, _Y0_ONLY, 300_000, 0, "1"),
+        _policy(legacy, _Y0_ONLY, 100_000, 0, "1"),
+        _policy(legacy, _Y1_ONLY, 200_000, 100_000, "2"),
+    ])], ignore_index=True)
+    fiar = pd.read_parquet(os.path.join(proc_dir, fiar_name))
+    fiar = pd.concat([fiar, pd.DataFrame([
+        {"fips11": planning, "propertyState": "CT",
+         "FIAR_median": 0.01, "FIAR_mean": 0.012, "n_policies": 2,
+         "income_basis": fiar["income_basis"].iloc[0]},
+    ])], ignore_index=True)
+    nfip.to_parquet(os.path.join(out_dir, nfip_name), index=False)
+    fiar.to_parquet(os.path.join(out_dir, fiar_name), index=False)
+    return str(out_dir)
+
+
+@pytest.fixture  # type: ignore[misc]
+def ct_proc_dir(proc_dir: str, tmp_path) -> str:
+    """proc_dir plus the synthetic Connecticut tract, in a directory of its own
+    so a test can build both panels side by side."""
+    return _with_ct_tract(proc_dir, tmp_path / "ct", _CT_LEGACY, _CT_PLANNING)
+
+
+class TestConnecticutHarmonisation:
+    """Both outcome aggregates are renamed onto the panel's key; the baseline
+    cross-check raises instead of printing; non-Connecticut rows are untouched."""
+
+    def test_both_years_join_through_the_planning_region_key(self, ct_proc_dir: str) -> None:
+        panel, _ = fr.build_link_panel(ct_proc_dir)
+        ct = _row(panel, _CT_PLANNING)
+        assert ct["n_policies"] == 2
+        # y1 = 1, not 0: reachable only if the LATER aggregate was renamed as well.
+        assert ct["n_policies_y1"] == 1
+        assert bool(ct["survivor"]) is True
+        assert ct["CER"] == pytest.approx(0.5)               # (2-1)/2
+        assert ct["CDI"] == pytest.approx(-0.5)              # (200k-300k)/200k
+        assert ct["DII"] == pytest.approx(1.0)               # (2000-1000)/1000
+        assert ct["CTU"] == pytest.approx(-1.0)              # 0 - 1
+
+    def test_the_rename_creates_and_drops_no_row(self, ct_proc_dir: str) -> None:
+        panel, _ = fr.build_link_panel(ct_proc_dir)
+        fiar = pd.read_parquet(os.path.join(
+            ct_proc_dir, fr.FIAR_TRACT_FILENAME_TMPL.format(year=fr.BASELINE_YEAR)))
+        assert len(panel) == len(fiar)
+        assert set(panel["fips11"]) == set(fiar["fips11"])
+
+    def test_without_the_rename_the_missing_fresh_count_raises(
+            self, ct_proc_dir: str, monkeypatch) -> None:
+        """Anti-vacuity: with no rename the Connecticut row finds no fresh
+        baseline count, and a missing count is a mismatch, not a match."""
+        monkeypatch.setattr(core_geo, "ct_tract_map", lambda *a, **k: {})
+        with pytest.raises(RuntimeError, match="CER denominator divergence"):
+            fr.build_link_panel(ct_proc_dir)
+
+    def test_a_baseline_count_mismatch_raises(self, proc_dir: str) -> None:
+        fiar_path = os.path.join(
+            proc_dir, fr.FIAR_TRACT_FILENAME_TMPL.format(year=fr.BASELINE_YEAR))
+        fiar = pd.read_parquet(fiar_path)
+        fiar.loc[fiar["fips11"] == "12086010200", "n_policies"] = 99   # the fresh count is 2
+        fiar.to_parquet(fiar_path, index=False)
+        with pytest.raises(RuntimeError, match="CER denominator divergence: 1 of 2 tracts"):
+            fr.build_link_panel(proc_dir)
+
+    def test_non_ct_rows_are_bit_identical(self, proc_dir: str, ct_proc_dir: str) -> None:
+        panel_ct, _ = fr.build_link_panel(ct_proc_dir)
+        panel_fl, _ = fr.build_link_panel(proc_dir)
+        florida = panel_ct[panel_ct["propertyState"] == "FL"].reset_index(drop=True)
+        pd.testing.assert_frame_equal(florida, panel_fl.reset_index(drop=True))
+
+    def test_a_colliding_mapping_raises(self, ct_proc_dir: str, monkeypatch) -> None:
+        """A mapping that sends two legacy tracts to one key must raise, not sum."""
+        nfip_path = os.path.join(ct_proc_dir, fr.NFIP_ANALYSIS_FILENAME)
+        nfip = pd.read_parquet(nfip_path)
+        second = nfip[nfip["censusTract"] == _CT_LEGACY].assign(censusTract="09001010102")
+        pd.concat([nfip, second], ignore_index=True).to_parquet(nfip_path, index=False)
+        monkeypatch.setattr(core_geo, "ct_tract_map", lambda *a, **k: {
+            _CT_LEGACY: _CT_PLANNING, "09001010102": _CT_PLANNING})
+        with pytest.raises(AssertionError, match="duplicate tract key"):
+            fr.build_link_panel(ct_proc_dir)
+
+    @needs_census
+    def test_the_real_mapping_reaches_09c(self, proc_dir: str, tmp_path, monkeypatch) -> None:
+        monkeypatch.setattr(core_geo, "ct_tract_map", _REAL_CT_TRACT_MAP)
+        real = _REAL_CT_TRACT_MAP(_XWALK, _CTREL)
+        legacy = _CT_LEGACY if _CT_LEGACY in real else sorted(real)[0]
+        ct_dir = _with_ct_tract(proc_dir, tmp_path / "real", legacy, real[legacy])
+        panel, _ = fr.build_link_panel(ct_dir)
+        ct = _row(panel, real[legacy])
+        assert ct["n_policies"] == 2
+        assert ct["n_policies_y1"] == 1
+
+
+class TestTheStageDeclaresTheGeographyInputs:
+    def test_both_census_files_are_declared_stage_inputs(self) -> None:
+        names = [os.path.basename(si.path) for si in fr.stage_inputs(_ROOT)]
+        assert "tab20_tract20_tract10_natl.txt" in names
+        assert core_geo.CT_RELATIONSHIP_FILENAME in names, (
+            "without the declaration the staleness guard cannot see the file "
+            "the Connecticut rename depends on")
+
+    def test_neither_geography_input_is_optional(self) -> None:
+        for si in fr.stage_inputs(_ROOT):
+            if os.path.basename(si.path) in (
+                    "tab20_tract20_tract10_natl.txt",
+                    core_geo.CT_RELATIONSHIP_FILENAME):
+                assert not si.optional, f"{si.path} must not be optional"
