@@ -380,3 +380,25 @@ class TestNoFiguresInThisStage:
             text = fh.read()
         for token in ("import matplotlib", "from matplotlib", "plt.", "savefig"):
             assert token not in text, f"{token} found in 09c — figures belong in 13"
+
+
+# =============================================================
+# The gradient verdict: sign and significance, three words
+# =============================================================
+
+class TestGradientVerdict:
+    @staticmethod
+    def _row(rho, p, lo, hi):
+        return {"spearman_rho": rho, "rho_perm_p": p, "slope_ci_lo": lo, "slope_ci_hi": hi}
+
+    def test_a_significant_positive_gradient_is_supported(self) -> None:
+        assert rl._gradient_verdict(self._row(0.07, 0.001, 0.004, 0.026)) == "supported"
+
+    def test_a_significant_negative_gradient_is_not_supported_and_says_so(self) -> None:
+        assert rl._gradient_verdict(self._row(-0.11, 0.001, -0.0052, -0.0025)) == (
+            "not supported, significant in the opposite direction")
+
+    def test_everything_else_is_not_clearly_supported(self) -> None:
+        assert rl._gradient_verdict(self._row(0.04, 0.001, -0.0003, 0.0039)) == "not clearly supported"
+        assert rl._gradient_verdict(self._row(0.07, 0.20, 0.004, 0.026)) == "not clearly supported"
+        assert rl._gradient_verdict(self._row(0.07, float("nan"), 0.004, 0.026)) == "not clearly supported"

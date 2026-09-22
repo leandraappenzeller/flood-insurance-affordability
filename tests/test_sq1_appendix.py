@@ -702,26 +702,27 @@ class TestImportPurityAndReproducibility:
                     assert name not in analysis_calls, \
                         f"module-level {name}() would run on import"
 
-    @needs_appendix
+    @needs_tracts
     def test_repeated_runs_with_the_same_inputs_reproduce_identical_outputs(self, tmp_path):
-        """Requirement 19. The seed is fixed, so the bootstrap interval — the only
-        stochastic output — must be byte-identical across runs.
+        """Requirement 19. The seed is fixed, so the bootstrap interval - the only
+        stochastic output - must be byte-identical across runs.
 
-        The published tables are the FIRST run and the tmp_path tables are the
-        second, so this compares two runs exactly as before. What changed is that
-        the second run no longer writes over the first.
+        Two FRESH runs into two directories are compared. The published tables
+        are not one of them: between a code commit and its artefact commit they
+        may lawfully differ from the current code, and that difference belongs
+        to the regression ledger (tests/test_sq1_regression.py), not here.
         """
-        published = {p: _sha256(p) for p in (A01, A02, A03, A04, A05) if os.path.exists(p)}
-
-        r = _run_09d(tmp_path)
-        assert r.returncode == 0, f"09d failed:\n{r.stdout[-3000:]}\n{r.stderr[-3000:]}"
-
+        first, second = tmp_path / "first", tmp_path / "second"
+        for out in (first, second):
+            out.mkdir()
+            r = _run_09d(out)
+            assert r.returncode == 0, f"09d failed:\n{r.stdout[-3000:]}\n{r.stderr[-3000:]}"
         changed = []
-        for path, digest in published.items():
-            rerun = os.path.join(tmp_path, os.path.basename(path))
-            assert os.path.exists(rerun), f"the rerun wrote no {os.path.basename(path)}"
-            if _sha256(rerun) != digest:
-                changed.append(os.path.basename(path))
+        for name in (os.path.basename(p) for p in (A01, A02, A03, A04, A05)):
+            a, b = os.path.join(first, name), os.path.join(second, name)
+            assert os.path.exists(a) and os.path.exists(b), f"a run wrote no {name}"
+            if _sha256(a) != _sha256(b):
+                changed.append(name)
         assert not changed, f"non-reproducible output(s): {changed}"
 
     @needs_appendix
@@ -784,3 +785,23 @@ class TestImportPurityAndReproducibility:
                       and re.search(r"appendix|benchmark", f, re.I)]
         assert candidates == ["09d_benchmark_appendix.py"], \
             f"expected one SQ1 appendix script, found {candidates}"
+
+
+class TestPositionHeldWording:
+    """09d's robustness reading says that the qualitative position held; the word
+    09b reserves for its tolerance-and-reading criterion does not appear."""
+
+    def _reading(self, any_flip: bool) -> str:
+        app = _load("09d_benchmark_appendix.py", "_app_held")
+        _, reading = app._conclusion_text(
+            app.CONCLUSION_ABOVE_SENSITIVE, 0.0112, 0.0100, 0.0125, 3, any_flip, 18.4, 10.0)
+        return reading
+
+    def test_no_flip_reads_as_position_held(self):
+        reading = self._reading(any_flip=False)
+        assert reading == ("the qualitative position held across all 3 assessed checks, "
+                           "the largest of which moves the estimate by 18.4%")
+        assert "stable" not in reading
+
+    def test_a_flip_still_reads_as_a_change(self):
+        assert "changes under at least one assessed check" in self._reading(any_flip=True)

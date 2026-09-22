@@ -1189,6 +1189,33 @@ def _h1_thesis_sentence(cbo: pd.Series, year: int, overall: str, qualitative: st
     return thesis
 
 
+def _denominator_clause(spec: core.BasisSpec) -> str:
+    """The comparability clause of table 04's main_limitation for *spec*.
+
+    For the all-household basis (core.INCOME_BASIS_DEFAULT) the clause is the
+    fixed text: the direction of the bias against CBO's single-family-residence
+    population is known (docs/preregistration_sq1.md, "Named comparability
+    limitation"), so a reported difference is an upper bound. For every other
+    basis the denominator is named by spec.fiar_denominator_phrase, and no
+    source used here orders that median against CBO's population, so neither
+    the direction nor a bound is established, and the clause says so.
+    """
+    if spec.basis == core.INCOME_BASIS_DEFAULT:
+        return ("this analysis divides by the all-household ACS median because "
+                "CBO's denominator population - households in single-family "
+                "residences - is derived rather than published and cannot be "
+                "reconstructed, which inflates this ratio relative to CBO's and "
+                "makes any reported difference an upper bound on the true one; "
+                "and the floor is 10 here against CBO's 25, with ")
+    return (f"this analysis divides by the {spec.fiar_denominator_phrase}, while "
+            "CBO's denominator population - households in single-family residences "
+            "- is derived rather than published and cannot be reconstructed, and no "
+            "source used here orders that median against it, so the direction of "
+            "the difference is not established for this basis and a reported "
+            "difference is not established as an upper or a lower bound on the "
+            "true one; and the floor is 10 here against CBO's 25, with ")
+
+
 def _h1_identity_keys(year: int, cbo: pd.Series, overall: str) -> dict[str, object]:
     """Table 04, first key block: question, hypothesis, benchmark, verdict, limitation."""
     return {
@@ -1208,12 +1235,7 @@ def _h1_identity_keys(year: int, cbo: pd.Series, overall: str) -> dict[str, obje
             "per tract, its income concept, its denominator population and its "
             "counting unit (policies in effect 2016-08-31) are documented facts "
             "(see the Box 3 constants in sq1_core). Two things DIFFER here, both "
-            "known rather than unknown: this analysis divides by the "
-            "all-household ACS median because CBO's denominator population - "
-            "households in single-family residences - is derived rather than "
-            "published and cannot be reconstructed, which inflates this ratio "
-            "relative to CBO's and makes any reported difference an upper bound "
-            "on the true one; and the floor is 10 here against CBO's 25, with "
+            "known rather than unknown: " + _denominator_clause(BASIS) +
             "the CBO-aligned floor carried as a sensitivity in ROB 3. The "
             "counting unit is not one of them: both count policies in force on a "
             "single date. What remains unknown about the source is its sampling "
@@ -1286,8 +1308,8 @@ def build_h1_summary(df_benchmark: pd.DataFrame, year: int) -> pd.DataFrame:
 #: comparison of table 07 -- reads the source of ALL of these, so decomposing the summary
 #: cannot move text out of that lock's sight.
 _H1_SUMMARY_PARTS: tuple = (
-    _h1_qualitative_position, _h1_thesis_sentence, _h1_identity_keys,
-    _h1_characterisation_keys, build_h1_summary,
+    _h1_qualitative_position, _h1_thesis_sentence, _denominator_clause,
+    _h1_identity_keys, _h1_characterisation_keys, build_h1_summary,
 )
 
 

@@ -1429,3 +1429,58 @@ class TestPrimaryUnaffectedByRobustness:
         rob = _load("09b_SQ1_robustness.py", "_rob_validate")
         with pytest.raises(FileNotFoundError, match="Missing primary SQ1 output"):
             rob.load_and_validate_primary(str(tmp_path))
+
+
+# =============================================================
+# 12 - THE LIMITATION CLAUSE NAMES THE BASIS IT WAS BUILT FOR
+# =============================================================
+
+class TestLimitationClausePerBasis:
+    """Table 04's main_limitation names the denominator of the basis it was built
+    for and claims a bound only where the preregistration establishes one (the
+    all-household median against CBO's single-family-residence population)."""
+
+    _FROZEN_04 = os.path.join(_ROOT, "tests", "baseline", "sq1_current", "artefacts",
+                              "output", "tables", "sq1", "primary", "04_h1_summary_2024.csv")
+
+    def _limitation(self, basis: str) -> str:
+        sq1 = _load("09_SQ1_national.py", f"_sq1_limitation_{basis}")
+        sq1.BASIS = sq1.core.basis_spec(basis, sq1._MATCH.INCOME_DEFINITIONS)
+        keys = sq1._h1_identity_keys(2024, pd.Series({"h1_verdict_this_benchmark": "x"}), "y")
+        return str(keys["main_limitation"])
+
+    def test_the_all_household_basis_keeps_the_frozen_text_byte_for_byte(self):
+        frozen = str(pd.read_csv(self._FROZEN_04)["main_limitation"].iloc[0])
+        assert self._limitation("B19013") == frozen
+
+    def test_the_owner_occupied_basis_names_its_denominator_and_claims_no_bound(self):
+        text = self._limitation("B25119_owner")
+        assert "B25119_002E" in text and "owner-occupied" in text
+        assert "not established as an upper or a lower bound" in text
+        assert "upper bound on the true one" not in text
+        assert "all-household" not in text
+
+
+class TestIncomeBasisConfoundLabel:
+    """09e labels a confound that is zero by construction instead of reporting a
+    measured 0.0; a common set with a rescued tract keeps the measured value."""
+
+    def _table(self, monkeypatch, either_rescued):
+        mod = _load("09e_income_basis_comparison.py", "_sq1_09e_confound")
+        monkeypatch.setattr(mod, "compare_one", lambda df, year, kind: {
+            "row_kind": kind, "difference": 0.010 if kind == mod.ROW_ALL else 0.004})
+        joined = pd.DataFrame({"either_rescued": either_rescued})
+        return mod, mod.build_comparison_table({2024: joined})
+
+    def test_zero_by_construction_is_labelled_not_reported_as_measured(self, monkeypatch):
+        mod, df = self._table(monkeypatch, [False, False, False])
+        assert df["rescue_confound_pp"].isna().all()
+        notes = df.set_index("row_kind")["rescue_confound_note"]
+        assert notes[mod.ROW_ALL] == mod.NOTE_CONFOUND_ZERO_BY_CONSTRUCTION
+        assert notes[mod.ROW_UNRESCUED] == mod.NOTE_SAME_SAMPLE_AS_ALL_ROW
+
+    def test_a_rescued_tract_in_the_common_set_keeps_the_measured_confound(self, monkeypatch):
+        mod, df = self._table(monkeypatch, [False, True, False])
+        all_row = df[df["row_kind"] == mod.ROW_ALL].iloc[0]
+        assert all_row["rescue_confound_pp"] == pytest.approx(0.6)    # 100 * (0.010 - 0.004)
+        assert "zero by construction" not in str(all_row["rescue_confound_note"])

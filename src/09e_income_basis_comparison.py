@@ -179,6 +179,20 @@ FIAR_DEF: str = core.FIAR_DEF_CBO
 ROW_ALL: str = "all_common_tracts"
 ROW_UNRESCUED: str = "both_unrescued"
 
+# The two labels written when the confound is zero by construction: no tract of
+# the common set was rescued on either side, so both rows are the same sample
+# and nothing was estimated - the value is NaN, not 0.0. The alternative
+# basis's rescue_from_brackets flag in 07_acs_nfip_match.INCOME_DEFINITIONS is
+# what makes this the standing case for the current basis pair.
+NOTE_CONFOUND_ZERO_BY_CONSTRUCTION: str = (
+    "zero by construction, not estimated: the alternative basis has no vintage "
+    "rescue (rescue_from_brackets = False), so no rescued tract survives the inner "
+    "join and both rows are the same sample - see "
+    "09e_income_basis_excluded_tracts.csv, n_tracts_vintage_rescued_in_common_set")
+NOTE_SAME_SAMPLE_AS_ALL_ROW: str = (
+    "identical to the all_common_tracts row under this basis pair: no rescued tract "
+    "is in the common set, so there is no unconfounded subsample to isolate")
+
 # Output tree. The diagnostics directory of the REFERENCE basis: this file
 # compares the two bases and belongs with the analysis it informs, not with
 # either basis's own results.
@@ -379,16 +393,25 @@ def build_comparison_table(joined_by_year: dict[int, pd.DataFrame]) -> pd.DataFr
         # from one dataset, so a percentile interval on their difference would
         # need a nested resample this diagnostic does not perform, and an
         # interval that does not mean what it appears to mean is worse than none.
+        # When no tract of the common set was rescued on either side, the two
+        # rows are the same sample and the difference of differences is zero by
+        # construction; it is then labelled, not reported as a measured 0.0.
+        structurally_zero = not bool(joined["either_rescued"].any())
         confound = float(r_all["difference"]) - float(r_un["difference"])   # type: ignore[arg-type]
         for row, is_all in ((r_all, True), (r_un, False)):
-            row["rescue_confound_pp"] = 100.0 * confound if is_all else float("nan")
-            row["rescue_confound_note"] = (
-                "all_common_tracts minus both_unrescued = the magnitude of the "
-                "VINTAGE-RESCUE CONFOUND, i.e. how much of this row's difference "
-                "is the imputation estimator rather than the denominator. It is "
-                "NOT a second denominator effect and must not be added to one."
-                if is_all else
-                "not applicable: this row is the unconfounded comparison")
+            if structurally_zero:
+                row["rescue_confound_pp"] = float("nan")
+                row["rescue_confound_note"] = (
+                    NOTE_CONFOUND_ZERO_BY_CONSTRUCTION if is_all else NOTE_SAME_SAMPLE_AS_ALL_ROW)
+            else:
+                row["rescue_confound_pp"] = 100.0 * confound if is_all else float("nan")
+                row["rescue_confound_note"] = (
+                    "all_common_tracts minus both_unrescued = the magnitude of the "
+                    "VINTAGE-RESCUE CONFOUND, i.e. how much of this row's difference "
+                    "is the imputation estimator rather than the denominator. It is "
+                    "NOT a second denominator effect and must not be added to one."
+                    if is_all else
+                    "not applicable: this row is the unconfounded comparison")
             row["interpretation_guard"] = (
                 "median_income_ratio_f is the median of the per-tract ratio "
                 "income_alternative/income_reference. fiar_median_ratio is the "
@@ -479,11 +502,14 @@ def report(df: pd.DataFrame, df_excl: pd.DataFrame, mode: str) -> None:
 
         r_all = sub[sub["row_kind"] == ROW_ALL].iloc[0]
         r_un  = sub[sub["row_kind"] == ROW_UNRESCUED].iloc[0]
-        print(f"\n  Rescue confound: {float(r_all['rescue_confound_pp']):+.3f} pp "
-              f"({ROW_ALL} minus {ROW_UNRESCUED}).")
-        print("    That is the magnitude of the IMPUTATION-ESTIMATOR difference, not a")
-        print("    second denominator effect. It must not be added to the denominator")
-        print("    effect, which is the {0} row alone.".format(ROW_UNRESCUED))
+        if pd.isna(r_all["rescue_confound_pp"]):
+            print(f"\n  Rescue confound: {r_all['rescue_confound_note']}.")
+        else:
+            print(f"\n  Rescue confound: {float(r_all['rescue_confound_pp']):+.3f} pp "
+                  f"({ROW_ALL} minus {ROW_UNRESCUED}).")
+            print("    That is the magnitude of the IMPUTATION-ESTIMATOR difference, not a")
+            print("    second denominator effect. It must not be added to the denominator")
+            print("    effect, which is the {0} row alone.".format(ROW_UNRESCUED))
 
         print(f"\n  Two quantities that are easy to confuse, {int(year)}:")
         for _, r in sub.iterrows():
@@ -573,12 +599,14 @@ def write_manifest(base_dir: str, inputs: dict[str, str], outputs: list[str],
                             "income: medians over different populations"),
             "vintage_rescue_estimator": (
                 "B19013's rescue interpolates the combined B19001 bracket "
-                "distribution; B25119_owner has no bracket table for its "
-                "subpopulation and falls back to an area-weighted average of "
-                "successor medians, which is biased because the median is not "
-                "linear"),
+                "distribution of a retired tract's 2020 successors; B25119_owner "
+                "receives no vintage reconstruction (07_acs_nfip_match "
+                "VINTAGE_RESCUE_BASES): its retired-key tracts are absent from its "
+                "file"),
             "why_two_rows": ("the both_unrescued row removes every tract the rescue "
-                             "touched, so its difference isolates the denominator"),
+                             "touched; under this basis pair no rescued tract is in "
+                             "the common set, so the two rows are the same sample and "
+                             "the confound is zero by construction, not estimated"),
         },
         "interpretation_guards": [
             ("the median of the per-tract income ratio f is NOT the factor by which "

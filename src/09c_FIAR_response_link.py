@@ -1238,6 +1238,25 @@ def _write_slope_diagnostics(
         say("    bootstraps; the residual export is an outlier screen for 13_figures.")
 
 
+def _gradient_verdict(r: "pd.Series | dict") -> str:
+    """The verdict word for one association row against the pre-registered
+    POSITIVE gradient. The rule tests sign and significance, not monotonicity:
+
+      supported                       rho > 0, permutation p < 0.05, slope CI above 0
+      not supported, significant in the opposite direction
+                                      rho < 0, permutation p < 0.05, slope CI below 0
+      not clearly supported           everything else, including a p that is not finite
+    """
+    p = r["rho_perm_p"]
+    if not np.isfinite(p) or p >= 0.05:
+        return "not clearly supported"
+    if r["spearman_rho"] > 0 and r["slope_ci_lo"] > 0:
+        return "supported"
+    if r["spearman_rho"] < 0 and r["slope_ci_hi"] < 0:
+        return "not supported, significant in the opposite direction"
+    return "not clearly supported"
+
+
 def _print_dose_response_summary(df_assoc: pd.DataFrame, say) -> None:
     """The SQ1 dose-response summary block."""
     # ---- SQ1 dose-response summary ----
@@ -1255,14 +1274,12 @@ def _print_dose_response_summary(df_assoc: pd.DataFrame, say) -> None:
                 if r.empty:
                     continue
                 r = r.iloc[0]
-                verdict = ("supported" if (np.isfinite(r["rho_perm_p"]) and r["rho_perm_p"] < 0.05
-                                           and r["spearman_rho"] > 0 and r["slope_ci_lo"] > 0)
-                           else "not clearly supported")
+                verdict = _gradient_verdict(r)
                 say(f"  [{fiar_definition} | {outcome:<3} | {scope:<8}] "
                     f"rho={r['spearman_rho']:+.3f} (p={r['rho_perm_p']:.3f}), "
                     f"slope/pp={r['slope_per_pp_fiar']:+.4f} (CI excludes 0: "
                     f"{'yes' if r['slope_ci_lo'] > 0 or r['slope_ci_hi'] < 0 else 'no'}) "
-                    f"-> monotone positive gradient {verdict}.")
+                    f"-> positive gradient: {verdict}.")
     say(f"\n  Associational only (FIAR embeds income, which affects coverage decisions directly). "
         f"Confounder-adjusted slopes and the burden-THRESHOLD (kink) test: 10_SQ2_threshold.py.")
     say(f"{'=' * 78}")

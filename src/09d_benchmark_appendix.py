@@ -1090,7 +1090,7 @@ def _conclusion_text(
                  if not n_assessed else
                  "the qualitative position changes under at least one assessed check"
                  if any_flip else
-                 f"the qualitative position is stable across all {n_assessed} assessed "
+                 f"the qualitative position held across all {n_assessed} assessed "
                  f"checks, the largest of which moves the estimate by {max_rel:.1f}%")
 
     caveat = (
@@ -1105,8 +1105,8 @@ def _conclusion_text(
     head = {
         CONCLUSION_ABOVE_STABLE: (
             f"The {PRIMARY_YEAR} Choi-analog estimate of {100 * estimate:.2f}% lies "
-            f"above the 1% reference value and its qualitative position remains "
-            f"stable across the assessed sensitivity checks."),
+            f"above the 1% reference value and its qualitative position is held "
+            f"across the assessed sensitivity checks."),
         CONCLUSION_ABOVE_SENSITIVE: (
             f"The {PRIMARY_YEAR} Choi-analog estimate of {100 * estimate:.2f}% lies "
             f"above the 1% reference value, but it is quantitatively sensitive: at "
@@ -1162,7 +1162,7 @@ def derive_conclusion(
       3. estimate below the reference            -> below
       4. a sensitivity check flips the position  -> position changes
       5. above, but a check moves it > tolerance -> above but sensitive
-      6. above and quantitatively stable         -> above and stable
+      6. above, position held within the tolerance -> above and stable
     """
     estimate, ci_lo, ci_hi, inside, n_assessed, any_flip, max_rel, any_large = (
         _conclusion_inputs(df_bench, df_rob, sensitivity_tolerance_rel))
@@ -1328,7 +1328,7 @@ def _report_robustness(df_rob: pd.DataFrame, conclusion: dict[str, object]) -> N
         if pd.isna(r["qualitative_reading_changed"]):
             print(f"   {labels[rid]}: not applicable")
             continue
-        verdict = "CHANGED" if bool(r["qualitative_reading_changed"]) else "stable"
+        verdict = "CHANGED" if bool(r["qualitative_reading_changed"]) else "held"
         print(f"   {labels[rid]}: {verdict:<7} "
               f"({float(r['primary_estimate_percent']):.2f}% -> "
               f"{float(r['robustness_estimate_percent']):.2f}%, "
