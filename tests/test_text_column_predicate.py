@@ -67,12 +67,6 @@ HELPER_NAME = "is_text_column"
 
 #: file -> reason. Test 2 requires every entry to still match a form.
 ALLOW_LIST: dict[str, str] = {
-    os.path.join("scripts", "nri_eal_equity_audit.py"): (
-        "C16: a comparison of the dtype with object decides whether to_numeric may "
-        "coerce a column. "
-        "Blind in the other direction under pandas 3 - a numeric column read back "
-        "as str is never coerced. Recorded as finding C16; the fix is C16's, not "
-        "this lock's."),
     os.path.join("src", "sq3_equity_core.py"): (
         "CARRIED to CL-3: the SQ3 wording guard spells the same predicate inline "
         "(is_object_dtype or is_string_dtype). It switches to core_io.is_text_column "
