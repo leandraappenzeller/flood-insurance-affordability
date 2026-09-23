@@ -863,3 +863,130 @@ class TestInputDeclaration:
             app.robustness_manifest_entries(
                 {"script": "09b_SQ1_robustness.py", "inputs": []}, "m.json",
                 "09b_SQ1_robustness.py")
+
+
+# =============================================================
+# 13 - THE PRODUCER-INPUT CHECK IS WIRED INTO main()
+# =============================================================
+
+class _Sentinel(Exception):
+    """Raised by the first real step after the guard: reaching it proves the
+    guard let the run proceed."""
+
+
+def _write_manifest_json(path: str, script: str, pairs, extra=None) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    body = {"script": script, "inputs": [{"path": p, "sha256": d} for p, d in pairs]}
+    body.update(extra or {})
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(body, fh)
+
+
+def _touch(path: str, payload: bytes = b"x") -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as fh:
+        fh.write(payload)
+
+
+class TestProducerGuardWiring:
+    """main() validates the declaration and checks 09's manifest, and 09b's through
+    robustness_manifest_entries when a robustness table is present, before the
+    basis is even read; a changed primary table that 09b compared against is
+    refused naming 09b; --force proceeds."""
+
+    def test_main_checks_09_and_09b_before_reading_the_basis(self):
+        tree = ast.parse(_source("09d_benchmark_appendix.py"))
+        main = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "main")
+        src = ast.unparse(main)
+        assert "core_io.validate_inputs(stage_inputs(proc_dir, base_dir), base_dir)" in src
+        assert "producer_manifests(base_dir)" in src
+        assert "entries=robustness_manifest_entries if from_robustness else None" in src
+        assert src.index("assert_producer_inputs_current(") < src.index("set_basis_from_primary_manifest(")
+        assert "producer_stale=producer_stale" in src
+        wm = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "write_manifest")
+        assert "stale_inputs=producer_stale or ()" in ast.unparse(wm)
+
+    def _root(self, tmp_path, app, with_robustness=True):
+        base = str(tmp_path)
+        proc = os.path.join(base, "data", "processed")
+        for i in app.stage_inputs(proc, base):
+            if i.optional and not with_robustness:
+                continue
+            _touch(i.path)
+        tract = os.path.join(proc, app.FIAR_TRACT_FILENAME_TMPL.format(year=app.YEARS[0]))
+        audit = os.path.join(base, app.PRIMARY_DIR, app.PRIMARY_AUDIT)
+        bench = os.path.join(base, app.PRIMARY_DIR, app.PRIMARY_BENCHMARK)
+        matched = os.path.join(proc, "matched_tract_B19013_2023.parquet")
+        _touch(matched)
+        (primary_manifest, primary_script), (rob_manifest, rob_script) = app.producer_manifests(base)
+        _write_manifest_json(primary_manifest, primary_script, [
+            (core_io.project_relative(matched, base), core_io.sha256_file(matched))])
+        if with_robustness:
+            _write_manifest_json(rob_manifest, rob_script, [
+                (core_io.project_relative(tract, base), core_io.sha256_file(tract))], extra={
+                "depends_on_primary": {
+                    "directory": app.PRIMARY_DIR.replace(os.sep, "/"),
+                    "sha256": {app.PRIMARY_AUDIT: core_io.sha256_file(audit),
+                               app.PRIMARY_BENCHMARK: core_io.sha256_file(bench)}}})
+        return base, proc, audit, matched
+
+    def _wire(self, monkeypatch, app, base, proc):
+        import types
+        out = types.SimpleNamespace(manifest=os.path.join(base, "m.json"), log_rel="log")
+        monkeypatch.setattr(app, "_resolve_run_dirs", lambda output_dir: (
+            base, proc, out, os.path.join(base, "appendix")))
+        monkeypatch.setattr(core_io, "require_clean_working_tree", lambda *a, **k: {})
+
+        def sentinel(*a, **k):
+            raise _Sentinel()
+        monkeypatch.setattr(app, "set_basis_from_primary_manifest", sentinel)
+
+    def test_a_current_root_passes_and_the_run_proceeds(self, tmp_path, monkeypatch):
+        app = _load("09d_benchmark_appendix.py", "_app_guard_pass")
+        base, proc, _, _ = self._root(tmp_path, app)
+        self._wire(monkeypatch, app, base, proc)
+        with pytest.raises(_Sentinel):
+            app.main()
+
+    def test_a_primary_table_09b_compared_against_that_changed_is_refused_naming_09b(
+            self, tmp_path, monkeypatch):
+        app = _load("09d_benchmark_appendix.py", "_app_guard_refuse")
+        base, proc, audit, _ = self._root(tmp_path, app)
+        self._wire(monkeypatch, app, base, proc)
+        _touch(audit, b"09 re-ran, 09b did not")
+        with pytest.raises(RuntimeError) as exc:
+            app.main()
+        msg = str(exc.value)
+        assert "09b_SQ1_robustness.py" in msg
+        assert core_io.project_relative(audit, base) in msg
+        assert "matched_tract" not in msg
+        monkeypatch.setattr(app, "FORCE", True)
+        with pytest.raises(_Sentinel):
+            app.main()
+
+    def test_a_changed_09_input_is_refused_naming_09(self, tmp_path, monkeypatch):
+        app = _load("09d_benchmark_appendix.py", "_app_guard_refuse_09")
+        base, proc, _, matched = self._root(tmp_path, app)
+        self._wire(monkeypatch, app, base, proc)
+        _touch(matched, b"07 re-ran, 09 did not")
+        with pytest.raises(RuntimeError) as exc:
+            app.main()
+        assert "09_SQ1_national.py" in str(exc.value)
+        assert core_io.project_relative(matched, base) in str(exc.value)
+
+    def test_without_a_robustness_table_09bs_manifest_is_not_required(self, tmp_path, monkeypatch):
+        app = _load("09d_benchmark_appendix.py", "_app_guard_no_rob")
+        base, proc, _, _ = self._root(tmp_path, app, with_robustness=False)
+        self._wire(monkeypatch, app, base, proc)
+        assert not os.path.exists(app.producer_manifests(base)[1][0])
+        with pytest.raises(_Sentinel):
+            app.main()
+
+    def test_a_robustness_table_without_its_manifest_is_refused(self, tmp_path, monkeypatch):
+        app = _load("09d_benchmark_appendix.py", "_app_guard_rob_no_manifest")
+        base, proc, _, _ = self._root(tmp_path, app, with_robustness=False)
+        self._wire(monkeypatch, app, base, proc)
+        _touch(os.path.join(base, app.ROBUSTNESS_DIR, app.ROB_NO_CONTENTS))
+        with pytest.raises(FileNotFoundError) as exc:
+            app.main()
+        assert "09b_SQ1_robustness.py" in str(exc.value)

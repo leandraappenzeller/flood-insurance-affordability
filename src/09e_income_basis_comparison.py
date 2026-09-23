@@ -115,6 +115,7 @@ THIS FILE MAY NEVER
 # IMPORTS
 # =============================================================
 import argparse
+import json
 import os
 import sys
 import time
@@ -216,6 +217,12 @@ REPORT_MODES = ("summary", "full")
 # dirty working tree unless this is True; the manifest records both.
 ALLOW_DIRTY: bool = False
 
+# Set from --force before main() runs. The producer-input check refuses to start
+# when a primary manifest or 07's records an input that has since changed
+# unless this is True; the manifest records what was overridden under
+# stale_inputs_overridden.
+FORCE: bool = False
+
 
 # The console tee is core_io.Tee: four byte-identical copies of this class
 # existed, one per SQ1 stage, and a fifth was needed for each stage Task 4
@@ -266,6 +273,57 @@ def producer_manifests(root: str) -> list[tuple[str, str]]:
          f"{PRIMARY_STAGE_SCRIPT} --income-basis {b}")
         for b in (REFERENCE_BASIS, ALTERNATIVE_BASIS)
     ] + [(os.path.join(root, MATCH_STAGE_MANIFEST_PATH), MATCH_STAGE_SCRIPT)]
+
+
+def assert_shared_inputs_agree(
+    manifest_paths: list[str], base_dir: str, force: bool, script_label: str,
+) -> list[dict[str, object]]:
+    """Refuse when the primary manifests of the two bases disagree on an input
+    they share, unless *force*.
+
+    Both 09 runs read the same NFIP analysis extract and the same CPI-U table;
+    the matched tract files, counts and unmatched-tract logs are per basis. Each
+    manifest's own producer-input check proves its inputs current; only this
+    comparison proves the two tract-file pairs come from one extract, which is
+    what makes them comparable. Returns one record per disagreement, and raises
+    RuntimeError when the manifests record no input in common at all.
+    """
+    labels = {path: core_io.project_relative(path, base_dir) for path in manifest_paths}
+    recorded: dict[str, dict[str, str]] = {}
+    for path in manifest_paths:
+        with open(path, encoding="utf-8") as fh:
+            manifest = json.load(fh)
+        recorded[path] = dict(core_io.recorded_input_hashes(
+            manifest, labels[path], PRIMARY_STAGE_SCRIPT))
+    shared = set.intersection(*(set(pairs) for pairs in recorded.values()))
+    if not shared:
+        raise RuntimeError(
+            f"[{script_label}] the primary manifests {sorted(labels.values())} record no "
+            "input in common; the two bases cannot be shown to come from one extract.")
+
+    records: list[dict[str, object]] = []
+    for rel in sorted(shared):
+        digests = {labels[path]: recorded[path][rel] for path in manifest_paths}
+        if len(set(digests.values())) > 1:
+            records.append({
+                "input": rel,
+                "status": "disagree",
+                "recorded_sha256": digests,
+                "producer_script": PRIMARY_STAGE_SCRIPT,
+            })
+    if records and not force:
+        lines = [
+            f"    {r['input']}: " + ", ".join(
+                f"{label} {digest[:12]}" for label, digest in r["recorded_sha256"].items())
+            for r in records]
+        raise RuntimeError(
+            f"[{script_label}] refusing to run: the two primary manifests disagree on "
+            "shared input(s), so the two bases were not built on one extract:"
+            + "".join(chr(10) + line for line in lines)
+            + f"{chr(10)}    Re-run `python src/{PRIMARY_STAGE_SCRIPT}` for both bases on "
+              "one extract, or pass --force to run anyway (the manifest will record what "
+              "was overridden).")
+    return records
 
 
 def join_bases(df_ref: pd.DataFrame, df_alt: pd.DataFrame) -> pd.DataFrame:
@@ -600,7 +658,8 @@ def assert_diagnostics_only(written: list[str]) -> None:
 def write_manifest(base_dir: str, inputs: dict[str, str], outputs: list[str],
                    runtime_s: float, df: pd.DataFrame,
                    git: dict[str, object],
-                   input_paths_abs: list[str]) -> str:
+                   input_paths_abs: list[str],
+                   producer_stale: list[dict[str, object]] | None = None) -> str:
     path = os.path.join(base_dir, OUT_MANIFEST)
     extra: dict[str, object] = {
         "role": "diagnostic",
@@ -666,6 +725,7 @@ def write_manifest(base_dir: str, inputs: dict[str, str], outputs: list[str],
         git=git,
         seed=RANDOM_SEED,
         warnings=(),
+        stale_inputs=producer_stale or (),
         extra=extra,
     )
     return core_io.write_manifest(path, manifest, base_dir)
@@ -691,6 +751,21 @@ def main(report_mode: str = "summary") -> None:
     git = core_io.require_clean_working_tree(
         base_dir, ALLOW_DIRTY, "09e_income_basis_comparison.py")
 
+    # Every declared input must exist, and the runs whose outputs this comparison
+    # joins must still describe the inputs they read: 09's manifest of each basis
+    # and 07's; then the two primary manifests must agree on the inputs they
+    # share, so the two tract-file pairs come from one extract. Silent when
+    # current; a refusal names the producer, the file and both digests.
+    core_io.validate_inputs(stage_inputs(proc_dir), base_dir)
+    manifests = producer_manifests(base_dir)
+    producer_stale: list[dict[str, object]] = []
+    for manifest_path, produced_by in manifests:
+        producer_stale += core_io.assert_producer_inputs_current(
+            manifest_path, produced_by, base_dir, FORCE, "09e_income_basis_comparison.py")
+    producer_stale += assert_shared_inputs_agree(
+        [path for path, produced_by in manifests if produced_by != MATCH_STAGE_SCRIPT],
+        base_dir, FORCE, "09e_income_basis_comparison.py")
+
     frames: dict[tuple[str, int], pd.DataFrame] = {}
     joined_by_year: dict[int, pd.DataFrame] = {}
     for year in YEARS:
@@ -713,7 +788,8 @@ def main(report_mode: str = "summary") -> None:
     inputs = {core_io.project_relative(p, base_dir): core_io.sha256_file(p)
               for p in input_paths if os.path.exists(p)}
     manifest_path = write_manifest(base_dir, inputs, written,
-                                   time.time() - started, df, git, input_paths)
+                                   time.time() - started, df, git, input_paths,
+                                   producer_stale=producer_stale)
 
     report(df, df_excl, report_mode)
     print(f"\n{'-' * 78}\nOutputs\n{'-' * 78}")
@@ -734,6 +810,10 @@ if __name__ == "__main__":
                              "manifest records the flag and the dirty state; outputs "
                              "from such a run correspond to no commit and must not be "
                              "cited as reproducible from one.")
+    parser.add_argument("--force", action="store_true",
+                        help="run although a primary manifest or 07's records an input "
+                             "that has since changed. The manifest records what was "
+                             "overridden.")
     args = parser.parse_args()
 
     _base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -742,6 +822,7 @@ if __name__ == "__main__":
     sys.stdout = _tee                                        # type: ignore[assignment]
     try:
         globals()["ALLOW_DIRTY"] = bool(args.allow_dirty)
+        globals()["FORCE"] = bool(args.force)
         main(args.report_mode)
     finally:
         sys.stdout = _orig

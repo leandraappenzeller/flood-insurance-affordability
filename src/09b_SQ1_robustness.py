@@ -402,6 +402,12 @@ REPORT_MODES = ("summary", "full", "debug")
 # on a dirty working tree unless this is True; the manifest records both.
 ALLOW_DIRTY: bool = False
 
+# Set from --force before main() runs. The producer-input check refuses to start
+# when 09's or 07's manifest records an input that has since changed
+# unless this is True; the manifest records what was overridden under
+# stale_inputs_overridden.
+FORCE: bool = False
+
 
 # The console tee is core_io.Tee: four byte-identical copies of this class
 # existed, one per SQ1 stage, and a fifth was needed for each stage Task 4
@@ -2876,6 +2882,7 @@ def write_manifest(
     outputs: list[str], warnings: list[str], runtime_s: float,
     df_summary: pd.DataFrame, git: dict[str, object], r08: pd.DataFrame,
     input_paths_abs: list[str],
+    producer_stale: list[dict[str, object]] | None = None,
 ) -> str:
     path = os.path.join(base_dir, PATHS.robustness_manifest)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -3015,6 +3022,7 @@ def write_manifest(
         git=git,
         seed=RANDOM_SEED,
         warnings=warnings,
+        stale_inputs=producer_stale or (),
         extra=extra,
     )
     return core_io.write_manifest(path, manifest, base_dir)
@@ -3154,6 +3162,17 @@ def main(report_mode: str = "summary") -> None:
 
     git = core_io.require_clean_working_tree(base_dir, ALLOW_DIRTY, "09b_SQ1_robustness.py")
 
+    # Every declared input must exist, and the two stages whose outputs this
+    # battery reads must still describe the inputs they read: 09's manifest for
+    # the tract files, the primary tables and the unmatched-tract log, 07's for
+    # the ACS tables, raw extracts and geography files the battery re-reads.
+    # Silent when current; a refusal names the producer, the file and both digests.
+    core_io.validate_inputs(stage_inputs(base_dir, proc_dir, nfip_path), base_dir)
+    producer_stale: list[dict[str, object]] = []
+    for manifest_path, produced_by in producer_manifests(base_dir):
+        producer_stale += core_io.assert_producer_inputs_current(
+            manifest_path, produced_by, base_dir, FORCE, "09b_SQ1_robustness.py")
+
     primary = load_and_validate_primary(base_dir)
     # The geography this battery must reproduce, checked before any check runs.
     require_geography_inputs(base_dir)
@@ -3180,7 +3199,7 @@ def main(report_mode: str = "summary") -> None:
     input_paths, inputs = _hashed_inputs(base_dir, proc_dir, raw_dir, nfip_path)
     manifest_path = write_manifest(base_dir, primary, inputs, written, warnings,
                                    time.time() - started, r06, git, r08,
-                                   input_paths)
+                                   input_paths, producer_stale=producer_stale)
 
     assert_primary_unchanged(primary)
 
@@ -3213,6 +3232,10 @@ if __name__ == "__main__":
                              "manifest records the flag and the dirty state; outputs "
                              "from such a run correspond to no commit and must not be "
                              "cited as reproducible from one.")
+    parser.add_argument("--force", action="store_true",
+                        help="run although 09's or 07's manifest records an input "
+                             "that has since changed. The manifest records what was "
+                             "overridden.")
     args = parser.parse_args()
 
     # Resolved BEFORE the log is opened: the log path is basis-dependent.
@@ -3224,6 +3247,7 @@ if __name__ == "__main__":
     sys.stdout = _tee                                            # type: ignore[assignment]
     try:
         globals()["ALLOW_DIRTY"] = bool(args.allow_dirty)
+        globals()["FORCE"] = bool(args.force)
         main(args.report_mode)
     finally:
         sys.stdout = _orig

@@ -461,6 +461,12 @@ REPORT_MODES = ("summary", "full", "debug")
 # on a dirty working tree unless this is True; the manifest records both.
 ALLOW_DIRTY: bool = False
 
+# Set from --force before main() runs. The producer-input check refuses to start
+# when 07's manifest records an input that has since changed
+# unless this is True; the manifest records what was overridden under
+# stale_inputs_overridden.
+FORCE: bool = False
+
 
 # =============================================================
 # CONSOLE LOGGING
@@ -2576,6 +2582,7 @@ def write_manifest(
     stale_log: list[dict[str, str]],
     git: dict[str, object],
     input_paths_abs: list[str],
+    producer_stale: list[dict[str, object]] | None = None,
 ) -> dict[str, object]:
     """Reproducibility manifest for the PRIMARY run. Contains no absolute user
     paths: every path is project-relative."""
@@ -2720,6 +2727,7 @@ def write_manifest(
         git=git,
         seed=RANDOM_SEED,
         warnings=warnings,
+        stale_inputs=producer_stale or (),
         extra=extra,
     )
     core_io.write_manifest(manifest_path, manifest, base_dir)
@@ -3103,6 +3111,15 @@ def main(report_mode: str = "summary") -> None:
     # BEFORE any work, so a dirty tree costs nothing but the message.
     git = core_io.require_clean_working_tree(base_dir, ALLOW_DIRTY, "09_SQ1_national.py")
 
+    # Every declared input must exist, and 07's outputs must still describe the
+    # inputs 07 read: the digests its manifest recorded are re-hashed against the
+    # files on disk before any work is done. Silent when current; a refusal names
+    # the producer, the file and both digests.
+    core_io.validate_inputs(stage_inputs(proc_dir, base_dir), base_dir)
+    manifest_path, produced_by = producer_manifest(RUN_ROOT)
+    producer_stale = core_io.assert_producer_inputs_current(
+        manifest_path, produced_by, base_dir, FORCE, "09_SQ1_national.py")
+
     # The CPI-U annual averages, read and validated from the version-controlled
     # reference table BEFORE any work: a missing or malformed deflator should cost
     # the run its first second, not its last. The table is passed to the functions
@@ -3139,7 +3156,7 @@ def main(report_mode: str = "summary") -> None:
                                                unmatched_path, nfip_path)
     manifest = write_manifest(base_dir, input_hashes, written, warnings,
                               time.time() - started, df_bench, df_audit, df_band,
-                              stale_log, git, input_paths)
+                              stale_log, git, input_paths, producer_stale=producer_stale)
 
     _print_report(df_audit, df_dist, df_bench, df_band, df_h1, df_ctx, illustrations,
                   manifest, written, df_attrition, input_hashes, warnings, report_mode)
@@ -3164,6 +3181,10 @@ if __name__ == "__main__":
                              "manifest records the flag and the dirty state; outputs "
                              "from such a run correspond to no commit and must not be "
                              "cited as reproducible from one.")
+    parser.add_argument("--force", action="store_true",
+                        help="run although 07's manifest records an input "
+                             "that has since changed. The manifest records what was "
+                             "overridden.")
     args = parser.parse_args()
 
     # Resolved BEFORE the log is opened: the log path itself is basis-dependent.
@@ -3175,6 +3196,7 @@ if __name__ == "__main__":
     sys.stdout = _tee                                    # type: ignore[assignment]
     try:
         globals()["ALLOW_DIRTY"] = bool(args.allow_dirty)
+        globals()["FORCE"] = bool(args.force)
         main(args.report_mode)
     finally:
         sys.stdout = _orig

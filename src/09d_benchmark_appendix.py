@@ -395,6 +395,12 @@ REPORT_MODES = ("summary", "full", "debug")
 # dirty working tree unless this is True; the manifest records both.
 ALLOW_DIRTY: bool = False
 
+# Set from --force before main() runs. The producer-input check refuses to start
+# when 09's or 09b's manifest records an input that has since changed
+# unless this is True; the manifest records what was overridden under
+# stale_inputs_overridden.
+FORCE: bool = False
+
 # The permitted appendix conclusion categories. The conclusion is selected from
 # these mechanically; no free-text conclusion is ever written by hand.
 CONCLUSION_ABOVE_STABLE     = "above_reference_stable"
@@ -1498,6 +1504,7 @@ def write_manifest(
     git: dict[str, object],
     input_paths_abs: list[str],
     manifest_path: str | None = None,
+    producer_stale: list[dict[str, object]] | None = None,
 ) -> dict[str, object]:
     """Reproducibility manifest for the APPENDIX run. Every path is
     project-relative; no absolute user path is ever embedded.
@@ -1592,6 +1599,7 @@ def write_manifest(
         git=git,
         seed=RANDOM_SEED,
         warnings=warnings,
+        stale_inputs=producer_stale or (),
         extra=extra,
     )
     core_io.write_manifest(manifest_path, manifest, base_dir)
@@ -1722,6 +1730,26 @@ def main(report_mode: str = "summary", output_dir: str | None = None) -> None:
     git = core_io.require_clean_working_tree(base_dir, ALLOW_DIRTY,
                                           "09d_benchmark_appendix.py")
 
+    # Every declared input must exist, and the two stages whose outputs this
+    # appendix reads must still describe the inputs they read: 09's manifest for
+    # the tract files and the primary tables; 09b's for the robustness tables,
+    # read through robustness_manifest_entries so the primary tables 09b compared
+    # against are checked too. 09b's manifest is consulted only when a robustness
+    # table is present: without 09b the appendix runs without section D
+    # (load_robustness), and a table without its manifest is refused. Silent when
+    # current; a refusal names the producer, the file and both digests.
+    core_io.validate_inputs(stage_inputs(proc_dir, base_dir), base_dir)
+    producer_stale: list[dict[str, object]] = []
+    for manifest_path, produced_by in producer_manifests(base_dir):
+        from_robustness = produced_by == ROBUSTNESS_STAGE_SCRIPT
+        if from_robustness and not any(
+                os.path.exists(os.path.join(base_dir, ROBUSTNESS_DIR, name))
+                for name in OPTIONAL_ROBUSTNESS):
+            continue
+        producer_stale += core_io.assert_producer_inputs_current(
+            manifest_path, produced_by, base_dir, FORCE, "09d_benchmark_appendix.py",
+            entries=robustness_manifest_entries if from_robustness else None)
+
     # Which denominator the primary run used, read back from its manifest. Also
     # the guard: this appendix describes its numbers in prose as ANALYSIS_INCOME_BASIS
     # and refuses to run against a primary tree built on anything else.
@@ -1744,7 +1772,7 @@ def main(report_mode: str = "summary", output_dir: str | None = None) -> None:
 
     manifest = write_manifest(base_dir, input_hashes, written, warnings, validation,
                               time.time() - started, df_bench, conclusion, git,
-                              input_paths_abs, out.manifest)
+                              input_paths_abs, out.manifest, producer_stale=producer_stale)
     written.append(core_io.project_relative(out.manifest, base_dir))
 
     # ---- prove the appendix touched nothing upstream ---------------------
@@ -1767,6 +1795,10 @@ if __name__ == "__main__":
     parser.add_argument("--allow-dirty", action="store_true",
                         help="run even though the git working tree is dirty. The "
                              "manifest records the flag and the dirty state.")
+    parser.add_argument("--force", action="store_true",
+                        help="run although 09's or 09b's manifest records an input "
+                             "that has since changed. The manifest records what was "
+                             "overridden.")
     parser.add_argument("--output-dir", default=None,
                         help=f"write the five appendix CSVs, the manifest and the "
                              f"run log into this directory instead of "
@@ -1786,6 +1818,7 @@ if __name__ == "__main__":
     sys.stdout = _tee                                    # type: ignore[assignment]
     try:
         globals()["ALLOW_DIRTY"] = bool(args.allow_dirty)
+        globals()["FORCE"] = bool(args.force)
         main(args.report_mode, args.output_dir)
     finally:
         sys.stdout = _orig

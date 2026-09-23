@@ -1602,3 +1602,271 @@ class TestInputDeclarations:
              f"{mod.PRIMARY_STAGE_SCRIPT} --income-basis {b}")
             for b in (mod.REFERENCE_BASIS, mod.ALTERNATIVE_BASIS)
         ] + [(os.path.join(base, mod.MATCH_STAGE_MANIFEST_PATH), mod.MATCH_STAGE_SCRIPT)]
+
+
+# =============================================================
+# 14 - THE PRODUCER-INPUT CHECK IS WIRED INTO main()
+# =============================================================
+
+def _main_source(filename: str) -> str:
+    """The source of main() alone, unparsed from the AST."""
+    tree = ast.parse(_source(filename))
+    main = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "main")
+    return ast.unparse(main)
+
+
+def _function_source(filename: str, name: str) -> str:
+    tree = ast.parse(_source(filename))
+    fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
+    return ast.unparse(fn)
+
+
+def _write_manifest_json(path: str, script: str, pairs, extra=None) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    body = {"script": script, "inputs": [{"path": p, "sha256": d} for p, d in pairs]}
+    body.update(extra or {})
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(body, fh)
+
+
+def _touch(path: str, payload: bytes = b"x") -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as fh:
+        fh.write(payload)
+
+
+class _Sentinel(Exception):
+    """Raised by the first real step after the guard: reaching it proves the
+    guard let the run proceed."""
+
+
+class TestProducerGuardWiring:
+    """main() validates the declaration and runs the producer-input check before
+    any work, passes the records into the manifest, and refuses on a changed
+    input naming the producer and the file."""
+
+    # ---- source level: the order and the plumbing ---------------------------
+
+    def test_09_main_checks_07_before_the_first_read(self):
+        src = _main_source("09_SQ1_national.py")
+        assert "core_io.validate_inputs(stage_inputs(proc_dir, base_dir), base_dir)" in src
+        assert "producer_manifest(RUN_ROOT)" in src
+        assert src.index("assert_producer_inputs_current(") < src.index("load_cpi_u(")
+        assert "producer_stale=producer_stale" in src
+        assert "stale_inputs=producer_stale or ()" in _function_source(
+            "09_SQ1_national.py", "write_manifest")
+
+    def test_09b_main_checks_09_and_07_before_the_first_read(self):
+        src = _main_source("09b_SQ1_robustness.py")
+        assert "core_io.validate_inputs(stage_inputs(base_dir, proc_dir, nfip_path), base_dir)" in src
+        assert "producer_manifests(base_dir)" in src
+        assert src.index("assert_producer_inputs_current(") < src.index("load_and_validate_primary(")
+        assert "producer_stale=producer_stale" in src
+        assert "stale_inputs=producer_stale or ()" in _function_source(
+            "09b_SQ1_robustness.py", "write_manifest")
+
+    def test_09e_main_checks_both_bases_and_07_and_their_agreement_first(self):
+        src = _main_source("09e_income_basis_comparison.py")
+        assert "core_io.validate_inputs(stage_inputs(proc_dir), base_dir)" in src
+        assert "producer_manifests(base_dir)" in src
+        assert src.index("assert_producer_inputs_current(") < src.index("load_basis_year(")
+        assert src.index("assert_shared_inputs_agree(") < src.index("load_basis_year(")
+        assert "producer_stale=producer_stale" in src
+        assert "stale_inputs=producer_stale or ()" in _function_source(
+            "09e_income_basis_comparison.py", "write_manifest")
+
+    def test_the_four_parsers_offer_force(self):
+        for filename in ("09_SQ1_national.py", "09b_SQ1_robustness.py",
+                         "09d_benchmark_appendix.py", "09e_income_basis_comparison.py"):
+            src = _source(filename)
+            assert 'parser.add_argument("--force", action="store_true"' in src, filename
+            assert 'globals()["FORCE"] = bool(args.force)' in src, filename
+
+    # ---- 09 on a synthetic root ---------------------------------------------
+
+    def _root_09(self, tmp_path, sq1):
+        base = str(tmp_path)
+        proc = os.path.join(base, "data", "processed")
+        nfip = os.path.join(proc, sq1.NFIP_ANALYSIS_FILENAME)
+        for i in sq1.stage_inputs(proc, base):
+            _touch(i.path)
+        acs = os.path.join(proc, "acs_analysis_2023.parquet")
+        _touch(acs)
+        manifest_path, produced_by = sq1.producer_manifest(base)
+        _write_manifest_json(manifest_path, produced_by, [
+            ("data/processed/nfip_sfh_analysis.parquet", core_io.sha256_file(nfip)),
+            ("data/processed/acs_analysis_2023.parquet", core_io.sha256_file(acs))])
+        return base, proc, nfip
+
+    def _wire_09(self, monkeypatch, sq1, base, proc, nfip):
+        monkeypatch.setattr(sq1, "RUN_ROOT", base)
+        monkeypatch.setattr(sq1, "_resolve_run_dirs", lambda: (
+            base, proc, os.path.join(base, "p"), os.path.join(base, "i"),
+            os.path.join(base, "d"), nfip))
+        monkeypatch.setattr(core_io, "require_clean_working_tree", lambda *a, **k: {})
+
+        def sentinel(*a, **k):
+            raise _Sentinel()
+        monkeypatch.setattr(core_io, "load_cpi_u", sentinel)
+
+    def test_09_passes_a_current_root_and_proceeds(self, tmp_path, monkeypatch):
+        sq1 = _load("09_SQ1_national.py", "_sq1_guard_pass")
+        base, proc, nfip = self._root_09(tmp_path, sq1)
+        self._wire_09(monkeypatch, sq1, base, proc, nfip)
+        with pytest.raises(_Sentinel):
+            sq1.main()
+
+    def test_09_refuses_a_changed_07_input_naming_07_and_the_file(self, tmp_path, monkeypatch):
+        sq1 = _load("09_SQ1_national.py", "_sq1_guard_refuse")
+        base, proc, nfip = self._root_09(tmp_path, sq1)
+        self._wire_09(monkeypatch, sq1, base, proc, nfip)
+        _touch(nfip, b"changed")
+        with pytest.raises(RuntimeError) as exc:
+            sq1.main()
+        msg = str(exc.value)
+        assert "07_acs_nfip_match.py" in msg and "data/processed/nfip_sfh_analysis.parquet" in msg
+        assert "acs_analysis_2023" not in msg
+
+    def test_09_force_proceeds_past_the_changed_input(self, tmp_path, monkeypatch):
+        sq1 = _load("09_SQ1_national.py", "_sq1_guard_force")
+        base, proc, nfip = self._root_09(tmp_path, sq1)
+        self._wire_09(monkeypatch, sq1, base, proc, nfip)
+        _touch(nfip, b"changed")
+        monkeypatch.setattr(sq1, "FORCE", True)
+        with pytest.raises(_Sentinel):
+            sq1.main()
+
+    # ---- 09b on a synthetic root --------------------------------------------
+
+    def _root_09b(self, tmp_path, rob):
+        base = str(tmp_path)
+        proc = os.path.join(base, rob.PROCESSED_DATA_DIR)
+        raw = os.path.join(base, rob.RAW_DATA_DIR)
+        nfip = os.path.join(proc, rob.NFIP_ANALYSIS_FILENAME)
+        for i in rob.stage_inputs(base, proc, nfip):
+            _touch(i.path)
+        acs = os.path.join(proc, rob.ACS_ANALYSIS_FILENAME_TMPL.format(year=rob.YEARS[0]))
+        (primary_manifest, primary_script), (match_manifest, match_script) = rob.producer_manifests(base)
+        _write_manifest_json(primary_manifest, primary_script, [
+            ("data/processed/nfip_sfh_analysis.parquet", core_io.sha256_file(nfip))])
+        _write_manifest_json(match_manifest, match_script, [
+            ("data/processed/nfip_sfh_analysis.parquet", core_io.sha256_file(nfip)),
+            (core_io.project_relative(acs, base), core_io.sha256_file(acs))])
+        return base, proc, raw, nfip, acs
+
+    def _wire_09b(self, monkeypatch, rob, base, proc, raw, nfip):
+        monkeypatch.setattr(rob, "_resolve_run_dirs", lambda: (
+            base, proc, raw, os.path.join(base, "rob"), nfip))
+        monkeypatch.setattr(core_io, "require_clean_working_tree", lambda *a, **k: {})
+
+        def sentinel(*a, **k):
+            raise _Sentinel()
+        monkeypatch.setattr(rob, "load_and_validate_primary", sentinel)
+
+    def test_09b_passes_a_current_root_and_proceeds(self, tmp_path, monkeypatch):
+        rob = _load("09b_SQ1_robustness.py", "_rob_guard_pass")
+        base, proc, raw, nfip, _ = self._root_09b(tmp_path, rob)
+        self._wire_09b(monkeypatch, rob, base, proc, raw, nfip)
+        with pytest.raises(_Sentinel):
+            rob.main()
+
+    def test_09b_refuses_a_changed_07_input_naming_07_and_the_file(self, tmp_path, monkeypatch):
+        rob = _load("09b_SQ1_robustness.py", "_rob_guard_refuse")
+        base, proc, raw, nfip, acs = self._root_09b(tmp_path, rob)
+        self._wire_09b(monkeypatch, rob, base, proc, raw, nfip)
+        _touch(acs, b"changed")
+        with pytest.raises(RuntimeError) as exc:
+            rob.main()
+        msg = str(exc.value)
+        assert "07_acs_nfip_match.py" in msg and core_io.project_relative(acs, base) in msg
+        assert "nfip_sfh_analysis" not in msg
+        monkeypatch.setattr(rob, "FORCE", True)
+        with pytest.raises(_Sentinel):
+            rob.main()
+
+    # ---- 09e: the shared-digest rule and the wiring --------------------------
+
+    def _two_manifests(self, tmp_path, nfip_b=None):
+        a = str(tmp_path / "a" / "sq1_primary_manifest.json")
+        b = str(tmp_path / "b" / "sq1_primary_manifest.json")
+        _write_manifest_json(a, "09_SQ1_national.py", [
+            ("data/processed/matched_tract_B19013_2023.parquet", "1" * 64),
+            ("data/processed/nfip_sfh_analysis.parquet", "a" * 64),
+            ("data/reference/cpi_u_reference.csv", "c" * 64)])
+        _write_manifest_json(b, "09_SQ1_national.py", [
+            ("data/processed/matched_tract_B25119_owner_2023.parquet", "2" * 64),
+            ("data/processed/nfip_sfh_analysis.parquet", nfip_b or "a" * 64),
+            ("data/reference/cpi_u_reference.csv", "c" * 64)])
+        return a, b
+
+    def test_09e_agreeing_primary_manifests_are_silent(self, tmp_path):
+        mod = _load("09e_income_basis_comparison.py", "_09e_shared_ok")
+        a, b = self._two_manifests(tmp_path)
+        assert mod.assert_shared_inputs_agree([a, b], str(tmp_path), False, "t.py") == []
+
+    def test_09e_disagreeing_primary_manifests_are_refused_naming_both_and_the_file(self, tmp_path):
+        mod = _load("09e_income_basis_comparison.py", "_09e_shared_refuse")
+        a, b = self._two_manifests(tmp_path, nfip_b="b" * 64)
+        with pytest.raises(RuntimeError) as exc:
+            mod.assert_shared_inputs_agree([a, b], str(tmp_path), False, "t.py")
+        msg = str(exc.value)
+        assert "data/processed/nfip_sfh_analysis.parquet" in msg
+        assert "a/sq1_primary_manifest.json" in msg and "b/sq1_primary_manifest.json" in msg
+        assert "a" * 12 in msg and "b" * 12 in msg
+        assert "cpi_u_reference" not in msg
+        records = mod.assert_shared_inputs_agree([a, b], str(tmp_path), True, "t.py")
+        assert [(r["input"], r["status"]) for r in records] == [
+            ("data/processed/nfip_sfh_analysis.parquet", "disagree")]
+        assert set(records[0]["recorded_sha256"].values()) == {"a" * 64, "b" * 64}
+
+    def test_09e_manifests_with_no_shared_input_are_refused(self, tmp_path):
+        mod = _load("09e_income_basis_comparison.py", "_09e_shared_none")
+        a = str(tmp_path / "a.json")
+        b = str(tmp_path / "b.json")
+        _write_manifest_json(a, "09_SQ1_national.py", [("data/x.parquet", "1" * 64)])
+        _write_manifest_json(b, "09_SQ1_national.py", [("data/y.parquet", "2" * 64)])
+        with pytest.raises(RuntimeError, match="no input in common"):
+            mod.assert_shared_inputs_agree([a, b], str(tmp_path), False, "t.py")
+
+    def test_09e_main_checks_three_manifests_then_their_agreement_then_stops(self, tmp_path, monkeypatch):
+        mod = _load("09e_income_basis_comparison.py", "_09e_guard_wiring")
+        calls: list[tuple] = []
+        agreed: list[list[str]] = []
+        monkeypatch.setattr(core_io, "require_clean_working_tree", lambda *a, **k: {})
+        monkeypatch.setattr(core_io, "validate_inputs", lambda inputs, base: [])
+        monkeypatch.setattr(core_io, "assert_producer_inputs_current",
+                            lambda *a, **k: calls.append((a, k)) or [])
+        monkeypatch.setattr(mod, "assert_shared_inputs_agree",
+                            lambda paths, base, force, label: agreed.append(list(paths)) or [])
+
+        def sentinel(*a, **k):
+            raise _Sentinel()
+        monkeypatch.setattr(mod, "load_basis_year", sentinel)
+        with pytest.raises(_Sentinel):
+            mod.main()
+        base = os.path.dirname(os.path.dirname(os.path.abspath(mod.__file__)))
+        expected = mod.producer_manifests(base)
+        assert [(a[0], a[1], a[2], a[3], a[4]) for a, _ in calls] == [
+            (path, script, base, False, "09e_income_basis_comparison.py")
+            for path, script in expected]
+        assert agreed == [[path for path, script in expected[:2]]]
+
+    def test_09e_manifest_carries_the_overridden_records(self, tmp_path):
+        mod = _load("09e_income_basis_comparison.py", "_09e_manifest_records")
+        base = str(tmp_path)
+        os.makedirs(os.path.join(base, os.path.dirname(mod.OUT_MANIFEST)), exist_ok=True)
+        record = {"input": "data/processed/nfip_sfh_analysis.parquet", "status": "changed",
+                  "recorded_sha256": "a" * 64, "current_sha256": "b" * 64,
+                  "producer_script": "09_SQ1_national.py",
+                  "producer_manifest": "output/tables/sq1/sq1_primary_manifest.json"}
+        df = pd.DataFrame({"year": [2024], "row_kind": ["all_common_tracts"], "valid_draws": [3]})
+        rel = mod.write_manifest(base, {}, [], 0.0, df, {"commit": "abc"}, [],
+                                 producer_stale=[record])
+        written_path = os.path.join(base, mod.OUT_MANIFEST)     # rel is project-relative to base
+        assert rel == core_io.project_relative(written_path, base)
+        with open(written_path, encoding="utf-8") as fh:
+            written = json.load(fh)
+        assert written["stale_inputs_overridden"] == [record]
+        mod.write_manifest(base, {}, [], 0.0, df, {"commit": "abc"}, [])
+        with open(written_path, encoding="utf-8") as fh:
+            assert json.load(fh)["stale_inputs_overridden"] == []
