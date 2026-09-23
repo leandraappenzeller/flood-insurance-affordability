@@ -201,27 +201,26 @@ def weighted_quantiles(
 
 
 # =============================================================
-# ACS B19001 INCOME BRACKETS  (one copy, was three)
+# ACS B19001 INCOME BRACKETS  (the bounds and midpoints live here)
 # =============================================================
-# Midpoints in USD of the ACS table B19001 household-income brackets. The top
-# bracket is open-ended ($200,000 or more); 250,000 is the conventional working
-# midpoint for it and is a CHOICE, not a published figure.
+# The sixteen household-income classes of ACS table B19001, in the published
+# class order that B19001_COLS records: their USD bounds (B19001_BOUNDS), with
+# the open top class closed at B19001_OPEN_TOP_CLOSE, a value this project
+# chooses, and their midpoints (B19001_MIDPOINTS), derived from those bounds.
 #
-# This dict was copied into 09_SQ1_national.py and 10_SQ2_threshold.py, the
-# latter under a comment claiming that "each numbered script in this repo is
-# self-contained (no cross-script imports; digit-prefixed filenames are not
-# valid Python module names)". That premise stopped being true when core_io and
-# core_stats were created — a digit-prefixed FILENAME cannot be imported, but
-# these modules can be, and both scripts already import them. A comment that
-# justifies a copy outlives the constraint it was written under and licenses
-# the next copy, so the constant moved here and that comment went.
-#
-# 09_SQ1_national.py and 10_SQ2_threshold.py both import the dict and
-# B19001_COLS from here; B19001_COLS is the dict's key order, and that order is
-# what fixes the FIAR_k column order of the shared fiar_tract file.
-# 07_acs_nfip_match.py spells its own 16-element B19001_COLS literal, not the
-# midpoints. It agrees with this one element for element and in order, and
-# nothing in the test suite pins that agreement.
+# 09_SQ1_national.py and 10_SQ2_threshold.py both import B19001_MIDPOINTS and
+# B19001_COLS from here; B19001_COLS is the key order of B19001_BOUNDS, which
+# B19001_MIDPOINTS shares, and that order is what fixes the FIAR_k column order
+# of the shared fiar_tract file.
+# 07_acs_nfip_match.py, sq3_h7_core.py and 10_SQ2_threshold.py spell no B19001
+# table of their own: 07 takes its column list from B19001_COLS and its rescue
+# interpolator's bounds from B19001_BOUNDS, sq3_h7_core its edge arrays and 10
+# its bounds (top class reopened, as noted below) from B19001_BOUNDS.
+# 04_acs_data_load.py, 05_acs_quality_check.py and 13_figures.py still spell
+# the sixteen names for their own purposes (column labels, raw bin order and
+# display labels); tests/test_b19001_definitions_agree.py holds the deriving
+# places to an independent table of the values and every place, deriving or
+# spelling, to these names in this order.
 
 #: The open top class, the published edge it opens at, and the value this project
 #: closes it at. The closure is an ASSUMPTION, not a Census figure: it is what the

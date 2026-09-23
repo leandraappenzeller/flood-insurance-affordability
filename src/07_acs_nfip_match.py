@@ -262,8 +262,10 @@ FIPS_TO_STATE_ABBR: dict[str, str] = {
 # household-count columns accompany each matched tract for two downstream uses:
 # the vintage reconstruction estimates a combined median from the summed bracket
 # distribution (here), and the FIAR calculation builds FIAR_k from them
-# (09_SQ1_national.py). The bracket->dollar midpoints and the FIAR_k columns
-# themselves live WITH the FIAR calculation in 09_SQ1_national.py, not here.
+# (09_SQ1_national.py). The names are core_stats.B19001_COLS, the key order of
+# core_stats.B19001_BOUNDS; the bracket->dollar midpoints are
+# core_stats.B19001_MIDPOINTS, and the FIAR_k columns themselves are built by
+# the FIAR calculation 09_SQ1_national.py runs, not here.
 B19001_COLS: list[str] = list(core_stats.B19001_COLS)
 
 # =============================================================
@@ -1117,9 +1119,9 @@ def _interpolate_median_from_b19001(counts: dict[str, float]) -> float:
     successors' published medians, which is biased because the median is not a
     linear operator: weighted_avg(medians) ≠ median(combined distribution).
 
-    The open upper bracket ($200k+) uses $300,000 as the implied upper bound
-    (consistent with the $200k+ bracket midpoint of $250,000 used for FIAR_k in
-    09_SQ1_national.py).
+    The open top class is closed at core_stats.B19001_OPEN_TOP_CLOSE, the same
+    closure its midpoint in core_stats.B19001_MIDPOINTS is computed under, so
+    this estimate and FIAR_k in 09_SQ1_national.py rest on one assumption.
     Returns NaN if the total count ≤ 0 or the median bracket has zero count.
     """
     brackets: list[tuple[str, float, float]] = [

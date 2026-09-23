@@ -930,8 +930,10 @@ FIGURE_SOURCES: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
          ("year", "n_tracts_in_force_raw", "n_tracts")),
         (_S_UNMATCHED, ("fips11", "year", "category", "n_policies")),
     ),
-    # The sixteen B19001 bracket columns; they are named once, in B19001_BINS
-    # further down, and the figure reads exactly that key set.
+    # The sixteen B19001 bracket columns. This module spells them only as the
+    # keys of B19001_BINS, its display-label table further down; the figure
+    # reads exactly that key set, and tests/test_b19001_definitions_agree.py
+    # holds those keys to the sixteen names.
     "income_distribution_national": (
         ("data/raw/acs_B19001_{year}.parquet", ("(B19001_BINS keys)",)),
     ),
